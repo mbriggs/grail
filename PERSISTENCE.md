@@ -307,3 +307,23 @@ committing to a nested API. Gate generated handles and query changes on
 compile measurements, real database reads and writes, and negative type
 checks. Retain CRAP alongside these checks. None of these experiments
 establishes full Rails or Ecto parity.
+
+### Stockroom experiment
+
+The [private edit prototype](examples/store/inventory/edit_experiment_test.go)
+feeds HTML values, JSON fields and trusted Go values into one typed operation.
+It covers 48 input pairs and a live transaction, including stale no-ops,
+a malformed count, repeated scalar fields and one restock delivery. This is
+a patch experiment. The production full form still requires both fields.
+
+The first implementation overlaid the patch on a complete ProductInput
+then called SaveIfCurrent. Editing stock alone changed an existing name
+from `" Tea "` to `"Tea"`. The complete form normalizes every name. Retaining
+presence through assignment generation fixed it. The two paths now share
+the locked-row write and compare the returned row for notifications.
+
+The prototype also exposes a cost. It duplicates presence, input and assignment
+logic for two fields. Before promoting it, compare a field-at-a-time typed
+function that returns a change and an issue, preserving input order and
+preventing assignment for an omitted field. Test an optional nullable field
+and an insert with a database default. This experiment covers neither.
