@@ -10,6 +10,7 @@ import (
 )
 
 func TestStockCalculations(t *testing.T) {
+	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
 	p := inv.Products
 	var ids int64

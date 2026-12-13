@@ -52,7 +52,7 @@ func TestExecHelper(t *testing.T) {
 		s.ShutdownTimeout = 200 * time.Millisecond
 	}
 	if mode == "boot" {
-		s.BootTimeout = 1500 * time.Millisecond
+		s.BootTimeout = 300 * time.Millisecond
 	}
 	worker := Worker{Interval: 10 * time.Millisecond, Queues: []Poll{func(ctx context.Context) (bool, error) {
 		return processQueue.PerformOne(ctx, db, func(ctx context.Context, _ int64, _ int) error {
@@ -183,7 +183,9 @@ func (f *execFixture) finish(killed bool) {
 }
 
 func TestExecSupervisor(t *testing.T) {
+	t.Parallel()
 	t.Run("restart only crashed worker", func(t *testing.T) {
+		t.Parallel()
 		f := startExec(t, "crash")
 		rows := waitProcesses(t, f.db, func(rows []ProcessStatus) bool { return len(rows) == 2 })
 		if rows[0].Name == "dispatch" {
@@ -208,6 +210,7 @@ func TestExecSupervisor(t *testing.T) {
 	})
 	for _, mode := range []string{"early", "boot"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			f := startExec(t, mode)
 			f.wait("worker-boot")
 			if mode == "boot" {
@@ -228,6 +231,7 @@ func TestExecSupervisor(t *testing.T) {
 		})
 	}
 	t.Run("termination during supervisor boot", func(t *testing.T) {
+		t.Parallel()
 		f := startExec(t, "startup")
 		f.wait("parent-boot")
 		f.signal(syscall.SIGTERM)
@@ -237,6 +241,7 @@ func TestExecSupervisor(t *testing.T) {
 		}
 	})
 	t.Run("termination during child boot", func(t *testing.T) {
+		t.Parallel()
 		f := startExec(t, "childstartup")
 		f.wait("worker-boot")
 		f.signal(syscall.SIGTERM)
@@ -248,6 +253,7 @@ func TestExecSupervisor(t *testing.T) {
 	})
 	for _, sig := range []os.Signal{syscall.SIGTERM, os.Interrupt, os.Kill} {
 		t.Run(sig.String(), func(t *testing.T) {
+			t.Parallel()
 			f := startExec(t, "drain")
 			f.enqueue()
 			f.wait("admitted")
@@ -269,6 +275,7 @@ func TestExecSupervisor(t *testing.T) {
 	}
 	for _, mode := range []string{"quit", "timeout"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			f := startExec(t, mode)
 			f.enqueue()
 			if mode == "quit" {

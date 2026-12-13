@@ -28,6 +28,7 @@ func (p *finderProbe) Query(ctx context.Context, query string, args ...any) (pgx
 }
 
 func TestProductFinders(t *testing.T) {
+	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
 	p, s := inv.Products, inv.Subscribers
 	for i, name := range []string{"C", "B", "A", "B", "C"} {
@@ -121,6 +122,7 @@ func TestProductFinders(t *testing.T) {
 }
 
 func TestProductMembership(t *testing.T) {
+	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
 	p := inv.Products
 	first, err := inv.CreateProduct(ctx, db, p.Name.Set("Book"), p.InventoryCount.Set(3))
@@ -141,6 +143,7 @@ func TestProductMembership(t *testing.T) {
 }
 
 func TestFindManyProducts(t *testing.T) {
+	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
 	p := inv.Products
 	for _, name := range []string{"Pen", "Cup", "Book"} {
@@ -171,6 +174,7 @@ func TestFindManyProducts(t *testing.T) {
 }
 
 func TestGroupedProducts(t *testing.T) {
+	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
 	p, s := inv.Products, inv.Subscribers
 	var products []inv.Product

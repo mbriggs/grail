@@ -18,6 +18,7 @@ import (
 )
 
 func TestSolidQueueLifecycle(t *testing.T) {
+	t.Parallel()
 	root, support := os.Getenv("GRAIL_SOLID_QUEUE_ROOT"), os.Getenv("GRAIL_ACTIVE_SUPPORT_LIB")
 	if root == "" || support == "" {
 		t.Skip("set GRAIL_SOLID_QUEUE_ROOT and GRAIL_ACTIVE_SUPPORT_LIB for live lifecycle comparison")
@@ -72,6 +73,7 @@ service.send(:run_exit_hooks)
 }
 
 func TestWorkerLifecycleDrain(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	stopped := make(chan struct{})
@@ -112,6 +114,7 @@ func TestWorkerLifecycleDrain(t *testing.T) {
 }
 
 func TestSupervisedLifecycle(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
 	defer cancel()
@@ -176,6 +179,7 @@ func TestSupervisedLifecycle(t *testing.T) {
 }
 
 func TestLifecycleFailedBoot(t *testing.T) {
+	t.Parallel()
 	unexpected := []ProcessHook{func(_ context.Context, p ProcessInfo) error {
 		t.Errorf("hook ran on failed boot: %v", p)
 		return nil
@@ -196,6 +200,7 @@ func TestLifecycleFailedBoot(t *testing.T) {
 }
 
 func TestLifecycleShutdownFailure(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	var phases []string

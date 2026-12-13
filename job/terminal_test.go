@@ -16,6 +16,7 @@ import (
 )
 
 func TestRuleHandlers(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "probe"
@@ -125,6 +126,7 @@ Probe.perform_now(2)
 }
 
 func TestRuleHandlerAtomicity(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[int] = "audit"
@@ -189,6 +191,7 @@ func TestRuleHandlerAtomicity(t *testing.T) {
 }
 
 func TestRuleHandlerFencing(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[string] = "export"

@@ -17,6 +17,7 @@ import (
 // Compare reference semantics after a JSON boundary. The applications use
 // different envelopes and select their loaders in different ways.
 func TestRailsArguments(t *testing.T) {
+	t.Parallel()
 	root := os.Getenv("GRAIL_RAILS_ROOT")
 	if root == "" {
 		t.Skip("set GRAIL_RAILS_ROOT for the live Active Job comparison")
@@ -97,6 +98,7 @@ end
 // Rails stores the serializer class beside each value. Grail gets the type
 // from the queue. Exercise the values across that difference in both directions.
 func TestRailsZonedRange(t *testing.T) {
+	t.Parallel()
 	root := os.Getenv("GRAIL_RAILS_ROOT")
 	if root == "" {
 		t.Skip("set GRAIL_RAILS_ROOT for the live Active Job comparison")

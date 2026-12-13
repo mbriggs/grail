@@ -29,6 +29,7 @@ func checkResubmission(t *testing.T, first, retry Execution) {
 }
 
 func TestRailsSubmissionTimes(t *testing.T) {
+	t.Parallel()
 	root := os.Getenv("GRAIL_RAILS_ROOT")
 	if root == "" {
 		t.Skip("set GRAIL_RAILS_ROOT for the live Active Job comparison")
@@ -61,6 +62,7 @@ end)
 }
 
 func TestSubmissionTimes(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "default"
@@ -106,6 +108,7 @@ func TestSubmissionTimes(t *testing.T) {
 }
 
 func TestLeaseKeepsSubmissionTimes(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := testdb.Postgres(t, Migrations())
 	const q Queue[int] = "leases"
@@ -125,6 +128,7 @@ func TestLeaseKeepsSubmissionTimes(t *testing.T) {
 }
 
 func TestSubmissionTimesUpgrade(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := testdb.Postgres(t, Migrations())
 	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
@@ -155,6 +159,7 @@ func TestSubmissionTimesUpgrade(t *testing.T) {
 // A retry inside a volatile poll simulates another worker committing its
 // reschedule after the outer snapshot. Both versions have attempts=1.
 func TestSubmissionTimesDuringPoll(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := testdb.Postgres(t, Migrations())
 	const q Queue[int] = "late"
@@ -177,6 +182,7 @@ func TestSubmissionTimesDuringPoll(t *testing.T) {
 }
 
 func TestPromotionKeepsSubmissionTimes(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[int] = "reports"

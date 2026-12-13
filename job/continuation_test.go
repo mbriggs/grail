@@ -18,6 +18,7 @@ import (
 )
 
 func TestStepValidation(t *testing.T) {
+	t.Parallel()
 	ok := func() error { return nil }
 	for _, tc := range []struct {
 		name, state string
@@ -52,6 +53,7 @@ func TestStepValidation(t *testing.T) {
 }
 
 func TestContinuationSequence(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "probe"
@@ -178,6 +180,7 @@ puts trace`)
 }
 
 func TestContinuationShutdown(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "sync"
@@ -219,6 +222,7 @@ func TestContinuationShutdown(t *testing.T) {
 }
 
 func TestContinuationRetries(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[int] = "scan"
@@ -261,6 +265,7 @@ func TestContinuationRetries(t *testing.T) {
 }
 
 func TestContinuationAtomicity(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[int] = "import"
@@ -309,6 +314,7 @@ func TestContinuationAtomicity(t *testing.T) {
 }
 
 func TestContinuationUpgradeAndLease(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[int] = "lease"
@@ -338,6 +344,7 @@ func TestContinuationUpgradeAndLease(t *testing.T) {
 }
 
 func TestContinuationErrorPolicy(t *testing.T) {
+	t.Parallel()
 	cause := errors.New("external failure")
 	for _, tc := range []struct {
 		name                     string
@@ -379,6 +386,7 @@ func TestContinuationErrorPolicy(t *testing.T) {
 }
 
 func TestContinuationCursorlessCheckpoint(t *testing.T) {
+	t.Parallel()
 	done := make(chan struct{})
 	close(done)
 	ctx := context.WithValue(t.Context(), stoppingKey{}, (<-chan struct{})(done))
@@ -410,6 +418,7 @@ func TestContinuationCursorlessCheckpoint(t *testing.T) {
 }
 
 func TestContinuationRequiresCompatibleWorker(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := testdb.Postgres(t, Migrations())
 	m := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}

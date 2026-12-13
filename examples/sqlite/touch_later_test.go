@@ -12,6 +12,7 @@ import (
 )
 
 func TestDeferredCatalogTouch(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
 	if err := inv.TouchProductLater(ctx, db.DB, 1, 0); !errors.Is(err, record.ErrUnmanagedTransaction) {
@@ -88,6 +89,7 @@ func TestDeferredCatalogTouch(t *testing.T) {
 }
 
 func TestCatalogTimestampBoundary(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
 	product, err := inv.FindProduct(ctx, db, 1)

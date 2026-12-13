@@ -6,9 +6,18 @@ import (
 	"strconv"
 	"testing"
 
+	"golang.org/x/crypto/bcrypt"
 	"grail/examples/campfire/chat"
 	"grail/internal/testdb"
 )
+
+func TestMain(m *testing.M) {
+	if chat.PasswordCost != bcrypt.DefaultCost {
+		panic("unexpected default password cost")
+	}
+	chat.PasswordCost = bcrypt.MinCost
+	os.Exit(m.Run())
+}
 
 // All messages share one timestamp so pagination must break ties by ID.
 func longHistory(t testing.TB) (*countedQueries, chat.Visit) {
@@ -37,6 +46,7 @@ func longHistory(t testing.TB) (*countedQueries, chat.Visit) {
 }
 
 func TestHistoryRefresh(t *testing.T) {
+	t.Parallel()
 	db, visit := longHistory(t)
 	req := httptest.NewRequestWithContext(t.Context(), "GET", "/rooms/1/@2001", nil)
 	ok, err := visit.Allowed(t.Context(), db)

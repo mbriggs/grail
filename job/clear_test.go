@@ -13,6 +13,7 @@ import (
 )
 
 func TestClearReadyBatchEvents(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "clear"
@@ -66,6 +67,7 @@ func TestClearReadyBatchEvents(t *testing.T) {
 }
 
 func TestClearReadyCommitFailure(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "clear"
@@ -113,6 +115,7 @@ func TestClearReadyCommitFailure(t *testing.T) {
 }
 
 func TestFailureAdministrationPreservesBatch(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "failures"
@@ -154,6 +157,7 @@ func TestFailureAdministrationPreservesBatch(t *testing.T) {
 }
 
 func TestClearReadyLegacyObserver(t *testing.T) {
+	t.Parallel()
 	ctx, events := captureEvents(t)
 	db := testdb.Postgres(t, Migrations())
 	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
@@ -176,6 +180,7 @@ func TestClearReadyLegacyObserver(t *testing.T) {
 }
 
 func TestConcurrentQueueClears(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -234,6 +239,7 @@ func TestConcurrentQueueClears(t *testing.T) {
 }
 
 func TestClearFailurePreservesTransactionSemantics(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "reject"

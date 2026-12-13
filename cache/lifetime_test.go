@@ -11,6 +11,7 @@ import (
 )
 
 func TestCacheLifetime(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	t.Run("postgres", func(t *testing.T) {
 		db := testdb.Postgres(t, cache.Migrations())

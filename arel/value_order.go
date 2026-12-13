@@ -32,8 +32,10 @@ func ValueOrderClauses[T any](order ValueOrder[T]) ([]Predicate[T], []Order[T]) 
 	return order.clauses()
 }
 
+func invalidOrderNode(c *compiler, _ string) { c.err = errors.New("arel: invalid value order") }
+
 func invalidOrder[T any]() []Predicate[T] {
-	return []Predicate[T]{{write: func(c *compiler, _ string) { c.err = errors.New("arel: invalid value order") }}}
+	return []Predicate[T]{{core: predCore{write: invalidOrderNode}}}
 }
 
 type priorityGroup struct {
@@ -89,51 +91,60 @@ func (p Priorities[T, V]) KeepOthers() Priorities[T, V] { p.keep = true; return 
 
 func (p Priorities[T, V]) ExcludesAll() bool { return !p.keep && len(p.groups) == 0 }
 
-func (p Priorities[T, V]) match(group priorityGroup) Predicate[T] {
+//go:noinline
+func matchPriorityGroup(expr node, group priorityGroup) predCore {
+	isNull := predCore{write: comparison(expr, " IS NULL", nil)}
 	if group.null && len(group.params) == 0 {
-		return p.expr.IsNull()
+		return isNull
 	}
-	var condition Predicate[T]
+	var condition predCore
 	if len(group.params) == 1 {
-		condition = p.expr.compare(" = ", group.params[0])
+		condition = predCore{write: comparison(expr, " = ", group.params[0])}
 	} else {
-		condition = p.expr.inParams(false, group.params)
+		condition = inParamsPred(expr, false, group.params)
 	}
 	if group.null {
-		return condition.Or(p.expr.IsNull())
+		return condition.combine(" OR ", isNull)
 	}
 	return condition
 }
 
+//go:noinline
 func rankLiteral(rank int) node {
 	text := strconv.Itoa(rank)
 	return func(c *compiler, _ string) { c.WriteString(text) }
 }
 
-func (p Priorities[T, V]) clauses() ([]Predicate[T], []Order[T]) {
-	if len(p.groups) > 0 && p.expr.write == nil {
-		return invalidOrder[T](), nil
+//go:noinline
+func priorityClauses(expr node, groups []priorityGroup, keep bool) ([]predCore, []orderCore) {
+	if len(groups) > 0 && expr == nil {
+		return []predCore{{write: invalidOrderNode}}, nil
 	}
 	// Share parameter nodes between the membership filter and CASE.
-	var filters []Predicate[T]
-	if !p.keep {
+	var filters []predCore
+	if !keep {
 		var all priorityGroup
-		for _, group := range p.groups {
+		for _, group := range groups {
 			all.params = append(all.params, group.params...)
 			all.null = all.null || group.null
 		}
-		filters = []Predicate[T]{p.match(all)}
+		filters = []predCore{matchPriorityGroup(expr, all)}
 	}
-	if len(p.groups) == 0 {
+	if len(groups) == 0 {
 		return filters, nil
 	}
-	ranks := Cases[T, int]{branches: make([]node, len(p.groups))}
-	for i, group := range p.groups {
-		ranks.branches[i] = caseWhen(p.match(group).write, rankLiteral(i+1))
+	branches := make([]node, len(groups))
+	for i, group := range groups {
+		branches[i] = caseWhen(matchPriorityGroup(expr, group).write, rankLiteral(i+1))
 	}
 	var other node
-	if p.keep {
-		other = rankLiteral(len(p.groups) + 1)
+	if keep {
+		other = rankLiteral(len(groups) + 1)
 	}
-	return filters, []Order[T]{ranks.finish(other).Asc()}
+	return filters, []orderCore{{write: caseFinishNode(branches, other), dir: " ASC"}}
+}
+
+func (p Priorities[T, V]) clauses() ([]Predicate[T], []Order[T]) {
+	filters, orders := priorityClauses(p.expr.write, p.groups, p.keep)
+	return wrapPreds[T](filters), wrapOrders[T](orders)
 }

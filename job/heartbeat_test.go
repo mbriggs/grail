@@ -22,6 +22,7 @@ func (f renewFunc) Exec(ctx context.Context, _ string, _ ...any) (pgconn.Command
 var outage = errors.New("connection unavailable")
 
 func TestHeartbeatHistories(t *testing.T) {
+	t.Parallel()
 	// All success/transient-failure prefixes of length four end in
 	// definitive ownership loss. Only confirmed writes extend the lease.
 	for mask := 0; mask < 16; mask++ {
@@ -53,6 +54,7 @@ func TestHeartbeatHistories(t *testing.T) {
 }
 
 func TestHeartbeatOutage(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		start := time.Now()
 		calls := 0
@@ -74,6 +76,7 @@ func TestHeartbeatOutage(t *testing.T) {
 }
 
 func TestGraceReleasesClaim(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, stop := context.WithTimeout(t.Context(), 5*time.Second)
 	defer stop()
@@ -97,6 +100,7 @@ func TestGraceReleasesClaim(t *testing.T) {
 }
 
 func TestHeartbeatDuringUnwind(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
@@ -121,6 +125,7 @@ func TestHeartbeatDuringUnwind(t *testing.T) {
 }
 
 func TestHeartbeatDelayedStart(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		c := claim{polled: time.Now()}
 		time.Sleep(lease)
@@ -133,6 +138,7 @@ func TestHeartbeatDelayedStart(t *testing.T) {
 }
 
 func TestGraceClassification(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancelCause(t.Context())
 	cancel(errGraceExpired)
 	for _, err := range []error{nil, errors.New("write failed"), errors.Join(context.Canceled, outage), context.DeadlineExceeded} {
@@ -148,6 +154,7 @@ func TestGraceClassification(t *testing.T) {
 // The database clock, rather than a worker's local timer, decides whether
 // a delayed heartbeat may extend a lease. Exercise both sides of takeover.
 func TestLeaseHandoff(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -201,6 +208,7 @@ func TestLeaseHandoff(t *testing.T) {
 }
 
 func TestHeartbeatLossDuringStop(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		started := make(chan struct{})
 		db := renewFunc(func(ctx context.Context) (pgconn.CommandTag, error) {
@@ -216,6 +224,7 @@ func TestHeartbeatLossDuringStop(t *testing.T) {
 }
 
 func TestGraceTransactionalRollback(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "grace"
@@ -247,6 +256,7 @@ func TestGraceTransactionalRollback(t *testing.T) {
 }
 
 func TestGracePreservesProgressAndReservation(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[int] = "grace"

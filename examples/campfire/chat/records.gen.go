@@ -31,7 +31,8 @@ var batchesAccount = record.BatchSchema[Account]{Keys: []record.BatchKey{
 	"restrict_room_creation_to_administrators": func(row *Account) any { return row.RestrictRoomCreationToAdministrators },
 }}
 var columnsAccount = record.Columns[Account]("id", "name", "join_code", "created_at", "updated_at", "verify_email_addresses", "restrict_room_creation_to_administrators")
-var Accounts = struct {
+
+type tableAccount struct {
 	record.Relation[Account]
 	ID                                   arel.Number[Account, int64, pgtype.Numeric, pgtype.Numeric]
 	Name                                 arel.Text[Account]
@@ -40,7 +41,9 @@ var Accounts = struct {
 	UpdatedAt                            arel.Ordered[Account, time.Time]
 	VerifyEmailAddresses                 arel.Column[Account, bool]
 	RestrictRoomCreationToAdministrators arel.Column[Account, bool]
-}{
+}
+
+var Accounts = tableAccount{
 	Relation:                             record.ProjectRecord(record.From[Account]("public", "accounts"), columnsAccount).WithBatchSchema(&batchesAccount),
 	ID:                                   arel.NumericColumn[Account, int64, pgtype.Numeric, pgtype.Numeric]("id"),
 	Name:                                 arel.TextColumn[Account]("name"),
@@ -136,12 +139,15 @@ var batchesAvatar = record.BatchSchema[Avatar]{Keys: []record.BatchKey{
 	"data":    func(row *Avatar) any { return row.Data },
 }}
 var columnsAvatar = record.Columns[Avatar]("user_id", "data")
-var Avatars = struct {
+
+type tableAvatar struct {
 	record.Relation[Avatar]
 	UserID arel.Number[Avatar, int64, pgtype.Numeric, pgtype.Numeric]
 	Data   arel.Column[Avatar, []byte]
 	User   record.Association[Avatar, User]
-}{
+}
+
+var Avatars = tableAvatar{
 	Relation: record.ProjectRecord(record.From[Avatar]("public", "avatars"), columnsAvatar).WithBatchSchema(&batchesAvatar),
 	UserID:   arel.NumericColumn[Avatar, int64, pgtype.Numeric, pgtype.Numeric]("user_id"),
 	Data:     "data",
@@ -224,12 +230,15 @@ var batchesEmailVerification = record.BatchSchema[EmailVerification]{Keys: []rec
 	"expires_at":    func(row *EmailVerification) any { return row.ExpiresAt },
 }}
 var columnsEmailVerification = record.Columns[EmailVerification]("token_digest", "email_address", "expires_at")
-var EmailVerifications = struct {
+
+type tableEmailVerification struct {
 	record.Relation[EmailVerification]
 	TokenDigest  arel.Text[EmailVerification]
 	EmailAddress arel.Text[EmailVerification]
 	ExpiresAt    arel.Ordered[EmailVerification, time.Time]
-}{
+}
+
+var EmailVerifications = tableEmailVerification{
 	Relation:     record.ProjectRecord(record.From[EmailVerification]("public", "email_verifications"), columnsEmailVerification).WithBatchSchema(&batchesEmailVerification),
 	TokenDigest:  arel.TextColumn[EmailVerification]("token_digest"),
 	EmailAddress: arel.TextColumn[EmailVerification]("email_address"),
@@ -329,7 +338,8 @@ var batchesMembership = record.BatchSchema[Membership]{Keys: []record.BatchKey{
 	"updated_at":  func(row *Membership) any { return row.UpdatedAt },
 }}
 var columnsMembership = record.Columns[Membership]("id", "room_id", "user_id", "involvement", "created_at", "updated_at", "unread_at")
-var Memberships = struct {
+
+type tableMembership struct {
 	record.Relation[Membership]
 	ID              arel.Number[Membership, int64, pgtype.Numeric, pgtype.Numeric]
 	RoomID          arel.Number[Membership, int64, pgtype.Numeric, pgtype.Numeric]
@@ -341,7 +351,9 @@ var Memberships = struct {
 	Room            record.Association[Membership, Room]
 	User            record.Association[Membership, User]
 	RoomConnections record.Association[Membership, RoomConnection]
-}{
+}
+
+var Memberships = tableMembership{
 	Relation:    record.ProjectRecord(record.From[Membership]("public", "memberships"), columnsMembership).WithBatchSchema(&batchesMembership),
 	ID:          arel.NumericColumn[Membership, int64, pgtype.Numeric, pgtype.Numeric]("id"),
 	RoomID:      arel.NumericColumn[Membership, int64, pgtype.Numeric, pgtype.Numeric]("room_id"),
@@ -463,13 +475,16 @@ var batchesMessageFile = record.BatchSchema[MessageFile]{Keys: []record.BatchKey
 	"original":   func(row *MessageFile) any { return row.Original },
 }}
 var columnsMessageFile = record.Columns[MessageFile]("message_id", "original", "preview")
-var MessageFiles = struct {
+
+type tableMessageFile struct {
 	record.Relation[MessageFile]
 	MessageID arel.Number[MessageFile, int64, pgtype.Numeric, pgtype.Numeric]
 	Original  arel.Column[MessageFile, []byte]
 	Preview   arel.Column[MessageFile, []byte]
 	Message   record.Association[MessageFile, Message]
-}{
+}
+
+var MessageFiles = tableMessageFile{
 	Relation:  record.ProjectRecord(record.From[MessageFile]("public", "message_files"), columnsMessageFile).WithBatchSchema(&batchesMessageFile),
 	MessageID: arel.NumericColumn[MessageFile, int64, pgtype.Numeric, pgtype.Numeric]("message_id"),
 	Original:  "original",
@@ -574,7 +589,8 @@ var batchesMessage = record.BatchSchema[Message]{Keys: []record.BatchKey{
 	"has_preview":       func(row *Message) any { return row.HasPreview },
 }}
 var columnsMessage = record.Columns[Message]("id", "room_id", "creator_id", "body", "client_message_id", "created_at", "updated_at", "body_html", "filename", "byte_size", "has_preview", "search_document")
-var Messages = struct {
+
+type tableMessage struct {
 	record.Relation[Message]
 	ID              arel.Number[Message, int64, pgtype.Numeric, pgtype.Numeric]
 	RoomID          arel.Number[Message, int64, pgtype.Numeric, pgtype.Numeric]
@@ -591,7 +607,9 @@ var Messages = struct {
 	MessageFile     record.Association[Message, MessageFile]
 	Creator         record.Association[Message, User]
 	Room            record.Association[Message, Room]
-}{
+}
+
+var Messages = tableMessage{
 	Relation:        record.ProjectRecord(record.From[Message]("public", "messages"), columnsMessage).WithBatchSchema(&batchesMessage),
 	ID:              arel.NumericColumn[Message, int64, pgtype.Numeric, pgtype.Numeric]("id"),
 	RoomID:          arel.NumericColumn[Message, int64, pgtype.Numeric, pgtype.Numeric]("room_id"),
@@ -736,7 +754,8 @@ var batchesRoomConnection = record.BatchSchema[RoomConnection]{Keys: []record.Ba
 	"expires_at":    func(row *RoomConnection) any { return row.ExpiresAt },
 }}
 var columnsRoomConnection = record.Columns[RoomConnection]("id", "membership_id", "session_id", "activity", "expires_at")
-var RoomConnections = struct {
+
+type tableRoomConnection struct {
 	record.Relation[RoomConnection]
 	ID           arel.Text[RoomConnection]
 	MembershipID arel.Number[RoomConnection, int64, pgtype.Numeric, pgtype.Numeric]
@@ -745,7 +764,9 @@ var RoomConnections = struct {
 	ExpiresAt    arel.Ordered[RoomConnection, time.Time]
 	Membership   record.Association[RoomConnection, Membership]
 	Session      record.Association[RoomConnection, Session]
-}{
+}
+
+var RoomConnections = tableRoomConnection{
 	Relation:     record.ProjectRecord(record.From[RoomConnection]("public", "room_connections"), columnsRoomConnection).WithBatchSchema(&batchesRoomConnection),
 	ID:           arel.TextColumn[RoomConnection]("id"),
 	MembershipID: arel.NumericColumn[RoomConnection, int64, pgtype.Numeric, pgtype.Numeric]("membership_id"),
@@ -866,7 +887,8 @@ var batchesRoom = record.BatchSchema[Room]{Keys: []record.BatchKey{
 	"messages_count": func(row *Room) any { return row.MessagesCount },
 }}
 var columnsRoom = record.Columns[Room]("id", "creator_id", "name", "kind", "created_at", "updated_at", "messages_count")
-var Rooms = struct {
+
+type tableRoom struct {
 	record.Relation[Room]
 	ID                      arel.Number[Room, int64, pgtype.Numeric, pgtype.Numeric]
 	CreatorID               arel.Number[Room, int64, pgtype.Numeric, pgtype.Numeric]
@@ -879,7 +901,9 @@ var Rooms = struct {
 	Messages                record.Association[Room, Message]
 	Creator                 record.Association[Room, User]
 	UsersThroughMemberships record.Through[Room, Membership, User]
-}{
+}
+
+var Rooms = tableRoom{
 	Relation:      record.ProjectRecord(record.From[Room]("public", "rooms"), columnsRoom).WithBatchSchema(&batchesRoom),
 	ID:            arel.NumericColumn[Room, int64, pgtype.Numeric, pgtype.Numeric]("id"),
 	CreatorID:     arel.NumericColumn[Room, int64, pgtype.Numeric, pgtype.Numeric]("creator_id"),
@@ -1022,7 +1046,8 @@ var batchesSearch = record.BatchSchema[Search]{Keys: []record.BatchKey{
 	"updated_at": func(row *Search) any { return row.UpdatedAt },
 }}
 var columnsSearch = record.Columns[Search]("id", "user_id", "query", "created_at", "updated_at")
-var Searches = struct {
+
+type tableSearch struct {
 	record.Relation[Search]
 	ID          arel.Number[Search, int64, pgtype.Numeric, pgtype.Numeric]
 	UserID      arel.Number[Search, int64, pgtype.Numeric, pgtype.Numeric]
@@ -1030,7 +1055,9 @@ var Searches = struct {
 	CreatedAt   arel.Ordered[Search, time.Time]
 	UpdatedAt   arel.Ordered[Search, time.Time]
 	User        record.Association[Search, User]
-}{
+}
+
+var Searches = tableSearch{
 	Relation:    record.ProjectRecord(record.From[Search]("public", "searches"), columnsSearch).WithBatchSchema(&batchesSearch),
 	ID:          arel.NumericColumn[Search, int64, pgtype.Numeric, pgtype.Numeric]("id"),
 	UserID:      arel.NumericColumn[Search, int64, pgtype.Numeric, pgtype.Numeric]("user_id"),
@@ -1145,7 +1172,8 @@ var batchesSession = record.BatchSchema[Session]{Keys: []record.BatchKey{
 	"updated_at":     func(row *Session) any { return row.UpdatedAt },
 }}
 var columnsSession = record.Columns[Session]("id", "user_id", "token_digest", "user_agent", "ip_address", "last_active_at", "created_at", "updated_at")
-var Sessions = struct {
+
+type tableSession struct {
 	record.Relation[Session]
 	ID              arel.Number[Session, int64, pgtype.Numeric, pgtype.Numeric]
 	UserID          arel.Number[Session, int64, pgtype.Numeric, pgtype.Numeric]
@@ -1157,7 +1185,9 @@ var Sessions = struct {
 	UpdatedAt       arel.Ordered[Session, time.Time]
 	RoomConnections record.Association[Session, RoomConnection]
 	User            record.Association[Session, User]
-}{
+}
+
+var Sessions = tableSession{
 	Relation:     record.ProjectRecord(record.From[Session]("public", "sessions"), columnsSession).WithBatchSchema(&batchesSession),
 	ID:           arel.NumericColumn[Session, int64, pgtype.Numeric, pgtype.Numeric]("id"),
 	UserID:       arel.NumericColumn[Session, int64, pgtype.Numeric, pgtype.Numeric]("user_id"),
@@ -1291,7 +1321,8 @@ var batchesUser = record.BatchSchema[User]{Keys: []record.BatchKey{
 	"updated_at":      func(row *User) any { return row.UpdatedAt },
 }}
 var columnsUser = record.Columns[User]("id", "name", "email_address", "password_digest", "role", "status", "created_at", "updated_at")
-var Users = struct {
+
+type tableUser struct {
 	record.Relation[User]
 	ID                      arel.Number[User, int64, pgtype.Numeric, pgtype.Numeric]
 	Name                    arel.Text[User]
@@ -1308,7 +1339,9 @@ var Users = struct {
 	Searches                record.Association[User, Search]
 	Sessions                record.Association[User, Session]
 	RoomsThroughMemberships record.Through[User, Membership, Room]
-}{
+}
+
+var Users = tableUser{
 	Relation:       record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser),
 	ID:             arel.NumericColumn[User, int64, pgtype.Numeric, pgtype.Numeric]("id"),
 	Name:           arel.TextColumn[User]("name"),

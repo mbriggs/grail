@@ -35,6 +35,10 @@ var columnTypes = map[string]string{
 }
 
 func generate(dir string, args []string) error {
+	return (cli{}).generate(dir, args)
+}
+
+func (c cli) generate(dir string, args []string) error {
 	if len(args) < 2 {
 		return fmt.Errorf("usage: grail generate migration NAME [field:type[:index|uniq] ...]")
 	}
@@ -57,7 +61,7 @@ func generate(dir string, args []string) error {
 		return err
 	}
 	if args[0] == "copy" && len(args) == 3 {
-		paths, err := migrate.Copy(dir, args[1], os.DirFS(args[2]))
+		paths, err := migrate.Copy(dir, args[1], os.DirFS(c.path(args[2])))
 		for _, p := range paths {
 			fmt.Println(p)
 		}
@@ -73,7 +77,7 @@ func generate(dir string, args []string) error {
 		args = append([]string{args[0]}, args[2:]...)
 	}
 	if args[0] == "scaffold" {
-		return scaffold(dir, args[1], args[2:], sqlite)
+		return c.scaffold(dir, args[1], args[2:], sqlite)
 	}
 	name := snake(args[1])
 	switch args[0] {

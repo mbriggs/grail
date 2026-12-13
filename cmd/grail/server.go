@@ -13,10 +13,10 @@ import (
 )
 
 // Build before starting so signals go directly to the application process.
-func server(ctx context.Context, args []string) error {
+func (c cli) server(ctx context.Context, args []string) error {
 	flags := flag.NewFlagSet("server", flag.ContinueOnError)
 	host, port := "127.0.0.1", 3000
-	if addr := os.Getenv("GRAIL_ADDR"); addr != "" {
+	if addr := c.getenv("GRAIL_ADDR"); addr != "" {
 		h, p, err := net.SplitHostPort(addr)
 		if err != nil {
 			return err
@@ -37,10 +37,10 @@ func server(ctx context.Context, args []string) error {
 	if flags.NArg() != 0 || port < 0 || port > 65535 || host == "" {
 		return errors.New("usage: grail server [-b HOST] [-p PORT]")
 	}
-	return runServer(ctx, net.JoinHostPort(host, strconv.Itoa(port)))
+	return c.runServer(ctx, net.JoinHostPort(host, strconv.Itoa(port)))
 }
 
-func runServer(ctx context.Context, addr string) error {
+func (c cli) runServer(ctx context.Context, addr string) error {
 	tmp, err := os.MkdirTemp("", "grail-server-")
 	if err != nil {
 		return err
@@ -48,12 +48,15 @@ func runServer(ctx context.Context, addr string) error {
 	defer os.RemoveAll(tmp)
 	path := filepath.Join(tmp, "app")
 	build := exec.CommandContext(ctx, "go", "build", "-o", path, ".")
+	build.Dir = c.dir
+	build.Env = c.environ()
 	build.Stdout, build.Stderr = os.Stdout, os.Stderr
 	if err := build.Run(); err != nil {
 		return err
 	}
 	cmd := exec.CommandContext(ctx, path)
-	cmd.Env = append(os.Environ(), "GRAIL_ADDR="+addr)
+	cmd.Dir = c.dir
+	cmd.Env = append(c.environ(), "GRAIL_ADDR="+addr)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
 	cmd.WaitDelay = 15 * time.Second

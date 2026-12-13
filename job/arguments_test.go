@@ -18,6 +18,7 @@ type person struct{ Name string }
 type personRef = Reference[person, int64]
 
 func TestReferenceSerialization(t *testing.T) {
+	t.Parallel()
 	type key struct {
 		Tenant string
 		ID     int64
@@ -66,6 +67,7 @@ func TestReferenceSerialization(t *testing.T) {
 }
 
 func TestLoadMany(t *testing.T) {
+	t.Parallel()
 	refs := []personRef{Ref[person](int64(2)), Ref[person](int64(1)), Ref[person](int64(2))}
 	people := map[int64]*person{1: {"Ada"}, 2: {"Max"}}
 	calls := 0
@@ -96,6 +98,7 @@ func TestLoadMany(t *testing.T) {
 }
 
 func TestJobReferenceAttempts(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[personRef] = "people"
@@ -174,6 +177,7 @@ func TestJobReferenceAttempts(t *testing.T) {
 }
 
 func TestReferenceCopyErrors(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[personRef] = "people"
@@ -209,6 +213,7 @@ func (badArgument) MarshalJSON() ([]byte, error) { panic("bad value") }
 func (*badArgument) UnmarshalJSON([]byte) error  { panic("bad input") }
 
 func TestReferenceInvalidDecoder(t *testing.T) {
+	t.Parallel()
 	var v badArgument
 	err := unmarshalPayload([]byte("{}"), &v)
 	if !errors.Is(err, ErrDeserialization) || !errors.Is(err, ErrInvalidPayload) {
@@ -217,6 +222,7 @@ func TestReferenceInvalidDecoder(t *testing.T) {
 }
 
 func TestReferenceExternalBatch(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := testdb.Postgres(t, Migrations())
 	const queue Queue[[]personRef] = "external"

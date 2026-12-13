@@ -16,6 +16,7 @@ import (
 // Hold capacity locks in a separate transaction and roll back each page
 // so every schedule starts from exactly the same committed backlog.
 func TestAdmissionHistories(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
@@ -63,6 +64,7 @@ func TestAdmissionHistories(t *testing.T) {
 }
 
 func TestCallbackUsesReleasedSlot(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	key := Concurrency{Group: "shared", Key: "user", DiscardOnConflict: true}

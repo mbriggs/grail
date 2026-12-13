@@ -20,6 +20,7 @@ func check(t *testing.T, err error) {
 }
 
 func TestLeasedExecution(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	cfg := db.Config()
 	cfg.MaxConns = 1
@@ -54,6 +55,7 @@ func TestLeasedExecution(t *testing.T) {
 }
 
 func TestExpiredClaim(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	q := Queue[string]("crash")
@@ -86,6 +88,7 @@ func TestExpiredClaim(t *testing.T) {
 }
 
 func TestFailures(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	q := Queue[string]("errors")

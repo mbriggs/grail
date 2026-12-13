@@ -15,6 +15,7 @@ import (
 )
 
 func TestMemoryVersions(t *testing.T) {
+	t.Parallel()
 	base := cache.NewMemory[string](248)
 	one, two := base.WithVersion(""), base.WithVersion("two")
 	if !one.Set("k", "first", 0) {
@@ -48,6 +49,7 @@ func TestMemoryVersions(t *testing.T) {
 }
 
 func TestVersionedEntries(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, cache.Migrations())
 	ctx := t.Context()
 	base := cache.Postgres{DB: db}
@@ -93,6 +95,7 @@ func TestVersionedEntries(t *testing.T) {
 }
 
 func TestRefreshVersionIsolation(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, cache.Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -147,6 +150,7 @@ func TestRefreshVersionIsolation(t *testing.T) {
 }
 
 func TestBulkFetchVersions(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, cache.Migrations())
 	ctx := t.Context()
 	c := cache.Postgres{DB: db}
@@ -191,6 +195,7 @@ func TestBulkFetchVersions(t *testing.T) {
 }
 
 func TestVersionMigration(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t)
 	ctx := t.Context()
 	runner := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{cache.Migrations()}}

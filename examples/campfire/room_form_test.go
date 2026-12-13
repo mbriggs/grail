@@ -57,6 +57,7 @@ func checkRoomForm(t *testing.T, body, action, name string, members ...string) {
 }
 
 func TestRoomFormSubmissions(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	admin, join := installed(t, db)
 	member := newBrowser(web.Routes(db))

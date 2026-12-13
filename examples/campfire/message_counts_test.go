@@ -28,6 +28,7 @@ func checkRoomCounts(t *testing.T, db *pgxpool.Pool) {
 }
 
 func TestRoomMessageCountRepair(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	ctx := t.Context()
 	exec := func(sql string) {
@@ -86,6 +87,7 @@ func TestRoomMessageCountRepair(t *testing.T) {
 }
 
 func TestRoomMessageCountConcurrentRecovery(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -132,6 +134,7 @@ func TestRoomMessageCountConcurrentRecovery(t *testing.T) {
 }
 
 func TestRoomMessageCountSchemaRestore(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := database(t)
 	path := filepath.Join(t.TempDir(), "schema.sql")
@@ -151,6 +154,7 @@ func TestRoomMessageCountSchemaRestore(t *testing.T) {
 }
 
 func TestRoomMessageCountSingle(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -218,20 +222,24 @@ func TestRoomMessageCountSingle(t *testing.T) {
 }
 
 func TestRoomRecountCommand(t *testing.T) {
+	t.Parallel()
 	db := database(t)
-	t.Setenv("DATABASE_URL", db.Config().ConnString())
-	t.Setenv("CAMPFIRE_ORIGIN", "")
+	env := map[string]string{
+		"DATABASE_URL":    db.Config().ConnString(),
+		"CAMPFIRE_ORIGIN": "",
+	}
+	runWith := func(args []string) error { return runEnv(args, func(k string) string { return env[k] }) }
 	_, err := db.Exec(t.Context(), counterRooms+" UPDATE rooms SET messages_count=42")
 	check(t, err)
-	if err := run([]string{"rooms:recount", "0"}); err == nil {
+	if err := runWith([]string{"rooms:recount", "0"}); err == nil {
 		t.Fatal("accepted invalid room")
 	}
-	check(t, run([]string{"rooms:recount", "1"}))
+	check(t, runWith([]string{"rooms:recount", "1"}))
 	var first, second int
 	check(t, db.QueryRow(t.Context(), "SELECT (SELECT messages_count FROM rooms WHERE id=1), (SELECT messages_count FROM rooms WHERE id=2)").Scan(&first, &second))
 	if first != 0 || second != 42 {
 		t.Fatal(first, second)
 	}
-	check(t, run([]string{"rooms:recount"}))
+	check(t, runWith([]string{"rooms:recount"}))
 	checkRoomCounts(t, db)
 }

@@ -10,6 +10,7 @@ import (
 )
 
 func TestCompressionThreshold(t *testing.T) {
+	t.Parallel()
 	type html string
 	v := Typed(SQLite{}, Text[html]{})
 	for _, n := range []int{0, 100, 1023, 1024, 2048} {
@@ -58,6 +59,7 @@ func TestCompressionThreshold(t *testing.T) {
 }
 
 func TestDamagedValues(t *testing.T) {
+	t.Parallel()
 	v := Typed(SQLite{}, Text[string]{})
 	for _, n := range []int{100, 2048} {
 		data, err := v.encode(strings.Repeat("z", n))
@@ -119,6 +121,7 @@ func FuzzDecode(f *testing.F) {
 // Grail associated data for catalog / sku:9 / v1. This pins the wire format
 // independently of Go's Seal implementation.
 func TestOpenSSLEnvelope(t *testing.T) {
+	t.Parallel()
 	key := make([]byte, 32)
 	for i := range key {
 		key[i] = byte(i)
@@ -167,6 +170,7 @@ func FuzzEncryptedValues(f *testing.F) {
 // Independently generated with Ruby Zlib.crc32 and Zlib::Deflate.deflate
 // using Grail's original GC1 layout.
 func TestOriginalFrames(t *testing.T) {
+	t.Parallel()
 	old := Typed(SQLite{}, Text[string]{})
 	v, err := Typed[string](SQLite{}, nil).WithFormats(1, Format[string]{ID: 0, Codec: Text[string]{}})
 	if err != nil {
@@ -195,6 +199,7 @@ func TestOriginalFrames(t *testing.T) {
 }
 
 func TestFormatDispatch(t *testing.T) {
+	t.Parallel()
 	base := Typed(SQLite{}, Text[string]{})
 	for _, ids := range [][]uint8{{128}, {0, 128}, {0, 0}, {0, 1, 1}} {
 		var readers []Format[string]

@@ -14,6 +14,7 @@ import (
 )
 
 func TestBulkScheduleLockBudget(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[int] = "deliveries"
@@ -67,6 +68,7 @@ func TestBulkScheduleLockBudget(t *testing.T) {
 }
 
 func TestScheduledLimitLifetime(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	m := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
@@ -95,6 +97,7 @@ func TestScheduledLimitLifetime(t *testing.T) {
 }
 
 func TestConcurrentScheduledLimits(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()

@@ -17,6 +17,7 @@ import (
 )
 
 func TestCallbackProducerPair(t *testing.T) {
+	t.Parallel()
 	ctx, events := captureEvents(t)
 	db := testdb.Postgres(t, Migrations())
 	const q Queue[BatchNotification[string]] = "finish"
@@ -101,6 +102,7 @@ func TestCallbackProducerPair(t *testing.T) {
 }
 
 func TestCallbackProducerVeto(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := testdb.Postgres(t, Migrations())
 	_, err := db.Exec(ctx, "CREATE TABLE audit(id bigint)")
@@ -134,6 +136,7 @@ func TestCallbackProducerVeto(t *testing.T) {
 }
 
 func TestCallbackProducerConcurrency(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	_, err := StartBatch(ctx, db, BatchOptions{OnFinish: BatchCallback{Queue: "finish", RequireProducer: true}}, nil)
@@ -163,6 +166,7 @@ func TestCallbackProducerConcurrency(t *testing.T) {
 }
 
 func TestCallbackProducerUpgrade(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := testdb.Postgres(t, Migrations())
 	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
@@ -187,6 +191,7 @@ func TestCallbackProducerUpgrade(t *testing.T) {
 }
 
 func TestCallbackProducerRollbackAndPanic(t *testing.T) {
+	t.Parallel()
 	ctx, events := captureEvents(t)
 	db := testdb.Postgres(t, Migrations())
 	id, err := StartBatch(ctx, db, BatchOptions{OnFinish: BatchCallback{Queue: "finish", RequireProducer: true}}, nil)
@@ -236,6 +241,7 @@ func TestCallbackProducerRollbackAndPanic(t *testing.T) {
 }
 
 func TestCallbackProducerAdmission(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -284,6 +290,7 @@ func TestCallbackProducerAdmission(t *testing.T) {
 // PostgreSQL must reject the stale update even though the callback insert
 // itself succeeded. Retrying the whole poll needs a fresh snapshot.
 func TestCallbackSerialization(t *testing.T) {
+	t.Parallel()
 	ctx, events := captureEvents(t)
 	db := testdb.Postgres(t, Migrations())
 	_, err := db.Exec(ctx, "CREATE TABLE totals(n int); INSERT INTO totals VALUES(0)")

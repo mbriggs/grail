@@ -24,6 +24,7 @@ func releases(events []Event) []Event {
 }
 
 func TestPromotionWorkers(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	const a Queue[int] = "exports"
 	const b Queue[int] = "reports"
@@ -62,6 +63,7 @@ func TestPromotionWorkers(t *testing.T) {
 }
 
 func TestPromotionTransactions(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "email"
@@ -109,6 +111,7 @@ func TestPromotionTransactions(t *testing.T) {
 }
 
 func TestPromotionDispatchUpgrade(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
@@ -131,6 +134,7 @@ func TestPromotionDispatchUpgrade(t *testing.T) {
 }
 
 func TestPromotionCommitFailure(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "email"
@@ -154,6 +158,7 @@ func TestPromotionCommitFailure(t *testing.T) {
 }
 
 func TestPromotionExplicitRelease(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "email"

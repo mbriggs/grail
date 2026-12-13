@@ -5,19 +5,13 @@ import (
 	"slices"
 )
 
-func (p Predicate[T]) withEquality(a Assignment[T]) Predicate[T] {
-	match := p.write
-	p.eachEquality = func(yield func(Assignment[T], node)) bool { yield(a, match); return true }
-	return p
-}
-
 // CreateWith adds attributes used only when the select supplies creation
 // values. Later values win. No arguments clears the explicit attributes.
 func (q Select[T]) CreateWith(fields ...Assignment[T]) Select[T] {
 	if len(fields) == 0 {
-		q.createWith = nil
+		q.core.createWith = nil
 	} else {
-		q.createWith = append(slices.Clip(q.createWith), fields...)
+		q.core.createWith = append(slices.Clip(q.core.createWith), unwrapAssigns(fields)...)
 	}
 	return q
 }
@@ -25,19 +19,33 @@ func (q Select[T]) CreateWith(fields ...Assignment[T]) Select[T] {
 // ScopeForCreate returns the base table's literal equality attributes and
 // explicit creation values. It never executes the query or parses SQL.
 func (q Select[T]) ScopeForCreate(schema, table string) ([]Assignment[T], error) {
-	return q.creationFields(schema, table, false)
+	fields, err := q.core.creationFields(schema, table, false)
+	if err != nil {
+		return nil, err
+	}
+	return wrapAssigns[T](fields), nil
 }
 
 // LookupFields requires every lookup condition to have an insertable value.
 // CreateWith supplies defaults only for columns outside the lookup key.
 func (q Select[T]) LookupFields(schema, table string) ([]Assignment[T], error) {
+	fields, err := q.core.lookupFields(schema, table)
+	if err != nil {
+		return nil, err
+	}
+	return wrapAssigns[T](fields), nil
+}
+
+//go:noinline
+func (q selectCore) lookupFields(schema, table string) ([]assignCore, error) {
 	if len(q.filters) == 0 || q.limit != nil || q.offset != nil || q.lock != "" || q.distinct || len(q.distinctOn) > 0 || len(q.group) > 0 || len(q.having) > 0 {
 		return nil, errors.New("arel: lookup requires an unpaginated equality scope")
 	}
 	return q.creationFields(schema, table, true)
 }
 
-func (q Select[T]) creationFields(schema, table string, lookup bool) ([]Assignment[T], error) {
+//go:noinline
+func (q selectCore) creationFields(schema, table string, lookup bool) ([]assignCore, error) {
 	if q.from.name == "" || q.from.name != table || q.from.schema != schema || q.derived != nil || q.from.function || len(q.ctes) > 0 {
 		return nil, errors.New("arel: creation scope must use the destination table")
 	}
@@ -49,10 +57,10 @@ func (q Select[T]) creationFields(schema, table string, lookup bool) ([]Assignme
 			return nil, errors.New("arel: cannot create from a joined or through scope")
 		}
 	}
-	var out []Assignment[T]
+	var out []assignCore
 	positions := map[string]int{}
 	duplicate := false
-	merge := func(a Assignment[T], _ node) {
+	merge := func(a assignCore, _ node) {
 		if i, ok := positions[a.name]; ok {
 			duplicate = true
 			out[i] = a

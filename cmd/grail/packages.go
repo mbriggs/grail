@@ -25,8 +25,8 @@ type packages struct {
 }
 
 // A single unfiltered package can own any tables that aren't listed explicitly.
-func readPackages() (packages, error) {
-	p, err := loadPackages()
+func (c cli) readPackages() (packages, error) {
+	p, err := c.loadPackages()
 	if err != nil {
 		return p, err
 	}
@@ -62,9 +62,9 @@ func readPackages() (packages, error) {
 	return p, nil
 }
 
-func loadPackages() (packages, error) {
+func (c cli) loadPackages() (packages, error) {
 	var p packages
-	data, err := os.ReadFile("grail.json")
+	data, err := os.ReadFile(c.path("grail.json"))
 	if os.IsNotExist(err) {
 		p.Records = []recordPackage{{Package: "domain", Output: "domain/records.gen.go"}}
 		return p, nil

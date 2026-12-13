@@ -9,6 +9,7 @@ import (
 )
 
 func TestEmptyStockScope(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	p := inv.Products
 	q := p.None().Where(p.InventoryCount.Eq(0)).Preload(p.Subscribers)

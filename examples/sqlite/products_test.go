@@ -11,6 +11,7 @@ import (
 )
 
 func TestProductFile(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	file := filepath.Join(t.TempDir(), "shop ?#.sqlite")
 	open := func() *sql.DB {

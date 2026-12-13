@@ -33,7 +33,7 @@ type Relation[T any] struct {
 func From[T any](schema, table string, names []string, dest func(*T) []any) Relation[T] {
 	columns := make([]arel.Term[T], len(names))
 	for i, name := range names {
-		columns[i] = arel.Column[T, any](name)
+		columns[i] = arel.ColumnTerm[T](name)
 	}
 	return Relation[T]{query: arel.From[T](schema, table).Project(columns...), columns: columns, dest: dest}
 }

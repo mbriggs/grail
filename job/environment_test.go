@@ -18,6 +18,7 @@ import (
 var eastern = Environment{Locale: "fr", TimeZone: "Eastern Time (US & Canada)"}
 
 func TestEnvironment(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	for _, bad := range []Environment{{Locale: "fr\x00"}, {Locale: "\xff"}, {TimeZone: "Local"}, {TimeZone: "bogus"}} {
 		if _, err := WithEnvironment(ctx, bad); err == nil {
@@ -38,6 +39,7 @@ func TestEnvironment(t *testing.T) {
 }
 
 func TestRailsEnvironment(t *testing.T) {
+	t.Parallel()
 	root := os.Getenv("GRAIL_RAILS_ROOT")
 	if root == "" {
 		t.Skip("set GRAIL_RAILS_ROOT for live Active Job comparison")
@@ -71,6 +73,7 @@ end`)
 }
 
 func TestEnvironmentAttempts(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	worker, err := WithEnvironment(ctx, Environment{Locale: "it", TimeZone: "Europe/Rome"})
@@ -138,6 +141,7 @@ func TestEnvironmentAttempts(t *testing.T) {
 }
 
 func TestEnvironmentBatchAndSchedule(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	scoped, err := WithEnvironment(ctx, eastern)
@@ -192,6 +196,7 @@ func TestEnvironmentBatchAndSchedule(t *testing.T) {
 }
 
 func TestEnvironmentUpgrade(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
@@ -223,6 +228,7 @@ func TestEnvironmentUpgrade(t *testing.T) {
 // A hook can override its own delivery without changing the sibling callback.
 // The sweeper's environment belongs to neither.
 func TestEnvironmentCallbackPair(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := testdb.Postgres(t, Migrations())
 	scoped, err := WithEnvironment(ctx, eastern)
@@ -258,6 +264,7 @@ func TestEnvironmentCallbackPair(t *testing.T) {
 // Materialize the job inside the volatile poll to deterministically reproduce
 // a job becoming visible after the outer statement acquired its snapshot.
 func TestEnvironmentLateClaim(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := testdb.Postgres(t, Migrations())
 	_, err := db.Exec(ctx, `
@@ -284,6 +291,7 @@ func TestEnvironmentLateClaim(t *testing.T) {
 
 // Rails translation_test.rb and timezones_test.rb both cover rescue handlers.
 func TestEnvironmentOnStop(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := testdb.Postgres(t, Migrations())
 	scoped, err := WithEnvironment(ctx, eastern)

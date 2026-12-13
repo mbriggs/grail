@@ -2,46 +2,56 @@ package main
 
 import (
 	"context"
-	"fmt"
+	"crypto/rand"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"grail/migrate"
 )
 
 func TestScaffoldPreflight(t *testing.T) {
-	t.Chdir(t.TempDir())
-	t.Setenv("GRAIL_SQLITE_PATH", "")
+	t.Parallel()
+	dir := t.TempDir()
+	app := cli{dir: dir, env: map[string]string{"GRAIL_SQLITE_PATH": ""}}
 	for _, config := range []string{"{", `{"records":[{"package":"accounts","output":"accounts/records.gen.go","tables":["users"]}]}`} {
-		if err := os.WriteFile("grail.json", []byte(config), 0644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "grail.json"), []byte(config), 0644); err != nil {
 			t.Fatal(err)
 		}
-		if err := run(t.Context(), []string{"g", "scaffold", "Product", "name:string"}); err == nil {
+		if err := app.run(t.Context(), []string{"g", "scaffold", "Product", "name:string"}); err == nil {
 			t.Fatal("accepted invalid ownership")
 		}
-		if _, err := os.Stat("db"); !os.IsNotExist(err) {
+		if _, err := os.Stat(filepath.Join(dir, "db")); !os.IsNotExist(err) {
 			t.Fatalf("failed scaffold touched migrations: %v", err)
 		}
 	}
 }
 
 func TestScaffold(t *testing.T) {
-	t.Run("default", func(t *testing.T) { testScaffold(t, false) })
-	t.Run("split", func(t *testing.T) { testScaffold(t, true) })
-}
-
-func testScaffold(t *testing.T, split bool) {
+	t.Parallel()
 	root, err := filepath.Abs("../..")
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Chdir(t.TempDir())
+	for _, tc := range []struct {
+		name  string
+		split bool
+	}{{"default", false}, {"split", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			runScaffoldCase(t, root, tc.split)
+		})
+	}
+}
+
+func runScaffoldCase(t *testing.T, root string, split bool) {
+	appDir := t.TempDir()
+	env := map[string]string{}
+	app := cli{dir: appDir, env: env}
 	check := func(err error) {
 		t.Helper()
 		if err != nil {
@@ -51,26 +61,28 @@ func testScaffold(t *testing.T, split bool) {
 	ctx := t.Context()
 	goCmd := func(args ...string) {
 		t.Helper()
-		if out, err := exec.CommandContext(ctx, "go", args...).CombinedOutput(); err != nil {
+		cmd := exec.CommandContext(ctx, "go", args...)
+		cmd.Dir = appDir
+		cmd.Env = app.environ()
+		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("%v: %s", err, out)
 		}
 	}
-	goCmd("mod", "init", "example.com/shop")
-	goCmd("mod", "edit", "-replace=grail="+root, "-require=grail@v0.0.0")
+	writeTestModule(t, appDir, "example.com/shop", root)
 	dir := "domain"
 	if split {
 		dir = "internal/stock"
-		check(os.WriteFile("grail.json", []byte(`{"records":[{"package":"inventory","output":"internal/stock/records.gen.go","tables":["products"]},{"package":"identity","output":"identity/records.gen.go"}]}`), 0644))
+		check(os.WriteFile(filepath.Join(appDir, "grail.json"), []byte(`{"records":[{"package":"inventory","output":"internal/stock/records.gen.go","tables":["products"]},{"package":"identity","output":"identity/records.gen.go"}]}`), 0644))
 	}
 
 	for _, field := range []string{"id", "save", "count:integer:uniq", "created_at", "age:decimal", "a/b"} {
-		if run(ctx, []string{"g", "scaffold", "Product", field}) == nil {
+		if app.run(ctx, []string{"g", "scaffold", "Product", field}) == nil {
 			t.Fatal(field)
 		}
 	}
 	args := []string{"g", "scaffold", "Product", "name:string", "inventory_count:integer"}
-	check(run(ctx, args))
-	file := filepath.Join(dir, "product.go")
+	check(app.run(ctx, args))
+	file := filepath.Join(appDir, dir, "product.go")
 	b, err := os.ReadFile(file)
 	check(err)
 	edited := strings.Replace(string(b), "return errs", `if in.InventoryCount < 0 {
@@ -78,16 +90,16 @@ func testScaffold(t *testing.T, split bool) {
  }
  return errs`, 1)
 	check(os.WriteFile(file, []byte(edited), 0644))
-	if run(ctx, args) == nil {
+	if app.run(ctx, args) == nil {
 		t.Fatal("duplicate scaffold succeeded")
 	}
-	check(run(ctx, []string{"g", "scaffold", "Person", "email", "count:integer"}))
+	check(app.run(ctx, []string{"g", "scaffold", "Person", "email", "count:integer"}))
 	b, err = os.ReadFile(file)
 	check(err)
 	if string(b) != edited {
 		t.Fatal("overwrote product")
 	}
-	paths, err := filepath.Glob("db/migrate/*.sql")
+	paths, err := filepath.Glob(filepath.Join(appDir, "db/migrate/*.sql"))
 	check(err)
 	if len(paths) != 2 {
 		t.Fatal(paths)
@@ -96,28 +108,36 @@ func testScaffold(t *testing.T, split bool) {
 	if raw == "" {
 		t.Skip("set GRAIL_TEST_URL to migrate and exercise the generated application")
 	}
-	admin, err := pgx.Connect(ctx, raw)
-	check(err)
-	defer admin.Close(context.Background())
 	u, err := url.Parse(raw)
 	check(err)
-	name := fmt.Sprintf("scaffold_%d", time.Now().UnixNano())
+	name := "scaffold_" + strings.ToLower(rand.Text())
 	u.Path = "/" + name
-	t.Setenv("DATABASE_URL", u.String())
-	t.Setenv("GRAIL_ENV", "development")
-	check(run(ctx, []string{"db:create"}))
-	defer func() { _, err := admin.Exec(context.Background(), "DROP DATABASE "+name); check(err) }()
-	_, err = migrate.Create("db/migrate", "add_person_to_products", "ALTER TABLE products ADD COLUMN person_id bigint REFERENCES people(id);", "ALTER TABLE products DROP COLUMN person_id;")
-	check(err)
-	check(run(ctx, []string{"db:migrate"}))
-	check(run(ctx, []string{"db:generate", "--check"}))
-	if split {
-		check(os.WriteFile("internal/stock/stock.go", []byte("package inventory\nfunc (p Product) Owned() bool {return p.PersonID!=nil}\n"), 0644))
-		check(os.WriteFile("ownership_test.go", []byte(ownershipTest), 0644))
+	env["DATABASE_URL"] = u.String()
+	env["GRAIL_ENV"] = "development"
+	check(app.run(ctx, []string{"db:create"}))
+	if os.Getenv("GRAIL_TEST_EPHEMERAL") != "1" {
+		t.Cleanup(func() {
+			admin, err := pgx.Connect(context.Background(), raw)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			defer admin.Close(context.Background())
+			if _, err := admin.Exec(context.Background(), "DROP DATABASE "+name); err != nil {
+				t.Error(err)
+			}
+		})
 	}
-	goCmd("mod", "tidy")
-	t.Setenv("GRAIL_APP_TEST_URL", u.String())
-	goCmd("test", "-count=1", "./...")
+	_, err = migrate.Create(filepath.Join(appDir, "db/migrate"), "add_person_to_products", "ALTER TABLE products ADD COLUMN person_id bigint REFERENCES people(id);", "ALTER TABLE products DROP COLUMN person_id;")
+	check(err)
+	check(app.run(ctx, []string{"db:migrate"}))
+	check(app.run(ctx, []string{"db:generate", "--check"}))
+	if split {
+		check(os.WriteFile(filepath.Join(appDir, "internal/stock/stock.go"), []byte("package inventory\nfunc (p Product) Owned() bool {return p.PersonID!=nil}\n"), 0644))
+		check(os.WriteFile(filepath.Join(appDir, "ownership_test.go"), []byte(ownershipTest), 0644))
+	}
+	env["GRAIL_APP_TEST_URL"] = u.String()
+	goCmd("test", "-trimpath", "-count=1", "-gcflags=-N -l -dwarf=false", "-ldflags=-s -w", "./...")
 	b, err = os.ReadFile(file)
 	check(err)
 	if !strings.Contains(string(b), "Stock cannot be negative.") {

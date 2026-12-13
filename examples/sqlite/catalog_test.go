@@ -17,6 +17,7 @@ import (
 )
 
 func TestNativeCatalog(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, err := sql.Open("sqlite", ":memory:")
 	if err != nil {
@@ -73,6 +74,7 @@ func TestNativeCatalog(t *testing.T) {
 }
 
 func TestGeneratedProduct(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	path := filepath.Join(t.TempDir(), "test.db")
 	db, err := Open(ctx, path)

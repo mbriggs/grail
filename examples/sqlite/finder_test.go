@@ -14,6 +14,7 @@ import (
 )
 
 func TestWarehouseFinders(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	w := inv.Warehouses
 	if _, err := w.Preload(w.Placements).Sole(ctx, db); !errors.Is(err, record.ErrTooManyRows) || len(db.binds) != 1 {
@@ -62,6 +63,7 @@ func TestWarehouseFinders(t *testing.T) {
 }
 
 func TestWarehouseMembership(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	w := inv.Warehouses
 	page := w.As("stock").Order(w.Region.Asc(), w.Code.Asc()).Offset(1).Limit(1).Preload(w.Placements)
@@ -82,6 +84,7 @@ func TestWarehouseMembership(t *testing.T) {
 }
 
 func TestFindManyWarehouses(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	w := inv.Warehouses
 	a, b, c := inv.WarehouseKey("us", "B"), inv.WarehouseKey("CA", "A"), inv.WarehouseKey("ca", "B")
@@ -114,6 +117,7 @@ func TestFindManyWarehouses(t *testing.T) {
 }
 
 func TestFindManyBatches(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	if _, err := db.ExecContext(ctx, `WITH RECURSIVE numbers(n) AS (
  SELECT 1 UNION ALL SELECT n+1 FROM numbers WHERE n<451
@@ -151,6 +155,7 @@ func TestFindManyBatches(t *testing.T) {
 }
 
 func TestGroupedMembership(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	p, c := inv.Products, inv.Categories
 	// SQLite permits bare columns. Each product alone fails HAVING, so

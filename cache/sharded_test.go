@@ -16,6 +16,7 @@ import (
 )
 
 func TestPostgresShards(t *testing.T) {
+	t.Parallel()
 	stores := map[string]cache.Postgres{}
 	counters := map[string]*observedQueries{}
 	for _, name := range []string{"node2", "node1", "node3"} {
@@ -61,6 +62,7 @@ func TestPostgresShards(t *testing.T) {
 }
 
 func TestSQLiteShards(t *testing.T) {
+	t.Parallel()
 	stores := make(map[string]cache.SQLite)
 	for _, name := range []string{"node1", "node2", "node3"} {
 		db, _ := sqliteStores(t)
@@ -172,6 +174,7 @@ func exerciseShards(t *testing.T, s cache.Sharded, physical func(string) cache.L
 }
 
 func TestShardFailure(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	a, _ := sqliteStores(t)
 	b, _ := sqliteStores(t)

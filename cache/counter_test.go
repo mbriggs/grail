@@ -47,6 +47,7 @@ func counterStores(t *testing.T, run func(*testing.T, counters, counters)) {
 }
 
 func TestCounterLifecycle(t *testing.T) {
+	t.Parallel()
 	counterStores(t, func(t *testing.T, a, b counters) {
 		ctx := t.Context()
 		key := strings.Repeat("k\x00", 1025)
@@ -117,6 +118,7 @@ func TestCounterLifecycle(t *testing.T) {
 }
 
 func TestCounterEvents(t *testing.T) {
+	t.Parallel()
 	counterStores(t, func(t *testing.T, a, b counters) {
 		var got []cache.Event
 		ctx := cache.WithObserver(t.Context(), func(_ context.Context, e cache.Event) { got = append(got, e) })
@@ -153,6 +155,7 @@ func TestCounterEvents(t *testing.T) {
 }
 
 func TestLiveRailsCounters(t *testing.T) {
+	t.Parallel()
 	lib := os.Getenv("GRAIL_ACTIVE_SUPPORT_LIB")
 	if lib == "" {
 		t.Skip("set GRAIL_ACTIVE_SUPPORT_LIB to rails/activesupport/lib")
@@ -206,6 +209,7 @@ puts JSON.generate(results)
 }
 
 func TestSolidCacheCounterExpiry(t *testing.T) {
+	t.Parallel()
 	root := os.Getenv("GRAIL_SOLID_CACHE_ROOT")
 	lib := os.Getenv("GRAIL_ACTIVE_SUPPORT_LIB")
 	if root == "" || lib == "" {
@@ -243,6 +247,7 @@ puts [adjusted.value,adjusted.expires_at==entry.expires_at].join(" ")
 }
 
 func TestMemoryCounterBudget(t *testing.T) {
+	t.Parallel()
 	m := cache.NewMemoryCounters(500)
 	ctx := t.Context()
 	for _, key := range []string{"a", "b", "c"} {

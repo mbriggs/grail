@@ -15,6 +15,39 @@ func (a Argument) appendSQL(c *compiler) {
 	c.qualified(a.schema, a.name)
 }
 
+//go:noinline
+func keyNode(src, name string) node {
+	if src != "" {
+		return refNode(src, name)
+	}
+	return columnNode(name)
+}
+
+//go:noinline
+func (q selectCore) whereAssociationKey(src string, columns []string, key []Argument, foreign []string) selectCore {
+	if len(key) == 0 || len(key) != len(columns) || foreign != nil && len(foreign) != len(key) {
+		q.incompleteKey = true
+		q.filters = append(slices.Clip(q.filters), predCore{write: falseNode})
+		return q
+	}
+	filters := slices.Clip(q.filters)
+	for i, col := range columns {
+		arg := key[i]
+		p := predCore{write: comparison(keyNode(src, col), " = ", keyValueNode(arg))}
+		if foreign != nil {
+			a := assignCore{name: foreign[i], value: arg.value}
+			if src == "" {
+				p = p.withEquality(a)
+			} else {
+				p.eachEquality = func(yield func(assignCore, node)) bool { yield(a, nil); return true }
+			}
+		}
+		filters = append(filters, p)
+	}
+	q.filters = filters
+	return q
+}
+
 // WhereKey matches one complete key in its original PostgreSQL types.
 func (q Select[T]) WhereKey(columns []string, key []Argument) Select[T] {
 	return q.WhereKeyFrom("", columns, key)
@@ -32,49 +65,23 @@ func (q Select[T]) WhereKeyFrom(source string, columns []string, key []Argument)
 // WhereAssociationKey keeps the child columns for creation when SQLite
 // needs a parent join to apply the referenced key's collation and affinity.
 func (q Select[T]) WhereAssociationKey(source string, columns []string, key []Argument, foreign []string) Select[T] {
-	if len(key) == 0 || len(key) != len(columns) || foreign != nil && len(foreign) != len(key) {
-		q.incompleteKey = true
-		return q.Where(Column[T, int]("").In())
-	}
-	for i, col := range columns {
-		arg := key[i]
-		p := keyColumn[T](source, col).compare(" = ", func(c *compiler, _ string) { arg.appendSQL(c) })
-		if foreign != nil {
-			a := Column[T, any](foreign[i]).Set(arg.value)
-			if source == "" {
-				p = p.withEquality(a)
-			} else {
-				p.eachEquality = func(yield func(Assignment[T], node)) bool { yield(a, nil); return true }
-			}
-		}
-		q = q.Where(p)
-	}
+	q.core = q.core.whereAssociationKey(source, columns, key, foreign)
 	return q
 }
 
 // MatchKeys projects each key's zero-based position before the target record.
 // PostgreSQL compares complete tuples, including collated and non-comparable keys.
 func (q Select[T]) MatchKeys(columns []string, keys [][]Argument) (string, []any, error) {
-	return q.MatchKeysFrom("", columns, keys)
-}
-
-func keyColumn[T any](source, name string) Expr[T, any] {
-	col := Column[T, any](name)
-	if source != "" {
-		return Ref[T](source, col)
-	}
-	return col.Expr()
+	return q.core.matchKeysFor(PostgreSQL, "", columns, keys)
 }
 
 // MatchKeysFrom attaches positions using key columns of a joined source.
 func (q Select[T]) MatchKeysFrom(source string, columns []string, keys [][]Argument) (string, []any, error) {
-	return q.MatchKeysFor(PostgreSQL, source, columns, keys)
+	return q.core.matchKeysFor(PostgreSQL, source, columns, keys)
 }
 
-// KeyPage reports the expected number of results and the first requested
-// key to send. Explicit ordering pages the matching rows in SQL. Otherwise
-// the caller slices the input keys and restores their order after the read.
-func (q Select[T]) KeyPage(size int) (query Select[T], start, count int, err error) {
+//go:noinline
+func (q selectCore) keyPage(size int) (query selectCore, start, count int, err error) {
 	if !q.validBounds() || size < 0 {
 		return q, 0, 0, fmt.Errorf("arel: negative key page bound")
 	}
@@ -85,16 +92,23 @@ func (q Select[T]) KeyPage(size int) (query Select[T], start, count int, err err
 	if q.limit != nil {
 		count = min(count, *q.limit)
 	}
-	if q.Ordered() {
+	if len(q.order) > 0 {
 		return q, 0, count, nil
 	}
 	q.offset, q.limit = nil, nil
 	return q, start, count, nil
 }
 
-// MatchKeysFor preserves SQLite's generated projection order. SQLite names
-// VALUES columns column1, column2, ... and disallows an alias column list.
-func (q Select[T]) MatchKeysFor(d Dialect, source string, columns []string, keys [][]Argument, collations ...string) (string, []any, error) {
+// KeyPage reports the expected number of results and the first requested
+// key to send. Explicit ordering pages the matching rows in SQL. Otherwise
+// the caller slices the input keys and restores their order after the read.
+func (q Select[T]) KeyPage(size int) (query Select[T], start, count int, err error) {
+	core, start, count, err := q.core.keyPage(size)
+	return Select[T]{core: core}, start, count, err
+}
+
+//go:noinline
+func (q selectCore) matchKeysFor(d Dialect, src string, columns []string, keys [][]Argument, collations ...string) (string, []any, error) {
 	if len(keys) == 0 || len(columns) == 0 {
 		return "", nil, fmt.Errorf("empty key batch")
 	}
@@ -104,7 +118,7 @@ func (q Select[T]) MatchKeysFor(d Dialect, source string, columns []string, keys
 		}
 	}
 	alias := "_grail_keys"
-	for q.qualifier() == alias || source == alias {
+	for q.qualifier() == alias || src == alias {
 		alias += "_"
 	}
 	position := "n"
@@ -113,16 +127,16 @@ func (q Select[T]) MatchKeysFor(d Dialect, source string, columns []string, keys
 	}
 	project := q.projects
 	if len(project) == 0 {
-		project = nodes([]Term[T]{AllColumns[T]()})
+		project = []node{(*compiler).allColumns}
 	}
-	slot := Ref[T](alias, Column[T, int](position))
-	q.projects = append([]node{slot.write}, project...)
+	slot := refNode(alias, position)
+	q.projects = append([]node{slot}, project...)
 	// Each returned model belongs to one requested key. PostgreSQL cannot
 	// infer that dependency across the VALUES join.
 	if d == PostgreSQL && len(q.group) > 0 {
-		q = q.GroupBy(slot)
+		q.group = append(slices.Clip(q.group), groupTerm{write: slot})
 	}
-	j := Join[T]{kind: " JOIN ", source: func(c *compiler) {
+	j := joinCore{kind: " JOIN ", source: func(c *compiler) {
 		c.WriteString("(VALUES ")
 		for i, key := range keys {
 			if i > 0 {
@@ -148,57 +162,68 @@ func (q Select[T]) MatchKeysFor(d Dialect, source string, columns []string, keys
 		c.WriteByte(')')
 	}}
 	for i, col := range columns {
-		left := keyColumn[T](source, col)
+		left := keyNode(src, col)
 		if i < len(collations) && collations[i] != "" {
-			left = SQLiteCollate(left, collations[i])
+			left = sqliteCollateNode(left, collations[i])
 		}
 		name := "k" + strconv.Itoa(i)
 		if d == SQLite {
 			name = "column" + strconv.Itoa(i+2)
 		}
-		right := Column[T, any](name)
-		j.conditions = append(j.conditions, left.EqExpr(Ref[T](alias, right)))
+		j.conditions = append(j.conditions, predCore{write: comparison(left, " = ", refNode(alias, name))})
 	}
-	return q.Join(j).BuildFor(d)
+	q.joins = append(slices.Clip(q.joins), j)
+	return q.buildFor(d)
+}
+
+// MatchKeysFor preserves SQLite's generated projection order. SQLite names
+// VALUES columns column1, column2, ... and disallows an alias column list.
+func (q Select[T]) MatchKeysFor(d Dialect, source string, columns []string, keys [][]Argument, collations ...string) (string, []any, error) {
+	return q.core.matchKeysFor(d, source, columns, keys, collations...)
+}
+
+//go:noinline
+func keyValueNode(arg Argument) node {
+	return func(c *compiler, _ string) { arg.appendSQL(c) }
 }
 
 // KeyValue binds one component of a referenced key in its original SQL type.
-func KeyValue[T any](arg Argument) Expr[T, any] {
-	return Expr[T, any]{write: func(c *compiler, _ string) { arg.appendSQL(c) }}
-}
+func KeyValue[T any](arg Argument) Expr[T, any] { return Expr[T, any]{write: keyValueNode(arg)} }
 
-// InTuples compares every key as a unit. Each position is a separate
-// parameter so PostgreSQL can infer its type from the corresponding column.
-func InTuples[T any](columns []Expr[T, any], keys [][]any) Predicate[T] {
-	if len(columns) == 0 {
-		return InvalidPredicate[T](fmt.Errorf("arel: missing tuple columns"))
+//go:noinline
+func inTuplesPred(fields []node, keys [][]any) predCore {
+	if len(fields) == 0 {
+		return invalidPredCore(fmt.Errorf("arel: missing tuple columns"))
 	}
-	for i, col := range columns {
-		if col.write == nil {
-			return InvalidPredicate[T](fmt.Errorf("arel: invalid tuple column %d", i+1))
+	for i, col := range fields {
+		if col == nil {
+			return invalidPredCore(fmt.Errorf("arel: invalid tuple column %d", i+1))
 		}
 	}
 	if len(keys) == 0 {
-		return columns[0].In()
+		return predCore{write: falseNode}
 	}
-	fields := append([]Expr[T, any](nil), columns...)
 	var params []any
 	for _, key := range keys {
 		if len(key) != len(fields) {
-			return InvalidPredicate[T](fmt.Errorf("arel: expected %d tuple fields, got %d", len(fields), len(key)))
+			return invalidPredCore(fmt.Errorf("arel: expected %d tuple fields, got %d", len(fields), len(key)))
 		}
 		params = append(params, key...)
 	}
 	if len(fields) == 1 {
-		return fields[0].In(params...)
+		pnodes := make([]node, len(params))
+		for i, v := range params {
+			pnodes[i] = value(v)
+		}
+		return inParamsPred(fields[0], false, pnodes)
 	}
-	return Predicate[T]{write: func(c *compiler, s string) {
+	return predCore{write: func(c *compiler, s string) {
 		c.WriteByte('(')
 		for i, field := range fields {
 			if i > 0 {
 				c.WriteString(", ")
 			}
-			field.write(c, s)
+			field(c, s)
 		}
 		c.WriteString(") IN (")
 		if c.dialect == SQLite {
@@ -221,12 +246,21 @@ func InTuples[T any](columns []Expr[T, any], keys [][]any) Predicate[T] {
 	}}
 }
 
-// AssociationCount counts matching rows for the current outer row. The
-// correlation belongs inside the scoped query so DISTINCT applies per owner.
-func AssociationCount[T, R any](q Select[R], source string, parent, foreign []string) Expr[T, int64] {
+// InTuples compares every key as a unit. Each position is a separate
+// parameter so PostgreSQL can infer its type from the corresponding column.
+func InTuples[T any](columns []Expr[T, any], keys [][]any) Predicate[T] {
+	fields := make([]node, len(columns))
+	for i, col := range columns {
+		fields[i] = col.write
+	}
+	return Predicate[T]{core: inTuplesPred(fields, keys)}
+}
+
+//go:noinline
+func assocCountNode(q selectCore, src string, parent, foreign []string) node {
 	parent, foreign = slices.Clone(parent), slices.Clone(foreign)
-	return Expr[T, int64]{write: func(c *compiler, outer string) {
-		if len(parent) == 0 || len(parent) != len(foreign) || outer == "" || outer == source {
+	return func(c *compiler, outer string) {
+		if len(parent) == 0 || len(parent) != len(foreign) || outer == "" || outer == src {
 			c.err = fmt.Errorf("arel: expected a reverse association with complete parent keys")
 			return
 		}
@@ -234,29 +268,72 @@ func AssociationCount[T, R any](q Select[R], source string, parent, foreign []st
 		// A self-reference needs a separate qualifier for the inner row.
 		if child.qualifier() == outer {
 			alias := "_grail_child"
-			for alias == outer || alias == source {
+			for alias == outer || alias == src {
 				alias += "_"
 			}
-			child = child.As(alias)
+			child.alias = alias
 		}
+		filters := slices.Clip(child.filters)
 		for i, key := range parent {
-			child = child.Where(ForeignKeyEqual(keyColumn[R](outer, key), keyColumn[R](source, foreign[i])))
+			filters = append(filters, fkEqualPred(keyNode(outer, key), keyNode(src, foreign[i])))
 		}
+		child.filters = filters
 		c.WriteByte('(')
 		child.appendCount(c)
 		c.WriteByte(')')
-	}}
+	}
 }
 
-// InvalidPredicate propagates a scope construction error to statement compilation.
-func InvalidPredicate[T any](err error) Predicate[T] {
-	return Predicate[T]{write: func(c *compiler, _ string) {
+// AssociationCount counts matching rows for the current outer row. The
+// correlation belongs inside the scoped query so DISTINCT applies per owner.
+func AssociationCount[T, R any](q Select[R], source string, parent, foreign []string) Expr[T, int64] {
+	return Expr[T, int64]{write: assocCountNode(q.core, source, parent, foreign)}
+}
+
+//go:noinline
+func invalidPredCore(err error) predCore {
+	return predCore{write: func(c *compiler, _ string) {
 		if err == nil {
 			c.err = fmt.Errorf("arel: invalid predicate")
 		} else {
 			c.err = err
 		}
 	}}
+}
+
+// InvalidPredicate propagates a scope construction error to statement compilation.
+func InvalidPredicate[T any](err error) Predicate[T] {
+	return Predicate[T]{core: invalidPredCore(err)}
+}
+
+//go:noinline
+func keyMembershipPred(columns []node, inner selectCore) predCore {
+	return predCore{write: func(c *compiler, s string) {
+		c.WriteByte('(')
+		c.list(s, columns, ", ")
+		c.WriteString(") IN (")
+		inner.appendSQL(c)
+		c.WriteByte(')')
+	}}
+}
+
+//go:noinline
+func inKeyQueryPred(fields []node, q selectCore) predCore {
+	if !q.validBounds() {
+		return invalidPredCore(fmt.Errorf("arel: negative key query bound"))
+	}
+	if q.limit == nil && q.offset == nil && len(q.distinctOn) == 0 {
+		q.order = nil
+	}
+	inner := selectCore{alias: "_grail_excluded", derived: q.appendSQL}
+	for _, field := range fields {
+		if field == nil {
+			return invalidPredCore(fmt.Errorf("arel: missing key column"))
+		}
+		inner.filters = append(inner.filters, predCore{write: comparison(field, " IS NOT NULL", nil)})
+	}
+	inner.projects = fields
+	return keyMembershipPred(fields, inner)
 }
 
 // InKeyQuery compares a complete key against a result set. The derived table
@@ -266,32 +343,9 @@ func InKeyQuery[T any](fields []Expr[T, any], src Source[T]) Predicate[T] {
 	if len(fields) == 0 || src == nil {
 		return InvalidPredicate[T](fmt.Errorf("arel: missing key or source"))
 	}
-	q := src.Query()
-	if !q.validBounds() {
-		return InvalidPredicate[T](fmt.Errorf("arel: negative key query bound"))
+	cols := make([]node, len(fields))
+	for i, field := range fields {
+		cols[i] = field.write
 	}
-	if q.limit == nil && q.offset == nil && len(q.distinctOn) == 0 {
-		q.order = nil
-	}
-	inner := Derived(q, "_grail_excluded")
-	var terms []Term[T]
-	for _, field := range fields {
-		if field.write == nil {
-			return InvalidPredicate[T](fmt.Errorf("arel: missing key column"))
-		}
-		terms = append(terms, field)
-		inner = inner.Where(field.IsNotNull())
-	}
-	inner = inner.Project(terms...)
-	return keyMembership(nodes(terms), inner)
-}
-
-func keyMembership[T any](columns []node, inner Select[T]) Predicate[T] {
-	return Predicate[T]{write: func(c *compiler, s string) {
-		c.WriteByte('(')
-		c.list(s, columns, ", ")
-		c.WriteString(") IN (")
-		inner.appendSQL(c)
-		c.WriteByte(')')
-	}}
+	return Predicate[T]{core: inKeyQueryPred(cols, src.Query().core)}
 }

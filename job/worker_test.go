@@ -11,6 +11,7 @@ import (
 )
 
 func TestDrain(t *testing.T) {
+	t.Parallel()
 	var order []int
 	poll := func(n int) job.Poll {
 		return func(context.Context) (bool, error) {
@@ -25,6 +26,7 @@ func TestDrain(t *testing.T) {
 }
 
 func TestWorkerShutdown(t *testing.T) {
+	t.Parallel()
 	for _, force := range []bool{false, true} {
 		ctx, cancel := context.WithCancel(t.Context())
 		started := make(chan struct{}, 2)

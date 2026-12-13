@@ -11,6 +11,7 @@ import (
 )
 
 func TestBulkSubscribers(t *testing.T) {
+	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
 	p, s := inv.Products, inv.Subscribers
 	product, err := inv.CreateProduct(ctx, db, p.Name.Set("Tea"))
@@ -58,6 +59,7 @@ func TestBulkSubscribers(t *testing.T) {
 }
 
 func TestBulkPartialIndex(t *testing.T) {
+	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
 	_, err := db.Exec(ctx, `CREATE UNIQUE INDEX products_named ON products(name) WHERE inventory_count IS NOT NULL`)
 	check(t, err)
@@ -101,6 +103,7 @@ func TestBulkPartialIndex(t *testing.T) {
 }
 
 func TestBulkProjection(t *testing.T) {
+	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
 	s := inv.Subscribers
 	product, err := inv.CreateProduct(ctx, db, inv.Products.Name.Set("Tea"))
@@ -134,6 +137,7 @@ func TestBulkProjection(t *testing.T) {
 }
 
 func TestBulkProjectionRollback(t *testing.T) {
+	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
 	p := inv.Products
 	stmt, err := inv.BuildInsertProducts([]record.Row[inv.Product]{{p.Name.Set("text")}}, record.InsertOptions[inv.Product]{Strict: true})
@@ -154,6 +158,7 @@ func TestBulkProjectionRollback(t *testing.T) {
 }
 
 func TestScopedSubscribers(t *testing.T) {
+	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
 	p, s := inv.Products, inv.Subscribers
 	a, err := inv.CreateProduct(ctx, db, p.Name.Set("Tea"))
@@ -187,6 +192,7 @@ func TestScopedSubscribers(t *testing.T) {
 }
 
 func TestConditionalStockUpsert(t *testing.T) {
+	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
 	_, err := db.Exec(ctx, "CREATE UNIQUE INDEX products_named ON products(name) WHERE inventory_count IS NOT NULL")
 	check(t, err)
@@ -219,6 +225,7 @@ func TestConditionalStockUpsert(t *testing.T) {
 }
 
 func TestKeyOnlyConflictAssignment(t *testing.T) {
+	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
 	s := inv.Subscribers
 	p, err := inv.CreateProduct(ctx, db, inv.Products.Name.Set("Tea"))
@@ -235,6 +242,7 @@ func TestKeyOnlyConflictAssignment(t *testing.T) {
 }
 
 func TestTouchImportedSubscriptions(t *testing.T) {
+	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
 	s := inv.Subscribers
 	product, err := inv.CreateProduct(ctx, db, inv.Products.Name.Set("Tea"))

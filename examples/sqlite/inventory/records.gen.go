@@ -30,7 +30,7 @@ func relationCategory() sqlite.Relation[Category] {
 	return sqlite.From[Category]("", "categories", []string{"id", "parent_id", "name"}, func(row *Category) []any { return []any{&row.ID, &row.ParentID, &row.Name} }).WithBatchSchema(&batchesCategory)
 }
 
-var Categories = struct {
+type tableCategory struct {
 	sqlite.Relation[Category]
 	ID         arel.Number[Category, int64, int64, float64]
 	ParentID   arel.Number[Category, int64, int64, float64]
@@ -38,7 +38,9 @@ var Categories = struct {
 	Parent     sqlite.Association[Category, Category]
 	Categories sqlite.Association[Category, Category]
 	Products   sqlite.Association[Category, Product]
-}{
+}
+
+var Categories = tableCategory{
 	Relation: relationCategory(),
 	ID:       arel.NumericColumn[Category, int64, int64, float64]("id"),
 	ParentID: arel.NumericColumn[Category, int64, int64, float64]("parent_id"),
@@ -155,7 +157,7 @@ func relationPlacement() sqlite.Relation[Placement] {
 	}).WithBatchSchema(&batchesPlacement)
 }
 
-var Placements = struct {
+type tablePlacement struct {
 	sqlite.Relation[Placement]
 	ID            arel.Number[Placement, int64, int64, float64]
 	ProductID     arel.Number[Placement, int64, int64, float64]
@@ -164,7 +166,9 @@ var Placements = struct {
 	Aisle         arel.SQLiteText[Placement]
 	Warehouse     sqlite.Association[Placement, Warehouse]
 	Product       sqlite.Association[Placement, Product]
-}{
+}
+
+var Placements = tablePlacement{
 	Relation:      relationPlacement(),
 	ID:            arel.NumericColumn[Placement, int64, int64, float64]("id"),
 	ProductID:     arel.NumericColumn[Placement, int64, int64, float64]("product_id"),
@@ -275,7 +279,7 @@ func relationProduct() sqlite.Relation[Product] {
 	}).WithBatchSchema(&batchesProduct)
 }
 
-var Products = struct {
+type tableProduct struct {
 	sqlite.Relation[Product]
 	ID                          arel.Number[Product, int64, int64, float64]
 	Name                        arel.SQLiteText[Product]
@@ -287,7 +291,9 @@ var Products = struct {
 	Placements                  sqlite.Association[Product, Placement]
 	Category                    sqlite.Association[Product, Category]
 	WarehousesThroughPlacements sqlite.Links[Product, Placement, Warehouse]
-}{
+}
+
+var Products = tableProduct{
 	Relation:       relationProduct(),
 	ID:             arel.NumericColumn[Product, int64, int64, float64]("id"),
 	Name:           arel.SQLiteTextColumn[Product]("name"),
@@ -425,13 +431,15 @@ func relationWarehouse() sqlite.Relation[Warehouse] {
 	return sqlite.From[Warehouse]("", "warehouses", []string{"region", "code"}, func(row *Warehouse) []any { return []any{&row.Region, &row.Code} }).WithBatchSchema(&batchesWarehouse)
 }
 
-var Warehouses = struct {
+type tableWarehouse struct {
 	sqlite.Relation[Warehouse]
 	Region                    arel.SQLiteText[Warehouse]
 	Code                      arel.SQLiteText[Warehouse]
 	Placements                sqlite.Association[Warehouse, Placement]
 	ProductsThroughPlacements sqlite.Through[Warehouse, Placement, Product]
-}{
+}
+
+var Warehouses = tableWarehouse{
 	Relation: relationWarehouse(),
 	Region:   arel.SQLiteTextColumn[Warehouse]("region"),
 	Code:     arel.SQLiteTextColumn[Warehouse]("code"),

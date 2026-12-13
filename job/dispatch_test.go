@@ -15,6 +15,7 @@ import (
 )
 
 func TestDispatchBounds(t *testing.T) {
+	t.Parallel()
 	q := Admin("bad")
 	for _, size := range []int{0, -1} {
 		if _, err := q.DispatchNext(t.Context(), nil, size); err == nil {
@@ -30,6 +31,7 @@ func TestDispatchBounds(t *testing.T) {
 }
 
 func TestDispatchOneHotKey(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[int] = "exports"
@@ -64,6 +66,7 @@ func TestDispatchOneHotKey(t *testing.T) {
 }
 
 func TestDispatchOrderAndSkipLocked(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -122,6 +125,7 @@ func TestDispatchOrderAndSkipLocked(t *testing.T) {
 }
 
 func TestDrainPastConflictPage(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"external", "transactional"} {
 		t.Run(mode, func(t *testing.T) {
 			db := testdb.Postgres(t, Migrations())
@@ -165,6 +169,7 @@ func TestDrainPastConflictPage(t *testing.T) {
 }
 
 func TestBatchedClearPreservesPromotions(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[int] = "ready"
@@ -189,6 +194,7 @@ func TestBatchedClearPreservesPromotions(t *testing.T) {
 }
 
 func TestBatchedClearPartialFailure(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "clear"
@@ -214,6 +220,7 @@ func TestBatchedClearPartialFailure(t *testing.T) {
 }
 
 func TestDispatchMigration(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t)
 	ctx := t.Context()
 	runner := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
@@ -251,6 +258,7 @@ func TestDispatchMigration(t *testing.T) {
 }
 
 func TestDispatchObservationBoundary(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[int] = "dispatch-commit"

@@ -145,15 +145,18 @@ func applied(ctx context.Context, conn *pgx.Conn) (map[Version]bool, error) {
 	return versions, rows.Err()
 }
 
-// PostgreSQL scopes advisory locks to a database. Closing the dedicated
-// session releases the lock even when the caller cancels the operation.
+const migrationLockID = 715230441995
+
+// PostgreSQL scopes advisory locks to a database. Explicitly unlocking before
+// closing guarantees the lock is released before the caller retries, while
+// closing the dedicated session still releases it if the connection fails.
 func (r Runner) acquire(ctx context.Context) (*pgx.Conn, error) {
 	conn, err := pgx.Connect(ctx, r.URL)
 	if err != nil {
 		return nil, err
 	}
 	var acquired bool
-	err = conn.QueryRow(ctx, "SELECT pg_try_advisory_lock(715230441995)").Scan(&acquired)
+	err = conn.QueryRow(ctx, "SELECT pg_try_advisory_lock($1)", migrationLockID).Scan(&acquired)
 	if err != nil || !acquired {
 		conn.Close(context.Background())
 		if err != nil {
@@ -162,6 +165,16 @@ func (r Runner) acquire(ctx context.Context) (*pgx.Conn, error) {
 		return nil, ErrLocked
 	}
 	return conn, nil
+}
+
+func releaseLock(conn *pgx.Conn) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if conn.PgConn().TxStatus() != 'I' {
+		_, _ = conn.Exec(ctx, "ROLLBACK")
+	}
+	_, _ = conn.Exec(ctx, "SELECT pg_advisory_unlock($1)", migrationLockID)
+	_ = conn.Close(ctx)
 }
 
 func (r Runner) run(ctx context.Context, req request) error {
@@ -202,7 +215,7 @@ func run(ctx context.Context, databases []Runner, req request) error {
 		if err != nil {
 			return err
 		}
-		defer conn.Close(context.Background())
+		defer releaseLock(conn)
 		files, err := r.status(ctx, conn)
 		if err != nil {
 			return err
@@ -254,7 +267,7 @@ func (r Runner) Initialize(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	defer conn.Close(context.Background())
+	defer releaseLock(conn)
 	return r.initialize(ctx, conn)
 }
 

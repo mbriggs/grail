@@ -2,72 +2,88 @@ package arel
 
 import "errors"
 
+//go:noinline
+func limitedCountCore(q selectCore, maxRows int) (projectedQuery, bool) {
+	sliced, err := q.slice(0, maxRows)
+	if err != nil {
+		return failedProjected(err), false
+	}
+	return projectedQuery{none: sliced.none, render: func(c *compiler, _ bool) {
+		sliced.appendCount(c)
+	}}, sliced.none
+}
+
 // LimitedCount counts at most maxRows results from the existing page.
 // Counting outside the select keeps DISTINCT and grouped results intact.
 func LimitedCount[T any](src Source[T], maxRows int) Projection[int64] {
-	q, err := src.Query().Slice(0, maxRows)
-	if err != nil {
-		return failedCalculation[int64](err)
+	pq, isNone := limitedCountCore(src.Query().core, maxRows)
+	return onNoneCore(isNone, Projection[int64]{projectedQuery: pq})
+}
+
+//go:noinline
+func countOfCore(q selectCore, write node) (projectedQuery, bool) {
+	if write == nil {
+		return projectedQuery{}, false
 	}
-	p := Projection[int64]{projectedQuery: projectedQuery{render: func(c *compiler, _ bool) {
-		q.appendCount(c)
-	}}}
-	return onNone(q, p)
+	if q.limit != nil || q.offset != nil {
+		if err := calculationError(q); err != nil {
+			return failedProjected(err), false
+		}
+		q.projects = []node{aliasNode(write, "value")}
+		page := selectCore{alias: "counted", derived: q.appendSQL}
+		return selectColumnFrom(page, aggregateNode("COUNT", columnNode("value"))), q.none
+	}
+	if q.distinct {
+		return calculationCore(q, aggregateNode("COUNT", distinctArg(write)), len(q.having) > 0), q.none
+	}
+	return calculationCore(q, aggregateNode("COUNT", write), len(q.having) > 0), q.none
 }
 
 // CountOf counts non-NULL values. A page selects its rows before counting.
 // With Distinct the page consists of distinct values, including a possible NULL.
 func CountOf[T, V any](src Source[T], value Value[T, V]) Projection[int64] {
-	q := src.Query()
-	v := value.Expr()
-	if v.write == nil {
-		return Projection[int64]{}
-	}
-	if q.limit != nil || q.offset != nil {
-		if err := calculationError(q); err != nil {
-			return failedCalculation[int64](err)
-		}
-		page := Derived(q.Project(v.As("value")), "counted")
-		return onNone(q, Column[T, V]("value").Count().SelectFrom(page))
-	}
-	if q.distinct {
-		return onNone(q, calculation(q, v.CountDistinct(), len(q.having) > 0))
-	}
-	return onNone(q, calculation(q, v.Count(), len(q.having) > 0))
+	pq, isNone := countOfCore(src.Query().core, value.Expr().write)
+	return onNoneCore(isNone, Projection[int64]{projectedQuery: pq})
 }
 
 // Sum returns zero for empty or all-NULL input. For SQL NULL use n.Sum().
 func Sum[T, V, S, A any](src Source[T], n Number[T, V, S, A]) Projection[S] {
-	q := src.Query()
+	q := src.Query().core
+	var agg node
 	if q.distinct {
-		return onNone(q, calculation(q, n.SumDistinct(), true))
+		agg = aggregateNode("SUM", distinctArg(columnNode(string(n.Column))))
+	} else {
+		agg = aggregateNode("SUM", columnNode(string(n.Column)))
 	}
-	return onNone(q, calculation(q, n.Sum(), true))
+	return onNoneCore(q.none, Projection[S]{projectedQuery: calculationCore(q, agg, true)})
 }
 
 // Average keeps the database's native average type and returns nil for NULL.
 func Average[T, V, S, A any](src Source[T], n Number[T, V, S, A]) Projection[*A] {
-	q := src.Query()
+	q := src.Query().core
+	var agg node
 	if q.distinct {
-		return onNone(q, Nullable(calculation(q, n.AvgDistinct(), false)))
+		agg = aggregateNode("AVG", distinctArg(columnNode(string(n.Column))))
+	} else {
+		agg = aggregateNode("AVG", columnNode(string(n.Column)))
 	}
-	return onNone(q, Nullable(calculation(q, n.Avg(), false)))
+	return onNoneCore(q.none, Nullable(Projection[A]{projectedQuery: calculationCore(q, agg, false)}))
 }
 
 // Minimum and Maximum ignore NULLs and return nil if no values remain.
 func Minimum[T, V any](src Source[T], v interface{ Min() Expr[T, V] }) Projection[*V] {
-	q := src.Query()
-	return onNone(q, Nullable(calculation(q, v.Min(), false)))
+	q := src.Query().core
+	return onNoneCore(q.none, Nullable(Projection[V]{projectedQuery: calculationCore(q, v.Min().write, false)}))
 }
 func Maximum[T, V any](src Source[T], v interface{ Max() Expr[T, V] }) Projection[*V] {
-	q := src.Query()
-	return onNone(q, Nullable(calculation(q, v.Max(), false)))
+	q := src.Query().core
+	return onNoneCore(q.none, Nullable(Projection[V]{projectedQuery: calculationCore(q, v.Max().write, false)}))
 }
 
 // COUNT and SUM yield zero. Nullable extrema and averages yield nil.
 // Numeric wrappers such as pgtype.Numeric need a valid SQL zero.
-func onNone[T, V any](q Select[T], p Projection[V]) Projection[V] {
-	if q.none {
+func onNoneCore[V any](none bool, p Projection[V]) Projection[V] {
+	if none {
 		p.constant = func() (V, error) {
 			var v V
 			if s, ok := any(&v).(interface{ Scan(any) error }); ok {
@@ -80,7 +96,8 @@ func onNone[T, V any](q Select[T], p Projection[V]) Projection[V] {
 	return p
 }
 
-func calculationError[T any](q Select[T]) error {
+//go:noinline
+func calculationError(q selectCore) error {
 	switch {
 	case q.lock != "":
 		return errors.New("arel: use Derived to calculate over locked rows")
@@ -94,38 +111,42 @@ func calculationError[T any](q Select[T]) error {
 	return nil
 }
 
-func failedCalculation[V any](err error) Projection[V] {
-	return Projection[V]{projectedQuery: projectedQuery{render: func(c *compiler, _ bool) {
+//go:noinline
+func failedProjected(err error) projectedQuery {
+	return projectedQuery{render: func(c *compiler, _ bool) {
 		if c.err == nil {
 			c.err = err
 		}
-	}}}
+	}}
 }
+
+func zeroNode(c *compiler, _ string) { c.WriteByte('0') }
 
 // An ungrouped aggregate produces one row unless pagination or HAVING
 // removes it. A scalar subquery converts that missing row to SQL NULL
 // before applying the operation's empty-result convention.
-func calculation[T, V any](q Select[T], expr Expr[T, V], zero bool) Projection[V] {
-	if expr.write == nil {
-		return Projection[V]{}
+//go:noinline
+func calculationCore(q selectCore, expr node, zero bool) projectedQuery {
+	if expr == nil {
+		return projectedQuery{}
 	}
 	if err := calculationError(q); err != nil {
-		return failedCalculation[V](err)
+		return failedProjected(err)
 	}
 	q.order = nil
 	q.distinct = false
 	wrap := q.limit != nil || q.offset != nil || len(q.having) > 0
 	if wrap {
-		expr = Scalar[T](expr.SelectFrom(q))
+		expr = scalarNode(selectColumnFrom(q, expr))
 	}
 	if zero {
-		expr = expr.Coalesce(Expr[T, V]{write: func(c *compiler, _ string) { c.WriteByte('0') }})
+		expr = coalesceNode(expr, zeroNode)
 	}
 	if !wrap {
-		return expr.SelectFrom(q)
+		return selectColumnFrom(q, expr)
 	}
-	return Projection[V]{projectedQuery: projectedQuery{render: func(c *compiler, _ bool) {
+	return projectedQuery{none: q.none, render: func(c *compiler, _ bool) {
 		c.WriteString("SELECT ")
-		expr.write(c, "")
-	}}}
+		expr(c, "")
+	}}
 }

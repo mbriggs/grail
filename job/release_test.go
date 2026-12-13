@@ -16,6 +16,7 @@ import (
 )
 
 func TestReleaseBlocked(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const a Queue[int] = "exports"
@@ -58,6 +59,7 @@ func TestReleaseBlocked(t *testing.T) {
 }
 
 func TestReleaseMissedPromotion(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -115,6 +117,7 @@ func TestReleaseMissedPromotion(t *testing.T) {
 }
 
 func TestReleasePageSkipsContendedKey(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -159,6 +162,7 @@ func TestReleasePageSkipsContendedKey(t *testing.T) {
 }
 
 func TestReleaseUpgrade(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
@@ -185,6 +189,7 @@ func TestReleaseUpgrade(t *testing.T) {
 }
 
 func TestReleaseInput(t *testing.T) {
+	t.Parallel()
 	if _, err := SweepBlocked(t.Context(), nil, 0); err == nil {
 		t.Fatal("zero limit")
 	}
@@ -194,6 +199,7 @@ func TestReleaseInput(t *testing.T) {
 }
 
 func TestReleaseCommitFailure(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[int] = "delivery"

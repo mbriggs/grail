@@ -2,9 +2,7 @@ package recordgen_test
 
 import (
 	"database/sql"
-	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -30,6 +28,7 @@ func TestSQLiteIndexUsesGenerationTarget(t *testing.T) {
 }
 
 func TestSQLiteAssociations(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "catalog.db")
 	db, err := sql.Open("sqlite", path)
@@ -110,13 +109,10 @@ func TestSQLiteAssociations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cases = append(cases, []byte(fmt.Sprintf("\nconst filename=%q\n", path))...)
 	if err := os.WriteFile(test, cases, 0600); err != nil {
 		t.Fatal(err)
 	}
 	indexes := filepath.Join(dir, "index_test.go")
 	copyModelTest(t, indexes)
-	if out, err := exec.CommandContext(t.Context(), "go", "test", "-count=1", src, test, indexes).CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
+	runGeneratedTest(t, "grail.test/sqliteassoc", dir, "TEST_SQLITE_PATH="+path)
 }

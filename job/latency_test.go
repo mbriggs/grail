@@ -14,6 +14,7 @@ import (
 // Supply the memoized whole-second age so the reference uses the real
 // Solid Queue formatter without requiring a second Rails database.
 func TestSolidQueueHumanLatency(t *testing.T) {
+	t.Parallel()
 	root, support := os.Getenv("GRAIL_SOLID_QUEUE_ROOT"), os.Getenv("GRAIL_ACTIVE_SUPPORT_LIB")
 	if root == "" || support == "" {
 		t.Skip("set GRAIL_SOLID_QUEUE_ROOT and GRAIL_ACTIVE_SUPPORT_LIB for live latency comparison")

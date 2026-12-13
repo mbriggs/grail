@@ -14,6 +14,7 @@ import (
 )
 
 func TestSubscriberLookup(t *testing.T) {
+	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
 	p, s := inv.Products, inv.Subscribers
 	product, err := inv.CreateProduct(ctx, db, p.Name.Set("Tea"))
@@ -61,6 +62,7 @@ func TestSubscriberLookup(t *testing.T) {
 }
 
 func TestConcurrentFindOrCreate(t *testing.T) {
+	t.Parallel()
 	db := storeDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()

@@ -13,6 +13,7 @@ import (
 )
 
 func TestInstall(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	original, err := fs.ReadFile(job.Migrations(), "001_create_jobs.sql")
 	if err != nil {
@@ -48,6 +49,7 @@ func TestInstall(t *testing.T) {
 }
 
 func TestStoreInstall(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		args []string
 		want []string
@@ -76,34 +78,37 @@ func TestStoreInstall(t *testing.T) {
 }
 
 func TestSQLiteStoreRecords(t *testing.T) {
-	t.Chdir(t.TempDir())
-	if err := os.MkdirAll("db/migrate", 0755); err != nil {
+	t.Parallel()
+	dir := t.TempDir()
+	app := cli{dir: dir}
+	migDir := filepath.Join(dir, "db/migrate")
+	if err := os.MkdirAll(migDir, 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile("db/migrate/001_products.sql", []byte("CREATE TABLE products(id INTEGER PRIMARY KEY);"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(migDir, "001_products.sql"), []byte("CREATE TABLE products(id INTEGER PRIMARY KEY);"), 0644); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
-		if err := generate("db/migrate", []string{"install", "--sqlite", "cache", "cable"}); err != nil {
+		if err := generate(migDir, []string{"install", "--sqlite", "cache", "cable"}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	path := filepath.Join(t.TempDir(), "app.sqlite")
-	r := migrate.Runner{SQLitePath: path, Sources: []fs.FS{os.DirFS("db/migrate")}}
+	r := migrate.Runner{SQLitePath: path, Sources: []fs.FS{os.DirFS(migDir)}}
 	if err := r.Migrate(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	for _, explicit := range []bool{false, true} {
 		if explicit {
 			cfg := `{"records":[{"package":"domain","output":"domain/records.gen.go","tables":["products","grail_cache_entries"]}]}`
-			if err := os.WriteFile("grail.json", []byte(cfg), 0644); err != nil {
+			if err := os.WriteFile(filepath.Join(dir, "grail.json"), []byte(cfg), 0644); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if err := sqliteRecords(t.Context(), path, "db:generate", false); err != nil {
+		if err := app.sqliteRecords(t.Context(), path, "db:generate", false); err != nil {
 			t.Fatal(err)
 		}
-		src, err := os.ReadFile("domain/records.gen.go")
+		src, err := os.ReadFile(filepath.Join(dir, "domain/records.gen.go"))
 		if err != nil {
 			t.Fatal(err)
 		}

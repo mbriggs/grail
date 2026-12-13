@@ -48,38 +48,72 @@ func main() {
 	}
 }
 
+type cli struct {
+	dir string
+	env map[string]string
+}
+
+func (c cli) getenv(key string) string {
+	if c.env != nil {
+		if v, ok := c.env[key]; ok {
+			return v
+		}
+	}
+	return os.Getenv(key)
+}
+
+func (c cli) path(rel string) string {
+	if c.dir == "" || filepath.IsAbs(rel) {
+		return rel
+	}
+	return filepath.Join(c.dir, rel)
+}
+
+func (c cli) environ() []string {
+	env := os.Environ()
+	for k, v := range c.env {
+		env = append(env, k+"="+v)
+	}
+	return env
+}
+
 func run(ctx context.Context, args []string) error {
+	return (cli{}).run(ctx, args)
+}
+
+func (c cli) run(ctx context.Context, args []string) error {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
 		fmt.Println(usage)
 		return nil
 	}
 	switch args[0] {
 	case "new":
-		return newApp(ctx, args[1:])
+		return c.newApp(ctx, args[1:])
 	case "server", "s":
-		return server(ctx, args[1:])
+		return c.server(ctx, args[1:])
 	}
-	sqliteDefault := os.Getenv("GRAIL_SQLITE_PATH")
-	dir := "db/migrate"
+	sqliteDefault := c.getenv("GRAIL_SQLITE_PATH")
+	dir := c.path("db/migrate")
 	if args[0] == "generate" || args[0] == "g" {
 		if sqliteDefault != "" && len(args) > 1 && (len(args) < 3 || args[2] != "--sqlite") {
 			switch args[1] {
 			case "model", "migration", "scaffold", "install":
-				return generate(dir, append([]string{args[1], "--sqlite"}, args[2:]...))
+				return c.generate(dir, append([]string{args[1], "--sqlite"}, args[2:]...))
 			}
 		}
-		return generate(dir, args[1:])
+		return c.generate(dir, args[1:])
 	}
 	if strings.HasPrefix(args[0], "jobs:") {
 		if sqliteDefault != "" {
 			return errors.New("jobs require PostgreSQL")
 		}
-		return jobs(ctx, os.Getenv("DATABASE_URL"), args, os.Stdout)
+		return jobs(ctx, c.getenv("DATABASE_URL"), args, os.Stdout)
 	}
-	return databaseCommand(ctx, args, sqliteDefault, dir)
+	return c.databaseCommand(ctx, args, sqliteDefault, dir)
 }
 
 type dbOptions struct {
+	cli
 	r                                                 migrate.Runner
 	op, namespace, sqliteFile, paths, schema, version string
 	check, dump, quiet                                bool
@@ -87,15 +121,15 @@ type dbOptions struct {
 	target                                            migrate.Version
 }
 
-func databaseCommand(ctx context.Context, args []string, sqliteDefault, dir string) error {
-	env := os.Getenv("GRAIL_ENV")
+func (c cli) databaseCommand(ctx context.Context, args []string, sqliteDefault, dir string) error {
+	env := c.getenv("GRAIL_ENV")
 	if env == "" {
 		env = "development"
 	}
-	r := migrate.Runner{URL: os.Getenv("DATABASE_URL"), Environment: env, Log: os.Stdout}
+	r := migrate.Runner{URL: c.getenv("DATABASE_URL"), Environment: env, Log: os.Stdout}
 
 	op := args[0]
-	opts := dbOptions{r: r, op: op, paths: dir, schema: "db/schema.sql", steps: 1, dump: env == "development"}
+	opts := dbOptions{cli: c, r: r, op: op, paths: dir, schema: c.path("db/schema.sql"), steps: 1, dump: env == "development"}
 	flags := flag.NewFlagSet(op, flag.ContinueOnError)
 
 	if op != "db:drop" && op != "db:create" && op != "db:reset" && op != "db:migrate:reset" {
@@ -167,8 +201,10 @@ func (o dbOptions) resolve(ctx context.Context, flags *flag.FlagSet, sqliteDefau
 	if o.quiet {
 		r.Log = nil
 	}
+	defaultMigrations := o.path("db/migrate")
 	for _, p := range filepath.SplitList(o.paths) {
-		if _, err := os.Stat(p); os.IsNotExist(err) && p == "db/migrate" {
+		p = o.path(p)
+		if _, err := os.Stat(p); os.IsNotExist(err) && p == defaultMigrations {
 			continue
 		}
 		r.Sources = append(r.Sources, os.DirFS(p))
@@ -216,44 +252,44 @@ func (o *dbOptions) resolveSQLite(ctx context.Context, flags *flag.FlagSet, sqli
 	if o.sqliteFile == "" || namespaceSet {
 		return false, errors.New("--sqlite requires a file and cannot be combined with --namespace")
 	}
-	o.r.SQLitePath, o.r.URL = o.sqliteFile, ""
+	o.r.SQLitePath, o.r.URL = o.path(o.sqliteFile), ""
 	if o.op == "db:inspect" || o.op == "db:generate" {
-		return true, sqliteRecords(ctx, o.sqliteFile, o.op, o.check)
+		return true, o.sqliteRecords(ctx, o.r.SQLitePath, o.op, o.check)
 	}
 	return false, nil
 }
 
 func (o dbOptions) execute(ctx context.Context) error {
-	r, op, schema, dump, check, namespace := o.r, o.op, o.schema, o.dump, o.check, o.namespace
+	r, op, schema, dump, check, namespace := o.r, o.op, o.path(o.schema), o.dump, o.check, o.namespace
 	var err error
 	switch op {
 	case "db:create", "db:drop":
-		return database(ctx, r, op)
+		return o.database(ctx, r, op)
 	case "db:migrate:reset":
-		if err := database(ctx, r, "db:reset"); err != nil {
+		if err := o.database(ctx, r, "db:reset"); err != nil {
 			return err
 		}
 		err = r.Migrate(ctx)
 	case "db:setup", "db:reset", "db:prepare":
 		if op == "db:reset" {
-			if err := database(ctx, r, op); err != nil {
+			if err := o.database(ctx, r, op); err != nil {
 				return err
 			}
 		}
 		if r.SQLitePath != "" {
-			err = prepareSQLite(ctx, r, schema)
+			err = o.prepareSQLite(ctx, r, schema)
 		} else {
-			err = prepare(ctx, r, schema)
+			err = o.prepare(ctx, r, schema)
 		}
 	case "db:seed":
 		if r.SQLitePath != "" {
-			return seedSQLite(ctx, r)
+			return o.seedSQLite(ctx, r)
 		}
-		return seed(ctx, r)
+		return o.seed(ctx, r)
 	case "db:inspect":
 		return printSchema(ctx, r.URL, namespace)
 	case "db:generate":
-		return records(ctx, r.URL, check)
+		return o.records(ctx, r.URL, check)
 	case "db:schema:dump":
 		return r.Dump(ctx, schema)
 	case "db:schema:load":
@@ -261,7 +297,7 @@ func (o dbOptions) execute(ctx context.Context) error {
 			return err
 		}
 		if dump {
-			return refreshRecords(ctx, r)
+			return o.refreshRecords(ctx, r)
 		}
 		return nil
 	case "db:abort_if_pending_migrations", "db:check":
@@ -281,7 +317,7 @@ func (o dbOptions) execute(ctx context.Context) error {
 	if !initialized {
 		return nil
 	}
-	if err := refreshRecords(ctx, r); err != nil {
+	if err := o.refreshRecords(ctx, r); err != nil {
 		return fmt.Errorf("database updated, record generation failed: %w", err)
 	}
 	return nil
@@ -342,9 +378,9 @@ func (o dbOptions) migrate(ctx context.Context) error {
 	}
 }
 
-func refreshRecords(ctx context.Context, r migrate.Runner) error {
+func (c cli) refreshRecords(ctx context.Context, r migrate.Runner) error {
 	if r.SQLitePath != "" {
-		return sqliteRecords(ctx, r.SQLitePath, "db:generate", false)
+		return c.sqliteRecords(ctx, r.SQLitePath, "db:generate", false)
 	}
-	return records(ctx, r.URL, false)
+	return c.records(ctx, r.URL, false)
 }

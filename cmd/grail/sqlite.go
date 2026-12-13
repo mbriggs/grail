@@ -8,7 +8,7 @@ import (
 	"grail/migrate"
 )
 
-func prepareSQLite(ctx context.Context, r migrate.Runner, snapshot string) error {
+func (c cli) prepareSQLite(ctx context.Context, r migrate.Runner, snapshot string) error {
 	db, err := sqlitefile.Open(r.SQLitePath, false)
 	if err != nil {
 		return err
@@ -33,15 +33,15 @@ func prepareSQLite(ctx context.Context, r migrate.Runner, snapshot string) error
 	if err := r.Initialize(ctx); err != nil {
 		return err
 	}
-	exists, err := fileExists("db/seeds.sql")
+	exists, err := fileExists(c.path("db/seeds.sql"))
 	if err != nil || !exists {
 		return err
 	}
-	return seedSQLite(ctx, r)
+	return c.seedSQLite(ctx, r)
 }
 
-func seedSQLite(ctx context.Context, r migrate.Runner) error {
-	data, err := os.ReadFile("db/seeds.sql")
+func (c cli) seedSQLite(ctx context.Context, r migrate.Runner) error {
+	data, err := os.ReadFile(c.path("db/seeds.sql"))
 	if err != nil {
 		return err
 	}

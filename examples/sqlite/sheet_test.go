@@ -15,6 +15,7 @@ import (
 )
 
 func TestLabelSheet(t *testing.T) {
+	t.Parallel()
 	t.Run("single", func(t *testing.T) { exerciseSheet(t, false) })
 	t.Run("sharded", func(t *testing.T) { exerciseSheet(t, true) })
 }
@@ -115,6 +116,7 @@ func exerciseSheet(t *testing.T, sharded bool) {
 }
 
 func TestEncryptedLabelRotation(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	dir := t.TempDir()
 	shop, err := Open(ctx, filepath.Join(dir, "shop.db"))

@@ -5,22 +5,22 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"grail/examples/store/inventory"
 	"grail/examples/store/web"
+	"grail/internal/testdb"
 	"grail/job"
 	"grail/mailbox"
-	"grail/migrate"
 	"grail/recordgen"
 	"grail/report"
 	"grail/schema"
@@ -33,41 +33,40 @@ func check(t *testing.T, err error) {
 	}
 }
 
+var (
+	storeRecordsCheckOnce sync.Once
+	storeRecordsCheckErr  error
+)
+
 func storeDB(t *testing.T) *pgx.Conn {
 	t.Helper()
-	raw := os.Getenv("GRAIL_TEST_URL")
-	if raw == "" {
-		t.Skip("set GRAIL_TEST_URL to run store request tests")
-	}
 	ctx := t.Context()
-	admin, err := pgx.Connect(ctx, raw)
+	pool := testdb.Postgres(t, os.DirFS("db/migrate"))
+	conn, err := pool.Acquire(ctx)
 	check(t, err)
-	t.Cleanup(func() { admin.Close(context.Background()) })
-	name := fmt.Sprintf("grail_store_%d", time.Now().UnixNano())
-	_, err = admin.Exec(ctx, "CREATE DATABASE "+name)
-	check(t, err)
-	t.Cleanup(func() {
-		if _, err := admin.Exec(context.Background(), "DROP DATABASE "+name); err != nil {
-			t.Error(err)
+	t.Cleanup(conn.Release)
+	db := conn.Conn()
+	storeRecordsCheckOnce.Do(func() {
+		tables, err := schema.Inspect(ctx, db, "public")
+		if err != nil {
+			storeRecordsCheckErr = err
+			return
+		}
+		want, err := recordgen.Source("inventory", tables)
+		if err != nil {
+			storeRecordsCheckErr = err
+			return
+		}
+		got, err := os.ReadFile("inventory/records.gen.go")
+		if err != nil {
+			storeRecordsCheckErr = err
+			return
+		}
+		if !bytes.Equal(got, want) {
+			storeRecordsCheckErr = errors.New("store models are stale, run grail db:generate against the migrated store")
 		}
 	})
-	u, err := url.Parse(raw)
-	check(t, err)
-	u.Path = "/" + name
-	r := migrate.Runner{URL: u.String(), Environment: "test", Sources: []fs.FS{os.DirFS("db/migrate")}}
-	check(t, r.Migrate(ctx))
-	db, err := pgx.Connect(ctx, r.URL)
-	check(t, err)
-	t.Cleanup(func() { db.Close(context.Background()) })
-	tables, err := schema.Inspect(ctx, db, "public")
-	check(t, err)
-	want, err := recordgen.Source("inventory", tables)
-	check(t, err)
-	got, err := os.ReadFile("inventory/records.gen.go")
-	check(t, err)
-	if !bytes.Equal(got, want) {
-		t.Fatal("store models are stale, run grail db:generate against the migrated store")
-	}
+	check(t, storeRecordsCheckErr)
 	return db
 }
 
@@ -109,6 +108,7 @@ func (b *browser) request(t *testing.T, method, path string, form url.Values, st
 }
 
 func TestInvalidProduct(t *testing.T) {
+	t.Parallel()
 	b := browser{handler: web.Routes(nil)}
 	b.request(t, "POST", "/products", url.Values{}, 403)
 	b.request(t, "GET", "/products/new", nil, 200)
@@ -129,6 +129,7 @@ func TestInvalidProduct(t *testing.T) {
 }
 
 func TestProductRequests(t *testing.T) {
+	t.Parallel()
 	db := storeDB(t)
 	b := browser{handler: web.Routes(db)}
 	ctx := t.Context()
@@ -382,6 +383,7 @@ func TestStoreStartup(t *testing.T) {
 }
 
 func TestRetry(t *testing.T) {
+	t.Parallel()
 	db := storeDB(t)
 	ctx := t.Context()
 	q := job.Queue[string]("test")
@@ -423,6 +425,7 @@ func TestRetry(t *testing.T) {
 }
 
 func TestConcurrentRestock(t *testing.T) {
+	t.Parallel()
 	db := storeDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -464,6 +467,7 @@ func TestConcurrentRestock(t *testing.T) {
 }
 
 func TestScheduledAndBulkJobs(t *testing.T) {
+	t.Parallel()
 	db := storeDB(t)
 	ctx := t.Context()
 	tx, err := db.Begin(ctx)
@@ -500,6 +504,7 @@ func TestScheduledAndBulkJobs(t *testing.T) {
 }
 
 func TestVersionedWrites(t *testing.T) {
+	t.Parallel()
 	db := storeDB(t)
 	ctx := t.Context()
 	p, err := inventory.CreateProduct(ctx, db, inventory.Products.Name.Set("Tea"))
@@ -534,6 +539,7 @@ func TestVersionedWrites(t *testing.T) {
 }
 
 func TestPublicStylesheet(t *testing.T) {
+	t.Parallel()
 	b := browser{handler: web.Routes(nil)}
 	w := b.request(t, "GET", "/store.css", nil, 200)
 	if len(b.cookies) != 0 || w.Header().Get("Cache-Control") == "no-store" {
@@ -542,6 +548,7 @@ func TestPublicStylesheet(t *testing.T) {
 }
 
 func TestRestockRetryPolicy(t *testing.T) {
+	t.Parallel()
 	db := storeDB(t)
 	var events []job.Event
 	ctx := job.WithObserver(t.Context(), func(_ context.Context, e job.Event) { events = append(events, e) })
@@ -661,6 +668,7 @@ func TestRestockRetryPolicy(t *testing.T) {
 }
 
 func TestFlashAcrossReplicas(t *testing.T) {
+	t.Parallel()
 	db := storeDB(t)
 	old, next := strings.Repeat("a", 64), strings.Repeat("b", 64)
 	first, err := storeRoutes(db, old, "")
@@ -700,6 +708,7 @@ func TestFlashAcrossReplicas(t *testing.T) {
 }
 
 func TestStoreSecretConfiguration(t *testing.T) {
+	t.Parallel()
 	secret := strings.Repeat("a", 64)
 	for _, pair := range [][2]string{{"", secret}, {secret, secret}, {"short", secret}, {secret, "short"}} {
 		if _, err := storeRoutes(nil, pair[0], pair[1]); err == nil || strings.Contains(err.Error(), secret) {
@@ -709,6 +718,7 @@ func TestStoreSecretConfiguration(t *testing.T) {
 }
 
 func TestRestockUsesReturnedCount(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := storeDB(t)
 	p, err := (inventory.ProductInput{Name: "Tea"}).Save(ctx, db, 0)
@@ -740,6 +750,7 @@ func TestRestockUsesReturnedCount(t *testing.T) {
 }
 
 func TestUnsubscribeErrorReporting(t *testing.T) {
+	t.Parallel()
 	db := storeDB(t)
 	var events []report.Event
 	ctx := report.WithSubscriber(t.Context(), "support", func(_ context.Context, e report.Event) { events = append(events, e) })

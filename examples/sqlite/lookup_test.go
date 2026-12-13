@@ -10,6 +10,7 @@ import (
 )
 
 func TestPlacementLookup(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	p, w := inv.Placements, inv.Warehouses
 	match := w.Placements.For(inv.Warehouse{Region: "ca", Code: "A"}).Where(p.ProductID.Eq(3))
@@ -41,6 +42,7 @@ func TestPlacementLookup(t *testing.T) {
 }
 
 func TestConcurrentFindOrCreate(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	db.SetMaxOpenConns(2)
 	a, err := db.Conn(ctx)

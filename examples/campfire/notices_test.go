@@ -50,6 +50,7 @@ func (s roomSocket) subscribe(id, want string) {
 }
 
 func TestStreamRotation(t *testing.T) {
+	t.Parallel()
 	for _, pair := range [][2]string{{"", testPreviousStreamKey}, {testStreamKey, testStreamKey}, {testStreamKey, "short"}, {"short", ""}} {
 		if _, err := streamVerifier(pair[0], pair[1]); err == nil {
 			t.Fatal("invalid key configuration")
@@ -88,6 +89,7 @@ func TestStreamRotation(t *testing.T) {
 }
 
 func TestSignedRoomStreams(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	browser, _ := installed(t, db)
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
@@ -128,6 +130,7 @@ func TestSignedRoomStreams(t *testing.T) {
 }
 
 func TestUnreadChannel(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	ada, join := installed(t, db)
 	bea := newBrowser(web.Routes(db))
@@ -205,6 +208,7 @@ func TestUnreadChannel(t *testing.T) {
 }
 
 func TestUnreadPagesAndRollback(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	installed(t, db)
 	ctx := t.Context()
@@ -301,6 +305,7 @@ func TestUnreadPagesAndRollback(t *testing.T) {
 }
 
 func TestMessageStreamChanges(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	ada, join := installed(t, db)
 	bea := newBrowser(web.Routes(db))
@@ -367,6 +372,7 @@ func TestMessageStreamChanges(t *testing.T) {
 }
 
 func TestStreamResponse(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	ada, _ := installed(t, db)
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)

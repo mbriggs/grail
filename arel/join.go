@@ -2,16 +2,16 @@ package arel
 
 import "slices"
 
-// Join defaults to an inner join. Right-side queries keep their filters and limits.
-type Join[T any] struct {
+type joinCore struct {
 	kind       string
 	source     func(*compiler)
-	conditions []Predicate[T]
+	conditions []predCore
 	lateral    bool
 	parent     bool
 }
 
-func (j Join[T]) write(c *compiler, s string) {
+//go:noinline
+func (j joinCore) write(c *compiler, s string) {
 	if j.lateral {
 		c.postgresOnly("LATERAL")
 		c.WriteString("LATERAL ")
@@ -27,12 +27,15 @@ func (j Join[T]) write(c *compiler, s string) {
 	conditions(c, s, " ON ", j.conditions)
 }
 
-func (j Join[T]) Left() Join[T]    { j.kind = " LEFT JOIN "; return j }
-func (j Join[T]) Right() Join[T]   { j.kind = " RIGHT JOIN "; return j }
-func (j Join[T]) Full() Join[T]    { j.kind = " FULL JOIN "; return j }
-func (j Join[T]) Lateral() Join[T] { j.lateral = true; return j }
+// Join defaults to an inner join. Right-side queries keep their filters and limits.
+type Join[T any] struct{ core joinCore }
+
+func (j Join[T]) Left() Join[T]    { j.core.kind = " LEFT JOIN "; return j }
+func (j Join[T]) Right() Join[T]   { j.core.kind = " RIGHT JOIN "; return j }
+func (j Join[T]) Full() Join[T]    { j.core.kind = " FULL JOIN "; return j }
+func (j Join[T]) Lateral() Join[T] { j.core.lateral = true; return j }
 func (j Join[T]) And(ps ...Predicate[T]) Join[T] {
-	j.conditions = append(slices.Clip(j.conditions), ps...)
+	j.core.conditions = append(slices.Clip(j.core.conditions), unwrapPreds(ps)...)
 	return j
 }
 
@@ -40,19 +43,20 @@ func (j Join[T]) And(ps ...Predicate[T]) Join[T] {
 // address projected columns on the right. Empty conditions mean ON TRUE.
 func JoinOn[L, R any](right Source[R], ps ...Predicate[L]) Join[L] {
 	q := right.Query()
-	return JoinOnAs(q, q.qualifier(), ps...)
+	return JoinOnAs(q, q.core.qualifier(), ps...)
 }
 
 // SQLite recursive references must be directly in FROM or JOIN.
 // Only a bare source can lose its SELECT without changing the result.
-func (q Select[T]) bareTable() bool {
+//go:noinline
+func (q selectCore) bareTable() bool {
 	return q.derived == nil && !q.from.function && !q.distinct && q.lock == "" && q.wait == "" &&
 		q.limit == nil && q.offset == nil && len(q.ctes)+len(q.filters)+len(q.projects)+len(q.group)+len(q.having)+len(q.order)+len(q.joins)+len(q.distinctOn) == 0
 }
 
-// JoinOnAs names the derived table independently of its internal aliases.
-func JoinOnAs[L, R any](q Select[R], alias string, ps ...Predicate[L]) Join[L] {
-	return Join[L]{kind: " JOIN ", conditions: slices.Clone(ps), source: func(c *compiler) {
+//go:noinline
+func joinOnCore(q selectCore, alias string, ps []predCore) joinCore {
+	return joinCore{kind: " JOIN ", conditions: ps, source: func(c *compiler) {
 		if c.dialect == SQLite && q.bareTable() {
 			q.from.appendSQL(c)
 			c.WriteString(" AS ")
@@ -66,23 +70,31 @@ func JoinOnAs[L, R any](q Select[R], alias string, ps ...Predicate[L]) Join[L] {
 	}}
 }
 
+// JoinOnAs names the derived table independently of its internal aliases.
+func JoinOnAs[L, R any](q Select[R], alias string, ps ...Predicate[L]) Join[L] {
+	return Join[L]{core: joinOnCore(q.core, alias, unwrapPreds(ps))}
+}
+
 func Cross[L, R any](right Source[R]) Join[L] {
 	j := JoinOn[L](right)
-	j.kind = " CROSS JOIN "
+	j.core.kind = " CROSS JOIN "
 	return j
 }
 
 func On[L, R, V any](left Field[L, V], right Source[R], key Field[R, V]) Join[L] {
 	q := right.Query()
-	return JoinOn(q, left.column().Expr().EqExpr(Ref[L](q.qualifier(), key)))
+	return JoinOn(q, left.column().Expr().EqExpr(Ref[L](q.core.qualifier(), key)))
+}
+
+//go:noinline
+func orderFromCore(alias string, o orderCore) orderCore {
+	return orderCore{write: func(c *compiler, _ string) { o.write.render(c, alias) }, dir: o.dir, nulls: o.nulls}
 }
 
 // OrderFrom qualifies an ordering against a joined source in another row scope.
 func OrderFrom[T, R any](alias string, o Order[R]) Order[T] {
-	return Order[T]{write: func(c *compiler, _ string) { o.write.render(c, alias) }, dir: o.dir, nulls: o.nulls}
+	return Order[T]{core: orderFromCore(alias, o.core)}
 }
 
 // AllColumns projects the current source alongside other terms in a join.
-func AllColumns[T any]() Term[T] {
-	return Expr[T, any]{write: (*compiler).allColumns}
-}
+func AllColumns[T any]() Term[T] { return rawTerm[T]{(*compiler).allColumns} }

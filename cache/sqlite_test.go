@@ -38,6 +38,7 @@ func sqliteStores(t *testing.T) (cache.SQLite, cache.SQLite) {
 }
 
 func TestSQLiteBatches(t *testing.T) {
+	t.Parallel()
 	a, b := sqliteStores(t)
 	ctx := t.Context()
 	data := map[string]cache.VersionedValue{}
@@ -91,6 +92,7 @@ func TestSQLiteBatches(t *testing.T) {
 }
 
 func TestSQLiteConcurrent(t *testing.T) {
+	t.Parallel()
 	a, b := sqliteStores(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -149,6 +151,7 @@ func TestSQLiteConcurrent(t *testing.T) {
 }
 
 func TestSQLiteRefresh(t *testing.T) {
+	t.Parallel()
 	a, b := sqliteStores(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -221,6 +224,7 @@ func TestSQLiteRefresh(t *testing.T) {
 }
 
 func TestSQLiteEviction(t *testing.T) {
+	t.Parallel()
 	a, b := sqliteStores(t)
 	ctx := t.Context()
 	b.Namespace = "other"
@@ -251,6 +255,7 @@ func TestSQLiteEviction(t *testing.T) {
 }
 
 func TestMaintainSQLite(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		store, other := sqliteStores(t)
 		ctx, cancel := context.WithCancel(t.Context())

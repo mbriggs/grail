@@ -17,6 +17,7 @@ import (
 )
 
 func TestDelays(t *testing.T) {
+	t.Parallel()
 	for i, want := range []int{3, 18, 83, 258, 627} {
 		if got := Polynomial(0)(i+1, nil); got != time.Duration(want)*time.Second {
 			t.Error(i+1, got)
@@ -38,6 +39,7 @@ func TestDelays(t *testing.T) {
 }
 
 func TestInvalidRulesDoNotClaim(t *testing.T) {
+	t.Parallel()
 	match := func(error) bool { return true }
 	valid := Rule[int]{Name: "test", Match: match}
 	for _, rules := range [][]Rule[int]{
@@ -52,6 +54,7 @@ func TestInvalidRulesDoNotClaim(t *testing.T) {
 }
 
 func TestPolicyDecisions(t *testing.T) {
+	t.Parallel()
 	failed := errors.New("handler error")
 	match := func(error) bool { return true }
 	r := Runner[int]{Rules: []Rule[int]{{Name: "first", Match: match}, {Match: match, Discard: true}}}
@@ -70,6 +73,7 @@ func TestPolicyDecisions(t *testing.T) {
 }
 
 func TestNamedRetryBudgets(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	q := Queue[string]("uploads")
@@ -128,6 +132,7 @@ func TestNamedRetryBudgets(t *testing.T) {
 }
 
 func TestRetryRoutingAndExhaustion(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[int] = "pending"
@@ -180,6 +185,7 @@ func TestRetryRoutingAndExhaustion(t *testing.T) {
 }
 
 func TestStopRollbackAndFencing(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[int] = "discard"
@@ -231,6 +237,7 @@ func TestStopRollbackAndFencing(t *testing.T) {
 }
 
 func TestPolicyUpgradeAndRollback(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t)
 	ctx := t.Context()
 	m := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
@@ -273,6 +280,7 @@ func TestPolicyUpgradeAndRollback(t *testing.T) {
 }
 
 func TestExpiredLeasesWithUnlimitedRetries(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[int] = "expired"
@@ -301,6 +309,7 @@ func TestExpiredLeasesWithUnlimitedRetries(t *testing.T) {
 }
 
 func TestExplicitPayloadDiscard(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	_, err := db.Exec(ctx, "INSERT INTO grail_jobs.pending(queue,payload) VALUES('decode','{}')")

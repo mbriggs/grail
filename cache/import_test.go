@@ -16,6 +16,7 @@ import (
 )
 
 func TestCacheImport(t *testing.T) {
+	t.Parallel()
 	t.Run("postgres", func(t *testing.T) {
 		db := testdb.Postgres(t, cache.Migrations())
 		exerciseImport(t, cache.Postgres{DB: db}.Local())
@@ -108,6 +109,7 @@ func exerciseImport(t *testing.T, raw cache.Local) {
 const compressedRails = "001182000010c0ec4fdc4100000000789c4b4c4a4e1c45c42100884d72d9"
 
 func TestRailsStrings(t *testing.T) {
+	t.Parallel()
 	data, err := hex.DecodeString(compressedRails)
 	check(t, err)
 	got, err := cache.DecodeRailsString(data, 300)
@@ -133,6 +135,7 @@ func TestRailsStrings(t *testing.T) {
 }
 
 func TestLiveRailsStrings(t *testing.T) {
+	t.Parallel()
 	lib := os.Getenv("GRAIL_ACTIVE_SUPPORT_LIB")
 	if lib == "" {
 		t.Skip("set GRAIL_ACTIVE_SUPPORT_LIB to rails/activesupport/lib")

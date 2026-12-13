@@ -11,6 +11,7 @@ import (
 )
 
 func TestDeferredProductTouch(t *testing.T) {
+	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
 	p := inv.Products
 	product, err := inv.CreateProduct(ctx, db, p.Name.Set("Tea"))
@@ -70,6 +71,7 @@ func TestDeferredProductTouch(t *testing.T) {
 }
 
 func TestDeferredTouchRollsBackSubscription(t *testing.T) {
+	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
 	p := inv.Products
 	a, err := inv.CreateProduct(ctx, db, p.Name.Set("Tea"))

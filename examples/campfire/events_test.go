@@ -14,6 +14,7 @@ import (
 )
 
 func TestLiveMessages(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	b, _ := installed(t, db)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
@@ -68,6 +69,7 @@ func TestLiveMessages(t *testing.T) {
 }
 
 func TestShutdownEndsEvents(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	b, _ := installed(t, db)
 	routes := web.Config{Cable: new(cable.Hub)}.Routes(db)

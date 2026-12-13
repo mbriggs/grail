@@ -16,6 +16,7 @@ import (
 )
 
 func TestSearches(t *testing.T) {
+	t.Parallel()
 	ctx, db := t.Context(), database(t)
 	b, _ := installed(t, db)
 	expect(t, newBrowser(web.Routes(db)).request("/searches?q=hello", nil, nil), 302, "/session/new")
@@ -111,6 +112,7 @@ func TestSearchDocumentUpgrade(t *testing.T) {
 }
 
 func TestSearchHistory(t *testing.T) {
+	t.Parallel()
 	ctx, db := t.Context(), database(t)
 	installed(t, db)
 	user, err := chat.FindUser(ctx, db, 1)
@@ -140,6 +142,7 @@ func TestSearchHistory(t *testing.T) {
 }
 
 func TestSearchTrace(t *testing.T) {
+	t.Parallel()
 	type trace struct {
 		Before, After, Remaining int64
 		History                  []string
@@ -185,6 +188,7 @@ func TestSearchTrace(t *testing.T) {
 }
 
 func TestBlankSearchSkipsDatabase(t *testing.T) {
+	t.Parallel()
 	u := chat.User{ID: 1}
 	rows, err := u.SearchMessages(t.Context(), nil, " ! ... ")
 	if err != nil || rows == nil || len(rows) != 0 {

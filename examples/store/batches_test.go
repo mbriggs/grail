@@ -12,6 +12,7 @@ import (
 )
 
 func TestBatchedRestock(t *testing.T) {
+	t.Parallel()
 	db := storeDB(t)
 	var sizes []int
 	ctx := job.WithObserver(t.Context(), func(_ context.Context, e job.Event) {
@@ -76,6 +77,7 @@ func TestBatchedRestock(t *testing.T) {
 }
 
 func TestPostgresCursor(t *testing.T) {
+	t.Parallel()
 	db := storeDB(t)
 	ctx := t.Context()
 	_, err := db.Exec(ctx, `INSERT INTO products(name,inventory_count,created_at,updated_at)
@@ -117,6 +119,7 @@ func TestPostgresCursor(t *testing.T) {
 }
 
 func TestBatchMembership(t *testing.T) {
+	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
 	_, err := db.Exec(ctx, `INSERT INTO products(id,name,created_at,updated_at) OVERRIDING SYSTEM VALUE
  SELECT n,'tea',now(),now() FROM generate_series(10,40,10)n`)
@@ -179,6 +182,7 @@ func TestBatchMembership(t *testing.T) {
 }
 
 func TestBatchTupleDelete(t *testing.T) {
+	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
 	_, err := db.Exec(ctx, `INSERT INTO products(name,inventory_count,created_at,updated_at)
  SELECT 'tea',0,now(),now() FROM generate_series(1,3);
@@ -206,6 +210,7 @@ func TestBatchTupleDelete(t *testing.T) {
 }
 
 func TestRestockCommitBoundary(t *testing.T) {
+	t.Parallel()
 	db := storeDB(t)
 	ctx := t.Context()
 	input := inventory.ProductInput{Name: "Tea"}

@@ -10,6 +10,7 @@ import (
 )
 
 func TestInventoryValueOrder(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
 	first := arel.Values(p.CategoryID).ThenNull().Then(2)
@@ -37,6 +38,7 @@ func TestInventoryValueOrder(t *testing.T) {
 }
 
 func TestAssociationValueOrder(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	p, c, w, l := inv.Products, inv.Categories, inv.Warehouses, inv.Placements
 	inverse := p.Category.InOrderOf(arel.Values(c.ID, 1).KeepOthers())

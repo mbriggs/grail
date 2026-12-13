@@ -1,16 +1,15 @@
 package recordgen_test
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
-	"time"
 
-	"github.com/jackc/pgx/v5"
+	"grail/internal/testdb"
 	"grail/recordgen"
 	"grail/schema"
 )
@@ -28,17 +27,15 @@ func TestCollisions(t *testing.T) {
 // Compile the actual generated source in a separate Go invocation. The second
 // connection has no type registrations left over from the catalog reader.
 func TestRecordScan(t *testing.T) {
-	raw := os.Getenv("GRAIL_TEST_URL")
-	if raw == "" {
-		t.Skip("set GRAIL_TEST_URL for PostgreSQL tests")
-	}
+	t.Parallel()
+	db := testdb.Postgres(t)
 	ctx := t.Context()
-	conn, err := pgx.Connect(ctx, raw)
+	conn, err := db.Acquire(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close(context.Background())
-	ns := fmt.Sprintf("records_%d", time.Now().UnixNano())
+	defer conn.Release()
+	const ns = "records"
 	_, err = conn.Exec(ctx, "CREATE SCHEMA "+ns+"; SET search_path="+ns+`;
  CREATE TYPE "order" AS ENUM ('first'); CREATE TYPE "MixedCase" AS ENUM ('hello');
  CREATE TYPE state AS ENUM ('in progress','live');
@@ -71,12 +68,7 @@ func TestRecordScan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() {
-		if _, err := conn.Exec(context.Background(), "DROP SCHEMA "+ns+" CASCADE"); err != nil {
-			t.Error(err)
-		}
-	}()
-	tables, err := schema.Inspect(ctx, conn, ns)
+	tables, err := schema.Inspect(ctx, conn.Conn(), ns)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,10 +95,51 @@ func TestRecordScan(t *testing.T) {
 	copyModelTest(t, indexes)
 	native := filepath.Join(dir, "native_upsert_test.go")
 	copyModelTest(t, native)
-	cmd := exec.CommandContext(ctx, "go", "test", "-count=1", source, test, indexes, native)
-	cmd.Env = append(os.Environ(), "TEST_NAMESPACE="+ns)
+	runGeneratedTest(t, "grail.test/recordscan", dir, "GRAIL_TEST_URL="+db.Config().ConnString(), "TEST_NAMESPACE="+ns)
+}
+
+var (
+	genModOnce sync.Once
+	genModRoot string
+	genModBody string
+	genSumBody []byte
+	genModErr  error
+)
+
+func runGeneratedTest(t *testing.T, moduleName, dir string, extraEnv ...string) {
+	t.Helper()
+	genModOnce.Do(func() {
+		genModRoot, genModErr = filepath.Abs("..")
+		if genModErr != nil {
+			return
+		}
+		var modBytes []byte
+		modBytes, genModErr = os.ReadFile(filepath.Join(genModRoot, "go.mod"))
+		if genModErr != nil {
+			return
+		}
+		genSumBody, genModErr = os.ReadFile(filepath.Join(genModRoot, "go.sum"))
+		if genModErr != nil {
+			return
+		}
+		genModBody = string(modBytes)
+	})
+	if genModErr != nil {
+		t.Fatal(genModErr)
+	}
+	goMod := strings.Replace(genModBody, "module grail", "module "+moduleName, 1) +
+		"\nrequire grail v0.0.0\nreplace grail => " + genModRoot + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(goMod), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "go.sum"), genSumBody, 0600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), "go", "test", "-trimpath", "-count=1", "-gcflags=-N -l -dwarf=false", "-ldflags=-s -w", ".")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), append([]string{"GOWORK=off"}, extraEnv...)...)
 	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s\n%s", err, out, data)
+		t.Fatalf("%v\n%s", err, out)
 	}
 }
 
@@ -227,6 +260,7 @@ func TestScan(t *testing.T) {
 
 // Type errors belong at the user's call site, before a database is reachable.
 func TestQueryTypeErrors(t *testing.T) {
+	t.Parallel()
 	tables := []schema.Table{
 		{Schema: "public", Name: "posts", Columns: []schema.Column{{Name: "author_id", TypeSchema: "pg_catalog", Type: "int8"}, {Name: "published", TypeSchema: "pg_catalog", Type: "bool"}}},
 		{Schema: "public", Name: "users", Columns: []schema.Column{{Name: "id", TypeSchema: "pg_catalog", Type: "int8"}}},

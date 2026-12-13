@@ -20,6 +20,7 @@ import (
 )
 
 func TestDispatcherGlobalOrder(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -79,6 +80,7 @@ func TestDispatcherGlobalOrder(t *testing.T) {
 }
 
 func TestDispatcherServices(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 	defer cancel()
@@ -142,6 +144,7 @@ func TestDispatcherServices(t *testing.T) {
 }
 
 func TestDispatcherMaintenance(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -170,6 +173,7 @@ func TestDispatcherMaintenance(t *testing.T) {
 }
 
 func TestDispatcherFailure(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -195,6 +199,7 @@ func TestDispatcherFailure(t *testing.T) {
 }
 
 func TestDispatcherDowngrade(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	m := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
@@ -219,6 +224,7 @@ func TestDispatcherDowngrade(t *testing.T) {
 }
 
 func TestSolidQueueDispatcherDefaults(t *testing.T) {
+	t.Parallel()
 	rails, queue := os.Getenv("GRAIL_RAILS_ROOT"), os.Getenv("GRAIL_SOLID_QUEUE_ROOT")
 	if rails == "" || queue == "" {
 		t.Skip("set GRAIL_RAILS_ROOT and GRAIL_SOLID_QUEUE_ROOT for live configuration comparison")
@@ -240,6 +246,7 @@ puts SolidQueue::Configuration::DISPATCHER_DEFAULTS.values_at(:batch_size, :poll
 }
 
 func TestDispatcherValidation(t *testing.T) {
+	t.Parallel()
 	for _, d := range []Dispatcher{{BatchSize: -1}, {Interval: -1}, {MaintenanceInterval: -1}} {
 		if _, err := d.DispatchNext(t.Context(), nil); err == nil {
 			t.Fatal(d)
@@ -251,6 +258,7 @@ func TestDispatcherValidation(t *testing.T) {
 }
 
 func TestDispatcherStalledBatch(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -279,6 +287,7 @@ func TestDispatcherStalledBatch(t *testing.T) {
 }
 
 func TestDispatcherMaintenanceDoesNotBlockAdmission(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()

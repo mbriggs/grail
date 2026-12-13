@@ -15,6 +15,7 @@ import (
 // the caller's statement snapshot and the UPDATE that acquires the lease.
 // Each manual retry restores attempts=0. Only the last checkpoint is valid.
 func TestClaimHistories(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	_, err := db.Exec(ctx, `
@@ -58,6 +59,7 @@ func TestClaimHistories(t *testing.T) {
 // Simulate a poll returning a row whose ownership cannot be verified.
 // Even when no observer is installed the failed read must undo the claim.
 func TestExternalClaimReadFailure(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	_, err := db.Exec(ctx, `
@@ -86,6 +88,7 @@ func TestExternalClaimReadFailure(t *testing.T) {
 // visible counters and the last completed page. Expiration changes ownership
 // only when another worker claims the job.
 func TestLeaseHistories(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	for _, a := range "PYRE" {

@@ -11,6 +11,7 @@ import (
 )
 
 func TestProductCounters(t *testing.T) {
+	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
 	p := inv.Products
 	old, err := inv.CreateProduct(ctx, db, p.Name.Set("Tea"))
@@ -41,6 +42,7 @@ func TestProductCounters(t *testing.T) {
 }
 
 func TestConcurrentStockReservation(t *testing.T) {
+	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
 	p := inv.Products
 	product, err := inv.CreateProduct(ctx, db, p.Name.Set("Tea"), p.InventoryCount.Set(10))

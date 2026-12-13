@@ -15,6 +15,7 @@ import (
 // The store's reporting zone travels with the job even when the worker
 // runs in another zone. Fall-back Sunday includes the final local hour.
 func TestDailyProductReport(t *testing.T) {
+	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
 	zone, err := time.LoadLocation("America/Toronto")
 	check(t, err)

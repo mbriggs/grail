@@ -16,6 +16,7 @@ import (
 )
 
 func TestMessages(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := database(t)
 	ada, join := installed(t, db)
@@ -85,6 +86,7 @@ func TestMessages(t *testing.T) {
 }
 
 func TestMessagePages(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := database(t)
 	installed(t, db)
@@ -109,6 +111,7 @@ func TestMessagePages(t *testing.T) {
 }
 
 func TestRoomRoutePrecedence(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	b, _ := installed(t, db)
 	expect(t, b.request("/rooms/opens/new", nil, nil), 200, "")
@@ -133,6 +136,7 @@ func TestRoomRoutePrecedence(t *testing.T) {
 }
 
 func TestMessageTransaction(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	ctx := t.Context()
 	installed(t, db)
@@ -160,6 +164,7 @@ func TestMessageTransaction(t *testing.T) {
 }
 
 func TestMessageTrace(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := database(t)
 	admin, join := installed(t, db)
@@ -209,6 +214,7 @@ func TestMessageTrace(t *testing.T) {
 }
 
 func TestTimelineRevalidation(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	ctx := t.Context()
 	admin, join := installed(t, db)

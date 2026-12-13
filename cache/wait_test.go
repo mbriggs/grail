@@ -28,6 +28,7 @@ func (s *contestedStore) inspect(context.Context, string, FetchOptions) (refresh
 func (s *contestedStore) release(context.Context, string, string) error { return nil }
 
 func TestLeaseWaitOutcomes(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"cancel", "takeover"} {
 		t.Run(name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())

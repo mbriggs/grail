@@ -15,6 +15,7 @@ import (
 )
 
 func TestSelectionPatterns(t *testing.T) {
+	t.Parallel()
 	var handlers []Handler
 	for _, q := range []Queue[int]{"b2", "b1", "a", "100%_x", "1000ax"} {
 		handlers = append(handlers, Runner[int]{Queue: q}.Handle(func(context.Context, int64, int) error { return nil }))
@@ -42,6 +43,7 @@ func TestSelectionPatterns(t *testing.T) {
 }
 
 func TestSelectedClaims(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -102,6 +104,7 @@ func TestSelectedClaims(t *testing.T) {
 }
 
 func TestSelectedSkipLockedAndRollback(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -145,6 +148,7 @@ func TestSelectedSkipLockedAndRollback(t *testing.T) {
 }
 
 func TestSelectedDispatchProgress(t *testing.T) {
+	t.Parallel()
 	for _, patterns := range [][]string{nil, {"first", "second"}} {
 		db := testdb.Postgres(t, Migrations())
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -173,6 +177,7 @@ func TestSelectedDispatchProgress(t *testing.T) {
 }
 
 func TestHandlerCommitBoundary(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[int] = "post_commit"
@@ -218,6 +223,7 @@ func TestHandlerCommitBoundary(t *testing.T) {
 }
 
 func TestAttemptCallbackPanic(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	for _, mode := range []string{"commit", "selected", "rollback", "external_stop"} {
 		t.Run(mode, func(t *testing.T) {
@@ -275,6 +281,7 @@ func TestAttemptCallbackPanic(t *testing.T) {
 }
 
 func TestWorkerStopsAfterCommittedCallbackPanic(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	observed, events := captureEvents(t)
 	ctx, cancel := context.WithTimeout(observed, 5*time.Second)

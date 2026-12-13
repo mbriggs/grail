@@ -14,6 +14,7 @@ import (
 // Wrapping a pause inside the step, outside it, or at both boundaries
 // preserves its meaning. A second failure must still abort the page.
 func TestPauseBoundaries(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	_, err := db.Exec(ctx, "CREATE TABLE pages (id int PRIMARY KEY)")
@@ -88,6 +89,7 @@ func (*cyclicJobError) Error() string   { return "cycle" }
 func (e *cyclicJobError) Unwrap() error { return e }
 
 func TestJobErrorBoundaries(t *testing.T) {
+	t.Parallel()
 	cycle := new(cyclicJobError)
 	if wrappedOnly(cycle, errYield) || isAttemptError(cycle) {
 		t.Error("cycle classified")
@@ -110,6 +112,7 @@ func TestJobErrorBoundaries(t *testing.T) {
 // A deliberate pause is control flow. It should not look like a failed
 // operation to instrumentation, backoff, or a worker reading parked jobs.
 func TestPauseVisibility(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	for _, mode := range []string{"external", "transactional"} {

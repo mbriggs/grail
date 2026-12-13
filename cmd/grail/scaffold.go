@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"go/format"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"text/template"
@@ -49,20 +48,21 @@ func (r resource) render(name string) ([]byte, error) {
 	return format.Source(b.Bytes())
 }
 
-func applicationModule() (string, error) {
-	cmd := exec.Command("go", "list", "-m", "-f", "{{.Path}} {{.Dir}}")
-	cmd.Env = append(os.Environ(), "GOWORK=off")
-	module, err := cmd.Output()
-	if err != nil {
-		return "", fmt.Errorf("reading application module: %w", err)
+func (c cli) workdir() (string, error) {
+	if c.dir == "" {
+		return os.Getwd()
 	}
-	root, dirName, ok := strings.Cut(strings.TrimSpace(string(module)), " ")
-	if !ok || strings.ContainsAny(dirName, "\r\n") {
-		return "", fmt.Errorf("run inside one Go module, set GOWORK=off for workspaces")
-	}
-	cwd, err := os.Getwd()
+	return filepath.EvalSymlinks(c.dir)
+}
+
+func (c cli) applicationModule() (string, error) {
+	cwd, err := c.workdir()
 	if err != nil {
 		return "", err
+	}
+	dirName, root, err := findModule(cwd)
+	if err != nil {
+		return "", fmt.Errorf("reading application module: %w", err)
 	}
 	rel, err := filepath.Rel(dirName, cwd)
 	if err != nil || !filepath.IsLocal(rel) {
@@ -71,7 +71,34 @@ func applicationModule() (string, error) {
 	return filepath.ToSlash(filepath.Join(root, rel)), nil
 }
 
-func scaffold(dir, name string, args []string, sqlite bool) error {
+func findModule(start string) (string, string, error) {
+	for dir := start; ; dir = filepath.Dir(dir) {
+		data, err := os.ReadFile(filepath.Join(dir, "go.mod"))
+		if err == nil {
+			if mod := parseModulePath(data); mod != "" {
+				return dir, mod, nil
+			}
+			return "", "", fmt.Errorf("missing module directive in %s", filepath.Join(dir, "go.mod"))
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", "", fmt.Errorf("go.mod not found")
+		}
+	}
+}
+
+func parseModulePath(data []byte) string {
+	for line := range strings.SplitSeq(string(data), "\n") {
+		line, _, _ = strings.Cut(line, "//")
+		fields := strings.Fields(line)
+		if len(fields) >= 2 && fields[0] == "module" {
+			return strings.Trim(fields[1], "\"`")
+		}
+	}
+	return ""
+}
+
+func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 	scope := snake(name)
 	table := inflection.Plural(scope)
 	if len(args) == 0 || !identifier.MatchString(scope) || scope[0] == '_' || inflection.Singular(table) != scope || strings.HasPrefix(table, "join_table_") {
@@ -86,7 +113,7 @@ func scaffold(dir, name string, args []string, sqlite bool) error {
 	if err != nil {
 		return err
 	}
-	cfg, err := readPackages()
+	cfg, err := c.readPackages()
 	if err != nil {
 		return err
 	}
@@ -104,11 +131,11 @@ func scaffold(dir, name string, args []string, sqlite bool) error {
 	if err := r.bindFields(args); err != nil {
 		return err
 	}
-	r.Module, err = applicationModule()
+	r.Module, err = c.applicationModule()
 	if err != nil {
 		return err
 	}
-	const routesPath = "web/routes.go"
+	routesPath := c.path("web/routes.go")
 	routes, err := os.ReadFile(routesPath)
 	fresh := os.IsNotExist(err)
 	if fresh {
@@ -119,7 +146,7 @@ func scaffold(dir, name string, args []string, sqlite bool) error {
 	}
 	const marker = "// grail:resources"
 	if bytes.Count(routes, []byte(marker)) != 1 {
-		return fmt.Errorf("%s needs one %s marker", routesPath, marker)
+		return fmt.Errorf("%s needs one %s marker", "web/routes.go", marker)
 	}
 	line := fmt.Sprintf("web.Resources(mux, %s{DB: db, Paths: %q})\n\t", r.Controller, "/"+table)
 	routes = bytes.Replace(routes, []byte(marker), []byte(line+marker), 1)
@@ -138,13 +165,14 @@ func scaffold(dir, name string, args []string, sqlite bool) error {
 		plans["main.go"] = "main"
 	}
 	files := map[string][]byte{}
-	for path, key := range plans {
+	for rel, key := range plans {
+		path := c.path(rel)
 		if _, err := os.Lstat(path); !os.IsNotExist(err) {
-			return fmt.Errorf("refusing to overwrite %s", path)
+			return fmt.Errorf("refusing to overwrite %s", rel)
 		}
 		data, err := r.render(key)
 		if err != nil {
-			return fmt.Errorf("%s: %w", path, err)
+			return fmt.Errorf("%s: %w", rel, err)
 		}
 		files[path] = data
 	}

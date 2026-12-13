@@ -10,10 +10,11 @@ import (
 )
 
 func TestSQLiteGeneration(t *testing.T) {
-	t.Chdir(t.TempDir())
-	t.Setenv("DATABASE_URL", "")
+	t.Parallel()
+	dir := t.TempDir()
+	app := cli{dir: dir, env: map[string]string{"DATABASE_URL": ""}}
 	path := filepath.Join(t.TempDir(), "stock ?#.db")
-	if err := run(t.Context(), []string{"db:generate", "--sqlite", path}); err == nil {
+	if err := app.run(t.Context(), []string{"db:generate", "--sqlite", path}); err == nil {
 		t.Fatal("accepted missing file")
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
@@ -32,34 +33,38 @@ func TestSQLiteGeneration(t *testing.T) {
 	}
 	sql("CREATE TABLE products(id integer primary key,name text not null);")
 	args := []string{"db:generate", "--sqlite", path}
-	if err := run(t.Context(), args); err != nil {
+	if err := app.run(t.Context(), args); err != nil {
 		t.Fatal(err)
 	}
 	check := append(args, "--check")
-	if err := run(t.Context(), check); err != nil {
+	if err := app.run(t.Context(), check); err != nil {
 		t.Fatal(err)
 	}
-	file := "domain/records.gen.go"
+	file := filepath.Join(dir, "domain/records.gen.go")
 	old, err := os.ReadFile(file)
 	if err != nil || !bytes.Contains(old, []byte("sqlite.Relation[Product]")) {
 		t.Fatal(err, string(old))
 	}
 	sql("ALTER TABLE products ADD COLUMN notes text")
-	if err := run(t.Context(), check); err == nil {
+	if err := app.run(t.Context(), check); err == nil {
 		t.Fatal("missed schema drift")
 	}
 	if got, err := os.ReadFile(file); err != nil || !bytes.Equal(old, got) {
 		t.Fatal("check modified source")
 	}
-	if err := run(t.Context(), []string{"db:inspect", "--namespace", "public", "--sqlite", path}); err == nil {
+	if err := app.run(t.Context(), []string{"db:inspect", "--namespace", "public", "--sqlite", path}); err == nil {
 		t.Fatal("accepted conflicting database options")
 	}
 }
 
 func TestSQLiteCLI(t *testing.T) {
-	t.Chdir(t.TempDir())
-	t.Setenv("GRAIL_ENV", "development")
-	t.Setenv("DATABASE_URL", "postgres://unused.invalid/grail")
+	t.Parallel()
+	dir := t.TempDir()
+	env := map[string]string{
+		"GRAIL_ENV":    "development",
+		"DATABASE_URL": "postgres://unused.invalid/grail",
+	}
+	app := cli{dir: dir, env: env}
 	ctx := t.Context()
 	file := "inventory.db"
 	grail := func(args ...string) {
@@ -67,32 +72,32 @@ func TestSQLiteCLI(t *testing.T) {
 		if args[0] != "g" {
 			args = append(args, "--sqlite", file)
 		}
-		if err := run(ctx, args); err != nil {
+		if err := app.run(ctx, args); err != nil {
 			t.Fatalf("%q: %v", args, err)
 		}
 	}
-	t.Setenv("GRAIL_SQLITE_PATH", file)
+	env["GRAIL_SQLITE_PATH"] = file
 	grail("g", "model", "Product", "name:string:uniq", "photo:binary")
-	if err := run(ctx, []string{"jobs:pause", "mail"}); err == nil || err.Error() != "jobs require PostgreSQL" {
+	if err := app.run(ctx, []string{"jobs:pause", "mail"}); err == nil || err.Error() != "jobs require PostgreSQL" {
 		t.Fatal(err)
 	}
-	t.Setenv("GRAIL_SQLITE_PATH", "")
+	env["GRAIL_SQLITE_PATH"] = ""
 	grail("g", "migration", "--sqlite", "AddStockToProducts", "stock:integer:index")
-	if err := os.WriteFile("db/seeds.sql", []byte("INSERT INTO products(name,created_at,updated_at) VALUES('Mug',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "db/seeds.sql"), []byte("INSERT INTO products(name,created_at,updated_at) VALUES('Mug',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)"), 0644); err != nil {
 		t.Fatal(err)
 	}
 	grail("db:prepare")
 	grail("db:prepare")
 	grail("db:check")
 	grail("db:generate", "--check")
-	data, err := os.ReadFile("db/schema.sql")
+	data, err := os.ReadFile(filepath.Join(dir, "db/schema.sql"))
 	if err != nil || !bytes.Contains(data, []byte("INTEGER PRIMARY KEY AUTOINCREMENT")) || !bytes.Contains(data, []byte("BLOB")) || bytes.Contains(data, []byte("Mug")) {
 		t.Fatal(string(data), err)
 	}
 	grail("db:rollback")
 	grail("db:migrate:status")
 	grail("db:version")
-	if err := run(ctx, []string{"db:check", "--sqlite", file}); err == nil {
+	if err := app.run(ctx, []string{"db:check", "--sqlite", file}); err == nil {
 		t.Fatal("missing pending migration")
 	}
 	grail("db:forward")

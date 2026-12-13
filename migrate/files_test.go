@@ -9,6 +9,7 @@ import (
 )
 
 func TestInterleavedPlan(t *testing.T) {
+	t.Parallel()
 	fs := fstest.MapFS{}
 	files := []Status{{Version: 1, Path: "first", Applied: true}, {Version: 2, Path: "branch"}, {Version: 3, Path: "last", Applied: true}}
 	for i := range files {
@@ -33,6 +34,7 @@ func TestInterleavedPlan(t *testing.T) {
 }
 
 func TestEmptyMigrationDirection(t *testing.T) {
+	t.Parallel()
 	file := Status{Path: "m", source: fstest.MapFS{"m": {Data: []byte(";\r\n" + separator + "\r\n" + disableTx + "\r\n;")}}}
 	if _, err := readScript(file, false); err == nil {
 		t.Fatal("accepted empty up")

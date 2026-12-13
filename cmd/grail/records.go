@@ -39,15 +39,15 @@ func outputSchema(tables []schema.Table) error {
 	return enc.Encode(tables)
 }
 
-func records(ctx context.Context, raw string, check bool) error {
+func (c cli) records(ctx context.Context, raw string, check bool) error {
 	tables, err := inspect(ctx, raw, "public")
 	if err != nil {
 		return err
 	}
-	return generateRecords(recordgen.PostgreSQL, tables, check)
+	return c.generateRecords(recordgen.PostgreSQL, tables, check)
 }
 
-func sqliteRecords(ctx context.Context, path, op string, check bool) error {
+func (c cli) sqliteRecords(ctx context.Context, path, op string, check bool) error {
 	tables, err := sqlite.InspectFile(ctx, path)
 	if err != nil {
 		return err
@@ -55,11 +55,11 @@ func sqliteRecords(ctx context.Context, path, op string, check bool) error {
 	if op == "db:inspect" {
 		return outputSchema(tables)
 	}
-	return generateRecords(recordgen.SQLite, tables, check)
+	return c.generateRecords(recordgen.SQLite, tables, check)
 }
 
-func generateRecords(engine recordgen.Target, tables []schema.Table, check bool) error {
-	cfg, err := readPackages()
+func (c cli) generateRecords(engine recordgen.Target, tables []schema.Table, check bool) error {
+	cfg, err := c.readPackages()
 	if err != nil {
 		return err
 	}
@@ -86,7 +86,8 @@ func generateRecords(engine recordgen.Target, tables []schema.Table, check bool)
 		if err != nil {
 			return fmt.Errorf("%s: %w", target.Output, err)
 		}
-		old, err := os.ReadFile(target.Output)
+		outPath := c.path(target.Output)
+		old, err := os.ReadFile(outPath)
 		if bytes.Equal(old, data) {
 			continue
 		}
@@ -105,7 +106,7 @@ func generateRecords(engine recordgen.Target, tables []schema.Table, check bool)
 		if data == nil {
 			continue
 		}
-		path := cfg.Records[i].Output
+		path := c.path(cfg.Records[i].Output)
 		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 			return err
 		}

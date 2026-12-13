@@ -11,26 +11,24 @@ import (
 )
 
 func TestNewApp(t *testing.T) {
+	t.Parallel()
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, backend := range []string{"sqlite", "postgres"} {
 		t.Run(backend, func(t *testing.T) {
-			root, err := filepath.Abs("../..")
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Setenv("GRAIL_ROOT", root)
-			t.Setenv("GOWORK", "off")
-			t.Setenv("GRAIL_ENV", "development")
+			t.Parallel()
 			app := filepath.Join(t.TempDir(), "my shop")
-			args := []string{"new", "--module", "example.com/shop"}
+			args := []string{"new", "--source", root, "--module", "example.com/shop"}
+			env := append(os.Environ(), "GRAIL_ROOT="+root, "GOWORK=off", "GRAIL_ENV=development")
 			if backend == "sqlite" {
 				args = append(args, "--sqlite")
-				t.Setenv("GRAIL_SQLITE_PATH", "")
-				t.Setenv("DATABASE_URL", "invalid")
+				env = append(env, "GRAIL_SQLITE_PATH=", "DATABASE_URL=invalid")
 			} else {
 				db := testdb.Postgres(t)
-				t.Setenv("DATABASE_URL", db.Config().ConnString())
-				t.Setenv("GRAIL_APP_TEST_URL", db.Config().ConnString())
-				t.Setenv("GRAIL_SQLITE_PATH", "unrelated.sqlite3")
+				conn := db.Config().ConnString()
+				env = append(env, "DATABASE_URL="+conn, "GRAIL_APP_TEST_URL="+conn, "GRAIL_SQLITE_PATH=unrelated.sqlite3")
 			}
 			if err := run(t.Context(), append(args, app)); err != nil {
 				t.Fatal(err)
@@ -39,13 +37,37 @@ func TestNewApp(t *testing.T) {
 				t.Helper()
 				cmd := exec.CommandContext(t.Context(), name, args...)
 				cmd.Dir = app
+				cmd.Env = env
 				if out, err := cmd.CombinedOutput(); err != nil {
 					t.Fatalf("%s %v: %v\n%s", name, args, err, out)
 				}
 			}
 			bin := filepath.Join(app, "bin/grail")
-			command("go", "test", "-count=1", "./...")
-			command(bin, "g", "scaffold", "Product", "name:string", "inventory_count:integer")
+			appEnv := map[string]string{
+				"GRAIL_ROOT": root,
+				"GOWORK":     "off",
+				"GRAIL_ENV":  "development",
+			}
+			if backend == "sqlite" {
+				appEnv["GRAIL_SQLITE_PATH"] = "db/development.sqlite3"
+				appEnv["DATABASE_URL"] = "invalid"
+			} else {
+				appEnv["GRAIL_SQLITE_PATH"] = ""
+				for _, kv := range env {
+					if v, ok := strings.CutPrefix(kv, "DATABASE_URL="); ok {
+						appEnv["DATABASE_URL"] = v
+					}
+				}
+			}
+			appCLI := cli{dir: app, env: appEnv}
+			inApp := func(args ...string) {
+				t.Helper()
+				if err := appCLI.run(t.Context(), args); err != nil {
+					t.Fatalf("grail %v: %v", args, err)
+				}
+			}
+			command("go", "test", "-trimpath", "-count=1", "-gcflags=-N -l -dwarf=false", "-ldflags=-s -w", "./...")
+			inApp("g", "scaffold", "Product", "name:string", "inventory_count:integer")
 			command(bin, "db:prepare")
 			edit := func(file, from, to string) {
 				t.Helper()
@@ -65,15 +87,16 @@ func TestNewApp(t *testing.T) {
  return errs`)
 			edit("web/products_test.go", `path := request(base, values, 303)`, `if !strings.Contains(request(base,url.Values{"product[name]":{"Cup"},"product[inventory_count]":{"-1"}},422).Body.String(),"Cannot have negative stock.") { t.Fatal("custom validation missing") }
  path := request(base, values, 303)`)
-			command(bin, "generate", "scaffold", "Person", "email:string")
-			command(bin, "db:migrate")
-			command(bin, "db:generate", "--check")
-			command("go", "test", "-count=1", "./...")
+			inApp("generate", "scaffold", "Person", "email:string")
+			inApp("db:migrate")
+			inApp("db:generate", "--check")
+			command("go", "test", "-trimpath", "-count=1", "-gcflags=-N -l -dwarf=false", "-ldflags=-s -w", "./...")
 		})
 	}
 }
 
 func TestNewAppRejectsInvalidTargets(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	for _, args := range [][]string{{dir}, {"--module", "grail", filepath.Join(dir, "shop")}, {"--module", "bad module", filepath.Join(dir, "bad")}} {
 		if err := newApp(t.Context(), args); err == nil {

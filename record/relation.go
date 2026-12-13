@@ -244,7 +244,7 @@ func (q Relation[T]) DeleteAll(ctx context.Context, db Execer) (int64, error) {
 func Columns[T any](names ...string) []arel.Term[T] {
 	terms := make([]arel.Term[T], len(names))
 	for i, name := range names {
-		terms[i] = arel.Column[T, any](name)
+		terms[i] = arel.ColumnTerm[T](name)
 	}
 	return terms
 }

@@ -12,6 +12,7 @@ import (
 )
 
 func TestProductProjections(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
 	q := p.Where(p.Name.Glob("*")).Order(p.ID.Asc()).Preload(p.Category)

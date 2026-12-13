@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 )
 
@@ -33,8 +34,12 @@ func sourceDirectory(path string) (string, error) {
 }
 
 func newApp(ctx context.Context, args []string) error {
+	return (cli{}).newApp(ctx, args)
+}
+
+func (c cli) newApp(ctx context.Context, args []string) error {
 	flags := flag.NewFlagSet("new", flag.ContinueOnError)
-	source := flags.String("source", os.Getenv("GRAIL_ROOT"), "Grail checkout")
+	source := flags.String("source", c.getenv("GRAIL_ROOT"), "Grail checkout")
 	module := flags.String("module", "", "Go module path (defaults to the directory name)")
 	sqlite := flags.Bool("sqlite", false, "use SQLite instead of PostgreSQL")
 	if err := flags.Parse(args); err != nil {
@@ -43,7 +48,7 @@ func newApp(ctx context.Context, args []string) error {
 	if flags.NArg() != 1 || flags.Arg(0) == "" {
 		return errors.New("usage: grail new [--sqlite] [--module PATH] [--source CHECKOUT] DIRECTORY")
 	}
-	target, err := filepath.Abs(flags.Arg(0))
+	target, err := filepath.Abs(c.path(flags.Arg(0)))
 	if err != nil {
 		return err
 	}
@@ -53,7 +58,7 @@ func newApp(ctx context.Context, args []string) error {
 	if *module == "" {
 		*module = filepath.Base(target)
 	}
-	if strings.HasPrefix(*module, "-") || *module == "grail" || strings.HasPrefix(*module, "grail/") {
+	if !validAppModule(*module) {
 		return fmt.Errorf("invalid application module %q", *module)
 	}
 	root, err := sourceDirectory(*source)
@@ -69,25 +74,13 @@ func newApp(ctx context.Context, args []string) error {
 		return err
 	}
 	defer os.RemoveAll(stage)
-	goCmd := func(args ...string) error {
-		cmd := exec.CommandContext(ctx, "go", args...)
-		cmd.Dir = stage
-		cmd.Env = append(os.Environ(), "GOWORK=off")
-		if output, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("go %s: %w\n%s", strings.Join(args, " "), err, output)
-		}
-		return nil
-	}
-	if err := goCmd("mod", "init", *module); err != nil {
-		return err
-	}
-	if err := goCmd("mod", "edit", "-go=1.25.0", "-require=grail@v0.0.0", "-replace=grail="+root, "-tool=grail/cmd/grail"); err != nil {
+	if err := writeGoMod(stage, *module, root); err != nil {
 		return err
 	}
 	if err := writeSkeleton(stage, resource{Module: *module, SQLite: *sqlite}); err != nil {
 		return err
 	}
-	if err := goCmd("mod", "tidy"); err != nil {
+	if err := tidyModule(ctx, stage); err != nil {
 		return err
 	}
 	if err := ctx.Err(); err != nil {
@@ -105,6 +98,28 @@ func newApp(ctx context.Context, args []string) error {
 	}
 	fmt.Println("From the application directory run bin/grail db:prepare and bin/grail server.")
 	return nil
+}
+
+func validAppModule(module string) bool {
+	return !strings.HasPrefix(module, "-") && module != "grail" && !strings.HasPrefix(module, "grail/") && !strings.ContainsAny(module, " \t\r\n")
+}
+
+func tidyModule(ctx context.Context, dir string) error {
+	cmd := exec.CommandContext(ctx, "go", "mod", "tidy")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GOWORK=off")
+	if output, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("go mod tidy: %w\n%s", err, output)
+	}
+	return nil
+}
+
+func writeGoMod(stage, module, root string) error {
+	if strings.ContainsAny(root, " \t\"") {
+		root = strconv.Quote(root)
+	}
+	body := fmt.Sprintf("module %s\n\ngo 1.25.0\n\nrequire grail v0.0.0\n\nreplace grail => %s\n\ntool grail/cmd/grail\n", module, root)
+	return os.WriteFile(filepath.Join(stage, "go.mod"), []byte(body), 0644)
 }
 
 func writeSkeleton(stage string, r resource) error {

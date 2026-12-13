@@ -11,6 +11,7 @@ import (
 )
 
 func TestNoneInventory(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
 	if rows, err := p.InOrderOf(arel.Values(p.ID)).All(ctx, nil); err != nil || len(rows) != 0 {
@@ -81,6 +82,7 @@ func TestNoneInventory(t *testing.T) {
 }
 
 func TestNoneInverseAndLinkOrder(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	p, c := inv.Products, inv.Categories
 	// No inverse reuse when the inverse itself is explicitly empty.

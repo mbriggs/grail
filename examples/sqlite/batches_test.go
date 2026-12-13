@@ -13,6 +13,7 @@ import (
 )
 
 func TestWarehouseCursor(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	w := inv.Warehouses
 	_, err := db.ExecContext(ctx, "insert into warehouses values ('ca','C'),('us','A'),('mx','Z')")
@@ -37,6 +38,7 @@ func TestWarehouseCursor(t *testing.T) {
 }
 
 func TestSQLiteBatchScope(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	p, c := inv.Products, inv.Categories
 	var ids []int64
@@ -68,6 +70,7 @@ func TestSQLiteBatchScope(t *testing.T) {
 }
 
 func TestBatchErrors(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
 	visit := func(row *inv.Product) error { t.Fatal("unexpected visit"); return nil }
@@ -97,6 +100,7 @@ func TestBatchErrors(t *testing.T) {
 }
 
 func TestWarehouseBatchDelete(t *testing.T) {
+	t.Parallel()
 	for _, ranges := range []bool{false, true} {
 		ctx, db := catalog(t)
 		_, err := db.ExecContext(ctx, "DELETE FROM placements; INSERT INTO warehouses VALUES ('us','A'), ('mx','Z')")
@@ -122,6 +126,7 @@ func TestWarehouseBatchDelete(t *testing.T) {
 }
 
 func TestBatchUpdate(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
 	for _, q := range []sqlite.Relation[inv.Product]{p.Relation, p.Where(p.ID.Gt(0)).Limit(1), p.Where(p.ID.Gt(0)).Order(p.ID.Desc())} {

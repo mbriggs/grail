@@ -12,6 +12,7 @@ import (
 )
 
 func TestBatchLifecycle(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[int] = "batch"
@@ -68,6 +69,7 @@ func TestBatchLifecycle(t *testing.T) {
 }
 
 func TestBatchFailedAndManualRetry(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[int] = "failed"
@@ -122,6 +124,7 @@ func TestBatchFailedAndManualRetry(t *testing.T) {
 }
 
 func TestBatchRollbackAndSweep(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	opts := BatchOptions{OnSuccess: BatchCallback{Queue: "success"}, OnFinish: BatchCallback{Queue: "finish"}}
@@ -168,6 +171,7 @@ func TestBatchRollbackAndSweep(t *testing.T) {
 }
 
 func TestBatchConcurrentWriters(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -227,6 +231,7 @@ func TestBatchConcurrentWriters(t *testing.T) {
 }
 
 func TestBatchAdmissionDiscards(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[int] = "admission"
@@ -253,6 +258,7 @@ func TestBatchAdmissionDiscards(t *testing.T) {
 }
 
 func TestBatchMaintenanceAfterAcknowledgement(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	_, err := db.Exec(ctx, "ALTER TABLE grail_jobs.pending ADD CONSTRAINT no_finish CHECK (queue <> 'finish')")
@@ -290,6 +296,7 @@ func TestBatchMaintenanceAfterAcknowledgement(t *testing.T) {
 // Keep the add uncommitted until the worker has selected the previous last
 // job. Its original statement snapshot cannot see the new member.
 func TestBatchFinalClaimRacesAddition(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()

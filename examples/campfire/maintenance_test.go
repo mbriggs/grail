@@ -13,6 +13,7 @@ import (
 // Replacing the original cron expressions with phrases must preserve
 // overdue cleanup work when the scheduler restarts.
 func TestMaintenanceUpgrade(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	ctx := t.Context()
 	scheduler, err := maintenance()
@@ -36,6 +37,7 @@ func TestMaintenanceUpgrade(t *testing.T) {
 }
 
 func TestIdleTrimSchedule(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	ctx := t.Context()
 	s, err := maintenance()
@@ -58,6 +60,7 @@ func TestIdleTrimSchedule(t *testing.T) {
 }
 
 func TestMaintenanceFailureReporting(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	ctx := t.Context()
 	s, err := maintenance()
@@ -94,6 +97,7 @@ func TestMaintenanceFailureReporting(t *testing.T) {
 // Readiness means both the process registration and the task definitions
 // are already visible to another database connection.
 func TestMaintenanceLifecycle(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	s, err := maintenance()
 	check(t, err)

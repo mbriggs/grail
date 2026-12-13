@@ -10,6 +10,7 @@ import (
 )
 
 func TestInventoryCalculations(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
 	q := p.Order(p.ID.Desc()).Preload(p.Category)
@@ -66,6 +67,7 @@ func TestInventoryCalculations(t *testing.T) {
 }
 
 func TestInventoryTimeCalculations(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
 	row, err := p.Where(p.ID.Eq(3)).First(ctx, db)
@@ -86,6 +88,7 @@ func TestInventoryTimeCalculations(t *testing.T) {
 }
 
 func TestInventoryCardinality(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
 	q := p.Order(p.ID.Desc()).Preload(p.Category)

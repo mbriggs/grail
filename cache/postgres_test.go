@@ -10,6 +10,7 @@ import (
 )
 
 func TestCounterWindow(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, cache.Migrations())
 	ctx := t.Context()
 	c := cache.Postgres{DB: db}

@@ -50,6 +50,7 @@ func roomNotifications(t *testing.T, db *pgxpool.Pool) func(*testing.T, ...strin
 }
 
 func TestRoomInvolvement(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	admin, join := installed(t, db)
 	member := newBrowser(web.Routes(db))
@@ -111,6 +112,7 @@ func TestRoomInvolvement(t *testing.T) {
 }
 
 func TestInvolvementCommit(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	installed(t, db)
 	notifications := roomNotifications(t, db)

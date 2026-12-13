@@ -15,10 +15,11 @@ type projectedQuery struct {
 	none   bool
 }
 
-func projected[T any](q Select[T]) projectedQuery {
+//go:noinline
+func projectedCore(q selectCore) projectedQuery {
 	return projectedQuery{none: q.none, render: func(c *compiler, first bool) {
 		if first {
-			q.FirstQuery().appendSQL(c)
+			q.firstQuery().appendSQL(c)
 		} else {
 			q.appendSQL(c)
 		}
@@ -85,12 +86,20 @@ func (p Projection[V]) knownRows() ([]V, bool, error) {
 	return nil, false, nil
 }
 
-func (col Column[T, V]) SelectFrom(src Source[T]) Projection[V] { return col.Expr().SelectFrom(src) }
-func (e Expr[T, V]) SelectFrom(src Source[T]) Projection[V] {
-	if e.write == nil {
-		return Projection[V]{}
+//go:noinline
+func selectColumnFrom(q selectCore, write node) projectedQuery {
+	if write == nil {
+		return projectedQuery{}
 	}
-	return Projection[V]{projectedQuery: projected(src.Query().Project(e))}
+	q.projects = []node{write}
+	return projectedCore(q)
+}
+
+func (col Column[T, V]) SelectFrom(src Source[T]) Projection[V] {
+	return Projection[V]{projectedQuery: selectColumnFrom(src.Query().core, columnNode(string(col)))}
+}
+func (e Expr[T, V]) SelectFrom(src Source[T]) Projection[V] {
+	return Projection[V]{projectedQuery: selectColumnFrom(src.Query().core, e.write)}
 }
 func (p Projection[V]) Destinations(v *V) []any { return []any{v} }
 
@@ -161,5 +170,7 @@ func SelectInto[T, R any](src Source[T], first Output[T, R], rest ...Output[T, R
 			return RowProjection[R]{}
 		}
 	}
-	return RowProjection[R]{projected(src.Query().Project(terms...)), fields}
+	q := src.Query().core
+	q.projects = nodes(terms)
+	return RowProjection[R]{projectedCore(q), fields}
 }

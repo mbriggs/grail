@@ -16,6 +16,7 @@ import (
 )
 
 func TestConcurrencyOptions(t *testing.T) {
+	t.Parallel()
 	for _, c := range []Concurrency{{Limit: 1}, {Key: "a", Limit: -1}, {Key: "a", Duration: time.Nanosecond}} {
 		if _, err := c.columns("q"); err == nil {
 			t.Fatal(c)
@@ -29,6 +30,7 @@ func TestConcurrencyOptions(t *testing.T) {
 }
 
 func TestConcurrencyAdmission(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[int] = "reports"
@@ -62,6 +64,7 @@ func TestConcurrencyAdmission(t *testing.T) {
 }
 
 func TestConcurrencyGroupsAndClearing(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const a Queue[int] = "a"
@@ -105,6 +108,7 @@ func TestConcurrencyGroupsAndClearing(t *testing.T) {
 }
 
 func TestConcurrencyWorkers(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -175,6 +179,7 @@ func TestConcurrencyWorkers(t *testing.T) {
 }
 
 func TestConcurrencyExpiry(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const a Queue[int] = "slow"
@@ -225,6 +230,7 @@ func TestConcurrencyExpiry(t *testing.T) {
 }
 
 func TestConcurrencyMigration(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
@@ -252,6 +258,7 @@ func TestConcurrencyMigration(t *testing.T) {
 }
 
 func TestConcurrencyRetries(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[int] = "reports"
@@ -304,6 +311,7 @@ func TestConcurrencyRetries(t *testing.T) {
 }
 
 func TestConcurrencySchedulesAndRollback(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[int] = "scheduled"
@@ -345,6 +353,7 @@ func TestConcurrencySchedulesAndRollback(t *testing.T) {
 }
 
 func TestMixedKeyBatches(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()

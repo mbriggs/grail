@@ -15,6 +15,7 @@ import (
 )
 
 func TestScheduledProducer(t *testing.T) {
+	t.Parallel()
 	ctx, events := captureEvents(t)
 	db := testdb.Postgres(t, Migrations())
 	const q Queue[int] = "report"
@@ -81,6 +82,7 @@ func TestScheduledProducer(t *testing.T) {
 }
 
 func TestScheduledProducerConcurrency(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -107,6 +109,7 @@ func TestScheduledProducerConcurrency(t *testing.T) {
 }
 
 func TestScheduledProducerValidation(t *testing.T) {
+	t.Parallel()
 	p := Producer[int]{Queue: "mail"}.Scheduled()
 	for _, list := range [][]ScheduledProducer{{{}}, {p, p}, {Producer[int]{Queue: " "}.Scheduled()}} {
 		s := Scheduler{Producers: list}
@@ -117,6 +120,7 @@ func TestScheduledProducerValidation(t *testing.T) {
 }
 
 func TestScheduledProducerCommit(t *testing.T) {
+	t.Parallel()
 	ctx, events := captureEvents(t)
 	db := testdb.Postgres(t, Migrations())
 	_, err := db.Exec(ctx, `INSERT INTO grail_jobs.recurring_tasks(task_key,dynamic,schedule,next_at,queue,payload,priority,discard_on_conflict)
@@ -162,6 +166,7 @@ func TestScheduledProducerCommit(t *testing.T) {
 }
 
 func TestScheduledProducerSnapshot(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := testdb.Postgres(t, Migrations())
 	const q Queue[struct{}] = "reports"
@@ -205,6 +210,7 @@ func TestScheduledProducerSnapshot(t *testing.T) {
 }
 
 func TestScheduledProducerStalePage(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := testdb.Postgres(t, Migrations())
 	_, err := db.Exec(ctx, `INSERT INTO grail_jobs.recurring_tasks(task_key,dynamic,schedule,next_at,queue,payload,priority,discard_on_conflict)

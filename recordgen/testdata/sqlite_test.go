@@ -5,12 +5,15 @@ import (
 	"database/sql"
 	"grail/record"
 	"grail/record/sqlite"
+	"os"
 	"slices"
 	"testing"
 	"time"
 
 	_ "modernc.org/sqlite"
 )
+
+var filename = os.Getenv("TEST_SQLITE_PATH")
 
 func TestGraph(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)

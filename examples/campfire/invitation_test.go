@@ -45,6 +45,7 @@ func verifySetting(enabled bool) url.Values {
 }
 
 func TestInvitationTrace(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := database(t)
 	admin, path := installed(t, db)
@@ -113,6 +114,7 @@ func TestInvitationTrace(t *testing.T) {
 }
 
 func TestVerification(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	ctx := t.Context()
 	admin, path := installed(t, db)
@@ -225,6 +227,7 @@ func TestVerification(t *testing.T) {
 }
 
 func TestJoinRechecksCodeAndPolicy(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	_, path := installed(t, db)
 	code := strings.TrimPrefix(path, "/join/")
@@ -251,6 +254,7 @@ func TestJoinRechecksCodeAndPolicy(t *testing.T) {
 }
 
 func TestVerificationEnqueuePolicy(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	admin, path := installed(t, db)
 	code := strings.TrimPrefix(path, "/join/")
@@ -281,6 +285,7 @@ func TestVerificationEnqueuePolicy(t *testing.T) {
 }
 
 func TestVerificationConcurrency(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	ctx := t.Context()
 	admin, path := installed(t, db)
@@ -333,6 +338,7 @@ func TestVerificationConcurrency(t *testing.T) {
 }
 
 func TestSelectedWorker(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := database(t)
 	admin, path := installed(t, db)
@@ -342,13 +348,16 @@ func TestSelectedWorker(t *testing.T) {
 	room, err := chat.CreateRoom(ctx, db, chat.Rooms.CreatorID.Set(1), chat.Rooms.Kind.Set("closed"), chat.Rooms.Name.Set("Remove me"))
 	check(t, err)
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return job.Queue[int64]("campfire.destroy_room").Enqueue(ctx, tx, room.ID) }))
-	t.Setenv("DATABASE_URL", db.Config().ConnString())
-	t.Setenv("CAMPFIRE_ORIGIN", "")
-	t.Setenv("CAMPFIRE_MAIL", "off")
-	if err := run([]string{"work", "campfire.verification"}); err == nil {
+	env := map[string]string{
+		"DATABASE_URL":    db.Config().ConnString(),
+		"CAMPFIRE_ORIGIN": "",
+		"CAMPFIRE_MAIL":   "off",
+	}
+	runWith := func(args []string) error { return runEnv(args, func(k string) string { return env[k] }) }
+	if err := runWith([]string{"work", "campfire.verification"}); err == nil {
 		t.Fatal("disabled queue registered")
 	}
-	check(t, run([]string{"work"}))
+	check(t, runWith([]string{"work"}))
 	if _, err := chat.Rooms.Where(chat.Rooms.ID.Eq(room.ID)).First(ctx, db); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatal(err)
 	}
@@ -357,9 +366,9 @@ func TestSelectedWorker(t *testing.T) {
 	if len(messages) != 0 {
 		t.Fatal(messages)
 	}
-	t.Setenv("CAMPFIRE_MAIL", "on")
-	check(t, run([]string{"work", "campfire.ver*"}))
-	check(t, run([]string{"mailbox"}))
+	env["CAMPFIRE_MAIL"] = "on"
+	check(t, runWith([]string{"work", "campfire.ver*"}))
+	check(t, runWith([]string{"mailbox"}))
 	messages, err = mailbox.All(ctx, db)
 	check(t, err)
 	if len(messages) != 1 || messages[0].Recipient != "guest@example.com" {
@@ -368,6 +377,7 @@ func TestSelectedWorker(t *testing.T) {
 }
 
 func TestScheduledVerificationExpiry(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	ctx := t.Context()
 	task, err := chat.VerificationCleanupTask()
@@ -394,8 +404,14 @@ func TestScheduledVerificationExpiry(t *testing.T) {
 	}
 }
 
-func TestWorkerRecoversBlockedVerification(t *testing.T)     { recoverVerification(t, false) }
-func TestDispatcherRecoversBlockedVerification(t *testing.T) { recoverVerification(t, true) }
+func TestWorkerRecoversBlockedVerification(t *testing.T) {
+	t.Parallel()
+	recoverVerification(t, false)
+}
+func TestDispatcherRecoversBlockedVerification(t *testing.T) {
+	t.Parallel()
+	recoverVerification(t, true)
+}
 
 func recoverVerification(t *testing.T, dispatcher bool) {
 	db := database(t)

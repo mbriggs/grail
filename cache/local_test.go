@@ -16,11 +16,13 @@ import (
 )
 
 func TestPostgresLocal(t *testing.T) {
+	t.Parallel()
 	store := cache.Postgres{DB: testdb.Postgres(t, cache.Migrations())}
 	exerciseLocal(t, store.Local, store.Local)
 }
 
 func TestSQLiteLocal(t *testing.T) {
+	t.Parallel()
 	a, b := sqliteStores(t)
 	exerciseLocal(t, a.Local, b.Local)
 }
@@ -165,6 +167,7 @@ func exerciseLocal(t *testing.T, scope, other func() cache.Local) {
 }
 
 func TestLocalConcurrent(t *testing.T) {
+	t.Parallel()
 	store, _ := sqliteStores(t)
 	local := store.Local()
 	ctx := t.Context()
@@ -206,6 +209,7 @@ func (db *observedQueries) Query(ctx context.Context, query string, args ...any)
 }
 
 func TestLocalRoundTrips(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := &observedQueries{DB: testdb.Postgres(t, cache.Migrations())}
 	store := cache.Postgres{DB: db}

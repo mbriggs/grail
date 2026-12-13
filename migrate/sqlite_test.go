@@ -29,6 +29,7 @@ func sqliteInt(t *testing.T, r migrate.Runner, query string) int {
 }
 
 func TestSQLiteHistory(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	files := fstest.MapFS{
 		"1_base.sql": sql(`CREATE TABLE items(id INTEGER PRIMARY KEY, title TEXT) STRICT;
@@ -93,6 +94,7 @@ func TestSQLiteHistory(t *testing.T) {
 }
 
 func TestSQLiteAtomicityAndLocking(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	files := fstest.MapFS{"1_good.sql": sql("CREATE TABLE good(id INTEGER PRIMARY KEY)"), "2_bad.sql": sql("CREATE TABLE bad(id); INSERT INTO missing VALUES (1);")}
 	r := sqliteRunner(t, files)
@@ -129,6 +131,7 @@ func TestSQLiteAtomicityAndLocking(t *testing.T) {
 }
 
 func TestSQLiteRebuild(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	files := fstest.MapFS{"1_base.sql": sql(`CREATE TABLE parents(id INTEGER PRIMARY KEY);
  CREATE TABLE children(parent_id INTEGER REFERENCES parents(id) ON DELETE CASCADE);
@@ -159,6 +162,7 @@ func TestSQLiteRebuild(t *testing.T) {
 }
 
 func TestSQLiteSnapshotMissingSource(t *testing.T) {
+	t.Parallel()
 	r := sqliteRunner(t, nil)
 	path := filepath.Join(t.TempDir(), "schema.sql")
 	must(t, os.WriteFile(path, []byte("keep"), 0644))
@@ -176,6 +180,7 @@ func TestSQLiteSnapshotMissingSource(t *testing.T) {
 }
 
 func TestCopiedSQLiteRebuild(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	dir := t.TempDir()
 	must(t, os.WriteFile(filepath.Join(dir, "1_base.sql"), []byte(`CREATE TABLE parents(id INTEGER PRIMARY KEY);

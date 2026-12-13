@@ -13,6 +13,7 @@ import (
 )
 
 func TestRecurringCalendar(t *testing.T) {
+	t.Parallel()
 	const q Queue[int] = "mail"
 	at := time.Date(2026, 3, 7, 14, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
@@ -43,6 +44,7 @@ func TestRecurringCalendar(t *testing.T) {
 }
 
 func TestRecurringClaims(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[string] = "reports"
@@ -123,6 +125,7 @@ func TestRecurringClaims(t *testing.T) {
 }
 
 func TestDynamicSchedule(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	task, err := Recurring("dynamic", "@daily", Queue[int]("a"), 42, Options{})
@@ -171,6 +174,7 @@ func TestDynamicSchedule(t *testing.T) {
 }
 
 func TestRecurringFailureIsolation(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[int] = "test"
@@ -208,12 +212,16 @@ func TestRecurringFailureIsolation(t *testing.T) {
 }
 
 func TestRecurringRun(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
 	defer cancel()
 	task, err := Recurring("seconds", "* * * * * *", Queue[int]("seconds"), 1, Options{})
 	check(t, err)
 	scheduler := Scheduler{Static: []Task{task}, Interval: 20 * time.Millisecond}
+	check(t, scheduler.Sync(ctx, db))
+	_, err = db.Exec(ctx, "UPDATE grail_jobs.recurring_tasks SET next_at=now()-interval '2 seconds' WHERE task_key='seconds'")
+	check(t, err)
 	done := make(chan error, 1)
 	go func() { done <- scheduler.Run(ctx, db) }()
 	for {
@@ -222,7 +230,7 @@ func TestRecurringRun(t *testing.T) {
 			t.Fatal("scheduler exited early", err)
 		case <-ctx.Done():
 			t.Fatal("no recurring jobs")
-		case <-time.After(40 * time.Millisecond):
+		case <-time.After(10 * time.Millisecond):
 			stats, err := Admin("seconds").Stats(ctx, db)
 			check(t, err)
 			if stats.Ready >= 2 {

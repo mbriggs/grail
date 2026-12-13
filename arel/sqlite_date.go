@@ -24,13 +24,11 @@ func dateLiteral(at time.Time) node {
 }
 
 func (d SQLiteDate[T]) Expr() Expr[T, time.Time] {
-	e := d.Column.Expr()
-	e.literal = dateLiteral
-	return e
+	return Expr[T, time.Time]{write: columnNode(string(d.Column)), literal: dateLiteral}
 }
 
 func (d SQLiteDate[T]) Set(at time.Time) Assignment[T] {
-	return Assignment[T]{name: string(d.Column), value: at.Format(time.DateOnly)}
+	return Assignment[T]{core: assignCore{name: string(d.Column), value: at.Format(time.DateOnly)}}
 }
 func (d SQLiteDate[T]) SetPtr(at *time.Time) Assignment[T] {
 	if at == nil {
@@ -39,7 +37,9 @@ func (d SQLiteDate[T]) SetPtr(at *time.Time) Assignment[T] {
 	return d.Set(*at)
 }
 
-func (d SQLiteDate[T]) Eq(at time.Time) Predicate[T]             { return d.Expr().Eq(at).withEquality(d.Set(at)) }
+func (d SQLiteDate[T]) Eq(at time.Time) Predicate[T] {
+	return Predicate[T]{core: predCore{write: comparison(columnNode(string(d.Column)), " = ", dateLiteral(at))}.withEquality(assignCore{name: string(d.Column), value: at.Format(time.DateOnly)})}
+}
 func (d SQLiteDate[T]) Ne(at time.Time) Predicate[T]             { return d.Expr().Ne(at) }
 func (d SQLiteDate[T]) Gt(at time.Time) Predicate[T]             { return d.Expr().Gt(at) }
 func (d SQLiteDate[T]) Gte(at time.Time) Predicate[T]            { return d.Expr().Gte(at) }

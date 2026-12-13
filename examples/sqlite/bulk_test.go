@@ -11,6 +11,7 @@ import (
 )
 
 func TestAssignAisles(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	wh := inv.Warehouse{Region: "CA", Code: "A"}
 	aisles := map[int64]string{1: " 7 ", 3: "9"}
@@ -63,6 +64,7 @@ func TestRepeatedProductConflict(t *testing.T) {
 }
 
 func TestBulkSQLite(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
 	_, err := db.ExecContext(ctx, "ALTER TABLE products ADD COLUMN future TEXT; UPDATE products SET updated_at='2000-01-01 00:00:00' WHERE id=3")
@@ -101,6 +103,7 @@ func TestBulkSQLite(t *testing.T) {
 }
 
 func TestBulkProjection(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
 	input := []record.Row[inv.Product]{{p.ID.Set(3), p.Name.Set("changed"), p.InventoryCount.Set(4)}, {p.ID.Set(4), p.Name.Set("tea"), p.InventoryCount.Set(8)}}
@@ -131,6 +134,7 @@ func TestBulkProjection(t *testing.T) {
 }
 
 func TestBulkProjectionRollback(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
 	stmt, err := inv.BuildInsertProducts([]record.Row[inv.Product]{{p.Name.Set("text"), p.InventoryCount.Set(1)}}, record.InsertOptions[inv.Product]{Strict: true})
@@ -157,6 +161,7 @@ func TestBulkProjectionRollback(t *testing.T) {
 }
 
 func TestScopedPlacements(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	wh := inv.Warehouse{Region: "CA", Code: "A"}
 	w, p := inv.Warehouses, inv.Placements
@@ -179,6 +184,7 @@ func TestScopedPlacements(t *testing.T) {
 }
 
 func TestConditionalStockUpsert(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
 	stamp := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -213,6 +219,7 @@ func TestConditionalStockUpsert(t *testing.T) {
 }
 
 func TestTouchCatalogBatch(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
 	tx, err := db.BeginTx(ctx, nil)

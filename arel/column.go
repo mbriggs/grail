@@ -1,5 +1,7 @@
 package arel
 
+import "errors"
+
 // Column is relative to the current source. Its qualifier is resolved when
 // compiling, so a table, alias and function can share the same column set.
 type Column[T, V any] string
@@ -12,31 +14,43 @@ type Field[T, V any] interface {
 
 func (c Column[T, V]) column() Column[T, V] { return c }
 
-// Predicate is a typed boolean expression for a single source.
-type Predicate[T any] struct {
+type assignCore struct {
+	name       string
+	value      any
+	expression node
+}
+
+type predCore struct {
 	write node
 	// Visit conjunctive equalities with their creation value and, when
 	// independent of joins, their original base-table comparison. Return
 	// true when equalities cover the whole predicate.
-	eachEquality func(func(Assignment[T], node)) bool
+	eachEquality func(func(assignCore, node)) bool
 }
 
-func (p Predicate[T]) combine(op string, right Predicate[T]) Predicate[T] {
-	return Predicate[T]{write: func(c *compiler, s string) {
+//go:noinline
+func (p predCore) combine(op string, right predCore) predCore {
+	return predCore{write: combineNode(p.write, op, right.write)}
+}
+
+//go:noinline
+func combineNode(left node, op string, right node) node {
+	return func(c *compiler, s string) {
 		c.WriteByte('(')
-		p.write.render(c, s)
+		left.render(c, s)
 		c.WriteString(op)
-		right.write.render(c, s)
+		right.render(c, s)
 		c.WriteByte(')')
-	}}
+	}
 }
 
-func (p Predicate[T]) And(right Predicate[T]) Predicate[T] {
+//go:noinline
+func (p predCore) and(right predCore) predCore {
 	both := p.combine(" AND ", right)
 	// Compose visitors so chaining AND never copies a growing list of fields.
 	left, next := p.eachEquality, right.eachEquality
 	if left != nil || next != nil {
-		both.eachEquality = func(yield func(Assignment[T], node)) bool {
+		both.eachEquality = func(yield func(assignCore, node)) bool {
 			a := left != nil && left(yield)
 			b := next != nil && next(yield)
 			return a && b
@@ -44,27 +58,54 @@ func (p Predicate[T]) And(right Predicate[T]) Predicate[T] {
 	}
 	return both
 }
-func (p Predicate[T]) Or(right Predicate[T]) Predicate[T] { return p.combine(" OR ", right) }
-func (p Predicate[T]) Not() Predicate[T] {
-	return Predicate[T]{write: func(c *compiler, s string) {
+
+//go:noinline
+func (p predCore) not() predCore {
+	return predCore{write: notNode(p.write)}
+}
+
+//go:noinline
+func notNode(inner node) node {
+	return func(c *compiler, s string) {
 		c.WriteString("NOT (")
-		p.write.render(c, s)
+		inner.render(c, s)
 		c.WriteByte(')')
-	}}
+	}
 }
 
-// Operands render identifiers or bound values, never caller-provided SQL.
-func (col Column[T, V]) compare(op string, rhs func(*compiler, string)) Predicate[T] {
-	return col.Expr().compare(op, rhs)
+//go:noinline
+func (p predCore) withEquality(a assignCore) predCore {
+	match := p.write
+	p.eachEquality = func(yield func(assignCore, node)) bool { yield(a, match); return true }
+	return p
 }
 
-func field[T, V any](f Field[T, V]) func(*compiler, string) {
-	name := string(f.column())
+// Predicate is a typed boolean expression for a single source.
+type Predicate[T any] struct{ core predCore }
+
+func (p Predicate[T]) And(right Predicate[T]) Predicate[T] {
+	return Predicate[T]{core: p.core.and(right.core)}
+}
+func (p Predicate[T]) Or(right Predicate[T]) Predicate[T] {
+	return Predicate[T]{core: p.core.combine(" OR ", right.core)}
+}
+func (p Predicate[T]) Not() Predicate[T] { return Predicate[T]{core: p.core.not()} }
+
+//go:noinline
+func columnNode(name string) node {
 	return func(c *compiler, s string) { c.qualified(s, name) }
 }
 
+func field[T, V any](f Field[T, V]) node {
+	return columnNode(string(f.column()))
+}
+
+func (col Column[T, V]) compare(op string, rhs node) Predicate[T] {
+	return Predicate[T]{core: predCore{write: comparison(columnNode(string(col)), op, rhs)}}
+}
+
 func (col Column[T, V]) Eq(v V) Predicate[T] {
-	return col.compare(" = ", value(v)).withEquality(col.Set(v))
+	return Predicate[T]{core: predCore{write: comparison(columnNode(string(col)), " = ", value(v))}.withEquality(assignCore{name: string(col), value: v})}
 }
 func (col Column[T, V]) Ne(v V) Predicate[T] { return col.compare(" <> ", value(v)) }
 func (col Column[T, V]) EqColumn(other Field[T, V]) Predicate[T] {
@@ -74,7 +115,7 @@ func (col Column[T, V]) NeColumn(other Field[T, V]) Predicate[T] {
 	return col.compare(" <> ", field(other))
 }
 func (col Column[T, V]) IsNull() Predicate[T] {
-	return col.compare(" IS NULL", nil).withEquality(col.Null())
+	return Predicate[T]{core: predCore{write: comparison(columnNode(string(col)), " IS NULL", nil)}.withEquality(assignCore{name: string(col)})}
 }
 func (col Column[T, V]) IsNotNull() Predicate[T] { return col.compare(" IS NOT NULL", nil) }
 
@@ -87,32 +128,44 @@ func (col Expr[T, V]) membership(negated bool, values []V) Predicate[T] {
 	for i, v := range values {
 		params[i] = col.param(v)
 	}
-	return col.inParams(negated, params)
+	return Predicate[T]{core: inParamsPred(col.write, negated, params)}
 }
 
-func (col Expr[T, V]) inParams(negated bool, params []node) Predicate[T] {
+//go:noinline
+func inParamsPred(left node, negated bool, params []node) predCore {
 	if len(params) == 0 {
-		return Predicate[T]{write: emptyMembership(col.write, negated)}
+		return predCore{write: emptyMembership(left, negated)}
 	}
 	op := " IN "
 	if negated {
 		op = " NOT IN "
 	}
-	return col.compare(op, func(c *compiler, _ string) {
+	return predCore{write: comparison(left, op, listNode(params))}
+}
+
+//go:noinline
+func listNode(params []node) node {
+	return func(c *compiler, _ string) {
 		c.WriteByte('(')
 		c.list("", params, ", ")
 		c.WriteByte(')')
-	})
+	}
+}
+
+//go:noinline
+func inQueryPred(left node, p projectedQuery) predCore {
+	return predCore{write: comparison(left, " IN (", func(c *compiler, _ string) {
+		p.write(c)
+		c.WriteByte(')')
+	})}
 }
 
 func (col Column[T, V]) InQuery(p Projection[V]) Predicate[T] {
-	return col.Expr().InQuery(p)
+	return Predicate[T]{core: inQueryPred(columnNode(string(col)), p.projectedQuery)}
 }
 func (e Expr[T, V]) NotInQuery(p Projection[V]) Predicate[T] { return e.InQuery(p).Not() }
-
-//go:noinline
 func (e Expr[T, V]) InQuery(p Projection[V]) Predicate[T] {
-	return e.compare(" IN (", func(c *compiler, _ string) { p.write(c); c.WriteByte(')') })
+	return Predicate[T]{core: inQueryPred(e.write, p.projectedQuery)}
 }
 
 // Ordered adds inequalities and inclusive ranges.
@@ -127,11 +180,19 @@ func (col Ordered[T, V]) GteColumn(v Field[T, V]) Predicate[T] { return col.comp
 func (col Ordered[T, V]) LtColumn(v Field[T, V]) Predicate[T]  { return col.compare(" < ", field(v)) }
 func (col Ordered[T, V]) LteColumn(v Field[T, V]) Predicate[T] { return col.compare(" <= ", field(v)) }
 func (col Ordered[T, V]) Between(low, high V) Predicate[T] {
-	return col.Expr().Between(low, high)
+	return Predicate[T]{core: betweenPred(columnNode(string(col.Column)), value(low), value(high))}
 }
 func (col Expr[T, V]) Between(low, high V) Predicate[T] {
-	a, b := col.param(low), col.param(high)
-	return col.compare(" BETWEEN ", func(c *compiler, s string) { a(c, s); c.WriteString(" AND "); b(c, s) })
+	return Predicate[T]{core: betweenPred(col.write, col.param(low), col.param(high))}
+}
+
+//go:noinline
+func betweenPred(left, a, b node) predCore {
+	return predCore{write: comparison(left, " BETWEEN ", func(c *compiler, s string) {
+		a(c, s)
+		c.WriteString(" AND ")
+		b(c, s)
+	})}
 }
 
 type Text[T any] struct{ Ordered[T, string] }
@@ -145,50 +206,53 @@ func (col Text[T]) ILike(pattern string) Predicate[T] { return col.compare(" ILI
 
 type Array[T, V any] struct{ Column[T, []V] }
 
-func (col Array[T, V]) Contains(v V) Predicate[T] {
+//go:noinline
+func arrayContainsPred(col string, v any) predCore {
 	param := value(v)
-	return Predicate[T]{write: func(c *compiler, s string) {
+	return predCore{write: func(c *compiler, s string) {
 		c.postgresOnly("ANY")
 		param(c, s)
 		c.WriteString(" = ANY (")
-		c.qualified(s, string(col.Column))
+		c.qualified(s, col)
 		c.WriteByte(')')
 	}}
 }
 
-type Order[T any] struct {
+func (col Array[T, V]) Contains(v V) Predicate[T] {
+	return Predicate[T]{core: arrayContainsPred(string(col.Column), v)}
+}
+
+type orderCore struct {
 	write      node
 	dir, nulls string
 	column     string
 }
 
+type Order[T any] struct{ core orderCore }
+
 func (col Column[T, V]) Asc() Order[T] {
-	return Order[T]{write: col.Expr().write, dir: " ASC", column: string(col)}
+	return Order[T]{core: orderCore{write: columnNode(string(col)), dir: " ASC", column: string(col)}}
 }
 func (col Column[T, V]) Desc() Order[T] {
-	return Order[T]{write: col.Expr().write, dir: " DESC", column: string(col)}
+	return Order[T]{core: orderCore{write: columnNode(string(col)), dir: " DESC", column: string(col)}}
 }
 
 // CursorColumn reports the plain base column and direction. Expressions,
 // joined references and explicit NULL ordering have no cursor column.
 func (o Order[T]) CursorColumn() (name string, descending bool) {
-	if o.nulls != "" {
+	if o.core.nulls != "" {
 		return "", false
 	}
-	return o.column, o.dir == " DESC"
+	return o.core.column, o.core.dir == " DESC"
 }
 
 // Assignment distinguishes omission from an explicit value or SQL NULL.
-type Assignment[T any] struct {
-	name       string
-	value      any
-	expression node
-}
+type Assignment[T any] struct{ core assignCore }
 
-func (a Assignment[T]) Name() string           { return a.name }
-func (a Assignment[T]) Value() any             { return a.value }
-func (col Column[T, V]) Set(v V) Assignment[T] { return Assignment[T]{name: string(col), value: v} }
-func (col Column[T, V]) Null() Assignment[T]   { return Assignment[T]{name: string(col)} }
+func (a Assignment[T]) Name() string           { return a.core.name }
+func (a Assignment[T]) Value() any             { return a.core.value }
+func (col Column[T, V]) Set(v V) Assignment[T] { return Assignment[T]{core: assignCore{name: string(col), value: v}} }
+func (col Column[T, V]) Null() Assignment[T]   { return Assignment[T]{core: assignCore{name: string(col)}} }
 
 // SetPtr assigns SQL NULL for nil and the pointed-to value otherwise.
 func (col Column[T, V]) SetPtr(v *V) Assignment[T] {
@@ -204,9 +268,9 @@ func Name[T any](field Target[T]) string { return field.target(nil) }
 // FieldName and FieldType make columns usable as typed form and validation fields.
 func (col Column[T, V]) FieldName(*T) string { return string(col) }
 func (Column[T, V]) FieldType(V)             {}
-
 // Validate even discarded operands. An invalid NOT IN must never widen a
 // write to WHERE TRUE. Keep discarded bind slots out of the real statement.
+//go:noinline
 func emptyMembership(left node, negated bool) node {
 	return func(c *compiler, source string) {
 		probe := compiler{dialect: c.dialect}
@@ -221,4 +285,124 @@ func emptyMembership(left node, negated bool) node {
 			c.WriteString("FALSE")
 		}
 	}
+}
+
+func unwrapPreds[T any](ps []Predicate[T]) []predCore {
+	out := make([]predCore, len(ps))
+	for i, p := range ps {
+		out[i] = p.core
+	}
+	return out
+}
+
+func wrapPreds[T any](ps []predCore) []Predicate[T] {
+	if len(ps) == 0 {
+		return nil
+	}
+	out := make([]Predicate[T], len(ps))
+	for i, p := range ps {
+		out[i] = Predicate[T]{core: p}
+	}
+	return out
+}
+
+func unwrapOrders[T any](os []Order[T]) []orderCore {
+	out := make([]orderCore, len(os))
+	for i, o := range os {
+		out[i] = o.core
+	}
+	return out
+}
+
+func wrapOrders[T any](os []orderCore) []Order[T] {
+	if len(os) == 0 {
+		return nil
+	}
+	out := make([]Order[T], len(os))
+	for i, o := range os {
+		out[i] = Order[T]{core: o}
+	}
+	return out
+}
+
+func unwrapAssigns[T any](as []Assignment[T]) []assignCore {
+	out := make([]assignCore, len(as))
+	for i, a := range as {
+		out[i] = a.core
+	}
+	return out
+}
+
+func wrapAssigns[T any](as []assignCore) []Assignment[T] {
+	if len(as) == 0 {
+		return nil
+	}
+	out := make([]Assignment[T], len(as))
+	for i, a := range as {
+		out[i] = Assignment[T]{core: a}
+	}
+	return out
+}
+
+func missingAssignNode(c *compiler, _ string) {
+	c.err = errors.New("arel: missing assignment expression")
+}
+
+func defaultAssignNode(c *compiler, _ string) {
+	c.postgresOnly("per-column DEFAULT")
+	c.WriteString("DEFAULT")
+}
+
+type rawTarget[T any] string
+
+func (r rawTarget[T]) target(*T) string { return string(r) }
+
+// ColumnTerm references a column by name without instantiating a typed Column.
+func ColumnTerm[T any](name string) Term[T]     { return rawTerm[T]{columnNode(name)} }
+func ColumnTarget[T any](name string) Target[T] { return rawTarget[T](name) }
+func ColumnExpr[T any](name string) Expr[T, any] {
+	return Expr[T, any]{write: columnNode(name)}
+}
+func ColumnEqual[T any](name string, v any) Predicate[T] {
+	return Predicate[T]{core: predCore{write: comparison(columnNode(name), " = ", value(v))}.withEquality(assignCore{name: name, value: v})}
+}
+func ColumnAsc[T any](name string) Order[T] {
+	return Order[T]{core: orderCore{write: columnNode(name), dir: " ASC", column: name}}
+}
+func ColumnSet[T any](name string, v any) Assignment[T] {
+	return Assignment[T]{core: assignCore{name: name, value: v}}
+}
+func ColumnSetTerm[T any](name string, v Term[T]) Assignment[T] {
+	var write node
+	if v != nil {
+		write = v.term(nil)
+	}
+	if write == nil {
+		write = missingAssignNode
+	}
+	return Assignment[T]{core: assignCore{name: name, expression: write}}
+}
+func ColumnSetExcluded[T any](name string) Assignment[T] {
+	return Assignment[T]{core: assignCore{name: name, expression: refNode("excluded", name)}}
+}
+func ColumnSameAsExcluded[T any](name string) Predicate[T] {
+	return Predicate[T]{core: predCore{write: comparison(columnNode(name), " IS NOT DISTINCT FROM ", refNode("excluded", name))}}
+}
+func ColumnIncrement[T any](name string, delta int64) Assignment[T] {
+	return Assignment[T]{core: assignCore{name: name, expression: binaryExpression(columnNode(name), " + ", value(delta))}}
+}
+func ColumnSetWhen[T any](name string, unchanged Predicate[T], fallback Term[T]) Assignment[T] {
+	return Assignment[T]{core: assignCore{name: name, expression: caseFinishNode([]node{caseWhen(unchanged.core.write, columnNode(name))}, fallback.term(nil))}}
+}
+func ColumnSetKey[T any](name string, arg Argument) Assignment[T] {
+	return Assignment[T]{core: assignCore{name: name, expression: keyValueNode(arg)}}
+}
+func ColumnEqualKey[T any](name string, arg Argument) Predicate[T] {
+	return Predicate[T]{core: predCore{write: comparison(columnNode(name), " = ", keyValueNode(arg))}}
+}
+func ForeignKeyJoinEqual[T any](parentSource, parentCol, childSource, childCol string) Predicate[T] {
+	return Predicate[T]{core: fkEqualPred(keyNode(parentSource, parentCol), keyNode(childSource, childCol))}
+}
+func RefAliasTerm[T any](source, col, alias string) Term[T] {
+	return rawTerm[T]{aliasNode(refNode(source, col), alias)}
 }

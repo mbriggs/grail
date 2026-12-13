@@ -13,6 +13,7 @@ import (
 // From ../solid_cache/lib/solid_cache/maglev_hash.rb. For each node set hash
 // lookup.pack("n*") and (0...10_000).map { |i| hash.node("prefix:#{i}") }.join("\0").
 func TestSolidCacheRouting(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ nodes, lookup, keys string }{
 		{"node1 node2", "cbbedf5ad3f9dae8ad310008445433811b25c55be18fcb6450bb9d4a17ebca69", "f513fb1d29d3c56920b7160039c7cc06da22afd817198e4a6190e5de7acd5e13"},
 		{"node3 node1 node2", "af8f28703c9e70163a7376111a17eb24d3a85c782ee725e2a7932d020260e8a3", "5588edd45c3d94e3a30aa0640887ab6c8ad06cf402d108125dfab0e5e174c161"},
@@ -47,6 +48,7 @@ func TestSolidCacheRouting(t *testing.T) {
 }
 
 func TestShardConfiguration(t *testing.T) {
+	t.Parallel()
 	db := SQLite{DB: new(sql.DB)}
 	for _, nodes := range []map[string]SQLite{nil, {"": db}, {"a": {}}, {"a": db.WithVersion("")}, {"a": db, "b": {DB: new(sql.DB), Namespace: "other"}}} {
 		if _, err := NewSharded(nodes); err == nil {
@@ -81,6 +83,7 @@ func TestShardConfiguration(t *testing.T) {
 // From Solid Cache's dummy app with config/cache_shards.yml. Hash the
 // shard names after normalizing each key through the store's normalize_key.
 func TestSolidCacheLongKeyRouting(t *testing.T) {
+	t.Parallel()
 	stores := make(map[string]SQLite)
 	for _, name := range []string{"primary_shard_one", "primary_shard_two", "secondary_shard_one", "secondary_shard_two"} {
 		stores[name] = SQLite{DB: new(sql.DB), Namespace: "prefix"}

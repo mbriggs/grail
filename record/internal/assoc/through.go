@@ -86,13 +86,12 @@ func (p Through[T, M, R, D, Q]) Preload(nested ...Preloader[R, D]) Through[T, M,
 func (p Through[T, M, R, D, Q]) joined() Association[T, R, D, Q] {
 	join := arel.JoinOn[R](p.middle)
 	for i, name := range p.local {
-		link := arel.Ref[R](p.base.source, arel.Column[M, any](name))
-		target := arel.Column[R, any](p.remote[i])
-		parent, child := target.Expr(), link
+		parentSource, parentCol := "", p.remote[i]
+		childSource, childCol := p.base.source, name
 		if p.reverse {
-			parent, child = child, parent
+			parentSource, parentCol, childSource, childCol = childSource, childCol, parentSource, parentCol
 		}
-		join = join.And(arel.ForeignKeyEqual(parent, child))
+		join = join.And(arel.ForeignKeyJoinEqual[R](parentSource, parentCol, childSource, childCol))
 	}
 	p.base.target.Query = p.base.target.Query.Join(join)
 	return p.base
@@ -112,10 +111,8 @@ func (p Through[T, M, R, D, Q]) Join(alias string) arel.Join[T] {
 	var on []arel.Predicate[T]
 	for i, name := range p.owner {
 		field := fmt.Sprintf("_grail_owner_%d", i)
-		owner := arel.Column[T, any](name)
-		link := arel.Ref[R](p.base.source, arel.Column[M, any](p.base.columns[i]))
-		terms = append(terms, link.As(field))
-		on = append(on, arel.ForeignKeyEqual(owner.Expr(), arel.Ref[T](alias, arel.Column[R, any](field))))
+		terms = append(terms, arel.RefAliasTerm[R](p.base.source, p.base.columns[i], field))
+		on = append(on, arel.ForeignKeyJoinEqual[T]("", name, alias, field))
 	}
 	return arel.JoinOnAs(q.Project(terms...), alias, on...)
 }
@@ -157,7 +154,7 @@ func (p Links[T, M, R, D, Q, E]) CreateLink(ctx context.Context, db D, owner T, 
 	fields = slices.Clip(fields)
 	add := func(cols []string, key []arel.Argument) {
 		for i, v := range key {
-			fields = append(fields, arel.Column[M, any](cols[i]).SetExpr(arel.KeyValue[M](v)))
+			fields = append(fields, arel.ColumnSetKey[M](cols[i], v))
 		}
 	}
 	add(p.base.columns, left)
@@ -178,7 +175,7 @@ func (p Links[T, M, R, D, Q, E]) DeleteLinks(ctx context.Context, db E, owner T,
 			return
 		}
 		for i, v := range args {
-			filters = append(filters, arel.Column[M, any](cols[i]).Expr().EqExpr(arel.KeyValue[M](v)))
+			filters = append(filters, arel.ColumnEqualKey[M](cols[i], v))
 		}
 	}
 	match(p.base.parent, p.owner, p.base.columns, left)

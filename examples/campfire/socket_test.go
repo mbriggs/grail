@@ -76,6 +76,7 @@ func socketServer(t *testing.T, db *pgxpool.Pool) func(*browser) *websocket.Conn
 }
 
 func TestRoomChannel(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	browser, _ := installed(t, db)
 	ctx := t.Context()
@@ -138,6 +139,7 @@ func TestRoomChannel(t *testing.T) {
 }
 
 func TestControlRetention(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	ctx := t.Context()
 	installed(t, db)
@@ -201,6 +203,7 @@ func TestControlRetention(t *testing.T) {
 }
 
 func TestPresenceAndTyping(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	ada, join := installed(t, db)
 	bea := newBrowser(web.Routes(db))
@@ -319,6 +322,7 @@ func TestPresenceAndTyping(t *testing.T) {
 }
 
 func TestLiveBrowsers(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("GRAIL_PLAYWRIGHT") == "" {
 		t.Skip("set GRAIL_PLAYWRIGHT to an absolute playwright-core package path with Chrome installed")
 	}
@@ -352,6 +356,7 @@ func TestLiveBrowsers(t *testing.T) {
 }
 
 func TestVisitCannotSurviveRejoin(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	installed(t, db)
 	ctx := t.Context()

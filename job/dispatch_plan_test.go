@@ -30,6 +30,7 @@ func dispatchBacklog(t testing.TB) *pgxpool.Pool {
 }
 
 func TestDispatchPlans(t *testing.T) {
+	t.Parallel()
 	db := dispatchBacklog(t)
 	ctx := t.Context()
 	tx, err := db.Begin(ctx)

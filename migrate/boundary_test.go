@@ -12,6 +12,7 @@ import (
 )
 
 func TestMigrationBoundaries(t *testing.T) {
+	t.Parallel()
 	const header = "-- copied migration\n---- tern: disable-tx ----\n"
 	t.Run("postgres", func(t *testing.T) {
 		ctx := t.Context()
@@ -62,6 +63,7 @@ func TestMigrationBoundaries(t *testing.T) {
 }
 
 func TestRoleAndRevert(t *testing.T) {
+	t.Parallel()
 	raw, db := database(t)
 	ctx := t.Context()
 	dir := t.TempDir()

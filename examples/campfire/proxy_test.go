@@ -12,6 +12,7 @@ import (
 )
 
 func TestProxiedSession(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	installed(t, db)
 	h, err := web.TrustProxies(app.Config{Origin: "https://chat.example.org"}.Routes(db), "10.0.0.0/8")
@@ -62,6 +63,7 @@ func TestProxiedSession(t *testing.T) {
 }
 
 func TestPublicOrigin(t *testing.T) {
+	t.Parallel()
 	for _, raw := range []string{"https://chat.example.org:443", "https://chat.example.org:443/", "http://[::1]:8080", ""} {
 		want := strings.TrimSuffix(raw, "/")
 		if raw == "" {

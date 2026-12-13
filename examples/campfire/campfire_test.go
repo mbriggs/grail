@@ -20,6 +20,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/crypto/bcrypt"
 	"grail/examples/campfire/chat"
 	"grail/examples/campfire/web"
 	"grail/internal/testdb"
@@ -29,11 +30,22 @@ import (
 	"grail/schema"
 )
 
+func TestMain(m *testing.M) {
+	if chat.PasswordCost != bcrypt.DefaultCost {
+		panic("unexpected default password cost")
+	}
+	chat.PasswordCost = bcrypt.MinCost
+	os.Exit(m.Run())
+}
+
 // Membership writes must pass through the room authorization checks.
 // Regenerating after a writable configuration change must fail this build.
 var (
 	_ record.Through[chat.User, chat.Membership, chat.Room] = chat.Users.RoomsThroughMemberships
 	_ record.Through[chat.Room, chat.Membership, chat.User] = chat.Rooms.UsersThroughMemberships
+
+	recordsCheckOnce sync.Once
+	recordsCheckErr  error
 )
 
 func check(t *testing.T, err error) {
@@ -47,24 +59,45 @@ func database(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	ctx := t.Context()
 	db := testdb.Postgres(t, os.DirFS("db/migrate"))
-	conn, err := db.Acquire(ctx)
-	check(t, err)
-	defer conn.Release()
-	tables, err := schema.Inspect(ctx, conn.Conn(), "public")
-	check(t, err)
-	config, err := os.ReadFile("grail.json")
-	check(t, err)
-	var cfg struct {
-		Records []struct{ Through []recordgen.Through }
-	}
-	check(t, json.Unmarshal(config, &cfg))
-	want, err := recordgen.Source("chat", tables, cfg.Records[0].Through...)
-	check(t, err)
-	got, err := os.ReadFile("chat/records.gen.go")
-	check(t, err)
-	if !bytes.Equal(got, want) {
-		t.Fatal("run grail db:generate to update chat records")
-	}
+	recordsCheckOnce.Do(func() {
+		conn, err := db.Acquire(ctx)
+		if err != nil {
+			recordsCheckErr = err
+			return
+		}
+		defer conn.Release()
+		tables, err := schema.Inspect(ctx, conn.Conn(), "public")
+		if err != nil {
+			recordsCheckErr = err
+			return
+		}
+		config, err := os.ReadFile("grail.json")
+		if err != nil {
+			recordsCheckErr = err
+			return
+		}
+		var cfg struct {
+			Records []struct{ Through []recordgen.Through }
+		}
+		if err := json.Unmarshal(config, &cfg); err != nil {
+			recordsCheckErr = err
+			return
+		}
+		want, err := recordgen.Source("chat", tables, cfg.Records[0].Through...)
+		if err != nil {
+			recordsCheckErr = err
+			return
+		}
+		got, err := os.ReadFile("chat/records.gen.go")
+		if err != nil {
+			recordsCheckErr = err
+			return
+		}
+		if !bytes.Equal(got, want) {
+			recordsCheckErr = errors.New("run grail db:generate to update chat records")
+		}
+	})
+	check(t, recordsCheckErr)
 	return db
 }
 
@@ -135,6 +168,7 @@ func signup() url.Values {
 }
 
 func TestFirstRun(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := database(t)
 	b := newBrowser(web.Routes(db))
@@ -231,6 +265,7 @@ func TestFirstRun(t *testing.T) {
 }
 
 func TestSimultaneousSetup(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	h := web.Routes(db)
 	var group sync.WaitGroup
@@ -269,6 +304,7 @@ func TestSimultaneousSetup(t *testing.T) {
 // Compare with the trace captured by testdata/reference_test.rb in Rails.
 // Normalize only the generated room ID.
 func TestRailsTrace(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	b := newBrowser(web.Routes(db))
 	var steps [][2]any
@@ -331,6 +367,7 @@ func (d changingUser) Begin(ctx context.Context) (pgx.Tx, error) {
 }
 
 func TestStaleSignIn(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	ctx := t.Context()
 	password := "secret123456"
@@ -352,6 +389,7 @@ func TestStaleSignIn(t *testing.T) {
 }
 
 func TestInvalidRegistration(t *testing.T) {
+	t.Parallel()
 	r := chat.Registration{Name: " ", EmailAddress: "invalid", Password: strings.Repeat("é", 37)}
 	_, err := chat.FirstRun(t.Context(), nil, r, chat.Device{})
 	var invalid model.Errors[chat.Registration]

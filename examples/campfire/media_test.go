@@ -44,6 +44,7 @@ func TestRichMessageText(t *testing.T) {
 }
 
 func TestMediaTrace(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	ctx := t.Context()
 	b, _ := installed(t, db)
@@ -89,6 +90,7 @@ func TestMediaTrace(t *testing.T) {
 }
 
 func TestFileAccess(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	admin, join := installed(t, db)
 	b := newBrowser(web.Routes(db))
@@ -132,6 +134,7 @@ func TestFileAccess(t *testing.T) {
 }
 
 func TestFileLimitAndRollback(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	ctx := t.Context()
 	admin, _ := installed(t, db)
@@ -159,6 +162,7 @@ func TestFileLimitAndRollback(t *testing.T) {
 }
 
 func TestIdenticalAttachmentDoesNotRewriteFile(t *testing.T) {
+	t.Parallel()
 	ctx, db := t.Context(), database(t)
 	installed(t, db)
 	u := chat.User{ID: 1}

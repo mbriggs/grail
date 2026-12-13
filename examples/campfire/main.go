@@ -48,11 +48,15 @@ func publicOrigin(raw string) (string, error) {
 }
 
 func run(args []string) error {
-	origin, err := publicOrigin(os.Getenv("CAMPFIRE_ORIGIN"))
+	return runEnv(args, os.Getenv)
+}
+
+func runEnv(args []string, getenv func(string) string) error {
+	origin, err := publicOrigin(getenv("CAMPFIRE_ORIGIN"))
 	if err != nil {
 		return err
 	}
-	raw := os.Getenv("DATABASE_URL")
+	raw := getenv("DATABASE_URL")
 	if raw == "" {
 		return errors.New("set DATABASE_URL and run db:prepare first")
 	}
@@ -61,13 +65,13 @@ func run(args []string) error {
 		return err
 	}
 	defer db.Close()
-	config := web.Config{Origin: origin, MailDisabled: os.Getenv("CAMPFIRE_MAIL") == "off"}
+	config := web.Config{Origin: origin, MailDisabled: getenv("CAMPFIRE_MAIL") == "off"}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	if len(args) > 0 {
 		return command(job.WithObserver(ctx, job.LogEvents(nil)), db, config, args)
 	}
-	config.Streams, err = streamVerifier(os.Getenv("CAMPFIRE_STREAM_KEY"), os.Getenv("CAMPFIRE_FALLBACK_STREAM_KEY"))
+	config.Streams, err = streamVerifier(getenv("CAMPFIRE_STREAM_KEY"), getenv("CAMPFIRE_FALLBACK_STREAM_KEY"))
 	if err != nil {
 		return fmt.Errorf("CAMPFIRE_STREAM_KEY: %w", err)
 	}
@@ -80,7 +84,7 @@ func run(args []string) error {
 	config.Cable = new(cable.Hub)
 	go config.Cable.Listen(ctx, db.Config().ConnConfig)
 	routes := config.Routes(db)
-	handler, err := platform.TrustProxies(routes, os.Getenv("GRAIL_TRUSTED_PROXIES"))
+	handler, err := platform.TrustProxies(routes, getenv("GRAIL_TRUSTED_PROXIES"))
 	if err != nil {
 		return err
 	}

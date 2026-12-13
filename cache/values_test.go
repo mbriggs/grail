@@ -23,12 +23,14 @@ type cachedCard struct {
 }
 
 func TestPostgresValues(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, cache.Migrations())
 	raw := cache.Postgres{DB: db}
 	exerciseValues(t, raw.Local(), cache.Typed(raw, cache.JSON[cachedCard]{}))
 }
 
 func TestSQLiteValues(t *testing.T) {
+	t.Parallel()
 	a, b := sqliteStores(t)
 	exerciseValues(t, b.Local(), cache.Typed(a, cache.JSON[cachedCard]{}))
 }
@@ -180,6 +182,7 @@ func (numberCodec) Decode(data []byte) (int, error) {
 }
 
 func TestTypedErrorsAndNil(t *testing.T) {
+	t.Parallel()
 	a, _ := sqliteStores(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()

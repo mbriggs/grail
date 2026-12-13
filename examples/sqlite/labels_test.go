@@ -12,6 +12,7 @@ import (
 )
 
 func TestProductLabels(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	dir := t.TempDir()
 	shop, err := Open(ctx, filepath.Join(dir, "shop.sqlite"))
@@ -67,6 +68,7 @@ func TestProductLabels(t *testing.T) {
 }
 
 func TestLabelFormatUpgrade(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	path := filepath.Join(t.TempDir(), "labels.db")
 	original, err := OpenLabels(ctx, path)
@@ -118,6 +120,7 @@ func TestLabelFormatUpgrade(t *testing.T) {
 }
 
 func TestConcurrentProductLabel(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	labels, err := OpenLabels(ctx, filepath.Join(t.TempDir(), "labels.sqlite"))
 	if err != nil {
@@ -146,6 +149,7 @@ func TestConcurrentProductLabel(t *testing.T) {
 }
 
 func TestImportedLabel(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	dir := t.TempDir()
 	shop, err := Open(ctx, filepath.Join(dir, "shop.sqlite"))

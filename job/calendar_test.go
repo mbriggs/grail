@@ -12,6 +12,7 @@ import (
 )
 
 func TestRecurringFugit(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile("testdata/calendar.json")
 	check(t, err)
 	var cases []struct {
@@ -43,6 +44,7 @@ func TestRecurringFugit(t *testing.T) {
 }
 
 func TestRecurringInvalidPhrases(t *testing.T) {
+	t.Parallel()
 	for _, spec := range []string{"once a year", "tomorrow", "every 0 minutes", "every day at 25", "every day at 12:60", "every day at 14pm", "every day at 0am", "every day at", "every day at 12:25 and", "at 5am", "every day at noon Local", "every hour at minute 60", "CRON_TZ=UTC every day Europe/Madrid", "TZ=Local every day", "every day at 9am Bad/Zone", "every day at 00:40 and 15:20"} {
 		_, err := Recurring("x", spec, Queue[int]("a"), 0, Options{})
 		if err == nil {
@@ -61,6 +63,7 @@ func TestRecurringInvalidPhrases(t *testing.T) {
 }
 
 func TestRecurringZone(t *testing.T) {
+	t.Parallel()
 	task, err := Recurring("morning", "every day at 9am", Queue[int]("a"), 1, Options{})
 	check(t, err)
 	for _, zone := range []string{"Eastern Time (US & Canada)", "America/New_York"} {
@@ -85,6 +88,7 @@ func TestRecurringZone(t *testing.T) {
 }
 
 func TestRecurringPersistedZone(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := testdb.Postgres(t, Migrations())
 	makeTask := func(key, spec string) Task {
@@ -138,6 +142,7 @@ func TestRecurringPersistedZone(t *testing.T) {
 }
 
 func TestRecurringClockTransitions(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ spec, after, want string }{
 		{"0 0 * * * Pacific/Apia", "2011-12-29T10:00:00Z", "2011-12-30T10:00:00Z"},
 		{"0 0 * * * America/Sao_Paulo", "2018-11-03T03:00:00Z", "2018-11-05T02:00:00Z"},
@@ -162,6 +167,7 @@ func TestRecurringClockTransitions(t *testing.T) {
 }
 
 func TestRecurringRepeatedHour(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := testdb.Postgres(t, Migrations())
 	task, err := Recurring("repeat", "every day at 1:30am America/Toronto", Queue[int]("q"), 1, Options{})
@@ -205,6 +211,7 @@ func FuzzRecurring(f *testing.F) {
 }
 
 func TestOversizedCalendarStep(t *testing.T) {
+	t.Parallel()
 	for _, spec := range []string{"every 90 minutes", "every 61 seconds", "every 25 hours", "every 32 days", "every 13 months"} {
 		if got, err := normalizeSchedule(spec); err == nil {
 			t.Errorf("%s silently changed into %q", spec, got)

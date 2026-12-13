@@ -15,6 +15,7 @@ import (
 )
 
 func TestCacheEvents(t *testing.T) {
+	t.Parallel()
 	t.Run("postgres", func(t *testing.T) {
 		exerciseEvents(t, cache.Postgres{DB: testdb.Postgres(t, cache.Migrations())}.Local())
 	})
@@ -96,6 +97,7 @@ func exerciseEvents(t *testing.T, p cache.Local) {
 }
 
 func TestObserverFailures(t *testing.T) {
+	t.Parallel()
 	p, _ := sqliteStores(t)
 	p.Namespace = "secret-tenant"
 	var log bytes.Buffer
@@ -122,6 +124,7 @@ func TestObserverFailures(t *testing.T) {
 }
 
 func TestFetchLeaseEvents(t *testing.T) {
+	t.Parallel()
 	p, q := sqliteStores(t)
 	var events []cache.Event
 	ctx := cache.WithObserver(t.Context(), func(_ context.Context, e cache.Event) { events = append(events, e) })
@@ -137,6 +140,7 @@ func TestFetchLeaseEvents(t *testing.T) {
 }
 
 func TestTypedMixedLocalEvents(t *testing.T) {
+	t.Parallel()
 	a, _ := sqliteStores(t)
 	local := a.Local()
 	check(t, local.Set(t.Context(), "bad", []byte("bad frame"), 0))
@@ -154,6 +158,7 @@ func TestTypedMixedLocalEvents(t *testing.T) {
 }
 
 func TestLoaderPanicEvent(t *testing.T) {
+	t.Parallel()
 	a, _ := sqliteStores(t)
 	var events []cache.Event
 	ctx := cache.WithObserver(t.Context(), func(_ context.Context, e cache.Event) { events = append(events, e) })
@@ -171,6 +176,7 @@ func TestLoaderPanicEvent(t *testing.T) {
 }
 
 func TestStaleLeaseWait(t *testing.T) {
+	t.Parallel()
 	t.Run("postgres", func(t *testing.T) {
 		db := testdb.Postgres(t, cache.Migrations())
 		p := cache.Postgres{DB: db}

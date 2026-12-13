@@ -5,14 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"net/url"
-	"os"
 	"strings"
 	"testing"
 	"testing/fstest"
-	"time"
 
 	"github.com/jackc/pgx/v5"
+	"grail/internal/testdb"
 	"grail/migrate"
 )
 
@@ -26,37 +24,19 @@ func must(t *testing.T, err error) {
 // The opt-in URL identifies a maintenance database. Each test owns its database.
 func database(t *testing.T) (string, *pgx.Conn) {
 	t.Helper()
-	raw := os.Getenv("GRAIL_TEST_URL")
-	if raw == "" {
-		t.Skip("set GRAIL_TEST_URL to run PostgreSQL integration tests")
-	}
-	ctx := t.Context()
-	admin, err := pgx.Connect(ctx, raw)
+	pool := testdb.Postgres(t)
+	dbURL := pool.Config().ConnString()
+	conn, err := pgx.Connect(t.Context(), dbURL)
 	must(t, err)
-	name := fmt.Sprintf("grail_test_%d", time.Now().UnixNano())
-	_, err = admin.Exec(ctx, "CREATE DATABASE "+name)
-	must(t, err)
-	u, err := url.Parse(raw)
-	must(t, err)
-	u.Path = "/" + name
-	conn, err := pgx.Connect(ctx, u.String())
-	must(t, err)
-	t.Cleanup(func() {
-		ctx := context.Background()
-		conn.Close(ctx)
-		defer admin.Close(ctx)
-		_, err := admin.Exec(ctx, "DROP DATABASE "+name)
-		if err != nil {
-			t.Error(err)
-		}
-	})
-	return u.String(), conn
+	t.Cleanup(func() { conn.Close(context.Background()) })
+	return dbURL, conn
 }
 func sql(body string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(body)} }
 
 const split = "\n---- create above / drop below ----\n"
 
 func TestHistory(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	raw, conn := database(t)
 	files := fstest.MapFS{
@@ -113,6 +93,7 @@ func TestHistory(t *testing.T) {
 }
 
 func TestAtomicity(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	raw, conn := database(t)
 	files := fstest.MapFS{
@@ -142,6 +123,7 @@ func TestAtomicity(t *testing.T) {
 }
 
 func TestLock(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	raw, conn := database(t)
 	_, err := conn.Exec(ctx, "SELECT pg_advisory_lock(715230441995)")
@@ -176,6 +158,7 @@ func FuzzVersion(f *testing.F) {
 }
 
 func TestSnapshot(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	raw, conn := database(t)
 	files := fstest.MapFS{
@@ -209,6 +192,7 @@ func TestSnapshot(t *testing.T) {
 }
 
 func TestDiscovery(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	_, err := migrate.Create(dir, "posts", "SELECT 1", "SELECT 2")
 	must(t, err)
@@ -233,6 +217,7 @@ func TestDiscovery(t *testing.T) {
 }
 
 func TestMultipleDatabases(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	a, primary := database(t)
 	b, archive := database(t)
@@ -258,6 +243,7 @@ func TestMultipleDatabases(t *testing.T) {
 }
 
 func TestEmptySQLCannotChangeHistory(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	raw, conn := database(t)
 	files := fstest.MapFS{"1_blank.sql": sql("SELECT 1" + split + "-- irreversible")}
@@ -278,6 +264,7 @@ func TestEmptySQLCannotChangeHistory(t *testing.T) {
 }
 
 func TestMigrationIsolation(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	raw, conn := database(t)
 	r := migrate.Runner{URL: raw}

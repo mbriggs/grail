@@ -11,6 +11,7 @@ import (
 // A bit set denotes an applied version. Use sparse version numbers so
 // arithmetic on version numbers cannot stand in for the history order.
 func TestPlanHistories(t *testing.T) {
+	t.Parallel()
 	versions := []Version{1, 4, 6, 11, 19, 22}
 	for mask := 0; mask < 1<<len(versions); mask++ {
 		files := make([]Status, len(versions))

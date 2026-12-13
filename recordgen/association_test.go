@@ -1,32 +1,28 @@
 package recordgen_test
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/jackc/pgx/v5"
+	"grail/internal/testdb"
 	"grail/recordgen"
 	"grail/schema"
 )
 
 func TestAssociations(t *testing.T) {
-	raw := os.Getenv("GRAIL_TEST_URL")
-	if raw == "" {
-		t.Skip("set GRAIL_TEST_URL for PostgreSQL tests")
-	}
+	t.Parallel()
+	db := testdb.Postgres(t)
 	ctx := t.Context()
-	conn, err := pgx.Connect(ctx, raw)
+	conn, err := db.Acquire(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close(context.Background())
-	ns := fmt.Sprintf("assoc_%d", time.Now().UnixNano())
+	defer conn.Release()
+	const ns = "assoc"
 	_, err = conn.Exec(ctx, "CREATE SCHEMA "+ns+"; SET search_path="+ns+`;
  CREATE TABLE people(id bigint PRIMARY KEY, manager_id bigint REFERENCES people);
  CREATE TABLE routes(path int[] PRIMARY KEY, contains text);
@@ -57,8 +53,7 @@ func TestAssociations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Exec(context.Background(), "DROP SCHEMA "+ns+" CASCADE")
-	tables, err := schema.Inspect(ctx, conn, ns)
+	tables, err := schema.Inspect(ctx, conn.Conn(), ns)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,15 +94,17 @@ func TestAssociations(t *testing.T) {
 	if err = os.WriteFile(test, cases, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := exec.CommandContext(ctx, "go", "test", "-count=1", src, test).CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
+	runGeneratedTest(t, "grail.test/pgassoc", dir, "GRAIL_TEST_URL="+db.Config().ConnString())
 }
 
 // A collection source and a scoped path must never expose join-table writes.
 func TestThroughTypeErrors(t *testing.T) {
+	t.Parallel()
 	for _, target := range []recordgen.Target{recordgen.PostgreSQL, recordgen.SQLite} {
-		t.Run(string(target), func(t *testing.T) { checkThroughTypeErrors(t, target) })
+		t.Run(string(target), func(t *testing.T) {
+			t.Parallel()
+			checkThroughTypeErrors(t, target)
+		})
 	}
 }
 func checkThroughTypeErrors(t *testing.T, target recordgen.Target) {

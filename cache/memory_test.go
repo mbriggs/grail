@@ -11,6 +11,7 @@ import (
 )
 
 func TestMemory(t *testing.T) {
+	t.Parallel()
 	c := cache.NewMemory[template.HTML](1000)
 	for _, k := range []string{"a", "b", "c", "d"} {
 		if !c.Set(k, "x", 0) {

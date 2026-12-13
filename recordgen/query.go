@@ -473,7 +473,7 @@ func (b postgresBackend) relation(g *generator, t schema.Table, model, name, fie
 		fmt.Fprintf(&g.body, "%q,", c.Name)
 	}
 	fmt.Fprintln(&g.body, ")")
-	fmt.Fprintf(&g.body, "var %s = struct {\nrecord.Relation[%s]\n%s}{\nRelation:%s,\n%s}\n\n", name, model, fields, b.source(t), values)
+	fmt.Fprintf(&g.body, "type table%s struct {\nrecord.Relation[%s]\n%s}\nvar %s = table%s{\nRelation:%s,\n%s}\n\n", model, model, fields, name, model, b.source(t), values)
 }
 
 // Compare the two database snapshots without following association pointers.

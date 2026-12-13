@@ -13,6 +13,7 @@ import (
 )
 
 func TestZonedTime(t *testing.T) {
+	t.Parallel()
 	for _, zone := range []string{"UTC", "America/Toronto", "Asia/Kathmandu", "Europe/Paris"} {
 		loc, err := time.LoadLocation(zone)
 		check(t, err)
@@ -45,6 +46,7 @@ func TestZonedTime(t *testing.T) {
 }
 
 func TestRangeArguments(t *testing.T) {
+	t.Parallel()
 	n := int64(9007199254740993)
 	zero := int64(0)
 	for _, r := range []Range[int64]{{}, {Begin: &zero}, {End: &n, ExcludeEnd: true}, {Begin: &zero, End: &n}} {
@@ -69,6 +71,7 @@ func TestRangeArguments(t *testing.T) {
 }
 
 func TestStoredValueArguments(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	type report struct {
@@ -98,6 +101,7 @@ func TestStoredValueArguments(t *testing.T) {
 }
 
 func TestInvalidStoredRangeParks(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[Range[ZonedTime]] = "reports"

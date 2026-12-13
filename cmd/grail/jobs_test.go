@@ -13,6 +13,7 @@ import (
 )
 
 func TestJobsUsage(t *testing.T) {
+	t.Parallel()
 	for _, s := range []string{"jobs:dispatch-all 0", "jobs:dispatch-all 1 extra", "jobs:release-blocked 0", "jobs:release-blocked 10 extra", "jobs:processes extra", "jobs:prune-processes extra", "jobs:batches 0", "jobs:batches a", "jobs:sweep-batches extra", "jobs:recurring extra", "jobs:dispatch", "jobs:dispatch a 0", "jobs:clear-ready a -3", "jobs:clear-ready a all", "jobs:clear-ready a 3 junk", "jobs:foo", "jobs:queues extra", "jobs:pause", "jobs:resume a b", "jobs:failures a 1", "jobs:retry a", "jobs:discard a 123", "jobs:discard a failure-0", "jobs:retry a failure-1 failure-xyz"} {
 		if err := jobs(t.Context(), "", strings.Fields(s), io.Discard); err == nil || strings.Contains(err.Error(), "DATABASE_URL") {
 			t.Errorf("%s: %v", s, err)
@@ -21,6 +22,7 @@ func TestJobsUsage(t *testing.T) {
 }
 
 func TestJobsCLI(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, job.Migrations())
 	ctx := t.Context()
 	url := db.Config().ConnString()
@@ -109,6 +111,7 @@ func TestJobsCLI(t *testing.T) {
 }
 
 func TestJobDispatchCLI(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, job.Migrations())
 	ctx := t.Context()
 	_, err := db.Exec(ctx, `INSERT INTO grail_jobs.pending(queue,payload,available_at,concurrency_key,concurrency_limit,reservation_duration)
@@ -139,6 +142,7 @@ func TestJobDispatchCLI(t *testing.T) {
 }
 
 func TestReleaseCLI(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, job.Migrations())
 	ctx := t.Context()
 	_, err := db.Exec(ctx, `INSERT INTO grail_jobs.pending(queue,payload,concurrency_key,concurrency_limit,reservation_duration)
@@ -156,6 +160,7 @@ func TestReleaseCLI(t *testing.T) {
 }
 
 func TestJobsStatusLatency(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, job.Migrations())
 	ctx := t.Context()
 	_, err := db.Exec(ctx, `INSERT INTO grail_jobs.pending(queue,payload,available_at) VALUES

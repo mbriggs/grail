@@ -2,6 +2,10 @@
 # Both modules contribute coverage of the shared runtime.
 set -eu
 cd "$(dirname "$0")/.."
+case "${GORACE:-}" in
+    *atexit_sleep_ms=*) ;;
+    *) export GORACE="${GORACE:+$GORACE }atexit_sleep_ms=0" ;;
+esac
 mode='--fail-above --strict-allow'
 if [ "${1:-}" = --report ]; then
     mode=''
@@ -13,18 +17,82 @@ if [ "$#" -eq 0 ]; then
         exec bin/verify full
     fi
     tmp=$(mktemp -d /tmp/grail-coverage.XXXXXXXX)
-    trap 'rm -f "$tmp/main.out" "$tmp/sqlite.out" "$tmp/events"; rmdir "$tmp"' EXIT
-    suite() {
-        if ! (cd "$1" && go test -json -shuffle=on -race -count=1 -covermode=atomic -coverpkg="$2" -coverprofile="$tmp/$3.out" ./...) >"$tmp/events"; then
-            grep -B12 '"Action":"fail"' "$tmp/events" >&2 || tail -30 "$tmp/events" >&2
-            exit 1
-        fi
-        go run ./tools/testlog <"$tmp/events" >&2
+    trap 'rm -f "$tmp/main.out" "$tmp/sqlite.out" "$tmp/main.events" "$tmp/sqlite.events" "$tmp/sqlite.log" "$tmp/main.log"; rmdir "$tmp"' EXIT
+    run_suite() {
+        (cd "$1" && go test -json -shuffle=on -race -count=1 -parallel=6 -covermode=atomic -coverpkg="$2" -coverprofile="$tmp/$3.out" ./...) >"$tmp/$3.events"
     }
-    suite . ./... main
-    suite examples/sqlite grail/... sqlite
+    show_failure() {
+        awk -F'"' '
+            /"Action":"fail"/ { for (i=1; i<NF; i++) if ($i=="Package") fail[$(i+2)]=1 }
+            { lines[NR]=$0 }
+            END {
+                shown=0
+                for (n=1; n<=NR; n++) {
+                    line=lines[n]
+                    for (pkg in fail) {
+                        if (index(line, "\"Package\":\"" pkg "\"") && index(line, "\"Action\":\"output\"")) {
+                            print line
+                            shown=1
+                            break
+                        }
+                    }
+                }
+                if (!shown) {
+                    start = NR > 30 ? NR - 29 : 1
+                    for (n=start; n<=NR; n++) print lines[n]
+                }
+            }
+        ' "$tmp/$1.events" >&2
+    }
+    run_suite . ./... main &
+    pid_main=$!
+    (
+        run_suite examples/sqlite grail/... sqlite
+        go run ./tools/testlog <"$tmp/sqlite.events" >"$tmp/sqlite.log" 2>&1
+    ) &
+    pid_sqlite=$!
+
+    failed=0
+    if ! wait "$pid_main"; then
+        show_failure main
+        failed=1
+    fi
+    if ! wait "$pid_sqlite"; then
+        if [ -s "$tmp/sqlite.log" ]; then
+            cat "$tmp/sqlite.log" >&2
+        else
+            show_failure sqlite
+        fi
+        failed=1
+    fi
+    if [ "$failed" -ne 0 ]; then
+        exit 1
+    fi
+
     tail -n +2 "$tmp/sqlite.out" >> "$tmp/main.out"
-    set -- --coverprofile "$tmp/main.out"
+    (
+        if [ -n "${GRAIL_VERIFY_REQUIRED:-}" ]; then
+            go run ./tools/testlog -require "$GRAIL_VERIFY_REQUIRED" -cases "${GRAIL_VERIFY_CASES:-}" <"$tmp/main.events"
+        else
+            go run ./tools/testlog <"$tmp/main.events"
+        fi
+    ) >"$tmp/main.log" 2>&1 &
+    pid_log=$!
+
+    crap_failed=0
+    if ! go run ./tools/crap $mode --coverprofile "$tmp/main.out"; then
+        crap_failed=1
+    fi
+    log_failed=0
+    if ! wait "$pid_log"; then
+        log_failed=1
+    fi
+    cat "$tmp/main.log" >&2
+    cat "$tmp/sqlite.log" >&2
+    if [ "$log_failed" -ne 0 ] || [ "$crap_failed" -ne 0 ]; then
+        exit 1
+    fi
+    exit 0
 elif [ "$#" -ne 2 ] || [ "$1" != --coverprofile ]; then
     echo 'usage: bin/crap [--report] [--coverprofile MERGED_PROFILE]' >&2
     exit 2

@@ -15,6 +15,7 @@ import (
 )
 
 func TestSharedLimits(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	ctx := t.Context()
 	limit := web.RateLimit{Scope: "signup", Max: 3, Within: time.Minute}
@@ -70,6 +71,7 @@ func TestSharedLimits(t *testing.T) {
 }
 
 func TestInvitationBudget(t *testing.T) {
+	t.Parallel()
 	db := database(t)
 	_, path := installed(t, db)
 	b := newBrowser(campfire.Routes(db))
@@ -89,6 +91,7 @@ func TestInvitationBudget(t *testing.T) {
 }
 
 func TestOversizedPasswordBeforeLookup(t *testing.T) {
+	t.Parallel()
 	// A nil handle makes accidental lookups observable without timing bcrypt.
 	for _, password := range []string{strings.Repeat("x", 73), strings.Repeat("é", 37)} {
 		if _, err := chat.SignIn(t.Context(), nil, "user@example.org", password, chat.Device{}); !errors.Is(err, chat.ErrUnauthorized) {

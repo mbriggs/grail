@@ -27,6 +27,7 @@ func keyring(t *testing.T, keys ...[]byte) cache.Keyring {
 }
 
 func TestInvalidKeyring(t *testing.T) {
+	t.Parallel()
 	key := randomKey()
 	for _, keys := range [][][]byte{nil, {nil}, {key[:16]}, {key, bytes.Clone(key)}, {key, make([]byte, 33)}} {
 		if _, err := cache.NewKeyring(keys...); !errors.Is(err, cache.ErrKeyring) {
@@ -45,6 +46,7 @@ func TestInvalidKeyring(t *testing.T) {
 }
 
 func TestPostgresEncryption(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, cache.Migrations())
 	raw := cache.Postgres{DB: db, Namespace: "one"}
 	other := cache.Postgres{DB: db, Namespace: "two"}
@@ -52,6 +54,7 @@ func TestPostgresEncryption(t *testing.T) {
 }
 
 func TestSQLiteEncryption(t *testing.T) {
+	t.Parallel()
 	a, _ := sqliteStores(t)
 	b, _ := sqliteStores(t)
 	a.Namespace = "one"
@@ -194,6 +197,7 @@ func exerciseEncryption(t *testing.T, raw, other cache.Local, plain cache.Values
 }
 
 func TestEncryptedSizeChange(t *testing.T) {
+	t.Parallel()
 	db, _ := sqliteStores(t)
 	ctx := t.Context()
 	store := cache.Typed(db, cache.Text[string]{}).Encrypted(keyring(t, randomKey()))

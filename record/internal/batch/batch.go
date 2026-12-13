@@ -65,7 +65,7 @@ func (s *Schema[T]) Identity(row *T) ([]any, error) {
 // KeyExpr preserves the equivalence relation of a SQLite index even when
 // it overrides the column's declared collation.
 func KeyExpr[T any](k Key, i int) arel.Expr[T, any] {
-	field := arel.Column[T, any](k.Columns[i]).Expr()
+	field := arel.ColumnExpr[T](k.Columns[i])
 	if i < len(k.Collations) && k.Collations[i] != "" {
 		field = arel.SQLiteCollate(field, k.Collations[i])
 	}
@@ -84,7 +84,7 @@ func (s *Schema[T]) cursor(order []arel.Order[T]) ([]part[T], error) {
 	}
 	if len(order) == 0 {
 		for _, name := range s.Primary().Columns {
-			order = append(order, arel.Column[T, any](name).Asc())
+			order = append(order, arel.ColumnAsc[T](name))
 		}
 	}
 	parts := make([]part[T], len(order))
@@ -98,7 +98,7 @@ func (s *Schema[T]) cursor(order []arel.Order[T]) ([]part[T], error) {
 			return nil, fmt.Errorf("record: repeated batch column %q", name)
 		}
 		pos[name] = i
-		parts[i] = part[T]{arel.Column[T, any](name).Expr(), s.Columns[name], desc}
+		parts[i] = part[T]{arel.ColumnExpr[T](name), s.Columns[name], desc}
 	}
 keys:
 	for _, k := range s.Keys {

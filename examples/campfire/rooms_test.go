@@ -15,6 +15,7 @@ import (
 )
 
 func TestRoomAdministration(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := database(t)
 	admin, join := installed(t, db)
@@ -102,6 +103,7 @@ func TestRoomAdministration(t *testing.T) {
 }
 
 func TestRoomTrace(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := database(t)
 	admin, join := installed(t, db)
@@ -154,6 +156,7 @@ func TestRoomTrace(t *testing.T) {
 }
 
 func TestDirectConcurrency(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := database(t)
 	installed(t, db)
@@ -205,6 +208,7 @@ func TestDirectConcurrency(t *testing.T) {
 }
 
 func TestRoomRollback(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := database(t)
 	admin, _ := installed(t, db)

@@ -11,6 +11,7 @@ import (
 )
 
 func TestNamespaceStats(t *testing.T) {
+	t.Parallel()
 	t.Run("sqlite", func(t *testing.T) {
 		p, other := sqliteStores(t)
 		other.Namespace = "other"
@@ -57,6 +58,7 @@ func exerciseStats(t *testing.T, p cache.Local) {
 }
 
 func TestShardedStats(t *testing.T) {
+	t.Parallel()
 	a, _ := sqliteStores(t)
 	b, _ := sqliteStores(t)
 	p, err := cache.NewSharded(map[string]cache.SQLite{"a": a, "b": b})

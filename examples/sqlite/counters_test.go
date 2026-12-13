@@ -12,6 +12,7 @@ import (
 )
 
 func TestAdjustStock(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, err := Open(ctx, filepath.Join(t.TempDir(), "shop.sqlite"))
 	if err != nil {

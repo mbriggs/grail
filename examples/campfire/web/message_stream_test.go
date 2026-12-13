@@ -31,6 +31,7 @@ func (q *countedQueries) Query(ctx context.Context, sql string, args ...any) (pg
 }
 
 func TestConcurrentMessageRender(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, os.DirFS("../db/migrate"))
 	ctx := t.Context()
 	_, err := db.Exec(ctx, `INSERT INTO users(name,email_address,password_digest) VALUES('Ada','ada@example.org','fixture');
@@ -114,6 +115,7 @@ func (q *heldQuery) Query(ctx context.Context, sql string, args ...any) (pgx.Row
 }
 
 func TestMessageRevocation(t *testing.T) {
+	t.Parallel()
 	db, visits := roomViewers(t, 4)
 	ctx := t.Context()
 	q := &heldQuery{DB: db, started: make(chan struct{}), release: make(chan struct{})}
@@ -157,6 +159,7 @@ func TestMessageRevocation(t *testing.T) {
 }
 
 func TestConcurrentMessageDelivery(t *testing.T) {
+	t.Parallel()
 	db, visits := roomViewers(t, 128)
 	ctx := t.Context()
 	if _, err := db.Exec(ctx, "DELETE FROM sessions WHERE user_id % 2 = 0"); err != nil {

@@ -31,6 +31,7 @@ func (gzipFormat) Compress(data []byte) ([]byte, error) {
 func (gzipFormat) Open(r io.Reader) (io.ReadCloser, error) { return gzip.NewReader(r) }
 
 func TestRollingFormats(t *testing.T) {
+	t.Parallel()
 	t.Run("postgres", func(t *testing.T) {
 		p := cache.Postgres{DB: testdb.Postgres(t, cache.Migrations())}
 		exerciseFormats(t, p.Local(), p.Local())
@@ -115,6 +116,7 @@ func exerciseFormats(t *testing.T, a, b cache.Local) {
 }
 
 func TestRetireFormat(t *testing.T) {
+	t.Parallel()
 	a, b := sqliteStores(t)
 	ctx := t.Context()
 	old := cache.Typed(a, cache.Text[string]{})

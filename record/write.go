@@ -82,7 +82,7 @@ func (s StoreFor[T, D]) writeKey(keys []any) ([]Predicate[T], error) {
 	if err != nil {
 		return nil, err
 	}
-	return append(filters, arel.Column[T, any]("lock_version").Eq(keys[len(s.keys)])), nil
+	return append(filters, arel.ColumnEqual[T]("lock_version", keys[len(s.keys)])), nil
 }
 
 func (s StoreFor[T, D]) result(row T, err error) (T, error) {
@@ -98,7 +98,7 @@ func (s StoreFor[T, D]) key(values []any) ([]Predicate[T], error) {
 	}
 	filters := make([]Predicate[T], len(values))
 	for i, v := range values {
-		filters[i] = arel.Column[T, any](s.keys[i]).Eq(v)
+		filters[i] = arel.ColumnEqual[T](s.keys[i], v)
 	}
 	return filters, nil
 }
@@ -123,11 +123,10 @@ func (s StoreFor[T, D]) prepareFields(fields []Assignment[T], update bool) ([]As
 	}
 	fields = slices.Clip(fields)
 	if s.versioned {
-		v := arel.Column[T, int64]("lock_version")
 		if update {
-			fields = append(fields, v.SetExpr(v.Expr().Add(1)))
+			fields = append(fields, arel.ColumnIncrement[T]("lock_version", 1))
 		} else {
-			fields = append(fields, v.Set(0))
+			fields = append(fields, arel.ColumnSet[T]("lock_version", int64(0)))
 		}
 	}
 	return fields, seen, nil
@@ -146,7 +145,7 @@ func (s StoreFor[T, D]) changes(fields []Assignment[T], update bool) ([]Assignme
 		if seen[name] || update && (creationStamp(name) || slices.Contains(s.keys, name)) {
 			continue
 		}
-		fields = append(fields, arel.Column[T, time.Time](name).SetExpr(s.clock(name, arel.CurrentTimestamp[T, time.Time]())))
+		fields = append(fields, arel.ColumnSetTerm[T](name, s.clock(name, arel.CurrentTimestamp[T, time.Time]())))
 	}
 	return fields, nil
 }

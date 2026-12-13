@@ -8,99 +8,117 @@ import (
 // Source lets query consumers project and join a Select without executing it.
 type Source[T any] interface{ Query() Select[T] }
 
-// Select is an immutable SELECT. Branches share only read-only data.
-type Select[T any] struct {
+type selectCore struct {
 	from                 source
 	derived              func(*compiler)
 	projects, distinctOn []node
 	group                []groupTerm
 	distinct             bool
-	having               []Predicate[T]
+	having               []predCore
 	ctes                 []CTE
 	recursive            bool
 	lock, wait           string
 	alias                string
-	joins                []Join[T]
-	filters              []Predicate[T]
-	createWith           []Assignment[T]
+	joins                []joinCore
+	filters              []predCore
+	createWith           []assignCore
 	incompleteKey        bool
 	none                 bool
-	order                []Order[T]
+	order                []orderCore
 	limit, offset        *int
 }
 
+// Select is an immutable SELECT. Branches share only read-only data.
+type Select[T any] struct{ core selectCore }
+
 func From[T any](schema, name string) Select[T] {
-	return Select[T]{from: source{schema: schema, name: name}}
+	return Select[T]{core: selectCore{from: source{schema: schema, name: name}}}
 }
 
 func Function[T any](schema, name string, args ...Argument) Select[T] {
-	return Select[T]{from: source{schema: schema, name: name, function: true, arguments: slices.Clone(args)}}
+	return Select[T]{core: selectCore{from: source{schema: schema, name: name, function: true, arguments: slices.Clone(args)}}}
 }
 
 func (q Select[T]) Query() Select[T]          { return q }
-func (q Select[T]) As(alias string) Select[T] { q.alias = alias; return q }
-func (q Select[T]) qualifier() string {
+func (q Select[T]) As(alias string) Select[T] { q.core.alias = alias; return q }
+
+//go:noinline
+func (q selectCore) qualifier() string {
 	if q.alias != "" {
 		return q.alias
 	}
 	return q.from.name
 }
 
-// None adds a permanent false predicate. The SQL remains correct inside
-// joins and subqueries even when the outer query must still execute.
-func (q Select[T]) None() Select[T] {
+func falseNode(c *compiler, _ string) { c.WriteString("FALSE") }
+
+//go:noinline
+func (q selectCore) markNone() selectCore {
 	if !q.none {
 		q.none = true
-		q = q.Where(Predicate[T]{write: func(c *compiler, _ string) { c.WriteString("FALSE") }})
+		q.filters = append(slices.Clip(q.filters), predCore{write: falseNode})
 	}
 	return q
 }
 
+// None adds a permanent false predicate. The SQL remains correct inside
+// joins and subqueries even when the outer query must still execute.
+func (q Select[T]) None() Select[T] { q.core = q.core.markNone(); return q }
+
 // IsNone reports an explicit None scope, independently of pagination.
-func (q Select[T]) IsNone() bool { return q.none }
+func (q Select[T]) IsNone() bool { return q.core.none }
 
 func (q Select[T]) Where(p ...Predicate[T]) Select[T] {
-	q.filters = append(slices.Clip(q.filters), p...)
+	q.core.filters = append(slices.Clip(q.core.filters), unwrapPreds(p)...)
 	return q
 }
 func (q Select[T]) Order(o ...Order[T]) Select[T] {
-	q.order = append(slices.Clip(q.order), o...)
+	q.core.order = append(slices.Clip(q.core.order), unwrapOrders(o)...)
 	return q
 }
-func (q Select[T]) Limit(n int) Select[T]  { q.limit = &n; return q }
-func (q Select[T]) Offset(n int) Select[T] { q.offset = &n; return q }
+func (q Select[T]) Limit(n int) Select[T]  { q.core.limit = &n; return q }
+func (q Select[T]) Offset(n int) Select[T] { q.core.offset = &n; return q }
 
 func (q Select[T]) Join(j Join[T]) Select[T] {
-	q.joins = append(slices.Clip(q.joins), j)
+	q.core.joins = append(slices.Clip(q.core.joins), j.core)
 	return q
 }
 
-func (q Select[T]) SQL() (string, []any) {
+//go:noinline
+func (q selectCore) sql() (string, []any) {
 	var c compiler
 	q.appendSQL(&c)
 	return c.String(), c.args
 }
 
+func (q Select[T]) SQL() (string, []any) { return q.core.sql() }
+
 // CountSQL counts rows after pagination, discarding irrelevant ordering.
 func (q Select[T]) CountSQL() (string, []any) {
-	text, args, _ := q.BuildCount()
+	text, args, _ := q.core.buildCountFor(PostgreSQL)
 	return text, args
 }
 
 func (q Select[T]) BuildCount() (string, []any, error) {
-	return q.BuildCountFor(PostgreSQL)
+	return q.core.buildCountFor(PostgreSQL)
 }
 
 // LimitZero reports whether the query explicitly requests no rows.
-func (q Select[T]) LimitZero() bool { return q.limit != nil && *q.limit == 0 }
+func (q Select[T]) LimitZero() bool { return q.core.limit != nil && *q.core.limit == 0 }
 
-func (q Select[T]) BuildCountFor(d Dialect) (string, []any, error) {
+//go:noinline
+func (q selectCore) buildCountFor(d Dialect) (string, []any, error) {
 	c := compiler{dialect: d}
 	q.appendCount(&c)
 	return c.result()
 }
 
-func (q Select[T]) appendCount(c *compiler) {
+func (q Select[T]) BuildCountFor(d Dialect) (string, []any, error) {
+	return q.core.buildCountFor(d)
+}
+
+//go:noinline
+func (q selectCore) appendCount(c *compiler) {
 	if q.limit == nil && q.offset == nil {
 		q.order = nil
 	}
@@ -110,16 +128,23 @@ func (q Select[T]) appendCount(c *compiler) {
 }
 
 // FirstSQL applies a one-row cap without widening LIMIT 0.
-func (q Select[T]) FirstSQL() (string, []any) { return q.FirstQuery().SQL() }
+func (q Select[T]) FirstSQL() (string, []any) { return q.core.firstQuery().sql() }
 
-func (q Select[T]) FirstQuery() Select[T] {
+//go:noinline
+func (q selectCore) firstQuery() selectCore {
 	if q.limit == nil || *q.limit > 1 {
-		q = q.Limit(1)
+		n := 1
+		q.limit = &n
 	}
 	return q
 }
 
-func (q Select[T]) appendSQL(c *compiler) {
+func (q Select[T]) FirstQuery() Select[T] { q.core = q.core.firstQuery(); return q }
+
+func (q Select[T]) appendSQL(c *compiler) { q.core.appendSQL(c) }
+
+//go:noinline
+func (q selectCore) appendSQL(c *compiler) {
 	if (q.limit != nil && *q.limit < 0) || (q.offset != nil && *q.offset < 0) {
 		c.err = errors.New("arel: negative limit or offset")
 		return
@@ -195,7 +220,8 @@ func (q Select[T]) appendSQL(c *compiler) {
 	}
 }
 
-func conditions[T any](c *compiler, s, prefix string, parts []Predicate[T]) {
+//go:noinline
+func conditions(c *compiler, s, prefix string, parts []predCore) {
 	for i, p := range parts {
 		if p.write == nil {
 			c.err = errors.New("arel: missing predicate")
@@ -210,7 +236,8 @@ func conditions[T any](c *compiler, s, prefix string, parts []Predicate[T]) {
 	}
 }
 
-func orders[T any](c *compiler, s string, items []Order[T]) {
+//go:noinline
+func orders(c *compiler, s string, items []orderCore) {
 	for i, o := range items {
 		if i > 0 {
 			c.WriteString(", ")
@@ -222,11 +249,11 @@ func orders[T any](c *compiler, s string, items []Order[T]) {
 }
 
 // Project replaces the select list. With no arguments it restores the default.
-func (q Select[T]) Project(items ...Term[T]) Select[T] { q.projects = nodes(items); return q }
-func (q Select[T]) Distinct() Select[T]                { q.distinct = true; q.distinctOn = nil; return q }
+func (q Select[T]) Project(items ...Term[T]) Select[T] { q.core.projects = nodes(items); return q }
+func (q Select[T]) Distinct() Select[T]                { q.core.distinct = true; q.core.distinctOn = nil; return q }
 func (q Select[T]) DistinctOn(items ...Term[T]) Select[T] {
-	q.distinct = false
-	q.distinctOn = nodes(items)
+	q.core.distinct = false
+	q.core.distinctOn = nodes(items)
 	return q
 }
 
@@ -236,7 +263,7 @@ type groupTerm struct {
 }
 
 func (q Select[T]) GroupBy(items ...Term[T]) Select[T] {
-	q.group = slices.Clip(q.group)
+	q.core.group = slices.Clip(q.core.group)
 	for _, item := range items {
 		var term groupTerm
 		if item != nil {
@@ -245,23 +272,24 @@ func (q Select[T]) GroupBy(items ...Term[T]) Select[T] {
 		if col, ok := item.(Target[T]); ok {
 			term.column = col.target(nil)
 		}
-		q.group = append(q.group, term)
+		q.core.group = append(q.core.group, term)
 	}
 	return q
 }
 func (q Select[T]) Having(p ...Predicate[T]) Select[T] {
-	q.having = append(slices.Clip(q.having), p...)
+	q.core.having = append(slices.Clip(q.core.having), unwrapPreds(p)...)
 	return q
 }
 
-func (q Select[T]) ForUpdate() Select[T]      { q.lock = " FOR UPDATE"; return q }
-func (q Select[T]) ForShare() Select[T]       { q.lock = " FOR SHARE"; return q }
-func (q Select[T]) ForKeyShare() Select[T]    { q.lock = " FOR KEY SHARE"; return q }
-func (q Select[T]) ForNoKeyUpdate() Select[T] { q.lock = " FOR NO KEY UPDATE"; return q }
-func (q Select[T]) NoWait() Select[T]         { return q.waitForLock(" NOWAIT") }
-func (q Select[T]) SkipLocked() Select[T]     { return q.waitForLock(" SKIP LOCKED") }
+func (q Select[T]) ForUpdate() Select[T]      { q.core.lock = " FOR UPDATE"; return q }
+func (q Select[T]) ForShare() Select[T]       { q.core.lock = " FOR SHARE"; return q }
+func (q Select[T]) ForKeyShare() Select[T]    { q.core.lock = " FOR KEY SHARE"; return q }
+func (q Select[T]) ForNoKeyUpdate() Select[T] { q.core.lock = " FOR NO KEY UPDATE"; return q }
+func (q Select[T]) NoWait() Select[T]         { q.core = q.core.waitForLock(" NOWAIT"); return q }
+func (q Select[T]) SkipLocked() Select[T]     { q.core = q.core.waitForLock(" SKIP LOCKED"); return q }
 
-func (q Select[T]) waitForLock(wait string) Select[T] {
+//go:noinline
+func (q selectCore) waitForLock(wait string) selectCore {
 	if q.lock == "" {
 		panic("arel: choose a row lock before NoWait or SkipLocked")
 	}

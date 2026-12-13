@@ -15,6 +15,7 @@ import (
 )
 
 func TestPausePriorityAndLatency(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	q := Queue[string]("reports")
@@ -64,6 +65,7 @@ func TestPausePriorityAndLatency(t *testing.T) {
 }
 
 func TestClearReady(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	q := Queue[int]("cleanup")
@@ -102,6 +104,7 @@ func TestClearReady(t *testing.T) {
 }
 
 func TestFailureAdministration(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	q := Queue[string]("bad")
@@ -178,6 +181,7 @@ func TestFailureAdministration(t *testing.T) {
 }
 
 func TestConcurrentFailureActions(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -208,6 +212,7 @@ func TestConcurrentFailureActions(t *testing.T) {
 }
 
 func TestUpgradeFailureAdministration(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t)
 	ctx := t.Context()
 	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
@@ -242,6 +247,7 @@ func TestUpgradeFailureAdministration(t *testing.T) {
 }
 
 func TestLatencyBounds(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Admin = "archive"

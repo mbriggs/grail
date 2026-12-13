@@ -16,6 +16,7 @@ import (
 // row, neither clear path should hold any later admission hostage. Once the
 // worker resolves, every other original admission must be removed.
 func TestClearContention(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	_, err := db.Exec(t.Context(), "CREATE INDEX reverse_heap ON grail_jobs.pending(admission_id DESC)")
 	check(t, err)

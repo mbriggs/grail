@@ -35,6 +35,7 @@ func waitProcesses(t *testing.T, db *pgxpool.Pool, match func([]ProcessStatus) b
 }
 
 func TestSupervisorGroup(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	const q Queue[int] = "supervised"
 	check(t, pgx.BeginFunc(t.Context(), db, func(tx pgx.Tx) error { return q.Enqueue(t.Context(), tx, 7) }))
@@ -96,6 +97,7 @@ func TestSupervisorGroup(t *testing.T) {
 }
 
 func TestSupervisorReplacesOnlyLostProcess(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 	defer cancel()
@@ -158,6 +160,7 @@ func TestSupervisorReplacesOnlyLostProcess(t *testing.T) {
 }
 
 func TestSupervisorExpiredRegistration(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -184,6 +187,7 @@ func TestSupervisorExpiredRegistration(t *testing.T) {
 }
 
 func TestProcessPruningPreservesLeases(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -218,6 +222,7 @@ func TestProcessPruningPreservesLeases(t *testing.T) {
 }
 
 func TestSupervisorValidatesBeforeLaunch(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
@@ -236,6 +241,7 @@ func TestSupervisorValidatesBeforeLaunch(t *testing.T) {
 }
 
 func TestRegistrationLossDuringExternalWork(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
 	defer cancel()

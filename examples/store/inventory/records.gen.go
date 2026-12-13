@@ -30,7 +30,8 @@ var batchesProduct = record.BatchSchema[Product]{Keys: []record.BatchKey{
 	"lock_version":    func(row *Product) any { return row.LockVersion },
 }}
 var columnsProduct = record.Columns[Product]("id", "name", "inventory_count", "created_at", "updated_at", "lock_version")
-var Products = struct {
+
+type tableProduct struct {
 	record.Relation[Product]
 	ID             arel.Number[Product, int64, pgtype.Numeric, pgtype.Numeric]
 	Name           arel.Text[Product]
@@ -39,7 +40,9 @@ var Products = struct {
 	UpdatedAt      arel.Ordered[Product, time.Time]
 	LockVersion    arel.Number[Product, int64, pgtype.Numeric, pgtype.Numeric]
 	Subscribers    record.Association[Product, Subscriber]
-}{
+}
+
+var Products = tableProduct{
 	Relation:       record.ProjectRecord(record.From[Product]("public", "products"), columnsProduct).WithBatchSchema(&batchesProduct),
 	ID:             arel.NumericColumn[Product, int64, pgtype.Numeric, pgtype.Numeric]("id"),
 	Name:           arel.TextColumn[Product]("name"),
@@ -159,7 +162,8 @@ var batchesSubscriber = record.BatchSchema[Subscriber]{Keys: []record.BatchKey{
 	"created_at": func(row *Subscriber) any { return row.CreatedAt },
 }}
 var columnsSubscriber = record.Columns[Subscriber]("id", "product_id", "email", "token", "created_at")
-var Subscribers = struct {
+
+type tableSubscriber struct {
 	record.Relation[Subscriber]
 	ID        arel.Number[Subscriber, int64, pgtype.Numeric, pgtype.Numeric]
 	ProductID arel.Number[Subscriber, int64, pgtype.Numeric, pgtype.Numeric]
@@ -167,7 +171,9 @@ var Subscribers = struct {
 	Token     arel.Text[Subscriber]
 	CreatedAt arel.Ordered[Subscriber, time.Time]
 	Product   record.Association[Subscriber, Product]
-}{
+}
+
+var Subscribers = tableSubscriber{
 	Relation:  record.ProjectRecord(record.From[Subscriber]("public", "subscribers"), columnsSubscriber).WithBatchSchema(&batchesSubscriber),
 	ID:        arel.NumericColumn[Subscriber, int64, pgtype.Numeric, pgtype.Numeric]("id"),
 	ProductID: arel.NumericColumn[Subscriber, int64, pgtype.Numeric, pgtype.Numeric]("product_id"),

@@ -43,18 +43,21 @@ func (col SQLiteText[T]) Glob(pattern string) Predicate[T] {
 	return col.compare(" GLOB ", value(pattern))
 }
 func (col SQLiteText[T]) Like(pattern string) Predicate[T] {
-	return col.Expr().Like(pattern)
+	return col.compare(" LIKE ", value(pattern))
 }
-func (col SQLiteText[T]) Upper() Expr[T, string] { return Call[T, string]("upper", col) }
-func (col SQLiteText[T]) Lower() Expr[T, string] { return Call[T, string]("lower", col) }
+func (col SQLiteText[T]) Upper() Expr[T, string] {
+	return Expr[T, string]{write: callNode("", "upper", []node{columnNode(string(col.Column))})}
+}
+func (col SQLiteText[T]) Lower() Expr[T, string] {
+	return Expr[T, string]{write: callNode("", "lower", []node{columnNode(string(col.Column))})}
+}
 
-// ForeignKeyEqual keeps the parent on the left for collation. SQLite's unary
-// plus removes the child's affinity so only the parent coerces the value.
-func ForeignKeyEqual[T any](parent, child Expr[T, any]) Predicate[T] {
-	return Predicate[T]{write: func(c *compiler, s string) {
-		parent.write.render(c, s)
+//go:noinline
+func fkEqualPred(parent, child node) predCore {
+	return predCore{write: func(c *compiler, s string) {
+		parent.render(c, s)
 		c.foreignKeyOperator()
-		child.write.render(c, s)
+		child.render(c, s)
 	}}
 }
 
@@ -65,41 +68,55 @@ func (c *compiler) foreignKeyOperator() {
 	}
 }
 
-// JoinParent exposes canonical referenced keys for reverse association loads.
-func (q Select[T]) JoinParent(table, source string, keys, foreign []string) (Select[T], string) {
-	if table == "" || len(keys) == 0 || len(keys) != len(foreign) {
-		return q.Where(InvalidPredicate[T](errors.New("arel: incomplete parent key"))), ""
-	}
-	alias := "_grail_parent"
-	for strings.EqualFold(alias, q.qualifier()) || strings.EqualFold(alias, source) {
-		alias += "_"
-	}
-	j := JoinOnAs[T](From[T]("", table), alias)
-	for i, col := range keys {
-		j = j.And(ForeignKeyEqual(keyColumn[T](alias, col), keyColumn[T](source, foreign[i])))
-	}
-	j.parent = true
-	return q.Join(j), alias
+// ForeignKeyEqual keeps the parent on the left for collation. SQLite's unary
+// plus removes the child's affinity so only the parent coerces the value.
+func ForeignKeyEqual[T any](parent, child Expr[T, any]) Predicate[T] {
+	return Predicate[T]{core: fkEqualPred(parent.write, child.write)}
 }
 
-// References matches the actual referenced row inside the child statement.
-// A child column may use a different collation or affinity. Creation inherits
-// the supplied key values under the corresponding child column names.
-func References[T any](table string, keys, foreign []string, args []Argument) Predicate[T] {
+//go:noinline
+func (q selectCore) joinParent(table, src string, keys, foreign []string) (selectCore, string) {
+	if table == "" || len(keys) == 0 || len(keys) != len(foreign) {
+		q.filters = append(slices.Clip(q.filters), invalidPredCore(errors.New("arel: incomplete parent key")))
+		return q, ""
+	}
+	alias := "_grail_parent"
+	for strings.EqualFold(alias, q.qualifier()) || strings.EqualFold(alias, src) {
+		alias += "_"
+	}
+	conds := make([]predCore, len(keys))
+	for i, col := range keys {
+		conds[i] = fkEqualPred(keyNode(alias, col), keyNode(src, foreign[i]))
+	}
+	j := joinOnCore(selectCore{from: source{name: table}}, alias, conds)
+	j.parent = true
+	q.joins = append(q.joins[:len(q.joins):len(q.joins)], j)
+	return q, alias
+}
+
+// JoinParent exposes canonical referenced keys for reverse association loads.
+func (q Select[T]) JoinParent(table, source string, keys, foreign []string) (Select[T], string) {
+	core, alias := q.core.joinParent(table, source, keys, foreign)
+	return Select[T]{core: core}, alias
+}
+
+//go:noinline
+func referencesPred(table string, keys, foreign []string, args []Argument) predCore {
 	if table == "" || len(keys) == 0 || len(keys) != len(foreign) || len(keys) != len(args) {
-		return InvalidPredicate[T](errors.New("arel: incomplete parent key"))
+		return invalidPredCore(errors.New("arel: incomplete parent key"))
 	}
 	keys, foreign, args = slices.Clone(keys), slices.Clone(foreign), slices.Clone(args)
-	p := Predicate[T]{write: parentReference(table, keys, foreign, args)}
-	p.eachEquality = func(yield func(Assignment[T], node)) bool {
+	p := predCore{write: parentReference(table, keys, foreign, args)}
+	p.eachEquality = func(yield func(assignCore, node)) bool {
 		for i, col := range foreign {
-			yield(Column[T, any](col).Set(args[i].value), nil)
+			yield(assignCore{name: col, value: args[i].value}, nil)
 		}
 		return true
 	}
 	return p
 }
 
+//go:noinline
 func parentReference(table string, keys, foreign []string, args []Argument) node {
 	return func(c *compiler, outer string) {
 		if outer == "" {
@@ -131,14 +148,26 @@ func parentReference(table string, keys, foreign []string, args []Argument) node
 	}
 }
 
-// SQLiteCollate applies a named SQLite collation to both ordering and comparison.
-func SQLiteCollate[T, V any](expr Expr[T, V], name string) Expr[T, V] {
-	return Expr[T, V]{write: func(c *compiler, s string) {
+// References matches the actual referenced row inside the child statement.
+// A child column may use a different collation or affinity. Creation inherits
+// the supplied key values under the corresponding child column names.
+func References[T any](table string, keys, foreign []string, args []Argument) Predicate[T] {
+	return Predicate[T]{core: referencesPred(table, keys, foreign, args)}
+}
+
+//go:noinline
+func sqliteCollateNode(expr node, name string) node {
+	return func(c *compiler, s string) {
 		c.sqliteOnly("SQLite COLLATE")
 		c.WriteByte('(')
-		expr.write.render(c, s)
+		expr.render(c, s)
 		c.WriteString(" COLLATE ")
 		c.ident(name)
 		c.WriteByte(')')
-	}}
+	}
+}
+
+// SQLiteCollate applies a named SQLite collation to both ordering and comparison.
+func SQLiteCollate[T, V any](expr Expr[T, V], name string) Expr[T, V] {
+	return Expr[T, V]{write: sqliteCollateNode(expr.write, name)}
 }

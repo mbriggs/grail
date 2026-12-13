@@ -14,6 +14,7 @@ import (
 )
 
 func TestBatchIndependentAcknowledgements(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[int] = "members"
@@ -70,6 +71,7 @@ func TestBatchIndependentAcknowledgements(t *testing.T) {
 }
 
 func TestBatchCustomCallback(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := testdb.Postgres(t, Migrations())
 	const q Queue[BatchNotification[[]string]] = "notify"
@@ -122,6 +124,7 @@ func TestBatchCustomCallback(t *testing.T) {
 }
 
 func TestBatchCallbackBusy(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := testdb.Postgres(t, Migrations())
 	lock, err := db.Begin(ctx)
@@ -178,6 +181,7 @@ func TestBatchCallbackBusy(t *testing.T) {
 }
 
 func TestBatchInvalidCallback(t *testing.T) {
+	t.Parallel()
 	if _, err := Callback(Queue[BatchNotification[int]]("cb"), 1, Options{Batch: 1}); err == nil {
 		t.Fatal("nested batch")
 	}
@@ -189,6 +193,7 @@ func TestBatchInvalidCallback(t *testing.T) {
 // Mirror Solid Queue's callback failure test. Only the callback insert raises
 // deadlock_detected. The member and the next holder must still make progress.
 func TestBatchCallbackDeadlockReleasesNextMember(t *testing.T) {
+	t.Parallel()
 	for _, outcome := range []string{"completed", "failed", "deleted"} {
 		t.Run(outcome, func(t *testing.T) {
 			ctx := t.Context()
@@ -238,6 +243,7 @@ func TestBatchCallbackDeadlockReleasesNextMember(t *testing.T) {
 }
 
 func TestBatchCallbackAdmission(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := testdb.Postgres(t, Migrations())
 	const q Queue[BatchResult] = "limited"
@@ -274,6 +280,7 @@ func TestBatchCallbackAdmission(t *testing.T) {
 }
 
 func TestMemberEvents(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "events"
@@ -306,6 +313,7 @@ func TestMemberEvents(t *testing.T) {
 }
 
 func TestMemberCallbackEvents(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "member"
@@ -339,6 +347,7 @@ func TestMemberCallbackEvents(t *testing.T) {
 }
 
 func TestProgressReadFailureDoesNotUndoWork(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "member"
@@ -360,6 +369,7 @@ func TestProgressReadFailureDoesNotUndoWork(t *testing.T) {
 }
 
 func TestObservedWorkersBeforeBatchMigration(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	runner := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
@@ -386,6 +396,7 @@ func TestObservedWorkersBeforeBatchMigration(t *testing.T) {
 // Solid Queue's batch_test.rb exercises an aborting before_enqueue. Grail's
 // callback inserts run in PostgreSQL, including during maintenance recovery.
 func TestBatchCallbackEnqueueTrigger(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	_, err := db.Exec(ctx, `

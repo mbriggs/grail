@@ -17,6 +17,7 @@ import (
 )
 
 func TestStockDisplays(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	path := filepath.Join(t.TempDir(), "shop.db")
@@ -118,6 +119,7 @@ func TestStockDisplays(t *testing.T) {
 }
 
 func TestEncryptedStockReplay(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	shop, err := Open(ctx, filepath.Join(t.TempDir(), "shop.db"))
@@ -194,6 +196,7 @@ func TestEncryptedStockReplay(t *testing.T) {
 // A combined view can wait for edits in two stores. A rollback in one
 // store does not reverse the other store's independently committed edit.
 func TestTwoStoreRefresh(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	openStore := func() (Stock, inventory.Product) {
@@ -254,6 +257,7 @@ func TestTwoStoreRefresh(t *testing.T) {
 }
 
 func TestStockIgnoresNameOnlyEdit(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, err := Open(ctx, filepath.Join(t.TempDir(), "shop.db"))
 	if err != nil {
@@ -282,6 +286,7 @@ func TestStockIgnoresNameOnlyEdit(t *testing.T) {
 }
 
 func TestCategoryDiffIgnoresAssociations(t *testing.T) {
+	t.Parallel()
 	before := inventory.Category{ID: 1, Name: "Tea"}
 	after := before
 	after.Parent = &after

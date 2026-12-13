@@ -13,6 +13,7 @@ import (
 )
 
 func TestContinuationObserver(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	var buf bytes.Buffer
 	logger := LogEvents(slog.New(slog.NewJSONHandler(&buf, nil)))
@@ -58,6 +59,7 @@ func TestContinuationObserver(t *testing.T) {
 }
 
 func TestContinuationPanicAndPause(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "phases"

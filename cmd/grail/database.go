@@ -12,7 +12,7 @@ import (
 	"grail/migrate"
 )
 
-func database(ctx context.Context, r migrate.Runner, op string) error {
+func (c cli) database(ctx context.Context, r migrate.Runner, op string) error {
 	cfg, err := pgx.ParseConfig(r.URL)
 	if err != nil {
 		return err
@@ -28,7 +28,7 @@ func database(ctx context.Context, r migrate.Runner, op string) error {
 	}
 	defer admin.Close(context.Background())
 	if op == "db:drop" || op == "db:reset" {
-		if r.Environment == "production" || os.Getenv("GRAIL_CONFIRM_DROP") != name {
+		if r.Environment == "production" || c.getenv("GRAIL_CONFIRM_DROP") != name {
 			return fmt.Errorf("drop blocked for %q (requires non-production and GRAIL_CONFIRM_DROP matching database name)", name)
 		}
 		if err := checkDrop(ctx, r); err != nil {
@@ -110,11 +110,11 @@ func checkDrop(ctx context.Context, r migrate.Runner) error {
 	return nil
 }
 
-func needsInitialization(ctx context.Context, r migrate.Runner) (bool, error) {
+func (c cli) needsInitialization(ctx context.Context, r migrate.Runner) (bool, error) {
 	conn, err := pgx.Connect(ctx, r.URL)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "3D000" {
-		if err := database(ctx, r, "db:create"); err != nil {
+		if err := c.database(ctx, r, "db:create"); err != nil {
 			return false, err
 		}
 		conn, err = pgx.Connect(ctx, r.URL)
@@ -130,8 +130,8 @@ func needsInitialization(ctx context.Context, r migrate.Runner) (bool, error) {
 	return fresh, nil
 }
 
-func prepare(ctx context.Context, r migrate.Runner, schema string) error {
-	fresh, err := needsInitialization(ctx, r)
+func (c cli) prepare(ctx context.Context, r migrate.Runner, schema string) error {
+	fresh, err := c.needsInitialization(ctx, r)
 	if err != nil {
 		return err
 	}
@@ -149,11 +149,11 @@ func prepare(ctx context.Context, r migrate.Runner, schema string) error {
 	if err := r.Initialize(ctx); err != nil {
 		return err
 	}
-	exists, err := fileExists("db/seeds.sql")
+	exists, err := fileExists(c.path("db/seeds.sql"))
 	if err != nil || !exists {
 		return err
 	}
-	return seed(ctx, r)
+	return c.seed(ctx, r)
 }
 
 func fileExists(path string) (bool, error) {
@@ -172,8 +172,8 @@ func loadSchemaIfPresent(ctx context.Context, r migrate.Runner, path string) err
 	return r.Load(ctx, path)
 }
 
-func seed(ctx context.Context, r migrate.Runner) error {
-	data, err := os.ReadFile("db/seeds.sql")
+func (c cli) seed(ctx context.Context, r migrate.Runner) error {
+	data, err := os.ReadFile(c.path("db/seeds.sql"))
 	if err != nil {
 		return err
 	}

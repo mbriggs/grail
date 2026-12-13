@@ -20,6 +20,7 @@ func advisoryCount(t *testing.T, ctx context.Context, tx pgx.Tx) int {
 }
 
 func TestImmediateAdmissionLockBudget(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[int] = "rebuild"
@@ -72,6 +73,7 @@ func TestImmediateAdmissionLockBudget(t *testing.T) {
 }
 
 func TestAdmissionUpgrade(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	m := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
@@ -103,6 +105,7 @@ func TestAdmissionUpgrade(t *testing.T) {
 }
 
 func TestCallbackVisibleKeyLock(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -141,6 +144,7 @@ func TestCallbackVisibleKeyLock(t *testing.T) {
 // The last holder can remove the limit row in the same transaction as
 // acknowledgement. A waiting insert must either inherit it or recreate it.
 func TestAdmissionDuringLastRelease(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	const q Queue[int] = "handoff"
 	for _, commit := range []bool{true, false} {
@@ -189,6 +193,7 @@ func TestAdmissionDuringLastRelease(t *testing.T) {
 }
 
 func TestDispatchSkipsLockedCapacity(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -228,6 +233,7 @@ func TestDispatchSkipsLockedCapacity(t *testing.T) {
 }
 
 func TestDispatchCapacityUpgrade(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	m := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}

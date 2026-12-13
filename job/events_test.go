@@ -40,6 +40,7 @@ func checkKinds(t *testing.T, events []Event, want ...EventKind) {
 }
 
 func TestJobObserverScopesAndLogging(t *testing.T) {
+	t.Parallel()
 	ctx, events := captureEvents(t)
 	nested := WithObserver(ctx, nil)
 	observer(nested).emit(nested, Event{Kind: Started})
@@ -63,6 +64,7 @@ func TestJobObserverScopesAndLogging(t *testing.T) {
 }
 
 func TestJobEnqueueEvents(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "mail"
@@ -108,6 +110,7 @@ func TestJobEnqueueEvents(t *testing.T) {
 }
 
 func TestJobRetryAndDiscardEvents(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "primary"
@@ -161,6 +164,7 @@ func TestJobRetryAndDiscardEvents(t *testing.T) {
 }
 
 func TestJobInterruptedEvents(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "commit"
@@ -196,6 +200,7 @@ func TestJobInterruptedEvents(t *testing.T) {
 }
 
 func TestJobStopEventsAndObserverPanic(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "terminal"
@@ -233,6 +238,7 @@ type invalidJSON struct{}
 func (invalidJSON) MarshalJSON() ([]byte, error) { panic("encode") }
 
 func TestObserverPreservesEnqueuePanic(t *testing.T) {
+	t.Parallel()
 	ctx, events := captureEvents(t)
 	defer func() {
 		if v := recover(); v != "encode" {
@@ -247,6 +253,7 @@ func TestObserverPreservesEnqueuePanic(t *testing.T) {
 }
 
 func TestNestedJobEvents(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "nested"
@@ -287,6 +294,7 @@ func TestNestedJobEvents(t *testing.T) {
 }
 
 func TestClaimStorageFailure(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	const q Queue[int] = "primary"
 	ctx, events := captureEvents(t)
@@ -329,6 +337,7 @@ func TestClaimStorageFailure(t *testing.T) {
 }
 
 func TestWorkerPollingEvents(t *testing.T) {
+	t.Parallel()
 	ctx, events := captureEvents(t)
 	calls := 0
 	w := Worker{Queues: []Poll{func(context.Context) (bool, error) { calls++; return calls == 1, nil }}}

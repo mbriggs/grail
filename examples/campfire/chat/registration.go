@@ -49,6 +49,17 @@ type preparedUser struct {
 	photo               []byte
 }
 
+// PasswordCost controls the bcrypt cost used when hashing passwords.
+// Values below bcrypt.MinCost fall back to bcrypt.DefaultCost.
+var PasswordCost = bcrypt.DefaultCost
+
+func passwordCost() int {
+	if PasswordCost < bcrypt.MinCost {
+		return bcrypt.DefaultCost
+	}
+	return PasswordCost
+}
+
 func (r Registration) prepare() (preparedUser, error) {
 	if err := r.Validate().Err(); err != nil {
 		return preparedUser{}, err
@@ -63,7 +74,7 @@ func (r Registration) prepare() (preparedUser, error) {
 			return preparedUser{}, errs.Err()
 		}
 	}
-	digest, err := bcrypt.GenerateFromPassword([]byte(r.Password), bcrypt.DefaultCost)
+	digest, err := bcrypt.GenerateFromPassword([]byte(r.Password), passwordCost())
 	if err != nil {
 		return preparedUser{}, err
 	}

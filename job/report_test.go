@@ -16,6 +16,7 @@ import (
 )
 
 func TestWorkerReports(t *testing.T) {
+	t.Parallel()
 	var got []report.Event
 	ctx := report.WithSubscriber(t.Context(), "test", func(_ context.Context, e report.Event) { got = append(got, e) })
 	sentinel := errors.New("offline")
@@ -59,6 +60,7 @@ func TestWorkerReports(t *testing.T) {
 }
 
 func TestSolidQueueThreadError(t *testing.T) {
+	t.Parallel()
 	root := os.Getenv("GRAIL_SOLID_QUEUE_ROOT")
 	if root == "" {
 		t.Skip("set GRAIL_SOLID_QUEUE_ROOT for live AppExecutor comparison")
@@ -93,6 +95,7 @@ Object.new.extend(SolidQueue::AppExecutor).send(:handle_thread_error,RuntimeErro
 }
 
 func TestSchedulerRunReports(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -123,6 +126,7 @@ func TestSchedulerRunReports(t *testing.T) {
 }
 
 func TestPollShutdownQuiet(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	ctx = report.WithSubscriber(ctx, "test", func(_ context.Context, e report.Event) { t.Error(e.Err) })
@@ -138,6 +142,7 @@ func TestPollShutdownQuiet(t *testing.T) {
 }
 
 func TestSupervisorRegistrationReports(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -163,6 +168,7 @@ func TestSupervisorRegistrationReports(t *testing.T) {
 }
 
 func TestWorkerErrorHandlerPanic(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	calls := 0

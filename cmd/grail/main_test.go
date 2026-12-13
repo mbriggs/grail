@@ -3,19 +3,20 @@ package main
 import (
 	"bytes"
 	"context"
-	"fmt"
+	"crypto/rand"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 )
 
 func TestStore(t *testing.T) {
+	t.Parallel()
 	raw := os.Getenv("GRAIL_TEST_URL")
 	if raw == "" {
 		t.Skip("set GRAIL_TEST_URL to run PostgreSQL integration tests")
@@ -24,7 +25,9 @@ func TestStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Chdir(t.TempDir())
+	appDir := t.TempDir()
+	env := map[string]string{}
+	app := cli{dir: appDir, env: env}
 	ctx := t.Context()
 	check := func(err error) {
 		t.Helper()
@@ -32,34 +35,40 @@ func TestStore(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, args := range [][]string{{"mod", "init", "example.com/store"}, {"mod", "edit", "-replace=grail=" + root, "-require=grail@v0.0.0"}} {
-		if out, err := exec.CommandContext(ctx, "go", args...).CombinedOutput(); err != nil {
-			t.Fatalf("store module: %s", out)
+	goCmd := func(args ...string) {
+		t.Helper()
+		cmd := exec.CommandContext(ctx, "go", args...)
+		cmd.Dir = appDir
+		cmd.Env = app.environ()
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("go %v: %s", args, out)
 		}
 	}
-	grail := func(args ...string) { t.Helper(); check(run(ctx, args)) }
-	admin, err := pgx.Connect(ctx, raw)
-	check(err)
-	t.Cleanup(func() { admin.Close(context.Background()) })
+	writeTestModule(t, appDir, "example.com/store", root)
+	grail := func(args ...string) { t.Helper(); check(app.run(ctx, args)) }
 	u, err := url.Parse(raw)
 	check(err)
-	name := fmt.Sprintf("store_%d", time.Now().UnixNano())
+	name := "store_" + strings.ToLower(rand.Text())
 	u.Path = "/" + name
-	t.Setenv("DATABASE_URL", u.String())
-	t.Setenv("GRAIL_ENV", "development")
-	t.Setenv("GRAIL_CONFIRM_DROP", "")
-	t.Cleanup(func() {
-		_, err := admin.Exec(context.Background(), "DROP DATABASE IF EXISTS "+name)
-		if err != nil {
-			t.Error(err)
-		}
-	})
+	env["DATABASE_URL"] = u.String()
+	env["GRAIL_ENV"] = "development"
+	env["GRAIL_CONFIRM_DROP"] = ""
+	if os.Getenv("GRAIL_TEST_EPHEMERAL") != "1" {
+		admin, err := pgx.Connect(ctx, raw)
+		check(err)
+		t.Cleanup(func() {
+			defer admin.Close(context.Background())
+			if _, err := admin.Exec(context.Background(), "DROP DATABASE IF EXISTS "+name); err != nil {
+				t.Error(err)
+			}
+		})
+	}
 	grail("db:create")
-	check(os.MkdirAll("db", 0755))
+	check(os.MkdirAll(filepath.Join(appDir, "db"), 0755))
 	original := []byte("-- snapshot awaiting prepare\n")
-	check(os.WriteFile("db/schema.sql", original, 0644))
+	check(os.WriteFile(filepath.Join(appDir, "db/schema.sql"), original, 0644))
 	grail("db:migrate")
-	if body, err := os.ReadFile("db/schema.sql"); err != nil || !bytes.Equal(body, original) {
+	if body, err := os.ReadFile(filepath.Join(appDir, "db/schema.sql")); err != nil || !bytes.Equal(body, original) {
 		t.Fatal("empty migration overwrote pending snapshot", err)
 	}
 	grail("g", "model", "Person", "email:string:uniq")
@@ -67,31 +76,26 @@ func TestStore(t *testing.T) {
 	grail("g", "migration", "AddPublishedToPosts", "published:boolean")
 	grail("db:prepare")
 	for _, path := range []string{"db/schema.sql", "domain/records.gen.go"} {
-		info, err := os.Stat(path)
+		info, err := os.Stat(filepath.Join(appDir, path))
 		check(err)
 		if info.Mode().Perm() != 0644 {
 			t.Errorf("%s mode %o", path, info.Mode().Perm())
 		}
 	}
-	read := func(p string) []byte { t.Helper(); b, err := os.ReadFile(p); check(err); return b }
+	read := func(p string) []byte { t.Helper(); b, err := os.ReadFile(filepath.Join(appDir, p)); check(err); return b }
 	records := read("domain/records.gen.go")
 	for _, s := range []string{"type Person struct", "PersonID", "db:\"person_id\"", "*bool"} {
 		if !strings.Contains(string(records), s) {
 			t.Fatalf("missing %s in %s", s, records)
 		}
 	}
-	if out, err := exec.CommandContext(ctx, "go", "mod", "tidy").CombinedOutput(); err != nil {
-		t.Fatalf("dependencies: %s", out)
-	}
-	if out, err := exec.CommandContext(ctx, "go", "test", "./...").CombinedOutput(); err != nil {
-		t.Fatalf("generated code: %s", out)
-	}
+	goCmd("test", "-trimpath", "-count=1", "-gcflags=-N -l -dwarf=false", "-ldflags=-s -w", "./...")
 	grail("db:generate", "--check")
 	const path = "domain/records.gen.go"
 	stale := append([]byte{}, records...)
 	stale = append(stale, []byte("// obsolete field\n")...)
-	check(os.WriteFile(path, stale, 0600))
-	if run(ctx, []string{"db:generate", "--check"}) == nil || !bytes.Equal(stale, read(path)) {
+	check(os.WriteFile(filepath.Join(appDir, path), stale, 0600))
+	if app.run(ctx, []string{"db:generate", "--check"}) == nil || !bytes.Equal(stale, read(path)) {
 		t.Fatal("stale check passed or rewrote the file")
 	}
 	grail("db:generate")
@@ -104,17 +108,17 @@ func TestStore(t *testing.T) {
 		t.Error("unchanged schema produced a noisy diff")
 	}
 	for _, op := range []string{"db:drop", "db:reset", "db:migrate:reset"} {
-		if run(ctx, []string{op}) == nil {
+		if app.run(ctx, []string{op}) == nil {
 			t.Fatalf("unconfirmed %s succeeded", op)
 		}
 	}
 	grail("db:check")
-	t.Setenv("GRAIL_CONFIRM_DROP", name)
-	t.Setenv("GRAIL_ENV", "test")
-	if run(ctx, []string{"db:drop"}) == nil {
+	env["GRAIL_CONFIRM_DROP"] = name
+	env["GRAIL_ENV"] = "test"
+	if app.run(ctx, []string{"db:drop"}) == nil {
 		t.Fatal("cross-environment drop succeeded")
 	}
-	t.Setenv("GRAIL_ENV", "development")
+	env["GRAIL_ENV"] = "development"
 	grail("db:reset")
 	grail("db:check")
 	grail("db:rollback")
@@ -133,23 +137,25 @@ func TestStore(t *testing.T) {
 }
 
 func TestRevert(t *testing.T) {
-	t.Chdir(t.TempDir())
+	t.Parallel()
+	dir := t.TempDir()
+	app := cli{dir: dir}
 	ctx := t.Context()
-	if err := run(ctx, []string{"g", "migration", "AddEmailToPeople", "email:string:uniq"}); err != nil {
+	if err := app.run(ctx, []string{"g", "migration", "AddEmailToPeople", "email:string:uniq"}); err != nil {
 		t.Fatal(err)
 	}
-	entries, err := os.ReadDir("db/migrate")
+	entries, err := os.ReadDir(filepath.Join(dir, "db/migrate"))
 	if err != nil || len(entries) != 1 {
 		t.Fatalf("migration files %v, %v", entries, err)
 	}
-	if err := run(ctx, []string{"g", "revert", entries[0].Name()}); err != nil {
+	if err := app.run(ctx, []string{"g", "revert", entries[0].Name()}); err != nil {
 		t.Fatal(err)
 	}
-	entries, err = os.ReadDir("db/migrate")
+	entries, err = os.ReadDir(filepath.Join(dir, "db/migrate"))
 	if err != nil || len(entries) != 2 {
 		t.Fatalf("migration files %v, %v", entries, err)
 	}
-	body, err := os.ReadFile("db/migrate/" + entries[1].Name())
+	body, err := os.ReadFile(filepath.Join(dir, "db/migrate", entries[1].Name()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,6 +166,7 @@ func TestRevert(t *testing.T) {
 }
 
 func TestJoinMigration(t *testing.T) {
+	t.Parallel()
 	up, _, err := migrationSQL("create_join_table_products_tags", []string{"Product", "Tag"})
 	if err != nil || !strings.Contains(up, `PRIMARY KEY ("product_id", "tag_id")`) {
 		t.Fatal(up, err)
@@ -167,10 +174,35 @@ func TestJoinMigration(t *testing.T) {
 }
 
 func TestCommandValidation(t *testing.T) {
-	t.Setenv("DATABASE_URL", "")
+	t.Parallel()
+	app := cli{env: map[string]string{"DATABASE_URL": ""}}
 	for _, args := range [][]string{{"db:unknown"}, {"db:check", "--step", "2"}, {"db:generate", "--scope", "x"}, {"db:version", "--schema", "missing"}, {"db:migrate:redo", "--version", "2", "--step", "2"}} {
-		if err := run(t.Context(), args); err == nil || strings.HasPrefix(err.Error(), "DATABASE_URL") {
+		if err := app.run(t.Context(), args); err == nil || strings.HasPrefix(err.Error(), "DATABASE_URL") {
 			t.Error(args, err)
 		}
+	}
+}
+
+func writeTestModule(t *testing.T, dir, modPath, root string) {
+	t.Helper()
+	rawMod, err := os.ReadFile(filepath.Join(root, "go.mod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawSum, err := os.ReadFile(filepath.Join(root, "go.sum"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	replaceTarget := root
+	if strings.ContainsAny(replaceTarget, " \t\"") {
+		replaceTarget = strconv.Quote(replaceTarget)
+	}
+	body := strings.Replace(string(rawMod), "module grail\n", "module "+modPath+"\n", 1) +
+		"\nrequire grail v0.0.0\n\nreplace grail => " + replaceTarget + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(body), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "go.sum"), rawSum, 0644); err != nil {
+		t.Fatal(err)
 	}
 }

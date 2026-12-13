@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"time"
 
 	"grail/arel"
 )
@@ -80,7 +79,7 @@ func (s StoreFor[T, D]) conflict(m arel.Mutation[T], name string, target Targets
 			return m, nil, fmt.Errorf("%s: explicit conflict columns required", s.table)
 		}
 		for _, key := range s.keys {
-			target = append(target, arel.Column[T, any](key))
+			target = append(target, arel.ColumnTarget[T](key))
 		}
 	}
 	keys, err := columnNames(target)
@@ -312,11 +311,12 @@ func (s StoreFor[T, D]) WithPostgresBinaryEquality(send map[string]string) Store
 	return s
 }
 
-func (s StoreFor[T, D]) sameOnConflict(col arel.Column[T, any]) Predicate[T] {
-	send := s.binarySend[string(col)]
+func (s StoreFor[T, D]) sameOnConflict(name string) Predicate[T] {
+	send := s.binarySend[name]
 	if send == "" {
-		return col.Expr().IsNotDistinctFromExpr(col.Excluded())
+		return arel.ColumnSameAsExcluded[T](name)
 	}
+	col := arel.Column[T, any](name)
 	current := arel.CallIn[T, []byte]("pg_catalog", send, col)
 	proposed := arel.CallIn[T, []byte]("pg_catalog", send, col.Excluded())
 	return current.IsNotDistinctFromExpr(proposed)
@@ -329,12 +329,11 @@ func (s StoreFor[T, D]) upsertChanges(names, keys []string) Row[T] {
 	})
 	var same Predicate[T]
 	for i, name := range names {
-		col := arel.Column[T, any](name)
-		changes = append(changes, col.SetExpr(col.Excluded()))
+		changes = append(changes, arel.ColumnSetExcluded[T](name))
 		if len(autoStamps) == 0 {
 			continue
 		}
-		equal := s.sameOnConflict(col)
+		equal := s.sameOnConflict(name)
 		if i == 0 {
 			same = equal
 		} else {
@@ -342,12 +341,10 @@ func (s StoreFor[T, D]) upsertChanges(names, keys []string) Row[T] {
 		}
 	}
 	if s.versioned {
-		version := arel.Column[T, int64]("lock_version")
-		changes = append(changes, version.SetExpr(version.Expr().Add(1)))
+		changes = append(changes, arel.ColumnIncrement[T]("lock_version", 1))
 	}
 	for _, name := range autoStamps {
-		stamp := arel.Column[T, time.Time](name)
-		changes = append(changes, stamp.SetExpr(arel.Cases[T, time.Time]{}.WhenExpr(same, stamp).ElseExpr(s.clock(name, s.touch))))
+		changes = append(changes, arel.ColumnSetWhen[T](name, same, s.clock(name, s.touch)))
 	}
 	return changes
 }

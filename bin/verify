@@ -11,21 +11,51 @@ repeat=${GRAIL_REPEAT:-1}
 case "$repeat" in
     0*|*[!0-9]*) echo 'GRAIL_REPEAT must be a positive integer' >&2; exit 2 ;;
 esac
+case "${GORACE:-}" in
+    *atexit_sleep_ms=*) ;;
+    *) export GORACE="${GORACE:+$GORACE }atexit_sleep_ms=0" ;;
+esac
 
 # A short private path fits the Unix socket limit and needs no URI escaping.
 tmp=$(mktemp -d /tmp/grail-check.XXXXXXXX)
 cleanup() {
+    stop_failed=0
     if [ -f "$tmp/data/postmaster.pid" ]; then
-        pg_ctl -D "$tmp/data" -m fast -w stop >/dev/null || return 1
+        if ! pg_ctl -D "$tmp/data" -m immediate -w stop >/dev/null; then
+            stop_failed=1
+        fi
+    fi
+    # Unlink database subdirectories in parallel before removing the cluster root.
+    if [ -d "$tmp/data/base" ]; then
+        find "$tmp/data/base" -mindepth 1 -maxdepth 1 -print0 2>/dev/null | xargs -0 -n 4 -P 8 rm -rf 2>/dev/null || true
     fi
     rm -rf "$tmp"
+    return "$stop_failed"
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
+
+# Start static vet checks before initializing PostgreSQL so they finish during cluster boot.
+pid_vet_main=''
+pid_vet_sqlite=''
+if [ "$mode" = full ]; then
+    go vet ./... >"$tmp/vet-main.log" 2>&1 &
+    pid_vet_main=$!
+    (cd examples/sqlite && go vet ./...) >"$tmp/vet-sqlite.log" 2>&1 &
+    pid_vet_sqlite=$!
+fi
+
 if [ -z "${GRAIL_TEST_URL:-}" ]; then
-    initdb -D "$tmp/data" -U grail -A trust -E UTF8 --locale=C >/dev/null
-    pg_ctl -D "$tmp/data" -l "$tmp/server.log" -o "-k $tmp -h ''" -w start >/dev/null
+    initdb_extra=''
+    if initdb --help 2>&1 | grep -q -- --no-data-checksums; then
+        initdb_extra='--no-data-checksums'
+    fi
+    initdb --no-sync $initdb_extra -D "$tmp/data" -U grail -A trust -E UTF8 --locale=C >/dev/null
+    pg_ctl -D "$tmp/data" -l "$tmp/server.log" \
+        -o "-k $tmp -h '' -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c autovacuum=off -c checkpoint_timeout=1h -c max_wal_size=2GB -c max_connections=500" \
+        -w start >/dev/null
     export GRAIL_TEST_URL="postgres://grail@/postgres?host=$tmp&sslmode=disable"
+    export GRAIL_TEST_EPHEMERAL=1
 fi
 
 if [ "$mode" = report ]; then
@@ -39,68 +69,90 @@ HeartbeatHistories HeartbeatOutage HeartbeatDuringUnwind HeartbeatDelayedStart
 GraceReleasesClaim GraceClassification AdmissionHistories ConcurrencyMigration ClearContention CallbackUsesReleasedSlot CallbackSerialization BatchCallbackDeadlockReleasesNextMember
 LeaseHandoff HeartbeatLossDuringStop GraceTransactionalRollback GracePreservesProgressAndReservation
 DispatchPlans DispatchCapacityUpgrade CacheLifetime MaintainSQLite SharedFanout SharedCancelRetry ShutdownDrainsActiveRequest'
+cases_spec='ShutdownDuringCallback=4,BinaryTouchCancellation=2,ResourceRoutes=26,ResourceDeclarations=6,EncryptedLog=2,CounterHistories=128,CacheLifetime=2,SQLiteExecution=13,PostgresHistories=32,SQLiteHistories=16,MigrationBoundaries=3,PlanHistories=1792,ClaimHistories=4,LeaseHistories=64,PauseVisibility=2,PauseBoundaries=32,HeartbeatHistories=16,AdmissionHistories=48,ClearContention=12,CallbackUsesReleasedSlot=2,DispatchPlans=2,BatchCallbackDeadlockReleasesNextMember=3'
+
 set -- ./actioncable ./arel ./record ./record/sqlite ./migrate ./job ./cache ./cable ./web
 if [ "$mode" = full ]; then
     required="$required RoomFormSubmissions RoomInvolvement InvolvementCommit HistoryRefresh"
+    cases_spec="$cases_spec,RoomInvolvement=20"
     set -- "$@" ./examples/campfire ./examples/campfire/web
 fi
-pattern=$(printf '%s' "$required" | tr ' \n' '|')
-log="$tmp/tests"
-if ! go test -race -v -shuffle=on -count="$repeat" -run "^Test($pattern)$" \
-    "$@" >"$log" 2>&1; then
-    grep -Ev "^(=== |[[:space:]]*--- PASS:)" "$log" >&2
-    exit 1
-fi
-awk -v required="$pattern" -v repeat="$repeat" '
-    /--- SKIP:/ {print; failed=1}
-    BEGIN {
-        if (required ~ /RoomInvolvement/) cases["RoomInvolvement"]=20
-        cases["ShutdownDuringCallback"]=4; cases["BinaryTouchCancellation"]=2; cases["ResourceRoutes"]=26; cases["ResourceDeclarations"]=6
-        cases["EncryptedLog"]=2; cases["CounterHistories"]=128; cases["CacheLifetime"]=2; cases["SQLiteExecution"]=13; cases["PostgresHistories"]=32; cases["SQLiteHistories"]=16
-        cases["MigrationBoundaries"]=3; cases["PlanHistories"]=1792; cases["ClaimHistories"]=4
-        cases["LeaseHistories"]=64; cases["PauseVisibility"]=2; cases["PauseBoundaries"]=32
-        cases["HeartbeatHistories"]=16; cases["AdmissionHistories"]=48; cases["ClearContention"]=12
-        cases["CallbackUsesReleasedSlot"]=2; cases["DispatchPlans"]=2
-        cases["BatchCallbackDeadlockReleasesNextMember"]=3
-    }
-    $1=="---" && $2=="PASS:" {
-        seen[$3]++
-        depth=split($3,path,"/")
-        parent=path[1]
-        for (i=2;i<=depth;i++) {
-            nested[parent]=1
-            parent=parent "/" path[i]
-        }
-    }
-    /^ok[[:space:]]/ {print}
-    END {
-        n=split(required,names,/[|]/)
-        for (i=1;i<=n;i++) {
-            test="Test" names[i]
-            if (seen[test]!=repeat) {
-                print test, "passed", seen[test]+0, "times, expected", repeat
-                failed=1
-            }
-        }
-        for (name in seen) {
-            if (name in nested) continue
-            split(name,path,"/")
-            leaves[path[1]]+=seen[name]
-        }
-        for (name in cases) {
-            test="Test" name
-            if (leaves[test]!=cases[name]*repeat) {
-                print test, "ran", leaves[test]+0, "cases, expected", cases[name]*repeat
-                failed=1
-            }
-        }
-        if (failed) exit 1
-        print n, "required tests passed per run,", repeat, "run(s)"
-    }
-' "$log"
 
-if [ "$mode" = full ]; then
-    go vet ./...
-    (cd examples/sqlite && go vet ./...)
-    bin/crap
+run_required() {
+    runs=$1
+    shift
+    pattern=$(printf '%s' "$required" | tr ' \n' '|')
+    log="$tmp/tests"
+    if ! go test -race -v -shuffle=on -count="$runs" -run "^Test($pattern)$" \
+        "$@" >"$log" 2>&1; then
+        grep -Ev "^(=== |[[:space:]]*--- PASS:)" "$log" >&2
+        return 1
+    fi
+    awk -v required="$pattern" -v cases_spec="$cases_spec" -v repeat="$runs" '
+        /--- SKIP:/ {print; failed=1}
+        BEGIN {
+            m=split(cases_spec,entries,/,/)
+            for (i=1;i<=m;i++) {
+                split(entries[i],kv,/=/)
+                cases[kv[1]]=kv[2]+0
+            }
+        }
+        $1=="---" && $2=="PASS:" {
+            seen[$3]++
+            depth=split($3,path,"/")
+            parent=path[1]
+            for (i=2;i<=depth;i++) {
+                nested[parent]=1
+                parent=parent "/" path[i]
+            }
+        }
+        /^ok[[:space:]]/ {print}
+        END {
+            n=split(required,names,/[|]/)
+            for (i=1;i<=n;i++) {
+                test="Test" names[i]
+                if (seen[test]!=repeat) {
+                    print test, "passed", seen[test]+0, "times, expected", repeat
+                    failed=1
+                }
+            }
+            for (name in seen) {
+                if (name in nested) continue
+                split(name,path,"/")
+                leaves[path[1]]+=seen[name]
+            }
+            for (name in cases) {
+                test="Test" name
+                if (leaves[test]!=cases[name]*repeat) {
+                    print test, "ran", leaves[test]+0, "cases, expected", cases[name]*repeat
+                    failed=1
+                }
+            }
+            if (failed) exit 1
+            print n, "required tests passed per run,", repeat, "run(s)"
+        }
+    ' "$log"
+}
+
+if [ "$mode" = fast ]; then
+    run_required "$repeat" "$@"
+    exit
 fi
+
+if [ "$repeat" -gt 1 ]; then
+    run_required "$((repeat - 1))" "$@"
+fi
+
+failed=0
+if ! GRAIL_VERIFY_REQUIRED="$required" GRAIL_VERIFY_CASES="$cases_spec" bin/crap; then
+    failed=1
+fi
+if [ -n "$pid_vet_main" ] && ! wait "$pid_vet_main"; then
+    cat "$tmp/vet-main.log" >&2
+    failed=1
+fi
+if [ -n "$pid_vet_sqlite" ] && ! wait "$pid_vet_sqlite"; then
+    cat "$tmp/vet-sqlite.log" >&2
+    failed=1
+fi
+exit "$failed"

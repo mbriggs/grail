@@ -13,6 +13,7 @@ import (
 )
 
 func TestHookContinuation(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	var retained Next
 	var n int
@@ -43,6 +44,7 @@ func TestHookContinuation(t *testing.T) {
 }
 
 func TestProducerLifecycle(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	_, err := db.Exec(ctx, "CREATE TABLE audit (value integer)")
@@ -104,6 +106,7 @@ func TestProducerLifecycle(t *testing.T) {
 }
 
 func TestTransactionalPerformHook(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	_, err := db.Exec(ctx, "CREATE TABLE audit (value integer)")
@@ -159,6 +162,7 @@ func TestTransactionalPerformHook(t *testing.T) {
 }
 
 func TestExternalPerformHook(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "external"
@@ -189,6 +193,7 @@ func TestExternalPerformHook(t *testing.T) {
 }
 
 func TestProducerPanics(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	p := Producer[int]{Queue: "submit", AroundEnqueue: func(ctx context.Context, tx pgx.Tx, e *Entry[int], next Next) error {
@@ -222,6 +227,7 @@ func TestProducerPanics(t *testing.T) {
 }
 
 func TestNestedEnqueueAbortFollowsParentPolicy(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	parent := Producer[int]{Queue: "parent"}

@@ -24,6 +24,7 @@ func check(t *testing.T, err error) {
 }
 
 func TestEntries(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, cache.Migrations())
 	ctx := t.Context()
 	c := cache.Postgres{DB: db}
@@ -73,6 +74,7 @@ func TestEntries(t *testing.T) {
 }
 
 func TestFetch(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, cache.Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -133,6 +135,7 @@ func TestFetch(t *testing.T) {
 }
 
 func TestPrune(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, cache.Migrations())
 	ctx := t.Context()
 	c := cache.Postgres{DB: db}
@@ -169,6 +172,7 @@ func TestPrune(t *testing.T) {
 }
 
 func TestLeaseRecovery(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, cache.Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -210,6 +214,7 @@ func TestLeaseRecovery(t *testing.T) {
 }
 
 func TestCounterNamespaces(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, cache.Migrations())
 	ctx := t.Context()
 	c := cache.Postgres{DB: db}

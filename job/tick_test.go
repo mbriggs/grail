@@ -31,6 +31,7 @@ func (d *scheduleQueries) Query(ctx context.Context, sql string, args ...any) (p
 }
 
 func TestSchedulerPages(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	s := Scheduler{BatchSize: 7, Dynamic: true}
@@ -77,6 +78,7 @@ func TestSchedulerPages(t *testing.T) {
 }
 
 func TestSchedulerSyncPagesAtomic(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	a, err := Recurring("a", "@daily", Queue[int]("first"), 1, Options{})
@@ -95,6 +97,7 @@ func TestSchedulerSyncPagesAtomic(t *testing.T) {
 }
 
 func TestSchedulerCommitError(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	_, err := db.Exec(ctx, `INSERT INTO grail_jobs.recurring_tasks(task_key,dynamic,schedule,next_at,queue,payload,priority,discard_on_conflict)
@@ -122,6 +125,7 @@ func TestSchedulerCommitError(t *testing.T) {
 }
 
 func TestConcurrentSchedulers(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -145,6 +149,7 @@ func TestConcurrentSchedulers(t *testing.T) {
 }
 
 func TestSchedulerValidation(t *testing.T) {
+	t.Parallel()
 	for _, s := range []Scheduler{{Interval: -1}, {BatchSize: -1}, {Concurrency: -1}, {Concurrency: 2}} {
 		if _, err := s.Tick(t.Context(), nil); err == nil {
 			t.Fatal(s)
@@ -156,6 +161,7 @@ func TestSchedulerValidation(t *testing.T) {
 }
 
 func TestSchedulerIndependentEnqueues(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -205,6 +211,7 @@ func TestSchedulerIndependentEnqueues(t *testing.T) {
 }
 
 func TestSchedulerStalePage(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	_, err := db.Exec(ctx, `INSERT INTO grail_jobs.recurring_tasks(task_key,dynamic,schedule,next_at,queue,payload,priority,discard_on_conflict)
@@ -239,6 +246,7 @@ func TestSchedulerStalePage(t *testing.T) {
 }
 
 func TestSchedulerSavepoint(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	_, err := db.Exec(ctx, `INSERT INTO grail_jobs.recurring_tasks(task_key,dynamic,schedule,next_at,queue,payload,priority,discard_on_conflict)
@@ -271,6 +279,7 @@ func TestSchedulerSavepoint(t *testing.T) {
 }
 
 func TestSchedulerCancelBetweenTasks(t *testing.T) {
+	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()

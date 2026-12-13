@@ -45,7 +45,7 @@ func SignIn(ctx context.Context, db record.Database, email, password string, d D
 	user, err := Users.Where(Users.EmailAddress.Eq(normalize(email)), Users.Status.Eq("active")).First(ctx, db)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Keep the expensive step for unknown addresses too.
-		bcrypt.GenerateFromPassword([]byte("missing"), bcrypt.DefaultCost)
+		bcrypt.GenerateFromPassword([]byte("missing"), passwordCost())
 		return "", ErrUnauthorized
 	}
 	if err != nil {

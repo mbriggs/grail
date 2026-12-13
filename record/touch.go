@@ -91,15 +91,14 @@ func (s StoreFor[T, D]) touchField(name string, at *time.Time, clock arel.Expr[T
 	if name == "lock_version" && s.versioned || s.touchable != nil && !slices.Contains(s.touchable, name) {
 		return Assignment[T]{}, fmt.Errorf("%s: invalid timestamp column %q", s.table, name)
 	}
-	col := arel.Column[T, time.Time](name)
 	if at == nil {
-		return col.SetExpr(s.clock(name, clock)), nil
+		return arel.ColumnSetTerm[T](name, s.clock(name, clock)), nil
 	}
 	if slices.Contains(s.dates, name) {
 		// Preserve the supplied calendar day even across a zone boundary.
-		return arel.Column[T, string](name).Set(at.Format(time.DateOnly)), nil
+		return arel.ColumnSet[T](name, at.Format(time.DateOnly)), nil
 	}
-	return col.SetExpr(arel.TimestampValue[T](*at)), nil
+	return arel.ColumnSetTerm[T](name, arel.TimestampValue[T](*at)), nil
 }
 
 // Touch advances the standard update timestamps.

@@ -8,6 +8,7 @@ import (
 )
 
 func TestWarehouseExclusions(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	w, p := inv.Warehouses, inv.Products
 	excluded := inv.Warehouse{Region: "ca", Code: "B"}

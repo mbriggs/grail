@@ -67,6 +67,7 @@ func BenchmarkPlacementScope(b *testing.B) {
 }
 
 func TestSQLiteDuplicateOwners(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	p, c := inv.Products, inv.Categories
 	parent := int64(1)
@@ -90,6 +91,7 @@ func TestSQLiteDuplicateOwners(t *testing.T) {
 }
 
 func TestSQLitePreload(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	p, c := inv.Products, inv.Categories
 	rows, err := p.Order(p.ID.Asc()).Preload(p.Category.Preload(c.Parent)).All(ctx, db)
@@ -127,6 +129,7 @@ func TestSQLitePreload(t *testing.T) {
 }
 
 func TestSQLiteBatchBoundaries(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	owners := make([]inv.Warehouse, 451)
 	for i := range owners {
@@ -152,6 +155,7 @@ func TestSQLiteBatchBoundaries(t *testing.T) {
 }
 
 func TestSQLitePreloadExhausted(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	owners := []inv.Warehouse{{Region: "CA", Code: "A"}}
 	// This scope leaves only one free variable for a two-part key.
@@ -162,6 +166,7 @@ func TestSQLitePreloadExhausted(t *testing.T) {
 }
 
 func TestSQLiteThroughBindBudget(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	owners := make([]inv.Product, 900)
 	for i := range owners {
@@ -186,6 +191,7 @@ func TestSQLiteThroughBindBudget(t *testing.T) {
 }
 
 func TestSQLiteThrough(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	p, w, l := inv.Products, inv.Warehouses, inv.Placements
 	path := p.WarehousesThroughPlacements
@@ -234,6 +240,7 @@ func TestSQLiteThrough(t *testing.T) {
 }
 
 func TestSQLiteLinkCardinality(t *testing.T) {
+	t.Parallel()
 	ctx, db := catalog(t)
 	path := inv.Products.WarehousesThroughPlacements
 	product := inv.Product{ID: 1}

@@ -24,7 +24,7 @@ func (r Runner) Dump(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	defer conn.Close(context.Background())
+	defer releaseLock(conn)
 	return r.dump(ctx, conn, path)
 }
 
@@ -38,7 +38,7 @@ func (r Runner) RefreshSnapshot(ctx context.Context, path string) (bool, error) 
 	if err != nil {
 		return false, err
 	}
-	defer conn.Close(context.Background())
+	defer releaseLock(conn)
 	var initialized bool
 	if err := conn.QueryRow(ctx, "SELECT to_regclass('public.schema_migrations') IS NOT NULL").Scan(&initialized); err != nil || !initialized {
 		return false, err
@@ -101,7 +101,7 @@ func (r Runner) Load(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	defer conn.Close(context.Background())
+	defer releaseLock(conn)
 	var occupied bool
 	if err := conn.QueryRow(ctx, "SELECT to_regclass('public.schema_migrations') IS NOT NULL").Scan(&occupied); err != nil {
 		return err
