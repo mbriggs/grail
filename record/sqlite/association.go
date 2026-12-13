@@ -5,6 +5,7 @@ import (
 	"database/sql"
 
 	"grail/arel"
+	"grail/internal/sqlrow"
 	"grail/record"
 	"grail/record/internal/assoc"
 	"grail/record/internal/identity"
@@ -13,10 +14,18 @@ import (
 type Preloader[T any] = assoc.Preloader[T, DB]
 type Association[T, R any] = assoc.Association[T, R, DB, Relation[R]]
 type Through[T, M, R any] = assoc.Through[T, M, R, DB, Relation[R]]
-type Links[T, M, R any] = assoc.Links[T, M, R, DB, Relation[R], Execer]
+type Links[T, M, R any] = assoc.Links[T, M, R, DB, Relation[R], LinkWriter]
 
 type Execer interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}
+
+// LinkWriter can check for duplicate links after a guarded delete.
+// Pool and connection wrappers must expose BeginTx. Other handles must
+// already be in a transaction, like *sql.Tx and *Tx.
+type LinkWriter interface {
+	DB
+	Execer
 }
 
 func Preload[T any](ctx context.Context, db DB, rows []T, associations ...Preloader[T]) error {
@@ -68,17 +77,54 @@ func NewThrough[T, M, R any](base Association[T, R], middle Relation[M], alias s
 }
 
 func NewLinks[T, M, R any](path Through[T, M, R], store record.StoreFor[M, DB], targetKey func(*R) []arel.Argument) Links[T, M, R] {
-	return assoc.NewLinks(path, targetKey, store.Create, func(ctx context.Context, db Execer, filters []arel.Predicate[M]) (int64, error) {
-		// A SQLite scalar subquery silently takes the first row. Count the pair
-		// in the same statement so stale metadata cannot cause a multi-row delete.
+	return assoc.NewLinks(path, targetKey, store.Create, func(ctx context.Context, db LinkWriter, filters []arel.Predicate[M]) (int64, error) {
 		matches := store.Table().Where(filters...)
-		count := arel.Scalar[M](arel.Count[M]().SelectFrom(matches))
-		stmt, err := matches.Where(count.Eq(1)).FilteredDelete()
+		conn, ok := db.(interface {
+			BeginTx(context.Context, *sql.TxOptions) (*sql.Tx, error)
+		})
+		if !ok {
+			return deleteLink(ctx, db, matches)
+		}
+		tx, err := conn.BeginTx(ctx, nil)
 		if err != nil {
 			return 0, err
 		}
-		return Exec(ctx, db, stmt)
+		defer tx.Rollback()
+		n, err := deleteLink(ctx, tx, matches)
+		if err != nil {
+			return 0, err
+		}
+		if err := tx.Commit(); err != nil {
+			return 0, err
+		}
+		return n, nil
 	})
+}
+
+func deleteLink[M any](ctx context.Context, tx LinkWriter, matches arel.Select[M]) (int64, error) {
+	// Write first so SQLite holds the writer lock through the ambiguity
+	// check. The guard protects duplicate rows even with stale metadata.
+	count := arel.Scalar[M](arel.Count[M]().SelectFrom(matches))
+	stmt, err := matches.Where(count.Eq(1)).FilteredDelete()
+	if err != nil {
+		return 0, err
+	}
+	n, err := Exec(ctx, tx, stmt)
+	if err != nil || n != 0 {
+		return n, err
+	}
+	query, args, err := matches.Limit(2).BuildCountFor(arel.SQLite)
+	if err != nil {
+		return 0, err
+	}
+	var found int
+	if err := sqlrow.Scan(ctx, tx, query, args, &found); err != nil {
+		return 0, err
+	}
+	if found > 1 {
+		return 0, record.ErrTooManyRows
+	}
+	return 0, nil
 }
 
 // Excluding omits records by primary key. An empty slice leaves the scope intact.

@@ -3,12 +3,14 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
 	inv "grail/examples/sqlite/inventory"
+	"grail/record"
 	orm "grail/record/sqlite"
 )
 
@@ -140,10 +142,41 @@ func TestSQLiteThrough(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n, err := path.DeleteLinks(ctx, tx, rows[0], all[0]); err != nil || n != 0 {
+	if n, err := path.DeleteLinks(ctx, tx, rows[0], all[0]); !errors.Is(err, record.ErrTooManyRows) || n != 0 {
 		t.Fatal(n, err)
 	}
 	if n, err := path.For(rows[0]).Count(ctx, tx); err != nil || n != 3 {
 		t.Fatal(n, err)
+	}
+}
+
+func TestSQLiteLinkCardinality(t *testing.T) {
+	ctx, db := catalog(t)
+	path := inv.Products.WarehousesThroughPlacements
+	product := inv.Product{ID: 1}
+	warehouse := inv.Warehouse{Region: "CA", Code: "A"}
+	if _, err := db.ExecContext(ctx, "DROP INDEX product_at_warehouse; INSERT INTO placements(product_id,region,warehouse_code,aisle) VALUES(1,'CA','A','9')"); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := path.DeleteLinks(ctx, db, product, warehouse); !errors.Is(err, record.ErrTooManyRows) || n != 0 {
+		t.Errorf("ambiguous pair: %d, %v", n, err)
+	}
+	if n, err := path.For(product).Count(ctx, db); err != nil || n != 3 {
+		t.Fatal(n, err)
+	}
+	_, err := orm.Transaction(ctx, db.DB, func(tx *orm.Tx) (int, error) {
+		if n, err := path.DeleteLinks(ctx, tx, product, warehouse); !errors.Is(err, record.ErrTooManyRows) || n != 0 {
+			t.Errorf("ambiguous pair in transaction: %d, %v", n, err)
+		}
+		_, err := tx.ExecContext(ctx, "DELETE FROM placements WHERE aisle='9'")
+		return 0, err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []int64{1, 0} {
+		if n, err := path.DeleteLinks(ctx, db, product, warehouse); err != nil || n != want {
+			t.Fatalf("got %d, %v, want %d", n, err, want)
+		}
 	}
 }

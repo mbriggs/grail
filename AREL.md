@@ -325,7 +325,7 @@ CreateLink returns the inserted membership. The generated store supplies its usu
 removed, err := People.TeamsThroughMemberships.DeleteLinks(ctx, tx, person, team)
 ```
 
-DeleteLinks returns zero or one affected row. If a dropped key allows duplicate matches, PostgreSQL raises a cardinality violation. SQLite checks the matching count in the DELETE statement and returns zero affected rows for an ambiguous or missing pair. Neither adapter deletes duplicate matches. Use primary-key writes for domain entities such as posts and messages. Reload in-memory slices after a write.
+DeleteLinks returns zero or one affected row. If a dropped key allows duplicate matches, PostgreSQL raises a cardinality violation. SQLite returns `record.ErrTooManyRows` for duplicate matches and `0, nil` for a missing pair. Both engines leave duplicate matches intact. SQLite checks ambiguous results under the same writer lock. Pass a transaction, a pool or a connection. Pool and connection wrappers must expose `BeginTx` so the adapter can start a transaction. Use primary-key writes for domain entities such as posts and messages. Reload in-memory slices after a write.
 
 ### Rails reference and coverage
 

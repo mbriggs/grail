@@ -7,7 +7,7 @@ import (
 	"grail/record/internal/finder"
 )
 
-// ErrTooManyRows indicates that Sole found a second row.
+// ErrTooManyRows indicates a second row in Sole or an ambiguous SQLite link deletion.
 var ErrTooManyRows = finder.ErrTooManyRows
 
 var ErrStale = errors.New("record was changed or deleted")
