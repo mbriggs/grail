@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"grail/arel"
 	"grail/record"
 	"grail/record/sqlite"
 )
@@ -85,5 +86,37 @@ func TestBinaryTouchCancellation(t *testing.T) {
 				t.Fatal(count, versions, updated)
 			}
 		})
+	}
+}
+
+func TestGroupedKeyCollation(t *testing.T) {
+	type item struct{ Code string }
+	ctx, db := t.Context(), open(t)
+	_, err := db.ExecContext(ctx, `CREATE TABLE collated_items(code TEXT COLLATE NOCASE NOT NULL, PRIMARY KEY(code COLLATE BINARY));
+	INSERT INTO collated_items VALUES ('A'),('a'),('B')`)
+	must(t, err)
+	code := arel.Column[item, string]("code")
+	base := sqlite.From("", "collated_items", []string{"code"}, func(r *item) []any { return []any{&r.Code} })
+	grouped := base.GroupBy(code).Having(arel.Count[item]().Eq(1))
+	if _, err := grouped.DeleteAll(ctx, nil); err == nil {
+		t.Fatal("accepted keyless write")
+	}
+	schema := &record.BatchSchema[item]{Keys: []record.BatchKey{{Columns: []string{"code"}, Collations: []string{"BINARY"}, Primary: true}}}
+	if _, err := grouped.WithBatchSchema(schema).DeleteAll(ctx, nil); err == nil {
+		t.Fatal("accepted unreadable key")
+	}
+	schema.Columns = map[string]func(*item) any{"code": func(r *item) any { return r.Code }}
+	page := base.WithBatchSchema(schema).GroupBy(code).Having(arel.Count[item]().Gt(0)).Order(code.Asc()).Limit(1)
+	n, err := page.DeleteAll(ctx, db)
+	must(t, err)
+	if n != 0 {
+		t.Fatal("ambiguous group wrote a row or shifted the page", n)
+	}
+	n, err = grouped.WithBatchSchema(schema).Limit(1).DeleteAll(ctx, db)
+	must(t, err)
+	left, err := base.All(ctx, db)
+	must(t, err)
+	if n != 1 || len(left) != 2 || left[0].Code == "B" || left[1].Code == "B" {
+		t.Fatal(n, left)
 	}
 }

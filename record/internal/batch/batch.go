@@ -293,3 +293,19 @@ func Each[T any](ctx context.Context, visit func(*T) error) func([]T) error {
 		return nil
 	}
 }
+
+// WriteScope keeps simple writes direct. Grouped writes select complete keys
+// from the original page, including any joins and aggregate predicates.
+func (s *Schema[T]) WriteScope(q arel.Select[T]) (arel.Select[T], error) {
+	q = q.Project()
+	if !q.Grouped() {
+		return q, nil
+	}
+	key := s.Primary()
+	for _, name := range key.Columns {
+		if s.Columns[name] == nil && s.IdentityColumns[name] == nil {
+			return arel.Select[T]{}, errors.New("record: grouped write requires readable non-null primary keys")
+		}
+	}
+	return q.GroupedWriteScope(key.Columns, key.Collations)
+}

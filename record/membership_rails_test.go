@@ -141,7 +141,10 @@ end
 class Post < ActiveRecord::Base; end
 authors = Author.order(:id).to_a
 q = Author.joins(:posts).group(:id).having("COUNT(*) > 1").order(:id)
-puts JSON.generate([q,q.limit(1),q.offset(1),q.limit(0)].map { |s| authors.map { |a| s.include?(a) } })
+hits = [q,q.limit(1),q.offset(1),q.limit(0)].map { |s| authors.map { |a| s.include?(a) } }
+updated = q.limit(1).update_all(name: "changed")
+deleted = q.offset(1).delete_all
+puts JSON.generate([hits,updated,deleted,Author.order(:id).pluck(:name)])
 `)
 	if _, err := db.Exec(ctx, setup); err != nil {
 		t.Fatal(err)
@@ -170,13 +173,30 @@ puts JSON.generate([q,q.limit(1),q.offset(1),q.limit(0)].map { |s| authors.map {
 		}
 		results = append(results, hits)
 	}
-	got, err := json.Marshal(results)
-	if err != nil || !bytes.Equal(got, bytes.TrimSpace(want)) {
-		t.Fatalf("Rails %s\nGrail %s (%v)", want, got, err)
-	}
 	key := func(i int32) record.Key[author] { return record.NewKey[author](arel.Arg("pg_catalog", "int4", i)) }
 	rows, err := q.FindMany(ctx, db, key(3), key(1))
 	if err != nil || len(rows) != 2 || rows[0].Name != "a" || rows[1].Name != "c" {
 		t.Fatal(rows, err)
+	}
+
+	updated, err := q.Limit(1).UpdateAll(ctx, db, arel.Column[author, string]("name").Set("changed"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	deleted, err := q.Offset(1).DeleteAll(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	remaining, err := base.Order(id.Asc()).All(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, a := range remaining {
+		names = append(names, a.Name)
+	}
+	got, err := json.Marshal([]any{results, updated, deleted, names})
+	if err != nil || !bytes.Equal(got, bytes.TrimSpace(want)) {
+		t.Fatalf("Rails %s\nGrail %s (%v)", want, got, err)
 	}
 }

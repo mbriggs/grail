@@ -233,7 +233,11 @@ func (q Relation[T]) UpdateAll(ctx context.Context, db Execer, fields ...Assignm
 	if q.query.IsNone() {
 		return 0, nil
 	}
-	stmt, err := q.query.Project().FilteredUpdate(fields...)
+	scope, err := q.batches.WriteScope(q.query)
+	if err != nil {
+		return 0, err
+	}
+	stmt, err := scope.FilteredUpdate(fields...)
 	if err != nil {
 		return 0, err
 	}
@@ -241,12 +245,16 @@ func (q Relation[T]) UpdateAll(ctx context.Context, db Execer, fields ...Assignm
 	return tag.RowsAffected(), err
 }
 
-// DeleteAll requires WHERE and rejects scopes whose bounds cannot be preserved.
+// DeleteAll requires WHERE or a primary-key group filtered by HAVING.
 func (q Relation[T]) DeleteAll(ctx context.Context, db Execer) (int64, error) {
 	if q.query.IsNone() {
 		return 0, nil
 	}
-	stmt, err := q.query.Project().FilteredDelete()
+	scope, err := q.batches.WriteScope(q.query)
+	if err != nil {
+		return 0, err
+	}
+	stmt, err := scope.FilteredDelete()
 	if err != nil {
 		return 0, err
 	}

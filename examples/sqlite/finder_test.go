@@ -10,6 +10,7 @@ import (
 	"grail/arel"
 	inv "grail/examples/sqlite/inventory"
 	"grail/record"
+	orm "grail/record/sqlite"
 )
 
 func TestWarehouseFinders(t *testing.T) {
@@ -173,5 +174,42 @@ func TestGroupedMembership(t *testing.T) {
 	}
 	if _, err := group.Where(p.ID.Eq(1)).DeleteAll(ctx, db); err == nil {
 		t.Fatal("grouped delete accepted")
+	}
+}
+
+func TestGroupedWrites(t *testing.T) {
+	ctx, db := catalog(t)
+	p, w := inv.Products, inv.Warehouses
+	for _, q := range []orm.Relation[inv.Product]{
+		p.GroupBy(p.ID),
+		p.GroupBy(p.Name).Where(p.ID.Eq(1)),
+		p.GroupBy(p.ID.Expr()).Where(p.ID.Eq(1)),
+		p.GroupBy(p.ID).Distinct().Where(p.ID.Eq(1)),
+	} {
+		if _, err := q.DeleteAll(ctx, nil); err == nil {
+			t.Fatal("unsafe grouped delete")
+		}
+		if _, err := q.UpdateAll(ctx, nil, p.InventoryCount.Set(0)); err == nil {
+			t.Fatal("unsafe grouped update")
+		}
+	}
+	if _, err := w.GroupBy(w.Code).Where(w.Code.Eq("B")).DeleteAll(ctx, nil); err == nil {
+		t.Fatal("partial key")
+	}
+	n, err := w.GroupBy(w.Code, w.Region).Where(w.Code.Eq("B")).Order(w.Region.Desc()).Offset(1).Limit(1).DeleteAll(ctx, db)
+	if err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	rows, err := w.Order(w.Region.Asc()).All(ctx, db)
+	if err != nil || len(rows) != 2 || rows[0].Code != "A" || rows[1].Region != "US" {
+		t.Fatal(rows, err)
+	}
+	n, err = p.GroupBy(p.ID).Having(arel.Count[inv.Product]().Eq(1)).Order(p.ID.Asc()).Offset(1).Limit(1).UpdateAll(ctx, db, p.InventoryCount.Set(11))
+	if err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	got, err := p.Order(p.ID.Asc()).All(ctx, db)
+	if err != nil || len(got) != 3 || got[0].InventoryCount != 4 || got[1].InventoryCount != 11 || got[2].InventoryCount != 0 {
+		t.Fatal(got, err)
 	}
 }

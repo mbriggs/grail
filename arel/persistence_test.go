@@ -183,3 +183,23 @@ func TestAssociationCountScope(t *testing.T) {
 		}
 	}
 }
+
+func TestGroupedWriteBounds(t *testing.T) {
+	base := arel.From[item]("public", "items")
+	q := base.GroupBy(id).Having(arel.Count[item]().Gt(1))
+	for i, bad := range []arel.Select[item]{
+		base.GroupBy(id), base.Having(id.Eq(1)), q.As("alias"), q.Distinct(), q.DistinctOn(id),
+		q.ForUpdate(), q.With(arel.Named("other", base)), q.Project(score),
+		arel.Derived(base, "derived").GroupBy(id).Where(id.Eq(1)),
+		arel.Function[item]("public", "f").GroupBy(id).Where(id.Eq(1)),
+	} {
+		if _, err := bad.GroupedWriteScope([]string{"id"}, nil); err == nil {
+			t.Errorf("accepted unsafe scope %d", i)
+		}
+	}
+	for _, key := range [][]string{nil, {""}, {"id", "tenant_id"}} {
+		if _, err := q.GroupedWriteScope(key, nil); err == nil {
+			t.Errorf("accepted incomplete key %v", key)
+		}
+	}
+}

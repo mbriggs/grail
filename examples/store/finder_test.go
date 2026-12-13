@@ -189,4 +189,12 @@ func TestGroupedProducts(t *testing.T) {
 			t.Fatal(i, ok)
 		}
 	}
+
+	n, err = page.UpdateAll(ctx, db, p.InventoryCount.Set(10))
+	check(t, err)
+	all, err := p.Order(p.ID.Asc()).All(ctx, db)
+	check(t, err)
+	if n != 1 || len(all) != 3 || all[0].InventoryCount != 1 || all[1].InventoryCount != 10 || all[2].InventoryCount != 1 {
+		t.Fatal(n, all)
+	}
 }

@@ -10,22 +10,23 @@ type Source[T any] interface{ Query() Select[T] }
 
 // Select is an immutable SELECT. Branches share only read-only data.
 type Select[T any] struct {
-	from                        source
-	derived                     func(*compiler)
-	projects, group, distinctOn []node
-	distinct                    bool
-	having                      []Predicate[T]
-	ctes                        []CTE
-	recursive                   bool
-	lock, wait                  string
-	alias                       string
-	joins                       []Join[T]
-	filters                     []Predicate[T]
-	createWith                  []Assignment[T]
-	incompleteKey               bool
-	none                        bool
-	order                       []Order[T]
-	limit, offset               *int
+	from                 source
+	derived              func(*compiler)
+	projects, distinctOn []node
+	group                []groupTerm
+	distinct             bool
+	having               []Predicate[T]
+	ctes                 []CTE
+	recursive            bool
+	lock, wait           string
+	alias                string
+	joins                []Join[T]
+	filters              []Predicate[T]
+	createWith           []Assignment[T]
+	incompleteKey        bool
+	none                 bool
+	order                []Order[T]
+	limit, offset        *int
 }
 
 func From[T any](schema, name string) Select[T] {
@@ -164,7 +165,12 @@ func (q Select[T]) appendSQL(c *compiler) {
 	conditions(c, s, " WHERE ", q.filters)
 	if len(q.group) > 0 {
 		c.WriteString(" GROUP BY ")
-		c.list(s, q.group, ", ")
+		for i, term := range q.group {
+			if i > 0 {
+				c.WriteString(", ")
+			}
+			term.write.render(c, s)
+		}
 	}
 	conditions(c, s, " HAVING ", q.having)
 	if len(q.order) > 0 {
@@ -223,8 +229,24 @@ func (q Select[T]) DistinctOn(items ...Term[T]) Select[T] {
 	q.distinctOn = nodes(items)
 	return q
 }
+
+type groupTerm struct {
+	column string
+	write  node
+}
+
 func (q Select[T]) GroupBy(items ...Term[T]) Select[T] {
-	q.group = append(slices.Clip(q.group), nodes(items)...)
+	q.group = slices.Clip(q.group)
+	for _, item := range items {
+		var term groupTerm
+		if item != nil {
+			term.write = item.term(nil)
+		}
+		if col, ok := item.(Target[T]); ok {
+			term.column = col.target(nil)
+		}
+		q.group = append(q.group, term)
+	}
 	return q
 }
 func (q Select[T]) Having(p ...Predicate[T]) Select[T] {

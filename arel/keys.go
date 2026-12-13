@@ -278,7 +278,10 @@ func InKeyQuery[T any](fields []Expr[T, any], src Source[T]) Predicate[T] {
 		inner = inner.Where(field.IsNotNull())
 	}
 	inner = inner.Project(terms...)
-	columns := nodes(terms)
+	return keyMembership(nodes(terms), inner)
+}
+
+func keyMembership[T any](columns []node, inner Select[T]) Predicate[T] {
 	return Predicate[T]{write: func(c *compiler, s string) {
 		c.WriteByte('(')
 		c.list(s, columns, ", ")

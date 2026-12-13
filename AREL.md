@@ -139,7 +139,7 @@ products, err := popular.Order(p.ID.Asc()).Preload(p.Subscribers).All(ctx, db)
 
 The join determines which products qualify. The preload then loads subscribers for those products. `popular.Count(ctx, db)` counts qualifying groups. To return totals alongside group keys, use [aggregate projections](#calculations) on `p.Query()`.
 
-Group by the full primary key when loading model rows. PostgreSQL requires the projected columns to be grouped or functionally dependent on the grouping key. SQLite allows other columns and can choose their values from an arbitrary row in the group. Grouped relations cannot be used for bulk updates, deletes or cursor batching.
+Group by the full primary key when loading model rows. PostgreSQL requires the projected columns to be grouped or functionally dependent on the grouping key. SQLite allows other columns and can choose their values from an arbitrary row in the group. See [grouped writes](#grouped-writes) for updates and deletes. Cursor batching still requires ungrouped rows.
 
 ### Checking how many rows match
 
@@ -412,7 +412,26 @@ Run `go test -race -count=1 ./...` with GRAIL_TEST_URL pointing to a disposable 
 
 `relation.Exists(ctx, db)` respects pagination and skips preload work. `Reorder` replaces the order list, and `Reorder()` clears it. Choose a row lock before `SkipLocked` or `NoWait`. Calling either without a lock panics at construction.
 
-`relation.Where(...).UpdateAll(ctx, db, assignments...)` and `DeleteAll(ctx, db)` return the affected row count. They require a plain table and WHERE filters. They reject joins, limits, orderings and other unsupported clauses. The caller owns timestamps, lock versions and validation. Use explicit mutations for more complex writes.
+`relation.Where(...).UpdateAll(ctx, db, assignments...)` and `DeleteAll(ctx, db)` return the affected row count. Ungrouped writes require a plain table with WHERE filters. They reject joins, limits and orderings. The caller owns timestamps, lock versions and validation.
+
+### Grouped writes
+
+Stockroom can restock the first 50 products with at least two subscribers in one statement.
+
+```go
+p, s := inventory.Products, inventory.Subscribers
+popular := p.Join(arel.On(p.ID, s, s.ProductID)).
+    GroupBy(p.ID).
+    Having(arel.Count[inventory.Product]().Gte(2)).
+    Order(p.ID.Asc()).Limit(50)
+n, err := popular.UpdateAll(ctx, tx, p.InventoryCount.Set(10))
+```
+
+`UpdateAll` and `DeleteAll` select the owner keys in a subquery that retains the joins, filters, grouping, order, limit and offset. A WHERE or HAVING predicate is required. Group by every primary key column directly. Expressions alone, partial or unreadable keys, aliased or derived sources, locks, CTEs and distinct scopes are rejected.
+
+On SQLite a column can group values together that its primary index treats as different. Such a group occupies its place in the page but matches no owner for the write. For example, a NOCASE column may group both `A` and `a` when a BINARY primary key permits both rows.
+
+### Insert conflicts
 
 On INSERT, use `OnConflict(Users.Email).ConflictWhere(Users.DeletedAt.IsNull())` for a partial unique index. A separate `Where` after Set limits which conflicting rows can be updated. Use `OnConstraint("users_pkey")` for a named constraint. Mutations accept `WithRecursive` for recursive CTEs.
 

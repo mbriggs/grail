@@ -143,3 +143,33 @@ func CalendarDate[T any](v Expr[T, time.Time]) Expr[T, time.Time] {
 func TimestampValue[T any](at time.Time) Expr[T, time.Time] {
 	return Expr[T, time.Time]{write: func(c *compiler, _ string) { c.bind(at) }}
 }
+
+// GroupedWriteScope turns a filtered group into a plain table filtered by
+// membership in its key projection. The caller supplies the table's complete
+// primary key and any SQLite index collations from the inspected schema.
+func (q Select[T]) GroupedWriteScope(primary, collations []string) (Select[T], error) {
+	if q.from.name == "" || q.from.function || q.derived != nil || q.alias != "" ||
+		q.lock != "" || q.wait != "" || len(q.ctes) != 0 || q.distinct || len(q.distinctOn) != 0 ||
+		len(q.filters)+len(q.having) == 0 || len(primary) == 0 || len(q.projects) != 0 {
+		return Select[T]{}, errors.New("arel: grouped write requires a filtered base table with a primary key")
+	}
+	keys := make([]node, len(primary))
+	q.projects = make([]node, len(primary))
+	for i, name := range primary {
+		if name == "" || !slices.ContainsFunc(q.group, func(term groupTerm) bool { return term.column == name }) {
+			return Select[T]{}, errors.New("arel: grouped write requires grouping by every primary key column")
+		}
+		key := Column[T, any](name).Expr()
+		if i < len(collations) && collations[i] != "" {
+			// A SQLite column can group two different primary keys together.
+			// Project NULL for an ambiguous group so it keeps its page slot
+			// without allowing SQLite to choose an arbitrary row to mutate.
+			key = SQLiteCollate(key, collations[i])
+			q.projects[i] = Cases[T, any]{}.WhenExpr(key.CountDistinct().Eq(1), key).End().write
+		} else {
+			q.projects[i] = key.write
+		}
+		keys[i] = key.write
+	}
+	return From[T](q.from.schema, q.from.name).Where(keyMembership(keys, q)), nil
+}
