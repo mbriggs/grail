@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"grail/arel"
@@ -47,20 +48,51 @@ func (u User) MessagesPage(ctx context.Context, db record.DB, roomID int64, c Cu
 		if err != nil {
 			return nil, err
 		}
-		same := Messages.CreatedAt.Eq(anchor)
 		if c.Before != 0 {
-			q = q.Where(Messages.CreatedAt.Lt(anchor).Or(same.And(Messages.ID.Lt(id))))
+			q = beforeMessage(q, anchor, id)
 		} else {
-			q = q.Where(Messages.CreatedAt.Gt(anchor).Or(same.And(Messages.ID.Gt(id))))
+			return afterMessage(q, anchor, id).Preload(Messages.Creator).All(ctx, db)
 		}
 	}
-	q = q.Preload(Messages.Creator).Limit(PageSize)
-	if c.After != 0 && c.Before == 0 {
-		return q.Order(Messages.CreatedAt.Asc(), Messages.ID.Asc()).All(ctx, db)
-	}
-	rows, err := q.Order(Messages.CreatedAt.Desc(), Messages.ID.Desc()).All(ctx, db)
+	return descendingPage(ctx, db, q.Preload(Messages.Creator))
+}
+
+func beforeMessage(q record.Relation[Message], at time.Time, id int64) record.Relation[Message] {
+	return q.Where(Messages.CreatedAt.Lt(at).Or(Messages.CreatedAt.Eq(at).And(Messages.ID.Lt(id))))
+}
+
+func afterMessage(q record.Relation[Message], at time.Time, id int64) record.Relation[Message] {
+	return q.Where(Messages.CreatedAt.Gt(at).Or(Messages.CreatedAt.Eq(at).And(Messages.ID.Gt(id)))).
+		Order(Messages.CreatedAt.Asc(), Messages.ID.Asc()).Limit(PageSize)
+}
+
+func descendingPage(ctx context.Context, db record.DB, q record.Relation[Message]) ([]Message, error) {
+	rows, err := q.Order(Messages.CreatedAt.Desc(), Messages.ID.Desc()).Limit(PageSize).All(ctx, db)
 	slices.Reverse(rows)
 	return rows, err
+}
+
+// MessagesAround loads a permalink window. Reuse the authorized anchor's
+// ordering key for both pages and load creators once across the whole window.
+func (u User) MessagesAround(ctx context.Context, db record.DB, roomID, id int64) ([]Message, error) {
+	q := u.roomMessages(roomID)
+	anchor, err := q.Where(Messages.ID.Eq(id)).First(ctx, db)
+	if err != nil {
+		return nil, err
+	}
+	before, err := descendingPage(ctx, db, beforeMessage(q, anchor.CreatedAt, id))
+	if err != nil {
+		return nil, err
+	}
+	after, err := afterMessage(q, anchor.CreatedAt, id).All(ctx, db)
+	if err != nil {
+		return nil, err
+	}
+	rows := append(append(before, anchor), after...)
+	if err := record.Preload(ctx, db, rows, Messages.Creator); err != nil {
+		return nil, err
+	}
+	return rows, nil
 }
 
 var ErrBody = errors.New("Enter a message of up to 32 KiB or attach a file.")

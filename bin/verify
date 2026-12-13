@@ -41,8 +41,8 @@ LeaseHandoff HeartbeatLossDuringStop GraceTransactionalRollback GracePreservesPr
 DispatchPlans DispatchCapacityUpgrade CacheLifetime MaintainSQLite SharedFanout SharedCancelRetry ShutdownDrainsActiveRequest'
 set -- ./actioncable ./arel ./record ./record/sqlite ./migrate ./job ./cache ./cable ./web
 if [ "$mode" = full ]; then
-    required="$required RoomFormSubmissions RoomInvolvement InvolvementCommit"
-    set -- "$@" ./examples/campfire
+    required="$required RoomFormSubmissions RoomInvolvement InvolvementCommit HistoryRefresh"
+    set -- "$@" ./examples/campfire ./examples/campfire/web
 fi
 pattern=$(printf '%s' "$required" | tr ' \n' '|')
 log="$tmp/tests"

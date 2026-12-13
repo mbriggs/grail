@@ -6,11 +6,27 @@ const latestNotice = new Map()
 let revision = 0
 let pending = false
 let running = false
+let jumpToLatest = false
+
+function atTail(timeline) {
+  return latest && !timeline.querySelector(".anchor") &&
+    timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight <= 60
+}
+
+// A reconnect can span more than the entire visible page. Ask the server
+// for the window around the reader instead of applying a stale pixel offset
+// to an unrelated set of messages.
+function readingPosition(timeline) {
+  if (!latest || jumpToLatest || atTail(timeline)) return
+  const top = timeline.getBoundingClientRect().top
+  const card = Array.from(timeline.querySelectorAll(":scope > article"))
+    .find(node => node.getBoundingClientRect().bottom > top)
+  if (card) return {id: card.id, offset: card.getBoundingClientRect().top - top}
+}
 
 async function read() {
   const timeline = document.querySelector("#timeline")
-  if (!latest || document.hidden || timeline.dataset.unread !== "true") return
-  if (timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight > 60) return
+  if (document.hidden || timeline.dataset.unread !== "true" || !atTail(timeline)) return
   const body = new URLSearchParams({
     authenticity_token: document.querySelector(".compose [name=authenticity_token]").value,
     last_id: timeline.dataset.last
@@ -30,12 +46,18 @@ async function refresh() {
     while (pending) {
       pending = false
       const started = revision
-      const response = await fetch(location.href)
+      const timeline = document.querySelector("#timeline")
+      const anchor = readingPosition(timeline)?.id
+      const response = await fetch(anchor ? room + "/@" + anchor.slice(8) : location.href)
       if (response.redirected || response.status === 404) return location.replace("/")
       if (!response.ok) throw Error("Refresh failed")
       const doc = new DOMParser().parseFromString(await response.text(), "text/html")
-      const timeline = document.querySelector("#timeline")
-      const follow = latest && timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight < 60
+      // The reader may have scrolled or chosen Latest during the request.
+      const position = readingPosition(timeline)
+      if (position?.id !== anchor) {
+        pending = true
+        continue
+      }
       const offset = timeline.scrollTop
       document.querySelector("nav").replaceWith(doc.querySelector("nav"))
       // A sidebar response can race a newer read in a second tab.
@@ -44,7 +66,13 @@ async function refresh() {
       }
       conversation.replaceChildren(...doc.querySelector("#conversation").childNodes)
       const updated = document.querySelector("#timeline")
-      updated.scrollTop = follow ? updated.scrollHeight : offset
+      const card = position && updated.querySelector("#" + position.id)
+      if (card) {
+        updated.scrollTop += card.getBoundingClientRect().top - updated.getBoundingClientRect().top - position.offset
+      } else {
+        updated.scrollTop = latest ? updated.scrollHeight : offset
+      }
+      jumpToLatest = false
       await read()
     }
   } catch {
@@ -58,7 +86,7 @@ async function refresh() {
 // Only the current tail has a stable insertion point. Search and historical
 // windows need a fresh query, as does a change racing an in-flight snapshot.
 function patchTimeline(html) {
-  if (!latest || running || document.hidden) return false
+  if (!latest || running || document.hidden || conversation.querySelector(".anchor")) return false
   const container = document.createElement("template")
   container.innerHTML = html
   const stream = container.content.firstElementChild
@@ -128,6 +156,19 @@ function patchTimeline(html) {
   return true
 }
 
+// Returning from an automatically anchored window keeps the draft mounted.
+function showLatest() {
+  jumpToLatest = true
+  return refresh()
+}
+
+conversation.addEventListener("click", event => {
+  if (!latest || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  if (event.target.closest("#timeline > a")?.href !== room) return
+  event.preventDefault()
+  showLatest()
+})
+
 const timeline = document.querySelector("#timeline")
 if (latest) timeline.scrollTop = timeline.scrollHeight
 else document.querySelector(".anchor")?.scrollIntoView({block:"center"})
@@ -196,7 +237,7 @@ function connectRoom(events, delay = 1000) {
 
   function follow() {
     const timeline = document.querySelector("#timeline")
-    const visible = latest && !document.hidden && timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight <= 60
+    const visible = !document.hidden && atTail(timeline)
     if (visible === following || !confirmed.has(updates)) return
     following = visible
     send(visible ? "subscribe" : "unsubscribe", presence)
@@ -328,7 +369,7 @@ if (latest && conversation.dataset.stream) {
       if (field.innerHTML === rich) field.replaceChildren()
       if (plain.value === text) plain.value = ""
       if (upload.files[0] === file) upload.value = ""
-      if (!patchTimeline(html)) await refresh()
+      if (!patchTimeline(html)) await showLatest()
       const timeline = document.querySelector("#timeline")
       timeline.scrollTop = timeline.scrollHeight
     } catch {

@@ -147,13 +147,19 @@ Compare the upstream `PresenceChannel`, `TypingNotificationsChannel`, `Membershi
 
 [Unread fan-out](chat/notices.go) follows `Message::Broadcasts` and `BroadcastUnreadRoomJob`. Grail enqueues in the message transaction and commits each broadcast batch with its job acknowledgement. A [typed reference](../../job/README.md#job-arguments-and-record-references) reloads the message before every page. A [continuation](../../job/README.md#resumable-jobs) stores the last membership ID separately from the message key and resumes the same job. Existing queued pages still accept After as the starting position. Deleting the message before execution produces a discard event. The socket checks the original membership again before delivery. The browser compares timestamps across the read and unread streams. [The browser test](testdata/live.mjs) uses a second tab to clear a badge and replays a delayed notice. Direct conversation reordering and the full upstream system suite remain open.
 
+## Reconnecting to a busy room
+
+Upstream Campfire's `refresh_room_controller.js` submits the last update time and the IDs on screen. `Rooms::RefreshesController` sends changes and flags an incomplete page for the paginator. Grail uses [bounded server-rendered windows](web/assets/messages.js). A reader following live messages gets the latest 40. A reader scrolled back gets a window around the first visible message, with at most 40 neighbors on each side. If that message has disappeared, the permalink falls back to the live tail. The Latest messages link on an automatically anchored page returns to live updates without replacing the composer.
+
+[The Chrome scenario](testdata/live.mjs) disconnects both transports across more than a page of updates and checks scroll position, edits, deletion, an unsent draft and a subsequent live delivery. [The database test](web/history_test.go) checks equal timestamps and membership filtering. With a local PostgreSQL test URL, run `go test ./examples/campfire/web -run '^$' -bench BenchmarkRoomHistory -benchmem` from the repository root. One visit check makes one query. The latest window uses two queries and the anchored window uses four, including creator loading. These counts exclude navigation, session setup, templates and network fan-out. The reads use separate statements and can observe concurrent changes.
+
 ## Association write permissions
 
 [Campfire's compile-time checks](campfire_test.go) require both membership paths to stay read-only so the generated paths cannot bypass room authorization. [SQLite inventory](../sqlite/associations_test.go) permits placement writes only from the product side. Both apps check generated code against the migrated catalog.
 
 ## Next slices, in dependency order
 
-1. **Live collaboration.** Measure authorization and refresh costs for busy rooms and test reconnects over long histories.
+1. **Live collaboration.** Measure concurrent fan-out across viewers. Cover deleted anchors in Chrome and compare offline composer behavior with the upstream reconnecting system tests.
 2. **Media and notifications.** Add video posters, voice notes, mentions, boosts, device subscriptions and delivery retries. Keep real outbound delivery disabled in tests.
 3. **Search and integrations.** Compare stemming and mixed-language tokenization on larger histories. Separate link previews, bots and webhooks from ordinary browser requests.
 4. **Imports and operational parity.** Translate Slack and Discord into shared historical writes. Enforce unique origin keys and safe retries across workers. Revisit caching, PWA behavior and deployment only after correctness comparisons.

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"mime"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -101,28 +102,21 @@ func (p *page) loadMessages(r *http.Request, db record.DB) error {
 
 func (p *page) loadAnchored(r *http.Request, db record.DB, raw string) (bool, error) {
 	anchor, _ := strconv.ParseInt(raw, 10, 64)
-	message, err := p.Viewer.MessageIn(r.Context(), db, p.Room.ID, anchor)
+	messages, err := p.Viewer.MessagesAround(r.Context(), db, p.Room.ID, anchor)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	before, err := p.Viewer.MessagesPage(r.Context(), db, p.Room.ID, chat.Cursor{Before: anchor})
-	if err != nil {
-		return false, err
-	}
-	after, err := p.Viewer.MessagesPage(r.Context(), db, p.Room.ID, chat.Cursor{After: anchor})
-	if err != nil {
-		return false, err
-	}
-	p.Messages = append(append(before, message), after...)
+	p.Messages = messages
 	p.Anchor = anchor
-	if len(before) == chat.PageSize {
-		p.Older = before[0].ID
+	index := slices.IndexFunc(messages, func(m chat.Message) bool { return m.ID == anchor })
+	if index == chat.PageSize {
+		p.Older = messages[0].ID
 	}
-	if len(after) == chat.PageSize {
-		p.Newer = after[len(after)-1].ID
+	if len(messages)-index-1 == chat.PageSize {
+		p.Newer = messages[len(messages)-1].ID
 	}
 	return true, nil
 }

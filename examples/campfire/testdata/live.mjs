@@ -111,6 +111,39 @@ try {
   const current = await bea.locator("#message-20").evaluate(node => node.getBoundingClientRect().top)
   assert.ok(Math.abs(offset - current) < 2, "scroll jumped from " + offset + " to " + current)
   assert.deepEqual(loads, [])
+  // Disconnect both transports while Bea is reading history. The old
+  // viewport and the new tail will have no messages in common.
+  await bea.context().setOffline(true)
+  await bea.evaluate(() => {
+    window.oldTimeline = document.querySelector("#timeline")
+    window.roomSocket.close()
+  })
+  await change("PATCH", "/20", "Edited while away")
+  await change("DELETE", "/18", "")
+  for (let id = 44; id <= 88; id++) await change("POST", "", "Row " + id)
+  await bea.context().setOffline(false)
+  await bea.waitForFunction(() => window.readyCount > 2 && !running &&
+    window.oldTimeline !== document.querySelector("#timeline"))
+  const resumed = await bea.evaluate(() => {
+    const article = document.querySelector("#message-20")
+    return [article?.getBoundingClientRect().top, article?.innerText]
+  })
+  assert.ok(Math.abs(current - resumed[0]) < 2, "lost reading position " + JSON.stringify(resumed))
+  assert.match(resumed[1], /Edited while away/)
+  assert.equal(await bea.locator("#message-18").count(), 0)
+  assert.equal(await bea.locator(".compose .editable").innerText(), "unsent draft")
+  await bea.evaluate(() => { window.oldTimeline = document.querySelector("#timeline") })
+  await change("POST", "", "Still reading")
+  await bea.waitForFunction(() => !running && window.oldTimeline !== document.querySelector("#timeline"))
+  assert.equal(await bea.locator("#message-89").count(), 0)
+  assert.ok(Math.abs(current - await bea.locator("#message-20").evaluate(node => node.getBoundingClientRect().top)) < 2)
+  await bea.getByText("Latest messages", {exact: true}).click()
+  await bea.locator("#message-89").waitFor()
+  assert.deepEqual(await bea.locator("#timeline article").evaluateAll(rows => rows.map(row => row.id)),
+    Array.from({length: 40}, (_, i) => "message-" + (50 + i)))
+  assert.equal(await bea.locator(".compose .editable").innerText(), "unsent draft")
+  await change("POST", "", "Live again")
+  await bea.locator("#message-90").waitFor()
   // Move Bea away from the first room, then let the background worker
   // deliver an unread notice and a second tab acknowledge it.
   await bea.goto(base + "/rooms/opens/new")

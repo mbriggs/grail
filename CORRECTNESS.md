@@ -54,6 +54,7 @@ failures the model omits.
 | Contended admission allows independent jobs to proceed | [48 lock schedules and same-key callbacks](job/admission_history_test.go), [upgrade and downgrade with pending work](job/admission_test.go) | [Generic plan checks](job/dispatch_plan_test.go) use a fixed backlog. Sustained fairness remains open. |
 | Maintenance respects cache bounds and cancellation | [Virtual-time SQLite maintenance](cache/sqlite_test.go) checks initial and periodic sweeps. [Lifetime tests](cache/lifetime_test.go) verify FIFO age across both stores and far-future PostgreSQL expiration. | Crashes during eviction |
 | Subscribers share delivery and can cancel | [Shared polling](cable/shared_test.go) | Network partitions and revocation races |
+| A reconnect preserves reading position across a gap longer than a page | [Chrome](examples/campfire/testdata/live.mjs) disconnects both transports during an edit, deletion and 45 posts. [PostgreSQL](examples/campfire/web/history_test.go) checks window contents and query counts across 4,001 equal timestamps. | Chrome requires GRAIL_PLAYWRIGHT. A missing anchor falls back to the latest page. The query counts cover the message window, excluding navigation and session setup. |
 | Resource declarations select the intended action | [26 requests](web/routes_test.go) cover singleton, nested, scoped and overlapping routes. The live comparison checks the same requests against Rails Journey. | Arbitrary declaration order, optional formats and route constraints |
 | A failed room form preserves the draft without changing permissions | [Submission tests](examples/campfire/room_form_test.go) parse returned controls and check persisted room state. | Other forms and concurrent changes to eligible members |
 | Only committed visibility changes invalidate a member’s sidebar | [Involvement tests](examples/campfire/involvement_test.go) cover 20 transitions, rollback and two concurrent writers. A subsequent PostgreSQL notification bounds each observation. | Disconnected clients and notification delivery outside the sidebar |
@@ -62,7 +63,7 @@ failures the model omits.
 ## Running the checks
 
 Run `bin/verify` from a checkout. It runs 54 required tests across nine
-packages with the race detector and shuffled test order. Full mode adds three
+packages with the race detector and shuffled test order. Full mode adds four
 required Campfire checks, including 20 notification transitions, before the
 repository-wide suites. It checks the
 number of passing cases in each generated suite. A skip, a missing test
