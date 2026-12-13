@@ -10,6 +10,36 @@ if (latest && conversation.dataset.stream) {
   const editor = field.hidden ? plain : field
   let sending = Promise.resolve()
 
+  // A tab may be shared across logins. Keep only text for this login
+  // and room, never serialized markup, upload data or form credentials.
+  const prefix = "campfire:draft:"
+  const scope = prefix + composer.dataset.draftScope + ":"
+  const key = scope + document.querySelector("#typing").dataset.room
+
+  function saveDraft() {
+    try {
+      const text = field.hidden ? plain.value : field.innerText
+      if (text.trim()) sessionStorage.setItem(key, text)
+      else sessionStorage.removeItem(key)
+    } catch {
+      // Storage can be disabled or full. Editing and sending still work.
+    }
+  }
+
+  try {
+    for (const name of Object.keys(sessionStorage)) {
+      if (name.startsWith(prefix) && !name.startsWith(scope)) sessionStorage.removeItem(name)
+    }
+    const draft = sessionStorage.getItem(key)
+    if (draft && !field.textContent && !plain.value) {
+      if (field.hidden) plain.value = draft
+      else field.innerText = draft
+    }
+  } catch {
+    // Browsers can deny access even to the sessionStorage getter.
+  }
+  editor.addEventListener("input", saveDraft)
+
   function warn(message) {
     alert.textContent = message
     alert.hidden = false
@@ -30,6 +60,7 @@ if (latest && conversation.dataset.stream) {
     const nodes = Array.from(field.childNodes)
     field.replaceChildren()
     plain.value = upload.value = ""
+    saveDraft()
     editor.focus()
 
     function fail(message) {
@@ -52,6 +83,7 @@ if (latest && conversation.dataset.stream) {
         }
         field.replaceChildren(...nodes)
         plain.value = text
+        saveDraft()
         alert.hidden = true
         card.remove()
         editor.focus()

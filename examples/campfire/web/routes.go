@@ -195,6 +195,7 @@ type page struct {
 	RoomForm    web.Form[chat.Room]
 	Recent      []chat.Search
 	Stream      string
+	DraftScope  string
 	conversation
 	Token, Alert, Email, Name              string
 	Room                                   chat.Room

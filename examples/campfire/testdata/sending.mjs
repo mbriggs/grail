@@ -9,13 +9,26 @@ try {
   const outbox = page.locator("#outbox article")
   const messages = "**/rooms/1/messages"
   const text = "sed 's/a/$&/' and echo $'b' and $$ and $\x60 and $messageTimestamp$ <strong>literal</strong>"
+  await editor.fill(text)
+  await page.reload()
+  await page.waitForFunction(() => window.signedRoom && !running)
+  assert.equal(await editor.innerText(), text)
+  assert.equal(await editor.locator("strong").count(), 0)
+  await page.goto(base + "/rooms/opens/new")
+  await page.getByLabel("Room name").fill("Elsewhere")
+  await page.getByText("Create room", {exact: true}).click()
+  await page.waitForFunction(() => window.signedRoom && !running)
+  assert.equal(await editor.innerText(), "")
+  await editor.fill("Other room")
+  await page.goto(base + "/rooms/1")
+  await page.waitForFunction(() => window.signedRoom && !running)
+  assert.equal(await editor.innerText(), text)
   const hold = Promise.withResolvers()
   let posts = 0
   await page.route(messages, async route => {
     if (++posts === 1) await hold.promise
     await route.continue()
   })
-  await editor.fill(text)
   await submit.click()
   await outbox.waitFor()
   assert.equal(await outbox.locator("strong").innerText(), author)
@@ -32,6 +45,9 @@ try {
   assert.equal(await editor.innerText(), "Still writing")
   assert.equal(posts, 2)
   await page.unroute(messages)
+  await page.reload()
+  await page.waitForFunction(() => window.signedRoom && !running)
+  assert.equal(await editor.innerText(), "Still writing")
 
   // The response can be lost after the database commits.
   await page.route(messages, async route => {
@@ -44,6 +60,9 @@ try {
   await outbox.getByText(/Check the room/).waitFor()
   assert.equal(await outbox.locator("p").textContent(), "Still writing")
   await outbox.getByText("Dismiss").click()
+  await page.reload()
+  await page.waitForFunction(() => window.signedRoom && !running)
+  assert.equal(await editor.innerText(), "")
 
   await page.route(messages, route => route.fulfill({status: 422, body: "Invalid file"}), {times: 1})
   await editor.fill(text)
@@ -65,6 +84,23 @@ try {
   await outbox.getByText(/room is unavailable/).waitFor()
   assert.equal(await outbox.locator("p").textContent(), text)
   assert.equal(await page.locator(".compose").evaluate(form => form.inert), true)
+  await page.reload()
+  await editor.fill("Private to this login")
+  await page.getByText("Sign out", {exact: true}).click()
+  await page.fill('[name="email_address"]', "author@example.org")
+  await page.fill('[name="password"]', "secret123456")
+  await page.click("button.submit")
+  await page.waitForFunction(() => window.signedRoom && !running)
+  assert.equal(await editor.innerText(), "")
+  assert.equal(await page.evaluate(() => Object.values(sessionStorage).includes("Private to this login")), false)
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "sessionStorage", {get() { throw Error("storage blocked") }})
+  })
+  await page.goto(base + "/rooms/1")
+  await page.waitForFunction(() => window.signedRoom && !running)
+  await editor.fill("Storage is optional")
+  await submit.click()
+  await page.locator("#timeline").getByText("Storage is optional", {exact: true}).waitFor()
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

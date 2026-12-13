@@ -157,6 +157,8 @@ Compare upstream `composer_controller.js` and `test/system/sending_messages_test
 
 [Chrome](testdata/sending.mjs) holds a POST open, sends another, checks literal text and ordering, and drops an acknowledgement after a real commit. A failed submission stays available for manual recovery. Restore requires an empty editor. Check the timeline before retrying because the original request may have committed. A 404 disables the composer. Pending cards are separate from the timeline and may briefly coexist with a confirmed broadcast until the POST returns.
 
+Upstream saves drafts by room in local storage. On signed live timelines Grail saves only the unsent plain text in tab session storage, scoped by login and room. Opening a live timeline under a different login clears older scopes in that tab. Reloading loses rich formatting, attachments and the in-memory outbox. Draft storage is optional and does not encrypt local data.
+
 ## Reconnecting to a busy room
 
 Upstream Campfire's `refresh_room_controller.js` submits the last update time and the IDs on screen. `Rooms::RefreshesController` sends changes and flags an incomplete page for the paginator. Grail uses [bounded server-rendered windows](web/assets/messages.js). A reader following live messages gets the latest 40. A reader scrolled back gets a window around the first visible message, with at most 40 neighbors on each side. If that message has disappeared, the permalink falls back to the live tail. The Latest messages link on an automatically anchored page returns to live updates without replacing the composer.
@@ -175,7 +177,7 @@ A tab returning after more than a minute refreshes its window, matching upstream
 
 ## Next slices, in dependency order
 
-1. **Live collaboration.** Compare draft restoration across reloads with the upstream composer.
+1. **Live collaboration.** Check overlapping send timeouts and pending-message reconciliation against upstream client IDs.
 2. **Media and notifications.** Add video posters, voice notes, mentions, boosts, device subscriptions and delivery retries. Keep real outbound delivery disabled in tests.
 3. **Search and integrations.** Compare stemming and mixed-language tokenization on larger histories. Separate link previews, bots and webhooks from ordinary browser requests.
 4. **Imports and operational parity.** Translate Slack and Discord into shared historical writes. Enforce unique origin keys and safe retries across workers. Revisit caching, PWA behavior and deployment only after correctness comparisons.

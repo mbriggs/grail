@@ -1,7 +1,9 @@
 package web
 
 import (
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -112,6 +114,7 @@ func (a *app) showRooms(w http.ResponseWriter, r *http.Request, s chat.Session, 
 			return
 		}
 	}
+	p.DraftScope = fmt.Sprintf("%x", sha256.Sum256([]byte("campfire/drafts/"+s.TokenDigest)))
 	p.Viewer = *s.User
 	flags, err := chat.Memberships.Where(chat.Memberships.UserID.Eq(s.UserID),
 		chat.Memberships.UnreadAt.IsNotNull().Or(chat.Memberships.Involvement.Eq("invisible"))).All(r.Context(), a.db)
