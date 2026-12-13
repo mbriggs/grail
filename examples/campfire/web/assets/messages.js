@@ -186,7 +186,20 @@ const timeline = document.querySelector("#timeline")
 if (latest) timeline.scrollTop = timeline.scrollHeight
 else document.querySelector(".anchor")?.scrollIntoView({block:"center"})
 conversation.addEventListener("scrollend", () => read().catch(() => setTimeout(refresh, 3000)), true)
-document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh() })
+// A hidden tab defers incoming changes. On a brief, quiet tab switch
+// only acknowledge what is visible. Long absences may have missed frames.
+let hiddenAt = document.hidden ? Date.now() : null
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    hiddenAt ??= Date.now()
+    return
+  }
+  const stale = hiddenAt !== null && Date.now() - hiddenAt > 60000
+  hiddenAt = null
+  if (pending || stale) refresh()
+  else read().catch(() => setTimeout(refresh, 3000))
+})
+
 // Failed reconnect attempts share one grace period. Either transport can
 // restore room updates, even when a proxy permanently blocks WebSockets.
 let offlineTimer
@@ -196,6 +209,20 @@ function disconnected() {
     composer.inert = true
     document.querySelector("#offline").hidden = false
   }, 5000)
+}
+
+// A permanent disconnect also covers sign-out from another tab. Check
+// access without navigating a still-authorized page back into a new socket.
+async function stopRoom(reason) {
+  if (reason === "unauthorized") return location.replace("/session/new")
+  document.querySelector("#offline").textContent = "Disconnected. Reload to reconnect."
+  disconnected()
+  try {
+    const response = await fetch(room + "/events", {method: "HEAD", redirect: "manual"})
+    if (response.type === "opaqueredirect" || response.status === 404) location.replace("/")
+  } catch {
+    // Stay disconnected if the server is unreachable.
+  }
 }
 
 function connected() {
@@ -295,7 +322,7 @@ function connectRoom(events, delay = 1000) {
 
   socket.onmessage = event => {
     lastFrame = Date.now()
-    const {type, identifier, message, reconnect} = JSON.parse(event.data)
+    const {type, identifier, message, reconnect, reason} = JSON.parse(event.data)
     if (type === "welcome") {
       send("subscribe", updates)
       send("subscribe", reads)
@@ -310,8 +337,16 @@ function connectRoom(events, delay = 1000) {
         delay = 1000
         follow()
       }
-    } else if (type === "reject_subscription" || (type === "disconnect" && !reconnect)) {
+    } else if (type === "disconnect") {
+      if (!reconnect) {
+        leaving = true
+        events?.close()
+        stopRoom(reason)
+      }
+      socket.close()
+    } else if (type === "reject_subscription") {
       leaving = true
+      events?.close()
       location.replace("/")
     } else if (identifier === reads && message) {
       notice(message.room_id, message.at, false)

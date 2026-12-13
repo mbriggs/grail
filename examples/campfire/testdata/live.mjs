@@ -5,6 +5,10 @@ const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const browser = await chromium.launch({channel: "chrome", headless: true})
 const base = process.argv[2]
 const errors = []
+async function disconnect(path) {
+  const response = await fetch(process.argv[3] + path, {method: "POST"})
+  assert.equal(response.status, 204, await response.text())
+}
 
 async function signup(name, url) {
   const page = await (await browser.newContext()).newPage()
@@ -51,8 +55,8 @@ try {
   assert.equal(await ada.textContent("#typing"), "")
   await editor.fill("")
   await bea.waitForFunction(() => document.querySelector("#typing").textContent === "")
-  await bea.evaluate(() => window.roomSocket.close())
-  await bea.waitForFunction(() => window.readyCount === 2)
+  await disconnect("/restart")
+  await bea.waitForFunction(() => window.readyCount === 2, null, {timeout: 4000})
   await ada.evaluate(() => { window.originalComposer = document.querySelector(".compose") })
   await editor.fill("Hello again!")
   await bea.waitForFunction(() => document.querySelector("#typing").textContent === "Ada is typing…")
@@ -180,6 +184,38 @@ try {
   assert.equal(await bea.locator(".compose .editable").innerText(), "unsent draft")
   await change("POST", "", "Live again")
   await bea.locator("#message-90").waitFor()
+  // Headless Chrome keeps background pages visible. Advance only the
+  // hidden timestamp, leaving WebSocket heartbeat timers on real time.
+  async function hideFor(ms) {
+    await bea.waitForFunction(() => !running)
+    await bea.evaluate(ms => {
+      window.oldTimeline = document.querySelector("#timeline")
+      Object.defineProperty(document, "hidden", {configurable: true, value: true})
+      const now = Date.now
+      const start = now() - ms
+      Date.now = () => start
+      try { document.dispatchEvent(new Event("visibilitychange")) }
+      finally { Date.now = now }
+    }, ms)
+  }
+  async function show() {
+    return bea.evaluate(() => {
+      delete document.hidden
+      document.dispatchEvent(new Event("visibilitychange"))
+      return running
+    })
+  }
+  await hideFor(1000)
+  assert.equal(await show(), false)
+  await hideFor(61000)
+  assert.equal(await show(), true)
+  await bea.waitForFunction(() => !running && window.oldTimeline !== document.querySelector("#timeline"))
+  await hideFor(1000)
+  await change("PATCH", "/90", "Updated while hidden")
+  await bea.waitForFunction(() => pending && !running)
+  assert.equal(await show(), true)
+  await bea.locator("#message-90").getByText("Updated while hidden").waitFor()
+  assert.equal(await bea.locator(".compose .editable").innerText(), "unsent draft")
   // Move Bea away from the first room, then let the background worker
   // deliver an unread notice and a second tab acknowledge it.
   await bea.goto(base + "/rooms/opens/new")
@@ -227,6 +263,26 @@ try {
     assert.equal(await ada.locator(link).count(), 1)
     assert.equal(await bea.locator(".compose .editable").innerText(), "keep this draft")
   }
+  // A valid session can receive a permanent disconnect. Navigating to
+  // the room again would create a fresh socket behind the user's back.
+  await bea.evaluate(() => { window.finalSocket = window.roomSocket })
+  const attempts = []
+  bea.on("websocket", socket => attempts.push(socket.url()))
+  bea.on("request", request => {
+    if (request.resourceType() === "eventsource") attempts.push(request.url())
+  })
+  await disconnect("/stop")
+  await bea.waitForFunction(() => window.finalSocket?.readyState === WebSocket.CLOSED)
+  await bea.locator("#offline").waitFor()
+  assert.match(await bea.locator("#offline").innerText(), /Reload to reconnect/)
+  assert.deepEqual(attempts, [])
+  assert.equal(await bea.locator(".compose .editable").innerText(), "keep this draft")
+  // The same remote command after revoking the session must evict the
+  // room even from a hidden tab.
+  const logout = await ada.context().newPage()
+  await logout.goto(base + "/rooms/1")
+  await logout.getByText("Sign out", {exact: true}).click()
+  await ada.waitForURL(base + "/session/new")
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

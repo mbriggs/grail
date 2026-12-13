@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -330,7 +331,22 @@ func TestLiveBrowsers(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- worker.Run(ctx) }()
 	defer func() { cancel(); check(t, <-done) }()
-	if output, err := exec.CommandContext(ctx, "node", "testdata/live.mjs", url).CombinedOutput(); err != nil {
+	// Drive the retained control stream without exposing a control endpoint
+	// in the application or invalidating the browser's session.
+	control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		session, err := chat.Sessions.Where(chat.Sessions.UserID.Eq(2)).First(r.Context(), db)
+		if err == nil {
+			id := actioncable.RemoteID(fmt.Sprintf("campfire/session/%d", session.ID))
+			err = id.Disconnect(r.Context(), cable.Postgres{DB: db}, r.URL.Path == "/restart")
+		}
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer control.Close()
+	if output, err := exec.CommandContext(ctx, "node", "testdata/live.mjs", url, control.URL).CombinedOutput(); err != nil {
 		t.Fatalf("live browsers: %v\n%s", err, output)
 	}
 }
