@@ -18,8 +18,9 @@ import (
 // D2 experiment for exact-match forms. A transport supplies only the
 // requested values. The result never stores the request or its raw values.
 type formParams struct {
-	read    func(string) []string
-	display func(name, kind, value string)
+	read     func(string) []string
+	display  func(name, kind, value string)
+	supplied func(string)
 }
 
 func scopedParams(form url.Values, scope string) formParams {
@@ -51,6 +52,7 @@ func bindOnly[T formRow[T]](row T, form url.Values, fields ...model.Attribute[T]
 }
 
 type permittedParams[T any] struct {
+	row      T
 	fields   []model.Attribute[T]
 	messages map[string]string
 	values   record.Row[T]
@@ -60,7 +62,7 @@ type permittedParams[T any] struct {
 func cast[T interface {
 	castFormField(*permittedParams[T], model.Attribute[T], formParams)
 }](old T, params formParams, fields ...model.Attribute[T]) permittedParams[T] {
-	input := permittedParams[T]{fields: slices.Clone(fields)}
+	input := permittedParams[T]{row: old, fields: slices.Clone(fields)}
 	seen := make(map[string]bool, len(fields))
 	for _, field := range fields {
 		name := field.FieldName(nil)
@@ -72,6 +74,7 @@ func cast[T interface {
 		old.castFormField(&input, field, params)
 	}
 	if input.issues.Len() > 0 {
+		input.row = old
 		input.values = nil
 	}
 	return input
@@ -82,19 +85,24 @@ type formColumn[T, V any] interface {
 	record.Writable[T, V]
 }
 
-func castValue[T, V any](input *permittedParams[T], col formColumn[T, V], before V, params formParams, kind string, parse func(string) (V, error), format func(V) string) {
+func castValue[T, V any](input *permittedParams[T], col formColumn[T, V], dst *V, params formParams, kind string, parse func(string) (V, error), format func(V) string) {
 	name := col.FieldName(nil)
 	raw := params.read(name)
 	if params.display != nil {
-		value := format(before)
+		value := format(*dst)
 		if len(raw) > 0 {
 			value = raw[0]
 		}
 		params.display(name, kind, value)
 	}
 	parsed := formField(raw, parse)
-	value := checkField(&input.issues, col, before, parsed)
+	value := checkField(&input.issues, col, *dst, parsed)
 	if value.state != present {
+		return
+	}
+	*dst = value.value
+	if params.supplied != nil {
+		params.supplied(name)
 		return
 	}
 	input.values = append(input.values, col.Set(value.value))
@@ -111,9 +119,9 @@ func parseStock(s string) (int32, error) {
 func (p Product) castFormField(input *permittedParams[Product], field model.Attribute[Product], params formParams) {
 	switch field {
 	case Products.Name:
-		castValue(input, Products.Name, p.Name, params, "text", parseName, func(s string) string { return s })
+		castValue(input, Products.Name, &input.row.Name, params, "text", parseName, func(s string) string { return s })
 	case Products.InventoryCount:
-		castValue(input, Products.InventoryCount, p.InventoryCount, params, "integer", parseStock, func(n int32) string { return strconv.FormatInt(int64(n), 10) })
+		castValue(input, Products.InventoryCount, &input.row.InventoryCount, params, "integer", parseStock, func(n int32) string { return strconv.FormatInt(int64(n), 10) })
 	default:
 		input.issues.AddCode(field, "unsupported", "Field cannot be submitted.")
 	}

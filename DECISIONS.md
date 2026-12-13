@@ -99,13 +99,23 @@ The controller selects fields and the view controls presentation. Proposed
 syntax for Stockroom follows.
 
 ```go
-func productForm() web.Definition[inventory.Product] {
-    p := inventory.Products
-    return web.FormFor(p.Name, p.InventoryCount)
-}
+var productParams = params.Permit(inventory.Products.Name, inventory.Products.InventoryCount)
 
-input, err := productForm().Expect(r.PostForm)
+// Create, after parsing the request
+product, err := productParams.Expect(r.PostForm)
+if err != nil {
+    return err
+}
+saved, err := products.Save(ctx, db, product)
 ```
+
+Prefer a permitted field list that returns an ordinary record. A view can
+consume the same list with `web.FormFor(productParams)`. Having the controller
+define `web.FormFor(...)` directly would tie non-HTML callers to the renderer.
+The [Stockroom trial](PERSISTENCE.md#permitted-input-on-a-record) also tests
+`productParams.Apply(product, r.PostForm, submittedVersion)`. Prefer keeping
+that last check in the versioned edit operation so simple input needs no
+knowledge of locking. The conditional write still checks the loaded revision.
 
 An alternative is an inline allowlist at each endpoint. It avoids a named
 definition but duplicates the field list in the view. Prefer sharing the

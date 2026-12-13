@@ -683,6 +683,58 @@ Adding the optional display callback raised the binding-only benchmark to
 template execution. Keep the named selection private while comparing that
 cost with a transport-independent field list and a separate renderer.
 
+### Permitted input on a record
+
+The [Stockroom trial](examples/store/inventory/revision_input_test.go) uses
+a hand-written stand-in for a generated revision. It reuses the view trial's
+selection and decoder. The controller could share a field list with the view
+and skip constructing a form for a JSON endpoint. Only form input was tested.
+
+The same product can have a stock-only editor. This proposed operation takes
+the version from the form the user saw, even when the handler just loaded
+the product. Stockroom's save also owns restock notifications.
+
+```go
+var stockParams = params.Permit(inventory.Products.InventoryCount)
+
+func editStock(ctx context.Context, db record.Database, product inventory.Product,
+    submittedVersion int64, values url.Values) (inventory.Product, error) {
+    if product.LockVersion != submittedVersion {
+        return inventory.Product{}, record.ErrStale
+    }
+    edited, err := stockParams.Apply(product, values)
+    if err != nil {
+        return inventory.Product{}, err
+    }
+    return inventory.SaveProductEdit(ctx, db, edited)
+}
+```
+
+The prototype puts the first check inside Apply. Moving it out as shown
+keeps casting independent of the database. A second check during save
+catches writes between load and save, including stale unchanged proposals.
+Neither the ID nor the version is assignable through this selection.
+
+Seven live [Rails expect](../rails/actionpack/lib/action_controller/metal/strong_parameters.rb)
+cases agree on filtered scalar fields and whether the root survives filtering.
+Rails leaves strings intact. Grail parses the permitted count as an integer
+and rejects malformed or repeated scalars. A failed cast publishes no partial
+edit. The view can redisplay the raw submission separately.
+
+On PostgreSQL, omitting stock and submitting zero both produce a Go count
+of zero before insert. With a computed default of abs(-7), the saved counts
+must be 7 and 0 respectively. One presence bit for this field on the draft
+preserves that distinction. The returned row needs only its revision.
+
+On an Apple M5 Pro, casting two fields and computing assignments took 246 ns,
+442 bytes and 10 allocations per edit. The earlier column list path took
+306 ns, 560 bytes and 12 allocations. The hand-written operation took 96 ns,
+200 bytes and 7 allocations with different validation rules. These single
+runs exclude rendering, database work and loading a revision. Casting issues
+no SQL. The trial uses existing create and transactional edit paths. It
+changes no production or generated code. Compile cost and application line
+savings remain unmeasured until a generated version replaces the stand-in.
+
 ### Defaults and explicit null
 
 The [second private experiment](examples/store/inventory/defaults_experiment_test.go)
