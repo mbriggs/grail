@@ -57,36 +57,37 @@ uses an application-defined method for the default. A named form definition
 would keep permissions off the model and allow several defaults per model.
 Inferring all writable columns would silently expand access on regeneration.
 
-**Validation is still open.** The next choice is where Stockroom declares
-that a name is required and stock cannot be negative. The following sketches
-are alternatives for the same edit operation.
+**Validation is still open.** The controller selects the permitted request
+shape. The view owns presentation. Stockroom already enforces nonblank
+names and nonnegative stock in SQL. Generate constraint metadata so ordinary
+writes can report these violations without handwritten validators. Prefer a
+field issue for an unambiguous editable column and a form issue for a
+multi-column rule. Preserve unexpected errors and their database causes.
+
+Proposal for the ordinary case and an operation with additional rules
 
 ```go
-func EditProduct() change.Definition[Product] {
-    p := Products
-    return change.For(p.Name, p.InventoryCount).
-        Require(p.Name).
-        Check(change.Minimum(p.InventoryCount, 0))
+func productForm() web.Definition[inventory.Product] {
+    p := inventory.Products
+    return web.FormFor(p.Name, p.InventoryCount)
 }
 
-form := web.Bind(r, product, inventory.EditProduct())
-cs := inventory.EditProduct().Cast(product, params)
-```
+cs := productForm().Bind(product, r.PostForm)
+saved, err := inventory.Products.Update(ctx, db, cs)
 
-An operation definition can supply form hints and let imports run the same
-rules. A plain function makes conditional validation easy to follow.
-
-```go
-func EditProduct(cs change.Set[Product]) change.Set[Product] {
-    cs.Require(Products.Name)
-    change.Minimum(&cs, Products.InventoryCount, 0)
-    return cs
+func Restock(cs change.Set[Product]) change.Set[Product] {
+    return change.Require(cs, Products.InventoryCount)
 }
 ```
 
-Try the definition for matching forms if it can reuse the same field
-selection and checked result as the function. Avoid a second list of
-permitted fields in the view. Keep domain rules usable without HTTP.
+The scaffold writes the selection once. No operation function is needed
+until the operation adds behavior. Decide whether Require tests the resulting
+value or the presence of input before adopting this example. Zero stock
+is a value. An omitted count on insert should retain its database default.
+
+Prefer functions that transform the changeset over a second builder for
+rules. This keeps validation reusable from imports and jobs. It gives the
+view less information about conditional rules before submission.
 Check omitted fields, malformed stock, zero stock and blank names against
 the [existing Stockroom cases](PERSISTENCE.md#stockroom-experiment).
 
