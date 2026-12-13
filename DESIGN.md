@@ -54,6 +54,16 @@ The test of the design is what happens after the generator exits. A developer ad
 
 This one interaction exercises routing, naming, binding, validation, rendering, persistence and tests. It also exposes why a router and an ORM alone cannot deliver the experience.
 
+## Resources and controllers
+
+**Group routes by the capability they expose. Group handlers by the request preparation they share.** A controller is a family of endpoints with similar inputs, authentication, lookups or response handling. It can be a few functions in one file or methods on a Go type. A resource can draw handlers from several controllers, and a controller can serve several resources.
+
+Grail owns the [HTTP conventions](web/README.md#resource-routes). The application chooses the actions, prepares typed inputs and decides how to respond. A singular resource can express an operation like regenerating the account join code with `POST /account/join_code`. It needs only a create handler. The seven-action [Store controller](examples/store/web/products.go) is one useful arrangement for a product form.
+
+In [Campfire](examples/campfire/web/messages.go), listing and posting messages share a signed-in user and a room ID. Editing a message and downloading its [attachment](examples/campfire/web/files.go) also need a message ID. The application composes those two request shapes. Parsing an ID establishes which row the caller requested. The [domain write](examples/campfire/chat/message.go) checks membership and permissions inside the transaction.
+
+Keep request preparation in the application until independent callers repeat the same work with the same failure behavior. Before extracting a helper into Grail, show how each caller handles a missing record, a forbidden operation and invalid input. If the responses differ, share only the part that behaves alike.
+
 ## Where the conventions live
 
 | Rails feature | Proposed Go design | Check |

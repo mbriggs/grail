@@ -14,7 +14,7 @@ Check the configuration error before serving requests. For an app without sessio
 
 ## Resource routes
 
-A resource groups HTTP operations at a path. A controller groups handlers that share request preparation. The handlers in one resource can come from different controllers.
+A resource groups HTTP operations at a path. A controller groups handlers that share request preparation. The handlers in one resource can come from different controllers. Keep typed request preparation in the application. See [Resources and controllers](../DESIGN.md#resources-and-controllers) for the extraction rule and a Campfire example.
 
 ```go
 routes := web.NewRoutes(mux)
