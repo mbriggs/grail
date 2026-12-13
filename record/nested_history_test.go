@@ -155,6 +155,35 @@ type orderForm struct {
 	lines []editLine
 }
 
+const resetOrders = `DELETE FROM lines; DELETE FROM orders;
+ INSERT INTO orders VALUES(1,5,0),(2,4,0);
+ INSERT INTO lines VALUES(1,1,2,10),(2,1,3,20),(3,2,4,10);`
+
+// Interleave after the version read and before the conditional parent
+// update. All lines have already been read, so an intervening reassignment
+// can only be detected by the write itself.
+func (e orderEditor[D]) editDuringTransfer(ctx context.Context, transfer func()) error {
+	return e.saveWithin(ctx, 1, 0, editLines([]lineInput{{1, 8}}, nil), func(line editLine) bool {
+		if line.ID == 1 {
+			transfer()
+		}
+		return line.Assignee == 10
+	})
+}
+
+func (e orderEditor[D]) checkTransfer(t *testing.T, db D, expected editLine, total int64) {
+	t.Helper()
+	ctx := t.Context()
+	order, err := e.orders.Find(ctx, db, 1)
+	if err != nil || order != (editOrder{1, total, 1}) {
+		t.Fatalf("order after competing writes: %+v %v", order, err)
+	}
+	line, err := e.lines.Find(ctx, db, 1, 1)
+	if err != nil || line != expected {
+		t.Fatalf("line after competing writes: %+v %v, want %+v", line, err, expected)
+	}
+}
+
 func TestNestedHistories(t *testing.T) {
 	ctx := t.Context()
 	const ddl = `CREATE TABLE orders(id INTEGER PRIMARY KEY,total INTEGER NOT NULL,lock_version INTEGER NOT NULL);
@@ -183,11 +212,42 @@ func TestNestedHistories(t *testing.T) {
 				return record.TransactionFunc(ctx, db, func(tx pgx.Tx) error { return f(tx) })
 			},
 		}
+		t.Run("transfer", func(t *testing.T) {
+			if _, err := db.Exec(t.Context(), resetOrders); err != nil {
+				t.Fatal(err)
+			}
+			// Commit both changes on a separate session while the editor holds
+			// its snapshot of the line. One statement keeps the transfer atomic.
+			config := db.Config().ConnConfig
+			config.RuntimeParams["lock_timeout"] = "2s"
+			other, err := pgx.ConnectConfig(t.Context(), config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer other.Close(ctx)
+			err = e.editDuringTransfer(t.Context(), func() {
+				var actor int64
+				err := other.QueryRow(t.Context(), `WITH won AS (
+      UPDATE orders SET lock_version=lock_version+1
+      WHERE id=1 AND lock_version=0 RETURNING id
+     )
+     UPDATE lines SET assignee=20 FROM won
+     WHERE lines.order_id=won.id AND lines.id=1 RETURNING assignee`).Scan(&actor)
+				if err != nil || actor != 20 {
+					t.Fatalf("reassign: %d %v", actor, err)
+				}
+			})
+			if !errors.Is(err, record.ErrStale) {
+				t.Fatalf("edit after reassignment: %v", err)
+			}
+			e.checkTransfer(t, db, editLine{1, 1, 2, 20}, 5)
+		})
 		edge := record.NewAssociation("order.lines", record.From[editLine]("", "lines"), []string{"order_id"}, key, attach).Where(assigned)
 		nestedHistories[record.DB](t, e, db, exec, func(forms []orderForm) error { return record.Preload(ctx, db, forms, edge) })
 	})
 	t.Run("sqlite", func(t *testing.T) {
-		db, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "orders.db")+"?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_txlock=immediate")
+		path := "file:" + filepath.Join(t.TempDir(), "orders.db") + "?_pragma=foreign_keys(1)"
+		db, err := sql.Open("sqlite", path+"&_pragma=busy_timeout(5000)&_txlock=immediate")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -212,6 +272,39 @@ func TestNestedHistories(t *testing.T) {
 				return err
 			},
 		}
+		t.Run("transfer", func(t *testing.T) {
+			if _, err := db.ExecContext(t.Context(), resetOrders); err != nil {
+				t.Fatal(err)
+			}
+			other, err := sql.Open("sqlite", path+"&_pragma=busy_timeout(0)")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer other.Close()
+			// The first statement in a reassignment must acquire the expected
+			// version before changing permissions. BEGIN IMMEDIATE holds the writer.
+			const claim = "UPDATE orders SET lock_version=lock_version+1 WHERE id=1 AND lock_version=0"
+			attempted := false
+			err = e.editDuringTransfer(t.Context(), func() {
+				attempted = true
+				_, err := other.ExecContext(t.Context(), claim)
+				var sqliteErr interface{ Code() int }
+				if !errors.As(err, &sqliteErr) || sqliteErr.Code() != 5 {
+					t.Fatalf("want SQLITE_BUSY, got %v", err)
+				}
+			})
+			if err != nil || !attempted {
+				t.Fatalf("edit during transfer: attempted=%t, %v", attempted, err)
+			}
+			result, err := other.ExecContext(t.Context(), claim)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n, err := result.RowsAffected(); err != nil || n != 0 {
+				t.Fatalf("stale reassignment claimed %d orders: %v", n, err)
+			}
+			e.checkTransfer(t, db, editLine{1, 1, 8, 10}, 11)
+		})
 		edge := sqlite.NewAssociation("order.lines", lines, []string{"order_id"}, key, attach).Where(assigned)
 		nestedHistories[sqlite.DB](t, e, db, exec, func(forms []orderForm) error { return sqlite.Preload(ctx, db, forms, edge) })
 	})
@@ -219,11 +312,7 @@ func TestNestedHistories(t *testing.T) {
 
 func nestedHistories[D any](t *testing.T, e orderEditor[D], db D, exec func(string), preload func([]orderForm) error) {
 	ctx := t.Context()
-	reset := func() {
-		exec(`DELETE FROM lines; DELETE FROM orders;
- INSERT INTO orders VALUES(1,5,0),(2,4,0);
- INSERT INTO lines VALUES(1,1,2,10),(2,1,3,20),(3,2,4,10);`)
-	}
+	reset := func() { exec(resetOrders) }
 	checkVersion := func(version int64, want [2]int64, added ...lineInput) {
 		t.Helper()
 		total := want[0] + want[1]

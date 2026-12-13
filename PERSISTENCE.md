@@ -228,6 +228,14 @@ independently of the checked version, use explicit edits and removals or
 guard the scope separately. A page of search results cannot represent the
 complete authorized set.
 
+The transfer tests intervene on another connection after the version read
+and before the conditional parent write. On PostgreSQL the transfer commits,
+so the edit must fail as stale. With SQLite WAL and immediate transactions,
+the editor already owns the write lock. The competing version claim gets
+`SQLITE_BUSY` with zero wait and affects zero rows after the editor commits.
+Both cases reload the parent total, version, child quantity and assignee.
+These schedules cover writers that claim the parent first.
+
 ## Transactions and failures
 
 Keep explicit `pgx.Tx` and `*sqlite.Tx` handles. The existing result-returning
@@ -364,7 +372,7 @@ null, invalid, unchanged and changed values. Verify invalid input cannot
 reach SQL, stale edits cannot enqueue and the original remains unchanged.
 Then test Campfire registration against profile and reset permissions,
 including rollback after token consumption and a concurrent duplicate email.
-Check concurrent changes to child permissions before
+Check through-association edits before
 committing to a nested API. Gate generated handles and query changes on
 compile measurements, real database reads and writes, and negative type
 checks. Retain CRAP alongside these checks. None of these experiments
