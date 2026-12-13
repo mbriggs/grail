@@ -47,9 +47,11 @@ func Many[T, D any](ctx context.Context, db D, q arel.Select[T], schema *batch.S
 		keys = keys[start : start+count]
 		size = len(keys)
 		// DISTINCT ON must choose representatives across all input keys.
-		if independent, err := query.ReversiblePage(); err != nil {
+		independent, err := query.ReversiblePage()
+		if err != nil {
 			return nil, err
-		} else if independent {
+		}
+		if independent {
 			budget := 8192
 			if d == arel.SQLite {
 				budget = 900

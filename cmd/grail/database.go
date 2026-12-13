@@ -97,9 +97,11 @@ func checkDrop(ctx context.Context, r migrate.Runner) error {
 		return nil
 	}
 	var stored string
-	if err := conn.QueryRow(ctx, "SELECT value FROM public.grail_metadata WHERE key='environment'").Scan(&stored); errors.Is(err, pgx.ErrNoRows) {
+	err = conn.QueryRow(ctx, "SELECT value FROM public.grail_metadata WHERE key='environment'").Scan(&stored)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return errors.New("database has no Grail environment metadata")
-	} else if err != nil {
+	}
+	if err != nil {
 		return err
 	}
 	if stored != r.Environment {
@@ -134,28 +136,40 @@ func prepare(ctx context.Context, r migrate.Runner, schema string) error {
 		return err
 	}
 	if fresh {
-		if _, err := os.Stat(schema); err == nil {
-			if err := r.Load(ctx, schema); err != nil {
-				return err
-			}
-		} else if !os.IsNotExist(err) {
+		if err := loadSchemaIfPresent(ctx, r, schema); err != nil {
 			return err
 		}
 	}
 	if err := r.Migrate(ctx); err != nil {
 		return err
 	}
-	if fresh {
-		if err := r.Initialize(ctx); err != nil {
-			return err
-		}
-		if _, err := os.Stat("db/seeds.sql"); err == nil {
-			return seed(ctx, r)
-		} else if !os.IsNotExist(err) {
-			return err
-		}
+	if !fresh {
+		return nil
 	}
-	return nil
+	if err := r.Initialize(ctx); err != nil {
+		return err
+	}
+	exists, err := fileExists("db/seeds.sql")
+	if err != nil || !exists {
+		return err
+	}
+	return seed(ctx, r)
+}
+
+func fileExists(path string) (bool, error) {
+	_, err := os.Stat(path)
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func loadSchemaIfPresent(ctx context.Context, r migrate.Runner, path string) error {
+	exists, err := fileExists(path)
+	if err != nil || !exists {
+		return err
+	}
+	return r.Load(ctx, path)
 }
 
 func seed(ctx context.Context, r migrate.Runner) error {

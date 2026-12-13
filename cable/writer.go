@@ -144,16 +144,17 @@ func (w *Writer) run() {
 			w.report(err)
 			continue
 		}
-		if trims != nil {
-			// Aim to trim twice as many expired messages as successful writes.
-			// Drop excess maintenance work if trimming falls behind.
-			budget += 2 * len(batch)
-			for budget >= w.options.TrimBatch {
-				budget -= w.options.TrimBatch
-				select {
-				case trims <- struct{}{}:
-				default:
-				}
+		if trims == nil {
+			continue
+		}
+		// Aim to trim twice as many expired messages as successful writes.
+		// Drop excess maintenance work if trimming falls behind.
+		budget += 2 * len(batch)
+		for budget >= w.options.TrimBatch {
+			budget -= w.options.TrimBatch
+			select {
+			case trims <- struct{}{}:
+			default:
 			}
 		}
 	}

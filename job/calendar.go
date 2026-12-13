@@ -112,78 +112,98 @@ func naturalCron(spec string) (string, error) {
 	if when, ok := strings.CutPrefix(spec, "at "); ok {
 		at, period, _ = strings.Cut(when, " every ")
 	} else {
-		period, at, _ = strings.Cut(strings.TrimPrefix(spec, "every "), " at ")
 		if strings.HasSuffix(spec, " at") {
 			return "", invalid
 		}
+		period, at, _ = strings.Cut(strings.TrimPrefix(spec, "every "), " at ")
+	}
+	if match := intervalPhrase.FindStringSubmatch(period); match != nil {
+		return intervalCron(match, at, invalid)
 	}
 	fields := []string{"0", "0", "*", "*", "*"}
-	if match := intervalPhrase.FindStringSubmatch(period); match != nil {
-		step := "*"
-		if n := match[1]; n != "" && n != "1" {
-			// Cron steps restart at each field boundary. Larger steps silently
-			// collapse to a single occurrence per cycle.
-			maxStep := map[string]int{"second": 60, "minute": 60, "hour": 24, "day": 31, "month": 12}
-			value, err := strconv.Atoi(n)
-			if err != nil || value > maxStep[match[2]] {
-				return "", invalid
-			}
-			step = "*/" + n
-		}
-		switch match[2] {
-		case "second", "minute":
-			if at != "" {
-				return "", invalid
-			}
-			if match[2] == "second" {
-				return step + " * * * * *", nil
-			}
-			return step + " * * * *", nil
-		case "hour":
-			fields[1] = step
-			if at != "" {
-				minute, ok := strings.CutPrefix(at, "minute ")
-				m, err := strconv.Atoi(minute)
-				if !ok || err != nil || m < 0 || m > 59 {
-					return "", invalid
-				}
-				fields[0] = strconv.Itoa(m)
-			}
-			return strings.Join(fields, " "), nil
-		case "day":
-			fields[2] = step
-		case "week":
-			if step != "*" {
-				return "", invalid
-			}
-			fields[4] = "0"
-		case "month":
-			fields[2], fields[3] = "1", step
-		case "year":
-			if step != "*" {
-				return "", invalid
-			}
-			fields[2], fields[3] = "1", "1"
-		}
-	} else if period == "weekday" || period == "weekdays" {
+	if period == "weekday" || period == "weekdays" {
 		fields[4] = "1-5"
-	} else {
-		var days []string
-		for _, name := range strings.Split(strings.TrimPrefix(period, "week on "), " and ") {
-			day := slices.Index([]string{"sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"}, name)
-			if day < 0 {
-				return "", invalid
-			}
-			days = append(days, strconv.Itoa(day))
-		}
-		fields[4] = strings.Join(days, ",")
+		return applyCronTimes(fields, at, invalid)
 	}
-	if at != "" {
-		var err error
-		fields[0], fields[1], err = cronTimes(at, invalid)
-		if err != nil {
-			return "", err
+	var days []string
+	for _, name := range strings.Split(strings.TrimPrefix(period, "week on "), " and ") {
+		day := slices.Index([]string{"sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"}, name)
+		if day < 0 {
+			return "", invalid
 		}
+		days = append(days, strconv.Itoa(day))
+	}
+	fields[4] = strings.Join(days, ",")
+	return applyCronTimes(fields, at, invalid)
+}
+
+func intervalCron(match []string, at string, invalid error) (string, error) {
+	step, err := cronStep(match[1], match[2], invalid)
+	if err != nil {
+		return "", err
+	}
+	fields := []string{"0", "0", "*", "*", "*"}
+	switch match[2] {
+	case "second", "minute":
+		if at != "" {
+			return "", invalid
+		}
+		if match[2] == "second" {
+			return step + " * * * * *", nil
+		}
+		return step + " * * * *", nil
+	case "hour":
+		fields[1] = step
+		if at == "" {
+			return strings.Join(fields, " "), nil
+		}
+		minute, ok := strings.CutPrefix(at, "minute ")
+		m, err := strconv.Atoi(minute)
+		if !ok || err != nil || m < 0 || m > 59 {
+			return "", invalid
+		}
+		fields[0] = strconv.Itoa(m)
+		return strings.Join(fields, " "), nil
+	case "day":
+		fields[2] = step
+	case "week":
+		if step != "*" {
+			return "", invalid
+		}
+		fields[4] = "0"
+	case "month":
+		fields[2], fields[3] = "1", step
+	case "year":
+		if step != "*" {
+			return "", invalid
+		}
+		fields[2], fields[3] = "1", "1"
+	}
+	return applyCronTimes(fields, at, invalid)
+}
+
+func cronStep(n, unit string, invalid error) (string, error) {
+	if n == "" || n == "1" {
+		return "*", nil
+	}
+	// Cron steps restart at each field boundary. Larger steps silently
+	// collapse to a single occurrence per cycle.
+	maxStep := map[string]int{"second": 60, "minute": 60, "hour": 24, "day": 31, "month": 12}
+	value, err := strconv.Atoi(n)
+	if err != nil || value > maxStep[unit] {
+		return "", invalid
+	}
+	return "*/" + n, nil
+}
+
+func applyCronTimes(fields []string, at string, invalid error) (string, error) {
+	if at == "" {
+		return strings.Join(fields, " "), nil
+	}
+	var err error
+	fields[0], fields[1], err = cronTimes(at, invalid)
+	if err != nil {
+		return "", err
 	}
 	return strings.Join(fields, " "), nil
 }

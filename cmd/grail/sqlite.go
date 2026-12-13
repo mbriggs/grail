@@ -20,11 +20,7 @@ func prepareSQLite(ctx context.Context, r migrate.Runner, snapshot string) error
 		return err
 	}
 	if fresh {
-		if _, err := os.Stat(snapshot); err == nil {
-			if err := r.Load(ctx, snapshot); err != nil {
-				return err
-			}
-		} else if !os.IsNotExist(err) {
+		if err := loadSchemaIfPresent(ctx, r, snapshot); err != nil {
 			return err
 		}
 	}
@@ -37,9 +33,8 @@ func prepareSQLite(ctx context.Context, r migrate.Runner, snapshot string) error
 	if err := r.Initialize(ctx); err != nil {
 		return err
 	}
-	if _, err := os.Stat("db/seeds.sql"); os.IsNotExist(err) {
-		return nil
-	} else if err != nil {
+	exists, err := fileExists("db/seeds.sql")
+	if err != nil || !exists {
 		return err
 	}
 	return seedSQLite(ctx, r)

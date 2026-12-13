@@ -241,10 +241,11 @@ func (target Target) Source(pkg string, tables []schema.Table, paths ...Through)
 				// pgx.LoadTypes compares raw catalog names, including case, as text.
 				extra[c.DeclaredTypeSchema+"."+c.DeclaredType] = true
 			}
-			if c.EnumValues != nil {
-				if err := g.enum(c); err != nil {
-					return nil, err
-				}
+			if c.EnumValues == nil {
+				continue
+			}
+			if err := g.enum(c); err != nil {
+				return nil, err
 			}
 		}
 		t.Engine = schema.Engine(target)

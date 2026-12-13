@@ -129,18 +129,20 @@ func (op *operation) removed(n *int64, err *error) {
 }
 
 func batchRead[T any](op *operation, rows *map[string]T, err *error) {
-	if op != nil {
-		op.Hits = len(*rows)
-		if op.localKeys != nil {
-			op.LocalHits = 0
-			for _, k := range op.localKeys {
-				if _, ok := (*rows)[k]; ok {
-					op.LocalHits++
-				}
-			}
+	if op == nil {
+		return
+	}
+	defer op.end(*err)
+	op.Hits = len(*rows)
+	if op.localKeys == nil {
+		return
+	}
+	op.LocalHits = 0
+	for _, k := range op.localKeys {
+		if _, ok := (*rows)[k]; ok {
+			op.LocalHits++
 		}
 	}
-	op.end(*err)
 }
 
 func counterKind(amount int64) EventKind {
@@ -166,12 +168,13 @@ func (op *operation) fetched(hit bool, err error) {
 		op.Hits = 1
 	}
 	op.end(err)
-	if hit && err == nil {
-		_, event := fetchPhase(op.ctx, FetchHit, Fetch, 1)
-		event.Hits = 1
-		event.LocalHits = op.LocalHits
-		event.end(nil)
+	if !hit || err != nil {
+		return
 	}
+	_, event := fetchPhase(op.ctx, FetchHit, Fetch, 1)
+	event.Hits = 1
+	event.LocalHits = op.LocalHits
+	event.end(nil)
 }
 
 func generate(ctx context.Context, during EventKind, load func(context.Context) ([]byte, error)) (data []byte, err error) {

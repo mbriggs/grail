@@ -111,22 +111,27 @@ func (l *Listener) read(ctx context.Context, c cursor) ([]Message, error) {
 	case <-p.done:
 		return p.result.messages, p.result.err
 	case <-ctx.Done():
-		l.mu.Lock()
-		p.readers--
-		if p.readers == 0 && l.waiting[c] == p {
-			l.remove(p)
-			if p.batch != nil {
-				p.batch.active--
-				if p.batch.active == 0 {
-					p.batch.cancel()
-				}
-			}
-			if len(l.waiting) == 0 {
-				l.signal()
-			}
-		}
-		l.mu.Unlock()
+		l.cancelWait(c, p)
 		return nil, ctx.Err()
+	}
+}
+
+func (l *Listener) cancelWait(c cursor, p *poll) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	p.readers--
+	if p.readers != 0 || l.waiting[c] != p {
+		return
+	}
+	l.remove(p)
+	if p.batch != nil {
+		p.batch.active--
+		if p.batch.active == 0 {
+			p.batch.cancel()
+		}
+	}
+	if len(l.waiting) == 0 {
+		l.signal()
 	}
 }
 

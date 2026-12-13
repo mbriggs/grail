@@ -17,13 +17,14 @@ func (j Join[T]) write(c *compiler, s string) {
 		c.WriteString("LATERAL ")
 	}
 	j.source(c)
-	if j.kind != " CROSS JOIN " {
-		if len(j.conditions) == 0 {
-			c.WriteString(" ON TRUE")
-		} else {
-			conditions(c, s, " ON ", j.conditions)
-		}
+	if j.kind == " CROSS JOIN " {
+		return
 	}
+	if len(j.conditions) == 0 {
+		c.WriteString(" ON TRUE")
+		return
+	}
+	conditions(c, s, " ON ", j.conditions)
 }
 
 func (j Join[T]) Left() Join[T]    { j.kind = " LEFT JOIN "; return j }

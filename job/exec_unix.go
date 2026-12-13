@@ -42,20 +42,7 @@ func (s ExecSupervisor) Run(ctx context.Context, db *pgxpool.Pool, children ...P
 		return errors.New("job: invalid process deadlines")
 	}
 	if marker, ok := os.LookupEnv(childEnv); ok {
-		parent, rest, _ := strings.Cut(marker, ":")
-		group, name, found := strings.Cut(rest, ":")
-		if found && group != "" && parent == strconv.Itoa(os.Getppid()) {
-			for _, p := range children {
-				if p.name == name {
-					// Applications may spawn their own commands from a handler.
-					if err := os.Unsetenv(childEnv); err != nil {
-						return err
-					}
-					return s.child(ctx, db, p, group)
-				}
-			}
-		}
-		return errors.New("job: invalid child configuration")
+		return s.runChild(ctx, db, children, marker)
 	}
 	quit, release := signal.NotifyContext(context.Background(), syscall.SIGQUIT)
 	defer release()
@@ -87,6 +74,25 @@ func (s ExecSupervisor) Run(ctx context.Context, db *pgxpool.Pool, children ...P
 	life.stop(ctx)
 	wg.Wait()
 	return nil
+}
+
+func (s ExecSupervisor) runChild(ctx context.Context, db *pgxpool.Pool, children []Process, marker string) error {
+	parent, rest, _ := strings.Cut(marker, ":")
+	group, name, found := strings.Cut(rest, ":")
+	if !found || group == "" || parent != strconv.Itoa(os.Getppid()) {
+		return errors.New("job: invalid child configuration")
+	}
+	for _, p := range children {
+		if p.name != name {
+			continue
+		}
+		// Applications may spawn their own commands from a handler.
+		if err := os.Unsetenv(childEnv); err != nil {
+			return err
+		}
+		return s.child(ctx, db, p, group)
+	}
+	return errors.New("job: invalid child configuration")
 }
 
 // The parent keeps the write end of the control pipe. Even SIGKILL closes

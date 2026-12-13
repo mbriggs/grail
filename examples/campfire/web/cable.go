@@ -149,12 +149,13 @@ func (a *app) roomSubscription(s chat.Session, kind string) actioncable.Subscrib
 		changes, stop := a.cable.Subscribe(topics...)
 		channel := actioncable.Channel{Actions: actions, Close: func() {
 			stop()
-			if actions != nil {
-				cleanup, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-				defer cancel()
-				if err := visit.Leave(cleanup, a.db); err != nil {
-					slog.Warn("room connection cleanup failed", "error", err)
-				}
+			if actions == nil {
+				return
+			}
+			cleanup, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			if err := visit.Leave(cleanup, a.db); err != nil {
+				slog.Warn("room connection cleanup failed", "error", err)
 			}
 		}}
 		check := func(ctx context.Context) error {
@@ -194,10 +195,11 @@ func (a *app) roomSubscription(s chat.Session, kind string) actioncable.Subscrib
 				if err := check(ctx); err != nil {
 					return err
 				}
-				if update != nil && (changed || kind == "typing") {
-					if err := update(ctx, send); err != nil {
-						return err
-					}
+				if update == nil || (!changed && kind != "typing") {
+					continue
+				}
+				if err := update(ctx, send); err != nil {
+					return err
 				}
 			}
 		}
@@ -215,17 +217,19 @@ func (a *app) typingChanges(visit chat.Visit) func(context.Context, actioncable.
 		next := make(map[int64]chat.Typist, len(users))
 		for _, u := range users {
 			next[u.ID] = u
-			if old := previous[u.ID]; old != u {
-				if err := send(map[string]any{"action": "start", "user": u}); err != nil {
-					return err
-				}
+			if previous[u.ID] == u {
+				continue
+			}
+			if err := send(map[string]any{"action": "start", "user": u}); err != nil {
+				return err
 			}
 		}
 		for id, u := range previous {
-			if _, ok := next[id]; !ok {
-				if err := send(map[string]any{"action": "stop", "user": u}); err != nil {
-					return err
-				}
+			if _, ok := next[id]; ok {
+				continue
+			}
+			if err := send(map[string]any{"action": "stop", "user": u}); err != nil {
+				return err
 			}
 		}
 		previous = next

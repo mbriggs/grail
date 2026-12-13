@@ -106,13 +106,14 @@ func (w Worker) Run(ctx context.Context) error {
 					continue
 				}
 				idle++
-				if idle == len(w.Queues) {
-					select {
-					case <-ctx.Done():
-						return
-					case <-time.After(w.Interval):
-						idle = 0
-					}
+				if idle < len(w.Queues) {
+					continue
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(w.Interval):
+					idle = 0
 				}
 			}
 		})

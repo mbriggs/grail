@@ -67,57 +67,68 @@ func (a *app) read(w http.ResponseWriter, r *http.Request, s chat.Session) {
 
 func (p *page) loadMessages(r *http.Request, db record.DB) error {
 	if raw := r.PathValue("anchor"); raw != "" {
-		anchor, _ := strconv.ParseInt(raw, 10, 64)
-		message, err := p.Viewer.MessageIn(r.Context(), db, p.Room.ID, anchor)
-		if err == nil {
-			before, err := p.Viewer.MessagesPage(r.Context(), db, p.Room.ID, chat.Cursor{Before: anchor})
-			if err != nil {
-				return err
-			}
-			after, err := p.Viewer.MessagesPage(r.Context(), db, p.Room.ID, chat.Cursor{After: anchor})
-			if err != nil {
-				return err
-			}
-			p.Messages = append(append(before, message), after...)
-			p.Anchor = anchor
-			if len(before) == chat.PageSize {
-				p.Older = before[0].ID
-			}
-			if len(after) == chat.PageSize {
-				p.Newer = after[len(after)-1].ID
-			}
-			return nil
-		}
-		if !errors.Is(err, pgx.ErrNoRows) {
+		found, err := p.loadAnchored(r, db, raw)
+		if err != nil || found {
 			return err
 		}
 	}
 	values := r.URL.Query()
 	p.Cursor.Search = strings.TrimSpace(values.Get("q"))
 	for key, dst := range map[string]*int64{"before": &p.Cursor.Before, "after": &p.Cursor.After} {
-		if raw := values.Get(key); raw != "" {
-			n, err := strconv.ParseInt(raw, 10, 64)
-			if err != nil || n <= 0 {
-				return pgx.ErrNoRows
-			}
-			*dst = n
+		raw := values.Get(key)
+		if raw == "" {
+			continue
 		}
+		n, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || n <= 0 {
+			return pgx.ErrNoRows
+		}
+		*dst = n
 	}
 	messages, err := p.Viewer.MessagesPage(r.Context(), db, p.Room.ID, p.Cursor)
 	if err != nil {
 		return err
 	}
 	p.Messages = messages
-	if len(messages) > 0 {
-		p.Last = messages[len(messages)-1].ID
-		if p.Cursor.After != 0 || len(messages) == chat.PageSize {
-			p.Older = messages[0].ID
-		}
-		if p.Cursor.Before != 0 || p.Cursor.After != 0 && len(messages) == chat.PageSize {
-			p.Newer = p.Last
-		}
+	if len(messages) == 0 {
+		return nil
+	}
+	p.Last = messages[len(messages)-1].ID
+	if p.Cursor.After != 0 || len(messages) == chat.PageSize {
+		p.Older = messages[0].ID
+	}
+	if p.Cursor.Before != 0 || p.Cursor.After != 0 && len(messages) == chat.PageSize {
+		p.Newer = p.Last
 	}
 	return nil
+}
+
+func (p *page) loadAnchored(r *http.Request, db record.DB, raw string) (bool, error) {
+	anchor, _ := strconv.ParseInt(raw, 10, 64)
+	message, err := p.Viewer.MessageIn(r.Context(), db, p.Room.ID, anchor)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	before, err := p.Viewer.MessagesPage(r.Context(), db, p.Room.ID, chat.Cursor{Before: anchor})
+	if err != nil {
+		return false, err
+	}
+	after, err := p.Viewer.MessagesPage(r.Context(), db, p.Room.ID, chat.Cursor{After: anchor})
+	if err != nil {
+		return false, err
+	}
+	p.Messages = append(append(before, message), after...)
+	p.Anchor = anchor
+	if len(before) == chat.PageSize {
+		p.Older = before[0].ID
+	}
+	if len(after) == chat.PageSize {
+		p.Newer = after[len(after)-1].ID
+	}
+	return true, nil
 }
 
 const streamType = "text/vnd.turbo-stream.html"

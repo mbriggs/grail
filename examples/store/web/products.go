@@ -191,19 +191,20 @@ func (c Products) save(w http.ResponseWriter, r *http.Request, id int64) {
 }
 
 func (c Products) Destroy(w http.ResponseWriter, r *http.Request) {
-	var product inventory.Product
 	id, err := web.ID(r)
-	if err == nil {
-		version, e := strconv.ParseInt(r.PostForm.Get("version"), 10, 64)
-		if e != nil || version < 0 {
-			http.Error(w, "Invalid edit version.", http.StatusBadRequest)
-			return
-		}
-		product, err = inventory.DestroyProduct(r.Context(), c.DB, id, version)
-		if errors.Is(err, inventory.ErrStale) {
-			http.Error(w, "This product changed. Reload before deleting.", http.StatusConflict)
-			return
-		}
+	if err != nil {
+		web.Failure(w, r, err)
+		return
+	}
+	version, err := strconv.ParseInt(r.PostForm.Get("version"), 10, 64)
+	if err != nil || version < 0 {
+		http.Error(w, "Invalid edit version.", http.StatusBadRequest)
+		return
+	}
+	product, err := inventory.DestroyProduct(r.Context(), c.DB, id, version)
+	if errors.Is(err, inventory.ErrStale) {
+		http.Error(w, "This product changed. Reload before deleting.", http.StatusConflict)
+		return
 	}
 	if err != nil {
 		web.Failure(w, r, err)

@@ -73,21 +73,25 @@ func parseJobOptions(args []string) (jobOptions, error) {
 	op := args[0]
 
 	switch op {
-	case "jobs:release-blocked", "jobs:dispatch-all", "jobs:batches":
+	case "jobs:batches":
+		if len(args) > 2 {
+			return o, errors.New(jobsUsage)
+		}
+		if len(args) == 1 {
+			return o, nil
+		}
+		n, err := strconv.ParseInt(args[1], 10, 64)
+		if err != nil || n < 1 {
+			return o, errors.New("expected a positive batch ID")
+		}
+		o.before = job.BatchID(n)
+	case "jobs:release-blocked", "jobs:dispatch-all":
 		if len(args) > 2 {
 			return o, errors.New(jobsUsage)
 		}
 		if len(args) == 2 {
-			if op == "jobs:batches" {
-				n, err := strconv.ParseInt(args[1], 10, 64)
-				if err != nil || n < 1 {
-					return o, errors.New("expected a positive batch ID")
-				}
-				o.before = job.BatchID(n)
-			} else {
-				err := o.setSize(args[1])
-				return o, err
-			}
+			err := o.setSize(args[1])
+			return o, err
 		}
 	case "jobs:queues", "jobs:recurring", "jobs:sweep-batches", "jobs:processes", "jobs:prune-processes":
 		if len(args) != 1 {

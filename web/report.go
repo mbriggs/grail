@@ -16,16 +16,19 @@ func ReportErrors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r = r.WithContext(report.Scope(r.Context()))
 		defer func() {
-			if v := recover(); v != nil {
-				if v != http.ErrAbortHandler {
-					err, ok := v.(error)
-					if !ok {
-						err = fmt.Errorf("web: panic of type %T", v)
-					}
-					reportRequest(r, err)
-				}
+			v := recover()
+			if v == nil {
+				return
+			}
+			if v == http.ErrAbortHandler {
 				panic(v)
 			}
+			err, ok := v.(error)
+			if !ok {
+				err = fmt.Errorf("web: panic of type %T", v)
+			}
+			reportRequest(r, err)
+			panic(v)
 		}()
 		next.ServeHTTP(w, r)
 	})

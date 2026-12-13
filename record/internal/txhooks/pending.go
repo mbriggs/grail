@@ -83,10 +83,11 @@ func (h *Hooks) Flush(ctx context.Context, root any) error {
 		return nil
 	}
 	for _, e := range h.pending.order {
-		if e.work != nil {
-			if err := e.work.Apply(ctx, root); err != nil {
-				return err
-			}
+		if e.work == nil {
+			continue
+		}
+		if err := e.work.Apply(ctx, root); err != nil {
+			return err
 		}
 	}
 	return nil

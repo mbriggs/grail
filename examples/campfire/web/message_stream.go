@@ -76,11 +76,12 @@ func (r *messageRenderer) fragment(ctx context.Context, room int64, payload []by
 		if errors.Is(err, pgx.ErrNoRows) {
 			// A later committed deletion can overtake this read.
 			change.Action = "remove"
-		} else if err != nil {
-			return "", err
-		} else {
-			message = m
+			break
 		}
+		if err != nil {
+			return "", err
+		}
+		message = m
 	default:
 		return "", errors.New("invalid message action")
 	}
@@ -155,10 +156,11 @@ func (a *app) messageChannel(ctx context.Context, s chat.Session, visit chat.Vis
 			if err := check(ctx); err != nil {
 				return err
 			}
-			if changed {
-				if err := send(refreshStream); err != nil {
-					return err
-				}
+			if !changed {
+				continue
+			}
+			if err := send(refreshStream); err != nil {
+				return err
 			}
 		}
 	}

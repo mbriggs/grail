@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -18,11 +19,12 @@ func (a *app) roomRoutes(mux *http.ServeMux) {
 		mux.HandleFunc("GET "+path+"/new", handler)
 		mux.HandleFunc("POST "+path, handler)
 		mux.HandleFunc("GET "+path+"/{id}/edit", handler)
-		if kind != "direct" {
-			mux.HandleFunc("GET "+path+"/{id}", a.authenticated(a.sharedRoom))
-			mux.HandleFunc("PATCH "+path+"/{id}", handler)
-			mux.HandleFunc("PUT "+path+"/{id}", handler)
+		if kind == "direct" {
+			continue
 		}
+		mux.HandleFunc("GET "+path+"/{id}", a.authenticated(a.sharedRoom))
+		mux.HandleFunc("PATCH "+path+"/{id}", handler)
+		mux.HandleFunc("PUT "+path+"/{id}", handler)
 	}
 }
 
@@ -108,51 +110,64 @@ func (a *app) roomForm(kind string) func(http.ResponseWriter, *http.Request, cha
 func (a *app) editRoom(r *http.Request, u chat.User, id int64, kind string) (page, error) {
 	ctx := r.Context()
 	p := page{Room: chat.Room{Kind: kind, Name: "New room"}, Selected: map[int64]bool{u.ID: true}}
-	if id == 0 && kind != "direct" {
-		account, err := chat.FindAccount(ctx, a.db, 1)
-		if err != nil {
+	if id == 0 {
+		if err := a.authorizeRoomCreate(ctx, u, kind); err != nil {
 			return p, err
 		}
-		if !account.CanCreateRooms(u) {
-			return p, chat.ErrForbidden
-		}
+		return a.loadRoomCandidates(ctx, u, kind, p)
 	}
-	if id != 0 {
-		room, err := u.AccessibleRooms().Where(chat.Rooms.ID.Eq(id)).First(ctx, a.db)
-		if err != nil {
-			return p, err
-		}
-		if (kind == "direct") != (room.Kind == "direct") {
-			return p, pgx.ErrNoRows
-		}
-		p.Room = room
-		p.Room.Kind = kind
-		p.Manage = room.ManagedBy(u)
-		if kind != "direct" && !p.Manage {
-			return p, chat.ErrForbidden
-		}
-		if kind == "closed" {
-			members, err := chat.Rooms.Memberships.For(room).All(ctx, a.db)
-			if err != nil {
-				return p, err
-			}
-			for _, m := range members {
-				p.Selected[m.UserID] = true
-			}
-		}
-		if kind == "direct" {
-			p.People, err = chat.Rooms.UsersThroughMemberships.For(room).Order(chat.Users.Name.Asc()).All(ctx, a.db)
-			return p, err
-		}
-	}
-	if kind != "open" {
-		users := chat.Users.Where(chat.Users.Status.Eq("active"))
-		if kind == "direct" {
-			users = users.Where(chat.Users.ID.Eq(u.ID).Not())
-		}
-		var err error
-		p.People, err = users.Order(chat.Users.Name.Lower().Asc()).All(ctx, a.db)
+	room, err := u.AccessibleRooms().Where(chat.Rooms.ID.Eq(id)).First(ctx, a.db)
+	if err != nil {
 		return p, err
 	}
-	return p, nil
+	if (kind == "direct") != (room.Kind == "direct") {
+		return p, pgx.ErrNoRows
+	}
+	p.Room = room
+	p.Room.Kind = kind
+	p.Manage = room.ManagedBy(u)
+	if kind != "direct" && !p.Manage {
+		return p, chat.ErrForbidden
+	}
+	if kind == "direct" {
+		p.People, err = chat.Rooms.UsersThroughMemberships.For(room).Order(chat.Users.Name.Asc()).All(ctx, a.db)
+		return p, err
+	}
+	if kind == "closed" {
+		members, err := chat.Rooms.Memberships.For(room).All(ctx, a.db)
+		if err != nil {
+			return p, err
+		}
+		for _, m := range members {
+			p.Selected[m.UserID] = true
+		}
+	}
+	return a.loadRoomCandidates(ctx, u, kind, p)
+}
+
+func (a *app) authorizeRoomCreate(ctx context.Context, u chat.User, kind string) error {
+	if kind == "direct" {
+		return nil
+	}
+	account, err := chat.FindAccount(ctx, a.db, 1)
+	if err != nil {
+		return err
+	}
+	if !account.CanCreateRooms(u) {
+		return chat.ErrForbidden
+	}
+	return nil
+}
+
+func (a *app) loadRoomCandidates(ctx context.Context, u chat.User, kind string, p page) (page, error) {
+	if kind == "open" {
+		return p, nil
+	}
+	users := chat.Users.Where(chat.Users.Status.Eq("active"))
+	if kind == "direct" {
+		users = users.Where(chat.Users.ID.Eq(u.ID).Not())
+	}
+	var err error
+	p.People, err = users.Order(chat.Users.Name.Lower().Asc()).All(ctx, a.db)
+	return p, err
 }

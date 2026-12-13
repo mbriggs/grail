@@ -87,13 +87,15 @@ func selectQueues(patterns []string, handlers []Handler) (selection, error) {
 		}
 		matched := false
 		for _, name := range names {
-			if name == prefix || partial && strings.HasPrefix(name, prefix) {
-				matched = true
-				if !seen[name] {
-					s.names = append(s.names, name)
-					seen[name] = true
-				}
+			if name != prefix && (!partial || !strings.HasPrefix(name, prefix)) {
+				continue
 			}
+			matched = true
+			if seen[name] {
+				continue
+			}
+			s.names = append(s.names, name)
+			seen[name] = true
 		}
 		if !matched {
 			return selection{}, fmt.Errorf("job: no registered queue matches %q", raw)

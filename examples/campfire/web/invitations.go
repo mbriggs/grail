@@ -14,16 +14,14 @@ import (
 func (a *app) guest(next func(http.ResponseWriter, *http.Request, chat.Account)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		if c, err := r.Cookie(web.HostCookieName(r, "session_token")); err == nil {
-			_, err = chat.Resume(r.Context(), a.db, c.Value, device(r))
-			if err == nil {
-				http.Redirect(w, r, "/", 302)
-				return
-			}
-			if !errors.Is(err, chat.ErrUnauthorized) {
-				web.Failure(w, r, err)
-				return
-			}
+		signedIn, err := a.hasSession(r)
+		if err != nil {
+			web.Failure(w, r, err)
+			return
+		}
+		if signedIn {
+			http.Redirect(w, r, "/", 302)
+			return
 		}
 		account, err := a.invitations.Lookup(r.Context(), r.PathValue("code"))
 		if err != nil {
@@ -32,6 +30,18 @@ func (a *app) guest(next func(http.ResponseWriter, *http.Request, chat.Account))
 		}
 		next(w, r, account)
 	}
+}
+
+func (a *app) hasSession(r *http.Request) (bool, error) {
+	c, err := r.Cookie(web.HostCookieName(r, "session_token"))
+	if err != nil {
+		return false, nil
+	}
+	_, err = chat.Resume(r.Context(), a.db, c.Value, device(r))
+	if errors.Is(err, chat.ErrUnauthorized) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func (a *app) invite(w http.ResponseWriter, r *http.Request, s chat.Session) {

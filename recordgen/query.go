@@ -250,20 +250,21 @@ func (g *generator) writePolicy(t schema.Table) writePolicy {
 		if native.sum != "" && !c.Array && !foreign[c.Name] && !slices.Contains(t.PrimaryKey, c.Name) {
 			policy.counters = append(policy.counters, c.Name)
 		}
-		if !c.Array && (native.timestamp || native.date) && native.scalar == "time.Time" {
-			if native.date {
-				policy.dates = append(policy.dates, c.Name)
-			}
-			if !slices.Contains(t.PrimaryKey, c.Name) {
-				policy.touchable = append(policy.touchable, c.Name)
-			}
-			switch c.Name {
-			case "created_at", "created_on", "updated_at", "updated_on":
-				if c.Default == "" {
-					policy.stamps = append(policy.stamps, c.Name)
-				} else if c.Name == "updated_at" || c.Name == "updated_on" {
-					policy.updateOnly = append(policy.updateOnly, c.Name)
-				}
+		if c.Array || (!native.timestamp && !native.date) || native.scalar != "time.Time" {
+			continue
+		}
+		if native.date {
+			policy.dates = append(policy.dates, c.Name)
+		}
+		if !slices.Contains(t.PrimaryKey, c.Name) {
+			policy.touchable = append(policy.touchable, c.Name)
+		}
+		switch c.Name {
+		case "created_at", "created_on", "updated_at", "updated_on":
+			if c.Default == "" {
+				policy.stamps = append(policy.stamps, c.Name)
+			} else if c.Name == "updated_at" || c.Name == "updated_on" {
+				policy.updateOnly = append(policy.updateOnly, c.Name)
 			}
 		}
 	}

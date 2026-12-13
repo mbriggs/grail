@@ -28,15 +28,18 @@ func (u User) Direct(ctx context.Context, db record.Database, others ...int64) (
    WHERE m.user_id=$1 AND r.kind='direct'
    AND ARRAY(SELECT user_id FROM memberships WHERE room_id=r.id ORDER BY user_id)=$2::bigint[]
    FOR UPDATE OF r`, u.ID, ids).Scan(&id)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return Room{}, err
+		}
 		if err == nil {
 			// A delete may have committed while we waited on the room lock.
-			if room, err := u.AccessibleRooms().Where(Rooms.ID.Eq(id)).First(ctx, tx); err == nil {
+			room, err := u.AccessibleRooms().Where(Rooms.ID.Eq(id)).First(ctx, tx)
+			if err == nil {
 				return room, nil
-			} else if !errors.Is(err, pgx.ErrNoRows) {
+			}
+			if !errors.Is(err, pgx.ErrNoRows) {
 				return Room{}, err
 			}
-		} else if !errors.Is(err, pgx.ErrNoRows) {
-			return Room{}, err
 		}
 		room, err := CreateRoom(ctx, tx, Rooms.CreatorID.Set(u.ID), Rooms.Kind.Set("direct"), Rooms.Name.Set(""))
 		if err != nil {

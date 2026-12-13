@@ -84,12 +84,7 @@ func (p FormProtection) Handler(next http.Handler) http.Handler {
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		safe := r.Method == http.MethodGet || r.Method == http.MethodHead
-		var secret []byte
-		if c, err := r.Cookie(HostCookieName(r, tokenCookie)); err == nil && len(c.Value) == base64.RawURLEncoding.EncodedLen(sha256.Size) {
-			if decoded, err := base64.RawURLEncoding.Strict().DecodeString(c.Value); err == nil {
-				secret = decoded
-			}
-		}
+		secret := csrfSecret(r)
 		if len(secret) != sha256.Size {
 			if !safe {
 				rejectToken(w)
@@ -100,42 +95,56 @@ func (p FormProtection) Handler(next http.Handler) http.Handler {
 			http.SetCookie(w, csrfCookie(r, base64.RawURLEncoding.EncodeToString(secret), 0))
 		}
 		token := p.authenticator(r, secret)
-		if !safe {
-			r.Body = http.MaxBytesReader(w, r.Body, p.MaxBytes)
-			if r.ContentLength > p.MaxBytes {
-				http.Error(w, "Request too large.", 413)
+		if safe {
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), csrfKey{}, mask(token))))
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, p.MaxBytes)
+		if r.ContentLength > p.MaxBytes {
+			http.Error(w, "Request too large.", 413)
+			return
+		}
+		err := parseBrowserForm(r, p.MaxBytes)
+		if r.MultipartForm != nil {
+			defer r.MultipartForm.RemoveAll()
+		}
+		if err != nil {
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				http.Error(w, "Form too large.", 413)
 				return
 			}
-			err := parseBrowserForm(r, p.MaxBytes)
-			if r.MultipartForm != nil {
-				defer r.MultipartForm.RemoveAll()
-			}
-			if err != nil {
-				var tooLarge *http.MaxBytesError
-				if errors.As(err, &tooLarge) {
-					http.Error(w, "Form too large.", 413)
-					return
-				}
-				http.Error(w, "Invalid form.", 400)
+			http.Error(w, "Invalid form.", 400)
+			return
+		}
+		if !matches(token, r.PostForm.Get("authenticity_token")) && !matches(token, r.Header.Get("X-CSRF-Token")) {
+			rejectToken(w)
+			return
+		}
+		if r.Method == http.MethodPost {
+			switch method := r.PostForm.Get("_method"); method {
+			case "PATCH", "PUT", "DELETE":
+				r.Method = method
+			case "":
+			default:
+				http.Error(w, "Invalid method.", 400)
 				return
-			}
-			if !matches(token, r.PostForm.Get("authenticity_token")) && !matches(token, r.Header.Get("X-CSRF-Token")) {
-				rejectToken(w)
-				return
-			}
-			if r.Method == http.MethodPost {
-				switch method := r.PostForm.Get("_method"); method {
-				case "PATCH", "PUT", "DELETE":
-					r.Method = method
-				case "":
-				default:
-					http.Error(w, "Invalid method.", 400)
-					return
-				}
 			}
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), csrfKey{}, mask(token))))
 	}))
+}
+
+func csrfSecret(r *http.Request) []byte {
+	c, err := r.Cookie(HostCookieName(r, tokenCookie))
+	if err != nil || len(c.Value) != base64.RawURLEncoding.EncodedLen(sha256.Size) {
+		return nil
+	}
+	decoded, err := base64.RawURLEncoding.Strict().DecodeString(c.Value)
+	if err != nil {
+		return nil
+	}
+	return decoded
 }
 
 func rejectToken(w http.ResponseWriter) { http.Error(w, "Reload the form and try again.", 403) }

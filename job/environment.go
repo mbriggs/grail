@@ -65,17 +65,20 @@ func restoreEnvironment(ctx context.Context, data []byte) (context.Context, erro
 	if string(data) == "{}" && CurrentEnvironment(ctx) == (Environment{}) {
 		return ctx, nil
 	}
-	var env Environment
-	err := unmarshalPayload(data, &env)
-	if err == nil {
-		var scoped context.Context
-		scoped, err = WithEnvironment(ctx, env)
-		if err == nil {
-			return scoped, nil
-		}
+	scoped, err := applyEnvironment(ctx, data)
+	if err != nil {
+		empty, _ := WithEnvironment(ctx, Environment{})
+		return empty, fmt.Errorf("%w: %w: execution environment: %w", ErrDeserialization, ErrInvalidPayload, err)
 	}
-	empty, _ := WithEnvironment(ctx, Environment{})
-	return empty, fmt.Errorf("%w: %w: execution environment: %w", ErrDeserialization, ErrInvalidPayload, err)
+	return scoped, nil
+}
+
+func applyEnvironment(ctx context.Context, data []byte) (context.Context, error) {
+	var env Environment
+	if err := unmarshalPayload(data, &env); err != nil {
+		return nil, err
+	}
+	return WithEnvironment(ctx, env)
 }
 
 // Leave plain inserts compatible with queues installed before migration 16.

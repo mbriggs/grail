@@ -141,27 +141,8 @@ func StartBatch(ctx context.Context, db record.Database, opts BatchOptions, add 
 			return 0, err
 		}
 		// The insert holds a table lock against concurrent callback downgrades.
-		if scoped {
-			if _, err := tx.Exec(ctx, "SELECT environment FROM grail_jobs.pending LIMIT 0"); err != nil {
-				return 0, fmt.Errorf("job: install migration 16 for batch environments: %w", err)
-			}
-		}
-		if producer {
-			var installed bool
-			if err := tx.QueryRow(ctx, "SELECT to_regclass('grail_jobs.producer_batches') IS NOT NULL").Scan(&installed); err != nil {
-				return 0, err
-			}
-			if !installed {
-				return 0, errors.New("job: install job migration 15 before requiring callback producers")
-			}
-		} else if custom {
-			var installed bool
-			if err := tx.QueryRow(ctx, "SELECT to_regprocedure('grail_jobs.enqueue_batch_callback(jsonb,jsonb)') IS NOT NULL").Scan(&installed); err != nil {
-				return 0, err
-			}
-			if !installed {
-				return 0, errors.New("job: install job migration 14 before using custom batch callbacks")
-			}
+		if err := verifyBatchMigrations(ctx, tx, scoped, producer, custom); err != nil {
+			return 0, err
 		}
 		if add != nil {
 			if err := add(tx, id); err != nil {
@@ -187,6 +168,35 @@ func StartBatch(ctx context.Context, db record.Database, opts BatchOptions, add 
 		observer(ctx).emit(ctx, *progress)
 	}
 	return id, err
+}
+
+func verifyBatchMigrations(ctx context.Context, tx pgx.Tx, scoped, producer, custom bool) error {
+	if scoped {
+		if _, err := tx.Exec(ctx, "SELECT environment FROM grail_jobs.pending LIMIT 0"); err != nil {
+			return fmt.Errorf("job: install migration 16 for batch environments: %w", err)
+		}
+	}
+	if producer {
+		var installed bool
+		if err := tx.QueryRow(ctx, "SELECT to_regclass('grail_jobs.producer_batches') IS NOT NULL").Scan(&installed); err != nil {
+			return err
+		}
+		if !installed {
+			return errors.New("job: install job migration 15 before requiring callback producers")
+		}
+		return nil
+	}
+	if !custom {
+		return nil
+	}
+	var installed bool
+	if err := tx.QueryRow(ctx, "SELECT to_regprocedure('grail_jobs.enqueue_batch_callback(jsonb,jsonb)') IS NOT NULL").Scan(&installed); err != nil {
+		return err
+	}
+	if !installed {
+		return errors.New("job: install job migration 14 before using custom batch callbacks")
+	}
+	return nil
 }
 
 func batchProgress(ctx context.Context, tx pgx.Tx, id BatchID) *Event {
@@ -235,12 +245,13 @@ func readBatchProgress(ctx context.Context, tx pgx.Tx, events []Event) {
 		rows.Close()
 		return rows.Err()
 	})
-	if err != nil {
-		for i := range events {
-			e := &events[i]
-			e.Kind, e.Err = BatchProgressError, err
-			e.TotalJobs, e.PendingJobs, e.CompletedJobs, e.FailedJobs, e.CallbackError = 0, 0, 0, 0, ""
-		}
+	if err == nil {
+		return
+	}
+	for i := range events {
+		e := &events[i]
+		e.Kind, e.Err = BatchProgressError, err
+		e.TotalJobs, e.PendingJobs, e.CompletedJobs, e.FailedJobs, e.CallbackError = 0, 0, 0, 0, ""
 	}
 }
 

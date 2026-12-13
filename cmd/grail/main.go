@@ -160,28 +160,10 @@ func (o *dbOptions) registerFlags(flags *flag.FlagSet) error {
 }
 
 func (o dbOptions) resolve(ctx context.Context, flags *flag.FlagSet, sqliteDefault string) error {
-	op, sqliteFile, check := o.op, o.sqliteFile, o.check
-	r := &o.r
-	if flags.Lookup("sqlite") != nil {
-		fileSet, namespaceSet := sqliteDefault != "", false
-		flags.Visit(func(f *flag.Flag) {
-			switch f.Name {
-			case "sqlite":
-				fileSet = true
-			case "namespace":
-				namespaceSet = true
-			}
-		})
-		if fileSet {
-			if sqliteFile == "" || namespaceSet {
-				return errors.New("--sqlite requires a file and cannot be combined with --namespace")
-			}
-			r.SQLitePath, r.URL = sqliteFile, ""
-			if op == "db:inspect" || op == "db:generate" {
-				return sqliteRecords(ctx, sqliteFile, op, check)
-			}
-		}
+	if handled, err := o.resolveSQLite(ctx, flags, sqliteDefault); handled || err != nil {
+		return err
 	}
+	r := &o.r
 	if o.quiet {
 		r.Log = nil
 	}
@@ -213,6 +195,32 @@ func (o dbOptions) resolve(ctx context.Context, flags *flag.FlagSet, sqliteDefau
 	}
 	o.target = v
 	return o.execute(ctx)
+}
+
+func (o *dbOptions) resolveSQLite(ctx context.Context, flags *flag.FlagSet, sqliteDefault string) (bool, error) {
+	if flags.Lookup("sqlite") == nil {
+		return false, nil
+	}
+	fileSet, namespaceSet := sqliteDefault != "", false
+	flags.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "sqlite":
+			fileSet = true
+		case "namespace":
+			namespaceSet = true
+		}
+	})
+	if !fileSet {
+		return false, nil
+	}
+	if o.sqliteFile == "" || namespaceSet {
+		return false, errors.New("--sqlite requires a file and cannot be combined with --namespace")
+	}
+	o.r.SQLitePath, o.r.URL = o.sqliteFile, ""
+	if o.op == "db:inspect" || o.op == "db:generate" {
+		return true, sqliteRecords(ctx, o.sqliteFile, o.op, o.check)
+	}
+	return false, nil
 }
 
 func (o dbOptions) execute(ctx context.Context) error {
@@ -310,18 +318,16 @@ func (o dbOptions) migrate(ctx context.Context) error {
 	case "db:migrate":
 		if version == "" {
 			return r.Migrate(ctx)
-		} else {
-			return r.To(ctx, v)
 		}
+		return r.To(ctx, v)
 	case "db:migrate:up", "db:migrate:down":
 		if v == 0 {
 			return errors.New("a positive --version is required")
 		}
 		if op == "db:migrate:up" {
 			return r.Up(ctx, v)
-		} else {
-			return r.Down(ctx, v)
 		}
+		return r.Down(ctx, v)
 	case "db:rollback":
 		return r.Rollback(ctx, steps)
 	case "db:forward":
@@ -329,9 +335,8 @@ func (o dbOptions) migrate(ctx context.Context) error {
 	case "db:migrate:redo":
 		if version == "" {
 			return r.Redo(ctx, steps)
-		} else {
-			return r.RedoVersion(ctx, v)
 		}
+		return r.RedoVersion(ctx, v)
 	default:
 		return fmt.Errorf("unknown command %q\n%s", op, usage)
 	}

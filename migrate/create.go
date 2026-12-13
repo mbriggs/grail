@@ -62,30 +62,17 @@ func writeFile(dir, name, scope string, data []byte) (string, error) {
 	next := time.Now().UTC().Truncate(time.Second)
 	for _, f := range files {
 		if f.Name == name {
-			// Adopt an identical unscoped migration from before package installs.
-			if scope != "" && f.Scope == "" {
-				original, err := fs.ReadFile(f.source, f.Path)
-				if err != nil {
-					return "", err
-				}
-				_, body, ok := bytes.Cut(data, []byte("\n"))
-				if ok && bytes.Equal(original, body) {
-					return "", nil
-				}
-			}
-			if scope != "" && scope == f.Scope {
-				return "", nil
-			}
-			return "", fmt.Errorf("%s already exists", f.Path)
+			return "", existingMigration(f, scope, data)
 		}
-		if f.Version >= 10000000000000 {
-			stamp, err := time.Parse(timestampLayout, fmt.Sprint(f.Version))
-			if err != nil {
-				return "", err
-			}
-			if !stamp.Before(next) {
-				next = stamp.Add(time.Second)
-			}
+		if f.Version < 10000000000000 {
+			continue
+		}
+		stamp, err := time.Parse(timestampLayout, fmt.Sprint(f.Version))
+		if err != nil {
+			return "", err
+		}
+		if !stamp.Before(next) {
+			next = stamp.Add(time.Second)
 		}
 	}
 	if !next.Before(time.Now().UTC().Add(24 * time.Hour)) {
@@ -103,6 +90,24 @@ func writeFile(dir, name, scope string, data []byte) (string, error) {
 		return "", err
 	}
 	return p, closeErr
+}
+
+func existingMigration(f Status, scope string, data []byte) error {
+	// Adopt an identical unscoped migration from before package installs.
+	if scope != "" && f.Scope == "" {
+		original, err := fs.ReadFile(f.source, f.Path)
+		if err != nil {
+			return err
+		}
+		_, body, ok := bytes.Cut(data, []byte("\n"))
+		if ok && bytes.Equal(original, body) {
+			return nil
+		}
+	}
+	if scope != "" && scope == f.Scope {
+		return nil
+	}
+	return fmt.Errorf("%s already exists", f.Path)
 }
 
 // Revert writes an inverse migration without editing previously applied SQL.

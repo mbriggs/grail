@@ -61,42 +61,44 @@ func (a *app) showRooms(w http.ResponseWriter, r *http.Request, s chat.Session, 
 		return
 	}
 	p := page{Rooms: rooms, Name: s.User.Name, CanCreate: account.CanCreateRooms(*s.User)}
-	if id != 0 {
-		for _, room := range rooms {
-			if room.ID == id {
-				p.Room = room
-				break
-			}
+	if id == 0 {
+		p.render(w, r, "room", 200)
+		return
+	}
+	for _, room := range rooms {
+		if room.ID == id {
+			p.Room = room
+			break
 		}
-		if p.Room.ID == 0 {
-			http.Redirect(w, r, "/", 302)
-			return
-		}
-		p.Live = a.cable != nil
-		if p.Live && a.streams != nil {
-			p.Stream, err = a.streams.Sign(streamName("Room", id, "messages"), time.Time{})
-			if err != nil {
-				web.Failure(w, r, err)
-				return
-			}
-		}
-		p.Viewer = *s.User
-		unread, err := chat.Memberships.Where(chat.Memberships.UserID.Eq(s.UserID), chat.Memberships.UnreadAt.IsNotNull()).All(r.Context(), a.db)
+	}
+	if p.Room.ID == 0 {
+		http.Redirect(w, r, "/", 302)
+		return
+	}
+	p.Live = a.cable != nil
+	if p.Live && a.streams != nil {
+		p.Stream, err = a.streams.Sign(streamName("Room", id, "messages"), time.Time{})
 		if err != nil {
 			web.Failure(w, r, err)
 			return
 		}
-		p.Unread = make(map[int64]bool)
-		for _, m := range unread {
-			p.Unread[m.RoomID] = true
-		}
-		if err := p.loadMessages(r, a.db); err != nil {
-			web.Failure(w, r, err)
-			return
-		}
-		p.Manage = p.Room.ManagedBy(*s.User)
-		cookie(w, r, "last_room", strconv.FormatInt(id, 10), 20*365*24*3600)
 	}
+	p.Viewer = *s.User
+	unread, err := chat.Memberships.Where(chat.Memberships.UserID.Eq(s.UserID), chat.Memberships.UnreadAt.IsNotNull()).All(r.Context(), a.db)
+	if err != nil {
+		web.Failure(w, r, err)
+		return
+	}
+	p.Unread = make(map[int64]bool)
+	for _, m := range unread {
+		p.Unread[m.RoomID] = true
+	}
+	if err := p.loadMessages(r, a.db); err != nil {
+		web.Failure(w, r, err)
+		return
+	}
+	p.Manage = p.Room.ManagedBy(*s.User)
+	cookie(w, r, "last_room", strconv.FormatInt(id, 10), 20*365*24*3600)
 	p.render(w, r, "room", 200)
 }
 

@@ -156,12 +156,14 @@ func run(args []string) error {
 
 	for i := range funcs {
 		scoreFunc(&funcs[i], blocksByFile[funcs[i].file], cfg.missing)
-		if key, ok := matchAllow(funcs[i], cfg.allow); ok {
-			allowMatched[key] = true
-			funcs[i].allowed = true
-			if funcs[i].crap > cfg.threshold {
-				allowExceeded[key] = true
-			}
+		key, ok := matchAllow(funcs[i], cfg.allow)
+		if !ok {
+			continue
+		}
+		allowMatched[key] = true
+		funcs[i].allowed = true
+		if funcs[i].crap > cfg.threshold {
+			allowExceeded[key] = true
 		}
 	}
 
@@ -186,14 +188,15 @@ func run(args []string) error {
 		if fn.crap > maxCrap {
 			maxCrap = fn.crap
 		}
-		if fn.crap > cfg.threshold {
-			if fn.allowed {
-				allowlisted = append(allowlisted, fn)
-			} else {
-				violations = append(violations, fn)
-				crapLoad += fn.crap - cfg.threshold
-			}
+		if fn.crap <= cfg.threshold {
+			continue
 		}
+		if fn.allowed {
+			allowlisted = append(allowlisted, fn)
+			continue
+		}
+		violations = append(violations, fn)
+		crapLoad += fn.crap - cfg.threshold
 	}
 
 	var staleAllow []string

@@ -67,13 +67,15 @@ func (l lifetime) run(ctx context.Context, phase string, hooks []ProcessHook) {
 
 func invokeProcessHook(ctx context.Context, h ProcessHook, info ProcessInfo) (err error) {
 	defer func() {
-		if v := recover(); v != nil {
-			if cause, ok := v.(error); ok {
-				err = cause
-			} else {
-				err = fmt.Errorf("job: process hook panicked (%T)", v)
-			}
+		v := recover()
+		if v == nil {
+			return
 		}
+		if cause, ok := v.(error); ok {
+			err = cause
+			return
+		}
+		err = fmt.Errorf("job: process hook panicked (%T)", v)
 	}()
 	return h(ctx, info)
 }

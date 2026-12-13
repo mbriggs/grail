@@ -173,19 +173,24 @@ func (v Values[T]) unpack(data []byte) ([]byte, Codec[T], error) {
 }
 
 func (v Values[T]) decode(data []byte) (T, bool) {
-	payload, codec, err := v.unpack(data)
-	if err == nil {
-		var value T
-		value, err = codec.Decode(payload)
-		if err == nil {
-			return value, true
+	value, err := v.decodeValue(data)
+	if err != nil {
+		if v.OnDecodeError != nil {
+			v.OnDecodeError(err)
 		}
+		var zero T
+		return zero, false
 	}
-	if v.OnDecodeError != nil {
-		v.OnDecodeError(err)
-	}
+	return value, true
+}
+
+func (v Values[T]) decodeValue(data []byte) (T, error) {
 	var zero T
-	return zero, false
+	payload, codec, err := v.unpack(data)
+	if err != nil {
+		return zero, err
+	}
+	return codec.Decode(payload)
 }
 
 func decompress(payload []byte, c Compressor, limit int) ([]byte, error) {

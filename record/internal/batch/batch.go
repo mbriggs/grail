@@ -224,13 +224,14 @@ func walk[T any](ctx context.Context, q arel.Select[T], s *Schema[T], opts Optio
 		}
 	}
 	for i, endpoint := range []*T{opts.Start, opts.Finish} {
-		if endpoint != nil {
-			v, err := values(parts, endpoint)
-			if err != nil {
-				return err
-			}
-			q = q.Where(bound(parts, v, i == 1, true))
+		if endpoint == nil {
+			continue
 		}
+		v, err := values(parts, endpoint)
+		if err != nil {
+			return err
+		}
+		q = q.Where(bound(parts, v, i == 1, true))
 	}
 	page := q
 	base := q.WithoutOffset()

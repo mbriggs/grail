@@ -245,15 +245,14 @@ func (d Duration) apply(t time.Time, sign int64, group bool) (time.Time, error) 
 		if err := p.validate(); err != nil {
 			return time.Time{}, err
 		}
-		if p.calendar() {
+		switch {
+		case p.calendar():
 			target := p.advance(wall(t), sign*p.amount)
 			t = resolve(target, t)
-		} else {
-			if sign < 0 && p.amount == math.MinInt64 {
-				t = t.Add(math.MaxInt64).Add(1)
-			} else {
-				t = t.Add(time.Duration(sign * p.amount * p.definition().seconds))
-			}
+		case sign < 0 && p.amount == math.MinInt64:
+			t = t.Add(math.MaxInt64).Add(1)
+		default:
+			t = t.Add(time.Duration(sign * p.amount * p.definition().seconds))
 		}
 		if t.Year() < 0 || t.Year() > 9999 {
 			return time.Time{}, errors.New("calendar: result outside years 0000 through 9999")

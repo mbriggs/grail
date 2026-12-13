@@ -26,21 +26,9 @@ type packages struct {
 
 // A single unfiltered package can own any tables that aren't listed explicitly.
 func readPackages() (packages, error) {
-	var p packages
-	data, err := os.ReadFile("grail.json")
-	if os.IsNotExist(err) {
-		p.Records = []recordPackage{{Package: "domain", Output: "domain/records.gen.go"}}
-	} else if err != nil {
+	p, err := loadPackages()
+	if err != nil {
 		return p, err
-	} else {
-		decoder := json.NewDecoder(bytes.NewReader(data))
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&p); err != nil {
-			return p, fmt.Errorf("grail.json: %w", err)
-		}
-		if decoder.Decode(new(any)) != io.EOF {
-			return p, fmt.Errorf("unexpected content after grail.json configuration")
-		}
 	}
 	if len(p.Records) == 0 {
 		return p, fmt.Errorf("grail.json needs at least one records package")
@@ -70,6 +58,27 @@ func readPackages() (packages, error) {
 			}
 			p.owners[table] = i
 		}
+	}
+	return p, nil
+}
+
+func loadPackages() (packages, error) {
+	var p packages
+	data, err := os.ReadFile("grail.json")
+	if os.IsNotExist(err) {
+		p.Records = []recordPackage{{Package: "domain", Output: "domain/records.gen.go"}}
+		return p, nil
+	}
+	if err != nil {
+		return p, err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&p); err != nil {
+		return p, fmt.Errorf("grail.json: %w", err)
+	}
+	if decoder.Decode(new(any)) != io.EOF {
+		return p, fmt.Errorf("unexpected content after grail.json configuration")
 	}
 	return p, nil
 }

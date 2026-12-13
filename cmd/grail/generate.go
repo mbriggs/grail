@@ -39,29 +39,7 @@ func generate(dir string, args []string) error {
 		return fmt.Errorf("usage: grail generate migration NAME [field:type[:index|uniq] ...]")
 	}
 	if args[0] == "install" {
-		packages := map[string]fs.FS{"job": job.Migrations(), "cache": cache.Migrations(), "cable": cable.Migrations()}
-		if args[1] == "--sqlite" {
-			if len(args) < 3 {
-				return fmt.Errorf("missing SQLite package")
-			}
-			packages = map[string]fs.FS{"cable": cable.SQLiteMigrations(), "cache": cache.SQLiteMigrations()}
-			args = args[1:]
-		}
-		for _, pkg := range args[1:] {
-			if packages[pkg] == nil {
-				return fmt.Errorf("unknown migration package %q", pkg)
-			}
-		}
-		for _, pkg := range args[1:] {
-			paths, err := migrate.Copy(dir, pkg, packages[pkg])
-			if err != nil {
-				return err
-			}
-			for _, path := range paths {
-				fmt.Println(path)
-			}
-		}
-		return nil
+		return installMigrations(dir, args[1:])
 	}
 	if args[0] == "revert" {
 		var versions []migrate.Version
@@ -116,6 +94,32 @@ func generate(dir string, args []string) error {
 	return err
 }
 
+func installMigrations(dir string, args []string) error {
+	packages := map[string]fs.FS{"job": job.Migrations(), "cache": cache.Migrations(), "cable": cable.Migrations()}
+	if args[0] == "--sqlite" {
+		if len(args) < 2 {
+			return fmt.Errorf("missing SQLite package")
+		}
+		packages = map[string]fs.FS{"cable": cable.SQLiteMigrations(), "cache": cache.SQLiteMigrations()}
+		args = args[1:]
+	}
+	for _, pkg := range args {
+		if packages[pkg] == nil {
+			return fmt.Errorf("unknown migration package %q", pkg)
+		}
+	}
+	for _, pkg := range args {
+		paths, err := migrate.Copy(dir, pkg, packages[pkg])
+		if err != nil {
+			return err
+		}
+		for _, path := range paths {
+			fmt.Println(path)
+		}
+	}
+	return nil
+}
+
 func migrationSQL(name string, fields []string) (string, string, error) {
 	return postgresDDL.columns(name, fields, false)
 }
@@ -136,7 +140,8 @@ func (d ddl) columns(name string, fields []string, required bool) (string, strin
 	table, create := strings.CutPrefix(name, "create_")
 	remove := strings.HasPrefix(name, "remove_")
 	join := strings.HasPrefix(name, "create_join_table_")
-	if join {
+	switch {
+	case join:
 		if len(fields) != 2 {
 			return "", "", fmt.Errorf("join tables require two table names")
 		}
@@ -144,13 +149,13 @@ func (d ddl) columns(name string, fields []string, required bool) (string, strin
 		slices.Sort(tables)
 		table = strings.Join(tables, "_")
 		fields = []string{inflection.Singular(tables[0]) + ":references", inflection.Singular(tables[1]) + ":references"}
-	} else if !create {
-		m := alter.FindStringSubmatch(name)
-		if m == nil || len(fields) == 0 {
-			if len(fields) > 0 {
-				return "", "", fmt.Errorf("cannot infer table for %s", name)
-			}
+	case !create:
+		if len(fields) == 0 {
 			return "", "", nil
+		}
+		m := alter.FindStringSubmatch(name)
+		if m == nil {
+			return "", "", fmt.Errorf("cannot infer table for %s", name)
 		}
 		table = m[2]
 	}
@@ -180,24 +185,25 @@ func (d ddl) columns(name string, fields []string, required bool) (string, strin
 			up = append(up, "ALTER TABLE "+quote(table)+" ADD COLUMN "+def+";")
 			down = append(down, "ALTER TABLE "+quote(table)+" DROP COLUMN "+quote(col)+";")
 		}
-		if idx != "" {
-			unique := ""
-			switch idx {
-			case "uniq":
-				unique = "UNIQUE "
-			case "index":
-			default:
-				return "", "", fmt.Errorf("invalid index %q", idx)
-			}
-			index := "index_" + table + "_on_" + col
-			if len(index) > 63 {
-				return "", "", fmt.Errorf("index name too long: %s", index)
-			}
-			if d.dropIndexBeforeColumn && !create {
-				dropIndexes = append(dropIndexes, "DROP INDEX "+quote(index)+";")
-			}
-			indexes = append(indexes, "CREATE "+unique+"INDEX "+quote(index)+" ON "+quote(table)+" ("+quote(col)+");")
+		if idx == "" {
+			continue
 		}
+		unique := ""
+		switch idx {
+		case "uniq":
+			unique = "UNIQUE "
+		case "index":
+		default:
+			return "", "", fmt.Errorf("invalid index %q", idx)
+		}
+		index := "index_" + table + "_on_" + col
+		if len(index) > 63 {
+			return "", "", fmt.Errorf("index name too long: %s", index)
+		}
+		if d.dropIndexBeforeColumn && !create {
+			dropIndexes = append(dropIndexes, "DROP INDEX "+quote(index)+";")
+		}
+		indexes = append(indexes, "CREATE "+unique+"INDEX "+quote(index)+" ON "+quote(table)+" ("+quote(col)+");")
 	}
 	if create {
 		if join {

@@ -58,10 +58,11 @@ func (r Ring) OpenAny(sealed []byte) (plaintext []byte, rotated, ok bool) {
 		return data, false, true
 	}
 	for id, key := range r.keys {
-		if id != r.active {
-			if data, err := key.Open(nil, nil, sealed, nil); err == nil {
-				return data, true, true
-			}
+		if id == r.active {
+			continue
+		}
+		if data, err := key.Open(nil, nil, sealed, nil); err == nil {
+			return data, true, true
 		}
 	}
 	return nil, false, false

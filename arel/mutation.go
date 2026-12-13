@@ -281,14 +281,15 @@ func (m Mutation[T]) appendConflict(c *compiler) error {
 		return nil
 	}
 	c.WriteString(" ON CONFLICT")
-	if m.constraint != nil {
+	switch {
+	case m.constraint != nil:
 		if *m.constraint == "" {
 			return errors.New("empty conflict constraint")
 		}
 		c.postgresOnly("ON CONSTRAINT")
 		c.WriteString(" ON CONSTRAINT ")
 		c.ident(*m.constraint)
-	} else if m.indexSQL != nil {
+	case m.indexSQL != nil:
 		if m.indexDialect != c.dialect {
 			return errors.New("conflict index belongs to a different dialect")
 		}
@@ -297,7 +298,7 @@ func (m Mutation[T]) appendConflict(c *compiler) error {
 		}
 		c.WriteByte(' ')
 		c.WriteString(*m.indexSQL)
-	} else if len(m.keys) > 0 {
+	case len(m.keys) > 0:
 		for i, key := range m.keys {
 			if key == "" || slices.Contains(m.keys[:i], key) {
 				return fmt.Errorf("invalid conflict column %q", key)
@@ -334,19 +335,20 @@ func (m Mutation[T]) modify(c *compiler) error {
 	} else if len(m.assignments) > 0 {
 		return errors.New("SET on DELETE")
 	}
-	if m.source != nil {
-		if m.source.name == "" {
-			return errors.New("expected a named FROM source")
-		}
-		if m.kind == "UPDATE" {
-			c.WriteString(" FROM (")
-		} else {
-			c.WriteString(" USING (")
-		}
-		m.source.write(c)
-		c.WriteString(") AS ")
-		c.ident(m.source.name)
+	if m.source == nil {
+		return nil
 	}
+	if m.source.name == "" {
+		return errors.New("expected a named FROM source")
+	}
+	if m.kind == "UPDATE" {
+		c.WriteString(" FROM (")
+	} else {
+		c.WriteString(" USING (")
+	}
+	m.source.write(c)
+	c.WriteString(") AS ")
+	c.ident(m.source.name)
 	return nil
 }
 
@@ -371,23 +373,24 @@ func (m Mutation[T]) BuildFor(d Dialect) (string, []any, error) {
 		return "", nil, err
 	}
 	conditions(&c, m.table.name, " WHERE ", m.filters)
-	if m.returning {
-		c.WriteString(" RETURNING ")
-		if len(m.output) == 0 {
-			if d == SQLite {
-				c.WriteByte('*')
-			} else {
-				c.ident(m.table.name)
-				c.WriteString(".*")
-			}
-		} else {
-			source := m.table.name
-			if d == SQLite {
-				source = ""
-			}
-			c.list(source, m.output, ", ")
-		}
+	if !m.returning {
+		return c.result()
 	}
+	c.WriteString(" RETURNING ")
+	if len(m.output) > 0 {
+		source := m.table.name
+		if d == SQLite {
+			source = ""
+		}
+		c.list(source, m.output, ", ")
+		return c.result()
+	}
+	if d == SQLite {
+		c.WriteByte('*')
+		return c.result()
+	}
+	c.ident(m.table.name)
+	c.WriteString(".*")
 	return c.result()
 }
 

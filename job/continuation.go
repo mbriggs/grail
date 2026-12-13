@@ -263,17 +263,14 @@ func (p *ResumePolicy[T]) finish(a *attemptResult, c *continuation, tx bool, err
 		return nil
 	}
 	yield := wrappedOnly(err, errYield)
-	if yield {
-		if !wrappedOnly(c.stopped, errYield) {
-			return ErrInvalidStep
-		}
-	} else {
-		if tx || p.DisableResumeOnError || !c.advanced {
-			return err
-		}
-		if errors.Is(err, ErrInvalidStep) || errors.Is(err, ErrInvalidPayload) || errors.Is(err, ErrSerialization) {
-			return err
-		}
+	if yield && !wrappedOnly(c.stopped, errYield) {
+		return ErrInvalidStep
+	}
+	if !yield && (tx || p.DisableResumeOnError || !c.advanced) {
+		return err
+	}
+	if !yield && (errors.Is(err, ErrInvalidStep) || errors.Is(err, ErrInvalidPayload) || errors.Is(err, ErrSerialization)) {
+		return err
 	}
 	execution, _ := Current(a.ctx)
 	if p.MaxResumptions > 0 && execution.Resumptions >= p.MaxResumptions {

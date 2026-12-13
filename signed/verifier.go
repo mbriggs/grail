@@ -197,35 +197,45 @@ func (v *Verifier[T]) verify(token string, now time.Time) (T, bool, error) {
 
 func unmarshal[T any](data []byte, purpose string, now time.Time) (T, error) {
 	var zero T
-	if raw, ok := reserved(data); ok {
-		var m metadata
-		if json.Unmarshal(raw, &m) != nil || m.Purpose != purpose {
-			return zero, ErrInvalid
-		}
-		if m.Expiry != "" {
-			deadline, err := time.Parse(time.RFC3339Nano, m.Expiry)
-			if err != nil || !now.Before(deadline) {
-				return zero, ErrInvalid
-			}
-		}
-		data = m.Data
-		if m.Message != "" {
-			// Older Rails JSON envelopes encode the serialized value a second time.
-			if len(data) != 0 {
-				return zero, ErrInvalid
-			}
-			var err error
-			data, err = base64.StdEncoding.Strict().DecodeString(m.Message)
-			if err != nil {
-				return zero, ErrInvalid
-			}
-		}
-	} else if purpose != "" {
-		return zero, ErrInvalid
+	payload, err := unwrapEnvelope(data, purpose, now)
+	if err != nil {
+		return zero, err
 	}
 	var value T
-	if json.Unmarshal(data, &value) != nil {
+	if json.Unmarshal(payload, &value) != nil {
 		return zero, ErrInvalid
 	}
 	return value, nil
+}
+
+func unwrapEnvelope(data []byte, purpose string, now time.Time) ([]byte, error) {
+	raw, ok := reserved(data)
+	if !ok {
+		if purpose != "" {
+			return nil, ErrInvalid
+		}
+		return data, nil
+	}
+	var m metadata
+	if json.Unmarshal(raw, &m) != nil || m.Purpose != purpose {
+		return nil, ErrInvalid
+	}
+	if m.Expiry != "" {
+		deadline, err := time.Parse(time.RFC3339Nano, m.Expiry)
+		if err != nil || !now.Before(deadline) {
+			return nil, ErrInvalid
+		}
+	}
+	if m.Message == "" {
+		return m.Data, nil
+	}
+	// Older Rails JSON envelopes encode the serialized value a second time.
+	if len(m.Data) != 0 {
+		return nil, ErrInvalid
+	}
+	decoded, err := base64.StdEncoding.Strict().DecodeString(m.Message)
+	if err != nil {
+		return nil, ErrInvalid
+	}
+	return decoded, nil
 }
