@@ -23,6 +23,7 @@ const maxAttempts = 5
 const lease = time.Minute
 
 type claim struct {
+	polled              time.Time
 	id                  int64
 	token               string
 	attempt             int
@@ -59,6 +60,7 @@ func (c *claim) poll(ctx context.Context, tx pgx.Tx, source string, args []any, 
 		dest = append(dest, &c.observeBatch)
 	}
 	query += " FROM " + source + " AS claimed"
+	c.polled = time.Now()
 	if err := tx.QueryRow(ctx, query, args...).Scan(dest...); err != nil {
 		return err
 	}
@@ -158,7 +160,7 @@ func (r Runner[T]) perform(attempt *attemptResult, tx pgx.Tx, c claim, handle fu
 		return handle(inner, value)
 	}
 	err = r.AroundPerform.run(ctx, tx, &value, run)
-	if steps != nil && err != errHookSkipped {
+	if steps != nil && err != errHookSkipped && !graceInterrupted(ctx, err) {
 		return decoded, r.Resume.finish(attempt, steps, tx != nil, err)
 	}
 	return decoded, err
@@ -395,47 +397,101 @@ func (r Runner[T]) PerformOne(ctx context.Context, pool *pgxpool.Pool, handle fu
 }
 
 func (r Runner[T]) execute(ctx context.Context, pool *pgxpool.Pool, c claim, handle func(context.Context, int64, T) error) error {
-	work, cancel := context.WithCancel(ctx)
-	defer cancel()
-	done := make(chan error, 1)
-	go func() {
-		err := c.heartbeat(work, pool)
-		cancel()
-		done <- err
-	}()
-	attempt := beginAttempt(work, string(r.Queue), c)
+	attempt := beginAttempt(ctx, string(r.Queue), c)
 	defer attempt.unwind()
-	decoded, failure := r.perform(&attempt, nil, c, func(ctx context.Context, value T) error { return handle(ctx, c.id, value) })
-	cancel()
-	if err := <-done; err != nil {
+	var decoded *T
+	var failure error
+	err := c.guard(attempt.ctx, pool, func(work context.Context) {
+		attempt.ctx = work
+		decoded, failure = r.perform(&attempt, nil, c, func(ctx context.Context, value T) error { return handle(ctx, c.id, value) })
+	})
+	if err != nil {
 		attempt.result.cause = failure
 		return attempt.finish(err)
 	}
 	finish, stop := context.WithTimeout(context.WithoutCancel(attempt.ctx), 5*time.Second)
 	defer stop()
-	err := r.finalize(finish, pool, c, decoded, failure, &attempt)
+	if graceInterrupted(ctx, failure) {
+		// An interrupted worker returns its lease without charging a retry.
+		// Preserve the cursor and prior error counters, and fence late releases.
+		attempt.result = resolution{action: interrupted}
+		tag, err := pool.Exec(finish, `UPDATE grail_jobs.pending SET claim_token=NULL,
+ attempts=attempts-1,available_at=clock_timestamp() WHERE id=$1 AND claim_token=$2`, c.id, c.token)
+		if err == nil && tag.RowsAffected() != 1 {
+			err = ErrClaimLost
+		}
+		return attempt.finish(err)
+	}
+	err = r.finalize(finish, pool, c, decoded, failure, &attempt)
 	return attempt.finish(err)
 }
 
+func graceInterrupted(ctx context.Context, err error) bool {
+	return context.Cause(ctx) == errGraceExpired && wrappedOnly(err, context.Canceled)
+}
+
+// Cancellation asks the handler to unwind. Keep renewing until it actually
+// returns, even if the worker's grace period has already elapsed.
+func (c claim) guard(ctx context.Context, db record.Execer, run func(context.Context)) error {
+	if time.Since(c.polled) >= lease {
+		return ErrClaimLost
+	}
+	work, cancel := context.WithCancel(ctx)
+	defer cancel()
+	beats, stop := context.WithCancel(context.WithoutCancel(ctx))
+	defer stop()
+	done := make(chan error, 1)
+	go func() {
+		err := c.heartbeat(beats, db)
+		cancel()
+		done <- err
+	}()
+	run(work)
+	stop()
+	return <-done
+}
+
 func (c claim) heartbeat(ctx context.Context, db record.Execer) error {
-	ticker := time.NewTicker(lease / 3)
-	defer ticker.Stop()
+	// Request start is a conservative lower bound on the database grant.
+	start := c.polled
+	deadline := start.Add(lease)
+	next := start.Add(lease / 3)
+	var last error
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-ticker.C:
-			tick, cancel := context.WithTimeout(ctx, lease/3)
-			err := c.renew(tick, db)
-			cancel()
-			if ctx.Err() != nil {
-				return nil
-			}
-			if err != nil {
-				return err
-			}
+		case <-time.After(time.Until(next)):
 		}
+		started := time.Now()
+		if !started.Before(deadline) {
+			return errors.Join(ErrClaimLost, last)
+		}
+		tick, cancel := context.WithDeadline(ctx, minTime(deadline, started.Add(lease/3)))
+		err := c.renew(tick, db)
+		cancel()
+		if ctx.Err() != nil {
+			return nil
+		}
+		if errors.Is(err, ErrClaimLost) {
+			return err
+		}
+		if err != nil {
+			last = err
+			next = minTime(deadline, time.Now().Add(time.Second))
+			continue
+		}
+		last = nil
+		deadline = started.Add(lease)
+		next = started.Add(lease / 3)
 	}
+}
+
+func minTime(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
 }
 
 func (c claim) renew(ctx context.Context, db record.Execer) error {

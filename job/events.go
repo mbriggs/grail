@@ -346,7 +346,7 @@ func (a *attemptResult) finish(storage error) error {
 	execution, _ := Current(a.ctx)
 	e := Event{Execution: execution, Duration: time.Since(a.start), Rule: r.rule, InTransaction: a.nested, Cause: r.cause, Err: storage}
 	switch {
-	case storage != nil:
+	case storage != nil || r.action == interrupted:
 		e.Kind = Interrupted
 	case r.action == discard:
 		e.Kind = Discarded
@@ -370,7 +370,9 @@ func (a *attemptResult) finish(storage error) error {
 	case Failed:
 		report.Send(ctx, e.Cause, report.Options{Unhandled: true, Source: "application.active_job"})
 	case Interrupted:
-		report.Send(ctx, e.Err, report.Options{Unhandled: true, Source: "grail.job"})
+		if storage != nil {
+			report.Send(ctx, e.Err, report.Options{Unhandled: true, Source: "grail.job"})
+		}
 	}
 	o := observer(ctx)
 	if storage == nil && a.progress != nil {

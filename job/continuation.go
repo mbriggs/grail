@@ -242,9 +242,9 @@ func RunCursor[V any](ctx context.Context, s Step, start V, fn func(*Cursor[V]) 
 
 // Only a single chain of wrappers around a pause commits a page.
 // errors.Is alone would also accept a pause joined with a write failure.
-func isYield(err error) bool {
+func wrappedOnly(err, target error) bool {
 	for err != nil {
-		if err == errYield {
+		if err == target {
 			return true
 		}
 		err = errors.Unwrap(err)
@@ -262,9 +262,9 @@ func (p *ResumePolicy[T]) finish(a *attemptResult, c *continuation, tx bool, err
 		}
 		return nil
 	}
-	yield := isYield(err)
+	yield := wrappedOnly(err, errYield)
 	if yield {
-		if !isYield(c.stopped) {
+		if !wrappedOnly(c.stopped, errYield) {
 			return ErrInvalidStep
 		}
 	} else {

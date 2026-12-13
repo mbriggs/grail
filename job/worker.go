@@ -63,6 +63,8 @@ func (w Worker) Drain(ctx context.Context) error {
 	return nil
 }
 
+var errGraceExpired = errors.New("job: worker grace expired")
+
 // Run stops accepting work on cancellation. It lets active polls finish
 // during Grace, then cancels their contexts and waits for them to return.
 // Pollers must honor context cancellation. OnError may run concurrently.
@@ -82,9 +84,9 @@ func (w Worker) Run(ctx context.Context) error {
 	parent := ctx
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
-	work, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	work, cancel := context.WithCancelCause(context.WithoutCancel(ctx))
 	work = context.WithValue(work, stoppingKey{}, ctx.Done())
-	defer cancel()
+	defer cancel(nil)
 	var group sync.WaitGroup
 	for i := range max(w.Concurrency, 1) {
 		group.Go(func() {
@@ -116,7 +118,7 @@ func (w Worker) Run(ctx context.Context) error {
 		})
 	}
 	<-ctx.Done()
-	timer := time.AfterFunc(w.Grace, cancel)
+	timer := time.AfterFunc(w.Grace, func() { cancel(errGraceExpired) })
 	defer timer.Stop()
 	life.stop(ctx)
 	group.Wait()

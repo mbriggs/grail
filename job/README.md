@@ -22,6 +22,20 @@ This adds a metadata query per claimed job. Single-queue external polls also
 open and close a transaction when idle because dispatch can change other
 queues even when this queue has no work.
 
+## Lease renewal and shutdown
+
+External jobs renew a one-minute lease every twenty seconds. A transient
+failure triggers a retry after one second, within the last confirmed lease.
+A missing token or an exhausted renewal window cancels the handler. The
+worker keeps renewing while a canceled handler unwinds. Handlers must
+honor cancellation and make external effects idempotent.
+
+When Worker.Run exhausts its grace period and an external handler returns
+context.Canceled (possibly wrapped), the worker releases the claim without
+spending a retry. A joined application error still follows the job's error
+policy. An unavailable database can prevent release. In that case the
+usual lease recovery rules apply.
+
 ## Resumable jobs
 
 Install migration 18 with `grail generate install job` and `grail db:migrate`. Upgrade **every worker on the queue** before allowing jobs to pause. Earlier binaries ignore the saved cursor and can repeat work. The migration adds a JSONB column to pending jobs and takes a table lock. Downgrade requires draining or discarding jobs with progress, including parked failures.

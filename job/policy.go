@@ -135,6 +135,7 @@ const (
 	reschedule
 	park
 	discard
+	interrupted
 )
 
 type resolution struct {
