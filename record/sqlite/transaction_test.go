@@ -199,3 +199,63 @@ func TestDeferredConstraint(t *testing.T) {
 		t.Fatal(count, rolled)
 	}
 }
+
+// OR ROLLBACK ends the native SQLite transaction. If cleanup fails and
+// the caller catches the error, further writes would run in autocommit.
+func TestFailedSavepointCleanup(t *testing.T) {
+	db := open(t)
+	ctx := t.Context()
+	var parent *sqlite.Tx
+	var cause error
+	_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
+		parent = tx
+		_, err := tx.ExecContext(ctx, "INSERT INTO items VALUES (1)")
+		must(t, err)
+		return sqlite.Savepoint(ctx, tx, func(tx *sqlite.Tx) (int, error) {
+			_, failure := sqlite.Savepoint(ctx, tx, func(child *sqlite.Tx) (int, error) {
+				_, err := child.ExecContext(ctx, "INSERT OR ROLLBACK INTO items VALUES (1)")
+				return 0, err
+			})
+			if failure == nil {
+				t.Fatal("expected failed savepoint cleanup")
+			}
+			_, cause = sqlite.Savepoint(ctx, tx, func(*sqlite.Tx) (int, error) {
+				t.Fatal("entered another savepoint")
+				return 0, nil
+			})
+			if cause == nil || !errors.Is(failure, cause) {
+				t.Fatalf("missing cleanup error %v in %v", cause, failure)
+			}
+			check := func(op string, err error) {
+				if !errors.Is(err, cause) {
+					t.Errorf("%s got %v, want cleanup failure %v", op, err, cause)
+				}
+			}
+			_, err = tx.ExecContext(ctx, "INSERT INTO items VALUES (2)")
+			check("exec", err)
+			_, err = parent.ExecContext(ctx, "INSERT INTO items VALUES (4)")
+			check("outer exec", err)
+			rows, err := tx.QueryContext(ctx, "SELECT id FROM items")
+			check("query", err)
+			if rows != nil {
+				rows.Close()
+			}
+			row := tx.QueryRowContext(ctx, "INSERT INTO items VALUES (3) RETURNING id")
+			check("row", row.Err())
+			var id int
+			check("scan", row.Scan(&id))
+			return 1, nil
+		})
+	})
+	if !errors.Is(err, cause) {
+		t.Fatal(err)
+	}
+	var count int
+	must(t, db.QueryRow("SELECT count(*) FROM items").Scan(&count))
+	if count != 0 {
+		t.Errorf("%d writes escaped rollback", count)
+	}
+	if _, err := parent.ExecContext(ctx, "SELECT 1"); !errors.Is(err, sql.ErrTxDone) {
+		t.Errorf("closed scope returned %v", err)
+	}
+}

@@ -13,23 +13,36 @@ import (
 // Tx is a SQLite transaction or savepoint. Use it synchronously inside
 // Transaction or Savepoint. Grail owns the commit and rollback boundaries.
 type Tx struct {
+	*transactionState
+	hooks  txhooks.Hooks
+	closed bool
+}
+
+// A failed ROLLBACK TO can mean SQLite already ended the transaction.
+// Even a retained outer handle would then execute new SQL in autocommit.
+type transactionState struct {
 	native       *sql.Tx
-	sequence     *uint64
-	hooks        txhooks.Hooks
+	sequence     uint64
 	rollbackOnly error
-	closed       bool
+}
+
+func (tx *Tx) check() error {
+	if tx == nil || tx.closed || tx.transactionState == nil {
+		return sql.ErrTxDone
+	}
+	return tx.rollbackOnly
 }
 
 func (tx *Tx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
-	if tx.closed {
-		return nil, sql.ErrTxDone
+	if err := tx.check(); err != nil {
+		return nil, err
 	}
 	return tx.native.ExecContext(ctx, query, args...)
 }
 
 func (tx *Tx) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
-	if tx.closed {
-		return nil, sql.ErrTxDone
+	if err := tx.check(); err != nil {
+		return nil, err
 	}
 	return tx.native.QueryContext(ctx, query, args...)
 }
@@ -40,15 +53,15 @@ type Row interface {
 	Scan(...any) error
 }
 
-type closedRow struct{}
+type failedRow struct{ err error }
 
-func (closedRow) Err() error        { return sql.ErrTxDone }
-func (closedRow) Scan(...any) error { return sql.ErrTxDone }
+func (r failedRow) Err() error        { return r.err }
+func (r failedRow) Scan(...any) error { return r.err }
 
 // QueryRowContext never submits SQL from a completed scope to its parent.
 func (tx *Tx) QueryRowContext(ctx context.Context, query string, args ...any) Row {
-	if tx.closed {
-		return closedRow{}
+	if err := tx.check(); err != nil {
+		return failedRow{err}
 	}
 	return tx.native.QueryRowContext(ctx, query, args...)
 }
@@ -67,7 +80,7 @@ func Callbacks(db DB) record.TransactionCallbacks {
 	var hooks *txhooks.Hooks
 	switch db := db.(type) {
 	case *Tx:
-		if db == nil || db.native == nil {
+		if db == nil || db.transactionState == nil {
 			return record.TransactionCallbacks{}
 		}
 		hooks = &db.hooks
@@ -101,7 +114,7 @@ func TransactionTx[T any](ctx context.Context, db *sql.DB, opts *sql.TxOptions, 
 	if err != nil {
 		return zero, err
 	}
-	tx := &Tx{native: raw, sequence: new(uint64)}
+	tx := &Tx{transactionState: &transactionState{native: raw}}
 	defer func() {
 		if tx.closed {
 			return
@@ -155,18 +168,15 @@ func TransactionTx[T any](ctx context.Context, db *sql.DB, opts *sql.TxOptions, 
 // transfers callbacks to the parent in registration order.
 func Savepoint[T any](ctx context.Context, parent *Tx, run func(*Tx) (T, error)) (result T, err error) {
 	var zero T
-	if parent.rollbackOnly != nil {
-		return zero, parent.rollbackOnly
+	if err := parent.check(); err != nil {
+		return zero, err
 	}
-	if parent.closed {
-		return zero, sql.ErrTxDone
-	}
-	*parent.sequence++
-	name := "grail_sp_" + strconv.FormatUint(*parent.sequence, 10)
+	parent.sequence++
+	name := "grail_sp_" + strconv.FormatUint(parent.sequence, 10)
 	if _, err := parent.ExecContext(ctx, "SAVEPOINT "+name); err != nil {
 		return zero, err
 	}
-	tx := &Tx{native: parent.native, sequence: parent.sequence, hooks: parent.hooks.Child()}
+	tx := &Tx{transactionState: parent.transactionState, hooks: parent.hooks.Child()}
 	defer func() {
 		if tx.closed {
 			return
@@ -178,7 +188,9 @@ func Savepoint[T any](ctx context.Context, parent *Tx, run func(*Tx) (T, error))
 			_, undoErr = tx.native.ExecContext(cleanup, "RELEASE "+name)
 		}
 		if undoErr != nil {
-			parent.rollbackOnly = undoErr
+			if parent.rollbackOnly == nil {
+				parent.rollbackOnly = undoErr
+			}
 			tx.hooks.Close()
 			err = errors.Join(err, undoErr)
 			return
