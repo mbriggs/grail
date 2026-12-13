@@ -1,0 +1,180 @@
+package job
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"grail/internal/testdb"
+	"grail/report"
+)
+
+func TestWorkerReports(t *testing.T) {
+	var got []report.Event
+	ctx := report.WithSubscriber(t.Context(), "test", func(_ context.Context, e report.Event) { got = append(got, e) })
+	sentinel := errors.New("offline")
+	poll := func(ctx context.Context) (bool, error) { return false, sentinel }
+	w := Worker{Queues: []Poll{poll}}
+	for range 2 {
+		if err := w.Drain(ctx); err != sentinel {
+			t.Fatal(err)
+		}
+	}
+	if len(got) != 2 || got[0].Source != "application.solid_queue" || got[0].Handled {
+		t.Fatal(got)
+	}
+	got = nil
+	for i := 1; i <= 3; i++ {
+		w.Queues[0] = func(ctx context.Context) (bool, error) {
+			a := beginAttempt(ctx, "mail", claim{id: 1, attempt: i})
+			a.result.cause = sentinel
+			a.result.action = reschedule
+			var storage error
+			switch i {
+			case 2:
+				a.result.action = park
+			case 3:
+				storage = errors.New("commit failed")
+			}
+			return true, fmt.Errorf("wrapped: %w", a.finish(storage))
+		}
+		if err := w.Drain(ctx); !errors.Is(err, sentinel) {
+			t.Fatal(err)
+		}
+	}
+	if len(got) != 2 || got[0].Source != "application.active_job" || got[0].Fields["attempt"] != "2" || got[1].Source != "grail.job" || got[1].Err.Error() != "commit failed" {
+		t.Fatal(got)
+	}
+	got = nil
+	w.Queues[0] = func(context.Context) (bool, error) { panic(sentinel) }
+	if err := w.Run(ctx); err == nil || len(got) != 1 || got[0].Err != sentinel || got[0].Source != "application.solid_queue" {
+		t.Fatal(err, got)
+	}
+}
+
+func TestSolidQueueThreadError(t *testing.T) {
+	root := os.Getenv("GRAIL_SOLID_QUEUE_ROOT")
+	if root == "" {
+		t.Skip("set GRAIL_SOLID_QUEUE_ROOT for live AppExecutor comparison")
+	}
+	out, err := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(root, "lib"), "-e", `
+require "solid_queue/app_executor"
+module SolidQueue
+ def self.instrument(name, error:)
+   puts "#{name} #{error.message}"
+ end
+ def self.on_thread_error
+   -> (error) { puts "report #{error.message}" }
+ end
+end
+Object.new.extend(SolidQueue::AppExecutor).send(:handle_thread_error,RuntimeError.new("offline"))
+`).CombinedOutput()
+	if err != nil {
+		t.Fatal(err, string(out))
+	}
+	var got strings.Builder
+	ctx := WithObserver(t.Context(), func(_ context.Context, e Event) {
+		if e.Kind == ThreadError {
+			fmt.Fprintln(&got, e.Kind, e.Err)
+		}
+	})
+	ctx = report.WithSubscriber(ctx, "capture", func(_ context.Context, e report.Event) { fmt.Fprintln(&got, "report", e.Err) })
+	failure := errors.New("offline")
+	worker := Worker{Queues: []Poll{func(context.Context) (bool, error) { return false, failure }}}
+	if err := worker.Drain(ctx); err != failure || got.String() != string(out) {
+		t.Fatalf("err %v, Grail %q, Solid Queue %q", err, got.String(), out)
+	}
+}
+
+func TestSchedulerRunReports(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	_, err := db.Exec(ctx, "ALTER TABLE grail_jobs.recurring_tasks RENAME TO unavailable")
+	check(t, err)
+	var events []report.Event
+	ctx = report.WithSubscriber(ctx, "test", func(_ context.Context, e report.Event) { events = append(events, e) })
+	var callbacks int
+	scheduler := Scheduler{Interval: time.Millisecond, OnError: func(err error) {
+		callbacks++
+		if len(events) != callbacks || events[callbacks-1].Fields["operation"] != "schedule_read" || !errors.Is(err, events[callbacks-1].Err) {
+			t.Fatal(callbacks, err, events)
+		}
+		if callbacks == 2 {
+			cancel()
+		}
+	}}
+	check(t, scheduler.Run(ctx, db))
+	if callbacks != 2 {
+		t.Fatal(callbacks)
+	}
+	// Startup errors are returned to the caller before the poll loop starts.
+	scheduler.Static = []Task{}
+	ctx = report.WithSubscriber(t.Context(), "test", func(_ context.Context, e report.Event) { events = append(events, e) })
+	if err := scheduler.Run(ctx, db); err == nil || len(events) != 3 || events[2].Fields["operation"] != "schedule_sync" || callbacks != 2 {
+		t.Fatal(err, events)
+	}
+}
+
+func TestPollShutdownQuiet(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	ctx = report.WithSubscriber(ctx, "test", func(_ context.Context, e report.Event) { t.Error(e.Err) })
+	ctx = WithObserver(ctx, func(_ context.Context, e Event) {
+		if e.Kind == ThreadError {
+			t.Error(e.Err)
+		}
+	})
+	w := Worker{Queues: []Poll{func(ctx context.Context) (bool, error) { cancel(); return false, fmt.Errorf("exiting: %w", ctx.Err()) }}}
+	if err := w.Drain(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+}
+
+func TestSupervisorRegistrationReports(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	// Refuse the second registration. The first must roll back without starting.
+	_, err := db.Exec(ctx, "ALTER TABLE grail_jobs.processes ADD CHECK (name <> 'reject')")
+	check(t, err)
+	var got []report.Event
+	ctx = report.WithSubscriber(ctx, "test", func(_ context.Context, e report.Event) { got = append(got, e) })
+	w := Worker{Queues: []Poll{func(context.Context) (bool, error) {
+		t.Error("started on failed registration")
+		cancel()
+		return false, nil
+	}}}
+	err = (Supervisor{}).Run(ctx, db, w.Process("first"), w.Process("reject"))
+	if err == nil || len(got) != 1 || got[0].Fields["operation"] != "startup" || !errors.Is(err, got[0].Err) {
+		t.Fatal(err, got)
+	}
+	rows, err := Processes(ctx, db)
+	check(t, err)
+	if len(rows) != 0 {
+		t.Fatal(rows)
+	}
+}
+
+func TestWorkerErrorHandlerPanic(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	calls := 0
+	w := Worker{Interval: time.Millisecond, OnError: func(error) { panic("unavailable") }, Queues: []Poll{func(context.Context) (bool, error) {
+		calls++
+		if calls == 1 {
+			return false, errors.New("offline")
+		}
+		cancel()
+		return false, nil
+	}}}
+	if err := w.Run(ctx); err != nil || calls != 2 {
+		t.Fatal(err, calls)
+	}
+}

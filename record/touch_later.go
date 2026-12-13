@@ -1,0 +1,126 @@
+package record
+
+import (
+	"context"
+	"reflect"
+	"slices"
+	"time"
+
+	"grail/arel"
+	"grail/record/internal/txhooks"
+)
+
+type deferredTouch[T, D any] struct {
+	store   StoreFor[T, D]
+	keys    []any
+	options TouchOptions[T]
+}
+
+func (p *deferredTouch[T, D]) Apply(ctx context.Context, root any) error {
+	db, ok := root.(D)
+	if !ok {
+		return ErrUnmanagedTransaction
+	}
+	_, err := p.store.writeTouch(ctx, db, p.keys, []TouchOptions[T]{p.options})
+	return err
+}
+
+func (s StoreFor[T, D]) pendingTouch(db D, keys []any) (TransactionCallbacks, txhooks.Key, *deferredTouch[T, D]) {
+	tx, ok := any(db).(interface{ TransactionCallbacks() TransactionCallbacks })
+	if !ok || len(keys) < len(s.keys) {
+		return TransactionCallbacks{}, txhooks.Key{}, nil
+	}
+	scope := tx.TransactionCallbacks()
+	key := txhooks.Key{Model: reflect.TypeFor[T](), Schema: s.schema, Table: s.table, Values: keys[:len(s.keys)]}
+	old, _ := txhooks.Lookup(scope, key).(*deferredTouch[T, D])
+	return scope, key, old
+}
+
+// mergeTouch preserves the column union. The most recent call chooses the
+// timestamp. Preserving the version lasts until this touch is consumed.
+func (p *deferredTouch[T, D]) mergeTouch(keys []any, options []TouchOptions[T]) ([]TouchOptions[T], error) {
+	if p == nil || len(options) > 1 {
+		return options, nil
+	}
+	if !reflect.DeepEqual(p.keys, keys) {
+		return nil, ErrStale
+	}
+	var opts TouchOptions[T]
+	if len(options) == 1 {
+		opts = options[0]
+	}
+	opts.PreserveLockVersion = opts.PreserveLockVersion || p.options.PreserveLockVersion
+	opts.Columns = slices.Concat(p.options.Columns, opts.Columns)
+	return []TouchOptions[T]{opts}, nil
+}
+
+// TouchLater schedules one timestamp write per row before outer commit.
+// It requires a managed transaction. Query and constraint failures are
+// returned by the transaction, not by registration.
+func (s StoreFor[T, D]) TouchLater(ctx context.Context, db D, keys []any, options ...TouchOptions[T]) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if _, err := s.writeKey(keys); err != nil {
+		return err
+	}
+	keys = slices.Clone(keys)
+	for i, k := range keys {
+		if b, ok := k.([]byte); ok {
+			keys[i] = slices.Clone(b)
+		}
+	}
+	scope, key, old := s.pendingTouch(db, keys)
+	options, err := old.mergeTouch(keys, options)
+	if err != nil {
+		return err
+	}
+	fields, err := s.touchFields(options)
+	if err != nil {
+		return err
+	}
+	if _, _, err := s.prepareFields(fields, true); err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	opts := TouchOptions[T]{Time: &now}
+	if len(options) == 1 {
+		opts.PreserveLockVersion = options[0].PreserveLockVersion
+		if options[0].Time != nil {
+			now = *options[0].Time
+		}
+	}
+	// Freeze names instead of retaining the caller's column slice.
+	for _, field := range fields {
+		opts.Columns = append(opts.Columns, arel.Column[T, time.Time](field.Name()))
+	}
+	return txhooks.Set(scope, key, &deferredTouch[T, D]{s, keys, opts})
+}
+
+// A successful keyed update already tested the expected version and issued
+// lock_version + 1. The queued touch must test that new version at commit.
+// Replace the entry in this scope so rollback restores the prior expectation.
+func (s StoreFor[T, D]) advanceTouch(db D, keys []any) error {
+	if !s.versioned {
+		return nil
+	}
+	scope, key, p := s.pendingTouch(db, keys)
+	if p == nil || !reflect.DeepEqual(keys, p.keys) {
+		return nil
+	}
+	next := *p
+	next.keys = slices.Clone(p.keys)
+	i := len(keys) - 1
+	switch v := keys[i].(type) {
+	case int:
+		next.keys[i] = v + 1
+	case int32:
+		next.keys[i] = v + 1
+	case int64:
+		next.keys[i] = v + 1
+	default:
+		return ErrStale
+	}
+	key.Values = next.keys[:i]
+	return txhooks.Set(scope, key, &next)
+}

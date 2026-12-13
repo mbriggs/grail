@@ -1,0 +1,76 @@
+package web_test
+
+import (
+	"bytes"
+	"net/url"
+	"strings"
+	"testing"
+
+	"grail/model"
+	"grail/web"
+)
+
+func TestFields(t *testing.T) {
+	type item struct{}
+	count := model.Field[item, int32]("count")
+	title := model.Field[item, string]("title")
+	f := web.NewForm[item]("item", "/items", 7, url.Values{"item[count]": {"7x"}, "item[admin]": {"yes"}})
+	web.Integer(&f, count, "Count", 2)
+	web.Text(&f, title, "Title", "old")
+	var e model.Errors[item]
+	e.Require(title, "", "name required")
+	if f.Valid(e) || len(f.Fields) != 2 || f.Fields[0].Value != "7x" || f.Fields[0].Error == "" || f.Fields[1].Error != "name required" || f.Action != "/items/7" {
+		t.Fatal(f)
+	}
+}
+
+func TestValidationSummary(t *testing.T) {
+	type item struct{}
+	name := model.Field[item, string]("name")
+	count := model.Field[item, int32]("count")
+	hidden := model.Field[item, string]("account")
+	f := web.NewForm[item]("item", "/items", 0, url.Values{"item[count]": {"bad"}})
+	web.Text(&f, name, "Name", "")
+	web.Integer(&f, count, "Count", 0)
+	var e model.Errors[item]
+	e.AddBase("closed", "Store <closed>")
+	e.Add(hidden, "Check account.")
+	e.Add(name, "Missing.")
+	e.Add(name, "Too short.")
+	e.Add(count, "Must be positive.")
+	for range 2 {
+		if f.Valid(e) {
+			t.Fatal("accepted invalid form")
+		}
+	}
+	var body bytes.Buffer
+	if err := web.Templates().ExecuteTemplate(&body, "fields", f); err != nil {
+		t.Fatal(err)
+	}
+	html := body.String()
+	for _, want := range []string{"Store &lt;closed&gt;", "account: Check account.", "Missing. Too short.", "Enter a whole number.", `value="bad"`} {
+		if strings.Count(html, want) != 1 {
+			t.Errorf("expected one %q in %s", want, html)
+		}
+	}
+	if strings.Contains(html, "Must be positive.") {
+		t.Fatal(html)
+	}
+	if f.Valid(model.Errors[item]{}) || len(f.Summary) != 0 || f.Fields[0].Error != "" || f.Fields[1].Error == "" {
+		t.Fatal(f)
+	}
+}
+
+func TestInt64Form(t *testing.T) {
+	type item struct{}
+	count := model.Field[item, int64]("count")
+	for _, raw := range []string{"9223372036854775807", "9223372036854775808"} {
+		f := web.NewForm[item]("item", "/items", 0, url.Values{"item[count]": {raw}})
+		n := web.Int64(&f, count, "Count", 0)
+		var errs model.Errors[item]
+		valid := f.Valid(errs)
+		if f.Fields[0].Value != raw || valid != (raw == "9223372036854775807") || valid && n != 9223372036854775807 {
+			t.Fatal(raw, n, f)
+		}
+	}
+}

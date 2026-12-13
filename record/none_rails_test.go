@@ -1,0 +1,97 @@
+package record_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"grail/arel"
+	"grail/record"
+)
+
+func TestRailsNone(t *testing.T) {
+	const setup = "CREATE TEMPORARY TABLE scores(id integer PRIMARY KEY); INSERT INTO scores VALUES(1),(2)"
+	db, want := railsComparison(t, `
+ActiveRecord::Base.connection.execute("`+setup+`")
+class Score < ActiveRecord::Base; end
+Score.columns
+q = Score.none.where(id: 1).none.limit(2)
+statements = []
+result = ActiveSupport::Notifications.subscribed(->(*args) { statements << args.last[:sql] }, "sql.active_record") do
+ [q.ids, q.count, q.exists?, q.empty?, q.one?, q.many?, q.sum(:id), q.average(:id), q.minimum(:id), q.maximum(:id), q.delete_all, q.update_all(id: 3)]
+end
+raise statements.inspect unless statements.empty?
+puts JSON.generate(result)
+`)
+	ctx := t.Context()
+	if _, err := db.Exec(ctx, setup); err != nil {
+		t.Fatal(err)
+	}
+	type score struct{ ID int32 }
+	id := arel.NumericColumn[score, int32, int64, pgtype.Numeric]("id")
+	base := record.From[score]("", "scores")
+	q := base.None().Where(id.Eq(1)).None().Limit(2)
+	// A nil driver makes any unexpected round trip fail the test.
+	var result []any
+	add := func(v any, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		result = append(result, v)
+	}
+	add(record.Pluck(ctx, nil, id.SelectFrom(q)))
+	add(q.Count(ctx, nil))
+	add(q.Exists(ctx, nil))
+	add(q.Empty(ctx, nil))
+	add(q.One(ctx, nil))
+	add(q.Many(ctx, nil))
+	add(record.Pick(ctx, nil, arel.Sum(q, id)))
+	add(record.Pick(ctx, nil, arel.Average(q, id)))
+	add(record.Pick(ctx, nil, arel.Minimum(q, id)))
+	add(record.Pick(ctx, nil, arel.Maximum(q, id)))
+	add(q.DeleteAll(ctx, nil))
+	add(q.UpdateAll(ctx, nil, id.Set(3)))
+	got, err := json.Marshal(result)
+	if err != nil || !bytes.Equal(got, bytes.TrimSpace(want)) {
+		t.Fatalf("Rails %s\nGrail %s (%v)", want, got, err)
+	}
+	if n, err := base.Where(id.InQuery(id.SelectFrom(q))).Count(ctx, db); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	if n, err := base.Count(ctx, db); err != nil || n != 2 {
+		t.Fatal(n, err)
+	}
+}
+
+func TestNoneProjection(t *testing.T) {
+	type item struct{ ID int64 }
+	ctx := t.Context()
+	id := arel.NumericColumn[item, int64, pgtype.Numeric, pgtype.Numeric]("id")
+	q := record.From[item]("", "items").None().Distinct().Offset(1)
+	if rows, err := q.All(ctx, nil); err != nil || rows == nil || len(rows) != 0 {
+		t.Fatal(rows, err)
+	}
+	if _, err := q.First(ctx, nil); err != pgx.ErrNoRows {
+		t.Fatal(err)
+	}
+	if _, err := record.Pick(ctx, nil, id.SelectFrom(q)); err != pgx.ErrNoRows {
+		t.Fatal(err)
+	}
+	n, err := record.PickNull(ctx, nil, arel.Sum(q, id))
+	if err != nil || n == nil {
+		t.Fatal(n, err)
+	}
+	if v, err := n.Int64Value(); err != nil || !v.Valid || v.Int64 != 0 {
+		t.Fatal(v, err)
+	}
+	count := arel.CountOf(q, id)
+	if rows, err := record.Pluck(ctx, nil, &count); err != nil || len(rows) != 1 || rows[0] != 0 {
+		t.Fatal(rows, err)
+	}
+	if _, err := record.Pick(ctx, nil, arel.LimitedCount(q, -1)); err == nil {
+		t.Fatal("accepted negative limit")
+	}
+}

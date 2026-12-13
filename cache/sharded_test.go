@@ -1,0 +1,215 @@
+package cache_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"grail/cache"
+	"grail/internal/testdb"
+)
+
+func TestPostgresShards(t *testing.T) {
+	stores := map[string]cache.Postgres{}
+	counters := map[string]*observedQueries{}
+	for _, name := range []string{"node2", "node1", "node3"} {
+		db := &observedQueries{DB: testdb.Postgres(t, cache.Migrations())}
+		stores[name] = cache.Postgres{DB: db}
+		counters[name] = db
+	}
+	s, err := cache.NewSharded(stores)
+	check(t, err)
+	ctx := t.Context()
+	check(t, s.SetMulti(ctx, map[string][]byte{"1": nil, "2": nil, "3": nil, "5": nil, "6": nil}, 0))
+	for name, counter := range counters {
+		if counter.calls != 1 {
+			t.Fatal(name, counter.calls)
+		}
+	}
+	hits, err := s.GetMulti(ctx, "1", "2", "3", "5", "6")
+	check(t, err)
+	if len(hits) != 5 {
+		t.Fatal(hits)
+	}
+	for name, counter := range counters {
+		if counter.calls != 2 {
+			t.Fatal(name, counter.calls)
+		}
+	}
+	if n, err := s.DeleteMulti(ctx, "1", "1", "2", "3", "5", "6"); n != 5 || err != nil {
+		t.Fatal(n, err)
+	}
+	for name, counter := range counters {
+		if counter.calls != 3 {
+			t.Fatal(name, counter.calls)
+		}
+	}
+	// Use the underlying concurrent pools for the contention tests.
+	for name, db := range counters {
+		stores[name] = cache.Postgres{DB: db.DB}
+	}
+	s, err = cache.NewSharded(stores)
+	check(t, err)
+	exerciseShards(t, s, func(name string) cache.Local { return stores[name].Local() })
+	exerciseValues(t, s.Local(), cache.Typed(s, cache.JSON[cachedCard]{}))
+}
+
+func TestSQLiteShards(t *testing.T) {
+	stores := make(map[string]cache.SQLite)
+	for _, name := range []string{"node1", "node2", "node3"} {
+		db, _ := sqliteStores(t)
+		stores[name] = db
+	}
+	s, err := cache.NewSharded(stores)
+	check(t, err)
+	exerciseShards(t, s, func(name string) cache.Local { return stores[name].Local() })
+	exerciseValues(t, s.Local(), cache.Typed(s, cache.JSON[cachedCard]{}))
+}
+
+func exerciseShards(t *testing.T, s cache.Sharded, physical func(string) cache.Local) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	keys := []string{"5", "1", "3"} // Solid Cache's three-node destinations.
+	versions := map[string]string{"5": "v1", "1": "", "3": "\x00"}
+	typed := cache.Typed(s.Local(), cache.Text[string]{})
+	var order []string
+	hits, err := typed.FetchMulti(ctx, []string{"5", "1", "3", "5"}, cache.FetchOptions{}, func(ctx context.Context, key string) (string, error) {
+		order = append(order, key)
+		return key, nil
+	})
+	if err != nil || len(hits) != 3 || !slices.Equal(keys, order) {
+		t.Fatal(hits, err, order)
+	}
+	for i, key := range keys {
+		name := fmt.Sprintf("node%d", i+1)
+		if s.ShardFor(key) != name {
+			t.Fatal(key, name)
+		}
+		for _, node := range []string{"node1", "node2", "node3"} {
+			got, ok, err := cache.Typed(physical(node), cache.Text[string]{}).Get(ctx, key)
+			if err != nil || ok != (node == name) || ok && got != key {
+				t.Fatal(node, key, got, ok, err)
+			}
+		}
+	}
+	entries := map[string]cache.VersionedValue{}
+	for k, v := range versions {
+		entries[k] = cache.VersionedValue{Version: v, Value: []byte("v" + k)}
+	}
+	check(t, s.SetVersions(ctx, entries, time.Minute))
+	values, err := s.Local().GetVersions(ctx, versions)
+	check(t, err)
+	for _, key := range keys {
+		if string(values[key]) != "v"+key {
+			t.Fatal(values)
+		}
+		if ok, err := s.WithVersion("new").Exists(ctx, key); err != nil || ok {
+			t.Fatal(key, ok, err)
+		}
+		if ok, err := s.SetIfAbsent(ctx, key, nil, 0); err != nil || ok {
+			t.Fatal(key, ok, err)
+		}
+	}
+	_, err = s.FetchVersions(ctx, versions, cache.FetchOptions{}, func(context.Context, string) ([]byte, error) { return nil, errors.New("unexpected load") })
+	check(t, err)
+	if n, err := s.Clear(ctx); n != 3 || err != nil {
+		t.Fatal(n, err)
+	}
+	check(t, s.SetMulti(ctx, map[string][]byte{"5": nil, "18": nil, "1": nil, "2": nil, "3": nil, "6": nil}, 0))
+	if n, err := s.Prune(ctx, cache.Limits{MaxEntries: 1}, 1); n != 3 || err != nil {
+		t.Fatal(n, err)
+	}
+	if n, err := s.Clear(ctx); n != 3 || err != nil {
+		t.Fatal(n, err)
+	}
+
+	key := strings.Repeat("long\x00", 600)
+	failure := errors.New("loader")
+	_, err = s.Fetch(ctx, key, cache.FetchOptions{}, func(context.Context) ([]byte, error) { return nil, failure })
+	if !errors.Is(err, failure) {
+		t.Fatal(err)
+	}
+	var calls atomic.Int32
+	var wg sync.WaitGroup
+	for range 12 {
+		wg.Go(func() {
+			data, err := s.WithVersion("rev").Fetch(ctx, key, cache.FetchOptions{}, func(context.Context) ([]byte, error) {
+				calls.Add(1)
+				time.Sleep(15 * time.Millisecond)
+				return []byte("ok"), nil
+			})
+			if err != nil || string(data) != "ok" {
+				t.Error(string(data), err)
+			}
+			if _, err := s.Increment(ctx, key, time.Hour); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if calls.Load() != 1 {
+		t.Fatal(calls.Load())
+	}
+	node := physical(s.ShardFor(key))
+	if data, ok, err := node.WithVersion("rev").Get(ctx, key); err != nil || !ok || string(data) != "ok" {
+		t.Fatal(data, ok, err)
+	}
+	if n, err := node.Decrement(ctx, key, time.Hour); err != nil || n != 11 {
+		t.Fatal(n, err)
+	}
+	if ok, err := s.Delete(ctx, key); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if n, found, err := s.ReadCounter(ctx, key); err != nil || !found || n != 11 {
+		t.Fatal(n, err)
+	}
+}
+
+func TestShardFailure(t *testing.T) {
+	ctx := t.Context()
+	a, _ := sqliteStores(t)
+	b, _ := sqliteStores(t)
+	s, err := cache.NewSharded(map[string]cache.SQLite{"node1": a, "node2": b})
+	check(t, err)
+	check(t, a.DB.Close())
+	failed := func(err error) {
+		t.Helper()
+		var failure *cache.ShardError
+		if !errors.As(err, &failure) || failure.Name != "node1" {
+			t.Fatal(err)
+		}
+	}
+	failed(s.SetMulti(ctx, map[string][]byte{"3": nil, "1": []byte("healthy")}, 0))
+	if data, ok, err := s.Get(ctx, "1"); err != nil || !ok || string(data) != "healthy" {
+		t.Fatal(data, ok, err)
+	}
+	if _, ok, err := b.Get(ctx, "3"); err != nil || ok {
+		t.Fatal("rerouted key", ok, err)
+	}
+	hits, err := s.GetMulti(ctx, "1", "3")
+	failed(err)
+	if hits != nil {
+		t.Fatal("partial read", hits)
+	}
+	_, err = s.FetchMulti(ctx, []string{"3", "1"}, cache.FetchOptions{}, func(context.Context, string) ([]byte, error) {
+		t.Fatal("ran loader after failed read")
+		return nil, nil
+	})
+	failed(err)
+	n, err := s.Clear(ctx)
+	failed(err)
+	if n != 1 {
+		t.Fatal(n)
+	}
+	canceled, stop := context.WithCancel(ctx)
+	stop()
+	if err := s.SetMulti(canceled, map[string][]byte{"1": nil}, 0); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+}

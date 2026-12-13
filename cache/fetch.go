@@ -1,0 +1,238 @@
+package cache
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"errors"
+	"time"
+)
+
+// FetchOptions controls the stored lifetime and concurrent regeneration.
+// StaleFor allows other Fetch callers to read a recently expired value
+// while a loader runs. A zero Lease gives the loader one minute.
+type FetchOptions struct {
+	TTL      time.Duration
+	StaleFor time.Duration
+	Lease    time.Duration
+	Force    bool // Always run the loader, even on a hit.
+	SkipNil  bool // Return a nil loader result without caching it.
+}
+
+// Fetch coordinates misses across processes. Use a pool or an autocommit
+// connection. Loaders may run again after the lease expires. A loader whose
+// claim was replaced returns its result without overwriting the newer entry.
+func (p Postgres) Fetch(ctx context.Context, key string, options FetchOptions, load func(context.Context) ([]byte, error)) ([]byte, error) {
+	return fetch(ctx, p, key, options, load)
+}
+
+func fetch(ctx context.Context, p refreshStore, key string, options FetchOptions, load func(context.Context) ([]byte, error)) ([]byte, error) {
+	if err := options.normalize(); err != nil {
+		return nil, err
+	}
+	if load == nil {
+		return nil, errors.New("cache: missing loader")
+	}
+	if !options.Force {
+		inner, op := fetchPhase(ctx, Read, Fetch, 1)
+		value, hit, err := p.Get(inner, key)
+		op.fetched(hit, err)
+		if hit || err != nil {
+			return value, err
+		}
+	}
+	return refresh(ctx, Fetch, p, key, options, load)
+}
+
+func (options *FetchOptions) normalize() error {
+	if options.Lease == 0 {
+		options.Lease = time.Minute
+	}
+	for _, d := range []time.Duration{options.TTL, options.StaleFor, options.Lease} {
+		if err := validateTTL(d); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type refreshState struct {
+	Value      *[]byte
+	Refreshing bool
+	Expired    bool
+}
+
+// Transactions and SQL stay in the store. No database handle is held by the loader.
+type refreshStore interface {
+	Get(context.Context, string) ([]byte, bool, error)
+	claim(context.Context, string, string, FetchOptions, []byte) (bool, error)
+	inspect(context.Context, string, FetchOptions) (refreshState, error)
+	release(context.Context, string, string) error
+	publish(context.Context, string, string, []byte, time.Duration) (bool, error)
+}
+
+func refresh(ctx context.Context, during EventKind, p refreshStore, key string, options FetchOptions, load func(context.Context) ([]byte, error)) ([]byte, error) {
+	return refreshChecked(ctx, during, p, key, options, load, nil, nil)
+}
+
+// A typed reader may reject a live value. Claim that exact payload only,
+// and validate values supplied by other workers before returning them.
+func refreshChecked(ctx context.Context, during EventKind, p refreshStore, key string, options FetchOptions, load func(context.Context) ([]byte, error), invalid []byte, accept func([]byte) (bool, error)) ([]byte, error) {
+	token := rand.Text()
+	claimed, err := p.claim(ctx, key, token, options, invalid)
+	if err != nil {
+		return nil, err
+	}
+	if !claimed {
+		data, won, err := waitForLease(ctx, during, p, key, token, options, invalid, accept)
+		if err != nil || !won {
+			return data, err
+		}
+	}
+	return fill(ctx, during, p, key, token, options, load)
+}
+
+// A competing writer can publish between the initial read and claim.
+// Report the entire wait once, including immediate handoffs, before loading.
+func waitForLease(ctx context.Context, during EventKind, p refreshStore, key, token string, options FetchOptions, invalid []byte, accept func([]byte) (bool, error)) (value []byte, claimed bool, err error) {
+	_, op := fetchPhase(ctx, LeaseWait, during, 1)
+	defer op.finish(&err)
+	delay := 5 * time.Millisecond
+	for {
+		// Avoid taking a row lock or generating WAL on every poll.
+		if op != nil {
+			op.Polls++
+		}
+		entry, err := p.inspect(ctx, key, options)
+		if err != nil {
+			return nil, false, err
+		}
+		if !options.Force && entry.Value != nil {
+			data := *entry.Value
+			ok := accept == nil
+			if !ok && (invalid == nil || !bytes.Equal(data, invalid)) {
+				ok, err = accept(data)
+				if err != nil {
+					return nil, false, err
+				}
+				invalid = data
+			}
+			if ok {
+				if op != nil {
+					op.Hits = 1
+					op.Stale = entry.Expired
+				}
+				return data, false, nil
+			}
+		}
+		if !entry.Refreshing {
+			claimed, err = p.claim(ctx, key, token, options, invalid)
+			if claimed || err != nil {
+				return nil, claimed, err
+			}
+			continue
+		}
+		select {
+		case <-ctx.Done():
+			return nil, false, ctx.Err()
+		case <-time.After(delay):
+			delay = min(2*delay, 100*time.Millisecond)
+		}
+	}
+}
+
+func fill(ctx context.Context, during EventKind, p refreshStore, key string, token string, options FetchOptions, load func(context.Context) ([]byte, error)) (value []byte, err error) {
+	published := false
+	defer func() {
+		if published {
+			return
+		}
+		// Release even on panic or cancellation. Keep the previous expired value
+		// available for subsequent stale reads if it was a refresh.
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer cancel()
+		release := p.release(cleanup, key, token)
+		err = errors.Join(err, release)
+	}()
+	value, err = generate(ctx, during, load)
+	if err != nil {
+		return nil, err
+	}
+	if value == nil && options.SkipNil {
+		return nil, nil
+	}
+	if value == nil {
+		value = []byte{}
+	}
+	inner, op := fetchPhase(ctx, Write, during, 1)
+	stored, err := p.publish(inner, key, token, value, options.TTL)
+	op.changed(&stored, &err)
+	published = err == nil
+	return value, err
+}
+
+// FetchMulti reads hits in one statement and refreshes each distinct miss in
+// input order. Each successful refresh publishes independently under its lease.
+func (p Postgres) FetchMulti(ctx context.Context, keys []string, options FetchOptions, load func(context.Context, string) ([]byte, error)) (map[string][]byte, error) {
+	return fetchMany(ctx, p, keys, nil, options, load)
+}
+
+// FetchVersions uses a separate requested revision for each key.
+func (p Postgres) FetchVersions(ctx context.Context, versions map[string]string, options FetchOptions, load func(context.Context, string) ([]byte, error)) (map[string][]byte, error) {
+	keys := versionKeys(versions)
+	return fetchMany(ctx, p, keys, versions, options, load)
+}
+
+func (p SQLite) Fetch(ctx context.Context, key string, options FetchOptions, load func(context.Context) ([]byte, error)) ([]byte, error) {
+	return fetch(ctx, p, key, options, load)
+}
+
+// FetchMulti reads hits in one batch and refreshes each distinct miss in
+// input order. Each successful refresh publishes independently under its lease.
+func (p SQLite) FetchMulti(ctx context.Context, keys []string, options FetchOptions, load func(context.Context, string) ([]byte, error)) (map[string][]byte, error) {
+	return fetchMany(ctx, p, keys, nil, options, load)
+}
+
+// FetchVersions uses a separate requested revision for each key.
+func (p SQLite) FetchVersions(ctx context.Context, versions map[string]string, options FetchOptions, load func(context.Context, string) ([]byte, error)) (map[string][]byte, error) {
+	keys := versionKeys(versions)
+	return fetchMany(ctx, p, keys, versions, options, load)
+}
+
+func fetchMany[S interface {
+	refreshStore
+	WithVersion(string) S
+	read(context.Context, []string, map[string]string) (map[string][]byte, error)
+}](ctx context.Context, p S, keys []string, versions map[string]string, options FetchOptions, load func(context.Context, string) ([]byte, error)) (map[string][]byte, error) {
+	if err := options.normalize(); err != nil {
+		return nil, err
+	}
+	if load == nil {
+		return nil, errors.New("cache: missing loader")
+	}
+	hits := make(map[string][]byte)
+	if !options.Force {
+		var err error
+		inner, op := fetchPhase(ctx, ReadMulti, FetchMulti, len(keys))
+		hits, err = p.read(inner, keys, versions)
+		batchRead(op, &hits, &err)
+		if err != nil {
+			return nil, err
+		}
+	}
+	for _, key := range keys {
+		if _, ok := hits[key]; ok {
+			continue
+		}
+		store := p
+		if versions != nil {
+			store = p.WithVersion(versions[key])
+		}
+		value, err := refresh(ctx, FetchMulti, store, key, options, func(ctx context.Context) ([]byte, error) { return load(ctx, key) })
+		if err != nil {
+			return nil, err
+		}
+		hits[key] = value
+	}
+	return hits, nil
+}

@@ -1,0 +1,64 @@
+package recordgen
+
+import (
+	"fmt"
+	"strings"
+
+	"grail/schema"
+)
+
+// SQLite INTEGER has a signed 64-bit domain independent of the declared width.
+// NUMERIC and untyped columns can hold values of several storage classes.
+func sqliteType(c schema.Column) string {
+	switch c.Type {
+	case "BOOLEAN", "BOOL":
+		return "bool"
+	case "DATE", "DATETIME", "TIMESTAMP":
+		return "time.Time"
+	case "ANY", "":
+		return "any"
+	}
+	switch {
+	case strings.Contains(c.Type, "INT"):
+		return "int64"
+	case strings.Contains(c.Type, "CHAR"), strings.Contains(c.Type, "CLOB"), strings.Contains(c.Type, "TEXT"):
+		return "string"
+	case strings.Contains(c.Type, "BLOB"):
+		return "[]byte"
+	case strings.Contains(c.Type, "REAL"), strings.Contains(c.Type, "FLOA"), strings.Contains(c.Type, "DOUB"):
+		return "float64"
+	}
+	return "any"
+}
+
+type sqliteBackend struct{}
+
+func (sqliteBackend) column(c schema.Column) columnType {
+	field := sqliteType(c)
+	typ := columnType{textColumn: "SQLiteText", scalar: field, version: field == "int64", date: c.Type == "DATE", timestamp: c.Type == "DATETIME" || c.Type == "TIMESTAMP", ordered: field == "time.Time"}
+	// Date strings and booleans can have several stored representations
+	// for a single Go value, so typed endpoints cannot identify them.
+	typ.cursor = field != "time.Time" && field != "bool"
+	if field == "int64" || field == "float64" {
+		typ.sum, typ.average = field, "float64"
+	}
+	return typ
+}
+
+func (sqliteBackend) source(t schema.Table) string { return "relation" + singular(t) + "()" }
+
+func (sqliteBackend) runtime() string                   { return "sqlite" }
+func (b sqliteBackend) storeArgs(t schema.Table) string { return "," + b.source(t) }
+
+func (sqliteBackend) relation(g *generator, t schema.Table, model, name, fields, values string) {
+	g.imports["grail/record/sqlite"] = true
+	var names, dest []string
+	for _, c := range t.Columns {
+		names = append(names, c.Name)
+		dest = append(dest, "&row."+GoName(c.Name))
+	}
+	// Construct targets from their scanner alone. Referring to the global
+	// table here would introduce initialization cycles for inverse edges.
+	fmt.Fprintf(&g.body, "func relation%s() sqlite.Relation[%s]{return sqlite.From[%s](%q,%q,%#v,func(row *%s) []any{return []any{%s}}).WithBatchSchema(&batches%s)}\n", model, model, model, t.Schema, t.Name, names, model, strings.Join(dest, ","), model)
+	fmt.Fprintf(&g.body, "var %s = struct {\nsqlite.Relation[%s]\n%s}{\nRelation:relation%s(),\n%s}\n\n", name, model, fields, model, values)
+}

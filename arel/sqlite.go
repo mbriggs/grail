@@ -1,0 +1,70 @@
+package arel
+
+// SQLiteText exposes SQLite's native pattern operators on text columns.
+type SQLiteText[T any] struct{ Ordered[T, string] }
+
+func SQLiteTextColumn[T any](name string) SQLiteText[T] {
+	return SQLiteText[T]{Ordered[T, string]{Column[T, string](name)}}
+}
+
+func (col SQLiteText[T]) Glob(pattern string) Predicate[T] {
+	return col.compare(" GLOB ", value(pattern))
+}
+func (col SQLiteText[T]) Like(pattern string) Predicate[T] {
+	return col.compare(" LIKE ", value(pattern))
+}
+func (col SQLiteText[T]) Upper() Expr[T, string] { return Call[T, string]("upper", col) }
+func (col SQLiteText[T]) Lower() Expr[T, string] { return Call[T, string]("lower", col) }
+
+// ForeignKeyEqual keeps the parent on the left for collation. SQLite's unary
+// plus removes the child's affinity so only the parent coerces the value.
+func ForeignKeyEqual[T any](parent, child Expr[T, any]) Predicate[T] {
+	return parent.compare(" = ", func(c *compiler, s string) {
+		if c.dialect == SQLite {
+			c.WriteByte('+')
+		}
+		child.write(c, s)
+	})
+}
+
+// JoinParent exposes canonical referenced keys for reverse association loads.
+func (q Select[T]) JoinParent(table, source string, keys, foreign []string) (Select[T], string) {
+	alias := "_grail_parent"
+	for alias == q.qualifier() || alias == source {
+		alias += "_"
+	}
+	j := JoinOnAs[T](From[T]("", table), alias)
+	for i, col := range keys {
+		j = j.And(ForeignKeyEqual(keyColumn[T](alias, col), keyColumn[T](source, foreign[i])))
+	}
+	j.parent = true
+	return q.Join(j), alias
+}
+
+// References matches the actual referenced row inside the same DELETE that
+// checks link cardinality. A child column may use a different collation.
+func References[T any](table string, keys, foreign []string, args []Argument) Predicate[T] {
+	return Predicate[T]{write: func(c *compiler, outer string) {
+		alias := "_grail_parent"
+		if alias == outer {
+			alias += "_"
+		}
+		parent := From[T]("", table).As(alias).WhereKey(keys, args)
+		for i, col := range keys {
+			parent = parent.Where(ForeignKeyEqual(keyColumn[T](alias, col), keyColumn[T](outer, foreign[i])))
+		}
+		Exists[T](parent).write(c, outer)
+	}}
+}
+
+// SQLiteCollate applies a named SQLite collation to both ordering and comparison.
+func SQLiteCollate[T, V any](expr Expr[T, V], name string) Expr[T, V] {
+	return Expr[T, V]{func(c *compiler, s string) {
+		c.sqliteOnly("SQLite COLLATE")
+		c.WriteByte('(')
+		expr.write(c, s)
+		c.WriteString(" COLLATE ")
+		c.ident(name)
+		c.WriteByte(')')
+	}}
+}

@@ -1,0 +1,158 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"grail/arel"
+	inv "grail/examples/store/inventory"
+	"grail/record"
+)
+
+type finderProbe struct {
+	record.DB
+	query string
+	args  []any
+}
+
+func (p *finderProbe) Query(ctx context.Context, query string, args ...any) (pgx.Rows, error) {
+	p.query, p.args = query, args
+	return p.DB.Query(ctx, query, args...)
+}
+
+func TestProductFinders(t *testing.T) {
+	ctx, db := t.Context(), storeDB(t)
+	p, s := inv.Products, inv.Subscribers
+	for i, name := range []string{"C", "B", "A", "B", "C"} {
+		product, err := inv.CreateProduct(ctx, db, p.Name.Set(name), p.InventoryCount.Set(int32(i)))
+		check(t, err)
+		_, err = inv.CreateSubscriber(ctx, db, s.ProductID.Set(product.ID), s.Email.Set("reader@example.org"))
+		check(t, err)
+	}
+	probe := &finderProbe{DB: db}
+	first, err := p.First(ctx, probe)
+	check(t, err)
+	if first.ID != 1 || !strings.Contains(probe.query, `ORDER BY "products"."id" ASC`) {
+		t.Fatal(first, probe.query)
+	}
+	_, err = p.Take(ctx, probe)
+	check(t, err)
+	if strings.Contains(probe.query, "ORDER BY") {
+		t.Fatal(probe.query)
+	}
+	if _, err := p.Sole(ctx, probe); !errors.Is(err, record.ErrTooManyRows) || len(probe.args) != 1 || probe.args[0] != 2 {
+		t.Fatal(err, probe.query, probe.args)
+	}
+	limited, err := p.Order(p.ID.Desc()).Limit(1).Sole(ctx, probe)
+	check(t, err)
+	if limited.ID != 5 || probe.args[0] != 1 {
+		t.Fatal(limited, probe.args)
+	}
+	if _, err := p.Limit(0).Sole(ctx, db); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatal(err)
+	}
+	if _, err := p.Where(p.Name.Eq("C")).Sole(ctx, db); !errors.Is(err, record.ErrTooManyRows) {
+		t.Fatal(err)
+	}
+	if _, err := p.Where(p.Name.Eq("none")).Sole(ctx, db); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatal(err)
+	}
+	only, err := p.Where(p.Name.Eq("A")).Preload(p.Subscribers).SolePtr(ctx, db)
+	check(t, err)
+	if len(only.Subscribers) != 1 || only.Subscribers[0].Product != only {
+		t.Fatal(only)
+	}
+	page := p.Order(p.Name.Asc(), p.ID.Desc()).Offset(1).Limit(3)
+	// B4, B2, C5. Do not extend this page to include C1.
+	for i, want := range map[int]int64{0: 4, 1: 2, 2: 5, -1: 5, -2: 2, -3: 4} {
+		row, err := page.Nth(ctx, db, i)
+		if err != nil || row.ID != want {
+			t.Fatal(i, row, err)
+		}
+	}
+	for _, i := range []int{-4, 3} {
+		if _, err := page.Nth(ctx, db, i); !errors.Is(err, pgx.ErrNoRows) {
+			t.Fatal(i, err)
+		}
+	}
+	head, err := page.FirstN(ctx, db, 9)
+	check(t, err)
+	if len(head) != 3 || head[0].ID != 4 || head[2].ID != 5 {
+		t.Fatal(head)
+	}
+	tail, err := p.Preload(p.Subscribers).LastN(ctx, db, 2)
+	check(t, err)
+	if len(tail) != 2 || tail[0].ID != 4 || tail[1].ID != 5 {
+		t.Fatal(tail)
+	}
+	for i := range tail {
+		if len(tail[i].Subscribers) != 1 || tail[i].Subscribers[0].Product != &tail[i] {
+			t.Fatal(tail)
+		}
+	}
+	if _, err := p.DistinctOn(p.Name).First(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.DistinctOn(p.Name).Last(ctx, db); err == nil {
+		t.Fatal("ambiguous DISTINCT ON order")
+	}
+	// Reversing this ORDER BY before DISTINCT ON would pick C1.
+	last, err := p.DistinctOn(p.Name).Order(p.Name.Asc(), p.ID.Desc()).Last(ctx, db)
+	check(t, err)
+	if last.ID != 5 {
+		t.Fatal(last)
+	}
+}
+
+func TestProductMembership(t *testing.T) {
+	ctx, db := t.Context(), storeDB(t)
+	p := inv.Products
+	first, err := inv.CreateProduct(ctx, db, p.Name.Set("Book"), p.InventoryCount.Set(3))
+	check(t, err)
+	second, err := inv.CreateProduct(ctx, db, p.Name.Set("Book"), p.InventoryCount.Set(9))
+	check(t, err)
+	probe := &finderProbe{DB: db}
+	latest := p.DistinctOn(p.Name).Order(p.Name.Asc(), p.ID.Desc()).Preload(p.Subscribers)
+	if ok, err := latest.Contains(ctx, probe, first); err != nil || ok {
+		t.Fatal(ok, err, probe.query)
+	}
+	if ok, err := latest.Contains(ctx, probe, second); err != nil || !ok || !strings.HasPrefix(probe.query, "SELECT EXISTS (") {
+		t.Fatal(ok, err, probe.query)
+	}
+	if ok, err := p.Where(p.InventoryCount.Gt(5)).Contains(ctx, probe, first); err != nil || ok || strings.Contains(probe.query, "FROM (SELECT") {
+		t.Fatal(ok, err, probe.query)
+	}
+}
+
+func TestFindManyProducts(t *testing.T) {
+	ctx, db := t.Context(), storeDB(t)
+	p := inv.Products
+	for _, name := range []string{"Pen", "Cup", "Book"} {
+		_, err := inv.CreateProduct(ctx, db, p.Name.Set(name), p.InventoryCount.Set(1))
+		check(t, err)
+	}
+	a, b, c := inv.ProductKey(3), inv.ProductKey(1), inv.ProductKey(2)
+	rows, err := p.Preload(p.Subscribers).FindMany(ctx, db, a, b, c, a)
+	if err != nil || len(rows) != 3 || rows[0].ID != 3 || rows[1].ID != 1 || rows[2].ID != 2 || rows[0].Subscribers == nil {
+		t.Fatal(rows, err)
+	}
+	if rows, err := p.Where(p.ID.Gt(1)).FindMany(ctx, db, a, b); !errors.Is(err, pgx.ErrNoRows) || rows != nil {
+		t.Fatal(rows, err)
+	}
+	// Two rows for a must not conceal that b is absent, even when the
+	// number of returned rows equals the number of input keys.
+	expanded := p.Where(p.ID.Eq(3)).Join(arel.Cross[inv.Product](p.As("copies").Limit(2)))
+	if rows, err := expanded.FindMany(ctx, db, a, b); !errors.Is(err, record.ErrTooManyRows) || rows != nil {
+		t.Fatal(rows, err)
+	}
+	if rows, err := expanded.Distinct().FindMany(ctx, db, a); err != nil || len(rows) != 1 || rows[0].ID != 3 {
+		t.Fatal(rows, err)
+	}
+	rows, err = p.Order(p.Name.Asc()).Offset(1).Limit(1).FindMany(ctx, db, a, b, c)
+	if err != nil || len(rows) != 1 || rows[0].Name != "Cup" {
+		t.Fatal(rows, err)
+	}
+}

@@ -1,0 +1,451 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/url"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"grail/examples/campfire/chat"
+	"grail/examples/campfire/web"
+	"grail/job"
+	"grail/mailbox"
+)
+
+func installed(t *testing.T, db *pgxpool.Pool) (*browser, string) {
+	t.Helper()
+	admin := newBrowser(web.Routes(db))
+	expect(t, admin.request("/first_run", nil, nil), 200, "")
+	expect(t, admin.request("/first_run", signup(), nil), 302, "/")
+	a, err := chat.FindAccount(t.Context(), db, 1)
+	check(t, err)
+	path := "/join/" + a.JoinCode
+	response := admin.request("/account/edit", nil, nil)
+	expect(t, response, 200, "")
+	if !strings.Contains(response.Body.String(), web.Origin+path) {
+		t.Fatal("no copyable invitation")
+	}
+	return admin, path
+}
+
+func verifySetting(enabled bool) url.Values {
+	v := url.Values{"_method": {"PATCH"}}
+	if enabled {
+		v.Set("account[settings][verify_email_addresses]", "1")
+	}
+	v.Add("account[settings][verify_email_addresses]", "0")
+	return v
+}
+
+func TestInvitationTrace(t *testing.T) {
+	ctx := t.Context()
+	db := database(t)
+	admin, path := installed(t, db)
+	// Recreate the two open rooms and both private kinds in the Rails fixtures.
+	_, err := db.Exec(ctx, "UPDATE rooms SET name='All Pets'")
+	check(t, err)
+	for _, room := range []struct{ kind, name string }{
+		{"open", "HQ"}, {"closed", "Staff"}, {"direct", "Private conversation"},
+	} {
+		_, err := chat.CreateRoom(ctx, db, chat.Rooms.CreatorID.Set(1), chat.Rooms.Kind.Set(room.kind), chat.Rooms.Name.Set(room.name))
+		check(t, err)
+	}
+	guest := newBrowser(web.Routes(db))
+	var steps [][2]any
+	step := func(endpoint string, data url.Values) string {
+		w := guest.request(endpoint, data, nil)
+		loc := w.Header().Get("Location")
+		steps = append(steps, [2]any{w.Code, strings.Replace(strings.Split(loc, "?")[0], path, "/join/:code", 1)})
+		return loc
+	}
+	step("/join/invalid", nil)
+	step(path, nil)
+	data := signup()
+	data.Set("user[name]", "Bea")
+	data.Set("user[email_address]", "bea@example.org")
+	data.Set("user[role]", "administrator")
+	step(path, data)
+	session := guest.cookies["session_token"]
+	if session == nil {
+		t.Fatalf("no session after signup: %v", steps)
+	}
+	s, err := chat.Resume(ctx, db, session.Value, chat.Device{})
+	check(t, err)
+	rooms, err := s.User.AccessibleRooms().Order(chat.Rooms.Name.Asc()).All(ctx, db)
+	check(t, err)
+	var names []string
+	for _, room := range rooms {
+		names = append(names, room.Name)
+	}
+	step(path, nil)
+	expect(t, guest.request("/rooms/1", nil, nil), 200, "")
+	step("/account/join_code", url.Values{})
+	expect(t, guest.request("/account", verifySetting(true), nil), 403, "")
+	step("/session", url.Values{"_method": {"DELETE"}})
+	expect(t, guest.request(path, nil, nil), 200, "")
+	loc := step(path, data)
+	if loc != "/session/new?email_address=bea%40example.org" {
+		t.Fatalf("duplicate address redirect: %s", loc)
+	}
+	expect(t, admin.request("/account", verifySetting(true), nil), 302, "/account/edit")
+	step(path, nil)
+	verify := path + "/email_verification"
+	step(verify, nil)
+	step(verify, url.Values{"email_address": {"new@example.org"}})
+	got, err := json.Marshal(map[string]any{"steps": steps, "role": s.User.Role, "rooms": names})
+	check(t, err)
+	raw, err := os.ReadFile("testdata/invitation.json")
+	check(t, err)
+	var fixture map[string]any
+	check(t, json.Unmarshal(raw, &fixture))
+	want, err := json.Marshal(fixture)
+	check(t, err)
+	if string(got) != string(want) {
+		t.Fatalf("Go %s\nRails %s", got, want)
+	}
+}
+
+func TestVerification(t *testing.T) {
+	db := database(t)
+	ctx := t.Context()
+	admin, path := installed(t, db)
+	guest := newBrowser(web.Routes(db))
+	verify := path + "/email_verification"
+	expect(t, guest.request(verify, nil, nil), 302, path)
+	expect(t, admin.request("/account", verifySetting(true), nil), 302, "/account/edit")
+	expect(t, guest.request(verify, nil, nil), 200, "")
+	expect(t, guest.request(path, signup(), nil), 302, verify)
+	invites := chat.Invitations{DB: db}
+	send := func(email string) string {
+		t.Helper()
+		expect(t, guest.request(verify, url.Values{"email_address": {email}}, nil), 302, verify)
+		return guest.request(verify, nil, nil).Body.String()
+	}
+	drain := func(want bool) {
+		t.Helper()
+		worked, err := invites.DeliverOne(ctx, web.Origin)
+		check(t, err)
+		if worked != want {
+			t.Fatalf("worker got %v want %v", worked, want)
+		}
+	}
+	for _, bad := range []string{"invalid", "Name <name@example.org>", "a@example.org,b@example.org"} {
+		if !strings.Contains(send(bad), "Enter an email") {
+			t.Fatal("invalid recipient accepted")
+		}
+	}
+	drain(false)
+	for _, email := range []string{"ADA@example.org", "  Bea@EXAMPLE.org "} {
+		if !strings.Contains(send(email), "Check your email") {
+			t.Fatal("missing confirmation")
+		}
+		drain(true)
+	}
+	letters, err := mailbox.All(ctx, db)
+	check(t, err)
+	if len(letters) != 2 || letters[0].Subject != "You already have an account on Campfire" || !strings.Contains(letters[0].Body, "/session/new?email_address=ada%40example.org") || letters[1].Recipient != "bea@example.org" || letters[1].Subject != "Finish joining Campfire" {
+		t.Fatal("incorrect invitation delivery")
+	}
+	link, err := url.Parse(strings.Fields(letters[1].Body)[0])
+	check(t, err)
+	token := link.Query().Get("verification_token")
+	if token == "" || link.Path != path {
+		t.Fatal("missing email link")
+	}
+	form := guest.request(link.RequestURI(), nil, nil)
+	expect(t, form, 200, "")
+	if !strings.Contains(form.Body.String(), `value="bea@example.org" readonly`) || !strings.Contains(form.Body.String(), `name="verification_token" value="`+token+`"`) {
+		t.Fatal("verified form lost identity")
+	}
+	data := signup()
+	data.Set("verification_token", token)
+	data.Set("user[email_address]", "forged@example.org")
+	oversized, err := os.ReadFile("testdata/oversized.png")
+	check(t, err)
+	expect(t, guest.request(path, data, oversized), 302, link.RequestURI())
+	expect(t, guest.request(path, data, nil), 302, "/")
+	member, err := chat.Resume(ctx, db, guest.cookies["session_token"].Value, chat.Device{})
+	check(t, err)
+	if member.User.EmailAddress != "bea@example.org" || member.User.Role != "member" {
+		t.Fatal("posted identity overrode verified identity")
+	}
+	guest = newBrowser(web.Routes(db))
+	expect(t, guest.request(link.RequestURI(), nil, nil), 302, verify)
+	expect(t, guest.request(verify, nil, nil), 200, "")
+	send("expires@example.org")
+	drain(true)
+	_, err = db.Exec(ctx, "UPDATE email_verifications SET expires_at=now() - interval '1 second'")
+	check(t, err)
+	letters, err = mailbox.All(ctx, db)
+	check(t, err)
+	expired, err := url.Parse(strings.Fields(letters[2].Body)[0])
+	check(t, err)
+	expect(t, guest.request(expired.RequestURI(), nil, nil), 302, verify)
+	if !strings.Contains(guest.request(verify, nil, nil).Body.String(), "expired") {
+		t.Fatal("missing expiry alert")
+	}
+	for range 3 {
+		send("limit@example.org")
+	}
+	if !strings.Contains(send(" LIMIT@example.org "), "Too many requests") {
+		t.Fatal("normalized limit missing")
+	}
+	var count int
+	check(t, db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.pending").Scan(&count))
+	if count != 3 {
+		t.Fatalf("%d jobs queued", count)
+	}
+	expect(t, admin.request("/account/join_code", url.Values{}, nil), 302, "/account/edit")
+	expect(t, guest.request(path, nil, nil), 404, "")
+	expect(t, guest.request(verify, nil, nil), 404, "")
+	for range 3 {
+		drain(true)
+	}
+	drain(false)
+	after, err := mailbox.All(ctx, db)
+	check(t, err)
+	if !reflect.DeepEqual(after, letters) {
+		t.Fatal("mailed revoked invitation")
+	}
+	account, err := chat.FindAccount(ctx, db, 1)
+	check(t, err)
+	next := "/join/" + account.JoinCode
+	disabled := newBrowser(web.Config{MailDisabled: true}.Routes(db))
+	expect(t, disabled.request(next, nil, nil), 200, "")
+	data = signup()
+	data.Set("user[email_address]", "offline@example.org")
+	expect(t, disabled.request(next, data, nil), 302, "/")
+}
+
+func TestJoinRechecksCodeAndPolicy(t *testing.T) {
+	db := database(t)
+	_, path := installed(t, db)
+	code := strings.TrimPrefix(path, "/join/")
+	data := chat.Registration{Name: "Bea", EmailAddress: "bea@example.org", Password: "secret123456"}
+	for _, tc := range []struct {
+		change string
+		want   error
+	}{
+		{"UPDATE accounts SET verify_email_addresses=true", chat.ErrVerify},
+		{"UPDATE accounts SET join_code='rotated'", pgx.ErrNoRows},
+	} {
+		_, err := db.Exec(t.Context(), "UPDATE accounts SET verify_email_addresses=false")
+		check(t, err)
+		invites := chat.Invitations{DB: changingUser{db, tc.change}}
+		if _, err = invites.Join(t.Context(), code, "", data, chat.Device{}); !errors.Is(err, tc.want) {
+			t.Fatal("accepted stale invitation", err)
+		}
+	}
+	n, err := chat.Users.Count(t.Context(), db)
+	check(t, err)
+	if n != 1 {
+		t.Fatal("stale invite created user")
+	}
+}
+
+func TestVerificationEnqueuePolicy(t *testing.T) {
+	db := database(t)
+	admin, path := installed(t, db)
+	code := strings.TrimPrefix(path, "/join/")
+	var events []job.Event
+	ctx := job.WithObserver(t.Context(), func(_ context.Context, e job.Event) { events = append(events, e) })
+	send := func(disabled bool) {
+		invites := chat.Invitations{DB: db, MailDisabled: disabled}
+		check(t, invites.Request(ctx, code, "Guest@example.com"))
+	}
+	expect(t, admin.request("/account", verifySetting(false), nil), 302, "/account/edit")
+	send(false)
+	expect(t, admin.request("/account", verifySetting(true), nil), 302, "/account/edit")
+	send(true)
+	send(false)
+	if len(events) != 3 {
+		t.Fatal(events)
+	}
+	for i, e := range events {
+		if e.Kind != job.Enqueue || e.InTransaction || e.Err != nil || e.Skipped != (i < 2) {
+			t.Fatal(i, e)
+		}
+	}
+	stats, err := job.Admin("campfire.verification").Stats(ctx, db)
+	check(t, err)
+	if stats.Ready != 1 || stats.Blocked != 0 {
+		t.Fatal(stats)
+	}
+}
+
+func TestVerificationConcurrency(t *testing.T) {
+	db := database(t)
+	ctx := t.Context()
+	admin, path := installed(t, db)
+	expect(t, admin.request("/account", verifySetting(true), nil), 302, "/account/edit")
+	guest := newBrowser(web.Routes(db))
+	verify := path + "/email_verification"
+	expect(t, guest.request(verify, nil, nil), 200, "")
+	for _, address := range []string{"Bea@example.org", " bea@example.org ", "cal@example.org"} {
+		expect(t, guest.request(verify, url.Values{"email_address": {address}}, nil), 302, verify)
+	}
+	q := job.Admin("campfire.verification")
+	s, err := q.Stats(ctx, db)
+	check(t, err)
+	if s.Ready != 2 || s.Blocked != 1 {
+		t.Fatal(s)
+	}
+	assertKeys := func(want int) {
+		t.Helper()
+		var n int
+		check(t, db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.key_limits").Scan(&n))
+		if n != want {
+			t.Fatalf("got %d recipient limits, want %d", n, want)
+		}
+	}
+	assertKeys(2)
+	var waiting int64
+	check(t, db.QueryRow(ctx, "SELECT id FROM grail_jobs.pending WHERE blocked AND queue=$1", string(q)).Scan(&waiting))
+	var promoted []job.Event
+	ctx = job.WithObserver(ctx, func(_ context.Context, e job.Event) {
+		if e.Kind == job.ReleaseBlocked {
+			promoted = append(promoted, e)
+		}
+	})
+	invites := chat.Invitations{DB: db}
+	for range 3 {
+		worked, err := invites.DeliverOne(ctx, web.Origin)
+		if !worked || err != nil {
+			t.Fatal(worked, err)
+		}
+	}
+	assertKeys(0)
+	if len(promoted) != 1 || promoted[0].JobID != waiting || promoted[0].Queue != string(q) || !promoted[0].Released || promoted[0].InTransaction {
+		t.Fatal(promoted)
+	}
+	letters, err := mailbox.All(ctx, db)
+	check(t, err)
+	if len(letters) != 3 || letters[0].Recipient != "bea@example.org" || letters[1].Recipient != "bea@example.org" || letters[2].Recipient != "cal@example.org" {
+		t.Fatal(letters)
+	}
+}
+
+func TestSelectedWorker(t *testing.T) {
+	ctx := t.Context()
+	db := database(t)
+	admin, path := installed(t, db)
+	expect(t, admin.request("/account", verifySetting(true), nil), 302, "/account/edit")
+	invites := chat.Invitations{DB: db}
+	check(t, invites.Request(ctx, strings.TrimPrefix(path, "/join/"), "guest@example.com"))
+	room, err := chat.CreateRoom(ctx, db, chat.Rooms.CreatorID.Set(1), chat.Rooms.Kind.Set("closed"), chat.Rooms.Name.Set("Remove me"))
+	check(t, err)
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return job.Queue[int64]("campfire.destroy_room").Enqueue(ctx, tx, room.ID) }))
+	t.Setenv("DATABASE_URL", db.Config().ConnString())
+	t.Setenv("CAMPFIRE_ORIGIN", "")
+	t.Setenv("CAMPFIRE_MAIL", "off")
+	if err := run([]string{"work", "campfire.verification"}); err == nil {
+		t.Fatal("disabled queue registered")
+	}
+	check(t, run([]string{"work"}))
+	if _, err := chat.Rooms.Where(chat.Rooms.ID.Eq(room.ID)).First(ctx, db); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatal(err)
+	}
+	messages, err := mailbox.All(ctx, db)
+	check(t, err)
+	if len(messages) != 0 {
+		t.Fatal(messages)
+	}
+	t.Setenv("CAMPFIRE_MAIL", "on")
+	check(t, run([]string{"work", "campfire.ver*"}))
+	check(t, run([]string{"mailbox"}))
+	messages, err = mailbox.All(ctx, db)
+	check(t, err)
+	if len(messages) != 1 || messages[0].Recipient != "guest@example.com" {
+		t.Fatal(messages)
+	}
+}
+
+func TestScheduledVerificationExpiry(t *testing.T) {
+	db := database(t)
+	ctx := t.Context()
+	task, err := chat.VerificationCleanupTask()
+	check(t, err)
+	scheduler := job.Scheduler{Static: []job.Task{task}}
+	check(t, scheduler.Sync(ctx, db))
+	_, err = db.Exec(ctx, `INSERT INTO email_verifications(token_digest,email_address,expires_at) VALUES
+ ('expired','old@example.com',now()-interval '1 minute'),
+ ('active','new@example.com',now()+interval '1 minute');
+ UPDATE grail_jobs.recurring_tasks SET next_at=now()`)
+	check(t, err)
+	n, err := scheduler.Tick(ctx, db)
+	check(t, err)
+	if n != 1 {
+		t.Fatal(n)
+	}
+	worker, err := buildWorker(db, web.Config{MailDisabled: true}, nil)
+	check(t, err)
+	check(t, worker.Drain(ctx))
+	var tokens []string
+	check(t, db.QueryRow(ctx, "SELECT array_agg(token_digest) FROM email_verifications").Scan(&tokens))
+	if len(tokens) != 1 || tokens[0] != "active" {
+		t.Fatal(tokens)
+	}
+}
+
+func TestWorkerRecoversBlockedVerification(t *testing.T)     { recoverVerification(t, false) }
+func TestDispatcherRecoversBlockedVerification(t *testing.T) { recoverVerification(t, true) }
+
+func recoverVerification(t *testing.T, dispatcher bool) {
+	db := database(t)
+	ctx := t.Context()
+	admin, path := installed(t, db)
+	expect(t, admin.request("/account", verifySetting(true), nil), 302, "/account/edit")
+	invites := chat.Invitations{DB: db}
+	for _, email := range []string{"Guest@example.com", "guest@example.com"} {
+		check(t, invites.Request(ctx, strings.TrimPrefix(path, "/join/"), email))
+	}
+	// Another transaction holds the waiting row while delivery frees the slot.
+	tx, err := db.Begin(ctx)
+	check(t, err)
+	defer tx.Rollback(context.Background())
+	var id int64
+	check(t, tx.QueryRow(ctx, "SELECT id FROM grail_jobs.pending WHERE blocked AND queue='campfire.verification' FOR UPDATE").Scan(&id))
+	delivered, err := invites.DeliverOne(ctx, web.Origin)
+	check(t, err)
+	if !delivered {
+		t.Fatal("first delivery")
+	}
+	check(t, tx.Rollback(ctx))
+	w, err := buildWorker(db, web.Config{Origin: web.Origin}, []string{"campfire.verification"})
+	check(t, err)
+	var released []int64
+	monitor, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	observed := job.WithObserver(monitor, func(_ context.Context, e job.Event) {
+		if e.Kind == job.ReleaseBlocked && e.Released {
+			released = append(released, e.JobID)
+			if dispatcher {
+				cancel()
+			}
+		}
+	})
+	if dispatcher {
+		check(t, runDispatcher(observed, db))
+		// Promotion must leave the second message for the worker.
+		letters, err := mailbox.All(ctx, db)
+		check(t, err)
+		if len(letters) != 1 || len(released) != 1 {
+			t.Fatal(len(letters), released)
+		}
+		check(t, w.Drain(ctx))
+	} else {
+		check(t, w.Drain(observed))
+	}
+	messages, err := mailbox.All(ctx, db)
+	check(t, err)
+	if len(released) != 1 || released[0] != id || len(messages) != 2 {
+		t.Fatal(released, len(messages))
+	}
+}

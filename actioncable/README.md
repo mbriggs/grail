@@ -1,0 +1,83 @@
+# Action Cable
+
+Mount a Server at `GET /cable` to accept WebSockets using Rails’ `actioncable-v1-json` subprotocol. The transport uses github.com/coder/websocket. The separate [cable package](../cable/README.md) provides shared polling, retained messages and PostgreSQL refresh signals. An application can use either package independently.
+
+## A channel
+
+Connect authenticates each socket and returns an explicit map of channels for that connection. This example exposes a public echo channel.
+
+```go
+func echo(ctx context.Context, params json.RawMessage) (actioncable.Channel, error) {
+    return actioncable.Channel{
+        Actions: map[string]actioncable.Action{
+            "say": func(ctx context.Context, data json.RawMessage) (any, error) {
+                return data, nil
+            },
+        },
+    }, nil
+}
+
+func connect(r *http.Request) (actioncable.Connection, error) {
+    return actioncable.Connection{
+        Channels: map[string]actioncable.Subscribe{"Echo": echo},
+    }, nil
+}
+
+sockets := &actioncable.Server{Connect: connect}
+mux.Handle("GET /cable", sockets)
+```
+
+With the Rails JavaScript client, call the action after confirmation.
+
+```js
+import { createConsumer } from "@rails/actioncable"
+
+const consumer = createConsumer("/cable")
+const echo = consumer.subscriptions.create({channel: "Echo", room_id: 7}, {
+  connected() { this.perform("say", {text: "hello"}) },
+  received(data) { console.log(data.text) }
+})
+```
+
+The [client integration test](client_test.go) runs the sibling Rails checkout’s JavaScript bundle under Node with a real WebSocket. It skips when the bundle or Node WebSocket is unavailable. The [socket tests](server_test.go) run with Go alone.
+
+## Lifecycle and access control
+
+- A single Origin header must match the HTTP or HTTPS origin of the request. Set Server.Origin to the exact public origin behind a TLS terminator. Requests without a browser origin and clients without the JSON subprotocol are refused.
+- Connect runs after the upgrade and before welcome. Return ErrUnauthorized to deny access without reconnecting. Check runs before each three-second heartbeat by default. Applications can use it to periodically revalidate a session.
+- Subscribe receives the complete identifier object as JSON. Validate all parameters, authorize the channel and register any sources before returning. The server confirms only after setup succeeds. The exact identifier string distinguishes subscriptions. Duplicate subscribe commands are ignored. Unknown channels and subscriptions over the limit receive a rejection.
+- Each socket serializes commands. Actions receive the JSON inside the command’s data string. The default action is receive. Only names in Actions are callable. A non-nil return value goes to that subscription. Unknown actions and messages to absent subscriptions are ignored.
+- Stream starts after confirmation and can run concurrently with actions. Transmit marshals before handing off to the serial writer. It can block until the connection is ready. It provides no delivery acknowledgement. Returning nil ends the producer and leaves the subscription active. ErrReject removes the subscription. Other errors close the connection, with reconnect enabled unless the error is ErrUnauthorized.
+- Combine independent producers with `actioncable.Streams(messages, memberships)`. Each producer keeps its own ordering. A nil return ends that producer. An error or panic cancels its peers and cleanup waits for all of them. See [Campfire room subscriptions](../examples/campfire/web/message_stream.go).
+- Stop work when the subscription context is canceled. Close runs after Stream exits, including during unsubscribe and connection teardown. If Subscribe registers a source before it rejects, return a Channel with Close alongside ErrReject. Connection.Close runs after all channel cleanup.
+- Each command defaults to a 32 KiB limit. The default maximum is 64 subscriptions per connection. Writes time out after five seconds. Bound application work separately. A blocked callback can delay heartbeats, command handling and shutdown.
+- Call Server.Shutdown with a deadline during application shutdown. It stops upgrades, requests a reconnect with the server_restart reason and waits for cleanup. HTTP server shutdown alone does not drain hijacked sockets.
+
+[Campfire’s RoomChannel](../examples/campfire/web/cable.go) uses a session cookie and checks room membership before confirmation and on every wakeup. The socket carries refresh signals. The HTTP page still authorizes and renders viewer-specific content.
+
+## Remote disconnects
+
+Use a [retained cable log](../cable/README.md) to disconnect matching sockets across processes. Configure one shared listener per server. Use an application-defined identity derived from authenticated state. For a composite identity, include every component in a stable, unambiguous format.
+
+```go
+log := cable.Postgres{DB: pool}
+listener := cable.Stream{Source: log, Hub: hub}.Shared()
+
+// During Connect, before returning the authenticated connection
+id := actioncable.RemoteID(fmt.Sprintf("tenant/%d/user/%d", tenantID, userID))
+sub, err := id.Subscribe(r.Context(), listener)
+if err != nil {
+    return actioncable.Connection{}, err
+}
+return actioncable.Connection{Remote: sub, Channels: channels}, nil
+```
+
+Call `id.Disconnect(ctx, log, true)` from any process to request reconnection or pass `false` to stop automatic reconnect. SQLite uses `cable.SQLite` with the same API and no Hub. A broadcast through a transaction becomes visible on commit. Success means the command was written. Clients do not acknowledge it.
+
+Each socket follows its own cursor starting at subscribe time. The server owns the subscription once returned from Connect. A command cancels ongoing work and sends a disconnect frame with reason `remote`. A read error or history gap closes the socket with reconnect enabled so the next handshake can reauthorize. Schedule trimming for the log. Trimming retains one position per targeted identity.
+
+Reserve the `action_cable/` topic prefix for server commands. The topic contains the SHA-256 digest of the identity. Anyone with write access to these topics can disconnect clients. Revoke credentials independently, check access again after subscribing to cover concurrent revocation, and revalidate during long sessions. See [Campfire](../examples/campfire/web/cable.go).
+
+## Scope
+
+The reference server paths are Action Cable’s server/socket.rb, connection/base.rb, connection/subscriptions.rb and channel/base.rb. The [JavaScript test](testdata/client.mjs) exercises subscribe, reject, perform, receive and unsubscribe. Grail uses explicit Go handlers. [Campfire](../examples/campfire/README.md#action-cable-clients) supplies signed Turbo stream names, membership checks, presence and typing. Delivery acknowledgements remain open.

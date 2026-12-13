@@ -1,0 +1,249 @@
+// Package report delivers errors to subscribers configured on a context.
+// Start a Scope for each independent request or execution attempt.
+package report
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"maps"
+	"reflect"
+	"runtime/debug"
+	"slices"
+	"sync"
+)
+
+type Severity string
+
+const (
+	Info    Severity = "info"
+	Warning Severity = "warning"
+	Error   Severity = "error"
+)
+
+type Fields map[string]string
+
+// Options describes one occurrence. By default it is a handled warning.
+type Options struct {
+	Unhandled bool
+	Severity  Severity
+	Source    string
+	Fields    Fields
+}
+
+// Event carries the original error and the reporting stack. Both may contain
+// sensitive information. Each subscriber owns its Fields and Stack copies.
+type Event struct {
+	Err      error
+	Handled  bool
+	Severity Severity
+	Source   string
+	Fields   Fields
+	Stack    []byte
+}
+
+// Subscriber runs synchronously and may be called concurrently.
+type Subscriber func(context.Context, Event)
+
+// Middleware enriches or redacts the merged fields before delivery.
+type Middleware func(context.Context, Event) Fields
+
+type registration struct {
+	name string
+	send Subscriber
+}
+type settings struct {
+	subscribers []registration
+	middleware  []Middleware
+	fields      Fields
+}
+type configKey struct{}
+type scopeKey struct{}
+type deliveringKey struct{}
+
+func config(ctx context.Context) settings {
+	cfg, _ := ctx.Value(configKey{}).(settings)
+	return cfg
+}
+
+// WithSubscriber registers or replaces a named subscriber in this context.
+// Pass nil to disable that subscriber for a child operation.
+func WithSubscriber(ctx context.Context, name string, send Subscriber) context.Context {
+	cfg := config(ctx)
+	cfg.subscribers = slices.Clone(cfg.subscribers)
+	for i, r := range cfg.subscribers {
+		if r.name == name {
+			if send == nil {
+				cfg.subscribers = slices.Delete(cfg.subscribers, i, i+1)
+			} else {
+				cfg.subscribers[i].send = send
+			}
+			return context.WithValue(ctx, configKey{}, cfg)
+		}
+	}
+	if send == nil {
+		return ctx
+	}
+	cfg.subscribers = append(cfg.subscribers, registration{name, send})
+	return context.WithValue(ctx, configKey{}, cfg)
+}
+
+func WithMiddleware(ctx context.Context, m Middleware) context.Context {
+	cfg := config(ctx)
+	cfg.middleware = append(slices.Clip(cfg.middleware), m)
+	return context.WithValue(ctx, configKey{}, cfg)
+}
+
+// WithFields adds context shared by reports in a child operation.
+func WithFields(ctx context.Context, fields Fields) context.Context {
+	cfg := config(ctx)
+	cfg.fields = merge(cfg.fields, fields)
+	return context.WithValue(ctx, configKey{}, cfg)
+}
+
+func merge(base, additional Fields) Fields {
+	result := make(Fields, len(base)+len(additional))
+	maps.Copy(result, base)
+	maps.Copy(result, additional)
+	return result
+}
+
+// Enabled reports whether this context has a destination.
+func Enabled(ctx context.Context) bool {
+	return len(config(ctx).subscribers) > 0
+}
+
+type scope struct {
+	mu   sync.Mutex
+	seen map[error]bool
+}
+
+// Scope isolates duplicate suppression. Subscriber registrations and fields
+// are inherited. A long-lived parent never retains the child's errors.
+func Scope(ctx context.Context) context.Context {
+	return context.WithValue(ctx, scopeKey{}, &scope{})
+}
+
+// Go errors can be non-comparable values or shared sentinels. Only pointer
+// errors have stable object identity. Bound traversal of custom Unwrap graphs.
+func (s *scope) first(err error) bool {
+	if s == nil {
+		return true
+	}
+	pending := []error{err}
+	var objects []error
+	for budget := 64; budget > 0 && len(pending) > 0; budget-- {
+		n := len(pending) - 1
+		e := pending[n]
+		pending = pending[:n]
+		if e == nil {
+			continue
+		}
+		if reflect.ValueOf(e).Kind() == reflect.Pointer {
+			if slices.Contains(objects, e) {
+				continue
+			}
+			objects = append(objects, e)
+		}
+		switch u := e.(type) {
+		case interface{ Unwrap() error }:
+			pending = append(pending, u.Unwrap())
+		case interface{ Unwrap() []error }:
+			children := u.Unwrap()
+			pending = append(pending, children[:min(len(children), budget)]...)
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if reflect.ValueOf(err).Kind() == reflect.Pointer && s.seen[err] {
+		return false
+	}
+	if s.seen == nil {
+		s.seen = make(map[error]bool)
+	}
+	for _, e := range objects {
+		s.seen[e] = true
+	}
+	return true
+}
+
+// Send reports err once per scope. Options.Fields override inherited fields.
+// A nil error, absent subscriber or recursive report is a no-op.
+func Send(ctx context.Context, err error, opts Options) {
+	if err == nil || ctx.Value(deliveringKey{}) != nil {
+		return
+	}
+	cfg := config(ctx)
+	if len(cfg.subscribers) == 0 {
+		return
+	}
+	defer func() {
+		if recover() != nil {
+			slog.ErrorContext(ctx, "error reporting failed")
+		}
+	}()
+	s, _ := ctx.Value(scopeKey{}).(*scope)
+	if !s.first(err) {
+		return
+	}
+	ctx = context.WithValue(ctx, deliveringKey{}, true)
+	if opts.Source == "" {
+		opts.Source = "application"
+	}
+	if opts.Severity == "" {
+		opts.Severity = Warning
+		if opts.Unhandled {
+			opts.Severity = Error
+		}
+	}
+	e := Event{Err: err, Handled: !opts.Unhandled, Severity: opts.Severity, Source: opts.Source, Fields: merge(cfg.fields, opts.Fields), Stack: debug.Stack()}
+	for _, m := range cfg.middleware {
+		e.Fields = m(ctx, e)
+	}
+	for _, r := range cfg.subscribers {
+		copy := e
+		copy.Fields = maps.Clone(e.Fields)
+		copy.Stack = slices.Clone(e.Stack)
+		r.deliver(ctx, copy)
+	}
+}
+
+func (r registration) deliver(ctx context.Context, e Event) {
+	defer func() {
+		if recover() != nil {
+			slog.ErrorContext(ctx, "error subscriber panicked", "subscriber", r.name)
+		}
+	}()
+	r.send(ctx, e)
+}
+
+// Record reports an unhandled error and returns it unchanged.
+func Record(ctx context.Context, err error) error {
+	Send(ctx, err, Options{Unhandled: true})
+	return err
+}
+
+// Log emits only error type, source, disposition and explicitly allowed fields.
+func Log(logger *slog.Logger, keys ...string) Subscriber {
+	keys = slices.Clone(keys)
+	return func(ctx context.Context, e Event) {
+		l := logger
+		if l == nil {
+			l = slog.Default()
+		}
+		level := slog.LevelWarn
+		switch e.Severity {
+		case Error:
+			level = slog.LevelError
+		case Info:
+			level = slog.LevelInfo
+		}
+		attrs := []slog.Attr{slog.String("source", e.Source), slog.Bool("handled", e.Handled), slog.String("error_type", fmt.Sprintf("%T", e.Err))}
+		for _, key := range keys {
+			if v, ok := e.Fields[key]; ok {
+				attrs = append(attrs, slog.String(key, v))
+			}
+		}
+		l.LogAttrs(ctx, level, "application error", attrs...)
+	}
+}

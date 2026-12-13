@@ -1,0 +1,27 @@
+{{define "show"}}
+<h1>{{.Product.Name}}</h1>
+<section class="panel">
+<dl class="facts">
+<div><dt>Units on hand</dt><dd>{{.Product.InventoryCount}}</dd></div>
+<div><dt>Status</dt><dd>{{template "stock" .Product.InventoryCount}}</dd></div>
+<div><dt>Created</dt><dd>{{.Product.CreatedAt.Format "Jan 2, 2006"}}</dd></div>
+<div><dt>Updated</dt><dd>{{.Product.UpdatedAt.Format "Jan 2, 2006"}}</dd></div>
+</dl>
+<a class="button" href="{{.Paths.Edit .Product.ID}}">Edit product</a>
+</section>
+{{if not .Product.InStock}}
+<form class="panel" method="post" action="{{.Subscription.Action}}" novalidate>
+<h2>Back-in-stock alert</h2>
+<p class="hint">Get an email when this product is available again.</p>
+{{template "csrf" .}}
+{{template "fields" .Subscription}}
+<button>Notify me</button>
+</form>
+{{end}}
+<details><summary>Delete product</summary>
+<p>Remove this product permanently from inventory?</p>
+<form action="{{.Paths.Show .Product.ID}}" method="post">
+{{template "csrf" .}}<input type="hidden" name="_method" value="DELETE">
+<input type="hidden" name="version" value="{{.Product.LockVersion}}">
+<button class="danger">Yes, delete product</button></form></details>
+{{end}}

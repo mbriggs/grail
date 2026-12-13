@@ -1,0 +1,149 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	inv "grail/examples/sqlite/inventory"
+	orm "grail/record/sqlite"
+)
+
+type countedDB struct {
+	*sql.DB
+	binds []int
+}
+
+func (db *countedDB) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	db.binds = append(db.binds, len(args))
+	return db.DB.QueryContext(ctx, query, args...)
+}
+
+func catalog(t *testing.T) (context.Context, *countedDB) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	t.Cleanup(cancel)
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "inventory.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	_, err = db.ExecContext(ctx, `
+ INSERT INTO categories VALUES (1,NULL,'Food'),(2,1,'Tea'),(3,NULL,'Books');
+ INSERT INTO products(name, inventory_count, created_at, updated_at, category_id)
+ VALUES ('Green',4,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,2),
+ ('Black',5,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,2),
+ ('Mug',0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,NULL);
+ INSERT INTO warehouses VALUES ('CA','A'),('US','B'),('CA','B');
+ INSERT INTO placements(product_id,region,warehouse_code,aisle)
+ VALUES (1,'ca','A','4'),(1,'US','B','1'),(2,'CA','A','2');`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ctx, &countedDB{DB: db}
+}
+
+func TestSQLitePreload(t *testing.T) {
+	ctx, db := catalog(t)
+	p, c := inv.Products, inv.Categories
+	rows, err := p.Order(p.ID.Asc()).Preload(p.Category.Preload(c.Parent)).All(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 3 || rows[0].Category == nil || rows[0].Category != rows[1].Category || rows[0].Category.Parent == nil || rows[0].Category.Parent.Name != "Food" || rows[2].Category != nil {
+		t.Fatal(rows)
+	}
+	if !slices.Equal(db.binds, []int{0, 1, 1}) {
+		t.Fatal(db.binds)
+	}
+	db.binds = nil
+	cats, err := c.Order(c.ID.Asc()).Preload(c.Products.Order(p.ID.Desc()).Preload(p.Category)).All(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(db.binds, []int{0, 3}) || cats[0].Products == nil || len(cats[0].Products) != 0 || len(cats[1].Products) != 2 || cats[1].Products[0].ID != 2 || cats[1].Products[0].Category != &cats[1] {
+		t.Fatal(cats, db.binds)
+	}
+	cat, err := c.Where(c.ID.Eq(1)).Preload(c.Categories.Preload(c.Parent)).FirstPtr(ctx, db)
+	if err != nil || len(cat.Categories) != 1 || cat.Categories[0].Parent != cat {
+		t.Fatal(cat, err)
+	}
+	child, err := c.Categories.ForPtr(cat).FirstPtr(ctx, db)
+	if err != nil || child.Parent != cat {
+		t.Fatal(child, err)
+	}
+	if err := orm.Preload(ctx, db, cats, c.Products.Preload(p.Category.Where(c.ID.Eq(3)))); err != nil || cats[1].Products[0].Category != nil {
+		t.Fatal("filtered inverse", err)
+	}
+	if ok, err := p.Category.For(rows[2]).Exists(ctx, db); err != nil || ok {
+		t.Fatal(ok, err)
+	}
+}
+
+func TestSQLiteBatchBoundaries(t *testing.T) {
+	ctx, db := catalog(t)
+	owners := make([]inv.Warehouse, 451)
+	for i := range owners {
+		owners[i] = inv.Warehouse{Region: "unmatched", Code: string(rune(i + 100))}
+	}
+	owners[0] = inv.Warehouse{Region: "CA", Code: "A"}
+	owners[450] = inv.Warehouse{Region: "US", Code: "B"}
+	owners = append(owners, owners[0])
+	if err := orm.Preload(ctx, db, owners, inv.Warehouses.Placements); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(db.binds, []int{900, 2}) || len(owners[0].Placements) != 2 || len(owners[450].Placements) != 1 || len(owners[451].Placements) != 2 || owners[450].Placements[0].Warehouse != &owners[450] {
+		t.Fatal(db.binds, owners[0], owners[450])
+	}
+}
+
+func TestSQLiteThrough(t *testing.T) {
+	ctx, db := catalog(t)
+	p, w, l := inv.Products, inv.Warehouses, inv.Placements
+	path := p.WarehousesThroughPlacements
+	scoped := path.WhereThrough(l.Aisle.Gt("1")).Where(w.Region.Eq("ca")).OrderThrough(l.Aisle.Asc())
+	rows, err := p.Order(p.ID.Asc()).Preload(scoped.Preload(w.Placements)).All(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 3 || len(rows[0].WarehousesThroughPlacements) != 1 || len(rows[1].WarehousesThroughPlacements) != 1 || len(rows[0].WarehousesThroughPlacements[0].Placements) != 2 || len(rows[2].WarehousesThroughPlacements) != 0 {
+		t.Fatal(rows)
+	}
+	got, err := p.Join(scoped.Join("stocked")).Distinct().Count(ctx, db)
+	if err != nil || got != 2 {
+		t.Fatal(got, err)
+	}
+	targets, err := path.OrderThrough(l.Aisle.Asc()).For(rows[0]).All(ctx, db)
+	if err != nil || len(targets) != 2 || targets[0].Code != "B" {
+		t.Fatal(targets, err)
+	}
+	all, err := w.Order(w.Region.Asc(), w.Code.Asc()).Preload(w.ProductsThroughPlacements.Distinct()).All(ctx, db)
+	if err != nil || len(all) != 3 || len(all[0].ProductsThroughPlacements) != 2 || len(all[1].ProductsThroughPlacements) != 0 || len(all[2].ProductsThroughPlacements) != 1 {
+		t.Fatal(all, err)
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	link, err := path.CreateLink(ctx, tx, rows[2], all[1], l.Aisle.Set("7"))
+	if err != nil || link.ProductID != 3 || link.Region != "CA" || link.WarehouseCode != "B" {
+		t.Fatal(link, err)
+	}
+	if n, err := path.DeleteLinks(ctx, tx, rows[2], all[1]); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	_, err = tx.ExecContext(ctx, "DROP INDEX product_at_warehouse; INSERT INTO placements(product_id,region,warehouse_code,aisle) VALUES(1,'CA','A','9')")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := path.DeleteLinks(ctx, tx, rows[0], all[0]); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	if n, err := path.For(rows[0]).Count(ctx, tx); err != nil || n != 3 {
+		t.Fatal(n, err)
+	}
+}

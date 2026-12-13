@@ -1,0 +1,139 @@
+package cache
+
+import (
+	"container/list"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Memory is a bounded, process-local LRU for immutable strings, including
+// named string types such as template.HTML. Versioned views share the same storage and budget.
+type Memory[V ~string] struct {
+	*memoryState[V]
+	version version
+}
+
+type memoryState[V any] struct {
+	mu          sync.Mutex
+	items       map[string]*list.Element
+	order       list.List
+	used, limit int
+}
+
+type entry[V any] struct {
+	key     string
+	value   V
+	expires time.Time
+	version version
+	size    int
+}
+
+// Allow for map, list and entry bookkeeping in addition to payload bytes.
+const overhead = 240
+
+func newMemoryState[V any](maxBytes int) *memoryState[V] {
+	return &memoryState[V]{limit: maxBytes, items: make(map[string]*list.Element)}
+}
+
+func NewMemory[V ~string](maxBytes int) *Memory[V] {
+	return &Memory[V]{memoryState: newMemoryState[V](maxBytes)}
+}
+
+// WithVersion returns a view of the same LRU scoped to a revision.
+func (m *Memory[V]) WithVersion(revision string) *Memory[V] {
+	return &Memory[V]{memoryState: m.memoryState, version: version{revision, true}}
+}
+
+// The caller holds mu for all internal LRU operations, including read-modify-write.
+func (m *memoryState[V]) remove(e *list.Element) {
+	item := e.Value.(*entry[V])
+	m.used -= item.size
+	delete(m.items, item.key)
+	m.order.Remove(e)
+}
+
+func (m *memoryState[V]) lookup(key string, rev version, now time.Time) *entry[V] {
+	e := m.items[key]
+	if e == nil {
+		return nil
+	}
+	item := e.Value.(*entry[V])
+	if !item.expires.IsZero() && !now.Before(item.expires) {
+		m.remove(e)
+		return nil
+	}
+	if rev.present && item.version.present && rev != item.version {
+		return nil
+	}
+	m.order.MoveToFront(e)
+	return item
+}
+
+func (m *memoryState[V]) put(item *entry[V]) {
+	if old := m.items[item.key]; old != nil {
+		m.remove(old)
+	}
+	if item.size > m.limit-m.used {
+		target := max(0, m.limit-m.limit/4-item.size)
+		for m.used > target {
+			m.remove(m.order.Back())
+		}
+	}
+	item.key = strings.Clone(item.key)
+	m.items[item.key] = m.order.PushFront(item)
+	m.used += item.size
+}
+
+func (m *memoryState[V]) delete(key string) bool {
+	e := m.items[key]
+	if e == nil {
+		return false
+	}
+	m.remove(e)
+	return true
+}
+
+func (m *Memory[V]) Get(key string) (V, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	item := m.lookup(key, m.version, time.Now())
+	if item == nil {
+		return "", false
+	}
+	return item.value, true
+}
+
+// Set replaces any previous value. A zero TTL stores until eviction.
+// An oversized replacement invalidates the old value and returns false.
+func (m *Memory[V]) Set(key string, value V, ttl time.Duration) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	size := overhead + len(key) + len(value) + len(m.version.value)
+	if size > m.limit || ttl < 0 {
+		m.delete(key)
+		return false
+	}
+	// Avoid retaining a larger backing string through a short substring.
+	item := &entry[V]{key: key, value: V(strings.Clone(string(value))), version: m.version, size: size}
+	item.version.value = strings.Clone(item.version.value)
+	if ttl > 0 {
+		item.expires = time.Now().Add(ttl)
+	}
+	m.put(item)
+	return true
+}
+
+func (m *Memory[V]) Delete(key string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.delete(key)
+}
+
+func (m *Memory[V]) Clear() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	clear(m.items)
+	m.order.Init()
+	m.used = 0
+}

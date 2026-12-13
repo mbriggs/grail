@@ -1,0 +1,182 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"strings"
+	"testing"
+	"time"
+
+	"grail/internal/testdb"
+	"grail/job"
+)
+
+func TestJobsUsage(t *testing.T) {
+	for _, s := range []string{"jobs:dispatch-all 0", "jobs:dispatch-all 1 extra", "jobs:release-blocked 0", "jobs:release-blocked 10 extra", "jobs:processes extra", "jobs:prune-processes extra", "jobs:batches 0", "jobs:batches a", "jobs:sweep-batches extra", "jobs:recurring extra", "jobs:dispatch", "jobs:dispatch a 0", "jobs:clear-ready a -3", "jobs:clear-ready a all", "jobs:clear-ready a 3 junk", "jobs:foo", "jobs:queues extra", "jobs:pause", "jobs:resume a b", "jobs:failures a 1", "jobs:retry a", "jobs:discard a 123", "jobs:discard a failure-0", "jobs:retry a failure-1 failure-xyz"} {
+		if err := jobs(t.Context(), "", strings.Fields(s), io.Discard); err == nil || strings.Contains(err.Error(), "DATABASE_URL") {
+			t.Errorf("%s: %v", s, err)
+		}
+	}
+}
+
+func TestJobsCLI(t *testing.T) {
+	db := testdb.Postgres(t, job.Migrations())
+	ctx := t.Context()
+	url := db.Config().ConnString()
+	run := func(args ...string) string {
+		t.Helper()
+		var out bytes.Buffer
+		if err := jobs(ctx, url, args, &out); err != nil {
+			t.Fatal(args, err)
+		}
+		return strings.TrimSpace(out.String())
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO grail_jobs.processes(supervisor,name,kind,hostname,pid,concurrency,expires_at)
+ VALUES ('replica','reports','worker','local',12,3,now()-interval '1 minute')`); err != nil {
+		t.Fatal(err)
+	}
+	if got := run("jobs:processes"); !strings.Contains(got, `"Name":"reports"`) || !strings.Contains(got, `"Expired":true`) {
+		t.Fatal(got)
+	}
+	if got := run("jobs:prune-processes"); got != "1" {
+		t.Fatal(got)
+	}
+	if got := run("jobs:processes"); got != "[]" {
+		t.Fatal(got)
+	}
+	task, err := job.Recurring("daily", "@daily", job.Queue[string]("reports"), "sensitive", job.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := (job.Scheduler{Static: []job.Task{task}}).Sync(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if got := run("jobs:recurring"); strings.Contains(got, "sensitive") || !strings.Contains(got, `"Key":"daily"`) || !strings.Contains(got, `"LastRun":null`) {
+		t.Fatal(got)
+	}
+	if _, err := job.StartBatch(ctx, db, job.BatchOptions{Description: "sensitive", Metadata: "sensitive", OnFinish: job.BatchCallback{Queue: "sensitive", RequireProducer: true}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := run("jobs:batches"); strings.Contains(got, "sensitive") || !strings.Contains(got, `"ID":1`) || !strings.Contains(got, `"AwaitingProducer":true`) {
+		t.Fatal(got)
+	}
+	if got := run("jobs:batches", "1"); got != "[]" {
+		t.Fatal(got)
+	}
+	if got := run("jobs:sweep-batches"); got != "0" {
+		t.Fatal(got)
+	}
+	run("jobs:pause", "example")
+	if got := run("jobs:queues"); got != `["example"]` {
+		t.Fatal(got)
+	}
+	if got := run("jobs:status", "example"); !strings.Contains(got, `"Paused":true`) || !strings.Contains(got, `"Latency":0`) || !strings.Contains(got, `"HumanLatency":"0 seconds"`) {
+		t.Fatal(got)
+	}
+	run("jobs:resume", "example")
+	_, err = db.Exec(ctx, `INSERT INTO grail_jobs.pending(queue,payload,failed_at,last_error)
+ SELECT 'example','"sensitive"',now(),E'bad\npayload' FROM generate_series(1,101)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := run("jobs:failures", "example")
+	if strings.Contains(first, "sensitive") || len(strings.Split(first, "\n")) != 100 {
+		t.Fatal("unexpected failure page")
+	}
+	var row struct {
+		ID                      string
+		JobID                   int64
+		LastError               string
+		EnqueuedAt, ScheduledAt time.Time
+	}
+	if err := json.Unmarshal([]byte(run("jobs:failures", "example", "failure-100")), &row); err != nil {
+		t.Fatal(err)
+	}
+	if row.EnqueuedAt.IsZero() || row.ScheduledAt != row.EnqueuedAt || row.ID != "failure-101" || row.JobID != 101 || row.LastError != "bad\npayload" {
+		t.Fatal(row)
+	}
+	if got := run("jobs:retry", "example", row.ID, "failure-1"); got != "2" {
+		t.Fatal(got)
+	}
+	if got := run("jobs:discard", "example", row.ID, "failure-2"); got != "1" {
+		t.Fatal(got)
+	}
+	stats, err := job.Admin("example").Stats(ctx, db)
+	if err != nil || stats.Paused || stats.Failed != 98 || stats.Ready != 2 {
+		t.Fatal(stats, err)
+	}
+}
+
+func TestJobDispatchCLI(t *testing.T) {
+	db := testdb.Postgres(t, job.Migrations())
+	ctx := t.Context()
+	_, err := db.Exec(ctx, `INSERT INTO grail_jobs.pending(queue,payload,available_at,concurrency_key,concurrency_limit,reservation_duration)
+ SELECT 'digest','null',now()+interval '1 hour',decode(repeat('cd',32),'hex'),1,'1 minute' FROM generate_series(1,5);
+ UPDATE grail_jobs.pending SET available_at=now();`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"jobs:dispatch", "digest", "3"}, "3"},
+		{[]string{"jobs:clear-ready", "digest", "1"}, "1"},
+		{[]string{"jobs:dispatch-all", "1"}, "1"},
+		{[]string{"jobs:dispatch", "digest"}, "1"},
+		{[]string{"jobs:dispatch-all"}, "0"},
+	} {
+		var buf bytes.Buffer
+		if err := jobs(ctx, db.Config().ConnString(), tc.args, &buf); err != nil || strings.TrimSpace(buf.String()) != tc.want {
+			t.Fatal(tc, buf.String(), err)
+		}
+	}
+	stats, err := job.Admin("digest").Stats(ctx, db)
+	if err != nil || stats.Ready != 1 || stats.Blocked != 3 || stats.Scheduled != 0 {
+		t.Fatal(stats, err)
+	}
+}
+
+func TestReleaseCLI(t *testing.T) {
+	db := testdb.Postgres(t, job.Migrations())
+	ctx := t.Context()
+	_, err := db.Exec(ctx, `INSERT INTO grail_jobs.pending(queue,payload,concurrency_key,concurrency_limit,reservation_duration)
+ SELECT 'digest','null',decode(repeat('cd',32),'hex'),1,'1 minute' FROM generate_series(1,3);
+ UPDATE grail_jobs.pending SET reserved_until=now() WHERE slot IS NOT NULL`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, args := range [][]string{{"jobs:release-blocked", "1"}, {"jobs:release-blocked"}} {
+		var buf bytes.Buffer
+		if err := jobs(ctx, db.Config().ConnString(), args, &buf); err != nil || strings.TrimSpace(buf.String()) != []string{"1", "0"}[i] {
+			t.Fatal(buf.String(), err)
+		}
+	}
+}
+
+func TestJobsStatusLatency(t *testing.T) {
+	db := testdb.Postgres(t, job.Migrations())
+	ctx := t.Context()
+	_, err := db.Exec(ctx, `INSERT INTO grail_jobs.pending(queue,payload,available_at) VALUES
+ ('reports','{}',statement_timestamp()-interval '1 hour 1 minute'),
+ ('reports','{}',statement_timestamp()+interval '1 hour'),
+ ('other','{}',statement_timestamp()-interval '2 hours')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if err := jobs(ctx, db.Config().ConnString(), []string{"jobs:status", "reports"}, &buf); err != nil {
+		t.Fatal(err)
+	}
+	var status struct {
+		job.Stats
+		HumanLatency string
+	}
+	if err := json.Unmarshal(buf.Bytes(), &status); err != nil {
+		t.Fatal(err)
+	}
+	if status.Ready != 1 || status.Scheduled != 1 || status.Latency < 61*time.Minute || status.Latency >= 62*time.Minute || status.HumanLatency != status.Stats.HumanLatency() || !strings.Contains(status.HumanLatency, "1 minute") {
+		t.Fatal(buf.String())
+	}
+}

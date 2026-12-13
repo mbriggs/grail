@@ -1,0 +1,312 @@
+package job
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"grail/internal/testdb"
+	"grail/record"
+)
+
+func TestSelectionPatterns(t *testing.T) {
+	var handlers []Handler
+	for _, q := range []Queue[int]{"b2", "b1", "a", "100%_x", "1000ax"} {
+		handlers = append(handlers, Runner[int]{Queue: q}.Handle(func(context.Context, int64, int) error { return nil }))
+	}
+	s, err := selectQueues([]string{" b* ", "a", "b1", "100%_*"}, handlers)
+	check(t, err)
+	if s.global || !slices.Equal(s.names, []string{"b1", "b2", "a", "100%_x"}) {
+		t.Fatal(s.names)
+	}
+	s, err = selectQueues([]string{"b2", "*"}, handlers)
+	check(t, err)
+	if !s.global || len(s.names) != len(handlers) {
+		t.Fatal(s.names)
+	}
+	for _, p := range []string{"", "missing", "b*1", "b**"} {
+		if _, err := selectQueues([]string{p}, handlers); err == nil {
+			t.Fatal(p)
+		}
+	}
+	for _, bad := range []Handler{handlers[0], {}, Runner[int]{Queue: "c"}.Handle(nil), Runner[int]{Queue: "d", DispatchBatchSize: -1}.Handle(func(context.Context, int64, int) error { return nil })} {
+		if _, err := selectQueues(nil, append(handlers, bad)); err == nil {
+			t.Fatal(bad)
+		}
+	}
+}
+
+func TestSelectedClaims(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	cfg := db.Config()
+	cfg.MinConns = 0
+	cfg.MaxConns = 1
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	check(t, err)
+	defer pool.Close()
+	a, b := Queue[int]("a"), Queue[string]("b")
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		check(t, Queue[string]("unknown").EnqueueWith(ctx, tx, "leave", Options{Priority: -100}))
+		check(t, a.Enqueue(ctx, tx, 1))
+		check(t, b.Enqueue(ctx, tx, "tie"))
+		check(t, b.EnqueueWith(ctx, tx, "urgent", Options{Priority: -10}))
+		check(t, a.Enqueue(ctx, tx, 2))
+		return b.EnqueueWith(ctx, tx, "later", Options{Priority: 5})
+	}))
+	var got []any
+	handlers := []Handler{
+		Runner[int]{Queue: a}.HandleTx(func(ctx context.Context, tx pgx.Tx, id int64, v int) error { got = append(got, v); return nil }),
+		Runner[string]{Queue: b}.Handle(func(ctx context.Context, id int64, v string) error { got = append(got, v); return pool.Ping(ctx) }),
+	}
+	all, err := Select(pool, nil, handlers...)
+	check(t, err)
+	ordered, err := Select(pool, []string{"b*", "a"}, handlers...)
+	check(t, err)
+	run := func(p Poll, want any) {
+		t.Helper()
+		worked, err := p(ctx)
+		check(t, err)
+		if !worked || got[len(got)-1] != want {
+			t.Fatal(want, got)
+		}
+	}
+	run(all, "urgent")
+	run(all, 1)
+	check(t, b.Admin().Pause(ctx, db))
+	run(all, 2)
+	if worked, err := ordered(ctx); worked || err != nil {
+		t.Fatal("ordered poll ignored pause", worked, err)
+	}
+	check(t, b.Admin().Resume(ctx, db))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		return a.EnqueueWith(ctx, tx, 3, Options{Priority: -50})
+	}))
+	run(ordered, "tie")
+	run(ordered, "later")
+	run(all, 3)
+	if worked, err := all(ctx); worked || err != nil {
+		t.Fatal(worked, err)
+	}
+	stats, err := Admin("unknown").Stats(ctx, db)
+	check(t, err)
+	if stats.Ready != 1 {
+		t.Fatal(stats)
+	}
+}
+
+func TestSelectedSkipLockedAndRollback(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	a, b := Queue[int]("a"), Queue[int]("b")
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		check(t, a.Enqueue(ctx, tx, 1))
+		return b.Enqueue(ctx, tx, 2)
+	}))
+	var poll Poll
+	var visited []int
+	handle := func(ctx context.Context, tx pgx.Tx, id int64, v int) error {
+		visited = append(visited, v)
+		if v == 2 {
+			return nil
+		}
+		worked, err := poll(ctx)
+		if err != nil {
+			return err
+		}
+		if !worked {
+			return errors.New("locked unrelated job")
+		}
+		if err := a.Admin().Pause(ctx, tx); err != nil {
+			return err
+		}
+		return pgx.ErrNoRows
+	}
+	discard := Rule[int]{Discard: true, Match: func(err error) bool { return errors.Is(err, pgx.ErrNoRows) }}
+	var err error
+	poll, err = Select(db, []string{"*"}, Runner[int]{Queue: a, Rules: []Rule[int]{discard}}.HandleTx(handle), Runner[int]{Queue: b}.HandleTx(handle))
+	check(t, err)
+	check(t, Worker{Queues: []Poll{poll}}.Drain(ctx))
+	if !slices.Equal(visited, []int{1, 2}) {
+		t.Fatal(visited)
+	}
+	var empty bool
+	check(t, db.QueryRow(ctx, "select not exists(select from grail_jobs.pauses) and not exists(select from grail_jobs.pending)").Scan(&empty))
+	if !empty {
+		t.Fatal("handler writes survived rollback or discarded job retained")
+	}
+}
+
+func TestSelectedDispatchProgress(t *testing.T) {
+	for _, patterns := range [][]string{nil, {"first", "second"}} {
+		db := testdb.Postgres(t, Migrations())
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		const q Queue[int] = "first"
+		check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+			opt := Options{Concurrency: Concurrency{Key: "busy"}}
+			check(t, q.EnqueueWith(ctx, tx, 1, opt))
+			opt.At = time.Now().Add(time.Hour)
+			check(t, q.EnqueueWith(ctx, tx, 2, opt))
+			opt.Concurrency.Key = "free"
+			return q.EnqueueWith(ctx, tx, 3, opt)
+		}))
+		_, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=CASE WHEN slot IS NULL THEN now() ELSE now()+interval '1 minute' END")
+		check(t, err)
+		var got int
+		handle := func(ctx context.Context, id int64, v int) error { got = v; return nil }
+		poll, err := Select(db, patterns, Runner[int]{Queue: q, DispatchBatchSize: 1}.Handle(handle), Runner[int]{Queue: "second"}.Handle(handle))
+		check(t, err)
+		worked, err := poll(ctx)
+		check(t, err)
+		if !worked || got != 3 {
+			t.Fatal(patterns, worked, got)
+		}
+	}
+}
+
+func TestHandlerCommitBoundary(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx := t.Context()
+	const q Queue[int] = "post_commit"
+	check(t, record.TransactionFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, tx, []int{1, 2}) }))
+	failure := errors.New("handler failed")
+	var events []string
+	r := Runner[int]{Queue: q, Rules: []Rule[int]{{Name: "terminal", Attempts: 1, Match: func(err error) bool { return errors.Is(err, failure) }}},
+		OnStop: func(ctx context.Context, tx pgx.Tx, stop Stop) error {
+			return record.AfterCommit(tx, func() {
+				stats, err := q.Admin().Stats(ctx, db)
+				check(t, err)
+				if stats.Failed != 1 {
+					t.Error(stats)
+				}
+				events = append(events, "parked")
+			})
+		}}
+	poll, err := Select(db, nil, r.HandleTx(func(ctx context.Context, tx pgx.Tx, id int64, v int) error {
+		check(t, record.AfterRollback(tx, func() { events = append(events, "undone") }))
+		check(t, record.AfterCommit(tx, func() {
+			stats, err := q.Admin().Stats(ctx, db)
+			check(t, err)
+			if stats.Ready != 1 || stats.Claimed != 0 {
+				t.Error(stats)
+			}
+			events = append(events, "acknowledged")
+		}))
+		if v == 2 {
+			return failure
+		}
+		return nil
+	}))
+	check(t, err)
+	for _, want := range []error{nil, failure} {
+		worked, err := poll(ctx)
+		if !worked || !errors.Is(err, want) {
+			t.Fatal(worked, err)
+		}
+	}
+	if !slices.Equal(events, []string{"acknowledged", "undone", "parked"}) {
+		t.Fatal(events)
+	}
+}
+
+func TestAttemptCallbackPanic(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	for _, mode := range []string{"commit", "selected", "rollback", "external_stop"} {
+		t.Run(mode, func(t *testing.T) {
+			observed, events := captureEvents(t)
+			reg := &registration{id: 42}
+			ctx := context.WithValue(observed, registrationKey{}, reg)
+			q := Queue[int](mode)
+			check(t, record.TransactionFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 1) }))
+			fail := errors.New("failed")
+			hook := func() { panic("callback") }
+			handler := func(ctx context.Context, tx pgx.Tx, _ int64, _ int) error {
+				if mode == "rollback" {
+					check(t, record.AfterRollback(tx, hook))
+					return fail
+				}
+				return record.AfterCommit(tx, hook)
+			}
+			poll := func(ctx context.Context) (bool, error) { return q.WorkOneTx(ctx, db, handler) }
+			want := Completed
+			if mode == "selected" {
+				var err error
+				poll, err = Select(db, nil, Runner[int]{Queue: q}.HandleTx(handler))
+				check(t, err)
+			}
+			if mode == "rollback" {
+				want = Interrupted
+			}
+			if mode == "external_stop" {
+				want = Failed
+				runner := Runner[int]{Queue: q, Rules: []Rule[int]{{Name: "park", Attempts: 1, Match: func(error) bool { return true }}},
+					OnStop: func(ctx context.Context, tx pgx.Tx, stop Stop) error { return record.AfterCommit(tx, hook) }}
+				poll = func(ctx context.Context) (bool, error) {
+					return runner.PerformOne(ctx, db, func(context.Context, int64, int) error { return fail })
+				}
+			}
+			func() {
+				defer func() {
+					if v := recover(); v != "callback" {
+						t.Fatalf("panic = %v", v)
+					}
+				}()
+				_, _ = poll(ctx)
+			}()
+			if reg.active.Load() != 0 {
+				t.Errorf("leaked %d active attempts", reg.active.Load())
+			}
+			stats, err := q.Admin().Stats(ctx, db)
+			check(t, err)
+			if stats.Claimed != 0 || (stats.Ready == 1) != (want == Interrupted) || (stats.Failed == 1) != (want == Failed) {
+				t.Fatal(stats)
+			}
+			checkKinds(t, *events, Enqueue, Claim, Started, want)
+		})
+	}
+}
+
+func TestWorkerStopsAfterCommittedCallbackPanic(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	observed, events := captureEvents(t)
+	ctx, cancel := context.WithTimeout(observed, 5*time.Second)
+	defer cancel()
+	q := Queue[int]("display")
+	check(t, record.TransactionFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, tx, []int{1, 2}) }))
+	h := Runner[int]{Queue: q}.HandleTx(func(ctx context.Context, tx pgx.Tx, _ int64, _ int) error {
+		return record.AfterCommit(tx, func() { panic("display offline") })
+	})
+	poll, err := Select(db, nil, h)
+	check(t, err)
+	worker := Worker{Queues: []Poll{poll}}
+	if err := worker.Run(ctx); err == nil || !strings.Contains(err.Error(), "display offline") {
+		t.Fatal(err)
+	}
+	checkKinds(t, *events, EnqueueAll, Claim, Started, Completed, Polling, ThreadError)
+	if (*events)[3].Err != nil || (*events)[4].Err == nil {
+		t.Fatal(*events)
+	}
+	stats, err := q.Admin().Stats(ctx, db)
+	check(t, err)
+	if stats.Ready != 1 || stats.Claimed != 0 || stats.Failed != 0 {
+		t.Fatal(stats)
+	}
+	worked, err := q.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, _ int64, v int) error {
+		if v != 2 {
+			t.Fatal("replayed acknowledged work", v)
+		}
+		return nil
+	})
+	check(t, err)
+	if !worked {
+		t.Fatal("lost subsequent job")
+	}
+}

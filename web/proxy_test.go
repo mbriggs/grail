@@ -1,0 +1,73 @@
+package web_test
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"grail/web"
+)
+
+func TestForwardingBoundary(t *testing.T) {
+	inner := web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Client", web.RemoteIP(r))
+		web.Flash{"ok": "Saved"}.Set(w, r, "ok")
+		w.WriteHeader(204)
+	}))
+	if _, err := web.TrustProxies(inner, "10.0.0.0/8, bad"); err == nil {
+		t.Fatal("invalid proxy configuration accepted")
+	}
+	h, err := web.TrustProxies(inner, "10.0.0.0/8, 2001:db8:1::/48")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		peer   string
+		chain  []string
+		scheme string
+		tls    bool
+		want   string
+		secure bool
+	}{
+		{"192.0.2.5:42", []string{"198.51.100.1"}, "https", false, "192.0.2.5", false},
+		{"192.0.2.5:42", nil, "http", true, "192.0.2.5", true},
+		{"10.1.2.3:42", []string{"junk, 198.51.100.1", "2001:db8:1::2, 10.2.3.4"}, "https", false, "198.51.100.1", true},
+		{"[::ffff:10.1.2.3]:42", []string{"198.51.100.9, 192.0.2.6"}, "http", false, "192.0.2.6", false},
+		{"[2001:db8:1::1]:42", []string{"2001:db8:2::1"}, "https", false, "2001:db8:2::1", true},
+		{"10.1.2.3:42", []string{"192.0.2.1, unknown"}, "https", false, "", false},
+		{"10.1.2.3:42", []string{"192.0.2.1"}, "https, http", false, "", false},
+		{"10.1.2.3:42", nil, "https", false, "", false},
+	} {
+		target := "http://app.test/"
+		if tc.tls {
+			target = "https://app.test/"
+		}
+		r := httptest.NewRequest("GET", target, nil)
+		r.RemoteAddr = tc.peer
+		for _, v := range tc.chain {
+			r.Header.Add("X-Forwarded-For", v)
+		}
+		r.Header.Set("X-Forwarded-Proto", tc.scheme)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if tc.want == "" {
+			if w.Code != 400 {
+				t.Fatal(tc, w.Code)
+			}
+			continue
+		}
+		if w.Code != 204 || w.Header().Get("Client") != tc.want {
+			t.Fatal(tc, w.Code, w.Header())
+		}
+		cookies := w.Result().Cookies()
+		if len(cookies) != 2 {
+			t.Fatal(cookies)
+		}
+		for _, c := range cookies {
+			if c.Secure != tc.secure || !c.HttpOnly || c.Path != "/" || c.Domain != "" || strings.HasPrefix(c.Name, "__Host-") != tc.secure {
+				t.Fatal(tc, c.Name)
+			}
+		}
+	}
+}

@@ -1,0 +1,117 @@
+package sqlite
+
+import (
+	"bytes"
+	"database/sql"
+
+	"errors"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"grail/examples/sqlite/inventory"
+	"grail/recordgen"
+	"grail/schema/sqlite"
+)
+
+func TestNativeCatalog(t *testing.T) {
+	ctx := t.Context()
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	_, err = db.ExecContext(ctx, `
+ CREATE TABLE parents(a TEXT,b INTEGER,PRIMARY KEY(b,a)) WITHOUT ROWID,STRICT;
+ CREATE TABLE children(id INTEGER PRIMARY KEY, y INTEGER,x TEXT DEFAULT 'yes',
+  n INTEGER GENERATED ALWAYS AS (length(x)) STORED,
+  m INTEGER AS (n+1), FOREIGN KEY(y,x) REFERENCES parents ON DELETE CASCADE);
+ CREATE UNIQUE INDEX active ON children(lower(x),y DESC) WHERE y IS NOT NULL;
+ CREATE TABLE descending(id INTEGER PRIMARY KEY DESC);
+ CREATE TABLE nullable(name TEXT PRIMARY KEY);
+ CREATE VIEW overview AS SELECT x,y FROM children;`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tables, err := sqlite.Inspect(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tables) != 5 {
+		t.Fatal(tables)
+	}
+	c, d, n, v, p := tables[0], tables[1], tables[2], tables[3], tables[4]
+	if !p.Strict || !p.WithoutRowID || !slices.Equal(p.PrimaryKey, []string{"b", "a"}) || p.Columns[0].Nullable || p.Columns[1].Identity != "" {
+		t.Fatal(p)
+	}
+	if c.Columns[0].Nullable || c.Columns[0].Identity != "by default" || c.Columns[2].Default != "'yes'" || c.Columns[3].Generated != "stored" || c.Columns[4].Generated != "virtual" {
+		t.Fatal(c)
+	}
+	if d.Columns[0].Identity != "" || !n.Columns[0].Nullable || v.Kind != "view" {
+		t.Fatal(d, n, v)
+	}
+	if len(c.ForeignKeys) != 1 || len(c.Indexes) != 1 {
+		t.Fatal(c)
+	}
+	fk, idx := c.ForeignKeys[0], c.Indexes[0]
+	if !slices.Equal(fk.Columns, []string{"y", "x"}) || !slices.Equal(fk.ReferencedColumns, p.PrimaryKey) || fk.OnDelete != "CASCADE" {
+		t.Fatal(fk)
+	}
+	if !idx.Partial || !idx.Unique || !slices.Equal(idx.Columns, []string{"", "y"}) || !strings.Contains(idx.Definition, "lower(x)") {
+		t.Fatal(idx)
+	}
+	src, err := recordgen.SQLite.Source("test", tables)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(src, []byte("CreateOverview")) || !bytes.Contains(src, []byte("keyB int64, keyA string")) {
+		t.Fatal(string(src))
+	}
+}
+
+func TestGeneratedProduct(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "test.db")
+	db, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	// Exercise the same package selection and framework table exclusions as db:generate.
+	cmd := exec.CommandContext(ctx, "go", "tool", "grail", "db:generate", "--check", "--sqlite", path)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	p := inventory.Products
+	for _, name := range []string{"Tea", "Mug", "Beans"} {
+		if _, err := inventory.CreateProduct(ctx, db, p.Name.Set(name), p.InventoryCount.Set(3)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, err := p.Where(p.Name.Glob("[MT]*")).Count(ctx, db); err != nil || n != 2 {
+		t.Fatal(n, err)
+	}
+	rows, err := p.Where(p.InventoryCount.Gt(0)).Order(p.Name.Asc()).Offset(1).All(ctx, db)
+	if err != nil || len(rows) != 2 || rows[0].Name != "Mug" {
+		t.Fatal(rows, err)
+	}
+	if _, err := p.Limit(0).First(ctx, db); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal(err)
+	}
+	if ok, err := p.Offset(3).Exists(ctx, db); err != nil || ok {
+		t.Fatal(ok, err)
+	}
+	if n, err := p.Limit(2).Count(ctx, db); err != nil || n != 2 {
+		t.Fatal(n, err)
+	}
+	if _, err := db.ExecContext(ctx, "ALTER TABLE products ADD COLUMN details TEXT"); err != nil {
+		t.Fatal(err)
+	}
+	updated, err := inventory.TouchProduct(ctx, db, rows[0].ID, 0)
+	if err != nil || updated.LockVersion != 1 {
+		t.Fatal(updated, err)
+	}
+}

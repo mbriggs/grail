@@ -1,0 +1,206 @@
+package main
+
+import (
+	"bytes"
+	"embed"
+	"fmt"
+	"go/format"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"text/template"
+
+	"github.com/jinzhu/inflection"
+	"grail/migrate"
+	"grail/recordgen"
+)
+
+//go:embed scaffold/*.tmpl
+var scaffoldFiles embed.FS
+var templates = template.Must(template.New("scaffold").Delims("<%", "%>").ParseFS(scaffoldFiles, "scaffold/*.tmpl"))
+
+type resourceField struct{ Column, Name, Query, Label, Type, Binder, Example string }
+type resource struct {
+	SQLite                      bool
+	Module, Package, Domain     string
+	Scope, Table                string
+	Model, Controller, Relation string
+	Fields                      []resourceField
+}
+
+// Qualifier keeps the application's package name unless the template uses it.
+func (r resource) Qualifier() string {
+	switch r.Package {
+	case "sql", "sqlite", "web", "http", "url", "record", "bytes", "template", "c", "r", "w", "f", "in", "row", "p", "id", "err", "rows", "values", "screen", "body":
+		return "domain"
+	}
+	return r.Package
+}
+
+func (r resource) render(name string) ([]byte, error) {
+	var b bytes.Buffer
+	if err := templates.ExecuteTemplate(&b, name+".tmpl", r); err != nil {
+		return nil, err
+	}
+	if name == "page" {
+		return b.Bytes(), nil
+	}
+	return format.Source(b.Bytes())
+}
+
+func applicationModule() (string, error) {
+	cmd := exec.Command("go", "list", "-m", "-f", "{{.Path}} {{.Dir}}")
+	cmd.Env = append(os.Environ(), "GOWORK=off")
+	module, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("reading application module: %w", err)
+	}
+	root, dirName, ok := strings.Cut(strings.TrimSpace(string(module)), " ")
+	if !ok || strings.ContainsAny(dirName, "\r\n") {
+		return "", fmt.Errorf("run inside one Go module, set GOWORK=off for workspaces")
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	rel, err := filepath.Rel(dirName, cwd)
+	if err != nil || !filepath.IsLocal(rel) {
+		return "", fmt.Errorf("application must be inside %s", dirName)
+	}
+	return filepath.ToSlash(filepath.Join(root, rel)), nil
+}
+
+func scaffold(dir, name string, args []string, sqlite bool) error {
+	scope := snake(name)
+	table := inflection.Plural(scope)
+	if len(args) == 0 || !identifier.MatchString(scope) || scope[0] == '_' || inflection.Singular(table) != scope || strings.HasPrefix(table, "join_table_") {
+		return fmt.Errorf("expected a singular resource name and at least one field")
+	}
+	migration := "create_" + table
+	dialect := postgresDDL
+	if sqlite {
+		dialect = sqliteDDL
+	}
+	up, down, err := dialect.columns(migration, args, true)
+	if err != nil {
+		return err
+	}
+	cfg, err := readPackages()
+	if err != nil {
+		return err
+	}
+	i, err := cfg.owner(table)
+	if err != nil {
+		return err
+	}
+	target := cfg.Records[i]
+	domain := filepath.Dir(target.Output)
+	r := resource{SQLite: sqlite,
+		Package: target.Package, Domain: filepath.ToSlash(domain),
+		Scope: scope, Table: table, Model: recordgen.GoName(scope),
+		Controller: recordgen.GoName(table), Relation: recordgen.RelationName(table),
+	}
+	if err := r.bindFields(args); err != nil {
+		return err
+	}
+	r.Module, err = applicationModule()
+	if err != nil {
+		return err
+	}
+	const routesPath = "web/routes.go"
+	routes, err := os.ReadFile(routesPath)
+	fresh := os.IsNotExist(err)
+	if fresh {
+		routes, err = r.render("routes")
+	}
+	if err != nil {
+		return err
+	}
+	const marker = "// grail:resources"
+	if bytes.Count(routes, []byte(marker)) != 1 {
+		return fmt.Errorf("%s needs one %s marker", routesPath, marker)
+	}
+	line := fmt.Sprintf("web.Resources(mux, %s{DB: db, Paths: %q})\n\t", r.Controller, "/"+table)
+	routes = bytes.Replace(routes, []byte(marker), []byte(line+marker), 1)
+	routes, err = format.Source(routes)
+	if err != nil {
+		return err
+	}
+	plans := map[string]string{
+		filepath.Join(domain, scope+".go"):      "model",
+		"web/" + table + ".go":                  "controller",
+		"web/" + scope + "_page.go":             "views",
+		"web/templates/" + table + "/page.html": "page",
+		"web/" + table + "_test.go":             "test",
+	}
+	if fresh {
+		plans["main.go"] = "main"
+	}
+	files := map[string][]byte{}
+	for path, key := range plans {
+		if _, err := os.Lstat(path); !os.IsNotExist(err) {
+			return fmt.Errorf("refusing to overwrite %s", path)
+		}
+		data, err := r.render(key)
+		if err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
+		files[path] = data
+	}
+	path, err := migrate.Create(dir, migration, up, down)
+	if err != nil {
+		return err
+	}
+	fmt.Println(path)
+	for path, data := range files {
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			return err
+		}
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
+		if err != nil {
+			return err
+		}
+		_, err = f.Write(data)
+		closeErr := f.Close()
+		if err != nil {
+			return err
+		}
+		if closeErr != nil {
+			return closeErr
+		}
+		fmt.Println(path)
+	}
+	return writeSource(routesPath, routes)
+}
+
+func (r *resource) bindFields(args []string) error {
+	fields := map[string]bool{"Save": true, "Validate": true, "ID": true, "CreatedAt": true, "UpdatedAt": true, "LockVersion": true}
+	queries := map[string]bool{}
+	for _, arg := range args {
+		col, kind, typed := strings.Cut(arg, ":")
+		f := resourceField{Column: col, Name: recordgen.GoName(col), Query: recordgen.QueryField(col), Label: strings.ToUpper(col[:1]) + strings.ReplaceAll(col[1:], "_", " ")}
+		if col[0] == '_' || fields[f.Name] || queries[f.Query] {
+			return fmt.Errorf("invalid or conflicting field %q", col)
+		}
+		fields[f.Name], queries[f.Query] = true, true
+		if !typed {
+			kind = "string"
+		}
+		switch kind {
+		case "string", "text":
+			f.Type, f.Binder, f.Example = "string", "Text", "Example"
+		case "integer":
+			f.Type, f.Binder, f.Example = "int32", "Integer", "7"
+			if r.SQLite {
+				f.Type = "int64"
+				f.Binder = "Int64"
+				f.Example = "4294967296"
+			}
+		default:
+			return fmt.Errorf("unsupported scaffold field %q, use string, text or integer", arg)
+		}
+		r.Fields = append(r.Fields, f)
+	}
+	return nil
+}

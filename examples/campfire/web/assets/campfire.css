@@ -1,0 +1,107 @@
+* { box-sizing: border-box }
+body { margin: 0; color: #212121; background: #f5f4f1; font: 17px/1.45 system-ui, sans-serif }
+main { margin-inline: auto; text-align: center }
+.signup main, .login main { width: min(26rem, 94vw) }
+.login main { margin-block: 14vh 2rem }
+.nametag { position: relative; margin-block: 9rem 2rem; padding: 1.45rem; background: #e4e3df; border: 1px solid #bebdb8; border-radius: 1.4rem; box-shadow: 0 5px 18px #0002 }
+.lanyard { position: absolute; width: 118px; bottom: calc(100% - 1.42rem); left: 50%; transform: translateX(-50%) }
+.panel { background: white; padding: 1.75rem 1.3rem; border-radius: 1rem; border: 1px solid #cccbc7; display: grid; gap: .9rem }
+h1, p { margin: 0 }
+h1 { font-size: 1.4rem; letter-spacing: -.03em }
+.upload { position: relative; justify-self: center; display: flex; margin: 0 0 .35rem }
+.upload input { position: absolute; inset: 0; width: 100%; cursor: pointer; opacity: 0 }
+#preview, .avatar { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; border: 1px solid #eee }
+.camera { position: absolute; width: 32px; bottom: -2px; right: -6px; background: white; border: 1px solid #ccc; border-radius: 50%; padding: 5px }
+.field { display: flex; gap: .65rem; align-items: center; border: 1px solid #c5c4c1; border-radius: .7rem; padding: .75rem }
+.field img, button img { width: 22px }
+.field input { font: inherit; min-width: 0; width: 100%; padding: 0; border: 0; outline: 0 }
+.field:focus-within, .upload:focus-within, button:focus-visible { outline: 3px solid #457cce; outline-offset: 2px }
+button { border-radius: 3rem; background: #222; color: white; border: 0; font: inherit; font-weight: 600; padding: .5rem 1rem; cursor: pointer }
+.submit { justify-self: center; padding: .8rem 1.6rem; margin-top: .4rem }
+button img { display: block; filter: brightness(0) invert(1) }
+button:hover { background: #474747 }
+[role=alert] { color: #a32a15; font-size: .95rem }
+.icon { width: 48px; justify-self: center }
+header { display: flex; align-items: center; gap: .6rem; padding: .7rem 1.35rem; background: white; border-bottom: 1px solid #ddd }
+header form { margin-left: auto }
+header button { font-size: .9rem }
+.rooms main { padding: 15vh 1rem }
+.rooms h1 { font-size: 2.5rem; margin-block: .5rem }
+.rooms p { color: #555 }
+@media (max-width: 430px) { .nametag, .panel { padding: 1rem } .lanyard { bottom: calc(100% - 1rem) } }
+a { color: #275495; text-underline-offset: .15em }
+.settings main { max-width: 30rem; padding: 6vh 1rem }
+.settings .panel { margin-top: 1rem; min-width: 0; grid-template-columns: minmax(0, 1fr) }
+.searches main { max-width: 48rem; text-align: left; overflow-wrap: anywhere }
+.searches article { border-top: 1px solid #ddd; padding-top: 1rem }
+.searches article time { color: #605e5a; font-size: .85rem }
+.settings input { font-size: 1rem }
+.settings p { color: #535353; font-size: .95rem; margin: .5rem 0 1rem }
+.settings [role=status] { color: #146536; margin: 0 }
+.settings summary { cursor: pointer; font-size: .96rem }
+.settings details button { background: #97271c }
+.settings .policy { padding-top: 1rem; border-top: 1px solid #ddd }
+header a { margin-left: auto; font-size: .95rem }
+header a + form { margin-left: .5rem }
+@media(max-width: 400px) { header { padding-inline: .5rem } header strong { display: none } }
+.workspace { display: grid; grid-template-columns: minmax(14rem, 22%) minmax(0, 1fr); min-height: calc(100vh - 5rem); overflow-wrap: anywhere }
+.workspace nav { background: #fff; border-right: 1px solid #ddd; padding: 1.25rem 1rem }
+.workspace h2 { font-size: .85rem; color: #625f59; margin: 0 .65rem .3rem }
+.workspace nav a { display: block; border-radius: .55rem; padding: .4rem .65rem; text-decoration: none; color: #24211e }
+.workspace nav a:hover { background: #f5f4f1 }
+.workspace nav [aria-current] { background: #ffead7; font-weight: 600 }
+.workspace nav small { color: #695d52; font-weight: 400 }
+.workspace nav .add { color: #275495; margin-bottom: 1.65rem; font-size: .93rem }
+.workspace main a { display: inline-block; margin-top: 1.5rem }
+.settings fieldset { text-align: left; border: 1px solid #ddd; border-radius: .75rem; overflow-wrap: anywhere; min-width: 0 }
+.settings fieldset label { display: block; padding: .45rem }
+.settings details.panel { display: block }
+@media(max-width: 640px) {
+ .workspace { display: flex; flex-direction: column }
+ .workspace main { padding: 2rem 1rem; order: -1 }
+ .workspace h1 { font-size: 1.8rem }
+}
+.rooms .workspace main { width: min(100%, 53rem); padding: 1.2rem clamp(1rem, 4vw, 3rem); min-width: 0; text-align: left }
+.room-title, .compose, .search { display: flex; align-items: center; gap: .7rem }
+.room-title { justify-content: space-between; flex-wrap: wrap }
+.workspace .room-title h1 { font-size: 1.65rem; margin: 0 }
+.workspace .room-title a, .workspace article a { margin: 0; font-size: .9rem }
+#timeline { overflow: auto; max-height: 54dvh; margin-block: 1rem; scrollbar-gutter: stable; overflow-wrap: anywhere; text-align: left }
+#timeline > a { margin: .4rem .8rem .4rem 0; font-size: .92rem }
+#timeline article { background: white; border: 1px solid #e4e1db; border-radius: .8rem; padding: .8rem 1rem; margin-bottom: .55rem }
+#timeline article > div:first-child { display: flex; gap: .7rem; flex-wrap: wrap; align-items: baseline }
+#timeline time { color: #605e5a; font-size: .8rem }
+#timeline article p { margin-top: .3rem; white-space: pre-wrap; color: #212121 }
+.empty { padding: 4rem 0; text-align: center }
+.compose .avatar { width: 2.3rem; height: 2.3rem }
+textarea, .search input { min-width: 0; flex: 1; font: inherit; resize: vertical; border-radius: .8rem; padding: .7rem; border: 1px solid #c5c4c1 }
+.search { margin-top: 1.2rem; font-size: .9rem }
+.search button { background: #e4e3df; color: #212121 }
+.unread { color: #b64013; font-size: .8rem }
+#timeline article.anchor { background: #fff4df; border-color: #dda34a }
+.editor { flex: 1; min-width: 0; border: 1px solid #c5c4c1; border-radius: .85rem; background: white; overflow: hidden; text-align: left }
+.editor:focus-within { outline: 2px solid #457cce }
+.editor textarea { width: 100%; border: none }
+.tools:not([hidden]) { display: flex; flex-wrap: wrap; padding: .25rem; border-bottom: 1px solid #eee }
+.tools button { color: #393631; font-size: .83rem; padding: .3rem .55rem; background: transparent; border-radius: .4rem }
+.tools button:hover, .tools button:focus-visible { background: #ffead7 }
+.editable { min-height: 4.5rem; padding: .75rem; max-height: 37vh; overflow: auto; outline: none }
+.editable:empty::before { content: attr(data-placeholder); color: #6b6966; pointer-events: none }
+.prose { white-space: pre-wrap; overflow-wrap: anywhere }
+.prose pre, .prose code { background: #f2f1ee; border-radius: .35rem; white-space: pre-wrap }
+.prose pre { padding: .65rem }
+.prose table { border-collapse: collapse }
+.prose td,.prose th { border: 1px solid #ddd; padding: .3rem }
+#timeline .prose a { display: inline; font-size: inherit }
+.upload-file { display: flex; flex-wrap: wrap; gap: .4rem; font-size: .8rem; color: #59574f; align-items: center; padding: .55rem; border-top: 1px solid #eee }
+.upload-file input[type=file] { min-width: 0; max-width: 100%; font-size: .85rem }
+.attachment { display: block; overflow-wrap: anywhere }
+.attachment img { display: block; max-width: 100%; max-height: 20rem; margin-block: .6rem; border-radius: .5rem }
+@media(max-width: 640px) {
+ .compose { display: grid; grid-template-columns: minmax(0, 1fr) auto }
+ .compose .editor { grid-column: 1/-1; grid-row: 1 }
+ .compose .avatar { display: none }
+ .compose > button { grid-column: 2 }
+ #timeline { max-height: 39dvh }
+}
+#typing { min-height: 1.5rem; color: #605e5a; font-size: .9rem; overflow-wrap: anywhere }

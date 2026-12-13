@@ -1,0 +1,285 @@
+package migrate
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"maps"
+	"time"
+
+	"grail/internal/sqlitefile"
+)
+
+// Each migration gets its own physical connection. Closing it releases all
+// locks and discards migration-local pragmas, attached files and temp tables.
+func (r Runner) sqliteSession(ctx context.Context, readOnly bool, fn func(*sql.Conn) error) error {
+	if r.URL != "" {
+		return errors.New("choose either URL or SQLitePath")
+	}
+	db, err := sqlitefile.Open(r.SQLitePath, readOnly)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	return fn(conn)
+}
+
+func sqliteExists(ctx context.Context, c *sql.Conn, table string) (bool, error) {
+	var exists bool
+	err := c.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name=?)", table).Scan(&exists)
+	return exists, err
+}
+
+func sqliteVersions(ctx context.Context, c *sql.Conn) (map[Version]bool, error) {
+	versions := map[Version]bool{}
+	if exists, err := sqliteExists(ctx, c, "schema_migrations"); err != nil || !exists {
+		return versions, err
+	}
+	rows, err := c.QueryContext(ctx, "SELECT version FROM main.schema_migrations")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var v Version
+		if err := rows.Scan(&v); err != nil {
+			return nil, err
+		}
+		if v <= 0 || versions[v] {
+			return nil, fmt.Errorf("invalid or duplicate recorded migration %d", v)
+		}
+		versions[v] = true
+	}
+	return versions, rows.Err()
+}
+
+func (r Runner) sqliteRead(ctx context.Context, fn func(*sql.Conn) error) error {
+	return r.sqliteSession(ctx, true, func(c *sql.Conn) error {
+		if _, err := c.ExecContext(ctx, "BEGIN"); err != nil {
+			return err
+		}
+		defer c.ExecContext(context.Background(), "ROLLBACK")
+		return fn(c)
+	})
+}
+
+func (r Runner) sqliteStatus(ctx context.Context) ([]Status, error) {
+	files, err := discover(r.Sources)
+	if err != nil {
+		return nil, err
+	}
+	var versions map[Version]bool
+	err = r.sqliteRead(ctx, func(c *sql.Conn) error {
+		var err error
+		versions, err = sqliteVersions(ctx, c)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return r.merge(files, versions), nil
+}
+
+func (r Runner) sqliteEnvironment(ctx context.Context, c *sql.Conn) error {
+	if r.Environment == "" {
+		return nil
+	}
+	if exists, err := sqliteExists(ctx, c, "grail_metadata"); err != nil || !exists {
+		return err
+	}
+	var stored string
+	err := c.QueryRowContext(ctx, "SELECT value FROM main.grail_metadata WHERE key='environment'").Scan(&stored)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if stored != r.Environment {
+		return fmt.Errorf("database environment %q differs from %q", stored, r.Environment)
+	}
+	return nil
+}
+
+func (r Runner) sqliteInitialize(ctx context.Context, c *sql.Conn) error {
+	_, err := c.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS main.schema_migrations(version INTEGER PRIMARY KEY);
+ CREATE TABLE IF NOT EXISTS main.grail_metadata(key TEXT PRIMARY KEY NOT NULL,value TEXT NOT NULL)`)
+	if err != nil || r.Environment == "" {
+		return err
+	}
+	_, err = c.ExecContext(ctx, "INSERT INTO main.grail_metadata VALUES ('environment',?) ON CONFLICT(key) DO NOTHING", r.Environment)
+	return err
+}
+
+type sqliteMode int
+
+const (
+	sqliteImmediate sqliteMode = iota
+	sqliteRebuild
+	sqliteExclusive
+)
+
+func (s script) sqliteMode() sqliteMode {
+	if s.rebuild() {
+		return sqliteRebuild
+	}
+	if s.outsideTx {
+		return sqliteExclusive
+	}
+	return sqliteImmediate
+}
+
+func (r Runner) sqliteWrite(ctx context.Context, mode sqliteMode, fn func(context.Context, *sql.Conn) error) error {
+	err := r.sqliteSession(ctx, false, func(c *sql.Conn) error {
+		begin := "PRAGMA foreign_keys=ON; BEGIN IMMEDIATE"
+		if mode == sqliteRebuild {
+			begin = "PRAGMA foreign_keys=OFF; BEGIN IMMEDIATE"
+		}
+		if mode == sqliteExclusive {
+			begin = "PRAGMA foreign_keys=ON; PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE"
+		}
+		if _, err := c.ExecContext(ctx, begin); err != nil {
+			return err
+		}
+		defer c.ExecContext(context.Background(), "ROLLBACK")
+		if err := r.sqliteEnvironment(ctx, c); err != nil {
+			return err
+		}
+		if err := fn(ctx, c); err != nil {
+			return err
+		}
+		if mode == sqliteRebuild {
+			var violations int
+			if err := c.QueryRowContext(ctx, "SELECT count(*) FROM pragma_foreign_key_check").Scan(&violations); err != nil {
+				return err
+			}
+			if violations != 0 {
+				return fmt.Errorf("foreign key check failed with %d violations", violations)
+			}
+		}
+		_, err := c.ExecContext(ctx, "COMMIT")
+		return err
+	})
+	// Extended SQLite error codes store SQLITE_BUSY (5) or SQLITE_LOCKED (6) in the low byte.
+	var code interface{ Code() int }
+	if errors.As(err, &code) && (code.Code()&255 == 5 || code.Code()&255 == 6) {
+		return fmt.Errorf("%w: %w", ErrLocked, err)
+	}
+	return err
+}
+
+func (r Runner) sqliteRun(ctx context.Context, req request) error {
+	files, err := discover(r.Sources)
+	if err != nil {
+		return err
+	}
+	var expected map[Version]bool
+	var changes []change
+	// Plan before changing any schema. Recheck the complete history under the
+	// writer lock on each step, including versions outside the selected scope.
+	err = r.sqliteWrite(ctx, sqliteImmediate, func(ctx context.Context, c *sql.Conn) error {
+		var err error
+		expected, err = sqliteVersions(ctx, c)
+		if err != nil {
+			return err
+		}
+		changes, err = plan(r.merge(files, maps.Clone(expected)), req)
+		if err != nil {
+			return err
+		}
+		for _, step := range changes {
+			if err := step.validateSQLite(); err != nil {
+				return fmt.Errorf("%s: %w", step.file.Path, err)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for _, step := range changes {
+		start := time.Now()
+		direction := "up"
+		if step.down {
+			direction = "down"
+		}
+		err = r.sqliteWrite(ctx, step.sqliteMode(), func(ctx context.Context, c *sql.Conn) error {
+			current, err := sqliteVersions(ctx, c)
+			if err != nil {
+				return err
+			}
+			if !maps.Equal(current, expected) {
+				return fmt.Errorf("%w: migration history changed", ErrLocked)
+			}
+			if err := r.sqliteInitialize(ctx, c); err != nil {
+				return err
+			}
+			return step.sqliteApply(ctx, c)
+		})
+		if err != nil {
+			return fmt.Errorf("%s: %s %s: %w", r.SQLitePath, direction, step.file.Path, err)
+		}
+		if step.down {
+			delete(expected, step.file.Version)
+		} else {
+			expected[step.file.Version] = true
+		}
+		if r.Log != nil {
+			fmt.Fprintf(r.Log, "%s %s (%s)\n", direction, step.file.Path, time.Since(start).Round(time.Microsecond))
+		}
+	}
+	return nil
+}
+
+func (step change) sqliteApply(ctx context.Context, c *sql.Conn) error {
+	if step.outsideTx {
+		// Exclusive locking mode retains the file lock across this commit.
+		if _, err := c.ExecContext(ctx, "COMMIT"); err != nil {
+			return err
+		}
+	}
+	if _, err := c.ExecContext(ctx, step.sql); err != nil {
+		return err
+	}
+	if step.outsideTx {
+		if _, err := c.ExecContext(ctx, "BEGIN EXCLUSIVE"); err != nil {
+			return err
+		}
+	}
+	stmt := "INSERT INTO main.schema_migrations(version) VALUES (?)"
+	if step.down {
+		stmt = "DELETE FROM main.schema_migrations WHERE version=?"
+	}
+	result, err := c.ExecContext(ctx, stmt, int64(step.file.Version))
+	if err != nil {
+		return fmt.Errorf("record version: %w", err)
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return fmt.Errorf("expected one version change, got %d", n)
+	}
+	return nil
+}
+
+// SeedSQLite runs trusted application SQL in a single immediate transaction.
+func (r Runner) SeedSQLite(ctx context.Context, body string) error {
+	if r.SQLitePath == "" {
+		return errors.New("missing SQLitePath")
+	}
+	if err := (change{script: script{sql: body}}).validateSQLite(); err != nil {
+		return err
+	}
+	return r.sqliteWrite(ctx, sqliteImmediate, func(ctx context.Context, c *sql.Conn) error {
+		_, err := c.ExecContext(ctx, body)
+		return err
+	})
+}

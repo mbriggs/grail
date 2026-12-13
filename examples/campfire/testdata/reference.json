@@ -1,0 +1,45 @@
+{
+  "steps": [
+    [
+      302,
+      "/session/new"
+    ],
+    [
+      302,
+      "/first_run"
+    ],
+    [
+      200,
+      ""
+    ],
+    [
+      302,
+      "/"
+    ],
+    [
+      302,
+      "/rooms/:id"
+    ],
+    [
+      200,
+      ""
+    ],
+    [
+      302,
+      "/"
+    ],
+    [
+      401,
+      ""
+    ],
+    [
+      302,
+      "/"
+    ]
+  ],
+  "account": "Campfire",
+  "role": "administrator",
+  "room": "All Talk",
+  "open": true,
+  "involvement": "mentions"
+}

@@ -1,0 +1,70 @@
+package recordgen_test
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	"grail/record"
+	"grail/record/sqlite"
+	"grail/recordgen"
+	"grail/schema"
+)
+
+func TestThroughPolicy(t *testing.T) {
+	col := func(name string) schema.Column {
+		return schema.Column{Name: name, TypeSchema: "pg_catalog", Type: "int8"}
+	}
+	fk := func(col, table string) schema.ForeignKey {
+		return schema.ForeignKey{Name: col, Columns: []string{col}, ReferencedTable: table, ReferencedColumns: []string{"id"}}
+	}
+	tables := []schema.Table{
+		{Name: "users", Columns: []schema.Column{col("id")}},
+		{Name: "rooms", Columns: []schema.Column{col("id")}},
+		{Name: "messages", Columns: []schema.Column{col("user_id"), col("room_id")}, ForeignKeys: []schema.ForeignKey{fk("user_id", "users"), fk("room_id", "rooms")}},
+	}
+	data, err := recordgen.Source("chat", tables)
+	if err != nil || strings.Contains(string(data), "ThroughMessages") {
+		t.Fatalf("implicit two-hop path: %v", err)
+	}
+	path := recordgen.Through{Owner: "users", Via: "Messages", Source: "Room"}
+	data, err = recordgen.Source("chat", tables, path)
+	if err != nil || !strings.Contains(string(data), "RoomsThroughMessages") || strings.Contains(string(data), "record.Links[") {
+		t.Fatalf("read-only path: %v", err)
+	}
+	if _, err := recordgen.Source("chat", tables, path, path); err == nil {
+		t.Fatal("accepted duplicate path")
+	}
+	bad := path
+	bad.Source = "Typo"
+	if _, err := recordgen.Source("chat", tables, bad); err == nil {
+		t.Fatal("accepted unknown source")
+	}
+	path.Writable = true
+	for _, idx := range []schema.Index{
+		{}, {Unique: true, Valid: true, Columns: []string{"room_id", "user_id"}, Predicate: "active"},
+		{Unique: true, Valid: true, Columns: []string{"room_id", "user_id", ""}},
+		{Unique: true, Columns: []string{"room_id", "user_id"}},
+	} {
+		tables[2].Indexes = []schema.Index{idx}
+		if _, err := recordgen.Source("chat", tables, path); err == nil {
+			t.Fatalf("unsafe writes enabled: %+v", idx)
+		}
+	}
+	tables[2].Indexes = []schema.Index{{Unique: true, Valid: true, Columns: []string{"room_id", "user_id"}}}
+	data, err = recordgen.Source("chat", tables, path)
+	if err != nil || !strings.Contains(string(data), "record.Links[") {
+		t.Fatalf("unique link: %v", err)
+	}
+}
+
+func TestRelationNamesReserved(t *testing.T) {
+	for _, typ := range []reflect.Type{reflect.TypeFor[record.Relation[struct{}]](), reflect.TypeFor[sqlite.Relation[struct{}]]()} {
+		for i := 0; i < typ.NumMethod(); i++ {
+			name := typ.Method(i).Name
+			if recordgen.QueryField(name) == name {
+				t.Errorf("column can shadow %s", name)
+			}
+		}
+	}
+}

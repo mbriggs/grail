@@ -1,0 +1,280 @@
+package job
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/robfig/cron/v3"
+)
+
+// Normalize at registration so the tick path and older replicas only need
+// the cron parser. A default zone becomes part of the stored schedule.
+func normalizeSchedule(spec string) (string, error) {
+	spec = strings.TrimSpace(spec)
+	original := spec
+	fields := strings.Fields(spec)
+	if len(fields) == 0 {
+		return "", errors.New("job: empty schedule")
+	}
+	zone := ""
+	changed := false
+	if hasZone(spec) {
+		_, zone, _ = strings.Cut(fields[0], "=")
+		if zone == "" || len(fields) == 1 {
+			return "", errors.New("job: expected an IANA time zone and schedule")
+		}
+		fields = fields[1:]
+	}
+	last := fields[len(fields)-1]
+	if last == "UTC" || zoneSuffix.MatchString(last) {
+		changed = true
+		if zone != "" {
+			return "", errors.New("job: multiple schedule time zones")
+		}
+		zone = last
+		fields = fields[:len(fields)-1]
+	}
+	spec = strings.Join(fields, " ")
+	if lower := strings.ToLower(spec); strings.HasPrefix(lower, "every ") || strings.HasPrefix(lower, "at ") {
+		cron, err := naturalCron(lower)
+		if err != nil {
+			return "", err
+		}
+		spec = cron
+		changed = true
+	}
+	if !changed {
+		return original, nil
+	}
+	if zone != "" {
+		if spec == "" || hasZone(spec) {
+			return "", errors.New("job: expected a single zoned schedule")
+		}
+		spec = "CRON_TZ=" + zone + " " + spec
+	}
+	return spec, nil
+}
+
+func hasZone(spec string) bool {
+	return strings.HasPrefix(spec, "TZ=") || strings.HasPrefix(spec, "CRON_TZ=")
+}
+
+// Resolve returns a task with the scheduler's default time zone applied.
+// Sync does this for static tasks. Resolve before Next or Schedule to use
+// the same default for previews and dynamic registrations.
+func (s Scheduler) Resolve(t Task) (Task, error) {
+	if t.spec == "" {
+		return Task{}, errors.New("job: empty task")
+	}
+	zone, err := s.defaultZone()
+	if err != nil {
+		return Task{}, err
+	}
+	return t.withZone(zone), nil
+}
+
+func (s Scheduler) defaultZone() (string, error) {
+	zone := s.TimeZone
+	if zone == "" || zone == "UTC" {
+		return "", nil
+	}
+	loc, err := namedLocation(zone)
+	if err != nil {
+		return "", fmt.Errorf("job: invalid scheduler time zone: %w", err)
+	}
+	return loc.String(), nil
+}
+
+func (t Task) withZone(zone string) Task {
+	if zone != "" && !hasZone(t.spec) && !strings.HasPrefix(t.spec, "@every ") {
+		t.spec = "CRON_TZ=" + zone + " " + t.spec
+	}
+	return t
+}
+
+// Expression returns the normalized cron expression including any explicit zone.
+func (t Task) Expression() string { return t.spec }
+
+var (
+	zoneSuffix     = regexp.MustCompile(`^[A-Za-z_]+/[A-Za-z_]`)
+	intervalPhrase = regexp.MustCompile(`^(?:([1-9][0-9]*) )?(second|minute|hour|day|week|month|year)s?$`)
+	wallClock      = regexp.MustCompile(`^([0-9]{1,2})(?::([0-9]{2}))?(?: ?(am|pm))?$`)
+)
+
+func naturalCron(spec string) (string, error) {
+	invalid := fmt.Errorf("job: unsupported recurring schedule %q", spec)
+	var period, at string
+	if when, ok := strings.CutPrefix(spec, "at "); ok {
+		at, period, _ = strings.Cut(when, " every ")
+	} else {
+		period, at, _ = strings.Cut(strings.TrimPrefix(spec, "every "), " at ")
+		if strings.HasSuffix(spec, " at") {
+			return "", invalid
+		}
+	}
+	fields := []string{"0", "0", "*", "*", "*"}
+	if match := intervalPhrase.FindStringSubmatch(period); match != nil {
+		step := "*"
+		if n := match[1]; n != "" && n != "1" {
+			// Cron steps restart at each field boundary. Larger steps silently
+			// collapse to a single occurrence per cycle.
+			maxStep := map[string]int{"second": 60, "minute": 60, "hour": 24, "day": 31, "month": 12}
+			value, err := strconv.Atoi(n)
+			if err != nil || value > maxStep[match[2]] {
+				return "", invalid
+			}
+			step = "*/" + n
+		}
+		switch match[2] {
+		case "second", "minute":
+			if at != "" {
+				return "", invalid
+			}
+			if match[2] == "second" {
+				return step + " * * * * *", nil
+			}
+			return step + " * * * *", nil
+		case "hour":
+			fields[1] = step
+			if at != "" {
+				minute, ok := strings.CutPrefix(at, "minute ")
+				m, err := strconv.Atoi(minute)
+				if !ok || err != nil || m < 0 || m > 59 {
+					return "", invalid
+				}
+				fields[0] = strconv.Itoa(m)
+			}
+			return strings.Join(fields, " "), nil
+		case "day":
+			fields[2] = step
+		case "week":
+			if step != "*" {
+				return "", invalid
+			}
+			fields[4] = "0"
+		case "month":
+			fields[2], fields[3] = "1", step
+		case "year":
+			if step != "*" {
+				return "", invalid
+			}
+			fields[2], fields[3] = "1", "1"
+		}
+	} else if period == "weekday" || period == "weekdays" {
+		fields[4] = "1-5"
+	} else {
+		var days []string
+		for _, name := range strings.Split(strings.TrimPrefix(period, "week on "), " and ") {
+			day := slices.Index([]string{"sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"}, name)
+			if day < 0 {
+				return "", invalid
+			}
+			days = append(days, strconv.Itoa(day))
+		}
+		fields[4] = strings.Join(days, ",")
+	}
+	if at != "" {
+		var err error
+		fields[0], fields[1], err = cronTimes(at, invalid)
+		if err != nil {
+			return "", err
+		}
+	}
+	return strings.Join(fields, " "), nil
+}
+
+func cronTimes(at string, invalid error) (string, string, error) {
+	var hours, minutes []string
+	seen := map[[2]int]bool{}
+	for _, value := range strings.Split(at, " and ") {
+		h, m, ok := parseClock(value)
+		if !ok {
+			return "", "", invalid
+		}
+		seen[[2]int{h, m}] = true
+		if hour := strconv.Itoa(h); !slices.Contains(hours, hour) {
+			hours = append(hours, hour)
+		}
+		if minute := strconv.Itoa(m); !slices.Contains(minutes, minute) {
+			minutes = append(minutes, minute)
+		}
+	}
+	// Cron combines every hour with every minute. Reject any combination
+	// that would enqueue extra occurrences.
+	if len(seen) != len(hours)*len(minutes) {
+		return "", "", errors.New("job: expression generates multiple cron schedules, use separate recurring tasks")
+	}
+	return strings.Join(minutes, ","), strings.Join(hours, ","), nil
+}
+
+func parseClock(s string) (int, int, bool) {
+	switch s {
+	case "noon":
+		return 12, 0, true
+	case "midnight":
+		return 0, 0, true
+	}
+	parts := wallClock.FindStringSubmatch(s)
+	if parts == nil {
+		return 0, 0, false
+	}
+	h, _ := strconv.Atoi(parts[1])
+	m, _ := strconv.Atoi(parts[2])
+	if parts[3] != "" {
+		if h < 1 || h > 12 {
+			return 0, 0, false
+		}
+		h %= 12
+		if parts[3] == "pm" {
+			h += 12
+		}
+	}
+	return h, m, h < 24 && m < 60
+}
+
+// Evaluate wall time within one constant-offset interval at a time. Stepping
+// by whole hours across a 30-minute DST change can skip a valid occurrence.
+// The first second of a new interval is eligible, including on a repeated hour.
+func nextInstant(schedule cron.Schedule, after time.Time) time.Time {
+	spec, ok := schedule.(*cron.SpecSchedule)
+	if !ok {
+		return schedule.Next(after)
+	} // Elapsed intervals such as @every.
+	zone := spec.Location
+	if zone == time.Local {
+		zone = time.UTC
+	} // Unzoned cron follows the input location.
+	wall := *spec
+	wall.Location = time.UTC
+	// February 29 can be eight years away across a non-leap century.
+	horizon := after.AddDate(9, 0, 0)
+	for start := after.Truncate(time.Second).Add(time.Second); start.Before(horizon); {
+		local := start.In(zone)
+		_, seconds := local.Zone()
+		_, end := local.ZoneBounds()
+		if !end.IsZero() && !end.After(start) {
+			// Go's extrapolated zone rules may return day 365 as the year
+			// boundary even on the last day of a leap year.
+			end = time.Date(start.Year()+1, 1, 1, 0, 0, 0, 0, time.UTC)
+		}
+		offset := time.Duration(seconds) * time.Second
+		cursor := start.Add(offset - time.Second)
+		candidate := wall.Next(cursor)
+		if candidate.IsZero() {
+			// The cron parser stops its search after five years.
+			resume := start.AddDate(5, 0, 0)
+			if end.IsZero() || resume.Before(end) {
+				end = resume
+			}
+		} else if utc := candidate.Add(-offset); end.IsZero() || utc.Before(end) {
+			return utc
+		}
+		start = end.UTC()
+	}
+	return time.Time{}
+}

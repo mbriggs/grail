@@ -1,0 +1,15 @@
+package web_test
+
+import (
+ "net/http"
+ "net/http/httptest"
+ "testing"
+
+ "<%.Module%>/web"
+)
+
+func TestHealth(t *testing.T){
+ w:=httptest.NewRecorder()
+ web.Routes(nil).ServeHTTP(w,httptest.NewRequest(http.MethodGet,"/up",nil))
+ if w.Code!=http.StatusOK{t.Fatal(w.Code)}
+}

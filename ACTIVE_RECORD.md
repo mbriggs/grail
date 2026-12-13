@@ -1,0 +1,158 @@
+# Active Record comparison
+
+Grail uses schema-generated records and explicit database handles. These notes compare selected behaviors with the checkout under `../rails/activerecord/lib/active_record`. The tests run Grail against real databases. The Ruby files serve as references.
+
+## What changes for applications
+
+Regenerate with `grail db:generate` or `grail db:generate --sqlite FILE` for cursor batching and row comparisons. Each table and view now gets a function named `Diff` followed by the singular model name. Columns named create_with, find_each, find_in_batches, in_batches and with_batch_schema now use the Column suffix on generated query objects.
+
+1. Review each two-hop association before regenerating. Declare the paths in [grail.json](examples/campfire/grail.json). Each direction defaults to read-only. [Link writes](AREL.md#through-associations) require a separate opt-in and a database key. Campfire keeps just two membership paths. Deleting a user’s messages as a side effect of unlinking a room is no longer an inferred operation.
+2. Migrate Stockroom before regenerating. For a regular non-null integer or bigint lock_version outside the primary key on a keyed table, generated writes own the column. Create starts at zero. Pass the loaded version after the complete key to Update, Touch and Destroy. A zero-row result means the version changed or the row disappeared. Handle record.ErrStale. An empty update checks the version and returns the current row without writing.
+3. Review any bulk operations on versioned tables. Raw SQL, Arel mutations and relation bulk writes bypass the generated store. Include version predicates and increments when appropriate. No automatic callback runs.
+
+Regenerate keyed tables for typed constructors such as `ProductKey` and `WarehouseKey`. Regenerate PostgreSQL function scopes and tables whose primary keys fall outside the cursor types to add their membership readers. Function scopes now use the result model’s primary key order for `First`. Supply an explicit order or use `Take` to leave the query order untouched.
+
+Regenerate tables with fields that collide with [relation methods](AREL.md#finding-records). The generator adds a `Column` suffix to column accessors such as `NoneColumn`, `ExcludingColumn`, `ExcludingQueryColumn`, `FindManyColumn` and `InOrderOfColumn`. Record fields keep their original names.
+
+## Behavior and evidence
+
+| Rails source | Grail behavior and checks |
+| --- | --- |
+| relation/query_methods.rb none, relation/calculations.rb and test/cases/null_relation_test.rb | [Empty scopes](AREL.md#empty-scopes) match [live Rails](record/none_rails_test.go) without SQL for reads, calculations and filtered writes. [Stockroom](examples/store/none_test.go) covers touches and counters. [SQLite](examples/sqlite/none_test.go) covers direct and through preloads. |
+| relation/query_methods.rb excluding and test/cases/excluding_test.rb | [Exclusion](AREL.md#excluding-records) by record or scope covers duplicates, filters and pages against [live Rails](record/excluding_rails_test.go). [SQLite](examples/sqlite/excluding_test.go) exercises collated composite keys and [Campfire](examples/campfire/chat/search.go) prunes history. |
+| relation/query_methods.rb in_order_of and test/cases/relation/field_ordered_values_test.rb | [Value ordering](AREL.md#ordering-by-a-list-of-values) compares grouped values, NULLs, expressions, prior orders and unlisted rows with [live Rails](record/value_order_rails_test.go). [Campfire](examples/campfire/chat/room.go) applies a room preference within the membership scope. |
+| relation/finder_methods.rb find_with_ids, find_some and find_some_ordered | [FindMany](AREL.md#finding-several-records-by-key) compares request order, explicit order, filters and missing IDs with [live Rails](record/membership_rails_test.go). [SQLite warehouses](examples/sqlite/finder_test.go) use composite keys and [Stockroom](examples/store/finder_test.go) exercises generated keys and preloads. Grail applies page bounds consistently even for a single key. |
+| relation/finder_methods.rb include? and member?, test/cases/finder_test.rb | [Contains](AREL.md#checking-membership) compares composite keys and pages against [live Rails](record/membership_rails_test.go). [Stockroom](examples/store/finder_test.go) checks DISTINCT ON representatives, [SQLite](examples/sqlite/finder_test.go) checks mixed collations, and [generated models](recordgen/testdata/association_test.go) check array keys and missing primary keys. [PostgreSQL functions](recordgen/source_test.go) keep result keys and reject batching. |
+| relation.rb empty?, any?, one?, many? and limited_count, test/cases/relations_test.rb | [Page cardinality](AREL.md#checking-how-many-rows-match) compares paginated and grouped results against [live Rails](record/calculation_rails_test.go). [SQLite inventory](examples/sqlite/calculation_test.go) covers empty pages and distinct NULLs. Grail caps the count at two even when the page has a larger explicit limit. |
+| relation/calculations.rb and test/cases/calculations_test.rb | [Scalar calculations](AREL.md#calculations) and grouped aggregate expressions match [live Rails](record/calculation_rails_test.go) for distinct values, pagination, empty inputs and NULLs. Grouped results are ordered Go rows with explicit keys. [PostgreSQL](examples/store/calculation_test.go) and [SQLite](examples/sqlite/calculation_test.go) retain native numerical types. |
+| relation/calculations.rb and test/cases/calculations_test.rb | [Pick and Pluck](AREL.md#picking-and-plucking-values) compare ordered IDs, multi-column reads, distinct values, pagination and NULLs with [live Rails](record/projection_rails_test.go). [SQLite](examples/sqlite/projection_test.go) also checks native expressions and scan errors. Pick preserves LIMIT 0 and reports a missing row separately from SQL NULL. |
+| relation.rb find_or_create_by and create_or_find_by, test/cases/relations_test.rb | [Generated lookups](AREL.md#find-or-create) use ON CONFLICT DO NOTHING plus a fresh read instead of rescuing a duplicate insert in a nested transaction. Match equalities override creation defaults. Repeated match columns are rejected. PostgreSQL transaction fallback reads lock the matching row. |
+| relation/finder_methods.rb, relation/query_methods.rb and test/cases/finder_test.rb | [Finders](AREL.md#finding-records) support composite keys, negative positions, exactly-one checks and paginated tails. Unlike Rails take(2), Sole preserves a narrower existing limit. First keeps the database order when there is no generated primary key or explicit order. Tail finders require an order. |
+| associations/through_association.rb and associations/has_many_through_association.rb | [Generation policy](recordgen/through_test.go) checks opt-ins and uniqueness. [Generated tests](recordgen/testdata/association_test.go) cover duplicate reads, composite endpoints and rejection of ambiguous deletes. |
+| relation/finder_methods.rb and relation/query_methods.rb | Exists respects limit and offset. Reorder replaces ordering. Keep an earlier immutable relation for removing filters. No general unscope. |
+| relation.rb and relation/batches.rb | [Scoped writes](arel/persistence_test.go) require a table and filters. Arel supports batch inserts, named constraints and partial conflict targets. [FindEach and FindInBatches](AREL.md#cursor-batching) walk generated relations with mixed-direction keysets. [InBatches](AREL.md#writing-batches) yields exact keys by default on both engines. Rails defaults to ranges on unconstrained tables. Grail requires UseRanges for those scans. |
+| insert_all.rb and test/cases/insert_all_test.rb | [Bulk writes](AREL.md#generated-bulk-writes) return complete records. [PostgreSQL](examples/store/bulk_test.go) and [SQLite](examples/sqlite/bulk_test.go) cover conflict handling, timestamps and versions. [Generated model tests](recordgen/testdata/index_test.go) verify per-call timestamp suppression, explicit values and database defaults on both engines. [Named index lookup](AREL.md#named-conflict-targets) includes expression and partial indexes. [Statement builders](AREL.md#choosing-bulk-results) support custom projections and writes without RETURNING. [CreateFrom](AREL.md#creation-attributes-from-a-scope) uses where_clause.rb equality extraction, relation.rb scope_for_create and insert_all.rb merge order. Ordinary joins and through associations are rejected. Grail has no implicit STI inheritance column. |
+| insert_all.rb configure_on_duplicate_update_logic and PostgreSQL and SQLite adapter build_insert_sql | [UpdateSet](AREL.md#conditional-conflict-updates) supports typed conflict assignments, including fields absent from the input. As with Rails custom updates, the caller owns update timestamps. Grail preserves managed lock_version increments and supports conditional updates via UpdateWhere. Use Insert to skip duplicates. |
+| counter_cache.rb, relation.rb update_counters, locking/optimistic.rb and test/cases/locking_test.rb | [Atomic counters](AREL.md#atomic-counters) use signed deltas, optional timestamp touches and one version increment. [Rails 8.2.0.alpha and Grail](record/counters_rails_test.go) run the same PostgreSQL transitions on session-local tables. Set GRAIL_RAILS_ROOT and GRAIL_TEST_URL with the Ruby pg gem installed. Generated writes return the database row. [Association recounts](AREL.md#reconstructing-counters) cover scoped, composite, self-referential and through paths. Campfire retains its message count trigger for bulk and direct SQL and locks the parent before single-room repair. |
+| persistence.rb and locking/optimistic.rb | [Stockroom](examples/store/store_test.go) checks no-op updates, explicit touch, stale update and delete, and a stock transition under a row lock. [Named and filtered touches](AREL.md#touching-timestamps) include updated_at and updated_on. Preserving a version retains the expected-version check. Grail reports a stale match as ErrStale where Rails returns false. |
+| attribute_methods/dirty.rb, activemodel/dirty.rb and test/cases/dirty_test.rb | [Pending and saved changes](#pending-and-saved-changes) cover typed values, nullable fields, custom comparisons and reverts. [Stockroom](examples/store/store_test.go) tests trigger-adjusted counts. [SQLite inventory](examples/sqlite/stock_test.go) separates name and stock edits. |
+| transactions.rb and transaction.rb | [Transaction callbacks](#transaction-callbacks) follow savepoints in [PostgreSQL](record/transaction_test.go) and [SQLite](record/sqlite/transaction_test.go). [Cross-connection callbacks](record/commit_group_test.go) wait on explicit handles, including a mix of both engines. |
+| sanitization.rb and connection_adapters/postgresql_adapter.rb | EscapeLike quotes literal search terms. Constraint matches SQLSTATE and constraint name through wrapped errors. Apps choose the resulting domain error. |
+
+Generated relation variables remain shared and must be treated as read-only. Direct associations stay within a generated package. Custom extension mappings, automatic cross-package traversal and broad date handling remain open.
+
+## Pending and saved changes
+
+The [live comparison](record/dirty_rails_test.go) exercises Rails 8.2.0.alpha Active Model with a nullable name, repeated stock edits, selective restoration and previous changes. Set `GRAIL_RAILS_ROOT` to the Rails checkout to run it.
+
+Use `record.Changes` for proposed writes. Compare every edit to the loaded value, even if an earlier edit changed the proposal. Reverting removes that assignment. `Clear(column, ...)` drops selected proposals. `Clear()` empties the patch. These operations leave the loaded row alone. Use `Any()` to test for remaining writes and `Diff()` to retain a snapshot of the proposals.
+
+```go
+var patch record.Changes[Product]
+record.Set(&patch, Products.InventoryCount, old.InventoryCount, count)
+
+saved, err := UpdateProduct(ctx, tx, old.ID, old.LockVersion, patch.Assignments()...)
+if err != nil {
+    return err
+}
+actual := DiffProduct(&old, &saved)
+stock := record.ChangeFor(actual, Products.InventoryCount)
+if stock.Changed() && stock.Before == 0 && stock.After > 0 {
+    return saved.enqueueRestocks(ctx, tx)
+}
+```
+
+Inspect `patch.Diff().Names()` for the proposed columns in assignment order and `actual.Names()` for the changed columns in schema order. The generated function compares the two supplied non-nil rows in memory, including generated columns, timestamps and lock versions. It skips associations. The caller supplies the same record at two points in time. Use loaded rows with all columns present. The result reflects exactly what the database returned. Reload if a later statement or trigger can change it again. The outer transaction can still roll back.
+
+Use `record.ChangeFor` for value fields and `record.NullableChangeFor` for pointer fields tracked with `SetNullable`. Check `Changed()` before reading Before and After. An absent change or a mismatched accessor returns the zero Change. Nullable changes retain nil for SQL NULL. `diff.Changed(column)` checks either shape.
+
+[Comparison tests](record/changes_test.go) cover instants, blobs, arrays and SQLite dynamic values. Top-level time.Time values compare by instant. Other values use Go deep equality, so byte content matters, nil and empty slices differ, and text comparisons ignore database collations. Use `SetFunc` or `SetNullableFunc` for application-specific equality on proposals. Keep slices, pointers and other referenced values immutable while using a patch or diff. Copy mutable data before editing in place. Grail stores no hidden history on generated rows.
+
+## Deferred touches
+
+Regenerate models and use the handle from a Grail transaction. Call the generated `TouchProductLater` to refresh a parent after editing related rows. The call registers work without a database query and returns an error for an unmanaged handle. An explicit call keeps the parent choice in the application.
+
+```go
+err := record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+    p := inventory.Products
+    product, err := p.Where(p.ID.Eq(productID)).ForNoKeyUpdate().First(ctx, tx)
+    if err != nil {
+        return err
+    }
+    if err := inventory.Subscribe(ctx, tx, product.ID, email); err != nil {
+        return err
+    }
+    return inventory.TouchProductLater(ctx, tx, product.ID, product.LockVersion)
+})
+```
+
+A successful registration captures the requested columns, the expected version and the current UTC time. Pass the same `record.TouchOptions` as an immediate touch to choose a time or add columns. Reads inside the transaction see the old timestamps until the write runs. Existing Go values stay unchanged. Reload after commit to get the new version and timestamps.
+
+- Repeated calls for the same model and key merge columns, use the last time, and preserve the lock version if any call requested it. Keep reference-backed key values immutable through commit. Matching uses Go key values, so use the canonical key read from the database for collated columns.
+- A keyed immediate touch includes pending columns and removes the pending write. A successful generated destroy cancels it. A generated keyed update with the expected version advances the deferred version check. The deferred timestamp can therefore precede the update time. For raw SQL, counter adjustments or bulk writes that change a version, queue the touch after those writes using the new version.
+- Releasing a savepoint transfers pending changes to the parent. Rolling it back restores the parent’s state. The outer transaction writes each pending row once in first registration order, before commit. A stale version or SQL failure aborts the entire transaction. Check the outer error before acting on any result.
+
+See [live Rails comparison](record/touch_later_test.go), [Stockroom subscription rollback](examples/store/touch_later_test.go), [SQLite catalog edits](examples/sqlite/touch_later_test.go) and [binary composite keys](record/sqlite/touch_later_test.go).
+
+## Transaction callbacks
+
+Use the handle supplied to the transaction function for all participating operations. A returned error or panic rolls back the work. A result is available after commit or savepoint release. A released savepoint still depends on its enclosing transaction.
+
+```go
+return record.TransactionFunc(ctx, pool, func(tx pgx.Tx) error {
+    saved, err := input.Save(ctx, tx, productID)
+    if err != nil {
+        return err
+    }
+    return record.AfterCommit(tx, func() { refreshDisplay(saved.ID) })
+})
+```
+
+- **PostgreSQL** supports `record.Transaction` for a typed result, `record.TransactionFunc` for an error alone and `record.TransactionTx` for explicit pgx options. Start with a pgx pool or idle connection. Nest with `record.Transaction` or `pgx.BeginFunc` on the supplied transaction. Passing an already active raw connection is an error. Pass its transaction handle to nest work.
+- **SQLite** uses `sqlite.Transaction(ctx, db, run)` with a `*sql.DB` or `sqlite.TransactionTx(ctx, db, opts, run)` with `*sql.TxOptions`. The supplied `*sqlite.Tx` supports generated reads and writes. Use `sqlite.Savepoint(ctx, tx, run)` for nested work and `sqlite.AfterCommit` or `sqlite.AfterRollback` to register callbacks. The outer transaction returns its reserved connection before invoking callbacks. [Stockroom](examples/sqlite/stock.go) can refresh a display through a pool with a single connection.
+
+A successful savepoint transfers both kinds of callback to its parent in registration order. A rolled-back savepoint runs its rollback callbacks immediately and drops its commit callbacks. The parent can continue. Registration on a finalized handle returns `pgx.ErrTxClosed` or `sql.ErrTxDone`. An unmanaged transaction or opaque wrapper returns `record.ErrUnmanagedTransaction` at registration. Passing a pool registers outside any transaction, so AfterCommit runs immediately and AfterRollback does nothing.
+
+Keep each transaction on one goroutine. Let the helper own its commit, rollback and savepoints. Callbacks run synchronously. Use a fresh handle to query after outer commit. A panic stops the remaining callbacks and propagates to the caller. A committed write survives a callback panic. A failed commit never runs commit callbacks. PostgreSQL can report a definite rollback, for example when a deferred constraint rejects the commit. When the outcome is uncertain, including a driver error on SQLite commit, Grail drops both callback lists.
+
+Use callbacks for local effects that can be missed if the process exits. Keep durable [job enqueues](examples/store/inventory/restock.go) and [retained broadcasts](examples/sqlite/stock.go) inside the transaction.
+
+### Waiting for several commits
+
+Rails finds open transactions through the connection pools in `ActiveRecord.after_all_transactions_commit`. Grail takes the handles involved in this operation explicitly. For a PostgreSQL transaction named `primary` and a SQLite transaction named `local`, register the refresh while both handles are open.
+
+```go
+return record.AfterAllTransactionsCommit(refreshDisplay,
+    record.Callbacks(primary),
+    sqlite.Callbacks(local),
+)
+```
+
+A call with no transactions or only idle pools runs immediately. An invalid or finalized handle rejects the whole registration. A released savepoint counts when its parent commits. Rolling back any participating scope suppresses the refresh. Finish registration before letting independent connections commit concurrently. The callback runs synchronously on the last committing goroutine.
+
+**Each database commits independently.** [Stockroom’s two-store test](examples/sqlite/stock_test.go) commits the second store, then cancels the first. The second edit persists and the combined display stays unchanged. When both commit, the display reads the new counts once. Use this for local coordination only. A process exit or an earlier callback panic can still prevent delivery.
+
+## Database-specific APIs
+
+Grail supports applications that choose their database deliberately. It makes no portability guarantee for application SQL, record shapes or database behavior. Native handles remain available for any operation outside the typed API.
+
+| Decision | PostgreSQL | SQLite |
+| --- | --- | --- |
+| Inspect | schema.Inspect on pgx under repeatable read | schema/sqlite.Inspect on database/sql or InspectFile via a read-only SQLite connection, one catalog statement |
+| Generate | recordgen.PostgreSQL.Source, also the default recordgen.Source | recordgen.SQLite.Source |
+| Read rows | pgx field names | Generated destination list and explicit projection |
+| Integer storage | int2, int4 and int8 keep their widths | INTEGER uses int64 |
+| Text predicates | ILike, Matches and full-text operations | Glob and Like |
+| Explicit touch | statement_timestamp() | CURRENT_TIMESTAMP |
+| Concurrency | Native row locks and transaction options | Application-configured file transactions and version checks |
+
+Two intermediate representations serve different purposes.
+
+- The catalog describes the database as inspected. Tables preserve keys in declared order, nullability, defaults, generated values and indexes. PostgreSQL keeps domains, enums, arrays and function metadata. SQLite keeps its declared types, CREATE statements, STRICT and WITHOUT ROWID flags. The SQLite inspector splits key terms and partial predicates from the native CREATE INDEX statement. PostgreSQL uses its catalog functions and operator metadata. Both provide conflict targets for code generation.
+- Arel represents statements until compilation. Select and Mutation accept BuildFor(arel.SQLite) or BuildFor(arel.PostgreSQL). The compiler applies one dialect to the entire tree, including parameter reuse in subqueries. Existing SQL and Build entry points default to PostgreSQL. Some unsupported constructs, including row locks on SQLite, fail during compilation. Other native SQL errors come from the database.
+
+The generator selects each backend’s type mapping, aggregate results, relation and store. The shared record.StoreFor owns key ordering, field checks, no-op updates and optimistic concurrency. Adapters supply typed handles, row decoding and touch expressions. Generated code never switches databases at runtime.
+
+The [SQLite example](examples/sqlite/README.md) is an independent product implementation. It uses the same generation workflow as the PostgreSQL apps. Both engines support migration planning, transactional SQL and snapshots. [SQLite migrations](MIGRATIONS.md#sqlite) use native writer locks and explicit rebuild scripts. Both adapters share [association assembly](record/internal/assoc/association.go), including key deduplication, inverse attachment and nested loading. Each owns its SQL parameter budget, row decoding and ambiguous link deletion behavior. See the [association guide](AREL.md#association-behavior).
+
+Rails reference points include connection_adapters/sqlite3_adapter.rb, sqlite3/schema_statements.rb, sqlite3/database_statements.rb and the separate Arel visitors for PostgreSQL and SQLite.

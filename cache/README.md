@@ -1,0 +1,285 @@
+# Cache stores
+
+PostgreSQL and SQLite share cached bytes and fixed-window counters across processes. The memory store holds immutable strings and preserves named types such as template.HTML.
+
+## Typed values
+
+Use `cache.Typed` with a PostgreSQL, SQLite, sharded or request-local store. Use a dedicated namespace for each family of compatible values. Configure the view before sharing it among goroutines.
+
+```go
+type Card struct {
+    Title string
+    Tags  []string
+}
+
+store := cache.Postgres{DB: pool, Namespace: "cards:v1"}
+cards := cache.Typed(store, cache.JSON[Card]{})
+cards.MaxBytes = 2 << 20
+
+card, err := cards.WithVersion(revision).Fetch(ctx, key, cache.FetchOptions{
+    TTL: time.Hour,
+}, func(ctx context.Context) (Card, error) {
+    return buildCard(ctx, key)
+})
+```
+
+`cache.Text[string]{}` stores strings directly. A named string type also works. Use `cache.JSON[T]{}` for JSON or supply a `cache.Codec[T]` with `Encode` and `Decode` methods. A nil codec selects JSON when the type is explicit. Use a concrete destination type whose data round-trips through the codec. With JSON, pointers can preserve null. A cached null counts as a hit. `SkipNil` omits a nil loader result, including a typed nil pointer or slice.
+
+The typed view supports single and bulk reads, writes, deletions and refreshes. `SetVersions` accepts a `map[string]cache.Versioned[Card]`. All values are encoded before a batch write starts. Each fetched miss publishes independently. `SetIfAbsent` checks the physical entry's lifetime, so a malformed live entry still prevents insertion. Use `Fetch` to regenerate it. Use the original store for maintenance and fixed-window counters.
+
+### Compression and compatibility
+
+Grail tries zlib at 1,024 serialized bytes and keeps the compressed payload only if it is smaller. Set `CompressThreshold` on a copy of the view to change the threshold. Zero disables compression for new writes. Readers still decompress existing values. A custom `Compressor` supplies compression and a streaming reader. `MaxBytes` defaults to 16 MiB per serialized value. It bounds decompression output and rejects oversized writes with `cache.ErrTooLarge`. Allow separately for the memory used by the database driver, serializer and decoded Go objects.
+
+The database stores expiry and revision outside the encoded value. Grail checks them before decoding. The value has an eight-byte header with a format signature, compression flag and CRC-32 checksum. The checksum detects accidental corruption. Only trust cached markup from a store controlled by the application. The format is specific to Grail. Existing byte stores and Rails Marshal entries use different formats. For incompatible application schemas, change the namespace. For a codec or compression change, choose a new namespace or register both readers during the rollout. Retire or prune the previous namespace separately.
+
+Invalid codec data counts as a miss. Encrypted values have separate authentication checks below. Set `OnDecodeError` to observe decode failures. Keep this callback and custom codecs safe for concurrent calls. A refresh can claim the corrupt bytes it observed, and checks a competing replacement before returning it. A failed load or encode releases its lease. Database errors propagate to the caller. [SQLite labels](../examples/sqlite/labels.go) exercise the text codec and [repair test](../examples/sqlite/labels_test.go) with a local view.
+
+### Rolling format upgrades
+
+Use `WithFormats` to read the same Go type across releases that use different codecs or compression algorithms. The first argument is the ID written by the current view. Each additional `Format[T]` supplies a reader. Its codec defaults to JSON and its compressor defaults to zlib. The returned view replaces any previous reader list. IDs must be distinct and within 0 through 127. Reserve each ID for one encoding in this namespace. The original frame uses ID zero.
+
+For example, migrate a string cache from text to JSON over two releases.
+
+```go
+// Deploy everywhere first. Continue writing text.
+before, err := cache.Typed(store, cache.Text[string]{}).WithFormats(
+    0, cache.Format[string]{ID: 1, Codec: cache.JSON[string]{}},
+)
+if err != nil {
+    return err
+}
+
+// Once every process understands ID 1, switch the writer to JSON.
+after, err := cache.Typed(store, cache.JSON[string]{}).WithFormats(
+    1, cache.Format[string]{ID: 0, Codec: cache.Text[string]{}},
+)
+if err != nil {
+    return err
+}
+```
+
+Readers dispatch by ID before decompressing. A failed decoder never falls through to another codec. Encryption authenticates the frame before dispatch. Unknown IDs are misses reported through `OnDecodeError` with `cache.ErrUnknownFormat`. A fetch may regenerate and replace such an entry. Roll back to a release that understands both IDs to avoid unnecessary regeneration.
+
+Reads leave the original bytes, revision and expiry intact. Writes and successful refreshes use the active format. Keep the old reader until all old writers have stopped and their data has expired, including stale-read windows. For entries without expiry, explicitly refresh them or clear the namespace before retiring the reader. Keep the new write ID when dropping the old reader with `WithFormats(1)`.
+
+Normal reads require Grail frames. See the [database and encryption matrix](formats_test.go), [original frame fixtures](codec_test.go) and [inventory upgrade and rollback](../examples/sqlite/labels_test.go).
+
+## Importing older entries
+
+Use `Import` for a one-time copy from a trusted export into a fresh destination namespace. Map each source key to its application key explicitly. Solid Cache may have shortened long keys. Only copy rendered fragments when the template, escaping rules, audience and version scheme still match.
+
+```go
+labels := cache.Typed(store, cache.Text[string]{})
+entry, err := cache.DecodeRailsString(exportedValue, labels.MaxBytes)
+if err != nil {
+    return err
+}
+inserted, err := labels.WithVersion(revision).Import(ctx, key, entry, nil)
+```
+
+`DecodeRailsString` accepts Active Support Cache::Coder string entries with the 7.1 header and optional zlib compression. UTF-8, binary and US-ASCII strings preserve their bytes. Export decrypted values from Solid Cache. Ruby objects, serialized revisions and custom compression require conversion at the source. Run the [live Ruby comparison](import_test.go) with `GRAIL_ACTIVE_SUPPORT_LIB` set to the absolute path of `rails/activesupport/lib`.
+
+For unframed values, build a `cache.ImportEntry` directly with Payload, optional Version and absolute ExpiresAt. A zero time means no expiry. Pass the source codec as the last argument. Nil selects the destination codec. Import applies the destination's current format, compression, size limits and encryption. Decode errors return to the caller.
+
+An insert preserves the source revision and deadline at database precision. A versioned view skips missing or different revisions. A nil error with inserted false means the entry expired, the revision failed that check, or a row already exists. This includes expired rows and active refresh leases. Import never updates a row. Finish the copy before pruning or deleting destination keys so a replay cannot resurrect removed data.
+
+## Encrypted values
+
+Enable encryption on the typed view. Use a fresh, dedicated namespace and load independent random 32-byte keys from application secret storage. The application supplies the same keys to every process. A single key is sufficient to start.
+
+```go
+ring, err := cache.NewKeyring(currentKey)
+if err != nil {
+    return err
+}
+store := cache.Postgres{DB: pool, Namespace: "private-cards:v1"}
+cards := cache.Typed(store, cache.JSON[Card]{}).Encrypted(ring)
+```
+
+Use `cache.Bytes{}` for opaque binary values or `cache.Text[string]{}` for strings. The same view works with sharding and request-local caching. The local view retains ciphertext. The typed view decrypts on each decode. The application can still access and overwrite raw bytes through the underlying store, so use the encrypted view consistently.
+
+Grail serializes, optionally compresses and then encrypts the entire frame with AES-256-GCM. Reads authenticate before decompressing or decoding. The format is Grail-specific. The authenticated data binds a value to its namespace and key and includes a revision digest when written with a version. The usual unversioned wildcard rules apply. The database can still see keys, namespaces, revisions, expiration and lease metadata, key references, ciphertext lengths and counters. Encryption leaves the source database, application memory and HTTP responses outside its scope. It cannot prevent deletion or replay of a valid older value for the same key and revision. Disable compression with `CompressThreshold = 0` for sensitive values whose compressed length might reveal information.
+
+A missing key, plaintext in an encrypted view or failed authentication returns `cache.ErrDecryption`. A normal fetch encountering that error returns it without running the loader. Bulk reads discard partial hits. Explicit writes, forced refreshes and ordinary misses caused by expiry or revision changes can replace an entry. The zero keyring cannot encrypt or decrypt. Check constructor errors at startup.
+
+### Rotate keys
+
+The last key in the ring writes. All supplied keys can read. To rotate without a window where a reader lacks the new key, deploy in three steps.
+
+1. Deploy `cache.NewKeyring(nextKey, currentKey)` to every reader and writer. Writes still use the current key.
+2. Deploy `cache.NewKeyring(currentKey, nextKey)`. New writes use the next key. Reads leave existing ciphertext unchanged.
+3. Once every writer has switched and old values have expired or been replaced, deploy `cache.NewKeyring(nextKey)`. Include any stale-read intervals and account for entries with no TTL. Clear the namespace or explicitly refresh long-lived entries before retiring their key.
+
+Rotate before the [Go random-nonce GCM limit](https://pkg.go.dev/crypto/cipher#NewGCMWithRandomNonce) of 2³² encryptions per key. Count all processes, namespaces and shards using that key, including encryption attempts that never reach storage. The application manages this budget.
+
+See the [database and rotation tests](encryption_test.go), [Ruby OpenSSL fixture](codec_test.go) and [encrypted label requests](../examples/sqlite/sheet_test.go).
+
+## Entry versions
+
+Keep a stable key for each resource and store its revision with the cached value. All three stores support `WithVersion`. The returned view shares storage and capacity with the original store. Writing a new version replaces the previous value under the same key.
+
+```go
+key := "products/" + strconv.FormatInt(product.ID, 10)
+revision := strconv.FormatInt(int64(product.LockVersion), 10)
+data, err := store.WithVersion(revision).Fetch(ctx, key, cache.FetchOptions{
+    TTL: time.Hour,
+}, func(ctx context.Context) ([]byte, error) {
+    return renderProduct(ctx, product)
+})
+```
+
+A read misses when the stored and requested versions are both present and differ. An empty string counts as a version. As in Active Support, unversioned reads accept any revision and legacy unversioned values match any requested version. Clear legacy values or start a new namespace when introducing version checks for previously cached content. Include all rendered dependencies in the revision. A revision is an equality check, so a writer with an older snapshot can still replace a newer entry. Readers of the newer revision will miss and rebuild.
+
+`Delete` and `Clear` apply across versions. `SetIfAbsent` preserves a live entry even if its version differs. Rate-limit counters are independent. Campfire uses the message ID as a stable key and a digest of the exact markup as the version of the sanitized fragment.
+
+## PostgreSQL
+
+Run `grail generate install cache` followed by `grail db:migrate`. Commit the installed migrations. Existing applications with the original unscoped counter migration can run the same command. Install the version column before deploying the new cache code. Upgrade every writer before enabling versioned writes, since older code can overwrite the value without updating its revision. Rolling back the version migration discards versioned entries and in-flight refreshes and keeps stable unversioned values.
+
+```go
+store := cache.Postgres{DB: pool, Namespace: "catalog:v2"}
+data, err := store.Fetch(ctx, key, cache.FetchOptions{
+    TTL: time.Minute,
+    StaleFor: 10 * time.Second,
+}, func(ctx context.Context) ([]byte, error) {
+    return renderCatalog(ctx, key)
+})
+```
+
+## SQLite
+
+Install with `grail generate install --sqlite cache` and `grail db:migrate --sqlite path/to/app.sqlite`. To put the cache in a dedicated file, use a separate migration directory or pass `cache.SQLiteMigrations()` to a separate runner as in [SQLite inventory](../examples/sqlite/labels.go).
+
+```go
+store := cache.SQLite{DB: db, Namespace: "catalog:v2"}
+```
+
+The SQLite CLI keeps cache and cable tables visible in `db:inspect`. For code generation, list them explicitly in `grail.json` to opt in.
+
+Pass a `*sql.DB` configured with a busy timeout on every connection. The inventory example uses WAL and a single connection per handle. SQLite serializes writes to a file. A separate cache file isolates refresh claims and pruning from application writes. SQLite stores deadlines as Unix microseconds using the application's clock. Allow for lock waits when sizing leases. Use a local filesystem and the same clock for all writers.
+
+The schema uses STRICT tables and stores binary values in BLOB columns. Counter overflow fails the update. Bulk operations reuse a prepared statement inside one transaction so large batches stay within the bind limit. A connection configured for immediate transactions also takes a write reservation on bulk reads.
+
+## Sharding
+
+Use `NewSharded` with a map of PostgreSQL stores or a map of SQLite stores. Run cache migrations separately on each database. Keep ownership of the pools in the application.
+
+```go
+store, err := cache.NewSharded(map[string]cache.Postgres{
+    "east": {DB: east, Namespace: "cards:v1"},
+    "west": {DB: west, Namespace: "cards:v1"},
+})
+if err != nil {
+    return err
+}
+cards := cache.Typed(store.Local(), cache.JSON[Card]{})
+```
+
+All shards must use the same namespace. Supply one to 2,053 distinct nonempty names. Use a separate database per name. The constructor copies the map and leaves the databases open. Apply `WithVersion` to the resulting store. Use `store.ShardFor(key)` to diagnose placement without opening a connection.
+
+Grail uses Solid Cache's Maglev algorithm. It sorts the shard names, generates a 2,053-slot table and looks up the CRC-32 of each namespaced key. For keys over 1,024 bytes including the namespace, routing uses the Solid Cache suffix with the first 32 hex digits of SHA-256. This matches the reference app's defaults. Each database still encodes the original key for storage. Versions play no part in routing. A value, its refresh lease and its independent counter all go to the same database.
+
+- Bulk operations group keys by shard and visit the affected databases in name order. FetchMulti still visits distinct misses in input order. A read error discards partial hits and stops fetch before loaders run.
+- Writes commit independently per database. A failed shard produces a `*cache.ShardError` with its name and underlying error. Unless the context is canceled, other shards still run. Multiple errors are joined. Delete and maintenance counts include completed work. Retrying a failed batch can repeat successful writes.
+- Clear reaches every shard in the namespace. Prune and Maintain apply the limits and batch size **per shard**. For example, a batch of 100 over four shards can delete up to 400 entries.
+- Keep the same names and membership across processes. Adding, removing or renaming a shard can move keys. There is no replication, automatic failover or data migration. A moved key can miss or expose a previous value if it returns to an old shard. Plan for cold starts and expiry when changing membership. Keep a stable topology for rate limits because moving a key can reset a counter or split a window.
+
+See the [routing fixtures](maglev_test.go), [database tests](sharded_test.go) and [two-file SQLite example](../examples/sqlite/sheet_test.go).
+
+## Counters
+
+Use `ReadCounter` to inspect a signed 64-bit counter without creating it or extending its lifetime. A missing or expired counter returns `(0, false, nil)`. A live zero returns `(0, true, nil)`.
+
+```go
+limit := web.RateLimit{Scope: "signup", Max: 10, Within: 3 * time.Minute}
+key := limit.CounterKey(subject)
+attempts, found, err := store.ReadCounter(ctx, key)
+```
+
+Keep the key out of logs because it contains the subject. Rate limits require a window of at least one microsecond. Use `DeleteCounter(ctx, key)` to reset a limit. It reports whether it removed a stored entry, which may already have expired.
+
+- `Increment`, `Decrement` and `Add` start a missing counter at zero, apply the change atomically and preserve a live counter's deadline. Even adding zero creates a missing counter. Overflow returns an error and leaves the value intact.
+- `WriteCounter(ctx, key, value, ttl)` replaces both the value and the deadline. `WriteCounterIfAbsent` does this only for missing or expired counters and reports whether it wrote.
+- A zero TTL now disables time-based expiry for direct counter operations. Counter values are independent of content versions. Clearing the content cache preserves counters.
+- Sharded stores route every counter operation for a key to the same shard. Request-local views always consult the backing store. Observers receive read, write, increment, decrement and delete events.
+- `cache.NewMemoryCounters(maxBytes)` gives tests and single-process applications a separate memory budget. Eviction can reset live counters. Use a shared database when limits must survive process restarts or apply across workers.
+
+## Shared database behavior
+
+- Get returns bytes, a hit flag and an error. Nil values are stored as empty bytes. TTL zero keeps values until deletion or eviction. Positive durations must be at least one microsecond.
+- SetIfAbsent atomically replaces a missing or expired value. An explicit write or deletion takes precedence over an in-flight loader.
+- GetMulti omits misses. SetMulti and DeleteMulti are atomic per database batch. PostgreSQL uses one statement per batch. Clear removes values in the selected namespace. Long keys over 1,024 bytes are represented by a digest.
+
+Use a pool or autocommit connection for Fetch. One caller claims an expired or missing entry and runs the loader outside a database transaction. Other callers wait with context cancellation or receive expired data within their requested StaleFor interval. Get always checks expiry. Configure Lease above the expected loader duration. The default is one minute. An expired lease permits another caller to run the loader, so loaders should tolerate duplicate execution. Tokens prevent late writes after takeover. Loader errors release the claim. Panics propagate after cleanup.
+
+### Bulk reads and refreshes
+
+Use `SetVersions(ctx, map[string]cache.VersionedValue{...}, ttl)` and `GetVersions(ctx, map[string]string{...})` for a distinct revision per key in a single batch. These explicit revisions take precedence over a shared `WithVersion` view.
+
+`FetchMulti(ctx, keys, options, load)` and `FetchVersions(ctx, revisions, options, load)` call `load(ctx, key)` for each distinct miss. The former visits misses in input order. The latter accepts a map and has no ordering guarantee. Both read hits together, then publish each miss independently using the same lease protection as `Fetch`. If a loader fails, previous successful loads remain cached. A reader can use `StaleFor` only for a matching revision. A loader that fails to replace an existing value leaves its original version intact.
+
+Set `Force` to run the loader even for a hit. Set `SkipNil` to return a nil result without publishing it. A non-nil empty slice remains cacheable. A skipped load releases the lease and leaves any previous value unchanged.
+
+### Eviction
+
+Prune removes at most one batch of expired and excess entries per call. Maintain runs Prune immediately and then on each tick until cancellation or an error. The application owns its goroutine and should handle failures and shutdown.
+
+```go
+err := store.Maintain(ctx, cache.Limits{
+    MaxAge: 14 * 24 * time.Hour,
+    MaxEntries: 100_000,
+    MaxBytes: 64 << 20,
+}, 100, time.Second)
+```
+
+Limits are maintenance targets. The TTL-only path uses an expiration index. Capacity checks rank the eligible namespace by insertion order and account for key, version and payload lengths. This requires scanning the namespace. Both stores skip active refreshes. PostgreSQL also skips locked rows. SQLite holds its writer lock for the sweep. Limits exclude counters, database overhead and indexes. Payloads default to plaintext. Use the encrypted typed view to protect stored values.
+
+## Events and statistics
+
+Attach an observer to a request or worker context to trace database caches, including their typed and request-local views.
+
+```go
+ctx = cache.WithObserver(ctx, cache.LogEvents(logger))
+value, err := store.Fetch(ctx, key, cache.FetchOptions{TTL: time.Hour}, load)
+```
+
+Use a custom `func(context.Context, cache.Event)` to collect metrics. Observers run synchronously and may run concurrently. Keep them short and avoid calling the cache from the observer. Passing nil disables observation. Events omit keys, namespaces, payloads, lease tokens and error text. The observer receives the caller's context, which may contain application data.
+
+- A batch issues one read event across all shards. Count includes duplicate inputs. Hits counts distinct usable values. LocalHits counts the subset served from request memory. See the [cold, warm and edited label sheets](../examples/sqlite/sheet_test.go).
+- A single fetch hit emits Read followed by FetchHit. On a cold miss expect Read, Generate and Write. During identifies the enclosing Fetch or FetchMulti. Force skips the read. Each batch miss can independently generate and publish. Nested cache calls in a loader have their own events.
+- When the first lease claim loses, one `LeaseWait` event covers all subsequent inspections and retries for that key. Duration excludes the initial claim and the loader. Polls counts inspections, including an immediate read of a value published just after the miss. A hit means the caller reused a value. Stale is true only for an accepted expired value within StaleFor. A successful wait with zero hits acquired the lease and proceeds to Generate. A canceled wait sets Failed. See the [two competing label requests](../examples/sqlite/labels_test.go).
+- Generate includes typed encoding. A failed loader emits a failed event and a panic still propagates. A skipped nil value has no Write event. A successful publish attempt with Affected equal to zero lost the lease.
+- Failed describes the recorded operation. Always check the returned error. Lease polling, claim and release operations have no individual events. A failed multi-shard write may have committed on some shards.
+
+Call `store.Stats(ctx)` periodically for diagnostics. Each responding shard scans its namespace once. A single store uses the name `default`. Shards take independent snapshots and return successful results alongside any errors. Versions share a namespace. Counters and request-local copies are excluded.
+
+Entries counts stored values, including Expired. Refreshing counts active leases even for cold loads. OldestAge is nil without stored values. Bytes measures encoded keys, revisions and payloads including lease rows. Database overhead is excluded. Compare these measurements against the limits passed to Prune or Maintain. Grail computes exact counts instead of estimating from the ID range as Solid Cache does.
+
+## Request-local caching
+
+Call `Local()` on a PostgreSQL, SQLite or sharded store once per request or unit of work. Pass the resulting `cache.Local` value to the functions serving that request. Copies and `WithVersion` views share state. Each call to `Local()` starts empty. The [inventory label sheet](../examples/sqlite/sheet.go) reads a batch of versions and reuses the results for duplicate products.
+
+```go
+local := store.Local()
+products, err := local.GetVersions(ctx, revisions)
+```
+
+- Single-key reads remember both hits and misses. Bulk reads reuse matching hits and retry misses. Values are copied on read and write. Local reads check expiration and revision. Unversioned entries still match any revision.
+- Writes go through to the database. Failed writes and unsuccessful conditional inserts evict the affected local entries. Fetch warms the view only after a successful publication. A lost lease cannot install the losing result. Stale values returned to waiters stay outside the view.
+- Changes made elsewhere can remain invisible until the request ends. Use the original store for a fresh read or `local.Reset()` to forget just this request's entries. `Clear` removes shared values too. `Prune` resets the local view. Counters always reach the database.
+- The view is safe to share among request goroutines with a concurrent database pool. It never holds its mutex while calling loaders or the database. Concurrent writes can cause an extra read to resolve their order. Keep the lifetime short. There is no size limit or cross-request invalidation, and a view must never outlive its backing transaction. Use a pool for fetches.
+
+## Memory
+
+```go
+fragments := cache.NewMemory[string](64 << 20)
+fragments.Set("key", rendered, time.Minute)
+value, hit := fragments.Get("key")
+```
+
+Access updates recency. Size accounting includes a 240-byte allowance per entry, matching Rails MemoryStore. On overflow the store evicts least recently used items toward 75% of the budget, keeping the newly inserted item if it fits. Expired entries disappear on access or eviction. This is an estimated payload budget.
+
+## Reference coverage
+
+The sibling Solid Cache checkout supplies store/api.rb, store/stats.rb, store/expiry.rb and entry/expiration.rb. Rails supplies activesupport/lib/active_support/cache.rb, cache/strategy/local_cache.rb and cache/memory_store.rb. The database refresh lease also coordinates cold misses. The memory store is specialized for immutable strings. The typed format follows the compression and decode-failure behavior in Rails cache/coder.rb. Solid Cache entry/encryption.rb and Rails Active Record encryption/key_provider.rb inform the encryption and rotation behavior. Rails cache/serializer_with_fallback.rb informs format dispatch. Grail uses explicit application-assigned IDs.

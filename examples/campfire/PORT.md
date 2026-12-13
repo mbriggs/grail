@@ -1,0 +1,158 @@
+# Campfire port ledger
+
+The reference is the sibling `../once-campfire` checkout at `8a58768a38d3a6e77cdedcf4a0d39fef66e0fe93`. Source paths below are relative to that checkout. Its lockfile pins Rails `439aad5ac9b0af1c24ef0aa0ff05b0d07c9da9a7`. Use that lockfile for comparisons. The separate `../rails` checkout is useful for reading framework internals and may differ.
+
+For each feature, follow the Rails request from route to persisted state. Run the corresponding upstream tests. Write a failing Go case, close any missing Grail capability, then exercise the complete request again. Keep business rules in Campfire. Run Stockroom alongside each framework change.
+
+## Source map
+
+This is a tree-wide source inventory with deeper review of the account, session, room and message paths. Counts include concerns and base classes. The [test inventory](TESTS.md) lists 146 upstream test files and 994 statically recognized test declarations.
+
+| Area | What the reference uses | Implication for the port |
+|---|---|---|
+| Persistence | 64 model files, 22 migrations, 18 schema tables. SQLite uses immediate transactions, Unicode case folding and FTS5. | Keep cooperating chat records in one package. Translate each write invariant to PostgreSQL. A plain transaction alone cannot serialize two concurrent find-or-create operations. |
+| HTTP | 56 controller files including 16 concerns. ApplicationController combines authentication, request state, authorization, response caching, browser and platform checks. | Pass a session explicitly to protected actions. Keep access decisions in the query. Postpone caching until tests establish the response varies correctly by viewer. |
+| Presentation | 30 helper files, 109 ERB files and 8 Jbuilder files under app. Rooms render message fragments, sidebar frames and a composer. | Start with embedded html/template and ordinary forms. Retain meaningful field names and URLs. Share rendering between HTTP and later stream updates. |
+| Browser | 31 stylesheets and 83 files under app/javascript, including 45 Stimulus controllers. Import maps load Turbo, Action Cable, Active Storage, Lexxy and highlighting. | Static assets can move directly under the license. The preview uses a small standalone script. Composer, catch-up and upload controllers depend on server protocols and DOM conventions. |
+| Jobs and mail | Eight job files including the base class, three mailer files, Resque and Redis, Action Mailer and a separate web push pool. | Exercise Grail's transactional jobs and local mailbox on verification mail. Define idempotent boundaries before external delivery. |
+| Live state | Nine channel files including two base files. Room streams, presence, read state, heartbeats and typing have separate responsibilities. | Recheck membership on subscription and revocation. Cover reconnects and multiple tabs. `lib/rails_ext/room_streams_are_authorized.rb` also constrains generic Turbo subscriptions. |
+| Extensions | `config/initializers/extensions.rb` loads 14 Rails extensions. Others configure storage authentication, media processing, response caches and request policy. | Audit extensions per feature. Standard Rails documentation alone misses application-specific limits and authorization. |
+
+## Rails comparison
+
+Twenty-nine upstream files covering setup, sessions, welcome, invitations, mail, rooms, messaging and media passed in a temporary checkout using Ruby 4.0.10, the locked gems, SQLite and the test cable adapter. Including the five trace tests, the run passed 229 tests with 906 assertions and no skips. A separate reference run of the four channel files and the membership and room model tests passed 54 tests with 113 assertions and no skips. The runs overlap. [The inventory](TESTS.md) identifies which files ran.
+
+[TestRailsTrace](campfire_test.go) compares the [recorded output](testdata/reference.json) against PostgreSQL. It checks nine ordered status and redirect pairs plus account name, administrator role, room name, openness and membership involvement. The room ID is normalized. This comparison does not assert identical markup, cookie encoding or all authentication behavior.
+
+[TestInvitationTrace](invitation_test.go) compares [ten more responses](testdata/invitation.json), the new member role and the exact set of open rooms granted. It normalizes invitation codes and omits query strings. Separate tests cover address prefill, token expiry, reuse, forged form fields, stale invitations and policy changes during signup.
+
+[TestRoomTrace](rooms_test.go) compares [eight responses](testdata/rooms.json) for shared room creation, conversion, self-removal, direct conversation reuse and cross-route access checks. It compares direct membership defaults and privacy and checks that both senders reach the same URL. The Rails tests include Turbo and rich media behavior outside this comparison.
+
+[TestMessageTrace](messages_test.go) compares [message lifecycle results](testdata/messages.json) for an empty timeline, a denied edit and deletion, an authorized edit and read, unread state, room counts and indexed text. The trace uses ordinary HTML redirects. [Stream tests](notices_test.go) request Turbo responses for create and delete and compare them with the live broadcasts.
+
+[TestSearchTrace](searches_test.go) compares [recent terms and visibility](testdata/searches.json) before and after membership removal. The two upstream search files and the new trace passed 16 tests with 71 assertions and no skips. This run overlaps the earlier message tests.
+
+[TestMediaTrace](media_test.go) compares the [attachment lifecycle](testdata/media.json) for a formatted caption, plain text, thumbnail availability, filename search after clearing the caption and removal. The Go test uses a generated JPEG. Other tests cover access revocation, failed replacement, byte limits and unreadable images.
+
+| Reference | Go coverage |
+|---|---|
+| `app/models/first_run.rb`, `test/models/first_run_test.rb` | Administrator, Campfire account, All Talk, open room and membership. A forced membership failure rolls back the install. |
+| `test/controllers/first_runs_controller_test.rb` | Allowed first visit, repeat prevention, avatar errors across redirect, ignored role and account parameters, one winner under five concurrent submissions. |
+| `test/models/session_test.rb`, `test/controllers/sessions_controller_test.rb` | Sign-in, rejection, sign-out, cookie replay after logout, inactive user rejection. TestStaleSignIn changes the database after password verification and before session insertion. |
+| `test/controllers/welcome_controller_test.rb`, `app/controllers/concerns/tracked_room_visit.rb` | Earliest room fallback and last visited room within current memberships. The test uses an existing room without membership to prove the boundary. |
+| `test/controllers/users_controller_test.rb`, `test/controllers/accounts/join_codes_controller_test.rb` | Guest signup, duplicate addresses, role enforcement, open rooms only and administrator-only rotation. |
+| `test/controllers/users/email_verifications_controller_test.rb`, `test/mailers/users_mailer_test.rb` | Identical public response for new and existing addresses, distinct mail, verification gate and no-mail fallback. |
+| `test/controllers/rooms_controller_test.rb`, `test/controllers/rooms/{opens,closeds,directs}_controller_test.rb` | Access based on membership, administrator restrictions, conversion, membership revision, direct-only deletion route and immediate loss of access. |
+| `test/models/room_test.rb`, `test/models/rooms/{open,direct,direct_concurrency}_test.rb` | Open room grants, immutable direct room kind, exact participant matching, concurrent creation, cleanup jobs and rollback. |
+| `test/controllers/messages_controller_test.rb`, `test/models/message_test.rb`, `test/models/membership_test.rb` | Creator and administrator permissions, cross-room isolation, unread and read behavior, duplicate client IDs. |
+| `app/models/room/messages_count.rb`, `test/models/room/messages_count{,_lifecycle,_tasks}_test.rb` | [Room counter tests](message_counts_test.go) cover bulk writes, moves, rollback, competing writers and repair after restore. PostgreSQL schema dumps preserve the trigger. The web process checks it on startup and the operator can force a recount. |
+| `test/controllers/searches_controller_test.rb` | Search across current memberships, repeat a term, trim and clear personal history. |
+| `test/models/message/{creation,pagination,searchable}_test.rb` | Atomic message creation, counts and search, rollback, imports without unread updates, stable pagination. |
+| `test/helpers/{content_filters,rich_text_helper}_test.rb`, `test/models/action_text_attachment_test.rb` | Formatting, plain text extraction, safe links and edit rendering. Inline Action Text attachments are outside the Go scope. |
+| `test/models/message/attachment_test.rb`, `test/controllers/active_storage_{authentication,processed_representations}_test.rb` | One file per message, size limit, precomputed thumbnails, session and membership checks. |
+
+To refresh the fixtures, start in this directory. Use a disposable checkout since Rails test tasks initialize SQLite and load fixtures. Set up Ruby and the locked bundle there first.
+
+```sh
+export REFERENCE=/path/to/disposable/once-campfire
+export GRAIL_TRACE="$PWD/testdata/reference.json"
+export GRAIL_INVITATION_TRACE="$PWD/testdata/invitation.json"
+export GRAIL_ROOMS_TRACE="$PWD/testdata/rooms.json"
+export GRAIL_MESSAGES_TRACE="$PWD/testdata/messages.json"
+export GRAIL_MEDIA_TRACE="$PWD/testdata/media.json"
+export GRAIL_SEARCHES_TRACE="$PWD/testdata/searches.json"
+cp testdata/searches_test.rb "$REFERENCE/test/integration/grail_searches_test.rb"
+cp testdata/media_test.rb "$REFERENCE/test/integration/grail_media_test.rb"
+cp testdata/messages_test.rb "$REFERENCE/test/integration/grail_messages_test.rb"
+cp testdata/rooms_test.rb "$REFERENCE/test/integration/grail_rooms_test.rb"
+cp testdata/invitation_test.rb "$REFERENCE/test/integration/grail_invitation_test.rb"
+cp testdata/reference_test.rb "$REFERENCE/test/integration/grail_reference_test.rb"
+(
+  cd "$REFERENCE"
+  PARALLEL_WORKERS=1 bin/rails test test/integration/grail_reference_test.rb \
+    test/models/first_run_test.rb test/controllers/first_runs_controller_test.rb \
+    test/models/session_test.rb test/controllers/sessions_controller_test.rb \
+    test/controllers/welcome_controller_test.rb \
+    test/integration/grail_invitation_test.rb test/controllers/users_controller_test.rb \
+    test/controllers/users/email_verifications_controller_test.rb \
+    test/controllers/accounts/join_codes_controller_test.rb test/mailers/users_mailer_test.rb \
+    test/integration/grail_rooms_test.rb test/controllers/rooms_controller_test.rb \
+    test/controllers/rooms/{opens,closeds,directs}_controller_test.rb \
+    test/models/room_test.rb test/models/rooms/{open,direct,direct_concurrency}_test.rb \
+    test/integration/grail_messages_test.rb test/controllers/messages_controller_test.rb \
+    test/models/message_test.rb test/models/membership_test.rb \
+    test/models/message/{creation,pagination,searchable}_test.rb \
+    test/integration/grail_searches_test.rb test/controllers/searches_controller_test.rb \
+    test/integration/grail_media_test.rb test/helpers/{content_filters,rich_text_helper}_test.rb \
+    test/models/{action_text_attachment,message/attachment}_test.rb \
+    test/controllers/{active_storage_authentication,active_storage_processed_representations}_test.rb
+)
+go test -count=1 -run 'TestRailsTrace|TestInvitationTrace|TestRoomTrace|TestMessageTrace|TestMediaTrace|TestSearchTrace|TestRoomRoutePrecedence' .
+```
+
+Review fixture changes before accepting them. The Go test needs GRAIL_TEST_URL.
+
+## Framework gaps and deliberate differences
+
+| Need | Decision and status |
+|---|---|
+| Multipart form binding | Added [web.FormsWithLimit](../../web/csrf.go) and tests for CSRF, method overrides and a total request limit. Existing web.Forms callers retain 64 KiB. |
+| Session and request state | Application-owned opaque random cookie with SHA-256 digest in PostgreSQL, bcrypt passwords and explicit session parameters. Rails signs its token cookie. Go creates the initial session inside the setup transaction. |
+| Validation across redirects | [web.Flash](../../web/flash.go) uses a one-use cookie to select a fixed message for setup, sign-in and invitations. Go normalizes email and enforces required inputs on the server. |
+| Uploads | The avatar flow stores a decoded PNG in PostgreSQL. It accepts PNG, JPEG, WebP and the first frame of GIF, up to 16 million pixels and a 6 MiB total request. Rails uses Active Storage and a 250-million-pixel guard. Signed URLs and external storage remain open. |
+| Associations | The creator FK generates Users.Rooms. The two read-only paths in [grail.json](grail.json) follow memberships. Actual visibility follows Users.RoomsThroughMemberships. Messages expose no generated link writes. [AccessibleRooms](chat/room.go) names that distinction and LandingRoom orders by last visit using a typed CASE expression. |
+| PostgreSQL concurrency | A constrained singleton key selects one installer. Credential rechecks take a shared lock before inserting a session. Shared room changes lock the singleton account against concurrent signup. Direct creation takes a transaction advisory lock on sorted, deduplicated participant IDs, then compares the exact set in memberships. All workers must use this creation path. |
+
+## Room administration
+
+Only members can reach a room. Creators and administrators can edit shared rooms they belong to. Direct conversations always include the sender. The direct deletion endpoint permits any participant to remove the conversation for everyone. A PostgreSQL trigger also blocks changing a direct room’s kind. The Go forms require a nonblank shared name and at least one active member for a closed room. Shared edit forms are restricted to managers.
+
+Room deletion closes open rooms, revokes all memberships and enqueues cleanup in one transaction. The worker deletes rooms with no members and PostgreSQL cascades deletion to messages. This currently uses one transaction per room. The sidebar uses a batched association preload for direct participants.
+
+## Routing and message delivery
+
+The Journey router in `../rails/actionpack/lib/action_dispatch/journey/{routes,router,route}.rb` filters by path and verb and orders matches by declaration precedence. Its static lookup excludes routes shadowed by earlier dynamic matches. HEAD falls back to GET. Campfire declares nested messages before the room administration namespace in `config/routes.rb`. For example, Rails recognizes `GET /rooms/opens/messages` as the message index with room ID `opens`. Grail rejects that nonnumeric ID with 404.
+
+Go rejects overlapping patterns when neither is more specific. [Campfire routes](web/routes.go) register nested messages on the outer ServeMux and delegate the remaining room paths to an inner ServeMux. Within each mux, Go specificity still applies. [TestRoomRoutePrecedence](messages_test.go) checks literal paths, HEAD, nested edits and the `/rooms/1/@43` permalink against the cases in [the Rails trace](testdata/messages_test.rb). This local ordering leaves the standard Grail resource API unchanged.
+
+[Search across rooms](chat/search.go) filters by membership before taking the newest 100 hits by message ID. The PostgreSQL test places 1,100 newer matches in a private room. Upstream SQLite uses an FTS5 probe and fallback. The PostgreSQL simple dictionary and SQLite Porter tokenizer differ on stemming. Both treat operator words as text. Grail limits raw input to 1,024 bytes, replaces punctuation with spaces, rejects empty submissions with 422 and redirects successful writes with 303. A per-user row lock serializes saves and clears. A unique constraint prevents duplicate terms for the same user.
+
+The [message transaction](chat/message.go) locks the room and rechecks membership before writing. PostgreSQL triggers maintain counts and a stored tsvector indexes plain text using the simple configuration. Plain search treats operator words as terms. Pages sort by creation time then ID. Shared rooms preserve the first unread timestamp. Directs advance it on each new message. Imported history skips unread updates. Visible browsers acknowledge the current tail explicitly, with a guard against clearing newer messages. An active presence lease also excludes the member from unread updates until all tabs leave or expire.
+
+## Rich text and attachments
+
+- Compare `../rails/actiontext/app/helpers/action_text/content_helper.rb`, `../rails/actiontext/lib/action_text/plain_text_conversion.rb`, Campfire’s `app/helpers/content_filters` and `app/models/message/attachment.rb`. The browser sends HTML with `message[format]=html`. [richtext.Parse](../../richtext/content.go) rebuilds a subset of formatting tags, retains HTTP(S) links and code language hints and extracts searchable text. Stored markup is filtered again at display. Existing plain submissions are escaped as before.
+- Compare `../rails/activestorage/app/models/active_storage/{attachment,blob,filename}.rb` and Campfire’s `app/controllers/concerns/active_storage_processed_representations.rb`. The example owns one original and an optional PNG thumbnail per message. A separate table keeps file bytes out of list queries. Replacements commit with the message and deletion cascades. Each download and preview reads the requested representation and membership in a single query. Browser uploads go through the application. There are no public blob URLs or direct uploads.
+- The demo caps originals at 5 MiB and images at 16 million pixels for decoding. Preview generation runs before the write transaction, bounded to 1200 by 800. Original files are served as downloads, including damaged inputs. External storage, video processing, shared blobs and asynchronous variants need their own lifecycle and failure tests.
+
+## Framework references
+
+- Rails rate limiting uses Active Support cache counters. See `../rails/actionpack/lib/action_controller/metal/rate_limiting.rb` and `../solid_cache/lib/solid_cache/store/api.rb`. [web.RateLimit](../../web/limit.go) uses [shared PostgreSQL counters](../../cache/postgres.go) with a fixed expiry from the first hit. Login and verification each allow ten attempts per IP per three minutes. Verification also allows three per normalized address per fifteen minutes.
+- See `../solid_queue/lib/active_job/queue_adapters/solid_queue_adapter.rb` and `app/models/solid_queue/ready_execution.rb` in that checkout. [job.Queue](../../job/queue.go) accepts immediate, scheduled and bulk work. Jobs use the caller’s PostgreSQL transaction. A worker locks one ready row with SKIP LOCKED and commits local delivery with acknowledgement. Stockroom exercises bulk enqueue through COPY.
+- Rails signs verification tokens. Campfire for Grail stores a digest bound to the invitation code and consumes it inside the signup transaction. The local mailbox retains the plain link. External delivery would need its own retry and deduplication policy.
+- For live delivery, compare `../solid_cable/lib/action_cable/subscription_adapter/solid_cable.rb` and `app/models/solid_cable/message.rb`. [Grail cable](../../cable/README.md) shares a PostgreSQL listener per process. The [SSE fallback](web/events.go) and legacy RoomChannel signal a fresh authorized read. The [socket test](socket_test.go) covers room removal, resubscription and logout. Grail disconnects the signed-out session. Upstream also disconnects all user sockets after a password change, which remains open.
+- Compare Campfire’s `app/models/message/broadcasts.rb` and `app/views/messages`. A PostgreSQL trigger retains the action and message ID on the room topic, including for direct SQL writes. The [renderer](web/message_stream.go) reads current content and shares a token-free fragment for up to five seconds per process. Each socket still checks the session and membership before delivery. The client replaces the whole article on edits where Campfire updates its presentation. Reconnects and historical views fetch current HTML. [Browser tests](testdata/live.mjs) check the draft, scroll position, pagination and network requests.
+
+### Presence and typing
+
+Compare the upstream `PresenceChannel`, `TypingNotificationsChannel`, `Membership::Connectable`, `presence_controller.js` and `typing_tracker.js`. Rails tracks a membership count with a shared expiry. [Grail](chat/presence.go) gives each subscription its own expiry and binds it to the original session and membership. Rejoining requires a new subscription. Typing updates use coalesced PostgreSQL notifications and a fresh query for active typists. A rapid start and stop can collapse into no visible indicator. Read receipts use the retained cable log. [Socket tests](socket_test.go) cover cross-server delivery, independent tab cleanup, unread suppression, expiry and revocation. The [Chrome test](testdata/live.mjs) checks the composer, self-filtering, reconnect and message delivery.
+
+### Signed streams and unread events
+
+[Room stream authorization](web/streams.go) follows `RoomMessagesChannel` and `lib/rails_ext/room_streams_are_authorized.rb`. The signed name identifies a room. An active membership authorizes each subscription. The general Turbo channel only accepts recognized sidebar names. [Tests](notices_test.go) use a Rails-generated token and exercise an unsigned name, conflicting room ID, the stock channel and revocation.
+
+[Unread fan-out](chat/notices.go) follows `Message::Broadcasts` and `BroadcastUnreadRoomJob`. Grail enqueues in the message transaction and commits each broadcast batch with its job acknowledgement. A [typed reference](../../job/README.md#job-arguments-and-record-references) reloads the message before every page. A [continuation](../../job/README.md#resumable-jobs) stores the last membership ID separately from the message key and resumes the same job. Existing queued pages still accept After as the starting position. Deleting the message before execution produces a discard event. The socket checks the original membership again before delivery. The browser compares timestamps across the read and unread streams. [The browser test](testdata/live.mjs) uses a second tab to clear a badge and replays a delayed notice. Direct conversation reordering and the full upstream system suite remain open.
+
+## Next slices, in dependency order
+
+1. **Framework consolidation.** Revisit generated association write permissions and failed form submissions before expanding the application.
+2. **Live collaboration.** Measure authorization and refresh costs for busy rooms and test reconnects over long histories.
+3. **Media and notifications.** Add video posters, voice notes, mentions, boosts, device subscriptions and delivery retries. Keep real outbound delivery disabled in tests.
+4. **Search and integrations.** Compare stemming and mixed-language tokenization on larger histories. Separate link previews, bots and webhooks from ordinary browser requests.
+5. **Imports and operational parity.** Translate Slack and Discord into shared historical writes. Enforce unique origin keys and safe retries across workers. Revisit caching, PWA behavior and deployment only after correctness comparisons.
+
+## Message caching
+
+Compare the sibling Campfire checkout's app/models/fragment_cache.rb, app/controllers/concerns/cached_responses.rb and app/controllers/messages_controller.rb. Campfire for Grail uses a 64 MiB process-local memory budget for sanitized rich text. Each message ID occupies one cache slot. Its version hashes the exact markup passed to the parser, so edits replace the old fragment and concurrent snapshots can only hit matching content. The process can retain sanitized content after a message is removed until eviction or exit. It never caches membership decisions, creator names, edit controls or form tokens.
+
+The messages index authorizes the room and renders the current timeline before calculating an ETag over its bytes. Revalidation can save network traffic. It still runs the presentation queries and template. TestTimelineRevalidation covers a warm fragment across viewers, a creator rename and revoked membership. Full response caching and collection preloading on cache misses remain open.

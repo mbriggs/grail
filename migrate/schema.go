@@ -1,0 +1,159 @@
+package migrate
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// Dump writes schema-only SQL and the exact applied set under the migration lock.
+func (r Runner) Dump(ctx context.Context, path string) error {
+	if r.SQLitePath != "" {
+		_, err := r.sqliteDump(ctx, path, false)
+		return err
+	}
+	conn, err := r.acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close(context.Background())
+	return r.dump(ctx, conn, path)
+}
+
+// RefreshSnapshot leaves an existing snapshot untouched when the database
+// has no migration history table yet. Check and dump under the same lock.
+func (r Runner) RefreshSnapshot(ctx context.Context, path string) (bool, error) {
+	if r.SQLitePath != "" {
+		return r.sqliteDump(ctx, path, true)
+	}
+	conn, err := r.acquire(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer conn.Close(context.Background())
+	var initialized bool
+	if err := conn.QueryRow(ctx, "SELECT to_regclass('public.schema_migrations') IS NOT NULL").Scan(&initialized); err != nil || !initialized {
+		return false, err
+	}
+	return true, r.dump(ctx, conn, path)
+}
+
+func (r Runner) dump(ctx context.Context, conn *pgx.Conn, path string) error {
+	versions, err := applied(ctx, conn)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return err
+	}
+	out, err := os.CreateTemp(filepath.Dir(path), ".grail-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(out.Name())
+	defer out.Close()
+	if err := r.tool(ctx, out, "pg_dump", "--schema-only", "--no-owner", "--no-privileges"); err != nil {
+		return err
+	}
+	var ids []Version
+	for v := range versions {
+		ids = append(ids, v)
+	}
+	slices.Sort(ids)
+	for _, v := range ids {
+		if _, err := fmt.Fprintf(out, "\nINSERT INTO public.schema_migrations(version) VALUES ('%d');\n", v); err != nil {
+			return err
+		}
+	}
+	if err := out.Chmod(0644); err != nil {
+		out.Close()
+		return err
+	}
+	if err := out.Close(); err != nil {
+		return err
+	}
+	if old, err := os.ReadFile(path); err == nil {
+		fresh, err := os.ReadFile(out.Name())
+		if err != nil {
+			return err
+		}
+		if bytes.Equal(comparableDump(old), comparableDump(fresh)) {
+			return nil
+		}
+	}
+	return os.Rename(out.Name(), path)
+}
+
+// Load restores a trusted pg_dump script into a fresh database in one transaction.
+func (r Runner) Load(ctx context.Context, path string) error {
+	if r.SQLitePath != "" {
+		return r.sqliteLoad(ctx, path)
+	}
+	conn, err := r.acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close(context.Background())
+	var occupied bool
+	if err := conn.QueryRow(ctx, "SELECT to_regclass('public.schema_migrations') IS NOT NULL").Scan(&occupied); err != nil {
+		return err
+	}
+	if occupied {
+		return fmt.Errorf("schema already initialized")
+	}
+	if err := r.tool(ctx, nil, "psql", "-X", "-q", "--set=ON_ERROR_STOP=1", "--single-transaction", "--file", path); err != nil {
+		return err
+	}
+	return r.initialize(ctx, conn)
+}
+
+// Keep credentials off the process command line. libpq receives the original
+// URL options, including TLS settings and Unix socket paths.
+func (r Runner) tool(ctx context.Context, out *os.File, name string, args ...string) error {
+	u, err := url.Parse(r.URL)
+	if err != nil || u.Scheme != "postgres" && u.Scheme != "postgresql" {
+		return fmt.Errorf("schema tools require a PostgreSQL URL")
+	}
+	q := u.Query()
+	pw, set := u.User.Password()
+	if q.Has("password") {
+		pw, set = q.Get("password"), true
+		q.Del("password")
+	}
+	if u.User != nil {
+		u.User = url.User(u.User.Username())
+	}
+	u.RawQuery = q.Encode()
+	cmd := exec.CommandContext(ctx, name, append(args, "--no-password", "--dbname", u.String())...)
+	if set {
+		cmd.Env = append(os.Environ(), "PGPASSWORD="+pw)
+	}
+	if out != nil {
+		cmd.Stdout = out
+	}
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	return nil
+}
+
+// pg_dump generates a fresh random key on each invocation. Ignore only
+// a matching pair of guard keys for comparison. Keep both in the file.
+var guard = regexp.MustCompile(`(?m)^\\(un)?restrict ([A-Za-z0-9]+)$`)
+
+func comparableDump(data []byte) []byte {
+	pair := guard.FindAllSubmatch(data, 3)
+	if len(pair) != 2 || len(pair[0][1]) != 0 || len(pair[1][1]) == 0 || !bytes.Equal(pair[0][2], pair[1][2]) {
+		return data
+	}
+	return guard.ReplaceAll(data, []byte(`\\${1}restrict`))
+}

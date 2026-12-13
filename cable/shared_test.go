@@ -1,0 +1,272 @@
+package cable
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"math"
+	"path/filepath"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"grail/internal/testdb"
+	"grail/migrate"
+	_ "modernc.org/sqlite"
+)
+
+type pollReader struct {
+	Reader
+	calls int
+	read  func(context.Context, int) ([]Message, error)
+}
+
+func (p *pollReader) Read(ctx context.Context, _ string, _ int64, _ int) ([]Message, error) {
+	p.calls++
+	return p.read(ctx, p.calls)
+}
+
+func TestSharedFanout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var hub Hub
+		gate := make(chan struct{})
+		db := &pollReader{read: func(ctx context.Context, n int) ([]Message, error) {
+			if n == 1 {
+				select {
+				case <-gate:
+					return nil, nil
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+			}
+			return []Message{{1, []byte("one")}, {2, []byte("two")}}, nil
+		}}
+		l := (Stream{Source: db, Hub: &hub, PollInterval: time.Hour}).Shared()
+		const count = 100
+		subs := make([]*Subscription, count)
+		done := make(chan error, count)
+		for i := range subs {
+			sub, err := l.Resume("room", 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			subs[i] = sub
+			go func() {
+				m, err := sub.Next(t.Context())
+				if err == nil {
+					if string(m.Payload) != "one" {
+						err = errors.New("shared payload mutation")
+					}
+					m.Payload[0] = '!'
+				}
+				done <- err
+			}()
+		}
+		synctest.Wait()
+		if db.calls != 1 || len(hub.topics["room"]) != 1 {
+			t.Fatal(db.calls, len(hub.topics))
+		}
+		subs[0].Close()
+		if err := <-done; !errors.Is(err, io.EOF) {
+			t.Fatal(err)
+		}
+		// Reconnect while the initial query still has an old snapshot.
+		hub.connected()
+		synctest.Wait()
+		close(gate)
+		for range count - 1 {
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, sub := range subs[1:] {
+			m, err := sub.Next(t.Context())
+			if err != nil || string(m.Payload) != "two" {
+				t.Fatal(m, err)
+			}
+			m.Payload[0] = '!'
+			sub.Close()
+		}
+		synctest.Wait()
+		if db.calls != 2 || l.running || len(hub.topics) != 0 || len(l.waiting) != 0 {
+			t.Fatal(db.calls, l.running, hub.topics)
+		}
+	})
+}
+
+func TestSharedCancelRetry(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		sentinel := errors.New("disconnected")
+		db := &pollReader{read: func(ctx context.Context, n int) ([]Message, error) {
+			switch n {
+			case 1:
+				<-ctx.Done()
+				return nil, ctx.Err()
+			case 2:
+				return nil, sentinel
+			case 3:
+				return nil, nil
+			default:
+				return []Message{{1, []byte("ok")}}, nil
+			}
+		}}
+		l := (Stream{Source: db}).Shared()
+		sub, err := l.Resume("room", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer sub.Close()
+		short, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		if _, err := sub.Next(short); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatal(err)
+		}
+		if _, err := sub.Next(t.Context()); !errors.Is(err, sentinel) {
+			t.Fatal(err)
+		}
+		if m, err := sub.Next(t.Context()); err != nil || m.Position != 1 || db.calls != 4 {
+			t.Fatal(m, err, db.calls)
+		}
+	})
+}
+
+type testLog interface {
+	Reader
+	batchReader
+	BroadcastBatch(context.Context, []Broadcast) error
+	Trim(context.Context, time.Time, int) (int64, error)
+}
+
+func TestNativeSharedPolling(t *testing.T) {
+	t.Run("postgres", func(t *testing.T) {
+		exerciseShared(t, Postgres{DB: testdb.Postgres(t, Migrations())})
+	})
+	t.Run("sqlite", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "poll.db")
+		r := migrate.Runner{SQLitePath: path, Sources: []fs.FS{SQLiteMigrations()}}
+		if err := r.Migrate(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		db, err := sql.Open("sqlite", path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		exerciseShared(t, SQLite{DB: db})
+	})
+}
+
+func exerciseShared(t *testing.T, db testLog) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if err := db.BroadcastBatch(ctx, []Broadcast{{"trim", nil}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Trim(ctx, time.Now().Add(time.Hour), 1); err != nil {
+		t.Fatal(err)
+	}
+	const name = "hello '🍵"
+	l := (Stream{Source: db, BatchSize: 2, PollInterval: time.Millisecond * 10}).Shared()
+	sub, err := l.Subscribe(ctx, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sub.Close()
+	if err := db.BroadcastBatch(ctx, []Broadcast{{name, []byte("1")}, {"other", []byte("x")}, {name, []byte("2")}, {name, []byte("3")}}); err != nil {
+		t.Fatal(err)
+	}
+	cursors := []cursor{{name, 0}, {"idle", 0}, {"trim", 0}, {name, 2}, {"other", 0}, {name, math.MaxInt64}, {"trim", 1}}
+	got, err := db.readMany(ctx, cursors, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, c := range cursors {
+		want, err := db.Read(ctx, c.topic, c.after, 2)
+		if !errors.Is(got[i].err, err) || fmt.Sprint(got[i].messages) != fmt.Sprint(want) {
+			t.Fatalf("%v got %v %v want %v %v", c, got[i].messages, got[i].err, want, err)
+		}
+	}
+	// A late join starts at the committed head. A slow reader keeps its
+	// own cursor and sees a gap if retention overtakes it.
+	late, err := l.Subscribe(ctx, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer late.Close()
+	slow, err := l.Resume(name, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer slow.Close()
+	for i := 1; i <= 3; i++ {
+		m, err := sub.Next(ctx)
+		if err != nil || m.Position != int64(i) {
+			t.Fatal(m, err)
+		}
+	}
+	if _, err := db.Trim(ctx, time.Now().Add(time.Hour), 10); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := slow.Next(ctx); !errors.Is(err, ErrGap) {
+		t.Fatal(err)
+	}
+	if err := db.BroadcastBatch(ctx, []Broadcast{{name, []byte("4")}}); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := late.Next(ctx); err != nil || m.Position != 4 {
+		t.Fatal(m, err)
+	}
+}
+
+type batchProbe chan int
+
+func (p batchProbe) readMany(_ context.Context, cursors []cursor, _ int) ([]readResult, error) {
+	p <- len(cursors)
+	return make([]readResult, len(cursors)), nil
+}
+
+func TestSharedIdleQueries(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		probe := make(batchProbe, 200)
+		db := &pollReader{read: func(context.Context, int) ([]Message, error) { probe <- 1; return nil, nil }}
+		l := (Stream{Source: db, PollInterval: time.Second}).Shared()
+
+		l.db = probe
+		var subs []*Subscription
+		for i := range 100 {
+			sub, err := l.Resume(fmt.Sprint(i), 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			subs = append(subs, sub)
+			go func() {
+				if _, err := sub.Next(t.Context()); !errors.Is(err, io.EOF) {
+					t.Error(err)
+				}
+			}()
+		}
+		synctest.Wait()
+		for len(probe) > 0 {
+			<-probe
+		}
+		time.Sleep(time.Second)
+		synctest.Wait()
+		var queries []int
+		for len(probe) > 0 {
+			queries = append(queries, <-probe)
+		}
+		if fmt.Sprint(queries) != "[64 36]" {
+			t.Errorf("poll queries %v", queries)
+		}
+		for _, s := range subs {
+			s.Close()
+		}
+		synctest.Wait()
+		if l.running || len(l.waiting) != 0 || len(l.ready) != 0 {
+			t.Error("idle listener still active")
+		}
+	})
+}

@@ -1,0 +1,163 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"image"
+	"image/jpeg"
+	"image/png"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+
+	"grail/examples/campfire/chat"
+	"grail/examples/campfire/web"
+)
+
+const attachmentField = "message[attachment]"
+
+func TestMediaTrace(t *testing.T) {
+	db := database(t)
+	ctx := t.Context()
+	b, _ := installed(t, db)
+	const path = "/rooms/1/messages"
+	var pic bytes.Buffer
+	check(t, jpeg.Encode(&pic, image.NewRGBA(image.Rect(0, 0, 300, 200)), nil))
+	data := url.Values{"message[format]": {"html"}, "message[body]": {"<p>Fish &amp; <strong>chips</strong></p>"}}
+	expect(t, b.requestFile(path, data, attachmentField, "moon.jpg", pic.Bytes()), 302, "/rooms/1")
+	m, err := chat.FindMessage(ctx, db, 1)
+	check(t, err)
+	thumb := b.request(path+"/1/preview", nil, nil)
+	expect(t, thumb, 200, "")
+	_, err = png.Decode(thumb.Body)
+	check(t, err)
+	display := b.request(path+"/1", nil, nil)
+	expect(t, display, 200, "")
+	type trace struct {
+		Text, Filename, Fallback        string
+		Bold, Preview, Indexed, Removed bool
+	}
+	var want trace
+	got := trace{Text: m.Body, Filename: m.Filename, Preview: m.HasPreview, Bold: strings.Contains(display.Body.String(), "<strong>chips</strong>")}
+	data.Set("_method", "PATCH")
+	data.Set("message[body]", "")
+	expect(t, b.request(path+"/1", data, nil), 302, path+"/1")
+	m, err = chat.FindMessage(ctx, db, 1)
+	check(t, err)
+	got.Fallback = m.PlainText()
+	got.Indexed = b.request(path+"?q=moon", nil, nil).Code == 200
+	expect(t, b.request(path+"/1", url.Values{"_method": {"DELETE"}}, nil), 302, "/rooms/1")
+	got.Removed = b.request(path+"/1/attachment", nil, nil).Code == 404
+	count, err := chat.MessageFiles.Count(ctx, db)
+	check(t, err)
+	if count != 0 {
+		t.Fatal("orphaned file")
+	}
+	raw, err := os.ReadFile("testdata/media.json")
+	check(t, err)
+	check(t, json.Unmarshal(raw, &want))
+	if got != want {
+		t.Fatalf("Go %+v, Rails %+v", got, want)
+	}
+}
+
+func TestFileAccess(t *testing.T) {
+	db := database(t)
+	admin, join := installed(t, db)
+	b := newBrowser(web.Routes(db))
+	expect(t, b.request(join, nil, nil), 200, "")
+	data := signup()
+	data.Set("user[email_address]", "bea@example.org")
+	expect(t, b.request(join, data, nil), 302, "/")
+	const path = "/rooms/1/messages"
+	const file = path + "/1/attachment"
+	const thumb = path + "/1/preview"
+	var pic bytes.Buffer
+	check(t, png.Encode(&pic, image.NewRGBA(image.Rect(0, 0, 20, 20))))
+	expect(t, admin.requestFile(path, url.Values{}, attachmentField, "photo.png", pic.Bytes()), 302, "/rooms/1")
+	expect(t, newBrowser(web.Routes(db)).request(file, nil, nil), 302, "/session/new")
+	expect(t, b.request(thumb, nil, nil), 200, "")
+	expect(t, b.request("/rooms/2/messages/1/attachment", nil, nil), 404, "")
+	res := b.request(file, nil, nil)
+	expect(t, res, 200, "")
+	if !bytes.Equal(res.Body.Bytes(), pic.Bytes()) || res.Header().Get("Content-Type") != "application/octet-stream" || !strings.HasPrefix(res.Header().Get("Content-Disposition"), "attachment;") {
+		t.Fatal("download mismatch")
+	}
+	edit := url.Values{"_method": {"PATCH"}, "room[name]": {"Secret"}, "user_ids[]": {"1"}}
+	expect(t, admin.request("/rooms/closeds/1", edit, nil), 302, "/rooms/1")
+	for _, endpoint := range []string{file, thumb} {
+		expect(t, b.request(endpoint, nil, nil), 404, "")
+	}
+	change := url.Values{"_method": {"PATCH"}, "message[format]": {"html"}, "message[body]": {`<a href="javascript:bad()">safe</a><script>bad()</script>`}}
+	expect(t, admin.requestFile(path+"/1", change, attachmentField, "broken.png", []byte("broken")), 302, path+"/1")
+	expect(t, admin.request(thumb, nil, nil), 404, "")
+	if admin.request(file, nil, nil).Body.String() != "broken" {
+		t.Fatal("broken image discarded")
+	}
+	form := admin.request(path+"/1/edit", nil, nil)
+	expect(t, form, 200, "")
+	if strings.Contains(form.Body.String(), "bad()") {
+		t.Fatal("unsafe edit markup")
+	}
+	change.Set("message[remove_attachment]", "1")
+	expect(t, admin.request(path+"/1", change, nil), 302, path+"/1")
+	expect(t, admin.request(file, nil, nil), 404, "")
+}
+
+func TestFileLimitAndRollback(t *testing.T) {
+	db := database(t)
+	ctx := t.Context()
+	admin, _ := installed(t, db)
+	const path = "/rooms/1/messages"
+	blob := make([]byte, chat.MaxFileSize+1)
+	expect(t, admin.requestFile(path, url.Values{}, attachmentField, "big.bin", blob), 422, "")
+	expect(t, admin.requestFile(path, url.Values{}, attachmentField, "limit.bin", blob[:chat.MaxFileSize]), 302, "/rooms/1")
+	_, err := db.Exec(ctx, "ALTER TABLE message_files ADD CONSTRAINT fail_file CHECK (false) NOT VALID")
+	check(t, err)
+	u := chat.User{ID: 1}
+	post := chat.Post{Body: "revised", File: &chat.Upload{Filename: "other", Data: []byte("other")}}
+	if err := u.ReviseMessage(ctx, db, 1, 1, post); err == nil {
+		t.Fatal("expected replacement failure")
+	}
+	if _, err := u.Post(ctx, db, 1, post); err == nil {
+		t.Fatal("expected create failure")
+	}
+	room, err := chat.FindRoom(ctx, db, 1)
+	check(t, err)
+	m, err := chat.FindMessage(ctx, db, 1)
+	check(t, err)
+	if room.MessagesCount != 1 || m.Filename != "limit.bin" || m.Body != "" {
+		t.Fatal("partial write")
+	}
+}
+
+func TestIdenticalAttachmentDoesNotRewriteFile(t *testing.T) {
+	ctx, db := t.Context(), database(t)
+	installed(t, db)
+	u := chat.User{ID: 1}
+	post := chat.Post{File: &chat.Upload{Filename: "note.txt", Data: []byte("first")}}
+	m, err := u.Post(ctx, db, 1, post)
+	check(t, err)
+	revision := func() string {
+		var xid string
+		check(t, db.QueryRow(ctx, "SELECT xmin::text FROM message_files WHERE message_id=$1", m.ID).Scan(&xid))
+		return xid
+	}
+	original := revision()
+	post.File.Filename = "renamed.txt"
+	check(t, u.ReviseMessage(ctx, db, 1, m.ID, post))
+	if revision() != original {
+		t.Fatal("unchanged bytes rewritten")
+	}
+	file, err := u.Attachment(ctx, db, 1, m.ID, false)
+	check(t, err)
+	if file.Filename != "renamed.txt" || string(file.Data) != "first" {
+		t.Fatal(file)
+	}
+	post.File.Data = []byte("second")
+	check(t, u.ReviseMessage(ctx, db, 1, m.ID, post))
+	if revision() == original {
+		t.Fatal("changed bytes skipped")
+	}
+}

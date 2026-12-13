@@ -1,0 +1,137 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"grail/recordgen"
+	"grail/schema"
+	"grail/schema/sqlite"
+)
+
+func inspect(ctx context.Context, raw, namespace string) ([]schema.Table, error) {
+	conn, err := pgx.Connect(ctx, raw)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close(context.Background())
+	return schema.Inspect(ctx, conn, namespace)
+}
+
+func printSchema(ctx context.Context, raw, namespace string) error {
+	tables, err := inspect(ctx, raw, namespace)
+	if err != nil {
+		return err
+	}
+	return outputSchema(tables)
+}
+
+func outputSchema(tables []schema.Table) error {
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	enc.SetEscapeHTML(false)
+	return enc.Encode(tables)
+}
+
+func records(ctx context.Context, raw string, check bool) error {
+	tables, err := inspect(ctx, raw, "public")
+	if err != nil {
+		return err
+	}
+	return generateRecords(recordgen.PostgreSQL, tables, check)
+}
+
+func sqliteRecords(ctx context.Context, path, op string, check bool) error {
+	tables, err := sqlite.InspectFile(ctx, path)
+	if err != nil {
+		return err
+	}
+	if op == "db:inspect" {
+		return outputSchema(tables)
+	}
+	return generateRecords(recordgen.SQLite, tables, check)
+}
+
+func generateRecords(engine recordgen.Target, tables []schema.Table, check bool) error {
+	cfg, err := readPackages()
+	if err != nil {
+		return err
+	}
+	groups := make([][]schema.Table, len(cfg.Records))
+	for _, table := range tables {
+		// SQLite shares main with application tables. Keep framework storage
+		// visible to inspection and allow explicit opt-in via grail.json.
+		if _, explicit := cfg.owners[table.Name]; engine == recordgen.SQLite && !explicit {
+			switch table.Name {
+			case "grail_cache_entries", "grail_cache_counters", "grail_cable_messages", "grail_cable_topics":
+				continue
+			}
+		}
+		i, err := cfg.owner(table.Name)
+		if err != nil {
+			return err
+		}
+		groups[i] = append(groups[i], table)
+	}
+	// Validate every destination and render every package before replacing any files.
+	pending := make([][]byte, len(groups))
+	for i, target := range cfg.Records {
+		data, err := engine.Source(target.Package, groups[i], target.Through...)
+		if err != nil {
+			return fmt.Errorf("%s: %w", target.Output, err)
+		}
+		old, err := os.ReadFile(target.Output)
+		if bytes.Equal(old, data) {
+			continue
+		}
+		if err == nil && !strings.HasPrefix(string(old), recordgen.Header) {
+			return fmt.Errorf("refusing to overwrite %s", target.Output)
+		}
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		if check {
+			return fmt.Errorf("%s is missing or stale; run grail db:generate", target.Output)
+		}
+		pending[i] = data
+	}
+	for i, data := range pending {
+		if data == nil {
+			continue
+		}
+		path := cfg.Records[i].Output
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			return err
+		}
+		if err := writeSource(path, data); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func writeSource(path string, data []byte) error {
+	f, err := os.CreateTemp(filepath.Dir(path), ".grail-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Chmod(0644); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
+}

@@ -1,0 +1,166 @@
+// Package finder selects records before preloading so inverse pointers refer
+// to their final positions and rejected candidates never issue preload queries.
+package finder
+
+import (
+	"context"
+	"errors"
+	"math"
+	"slices"
+
+	"grail/arel"
+	"grail/record/internal/assoc"
+	"grail/record/internal/batch"
+)
+
+// Ordered respects explicit ordering, including expressions and joined fields.
+func Ordered[T any](q arel.Select[T], schema *batch.Schema[T]) arel.Select[T] {
+	if q.Ordered() || schema == nil {
+		return q
+	}
+	key := schema.Primary()
+	var orders []arel.Order[T]
+	for j := range key.Columns {
+		orders = append(orders, batch.KeyExpr[T](key, j).Asc())
+	}
+	return q.DefaultOrder(orders...)
+}
+
+// Member applies identity after any operation that chooses a page or
+// a DISTINCT ON representative. Pushing the condition through those
+// operations could promote an excluded record into the result.
+func Member[T any](q arel.Select[T], schema *batch.Schema[T], row *T) (arel.Select[T], error) {
+	key := schema.Primary()
+	if len(key.Columns) == 0 {
+		return q, errors.New("record: membership requires a primary key")
+	}
+	direct, err := q.ReversiblePage()
+	if err != nil {
+		return q, err
+	}
+	if !direct && !q.IsNone() && !q.LimitZero() {
+		q = arel.Derived(q, "members")
+	}
+	values, err := schema.Identity(row)
+	if err != nil {
+		return q, err
+	}
+	for i, v := range values {
+		q = q.Where(batch.KeyExpr[T](key, i).Eq(v))
+	}
+	return q, nil
+}
+
+var ErrTooManyRows = errors.New("record: expected exactly one row, found multiple")
+
+func Pointer[T any](rows []T, err, noRows error) (*T, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, noRows
+	}
+	return &rows[0], nil
+}
+
+func Value[T any](row *T, err error) (T, error) {
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	return *row, nil
+}
+
+type Request struct {
+	Index, Count int
+	FromEnd      bool
+	Sole         bool
+}
+
+// At treats -1 as the last record, -2 as the penultimate record, and so on.
+func At(index int) Request {
+	if index < 0 {
+		return Request{Index: -(index + 1), Count: 1, FromEnd: true}
+	}
+	return Request{Index: index, Count: 1}
+}
+
+// Fetch closes the adapter's cursor before issuing any preload queries.
+func Fetch[T, D any](ctx context.Context, db D, q arel.Select[T], schema *batch.Schema[T], loading assoc.Loading[T, D], req Request, scan func(arel.Select[T], func(T)) error) ([]T, error) {
+	if !req.Sole {
+		q = Ordered(q, schema)
+	}
+	rows, err := Read(q, req, scan)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) > 0 {
+		if err := loading.Populate(ctx, db, rows); err != nil {
+			return nil, err
+		}
+	}
+	return rows, nil
+}
+
+// Read streams the existing page when reversing it would change membership.
+// Retain at most the requested suffix and never preallocate from an input size.
+func Read[T any](q arel.Select[T], req Request, scan func(arel.Select[T], func(T)) error) ([]T, error) {
+	if req.Count < 0 || req.Index < 0 || req.Index > math.MaxInt-req.Count {
+		return nil, errors.New("record: invalid finder bounds")
+	}
+	rows := []T{}
+	if q.IsNone() || req.Count == 0 {
+		return rows, nil
+	}
+	if req.FromEnd && !q.Ordered() {
+		return nil, errors.New("record: last requires an order or primary key")
+	}
+	reversible, err := q.ReversiblePage()
+	if err != nil {
+		return nil, err
+	}
+	reverse := req.FromEnd && reversible
+	stream := req.FromEnd && !reverse
+	if reverse {
+		q, err = q.ReverseOrder()
+		if err != nil {
+			return nil, err
+		}
+	}
+	if !stream {
+		q, err = q.Slice(req.Index, req.Count)
+		if err != nil {
+			return nil, err
+		}
+	}
+	width := req.Index + req.Count
+	next := 0
+	err = scan(q, func(row T) {
+		if stream && len(rows) == width {
+			rows[next] = row
+			next = (next + 1) % width
+		} else {
+			rows = append(rows, row)
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	if req.Sole && len(rows) > 1 {
+		return nil, ErrTooManyRows
+	}
+	if reverse {
+		slices.Reverse(rows)
+	}
+	if stream {
+		if next != 0 {
+			slices.Reverse(rows[:next])
+			slices.Reverse(rows[next:])
+			slices.Reverse(rows)
+		}
+		end := max(0, len(rows)-req.Index)
+		clear(rows[end:])
+		rows = rows[:end]
+	}
+	return rows, nil
+}

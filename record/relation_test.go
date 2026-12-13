@@ -1,0 +1,81 @@
+package record_test
+
+import (
+	"reflect"
+	"testing"
+
+	"grail/arel"
+	"grail/record"
+)
+
+func TestQueryBranches(t *testing.T) {
+	type post struct{}
+	title := record.Column[post, string]("post\"title")
+	visible := record.Column[post, bool]("visible")
+	base := record.Function[post]("blog", "published", record.Arg("pg_catalog", "int8", int64(3))).
+		Where(visible.Eq(true), title.IsNotNull(), visible.IsNotNull())
+	input := "O'Brien"
+	first := base.Where(title.Eq(input)).Order(title.Desc()).Limit(4).Offset(2)
+	_ = base.Where(title.Eq("different"))
+	sql, args := first.SQL()
+	const want = `SELECT * FROM "blog"."published"($1::"pg_catalog"."int8") WHERE "published"."visible" = $2 AND "published"."post""title" IS NOT NULL AND "published"."visible" IS NOT NULL AND "published"."post""title" = $3 ORDER BY "published"."post""title" DESC LIMIT $4 OFFSET $5`
+	if sql != want || !reflect.DeepEqual(args, []any{int64(3), true, input, 4, 2}) {
+		t.Fatalf("query %s %#v", sql, args)
+	}
+	args[0] = false
+	_, original := base.SQL()
+	if !reflect.DeepEqual(original, []any{int64(3), true}) {
+		t.Fatalf("modified original query: %v", original)
+	}
+}
+
+func TestStoreRequiresCompleteKey(t *testing.T) {
+	type member struct{}
+	store := record.NewStore[member]("public", "members", []string{"team", "id"}, []string{"name"}, nil)
+	name := record.Column[member, string]("name")
+	if _, err := store.Update(t.Context(), nil, []any{3}, name.Set("Ada")); err == nil {
+		t.Fatal("accepted a partial key for update")
+	}
+	if _, err := store.Destroy(t.Context(), nil, 3); err == nil {
+		t.Fatal("accepted a partial key for delete")
+	}
+}
+
+func TestCardinalityWithoutDatabase(t *testing.T) {
+	ctx := t.Context()
+	page := record.From[struct{}]("", "items").Limit(0)
+	if empty, err := page.Empty(ctx, nil); err != nil || !empty {
+		t.Fatal(empty, err)
+	}
+	if one, err := page.One(ctx, nil); err != nil || one {
+		t.Fatal(one, err)
+	}
+	if many, err := page.Many(ctx, nil); err != nil || many {
+		t.Fatal(many, err)
+	}
+	// A zero limit can skip execution, but must still report compiler errors.
+	bad := page.Where(arel.SQLiteTextColumn[struct{}]("name").Glob("A*"))
+	if empty, err := bad.Empty(ctx, nil); err == nil || empty {
+		t.Fatal(empty, err)
+	}
+	if one, err := bad.One(ctx, nil); err == nil || one {
+		t.Fatal(one, err)
+	}
+	if many, err := bad.Many(ctx, nil); err == nil || many {
+		t.Fatal(many, err)
+	}
+}
+
+func TestMembershipRequiresCompleteKey(t *testing.T) {
+	type item struct{ ID int }
+	q := record.From[item]("", "items")
+	partial := &record.BatchSchema[item]{
+		Keys:    []record.BatchKey{{Primary: true, Columns: []string{"id", "tenant"}}},
+		Columns: map[string]func(*item) any{"id": func(v *item) any { return v.ID }},
+	}
+	for _, scope := range []record.Relation[item]{q, q.WithBatchSchema(partial), q.WithBatchSchema(partial).Limit(0), q.WithBatchSchema(partial).Offset(-1)} {
+		if ok, err := scope.Contains(t.Context(), nil, item{ID: 1}); err == nil || ok {
+			t.Fatal(ok, err)
+		}
+	}
+}

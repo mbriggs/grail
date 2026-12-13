@@ -1,0 +1,107 @@
+package signed
+
+import (
+	"encoding/base64"
+	"strings"
+	"time"
+
+	"grail/internal/keyring"
+)
+
+var ErrEncryptionKey = keyring.ErrKeys
+
+// Encryptor protects JSON with Rails MessageEncryptor's AES-256-GCM format.
+type Encryptor[T any] struct {
+	purpose string
+	keys    keyring.Ring
+}
+
+// NewEncryptor accepts distinct 32-byte keys, oldest to newest.
+func NewEncryptor[T any](purpose string, keys ...[]byte) (*Encryptor[T], error) {
+	ring, err := keyring.New(keys...)
+	if err != nil {
+		return nil, err
+	}
+	return &Encryptor[T]{purpose: purpose, keys: ring}, nil
+}
+
+func (Encryptor[T]) String() string     { return "signed.Encryptor[redacted]" }
+func (e Encryptor[T]) GoString() string { return e.String() }
+
+// Encrypt uses padded Base64. A zero expiration gives the token no deadline.
+func (e *Encryptor[T]) Encrypt(value T, expiresAt time.Time) (string, error) {
+	return e.encrypt(value, expiresAt, base64.StdEncoding, false)
+}
+
+// EncryptURL uses unpadded URL-safe Base64.
+func (e *Encryptor[T]) EncryptURL(value T, expiresAt time.Time) (string, error) {
+	return e.encrypt(value, expiresAt, base64.RawURLEncoding, false)
+}
+
+// EncryptLegacy uses nested Base64 JSON metadata for Action Dispatch cookies.
+func (e *Encryptor[T]) EncryptLegacy(value T, expiresAt time.Time) (string, error) {
+	return e.encrypt(value, expiresAt, base64.StdEncoding, true)
+}
+
+const (
+	ivSize  = 12
+	tagSize = 16
+)
+
+func (e *Encryptor[T]) encrypt(value T, expiresAt time.Time, enc *base64.Encoding, legacy bool) (string, error) {
+	if e == nil || e.keys.Empty() {
+		return "", ErrEncryptionKey
+	}
+	data, err := marshal(value, e.purpose, expiresAt, legacy)
+	if err != nil {
+		return "", err
+	}
+	_, key := e.keys.Active()
+	// NewGCMWithRandomNonce prepends the IV. Rails puts it after the ciphertext.
+	sealed := key.Seal(nil, nil, data, nil)
+	end := len(sealed) - tagSize
+	return enc.EncodeToString(sealed[ivSize:end]) + "--" + enc.EncodeToString(sealed[:ivSize]) + "--" + enc.EncodeToString(sealed[end:]), nil
+}
+
+// Decrypt authenticates the complete message before parsing its metadata.
+func (e *Encryptor[T]) Decrypt(token string) (T, error) {
+	value, _, err := e.DecryptWithRotation(token)
+	return value, err
+}
+
+// DecryptWithRotation reports whether a valid message used a fallback key.
+func (e *Encryptor[T]) DecryptWithRotation(token string) (T, bool, error) {
+	var zero T
+	if e == nil || strings.ContainsAny(token, "\r\n") {
+		return zero, false, ErrInvalid
+	}
+	enc := base64.RawURLEncoding.Strict()
+	if strings.HasSuffix(token, "==") {
+		enc = base64.StdEncoding.Strict()
+	}
+	// URL-safe base64 can itself contain "--". Locate fixed-size fields from the right.
+	tag := len(token) - enc.EncodedLen(tagSize)
+	iv := tag - 2 - enc.EncodedLen(ivSize)
+	if iv <= 2 || token[iv-2:iv] != "--" || token[tag-2:tag] != "--" {
+		return zero, false, ErrInvalid
+	}
+	sealed, err := enc.DecodeString(token[iv : tag-2])
+	if err != nil || len(sealed) != ivSize {
+		return zero, false, ErrInvalid
+	}
+	sealed, err = enc.AppendDecode(sealed, []byte(token[:iv-2]))
+	if err != nil || len(sealed) == ivSize {
+		return zero, false, ErrInvalid
+	}
+	end := len(sealed)
+	sealed, err = enc.AppendDecode(sealed, []byte(token[tag:]))
+	if err != nil || len(sealed) != end+tagSize {
+		return zero, false, ErrInvalid
+	}
+	data, rotated, ok := e.keys.OpenAny(sealed)
+	if !ok {
+		return zero, false, ErrInvalid
+	}
+	value, err := unmarshal[T](data, e.purpose, time.Now())
+	return value, err == nil && rotated, err
+}

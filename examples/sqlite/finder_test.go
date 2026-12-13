@@ -1,0 +1,144 @@
+package sqlite
+
+import (
+	"database/sql"
+	"errors"
+	"slices"
+	"strconv"
+	"testing"
+
+	inv "grail/examples/sqlite/inventory"
+	"grail/record"
+)
+
+func TestWarehouseFinders(t *testing.T) {
+	ctx, db := catalog(t)
+	w := inv.Warehouses
+	if _, err := w.Preload(w.Placements).Sole(ctx, db); !errors.Is(err, record.ErrTooManyRows) || len(db.binds) != 1 {
+		t.Fatal(err, db.binds)
+	}
+	if _, err := w.Where(w.Region.Eq("gb")).Sole(ctx, db); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal(err)
+	}
+	first, err := w.First(ctx, db)
+	if err != nil || first.Region != "CA" || first.Code != "A" {
+		t.Fatal(first, err)
+	}
+	last, err := w.Preload(w.Placements).LastPtr(ctx, db)
+	if err != nil || last.Region != "US" || last.Code != "B" || len(last.Placements) != 1 || last.Placements[0].Warehouse != last {
+		t.Fatal(last, err)
+	}
+	only, err := w.Where(w.Region.Eq("us")).Sole(ctx, db)
+	if err != nil || only.Region != "US" {
+		t.Fatal(only, err)
+	}
+	tail, err := w.Offset(1).LastN(ctx, db, 3)
+	if err != nil || len(tail) != 2 || tail[0].Region != "CA" || tail[0].Code != "B" || tail[1].Region != "US" {
+		t.Fatal(tail, err)
+	}
+	penultimate, err := w.Nth(ctx, db, -2)
+	if err != nil || penultimate.Region != "CA" || penultimate.Code != "B" {
+		t.Fatal(penultimate, err)
+	}
+	p := inv.Products
+	// Explicit NULL placement must reverse with the direction.
+	q := p.Order(p.CategoryID.Asc().NullsLast(), p.ID.Desc())
+	rows, err := q.LastN(ctx, db, 2)
+	if err != nil || len(rows) != 2 || rows[0].ID != 1 || rows[1].ID != 3 {
+		t.Fatal(rows, err)
+	}
+	got, err := q.Take(ctx, db)
+	if err != nil || got.ID != 2 {
+		t.Fatal(got, err)
+	}
+	if _, err := p.Limit(0).Last(ctx, db); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal(err)
+	}
+	if _, err := p.Offset(1).Limit(1).Nth(ctx, db, 1); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal(err)
+	}
+}
+
+func TestWarehouseMembership(t *testing.T) {
+	ctx, db := catalog(t)
+	w := inv.Warehouses
+	page := w.As("stock").Order(w.Region.Asc(), w.Code.Asc()).Offset(1).Limit(1).Preload(w.Placements)
+	for _, tc := range []struct {
+		region, code string
+		want         bool
+	}{
+		{"ca", "B", true}, {"CA", "b", false}, {"CA", "A", false}, {"US", "B", false},
+	} {
+		candidate := inv.Warehouse{Region: tc.region, Code: tc.code}
+		if ok, err := page.Contains(ctx, db, candidate); err != nil || ok != tc.want {
+			t.Fatal(candidate, ok, err)
+		}
+	}
+	if ok, err := w.Limit(0).Contains(ctx, nil, inv.Warehouse{}); err != nil || ok {
+		t.Fatal(ok, err)
+	}
+}
+
+func TestFindManyWarehouses(t *testing.T) {
+	ctx, db := catalog(t)
+	w := inv.Warehouses
+	a, b, c := inv.WarehouseKey("us", "B"), inv.WarehouseKey("CA", "A"), inv.WarehouseKey("ca", "B")
+	rows, err := w.As("depots").Preload(w.Placements).FindMany(ctx, db, a, b, a, c)
+	if err != nil || len(rows) != 3 || rows[0].Region != "US" || rows[1].Code != "A" || rows[2].Code != "B" || len(rows[0].Placements) != 1 || rows[0].Placements[0].Warehouse != &rows[0] {
+		t.Fatal(rows, err)
+	}
+	if len(db.binds) != 2 || db.binds[0] != 6 {
+		t.Fatal(db.binds)
+	}
+	db.binds = nil
+	missing := inv.WarehouseKey("CA", "a")
+	if rows, err := w.Preload(w.Placements).FindMany(ctx, db, a, missing); !errors.Is(err, sql.ErrNoRows) || rows != nil || len(db.binds) != 1 {
+		t.Fatal(rows, err, db.binds)
+	}
+	rows, err = w.Order(w.Region.Asc(), w.Code.Asc()).Offset(1).Limit(1).FindMany(ctx, db, a, b, c)
+	if err != nil || len(rows) != 1 || rows[0].Region != "CA" || rows[0].Code != "B" {
+		t.Fatal(rows, err)
+	}
+	rows, err = w.Offset(1).Limit(1).FindMany(ctx, db, missing, b, c)
+	if err != nil || len(rows) != 1 || rows[0].Code != "A" {
+		t.Fatal(rows, err)
+	}
+	if rows, err := w.FindMany(ctx, nil); err != nil || rows == nil || len(rows) != 0 {
+		t.Fatal(rows, err)
+	}
+	if _, err := w.FindMany(ctx, nil, record.Key[inv.Warehouse]{}); err == nil {
+		t.Fatal("incomplete key")
+	}
+}
+
+func TestFindManyBatches(t *testing.T) {
+	ctx, db := catalog(t)
+	if _, err := db.ExecContext(ctx, `WITH RECURSIVE numbers(n) AS (
+ SELECT 1 UNION ALL SELECT n+1 FROM numbers WHERE n<451
+ ) INSERT INTO warehouses SELECT 'DE', CAST(n AS TEXT) FROM numbers`); err != nil {
+		t.Fatal(err)
+	}
+	var keys []record.Key[inv.Warehouse]
+	for i := 451; i > 0; i-- {
+		keys = append(keys, inv.WarehouseKey("de", strconv.Itoa(i)))
+	}
+	keys = append(keys, keys[0])
+	rows, err := inv.Warehouses.FindMany(ctx, db, keys...)
+	if err != nil || len(rows) != 451 || !slices.Equal(db.binds, []int{900, 2}) {
+		t.Fatal(len(rows), db.binds, err)
+	}
+	for i, row := range rows {
+		if row.Code != strconv.Itoa(451-i) {
+			t.Fatal(i, row)
+		}
+	}
+	db.binds = nil
+	rows, err = inv.Warehouses.Order(inv.Warehouses.Code.Asc()).Limit(1).FindMany(ctx, db, keys...)
+	if err != nil || len(rows) != 1 || rows[0].Code != "1" || len(db.binds) != 1 {
+		t.Fatal(rows, db.binds, err)
+	}
+	keys[450] = inv.WarehouseKey("de", "missing")
+	if rows, err = inv.Warehouses.Preload(inv.Warehouses.Placements).FindMany(ctx, db, keys...); !errors.Is(err, sql.ErrNoRows) || rows != nil {
+		t.Fatal(rows, err)
+	}
+}

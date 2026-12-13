@@ -1,0 +1,222 @@
+package sqlite
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	inv "grail/examples/sqlite/inventory"
+	"grail/record"
+	"grail/record/sqlite"
+)
+
+func TestAssignAisles(t *testing.T) {
+	ctx, db := catalog(t)
+	wh := inv.Warehouse{Region: "CA", Code: "A"}
+	aisles := map[int64]string{1: " 7 ", 3: "9"}
+	if err := AssignAisles(ctx, db.DB, wh, aisles); err != nil {
+		t.Fatal(err)
+	}
+	p := inv.Placements
+	check := func() {
+		rows, err := inv.Warehouses.Placements.For(wh).Order(p.ProductID.Asc()).All(ctx, db)
+		if err != nil || len(rows) != 3 || rows[0].ID != 1 || rows[0].Region != "ca" || rows[0].Aisle != "7" || rows[1].Aisle != "2" || rows[2].Aisle != "9" {
+			t.Fatal(rows, err)
+		}
+	}
+	check()
+	_, err := db.ExecContext(ctx, `WITH RECURSIVE ids(n) AS (VALUES(4) UNION ALL SELECT n+1 FROM ids WHERE n<225)
+ INSERT INTO products(id,name,inventory_count) SELECT n,'tea',0 FROM ids`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id := int64(1); id <= 226; id++ {
+		aisles[id] = "10"
+	}
+	if err := AssignAisles(ctx, db.DB, wh, aisles); err == nil {
+		t.Fatal("missing product in second page")
+	}
+	check()
+}
+
+func TestBulkSQLite(t *testing.T) {
+	ctx, db := catalog(t)
+	p := inv.Products
+	_, err := db.ExecContext(ctx, "ALTER TABLE products ADD COLUMN future TEXT; UPDATE products SET updated_at='2000-01-01 00:00:00' WHERE id=3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := record.UpsertOptions[inv.Product]{UpdateOnly: record.Targets[inv.Product]{p.CategoryID}}
+	write := func(category record.Assignment[inv.Product]) inv.Product {
+		input := []record.Row[inv.Product]{{p.ID.Set(3), p.Name.Set("changed"), p.InventoryCount.Set(7), category}}
+		out, err := inv.UpsertProducts(ctx, db, input, opts)
+		if err != nil || len(out) != 1 || out[0].Name != "Mug" || out[0].InventoryCount != 0 {
+			t.Fatal(out, err)
+		}
+		return out[0]
+	}
+	same := write(p.CategoryID.Null())
+	changed := write(p.CategoryID.Set(2))
+	if same.UpdatedAt.Year() != 2000 || !changed.UpdatedAt.After(same.UpdatedAt) || changed.CategoryID == nil || *changed.CategoryID != 2 || changed.LockVersion != 2 || !same.CreatedAt.Equal(changed.CreatedAt) {
+		t.Fatal(same, changed)
+	}
+	if len(db.binds) != 2 {
+		t.Fatal(db.binds)
+	}
+	if _, err := inv.DestroyProduct(ctx, db, 3, 0); !errors.Is(err, record.ErrStale) {
+		t.Fatal(err)
+	}
+	rows, err := inv.InsertProducts(ctx, db, []record.Row[inv.Product]{{p.ID.Set(3), p.Name.Set("conflict"), p.InventoryCount.Set(0)}, {p.InventoryCount.Set(8), p.ID.Set(4), p.Name.Set("New")}}, record.InsertOptions[inv.Product]{})
+	if err != nil || len(rows) != 1 || rows[0].ID != 4 || rows[0].CreatedAt.Before(time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)) {
+		t.Fatal(rows, err)
+	}
+	w := inv.Warehouses
+	whs, err := inv.UpsertWarehouses(ctx, db, []record.Row[inv.Warehouse]{{w.Region.Set("ca"), w.Code.Set("A")}, {w.Region.Set("MX"), w.Code.Set("A")}}, record.UpsertOptions[inv.Warehouse]{})
+	if err != nil || len(whs) != 1 || whs[0].Region != "MX" {
+		t.Fatal(whs, err)
+	}
+}
+
+func TestBulkProjection(t *testing.T) {
+	ctx, db := catalog(t)
+	p := inv.Products
+	input := []record.Row[inv.Product]{{p.ID.Set(3), p.Name.Set("changed"), p.InventoryCount.Set(4)}, {p.ID.Set(4), p.Name.Set("tea"), p.InventoryCount.Set(8)}}
+	ins, err := inv.BuildInsertProducts(input, record.InsertOptions[inv.Product]{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, err := sqlite.Scan(ctx, db, ins.Returning(p.ID), func(id *int64) []any { return []any{id} })
+	if err != nil || len(ids) != 1 || ids[0] != 4 {
+		t.Fatal(ids, err)
+	}
+	n, err := sqlite.Exec(ctx, db, ins)
+	if err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	up, err := inv.BuildUpsertProducts(input[:1], record.UpsertOptions[inv.Product]{UpdateOnly: record.Targets[inv.Product]{p.InventoryCount}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	type summary struct {
+		Name           string
+		Count, Version int64
+	}
+	out, err := sqlite.Scan(ctx, db, up.Returning(p.Name.Upper(), p.InventoryCount, p.LockVersion), func(r *summary) []any { return []any{&r.Name, &r.Count, &r.Version} })
+	if err != nil || len(out) != 1 || out[0] != (summary{"MUG", 4, 1}) {
+		t.Fatal(out, err)
+	}
+}
+
+func TestBulkProjectionRollback(t *testing.T) {
+	ctx, db := catalog(t)
+	p := inv.Products
+	stmt, err := inv.BuildInsertProducts([]record.Row[inv.Product]{{p.Name.Set("text"), p.InventoryCount.Set(1)}}, record.InsertOptions[inv.Product]{Strict: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqlite.Scan[int64](ctx, db, stmt.Returning(p.ID), nil); err == nil || len(db.binds) != 0 {
+		t.Fatal("missing destinations must fail before execution", err, db.binds)
+	}
+	scanned := false
+	_, err = sqlite.Transaction(ctx, db.DB, func(tx *sqlite.Tx) ([]int64, error) {
+		return sqlite.Scan(ctx, tx, stmt.Returning(p.Name), func(n *int64) []any {
+			scanned = true
+			return []any{n}
+		})
+	})
+	if err == nil || !scanned {
+		t.Fatal("expected decoding failure", err)
+	}
+	n, err := p.Count(ctx, db)
+	if err != nil || n != 3 {
+		t.Fatal(n, err)
+	}
+}
+
+func TestScopedPlacements(t *testing.T) {
+	ctx, db := catalog(t)
+	wh := inv.Warehouse{Region: "CA", Code: "A"}
+	w, p := inv.Warehouses, inv.Placements
+	scope := w.Placements.For(wh)
+	input := []record.Row[inv.Placement]{{p.ProductID.Set(3), p.WarehouseCode.Set("B"), p.Region.Set("US")}}
+	got, err := inv.InsertPlacements(ctx, db, input, record.InsertOptions[inv.Placement]{
+		CreateFrom: scope.Where(p.Aisle.Eq("6")), Strict: true,
+	})
+	if err != nil || len(got) != 1 || got[0].Region != "CA" || got[0].WarehouseCode != "A" || got[0].Aisle != "6" {
+		t.Fatal(got, err)
+	}
+	other := w.ProductsThroughPlacements.For(wh)
+	if _, err := inv.BuildInsertProducts([]record.Row[inv.Product]{{inv.Products.Name.Set("oops")}}, record.InsertOptions[inv.Product]{CreateFrom: other}); err == nil {
+		t.Fatal("through scope accepted")
+	}
+	missing := inv.Products.Category.For(inv.Product{})
+	if _, err := inv.BuildUpsertCategories([]record.Row[inv.Category]{{inv.Categories.Name.Set("oops")}}, record.UpsertOptions[inv.Category]{CreateFrom: missing}); err == nil {
+		t.Fatal("incomplete key accepted")
+	}
+}
+
+func TestConditionalStockUpsert(t *testing.T) {
+	ctx, db := catalog(t)
+	p := inv.Products
+	stamp := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+	input := []record.Row[inv.Product]{{p.ID.Set(1), p.Name.Set("ignored"), p.InventoryCount.Set(3)}}
+	opts := record.UpsertOptions[inv.Product]{
+		UpdateSet:   record.Row[inv.Product]{p.InventoryCount.SetExpr(p.InventoryCount.AddExpr(p.InventoryCount.Excluded())), p.UpdatedAt.Set(stamp)},
+		UpdateWhere: []record.Predicate[inv.Product]{p.LockVersion.Eq(0)},
+	}
+	rows, err := inv.UpsertProducts(ctx, db, input, opts)
+	if err != nil || len(rows) != 1 || rows[0].InventoryCount != 7 || rows[0].Name != "Green" || rows[0].LockVersion != 1 || !rows[0].UpdatedAt.Equal(stamp) {
+		t.Fatal(rows, err)
+	}
+	rows, err = inv.UpsertProducts(ctx, db, input, opts)
+	if err != nil || len(rows) != 0 {
+		t.Fatal(rows, err)
+	}
+	got, err := inv.FindProduct(ctx, db, 1)
+	if err != nil || got.LockVersion != 1 || got.InventoryCount != 7 {
+		t.Fatal(got, err)
+	}
+	opts.UpdateSet = nil
+	opts.UpdateOnly = record.Targets[inv.Product]{p.InventoryCount}
+	opts.UpdateWhere = []record.Predicate[inv.Product]{p.InventoryCount.Expr().IsDistinctFromExpr(p.InventoryCount.Excluded())}
+	rows, err = inv.UpsertProducts(ctx, db, input, opts)
+	if err != nil || len(rows) != 1 || rows[0].LockVersion != 2 || rows[0].InventoryCount != 3 || !rows[0].UpdatedAt.After(stamp) {
+		t.Fatal(rows, err)
+	}
+	rows, err = inv.UpsertProducts(ctx, db, input, opts)
+	if err != nil || len(rows) != 0 {
+		t.Fatal(rows, err)
+	}
+}
+
+func TestTouchCatalogBatch(t *testing.T) {
+	ctx, db := catalog(t)
+	p := inv.Products
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	stamp := time.Date(2020, 5, 1, 12, 0, 0, 0, time.FixedZone("catalog", 3600))
+	rows, err := inv.TouchProductWhere(ctx, tx, p.Where(p.ID.In(1, 3)), record.TouchOptions[inv.Product]{Time: &stamp})
+	if err != nil || len(rows) != 2 {
+		t.Fatal(rows, err)
+	}
+	for _, row := range rows {
+		if row.LockVersion != 1 || !row.UpdatedAt.Equal(stamp) {
+			t.Fatal(row)
+		}
+		if _, err := inv.UpdateProduct(ctx, tx, row.ID, 0, p.Name.Set("stale")); !errors.Is(err, record.ErrStale) {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rows {
+		saved, err := inv.FindProduct(ctx, db, row.ID)
+		if err != nil || saved.LockVersion != 0 || saved.UpdatedAt.Equal(stamp) {
+			t.Fatal(saved, err)
+		}
+	}
+}

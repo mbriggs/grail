@@ -1,0 +1,345 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+
+	"grail/migrate"
+)
+
+const usage = `grail new [--sqlite] [--module PATH] [--source CHECKOUT] DIRECTORY
+grail server [-b HOST] [-p PORT]
+grail generate migration [--sqlite] NAME [field:type[:index|uniq] ...]
+grail generate scaffold [--sqlite] NAME field[:string|text|integer] ...
+grail generate model [--sqlite] NAME [field:type ...]
+grail generate copy SCOPE SOURCE
+grail generate install [job] [cache] [cable]
+grail generate install --sqlite cache cable
+grail generate revert VERSION [VERSION ...]
+grail db:migrate [--version VERSION] [--scope SCOPE]
+grail db:migrate:up|db:migrate:down --version VERSION
+grail db:rollback|db:forward|db:migrate:redo [--step N]
+grail db:migrate:status|db:version|db:abort_if_pending_migrations
+grail db:create|db:drop|db:setup|db:prepare|db:reset|db:migrate:reset|db:seed
+grail db:schema:dump|db:schema:load
+grail db:generate [--sqlite FILE] [--check]
+grail db:inspect [--namespace public | --sqlite FILE]
+
+` + jobsUsage + `
+
+Use --sqlite FILE for migrations, status, prepare, setup, seed, snapshots and records.
+Otherwise set DATABASE_URL to a PostgreSQL URL. GRAIL_ENV defaults to development.
+Configure record packages in grail.json. The default is domain/records.gen.go.
+Use --dump=false to skip automatic development snapshots and Go generation.`
+
+func main() {
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	if err := run(ctx, os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func run(ctx context.Context, args []string) error {
+	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
+		fmt.Println(usage)
+		return nil
+	}
+	switch args[0] {
+	case "new":
+		return newApp(ctx, args[1:])
+	case "server", "s":
+		return server(ctx, args[1:])
+	}
+	sqliteDefault := os.Getenv("GRAIL_SQLITE_PATH")
+	dir := "db/migrate"
+	if args[0] == "generate" || args[0] == "g" {
+		if sqliteDefault != "" && len(args) > 1 && (len(args) < 3 || args[2] != "--sqlite") {
+			switch args[1] {
+			case "model", "migration", "scaffold", "install":
+				return generate(dir, append([]string{args[1], "--sqlite"}, args[2:]...))
+			}
+		}
+		return generate(dir, args[1:])
+	}
+	if strings.HasPrefix(args[0], "jobs:") {
+		if sqliteDefault != "" {
+			return errors.New("jobs require PostgreSQL")
+		}
+		return jobs(ctx, os.Getenv("DATABASE_URL"), args, os.Stdout)
+	}
+	return databaseCommand(ctx, args, sqliteDefault, dir)
+}
+
+type dbOptions struct {
+	r                                                 migrate.Runner
+	op, namespace, sqliteFile, paths, schema, version string
+	check, dump, quiet                                bool
+	steps                                             int
+	target                                            migrate.Version
+}
+
+func databaseCommand(ctx context.Context, args []string, sqliteDefault, dir string) error {
+	env := os.Getenv("GRAIL_ENV")
+	if env == "" {
+		env = "development"
+	}
+	r := migrate.Runner{URL: os.Getenv("DATABASE_URL"), Environment: env, Log: os.Stdout}
+
+	op := args[0]
+	opts := dbOptions{r: r, op: op, paths: dir, schema: "db/schema.sql", steps: 1, dump: env == "development"}
+	flags := flag.NewFlagSet(op, flag.ContinueOnError)
+
+	if op != "db:drop" && op != "db:create" && op != "db:reset" && op != "db:migrate:reset" {
+		flags.StringVar(&opts.sqliteFile, "sqlite", sqliteDefault, "use a SQLite database file")
+	} else if sqliteDefault != "" {
+		return fmt.Errorf("%s is unavailable for SQLite", op)
+	}
+	if op == "db:generate" {
+		flags.BoolVar(&opts.check, "check", false, "fail if generated records are stale")
+	}
+	if op == "db:inspect" {
+		flags.StringVar(&opts.namespace, "namespace", "public", "PostgreSQL schema")
+	}
+	if err := opts.registerFlags(flags); err != nil {
+		return err
+	}
+	if err := flags.Parse(args[1:]); err != nil {
+		return err
+	}
+	if flags.NArg() != 0 {
+		return fmt.Errorf("unexpected arguments: %s", strings.Join(flags.Args(), " "))
+	}
+	return opts.resolve(ctx, flags, sqliteDefault)
+}
+
+func (o *dbOptions) registerFlags(flags *flag.FlagSet) error {
+	op := o.op
+	var migrations, write, snapshot bool
+	switch op {
+	case "db:migrate", "db:migrate:up", "db:migrate:down", "db:migrate:redo", "db:rollback", "db:forward", "db:migrate:reset", "db:prepare", "db:setup", "db:reset":
+		migrations, write, snapshot = true, true, true
+	case "db:abort_if_pending_migrations", "db:check", "db:migrate:status", "db:version":
+		migrations = true
+	case "db:schema:load", "db:schema:dump":
+		snapshot = true
+	case "db:create", "db:drop", "db:generate", "db:inspect", "db:seed":
+	default:
+		return fmt.Errorf("unknown command %q\n%s", op, usage)
+	}
+	if migrations {
+		flags.StringVar(&o.r.Scope, "scope", "", "migration scope")
+		flags.StringVar(&o.paths, "path", o.paths, "migration directories separated by the OS path separator")
+	}
+	if snapshot {
+		flags.StringVar(&o.schema, "schema", o.schema, "schema snapshot")
+	}
+	if write || op == "db:schema:load" {
+		flags.BoolVar(&o.dump, "dump", o.dump, "refresh development files")
+	}
+	if write {
+		flags.BoolVar(&o.quiet, "quiet", false, "suppress progress")
+	}
+	switch op {
+	case "db:migrate", "db:migrate:up", "db:migrate:down", "db:migrate:redo":
+		flags.StringVar(&o.version, "version", "", "migration version or filename")
+	}
+	switch op {
+	case "db:rollback", "db:forward", "db:migrate:redo":
+		flags.IntVar(&o.steps, "step", 1, "number of migrations")
+	}
+	return nil
+}
+
+func (o dbOptions) resolve(ctx context.Context, flags *flag.FlagSet, sqliteDefault string) error {
+	op, sqliteFile, check := o.op, o.sqliteFile, o.check
+	r := &o.r
+	if flags.Lookup("sqlite") != nil {
+		fileSet, namespaceSet := sqliteDefault != "", false
+		flags.Visit(func(f *flag.Flag) {
+			switch f.Name {
+			case "sqlite":
+				fileSet = true
+			case "namespace":
+				namespaceSet = true
+			}
+		})
+		if fileSet {
+			if sqliteFile == "" || namespaceSet {
+				return errors.New("--sqlite requires a file and cannot be combined with --namespace")
+			}
+			r.SQLitePath, r.URL = sqliteFile, ""
+			if op == "db:inspect" || op == "db:generate" {
+				return sqliteRecords(ctx, sqliteFile, op, check)
+			}
+		}
+	}
+	if o.quiet {
+		r.Log = nil
+	}
+	for _, p := range filepath.SplitList(o.paths) {
+		if _, err := os.Stat(p); os.IsNotExist(err) && p == "db/migrate" {
+			continue
+		}
+		r.Sources = append(r.Sources, os.DirFS(p))
+	}
+	var v migrate.Version
+	var err error
+	if o.version != "" {
+		var hasStep bool
+		flags.Visit(func(f *flag.Flag) {
+			if f.Name == "step" {
+				hasStep = true
+			}
+		})
+		if hasStep {
+			return errors.New("specify either --version or --step")
+		}
+		v, err = migrate.ParseVersion(o.version)
+		if err != nil {
+			return err
+		}
+	}
+	if r.URL == "" && r.SQLitePath == "" {
+		return errors.New("DATABASE_URL is required")
+	}
+	o.target = v
+	return o.execute(ctx)
+}
+
+func (o dbOptions) execute(ctx context.Context) error {
+	r, op, schema, dump, check, namespace := o.r, o.op, o.schema, o.dump, o.check, o.namespace
+	var err error
+	switch op {
+	case "db:create", "db:drop":
+		return database(ctx, r, op)
+	case "db:migrate:reset":
+		if err := database(ctx, r, "db:reset"); err != nil {
+			return err
+		}
+		err = r.Migrate(ctx)
+	case "db:setup", "db:reset", "db:prepare":
+		if op == "db:reset" {
+			if err := database(ctx, r, op); err != nil {
+				return err
+			}
+		}
+		if r.SQLitePath != "" {
+			err = prepareSQLite(ctx, r, schema)
+		} else {
+			err = prepare(ctx, r, schema)
+		}
+	case "db:seed":
+		if r.SQLitePath != "" {
+			return seedSQLite(ctx, r)
+		}
+		return seed(ctx, r)
+	case "db:inspect":
+		return printSchema(ctx, r.URL, namespace)
+	case "db:generate":
+		return records(ctx, r.URL, check)
+	case "db:schema:dump":
+		return r.Dump(ctx, schema)
+	case "db:schema:load":
+		if err := r.Load(ctx, schema); err != nil {
+			return err
+		}
+		if dump {
+			return refreshRecords(ctx, r)
+		}
+		return nil
+	case "db:abort_if_pending_migrations", "db:check":
+		return r.Check(ctx)
+	case "db:migrate:status", "db:version":
+		return printStatus(ctx, r, op)
+	default:
+		err = o.migrate(ctx)
+	}
+	if err != nil || !dump {
+		return err
+	}
+	initialized, err := r.RefreshSnapshot(ctx, schema)
+	if err != nil {
+		return fmt.Errorf("database updated, snapshot failed: %w", err)
+	}
+	if !initialized {
+		return nil
+	}
+	if err := refreshRecords(ctx, r); err != nil {
+		return fmt.Errorf("database updated, record generation failed: %w", err)
+	}
+	return nil
+}
+
+func printStatus(ctx context.Context, r migrate.Runner, op string) error {
+	files, err := r.Status(ctx)
+	if err != nil {
+		return err
+	}
+	var current migrate.Version
+	for _, f := range files {
+		status := "down"
+		if f.Applied {
+			status = "up"
+			current = f.Version
+		}
+		if f.Path == "" {
+			f.Path = "NO FILE"
+		}
+		if op == "db:migrate:status" {
+			fmt.Printf("%-4s %d %s\n", status, f.Version, f.Path)
+		}
+	}
+	if op == "db:version" {
+		fmt.Println(current)
+	}
+	return nil
+}
+
+func (o dbOptions) migrate(ctx context.Context) error {
+	r, op, version, steps, v := o.r, o.op, o.version, o.steps, o.target
+	switch op {
+	case "db:migrate":
+		if version == "" {
+			return r.Migrate(ctx)
+		} else {
+			return r.To(ctx, v)
+		}
+	case "db:migrate:up", "db:migrate:down":
+		if v == 0 {
+			return errors.New("a positive --version is required")
+		}
+		if op == "db:migrate:up" {
+			return r.Up(ctx, v)
+		} else {
+			return r.Down(ctx, v)
+		}
+	case "db:rollback":
+		return r.Rollback(ctx, steps)
+	case "db:forward":
+		return r.Forward(ctx, steps)
+	case "db:migrate:redo":
+		if version == "" {
+			return r.Redo(ctx, steps)
+		} else {
+			return r.RedoVersion(ctx, v)
+		}
+	default:
+		return fmt.Errorf("unknown command %q\n%s", op, usage)
+	}
+}
+
+func refreshRecords(ctx context.Context, r migrate.Runner) error {
+	if r.SQLitePath != "" {
+		return sqliteRecords(ctx, r.SQLitePath, "db:generate", false)
+	}
+	return records(ctx, r.URL, false)
+}

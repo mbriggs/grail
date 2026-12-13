@@ -1,0 +1,98 @@
+# Browser requests
+
+Wrap the browser routes before method dispatch. Mount public files separately so fetching a stylesheet leaves cookies and cache policy alone.
+
+```go
+root := http.NewServeMux()
+root.Handle("GET /assets/", assets)
+forms := web.FormProtection{SessionCookie: "session_token", MaxBytes: 6 << 20}
+root.Handle("/", forms.Handler(web.ReportErrors(browser)))
+handler, err := web.TrustProxies(root, os.Getenv("GRAIL_TRUSTED_PROXIES"))
+```
+
+Check the configuration error before serving requests. For an app without sessions, `web.Forms(browser)` uses a 64 KiB body limit. `web.FormsWithLimit` changes that limit. Both leave session binding disabled.
+
+## Request failures
+
+Wrap the mux directly with `web.ReportErrors` so [subscribers](../report/README.md)
+on the request context see the matched route pattern. Reports use source
+`application.action_dispatch` and omit concrete URLs and query strings.
+Without a subscriber, the fallback logger includes the route and error type.
+`web.Failure` returns a generic 500 and reports the error. Missing rows from
+pgx and database/sql return 404 without reporting.
+
+The middleware reports panics except `http.ErrAbortHandler` and rethrows
+the original value. The server retains control of connection handling and
+may log panic details independently.
+
+## Browser tokens
+
+On GET or HEAD the middleware sets an HttpOnly browser secret as needed and makes a newly masked token available through `web.Token(r)`. Render it in the hidden `authenticity_token` field or send it in `X-CSRF-Token` on an unsafe request. The shared `csrf` template takes a view with a `Token` field. Reload forms rendered before this change. Copying the cookie into a form no longer works.
+
+URL-encoded and multipart forms are parsed before dispatch. A POST can override its method with `_method=PUT`, `PATCH` or `DELETE`. JSON requests use the header and leave decoding to the handler. Check body read errors, including `*http.MaxBytesError` for streamed bodies. OPTIONS passes through. Independent webhooks can be mounted separately with their own authentication.
+
+Set `SessionCookie` to the unprefixed name of a unique opaque session cookie. The token depends on its current value. Call `web.ResetCSRF(w, r)` on login and logout, then redirect to a GET. Forms rendered against the previous session will return 403. This design uses Go's cross-origin protection and a masked authenticator derived from the browser secret and session value. It requires HTTPS in deployment. See [OWASP's CSRF guidance](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html).
+
+## Reverse proxies
+
+By default `web.RemoteIP` and `web.IsHTTPS` use the connection peer and TLS state. Set `GRAIL_TRUSTED_PROXIES` in the example apps or generated server to a comma-separated list of proxy CIDRs, for example `192.0.2.17/32,2001:db8::17/128`. Include only addresses controlled by the proxy operators. Preserve the public Host header.
+
+Each trusted proxy must append the connecting IP to `X-Forwarded-For`. The final proxy must overwrite `X-Forwarded-Proto` with one verified browser scheme, `http` or `https`. Grail walks addresses from the right until it reaches an untrusted address. Missing or malformed required headers from a trusted peer return 400. Other peers cannot supply forwarding metadata. See [MDN's trusted proxy guidance](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/X-Forwarded-For).
+
+Use `web.HostCookieName(r, name)` for reads and writes. On HTTPS it adds the `__Host-` prefix. Set Secure using `web.IsHTTPS(r)`, use Path=/ and omit Domain. Existing HTTPS users need to sign in again after the cookie name change. Restrict plain HTTP to local development and enforce HTTPS at the public edge.
+
+## Encrypted cookies
+
+Construct `web.NewEncryptedCookie[T]("notice", keys...)` once using [32-byte encryption keys](../signed/README.md#encrypted-messages), oldest first. Call `Set(w, r, value, expiresAt)` before sending headers. A zero expiration creates a browser session cookie without a server-enforced deadline. A nonzero deadline is also checked inside the encrypted value. Writes exceeding 4,096 bytes including attributes return ErrCookieOverflow.
+
+`Get(r)` returns http.ErrNoCookie for missing, expired or invalid values. `Delete(w, r)` expires the cookie. `Take(w, r)` reads and expires a presented cookie in the response. Concurrent requests can read the same cookie. Use server-side state for single-use actions. [Stockroom](../examples/store/web/products.go) checks the destination path before consuming a confirmation.
+
+Grail uses HttpOnly, SameSite=Lax and Path=/ with no Domain. HTTPS adds Secure and the __Host- prefix. The authenticated purpose includes the exact wire name. For Rails interoperability use the same derived encryption key, cookie name, JSON serialization, cookie metadata and AES-256-GCM. Grail never falls back to unscoped cookies or Marshal. Reading with an old key leaves the cookie unchanged. `value, rotated, err := cookie.GetWithRotation(r)` reports a successful fallback read. Call `Set` before writing headers if the cookie should be reissued with the current key. Supply the intended deadline from application state. A session cookie has no authenticated deadline.
+
+## Flash messages
+
+Use a flash to carry short presentation messages across a redirect. Create one store at startup with a positive lifetime and independent encryption keys. Load once per participating handler and commit before writing headers.
+
+```go
+notices, err := web.NewFlashStore[string]("messages", time.Minute, key)
+if err != nil {
+    return err
+}
+```
+
+After saving a record, send a notice with the redirect.
+
+```go
+flash := notices.Load(r)
+flash.Set("notice", "Saved "+product.Name+".")
+if err := notices.Commit(w, r, flash); err != nil {
+    web.Failure(w, r, err)
+    return
+}
+http.Redirect(w, r, path, http.StatusSeeOther)
+```
+
+At the destination, read the notice and commit again to remove it from the browser. Render text through html/template. Limit dynamic values so a long name cannot cause ErrCookieOverflow after the save.
+
+```go
+flash := notices.Load(r)
+page.Notice, _ = flash.Get("notice")
+if err := notices.Commit(w, r, flash); err != nil {
+    web.Failure(w, r, err)
+    return
+}
+```
+
+| Operation | Visible now | Included at the next commit |
+| --- | --- | --- |
+| Load an incoming message | Yes | No |
+| Set or Update | Yes | Yes |
+| Now or Discard | Yes | No |
+| Keep | Yes | Yes |
+| Delete or Clear | No | No |
+
+Keep and Discard take optional keys and apply to all messages when called with no keys. Replace clears existing messages and assigns a new set. All returns a shallow copy. New messages supersede earlier values under the same key. Commit renews the lifetime of any retained messages. Reading an empty flash or showing only a current-request alert with no incoming cookie sends no cookie.
+
+The [store](flash_store.go) encrypts the Rails JSON flash value in a dedicated cookie. It has no automatic link to a login session. Clear it at session boundaries if needed. Concurrent requests can see the same messages and the last cookie write wins. Keep permissions, credentials and single-use actions in server-side state. The older web.Flash map accepts user-editable codes for fixed presentation text.
+
+[Stockroom](../examples/store/web/products.go) uses a typed destination and message. Only a GET for that destination consumes the notice. To compare the lifecycle with Action Dispatch directly, set GRAIL_RAILS_ROOT to the absolute Rails checkout path and run `go test -count=1 ./web -run Flash`.

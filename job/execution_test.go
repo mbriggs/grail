@@ -1,0 +1,142 @@
+package job
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"grail/internal/testdb"
+)
+
+func check(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLeasedExecution(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	cfg := db.Config()
+	cfg.MaxConns = 1
+	cfg.MinConns = 0
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	worker, err := pgxpool.NewWithConfig(ctx, cfg)
+	check(t, err)
+	defer worker.Close()
+	q := Queue[string]("leases")
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, "ok") }))
+	worked, err := q.PerformOne(ctx, worker, func(ctx context.Context, id int64, v string) error {
+		if v != "ok" || id == 0 {
+			t.Fatal(v, id)
+		}
+		// The worker must release its only connection and commit the claim.
+		if err := worker.Ping(ctx); err != nil {
+			return err
+		}
+		if _, err := take(ctx, db, string(q), 0); !errors.Is(err, pgx.ErrNoRows) {
+			t.Fatalf("claim already held: %v", err)
+		}
+		return nil
+	})
+	check(t, err)
+	if !worked {
+		t.Fatal("no work")
+	}
+	if _, err := take(ctx, db, string(q), 0); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatal("acknowledged job visible", err)
+	}
+}
+
+func TestExpiredClaim(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx := t.Context()
+	q := Queue[string]("crash")
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, "recover") }))
+	first, err := take(ctx, db, string(q), 0)
+	check(t, err)
+	expire := func() {
+		_, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
+		check(t, err)
+	}
+	expire()
+	check(t, first.renew(ctx, db))
+	if _, err := take(ctx, db, string(q), 0); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatal("renewal failed", err)
+	}
+	expire()
+	next, err := take(ctx, db, string(q), 0)
+	check(t, err)
+	if first.id != next.id || next.attempt != 2 || first.token == next.token {
+		t.Fatal(first, next)
+	}
+	for _, err := range []error{first.apply(ctx, db, resolution{}), first.apply(ctx, db, resolution{action: park, cause: errors.New("late")}), first.renew(ctx, db)} {
+		if !errors.Is(err, ErrClaimLost) {
+			t.Fatal("stale worker", err)
+		}
+	}
+	check(t, next.apply(ctx, db, resolution{}))
+}
+
+func TestFailures(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx := t.Context()
+	q := Queue[string]("errors")
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, "bad") }))
+	var id int64
+	for i := 1; i <= maxAttempts; i++ {
+		worked, err := q.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, key int64, v string) error {
+			id = key
+			_, err := tx.Exec(ctx, "INSERT INTO grail_jobs.deliveries(job_id,recipient,subject,body) VALUES($1,'x','x','x')", id)
+			check(t, err)
+			panic("boom")
+		})
+		if !worked || err == nil || !strings.Contains(err.Error(), "boom") {
+			t.Fatal(worked, err)
+		}
+		var attempts int
+		var failed, delayed bool
+		var msg string
+		check(t, db.QueryRow(ctx, "SELECT attempts,failed_at IS NOT NULL,available_at>now(),last_error FROM grail_jobs.pending WHERE id=$1", id).Scan(&attempts, &failed, &delayed, &msg))
+		if attempts != i || failed != (i == maxAttempts) || !delayed || !strings.Contains(msg, "boom") {
+			t.Fatal(attempts, failed, delayed, msg)
+		}
+		_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
+		check(t, err)
+	}
+	if _, err := take(ctx, db, string(q), 0); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatal(err)
+	}
+	for _, want := range []bool{true, false} {
+		ok, err := q.Retry(ctx, db, id)
+		if err != nil || ok != want {
+			t.Fatal(ok, err)
+		}
+	}
+	worked, err := q.PerformOne(ctx, db, func(_ context.Context, key int64, v string) error {
+		if key != id || v != "bad" {
+			t.Fatal(key, v)
+		}
+		return nil
+	})
+	check(t, err)
+	if !worked {
+		t.Fatal("retry lost")
+	}
+	_, err = db.Exec(ctx, `INSERT INTO grail_jobs.pending(queue,payload) VALUES('errors','{}')`)
+	check(t, err)
+	worked, err = q.PerformOne(ctx, db, func(context.Context, int64, string) error { t.Fatal("invalid payload dispatched"); return nil })
+	if !worked || !errors.Is(err, ErrInvalidPayload) {
+		t.Fatal(worked, err)
+	}
+	var failed int
+	check(t, db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.pending WHERE failed_at IS NOT NULL AND attempts=1").Scan(&failed))
+	if failed != 1 {
+		t.Fatal(failed)
+	}
+}

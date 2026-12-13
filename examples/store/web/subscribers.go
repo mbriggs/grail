@@ -1,0 +1,68 @@
+package web
+
+import (
+	"errors"
+	"net/http"
+	"net/url"
+
+	"grail/examples/store/inventory"
+	"grail/model"
+	"grail/web"
+)
+
+func subscriptionForm(paths web.Paths, id int64, values url.Values) (web.Form[inventory.Subscriber], string) {
+	f := web.NewForm[inventory.Subscriber]("subscriber", web.Paths(paths.Show(id)+"/subscribers"), 0, values)
+	email := web.Email(&f, inventory.Subscribers.Email, "Email address", "")
+	return f, email
+}
+
+func (c Products) Subscribe(w http.ResponseWriter, r *http.Request) {
+	id, err := web.ID(r)
+	if err != nil {
+		web.Failure(w, r, err)
+		return
+	}
+	form, email := subscriptionForm(c.Paths, id, r.PostForm)
+	err = inventory.Subscribe(r.Context(), c.DB, id, email)
+	if err == nil {
+		c.redirect(w, r, c.Paths.Show(id), "You’ll get an email when this product is back in stock.")
+		return
+	}
+	if errors.Is(err, inventory.ErrStale) {
+		http.Redirect(w, r, c.Paths.Show(id), 303)
+		return
+	}
+	var invalid model.Errors[inventory.Subscriber]
+	if !errors.As(err, &invalid) {
+		web.Failure(w, r, err)
+		return
+	}
+	product, err := c.find(r)
+	if err != nil {
+		web.Failure(w, r, err)
+		return
+	}
+	p := c.page(r, "show")
+	form.Valid(invalid)
+	p.Product, p.Subscription = product, form
+	render(w, r, p, http.StatusUnprocessableEntity)
+}
+
+func (c Products) Unsubscribe(w http.ResponseWriter, r *http.Request) {
+	s, err := inventory.Subscribers.Where(inventory.Subscribers.Token.Eq(r.PathValue("token"))).First(r.Context(), c.DB)
+	if err != nil {
+		web.Failure(w, r, err)
+		return
+	}
+	if r.Method == http.MethodPost {
+		if _, err := inventory.DestroySubscriber(r.Context(), c.DB, s.ID); err != nil {
+			web.Failure(w, r, err)
+			return
+		}
+		http.Redirect(w, r, c.Paths.Show(s.ProductID), 303)
+		return
+	}
+	p := c.page(r, "unsubscribe")
+	p.Unsubscribe = r.URL.Path
+	render(w, r, p, 200)
+}

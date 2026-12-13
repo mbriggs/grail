@@ -1,0 +1,92 @@
+# Migration behavior against Rails
+
+Reference checkout at `../rails`, commit `72fd525d9c`, Active Record 8.2.0.alpha. Paths below are relative to `activerecord/lib/active_record` unless otherwise noted. This is a source review and a map of behavior. The Go tests exercise Grail against PostgreSQL and SQLite. They do not execute the Rails suite.
+
+## Design decisions
+
+A caller supplies a PostgreSQL URL or SQLite file and one or more filesystems. Runner owns discovery, ordering, locking, transaction boundaries and version writes. The CLI owns application paths, environment defaults, database administration, SQL generation and the decision to refresh development artifacts.
+
+The alternative was to adapt Tern's migrator by sorting timestamps and numbering the results. Inserting an older file would change the meaning of every subsequent ordinal. Tern's [file discovery and execution](https://github.com/jackc/tern/blob/master/migrate/migrate.go) require consecutive versions and record a single current sequence. Grail stores each applied version independently. This preserves the meaning of a version across branch merges. TestHistory exercises files 1 and 3 followed by 2. TestSnapshot repeats the case after a dump and restore.
+
+A second alternative was to retain an operation recorder. Stored SQL makes the generated operation and its inverse reviewable and independent of future generator defaults. A Go DSL would need versioned semantics for changes like Rails' historical integer to bigint primary key switch. Grail generates both directions for common cases. Authors provide down SQL for custom changes.
+
+## Coverage by source
+
+| Rails source | Grail behavior and differences |
+| --- | --- |
+| migration.rb 1–179, 636–815 | Duplicate names and versions, malformed names, timestamp upper bound, pending filenames, unknown targets, lock contention and environment mismatch are errors. Runner.Check and db:check expose pending state. No Rack file watcher, actionable web errors or automatic Rails test boot hooks. |
+| migration.rb 180–635, migration/compatibility.rb, compatibility_behavior.rb | Use PostgreSQL SQL for schema and data operations. SQL freezes choices made by the generator. No Ruby migration classes, historical adapter shims, or translation of existing .rb files. |
+| migration.rb 816–1106, migration/default_strategy.rb, execution_strategy.rb | SQL goes directly to pgx. A direction may contain multiple statements and functions. Log receives direction, file and duration. No dynamic adapter method dispatch, prefix rewriting or per-DSL-operation logging. |
+| migration/command_recorder.rb 1–397 | Create, add, remove and join generators emit inverse SQL. The revert generator combines explicit inverses in reverse order. Authors express renames, altered defaults, nullability, comments, extensions, schemas, enums, constraints and custom inverses in SQL. Empty down means irreversible. Nested command recording and automatic inversion of arbitrary SQL are absent. |
+| migration.rb 1107–1248 | Create uses UTC timestamp filenames. Copy adds provenance and a scope, skips previously imported names in that scope and reports other conflicts. Numeric input filenames are supported. Generation uses timestamps only. |
+| migration.rb 1249–1450 | Multiple recursive roots, scope selection, status with missing files, maximum version, pending checks, version targets, individual directions, forward and rollback. Step counts use actual pending or applied rows across gaps. Missing files block affected rollbacks. |
+| migration.rb 1451–1668, schema_migration.rb | Nonblocking database-local advisory lock before reading history. The runner resets role and session settings after each file while keeping its lock. Temporary objects can still survive within a run. The dedicated session closes on returns and errors. Each default transaction owns DDL and version insert/delete. Outside-transaction changes require explicit opt-out. Grail and Rails use different lock keys. Do not run them concurrently against the same database. |
+| internal_metadata.rb, migration/pending_migration_connection.rb | Environment stored separately from application data. CLI rejects mismatched writes and protects drop/reset. Per-operation connections replace temporary Rails pools. No schema hash cache, metadata opt-out CLI, or environment reassignment task. |
+| migration/default_schema_versions_formatter.rb, tasks/postgresql_database_tasks.rb | Schema-only pg_dump plus sorted version inserts. Owner, grants and application rows are excluded. Restore uses psql in one transaction with ON_ERROR_STOP, then records the target environment. No Ruby schema format. |
+| tasks/database_tasks.rb, railties/databases.rake | Prepare, migrate, status, version, redo, setup, seed, create, drop, reset and snapshot operations. MigrateAll locks and plans all databases before writing history. An empty migration plan leaves fresh databases and their pending snapshots untouched. Prepare explicitly initializes fresh databases even with zero files. CLI takes one URL per invocation. Rails config discovery, test schema lifecycle, fixtures, truncation, schema caches and per-database Rake namespaces are outside this implementation. |
+| ../rails/generators/active_record/migration | Common name inference, references, indexes, unique indexes, timestamps, identity keys and two-table joins. Explicit migration names supply the literal table name. Uncommon options, polymorphic keys, custom key types and data backfills require editing SQL. |
+
+## PostgreSQL boundaries
+
+- Use a dedicated database and the public schema for Grail records and history. Keep Grail and other migrators' version tables separate. The schema snapshot covers the database, including objects outside public.
+- An up or down body is sent as one PostgreSQL query. A transaction opt-out needs one top-level command per direction for operations such as CREATE INDEX CONCURRENTLY. Tern templates, renumbering and Go callbacks are outside the SQL file format.
+- Schema inspection supplies keys, indexes, checks, defaults and generation metadata. Record generation produces fields, enum types and connection setup for custom types. Discovery covers ordinary and partitioned parent tables, views, materialized views and functions returning sets of those row types. Unsupported types and name collisions stop generation. The application can still run migrations with --dump=false. Typed relations and explicit writes are available. The [association guide](AREL.md#association-behavior) covers direct, inverse and through loading. The [model package](model/model.go) validates ordinary fields and generated columns. [Record changes](record/changes.go) track proposed writes against loaded values.
+- Review generated down scripts. A removed column's original defaults, constraints and data cannot be inferred from its name. Record production data recovery separately.
+- Schema snapshots, record generation and seeding are separate from the migration transaction. Avoid simultaneous changes while refreshing development files. A failed initial seed can be retried with db:seed.
+
+## Verification map
+
+| Test | Failure it detects |
+| --- | --- |
+| TestHistory | Replaying applied migrations, losing older pending files, wrong direction, scope leaks and rollback through missing history |
+| TestAtomicity | Partial DDL, continued execution after a failure, irreversible rollback and concurrent index creation inside a transaction |
+| TestInterleavedPlan, TestMigrationIsolation | Skipped branch migrations, leaked search paths and premature initialization |
+| TestLock | Executing despite contention on the migration lock |
+| TestSnapshot | Lost functions, copied application data, lost version gaps or leaking the source environment |
+| TestDiscovery, TestRevert, FuzzVersion, FuzzReadScript | Invalid discovery or copying, duplicate files and version parsing failures |
+| TestMultipleDatabases | A later migration committing before a failure in another database |
+| TestEmptySQLCannotChangeHistory | Recording a comment as an executed migration or rollback |
+| TestStore | Generated SQL and Go compilation, stale fields, unsafe resets, failed restores and snapshot churn |
+
+## SQLite
+
+Use a dedicated SQLite file and a directory of SQLite SQL migrations. The embedded driver handles both migrations and catalog inspection. Each command targets one database. An explicit `--sqlite FILE` selects SQLite even when DATABASE_URL is set. The flag takes a filesystem path, not a URI. Keep the migration directory, snapshot and generated files separate from any PostgreSQL application.
+
+From a new application directory, try the following commands.
+
+```sh
+grail g model --sqlite Product name:string:uniq stock:integer
+grail db:prepare --sqlite inventory.db
+grail g migration --sqlite AddPhotoToProducts photo:binary
+grail db:migrate --sqlite inventory.db
+grail db:migrate:status --sqlite inventory.db
+grail db:rollback --sqlite inventory.db --step 1
+grail db:forward --sqlite inventory.db
+grail db:generate --sqlite inventory.db --check
+```
+
+The migration and model generators use `--sqlite` before the name to select SQL syntax. SQL remains editable. The PostgreSQL scaffold generator has no SQLite target. Migration filenames, scopes, separators, version targets, redo, pending checks and missing-file handling share Grail's planner. Use `--dump=false` to skip the automatic development snapshot and record generation. SQLite supports prepare, setup, seed, migrate, up, down, forward, rollback, redo, check, version, status and schema dump/load. File creation happens on migration or preparation. Administrative create, drop and reset commands and coordinated MigrateAll remain PostgreSQL-only.
+
+For embedded migrations, register `_ "modernc.org/sqlite"` in the executable and use `migrate.Runner{SQLitePath: path, Sources: []fs.FS{files}, Environment: "development"}`. The [example](examples/sqlite/products.go) uses an embedded filesystem. The root module retains Go 1.25 support. The SQLite example pins a newer driver in its Go 1.26 module.
+
+### Transactions and rebuilds
+
+Each direction of each migration runs on a fresh connection with foreign keys enabled. BEGIN IMMEDIATE takes the writer lock before the runner compares the complete version set to its plan. A competing writer or a changed history returns an error matching migrate.ErrLocked. Retry the operation after the other writer finishes. DDL, data and the recorded version commit together. Earlier successful versions survive failure. The runner owns transaction control. Use trusted SQL and omit BEGIN, COMMIT and ROLLBACK.
+
+For a change requiring a table rebuild, put the following marker before the first SQL statement in each direction that rebuilds a table. Blank lines and comments may precede it, including the provenance comment added by `migrate.Copy`. Revert a rebuild on its own so unrelated SQL keeps foreign keys enabled. Write the inverse below the usual migration separator. Preserve the data, indexes, triggers, constraints and table options your application needs.
+
+```sql
+---- grail: sqlite-rebuild ----
+CREATE TABLE replacement (id INTEGER PRIMARY KEY, name TEXT NOT NULL) STRICT;
+INSERT INTO replacement (id, name) SELECT id, name FROM products;
+DROP TABLE products;
+ALTER TABLE replacement RENAME TO products;
+```
+
+The runner disables foreign-key enforcement on that connection before starting the transaction so dropping the original table cannot cascade into its children. A database-wide foreign_key_check must pass before commit. This follows the transaction and referential-integrity boundaries in Rails' `connection_adapters/sqlite3_adapter.rb` and `sqlite3/database_statements.rb`. The SQL author controls the replacement table and data copy.
+
+For VACUUM or another operation that must run outside a transaction, use `---- tern: disable-tx ----` in that direction. Grail requests exclusive file locking and records the version afterward. A crash can leave a completed operation without its version. Check the file before retrying. The rebuild and disable-tx directives are mutually exclusive.
+
+### SQLite snapshots
+
+`db:schema:dump` writes original table, index, view and trigger definitions plus the exact migration versions. Application data and the source environment are excluded. A virtual table owns its shadow tables. Restoring requires its SQLite module. `db:schema:load` requires an empty file and runs a foreign-key check before commit. Fresh `db:prepare` loads an available snapshot, runs pending migrations, initializes metadata and runs optional db/seeds.sql. An existing initialized file only receives pending migrations.

@@ -1,0 +1,657 @@
+# PostgreSQL queries with Arel
+
+Run `grail db:generate` after migrating. The examples use the generated names from the [store example](README.md#typed-queries) inside the domain package. Import `grail/arel` for SQL and `grail/record` for pgx execution. Pass a connection, pool or transaction as db.
+
+## Choose the result shape
+
+- Keep a relation for full records. Use All, First or Count.
+- Use `record.Pluck(ctx, db, Posts.ID.SelectFrom(Posts))` for a slice of IDs.
+- Start with `Posts.Query()` to change the select list. Use `record.Scan[R]` and match column names to fields or db tags. Use pointers for nullable results, including unmatched outer joins and aggregates over empty input. Pluck needs a value it can decode into the expression type. Use PluckNull for a slice of pointers when a result can be NULL. This includes CASE without ELSE, Lag and Lead at partition boundaries and most aggregates over empty input.
+- Use `record.Exec` for writes without returned rows. It returns a pgx command tag with RowsAffected.
+
+Calling SQL on a select or Build on a mutation returns SQL and bound arguments without touching a database. Build also returns a validation error. Builders can branch safely. Treat slices, maps and pointers passed as values as read-only until execution completes.
+
+## Picking and plucking values
+
+Use `Pick` for one result and `Pluck` for all results. The PostgreSQL functions live in `grail/record` and the SQLite functions in `grail/record/sqlite`. Both replace the select list, skip preloads and preserve filters, ordering, distinctness, locks where supported, and pagination. Specify the order when it matters. Pick caps the query at one row and preserves an existing zero limit.
+
+```go
+recent := Posts.Order(Posts.CreatedAt.Desc(), Posts.ID.Desc())
+title, err := record.Pick(ctx, db, Posts.Title.SelectFrom(recent))
+ids, err := record.Pluck(ctx, db, Posts.ID.SelectFrom(recent.Limit(10)))
+```
+
+Use `PickNull` for a nullable column or an aggregate like `Max` that can return SQL NULL. A matching row with a NULL value returns a nil pointer and no error. An empty result returns `pgx.ErrNoRows` or `sql.ErrNoRows`. `PluckNull` keeps a nil entry for each NULL in the result.
+
+For several expressions, give each one a destination field. This also works for a composite key. The compiler checks the source table, result struct and field types. The database determines whether an expression can be NULL. Use `IntoNull` with a pointer field in that case.
+
+```go
+type Byline struct {
+    Title string
+    PersonID *int64
+}
+bylines := arel.SelectInto(recent,
+    arel.Into(Posts.Title, func(b *Byline) *string { return &b.Title }),
+    arel.IntoNull(Posts.PersonID, func(b *Byline) **int64 { return &b.PersonID }),
+)
+latest, err := record.Pick(ctx, db, bylines)
+all, err := record.Pluck(ctx, db, bylines)
+```
+
+The [SQLite inventory tests](examples/sqlite/projection_test.go) combine expressions and nullable foreign keys. [Campfire](examples/campfire/chat/message.go) picks a timestamp to locate a message page without fetching the body.
+
+## Finding records
+
+PostgreSQL and SQLite relations support the same positional methods. Use an explicit order with a unique final key when ties matter.
+
+```go
+page := Posts.Order(Posts.CreatedAt.Asc(), Posts.ID.Asc()).Offset(10).Limit(5)
+first, err := page.First(ctx, db)
+second, err := page.Nth(ctx, db, 1)
+penultimate, err := page.Nth(ctx, db, -2)
+lastTwo, err := page.LastN(ctx, db, 2)
+```
+
+- Take keeps the query's existing order. First, FirstN and Nth default to ascending primary key order when generated key metadata is available. Last, LastN and negative Nth require an order or such a key. Explicit ordering replaces the fallback entirely. For PostgreSQL DISTINCT ON, supply the order yourself so it starts with the grouping expressions.
+- Nth counts from zero. Negative indexes count from the end, so -1 selects the last row. FirstN and LastN return up to the requested count in the original order. A zero count returns an empty slice without querying. Negative counts are errors.
+- Use `Posts.Where(...).Sole(ctx, db)` to require exactly one matching row. It reads up to two rows and returns `record.ErrTooManyRows` for multiple matches. The check respects existing Limit and Offset. Leave pagination off to check the entire match set. Use a database constraint for a uniqueness invariant across concurrent writes.
+- An empty single-row result returns `pgx.ErrNoRows` or `sql.ErrNoRows`. Use TakePtr, FirstPtr, LastPtr, NthPtr or SolePtr to keep [inverse associations](#association-behavior) attached to the same address.
+- Unpaginated tail queries reverse each sort direction and explicit NULL placement in SQL. When Limit, Offset or DISTINCT ON could change membership, Grail scans the original page and retains only the requested suffix. This can read many rows, including for an offset without a limit. Locks apply to rows selected by the database. Preloads run only for the final rows.
+
+See the [Stockroom query tests](examples/store/finder_test.go) and [SQLite warehouse tests](examples/sqlite/finder_test.go).
+
+### Empty scopes
+
+Use `None()` when a branch has no matching rows and the caller still needs a typed relation. [Campfire](examples/campfire/chat/search.go) shares ordering, pagination and preloads between blank and nonblank searches.
+
+```go
+matches := Messages.None()
+if term != "" {
+    matches = u.reachableMessages().Where(Messages.SearchDocument.PlainSearch("simple", term))
+}
+rows, err := matches.Order(Messages.ID.Desc()).Limit(100).Preload(Messages.Creator).All(ctx, db)
+```
+
+Applying another limit can replace `Limit(0)`. A `None()` scope stays empty across later limits and filters. Its SQL includes a false predicate so joins and subqueries work even when the outer statement executes. Calling `None()` on an association clears that edge during preloading, including any previously loaded values.
+
+On PostgreSQL and SQLite, relation reads, typed projections, batch iteration, `UpdateAll` and `DeleteAll` on this scope require no database calls. `All` returns an empty slice. Single-row finders return the driver's no-row error. `Pluck` returns no rows for ordinary fields and grouped results. Use the [calculation helpers](#calculations) for scalar results. Count and sum yield zero, while average and extrema yield nil. Low-level `Scan` and direct SQL still execute the supplied statement. Creation APIs can insert records even when a scope has no matches.
+
+### Finding several records by key
+
+Use `FindMany` when a missing record should fail the lookup. Regenerate records to get a typed key constructor for each keyed table. The SQLite inventory example uses two key columns in primary key order.
+
+```go
+rows, err := inventory.Warehouses.Preload(inventory.Warehouses.Placements).FindMany(ctx, db,
+    inventory.WarehouseKey("US", "B"),
+    inventory.WarehouseKey("CA", "A"),
+)
+```
+
+- With no explicit ordering, Grail keeps the first occurrence of each input key and applies offset and limit to that list. Only keys on the page must exist. Results follow request order.
+- With an explicit order, the database sorts all matching rows and pages the sorted results. Grail checks that the page has the expected length. A missing key outside a full page can go unnoticed. Omit pagination to require every key.
+- Empty input returns an empty slice. If the page is short, the result is nil with `pgx.ErrNoRows` or `sql.ErrNoRows`. If a join returns multiple rows for one input position, the lookup returns `record.ErrTooManyRows`. Preloads run only after every batch succeeds.
+- Deduplication compares the supplied key components. Different spellings such as `CA` and `ca` remain separate requests even when a database collation matches both to the same row. To print multiple copies of an identical key, keep the original list as the [SQLite label sheet](examples/sqlite/sheet.go) does.
+
+Unordered lookups use up to 8,192 PostgreSQL or 900 SQLite key parameters per statement. Explicit order and PostgreSQL `DISTINCT ON` require one statement under the database's parameter limit. Use a suitable transaction for a consistent snapshot across batches and preloads. A keyed relation can return an empty result without querying when its page has zero length, including a single key with `Limit(0)`.
+
+### Excluding records
+
+Use `Excluding(user)` to remove records by primary key. For example, Campfire loads the other room participants with `Rooms.UsersThroughMemberships.Excluding(user)`. Changes to non-key fields do not affect matching. Calling `Excluding()` leaves the scope unchanged.
+
+Use `ExcludingQuery` to exclude the keys of a typed relation. Campfire trims one user's history inside a transaction after locking the user.
+
+```go
+history := Users.Searches.For(user)
+recent := history.Order(Searches.UpdatedAt.Desc(), Searches.ID.Desc()).Limit(10)
+_, err := history.ExcludingQuery(recent).DeleteAll(ctx, tx)
+```
+
+Rails reads the IDs when constructing the exclusion. Grail evaluates the subquery with the outer statement, preserving ordering, limits and offsets before selecting the key columns. An empty subquery excludes nothing. Keep the ownership filter on the outer write even when the inner query already filters by owner. Both forms support composite keys and require primary key metadata for nonempty exclusions.
+
+### Checking membership
+
+`Contains` asks whether a record's primary key occurs in the current result. It runs a single `EXISTS` query and skips preloads. A zero limit needs no database call. The compiler checks the record type.
+
+```go
+page := inventory.Products.Order(inventory.Products.ID.Asc()).Offset(10).Limit(5)
+onPage, err := page.Contains(ctx, db, product)
+```
+
+Grail compares every primary key component using the database's equality rules, including the SQLite index collation. Only the key fields matter. A zero ID is a real candidate. Grail has no implicit saved state and checks the supplied key against the rows visible to this database handle.
+
+On an ordinary scope, the predicate joins the existing filters. With pagination or PostgreSQL `DISTINCT ON`, Grail checks the key outside the selected page. This keeps the candidate from changing which rows qualify. Give pages a deterministic order. Use a transaction with the appropriate isolation level when a subsequent read must see the same snapshot.
+
+The relation needs generated primary key metadata. PostgreSQL functions returning `SETOF` a keyed table inherit the result model’s key readers. Membership checks rows returned by the function. Cursor batching still requires a base table.
+
+Keyless views, unique indexes without a primary key, and incomplete key readers return an error. SQLite date, time and boolean fields can lose their original database representation when decoded. For keys containing these fields, query by the stored representation explicitly. PostgreSQL equality supports additional key types such as arrays independently of cursor ordering.
+
+### Checking how many rows match
+
+Use `Exists` for any match and `Empty` for no matches. `One` checks for exactly one row and `Many` checks for at least two. Each returns `(bool, error)` and respects the current page. With `Limit(0)` all four skip the database. These checks never preload associations. Use `Sole` when you also need the matching record.
+
+```go
+more, err := Posts.Order(Posts.ID.Asc()).Offset(20).Many(ctx, db)
+```
+
+Here `more` means at least two rows remain after skipping twenty. For a single check that distinguishes zero, one and many, use `record.Pick(ctx, db, arel.LimitedCount(scope, 2))` or its SQLite equivalent. The count wraps the original select and caps its limit. It counts groups for a grouped projection and includes a distinct NULL in the result of `SELECT DISTINCT`. Sorting or grouping can still require the database to examine the full input.
+
+## Ordering by a list of values
+
+`InOrderOf` filters to the listed values and appends a sort key after any existing order. Missing values are ignored. Repeated values take their earliest rank. An empty list produces an [empty scope](#empty-scopes). Use [FindMany](#finding-several-records-by-key) when every requested key on the page must exist.
+
+```go
+p := inventory.Products
+priority := arel.Values(p.Name, "Green").ThenGroup("Black", "Mug")
+rows, err := p.InOrderOf(priority).Order(p.ID.Asc()).All(ctx, db)
+```
+
+Here Green comes first. Black and Mug share the next rank, so ID breaks their tie. Use `Then(a, b)` for two separate ranks. Use `ThenNull()` to place SQL NULL at a particular rank, or `ThenNull(a, b)` to give NULL, a and b the same rank. For example, `arel.Values(p.CategoryID).ThenNull().Then(2)` selects uncategorized items first and items in category 2 second.
+
+Append `KeepOthers()` to place unlisted rows last. With an empty list this leaves the query unchanged. [Campfire](examples/campfire/chat/room.go) prefers the last visited room and falls back to the oldest accessible room in one query.
+
+```go
+preferred := arel.Values(Rooms.ID, last).KeepOthers()
+room, err := user.AccessibleRooms().InOrderOf(preferred).
+    Order(Rooms.CreatedAt.Asc(), Rooms.ID.Asc()).First(ctx, db)
+```
+
+The list accepts a typed column or expression, including `arel.Ref` for a join. It binds each supplied value once and shares the parameter between the filter and the SQL CASE. Supply values in the column's Go type, including generated enum constants. The database handles comparison and collation. A PostgreSQL array is one value. Use `ThenGroup` to give several arrays the same priority. PostgreSQL can reject a value outside the enum domain during execution. For PostgreSQL `SELECT DISTINCT`, apply the ordering outside an `arel.Derived` query if the CASE is absent from the select list.
+
+Use `InOrderOf` on a direct or through association for target values. `InOrderOfThrough` ranks by the middle table. [SQLite inventory tests](examples/sqlite/value_order_test.go) exercise both paths and show how a filtered inverse affects preloading.
+
+## Calculations
+
+Pass a scalar calculation to `record.Pick` on PostgreSQL or `sqlite.Pick` on SQLite. These examples use Stockroom's generated products.
+
+```go
+p := inventory.Products
+inStock := p.Where(p.InventoryCount.Gt(0))
+total, err := record.Pick(ctx, db, arel.Sum(inStock, p.InventoryCount))
+mean, err := record.Pick(ctx, db, arel.Average(inStock, p.InventoryCount))
+lowest, err := record.Pick(ctx, db, arel.Minimum(inStock, p.InventoryCount))
+names, err := record.Pick(ctx, db, arel.CountOf(inStock.Distinct(), p.Name))
+```
+
+| Calculation | Empty or all-NULL input | Pagination |
+| --- | --- | --- |
+| `scope.Count(ctx, db)` | Counts every row, including rows with NULLs | Counts the page. An explicit zero limit skips the database call. |
+| `arel.CountOf(scope, value)` | Zero | Selects the page first, then counts its non-NULL values. |
+| `arel.Sum(scope, number)` | Zero | Applies limit and offset to the single aggregate row. |
+| `arel.Minimum`, `arel.Maximum`, `arel.Average` | Nil pointer | Applies limit and offset to the single aggregate row. |
+
+`Distinct()` applies to the input values of a sum, average or column count. For a paginated distinct count, use an order compatible with the selected value. PostgreSQL requires ordered expressions in the distinct select list.
+
+To sum just the latest ten rows, make the page a derived source. This also makes the input explicit for a PostgreSQL row lock or `DISTINCT ON`.
+
+```go
+page := arel.Derived(p.Order(p.ID.Desc()).Limit(10), "latest")
+total, err := record.Pick(ctx, db, arel.Sum(page, p.InventoryCount))
+```
+
+For a grouped report, select the group keys alongside aggregate expressions with `arel.SelectInto`. Use `SumDistinct()` and `AvgDistinct()` to deduplicate inputs within each group. Expression methods retain SQL NULL semantics. Use `IntoNull` or `Coalesce` when a group may contain only NULLs. See the [live Rails comparison](record/calculation_rails_test.go) for ordered, paginated groups.
+
+[Stockroom](examples/store/calculation_test.go) gets an int64 sum and a *pgtype.Numeric average for a PostgreSQL integer. [SQLite inventory](examples/sqlite/calculation_test.go) gets an int64 sum and a *float64 average for INTEGER. SQLite Pick and Pluck decode common date and timestamp text formats when an expression loses the declared column type. Zone-free timestamps use UTC. SQLite itself compares the stored values, so use a consistent storage format and time zone for chronological ordering.
+
+## Expressions and reports
+
+```go
+band := arel.Case(Posts.Published.Eq(true), "published").Else("draft")
+total := arel.Count[Post]()
+q := Posts.Query().Project(band.As("status"), total.As("total")).
+    GroupBy(band).Order(total.Desc())
+type Summary struct {
+    Status string
+    Total  int64
+}
+rows, err := record.Scan[Summary](ctx, db, q)
+```
+
+Reuse the same expression for grouping and ordering. The compiler assigns each parameter a slot on first use and reuses that slot when the same expression occurs again. Two independently constructed expressions can bind equal values while requiring different PostgreSQL types.
+
+Use `arel.Case(condition, value).End()` to omit ELSE. Bind casts strings to text and time.Time to timestamptz. For types with no unambiguous built-in mapping, supply the SQL type with `arel.BindAs[Post]("pg_catalog", "uuid", value)`. This also works for numeric and application enums.
+
+Use `Posts.Title.Coalesce(arel.Bind[Post]("untitled"))` for a fallback. Numeric fields support arithmetic and generated Sum and Avg result types. For example, SUM(integer) yields int64 and AVG(integer) yields pgtype.Numeric. Add Filter before Over to count matching rows within a window.
+
+```go
+w := arel.PartitionBy[Post](Posts.PersonID).
+    Order(Posts.CreatedAt.Asc(), Posts.ID.Asc()).Running()
+published := total.Filter(Posts.Published.Eq(true)).Over(w)
+timeline := Posts.Query().Project(Posts.ID, published.As("published_so_far"))
+```
+
+Running includes rows through the current row. Entire includes the whole partition. Omitting both uses PostgreSQL's default frame. Rank, DenseRank, RowNumber, Lag and Lead also support Over. For subtotals, pass Rollup, Cube or GroupingSets to GroupBy. A Dimension groups several columns, and an empty Dimension represents the grand total.
+
+## Joining and nesting
+
+```go
+authors := People.As("a")
+email := arel.Ref[Post]("a", People.Email)
+joined := Posts.Query().Join(arel.On(Posts.PersonID, authors, People.ID).Left()).
+    Project(Posts.ID, email.As("email"))
+type Byline struct {
+    ID    int64
+    Email *string
+}
+bylines, err := record.Scan[Byline](ctx, db, joined)
+```
+
+Ref preserves the field's value type in another row scope. The caller supplies the alias. Append And for composite conditions, use JoinOn for arbitrary predicates or Cross for a Cartesian product. JoinOn without predicates emits ON TRUE. Lateral lets the right query reference the left row.
+
+```go
+outer := People.As("author")
+posts := Posts.Where(Posts.PersonID.Expr().EqExpr(arel.Ref[Post]("author", People.ID)))
+contributors, err := outer.Where(arel.Exists[Person](posts)).All(ctx, db)
+```
+
+Use Scalar with a single-column projection returning at most one row. Derived gives a query an alias in FROM. With takes Named queries. Use WithRecursive with Recursive for a seed and UNION ALL step. Reference the CTE with `arel.From[Post]("", "cte_name")`. Union, Intersect, Except and their All variants wrap their operands so subsequent clauses apply to the combined result.
+
+## Association behavior
+
+Grail follows the separate-query approach of Active Record's `preload`. A join can multiply parent rows before LIMIT. Preload finishes the parent query first and uses the collected rows for each requested association. Use Join explicitly when matching children should affect which parents qualify.
+
+| Foreign key declaration | Generated fields |
+| --- | --- |
+| `posts.person_id REFERENCES people(id)` | `Post.Person *Person` and `Person.Posts []Post` |
+| `profiles.person_id UNIQUE REFERENCES people(id)` | `Profile.Person *Person` and `Person.Profile *Profile` |
+| Additional `posts.editor_id REFERENCES people(id)` | `Post.Editor *Person` and `Person.PostsByEditor []Post` |
+
+The generator pairs the declared foreign key columns in order, including composite references and references to alternate unique keys. Both tables must be in the generated set. A reverse association is singular when the foreign key contains all columns of a primary key or a valid unconditional unique index. The generator uses catalog column names, excluding INCLUDE columns and expression keys. A partial unique index leaves the reverse association plural. Names that collide with columns or relation methods receive an Association suffix.
+
+- Singular fields are nil when unloaded, missing or excluded by a scope. Collections start nil and become non-nil after loading, even when empty. Generated association fields are excluded from pgx scans, SQLite scan destinations and default JSON output. Records containing slices cannot serve as Go map keys. Use their primary keys instead.
+- Repeated keys share a result, including identical composite keys and slices. The database compares each distinct input tuple with the destination columns. Treat loaded associations as shared data. A missing key part skips the row. An entirely empty batch skips the query. Each batch holds up to 8,192 key values for PostgreSQL or 900 for SQLite. A two-column key allows 4,096 or 450 tuples respectively. Both adapters join VALUES tuples and return their positions with the target rows. PostgreSQL casts each key component to its catalog type. SQLite uses numbered parameters and an explicit projection matching the generated scanner.
+- Preloads run sequentially through the supplied connection, pool or transaction. Nested loads start after the current rows close. Preloading an existing slice replaces requested fields in place. An error may leave earlier associations populated.
+- Each explicitly requested path loads its own records. Include nested paths on the same association in one Preload call. The loader fills singular direct inverses. It has no lazy queries, polymorphic inference or cascading model writes. Nest direct associations when you need the intermediate records too.
+
+The local Rails references are `../rails/activerecord/lib/active_record/associations/preloader/association.rb` for grouping and attachment and `../rails/activerecord/test/cases/associations/eager_test.rb` for missing references, duplicate owners, ordering and large batches. Grail checks these behaviors against PostgreSQL in `recordgen/TestAssociations` using [generated model calls](recordgen/testdata/association_test.go). The [SQLite inventory tests](examples/sqlite/associations_test.go) exercise batch boundaries, statement counts, collated composite keys and nested inverses. TestThroughTypeErrors checks both generators for cross-model preload errors and forbidden writes.
+
+### Inverse identity
+
+The generator pairs the two ends of each foreign key after resolving field names. Loading People.Posts fills Post.Person. Loading People.PostsByEditor fills Post.Editor. A one-to-one reference works in both directions. Loading a single author from one post cannot establish that author's complete collection. Through paths have no automatic inverse.
+
+Inverse pointers refer to the first owner for each shared key in that load, including when a join duplicates the owner. Nested loads point into the final slices. Use FirstPtr and ForPtr to retain a specific root address. First returns a value copy and For takes a value copy. Copying, reordering or growing a loaded slice can detach pointers from the elements you see. Keep the original graph in place when identity matters. Retaining one child may keep the parent slice alive. There is no cross-query identity cache.
+
+An explicitly requested unfiltered singular inverse can reuse the parent and continue any deeper preloads. A Where filter on that inverse takes precedence and queries the database. Generated JSON tags exclude associations, including cycles.
+
+The Rails reference is `../rails/activerecord/lib/active_record/associations/preloader/association.rb` around set_inverse, `belongs_to_association.rb` around invertible_for?, and `../rails/activerecord/test/cases/associations/inverse_associations_test.rb`. TestInverse checks object identity, scoped loads and bind counts in the generated package.
+
+## Through associations
+
+Direct foreign keys generate associations automatically. Declare each two-step collection in its record package in `grail.json` and run `grail db:generate`. For example, a package entry can look like this.
+
+```json
+{
+  "package": "league",
+  "output": "league/records.gen.go",
+  "through": [
+    {"owner": "people", "via": "Memberships", "source": "Team"}
+  ]
+}
+```
+
+Use the SQL owner table name and the generated Go names of two direct associations. The first step follows a reverse foreign key. At least one step must be plural. The example generates TeamsThroughMemberships. The opposite direction needs a separate declaration. The Go API accepts the same declarations as variadic `recordgen.Through` arguments to `recordgen.PostgreSQL.Source` and `recordgen.SQLite.Source`.
+
+```go
+teams := People.TeamsThroughMemberships
+active := teams.WhereThrough(Memberships.Active.Eq(true)).
+    Where(Teams.ID.Gt(10)).Order(Teams.ID.Asc())
+
+// Keep owners with no matches. Their loaded slice is empty.
+people, err := People.Preload(active).Order(People.ID.Asc()).All(ctx, db)
+
+// Select owners with a matching team. A join alone leaves the slice unloaded.
+members, err := People.Join(active.Join("active_teams")).Distinct().All(ctx, db)
+
+// Query one owner's targets using normal relation methods.
+count, err := active.For(person).Count(ctx, db)
+```
+
+Preload joins the intermediate table inside the target query, leaving the parent query's ordering and pagination intact. One parent page and one path take two statements within the key batch limit. Preload on the path schedules nested loads on its targets. Every matching intermediate row contributes a result. Distinct removes duplicate targets per owner. A shared team still appears for each of its owners.
+
+OrderThrough orders by intermediate fields. Order and OrderThrough append in call order. SQL DISTINCT requires order expressions in the select list, so use ordinary target columns for ordering with Distinct. Use different aliases when joining multiple paths. Grail uses `_grail_link` internally and projects synthetic owner keys named `_grail_owner_0`, `_grail_owner_1` and so on for explicit joins. Avoid conflicting target column names.
+
+### Link writes
+
+To enable CreateLink and DeleteLinks, add `"writable": true` to the path and regenerate. The middle table needs two disjoint writable foreign keys with a primary key or valid unconditional unique index covering exactly their union. An index with extra key columns, a predicate or an expression cannot establish that guarantee. Only the original unscoped path exposes the methods. Pass a transaction to compose them with other changes.
+
+```go
+link, err := People.TeamsThroughMemberships.CreateLink(
+    ctx, tx, person, team, Memberships.Active.Set(true),
+)
+```
+
+CreateLink returns the inserted membership. The generated store supplies its usual timestamp and column checks. The database enforces uniqueness. A missing nullable key component or a conflicting assignment fails before insertion.
+
+```go
+removed, err := People.TeamsThroughMemberships.DeleteLinks(ctx, tx, person, team)
+```
+
+DeleteLinks returns zero or one affected row. If a dropped key allows duplicate matches, PostgreSQL raises a cardinality violation. SQLite checks the matching count in the DELETE statement and returns zero affected rows for an ambiguous or missing pair. Neither adapter deletes duplicate matches. Use primary-key writes for domain entities such as posts and messages. Reload in-memory slices after a write.
+
+### Rails reference and coverage
+
+The comparison uses the checkout at `../rails`, commit `72fd525d9c`. In `activerecord/lib/active_record/associations`, see `preloader/through_association.rb` for per-owner assembly, `through_association.rb` for mutability and scope rules, and `has_many_through_association.rb` for join-row insertion and deletion.
+
+| Rails cases under `activerecord/test/cases/associations` | Grail coverage |
+| --- | --- |
+| `has_many_through_associations_test.rb` lines 188, 197, 1448 and 1518 | TestThrough checks repeated owners, target ordering, empty collections and intermediate ordering |
+| Lines 1029, 1050, 1239 and 1334 | TestThrough checks alternate composite keys, self joins, separate filters and distinct joins |
+| Lines 235 and 531 | TestLinkWrites covers a unique endpoint pair, a composite endpoint and an ambiguous delete after dropping uniqueness. TestCompositeJoinKey verifies uniqueness, savepoint rollback and reverse deletion on a join record with a composite primary key |
+| `nested_through_associations_test.rb` and `eager_test.rb` | TestThrough checks nested target preloads, a singular intermediate and duplicate links |
+| ThroughAssociation mutability checks | TestThroughTypeErrors rejects collection-source writes, scoped deletes and mismatched predicate or owner types |
+
+Run `go test -count=1 ./recordgen -run 'TestAssociations|TestThroughTypeErrors'` with GRAIL_TEST_URL set. The [generated model tests](recordgen/testdata/association_test.go) execute against PostgreSQL. The upstream Ruby suites are reference material.
+
+Grail generates two-step collections. For longer paths use nested Preload. Rails also supports explicitly declared arbitrary chains, polymorphic source types, STI, callback-driven writes, collection replacement, dependent strategies, cached targets and disabling joins. Those behaviors remain outside this implementation.
+
+## Writing rows
+
+Generated store methods enforce writable fields, complete primary keys and timestamp policy. Direct mutations give the caller control of those decisions. In both cases Arel compiles the statement.
+
+```go
+publish := arel.Update[Post]("public", "posts").
+    Set(Posts.Published.Set(true)).
+    Where(Posts.PersonID.Eq(authorID), Posts.Published.Eq(false))
+tag, err := record.Exec(ctx, db, publish)
+```
+
+Use `record.Scan[Post](ctx, db, publish.Returning())` instead to collect affected records. Returning accepts a projection. Update and Delete require a predicate or an explicit AllRows. This checks that a predicate exists. A predicate such as an empty NotIn can still match every row.
+
+```go
+insert := arel.Insert[Post]("public", "posts").
+    Values(Posts.ID.Set(firstID), Posts.Title.Set("First"), Posts.PersonID.Set(authorID)).
+    Values(Posts.ID.Set(nextID), Posts.Title.Set("Next"), Posts.PersonID.Set(authorID)).
+    OnConflict(Posts.ID).
+    Set(Posts.Title.SetExpr(Posts.Title.Excluded()))
+```
+
+This example assumes explicit IDs are allowed and omitted columns have defaults or allow NULL. Supply any required timestamps. Rows accepts a batch of assignment slices in matching column order. FromSelect accepts a select and destination columns. Use `arel.InsertFrom(mutation, relation, columns...)` to pass a generated relation directly. OnConflict alone emits DO NOTHING. Adding Set requires a conflict target and enables an optional update predicate. Use From with a Named query for UPDATE FROM or DELETE USING.
+
+## PostgreSQL features and boundaries
+
+- Use DistinctOn with matching leading order terms and a deterministic tie breaker. Use ForUpdate, ForNoKeyUpdate, ForShare or ForKeyShare with SkipLocked or NoWait. Hold the transaction open while acting on locked rows.
+- JSONB supports containment, key checks, Path and TextAt. Arrays support element membership, containment and overlap. Ranges support element and range containment, overlap, adjacency and bounds. Search accepts a text search configuration and web search query on text or tsvector. Text.Search binds its configuration, so generic plans may miss a fixed-configuration expression index. For predictable index use, index a generated tsvector column and call its Search method.
+- Call and CallIn quote function identifiers. For syntax the builder lacks, `arel.Raw[Post, bool]([]string{"length(title) > ", ""}, minLength)` interleaves trusted SQL fragments with bound values. A mismatched fragment count panics. Keep user input in values. Raw SQL owns its own column qualification.
+- Go checks row scopes and value types on typed operations. PostgreSQL checks aliases, function signatures, operator support, grouping rules and compatible projection shapes. The caller specifies custom expression results and scan structs. Generating stored function wrappers remains optional.
+- The builder targets PostgreSQL and pgx. It omits adapter visitors, configurable placeholder formats, SQL prefix and suffix injection, runner caches and the full range of SQL window frame specifications.
+
+## Behavior map
+
+The reference cases come from [Rails Arel tests](https://github.com/rails/rails/tree/72fd525d9c/activerecord/test/cases/arel) and Squirrel's [select](https://github.com/Masterminds/squirrel/blob/master/select_test.go), [expression](https://github.com/Masterminds/squirrel/blob/master/expr_test.go), [insert](https://github.com/Masterminds/squirrel/blob/master/insert_test.go), [update](https://github.com/Masterminds/squirrel/blob/master/update_test.go) and [delete](https://github.com/Masterminds/squirrel/blob/master/delete_test.go) tests. These are local behavioral checks. The upstream suites run in their respective projects.
+
+| Reference behavior | Grail checks |
+| --- | --- |
+| Arel predicates and select manager, Squirrel empty lists and nested dollar placeholders | TestJoin, TestNestedQuery, TestQueryBranches |
+| Arel CASE and SQL literals, Squirrel expressions | TestExpressions, TestReusableExpressions |
+| Arel joins, EXISTS, set operations, PostgreSQL lateral, Squirrel FromSelect | TestRelationalQueries |
+| PostgreSQL visitor DISTINCT ON, CUBE, ROLLUP and GROUPING SETS, Arel windows, Squirrel grouping and having | TestReports, TestGroupingSets |
+| Arel locking and PostgreSQL contention | TestLocks |
+| Arel mutation managers, Squirrel batches, insert-select, update-from and delete | TestMutations, TestExec, TestMutationValidation |
+| Grail generated types, write policy and rejected Go programs | TestRecordScan, TestStoreRequiresCompleteKey, TestQueryTypeErrors |
+
+Run `go test -race -count=1 ./...` with GRAIL_TEST_URL pointing to a disposable PostgreSQL database. Database-backed tests skip when the variable is unset.
+
+### Scoped execution
+
+`relation.Exists(ctx, db)` respects pagination and skips preload work. `Reorder` replaces the order list, and `Reorder()` clears it. Choose a row lock before `SkipLocked` or `NoWait`. Calling either without a lock panics at construction.
+
+`relation.Where(...).UpdateAll(ctx, db, assignments...)` and `DeleteAll(ctx, db)` return the affected row count. They require a plain table and WHERE filters. They reject joins, limits, orderings and other unsupported clauses. The caller owns timestamps, lock versions and validation. Use explicit mutations for more complex writes.
+
+On INSERT, use `OnConflict(Users.Email).ConflictWhere(Users.DeletedAt.IsNull())` for a partial unique index. A separate `Where` after Set limits which conflicting rows can be updated. Use `OnConstraint("users_pkey")` for a named constraint. Mutations accept `WithRecursive` for recursive CTEs.
+
+## Touching timestamps
+
+Regenerate records to use named timestamps and filtered touches. Keyed calls take the primary key and, on versioned models, the expected lock version. A plain touch writes updated_at and updated_on when available. Pass up to one `record.TouchOptions` value to set a specific time or include additional writable columns. Duplicate names are merged.
+
+```go
+p := inventory.Products
+saved, err := inventory.TouchProduct(ctx, tx, product.ID, product.LockVersion)
+if err != nil {
+    return err
+}
+
+stamp := time.Date(2025, 3, 2, 9, 0, 0, 0, time.UTC)
+rows, err := inventory.TouchProductWhere(ctx, tx, p.Where(p.ID.In(importedIDs...)),
+    record.TouchOptions[inventory.Product]{
+        Time: &stamp,
+        Columns: record.Timestamps[inventory.Product]{p.CreatedAt},
+    },
+)
+```
+
+The second call writes both created_at and updated_at for the selected products. A table with only custom timestamps or creation dates requires an explicit column. With no supplied time, PostgreSQL uses statement_timestamp() and SQLite uses CURRENT_TIMESTAMP. All matching rows share one statement clock. Explicit DATE values keep the caller’s calendar day. For SQLite, explicit touch instants bind in UTC to avoid unparseable Go zone names.
+
+Each versioned row advances once. A keyed touch with `PreserveLockVersion: true` checks the expected version and leaves it unchanged. A mismatch returns `record.ErrStale` in either mode. Scoped touches always advance managed versions. Use a version predicate to restrict the scope if needed. As with scoped counter writes, supply a filter on the destination table. The call returns the updated rows in database order. An empty result means no matches.
+
+Use [deferred touches](ACTIVE_RECORD.md#deferred-touches) to combine repeated parent updates until the outer transaction commits.
+
+See [Stockroom subscriber imports](examples/store/bulk_test.go), [SQLite catalog rollback](examples/sqlite/bulk_test.go), and the [live Rails comparison](record/touch_test.go).
+
+## Atomic counters
+
+Regenerate records to get keyed and scoped counter functions for writable numeric fields. Send a signed delta when callers should build on each other’s changes. A replacement from a form still uses the normal version-checked update.
+
+```go
+p := inventory.Products
+saved, err := inventory.UpdateProductCounters(ctx, db, id,
+    record.Add(p.InventoryCount, 5),
+    record.Touch(p.UpdatedAt),
+)
+```
+
+The keyed function accepts the complete primary key in declaration order. PostgreSQL and SQLite execute one UPDATE with RETURNING. A missing row returns the adapter's no-rows error. Each delta uses COALESCE(column, 0) plus the bound amount. Supply a negative amount to decrement. Constraints, arithmetic and overflow follow the database. Provide at least one delta or recount. Duplicate fields, managed lock versions, primary keys, foreign keys and generated columns are excluded from counter adjustments.
+
+Timestamps stay unchanged unless explicitly requested. Use `record.Touch(column)` for the adapter's clock or `record.TouchAt(column, instant)` for a chosen value. A managed lock_version advances once per matching row, including when applying a zero delta. The keyed operation intentionally omits an expected version. Stale replacement edits subsequently fail.
+
+For a conditional change, put the precondition in the same SQL statement. This reservation requires a positive quantity validated by the caller.
+
+```go
+available := p.Where(p.ID.Eq(id), p.InventoryCount.Gte(quantity))
+rows, err := inventory.UpdateProductCountersWhere(ctx, db, available,
+    record.Add(p.InventoryCount, -quantity),
+    record.Touch(p.UpdatedAt),
+)
+```
+
+The scoped function returns all updated rows in database order. An empty result means nothing matched. Include a lock_version predicate if a previous read matters. The scope must use the destination table and have WHERE filters. Joins, ordering, limits and other unsupported clauses fail before execution. Both functions bypass model validations and callbacks. Put related effects in the caller's transaction. See [PostgreSQL reservations](examples/store/counters_test.go), [SQLite stock notifications](examples/sqlite/counters_test.go) and [shared generated tests](recordgen/testdata/index_test.go).
+
+### Reconstructing counters
+
+Regenerate your models after upgrading. Pass `record.Recount` a writable numeric column and a reverse or through association on the same owner. A correlated subquery counts related rows in the UPDATE. Missing matches produce zero. Use multiple recounts for different columns, with optional touches and deltas, in a single statement.
+
+```go
+rooms := chat.Rooms
+room, err := chat.UpdateRoomCounters(ctx, tx, roomID,
+    record.Recount(rooms.MessagesCount, rooms.Messages),
+)
+```
+
+Use `association.Where(...)` for a filtered count. Through paths also support `WhereThrough` for the middle table and `Distinct` to count each matching target once. Ordering and preloads have no effect on the count. The generated foreign key mapping preserves composite key order and SQLite parent comparison rules. A forward reference has no collection to count and fails during SQL compilation.
+
+For several owners, pass a filtered relation to the generated `Update…CountersWhere` function. Index the related keys and check the query plan before large repairs. SQLite comparisons apply parent affinity and collation, which can limit use of a child index.
+
+A recount sees the rows visible to the statement. If PostgreSQL writers also update the parent counter, lock the relevant parent rows first in a READ COMMITTED transaction and recount in a second statement. See [Campfire’s single-room repair](examples/campfire/chat/message_counts.go). When writers bypass the counter entirely, coordinate writes separately. Campfire’s full rebuild locks both tables and uses one grouped count.
+
+## Find or create
+
+Use the generated FindOrCreate function when you expect an existing record. CreateOrFind starts with the insert, which saves a read for a new record. Both return the record, a boolean reporting whether the insert succeeded, and an error. The boolean describes work in the supplied transaction. A later rollback can still undo it.
+
+```go
+s := inventory.Subscribers
+lookup := record.Lookup[inventory.Subscriber]{
+    Match: inventory.Products.Subscribers.For(product).Where(s.Email.Eq(email)),
+    UniqueIndex: "subscribers_product_id_email_key",
+}
+subscriber, created, err := inventory.FindOrCreateSubscriber(ctx, tx, lookup)
+```
+
+Use a nonempty set of direct column equalities or IsNull predicates. Combine them with Where or And. A direct association supplies its key. Each match column can appear once. The store rejects ranges, OR, negation, expressions, through associations, grouped queries, pagination and explicit row locks. Use `Match: scope.CreateWith(...)` to supply insert-only defaults. Match values take precedence over defaults for the same field. The store returns its normal record projection without preloading associations. Keep validation in the calling model.
+
+**Back the match with a unique database key.** Without one, concurrent calls can both insert. Nullable keys can permit multiple NULLs. Choose the database constraint and collation to match your lookup. A named UniqueIndex limits conflict handling to the selected [conflict target](#named-conflict-targets). Other violations propagate. Omit the index to use untargeted ON CONFLICT DO NOTHING. PostgreSQL tables with deferrable unique constraints may require an explicit immediate target.
+
+After a skipped insert, Grail issues a separate SELECT using every match attribute. This lets a PostgreSQL READ COMMITTED statement see a competing insert that committed while the first statement waited. When the caller supplies a pgx.Tx, the fallback SELECT uses FOR UPDATE. The initial read in FindOrCreate takes no row lock. SQLite uses the caller's native transaction and writer locking. No helper retries serialization failures or busy errors.
+
+If the conflicting row was deleted or only matches a subset of the lookup, the fallback returns pgx.ErrNoRows or sql.ErrNoRows. A read error other than no rows stops FindOrCreate before insertion. A failed constraint outside the selected target can abort a PostgreSQL transaction. Use a savepoint when the caller needs to recover from that error.
+
+See [Stockroom subscription races](examples/store/lookup_test.go) and [SQLite catalog and composite-key lookups](examples/sqlite/lookup_test.go).
+
+## Generated bulk writes
+
+Insert and Upsert take a slice of typed rows. After applying creation attributes, each row must supply the same columns exactly once. Order can vary. Omitting a column lets the database or generated store supply its default. An empty slice returns immediately. A single row with no fields left after applying the store policy uses DEFAULT VALUES. SQLite requires strict insert in that case because its DEFAULT VALUES syntax cannot take an ON CONFLICT clause.
+
+```go
+p := inventory.Placements
+rows := []record.Row[inventory.Placement]{
+    {p.ProductID.Set(1), p.Region.Set("CA"), p.WarehouseCode.Set("A"), p.Aisle.Set("7")},
+    {p.ProductID.Set(2), p.Region.Set("CA"), p.WarehouseCode.Set("A"), p.Aisle.Set("9")},
+}
+placed, err := inventory.UpsertPlacements(ctx, tx, rows, record.UpsertOptions[inventory.Placement]{
+    UniqueIndex: "product_at_warehouse",
+    UpdateOnly: record.Targets[inventory.Placement]{p.Aisle},
+})
+```
+
+- Use `UniqueIndex` on Insert or Upsert to select an index by its exact catalog name. The generated store looks up that name locally. Unknown, invalid, nonunique and deferrable indexes are rejected before execution. A named index supplies the conflict keys and predicate, so omit `UniqueBy` and `IndexWhere`. Strict inserts reject conflict targets.
+- Upsert defaults to the primary key. Supply UniqueBy for a natural key, especially when the database generates the primary key. The database resolves the unique index. For a partial index, also pass IndexWhere predicates matching its definition. An explicitly empty target list is rejected.
+- By default, Upsert copies supplied writable columns except the primary key, conflict columns and created_at. UpdateOnly narrows this set to a nonempty subset. If no eligible columns exist, the conflicting row is skipped. Insert always skips conflicts unless Strict is set. Restricting Insert with UniqueBy leaves other unique violations visible.
+- Set `SkipTimestamps: true` on Insert or Upsert to suppress automatic created_at, created_on, updated_at and updated_on for one call. Database defaults and explicit assignments still apply. Supply values for required columns without defaults.
+- Automatic updated_at and updated_on advance only when the copied values differ under the database's null-safe equality rules. Those columns need an equality operator. Supply updated_at explicitly in the update set to control the timestamp yourself. Each executed conflict update increments a managed lock_version even if the values compare equal. Upsert has no implicit expected-version check. A generated single-row update returns ErrStale on a version mismatch.
+- RETURNING uses the generated projection. Skipped rows are absent and result order is database-dependent. Correlate by key. PostgreSQL rejects a statement that updates the same target row twice. SQLite can apply successive updates to it. Deduplicate input if this distinction matters.
+- Choose batch sizes within your engine's parameter limits and wrap multiple calls in a transaction for atomicity. Use Arel directly for a constraint outside the generated catalog or a write outside the generated column policy.
+
+### Conditional conflict updates
+
+`UpdateSet` supplies the assignments for DO UPDATE. The example below adds incoming inventory to existing stock. New products receive the input quantity. A product already edited since the caller read it is skipped.
+
+```go
+p := inventory.Products
+opts := record.UpsertOptions[inventory.Product]{
+    UpdateSet: record.Row[inventory.Product]{
+        p.InventoryCount.SetExpr(p.InventoryCount.AddExpr(p.InventoryCount.Excluded())),
+    },
+    UpdateWhere: []record.Predicate[inventory.Product]{p.LockVersion.Eq(expected)},
+}
+changed, err := inventory.UpsertProducts(ctx, tx, rows, opts)
+```
+
+- The column refers to the stored row. `Excluded()` refers to the proposed insert. An assignment can target a writable field absent from the input. Primary keys, direct conflict keys, created_at, generated fields and managed lock_version are protected.
+- Use either UpdateSet or UpdateOnly. UpdateSet replaces automatic copies and automatic update timestamps. Include an explicit updated_at assignment if required. An executed update still increments a managed lock_version once. The insert side keeps its normal timestamp and version rules.
+- UpdateWhere works with either option and with default copying. Its predicates are combined with AND. They apply to conflicting rows only. A false or NULL result skips the update entirely, with no version increment, returned row or stale error. IndexWhere separately identifies a partial index.
+- Omit unused options. Explicitly empty UpdateSet and UpdateWhere slices are errors. To skip all conflicting rows, use Insert with the same unique target.
+
+See the [PostgreSQL partial index and key-only inputs](examples/store/bulk_test.go), [SQLite stock adjustments](examples/sqlite/bulk_test.go) and [Campfire attachment writes](examples/campfire/chat/attachment.go). Campfire compares the original and nullable preview using IS DISTINCT FROM so a rename can reuse the existing file bytes.
+
+### Creation attributes from a scope
+
+Pass a relation in `CreateFrom` to supply shared values to Insert or Upsert. The same option works with the statement builders. For example, a Stockroom product can supply the foreign key for all its subscribers.
+
+```go
+s := inventory.Subscribers
+rows := []record.Row[inventory.Subscriber]{
+    {s.Email.Set("a@example.org")},
+    {s.Email.Set("b@example.org")},
+}
+added, err := inventory.InsertSubscribers(ctx, tx, rows, record.InsertOptions[inventory.Subscriber]{
+    CreateFrom: inventory.Products.Subscribers.For(product),
+    Strict: true,
+})
+```
+
+The store merges each input row, then direct column equalities from the scope, then explicit `CreateWith` assignments. Later values win, including a scope value that conflicts with an input value. A column supplied by the scope can be omitted from any input row. Duplicate assignments within an input row remain errors. The merged columns participate in upsert updates and UpdateOnly validation. Managed lock versions and generated columns stay protected.
+
+- A column's `Eq(value)`, `IsNull()` and direct association keys supply values, including inside AND. OR, NOT, ranges, IN, column comparisons and computed expressions supply none. Ordering and pagination do not affect inserts.
+- `scope.CreateWith(s.Email.Set(address))` adds an explicit creation value without changing reads. Another call overrides matching fields. Calling `scope.CreateWith()` clears the explicit assignments and keeps the scope's equalities.
+- Use the destination table or a direct association. The builder rejects a mismatched schema or table, derived sources, functions, CTEs, through associations, ordinary joins and incomplete association keys. The SQLite adapter retains the child's foreign key columns when a direct association uses a parent join for comparisons.
+
+**CreateFrom supplies values only.** It does not execute the relation, check authorization or add a WHERE clause to a conflict update. An upsert targeting a global ID can change the owner of an existing row. For tenant-local uniqueness use a database key that includes the tenant and select that key as the conflict target.
+
+See [Stockroom subscriber tests](examples/store/bulk_test.go) and the [SQLite warehouse import](examples/sqlite/aisles.go).
+
+### Choosing bulk results
+
+Use the generated BuildInsert or BuildUpsert function for a custom result. It applies the same input, conflict, timestamp and version rules as the convenience call and returns an Arel mutation. Building issues no SQL. Builders require a nonempty batch because an empty input has no statement. Insert and Upsert still accept empty slices as a no-op.
+
+For example, Stockroom can request just the subscriber ID and a computed address from PostgreSQL.
+
+```go
+s := inventory.Subscribers
+stmt, err := inventory.BuildInsertSubscribers(rows, record.InsertOptions[inventory.Subscriber]{})
+if err != nil {
+    return err
+}
+type recipient struct {
+    ID int64
+    Address string
+}
+added, err := record.Scan[recipient](ctx, tx, stmt.Returning(s.ID, s.Email.Lower().As("address")))
+```
+
+PostgreSQL matches fields by name or db tag. SQLite scans destinations in projection order. For example, the SQLite inventory app can request a single product ID per inserted row.
+
+```go
+stmt, err := inventory.BuildInsertProducts(rows, record.InsertOptions[inventory.Product]{})
+if err != nil {
+    return err
+}
+ids, err := sqlite.Scan(ctx, tx, stmt.Returning(inventory.Products.ID), func(id *int64) []any {
+    return []any{id}
+})
+```
+
+For a count alone, execute the original statement once with `record.Exec(ctx, tx, stmt)` and read the PostgreSQL command tag's RowsAffected method, or use `sqlite.Exec(ctx, tx, stmt)` for the SQLite count. This omits RETURNING entirely. Calling `stmt.Returning()` with no arguments selects every column. Each execution performs a write, including when the caller later fails to decode its results. Use an explicit transaction and propagate scan errors when decoding must succeed for the write to commit.
+
+The generated policy applies while building the mutation. Further Arel changes to rows or conflict handling are caller-owned. See the [Stockroom](examples/store/bulk_test.go) and [SQLite](examples/sqlite/bulk_test.go) tests.
+
+### Named conflict targets
+
+Regenerate after index changes. PostgreSQL constraints use `ON CONFLICT ON CONSTRAINT`. For standalone unique indexes, the generated inference clause preserves expressions, collation, nondefault operator classes and partial predicates. Sort order, null placement and INCLUDE columns are outside the conflict key. SQLite uses the catalog key columns and collations, with expressions and partial predicates read from the stored index definition. Prefer explicit SQLite index names because SQLite assigns automatic names to table constraints.
+
+Both engines infer matching indexes from the supplied SQL when there is no constraint clause. The name selects a stored definition and the database can match more than one equivalent index. Keep the generated schema in sync with the deployed one. Use `grail db:generate --check` with the application's database options.
+
+An expression such as `lower(title)` can match a differently capitalized title. The underlying title remains eligible for updates. Direct key columns stay protected. Use `UpdateOnly` to preserve the existing spelling. The [shared test](recordgen/testdata/index_test.go) exercises this behavior on both engines.
+
+Generate from trusted schemas. Index expressions and predicates become SQL in generated code. `arel.Mutation.OnConflictSQL` accepts a trusted native clause and checks the dialect. Keep request values in assignments and predicates.
+
+## Cursor batching
+
+The PostgreSQL and SQLite relations support FindEach and FindInBatches. Use generated columns to specify the cursor order. This example processes Stockroom subscribers from one inclusive endpoint to the other, including ties on product ID.
+
+```go
+s := inventory.Subscribers
+opts := record.BatchOptions[inventory.Subscriber]{
+    Size: 500,
+    Order: []record.Order[inventory.Subscriber]{s.ProductID.Asc(), s.Email.Desc()},
+    Start: &inventory.Subscriber{ProductID: 5, Email: "z@example.org"},
+    Finish: &inventory.Subscriber{ProductID: 9, Email: "a@example.org"},
+}
+err := s.FindInBatches(ctx, db, opts, func(page []inventory.Subscriber) error {
+    return process(ctx, page)
+})
+```
+
+The zero options value selects 1,000 rows per page in ascending primary key order. Start and Finish read only the ordered fields. Give a value for each field, including the tie breaker. Go zero values count as supplied values. Use a nil endpoint to leave that side open. After each full page, the next query advances strictly past the last cursor. Offset applies once, after the start and finish filters. Limit bounds the total number of rows. A final full page can require an extra empty read if the total limit has not been reached.
+
+Each page is scanned and preloaded before the callback runs. FindEach passes a pointer into that page so inverse associations retain identity. Returning an error stops iteration. Use the supplied database transaction for writes that must roll back together. If consistent reads across pages matter, use an appropriate transaction isolation level. Keep cursor columns stable in the database during iteration. Concurrent changes can omit or repeat rows.
+
+A cursor must contain a primary key or every column of a valid unconditional unique index. Use non-nullable base columns. Expressions, nullable columns, explicit NULL ordering, duplicate columns, functions, DISTINCT ON and joins that could multiply rows are rejected. Clear a scoped order explicitly with Reorder() before batching. Direct association scopes and preloads are supported. Through joins are excluded.
+
+PostgreSQL uses native scalar comparisons. Array cursors and indexes with non-default operator classes or overridden collations do not establish a usable cursor. SQLite uses the matching unique index’s collations for both ordering and comparisons. Its adapter preserves the last row’s SQL storage classes separately from model values. SQLite date, timestamp and boolean fields are excluded because typed endpoints cannot uniquely describe their stored representations.
+
+### Writing batches
+
+Use InBatches to work with a relation per page. It selects just the cursor columns and closes the result before calling your function. A page keeps the original filters. Reading it runs another query and honors any preloads. You can also add filters and call UpdateAll or DeleteAll directly on a plain table.
+
+```go
+s := inventory.Subscribers
+opts := record.BatchOptions[inventory.Subscriber]{Size: 500}
+err := s.Where(s.ProductID.Eq(productID)).InBatches(ctx, tx, opts,
+    func(page record.Relation[inventory.Subscriber]) error {
+        _, err := page.DeleteAll(ctx, tx)
+        return err
+    })
+```
+
+SQLite uses the same options and a callback taking `sqlite.Relation[T]` from `grail/record/sqlite`. Supply the same transaction for the walk and the writes if the whole operation must be atomic. With PostgreSQL row locks, keep that transaction open through each write. The key query acquires the locks. The yielded relation carries no lock, order, offset or limit.
+
+By default a page matches the exact selected cursor tuples. Each component uses one bind parameter, so choose a page size that leaves room for your filters and assignments. Keep keys stable and avoid reusing them. A later statement can see a replacement row at the same key.
+
+Set `UseRanges: true` for a dense scan where an interval is appropriate. A full page normally fetches only the last key. A short page or initial offset needs a bounded key query. A range includes matching rows inserted into gaps before the write, so the affected row count can exceed the page size or total limit. Grail requires explicit opt-in even on unfiltered tables and rejects ranges with row locks. In particular, a range could include rows skipped by SKIP LOCKED. FindEach and FindInBatches reject UseRanges.

@@ -1,0 +1,172 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"grail/migrate"
+)
+
+func database(ctx context.Context, r migrate.Runner, op string) error {
+	cfg, err := pgx.ParseConfig(r.URL)
+	if err != nil {
+		return err
+	}
+	name := cfg.Database
+	if name == "" || name == "postgres" || name == "template0" || name == "template1" {
+		return fmt.Errorf("refusing database administration for %q", name)
+	}
+	cfg.Database = "postgres"
+	admin, err := pgx.ConnectConfig(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	defer admin.Close(context.Background())
+	if op == "db:drop" || op == "db:reset" {
+		if r.Environment == "production" || os.Getenv("GRAIL_CONFIRM_DROP") != name {
+			return fmt.Errorf("drop blocked for %q (requires non-production and GRAIL_CONFIRM_DROP matching database name)", name)
+		}
+		if err := checkDrop(ctx, r); err != nil {
+			return err
+		}
+		if err := dropDatabase(ctx, admin, name, r); err != nil {
+			return err
+		}
+		if op == "db:drop" {
+			return nil
+		}
+	}
+	_, err = admin.Exec(ctx, "CREATE DATABASE "+quote(name))
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "42P04" {
+		return nil
+	}
+	return err
+}
+
+func dropDatabase(ctx context.Context, admin *pgx.Conn, name string, r migrate.Runner) error {
+	// Give the check connection a moment to exit. Never terminate other clients.
+	for attempt := 0; ; attempt++ {
+		_, err := admin.Exec(ctx, "DROP DATABASE IF EXISTS "+quote(name))
+		if err == nil {
+			return nil
+		}
+		var inUse *pgconn.PgError
+		if attempt == 1 || !errors.As(err, &inUse) || inUse.Code != "55006" {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+		if err := checkDrop(ctx, r); err != nil {
+			return err
+		}
+	}
+}
+
+func checkDrop(ctx context.Context, r migrate.Runner) error {
+	conn, err := pgx.Connect(ctx, r.URL)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "3D000" {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer conn.Close(context.Background())
+	var exists bool
+	if err := conn.QueryRow(ctx, "SELECT to_regclass('public.grail_metadata') IS NOT NULL").Scan(&exists); err != nil {
+		return err
+	}
+	if !exists {
+		var empty bool
+		if err := conn.QueryRow(ctx, `SELECT NOT EXISTS(SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+ WHERE n.nspname NOT LIKE 'pg_%' AND n.nspname <> 'information_schema')`).Scan(&empty); err != nil {
+			return err
+		}
+		if !empty {
+			return errors.New("database has no Grail environment metadata")
+		}
+		return nil
+	}
+	var stored string
+	if err := conn.QueryRow(ctx, "SELECT value FROM public.grail_metadata WHERE key='environment'").Scan(&stored); errors.Is(err, pgx.ErrNoRows) {
+		return errors.New("database has no Grail environment metadata")
+	} else if err != nil {
+		return err
+	}
+	if stored != r.Environment {
+		return fmt.Errorf("cannot drop %q database from %q", stored, r.Environment)
+	}
+	return nil
+}
+
+func needsInitialization(ctx context.Context, r migrate.Runner) (bool, error) {
+	conn, err := pgx.Connect(ctx, r.URL)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "3D000" {
+		if err := database(ctx, r, "db:create"); err != nil {
+			return false, err
+		}
+		conn, err = pgx.Connect(ctx, r.URL)
+	}
+	if err != nil {
+		return false, err
+	}
+	defer conn.Close(context.Background())
+	var fresh bool
+	if err := conn.QueryRow(ctx, "SELECT to_regclass('public.schema_migrations') IS NULL").Scan(&fresh); err != nil {
+		return false, err
+	}
+	return fresh, nil
+}
+
+func prepare(ctx context.Context, r migrate.Runner, schema string) error {
+	fresh, err := needsInitialization(ctx, r)
+	if err != nil {
+		return err
+	}
+	if fresh {
+		if _, err := os.Stat(schema); err == nil {
+			if err := r.Load(ctx, schema); err != nil {
+				return err
+			}
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+	}
+	if err := r.Migrate(ctx); err != nil {
+		return err
+	}
+	if fresh {
+		if err := r.Initialize(ctx); err != nil {
+			return err
+		}
+		if _, err := os.Stat("db/seeds.sql"); err == nil {
+			return seed(ctx, r)
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+	}
+	return nil
+}
+
+func seed(ctx context.Context, r migrate.Runner) error {
+	data, err := os.ReadFile("db/seeds.sql")
+	if err != nil {
+		return err
+	}
+	conn, err := pgx.Connect(ctx, r.URL)
+	if err != nil {
+		return err
+	}
+	defer conn.Close(context.Background())
+	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error { _, err := tx.Exec(ctx, string(data)); return err })
+}

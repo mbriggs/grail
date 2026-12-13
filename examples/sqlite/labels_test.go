@@ -1,0 +1,200 @@
+package sqlite
+
+import (
+	"bytes"
+	"context"
+	"encoding/hex"
+	"path/filepath"
+	"testing"
+
+	"grail/cache"
+	"grail/examples/sqlite/inventory"
+)
+
+func TestProductLabels(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	shop, err := Open(ctx, filepath.Join(dir, "shop.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer shop.Close()
+	input := inventory.ProductInput{Name: "Tea & Biscuits", InventoryCount: 3}
+	product, err := input.Create(ctx, shop)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "labels.sqlite")
+	labels, err := OpenLabels(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := ProductLabel(ctx, labels, product)
+	if err != nil || string(first) != "<strong>Tea &amp; Biscuits</strong> (3 in stock)" {
+		t.Fatal(string(first), err)
+	}
+	if err := labels.DB.Close(); err != nil {
+		t.Fatal(err)
+	}
+	labels, err = OpenLabels(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer labels.DB.Close()
+	typed := cache.Typed(labels, cache.Text[string]{})
+	if cached, hit, err := typed.WithVersion("0").Get(ctx, "1"); err != nil || !hit || cached != string(first) {
+		t.Fatal(cached, hit, err)
+	}
+	// A damaged cache entry must not be mistaken for rendered markup.
+	if err := labels.WithVersion("0").Set(ctx, "1", []byte("<broken>"), 0); err != nil {
+		t.Fatal(err)
+	}
+	if repaired, err := ProductLabel(ctx, labels, product); err != nil || string(repaired) != string(first) {
+		t.Fatal(string(repaired), err)
+	}
+	input.InventoryCount = 5
+	edited, err := input.Update(ctx, shop, product)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := ProductLabel(ctx, labels, edited)
+	if err != nil || string(next) != "<strong>Tea &amp; Biscuits</strong> (5 in stock)" {
+		t.Fatal(string(next), err)
+	}
+	if hit, err := labels.WithVersion("0").Exists(ctx, "1"); err != nil || hit {
+		t.Fatal(hit, err)
+	}
+}
+
+func TestLabelFormatUpgrade(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "labels.db")
+	original, err := OpenLabels(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer original.DB.Close()
+	product := inventory.Product{ID: 7, Name: "A & B", InventoryCount: 2}
+	first, err := ProductLabel(ctx, original, product)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The second release has its own connection and writes JSON. The first
+	// release learns the new reader before any process starts writing it.
+	second, err := OpenLabels(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.DB.Close()
+	current, err := cache.Typed[string](second.Local(), nil).WithFormats(1, cache.Format[string]{ID: 0, Codec: cache.Text[string]{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous, err := cache.Typed(original.Local(), cache.Text[string]{}).WithFormats(0, cache.Format[string]{ID: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	generated := 0
+	ctx = cache.WithObserver(ctx, func(_ context.Context, e cache.Event) {
+		if e.Kind == cache.Generate {
+			generated++
+		}
+	})
+	got, err := productLabel(ctx, current, product)
+	if err != nil || !bytes.Equal(first, got) || generated != 0 {
+		t.Fatal(string(got), generated, err)
+	}
+	product.LockVersion++
+	product.InventoryCount++
+	next, err := productLabel(ctx, current, product)
+	if err != nil || generated != 1 || !bytes.Contains(next, []byte("3 in stock")) {
+		t.Fatal(string(next), generated, err)
+	}
+	rolledBack, err := productLabel(ctx, previous, product)
+	if err != nil || generated != 1 || !bytes.Equal(next, rolledBack) {
+		t.Fatal(string(rolledBack), generated, err)
+	}
+}
+
+func TestConcurrentProductLabel(t *testing.T) {
+	ctx := t.Context()
+	labels, err := OpenLabels(ctx, filepath.Join(t.TempDir(), "labels.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer labels.DB.Close()
+	product := inventory.Product{ID: 7, Name: "Coffee"}
+	var events []cache.Event
+	var first []byte
+	// Complete another request between this request's miss and lease claim.
+	second, err := ProductLabel(cache.WithObserver(ctx, func(_ context.Context, e cache.Event) {
+		events = append(events, e)
+		if e.Kind == cache.Read {
+			first, err = ProductLabel(ctx, labels, product)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+	}), labels, product)
+	if err != nil || len(first) == 0 || !bytes.Equal(first, second) {
+		t.Fatal(string(first), string(second), err)
+	}
+	if len(events) != 2 || events[1].Kind != cache.LeaseWait || events[1].During != cache.Fetch || events[1].Hits != 1 || events[1].Stale || events[1].Failed {
+		t.Fatal(events)
+	}
+}
+
+func TestImportedLabel(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	shop, err := Open(ctx, filepath.Join(dir, "shop.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer shop.Close()
+	labels, err := OpenLabels(ctx, filepath.Join(dir, "labels.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer labels.DB.Close()
+	input := inventory.ProductInput{Name: "Tea", InventoryCount: 3}
+	product, err := input.Create(ctx, shop)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// ActiveSupport::Cache::Coder.dump of the trusted rendered label at revision "0".
+	data, err := hex.DecodeString("001102000000000000f0bf01000000303c7374726f6e673e5465613c2f7374726f6e673e20283320696e2073746f636b29")
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := cache.Typed(labels, cache.Text[string]{})
+	entry, err := cache.DecodeRailsString(data, view.MaxBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := view.WithVersion("0").Import(ctx, "1", entry, nil); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	loads := 0
+	ctx = cache.WithObserver(ctx, func(_ context.Context, e cache.Event) {
+		if e.Kind == cache.Generate {
+			loads++
+		}
+	})
+	if got, err := ProductLabel(ctx, labels, product); err != nil || string(got) != "<strong>Tea</strong> (3 in stock)" || loads != 0 {
+		t.Fatal(string(got), err, loads)
+	}
+	input.InventoryCount = 7
+	edited, err := input.Update(ctx, shop, product)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ProductLabel(ctx, labels, edited); err != nil || string(got) != "<strong>Tea</strong> (7 in stock)" || loads != 1 {
+		t.Fatal(string(got), err, loads)
+	}
+	if ok, err := view.Import(ctx, "1", entry, nil); ok || err != nil {
+		t.Fatal(ok, err)
+	}
+}

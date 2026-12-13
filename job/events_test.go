@@ -1,0 +1,360 @@
+package job
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"grail/internal/testdb"
+)
+
+func captureEvents(t *testing.T) (context.Context, *[]Event) {
+	t.Helper()
+	var events []Event
+	ctx := WithObserver(t.Context(), func(ctx context.Context, e Event) {
+		if e.Attempt > 0 {
+			if current, ok := Current(ctx); !ok || current != e.Execution {
+				t.Errorf("current=%v, event=%v", current, e)
+			}
+		}
+		events = append(events, e)
+	})
+	return ctx, &events
+}
+
+func checkKinds(t *testing.T, events []Event, want ...EventKind) {
+	t.Helper()
+	kinds := make([]EventKind, len(events))
+	for i, e := range events {
+		kinds[i] = e.Kind
+	}
+	if !slices.Equal(kinds, want) {
+		t.Fatalf("events %v, want %v", events, want)
+	}
+}
+
+func TestJobObserverScopesAndLogging(t *testing.T) {
+	ctx, events := captureEvents(t)
+	nested := WithObserver(ctx, nil)
+	observer(nested).emit(nested, Event{Kind: Started})
+	if len(*events) != 0 {
+		t.Fatal(*events)
+	}
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	log := LogEvents(logger)
+	log(ctx, Event{Kind: RetryScheduled, Execution: Execution{JobID: 12, Queue: "tasks", Attempt: 3, Priority: -2, EnqueuedAt: time.Unix(10, 0), ScheduledAt: time.Unix(11, 0)}, Rule: "busy", RetryQueue: "slow", Wait: time.Minute, Cause: errors.New("sensitive payload")})
+	log(ctx, Event{Kind: Interrupted, Err: errors.New("sensitive token")})
+	log(ctx, Event{Kind: BatchProgressError, BatchID: 14, TotalJobs: 5, CompletedJobs: 3, FailedJobs: 2, CallbackError: "23514"})
+	if strings.Contains(buf.String(), "sensitive") {
+		t.Fatal(buf.String())
+	}
+	for _, key := range []string{`"batch_id":14`, `"completed_jobs":3`, `"failed_jobs":2`, `"callback_error":"23514"`, `"retry_queue":"slow"`, `"job_id":12`, `"attempt":3`, `"priority":-2`, `"enqueued_at":`, `"scheduled_at":`, `"rule":"busy"`, `"level":"WARN"`, `"level":"ERROR"`} {
+		if !strings.Contains(buf.String(), key) {
+			t.Fatal(key, buf.String())
+		}
+	}
+}
+
+func TestJobEnqueueEvents(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx, events := captureEvents(t)
+	const q Queue[int] = "mail"
+	at := time.Now().Add(time.Hour)
+	tx, err := db.Begin(ctx)
+	check(t, err)
+	defer tx.Rollback(context.Background())
+	check(t, q.Enqueue(ctx, tx, 1))
+	check(t, q.EnqueueAt(ctx, tx, 2, at))
+	check(t, q.EnqueueAll(ctx, tx, []int{3, 4}))
+	check(t, q.EnqueueBatch(ctx, tx, []Entry[int]{{Value: 5}}))
+	check(t, q.EnqueueAll(ctx, tx, nil))
+	_, err = StartBatch(ctx, tx, BatchOptions{}, func(tx pgx.Tx, id BatchID) error {
+		return q.EnqueueWith(ctx, tx, 6, Options{Batch: id})
+	})
+	check(t, err)
+	err = Queue[chan int]("bad").Enqueue(ctx, tx, make(chan int))
+	if err == nil {
+		t.Fatal("expected marshal error")
+	}
+	check(t, tx.Rollback(ctx))
+	checkKinds(t, *events, Enqueue, EnqueueAt, EnqueueAll, EnqueueAll, Enqueue, Enqueue)
+	for _, e := range *events {
+		if !e.InTransaction {
+			t.Fatal(e)
+		}
+	}
+	if (*events)[1].ScheduledAt != at || (*events)[2].Count != 2 || !errors.Is((*events)[5].Err, err) {
+		t.Fatal(*events)
+	}
+	task, err := Recurring("digest", "@daily", q, 7, Options{})
+	check(t, err)
+	s := Scheduler{Static: []Task{task}}
+	check(t, s.Sync(ctx, db))
+	_, err = db.Exec(ctx, "UPDATE grail_jobs.recurring_tasks SET next_at=now()")
+	check(t, err)
+	n, err := s.Tick(ctx, db)
+	check(t, err)
+	e := (*events)[6]
+	if n != 1 || e.Kind != EnqueueRecurring || e.TaskKey != "digest" || e.JobID == 0 || e.Skipped || e.InTransaction {
+		t.Fatal(n, e)
+	}
+}
+
+func TestJobRetryAndDiscardEvents(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx, events := captureEvents(t)
+	const q Queue[int] = "primary"
+	cause := errors.New("retry")
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 42) }))
+	retry := Runner[int]{Queue: q, Rules: []Rule[int]{{Name: "busy", Queue: "backup", Wait: Fixed(time.Minute, 0), Match: func(error) bool { return true }}}}
+	discard := Runner[int]{Queue: "backup", Rules: []Rule[int]{{Discard: true, Match: func(error) bool { return true }}}}
+	poll, err := Select(db, nil, retry.HandleTx(func(ctx context.Context, tx pgx.Tx, id int64, v int) error {
+		current, ok := Current(ctx)
+		if !ok || current.JobID != id || current.Queue != "primary" || current.Attempt != 1 {
+			t.Fatal(current)
+		}
+		return cause
+	}), discard.Handle(func(ctx context.Context, id int64, v int) error {
+		if current, ok := Current(ctx); !ok || current.JobID != id || current.Attempt != 2 {
+			t.Fatal(current)
+		}
+		return cause
+	}))
+	check(t, err)
+	if worked, err := poll(ctx); !worked || !errors.Is(err, cause) {
+		t.Fatal(worked, err)
+	}
+	checkKinds(t, *events, Enqueue, Claim, Started, RetryScheduled)
+	retryEvent := (*events)[3]
+	if retryEvent.Rule != "busy" || retryEvent.Wait != time.Minute || retryEvent.RetryQueue != "backup" || retryEvent.Cause != cause || retryEvent.Err != nil || retryEvent.Duration <= 0 {
+		t.Fatal(retryEvent)
+	}
+	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
+	check(t, err)
+	if worked, err := poll(ctx); !worked || err != nil {
+		t.Fatal(worked, err)
+	}
+	if worked, err := poll(ctx); worked || err != nil {
+		t.Fatal(worked, err)
+	}
+	checkKinds(t, *events, Enqueue, Claim, Started, RetryScheduled, Claim, Started, Discarded)
+	for _, i := range []int{1, 4} {
+		e := (*events)[i]
+		if e.Err != nil || e.Count != 1 || e.Duration <= 0 || e.InTransaction != (i == 1) || e.Execution != (*events)[i+1].Execution {
+			t.Fatal(e)
+		}
+	}
+	last := (*events)[6]
+	if last.JobID != retryEvent.JobID || last.Queue != "backup" || last.Cause != cause {
+		t.Fatal(last)
+	}
+	if _, ok := Current(ctx); ok {
+		t.Fatal("job context escaped handler")
+	}
+}
+
+func TestJobInterruptedEvents(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx, events := captureEvents(t)
+	const q Queue[int] = "commit"
+	_, err := db.Exec(ctx, `CREATE TABLE parent(id int primary key);
+ CREATE TABLE child(parent_id int references parent(id) deferrable initially deferred)`)
+	check(t, err)
+	_, err = StartBatch(ctx, db, BatchOptions{}, func(tx pgx.Tx, id BatchID) error {
+		return q.EnqueueWith(ctx, tx, 42, Options{Batch: id})
+	})
+	check(t, err)
+	worked, err := q.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, id int64, v int) error {
+		_, err := tx.Exec(ctx, "INSERT INTO child VALUES(1)")
+		return err
+	})
+	if worked || err == nil {
+		t.Fatal(worked, err)
+	}
+	checkKinds(t, *events, Enqueue, Claim, Started, Interrupted)
+	if (*events)[3].Cause != nil || (*events)[3].Err == nil {
+		t.Fatal(*events)
+	}
+	worked, err = q.PerformOne(ctx, db, func(ctx context.Context, id int64, v int) error {
+		_, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET claim_token='different' WHERE id=$1", id)
+		return err
+	})
+	if !worked || !errors.Is(err, ErrClaimLost) {
+		t.Fatal(worked, err)
+	}
+	checkKinds(t, *events, Enqueue, Claim, Started, Interrupted, Claim, Started, Interrupted)
+	if !errors.Is((*events)[6].Err, ErrClaimLost) {
+		t.Fatal(*events)
+	}
+}
+
+func TestJobStopEventsAndObserverPanic(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx, events := captureEvents(t)
+	const q Queue[int] = "terminal"
+	stopErr := errors.New("stop failed")
+	runner := Runner[int]{Queue: q, Rules: []Rule[int]{{Discard: true, Match: func(error) bool { return true }}}, OnStop: func(ctx context.Context, tx pgx.Tx, s Stop) error {
+		if e, ok := Current(ctx); !ok || e.JobID != s.JobID {
+			t.Fatal(e)
+		}
+		return stopErr
+	}}
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, tx, []int{1, 2}) }))
+	worked, err := runner.PerformOne(ctx, db, func(context.Context, int64, int) error { panic("handler failure") })
+	if !worked || !errors.Is(err, stopErr) {
+		t.Fatal(worked, err)
+	}
+	checkKinds(t, *events, EnqueueAll, Claim, Started, Failed)
+	if !errors.Is((*events)[3].Cause, stopErr) {
+		t.Fatal(*events)
+	}
+	panics := 0
+	broken := WithObserver(ctx, func(context.Context, Event) { panics++; panic("observer failure") })
+	worked, err = q.WorkOneTx(broken, db, func(context.Context, pgx.Tx, int64, int) error { return nil })
+	if !worked || err != nil || panics != 3 {
+		t.Fatal(worked, err, panics)
+	}
+	stats, err := q.Admin().Stats(ctx, db)
+	check(t, err)
+	if stats.Failed != 1 || stats.Ready != 0 {
+		t.Fatal(stats)
+	}
+}
+
+type invalidJSON struct{}
+
+func (invalidJSON) MarshalJSON() ([]byte, error) { panic("encode") }
+
+func TestObserverPreservesEnqueuePanic(t *testing.T) {
+	ctx, events := captureEvents(t)
+	defer func() {
+		if v := recover(); v != "encode" {
+			t.Fatalf("wrong panic %v", v)
+		}
+		checkKinds(t, *events, Enqueue)
+		if (*events)[0].Err == nil {
+			t.Fatal("reported a panic as success")
+		}
+	}()
+	_ = Queue[invalidJSON]("panic").Enqueue(ctx, nil, invalidJSON{})
+}
+
+func TestNestedJobEvents(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx, events := captureEvents(t)
+	const q Queue[int] = "nested"
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, tx, []int{1, 2}) }))
+	tx, err := db.Begin(ctx)
+	check(t, err)
+	defer tx.Rollback(context.Background())
+	worked, err := q.WorkOneTx(ctx, tx, func(ctx context.Context, tx pgx.Tx, id int64, v int) error {
+		nested, err := q.WorkOneTx(ctx, tx, func(inner context.Context, _ pgx.Tx, child int64, _ int) error {
+			current, ok := Current(inner)
+			if !ok || current.JobID != child || child == id {
+				t.Fatal(current)
+			}
+			return nil
+		})
+		if !nested || err != nil {
+			t.Fatal(nested, err)
+		}
+		if e, _ := Current(ctx); e.JobID != id {
+			t.Fatal(e)
+		}
+		return nil
+	})
+	check(t, err)
+	if !worked {
+		t.Fatal("idle")
+	}
+	checkKinds(t, *events, EnqueueAll, Claim, Started, Claim, Started, Completed, Completed)
+	if !(*events)[5].InTransaction || !(*events)[6].InTransaction {
+		t.Fatal(*events)
+	}
+	check(t, tx.Rollback(ctx))
+	stats, err := q.Admin().Stats(ctx, db)
+	check(t, err)
+	if stats.Ready != 2 {
+		t.Fatal(stats)
+	}
+}
+
+func TestClaimStorageFailure(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	const q Queue[int] = "primary"
+	ctx, events := captureEvents(t)
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 7) }))
+	// Fail at commit after poll_selected has already returned an ID. External
+	// work must never start before the lease is durable.
+	_, err := db.Exec(ctx, `CREATE FUNCTION reject_claim() RETURNS trigger LANGUAGE plpgsql AS $$
+	BEGIN RAISE EXCEPTION 'claim failed'; END $$;
+	CREATE CONSTRAINT TRIGGER reject_claim AFTER UPDATE ON grail_jobs.pending
+	DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.claim_token IS NOT NULL)
+	EXECUTE FUNCTION reject_claim()`)
+	check(t, err)
+	handler := func(context.Context, int64, int) error { t.Fatal("executed without a claim"); return nil }
+	poll, err := Select(db, nil, Runner[int]{Queue: q}.Handle(handler))
+	check(t, err)
+	for _, run := range []Poll{poll, func(ctx context.Context) (bool, error) { return q.PerformOne(ctx, db, handler) }} {
+		*events = nil
+		worked, err := run(ctx)
+		if worked || err == nil {
+			t.Fatal(worked, err)
+		}
+		checkKinds(t, *events, Claim)
+		e := (*events)[0]
+		if e.Queue != "primary" || e.Count != 0 || e.JobID != 0 || e.Attempt != 0 || e.Duration <= 0 || !errors.Is(e.Err, err) {
+			t.Fatal(e, err)
+		}
+	}
+	*events = nil
+	tx, err := db.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	check(t, err)
+	defer tx.Rollback(context.Background())
+	worked, err := q.WorkOneTx(ctx, tx, func(context.Context, pgx.Tx, int64, int) error { t.Fatal("unexpected handler"); return nil })
+	if worked || err == nil {
+		t.Fatal(worked, err)
+	}
+	checkKinds(t, *events, Claim)
+	if e := (*events)[0]; e.Err == nil || !e.InTransaction || e.JobID != 0 || e.Count != 0 || e.Queue != "primary" {
+		t.Fatal(e)
+	}
+}
+
+func TestWorkerPollingEvents(t *testing.T) {
+	ctx, events := captureEvents(t)
+	calls := 0
+	w := Worker{Queues: []Poll{func(context.Context) (bool, error) { calls++; return calls == 1, nil }}}
+	check(t, w.Drain(ctx))
+	checkKinds(t, *events, Polling, Polling)
+	if (*events)[0].Count != 1 || (*events)[1].Count != 0 {
+		t.Fatal(*events)
+	}
+	var buf bytes.Buffer
+	log := LogEvents(slog.New(slog.NewJSONHandler(&buf, nil)))
+	log(ctx, (*events)[1])
+	if buf.Len() != 0 {
+		t.Fatal("idle poll logged at info")
+	}
+	*events = nil
+	w.Queues[0] = func(context.Context) (bool, error) { panic("private") }
+	if err := w.Run(ctx); err == nil || !strings.Contains(err.Error(), "private") {
+		t.Fatal(err)
+	}
+	checkKinds(t, *events, Polling, ThreadError)
+	e := (*events)[0]
+	if e.Err == nil || strings.Contains(e.Err.Error(), "private") {
+		t.Fatal(e)
+	}
+	log(ctx, e)
+	if !strings.Contains(buf.String(), `"level":"ERROR"`) || strings.Contains(buf.String(), "private") {
+		t.Fatal(buf.String())
+	}
+}

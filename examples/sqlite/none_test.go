@@ -1,0 +1,107 @@
+package sqlite
+
+import (
+	"database/sql"
+	"testing"
+
+	"grail/arel"
+	inv "grail/examples/sqlite/inventory"
+	"grail/record"
+	orm "grail/record/sqlite"
+)
+
+func TestNoneInventory(t *testing.T) {
+	ctx, db := catalog(t)
+	p := inv.Products
+	if rows, err := p.InOrderOf(arel.Values(p.ID)).All(ctx, nil); err != nil || len(rows) != 0 {
+		t.Fatal(rows, err)
+	}
+	if n, err := p.InOrderOf(arel.Values(p.ID).KeepOthers()).Count(ctx, db); err != nil || n != 3 {
+		t.Fatal(n, err)
+	}
+	q := p.None().Preload(p.Category).Limit(1).Where(p.ID.Eq(1))
+	if rows, err := q.All(ctx, nil); err != nil || rows == nil || len(rows) != 0 {
+		t.Fatal(rows, err)
+	}
+	if _, err := q.Last(ctx, nil); err != sql.ErrNoRows {
+		t.Fatal(err)
+	}
+	if _, err := q.Sole(ctx, nil); err != sql.ErrNoRows {
+		t.Fatal(err)
+	}
+	if _, err := q.FindMany(ctx, nil, inv.ProductKey(1)); err != sql.ErrNoRows {
+		t.Fatal(err)
+	}
+	if ok, err := q.Contains(ctx, nil, inv.Product{ID: 1}); err != nil || ok {
+		t.Fatal(ok, err)
+	}
+	if n, err := q.UpdateAll(ctx, nil, p.Name.Set("changed")); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	if n, err := q.DeleteAll(ctx, nil); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	if _, err := orm.Pick(ctx, nil, p.Name.SelectFrom(q)); err != sql.ErrNoRows {
+		t.Fatal(err)
+	}
+	if n, err := orm.Pick(ctx, nil, arel.Sum(q, p.InventoryCount)); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	if n, err := orm.Pick(ctx, nil, arel.Minimum(q, p.Name)); err != nil || n != nil {
+		t.Fatal(n, err)
+	}
+	type group struct {
+		Category *int64
+		Count    int64
+	}
+	grouped := arel.SelectInto(q.Query().GroupBy(p.CategoryID),
+		arel.IntoNull(p.CategoryID, func(g *group) **int64 { return &g.Category }),
+		arel.Into(p.ID.Count(), func(g *group) *int64 { return &g.Count }))
+	if rows, err := orm.Pluck(ctx, nil, grouped); err != nil || len(rows) != 0 {
+		t.Fatal(rows, err)
+	}
+	if err := q.InBatches(ctx, nil, record.BatchOptions[inv.Product]{}, func(orm.Relation[inv.Product]) error { t.Fatal("empty batch"); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := p.Preload(p.Category, p.WarehousesThroughPlacements).All(ctx, db)
+	if err != nil || len(rows) != 3 {
+		t.Fatal(rows, err)
+	}
+	if err := orm.Preload(ctx, nil, rows, p.Category.None(), p.WarehousesThroughPlacements.None()); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rows {
+		if row.Category != nil || row.WarehousesThroughPlacements == nil || len(row.WarehousesThroughPlacements) != 0 {
+			t.Fatal(row)
+		}
+	}
+	if n, err := p.Where(p.ID.InQuery(p.ID.SelectFrom(q))).Count(ctx, db); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+}
+
+func TestNoneInverseAndLinkOrder(t *testing.T) {
+	ctx, db := catalog(t)
+	p, c := inv.Products, inv.Categories
+	// No inverse reuse when the inverse itself is explicitly empty.
+	cat, err := c.Where(c.ID.Eq(2)).Preload(c.Products.Preload(p.Category.None())).FirstPtr(ctx, db)
+	if err != nil || len(cat.Products) != 2 || len(db.binds) != 1 {
+		t.Fatal(cat, err, db.binds)
+	}
+	for _, product := range cat.Products {
+		if product.Category != nil {
+			t.Fatal("empty inverse reused the parent")
+		}
+	}
+	// Empty priorities on either edge must avoid the association query.
+	category := p.Category.InOrderOf(arel.Values(c.ID))
+	warehouses := p.WarehousesThroughPlacements.InOrderOfThrough(arel.Values(inv.Placements.ID))
+	if err := orm.Preload(ctx, nil, cat.Products, category, warehouses); err != nil {
+		t.Fatal(err)
+	}
+	for _, product := range cat.Products {
+		if product.Category != nil || product.WarehousesThroughPlacements == nil || len(product.WarehousesThroughPlacements) != 0 {
+			t.Fatal(product)
+		}
+	}
+}

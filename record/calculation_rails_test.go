@@ -1,0 +1,141 @@
+package record_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"grail/arel"
+	"grail/record"
+)
+
+// Compare the two pagination rules and distinct aggregation with the local
+// Active Record implementation. Both sessions use private temporary tables.
+func TestRailsCalculations(t *testing.T) {
+	ctx := t.Context()
+	const setup = `CREATE TEMPORARY TABLE readings(id integer PRIMARY KEY, station text, amount integer);
+ INSERT INTO readings VALUES(1,'A',NULL),(2,'A',2),(3,'B',2),(4,'B',6),(5,'B',6),(6,'C',NULL)`
+	db, want := railsComparison(t, `
+class Reading < ActiveRecord::Base; end
+ActiveRecord::Base.connection.execute("`+setup+`")
+q = Reading.order(:id)
+scopes = [q, q.reorder(nil).distinct, q.limit(2), q.offset(1).limit(2), q.limit(0),
+          q.where(station: "C"), q.where(station: "D"), q.where(station: "B")]
+results = scopes.map do |s|
+ [s.count(:amount),s.sum(:amount),s.average(:amount)&.to_f,s.minimum(:amount),s.maximum(:amount)]
+end
+g = Reading.group(:station).order(:station).distinct.limit(2).offset(1)
+puts JSON.generate([results,g.sum(:amount).to_a,g.average(:amount).map { |k,v| [k,v&.to_f] }])
+`)
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := db.Exec(ctx, setup)
+	check(err)
+	type reading struct{}
+	src := arel.From[reading]("", "readings")
+	id := arel.Column[reading, int32]("id")
+	station := arel.TextColumn[reading]("station")
+	amount := arel.NumericColumn[reading, int32, int64, pgtype.Numeric]("amount")
+	q := src.Order(id.Asc())
+	number := func(n *pgtype.Numeric) any {
+		if n == nil {
+			return nil
+		}
+		f, err := n.Float64Value()
+		check(err)
+		if !f.Valid {
+			t.Fatal("invalid numeric")
+		}
+		return f.Float64
+	}
+	var results [][]any
+	for _, s := range []arel.Select[reading]{q, src.Distinct(), q.Limit(2), q.Offset(1).Limit(2), q.Limit(0), q.Where(station.Eq("C")), q.Where(station.Eq("D")), q.Where(station.Eq("B"))} {
+		count, err := record.Pick(ctx, db, arel.CountOf(s, amount))
+		check(err)
+		sum, err := record.Pick(ctx, db, arel.Sum(s, amount))
+		check(err)
+		mean, err := record.Pick(ctx, db, arel.Average(s, amount))
+		check(err)
+		lo, err := record.Pick(ctx, db, arel.Minimum(s, amount))
+		check(err)
+		hi, err := record.Pick(ctx, db, arel.Maximum(s, amount))
+		check(err)
+		results = append(results, []any{count, sum, number(mean), lo, hi})
+	}
+	type group struct {
+		Station string
+		Total   int64
+		Mean    *pgtype.Numeric
+	}
+	g := src.GroupBy(station).Order(station.Asc()).Limit(2).Offset(1)
+	groups, err := record.Pluck(ctx, db, arel.SelectInto(g,
+		arel.Into(station, func(r *group) *string { return &r.Station }),
+		arel.Into(amount.SumDistinct().Coalesce(arel.Bind[reading](int64(0))), func(r *group) *int64 { return &r.Total }),
+		arel.IntoNull(amount.AvgDistinct(), func(r *group) **pgtype.Numeric { return &r.Mean })))
+	check(err)
+	var sums, means [][]any
+	for _, r := range groups {
+		sums = append(sums, []any{r.Station, r.Total})
+		means = append(means, []any{r.Station, number(r.Mean)})
+	}
+	got, err := json.Marshal([]any{results, sums, means})
+	check(err)
+	var ruby any
+	check(json.Unmarshal(want, &ruby))
+	expected, err := json.Marshal(ruby)
+	check(err)
+	if !bytes.Equal(got, expected) {
+		t.Fatalf("Rails %s\nGrail %s", expected, got)
+	}
+}
+
+func TestRailsCardinality(t *testing.T) {
+	ctx := t.Context()
+	const setup = `CREATE TEMPORARY TABLE readings(id integer PRIMARY KEY, station text);
+ INSERT INTO readings VALUES(1,'A'),(2,'A'),(3,'B'),(4,NULL)`
+	db, want := railsComparison(t, `
+class Reading < ActiveRecord::Base; end
+ActiveRecord::Base.connection.execute("`+setup+`")
+q = Reading.order(:id)
+scopes = [q, q.limit(0), q.limit(1), q.limit(8), q.offset(3), q.offset(4),
+          q.offset(2).limit(1), q.where(station: "A"), q.where(station: nil)]
+groups = Reading.group(:station)
+puts JSON.generate([scopes.map { |s| [s.empty?,s.any?,s.one?,s.many?] },
+                    [groups,groups.limit(1),groups.offset(2),groups.offset(3)].map { |s| [s.one?,s.many?] }])
+`)
+	if _, err := db.Exec(ctx, setup); err != nil {
+		t.Fatal(err)
+	}
+	type reading struct{}
+	base := record.From[reading]("", "readings")
+	station := arel.TextColumn[reading]("station")
+	q := base.Order(arel.Column[reading, int32]("id").Asc())
+	check := func(result bool, err error) bool {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	var rows, groups [][]bool
+	for _, s := range []record.Relation[reading]{q, q.Limit(0), q.Limit(1), q.Limit(8), q.Offset(3), q.Offset(4), q.Offset(2).Limit(1), q.Where(station.Eq("A")), q.Where(station.IsNull())} {
+		rows = append(rows, []bool{check(s.Empty(ctx, db)), check(s.Exists(ctx, db)), check(s.One(ctx, db)), check(s.Many(ctx, db))})
+	}
+	g := base.Query().Project(station).GroupBy(station)
+	for _, s := range []arel.Select[reading]{g, g.Limit(1), g.Offset(2), g.Offset(3)} {
+		n, err := record.Pick(ctx, db, arel.LimitedCount(s, 2))
+		if err != nil {
+			t.Fatal(err)
+		}
+		groups = append(groups, []bool{n == 1, n > 1})
+	}
+	got, err := json.Marshal([][][]bool{rows, groups})
+	if err != nil || !bytes.Equal(bytes.TrimSpace(want), got) {
+		t.Fatalf("Rails %s\nGrail %s (%v)", want, got, err)
+	}
+}

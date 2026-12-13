@@ -1,0 +1,56 @@
+package migrate
+
+import (
+	"math/bits"
+	"reflect"
+	"slices"
+	"testing"
+)
+
+// A bit set denotes an applied version. Use sparse version numbers so
+// arithmetic on version numbers cannot stand in for the history order.
+func TestPlanHistories(t *testing.T) {
+	versions := []Version{1, 4, 6, 11, 19, 22}
+	for mask := 0; mask < 1<<len(versions); mask++ {
+		files := make([]Status, len(versions))
+		for i, v := range versions {
+			files[i] = Status{Version: v, Path: "migration.sql", Applied: mask&(1<<i) != 0}
+		}
+		initial := slices.Clone(files)
+		for steps := 1; steps <= len(files)+1; steps++ {
+			for _, op := range []action{forward, rollback, redo} {
+				changes, err := planChanges(files, request{action: op, steps: steps})
+				if err != nil || !reflect.DeepEqual(files, initial) {
+					t.Fatalf("mask=%b op=%d steps=%d mutated history or error %v", mask, op, steps, err)
+				}
+				var want []Version
+				state := mask
+				if op != forward {
+					for range min(steps, bits.OnesCount(uint(mask))) {
+						i := bits.Len(uint(state)) - 1
+						want = append(want, -versions[i])
+						state &^= 1 << i
+					}
+				}
+				if op != rollback {
+					missing := (1<<len(files) - 1) &^ state
+					for missing != 0 && (op == redo || len(want) < steps) {
+						want = append(want, versions[bits.TrailingZeros(uint(missing))])
+						missing &= missing - 1
+					}
+				}
+				var got []Version
+				for _, c := range changes {
+					v := c.file.Version
+					if c.down {
+						v = -v
+					}
+					got = append(got, v)
+				}
+				if !slices.Equal(got, want) {
+					t.Fatalf("mask=%b op=%d steps=%d got %v want %v", mask, op, steps, got, want)
+				}
+			}
+		}
+	}
+}

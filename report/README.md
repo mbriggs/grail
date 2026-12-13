@@ -1,0 +1,43 @@
+# Error reporting
+
+Install subscribers on the context passed to a worker or an HTTP request.
+Each subscriber receives the original error, severity, disposition, source,
+fields and a stack captured where the error was reported.
+
+```go
+ctx = report.WithSubscriber(ctx, "log", report.Log(nil, "operation"))
+ctx = report.WithFields(ctx, report.Fields{"operation": "refresh"})
+ctx = report.Scope(ctx)
+if err := refresh(ctx); err != nil {
+    report.Send(ctx, err, report.Options{})
+    return cachedValue, nil
+}
+```
+
+`Send` defaults to a handled warning with source `application`.
+Use `return report.Record(ctx, err)` to report an unhandled error and return
+the same error. Nil errors and contexts without subscribers are ignored.
+A subscriber can be replaced by name or disabled in a child context by
+passing nil to `WithSubscriber`.
+
+## Scope and delivery
+
+Start a fresh scope for each independent operation. [Web requests](../web/README.md)
+and [job attempts](../job/README.md) do this automatically when configured.
+Reporting a pointer error marks that object and its unwrapped pointer causes
+as seen in the scope. Traversal is bounded to 64 visits. Value errors have
+no stable identity and can be delivered repeatedly. Outside a scope every
+call is independent.
+
+Event fields override inherited fields. `WithMiddleware` can filter or add
+fields before delivery. Subscribers receive independent copies of fields
+and stack bytes. They run synchronously in registration order and may be
+called concurrently by separate operations. Keep them short and avoid
+waiting on resources held by the caller. A subscriber panic is logged and
+delivery continues. Recursive reports through the supplied subscriber
+context are ignored.
+
+Only trusted subscribers should receive raw errors and stacks. `report.Log`
+uses the supplied slog logger or the default logger. It includes the error
+type, source, handled flag and explicitly selected fields. Keep secrets out
+of source names and selected fields.

@@ -1,0 +1,255 @@
+package cable
+
+import (
+	"bytes"
+	"context"
+	"embed"
+	"errors"
+	"io"
+	"io/fs"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+)
+
+//go:embed migrations/*/*.sql
+var migrations embed.FS
+
+func scripts(path string) fs.FS {
+	f, err := fs.Sub(migrations, path)
+	if err != nil {
+		panic(err)
+	}
+	return f
+}
+
+// Migrations installs the retained PostgreSQL message log. Hub alone needs no tables.
+func Migrations() fs.FS { return scripts("migrations/postgres") }
+
+// SQLiteMigrations installs the SQLite message log and its position trigger.
+func SQLiteMigrations() fs.FS { return scripts("migrations/sqlite") }
+
+// Broadcast is one element of an atomic batch. Payloads are opaque bytes.
+type Broadcast struct {
+	Topic   string
+	Payload []byte
+}
+
+// Message positions start at one and are local to a single topic.
+type Message struct {
+	Position int64
+	Payload  []byte
+}
+
+// ErrGap means a requested position is missing or ahead of the current
+// stream. Reload authoritative state before starting a new subscription.
+var ErrGap = errors.New("cable: cursor outside retained history")
+
+func validateTopic(topic string) error {
+	if topic == "" || len(topic) > 1024 || strings.IndexByte(topic, 0) >= 0 || !utf8.ValidString(topic) {
+		return errors.New("cable: expected a nonempty UTF-8 topic up to 1024 bytes without NUL")
+	}
+	return nil
+}
+
+func validateRead(topic string, after int64, limit int) error {
+	if after < 0 || limit < 1 {
+		return errors.New("cable: invalid cursor or batch size")
+	}
+	return validateTopic(topic)
+}
+
+// A left join against the head distinguishes an idle stream from one whose
+// entire history was trimmed, using the same statement snapshot.
+type messageRows interface {
+	Next() bool
+	Scan(...any) error
+	Err() error
+}
+
+func collect(rows messageRows, after int64) ([]Message, error) {
+	var result readResult
+	for rows.Next() {
+		var head int64
+		var position *int64
+		var data []byte
+		if err := rows.Scan(&head, &position, &data); err != nil {
+			return nil, err
+		}
+		result.add(after, head, position, data)
+		if result.err != nil {
+			return nil, result.err
+		}
+	}
+	return result.messages, rows.Err()
+}
+
+func collectMany(rows messageRows, cursors []cursor) ([]readResult, error) {
+	results := make([]readResult, len(cursors))
+	for rows.Next() {
+		var index int
+		var head int64
+		var position *int64
+		var data []byte
+		if err := rows.Scan(&index, &head, &position, &data); err != nil {
+			return nil, err
+		}
+		results[index].add(cursors[index].after, head, position, data)
+	}
+	return results, rows.Err()
+}
+
+func (r *readResult) add(after, head int64, position *int64, data []byte) {
+	if r.err != nil {
+		return
+	}
+	previous := after + int64(len(r.messages))
+	if position == nil && head != previous || position != nil && *position != previous+1 {
+		r.messages = nil
+		r.err = ErrGap
+	} else if position != nil {
+		r.messages = append(r.messages, Message{*position, data})
+	}
+}
+
+// Reader exposes ordered history independently of the driver's connection type.
+type Reader interface {
+	Head(context.Context, string) (int64, error)
+	Read(context.Context, string, int64, int) ([]Message, error)
+}
+
+// Stream polls committed message history. A PostgreSQL Hub optionally wakes
+// a subscriber early. Lost notifications only delay delivery by one poll.
+type Stream struct {
+	Source       Reader
+	Hub          *Hub
+	PollInterval time.Duration
+	BatchSize    int
+}
+
+// Subscription has a single consumer. Close may run concurrently with Next.
+type Subscription struct {
+	stream   Stream
+	listener *Listener
+	topic    string
+	after    int64
+	pending  []Message
+	signals  <-chan struct{}
+	stop     func()
+	lifetime context.Context
+	cancel   context.CancelFunc
+	once     sync.Once
+}
+
+// Subscribe starts after the current committed head.
+func (s Stream) Subscribe(ctx context.Context, topic string) (*Subscription, error) {
+	return subscribe(ctx, s.Resume, topic)
+}
+
+func subscribe(ctx context.Context, resume func(string, int64) (*Subscription, error), topic string) (*Subscription, error) {
+	sub, err := resume(topic, 0)
+	if err != nil {
+		return nil, err
+	}
+	sub.after, err = sub.stream.Source.Head(ctx, topic)
+	if err != nil {
+		sub.Close()
+		return nil, err
+	}
+	return sub, nil
+}
+
+func (s Stream) defaults() Stream {
+	if s.PollInterval == 0 {
+		s.PollInterval = 100 * time.Millisecond
+	}
+	if s.BatchSize == 0 {
+		s.BatchSize = 64
+	}
+	return s
+}
+
+// Resume starts after a saved position. Pass zero to read from the beginning.
+func (s Stream) Resume(topic string, after int64) (*Subscription, error) {
+	if s.Source == nil || s.PollInterval < 0 {
+		return nil, errors.New("cable: invalid stream configuration")
+	}
+	s = s.defaults()
+	if err := validateRead(topic, after, s.BatchSize); err != nil {
+		return nil, err
+	}
+	lifetime, cancel := context.WithCancel(context.Background())
+	sub := &Subscription{stream: s, topic: topic, after: after, lifetime: lifetime, cancel: cancel}
+	if s.Hub != nil {
+		sub.signals, sub.stop = s.Hub.Subscribe(topic)
+	}
+	return sub, nil
+}
+
+func (s *Subscription) Close() {
+	s.once.Do(func() {
+		s.cancel()
+		if s.stop != nil {
+			s.stop()
+		}
+	})
+}
+
+// Next advances only on delivery. A failed read can be retried on the same
+// subscription. Save the position after processing a message to resume later.
+func (s *Subscription) Next(ctx context.Context) (Message, error) {
+	for {
+		if err := ctx.Err(); err != nil {
+			return Message{}, err
+		}
+		select {
+		case <-s.lifetime.Done():
+			return Message{}, io.EOF
+		default:
+		}
+		if len(s.pending) > 0 {
+			msg := s.pending[0]
+			if s.listener != nil {
+				msg.Payload = bytes.Clone(msg.Payload)
+			} else {
+				s.pending[0] = Message{}
+			}
+			s.pending = s.pending[1:]
+			if len(s.pending) == 0 {
+				s.pending = nil
+			}
+			s.after = msg.Position
+			return msg, nil
+		}
+		read, cancel := context.WithCancel(ctx)
+		stop := context.AfterFunc(s.lifetime, cancel)
+		var batch []Message
+		var err error
+		if s.listener != nil {
+			batch, err = s.listener.read(read, cursor{s.topic, s.after})
+		} else {
+			batch, err = s.stream.Source.Read(read, s.topic, s.after, s.stream.BatchSize)
+		}
+		stop()
+		cancel()
+		if s.lifetime.Err() != nil {
+			return Message{}, io.EOF
+		}
+		if err != nil {
+			return Message{}, err
+		}
+		if len(batch) > 0 {
+			s.pending = batch
+			continue
+		}
+		select {
+		case <-s.lifetime.Done():
+			return Message{}, io.EOF
+		case <-ctx.Done():
+			return Message{}, ctx.Err()
+		case <-s.signals:
+		case <-time.After(s.stream.PollInterval):
+		}
+	}
+}

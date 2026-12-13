@@ -1,0 +1,259 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"grail/examples/campfire/chat"
+	"grail/examples/campfire/web"
+)
+
+func TestMessages(t *testing.T) {
+	ctx := t.Context()
+	db := database(t)
+	ada, join := installed(t, db)
+	bea := newBrowser(web.Routes(db))
+	expect(t, bea.request(join, nil, nil), 200, "")
+	data := signup()
+	data.Set("user[name]", "Bea")
+	data.Set("user[email_address]", "bea@example.org")
+	expect(t, bea.request(join, data, nil), 302, "/")
+	expect(t, bea.request("/rooms/1", nil, nil), 200, "")
+	const path = "/rooms/1/messages"
+	expect(t, ada.request(path, nil, nil), 204, "")
+	expect(t, ada.request(path, url.Values{"message[body]": {" "}}, nil), 422, "")
+	post := url.Values{"message[body]": {"<script>alert(1)</script> fish AND chips"}, "message[creator_id]": {"2"}, "message[imported]": {"1"}, "message[client_message_id]": {"same"}}
+	expect(t, ada.request(path, post, nil), 302, "/rooms/1")
+	first, err := chat.FindMessage(ctx, db, 1)
+	check(t, err)
+	if first.CreatorID != 1 || first.ClientMessageID != "same" {
+		t.Fatal("message attribution")
+	}
+	expect(t, ada.request(path, post, nil), 302, "/rooms/1")
+	m, err := chat.Memberships.Where(chat.Memberships.UserID.Eq(2)).First(ctx, db)
+	check(t, err)
+	if m.UnreadAt == nil || !m.UnreadAt.Equal(first.CreatedAt) {
+		t.Fatal("first unread time lost")
+	}
+	res := bea.request(path+"?q=fish+AND", nil, nil)
+	expect(t, res, 200, "")
+	if strings.Count(res.Body.String(), "&lt;script&gt;") != 2 || strings.Contains(res.Body.String(), "<script>") {
+		t.Fatal("escaped search results missing")
+	}
+	expect(t, bea.request("/rooms/1/read", url.Values{"last_id": {"1"}}, nil), 204, "")
+	m, err = chat.FindMembership(ctx, db, m.ID)
+	check(t, err)
+	if m.UnreadAt == nil {
+		t.Fatal("stale acknowledgement cleared newer mail")
+	}
+	expect(t, bea.request("/rooms/1/read", url.Values{"last_id": {"2"}}, nil), 204, "")
+	m, err = chat.FindMembership(ctx, db, m.ID)
+	check(t, err)
+	if m.UnreadAt != nil {
+		t.Fatal("still unread")
+	}
+	edit := url.Values{"_method": {"PATCH"}, "message[body]": {"revised"}}
+	remove := url.Values{"_method": {"DELETE"}}
+	expect(t, bea.request(path+"/1/edit", nil, nil), 403, "")
+	expect(t, bea.request(path+"/1", edit, nil), 403, "")
+	expect(t, bea.request(path+"/1", remove, nil), 403, "")
+	expect(t, ada.request(path+"/1", edit, nil), 302, path+"/1")
+	expect(t, ada.request(path+"/1", nil, nil), 200, "")
+	expect(t, bea.request(path, post, nil), 302, "/rooms/1")
+	expect(t, ada.request(path+"/3", edit, nil), 302, path+"/3")
+	expect(t, ada.request(path+"/3", remove, nil), 302, "/rooms/1")
+	expect(t, ada.request(path+"/2", remove, nil), 302, "/rooms/1")
+	expect(t, bea.request(path+"?q=fish", nil, nil), 204, "")
+	room, err := chat.FindRoom(ctx, db, 1)
+	check(t, err)
+	if room.MessagesCount != 1 {
+		t.Fatal("bad room count")
+	}
+	expect(t, ada.request("/rooms/closeds", url.Values{"room[name]": {"Private"}, "user_ids[]": {"1"}}, nil), 302, "/rooms/2")
+	expect(t, bea.request("/rooms/2/messages", post, nil), 404, "")
+	expect(t, ada.request("/rooms/2/messages/1", remove, nil), 404, "")
+	expect(t, ada.request("/rooms/2/messages?before=1", nil, nil), 404, "")
+	expect(t, ada.request("/rooms/2/messages", post, nil), 302, "/rooms/2")
+	expect(t, bea.request("/rooms/2/messages/4", nil, nil), 404, "")
+}
+
+func TestMessagePages(t *testing.T) {
+	ctx := t.Context()
+	db := database(t)
+	installed(t, db)
+	_, err := db.Exec(ctx, `INSERT INTO messages(room_id,creator_id,body,created_at) SELECT 1,1,'row '||n,now() FROM generate_series(1,85) n`)
+	check(t, err)
+	u := chat.User{ID: 1}
+	for _, tc := range []struct{ before, after, first, last int64 }{{0, 0, 46, 85}, {46, 0, 6, 45}, {6, 0, 1, 5}, {0, 5, 6, 45}, {0, 45, 46, 85}} {
+		page, err := u.MessagesPage(ctx, db, 1, chat.Cursor{Before: tc.before, After: tc.after})
+		check(t, err)
+		if int64(len(page)) != tc.last-tc.first+1 {
+			t.Fatal(len(page))
+		}
+		for i, m := range page {
+			if m.ID != tc.first+int64(i) || m.Creator == nil {
+				t.Fatalf("wrong order or missing creator at %d", i)
+			}
+		}
+	}
+	if _, err := u.MessagesPage(ctx, db, 1, chat.Cursor{After: 999}); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatal(err)
+	}
+}
+
+func TestRoomRoutePrecedence(t *testing.T) {
+	db := database(t)
+	b, _ := installed(t, db)
+	expect(t, b.request("/rooms/opens/new", nil, nil), 200, "")
+	expect(t, b.request("/rooms/opens/1", nil, nil), 302, "/rooms/1")
+	// Journey recognizes the nested message collection first. "opens"
+	// fails the positive room ID check before any room action can run.
+	expect(t, b.request("/rooms/opens/messages", nil, nil), 404, "")
+	expect(t, b.request("/rooms/1/messages", nil, nil), 204, "")
+	req := httptest.NewRequest("HEAD", "/rooms/1/messages", nil)
+	req.AddCookie(b.cookies["session_token"])
+	head := httptest.NewRecorder()
+	b.handler.ServeHTTP(head, req)
+	expect(t, head, 204, "")
+	_, err := db.Exec(t.Context(), `INSERT INTO messages(room_id,creator_id,body,created_at) SELECT 1,1,'row '||n,now() FROM generate_series(1,85) n`)
+	check(t, err)
+	expect(t, b.request("/rooms/1/messages/43/edit", nil, nil), 200, "")
+	res := b.request("/rooms/1/@43", nil, nil)
+	expect(t, res, 200, "")
+	if strings.Count(res.Body.String(), "<article ") != 81 || !strings.Contains(res.Body.String(), `id="message-43" class="anchor"`) {
+		t.Fatal("anchor did not load surrounding pages")
+	}
+}
+
+func TestMessageTransaction(t *testing.T) {
+	db := database(t)
+	ctx := t.Context()
+	installed(t, db)
+	_, err := db.Exec(ctx, `INSERT INTO users(name,email_address,password_digest) VALUES ('Bea','bea@example.org','unused');
+ INSERT INTO memberships(room_id,user_id) VALUES (1,2);
+ ALTER TABLE memberships ADD CONSTRAINT no_unread CHECK (unread_at IS NULL)`)
+	check(t, err)
+	u := chat.User{ID: 1}
+	if _, err := u.Post(ctx, db, 1, chat.Post{Body: "rolled back"}); err == nil {
+		t.Fatal("expected failed unread update")
+	}
+	msg, err := u.Post(ctx, db, 1, chat.Post{Body: "historic", Imported: true})
+	check(t, err)
+	room, err := chat.FindRoom(ctx, db, 1)
+	check(t, err)
+	results, err := u.MessagesPage(ctx, db, 1, chat.Cursor{})
+	check(t, err)
+	if room.MessagesCount != 1 || len(results) != 1 || results[0].ID != msg.ID {
+		t.Fatal("partial message creation")
+	}
+	_, err = db.Exec(ctx, "UPDATE memberships SET involvement='invisible' WHERE user_id=2")
+	check(t, err)
+	_, err = u.Post(ctx, db, 1, chat.Post{Body: "invisible"})
+	check(t, err)
+}
+
+func TestMessageTrace(t *testing.T) {
+	ctx := t.Context()
+	db := database(t)
+	admin, join := installed(t, db)
+	member := newBrowser(web.Routes(db))
+	expect(t, member.request(join, nil, nil), 200, "")
+	data := signup()
+	data.Set("user[email_address]", "bea@example.org")
+	expect(t, member.request(join, data, nil), 302, "/")
+	expect(t, member.request("/rooms/1", nil, nil), 200, "")
+	type trace struct {
+		Steps                     []int
+		Unread                    bool
+		Count, Matches, Remaining int64
+	}
+	var got, want trace
+	const path = "/rooms/1/messages"
+	step := func(b *browser, endpoint string, data url.Values) {
+		got.Steps = append(got.Steps, b.request(endpoint, data, nil).Code)
+	}
+	step(admin, path, nil)
+	expect(t, admin.request(path, url.Values{"message[body]": {"Fish AND chips"}}, nil), 302, "/rooms/1")
+	m, err := chat.Memberships.Where(chat.Memberships.UserID.Eq(2)).First(ctx, db)
+	check(t, err)
+	got.Unread = m.UnreadAt != nil
+	room, err := chat.FindRoom(ctx, db, 1)
+	check(t, err)
+	got.Count = room.MessagesCount
+	edit := url.Values{"_method": {"PATCH"}, "message[body]": {"Revised"}}
+	remove := url.Values{"_method": {"DELETE"}}
+	step(member, path+"/1", edit)
+	step(member, path+"/1", remove)
+	step(admin, path+"/1", edit)
+	step(admin, path+"/1", nil)
+	results, err := (chat.User{ID: m.UserID}).MessagesPage(ctx, db, 1, chat.Cursor{Search: "Revised"})
+	check(t, err)
+	got.Matches = int64(len(results))
+	expect(t, admin.request(path+"/1", remove, nil), 302, "/rooms/1")
+	room, err = chat.FindRoom(ctx, db, 1)
+	check(t, err)
+	got.Remaining = room.MessagesCount
+	raw, err := os.ReadFile("testdata/messages.json")
+	check(t, err)
+	check(t, json.Unmarshal(raw, &want))
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Go %+v, Rails %+v", got, want)
+	}
+}
+
+func TestTimelineRevalidation(t *testing.T) {
+	db := database(t)
+	ctx := t.Context()
+	admin, join := installed(t, db)
+	member := newBrowser(web.Routes(db))
+	expect(t, member.request(join, nil, nil), 200, "")
+	data := signup()
+	data.Set("user[name]", "Member")
+	data.Set("user[email_address]", "member@example.org")
+	expect(t, member.request(join, data, nil), 302, "/")
+	expect(t, member.request("/rooms/1", nil, nil), 200, "")
+	const path = "/rooms/1/messages"
+	expect(t, admin.request(path, url.Values{"message[body]": {"<b>Hello</b><script>alert(1)</script>"}, "message[format]": {"html"}}, nil), 302, "/rooms/1")
+	get := func(b *browser, etag string, status int) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", path, nil)
+		for _, cookie := range b.cookies {
+			r.AddCookie(cookie)
+		}
+		if etag != "" {
+			r.Header.Set("If-None-Match", etag)
+		}
+		w := httptest.NewRecorder()
+		b.handler.ServeHTTP(w, r)
+		expect(t, w, status, "")
+		return w
+	}
+	first := get(admin, "", 200)
+	tag := first.Header().Get("ETag")
+	if tag == "" || !strings.Contains(first.Body.String(), "/edit") || strings.Contains(first.Body.String(), "<script>") {
+		t.Fatal(first.Body.String())
+	}
+	if w := get(admin, tag, 304); w.Body.Len() != 0 {
+		t.Fatal(w.Body.String())
+	}
+	second := get(member, tag, 200)
+	if strings.Contains(second.Body.String(), "/edit") || !strings.Contains(second.Body.String(), "Hello") || strings.Contains(second.Body.String(), "<script>") {
+		t.Fatal(second.Body.String())
+	}
+	tag = second.Header().Get("ETag")
+	_, err := db.Exec(ctx, "UPDATE users SET name='Renamed' WHERE id=1")
+	check(t, err)
+	changed := get(member, tag, 200)
+	if !strings.Contains(changed.Body.String(), "Renamed") {
+		t.Fatal(changed.Body.String())
+	}
+	_, err = db.Exec(ctx, "DELETE FROM memberships WHERE room_id=1 AND user_id=2")
+	check(t, err)
+	get(member, changed.Header().Get("ETag"), 404)
+}

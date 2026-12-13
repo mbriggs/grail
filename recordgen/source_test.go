@@ -1,0 +1,301 @@
+package recordgen_test
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"grail/recordgen"
+	"grail/schema"
+)
+
+func TestCollisions(t *testing.T) {
+	c := schema.Column{Name: "user_id", TypeSchema: "pg_catalog", Type: "int8"}
+	second := c
+	second.Name = "user__id"
+	_, err := recordgen.Source("models", []schema.Table{{Name: "posts", Columns: []schema.Column{c, second}}})
+	if err == nil || !strings.Contains(err.Error(), "UserID") {
+		t.Fatalf("ambiguous field names: %v", err)
+	}
+}
+
+// Compile the actual generated source in a separate Go invocation. The second
+// connection has no type registrations left over from the catalog reader.
+func TestRecordScan(t *testing.T) {
+	raw := os.Getenv("GRAIL_TEST_URL")
+	if raw == "" {
+		t.Skip("set GRAIL_TEST_URL for PostgreSQL tests")
+	}
+	ctx := t.Context()
+	conn, err := pgx.Connect(ctx, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(context.Background())
+	ns := fmt.Sprintf("records_%d", time.Now().UnixNano())
+	_, err = conn.Exec(ctx, "CREATE SCHEMA "+ns+"; SET search_path="+ns+`;
+ CREATE TYPE "order" AS ENUM ('first'); CREATE TYPE "MixedCase" AS ENUM ('hello');
+ CREATE TYPE state AS ENUM ('in progress','live');
+ CREATE DOMAIN price AS numeric(10,2) DEFAULT 0 NOT NULL;
+ CREATE TABLE products(id bigserial PRIMARY KEY, cost price, state state, tags state[],
+ history int4range, data jsonb, sku uuid, search tsvector, views int DEFAULT 4, priority "order", greeting "MixedCase", updated_at timestamptz NOT NULL DEFAULT '2000-01-01 UTC', created_at timestamptz DEFAULT now(),
+ doubled numeric GENERATED ALWAYS AS (cost * 2) STORED);
+ CREATE TABLE tallies(tenant TEXT NOT NULL, slot bigint NOT NULL, likes bigint, replies bigint, lock_version bigint NOT NULL DEFAULT 0, counted_at timestamptz, PRIMARY KEY(tenant,slot));
+ INSERT INTO tallies(tenant,slot) VALUES('a',1),('a',2),('b',1);
+ CREATE TABLE tally_events(id bigint PRIMARY KEY NOT NULL, tenant TEXT, slot bigint, kind TEXT NOT NULL, parent_id bigint REFERENCES tally_events(id), children bigint, FOREIGN KEY(tenant,slot) REFERENCES tallies(tenant,slot));
+ INSERT INTO tally_events(id,tenant,slot,kind,parent_id) VALUES(1,'a',1,'post',NULL),(2,'a',1,'reply',1),(3,'a',1,'reply',1),(4,'b',1,'reply',NULL),(5,NULL,1,'reply',NULL);
+ CREATE TABLE visits(id bigint NOT NULL PRIMARY KEY, name TEXT NOT NULL, created_on DATE NOT NULL, updated_on DATE NOT NULL DEFAULT '2001-01-01', updated_at timestamptz NOT NULL, seen_at timestamptz, lock_version bigint NOT NULL DEFAULT 0);
+ CREATE TABLE titles(id bigserial PRIMARY KEY, tenant bigint NOT NULL, title text NOT NULL, state text NOT NULL, note text NOT NULL, created_at timestamptz, updated_at timestamptz NOT NULL DEFAULT '2000-01-01 00:00:00+00:00', CONSTRAINT catalog_deferred UNIQUE(note) DEFERRABLE);
+ CREATE UNIQUE INDEX "catalog (folded)" ON titles(tenant,lower(title) COLLATE "C" text_pattern_ops DESC NULLS LAST) INCLUDE(note) WHERE state='live' AND title <> 'x,) --';
+ CREATE INDEX catalog_nonunique ON titles(title);
+ CREATE TABLE ranks(score numeric PRIMARY KEY, label text NOT NULL);
+ CREATE UNIQUE INDEX rank_label_pattern ON ranks(label text_pattern_ops);
+ INSERT INTO ranks VALUES (3,'c'),(1,'a'),(2,'b');
+ CREATE VIEW published_products AS SELECT id,cost FROM products WHERE state='live';
+ CREATE MATERIALIZED VIEW product_counts AS SELECT count(*) AS total FROM products;
+ CREATE FUNCTION products_above(minimum integer) RETURNS SETOF products LANGUAGE SQL STABLE SET search_path FROM CURRENT AS
+ $$ SELECT * FROM products WHERE cost>minimum $$;
+ CREATE FUNCTION all_products() RETURNS SETOF products LANGUAGE SQL STABLE SET search_path FROM CURRENT AS $$ SELECT * FROM products $$;
+ CREATE FUNCTION match_products(id bigint) RETURNS SETOF products LANGUAGE SQL STABLE SET search_path FROM CURRENT AS $$ SELECT * FROM products WHERE products.id=$1 $$;
+ CREATE FUNCTION match_products(status state) RETURNS SETOF products LANGUAGE SQL STABLE SET search_path FROM CURRENT AS $$ SELECT * FROM products WHERE products.state=$1 $$;
+ CREATE TABLE memberships(person int,org text,description text,PRIMARY KEY(org,person));
+ INSERT INTO products(cost,state,tags,history,search) VALUES (3,'in progress',array['live'::state],'[2,4)',to_tsvector('english','Blue skies'))`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if _, err := conn.Exec(context.Background(), "DROP SCHEMA "+ns+" CASCADE"); err != nil {
+			t.Error(err)
+		}
+	}()
+	tables, err := schema.Inspect(ctx, conn, ns)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tables) != 9 || tables[2].Name != "products" || tables[2].Columns[0].Sequence == "" {
+		t.Fatalf("serial sequence missing: %+v", tables)
+	}
+	if _, err := recordgen.SQLite.Source("models", tables); err == nil {
+		t.Fatal("accepted PostgreSQL catalog as SQLite")
+	}
+	data, err := recordgen.Source("models", tables, recordgen.Through{Owner: "tallies", Via: "TallyEvents", Source: "Parent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	source := filepath.Join(dir, "records.gen.go")
+	test := filepath.Join(dir, "records_test.go")
+	if err := os.WriteFile(source, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(test, []byte(scanTest), 0600); err != nil {
+		t.Fatal(err)
+	}
+	indexes := filepath.Join(dir, "index_test.go")
+	copyIndexTest(t, indexes)
+	cmd := exec.CommandContext(ctx, "go", "test", "-count=1", source, test, indexes)
+	cmd.Env = append(os.Environ(), "TEST_NAMESPACE="+ns)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s\n%s", err, out, data)
+	}
+}
+
+func copyIndexTest(t *testing.T, path string) {
+	t.Helper()
+	src, err := os.ReadFile("testdata/index_test.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, src, 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+const scanTest = `package models
+import (
+ "testing"
+ "os"
+ "errors"
+ "grail/arel"
+ "grail/record"
+ "github.com/jackc/pgx/v5"
+)
+
+type indexDB=record.DB
+
+func withTags(q record.Relation[Product]) record.Relation[Product] {
+ return q.Where(Products.Tags.Contains(StateLive))
+}
+
+func TestScan(t *testing.T) {
+ ctx:=t.Context()
+ conn,err:=pgx.Connect(ctx,os.Getenv("GRAIL_TEST_URL"))
+ if err!=nil{t.Fatal(err)}
+ defer conn.Close(ctx)
+ if err:=RegisterTypes(ctx,conn);err!=nil{t.Fatal(err)}
+ testNamedIndexes(t,conn)
+ opts:=record.BatchOptions[Rank]{Size:1}
+ seen:=0
+ if err:=Ranks.FindEach(ctx,conn,opts,func(row *Rank)error{
+   seen++
+   if seen>3||row.Score.Int.Int64()!=int64(seen){t.Fatal("wrong cursor",seen,row)}
+   row.Score.Int.SetInt64(99)
+   return nil
+ });err!=nil||seen!=3{t.Fatal(seen,err)}
+ opts.Start=&Rank{}
+ if err:=Ranks.FindEach(ctx,conn,opts,func(*Rank)error{return nil});err==nil{t.Fatal("accepted NULL bound")}
+ opts.Start=nil
+ opts.Order=[]record.Order[Rank]{Ranks.Label.Asc()}
+ if err:=Ranks.FindEach(ctx,conn,opts,func(*Rank)error{return nil});err==nil{t.Fatal("accepted nondefault operator class")}
+ for _,n:=range []string{"order","MixedCase"}{if _,ok:=conn.TypeMap().TypeForName(os.Getenv("TEST_NAMESPACE")+"."+n);!ok{t.Fatalf("unregistered %s",n)}}
+ rows,err:=conn.Query(ctx,"SELECT * FROM "+pgx.Identifier{os.Getenv("TEST_NAMESPACE"),"products"}.Sanitize())
+ if err!=nil{t.Fatal(err)}
+ r,err:=pgx.CollectOneRow(rows,pgx.RowToStructByName[Product])
+ if err!=nil{t.Fatal(err)}
+ if r.ID!=1 || *r.State!=StateInProgress || (*r.Tags)[0]!=StateLive || r.History.Lower.Int32!=2 ||
+    r.Cost.Int.Int64()!=300 || r.Doubled.Int.Int64()!=600 || r.Data!=nil || r.SKU!=nil || r.CreatedAt==nil {
+    t.Fatalf("incorrect record: %+v",r)
+ }
+ tx,err:=conn.Begin(ctx)
+ if err!=nil{t.Fatal(err)}
+ defer tx.Rollback(ctx)
+ created,err:=CreateProduct(ctx,tx,Products.State.Set(StateLive))
+ if err!=nil||created.ID==0||created.Doubled==nil||created.CreatedAt==nil{t.Fatalf("create: %+v %v",created,err)}
+ if created.UpdatedAt.UTC().Year()!=2000{t.Error("overrode default",created.UpdatedAt)}
+ if _,err:=tx.Exec(ctx,"ALTER TABLE "+pgx.Identifier{os.Getenv("TEST_NAMESPACE"),"products"}.Sanitize()+" ADD COLUMN deployed_later text");err!=nil{t.Fatal(err)}
+ another,err:=CreateProduct(ctx,tx,Products.State.Set(StateLive))
+ if err!=nil{t.Fatal("warm insert after migration",err)}
+ if _,err:=FindProduct(ctx,tx,another.ID);err!=nil{t.Fatal("find after migration",err)}
+ if _,err:=DestroyProduct(ctx,tx,another.ID);err!=nil{t.Fatal("destroy after migration",err)}
+ type report struct { Total int64; FirstID int64 }
+ summary,err:=record.Scan[report](ctx,tx,Products.Query().Project(Products.Views.Sum().As("total"),Products.ID.Min().As("first_id")).
+ Where(Products.History.Contains(3),Products.Search.Search("english","sky"),Products.Data.IsNull()))
+ if err!=nil||len(summary)!=1||summary[0].Total!=4||summary[0].FirstID!=1{t.Fatalf("analytics: %+v %v",summary,err)}
+ bumped,err:=UpdateProduct(ctx,tx,created.ID,Products.Views.SetExpr(Products.Views.Add(2)))
+ if err!=nil||*bumped.Views!=6||bumped.UpdatedAt.UTC().Year()==2000{t.Fatalf("increment: %+v %v",bumped,err)}
+ base:=ProductsAbove(-1).Where(Products.SKU.IsNull())
+ nested:=MatchProductsByState(StateInProgress).As("inside").Where(Products.ID.In(1,3))
+ tagged,err:=base.As("outside").Scope(withTags).
+ Where(Products.ID.InQuery(Products.ID.SelectFrom(nested)).Or(Products.State.Eq(StateLive))).
+ Where(Products.ID.Between(1,created.ID),Products.Cost.LtColumn(Products.Doubled)).First(ctx,tx)
+ if err!=nil||tagged.ID!=1{t.Fatalf("nested query: %+v %v",tagged,err)}
+ joined,err:=base.Join(arel.On(Products.ID,PublishedProducts.As("visible"),PublishedProducts.ID)).All(ctx,tx)
+ if err!=nil||len(joined)!=1||joined[0].ID!=created.ID{t.Fatalf("join: %+v %v",joined,err)}
+ if n,err:=base.Where(Products.ID.In()).Count(ctx,tx);err!=nil||n!=0{t.Fatalf("empty membership: %d %v",n,err)}
+ if ok,err:=base.Order(Products.ID.Desc()).Limit(1).Contains(ctx,tx,created);err!=nil||!ok{t.Fatal("function page",ok,err)}
+ if ok,err:=nested.Contains(ctx,tx,created);err!=nil||ok{t.Fatal("filtered function",ok,err)}
+ if err:=base.FindEach(ctx,tx,record.BatchOptions[Product]{},func(*Product)error{return nil});err==nil{t.Fatal("batched a function")}
+ ranked,err:=base.InOrderOf(arel.Values(Products.State,StateLive,StateInProgress)).All(ctx,tx)
+ if err!=nil||len(ranked)!=2||ranked[0].ID!=created.ID||ranked[1].ID!=1{t.Fatal(ranked,err)}
+ live:=base.Where(Products.State.Eq(StateLive))
+ if n,err:=live.Count(ctx,tx);err!=nil||n!=1{t.Fatalf("live: %d %v",n,err)}
+ if n,err:=base.Count(ctx,tx);err!=nil||n!=2{t.Fatalf("branch: %d %v",n,err)}
+ list,err:=base.Order(Products.ID.Desc()).Limit(1).All(ctx,tx)
+ if err!=nil||len(list)!=1||list[0].ID!=created.ID{t.Fatalf("list: %+v %v",list,err)}
+ item,err:=PublishedProducts.Where(PublishedProducts.ID.Eq(created.ID)).First(ctx,tx)
+ if err!=nil||*item.ID!=created.ID{t.Fatalf("view: %+v %v",item,err)}
+ if n,err:=ProductCounts.Count(ctx,tx);err!=nil||n!=1{t.Fatalf("materialized view: %v %v",n,err)}
+ if n,err:=MatchProductsByState(StateLive).Count(ctx,tx);err!=nil||n!=1{t.Fatalf("overload: %v %v",n,err)}
+ if n,err:=MatchProductsByInt8(created.ID).Count(ctx,tx);err!=nil||n!=1{t.Fatalf("id: %v %v",n,err)}
+ if n,err:=AllProducts().Order(Products.ID.Asc()).Offset(1).Count(ctx,tx);err!=nil||n!=1{t.Fatalf("offset: %v %v",n,err)}
+ updated,err:=UpdateProduct(ctx,tx,created.ID,Products.State.Null())
+ if err!=nil||updated.State!=nil{t.Fatalf("update: %+v %v",updated,err)}
+ if _,err:=UpdateProduct(ctx,tx,created.ID,Products.Doubled.Null());err==nil{t.Fatal("generated column was writable")}
+ if _,err:=DestroyProduct(ctx,tx,created.ID);err!=nil{t.Fatal(err)}
+ if _,err:=FindProduct(ctx,tx,created.ID);!errors.Is(err,pgx.ErrNoRows){t.Fatalf("missing: %v",err)}
+ const org="org' OR true --"
+ if _,err:=CreateMembership(ctx,tx,Memberships.Org.Set(org),Memberships.Person.Set(4));err!=nil{t.Fatal(err)}
+ if n,err:=Memberships.Where(Memberships.Org.ILike("ORG%").And(Memberships.Person.NotIn(1,2))).Count(ctx,tx);err!=nil||n!=1{t.Fatalf("text: %d %v",n,err)}
+ m,err:=FindMembership(ctx,tx,org,4)
+ if err!=nil||m.Org!=org||m.Person!=4{t.Fatalf("key: %+v %v",m,err)}
+ if err:=tx.Rollback(ctx);err!=nil{t.Fatal(err)}
+ if n,err:=Memberships.Count(ctx,conn);err!=nil||n!=0{t.Fatalf("escaped transaction: %d %v",n,err)}
+}
+`
+
+// Type errors belong at the user's call site, before a database is reachable.
+func TestQueryTypeErrors(t *testing.T) {
+	tables := []schema.Table{
+		{Schema: "public", Name: "posts", Columns: []schema.Column{{Name: "author_id", TypeSchema: "pg_catalog", Type: "int8"}, {Name: "published", TypeSchema: "pg_catalog", Type: "bool"}}},
+		{Schema: "public", Name: "users", Columns: []schema.Column{{Name: "id", TypeSchema: "pg_catalog", Type: "int8"}}},
+	}
+	tables[0].ForeignKeys = []schema.ForeignKey{{Name: "author_fk", Columns: []string{"author_id"}, ReferencedSchema: "public", ReferencedTable: "users", ReferencedColumns: []string{"id"}}}
+	data, err := recordgen.Source("models", tables)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	source := filepath.Join(dir, "records.gen.go")
+	calls := filepath.Join(dir, "calls.go")
+	if err := os.WriteFile(source, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	const invalid = `package models
+import ("grail/arel"; "grail/record")
+var _ = Posts.Where(Posts.AuthorID.Eq("wrong"))
+var _ = Posts.Where(Users.ID.Eq(1))
+var _ = Posts.Where(Posts.Published.Gt(true))
+var _ = Posts.Where(Posts.Published.InQuery(Users.ID.SelectFrom(Users)))
+var _ = Posts.Join(arel.On(Posts.Published, Users, Users.ID))
+var _ = Posts.Query().Project(Users.ID)
+var _ = Posts.Published.SetExpr(Posts.AuthorID.Add(1))
+var _ = Posts.Query().GroupBy(Users.ID)
+var _ = arel.Update[Post]("public","posts").Set(Users.ID.Set(1))
+var _ = Users.Preload(Posts.Author)
+var _ = record.Recount(Posts.AuthorID, Users.Posts)
+var _ = arel.Into(Posts.AuthorID, func(*Post) *bool { return nil })
+var _ = arel.SelectInto(Posts, arel.Into(Users.ID, func(*User) *int64 { return nil }))
+var _ = Posts.AuthorID.InQuery(arel.SelectInto(Users, arel.Into(Users.ID, func(*User) *int64 { return nil })))
+var _, _ = Posts.Contains(nil, nil, User{})
+var _, _ = Posts.FindMany(nil, nil, record.Key[User]{})
+var _ = Posts.InOrderOf(arel.Values(Users.ID, 1))
+var _ = Posts.InOrderOf(arel.Values(Posts.AuthorID, "x"))
+var _ = Posts.InOrderOf(arel.Values(Posts.Published).ThenGroup(42))
+var _ = Posts.Excluding(User{})
+var _ = Posts.ExcludingQuery(Users)
+var _ = Users.Posts.Excluding(User{})
+`
+	if err := os.WriteFile(calls, []byte(invalid), 0600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.CommandContext(t.Context(), "go", "test", "-gcflags=-e", source, calls).CombinedOutput()
+	if err == nil {
+		t.Fatal("invalid queries compiled")
+	}
+	for i, call := range strings.Split(invalid, "\n") {
+		if !strings.HasPrefix(call, "var ") {
+			continue
+		}
+		line := fmt.Sprintf("calls.go:%d:", i+1)
+		if !strings.Contains(string(out), line) {
+			t.Fatalf("missing diagnostic for %s\n%s", line, out)
+		}
+	}
+}
+
+func TestCounterEligibility(t *testing.T) {
+	for _, target := range []recordgen.Target{recordgen.PostgreSQL, recordgen.SQLite} {
+		number := func(name string) schema.Column {
+			if target == recordgen.SQLite {
+				return schema.Column{Name: name, Type: "INTEGER"}
+			}
+			return schema.Column{Name: name, TypeSchema: "pg_catalog", Type: "int8"}
+		}
+		table := schema.Table{Name: "roles", PrimaryKey: []string{"id"}, Columns: []schema.Column{number("id"), number("tenant"), number("member"), number("lock_version")}, ForeignKeys: []schema.ForeignKey{{Columns: []string{"tenant", "member"}, ReferencedTable: "members"}}}
+		source, err := target.Source("models", []schema.Table{table})
+		if err != nil || strings.Contains(string(source), "UpdateRoleCounters") {
+			t.Fatal("unexpected counters", target, err)
+		}
+		table.Columns = append(table.Columns, number("votes"))
+		source, err = target.Source("models", []schema.Table{table})
+		if err != nil || !strings.Contains(string(source), "func UpdateRoleCounters(") || !strings.Contains(string(source), "func UpdateRoleCountersWhere(") {
+			t.Fatal("missing counter operations", target, err)
+		}
+	}
+}

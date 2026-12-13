@@ -1,0 +1,275 @@
+// Package sqlite executes generated relations using database/sql.
+// Applications register their preferred SQLite driver.
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"time"
+
+	"grail/arel"
+	"grail/record"
+	"grail/record/internal/assoc"
+	"grail/record/internal/batch"
+)
+
+type DB interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+type Relation[T any] struct {
+	batches *batch.Schema[T]
+	query   arel.Select[T]
+	loading assoc.Loading[T, DB]
+	columns []arel.Term[T]
+	dest    func(*T) []any
+}
+
+// From pins projection order to the generated scan destinations, including
+// when a database gains a column before the next deployment.
+func From[T any](schema, table string, names []string, dest func(*T) []any) Relation[T] {
+	columns := make([]arel.Term[T], len(names))
+	for i, name := range names {
+		columns[i] = arel.Column[T, any](name)
+	}
+	return Relation[T]{query: arel.From[T](schema, table).Project(columns...), columns: columns, dest: dest}
+}
+
+func (q Relation[T]) Query() arel.Select[T] { return q.query }
+
+// CreateWith attaches creation attributes without changing the read query.
+// Call with no fields to clear previous CreateWith assignments.
+func (q Relation[T]) CreateWith(fields ...arel.Assignment[T]) Relation[T] {
+	q.query = q.query.CreateWith(fields...)
+	return q
+}
+
+// None returns a chainable empty scope. Later filters and limits keep it empty.
+func (q Relation[T]) None() Relation[T] { q.query = q.query.None(); return q }
+
+func (q Relation[T]) Where(p ...arel.Predicate[T]) Relation[T] {
+	q.query = q.query.Where(p...)
+	return q
+}
+
+// InOrderOf appends a typed value order and its optional filter.
+func (q Relation[T]) InOrderOf(order arel.ValueOrder[T]) Relation[T] {
+	q.query = q.query.InOrderOf(order)
+	return q
+}
+
+func (q Relation[T]) Order(o ...arel.Order[T]) Relation[T] { q.query = q.query.Order(o...); return q }
+func (q Relation[T]) Reorder(o ...arel.Order[T]) Relation[T] {
+	q.query = q.query.Reorder(o...)
+	return q
+}
+func (q Relation[T]) Limit(n int) Relation[T]  { q.query = q.query.Limit(n); return q }
+func (q Relation[T]) Offset(n int) Relation[T] { q.query = q.query.Offset(n); return q }
+func (q Relation[T]) Distinct() Relation[T]    { q.query = q.query.Distinct(); return q }
+
+func (q Relation[T]) one(ctx context.Context, db DB, stmt arel.Statement) (T, error) {
+	var zero, row T
+	var text string
+	var args []any
+	var err error
+	switch s := stmt.(type) {
+	case arel.Select[T]:
+		text, args, err = s.Project(q.columns...).BuildFor(arel.SQLite)
+	case arel.Mutation[T]:
+		text, args, err = s.Returning(q.columns...).BuildFor(arel.SQLite)
+	default:
+		return zero, fmt.Errorf("unsupported SQLite statement %T", stmt)
+	}
+	if err != nil {
+		return zero, err
+	}
+	if err = db.QueryRowContext(ctx, text, args...).Scan(q.dest(&row)...); err != nil {
+		return zero, err
+	}
+	return row, nil
+}
+
+// TakePtr selects one row without adding an implicit order.
+func (q Relation[T]) TakePtr(ctx context.Context, db DB) (*T, error) {
+	if q.query.IsNone() {
+		return nil, sql.ErrNoRows
+	}
+	row, err := q.one(ctx, db, q.query.FirstQuery())
+	if err != nil {
+		return nil, err
+	}
+	if q.loading.Empty() {
+		return &row, nil
+	}
+	rows := []T{row}
+	if err := q.loading.Populate(ctx, db, rows); err != nil {
+		return nil, err
+	}
+	return &rows[0], nil
+}
+
+func (q Relation[T]) All(ctx context.Context, db DB) ([]T, error) {
+	if q.query.IsNone() {
+		return []T{}, nil
+	}
+	return q.collect(ctx, db, q.query, nil)
+}
+
+// Statement is a query or mutation that can be compiled for SQLite.
+type Statement interface {
+	BuildFor(arel.Dialect) (string, []any, error)
+}
+
+// Scan decodes a custom projection or RETURNING clause in column order.
+// dest supplies pointers to the fields of a fresh result for each row.
+func Scan[R any](ctx context.Context, db DB, query Statement, dest func(*R) []any) ([]R, error) {
+	if dest == nil {
+		return nil, fmt.Errorf("sqlite: missing scan destinations")
+	}
+	return collect(ctx, db, query, dest, nil)
+}
+
+func (q Relation[T]) collect(ctx context.Context, db DB, query Statement, extra []any) ([]T, error) {
+	result, err := collect(ctx, db, query, q.dest, extra)
+	if err != nil {
+		return nil, err
+	}
+	if err := q.loading.Populate(ctx, db, result); err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+func collect[T any](ctx context.Context, db DB, query Statement, dest func(*T) []any, extra []any) ([]T, error) {
+	result := []T{}
+	err := scanEach(ctx, db, query, dest, extra, func(row T) { result = append(result, row) })
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+func scanEach[T any](ctx context.Context, db DB, query Statement, dest func(*T) []any, extra []any, emit func(T)) error {
+	text, args, err := query.BuildFor(arel.SQLite)
+	if err != nil {
+		return err
+	}
+	rows, err := db.QueryContext(ctx, text, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var row T
+		if err = rows.Scan(append(dest(&row), extra...)...); err != nil {
+			return err
+		}
+		emit(row)
+	}
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (q Relation[T]) Count(ctx context.Context, db DB) (int64, error) {
+	text, args, err := q.query.BuildCountFor(arel.SQLite)
+	if err != nil || q.query.IsNone() || q.query.LimitZero() {
+		return 0, err
+	}
+	var n int64
+	err = db.QueryRowContext(ctx, text, args...).Scan(&n)
+	return n, err
+}
+
+func (q Relation[T]) Exists(ctx context.Context, db DB) (bool, error) {
+	text, args, err := q.query.BuildFor(arel.SQLite)
+	if err != nil || q.query.IsNone() || q.query.LimitZero() {
+		return false, err
+	}
+	var ok bool
+	err = db.QueryRowContext(ctx, "SELECT EXISTS ("+text+")", args...).Scan(&ok)
+	return ok, err
+}
+
+// Empty reports whether the current page has no rows.
+func (q Relation[T]) Empty(ctx context.Context, db DB) (bool, error) {
+	found, err := q.Exists(ctx, db)
+	return err == nil && !found, err
+}
+
+// One checks for exactly one result without loading records or associations.
+func (q Relation[T]) One(ctx context.Context, db DB) (bool, error) {
+	n, err := q.limitedCount(ctx, db)
+	return err == nil && n == 1, err
+}
+
+// Many reports whether the current page contains at least two results.
+func (q Relation[T]) Many(ctx context.Context, db DB) (bool, error) {
+	n, err := q.limitedCount(ctx, db)
+	return err == nil && n > 1, err
+}
+
+func (q Relation[T]) limitedCount(ctx context.Context, db DB) (int64, error) {
+	if q.query.IsNone() || q.query.LimitZero() {
+		return q.Count(ctx, db)
+	}
+	return Pick(ctx, db, arel.LimitedCount(q, 2))
+}
+
+func NewStore[T any](schema, table string, keys, writable, timestamps []string, q Relation[T]) record.StoreFor[T, DB] {
+	return record.NewStoreFor(schema, table, keys, writable, timestamps, q.one, arel.CurrentTimestamp[T, time.Time]()).WithBulkScanner(func(ctx context.Context, db DB, m arel.Mutation[T]) ([]T, error) {
+		return q.collect(ctx, db, m.Returning(q.columns...), nil)
+	})
+}
+
+func (q Relation[T]) Join(j arel.Join[T]) Relation[T] { q.query = q.query.Join(j); return q }
+func (q Relation[T]) As(name string) Relation[T]      { q.query = q.query.As(name); return q }
+func (q Relation[T]) Scope(scopes ...func(Relation[T]) Relation[T]) Relation[T] {
+	for _, scope := range scopes {
+		q = scope(q)
+	}
+	return q
+}
+
+// UpdateAll applies only the supplied assignments to a filtered table.
+func (q Relation[T]) UpdateAll(ctx context.Context, db Execer, fields ...record.Assignment[T]) (int64, error) {
+	if q.query.IsNone() {
+		return 0, nil
+	}
+	stmt, err := q.query.Project().FilteredUpdate(fields...)
+	if err != nil {
+		return 0, err
+	}
+	return Exec(ctx, db, stmt)
+}
+
+// DeleteAll requires a filtered table, including an InBatches page.
+func (q Relation[T]) DeleteAll(ctx context.Context, db Execer) (int64, error) {
+	if q.query.IsNone() {
+		return 0, nil
+	}
+	stmt, err := q.query.Project().FilteredDelete()
+	if err != nil {
+		return 0, err
+	}
+	return Exec(ctx, db, stmt)
+}
+
+// Exec executes a mutation without RETURNING and reports affected rows.
+func Exec[T any](ctx context.Context, db Execer, stmt arel.Mutation[T]) (int64, error) {
+	text, args, err := stmt.BuildFor(arel.SQLite)
+	if err != nil {
+		return 0, err
+	}
+	result, err := db.ExecContext(ctx, text, args...)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}

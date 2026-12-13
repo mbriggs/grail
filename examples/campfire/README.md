@@ -1,0 +1,124 @@
+# Campfire for Grail
+
+This example ports 37signals’ Campfire one user interaction at a time. You can set up the installation, add an avatar, enter the first room, invite members, manage rooms and start direct conversations. Room members can post, edit, delete and search messages. Live updates use PostgreSQL and Action Cable with a Server-Sent Events fallback.
+
+## Run locally
+
+Use Go 1.25 or newer, PostgreSQL 14 or newer and matching PostgreSQL client tools. Run from the Grail root with a dedicated, empty development database name.
+
+```sh
+cd examples/campfire
+export DATABASE_URL=postgres:///grail_campfire_development
+go run ../../cmd/grail db:prepare
+go run .
+```
+
+Open [Campfire](http://127.0.0.1:3001/). The first completed setup creates the only administrator so far. Use local test credentials. The server binds to loopback. No Redis, Ruby or JavaScript build step is needed. This is a development example with a new PostgreSQL schema. Existing Rails databases and login cookies are incompatible.
+
+Run `go run . worker` in a second terminal to deliver per-user unread notices. The page also reloads authoritative state on browser refresh and room invalidations. Without a worker, queued notices accumulate.
+
+The development server generates a new stream signing key on each start. Set `CAMPFIRE_STREAM_KEY` to the same dedicated secret on every server to keep stream names valid across restarts and replicas. Use a randomly generated value of at least 32 bytes. The environment value is used verbatim.
+
+To rotate keys across replicas, first deploy the new secret as `CAMPFIRE_FALLBACK_STREAM_KEY` everywhere. Swap the two values to switch signing to the new secret. Both phases accept subscriptions from pages rendered with either key. Remove the fallback when older pages can be required to reload. Stream tokens have no time-based expiry. Retirement affects new subscriptions, including reconnects. Session and membership checks still run independently. A fallback requires a distinct current key. Both use Turbo’s JSON and SHA256 settings. See the [WebSocket rotation test](notices_test.go).
+
+For a reverse proxy, set `CAMPFIRE_ORIGIN` to the public origin (for example `https://chat.example.org`) on both server and worker. Invite pages and mail use this setting and default to the loopback address above. Configure `GRAIL_TRUSTED_PROXIES` on the server using the [forwarding and cookie rules](../../web/README.md#reverse-proxies). HTTPS sessions now use host-prefixed cookies. Sign in again and reload old forms after upgrading.
+
+1. Enter a name, email address and password. Optionally select a PNG, JPEG, WebP or GIF. The request limit is 6 MiB and the image limit is 16 million pixels.
+2. Save to enter **All Talk**. Visiting `/first_run` again redirects home.
+3. Sign out. Try an incorrect password, then sign in with the original one.
+
+## Invite another member
+
+1. In **All Talk**, open **Invite people**. As administrator, enable **Verify email addresses** and save settings to exercise the mail flow. Leave it unchecked to allow direct signup.
+2. Copy the join link and open it in a private window. With verification enabled, request a link using a test address.
+3. In another terminal, from this directory with the same DATABASE_URL, run the worker and read the mailbox.
+
+```sh
+go run . work
+go run . mailbox
+```
+
+4. Open the emailed link in the private window and finish signup. The new member joins every open room. Members can copy the link. Only administrators can replace it or change verification settings.
+
+Run `go run . work` to drain ready jobs or `go run . worker` to keep polling until SIGTERM or interrupt. Use `grail jobs:processes` to inspect [supervised services](../../job/README.md#supervising-workers-and-schedulers). The one-shot drain runs without registration. By default, both commands use global job priority across enabled queues. Run `go run . worker campfire.verification campfire.destroy_room` to prefer verification mail, or `go run . work 'campfire.destroy_*'` to drain only room cleanup. `CAMPFIRE_MAIL=off` leaves queued mail untouched. See [queue selection](../../job/README.md#selecting-queues). Mail stays in PostgreSQL in plain text, including the links. Use test addresses only. Verification links expire after 24 hours and can be used once. Replacing a join link invalidates pending requests and previously delivered links. An existing active member receives a sign-in link instead.
+
+Run `go run . scheduler` alongside `go run . worker` for ongoing cleanup. The [scheduler](maintenance.go) uses [Solid Queue schedule phrases](../../job/README.md#recurring-tasks) for both cleanup tasks. They compile to the same cron expressions as before, preserving the next scheduled times. The scheduler can enqueue both tasks concurrently when they are overdue. Install job migration 12 before upgrading. Every five minutes a [recurring enqueue hook](../../job/README.md#recurring-enqueue-hooks) checks the cable and connection expiry indexes. When both are clear it advances the schedule without inserting a job. Otherwise it queues `campfire.trim_cable` to remove up to 500 cable messages older than a day and 500 expired presence or typing records. A full batch queues another cleanup transaction. Topic positions are retained. At minute 12 of each hour the scheduler queues `campfire.cleanup_verifications`. Each run deletes up to 500 expired verification records and prunes up to 500 completed schedule markers older than seven days. Expired links are rejected even when cleanup is offline. Inspect the schedule with `go run ../../cmd/grail jobs:recurring`.
+
+For independent admission and recovery, run `go run . dispatcher` after applying the job migrations through version 21. This optional [dispatcher](../../job/README.md#dedicated-dispatcher) admits due jobs with concurrency limits across queues and checks for missed promotions and stalled batches. It can free a waiting verification for delivery while workers are offline. A worker still delivers the message. Inspect the service with `grail jobs:processes`.
+
+The worker checks for [blocked jobs with free or expired slots](../../job/README.md#recovering-blocked-jobs) across queues. Its queue filters still control which handlers run.
+
+Verification jobs use a [per-recipient concurrency limit](../../job/README.md#concurrency-across-workers). Request two links for the same address before running the worker. Run `grail jobs:status campfire.verification` to see one ready job and one blocked job on an otherwise empty queue. Draining the queue delivers both messages.
+
+Setting `CAMPFIRE_MAIL=off` **bypasses email verification** even if enabled on the account. Use this only to try the local no-mail flow.
+
+## Exercise room access
+
+1. With both browser sessions signed in, choose **New room**, then **Choose a closed room**. Keep only yourself selected, name the room and create it. Refresh the other session to check that the room is absent.
+2. Choose **Edit room**, add the other person and save. Refresh their room list. Changing to an open room grants access to everyone, including future signups. Only a creator or administrator who belongs to the room can edit it.
+3. Select **New conversation** in each session and choose the other person. Both browsers reach the same URL. The conversation stays private to those participants. Either participant can delete it for everyone.
+4. As administrator, open **Invite people** and restrict shared room creation. Members can still start direct conversations.
+5. Deleting a room removes access immediately. Run `go run . work` to remove the room row and drain any verification mail.
+
+## Try messaging
+
+1. Open the same room in both sessions. Start a draft in one window and watch for the typing indicator in the other. Then send a message from the other. Incoming changes preserve the draft.
+2. Click the timestamp to open a permalink with up to 40 earlier and 40 later messages. Click **Edit** to revise or delete a message. Authors and administrators can do this in rooms they belong to.
+3. Switch one browser to a different room. Send another message from the first browser and watch for the unread dot in the other window. Opening the latest page and scrolling to the bottom clears it. Search and history views leave it in place.
+4. Search the room for words in the message. All words must match. PostgreSQL indexes committed edits automatically. Choose **Search all rooms** to search across your current memberships. After running `grail db:migrate`, the app stores your ten most recent distinct submissions in plain text. Opening a result URL leaves history unchanged. **Clear recent searches** removes only your history.
+5. Select text and try bold, italic, underline, strikethrough, a list, a code block or an HTTP(S) link. Paste inserts plain text. JavaScript enables formatting, live updates and read acknowledgements. Without it, editing saves plain text.
+6. Attach one file up to 5 MiB. The caption is optional. A blank caption makes the filename searchable. Editing keeps the file unless you replace or remove it. Try opening the download URL from a session outside the room.
+
+The demo stores files in PostgreSQL. It prepares a PNG preview for decodable JPEG, PNG, GIF and WebP images within 16 million pixels. Other files remain downloadable. Video posters, transcoding, inline embeds and mentions are still ahead. The message body limit is 32 KiB including markup. The total request limit is 6 MiB. No background worker is needed to post files.
+
+## Repair room counts
+
+The web server checks the message counter trigger before accepting requests. A healthy startup only reads the PostgreSQL catalog. If the trigger is missing, disabled, replica-only or partially defined, Campfire restores it and recounts every room in one transaction. Startup fails if the check or repair takes longer than 30 seconds.
+
+For one room, run `go run . rooms:recount 42` with its ID. This locks only that room for the repair, waits for active message writers and reports the resulting count. It requires a working trigger.
+
+Run `go run . rooms:recount` after an import that bypassed triggers or a manual count change. It checks even rooms with no messages and reports how many counts changed. It preserves room activity timestamps. A recount temporarily blocks writes to rooms and messages and retries lock conflicts until it succeeds or you interrupt it. Schedule large repairs during a quiet period.
+
+Use the table owner for trigger repairs, with permission to create functions in `public` if the trigger function is missing. With a restricted web role, run the command with the migration role before restarting. The check verifies the trigger definition and function identity. It cannot detect changes inside an existing function body.
+
+## Follow the code
+
+- [chat/first_run.go](chat/first_run.go) creates the account, administrator, optional avatar, initial room, membership and session in one transaction.
+- [chat/attachment.go](chat/attachment.go) coordinates the [rich text parser](../../richtext/content.go), [file preparation](../../storage/file.go) and transactional writes. [web/files.go](web/files.go) handles multipart forms and downloads.
+- [chat/message.go](chat/message.go) scopes queries and locks writes. [web/events.go](web/events.go) checks stream access and [messages.js](web/assets/messages.js) refreshes the room and sidebar.
+- [chat/administration.go](chat/administration.go) handles membership changes, authorization and deferred deletion. [chat/direct.go](chat/direct.go) resolves an exact participant set across simultaneous requests.
+- [chat/invitation.go](chat/invitation.go) checks the invitation and grants open-room memberships. [chat/verification.go](chat/verification.go) queues requests and captures mail.
+- [chat/session.go](chat/session.go) verifies credentials, rechecks them under a lock and resumes active users. [chat/room.go](chat/room.go) limits navigation to current memberships.
+- [web/routes.go](web/routes.go) assembles the handlers and embedded templates. [web/sessions.go](web/sessions.go) passes the authenticated session explicitly to handlers.
+- [grail.json](grail.json) assigns records to `chat`. Only [chat/records.gen.go](chat/records.gen.go) is generated. Run `go run ../../cmd/grail db:generate --check` to check for schema drift.
+
+## Test
+
+From this directory set `GRAIL_TEST_URL` to a maintenance database on a disposable PostgreSQL cluster. The role must be able to create databases. Each integration test creates, migrates and drops its own database.
+
+```sh
+GRAIL_TEST_URL=postgres:///postgres go test -race -count=1 ./...
+```
+
+To run the optional [browser test](testdata/live.mjs), install Node, Chrome and playwright-core. Set `GRAIL_PLAYWRIGHT` to the absolute directory of the playwright-core package and run `go test -run TestLiveBrowsers -count=1 .` with the maintenance URL set. The test creates two separate browser contexts, types into the rich text editor, drops a socket, waits for resubscription and verifies append, edit and removal without reloading the room. It also checks the 40-message window and scroll position as earlier messages roll off.
+
+The [setup](campfire_test.go), [invitation](invitation_test.go), [room](rooms_test.go), [message](messages_test.go) and [media](media_test.go) tests compare recorded Rails traces and also exercise failure paths and concurrency. Without the maintenance URL the database cases skip. See [PORT.md](PORT.md) for the reference revision, comparison procedure and planned work.
+
+## Attribution
+
+Adapted from 37signals’ ONCE Campfire. The original [MIT license](MIT-LICENSE) accompanies the port. The SVG icons, lanyard, default avatar, Campfire icon and oversized PNG fixture come from the reference checkout. The HTML templates, CSS and preview script are adapted for Go.
+
+## Action Cable clients
+
+With the PostgreSQL hub enabled, the server also accepts the [Action Cable JSON protocol](../../actioncable/README.md) at `/cable`. Set CAMPFIRE_ORIGIN to the browser’s exact public origin. A signed-in browser can subscribe with `{channel: "RoomChannel", room_id: 1}`. The server sends a `"refresh"` message on subscription and on room or user changes. Fetch the authorized page to update the view. A lost membership rejects that subscription. Signing out asks every socket for that session to disconnect without reconnecting. Other sessions remain active. If publication fails, the deleted session still prevents a new connection and the socket rechecks session validity every minute.
+
+The browser uses `RoomMessagesChannel` with a signed stream name when a signing key is configured. The server verifies the Turbo signature and derives the room from the signed GlobalID. It checks the current session and membership independently. The generic `Turbo::StreamsChannel` accepts only the shared rooms sidebar or the authenticated user’s own sidebar. See [stream authorization](web/streams.go) and [revocation tests](notices_test.go). The signed channel sends Turbo append, replace and remove actions for the latest messages. Create and delete also accept `text/vnd.turbo-stream.html`. The browser keeps the composer mounted and refreshes authorized HTML on subscription, membership changes, historical views and conflicting updates.
+
+The browser uses one WebSocket per room page. If it closes unexpectedly, the page falls back to Server-Sent Events for refreshes while retrying the socket. Presence and typing resume after reconnection.
+
+- `PresenceChannel` takes a room ID. Subscribe or send `present` to clear the unread marker. Send `refresh` to renew presence without clearing unread messages. Send `absent` or unsubscribe to release a tab. The browser follows the latest visible timeline at the bottom, renews every 50 seconds and debounces visibility changes for five seconds.
+- `UnreadRoomsChannel` emits `roomId` and `at` for the signed-in user. The `campfire.broadcast_unread` queue selects up to 256 recipients per transaction, then saves a [cursor](../../job/README.md#resumable-jobs) on the same job if needed. Install job migration 18 and stop old workers before starting this version. Imports skip notifications. The browser ignores notices older than a read receipt.
+- `ReadRoomsChannel` follows the authenticated user's room reads across tabs. Each message contains `room_id` and `at` in seconds since the Unix epoch.
+- `TypingNotificationsChannel` takes a room ID and accepts `start` and `stop`. The server supplies the user's ID and name. The browser ignores its own typing messages and expires indicators after five seconds.
+
+[Room visits](chat/presence.go) use an unlogged PostgreSQL table. One lease per subscription prevents a late disconnect from removing another tab. An unclean PostgreSQL restart clears this transient state. A stalled client stops counting as present after 60 seconds even if cleanup is offline.

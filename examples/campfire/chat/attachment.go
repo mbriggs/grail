@@ -1,0 +1,129 @@
+package chat
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"grail/record"
+	"grail/richtext"
+	"grail/storage"
+)
+
+const MaxFileSize = 5 << 20
+
+var ErrFile = errors.New("Choose one file up to 5 MiB with a valid filename.")
+
+type Upload struct {
+	Filename string
+	Data     []byte
+}
+
+type preparedPost struct {
+	text, markup      string
+	filename          string
+	original, preview []byte
+	remove            bool
+}
+
+// Parse and resize before acquiring a room lock.
+func (p Post) prepare() (preparedPost, error) {
+	var result preparedPost
+	if len(p.Body) > 32768 || !utf8.ValidString(p.Body) || strings.ContainsRune(p.Body, 0) {
+		return result, ErrBody
+	}
+	result.text = p.Body
+	if p.Rich {
+		doc, err := richtext.Parse(p.Body)
+		if err != nil {
+			return result, ErrBody
+		}
+		result.text = doc.Text
+		result.markup = string(doc.HTML)
+	}
+	if strings.TrimSpace(result.text) == "" {
+		result.text = ""
+		result.markup = ""
+	}
+	result.remove = p.RemoveFile
+	if f := p.File; f != nil {
+		name := storage.Filename(f.Filename)
+		if p.RemoveFile || f.Data == nil || len(f.Data) > MaxFileSize || name == "" || name == "." || name == ".." || len(name) > 255 {
+			return result, ErrFile
+		}
+		result.filename = name
+		result.original = f.Data
+		result.preview = storage.Thumbnail(f.Data, 1200, 800)
+	}
+	return result, nil
+}
+
+func (p preparedPost) fields(current Message) ([]record.Assignment[Message], error) {
+	keep := current.Filename != "" && !p.remove
+	if p.text == "" && p.filename == "" && !keep {
+		return nil, ErrBody
+	}
+	fields := []record.Assignment[Message]{Messages.Body.Set(p.text), Messages.BodyHtml.Set(p.markup)}
+	if p.filename != "" || p.remove {
+		fields = append(fields, Messages.Filename.Set(p.filename), Messages.ByteSize.Set(int64(len(p.original))), Messages.HasPreview.Set(p.preview != nil))
+	}
+	return fields, nil
+}
+
+func (p preparedPost) saveFile(ctx context.Context, tx pgx.Tx, id int64) error {
+	f := MessageFiles
+	if p.remove {
+		_, err := f.Where(f.MessageID.Eq(id)).DeleteAll(ctx, tx)
+		return err
+	}
+	if p.filename == "" {
+		return nil
+	}
+	// Skip writing another copy of the bytes on an identical re-upload.
+	changed := f.Original.Expr().IsDistinctFromExpr(f.Original.Excluded()).Or(
+		f.Preview.Expr().IsDistinctFromExpr(f.Preview.Excluded()))
+	rows := []record.Row[MessageFile]{{f.MessageID.Set(id), f.Original.Set(p.original), f.Preview.Set(p.preview)}}
+	stmt, err := BuildUpsertMessageFiles(rows, record.UpsertOptions[MessageFile]{
+		UpdateWhere: []record.Predicate[MessageFile]{changed},
+	})
+	if err != nil {
+		return err
+	}
+	_, err = record.Exec(ctx, tx, stmt)
+	return err
+}
+
+// Formatted rechecks stored HTML at the rendering boundary, including imports.
+func (m Message) Formatted() richtext.Content {
+	if m.BodyHtml == "" {
+		return richtext.Content{}
+	}
+	doc, _ := richtext.Parse(m.BodyHtml)
+	return doc
+}
+
+// Attachment reads only the requested representation. Membership and file
+// selection share one snapshot, even during a replacement or revocation.
+func (u User) Attachment(ctx context.Context, db record.DB, roomID, id int64, preview bool) (Upload, error) {
+	column := "f.original"
+	if preview {
+		column = "f.preview"
+	}
+	rows, err := db.Query(ctx, `SELECT m.filename,`+column+`
+ FROM messages m JOIN message_files f ON f.message_id=m.id
+ JOIN memberships mm ON mm.room_id=m.room_id
+ WHERE mm.user_id=$1 AND m.room_id=$2 AND m.id=$3 AND `+column+` IS NOT NULL`, u.ID, roomID, id)
+	if err != nil {
+		return Upload{}, err
+	}
+	return pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[Upload])
+}
+
+func (m Message) PlainText() string {
+	if m.Body == "" {
+		return m.Filename
+	}
+	return m.Body
+}

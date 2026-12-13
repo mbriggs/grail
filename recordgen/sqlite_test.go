@@ -1,0 +1,106 @@
+package recordgen_test
+
+import (
+	"database/sql"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"grail/recordgen"
+	"grail/schema"
+	"grail/schema/sqlite"
+)
+
+func TestSQLiteIndexUsesGenerationTarget(t *testing.T) {
+	tables := []schema.Table{{
+		Name:    "items",
+		Columns: []schema.Column{{Name: "code", Type: "INTEGER"}},
+		Indexes: []schema.Index{{Name: "item_key", Valid: true, Unique: true, Columns: []string{"code"}, ConflictTarget: "(code)"}},
+	}}
+	src, err := recordgen.SQLite.Source("models", tables)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(src), "Dialect: arel.SQLite") || tables[0].Engine != "" {
+		t.Fatalf("unexpected engine %q or index dialect in %s", tables[0].Engine, src)
+	}
+}
+
+func TestSQLiteAssociations(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "catalog.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	_, err = db.ExecContext(t.Context(), `
+ PRAGMA foreign_keys=ON;
+ CREATE TABLE tallies(tenant TEXT COLLATE NOCASE NOT NULL, slot INTEGER NOT NULL, likes INTEGER, replies INTEGER, lock_version INTEGER NOT NULL DEFAULT 0, counted_at DATETIME, PRIMARY KEY(tenant,slot));
+ INSERT INTO tallies(tenant,slot) VALUES('a',1),('a',2),('b',1);
+ CREATE TABLE tally_events(id INTEGER PRIMARY KEY NOT NULL, tenant TEXT, slot INTEGER, kind TEXT NOT NULL, parent_id INTEGER REFERENCES tally_events(id), children INTEGER, FOREIGN KEY(tenant,slot) REFERENCES tallies(tenant,slot));
+ INSERT INTO tally_events(id,tenant,slot,kind,parent_id) VALUES(1,'A',1,'post',NULL),(2,'A',1,'reply',1),(3,'A',1,'reply',1),(4,'b',1,'reply',NULL),(5,NULL,1,'reply',NULL);
+ CREATE TABLE visits(id bigint NOT NULL PRIMARY KEY, name TEXT NOT NULL, created_on DATE NOT NULL, updated_on DATE NOT NULL DEFAULT '2001-01-01', updated_at DATETIME NOT NULL, seen_at DATETIME, lock_version bigint NOT NULL DEFAULT 0);
+ CREATE TABLE titles(id INTEGER PRIMARY KEY, tenant INTEGER NOT NULL, title TEXT NOT NULL, state TEXT NOT NULL, note TEXT NOT NULL, created_at DATETIME, updated_at DATETIME NOT NULL DEFAULT '2000-01-01 00:00:00+00:00');
+ CREATE UNIQUE INDEX "catalog (folded)" ON titles /* (quoted) */ (tenant, lower(replace(title, '),', '),')) COLLATE NOCASE DESC) WHERE state='live' AND title <> 'x,) --';
+ CREATE INDEX catalog_nonunique ON titles(title);
+ CREATE TABLE accounts(id TEXT PRIMARY KEY NOT NULL);
+ CREATE TABLE invoices(id INTEGER PRIMARY KEY, account_id INTEGER REFERENCES accounts);
+ INSERT INTO accounts VALUES('1'),('01');
+ INSERT INTO invoices VALUES(1,1);
+ CREATE TABLE users(id TEXT COLLATE BINARY PRIMARY KEY NOT NULL);
+ CREATE TABLE rooms(id TEXT COLLATE NOCASE PRIMARY KEY NOT NULL);
+ CREATE TABLE memberships(user_id TEXT COLLATE NOCASE NOT NULL REFERENCES users,room_id TEXT NOT NULL REFERENCES rooms,PRIMARY KEY(user_id,room_id));
+ INSERT INTO users VALUES('a'),('A');
+ INSERT INTO rooms VALUES('Room');
+ INSERT INTO memberships VALUES('a','room');
+ CREATE TABLE spellings(id INTEGER PRIMARY KEY, term TEXT COLLATE NOCASE NOT NULL, slug TEXT NOT NULL);
+ CREATE UNIQUE INDEX spelling_binary ON spellings(term COLLATE BINARY);
+ CREATE UNIQUE INDEX partial_slug ON spellings(slug) WHERE id>0;
+ INSERT INTO spellings VALUES(1,'a','same'),(2,'A','other'),(3,X'61','third');
+ CREATE TABLE people(id INTEGER PRIMARY KEY);
+ CREATE TABLE profiles(id INTEGER PRIMARY KEY,person_id INTEGER UNIQUE REFERENCES PEOPLE(ID));
+ CREATE TABLE posts(id INTEGER PRIMARY KEY,author_id INTEGER REFERENCES people,editor_id INTEGER REFERENCES people);
+ CREATE UNIQUE INDEX edited ON posts(editor_id) WHERE author_id IS NOT NULL;
+ CREATE TABLE assets(region TEXT, digest BLOB,PRIMARY KEY(region,digest)) WITHOUT ROWID;
+ CREATE TABLE attachments(id INTEGER PRIMARY KEY,region TEXT,digest BLOB, FOREIGN KEY(region,digest) REFERENCES assets);
+ INSERT INTO people VALUES(1),(2);
+ INSERT INTO profiles VALUES(42,1);
+ INSERT INTO posts VALUES(10,1,2),(11,NULL,2);
+ INSERT INTO assets VALUES('a',X'0031'),('b',X'0032');
+ INSERT INTO attachments VALUES(1,'a',X'0031'),(2,'a',NULL),(3,'a',X'0031');`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tables, err := sqlite.Inspect(t.Context(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := recordgen.PostgreSQL.Source("models", tables); err == nil {
+		t.Fatal("accepted SQLite catalog as PostgreSQL")
+	}
+	source, err := recordgen.SQLite.Source("models", tables, recordgen.Through{Owner: "tallies", Via: "TallyEvents", Source: "Parent"}, recordgen.Through{Owner: "users", Via: "Memberships", Source: "Room", Writable: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, test := filepath.Join(dir, "records.gen.go"), filepath.Join(dir, "association_test.go")
+	if err := os.WriteFile(src, source, 0600); err != nil {
+		t.Fatal(err)
+	}
+	cases, err := os.ReadFile("testdata/sqlite_test.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases = append(cases, []byte(fmt.Sprintf("\nconst filename=%q\n", path))...)
+	if err := os.WriteFile(test, cases, 0600); err != nil {
+		t.Fatal(err)
+	}
+	indexes := filepath.Join(dir, "index_test.go")
+	copyIndexTest(t, indexes)
+	if out, err := exec.CommandContext(t.Context(), "go", "test", "-count=1", src, test, indexes).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}

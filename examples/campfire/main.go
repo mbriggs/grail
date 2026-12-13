@@ -1,0 +1,177 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/signal"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"grail/cable"
+	"grail/examples/campfire/chat"
+	"grail/examples/campfire/web"
+	"grail/job"
+	"grail/mailbox"
+	"grail/signed"
+	platform "grail/web"
+)
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func publicOrigin(raw string) (string, error) {
+	if raw == "" {
+		return web.Origin, nil
+	}
+	u, err := url.Parse(raw)
+	if err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" && u.User == nil && !strings.HasSuffix(u.Host, ":") && (raw == u.Scheme+"://"+u.Host || raw == u.Scheme+"://"+u.Host+"/") {
+		if port := u.Port(); port != "" {
+			if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
+				return "", errors.New("invalid CAMPFIRE_ORIGIN port")
+			}
+		}
+		return u.Scheme + "://" + u.Host, nil
+	}
+	return "", errors.New("CAMPFIRE_ORIGIN must be an HTTP or HTTPS origin without credentials, path, query or fragment")
+}
+
+func run(args []string) error {
+	origin, err := publicOrigin(os.Getenv("CAMPFIRE_ORIGIN"))
+	if err != nil {
+		return err
+	}
+	raw := os.Getenv("DATABASE_URL")
+	if raw == "" {
+		return errors.New("set DATABASE_URL and run db:prepare first")
+	}
+	db, err := pgxpool.New(context.Background(), raw)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	config := web.Config{Origin: origin, MailDisabled: os.Getenv("CAMPFIRE_MAIL") == "off"}
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	if len(args) > 0 {
+		return command(job.WithObserver(ctx, job.LogEvents(nil)), db, config, args)
+	}
+	config.Streams, err = streamVerifier(os.Getenv("CAMPFIRE_STREAM_KEY"), os.Getenv("CAMPFIRE_FALLBACK_STREAM_KEY"))
+	if err != nil {
+		return fmt.Errorf("CAMPFIRE_STREAM_KEY: %w", err)
+	}
+	startup, stop := context.WithTimeout(ctx, 30*time.Second)
+	_, err = chat.EnsureMessageCounts(startup, db, false)
+	stop()
+	if err != nil {
+		return fmt.Errorf("check room message counts: %w", err)
+	}
+	config.Cable = new(cable.Hub)
+	go config.Cable.Listen(ctx, db.Config().ConnConfig)
+	routes := config.Routes(db)
+	handler, err := platform.TrustProxies(routes, os.Getenv("GRAIL_TRUSTED_PROXIES"))
+	if err != nil {
+		return err
+	}
+	server := http.Server{BaseContext: func(net.Listener) context.Context { return ctx }, Addr: "127.0.0.1:3001", Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second}
+	return platform.ServeWithShutdown(ctx, &server, routes.Shutdown)
+}
+
+func buildWorker(db *pgxpool.Pool, config web.Config, patterns []string) (job.Worker, error) {
+	handlers := []job.Handler{chat.RoomCleanupHandler(), chat.UnreadHandler(), chat.VerificationCleanupHandler(), trimHandler()}
+	if !config.MailDisabled {
+		invitations := chat.Invitations{DB: db}
+		handlers = append(handlers, invitations.DeliveryHandler(config.Origin))
+	}
+	poll, err := job.Select(db, patterns, handlers...)
+	if err != nil {
+		return job.Worker{}, err
+	}
+	return job.Worker{Queues: []job.Poll{poll, job.ConcurrencyMaintenance(db)}}, nil
+}
+
+func streamVerifier(current, fallback string) (*signed.Verifier[string], error) {
+	if current == "" {
+		if fallback != "" {
+			return nil, errors.New("CAMPFIRE_FALLBACK_STREAM_KEY requires a current signing key")
+		}
+		key := make([]byte, 32)
+		rand.Read(key)
+		return signed.New[string]("", key)
+	}
+	if fallback != "" {
+		return signed.New[string]("", []byte(fallback), []byte(current))
+	}
+	return signed.New[string]("", []byte(current))
+}
+
+func runDispatcher(ctx context.Context, db *pgxpool.Pool) error {
+	return (job.Supervisor{}).Run(ctx, db, job.Dispatcher{}.Process("campfire-dispatch"))
+}
+
+func command(ctx context.Context, db *pgxpool.Pool, config web.Config, args []string) error {
+	switch args[0] {
+	case "work", "worker":
+		worker, err := buildWorker(db, config, args[1:])
+		if err != nil {
+			return err
+		}
+		if args[0] == "work" {
+			return worker.Drain(ctx)
+		}
+		return (job.Supervisor{}).Run(ctx, db, worker.Process("campfire"))
+	case "dispatcher":
+		return runDispatcher(ctx, db)
+	case "scheduler":
+		scheduler, err := maintenance()
+		if err != nil {
+			return err
+		}
+
+		return (job.Supervisor{}).Run(ctx, db, scheduler.Process("campfire-schedules"))
+	case "rooms:recount":
+		return recountRooms(ctx, db, args[1:])
+	case "mailbox":
+		messages, err := mailbox.All(ctx, db)
+		if err != nil {
+			return err
+		}
+		for _, m := range messages {
+			fmt.Printf("To: %s\nSubject: %s\n%s\n\n", m.Recipient, m.Subject, m.Body)
+		}
+		return nil
+	default:
+		return errors.New("usage: campfire [work|worker|scheduler|dispatcher|mailbox|rooms:recount [ROOM_ID]]")
+	}
+}
+
+func recountRooms(ctx context.Context, db *pgxpool.Pool, args []string) error {
+	if len(args) > 0 {
+		id, err := strconv.ParseInt(args[0], 10, 64)
+		if len(args) != 1 || err != nil || id < 1 {
+			return errors.New("usage: campfire rooms:recount [ROOM_ID]")
+		}
+		count, err := chat.RecountRoom(ctx, db, id)
+		if err == nil {
+			fmt.Printf("Room %d message count = %d\n", id, count)
+		}
+		return err
+	}
+	fixed, err := chat.EnsureMessageCounts(ctx, db, true)
+	if err == nil {
+		fmt.Printf("Rooms corrected = %d\n", fixed)
+	}
+	return err
+}

@@ -1,0 +1,214 @@
+package cache_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"grail/cache"
+	"grail/internal/testdb"
+)
+
+func TestCacheEvents(t *testing.T) {
+	t.Run("postgres", func(t *testing.T) {
+		exerciseEvents(t, cache.Postgres{DB: testdb.Postgres(t, cache.Migrations())}.Local())
+	})
+	t.Run("sqlite", func(t *testing.T) { a, _ := sqliteStores(t); exerciseEvents(t, a.Local()) })
+	t.Run("sharded", func(t *testing.T) {
+		a, _ := sqliteStores(t)
+		b, _ := sqliteStores(t)
+		p, err := cache.NewSharded(map[string]cache.SQLite{"node1": a, "node2": b})
+		check(t, err)
+		exerciseEvents(t, p.Local())
+	})
+}
+
+func exerciseEvents(t *testing.T, p cache.Local) {
+	var events []cache.Event
+	ctx := cache.WithObserver(t.Context(), func(_ context.Context, e cache.Event) { events = append(events, e) })
+	expect := func(want ...cache.EventKind) []cache.Event {
+		t.Helper()
+		got := make([]cache.EventKind, len(events))
+		for i, e := range events {
+			got[i] = e.Kind
+			if e.Failed || e.Duration < 0 {
+				t.Fatal(e)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("got %+v, want %v", events, want)
+		}
+		result := events
+		events = nil
+		return result
+	}
+	check(t, p.Set(ctx, "1", nil, 0))
+	check(t, p.SetMulti(ctx, map[string][]byte{"1": nil, "3": nil}, 0))
+	if ok, err := p.SetIfAbsent(ctx, "1", nil, 0); ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if ok, err := p.Exists(ctx, "3"); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	_, err := p.Increment(ctx, "counter", time.Minute)
+	check(t, err)
+	_, err = p.Decrement(ctx, "counter", time.Minute)
+	check(t, err)
+	e := expect(cache.Write, cache.WriteMulti, cache.Write, cache.Exists, cache.Increment, cache.Decrement)
+	if e[1].Count != 2 || e[2].Affected != 0 || e[3].Hits != 1 {
+		t.Fatal(e)
+	}
+	p.Reset()
+	_, _, err = p.Get(ctx, "1")
+	check(t, err)
+	_, err = p.FetchMulti(ctx, []string{"1", "3", "x", "x"}, cache.FetchOptions{}, func(ctx context.Context, key string) ([]byte, error) {
+		_, _, err := p.Get(ctx, "nested")
+		return []byte("loaded"), err
+	})
+	check(t, err)
+	e = expect(cache.Read, cache.ReadMulti, cache.Read, cache.Generate, cache.Write)
+	if e[0].LocalHits != 0 || e[1].Hits != 2 || e[1].LocalHits != 1 || e[1].Count != 4 || e[1].During != cache.FetchMulti || e[2].During != "" || e[3].During != cache.FetchMulti || e[4].Affected != 1 {
+		t.Fatal(e)
+	}
+	_, err = p.Fetch(ctx, "x", cache.FetchOptions{}, func(context.Context) ([]byte, error) { panic("unexpected loader") })
+	check(t, err)
+	e = expect(cache.Read, cache.FetchHit)
+	if e[0].During != cache.Fetch || e[1].LocalHits != 1 {
+		t.Fatal(e)
+	}
+	_, err = p.Delete(ctx, "x")
+	check(t, err)
+	_, err = p.DeleteMulti(ctx, "1", "3")
+	check(t, err)
+	_, err = p.Prune(ctx, cache.Limits{}, 2)
+	check(t, err)
+	_, err = p.Clear(ctx)
+	check(t, err)
+	e = expect(cache.Delete, cache.DeleteMulti, cache.Prune, cache.Clear)
+	if e[0].Affected != 1 || e[1].Affected != 2 {
+		t.Fatal(e)
+	}
+}
+
+func TestObserverFailures(t *testing.T) {
+	p, _ := sqliteStores(t)
+	p.Namespace = "secret-tenant"
+	var log bytes.Buffer
+	logger := cache.LogEvents(slog.New(slog.NewJSONHandler(&log, nil)))
+	var events []cache.Event
+	ctx := cache.WithObserver(t.Context(), func(ctx context.Context, e cache.Event) {
+		events = append(events, e)
+		logger(ctx, e)
+		panic("secret-observer")
+	})
+	v := cache.Typed[string](p, nil)
+	check(t, v.Set(ctx, "secret-key", "secret-value", 0))
+	sentinel := errors.New("secret-error")
+	_, err := v.Fetch(ctx, "secret-key", cache.FetchOptions{Force: true}, func(context.Context) (string, error) { return "", sentinel })
+	if !errors.Is(err, sentinel) {
+		t.Fatal(err)
+	}
+	if value, ok, err := v.Get(cache.WithObserver(ctx, nil), "secret-key"); err != nil || !ok || value != "secret-value" {
+		t.Fatal(value, ok, err)
+	}
+	if len(events) != 2 || events[1].Kind != cache.Generate || !events[1].Failed || !strings.Contains(log.String(), "generate") || strings.Contains(log.String(), "secret") {
+		t.Fatal(events, log.String())
+	}
+}
+
+func TestFetchLeaseEvents(t *testing.T) {
+	p, q := sqliteStores(t)
+	var events []cache.Event
+	ctx := cache.WithObserver(t.Context(), func(_ context.Context, e cache.Event) { events = append(events, e) })
+	v := cache.Typed[string](p, nil)
+	check(t, p.Set(t.Context(), "x", []byte("bad frame"), 0))
+	_, err := v.Fetch(ctx, "x", cache.FetchOptions{}, func(context.Context) (string, error) {
+		return "lost", q.Set(t.Context(), "x", nil, 0)
+	})
+	check(t, err)
+	if len(events) != 3 || events[0].Hits != 0 || events[2].Kind != cache.Write || events[2].Affected != 0 || events[2].Failed {
+		t.Fatal(events)
+	}
+}
+
+func TestTypedMixedLocalEvents(t *testing.T) {
+	a, _ := sqliteStores(t)
+	local := a.Local()
+	check(t, local.Set(t.Context(), "bad", []byte("bad frame"), 0))
+	check(t, cache.Typed[string](a, nil).Set(t.Context(), "valid", "value", 0))
+	var events []cache.Event
+	ctx := cache.WithObserver(t.Context(), func(_ context.Context, e cache.Event) { events = append(events, e) })
+	v := cache.Typed[string](local, nil)
+	_, err := v.GetMulti(ctx, "bad", "valid")
+	check(t, err)
+	_, _, err = v.Get(ctx, "bad")
+	check(t, err)
+	if len(events) != 2 || events[0].Hits != 1 || events[0].LocalHits != 0 || events[1].Hits != 0 || events[1].LocalHits != 0 {
+		t.Fatal(events)
+	}
+}
+
+func TestLoaderPanicEvent(t *testing.T) {
+	a, _ := sqliteStores(t)
+	var events []cache.Event
+	ctx := cache.WithObserver(t.Context(), func(_ context.Context, e cache.Event) { events = append(events, e) })
+	func() {
+		defer func() {
+			if recover() != "loader" {
+				t.Fatal("lost panic")
+			}
+		}()
+		_, _ = a.Fetch(ctx, "x", cache.FetchOptions{}, func(context.Context) ([]byte, error) { panic("loader") })
+	}()
+	if len(events) != 2 || events[1].Kind != cache.Generate || !events[1].Failed {
+		t.Fatal(events)
+	}
+}
+
+func TestStaleLeaseWait(t *testing.T) {
+	t.Run("postgres", func(t *testing.T) {
+		db := testdb.Postgres(t, cache.Migrations())
+		p := cache.Postgres{DB: db}
+		exerciseWait(t, p.Local(), p.Local(), func() {
+			_, err := db.Exec(t.Context(), "UPDATE grail_cache.entries SET expires_at=now()")
+			check(t, err)
+		})
+	})
+	t.Run("sqlite", func(t *testing.T) {
+		a, b := sqliteStores(t)
+		exerciseWait(t, a.Local(), b.Local(), func() {
+			_, err := a.DB.ExecContext(t.Context(), "UPDATE grail_cache_entries SET expires_at=?", time.Now().UnixMicro())
+			check(t, err)
+		})
+	})
+}
+
+func exerciseWait(t *testing.T, writer, reader cache.Local, expire func()) {
+	ctx := t.Context()
+	check(t, writer.Set(ctx, "x", []byte("old"), time.Hour))
+	writer.Reset()
+	expire()
+	var events []cache.Event
+	waiter := cache.WithObserver(ctx, func(_ context.Context, e cache.Event) { events = append(events, e) })
+	_, err := writer.Fetch(ctx, "x", cache.FetchOptions{}, func(context.Context) ([]byte, error) {
+		got, err := reader.FetchMulti(waiter, []string{"x", "x"}, cache.FetchOptions{StaleFor: time.Minute}, func(context.Context, string) ([]byte, error) { return nil, errors.New("unexpected load") })
+		check(t, err)
+		if string(got["x"]) != "old" {
+			t.Fatal(got)
+		}
+		return []byte("new"), nil
+	})
+	check(t, err)
+	if len(events) != 2 || events[0].Kind != cache.ReadMulti || events[0].Hits != 0 {
+		t.Fatal(events)
+	}
+	e := events[1]
+	if e.Kind != cache.LeaseWait || e.During != cache.FetchMulti || e.Count != 1 || e.Polls != 1 || !e.Stale || e.Hits != 1 || e.Failed {
+		t.Fatal(e)
+	}
+}

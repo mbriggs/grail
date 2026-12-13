@@ -1,0 +1,107 @@
+package chat
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"net/url"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"grail/job"
+	"grail/mailbox"
+)
+
+type verificationRequest struct{ Code, Email string }
+
+const verifications job.Queue[verificationRequest] = "campfire.verification"
+
+func (i Invitations) Request(ctx context.Context, code, email string) error {
+	email = normalize(email)
+	if !ValidEmail(email) {
+		return errors.New("invalid email address")
+	}
+	producer := job.Producer[verificationRequest]{Queue: verifications, AroundEnqueue: i.prepareVerification}
+	err := producer.Enqueue(ctx, i.DB, verificationRequest{code, email})
+	if err == job.ErrAborted {
+		return nil
+	}
+	return err
+}
+
+// Lock the policy through enqueue. Repeat requests share one delivery slot
+// per normalized recipient and retain their individual messages.
+func (i Invitations) prepareVerification(ctx context.Context, tx pgx.Tx, entry *job.Entry[verificationRequest], next job.Next) error {
+	a, err := Accounts.Where(Accounts.JoinCode.Eq(entry.Value.Code)).ForShare().First(ctx, tx)
+	if err != nil || !i.RequiresEmail(a) {
+		return err
+	}
+	entry.Options.Concurrency.Key = entry.Value.Email
+	return next(ctx)
+}
+
+// DeliverOne starts the 24-hour clock at delivery. The token and the local
+// message commit with the job acknowledgement. A stale invitation sends nothing.
+func (i Invitations) DeliverOne(ctx context.Context, origin string) (bool, error) {
+	return verifications.WorkOneTx(ctx, i.DB, i.delivery(origin))
+}
+
+func (i Invitations) DeliveryHandler(origin string) job.Handler {
+	return job.Runner[verificationRequest]{Queue: verifications}.HandleTx(i.delivery(origin))
+}
+
+func (i Invitations) delivery(origin string) func(context.Context, pgx.Tx, int64, verificationRequest) error {
+	return func(ctx context.Context, tx pgx.Tx, id int64, req verificationRequest) error {
+		a, err := Accounts.Where(Accounts.JoinCode.Eq(req.Code)).ForShare().First(ctx, tx)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if !i.RequiresEmail(a) {
+			return nil
+		}
+		user, err := Users.Where(Users.EmailAddress.Eq(req.Email), Users.Status.Eq("active")).First(ctx, tx)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if err == nil && user.Role != "bot" {
+			return mailbox.Capture(ctx, tx, id, mailbox.Message{
+				Recipient: req.Email, Subject: "You already have an account on " + a.Name,
+				Body: "Sign in: " + origin + "/session/new?email_address=" + url.QueryEscape(req.Email),
+			})
+		}
+		token := rand.Text()
+		if _, err := CreateEmailVerification(ctx, tx, EmailVerifications.TokenDigest.Set(verificationKey(req.Code, token)), EmailVerifications.EmailAddress.Set(req.Email)); err != nil {
+			return err
+		}
+		return mailbox.Capture(ctx, tx, id, mailbox.Message{
+			Recipient: req.Email, Subject: "Finish joining " + a.Name,
+			Body: fmt.Sprintf("%s/join/%s?verification_token=%s\n\nThis link will work for 1 day.", origin, req.Code, token),
+		})
+	}
+}
+
+const verificationCleanup job.Queue[struct{}] = "campfire.cleanup_verifications"
+
+func VerificationCleanupTask() (job.Task, error) {
+	return job.Recurring("expire_verifications", "every hour at minute 12", verificationCleanup, struct{}{}, job.Options{
+		Priority: 10, Concurrency: job.Concurrency{Key: "cleanup", DiscardOnConflict: true},
+	})
+}
+
+func VerificationCleanupHandler() job.Handler {
+	return job.Runner[struct{}]{Queue: verificationCleanup}.HandleTx(func(ctx context.Context, tx pgx.Tx, _ int64, _ struct{}) error {
+		_, err := tx.Exec(ctx, `DELETE FROM email_verifications WHERE token_digest IN (
+ SELECT token_digest FROM email_verifications WHERE expires_at<=statement_timestamp()
+ ORDER BY expires_at LIMIT 500 FOR UPDATE SKIP LOCKED)`)
+		if err != nil {
+			return err
+		}
+		_, err = job.ClearRecurring(ctx, tx, time.Now().Add(-7*24*time.Hour), 500)
+		return err
+	})
+}

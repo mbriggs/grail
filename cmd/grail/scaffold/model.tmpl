@@ -1,0 +1,40 @@
+package <%.Package%>
+
+import (
+ "context"
+
+ <%if .SQLite%>"database/sql"
+ "grail/record/sqlite"<%else%>"github.com/jackc/pgx/v5"<%end%>
+ "grail/model"
+ "grail/record"
+)
+
+type <%.Model%>Input struct {
+ <%range .Fields%><%.Name%> <%.Type%>
+ <%end%>
+}
+
+func (in <%.Model%>Input) Validate() model.Errors[<%.Model%>] {
+ var errs model.Errors[<%.Model%>]
+ <%range .Fields%><%if eq .Type "string"%>errs.Require(<%$.Relation%>.<%.Query%>,in.<%.Name%>,"<%.Label%> is required.")
+ <%end%><%end%>return errs
+}
+
+func (in <%.Model%>Input) Save(ctx context.Context,db <%if .SQLite%>*sql.DB<%else%>record.Database<%end%>,id int64)(<%.Model%>,error){
+ if err:=in.Validate().Err();err!=nil{
+ return <%.Model%>{},err}
+ if id==0{
+ return Create<%.Model%>(ctx,db,
+ <%range .Fields%><%$.Relation%>.<%.Query%>.Set(in.<%.Name%>),
+ <%end%>)
+ }
+ return <%if .SQLite%>sqlite.Transaction(ctx,db,func(tx *sqlite.Tx)<%else%>record.Transaction(ctx,db,func(tx pgx.Tx)<%end%>(<%.Model%>,error){
+ old,err:=<%.Relation%>.Where(<%.Relation%>.ID.Eq(id))<%if not .SQLite%>.ForUpdate()<%end%>.First(ctx,tx)
+ if err!=nil{return <%.Model%>{},err}
+ var changes record.Changes[<%.Model%>]
+ <%range .Fields%>record.Set(&changes,<%$.Relation%>.<%.Query%>,old.<%.Name%>,in.<%.Name%>)
+ <%end%>fields:=changes.Assignments()
+ if len(fields)==0{return old,nil}
+ return Update<%.Model%>(ctx,tx,id,fields...)
+ })
+}

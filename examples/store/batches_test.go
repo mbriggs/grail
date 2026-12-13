@@ -1,0 +1,248 @@
+package main
+
+import (
+	"context"
+	"slices"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"grail/examples/store/inventory"
+	"grail/job"
+	"grail/record"
+)
+
+func TestBatchedRestock(t *testing.T) {
+	db := storeDB(t)
+	var sizes []int
+	ctx := job.WithObserver(t.Context(), func(_ context.Context, e job.Event) {
+		if e.Kind == job.EnqueueAll {
+			sizes = append(sizes, e.Count)
+		}
+	})
+	env := job.Environment{Locale: "fr-CA", TimeZone: "America/Toronto"}
+	ctx, err := job.WithEnvironment(ctx, env)
+	check(t, err)
+	input := inventory.ProductInput{Name: "Tea"}
+	product, err := input.Save(ctx, db, 0)
+	check(t, err)
+	_, err = db.Exec(ctx, `INSERT INTO subscribers(product_id,email,created_at)
+ SELECT $1,n::text||'@example.org',now() FROM generate_series(1,1003)n`, product.ID)
+	check(t, err)
+	input.InventoryCount = 1
+	// Fail only on the third page. Neither the stock update nor earlier COPYs
+	// may survive, even though two successful enqueue events have been observed.
+	_, err = db.Exec(ctx, `ALTER TABLE grail_jobs.pending ADD CONSTRAINT stop_late CHECK ((payload->>'SubscriberID')::bigint < 1002)`)
+	check(t, err)
+	if _, err := input.Save(ctx, db, product.ID); err == nil {
+		t.Fatal("expected third page rejection")
+	}
+	if !slices.Equal(sizes, []int{500, 500, 3}) {
+		t.Fatal(sizes)
+	}
+	var pending, batches int
+	check(t, db.QueryRow(ctx, "SELECT (SELECT count(*) FROM grail_jobs.pending), (SELECT count(*) FROM grail_jobs.batches)").Scan(&pending, &batches))
+	product, err = inventory.FindProduct(ctx, db, product.ID)
+	check(t, err)
+	if pending != 0 || batches != 0 || product.InventoryCount != 0 {
+		t.Fatal(pending, batches, product)
+	}
+	_, err = db.Exec(ctx, "ALTER TABLE grail_jobs.pending DROP CONSTRAINT stop_late")
+	check(t, err)
+	sizes = nil
+	_, err = input.Save(ctx, db, product.ID)
+	check(t, err)
+	var ids int
+	check(t, db.QueryRow(ctx, `SELECT count(*),count(distinct batch_id),count(distinct payload->>'SubscriberID') FROM grail_jobs.pending WHERE environment=$1`, env).Scan(&pending, &batches, &ids))
+	if pending != 1003 || ids != 1003 || batches != 1 || !slices.Equal(sizes, []int{500, 500, 3}) {
+		t.Fatal(pending, batches, ids, sizes)
+	}
+	// A queue operator cancels this restock before any subscriber is mailed.
+	var progress []job.Event
+	observed := job.WithObserver(ctx, func(_ context.Context, e job.Event) { progress = append(progress, e) })
+	n, err := job.Admin("stockroom.restock").ClearReadyInBatches(observed, db, 500)
+	check(t, err)
+	if n != 1003 || len(progress) != 4 {
+		t.Fatal(n, progress)
+	}
+	for i, want := range []int64{500, 1000, 1003} {
+		e := progress[i]
+		if e.BatchID == 0 || e.BatchID != progress[0].BatchID || e.CompletedJobs != want || e.PendingJobs != 1003-want || e.Affected != min(500, 1003-int64(i)*500) {
+			t.Fatal(i, e)
+		}
+	}
+	if progress[0].Kind != job.BatchProgress || progress[1].Kind != job.BatchProgress || progress[2].Kind != job.FinishBatch || progress[3].Kind != job.ClearReady || progress[3].Affected != 1003 {
+		t.Fatal(progress)
+	}
+}
+
+func TestPostgresCursor(t *testing.T) {
+	db := storeDB(t)
+	ctx := t.Context()
+	_, err := db.Exec(ctx, `INSERT INTO products(name,inventory_count,created_at,updated_at)
+ SELECT 'tea',0,now(),now() FROM generate_series(1,3);
+ INSERT INTO subscribers(product_id,email,created_at)
+ SELECT id,n||'@example.org',now() FROM products CROSS JOIN generate_series(1,3)n`)
+	check(t, err)
+	s := inventory.Subscribers
+	opts := record.BatchOptions[inventory.Subscriber]{
+		Size: 2, Order: []record.Order[inventory.Subscriber]{s.ProductID.Asc(), s.Email.Desc()},
+		Start:  &inventory.Subscriber{ProductID: 1, Email: "2@example.org"},
+		Finish: &inventory.Subscriber{ProductID: 3, Email: "2@example.org"},
+	}
+	tx, err := db.Begin(ctx)
+	check(t, err)
+	defer tx.Rollback(context.Background())
+	var got []int64
+	q := s.As("subscriptions").Where(s.ProductID.Gt(0)).ForUpdate().Preload(s.Product)
+	check(t, q.FindEach(ctx, tx, opts, func(row *inventory.Subscriber) error {
+		if row.Product == nil || row.Product.ID != row.ProductID {
+			t.Fatal("missing preload")
+		}
+		got = append(got, row.ProductID*10+int64(row.Email[0]-'0'))
+		row.ProductID = 0
+		row.Email = "changed"
+		if len(got) > 9 {
+			t.Fatal("cursor did not advance")
+		}
+		return nil
+	}))
+	if !slices.Equal(got, []int64{12, 11, 23, 22, 21, 33, 32}) {
+		t.Fatal(got)
+	}
+	n, err := q.Count(ctx, tx)
+	check(t, err)
+	if n != 9 {
+		t.Fatal("scope mutated", n)
+	}
+}
+
+func TestBatchMembership(t *testing.T) {
+	ctx, db := t.Context(), storeDB(t)
+	_, err := db.Exec(ctx, `INSERT INTO products(id,name,created_at,updated_at) OVERRIDING SYSTEM VALUE
+ SELECT n,'tea',now(),now() FROM generate_series(10,40,10)n`)
+	check(t, err)
+	p := inventory.Products
+	for _, ranges := range []bool{false, true} {
+		tx, err := db.Begin(ctx)
+		check(t, err)
+		opts := record.BatchOptions[inventory.Product]{Size: 2, UseRanges: ranges}
+		var counts []int64
+		err = p.Where(p.Name.Eq("tea")).Limit(4).InBatches(ctx, tx, opts, func(page record.Relation[inventory.Product]) error {
+			if len(counts) == 0 {
+				_, err := tx.Exec(ctx, `INSERT INTO products(id,name,created_at,updated_at) OVERRIDING SYSTEM VALUE
+    VALUES(15,'tea',now(),now()),(16,'coffee',now(),now())`)
+				check(t, err)
+			}
+			n, err := page.UpdateAll(ctx, tx, p.InventoryCount.Set(7))
+			counts = append(counts, n)
+			return err
+		})
+		check(t, err)
+		want := []int64{2, 2}
+		if ranges {
+			want[0]++
+		}
+		if !slices.Equal(counts, want) {
+			t.Fatal(ranges, counts)
+		}
+		check(t, tx.Rollback(ctx))
+	}
+	holder, err := pgx.ConnectConfig(ctx, db.Config())
+	check(t, err)
+	defer holder.Close(context.Background())
+	lock, err := holder.Begin(ctx)
+	check(t, err)
+	defer lock.Rollback(context.Background())
+	_, err = lock.Exec(ctx, "SELECT id FROM products WHERE id=20 FOR UPDATE")
+	check(t, err)
+	tx, err := db.Begin(ctx)
+	check(t, err)
+	defer tx.Rollback(context.Background())
+	_, err = tx.Exec(ctx, "SET LOCAL lock_timeout='1s'")
+	check(t, err)
+	q := p.ForUpdate().SkipLocked()
+	var counts []int64
+	erase := func(page record.Relation[inventory.Product]) error {
+		n, err := page.DeleteAll(ctx, tx)
+		counts = append(counts, n)
+		return err
+	}
+	if q.InBatches(ctx, tx, record.BatchOptions[inventory.Product]{UseRanges: true}, erase) == nil || len(counts) != 0 {
+		t.Fatal("range over locked rows")
+	}
+	check(t, q.InBatches(ctx, tx, record.BatchOptions[inventory.Product]{Size: 2}, erase))
+	left, err := p.All(ctx, tx)
+	check(t, err)
+	if !slices.Equal(counts, []int64{2, 1}) || len(left) != 1 || left[0].ID != 20 {
+		t.Fatal(counts, left)
+	}
+}
+
+func TestBatchTupleDelete(t *testing.T) {
+	ctx, db := t.Context(), storeDB(t)
+	_, err := db.Exec(ctx, `INSERT INTO products(name,inventory_count,created_at,updated_at)
+ SELECT 'tea',0,now(),now() FROM generate_series(1,3);
+ INSERT INTO subscribers(product_id,email,created_at)
+ SELECT id,n||'@example.org',now() FROM products CROSS JOIN generate_series(1,3)n`)
+	check(t, err)
+	s := inventory.Subscribers
+	for _, ranges := range []bool{false, true} {
+		tx, err := db.Begin(ctx)
+		check(t, err)
+		opts := record.BatchOptions[inventory.Subscriber]{Size: 3, UseRanges: ranges, Order: []record.Order[inventory.Subscriber]{s.ProductID.Asc(), s.Email.Desc()}, Finish: &inventory.Subscriber{ProductID: 3, Email: "2@example.org"}}
+		var counts []int64
+		check(t, s.Offset(1).Limit(5).InBatches(ctx, tx, opts, func(page record.Relation[inventory.Subscriber]) error {
+			n, err := page.DeleteAll(ctx, tx)
+			counts = append(counts, n)
+			return err
+		}))
+		left, err := s.Order(s.ProductID.Asc(), s.Email.Desc()).All(ctx, tx)
+		check(t, err)
+		if !slices.Equal(counts, []int64{3, 2}) || len(left) != 4 || left[0].ProductID != 1 || left[0].Email != "3@example.org" || left[1].ProductID != 3 {
+			t.Fatal(ranges, counts, left)
+		}
+		check(t, tx.Rollback(ctx))
+	}
+}
+
+func TestRestockCommitBoundary(t *testing.T) {
+	db := storeDB(t)
+	ctx := t.Context()
+	input := inventory.ProductInput{Name: "Tea"}
+	p, err := input.Save(ctx, db, 0)
+	check(t, err)
+	check(t, inventory.Subscribe(ctx, db, p.ID, "buyer@example.org"))
+	input.InventoryCount = 1
+	committed := 0
+	aborted := 0
+	for _, rollback := range []bool{true, false} {
+		_, err := record.Transaction(ctx, db, func(tx pgx.Tx) (inventory.Product, error) {
+			saved, err := input.Save(ctx, tx, p.ID)
+			check(t, err)
+			check(t, record.AfterRollback(tx, func() { aborted++ }))
+			check(t, record.AfterCommit(tx, func() {
+				stored, err := inventory.FindProduct(ctx, db, p.ID)
+				check(t, err)
+				stats, err := job.Admin("stockroom.restock").Stats(ctx, db)
+				check(t, err)
+				if stored.LockVersion != saved.LockVersion || stats.Ready != 1 {
+					t.Fatal(stored, stats)
+				}
+				committed++
+			}))
+			if committed != 0 {
+				t.Fatal("premature callback")
+			}
+			if rollback {
+				return saved, record.ErrStale
+			}
+			return saved, nil
+		})
+		if rollback && err != record.ErrStale || !rollback && err != nil {
+			t.Fatal(err)
+		}
+	}
+	if committed != 1 || aborted != 1 {
+		t.Fatal(committed, aborted)
+	}
+}

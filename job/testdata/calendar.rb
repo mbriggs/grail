@@ -1,0 +1,20 @@
+# Run from job with ruby testdata/calendar.rb > testdata/calendar.json
+require "fugit"
+require "json"
+
+ENV["TZ"] = "UTC"
+cases = [
+ "every Thursday at 1 AM", "every month", "every second", "every minute",
+ "every day at 00:40", "every day at 00:40 and 15:40", "every hour at minute 12",
+ "at 5am every day", "every 5 minutes", "every 30 seconds", "every 2 hours",
+ "every Monday and Wednesday at 9am", "every weekday at noon", "every week",
+ "every year", "every day at 12 am", "every day at 12 PM", "every day at 9:15 and 9:45",
+ "every day at 9am America/New_York", "0 9 * * * Europe/Madrid",
+ "every day at 09:30 Asia/Kathmandu", "30 2 * * * America/Toronto",
+ "30 1 * * * America/Toronto", "every day at midnight Australia/Lord_Howe"
+]
+times = %w[2026-03-07T14:00:00Z 2026-03-08T06:30:00Z 2026-11-01T05:30:00Z 2026-12-31T23:59:59Z]
+puts JSON.pretty_generate(cases.map do |spec|
+  schedule = Fugit.parse(spec, multi: :fail)
+  {spec: spec, runs: times.to_h { |t| [t, schedule.next_time(Time.iso8601(t)).utc.iso8601] }}
+end)

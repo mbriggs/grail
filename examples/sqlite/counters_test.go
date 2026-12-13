@@ -1,0 +1,60 @@
+package sqlite
+
+import (
+	"errors"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"grail/cable"
+	inv "grail/examples/sqlite/inventory"
+	"grail/record"
+)
+
+func TestAdjustStock(t *testing.T) {
+	ctx := t.Context()
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "shop.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	p := inv.Products
+	first, err := (inv.ProductInput{Name: "Tea", InventoryCount: 4}).Create(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Reject a mixed update before reaching the database.
+	if _, err := inv.UpdateProductCounters(ctx, nil, first.ID, record.Add(p.InventoryCount, 1), record.Add(p.CategoryID, 1)); err == nil {
+		t.Fatal("foreign key accepted as a counter")
+	}
+	var changes []StockChange
+	stock := Stock{DB: db, OnChange: func(c StockChange) { changes = append(changes, c) }}
+	for _, delta := range []int64{3, -2} {
+		if _, err := stock.Adjust(ctx, first.ID, delta); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(changes) != 2 || changes[0] != (StockChange{first.ID, 7, 1}) || changes[1] != (StockChange{first.ID, 5, 2}) {
+		t.Fatal(changes)
+	}
+	if _, err := inv.UpdateProduct(ctx, db, first.ID, first.LockVersion, p.InventoryCount.Set(30)); !errors.Is(err, record.ErrStale) {
+		t.Fatal(err)
+	}
+	if _, err := stock.Adjust(ctx, first.ID, -6); err == nil {
+		t.Fatal("negative stock")
+	}
+	if _, err := db.ExecContext(ctx, "CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT raise(ABORT,'full'); END"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := stock.Adjust(ctx, first.ID, 3); err == nil {
+		t.Fatal("failed broadcast should roll back stock")
+	}
+	if n, err := (cable.SQLite{DB: db}).Head(ctx, StockTopic); err != nil || n != 2 || len(changes) != 2 {
+		t.Fatal(n, changes, err)
+	}
+	stamp := time.Unix(1711111111, 0).UTC()
+	rows, err := inv.UpdateProductCountersWhere(ctx, db, p.Where(p.LockVersion.Eq(2)), record.Add(p.InventoryCount, -1), record.TouchAt(p.UpdatedAt, stamp))
+	if err != nil || len(rows) != 1 || rows[0].InventoryCount != 4 || !rows[0].UpdatedAt.Equal(stamp) || rows[0].LockVersion != 3 {
+		t.Fatal(rows, err)
+	}
+}

@@ -1,0 +1,71 @@
+package finder
+
+import (
+	"math"
+	"slices"
+	"strings"
+	"testing"
+
+	"grail/arel"
+)
+
+func TestPageTails(t *testing.T) {
+	id := arel.Column[int, int]("id")
+	q := arel.From[int]("", "items").Order(id.Asc()).Offset(1)
+	for n := 0; n <= 40; n++ {
+		input := make([]int, n)
+		for i := range input {
+			input[i] = i
+		}
+		scan := func(_ arel.Select[int], emit func(int)) error {
+			for _, v := range input {
+				emit(v)
+			}
+			return nil
+		}
+		for k := 0; k <= n+2; k++ {
+			got, err := Read(q, Request{Count: k, FromEnd: true}, scan)
+			if err != nil || !slices.Equal(got, input[max(0, n-k):]) {
+				t.Fatal(n, k, got, err)
+			}
+			got, err = Read(q, At(-k-1), scan)
+			if err != nil || !slices.Equal(got, input[max(0, n-k-1):max(0, n-k)]) {
+				t.Fatal(n, k, got, err)
+			}
+		}
+	}
+}
+
+func TestFinderSQL(t *testing.T) {
+	id := arel.Column[int, int]("id")
+	base := arel.From[int]("", "items")
+	q := base.Order(id.Desc().NullsFirst())
+	_, err := Read(q, At(-3), func(query arel.Select[int], emit func(int)) error {
+		sql, args := query.SQL()
+		if !strings.HasSuffix(sql, " ASC NULLS LAST LIMIT $1 OFFSET $2") || len(args) != 2 || args[0] != 1 || args[1] != 2 {
+			t.Fatal(sql, args)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sql, _ := q.SQL(); !strings.HasSuffix(sql, " DESC NULLS FIRST") {
+		t.Fatal(sql)
+	}
+	fail := func(arel.Select[int], func(int)) error { t.Fatal("unexpected query"); return nil }
+	if _, err := Read(q, Request{Count: 0}, fail); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Read(q.Offset(math.MaxInt), At(1), fail); err == nil {
+		t.Fatal("overflow")
+	}
+	if _, err := Read(q.Limit(-1), At(-1), fail); err == nil {
+		t.Fatal("negative limit")
+	}
+	for _, req := range []Request{At(-1), At(math.MinInt), {Count: -1}} {
+		if _, err := Read(base, req, fail); err == nil {
+			t.Fatal(req)
+		}
+	}
+}

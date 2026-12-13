@@ -1,0 +1,211 @@
+package job
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"grail/internal/testdb"
+	"grail/migrate"
+)
+
+// Compare submission semantics across clocks and timestamp precisions.
+func checkResubmission(t *testing.T, first, retry Execution) {
+	t.Helper()
+	if first.EnqueuedAt.IsZero() || first.ScheduledAt != time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC) || first.Priority != 9 || first.Queue != "default" {
+		t.Fatal(first)
+	}
+	delay := retry.ScheduledAt.Sub(retry.EnqueuedAt)
+	if !retry.EnqueuedAt.After(first.EnqueuedAt) || delay < time.Hour-time.Second || delay > time.Hour+time.Second || retry.Priority != -2 || retry.Queue != "retries" {
+		t.Fatal(first, retry)
+	}
+}
+
+func TestRailsSubmissionTimes(t *testing.T) {
+	root := os.Getenv("GRAIL_RAILS_ROOT")
+	if root == "" {
+		t.Skip("set GRAIL_RAILS_ROOT for the live Active Job comparison")
+	}
+	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activejob/lib"), "-e", `
+require "active_job"
+require "globalid"
+require "json"
+ActiveJob::Base.logger = nil
+class Probe < ActiveJob::Base
+  self.queue_adapter = :test
+end
+job = Probe.set(wait_until: Time.utc(2023), priority: 9).perform_later
+job.retry_job(wait: 3600, queue: "retries", priority: -2)
+print JSON.generate(Probe.queue_adapter.enqueued_jobs.map do |row|
+  { EnqueuedAt: row["enqueued_at"], ScheduledAt: row["scheduled_at"],
+    Queue: row["queue_name"], Priority: row["priority"] }
+end)
+`)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatal(err, string(out))
+	}
+	var jobs []Execution
+	check(t, json.Unmarshal(out, &jobs))
+	if len(jobs) != 2 {
+		t.Fatal(jobs)
+	}
+	checkResubmission(t, jobs[0], jobs[1])
+}
+
+func TestSubmissionTimes(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx, events := captureEvents(t)
+	const q Queue[int] = "default"
+	const retry Queue[int] = "retries"
+	at := time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC)
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		return q.EnqueueBatch(ctx, tx, []Entry[int]{{Value: 1, Options: Options{At: at, Priority: 9, Concurrency: Concurrency{Key: "task"}}}})
+	}))
+	priority := int32(-2)
+	cause := errors.New("resubmit")
+	r := Runner[int]{Queue: q, Rules: []Rule[int]{{Name: "busy", Match: func(err error) bool { return errors.Is(err, cause) }, Wait: Fixed(time.Hour, 0), Priority: &priority, Queue: retry}}}
+	var seen []Execution
+	handler := func(ctx context.Context, _ int64, _ int) error {
+		e, ok := Current(ctx)
+		if !ok {
+			t.Fatal("missing execution")
+		}
+		seen = append(seen, e)
+		if e.Attempt == 1 {
+			return cause
+		}
+		return nil
+	}
+	poll, err := Select(db, nil, r.Handle(handler), Runner[int]{Queue: retry}.Handle(handler))
+	check(t, err)
+	if worked, err := poll(ctx); !worked || !errors.Is(err, cause) {
+		t.Fatal(worked, err)
+	}
+	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
+	check(t, err)
+	worked, err := poll(ctx)
+	check(t, err)
+	if !worked || len(seen) != 2 || seen[0].JobID != seen[1].JobID {
+		t.Fatal(seen)
+	}
+	checkResubmission(t, seen[0], seen[1])
+	checkKinds(t, *events, EnqueueAll, Claim, Started, RetryScheduled, Claim, Started, Completed)
+	for i, e := range (*events)[1:] {
+		if e.Execution != seen[i/3] {
+			t.Fatal(i, e)
+		}
+	}
+}
+
+func TestLeaseKeepsSubmissionTimes(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.Postgres(t, Migrations())
+	const q Queue[int] = "leases"
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 1) }))
+	first, err := take(ctx, db, string(q), 0)
+	check(t, err)
+	before := first.execution(string(q))
+	check(t, first.renew(ctx, db))
+	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
+	check(t, err)
+	next, err := take(ctx, db, string(q), 0)
+	check(t, err)
+	before.Attempt++
+	if before.EnqueuedAt.IsZero() || before.ScheduledAt != before.EnqueuedAt || before != next.execution(string(q)) {
+		t.Fatal(before, next.execution(string(q)))
+	}
+}
+
+func TestSubmissionTimesUpgrade(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.Postgres(t, Migrations())
+	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
+	check(t, r.To(ctx, 16))
+	const q Queue[int] = "migration"
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, tx, []int{1, 2}) }))
+	handle := func(ctx context.Context, _ pgx.Tx, _ int64, value int) error {
+		e, ok := Current(ctx)
+		if !ok || e.EnqueuedAt.IsZero() != (value < 3) || e.ScheduledAt.IsZero() != (value < 3) {
+			t.Fatal(value, e)
+		}
+		return nil
+	}
+	work := func() {
+		worked, err := q.WorkOneTx(ctx, db, handle)
+		check(t, err)
+		if !worked {
+			t.Fatal("no work")
+		}
+	}
+	work()
+	check(t, r.Migrate(ctx))
+	work()
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 3) }))
+	work()
+}
+
+// A retry inside a volatile poll simulates another worker committing its
+// reschedule after the outer snapshot. Both versions have attempts=1.
+func TestSubmissionTimesDuringPoll(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.Postgres(t, Migrations())
+	const q Queue[int] = "late"
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 1) }))
+	first, err := take(ctx, db, string(q), 0)
+	check(t, err)
+	_, err = db.Exec(ctx, `CREATE FUNCTION retry_and_poll(token text)
+ RETURNS TABLE(job_id bigint,attempt integer,body jsonb,counts jsonb)
+ LANGUAGE plpgsql AS $$
+ BEGIN
+ UPDATE grail_jobs.pending SET claim_token=NULL,failed_at=NULL,priority=-42,available_at=clock_timestamp();
+ RETURN QUERY SELECT * FROM grail_jobs.poll('late',token,interval '1 minute',10);
+ END $$`)
+	check(t, err)
+	second := claim{token: "next"}
+	check(t, second.poll(ctx, db, "retry_and_poll($1)", []any{second.token}))
+	if second.attempt != 2 || second.priority != -42 || !second.enqueued.Time.After(first.enqueued.Time) {
+		t.Fatal(first.execution(string(q)), second.execution(string(q)))
+	}
+}
+
+func TestPromotionKeepsSubmissionTimes(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx := t.Context()
+	const q Queue[int] = "reports"
+	opts := Options{At: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), Concurrency: Concurrency{Key: "account"}}
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		return q.EnqueueAllWith(ctx, tx, []int{1, 2}, opts)
+	}))
+	stats, err := q.Admin().Stats(ctx, db)
+	check(t, err)
+	if stats.Blocked != 1 {
+		t.Fatal(stats)
+	}
+	var submitted time.Time
+	for want := 1; want <= 2; want++ {
+		worked, err := q.WorkOneTx(ctx, db, func(ctx context.Context, _ pgx.Tx, _ int64, v int) error {
+			e, ok := Current(ctx)
+			if !ok || v != want || e.EnqueuedAt.IsZero() || e.ScheduledAt != opts.At {
+				t.Fatal(v, e)
+			}
+			if want == 1 {
+				submitted = e.EnqueuedAt
+			} else if submitted != e.EnqueuedAt {
+				t.Fatal("promotion changed enqueue time", e)
+			}
+			return nil
+		})
+		check(t, err)
+		if !worked {
+			t.Fatal("missing job", want)
+		}
+	}
+}

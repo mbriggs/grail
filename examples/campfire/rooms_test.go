@@ -1,0 +1,221 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"net/url"
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"grail/examples/campfire/chat"
+	"grail/examples/campfire/web"
+)
+
+func TestRoomAdministration(t *testing.T) {
+	ctx := t.Context()
+	db := database(t)
+	admin, join := installed(t, db)
+	member := newBrowser(web.Routes(db))
+	expect(t, member.request(join, nil, nil), 200, "")
+	data := signup()
+	data.Set("user[name]", "Bea")
+	data.Set("user[email_address]", "bea@example.org")
+	expect(t, member.request(join, data, nil), 302, "/")
+	for _, kind := range []string{"opens", "closeds", "directs"} {
+		expect(t, member.request("/rooms/"+kind+"/new", nil, nil), 200, "")
+	}
+	expect(t, member.request("/rooms/closeds", url.Values{"room[name]": {"Plans"}, "user_ids[]": {"2"}}, nil), 302, "/rooms/2")
+	expect(t, admin.request("/rooms/2", nil, nil), 302, "/")
+	edit := url.Values{"_method": {"PATCH"}, "room[name]": {"Plans"}, "user_ids[]": {"1", "2"}}
+	expect(t, admin.request("/rooms/opens/2", edit, nil), 302, "/")
+	expect(t, member.request("/rooms/opens/2", edit, nil), 302, "/rooms/2")
+	expect(t, admin.request("/rooms/2", nil, nil), 200, "")
+	expect(t, member.request("/rooms/opens/1", edit, nil), 403, "")
+	expect(t, admin.request("/rooms/closeds/2/edit", nil, nil), 200, "")
+	_, err := db.Exec(ctx, "UPDATE memberships SET involvement='nothing' WHERE room_id=2 AND user_id=2")
+	check(t, err)
+	edit.Set("user_ids[]", "2")
+	expect(t, admin.request("/rooms/closeds/2", edit, nil), 302, "/rooms/2")
+	expect(t, admin.request("/rooms/2", nil, nil), 302, "/")
+	m, err := chat.Memberships.Where(chat.Memberships.RoomID.Eq(2)).First(ctx, db)
+	check(t, err)
+	if m.UserID != 2 || m.Involvement != "nothing" {
+		t.Fatal("lost membership preferences")
+	}
+	policy := url.Values{"_method": {"PATCH"}, "account[settings][restrict_room_creation_to_administrators]": {"1"}}
+	expect(t, member.request("/account", policy, nil), 403, "")
+	expect(t, admin.request("/account", policy, nil), 302, "/account/edit")
+	for _, kind := range []string{"opens", "closeds"} {
+		expect(t, member.request("/rooms/"+kind+"/new", nil, nil), 403, "")
+		expect(t, member.request("/rooms/"+kind, url.Values{"room[name]": {"No"}}, nil), 403, "")
+	}
+	expect(t, admin.request("/rooms/opens", url.Values{"room[name]": {"News"}}, nil), 302, "/rooms/3")
+	expect(t, member.request("/rooms/3", nil, nil), 200, "")
+	remove := url.Values{"_method": {"DELETE"}}
+	expect(t, member.request("/rooms/directs/3", remove, nil), 302, "/")
+	expect(t, member.request("/rooms/3", remove, nil), 403, "")
+	expect(t, member.request("/rooms/directs", url.Values{"user_ids[]": {"1"}}, nil), 302, "/rooms/4")
+	expect(t, admin.request("/rooms/directs", url.Values{"user_ids[]": {"2", "2"}}, nil), 302, "/rooms/4")
+	for _, kind := range []string{"opens", "closeds"} {
+		expect(t, admin.request("/rooms/"+kind+"/4", edit, nil), 302, "/")
+		expect(t, member.request("/rooms/"+kind+"/4", edit, nil), 302, "/")
+	}
+	if _, err := chat.UpdateRoom(ctx, db, 4, chat.Rooms.Kind.Set("open")); err == nil {
+		t.Fatal("promoted a direct room")
+	}
+	res := admin.request("/rooms/4", nil, nil)
+	expect(t, res, 200, "")
+	if !strings.Contains(res.Body.String(), "Bea") || strings.Contains(res.Body.String(), "Plans") {
+		t.Fatal("incorrect room list")
+	}
+	expect(t, admin.request("/rooms/directs/4", remove, nil), 302, "/")
+	expect(t, member.request("/rooms/4", nil, nil), 302, "/")
+	expect(t, admin.request("/rooms/3", remove, nil), 302, "/")
+	expect(t, member.request("/rooms/3", nil, nil), 302, "/")
+	room, err := chat.FindRoom(ctx, db, 3)
+	check(t, err)
+	if room.Kind != "closed" {
+		t.Fatal("pending room still open")
+	}
+	newcomer := newBrowser(web.Routes(db))
+	expect(t, newcomer.request(join, nil, nil), 200, "")
+	data.Set("user[email_address]", "cal@example.org")
+	expect(t, newcomer.request(join, data, nil), 302, "/")
+	expect(t, newcomer.request("/rooms/3", nil, nil), 302, "/")
+	expect(t, newcomer.request("/rooms/1", nil, nil), 200, "")
+	for range 2 {
+		worked, err := chat.DestroyOneRoom(ctx, db)
+		check(t, err)
+		if !worked {
+			t.Fatal("missing cleanup job")
+		}
+	}
+	if _, err := chat.FindRoom(ctx, db, 3); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatal("room not removed")
+	}
+}
+
+func TestRoomTrace(t *testing.T) {
+	ctx := t.Context()
+	db := database(t)
+	admin, join := installed(t, db)
+	member := newBrowser(web.Routes(db))
+	expect(t, member.request(join, nil, nil), 200, "")
+	data := signup()
+	data.Set("user[email_address]", "bea@example.org")
+	expect(t, member.request(join, data, nil), 302, "/")
+	expect(t, member.request("/rooms/1", nil, nil), 200, "")
+	var steps [][2]any
+	path := regexp.MustCompile(`^/rooms/[0-9]+$`)
+	step := func(b *browser, endpoint string, fields url.Values) string {
+		w := b.request(endpoint, fields, nil)
+		location := w.Header().Get("Location")
+		steps = append(steps, [2]any{w.Code, path.ReplaceAllString(location, "/rooms/:id")})
+		return location
+	}
+	form := url.Values{"room[name]": {"Team"}, "user_ids[]": {"1"}}
+	shared := step(admin, "/rooms/closeds", form)
+	form.Set("_method", "PATCH")
+	step(admin, "/rooms/opens/2", form)
+	form.Set("user_ids[]", "2")
+	step(admin, "/rooms/closeds/2", form)
+	step(admin, shared, nil)
+	direct := step(admin, "/rooms/directs", url.Values{"user_ids[]": {"2"}})
+	if step(member, "/rooms/directs", url.Values{"user_ids[]": {"1", "1"}}) != direct {
+		t.Fatal("duplicate direct")
+	}
+	step(member, "/rooms/opens/3", form)
+	step(member, "/rooms/directs/2", url.Values{"_method": {"DELETE"}})
+	room, err := chat.FindRoom(ctx, db, 3)
+	check(t, err)
+	memberships, err := chat.Rooms.Memberships.For(room).All(ctx, db)
+	check(t, err)
+	var involvement []string
+	for _, m := range memberships {
+		involvement = append(involvement, m.Involvement)
+	}
+	got, err := json.Marshal(map[string]any{"steps": steps, "involvement": involvement, "private": room.Kind == "direct"})
+	check(t, err)
+	raw, err := os.ReadFile("testdata/rooms.json")
+	check(t, err)
+	var fixture map[string]any
+	check(t, json.Unmarshal(raw, &fixture))
+	want, err := json.Marshal(fixture)
+	check(t, err)
+	if string(got) != string(want) {
+		t.Fatalf("Go %s\nRails %s", got, want)
+	}
+}
+
+func TestDirectConcurrency(t *testing.T) {
+	ctx := t.Context()
+	db := database(t)
+	installed(t, db)
+	_, err := db.Exec(ctx, `INSERT INTO users(name,email_address,password_digest) VALUES ('Bea','bea@example.org','unused'),('Cal','cal@example.org','unused')`)
+	check(t, err)
+	type result struct {
+		room chat.Room
+		err  error
+	}
+	start := make(chan struct{})
+	results := make(chan result, 12)
+	for n := range 12 {
+		go func() {
+			<-start
+			sender := chat.User{ID: int64(1 + n%2)}
+			room, err := sender.Direct(ctx, db, 3-sender.ID)
+			results <- result{room, err}
+		}()
+	}
+	close(start)
+	var id int64
+	for range 12 {
+		r := <-results
+		check(t, r.err)
+		if id != 0 && r.room.ID != id {
+			t.Fatal("duplicate direct room")
+		}
+		id = r.room.ID
+	}
+	a := chat.User{ID: 1}
+	group, err := a.Direct(ctx, db, 3, 2, 2)
+	check(t, err)
+	if group.ID == id {
+		t.Fatal("group matched pair")
+	}
+	pair, err := a.Direct(ctx, db, 2)
+	check(t, err)
+	if pair.ID != id {
+		t.Fatal("pair lost after group creation")
+	}
+	if _, err := a.Direct(ctx, db, 999); !errors.Is(err, chat.ErrRoom) {
+		t.Fatal("accepted nonexistent user")
+	}
+	count, err := chat.Rooms.Where(chat.Rooms.Kind.Eq("direct")).Count(ctx, db)
+	check(t, err)
+	if count != 2 {
+		t.Fatalf("got %d direct rooms", count)
+	}
+}
+
+func TestRoomRollback(t *testing.T) {
+	ctx := t.Context()
+	db := database(t)
+	admin, _ := installed(t, db)
+	edit := url.Values{"_method": {"PATCH"}, "room[name]": {"Changed"}, "user_ids[]": {"1", "999"}}
+	expect(t, admin.request("/rooms/closeds/1", edit, nil), 422, "")
+	_, err := db.Exec(ctx, "ALTER TABLE grail_jobs.pending ADD CONSTRAINT fail_cleanup CHECK (queue <> 'campfire.destroy_room')")
+	check(t, err)
+	if err := chat.RemoveRoom(ctx, db, chat.User{ID: 1}, 1, false); err == nil {
+		t.Fatal("cleanup enqueue should have failed")
+	}
+	room, err := chat.FindRoom(ctx, db, 1)
+	check(t, err)
+	if room.Kind != "open" || room.Name != "All Talk" {
+		t.Fatal("failed room write leaked")
+	}
+	expect(t, admin.request("/rooms/1", nil, nil), 200, "")
+}

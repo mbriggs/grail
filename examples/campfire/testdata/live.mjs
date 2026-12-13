@@ -1,0 +1,142 @@
+import assert from "node:assert/strict"
+import {createRequire} from "node:module"
+
+const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
+const browser = await chromium.launch({channel: "chrome", headless: true})
+const base = process.argv[2]
+const errors = []
+
+async function signup(name, url) {
+  const page = await (await browser.newContext()).newPage()
+  page.setDefaultTimeout(8000)
+  page.on("pageerror", error => errors.push(String(error)))
+  await page.addInitScript(() => {
+    window.WebSocket = class extends WebSocket {
+      constructor(...args) {
+        super(...args)
+        window.roomSocket = this
+        this.addEventListener("message", event => {
+          const frame = JSON.parse(event.data)
+          if (!frame.identifier) return
+          const {channel} = JSON.parse(frame.identifier)
+          if (channel === "RoomMessagesChannel" && frame.type === "confirm_subscription") window.signedRoom = true
+          if (channel === "UnreadRoomsChannel" && frame.message) window.unreadFrame = event.data
+          if (channel === "ReadRoomsChannel" && frame.message) window.receipt = frame.message
+          if (frame.type === "confirm_subscription" && JSON.parse(frame.identifier).channel === "TypingNotificationsChannel") {
+            window.readyCount = (window.readyCount || 0) + 1
+          }
+        })
+      }
+    }
+  })
+  await page.goto(url)
+  await page.fill('[name="user[name]"]', name)
+  await page.fill('[name="user[email_address]"]', name + "@example.org")
+  await page.fill('[name="user[password]"]', "secret123456")
+  await page.click("button.submit")
+  await page.waitForFunction(() => window.signedRoom && window.readyCount === 1)
+  return page
+}
+
+try {
+  const ada = await signup("Ada", base + "/first_run")
+  const invite = await ada.context().newPage()
+  await invite.goto(base + "/account/edit")
+  const bea = await signup("Bea", await invite.inputValue("#invite_url"))
+  await invite.close()
+  await ada.bringToFront()
+  const editor = ada.locator(".compose .editable")
+  await editor.fill("Hello!")
+  await bea.waitForFunction(() => document.querySelector("#typing").textContent === "Ada is typing…")
+  assert.equal(await ada.textContent("#typing"), "")
+  await editor.fill("")
+  await bea.waitForFunction(() => document.querySelector("#typing").textContent === "")
+  await bea.evaluate(() => window.roomSocket.close())
+  await bea.waitForFunction(() => window.readyCount === 2)
+  await ada.evaluate(() => { window.originalComposer = document.querySelector(".compose") })
+  await editor.fill("Hello again!")
+  await bea.waitForFunction(() => document.querySelector("#typing").textContent === "Ada is typing…")
+  await ada.getByText("Send", {exact: true}).click()
+  await bea.bringToFront()
+  await bea.locator("#timeline").getByText("Hello again!").waitFor()
+  await ada.waitForFunction(() => !document.querySelector(".compose .editable").textContent)
+  assert.equal(await ada.evaluate(() => window.originalComposer === document.querySelector(".compose")), true)
+  assert.equal(await ada.locator("#message-1").count(), 1)
+  // Use the real form endpoint while keeping both timelines mounted.
+  await ada.waitForFunction(() => window.signedRoom && window.readyCount === 1 && !running)
+  await bea.waitForFunction(() => !running)
+  await bea.locator(".compose .editable").fill("unsent draft")
+  await bea.evaluate(() => { window.originalMessage = document.querySelector("#message-1") })
+  const loads = []
+  bea.on("request", request => {
+    if (request.method() === "GET" && request.url() === base + "/rooms/1") loads.push(request.url())
+  })
+  async function change(method, path, text) {
+    const result = await ada.evaluate(async ({method, path, text}) => {
+      const body = new URLSearchParams({
+        authenticity_token: document.querySelector(".compose [name=authenticity_token]").value,
+        "message[body]": text
+      })
+      if (method !== "POST") body.set("_method", method)
+      const res = await fetch("/rooms/1/messages" + path, {method: "POST", body, redirect: "manual"})
+      return res.type
+    }, {method, path, text})
+    assert.equal(result, "opaqueredirect")
+  }
+  await change("POST", "", "Second message")
+  await bea.locator("#message-2").getByText("Second message").waitFor()
+  await ada.locator("#message-2").getByText("Edit", {exact: true}).waitFor()
+  assert.equal(await bea.locator("#message-2").getByText("Edit", {exact: true}).count(), 0)
+  assert.equal(await bea.locator("#timeline").getAttribute("data-last"), "2")
+  await change("PATCH", "/2", "Edited <script>bad()</script>")
+  await bea.locator("#message-2").getByText("Edited <script>bad()</script>").waitFor()
+  await change("DELETE", "/2", "")
+  await bea.locator("#message-2").waitFor({state: "detached"})
+  assert.equal(await bea.locator("#timeline").getAttribute("data-last"), "1")
+  assert.equal(await bea.locator(".compose .editable").innerText(), "unsent draft")
+  assert.equal(await bea.evaluate(() => window.originalMessage === document.querySelector("#message-1")), true)
+  assert.deepEqual(loads, [])
+  // Fill a page, then hold a message in view while the oldest row rolls off.
+  for (let id = 3; id <= 42; id++) await change("POST", "", "Row " + id)
+  await bea.locator("#message-42").waitFor()
+  assert.equal(await bea.locator("#timeline article").count(), 40)
+  const offset = await bea.evaluate(() => {
+    const list = document.querySelector("#timeline")
+    list.scrollTop = document.querySelector("#message-20").offsetTop - list.offsetTop
+    return document.querySelector("#message-20").getBoundingClientRect().top
+  })
+  await change("POST", "", "Row 43")
+  await bea.locator("#message-43").waitFor()
+  assert.match(await bea.locator("#timeline .older").getAttribute("href"), /before=4$/)
+  const current = await bea.locator("#message-20").evaluate(node => node.getBoundingClientRect().top)
+  assert.ok(Math.abs(offset - current) < 2, "scroll jumped from " + offset + " to " + current)
+  assert.deepEqual(loads, [])
+  // Move Bea away from the first room, then let the background worker
+  // deliver an unread notice and a second tab acknowledge it.
+  await bea.goto(base + "/rooms/opens/new")
+  await bea.getByLabel("Room name").fill("Garden")
+  await bea.getByText("Create room", {exact: true}).click()
+  await bea.waitForFunction(() => window.signedRoom && window.readyCount === 1)
+  await ada.bringToFront()
+  await editor.fill("A notice")
+  await ada.getByText("Send", {exact: true}).click()
+  await bea.bringToFront()
+  const badge = bea.locator('nav a[href="/rooms/1"] .unread')
+  await bea.waitForFunction(() => JSON.parse(window.unreadFrame || "{}").message?.roomId === 1)
+  await badge.waitFor()
+  const second = await bea.context().newPage()
+  await second.goto(base + "/rooms/1")
+  await bea.waitForFunction(() => window.receipt?.room_id === 1)
+  await badge.waitFor({state: "detached"})
+  await bea.evaluate(() => window.roomSocket.dispatchEvent(new MessageEvent("message", {data: window.unreadFrame})))
+  assert.equal(await badge.count(), 0)
+  await bea.evaluate(() => {
+    const later = JSON.parse(window.unreadFrame)
+    later.message.at = window.receipt.at + 0.001
+    window.roomSocket.dispatchEvent(new MessageEvent("message", {data: JSON.stringify(later)}))
+  })
+  assert.equal(await badge.count(), 1)
+  assert.deepEqual(errors, [])
+} finally {
+  await browser.close()
+}

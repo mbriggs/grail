@@ -1,0 +1,144 @@
+# SQLite inventory
+
+This example generates its own [inventory package](inventory/records.gen.go) from a SQLite file. It uses the pure Go modernc.org/sqlite driver in a separate Go 1.26 module. No PostgreSQL server or DATABASE_URL is needed. The CLI, application and Go tests use an embedded SQLite driver. The application embeds the [migration files](db/migrate) and checks for pending changes when it opens the file.
+
+## Generate and test
+
+From this directory, create a disposable database, generate records and check for drift.
+
+```sh
+db=$(mktemp)
+go tool grail db:migrate --sqlite "$db"
+go tool grail db:check --sqlite "$db"
+go tool grail db:inspect --sqlite "$db"
+go tool grail db:generate --sqlite "$db"
+go tool grail db:generate --sqlite "$db" --check
+go test -race -count=1 ./...
+```
+
+The root test command skips nested Go modules. Run the last command here separately. The tests compare the checked-in source against the embedded driver's catalog, including the exact order of scan destinations.
+
+## Use the generated API
+
+```go
+p := inventory.Products
+mugs, err := p.Where(p.Name.Glob("Mug*")).Order(p.Name.Asc()).All(ctx, db)
+```
+
+The generated finders, writes and relations accept a *sql.DB, *sql.Conn or *sql.Tx. Pass the transaction to every participating operation. The example limits each handle to one connection and configures foreign keys, WAL, a busy timeout and immediate writes. [ProductInput](inventory/product.go) validates the input and computes the changed fields. The generated update compares the loaded lock_version in SQL and increments it on a successful write. A stale update or delete returns record.ErrStale.
+
+[File tests](products_test.go) exercise two independent handles, stale writes, rollback and reopening. [Catalog tests](catalog_test.go) also exercise STRICT tables, WITHOUT ROWID, generated columns, ordered composite keys, partial expression indexes, views and schema drift.
+
+[Find or create](../../AREL.md#find-or-create) uses SQLite conflict handling. The [lookup tests](lookup_test.go) cover concurrent category creation on separate connections and placement lookups by a composite warehouse key.
+
+## Load related records
+
+The [second migration](db/migrate/002_add_inventory_associations.sql) gives products an optional category and places them in warehouses identified by region and code. A category can itself have a parent. [grail.json](grail.json) opts into the two directions through placements. Only the product side allows link writes.
+
+```go
+p, w := inventory.Products, inventory.Warehouses
+warehouses := p.WarehousesThroughPlacements.
+    WhereThrough(inventory.Placements.Aisle.Eq("7")).
+    Order(w.Region.Asc(), w.Code.Asc())
+products, err := p.Order(p.ID.Asc()).Preload(
+    p.Category.Preload(inventory.Categories.Parent),
+    warehouses,
+).All(ctx, db)
+```
+
+For an existing slice, call `sqlite.Preload(ctx, db, products, p.Placements)` from `grail/record/sqlite`. Loading placements attaches each placement's Product pointer. Use `FirstPtr` and `ForPtr` to keep the same root address. Use a transaction for a consistent snapshot across queries.
+
+```go
+link, err := p.WarehousesThroughPlacements.CreateLink(
+    ctx, tx, product, warehouse, inventory.Placements.Aisle.Set("7"),
+)
+```
+
+The [association tests](associations_test.go) cover filtered and nested loading, collations, the 900-value batch budget, and safe deletion after dropping the unique index. Reverse queries and link deletes resolve the referenced parent and use its comparison rules. Matching declared affinities are still recommended because SQLite can coerce values on insert. Regenerate records after upgrading so reverse paths include parent metadata. For rollback past the second migration, use `--dump=false` until the through declarations and schema agree again.
+
+## Import warehouse aisles
+
+[AssignAisles](aisles.go) takes a warehouse and a map from product IDs to aisles. The [creation scope](../../AREL.md#creation-attributes-from-a-scope) `Warehouses.Placements.For(warehouse)` supplies both region and warehouse_code for every row. The generated store resolves the [named index](../../AREL.md#named-conflict-targets) `product_at_warehouse`. Existing placements keep their IDs and stored region spelling under the NOCASE key. Only the aisle changes. New placements are inserted and unlisted products keep their existing assignments. The import uses BuildUpsertPlacements and sqlite.Exec to write up to 225 products per statement inside one transaction without fetching the placements. The [bulk tests](bulk_test.go) verify that a missing product on the second page also rolls back the first page.
+
+## Live stock displays
+
+[UpdateStock](stock.go) writes a product edit and a retained stock notification in one SQLite transaction. The generated `DiffProduct` compares the loaded and returned rows. A name-only edit advances the lock version without publishing a stock notification. A stale edit or failed broadcast rolls back the transaction. Use `Stock.UpdateIn` inside a larger managed transaction. A failed publication rolls back its savepoint so the caller can continue. A later outer rollback discards both the successful edit and its notification.
+
+For a relative change use `stock.Adjust(ctx, productID, delta)`. A sale supplies a negative delta and a shipment supplies a positive one. The [adjustment test](counters_test.go) checks the resulting counts, stale form rejection and rollback when broadcasting fails. The database enforces stock bounds. Zero is rejected by the application.
+
+Set `Stock.OnChange` to refresh an in-process display synchronously after commit. This [transaction callback](../../ACTIVE_RECORD.md#transaction-callbacks) can read the saved stock through the same single-connection pool. It runs once for a changed count and never on a stale edit, failed broadcast or unchanged count. Use the retained feed for recovery across restarts.
+
+The [two-store test](stock_test.go) uses [AfterAllTransactionsCommit](../../ACTIVE_RECORD.md#waiting-for-several-commits) to refresh one display after separate inventory files both commit. If only one succeeds, its change persists and the combined refresh is skipped.
+
+Create one `StockFeed(db)` per process and call `feed.Subscribe(ctx, StockTopic)` for each display. Subscribe before loading the initial inventory and ignore revisions already rendered. Each Next returns a JSON `StockChange` and a stream position. Save the position after applying the change and pass it to `feed.Resume` to reconnect. Close subscriptions when displays disconnect. The [two-display test](stock_test.go) uses a second database handle and verifies rollback on publication failure.
+
+For [encrypted retained messages](../../cable/README.md#encrypted-retained-messages), construct `stock := Stock{DB: db, Encryption: &config}` and use `stock.Feed()` and `stock.Update(ctx, product, count)` together. The standalone helpers use plaintext. The [encrypted replay test](stock_test.go) reads across a fixed plaintext cutoff and a key rotation, then verifies that a failed encryption rolls back the stock edit. Encryption covers the notification payload only. Inventory rows remain readable in the same file.
+
+The application owns retention. Use [bounded trimming](../../cable/README.md#batching-and-retention) to keep the log within budget and reload inventory after a gap.
+
+## Cache product labels
+
+[OpenLabels](labels.go) migrates a dedicated SQLite file and returns a cache store. Give each inventory database its own label file. The label template uses the product ID as its key and the optimistic lock version as its revision. The labels:v2 namespace uses the [typed text codec](../../cache/README.md#typed-values) with compression and a checksum. Old labels:v1 rows expire independently. Bump the namespace when changing the template. For codec changes, the [upgrade test](labels_test.go) demonstrates how to deploy [both readers](../../cache/README.md#rolling-format-upgrades) before changing writers and roll back without regenerating the labels. [The test](labels_test.go) reopens the cache and verifies that editing stock replaces the old label.
+
+```go
+labels, err := sqlite.OpenLabels(ctx, "labels.sqlite")
+if err != nil {
+    return err
+}
+defer labels.DB.Close()
+html, err := sqlite.ProductLabel(ctx, labels, product)
+```
+
+### Print a sheet
+
+Mount [LabelSheet](sheet.go) on a ServeMux with the open shop database and the label store.
+
+```go
+mux.Handle("GET /labels", sqlite.LabelSheet(shop, labels))
+```
+
+A request for `/labels?id=1&id=2&id=1` prints two copies of the first label with the second label between them. The handler accepts up to 100 labels, uses [FindMany](../../AREL.md#finding-several-records-by-key) with generated ProductKey values to verify every product before sending HTML, and creates one [local cache](../../cache/README.md#request-local-caching) per request. [Request tests](sheet_test.go) cover ordering, HTML escaping, invalid IDs, missing products and a stock edit between requests. They also count [cache events](../../cache/README.md#events-and-statistics). The cold request generates two labels and reuses one locally. The warm request finds both in one batch and serves all three from memory. After a stock edit, only the changed label regenerates.
+
+The [import test](labels_test.go) loads a trusted Active Support string into an empty label file. The first request reuses it. A stock edit advances the revision and renders a fresh label. See [cache imports](../../cache/README.md#importing-older-entries) for the supported formats and replay rules.
+
+### Distribute labels across files
+
+Open two separate label files with `OpenLabels` and keep both handles open for the server lifetime. The shop stays in its own database. Pass the resulting [sharded cache](../../cache/README.md#sharding) to the same handler.
+
+```go
+labels, err := cache.NewSharded(map[string]cache.SQLite{"east": east, "west": west})
+if err != nil {
+    return err
+}
+mux.Handle("GET /labels", sqlite.LabelSheet(shop, labels))
+```
+
+With these names and the `labels:v2` namespace, product 1 goes to west and product 2 goes to east. The request test checks the files directly and repeats the request after a stock edit.
+
+### Encrypt stored labels
+
+Use [EncryptedLabelSheet](sheet.go) with a dedicated namespace and keys loaded at startup. For sharding, set the namespace on each file before constructing the sharded store.
+
+```go
+ring, err := cache.NewKeyring(currentKey)
+if err != nil {
+    return err
+}
+labels.Namespace = "private-labels:v1"
+mux.Handle("GET /labels", sqlite.EncryptedLabelSheet(shop, labels, ring))
+```
+
+The [rotation test](sheet_test.go) reads an existing sheet during a key change and verifies a stock edit writes with the new key. If a label cannot be authenticated, the handler returns HTTP 500 before sending the sheet. This protects cached values at rest. The application still needs to authorize requests and protect the inventory database. See [cache key rotation](../../cache/README.md#rotate-keys).
+
+## Cursor batches
+
+[Warehouse tests](batches_test.go) walk a WITHOUT ROWID table with a composite key, NOCASE region, descending code and inclusive endpoints. The adapter scans cursor values separately to preserve SQLite storage classes even when two values scan into the same Go field. Pages close their rows before preloading and calling application code, so callbacks can use the same connection. See [cursor batching](../../AREL.md#cursor-batching).
+
+## Current scope
+
+Inspection and generation open an existing file read-only. To initialize from the [schema snapshot](db/schema.sql) and apply pending migrations, run `go tool grail db:prepare --sqlite "$db"` on a fresh file. See [SQLite migrations](../../MIGRATIONS.md#sqlite) for rollback and rebuild behavior. Job processing and the Stockroom HTTP application remain separate work. SQLite support currently covers ordinary tables and views in main. Virtual and shadow tables are excluded.
+
+SQLite INTEGER maps to int64. Unknown numeric declarations and untyped columns use any. Nullable columns use pointers. The example driver decodes DATE, DATETIME and TIMESTAMP into time.Time. Other database/sql drivers may require different timestamp configuration. Existing values that violate the declared type can fail to scan.
+
+
+SQLite RETURNING reports the row before AFTER triggers run. When Grail increments lock_version, leave that column out of trigger writes. Reload inside the same transaction if a caller needs values assigned by an AFTER trigger.

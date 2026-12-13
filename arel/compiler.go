@@ -1,0 +1,126 @@
+// Package arel builds typed SQL queries independently of models and drivers.
+// The type parameter on Select and Column identifies the row a predicate belongs to.
+package arel
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+// Dialect controls syntax during traversal, including nested queries.
+type Dialect uint8
+
+const (
+	PostgreSQL Dialect = iota
+	SQLite
+)
+
+func (c *compiler) result() (string, []any, error) {
+	if c.err != nil {
+		return "", nil, c.err
+	}
+	if c.dialect != PostgreSQL && c.dialect != SQLite {
+		return "", nil, fmt.Errorf("arel: unknown dialect %d", c.dialect)
+	}
+	return c.String(), c.args, nil
+}
+
+func (c *compiler) postgresOnly(feature string) {
+	if c.dialect == SQLite && c.err == nil {
+		c.err = fmt.Errorf("arel: SQLite does not support %s", feature)
+	}
+}
+
+func (c *compiler) sqliteOnly(feature string) {
+	if c.dialect == PostgreSQL && c.err == nil {
+		c.err = fmt.Errorf("arel: PostgreSQL does not support %s", feature)
+	}
+}
+
+func (c *compiler) slot(n int) {
+	if c.dialect == SQLite {
+		c.WriteByte('?')
+	} else {
+		c.WriteByte('$')
+	}
+	c.WriteString(strconv.Itoa(n))
+}
+
+// Every node in a statement writes to the same compiler. Only the final
+// traversal decides the parameter numbers, including inside subqueries.
+type compiler struct {
+	strings.Builder
+	dialect Dialect
+	err     error
+	args    []any
+	slots   map[*parameter]int
+}
+
+func (c *compiler) bind(value any) {
+	c.args = append(c.args, value)
+	c.slot(len(c.args))
+}
+
+func (c *compiler) ident(name string) {
+	c.WriteByte('"')
+	c.WriteString(strings.ReplaceAll(name, `"`, `""`))
+	c.WriteByte('"')
+}
+
+func (c *compiler) qualified(source, name string) {
+	if source != "" {
+		c.ident(source)
+		c.WriteByte('.')
+	}
+	c.ident(name)
+}
+
+// Argument is a bound value cast to a schema-qualified PostgreSQL type.
+type Argument struct {
+	schema, name string
+	value        any
+}
+
+func Arg(schema, name string, value any) Argument { return Argument{schema, name, value} }
+
+type source struct {
+	schema, name string
+	function     bool
+	arguments    []Argument
+}
+
+func (s source) appendSQL(c *compiler) {
+	c.qualified(s.schema, s.name)
+	if !s.function {
+		return
+	}
+	c.WriteByte('(')
+	for i, arg := range s.arguments {
+		if i > 0 {
+			c.WriteString(", ")
+		}
+		arg.appendSQL(c)
+	}
+	c.WriteByte(')')
+}
+
+// PostgreSQL compares GROUP BY expressions structurally. Rendering a reused
+// parameter as two different slots would make otherwise identical terms differ.
+// Key by expression identity, never by value (two equal values can need different casts).
+type parameter struct{ v any }
+
+func value(v any) node {
+	p := &parameter{v}
+	return func(c *compiler, _ string) {
+		if i, ok := c.slots[p]; ok {
+			c.slot(i)
+			return
+		}
+		if c.slots == nil {
+			c.slots = make(map[*parameter]int)
+		}
+		c.bind(p.v)
+		c.slots[p] = len(c.args)
+	}
+}

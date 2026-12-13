@@ -1,0 +1,117 @@
+package sqlite
+
+import (
+	"context"
+	"testing"
+
+	"grail/arel"
+	inv "grail/examples/sqlite/inventory"
+	orm "grail/record/sqlite"
+)
+
+func TestInventoryCalculations(t *testing.T) {
+	ctx, db := catalog(t)
+	p := inv.Products
+	q := p.Order(p.ID.Desc()).Preload(p.Category)
+	if n, err := q.Limit(0).Count(ctx, nil); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	if n, err := q.Offset(1).Count(ctx, db); err != nil || n != 2 {
+		t.Fatal(n, err)
+	}
+	if n, err := orm.Pick(ctx, db, arel.CountOf(q.Limit(2), p.CategoryID)); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if n, err := orm.Pick(ctx, db, arel.CountOf(q.Distinct(), p.CategoryID)); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if n, err := orm.Pick(ctx, db, arel.Sum(q.Limit(1), p.InventoryCount)); err != nil || n != 9 {
+		t.Fatal(n, err)
+	}
+	if n, err := orm.Pick(ctx, db, arel.Sum(q.Offset(1), p.InventoryCount)); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	if n, err := orm.Pick(ctx, db, arel.Sum(q.Distinct(), p.CategoryID)); err != nil || n != 2 {
+		t.Fatal(n, err)
+	}
+	if n, err := orm.Pick(ctx, db, arel.Average(q, p.InventoryCount)); err != nil || n == nil || *n != 3 {
+		t.Fatal(n, err)
+	}
+	if n, err := orm.Pick(ctx, db, arel.Minimum(q, p.Name)); err != nil || n == nil || *n != "Black" {
+		t.Fatal(n, err)
+	}
+	if n, err := orm.Pick(ctx, db, arel.Maximum(q, p.InventoryCount)); err != nil || n == nil || *n != 5 {
+		t.Fatal(n, err)
+	}
+	for _, s := range []orm.Relation[inv.Product]{q.Where(p.ID.In()), q.Limit(0), q.Where(p.Name.Glob("M*"))} {
+		if n, err := orm.Pick(ctx, db, arel.Sum(s, p.CategoryID)); err != nil || n != 0 {
+			t.Fatal(n, err)
+		}
+		if n, err := orm.Pick(ctx, db, arel.Average(s, p.CategoryID)); err != nil || n != nil {
+			t.Fatal(n, err)
+		}
+	}
+	type group struct {
+		Category *int64
+		Stock    int64
+		Average  *float64
+	}
+	groups, err := orm.Pluck(ctx, db, arel.SelectInto(p.Query().GroupBy(p.CategoryID).Order(p.CategoryID.Asc()),
+		arel.IntoNull(p.CategoryID, func(g *group) **int64 { return &g.Category }),
+		arel.Into(p.InventoryCount.SumDistinct(), func(g *group) *int64 { return &g.Stock }),
+		arel.IntoNull(p.InventoryCount.AvgDistinct(), func(g *group) **float64 { return &g.Average })))
+	if err != nil || len(groups) != 2 || groups[0].Category != nil || groups[1].Stock != 9 || *groups[1].Average != 4.5 {
+		t.Fatal(groups, err)
+	}
+}
+
+func TestInventoryTimeCalculations(t *testing.T) {
+	ctx, db := catalog(t)
+	p := inv.Products
+	row, err := p.Where(p.ID.Eq(3)).First(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stamp, err := orm.Pick(ctx, db, arel.Maximum(p, p.CreatedAt))
+	if err != nil || stamp == nil || !stamp.Equal(row.CreatedAt) {
+		t.Fatal(stamp, err)
+	}
+	dates, err := orm.Pluck(ctx, db, p.CreatedAt.Min().SelectFrom(p))
+	if err != nil || len(dates) != 1 || !dates[0].Equal(row.CreatedAt) {
+		t.Fatal(dates, err)
+	}
+	if v, err := orm.Pick(ctx, db, arel.Minimum(p.Where(p.ID.In()), p.CreatedAt)); err != nil || v != nil {
+		t.Fatal(v, err)
+	}
+}
+
+func TestInventoryCardinality(t *testing.T) {
+	ctx, db := catalog(t)
+	p := inv.Products
+	q := p.Order(p.ID.Desc()).Preload(p.Category)
+	for _, tc := range []struct {
+		page  orm.Relation[inv.Product]
+		count int
+	}{
+		{q, 3}, {q.Limit(0), 0}, {q.Offset(1), 2}, {q.Offset(2), 1}, {q.Offset(3), 0}, {q.Offset(1).Limit(1), 1}, {q.Limit(8), 3},
+	} {
+		var conn orm.DB = db
+		if tc.page.Query().LimitZero() {
+			conn = nil
+		}
+		for _, check := range []struct {
+			f    func(context.Context, orm.DB) (bool, error)
+			want bool
+		}{
+			{tc.page.Empty, tc.count == 0}, {tc.page.Exists, tc.count > 0}, {tc.page.One, tc.count == 1}, {tc.page.Many, tc.count > 1},
+		} {
+			if got, err := check.f(ctx, conn); err != nil || got != check.want {
+				t.Fatalf("page of %d: got %v, want %v, error %v", tc.count, got, check.want, err)
+			}
+		}
+	}
+	distinct := p.Query().Project(p.CategoryID).Distinct().Offset(1)
+	if n, err := orm.Pick(ctx, db, arel.LimitedCount(distinct, 2)); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+}

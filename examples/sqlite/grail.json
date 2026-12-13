@@ -1,0 +1,12 @@
+{
+  "records": [
+    {
+      "package": "inventory",
+      "output": "inventory/records.gen.go",
+      "through": [
+        {"owner": "products", "via": "Placements", "source": "Warehouse", "writable": true},
+        {"owner": "warehouses", "via": "Placements", "source": "Product"}
+      ]
+    }
+  ]
+}

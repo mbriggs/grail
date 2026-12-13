@@ -1,0 +1,292 @@
+package job
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"grail/internal/testdb"
+	"grail/record"
+)
+
+type scheduleQueries struct {
+	record.Database
+	pages  []int
+	writes int
+}
+
+func (d *scheduleQueries) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	if strings.Contains(sql, "grail_jobs.enqueue_recurring") {
+		d.writes++
+	} else if strings.Contains(sql, "LIMIT") {
+		d.pages = append(d.pages, args[len(args)-1].(int))
+	}
+	return d.Database.Query(ctx, sql, args...)
+}
+
+func TestSchedulerPages(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx := t.Context()
+	s := Scheduler{BatchSize: 7, Dynamic: true}
+	for i := range 22 {
+		task, err := Recurring(fmt.Sprintf("task-%02d", i), "@every 1s", Queue[int]("reports"), i, Options{})
+		check(t, err)
+		s.Static = append(s.Static, task)
+	}
+	check(t, s.Sync(ctx, db))
+	_, err := db.Exec(ctx, "UPDATE grail_jobs.recurring_tasks SET next_at='2025-01-01 00:00:00+00'")
+	check(t, err)
+	counted := &scheduleQueries{Database: db}
+	var keys []string
+	observed := WithObserver(ctx, func(_ context.Context, e Event) {
+		if e.Kind != EnqueueRecurring {
+			return
+		}
+		keys = append(keys, e.TaskKey)
+		if len(keys) == 1 {
+			// A task created during a tick waits for the next pass, even if due.
+			_, err := db.Exec(ctx, `INSERT INTO grail_jobs.recurring_tasks(task_key,dynamic,schedule,next_at,queue,payload,priority,discard_on_conflict)
+ VALUES('late',true,'@daily','2025-01-01 00:00:00+00','reports','0',0,false)`)
+			check(t, err)
+		}
+	})
+	n, err := s.Tick(observed, counted)
+	check(t, err)
+	if n != 22 || counted.writes != 22 || !slices.Equal(counted.pages, []int{7, 7, 7, 7}) || len(keys) != 22 {
+		t.Fatal(n, counted, keys)
+	}
+	for i, key := range keys {
+		if key != s.Static[i].key {
+			t.Fatal(keys)
+		}
+	}
+	var advanced int
+	check(t, db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.recurring_tasks WHERE next_at='2025-01-01 00:00:01+00'").Scan(&advanced))
+	if advanced != 22 {
+		t.Fatal(advanced)
+	}
+	if n, err := s.Tick(ctx, db); err != nil || n != 23 {
+		t.Fatal(n, err)
+	}
+}
+
+func TestSchedulerSyncPagesAtomic(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx := t.Context()
+	a, err := Recurring("a", "@daily", Queue[int]("first"), 1, Options{})
+	check(t, err)
+	b, err := Recurring("b", "@daily", Queue[int]("dynamic"), 2, Options{})
+	check(t, err)
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return b.Schedule(ctx, tx) }))
+	if err := (Scheduler{Static: []Task{a, b}, BatchSize: 1}).Sync(ctx, db); err == nil {
+		t.Fatal("dynamic conflict")
+	}
+	tasks, err := RecurringTasks(ctx, db)
+	check(t, err)
+	if len(tasks) != 1 || tasks[0].Key != "b" || !tasks[0].Dynamic {
+		t.Fatal(tasks)
+	}
+}
+
+func TestSchedulerCommitError(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx, events := captureEvents(t)
+	_, err := db.Exec(ctx, `INSERT INTO grail_jobs.recurring_tasks(task_key,dynamic,schedule,next_at,queue,payload,priority,discard_on_conflict)
+ VALUES('bad',false,'@daily',now(),'invalid','0',0,false),('ok',false,'@daily',now(),'reports','0',0,false);
+ CREATE FUNCTION fail_enqueue() RETURNS trigger LANGUAGE plpgsql AS $$
+ BEGIN RAISE EXCEPTION 'reject commit'; END $$;
+ CREATE CONSTRAINT TRIGGER reject_enqueue AFTER INSERT ON grail_jobs.pending
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.queue='invalid') EXECUTE FUNCTION fail_enqueue()`)
+	check(t, err)
+	n, err := (Scheduler{BatchSize: 1}).Tick(ctx, db)
+	if n != 1 || err == nil {
+		t.Fatal(n, err)
+	}
+	checkKinds(t, *events, EnqueueRecurring, ThreadError, EnqueueRecurring)
+	bad, ok := (*events)[0], (*events)[2]
+	if bad.Err == nil || bad.JobID != 0 || bad.Skipped || ok.JobID == 0 || ok.Err != nil {
+		t.Fatal(*events)
+	}
+	var due, done string
+	check(t, db.QueryRow(ctx, "SELECT task_key FROM grail_jobs.recurring_tasks WHERE next_at<=now()").Scan(&due))
+	check(t, db.QueryRow(ctx, "SELECT task_key FROM grail_jobs.recurring_executions").Scan(&done))
+	if due != "bad" || done != "ok" {
+		t.Fatal(due, done)
+	}
+}
+
+func TestConcurrentSchedulers(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	s := Scheduler{BatchSize: 11, Concurrency: 3}
+	_, err := db.Exec(ctx, `INSERT INTO grail_jobs.recurring_tasks(task_key,dynamic,schedule,next_at,queue,payload,priority,discard_on_conflict)
+ SELECT n::text,false,'@daily',now(),'reports',to_jsonb(n),0,false FROM generate_series(1,101)n`)
+	check(t, err)
+	var group sync.WaitGroup
+	var counts [3]int
+	var errs [3]error
+	for i := range counts {
+		group.Go(func() { counts[i], errs[i] = s.Tick(ctx, db) })
+	}
+	group.Wait()
+	check(t, errors.Join(errs[:]...))
+	var pending, unique, markers int
+	check(t, db.QueryRow(ctx, `SELECT count(*),count(distinct payload),(SELECT count(*) FROM grail_jobs.recurring_executions) FROM grail_jobs.pending`).Scan(&pending, &unique, &markers))
+	if counts[0]+counts[1]+counts[2] != 101 || pending != 101 || unique != 101 || markers != 101 {
+		t.Fatal(counts, pending, unique, markers)
+	}
+}
+
+func TestSchedulerValidation(t *testing.T) {
+	for _, s := range []Scheduler{{Interval: -1}, {BatchSize: -1}, {Concurrency: -1}, {Concurrency: 2}} {
+		if _, err := s.Tick(t.Context(), nil); err == nil {
+			t.Fatal(s)
+		}
+		if err := s.Run(t.Context(), nil); err == nil {
+			t.Fatal(s)
+		}
+	}
+}
+
+func TestSchedulerIndependentEnqueues(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	key := Concurrency{Key: "slow"}
+	slow, err := Recurring("slow", "@daily", Queue[int]("mail"), 1, Options{Concurrency: key})
+	check(t, err)
+	fast, err := Recurring("fast", "@daily", Queue[int]("mail"), 2, Options{})
+	check(t, err)
+	s := Scheduler{Static: []Task{slow, fast}, Concurrency: 2}
+	check(t, s.Sync(ctx, db))
+	_, err = db.Exec(ctx, "UPDATE grail_jobs.recurring_tasks SET next_at=now()")
+	check(t, err)
+	tx, err := db.Begin(ctx)
+	check(t, err)
+	defer tx.Rollback(context.Background())
+	check(t, Queue[int]("mail").EnqueueWith(ctx, tx, 0, Options{Concurrency: key}))
+	if _, err := s.Tick(ctx, tx); err == nil {
+		t.Fatal("shared a transaction across goroutines")
+	}
+	started := make(chan Event, 2)
+	done := make(chan error, 1)
+	observed := WithObserver(ctx, func(_ context.Context, e Event) {
+		if e.Kind == EnqueueRecurring {
+			started <- e
+		}
+	})
+	go func() {
+		n, err := s.Tick(observed, db)
+		if err == nil && n != 2 {
+			err = fmt.Errorf("enqueued %d jobs", n)
+		}
+		done <- err
+	}()
+	select {
+	case e := <-started:
+		if e.TaskKey != "fast" || e.Err != nil || e.JobID == 0 {
+			t.Fatal(e)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	check(t, tx.Rollback(ctx))
+	check(t, <-done)
+	if e := <-started; e.TaskKey != "slow" || e.JobID == 0 {
+		t.Fatal(e)
+	}
+}
+
+func TestSchedulerStalePage(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx := t.Context()
+	_, err := db.Exec(ctx, `INSERT INTO grail_jobs.recurring_tasks(task_key,dynamic,schedule,next_at,queue,payload,priority,discard_on_conflict)
+ SELECT n::text,false,'@daily',now(),'original','0',0,false FROM generate_series(1,4)n`)
+	check(t, err)
+	var got []Event
+	observed := WithObserver(ctx, func(_ context.Context, e Event) {
+		if e.Kind != EnqueueRecurring {
+			return
+		}
+		got = append(got, e)
+		if len(got) == 1 {
+			_, err := db.Exec(ctx, `UPDATE grail_jobs.recurring_tasks SET queue='changed' WHERE task_key='2';
+ UPDATE grail_jobs.recurring_tasks SET schedule='@hourly' WHERE task_key='3';
+ UPDATE grail_jobs.recurring_tasks SET payload='4' WHERE task_key='4'`)
+			check(t, err)
+		}
+	})
+	n, err := (Scheduler{}).Tick(observed, db)
+	check(t, err)
+	if n != 2 || len(got) != 4 || !got[1].Skipped || !got[2].Skipped || got[3].Skipped {
+		t.Fatal(n, got)
+	}
+	var payload int
+	check(t, db.QueryRow(ctx, "SELECT payload::int FROM grail_jobs.pending ORDER BY id DESC LIMIT 1").Scan(&payload))
+	if payload != 4 {
+		t.Fatal("stale payload", payload)
+	}
+	if n, err := (Scheduler{}).Tick(ctx, db); n != 2 || err != nil {
+		t.Fatal(n, err)
+	}
+}
+
+func TestSchedulerSavepoint(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx, events := captureEvents(t)
+	_, err := db.Exec(ctx, `INSERT INTO grail_jobs.recurring_tasks(task_key,dynamic,schedule,next_at,queue,payload,priority,discard_on_conflict)
+ SELECT n::text,false,'@daily',now(),'reports',to_jsonb(n),0,false FROM generate_series(1,3)n;
+ ALTER TABLE grail_jobs.pending ADD CONSTRAINT reject_two CHECK (payload<>'2'::jsonb)`)
+	check(t, err)
+	tx, err := db.Begin(ctx)
+	check(t, err)
+	defer tx.Rollback(context.Background())
+	n, err := (Scheduler{BatchSize: 1}).Tick(ctx, tx)
+	checkKinds(t, *events, EnqueueRecurring, EnqueueRecurring, ThreadError, EnqueueRecurring)
+	if err == nil || n != 2 || (*events)[2].TaskKey != "2" || !errors.Is(err, (*events)[2].Err) {
+		t.Fatal(n, err, *events)
+	}
+	for _, e := range *events {
+		if !e.InTransaction {
+			t.Fatal(e)
+		}
+	}
+	var count int
+	check(t, tx.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.recurring_executions").Scan(&count))
+	if count != 2 {
+		t.Fatal(count)
+	}
+	check(t, tx.Rollback(ctx))
+	check(t, db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.pending").Scan(&count))
+	if count != 0 {
+		t.Fatal(count)
+	}
+}
+
+func TestSchedulerCancelBetweenTasks(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	_, err := db.Exec(ctx, `INSERT INTO grail_jobs.recurring_tasks(task_key,dynamic,schedule,next_at,queue,payload,priority,discard_on_conflict)
+ SELECT n::text,false,'@daily',now(),'reports',to_jsonb(n),0,false FROM generate_series(1,5)n`)
+	check(t, err)
+	observed := WithObserver(ctx, func(_ context.Context, e Event) {
+		if e.Kind == EnqueueRecurring {
+			cancel()
+		}
+	})
+	s := Scheduler{BatchSize: 2}
+	if n, err := s.Tick(observed, db); n != 1 || !errors.Is(err, context.Canceled) {
+		t.Fatal(n, err)
+	}
+	if n, err := s.Tick(t.Context(), db); n != 4 || err != nil {
+		t.Fatal(n, err)
+	}
+}

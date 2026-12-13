@@ -1,0 +1,32 @@
+package web
+
+import (
+ "bytes"
+ _ "embed"
+ "html/template"
+ "net/http"
+
+ <%if ne .Qualifier .Package%><%.Qualifier%> <%end%>"<%.Module%>/<%.Domain%>"
+ "grail/web"
+)
+
+//go:embed templates/<%.Table%>/page.html
+var <%.Scope%>Source string
+var <%.Scope%>Template=template.Must(web.Templates().Parse(<%.Scope%>Source))
+
+type <%.Scope%>Page struct{
+ Paths web.Paths
+ Screen,Token string
+ Rows []<%$.Qualifier%>.<%.Model%>
+ Row <%$.Qualifier%>.<%.Model%>
+ Form web.Form[<%$.Qualifier%>.<%.Model%>]
+}
+
+func(p <%.Scope%>Page) Render(w http.ResponseWriter,r *http.Request,status int){
+ p.Token=web.Token(r)
+ var body bytes.Buffer
+ if err:=<%.Scope%>Template.Execute(&body,p);err!=nil{web.Failure(w,r,err);return}
+ w.Header().Set("Content-Type","text/html; charset=utf-8")
+ w.WriteHeader(status)
+ body.WriteTo(w)
+}

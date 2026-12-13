@@ -1,0 +1,329 @@
+package cable_test
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"errors"
+	"io"
+	"io/fs"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"grail/cable"
+	"grail/internal/testdb"
+	"grail/migrate"
+	_ "modernc.org/sqlite"
+)
+
+type logStore interface {
+	cable.Reader
+	BroadcastBatch(context.Context, []cable.Broadcast) error
+	Broadcast(context.Context, string, []byte) (int64, error)
+	Trim(context.Context, time.Time, int) (int64, error)
+}
+
+func exercise(t *testing.T, db logStore) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	const topic = "café '🍵"
+	send := func(topic string, body []byte, want int64) {
+		t.Helper()
+		n, err := db.Broadcast(ctx, topic, body)
+		if err != nil || n != want {
+			t.Fatal(n, want, err)
+		}
+	}
+	if n, err := db.Head(ctx, topic); n != 0 || err != nil {
+		t.Fatal(n, err)
+	}
+	send(topic, []byte("old"), 1)
+	stream := cable.Stream{Source: db, PollInterval: 5 * time.Millisecond, BatchSize: 2}
+	sub, err := stream.Subscribe(ctx, topic)
+	check(t, err)
+	defer sub.Close()
+	data := bytes.Repeat([]byte{0, 1, 255}, 10000)
+	if err := db.BroadcastBatch(ctx, []cable.Broadcast{{Topic: topic}, {Topic: ""}}); err == nil {
+		t.Fatal("accepted invalid batch")
+	}
+	check(t, db.BroadcastBatch(ctx, []cable.Broadcast{
+		{Topic: topic, Payload: data},
+		{Topic: "other", Payload: []byte("no")},
+		{Topic: topic}, {Topic: topic, Payload: data},
+	}))
+	if n, err := db.Head(ctx, "other"); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	for i, want := range [][]byte{data, nil, data} {
+		msg, err := sub.Next(ctx)
+		if err != nil || msg.Position != int64(i+2) || !bytes.Equal(msg.Payload, want) {
+			t.Fatal(msg.Position, len(msg.Payload), err)
+		}
+	}
+	resume, err := stream.Resume(topic, 2)
+	check(t, err)
+	defer resume.Close()
+	if msg, err := resume.Next(ctx); err != nil || msg.Position != 3 {
+		t.Fatal(msg.Position, err)
+	}
+	if _, err := db.Read(ctx, topic, 5, 2); !errors.Is(err, cable.ErrGap) {
+		t.Fatal(err)
+	}
+	if n, err := db.Trim(ctx, time.Now().Add(-time.Hour), 2); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	if n, err := db.Trim(ctx, time.Now().Add(time.Hour), 2); err != nil || n != 2 {
+		t.Fatal(n, err)
+	}
+	if n, err := db.Trim(ctx, time.Now().Add(time.Hour), 10); err != nil || n != 3 {
+		t.Fatal(n, err)
+	}
+	if _, err := db.Read(ctx, topic, 3, 2); !errors.Is(err, cable.ErrGap) {
+		t.Fatal("trimmed head", err)
+	}
+	send(topic, []byte("new"), 5)
+	if _, err := db.Read(ctx, topic, 0, 2); !errors.Is(err, cable.ErrGap) {
+		t.Fatal("missing prefix", err)
+	}
+	if msg, err := sub.Next(ctx); err != nil || msg.Position != 5 {
+		t.Fatal(msg.Position, err)
+	}
+	sub.Close()
+	if _, err := sub.Next(ctx); !errors.Is(err, io.EOF) {
+		t.Fatal(err)
+	}
+}
+
+func TestSQLiteLog(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "cable.sqlite3")
+	r := migrate.Runner{SQLitePath: path, Sources: []fs.FS{cable.SQLiteMigrations()}}
+	check(t, r.Migrate(t.Context()))
+	db, err := sql.Open("sqlite", path)
+	check(t, err)
+	defer db.Close()
+	tx, err := db.Begin()
+	check(t, err)
+	_, err = (cable.SQLite{DB: tx}).Broadcast(t.Context(), "café '🍵", nil)
+	check(t, err)
+	check(t, tx.Rollback())
+	exercise(t, cable.SQLite{DB: db})
+	check(t, db.Close())
+	check(t, r.Rollback(t.Context(), 1))
+}
+
+func TestPostgresLog(t *testing.T) {
+	db := testdb.Postgres(t, cable.Migrations())
+	exercise(t, cable.Postgres{DB: db})
+}
+
+func TestPostgresCommitOrdering(t *testing.T) {
+	db := testdb.Postgres(t, cable.Migrations())
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	hub := new(cable.Hub)
+	done := make(chan struct{})
+	go func() { defer close(done); hub.Listen(ctx, db.Config().ConnConfig) }()
+	defer func() { cancel(); <-done }()
+	select {
+	case <-hub.Ready():
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	log := cable.Postgres{DB: db}
+	stream := cable.Stream{Source: log, Hub: hub, PollInterval: time.Hour}
+	sub, err := stream.Subscribe(ctx, "room")
+	check(t, err)
+	defer sub.Close()
+	tx, err := db.Begin(ctx)
+	check(t, err)
+	defer tx.Rollback(ctx)
+	_, err = (cable.Postgres{DB: tx}).Broadcast(ctx, "room", []byte("first"))
+	check(t, err)
+	if n, err := log.Head(ctx, "room"); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	// A different topic must remain writable even while the first is locked.
+	if n, err := log.Broadcast(ctx, "another", nil); n != 1 || err != nil {
+		t.Fatal(n, err)
+	}
+	contender, err := db.Begin(ctx)
+	check(t, err)
+	defer contender.Rollback(ctx)
+	_, err = contender.Exec(ctx, "SET LOCAL lock_timeout='50ms'")
+	check(t, err)
+	if _, err := (cable.Postgres{DB: contender}).Broadcast(ctx, "room", nil); err == nil {
+		t.Fatal("overtook uncommitted position")
+	}
+	check(t, contender.Rollback(ctx))
+	result := make(chan error, 1)
+	go func() {
+		msg, err := sub.Next(ctx)
+		if err == nil && (msg.Position != 1 || string(msg.Payload) != "first") {
+			err = errors.New("unexpected message")
+		}
+		result <- err
+	}()
+	check(t, tx.Commit(ctx))
+	check(t, <-result)
+	if n, err := log.Broadcast(ctx, "room", nil); err != nil || n != 2 {
+		t.Fatal(n, err)
+	}
+}
+
+type blockingReader struct {
+	started chan struct{}
+	cable.Reader
+}
+
+func (b blockingReader) Read(ctx context.Context, _ string, _ int64, _ int) ([]cable.Message, error) {
+	close(b.started)
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func TestCloseDuringRead(t *testing.T) {
+	b := blockingReader{started: make(chan struct{})}
+	sub, err := (cable.Stream{Source: b}).Resume("k", 0)
+	check(t, err)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { _, err := sub.Next(ctx); done <- err }()
+	select {
+	case <-b.started:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	sub.Close()
+	if err := <-done; !errors.Is(err, io.EOF) {
+		t.Fatal(err)
+	}
+}
+
+func TestConcurrentBatches(t *testing.T) {
+	db := testdb.Postgres(t, cable.Migrations())
+	log := cable.Postgres{DB: db}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	results := make(chan error, 12)
+	for i := range 12 {
+		go func() {
+			a, b := "a", "b"
+			if i%2 == 0 {
+				a, b = b, a
+			}
+			results <- log.BroadcastBatch(ctx, []cable.Broadcast{
+				{Topic: a, Payload: []byte{byte(i), 1}},
+				{Topic: b, Payload: []byte{byte(i), 1}},
+				{Topic: a, Payload: []byte{byte(i), 2}},
+				{Topic: b, Payload: []byte{byte(i), 2}},
+			})
+		}()
+	}
+	for range 12 {
+		check(t, <-results)
+	}
+	for _, topic := range []string{"a", "b"} {
+		messages, err := log.Read(ctx, topic, 0, 50)
+		check(t, err)
+		if len(messages) != 24 {
+			t.Fatal(len(messages))
+		}
+		for i := 0; i < 24; i += 2 {
+			first, second := messages[i], messages[i+1]
+			if first.Payload[0] != second.Payload[0] || first.Payload[1] != 1 || second.Payload[1] != 2 || first.Position != int64(i+1) || second.Position != int64(i+2) {
+				t.Fatal(first, second)
+			}
+		}
+	}
+}
+
+// Observe the first empty snapshot without relying on sleeps. Embedding a
+// native source must still honor the wrapper's Read method.
+type snapshotReader struct {
+	cable.Postgres
+	empty chan struct{}
+}
+
+func (p *snapshotReader) Read(ctx context.Context, topic string, after int64, limit int) ([]cable.Message, error) {
+	messages, err := p.Postgres.Read(ctx, topic, after, limit)
+	if len(messages) == 0 && err == nil {
+		select {
+		case p.empty <- struct{}{}:
+		default:
+		}
+	}
+	return messages, err
+}
+
+func TestSharedPostgresNotification(t *testing.T) {
+	db := testdb.Postgres(t, cable.Migrations())
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	hub := new(cable.Hub)
+	stopped := make(chan struct{})
+	go func() { defer close(stopped); hub.Listen(ctx, db.Config().ConnConfig) }()
+	defer func() { cancel(); <-stopped }()
+	select {
+	case <-hub.Ready():
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	p := &snapshotReader{Postgres: cable.Postgres{DB: db}, empty: make(chan struct{}, 1)}
+	l := (cable.Stream{Source: p, Hub: hub, PollInterval: time.Hour}).Shared()
+	sub, err := l.Subscribe(ctx, "room")
+	check(t, err)
+	defer sub.Close()
+	done := make(chan error, 1)
+	go func() {
+		m, err := sub.Next(ctx)
+		if err == nil && (m.Position != 1 || string(m.Payload) != "hello") {
+			err = errors.New("unexpected delivery")
+		}
+		done <- err
+	}()
+	select {
+	case <-p.empty:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	_, err = p.Broadcast(ctx, "room", []byte("hello"))
+	check(t, err)
+	check(t, <-done)
+}
+
+func TestSQLBroadcast(t *testing.T) {
+	db := testdb.Postgres(t, cable.Migrations())
+	log := cable.Postgres{DB: db}
+	ctx := t.Context()
+	tx, err := db.Begin(ctx)
+	check(t, err)
+	defer tx.Rollback(context.Background())
+	var pos int64
+	check(t, tx.QueryRow(ctx, "SELECT grail_cable.broadcast('stream', null)").Scan(&pos))
+	if pos != 1 {
+		t.Fatal(pos)
+	}
+	n, err := log.Head(ctx, "stream")
+	check(t, err)
+	if n != 0 {
+		t.Fatal("uncommitted broadcast visible")
+	}
+	check(t, tx.Rollback(ctx))
+	n, err = log.Broadcast(ctx, "stream", []byte("go"))
+	check(t, err)
+	if n != 1 {
+		t.Fatal(n)
+	}
+	check(t, db.QueryRow(ctx, "SELECT grail_cable.broadcast('stream',convert_to('sql','UTF8'))").Scan(&pos))
+	messages, err := log.Read(ctx, "stream", 0, 4)
+	check(t, err)
+	if pos != 2 || len(messages) != 2 || string(messages[0].Payload) != "go" || string(messages[1].Payload) != "sql" {
+		t.Fatal(pos, messages)
+	}
+	for _, topic := range []any{nil, "", string(bytes.Repeat([]byte("é"), 513))} {
+		if _, err := db.Exec(ctx, "SELECT grail_cable.broadcast($1,null)", topic); err == nil {
+			t.Fatal("accepted invalid topic", topic)
+		}
+	}
+}

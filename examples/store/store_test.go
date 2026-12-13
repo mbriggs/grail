@@ -1,0 +1,760 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"grail/examples/store/inventory"
+	"grail/examples/store/web"
+	"grail/job"
+	"grail/mailbox"
+	"grail/migrate"
+	"grail/recordgen"
+	"grail/report"
+	"grail/schema"
+)
+
+func check(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func storeDB(t *testing.T) *pgx.Conn {
+	t.Helper()
+	raw := os.Getenv("GRAIL_TEST_URL")
+	if raw == "" {
+		t.Skip("set GRAIL_TEST_URL to run store request tests")
+	}
+	ctx := t.Context()
+	admin, err := pgx.Connect(ctx, raw)
+	check(t, err)
+	t.Cleanup(func() { admin.Close(context.Background()) })
+	name := fmt.Sprintf("grail_store_%d", time.Now().UnixNano())
+	_, err = admin.Exec(ctx, "CREATE DATABASE "+name)
+	check(t, err)
+	t.Cleanup(func() {
+		if _, err := admin.Exec(context.Background(), "DROP DATABASE "+name); err != nil {
+			t.Error(err)
+		}
+	})
+	u, err := url.Parse(raw)
+	check(t, err)
+	u.Path = "/" + name
+	r := migrate.Runner{URL: u.String(), Environment: "test", Sources: []fs.FS{os.DirFS("db/migrate")}}
+	check(t, r.Migrate(ctx))
+	db, err := pgx.Connect(ctx, r.URL)
+	check(t, err)
+	t.Cleanup(func() { db.Close(context.Background()) })
+	tables, err := schema.Inspect(ctx, db, "public")
+	check(t, err)
+	want, err := recordgen.Source("inventory", tables)
+	check(t, err)
+	got, err := os.ReadFile("inventory/records.gen.go")
+	check(t, err)
+	if !bytes.Equal(got, want) {
+		t.Fatal("store models are stale, run grail db:generate against the migrated store")
+	}
+	return db
+}
+
+type browser struct {
+	handler http.Handler
+	cookies map[string]*http.Cookie
+	token   string
+}
+
+func (b *browser) request(t *testing.T, method, path string, form url.Values, status int) *httptest.ResponseRecorder {
+	t.Helper()
+	if form != nil {
+		form.Set("authenticity_token", b.token)
+	}
+	req := httptest.NewRequest(method, path, strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	for _, cookie := range b.cookies {
+		req.AddCookie(cookie)
+	}
+	w := httptest.NewRecorder()
+	b.handler.ServeHTTP(w, req)
+	if w.Code != status {
+		t.Fatalf("%s %s got %d, want %d: %s", method, path, w.Code, status, w.Body)
+	}
+	for _, cookie := range w.Result().Cookies() {
+		if b.cookies == nil {
+			b.cookies = make(map[string]*http.Cookie)
+		}
+		if cookie.MaxAge < 0 {
+			delete(b.cookies, cookie.Name)
+		} else {
+			b.cookies[cookie.Name] = cookie
+		}
+	}
+	if match := regexp.MustCompile(`name="authenticity_token" value="([^"]+)"`).FindStringSubmatch(w.Body.String()); match != nil {
+		b.token = match[1]
+	}
+	return w
+}
+
+func TestInvalidProduct(t *testing.T) {
+	b := browser{handler: web.Routes(nil)}
+	b.request(t, "POST", "/products", url.Values{}, 403)
+	b.request(t, "GET", "/products/new", nil, 200)
+	if b.token == "" || len(b.cookies) == 0 {
+		t.Fatal("missing CSRF protection")
+	}
+	realToken := b.token
+	b.token = "invalid"
+	b.request(t, "POST", "/products", url.Values{}, 403)
+	b.token = realToken
+	w := b.request(t, "POST", "/products", url.Values{"product[name]": {"  "}, "product[inventory_count]": {"twelve"}}, 422)
+	for _, want := range []string{`value="twelve"`, "Enter a product name", "Enter a whole number"} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Error(want)
+		}
+	}
+	b.request(t, "GET", "/products/oops", nil, 404)
+}
+
+func TestProductRequests(t *testing.T) {
+	db := storeDB(t)
+	b := browser{handler: web.Routes(db)}
+	ctx := t.Context()
+	b.request(t, "GET", "/products/new", nil, 200)
+	data := url.Values{"product[name]": {" <b>Black tea</b> "}, "product[inventory_count]": {"-1"}, "product[id]": {"99"}}
+	b.request(t, "POST", "/products", data, 422)
+	if n, err := inventory.Products.Count(ctx, db); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	data.Set("product[inventory_count]", "5")
+	w := b.request(t, "POST", "/products", data, 303)
+	path := w.Header().Get("Location")
+	if path != "/products/1" {
+		t.Fatal(path)
+	}
+	row, err := inventory.FindProduct(ctx, db, 1)
+	check(t, err)
+	if row.Name != "<b>Black tea</b>" || row.InventoryCount != 5 {
+		t.Fatal(row)
+	}
+	const escaped = "&lt;b&gt;Black tea&lt;/b&gt;."
+	for _, p := range []string{"/products", path + "/edit"} {
+		if strings.Contains(b.request(t, "GET", p, nil, 200).Body.String(), "Created "+escaped) {
+			t.Fatal("notice on wrong page")
+		}
+	}
+	if _, ok := b.cookies["store_flash"]; !ok {
+		t.Fatal("unrelated page consumed notice")
+	}
+	b.request(t, "HEAD", path, nil, 200)
+	for i, p := range []string{path, path, "/products", "/products?q=Black"} {
+		w = b.request(t, "GET", p, nil, 200)
+		if strings.Contains(w.Body.String(), "Created "+escaped) != (i == 0) || strings.Contains(w.Body.String(), "<b>Black tea</b>") {
+			t.Fatal("incorrect create notice", i, w.Body.String())
+		}
+		if !strings.Contains(w.Body.String(), "&lt;b&gt;Black tea&lt;/b&gt;") {
+			t.Fatal("missing escaped name", p)
+		}
+	}
+	w = b.request(t, "GET", path+"/edit", nil, 200)
+	if !strings.Contains(w.Body.String(), `name="_method" value="PATCH"`) {
+		t.Fatal("missing edit method")
+	}
+	data.Set("_method", "PATCH")
+	b.request(t, "POST", path, data, 400)
+	match := regexp.MustCompile(`name="version" value="([^"]+)"`).FindStringSubmatch(w.Body.String())
+	if len(match) != 2 {
+		t.Fatal("missing edit version")
+	}
+	data.Set("version", match[1])
+	data.Set("product[inventory_count]", "3x")
+	w = b.request(t, "POST", path, data, 422)
+	if !strings.Contains(w.Body.String(), `value="3x"`) {
+		t.Fatal("lost input")
+	}
+	row, err = inventory.FindProduct(ctx, db, 1)
+	check(t, err)
+	if row.InventoryCount != 5 {
+		t.Fatal("invalid save changed stock")
+	}
+	data.Set("product[inventory_count]", "0")
+	b.request(t, "POST", path, data, 303)
+	row, err = inventory.FindProduct(ctx, db, 1)
+	check(t, err)
+	if row.InventoryCount != 0 {
+		t.Fatal(row)
+	}
+	if !strings.Contains(b.request(t, "GET", path, nil, 200).Body.String(), "Updated "+escaped) {
+		t.Fatal("missing update notice")
+	}
+	data.Set("product[inventory_count]", "10")
+	w = b.request(t, "POST", path, data, 409)
+	if !strings.Contains(w.Body.String(), "Reload latest version") {
+		t.Fatal("stale form has no recovery link")
+	}
+	row, err = inventory.FindProduct(ctx, db, 1)
+	check(t, err)
+	if row.InventoryCount != 0 {
+		t.Fatal("stale update overwrote stock")
+	}
+	b.request(t, "POST", path, url.Values{"_method": {"DELETE"}}, 400)
+	b.request(t, "POST", path, url.Values{"_method": {"DELETE"}, "version": {match[1]}}, 409)
+	b.request(t, "POST", path, url.Values{"_method": {"DELETE"}, "version": {fmt.Sprint(row.LockVersion)}}, 303)
+	for _, want := range []bool{true, false} {
+		if strings.Contains(b.request(t, "GET", "/products", nil, 200).Body.String(), "Deleted "+escaped) != want {
+			t.Fatal("incorrect delete notice")
+		}
+	}
+	b.request(t, "GET", path, nil, 404)
+	b.request(t, "POST", path, url.Values{"_method": {"PUT"}, "version": {"0"}, "product[name]": {""}}, 404)
+	check(t, db.Close(ctx))
+	b.request(t, "GET", "/products", nil, 500)
+}
+
+func TestRestock(t *testing.T) {
+	db := storeDB(t)
+	ctx := t.Context()
+	input := inventory.ProductInput{Name: "Tea"}
+	p, err := input.Save(ctx, db, 0)
+	check(t, err)
+	b := browser{handler: web.Routes(db)}
+	b.request(t, "GET", "/products/1", nil, 200)
+	subscribe := func(email string, status int) {
+		b.request(t, "POST", "/products/1/subscribers", url.Values{"subscriber[email]": {email}}, status)
+	}
+	subscribe("bad", 422)
+	const notice = "You’ll get an email"
+	if strings.Contains(b.request(t, "GET", "/products/1?subscribed=1", nil, 200).Body.String(), notice) {
+		t.Fatal("query parameter forged confirmation")
+	}
+	subscribe("Tea@Example.org", 303)
+	for _, want := range []bool{true, false} {
+		page := b.request(t, "GET", "/products/1", nil, 200)
+		if strings.Contains(page.Body.String(), notice) != want {
+			t.Fatalf("subscription confirmation, want %v", want)
+		}
+	}
+	subscribe("tea@example.org", 303)
+	subscribe("sam@example.org", 303)
+	product, err := inventory.Products.Preload(inventory.Products.Subscribers).FirstPtr(ctx, db)
+	check(t, err)
+	if len(product.Subscribers) != 2 || product.Subscribers[0].Product != product {
+		t.Fatal("subscriber identity or duplicate")
+	}
+	unchanged, err := input.Save(ctx, db, p.ID)
+	check(t, err)
+	if !unchanged.UpdatedAt.Equal(p.UpdatedAt) {
+		t.Fatal("no-op wrote a timestamp")
+	}
+	pending := func(n int) {
+		t.Helper()
+		var count int
+		check(t, db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.pending").Scan(&count))
+		if n != count {
+			t.Fatalf("got %d pending jobs, want %d", count, n)
+		}
+	}
+	input.InventoryCount = 5
+	tx, err := db.Begin(ctx)
+	check(t, err)
+	_, err = input.Save(ctx, tx, p.ID)
+	check(t, err)
+	check(t, tx.Rollback(ctx))
+	pending(0)
+	var batchCount int
+	check(t, db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.batches").Scan(&batchCount))
+	if batchCount != 0 {
+		t.Fatal("rolled back restock left a batch")
+	}
+	p, err = input.Save(ctx, db, p.ID)
+	check(t, err)
+	pending(2)
+	var batchID job.BatchID
+	check(t, db.QueryRow(ctx, "SELECT batch_id FROM grail_jobs.pending LIMIT 1").Scan(&batchID))
+	batch, err := batchID.Status(ctx, db)
+	check(t, err)
+	if batch.Total != 2 || batch.Pending != 2 || batch.FinishedAt != nil {
+		t.Fatal(batch)
+	}
+	input.InventoryCount = 7
+	_, err = input.Save(ctx, db, p.ID)
+	check(t, err)
+	pending(2)
+	if _, err := input.SaveIfCurrent(ctx, db, p.ID, p.LockVersion); !errors.Is(err, inventory.ErrStale) {
+		t.Fatal("stale update", err)
+	}
+	admin := job.Admin("stockroom.restock")
+	check(t, admin.Pause(ctx, db))
+	if worked, err := inventory.DeliverRestock(ctx, db); err != nil || worked {
+		t.Fatal("paused mail", worked, err)
+	}
+	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=statement_timestamp()-interval '5 minutes' WHERE queue=$1", string(admin))
+	check(t, err)
+	stats, err := admin.Stats(ctx, db)
+	check(t, err)
+	if !stats.Paused || stats.Ready != 2 || !strings.HasPrefix(stats.HumanLatency(), "5 minutes") {
+		t.Fatal(stats)
+	}
+	check(t, admin.Resume(ctx, db))
+	var progress []job.Event
+	observed := job.WithObserver(ctx, func(_ context.Context, e job.Event) {
+		if e.Kind == job.BatchProgress || e.Kind == job.FinishBatch {
+			progress = append(progress, e)
+		}
+	})
+	for range 2 {
+		worked, err := inventory.DeliverRestock(observed, db)
+		check(t, err)
+		if !worked {
+			t.Fatal("no notification")
+		}
+	}
+	if worked, err := inventory.DeliverRestock(ctx, db); err != nil || worked {
+		t.Fatal(worked, err)
+	}
+	drained, err := admin.Stats(ctx, db)
+	check(t, err)
+	if drained.HumanLatency() != "0 seconds" || drained.Ready != 0 || stats.Latency == 0 {
+		t.Fatal(drained, stats)
+	}
+	if len(progress) != 2 || progress[0].Kind != job.BatchProgress || progress[0].PendingJobs != 1 ||
+		progress[1].Kind != job.FinishBatch || progress[1].BatchID != batchID || progress[1].CompletedJobs != 2 {
+		t.Fatal(progress)
+	}
+	batch, err = batchID.Status(ctx, db)
+	check(t, err)
+	if batch.Completed != 2 || batch.FinishedAt == nil || batch.Progress() != 100 {
+		t.Fatal(batch)
+	}
+	letters, err := mailbox.All(ctx, db)
+	check(t, err)
+	if len(letters) != 2 || !strings.Contains(letters[0].Subject, "Tea") || letters[0].Recipient == letters[1].Recipient {
+		t.Fatal(letters)
+	}
+	path := "/unsubscribe/" + product.Subscribers[0].Token
+	b.request(t, "GET", path, nil, 200)
+	b.request(t, "POST", path, url.Values{}, 303)
+	input.InventoryCount = 0
+	_, err = input.Save(ctx, db, p.ID)
+	check(t, err)
+	input.InventoryCount = 2
+	p, err = input.Save(ctx, db, p.ID)
+	check(t, err)
+	pending(1)
+	_, err = inventory.DestroyProduct(ctx, db, p.ID, p.LockVersion)
+	check(t, err)
+	t.Setenv("DATABASE_URL", db.Config().ConnString())
+	check(t, run([]string{"work"}))
+	pending(0)
+	letters, err = mailbox.All(ctx, db)
+	check(t, err)
+	if len(letters) != 2 {
+		t.Fatal("mailed deleted subscription")
+	}
+	check(t, run([]string{"mailbox"}))
+}
+
+func TestStoreStartup(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://localhost/store")
+	t.Setenv("STORE_SECRET_KEY_BASE", "")
+	t.Setenv("STORE_FALLBACK_SECRET_KEY_BASE", "old")
+	t.Setenv("GRAIL_TRUSTED_PROXIES", "invalid")
+	if err := run(nil); err == nil || !strings.Contains(err.Error(), "STORE_FALLBACK") {
+		t.Fatal(err)
+	}
+}
+
+func TestRetry(t *testing.T) {
+	db := storeDB(t)
+	ctx := t.Context()
+	q := job.Queue[string]("test")
+	tx, err := db.Begin(ctx)
+	check(t, err)
+	check(t, q.Enqueue(ctx, tx, "retry"))
+	check(t, tx.Commit(ctx))
+	run := func(ctx context.Context, tx pgx.Tx, id int64, payload string) error {
+		if err := mailbox.Capture(ctx, tx, id, mailbox.Message{Recipient: "demo@example.org", Subject: payload}); err != nil {
+			return err
+		}
+		return errors.New("temporary failure")
+	}
+	if _, err := q.WorkOne(ctx, db, run); err == nil {
+		t.Fatal("worker swallowed error")
+	}
+	letters, err := mailbox.All(ctx, db)
+	check(t, err)
+	if len(letters) != 0 {
+		t.Fatal("partial delivery committed")
+	}
+	var attempts int
+	check(t, db.QueryRow(ctx, "UPDATE grail_jobs.pending SET available_at=now() RETURNING attempts").Scan(&attempts))
+	if attempts != 1 {
+		t.Fatal(attempts)
+	}
+	worked, err := q.WorkOne(ctx, db, func(ctx context.Context, tx pgx.Tx, id int64, payload string) error {
+		return mailbox.Capture(ctx, tx, id, mailbox.Message{Recipient: "demo@example.org", Subject: payload})
+	})
+	check(t, err)
+	if !worked {
+		t.Fatal("retry lost")
+	}
+	letters, err = mailbox.All(ctx, db)
+	check(t, err)
+	if len(letters) != 1 {
+		t.Fatal(letters)
+	}
+}
+
+func TestConcurrentRestock(t *testing.T) {
+	db := storeDB(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	other, err := pgx.ConnectConfig(ctx, db.Config().Copy())
+	check(t, err)
+	defer other.Close(ctx)
+	p, err := (inventory.ProductInput{Name: "Tea"}).Save(ctx, db, 0)
+	check(t, err)
+	check(t, inventory.Subscribe(ctx, db, p.ID, "test@example.org"))
+	tx, err := db.Begin(ctx)
+	check(t, err)
+	defer tx.Rollback(ctx)
+	_, err = (inventory.ProductInput{Name: "Tea", InventoryCount: 1}).Save(ctx, tx, p.ID)
+	check(t, err)
+	done := make(chan error, 1)
+	go func() {
+		_, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 2}).Save(ctx, other, p.ID)
+		done <- err
+	}()
+	// Wait until the second writer actually contends for the product.
+	for {
+		var waiting bool
+		check(t, tx.QueryRow(ctx, "SELECT pg_backend_pid() = ANY(pg_blocking_pids($1))", int32(other.PgConn().PID())).Scan(&waiting))
+		if waiting {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	check(t, tx.Commit(ctx))
+	check(t, <-done)
+	var n int
+	check(t, db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.pending").Scan(&n))
+	if n != 1 {
+		t.Fatalf("got %d restock jobs, want one", n)
+	}
+	lock, err := db.Begin(ctx)
+	check(t, err)
+	defer lock.Rollback(ctx)
+	_, err = lock.Exec(ctx, "SELECT id FROM grail_jobs.pending FOR UPDATE")
+	check(t, err)
+	worked, err := inventory.DeliverRestock(ctx, other)
+	check(t, err)
+	if worked {
+		t.Fatal("processed a locked job")
+	}
+}
+
+func TestScheduledAndBulkJobs(t *testing.T) {
+	db := storeDB(t)
+	ctx := t.Context()
+	tx, err := db.Begin(ctx)
+	check(t, err)
+	defer tx.Rollback(ctx)
+	q := job.Queue[string]("reminders")
+	due := time.Now().UTC().Add(time.Hour).Truncate(time.Microsecond)
+	check(t, q.EnqueueAt(ctx, tx, "later", due))
+	check(t, q.EnqueueAll(ctx, tx, []string{"one", "two"}))
+	check(t, tx.Commit(ctx))
+	var seen []string
+	work := func(ctx context.Context, _ pgx.Tx, _ int64, msg string) error {
+		e, ok := job.Current(ctx)
+		if !ok || e.EnqueuedAt.IsZero() || (msg == "later" && e.ScheduledAt != due) || (msg != "later" && e.ScheduledAt != e.EnqueuedAt) {
+			t.Fatal(msg, e)
+		}
+		seen = append(seen, msg)
+		return nil
+	}
+	for range 3 {
+		_, err := q.WorkOne(ctx, db, work)
+		check(t, err)
+	}
+	if strings.Join(seen, ",") != "one,two" {
+		t.Fatalf("ready jobs %v", seen)
+	}
+	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
+	check(t, err)
+	_, err = q.WorkOne(ctx, db, work)
+	check(t, err)
+	if strings.Join(seen, ",") != "one,two,later" {
+		t.Fatalf("due jobs %v", seen)
+	}
+}
+
+func TestVersionedWrites(t *testing.T) {
+	db := storeDB(t)
+	ctx := t.Context()
+	p, err := inventory.CreateProduct(ctx, db, inventory.Products.Name.Set("Tea"))
+	check(t, err)
+	same, err := inventory.UpdateProduct(ctx, db, p.ID, 0)
+	check(t, err)
+	if same.LockVersion != 0 || !same.UpdatedAt.Equal(p.UpdatedAt) {
+		t.Fatal(same)
+	}
+	if _, err = inventory.UpdateProduct(ctx, db, p.ID, 0, inventory.Products.LockVersion.Set(7)); err == nil {
+		t.Fatal("accepted explicit version")
+	}
+	touched, err := inventory.TouchProduct(ctx, db, p.ID, 0)
+	check(t, err)
+	if touched.LockVersion != 1 || touched.Name != p.Name || touched.UpdatedAt.Before(p.UpdatedAt) {
+		t.Fatal(touched)
+	}
+	_, err = inventory.UpdateProduct(ctx, db, p.ID, 0, inventory.Products.Name.Set("Coffee"))
+	if !errors.Is(err, inventory.ErrStale) {
+		t.Fatal(err)
+	}
+	_, err = inventory.UpdateProduct(ctx, db, p.ID, 0)
+	if !errors.Is(err, inventory.ErrStale) {
+		t.Fatal(err)
+	}
+	_, err = inventory.DestroyProduct(ctx, db, p.ID, 1)
+	check(t, err)
+	_, err = inventory.TouchProduct(ctx, db, p.ID, 1)
+	if !errors.Is(err, inventory.ErrStale) {
+		t.Fatal(err)
+	}
+}
+
+func TestPublicStylesheet(t *testing.T) {
+	b := browser{handler: web.Routes(nil)}
+	w := b.request(t, "GET", "/store.css", nil, 200)
+	if len(b.cookies) != 0 || w.Header().Get("Cache-Control") == "no-store" {
+		t.Fatal("asset went through form protection")
+	}
+}
+
+func TestRestockRetryPolicy(t *testing.T) {
+	db := storeDB(t)
+	var events []job.Event
+	ctx := job.WithObserver(t.Context(), func(_ context.Context, e job.Event) { events = append(events, e) })
+	var reports []report.Event
+	ctx = report.WithSubscriber(ctx, "test", func(_ context.Context, e report.Event) { reports = append(reports, e) })
+	input := inventory.ProductInput{Name: "Tea"}
+	product, err := input.Save(ctx, db, 0)
+	check(t, err)
+	check(t, inventory.Subscribe(ctx, db, product.ID, "customer@example.org"))
+	input.InventoryCount = 1
+	_, err = input.Save(ctx, db, product.ID)
+	check(t, err)
+	// Simulate a server-side serialization error inside the handler savepoint.
+	_, err = db.Exec(ctx, `CREATE FUNCTION grail_jobs.interrupt_capture() RETURNS trigger LANGUAGE plpgsql AS $$
+ BEGIN RAISE EXCEPTION 'retry restock' USING ERRCODE='40001'; END $$;
+ CREATE TRIGGER interrupt_capture BEFORE INSERT ON grail_jobs.deliveries
+ FOR EACH ROW EXECUTE FUNCTION grail_jobs.interrupt_capture()`)
+	check(t, err)
+	admin := job.Admin("stockroom.restock")
+	for attempt := 1; attempt <= 3; attempt++ {
+		worked, err := inventory.DeliverRestock(ctx, db)
+		if !worked || err == nil || !strings.Contains(err.Error(), "retry restock") {
+			t.Fatal(worked, err)
+		}
+		stats, err := admin.Stats(ctx, db)
+		check(t, err)
+		if attempt < 3 {
+			if stats.Scheduled != 1 {
+				t.Fatal(stats)
+			}
+			_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
+			check(t, err)
+		} else if stats.Failed != 1 {
+			t.Fatal(stats)
+		}
+	}
+	if len(reports) != 3 {
+		t.Fatal(len(reports))
+	}
+	for i, e := range reports {
+		if e.Handled != (i < 2) || e.Source != "application.active_job" || e.Fields["attempt"] != fmt.Sprint(i+1) || e.Fields["queue"] != "stockroom.restock" || e.Fields["job_id"] == "" || len(e.Fields) != 3 {
+			t.Fatal(e.Fields, e.Handled)
+		}
+	}
+	letters, err := mailbox.All(ctx, db)
+	check(t, err)
+	if len(letters) != 0 {
+		t.Fatal("failed attempts committed mail")
+	}
+	_, err = db.Exec(ctx, "DROP TRIGGER interrupt_capture ON grail_jobs.deliveries")
+	check(t, err)
+	failed, err := admin.Failures(ctx, db, 0, 1)
+	check(t, err)
+	if len(failed) != 1 || failed[0].Attempts != 3 {
+		t.Fatal(failed)
+	}
+	count, err := admin.Retry(ctx, db, failed[0].ID)
+	check(t, err)
+	if count != 1 {
+		t.Fatal(count)
+	}
+	worked, err := inventory.DeliverRestock(ctx, db)
+	if !worked || err != nil {
+		t.Fatal(worked, err)
+	}
+	letters, err = mailbox.All(ctx, db)
+	check(t, err)
+	if len(letters) != 1 || letters[0].Recipient != "customer@example.org" {
+		t.Fatal(letters)
+	}
+	want := []job.EventKind{job.EnqueueAll,
+		job.Claim, job.Started, job.RetryScheduled,
+		job.Claim, job.Started, job.RetryScheduled,
+		job.Claim, job.Started, job.Failed, job.BatchProgress,
+		job.RetryFailures, job.Claim, job.Started, job.Completed}
+	if len(events) != len(want) {
+		t.Fatal(events)
+	}
+	for i, e := range events {
+		if e.Kind != want[i] || e.Queue != "stockroom.restock" {
+			t.Fatal(i, e)
+		}
+		if e.Kind == job.RetryScheduled && (e.Rule != "contention" || e.Wait <= 0) {
+			t.Fatal(e)
+		}
+	}
+	failedJob, progress, retry, delivered := events[9], events[10], events[11], events[14]
+	if failedJob.EnqueuedAt.IsZero() || !failedJob.EnqueuedAt.After(events[3].EnqueuedAt) ||
+		!failedJob.ScheduledAt.After(failedJob.EnqueuedAt) || delivered.EnqueuedAt != failedJob.EnqueuedAt || delivered.ScheduledAt != failedJob.ScheduledAt {
+		t.Fatal("automatic retry should resubmit and manual replay should keep submission times", events)
+	}
+	if failedJob.Attempt != 3 || progress.BatchID == 0 || progress.BatchID != events[0].BatchID ||
+		progress.FailedJobs != 1 || progress.Execution != failedJob.Execution || retry.Affected != 1 ||
+		delivered.Attempt != 1 || delivered.JobID != failedJob.JobID || delivered.BatchID != 0 {
+		t.Fatal(events)
+	}
+	worked, err = inventory.RestockCallbacks(db)(ctx)
+	check(t, err)
+	if !worked || len(events) != len(want)+1 {
+		t.Fatal(worked, events)
+	}
+	if finish := events[len(want)]; finish.Kind != job.FinishBatch || finish.BatchID != progress.BatchID || finish.FailedJobs != 1 || finish.JobID != 0 {
+		t.Fatal(finish)
+	}
+	var priority int
+	check(t, db.QueryRow(ctx, "SELECT priority FROM grail_jobs.pending WHERE queue='stockroom.restock_failed'").Scan(&priority))
+	if priority != -5 {
+		t.Fatal(priority)
+	}
+	worked, err = inventory.DeliverRestockFailure(t.Context(), db)
+	check(t, err)
+	letters, err = mailbox.All(ctx, db)
+	check(t, err)
+	if !worked || len(letters) != 2 || letters[1].Recipient != "inventory@example.invalid" || letters[1].Subject != "Restock delivery failures for Tea" || !strings.Contains(letters[1].Body, "failed to deliver 1 of 1 notifications") {
+		t.Fatal(worked, letters)
+	}
+}
+
+func TestFlashAcrossReplicas(t *testing.T) {
+	db := storeDB(t)
+	old, next := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	first, err := storeRoutes(db, old, "")
+	check(t, err)
+	second, err := storeRoutes(db, next, old)
+	check(t, err)
+	b := browser{handler: first}
+	b.request(t, "GET", "/products/new", nil, 200)
+	create := func(name string) string {
+		w := b.request(t, "POST", "/products", url.Values{"product[name]": {name}, "product[inventory_count]": {"2"}}, 303)
+		return w.Header().Get("Location")
+	}
+	firstPath := create("Coffee")
+	secondPath := create(strings.Repeat("<", 4096))
+	b.handler = second
+	if strings.Contains(b.request(t, "GET", firstPath, nil, 200).Body.String(), `role="status"`) {
+		t.Fatal("another product received notice")
+	}
+	if !strings.Contains(b.request(t, "GET", secondPath, nil, 200).Body.String(), `role="status">Created product.`) {
+		t.Fatal("missing bounded notice after key rotation")
+	}
+	thirdPath := create("Coffee")
+	b.handler, err = storeRoutes(db, next, "")
+	check(t, err)
+	if !strings.Contains(b.request(t, "GET", thirdPath, nil, 200).Body.String(), `role="status"`) {
+		t.Fatal("new notice lost when retiring the old secret")
+	}
+	thirdPath = create("Espresso")
+	c := b.cookies["store_flash"]
+	if c == nil {
+		t.Fatal("missing flash cookie")
+	}
+	c.Value += "x"
+	if strings.Contains(b.request(t, "GET", thirdPath, nil, 200).Body.String(), `role="status"`) {
+		t.Fatal("forged flash")
+	}
+}
+
+func TestStoreSecretConfiguration(t *testing.T) {
+	secret := strings.Repeat("a", 64)
+	for _, pair := range [][2]string{{"", secret}, {secret, secret}, {"short", secret}, {secret, "short"}} {
+		if _, err := storeRoutes(nil, pair[0], pair[1]); err == nil || strings.Contains(err.Error(), secret) {
+			t.Fatal("invalid secret configuration")
+		}
+	}
+}
+
+func TestRestockUsesReturnedCount(t *testing.T) {
+	ctx := t.Context()
+	db := storeDB(t)
+	p, err := (inventory.ProductInput{Name: "Tea"}).Save(ctx, db, 0)
+	check(t, err)
+	check(t, inventory.Subscribe(ctx, db, p.ID, "subscriber@example.org"))
+	_, err = db.Exec(ctx, `CREATE FUNCTION adjust_stock() RETURNS trigger LANGUAGE plpgsql AS $$
+	BEGIN
+		IF NEW.name = 'Reserved' THEN NEW.inventory_count := 0;
+		ELSIF NEW.name = 'Released' THEN NEW.inventory_count := 2;
+		END IF;
+		RETURN NEW;
+	END $$;
+	CREATE TRIGGER adjust_stock BEFORE UPDATE ON products FOR EACH ROW EXECUTE FUNCTION adjust_stock()`)
+	check(t, err)
+	// The attempted restock is held. A later name-only edit releases stock.
+	held, err := (inventory.ProductInput{Name: "Reserved", InventoryCount: 4}).Save(ctx, db, p.ID)
+	check(t, err)
+	var jobs int
+	check(t, db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.pending").Scan(&jobs))
+	if jobs != 0 || held.InventoryCount != 0 || inventory.DiffProduct(&p, &held).Changed(inventory.Products.InventoryCount) {
+		t.Fatal(held, jobs)
+	}
+	released, err := (inventory.ProductInput{Name: "Released"}).Save(ctx, db, p.ID)
+	check(t, err)
+	check(t, db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.pending").Scan(&jobs))
+	if jobs != 1 || released.InventoryCount != 2 {
+		t.Fatal(released, jobs)
+	}
+}
+
+func TestUnsubscribeErrorReporting(t *testing.T) {
+	db := storeDB(t)
+	var events []report.Event
+	ctx := report.WithSubscriber(t.Context(), "support", func(_ context.Context, e report.Event) { events = append(events, e) })
+	tx, err := db.Begin(ctx)
+	check(t, err)
+	check(t, tx.Rollback(ctx))
+	w := httptest.NewRecorder()
+	web.Routes(tx).ServeHTTP(w, httptest.NewRequestWithContext(ctx, "GET", "/unsubscribe/private-token?key=private", nil))
+	if w.Code != 500 || len(events) != 1 || strings.Contains(w.Body.String(), "private") {
+		t.Fatal(w.Code, len(events))
+	}
+	e := events[0]
+	if e.Handled || !errors.Is(e.Err, pgx.ErrTxClosed) || e.Fields["route"] != "GET /unsubscribe/{token}" || len(e.Fields) != 1 {
+		t.Fatal(e.Fields, e.Err)
+	}
+}

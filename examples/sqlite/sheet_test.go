@@ -1,0 +1,175 @@
+package sqlite
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"grail/cache"
+	"grail/examples/sqlite/inventory"
+)
+
+func TestLabelSheet(t *testing.T) {
+	t.Run("single", func(t *testing.T) { exerciseSheet(t, false) })
+	t.Run("sharded", func(t *testing.T) { exerciseSheet(t, true) })
+}
+
+func exerciseSheet(t *testing.T, sharded bool) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	shop, err := Open(ctx, filepath.Join(dir, "shop.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer shop.Close()
+	labels, err := OpenLabels(ctx, filepath.Join(dir, "labels.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer labels.DB.Close()
+	var backend LabelCache = labels
+	var east cache.SQLite
+	if sharded {
+		east, err = OpenLabels(ctx, filepath.Join(dir, "east.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer east.DB.Close()
+		backend, err = cache.NewSharded(map[string]cache.SQLite{"west": labels, "east": east})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	input := inventory.ProductInput{Name: "<Tea>", InventoryCount: 2}
+	tea, err := input.Create(ctx, shop)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (inventory.ProductInput{Name: "Coffee"}).Create(ctx, shop); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.Handle("GET /labels", LabelSheet(shop, backend))
+	var generated, localHits, batchHits int
+	observed := cache.WithObserver(ctx, func(_ context.Context, event cache.Event) {
+		switch event.Kind {
+		case cache.Generate:
+			generated++
+		case cache.ReadMulti:
+			batchHits += event.Hits
+		case cache.Read:
+			localHits += event.LocalHits
+		}
+	})
+	request := func(query string, want int) string {
+		generated, localHits, batchHits = 0, 0, 0
+		t.Helper()
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequestWithContext(observed, "GET", "/labels?"+query, nil))
+		if w.Code != want {
+			t.Fatalf("%v: %d %s", query, w.Code, w.Body.String())
+		}
+		return w.Body.String()
+	}
+	request("id=1&id=99", 404)
+	request("id=1&id=abc", 400)
+	request(strings.Repeat("id=1&", 101), 400)
+	const query = "id=1&id=2&id=1"
+	first := request(query, 200)
+	if generated != 2 || localHits != 1 || batchHits != 0 {
+		t.Fatal("cold sheet", generated, localHits, batchHits)
+	}
+	if strings.Count(first, "&lt;Tea&gt;") != 2 || strings.Count(first, "Coffee") != 1 || strings.Index(first, "Coffee") < strings.Index(first, "&lt;Tea&gt;") || strings.LastIndex(first, "&lt;Tea&gt;") < strings.Index(first, "Coffee") {
+		t.Fatal(first)
+	}
+	if sharded {
+		// Solid Cache maps labels:v2:1 to west and labels:v2:2 to east.
+		for key, db := range map[string]cache.SQLite{"1": labels, "2": east} {
+			hits, err := db.GetMulti(ctx, "1", "2")
+			if err != nil || len(hits) != 1 || hits[key] == nil {
+				t.Fatal(key, hits, err)
+			}
+		}
+	}
+	if warm := request(query, 200); warm != first {
+		t.Fatal(warm)
+	}
+	if generated != 0 || localHits != 3 || batchHits != 2 {
+		t.Fatal("warm sheet", generated, localHits, batchHits)
+	}
+	input.InventoryCount = 7
+	if _, err := input.Update(ctx, shop, tea); err != nil {
+		t.Fatal(err)
+	}
+	if next := request(query, 200); strings.Count(next, "7 in stock") != 2 {
+		t.Fatal(next)
+	}
+	if generated != 1 || localHits != 2 || batchHits != 1 {
+		t.Fatal("edited sheet", generated, localHits, batchHits)
+	}
+}
+
+func TestEncryptedLabelRotation(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	shop, err := Open(ctx, filepath.Join(dir, "shop.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer shop.Close()
+	labels, err := OpenLabels(ctx, filepath.Join(dir, "private.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer labels.DB.Close()
+	labels.Namespace = "private-labels:v1"
+	input := inventory.ProductInput{Name: "Private inventory", InventoryCount: 2}
+	product, err := input.Create(ctx, shop)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, next := make([]byte, 32), make([]byte, 32)
+	rand.Read(old)
+	rand.Read(next)
+	request := func(status int, keys ...[]byte) string {
+		t.Helper()
+		ring, err := cache.NewKeyring(keys...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := httptest.NewRecorder()
+		EncryptedLabelSheet(shop, labels, ring).ServeHTTP(w, httptest.NewRequestWithContext(ctx, "GET", "/labels?id=1&id=1", nil))
+		if w.Code != status {
+			t.Fatalf("expected %d, got %d", status, w.Code)
+		}
+		return w.Body.String()
+	}
+	first := request(200, old)
+	if strings.Count(first, input.Name) != 2 {
+		t.Fatal(first)
+	}
+	data, hit, err := labels.Get(ctx, "1")
+	if err != nil || !hit || bytes.Contains(data, []byte(input.Name)) {
+		t.Fatal(hit, err)
+	}
+	if failed := request(500, next); strings.Contains(failed, input.Name) {
+		t.Fatal("leaked partial sheet")
+	}
+	if rotated := request(200, old, next); rotated != first {
+		t.Fatal(rotated)
+	}
+	input.InventoryCount = 4
+	if _, err := input.Update(ctx, shop, product); err != nil {
+		t.Fatal(err)
+	}
+	updated := request(200, old, next)
+	if !strings.Contains(updated, "4 in stock") || updated != request(200, next) {
+		t.Fatal(updated)
+	}
+	request(500, old)
+}

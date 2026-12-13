@@ -1,0 +1,152 @@
+package report
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+)
+
+func TestSubscribers(t *testing.T) {
+	fields := Fields{"tenant": "store", "request": "parent"}
+	ctx := WithFields(t.Context(), fields)
+	fields["tenant"] = "changed"
+	ctx = WithMiddleware(ctx, func(_ context.Context, e Event) Fields {
+		e.Fields["request"] += "!"
+		return e.Fields
+	})
+	ctx = WithSubscriber(ctx, "first", func(ctx context.Context, e Event) {
+		e.Fields["tenant"] = "mutated"
+		clear(e.Stack)
+		Send(ctx, errors.New("recursive"), Options{})
+		panic("subscriber failure")
+	})
+	var events []Event
+	ctx = WithSubscriber(ctx, "capture", func(_ context.Context, e Event) { events = append(events, e) })
+	ctx = Scope(ctx)
+	cause := errors.New("private")
+	err := fmt.Errorf("wrapper: %w", cause)
+	Send(ctx, err, Options{Source: "billing", Fields: Fields{"request": "child"}})
+	Send(ctx, cause, Options{})
+	if Record(ctx, err) != err {
+		t.Fatal("changed error")
+	}
+	if len(events) != 1 {
+		t.Fatal(len(events))
+	}
+	e := events[0]
+	if e.Err != err || e.Fields["request"] != "child!" || e.Fields["tenant"] != "store" || e.Source != "billing" || !e.Handled || e.Severity != Warning || !bytes.Contains(e.Stack, []byte("TestSubscribers")) {
+		t.Fatal(e)
+	}
+	ctx = WithSubscriber(ctx, "first", nil)
+	disabled := WithSubscriber(ctx, "capture", nil)
+	if Enabled(disabled) {
+		t.Fatal("subscriber remains")
+	}
+	Send(disabled, errors.New("ignored"), Options{})
+	Record(Scope(ctx), cause)
+	Send(ctx, nil, Options{})
+	if len(events) != 2 || events[1].Handled || events[1].Severity != Error || events[1].Source != "application" || events[1].Fields["request"] != "parent!" {
+		t.Fatal(events)
+	}
+}
+
+type sliceError []string
+
+func (sliceError) Error() string { return "slice" }
+
+type circular struct{}
+
+func (c *circular) Unwrap() error { return c }
+func (c *circular) Error() string { return "cycle" }
+
+func TestScopeConcurrency(t *testing.T) {
+	var count atomic.Int32
+	ctx := Scope(WithSubscriber(t.Context(), "count", func(context.Context, Event) { count.Add(1) }))
+	a, b := errors.New("a"), errors.New("b")
+	err := errors.Join(a, b)
+	var wg sync.WaitGroup
+	for range 80 {
+		wg.Go(func() { Send(ctx, err, Options{}) })
+	}
+	wg.Wait()
+	Record(ctx, a)
+	Record(ctx, b)
+	if count.Load() != 1 {
+		t.Fatal(count.Load())
+	}
+	for range 6 {
+		wg.Go(func() { Record(Scope(ctx), err) })
+	}
+	wg.Wait()
+	Record(ctx, sliceError{"non-comparable"})
+	Record(ctx, &circular{})
+	if count.Load() != 9 {
+		t.Fatal(count.Load())
+	}
+}
+
+func TestSafeLogging(t *testing.T) {
+	var buf bytes.Buffer
+	ctx := WithSubscriber(t.Context(), "log", Log(slog.New(slog.NewJSONHandler(&buf, nil)), "queue"))
+	Send(ctx, errors.New("private exception"), Options{Severity: Info, Fields: Fields{"queue": "mail", "secret": "private"}})
+	if s := buf.String(); strings.Contains(s, "private") || !strings.Contains(s, `"queue":"mail"`) || !strings.Contains(s, `"level":"INFO"`) {
+		t.Fatal(s)
+	}
+}
+
+func TestRailsReporter(t *testing.T) {
+	root := os.Getenv("GRAIL_RAILS_ROOT")
+	if root == "" {
+		t.Skip("set GRAIL_RAILS_ROOT for live Active Support comparison")
+	}
+	ctx := t.Context()
+	out, err := exec.CommandContext(ctx, "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-e", `
+require "active_support"
+require "active_support/error_reporter"
+class Capture
+  def report(error, handled:, severity:, source:, context:)
+    puts [handled, severity, source, context[:request]].join(" ")
+  end
+end
+reporter = ActiveSupport::ErrorReporter.new(Capture.new)
+reporter.set_context(request: "parent")
+cause = RuntimeError.new("original")
+begin
+  raise "wrapper", cause: cause
+rescue => error
+  reporter.report(error, source: "application.active_job", context: {request: "child"})
+  reporter.report(error)
+  reporter.report(cause)
+end
+begin
+  reporter.record { raise "failure" }
+rescue RuntimeError
+end
+`).CombinedOutput()
+	if err != nil {
+		t.Fatal(err, string(out))
+	}
+	var got strings.Builder
+	ctx = WithFields(ctx, Fields{"request": "parent"})
+	ctx = Scope(WithSubscriber(ctx, "capture", func(_ context.Context, e Event) {
+		fmt.Fprintln(&got, e.Handled, e.Severity, e.Source, e.Fields["request"])
+	}))
+	cause := errors.New("original")
+	wrapper := fmt.Errorf("wrapper: %w", cause)
+	Send(ctx, wrapper, Options{Source: "application.active_job", Fields: Fields{"request": "child"}})
+	Send(ctx, wrapper, Options{})
+	Send(ctx, cause, Options{})
+	Record(ctx, errors.New("failure"))
+	if string(out) != got.String() {
+		t.Fatalf("Rails %q, Grail %q", out, got.String())
+	}
+}

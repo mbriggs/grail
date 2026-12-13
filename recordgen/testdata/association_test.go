@@ -1,0 +1,394 @@
+package models
+
+import (
+	"context"
+	"errors"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"grail/record"
+	"os"
+	"testing"
+)
+
+type counted struct {
+	pgx.Tx
+	n     int
+	binds int
+}
+
+func (db *counted) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	db.n++
+	db.binds += len(args)
+	return db.Tx.Query(ctx, sql, args...)
+}
+
+func TestLoad(t *testing.T) {
+	ctx := t.Context()
+	conn, err := pgx.Connect(ctx, os.Getenv("GRAIL_TEST_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	db := &counted{Tx: tx}
+	if ok, err := Routes.Where(Routes.ContainsColumn.Eq("north")).Contains(ctx, tx, Route{Path: []int32{1, 2}}); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if ok, err := Routes.Contains(ctx, tx, Route{Path: []int32{2, 1}}); err != nil || ok {
+		t.Fatal(ok, err)
+	}
+	if routes, err := Routes.FindMany(ctx, tx, RouteKey([]int32{1, 2}), RouteKey([]int32{1, 2})); err != nil || len(routes) != 1 {
+		t.Fatal(routes, err)
+	}
+	if _, err := Profiles.Contains(ctx, nil, Profile{}); err == nil {
+		t.Fatal("accepted a unique index as primary identity")
+	}
+	for _, table := range []string{"posts", "people", "comments"} {
+		if _, err := tx.Exec(ctx, "ALTER TABLE "+pgx.Identifier{dbSchema, table}.Sanitize()+" ADD COLUMN deployed_later text"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := CreatePost(ctx, tx, Posts.ID.Set(15), Posts.PersonID.Set(2)); err != nil {
+		t.Fatal(err)
+	}
+	q := People.Preload(People.Posts.Order(Posts.ID.Desc()).Preload(Posts.Comments), People.Profile, People.Manager)
+	people, err := q.Order(People.ID.Asc()).All(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if db.n != 5 || len(people) != 3 || len(people[0].Posts) != 2 || people[0].Posts[0].ID != 12 || len(people[0].Posts[1].Comments) != 2 || len(people[1].Posts) != 2 || people[2].Posts == nil || len(people[2].Posts) != 0 {
+		t.Fatalf("nested loads in %d queries: %+v", db.n, people)
+	}
+	if people[0].Profile == nil || people[1].Profile != nil || people[0].Manager != nil || people[1].Manager.ID != 1 {
+		t.Fatal("one-to-one or self-reference")
+	}
+	db.n = 0
+	posts, err := Posts.Preload(Posts.Person, Posts.Editor).Order(Posts.ID.Asc()).All(ctx, db)
+	if err != nil || db.n != 3 || posts[0].Person.ID != 1 || posts[1].Person.ID != 1 || posts[0].Editor.ID != 2 || posts[3].Person != nil {
+		t.Fatalf("two roles %v, %d", err, db.n)
+	}
+	db.n = 0
+	if err := record.Preload(ctx, db, posts[3:4], Posts.Person); err != nil || db.n != 0 {
+		t.Fatal("null key", err, db.n)
+	}
+	if n, err := q.Count(ctx, db); err != nil || n != 3 || db.n != 1 {
+		t.Fatal("count", n, db.n, err)
+	}
+	p, err := People.Preload(People.Posts.Where(Posts.ID.Eq(12))).Order(People.ID.Asc()).First(ctx, db)
+	if err != nil || len(p.Posts) != 1 || p.Posts[0].ID != 12 {
+		t.Fatal("scoped first", err, p)
+	}
+	if n, err := People.Posts.For(p).Count(ctx, db); err != nil || n != 2 {
+		t.Fatal("association query", n, err)
+	}
+	db.n = 0
+	owners := make([]Post, 8200)
+	for i := range owners {
+		owners[i] = posts[i%2]
+	}
+	if err := record.Preload(ctx, db, owners, Posts.Person); err != nil || db.n != 1 || owners[0].Person == nil || owners[0].Person != owners[8199].Person {
+		t.Fatal("repeated owner", err, db.n)
+	}
+	db.n = 0
+	large := make([]Person, 8200)
+	for i := range large {
+		large[i].ID = int64(i + 100)
+	}
+	large[8199].ID = 1
+	if err := record.Preload(ctx, db, large, People.Posts); err != nil || db.n != 2 || len(large[8199].Posts) != 2 || len(large[7].Posts) != 0 {
+		t.Fatal("batch boundary", err, db.n)
+	}
+	profile, err := Profiles.Preload(Profiles.PersonAssociation).First(ctx, db)
+	if err != nil || profile.PersonAssociation.ID != 1 || profile.Person != nil {
+		t.Fatal("name collision", err)
+	}
+	db.n = 0
+	edited, err := People.Preload(People.PostsByEditor).Where(People.ID.Eq(2)).First(ctx, db)
+	if err != nil || len(edited.PostsByEditor) != 1 || edited.PostsByEditor[0].ID != 11 {
+		t.Fatal("inverse role", err)
+	}
+	if n, err := Posts.Person.For(posts[3]).Count(ctx, db); err != nil || n != 0 {
+		t.Fatal("null owner", n, err)
+	}
+	db.n = 0
+	players, err := Players.Preload(Players.Team).Order(Players.ID.Asc()).All(ctx, db)
+	if err != nil || db.n != 2 || players[0].Team.ID != 1 || players[1].Team.ID != 2 || players[2].Team.ID != 3 || players[3].Team != nil {
+		t.Fatal("composite", err, db.n)
+	}
+	badge, err := Teams.Preload(Teams.Badge).Where(Teams.ID.Eq(1)).First(ctx, db)
+	if err != nil || badge.Badge == nil || badge.Badge.ID != 1 {
+		t.Fatal("unique subset", err)
+	}
+	teams, err := Teams.Preload(Teams.Players).Order(Teams.ID.Asc()).Limit(2).All(ctx, db)
+	if err != nil || len(teams) != 2 || len(teams[1].Players) != 1 || teams[1].Players[0].ID != 2 {
+		t.Fatal("inverse", err, teams)
+	}
+}
+
+func TestThrough(t *testing.T) {
+	ctx := t.Context()
+	conn, err := pgx.Connect(ctx, os.Getenv("GRAIL_TEST_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	db := &counted{Tx: tx}
+	path := People.TeamsThroughMemberships
+	people, err := People.Order(People.ID.Asc()).Preload(path.Order(Teams.ID.Desc())).All(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b, c := people[0], people[1], people[2]
+	got := a.TeamsThroughMemberships
+	if db.n != 2 || len(got) != 3 || got[0].ID != 2 || got[1].ID != 1 || got[2].ID != 1 || len(b.TeamsThroughMemberships) != 1 || c.TeamsThroughMemberships == nil || len(c.TeamsThroughMemberships) != 0 {
+		t.Fatalf("ordered duplicates and empty owners: %+v (%d)", people, db.n)
+	}
+	db.n = 0
+	owners := []Person{a, b, a}
+	if err := record.Preload(ctx, db, owners, path.Distinct().Preload(Teams.Players)); err != nil {
+		t.Fatal(err)
+	}
+	if db.n != 2 || len(owners[0].TeamsThroughMemberships) != 2 || len(owners[1].TeamsThroughMemberships) != 1 || len(owners[2].TeamsThroughMemberships) != 2 || len(owners[2].TeamsThroughMemberships[0].Players) != 1 {
+		t.Fatalf("distinct per owner: %+v (%d)", owners, db.n)
+	}
+	ordered, err := path.OrderThrough(Memberships.Active.Asc()).Order(Teams.ID.Desc()).For(a).All(ctx, db)
+	if err != nil || len(ordered) != 3 || ordered[0].ID != 1 || ordered[1].ID != 2 || ordered[2].ID != 1 {
+		t.Fatal("through order", err, ordered)
+	}
+	scoped := path.WhereThrough(Memberships.Active.Eq(true)).Where(Teams.ID.Eq(1))
+	joined, err := People.As("owners").Join(scoped.Join("active_teams")).Order(People.ID.Asc()).All(ctx, db)
+	if err != nil || len(joined) != 2 || joined[0].ID != 1 || joined[1].ID != 2 {
+		t.Fatal("scoped join", err, joined)
+	}
+	if n, err := People.Join(path.Distinct().Join("unique_teams")).Count(ctx, db); err != nil || n != 3 {
+		t.Fatal("distinct join", err, n)
+	}
+	if n, err := scoped.For(a).Count(ctx, db); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if n, err := path.For(a).Count(ctx, db); err != nil || n != 3 {
+		t.Fatal(n, err)
+	}
+	if err := record.Preload(ctx, db, owners, scoped); err != nil || len(owners[0].TeamsThroughMemberships) != 1 || owners[0].TeamsThroughMemberships[0].ID != 1 {
+		t.Fatal("scoped batch", err)
+	}
+	teams, err := Teams.Order(Teams.ID.Asc()).Preload(Teams.PeopleThroughMemberships).All(ctx, db)
+	if err != nil || len(teams[0].PeopleThroughMemberships) != 3 || len(teams[1].PeopleThroughMemberships) != 1 || len(teams[2].PeopleThroughMemberships) != 0 {
+		t.Fatal("reverse composite", err, teams)
+	}
+	photos, err := People.PhotosThroughProfile.For(a).Count(ctx, db)
+	if err != nil || photos != 2 {
+		t.Fatal("has one intermediate", photos, err)
+	}
+	comments, err := People.CommentsThroughPosts.For(a).Order(Comments.ID.Desc()).Limit(2).All(ctx, db)
+	if err != nil || len(comments) != 2 || comments[0].ID != 23 || comments[1].ID != 22 {
+		t.Fatal("collection source", err, comments)
+	}
+	editors, err := People.EditorsThroughPosts.For(a).Order(People.ID.Asc()).All(ctx, db)
+	if err != nil || len(editors) != 2 || editors[0].ID != 2 || editors[1].ID != 3 {
+		t.Fatal("self join", err, editors)
+	}
+}
+
+func TestLinkWrites(t *testing.T) {
+	ctx := t.Context()
+	conn, err := pgx.Connect(ctx, os.Getenv("GRAIL_TEST_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	p := People.TeamsThroughEnrollments
+	owner, err := FindPerson(ctx, tx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	team, err := FindTeam(ctx, tx, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link, err := p.CreateLink(ctx, tx, owner, team, Enrollments.Active.Set(false))
+	if err != nil || link.PersonID == nil || link.Org == nil || link.Code == nil || *link.PersonID != 1 || *link.Org != "b" || *link.Code != 1 || link.Active {
+		t.Fatal(link, err)
+	}
+	if _, err := p.CreateLink(ctx, tx, owner, team, Enrollments.PersonID.Set(2)); err == nil {
+		t.Fatal("overrode owner key")
+	}
+	if _, err := p.DeleteLinks(ctx, tx, owner, Team{}); err == nil {
+		t.Fatal("accepted incomplete target")
+	}
+	original, err := FindTeam(ctx, tx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Simulate code generated before the database lost its unique key.
+	nested, err := tx.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = nested.Exec(ctx, "ALTER TABLE "+pgx.Identifier{dbSchema, "enrollments"}.Sanitize()+" DROP CONSTRAINT enrollment_pair"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = p.CreateLink(ctx, nested, owner, original); err != nil {
+		t.Fatal(err)
+	}
+	var pgErr *pgconn.PgError
+	if _, err = p.DeleteLinks(ctx, nested, owner, original); !errors.As(err, &pgErr) || pgErr.Code != "21000" {
+		t.Fatalf("ambiguous link: %v", err)
+	}
+	if err = nested.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	n, err := p.DeleteLinks(ctx, tx, owner, original)
+	if err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if count, err := p.For(owner).Count(ctx, tx); err != nil || count != 2 {
+		t.Fatal(count, err)
+	}
+	if count, err := Teams.PeopleThroughEnrollments.For(original).Count(ctx, tx); err != nil || count != 1 {
+		t.Fatal(count, err)
+	}
+	if count, err := Teams.Count(ctx, tx); err != nil || count != 3 {
+		t.Fatal(count, err)
+	}
+}
+
+func TestCompositeJoinKey(t *testing.T) {
+	ctx := t.Context()
+	conn, err := pgx.Connect(ctx, os.Getenv("GRAIL_TEST_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	owner, err := FindPerson(ctx, tx, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := FindTeam(ctx, tx, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := People.TeamsThroughRegistrations
+	if _, err := path.CreateLink(ctx, tx, owner, target); err != nil {
+		t.Fatal(err)
+	}
+	nested, err := tx.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = path.CreateLink(ctx, nested, owner, target)
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "23505" {
+		t.Fatalf("duplicate link: %v", err)
+	}
+	if err := nested.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := FindRegistration(ctx, tx, target.ID, owner.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := path.For(owner).Count(ctx, tx); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if n, err := Teams.PeopleThroughRegistrations.DeleteLinks(ctx, tx, target, owner); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if _, err := FindRegistration(ctx, tx, target.ID, owner.ID); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatal(err)
+	}
+}
+
+func TestInverse(t *testing.T) {
+	ctx := t.Context()
+	conn, err := pgx.Connect(ctx, os.Getenv("GRAIL_TEST_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	db := &counted{Tx: tx}
+	people, err := People.Order(People.ID.Asc()).Preload(People.Posts.Preload(Posts.Person, Posts.Comments), People.Profile, People.PostsByEditor).All(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if db.n != 5 || people[0].Posts[0].Person != &people[0] || people[1].PostsByEditor[0].Editor != &people[1] || people[1].PostsByEditor[0].Person != nil {
+		t.Fatal("wrong owner or redundant inverse query", db.n)
+	}
+	if people[0].Profile.PersonAssociation != &people[0] {
+		t.Fatal("one-to-one inverse")
+	}
+	for i := range people[0].Posts {
+		post := &people[0].Posts[i]
+		for j := range post.Comments {
+			if post.Comments[j].Post != post {
+				t.Fatal("nested inverse points to a copy")
+			}
+		}
+	}
+	profile, err := Profiles.Preload(Profiles.PersonAssociation).All(ctx, db)
+	if err != nil || profile[0].PersonAssociation.Profile != &profile[0] {
+		t.Fatal("reverse one-to-one", err)
+	}
+	scoped, err := People.Order(People.ID.Asc()).Preload(People.Posts.Preload(Posts.Person.Where(People.ID.Eq(99)))).All(ctx, db)
+	if err != nil || scoped[0].Posts[0].Person != nil {
+		t.Fatal("ignored explicit inverse scope", err)
+	}
+	owner, err := People.Preload(People.Posts.Preload(Posts.Person.Preload(People.Profile))).Order(People.ID.Asc()).FirstPtr(ctx, db)
+	if err != nil || owner.Posts[0].Person != owner || owner.Profile == nil {
+		t.Fatal("single owner identity", err)
+	}
+	direct, err := People.Posts.ForPtr(owner).All(ctx, db)
+	if err != nil || direct[0].Person != owner {
+		t.Fatal("direct owner identity", err)
+	}
+	authors, err := Posts.Preload(Posts.Person).Order(Posts.ID.Asc()).All(ctx, db)
+	if err != nil || authors[0].Person.Posts != nil {
+		t.Fatal("partial collection marked loaded", err)
+	}
+	db.n, db.binds = 0, 0
+	duplicates := make([]Post, 100)
+	for i := range duplicates {
+		duplicates[i] = authors[0]
+	}
+	if err := record.Preload(ctx, db, duplicates, Posts.Person.Preload(People.Posts)); err != nil {
+		t.Fatal(err)
+	}
+	if db.n != 2 || db.binds != 2 || duplicates[0].Person != duplicates[99].Person || len(duplicates[0].Person.Posts) != 2 {
+		t.Fatal("duplicate scalar transfers", db.n, db.binds)
+	}
+	db.n, db.binds = 0, 0
+	copies := make([]Player, 5000)
+	for i := range copies {
+		org, code := "a", int32(1)
+		copies[i] = Player{Org: &org, Code: &code}
+	}
+	if err := record.Preload(ctx, db, copies, Players.Team.Preload(Teams.Players)); err != nil {
+		t.Fatal(err)
+	}
+	if db.n != 2 || db.binds != 4 || copies[0].Team != copies[len(copies)-1].Team || copies[0].Team.Players[0].Team != copies[0].Team {
+		t.Fatal("composite key fanout", db.n)
+	}
+}

@@ -1,0 +1,297 @@
+package sqlite
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"grail/cable"
+	"grail/examples/sqlite/inventory"
+	"grail/record"
+	"grail/record/sqlite"
+)
+
+func TestStockDisplays(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	path := filepath.Join(t.TempDir(), "shop.db")
+	db, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	display, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer display.Close()
+	p, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 3}).Create(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	feed := StockFeed(display)
+	results := make(chan cable.Message, 2)
+	for range 2 {
+		sub, err := feed.Subscribe(ctx, StockTopic)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer sub.Close()
+		go func() {
+			m, err := sub.Next(ctx)
+			if err != nil {
+				t.Error(err)
+			}
+			results <- m
+		}()
+	}
+	var changes []StockChange
+	stock := Stock{DB: db, OnChange: func(change StockChange) {
+		current, err := inventory.FindProduct(ctx, db, change.ProductID)
+		if err != nil || current.InventoryCount != change.Count || current.LockVersion != change.Revision {
+			t.Fatal(current, err)
+		}
+		changes = append(changes, change)
+	}}
+	if _, err := stock.Update(ctx, p, 3); err != nil {
+		t.Fatal(err)
+	}
+	// The savepoint can succeed while a later step aborts the entire change.
+	abort := errors.New("order cancelled")
+	_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (inventory.Product, error) {
+		saved, err := stock.UpdateIn(ctx, tx, p, 6)
+		if err != nil {
+			return saved, err
+		}
+		if len(changes) != 0 {
+			t.Fatal(changes)
+		}
+		return saved, abort
+	})
+	if !errors.Is(err, abort) || len(changes) != 0 {
+		t.Fatal(err, changes)
+	}
+	updated, err := stock.Update(ctx, p, 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := stock.Update(ctx, p, 7); !errors.Is(err, record.ErrStale) {
+		t.Fatal(err)
+	}
+	for range 2 {
+		m := <-results
+		var change StockChange
+		if err := json.Unmarshal(m.Payload, &change); err != nil || m.Position != 1 || change != (StockChange{p.ID, 8, 1}) {
+			t.Fatal(m, change, err)
+		}
+	}
+	if _, err := db.ExecContext(ctx, "CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT raise(ABORT,'full'); END"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
+		if _, err := stock.UpdateIn(ctx, tx, updated, 9); err == nil {
+			t.Fatal("accepted edit without notification")
+		}
+		current, err := inventory.FindProduct(ctx, tx, updated.ID)
+		if err != nil || current.InventoryCount != 8 {
+			t.Fatal(current, err)
+		}
+		return 0, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(changes) != 1 || changes[0] != (StockChange{p.ID, 8, 1}) {
+		t.Fatal(changes)
+	}
+	if got, err := inventory.FindProduct(ctx, display, p.ID); err != nil || got.InventoryCount != 8 || got.LockVersion != 1 {
+		t.Fatal(got, err)
+	}
+	if n, err := (cable.SQLite{DB: display}).Head(ctx, StockTopic); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+}
+
+func TestEncryptedStockReplay(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	shop, err := Open(ctx, filepath.Join(t.TempDir(), "shop.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer shop.Close()
+	product, err := (inventory.ProductInput{Name: "Coffee"}).Create(ctx, shop)
+	if err != nil {
+		t.Fatal(err)
+	}
+	product, err = UpdateStock(ctx, shop, product, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := cable.SQLite{DB: shop}
+	cutoff, err := raw.Head(ctx, StockTopic)
+	if err != nil || cutoff != 1 {
+		t.Fatal(cutoff, err)
+	}
+	old, newKey := make([]byte, 32), make([]byte, 32)
+	rand.Read(old)
+	rand.Read(newKey)
+	stock := func(keys ...[]byte) Stock {
+		e, err := cable.NewEncryption(keys...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e = e.WithPlaintextThrough(StockTopic, cutoff)
+		return Stock{DB: shop, Encryption: &e}
+	}
+	product, err = stock(newKey, old).Update(ctx, product, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	product, err = stock(old, newKey).Update(ctx, product, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	messages, err := raw.Read(ctx, StockTopic, 0, 3)
+	if err != nil || len(messages) != 3 {
+		t.Fatal(err)
+	}
+	for i, m := range messages {
+		if bytes.Contains(m.Payload, []byte("product_id")) != (i == 0) {
+			t.Fatal("unexpected plaintext at", i)
+		}
+	}
+	sub, err := stock(old, newKey).Feed().Resume(StockTopic, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sub.Close()
+	for i := int64(1); i <= 3; i++ {
+		m, err := sub.Next(ctx)
+		var change StockChange
+		if err != nil || json.Unmarshal(m.Payload, &change) != nil || change != (StockChange{product.ID, i, i}) {
+			t.Fatal(change, err)
+		}
+	}
+	limited := stock(newKey)
+	limited.Encryption.MaxBytes = 1
+	if _, err := limited.Update(ctx, product, 4); !errors.Is(err, cable.ErrTooLarge) {
+		t.Fatal(err)
+	}
+	if unchanged, err := inventory.FindProduct(ctx, shop, product.ID); err != nil || unchanged.LockVersion != 3 || unchanged.InventoryCount != 3 {
+		t.Fatal(unchanged, err)
+	}
+	if head, err := raw.Head(ctx, StockTopic); err != nil || head != 3 {
+		t.Fatal(head, err)
+	}
+}
+
+// A combined view can wait for edits in two stores. A rollback in one
+// store does not reverse the other store's independently committed edit.
+func TestTwoStoreRefresh(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	openStore := func() (Stock, inventory.Product) {
+		db, err := Open(ctx, filepath.Join(t.TempDir(), "shop.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { db.Close() })
+		p, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 1}).Create(ctx, db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return Stock{DB: db}, p
+	}
+	a, teaA := openStore()
+	b, teaB := openStore()
+	read := func(s Stock, p inventory.Product) inventory.Product {
+		current, err := inventory.FindProduct(ctx, s.DB, p.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return current
+	}
+	var displays []int64
+	refresh := func() { displays = append(displays, read(a, teaA).InventoryCount+read(b, teaB).InventoryCount) }
+	abort := errors.New("cancel store A")
+	for _, cancelA := range []bool{true, false} {
+		_, err := sqlite.Transaction(ctx, a.DB, func(left *sqlite.Tx) (int, error) {
+			if _, err := a.UpdateIn(ctx, left, teaA, 5); err != nil {
+				return 0, err
+			}
+			_, err := sqlite.Transaction(ctx, b.DB, func(right *sqlite.Tx) (int, error) {
+				if _, err := b.UpdateIn(ctx, right, teaB, teaB.InventoryCount+1); err != nil {
+					return 0, err
+				}
+				return 0, record.AfterAllTransactionsCommit(refresh, sqlite.Callbacks(left), sqlite.Callbacks(right))
+			})
+			if err != nil {
+				return 0, err
+			}
+			if len(displays) != 0 {
+				t.Fatal("premature refresh", displays)
+			}
+			if cancelA {
+				return 0, abort
+			}
+			return 0, nil
+		})
+		teaB = read(b, teaB)
+		if cancelA {
+			if !errors.Is(err, abort) || len(displays) != 0 || teaB.InventoryCount != 2 || read(a, teaA).InventoryCount != 1 {
+				t.Fatal(err, displays, teaB)
+			}
+		} else if err != nil || len(displays) != 1 || displays[0] != 8 {
+			t.Fatal(err, displays)
+		}
+	}
+}
+
+func TestStockIgnoresNameOnlyEdit(t *testing.T) {
+	ctx := t.Context()
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "shop.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	p := inventory.Products
+	old, err := inventory.CreateProduct(ctx, db, p.Name.Set(" Tea "), p.InventoryCount.Set(3))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stock := Stock{DB: db, OnChange: func(StockChange) { t.Error("unexpected stock change") }}
+	saved, err := stock.Update(ctx, old, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	diff := inventory.DiffProduct(&old, &saved)
+	name := record.ChangeFor(diff, p.Name)
+	if !name.Changed() || name.Before != " Tea " || name.After != "Tea" || !diff.Changed(p.LockVersion) || diff.Changed(p.InventoryCount) {
+		t.Fatal(diff.Names())
+	}
+	var n int
+	if err := db.QueryRow("SELECT count(*) FROM grail_cable_messages").Scan(&n); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+}
+
+func TestCategoryDiffIgnoresAssociations(t *testing.T) {
+	before := inventory.Category{ID: 1, Name: "Tea"}
+	after := before
+	after.Parent = &after
+	after.Categories = []inventory.Category{before}
+	if inventory.DiffCategory(&before, &after).Any() {
+		t.Fatal("association change marked a column")
+	}
+	after.ParentID = &before.ID
+	got := record.NullableChangeFor(inventory.DiffCategory(&before, &after), inventory.Categories.ParentID)
+	if !got.Changed() || got.Before != nil || got.After == nil || *got.After != 1 {
+		t.Fatal(got)
+	}
+}

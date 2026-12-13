@@ -1,0 +1,246 @@
+package cache_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"grail/cache"
+	"grail/internal/testdb"
+	"grail/record"
+)
+
+func TestPostgresLocal(t *testing.T) {
+	store := cache.Postgres{DB: testdb.Postgres(t, cache.Migrations())}
+	exerciseLocal(t, store.Local, store.Local)
+}
+
+func TestSQLiteLocal(t *testing.T) {
+	a, b := sqliteStores(t)
+	exerciseLocal(t, a.Local, b.Local)
+}
+
+func exerciseLocal(t *testing.T, scope, other func() cache.Local) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	local := scope()
+	expect := func(view cache.Local, key, want string) {
+		t.Helper()
+		v, hit, err := view.Get(ctx, key)
+		if err != nil || !hit || v == nil || string(v) != want {
+			t.Fatalf("%s: %q %v %v", key, v, hit, err)
+		}
+	}
+	miss := func(view cache.Local, key string) {
+		t.Helper()
+		if hit, err := view.Exists(ctx, key); err != nil || hit {
+			t.Fatal(key, hit, err)
+		}
+	}
+	// A single-key miss is remembered. Bulk reads reconsider known misses.
+	miss(local, "missing")
+	check(t, other().Set(ctx, "missing", []byte("found"), 0))
+	miss(local, "missing")
+	values, err := local.GetMulti(ctx, "missing", "missing", "unknown")
+	if err != nil || len(values) != 1 || string(values["missing"]) != "found" {
+		t.Fatal(values, err)
+	}
+	check(t, other().Set(ctx, "missing", []byte("replaced"), 0))
+	values["missing"][0] = '!'
+	expect(local, "missing", "found")
+	expect(scope(), "missing", "replaced")
+	local.Reset()
+	expect(local, "missing", "replaced")
+
+	input := []byte("initial")
+	check(t, local.Set(ctx, "k", input, 0))
+	input[0] = '!'
+	v, _, err := local.Get(ctx, "k")
+	check(t, err)
+	v[1] = '!'
+	check(t, other().Set(ctx, "k", []byte("winner"), 0))
+	expect(local, "k", "initial")
+	expect(other(), "k", "winner")
+	ok, err := local.SetIfAbsent(ctx, "k", []byte("loser"), 0)
+	if ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	expect(local, "k", "winner")
+	if n, err := local.Increment(ctx, "k", time.Hour); n != 1 || err != nil {
+		t.Fatal(n, err)
+	}
+	expect(local, "k", "winner")
+
+	check(t, local.SetVersions(ctx, map[string]cache.VersionedValue{
+		"empty":  {Version: "", Value: []byte{}},
+		"binary": {Version: "\x00", Value: []byte("binary")},
+	}, 0))
+	local.Reset()
+	expect(local.WithVersion(""), "empty", "")
+	miss(local.WithVersion("v2"), "empty")
+	expect(local.WithVersion("\x00"), "binary", "binary")
+	check(t, other().WithVersion("v2").Set(ctx, "binary", []byte("next"), time.Hour))
+	expect(local.WithVersion("\x00"), "binary", "binary")
+	values, err = local.GetVersions(ctx, map[string]string{"empty": "", "binary": "v2"})
+	if err != nil || len(values) != 2 || values["empty"] == nil || string(values["binary"]) != "next" {
+		t.Fatal(values, err)
+	}
+	miss(local.WithVersion("\x00"), "binary")
+	expect(local, "binary", "next")
+
+	check(t, local.SetMulti(ctx, map[string][]byte{"a": nil, "b": []byte("b")}, 0))
+	if n, err := other().DeleteMulti(ctx, "a", "b"); err != nil || n != 2 {
+		t.Fatal(n, err)
+	}
+	values, err = local.GetMulti(ctx, "a", "b", "unknown")
+	if err != nil || len(values) != 2 || values["a"] == nil || string(values["b"]) != "b" {
+		t.Fatal(values, err)
+	}
+	_, err = local.DeleteMulti(ctx, "a", "b")
+	check(t, err)
+	miss(local, "a")
+	miss(local, "b")
+
+	// A lease loser returns its computed result but cannot warm the local view.
+	got, err := local.Fetch(ctx, "late", cache.FetchOptions{}, func(ctx context.Context) ([]byte, error) {
+		check(t, other().Set(ctx, "late", []byte("winner"), 0))
+		return []byte("late"), nil
+	})
+	if err != nil || string(got) != "late" {
+		t.Fatal(got, err)
+	}
+	expect(local, "late", "winner")
+	var calls []string
+	load := func(_ context.Context, k string) ([]byte, error) {
+		calls = append(calls, k)
+		return []byte(k), nil
+	}
+	values, err = local.FetchMulti(ctx, []string{"first", "late", "last", "first"}, cache.FetchOptions{}, load)
+	if err != nil || len(values) != 3 || !slices.Equal(calls, []string{"first", "last"}) {
+		t.Fatal(values, err, calls)
+	}
+	values["first"][0] = '!'
+	if _, err := other().Delete(ctx, "first"); err != nil {
+		t.Fatal(err)
+	}
+	expect(local, "first", "first")
+	values, err = local.FetchVersions(ctx, map[string]string{"late": "forced"}, cache.FetchOptions{Force: true}, load)
+	if err != nil || string(values["late"]) != "late" {
+		t.Fatal(values, err)
+	}
+	expect(local.WithVersion("forced"), "late", "late")
+	expect(other(), "late", "late")
+	_, err = local.Fetch(ctx, "late", cache.FetchOptions{Force: true, SkipNil: true}, func(context.Context) ([]byte, error) { return nil, nil })
+	check(t, err)
+	expect(local, "late", "late")
+	check(t, other().Set(ctx, "ttl", []byte("short"), 150*time.Millisecond))
+	expect(local, "ttl", "short")
+	check(t, local.Set(ctx, "short", nil, time.Millisecond))
+	time.Sleep(160 * time.Millisecond)
+	miss(local, "ttl")
+	miss(local, "short")
+	if _, err := local.Prune(ctx, cache.Limits{}, 100); err != nil {
+		t.Fatal(err)
+	}
+	miss(local, "first")
+	if ok, err := local.Delete(ctx, "k"); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	miss(local, "k")
+	if _, err := local.Clear(ctx); err != nil {
+		t.Fatal(err)
+	}
+	miss(local, "late")
+	miss(other(), "late")
+	canceled, stop := context.WithCancel(ctx)
+	stop()
+	if _, _, err := local.Get(canceled, "late"); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+}
+
+func TestLocalConcurrent(t *testing.T) {
+	store, _ := sqliteStores(t)
+	local := store.Local()
+	ctx := t.Context()
+	var wg sync.WaitGroup
+	for i := range 20 {
+		wg.Go(func() {
+			view := local.WithVersion(fmt.Sprint(i))
+			if err := view.Set(ctx, "k", []byte(fmt.Sprint(i)), 0); err != nil {
+				t.Error(err)
+			}
+			if v, ok, err := view.Get(ctx, "k"); err != nil || ok && string(v) != fmt.Sprint(i) {
+				t.Error(v, ok, err)
+			}
+		})
+	}
+	wg.Wait()
+	localValue, hit, err := local.Get(ctx, "k")
+	check(t, err)
+	shared, exists, err := store.Get(ctx, "k")
+	if err != nil || !hit || !exists || string(localValue) != string(shared) {
+		t.Fatal(localValue, shared, err)
+	}
+}
+
+type observedQueries struct {
+	record.DB
+	calls      int
+	afterQuery func()
+}
+
+func (db *observedQueries) Query(ctx context.Context, query string, args ...any) (pgx.Rows, error) {
+	db.calls++
+	rows, err := db.DB.Query(ctx, query, args...)
+	if f := db.afterQuery; f != nil {
+		db.afterQuery = nil
+		f()
+	}
+	return rows, err
+}
+
+func TestLocalRoundTrips(t *testing.T) {
+	ctx := t.Context()
+	db := &observedQueries{DB: testdb.Postgres(t, cache.Migrations())}
+	store := cache.Postgres{DB: db}
+	check(t, store.SetMulti(ctx, map[string][]byte{"a": []byte("old"), "b": nil, "c": nil}, 0))
+	local := store.Local()
+	db.calls = 0
+	_, err := local.GetMulti(ctx, "a", "b")
+	check(t, err)
+	_, err = local.GetMulti(ctx, "b", "a", "c")
+	check(t, err)
+	_, err = local.FetchMulti(ctx, []string{"c", "a", "b"}, cache.FetchOptions{}, func(context.Context, string) ([]byte, error) {
+		return nil, errors.New("unexpected load")
+	})
+	check(t, err)
+	if db.calls != 2 {
+		t.Fatal("expected two batch reads", db.calls)
+	}
+	for range 3 {
+		if ok, err := local.Exists(ctx, "absent"); err != nil || ok {
+			t.Fatal(ok, err)
+		}
+	}
+	if db.calls != 3 {
+		t.Fatal("expected a single negative lookup", db.calls)
+	}
+	// While the first SELECT is outstanding, replace its result through the
+	// same view on a second connection. The old row must not refill the view.
+	local.Reset()
+	db.afterQuery = func() { check(t, local.Set(ctx, "a", []byte("new"), 0)) }
+	v, _, err := local.Get(ctx, "a")
+	if string(v) != "old" || err != nil {
+		t.Fatal(string(v), err)
+	}
+	v, _, err = local.Get(ctx, "a")
+	if string(v) != "new" || err != nil || db.calls != 5 {
+		t.Fatal(string(v), err, db.calls)
+	}
+}

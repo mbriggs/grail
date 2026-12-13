@@ -1,0 +1,128 @@
+package record_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"grail/arel"
+	"grail/record"
+)
+
+func TestRailsMembership(t *testing.T) {
+	ctx := t.Context()
+	const setup = `CREATE TEMPORARY TABLE seats (aisle text, number integer, label text, PRIMARY KEY(aisle,number));
+ INSERT INTO seats VALUES ('A',0,'red'),('A',1,'blue'),('B',1,'red')`
+	db, want := railsComparison(t, `
+ActiveRecord::Base.connection.execute("`+setup+`")
+class Seat < ActiveRecord::Base
+ self.primary_key = [:aisle,:number]
+end
+q = Seat.order(:aisle,:number)
+rows = q.to_a
+rows.first.label = "edited"
+scopes = [q,q.where(label: "red"),q.limit(0),q.limit(2),q.offset(1),q.offset(1).limit(1)]
+puts JSON.generate(scopes.map { |s| rows.map { |r| s.include?(r) } })
+`)
+	if _, err := db.Exec(ctx, setup); err != nil {
+		t.Fatal(err)
+	}
+	type seat struct {
+		Aisle  string
+		Number int32
+		Label  string
+	}
+	q := record.From[seat]("", "seats").WithBatchSchema(&record.BatchSchema[seat]{
+		Keys:    []record.BatchKey{{Columns: []string{"aisle", "number"}, Primary: true}},
+		Columns: map[string]func(*seat) any{"aisle": func(r *seat) any { return r.Aisle }, "number": func(r *seat) any { return r.Number }},
+	}).Order(arel.Column[seat, string]("aisle").Asc(), arel.Column[seat, int32]("number").Asc())
+	rows, err := q.All(ctx, db)
+	if err != nil || len(rows) != 3 {
+		t.Fatal(rows, err)
+	}
+	rows[0].Label = "edited"
+	var results [][]bool
+	for _, s := range []record.Relation[seat]{q, q.Where(arel.Column[seat, string]("label").Eq("red")), q.Limit(0), q.Limit(2), q.Offset(1), q.Offset(1).Limit(1)} {
+		var hits []bool
+		for _, r := range rows {
+			ok, err := s.Contains(ctx, db, r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			hits = append(hits, ok)
+		}
+		results = append(results, hits)
+	}
+	got, err := json.Marshal(results)
+	if err != nil || !bytes.Equal(got, bytes.TrimSpace(want)) {
+		t.Fatalf("Rails %s\nGrail %s (%v)", want, got, err)
+	}
+}
+
+func TestRailsFindMany(t *testing.T) {
+	ctx := t.Context()
+	const setup = `CREATE TEMPORARY TABLE seats(id integer PRIMARY KEY, label text);
+ INSERT INTO seats VALUES(1,'B'),(2,'D'),(3,'A'),(4,'C')`
+	db, want := railsComparison(t, `
+ActiveRecord::Base.connection.execute("`+setup+`")
+class Seat < ActiveRecord::Base; end
+keys=[4,2,4,1,3]
+q=Seat.all
+ordered=q.order(:label)
+scopes=[q,q.offset(1).limit(2),q.offset(3).limit(4),q.offset(7),q.limit(0),ordered,
+        ordered.limit(2).offset(1),ordered.offset(3).limit(4),q.where(id: [1,2])]
+cases=scopes.map { |s| [s,keys] } + [[q,[]],[q,[1,1]],[q,[1,7]],[q.offset(1),[7,1,2]],[ordered.limit(1),[7,1,2]]]
+puts JSON.generate(cases.map do |s,ids|
+ begin
+  s.find(ids).map(&:id)
+ rescue ActiveRecord::RecordNotFound
+  nil
+ end
+end)
+`)
+	if _, err := db.Exec(ctx, setup); err != nil {
+		t.Fatal(err)
+	}
+	type seat struct {
+		ID    int32
+		Label string
+	}
+	q := record.From[seat]("", "seats").WithBatchSchema(&record.BatchSchema[seat]{Keys: []record.BatchKey{{Primary: true, Columns: []string{"id"}}}})
+	ordered := q.Order(arel.Column[seat, string]("label").Asc())
+	scopes := []record.Relation[seat]{q, q.Offset(1).Limit(2), q.Offset(3).Limit(4), q.Offset(7), q.Limit(0), ordered, ordered.Limit(2).Offset(1), ordered.Offset(3).Limit(4), q.Where(arel.Column[seat, int32]("id").In(1, 2))}
+	var results [][]int32
+	lookup := func(scope record.Relation[seat], ids ...int32) {
+		t.Helper()
+		var keys []record.Key[seat]
+		for _, id := range ids {
+			keys = append(keys, record.NewKey[seat](arel.Arg("pg_catalog", "int4", id)))
+		}
+		rows, err := scope.FindMany(ctx, db, keys...)
+		if errors.Is(err, pgx.ErrNoRows) {
+			results = append(results, nil)
+			return
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		values := make([]int32, len(rows))
+		for i, r := range rows {
+			values[i] = r.ID
+		}
+		results = append(results, values)
+	}
+	for _, s := range scopes {
+		lookup(s, 4, 2, 4, 1, 3)
+	}
+	lookup(q)
+	lookup(q, 1, 1)
+	lookup(q, 1, 7)
+	lookup(q.Offset(1), 7, 1, 2)
+	lookup(ordered.Limit(1), 7, 1, 2)
+	got, err := json.Marshal(results)
+	if err != nil || !bytes.Equal(got, bytes.TrimSpace(want)) {
+		t.Fatalf("Rails %s\nGrail %s (%v)", want, got, err)
+	}
+}

@@ -1,0 +1,163 @@
+package chat
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"grail/arel"
+	"grail/job"
+	"grail/record"
+)
+
+var ErrRoom = errors.New("enter a room name and select valid members")
+
+func (a Account) CanCreateRooms(u User) bool {
+	return !a.RestrictRoomCreationToAdministrators || u.Administrator()
+}
+
+func (r Room) ManagedBy(u User) bool {
+	return r.Kind != "direct" && (u.Administrator() || r.CreatorID == u.ID)
+}
+
+func activeActor(ctx context.Context, tx pgx.Tx, id int64) (User, error) {
+	return Users.Where(Users.ID.Eq(id), Users.Status.Eq("active")).ForShare().First(ctx, tx)
+}
+
+// Lock the room before checking membership. A competing revision may have
+// revoked the caller while this transaction waited for the room.
+func managedRoom(ctx context.Context, tx pgx.Tx, u User, id int64, direct bool) (Room, error) {
+	room, err := Rooms.Where(Rooms.ID.Eq(id)).ForUpdate().First(ctx, tx)
+	if err != nil {
+		return Room{}, err
+	}
+	if (room.Kind == "direct") != direct {
+		return Room{}, pgx.ErrNoRows
+	}
+	if _, err := Memberships.Where(Memberships.RoomID.Eq(id), Memberships.UserID.Eq(u.ID)).First(ctx, tx); err != nil {
+		return Room{}, err
+	}
+	if !direct && !room.ManagedBy(u) {
+		return Room{}, ErrForbidden
+	}
+	return room, nil
+}
+
+type SharedRoom struct {
+	Name, Kind string
+	Members    []int64
+}
+
+// Save creates a shared room when id is zero. Signup holds FOR SHARE on
+// the same account, so signup and opening a room cannot miss each other.
+func (s SharedRoom) Save(ctx context.Context, db record.Database, actor User, id int64) (Room, error) {
+	return record.Transaction(ctx, db, func(tx pgx.Tx) (Room, error) {
+		account, err := Accounts.ForUpdate().Sole(ctx, tx)
+		if err != nil {
+			return Room{}, err
+		}
+		u, err := activeActor(ctx, tx, actor.ID)
+		if err != nil {
+			return Room{}, err
+		}
+		if id == 0 && !account.CanCreateRooms(u) {
+			return Room{}, ErrForbidden
+		}
+		var old Room
+		if id != 0 {
+			old, err = managedRoom(ctx, tx, u, id, false)
+			if err != nil {
+				return Room{}, err
+			}
+		}
+		name := strings.TrimSpace(s.Name)
+		if name == "" || strings.ContainsRune(name, 0) || (s.Kind != "open" && s.Kind != "closed") {
+			return Room{}, ErrRoom
+		}
+		var room Room
+		if id == 0 {
+			room, err = CreateRoom(ctx, tx, Rooms.Name.Set(name), Rooms.Kind.Set(s.Kind), Rooms.CreatorID.Set(u.ID))
+		} else {
+			room, err = UpdateRoom(ctx, tx, id, Rooms.Name.Set(name), Rooms.Kind.Set(s.Kind))
+		}
+		if err != nil {
+			return Room{}, err
+		}
+		if room.Kind == "open" {
+			if old.Kind != "open" {
+				members := Users.Where(Users.Status.Eq("active")).Query().Project(arel.Bind[User](room.ID), Users.ID)
+				grant := arel.Insert[Membership]("public", "memberships").FromSelect(members, Memberships.RoomID, Memberships.UserID).OnConflict(Memberships.RoomID, Memberships.UserID)
+				_, err = record.Exec(ctx, tx, grant)
+			}
+			return room, err
+		}
+		if err = grant(ctx, tx, room.ID, s.Members, "mentions"); err != nil {
+			return Room{}, err
+		}
+		_, err = tx.Exec(ctx, `DELETE FROM memberships WHERE room_id=$1 AND NOT (user_id=ANY($2::bigint[]))`, room.ID, s.Members)
+		return room, err
+	})
+}
+
+func grant(ctx context.Context, tx pgx.Tx, id int64, ids []int64, involvement string) error {
+	if len(ids) == 0 {
+		return ErrRoom
+	}
+	// Check the requested set against active users in the same snapshot.
+	// An existing membership keeps its involvement preference.
+	var valid bool
+	err := tx.QueryRow(ctx, `WITH selected AS (
+    SELECT id FROM users WHERE status='active' AND id=ANY($2::bigint[])
+), granted AS (
+    INSERT INTO memberships(room_id,user_id,involvement)
+    SELECT $1,id,$3 FROM selected ON CONFLICT (room_id,user_id) DO NOTHING
+)
+SELECT $2::bigint[] <@ ARRAY(SELECT id FROM selected)`, id, ids, involvement).Scan(&valid)
+	if err == nil && !valid {
+		return ErrRoom
+	}
+	return err
+}
+
+const roomCleanup job.Queue[int64] = "campfire.destroy_room"
+
+func RemoveRoom(ctx context.Context, db record.Database, actor User, id int64, direct bool) error {
+	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		if !direct {
+			if _, err := Accounts.ForUpdate().Sole(ctx, tx); err != nil {
+				return err
+			}
+		}
+		u, err := activeActor(ctx, tx, actor.ID)
+		if err != nil {
+			return err
+		}
+		room, err := managedRoom(ctx, tx, u, id, direct)
+		if err != nil {
+			return err
+		}
+		if room.Kind == "open" {
+			if _, err := UpdateRoom(ctx, tx, id, Rooms.Kind.Set("closed")); err != nil {
+				return err
+			}
+		}
+		if _, err := Memberships.Where(Memberships.RoomID.Eq(id)).DeleteAll(ctx, tx); err != nil {
+			return err
+		}
+		return roomCleanup.Enqueue(ctx, tx, id)
+	})
+}
+
+func DestroyOneRoom(ctx context.Context, db record.Database) (bool, error) {
+	return roomCleanup.WorkOneTx(ctx, db, destroyRoom)
+}
+
+func RoomCleanupHandler() job.Handler {
+	return job.Runner[int64]{Queue: roomCleanup}.HandleTx(destroyRoom)
+}
+
+func destroyRoom(ctx context.Context, tx pgx.Tx, _ int64, id int64) error {
+	_, err := tx.Exec(ctx, `DELETE FROM rooms WHERE id=$1 AND NOT EXISTS (SELECT FROM memberships WHERE room_id=$1)`, id)
+	return err
+}

@@ -1,0 +1,125 @@
+# Cable
+
+Choose a refresh signal when the receiver can reload current state. Choose retained messages when each payload matters. The two modes can share one PostgreSQL listener.
+
+## Refresh signals
+
+```go
+hub := new(cable.Hub)
+go hub.Listen(ctx, pool.Config().ConnConfig)
+select {
+case <-hub.Ready():
+case <-ctx.Done():
+    return ctx.Err()
+}
+changes, stop := hub.Subscribe("room:42", "user:7")
+defer stop()
+```
+
+Use `cable.Publish(ctx, tx, "room:42")` in the writer's transaction, or call `pg_notify('grail_cable', topic)` from a trigger. PostgreSQL delivers on commit. The fixed channel carries only topic names, which must be nonempty UTF-8 under 8,000 bytes without NUL. Keep private information out of topic names. Notifications coalesce in the database and in each subscription's one-slot buffer.
+
+Use a dedicated session per listener with a direct or session-pooled DSN. A transaction pool cannot retain LISTEN state. The hub owns the notification callback on its connection. It probes idle connections every 30 seconds by default, retries with jittered exponential backoff and logs disconnections via slog. Ready signals the first successful LISTEN. A reconnect wakes every subscription so it can catch up. Subscribe before reading the initial state to avoid a lost update between the initial read and registration. Stop unregisters the subscription and leaves its channel open.
+
+Campfire uses this mode for [authorized event streams](../examples/campfire/web/events.go). It rechecks the session and membership after each signal and at heartbeats. The signal contains no chat content.
+
+## Retained messages
+
+Install the scripts in your application's migration directory and apply them to the target database.
+
+```sh
+grail generate install cable
+grail db:migrate
+```
+
+Existing PostgreSQL installations also need the commands above before upgrading the publisher. The second migration adds `grail_cable.broadcast(text, bytea)`. Go and SQL publishers use this function to allocate the next position, store the payload and notify subscribers in the same transaction. A rollback undoes all three operations.
+
+```sql
+SELECT grail_cable.broadcast('inventory', convert_to('restocked', 'UTF8'));
+```
+
+SQL writes store the supplied bytes directly. Use the Go encrypted publisher for encrypted streams. [Campfire’s trigger](../examples/campfire/db/migrate/20261213060708_stream_room_messages.sql) stores only a change action and ID.
+
+For SQLite use `grail generate install --sqlite cable` and `grail db:migrate --sqlite app.db`. PostgreSQL stores rows in the grail_cable schema. SQLite uses grail_cable_topics and grail_cable_messages in the main database. The SQLite driver must support STRICT tables, RETURNING, materialized CTEs and unixepoch with subsecond precision.
+
+```go
+log := cable.Postgres{DB: pool}
+stream := cable.Stream{Source: log, Hub: hub}
+sub, err := stream.Subscribe(ctx, "room:42")
+if err != nil {
+    return err
+}
+defer sub.Close()
+
+// From a publisher, optionally in an application transaction.
+_, err = log.Broadcast(ctx, "room:42", []byte("updated"))
+if err != nil {
+    return err
+}
+msg, err := sub.Next(ctx)
+```
+
+For SQLite use `cable.SQLite{DB: db}` as the source and omit Hub. With either engine, readers should use a pool or connection that sees new commits. Subscribe starts at the current head. Resume takes the last processed position. Positions are per topic, start at one, and remain monotonic after trimming. Persist a cursor only after handling its message. Use Next from one goroutine per subscription. Close cancels an outstanding read. A canceled Next call leaves the subscription available for retry.
+
+The subscriber reads up to 64 messages at a time and polls every 100 ms by default. A hub accelerates PostgreSQL delivery. A lost or coalesced wakeup does not lose retained rows. Each subscription has its own read cursor. Direct stream subscriptions poll independently. Payloads are opaque bytes. Storage defaults to plaintext. Applications own access control, serialization, size limits, cursor storage and idempotency.
+
+PostgreSQL serializes writers on one row per topic so a later position cannot commit ahead of an earlier one. A single BroadcastBatch locks topics in sorted order and preserves input order within each topic. Transactions issuing several individual writes should take topic locks in a consistent order. SQLite serializes writes and uses a trigger to advance the head atomically. Direct writes to the message tables bypass these conventions.
+
+## Encrypted retained messages
+
+Construct an encrypted log with a dedicated random 32-byte key supplied by your application. Use the same configuration on the publisher and reader. Both PostgreSQL and SQLite expose `Encrypted`. The raw store remains available, so keep it out of code that should only publish encrypted messages.
+
+```go
+config, err := cable.NewEncryption(currentKey)
+if err != nil {
+    return err
+}
+log := (cable.Postgres{DB: pool}).Encrypted(config)
+listener := (cable.Stream{Source: log, Hub: hub}).Shared()
+
+// Publish inside an existing transaction.
+_, err = (cable.Postgres{DB: tx}).Encrypted(config).Broadcast(ctx, topic, payload)
+```
+
+The wrapper also supports BroadcastBatch, NewWriter, Trim and cursor replay. A batch is encrypted before the database write. The asynchronous writer queues plaintext in memory until it flushes. A decryption error discards the affected read batch and leaves the subscription cursor unchanged. Other cursors in a shared poll can still receive messages.
+
+Grail uses its own binary envelope with AES-256-GCM, a random nonce and a key identifier. Authentication binds the header and topic to the payload. The database assigns positions after encryption. A valid ciphertext can be replayed within its original topic. The envelope does not authenticate positions, timestamps or the presence of every message. Topic names, ciphertext lengths, compression flags and key identifiers remain visible. Applications still own authorization, transport security and replay handling.
+
+The default uncompressed limit is 16 MiB per message. Configure `MaxBytes` on a copy before sharing it. Account for concurrent batches and database buffers separately. For messages over 140 bytes Grail tries zlib before encryption and keeps the smaller representation. Set `Compress = false` for writes where length could reveal sensitive content. Readers can still open previously compressed messages. Missing keys, failed authentication or unexpected plaintext return `cable.ErrDecryption`. An invalid configuration returns `cable.ErrEncryption` on encoding or decoding. Oversized payloads return `cable.ErrTooLarge`.
+
+### Migration and rotation
+
+For existing plaintext logs, stop plaintext writers and drain asynchronous batches. Record each affected topic's committed head and persist that cutoff in deployment configuration. Configure readers with `config = config.WithPlaintextThrough(topic, lastPlainPosition)` before starting encrypted writes. Positions through that cutoff are always treated as unauthenticated bytes. A later plaintext row fails authentication. Never recompute the cutoff on each restart. Remove the exception after trimming all older rows. For a clean break, use a new topic.
+
+The last key passed to NewEncryption writes. Every supplied key can read. Deploy `NewEncryption(nextKey, currentKey)` everywhere, then switch to `NewEncryption(currentKey, nextKey)`. Retire the old key once no retained messages or queued writes need it. Use independent keys for separate applications and stores. Rotate before the [Go random-nonce GCM limit](https://pkg.go.dev/crypto/cipher#NewGCMWithRandomNonce) of 2³² encryptions per key across all processes, including writes that roll back.
+
+See the [PostgreSQL and SQLite tests](encryption_test.go) and [Stockroom replay and rollback](../examples/sqlite/stock_test.go).
+
+## Shared polling
+
+For multiple subscribers, create one listener per database and access boundary. Keep it for the lifetime of the application. Use a connection pool. A custom reader must give every subscriber to the same topic and position the same view. Authorize each subscriber separately before subscribing and recheck access as needed.
+
+```go
+listener := (cable.Stream{Source: log, Hub: hub}).Shared()
+sub, err := listener.Subscribe(ctx, "room:42")
+if err != nil {
+    return err
+}
+defer sub.Close()
+message, err := sub.Next(ctx)
+```
+
+Subscribe reads the head for each new subscriber. Resume accepts a saved position. Only callers currently waiting in Next participate in polling. The first waiter starts the poller. It stops after the last waiter leaves. Each waiting topic and cursor pair shares one read, even when several callers join an in-flight query. PostgreSQL and SQLite combine up to 64 due pairs per statement with an independent BatchSize per pair. Custom readers and wrappers use their own Read method once per pair.
+
+The optional PostgreSQL Hub wakes affected cursors on commit and all cursors on reconnect. The poll timer covers missed signals. A stalled database call can delay other topics on the same listener. A shared query has its own ten-second timeout and runs independently of request context values. Canceling a caller or closing its subscription releases that waiter. The last waiter for a query cancels it. Errors return from Next and callers can retry at the same position.
+
+Payloads are copied on delivery. A slow consumer holds at most its current batch and reads more on demand. If retention overtakes it, Next reports ErrGap. One cursor's gap leaves other cursors usable. See the [fan-out and batch tests](shared_test.go) and [SQLite stock displays](../examples/sqlite/stock_test.go).
+
+## Batching and retention
+
+Broadcast and BroadcastBatch run on the supplied connection or transaction. For asynchronous publication, NewWriter accepts a pool-backed store and WriterOptions. Enqueue copies the payload into memory and can return ErrFull or ErrStopped. Process failure can lose a queued message. Defaults are 256 queued messages, four per batch, a one-millisecond collection window and ten-second database timeouts. Close drains accepted messages. OnError receives asynchronous failures and Close returns the first one. The writer does not retry failed batches.
+
+Trim deletes a bounded batch older than a supplied time. PostgreSQL skips locked rows. WriterOptions.Retention enables background trimming proportional to successful writes with a default trim batch of 100. It is disabled by default. For low-volume topics or strict retention schedules, call Trim periodically as well. Topic heads remain after the payloads are gone. ErrGap reports unavailable positions, including a cursor ahead of the current head. To recover, subscribe first and reload authoritative state, accounting for messages overlapping that reload.
+
+## Reference coverage
+
+The local Action Cable PostgreSQL adapter and subscriber map inform listener ownership and readiness. Solid Cable's message model, batched broadcaster, trimming and trim job inform the retained stream. Grail uses explicit per-topic cursors and a bounded in-memory writer. Solid Cable’s Listener and Action Cable’s SubscriberMap inform shared polling. Solid Cable’s message encryption concern and Rails Active Record encryption inform compression, key selection and legacy reads. The separate [Action Cable server](../actioncable/README.md) implements the JSON WebSocket protocol and channel lifecycle.

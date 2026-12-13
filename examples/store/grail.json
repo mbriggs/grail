@@ -1,0 +1,5 @@
+{
+  "records": [
+    {"package": "inventory", "output": "inventory/records.gen.go"}
+  ]
+}

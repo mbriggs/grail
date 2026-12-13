@@ -1,0 +1,50 @@
+package cache
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+func (p Postgres) claim(ctx context.Context, key string, token string, options FetchOptions, invalid []byte) (bool, error) {
+	n, err := p.affected(ctx, `INSERT INTO grail_cache.entries AS e(namespace,key,expires_at,refresh_token,refresh_until)
+ VALUES($1,$2,'-infinity',$3,clock_timestamp()+$4::interval)
+ ON CONFLICT(namespace,key) DO UPDATE SET refresh_token=excluded.refresh_token,refresh_until=excluded.refresh_until
+ WHERE ($6::boolean OR e.expires_at<=statement_timestamp() OR e.version<>$5::bytea OR e.value=$7::bytea) AND (e.refresh_until IS NULL OR e.refresh_until<=clock_timestamp())`,
+		p.Namespace, entryKey(key), token, options.Lease, p.version.bytes(), options.Force, invalid)
+	return n == 1, err
+}
+
+func (p Postgres) inspect(ctx context.Context, key string, options FetchOptions) (refreshState, error) {
+	rows, err := p.DB.Query(ctx, `SELECT
+         CASE WHEN (version IS NULL OR $4::bytea IS NULL OR version=$4) AND
+          (expires_at>statement_timestamp() OR
+          (refresh_until>statement_timestamp() AND expires_at>statement_timestamp()-$3::interval))
+          THEN value END,
+         coalesce(refresh_until>statement_timestamp(),false), expires_at<=statement_timestamp()
+         FROM grail_cache.entries WHERE namespace=$1 AND key=$2`, p.Namespace, entryKey(key), options.StaleFor, p.version.bytes())
+	if err != nil {
+		return refreshState{}, err
+	}
+	entry, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[refreshState])
+	if errors.Is(err, pgx.ErrNoRows) {
+		return refreshState{}, nil
+	}
+	return entry, err
+}
+
+func (p Postgres) release(ctx context.Context, key string, token string) error {
+	_, err := p.affected(ctx, `WITH removed AS (
+ DELETE FROM grail_cache.entries WHERE namespace=$1 AND key=$2 AND refresh_token=$3 AND value IS NULL)
+ UPDATE grail_cache.entries SET refresh_token=NULL,refresh_until=NULL
+ WHERE namespace=$1 AND key=$2 AND refresh_token=$3 AND value IS NOT NULL`, p.Namespace, entryKey(key), token)
+	return err
+}
+
+func (p Postgres) publish(ctx context.Context, key string, token string, value []byte, ttl time.Duration) (bool, error) {
+	n, err := p.affected(ctx, `UPDATE grail_cache.entries SET value=$3,version=$6,expires_at=`+expirySQL+`,
+ refresh_token=NULL,refresh_until=NULL WHERE namespace=$1 AND key=$4 AND refresh_token=$5`, p.Namespace, ttl.Microseconds(), value, entryKey(key), token, p.version.bytes())
+	return n == 1, err
+}

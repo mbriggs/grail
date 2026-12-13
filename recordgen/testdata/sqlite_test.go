@@ -1,0 +1,139 @@
+package models
+
+import (
+	"context"
+	"database/sql"
+	"grail/record"
+	"grail/record/sqlite"
+	"slices"
+	"testing"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+func TestGraph(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	db, err := sql.Open("sqlite", filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	rows, err := People.Order(People.ID.Asc()).Preload(People.Profile.Preload(Profiles.Person), People.PostsByEditor, People.PostsByAuthor).All(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 || rows[0].Profile == nil || rows[0].Profile.Person != &rows[0] || rows[1].Profile != nil || len(rows[1].PostsByEditor) != 2 || len(rows[0].PostsByAuthor) != 1 || rows[1].PostsByEditor[0].Editor != &rows[1] {
+		t.Fatal(rows)
+	}
+	children, err := Attachments.Order(Attachments.ID.Asc()).Preload(Attachments.Asset).All(ctx, db)
+	if err != nil || len(children) != 3 || children[0].Asset == nil || children[1].Asset != nil || children[0].Asset != children[2].Asset {
+		t.Fatal(children, err)
+	}
+}
+
+func TestParentKeyIdentity(t *testing.T) {
+	ctx := t.Context()
+	db, err := sql.Open("sqlite", filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	accounts, err := Accounts.Order(Accounts.ID.Asc()).Preload(Accounts.Invoices).All(ctx, tx)
+	if err != nil || len(accounts) != 2 || accounts[0].ID != "01" || len(accounts[0].Invoices) != 0 || len(accounts[1].Invoices) != 1 {
+		t.Fatal(accounts, err)
+	}
+	path := Users.RoomsThroughMemberships
+	rows, err := Users.Order(Users.ID.Asc()).Preload(Users.Memberships, path).All(ctx, tx)
+	if err != nil || len(rows) != 2 {
+		t.Fatal(rows, err)
+	}
+	upper, lower := rows[0], rows[1]
+	if upper.ID != "A" || len(upper.Memberships) != 0 || len(upper.RoomsThroughMemberships) != 0 || len(lower.Memberships) != 1 || len(lower.RoomsThroughMemberships) != 1 {
+		t.Fatal(rows)
+	}
+	room := lower.RoomsThroughMemberships[0]
+	if room.ID != "Room" {
+		t.Fatal(room)
+	}
+	if n, err := path.For(upper).Count(ctx, tx); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	if n, err := Users.Join(path.Join("joined")).Count(ctx, tx); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if n, err := path.DeleteLinks(ctx, tx, upper, room); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	if n, err := path.DeleteLinks(ctx, tx, lower, room); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+}
+
+func TestBatchKeyStorage(t *testing.T) {
+	db, err := sql.Open("sqlite", filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	s := Spellings
+	var ids []int64
+	walk := func(row *Spelling) error {
+		ids = append(ids, row.ID)
+		if len(ids) > 3 {
+			t.Fatal("lost cursor storage class", ids)
+		}
+		return nil
+	}
+	opts := record.BatchOptions[Spelling]{Size: 1, Order: []record.Order[Spelling]{s.Slug.Asc()}}
+	if err := s.FindEach(t.Context(), db, opts, walk); err == nil || len(ids) != 0 {
+		t.Fatal("accepted partial index")
+	}
+	opts.Order = []record.Order[Spelling]{s.Term.Asc()}
+	if err := s.FindEach(t.Context(), db, opts, walk); err != nil || !slices.Equal(ids, []int64{2, 1, 3}) {
+		t.Fatal(ids, err)
+	}
+
+	for _, ranges := range []bool{false, true} {
+		ids = nil
+		opts.UseRanges = ranges
+		err := s.InBatches(t.Context(), db, opts, func(page sqlite.Relation[Spelling]) error {
+			rows, err := page.All(t.Context(), db)
+			if err != nil || len(rows) != 1 {
+				t.Fatal(ranges, rows, err)
+			}
+			return walk(&rows[0])
+		})
+		if err != nil || !slices.Equal(ids, []int64{2, 1, 3}) {
+			t.Fatal(ranges, ids, err)
+		}
+	}
+}
+
+type indexDB = sqlite.DB
+
+func TestNamedIndexes(t *testing.T) {
+	db, err := sql.Open("sqlite", filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	testNamedIndexes(t, db)
+	tx, err := db.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	p := Spellings
+	rows, err := UpsertSpellings(t.Context(), tx, []record.Row[Spelling]{{p.Term.Set("A"), p.Slug.Set("selected")}}, record.UpsertOptions[Spelling]{UniqueIndex: "spelling_binary"})
+	if err != nil || len(rows) != 1 || rows[0].ID != 2 || rows[0].Slug != "selected" {
+		t.Fatal(rows, err)
+	}
+}

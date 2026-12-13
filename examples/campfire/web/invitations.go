@@ -1,0 +1,161 @@
+package web
+
+import (
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"grail/examples/campfire/chat"
+	"grail/web"
+)
+
+func (a *app) guest(next func(http.ResponseWriter, *http.Request, chat.Account)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		if c, err := r.Cookie(web.HostCookieName(r, "session_token")); err == nil {
+			_, err = chat.Resume(r.Context(), a.db, c.Value, device(r))
+			if err == nil {
+				http.Redirect(w, r, "/", 302)
+				return
+			}
+			if !errors.Is(err, chat.ErrUnauthorized) {
+				web.Failure(w, r, err)
+				return
+			}
+		}
+		account, err := a.invitations.Lookup(r.Context(), r.PathValue("code"))
+		if err != nil {
+			web.Failure(w, r, err)
+			return
+		}
+		next(w, r, account)
+	}
+}
+
+func (a *app) invite(w http.ResponseWriter, r *http.Request, s chat.Session) {
+	account, err := chat.FindAccount(r.Context(), a.db, 1)
+	if err != nil {
+		web.Failure(w, r, err)
+		return
+	}
+	page{InviteURL: a.origin + "/join/" + account.JoinCode, Admin: s.User.Administrator(), VerifyEmail: account.VerifyEmailAddresses, RestrictRooms: account.RestrictRoomCreationToAdministrators, MailDisabled: a.invitations.MailDisabled, Alert: alerts.Take(w, r)}.render(w, r, "invite", 200)
+}
+
+func (a *app) resetCode(w http.ResponseWriter, r *http.Request, s chat.Session) {
+	err := chat.ResetJoinCode(r.Context(), a.db, *s.User)
+	accountResult(w, r, err, "changed")
+}
+
+func (a *app) settings(w http.ResponseWriter, r *http.Request, s chat.Session) {
+	setting := func(key string) *bool {
+		name := "account[settings][" + key + "]"
+		if !r.PostForm.Has(name) {
+			return nil
+		}
+		enabled := r.PostForm.Get(name) == "1"
+		return &enabled
+	}
+	settings := chat.Settings{VerifyEmail: setting("verify_email_addresses"), RestrictRooms: setting("restrict_room_creation_to_administrators")}
+	err := settings.Apply(r.Context(), a.db, *s.User)
+	accountResult(w, r, err, "saved")
+}
+
+func accountResult(w http.ResponseWriter, r *http.Request, err error, notice string) {
+	if errors.Is(err, chat.ErrForbidden) {
+		http.Error(w, "Forbidden", 403)
+		return
+	}
+	if err != nil {
+		web.Failure(w, r, err)
+		return
+	}
+	alerts.Set(w, r, notice)
+	http.Redirect(w, r, "/account/edit", 302)
+}
+
+func (a *app) join(w http.ResponseWriter, r *http.Request, account chat.Account) {
+	path := "/join/" + account.JoinCode
+	token := r.URL.Query().Get("verification_token")
+	if r.Method == "POST" {
+		token = r.PostForm.Get("verification_token")
+	}
+	email, err := a.invitations.Address(r.Context(), account, token)
+	if err != nil {
+		verificationError(w, r, path, token, err)
+		return
+	}
+	if r.Method != "POST" {
+		page{JoinPath: path, Name: account.Name, Email: email, VerificationToken: token, Alert: alerts.Take(w, r)}.render(w, r, "setup", 200)
+		return
+	}
+	input, err := registration(r)
+	if err != nil {
+		http.Error(w, "Invalid upload.", 400)
+		return
+	}
+	session, err := a.invitations.Join(r.Context(), account.JoinCode, token, input, device(r))
+	switch {
+	case err == nil:
+		signedIn(w, r, session)
+	case errors.Is(err, chat.ErrRegistered):
+		if email == "" {
+			email = strings.ToLower(strings.TrimSpace(input.EmailAddress))
+		}
+		http.Redirect(w, r, "/session/new?email_address="+url.QueryEscape(email), 302)
+	case rejected(w, r, err):
+		if email != "" {
+			path += "?verification_token=" + url.QueryEscape(token)
+		}
+		http.Redirect(w, r, path, 302)
+	default:
+		verificationError(w, r, path, token, err)
+	}
+}
+
+func verificationError(w http.ResponseWriter, r *http.Request, path, token string, err error) {
+	if !errors.Is(err, chat.ErrVerify) {
+		web.Failure(w, r, err)
+		return
+	}
+	if token != "" {
+		alerts.Set(w, r, "expired")
+	}
+	http.Redirect(w, r, path+"/email_verification", 302)
+}
+
+func (a *app) verify(w http.ResponseWriter, r *http.Request, account chat.Account) {
+	path := "/join/" + account.JoinCode
+	if !a.invitations.RequiresEmail(account) {
+		http.Redirect(w, r, path, 302)
+		return
+	}
+	if r.Method != "POST" {
+		page{Name: account.Name, JoinPath: path, Alert: alerts.Take(w, r)}.render(w, r, "verify", 200)
+		return
+	}
+	email := strings.ToLower(strings.TrimSpace(r.PostForm.Get("email_address")))
+	notice, err := a.requestVerification(r, account.JoinCode, email)
+	if err != nil {
+		web.Failure(w, r, err)
+		return
+	}
+	alerts.Set(w, r, notice)
+	http.Redirect(w, r, path+"/email_verification", 302)
+}
+
+func (a *app) requestVerification(r *http.Request, code, email string) (string, error) {
+	if !chat.ValidEmail(email) {
+		return "invalid", nil
+	}
+	ipLimit := web.RateLimit{Scope: "verify/ip", Max: 10, Within: 3 * time.Minute}
+	addressLimit := web.RateLimit{Scope: "verify/email", Max: 3, Within: 15 * time.Minute}
+	if ok, err := ipLimit.Allow(r.Context(), a.counts, device(r).IP); err != nil || !ok {
+		return "limited", err
+	}
+	if ok, err := addressLimit.Allow(r.Context(), a.counts, email); err != nil || !ok {
+		return "limited", err
+	}
+	return "sent", a.invitations.Request(r.Context(), code, email)
+}

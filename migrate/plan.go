@@ -1,0 +1,129 @@
+package migrate
+
+import (
+	"fmt"
+	"slices"
+)
+
+type action int
+
+const (
+	latest action = iota
+	target
+	forward
+	rollback
+	up
+	down
+	redo
+	redoOne
+)
+
+type request struct {
+	action  action
+	version Version
+	steps   int
+}
+
+type change struct {
+	file Status
+	down bool
+	script
+}
+
+// Decide the complete sequence before executing any SQL. Redo is Rails'
+// rollback followed by migrate, including any previously pending files.
+func plan(files []Status, r request) ([]change, error) {
+	changes, err := planChanges(files, r)
+	if err != nil {
+		return nil, err
+	}
+	for i, c := range changes {
+		s, err := readScript(c.file, c.down)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", c.file.Path, err)
+		}
+		changes[i].script = s
+	}
+	return changes, nil
+}
+
+func planChanges(files []Status, r request) ([]change, error) {
+	var current Version
+	var selected Status
+	for _, f := range files {
+		if f.Applied {
+			current = f.Version
+		}
+		if f.Version == r.version {
+			selected = f
+		}
+	}
+	switch r.action {
+	case up, down, redoOne, target:
+		if selected.Path == "" && !(r.action == target && r.version == 0) {
+			return nil, fmt.Errorf("unknown migration version %d", r.version)
+		}
+	case forward, rollback, redo:
+		if r.steps <= 0 {
+			return nil, fmt.Errorf("steps must be positive")
+		}
+	}
+
+	var changes []change
+	switch r.action {
+	case up, down, redoOne:
+		if selected.Applied && r.action != up {
+			changes = append(changes, change{file: selected, down: true})
+		}
+		if r.action == redoOne || r.action == up && !selected.Applied {
+			changes = append(changes, change{file: selected})
+		}
+	default:
+		if r.action == rollback || r.action == redo || r.action == target && r.version < current {
+			var err error
+			files, changes, err = rollbackPlan(files, r)
+			if err != nil {
+				return nil, err
+			}
+			if r.action != redo {
+				break
+			}
+		}
+		start := len(changes)
+		for _, f := range files {
+			if r.action == target && f.Version > r.version {
+				break
+			}
+			if !f.Applied {
+				changes = append(changes, change{file: f})
+			}
+			if r.action == forward && len(changes)-start == r.steps {
+				break
+			}
+		}
+	}
+	return changes, nil
+}
+
+// A redo plans its forward steps against a private copy of the rolled-back history.
+func rollbackPlan(files []Status, r request) ([]Status, []change, error) {
+	var changes []change
+	files = slices.Clone(files)
+	for i, f := range slices.Backward(files) {
+		if r.action == target && f.Version <= r.version {
+			break
+		}
+		if !f.Applied {
+			continue
+		}
+		if f.Path == "" {
+			return nil, nil, fmt.Errorf("missing migration file for applied version %d", f.Version)
+		}
+		changes = append(changes, change{file: f, down: true})
+		files[i].Applied = false
+		if len(changes) == r.steps {
+			break
+		}
+	}
+	return files, changes, nil
+}

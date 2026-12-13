@@ -1,0 +1,340 @@
+package job
+
+import (
+	"context"
+	"errors"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"grail/internal/testdb"
+)
+
+func TestBatchLifecycle(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx := t.Context()
+	const q Queue[int] = "batch"
+	opts := BatchOptions{Description: "daily", Metadata: map[string]int{"report": 42},
+		OnSuccess: BatchCallback{Queue: "success"}, OnFailure: BatchCallback{Queue: "failure"},
+		OnFinish: BatchCallback{Queue: "finish", Priority: -2}}
+	id, err := StartBatch(ctx, db, opts, func(tx pgx.Tx, id BatchID) error {
+		return q.EnqueueBatch(ctx, tx, []Entry[int]{{1, Options{Batch: id}}, {2, Options{Batch: id}}, {3, Options{}}})
+	})
+	check(t, err)
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueWith(ctx, tx, 4, Options{Batch: id}) }))
+	status := func(pending int64, progress float64) {
+		t.Helper()
+		b, err := id.Status(ctx, db)
+		check(t, err)
+		if b.Pending != pending || b.Total != 3 || b.Completed != 3-pending || b.Progress() != progress || b.Failed != 0 || (b.FinishedAt == nil) != (pending != 0) {
+			t.Fatal(b)
+		}
+	}
+	status(3, 0)
+	worked, err := q.WorkOneTx(ctx, db, func(context.Context, pgx.Tx, int64, int) error { return nil })
+	check(t, err)
+	if !worked {
+		t.Fatal("missing job")
+	}
+	status(2, 33.33)
+	n, err := q.Admin().ClearReadyInBatches(ctx, db, 2)
+	check(t, err)
+	if n != 3 {
+		t.Fatal(n)
+	}
+	status(0, 100)
+	err = pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueWith(ctx, tx, 5, Options{Batch: id}) })
+	if !errors.Is(err, ErrBatchFinished) {
+		t.Fatal(err)
+	}
+	n, err = ClearBatches(ctx, db, time.Now().Add(time.Hour), 1)
+	check(t, err)
+	if n != 1 {
+		t.Fatal(n)
+	}
+	for _, cb := range []Queue[BatchResult]{"success", "finish", "failure"} {
+		worked, err := cb.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, _ int64, b BatchResult) error {
+			if b.ID != id || b.Total != 3 || b.Completed != 3 || b.Failed != 0 || b.Description != "daily" || string(b.Metadata) != "{\"report\": 42}" || b.FinishedAt.IsZero() {
+				t.Fatal(b, string(b.Metadata))
+			}
+			return nil
+		})
+		check(t, err)
+		if worked != (cb != "failure") {
+			t.Fatal(cb, worked)
+		}
+	}
+}
+
+func TestBatchFailedAndManualRetry(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx := t.Context()
+	const q Queue[int] = "failed"
+	id, err := StartBatch(ctx, db, BatchOptions{OnFailure: BatchCallback{Queue: "failure"}, OnFinish: BatchCallback{Queue: "finish"}}, func(tx pgx.Tx, id BatchID) error {
+		return q.EnqueueAllWith(ctx, tx, []int{1, 2}, Options{Batch: id})
+	})
+	check(t, err)
+	cause := errors.New("lost")
+	r := Runner[int]{Queue: q, Rules: []Rule[int]{{Name: "retry", Match: func(err error) bool { return true }, Attempts: 2, Wait: Fixed(0, 0)}}}
+	for i := range 2 {
+		worked, err := r.WorkOneTx(ctx, db, func(context.Context, pgx.Tx, int64, int) error { return cause })
+		if !worked || !errors.Is(err, cause) {
+			t.Fatal(worked, err)
+		}
+		b, err := id.Status(ctx, db)
+		check(t, err)
+		if b.Total != 2 || b.Failed != int64(i) || b.Pending != int64(2-i) || b.Completed != 0 || b.FinishedAt != nil {
+			t.Fatal(b)
+		}
+	}
+	_, err = q.Admin().ClearReady(ctx, db)
+	check(t, err)
+	failures, err := q.Admin().Failures(ctx, db, 0, 1)
+	check(t, err)
+	if len(failures) != 1 {
+		t.Fatal(failures)
+	}
+	n, err := q.Admin().Retry(ctx, db, failures[0].ID)
+	check(t, err)
+	if n != 1 {
+		t.Fatal(n)
+	}
+	_, err = q.Admin().ClearReady(ctx, db)
+	check(t, err)
+	n, err = ClearBatches(ctx, db, time.Now().Add(time.Hour), 5)
+	check(t, err)
+	if n != 0 {
+		t.Fatal(n)
+	}
+	b, err := id.Status(ctx, db)
+	check(t, err)
+	if b.Total != 2 || b.Failed != 1 || b.Completed != 1 || b.Pending != 0 || b.FinishedAt == nil {
+		t.Fatal(b)
+	}
+	for _, cb := range []Admin{"failure", "finish"} {
+		stats, err := cb.Stats(ctx, db)
+		check(t, err)
+		if stats.Ready != 1 {
+			t.Fatal(cb, stats)
+		}
+	}
+}
+
+func TestBatchRollbackAndSweep(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx := t.Context()
+	opts := BatchOptions{OnSuccess: BatchCallback{Queue: "success"}, OnFinish: BatchCallback{Queue: "finish"}}
+	rollback := errors.New("rollback")
+	_, err := StartBatch(ctx, db, opts, func(tx pgx.Tx, id BatchID) error {
+		check(t, Queue[int]("test").EnqueueWith(ctx, tx, 1, Options{Batch: id}))
+		return rollback
+	})
+	if !errors.Is(err, rollback) {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(ctx, "ALTER TABLE grail_jobs.pending ADD CONSTRAINT no_finish CHECK (queue <> 'finish')")
+	check(t, err)
+	id, err := StartBatch(ctx, db, opts, nil)
+	check(t, err)
+	b, err := id.Status(ctx, db)
+	check(t, err)
+	if b.CallbackError != "23514" || b.FinishedAt != nil || b.Progress() != 0 {
+		t.Fatal(b)
+	}
+	var count int
+	check(t, db.QueryRow(ctx, "select count(*) from grail_jobs.pending").Scan(&count))
+	if count != 0 {
+		t.Fatal(count)
+	}
+	_, err = db.Exec(ctx, "ALTER TABLE grail_jobs.pending DROP CONSTRAINT no_finish")
+	check(t, err)
+	for _, want := range []int64{1, 0} {
+		n, err := SweepBatches(ctx, db, 1)
+		check(t, err)
+		if n != want {
+			t.Fatal(n, want)
+		}
+	}
+	b, err = id.Status(ctx, db)
+	check(t, err)
+	if b.CallbackError != "" || b.FinishedAt == nil {
+		t.Fatal(b)
+	}
+	check(t, db.QueryRow(ctx, "select count(*) from grail_jobs.pending").Scan(&count))
+	if count != 2 {
+		t.Fatal(count)
+	}
+}
+
+func TestBatchConcurrentWriters(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	const q Queue[int] = "members"
+	id, err := StartBatch(ctx, db, BatchOptions{OnFinish: BatchCallback{Queue: "done"}}, func(tx pgx.Tx, id BatchID) error {
+		return q.EnqueueWith(ctx, tx, 0, Options{Batch: id})
+	})
+	check(t, err)
+	results := make(chan error, 8)
+	for i := range 8 {
+		go func() {
+			results <- pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAllWith(ctx, tx, []int{i, i, i}, Options{Batch: id}) })
+		}()
+	}
+	for range 8 {
+		check(t, <-results)
+	}
+	var updates, finishes atomic.Int32
+	ctx = WithObserver(ctx, func(_ context.Context, e Event) {
+		switch e.Kind {
+		case BatchProgress:
+			updates.Add(1)
+		case FinishBatch:
+			finishes.Add(1)
+			if e.BatchID != id || e.CompletedJobs != 25 || e.PendingJobs != 0 {
+				t.Errorf("unexpected finish %+v", e)
+			}
+		}
+	})
+	for range 8 {
+		go func() {
+			for {
+				worked, err := q.WorkOneTx(ctx, db, func(context.Context, pgx.Tx, int64, int) error { return nil })
+				if err != nil || !worked {
+					results <- err
+					return
+				}
+			}
+		}()
+	}
+	for range 8 {
+		check(t, <-results)
+	}
+	if updates.Load() != 24 || finishes.Load() != 1 {
+		t.Fatalf("updates %d, finishes %d", updates.Load(), finishes.Load())
+	}
+	b, err := id.Status(ctx, db)
+	check(t, err)
+	if b.Total != 25 || b.Completed != 25 || b.FinishedAt == nil {
+		t.Fatal(b)
+	}
+	stats, err := Admin("done").Stats(ctx, db)
+	check(t, err)
+	if stats.Ready != 1 {
+		t.Fatal(stats)
+	}
+}
+
+func TestBatchAdmissionDiscards(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx := t.Context()
+	const q Queue[int] = "admission"
+	id, err := StartBatch(ctx, db, BatchOptions{}, func(tx pgx.Tx, id BatchID) error {
+		opts := Options{Batch: id, Concurrency: Concurrency{Key: "user", DiscardOnConflict: true}}
+		if err := q.EnqueueAllWith(ctx, tx, []int{1, 2, 3}, opts); err != nil {
+			return err
+		}
+		return q.EnqueueWith(ctx, tx, 4, opts)
+	})
+	check(t, err)
+	b, err := id.Status(ctx, db)
+	check(t, err)
+	if b.Total != 4 || b.Pending != 1 || b.Completed != 3 {
+		t.Fatal(b)
+	}
+	_, err = q.Admin().ClearReady(ctx, db)
+	check(t, err)
+	b, err = id.Status(ctx, db)
+	check(t, err)
+	if b.FinishedAt == nil || b.Completed != 4 {
+		t.Fatal(b)
+	}
+}
+
+func TestBatchMaintenanceAfterAcknowledgement(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx := t.Context()
+	_, err := db.Exec(ctx, "ALTER TABLE grail_jobs.pending ADD CONSTRAINT no_finish CHECK (queue <> 'finish')")
+	check(t, err)
+	const q Queue[int] = "work"
+	id, err := StartBatch(ctx, db, BatchOptions{OnFinish: BatchCallback{Queue: "finish"}}, func(tx pgx.Tx, id BatchID) error {
+		return q.EnqueueWith(ctx, tx, 1, Options{Batch: id})
+	})
+	check(t, err)
+	worked, err := q.WorkOneTx(ctx, db, func(context.Context, pgx.Tx, int64, int) error { return nil })
+	check(t, err)
+	if !worked {
+		t.Fatal("missing member")
+	}
+	b, err := id.Status(ctx, db)
+	check(t, err)
+	if b.Completed != 1 || b.CallbackError != "23514" || b.FinishedAt != nil {
+		t.Fatal(b)
+	}
+	_, err = db.Exec(ctx, "ALTER TABLE grail_jobs.pending DROP CONSTRAINT no_finish")
+	check(t, err)
+	check(t, Worker{Queues: []Poll{BatchMaintenance(db)}}.Drain(ctx))
+	b, err = id.Status(ctx, db)
+	check(t, err)
+	if b.Completed != 1 || b.FinishedAt == nil || b.CallbackError != "" {
+		t.Fatal(b)
+	}
+	stats, err := Admin("finish").Stats(ctx, db)
+	check(t, err)
+	if stats.Ready != 1 {
+		t.Fatal(stats)
+	}
+}
+
+// Keep the add uncommitted until the worker has selected the previous last
+// job. Its original statement snapshot cannot see the new member.
+func TestBatchFinalClaimRacesAddition(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	const q Queue[int] = "race"
+	id, err := StartBatch(ctx, db, BatchOptions{OnSuccess: BatchCallback{Queue: "success"}}, func(tx pgx.Tx, id BatchID) error {
+		return q.EnqueueWith(ctx, tx, 1, Options{Batch: id})
+	})
+	check(t, err)
+	tx, err := db.Begin(ctx)
+	check(t, err)
+	defer tx.Rollback(context.Background())
+	check(t, q.EnqueueWith(ctx, tx, 2, Options{Batch: id}))
+	started := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		_, err := q.WorkOneTx(ctx, db, func(context.Context, pgx.Tx, int64, int) error {
+			close(started)
+			return nil
+		})
+		done <- err
+	}()
+	select {
+	case <-started:
+	case err := <-done:
+		t.Fatal("worker failed to claim first member", err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	check(t, tx.Commit(ctx))
+	check(t, <-done)
+	b, err := id.Status(ctx, db)
+	check(t, err)
+	if b.Pending != 1 || b.Completed != 1 || b.FinishedAt != nil {
+		t.Fatal(b)
+	}
+	stats, err := Admin("success").Stats(ctx, db)
+	check(t, err)
+	if stats.Ready != 0 {
+		t.Fatal(stats)
+	}
+	_, err = q.Admin().ClearReady(ctx, db)
+	check(t, err)
+	stats, err = Admin("success").Stats(ctx, db)
+	check(t, err)
+	if stats.Ready != 1 {
+		t.Fatal(stats)
+	}
+}

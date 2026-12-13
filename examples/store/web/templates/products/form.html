@@ -1,0 +1,10 @@
+{{define "form"}}
+<h1>{{if .Form.ID}}Edit product{{else}}New product{{end}}</h1>
+<form class="panel" action="{{.Form.Action}}" method="post" novalidate>
+{{template "csrf" .}}
+{{if .Version}}<input type="hidden" name="version" value="{{.Version}}">{{end}}
+{{template "fields" .Form}}
+{{if .Alert}}<a href="{{.Paths.Edit .Form.ID}}">Reload latest version</a>{{else}}
+<div class="actions"><button>{{if .Form.ID}}Save changes{{else}}Create product{{end}}</button>
+<a class="button secondary" href="{{if .Form.ID}}{{.Paths.Show .Form.ID}}{{else}}{{.Paths}}{{end}}">Cancel</a></div>
+{{end}}</form>{{end}}

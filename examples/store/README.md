@@ -1,0 +1,110 @@
+# Stockroom
+
+A small inventory app for exercising Grail as it evolves. It uses the repository's Go module, the real Grail CLI and a PostgreSQL database. The routes, model rules, controllers, templates and tests are hand-written. Only `inventory/records.gen.go` is generated.
+
+[grail.json](grail.json) selects the inventory package. The generated Product and Subscriber types share that package with their methods, validation and restock delivery. The [web package](web) owns both product and subscription handlers because a failed subscription renders the product page. Main wires the application together and runs the worker or mailbox command.
+
+## Run locally
+
+Use Go 1.25 or newer, a running PostgreSQL server and matching client tools on PATH. From the repository root, choose a dedicated local database. Adjust the URL for your PostgreSQL role and socket or host.
+
+```sh
+cd examples/store
+export DATABASE_URL=postgres:///grail_store_development
+go run ../../cmd/grail db:prepare
+go run .
+```
+
+Open [the inventory](http://127.0.0.1:3000/products). The default address is loopback. Set `STORE_ADDR` to change it. This development example has no login or authorization.
+
+On a fresh database, prepare loads an available local snapshot or runs the migrations, then inserts six products. Repeating prepare preserves edits. The local snapshot is ignored so a fresh checkout exercises the migrations. Run commands in this directory so the CLI operates on the store's files.
+
+Create, update, delete and subscription redirects set an [encrypted flash](../../web/README.md#flash-messages) containing the destination path and notice text. The matching GET consumes it. A later write replaces any pending notice. Notices expire after one minute. Product names longer than 96 bytes are omitted from the notice to bound the cookie size. By default each development server generates its own random cookie key at startup. Set STORE_SECRET_KEY_BASE to the same high-entropy secret across replicas to preserve confirmations across restarts and redirects between servers. Use at least 32 random bytes encoded as hex.
+
+## Rotate notice keys
+
+`STORE_SECRET_KEY_BASE` issues and reads notices. The optional `STORE_FALLBACK_SECRET_KEY_BASE` reads notices only. Both secrets must be distinct. To keep redirects working throughout a rolling deployment, use these settings on every replica before advancing to the next step.
+
+| Step | Current | Fallback |
+| --- | --- | --- |
+| Prepare readers | Existing secret | New secret |
+| Switch writers | New secret | Existing secret |
+| Retire the old key | New secret | Unset |
+
+Wait for the one-minute notice lifetime to pass after the last writer switches before retiring the old key. A fallback without a current secret fails startup.
+
+## Try a failed save
+
+1. Open New product. Leave the name blank and paste `twelve` into the count.
+2. Submit. The response has status 422, shows both errors and keeps the submitted text. No product is inserted.
+3. Supply a name and a count of 3. The server redirects to the saved product. The inventory marks it as low stock.
+4. Edit the count to 0. The status changes to out of stock. Search the name on the inventory page, then open the product and expand Delete product to remove it.
+
+## Reserving stock
+
+[ReserveStock](inventory/product.go) applies a positive reservation quantity to a single product with a conditional decrement. It returns the updated product and true on success. A missing product or insufficient stock returns false without an error. The [concurrent reservation test](counters_test.go) starts two clients requesting seven units each from ten available units. One succeeds, leaving three. Inventory forms still use version-checked replacement edits.
+
+## Try back-in-stock mail
+
+[ProductInput.Save](inventory/product.go) compares the locked product with the row returned by PostgreSQL. Only a saved transition from zero stock to a positive count enqueues mail. The [trigger test](store_test.go) holds stock on one edit and releases it on a later name-only edit.
+
+1. Open an out-of-stock product. Enter an address such as `reader@example.org` and subscribe. Repeating the same address keeps the original token. [FindOrCreateSubscriber](inventory/subscriber.go) uses the unique product and email pair. The [race test](lookup_test.go) exercises two PostgreSQL connections contending for the same subscription.
+2. Edit the product and raise its stock above zero. In another terminal, use the same store directory and DATABASE_URL.
+
+```sh
+go run . work
+go run . mailbox
+```
+
+3. Open the printed unsubscribe path on the local server and confirm the POST. Try another zero-to-positive stock change. The mailbox keeps previous deliveries.
+
+On Unix you can run delivery and maintenance as [separate supervised processes](../../job/README.md#separate-worker-processes). From this directory, with DATABASE_URL set and migrations applied, run the following commands.
+
+```sh
+go build -o ./stockroom .
+./stockroom workers
+```
+
+Use `grail jobs:processes` in another terminal to see their PIDs and shared supervisor ID. Interrupt the parent to drain both services. Each process opens its own database pool.
+
+The worker checks for [missed concurrency releases](../../job/README.md#recovering-blocked-jobs) alongside batch maintenance. Mail stays in PostgreSQL. Run `go run . work` to drain ready jobs or `go run . worker` to keep polling until SIGTERM or interrupt. Use `grail jobs:processes` to inspect [supervised services](../../job/README.md#supervising-workers-and-schedulers). The one-shot drain runs without registration. Use `grail jobs:status stockroom.restock` to inspect delivery. See [queue administration](../../job/README.md#queue-administration) for pause, resume and failure recovery. A failed attempt rolls back handler writes. Serialization failures and deadlocks share a three-attempt budget with polynomial delays and jitter. Other transient errors use the five-attempt default. Exhausted jobs are parked for inspection. A subscription lasts across restocks until canceled. The [job resolver](../../job/README.md#job-arguments-and-record-references) reloads SubscriberID under a shared lock and verifies ProductID. Cancellation before processing discards the delivery. The job keeps the original product name and uses the current subscriber address. Use test addresses because the mailbox stores addresses and unsubscribe links in plain text.
+
+Edit and delete forms submit the integer lock_version. A stale version returns 409. A successful update increments the version, and unchanged submissions preserve it. The Product update also locks the row before comparing stock so concurrent restocks enqueue only once. The model writes changed fields and reads subscribers in [pages of 500](inventory/restock.go). Each page uses PostgreSQL COPY to enqueue one job per subscriber in the same transaction. The [rollback test](batches_test.go) forces the third COPY to fail, verifies the original stock and empty queue, then retries all 1,003 subscribers. It also verifies [administrative clear events](../../job/README.md#job-events) at 500, 1,000 and 1,003 completed members when an operator cancels the queued deliveries. Each restock with subscribers creates one [job batch](../../job/README.md#job-batches). Run `grail jobs:batches` before and after draining mail to see pending, completed and failed counts. If any deliveries exhaust retries, the worker captures one summary for `inventory@example.invalid` through `stockroom.restock_failed`. The [callback producer](../../job/README.md#callback-enqueue-hooks) assigns priority -5 when all deliveries failed. Install job migration 15 and run the updated worker to finalize these batches. The summary records the original batch outcome even if an operator retries a delivery. A canceled subscription counts as a completed discard. Rolling back the update removes the batch and its jobs. Opening an edit form in two tabs and saving changes in both demonstrates stale edit protection. The second submission returns 409 and offers a reload link.
+
+## Follow a request
+
+| File | Responsibility |
+| --- | --- |
+| [web/routes.go](web/routes.go) | The seven product actions and root redirect |
+| [Browser requests](../../web/README.md) | Cross-origin checks, CSRF cookie and form token, bounded form parsing and PATCH, PUT or DELETE overrides |
+| [web/products.go](web/products.go) | Allowlisted form fields, raw input, integer parsing, redirects and HTTP error handling |
+| [inventory/product.go](inventory/product.go) | Required name, nonnegative inventory and the validated save entry point |
+| [web/templates/products](web/templates/products) | Shared create and edit form, inventory and product detail templates |
+| [inventory/subscriber.go](inventory/subscriber.go) | Email validation, duplicate handling and synchronization with restocks |
+| [inventory/restock.go](inventory/restock.go) | Typed queue, cancellation check and local delivery |
+| [store_test.go](store_test.go) | Request and database assertions, including generated model drift |
+
+Non-HTTP code should call `inventory.ProductInput.Save` to share validation. A zero ID creates a product. Positive IDs update existing records. The generated write helpers remain lower-level operations. The migration also enforces required fields and nonnegative stock.
+
+The reference is `../rails/guides/source/getting_started.md` in the Rails checkout alongside Grail, revision `72fd525d9c`. The store uses the product resource, required name, nested parameter names, shared form and failed-save behavior. It uses explicit Go routes and a 303 redirect after successful writes. Inventory counts are required and stored as PostgreSQL integers.
+
+## Test and extend
+
+From the store directory, point GRAIL_TEST_URL at a **maintenance database** on a disposable PostgreSQL instance. The role needs permission to create databases.
+
+```sh
+export GRAIL_TEST_URL=postgres:///postgres
+go test -race -count=1 ./...
+```
+
+The request test creates its own database, runs the store migrations, checks the generated source byte for byte and drops that database afterward. It never uses DATABASE_URL. Without GRAIL_TEST_URL the validation and invalid-form tests still run. The repository's top-level `go test ./...` includes this app.
+
+When changing the schema, add a file in db/migrate and run the following from this directory against the development database.
+
+```sh
+go run ../../cmd/grail db:migrate
+go run ../../cmd/grail db:generate --check
+go test -race -count=1 ./...
+```
+
+Keep application behavior in separate files so regeneration preserves it. Templates and CSS are embedded in the binary. Restart the server after editing them.

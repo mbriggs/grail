@@ -1,0 +1,216 @@
+package migrate_test
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"grail/internal/sqlitefile"
+	"grail/migrate"
+	_ "modernc.org/sqlite"
+)
+
+func sqliteRunner(t *testing.T, files fstest.MapFS) migrate.Runner {
+	return migrate.Runner{SQLitePath: filepath.Join(t.TempDir(), "data ?#.sqlite"), Environment: "test", Sources: []fs.FS{files}}
+}
+
+func sqliteInt(t *testing.T, r migrate.Runner, query string) int {
+	t.Helper()
+	db, err := sqlitefile.Open(r.SQLitePath, true)
+	must(t, err)
+	defer db.Close()
+	var n int
+	must(t, db.QueryRowContext(t.Context(), query).Scan(&n))
+	return n
+}
+
+func TestSQLiteHistory(t *testing.T) {
+	ctx := t.Context()
+	files := fstest.MapFS{
+		"1_base.sql": sql(`CREATE TABLE items(id INTEGER PRIMARY KEY, title TEXT) STRICT;
+ CREATE TRIGGER fill AFTER INSERT ON items BEGIN
+ UPDATE items SET title=';COMMIT; --' WHERE id=NEW.id;
+ END;
+ ---- create above / drop below ----
+ DROP TABLE items;`),
+		"3_index.search.sql": sql("CREATE UNIQUE INDEX titles ON items(title) WHERE title IS NOT NULL;\n---- create above / drop below ----\nDROP INDEX titles;"),
+	}
+	r := sqliteRunner(t, files)
+	if _, err := r.Status(ctx); err == nil {
+		t.Fatal("read created missing file")
+	}
+	if _, err := os.Stat(r.SQLitePath); !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	must(t, r.Forward(ctx, 1))
+	if err := r.Check(ctx); !errors.Is(err, migrate.ErrPending) {
+		t.Fatal(err)
+	}
+	must(t, r.Up(ctx, 3))
+	files["2_extra.sql"] = sql("ALTER TABLE items ADD COLUMN extra BLOB;\n---- create above / drop below ----\nALTER TABLE items DROP COLUMN extra;")
+	must(t, r.Migrate(ctx))
+	must(t, r.Check(ctx))
+	must(t, r.RedoVersion(ctx, 2))
+	scoped := r
+	scoped.Scope = "search"
+	must(t, scoped.Rollback(ctx, 1))
+	must(t, r.Redo(ctx, 1))
+	must(t, r.SeedSQLite(ctx, "INSERT INTO items DEFAULT VALUES"))
+	if sqliteInt(t, r, "SELECT count(*) FROM items WHERE title=';COMMIT; --'") != 1 {
+		t.Fatal("trigger lost")
+	}
+	path := filepath.Join(t.TempDir(), "schema.sql")
+	must(t, r.Dump(ctx, path))
+	if err := r.Dump(ctx, r.SQLitePath); err == nil {
+		t.Fatal("snapshot overwrote database")
+	}
+	copy := sqliteRunner(t, files)
+	copy.Environment = "new"
+	must(t, copy.Load(ctx, path))
+	must(t, copy.Check(ctx))
+	if sqliteInt(t, copy, "SELECT count(*) FROM items") != 0 {
+		t.Fatal("dump included application rows")
+	}
+	must(t, copy.SeedSQLite(ctx, "INSERT INTO items DEFAULT VALUES"))
+	if sqliteInt(t, copy, "SELECT count(*) FROM items WHERE title IS NOT NULL") != 1 {
+		t.Fatal("missing trigger after load")
+	}
+	if err := copy.Load(ctx, path); err == nil {
+		t.Fatal("loaded occupied file")
+	}
+	must(t, r.To(ctx, 0))
+	if sqliteInt(t, r, "SELECT count(*) FROM schema_migrations") != 0 {
+		t.Fatal("versions after rollback")
+	}
+	r.Environment = "other"
+	if err := r.Migrate(ctx); err == nil || !strings.Contains(err.Error(), "environment") {
+		t.Fatal(err)
+	}
+}
+
+func TestSQLiteAtomicityAndLocking(t *testing.T) {
+	ctx := t.Context()
+	files := fstest.MapFS{"1_good.sql": sql("CREATE TABLE good(id INTEGER PRIMARY KEY)"), "2_bad.sql": sql("CREATE TABLE bad(id); INSERT INTO missing VALUES (1);")}
+	r := sqliteRunner(t, files)
+	if err := r.Migrate(ctx); err == nil {
+		t.Fatal("accepted broken migration")
+	}
+	if sqliteInt(t, r, "SELECT count(*) FROM sqlite_schema WHERE name='bad'") != 0 || sqliteInt(t, r, "SELECT count(*) FROM schema_migrations") != 1 {
+		t.Fatal("wrong transaction boundary")
+	}
+	db, err := sqlitefile.Open(r.SQLitePath, false)
+	must(t, err)
+	defer db.Close()
+	conn, err := db.Conn(ctx)
+	must(t, err)
+	defer conn.Close()
+	_, err = conn.ExecContext(ctx, "BEGIN IMMEDIATE")
+	must(t, err)
+	if err := r.Migrate(ctx); !errors.Is(err, migrate.ErrLocked) {
+		t.Fatalf("lock: %v", err)
+	}
+	_, err = conn.ExecContext(ctx, "ROLLBACK")
+	must(t, err)
+	for _, body := range []string{"-- only\n/* comment */;", "CREATE TABLE bad(id); /* escape */ COMMIT;", "CREATE TABLE bad(id); END TRANSACTION;"} {
+		files["2_bad.sql"] = sql(body)
+		if err := r.Migrate(ctx); err == nil {
+			t.Fatal(body)
+		}
+	}
+	files["2_bad.sql"] = sql("---- tern: disable-tx ----\nVACUUM;\n---- create above / drop below ----\n/* irreversible */")
+	must(t, r.Migrate(ctx))
+	if err := r.Down(ctx, 2); !errors.Is(err, migrate.ErrIrreversible) {
+		t.Fatal(err)
+	}
+}
+
+func TestSQLiteRebuild(t *testing.T) {
+	ctx := t.Context()
+	files := fstest.MapFS{"1_base.sql": sql(`CREATE TABLE parents(id INTEGER PRIMARY KEY);
+ CREATE TABLE children(parent_id INTEGER REFERENCES parents(id) ON DELETE CASCADE);
+ INSERT INTO parents VALUES(1); INSERT INTO children VALUES(1);`)}
+	r := sqliteRunner(t, files)
+	must(t, r.Migrate(ctx))
+	rebuild := `---- grail: sqlite-rebuild ----
+ CREATE TABLE replacement(id INTEGER PRIMARY KEY, label TEXT NOT NULL) STRICT;
+ INSERT INTO replacement SELECT id,'original' FROM parents;
+ DROP TABLE parents;
+ ALTER TABLE replacement RENAME TO parents;`
+	files["2_rebuild.sql"] = sql(rebuild + " DELETE FROM parents;")
+	if err := r.Migrate(ctx); err == nil || !strings.Contains(err.Error(), "foreign key check") {
+		t.Fatal(err)
+	}
+	if sqliteInt(t, r, "SELECT count(*) FROM parents") != 1 {
+		t.Fatal("failed rebuild committed")
+	}
+	files["2_rebuild.sql"] = sql(rebuild)
+	must(t, r.Migrate(ctx))
+	if sqliteInt(t, r, "SELECT count(*) FROM children") != 1 {
+		t.Fatal("cascade lost children")
+	}
+	files["3_bad.sql"] = sql("INSERT INTO children VALUES(2)")
+	if err := r.Migrate(ctx); err == nil {
+		t.Fatal("foreign keys left disabled")
+	}
+}
+
+func TestSQLiteSnapshotMissingSource(t *testing.T) {
+	r := sqliteRunner(t, nil)
+	path := filepath.Join(t.TempDir(), "schema.sql")
+	must(t, os.WriteFile(path, []byte("keep"), 0644))
+	if err := r.Dump(t.Context(), path); err == nil {
+		t.Fatal("dumped missing source")
+	}
+	if _, err := os.Stat(r.SQLitePath); !os.IsNotExist(err) {
+		t.Fatal("created SQLite file")
+	}
+	data, err := os.ReadFile(path)
+	must(t, err)
+	if string(data) != "keep" {
+		t.Fatal("overwrote snapshot")
+	}
+}
+
+func TestCopiedSQLiteRebuild(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	must(t, os.WriteFile(filepath.Join(dir, "1_base.sql"), []byte(`CREATE TABLE parents(id INTEGER PRIMARY KEY);
+ CREATE TABLE children(parent_id INTEGER REFERENCES parents(id) ON DELETE CASCADE);
+ INSERT INTO parents VALUES(1); INSERT INTO children VALUES(1);
+ ---- create above / drop below ----
+ DROP TABLE children; DROP TABLE parents;`), 0644))
+	rebuild := `---- grail: sqlite-rebuild ----
+ CREATE TABLE replacement(id INTEGER PRIMARY KEY);
+ INSERT INTO replacement SELECT id FROM parents;
+ DROP TABLE parents;
+ ALTER TABLE replacement RENAME TO parents;`
+	source := fstest.MapFS{"1_rebuild.sql": sql(rebuild + "\n---- create above / drop below ----\n-- inverse\n" + rebuild)}
+	_, err := migrate.Copy(dir, "catalog", source)
+	must(t, err)
+	r := sqliteRunner(t, nil)
+	r.Sources = []fs.FS{os.DirFS(dir)}
+	must(t, r.Migrate(ctx))
+	checkChildren := func() {
+		t.Helper()
+		if sqliteInt(t, r, "SELECT count(*) FROM children WHERE parent_id=1") != 1 {
+			t.Fatal("rebuilding a parent deleted its child")
+		}
+	}
+	checkChildren()
+	files, err := r.Status(ctx)
+	must(t, err)
+	v := files[1].Version
+	if _, err := migrate.Revert(dir, 1, v); err == nil {
+		t.Fatal("combined a rebuild with unrelated SQL")
+	}
+	_, err = migrate.Revert(dir, v)
+	must(t, err)
+	must(t, r.Migrate(ctx))
+	checkChildren()
+	must(t, r.Rollback(ctx, 1))
+	checkChildren()
+}

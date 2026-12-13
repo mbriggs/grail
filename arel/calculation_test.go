@@ -1,0 +1,65 @@
+package arel_test
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	"grail/arel"
+	"grail/record"
+)
+
+func TestCalculationSQL(t *testing.T) {
+	id := arel.NumericColumn[post, int64, int64, float64]("id")
+	score := arel.NumericColumn[post, int32, int64, float64]("score")
+	q := arel.From[post]("", "posts").Where(id.Gt(3)).Order(id.Desc())
+	text, args, err := arel.CountOf(q.Limit(2), score).BuildFor(arel.SQLite)
+	if err != nil || text != `SELECT COUNT("counted"."value") FROM (SELECT "posts"."score" AS "value" FROM "posts" WHERE "posts"."id" > ?1 ORDER BY "posts"."id" DESC LIMIT ?2) AS "counted"` || !reflect.DeepEqual(args, []any{int64(3), 2}) {
+		t.Fatal(text, args, err)
+	}
+	text, args, err = arel.Sum(q.Distinct(), score).Build()
+	if err != nil || text != `SELECT COALESCE(SUM(DISTINCT "posts"."score"), 0) FROM "posts" WHERE "posts"."id" > $1` || !reflect.DeepEqual(args, []any{int64(3)}) {
+		t.Fatal(text, args, err)
+	}
+	text, args, err = q.Where(id.Expr().GtExpr(arel.Scalar[post](arel.Sum(q, score)))).Build()
+	if err != nil || !strings.Contains(text, `(SELECT COALESCE(SUM("posts"."score"), 0) FROM "posts" WHERE "posts"."id" > $1) ORDER BY "posts"."id" DESC`) {
+		t.Fatal(text, args, err)
+	}
+}
+
+func TestInvalidCalculation(t *testing.T) {
+	score := arel.NumericColumn[post, int32, int64, float64]("score")
+	q := arel.From[post]("", "posts")
+	for _, src := range []arel.Select[post]{q.GroupBy(score), q.DistinctOn(score), q.Offset(-1), q.ForUpdate()} {
+		if sql, _, err := arel.Average(src, score).Build(); err == nil || sql != "" {
+			t.Fatal(sql, err)
+		}
+		if sql, _, err := arel.CountOf(src.Limit(1), score).Build(); err == nil || sql != "" {
+			t.Fatal(sql, err)
+		}
+	}
+	if n, err := record.From[post]("", "posts").Limit(0).Count(t.Context(), nil); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+}
+
+func TestLimitedCount(t *testing.T) {
+	id := arel.NumericColumn[post, int64, int64, float64]("id")
+	base := arel.From[post]("", "posts").Where(id.Gt(7)).Offset(3)
+	for _, limit := range []int{0, 1, 2, 100} {
+		q := base.Limit(limit)
+		sql, args, err := arel.LimitedCount(q, 2).Build()
+		if err != nil || sql != `SELECT count(*) FROM (SELECT * FROM "posts" WHERE "posts"."id" > $1 LIMIT $2 OFFSET $3) AS counted` || !reflect.DeepEqual(args, []any{int64(7), min(limit, 2), 3}) {
+			t.Fatal(sql, args, err)
+		}
+		_, args, err = q.Build()
+		if err != nil || args[1] != limit {
+			t.Fatal("changed original page", args, err)
+		}
+	}
+	for _, p := range []arel.Projection[int64]{arel.LimitedCount(base, -1), arel.LimitedCount(base.Limit(-1), 2), arel.LimitedCount(base.Offset(-1), 2)} {
+		if _, _, err := p.Build(); err == nil {
+			t.Fatal("negative bound accepted")
+		}
+	}
+}

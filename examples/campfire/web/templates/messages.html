@@ -1,0 +1,65 @@
+{{define "timeline"}}
+<div id="timeline" data-last="{{.Last}}" data-unread="{{index .Unread .Room.ID}}">
+{{if or .Anchor .Cursor.Search .Cursor.Before .Cursor.After}}<a href="/rooms/{{.Room.ID}}">Latest messages</a>{{end}}
+{{if .Older}}<a class="older" href="/rooms/{{.Room.ID}}?before={{.Older}}&amp;q={{.Cursor.Search}}">Earlier messages</a>{{end}}
+{{range .Messages}}
+{{template "article" (article . $.Viewer $.Anchor)}}
+{{else}}<p class="empty">{{if .Cursor.Search}}No matches in this room.{{else if or .Cursor.After .Cursor.Before}}No more messages.{{else}}There are no messages yet.{{end}}</p>{{end}}
+{{if .Newer}}<a href="/rooms/{{.Room.ID}}?after={{.Newer}}&amp;q={{.Cursor.Search}}">Newer messages</a>{{end}}
+</div>{{end}}
+
+{{define "single"}}{{template "head" "Message"}}<body class="settings"><main>
+<a href="/rooms/{{.Room.ID}}">← Back to room</a>{{template "timeline" .}}</main></body></html>{{end}}
+
+{{define "editMessage"}}{{template "head" "Edit message"}}<body class="settings"><main>
+<a href="/rooms/{{.Room.ID}}">← Back to room</a>
+{{range .Messages}}
+<form class="panel" enctype="multipart/form-data" method="post" action="/rooms/{{.RoomID}}/messages/{{.ID}}">
+{{template "csrf" $}}<input type="hidden" name="_method" value="PATCH">
+<h1>Edit message</h1>
+{{template "file" .}}
+{{if .Filename}}<label><input type="checkbox" name="message[remove_attachment]" value="1"> Remove attachment</label>{{end}}
+{{template "editor" .}}
+<script defer src="/assets/editor.js"></script>
+<button>Save changes</button>
+</form>
+<details class="panel"><summary>Delete message</summary>
+<form method="post" action="/rooms/{{.RoomID}}/messages/{{.ID}}">
+{{template "csrf" $}}<input type="hidden" name="_method" value="DELETE"><button>Delete for everyone</button>
+</form></details>
+{{end}}</main></body></html>{{end}}
+
+{{define "file"}}{{if .Filename}}
+<a class="attachment" href="/rooms/{{.RoomID}}/messages/{{.ID}}/attachment" download>
+{{if .HasPreview}}<img loading="lazy" alt="" src="/rooms/{{.RoomID}}/messages/{{.ID}}/preview?v={{.UpdatedAt.UnixMicro}}">{{end}}
+<span>↓ {{.Filename}} · {{.ByteSize}} bytes</span></a>
+{{end}}{{end}}
+
+{{define "editor"}}
+<div class="editor">
+<p role="alert" hidden></p>
+<div class="tools" role="group" aria-label="Formatting" hidden>
+<button type="button" data-command="bold" aria-label="Bold"><b>B</b></button>
+<button type="button" data-command="italic" aria-label="Italic"><i>I</i></button>
+<button type="button" data-command="underline" aria-label="Underline"><u>U</u></button>
+<button type="button" data-command="strikeThrough" aria-label="Strikethrough"><s>S</s></button>
+<button type="button" data-command="createLink">Link</button>
+<button type="button" data-command="insertUnorderedList">List</button>
+<button type="button" data-command="formatBlock">Code</button>
+<button type="button" data-command="removeFormat">Clear formatting</button>
+</div>
+<div class="editable prose" hidden contenteditable="true" role="textbox" aria-label="Message" aria-multiline="true" data-placeholder="Write a message…">{{with .}}{{with formatted .}}{{.}}{{else}}{{.Body}}{{end}}{{end}}</div>
+<textarea name="message[body]" rows="3" aria-label="Message" placeholder="Write a message…">{{with .}}{{.Body}}{{end}}</textarea>
+<label class="upload-file">{{if and . .Filename}}Replace file{{else}}Attach file{{end}} · up to 5 MiB<input type="file" name="message[attachment]"></label>
+</div>
+{{end}}
+
+{{define "article"}}<article id="message-{{.ID}}" {{if .Anchor}}class="anchor"{{end}} data-creator="{{.CreatorID}}" data-created="{{.CreatedAt.UnixMicro}}">
+<div><strong>{{.Creator.Name}}</strong> <a href="/rooms/{{.RoomID}}/@{{.ID}}"><time datetime="{{.CreatedAt.UTC.Format "2006-01-02T15:04:05Z"}}">{{.CreatedAt.UTC.Format "Jan 2 · 15:04 UTC"}}</time></a>
+{{if .Editable}}<a href="/rooms/{{.RoomID}}/messages/{{.ID}}/edit">Edit</a>{{end}}</div>
+{{if .Body}}<div class="prose">{{with formatted .Message}}{{.}}{{else}}<p>{{.Body}}</p>{{end}}</div>{{end}}
+{{template "file" .Message}}
+</article>
+{{end}}
+
+{{define "messageChange"}}<turbo-stream action="{{.Action}}" target="{{if eq .Action "append"}}timeline{{else}}message-{{.ID}}{{end}}">{{if ne .Action "remove"}}<template>{{template "article" .Card}}</template>{{end}}</turbo-stream>{{end}}

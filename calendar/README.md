@@ -1,0 +1,66 @@
+# Calendar durations
+
+Use `grail/calendar` when the answer depends on the starting date or time zone. For a timeout or a fixed delay, use Go's `time.Duration`.
+
+```go
+zone, err := time.LoadLocation("America/Toronto")
+if err != nil {
+    return err
+}
+start := time.Date(2025, 11, 2, 0, 0, 0, 0, zone)
+end, err := calendar.Days(1).Since(start)
+if err != nil {
+    return err
+}
+// end is the next local midnight, 25 elapsed hours after start.
+```
+
+Years and months clamp to the last valid day of the destination month. Weeks and days retain local clock fields. A time in a gap advances by the actual length of the gap. In a repeated hour the original time zone period wins when possible, followed by daylight time and then the later occurrence.
+
+## Combining units
+
+`Add` returns a new duration. Components run in insertion order. Repeated units combine at their first position. For January 30, 2025, a month followed by a day reaches March 1. A day followed by a month reaches February 28. Two one-month parts combined before application reach March 30.
+
+Use `Years`, `Months`, `Weeks`, `Days`, `Hours` and `Minutes` with whole numbers. Use `Elapsed` for a Go duration with nanosecond precision. The zero value leaves the input unchanged.
+
+| Operation | Rails reference | Clock behavior |
+| --- | --- | --- |
+| `d.Since(t)` | `d.since(t)` | Resolve the zone after each calendar step. Clock parts measure elapsed time. |
+| `d.Ago(t)` | `d.ago(t)` | Same order, with signs reversed. |
+| `d.Shift(t)` | `t + d` for TimeWithZone | For a duration containing calendar units, resolve the local clock once at the end. |
+| `d.ShiftBack(t)` | `t - d` for TimeWithZone | Same rule as Shift, with signs reversed. |
+
+For example, start at 01:30 in Toronto on March 8, 2025. With `d := calendar.Days(1).Add(calendar.Hours(2))`, `Since` lands at 04:30 the next day. The two elapsed hours cross the spring gap. `Shift` lands at 03:30 by adding both parts to the local clock before resolving the zone. A clock-only duration measures elapsed time in both cases. Subtracting a month after a month-end clamp may lose the original day.
+
+## Describing elapsed time
+
+`calendar.Decompose(3661 * time.Second).String()` returns “1 hour, 1 minute, and 1 second”. The formatter lists parts from largest to smallest and keeps the units you supplied. For example, `Days(7).String()` returns “7 days”, while decomposing 168 hours gives “1 week”. The zero value prints as “0 seconds”.
+
+`d.Approximate()` returns a Go duration and an error if the total exceeds its range. Like Active Support, these conversions use 365.2425 days per year, one twelfth of that per month, and 24 hours per day. They preserve nanoseconds, including negative intervals. Use `Decompose` for summaries such as [queue latency](../job/README.md#queue-administration). A decomposed interval can change length when applied to a date. For a deadline exactly 24 hours away, use `start.Add(24*time.Hour)`.
+
+## ISO 8601 durations
+
+```go
+period, err := calendar.ParseISO8601("P1.5D")
+if err != nil {
+    return err
+}
+end, err := period.Since(start)
+if err != nil {
+    return err
+}
+```
+
+From midnight in Toronto on November 2, 2025, this period ends at noon on November 3. The interval spans 37 elapsed hours. For exactly 36 elapsed hours, use `PT36H`.
+
+The parser accepts an overall sign, negative individual parts, and a decimal point or comma. The last nonzero part can have up to nine fractional digits, plus trailing zeros. Week notation can include clock units but cannot mix with years, months or days. Grail rejects duplicate units. Rails keeps the last occurrence.
+
+Fractional years convert to months. The resulting month displacement rounds down, including negative values. For example, `P-1.5M` moves back two months. Fractional weeks and days advance local clock fields before resolving the zone. Hours, minutes and seconds retain nanosecond precision. Grail stores exact decimal amounts. Ruby's floating-point calculation can fall slightly below a whole nanosecond, so the live comparison rounds Rails timestamps to the nearest nanosecond.
+
+Use `period.ISO8601()` to format a duration or `period.ISO8601Precision(3)` for three digits after the decimal point on a seconds component. Both return a string and an error. Precision ranges from zero to nine and ties round to even. Formatting omits zero parts, writes `PT0S` for zero, combines weeks with other date units as days and uses standard unit order. A fraction before another nonzero part in that order returns an error. Use the JSON representation to preserve the original operation order.
+
+## Job arguments
+
+A duration marshals as an ordered JSON array. PostgreSQL JSONB preserves array order. Each element has a unit and a signed numeric amount. `Elapsed` uses integer nanoseconds. Whole-unit jobs retain their existing encoding. Upgrade workers before submitting fractional amounts to queues with older consumers. The decoder rejects duplicate or unknown units, absent amounts and out-of-range components. Arithmetic and encoding report overflow. Date arithmetic targets years 0000 through 9999. Each clock component must fit in a Go duration.
+
+Pair a duration with [job.ZonedTime](../job/README.md#dates-named-zones-and-ranges) to preserve the named location. [Stockroom](../examples/store/report_test.go) sends five windows through PostgreSQL COPY and counts the products created inside each window. The [live comparison](rails_test.go) checks the same time operations after Active Job and Grail each serialize and deserialize their own arguments. Set `GRAIL_RAILS_ROOT` to a Rails checkout with Ruby and the globalid gem available to run it.

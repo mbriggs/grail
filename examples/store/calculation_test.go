@@ -1,0 +1,54 @@
+package main
+
+import (
+	"math"
+	"testing"
+
+	"grail/arel"
+	inv "grail/examples/store/inventory"
+	"grail/record"
+)
+
+func TestStockCalculations(t *testing.T) {
+	ctx, db := t.Context(), storeDB(t)
+	p := inv.Products
+	var ids int64
+	for _, count := range []int32{math.MaxInt32, math.MaxInt32, 2} {
+		product, err := inv.CreateProduct(ctx, db, p.Name.Set("Tea"), p.InventoryCount.Set(count))
+		check(t, err)
+		ids += product.ID
+	}
+	q := p.Where(p.Name.Eq("Tea")).Order(p.ID.Desc())
+	total, err := record.Pick(ctx, db, arel.Sum(q, p.InventoryCount))
+	check(t, err)
+	if total != 1<<32 {
+		t.Fatal(total)
+	}
+	mean, err := record.Pick(ctx, db, arel.Average(q.Distinct(), p.InventoryCount))
+	check(t, err)
+	if mean == nil {
+		t.Fatal("missing average")
+	}
+	f, err := mean.Float64Value()
+	check(t, err)
+	if !f.Valid || f.Float64 != 1073741824.5 {
+		t.Fatal(f)
+	}
+	for _, tc := range []struct {
+		src  arel.Source[inv.Product]
+		want int64
+	}{{q, ids}, {q.Where(p.ID.In()), 0}, {q.Offset(1), 0}} {
+		n, err := record.Pick(ctx, db, arel.Sum(tc.src, p.ID))
+		check(t, err)
+		v, err := n.Int64Value()
+		check(t, err)
+		if !v.Valid || v.Int64 != tc.want {
+			t.Fatal(v, tc.want)
+		}
+	}
+	low, err := record.Pick(ctx, db, arel.Minimum(arel.Derived(q.Limit(1), "latest"), p.InventoryCount))
+	check(t, err)
+	if low == nil || *low != 2 {
+		t.Fatal(low)
+	}
+}

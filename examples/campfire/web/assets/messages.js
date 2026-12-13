@@ -1,0 +1,341 @@
+const conversation = document.querySelector("#conversation")
+const room = document.querySelector(".compose").action.replace(/\/messages$/, "")
+const query = new URLSearchParams(location.search)
+const latest = !document.querySelector(".anchor") && !["before", "after", "q"].some(key => query.get(key))
+const latestNotice = new Map()
+let revision = 0
+let pending = false
+let running = false
+
+async function read() {
+  const timeline = document.querySelector("#timeline")
+  if (!latest || document.hidden || timeline.dataset.unread !== "true") return
+  if (timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight > 60) return
+  const body = new URLSearchParams({
+    authenticity_token: document.querySelector(".compose [name=authenticity_token]").value,
+    last_id: timeline.dataset.last
+  })
+  const response = await fetch(room + "/read", {method: "POST", body})
+  if (response.status === 204 && document.querySelector("#timeline") === timeline && timeline.dataset.last === body.get("last_id")) {
+    timeline.dataset.unread = "false"
+    document.querySelector('[aria-current] .unread')?.remove()
+  }
+}
+
+async function refresh() {
+  pending = true
+  if (running || document.hidden) return
+  running = true
+  try {
+    while (pending) {
+      pending = false
+      const started = revision
+      const response = await fetch(location.href)
+      if (response.redirected || response.status === 404) return location.replace("/")
+      if (!response.ok) throw Error("Refresh failed")
+      const doc = new DOMParser().parseFromString(await response.text(), "text/html")
+      const timeline = document.querySelector("#timeline")
+      const follow = latest && timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight < 60
+      const offset = timeline.scrollTop
+      document.querySelector("nav").replaceWith(doc.querySelector("nav"))
+      // A sidebar response can race a newer read in a second tab.
+      for (const [id, notice] of latestNotice) {
+        if (notice.revision > started) renderBadge(id, notice.unread)
+      }
+      conversation.replaceChildren(...doc.querySelector("#conversation").childNodes)
+      const updated = document.querySelector("#timeline")
+      updated.scrollTop = follow ? updated.scrollHeight : offset
+      await read()
+    }
+  } catch {
+    setTimeout(refresh, 3000)
+  } finally {
+    running = false
+  }
+}
+
+// The signed channel sends token-free, server-rendered message cards.
+// Only the current tail has a stable insertion point. Search and historical
+// windows need a fresh query, as does a change racing an in-flight snapshot.
+function patchTimeline(html) {
+  if (!latest || running || document.hidden) return false
+  const container = document.createElement("template")
+  container.innerHTML = html
+  const stream = container.content.firstElementChild
+  if (stream?.localName !== "turbo-stream") return false
+  const action = stream.getAttribute("action")
+  const target = stream.getAttribute("target")
+  if (!["append", "replace", "remove"].includes(action)) return false
+
+  const timeline = document.querySelector("#timeline")
+  const following = timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight <= 60
+  const articles = Array.from(timeline.querySelectorAll(":scope > article"))
+  const top = timeline.getBoundingClientRect().top
+  const anchor = following ? null : articles.find(node => node.id !== target && node.getBoundingClientRect().bottom > top)
+  const offset = anchor?.getBoundingClientRect().top
+  const previous = articles.find(node => node.id === target)
+  const viewer = document.querySelector("#typing").dataset.user
+
+  if (action === "remove") {
+    if (!previous) return true
+    if (timeline.querySelector(".older") && previous === articles[0]) return false
+    previous.remove()
+    if (articles.length === 1) {
+      const empty = document.createElement("p")
+      empty.className = "empty"
+      empty.textContent = "There are no messages yet."
+      timeline.append(empty)
+    }
+  } else {
+    const card = stream.querySelector("template")?.content.firstElementChild
+    if (card?.localName !== "article" || !/^message-[0-9]+$/.test(card.id)) return false
+    const id = card.id.slice(8)
+    const mine = card.dataset.creator === viewer
+    if (mine || conversation.dataset.admin === "true") {
+      const edit = document.createElement("a")
+      edit.href = room + "/messages/" + id + "/edit"
+      edit.textContent = "Edit"
+      card.firstElementChild.append(edit)
+    }
+    if (action === "replace") {
+      if (card.id !== target) return false
+      previous?.replaceWith(card)
+    } else {
+      if (target !== "timeline") return false
+      if (articles.some(node => node.id === card.id)) return true
+      // Historical imports and concurrent snapshots can arrive out of order.
+      const last = articles.at(-1)
+      if (last && (BigInt(card.dataset.created) < BigInt(last.dataset.created) ||
+          (card.dataset.created === last.dataset.created && BigInt(id) < BigInt(last.id.slice(8))))) return false
+      timeline.querySelector(".empty")?.remove()
+      timeline.append(card)
+      if (!mine && !following) timeline.dataset.unread = "true"
+      const limit = Number(conversation.dataset.pageSize)
+      if (articles.length >= limit) {
+        const oldest = articles[0]
+        oldest.remove()
+        const link = timeline.querySelector(".older") ?? document.createElement("a")
+        link.className = "older"
+        link.textContent = "Earlier messages"
+        link.href = room + "?before=" + timeline.querySelector("article").id.slice(8)
+        if (!link.isConnected) timeline.prepend(link)
+      }
+    }
+  }
+  timeline.dataset.last = timeline.querySelector("article:last-of-type")?.id.slice(8) ?? "0"
+  if (following) timeline.scrollTop = timeline.scrollHeight
+  else if (anchor?.isConnected) timeline.scrollTop += anchor.getBoundingClientRect().top - offset
+  return true
+}
+
+const timeline = document.querySelector("#timeline")
+if (latest) timeline.scrollTop = timeline.scrollHeight
+else document.querySelector(".anchor")?.scrollIntoView({block:"center"})
+conversation.addEventListener("scrollend", () => read().catch(() => setTimeout(refresh, 3000)), true)
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh() })
+function fallback() {
+  const events = new EventSource(room + "/events")
+  events.onmessage = event => {
+    if (event.data === "revoked") {
+      events.close()
+      location.replace("/")
+    } else refresh()
+  }
+  events.onerror = () => { if (events.readyState === EventSource.CLOSED) refresh() }
+  return events
+}
+
+function notice(id, at, unread) {
+  // Read receipts and message jobs travel on independent streams.
+  const previous = latestNotice.get(id)
+  if (previous && (at < previous.at || (at === previous.at && unread))) return
+  latestNotice.set(id, {at, unread, revision: ++revision})
+  renderBadge(id, unread)
+}
+
+function renderBadge(id, unread) {
+  const link = document.querySelector(`nav a[href="/rooms/${id}"]`)
+  if (!link || link.hasAttribute("aria-current")) return
+  const dot = link.querySelector(".unread")
+  if (!unread) dot?.remove()
+  else if (!dot) {
+    const marker = document.createElement("span")
+    marker.className = "unread"
+    marker.setAttribute("aria-label", "Unread")
+    marker.textContent = "●"
+    link.prepend(marker, " ")
+  }
+}
+
+function connectRoom(events, delay = 1000) {
+  const listeners = new AbortController()
+  const {signal} = listeners
+  const status = document.querySelector("#typing")
+  const channel = channel => JSON.stringify({channel, room_id: status.dataset.room})
+  const updates = conversation.dataset.stream
+    ? JSON.stringify({channel: "RoomMessagesChannel", signed_stream_name: conversation.dataset.stream})
+    : channel("RoomChannel")
+  const reads = JSON.stringify({channel: "ReadRoomsChannel"})
+  const unreads = JSON.stringify({channel: "UnreadRoomsChannel"})
+  const presence = channel("PresenceChannel")
+  const typing = channel("TypingNotificationsChannel")
+  const socket = new WebSocket("/cable", "actioncable-v1-json")
+  const confirmed = new Set()
+  const typists = new Map()
+  let lastFrame = Date.now()
+  let lastStart = 0
+  let following = false
+  let leaving = false
+  let visibilityTimer
+
+  function send(command, identifier, action) {
+    if (socket.readyState !== WebSocket.OPEN) return
+    const data = action && JSON.stringify({action})
+    socket.send(JSON.stringify({command, identifier, data}))
+  }
+
+  function follow() {
+    const timeline = document.querySelector("#timeline")
+    const visible = latest && !document.hidden && timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight <= 60
+    if (visible === following || !confirmed.has(updates)) return
+    following = visible
+    send(visible ? "subscribe" : "unsubscribe", presence)
+    if (!visible) confirmed.delete(presence)
+  }
+
+  function renderTyping() {
+    const names = []
+    for (const [id, {name, until}] of typists) {
+      if (until <= Date.now()) typists.delete(id)
+      else names.push(name)
+    }
+    const text = names.length ? names.sort().join(", ") + (names.length === 1 ? " is typing…" : " are typing…") : ""
+    if (text !== status.textContent) status.textContent = text
+  }
+
+  socket.onmessage = event => {
+    lastFrame = Date.now()
+    const {type, identifier, message, reconnect} = JSON.parse(event.data)
+    if (type === "welcome") {
+      send("subscribe", updates)
+      send("subscribe", reads)
+      send("subscribe", unreads)
+      send("subscribe", typing)
+    } else if (type === "confirm_subscription") {
+      confirmed.add(identifier)
+      if (identifier === updates) {
+        events?.close()
+        events = null
+        delay = 1000
+        follow()
+      }
+    } else if (type === "reject_subscription" || (type === "disconnect" && !reconnect)) {
+      leaving = true
+      location.replace("/")
+    } else if (identifier === reads && message) {
+      notice(message.room_id, message.at, false)
+    } else if (identifier === unreads && message) {
+      notice(message.roomId, message.at, true)
+    } else if (identifier === updates && message) {
+      if (patchTimeline(message)) follow()
+      else refresh().then(follow)
+    } else if (identifier === typing && message?.user && String(message.user.id) !== status.dataset.user) {
+      if (message.action === "start") typists.set(message.user.id, {name: message.user.name, until: Date.now() + 5000})
+      else typists.delete(message.user.id)
+      renderTyping()
+    }
+  }
+
+  const form = document.querySelector(".compose")
+  function stop() {
+    if (lastStart && confirmed.has(typing)) send("message", typing, "stop")
+    lastStart = 0
+  }
+  form.addEventListener("input", event => {
+    if (!confirmed.has(typing) || !event.target.matches("textarea, .editable")) return
+    if (!(event.target.value ?? event.target.textContent).trim()) return stop()
+    if (Date.now() - lastStart < 1000) return
+    send("message", typing, "start")
+    lastStart = Date.now()
+  }, {signal})
+  form.addEventListener("submit", stop, {signal})
+  form.addEventListener("focusout", stop, {signal})
+  conversation.addEventListener("scrollend", follow, {capture: true, signal})
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stop()
+    clearTimeout(visibilityTimer)
+    visibilityTimer = setTimeout(follow, 5000)
+  }, {signal})
+  const renew = setInterval(() => {
+    if (following && confirmed.has(presence)) send("message", presence, "refresh")
+  }, 50000)
+  const heartbeat = setInterval(() => {
+    renderTyping()
+    if (Date.now() - lastFrame > 15000) socket.close()
+  }, 1000)
+  window.addEventListener("pagehide", () => { leaving = true; socket.close() }, {signal})
+  socket.onclose = () => {
+    clearInterval(renew)
+    clearInterval(heartbeat)
+    clearTimeout(visibilityTimer)
+    confirmed.clear()
+    typists.clear()
+    renderTyping()
+    listeners.abort()
+    if (!leaving) {
+      events ??= fallback()
+      setTimeout(() => connectRoom(events, Math.min(delay * 2, 30000)), delay)
+    }
+  }
+}
+
+window.addEventListener("pageshow", event => { if (event.persisted) location.reload() })
+if (conversation.dataset.live !== "true") read()
+else if ("WebSocket" in window) connectRoom()
+else fallback()
+
+// A fast broadcast can beat the POST response. patchTimeline deduplicates
+// by message ID, so the sender can use the same fragment on either path.
+if (latest && conversation.dataset.stream) {
+  const composer = document.querySelector(".compose")
+  const submit = composer.querySelector('button:not([type="button"])')
+  const field = composer.querySelector(".editable")
+  const plain = composer.querySelector("textarea")
+  const upload = composer.querySelector('input[type="file"]')
+  const alert = composer.querySelector('[role="alert"]')
+  composer.addEventListener("submit", async event => {
+    if (event.defaultPrevented) return
+    event.preventDefault()
+    if (submit.disabled) return
+    const rich = field.innerHTML
+    const text = plain.value
+    const file = upload.files[0]
+    submit.disabled = true
+    alert.hidden = true
+    try {
+      const response = await fetch(composer.action, {
+        method: "POST",
+        headers: {Accept: "text/vnd.turbo-stream.html"},
+        body: new FormData(composer)
+      })
+      if (response.redirected || response.status === 404) return location.replace("/")
+      if (!response.ok || !response.headers.get("Content-Type")?.startsWith("text/vnd.turbo-stream.html")) {
+        alert.textContent = response.status === 422 ? await response.text() : "Could not send the message. Check the room before retrying."
+        alert.hidden = false
+        return
+      }
+      const html = await response.text()
+      if (field.innerHTML === rich) field.replaceChildren()
+      if (plain.value === text) plain.value = ""
+      if (upload.files[0] === file) upload.value = ""
+      if (!patchTimeline(html)) await refresh()
+      const timeline = document.querySelector("#timeline")
+      timeline.scrollTop = timeline.scrollHeight
+    } catch {
+      alert.textContent = "Could not confirm delivery. Check the room before retrying."
+      alert.hidden = false
+    } finally {
+      submit.disabled = false
+    }
+  })
+}

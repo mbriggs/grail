@@ -1,0 +1,306 @@
+//go:build unix
+
+package job
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"grail/internal/testdb"
+)
+
+const processQueue Queue[int] = "exec_test"
+
+// The same command runs as parent and child, including application startup.
+func TestExecHelper(t *testing.T) {
+	dir := os.Getenv("GRAIL_EXEC_FIXTURE")
+	if dir == "" {
+		return
+	}
+	db, err := pgxpool.New(t.Context(), os.Getenv("GRAIL_EXEC_DB"))
+	check(t, err)
+	defer db.Close()
+	mode := os.Getenv("GRAIL_EXEC_MODE")
+	marker := func(name string) {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0600); err != nil {
+			panic(err)
+		}
+	}
+	s := ExecSupervisor{Supervisor: Supervisor{Heartbeat: 100 * time.Millisecond, Timeout: 5 * time.Second, RestartDelay: 20 * time.Millisecond, OnError: func(err error) {
+		switch {
+		case errors.Is(err, ErrBootTimeout):
+			marker("boot-timeout")
+		case errors.Is(err, ErrShutdownTimeout):
+			marker("shutdown-timeout")
+		default:
+			marker("exit-error")
+		}
+	}}, BootTimeout: 10 * time.Second, ShutdownTimeout: 4 * time.Second}
+	if mode == "startup" {
+		s.Lifecycle.Start = []ProcessHook{func(ctx context.Context, _ ProcessInfo) error { marker("parent-boot"); <-ctx.Done(); return nil }}
+	}
+	if mode == "timeout" {
+		s.ShutdownTimeout = 200 * time.Millisecond
+	}
+	if mode == "boot" {
+		s.BootTimeout = 1500 * time.Millisecond
+	}
+	worker := Worker{Interval: 10 * time.Millisecond, Queues: []Poll{func(ctx context.Context) (bool, error) {
+		return processQueue.PerformOne(ctx, db, func(ctx context.Context, _ int64, _ int) error {
+			marker("running")
+			switch mode {
+			case "crash":
+				os.Exit(23)
+			case "quit", "timeout":
+				time.Sleep(15 * time.Second)
+			default:
+				for {
+					if _, err := os.Stat(filepath.Join(dir, "release")); err == nil {
+						break
+					}
+					select {
+					case <-ctx.Done():
+						return ctx.Err()
+					case <-time.After(10 * time.Millisecond):
+					}
+				}
+			}
+			marker("finished")
+			return nil
+		})
+	}}}
+	worker.Lifecycle.Start = []ProcessHook{func(ctx context.Context, _ ProcessInfo) error {
+		if _, ok := os.LookupEnv(childEnv); ok {
+			panic("child marker leaked into handler")
+		}
+		marker("worker-boot")
+		if mode == "childstartup" {
+			<-ctx.Done()
+		}
+		if mode == "boot" || mode == "early" {
+			f, err := os.OpenFile(filepath.Join(dir, "first"), os.O_EXCL|os.O_CREATE|os.O_WRONLY, 0600)
+			if err == nil {
+				f.Close()
+				if mode == "early" {
+					os.Exit(23)
+				}
+				time.Sleep(15 * time.Second)
+			}
+		}
+		return nil
+	}}
+	worker.Lifecycle.Stop = []ProcessHook{func(context.Context, ProcessInfo) error { marker("stopping"); return nil }}
+	worker.Lifecycle.Exit = []ProcessHook{func(context.Context, ProcessInfo) error { marker("stopped"); return nil }}
+	children := []Process{worker.Process("delivery")}
+	if mode == "crash" {
+		children = append(children, Dispatcher{}.Process("dispatch"))
+	}
+	ctx := WithObserver(t.Context(), func(_ context.Context, e Event) {
+		if e.Kind == ChildReady && e.ChildPID > 0 && e.ProcessName == "delivery" {
+			marker("admitted")
+		}
+		if e.Kind == ChildExited && e.ChildPID > 0 && e.ProcessName == "delivery" {
+			marker("reaped")
+		}
+	})
+	check(t, s.Run(ctx, db, children...))
+}
+
+type execFixture struct {
+	t   *testing.T
+	db  *pgxpool.Pool
+	dir string
+	cmd *exec.Cmd
+}
+
+func startExec(t *testing.T, mode string) *execFixture {
+	t.Helper()
+	db := testdb.Postgres(t, Migrations())
+	ctx := t.Context()
+	dir := t.TempDir()
+	exe, err := os.Executable()
+	check(t, err)
+	cmd := exec.CommandContext(ctx, exe, "-test.run=^TestExecHelper$", "-test.timeout=40s")
+	// Include the re-executed supervisor and workers in the test profile.
+	if dir := flag.Lookup("test.gocoverdir"); dir != nil && dir.Value.String() != "" {
+		cmd.Args = append(cmd.Args, "-test.gocoverdir="+dir.Value.String())
+	}
+	cmd.Env = append(os.Environ(), "GRAIL_EXEC_FIXTURE="+dir, "GRAIL_EXEC_MODE="+mode, "GRAIL_EXEC_DB="+db.Config().ConnString(), "GORACE=atexit_sleep_ms=0")
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	check(t, cmd.Start())
+	f := &execFixture{t, db, dir, cmd}
+	t.Cleanup(func() {
+		if cmd.ProcessState == nil {
+			os.WriteFile(filepath.Join(dir, "release"), nil, 0600)
+			cmd.Process.Kill()
+			cmd.Wait()
+		}
+	})
+	return f
+}
+
+func (f *execFixture) enqueue() {
+	ctx := f.t.Context()
+	check(f.t, pgx.BeginFunc(ctx, f.db, func(tx pgx.Tx) error { return processQueue.Enqueue(ctx, tx, 1) }))
+	f.wait("running")
+}
+func (f *execFixture) wait(name string) {
+	f.t.Helper()
+	deadline := time.Now().Add(8 * time.Second)
+	for {
+		if _, err := os.Stat(filepath.Join(f.dir, name)); err == nil {
+			return
+		}
+		if time.Now().After(deadline) {
+			f.t.Fatalf("timeout waiting for %s", name)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+func (f *execFixture) signal(sig os.Signal) { f.t.Helper(); check(f.t, f.cmd.Process.Signal(sig)) }
+func (f *execFixture) finish(killed bool) {
+	f.t.Helper()
+	timeout := time.AfterFunc(8*time.Second, func() { f.cmd.Process.Kill() })
+	defer timeout.Stop()
+	err := f.cmd.Wait()
+	if killed {
+		if err == nil {
+			f.t.Fatal("expected supervisor termination")
+		}
+	} else {
+		check(f.t, err)
+	}
+	waitProcesses(f.t, f.db, func(rows []ProcessStatus) bool { return len(rows) == 0 })
+}
+
+func TestExecSupervisor(t *testing.T) {
+	t.Run("restart only crashed worker", func(t *testing.T) {
+		f := startExec(t, "crash")
+		rows := waitProcesses(t, f.db, func(rows []ProcessStatus) bool { return len(rows) == 2 })
+		if rows[0].Name == "dispatch" {
+			rows[0], rows[1] = rows[1], rows[0]
+		}
+		old, sibling := rows[0], rows[1]
+		if old.PID == sibling.PID || old.PID == f.cmd.Process.Pid || old.Supervisor != sibling.Supervisor {
+			t.Fatal(rows)
+		}
+		f.enqueue()
+		f.wait("exit-error")
+		waitProcesses(t, f.db, func(rows []ProcessStatus) bool {
+			return len(rows) == 2 && rows[0].ID == sibling.ID && rows[1].Name == "delivery" && rows[1].PID != old.PID && rows[1].Supervisor == old.Supervisor
+		})
+		f.signal(syscall.SIGTERM)
+		f.finish(false)
+		stats, err := processQueue.Admin().Stats(t.Context(), f.db)
+		check(t, err)
+		if stats.Claimed != 1 {
+			t.Fatal("crash revoked an independent lease", stats)
+		}
+	})
+	for _, mode := range []string{"early", "boot"} {
+		t.Run(mode, func(t *testing.T) {
+			f := startExec(t, mode)
+			f.wait("worker-boot")
+			if mode == "boot" {
+				f.wait("boot-timeout")
+			} else {
+				f.wait("exit-error")
+			}
+			f.enqueue()
+			check(t, os.WriteFile(filepath.Join(f.dir, "release"), nil, 0600))
+			f.wait("finished")
+			f.signal(syscall.SIGTERM)
+			f.finish(false)
+			if mode == "early" {
+				if _, err := os.Stat(filepath.Join(f.dir, "boot-timeout")); !os.IsNotExist(err) {
+					t.Fatal("early exit reported as a boot timeout")
+				}
+			}
+		})
+	}
+	t.Run("termination during supervisor boot", func(t *testing.T) {
+		f := startExec(t, "startup")
+		f.wait("parent-boot")
+		f.signal(syscall.SIGTERM)
+		f.finish(false)
+		if _, err := os.Stat(filepath.Join(f.dir, "worker-boot")); !os.IsNotExist(err) {
+			t.Fatal("worker started during shutdown")
+		}
+	})
+	t.Run("termination during child boot", func(t *testing.T) {
+		f := startExec(t, "childstartup")
+		f.wait("worker-boot")
+		f.signal(syscall.SIGTERM)
+		f.finish(false)
+		f.wait("reaped")
+		if _, err := os.Stat(filepath.Join(f.dir, "admitted")); !os.IsNotExist(err) {
+			t.Fatal("worker admitted during shutdown")
+		}
+	})
+	for _, sig := range []os.Signal{syscall.SIGTERM, os.Interrupt, os.Kill} {
+		t.Run(sig.String(), func(t *testing.T) {
+			f := startExec(t, "drain")
+			f.enqueue()
+			f.wait("admitted")
+			f.signal(sig)
+			f.wait("stopping")
+			if sig == syscall.SIGTERM {
+				f.signal(sig)
+			}
+			check(t, os.WriteFile(filepath.Join(f.dir, "release"), nil, 0600))
+			f.wait("finished")
+			f.wait("stopped")
+			f.finish(sig == os.Kill)
+			stats, err := processQueue.Admin().Stats(t.Context(), f.db)
+			check(t, err)
+			if stats != (Stats{}) {
+				t.Fatal(stats)
+			}
+		})
+	}
+	for _, mode := range []string{"quit", "timeout"} {
+		t.Run(mode, func(t *testing.T) {
+			f := startExec(t, mode)
+			f.enqueue()
+			if mode == "quit" {
+				f.signal(syscall.SIGQUIT)
+			} else {
+				f.signal(syscall.SIGTERM)
+			}
+			f.finish(false)
+			if mode == "timeout" {
+				f.wait("shutdown-timeout")
+			}
+			if _, err := os.Stat(filepath.Join(f.dir, "finished")); !os.IsNotExist(err) {
+				t.Fatal("expected forced termination")
+			}
+		})
+	}
+}
+
+func TestExecSupervisorConfiguration(t *testing.T) {
+	db := new(pgxpool.Pool) // No database access should be needed for invalid commands.
+	p := Worker{Queues: []Poll{func(context.Context) (bool, error) { return false, nil }}}.Process("delivery")
+	for _, s := range []ExecSupervisor{{BootTimeout: -1}, {ShutdownTimeout: -1}} {
+		if err := s.Run(t.Context(), db, p); err == nil {
+			t.Fatal("invalid timeout accepted")
+		}
+	}
+	s := ExecSupervisor{}
+	if err := s.Run(t.Context(), db, p, p); err == nil {
+		t.Fatal("accepted duplicate child")
+	}
+	t.Setenv(childEnv, "other:delivery")
+	if err := s.Run(t.Context(), db, p); err == nil {
+		t.Fatal("accepted invalid child marker")
+	}
+}

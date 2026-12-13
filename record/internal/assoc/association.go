@@ -1,0 +1,329 @@
+// Package assoc assembles typed association graphs independently of row decoding.
+package assoc
+
+import (
+	"context"
+	"fmt"
+	"reflect"
+	"slices"
+
+	"grail/arel"
+	"grail/record/internal/batch"
+	"grail/record/internal/identity"
+)
+
+// Preloader ties each association to the row type it can populate.
+type Preloader[T, D any] interface {
+	load(context.Context, D, []*T) error
+}
+
+// Preload fills associations on existing records in place, in argument order.
+func Preload[T, D any](ctx context.Context, db D, rows []T, associations ...Preloader[T, D]) error {
+	if len(associations) == 0 {
+		return nil
+	}
+	return preload(ctx, db, pointers(rows), associations)
+}
+
+func pointers[T any](rows []T) []*T {
+	refs := make([]*T, len(rows))
+	for i := range rows {
+		refs[i] = &rows[i]
+	}
+	return refs
+}
+
+func preload[T, D any](ctx context.Context, db D, rows []*T, associations []Preloader[T, D]) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	for _, a := range associations {
+		if err := a.load(ctx, db, rows); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Loading travels with an immutable relation. Inverse is set by ForPtr.
+type Loading[T, D any] struct {
+	loaders []Preloader[T, D]
+	inverse func(context.Context, D, []*T, []Preloader[T, D]) error
+}
+
+func (l Loading[T, D]) With(loaders ...Preloader[T, D]) Loading[T, D] {
+	l.loaders = append(slices.Clip(l.loaders), loaders...)
+	return l
+}
+
+func (l Loading[T, D]) Empty() bool { return l.inverse == nil && len(l.loaders) == 0 }
+func (l Loading[T, D]) Populate(ctx context.Context, db D, rows []T) error {
+	if l.inverse != nil {
+		return l.inverse(ctx, db, pointers(rows), l.loaders)
+	}
+	return Preload(ctx, db, rows, l.loaders...)
+}
+
+// Target keeps driver handles, scanning and relation construction at the adapter.
+type Target[R, D, Q any] struct {
+	Schema     *batch.Schema[R]
+	Query      arel.Select[R]
+	Loading    Loading[R, D]
+	Build      func(arel.Select[R], Loading[R, D]) Q
+	Batch      func(context.Context, D, arel.Select[R], string, []string, [][]arel.Argument, func(int, R)) error
+	BindBudget int
+}
+
+// Association describes one directed foreign-key edge. Generated accessors
+// read complete keys and assign either a pointer or a collection.
+type Association[T, R, D, Q any] struct {
+	name       string
+	target     Target[R, D, Q]
+	columns    []string
+	source     string
+	parent     string
+	parentKeys []string
+	key        func(*T) []arel.Argument
+	assign     func(*T, []R)
+	inverse    string
+	attach     func(*R, *T)
+	scoped     bool
+}
+
+func NewAssociation[T, R, D, Q any](name string, target Target[R, D, Q], columns []string, key func(*T) []arel.Argument, assign func(*T, []R)) Association[T, R, D, Q] {
+	return Association[T, R, D, Q]{name: name, target: target, columns: slices.Clone(columns), key: key, assign: assign}
+}
+
+// WithInverse identifies the singular back-reference of a direct foreign key.
+// Generated associations pair the two sides after resolving field names.
+func (a Association[T, R, D, Q]) WithInverse(name string, attach func(*R, *T)) Association[T, R, D, Q] {
+	a.inverse = name
+	a.attach = attach
+	return a
+}
+
+// None clears this edge when preloading, without reusing an inverse or querying.
+func (a Association[T, R, D, Q]) None() Association[T, R, D, Q] {
+	a.scoped = true
+	a.target.Query = a.target.Query.None()
+	return a
+}
+
+func (a Association[T, R, D, Q]) Where(p ...arel.Predicate[R]) Association[T, R, D, Q] {
+	a.scoped = true
+	a.target.Query = a.target.Query.Where(p...)
+	return a
+}
+
+// InOrderOf keeps inverse reuse available for unfiltered preferences.
+func (a Association[T, R, D, Q]) InOrderOf(order arel.ValueOrder[R]) Association[T, R, D, Q] {
+	if order != nil && order.ExcludesAll() {
+		return a.None()
+	}
+	filters, orders := arel.ValueOrderClauses(order)
+	if len(filters) > 0 {
+		a = a.Where(filters...)
+	}
+	return a.Order(orders...)
+}
+
+func (a Association[T, R, D, Q]) Order(o ...arel.Order[R]) Association[T, R, D, Q] {
+	a.target.Query = a.target.Query.Order(o...)
+	return a
+}
+func (a Association[T, R, D, Q]) Preload(nested ...Preloader[R, D]) Association[T, R, D, Q] {
+	a.target.Loading = a.target.Loading.With(nested...)
+	return a
+}
+
+// WithParentKeys records the referenced columns of a reverse association.
+func (a Association[T, R, D, Q]) WithParentKeys(keys []string) Association[T, R, D, Q] {
+	a.parentKeys = slices.Clone(keys)
+	return a
+}
+
+// CountExpr correlates the scoped children to the current owner row.
+func (a Association[T, R, D, Q]) CountExpr() arel.Expr[T, int64] {
+	return arel.AssociationCount[T](a.target.Query, a.source, a.parentKeys, a.columns)
+}
+
+// WithParent resolves reverse keys through the referenced table.
+func (a Association[T, R, D, Q]) WithParent(table string, keys []string) Association[T, R, D, Q] {
+	if len(keys) != len(a.columns) || table == "" {
+		panic("invalid parent key")
+	}
+	a.parent, a.parentKeys = table, slices.Clone(keys)
+	return a
+}
+
+func (a Association[T, R, D, Q]) resolved() Association[T, R, D, Q] {
+	if a.parent != "" {
+		a.target.Query, a.source = a.target.Query.JoinParent(a.parent, a.source, a.parentKeys, a.columns)
+		a.columns = a.parentKeys
+	}
+	return a
+}
+
+// For builds a normal relation scoped to one owner's key.
+func (a Association[T, R, D, Q]) For(owner T) Q {
+	return a.ForPtr(&owner)
+}
+
+// ForPtr preserves the caller's owner address when attaching inverses.
+func (a Association[T, R, D, Q]) ForPtr(owner *T) Q {
+	foreign := a.columns
+	a = a.resolved()
+	q := a.target
+	q.Query = q.Query.WhereAssociationKey(a.source, a.columns, a.key(owner), foreign)
+	if a.attach != nil {
+		q.Loading.inverse = func(ctx context.Context, db D, children []*R, nested []Preloader[R, D]) error {
+			for _, child := range children {
+				a.attach(child, owner)
+			}
+			return a.nested(ctx, db, []*T{owner}, children, nested)
+		}
+	}
+	return q.Build(q.Query, q.Loading)
+}
+
+// Slot zero represents an incomplete reference. Reuse identical input
+// tuples only. The database still decides equality against the target table.
+func (a Association[T, R, D, Q]) ownerKeys(owners []*T) ([][]arel.Argument, []int) {
+	return UniqueKeys(owners, a.key)
+}
+
+// UniqueKeys retains the first occurrence and returns one-based positions.
+// An incomplete key maps to slot zero.
+func UniqueKeys[T any](owners []T, read func(T) []arel.Argument) ([][]arel.Argument, []int) {
+	var keys [][]arel.Argument
+	slots := make([]int, len(owners))
+	single := map[arel.Argument]int{}
+	buckets := map[string][]int{}
+	for i, owner := range owners {
+		key := read(owner)
+		if len(key) == 0 {
+			continue
+		}
+		if len(key) == 1 && reflect.ValueOf(key[0]).Comparable() {
+			if slot := single[key[0]]; slot != 0 {
+				slots[i] = slot
+				continue
+			}
+			single[key[0]] = len(keys) + 1
+		} else {
+			// Formatting only selects candidates. Verify every component before
+			// sharing a slot, even when two tuples have identical printed forms.
+			hash := fmt.Sprint(key)
+			for _, slot := range buckets[hash] {
+				if reflect.DeepEqual(keys[slot-1], key) {
+					slots[i] = slot
+					break
+				}
+			}
+			if slots[i] != 0 {
+				continue
+			}
+			buckets[hash] = append(buckets[hash], len(keys)+1)
+		}
+		keys = append(keys, key)
+		slots[i] = len(keys)
+	}
+	return keys, slots
+}
+
+func (a Association[T, R, D, Q]) load(ctx context.Context, db D, owners []*T) error {
+	if len(a.columns) == 0 {
+		return fmt.Errorf("%s: no target columns", a.name)
+	}
+	a = a.resolved()
+	if a.target.Query.IsNone() {
+		for _, owner := range owners {
+			a.assign(owner, nil)
+		}
+		return nil
+	}
+	batchSize := max(1, a.target.BindBudget/len(a.columns))
+	keys, slots := a.ownerKeys(owners)
+	matches := make([][]R, len(keys)+1)
+	offset := 1
+	for batch := range slices.Chunk(keys, batchSize) {
+		err := a.target.Batch(ctx, db, a.target.Query, a.source, a.columns, batch, func(index int, row R) {
+			slot := offset + index
+			matches[slot] = append(matches[slot], row)
+		})
+		if err != nil {
+			return fmt.Errorf("%s: %w", a.name, err)
+		}
+		offset += len(batch)
+	}
+	// Build pointers only after all appends. Nested inverses must point into
+	// the final slices, including when the parent itself was preloaded.
+	var children []*R
+	var parents []*T
+	visited := make([]bool, len(matches))
+	for i, slot := range slots {
+		if visited[slot] || len(matches[slot]) == 0 {
+			continue
+		}
+		visited[slot] = true
+		if len(a.target.Loading.loaders) > 0 {
+			parents = append(parents, owners[i])
+		}
+		for j := range matches[slot] {
+			child := &matches[slot][j]
+			if a.attach != nil {
+				a.attach(child, owners[i])
+			}
+			if len(a.target.Loading.loaders) > 0 {
+				children = append(children, child)
+			}
+		}
+	}
+	if err := a.nested(ctx, db, parents, children, a.target.Loading.loaders); err != nil {
+		return err
+	}
+	for i, owner := range owners {
+		a.assign(owner, matches[slots[i]])
+	}
+	return nil
+}
+
+// Back references have a different target relation type. Only an unfiltered
+// direct edge can reuse the already loaded owner.
+func (a Association[T, R, D, Q]) backref(name string) ([]Preloader[R, D], bool) {
+	return a.target.Loading.loaders, !a.scoped && a.name == name
+}
+
+func (a Association[T, R, D, Q]) nested(ctx context.Context, db D, parents []*T, children []*R, loaders []Preloader[R, D]) error {
+	for _, nested := range loaders {
+		if len(children) == 0 {
+			break
+		}
+		if back, ok := nested.(interface {
+			backref(string) ([]Preloader[T, D], bool)
+		}); ok && a.attach != nil {
+			if more, reuse := back.backref(a.inverse); reuse {
+				if err := preload(ctx, db, parents, more); err != nil {
+					return fmt.Errorf("%s: %w", a.name, err)
+				}
+				continue
+			}
+		}
+		err := nested.load(ctx, db, children)
+		if err != nil {
+			return fmt.Errorf("%s: %w", a.name, err)
+		}
+	}
+	return nil
+}
+
+func (a Association[T, R, D, Q]) Excluding(rows ...R) Association[T, R, D, Q] {
+	if len(rows) == 0 {
+		return a
+	}
+	return a.Where(identity.Rows(a.target.Schema, rows))
+}
+
+func (a Association[T, R, D, Q]) ExcludingQuery(src arel.Source[R]) Association[T, R, D, Q] {
+	return a.Where(identity.Query(a.target.Schema, src))
+}

@@ -1,0 +1,115 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"grail/examples/store/inventory"
+	"grail/examples/store/web"
+	"grail/job"
+	"grail/mailbox"
+	"grail/record"
+	"grail/signed"
+	platform "grail/web"
+)
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run(args []string) error {
+	raw := os.Getenv("DATABASE_URL")
+	if raw == "" {
+		return errors.New("Set DATABASE_URL to the store database and run db:prepare first.")
+	}
+	db, err := pgxpool.New(context.Background(), raw)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	if len(args) > 0 {
+		ctx := job.WithObserver(context.Background(), job.LogEvents(nil))
+		switch args[0] {
+		case "work", "worker", "workers":
+			delivery := []job.Poll{
+				func(ctx context.Context) (bool, error) { return inventory.DeliverRestock(ctx, db) },
+				inventory.RestockCallbacks(db),
+				func(ctx context.Context) (bool, error) { return inventory.DeliverRestockFailure(ctx, db) },
+			}
+			maintenance := []job.Poll{job.BatchMaintenance(db), job.ConcurrencyMaintenance(db)}
+			if args[0] == "workers" {
+				return (job.ExecSupervisor{}).Run(ctx, db,
+					job.Worker{Queues: delivery}.Process("delivery"),
+					job.Worker{Queues: maintenance}.Process("maintenance"))
+			}
+			worker := job.Worker{Queues: append(delivery, maintenance...)}
+			if args[0] == "work" {
+				return worker.Drain(ctx)
+			}
+			ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+			defer stop()
+			return (job.Supervisor{}).Run(ctx, db, worker.Process("store"))
+		case "mailbox":
+			messages, err := mailbox.All(ctx, db)
+			if err != nil {
+				return err
+			}
+			for _, m := range messages {
+				fmt.Printf("To: %s\nSubject: %s\n%s\n\n", m.Recipient, m.Subject, m.Body)
+			}
+			return nil
+		default:
+			return errors.New("usage: store [work|worker|workers|mailbox]")
+		}
+	}
+	addr := os.Getenv("STORE_ADDR")
+	if addr == "" {
+		addr = os.Getenv("GRAIL_ADDR")
+	}
+	if addr == "" {
+		addr = "127.0.0.1:3000"
+	}
+	routes, err := storeRoutes(db, os.Getenv("STORE_SECRET_KEY_BASE"), os.Getenv("STORE_FALLBACK_SECRET_KEY_BASE"))
+	if err != nil {
+		return err
+	}
+	handler, err := platform.TrustProxies(routes, os.Getenv("GRAIL_TRUSTED_PROXIES"))
+	if err != nil {
+		return err
+	}
+	server := http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return platform.Serve(ctx, &server)
+}
+
+func storeRoutes(db record.Database, current, fallback string) (http.Handler, error) {
+	if current == "" {
+		if fallback != "" {
+			return nil, errors.New("STORE_FALLBACK_SECRET_KEY_BASE requires STORE_SECRET_KEY_BASE")
+		}
+		return web.Routes(db), nil
+	}
+	var keys [][]byte
+	for _, secret := range []string{fallback, current} {
+		if secret == "" {
+			continue
+		}
+		key, err := signed.DeriveKey([]byte(secret), "store encrypted notices")
+		if err != nil {
+			return nil, err
+		}
+		keys = append(keys, key)
+	}
+	return web.RoutesWithKeys(db, keys...)
+}

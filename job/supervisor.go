@@ -1,0 +1,330 @@
+package job
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"os"
+	"runtime/debug"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"grail/record"
+)
+
+// ErrRegistrationLost marks an expired heartbeat or a missing registration.
+var ErrRegistrationLost = errors.New("job: process registration expired or removed")
+
+// Process describes an independently restartable service. Service-specific
+// configuration is captured once, and a fresh run starts on every replacement.
+type Process struct {
+	name, kind  string
+	concurrency int
+	validate    func() error
+	serve       func(context.Context, *pgxpool.Pool) error
+	scheduler   *Scheduler // Static tasks are synchronized with group registration.
+	dispatcher  *DispatcherStatus
+}
+
+func (w Worker) Process(name string) Process {
+	return Process{name: name, kind: "worker", concurrency: max(1, w.Concurrency), validate: w.validate,
+		serve: func(ctx context.Context, _ *pgxpool.Pool) error { return w.Run(ctx) }}
+}
+
+func (s Scheduler) Process(name string) Process {
+	config := s
+	s.Static = nil
+	return Process{name: name, kind: "scheduler", concurrency: max(1, s.Concurrency), scheduler: &config,
+		validate: func() error { _, err := s.validate(); return err },
+		serve:    func(ctx context.Context, db *pgxpool.Pool) error { return s.Run(ctx, db) }}
+}
+
+// Supervisor runs processes in goroutines. OnError may run concurrently.
+type Supervisor struct {
+	Heartbeat    time.Duration
+	Timeout      time.Duration
+	RestartDelay time.Duration
+	OnError      func(error)
+	Lifecycle    Lifecycle
+}
+
+type ProcessStatus struct {
+	ID                                int64
+	Supervisor, Name, Kind, Hostname  string
+	PID, Concurrency, Active          int
+	StartedAt, HeartbeatAt, ExpiresAt time.Time
+	Expired                           bool
+	Dispatcher                        *DispatcherStatus `json:",omitempty"`
+}
+
+// Processes returns a database-time snapshot. Active counts attempts in progress
+// at the last heartbeat. Expired registrations remain visible until pruned.
+func Processes(ctx context.Context, db record.DB) ([]ProcessStatus, error) {
+	rows, err := db.Query(ctx, `SELECT id,supervisor,name,kind,hostname,pid,concurrency,active,
+ started_at,heartbeat_at,expires_at,expires_at<=statement_timestamp(),to_jsonb(p)->'dispatcher' FROM grail_jobs.processes p ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[ProcessStatus])
+}
+
+// PruneProcesses removes one page of stale registrations. Claims are fenced
+// separately by their own tokens and deadlines.
+func PruneProcesses(ctx context.Context, db record.Execer, size int) (int64, error) {
+	if size <= 0 {
+		return 0, errors.New("job: expected a positive prune size")
+	}
+	tag, err := db.Exec(ctx, `DELETE FROM grail_jobs.processes WHERE id IN (
+ SELECT id FROM grail_jobs.processes WHERE expires_at<=statement_timestamp()
+ ORDER BY expires_at,id LIMIT $1 FOR UPDATE SKIP LOCKED)`, size)
+	n := tag.RowsAffected()
+	observer(ctx).emit(ctx, Event{Kind: ProcessesPruned, Affected: n, Err: err})
+	return n, err
+}
+
+type registration struct {
+	name   string
+	id     int64
+	last   time.Time
+	active atomic.Int32
+	ready  func() // Set only in a supervised OS child.
+}
+type registrationKey struct{}
+
+func (s Supervisor) register(ctx context.Context, db queryRow, p Process, group, host string) (*registration, error) {
+	r := &registration{name: p.name, last: time.Now()}
+	// Worker-only installations can migrate independently of dispatcher rollout.
+	const insert = `INSERT INTO grail_jobs.processes(supervisor,name,kind,hostname,pid,concurrency,expires_at`
+	const values = `) VALUES($1,$2,$3,$4,$5,$6,statement_timestamp()+$7::interval`
+	args := []any{group, p.name, p.kind, host, os.Getpid(), p.concurrency, s.Timeout}
+	query := insert + values + ") RETURNING id"
+	if p.dispatcher != nil {
+		query = insert + ",dispatcher" + values + ",$8) RETURNING id"
+		args = append(args, p.dispatcher)
+	}
+	err := db.QueryRow(ctx, query, args...).Scan(&r.id)
+	return r, err
+}
+
+func (s *Supervisor) configure(db *pgxpool.Pool, children []Process) (*Scheduler, error) {
+	if s.Heartbeat == 0 {
+		s.Heartbeat = time.Minute
+	}
+	if s.Timeout == 0 {
+		s.Timeout = 5 * time.Minute
+	}
+	if s.RestartDelay == 0 {
+		s.RestartDelay = time.Second
+	}
+	if db == nil || len(children) == 0 || s.Heartbeat < time.Millisecond || s.Timeout <= s.Heartbeat || s.RestartDelay < 0 {
+		return nil, errors.New("job: invalid supervisor configuration")
+	}
+	s.OnError = errorHandler("supervisor", s.OnError)
+	names := map[string]bool{}
+	var scheduler *Scheduler
+	for _, p := range children {
+		if strings.TrimSpace(p.name) == "" || strings.ContainsRune(p.name, 0) || names[p.name] {
+			return nil, fmt.Errorf("job: missing or duplicate process name %q", p.name)
+		}
+		names[p.name] = true
+		if err := p.validate(); err != nil {
+			return nil, err
+		}
+		if p.scheduler != nil {
+			if scheduler != nil {
+				return nil, errors.New("job: expected at most one scheduler")
+			}
+			scheduler = p.scheduler
+		}
+	}
+	return scheduler, nil
+}
+
+// Run validates and registers the entire group before launching any child.
+// Cancellation stops new work and waits for all children to drain.
+func (s Supervisor) Run(ctx context.Context, db *pgxpool.Pool, children ...Process) error {
+	scheduler, err := s.configure(db, children)
+	if err != nil {
+		return err
+	}
+	host, err := os.Hostname()
+	if err != nil {
+		return err
+	}
+	group := rand.Text()
+	registrations := make([]*registration, len(children))
+	startup := operationContext(ctx)
+	err = pgx.BeginFunc(startup, db, func(tx pgx.Tx) error {
+		if scheduler != nil {
+			if err := scheduler.Sync(startup, tx); err != nil {
+				return err
+			}
+		}
+		for i, p := range children {
+			r, err := s.register(startup, tx, p, group, host)
+			if err != nil {
+				return err
+			}
+			registrations[i] = r
+		}
+		return nil
+	})
+	if err != nil {
+		threadError(startup, "startup", Event{Err: err})
+		return err
+	}
+	life := s.Lifecycle.start(ctx, ProcessInfo{Kind: "supervisor", Concurrency: len(children)}, s.OnError)
+	defer life.exit(ctx)
+	var wg sync.WaitGroup
+	for i, p := range children {
+		wg.Go(func() { s.supervise(ctx, db, p, group, host, registrations[i]) })
+	}
+	s.maintain(ctx, db)
+	life.stop(ctx)
+	wg.Wait()
+	return nil
+}
+
+func (s Supervisor) maintain(ctx context.Context, db *pgxpool.Pool) {
+	ticker := time.NewTicker(s.Timeout)
+	defer ticker.Stop()
+	for ctx.Err() == nil {
+		prune, cancel := context.WithTimeout(ctx, min(s.Heartbeat, 5*time.Second))
+		n, err := PruneProcesses(prune, db, 50)
+		cancel()
+		if err != nil && ctx.Err() == nil {
+			threadError(operationContext(ctx), "prune", Event{Err: err})
+			s.OnError(err)
+		}
+		if err == nil && n == 50 {
+			continue
+		}
+		select {
+		case <-ctx.Done():
+		case <-ticker.C:
+		}
+	}
+}
+
+func (s Supervisor) supervise(ctx context.Context, db *pgxpool.Pool, p Process, group, host string, r *registration) {
+	for {
+		if r != nil {
+			err := s.runOnce(ctx, db, p, r)
+			if err != nil && ctx.Err() == nil {
+				s.OnError(err)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(s.RestartDelay):
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		register, cancel := context.WithTimeout(ctx, min(s.Timeout, 5*time.Second))
+		next, err := s.register(register, db, p, group, host)
+		cancel()
+		if err != nil && ctx.Err() == nil {
+			threadError(operationContext(processContext(ctx, p, nil)), "register", Event{ProcessName: p.name, Err: err})
+			s.OnError(err)
+		}
+		r = nil
+		if err == nil {
+			r = next
+		}
+	}
+}
+
+func (s Supervisor) runOnce(ctx context.Context, db *pgxpool.Pool, p Process, r *registration) error {
+	ctx = processContext(ctx, p, r)
+	child, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	// Continue heartbeats during a graceful drain. Never start a replacement
+	// until the old worker and its heartbeat have both returned.
+	monitor, done := context.WithCancel(context.WithoutCancel(ctx))
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		if err := s.monitor(monitor, db, r); err != nil {
+			stop(err)
+		}
+	}()
+	observer(ctx).emit(ctx, Event{Kind: ProcessRegistered, ProcessID: r.id, ProcessName: p.name})
+	err := p.run(child, db)
+	done()
+	<-stopped
+	if cause := context.Cause(child); errors.Is(cause, ErrRegistrationLost) {
+		err = cause
+		threadError(operationContext(ctx), "heartbeat", Event{ProcessName: p.name, Err: err})
+	}
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), min(5*time.Second, s.Timeout))
+	defer cancel()
+	_, removeErr := db.Exec(cleanup, "DELETE FROM grail_jobs.processes WHERE id=$1", r.id)
+	if removeErr != nil {
+		threadError(operationContext(context.WithoutCancel(ctx)), "deregister", Event{ProcessName: p.name, Err: removeErr})
+		s.OnError(removeErr)
+	}
+	if ctx.Err() != nil && errors.Is(err, context.Canceled) {
+		err = nil
+	}
+	observer(ctx).emit(ctx, Event{Kind: ProcessStopped, ProcessID: r.id, ProcessName: p.name, Err: errors.Join(err, removeErr)})
+	return err
+}
+
+func (p Process) run(ctx context.Context, db *pgxpool.Pool) (err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			err = fmt.Errorf("job process panic: %v\n%s", v, debug.Stack())
+			threadError(operationContext(ctx), "process", Event{ProcessName: p.name, Err: err})
+		}
+	}()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return p.serve(ctx, db)
+}
+
+func (s Supervisor) monitor(ctx context.Context, db *pgxpool.Pool, r *registration) error {
+	ticker := time.NewTicker(s.Heartbeat)
+	defer ticker.Stop()
+	for {
+		deadline := r.last.Add(s.Timeout)
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(time.Until(deadline)):
+			return ErrRegistrationLost
+		case <-ticker.C:
+		}
+		started := time.Now()
+		if !started.Before(deadline) {
+			return ErrRegistrationLost
+		}
+		beat, cancel := context.WithTimeout(ctx, min(s.Heartbeat, time.Until(deadline)))
+		tag, err := db.Exec(beat, `UPDATE grail_jobs.processes SET heartbeat_at=statement_timestamp(),
+ expires_at=statement_timestamp()+$2::interval,active=$3
+ WHERE id=$1 AND expires_at>clock_timestamp()`, r.id, s.Timeout, r.active.Load())
+		cancel()
+		if ctx.Err() != nil {
+			return nil
+		}
+		if err == nil && tag.RowsAffected() == 0 {
+			return ErrRegistrationLost
+		}
+		if err != nil {
+			if !time.Now().Before(deadline) {
+				return errors.Join(ErrRegistrationLost, err)
+			}
+			threadError(operationContext(ctx), "heartbeat", Event{Err: err})
+			s.OnError(err)
+			continue
+		}
+		r.last = started
+	}
+}

@@ -1,0 +1,192 @@
+package sqlite_test
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"grail/record"
+	"grail/record/sqlite"
+	_ "modernc.org/sqlite"
+)
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func open(t *testing.T) *sql.DB {
+	t.Helper()
+	db, err := sql.Open("sqlite", ":memory:")
+	must(t, err)
+	t.Cleanup(func() { db.Close() })
+	db.SetMaxOpenConns(1)
+	_, err = db.Exec("CREATE TABLE items(id INTEGER PRIMARY KEY)")
+	must(t, err)
+	return db
+}
+
+func TestSavepointCallbacks(t *testing.T) {
+	db := open(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	var calls []string
+	add := func(s string) func() { return func() { calls = append(calls, s) } }
+	must(t, sqlite.AfterCommit(db, add("immediate")))
+	must(t, sqlite.AfterRollback(db, add("never")))
+	var root, closed *sqlite.Tx
+	abort := errors.New("abort")
+	got, err := sqlite.TransactionTx(ctx, db, &sql.TxOptions{}, func(tx *sqlite.Tx) (int, error) {
+		root = tx
+		must(t, sqlite.AfterRollback(tx, add("never")))
+		must(t, sqlite.AfterCommit(tx, add("outer")))
+		_, err := tx.ExecContext(ctx, "INSERT INTO items VALUES(1)")
+		must(t, err)
+		val, err := sqlite.Savepoint(ctx, tx, func(sp *sqlite.Tx) (int, error) {
+			closed = sp
+			_, err := sp.ExecContext(ctx, "INSERT INTO items VALUES(2)")
+			must(t, err)
+			must(t, sqlite.AfterCommit(sp, add("never")))
+			must(t, sqlite.AfterRollback(sp, add("undone")))
+			return 1, abort
+		})
+		if val != 0 || !errors.Is(err, abort) {
+			t.Fatal(val, err)
+		}
+		if _, err := closed.ExecContext(ctx, "DELETE FROM items"); !errors.Is(err, sql.ErrTxDone) {
+			t.Fatal(err)
+		}
+		if err := closed.QueryRowContext(ctx, "DELETE FROM items RETURNING id").Scan(&val); err == nil {
+			t.Fatal("closed savepoint wrote through parent")
+		}
+		_, err = sqlite.Savepoint(ctx, tx, func(sp *sqlite.Tx) (int, error) {
+			_, err := sp.ExecContext(ctx, "INSERT INTO items VALUES(3)")
+			must(t, err)
+			must(t, sqlite.AfterCommit(sp, add("inner")))
+			return sqlite.Savepoint(ctx, sp, func(child *sqlite.Tx) (int, error) {
+				return 1, sqlite.AfterCommit(child, add("deep"))
+			})
+		})
+		must(t, err)
+		if !slices.Equal(calls, []string{"immediate", "undone"}) {
+			t.Fatal(calls)
+		}
+		return 9, sqlite.AfterCommit(tx, func() {
+			var sum int
+			must(t, db.QueryRowContext(ctx, "SELECT sum(id) FROM items").Scan(&sum))
+			if sum != 4 {
+				t.Fatal(sum)
+			}
+			calls = append(calls, "read")
+		})
+	})
+	must(t, err)
+	if got != 9 || !slices.Equal(calls, []string{"immediate", "undone", "outer", "inner", "deep", "read"}) {
+		t.Fatal(got, calls)
+	}
+	for _, tx := range []*sqlite.Tx{root, closed} {
+		if !errors.Is(sqlite.AfterCommit(tx, add("never")), sql.ErrTxDone) || !errors.Is(sqlite.AfterRollback(tx, add("never")), sql.ErrTxDone) {
+			t.Fatal("registered on closed handle")
+		}
+	}
+	native, err := db.BeginTx(ctx, nil)
+	must(t, err)
+	defer native.Rollback()
+	if !errors.Is(sqlite.AfterCommit(native, add("never")), record.ErrUnmanagedTransaction) {
+		t.Fatal("unmanaged transaction")
+	}
+}
+
+func TestRollback(t *testing.T) {
+	for _, mode := range []string{"error", "panic", "cancel"} {
+		t.Run(mode, func(t *testing.T) {
+			db := open(t)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			var calls []string
+			defer func() {
+				p := recover()
+				if mode == "panic" && p != "abort" || mode != "panic" && p != nil || !slices.Equal(calls, []string{"parent", "child"}) {
+					t.Fatal(p, calls)
+				}
+				var count int
+				must(t, db.QueryRow("SELECT count(*) FROM items").Scan(&count))
+				if count != 0 {
+					t.Fatal(count)
+				}
+			}()
+			got, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
+				must(t, sqlite.AfterRollback(tx, func() { calls = append(calls, "parent") }))
+				_, err := sqlite.Savepoint(ctx, tx, func(sp *sqlite.Tx) (int, error) {
+					_, err := sp.ExecContext(ctx, "INSERT INTO items VALUES(1)")
+					must(t, err)
+					must(t, sqlite.AfterCommit(sp, func() { t.Error("false commit") }))
+					return 1, sqlite.AfterRollback(sp, func() { calls = append(calls, "child") })
+				})
+				must(t, err)
+				switch mode {
+				case "panic":
+					panic("abort")
+				case "cancel":
+					cancel()
+					return 1, nil
+				default:
+					return 1, errors.New("abort")
+				}
+			})
+			if got != 0 || err == nil {
+				t.Fatal(got, err)
+			}
+		})
+	}
+}
+
+func TestCommitPanic(t *testing.T) {
+	db := open(t)
+	ctx := t.Context()
+	defer func() {
+		if p := recover(); p != "committed" {
+			t.Fatal(p)
+		}
+		var id int
+		must(t, db.QueryRow("SELECT id FROM items").Scan(&id))
+		if id != 1 {
+			t.Fatal(id)
+		}
+	}()
+	_, _ = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
+		_, err := tx.ExecContext(ctx, "INSERT INTO items VALUES(1)")
+		must(t, err)
+		must(t, sqlite.AfterRollback(tx, func() { t.Error("rolled back after commit") }))
+		must(t, sqlite.AfterCommit(tx, func() { panic("committed") }))
+		return 1, sqlite.AfterCommit(tx, func() { t.Error("ran past panic") })
+	})
+}
+
+func TestDeferredConstraint(t *testing.T) {
+	db := open(t)
+	ctx := t.Context()
+	_, err := db.Exec(`PRAGMA foreign_keys=ON;
+ CREATE TABLE children(parent_id INTEGER REFERENCES items(id) DEFERRABLE INITIALLY DEFERRED)`)
+	must(t, err)
+	rolled := 0
+	result, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
+		must(t, sqlite.AfterRollback(tx, func() { rolled++ }))
+		_, err := tx.ExecContext(ctx, "INSERT INTO children VALUES(999)")
+		must(t, err)
+		return 1, sqlite.AfterCommit(tx, func() { t.Error("announced a rejected commit") })
+	})
+	if err == nil || result != 0 {
+		t.Fatal(result, err)
+	}
+	var count int
+	must(t, db.QueryRow("SELECT count(*) FROM children").Scan(&count))
+	if count != 0 || rolled != 1 {
+		t.Fatal(count, rolled)
+	}
+}

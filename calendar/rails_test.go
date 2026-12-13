@@ -1,0 +1,175 @@
+package calendar
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func railsResults(t *testing.T, input []byte, script string) []byte {
+	t.Helper()
+	root := os.Getenv("GRAIL_RAILS_ROOT")
+	if root == "" {
+		t.Skip("set GRAIL_RAILS_ROOT for the live Active Job comparison")
+	}
+	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activejob/lib"), "-e", `
+require "active_job"
+require "active_job/arguments"
+require "globalid"
+require "active_support/time"
+require "json"
+`+script)
+	cmd.Stdin = bytes.NewReader(input)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatal(err, string(output))
+	}
+	return output
+}
+
+// Compare both Duration#since and TimeWithZone#+ after the corresponding
+// job argument has crossed a JSON boundary on each side.
+func TestRailsDurations(t *testing.T) {
+	type example struct {
+		Zone     string
+		Start    string
+		Duration Duration
+	}
+	var cases []example
+	for _, start := range [][2]string{
+		{"UTC", "2024-01-31T14:05:00.123456789Z"},
+		{"UTC", "2024-02-29T00:00:00Z"},
+		{"America/Toronto", "2025-03-08T01:30:00-05:00"},
+		{"America/Toronto", "2025-03-08T02:30:00-05:00"},
+		{"America/Toronto", "2025-03-10T02:30:00-04:00"},
+		{"America/Toronto", "2025-11-01T01:30:00-04:00"},
+		{"America/Toronto", "2025-11-03T01:30:00-05:00"},
+		{"America/Toronto", "2025-11-02T01:30:00-04:00"},
+		{"Australia/Lord_Howe", "2025-10-04T02:15:00+10:30"},
+		{"Pacific/Apia", "2011-12-29T10:00:00-10:00"},
+		{"Europe/Berlin", "2025-10-27T02:30:00+01:00"},
+	} {
+		for _, d := range []Duration{
+			{}, Years(1), Years(-1).Add(Months(1)), Months(1), Months(-1), Months(1).Add(Days(1)), Days(1).Add(Months(1)), Months(1).Add(Days(1)).Add(Months(1)), Weeks(1), Days(1), Days(-1), Days(1).Add(Hours(2)), Hours(2).Add(Days(1)), Days(1).Add(Hours(-24)), Hours(24), Minutes(-90), Elapsed(2 * time.Second), Weeks(1).Add(Days(-6)).Add(Minutes(37)),
+		} {
+			cases = append(cases, example{start[0], start[1], d})
+		}
+	}
+	input, err := json.Marshal(cases)
+	if err != nil {
+		t.Fatal(err)
+	}
+	output := railsResults(t, input, `
+results = JSON.parse(STDIN.read).map do |item|
+  t = Time.iso8601(item.fetch("Start")).in_time_zone(item.fetch("Zone"))
+  parts = item.fetch("Duration").map do |p|
+    n = p.fetch("amount")
+    case p.fetch("unit")
+    when "years" then n.years
+    when "months" then n.months
+    when "weeks" then n.weeks
+    when "days" then n.days
+    when "hours" then n.hours
+    when "minutes" then n.minutes
+    when "nanoseconds" then n.fdiv(1_000_000_000).seconds
+    else raise "unexpected duration part"
+    end
+  end
+  args = ActiveJob::Arguments.serialize([parts.reduce(:+) || 0.seconds])
+  d = ActiveJob::Arguments.deserialize(JSON.parse(JSON.generate(args))).first
+  [d.since(t), d.ago(t), t + d, t - d].map { |result| result.iso8601(9) }
+end
+puts JSON.generate(results)
+`)
+	var want [][4]string
+	if err := json.Unmarshal(output, &want); err != nil || len(want) != len(cases) {
+		t.Fatal(err, len(want))
+	}
+	var restored []example
+	if err := json.Unmarshal(input, &restored); err != nil {
+		t.Fatal(err)
+	}
+	for i, c := range restored {
+		at := instant(t, c.Zone, c.Start)
+		d := c.Duration
+		for j, fn := range []func(time.Time) (time.Time, error){d.Since, d.Ago, d.Shift, d.ShiftBack} {
+			got, err := fn(at)
+			if err != nil || got.Format("2006-01-02T15:04:05.000000000Z07:00") != want[i][j] {
+				t.Errorf("%s %s %v %s = %v (%v) want %s", c.Zone, c.Start, d.parts, []string{"since", "ago", "+", "-"}[j], got, err, want[i][j])
+			}
+		}
+	}
+}
+
+func TestRailsISO8601(t *testing.T) {
+	inputs := []string{
+		"P0.5Y", "P0,5Y", "P1Y0.5M", "P-0.55Y", "P-1.5M", "P1Y2M3DT4H5M6.125S", "P1.5W", "P-0.5W", "P1.5D", "P1W", "P1DT0,5H", "PT-0.5M", "PT0.00001H", "PT0.00005S", "PT0S", "-P1Y-2M3DT-4H5M-6S", "P1.5DT0S",
+		"P", "PT", "P2DT", "P1Y2W", "P1.5MT0.5H", "P-0.5W2D", "P0.5DT1H", "P1.5Y1D", "P0.5MT1S", "P1S",
+	}
+	data, err := json.Marshal(inputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	output := railsResults(t, data, `
+results = JSON.parse(STDIN.read).map do |text|
+  begin
+    value = ActiveSupport::Duration.parse(text)
+  rescue ActiveSupport::Duration::ISO8601Parser::ParsingError
+    next nil
+  end
+  args = ActiveJob::Arguments.serialize([value])
+  d = ActiveJob::Arguments.deserialize(JSON.parse(JSON.generate(args))).first
+  starts = ["2025-03-08T01:30:00-05:00", "2025-11-01T13:00:00-04:00", "2024-01-31T12:00:00-05:00"]
+  times = starts.map do |s|
+    t=Time.iso8601(s).in_time_zone("America/Toronto")
+    # Duration.parse uses Float. Round its sub-nanosecond residue before
+    # iso8601 truncates the result (e.g. subtracting 0.00001 hours).
+    [d.since(t), d.ago(t), t+d, t-d].map { |r| r.round(9).iso8601(9) }
+  end
+  [d.iso8601, *times.flatten]
+end
+puts JSON.generate(results)
+`)
+	var want [][]string
+	if err := json.Unmarshal(output, &want); err != nil || len(want) != len(inputs) {
+		t.Fatal(err, string(output))
+	}
+	for i, s := range inputs {
+		d, err := ParseISO8601(s)
+		if want[i] == nil {
+			if err == nil {
+				t.Errorf("accepted %s", s)
+			}
+			continue
+		}
+		if err != nil || len(want[i]) != 13 {
+			t.Fatal(s, err, want[i])
+		}
+		data, err := json.Marshal(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var value Duration
+		if err := json.Unmarshal(data, &value); err != nil {
+			t.Fatal(err)
+		}
+		iso, err := value.ISO8601()
+		if err != nil || iso != want[i][0] {
+			t.Errorf("%s formatted %s, want %s (%v)", s, iso, want[i][0], err)
+		}
+		for j, stamp := range []string{"2025-03-08T01:30:00-05:00", "2025-11-01T13:00:00-04:00", "2024-01-31T12:00:00-05:00"} {
+			start := instant(t, "America/Toronto", stamp)
+			for k, fn := range []func(time.Time) (time.Time, error){value.Since, value.Ago, value.Shift, value.ShiftBack} {
+				got, err := fn(start)
+				expected := want[i][1+j*4+k]
+				if err != nil || got.Format("2006-01-02T15:04:05.000000000Z07:00") != expected {
+					t.Errorf("%s %s %d got %v, want %s (%v)", stamp, s, k, got, expected, err)
+				}
+			}
+		}
+	}
+}

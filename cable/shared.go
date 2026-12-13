@@ -1,0 +1,258 @@
+package cable
+
+import (
+	"context"
+	"sync"
+	"time"
+)
+
+// Listener shares polling across concurrent Next calls. A listener owns
+// no database connections. Use a pool that sees commits from other sessions.
+type Listener struct {
+	stream  Stream
+	hub     *Hub
+	mu      sync.Mutex
+	waiting map[cursor]*poll
+	ready   map[*poll]struct{}
+	wake    chan struct{}
+	running bool
+	db      batchReader
+}
+
+type cursor struct {
+	topic string
+	after int64
+}
+
+type readResult struct {
+	messages []Message
+	err      error
+}
+
+type poll struct {
+	cursor
+	done    chan struct{}
+	stop    func()
+	readers int
+	batch   *readBatch
+	result  readResult
+}
+
+type readBatch struct {
+	active int
+	cancel context.CancelFunc
+}
+
+// Shared creates one polling group. Reuse it for subscriptions to all
+// topics on this stream. Polling stops when no Next calls are waiting.
+func (s Stream) Shared() *Listener {
+	hub := s.Hub
+	s.Hub = nil
+	l := &Listener{
+		stream: s.defaults(), hub: hub,
+		waiting: make(map[cursor]*poll),
+		ready:   make(map[*poll]struct{}),
+		wake:    make(chan struct{}, 1),
+	}
+	// Wrappers may transform or authorize each Read. Never bypass them
+	// through a promoted method on an embedded backend.
+	switch db := s.Source.(type) {
+	case EncryptedLog:
+		l.db = db
+	case *EncryptedLog:
+		l.db = db
+	case Postgres:
+		l.db = db
+	case *Postgres:
+		l.db = db
+	case SQLite:
+		l.db = db
+	case *SQLite:
+		l.db = db
+	}
+	return l
+}
+
+func (l *Listener) Subscribe(ctx context.Context, topic string) (*Subscription, error) {
+	return subscribe(ctx, l.Resume, topic)
+}
+
+func (l *Listener) Resume(topic string, after int64) (*Subscription, error) {
+	sub, err := l.stream.Resume(topic, after)
+	if err != nil {
+		return nil, err
+	}
+	sub.listener = l
+	return sub, nil
+}
+
+func (l *Listener) read(ctx context.Context, c cursor) ([]Message, error) {
+	l.mu.Lock()
+	p := l.waiting[c]
+	if p == nil {
+		p = &poll{cursor: c, done: make(chan struct{})}
+		l.waiting[c] = p
+		l.ready[p] = struct{}{}
+		if l.hub != nil {
+			signals, stop := l.hub.Subscribe(c.topic)
+			p.stop = stop
+			go l.watch(p, signals)
+		}
+		if !l.running {
+			l.running = true
+			go l.run()
+		} else {
+			l.signal()
+		}
+	}
+	p.readers++
+	l.mu.Unlock()
+	select {
+	case <-p.done:
+		return p.result.messages, p.result.err
+	case <-ctx.Done():
+		l.mu.Lock()
+		p.readers--
+		if p.readers == 0 && l.waiting[c] == p {
+			l.remove(p)
+			if p.batch != nil {
+				p.batch.active--
+				if p.batch.active == 0 {
+					p.batch.cancel()
+				}
+			}
+			if len(l.waiting) == 0 {
+				l.signal()
+			}
+		}
+		l.mu.Unlock()
+		return nil, ctx.Err()
+	}
+}
+
+func (l *Listener) remove(p *poll) {
+	delete(l.waiting, p.cursor)
+	delete(l.ready, p)
+	if p.stop != nil {
+		p.stop()
+	}
+	close(p.done)
+}
+
+func (l *Listener) signal() {
+	select {
+	case l.wake <- struct{}{}:
+	default:
+	}
+}
+
+// Register before the first read. A signal during a query schedules another
+// read even when the query's snapshot predates the notifying commit.
+func (l *Listener) watch(p *poll, signals <-chan struct{}) {
+	for {
+		select {
+		case <-p.done:
+			return
+		case <-signals:
+			l.mu.Lock()
+			if l.waiting[p.cursor] == p {
+				l.ready[p] = struct{}{}
+			}
+			l.mu.Unlock()
+			l.signal()
+		}
+	}
+}
+
+func (l *Listener) run() {
+	ticker := time.NewTicker(l.stream.PollInterval)
+	defer ticker.Stop()
+	for {
+		l.mu.Lock()
+		if len(l.waiting) == 0 {
+			l.running = false
+			l.mu.Unlock()
+			return
+		}
+		due := make([]*poll, 0, len(l.ready))
+		for p := range l.ready {
+			due = append(due, p)
+		}
+		l.mu.Unlock()
+		for len(due) > 0 {
+			n := 1
+			if l.db != nil {
+				n = min(len(due), 64)
+			}
+			l.query(due[:n])
+			due = due[n:]
+		}
+		select {
+		case <-l.wake:
+		case <-ticker.C:
+			l.mu.Lock()
+			for _, p := range l.waiting {
+				l.ready[p] = struct{}{}
+			}
+			l.mu.Unlock()
+		}
+	}
+}
+
+type batchReader interface {
+	readMany(context.Context, []cursor, int) ([]readResult, error)
+}
+
+func (l *Listener) query(due []*poll) {
+	// Each batch outlives individual callers. Cancel it when the last
+	// interested reader leaves, including during a blocked database call.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	batch := &readBatch{cancel: cancel}
+	l.mu.Lock()
+	active := due[:0]
+	var cursors []cursor
+	for _, p := range due {
+		if l.waiting[p.cursor] != p {
+			continue
+		}
+		delete(l.ready, p)
+		p.batch = batch
+		active = append(active, p)
+		cursors = append(cursors, p.cursor)
+	}
+	batch.active = len(active)
+	l.mu.Unlock()
+	if len(active) == 0 {
+		return
+	}
+
+	var results []readResult
+	var err error
+	if len(active) > 1 {
+		results, err = l.db.readMany(ctx, cursors, l.stream.BatchSize)
+	} else {
+		c := cursors[0]
+		messages, readErr := l.stream.Source.Read(ctx, c.topic, c.after, l.stream.BatchSize)
+		results = []readResult{{messages, readErr}}
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for i, p := range active {
+		if l.waiting[p.cursor] != p {
+			continue
+		}
+		p.batch = nil
+		if err != nil {
+			p.result.err = err
+		} else {
+			p.result = results[i]
+		}
+		if p.result.err != nil || len(p.result.messages) > 0 {
+			l.remove(p)
+		}
+	}
+	if len(l.waiting) == 0 {
+		l.signal()
+	}
+}

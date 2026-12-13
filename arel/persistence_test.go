@@ -1,0 +1,185 @@
+package arel_test
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"grail/arel"
+	"grail/record"
+)
+
+func TestWriteBounds(t *testing.T) {
+	q := arel.From[item]("public", "items")
+	filtered := q.Where(id.Eq(1))
+	for _, unsafe := range []arel.Select[item]{q, filtered.Limit(1), filtered.Offset(1), filtered.Order(id.Desc()), filtered.As("alias"), filtered.ForUpdate(), filtered.Distinct()} {
+		if _, err := unsafe.FilteredDelete(); err == nil {
+			t.Fatal("unsafe delete")
+		}
+		if _, err := unsafe.FilteredUpdate(score.Set(1)); err == nil {
+			t.Fatal("unsafe update")
+		}
+	}
+	for _, wait := range []func() arel.Select[item]{q.SkipLocked, q.NoWait} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Error("wait without lock silently accepted")
+				}
+			}()
+			wait()
+		}()
+	}
+	stmt := arel.Insert[item]("public", "items").Values(id.Set(1))
+	for _, bad := range []arel.Mutation[item]{stmt.OnConstraint(""), stmt.OnConflict(id, id), stmt.ConflictWhere(title.IsNotNull()), stmt.OnConstraint("pk").ConflictWhere(title.IsNotNull())} {
+		if _, _, err := bad.Build(); err == nil {
+			t.Fatal("invalid conflict target accepted")
+		}
+	}
+	if got := arel.EscapeLike(`_%a\b`); got != `\_\%a\\b` {
+		t.Fatal(got)
+	}
+}
+
+func TestScopedWrites(t *testing.T) {
+	db, ns, q := fixture(t)
+	ctx := t.Context()
+	rows := record.From[item](ns, "items").Where(group.Eq(10))
+	for _, scope := range []record.Relation[item]{rows.Limit(0), rows.Offset(2)} {
+		ok, err := scope.Exists(ctx, db)
+		must(t, err)
+		if ok {
+			t.Fatal("ignored pagination")
+		}
+	}
+	first := rows.Order(id.Desc()).Reorder(id.Asc()).Limit(1)
+	ids(t, db, first.Query(), 1)
+	n, err := rows.UpdateAll(ctx, db, score.SetExpr(score.Add(1)))
+	must(t, err)
+	if n != 2 {
+		t.Fatal(n)
+	}
+	ids(t, db, q.Where(score.Gt(3)), 1, 2)
+	n, err = rows.DeleteAll(ctx, db)
+	must(t, err)
+	if n != 2 {
+		t.Fatal(n)
+	}
+	ids(t, db, q, 3)
+}
+
+func TestConflictTargets(t *testing.T) {
+	db, ns, q := fixture(t)
+	ctx := t.Context()
+	_, err := db.Exec(ctx, "CREATE UNIQUE INDEX titled ON items(title) WHERE title IS NOT NULL")
+	must(t, err)
+	m := arel.Insert[item](ns, "items").Values(id.Set(4), title.Set("Blue skies"), score.Set(8)).
+		OnConflict(title).ConflictWhere(title.IsNotNull()).Set(score.SetExpr(score.Excluded())).Where(score.Lt(8))
+	for _, want := range []int64{1, 0} {
+		tag, err := record.Exec(ctx, db, m)
+		must(t, err)
+		if tag.RowsAffected() != want {
+			t.Fatal(tag)
+		}
+	}
+	ids(t, db, q.Where(score.Eq(8)), 1)
+	tag, err := record.Exec(ctx, db, arel.Insert[item](ns, "items").WithRecursive(arel.Named("chosen", q.Where(id.Eq(1)))).Values(id.Set(1)).OnConstraint("items_pkey"))
+	must(t, err)
+	if tag.RowsAffected() != 0 {
+		t.Fatal(tag)
+	}
+}
+
+func TestTransactionOptions(t *testing.T) {
+	db, ns, q := fixture(t)
+	ctx := t.Context()
+	got, err := record.TransactionTx(ctx, db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) (int, error) {
+		var isolation string
+		must(t, tx.QueryRow(ctx, "SHOW transaction_isolation").Scan(&isolation))
+		if isolation != "repeatable read" {
+			t.Fatal(isolation)
+		}
+		_, err := record.From[item](ns, "items").Where(id.Eq(3)).DeleteAll(ctx, tx)
+		must(t, err)
+		_, err = record.Exec(ctx, tx, arel.Insert[item](ns, "items").Values(id.Set(1)))
+		return 1, fmt.Errorf("insert: %w", err)
+	})
+	if got != 0 || !record.Constraint(err, record.UniqueViolation, "items_pkey") || record.Constraint(err, record.UniqueViolation, "other") {
+		t.Fatalf("%v %v", got, err)
+	}
+	ids(t, db, q, 1, 2, 3)
+}
+
+func TestTupleBounds(t *testing.T) {
+	q := arel.From[item]("public", "items")
+	fields := []arel.Expr[item, any]{arel.Column[item, any]("id").Expr(), arel.Column[item, any]("score").Expr()}
+	for _, bad := range []arel.Predicate[item]{arel.InTuples[item](nil, nil), arel.InTuples([]arel.Expr[item, any]{{}}, [][]any{{1}}), arel.InTuples(fields, [][]any{{1}})} {
+		if _, _, err := q.Where(bad).Build(); err == nil {
+			t.Fatal("invalid tuple accepted")
+		}
+	}
+	if sql, args, err := q.Where(arel.InTuples(fields, nil)).Build(); err != nil || !strings.Contains(sql, "FALSE") || len(args) != 0 {
+		t.Fatal(sql, args, err)
+	}
+	keys := [][]any{{1, 2}, {3, 4}}
+	scoped := q.Where(arel.InTuples(fields, keys))
+	keys[0][0] = 9
+	for d, want := range map[arel.Dialect]string{arel.PostgreSQL: "IN (($1, $2), ($3, $4))", arel.SQLite: "IN (VALUES (?1, ?2), (?3, ?4))"} {
+		sql, args, err := scoped.BuildFor(d)
+		if err != nil || !strings.Contains(sql, want) || !slices.Equal(args, []any{1, 2, 3, 4}) {
+			t.Fatal(sql, args, err)
+		}
+	}
+}
+
+func TestNativeConflictTarget(t *testing.T) {
+	base := arel.Insert[item]("", "items").Values(title.Set("A"), score.Set(3))
+	target := base.OnConflictSQL(arel.SQLite, "(lower(title)) WHERE score > 0").Set(score.SetExpr(score.Excluded()))
+	sql, args, err := target.BuildFor(arel.SQLite)
+	if err != nil || len(args) != 2 || !strings.Contains(sql, "ON CONFLICT (lower(title)) WHERE score > 0 DO UPDATE SET") {
+		t.Fatal(sql, args, err)
+	}
+	if _, _, err := target.BuildFor(arel.PostgreSQL); err == nil {
+		t.Fatal("wrong dialect")
+	}
+	if _, _, err := target.ConflictWhere(score.Gt(2)).BuildFor(arel.SQLite); err == nil {
+		t.Fatal("extra predicate")
+	}
+	if _, _, err := base.OnConflictSQL(arel.PostgreSQL, "").Build(); err == nil {
+		t.Fatal("empty index")
+	}
+	for _, m := range []arel.Mutation[item]{target.OnConstraint("items_unique"), target.OnConflict(title)} {
+		sql, _, err := m.Build()
+		if err != nil || strings.Contains(sql, "lower") {
+			t.Fatal(sql, err)
+		}
+	}
+}
+
+func TestAssociationCountScope(t *testing.T) {
+	type node struct{}
+	table := arel.From[node]("", "_grail_child")
+	label := arel.Column[node, string]("label")
+	keys := []string{"id"}
+	count := arel.AssociationCount[node](table.Where(label.Eq("draft")), "", keys, []string{"parent_id"})
+	keys[0] = "changed"
+	for _, dialect := range []arel.Dialect{arel.PostgreSQL, arel.SQLite} {
+		query, args, err := table.Project(count).Where(label.Eq("root")).BuildFor(dialect)
+		child := `"_grail_child_"."parent_id"`
+		if dialect == arel.SQLite {
+			child = "+" + child
+		}
+		if err != nil || !strings.Contains(query, `"_grail_child"."id" = `+child) ||
+			!slices.Equal(args, []any{"draft", "root"}) {
+			t.Fatal(query, args, err)
+		}
+	}
+	for _, keys := range [][]string{nil, {"a", "b"}} {
+		invalid := arel.AssociationCount[node](table, "", keys, []string{"parent_id"})
+		if _, _, err := table.Project(invalid).Build(); err == nil {
+			t.Fatal("accepted mismatched association keys")
+		}
+	}
+}
