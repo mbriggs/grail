@@ -110,6 +110,7 @@ func (s source) appendSQL(c *compiler) {
 // Key by expression identity, never by value (two equal values can need different casts).
 type parameter struct{ v any }
 
+//go:noinline
 func value(v any) node {
 	p := &parameter{v}
 	return func(c *compiler, _ string) {

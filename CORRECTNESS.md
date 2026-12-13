@@ -106,3 +106,21 @@ their statement coverage. A function scoring above 30 fails the check.
 Missing coverage counts against the function. The scorer excludes itself.
 Use the score to find complicated decisions that lack tests. Preserve the
 behavioral checks when simplifying those decisions.
+
+### Measuring generic query builders
+
+Run these from the same checkout with a consistent Go version and CPU budget.
+
+```sh
+bin/bench-compile
+go test ./arel -run '^$' -bench '^BenchmarkQuery$' -benchmem -count=5
+```
+
+The compile check resolves dependencies first, then invokes the Go compiler
+on Campfire's chat package with six compiler workers by default. It reports
+the time, archive bytes and symbol count for that package alone. The archive
+includes compiler metadata. The linked server has a different size.
+
+Compare multiple runs before and after edits. The runtime benchmark isolates
+query construction and SQL generation from database latency. Recheck both
+when upgrading Go or changing the inlining boundaries in Arel.

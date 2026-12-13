@@ -18,6 +18,7 @@ func (n Number[T, V, S, A]) SubExpr(v Value[T, V]) Expr[T, V] { return n.Expr().
 func (n Number[T, V, S, A]) MulExpr(v Value[T, V]) Expr[T, V] { return n.Expr().MulExpr(v) }
 func (n Number[T, V, S, A]) DivExpr(v Value[T, V]) Expr[T, V] { return n.Expr().DivExpr(v) }
 
+//go:noinline
 func aggregate[T, V any](name string, arg node) Expr[T, V] {
 	if arg == nil {
 		return Expr[T, V]{}
@@ -33,6 +34,8 @@ func Count[T any]() Expr[T, int64] {
 	return Expr[T, int64]{func(c *compiler, _ string) { c.WriteString("COUNT(*)") }}
 }
 func (e Expr[T, V]) Count() Expr[T, int64] { return aggregate[T, int64]("COUNT", e.write) }
+
+//go:noinline
 func distinctArg(n node) node {
 	return func(c *compiler, s string) { c.WriteString("DISTINCT "); n(c, s) }
 }

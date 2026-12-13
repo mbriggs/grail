@@ -6,6 +6,9 @@ import (
 	"time"
 )
 
+// A few widely instantiated builders use go:noinline so the compiler
+// can reuse their closures across callers. Measure changes with
+// bin/bench-compile and BenchmarkQuery before moving these boundaries.
 type node func(*compiler, string)
 
 // Term is an expression in the current row scope. Project can mix value types.
@@ -23,6 +26,8 @@ func (e Expr[T, V]) term(*T) node     { return e.write }
 func (e Expr[T, V]) Expr() Expr[T, V] { return e }
 func (p Predicate[T]) term(*T) node   { return p.write }
 func (col Column[T, V]) term(*T) node { return col.Expr().write }
+
+//go:noinline
 func (col Column[T, V]) Expr() Expr[T, V] {
 	return Expr[T, V]{func(c *compiler, s string) { c.qualified(s, string(col)) }}
 }
@@ -130,6 +135,7 @@ func CallIn[T, V any](schema, name string, args ...Term[T]) Expr[T, V] {
 	}}
 }
 
+//go:noinline
 func (e Expr[T, V]) As(name string) Term[T] {
 	return Expr[T, V]{func(c *compiler, s string) { e.write(c, s); c.WriteString(" AS "); c.ident(name) }}
 }
@@ -140,6 +146,7 @@ func (e Expr[T, V]) Desc() Order[T]             { return Order[T]{write: e.write
 func (o Order[T]) NullsFirst() Order[T]         { o.nulls = " NULLS FIRST"; return o }
 func (o Order[T]) NullsLast() Order[T]          { o.nulls = " NULLS LAST"; return o }
 
+//go:noinline
 func (e Expr[T, V]) compare(op string, rhs node) Predicate[T] {
 	return Predicate[T]{write: func(c *compiler, s string) {
 		switch op {
@@ -175,6 +182,8 @@ func (col Column[T, V]) IsDistinctFrom(v V) Predicate[T] {
 func (col Column[T, V]) IsNotDistinctFrom(v V) Predicate[T] {
 	return col.compare(" IS NOT DISTINCT FROM ", value(v))
 }
+
+//go:noinline
 func (e Expr[T, V]) binary(op string, v node) Expr[T, V] {
 	return Expr[T, V]{func(c *compiler, s string) {
 		if op == " #> " || op == " #>> " {
@@ -195,6 +204,8 @@ func (e Expr[T, V]) AddExpr(v Value[T, V]) Expr[T, V] { return e.binary(" + ", v
 func (e Expr[T, V]) SubExpr(v Value[T, V]) Expr[T, V] { return e.binary(" - ", v.Expr().write) }
 func (e Expr[T, V]) MulExpr(v Value[T, V]) Expr[T, V] { return e.binary(" * ", v.Expr().write) }
 func (e Expr[T, V]) DivExpr(v Value[T, V]) Expr[T, V] { return e.binary(" / ", v.Expr().write) }
+
+//go:noinline
 func (e Expr[T, V]) Coalesce(v Value[T, V]) Expr[T, V] {
 	return Expr[T, V]{func(c *compiler, s string) {
 		c.WriteString("COALESCE(")

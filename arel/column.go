@@ -109,6 +109,8 @@ func (col Column[T, V]) InQuery(p Projection[V]) Predicate[T] {
 	return col.Expr().InQuery(p)
 }
 func (e Expr[T, V]) NotInQuery(p Projection[V]) Predicate[T] { return e.InQuery(p).Not() }
+
+//go:noinline
 func (e Expr[T, V]) InQuery(p Projection[V]) Predicate[T] {
 	return e.compare(" IN (", func(c *compiler, _ string) { p.write(c); c.WriteByte(')') })
 }

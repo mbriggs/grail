@@ -1,0 +1,22 @@
+#!/bin/sh
+# Compile only the Campfire domain package, even when its archive is cached.
+set -eu
+cd "$(dirname "$0")/.."
+export GOMAXPROCS=${GOMAXPROCS:-6}
+pkg=grail/examples/campfire/chat
+tmp=$(mktemp -d)
+trap 'rm -f "$tmp/importcfg" "$tmp/chat.a" "$tmp/symbols"; rmdir "$tmp"' EXIT
+go version
+echo "$pkg GOMAXPROCS=$GOMAXPROCS"
+# Resolve the dependency archives outside the timed section. Chat contains
+# plain Go files only and needs no cgo, generated assembly or embed config.
+imports=$(go list -f '{{join .Imports " "}}' "$pkg")
+go list -deps -export -f '{{if .Export}}packagefile {{.ImportPath}}={{.Export}}{{end}}' $imports >"$tmp/importcfg"
+files=$(go list -f '{{join .GoFiles " "}}' "$pkg")
+set --
+for file in $files; do
+    set -- "$@" "examples/campfire/chat/$file"
+done
+time go tool compile -p "$pkg" -importcfg "$tmp/importcfg" -pack -c "$GOMAXPROCS" -o "$tmp/chat.a" "$@"
+go tool nm "$tmp/chat.a" >"$tmp/symbols"
+echo "archive bytes $(wc -c <"$tmp/chat.a"), symbols $(wc -l <"$tmp/symbols")"
