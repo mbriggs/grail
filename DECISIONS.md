@@ -71,29 +71,17 @@ An unchanged default can be omitted. Ordinary required writable fields
 without defaults must still carry zero values on insert. Go cannot detect
 an assignment equal to a placeholder. Keep typed Create assignments for
 precise intent, including explicit zero over a computed default. Permitted
-input must preserve presence through insertion. The syntax for sharing that
-selection with a form is still open under D5.
+input must preserve presence through insertion. D5 covers sharing the
+selection with a form.
 
 The [creation trial](record/creation_test.go) compares a hand-written draft
 with live Rails and exercises the existing stores on both engines. It covers
 one integer literal and one expression. Catalog decoding still needs its own
 tests. See [defaults and explicit null](PERSISTENCE.md#defaults-and-explicit-null).
 
-## Pending
+### D5. The operation owns the permitted fields
 
-### D8. Should execution carry context and database together?
-
-Compare `products.Find(ctx, pool, id)` with `products.Find(db, id)` after
-`db := record.NewSession(ctx, pool)`. A short-lived handle could pass the
-same context into a transaction and its savepoints. It also makes cancellation
-and handle lifetime less visible. Keep explicit arguments until a Campfire
-trial shows which existing interfaces and call-site plumbing can go away.
-Keep native driver access and leave query construction independent of the
-session. D7 works with either choice.
-
-### D5. How should a form share the permitted request shape?
-
-Keep a named selection in application code. A scaffold can write it once.
+Settled direction, pending implementation. Keep a named selection in application code. A scaffold can write it once.
 Infer the parameter root from the model and allow an explicit override.
 The controller selects fields and the view controls presentation. Proposed
 syntax for Stockroom follows.
@@ -128,6 +116,47 @@ unchanged zero. Preserve missing, null and malformed states separately.
 Model invariants belong in SQL. Prefer operation messages over model
 messages over generated defaults. See the [constraint trials](PERSISTENCE.md#inheriting-sql-constraints)
 for ambiguous SQLite failures that must retain their native error.
+
+## Pending
+
+### D8. Should execution carry context and database together?
+
+Compare `products.Find(ctx, pool, id)` with `products.Find(db, id)` after
+`db := record.NewSession(ctx, pool)`. A short-lived handle could pass the
+same context into a transaction and its savepoints. It also makes cancellation
+and handle lifetime less visible. Keep explicit arguments until a Campfire
+trial shows which existing interfaces and call-site plumbing can go away.
+Keep native driver access and leave query construction independent of the
+session. D7 works with either choice.
+
+### D10. How should an operation inspect its last write?
+
+Campfire starts a new session when this save changed the password digest.
+A diff between a stale original and the returned row can wrongly attribute
+a concurrent password reset to a profile edit. See the [two-reader trial](PERSISTENCE.md#two-readers-and-one-partial-write).
+
+Prefer keeping Save's ordinary return type. For Rails-style dirty callbacks,
+first try reusing the proposal's typed diff after success. Example syntax
+for an operation where the digest is an ordinary writable column follows.
+
+```go
+changes := users.Changes(edited)
+saved, err := users.Save(ctx, tx, edited)
+if err != nil {
+    return err
+}
+if changes.Changed(users.PasswordDigest) {
+    return startSession(ctx, tx, saved)
+}
+```
+
+This answers which attributes the application changed. It cannot tell
+whether a trigger altered the result or a concurrent writer already set
+the same value. For actual transitions, compare a locked preimage to the
+returned row in the transaction, as Stockroom does. Alternatively, a
+write-specific result could include the final assignment set, including
+automatic stamps and version increments. Try that only if operations need
+it. Avoid keeping a chain of previous revisions on every record.
 
 ### D3. Where should generated operations live?
 

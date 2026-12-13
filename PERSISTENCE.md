@@ -71,6 +71,42 @@ Framework code grew by 27 net lines, tests and benchmarks by 153.
 Applications need no new concepts or handwritten changes. Callers still
 own mutable input snapshots. See [comparison limits](ACTIVE_RECORD.md#pending-and-saved-changes).
 
+## Two readers and one partial write
+
+The [revision histories](record/revision_test.go) run eight scenarios on
+live Active Record with PostgreSQL and exercise the corresponding Grail
+store calls on PostgreSQL and SQLite. They interleave two observations
+sequentially. They test the underlying store contract, leaving generated
+snapshot ownership and concurrent lock waits to separate tests.
+
+A and B read Tea at 5. A renames it Coffee. Each row below starts again
+from that point. Rails and Grail agree on every durable outcome.
+
+| B's operation | Ordinary | With optimistic locking |
+|---|---|---|
+| Set stock to 10 | Coffee at 10 | Stale, Coffee at 5 |
+| Rename to Milk | Milk at 5 | Stale, Coffee at 5 |
+| Undo the edit before saving | Coffee at 5 | Coffee at 5 |
+| Destroy | Deleted | Stale, Coffee at 5 |
+
+Two differences in the caller's observations matter.
+
+* [Rails partial writes](../rails/activerecord/lib/active_record/attribute_methods/dirty.rb)
+  leave B holding Tea at 10 after the stock edit. Rails reports only stock
+  in saved_changes. Grail returns Coffee at 10 through RETURNING. Comparing
+  B's revision to that result would incorrectly include the rename.
+  [Campfire profile updates](../once-campfire/app/controllers/users/profiles_controller.rb)
+  use saved_change_to_password_digest? to decide whether to start a session.
+  Keep application intent separate from observed database changes (D10).
+* [Rails skips the update](../rails/activerecord/lib/active_record/persistence.rb)
+  when the assignment list is empty. The stale reverted edit succeeds.
+  Grail reads by key and version even for an empty update. Keep that extra
+  read and return ErrStale. It checks the same precondition even when the
+  user submits the current values. A browser's submitted version must also
+  be checked against the loaded revision. Rails can assign a submitted
+  [locking column](../rails/activerecord/lib/active_record/locking/optimistic.rb)
+  directly. Grail keeps it outside the writable selection.
+
 ## Start with a failed edit
 
 A Stockroom product has two units. A customer submits `bad` as the new count.
@@ -734,6 +770,32 @@ runs exclude rendering, database work and loading a revision. Casting issues
 no SQL. The trial uses existing create and transactional edit paths. It
 changes no production or generated code. Compile cost and application line
 savings remain unmeasured until a generated version replaces the stand-in.
+
+### How far the field list goes
+
+[Rails expect tests](../rails/actionpack/test/controller/parameters/parameters_expect_test.rb)
+cover scalars, multiple roots, arrays, indexed children and free-form hashes.
+The record selection covers matching attributes. The following cases still
+need distinct evidence before claiming input parity.
+
+* In live Rails, a user containing only an unpermitted id passes
+  `require(:user).permit(:name)` with an empty result. `expect(user: [:name])`
+  raises ParameterMissing. Keep the stricter rule for Expect. An operation
+  allowing an empty patch must handle that intentionally.
+* [Rails parses](../rails/actionpack/lib/action_dispatch/http/param_builder.rb)
+  repeated scalar keys in order. A hidden 0 followed by a checked 1 yields
+  1. Stockroom rejects duplicate scalars. Test checkbox pairs as a specific
+  HTML convention before adding boolean binding. Keep repeated values
+  available for lists. Test raw requests as well as prebuilt maps.
+* [Campfire profiles](../once-campfire/app/controllers/users/profiles_controller.rb)
+  include an upload, virtual password and separate challenge. Keep those
+  in operation inputs. The account settings hash and indexed nested records
+  need explicit shape and ownership checks. Filtering a child id gives
+  no authority to modify it. See D4 and D6.
+* JSON null, blank text, omitted fields and typed zero require distinct
+  tests. Rails accepts false as a required scalar and rejects a blank
+  scalar, while a permitted blank name inside a nonempty record survives.
+  Keep transport decoding separate from validation of the resulting row.
 
 ### Defaults and explicit null
 
