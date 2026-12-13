@@ -8,6 +8,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 
 	"grail/arel"
@@ -58,7 +59,7 @@ func (s *Schema[T]) Identity(row *T) ([]any, error) {
 		}
 		values[i] = read(row)
 	}
-	return values, nil
+	return snapshot(values)
 }
 
 // KeyExpr preserves the equivalence relation of a SQLite index even when
@@ -149,26 +150,39 @@ func values[T any](parts []part[T], row *T) ([]any, error) {
 	v := make([]any, len(parts))
 	for i, p := range parts {
 		v[i] = p.read(row)
-		if b, ok := v[i].([]byte); ok {
-			if b == nil {
-				return nil, errors.New("record: NULL batch cursor")
-			}
+	}
+	return snapshot(v)
+}
+
+// snapshot owns a newly collected tuple before it escapes into an immutable
+// predicate or a visitor. NULL is not an identity or an ordering boundary.
+func snapshot(v []any) ([]any, error) {
+	for i, x := range v {
+		if nullKey(x) {
+			return nil, errors.New("record: NULL key component")
+		}
+		if b, ok := x.([]byte); ok {
 			v[i] = bytes.Clone(b)
 		}
-		if valuer, ok := v[i].(driver.Valuer); ok {
+		if valuer, ok := x.(driver.Valuer); ok {
 			raw, err := valuer.Value()
 			if err != nil {
 				return nil, err
 			}
-			if raw == nil {
-				return nil, errors.New("record: NULL batch cursor")
+			if nullKey(raw) {
+				return nil, errors.New("record: NULL key component")
 			}
-		}
-		if v[i] == nil {
-			return nil, errors.New("record: NULL batch cursor")
 		}
 	}
 	return v, nil
+}
+
+func nullKey(x any) bool {
+	if x == nil {
+		return true
+	}
+	v := reflect.ValueOf(x)
+	return (v.Kind() == reflect.Pointer || v.Kind() == reflect.Slice) && v.IsNil()
 }
 
 // Fetch may return the last cursor in its database representation if scanning
@@ -189,11 +203,16 @@ func Run[T any](ctx context.Context, q arel.Select[T], s *Schema[T], opts Option
 			return 0, nil, err
 		}
 		// Snapshot before user code can change the last record.
-		if len(rows) == n && last == nil {
-			last, err = values(parts, &rows[n-1])
-			if err != nil {
-				return 0, nil, err
+		if last != nil {
+			if len(last) != len(parts) {
+				return 0, nil, errors.New("record: incomplete batch key")
 			}
+			last, err = snapshot(last)
+		} else if len(rows) == n {
+			last, err = values(parts, &rows[n-1])
+		}
+		if err != nil {
+			return 0, nil, err
 		}
 		return len(rows), last, visit(rows)
 	})
