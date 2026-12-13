@@ -111,7 +111,7 @@ func (m Metadata) Validate() model.Errors[Metadata] {
 }
 ```
 
-The same field works with `web.Text`. Validation only needs `grail/model`. [Pending and saved changes](ACTIVE_RECORD.md#pending-and-saved-changes) use `record.Changes`, `record.Set` and generated row comparisons.
+The same field works with `web.Text`. Validation only needs `grail/model`. [Pending and saved changes](ACTIVE_RECORD.md#pending-and-saved-changes) use explicit column assignments and generated row comparisons.
 
 Use `if err := m.Validate().Err(); err != nil { return err }` at a save boundary. The zero value of `model.Errors[T]` is ready for use. Its `Err()` returns nil on success. Returning the collection directly as an `error` would always produce a non-nil interface. Use `errors.As` with a `model.Errors[T]` target to recover validation failures.
 

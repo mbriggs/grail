@@ -36,12 +36,15 @@ func validateStock(errs *model.Errors[Product], count int32) {
 	}
 }
 
-// Changes compares validated input with the product loaded for this edit.
-func (p ProductInput) Changes(old Product) (record.Changes[Product], record.Change[int32]) {
-	var changes record.Changes[Product]
-	record.Set(&changes, Products.Name, old.Name, strings.TrimSpace(p.Name))
-	stock := record.Set(&changes, Products.InventoryCount, old.InventoryCount, p.InventoryCount)
-	return changes, stock
+func (p ProductInput) fields(old *Product) record.Row[Product] {
+	var fields record.Row[Product]
+	if name := strings.TrimSpace(p.Name); old == nil || name != old.Name {
+		fields = append(fields, Products.Name.Set(name))
+	}
+	if old == nil || p.InventoryCount != old.InventoryCount {
+		fields = append(fields, Products.InventoryCount.Set(p.InventoryCount))
+	}
+	return fields
 }
 
 func (p ProductInput) Save(ctx context.Context, db record.Database, id int64) (Product, error) {
@@ -58,17 +61,14 @@ func (p ProductInput) save(ctx context.Context, db record.Database, id int64, ve
 		return Product{}, err
 	}
 	if id == 0 {
-		return CreateProduct(ctx, db, Products.Name.Set(strings.TrimSpace(p.Name)), Products.InventoryCount.Set(p.InventoryCount))
+		return CreateProduct(ctx, db, p.fields(nil)...)
 	}
-	return saveProductEdit(ctx, db, id, version, func(old Product) record.Changes[Product] {
-		changes, _ := p.Changes(old)
-		return changes
-	})
+	return saveProductEdit(ctx, db, id, version, p.fields)
 }
 
 // Build assignments against the locked row. Derive notifications from the
 // returned row so a database trigger can still change the outcome.
-func saveProductEdit(ctx context.Context, db record.Database, id int64, version *int64, propose func(Product) record.Changes[Product]) (Product, error) {
+func saveProductEdit(ctx context.Context, db record.Database, id int64, version *int64, propose func(*Product) record.Row[Product]) (Product, error) {
 	return record.Transaction(ctx, db, func(tx pgx.Tx) (Product, error) {
 		old, err := Products.Where(Products.ID.Eq(id)).ForUpdate().First(ctx, tx)
 		if err != nil {
@@ -77,7 +77,7 @@ func saveProductEdit(ctx context.Context, db record.Database, id int64, version 
 		if version != nil && *version != old.LockVersion {
 			return Product{}, ErrStale
 		}
-		fields := propose(old).Assignments()
+		fields := propose(&old)
 		if len(fields) == 0 {
 			return old, nil
 		}
@@ -85,8 +85,7 @@ func saveProductEdit(ctx context.Context, db record.Database, id int64, version 
 		if err != nil {
 			return Product{}, err
 		}
-		stock := record.ChangeFor(DiffProduct(&old, &saved), Products.InventoryCount)
-		if stock.Changed() && stock.Before == 0 && stock.After > 0 {
+		if old.InventoryCount == 0 && saved.InStock() {
 			return saved, saved.enqueueRestocks(ctx, tx)
 		}
 		return saved, nil

@@ -66,18 +66,29 @@ puts JSON.generate(item.changes)
 			t.Fatal(err)
 		}
 	}
-	var patch record.Changes[item]
-	original := "tea"
-	record.SetNullable(&patch, name, &original, nil)
-	record.Set(&patch, stock, 0, 1)
-	record.Set(&patch, stock, 0, 3)
-	write(patch.Diff())
-	patch.Clear(name)
-	write(patch.Diff())
-	previous := patch.Diff()
-	patch.Clear()
+	type row struct {
+		name  *string
+		stock int
+	}
+	tea := "tea"
+	original := row{name: &tea}
+	current := original
+	diff := func() record.Diff[item] {
+		var d record.Diff[item]
+		record.CompareNullable(&d, name, original.name, current.name)
+		record.Compare(&d, stock, original.stock, current.stock)
+		return d
+	}
+	current.name = nil
+	current.stock = 1
+	current.stock = 3
+	write(diff())
+	current.name = original.name
+	write(diff())
+	previous := diff()
+	original = current
 	write(previous)
-	write(patch.Diff())
+	write(diff())
 	if !bytes.Equal(got.Bytes(), want) {
 		t.Fatalf("Rails %sGrail %s", want, got.String())
 	}

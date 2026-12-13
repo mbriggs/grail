@@ -6,35 +6,19 @@ Record consequential changes to application code or compatibility here with a pr
 
 D1. Grouped updates and deletes can use the existing relation methods when a filter and the complete primary key are present. See [grouped writes](AREL.md#grouped-writes) and the [Rails comparison](record/membership_rails_test.go).
 
+D2. Use explicit typed assignments for writes. Remove the public mutable
+changeset and its setters. Keep read-only row comparisons for observation.
+Strong parameters select permitted input. Applications own operations
+spanning several records. See the [comparison](PERSISTENCE.md#removing-the-mutable-patch).
+
 ## Pending
 
-### D2. What does an operation return?
+### D5. How should a form share the permitted request shape?
 
-*Recommendation.* Allow an exact-match form to use a row changeset directly.
-For operations spanning several records, use a typed input and an
-application-owned checked result. Share field decoding and ordered issues. Reuse record.Changes
-for updates and Diff for observations. Allow prepared values spanning multiple
-tables. The persistence method must refuse invalid input even when called
-without rendering a form.
-
-```go
-edit := inventory.EditProduct(current, input)
-saved, err := edit.Save(ctx, db)
-```
-
-For a matching form, infer the parameter root from generated model metadata.
-Declare permitted fields once in application code, potentially written by the
-scaffold. An explicit selection must never fall back to defaults when empty.
-
-```go
-cs := web.Bind(product, r.PostForm)
-cs = web.BindOnly(product, r.PostForm, products.InventoryCount)
-cs = change.Cast(product, web.Params(r, "restock"), products.InventoryCount)
-```
-
-These are alternatives. For a matching form prefer a named definition shared
-between the controller and the view. The declaration belongs to the request
-shape. The rendered instance owns values for a single request.
+Keep a named selection in application code. A scaffold can write it once.
+Infer the parameter root from the model and allow an explicit override.
+The controller selects fields and the view controls presentation. Proposed
+syntax for Stockroom follows.
 
 ```go
 func productForm() web.Definition[inventory.Product] {
@@ -42,92 +26,25 @@ func productForm() web.Definition[inventory.Product] {
     return web.FormFor(p.Name, p.InventoryCount)
 }
 
-form := productForm().Bind(product, r.PostForm)
-page.Form = form
+input, err := productForm().Expect(r.PostForm)
 ```
 
-The template can render the whole form or select individual controls. Only
-the server declaration grants permission. Rendering fewer fields does not
-narrow a policy. Use a distinct definition for a more restricted operation.
-An explicit all-writable selection would opt in to schema expansion. A
-scaffolded list instead captures the fields at generation time.
+An alternative is an inline allowlist at each endpoint. It avoids a named
+definition but duplicates the field list in the view. Prefer sharing the
+selection when the request shape matches the form. Never let an empty
+selection grant access, a hidden control authorize a field, or regeneration
+expand the allowed input. Keep the submitted version separate.
 
-[The private trial](PERSISTENCE.md#matching-forms)
-uses an application-defined method for the default. A named form definition
-would keep permissions off the model and allow several defaults per model.
-Inferring all writable columns would silently expand access on regeneration.
-
-**Agreed validation direction.** The controller selects the permitted request
-shape. The view owns presentation. Stockroom already enforces nonblank
-names and nonnegative stock in SQL. Generate constraint metadata so ordinary
-writes can report these violations without handwritten validators. Prefer a
-field issue for an unambiguous editable column and a form issue for a
-multi-column rule. Preserve unexpected errors and their database causes.
-The [constraint trials](PERSISTENCE.md#inheriting-sql-constraints) show
-where this works. SQLite can return identical diagnostics for invalid
-input and a broken audit trigger. Recommend keeping ambiguous failures
-as database errors unless the operation provides further evidence.
-
-Proposal for the ordinary case and an operation with additional rules
-
-```go
-func productForm() web.Definition[inventory.Product] {
-    p := inventory.Products
-    return web.FormFor(p.Name, p.InventoryCount)
-}
-
-cs := productForm().Bind(product, r.PostForm)
-saved, err := inventory.Products.Update(ctx, db, cs)
-
-func Restock(cs change.Set[Product]) change.Set[Product] {
-    return change.Expect(cs, Products.InventoryCount)
-}
-```
-
-The scaffold writes the selection once. No operation function is needed
-until the operation adds behavior. Require checks the resulting value.
-Expect checks whether the operation received the field. Explicit zero
-counts as supplied even when unchanged. Null and malformed values keep
-their specific errors. An omitted count on insert retains the database
-default unless the operation explicitly requires input.
-
-Resolve messages in order from per-change override to optional model
-override to generated default. The scaffold can provide model overrides
-in application-owned code. An override only changes the message after
-attribution. Preserve the issue code, field and underlying database error.
-The public spelling remains open. For example,
-
-```go
-cs = change.Message(cs, "products_inventory_count_check", "Enter zero or more units.")
-```
-
-See the [Stockroom experiments](PERSISTENCE.md#inheriting-sql-constraints).
-
-Prefer functions that transform the changeset over a second builder for
-rules. This keeps validation reusable from imports and jobs. It gives the
-view less information about conditional rules before submission.
-Check omitted fields, malformed stock, zero stock and blank names against
-the [existing Stockroom cases](PERSISTENCE.md#stockroom-experiment).
-
-A uniform row changeset makes table calls more predictable but requires
-typed original-value readers, an insert policy for defaults, and another
-shape for registration secrets and multi-table signups.
-
-```go
-cs := inventory.EditProduct(current, input)
-saved, err := products.Update(ctx, db, cs)
-```
-
-[Stockroom](PERSISTENCE.md#stockroom-experiment) showed that a complete input
-overlay can normalize omitted fields. [Campfire](PERSISTENCE.md#campfire-experiment)
-needs preparation and a transaction that spans several tables. Keep presence
-until assignment generation and let the operation own the commit boundary.
+Require checks the resulting value. Expect checks submission, including
+unchanged zero. Preserve missing, null and malformed states separately.
+Model invariants belong in SQL. Prefer operation messages over model
+messages over generated defaults. See the [constraint trials](PERSISTENCE.md#inheriting-sql-constraints)
+for ambiguous SQLite failures that must retain their native error.
 
 ### D3. Where should generated operations live?
 
 *Recommendation.* Prefer a named table accessor with typed column fields,
-association methods and a zero-size receiver for keyed operations. Keep keyed
-writes off scoped relations. This avoids mutable exported globals and copying
+association methods and a zero-size receiver for keyed operations. Decide scoped writes separately. This avoids mutable exported globals and copying
 the whole association graph.
 
 ```go
@@ -160,3 +77,23 @@ page of children. Require a version for both operations when the form is
 based on a previous read. The [private editor](record/nested_history_test.go)
 rejects unknown or repeated IDs and tests competing replacements on both
 engines. See the [live comparison](PERSISTENCE.md#nested-edits-need-explicit-deletion-semantics).
+
+### D6. Where should association writes enforce scope?
+
+Prefer applying the scope to the write itself. Keep the permitted fields
+independent of the parent key. Proposed caller syntax follows.
+
+```go
+messages := Rooms.Messages.For(room)
+saved, err := messages.Create(ctx, db, input)
+saved, err = messages.Update(ctx, db, current, input)
+```
+
+A table-only update by primary key is simpler but a prior scoped read can
+become stale. Campfire currently locks the conversation and message inside
+one transaction. Keep those locks for authorization and dependent writes.
+For a direct update require the owner filter, key and any version in the
+same statement. Creation can inherit equality values but cannot generally
+enforce arbitrary predicates. SQLite reverse associations use a parent
+join for affinity and collation. Never silently discard a join to enable
+a write. Verify both database paths before promoting this API.

@@ -244,9 +244,9 @@ func TestQueryTypeErrors(t *testing.T) {
 import ("grail/arel"; "grail/record"; "grail/model")
 var _ model.TypedField[Post, bool] = Posts.AuthorID
 var _ model.TypedField[Post, int64] = Users.ID
-var _ = record.Set(&record.Changes[Post]{}, Users.ID, int64(1), int64(2))
-var _ = record.Set(&record.Changes[Post]{}, Posts.Published, true, "false")
-var _ = record.SetNullable(&record.Changes[Post]{}, Posts.AuthorID, new(bool), nil)
+var _ record.Assignment[Post] = Users.ID.Set(1)
+var _ = Posts.Published.Set("false")
+var _ = Posts.AuthorID.SetPtr(new(bool))
 var _ = Posts.Where(Posts.AuthorID.Eq("wrong"))
 var _ = Posts.Where(Users.ID.Eq(1))
 var _ = Posts.Where(Posts.Published.Gt(true))

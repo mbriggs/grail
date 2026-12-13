@@ -31,10 +31,11 @@ func (in <%.Model%>Input) Save(ctx context.Context,db <%if .SQLite%>*sql.DB<%els
  return <%if .SQLite%>sqlite.Transaction(ctx,db,func(tx *sqlite.Tx)<%else%>record.Transaction(ctx,db,func(tx pgx.Tx)<%end%>(<%.Model%>,error){
  old,err:=<%.Relation%>.Where(<%.Relation%>.ID.Eq(id))<%if not .SQLite%>.ForUpdate()<%end%>.First(ctx,tx)
  if err!=nil{return <%.Model%>{},err}
- var changes record.Changes[<%.Model%>]
- <%range .Fields%>record.Set(&changes,<%$.Relation%>.<%.Query%>,old.<%.Name%>,in.<%.Name%>)
- <%end%>fields:=changes.Assignments()
- if len(fields)==0{return old,nil}
+ var fields record.Row[<%.Model%>]
+ <%range .Fields%>if in.<%.Name%> != old.<%.Name%> {
+ fields=append(fields,<%$.Relation%>.<%.Query%>.Set(in.<%.Name%>))
+ }
+ <%end%> if len(fields)==0{return old,nil}
  return Update<%.Model%>(ctx,tx,id,fields...)
  })
 }

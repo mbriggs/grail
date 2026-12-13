@@ -16,3 +16,14 @@ func TestSaveRejectsInvalidInputBeforeSQL(t *testing.T) {
 		}
 	}
 }
+
+func BenchmarkProductAssignments(b *testing.B) {
+	old := Product{ID: 7, Name: "Tea", InventoryCount: 2}
+	input := ProductInput{Name: " Coffee ", InventoryCount: 0}
+	for b.Loop() {
+		fields := input.fields(&old)
+		if len(fields) != 2 || fields[0].Value() != "Coffee" || fields[1].Value() != int32(0) {
+			b.Fatal(fields)
+		}
+	}
+}

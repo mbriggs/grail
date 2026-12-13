@@ -57,17 +57,11 @@ func (in ruleInput) fields(old *restockRule) ([]record.Assignment[restockRule], 
 	if err := issues.Err(); err != nil {
 		return nil, err
 	}
-	if old != nil {
-		var changes record.Changes[restockRule]
-		record.SetNullable(&changes, units, old.Units, next.Units)
-		record.Set(&changes, enabled, old.Enabled, next.Enabled)
-		return changes.Assignments(), nil
-	}
 	var fields []record.Assignment[restockRule]
-	if in.units.state != absent {
+	if in.units.state != absent && (old == nil || !reflect.DeepEqual(old.Units, next.Units)) {
 		fields = append(fields, units.SetPtr(next.Units))
 	}
-	if in.enabled.state != absent {
+	if in.enabled.state != absent && (old == nil || old.Enabled != next.Enabled) {
 		fields = append(fields, enabled.Set(next.Enabled))
 	}
 	return fields, nil

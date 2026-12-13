@@ -125,21 +125,21 @@ func (e productEdit) save(ctx context.Context, db record.Database) (Product, err
 	if e.id == 0 {
 		return Product{}, errors.New("edit requires an existing product")
 	}
-	return saveProductEdit(ctx, db, e.id, &e.version, e.changes)
+	return saveProductEdit(ctx, db, e.id, &e.version, e.fields)
 }
 
-func (e productEdit) changes(old Product) record.Changes[Product] {
-	var changes record.Changes[Product]
+func (e productEdit) fields(old *Product) record.Row[Product] {
 	if e.issues.Len() != 0 {
-		return changes
+		return nil
 	}
-	if e.input.name.state == present {
-		record.Set(&changes, Products.Name, old.Name, e.input.name.value)
+	var fields record.Row[Product]
+	if name := e.input.name; name.state == present && name.value != old.Name {
+		fields = append(fields, Products.Name.Set(name.value))
 	}
-	if e.input.count.state == present {
-		record.Set(&changes, Products.InventoryCount, old.InventoryCount, e.input.count.value)
+	if count := e.input.count; count.state == present && count.value != old.InventoryCount {
+		fields = append(fields, Products.InventoryCount.Set(count.value))
 	}
-	return changes
+	return fields
 }
 
 func TestProductEditInputHistories(t *testing.T) {
@@ -182,7 +182,7 @@ func TestProductEditInputHistories(t *testing.T) {
 					}
 				}
 				if len(got) > 0 {
-					if edit.changes(old).Any() {
+					if len(edit.fields(&old)) != 0 {
 						t.Fatal("invalid edit exposed partial assignments")
 					}
 					if _, err := edit.save(ctx, nil); err == nil {
@@ -197,9 +197,12 @@ func TestProductEditInputHistories(t *testing.T) {
 				if count.effective != 2 {
 					changed = append(changed, "inventory_count")
 				}
-				changes := edit.changes(old)
-				if !slices.Equal(changes.Diff().Names(), changed) {
-					t.Fatal(changes.Diff().Names(), changed)
+				var names []string
+				for _, f := range edit.fields(&old) {
+					names = append(names, f.Name())
+				}
+				if !slices.Equal(names, changed) {
+					t.Fatal(names, changed)
 				}
 			})
 		}
@@ -279,7 +282,7 @@ func BenchmarkProductEdit(b *testing.B) {
 			for b.Loop() {
 				e := editProduct(old, tc.patch)
 				if e.issues.Len() == 0 {
-					_ = e.changes(old)
+					_ = e.fields(&old)
 				}
 			}
 		})
@@ -295,14 +298,12 @@ func TestProductEditRebase(t *testing.T) {
 	locked := old
 	locked.Name = "Coffee"
 	locked.InventoryCount = 4
-	if same.changes(old).Any() || omitted.changes(locked).Any() {
+	if len(same.fields(&old)) != 0 || len(omitted.fields(&locked)) != 0 {
 		t.Fatal("unexpected assignment")
 	}
-	fields := same.changes(locked)
-	diff := fields.Diff()
-	stock := record.ChangeFor(diff, Products.InventoryCount)
-	if !stock.Changed() || stock.Before != 4 || stock.After != 2 || diff.Changed(Products.Name) {
-		t.Fatal(diff)
+	fields := same.fields(&locked)
+	if len(fields) != 1 || fields[0].Name() != "inventory_count" || fields[0].Value() != int32(2) {
+		t.Fatal(fields)
 	}
 	if same.input.name.value != " Tea " || same.input.count.value != 2 {
 		t.Fatal("preview mutated")
@@ -368,7 +369,7 @@ func TestProductRequireAndExpect(t *testing.T) {
 		check(base, tc.required)
 	}
 	zero := expect(editProduct(old, productPatch{count: provide(int32(0))}), Products.InventoryCount)
-	if zero.issues.Len() != 0 || zero.changes(old).Any() {
+	if zero.issues.Len() != 0 || len(zero.fields(&old)) != 0 {
 		t.Fatal("unchanged zero was supplied")
 	}
 	omitted := expect(editProduct(old, productPatch{}), Products.InventoryCount)

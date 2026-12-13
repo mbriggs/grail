@@ -34,8 +34,12 @@ func (in ProductInput) Update(ctx context.Context, db sqlite.DB, old Product) (P
 	if err := in.Validate().Err(); err != nil {
 		return Product{}, err
 	}
-	var changes record.Changes[Product]
-	record.Set(&changes, Products.Name, old.Name, strings.TrimSpace(in.Name))
-	record.Set(&changes, Products.InventoryCount, old.InventoryCount, in.InventoryCount)
-	return UpdateProduct(ctx, db, old.ID, old.LockVersion, changes.Assignments()...)
+	var fields record.Row[Product]
+	if name := strings.TrimSpace(in.Name); name != old.Name {
+		fields = append(fields, Products.Name.Set(name))
+	}
+	if in.InventoryCount != old.InventoryCount {
+		fields = append(fields, Products.InventoryCount.Set(in.InventoryCount))
+	}
+	return UpdateProduct(ctx, db, old.ID, old.LockVersion, fields...)
 }

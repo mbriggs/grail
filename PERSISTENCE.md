@@ -67,29 +67,38 @@ if err := edit.Err(); err != nil {
 saved, err := edit.Save(ctx, db)
 ```
 
-*Proposal B.* A generic builder can infer the row from the first argument
-and the value type from the field, but needs a typed reader to retrieve
-the old value. Today's columns identify SQL names, not Go struct accessors.
+### Removing the mutable patch
 
-```go
-cs := change.From(current)
-change.Put(&cs, Products.Name, strings.TrimSpace(name))
-change.Put(&cs, Products.InventoryCount, units)
-```
+Keep the permitted input separate from the loaded record. Build typed
+assignments once the operation knows the current row. Compare full rows
+with [Diff](record/diff.go) when the application needs an audit or a list
+of differences. Stockroom only needs to know whether inventory crossed
+zero, so it reads that pair of values directly. A trigger can change
+the result. Use the returned count to decide whether to enqueue.
 
-A fluent `cs.Normalize(field, func(string) string)` cannot add its own type
-parameter in Go. Erasing heterogeneous values to `any` would weaken the
-type checks we already have. Field-specific generated getters also have
-compile costs. Test the small operation before generating a second field
-system. An operation should accept trusted inputs directly, bypassing text
-conversion. Trusted SQL writes like `CreateProduct(ctx, tx, p.Name.Set(name))`
-should remain available.
+The public mutable patch retained assignments and their before/after
+history. Stockroom immediately discarded the history, then computed a
+second diff to observe the write. Removing this state also removes the
+risk of copying a patch and editing the shared backing array.
 
-Keep [Changes](record/changes.go) as the proposed assignment set, including
-nullable setters and reversion. Keep [Diff](record/diff.go) as read-only
-evidence, including database-owned values. Share equality rules, never turn a
-post-write diff into write permission. Compare the committed intent with the
-row returned by SQL before enqueuing. An immutable Elixir map and a Go
+| Measure | Compared with 15bedba |
+|---|---|
+| Application | Stockroom product −1 line, SQLite product +4. |
+| Framework | −106 net Go lines in record. Scaffold template +1 line. |
+| Public concepts | Removed Changes, Set, SetFunc, SetNullable and SetNullableFunc. Keep typed column setters and read-only Diff. |
+| Generated code | Schema output unchanged. For name and inventory count, the formatted scaffold model adds 3 lines and 29 bytes on each engine. |
+| Compile | Stockroom inventory archive 49,853,412 → 49,667,348 bytes. Three direct compiler runs with cached imports and three workers, medians 1.52 s and 1.51 s. No meaningful speed claim. |
+| Allocations | Two changed fields in BenchmarkProductAssignments, 400 → 144 bytes and 10 → 3 allocations. Matching form 880 → 448 bytes and 19 → 12 allocations. Typed edit 456 → 200 bytes and 14 → 7 allocations. |
+| Statements | Same write paths. Stockroom locks and reads once, skips unchanged writes, otherwise updates once before any notification work. SQLite uses one versioned read or update. |
+| Properties | Stale no-ops fail, missing fields survive, explicit zero can override a default, malformed input blocks writes, committed restocks use the returned stock. The Rails dirty comparison uses explicit row snapshots. |
+
+The matching form and typed edit remain private alternatives with different
+validation workloads. Compare each to its own baseline. Measurements used
+three 150 ms benchmark runs on Apple M5 Pro. The new form retains one list
+of submitted values. It filters unchanged fields against the locked row.
+The production scaffold still uses full forms.
+
+An immutable Elixir map and a Go
 struct containing slices have different ownership. Snapshot mutable inputs
 at the boundary or explicitly borrow them for the call. A struct copy alone
 cannot guarantee a durable snapshot.
@@ -554,8 +563,8 @@ For the versioned Stockroom update, the application passes the version
 seen by the browser separately from the permitted columns.
 
 ```go
-cs := bind(current, form)
-saved, err := updateCast(ctx, db, cs, expected)
+input := bind(current, form)
+saved, err := updateCast(ctx, db, current, input, expected)
 ```
 
 [Rails recommends a hidden lock version](../rails/activerecord/lib/active_record/locking/optimistic.rb)
@@ -574,14 +583,9 @@ A temporary compiler overlay rejected a subscriber column on a product and
 a string decoder for integer stock. A same-row field with a forged value type
 can still enter the heterogeneous list. The generated switch rejects it at
 runtime. These package-private methods would need a different visibility
-contract across packages. No generator or public API has changed.
+contract across packages. The form experiment introduces no public API.
 
-On Apple M5 Pro at 5782b92, `BenchmarkMatchingForm` used 800 bytes and 17 allocations
-for default binding versus 472 bytes and 14 allocations for the private
-operation in three 200 ms runs. Both parse two submitted fields and produce
-update assignments. The row trial also builds insert assignments and the
-operation runs domain validation. These workloads differ. Measure a version
-that defers assignment generation before adopting the representation.
+See [the assignment comparison](#removing-the-mutable-patch) for measurements.
 
 ### Reusing a named selection in the view
 
@@ -592,7 +596,7 @@ permitted list. An individual bind produces two results.
 
 ```go
 stock := formFor(Products.InventoryCount)
-view, cs := stock.bind(product, "/products", product.ID, r.PostForm)
+view, input := stock.bind(product, "/products", product.ID, r.PostForm)
 ```
 
 Only the view needs the display text. A missing count shows the original

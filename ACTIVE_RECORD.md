@@ -45,13 +45,19 @@ Generated relation variables remain shared and must be treated as read-only. Dir
 
 The [live comparison](record/dirty_rails_test.go) exercises Rails 8.2.0.alpha Active Model with a nullable name, repeated stock edits, selective restoration and previous changes. Set `GRAIL_RAILS_ROOT` to the Rails checkout to run it.
 
-Use `record.Changes` for proposed writes. Compare every edit to the loaded value, even if an earlier edit changed the proposal. Reverting removes that assignment. `Clear(column, ...)` drops selected proposals. `Clear()` empties the patch. These operations leave the loaded row alone. Use `Any()` to test for remaining writes and `Diff()` to retain a snapshot of the proposals.
+Keep the loaded row intact. Validate input, then compare permitted values to
+the loaded fields. For partial updates, test presence before normalizing or
+comparing. Recompute the assignments after a user reverts a field.
+[Stockroom](examples/store/inventory/product.go) builds them against the
+locked row. On a versioned edit check the submitted version even when
+nothing changed.
 
 ```go
-var patch record.Changes[Product]
-record.Set(&patch, Products.InventoryCount, old.InventoryCount, count)
-
-saved, err := UpdateProduct(ctx, tx, old.ID, old.LockVersion, patch.Assignments()...)
+var fields record.Row[Product]
+if count != old.InventoryCount {
+    fields = append(fields, Products.InventoryCount.Set(count))
+}
+saved, err := UpdateProduct(ctx, tx, old.ID, old.LockVersion, fields...)
 if err != nil {
     return err
 }
@@ -62,11 +68,11 @@ if stock.Changed() && stock.Before == 0 && stock.After > 0 {
 }
 ```
 
-Inspect `patch.Diff().Names()` for the proposed columns in assignment order and `actual.Names()` for the changed columns in schema order. The generated function compares the two supplied non-nil rows in memory, including generated columns, timestamps and lock versions. It skips associations. The caller supplies the same record at two points in time. Use loaded rows with all columns present. The result reflects exactly what the database returned. Reload if a later statement or trigger can change it again. The outer transaction can still roll back.
+Inspect `actual.Names()` for the changed columns in schema order. The generated function compares the two supplied non-nil rows in memory, including generated columns, timestamps and lock versions. It skips associations. The caller supplies the same record at two points in time. Use loaded rows with all columns present. The result reflects exactly what the database returned. Reload if a later statement or trigger can change it again. The outer transaction can still roll back.
 
-Use `record.ChangeFor` for value fields and `record.NullableChangeFor` for pointer fields tracked with `SetNullable`. Check `Changed()` before reading Before and After. An absent change or a mismatched accessor returns the zero Change. Nullable changes retain nil for SQL NULL. `diff.Changed(column)` checks either shape.
+Use `record.ChangeFor` for value fields and `record.NullableChangeFor` for pointer fields. Check `Changed()` before reading Before and After. An absent change or a mismatched accessor returns the zero Change. Nullable changes retain nil for SQL NULL. `diff.Changed(column)` checks either shape.
 
-[Comparison tests](record/changes_test.go) cover instants, blobs, arrays and SQLite dynamic values. Top-level time.Time values compare by instant. Other values use Go deep equality, so byte content matters, nil and empty slices differ, and text comparisons ignore database collations. Use `SetFunc` or `SetNullableFunc` for application-specific equality on proposals. Keep slices, pointers and other referenced values immutable while using a patch or diff. Copy mutable data before editing in place. Grail stores no hidden history on generated rows.
+[Comparison tests](record/changes_test.go) cover instants, blobs, arrays and SQLite dynamic values. Top-level time.Time values compare by instant. Other values use Go deep equality, so byte content matters, nil and empty slices differ, and text comparisons ignore database collations. Choose application-specific equality before constructing an assignment. Keep slices, pointers and other referenced values immutable while using assignments or a diff. Copy mutable data before editing in place. Grail stores no hidden history on generated rows.
 
 ## Deferred touches
 

@@ -35,7 +35,7 @@ func (v controls[T]) Field(name string) (web.Field, error) {
 	return web.Field{}, fmt.Errorf("field %q is not in this form", name)
 }
 
-func (def formDefinition[T]) bind(row T, paths web.Paths, id int64, values url.Values) (controls[T], rowCast[T]) {
+func (def formDefinition[T]) bind(row T, paths web.Paths, id int64, values url.Values) (controls[T], permittedParams[T]) {
 	scope := row.formScope()
 	view := controls[T]{web.NewForm[T](scope, paths, id, nil), scope}
 	params := scopedParams(values, scope)
@@ -46,8 +46,8 @@ func (def formDefinition[T]) bind(row T, paths web.Paths, id int64, values url.V
 			Label: strings.ToUpper(label[:1]) + label[1:],
 		})
 	}
-	cs := cast(row, params, def.fields...)
-	for issue := range cs.issues.All() {
+	input := cast(row, params, def.fields...)
+	for issue := range input.issues.All() {
 		found := false
 		for i := range view.Fields {
 			if view.Fields[i].Name == scope+"["+issue.Field+"]" {
@@ -60,7 +60,7 @@ func (def formDefinition[T]) bind(row T, paths web.Paths, id int64, values url.V
 			view.Summary = append(view.Summary, issue.String())
 		}
 	}
-	return view, cs
+	return view, input
 }
 
 func TestNamedFormSelection(t *testing.T) {
@@ -68,18 +68,18 @@ func TestNamedFormSelection(t *testing.T) {
 	form := url.Values{"product[name]": {"Coffee"}, "product[inventory_count]": {"0"}}
 	row := Product{ID: 7, Name: "Tea", InventoryCount: 2}
 	stock := formFor(p.InventoryCount)
-	view, cs := stock.bind(row, "/products", row.ID, form)
-	if _, err := view.Field("name"); err == nil || cs.update.Changed(p.Name) {
+	view, input := stock.bind(row, "/products", row.ID, form)
+	if _, err := view.Field("name"); err == nil || len(input.values) != 1 {
 		t.Fatal("unpermitted field visible or writable")
 	}
-	if field, err := view.Field("inventory_count"); err != nil || field.Value != "0" || !cs.update.Changed(p.InventoryCount) {
+	if field, err := view.Field("inventory_count"); err != nil || field.Value != "0" || input.values[0].Name() != "inventory_count" {
 		t.Fatal(field, err)
 	}
 	form.Set("product[inventory_count]", "bad")
 	invalid := formFor(p.LockVersion, p.InventoryCount)
-	view, cs = invalid.bind(row, "/products", row.ID, form)
-	if cs.issues.Len() != 2 || len(view.Summary) != 1 || len(view.Fields) != 1 || view.Fields[0].Error != "Invalid value." {
-		t.Fatal(view, cs)
+	view, input = invalid.bind(row, "/products", row.ID, form)
+	if input.issues.Len() != 2 || len(view.Summary) != 1 || len(view.Fields) != 1 || view.Fields[0].Error != "Invalid value." {
+		t.Fatal(view, input)
 	}
 }
 
@@ -103,10 +103,10 @@ func TestMatchingFormView(t *testing.T) {
 			initial, _ := def.bind(row, "/products", row.ID, nil)
 			raw := fmt.Sprintf("<bad-%d>", i)
 			values := url.Values{"product[inventory_count]": {raw}, "product[lock_version]": {"777"}, "password": {"hidden-secret"}}
-			form, cs := def.bind(row, "/products", row.ID, values)
+			form, input := def.bind(row, "/products", row.ID, values)
 			values.Set("product[inventory_count]", "0")
-			if cs.issues.Len() != 1 || cs.update.Any() || initial.Fields[1].Value != strconv.Itoa(20+i) || initial.Fields[1].Error != "" {
-				t.Fatal(initial, form, cs)
+			if input.issues.Len() != 1 || len(input.values) > 0 || initial.Fields[1].Value != strconv.Itoa(20+i) || initial.Fields[1].Error != "" {
+				t.Fatal(initial, form, input)
 			}
 			var out bytes.Buffer
 			page := map[string]any{"Form": form, "Token": "test", "Version": "0", "Paths": web.Paths("/products")}

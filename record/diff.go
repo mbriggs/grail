@@ -7,8 +7,26 @@ import (
 	"grail/arel"
 )
 
-// Diff describes differences between two row values. Unlike Changes, it
-// includes database-owned columns and cannot be submitted as an update.
+// Writable ties the value, row and writable column together.
+type Writable[T, V any] interface {
+	arel.Target[T]
+	Set(V) arel.Assignment[T]
+}
+
+type Change[V any] struct {
+	Before, After V
+	changed       bool
+}
+
+func (c Change[V]) Changed() bool { return c.changed }
+
+type Nullable[T, V any] interface {
+	Writable[T, V]
+	Null() arel.Assignment[T]
+}
+
+// Diff describes differences between two row values. It includes
+// database-owned columns and cannot be submitted as an update.
 // Keep reference-backed column values immutable while using the result.
 type Diff[T any] struct {
 	fields []difference
