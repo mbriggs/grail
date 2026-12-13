@@ -83,7 +83,7 @@ func (a *app) sidebar(s chat.Session, active func(context.Context) error) action
 					if err := active(ctx); err != nil {
 						return err
 					}
-					if err := send(refreshStream); err != nil {
+					if err := send(ctx, refreshStream); err != nil {
 						return err
 					}
 				}

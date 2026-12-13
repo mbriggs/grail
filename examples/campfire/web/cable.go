@@ -101,7 +101,7 @@ func (a *app) roomNotices(s chat.Session, unread bool) actioncable.Subscribe {
 				if !visible {
 					continue
 				}
-				if err := send(map[string]any{key: notice.RoomID, "at": notice.At}); err != nil {
+				if err := send(ctx, map[string]any{key: notice.RoomID, "at": notice.At}); err != nil {
 					return err
 				}
 			}
@@ -138,7 +138,7 @@ func (a *app) roomSubscription(s chat.Session, kind string) actioncable.Subscrib
 		switch kind {
 		case "room":
 			topics = append(topics, fmt.Sprintf("room:%d", room), fmt.Sprintf("rooms:%d", s.UserID))
-			update = func(_ context.Context, send actioncable.Transmit) error { return send("refresh") }
+			update = func(ctx context.Context, send actioncable.Transmit) error { return send(ctx, "refresh") }
 		case "presence":
 			actions = map[string]actioncable.Action{"present": action(visit.Present), "absent": action(visit.Leave), "refresh": action(visit.Refresh)}
 		case "typing":
@@ -220,7 +220,7 @@ func (a *app) typingChanges(visit chat.Visit) func(context.Context, actioncable.
 			if previous[u.ID] == u {
 				continue
 			}
-			if err := send(map[string]any{"action": "start", "user": u}); err != nil {
+			if err := send(ctx, map[string]any{"action": "start", "user": u}); err != nil {
 				return err
 			}
 		}
@@ -228,7 +228,7 @@ func (a *app) typingChanges(visit chat.Visit) func(context.Context, actioncable.
 			if _, ok := next[id]; ok {
 				continue
 			}
-			if err := send(map[string]any{"action": "stop", "user": u}); err != nil {
+			if err := send(ctx, map[string]any{"action": "stop", "user": u}); err != nil {
 				return err
 			}
 		}

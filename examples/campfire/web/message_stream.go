@@ -121,7 +121,7 @@ func (a *app) messageChannel(ctx context.Context, s chat.Session, visit chat.Vis
 	}
 	messages := func(ctx context.Context, send actioncable.Transmit) error {
 		// Refresh once to cover the gap between page render and subscription.
-		if err := send(refreshStream); err != nil {
+		if err := send(ctx, refreshStream); err != nil {
 			return err
 		}
 		for {
@@ -136,7 +136,7 @@ func (a *app) messageChannel(ctx context.Context, s chat.Session, visit chat.Vis
 			if err := check(ctx); err != nil {
 				return err
 			}
-			if err := send(html); err != nil {
+			if err := send(ctx, html); err != nil {
 				return err
 			}
 		}
@@ -159,7 +159,7 @@ func (a *app) messageChannel(ctx context.Context, s chat.Session, visit chat.Vis
 			if !changed {
 				continue
 			}
-			if err := send(refreshStream); err != nil {
+			if err := send(ctx, refreshStream); err != nil {
 				return err
 			}
 		}

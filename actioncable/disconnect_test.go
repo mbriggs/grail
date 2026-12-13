@@ -1,9 +1,11 @@
 package actioncable
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
+	"testing/synctest"
 )
 
 func TestTerminalDisconnectWins(t *testing.T) {
@@ -16,5 +18,50 @@ func TestTerminalDisconnectWins(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestBlockedStreamRevocation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		revoke := make(chan struct{})
+		stopped := make(chan error, 1)
+		s := &subscription{ctx: ctx, done: make(chan struct{})}
+		s.channel.Stream = Streams(
+			func(ctx context.Context, send Transmit) error {
+				err := send(ctx, "held")
+				stopped <- err
+				return err
+			},
+			func(context.Context, Transmit) error { <-revoke; return ErrReject },
+		)
+		out := make(chan event)
+		go s.run(out)
+		synctest.Wait()
+		close(revoke)
+		synctest.Wait()
+		select {
+		case err := <-stopped:
+			if !errors.Is(err, context.Canceled) {
+				t.Fatal(err)
+			}
+		default:
+			t.Fatal("producer still waiting for writer")
+		}
+		if e := <-out; !errors.Is(e.err, ErrReject) || e.data != nil {
+			t.Fatal(e)
+		}
+		<-s.done
+	})
+}
+
+func TestStreamTerminationPriority(t *testing.T) {
+	stream := Streams(
+		func(context.Context, Transmit) error { return ErrReject },
+		func(ctx context.Context, _ Transmit) error { <-ctx.Done(); return ErrUnauthorized },
+	)
+	if err := stream(t.Context(), nil); !errors.Is(err, ErrUnauthorized) {
+		t.Fatal(err)
 	}
 }

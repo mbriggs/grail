@@ -81,7 +81,7 @@ func TestLifecycle(t *testing.T) {
 					},
 					Stream: func(ctx context.Context, send actioncable.Transmit) error {
 						defer stopped.Add(1)
-						if err := send("ready"); err != nil {
+						if err := send(ctx, "ready"); err != nil {
 							return err
 						}
 						<-ctx.Done()
@@ -257,7 +257,7 @@ func TestBlockedStreamShutdown(t *testing.T) {
 				return actioncable.Channel{Stream: func(ctx context.Context, send actioncable.Transmit) error {
 					defer close(stopped)
 					<-ctx.Done()
-					return send("late")
+					return send(ctx, "late")
 				}}, nil
 			},
 		}}, nil

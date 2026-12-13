@@ -20,7 +20,8 @@ type Subscribe func(context.Context, json.RawMessage) (Channel, error)
 type Action func(context.Context, json.RawMessage) (any, error)
 
 // Transmit submits one JSON value to the connection's serial writer.
-type Transmit func(any) error
+// Pass the producer context so revocation interrupts a waiting send.
+type Transmit func(context.Context, any) error
 
 // Stream produces messages until the source ends or ctx is canceled.
 type Stream func(context.Context, Transmit) error
@@ -39,17 +40,27 @@ func streamPanic() error {
 func Streams(sources ...Stream) Stream {
 	return func(ctx context.Context, send Transmit) error {
 		group, ctx := errgroup.WithContext(ctx)
-		for _, source := range sources {
+		results := make([]error, len(sources))
+		for i, source := range sources {
 			group.Go(func() (err error) {
 				defer func() {
 					if recover() != nil {
 						err = streamPanic()
 					}
+					results[i] = err
 				}()
 				return source(ctx, send)
 			})
 		}
-		return group.Wait()
+		first := group.Wait()
+		// The first failure stops producers, but a connection-wide denial
+		// during cleanup takes priority over a single rejected subscription.
+		for _, err := range results {
+			if errors.Is(err, ErrUnauthorized) || errors.Is(err, errStreamPanic) {
+				return err
+			}
+		}
+		return first
 	}
 }
 
@@ -151,12 +162,17 @@ func (c *session) remove(sub *subscription) {
 		<-sub.done
 	}
 	if sub.channel.Close != nil {
+		defer func() {
+			if recover() != nil {
+				c.cancel(streamPanic())
+			}
+		}()
 		sub.channel.Close()
 	}
 }
 
 func (c *session) failed(sub *subscription, err error) error {
-	if errors.Is(err, ErrReject) {
+	if errors.Is(err, ErrReject) && !errors.Is(err, ErrUnauthorized) {
 		c.remove(sub)
 		return c.reject(sub.id)
 	}
@@ -183,7 +199,10 @@ func (c *session) deliver(e event) error {
 
 func (s *subscription) run(out chan<- event) {
 	defer close(s.done)
-	send := func(v any) error {
+	send := func(ctx context.Context, v any) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if err := s.ctx.Err(); err != nil {
 			return err
 		}
@@ -191,9 +210,14 @@ func (s *subscription) run(out chan<- event) {
 		if err != nil {
 			return err
 		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		select {
 		case out <- event{sub: s, data: data}:
 			return nil
+		case <-ctx.Done():
+			return ctx.Err()
 		case <-s.ctx.Done():
 			return s.ctx.Err()
 		}

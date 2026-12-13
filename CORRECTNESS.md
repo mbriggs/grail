@@ -34,6 +34,7 @@ failures the model omits.
 | Contract | Executable evidence | Remaining boundary |
 | --- | --- | --- |
 | A peer that ignores WebSocket close cannot hold up server drain | [Socket checks](actioncable/server_test.go) exercise a non-reading peer, normal close codes and literal origin checks | Application cleanup hooks must still return |
+| Stopping a session suppresses late replies and revoking a stream interrupts waiting producers | [Socket interruptions](actioncable/interruption_test.go) exercise four callback boundaries and failed cleanup. [Virtual time](actioncable/disconnect_test.go) checks cancellation while the writer is unavailable. | Frames already handed to the socket, network failure during disconnect |
 | SQLite compound queries preserve operand scope and pagination | [SQLite execution](arel/sqlite_execution_test.go) checks result rows, recursion, literal patterns, insert conflicts and rejected syntax | Arbitrary nested projections and recursive query shapes |
 | SQLite rejects closed scopes, failed savepoint cleanup and invalid cursor boundaries | [Savepoint checks](record/sqlite/transaction_test.go) verify the surviving parent row and prevent autocommit writes on nested and outer handles after an SQLite conflict rollback. [Key checks](record/sqlite/key_test.go) cover NULL cursors and mutable BLOBs across deferred touches, explicit touches and deletes. | Custom key types and concurrent handle use |
 | Keyed counter deltas preserve deferred optimistic checks | [Counter histories](record/counter_history_test.go) cross stale versions, savepoint rollback and outer abort on both engines. They check the final count, timestamp and version. | Scoped and bulk writes |
@@ -55,7 +56,7 @@ failures the model omits.
 
 ## Running the checks
 
-Run `bin/verify` from a checkout. It runs 44 required tests across nine
+Run `bin/verify` from a checkout. It runs 49 required tests across nine
 packages with the race detector and shuffled test order. Full mode adds three
 required Campfire checks, including 20 notification transitions, before the
 repository-wide suites. It checks the

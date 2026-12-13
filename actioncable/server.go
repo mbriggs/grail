@@ -209,6 +209,12 @@ func (c *session) write(v any) error {
 	if err != nil {
 		return err
 	}
+	// A callback (including MarshalJSON) can outlive the session. Passing
+	// an already canceled context to Write can close the underlying socket
+	// before the final disconnect frame gets its own deadline.
+	if cause := context.Cause(c.ctx); cause != nil {
+		return cause
+	}
 	ctx, cancel := context.WithTimeout(c.ctx, 5*time.Second)
 	defer cancel()
 	err = c.ws.Write(ctx, websocket.MessageText, data)
@@ -272,6 +278,9 @@ func (c *session) serve(r *http.Request, connect func(*http.Request) (Connection
 		case <-c.ctx.Done():
 			return context.Cause(c.ctx)
 		case now := <-tick.C:
+			if cause := context.Cause(c.ctx); cause != nil {
+				return cause
+			}
 			if conn.Check != nil {
 				if err := conn.Check(c.ctx); err != nil {
 					return err
