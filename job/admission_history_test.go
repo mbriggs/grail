@@ -50,29 +50,12 @@ func TestAdmissionHistories(t *testing.T) {
 			}
 			for _, global := range []bool{true, false} {
 				for size := 1; size <= 3; size++ {
-					var want []int
-					for i, k := range backlog {
-						if mask&(1<<k) == 0 && (global || i != 4) && len(want) < size {
-							want = append(want, i)
-						}
-					}
-					tx, err := db.Begin(ctx)
-					check(t, err)
-					var n int
-					if global {
-						n, err = (Dispatcher{BatchSize: size}).DispatchNext(ctx, tx)
-					} else {
-						n, err = Admin("mail").DispatchNext(ctx, tx, size)
-					}
-					check(t, err)
-					rows, err := tx.Query(ctx, "SELECT payload::int FROM grail_jobs.pending WHERE admission_id IS NOT NULL ORDER BY id")
-					check(t, err)
-					got, err := pgx.CollectRows(rows, pgx.RowTo[int])
-					check(t, err)
-					check(t, tx.Rollback(ctx))
-					if n != len(want) || !slices.Equal(want, got) {
-						t.Errorf("global=%v size=%d got %v (%d), want %v", global, size, got, n, want)
-					}
+					t.Run(fmt.Sprintf("global_%t/size_%d", global, size), func(t *testing.T) {
+						tx, err := db.Begin(ctx)
+						check(t, err)
+						defer tx.Rollback(context.Background())
+						checkDispatchPage(t, tx, backlog, mask, global, size)
+					})
 				}
 			}
 		})
@@ -111,5 +94,31 @@ func TestCallbackUsesReleasedSlot(t *testing.T) {
 				t.Fatal("lost callback", err)
 			}
 		})
+	}
+}
+
+func checkDispatchPage(t *testing.T, tx pgx.Tx, backlog []int, mask int, global bool, size int) {
+	ctx := t.Context()
+	var err error
+	var want []int
+	for i, k := range backlog {
+		if mask&(1<<k) == 0 && (global || i != 4) && len(want) < size {
+			want = append(want, i)
+		}
+	}
+	var n int
+	if global {
+		n, err = (Dispatcher{BatchSize: size}).DispatchNext(ctx, tx)
+	} else {
+		n, err = Admin("mail").DispatchNext(ctx, tx, size)
+	}
+	check(t, err)
+	rows, err := tx.Query(ctx, "SELECT payload::int FROM grail_jobs.pending WHERE admission_id IS NOT NULL ORDER BY id")
+	check(t, err)
+	got, err := pgx.CollectRows(rows, pgx.RowTo[int])
+	check(t, err)
+
+	if n != len(want) || !slices.Equal(want, got) {
+		t.Errorf("global=%v size=%d got %v (%d), want %v", global, size, got, n, want)
 	}
 }

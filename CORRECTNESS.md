@@ -46,14 +46,38 @@ failures the model omits.
 
 ## Running the checks
 
-Use a disposable PostgreSQL server with permission to create test databases.
-Set GRAIL_TEST_URL to its connection URL. See [coverage](COVERAGE.md) for
-reference checkouts. Run from the repository root.
+Run `bin/verify` from a checkout. It runs 21 required tests across six
+packages with the race detector and shuffled test order. It checks the
+number of passing cases in each generated suite. A skip, a missing test
+or a smaller history set fails the run. When changing a model, review its
+bounds and the expected counts in [bin/verify](bin/verify) together.
+
+With `initdb` and `pg_ctl` on PATH, the command starts a private PostgreSQL
+cluster on a Unix socket and removes it on exit. Run as a non-root user.
+To reuse an existing disposable server instead, set `GRAIL_TEST_URL` to
+a PostgreSQL URL with permission to create test databases.
 
 ```sh
-go vet ./...
-(cd examples/sqlite && go vet ./...)
-bin/crap
+bin/verify
+GRAIL_REPEAT=10 bin/verify
+bin/verify full
+```
+
+[CI](.github/workflows/verify.yml) runs the required tests on pushes and
+pull requests. Full mode also runs vet in both modules and the CRAP gate.
+Optional live reference comparisons have their own prerequisites and can
+skip independently. See [coverage](COVERAGE.md) for reference checkouts.
+
+### Reproducing a failure
+
+Use the failing subtest name to replay a single history. For example, with
+`GRAIL_TEST_URL` set, the following runs a manual retry, checkpoint and
+automatic retry in sequence. Replace the sequence with the failing name.
+For order-dependent failures, copy the package's printed `-test.shuffle`
+seed into `go test -shuffle=SEED` and rerun that package.
+
+```sh
+go test -race ./job -run '^TestLeaseHistories$/^PYR$' -count=1 -v
 go test ./migrate -run '^$' -fuzz '^FuzzSQLiteRebuildHeader$' -fuzztime 30s
 ```
 

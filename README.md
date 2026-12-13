@@ -6,6 +6,8 @@ Grail generates Go records, typed queries and primary-key writes from PostgreSQL
 
 The [SQLite inventory example](examples/sqlite/README.md) uses native SQLite queries and database/sql handles. It [preloads categories and warehouses](examples/sqlite/README.md#load-related-records) through direct and composite foreign keys. Run `grail db:prepare --sqlite FILE` to initialize a file or `grail db:migrate --sqlite FILE` to apply pending migrations. The [SQLite migration guide](MIGRATIONS.md#sqlite) covers native SQL, table rebuilds, version history and snapshots. See the [database design](ACTIVE_RECORD.md#database-specific-apis) for the boundaries.
 
+Run `bin/verify` for the required simulations or `bin/verify full` for the complete local gate. [Correctness in Grail](CORRECTNESS.md) explains database setup, replaying failing histories and the limits of each check.
+
 ## Campfire port
 
 [Campfire](examples/campfire/README.md) is a PostgreSQL port in progress of 37signals’ Rails application. It covers installation, avatars, sessions, invitations with optional email verification, room administration, direct conversations and live rich text messages with attachments, room search, unread markers, multi-tab presence and typing indicators. The example exercises PostgreSQL-backed rate limits, transactional jobs and a local mailbox. [The port ledger](examples/campfire/PORT.md) tracks framework gaps, intentional changes and test comparisons against the original app.
