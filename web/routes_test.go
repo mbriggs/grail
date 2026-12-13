@@ -21,12 +21,12 @@ var requests = []struct{ method, path, action string }{
 	{"GET", "/session/new", "sessions#new"},
 	{"POST", "/session", "sessions#create"},
 	{"DELETE", "/session", "sessions#destroy"},
-	{"POST", "/session/password_resets", "password_resets#create"},
-	{"GET", "/session/password_resets/token-123", "password_resets#show"},
-	{"PUT", "/session/password_resets/token-123", "password_resets#update"},
-	{"POST", "/users/7/ban", "bans#create"},
-	{"DELETE", "/users/7/ban", "bans#destroy"},
-	{"POST", "/account/imports/8/retry", "retries#create"},
+	{"POST", "/session/password_resets", "sessions/password_resets#create"},
+	{"GET", "/session/password_resets/token-123", "sessions/password_resets#show"},
+	{"PUT", "/session/password_resets/token-123", "sessions/password_resets#update"},
+	{"POST", "/users/7/ban", "users/bans#create"},
+	{"DELETE", "/users/7/ban", "users/bans#destroy"},
+	{"POST", "/account/imports/8/retry", "accounts/imports/retries#create"},
 	{"GET", "/rooms/3/messages", "messages#index"},
 	{"GET", "/rooms/3/messages/new", "messages#new"},
 	{"POST", "/rooms/3/messages", "messages#create"},
@@ -37,9 +37,9 @@ var requests = []struct{ method, path, action string }{
 	{"DELETE", "/rooms/3/messages/4", "messages#destroy"},
 	{"GET", "/rooms/opens/messages", "messages#index"},
 	{"GET", "/rooms/opens/7", "rooms/opens#show"},
-	{"GET", "/rooms/3/refresh", "refreshes#show"},
-	{"GET", "/rooms/3/involvement", "involvements#show"},
-	{"PATCH", "/rooms/3/involvement", "involvements#update"},
+	{"GET", "/rooms/3/refresh", "rooms/refreshes#show"},
+	{"GET", "/rooms/3/involvement", "rooms/involvements#show"},
+	{"PATCH", "/rooms/3/involvement", "rooms/involvements#update"},
 	{"POST", "/rooms/3/bot/messages", "messages/by_bots#create"},
 	{"DELETE", "/searches/clear", "searches#clear"},
 	{"POST", "/rooms/3/abc/messages", "messages/by_bots#create"},
@@ -52,18 +52,18 @@ func routeFixture(m *http.ServeMux) {
 		return func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, name) }
 	}
 	session := r.Resource("session", web.Actions{New: action("sessions#new"), Create: action("sessions#create"), Destroy: action("sessions#destroy")})
-	session.Resources("password_resets", "token", web.Actions{Create: action("password_resets#create"), Show: action("password_resets#show"), Update: action("password_resets#update")})
+	session.Resources("password_resets", "token", web.Actions{Create: action("sessions/password_resets#create"), Show: action("sessions/password_resets#show"), Update: action("sessions/password_resets#update")})
 	users := r.Resources("users", "user_id", web.Actions{})
-	users.Resource("ban", web.Actions{Create: action("bans#create"), Destroy: action("bans#destroy")})
+	users.Resource("ban", web.Actions{Create: action("users/bans#create"), Destroy: action("users/bans#destroy")})
 	imports := r.Resource("account", web.Actions{}).Resources("imports", "import_id", web.Actions{})
-	imports.Resource("retry", web.Actions{Create: action("retries#create")})
+	imports.Resource("retry", web.Actions{Create: action("accounts/imports/retries#create")})
 	rooms := r.Resources("rooms", "room_id", web.Actions{})
 	rooms.Resources("messages", "id", web.Actions{
 		Index: action("messages#index"), New: action("messages#new"), Create: action("messages#create"),
 		Show: action("messages#show"), Edit: action("messages#edit"), Update: action("messages#update"), Destroy: action("messages#destroy"),
 	})
-	rooms.Resource("refresh", web.Actions{Show: action("refreshes#show")})
-	rooms.Resource("involvement", web.Actions{Show: action("involvements#show"), Update: action("involvements#update")})
+	rooms.Resource("refresh", web.Actions{Show: action("rooms/refreshes#show")})
+	rooms.Resource("involvement", web.Actions{Show: action("rooms/involvements#show"), Update: action("rooms/involvements#update")})
 	rooms.Scope("bot").Resources("messages", "id", web.Actions{Create: action("messages/by_bots#create")})
 	fallback := http.NewServeMux()
 	keyed := web.NewRoutes(fallback).Scope("rooms/{room_id}/{bot_key}")
@@ -182,20 +182,28 @@ require "json"
 routes = ActionDispatch::Routing::RouteSet.new
 routes.draw do
  resource :session, only: [:new, :create, :destroy] do
-   resources :password_resets, param: :token, only: [:create, :show, :update]
+   scope module: "sessions" do
+     resources :password_resets, param: :token, only: [:create, :show, :update]
+   end
  end
  resources :users, only: [] do
-   resource :ban, only: [:create, :destroy]
+   scope module: "users" do
+     resource :ban, only: [:create, :destroy]
+   end
  end
  resource :account, only: [] do
    resources :imports, only: [] do
-     resource :retry, only: :create
+     scope module: "accounts/imports" do
+       resource :retry, only: :create
+     end
    end
  end
  resources :rooms, only: [] do
    resources :messages
-   resource :refresh, only: :show
-   resource :involvement, only: [:show, :update]
+   scope module: "rooms" do
+     resource :refresh, only: :show
+     resource :involvement, only: [:show, :update]
+   end
    nested do
      scope path: "bot", as: :bot_api do
        resources :messages, controller: "messages/by_bots", only: :create
