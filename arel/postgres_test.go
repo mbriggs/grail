@@ -80,7 +80,7 @@ func TestExpressions(t *testing.T) {
 	db, _, q := fixture(t)
 	ids(t, db, q.Where(title.Lower().Eq("blue skies"), title.MatchesFold("^blue"), title.Search("english", "sky")), 1)
 	ids(t, db, q.Where(attrs.HasKey("color"), attrs.TextAt("color").Eq("red"), attrs.Contains(json.RawMessage(`{"color":"red"}`))), 2)
-	ids(t, db, q.Where(flags.ContainsAll([]string{"x"}), flags.Overlaps([]string{"y"}), span.Contains(4), span.Lower().Eq(1)), 1)
+	ids(t, db, q.Where(flags.ContainsAll([]string{"x"}), flags.Overlaps([]string{"y"}), span.Contains(4), span.Lower().Eq(1), span.Upper().Eq(5)), 1)
 	ids(t, db, q.Where(title.IsDistinctFrom("red skies"), score.Mul(2).AddExpr(id).Gt(6)), 1, 3)
 	expr := arel.Raw[item, bool]([]string{"score > ", " AND title <> ", ""}, int32(1), "' OR TRUE --")
 	ids(t, db, q.Where(expr.Eq(true)), 1, 2)

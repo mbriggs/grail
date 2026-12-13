@@ -385,20 +385,15 @@ func (m Mutation[T]) BuildFor(d Dialect) (string, []any, error) {
 		return c.result()
 	}
 	c.WriteString(" RETURNING ")
-	if len(m.output) > 0 {
-		source := m.table.name
-		if d == SQLite {
-			source = ""
-		}
-		c.list(source, m.output, ", ")
-		return c.result()
-	}
+	source := m.table.name
 	if d == SQLite {
-		c.WriteByte('*')
-		return c.result()
+		source = ""
 	}
-	c.ident(m.table.name)
-	c.WriteString(".*")
+	if len(m.output) > 0 {
+		c.list(source, m.output, ", ")
+	} else {
+		c.allColumns(source)
+	}
 	return c.result()
 }
 

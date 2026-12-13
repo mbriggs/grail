@@ -84,5 +84,5 @@ func OrderFrom[T, R any](alias string, o Order[R]) Order[T] {
 
 // AllColumns projects the current source alongside other terms in a join.
 func AllColumns[T any]() Term[T] {
-	return Expr[T, any]{write: func(c *compiler, s string) { c.ident(s); c.WriteString(".*") }}
+	return Expr[T, any]{write: (*compiler).allColumns}
 }

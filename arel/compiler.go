@@ -72,11 +72,20 @@ func (c *compiler) ident(name string) {
 }
 
 func (c *compiler) qualified(source, name string) {
+	c.qualifier(source)
+	c.ident(name)
+}
+
+func (c *compiler) allColumns(source string) {
+	c.qualifier(source)
+	c.WriteByte('*')
+}
+
+func (c *compiler) qualifier(source string) {
 	if source != "" {
 		c.ident(source)
 		c.WriteByte('.')
 	}
-	c.ident(name)
 }
 
 // Argument is a bound value cast to a schema-qualified PostgreSQL type.

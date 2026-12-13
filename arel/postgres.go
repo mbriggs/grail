@@ -35,8 +35,17 @@ func (r Range[T, V, B]) Overlaps(v V) Predicate[T]      { return r.compare(" && 
 func (r Range[T, V, B]) ContainsRange(v V) Predicate[T] { return r.compare(" @> ", value(v)) }
 func (r Range[T, V, B]) ContainedBy(v V) Predicate[T]   { return r.compare(" <@ ", value(v)) }
 func (r Range[T, V, B]) Adjacent(v V) Predicate[T]      { return r.compare(" -|- ", value(v)) }
-func (r Range[T, V, B]) Lower() Expr[T, B]              { return Call[T, B]("lower", r) }
-func (r Range[T, V, B]) Upper() Expr[T, B]              { return Call[T, B]("upper", r) }
+func (r Range[T, V, B]) Lower() Expr[T, B]              { return r.bound("lower") }
+func (r Range[T, V, B]) Upper() Expr[T, B]              { return r.bound("upper") }
+
+// SQLite functions with the same names silently convert text case.
+func (r Range[T, V, B]) bound(name string) Expr[T, B] {
+	fn := Call[T, B](name, r)
+	return Expr[T, B]{write: func(c *compiler, s string) {
+		c.postgresOnly("range bounds")
+		fn.write(c, s)
+	}}
+}
 
 // Search uses PostgreSQL web search syntax with an explicit text configuration.
 func (t Text[T]) Search(config, query string) Predicate[T] {

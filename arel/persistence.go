@@ -9,7 +9,7 @@ import (
 
 var likeEscapes = strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`)
 
-// EscapeLike quotes a literal using PostgreSQL's default LIKE escape.
+// EscapeLike quotes a literal for Like, including patterns on computed expressions.
 func EscapeLike(value string) string { return likeEscapes.Replace(value) }
 
 // ClockTimestamp reads wall time, including inside long-running transactions.

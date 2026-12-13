@@ -38,11 +38,7 @@ func (col SQLiteText[T]) Glob(pattern string) Predicate[T] {
 	return col.compare(" GLOB ", value(pattern))
 }
 func (col SQLiteText[T]) Like(pattern string) Predicate[T] {
-	rhs := value(pattern)
-	return col.compare(" LIKE ", func(c *compiler, s string) {
-		rhs(c, s)
-		c.WriteString(` ESCAPE '\'`)
-	})
+	return col.Expr().Like(pattern)
 }
 func (col SQLiteText[T]) Upper() Expr[T, string] { return Call[T, string]("upper", col) }
 func (col SQLiteText[T]) Lower() Expr[T, string] { return Call[T, string]("lower", col) }

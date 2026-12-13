@@ -210,6 +210,9 @@ func comparison(left node, op string, rhs node) node {
 		if rhs != nil {
 			rhs(c, s)
 		}
+		if op == " LIKE " && c.dialect == SQLite {
+			c.WriteString(` ESCAPE '\'`)
+		}
 	}
 }
 func (e Expr[T, V]) Eq(v V) Predicate[T]                { return e.compare(" = ", e.param(v)) }

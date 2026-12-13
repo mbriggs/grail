@@ -40,6 +40,9 @@ func TestSQLiteExecution(t *testing.T) {
 		{"pages", a.Order(id.Desc()).Limit(1).UnionAll(b.Order(id.Asc()).Offset(1)), []int{2, 3}},
 		{"recursive", walk.WithRecursive(arel.Recursive("walk", q.Project(id).Where(id.Eq(1)), step)), []int{1, 2, 3}},
 		{"recursive_join", walk.WithRecursive(arel.Recursive("walk", q.Where(id.Eq(1)), q.Join(arel.JoinOn(walk, id.Expr().EqExpr(arel.Ref[post]("walk", id).Add(1)))))), []int{1, 2, 3}},
+		{"lower_literal", q.Where(title.Lower().Like(arel.EscapeLike(`a%_\`))), []int{1}},
+		{"upper_prefix", q.Where(title.Upper().Like(arel.EscapeLike("A%") + "%")), []int{1}},
+		{"wildcards", q.Where(title.Lower().Like("a__%")), []int{1, 2}},
 		{"literal", q.Where(title.Like(arel.EscapeLike(`a%_\`))), []int{1}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -65,6 +68,17 @@ func TestSQLiteExecution(t *testing.T) {
 			}
 		})
 	}
+	t.Run("returning_all", func(t *testing.T) {
+		query, args, err := arel.Update[post]("", "posts").Set(title.Set("updated")).Where(id.Eq(3)).Returning(arel.AllColumns[post](), title.Upper()).BuildFor(arel.SQLite)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var key int
+		var name, upper string
+		if err := db.QueryRow(query, args...).Scan(&key, &name, &upper); err != nil || key != 3 || name != "updated" || upper != "UPDATED" {
+			t.Fatal(query, key, name, upper, err)
+		}
+	})
 	t.Run("insert_select", func(t *testing.T) {
 		query, args, err := arel.Insert[post]("", "copies").FromSelect(q.Project(id), id).OnConflict(id).BuildFor(arel.SQLite)
 		if err != nil {
@@ -86,6 +100,8 @@ func TestSQLiteUnsupported(t *testing.T) {
 	for _, stmt := range []interface {
 		BuildFor(arel.Dialect) (string, []any, error)
 	}{
+		arel.From[item]("", "items").Project(span.Lower()),
+		arel.From[item]("", "items").Where(span.Upper().Gt(1)),
 		q.GroupBy(arel.Dimension[post](id, id)), q.IntersectAll(q), q.ExceptAll(q), q.Limit(-1), q.Offset(-1),
 		arel.Insert[post]("", "posts").Values(id.Default()),
 		arel.Update[post]("", "posts").Set(id.Default()),
