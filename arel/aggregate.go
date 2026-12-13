@@ -37,6 +37,9 @@ func (e Expr[T, V]) Count() Expr[T, int64] { return aggregate[T, int64]("COUNT",
 
 //go:noinline
 func distinctArg(n node) node {
+	if n == nil {
+		return nil
+	}
 	return func(c *compiler, s string) { c.WriteString("DISTINCT "); n(c, s) }
 }
 func (e Expr[T, V]) CountDistinct() Expr[T, int64] {
@@ -58,9 +61,9 @@ func (n Number[T, V, S, A]) AvgDistinct() Expr[T, A] {
 }
 func (e Expr[T, V]) Filter(p Predicate[T]) Expr[T, V] {
 	return Expr[T, V]{literal: e.literal, write: func(c *compiler, s string) {
-		e.write(c, s)
+		e.write.render(c, s)
 		c.WriteString(" FILTER (WHERE ")
-		p.write(c, s)
+		p.write.render(c, s)
 		c.WriteByte(')')
 	}}
 }
@@ -87,7 +90,7 @@ func (w Window[T]) Entire() Window[T] {
 }
 func (e Expr[T, V]) Over(w Window[T]) Expr[T, V] {
 	return Expr[T, V]{literal: e.literal, write: func(c *compiler, s string) {
-		e.write(c, s)
+		e.write.render(c, s)
 		c.WriteString(" OVER (")
 		sep := ""
 		if len(w.partition) > 0 {

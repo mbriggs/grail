@@ -14,16 +14,16 @@ func (c Column[T, V]) column() Column[T, V] { return c }
 
 // Predicate is a typed boolean expression for a single source.
 type Predicate[T any] struct {
-	write        func(*compiler, string)
+	write        node
 	eachEquality func(func(Assignment[T])) bool // true when equalities cover the whole predicate
 }
 
 func (p Predicate[T]) combine(op string, right Predicate[T]) Predicate[T] {
 	return Predicate[T]{write: func(c *compiler, s string) {
 		c.WriteByte('(')
-		p.write(c, s)
+		p.write.render(c, s)
 		c.WriteString(op)
-		right.write(c, s)
+		right.write.render(c, s)
 		c.WriteByte(')')
 	}}
 }
@@ -45,7 +45,7 @@ func (p Predicate[T]) Or(right Predicate[T]) Predicate[T] { return p.combine(" O
 func (p Predicate[T]) Not() Predicate[T] {
 	return Predicate[T]{write: func(c *compiler, s string) {
 		c.WriteString("NOT (")
-		p.write(c, s)
+		p.write.render(c, s)
 		c.WriteByte(')')
 	}}
 }
@@ -89,13 +89,7 @@ func (col Expr[T, V]) membership(negated bool, values []V) Predicate[T] {
 
 func (col Expr[T, V]) inParams(negated bool, params []node) Predicate[T] {
 	if len(params) == 0 {
-		return Predicate[T]{write: func(c *compiler, _ string) {
-			if negated {
-				c.WriteString("TRUE")
-			} else {
-				c.WriteString("FALSE")
-			}
-		}}
+		return Predicate[T]{write: emptyMembership(col.write, negated)}
 	}
 	op := " IN "
 	if negated {
@@ -207,3 +201,21 @@ func Name[T any](field Target[T]) string { return field.target(nil) }
 // FieldName and FieldType make columns usable as typed form and validation fields.
 func (col Column[T, V]) FieldName(*T) string { return string(col) }
 func (Column[T, V]) FieldType(V)             {}
+
+// Validate even discarded operands. An invalid NOT IN must never widen a
+// write to WHERE TRUE. Keep discarded bind slots out of the real statement.
+func emptyMembership(left node, negated bool) node {
+	return func(c *compiler, source string) {
+		probe := compiler{dialect: c.dialect}
+		left.render(&probe, source)
+		if probe.err != nil {
+			c.err = probe.err
+			return
+		}
+		if negated {
+			c.WriteString("TRUE")
+		} else {
+			c.WriteString("FALSE")
+		}
+	}
+}

@@ -1,6 +1,7 @@
 package arel
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -10,6 +11,32 @@ import (
 // can reuse their closures across callers. Measure changes with
 // bin/bench-compile and BenchmarkQuery before moving these boundaries.
 type node func(*compiler, string)
+
+func missingOperand(c *compiler, _ string) {
+	if c.err == nil {
+		c.err = errors.New("arel: missing SQL operand")
+	}
+}
+
+// render is for required nodes. Optional parts such as ELSE and the
+// right side of IS NULL use nil to mean absent.
+func (n node) render(c *compiler, source string) {
+	if n == nil {
+		missingOperand(c, source)
+		return
+	}
+	n(c, source)
+}
+
+// A supplied but empty value must never look like an omitted operand.
+func operand[T, V any](v Value[T, V]) node {
+	if v != nil {
+		if n := v.Expr().write; n != nil {
+			return n
+		}
+	}
+	return missingOperand
+}
 
 // Term is an expression in the current row scope. Project can mix value types.
 type Term[T any] interface{ term(*T) node }
@@ -127,7 +154,9 @@ func Raw[T, V any](parts []string, args ...any) Expr[T, V] {
 func nodes[T any](ts []Term[T]) []node {
 	out := make([]node, len(ts))
 	for i, t := range ts {
-		out[i] = t.term(nil)
+		if t != nil {
+			out[i] = t.term(nil)
+		}
 	}
 	return out
 }
@@ -136,7 +165,7 @@ func (c *compiler) list(s string, items []node, sep string) {
 		if i != 0 {
 			c.WriteString(sep)
 		}
-		n(c, s)
+		n.render(c, s)
 	}
 }
 
@@ -154,7 +183,7 @@ func CallIn[T, V any](schema, name string, args ...Term[T]) Expr[T, V] {
 
 //go:noinline
 func (e Expr[T, V]) As(name string) Term[T] {
-	return Expr[T, V]{write: func(c *compiler, s string) { e.write(c, s); c.WriteString(" AS "); c.ident(name) }}
+	return Expr[T, V]{write: func(c *compiler, s string) { e.write.render(c, s); c.WriteString(" AS "); c.ident(name) }}
 }
 func (col Column[T, V]) As(name string) Term[T] { return col.Expr().As(name) }
 func (p Predicate[T]) As(name string) Term[T]   { return Expr[T, bool]{write: p.write}.As(name) }
@@ -176,7 +205,7 @@ func comparison(left node, op string, rhs node) node {
 		case " ILIKE ", " ~ ", " ~* ", " @> ", " <@ ", " && ", " -|- ", " ? ", " ?| ", " ?& ", " @@ ":
 			c.postgresOnly(strings.TrimSpace(op))
 		}
-		left(c, s)
+		left.render(c, s)
 		c.WriteString(op)
 		if rhs != nil {
 			rhs(c, s)
@@ -189,12 +218,12 @@ func (e Expr[T, V]) Gt(v V) Predicate[T]                { return e.compare(" > "
 func (e Expr[T, V]) Gte(v V) Predicate[T]               { return e.compare(" >= ", e.param(v)) }
 func (e Expr[T, V]) Lt(v V) Predicate[T]                { return e.compare(" < ", e.param(v)) }
 func (e Expr[T, V]) Lte(v V) Predicate[T]               { return e.compare(" <= ", e.param(v)) }
-func (e Expr[T, V]) EqExpr(v Value[T, V]) Predicate[T]  { return e.compare(" = ", v.Expr().write) }
-func (e Expr[T, V]) NeExpr(v Value[T, V]) Predicate[T]  { return e.compare(" <> ", v.Expr().write) }
-func (e Expr[T, V]) GtExpr(v Value[T, V]) Predicate[T]  { return e.compare(" > ", v.Expr().write) }
-func (e Expr[T, V]) GteExpr(v Value[T, V]) Predicate[T] { return e.compare(" >= ", v.Expr().write) }
-func (e Expr[T, V]) LtExpr(v Value[T, V]) Predicate[T]  { return e.compare(" < ", v.Expr().write) }
-func (e Expr[T, V]) LteExpr(v Value[T, V]) Predicate[T] { return e.compare(" <= ", v.Expr().write) }
+func (e Expr[T, V]) EqExpr(v Value[T, V]) Predicate[T]  { return e.compare(" = ", operand(v)) }
+func (e Expr[T, V]) NeExpr(v Value[T, V]) Predicate[T]  { return e.compare(" <> ", operand(v)) }
+func (e Expr[T, V]) GtExpr(v Value[T, V]) Predicate[T]  { return e.compare(" > ", operand(v)) }
+func (e Expr[T, V]) GteExpr(v Value[T, V]) Predicate[T] { return e.compare(" >= ", operand(v)) }
+func (e Expr[T, V]) LtExpr(v Value[T, V]) Predicate[T]  { return e.compare(" < ", operand(v)) }
+func (e Expr[T, V]) LteExpr(v Value[T, V]) Predicate[T] { return e.compare(" <= ", operand(v)) }
 func (e Expr[T, V]) IsNull() Predicate[T]               { return e.compare(" IS NULL", nil) }
 func (e Expr[T, V]) IsNotNull() Predicate[T]            { return e.compare(" IS NOT NULL", nil) }
 func (col Column[T, V]) IsDistinctFrom(v V) Predicate[T] {
@@ -215,7 +244,7 @@ func binaryExpression(left node, op string, v node) node {
 			c.postgresOnly("JSONB path")
 		}
 		c.WriteByte('(')
-		left(c, s)
+		left.render(c, s)
 		c.WriteString(op)
 		v(c, s)
 		c.WriteByte(')')
@@ -225,18 +254,19 @@ func (e Expr[T, V]) Add(v V) Expr[T, V]               { return e.binary(" + ", v
 func (e Expr[T, V]) Sub(v V) Expr[T, V]               { return e.binary(" - ", value(v)) }
 func (e Expr[T, V]) Mul(v V) Expr[T, V]               { return e.binary(" * ", value(v)) }
 func (e Expr[T, V]) Div(v V) Expr[T, V]               { return e.binary(" / ", value(v)) }
-func (e Expr[T, V]) AddExpr(v Value[T, V]) Expr[T, V] { return e.binary(" + ", v.Expr().write) }
-func (e Expr[T, V]) SubExpr(v Value[T, V]) Expr[T, V] { return e.binary(" - ", v.Expr().write) }
-func (e Expr[T, V]) MulExpr(v Value[T, V]) Expr[T, V] { return e.binary(" * ", v.Expr().write) }
-func (e Expr[T, V]) DivExpr(v Value[T, V]) Expr[T, V] { return e.binary(" / ", v.Expr().write) }
+func (e Expr[T, V]) AddExpr(v Value[T, V]) Expr[T, V] { return e.binary(" + ", operand(v)) }
+func (e Expr[T, V]) SubExpr(v Value[T, V]) Expr[T, V] { return e.binary(" - ", operand(v)) }
+func (e Expr[T, V]) MulExpr(v Value[T, V]) Expr[T, V] { return e.binary(" * ", operand(v)) }
+func (e Expr[T, V]) DivExpr(v Value[T, V]) Expr[T, V] { return e.binary(" / ", operand(v)) }
 
 //go:noinline
 func (e Expr[T, V]) Coalesce(v Value[T, V]) Expr[T, V] {
+	other := operand(v)
 	return Expr[T, V]{literal: e.literal, write: func(c *compiler, s string) {
 		c.WriteString("COALESCE(")
-		e.write(c, s)
+		e.write.render(c, s)
 		c.WriteString(", ")
-		v.Expr().write(c, s)
+		other(c, s)
 		c.WriteByte(')')
 	}}
 }
@@ -255,21 +285,21 @@ type Cases[T, V any] struct{ branches []node }
 func Case[T, V any](p Predicate[T], v V) Cases[T, V]       { return Cases[T, V]{}.When(p, v) }
 func (b Cases[T, V]) When(p Predicate[T], v V) Cases[T, V] { return b.WhenExpr(p, Bind[T](v)) }
 func (b Cases[T, V]) WhenExpr(p Predicate[T], v Value[T, V]) Cases[T, V] {
-	b.branches = append(slices.Clip(b.branches), caseWhen(p.write, v.Expr().write))
+	b.branches = append(slices.Clip(b.branches), caseWhen(p.write, operand(v)))
 	return b
 }
 
 func caseWhen(condition, result node) node {
 	return func(c *compiler, s string) {
 		c.WriteString(" WHEN ")
-		condition(c, s)
+		condition.render(c, s)
 		c.WriteString(" THEN ")
 		result(c, s)
 	}
 }
 func (b Cases[T, V]) Else(v V) Expr[T, V] { return b.ElseExpr(Bind[T](v)) }
 func (b Cases[T, V]) ElseExpr(v Value[T, V]) Expr[T, V] {
-	return b.finish(v.Expr().write)
+	return b.finish(operand(v))
 }
 
 // End omits ELSE, producing NULL for unmatched rows.
@@ -296,10 +326,10 @@ func (e Expr[T, V]) MatchesFold(pattern string) Predicate[T] {
 	return e.compare(" ~* ", value(pattern))
 }
 func (e Expr[T, V]) IsDistinctFromExpr(v Value[T, V]) Predicate[T] {
-	return e.compare(" IS DISTINCT FROM ", v.Expr().write)
+	return e.compare(" IS DISTINCT FROM ", operand(v))
 }
 func (e Expr[T, V]) IsNotDistinctFromExpr(v Value[T, V]) Predicate[T] {
-	return e.compare(" IS NOT DISTINCT FROM ", v.Expr().write)
+	return e.compare(" IS NOT DISTINCT FROM ", operand(v))
 }
 func (e Expr[T, V]) IsDistinctFrom(v V) Predicate[T] {
 	return e.compare(" IS DISTINCT FROM ", e.param(v))

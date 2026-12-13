@@ -209,7 +209,7 @@ func orders[T any](c *compiler, s string, items []Order[T]) {
 		if i > 0 {
 			c.WriteString(", ")
 		}
-		o.write(c, s)
+		o.write.render(c, s)
 		c.WriteString(o.dir)
 		c.WriteString(o.nulls)
 	}

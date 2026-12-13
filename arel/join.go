@@ -79,7 +79,7 @@ func On[L, R, V any](left Field[L, V], right Source[R], key Field[R, V]) Join[L]
 
 // OrderFrom qualifies an ordering against a joined source in another row scope.
 func OrderFrom[T, R any](alias string, o Order[R]) Order[T] {
-	return Order[T]{write: func(c *compiler, _ string) { o.write(c, alias) }, dir: o.dir, nulls: o.nulls}
+	return Order[T]{write: func(c *compiler, _ string) { o.write.render(c, alias) }, dir: o.dir, nulls: o.nulls}
 }
 
 // AllColumns projects the current source alongside other terms in a join.

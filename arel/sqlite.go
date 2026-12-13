@@ -54,7 +54,7 @@ func ForeignKeyEqual[T any](parent, child Expr[T, any]) Predicate[T] {
 		if c.dialect == SQLite {
 			c.WriteByte('+')
 		}
-		child.write(c, s)
+		child.write.render(c, s)
 	})
 }
 
@@ -93,7 +93,7 @@ func SQLiteCollate[T, V any](expr Expr[T, V], name string) Expr[T, V] {
 	return Expr[T, V]{write: func(c *compiler, s string) {
 		c.sqliteOnly("SQLite COLLATE")
 		c.WriteByte('(')
-		expr.write(c, s)
+		expr.write.render(c, s)
 		c.WriteString(" COLLATE ")
 		c.ident(name)
 		c.WriteByte(')')

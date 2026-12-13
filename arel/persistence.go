@@ -129,11 +129,11 @@ func CalendarDate[T any](v Expr[T, time.Time]) Expr[T, time.Time] {
 	return Expr[T, time.Time]{literal: dateLiteral, write: func(c *compiler, s string) {
 		if c.dialect == SQLite {
 			c.WriteString("date(")
-			v.write(c, s)
+			v.write.render(c, s)
 			c.WriteByte(')')
 		} else {
 			c.WriteString("CAST(")
-			v.write(c, s)
+			v.write.render(c, s)
 			c.WriteString(" AS date)")
 		}
 	}}
