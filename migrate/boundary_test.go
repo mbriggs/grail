@@ -1,7 +1,9 @@
 package migrate_test
 
 import (
+	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"testing"
 	"testing/fstest"
@@ -57,4 +59,31 @@ func TestMigrationBoundaries(t *testing.T) {
 			t.Fatal(n)
 		}
 	})
+}
+
+func TestRoleAndRevert(t *testing.T) {
+	raw, db := database(t)
+	ctx := t.Context()
+	dir := t.TempDir()
+	r := migrate.Runner{URL: raw, Sources: []fs.FS{os.DirFS(dir)}}
+	for i, name := range []string{"first", "second"} {
+		body := "CREATE TABLE " + name + "(id int);" + split + "DROP TABLE " + name + ";"
+		must(t, os.WriteFile(filepath.Join(dir, fmt.Sprintf("%d_%s.sql", i+1, name)), []byte(body), 0644))
+	}
+	must(t, r.Migrate(ctx))
+	_, err := migrate.Revert(dir, 1, 2)
+	must(t, err)
+	must(t, r.Migrate(ctx))
+	must(t, r.Rollback(ctx, 1))
+	var ok bool
+	must(t, db.QueryRow(ctx, "SELECT to_regclass('first') IS NOT NULL AND to_regclass('second') IS NOT NULL").Scan(&ok))
+	if !ok {
+		t.Fatal("tables missing")
+	}
+	for _, prefix := range []string{"", "---- tern: disable-tx ----\n"} {
+		_, err = migrate.Create(dir, fmt.Sprintf("role_%d", len(prefix)), prefix+"SET ROLE pg_read_all_data;", "SELECT 1")
+		must(t, err)
+		must(t, r.Migrate(ctx))
+		must(t, r.Check(ctx))
+	}
 }

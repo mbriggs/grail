@@ -238,10 +238,6 @@ func run(ctx context.Context, databases []Runner, req request) error {
 		if err := c.apply(ctx, c.conn); err != nil {
 			return fmt.Errorf("%s: %s %s: %w", c.conn.Config().Database, direction, c.file.Path, err)
 		}
-		// Restore connection settings without releasing the session advisory lock.
-		if _, err := c.conn.Exec(ctx, "RESET ROLE; RESET ALL"); err != nil {
-			return fmt.Errorf("reset session after %s: %w", c.file.Path, err)
-		}
 		if c.log != nil {
 			fmt.Fprintf(c.log, "%s %s (%s)\n", direction, c.file.Path, time.Since(start).Round(time.Microsecond))
 		}
@@ -328,6 +324,11 @@ func (c change) execute(ctx context.Context, db executor) error {
 	}
 	if tx, ok := db.(pgx.Tx); ok && tx.Conn().PgConn().TxStatus() != 'T' {
 		return errors.New("migration ended the runner transaction; inspect schema before retry")
+	}
+	// Record with the same role and settings that initialized history.
+	// RESET leaves the session advisory lock held.
+	if _, err := db.Exec(ctx, "RESET ROLE; RESET ALL"); err != nil {
+		return fmt.Errorf("reset migration session: %w", err)
 	}
 	record := "INSERT INTO public.schema_migrations(version) VALUES ($1::bigint::text)"
 	if c.down {
