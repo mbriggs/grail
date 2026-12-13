@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"net/url"
 	"os"
 	"reflect"
@@ -11,6 +12,7 @@ import (
 
 	"grail/examples/campfire/chat"
 	"grail/examples/campfire/web"
+	"grail/migrate"
 )
 
 func TestSearches(t *testing.T) {
@@ -86,6 +88,25 @@ func TestSearches(t *testing.T) {
 	remaining, err := chat.Searches.Sole(ctx, db)
 	if err != nil || remaining.UserID != 2 {
 		t.Fatal(remaining, err)
+	}
+}
+
+func TestSearchDocumentUpgrade(t *testing.T) {
+	ctx, db := t.Context(), database(t)
+	installed(t, db)
+	runner := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{os.DirFS("db/migrate")}}
+	const version = 20261213172000
+	check(t, runner.Down(ctx, version))
+	const original = "“Plan ahead” — café—東京. example.org"
+	_, err := db.Exec(ctx, "INSERT INTO messages(room_id,creator_id,body) VALUES(1,1,$1)", original)
+	check(t, err)
+	check(t, runner.Up(ctx, version))
+	u := chat.User{ID: 1}
+	for _, term := range []string{"plan ahead", "café 東京", "example.org"} {
+		matches, err := u.SearchMessages(ctx, db, term)
+		if err != nil || len(matches) != 1 || matches[0].Body != original {
+			t.Fatalf("%q after upgrade: %v, %v", term, matches, err)
+		}
 	}
 }
 

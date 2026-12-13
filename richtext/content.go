@@ -3,9 +3,11 @@
 package richtext
 
 import (
+	"bytes"
 	"errors"
 	"html/template"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -24,26 +26,46 @@ func Parse(source string) (Content, error) {
 	if err != nil {
 		return Content{}, err
 	}
-	var w writer
+	size := min(len(source), 4096)
+	w := writer{text: make([]byte, 0, size)}
+	w.markup.Grow(size)
 	for _, node := range nodes {
-		if err := w.write(node, 0, 0); err != nil {
+		if err := w.write(node, position{}); err != nil {
 			return Content{}, err
 		}
 	}
-	return Content{HTML: template.HTML(w.markup.String()), Text: strings.TrimRight(w.text.String(), "\n")}, nil
+	return Content{HTML: template.HTML(w.markup.String()), Text: string(chomp(w.text, 0))}, nil
 }
 
 type writer struct {
-	markup, text strings.Builder
+	markup strings.Builder
+	text   []byte
 }
 
-func (w *writer) write(n *html.Node, depth, item int) error {
-	if depth > 100 {
+// List numbering counts element siblings, even inside a non-list wrapper.
+// The closest list sets the bullet and all ancestor lists set indentation.
+type position struct {
+	depth, lists, sibling int
+	ordered               bool
+}
+
+func (p position) bullet(dst []byte) []byte {
+	for i := 1; i < p.lists; i++ {
+		dst = append(dst, ' ', ' ')
+	}
+	if p.ordered {
+		return append(strconv.AppendInt(dst, int64(p.sibling), 10), '.', ' ')
+	}
+	return append(dst, "• "...)
+}
+
+func (w *writer) write(n *html.Node, p position) error {
+	if p.depth > 100 {
 		return errors.New("rich text nesting too deep")
 	}
 	if n.Type == html.TextNode {
 		w.markup.WriteString(html.EscapeString(n.Data))
-		w.text.WriteString(n.Data)
+		w.text = chomp(append(w.text, n.Data...), len(w.text))
 		return nil
 	}
 	if n.Type != html.ElementNode || n.Namespace != "" {
@@ -51,28 +73,57 @@ func (w *writer) write(n *html.Node, depth, item int) error {
 	}
 	var end string
 	switch n.Data {
-	case "a", "b", "strong", "i", "em", "s", "strike", "del", "u", "mark", "span", "code", "kbd", "sub", "sup":
-	case "div", "pre", "blockquote", "tr", "figcaption":
+	case "a", "b", "strong", "i", "em", "s", "strike", "del", "u", "mark", "span", "code", "kbd", "sub", "sup", "blockquote":
+	case "div", "pre", "tr":
 		end = "\n"
+	case "figcaption":
+		w.text = append(w.text, '[')
+		end = "]"
 	case "td", "th":
 		end = "\t"
 	case "table", "tbody", "thead", "tfoot", "figure":
-	case "ul", "ol", "p", "h1", "h2", "h3", "h4", "h5", "h6":
+	case "ul", "ol":
+		if p.lists > 0 {
+			w.text = append(w.text, '\n')
+		}
+		p.lists++
+		p.ordered = n.Data == "ol"
+		end = "\n\n"
+	case "p", "h1", "h2", "h3", "h4", "h5", "h6":
 		end = "\n\n"
 	case "li":
+		w.text = p.bullet(w.text)
 		end = "\n"
-		if n.Parent != nil && n.Parent.Data == "ol" {
-			w.text.WriteString(strconv.Itoa(item) + ". ")
-		} else {
-			w.text.WriteString("• ")
-		}
 	case "br", "hr":
 		w.markup.WriteString("<" + n.Data + ">")
-		w.text.WriteByte('\n')
+		w.text = append(w.text, '\n')
 		return nil
 	default:
 		return nil
 	}
+	w.startTag(n)
+	start := len(w.text)
+	p.depth++
+	p.sibling = 1
+	for child := n.FirstChild; child != nil; child = child.NextSibling {
+		before := w.markup.Len()
+		if err := w.write(child, p); err != nil {
+			return err
+		}
+		if child.Type == html.ElementNode && w.markup.Len() > before {
+			p.sibling++
+		}
+	}
+	w.markup.WriteString("</" + n.Data + ">")
+	if n.Data == "blockquote" {
+		w.text = quote(chomp(w.text, start), start)
+	} else if end != "" {
+		w.text = append(chomp(w.text, start), end...)
+	}
+	return nil
+}
+
+func (w *writer) startTag(n *html.Node) {
 	w.markup.WriteString("<" + n.Data)
 	for _, a := range n.Attr {
 		if a.Namespace != "" {
@@ -84,18 +135,32 @@ func (w *writer) write(n *html.Node, depth, item int) error {
 		}
 	}
 	w.markup.WriteString(">")
-	position := 0
-	for child := n.FirstChild; child != nil; child = child.NextSibling {
-		if child.Type == html.ElementNode && child.Data == "li" {
-			position++
-		}
-		if err := w.write(child, depth+1, position); err != nil {
-			return err
+}
+
+// Action Text chomps the children of a block, leaving earlier siblings intact.
+func chomp(text []byte, start int) []byte {
+	for len(text) > start && text[len(text)-1] == '\n' {
+		text = text[:len(text)-1]
+		if len(text) > start && text[len(text)-1] == '\r' {
+			text = text[:len(text)-1]
 		}
 	}
-	w.markup.WriteString("</" + n.Data + ">")
-	w.text.WriteString(end)
-	return nil
+	return text
+}
+
+func quote(text []byte, start int) []byte {
+	body := text[start:]
+	if len(bytes.TrimSpace(body)) == 0 {
+		return append(text[:start], "“”"...)
+	}
+	// Rails tests blankness with Unicode whitespace but places quotes using
+	// Ruby's ASCII whitespace class. Insert from the right to keep offsets.
+	const space = " \t\n\v\f\r"
+	left := len(text) - len(bytes.TrimLeft(body, space))
+	right := start + len(bytes.TrimRight(body, space))
+	text = slices.Insert(text, right, []byte("”")...)
+	text = slices.Insert(text, left, []byte("“")...)
+	return append(text, '\n', '\n')
 }
 
 func safeLink(raw string) bool {

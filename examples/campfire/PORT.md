@@ -38,6 +38,8 @@ The four upstream room controller files (open, closed, direct and involvement) p
 
 Room search is a Grail extension. It shares the word rules from upstream `SearchesController#query` and `Message::Searchable.match_terms` with search across rooms. [TestSearches](searches_test.go) sends each query to both pages and the timeline endpoint. A nonempty filter containing only separators yields no matches. A NUL separates words. Invalid UTF-8 and queries over 1,024 bytes return 422. The raw byte limit applies before whitespace removal. Rails’ parameter parser rejects invalid encoding before the controller.
 
+Campfire’s `Message#plain_text_body` uses Action Text fragment conversion when there are no inline attachments. [Grail](../../richtext/content.go) preserves quotation marks, nested list indentation and caption brackets in the message body. Under PostgreSQL’s C locale a leading curly quote can become part of a search word. The [search migration](db/migrate/20261213172000_search_message_words.sql) separates punctuation in the generated vector while retaining the original body. It rewrites the messages table and rebuilds its GIN index under an exclusive lock. [TestSearchDocumentUpgrade](searches_test.go) checks existing rows across rollback and upgrade. Unicode tokenization still depends on the database and locale.
+
 [TestMediaTrace](media_test.go) compares the [attachment lifecycle](testdata/media.json) for a formatted caption, plain text, thumbnail availability, filename search after clearing the caption and removal. The Go test uses a generated JPEG. Other tests cover access revocation, failed replacement, byte limits and unreadable images.
 
 | Reference | Go coverage |

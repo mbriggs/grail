@@ -3,10 +3,12 @@ package richtext
 import (
 	"io"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
 	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
 )
 
 func TestContent(t *testing.T) {
@@ -51,6 +53,10 @@ func FuzzDisplayMarkup(f *testing.F) {
 	f.Add(`<p>hello <b>world</b><br></p>`)
 	f.Add(`<a href="https://example.org" onclick="bad">x</a>`)
 	f.Add(`<table><svg><a>x</a></svg></table>`)
+	f.Add(`<pre data-language="&quot; onfocus=bad"><code>&lt;b&gt;</code></pre>`)
+	f.Add(`<math><annotation-xml encoding="text/html"><a href="javascript:bad">x</a></annotation-xml></math>`)
+	f.Add(`<blockquote><ul><li><p>one</p><li>two</ul></blockquote>`)
+	allowed := strings.Fields("a b strong i em s strike del u mark span code kbd sub sup div pre blockquote tr figcaption td th table tbody thead tfoot figure ul ol p h1 h2 h3 h4 h5 h6 li br hr")
 	f.Fuzz(func(t *testing.T, source string) {
 		if len(source) > 8192 {
 			return
@@ -59,34 +65,54 @@ func FuzzDisplayMarkup(f *testing.F) {
 		if err != nil {
 			return
 		}
-		// Check the emitted tokens independently of how Parse traversed the input.
-		z := html.NewTokenizer(strings.NewReader(string(doc.HTML)))
-		for {
-			switch z.Next() {
-			case html.ErrorToken:
-				if z.Err() != io.EOF {
-					t.Fatal(z.Err())
+		check := func(tag string, attrs []html.Attribute) {
+			if !slices.Contains(allowed, tag) || len(attrs) > 1 {
+				t.Fatal(tag, attrs)
+			}
+			for _, a := range attrs {
+				if a.Namespace != "" {
+					t.Fatal(tag, a)
 				}
-				return
+				if tag == "pre" && a.Key == "data-language" {
+					continue
+				}
+				u, err := url.Parse(a.Val)
+				if tag != "a" || a.Key != "href" || err != nil || u.Hostname() == "" || u.User != nil || (u.Scheme != "https" && u.Scheme != "http") {
+					t.Fatal(tag, a)
+				}
+			}
+		}
+		// Check the serialized tags and the DOM after HTML5 tree repair.
+		z := html.NewTokenizer(strings.NewReader(string(doc.HTML)))
+		for kind := z.Next(); kind != html.ErrorToken; kind = z.Next() {
+			switch kind {
 			case html.TextToken:
 			case html.StartTagToken, html.EndTagToken:
 				token := z.Token()
-				switch token.Data {
-				case "script", "style", "iframe", "object", "svg", "math", "img":
-					t.Fatal(token.Data)
-				}
-				for _, a := range token.Attr {
-					if token.Data == "pre" && a.Key == "data-language" {
-						continue
-					}
-					u, err := url.Parse(a.Val)
-					if token.Data != "a" || a.Key != "href" || err != nil || u.Hostname() == "" || u.User != nil || (u.Scheme != "https" && u.Scheme != "http") {
-						t.Fatal(token)
-					}
-				}
+				check(token.Data, token.Attr)
 			default:
 				t.Fatal("unexpected markup")
 			}
+		}
+		if z.Err() != io.EOF {
+			t.Fatal(z.Err())
+		}
+		parent := &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div}
+		nodes, err := html.ParseFragment(strings.NewReader(string(doc.HTML)), parent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, n := range nodes {
+			parent.AppendChild(n)
+		}
+		for n := range parent.Descendants() {
+			if n.Type == html.TextNode {
+				continue
+			}
+			if n.Type != html.ElementNode || n.Namespace != "" {
+				t.Fatal(n.Type, n.Namespace, n.Data)
+			}
+			check(n.Data, n.Attr)
 		}
 	})
 }

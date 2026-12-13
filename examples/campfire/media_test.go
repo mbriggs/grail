@@ -17,6 +17,32 @@ import (
 
 const attachmentField = "message[attachment]"
 
+func TestRichMessageText(t *testing.T) {
+	ctx, db := t.Context(), database(t)
+	b, _ := installed(t, db)
+	const path = "/rooms/1/messages"
+	const body = "<blockquote><p>Plan <b>ahead</b></p></blockquote><ol><li>Review<ul><li>Ship</li></ul></li></ol>"
+	const plain = "“Plan ahead”\n\n1. Review\n  • Ship"
+	form := url.Values{"message[format]": {"html"}, "message[body]": {body}}
+	expect(t, b.request(path, form, nil), 302, "/rooms/1")
+	msg, err := chat.FindMessage(ctx, db, 1)
+	check(t, err)
+	if msg.Body != plain || msg.BodyHtml != body || msg.Formatted().Text != plain {
+		t.Fatal(msg.Body, msg.BodyHtml, msg.Formatted().Text)
+	}
+	expect(t, b.request(path+"?q=plan+ship", nil, nil), 200, "")
+	form.Set("_method", "PATCH")
+	form.Set("message[body]", "<figure><figcaption>Delivered</figcaption></figure>")
+	expect(t, b.request(path+"/1", form, nil), 302, path+"/1")
+	msg, err = chat.FindMessage(ctx, db, 1)
+	check(t, err)
+	if msg.Body != "[Delivered]" || msg.Formatted().Text != msg.Body {
+		t.Fatal(msg.Body, msg.Formatted().Text)
+	}
+	expect(t, b.request(path+"?q=plan+ship", nil, nil), 204, "")
+	expect(t, b.request(path+"?q=delivered", nil, nil), 200, "")
+}
+
 func TestMediaTrace(t *testing.T) {
 	db := database(t)
 	ctx := t.Context()

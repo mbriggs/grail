@@ -110,7 +110,7 @@ The goal is behavioral coverage in idiomatic Go. Use the sibling source and test
 | rails/activerecord and rails/activemodel | Continue the [Active Record ledger](ACTIVE_RECORD.md), native SQL support, transactions, associations, validations, errors and dirty tracking |
 | rails/actionpack and rails/actionview | Routing, controllers, middleware, cookies, sessions, forms, rendering, helpers, streaming and request tests |
 | rails/actionmailer and rails/actionmailbox | Outbound composition and delivery, inbound routing, processing and retention |
-| rails/activestorage and rails/actiontext | Blob lifecycle, services, transformations, attachments and rich text |
+| rails/activestorage and rails/actiontext | Blob lifecycle, services, transformations, inline attachments and rich text beyond [fragment conversion](richtext/plain_text_test.go) and [Campfire media](examples/campfire/media_test.go) |
 | rails/railties and rails/guides | Application lifecycle, configuration, generators, commands, testing support and documentation |
 
 Run the root suite with GRAIL_TEST_URL pointing to a disposable PostgreSQL cluster. Run the nested examples/sqlite module separately. Include vet, race checks, regenerated-source checks and adversarial integration cases for changed boundaries.
