@@ -327,3 +327,37 @@ func TestStreams(t *testing.T) {
 		})
 	}
 }
+
+func TestUnresponsiveShutdown(t *testing.T) {
+	s := &actioncable.Server{Connect: func(*http.Request) (actioncable.Connection, error) { return actioncable.Connection{}, nil }}
+	c := open(t, s)
+	c.expect("welcome", "")
+	// Leave the socket open without reading the disconnect or replying to Close.
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	if err := s.Shutdown(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestProxyLiteralOrigin(t *testing.T) {
+	const origin = "https://[::1]:8443"
+	s := &actioncable.Server{Origin: origin, Connect: func(*http.Request) (actioncable.Connection, error) { return actioncable.Connection{}, nil }}
+	srv := httptest.NewServer(s)
+	defer srv.Close()
+	for _, tc := range []struct {
+		value string
+		allow bool
+	}{{origin, true}, {"https://1:8443", false}} {
+		ws, res, err := websocket.Dial(t.Context(), srv.URL, &websocket.DialOptions{HTTPHeader: http.Header{"Origin": {tc.value}}, Subprotocols: []string{actioncable.Protocol}})
+		if ws != nil {
+			ws.CloseNow()
+		}
+		if res != nil && res.Body != nil {
+			res.Body.Close()
+		}
+		if tc.allow != (err == nil) {
+			t.Errorf("origin %q: %v", tc.value, err)
+		}
+	}
+}

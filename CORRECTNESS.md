@@ -33,6 +33,7 @@ failures the model omits.
 
 | Contract | Executable evidence | Remaining boundary |
 | --- | --- | --- |
+| A peer that ignores WebSocket close cannot hold up server drain | [Socket checks](actioncable/server_test.go) exercise a non-reading peer, normal close codes and literal origin checks | Application cleanup hooks must still return |
 | SQLite compound queries preserve operand scope and pagination | [SQLite execution](arel/sqlite_execution_test.go) checks result rows, recursion, literal patterns, insert conflicts and rejected syntax | Arbitrary nested projections and recursive query shapes |
 | SQLite rejects closed scopes and invalid cursor boundaries | [Savepoint checks](record/sqlite/transaction_test.go) verify the error and surviving parent row. [Key checks](record/sqlite/key_test.go) cover NULL boundaries and mutable BLOBs. | Custom key types and concurrent handle use |
 | Writes and hooks follow the enclosing transaction outcome | [Transaction histories](record/history_test.go) compare stored rows and ordered callbacks to an ancestry model across all 16 rejection masks for a four-scope tree. PostgreSQL also runs 16 server-error cases. | Lost connections during commit and arbitrary nesting |
@@ -49,7 +50,7 @@ failures the model omits.
 
 ## Running the checks
 
-Run `bin/verify` from a checkout. It runs 33 required tests across eight
+Run `bin/verify` from a checkout. It runs 36 required tests across nine
 packages with the race detector and shuffled test order. It checks the
 number of passing cases in each generated suite. A skip, a missing test
 or a smaller history set fails the run. When changing a model, review its

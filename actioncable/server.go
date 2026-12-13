@@ -2,9 +2,11 @@
 package actioncable
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -50,6 +52,25 @@ type Connection struct {
 	Close    func()
 }
 
+// The WebSocket library waits for a close acknowledgement even if the
+// application is draining. Bound the handshake on the underlying transport.
+type upgrade struct {
+	http.ResponseWriter
+	conn net.Conn
+}
+
+func (w *upgrade) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	conn, rw, err := http.NewResponseController(w.ResponseWriter).Hijack()
+	w.conn = conn
+	return conn, rw, err
+}
+
+const closeGrace = 250 * time.Millisecond
+
+// OriginPatterns uses path.Match. Escape literal IPv6 brackets as well as
+// glob operators after the exact public origin has been checked.
+var quoteOrigin = strings.NewReplacer(`\`, `\\`, `[`, `\[`, `*`, `\*`, `?`, `\?`)
+
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	origin := s.Origin
 	if origin == "" {
@@ -83,13 +104,16 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.unregister(c)
-	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{Protocol}, OriginPatterns: []string{origin}})
+	up := &upgrade{ResponseWriter: w}
+	ws, err := websocket.Accept(up, r, &websocket.AcceptOptions{Subprotocols: []string{Protocol}, OriginPatterns: []string{quoteOrigin.Replace(origin)}})
 	if err != nil {
 		return
 	}
 	defer ws.CloseNow()
 	if ws.Subprotocol() != Protocol {
-		ws.Close(websocket.StatusProtocolError, "expected "+Protocol)
+		if err := up.conn.SetDeadline(time.Now().Add(closeGrace)); err == nil {
+			ws.Close(websocket.StatusProtocolError, "expected "+Protocol)
+		}
 		return
 	}
 	limit := s.ReadLimit
@@ -103,13 +127,25 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		period = 3 * time.Second
 	}
 	err = c.serve(r.WithContext(ctx), s.Connect, period)
-	switch cause := context.Cause(ctx); cause {
-	case errRestart, errStop, errRemote:
-		err = cause
+	if err == nil || c.writeFailed || websocket.CloseStatus(err) != -1 {
+		return
 	}
-	if err != nil {
-		c.disconnect(err)
+	if errDeadline := up.conn.SetDeadline(time.Now().Add(closeGrace)); errDeadline == nil {
+		c.disconnect(disconnectCause(err, context.Cause(ctx)))
 	}
+}
+
+func disconnectCause(err, cause error) error {
+	// A concurrent monitor failure cannot turn a terminal rejection into a retry.
+	for _, e := range []error{err, cause} {
+		if errors.Is(e, ErrUnauthorized) || errors.Is(e, errInvalid) || errors.Is(e, errStop) || errors.Is(e, errStreamPanic) {
+			return e
+		}
+	}
+	if errors.Is(cause, errRestart) || errors.Is(cause, errRemote) {
+		return cause
+	}
+	return err
 }
 
 func (s *Server) register(c *session) bool {
@@ -159,12 +195,13 @@ func (s *Server) Shutdown(ctx context.Context) error {
 }
 
 type session struct {
-	ctx    context.Context
-	cancel context.CancelCauseFunc
-	ws     *websocket.Conn
-	subs   map[string]*subscription
-	events chan event
-	max    int
+	writeFailed bool
+	ctx         context.Context
+	cancel      context.CancelCauseFunc
+	ws          *websocket.Conn
+	subs        map[string]*subscription
+	events      chan event
+	max         int
 }
 
 func (c *session) write(v any) error {
@@ -172,15 +209,17 @@ func (c *session) write(v any) error {
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(c.ctx, 5*time.Second)
 	defer cancel()
-	return c.ws.Write(ctx, websocket.MessageText, data)
+	err = c.ws.Write(ctx, websocket.MessageText, data)
+	c.writeFailed = err != nil
+	return err
 }
 
 func (c *session) disconnect(err error) {
 	reason, reconnect := "remote", true
 	switch {
-	case errors.Is(err, errStop):
+	case errors.Is(err, errStop), errors.Is(err, errStreamPanic):
 		reconnect = false
 	case errors.Is(err, ErrUnauthorized):
 		reason, reconnect = "unauthorized", false
@@ -189,7 +228,12 @@ func (c *session) disconnect(err error) {
 	case errors.Is(err, errRestart):
 		reason = "server_restart"
 	}
-	if c.write(map[string]any{"type": "disconnect", "reason": reason, "reconnect": reconnect}) == nil {
+	// Channel contexts have already stopped. Only the final protocol
+	// notification gets a separate, bounded lifetime.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.ctx), closeGrace)
+	defer cancel()
+	data, _ := json.Marshal(map[string]any{"type": "disconnect", "reason": reason, "reconnect": reconnect})
+	if c.ws.Write(ctx, websocket.MessageText, data) == nil {
 		c.ws.Close(websocket.StatusNormalClosure, "")
 	}
 }

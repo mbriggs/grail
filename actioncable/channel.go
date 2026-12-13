@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
+	"runtime/debug"
 	"strings"
 
 	"golang.org/x/sync/errgroup"
@@ -23,6 +25,14 @@ type Transmit func(any) error
 // Stream produces messages until the source ends or ctx is canceled.
 type Stream func(context.Context, Transmit) error
 
+var errStreamPanic = errors.New("actioncable: stream panicked")
+
+func streamPanic() error {
+	// Panic values may contain private application data.
+	slog.Error(errStreamPanic.Error(), "stack", string(debug.Stack()))
+	return errStreamPanic
+}
+
 // Streams runs independent producers on one subscription. Each source keeps
 // its own order. An error cancels its siblings before channel cleanup runs.
 // Returning nil ends only that producer.
@@ -33,7 +43,7 @@ func Streams(sources ...Stream) Stream {
 			group.Go(func() (err error) {
 				defer func() {
 					if recover() != nil {
-						err = errors.New("actioncable: stream panicked")
+						err = streamPanic()
 					}
 				}()
 				return source(ctx, send)
@@ -191,7 +201,7 @@ func (s *subscription) run(out chan<- event) {
 	var err error
 	defer func() {
 		if recover() != nil {
-			err = errors.New("actioncable: stream panicked")
+			err = streamPanic()
 		}
 		if err != nil && s.ctx.Err() == nil {
 			select {
