@@ -358,10 +358,45 @@ from `" Tea "` to `"Tea"`. The complete form normalizes every name. Retaining
 presence through assignment generation fixed it. The two paths now share
 the locked-row write and compare the returned row for notifications.
 
-The prototype also exposes a cost. It duplicates presence, input and assignment
-logic for two fields. Before promoting it, compare a field-at-a-time typed
-function that returns a change and an issue, preserving input order and
-preventing assignment for an omitted field.
+The second version checks each field in declaration order. Decoding every
+field before validation had reported a malformed count ahead of a blank
+name. Each field now keeps its presence alongside its effective value.
+An omitted value participates in validation of the resulting product but
+skips normalization. A malformed value contributes a cast issue and skips
+the field validator. An invalid edit exposes no assignments.
+
+```go
+var issues model.Errors[Product]
+patch.name = checkField(&issues, Products.Name, old.Name,
+    patch.name.normalize(strings.TrimSpace), validateName)
+patch.count = checkField(&issues, Products.InventoryCount,
+    old.InventoryCount, patch.count, validateStock)
+```
+
+This works with existing generated columns. It also works for the enabled
+flag on a restock rule without a validator. The application still names
+the original value and builds assignments against the locked row. Computing
+only a diff at preview time would lose an explicit submission equal to the
+preview value. The version check still precedes those assignments.
+
+`BenchmarkProductEdit` measures checking typed inputs and constructing
+valid proposals, excluding transport decoding and SQL. On Apple M5 Pro
+with three processors, three 200 ms runs per case compared the same benchmark
+on a556986 and this version. The field helper saved one allocation and eight
+bytes per case. Passing a pointer into the entire result to the validators
+instead of collecting issues locally cost an extra 56 bytes per case in
+an intermediate version.
+
+| Input | Previous bytes / allocations | Field helper bytes / allocations |
+|---|---|---|
+| Omitted | 80 / 5 | 72 / 4 |
+| Count | 176 / 8 | 168 / 7 |
+| Both changed | 400 / 14 | 392 / 13 |
+| Invalid | 224 / 7 | 216 / 6 |
+
+This supports sharing field preparation. The experiment leaves nullable
+assignment and cross-field checks with the operation. It provides no evidence
+that generating extra row accessors would pay for itself.
 
 ### Defaults and explicit null
 

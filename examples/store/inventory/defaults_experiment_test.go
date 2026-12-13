@@ -32,7 +32,7 @@ type ruleInput struct {
 var units = arel.Column[restockRule, int32]("units")
 var enabled = arel.Column[restockRule, bool]("enabled")
 
-// Nullable fields admit one more state than assign. Keep a fresh pointer
+// Nullable fields admit explicit null. Keep a fresh pointer
 // so later mutations to the input cannot change a prepared assignment.
 func optional[T, V any](issues *model.Errors[T], field model.TypedField[T, V], dst **V, in supplied[V]) {
 	switch in.state {
@@ -53,7 +53,7 @@ func (in ruleInput) fields(old *restockRule) ([]record.Assignment[restockRule], 
 		next = *old
 	}
 	optional(&issues, units, &next.Units, in.units)
-	assign(&issues, enabled, &next.Enabled, in.enabled)
+	next.Enabled = checkField(&issues, enabled, next.Enabled, in.enabled).value
 	if err := issues.Err(); err != nil {
 		return nil, err
 	}

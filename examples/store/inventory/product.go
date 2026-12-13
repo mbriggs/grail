@@ -21,16 +21,17 @@ var ErrStale = record.ErrStale
 
 func (p ProductInput) Validate() model.Errors[Product] {
 	var errs model.Errors[Product]
-	p.validateInto(&errs)
+	validateName(&errs, p.Name)
+	validateStock(&errs, p.InventoryCount)
 	return errs
 }
 
-// Preserve any field-specific decoding failures from the operation.
-func (p ProductInput) validateInto(errs *model.Errors[Product]) {
-	if errs.Message(Products.Name) == "" {
-		errs.Require(Products.Name, p.Name, "Enter a product name.")
-	}
-	if errs.Message(Products.InventoryCount) == "" && p.InventoryCount < 0 {
+func validateName(errs *model.Errors[Product], name string) {
+	errs.Require(Products.Name, name, "Enter a product name.")
+}
+
+func validateStock(errs *model.Errors[Product], count int32) {
+	if count < 0 {
 		errs.Add(Products.InventoryCount, "Stock cannot be negative.")
 	}
 }

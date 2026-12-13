@@ -81,37 +81,41 @@ func formPatch(values url.Values) productPatch {
 
 type productEdit struct {
 	id, version int64
-	input       ProductInput
-	name, count presence
+	input       productPatch
 	issues      model.Errors[Product]
 }
 
-func assign[T, V any](issues *model.Errors[T], field model.TypedField[T, V], dst *V, in supplied[V]) {
+// Only transform submitted values. Omitted values still participate in
+// invariants on the resulting product.
+func (in supplied[V]) normalize(f func(V) V) supplied[V] {
+	if in.state == present {
+		in.value = f(in.value)
+	}
+	return in
+}
+
+func checkField[T, V any](issues *model.Errors[T], field model.TypedField[T, V], old V, in supplied[V], rules ...func(*model.Errors[T], V)) supplied[V] {
+	if in.state != present {
+		in.value = old
+	}
 	switch in.state {
-	case absent:
-		return
 	case null:
 		issues.AddCode(field, "null", "Cannot be null.")
-	case present:
-		*dst = in.value
-	default:
+	case malformed:
 		issues.AddCode(field, "cast", "Invalid value.")
+	default:
+		for _, validate := range rules {
+			validate(issues, in.value)
+		}
 	}
+	return in
 }
 
 func editProduct(old Product, patch productPatch) productEdit {
-	e := productEdit{
-		id: old.ID, version: old.LockVersion,
-		name: patch.name.state, count: patch.count.state,
-		input: ProductInput{Name: old.Name, InventoryCount: old.InventoryCount},
-	}
-	assign(&e.issues, Products.Name, &e.input.Name, patch.name)
-	assign(&e.issues, Products.InventoryCount, &e.input.InventoryCount, patch.count)
-	if patch.name.state == present {
-		e.input.Name = strings.TrimSpace(e.input.Name)
-	}
-	e.input.validateInto(&e.issues)
-	return e
+	var issues model.Errors[Product]
+	patch.name = checkField(&issues, Products.Name, old.Name, patch.name.normalize(strings.TrimSpace), validateName)
+	patch.count = checkField(&issues, Products.InventoryCount, old.InventoryCount, patch.count, validateStock)
+	return productEdit{id: old.ID, version: old.LockVersion, input: patch, issues: issues}
 }
 
 func (e productEdit) save(ctx context.Context, db record.Database) (Product, error) {
@@ -126,11 +130,14 @@ func (e productEdit) save(ctx context.Context, db record.Database) (Product, err
 
 func (e productEdit) changes(old Product) record.Changes[Product] {
 	var changes record.Changes[Product]
-	if e.name == present {
-		record.Set(&changes, Products.Name, old.Name, e.input.Name)
+	if e.issues.Len() != 0 {
+		return changes
 	}
-	if e.count == present {
-		record.Set(&changes, Products.InventoryCount, old.InventoryCount, e.input.InventoryCount)
+	if e.input.name.state == present {
+		record.Set(&changes, Products.Name, old.Name, e.input.name.value)
+	}
+	if e.input.count.state == present {
+		record.Set(&changes, Products.InventoryCount, old.InventoryCount, e.input.count.value)
 	}
 	return changes
 }
@@ -157,7 +164,7 @@ func TestProductEditInputHistories(t *testing.T) {
 					patch.count = jsonField[int32]([]byte(count.raw))
 				}
 				edit := editProduct(old, patch)
-				if edit.input.Name != name.effective || edit.input.InventoryCount != count.effective {
+				if edit.input.name.value != name.effective || edit.input.count.value != count.effective {
 					t.Fatal(edit)
 				}
 				want := map[string]string{"name": name.code, "inventory_count": count.code}
@@ -175,6 +182,9 @@ func TestProductEditInputHistories(t *testing.T) {
 					}
 				}
 				if len(got) > 0 {
+					if edit.changes(old).Any() {
+						t.Fatal("invalid edit exposed partial assignments")
+					}
 					if _, err := edit.save(ctx, nil); err == nil {
 						t.Fatal("invalid edit accepted")
 					}
@@ -250,5 +260,60 @@ func TestProductEditCommit(t *testing.T) {
 		if err != nil || delivered != want {
 			t.Fatal(delivered, err)
 		}
+	}
+}
+
+func BenchmarkProductEdit(b *testing.B) {
+	old := Product{ID: 7, Name: "Tea", InventoryCount: 2}
+	for _, tc := range []struct {
+		name  string
+		patch productPatch
+	}{
+		{"missing", productPatch{}},
+		{"partial", productPatch{count: provide(int32(4))}},
+		{"both", productPatch{name: provide(" Coffee "), count: provide(int32(0))}},
+		{"invalid", productPatch{name: provide(" "), count: supplied[int32]{state: malformed}}},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				e := editProduct(old, tc.patch)
+				if e.issues.Len() == 0 {
+					_ = e.changes(old)
+				}
+			}
+		})
+	}
+}
+
+func TestProductEditRebase(t *testing.T) {
+	// The checked patch can be previewed before the transaction. At write
+	// time assignments must be relative to the actual locked row.
+	old := Product{ID: 7, Name: " Tea ", InventoryCount: 2}
+	same := editProduct(old, productPatch{count: provide(int32(2))})
+	omitted := editProduct(old, productPatch{})
+	locked := old
+	locked.Name = "Coffee"
+	locked.InventoryCount = 4
+	if same.changes(old).Any() || omitted.changes(locked).Any() {
+		t.Fatal("unexpected assignment")
+	}
+	fields := same.changes(locked)
+	diff := fields.Diff()
+	stock := record.ChangeFor(diff, Products.InventoryCount)
+	if !stock.Changed() || stock.Before != 4 || stock.After != 2 || diff.Changed(Products.Name) {
+		t.Fatal(diff)
+	}
+	if same.input.name.value != " Tea " || same.input.count.value != 2 {
+		t.Fatal("preview mutated")
+	}
+}
+
+func TestProductEditIssueOrder(t *testing.T) {
+	old := Product{ID: 7, Name: "Tea", InventoryCount: 2}
+	edit := editProduct(old, productPatch{name: provide("  "), count: supplied[int32]{state: malformed}})
+	got := slices.Collect(edit.issues.All())
+	if len(got) != 2 || got[0].Field != "name" || got[0].Code != "blank" || got[1].Field != "inventory_count" || got[1].Code != "cast" {
+		t.Fatalf("issues in field order: %+v", got)
 	}
 }
