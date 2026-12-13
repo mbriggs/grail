@@ -37,6 +37,8 @@ failures the model omits.
 | Stopping a session suppresses late replies and revoking a stream interrupts waiting producers | [Socket interruptions](actioncable/interruption_test.go) exercise four callback boundaries and failed cleanup. [Virtual time](actioncable/disconnect_test.go) checks cancellation while the writer is unavailable. | Frames already handed to the socket, network failure during disconnect |
 | SQLite compound queries preserve operand scope and pagination | [SQLite execution](arel/sqlite_execution_test.go) checks result rows, recursion, literal patterns, insert conflicts and rejected syntax | Arbitrary nested projections and recursive query shapes |
 | SQLite rejects closed scopes, failed savepoint cleanup and invalid cursor boundaries | [Savepoint checks](record/sqlite/transaction_test.go) verify the surviving parent row and prevent autocommit writes on nested and outer handles after an SQLite conflict rollback. [Key checks](record/sqlite/key_test.go) cover NULL cursors and mutable BLOBs across deferred touches, explicit touches and deletes. | Custom key types and concurrent handle use |
+| Callback failures respect transaction boundaries | [Two PostgreSQL sessions](job/callback_producer_test.go) force a repeatable-read conflict after both inserts, then retry immediately. [Member resolution](job/batch_progress_test.go) injects a callback deadlock after completion, failure or deletion and checks the next holder. | The deadlock test injects the SQLSTATE. It does not model the lock graph. |
+| Duplicate owners reach the same nested graph through the first owner | [PostgreSQL](recordgen/testdata/association_test.go) and [SQLite](examples/sqlite/associations_test.go) check inverse addresses, nested results and bind counts. | Shared graph identity depends on keeping the loaded slice in place. |
 | A unique child index must establish uniqueness under the association comparison | [SQLite generated code](recordgen/sqlite_test.go) loads both numeric and case variants and rejects link writes until an index matches both parents. [PostgreSQL](recordgen/association_test.go) distinguishes deterministic reordering from a custom operator class. | Conservative inference can leave a safe association plural. Custom operator equivalence is not inferred. |
 | A link delete never removes multiple matches | [SQLite inventory](examples/sqlite/associations_test.go) drops the pair index and exercises the pool, native and managed transaction paths. [PostgreSQL links](recordgen/testdata/association_test.go) assert SQLSTATE 21000. | Other writers changing the schema or bypassing the generated API |
 | Keyed counter deltas preserve deferred optimistic checks | [Counter histories](record/counter_history_test.go) cross stale versions, savepoint rollback and outer abort on both engines. They check the final count, timestamp and version. | Scoped and bulk writes |
@@ -58,7 +60,7 @@ failures the model omits.
 
 ## Running the checks
 
-Run `bin/verify` from a checkout. It runs 50 required tests across nine
+Run `bin/verify` from a checkout. It runs 52 required tests across nine
 packages with the race detector and shuffled test order. Full mode adds three
 required Campfire checks, including 20 notification transitions, before the
 repository-wide suites. It checks the

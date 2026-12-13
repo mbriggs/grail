@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"grail/internal/testdb"
 	"grail/migrate"
 	"grail/record"
@@ -276,5 +277,59 @@ func TestCallbackProducerAdmission(t *testing.T) {
 	check(t, db.QueryRow(ctx, "SELECT payload->'Arguments'='null'::jsonb AND concurrency_key=$1 FROM grail_jobs.pending", key.digest("finish")).Scan(&ok))
 	if !ok {
 		t.Fatal("lost null arguments or key")
+	}
+}
+
+// A second session commits after the poller's repeatable-read snapshot.
+// PostgreSQL must reject the stale update even though the callback insert
+// itself succeeded. Retrying the whole poll needs a fresh snapshot.
+func TestCallbackSerialization(t *testing.T) {
+	ctx, events := captureEvents(t)
+	db := testdb.Postgres(t, Migrations())
+	_, err := db.Exec(ctx, "CREATE TABLE totals(n int); INSERT INTO totals VALUES(0)")
+	check(t, err)
+	id, err := StartBatch(ctx, db, BatchOptions{OnSuccess: BatchCallback{Queue: "success"}, OnFinish: BatchCallback{Queue: "finish", RequireProducer: true}}, nil)
+	check(t, err)
+	conn, err := db.Acquire(ctx)
+	check(t, err)
+	defer conn.Release()
+	_, err = conn.Exec(ctx, "SET default_transaction_isolation='repeatable read'")
+	check(t, err)
+	conflict := true
+	p := Producer[BatchResult]{Queue: "finish", AroundEnqueue: func(ctx context.Context, tx pgx.Tx, _ *Entry[BatchResult], next Next) error {
+		if err := next(ctx); err != nil {
+			return err
+		}
+		if conflict {
+			if _, err := db.Exec(ctx, "UPDATE totals SET n=n+1"); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(ctx, "UPDATE totals SET n=n+1")
+		return err
+	}}
+	poll := BatchCallbacks(conn, ForCallbacks(p))
+	worked, err := poll(ctx)
+	var pg *pgconn.PgError
+	if !errors.As(err, &pg) || pg.Code != "40001" {
+		t.Fatalf("expected serialization failure, got %v", err)
+	}
+	status, err := id.Status(ctx, db)
+	check(t, err)
+	if worked || status.CallbackError != "" || status.FinishedAt != nil || !status.AwaitingProducer {
+		t.Fatalf("serialization consumed callback attempt: worked=%v status=%+v", worked, status)
+	}
+	checkKinds(t, *events, BatchProgress)
+	conflict = false
+	worked, err = poll(ctx)
+	check(t, err)
+	if !worked {
+		t.Fatal("retry delayed after serialization failure")
+	}
+	checkKinds(t, *events, BatchProgress, FinishBatch)
+	var n, success, finish int
+	check(t, db.QueryRow(ctx, "SELECT (SELECT n FROM totals),count(*) FILTER (WHERE queue='success'),count(*) FILTER (WHERE queue='finish') FROM grail_jobs.pending").Scan(&n, &success, &finish))
+	if n != 2 || success != 1 || finish != 1 {
+		t.Fatalf("total=%d success=%d finish=%d", n, success, finish)
 	}
 }

@@ -105,6 +105,11 @@ func BatchCallbacks(db record.Database, producers ...CallbackProducer) Poll {
 				code := "GB002"
 				var pg *pgconn.PgError
 				if errors.As(failure, &pg) {
+					// Retry with a new snapshot, without recording a callback
+					// failure or imposing the application error cooldown.
+					if pg.Code == "40001" {
+						return failure
+					}
 					code = pg.Code
 				}
 				if _, err := tx.Exec(ctx, `UPDATE grail_jobs.batches SET callback_error=$2,callback_attempt=clock_timestamp() WHERE id=$1`, id, code); err != nil {

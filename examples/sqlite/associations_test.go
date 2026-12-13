@@ -48,6 +48,29 @@ func catalog(t *testing.T) (context.Context, *countedDB) {
 	return ctx, &countedDB{DB: db}
 }
 
+func TestSQLiteDuplicateOwners(t *testing.T) {
+	ctx, db := catalog(t)
+	p, c := inv.Products, inv.Categories
+	parent := int64(1)
+	owners := []inv.Category{{ID: 2, ParentID: &parent}, {ID: 3}, {ID: 2, ParentID: &parent}}
+	if err := orm.Preload(ctx, db, owners, c.Products.Preload(p.Category.Preload(c.Parent))); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(db.binds, []int{2, 1}) || len(owners[1].Products) != 0 {
+		t.Fatal("duplicate owner transfers", db.binds)
+	}
+	for _, i := range []int{0, 2} {
+		if len(owners[i].Products) != 2 {
+			t.Fatal("missing products", i)
+		}
+		for _, product := range owners[i].Products {
+			if product.Category != &owners[0] || product.Category.Parent == nil || product.Category.Parent.Name != "Food" {
+				t.Fatal("duplicate owner inverse", i)
+			}
+		}
+	}
+}
+
 func TestSQLitePreload(t *testing.T) {
 	ctx, db := catalog(t)
 	p, c := inv.Products, inv.Categories

@@ -36,7 +36,7 @@ fi
 required='ResourceRoutes ResourcePaths ResourceHelpers ResourceDeclarations ShutdownDuringCallback RevokedStream BlockedStreamRevocation StreamTerminationPriority ChannelClosePanic UnresponsiveShutdown ProxyLiteralOrigin TerminalDisconnectWins SQLiteKeyBoundaries BinaryTouchCancellation FailedSavepointCleanup SavepointCallbacks CounterHistories EncryptedLog SQLiteExecution SQLiteUnsupported PostgresHistories SQLiteHistories PlanHistories MigrationBoundaries CopiedSQLiteRebuild
 ClaimHistories ExternalClaimReadFailure LeaseHistories JobErrorBoundaries PauseVisibility PauseBoundaries
 HeartbeatHistories HeartbeatOutage HeartbeatDuringUnwind HeartbeatDelayedStart
-GraceReleasesClaim GraceClassification AdmissionHistories CallbackUsesReleasedSlot
+GraceReleasesClaim GraceClassification AdmissionHistories CallbackUsesReleasedSlot CallbackSerialization BatchCallbackDeadlockReleasesNextMember
 LeaseHandoff HeartbeatLossDuringStop GraceTransactionalRollback GracePreservesProgressAndReservation
 DispatchPlans DispatchCapacityUpgrade CacheLifetime MaintainSQLite SharedFanout SharedCancelRetry ShutdownDrainsActiveRequest'
 set -- ./actioncable ./arel ./record ./record/sqlite ./migrate ./job ./cache ./cable ./web
@@ -61,6 +61,7 @@ awk -v required="$pattern" -v repeat="$repeat" '
         cases["LeaseHistories"]=64; cases["PauseVisibility"]=2; cases["PauseBoundaries"]=32
         cases["HeartbeatHistories"]=16; cases["AdmissionHistories"]=48
         cases["CallbackUsesReleasedSlot"]=2; cases["DispatchPlans"]=2
+        cases["BatchCallbackDeadlockReleasesNextMember"]=3
     }
     $1=="---" && $2=="PASS:" {
         seen[$3]++

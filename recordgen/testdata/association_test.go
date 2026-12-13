@@ -369,6 +369,26 @@ func TestInverse(t *testing.T) {
 		t.Fatal("partial collection marked loaded", err)
 	}
 	db.n, db.binds = 0, 0
+	// A join can return the same owner twice. Rails attaches the inverse
+	// to the first owner, then every duplicate sees the same nested path.
+	owners := []Person{{ID: 1}, {ID: 1}}
+	if err := record.Preload(ctx, db, owners, People.Posts.Preload(Posts.Person.Preload(People.Profile))); err != nil {
+		t.Fatal(err)
+	}
+	if db.n != 2 || db.binds != 2 || owners[0].Profile == nil {
+		t.Fatal("duplicate owner transfers", db.n, db.binds)
+	}
+	for i := range owners {
+		if len(owners[i].Posts) != 2 {
+			t.Fatal("missing posts", i)
+		}
+		for _, post := range owners[i].Posts {
+			if post.Person != &owners[0] || post.Person.Profile.PersonAssociation != &owners[0] {
+				t.Fatal("duplicate owner inverse", i)
+			}
+		}
+	}
+	db.n, db.binds = 0, 0
 	duplicates := make([]Post, 100)
 	for i := range duplicates {
 		duplicates[i] = authors[0]
