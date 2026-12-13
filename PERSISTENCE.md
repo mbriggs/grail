@@ -1,0 +1,309 @@
+# Port application behavior to Go
+
+Grail should give every meaningful Rails application behavior a home in Go.
+Rails and Solid set the breadth of work. Ecto and Ecto SQL are peers when
+deciding how to represent data, plan queries and organize writes. Go decides
+the shape callers use. The native engines decide what can actually be
+guaranteed. When the references disagree, specify an observable result and
+test it. A familiar method name is weak evidence of a successful port.
+
+This is an investigation. Examples marked *proposal* are design sketches.
+The [decision log](DECISIONS.md) tracks choices that affect application code.
+
+## Start with a failed edit
+
+A Stockroom product has two units. A customer submits `bad` as the new count.
+Should the application save zero? These are live results with a presence
+validation, using [Active Record on PostgreSQL](record/testdata/operations/rails.rb)
+and [Ecto.Changeset with an integer type](record/testdata/operations/ecto.exs).
+Each test starts from two. Cells show effective value, change, validity.
+
+| Input | Active Record | Ecto | Proposed Grail patch |
+|---|---|---|---|
+| absent | 2, unchanged, valid | same | preserve 2 |
+| null | nil, changed, invalid | same | reject for this field |
+| empty or whitespace | nil, changed, invalid | same | reject blank for this field |
+| "0" | 0, changed, valid | same | write zero |
+| "2" | 2, unchanged, valid | same | no assignment |
+| "bad" | 0, changed, valid | 2, unchanged, invalid | reject, preserve 2 |
+| "4" | 4, changed, valid | same | write four |
+
+These results describe assignment to an integer attribute, not every Rails
+form. A Rails validator can explicitly inspect the value before type casting.
+The Ecto probe uses `get_field` before `validate_required`. Applying an invalid
+changeset with `apply_changes` is possible in Ecto. Grail should make the
+checked path as easy as Ecto's `apply_action` and keep invalid values out of SQL.
+
+**Absence and equality answer different questions.** `inventory_count = 0`
+on insert can override a nonzero database default. On edit it may equal the
+current value. Preserve presence through casting, then choose assignments for
+the operation. Never infer presence from a zero struct or from a diff. Distinguish
+a required submission (full HTML edit) from a required resulting value
+(partial JSON edit). Keep raw display text in the transport. Never retain a
+generic copy of request parameters that might include secrets.
+
+### The shape belongs to the operation
+
+[Stockroom](examples/store/inventory/product.go) already has useful pieces.
+The [controller](examples/store/web/products.go) binds an integer and checks
+`form.Valid(input.Validate())`. Save validates again, normalizes separately
+for insert and update, locks the current row, checks the submitted version,
+and compares the returned row for restock jobs. The parse failure must survive
+that handoff. An invalid integer currently looks like zero to code that takes
+the input without checking the form.
+
+*Proposal A, preferred.* Use a typed operation input and a checked result.
+An input decoder knows about JSON nulls or repeated form values. The operation
+owns normalization, requiredness, allowed fields and errors. Its output can
+be a small prepared value, a patch or several writes. For an edit, pass the
+original explicitly and derive the patch from it. Keep typed functions where
+a method would need a fresh value type parameter.
+
+```go
+edit := inventory.EditProduct(current, in)
+if err := edit.Err(); err != nil {
+    return renderEdit(form, err)
+}
+saved, err := edit.Save(ctx, db)
+```
+
+*Proposal B.* A generic builder can infer the row from the first argument
+and the value type from the field, but needs a typed reader to retrieve
+the old value. Today's columns identify SQL names, not Go struct accessors.
+
+```go
+cs := change.From(current)
+change.Put(&cs, Products.Name, strings.TrimSpace(name))
+change.Put(&cs, Products.InventoryCount, units)
+```
+
+A fluent `cs.Normalize(field, func(string) string)` cannot add its own type
+parameter in Go. Erasing heterogeneous values to `any` would weaken the
+type checks we already have. Field-specific generated getters also have
+compile costs. Test the small operation before generating a second field
+system. An operation should accept trusted inputs directly, bypassing text
+conversion. Trusted SQL writes like `CreateProduct(ctx, tx, p.Name.Set(name))`
+should remain available.
+
+Keep [Changes](record/changes.go) as the proposed assignment set, including
+nullable setters and reversion. Keep [Diff](record/diff.go) as read-only
+evidence, including database-owned values. Share equality rules, never turn a
+post-write diff into write permission. Compare the committed intent with the
+row returned by SQL before enqueuing. An immutable Elixir map and a Go
+struct containing slices have different ownership. Snapshot mutable inputs
+at the boundary or explicitly borrow them for the call. A struct copy alone
+cannot guarantee a durable snapshot.
+
+[model](model/model.go) can own ordered field and base issues without depending
+on SQL. A checked result should freeze them at the error boundary. The current
+value error can represent an empty non-nil interface. Test changing that
+contract against existing `errors.As` callers before replacing it. Retain
+[web.Form](web/form.go) for names, labels, raw text and presentation. Move
+parsing out of rendering a control when a second transport needs it. Keep a
+cast error ahead of a required error. Associate nested issues with stable
+submitted paths, including indices for rejected rows. Do not make validation
+depend on constructing an HTTP request.
+
+### Registration spans more than a user
+
+[Campfire registration](examples/campfire/chat/registration.go) is a stronger
+argument for a separate input than a generic changeset over User. Password
+and avatar are inputs. The password digest, role, avatar row, memberships
+and session are outputs. [Join](examples/campfire/chat/invitation.go) obtains
+a verified address, prepares a photo and digest before locking, then checks
+the account under a shared lock, consumes the verification once, inserts
+the member, grants memberships and starts the session. Keep that ordering.
+An invalid submission must leave the token available. A failed membership
+insert must roll back the user and token consumption together.
+
+The [upstream routes](../once-campfire/config/routes.rb) organize a join,
+a profile update, an import retry and a password reset as distinct requests.
+[Profile](../once-campfire/app/controllers/users/profiles_controller.rb) and
+[reset](../once-campfire/app/controllers/sessions/password_resets_controller.rb)
+have different permissions even when both change a password. Group handlers
+by shared input and authorization. A resource can express a retry or a read
+receipt without requiring a model or seven actions. A job can call the same
+operation with a typed input and an explicit actor. Never give a request the
+ability to assign its own trusted role.
+
+Ecto's [mapping guide](../ecto/guides/howtos/Data%20mapping%20and%20validation.md)
+uses registration across multiple schemas. In a production example,
+[Hexpm.User](https://github.com/hexpm/hexpm/blob/main/lib/hexpm/accounts/user.ex)
+has distinct builders for profile, password and role updates, while
+[Hexpm.Users](https://github.com/hexpm/hexpm/blob/main/lib/hexpm/accounts/users.ex)
+coordinates account deletion. The useful division is who can authorize a
+change, who can validate it and who can commit it.
+
+## Nested edits need explicit deletion semantics
+
+The probes start with two children, numbered 1 and 2. Rails uses
+`accepts_nested_attributes_for` with destruction allowed. Ecto loads both
+children and explicitly configures `on_replace: :delete`. The Ecto probe
+applies changes in memory. The Rails probe saves and reloads rows.
+
+| Submission | Rails remaining IDs | Ecto remaining IDs |
+|---|---|---|
+| association omitted | 1, 2 | 1, 2 |
+| empty list | 1, 2 | none |
+| edit only 1 | 1, 2 | 1 |
+
+Ecto's default replacement policy raises. The explicit delete policy is
+useful for a complete editor and dangerous for a paginated one. Recommend
+patch semantics for partial edits with explicit removal IDs. Require a
+separate replace operation over an authorized, complete set, with a parent
+lock respected by other writers or an equivalent version check. Reject
+duplicate or foreign IDs before writing. Validate the entire graph, then
+persist parent, children, counters and jobs in one transaction. Treat
+embedded JSON as a value owned by one column with its own codec and nested
+errors. It has no independent child locks or database identities.
+
+Keep [preload and inverse wiring](record/internal/assoc/association.go)
+separate from these policies. An absent slice cannot authorize deletion.
+Through writes need an explicit link policy. Polymorphic references need
+an application-owned discriminator allowlist and a tested integrity story.
+Rails autosave, dependent destruction and callbacks are obligations to
+preserve observable ordering, atomicity and side effects. Start with named
+domain functions, foreign keys and explicit graph operations. Extract reusable
+lifecycle machinery when two domains actually need the same ordering.
+
+## Transactions and failures
+
+Keep explicit `pgx.Tx` and `*sqlite.Tx` handles. The existing result-returning
+helper is `record.Transaction`. `TransactionFunc` returns only an error.
+For example, this is the shape of a registration with a same-database job
+(*proposal*, using application-specific prepared values and queue).
+
+```go
+return record.Transaction(ctx, db, func(tx pgx.Tx) (User, error) {
+    user, err := prepared.create(ctx, tx, "member")
+    if err != nil {
+        return User{}, fmt.Errorf("create member: %w", err)
+    }
+    if err := enqueueWelcome(ctx, tx, user.ID); err != nil {
+        return User{}, fmt.Errorf("queue welcome: %w", err)
+    }
+    return user, nil
+})
+```
+
+[Ecto.Multi](../ecto/lib/ecto/multi.ex) checks static changesets before the
+transaction, keeps ordered named operations inspectable, and reports the
+failed step and earlier results. Dynamic functions still require execution.
+A Go closure can prevalidate, use typed locals, wrap the failing operation
+and discard provisional values on rollback. Keep closures. If imports need
+preview, return a typed import plan containing rows and diagnostics. Compare
+it against execution under changed data before generalizing a planner.
+Avoid named result maps and implicit connection ownership via process state.
+
+[Ecto prepares](../ecto/lib/ecto/repo/schema.ex) inside the repository write
+and can open a transaction for associations or preparation. Use ordinary Go
+functions in the explicit transaction for checks that need locks. Use
+[managed savepoints](record/transaction.go) for recoverable database failures.
+A PostgreSQL error translated to a field issue still aborts its transaction
+until rollback. SQLite savepoints have their own [cleanup](record/sqlite/transaction.go).
+Never promise successful commit before deferred constraints run.
+
+Map only declared violations. PostgreSQL supplies a SQLSTATE and constraint
+name. Match the affected table/schema too where names repeat. Unknown errors
+stay database errors. SQLite extended codes can identify a kind without a
+constraint name. Do not invent a field from a generic foreign-key failure.
+Test simultaneous inserts and commit-time failures. For optimistic writes use
+the submitted expected version, including zero, and increment only under the
+write predicate. Check stale no-op submissions too. Pessimistic locks and
+unique indexes protect invariants a preflight query cannot.
+
+A job inserted on the same transaction becomes visible with its domain row.
+Enqueue failure rolls back the write. An after-commit callback can fail after
+the write is durable, and a crash can lose it. Keep commit hooks for local
+effects and invalidation. A separate queue database needs an outbox or an
+explicit weaker guarantee. Delivery still needs idempotence. See
+[Solid Queue's transactional discussion](../solid_queue/README.md) and
+[Stockroom delivery](examples/store/inventory/restock.go).
+
+## Queries and generated code
+
+Keep a typed frontend. [Ecto.Query](../ecto/lib/ecto/query.ex) uses macros
+and binding positions. Its [planner](../ecto/lib/ecto/query/planner.ex)
+resolves sources, associations, subqueries, combinations, windows and
+parameters before the [SQL adapter](../ecto_sql/lib/ecto/adapters/sql.ex)
+prepares and executes a statement. Rails [relations](../rails/activerecord/lib/active_record/relation/query_methods.rb)
+carry composable scopes into Arel. Grail already has a structural Select
+and a largely opaque expression layer. The grouped-write change had to
+retain a column identity beside a renderer. Missing operands and dialect
+checks must survive simplification even when a predicate folds to true.
+
+Compare three representations before committing to a replacement.
+
+| Candidate | Benefit | Cost or test |
+|---|---|---|
+| Existing closures with shared non-generic renderers | Small change, native escape hatches | Inspection requires new metadata for each rewrite |
+| Typed expressions over private non-generic nodes for columns, binds, comparisons and logical operators | Inspect scopes and share planning across row types | Measure allocations, code size and ambiguous self joins. Keep explicit fragments opaque |
+| Full visitor hierarchy or universal AST | Broad traversal | More nodes and interfaces for native features with no shared transform yet |
+
+Prefer a measured experiment with the middle option. Preserve explicit
+bindings for self joins, left join filter placement, correlated sources,
+aggregates, set-operation pages and preload identity. Test invalid zero
+nodes before SQL execution. Keep compilation errors on the checked build
+path. Never inspect rendered SQL to infer a predicate or discard scope
+to simplify a write.
+
+Baseline on Go 1.27.3 darwin/arm64, Apple M5 Pro, GOMAXPROCS=3, after
+b56778a. One [Campfire compile](bin/bench-compile) took 7.49 s and produced
+230,197,534 archive bytes and 447,415 symbols. Three 300 ms runs of
+[BenchmarkQuery](arel/benchmark_test.go) took 283–291 ns and 664 B in 22
+allocations to compose, 722–728 ns and 1,568 B in 34 allocations including
+rendering. This excludes database work. Repeat both variants on the same
+machine with identical flags and interleaved trials. Include generated code
+and binary costs separately. Do not infer application throughput from these
+numbers.
+
+[recordgen](recordgen/query.go) already knows keys, writable fields, defaults,
+type capabilities, projection order and locking. Keep that knowledge there.
+Test named table handles against generated package functions. Count method
+collisions with columns and associations, check negative compiler tests and
+measure rebuilds. An exported variable of a named type is still mutable.
+Keep scoped relations separate from unscoped keyed operations. A table
+accessor can return a value without rebuilding association closures. Avoid
+copying a large descriptor on every read. A Repo wrapper would compete with
+typed handles and explicit connection arguments without providing new
+ownership. Keep the pool, transaction and driver visible.
+
+Preserve SQL-first [migration planning](migrate/plan.go) and catalog-driven
+[schema](schema/schema.go). Keep record and record/sqlite thin at execution
+boundaries. Share planners for keys, batches, associations and callbacks.
+Separate packages only when dependency or behavior tests demonstrate the
+benefit. Preserve PostgreSQL ranges, arrays, custom codecs, native locks and
+SQLite affinity, collation, generated values and file transactions. A custom
+type needs separate input, comparison and database encoding rules. Encryption
+needs explicit key, rotation, queryability and redaction policy. Multiple
+databases need explicit routing and transaction ownership. Neither a common
+SQL dialect nor a migration DSL solves these requirements.
+
+## Evidence and next checks
+
+The reference snapshots are Rails 72fd525d9c, Ecto fdf5a7cc, Ecto SQL
+e131b2c, Campfire 8a58768, Solid Queue b9c646a, Solid Cache da70ef4 and
+Solid Cable bba76c2. The local paths below assume sibling checkouts.
+
+- [Cast and change](../ecto/lib/ecto/changeset.ex), [cast tests](../ecto/test/ecto/changeset_test.exs),
+  [relation matching](../ecto/lib/ecto/changeset/relation.ex), [association tests](../ecto/test/ecto/changeset/has_assoc_test.exs)
+  and [Rails nested attributes](../rails/activerecord/test/cases/nested_attributes_test.rb).
+- [PostgreSQL lowering](../ecto_sql/lib/ecto/adapters/postgres/connection.ex),
+  [adapter cases](../ecto_sql/test/ecto/adapters/postgres_test.exs) and
+  [constraint integration](../ecto_sql/integration_test/pg/constraints_test.exs).
+- Run the checked probes from the root with a disposable GRAIL_TEST_URL and
+  Ecto plus its dependencies compiled. With a normal Mix checkout use
+  `(cd ../ecto && mix run ../grail/record/testdata/operations/ecto.exs)`.
+  For Rails use `ruby -I../rails/activesupport/lib -I../rails/activemodel/lib -I../rails/activerecord/lib record/testdata/operations/rails.rb`.
+  These are explicit reference runs outside normal Go verification.
+
+Start with a Stockroom edit over typed inputs. Enumerate absence, explicit
+null, invalid, unchanged and changed values. Verify invalid input cannot
+reach SQL, stale edits cannot enqueue and the original remains unchanged.
+Then test Campfire registration against profile and reset permissions,
+including rollback after token consumption and a concurrent duplicate email.
+Use the upstream two-child experiment to drive a Grail graph edit before
+committing to a nested API. Gate generated handles and query changes on
+compile measurements, real database reads and writes, and negative type
+checks. Retain CRAP alongside these checks. None of these experiments
+establishes full Rails or Ecto parity.

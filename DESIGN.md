@@ -1,6 +1,11 @@
 # Grail — Rails conventions in Go
 
-Research and design proposal, 12 December 2026
+[Persistence design and experiments](PERSISTENCE.md) evaluates Rails application
+portability, Ecto and Ecto SQL semantics, native database behavior and Go
+composition. The [decision log](DECISIONS.md) separates proposals from
+implemented guarantees.
+
+## Original research proposal, 12 December 2026
 
 Grail should let a Rails developer build a new server-rendered application in Go using familiar decisions about where code lives, how records reach forms, and how to test a feature. A Go developer should be able to open that application, follow a request in an editor, and run it with standard Go tools. Running existing Ruby applications and loading gems are outside this proposal.
 
