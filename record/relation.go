@@ -7,6 +7,7 @@ import (
 	"grail/arel"
 	"grail/record/internal/assoc"
 	"grail/record/internal/batch"
+	"grail/record/internal/finder"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -82,7 +83,7 @@ func (q Relation[T]) Scope(scopes ...func(Relation[T]) Relation[T]) Relation[T] 
 
 func (q Relation[T]) All(ctx context.Context, db DB) ([]T, error) {
 	if q.query.IsNone() {
-		return []T{}, nil
+		return []T{}, finder.EmptyError(q.query, arel.PostgreSQL, nil)
 	}
 	rows, err := Scan[T](ctx, db, q.query)
 	if err != nil {
@@ -97,7 +98,7 @@ func (q Relation[T]) All(ctx context.Context, db DB) ([]T, error) {
 // TakePtr selects one row without adding an implicit order.
 func (q Relation[T]) TakePtr(ctx context.Context, db DB) (*T, error) {
 	if q.query.IsNone() {
-		return nil, pgx.ErrNoRows
+		return nil, finder.EmptyError(q.query, arel.PostgreSQL, pgx.ErrNoRows)
 	}
 	sql, args, err := q.query.FirstQuery().Build()
 	if err != nil {
@@ -231,7 +232,7 @@ func (q Relation[T]) Reorder(o ...Order[T]) Relation[T] { q.query = q.query.Reor
 // UpdateAll performs a single filtered write. Callers own timestamps and validation.
 func (q Relation[T]) UpdateAll(ctx context.Context, db Execer, fields ...Assignment[T]) (int64, error) {
 	if q.query.IsNone() {
-		return 0, nil
+		return 0, finder.EmptyError(q.query, arel.PostgreSQL, nil)
 	}
 	scope, err := q.batches.WriteScope(q.query)
 	if err != nil {
@@ -248,7 +249,7 @@ func (q Relation[T]) UpdateAll(ctx context.Context, db Execer, fields ...Assignm
 // DeleteAll requires WHERE or a primary-key group filtered by HAVING.
 func (q Relation[T]) DeleteAll(ctx context.Context, db Execer) (int64, error) {
 	if q.query.IsNone() {
-		return 0, nil
+		return 0, finder.EmptyError(q.query, arel.PostgreSQL, nil)
 	}
 	scope, err := q.batches.WriteScope(q.query)
 	if err != nil {

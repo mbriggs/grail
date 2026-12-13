@@ -105,3 +105,23 @@ func TestNoneInverseAndLinkOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestNoneRejectsInvalidScope(t *testing.T) {
+	ctx := t.Context()
+	p := inv.Products
+	base := p.None()
+	for _, q := range []orm.Relation[inv.Product]{base.Limit(-1), base.Offset(-1), base.Where(p.Name.Expr().ILike("tea"))} {
+		_, all := q.All(ctx, nil)
+		_, take := q.Take(ctx, nil)
+		_, last := q.Last(ctx, nil)
+		_, first := q.FirstN(ctx, nil, 0)
+		_, many := q.FindMany(ctx, nil, inv.ProductKey(1))
+		_, update := q.UpdateAll(ctx, nil, p.Name.Set("Tea"))
+		_, del := q.DeleteAll(ctx, nil)
+		for method, err := range map[string]error{"All": all, "Take": take, "Last": last, "FirstN": first, "FindMany": many, "UpdateAll": update, "DeleteAll": del} {
+			if err == nil || err == sql.ErrNoRows {
+				t.Errorf("%s hid invalid scope: %v", method, err)
+			}
+		}
+	}
+}

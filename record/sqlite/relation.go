@@ -13,6 +13,7 @@ import (
 	"grail/record"
 	"grail/record/internal/assoc"
 	"grail/record/internal/batch"
+	"grail/record/internal/finder"
 )
 
 type DB interface {
@@ -107,7 +108,7 @@ func (q Relation[T]) one(ctx context.Context, db DB, stmt arel.Statement) (T, er
 // TakePtr selects one row without adding an implicit order.
 func (q Relation[T]) TakePtr(ctx context.Context, db DB) (*T, error) {
 	if q.query.IsNone() {
-		return nil, sql.ErrNoRows
+		return nil, finder.EmptyError(q.query, arel.SQLite, sql.ErrNoRows)
 	}
 	row, err := q.one(ctx, db, q.query.FirstQuery())
 	if err != nil {
@@ -125,7 +126,7 @@ func (q Relation[T]) TakePtr(ctx context.Context, db DB) (*T, error) {
 
 func (q Relation[T]) All(ctx context.Context, db DB) ([]T, error) {
 	if q.query.IsNone() {
-		return []T{}, nil
+		return []T{}, finder.EmptyError(q.query, arel.SQLite, nil)
 	}
 	return q.collect(ctx, db, q.query, nil)
 }
@@ -253,7 +254,7 @@ func (q Relation[T]) Scope(scopes ...func(Relation[T]) Relation[T]) Relation[T] 
 // UpdateAll applies only the supplied assignments to a filtered table.
 func (q Relation[T]) UpdateAll(ctx context.Context, db Execer, fields ...record.Assignment[T]) (int64, error) {
 	if q.query.IsNone() {
-		return 0, nil
+		return 0, finder.EmptyError(q.query, arel.SQLite, nil)
 	}
 	scope, err := q.batches.WriteScope(q.query)
 	if err != nil {
@@ -269,7 +270,7 @@ func (q Relation[T]) UpdateAll(ctx context.Context, db Execer, fields ...record.
 // DeleteAll requires a filtered table, including an InBatches page.
 func (q Relation[T]) DeleteAll(ctx context.Context, db Execer) (int64, error) {
 	if q.query.IsNone() {
-		return 0, nil
+		return 0, finder.EmptyError(q.query, arel.SQLite, nil)
 	}
 	scope, err := q.batches.WriteScope(q.query)
 	if err != nil {

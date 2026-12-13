@@ -159,13 +159,5 @@ func (s StoreFor[T, D]) TouchWhere(ctx context.Context, db D, scope arel.Source[
 	if err != nil {
 		return nil, err
 	}
-	query := scope.Query()
-	if query.IsNone() {
-		return []T{}, nil
-	}
-	m, err := query.Project().FilteredUpdateFor(s.schema, s.table, fields...)
-	if err != nil {
-		return nil, err
-	}
-	return s.collectVersioned(ctx, db, m)
+	return s.updateWhere(ctx, db, scope.Query(), fields)
 }

@@ -103,13 +103,5 @@ func (s StoreFor[T, D]) UpdateCountersWhere(ctx context.Context, db D, scope are
 	if err != nil {
 		return nil, err
 	}
-	query := scope.Query()
-	if query.IsNone() {
-		return []T{}, nil
-	}
-	m, err := query.Project().FilteredUpdateFor(s.schema, s.table, fields...)
-	if err != nil {
-		return nil, err
-	}
-	return s.collectVersioned(ctx, db, m)
+	return s.updateWhere(ctx, db, scope.Query(), fields)
 }

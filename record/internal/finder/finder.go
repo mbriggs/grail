@@ -84,12 +84,21 @@ func At(index int) Request {
 	return Request{Index: index, Count: 1}
 }
 
+// EmptyError validates a scope before returning a known result without I/O.
+// A compiler error takes precedence over the adapter's no-rows sentinel.
+func EmptyError[T any](q arel.Select[T], d arel.Dialect, fallback error) error {
+	if _, _, err := q.BuildFor(d); err != nil {
+		return err
+	}
+	return fallback
+}
+
 // Fetch closes the adapter's cursor before issuing any preload queries.
-func Fetch[T, D any](ctx context.Context, db D, q arel.Select[T], schema *batch.Schema[T], loading assoc.Loading[T, D], req Request, scan func(arel.Select[T], func(T)) error) ([]T, error) {
+func Fetch[T, D any](ctx context.Context, db D, q arel.Select[T], schema *batch.Schema[T], loading assoc.Loading[T, D], req Request, d arel.Dialect, scan func(arel.Select[T], func(T)) error) ([]T, error) {
 	if !req.Sole {
 		q = Ordered(q, schema)
 	}
-	rows, err := Read(q, req, scan)
+	rows, err := Read(q, req, d, scan)
 	if err != nil {
 		return nil, err
 	}
@@ -103,13 +112,13 @@ func Fetch[T, D any](ctx context.Context, db D, q arel.Select[T], schema *batch.
 
 // Read streams the existing page when reversing it would change membership.
 // Retain at most the requested suffix and never preallocate from an input size.
-func Read[T any](q arel.Select[T], req Request, scan func(arel.Select[T], func(T)) error) ([]T, error) {
+func Read[T any](q arel.Select[T], req Request, d arel.Dialect, scan func(arel.Select[T], func(T)) error) ([]T, error) {
 	if req.Count < 0 || req.Index < 0 || req.Index > math.MaxInt-req.Count {
 		return nil, errors.New("record: invalid finder bounds")
 	}
 	rows := []T{}
 	if q.IsNone() || req.Count == 0 {
-		return rows, nil
+		return rows, EmptyError(q, d, nil)
 	}
 	if req.FromEnd && !q.Ordered() {
 		return nil, errors.New("record: last requires an order or primary key")

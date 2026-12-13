@@ -95,3 +95,38 @@ func TestNoneProjection(t *testing.T) {
 		t.Fatal("accepted negative limit")
 	}
 }
+
+func TestNoneRejectsInvalidScope(t *testing.T) {
+	type item struct{ ID int64 }
+	ctx := t.Context()
+	base := record.From[item]("", "items").None()
+	for _, q := range []record.Relation[item]{base.Limit(-1), base.Offset(-1)} {
+		_, all := q.All(ctx, nil)
+		_, take := q.Take(ctx, nil)
+		_, last := q.Last(ctx, nil)
+		_, first := q.FirstN(ctx, nil, 0)
+		_, update := q.UpdateAll(ctx, nil, arel.Column[item, int64]("id").Set(1))
+		_, del := q.DeleteAll(ctx, nil)
+		for method, err := range map[string]error{"All": all, "Take": take, "Last": last, "FirstN": first, "UpdateAll": update, "DeleteAll": del} {
+			if err == nil || err == pgx.ErrNoRows {
+				t.Errorf("%s hid invalid bounds: %v", method, err)
+			}
+		}
+	}
+}
+
+func TestNoneChecksStoreTable(t *testing.T) {
+	ctx := t.Context()
+	store := record.NewStore[book]("public", "books", []string{"id"}, []string{"reads", "updated_at"}, []string{"updated_at"})
+	add := record.Add(arel.NumericColumn[book, int64, int64, int64]("reads"), 1)
+	for i, q := range []arel.Select[book]{store.Table().None(), arel.From[book]("other", "books").None(), arel.From[book]("public", "other").None(), store.Table().None().Limit(-1)} {
+		touched, touchErr := store.TouchWhere(ctx, nil, q)
+		counted, countErr := store.UpdateCountersWhere(ctx, nil, q, add)
+		if len(touched) != 0 || len(counted) != 0 {
+			t.Fatal(touched, counted)
+		}
+		if (touchErr == nil) != (i == 0) || (countErr == nil) != (i == 0) {
+			t.Fatal(i, touchErr, countErr)
+		}
+	}
+}

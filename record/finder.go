@@ -69,7 +69,7 @@ func (q Relation[T]) SolePtr(ctx context.Context, db DB) (*T, error) {
 }
 
 func (q Relation[T]) findRows(ctx context.Context, db DB, req finder.Request) ([]T, error) {
-	return finder.Fetch(ctx, db, q.query, q.batches, q.loading, req, func(query arel.Select[T], emit func(T)) error {
+	return finder.Fetch(ctx, db, q.query, q.batches, q.loading, req, arel.PostgreSQL, func(query arel.Select[T], emit func(T)) error {
 		text, args, err := query.Build()
 		if err != nil {
 			return err

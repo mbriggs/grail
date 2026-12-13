@@ -200,3 +200,15 @@ func (s StoreFor[T, D]) Destroy(ctx context.Context, db D, keys ...any) (T, erro
 	}
 	return row, err
 }
+
+// Validate the table and scope even when no rows can match.
+func (s StoreFor[T, D]) updateWhere(ctx context.Context, db D, query arel.Select[T], fields []Assignment[T]) ([]T, error) {
+	m, err := query.Project().FilteredUpdateFor(s.schema, s.table, fields...)
+	if err != nil {
+		return nil, err
+	}
+	if query.IsNone() {
+		return []T{}, nil
+	}
+	return s.collectVersioned(ctx, db, m)
+}

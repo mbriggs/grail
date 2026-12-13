@@ -35,10 +35,10 @@ func Many[T, D any](ctx context.Context, db D, q arel.Select[T], schema *batch.S
 		return nil, err
 	}
 	if count == 0 {
-		return []T{}, nil
+		return []T{}, EmptyError(q, d, nil)
 	}
 	if q.IsNone() {
-		return nil, missing
+		return nil, EmptyError(q, d, missing)
 	}
 	// Splitting an ordered query would change which records survive LIMIT
 	// and OFFSET. Keep it in a single statement under the native bind limit.
