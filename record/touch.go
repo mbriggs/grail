@@ -167,5 +167,5 @@ func (s StoreFor[T, D]) TouchWhere(ctx context.Context, db D, scope arel.Source[
 	if err != nil {
 		return nil, err
 	}
-	return s.collectBulk(ctx, db, m.Returning())
+	return s.collectVersioned(ctx, db, m)
 }

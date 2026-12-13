@@ -53,6 +53,17 @@ func (p *pending) set(key Key, work Pending) {
 	p.order = append(p.order, entry{key, work})
 }
 
+// HasPending is a fast negative check. A child can mask an ancestor's
+// pending entry, so a positive result still requires a lookup by key.
+func HasPending(scope Scope) bool {
+	for h := scope.hooks; h != nil; h = h.parent {
+		if len(h.pending.order) != 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // Lookup reads through parent scopes. A nil entry masks an ancestor's work
 // when the child has already applied it or destroyed the row.
 func Lookup(scope Scope, key Key) Pending {

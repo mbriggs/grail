@@ -102,6 +102,33 @@ func (s StoreFor[T, D]) TouchLater(ctx context.Context, db D, keys []any, option
 	return txhooks.Set(scope, key, &deferredTouch[T, D]{s, keys, opts})
 }
 
+// WithTouchKey supplies the primary key of a returned row in the same
+// order and representation as TouchLater. Generated versioned stores use
+// it to reconcile scoped touches and counter changes with pending touches.
+func (s StoreFor[T, D]) WithTouchKey(read func(*T) []any) StoreFor[T, D] {
+	s.touchKey = read
+	return s
+}
+
+// Both scoped writers increment every matched row exactly once. Use the
+// database's RETURNING set, including rows selected by native comparisons.
+func (s StoreFor[T, D]) collectVersioned(ctx context.Context, db D, m arel.Mutation[T]) ([]T, error) {
+	rows, err := s.collectBulk(ctx, db, m.Returning())
+	if err != nil || !s.versioned || s.touchKey == nil || len(rows) == 0 {
+		return rows, err
+	}
+	tx, ok := any(db).(interface{ TransactionCallbacks() TransactionCallbacks })
+	if !ok || !txhooks.HasPending(tx.TransactionCallbacks()) {
+		return rows, nil
+	}
+	for i := range rows {
+		if err := s.advanceTouch(db, s.touchKey(&rows[i])); err != nil {
+			return nil, err
+		}
+	}
+	return rows, nil
+}
+
 // Every successful keyed write increments the database version by one.
 // Move the deferred expectation by the same amount, even when it differs
 // from the writer's version. Otherwise a write could catch up to a future

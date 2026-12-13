@@ -111,5 +111,5 @@ func (s StoreFor[T, D]) UpdateCountersWhere(ctx context.Context, db D, scope are
 	if err != nil {
 		return nil, err
 	}
-	return s.collectBulk(ctx, db, m.Returning())
+	return s.collectVersioned(ctx, db, m)
 }

@@ -339,7 +339,9 @@ func DiffProduct(before, after *Product) record.Diff[Product] {
 	return d
 }
 
-var storeProduct = sqlite.NewStore[Product]("", "products", []string{"id"}, []string{"id", "name", "inventory_count", "created_at", "updated_at", "category_id"}, []string(nil), relationProduct()).WithCounterColumns([]string{"inventory_count"}...).WithLockVersion().WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
+var storeProduct = sqlite.NewStore[Product]("", "products", []string{"id"}, []string{"id", "name", "inventory_count", "created_at", "updated_at", "category_id"}, []string(nil), relationProduct()).WithCounterColumns([]string{"inventory_count"}...).WithLockVersion().WithTouchKey(func(row *Product) []any {
+	return []any{row.ID}
+}).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
 
 func BuildInsertProducts(rows []record.Row[Product], opts record.InsertOptions[Product]) (arel.Mutation[Product], error) {
 	return storeProduct.BuildInsert(rows, opts)

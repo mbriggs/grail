@@ -20,6 +20,7 @@ type Store[T any] = StoreFor[T, DB]
 // StoreFor shares key, timestamp, optimistic locking and assignment policy.
 // The adapter owns statement execution and result decoding.
 type StoreFor[T, D any] struct {
+	touchKey     func(*T) []any
 	lockConflict func(D) bool
 	scan         func(context.Context, D, arel.Statement) (T, error)
 	touch        arel.Expr[T, time.Time]

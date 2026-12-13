@@ -288,6 +288,13 @@ func (g *generator) writes(t schema.Table, model string) error {
 	}
 	if policy.versionType != "" {
 		g.body.WriteString(".WithLockVersion()")
+		if len(policy.touchable) > 0 {
+			read, err := keyReader(t, t.PrimaryKey, "any", keyValue)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(&g.body, ".WithTouchKey(%s)", read)
+		}
 	}
 	if len(policy.updateOnly) > 0 {
 		fmt.Fprintf(&g.body, ".WithUpdateTimestamps(%#v...)", policy.updateOnly)

@@ -70,7 +70,9 @@ func DiffProduct(before, after *Product) record.Diff[Product] {
 
 var storeProduct = record.NewStore[Product]("public", "products", []string{"id"}, []string{"name", "inventory_count", "created_at", "updated_at"}, []string{"created_at", "updated_at"}, columnsProduct...).WithUniqueIndexes(
 	record.UniqueIndex{Name: "products_pkey", Columns: []string{"id"}, Constraint: "products_pkey"},
-).WithCounterColumns([]string{"inventory_count"}...).WithLockVersion().WithTouchColumns([]string{"created_at", "updated_at"}...)
+).WithCounterColumns([]string{"inventory_count"}...).WithLockVersion().WithTouchKey(func(row *Product) []any {
+	return []any{row.ID}
+}).WithTouchColumns([]string{"created_at", "updated_at"}...)
 
 func BuildInsertProducts(rows []record.Row[Product], opts record.InsertOptions[Product]) (arel.Mutation[Product], error) {
 	return storeProduct.BuildInsert(rows, opts)

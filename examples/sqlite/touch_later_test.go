@@ -118,3 +118,51 @@ func TestCatalogTimestampBoundary(t *testing.T) {
 		t.Errorf("stored %q want %q", stored, want)
 	}
 }
+
+func TestScopedDeferredTouches(t *testing.T) {
+	ctx, db := catalog(t)
+	p := inv.Products
+	at := time.Unix(321, 0).UTC()
+	run := func(expected int64) error {
+		_, err := sqlite.Transaction(ctx, db.DB, func(tx *sqlite.Tx) (int, error) {
+			for id := int64(1); id <= 3; id++ {
+				opts := record.TouchOptions[inv.Product]{Time: &at, PreserveLockVersion: id == 2}
+				version := int64(0)
+				if id == 2 {
+					version = expected
+				}
+				if err := inv.TouchProductLater(ctx, tx, id, version, opts); err != nil {
+					return 0, err
+				}
+			}
+			_, err := sqlite.Savepoint(ctx, tx, func(sp *sqlite.Tx) (int, error) {
+				rows, err := inv.UpdateProductCountersWhere(ctx, sp, p.Where(p.ID.In(1, 2)), record.Add(p.InventoryCount, 1))
+				if err != nil || len(rows) != 2 {
+					t.Fatal(rows, err)
+				}
+				return 0, nil
+			})
+			if err != nil {
+				return 0, err
+			}
+			rows, err := inv.TouchProductWhere(ctx, tx, p.Where(p.ID.In(2, 3)))
+			if err != nil || len(rows) != 2 {
+				t.Fatal(rows, err)
+			}
+			return 0, nil
+		})
+		return err
+	}
+	if err := run(2); !errors.Is(err, record.ErrStale) {
+		t.Fatalf("future version caught up: %v", err)
+	}
+	if err := run(0); err != nil {
+		t.Fatal(err)
+	}
+	for i, n := range []int64{5, 6, 0} {
+		row, err := inv.FindProduct(ctx, db, int64(i+1))
+		if err != nil || row.InventoryCount != n || row.LockVersion != 2 || !row.UpdatedAt.Equal(at) {
+			t.Fatalf("product %d: %+v %v", i+1, row, err)
+		}
+	}
+}

@@ -96,3 +96,79 @@ func TestDeferredTouchRollsBackSubscription(t *testing.T) {
 		t.Fatal(n, after)
 	}
 }
+
+func TestScopedDeferredTouch(t *testing.T) {
+	ctx, db := t.Context(), storeDB(t)
+	p := inv.Products
+	a, err := inv.CreateProduct(ctx, db, p.Name.Set("Tea"))
+	check(t, err)
+	b, err := inv.CreateProduct(ctx, db, p.Name.Set("Coffee"))
+	check(t, err)
+	scope := p.Where(p.ID.Eq(a.ID))
+	at := time.Unix(1234, 0).UTC()
+	for _, tc := range []struct {
+		name     string
+		delta    int64
+		rollback bool
+		want     error
+	}{
+		{"future counter", 1, true, record.ErrStale},
+		{"future both", 2, false, record.ErrStale},
+		{"behind", -1, false, record.ErrStale},
+		{"current", 0, true, nil},
+		{"after release", 0, false, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before, err := inv.FindProduct(ctx, db, a.ID)
+			check(t, err)
+			other, err := inv.FindProduct(ctx, db, b.ID)
+			check(t, err)
+			err = record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+				opts := record.TouchOptions[inv.Product]{Time: &at}
+				check(t, inv.TouchProductLater(ctx, tx, a.ID, before.LockVersion+tc.delta, opts))
+				check(t, inv.TouchProductLater(ctx, tx, b.ID, other.LockVersion, opts))
+				abort := errors.New("rollback")
+				err := record.TransactionFunc(ctx, tx, func(sp pgx.Tx) error {
+					touched, err := inv.TouchProductWhere(ctx, sp, scope)
+					check(t, err)
+					if len(touched) != 1 || touched[0].ID != a.ID {
+						t.Fatal(touched)
+					}
+					if tc.rollback {
+						return abort
+					}
+					return nil
+				})
+				if err != nil && !errors.Is(err, abort) {
+					return err
+				}
+				rows, err := inv.UpdateProductCountersWhere(ctx, tx, scope, record.Add(p.InventoryCount, 1))
+				check(t, err)
+				if len(rows) != 1 || rows[0].InventoryCount != before.InventoryCount+1 {
+					t.Fatal(rows)
+				}
+				return nil
+			})
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("commit: got %v want %v", err, tc.want)
+			}
+			got, err := inv.FindProduct(ctx, db, a.ID)
+			check(t, err)
+			untouched, err := inv.FindProduct(ctx, db, b.ID)
+			check(t, err)
+			if tc.want == nil {
+				before.LockVersion += 2
+				if !tc.rollback {
+					before.LockVersion++
+				}
+				before.InventoryCount++
+				before.UpdatedAt = at
+				other.LockVersion++
+				other.UpdatedAt = at
+			}
+			if inv.DiffProduct(&before, &got).Any() || inv.DiffProduct(&other, &untouched).Any() {
+				t.Fatalf("got %+v %+v want %+v %+v", got, untouched, before, other)
+			}
+		})
+	}
+}

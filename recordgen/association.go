@@ -176,9 +176,9 @@ func keyArg(c schema.Column, value string) string {
 	return fmt.Sprintf("arel.Arg(%q,%q,%s)", ns, typ, keyValue(c, value))
 }
 
-func keyReader(owner schema.Table, cols []string) (string, error) {
+func keyReader(owner schema.Table, cols []string, element string, encode func(schema.Column, string) string) (string, error) {
 	var b strings.Builder
-	fmt.Fprintf(&b, "func(row *%s) []arel.Argument{\n", singular(owner))
+	fmt.Fprintf(&b, "func(row *%s) []%s{\n", singular(owner), element)
 	var args []string
 	for _, name := range cols {
 		i := slices.IndexFunc(owner.Columns, func(c schema.Column) bool { return c.Name == name })
@@ -191,15 +191,15 @@ func keyReader(owner schema.Table, cols []string) (string, error) {
 			fmt.Fprintf(&b, "if %s==nil{return nil}\n", field)
 			field = "*" + field
 		}
-		args = append(args, keyArg(c, field))
+		args = append(args, encode(c, field))
 	}
-	fmt.Fprintf(&b, "return []arel.Argument{%s}}", strings.Join(args, ","))
+	fmt.Fprintf(&b, "return []%s{%s}}", element, strings.Join(args, ","))
 	return b.String(), nil
 }
 
 func (g *generator) associationLiteral(owner schema.Table, model string, a association) (string, error) {
 	runtime := g.backend.runtime()
-	key, err := keyReader(owner, a.local)
+	key, err := keyReader(owner, a.local, "arel.Argument", keyArg)
 	if err != nil {
 		return "", err
 	}
@@ -235,7 +235,7 @@ func (g *generator) associationLiteral(owner schema.Table, model string, a assoc
 	if !a.via.write {
 		return path, nil
 	}
-	targetKey, err := keyReader(a.target, s.remote)
+	targetKey, err := keyReader(a.target, s.remote, "arel.Argument", keyArg)
 	if err != nil {
 		return "", err
 	}
