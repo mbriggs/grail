@@ -95,7 +95,24 @@ at the boundary or explicitly borrow them for the call. A struct copy alone
 cannot guarantee a durable snapshot.
 
 [model](model/model.go) can own ordered field and base issues without depending
-on SQL. A checked result should freeze them at the error boundary. The current
+on SQL. Copies now share an immutable history and can add issues independently.
+The original slice allowed two branches to overwrite each other's fourth
+issue, even after one had been returned through `Err()`. [Branch tests](model/model_test.go)
+cover 65 prefix lengths, parallel appends and retained results.
+[Ecto appends errors to immutable changesets](../ecto/lib/ecto/changeset.ex).
+[Rails duplicates errors on copy](../rails/activemodel/lib/active_model/errors.rb).
+Grail keeps insertion order by walking the history into a temporary pointer
+slice when enumerating. Callers still need separate variables for concurrent
+writes.
+
+On an Apple M5 Pro with Go 1.27.3, two 200 ms runs of
+`BenchmarkValidationIssues` measured 88–90 ns and 336 bytes for adding,
+looking up and enumerating four issues, previously 109–111 ns and 416 bytes.
+A single issue grew from 80 to 96 bytes. At 256 issues allocations increased
+from 266 to 514 while total bytes fell from 36,192 to 22,800. These numbers
+cover the model operations alone.
+
+The current
 value error can represent an empty non-nil interface. Test changing that
 contract against existing `errors.As` callers before replacing it. Retain
 [web.Form](web/form.go) for names, labels, raw text and presentation. Move

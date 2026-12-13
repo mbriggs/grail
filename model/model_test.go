@@ -40,3 +40,90 @@ func TestValidationResult(t *testing.T) {
 		t.Fatal(issues)
 	}
 }
+
+func TestIssueBranches(t *testing.T) {
+	field := model.Field[item, string]("name")
+	var root model.Errors[item]
+	for n := range 65 {
+		original := slices.Collect(root.All())
+		left, right := root, root
+		left.AddCode(field, "left", "left")
+		frozen := left.Err()
+		right.AddBase("right", "right")
+		left.AddBase("later", "later")
+		var saved model.Errors[item]
+		if !errors.As(frozen, &saved) {
+			t.Fatal("lost validation error")
+		}
+		check := func(label string, branch model.Errors[item], more ...model.Issue) {
+			t.Helper()
+			want := slices.Concat(original, more)
+			if got := slices.Collect(branch.All()); !slices.Equal(got, want) || branch.Len() != len(want) {
+				t.Fatalf("%d %s: got %v, want %v", n, label, got, want)
+			}
+		}
+		first := model.Issue{Field: "name", Code: "left", Message: "left"}
+		check("root", root)
+		check("left", left, first, model.Issue{Code: "later", Message: "later"})
+		check("right", right, model.Issue{Code: "right", Message: "right"})
+		check("saved", saved, first)
+		root.Add(field, fmt.Sprint(n))
+	}
+}
+
+func BenchmarkValidationIssues(b *testing.B) {
+	field := model.Field[item, string]("name")
+	for _, n := range []int{1, 4, 32, 256} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				var issues model.Errors[item]
+				for range n {
+					issues.Add(field, "invalid")
+				}
+				if issues.Message(field) != "invalid" {
+					b.Fatal("missing message")
+				}
+				for issue := range issues.All() {
+					if issue.Field != "name" {
+						b.Fatal(issue)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestConcurrentIssueBranches(t *testing.T) {
+	var base model.Errors[item]
+	for range 3 {
+		base.AddBase("shared", "common")
+	}
+	before := base.Err()
+	for i := range 16 {
+		t.Run(fmt.Sprint(i), func(t *testing.T) {
+			t.Parallel()
+			branch := base
+			branch.AddBase("operation", t.Name())
+			if before == branch.Err() || before != base.Err() {
+				t.Fatal("lost snapshot identity")
+			}
+			var count int
+			for issue := range branch.All() {
+				count++
+				if count == 4 && issue.Message != t.Name() {
+					t.Fatal(issue)
+				}
+			}
+			if count != 4 || base.Len() != 3 {
+				t.Fatal(count, base)
+			}
+			for issue := range branch.All() {
+				if issue.Code != "shared" {
+					t.Fatal(issue)
+				}
+				break
+			}
+		})
+	}
+}

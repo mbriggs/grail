@@ -3,7 +3,6 @@ package model
 
 import (
 	"iter"
-	"slices"
 	"strings"
 )
 
@@ -35,11 +34,43 @@ func (i Issue) String() string {
 }
 
 // Errors retains failures in validation order. The zero value is ready to use.
-// Use Err when returning the result through an error interface.
-type Errors[T any] struct{ issues []Issue }
+// Copies can accumulate further issues independently. Use Err when returning
+// the result through an error interface.
+type Errors[T any] struct{ last *failure }
 
-func (e Errors[T]) All() iter.Seq[Issue] { return slices.Values(e.issues) }
-func (e Errors[T]) Len() int             { return len(e.issues) }
+// Each addition owns its tail. Earlier results and sibling operations can
+// share the immutable prefix without copying it on every validation.
+type failure struct {
+	previous *failure
+	issue    Issue
+	count    int
+}
+
+func (e Errors[T]) All() iter.Seq[Issue] {
+	return func(yield func(Issue) bool) {
+		ordered := make([]*failure, e.Len())
+		for f := e.last; f != nil; f = f.previous {
+			ordered[f.count-1] = f
+		}
+		for _, f := range ordered {
+			if !yield(f.issue) {
+				return
+			}
+		}
+	}
+}
+
+func (e Errors[T]) Len() int {
+	if e.last == nil {
+		return 0
+	}
+	return e.last.count
+}
+
+func (e *Errors[T]) add(issue Issue) {
+	e.last = &failure{previous: e.last, issue: issue, count: e.Len() + 1}
+}
+
 func (e Errors[T]) Err() error {
 	if e.Len() == 0 {
 		return nil
@@ -48,8 +79,8 @@ func (e Errors[T]) Err() error {
 }
 
 func (e Errors[T]) Error() string {
-	var messages []string
-	for _, issue := range e.issues {
+	messages := make([]string, 0, e.Len())
+	for issue := range e.All() {
 		messages = append(messages, issue.String())
 	}
 	return strings.Join(messages, ", ")
@@ -57,12 +88,13 @@ func (e Errors[T]) Error() string {
 
 // First returns the first message for a field name, or "" if it has none.
 func (e Errors[T]) First(name string) string {
-	for _, issue := range e.issues {
-		if issue.Field == name {
-			return issue.Message
+	var first string
+	for f := e.last; f != nil; f = f.previous {
+		if f.issue.Field == name {
+			first = f.issue.Message
 		}
 	}
-	return ""
+	return first
 }
 
 func (e Errors[T]) Message(field Attribute[T]) string { return e.First(field.FieldName(nil)) }
@@ -72,11 +104,11 @@ func (e *Errors[T]) Add(field Attribute[T], message string) {
 }
 
 func (e *Errors[T]) AddCode(field Attribute[T], code, message string) {
-	e.issues = append(e.issues, Issue{Field: field.FieldName(nil), Code: code, Message: message})
+	e.add(Issue{Field: field.FieldName(nil), Code: code, Message: message})
 }
 
 func (e *Errors[T]) AddBase(code, message string) {
-	e.issues = append(e.issues, Issue{Code: code, Message: message})
+	e.add(Issue{Code: code, Message: message})
 }
 
 func (e *Errors[T]) Require(field TypedField[T, string], value, message string) {
