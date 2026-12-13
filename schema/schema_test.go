@@ -48,7 +48,10 @@ func TestInspect(t *testing.T) {
  CREATE UNIQUE INDEX active ON products(lower(code)) INCLUDE(region) WHERE cost>0;
  CREATE TABLE events(id int) PARTITION BY RANGE(id);
  CREATE TABLE child PARTITION OF events DEFAULT;
- CREATE TABLE empty();`)
+ CREATE TABLE empty();
+ ALTER TABLE products ADD CONSTRAINT combined CHECK (region > cost) NOT VALID;
+ ALTER TABLE products ADD CONSTRAINT constant CHECK (true);
+ ALTER TABLE products ADD CONSTRAINT whole CHECK (region > 0 AND products.* IS NOT NULL);`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +77,15 @@ func TestInspect(t *testing.T) {
 	if !slices.Equal(k.Columns, []string{"region", "code"}) || !slices.Equal(k.ReferencedColumns, []string{"region", "code"}) || k.ReferencedTable != "shops" || k.OnDelete != "CASCADE" || !k.InitiallyDeferred {
 		t.Fatalf("foreign key: %+v", k)
 	}
-	if len(p.Checks) != 1 || len(p.Indexes) != 2 || !p.Indexes[0].Unique || p.Indexes[0].Predicate == "" || len(p.Indexes[0].Keys) != 1 || !strings.Contains(p.Indexes[0].Keys[0], "lower") {
+	if len(p.Checks) != 4 {
+		t.Fatal(p.Checks)
+	}
+	for i, want := range [][]string{{"region", "cost"}, nil, {"cost"}, {"region", ""}} {
+		if check := p.Checks[i]; !slices.Equal(check.Columns, want) || check.Validated != (i != 0) {
+			t.Fatalf("check %d: %+v", i, check)
+		}
+	}
+	if len(p.Indexes) != 2 || !p.Indexes[0].Unique || p.Indexes[0].Predicate == "" || len(p.Indexes[0].Keys) != 1 || !strings.Contains(p.Indexes[0].Keys[0], "lower") {
 		t.Fatalf("constraints: %+v", p)
 	}
 }

@@ -9,8 +9,8 @@ import (
 
 const constraintSQL = `
  SELECT c.conrelid,c.contype::text,c.conname,
-        ARRAY(SELECT a.attname::text FROM unnest(c.conkey) WITH ORDINALITY k(num,pos)
-          JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=k.num ORDER BY k.pos),
+        ARRAY(SELECT coalesce(a.attname::text,'') FROM unnest(c.conkey) WITH ORDINALITY k(num,pos)
+          LEFT JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=k.num ORDER BY k.pos),
         coalesce(n.nspname,''),coalesce(r.relname,''),
         ARRAY(SELECT a.attname::text FROM unnest(c.confkey) WITH ORDINALITY k(num,pos)
           JOIN pg_attribute a ON a.attrelid=c.confrelid AND a.attnum=k.num ORDER BY k.pos),
@@ -46,7 +46,7 @@ func constraints(ctx context.Context, tx pgx.Tx, ids []uint32, tables map[uint32
 			k.OnUpdate, k.OnDelete = actions[k.OnUpdate], actions[k.OnDelete]
 			t.ForeignKeys = append(t.ForeignKeys, k)
 		case "c":
-			t.Checks = append(t.Checks, Check{Name: k.Name, Expression: expr, Validated: k.Validated})
+			t.Checks = append(t.Checks, Check{Name: k.Name, Expression: expr, Validated: k.Validated, Columns: k.Columns})
 		}
 	}
 	return rows.Err()

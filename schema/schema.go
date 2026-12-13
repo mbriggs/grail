@@ -80,6 +80,9 @@ type Index struct {
 type Check struct {
 	Name, Expression string
 	Validated        bool
+	// Columns lists referenced attributes in catalog order. An empty name
+	// represents a whole-row reference (attribute zero in pg_constraint).
+	Columns []string `json:",omitempty"`
 }
 
 // Inspect reads one namespace under a single consistent snapshot. Extension
