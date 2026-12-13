@@ -45,6 +45,7 @@ func TestRecordScan(t *testing.T) {
  CREATE DOMAIN price AS numeric(10,2) DEFAULT 0 NOT NULL;
  CREATE TABLE products(id bigserial PRIMARY KEY, cost price, state state, tags state[],
  doc json, markup xml, location point, outline polygon, samples json[],
+ quality real, measurements double precision[], observed_at timestamptz[],
  history int4range, data jsonb, sku uuid, search tsvector, views int DEFAULT 4, priority "order", greeting "MixedCase", updated_at timestamptz NOT NULL DEFAULT '2000-01-01 UTC', created_at timestamptz DEFAULT now(),
  doubled numeric GENERATED ALWAYS AS (cost * 2) STORED);
  CREATE TABLE tallies(tenant TEXT NOT NULL, slot bigint NOT NULL, likes bigint, replies bigint, lock_version bigint NOT NULL DEFAULT 0, counted_at timestamptz, PRIMARY KEY(tenant,slot));
@@ -144,6 +145,7 @@ func TestScan(t *testing.T) {
  if err:=RegisterTypes(ctx,conn);err!=nil{t.Fatal(err)}
  testNamedIndexes(t,conn)
  testNativeUpserts(t,conn)
+ testProductDiff(t,conn)
  opts:=record.BatchOptions[Rank]{Size:1}
  seen:=0
  if err:=Ranks.FindEach(ctx,conn,opts,func(row *Rank)error{

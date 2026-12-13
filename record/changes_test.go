@@ -1,6 +1,7 @@
 package record_test
 
 import (
+	"math"
 	"slices"
 	"testing"
 	"time"
@@ -10,6 +11,40 @@ import (
 )
 
 type item struct{}
+
+// Each class is one value. SQLite's dynamic columns can put any two
+// representations in the same comparison, including unrelated types.
+func TestDiffValueClasses(t *testing.T) {
+	now := time.Now()
+	there := now.In(time.FixedZone("east", 5*3600))
+	nan, other := math.NaN(), math.Float64frombits(0xfff8000000000002)
+	classes := [][]any{
+		{nil}, {false}, {0}, {""},
+		{now, there}, {there.Add(time.Nanosecond)},
+		{float32(nan), float32(other)}, {nan, other},
+		{0.0, math.Copysign(0, -1)}, {math.Inf(1)}, {math.Inf(-1)},
+		{[]byte(nil)}, {[]byte{}}, {[]byte{1}},
+		{[]float32(nil)}, {[]float32{}}, {[]float32{float32(nan)}, []float32{float32(other)}},
+		{[]float64(nil)}, {[]float64{}}, {[]float64{nan, 1}, []float64{other, 1}},
+		{[]float64{1, nan}}, {[]float64{nan}}, {[]float64{nan, 2}},
+		{[]time.Time(nil)}, {[]time.Time{}}, {[]time.Time{now}, []time.Time{there}},
+		{[]time.Time{there.Add(time.Nanosecond)}},
+	}
+	field := arel.Column[item, any]("mixed")
+	for i, left := range classes {
+		for j, right := range classes {
+			for _, a := range left {
+				for _, b := range right {
+					var d record.Diff[item]
+					record.Compare(&d, field, a, b)
+					if d.Any() != (i != j) {
+						t.Fatalf("classes %d and %d, %#v and %#v, changed %v", i, j, a, b, d.Any())
+					}
+				}
+			}
+		}
+	}
+}
 
 func TestDiffColumnValues(t *testing.T) {
 	var diff record.Diff[item]

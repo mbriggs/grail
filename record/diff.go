@@ -1,7 +1,9 @@
 package record
 
 import (
+	"cmp"
 	"reflect"
+	"slices"
 	"time"
 
 	"grail/arel"
@@ -88,12 +90,35 @@ func CompareNullable[T, V any](d *Diff[T], field Nullable[T, V], before, after *
 	}
 }
 
-// Compare Go representations, including slice contents and numeric
-// coefficients. SQL equality can differ (for example, a NOCASE collation).
+// Compare column values independently of location and NaN encoding.
+// SQL equality can still differ (for example, a NOCASE collation).
 func sameValue[V any](a, b V) bool {
-	if instant, ok := any(a).(time.Time); ok {
+	switch x := any(a).(type) {
+	case string, bool, int, int16, int32, int64, uint32:
+		return any(a) == any(b)
+	case time.Time:
 		other, ok := any(b).(time.Time)
-		return ok && instant.Equal(other)
+		return ok && x.Equal(other)
+	case float32:
+		y, ok := any(b).(float32)
+		return ok && sameFloat(x, y)
+	case float64:
+		y, ok := any(b).(float64)
+		return ok && sameFloat(x, y)
+	case []time.Time:
+		return sameSlice(x, b, time.Time.Equal)
+	case []float32:
+		return sameSlice(x, b, sameFloat[float32])
+	case []float64:
+		return sameSlice(x, b, sameFloat[float64])
+	default:
+		return reflect.DeepEqual(a, b)
 	}
-	return reflect.DeepEqual(a, b)
+}
+
+func sameFloat[F float32 | float64](a, b F) bool { return cmp.Compare(a, b) == 0 }
+
+func sameSlice[E any](a []E, other any, equal func(E, E) bool) bool {
+	b, ok := other.([]E)
+	return ok && (a == nil) == (b == nil) && slices.EqualFunc(a, b, equal)
 }

@@ -2,6 +2,8 @@ package models
 
 import (
 	"encoding/json"
+	"math"
+	"slices"
 	"testing"
 	"time"
 
@@ -9,6 +11,43 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"grail/record"
 )
+
+func testProductDiff(t *testing.T, conn *pgx.Conn) {
+	ctx := t.Context()
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	p := Products
+	at := time.Date(2025, 11, 2, 1, 30, 0, 0, time.FixedZone("EST", -5*3600))
+	// Use an explicit key so this transaction cannot advance the sequence
+	// used by the other generated product tests.
+	a, err := CreateProduct(ctx, tx, p.ID.Set(8000), p.Quality.Set(float32(math.NaN())),
+		p.Measurements.Set([]float64{1, math.NaN()}), p.ObservedAt.Set([]time.Time{at}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := FindProduct(ctx, tx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	(*b.ObservedAt)[0] = at
+	if d := DiffProduct(&a, &b); d.Any() {
+		t.Fatal("false changes", d.Names())
+	}
+	(*b.Measurements)[0]++
+	b.Quality = nil
+	(*b.ObservedAt)[0] = at.Add(time.Hour)
+	d := DiffProduct(&a, &b)
+	if !slices.Equal(d.Names(), []string{"quality", "measurements", "observed_at"}) {
+		t.Fatal(d.Names())
+	}
+	delta := record.NullableChangeFor(d, p.Measurements)
+	if !delta.Changed() || (*delta.Before)[0] != 1 || (*delta.After)[0] != 2 {
+		t.Fatal(delta)
+	}
+}
 
 // Each transaction starts with the table's fixed timestamp default.
 // A conflict may advance it only on the third write.

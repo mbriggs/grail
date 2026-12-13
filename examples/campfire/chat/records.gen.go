@@ -53,13 +53,13 @@ var Accounts = struct {
 
 func DiffAccount(before, after *Account) record.Diff[Account] {
 	var d record.Diff[Account]
-	record.Compare(&d, Accounts.ID, before.ID, after.ID)
-	record.Compare(&d, Accounts.Name, before.Name, after.Name)
-	record.Compare(&d, Accounts.JoinCode, before.JoinCode, after.JoinCode)
-	record.Compare(&d, Accounts.CreatedAt, before.CreatedAt, after.CreatedAt)
-	record.Compare(&d, Accounts.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
-	record.Compare(&d, Accounts.VerifyEmailAddresses, before.VerifyEmailAddresses, after.VerifyEmailAddresses)
-	record.Compare(&d, Accounts.RestrictRoomCreationToAdministrators, before.RestrictRoomCreationToAdministrators, after.RestrictRoomCreationToAdministrators)
+	record.Compare(&d, &Accounts.ID, before.ID, after.ID)
+	record.Compare(&d, &Accounts.Name, before.Name, after.Name)
+	record.Compare(&d, &Accounts.JoinCode, before.JoinCode, after.JoinCode)
+	record.Compare(&d, &Accounts.CreatedAt, before.CreatedAt, after.CreatedAt)
+	record.Compare(&d, &Accounts.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
+	record.Compare(&d, &Accounts.VerifyEmailAddresses, before.VerifyEmailAddresses, after.VerifyEmailAddresses)
+	record.Compare(&d, &Accounts.RestrictRoomCreationToAdministrators, before.RestrictRoomCreationToAdministrators, after.RestrictRoomCreationToAdministrators)
 	return d
 }
 
@@ -157,8 +157,8 @@ var Avatars = struct {
 
 func DiffAvatar(before, after *Avatar) record.Diff[Avatar] {
 	var d record.Diff[Avatar]
-	record.Compare(&d, Avatars.UserID, before.UserID, after.UserID)
-	record.Compare(&d, Avatars.Data, before.Data, after.Data)
+	record.Compare(&d, &Avatars.UserID, before.UserID, after.UserID)
+	record.Compare(&d, &Avatars.Data, before.Data, after.Data)
 	return d
 }
 
@@ -238,9 +238,9 @@ var EmailVerifications = struct {
 
 func DiffEmailVerification(before, after *EmailVerification) record.Diff[EmailVerification] {
 	var d record.Diff[EmailVerification]
-	record.Compare(&d, EmailVerifications.TokenDigest, before.TokenDigest, after.TokenDigest)
-	record.Compare(&d, EmailVerifications.EmailAddress, before.EmailAddress, after.EmailAddress)
-	record.Compare(&d, EmailVerifications.ExpiresAt, before.ExpiresAt, after.ExpiresAt)
+	record.Compare(&d, &EmailVerifications.TokenDigest, before.TokenDigest, after.TokenDigest)
+	record.Compare(&d, &EmailVerifications.EmailAddress, before.EmailAddress, after.EmailAddress)
+	record.Compare(&d, &EmailVerifications.ExpiresAt, before.ExpiresAt, after.ExpiresAt)
 	return d
 }
 
@@ -378,13 +378,13 @@ var Memberships = struct {
 
 func DiffMembership(before, after *Membership) record.Diff[Membership] {
 	var d record.Diff[Membership]
-	record.Compare(&d, Memberships.ID, before.ID, after.ID)
-	record.Compare(&d, Memberships.RoomID, before.RoomID, after.RoomID)
-	record.Compare(&d, Memberships.UserID, before.UserID, after.UserID)
-	record.Compare(&d, Memberships.Involvement, before.Involvement, after.Involvement)
-	record.Compare(&d, Memberships.CreatedAt, before.CreatedAt, after.CreatedAt)
-	record.Compare(&d, Memberships.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
-	record.CompareNullable(&d, Memberships.UnreadAt, before.UnreadAt, after.UnreadAt)
+	record.Compare(&d, &Memberships.ID, before.ID, after.ID)
+	record.Compare(&d, &Memberships.RoomID, before.RoomID, after.RoomID)
+	record.Compare(&d, &Memberships.UserID, before.UserID, after.UserID)
+	record.Compare(&d, &Memberships.Involvement, before.Involvement, after.Involvement)
+	record.Compare(&d, &Memberships.CreatedAt, before.CreatedAt, after.CreatedAt)
+	record.Compare(&d, &Memberships.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
+	record.CompareNullable(&d, &Memberships.UnreadAt, before.UnreadAt, after.UnreadAt)
 	return d
 }
 
@@ -486,9 +486,9 @@ var MessageFiles = struct {
 
 func DiffMessageFile(before, after *MessageFile) record.Diff[MessageFile] {
 	var d record.Diff[MessageFile]
-	record.Compare(&d, MessageFiles.MessageID, before.MessageID, after.MessageID)
-	record.Compare(&d, MessageFiles.Original, before.Original, after.Original)
-	record.CompareNullable(&d, MessageFiles.Preview, before.Preview, after.Preview)
+	record.Compare(&d, &MessageFiles.MessageID, before.MessageID, after.MessageID)
+	record.Compare(&d, &MessageFiles.Original, before.Original, after.Original)
+	record.CompareNullable(&d, &MessageFiles.Preview, before.Preview, after.Preview)
 	return d
 }
 
@@ -633,18 +633,18 @@ var Messages = struct {
 
 func DiffMessage(before, after *Message) record.Diff[Message] {
 	var d record.Diff[Message]
-	record.Compare(&d, Messages.ID, before.ID, after.ID)
-	record.Compare(&d, Messages.RoomID, before.RoomID, after.RoomID)
-	record.Compare(&d, Messages.CreatorID, before.CreatorID, after.CreatorID)
-	record.Compare(&d, Messages.Body, before.Body, after.Body)
-	record.Compare(&d, Messages.ClientMessageID, before.ClientMessageID, after.ClientMessageID)
-	record.Compare(&d, Messages.CreatedAt, before.CreatedAt, after.CreatedAt)
-	record.Compare(&d, Messages.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
-	record.Compare(&d, Messages.BodyHtml, before.BodyHtml, after.BodyHtml)
-	record.Compare(&d, Messages.Filename, before.Filename, after.Filename)
-	record.Compare(&d, Messages.ByteSize, before.ByteSize, after.ByteSize)
-	record.Compare(&d, Messages.HasPreview, before.HasPreview, after.HasPreview)
-	record.CompareNullable(&d, Messages.SearchDocument, before.SearchDocument, after.SearchDocument)
+	record.Compare(&d, &Messages.ID, before.ID, after.ID)
+	record.Compare(&d, &Messages.RoomID, before.RoomID, after.RoomID)
+	record.Compare(&d, &Messages.CreatorID, before.CreatorID, after.CreatorID)
+	record.Compare(&d, &Messages.Body, before.Body, after.Body)
+	record.Compare(&d, &Messages.ClientMessageID, before.ClientMessageID, after.ClientMessageID)
+	record.Compare(&d, &Messages.CreatedAt, before.CreatedAt, after.CreatedAt)
+	record.Compare(&d, &Messages.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
+	record.Compare(&d, &Messages.BodyHtml, before.BodyHtml, after.BodyHtml)
+	record.Compare(&d, &Messages.Filename, before.Filename, after.Filename)
+	record.Compare(&d, &Messages.ByteSize, before.ByteSize, after.ByteSize)
+	record.Compare(&d, &Messages.HasPreview, before.HasPreview, after.HasPreview)
+	record.CompareNullable(&d, &Messages.SearchDocument, before.SearchDocument, after.SearchDocument)
 	return d
 }
 
@@ -772,11 +772,11 @@ var RoomConnections = struct {
 
 func DiffRoomConnection(before, after *RoomConnection) record.Diff[RoomConnection] {
 	var d record.Diff[RoomConnection]
-	record.Compare(&d, RoomConnections.ID, before.ID, after.ID)
-	record.Compare(&d, RoomConnections.MembershipID, before.MembershipID, after.MembershipID)
-	record.Compare(&d, RoomConnections.SessionID, before.SessionID, after.SessionID)
-	record.Compare(&d, RoomConnections.Activity, before.Activity, after.Activity)
-	record.Compare(&d, RoomConnections.ExpiresAt, before.ExpiresAt, after.ExpiresAt)
+	record.Compare(&d, &RoomConnections.ID, before.ID, after.ID)
+	record.Compare(&d, &RoomConnections.MembershipID, before.MembershipID, after.MembershipID)
+	record.Compare(&d, &RoomConnections.SessionID, before.SessionID, after.SessionID)
+	record.Compare(&d, &RoomConnections.Activity, before.Activity, after.Activity)
+	record.Compare(&d, &RoomConnections.ExpiresAt, before.ExpiresAt, after.ExpiresAt)
 	return d
 }
 
@@ -924,13 +924,13 @@ var Rooms = struct {
 
 func DiffRoom(before, after *Room) record.Diff[Room] {
 	var d record.Diff[Room]
-	record.Compare(&d, Rooms.ID, before.ID, after.ID)
-	record.Compare(&d, Rooms.CreatorID, before.CreatorID, after.CreatorID)
-	record.Compare(&d, Rooms.Name, before.Name, after.Name)
-	record.Compare(&d, Rooms.Kind, before.Kind, after.Kind)
-	record.Compare(&d, Rooms.CreatedAt, before.CreatedAt, after.CreatedAt)
-	record.Compare(&d, Rooms.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
-	record.Compare(&d, Rooms.MessagesCount, before.MessagesCount, after.MessagesCount)
+	record.Compare(&d, &Rooms.ID, before.ID, after.ID)
+	record.Compare(&d, &Rooms.CreatorID, before.CreatorID, after.CreatorID)
+	record.Compare(&d, &Rooms.Name, before.Name, after.Name)
+	record.Compare(&d, &Rooms.Kind, before.Kind, after.Kind)
+	record.Compare(&d, &Rooms.CreatedAt, before.CreatedAt, after.CreatedAt)
+	record.Compare(&d, &Rooms.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
+	record.Compare(&d, &Rooms.MessagesCount, before.MessagesCount, after.MessagesCount)
 	return d
 }
 
@@ -1049,11 +1049,11 @@ var Searches = struct {
 
 func DiffSearch(before, after *Search) record.Diff[Search] {
 	var d record.Diff[Search]
-	record.Compare(&d, Searches.ID, before.ID, after.ID)
-	record.Compare(&d, Searches.UserID, before.UserID, after.UserID)
-	record.Compare(&d, Searches.QueryColumn, before.Query, after.Query)
-	record.Compare(&d, Searches.CreatedAt, before.CreatedAt, after.CreatedAt)
-	record.Compare(&d, Searches.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
+	record.Compare(&d, &Searches.ID, before.ID, after.ID)
+	record.Compare(&d, &Searches.UserID, before.UserID, after.UserID)
+	record.Compare(&d, &Searches.QueryColumn, before.Query, after.Query)
+	record.Compare(&d, &Searches.CreatedAt, before.CreatedAt, after.CreatedAt)
+	record.Compare(&d, &Searches.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
 	return d
 }
 
@@ -1187,14 +1187,14 @@ var Sessions = struct {
 
 func DiffSession(before, after *Session) record.Diff[Session] {
 	var d record.Diff[Session]
-	record.Compare(&d, Sessions.ID, before.ID, after.ID)
-	record.Compare(&d, Sessions.UserID, before.UserID, after.UserID)
-	record.Compare(&d, Sessions.TokenDigest, before.TokenDigest, after.TokenDigest)
-	record.Compare(&d, Sessions.UserAgent, before.UserAgent, after.UserAgent)
-	record.Compare(&d, Sessions.IPAddress, before.IPAddress, after.IPAddress)
-	record.Compare(&d, Sessions.LastActiveAt, before.LastActiveAt, after.LastActiveAt)
-	record.Compare(&d, Sessions.CreatedAt, before.CreatedAt, after.CreatedAt)
-	record.Compare(&d, Sessions.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
+	record.Compare(&d, &Sessions.ID, before.ID, after.ID)
+	record.Compare(&d, &Sessions.UserID, before.UserID, after.UserID)
+	record.Compare(&d, &Sessions.TokenDigest, before.TokenDigest, after.TokenDigest)
+	record.Compare(&d, &Sessions.UserAgent, before.UserAgent, after.UserAgent)
+	record.Compare(&d, &Sessions.IPAddress, before.IPAddress, after.IPAddress)
+	record.Compare(&d, &Sessions.LastActiveAt, before.LastActiveAt, after.LastActiveAt)
+	record.Compare(&d, &Sessions.CreatedAt, before.CreatedAt, after.CreatedAt)
+	record.Compare(&d, &Sessions.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
 	return d
 }
 
@@ -1378,14 +1378,14 @@ var Users = struct {
 
 func DiffUser(before, after *User) record.Diff[User] {
 	var d record.Diff[User]
-	record.Compare(&d, Users.ID, before.ID, after.ID)
-	record.Compare(&d, Users.Name, before.Name, after.Name)
-	record.Compare(&d, Users.EmailAddress, before.EmailAddress, after.EmailAddress)
-	record.Compare(&d, Users.PasswordDigest, before.PasswordDigest, after.PasswordDigest)
-	record.Compare(&d, Users.Role, before.Role, after.Role)
-	record.Compare(&d, Users.Status, before.Status, after.Status)
-	record.Compare(&d, Users.CreatedAt, before.CreatedAt, after.CreatedAt)
-	record.Compare(&d, Users.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
+	record.Compare(&d, &Users.ID, before.ID, after.ID)
+	record.Compare(&d, &Users.Name, before.Name, after.Name)
+	record.Compare(&d, &Users.EmailAddress, before.EmailAddress, after.EmailAddress)
+	record.Compare(&d, &Users.PasswordDigest, before.PasswordDigest, after.PasswordDigest)
+	record.Compare(&d, &Users.Role, before.Role, after.Role)
+	record.Compare(&d, &Users.Status, before.Status, after.Status)
+	record.Compare(&d, &Users.CreatedAt, before.CreatedAt, after.CreatedAt)
+	record.Compare(&d, &Users.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
 	return d
 }
 

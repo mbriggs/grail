@@ -489,7 +489,9 @@ func (g *generator) diff(t schema.Table, model, relation string) error {
 			op = "CompareNullable"
 		}
 		field := GoName(c.Name)
-		fmt.Fprintf(&g.body, "record.%s(&d,%s.%s,before.%s,after.%s)\n", op, relation, QueryField(c.Name), field, field)
+		// Use the existing column address. Passing its value through the
+		// interface allocates even when the column hasn't changed.
+		fmt.Fprintf(&g.body, "record.%s(&d,&%s.%s,before.%s,after.%s)\n", op, relation, QueryField(c.Name), field, field)
 	}
 	fmt.Fprintln(&g.body, "return d\n}")
 	return nil

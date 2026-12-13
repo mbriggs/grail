@@ -3,6 +3,7 @@ package inventory
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"grail/model"
 )
@@ -25,5 +26,28 @@ func BenchmarkProductAssignments(b *testing.B) {
 		if len(fields) != 2 || fields[0].Value() != "Coffee" || fields[1].Value() != int32(0) {
 			b.Fatal(fields)
 		}
+	}
+}
+
+func BenchmarkProductDiff(b *testing.B) {
+	now := time.Now()
+	before := Product{ID: 1234, Name: "Tea", InventoryCount: 700, CreatedAt: now, UpdatedAt: now, LockVersion: 456}
+	for _, name := range []string{"unchanged", "restock"} {
+		b.Run(name, func(b *testing.B) {
+			after := before
+			after.CreatedAt = now.UTC()
+			if name == "restock" {
+				after.InventoryCount++
+				after.UpdatedAt = now.Add(time.Second)
+				after.LockVersion++
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				d := DiffProduct(&before, &after)
+				if d.Any() != (name == "restock") {
+					b.Fatal(d.Names())
+				}
+			}
+		})
 	}
 }

@@ -74,9 +74,9 @@ var Categories = struct {
 
 func DiffCategory(before, after *Category) record.Diff[Category] {
 	var d record.Diff[Category]
-	record.Compare(&d, Categories.ID, before.ID, after.ID)
-	record.CompareNullable(&d, Categories.ParentID, before.ParentID, after.ParentID)
-	record.Compare(&d, Categories.Name, before.Name, after.Name)
+	record.Compare(&d, &Categories.ID, before.ID, after.ID)
+	record.CompareNullable(&d, &Categories.ParentID, before.ParentID, after.ParentID)
+	record.Compare(&d, &Categories.Name, before.Name, after.Name)
 	return d
 }
 
@@ -191,11 +191,11 @@ var Placements = struct {
 
 func DiffPlacement(before, after *Placement) record.Diff[Placement] {
 	var d record.Diff[Placement]
-	record.Compare(&d, Placements.ID, before.ID, after.ID)
-	record.Compare(&d, Placements.ProductID, before.ProductID, after.ProductID)
-	record.Compare(&d, Placements.Region, before.Region, after.Region)
-	record.Compare(&d, Placements.WarehouseCode, before.WarehouseCode, after.WarehouseCode)
-	record.Compare(&d, Placements.Aisle, before.Aisle, after.Aisle)
+	record.Compare(&d, &Placements.ID, before.ID, after.ID)
+	record.Compare(&d, &Placements.ProductID, before.ProductID, after.ProductID)
+	record.Compare(&d, &Placements.Region, before.Region, after.Region)
+	record.Compare(&d, &Placements.WarehouseCode, before.WarehouseCode, after.WarehouseCode)
+	record.Compare(&d, &Placements.Aisle, before.Aisle, after.Aisle)
 	return d
 }
 
@@ -329,13 +329,13 @@ var Products = struct {
 
 func DiffProduct(before, after *Product) record.Diff[Product] {
 	var d record.Diff[Product]
-	record.Compare(&d, Products.ID, before.ID, after.ID)
-	record.Compare(&d, Products.Name, before.Name, after.Name)
-	record.Compare(&d, Products.InventoryCount, before.InventoryCount, after.InventoryCount)
-	record.Compare(&d, Products.CreatedAt, before.CreatedAt, after.CreatedAt)
-	record.Compare(&d, Products.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
-	record.Compare(&d, Products.LockVersion, before.LockVersion, after.LockVersion)
-	record.CompareNullable(&d, Products.CategoryID, before.CategoryID, after.CategoryID)
+	record.Compare(&d, &Products.ID, before.ID, after.ID)
+	record.Compare(&d, &Products.Name, before.Name, after.Name)
+	record.Compare(&d, &Products.InventoryCount, before.InventoryCount, after.InventoryCount)
+	record.Compare(&d, &Products.CreatedAt, before.CreatedAt, after.CreatedAt)
+	record.Compare(&d, &Products.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
+	record.Compare(&d, &Products.LockVersion, before.LockVersion, after.LockVersion)
+	record.CompareNullable(&d, &Products.CategoryID, before.CategoryID, after.CategoryID)
 	return d
 }
 
@@ -455,8 +455,8 @@ var Warehouses = struct {
 
 func DiffWarehouse(before, after *Warehouse) record.Diff[Warehouse] {
 	var d record.Diff[Warehouse]
-	record.Compare(&d, Warehouses.Region, before.Region, after.Region)
-	record.Compare(&d, Warehouses.Code, before.Code, after.Code)
+	record.Compare(&d, &Warehouses.Region, before.Region, after.Region)
+	record.Compare(&d, &Warehouses.Code, before.Code, after.Code)
 	return d
 }
 

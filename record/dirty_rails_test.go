@@ -3,14 +3,67 @@ package record_test
 import (
 	"bytes"
 	"encoding/json"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"grail/arel"
 	"grail/record"
 )
+
+func TestRailsDirtyNumbersAndArrays(t *testing.T) {
+	const setup = `CREATE TEMPORARY TABLE readings (id bigint PRIMARY KEY, single real, value double precision, samples double precision[], taken_at timestamptz[]);
+INSERT INTO readings VALUES(1,'NaN','NaN','{NaN,2}','{2020-01-02 03:00:00+00}')`
+	db, want := railsComparison(t, `
+ActiveRecord::Base.connection.execute("`+setup+`")
+class Reading < ActiveRecord::Base; end
+r = Reading.find(1)
+r.single = r.value = Float::NAN
+r.samples = [Float::NAN, 2]
+r.taken_at = [Time.new(2020, 1, 2, 4, 0, 0, "+01:00")]
+same = r.changed
+r.single = Float::INFINITY
+r.value = 0.0
+r.samples = [Float::NAN, 1]
+r.taken_at = [Time.new(2020, 1, 2, 4, 0, 1, "+01:00")]
+puts JSON.generate([same, r.changed])
+`)
+	ctx := t.Context()
+	if _, err := db.Exec(ctx, setup); err != nil {
+		t.Fatal(err)
+	}
+	type reading struct {
+		ID      int64
+		Single  float32
+		Value   float64
+		Samples []float64
+		TakenAt []time.Time `db:"taken_at"`
+	}
+	old, err := record.From[reading]("", "readings").Sole(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := func(r reading) []string {
+		var d record.Diff[reading]
+		record.Compare(&d, arel.Column[reading, float32]("single"), old.Single, r.Single)
+		record.Compare(&d, arel.Column[reading, float64]("value"), old.Value, r.Value)
+		record.Compare(&d, arel.Column[reading, []float64]("samples"), old.Samples, r.Samples)
+		record.Compare(&d, arel.Column[reading, []time.Time]("taken_at"), old.TakenAt, r.TakenAt)
+		return d.Names()
+	}
+	r := reading{ID: 1, Single: float32(math.NaN()), Value: math.NaN(), Samples: []float64{math.NaN(), 2},
+		TakenAt: []time.Time{time.Date(2020, 1, 2, 4, 0, 0, 0, time.FixedZone("east", 3600))}}
+	same := names(r)
+	r.Single, r.Value, r.Samples[1] = float32(math.Inf(1)), 0, 1
+	r.TakenAt[0] = r.TakenAt[0].Add(time.Second)
+	got, err := json.Marshal([][]string{same, names(r)})
+	if err != nil || !bytes.Equal(got, bytes.TrimSpace(want)) {
+		t.Fatalf("Rails %sGrail %s (%v)", want, got, err)
+	}
+}
 
 func TestRailsDirty(t *testing.T) {
 	root := os.Getenv("GRAIL_RAILS_ROOT")

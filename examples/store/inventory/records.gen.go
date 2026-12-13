@@ -59,12 +59,12 @@ var Products = struct {
 
 func DiffProduct(before, after *Product) record.Diff[Product] {
 	var d record.Diff[Product]
-	record.Compare(&d, Products.ID, before.ID, after.ID)
-	record.Compare(&d, Products.Name, before.Name, after.Name)
-	record.Compare(&d, Products.InventoryCount, before.InventoryCount, after.InventoryCount)
-	record.Compare(&d, Products.CreatedAt, before.CreatedAt, after.CreatedAt)
-	record.Compare(&d, Products.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
-	record.Compare(&d, Products.LockVersion, before.LockVersion, after.LockVersion)
+	record.Compare(&d, &Products.ID, before.ID, after.ID)
+	record.Compare(&d, &Products.Name, before.Name, after.Name)
+	record.Compare(&d, &Products.InventoryCount, before.InventoryCount, after.InventoryCount)
+	record.Compare(&d, &Products.CreatedAt, before.CreatedAt, after.CreatedAt)
+	record.Compare(&d, &Products.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
+	record.Compare(&d, &Products.LockVersion, before.LockVersion, after.LockVersion)
 	return d
 }
 
@@ -186,11 +186,11 @@ var Subscribers = struct {
 
 func DiffSubscriber(before, after *Subscriber) record.Diff[Subscriber] {
 	var d record.Diff[Subscriber]
-	record.Compare(&d, Subscribers.ID, before.ID, after.ID)
-	record.Compare(&d, Subscribers.ProductID, before.ProductID, after.ProductID)
-	record.Compare(&d, Subscribers.Email, before.Email, after.Email)
-	record.Compare(&d, Subscribers.Token, before.Token, after.Token)
-	record.Compare(&d, Subscribers.CreatedAt, before.CreatedAt, after.CreatedAt)
+	record.Compare(&d, &Subscribers.ID, before.ID, after.ID)
+	record.Compare(&d, &Subscribers.ProductID, before.ProductID, after.ProductID)
+	record.Compare(&d, &Subscribers.Email, before.Email, after.Email)
+	record.Compare(&d, &Subscribers.Token, before.Token, after.Token)
+	record.Compare(&d, &Subscribers.CreatedAt, before.CreatedAt, after.CreatedAt)
 	return d
 }
 

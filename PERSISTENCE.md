@@ -39,6 +39,38 @@ an application-level comparison. A binary key is copied when bound.
 | Statements | One per read or write. The previous SQLite write was rejected before execution. |
 | Evidence | [Direct association filters against Rails and both databases](record/association_writes_test.go), [PostgreSQL transfer](examples/store/lookup_test.go), [SQLite transfer](examples/sqlite/bulk_test.go), [generated key comparisons](recordgen/testdata/sqlite_test.go). Single-record scoped writes remain [open](DECISIONS.md). |
 
+## Compare returned values consistently
+
+[Rails](../rails/activemodel/lib/active_model/type/helpers/numeric.rb)
+handles reassignment of NaN explicitly. [Ecto](../ecto/lib/ecto/type.ex)
+applies an element type's equality rule to arrays. Grail compares instants
+and floating-point values consistently across scalar, nullable and slice
+columns. The [live PostgreSQL comparison](record/dirty_rails_test.go)
+started with four false changes. Both implementations now report none
+for equivalent values and all four after edits. The [independent cases](record/changes_test.go)
+cover the cross-product of 27 value classes, including nil, empty, different
+types, reordered elements and two NaN encodings.
+
+The [Stockroom benchmark](examples/store/inventory/product_test.go) compares
+two snapshots of an existing product. The edit changes stock, timestamp
+and version. These are medians of three 300 ms runs with three Go workers.
+No SQL runs during a comparison.
+
+| Implementation | Unchanged | Restock | Package bytes |
+|---|---|---|---:|
+| Original | 139 ns, 14 allocations, 168 B | 239 ns, 20 allocations, 496 B | 49,784,816 |
+| Value comparisons only | 61 ns, 6 allocations, 96 B | 163 ns, 12 allocations, 424 B | 49,859,434 |
+| Additional column type parameter, discarded | 20 ns, 0 allocations | 133 ns, 9 allocations, 376 B | 51,068,556 |
+| Generated addresses of existing columns | 19.5 ns, 0 allocations | 119 ns, 6 allocations, 328 B | 49,859,380 |
+
+The last option keeps the public signatures and needs one extra byte per
+generated field. Stockroom added 11 bytes, Campfire 67 and SQLite inventory
+17, all with unchanged line counts. Median inventory compile times were
+1.50 seconds before and 1.49 after. Treat timings as local samples.
+Framework code grew by 27 net lines, tests and benchmarks by 153.
+Applications need no new concepts or handwritten changes. Callers still
+own mutable input snapshots. See [comparison limits](ACTIVE_RECORD.md#pending-and-saved-changes).
+
 ## Start with a failed edit
 
 A Stockroom product has two units. A customer submits `bad` as the new count.
