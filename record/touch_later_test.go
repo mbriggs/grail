@@ -19,6 +19,8 @@ include ActiveSupport::Testing::TimeHelpers
 class Visit < ActiveRecord::Base; end
 db = ActiveRecord::Base.connection
 db.execute("CREATE TEMPORARY TABLE visits(id bigint PRIMARY KEY, name text, updated_at timestamptz, seen_at timestamptz, lock_version bigint NOT NULL DEFAULT 0)")
+# upsert_all looks up the primary key by schema through the catalog.
+Visit.table_name = db.select_value("SELECT pg_my_temp_schema()::regnamespace::text") + ".visits"
 db.execute("INSERT INTO visits(id) VALUES(1)")
 def snapshot
   v=Visit.find(1)
@@ -51,6 +53,15 @@ Visit.transaction do
   snapshot
 end
 snapshot
+v = Visit.find(1)
+version = v.lock_version
+Visit.transaction do
+  travel_to(Time.at(900)) { v.touch_later(:seen_at) }
+  Visit.upsert_all([{id: 1, name: "import"}])
+end
+v.reload
+raise "Rails changed its upsert locking policy" unless v.lock_version == version + 1
+puts JSON.generate([v.name, v.updated_at.to_i, v.seen_at.to_i])
 `)
 	_, err := db.Exec(ctx, `CREATE TEMPORARY TABLE visits(id bigint PRIMARY KEY, name text, updated_at timestamptz, seen_at timestamptz, lock_version bigint NOT NULL DEFAULT 0); INSERT INTO visits(id) VALUES(1)`)
 	if err != nil {
@@ -63,7 +74,8 @@ snapshot
 		SeenAt      *time.Time `db:"seen_at"`
 		LockVersion int64      `db:"lock_version"`
 	}
-	s := record.NewStore[visit]("", "visits", []string{"id"}, []string{"updated_at", "seen_at", "name"}, []string{"updated_at"}).WithLockVersion()
+	s := record.NewStore[visit]("", "visits", []string{"id"}, []string{"id", "updated_at", "seen_at", "name"}, []string{"updated_at"}).
+		WithLockVersion().WithTouchKey(func(v *visit) []any { return []any{v.ID} })
 	seen := arel.Column[visit, time.Time]("seen_at")
 	var got bytes.Buffer
 	snapshot := func(d record.DB) error {
@@ -136,6 +148,31 @@ snapshot
 		t.Fatal(err)
 	}
 	if err := snapshot(db); err != nil {
+		t.Fatal(err)
+	}
+	before, err := s.Find(ctx, db, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+		at := time.Unix(900, 0)
+		opts := record.TouchOptions[visit]{Time: &at, Columns: record.Timestamps[visit]{seen}}
+		if err := s.TouchLater(ctx, tx, []any{before.ID, before.LockVersion}, opts); err != nil {
+			return err
+		}
+		row := record.Row[visit]{arel.Column[visit, int64]("id").Set(1), arel.Column[visit, string]("name").Set("import")}
+		_, err := s.UpsertAll(ctx, tx, []record.Row[visit]{row}, record.UpsertOptions[visit]{})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Compare the same visible data. Grail advances once for each write.
+	v, err := s.Find(ctx, db, 1)
+	if err != nil || v.LockVersion != before.LockVersion+2 || v.UpdatedAt == nil || v.SeenAt == nil {
+		t.Fatal(v, err)
+	}
+	if err := json.NewEncoder(&got).Encode([]any{v.Name, v.UpdatedAt.Unix(), v.SeenAt.Unix()}); err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(got.Bytes(), want) {

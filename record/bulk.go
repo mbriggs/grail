@@ -151,7 +151,7 @@ func (s StoreFor[T, D]) UpsertAll(ctx context.Context, db D, rows []Row[T], opts
 	if err != nil {
 		return nil, err
 	}
-	return s.collectBulk(ctx, db, m)
+	return s.collectVersioned(ctx, db, m)
 }
 
 // BuildUpsert applies the generated write policy to a nonempty batch.

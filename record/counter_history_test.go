@@ -22,16 +22,22 @@ type tally struct {
 }
 
 func TestCounterHistories(t *testing.T) {
+	withTallies(t, counterHistories[record.DB], counterHistories[sqlite.DB])
+}
+
+type tallyHistory[D any] func(*testing.T, record.StoreFor[tally, D], D, func(D, func(D) error) error)
+
+func withTallies(t *testing.T, postgres tallyHistory[record.DB], embedded tallyHistory[sqlite.DB]) {
 	ctx := t.Context()
 	const setup = "CREATE TABLE tallies(id INTEGER PRIMARY KEY, hits INTEGER, lock_version INTEGER, updated_at %s); INSERT INTO tallies VALUES(1,0,1,NULL)"
-	key, writable, stamps := []string{"id"}, []string{"hits", "updated_at"}, []string{"updated_at"}
+	key, writable, stamps := []string{"id"}, []string{"id", "hits", "updated_at"}, []string{"updated_at"}
 	t.Run("postgres", func(t *testing.T) {
 		db := testdb.Postgres(t)
 		if _, err := db.Exec(ctx, fmt.Sprintf(setup, "timestamptz")); err != nil {
 			t.Fatal(err)
 		}
 		store := record.NewStore[tally]("", "tallies", key, writable, stamps).WithLockVersion()
-		counterHistories[record.DB](t, store, db, func(parent record.DB, fn func(record.DB) error) error {
+		postgres(t, store, db, func(parent record.DB, fn func(record.DB) error) error {
 			return record.TransactionFunc(ctx, parent.(record.Database), func(tx pgx.Tx) error { return fn(tx) })
 		})
 	})
@@ -47,7 +53,7 @@ func TestCounterHistories(t *testing.T) {
 		}
 		q := sqlite.From("", "tallies", []string{"id", "hits", "lock_version", "updated_at"}, func(r *tally) []any { return []any{&r.ID, &r.Hits, &r.Version, &r.Updated} })
 		store := sqlite.NewStore("", "tallies", key, writable, stamps, q).WithLockVersion()
-		counterHistories[sqlite.DB](t, store, db, func(parent sqlite.DB, fn func(sqlite.DB) error) error {
+		embedded(t, store, db, func(parent sqlite.DB, fn func(sqlite.DB) error) error {
 			run := func(tx *sqlite.Tx) (int, error) { return 0, fn(tx) }
 			if tx, ok := parent.(*sqlite.Tx); ok {
 				_, err := sqlite.Savepoint(ctx, tx, run)
@@ -146,3 +152,88 @@ func counterHistories[D any](t *testing.T, s record.StoreFor[tally, D], db D, be
 }
 
 func sameStamp(a, b *time.Time) bool { return a == b || a != nil && b != nil && a.Equal(*b) }
+
+func TestUpsertTouchHistories(t *testing.T) {
+	withTallies(t, upsertTouchHistories[record.DB], upsertTouchHistories[sqlite.DB])
+}
+
+func upsertTouchHistories[D any](t *testing.T, s record.StoreFor[tally, D], db D, begin func(D, func(D) error) error) {
+	ctx := t.Context()
+	s = s.WithTouchKey(func(row *tally) []any { return []any{row.ID} })
+	id, hits := arel.Column[tally, int64]("id"), arel.Column[tally, int64]("hits")
+	var nextID int64 = 1
+	for _, tc := range []struct {
+		name            string
+		opts            record.UpsertOptions[tally]
+		returned        int
+		proposed, delta int64
+	}{
+		{"replace", record.UpsertOptions[tally]{}, 2, 1, 1},
+		{"update_set", record.UpsertOptions[tally]{UpdateSet: record.Row[tally]{hits.SetExpr(hits.Expr().Add(2))}}, 2, 1, 2},
+		{"filtered", record.UpsertOptions[tally]{UpdateWhere: []record.Predicate[tally]{id.Eq(0)}}, 1, 1, 0},
+		{"unchanged", record.UpsertOptions[tally]{}, 2, 0, 0},
+	} {
+		for _, offset := range []int64{-1, 0, 1} {
+			for _, rollback := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/offset=%+d/rollback=%t", tc.name, offset, rollback), func(t *testing.T) {
+					before, err := s.Find(ctx, db, 1)
+					if err != nil {
+						t.Fatal(err)
+					}
+					nextID++
+					at := time.Unix(nextID, 0).UTC()
+					batch := []record.Row[tally]{{id.Set(nextID), hits.Set(9)}, {id.Set(1), hits.Set(before.Hits + tc.proposed)}}
+					err = begin(db, func(tx D) error {
+						if err := s.TouchLater(ctx, tx, []any{before.ID, before.Version + offset}, record.TouchOptions[tally]{Time: &at}); err != nil {
+							return err
+						}
+						err := begin(tx, func(child D) error {
+							rows, err := s.UpsertAll(ctx, child, batch, tc.opts)
+							if err != nil {
+								return err
+							}
+							if len(rows) != tc.returned {
+								t.Fatalf("unexpected upsert results: %+v", rows)
+							}
+							if rollback {
+								return abortScope
+							}
+							return nil
+						})
+						if errors.Is(err, abortScope) {
+							return nil
+						}
+						return err
+					})
+					var wantErr error
+					want := before
+					if offset != 0 {
+						wantErr = record.ErrStale
+					} else {
+						want.Updated = &at
+						want.Version++
+						if !rollback && tc.returned == 2 {
+							want.Version++
+							want.Hits += tc.delta
+						}
+					}
+					if !errors.Is(err, wantErr) {
+						t.Errorf("commit: got %v want %v", err, wantErr)
+					}
+					after, err := s.Find(ctx, db, before.ID)
+					if err != nil || after.Version != want.Version || after.Hits != want.Hits || !sameStamp(after.Updated, want.Updated) {
+						t.Errorf("after commit: got %+v, %v want %+v", after, err, want)
+					}
+					inserted, err := s.Find(ctx, db, nextID)
+					if rollback || offset != 0 {
+						if !errors.Is(err, sql.ErrNoRows) {
+							t.Errorf("insert survived rollback: %+v, %v", inserted, err)
+						}
+					} else if err != nil || inserted.Hits != 9 || inserted.Version != 0 {
+						t.Errorf("insert: %+v, %v", inserted, err)
+					}
+				})
+			}
+		}
+	}
+}

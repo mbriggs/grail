@@ -85,6 +85,19 @@ func TestBulkPartialIndex(t *testing.T) {
 	if _, err := inv.UpdateProduct(ctx, db, initial.ID, initial.LockVersion, p.Name.Set("stale")); !errors.Is(err, record.ErrStale) {
 		t.Fatal(err)
 	}
+	// The batch supplies no ID. Only RETURNING identifies the existing product.
+	check(t, record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+		if err := inv.TouchProductLater(ctx, tx, changed.ID, changed.LockVersion, record.TouchOptions[inv.Product]{Time: &old}); err != nil {
+			return err
+		}
+		_, err := inv.UpsertProducts(ctx, tx, []record.Row[inv.Product]{{p.Name.Set("Tea"), p.InventoryCount.Set(8)}}, opts)
+		return err
+	}))
+	got, err := inv.FindProduct(ctx, db, changed.ID)
+	check(t, err)
+	if got.InventoryCount != 8 || got.LockVersion != 4 || !got.UpdatedAt.Equal(old) {
+		t.Fatal(got)
+	}
 }
 
 func TestBulkProjection(t *testing.T) {

@@ -39,6 +39,29 @@ func TestAssignAisles(t *testing.T) {
 	check()
 }
 
+func TestRepeatedProductConflict(t *testing.T) {
+	ctx, db := catalog(t)
+	p := inv.Products
+	at := time.Unix(123, 0).UTC()
+	batch := []record.Row[inv.Product]{
+		{p.ID.Set(3), p.Name.Set("Mug"), p.InventoryCount.Set(2)},
+		{p.ID.Set(3), p.Name.Set("Mug"), p.InventoryCount.Set(3)},
+	}
+	rows, err := sqlite.Transaction(ctx, db.DB, func(tx *sqlite.Tx) ([]inv.Product, error) {
+		if err := inv.TouchProductLater(ctx, tx, 3, 0, record.TouchOptions[inv.Product]{Time: &at}); err != nil {
+			return nil, err
+		}
+		return inv.UpsertProducts(ctx, tx, batch, record.UpsertOptions[inv.Product]{})
+	})
+	if err != nil || len(rows) != 2 {
+		t.Fatal(rows, err)
+	}
+	got, err := inv.FindProduct(ctx, db, 3)
+	if err != nil || got.LockVersion != 3 || got.InventoryCount != 3 || !got.UpdatedAt.Equal(at) {
+		t.Fatal(got, err)
+	}
+}
+
 func TestBulkSQLite(t *testing.T) {
 	ctx, db := catalog(t)
 	p := inv.Products

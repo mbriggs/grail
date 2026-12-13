@@ -59,7 +59,7 @@ func (p *deferredTouch[T, D]) mergeTouch(keys []any, options []TouchOptions[T]) 
 	return []TouchOptions[T]{opts}, nil
 }
 
-// TouchLater schedules one timestamp write per row before outer commit.
+// TouchLater schedules one timestamp write per persisted row before outer commit.
 // It requires a managed transaction. Query and constraint failures are
 // returned by the transaction, not by registration.
 func (s StoreFor[T, D]) TouchLater(ctx context.Context, db D, keys []any, options ...TouchOptions[T]) error {
@@ -104,14 +104,15 @@ func (s StoreFor[T, D]) TouchLater(ctx context.Context, db D, keys []any, option
 
 // WithTouchKey supplies the primary key of a returned row in the same
 // order and representation as TouchLater. Generated versioned stores use
-// it to reconcile scoped touches and counter changes with pending touches.
+// it to reconcile bulk writes with pending touches.
 func (s StoreFor[T, D]) WithTouchKey(read func(*T) []any) StoreFor[T, D] {
 	s.touchKey = read
 	return s
 }
 
-// Both scoped writers increment every matched row exactly once. Use the
-// database's RETURNING set, including rows selected by native comparisons.
+// Each update increments the lock once. Use RETURNING to identify the
+// actual rows, including conflicts on alternate keys. New rows cannot
+// have a pending touch. SQLite can update the same row more than once.
 func (s StoreFor[T, D]) collectVersioned(ctx context.Context, db D, m arel.Mutation[T]) ([]T, error) {
 	rows, err := s.collectBulk(ctx, db, m.Returning())
 	if err != nil || !s.versioned || s.touchKey == nil || len(rows) == 0 {
