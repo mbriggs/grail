@@ -116,7 +116,9 @@ func (g grouping[T]) term(*T) node { return g.write }
 func groupTerms[T any](keyword string, terms []Term[T]) Term[T] {
 	items := nodes(terms)
 	return grouping[T]{func(c *compiler, s string) {
-		if keyword != "" {
+		if keyword == "" {
+			c.postgresOnly("grouping dimensions")
+		} else {
 			c.postgresOnly(keyword)
 		}
 		c.WriteString(keyword)

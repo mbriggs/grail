@@ -37,15 +37,31 @@ func Derived[T any](src Source[T], alias string) Select[T] {
 	return Select[T]{alias: alias, derived: src.Query().appendSQL}
 }
 
+// SQLite compound operands are simple SELECTs. Keep branch-local clauses
+// inside a derived table so they cannot paginate the entire compound.
+func (q Select[T]) operand(c *compiler) {
+	if c.dialect == SQLite {
+		if len(q.ctes) == 0 && len(q.order) == 0 && q.limit == nil && q.offset == nil {
+			q.appendSQL(c)
+			return
+		}
+		c.WriteString("SELECT * FROM ")
+	}
+	c.WriteByte('(')
+	q.appendSQL(c)
+	c.WriteByte(')')
+}
+
 // Set operations produce a derived source. Later clauses apply to the whole set.
 func (q Select[T]) set(op string, other Source[T]) Select[T] {
 	right := other.Query()
 	return Select[T]{alias: q.qualifier(), derived: func(c *compiler) {
-		c.WriteByte('(')
-		q.appendSQL(c)
-		c.WriteString(") " + op + " (")
-		right.appendSQL(c)
-		c.WriteByte(')')
+		if op == "INTERSECT ALL" || op == "EXCEPT ALL" {
+			c.postgresOnly(op)
+		}
+		q.operand(c)
+		c.WriteString(" " + op + " ")
+		right.operand(c)
 	}}
 }
 func (q Select[T]) Union(other Source[T]) Select[T]        { return q.set("UNION", other) }
@@ -69,10 +85,16 @@ func (col Column[T, V]) NotInQuery(p Projection[V]) Predicate[T] { return col.In
 func Recursive[T any](name string, seed, step Source[T]) CTE {
 	a, b := seed.Query(), step.Query()
 	return CTE{name, func(c *compiler) {
-		c.WriteByte('(')
-		a.appendSQL(c)
-		c.WriteString(") UNION ALL (")
-		b.appendSQL(c)
-		c.WriteByte(')')
+		a.operand(c)
+		c.WriteString(" UNION ALL ")
+		if c.dialect == SQLite {
+			// SQLite requires the recursive reference directly in FROM.
+			if len(b.ctes) > 0 {
+				c.postgresOnly("WITH on a recursive step")
+			}
+			b.appendSQL(c)
+			return
+		}
+		b.operand(c)
 	}}
 }

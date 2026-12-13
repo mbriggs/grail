@@ -22,7 +22,7 @@ func (col Column[T, V]) SetExpr(v Value[T, V]) Assignment[T] {
 }
 func (col Column[T, V]) Excluded() Expr[T, V] { return Ref[T]("excluded", col) }
 func (col Column[T, V]) Default() Assignment[T] {
-	return Assignment[T]{name: string(col), expression: func(c *compiler, _ string) { c.WriteString("DEFAULT") }}
+	return Assignment[T]{name: string(col), expression: func(c *compiler, _ string) { c.postgresOnly("per-column DEFAULT"); c.WriteString("DEFAULT") }}
 }
 
 func (a Assignment[T]) appendSQL(c *compiler, s string) {
@@ -234,7 +234,14 @@ func (m Mutation[T]) insert(c *compiler) error {
 		}
 		c.names(m.columns)
 		c.WriteByte(' ')
-		m.source.write(c)
+		if m.conflict && c.dialect == SQLite {
+			// Disambiguate ON CONFLICT from JOIN ... ON for arbitrary SELECTs.
+			c.WriteString("SELECT * FROM (")
+			m.source.write(c)
+			c.WriteString(") WHERE 1")
+		} else {
+			m.source.write(c)
+		}
 	case len(m.rows) > 0:
 		var names []string
 		for i, row := range m.rows {
@@ -344,6 +351,7 @@ func (m Mutation[T]) modify(c *compiler) error {
 	if m.kind == "UPDATE" {
 		c.WriteString(" FROM (")
 	} else {
+		c.postgresOnly("DELETE USING")
 		c.WriteString(" USING (")
 	}
 	m.source.write(c)

@@ -8,7 +8,7 @@ import (
 // Source lets query consumers project and join a Select without executing it.
 type Source[T any] interface{ Query() Select[T] }
 
-// Select is an immutable PostgreSQL SELECT. Branches share only read-only data.
+// Select is an immutable SELECT. Branches share only read-only data.
 type Select[T any] struct {
 	from                        source
 	derived                     func(*compiler)
@@ -119,6 +119,10 @@ func (q Select[T]) FirstQuery() Select[T] {
 }
 
 func (q Select[T]) appendSQL(c *compiler) {
+	if (q.limit != nil && *q.limit < 0) || (q.offset != nil && *q.offset < 0) {
+		c.err = errors.New("arel: negative limit or offset")
+		return
+	}
 	c.with(q.ctes, q.recursive)
 	s := q.qualifier()
 	c.WriteString("SELECT ")

@@ -43,9 +43,22 @@ func JoinOn[L, R any](right Source[R], ps ...Predicate[L]) Join[L] {
 	return JoinOnAs(q, q.qualifier(), ps...)
 }
 
+// SQLite recursive references must be directly in FROM or JOIN.
+// Only a bare source can lose its SELECT without changing the result.
+func (q Select[T]) bareTable() bool {
+	return q.derived == nil && !q.from.function && !q.distinct && q.lock == "" && q.wait == "" &&
+		q.limit == nil && q.offset == nil && len(q.ctes)+len(q.filters)+len(q.projects)+len(q.group)+len(q.having)+len(q.order)+len(q.joins)+len(q.distinctOn) == 0
+}
+
 // JoinOnAs names the derived table independently of its internal aliases.
 func JoinOnAs[L, R any](q Select[R], alias string, ps ...Predicate[L]) Join[L] {
 	return Join[L]{kind: " JOIN ", conditions: slices.Clone(ps), source: func(c *compiler) {
+		if c.dialect == SQLite && q.bareTable() {
+			q.from.appendSQL(c)
+			c.WriteString(" AS ")
+			c.ident(alias)
+			return
+		}
 		c.WriteByte('(')
 		q.appendSQL(c)
 		c.WriteString(") AS ")
