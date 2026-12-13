@@ -192,3 +192,37 @@ func exerciseEncryption(t *testing.T, raw, other cache.Local, plain cache.Values
 	}
 	expect(onlyNew.WithVersion("changed"), "small", "small")
 }
+
+func TestEncryptedSizeChange(t *testing.T) {
+	db, _ := sqliteStores(t)
+	ctx := t.Context()
+	store := cache.Typed(db, cache.Text[string]{}).Encrypted(keyring(t, randomKey()))
+	store.CompressThreshold = 0
+	check(t, store.Set(ctx, "large", "old value", 0))
+	check(t, store.Set(ctx, "small", "ok", 0))
+	store.MaxBytes = 3
+	var rejected error
+	store.OnDecodeError = func(err error) { rejected = err }
+	if _, ok, err := store.Get(ctx, "large"); err != nil || ok || !errors.Is(rejected, cache.ErrTooLarge) {
+		t.Errorf("size miss: %v %v %v", ok, err, rejected)
+	}
+	if hits, err := store.GetMulti(ctx, "small", "large"); err != nil || len(hits) != 1 || hits["small"] != "ok" {
+		t.Errorf("hits: %v %v", hits, err)
+	}
+	raw, _, err := db.Get(ctx, "large")
+	check(t, err)
+	raw[len(raw)-1] ^= 1
+	check(t, db.Set(ctx, "large", raw, 0))
+	load := func(context.Context) (string, error) { return "new", nil }
+	if _, err := store.Fetch(ctx, "large", cache.FetchOptions{}, load); !errors.Is(err, cache.ErrDecryption) {
+		t.Errorf("unauthenticated repair: %v", err)
+	}
+	raw[len(raw)-1] ^= 1
+	check(t, db.Set(ctx, "large", raw, 0))
+	if value, err := store.Fetch(ctx, "large", cache.FetchOptions{}, load); err != nil || value != "new" {
+		t.Fatal(value, err)
+	}
+	if value, ok, err := store.Get(ctx, "large"); err != nil || !ok || value != "new" {
+		t.Fatal(value, ok, err)
+	}
+}

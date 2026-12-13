@@ -131,7 +131,7 @@ func TestOpenSSLEnvelope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	frame, err := k.open("catalog", "sku:9", version{"v1", true}, data, 128)
+	frame, err := k.open("catalog", "sku:9", version{"v1", true}, data)
 	if err != nil || string(frame) != "a frame" {
 		t.Fatal(err)
 	}

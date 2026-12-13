@@ -74,7 +74,7 @@ func (r Keyring) seal(namespace, key string, revision version, frame []byte) ([]
 	return aead.Seal(header, nil, frame, associatedData(header, namespace, key)), nil
 }
 
-func (r Keyring) open(namespace, key string, revision version, data []byte, limit int) ([]byte, error) {
+func (r Keyring) open(namespace, key string, revision version, data []byte) ([]byte, error) {
 	if r.ring.Empty() {
 		return nil, ErrKeyring
 	}
@@ -93,9 +93,8 @@ func (r Keyring) open(namespace, key string, revision version, data []byte, limi
 		}
 	}
 	ciphertext := data[encryptedHeader:]
-	if len(ciphertext)-aead.Overhead()-headerSize > limit {
-		return nil, ErrTooLarge
-	}
+	// Authenticate before deciding a frame can be repaired. unpack checks
+	// the serialized size before decoding and bounds decompression separately.
 	frame, err := aead.Open(nil, nil, ciphertext, associatedData(data[:encryptedHeader], namespace, key))
 	if err != nil {
 		return nil, ErrDecryption
@@ -116,7 +115,7 @@ func (v Values[T]) decodeEntry(key string, data []byte) (T, bool, error) {
 	var zero T
 	if v.ring != nil {
 		namespace, revision := v.store.binding()
-		frame, err := v.ring.open(namespace, key, revision, data, v.MaxBytes)
+		frame, err := v.ring.open(namespace, key, revision, data)
 		if err != nil {
 			return zero, false, err
 		}
