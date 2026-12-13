@@ -5,6 +5,23 @@ portability, Ecto and Ecto SQL semantics, native database behavior and Go
 composition. The [decision log](DECISIONS.md) separates proposals from
 implemented guarantees.
 
+## What counts as parity
+
+Rails defines the range of application behavior Grail should support.
+Study each feature in the Rails implementation, its tests and the relevant
+Solid library. Use Ecto and Ecto SQL to challenge persistence choices.
+Express the behavior in Go, preserving each database's native strengths.
+
+Campfire is a test of the result. A well-written Rails application should
+be as clear, concise and reliable in Grail, or better. Compare the actual
+application code, including what callers have to know and what can go wrong.
+Use Stockroom to check the simplest case and upstream examples to exercise
+capabilities neither application uses.
+
+For each slice, state the contract, check it independently, compare against
+the reference implementation and record remaining gaps. Explain intentional
+differences in behavior. A working application alone cannot establish parity.
+
 ## Governing principle
 
 **Every new abstraction should earn its existence by eliminating more complexity than it introduces, measured across both the framework and its applications.**
