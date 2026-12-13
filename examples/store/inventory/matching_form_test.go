@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -51,6 +52,8 @@ func bindOnly[T formRow[T]](row T, form url.Values, fields ...model.Attribute[T]
 
 type rowCast[T any] struct {
 	original T
+	fields   []model.Attribute[T]
+	messages map[string]string
 	insert   []record.Assignment[T]
 	update   record.Changes[T]
 	issues   model.Errors[T]
@@ -59,7 +62,7 @@ type rowCast[T any] struct {
 func cast[T interface {
 	castFormField(*rowCast[T], model.Attribute[T], formParams)
 }](old T, params formParams, fields ...model.Attribute[T]) rowCast[T] {
-	cs := rowCast[T]{original: old}
+	cs := rowCast[T]{original: old, fields: slices.Clone(fields)}
 	seen := make(map[string]bool, len(fields))
 	for _, field := range fields {
 		name := field.FieldName(nil)

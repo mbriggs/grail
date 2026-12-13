@@ -3,6 +3,7 @@ package inventory
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"slices"
@@ -26,9 +27,43 @@ type rejectedInsert[T any] struct {
 func (e *rejectedInsert[T]) Error() string   { return e.issues.Error() }
 func (e *rejectedInsert[T]) Unwrap() []error { return []error{e.issues, e.cause} }
 
+// Optional model hook. A scaffold could supply this in an application file.
+func (Product) constraintMessage(name string) string {
+	if name == "products_inventory_count_check" {
+		return "Stock cannot be negative."
+	}
+	return ""
+}
+
+func message[T any](cs rowCast[T], name, text string) rowCast[T] {
+	overrides := maps.Clone(cs.messages)
+	if overrides == nil {
+		overrides = make(map[string]string)
+	}
+	overrides[name] = text
+	cs.messages = overrides
+	return cs
+}
+
+func (cs rowCast[T]) constraintMessage(name, fallback string) string {
+	if name == "" {
+		return fallback
+	}
+	if msg := cs.messages[name]; msg != "" {
+		return msg
+	}
+	if m, ok := any(cs.original).(interface{ constraintMessage(string) string }); ok {
+		if msg := m.constraintMessage(name); msg != "" {
+			return msg
+		}
+	}
+	return fallback
+}
+
 // Call only on the failure of this particular insert. A commit or a parent
 // delete may report the same constraint without identifying this input.
-func insertFailure[T any](table schema.Table, fields []model.Attribute[T], err error) error {
+func (cs rowCast[T]) insertFailure(table schema.Table, err error) error {
+	fields := cs.fields
 	// A joined cleanup error must not become a validation response.
 	var joined interface{ Unwrap() []error }
 	var pg *pgconn.PgError
@@ -80,11 +115,11 @@ func insertFailure[T any](table schema.Table, fields []model.Attribute[T], err e
 			return err
 		}
 		if len(columns) == 1 {
-			failure.issues.AddCode(fields[i], code, msg)
+			failure.issues.AddCode(fields[i], code, cs.constraintMessage(pg.ConstraintName, msg))
 			return failure
 		}
 	}
-	failure.issues.AddBase(code, "These values are invalid together.")
+	failure.issues.AddBase(code, cs.constraintMessage(pg.ConstraintName, "These values are invalid together."))
 	return failure
 }
 
@@ -146,10 +181,10 @@ func TestProductConstraintInheritance(t *testing.T) {
 			t.Fatal("accepted", tc)
 		}
 		joined := errors.Join(err, errors.New("savepoint cleanup failed"))
-		if insertFailure(table, (Product{}).formFields(), joined) != joined {
+		if cs.insertFailure(table, joined) != joined {
 			t.Fatal("masked cleanup failure")
 		}
-		failure := insertFailure(table, (Product{}).formFields(), fmt.Errorf("create: %w", err))
+		failure := cs.insertFailure(table, fmt.Errorf("create: %w", err))
 		var issues model.Errors[Product]
 		var pg *pgconn.PgError
 		if !errors.As(failure, &issues) || issues.Len() != 1 || !errors.As(failure, &pg) || !errors.Is(failure, err) {
@@ -178,7 +213,7 @@ func TestProductConstraintInheritance(t *testing.T) {
 	} {
 		err := record.TransactionFunc(ctx, tx, func(sp pgx.Tx) error { _, err := sp.Exec(ctx, tc.stmt); return err })
 		var pg *pgconn.PgError
-		if !errors.As(err, &pg) || pg.Code != tc.code || insertFailure(table, (Product{}).formFields(), err) != err {
+		if !errors.As(err, &pg) || pg.Code != tc.code || bind(Product{}, nil).insertFailure(table, err) != err {
 			t.Fatal("unexpected translation", tc, err)
 		}
 	}
@@ -233,10 +268,10 @@ func TestSubscriberConstraintInheritance(t *testing.T) {
 		if !errors.As(err, &pg) || pg.ConstraintName != tc.constraint {
 			t.Fatal(tc.constraint, err)
 		}
-		if insertFailure(table, fields[1:], err) != err {
+		if (rowCast[Subscriber]{fields: fields[1:]}).insertFailure(table, err) != err {
 			t.Fatal("misattributed to public form", tc.constraint)
 		}
-		got := insertFailure(table, fields, err)
+		got := (rowCast[Subscriber]{fields: fields}).insertFailure(table, err)
 		if tc.code == "" {
 			if got != err {
 				t.Fatal(tc.constraint, got)
@@ -315,5 +350,47 @@ func TestDeferredSubscription(t *testing.T) {
 		if survivor, err := s.Sole(ctx, db); err != nil || survivor.ProductID != other.ID || survivor.Email != email {
 			t.Fatal(survivor.ID, err)
 		}
+	}
+}
+
+func TestConstraintMessagePrecedence(t *testing.T) {
+	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
+	conn, err := db.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	table := inspectedTable(t, conn.Conn(), "products")
+	const rule = "products_inventory_count_check"
+	base := bind(Product{}, url.Values{"product[name]": {"Tea"}, "product[inventory_count]": {"-1"}})
+	_, err = insertCast(ctx, conn, base)
+	if !record.Constraint(err, record.CheckViolation, rule) {
+		t.Fatal(err)
+	}
+	restock := message(base, rule, "Enter zero or more units.")
+	imported := message(restock, rule, "Check the quantity in this row.")
+	for _, tc := range []struct {
+		cs   rowCast[Product]
+		want string
+	}{
+		{base, "Stock cannot be negative."},
+		{restock, "Enter zero or more units."},
+		{imported, "Check the quantity in this row."},
+		{message(base, "products_name_check", "Wrong rule"), "Stock cannot be negative."},
+	} {
+		failure := tc.cs.insertFailure(table, err)
+		var issues model.Errors[Product]
+		if !errors.Is(failure, err) || !errors.As(failure, &issues) || issues.Len() != 1 || issues.Message(Products.InventoryCount) != tc.want {
+			t.Fatal(tc.want, failure)
+		}
+		for issue := range issues.All() {
+			if issue.Code != "invalid" {
+				t.Fatal(issue)
+			}
+		}
+	}
+	unrelated := message(bindOnly(Product{}, nil, Products.Name), rule, "Wrong field")
+	if unrelated.insertFailure(table, err) != err {
+		t.Fatal("override widened permitted fields")
 	}
 }

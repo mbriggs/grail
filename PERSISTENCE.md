@@ -458,6 +458,14 @@ that reuses an old name or distinguish a trigger writing the same table.
 Whole-row references and rules without identifiable columns need an explicit
 policy.
 
+The private Stockroom model supplies an optional constraint message.
+The experiment branches one failed change into two operations with different
+messages. Each overrides the model for the named rule only. An override
+cannot attach an unpermitted field. The [edit trial](examples/store/inventory/edit_experiment_test.go)
+separately checks that omitted names inherit the current name under Require
+and fail Expect. Explicit zero can satisfy Expect without creating a dirty
+assignment. Both trials use private methods and leave the public API open.
+
 The subscription experiment exercises two policies on the same table.
 Stockroom's public Subscribe operation accepts email and succeeds on a
 repeat subscription. A strict import supplies both product ID and email.

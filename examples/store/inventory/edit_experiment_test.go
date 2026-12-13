@@ -317,3 +317,62 @@ func TestProductEditIssueOrder(t *testing.T) {
 		t.Fatalf("issues in field order: %+v", got)
 	}
 }
+
+// Expect checks submission independently of the effective value that
+// validateName passes to Require. Preserve cast and null diagnostics.
+func expect(edit productEdit, field model.Attribute[Product]) productEdit {
+	var state presence
+	switch field {
+	case Products.Name:
+		state = edit.input.name.state
+	case Products.InventoryCount:
+		state = edit.input.count.state
+	}
+	if state == absent && edit.issues.Message(field) == "" {
+		edit.issues.AddCode(field, "missing", "Submit this field.")
+	}
+	return edit
+}
+
+func TestProductRequireAndExpect(t *testing.T) {
+	old := Product{ID: 1, Name: "Tea", InventoryCount: 0}
+	for _, tc := range []struct{ raw, required, expected string }{
+		{"", "", "missing"}, {`" "`, "blank", "blank"}, {`"Tea"`, "", ""}, {"null", "null", "null"}, {"42", "cast", "cast"},
+	} {
+		var raw json.RawMessage
+		if tc.raw != "" {
+			raw = []byte(tc.raw)
+		}
+		base := editProduct(old, productPatch{name: jsonField[string](raw)})
+		check := func(edit productEdit, want string) {
+			t.Helper()
+			if want == "" {
+				if edit.issues.Len() != 0 {
+					t.Fatal(tc.raw, edit.issues)
+				}
+				return
+			}
+			if edit.issues.Len() != 1 {
+				t.Fatal(tc.raw, edit.issues)
+			}
+			for issue := range edit.issues.All() {
+				if issue.Code != want || issue.Field != "name" {
+					t.Fatal(tc.raw, want, issue)
+				}
+			}
+			if _, err := edit.save(t.Context(), nil); err == nil {
+				t.Fatal("invalid edit reached persistence")
+			}
+		}
+		check(expect(base, Products.Name), tc.expected)
+		check(base, tc.required)
+	}
+	zero := expect(editProduct(old, productPatch{count: provide(int32(0))}), Products.InventoryCount)
+	if zero.issues.Len() != 0 || zero.changes(old).Any() {
+		t.Fatal("unchanged zero was supplied")
+	}
+	omitted := expect(editProduct(old, productPatch{}), Products.InventoryCount)
+	if omitted.issues.Len() != 1 || omitted.issues.Message(Products.InventoryCount) == "" {
+		t.Fatal("missing stock")
+	}
+}

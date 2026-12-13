@@ -57,7 +57,7 @@ uses an application-defined method for the default. A named form definition
 would keep permissions off the model and allow several defaults per model.
 Inferring all writable columns would silently expand access on regeneration.
 
-**Validation is still open.** The controller selects the permitted request
+**Agreed validation direction.** The controller selects the permitted request
 shape. The view owns presentation. Stockroom already enforces nonblank
 names and nonnegative stock in SQL. Generate constraint metadata so ordinary
 writes can report these violations without handwritten validators. Prefer a
@@ -80,14 +80,28 @@ cs := productForm().Bind(product, r.PostForm)
 saved, err := inventory.Products.Update(ctx, db, cs)
 
 func Restock(cs change.Set[Product]) change.Set[Product] {
-    return change.Require(cs, Products.InventoryCount)
+    return change.Expect(cs, Products.InventoryCount)
 }
 ```
 
 The scaffold writes the selection once. No operation function is needed
-until the operation adds behavior. Decide whether Require tests the resulting
-value or the presence of input before adopting this example. Zero stock
-is a value. An omitted count on insert should retain its database default.
+until the operation adds behavior. Require checks the resulting value.
+Expect checks whether the operation received the field. Explicit zero
+counts as supplied even when unchanged. Null and malformed values keep
+their specific errors. An omitted count on insert retains the database
+default unless the operation explicitly requires input.
+
+Resolve messages in order from per-change override to optional model
+override to generated default. The scaffold can provide model overrides
+in application-owned code. An override only changes the message after
+attribution. Preserve the issue code, field and underlying database error.
+The public spelling remains open. For example,
+
+```go
+cs = change.Message(cs, "products_inventory_count_check", "Enter zero or more units.")
+```
+
+See the [Stockroom experiments](PERSISTENCE.md#inheriting-sql-constraints).
 
 Prefer functions that transform the changeset over a second builder for
 rules. This keeps validation reusable from imports and jobs. It gives the
