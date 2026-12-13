@@ -37,6 +37,7 @@ failures the model omits.
 | Forward, rollback and redo select versions in order without changing the input history | [Planner model](migrate/plan_test.go) checks 64 histories of six sparse versions, seven step counts and three operations against a bit set | SQL execution, missing files and target-version semantics |
 | Copying a SQLite rebuild preserves referencing rows | [Database regression](migrate/sqlite_test.go) and [header fuzzing](migrate/files_test.go) | Arbitrary migration SQL |
 | A claim sees the latest checkpoint and only the current owner can advance it | [Lease histories](job/claim_history_test.go) cover all 64 sequences of three transitions drawn from checkpoint, automatic retry, manual replay and expiry. A volatile PostgreSQL function inserts zero to three replays between snapshot and claim. A token mismatch must roll back the claim. | Longer histories, network failure at commit and external side effects |
+| A transactional pause commits the page and cursor together | [Pause boundaries](job/pause_test.go) cover eight combinations of cursor wrapping, handler wrapping and a joined failure | External work cannot roll back with the page |
 | Contended admission allows independent jobs to proceed | [Lock schedules](job/admission_test.go) | Fairness under sustained contention |
 | Maintenance respects cache bounds and cancellation | [SQLite maintenance](cache/sqlite_test.go) | Crashes during eviction |
 | Subscribers share delivery and can cancel | [Shared polling](cable/shared_test.go) | Network partitions and revocation races |

@@ -26,7 +26,7 @@ queues even when this queue has no work.
 
 Install migration 18 with `grail generate install job` and `grail db:migrate`. Upgrade **every worker on the queue** before allowing jobs to pause. Earlier binaries ignore the saved cursor and can repeat work. The migration adds a JSONB column to pending jobs and takes a table lock. Downgrade requires draining or discarding jobs with progress, including parked failures.
 
-Use a stable name for each step and return step errors directly. In this example, each invocation copies a page and records the next ID in the same database transaction.
+Use a stable name for each step. Return a pause directly or wrap it with a single `%w` at each layer. Joining a pause with a write error fails a transactional attempt and rolls back the page. In this example, each invocation copies a page and records the next ID in the same database transaction.
 
 ```go
 runner := job.Runner[int64]{

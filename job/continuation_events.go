@@ -57,7 +57,7 @@ func (c *continuation) observeStep(ctx context.Context, name string, resumed boo
 		v := recover()
 		if v != nil {
 			cause = errors.New("job: step panicked")
-		} else if cause == errYield {
+		} else if isYield(cause) {
 			info.Reason = c.reason
 			cause = nil
 		}
