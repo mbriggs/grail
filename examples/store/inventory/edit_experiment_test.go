@@ -35,13 +35,12 @@ type supplied[V any] struct {
 
 func provide[V any](v V) supplied[V] { return supplied[V]{present, v} }
 
+// ID, expected version and authorization come from the caller.
 type productPatch struct {
 	name  supplied[string]
 	count supplied[int32]
 }
 
-// A decoder can only supply these two fields. ID, expected version and
-// authorization come from the caller outside this shape.
 func jsonField[V any](raw json.RawMessage) supplied[V] {
 	if raw == nil {
 		return supplied[V]{}
@@ -87,7 +86,7 @@ type productEdit struct {
 	issues      model.Errors[Product]
 }
 
-func assign[V any](issues *model.Errors[Product], field model.TypedField[Product, V], dst *V, in supplied[V]) {
+func assign[T, V any](issues *model.Errors[T], field model.TypedField[T, V], dst *V, in supplied[V]) {
 	switch in.state {
 	case absent:
 		return

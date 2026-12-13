@@ -41,6 +41,17 @@ defmodule Probe do
       {4, true, true}
     ] = casts
 
+    # A struct default of nil cannot tell omission from an explicit nil by equality.
+    fields =
+      for params <- [%{}, %{"units" => nil}, %{"units" => 0}, %{"units" => " "}] do
+        ordinary = cast(%Line{}, params, [:units])
+        forced = cast(%Line{}, params, [:units], force_changes: true)
+        {fetch_change(ordinary, :units), fetch_change(forced, :units)}
+      end
+
+    [{:error, :error}, {:error, {:ok, nil}}, {{:ok, 0}, {:ok, 0}}, {:error, {:ok, nil}}] = fields
+    IO.inspect(fields, label: "Ecto changes with and without force_changes")
+
     order = %Order{id: 1, lines: [%Line{id: 1, units: 2}, %Line{id: 2, units: 3}]}
 
     nested =

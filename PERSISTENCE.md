@@ -325,8 +325,43 @@ the locked-row write and compare the returned row for notifications.
 The prototype also exposes a cost. It duplicates presence, input and assignment
 logic for two fields. Before promoting it, compare a field-at-a-time typed
 function that returns a change and an issue, preserving input order and
-preventing assignment for an omitted field. Test an optional nullable field
-and an insert with a database default. This experiment covers neither.
+preventing assignment for an omitted field.
+
+### Defaults and explicit null
+
+The [second private experiment](examples/store/inventory/defaults_experiment_test.go)
+adds a test-only restock rule. The database supplies seven units and enables
+the rule by default. An explicit null disables the threshold and zero means
+empty stock. The same typed input supports insert and edit.
+
+| Submitted units | Insert | Edit |
+|---|---|---|
+| omitted | omit assignment, read back database value | preserve existing value |
+| null | assign SQL NULL | clear unless already null |
+| zero | assign zero | write only when different |
+| malformed | reject before SQL | reject before SQL |
+
+A small independent model combines four threshold inputs with three boolean
+inputs for both operations. All 144 histories run on each engine. Checks cover
+returned values, durable rows, original values, version increments and stale
+no-ops. This is scalar evidence. It says nothing about copying mutable blobs
+or whether an HTTP endpoint should permit an empty submission.
+
+The Rails probe persists omitted, null, zero and whitespace as 7, NULL, 0
+and NULL. The Ecto probe starts from a nil schema field. Ordinary cast omits
+an explicit nil from the changes map. With `force_changes: true` the nil is
+present. These Ecto observations concern the changes map before SQL. Grail
+can preserve intent until the operation chooses insert or update without
+exposing a force flag. A request decoder must decide whether a blank string
+is invalid, text or a request to clear the field.
+
+[Generated compile tests](recordgen/source_test.go) reject cross-row fields,
+wrong scalar types and wrong nullable pointer types. The same Arel column
+type exposes `Null()` for both nullable and non-nullable storage. A left
+join may also produce NULL for a required column. Keep request requiredness
+in the operation, preserve the native database constraint, and evaluate
+write-specific nullability with the generated table experiment. Do not infer
+permission to clear a field from the existence of a SQL method.
 
 ### Campfire experiment
 
