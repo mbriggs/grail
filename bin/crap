@@ -1,0 +1,21 @@
+#!/bin/sh
+# Both modules contribute coverage of the shared runtime.
+set -eu
+cd "$(dirname "$0")/.."
+mode='--fail-above --strict-allow'
+if [ "${1:-}" = --report ]; then
+    mode=''
+    shift
+fi
+if [ "$#" -eq 0 ]; then
+    tmp=$(mktemp -d)
+    trap 'rm -f "$tmp/main.out" "$tmp/sqlite.out"; rmdir "$tmp"' EXIT
+    go test -race -count=1 -covermode=atomic -coverpkg=./... -coverprofile="$tmp/main.out" ./...
+    (cd examples/sqlite && go test -race -count=1 -covermode=atomic -coverpkg=grail/... -coverprofile="$tmp/sqlite.out" ./...)
+    tail -n +2 "$tmp/sqlite.out" >> "$tmp/main.out"
+    set -- --coverprofile "$tmp/main.out"
+elif [ "$#" -ne 2 ] || [ "$1" != --coverprofile ]; then
+    echo 'usage: bin/crap [--report] [--coverprofile MERGED_PROFILE]' >&2
+    exit 2
+fi
+go run ./tools/crap $mode "$@"

@@ -1,0 +1,5 @@
+threshold = 30.0
+missing = "pessimistic"
+uncovered-hints = true
+exclude = ["tools/crap"]
+allow = []
