@@ -202,6 +202,32 @@ preserve observable ordering, atomicity and side effects. Start with named
 domain functions, foreign keys and explicit graph operations. Extract reusable
 lifecycle machinery when two domains actually need the same ordering.
 
+### Which lines may the editor replace?
+
+[Ecto's partial association example](../ecto/lib/ecto/changeset.ex) preloads
+addresses from one country to constrain replacement. [Rails nested attributes](../rails/activerecord/lib/active_record/nested_attributes.rb)
+resolve submitted IDs against the loaded association or query the association
+scope. Grail shares preloaded children across duplicate owners and attaches
+the inverse to the first, as Rails does. A form should derive separate input
+values from that shared graph. Mutating the graph to stage edits can affect
+other views of the same rows.
+
+In the [scoped experiment](record/nested_history_test.go), actor 10 sees
+line 1 and actor 20 sees line 2. The operation reads the full order in its
+transaction and limits the edit to current assignments. Actor 10 can replace
+their entire assigned set with an empty list. Line 2 survives and contributes
+three units to the order total. A patch naming both lines fails as a whole.
+Creation requires separate authority.
+
+A permission check at save time handles reassignment away from the actor
+before submission. It cannot protect a line newly assigned to that actor
+from deletion by omission. The test advances the parent version when the
+assignment expands, then verifies that the stale replacement fails. That
+advance is an application responsibility. Where visibility can change
+independently of the checked version, use explicit edits and removals or
+guard the scope separately. A page of search results cannot represent the
+complete authorized set.
+
 ## Transactions and failures
 
 Keep explicit `pgx.Tx` and `*sqlite.Tx` handles. The existing result-returning
@@ -338,7 +364,7 @@ null, invalid, unchanged and changed values. Verify invalid input cannot
 reach SQL, stale edits cannot enqueue and the original remains unchanged.
 Then test Campfire registration against profile and reset permissions,
 including rollback after token consumption and a concurrent duplicate email.
-Check authorization over partial child sets before
+Check concurrent changes to child permissions before
 committing to a nested API. Gate generated handles and query changes on
 compile measurements, real database reads and writes, and negative type
 checks. Retain CRAP alongside these checks. None of these experiments

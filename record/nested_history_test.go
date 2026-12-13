@@ -26,9 +26,10 @@ type editOrder struct {
 	Version   int64 `db:"lock_version"`
 }
 type editLine struct {
-	ID    int64
-	Order int64 `db:"order_id"`
-	Units int64
+	ID       int64
+	Order    int64 `db:"order_id"`
+	Units    int64
+	Assignee int64
 }
 type lineInput struct{ ID, Units int64 }
 type newLine struct{ Units int64 }
@@ -82,6 +83,19 @@ type orderEditor[D any] struct {
 }
 
 func (e orderEditor[D]) save(ctx context.Context, id, version int64, plan linePlan) error {
+	return e.saveWithin(ctx, id, version, plan, func(editLine) bool { return true })
+}
+
+// The actor comes from the session. This operation can edit existing
+// assignments but cannot create lines or choose the assignee.
+func (e orderEditor[D]) saveAssigned(ctx context.Context, id, version, actor int64, plan linePlan) error {
+	if actor <= 0 || len(plan.add) != 0 {
+		return errors.New("assignment required")
+	}
+	return e.saveWithin(ctx, id, version, plan, func(l editLine) bool { return l.Assignee == actor })
+}
+
+func (e orderEditor[D]) saveWithin(ctx context.Context, id, version int64, plan linePlan, authorized func(editLine) bool) error {
 	return e.begin(func(tx D) error {
 		rows, err := e.load(ctx, tx, id)
 		if err != nil {
@@ -92,15 +106,19 @@ func (e orderEditor[D]) save(ctx context.Context, id, version int64, plan linePl
 		if _, err = e.orders.Update(ctx, tx, key); err != nil {
 			return err
 		}
+		var total int64
 		current := map[int64]int64{}
 		for _, r := range rows {
-			current[r.ID] = r.Units
+			if authorized(r) {
+				current[r.ID] = r.Units
+			} else {
+				total += r.Units
+			}
 		}
 		next, err := plan.apply(current)
 		if err != nil || (len(plan.add) == 0 && maps.Equal(current, next)) {
 			return err
 		}
-		var total int64
 		for _, line := range plan.add {
 			total += line.Units
 		}
@@ -132,13 +150,21 @@ func (e orderEditor[D]) save(ctx context.Context, id, version int64, plan linePl
 	})
 }
 
+type orderForm struct {
+	id    int64
+	lines []editLine
+}
+
 func TestNestedHistories(t *testing.T) {
 	ctx := t.Context()
 	const ddl = `CREATE TABLE orders(id INTEGER PRIMARY KEY,total INTEGER NOT NULL,lock_version INTEGER NOT NULL);
- CREATE TABLE lines(id INTEGER %s PRIMARY KEY,order_id INTEGER NOT NULL REFERENCES orders,units INTEGER NOT NULL CONSTRAINT allowed_units CHECK(units<>13));`
+ CREATE TABLE lines(id INTEGER %s PRIMARY KEY,order_id INTEGER NOT NULL REFERENCES orders,units INTEGER NOT NULL CONSTRAINT allowed_units CHECK(units<>13),assignee INTEGER NOT NULL DEFAULT 0);`
 	ok, ow := []string{"id"}, []string{"total"}
 	lk, lw := []string{"order_id", "id"}, []string{"order_id", "units"}
 	parent := arel.Column[editLine, int64]("order_id")
+	assigned := arel.Column[editLine, int64]("assignee").Eq(10)
+	key := func(o *orderForm) []arel.Argument { return []arel.Argument{arel.Arg("pg_catalog", "int4", o.id)} }
+	attach := func(o *orderForm, rows []editLine) { o.lines = rows }
 	t.Run("postgres", func(t *testing.T) {
 		db := testdb.Postgres(t)
 		exec := func(s string) {
@@ -157,7 +183,8 @@ func TestNestedHistories(t *testing.T) {
 				return record.TransactionFunc(ctx, db, func(tx pgx.Tx) error { return f(tx) })
 			},
 		}
-		nestedHistories[record.DB](t, e, db, exec)
+		edge := record.NewAssociation("order.lines", record.From[editLine]("", "lines"), []string{"order_id"}, key, attach).Where(assigned)
+		nestedHistories[record.DB](t, e, db, exec, func(forms []orderForm) error { return record.Preload(ctx, db, forms, edge) })
 	})
 	t.Run("sqlite", func(t *testing.T) {
 		db, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "orders.db")+"?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_txlock=immediate")
@@ -173,7 +200,7 @@ func TestNestedHistories(t *testing.T) {
 		exec("PRAGMA journal_mode=WAL")
 		exec(fmt.Sprintf(ddl, ""))
 		orders := sqlite.From("", "orders", []string{"id", "total", "lock_version"}, func(o *editOrder) []any { return []any{&o.ID, &o.Total, &o.Version} })
-		lines := sqlite.From("", "lines", []string{"id", "order_id", "units"}, func(l *editLine) []any { return []any{&l.ID, &l.Order, &l.Units} })
+		lines := sqlite.From("", "lines", []string{"id", "order_id", "units", "assignee"}, func(l *editLine) []any { return []any{&l.ID, &l.Order, &l.Units, &l.Assignee} })
 		e := orderEditor[sqlite.DB]{
 			sqlite.NewStore("", "orders", ok, ow, nil, orders).WithLockVersion(),
 			sqlite.NewStore("", "lines", lk, lw, nil, lines),
@@ -185,23 +212,20 @@ func TestNestedHistories(t *testing.T) {
 				return err
 			},
 		}
-		nestedHistories[sqlite.DB](t, e, db, exec)
+		edge := sqlite.NewAssociation("order.lines", lines, []string{"order_id"}, key, attach).Where(assigned)
+		nestedHistories[sqlite.DB](t, e, db, exec, func(forms []orderForm) error { return sqlite.Preload(ctx, db, forms, edge) })
 	})
 }
 
-func nestedHistories[D any](t *testing.T, e orderEditor[D], db D, exec func(string)) {
+func nestedHistories[D any](t *testing.T, e orderEditor[D], db D, exec func(string), preload func([]orderForm) error) {
 	ctx := t.Context()
 	reset := func() {
 		exec(`DELETE FROM lines; DELETE FROM orders;
  INSERT INTO orders VALUES(1,5,0),(2,4,0);
- INSERT INTO lines VALUES(1,1,2),(2,1,3),(3,2,4);`)
+ INSERT INTO lines VALUES(1,1,2,10),(2,1,3,20),(3,2,4,10);`)
 	}
-	check := func(want [2]int64, added ...lineInput) {
+	checkVersion := func(version int64, want [2]int64, added ...lineInput) {
 		t.Helper()
-		var version int64
-		if want != [2]int64{2, 3} || len(added) > 0 {
-			version = 1
-		}
 		total := want[0] + want[1]
 		for _, line := range added {
 			total += line.Units
@@ -237,6 +261,72 @@ func nestedHistories[D any](t *testing.T, e orderEditor[D], db D, exec func(stri
 				t.Fatalf("missing %v", expected)
 			}
 		}
+	}
+	check := func(want [2]int64, added ...lineInput) {
+		t.Helper()
+		var version int64
+		if want != [2]int64{2, 3} || len(added) > 0 {
+			version = 1
+		}
+		checkVersion(version, want, added...)
+	}
+	// The same order appears twice in a joined form. Its filtered collection
+	// can be used for display but neither copy determines write authority.
+	reset()
+	forms := []orderForm{{id: 1}, {id: 1}}
+	if err := preload(forms); err != nil {
+		t.Fatal(err)
+	}
+	for _, form := range forms {
+		if len(form.lines) != 1 || form.lines[0].ID != 1 {
+			t.Fatalf("filtered form: %+v", form)
+		}
+	}
+	for _, p := range []linePlan{
+		editLines([]lineInput{{1, 6}, {2, 9}}, nil),
+		editLines(nil, []int64{2}),
+		replaceLines([]lineInput{{3, 7}}),
+		replaceLines(nil, newLine{1}),
+	} {
+		if err := e.saveAssigned(ctx, 1, 0, 10, p); err == nil {
+			t.Fatalf("out of scope: %+v", p)
+		}
+		check([2]int64{2, 3})
+	}
+	// A reassignment before submission invalidates the displayed authority.
+	exec("UPDATE lines SET assignee=20 WHERE id=1")
+	if err := e.saveAssigned(ctx, 1, 0, 10, editLines([]lineInput{{forms[0].lines[0].ID, 6}}, nil)); err == nil {
+		t.Fatal("stale permission accepted")
+	}
+	check([2]int64{2, 3})
+	// A newly assigned line did not appear on the original form. Rechecking
+	// today's permissions alone would let replacement delete it by omission.
+	reset()
+	exec(`BEGIN;
+ UPDATE orders SET lock_version=lock_version+1 WHERE id=1;
+ UPDATE lines SET assignee=10 WHERE id=2;
+ COMMIT;`)
+	stale := replaceLines([]lineInput{{forms[1].lines[0].ID, 6}})
+	if err := e.saveAssigned(ctx, 1, 0, 10, stale); !errors.Is(err, record.ErrStale) {
+		t.Fatalf("scope expansion: %v", err)
+	}
+	checkVersion(1, [2]int64{2, 3})
+	if err := preload(forms); err != nil || len(forms[0].lines) != 2 {
+		t.Fatalf("expanded scope: %+v %v", forms, err)
+	}
+	for _, tc := range []struct {
+		plan linePlan
+		want [2]int64
+	}{
+		{editLines(nil, nil), [2]int64{2, 3}},
+		{editLines([]lineInput{{1, 6}}, nil), [2]int64{6, 3}},
+		{replaceLines(nil), [2]int64{0, 3}},
+	} {
+		reset()
+		if err := e.saveAssigned(ctx, 1, 0, 10, tc.plan); err != nil {
+			t.Fatal(err)
+		}
+		check(tc.want)
 	}
 	// Each position independently omitted, submitted unchanged, changed or removed.
 	for _, mode := range []string{"patch", "replace"} {
