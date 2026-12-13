@@ -50,6 +50,7 @@ failures the model omits.
 | A claim sees the latest checkpoint and only the current owner can advance it | [Lease histories](job/claim_history_test.go) cover all 64 sequences of three transitions drawn from checkpoint, automatic retry, manual replay and expiry. A volatile PostgreSQL function inserts zero to three replays between snapshot and claim. A token mismatch must roll back the claim. | Longer histories, network failure at commit and external side effects |
 | A transactional pause commits the page and cursor together | [Pause boundaries](job/pause_test.go) cover 32 combinations of cursor and handler wrapping, singleton joins and a joined failure. Both runners check what hooks, delays and parked failures see at the resumption limit. | External work cannot roll back with the page |
 | Only confirmed renewals extend ownership | [Virtual time and shutdown tests](job/heartbeat_test.go) cover all 16 four-beat success and outage combinations followed by token loss, sustained outages, delayed starts, handler unwind and PostgreSQL claim release | Driver cancellation latency, process death and remote side effects |
+| Queue clears lock in admission order and preserve concurrent claims and retries | [12 two-session schedules](job/clear_contention_test.go) reverse heap order, observe a real lock wait and probe later admissions before resolving the worker transaction. | One worker and one administrator under Read Committed. Other operations can acquire locks in different orders. |
 | Contended admission allows independent jobs to proceed | [48 lock schedules and same-key callbacks](job/admission_history_test.go), [upgrade and downgrade with pending work](job/admission_test.go) | [Generic plan checks](job/dispatch_plan_test.go) use a fixed backlog. Sustained fairness remains open. |
 | Maintenance respects cache bounds and cancellation | [Virtual-time SQLite maintenance](cache/sqlite_test.go) checks initial and periodic sweeps. [Lifetime tests](cache/lifetime_test.go) verify FIFO age across both stores and far-future PostgreSQL expiration. | Crashes during eviction |
 | Subscribers share delivery and can cancel | [Shared polling](cable/shared_test.go) | Network partitions and revocation races |
@@ -60,7 +61,7 @@ failures the model omits.
 
 ## Running the checks
 
-Run `bin/verify` from a checkout. It runs 52 required tests across nine
+Run `bin/verify` from a checkout. It runs 54 required tests across nine
 packages with the race detector and shuffled test order. Full mode adds three
 required Campfire checks, including 20 notification transitions, before the
 repository-wide suites. It checks the

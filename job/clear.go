@@ -7,6 +7,12 @@ import (
 	"grail/record"
 )
 
+// Both clear paths acquire locks in admission order, even when the heap
+// or the priority index visits jobs in another order.
+const readyRows = ` FROM grail_jobs.pending
+ WHERE queue=$1 AND failed_at IS NULL AND claim_token IS NULL
+ AND (concurrency_key IS NULL OR slot IS NOT NULL)`
+
 // A narrow Exec-only or QueryRow-only adapter can report the clear count.
 // A native handle can also read trigger results before releasing the locks.
 func clearObserver(ctx context.Context, db any) (record.Database, error) {

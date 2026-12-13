@@ -92,9 +92,15 @@ func (q Admin) Stats(ctx context.Context, db queryRow) (Stats, error) {
 // Blocked, scheduled, leased (including expired leases) and failed jobs survive.
 func (q Admin) ClearReady(ctx context.Context, db record.Execer) (affected int64, err error) {
 	defer observeChange(ctx, db, q, ClearReady, 0)(&affected, &err)
-	const remove = `DELETE FROM grail_jobs.pending p WHERE queue=$1
- AND failed_at IS NULL AND claim_token IS NULL AND available_at<=statement_timestamp()
- AND (concurrency_key IS NULL OR slot IS NOT NULL)`
+	// Migration 5 needs ClearReady during downgrade. The inner table's
+	// admission_id shadows the fallback once migration 6 is installed.
+	// Match only the row version visible at statement start so a new
+	// admission of the same job during a lock wait survives.
+	const remove = `DELETE FROM grail_jobs.pending p
+ USING (SELECT NULL::bigint AS admission_id) legacy CROSS JOIN LATERAL (
+ SELECT id,ctid` + readyRows + ` AND available_at<=statement_timestamp()
+ ORDER BY admission_id,id FOR UPDATE
+ ) s WHERE p.id=s.id AND p.ctid=s.ctid`
 	observed, err := clearObserver(ctx, db)
 	if err != nil {
 		return 0, err

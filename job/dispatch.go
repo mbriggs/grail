@@ -61,9 +61,8 @@ func (q Admin) ClearReadyInBatches(ctx context.Context, db queryRow, size int) (
 		return 0, err
 	}
 	const remove = `WITH selected AS (
- SELECT id,admission_id FROM grail_jobs.pending
- WHERE queue=$1 AND admission_id>$2 AND admission_id<=$3 AND available_at<=$4
- AND failed_at IS NULL AND claim_token IS NULL AND (concurrency_key IS NULL OR slot IS NOT NULL)
+ SELECT id,admission_id` + readyRows + `
+ AND admission_id>$2 AND admission_id<=$3 AND available_at<=$4
  ORDER BY admission_id LIMIT $5 FOR UPDATE
  )
  DELETE FROM grail_jobs.pending p USING selected s

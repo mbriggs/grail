@@ -36,7 +36,7 @@ fi
 required='ResourceRoutes ResourcePaths ResourceHelpers ResourceDeclarations ShutdownDuringCallback RevokedStream BlockedStreamRevocation StreamTerminationPriority ChannelClosePanic UnresponsiveShutdown ProxyLiteralOrigin TerminalDisconnectWins SQLiteKeyBoundaries BinaryTouchCancellation FailedSavepointCleanup SavepointCallbacks CounterHistories EncryptedLog SQLiteExecution SQLiteUnsupported PostgresHistories SQLiteHistories PlanHistories MigrationBoundaries CopiedSQLiteRebuild
 ClaimHistories ExternalClaimReadFailure LeaseHistories JobErrorBoundaries PauseVisibility PauseBoundaries
 HeartbeatHistories HeartbeatOutage HeartbeatDuringUnwind HeartbeatDelayedStart
-GraceReleasesClaim GraceClassification AdmissionHistories CallbackUsesReleasedSlot CallbackSerialization BatchCallbackDeadlockReleasesNextMember
+GraceReleasesClaim GraceClassification AdmissionHistories ConcurrencyMigration ClearContention CallbackUsesReleasedSlot CallbackSerialization BatchCallbackDeadlockReleasesNextMember
 LeaseHandoff HeartbeatLossDuringStop GraceTransactionalRollback GracePreservesProgressAndReservation
 DispatchPlans DispatchCapacityUpgrade CacheLifetime MaintainSQLite SharedFanout SharedCancelRetry ShutdownDrainsActiveRequest'
 set -- ./actioncable ./arel ./record ./record/sqlite ./migrate ./job ./cache ./cable ./web
@@ -59,7 +59,7 @@ awk -v required="$pattern" -v repeat="$repeat" '
         cases["EncryptedLog"]=2; cases["CounterHistories"]=16; cases["CacheLifetime"]=2; cases["SQLiteExecution"]=9; cases["PostgresHistories"]=32; cases["SQLiteHistories"]=16
         cases["MigrationBoundaries"]=3; cases["PlanHistories"]=1792; cases["ClaimHistories"]=4
         cases["LeaseHistories"]=64; cases["PauseVisibility"]=2; cases["PauseBoundaries"]=32
-        cases["HeartbeatHistories"]=16; cases["AdmissionHistories"]=48
+        cases["HeartbeatHistories"]=16; cases["AdmissionHistories"]=48; cases["ClearContention"]=12
         cases["CallbackUsesReleasedSlot"]=2; cases["DispatchPlans"]=2
         cases["BatchCallbackDeadlockReleasesNextMember"]=3
     }
