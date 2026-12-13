@@ -16,9 +16,13 @@ import (
 )
 
 func TestRailsClient(t *testing.T) {
-	bundle := filepath.Join("..", "..", "rails", "actioncable", "app", "assets", "javascripts", "actioncable.esm.js")
+	root := os.Getenv("GRAIL_RAILS_ROOT")
+	if root == "" {
+		root = filepath.Join("..", "..", "rails")
+	}
+	bundle := filepath.Join(root, "actioncable", "app", "assets", "javascripts", "actioncable.esm.js")
 	if _, err := os.Stat(bundle); os.IsNotExist(err) {
-		t.Skip("requires the sibling Rails checkout")
+		t.Skip("set GRAIL_RAILS_ROOT for the Rails client bundle")
 	}
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("requires Node with WebSocket")

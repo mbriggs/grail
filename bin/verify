@@ -3,8 +3,8 @@
 set -eu
 cd "$(dirname "$0")/.."
 mode=${1:-fast}
-if [ "$#" -gt 1 ] || { [ "$mode" != fast ] && [ "$mode" != full ]; }; then
-    echo 'usage: bin/verify [fast|full]' >&2
+if [ "$#" -gt 1 ] || { [ "$mode" != fast ] && [ "$mode" != full ] && [ "$mode" != report ]; }; then
+    echo 'usage: bin/verify [fast|full|report]' >&2
     exit 2
 fi
 repeat=${GRAIL_REPEAT:-1}
@@ -26,6 +26,11 @@ if [ -z "${GRAIL_TEST_URL:-}" ]; then
     initdb -D "$tmp/data" -U grail -A trust -E UTF8 --locale=C >/dev/null
     pg_ctl -D "$tmp/data" -l "$tmp/server.log" -o "-k $tmp -h ''" -w start >/dev/null
     export GRAIL_TEST_URL="postgres://grail@/postgres?host=$tmp&sslmode=disable"
+fi
+
+if [ "$mode" = report ]; then
+    bin/crap --report
+    exit
 fi
 
 required='UnresponsiveShutdown ProxyLiteralOrigin TerminalDisconnectWins SQLiteKeyBoundaries SavepointCallbacks SQLiteExecution SQLiteUnsupported PostgresHistories SQLiteHistories PlanHistories MigrationBoundaries CopiedSQLiteRebuild

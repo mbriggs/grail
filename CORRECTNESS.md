@@ -68,9 +68,13 @@ bin/verify full
 ```
 
 [CI](.github/workflows/verify.yml) runs full mode on pushes and pull requests,
-including vet in both modules and the CRAP gate.
-Optional live reference comparisons have their own prerequisites and can
-skip independently. See [coverage](COVERAGE.md) for reference checkouts.
+including vet and shuffled race tests in both modules and the CRAP gate.
+It also fuzzes authenticated envelopes, display markup, forwarded addresses
+and migration scripts for five seconds each. Full mode lists skipped tests
+and fails on unexpected skips. Only missing external reference dependencies
+and the Node WebSocket prerequisite are optional. The required histories
+always fail on skips. `bin/crap --report` uses the same PostgreSQL setup
+and skip checks when collecting profiles. See [coverage](COVERAGE.md) for reference checkouts.
 
 ### Reproducing a failure
 
