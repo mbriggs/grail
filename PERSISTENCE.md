@@ -432,6 +432,40 @@ This supports sharing field preparation. The experiment leaves nullable
 assignment and cross-field checks with the operation. It provides no evidence
 that generating extra row accessors would pay for itself.
 
+### Inheriting SQL constraints
+
+The [Stockroom trial](examples/store/inventory/constraint_experiment_test.go)
+uses the product form's permitted fields and a snapshot of the actual
+PostgreSQL catalog. The test reads that snapshot once to stand in for
+generation. No per-request catalog query or SQL expression interpreter is
+needed. [Ecto SQL](../ecto_sql/lib/ecto/adapters/postgres/connection.ex)
+recognizes the violation kind and name. [Ecto.Repo](../ecto/lib/ecto/repo/schema.ex)
+then matches a changeset declaration. Grail can infer some of those declarations.
+
+| Input or database event | Observed result in the trial |
+|---|---|
+| Omitted name | The NOT NULL violation identifies the required field. |
+| Spaces in the name or negative stock | A CHECK violation identifies the rule. The catalog gives the field even after the rule is renamed. |
+| A restricted name and stock combination | The issue belongs to the whole product. Even a NOT VALID check applies to new rows. |
+| Omitted stock on a valid product | The database supplies zero. |
+| Same rule name in another schema, unknown rule, managed lock column, or joined rollback error | The original failure propagates. |
+
+The test rolls back each failed savepoint before retrying in the same
+transaction. The returned validation error exposes both the issues and the
+native cause through Go error traversal. The trial assumes a current schema
+snapshot and ordinary database diagnostics. It cannot detect a changed rule
+that reuses an old name or distinguish a trigger writing the same table.
+Whole-row references and rules without identifiable columns need an explicit
+policy. Unique keys, foreign keys and deferred failures still need separate
+coverage.
+
+The [SQLite counterexample](examples/sqlite/constraint_test.go) inserts a
+blank product name, then a valid product whose audit trigger inserts a blank
+audit name. The driver returns identical extended codes and messages for
+both. Matching the expression text would blame a valid product field.
+Preserve the native failure when ownership is ambiguous. A domain operation
+can give earlier feedback for a known rule.
+
 ### Matching forms
 
 [The private Stockroom trial](examples/store/inventory/matching_form_test.go)

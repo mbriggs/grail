@@ -63,6 +63,10 @@ names and nonnegative stock in SQL. Generate constraint metadata so ordinary
 writes can report these violations without handwritten validators. Prefer a
 field issue for an unambiguous editable column and a form issue for a
 multi-column rule. Preserve unexpected errors and their database causes.
+The [constraint trials](PERSISTENCE.md#inheriting-sql-constraints) show
+where this works. SQLite can return identical diagnostics for invalid
+input and a broken audit trigger. Recommend keeping ambiguous failures
+as database errors unless the operation provides further evidence.
 
 Proposal for the ordinary case and an operation with additional rules
 
