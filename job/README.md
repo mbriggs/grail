@@ -10,6 +10,18 @@ The concurrency migration replaces the priority index, adds reservation columns 
 
 The selection migration adds a global priority index and a polling function. Allow for writes to pause during the index build. Deploy it before using `job.Select`. Single-queue workers can run throughout the upgrade.
 
+## Claim consistency
+
+Workers claim a job and read its submission metadata in the same transaction.
+The second statement checks the lease token and sees the locked row, including
+progress saved before a manual retry reset the attempt count. A failed read
+rolls back the claim. External handlers run after commit and release the pool
+connection before doing work. Use the job ID for idempotency across retries.
+
+This adds a metadata query per claimed job. Single-queue external polls also
+open and close a transaction when idle because dispatch can change other
+queues even when this queue has no work.
+
 ## Resumable jobs
 
 Install migration 18 with `grail generate install job` and `grail db:migrate`. Upgrade **every worker on the queue** before allowing jobs to pause. Earlier binaries ignore the saved cursor and can repeat work. The migration adds a JSONB column to pending jobs and takes a table lock. Downgrade requires draining or discarding jobs with progress, including parked failures.

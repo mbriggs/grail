@@ -270,14 +270,14 @@ func TestEnvironmentLateClaim(t *testing.T) {
  END $$`)
 	check(t, err)
 	c := claim{token: "owned"}
-	check(t, c.poll(ctx, db, "late_claim($1,$2)", []any{c.token, eastern}))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return c.poll(ctx, tx, "late_claim($1,$2)", []any{c.token, eastern}) }))
 	scoped, err := restoreEnvironment(ctx, c.environment)
 	check(t, err)
 	if CurrentEnvironment(scoped) != eastern {
 		t.Fatal("missed environment")
 	}
 	lost := claim{token: "stale"}
-	if err := lost.poll(ctx, db, "late_claim($1,$2)", []any{"replacement", eastern}); !errors.Is(err, ErrClaimLost) {
+	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return lost.poll(ctx, tx, "late_claim($1,$2)", []any{"replacement", eastern}) }); !errors.Is(err, ErrClaimLost) {
 		t.Fatal(err)
 	}
 }

@@ -170,7 +170,7 @@ func TestSubmissionTimesDuringPoll(t *testing.T) {
  END $$`)
 	check(t, err)
 	second := claim{token: "next"}
-	check(t, second.poll(ctx, db, "retry_and_poll($1)", []any{second.token}))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return second.poll(ctx, tx, "retry_and_poll($1)", []any{second.token}) }))
 	if second.attempt != 2 || second.priority != -42 || !second.enqueued.Time.After(first.enqueued.Time) {
 		t.Fatal(first.execution(string(q)), second.execution(string(q)))
 	}

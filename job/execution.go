@@ -50,26 +50,16 @@ func (c claim) execution(queue string) Execution {
 const submissionDefaults = `(SELECT NULL::jsonb AS environment, NULL::jsonb AS continuation,
  NULL::timestamptz AS enqueued_at, NULL::timestamptz AS scheduled_at) AS defaults`
 
-const claimMetadata = `SELECT coalesce(environment,'{}'::jsonb) AS env,
- continuation AS progress,priority,enqueued_at AS submitted,scheduled_at AS due FROM grail_jobs.pending`
-
-func (c *claim) poll(ctx context.Context, db queryRow, source string, args []any, dest ...any) error {
-	query := "SELECT claimed.*, meta.env, meta.progress, coalesce(meta.priority,0), meta.submitted, meta.due"
+func (c *claim) poll(ctx context.Context, tx pgx.Tx, source string, args []any, dest ...any) error {
+	query := "SELECT claimed.*"
 	var id *int64
-	metadata := []any{&c.environment, &c.progress, &c.priority, &c.enqueued, &c.scheduled}
 	dest = append(dest, &id, &c.attempt, &c.payload, &c.counts)
-	dest = append(dest, metadata...)
 	if observer(ctx) != nil {
 		query += ", to_regclass('grail_jobs.batch_counts') IS NOT NULL"
 		dest = append(dest, &c.observeBatch)
 	}
-	// A volatile poll can claim a job inserted or rescheduled after the
-	// outer snapshot. Trust only a waiting row from the preceding attempt.
-	// LIMIT keeps the metadata lookup indexed even for a large backlog.
-	query += " FROM " + source + " AS claimed CROSS JOIN " + submissionDefaults +
-		" LEFT JOIN LATERAL (" + claimMetadata + ` WHERE id=claimed.job_id
- AND claim_token IS NULL AND failed_at IS NULL AND attempts=claimed.attempt-1 LIMIT 1) AS meta ON true`
-	if err := db.QueryRow(ctx, query, args...).Scan(dest...); err != nil {
+	query += " FROM " + source + " AS claimed"
+	if err := tx.QueryRow(ctx, query, args...).Scan(dest...); err != nil {
 		return err
 	}
 	if id == nil {
@@ -77,21 +67,39 @@ func (c *claim) poll(ctx context.Context, db queryRow, source string, args []any
 		return nil
 	}
 	c.id = *id
-	if c.environment != nil {
-		return nil
-	}
-	query = "SELECT meta.* FROM " + submissionDefaults + " CROSS JOIN LATERAL (" + claimMetadata +
-		" WHERE id=$1 AND claim_token=$2) AS meta"
-	err := db.QueryRow(ctx, query, c.id, c.token).Scan(metadata...)
+	// A volatile poll can see a retry newer than the calling statement's
+	// snapshot. Read our own locked row in a second statement. A manual
+	// retry can reset attempts, so only the lease token proves ownership.
+	query = "SELECT meta.* FROM " + submissionDefaults + ` CROSS JOIN LATERAL (
+ SELECT coalesce(environment,'{}'::jsonb),continuation,priority,enqueued_at,scheduled_at
+ FROM grail_jobs.pending WHERE id=$1 AND claim_token=$2) AS meta`
+	err := tx.QueryRow(ctx, query, c.id, c.token).Scan(&c.environment, &c.progress, &c.priority, &c.enqueued, &c.scheduled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrClaimLost
 	}
 	return err
 }
 
+// Commit even an idle poll: dispatch may have promoted another queue.
+func take(ctx context.Context, pool *pgxpool.Pool, queue string, batchSize int) (claim, error) {
+	var c claim
+	var pollErr error
+	err := ObservePromotions(ctx, pool, func(tx pgx.Tx) error {
+		c, pollErr = takeTx(ctx, tx, queue, batchSize)
+		if errors.Is(pollErr, pgx.ErrNoRows) {
+			return nil
+		}
+		return pollErr
+	})
+	if err != nil {
+		return claim{}, err
+	}
+	return c, pollErr
+}
+
 // available_at is the next eligible time, including after a worker crash.
 // The token fences late completions even if an operator retries the same ID.
-func take(ctx context.Context, db queryRow, queue string, batchSize int) (claim, error) {
+func takeTx(ctx context.Context, db pgx.Tx, queue string, batchSize int) (claim, error) {
 	if batchSize == 0 {
 		batchSize = DefaultBatchSize
 	}
@@ -306,7 +314,7 @@ func (r Runner[T]) WorkOneTx(ctx context.Context, db record.Database, handle fun
 	for {
 		more := false
 		worked, err := promotionTransaction(ctx, db, func(tx pgx.Tx) (bool, error) {
-			c, err := take(ctx, tx, string(r.Queue), r.DispatchBatchSize)
+			c, err := takeTx(ctx, tx, string(r.Queue), r.DispatchBatchSize)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return false, nil
 			}
@@ -371,21 +379,13 @@ func (r Runner[T]) PerformOne(ctx context.Context, pool *pgxpool.Pool, handle fu
 	var c claim
 	var err error
 	for {
-		err = promotionQuery(ctx, pool, func(db queryRow) error {
-			var pollErr error
-			c, pollErr = take(ctx, db, string(r.Queue), r.DispatchBatchSize)
-			// Even an idle poll may have transferred a reservation to another queue.
-			if errors.Is(pollErr, pgx.ErrNoRows) {
-				return nil
-			}
-			return pollErr
-		})
+		c, err = take(ctx, pool, string(r.Queue), r.DispatchBatchSize)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
 		if err != nil || !c.more {
 			break
 		}
-	}
-	if err == nil && c.id == 0 {
-		return false, nil
 	}
 	report(string(r.Queue), c, false, err)
 	if err != nil {
