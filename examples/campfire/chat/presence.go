@@ -125,3 +125,29 @@ func (v Visit) Typists(ctx context.Context, db record.DB) ([]Typist, error) {
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Typist])
 }
+
+// AllowedVisits returns one decision per input, including repeated visits.
+// Check the original membership and session even if the user has rejoined.
+func AllowedVisits(ctx context.Context, db record.DB, visits []Visit) ([]bool, error) {
+	sessions, users := make([]int64, len(visits)), make([]int64, len(visits))
+	rooms, memberships := make([]int64, len(visits)), make([]int64, len(visits))
+	for i, v := range visits {
+		sessions[i], users[i], rooms[i], memberships[i] = v.session, v.user, v.room, v.membership
+	}
+	rows, err := db.Query(ctx, `SELECT v.ord FROM
+ unnest($1::bigint[], $2::bigint[], $3::bigint[], $4::bigint[])
+ WITH ORDINALITY v(session_id,user_id,room_id,membership_id,ord)
+ JOIN sessions s ON s.id=v.session_id AND s.user_id=v.user_id
+ JOIN users u ON u.id=v.user_id AND u.status='active'
+ JOIN memberships m ON m.id=v.membership_id AND m.room_id=v.room_id AND m.user_id=v.user_id`, sessions, users, rooms, memberships)
+	if err != nil {
+		return nil, err
+	}
+	allowed := make([]bool, len(visits))
+	var ord int64
+	_, err = pgx.ForEachRow(rows, []any{&ord}, func() error {
+		allowed[ord-1] = true
+		return nil
+	})
+	return allowed, err
+}

@@ -145,6 +145,10 @@ Compare the upstream `PresenceChannel`, `TypingNotificationsChannel`, `Membershi
 
 [Room stream authorization](web/streams.go) follows `RoomMessagesChannel` and `lib/rails_ext/room_streams_are_authorized.rb`. The signed name identifies a room. An active membership authorizes each subscription. The general Turbo channel only accepts recognized sidebar names. [Tests](notices_test.go) use a Rails-generated token and exercise an unsigned name, conflicting room ID, the stock channel and revocation.
 
+[Message delivery](web/message_stream.go) checks each viewer’s original session and membership after rendering. Concurrent checks share a PostgreSQL query in groups of up to 64. Each group closes before its query starts. A later check always takes a fresh snapshot. Revocation after a check can still race the socket write.
+
+With `GRAIL_TEST_URL` set, run `go test ./examples/campfire/web -run '^$' -bench BenchmarkMessageDelivery -benchtime=100x` to measure rendering and authorization for 1, 32 and 128 distinct viewers. The query count varies with scheduling. Log polling and WebSocket writes are outside the measurement.
+
 [Unread fan-out](chat/notices.go) follows `Message::Broadcasts` and `BroadcastUnreadRoomJob`. Grail enqueues in the message transaction and commits each broadcast batch with its job acknowledgement. A [typed reference](../../job/README.md#job-arguments-and-record-references) reloads the message before every page. A [continuation](../../job/README.md#resumable-jobs) stores the last membership ID separately from the message key and resumes the same job. Existing queued pages still accept After as the starting position. Deleting the message before execution produces a discard event. The socket checks the original membership again before delivery. The browser compares timestamps across the read and unread streams. [The browser test](testdata/live.mjs) uses a second tab to clear a badge and replays a delayed notice. Direct conversation reordering and the full upstream system suite remain open.
 
 ## Reconnecting to a busy room
@@ -159,7 +163,7 @@ Upstream Campfire's `refresh_room_controller.js` submits the last update time an
 
 ## Next slices, in dependency order
 
-1. **Live collaboration.** Measure concurrent fan-out across viewers. Cover deleted anchors in Chrome and compare offline composer behavior with the upstream reconnecting system tests.
+1. **Live collaboration.** Cover deleted anchors in Chrome and compare offline composer behavior with the upstream reconnecting system tests.
 2. **Media and notifications.** Add video posters, voice notes, mentions, boosts, device subscriptions and delivery retries. Keep real outbound delivery disabled in tests.
 3. **Search and integrations.** Compare stemming and mixed-language tokenization on larger histories. Separate link previews, bots and webhooks from ordinary browser requests.
 4. **Imports and operational parity.** Translate Slack and Discord into shared historical writes. Enforce unique origin keys and safe retries across workers. Revisit caching, PWA behavior and deployment only after correctness comparisons.

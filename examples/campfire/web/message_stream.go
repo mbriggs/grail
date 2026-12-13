@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -32,6 +33,8 @@ type messageRenderer struct {
 	db      record.DB
 	cache   *cache.Memory[string]
 	pending singleflight.Group
+	mu      sync.Mutex
+	waiting *visitBatch
 }
 
 func (r *messageRenderer) render(room int64, event cable.Message) (string, error) {
@@ -98,6 +101,70 @@ func renderChange(action string, id int64, message chat.Message) (string, error)
 	return out.String(), err
 }
 
+type visitBatch struct {
+	visits  []chat.Visit
+	done    chan struct{}
+	allowed []bool
+	err     error
+}
+
+// Collect concurrent checks without a timer. Detach before querying so a
+// later request cannot inherit an authorization snapshot taken before it.
+func (r *messageRenderer) enqueue(visit chat.Visit) (*visitBatch, int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.waiting == nil {
+		r.waiting = &visitBatch{done: make(chan struct{})}
+		go r.checkVisits(r.waiting)
+	}
+	b := r.waiting
+	i := len(b.visits)
+	b.visits = append(b.visits, visit)
+	if len(b.visits) == 64 {
+		r.waiting = nil
+	}
+	return b, i
+}
+
+func (r *messageRenderer) checkVisits(b *visitBatch) {
+	r.mu.Lock()
+	if r.waiting == b {
+		r.waiting = nil
+	}
+	r.mu.Unlock()
+	defer close(b.done)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	b.allowed, b.err = chat.AllowedVisits(ctx, r.db, b.visits)
+}
+
+func (r *messageRenderer) check(ctx context.Context, visit chat.Visit) error {
+	b, i := r.enqueue(visit)
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-b.done:
+		if b.err != nil {
+			return b.err
+		}
+		if !b.allowed[i] {
+			return actioncable.ErrReject
+		}
+		return ctx.Err()
+	}
+}
+
+func (r *messageRenderer) delivery(ctx context.Context, room int64, event cable.Message, visit chat.Visit) (string, error) {
+	html, err := r.render(room, event)
+	if err != nil {
+		return "", err
+	}
+	if err := r.check(ctx, visit); err != nil {
+		return "", err
+	}
+	return html, nil
+}
+
 func (a *app) messageChannel(ctx context.Context, s chat.Session, visit chat.Visit, room int64) (actioncable.Channel, error) {
 	roster, stop := a.cable.Subscribe(fmt.Sprintf("rooms:%d", s.UserID))
 	sub, err := a.remote.Subscribe(ctx, fmt.Sprintf("messages:%d", room))
@@ -106,17 +173,7 @@ func (a *app) messageChannel(ctx context.Context, s chat.Session, visit chat.Vis
 		return actioncable.Channel{}, err
 	}
 	channel := actioncable.Channel{Close: func() { stop(); sub.Close() }}
-	check := func(ctx context.Context) error {
-		allowed, err := visit.Allowed(ctx, a.db)
-		if err != nil {
-			return err
-		}
-		if !allowed {
-			return actioncable.ErrReject
-		}
-		return nil
-	}
-	if err := check(ctx); err != nil {
+	if err := a.changes.check(ctx, visit); err != nil {
 		return channel, err
 	}
 	messages := func(ctx context.Context, send actioncable.Transmit) error {
@@ -129,11 +186,8 @@ func (a *app) messageChannel(ctx context.Context, s chat.Session, visit chat.Vis
 			if err != nil {
 				return err
 			}
-			html, err := a.changes.render(room, event)
+			html, err := a.changes.delivery(ctx, room, event, visit)
 			if err != nil {
-				return err
-			}
-			if err := check(ctx); err != nil {
 				return err
 			}
 			if err := send(ctx, html); err != nil {
@@ -153,7 +207,7 @@ func (a *app) messageChannel(ctx context.Context, s chat.Session, visit chat.Vis
 				changed = true
 			case <-tick.C:
 			}
-			if err := check(ctx); err != nil {
+			if err := a.changes.check(ctx, visit); err != nil {
 				return err
 			}
 			if !changed {
