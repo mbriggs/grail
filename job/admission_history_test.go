@@ -1,0 +1,115 @@
+package job
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"grail/internal/testdb"
+)
+
+// Compare a dispatch page with the first N eligible rows in due order.
+// Hold capacity locks in a separate transaction and roll back each page
+// so every schedule starts from exactly the same committed backlog.
+func TestAdmissionHistories(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	keys := []Concurrency{{Group: "team", Key: "a"}, {Group: "team", Key: "b"}, {Group: "team", Key: "c"}}
+	backlog := []int{0, 0, 0, 1, 2, 1}
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		for i, k := range backlog {
+			q := Queue[int]("mail")
+			if i == 4 {
+				q = "export"
+			}
+			if err := q.EnqueueWith(ctx, tx, i, Options{At: time.Now().Add(time.Hour), Concurrency: keys[k]}); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
+		return err
+	}))
+	for mask := 0; mask < 1<<len(keys); mask++ {
+		t.Run(fmt.Sprintf("locks_%03b", mask), func(t *testing.T) {
+			holder, err := db.Begin(ctx)
+			check(t, err)
+			defer holder.Rollback(context.Background())
+			for k, key := range keys {
+				if mask&(1<<k) != 0 {
+					tag, err := holder.Exec(ctx, "SELECT FROM grail_jobs.key_limits WHERE digest=$1 FOR UPDATE", key.digest(""))
+					check(t, err)
+					if tag.RowsAffected() != 1 {
+						t.Fatal("missing capacity row")
+					}
+				}
+			}
+			for _, global := range []bool{true, false} {
+				for size := 1; size <= 3; size++ {
+					var want []int
+					for i, k := range backlog {
+						if mask&(1<<k) == 0 && (global || i != 4) && len(want) < size {
+							want = append(want, i)
+						}
+					}
+					tx, err := db.Begin(ctx)
+					check(t, err)
+					var n int
+					if global {
+						n, err = (Dispatcher{BatchSize: size}).DispatchNext(ctx, tx)
+					} else {
+						n, err = Admin("mail").DispatchNext(ctx, tx, size)
+					}
+					check(t, err)
+					rows, err := tx.Query(ctx, "SELECT payload::int FROM grail_jobs.pending WHERE admission_id IS NOT NULL ORDER BY id")
+					check(t, err)
+					got, err := pgx.CollectRows(rows, pgx.RowTo[int])
+					check(t, err)
+					check(t, tx.Rollback(ctx))
+					if n != len(want) || !slices.Equal(want, got) {
+						t.Errorf("global=%v size=%d got %v (%d), want %v", global, size, got, n, want)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestCallbackUsesReleasedSlot(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx := t.Context()
+	key := Concurrency{Group: "shared", Key: "user", DiscardOnConflict: true}
+	for _, kind := range []string{"failure", "finish"} {
+		t.Run(kind, func(t *testing.T) {
+			tx, err := db.Begin(ctx)
+			check(t, err)
+			defer tx.Rollback(context.Background())
+			cb := BatchCallback{Queue: "notify", Concurrency: key}
+			var opts BatchOptions
+			if kind == "failure" {
+				opts.OnFailure = cb
+			} else {
+				opts.OnFinish = cb
+			}
+			id, err := StartBatch(ctx, tx, opts, func(tx pgx.Tx, id BatchID) error {
+				return Queue[int]("task").EnqueueWith(ctx, tx, 1, Options{Batch: id, Concurrency: key})
+			})
+			check(t, err)
+			c, err := takeTx(ctx, tx, "task", 0)
+			check(t, err)
+			check(t, c.apply(ctx, tx, resolution{action: park, cause: errors.New("failed")}))
+			status, err := id.Status(ctx, tx)
+			check(t, err)
+			if status.FinishedAt == nil || status.Failed != 1 {
+				t.Fatal(status)
+			}
+			if _, err := takeTx(ctx, tx, "notify", 0); err != nil {
+				t.Fatal("lost callback", err)
+			}
+		})
+	}
+}

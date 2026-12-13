@@ -513,6 +513,14 @@ Revert sweepers before rolling back below that version. Rolling back
 migration 21 restores the per-key advisory locks. Keep transactions with
 many immediately due keys off older installations.
 
+Install job migration 23 before relying on dispatch under contention.
+It replaces the dispatch functions and changes triggers on pending jobs.
+Schedule the upgrade when the queue can tolerate a table lock. Both
+queue-specific and global dispatch skip locked capacity before counting
+the page. Global dispatch also checks expired owners with blocked waiters.
+A failure callback sharing a concurrency key sees the released slot once
+the failed member has been updated. Downgrading restores the old behavior.
+
 A dispatcher can run independently of handlers. It admits one page across
 **all queues** ordered by scheduled time, priority and job ID, skipping
 locked rows. The default page size is 500. It polls again immediately after

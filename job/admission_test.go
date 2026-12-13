@@ -211,11 +211,11 @@ func TestDispatchSkipsLockedCapacity(t *testing.T) {
 	check(t, err)
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		n, err := q.Admin().DispatchNext(ctx, tx, 2)
-		if err != nil || n != 1 {
+		if err != nil || n != 2 {
 			t.Fatal(n, err)
 		}
 		n, err = (Dispatcher{}).DispatchNext(ctx, tx)
-		if err != nil || n != 1 || advisoryCount(t, ctx, tx) != 0 {
+		if err != nil || n != 0 || advisoryCount(t, ctx, tx) != 0 {
 			t.Fatal(n, err)
 		}
 		return nil
@@ -224,5 +224,36 @@ func TestDispatchSkipsLockedCapacity(t *testing.T) {
 	n, err := (Dispatcher{}).DispatchNext(ctx, db)
 	if err != nil || n != 1 {
 		t.Fatal(n, err)
+	}
+}
+
+func TestDispatchCapacityUpgrade(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx := t.Context()
+	m := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
+	check(t, m.To(ctx, 22))
+	const q Queue[int] = "waiting"
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		return q.EnqueueAllWith(ctx, tx, []int{1, 2}, Options{Concurrency: Concurrency{Key: "one"}})
+	}))
+	_, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET reserved_until=now()-interval '1 second' WHERE slot IS NOT NULL")
+	check(t, err)
+	// Previously only the periodic sweep could transfer an expired slot
+	// when no queue-specific worker was running.
+	for _, tc := range []struct {
+		version migrate.Version
+		owner   int
+	}{{22, 1}, {23, 2}, {22, 1}, {23, 2}} {
+		check(t, m.To(ctx, tc.version))
+		tx, err := db.Begin(ctx)
+		check(t, err)
+		n, err := (Dispatcher{BatchSize: 1}).DispatchNext(ctx, tx)
+		check(t, err)
+		var owner int
+		check(t, tx.QueryRow(ctx, "SELECT payload::int FROM grail_jobs.pending WHERE slot IS NOT NULL").Scan(&owner))
+		check(t, tx.Rollback(ctx))
+		if n != 0 || owner != tc.owner {
+			t.Fatalf("version %d, owner %d, scheduled %d", tc.version, owner, n)
+		}
 	}
 }
