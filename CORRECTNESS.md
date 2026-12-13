@@ -36,6 +36,7 @@ failures the model omits.
 | SQLite compound queries preserve operand scope and pagination | [SQLite execution](arel/sqlite_execution_test.go) checks result rows, recursion, literal patterns, insert conflicts and rejected syntax | Arbitrary nested projections and recursive query shapes |
 | Writes and hooks follow the enclosing transaction outcome | [Transaction histories](record/history_test.go) compare stored rows and ordered callbacks to an ancestry model across all 16 rejection masks for a four-scope tree. PostgreSQL also runs 16 server-error cases. | Lost connections during commit and arbitrary nesting |
 | Forward, rollback and redo select versions in order without changing the input history | [Planner model](migrate/plan_test.go) checks 64 histories of six sparse versions, seven step counts and three operations against a bit set | SQL execution, missing files and target-version semantics |
+| A migration outside a transaction must finish before recording success | [Boundary tests](migrate/boundary_test.go) exercise a dangling PostgreSQL transaction, failed SQLite initialization and a snapshot round trip | Previously committed SQL cannot be undone |
 | Copying a SQLite rebuild preserves referencing rows | [Database regression](migrate/sqlite_test.go) and [header fuzzing](migrate/files_test.go) | Arbitrary migration SQL |
 | A claim sees the latest checkpoint and only the current owner can advance it | [Lease histories](job/claim_history_test.go) cover all 64 sequences of three transitions drawn from checkpoint, automatic retry, manual replay and expiry. A volatile PostgreSQL function inserts zero to three replays between snapshot and claim. A token mismatch must roll back the claim. | Longer histories, network failure at commit and external side effects |
 | A transactional pause commits the page and cursor together | [Pause boundaries](job/pause_test.go) cover eight combinations of cursor wrapping, handler wrapping and a joined failure | External work cannot roll back with the page |
@@ -47,7 +48,7 @@ failures the model omits.
 
 ## Running the checks
 
-Run `bin/verify` from a checkout. It runs 28 required tests across seven
+Run `bin/verify` from a checkout. It runs 29 required tests across seven
 packages with the race detector and shuffled test order. It checks the
 number of passing cases in each generated suite. A skip, a missing test
 or a smaller history set fails the run. When changing a model, review its

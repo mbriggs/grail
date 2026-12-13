@@ -217,10 +217,7 @@ func (r Runner) sqliteRun(ctx context.Context, req request) error {
 			if !maps.Equal(current, expected) {
 				return fmt.Errorf("%w: migration history changed", ErrLocked)
 			}
-			if err := r.sqliteInitialize(ctx, c); err != nil {
-				return err
-			}
-			return step.sqliteApply(ctx, c)
+			return r.sqliteApply(ctx, c, step)
 		})
 		if err != nil {
 			return fmt.Errorf("%s: %s %s: %w", r.SQLitePath, direction, step.file.Path, err)
@@ -237,7 +234,7 @@ func (r Runner) sqliteRun(ctx context.Context, req request) error {
 	return nil
 }
 
-func (step change) sqliteApply(ctx context.Context, c *sql.Conn) error {
+func (r Runner) sqliteApply(ctx context.Context, c *sql.Conn, step change) error {
 	if step.outsideTx {
 		// Exclusive locking mode retains the file lock across this commit.
 		if _, err := c.ExecContext(ctx, "COMMIT"); err != nil {
@@ -251,6 +248,11 @@ func (step change) sqliteApply(ctx context.Context, c *sql.Conn) error {
 		if _, err := c.ExecContext(ctx, "BEGIN EXCLUSIVE"); err != nil {
 			return err
 		}
+	}
+	// Initialize alongside the version write, including after an exclusive
+	// nontransactional operation has successfully returned.
+	if err := r.sqliteInitialize(ctx, c); err != nil {
+		return err
 	}
 	stmt := "INSERT INTO main.schema_migrations(version) VALUES (?)"
 	if step.down {

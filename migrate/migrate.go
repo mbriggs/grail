@@ -323,6 +323,9 @@ func (c change) execute(ctx context.Context, db executor) error {
 		}
 		return errors.New("empty up migration")
 	}
+	if conn, ok := db.(*pgx.Conn); ok && conn.PgConn().TxStatus() != 'I' {
+		return errors.New("migration left a transaction open")
+	}
 	if tx, ok := db.(pgx.Tx); ok && tx.Conn().PgConn().TxStatus() != 'T' {
 		return errors.New("migration ended the runner transaction; inspect schema before retry")
 	}

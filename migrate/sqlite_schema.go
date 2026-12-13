@@ -51,7 +51,7 @@ func (r Runner) sqliteDump(ctx context.Context, path string, onlyInitialized boo
 			if err := rows.Scan(&ddl); err != nil {
 				return err
 			}
-			fmt.Fprintf(&out, "%s;\n", ddl)
+			fmt.Fprintf(&out, "%s\n;\n", ddl)
 		}
 		if err := rows.Err(); err != nil {
 			return err

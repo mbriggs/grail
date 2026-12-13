@@ -135,7 +135,7 @@ ALTER TABLE posts ADD COLUMN published boolean NOT NULL DEFAULT false;
 ALTER TABLE posts DROP COLUMN published;
 ```
 
-The separator is optional. Omitting the down SQL makes rollback fail. PostgreSQL executes each direction as a script, so functions containing semicolons work. Reserve the two Tern directive lines for Grail. Keep transaction control, advisory locks and Grail history tables out of the SQL. Files are trusted code. Review generated SQL before applying it, especially changes to populated tables. Recreating a dropped column cannot recover its values.
+The separator is optional. Omitting the down SQL makes rollback fail. PostgreSQL executes each direction as a script, so functions containing semicolons work. Reserve the separator line for Grail. Put the disable-tx directive before SQL in each direction. Only blank lines and `--` comments can precede it. Keep transaction control, advisory locks and Grail history tables out of the SQL. Files are trusted code. Review generated SQL before applying it, especially changes to populated tables. Recreating a dropped column cannot recover its values.
 
 For a command such as a concurrent index build, use a single statement per direction and opt out separately.
 

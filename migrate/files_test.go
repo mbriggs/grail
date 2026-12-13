@@ -32,29 +32,47 @@ func TestInterleavedPlan(t *testing.T) {
 	}
 }
 
+func TestEmptyMigrationDirection(t *testing.T) {
+	file := Status{Path: "m", source: fstest.MapFS{"m": {Data: []byte(";\r\n" + separator + "\r\n" + disableTx + "\r\n;")}}}
+	if _, err := readScript(file, false); err == nil {
+		t.Fatal("accepted empty up")
+	}
+	if _, err := readScript(file, true); !errors.Is(err, ErrIrreversible) {
+		t.Fatal(err)
+	}
+}
+
 func FuzzReadScript(f *testing.F) {
 	f.Add("SELECT 1", "DROP TABLE x", true)
 	f.Add("SELECT 2", "", false)
+	f.Add(disableTx, "a\r\n"+disableTx, false)
+	f.Add(separator, "", true)
 	f.Fuzz(func(t *testing.T, up, down string, disable bool) {
-		if strings.ContainsAny(up+down, "\r\n") || strings.Contains(up+down, separator) || strings.Contains(up+down, disableTx) {
-			return
-		}
+		// Wrap arbitrary multiline content after the start of SQL. A directive
+		// inside the payload must survive, while a second separator is invalid.
+		up = "SELECT $$\n" + up + "\n$$"
+		down = "SELECT $$\n" + down + "\n$$"
 		body := up + "\r\n" + separator + "\r\n"
 		if disable {
 			body += disableTx + "\r\n"
 		}
 		file := Status{Path: "m", source: fstest.MapFS{"m": {Data: []byte(body + down)}}}
-		for _, reverse := range []bool{false, true} {
-			s, err := readScript(file, reverse)
-			want := strings.TrimSpace(up)
-			if reverse {
-				want = strings.TrimSpace(down)
+		duplicate := false
+		for line := range strings.SplitSeq(up+"\n"+down, "\n") {
+			if strings.TrimSpace(line) == separator {
+				duplicate = true
 			}
-			if strings.Trim(want, "; \t") == "" {
-				if err == nil || reverse && !errors.Is(err, ErrIrreversible) {
-					t.Fatal(err)
+		}
+		for reverse, want := range []string{up, down} {
+			s, err := readScript(file, reverse == 1)
+			if duplicate {
+				if err == nil {
+					t.Fatal("accepted extra separator")
 				}
-			} else if err != nil || s.sql != want || s.outsideTx != (reverse && disable) {
+				continue
+			}
+			want = strings.ReplaceAll(want, "\r\n", "\n")
+			if err != nil || s.sql != want || s.outsideTx != (reverse == 1 && disable) {
 				t.Fatalf("%+v %v", s, err)
 			}
 		}

@@ -107,6 +107,7 @@ func readScript(file Status, down bool) (script, error) {
 	var s script
 	var body strings.Builder
 	below := false
+	header := true
 	for line := range strings.SplitSeq(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n") {
 		if strings.TrimSpace(line) == separator {
 			if below {
@@ -118,7 +119,11 @@ func readScript(file Status, down bool) (script, error) {
 		if below != down {
 			continue
 		}
-		if strings.TrimSpace(line) == disableTx {
+		trimmed := strings.TrimSpace(line)
+		if trimmed != "" && !strings.HasPrefix(trimmed, "--") {
+			header = false
+		}
+		if header && trimmed == disableTx {
 			s.outsideTx = true
 			continue
 		}
