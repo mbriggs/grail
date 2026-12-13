@@ -34,7 +34,7 @@ if [ "$mode" = report ]; then
 fi
 
 required='ResourceRoutes ResourcePaths ResourceHelpers ResourceDeclarations ShutdownDuringCallback RevokedStream BlockedStreamRevocation StreamTerminationPriority ChannelClosePanic UnresponsiveShutdown ProxyLiteralOrigin TerminalDisconnectWins SQLiteKeyBoundaries BinaryTouchCancellation FailedSavepointCleanup SavepointCallbacks CounterHistories EncryptedLog SQLiteExecution SQLiteUnsupported PostgresHistories SQLiteHistories PlanHistories MigrationBoundaries CopiedSQLiteRebuild
-ClaimHistories ExternalClaimReadFailure LeaseHistories JobErrorBoundaries PauseBoundaries
+ClaimHistories ExternalClaimReadFailure LeaseHistories JobErrorBoundaries PauseVisibility PauseBoundaries
 HeartbeatHistories HeartbeatOutage HeartbeatDuringUnwind HeartbeatDelayedStart
 GraceReleasesClaim GraceClassification AdmissionHistories CallbackUsesReleasedSlot
 LeaseHandoff HeartbeatLossDuringStop GraceTransactionalRollback GracePreservesProgressAndReservation
@@ -58,7 +58,7 @@ awk -v required="$pattern" -v repeat="$repeat" '
         cases["ShutdownDuringCallback"]=4; cases["BinaryTouchCancellation"]=2; cases["ResourceRoutes"]=26; cases["ResourceDeclarations"]=6
         cases["EncryptedLog"]=2; cases["CounterHistories"]=16; cases["CacheLifetime"]=2; cases["SQLiteExecution"]=9; cases["PostgresHistories"]=32; cases["SQLiteHistories"]=16
         cases["MigrationBoundaries"]=3; cases["PlanHistories"]=1792; cases["ClaimHistories"]=4
-        cases["LeaseHistories"]=64; cases["PauseBoundaries"]=32
+        cases["LeaseHistories"]=64; cases["PauseVisibility"]=2; cases["PauseBoundaries"]=32
         cases["HeartbeatHistories"]=16; cases["AdmissionHistories"]=48
         cases["CallbackUsesReleasedSlot"]=2; cases["DispatchPlans"]=2
     }

@@ -44,7 +44,7 @@ failures the model omits.
 | A migration outside a transaction must finish before recording success | [Boundary tests](migrate/boundary_test.go) exercise a dangling PostgreSQL transaction, failed SQLite initialization and a snapshot round trip | Previously committed SQL cannot be undone |
 | Copying a SQLite rebuild preserves referencing rows | [Database regression](migrate/sqlite_test.go) and [header fuzzing](migrate/files_test.go) | Arbitrary migration SQL |
 | A claim sees the latest checkpoint and only the current owner can advance it | [Lease histories](job/claim_history_test.go) cover all 64 sequences of three transitions drawn from checkpoint, automatic retry, manual replay and expiry. A volatile PostgreSQL function inserts zero to three replays between snapshot and claim. A token mismatch must roll back the claim. | Longer histories, network failure at commit and external side effects |
-| A transactional pause commits the page and cursor together | [Pause boundaries](job/pause_test.go) cover 32 combinations of cursor and handler wrapping, singleton joins and a joined failure | External work cannot roll back with the page |
+| A transactional pause commits the page and cursor together | [Pause boundaries](job/pause_test.go) cover 32 combinations of cursor and handler wrapping, singleton joins and a joined failure. Both runners check what hooks, delays and parked failures see at the resumption limit. | External work cannot roll back with the page |
 | Only confirmed renewals extend ownership | [Virtual time and shutdown tests](job/heartbeat_test.go) cover all 16 four-beat success and outage combinations followed by token loss, sustained outages, delayed starts, handler unwind and PostgreSQL claim release | Driver cancellation latency, process death and remote side effects |
 | Contended admission allows independent jobs to proceed | [48 lock schedules and same-key callbacks](job/admission_history_test.go), [upgrade and downgrade with pending work](job/admission_test.go) | [Generic plan checks](job/dispatch_plan_test.go) use a fixed backlog. Sustained fairness remains open. |
 | Maintenance respects cache bounds and cancellation | [Virtual-time SQLite maintenance](cache/sqlite_test.go) checks initial and periodic sweeps. [Lifetime tests](cache/lifetime_test.go) verify FIFO age across both stores and far-future PostgreSQL expiration. | Crashes during eviction |
@@ -56,7 +56,7 @@ failures the model omits.
 
 ## Running the checks
 
-Run `bin/verify` from a checkout. It runs 49 required tests across nine
+Run `bin/verify` from a checkout. It runs 50 required tests across nine
 packages with the race detector and shuffled test order. Full mode adds three
 required Campfire checks, including 20 notification transitions, before the
 repository-wide suites. It checks the

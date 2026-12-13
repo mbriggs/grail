@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"grail/internal/testdb"
@@ -103,5 +104,55 @@ func TestJobErrorBoundaries(t *testing.T) {
 	}
 	if isAttemptError(errors.Join(cause, errors.New("additional failure"))) {
 		t.Error("independent error suppressed")
+	}
+}
+
+// A deliberate pause is control flow. It should not look like a failed
+// operation to instrumentation, backoff, or a worker reading parked jobs.
+func TestPauseVisibility(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx := t.Context()
+	for _, mode := range []string{"external", "transactional"} {
+		t.Run(mode, func(t *testing.T) {
+			q := Queue[int](mode)
+			check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 1) }))
+			var hooks, waits int
+			r := Runner[int]{Queue: q, Resume: &ResumePolicy[int]{MaxResumptions: 1, Wait: func(_ int, cause error) time.Duration {
+				waits++
+				if cause != nil {
+					t.Errorf("pause delay saw %v", cause)
+				}
+				return 0
+			}}, AroundPerform: func(ctx context.Context, _ pgx.Tx, _ *int, next Next) error {
+				hooks++
+				err := next(ctx)
+				if err != nil {
+					t.Errorf("hook saw %v", err)
+				}
+				return err
+			}}
+			pause := func(ctx context.Context, _ int64, _ int) error {
+				return RunCursor(ctx, Step{Name: "page"}, 0, func(c *Cursor[int]) error {
+					return fmt.Errorf("wrapped: %w", c.Pause(c.Value()+1))
+				})
+			}
+			run := func() (bool, error) {
+				if mode == "external" {
+					return r.PerformOne(ctx, db, pause)
+				}
+				return r.WorkOneTx(ctx, db, func(ctx context.Context, _ pgx.Tx, id int64, v int) error { return pause(ctx, id, v) })
+			}
+			if worked, err := run(); !worked || err != nil {
+				t.Fatal(worked, err)
+			}
+			if worked, err := run(); !worked || !errors.Is(err, ErrResumeLimit) || errors.Is(err, errYield) {
+				t.Errorf("limit: %t, %v", worked, err)
+			}
+			failures, err := q.Admin().Failures(ctx, db, 0, 10)
+			check(t, err)
+			if len(failures) != 1 || failures[0].LastError != ErrResumeLimit.Error() || hooks != 2 || waits != 1 {
+				t.Fatal(failures, hooks, waits)
+			}
+		})
 	}
 }

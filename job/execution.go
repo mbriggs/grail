@@ -157,7 +157,13 @@ func (r Runner[T]) perform(attempt *attemptResult, tx pgx.Tx, c claim, handle fu
 			inner = context.WithValue(inner, continuationKey{}, steps)
 			defer func() { steps.closed = true }()
 		}
-		return handle(inner, value)
+		err := handle(inner, value)
+		// The continuation retains the pause. Hooks should see successful
+		// page work, while a pause joined with a real failure still fails.
+		if steps != nil && wrappedOnly(err, errYield) && wrappedOnly(steps.stopped, errYield) {
+			return nil
+		}
+		return err
 	}
 	err = r.AroundPerform.run(ctx, tx, &value, run)
 	if steps != nil && err != errHookSkipped {

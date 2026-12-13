@@ -286,8 +286,14 @@ func (p *ResumePolicy[T]) finish(a *attemptResult, c *continuation, tx bool, err
 	if !yield && (errors.Is(err, ErrInvalidStep) || errors.Is(err, ErrInvalidPayload) || errors.Is(err, ErrSerialization)) {
 		return err
 	}
+	if yield {
+		err = nil
+	}
 	execution, _ := Current(a.ctx)
 	if p.MaxResumptions > 0 && execution.Resumptions >= p.MaxResumptions {
+		if err == nil {
+			return ErrResumeLimit
+		}
 		return errors.Join(ErrResumeLimit, err)
 	}
 	delay := 5 * time.Second
@@ -300,9 +306,6 @@ func (p *ResumePolicy[T]) finish(a *attemptResult, c *continuation, tx bool, err
 	raw, encodeErr := marshalPayload(c.progress)
 	if encodeErr != nil {
 		return encodeErr
-	}
-	if yield {
-		err = nil
 	}
 	a.result = resolution{action: reschedule, progress: raw, cause: err, wait: delay, priority: p.Priority, queue: string(p.Queue)}
 	return nil
