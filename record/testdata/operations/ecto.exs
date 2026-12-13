@@ -62,6 +62,27 @@ defmodule Probe do
       end
 
     [[{1, 2}, {2, 3}], [], [{1, 4}]] = nested
+
+    identities =
+      for ids <- [[1, 1], [3]] do
+        attrs =
+          Enum.with_index(ids, 5)
+          |> Enum.map(fn {id, n} -> %{"id" => Integer.to_string(id), "units" => n} end)
+
+        cs = order |> cast(%{"lines" => attrs}, []) |> cast_assoc(:lines)
+
+        {cs.valid?,
+         Enum.map(cs.changes.lines, fn line ->
+           {line.action, line.data.id, get_field(line, :units)}
+         end)}
+      end
+
+    [
+      {true, [{:insert, nil, 6}, {:replace, 2, 3}, {:update, 1, 5}]},
+      {true, [{:insert, nil, 5}, {:replace, 1, 2}, {:replace, 2, 3}]}
+    ] = Enum.map(identities, fn {valid, actions} -> {valid, Enum.sort(actions)} end)
+
+    IO.inspect(identities, label: "Ecto identity actions")
     IO.inspect({casts, nested}, label: "Ecto")
   end
 end

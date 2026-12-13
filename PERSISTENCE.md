@@ -157,6 +157,33 @@ persist parent, children, counters and jobs in one transaction. Treat
 embedded JSON as a value owned by one column with its own codec and nested
 errors. It has no independent child locks or database identities.
 
+The identity probes submit child 1 twice with quantities 5 and 6, then try
+child 3 from a different order in a separate request. Rails saves 6 and
+raises `RecordNotFound` on the second request. Ecto matches child 1 once
+and plans an insert for the second occurrence. It also plans an insert for
+3. In this example the child changeset permits only units, so neither
+insert has a primary key. In both Ecto plans the omitted existing lines
+are marked for replacement. These results depend on that cast and
+replacement policy.
+
+[The private Grail editor](record/nested_history_test.go) treats identity
+as a claim about an existing member. It rejects either submission with an
+indexed error. New lines would need a separate creation path. The operation
+loads the complete membership using an authorized parent ID, checks the
+parent version, validates the requested edits, then conditionally updates
+the parent before writing children in ID order. A no-op checks the version
+without advancing it. Swapping two quantities advances it even though the
+total stays the same.
+
+The test checks durable rows for 16 patches and 9 replacements per engine,
+including the untouched second order. It injects a constraint failure on
+the second write to a child and races two incompatible replacements. Exactly
+one must succeed and its sibling must report `ErrStale`. PostgreSQL uses a
+conditional parent update. SQLite takes the write lock at transaction entry
+in WAL mode. The race leaves scheduling open. Neither test proves safety
+against a writer that bypasses the parent version. The experiment covers
+existing lines only and assumes parent authorization has already succeeded.
+
 Keep [preload and inverse wiring](record/internal/assoc/association.go)
 separate from these policies. An absent slice cannot authorize deletion.
 Through writes need an explicit link policy. Polymorphic references need
@@ -302,7 +329,7 @@ null, invalid, unchanged and changed values. Verify invalid input cannot
 reach SQL, stale edits cannot enqueue and the original remains unchanged.
 Then test Campfire registration against profile and reset permissions,
 including rollback after token consumption and a concurrent duplicate email.
-Use the upstream two-child experiment to drive a Grail graph edit before
+Extend the two-child experiment to explicit creation before
 committing to a nested API. Gate generated handles and query changes on
 compile measurements, real database reads and writes, and negative type
 checks. Retain CRAP alongside these checks. None of these experiments

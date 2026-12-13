@@ -62,10 +62,13 @@ named, authorized operation over a complete set. Never infer destruction
 from an absent or empty slice. Proposed application code follows.
 
 ```go
-err := order.EditLines(ctx, tx, edits, removeIDs)
+err := order.EditLines(ctx, tx, edits, removeIDs, expectedVersion)
 err = order.ReplaceLines(ctx, tx, completeList, expectedVersion)
 ```
 
 These are alternative requests. A single nested builder with an on-replace
 policy is shorter, but hides a destructive decision from callers with only a
-page of children. See the [live comparison](PERSISTENCE.md#nested-edits-need-explicit-deletion-semantics).
+page of children. Require a version for both operations when the form is
+based on a previous read. The [private editor](record/nested_history_test.go)
+rejects unknown or repeated IDs and tests competing replacements on both
+engines. See the [live comparison](PERSISTENCE.md#nested-edits-need-explicit-deletion-semantics).
