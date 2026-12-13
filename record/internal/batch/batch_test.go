@@ -2,6 +2,7 @@ package batch
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"slices"
 	"strings"
@@ -129,10 +130,32 @@ func TestRelationQueryShape(t *testing.T) {
 			t.Fatal(err, reads, visits)
 		}
 	}
-	for _, row := range [][]any{{nil}, {}, {1, 2}} {
+	for _, row := range [][]any{{nil}, {[]byte(nil)}, {sql.NullString{}}, {}, {1, 2}} {
 		err := Relations(t.Context(), q, &s, Options[item]{}, func(arel.Select[item], int) ([][]any, error) { return [][]any{row}, nil }, func(arel.Select[item]) error { t.Fatal("invalid cursor reached callback"); return nil })
 		if err == nil {
 			t.Fatal(row)
+		}
+	}
+}
+
+func TestRetainedBatchKeys(t *testing.T) {
+	q := arel.From[item]("", "items")
+	s := Schema[item]{Keys: []Key{{Primary: true, Columns: []string{"body"}}}, Columns: map[string]func(*item) any{"body": func(i *item) any { return i.Body }}}
+	for _, ranges := range []bool{false, true} {
+		key := []byte{7}
+		read := func(arel.Select[item], int) ([][]any, error) { return [][]any{{key}}, nil }
+		var retained arel.Select[item]
+		err := Relations(t.Context(), q.Limit(1), &s, Options[item]{Size: 1, UseRanges: ranges}, read, func(page arel.Select[item]) error {
+			retained = page
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		key[0] = 9
+		_, args, err := retained.Build()
+		if err != nil || len(args) != 1 || !slices.Equal(args[0].([]byte), []byte{7}) {
+			t.Fatal(ranges, args, err)
 		}
 	}
 }

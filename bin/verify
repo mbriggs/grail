@@ -33,7 +33,7 @@ if [ "$mode" = report ]; then
     exit
 fi
 
-required='ResourceRoutes ResourcePaths ResourceHelpers ResourceDeclarations UnresponsiveShutdown ProxyLiteralOrigin TerminalDisconnectWins SQLiteKeyBoundaries FailedSavepointCleanup SavepointCallbacks CounterHistories EncryptedLog SQLiteExecution SQLiteUnsupported PostgresHistories SQLiteHistories PlanHistories MigrationBoundaries CopiedSQLiteRebuild
+required='ResourceRoutes ResourcePaths ResourceHelpers ResourceDeclarations UnresponsiveShutdown ProxyLiteralOrigin TerminalDisconnectWins SQLiteKeyBoundaries BinaryTouchCancellation FailedSavepointCleanup SavepointCallbacks CounterHistories EncryptedLog SQLiteExecution SQLiteUnsupported PostgresHistories SQLiteHistories PlanHistories MigrationBoundaries CopiedSQLiteRebuild
 ClaimHistories ExternalClaimReadFailure LeaseHistories JobErrorBoundaries PauseBoundaries
 HeartbeatHistories HeartbeatOutage HeartbeatDuringUnwind HeartbeatDelayedStart
 GraceReleasesClaim GraceClassification AdmissionHistories CallbackUsesReleasedSlot
@@ -55,7 +55,7 @@ awk -v required="$pattern" -v repeat="$repeat" '
     /--- SKIP:/ {print; failed=1}
     BEGIN {
         if (required ~ /RoomInvolvement/) cases["RoomInvolvement"]=20
-        cases["ResourceRoutes"]=26; cases["ResourceDeclarations"]=6
+        cases["BinaryTouchCancellation"]=2; cases["ResourceRoutes"]=26; cases["ResourceDeclarations"]=6
         cases["EncryptedLog"]=2; cases["CounterHistories"]=16; cases["CacheLifetime"]=2; cases["SQLiteExecution"]=9; cases["PostgresHistories"]=32; cases["SQLiteHistories"]=16
         cases["MigrationBoundaries"]=3; cases["PlanHistories"]=1792; cases["ClaimHistories"]=4
         cases["LeaseHistories"]=64; cases["PauseBoundaries"]=32

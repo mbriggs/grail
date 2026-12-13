@@ -35,7 +35,7 @@ failures the model omits.
 | --- | --- | --- |
 | A peer that ignores WebSocket close cannot hold up server drain | [Socket checks](actioncable/server_test.go) exercise a non-reading peer, normal close codes and literal origin checks | Application cleanup hooks must still return |
 | SQLite compound queries preserve operand scope and pagination | [SQLite execution](arel/sqlite_execution_test.go) checks result rows, recursion, literal patterns, insert conflicts and rejected syntax | Arbitrary nested projections and recursive query shapes |
-| SQLite rejects closed scopes, failed savepoint cleanup and invalid cursor boundaries | [Savepoint checks](record/sqlite/transaction_test.go) verify the surviving parent row and prevent autocommit writes on nested and outer handles after an SQLite conflict rollback. [Key checks](record/sqlite/key_test.go) cover NULL boundaries and mutable BLOBs. | Custom key types and concurrent handle use |
+| SQLite rejects closed scopes, failed savepoint cleanup and invalid cursor boundaries | [Savepoint checks](record/sqlite/transaction_test.go) verify the surviving parent row and prevent autocommit writes on nested and outer handles after an SQLite conflict rollback. [Key checks](record/sqlite/key_test.go) cover NULL cursors and mutable BLOBs across deferred touches, explicit touches and deletes. | Custom key types and concurrent handle use |
 | Keyed counter deltas preserve deferred optimistic checks | [Counter histories](record/counter_history_test.go) cross stale versions, savepoint rollback and outer abort on both engines. They check the final count, timestamp and version. | Scoped and bulk writes |
 | Oversized encrypted messages leave valid neighbors intact | [Writer tests](cable/encryption_test.go) enqueue three messages and read the two accepted messages in order from both engines. | Storage failures after enqueue |
 | Writes and hooks follow the enclosing transaction outcome | [Transaction histories](record/history_test.go) compare stored rows and ordered callbacks to an ancestry model across all 16 rejection masks for a four-scope tree. PostgreSQL also runs 16 server-error cases. | Lost connections during commit and arbitrary nesting |
@@ -55,7 +55,7 @@ failures the model omits.
 
 ## Running the checks
 
-Run `bin/verify` from a checkout. It runs 43 required tests across nine
+Run `bin/verify` from a checkout. It runs 44 required tests across nine
 packages with the race detector and shuffled test order. Full mode adds three
 required Campfire checks, including 20 notification transitions, before the
 repository-wide suites. It checks the

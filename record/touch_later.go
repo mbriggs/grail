@@ -33,6 +33,11 @@ func (s StoreFor[T, D]) pendingTouch(db D, keys []any) (TransactionCallbacks, tx
 	scope := tx.TransactionCallbacks()
 	key := txhooks.Key{Model: reflect.TypeFor[T](), Schema: s.schema, Table: s.table, Values: keys[:len(s.keys)]}
 	old, _ := txhooks.Lookup(scope, key).(*deferredTouch[T, D])
+	if old != nil {
+		// A savepoint may retain a cancellation until release. Keep the
+		// original snapshot even if the caller reuses a binary key.
+		key.Values = old.keys[:len(s.keys)]
+	}
 	return scope, key, old
 }
 

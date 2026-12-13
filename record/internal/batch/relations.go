@@ -51,14 +51,12 @@ func Relations[T any](ctx context.Context, q arel.Select[T], s *Schema[T], opts 
 			if len(key) != len(parts) {
 				return 0, nil, errors.New("record: incomplete batch key")
 			}
-			for _, v := range key {
-				if v == nil {
-					return 0, nil, errors.New("record: NULL batch key")
-				}
+			if _, err := snapshot(key); err != nil {
+				return 0, nil, err
 			}
 		}
 		last := keys[len(keys)-1]
-		result := target
+		var result arel.Select[T]
 		if opts.UseRanges {
 			// The page includes the lower bound from the prior iteration.
 			scope, err := page.BatchTarget(true)
