@@ -34,12 +34,21 @@ func (tx *Tx) QueryContext(ctx context.Context, query string, args ...any) (*sql
 	return tx.native.QueryContext(ctx, query, args...)
 }
 
-func (tx *Tx) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+// Row exposes the deferred errors and scan semantics of database/sql.Row.
+type Row interface {
+	Err() error
+	Scan(...any) error
+}
+
+type closedRow struct{}
+
+func (closedRow) Err() error        { return sql.ErrTxDone }
+func (closedRow) Scan(...any) error { return sql.ErrTxDone }
+
+// QueryRowContext never submits SQL from a completed scope to its parent.
+func (tx *Tx) QueryRowContext(ctx context.Context, query string, args ...any) Row {
 	if tx.closed {
-		// database/sql exposes deferred query errors only through Scan.
-		canceled, cancel := context.WithCancel(ctx)
-		cancel()
-		return tx.native.QueryRowContext(canceled, query, args...)
+		return closedRow{}
 	}
 	return tx.native.QueryRowContext(ctx, query, args...)
 }

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"grail/arel"
+	"grail/internal/sqlrow"
 )
 
 // Pluck reads only the selected expressions, without loading associations.
@@ -36,7 +37,7 @@ func Pick[R any](ctx context.Context, db DB, p arel.Selection[R]) (R, error) {
 		}
 		return rows[0], nil
 	}
-	err = db.QueryRowContext(ctx, text, args...).Scan(projectionDestinations(p.Destinations(&row))...)
+	err = sqlrow.Scan(ctx, db, text, args, projectionDestinations(p.Destinations(&row))...)
 	if err != nil {
 		var zero R
 		return zero, err

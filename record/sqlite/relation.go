@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"grail/arel"
+	"grail/internal/sqlrow"
 	"grail/record"
 	"grail/record/internal/assoc"
 	"grail/record/internal/batch"
@@ -16,7 +17,6 @@ import (
 
 type DB interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
 type Relation[T any] struct {
@@ -85,7 +85,7 @@ func (q Relation[T]) one(ctx context.Context, db DB, stmt arel.Statement) (T, er
 	if err != nil {
 		return zero, err
 	}
-	if err = db.QueryRowContext(ctx, text, args...).Scan(q.dest(&row)...); err != nil {
+	if err = sqlrow.Scan(ctx, db, text, args, q.dest(&row)...); err != nil {
 		return zero, err
 	}
 	return row, nil
@@ -183,7 +183,7 @@ func (q Relation[T]) Count(ctx context.Context, db DB) (int64, error) {
 		return 0, err
 	}
 	var n int64
-	err = db.QueryRowContext(ctx, text, args...).Scan(&n)
+	err = sqlrow.Scan(ctx, db, text, args, &n)
 	return n, err
 }
 
@@ -193,7 +193,7 @@ func (q Relation[T]) Exists(ctx context.Context, db DB) (bool, error) {
 		return false, err
 	}
 	var ok bool
-	err = db.QueryRowContext(ctx, "SELECT EXISTS ("+text+")", args...).Scan(&ok)
+	err = sqlrow.Scan(ctx, db, "SELECT EXISTS ("+text+")", args, &ok)
 	return ok, err
 }
 

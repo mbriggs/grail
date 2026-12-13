@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"grail/internal/sqlrow"
 )
 
 // SQLite accepts a database/sql connection, transaction or pool.
@@ -15,7 +17,6 @@ type SQLite struct {
 	DB interface {
 		ExecContext(context.Context, string, ...any) (sql.Result, error)
 		QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-		QueryRowContext(context.Context, string, ...any) *sql.Row
 	}
 }
 
@@ -29,9 +30,9 @@ func (p SQLite) Broadcast(ctx context.Context, topic string, payload []byte) (in
 		payload = []byte{}
 	}
 	var position int64
-	err := p.DB.QueryRowContext(ctx, `INSERT INTO grail_cable_messages(topic,position,payload)
+	err := sqlrow.Scan(ctx, p.DB, `INSERT INTO grail_cable_messages(topic,position,payload)
  VALUES(?1,coalesce((SELECT position FROM grail_cable_topics WHERE topic=?1),0)+1,?2)
- RETURNING position`, topic, payload).Scan(&position)
+ RETURNING position`, []any{topic, payload}, &position)
 	return position, err
 }
 
@@ -40,7 +41,7 @@ func (p SQLite) Head(ctx context.Context, topic string) (int64, error) {
 		return 0, err
 	}
 	var pos int64
-	err := p.DB.QueryRowContext(ctx, "SELECT coalesce((SELECT position FROM grail_cable_topics WHERE topic=?),0)", topic).Scan(&pos)
+	err := sqlrow.Scan(ctx, p.DB, "SELECT coalesce((SELECT position FROM grail_cable_topics WHERE topic=?),0)", []any{topic}, &pos)
 	return pos, err
 }
 

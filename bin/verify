@@ -28,7 +28,7 @@ if [ -z "${GRAIL_TEST_URL:-}" ]; then
     export GRAIL_TEST_URL="postgres://grail@/postgres?host=$tmp&sslmode=disable"
 fi
 
-required='SQLiteExecution SQLiteUnsupported PostgresHistories SQLiteHistories PlanHistories MigrationBoundaries CopiedSQLiteRebuild
+required='SQLiteKeyBoundaries SavepointCallbacks SQLiteExecution SQLiteUnsupported PostgresHistories SQLiteHistories PlanHistories MigrationBoundaries CopiedSQLiteRebuild
 ClaimHistories ExternalClaimReadFailure LeaseHistories PauseBoundaries
 HeartbeatHistories HeartbeatOutage HeartbeatDuringUnwind HeartbeatDelayedStart
 GraceReleasesClaim GraceClassification AdmissionHistories CallbackUsesReleasedSlot
@@ -37,7 +37,7 @@ DispatchPlans DispatchCapacityUpgrade CacheLifetime MaintainSQLite SharedFanout 
 pattern=$(printf '%s' "$required" | tr ' \n' '|')
 log="$tmp/tests"
 if ! go test -race -v -shuffle=on -count="$repeat" -run "^Test($pattern)$" \
-    ./arel ./record ./migrate ./job ./cache ./cable ./web >"$log" 2>&1; then
+    ./arel ./record ./record/sqlite ./migrate ./job ./cache ./cable ./web >"$log" 2>&1; then
     grep -Ev "^(=== |[[:space:]]*--- PASS:)" "$log" >&2
     exit 1
 fi

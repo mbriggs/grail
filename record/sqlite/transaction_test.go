@@ -61,8 +61,17 @@ func TestSavepointCallbacks(t *testing.T) {
 		if _, err := closed.ExecContext(ctx, "DELETE FROM items"); !errors.Is(err, sql.ErrTxDone) {
 			t.Fatal(err)
 		}
-		if err := closed.QueryRowContext(ctx, "DELETE FROM items RETURNING id").Scan(&val); err == nil {
-			t.Fatal("closed savepoint wrote through parent")
+		row := closed.QueryRowContext(ctx, "DELETE FROM items RETURNING id")
+		if !errors.Is(row.Err(), sql.ErrTxDone) || !errors.Is(row.Scan(&val), sql.ErrTxDone) {
+			t.Fatal("unexpected closed row error", row.Err())
+		}
+		items := sqlite.From("", "items", []string{"id"}, func(v *int) []any { return []any{v} })
+		if _, err := items.TakePtr(ctx, closed); !errors.Is(err, sql.ErrTxDone) {
+			t.Fatal(err)
+		}
+		must(t, tx.QueryRowContext(ctx, "SELECT id FROM items").Scan(&val))
+		if val != 1 {
+			t.Fatal("parent changed", val)
 		}
 		_, err = sqlite.Savepoint(ctx, tx, func(sp *sqlite.Tx) (int, error) {
 			_, err := sp.ExecContext(ctx, "INSERT INTO items VALUES(3)")

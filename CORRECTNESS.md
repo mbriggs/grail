@@ -34,6 +34,7 @@ failures the model omits.
 | Contract | Executable evidence | Remaining boundary |
 | --- | --- | --- |
 | SQLite compound queries preserve operand scope and pagination | [SQLite execution](arel/sqlite_execution_test.go) checks result rows, recursion, literal patterns, insert conflicts and rejected syntax | Arbitrary nested projections and recursive query shapes |
+| SQLite rejects closed scopes and invalid cursor boundaries | [Savepoint checks](record/sqlite/transaction_test.go) verify the error and surviving parent row. [Key checks](record/sqlite/key_test.go) cover NULL boundaries and mutable BLOBs. | Custom key types and concurrent handle use |
 | Writes and hooks follow the enclosing transaction outcome | [Transaction histories](record/history_test.go) compare stored rows and ordered callbacks to an ancestry model across all 16 rejection masks for a four-scope tree. PostgreSQL also runs 16 server-error cases. | Lost connections during commit and arbitrary nesting |
 | Forward, rollback and redo select versions in order without changing the input history | [Planner model](migrate/plan_test.go) checks 64 histories of six sparse versions, seven step counts and three operations against a bit set | SQL execution, missing files and target-version semantics |
 | A migration outside a transaction must finish before recording success | [Boundary tests](migrate/boundary_test.go) exercise a dangling PostgreSQL transaction, failed SQLite initialization and a snapshot round trip | Previously committed SQL cannot be undone |
@@ -48,7 +49,7 @@ failures the model omits.
 
 ## Running the checks
 
-Run `bin/verify` from a checkout. It runs 30 required tests across seven
+Run `bin/verify` from a checkout. It runs 32 required tests across eight
 packages with the race detector and shuffled test order. It checks the
 number of passing cases in each generated suite. A skip, a missing test
 or a smaller history set fails the run. When changing a model, review its
