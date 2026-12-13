@@ -71,7 +71,7 @@ func Test<%.Controller%>(t *testing.T){
  if match==nil{t.Fatal("missing form token")}
  token=match[1]
  request(base,url.Values{},422)
- if db==nil{return}
+ <%if not .SQLite%>if db==nil{t.Skip("set GRAIL_APP_TEST_URL to run the database requests")}<%end%>
  request(base+"/9223372036854775807",url.Values{"_method":{"PUT"}},404)
  values:=url.Values{
  <%range .Fields%>"<%$.Scope%>[<%.Column%>]":{"<%.Example%>"},

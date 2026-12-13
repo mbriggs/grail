@@ -105,7 +105,11 @@ func TestContinuationSequence(t *testing.T) {
 	if out.String() != want {
 		t.Fatal(out.String())
 	}
-	if root := os.Getenv("GRAIL_RAILS_ROOT"); root != "" {
+	t.Run("Rails", func(t *testing.T) {
+		root := os.Getenv("GRAIL_RAILS_ROOT")
+		if root == "" {
+			t.Skip("set GRAIL_RAILS_ROOT to run the live comparison")
+		}
 		// Append the same notification trace to both runs. Rails reports
 		// interruption before the interrupted step finishes unwinding.
 		for _, e := range *events {
@@ -170,7 +174,7 @@ puts trace`)
 		if err != nil || string(data) != out.String() {
 			t.Fatalf("Rails %s\nGrail %s\n%v", data, out.String(), err)
 		}
-	}
+	})
 }
 
 func TestContinuationShutdown(t *testing.T) {

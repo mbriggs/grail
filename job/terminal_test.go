@@ -84,7 +84,11 @@ func TestRuleHandlers(t *testing.T) {
 	if stats != (Stats{}) {
 		t.Fatal(stats)
 	}
-	if root := os.Getenv("GRAIL_RAILS_ROOT"); root != "" {
+	t.Run("Rails", func(t *testing.T) {
+		root := os.Getenv("GRAIL_RAILS_ROOT")
+		if root == "" {
+			t.Skip("set GRAIL_RAILS_ROOT to run the live comparison")
+		}
 		cmd := exec.CommandContext(ctx, "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activejob/lib"), "-e", `
 require "active_job"
 require "globalid"
@@ -117,7 +121,7 @@ Probe.perform_now(2)
 		if err != nil || string(out) != trace.String() {
 			t.Fatal(string(out), err, trace.String())
 		}
-	}
+	})
 }
 
 func TestRuleHandlerAtomicity(t *testing.T) {

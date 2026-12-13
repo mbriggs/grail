@@ -6,7 +6,7 @@ permissions:
   contents: read
 
 jobs:
-  histories:
+  full:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -15,8 +15,11 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version-file: examples/sqlite/go.mod
+          cache-dependency-path: |
+            go.sum
+            examples/sqlite/go.sum
       - name: Locate PostgreSQL server tools
         run: echo "$(pg_config --bindir)" >> "$GITHUB_PATH"
-      - name: Run required histories with the race detector
-        run: bin/verify
+      - name: Run histories, vet, both race suites and CRAP
+        run: bin/verify full

@@ -8,6 +8,9 @@ if [ "${1:-}" = --report ]; then
     shift
 fi
 if [ "$#" -eq 0 ]; then
+    if [ -z "${GRAIL_TEST_URL:-}" ] && [ -n "$mode" ]; then
+        exec bin/verify full
+    fi
     tmp=$(mktemp -d)
     trap 'rm -f "$tmp/main.out" "$tmp/sqlite.out"; rmdir "$tmp"' EXIT
     go test -race -count=1 -covermode=atomic -coverpkg=./... -coverprofile="$tmp/main.out" ./...

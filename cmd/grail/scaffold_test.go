@@ -94,7 +94,7 @@ func testScaffold(t *testing.T, split bool) {
 	}
 	raw := os.Getenv("GRAIL_TEST_URL")
 	if raw == "" {
-		return
+		t.Skip("set GRAIL_TEST_URL to migrate and exercise the generated application")
 	}
 	admin, err := pgx.Connect(ctx, raw)
 	check(err)
