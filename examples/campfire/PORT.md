@@ -155,6 +155,8 @@ With `GRAIL_TEST_URL` set, run `go test ./examples/campfire/web -run '^$' -bench
 
 Upstream Campfire's `refresh_room_controller.js` submits the last update time and the IDs on screen. `Rooms::RefreshesController` sends changes and flags an incomplete page for the paginator. Grail uses [bounded server-rendered windows](web/assets/messages.js). A reader following live messages gets the latest 40. A reader scrolled back gets a window around the first visible message, with at most 40 neighbors on each side. If that message has disappeared, the permalink falls back to the live tail. The Latest messages link on an automatically anchored page returns to live updates without replacing the composer.
 
+Upstream `refresh_room_controller.js`, `composer_controller.js` and `test/system/reconnecting_test.rb` give disconnected rooms five seconds before disabling the composer. Grail uses one grace period across retries and keeps the draft mounted. Either a confirmed room subscription or a working EventSource restores the composer. If the first visible message disappeared during the outage, refresh tries one more visible neighbor before falling back to the tail.
+
 [The Chrome scenario](testdata/live.mjs) disconnects both transports across more than a page of updates and checks scroll position, edits, deletion, an unsent draft and a subsequent live delivery. [The database test](web/history_test.go) checks equal timestamps and membership filtering. With a local PostgreSQL test URL, run `go test ./examples/campfire/web -run '^$' -bench BenchmarkRoomHistory -benchmem` from the repository root. One visit check makes one query. The latest window uses two queries and the anchored window uses four, including creator loading. These counts exclude navigation, session setup, templates and network fan-out. The reads use separate statements and can observe concurrent changes.
 
 ## Association write permissions
@@ -163,7 +165,7 @@ Upstream Campfire's `refresh_room_controller.js` submits the last update time an
 
 ## Next slices, in dependency order
 
-1. **Live collaboration.** Cover deleted anchors in Chrome and compare offline composer behavior with the upstream reconnecting system tests.
+1. **Live collaboration.** Compare permanent server disconnects and long-hidden tabs with upstream reconnecting and visibility behavior.
 2. **Media and notifications.** Add video posters, voice notes, mentions, boosts, device subscriptions and delivery retries. Keep real outbound delivery disabled in tests.
 3. **Search and integrations.** Compare stemming and mixed-language tokenization on larger histories. Separate link previews, bots and webhooks from ordinary browser requests.
 4. **Imports and operational parity.** Translate Slack and Discord into shared historical writes. Enforce unique origin keys and safe retries across workers. Revisit caching, PWA behavior and deployment only after correctness comparisons.

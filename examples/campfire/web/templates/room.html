@@ -23,6 +23,7 @@
 {{template "timeline" .}}
 </section>
 <div id="typing" role="status" data-user="{{.Viewer.ID}}" data-room="{{.Room.ID}}"></div>
+<div id="offline" role="status" hidden>Offline. Reconnecting…</div>
 <form class="compose" enctype="multipart/form-data" method="post" action="/rooms/{{.Room.ID}}/messages">
 {{template "csrf" .}}
 <img class="avatar" src="/users/me/avatar" alt="{{.Name}}">

@@ -113,6 +113,13 @@ try {
   assert.deepEqual(loads, [])
   // Disconnect both transports while Bea is reading history. The old
   // viewport and the new tail will have no messages in common.
+  // A second client on a network without WebSockets can still send via
+  // HTTP while EventSource supplies live updates.
+  const fallback = await ada.context().newPage()
+  await fallback.addInitScript(() => { delete window.WebSocket })
+  await fallback.goto(base + "/rooms/1")
+  await fallback.waitForFunction(() => typeof offlineTimer === "undefined" && !running)
+  await bea.bringToFront()
   await bea.context().setOffline(true)
   await bea.evaluate(() => {
     window.oldTimeline = document.querySelector("#timeline")
@@ -121,7 +128,18 @@ try {
   await change("PATCH", "/20", "Edited while away")
   await change("DELETE", "/18", "")
   for (let id = 44; id <= 88; id++) await change("POST", "", "Row " + id)
+  await bea.locator("#offline").waitFor()
+  assert.equal(await bea.locator(".compose").evaluate(form => form.inert), true)
+  assert.equal(await bea.locator(".compose").evaluate(form => {
+    let canceled
+    form.addEventListener("submit", event => { canceled = event.defaultPrevented }, {once: true, capture: true})
+    form.requestSubmit()
+    return canceled
+  }), true)
+  assert.equal(await fallback.locator(".compose").evaluate(form => form.inert), false)
+  await fallback.close()
   await bea.context().setOffline(false)
+  await bea.locator("#offline").waitFor({state: "hidden"})
   await bea.waitForFunction(() => window.readyCount > 2 && !running &&
     window.oldTimeline !== document.querySelector("#timeline"))
   const resumed = await bea.evaluate(() => {
@@ -137,6 +155,24 @@ try {
   await bea.waitForFunction(() => !running && window.oldTimeline !== document.querySelector("#timeline"))
   assert.equal(await bea.locator("#message-89").count(), 0)
   assert.ok(Math.abs(current - await bea.locator("#message-20").evaluate(node => node.getBoundingClientRect().top)) < 2)
+  // Removing the first visible card during a disconnect must leave its
+  // neighbor at the same viewport offset, even outside the latest page.
+  const neighbor = await bea.evaluate(() => {
+    const list = document.querySelector("#timeline")
+    const top = list.getBoundingClientRect().top
+    const card = [...list.querySelectorAll("article")].find(node => node.getBoundingClientRect().bottom > top)
+    window.oldTimeline = list
+    return {id: card.id.slice(8), next: card.nextElementSibling.id, y: card.nextElementSibling.getBoundingClientRect().top, count: window.readyCount}
+  })
+  await bea.context().setOffline(true)
+  await bea.evaluate(() => window.roomSocket.close())
+  await change("DELETE", "/" + neighbor.id, "")
+  await bea.context().setOffline(false)
+  await bea.waitForFunction(n => window.readyCount > n.count && !running &&
+    window.oldTimeline !== document.querySelector("#timeline"), neighbor)
+  assert.equal(await bea.locator("#message-" + neighbor.id).count(), 0)
+  assert.ok(Math.abs(neighbor.y - await bea.locator("#" + neighbor.next).evaluate(node => node.getBoundingClientRect().top)) < 2)
+  assert.equal(await bea.locator(".compose").evaluate(form => form.inert), false)
   await bea.getByText("Latest messages", {exact: true}).click()
   await bea.locator("#message-89").waitFor()
   assert.deepEqual(await bea.locator("#timeline article").evaluateAll(rows => rows.map(row => row.id)),

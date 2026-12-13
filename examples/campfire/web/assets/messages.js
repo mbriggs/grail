@@ -1,5 +1,6 @@
 const conversation = document.querySelector("#conversation")
-const room = document.querySelector(".compose").action.replace(/\/messages$/, "")
+const composer = document.querySelector(".compose")
+const room = composer.action.replace(/\/messages$/, "")
 const query = new URLSearchParams(location.search)
 const latest = !document.querySelector(".anchor") && !["before", "after", "q"].some(key => query.get(key))
 const latestNotice = new Map()
@@ -16,11 +17,14 @@ function atTail(timeline) {
 // A reconnect can span more than the entire visible page. Ask the server
 // for the window around the reader instead of applying a stale pixel offset
 // to an unrelated set of messages.
-function readingPosition(timeline) {
+function readingPosition(timeline, skip) {
   if (!latest || jumpToLatest || atTail(timeline)) return
-  const top = timeline.getBoundingClientRect().top
+  const {top, bottom} = timeline.getBoundingClientRect()
   const card = Array.from(timeline.querySelectorAll(":scope > article"))
-    .find(node => node.getBoundingClientRect().bottom > top)
+    .find(node => {
+      const bounds = node.getBoundingClientRect()
+      return node.id !== skip && bounds.bottom > top && bounds.top < bottom
+    })
   if (card) return {id: card.id, offset: card.getBoundingClientRect().top - top}
 }
 
@@ -43,21 +47,30 @@ async function refresh() {
   if (running || document.hidden) return
   running = true
   try {
+    let missing
     while (pending) {
       pending = false
       const started = revision
       const timeline = document.querySelector("#timeline")
-      const anchor = readingPosition(timeline)?.id
+      const anchor = readingPosition(timeline, missing)?.id
       const response = await fetch(anchor ? room + "/@" + anchor.slice(8) : location.href)
       if (response.redirected || response.status === 404) return location.replace("/")
       if (!response.ok) throw Error("Refresh failed")
       const doc = new DOMParser().parseFromString(await response.text(), "text/html")
       // The reader may have scrolled or chosen Latest during the request.
-      const position = readingPosition(timeline)
+      const position = readingPosition(timeline, missing)
       if (position?.id !== anchor) {
         pending = true
         continue
       }
+      // A deleted anchor returns the tail. Try one visible neighbor before
+      // accepting that fallback, even if the entire old page disappeared.
+      if (anchor && !missing && !doc.getElementById(anchor) && readingPosition(timeline, anchor)) {
+        missing = anchor
+        pending = true
+        continue
+      }
+      missing = undefined
       const offset = timeline.scrollTop
       document.querySelector("nav").replaceWith(doc.querySelector("nav"))
       // A sidebar response can race a newer read in a second tab.
@@ -174,15 +187,41 @@ if (latest) timeline.scrollTop = timeline.scrollHeight
 else document.querySelector(".anchor")?.scrollIntoView({block:"center"})
 conversation.addEventListener("scrollend", () => read().catch(() => setTimeout(refresh, 3000)), true)
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh() })
+// Failed reconnect attempts share one grace period. Either transport can
+// restore room updates, even when a proxy permanently blocks WebSockets.
+let offlineTimer
+function disconnected() {
+  if (offlineTimer || composer.inert) return
+  offlineTimer = setTimeout(() => {
+    composer.inert = true
+    document.querySelector("#offline").hidden = false
+  }, 5000)
+}
+
+function connected() {
+  clearTimeout(offlineTimer)
+  offlineTimer = undefined
+  composer.inert = false
+  document.querySelector("#offline").hidden = true
+}
+
+composer.addEventListener("submit", event => {
+  if (composer.inert) event.preventDefault()
+}, {capture: true})
+
 function fallback() {
   const events = new EventSource(room + "/events")
+  events.onopen = connected
   events.onmessage = event => {
     if (event.data === "revoked") {
       events.close()
       location.replace("/")
     } else refresh()
   }
-  events.onerror = () => { if (events.readyState === EventSource.CLOSED) refresh() }
+  events.onerror = () => {
+    disconnected()
+    if (events.readyState === EventSource.CLOSED) refresh()
+  }
   return events
 }
 
@@ -266,6 +305,7 @@ function connectRoom(events, delay = 1000) {
       confirmed.add(identifier)
       if (identifier === updates) {
         events?.close()
+        connected()
         events = null
         delay = 1000
         follow()
@@ -325,6 +365,7 @@ function connectRoom(events, delay = 1000) {
     listeners.abort()
     if (!leaving) {
       events ??= fallback()
+      if (events.readyState !== EventSource.OPEN) disconnected()
       setTimeout(() => connectRoom(events, Math.min(delay * 2, 30000)), delay)
     }
   }
@@ -332,13 +373,15 @@ function connectRoom(events, delay = 1000) {
 
 window.addEventListener("pageshow", event => { if (event.persisted) location.reload() })
 if (conversation.dataset.live !== "true") read()
-else if ("WebSocket" in window) connectRoom()
-else fallback()
+else {
+  disconnected()
+  if ("WebSocket" in window) connectRoom()
+  else fallback()
+}
 
 // A fast broadcast can beat the POST response. patchTimeline deduplicates
 // by message ID, so the sender can use the same fragment on either path.
 if (latest && conversation.dataset.stream) {
-  const composer = document.querySelector(".compose")
   const submit = composer.querySelector('button:not([type="button"])')
   const field = composer.querySelector(".editable")
   const plain = composer.querySelector("textarea")
