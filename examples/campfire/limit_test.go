@@ -1,11 +1,16 @@
 package main
 
 import (
+	"errors"
+	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"grail/cache"
+	"grail/examples/campfire/chat"
+	campfire "grail/examples/campfire/web"
 	"grail/web"
 )
 
@@ -61,5 +66,33 @@ func TestSharedLimits(t *testing.T) {
 	}
 	if ok, err := limit.Allow(ctx, store, "member"); err != nil || !ok {
 		t.Fatal(ok, err)
+	}
+}
+
+func TestInvitationBudget(t *testing.T) {
+	db := database(t)
+	_, path := installed(t, db)
+	b := newBrowser(campfire.Routes(db))
+	expect(t, b.request(path, nil, nil), http.StatusOK, "")
+	fields := signup()
+	fields.Set("user[password]", "")
+	for range 10 {
+		expect(t, b.request(path, fields, nil), http.StatusFound, path)
+	}
+	data := signup()
+	data.Set("user[email_address]", "guest@example.org")
+	expect(t, b.request(path, data, nil), http.StatusTooManyRequests, "")
+	expect(t, b.request(path, nil, nil), http.StatusOK, "")
+	if n, err := chat.Users.Count(t.Context(), db); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+}
+
+func TestOversizedPasswordBeforeLookup(t *testing.T) {
+	// A nil handle makes accidental lookups observable without timing bcrypt.
+	for _, password := range []string{strings.Repeat("x", 73), strings.Repeat("é", 37)} {
+		if _, err := chat.SignIn(t.Context(), nil, "user@example.org", password, chat.Device{}); !errors.Is(err, chat.ErrUnauthorized) {
+			t.Fatal(err)
+		}
 	}
 }

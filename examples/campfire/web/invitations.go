@@ -100,12 +100,26 @@ func (a *app) join(w http.ResponseWriter, r *http.Request, account chat.Account)
 		page{JoinPath: path, Name: account.Name, Email: email, VerificationToken: token, Alert: alerts.Take(w, r)}.render(w, r, "setup", 200)
 		return
 	}
+	d := device(r)
+	// Verified signups already pass through the email challenge limits.
+	if !a.invitations.RequiresEmail(account) {
+		limit := web.RateLimit{Scope: "signup", Max: 10, Within: 3 * time.Minute}
+		allowed, err := limit.Allow(r.Context(), a.counts, d.IP)
+		if err != nil {
+			web.Failure(w, r, err)
+			return
+		}
+		if !allowed {
+			http.Error(w, "Too many requests.", http.StatusTooManyRequests)
+			return
+		}
+	}
 	input, err := registration(r)
 	if err != nil {
 		http.Error(w, "Invalid upload.", 400)
 		return
 	}
-	session, err := a.invitations.Join(r.Context(), account.JoinCode, token, input, device(r))
+	session, err := a.invitations.Join(r.Context(), account.JoinCode, token, input, d)
 	switch {
 	case err == nil:
 		signedIn(w, r, session)

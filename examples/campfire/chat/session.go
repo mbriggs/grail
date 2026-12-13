@@ -38,6 +38,10 @@ func newSession(ctx context.Context, tx pgx.Tx, user User, d Device) (string, er
 }
 
 func SignIn(ctx context.Context, db record.Database, email, password string, d Device) (string, error) {
+	// Reject inputs outside bcrypt's byte limit before account discovery.
+	if len(password) > 72 {
+		return "", ErrUnauthorized
+	}
 	user, err := Users.Where(Users.EmailAddress.Eq(normalize(email)), Users.Status.Eq("active")).First(ctx, db)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Keep the expensive step for unknown addresses too.
@@ -47,7 +51,7 @@ func SignIn(ctx context.Context, db record.Database, email, password string, d D
 	if err != nil {
 		return "", err
 	}
-	if len(password) > 72 || bcrypt.CompareHashAndPassword([]byte(user.PasswordDigest), []byte(password)) != nil {
+	if bcrypt.CompareHashAndPassword([]byte(user.PasswordDigest), []byte(password)) != nil {
 		return "", ErrUnauthorized
 	}
 	return startSession(ctx, db, user, d)

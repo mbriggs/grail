@@ -17,6 +17,8 @@ Open [Campfire](http://127.0.0.1:3001/). The first completed setup creates the o
 
 Run `go run . worker` in a second terminal to deliver per-user unread notices. The page also reloads authoritative state on browser refresh and room invalidations. Without a worker, queued notices accumulate.
 
+When email verification is disabled, invitation signup allows ten submissions per client IP every three minutes. This budget is separate from sign-in and email verification.
+
 The development server generates a new stream signing key on each start. Set `CAMPFIRE_STREAM_KEY` to the same dedicated secret on every server to keep stream names valid across restarts and replicas. Use a randomly generated value of at least 32 bytes. The environment value is used verbatim.
 
 To rotate keys across replicas, first deploy the new secret as `CAMPFIRE_FALLBACK_STREAM_KEY` everywhere. Swap the two values to switch signing to the new secret. Both phases accept subscriptions from pages rendered with either key. Remove the fallback when older pages can be required to reload. Stream tokens have no time-based expiry. Retirement affects new subscriptions, including reconnects. Session and membership checks still run independently. A fallback requires a distinct current key. Both use Turbo’s JSON and SHA256 settings. See the [WebSocket rotation test](notices_test.go).
