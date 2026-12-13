@@ -23,7 +23,7 @@ func aggregate[T, V any](name string, arg node) Expr[T, V] {
 	if arg == nil {
 		return Expr[T, V]{}
 	}
-	return Expr[T, V]{func(c *compiler, s string) {
+	return Expr[T, V]{write: func(c *compiler, s string) {
 		c.WriteString(name)
 		c.WriteByte('(')
 		arg(c, s)
@@ -31,7 +31,7 @@ func aggregate[T, V any](name string, arg node) Expr[T, V] {
 	}}
 }
 func Count[T any]() Expr[T, int64] {
-	return Expr[T, int64]{func(c *compiler, _ string) { c.WriteString("COUNT(*)") }}
+	return Expr[T, int64]{write: func(c *compiler, _ string) { c.WriteString("COUNT(*)") }}
 }
 func (e Expr[T, V]) Count() Expr[T, int64] { return aggregate[T, int64]("COUNT", e.write) }
 
@@ -42,8 +42,8 @@ func distinctArg(n node) node {
 func (e Expr[T, V]) CountDistinct() Expr[T, int64] {
 	return aggregate[T, int64]("COUNT", distinctArg(e.write))
 }
-func (e Expr[T, V]) Min() Expr[T, V]                   { return aggregate[T, V]("MIN", e.write) }
-func (e Expr[T, V]) Max() Expr[T, V]                   { return aggregate[T, V]("MAX", e.write) }
+func (e Expr[T, V]) Min() Expr[T, V]                   { return e.inherit(aggregate[T, V]("MIN", e.write)) }
+func (e Expr[T, V]) Max() Expr[T, V]                   { return e.inherit(aggregate[T, V]("MAX", e.write)) }
 func (col Column[T, V]) Count() Expr[T, int64]         { return col.Expr().Count() }
 func (col Column[T, V]) CountDistinct() Expr[T, int64] { return col.Expr().CountDistinct() }
 func (col Ordered[T, V]) Min() Expr[T, V]              { return col.Expr().Min() }
@@ -57,7 +57,7 @@ func (n Number[T, V, S, A]) AvgDistinct() Expr[T, A] {
 	return aggregate[T, A]("AVG", distinctArg(n.Expr().write))
 }
 func (e Expr[T, V]) Filter(p Predicate[T]) Expr[T, V] {
-	return Expr[T, V]{func(c *compiler, s string) {
+	return Expr[T, V]{literal: e.literal, write: func(c *compiler, s string) {
 		e.write(c, s)
 		c.WriteString(" FILTER (WHERE ")
 		p.write(c, s)
@@ -86,7 +86,7 @@ func (w Window[T]) Entire() Window[T] {
 	return w
 }
 func (e Expr[T, V]) Over(w Window[T]) Expr[T, V] {
-	return Expr[T, V]{func(c *compiler, s string) {
+	return Expr[T, V]{literal: e.literal, write: func(c *compiler, s string) {
 		e.write(c, s)
 		c.WriteString(" OVER (")
 		sep := ""
@@ -140,5 +140,5 @@ func GroupingSets[T any](terms ...Term[T]) Term[T] { return groupTerms("GROUPING
 
 // SetCount leaves assignment conversion and overflow checks to the database.
 func (n Number[T, V, S, A]) SetCount(count Expr[T, int64]) Assignment[T] {
-	return n.SetExpr(Expr[T, V]{count.write})
+	return n.SetExpr(Expr[T, V]{write: count.write})
 }

@@ -153,7 +153,7 @@ func (q Select[T]) MatchKeysFor(d Dialect, source string, columns []string, keys
 
 // KeyValue binds one component of a referenced key in its original SQL type.
 func KeyValue[T any](arg Argument) Expr[T, any] {
-	return Expr[T, any]{func(c *compiler, _ string) { arg.appendSQL(c) }}
+	return Expr[T, any]{write: func(c *compiler, _ string) { arg.appendSQL(c) }}
 }
 
 // InTuples compares every key as a unit. Each position is a separate
@@ -214,7 +214,7 @@ func InTuples[T any](columns []Expr[T, any], keys [][]any) Predicate[T] {
 // correlation belongs inside the scoped query so DISTINCT applies per owner.
 func AssociationCount[T, R any](q Select[R], source string, parent, foreign []string) Expr[T, int64] {
 	parent, foreign = slices.Clone(parent), slices.Clone(foreign)
-	return Expr[T, int64]{func(c *compiler, outer string) {
+	return Expr[T, int64]{write: func(c *compiler, outer string) {
 		if len(parent) == 0 || len(parent) != len(foreign) || outer == "" || outer == source {
 			c.err = fmt.Errorf("arel: expected a reverse association with complete parent keys")
 			return

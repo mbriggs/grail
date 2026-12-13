@@ -406,7 +406,7 @@ This changes SQLite bindings for applications that previously relied on driver f
 
 Regenerate SQLite models to use `arel.SQLiteDate` for declared `DATE` columns. The model field remains `time.Time`. A direct column assignment or comparison such as `Visits.CreatedOn.Eq(at)` uses the calendar day in the supplied location. At 00:30 on January 1 in UTC+9, the date is January 1 and the UTC timestamp falls on December 31. Generated keyed writes and finds, touches and `arel.Values(Visits.CreatedOn, at)` use the same calendar convention.
 
-General expressions such as `Visits.CreatedOn.Expr()` lose the column’s storage convention. Use direct column predicates for dates. In raw SQL bind `at.Format(time.DateOnly)` explicitly.
+`Visits.CreatedOn.Expr()`, qualified references and date-preserving operations such as `Min`, `Max`, `Lag`, `Lead` and `Coalesce` keep the date binding for comparison literals. Use `arel.CalendarDate(expr)` to explicitly extract a day in SQL. Arbitrary SQL functions and standalone binds have no inferred date type. In raw SQL bind `at.Format(time.DateOnly)` explicitly.
 
 ## Touching timestamps
 

@@ -5,7 +5,10 @@ package arel
 type Column[T, V any] string
 
 // Field accepts columns and specialized columns with the same row and value types.
-type Field[T, V any] interface{ column() Column[T, V] }
+type Field[T, V any] interface {
+	column() Column[T, V]
+	Expr() Expr[T, V]
+}
 
 func (c Column[T, V]) column() Column[T, V] { return c }
 
@@ -79,7 +82,7 @@ func (e Expr[T, V]) NotIn(values ...V) Predicate[T]     { return e.membership(tr
 func (col Expr[T, V]) membership(negated bool, values []V) Predicate[T] {
 	params := make([]node, len(values))
 	for i, v := range values {
-		params[i] = value(v)
+		params[i] = col.param(v)
 	}
 	return col.inParams(negated, params)
 }
@@ -130,7 +133,7 @@ func (col Ordered[T, V]) Between(low, high V) Predicate[T] {
 	return col.Expr().Between(low, high)
 }
 func (col Expr[T, V]) Between(low, high V) Predicate[T] {
-	a, b := value(low), value(high)
+	a, b := col.param(low), col.param(high)
 	return col.compare(" BETWEEN ", func(c *compiler, s string) { a(c, s); c.WriteString(" AND "); b(c, s) })
 }
 

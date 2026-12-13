@@ -119,7 +119,7 @@ func calculation[T, V any](q Select[T], expr Expr[T, V], zero bool) Projection[V
 		expr = Scalar[T](expr.SelectFrom(q))
 	}
 	if zero {
-		expr = expr.Coalesce(Expr[T, V]{func(c *compiler, _ string) { c.WriteByte('0') }})
+		expr = expr.Coalesce(Expr[T, V]{write: func(c *compiler, _ string) { c.WriteByte('0') }})
 	}
 	if !wrap {
 		return expr.SelectFrom(q)

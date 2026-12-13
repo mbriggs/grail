@@ -13,7 +13,7 @@ func (j JSONB[T, V]) HasAny(keys ...string) Predicate[T] { return j.compare(" ?|
 func (j JSONB[T, V]) HasAll(keys ...string) Predicate[T] { return j.compare(" ?& ", value(keys)) }
 func (j JSONB[T, V]) Path(keys ...string) Expr[T, V]     { return j.Expr().binary(" #> ", value(keys)) }
 func (j JSONB[T, V]) TextAt(keys ...string) Expr[T, string] {
-	return Expr[T, string]{j.Expr().binary(" #>> ", value(keys)).write}
+	return Expr[T, string]{write: j.Expr().binary(" #>> ", value(keys)).write}
 }
 
 // Range keeps the element type separate from the range itself.
@@ -78,5 +78,5 @@ func (t TSVector[T, V]) match(function, config, query string) Predicate[T] {
 }
 
 func CurrentTimestamp[T, V any]() Expr[T, V] {
-	return Expr[T, V]{func(c *compiler, _ string) { c.WriteString("CURRENT_TIMESTAMP") }}
+	return Expr[T, V]{write: func(c *compiler, _ string) { c.WriteString("CURRENT_TIMESTAMP") }}
 }

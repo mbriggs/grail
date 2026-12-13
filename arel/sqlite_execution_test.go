@@ -182,15 +182,58 @@ func TestSQLiteCalendarDate(t *testing.T) {
 		}
 		match := q.Where(d.Eq(at), d.Ne(prev), d.Gt(prev), d.Gte(at), d.Lt(next), d.Lte(at), d.Between(at, at), d.In(prev, at), d.NotIn(prev, next), d.IsDistinctFrom(next), d.IsNotDistinctFrom(at))
 		order := q.InOrderOf(arel.Values(d, next).ThenGroup(at).Then(prev))
-		for i, query := range []arel.Select[post]{match, order} {
-			stmt, args, err := query.BuildFor(arel.SQLite)
+		e := d.Expr()
+		expr := q.Where(e.Eq(at), e.Ne(prev), e.Gt(prev), e.Gte(at), e.Lt(next), e.Lte(at), e.Between(at, at), e.In(prev, at), e.NotIn(prev, next), e.IsDistinctFrom(next), e.IsNotDistinctFrom(at))
+		qualified := q.Where(arel.Ref[post]("days", d).Eq(at), arel.CalendarDate(e).Eq(at), d.Coalesce(d).Eq(at))
+		grouped := q.GroupBy(id).Having(d.Min().Eq(at), d.Max().Filter(id.Ne(0)).Eq(at))
+		checkDateWindow(t, db, q, id, d, at)
+		for _, tc := range []struct {
+			query arel.Select[post]
+			want  string
+		}{
+			{match, "2"}, {expr, "2"}, {qualified, "2"}, {grouped, "2"}, {order, "3,2,1"}, {q.InOrderOf(arel.Values(e, prev, at, next)), "1,2,3"},
+		} {
+			stmt, args, err := tc.query.BuildFor(arel.SQLite)
 			if err != nil {
 				t.Fatal(err)
 			}
 			var got string
-			if err := db.QueryRow("SELECT group_concat(id) FROM ("+stmt+")", args...).Scan(&got); err != nil || got != []string{"2", "3,2,1"}[i] {
+			if err := db.QueryRow("SELECT group_concat(id) FROM ("+stmt+")", args...).Scan(&got); err != nil || got != tc.want {
 				t.Fatal(at, stmt, args, got, err)
 			}
+		}
+	}
+}
+
+func checkDateWindow(t *testing.T, db *sql.DB, q arel.Select[post], id arel.Column[post, int], d arel.SQLiteDate[post], at time.Time) {
+	t.Helper()
+	w := arel.Window[post]{}.Order(id.Asc())
+	query := q.Project(id, d.Lag().Over(w).Eq(at).As("after_day"), d.Lead().Over(w).Eq(at).As("before_day"))
+	stmt, args, err := query.BuildFor(arel.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var before, after int
+	if err := db.QueryRow("SELECT max(id) FILTER (WHERE before_day), min(id) FILTER (WHERE after_day) FROM ("+stmt+")", args...).Scan(&before, &after); err != nil || before != 1 || after != 3 {
+		t.Fatal(before, after, err)
+	}
+}
+
+func TestCalendarDateDialect(t *testing.T) {
+	at := time.Date(2025, 1, 1, 0, 30, 0, 0, time.FixedZone("east", 9*3600))
+	instant := arel.Column[post, time.Time]("created_at")
+	p := arel.CalendarDate(instant.Expr()).Eq(at)
+	q := arel.From[post]("", "posts").Where(p, p, instant.Eq(at))
+	for _, tc := range []struct {
+		dialect    arel.Dialect
+		day, stamp any
+	}{
+		{arel.PostgreSQL, at, at},
+		{arel.SQLite, "2025-01-01", "2024-12-31 15:30:00"},
+	} {
+		stmt, args, err := q.BuildFor(tc.dialect)
+		if err != nil || !slices.Equal(args, []any{tc.day, tc.stamp}) {
+			t.Fatal(stmt, args, err)
 		}
 	}
 }

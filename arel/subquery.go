@@ -77,7 +77,7 @@ func Exists[T, R any](src Source[R]) Predicate[T] {
 }
 func NotExists[T, R any](src Source[R]) Predicate[T] { return Exists[T](src).Not() }
 func Scalar[T, V any](p Projection[V]) Expr[T, V] {
-	return Expr[T, V]{func(c *compiler, _ string) { c.WriteByte('('); p.write(c); c.WriteByte(')') }}
+	return Expr[T, V]{write: func(c *compiler, _ string) { c.WriteByte('('); p.write(c); c.WriteByte(')') }}
 }
 func (col Column[T, V]) NotInQuery(p Projection[V]) Predicate[T] { return col.InQuery(p).Not() }
 

@@ -14,7 +14,7 @@ func EscapeLike(value string) string { return likeEscapes.Replace(value) }
 
 // ClockTimestamp reads wall time, including inside long-running transactions.
 func ClockTimestamp[T any]() Expr[T, time.Time] {
-	return Expr[T, time.Time]{func(c *compiler, _ string) {
+	return Expr[T, time.Time]{write: func(c *compiler, _ string) {
 		c.postgresOnly("clock_timestamp()")
 		c.WriteString("clock_timestamp()")
 	}}
@@ -115,7 +115,7 @@ func (q Select[T]) BatchEndpoint(size int) (Select[T], bool) {
 
 // StatementTimestamp is stable across every row and column of a single write.
 func StatementTimestamp[T any]() Expr[T, time.Time] {
-	return Expr[T, time.Time]{func(c *compiler, _ string) {
+	return Expr[T, time.Time]{write: func(c *compiler, _ string) {
 		if c.dialect == SQLite {
 			c.WriteString("CURRENT_TIMESTAMP")
 		} else {
@@ -126,7 +126,7 @@ func StatementTimestamp[T any]() Expr[T, time.Time] {
 
 // CalendarDate projects a clock expression to a native calendar date.
 func CalendarDate[T any](v Expr[T, time.Time]) Expr[T, time.Time] {
-	return Expr[T, time.Time]{func(c *compiler, s string) {
+	return Expr[T, time.Time]{literal: dateLiteral, write: func(c *compiler, s string) {
 		if c.dialect == SQLite {
 			c.WriteString("date(")
 			v.write(c, s)
@@ -141,5 +141,5 @@ func CalendarDate[T any](v Expr[T, time.Time]) Expr[T, time.Time] {
 
 // TimestampValue leaves the destination column to determine the SQL type.
 func TimestampValue[T any](at time.Time) Expr[T, time.Time] {
-	return Expr[T, time.Time]{func(c *compiler, _ string) { c.bind(at) }}
+	return Expr[T, time.Time]{write: func(c *compiler, _ string) { c.bind(at) }}
 }

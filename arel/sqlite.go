@@ -90,7 +90,7 @@ func References[T any](table string, keys, foreign []string, args []Argument) Pr
 
 // SQLiteCollate applies a named SQLite collation to both ordering and comparison.
 func SQLiteCollate[T, V any](expr Expr[T, V], name string) Expr[T, V] {
-	return Expr[T, V]{func(c *compiler, s string) {
+	return Expr[T, V]{write: func(c *compiler, s string) {
 		c.sqliteOnly("SQLite COLLATE")
 		c.WriteByte('(')
 		expr.write(c, s)

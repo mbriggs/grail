@@ -20,7 +20,24 @@ type Value[T, V any] interface {
 	Expr() Expr[T, V]
 }
 
-type Expr[T, V any] struct{ write node }
+type Expr[T, V any] struct {
+	write node
+	// A DATE and a timestamp can have the same Go type but different
+	// literal encodings. Only operations preserving the result type inherit it.
+	literal func(V) node
+}
+
+func (e Expr[T, V]) param(v V) node {
+	if e.literal != nil {
+		return e.literal(v)
+	}
+	return value(v)
+}
+
+func (e Expr[T, V]) inherit(result Expr[T, V]) Expr[T, V] {
+	result.literal = e.literal
+	return result
+}
 
 func (e Expr[T, V]) term(*T) node     { return e.write }
 func (e Expr[T, V]) Expr() Expr[T, V] { return e }
@@ -29,14 +46,14 @@ func (col Column[T, V]) term(*T) node { return col.Expr().write }
 
 //go:noinline
 func (col Column[T, V]) Expr() Expr[T, V] {
-	return Expr[T, V]{func(c *compiler, s string) { c.qualified(s, string(col)) }}
+	return Expr[T, V]{write: func(c *compiler, s string) { c.qualified(s, string(col)) }}
 }
 
 // Ref makes an explicitly qualified reference in another row scope, for
 // example a joined column or the outer column of a correlated subquery.
 func Ref[T, R, V any](alias string, f Field[R, V]) Expr[T, V] {
 	name := string(f.column())
-	return Expr[T, V]{func(c *compiler, _ string) { c.qualified(alias, name) }}
+	return Expr[T, V]{literal: f.Expr().literal, write: func(c *compiler, _ string) { c.qualified(alias, name) }}
 }
 
 // Bind adds a typed parameter for use outside column comparisons. CASE and
@@ -64,9 +81,9 @@ func Bind[T, V any](v V) Expr[T, V] {
 	case []byte:
 		cast = "::bytea"
 	default:
-		return Expr[T, V]{param}
+		return Expr[T, V]{write: param}
 	}
-	return Expr[T, V]{func(c *compiler, s string) {
+	return Expr[T, V]{write: func(c *compiler, s string) {
 		param(c, s)
 		if c.dialect == PostgreSQL {
 			c.WriteString(cast)
@@ -77,7 +94,7 @@ func Bind[T, V any](v V) Expr[T, V] {
 // BindAs gives values such as UUIDs, enums and numeric an explicit type.
 func BindAs[T, V any](schema, typ string, v V) Expr[T, V] {
 	param := value(v)
-	return Expr[T, V]{func(c *compiler, s string) {
+	return Expr[T, V]{write: func(c *compiler, s string) {
 		c.postgresOnly("BindAs")
 		param(c, s)
 		c.WriteString("::")
@@ -96,7 +113,7 @@ func Raw[T, V any](parts []string, args ...any) Expr[T, V] {
 	for i, v := range args {
 		params[i] = value(v)
 	}
-	return Expr[T, V]{func(c *compiler, _ string) {
+	return Expr[T, V]{write: func(c *compiler, _ string) {
 		c.WriteByte('(')
 		c.WriteString(parts[0])
 		for i, param := range params {
@@ -127,7 +144,7 @@ func (c *compiler) list(s string, items []node, sep string) {
 func Call[T, V any](name string, args ...Term[T]) Expr[T, V] { return CallIn[T, V]("", name, args...) }
 func CallIn[T, V any](schema, name string, args ...Term[T]) Expr[T, V] {
 	items := nodes(args)
-	return Expr[T, V]{func(c *compiler, s string) {
+	return Expr[T, V]{write: func(c *compiler, s string) {
 		c.qualified(schema, name)
 		c.WriteByte('(')
 		c.list(s, items, ", ")
@@ -137,37 +154,41 @@ func CallIn[T, V any](schema, name string, args ...Term[T]) Expr[T, V] {
 
 //go:noinline
 func (e Expr[T, V]) As(name string) Term[T] {
-	return Expr[T, V]{func(c *compiler, s string) { e.write(c, s); c.WriteString(" AS "); c.ident(name) }}
+	return Expr[T, V]{write: func(c *compiler, s string) { e.write(c, s); c.WriteString(" AS "); c.ident(name) }}
 }
 func (col Column[T, V]) As(name string) Term[T] { return col.Expr().As(name) }
-func (p Predicate[T]) As(name string) Term[T]   { return Expr[T, bool]{p.write}.As(name) }
+func (p Predicate[T]) As(name string) Term[T]   { return Expr[T, bool]{write: p.write}.As(name) }
 func (e Expr[T, V]) Asc() Order[T]              { return Order[T]{write: e.write, dir: " ASC"} }
 func (e Expr[T, V]) Desc() Order[T]             { return Order[T]{write: e.write, dir: " DESC"} }
 func (o Order[T]) NullsFirst() Order[T]         { o.nulls = " NULLS FIRST"; return o }
 func (o Order[T]) NullsLast() Order[T]          { o.nulls = " NULLS LAST"; return o }
 
-//go:noinline
 func (e Expr[T, V]) compare(op string, rhs node) Predicate[T] {
-	return Predicate[T]{write: func(c *compiler, s string) {
+	return Predicate[T]{write: comparison(e.write, op, rhs)}
+}
+
+//go:noinline
+func comparison(left node, op string, rhs node) node {
+	return func(c *compiler, s string) {
 		switch op {
 		case " GLOB ":
 			c.sqliteOnly("GLOB")
 		case " ILIKE ", " ~ ", " ~* ", " @> ", " <@ ", " && ", " -|- ", " ? ", " ?| ", " ?& ", " @@ ":
 			c.postgresOnly(strings.TrimSpace(op))
 		}
-		e.write(c, s)
+		left(c, s)
 		c.WriteString(op)
 		if rhs != nil {
 			rhs(c, s)
 		}
-	}}
+	}
 }
-func (e Expr[T, V]) Eq(v V) Predicate[T]                { return e.compare(" = ", value(v)) }
-func (e Expr[T, V]) Ne(v V) Predicate[T]                { return e.compare(" <> ", value(v)) }
-func (e Expr[T, V]) Gt(v V) Predicate[T]                { return e.compare(" > ", value(v)) }
-func (e Expr[T, V]) Gte(v V) Predicate[T]               { return e.compare(" >= ", value(v)) }
-func (e Expr[T, V]) Lt(v V) Predicate[T]                { return e.compare(" < ", value(v)) }
-func (e Expr[T, V]) Lte(v V) Predicate[T]               { return e.compare(" <= ", value(v)) }
+func (e Expr[T, V]) Eq(v V) Predicate[T]                { return e.compare(" = ", e.param(v)) }
+func (e Expr[T, V]) Ne(v V) Predicate[T]                { return e.compare(" <> ", e.param(v)) }
+func (e Expr[T, V]) Gt(v V) Predicate[T]                { return e.compare(" > ", e.param(v)) }
+func (e Expr[T, V]) Gte(v V) Predicate[T]               { return e.compare(" >= ", e.param(v)) }
+func (e Expr[T, V]) Lt(v V) Predicate[T]                { return e.compare(" < ", e.param(v)) }
+func (e Expr[T, V]) Lte(v V) Predicate[T]               { return e.compare(" <= ", e.param(v)) }
 func (e Expr[T, V]) EqExpr(v Value[T, V]) Predicate[T]  { return e.compare(" = ", v.Expr().write) }
 func (e Expr[T, V]) NeExpr(v Value[T, V]) Predicate[T]  { return e.compare(" <> ", v.Expr().write) }
 func (e Expr[T, V]) GtExpr(v Value[T, V]) Predicate[T]  { return e.compare(" > ", v.Expr().write) }
@@ -183,18 +204,22 @@ func (col Column[T, V]) IsNotDistinctFrom(v V) Predicate[T] {
 	return col.compare(" IS NOT DISTINCT FROM ", value(v))
 }
 
-//go:noinline
 func (e Expr[T, V]) binary(op string, v node) Expr[T, V] {
-	return Expr[T, V]{func(c *compiler, s string) {
+	return Expr[T, V]{write: binaryExpression(e.write, op, v)}
+}
+
+//go:noinline
+func binaryExpression(left node, op string, v node) node {
+	return func(c *compiler, s string) {
 		if op == " #> " || op == " #>> " {
 			c.postgresOnly("JSONB path")
 		}
 		c.WriteByte('(')
-		e.write(c, s)
+		left(c, s)
 		c.WriteString(op)
 		v(c, s)
 		c.WriteByte(')')
-	}}
+	}
 }
 func (e Expr[T, V]) Add(v V) Expr[T, V]               { return e.binary(" + ", value(v)) }
 func (e Expr[T, V]) Sub(v V) Expr[T, V]               { return e.binary(" - ", value(v)) }
@@ -207,7 +232,7 @@ func (e Expr[T, V]) DivExpr(v Value[T, V]) Expr[T, V] { return e.binary(" / ", v
 
 //go:noinline
 func (e Expr[T, V]) Coalesce(v Value[T, V]) Expr[T, V] {
-	return Expr[T, V]{func(c *compiler, s string) {
+	return Expr[T, V]{literal: e.literal, write: func(c *compiler, s string) {
 		c.WriteString("COALESCE(")
 		e.write(c, s)
 		c.WriteString(", ")
@@ -253,7 +278,7 @@ func (b Cases[T, V]) finish(other node) Expr[T, V] {
 	if len(b.branches) == 0 {
 		panic("arel.Case: at least one WHEN is required")
 	}
-	return Expr[T, V]{func(c *compiler, s string) {
+	return Expr[T, V]{write: func(c *compiler, s string) {
 		c.WriteString("CASE")
 		c.list(s, b.branches, "")
 		if other != nil {
@@ -277,10 +302,10 @@ func (e Expr[T, V]) IsNotDistinctFromExpr(v Value[T, V]) Predicate[T] {
 	return e.compare(" IS NOT DISTINCT FROM ", v.Expr().write)
 }
 func (e Expr[T, V]) IsDistinctFrom(v V) Predicate[T] {
-	return e.compare(" IS DISTINCT FROM ", value(v))
+	return e.compare(" IS DISTINCT FROM ", e.param(v))
 }
 func (e Expr[T, V]) IsNotDistinctFrom(v V) Predicate[T] {
-	return e.compare(" IS NOT DISTINCT FROM ", value(v))
+	return e.compare(" IS NOT DISTINCT FROM ", e.param(v))
 }
-func (e Expr[T, V]) Lag() Expr[T, V]  { return Call[T, V]("lag", e) }
-func (e Expr[T, V]) Lead() Expr[T, V] { return Call[T, V]("lead", e) }
+func (e Expr[T, V]) Lag() Expr[T, V]  { return e.inherit(Call[T, V]("lag", e)) }
+func (e Expr[T, V]) Lead() Expr[T, V] { return e.inherit(Call[T, V]("lead", e)) }
