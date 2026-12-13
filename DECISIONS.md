@@ -57,6 +57,39 @@ uses an application-defined method for the default. A named form definition
 would keep permissions off the model and allow several defaults per model.
 Inferring all writable columns would silently expand access on regeneration.
 
+**Validation is still open.** The next choice is where Stockroom declares
+that a name is required and stock cannot be negative. The following sketches
+are alternatives for the same edit operation.
+
+```go
+func EditProduct() change.Definition[Product] {
+    p := Products
+    return change.For(p.Name, p.InventoryCount).
+        Require(p.Name).
+        Check(change.Minimum(p.InventoryCount, 0))
+}
+
+form := web.Bind(r, product, inventory.EditProduct())
+cs := inventory.EditProduct().Cast(product, params)
+```
+
+An operation definition can supply form hints and let imports run the same
+rules. A plain function makes conditional validation easy to follow.
+
+```go
+func EditProduct(cs change.Set[Product]) change.Set[Product] {
+    cs.Require(Products.Name)
+    change.Minimum(&cs, Products.InventoryCount, 0)
+    return cs
+}
+```
+
+Try the definition for matching forms if it can reuse the same field
+selection and checked result as the function. Avoid a second list of
+permitted fields in the view. Keep domain rules usable without HTTP.
+Check omitted fields, malformed stock, zero stock and blank names against
+the [existing Stockroom cases](PERSISTENCE.md#stockroom-experiment).
+
 A uniform row changeset makes table calls more predictable but requires
 typed original-value readers, an insert policy for defaults, and another
 shape for registration secrets and multi-table signups.
