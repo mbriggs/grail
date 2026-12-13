@@ -73,13 +73,19 @@ func TestIssueBranches(t *testing.T) {
 
 func BenchmarkValidationIssues(b *testing.B) {
 	field := model.Field[item, string]("name")
-	for _, n := range []int{1, 4, 32, 256} {
+	for _, n := range []int{0, 1, 4, 32, 256} {
 		b.Run(fmt.Sprint(n), func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
 				var issues model.Errors[item]
 				for range n {
 					issues.Add(field, "invalid")
+				}
+				if n == 0 {
+					if issues.Err() != nil {
+						b.Fatal("unexpected error")
+					}
+					continue
 				}
 				if issues.Message(field) != "invalid" {
 					b.Fatal("missing message")

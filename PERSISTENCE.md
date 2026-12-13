@@ -105,15 +105,36 @@ Grail keeps insertion order by walking the history into a temporary pointer
 slice when enumerating. Callers still need separate variables for concurrent
 writes.
 
-On an Apple M5 Pro with Go 1.27.3, two 200 ms runs of
-`BenchmarkValidationIssues` measured 88–90 ns and 336 bytes for adding,
-looking up and enumerating four issues, previously 109–111 ns and 416 bytes.
-A single issue grew from 80 to 96 bytes. At 256 issues allocations increased
-from 266 to 514 while total bytes fell from 36,192 to 22,800. These numbers
-cover the model operations alone.
+### Cost of independent validation results
 
-The current
-value error can represent an empty non-nil interface. Test changing that
+[Design comparison](DESIGN.md#governing-principle) for Stockroom on Go
+1.27.3, Apple M5 Pro, `GOMAXPROCS=3`. The third option used a pointer to a
+slice and `slices.Concat` on every add. The baseline is 9ba9db5.
+
+| Measure | Original slice | Shared history | Copy on every add |
+|---|---:|---:|---:|
+| Application lines changed | 0 | 0 | 0 |
+| Framework lines in model.go | 86 | 118 | 97 |
+| Additional public concepts | 0 | 0 | 0 |
+| Generated inventory lines / bytes | 257 / 12,754 | unchanged | unchanged |
+| Inventory compile, seconds | 1.53–1.73 | 1.52–1.65 | 1.54–1.64 |
+| Inventory archive bytes | 49,845,148 | 49,891,094 | 49,915,524 |
+| Allocations / bytes, valid result | 0 / 0 | 0 / 0 | 0 / 0 |
+| Allocations / bytes, one issue | 3 / 80 | 3 / 96 | 4 / 104 |
+| Allocations / bytes, four issues | 8 / 416 | 9 / 336 | 13 / 656 |
+| Allocations / bytes, 256 issues | 266 / 36,192 | 514 / 22,800 | 769 / 1,684,482 |
+| Database statements for validation | 0 | 0 | 0 |
+| Independent copies and retained errors | Fails | Passes | Passes |
+
+Two reversed-order `go tool compile` passes used prebuilt dependencies.
+Timing ranges overlap. [BenchmarkValidationIssues](model/model_test.go)
+checks the empty result or adds, looks up and enumerates issues. The tests
+and benchmark add 93 lines. Keep the shared history. It removes the need
+for callers to manage ownership of validation slices without a clone API.
+The shorter correct alternative copies a growing prefix on every append.
+No application code was deleted in this fix.
+
+The current value error can represent an empty non-nil interface. Test changing that
 contract against existing `errors.As` callers before replacing it. Retain
 [web.Form](web/form.go) for names, labels, raw text and presentation. Move
 parsing out of rendering a control when a second transport needs it. Keep a

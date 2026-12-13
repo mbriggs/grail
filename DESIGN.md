@@ -5,6 +5,27 @@ portability, Ecto and Ecto SQL semantics, native database behavior and Go
 composition. The [decision log](DECISIONS.md) separates proposals from
 implemented guarantees.
 
+## Governing principle
+
+**Every new abstraction should earn its existence by eliminating more complexity than it introduces, measured across both the framework and its applications.**
+
+Start with the simplest real application use. Add a demanding case that needs more control. Show which code, concepts and failure modes disappear in both. Name what we can delete, including obsolete wrappers, generated helpers and alternate ways to do the same thing. Moving work into a generator or asking each application to repeat a safety check still costs something.
+
+Use the same workload before and after each slice. Record the evidence with the change or the relevant design note.
+
+| Measure | What to compare |
+|---|---|
+| Application lines | Handwritten code for the same behavior, including glue and configuration |
+| Framework lines | Production code added and removed, with tests counted separately |
+| Public concepts | What a developer must learn for the simple case and what remains optional |
+| Generated code | Lines and bytes per application, including scaffolds |
+| Compile time and artifact size | Comparable application rebuilds and archive or binary bytes under the same toolchain and flags |
+| Runtime allocations | Allocations and bytes per operation on representative success and failure paths |
+| Database statements | Statements per operation, including retries, transaction boundaries and implicit queries |
+| Correctness | Properties established, how they were checked, and which guarantees remain unproven |
+
+Mark missing measurements explicitly. Explain unchanged costs and tradeoffs. A shorter implementation that silently drops behavior fails the comparison. Prefer deleting a concept to adding a more convenient way to use it. Keep a new abstraction only when the combined result is simpler and the evidence explains why.
+
 ## Original research proposal, 12 December 2026
 
 Grail should let a Rails developer build a new server-rendered application in Go using familiar decisions about where code lives, how records reach forms, and how to test a feature. A Go developer should be able to open that application, follow a request in an editor, and run it with standard Go tools. Running existing Ruby applications and loading gems are outside this proposal.
