@@ -37,7 +37,11 @@ func (u User) MessageIn(ctx context.Context, db record.DB, roomID, id int64) (Me
 func (u User) MessagesPage(ctx context.Context, db record.DB, roomID int64, c Cursor) ([]Message, error) {
 	q := u.roomMessages(roomID)
 	if c.Search != "" {
-		q = q.Where(Messages.SearchDocument.PlainSearch("simple", c.Search))
+		var err error
+		q, err = matchingMessages(q, c.Search)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if c.Before != 0 || c.After != 0 {
 		id := c.Before

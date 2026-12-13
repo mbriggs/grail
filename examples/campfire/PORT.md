@@ -36,6 +36,8 @@ The four upstream room controller files (open, closed, direct and involvement) p
 
 [TestSearchTrace](searches_test.go) compares [recent terms and visibility](testdata/searches.json) before and after membership removal. The two upstream search files and the new trace passed 16 tests with 71 assertions and no skips. This run overlaps the earlier message tests.
 
+Room search is a Grail extension. It shares the word rules from upstream `SearchesController#query` and `Message::Searchable.match_terms` with search across rooms. [TestSearches](searches_test.go) sends each query to both pages and the timeline endpoint. A nonempty filter containing only separators yields no matches. A NUL separates words. Invalid UTF-8 and queries over 1,024 bytes return 422. The raw byte limit applies before whitespace removal. Rails’ parameter parser rejects invalid encoding before the controller.
+
 [TestMediaTrace](media_test.go) compares the [attachment lifecycle](testdata/media.json) for a formatted caption, plain text, thumbnail availability, filename search after clearing the caption and removal. The Go test uses a generated JPEG. Other tests cover access revocation, failed replacement, byte limits and unreadable images.
 
 | Reference | Go coverage |

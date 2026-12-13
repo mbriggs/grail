@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"grail/record"
@@ -18,22 +19,27 @@ var separators = regexp.MustCompile(`[^\p{L}\p{M}\p{N}\p{Pc}]+`)
 
 // SearchTerm keeps Unicode word characters and treats punctuation as spaces.
 func SearchTerm(raw string) (string, error) {
-	if len(raw) > 1024 {
+	if len(raw) > 1024 || !utf8.ValidString(raw) {
 		return "", ErrSearch
 	}
 	return strings.TrimSpace(separators.ReplaceAllString(raw, " ")), nil
 }
 
+// An explicit filter with no searchable words must never widen the scope.
+func matchingMessages(q record.Relation[Message], query string) (record.Relation[Message], error) {
+	term, err := SearchTerm(query)
+	if err != nil || term == "" {
+		return q.None(), err
+	}
+	return q.Where(Messages.SearchDocument.PlainSearch("simple", term)), nil
+}
+
 // SearchMessages applies membership before the limit so private traffic
 // cannot crowd reachable matches out of the result.
 func (u User) SearchMessages(ctx context.Context, db record.DB, query string) ([]Message, error) {
-	term, err := SearchTerm(query)
+	matches, err := matchingMessages(u.reachableMessages(), query)
 	if err != nil {
 		return nil, err
-	}
-	matches := Messages.None()
-	if term != "" {
-		matches = u.reachableMessages().Where(Messages.SearchDocument.PlainSearch("simple", term))
 	}
 	rows, err := matches.Order(Messages.ID.Desc()).Limit(100).Preload(Messages.Creator).All(ctx, db)
 	slices.Reverse(rows)

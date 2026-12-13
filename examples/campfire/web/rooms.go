@@ -36,7 +36,7 @@ func roomActionFailure(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, chat.ErrForbidden):
 		http.Error(w, "Forbidden", 403)
-	case errors.Is(err, chat.ErrBody), errors.Is(err, chat.ErrFile), errors.Is(err, chat.ErrInvolvement):
+	case errors.Is(err, chat.ErrBody), errors.Is(err, chat.ErrFile), errors.Is(err, chat.ErrInvolvement), errors.Is(err, chat.ErrSearch):
 		http.Error(w, err.Error(), 422)
 	default:
 		web.Failure(w, r, err)
@@ -133,7 +133,7 @@ func (a *app) showRooms(w http.ResponseWriter, r *http.Request, s chat.Session, 
 	// Hidden rooms are still accessible through a permalink or search.
 	p.Rooms = slices.DeleteFunc(p.Rooms, func(room chat.Room) bool { return hidden[room.ID] })
 	if err := p.loadMessages(r, a.db); err != nil {
-		web.Failure(w, r, err)
+		roomActionFailure(w, r, err)
 		return
 	}
 	p.Manage = p.Room.ManagedBy(*s.User)

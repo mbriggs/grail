@@ -28,17 +28,30 @@ func TestSearches(t *testing.T) {
  INSERT INTO messages(room_id,creator_id,body) SELECT 2,2,'Hello private' FROM generate_series(1,1100);
  INSERT INTO searches(user_id,query) VALUES (2,'private term')`)
 	check(t, err)
+	paths := []string{"/searches", "/rooms/1", "/rooms/1/messages"}
 	for _, test := range []struct {
 		q, text string
 		count   int
 	}{
 		{"hello", "Hello world! &lt;sample&gt;", 1}, {"salt AND", "Salt and pepper", 1}, {"AND", "Salt and pepper", 1}, {"OR", "", 0}, {"NOT", "", 0}, {"!!!", "", 0},
+		{"\x00", "", 0}, {"hello\x00world", "Hello world!", 1}, {"hello...world", "Hello world!", 1},
 	} {
-		page := b.request("/searches?q="+url.QueryEscape(test.q), nil, nil)
-		expect(t, page, 200, "")
-		html := page.Body.String()
-		if strings.Count(html, "<article") != test.count || !strings.Contains(html, test.text) || strings.Contains(html, "private") {
-			t.Fatalf("%q: %s", test.q, html)
+		for _, path := range paths {
+			page := b.request(path+"?q="+url.QueryEscape(test.q), nil, nil)
+			if path == "/rooms/1/messages" && test.count == 0 {
+				expect(t, page, 204, "")
+				continue
+			}
+			expect(t, page, 200, "")
+			html := page.Body.String()
+			if strings.Count(html, "<article id=") != test.count || !strings.Contains(html, test.text) || strings.Contains(html, "private") {
+				t.Fatalf("%s search for %q: %s", path, test.q, html)
+			}
+		}
+	}
+	for _, path := range paths {
+		for _, q := range []string{"\xff", strings.Repeat(" ", 1024) + "x"} {
+			expect(t, b.request(path+"?q="+url.QueryEscape(q), nil, nil), 422, "")
 		}
 	}
 	count, err := chat.Searches.Count(ctx, db)
@@ -151,7 +164,12 @@ func TestSearchTrace(t *testing.T) {
 }
 
 func TestBlankSearchSkipsDatabase(t *testing.T) {
-	rows, err := (chat.User{ID: 1}).SearchMessages(t.Context(), nil, " ! ... ")
+	u := chat.User{ID: 1}
+	rows, err := u.SearchMessages(t.Context(), nil, " ! ... ")
+	if err != nil || rows == nil || len(rows) != 0 {
+		t.Fatal(rows, err)
+	}
+	rows, err = u.MessagesPage(t.Context(), nil, 1, chat.Cursor{Search: "\x00 ... "})
 	if err != nil || rows == nil || len(rows) != 0 {
 		t.Fatal(rows, err)
 	}

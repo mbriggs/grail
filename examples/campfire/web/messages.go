@@ -70,7 +70,7 @@ func (p *page) loadMessages(r *http.Request, db record.DB) error {
 		}
 	}
 	values := r.URL.Query()
-	p.Cursor.Search = strings.TrimSpace(values.Get("q"))
+	p.Cursor.Search = values.Get("q")
 	for key, dst := range map[string]*int64{"before": &p.Cursor.Before, "after": &p.Cursor.After} {
 		raw := values.Get(key)
 		if raw == "" {
