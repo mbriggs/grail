@@ -6,12 +6,64 @@ Record consequential changes to application code or compatibility here with a pr
 
 D1. Grouped updates and deletes can use the existing relation methods when a filter and the complete primary key are present. See [grouped writes](AREL.md#grouped-writes) and the [Rails comparison](record/membership_rails_test.go).
 
-D2. Use explicit typed assignments for writes. Remove the public mutable
-changeset and its setters. Keep read-only row comparisons for observation.
+D2. Keep explicit typed assignments for direct writes. Remove the public mutable
+changeset and its setters. Reuse row comparisons for observation and saves.
 Strong parameters select permitted input. Applications own operations
 spanning several records. See the [comparison](PERSISTENCE.md#removing-the-mutable-patch).
 
+### D7. Full records remember their persisted revision
+
+Settled design, pending implementation. Full records carry an immutable
+snapshot of the persisted attributes observed on load or returned by a write.
+Copies can share that snapshot. Associations stay out of it. Partial
+projections, aggregates and plucked values need no tracking.
+
+The caller edits ordinary fields and keeps the value returned by Save.
+This sketch leaves the table and execution syntax open.
+
+```go
+revised := product
+revised.Name = "Coffee"
+saved, err := products.Save(db, revised)
+```
+
+Save compares the proposal to its own revision and writes only changed,
+writable columns. It leaves the proposal and its original intact. On success
+the returned row has a fresh revision including database-generated values.
+Neither a later read nor a save through a different copy can replace the
+original. A revision describes an observation and carries no commit guarantee.
+There is no requirement for a session cache or automatic flush.
+
+Optimistic locking follows the existing [schema convention](ACTIVE_RECORD.md).
+The original key and version govern the write. Changing a public field cannot
+redirect it or bypass the version check. With two copies of Tea at stock 5,
+save Coffee through one and stock 10 through the other. Without locking,
+both changes survive and the second save returns Coffee at 10. With a managed
+`lock_version`, the second save returns `record.ErrStale` and the database keeps
+Coffee at 5. Unversioned writes to the same field remain last writer wins.
+Inventory arithmetic still needs atomic updates or appropriate locks.
+
+Verify both histories on both engines, including stale unchanged submissions,
+failed saves and rollback. Test that mutable attributes and values returned
+by original-value inspection cannot alter the snapshot. Measure the extra
+allocation and retained memory on Campfire timelines and batch reads.
+Ordinary Go assignment still shallow-copies slices and pointers. The storage
+layout and creation rules for omitted values remain open.
+
+Compare Rails [dirty tracking](../rails/activerecord/lib/active_record/attribute_methods/dirty.rb)
+and [optimistic locking](../rails/activerecord/lib/active_record/locking/optimistic.rb).
+
 ## Pending
+
+### D8. Should execution carry context and database together?
+
+Compare `products.Find(ctx, pool, id)` with `products.Find(db, id)` after
+`db := record.NewSession(ctx, pool)`. A short-lived handle could pass the
+same context into a transaction and its savepoints. It also makes cancellation
+and handle lifetime less visible. Keep explicit arguments until a Campfire
+trial shows which existing interfaces and call-site plumbing can go away.
+Keep native driver access and leave query construction independent of the
+session. D7 works with either choice.
 
 ### D5. How should a form share the permitted request shape?
 
