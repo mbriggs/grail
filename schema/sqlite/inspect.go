@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"grail/internal/sqlitefile"
+	"grail/internal/sqlrow"
 	"grail/schema"
 	_ "modernc.org/sqlite"
 )
@@ -20,10 +21,10 @@ var catalog string
 
 // Inspect accepts an open database, connection or transaction, including in-memory files.
 func Inspect(ctx context.Context, db interface {
-	QueryRowContext(context.Context, string, ...any) *sql.Row
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }) ([]schema.Table, error) {
 	var data []byte
-	if err := db.QueryRowContext(ctx, catalog).Scan(&data); err != nil {
+	if err := sqlrow.Scan(ctx, db, catalog, nil, &data); err != nil {
 		return nil, err
 	}
 	return decode(data)
