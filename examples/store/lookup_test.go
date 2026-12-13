@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"grail/arel"
 	inv "grail/examples/store/inventory"
 	"grail/record"
 )
@@ -144,16 +145,30 @@ func TestSubscriberTransfer(t *testing.T) {
 	check(t, err)
 	b, err := inv.CreateProduct(ctx, db, p.Name.Set("Coffee"))
 	check(t, err)
+	type scope = record.Relation[inv.Subscriber]
+	group := func(q scope) scope { return q.GroupBy(s.ID).Limit(1) }
+	joined := func(q scope) scope { return q.Join(arel.On(s.ProductID, p, p.ID)).GroupBy(s.ID) }
+	conjunction := func(q scope) scope {
+		return s.Where(s.ProductID.Eq(a.ID).And(s.ID.InQuery(s.ID.SelectFrom(q)))).GroupBy(s.ID)
+	}
 	for _, tc := range []struct {
-		name               string
-		transfer, subquery bool
-		want               int64
+		name     string
+		transfer bool
+		shape    func(scope) scope
+		remove   bool
+		want     int64
 	}{
-		{"rollback", false, false, 1},
-		{"commit", true, false, 0},
+		{"rollback", false, nil, false, 1},
+		{"commit", true, nil, false, 0},
+		{"group rollback", false, group, false, 1},
+		{"group update", true, group, false, 0},
+		{"group delete", true, group, true, 0},
+		{"join update", true, joined, false, 0},
+		{"join delete", true, joined, true, 0},
+		{"literal owner", true, conjunction, false, 0},
 		// Negative control. The old snapshot can still list the subscriber's
 		// ID after transfer. An ID alone cannot authorize the edit.
-		{"snapshot", true, true, 1},
+		{"snapshot", true, func(q scope) scope { return s.Where(s.ID.InQuery(s.ID.SelectFrom(q))) }, false, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			before := tc.name + "@example.org"
@@ -161,8 +176,8 @@ func TestSubscriberTransfer(t *testing.T) {
 			sub, err := inv.CreateSubscriber(ctx, db, s.ProductID.Set(a.ID), s.Email.Set(before))
 			check(t, err)
 			scoped := p.Subscribers.For(a).Where(s.ID.Eq(sub.ID))
-			if tc.subquery {
-				scoped = s.Where(s.ID.InQuery(s.ID.SelectFrom(scoped)))
+			if tc.shape != nil {
+				scoped = tc.shape(scoped)
 			}
 			tx, err := db.Begin(ctx)
 			check(t, err)
@@ -175,6 +190,11 @@ func TestSubscriberTransfer(t *testing.T) {
 			}
 			done := make(chan result, 1)
 			go func() {
+				if tc.remove {
+					n, e := scoped.DeleteAll(ctx, other)
+					done <- result{n, e}
+					return
+				}
 				n, e := scoped.UpdateAll(ctx, other, s.Email.Set(after))
 				done <- result{n, e}
 			}()

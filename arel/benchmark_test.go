@@ -30,4 +30,21 @@ func BenchmarkQuery(b *testing.B) {
 			}
 		}
 	})
+	b.Run("GroupedWrite", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			scope, err := posts.WhereKey([]string{"room_id"}, []arel.Argument{arel.Arg("pg_catalog", "int8", 7)}).
+				Where(id.Eq(8)).GroupBy(id).Limit(1).GroupedWriteScope([]string{"id"}, nil)
+			if err != nil {
+				b.Fatal(err)
+			}
+			stmt, err := scope.FilteredUpdate(body.Set("edited"))
+			if err != nil {
+				b.Fatal(err)
+			}
+			if _, _, err := stmt.Build(); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
 }

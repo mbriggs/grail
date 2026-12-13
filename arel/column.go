@@ -14,8 +14,11 @@ func (c Column[T, V]) column() Column[T, V] { return c }
 
 // Predicate is a typed boolean expression for a single source.
 type Predicate[T any] struct {
-	write        node
-	eachEquality func(func(Assignment[T])) bool // true when equalities cover the whole predicate
+	write node
+	// Visit conjunctive equalities with their creation value and, when
+	// independent of joins, their original base-table comparison. Return
+	// true when equalities cover the whole predicate.
+	eachEquality func(func(Assignment[T], node)) bool
 }
 
 func (p Predicate[T]) combine(op string, right Predicate[T]) Predicate[T] {
@@ -33,7 +36,7 @@ func (p Predicate[T]) And(right Predicate[T]) Predicate[T] {
 	// Compose visitors so chaining AND never copies a growing list of fields.
 	left, next := p.eachEquality, right.eachEquality
 	if left != nil || next != nil {
-		both.eachEquality = func(yield func(Assignment[T])) bool {
+		both.eachEquality = func(yield func(Assignment[T], node)) bool {
 			a := left != nil && left(yield)
 			b := next != nil && next(yield)
 			return a && b

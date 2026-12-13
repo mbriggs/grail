@@ -203,3 +203,29 @@ func TestGroupedWriteBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestGroupedWriteComparisons(t *testing.T) {
+	ctx := t.Context()
+	db, _, base := fixture(t)
+	// Only the conjunctive base equality can appear outside the subquery.
+	// The joined source is absent there, and either side of OR alone would
+	// incorrectly narrow the write.
+	joined, alias := base.JoinParent("items", "", []string{"team"}, []string{"team"})
+	q := joined.WhereAssociationKey(alias, []string{"id"}, []arel.Argument{arel.Arg("pg_catalog", "int4", 1)}, []string{"team"}).
+		Where(group.Eq(10).And(score.Eq(3).Or(title.Eq("red skies"))), id.Eq(3).Not()).GroupBy(id)
+	scope, err := q.GroupedWriteScope([]string{"id"}, nil)
+	must(t, err)
+	stmt, err := scope.FilteredUpdate(score.Set(11))
+	must(t, err)
+	text, args, err := stmt.Build()
+	must(t, err)
+	if len(args) != 6 {
+		t.Fatalf("expected a shared team bind: %s %v", text, args)
+	}
+	tag, err := db.Exec(ctx, text, args...)
+	must(t, err)
+	if tag.RowsAffected() != 2 {
+		t.Fatal(tag)
+	}
+	ids(t, db, base.Where(score.Eq(11)), 1, 2)
+}

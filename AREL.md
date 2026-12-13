@@ -455,10 +455,18 @@ n, err := popular.UpdateAll(ctx, tx, p.InventoryCount.Set(10))
 
 On SQLite a column can group values together that its primary index treats as different. Such a group occupies its place in the page but matches no owner for the write. For example, a NOCASE column may group both `A` and `a` when a BINARY primary key permits both rows.
 
-The subquery selects a snapshot of primary keys. On PostgreSQL at Read
-Committed a selected row can change owners while the outer write waits
-on a lock. Use a direct owner predicate for an ownership-sensitive edit.
-Keep application authorization checks and locks in the transaction.
+The page is a snapshot. On PostgreSQL at Read Committed a row can move
+between owners while the outer write waits for a lock. Grail repeats
+direct association keys and base column equalities on the outer write.
+For example, a grouped write on `inventory.Products.Subscribers.For(product)`
+still checks `product_id` after a transfer. The row drops out of the
+write and its page slot stays empty.
+
+Use plain column `Eq` or `IsNull` filters for these checks. They also work
+inside `And`. An expression, `Or`, `Not`, joined filter or aggregate
+still contributes only to page selection. Protect dependencies on other
+rows with application checks and locks in the transaction. See the
+[two-connection transfer](examples/store/lookup_test.go).
 
 ### Insert conflicts
 

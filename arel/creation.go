@@ -6,7 +6,8 @@ import (
 )
 
 func (p Predicate[T]) withEquality(a Assignment[T]) Predicate[T] {
-	p.eachEquality = func(yield func(Assignment[T])) bool { yield(a); return true }
+	match := p.write
+	p.eachEquality = func(yield func(Assignment[T], node)) bool { yield(a, match); return true }
 	return p
 }
 
@@ -51,7 +52,7 @@ func (q Select[T]) creationFields(schema, table string, lookup bool) ([]Assignme
 	var out []Assignment[T]
 	positions := map[string]int{}
 	duplicate := false
-	merge := func(a Assignment[T]) {
+	merge := func(a Assignment[T], _ node) {
 		if i, ok := positions[a.name]; ok {
 			duplicate = true
 			out[i] = a
@@ -74,7 +75,7 @@ func (q Select[T]) creationFields(schema, table string, lookup bool) ([]Assignme
 		if i, ok := positions[a.name]; lookup && ok && i < keyCount {
 			continue
 		}
-		merge(a)
+		merge(a, nil)
 	}
 	return out, nil
 }

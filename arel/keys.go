@@ -40,7 +40,12 @@ func (q Select[T]) WhereAssociationKey(source string, columns []string, key []Ar
 		arg := key[i]
 		p := keyColumn[T](source, col).compare(" = ", func(c *compiler, _ string) { arg.appendSQL(c) })
 		if foreign != nil {
-			p = p.withEquality(Column[T, any](foreign[i]).Set(arg.value))
+			a := Column[T, any](foreign[i]).Set(arg.value)
+			if source == "" {
+				p = p.withEquality(a)
+			} else {
+				p.eachEquality = func(yield func(Assignment[T], node)) bool { yield(a, nil); return true }
+			}
 		}
 		q = q.Where(p)
 	}

@@ -171,5 +171,22 @@ func (q Select[T]) GroupedWriteScope(primary, collations []string) (Select[T], e
 		}
 		keys[i] = key.write
 	}
-	return From[T](q.from.schema, q.from.name).Where(keyMembership(keys, q)), nil
+	// A key selected before a lock wait can belong to a different owner
+	// by the time PostgreSQL rechecks the target row. Retain direct
+	// equalities on the write itself. Keep joins and page selection inside.
+	filters := make([]Predicate[T], 1, 1+len(q.filters))
+	filters[0] = keyMembership(keys, q)
+	recheck := func(a Assignment[T], match node) {
+		if match != nil && !slices.Contains(primary, a.name) {
+			filters = append(filters, Predicate[T]{write: match})
+		}
+	}
+	for _, p := range q.filters {
+		if p.eachEquality != nil {
+			p.eachEquality(recheck)
+		}
+	}
+	out := From[T](q.from.schema, q.from.name)
+	out.filters = filters
+	return out, nil
 }

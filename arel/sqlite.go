@@ -91,9 +91,9 @@ func References[T any](table string, keys, foreign []string, args []Argument) Pr
 	}
 	keys, foreign, args = slices.Clone(keys), slices.Clone(foreign), slices.Clone(args)
 	p := Predicate[T]{write: parentReference(table, keys, foreign, args)}
-	p.eachEquality = func(yield func(Assignment[T])) bool {
+	p.eachEquality = func(yield func(Assignment[T], node)) bool {
 		for i, col := range foreign {
-			yield(Column[T, any](col).Set(args[i].value))
+			yield(Column[T, any](col).Set(args[i].value), nil)
 		}
 		return true
 	}
