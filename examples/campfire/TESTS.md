@@ -132,7 +132,7 @@ The [port ledger](PORT.md) tracks the smaller set of behaviors exercised in Go. 
 | `system/catching_up_test.rb` | 4 |  |
 | `system/choosing_a_color_scheme_test.rb` | 2 |  |
 | `system/closing_notifications_test.rb` | 3 |  |
-| `system/composer_test.rb` | 14 |  |
+| `system/composer_test.rb` | 14 | [Yes](PORT.md#composing-editing-and-deleting) |
 | `system/custom_styles_test.rb` | 1 |  |
 | `system/filtering_people_test.rb` | 3 |  |
 | `system/message_id_spoofing_test.rb` | 2 |  |
@@ -143,7 +143,7 @@ The [port ledger](PORT.md) tracks the smaller set of behaviors exercised in Go. 
 | `system/push_subscription_resync_test.rb` | 2 |  |
 | `system/reconnecting_test.rb` | 3 |  |
 | `system/recording_voice_notes_test.rb` | 5 |  |
-| `system/sending_messages_test.rb` | 9 |  |
+| `system/sending_messages_test.rb` | 9 | [Yes](PORT.md#composing-editing-and-deleting) |
 | `system/session_reset_test.rb` | 1 |  |
 | `system/sharing_files_test.rb` | 6 |  |
 | `system/starting_pings_test.rb` | 1 |  |
@@ -152,4 +152,4 @@ The [port ledger](PORT.md) tracks the smaller set of behaviors exercised in Go. 
 | `system/unread_rooms_test.rb` | 4 |  |
 | `system/uploading_files_test.rb` | 5 |  |
 | `system/using_custom_emoji_test.rb` | 6 |  |
-| **Total** | **994** | **29 files** |
+| **Total** | **994** | **31 files** |

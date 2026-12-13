@@ -40,3 +40,13 @@ export async function signup(name, url, email = name + "@example.org") {
   await page.waitForFunction(() => window.signedRoom && window.readyCount === 1)
   return page
 }
+
+export async function sharedRoom() {
+  const ada = await signup("Ada", base + "/first_run")
+  const invite = await ada.context().newPage()
+  await invite.goto(base + "/account/edit")
+  const bea = await signup("Bea", await invite.inputValue("#invite_url"))
+  await invite.close()
+  await ada.bringToFront()
+  return {ada, bea}
+}

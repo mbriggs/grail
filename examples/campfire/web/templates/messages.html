@@ -12,7 +12,7 @@
 <a href="/rooms/{{.Room.ID}}">← Back to room</a>{{template "timeline" .}}</main></body></html>{{end}}
 
 {{define "editMessage"}}{{template "head" "Edit message"}}<body class="settings"><main>
-<a href="/rooms/{{.Room.ID}}">← Back to room</a>
+<a id="cancel-edit" href="/rooms/{{.Room.ID}}">← Back to room</a>
 {{range .Messages}}
 <form class="panel" enctype="multipart/form-data" method="post" action="/rooms/{{.RoomID}}/messages/{{.ID}}">
 {{template "csrf" $}}<input type="hidden" name="_method" value="PATCH">
@@ -38,7 +38,9 @@
 {{define "editor"}}
 <div class="editor">
 <p role="alert" hidden></p>
-<div class="tools" role="group" aria-label="Formatting" hidden>
+<details hidden{{if .}} open{{end}}>
+<summary>Rich text</summary>
+<div class="tools" role="group" aria-label="Formatting">
 <button type="button" data-command="bold" aria-label="Bold"><b>B</b></button>
 <button type="button" data-command="italic" aria-label="Italic"><i>I</i></button>
 <button type="button" data-command="underline" aria-label="Underline"><u>U</u></button>
@@ -48,6 +50,7 @@
 <button type="button" data-command="formatBlock">Code</button>
 <button type="button" data-command="removeFormat">Clear formatting</button>
 </div>
+</details>
 <div class="editable prose" hidden contenteditable="true" role="textbox" aria-label="Message" aria-multiline="true" data-placeholder="Write a message…">{{with .}}{{with formatted .}}{{.}}{{else}}{{.Body}}{{end}}{{end}}</div>
 <textarea name="message[body]" rows="3" aria-label="Message" placeholder="Write a message…">{{with .}}{{.Body}}{{end}}</textarea>
 <label class="upload-file">{{if and . .Filename}}Replace file{{else}}Attach file{{end}} · up to 5 MiB<input type="file" name="message[attachment]"></label>

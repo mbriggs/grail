@@ -384,6 +384,8 @@ func TestVisitCannotSurviveRejoin(t *testing.T) {
 
 func TestBrowserSending(t *testing.T) { runBrowser(t, "sending") }
 
+func TestBrowserComposer(t *testing.T) { runBrowser(t, "composer") }
+
 func TestBrowserReconciliation(t *testing.T) { runBrowser(t, "reconcile") }
 
 func runBrowser(t *testing.T, scenario string) {

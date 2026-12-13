@@ -3,12 +3,30 @@ for (const editor of document.querySelectorAll(".editor")) {
   const input = editor.querySelector("textarea")
   const field = editor.querySelector(".editable")
   const tools = editor.querySelector(".tools")
+  const formatting = editor.querySelector("details")
   if (!field.isContentEditable || !document.execCommand) continue
   input.hidden = true
-  field.hidden = tools.hidden = false
+  field.hidden = formatting.hidden = false
+
+  const compose = form.matches(".compose")
+  const touch = "ontouchstart" in window || navigator.maxTouchPoints > 0
+  if (!touch && document.activeElement === document.body) field.focus({preventScroll: true})
+  formatting.addEventListener("toggle", () => field.focus())
+  field.addEventListener("keydown", event => {
+    if (event.defaultPrevented || event.isComposing) return
+    if (event.key === "Escape" && !compose) {
+      document.querySelector("#cancel-edit").click()
+      return
+    }
+    if (event.key !== "Enter" || (compose && touch)) return
+    const quickReply = compose && !formatting.open && !event.shiftKey
+    if (!quickReply && !event.ctrlKey && !event.metaKey) return
+    event.preventDefault()
+    if (!event.repeat && !form.inert) form.requestSubmit()
+  })
 
   // Keep selection in the editor while a toolbar button is pressed.
-  tools.addEventListener("mousedown", event => event.preventDefault())
+  formatting.addEventListener("mousedown", event => event.preventDefault())
   tools.addEventListener("click", event => {
     const command = event.target.closest("button")?.dataset.command
     if (!command) return
@@ -41,11 +59,33 @@ for (const editor of document.querySelectorAll(".editor")) {
     file.setCustomValidity(file.files[0]?.size > 5 * 1024 * 1024 ? "Choose a file up to 5 MiB." : "")
     file.reportValidity()
   })
+  // Chrome can produce One<div>Two</div>. Both Action Text and Grail
+  // then index "OneTwo". Give bare lines the same boundary as their
+  // siblings without disturbing the selection or a recoverable draft.
+  function messageHTML() {
+    const blocks = "div,p,ol,ul,pre,blockquote,h1,h2,h3,h4,h5,h6,table,figure,hr"
+    if (!field.querySelector(`:scope > :is(${blocks})`)) return field.innerHTML
+    const body = field.cloneNode(true)
+    let line
+    for (const node of [...body.childNodes]) {
+      if (node.matches?.(blocks)) {
+        line = null
+        continue
+      }
+      if (!line) {
+        line = document.createElement("div")
+        node.before(line)
+      }
+      line.append(node)
+    }
+    return body.innerHTML
+  }
   form.addEventListener("submit", event => {
     const attached = file.files.length || (remove && !remove.checked)
+    input.value = messageHTML()
     let error = ""
     if (!attached && !field.innerText.trim()) error = "Write a message or attach a file."
-    if (new TextEncoder().encode(field.innerHTML).length > 32768) error = "Shorten your message to 32 KiB including formatting."
+    if (new TextEncoder().encode(input.value).length > 32768) error = "Shorten your message to 32 KiB including formatting."
     alert.hidden = !error
     alert.textContent = error
     if (error) {
@@ -55,6 +95,5 @@ for (const editor of document.querySelectorAll(".editor")) {
   })
   form.addEventListener("formdata", event => {
     event.formData.set("message[format]", "html")
-    event.formData.set("message[body]", field.innerHTML)
   })
 }

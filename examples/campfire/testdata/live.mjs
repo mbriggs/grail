@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import {base, browser, errors, signup} from "./browser.mjs"
+import {base, browser, errors, sharedRoom} from "./browser.mjs"
 
 async function disconnect(path) {
   const response = await fetch(process.argv[3] + path, {method: "POST"})
@@ -7,12 +7,7 @@ async function disconnect(path) {
 }
 
 try {
-  const ada = await signup("Ada", base + "/first_run")
-  const invite = await ada.context().newPage()
-  await invite.goto(base + "/account/edit")
-  const bea = await signup("Bea", await invite.inputValue("#invite_url"))
-  await invite.close()
-  await ada.bringToFront()
+  const {ada, bea} = await sharedRoom()
   const editor = ada.locator(".compose .editable")
   await editor.fill("Hello!")
   await bea.waitForFunction(() => document.querySelector("#typing").textContent === "Ada is typing…")

@@ -39,7 +39,7 @@ a { color: #275495; text-underline-offset: .15em }
 .settings p { color: #535353; font-size: .95rem; margin: .5rem 0 1rem }
 .settings [role=status] { color: #146536; margin: 0 }
 .settings summary { cursor: pointer; font-size: .96rem }
-.settings details button { background: #97271c }
+.settings details.panel button { background: #97271c }
 .settings .policy { padding-top: 1rem; border-top: 1px solid #ddd }
 header a { margin-left: auto; font-size: .95rem }
 header a + form { margin-left: .5rem }
@@ -82,7 +82,8 @@ textarea, .search input { min-width: 0; flex: 1; font: inherit; resize: vertical
 .editor { flex: 1; min-width: 0; border: 1px solid #c5c4c1; border-radius: .85rem; background: white; overflow: hidden; text-align: left }
 .editor:focus-within { outline: 2px solid #457cce }
 .editor textarea { width: 100%; border: none }
-.tools:not([hidden]) { display: flex; flex-wrap: wrap; padding: .25rem; border-bottom: 1px solid #eee }
+.editor summary { padding: .4rem .65rem; font-size: .85rem; color: #59574f; cursor: pointer }
+.tools { display: flex; flex-wrap: wrap; padding: .25rem; border-bottom: 1px solid #eee }
 .tools button { color: #393631; font-size: .83rem; padding: .3rem .55rem; background: transparent; border-radius: .4rem }
 .tools button:hover, .tools button:focus-visible { background: #ffead7 }
 .editable { min-height: 4.5rem; padding: .75rem; max-height: 37vh; overflow: auto; outline: none }

@@ -108,7 +108,9 @@ From this directory set `GRAIL_TEST_URL` to a maintenance database on a disposab
 GRAIL_TEST_URL=postgres:///postgres go test -race -count=1 ./...
 ```
 
-To run the optional [browser test](testdata/live.mjs), install Node, Chrome and playwright-core. Set `GRAIL_PLAYWRIGHT` to the absolute directory of the playwright-core package and run `go test -run TestLiveBrowsers -count=1 .` with the maintenance URL set. The test creates two separate browser contexts, types into the rich text editor, drops a socket, waits for resubscription and verifies append, edit and removal without reloading the room. It also checks the 40-message window and scroll position as earlier messages roll off.
+On desktop, Enter sends a quick reply and Shift+Enter starts a new line. Expand **Rich text** to use Enter for line breaks. Control+Enter or Command+Enter sends from either mode. Up in a blank live composer opens your last visible message for editing. Escape leaves the edit page without saving. On a touch device, use **Send**.
+
+To run all browser scenarios, install Node, Chrome and playwright-core. Set `GRAIL_PLAYWRIGHT` to the absolute directory of the playwright-core package and run `go test -count=1 -run '^Test(LiveBrowsers|Browser.*)$' .` with the maintenance URL set. They cover [typing and reconnects](testdata/live.mjs), [scroll position and missed updates](testdata/reconcile.mjs), [overlapping sends](testdata/sending.mjs) and [composer shortcuts, edits and deletion](testdata/composer.mjs).
 
 The [setup](campfire_test.go), [invitation](invitation_test.go), [room](rooms_test.go), [message](messages_test.go) and [media](media_test.go) tests compare recorded Rails traces and also exercise failure paths and concurrency. Without the maintenance URL the database cases skip. See [PORT.md](PORT.md) for the reference revision, comparison procedure and planned work.
 

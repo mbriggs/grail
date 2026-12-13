@@ -1,13 +1,8 @@
 import assert from "node:assert/strict"
-import {base, browser, errors, signup} from "./browser.mjs"
+import {base, browser, errors, sharedRoom} from "./browser.mjs"
 
 try {
-  const ada = await signup("Ada", base + "/first_run")
-  const invite = await ada.context().newPage()
-  await invite.goto(base + "/account/edit")
-  const bea = await signup("Bea", await invite.inputValue("#invite_url"))
-  await invite.close()
-  await ada.bringToFront()
+  const {ada, bea} = await sharedRoom()
   await ada.waitForFunction(() => !running)
   const outbox = ada.locator("#outbox article")
   const editor = ada.locator(".compose .editable")

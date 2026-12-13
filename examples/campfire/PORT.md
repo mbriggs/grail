@@ -151,6 +151,14 @@ With `GRAIL_TEST_URL` set, run `go test ./examples/campfire/web -run '^$' -bench
 
 [Unread fan-out](chat/notices.go) follows `Message::Broadcasts` and `BroadcastUnreadRoomJob`. Grail enqueues in the message transaction and commits each broadcast batch with its job acknowledgement. A [typed reference](../../job/README.md#job-arguments-and-record-references) reloads the message before every page. A [continuation](../../job/README.md#resumable-jobs) stores the last membership ID separately from the message key and resumes the same job. Existing queued pages still accept After as the starting position. Deleting the message before execution produces a discard event. The socket checks the original membership again before delivery. The browser compares timestamps across the read and unread streams. [The browser test](testdata/live.mjs) uses a second tab to clear a badge and replays a delayed notice. Direct conversation reordering and the full upstream system suite remain open.
 
+## Composing, editing and deleting
+
+Compare Campfire’s `composer_controller.js`, `messages_controller.js` and `form_controller.js` with Grail’s [editor](web/assets/editor.js) and [composer](web/assets/composer.js). The desktop quick reply and expanded editor use the same form validation, upload and delivery path. Up opens the author’s last visible edit link from an empty live composer. The server checks access again. Grail uses a separate edit page where upstream edits inline. A plain textarea and submit button still work without JavaScript.
+
+The [Chrome scenario](testdata/composer.mjs) follows an administrator and a second member through quick replies, formatting, multiline search, edit cancellation, saving and confirmed deletion. It also exercises touch input and guards against sending during IME selection. Chrome can serialize two visible lines as `One<div>Two</div>`. Both Rails’ `actiontext/lib/action_text/plain_text_conversion.rb` and Grail then produce `OneTwo`. The editor groups bare lines alongside their block siblings at submission so each line remains searchable after reload.
+
+Upstream `test/system/composer_test.rb` and `test/system/sending_messages_test.rb` passed together with 23 tests, 198 assertions and no skips on seed 20303. The first combined run had two sign-in failures and a missing mention. All three passed unchanged on retry before the full rerun. The Grail scenarios cover a subset of these behaviors.
+
 ## Sending while another message is pending
 
 Compare upstream `composer_controller.js` and `test/system/sending_messages_test.rb`. On signed live timelines, [the composer](web/assets/composer.js) snapshots each submission and gives it up to ten seconds before starting the next POST. Requests time out after thirty seconds. A slow first request can still commit second. The outbox holds up to eight pending or failed submissions, including their files, in the current page only.
@@ -179,7 +187,7 @@ A tab returning after more than a minute refreshes its window, matching upstream
 
 ## Next slices, in dependency order
 
-1. **Live collaboration.** Compare compose keyboard shortcuts, editing and deletion with the upstream system tests.
+1. **Live collaboration.** Compare quoted replies, formatted paste, mentions and message menus with the upstream system tests.
 2. **Media and notifications.** Add video posters, voice notes, mentions, boosts, device subscriptions and delivery retries. Keep real outbound delivery disabled in tests.
 3. **Search and integrations.** Compare stemming and mixed-language tokenization on larger histories. Separate link previews, bots and webhooks from ordinary browser requests.
 4. **Imports and operational parity.** Translate Slack and Discord into shared historical writes. Enforce unique origin keys and safe retries across workers. Revisit caching, PWA behavior and deployment only after correctness comparisons.

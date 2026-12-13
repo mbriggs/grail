@@ -15,9 +15,13 @@ if (latest && conversation.dataset.stream) {
   const scope = prefix + composer.dataset.draftScope + ":"
   const key = scope + document.querySelector("#typing").dataset.room
 
+  function draftText() {
+    return field.hidden ? plain.value : field.innerText
+  }
+
   function saveDraft() {
     try {
-      const text = field.hidden ? plain.value : field.innerText
+      const text = draftText()
       if (text.trim()) sessionStorage.setItem(key, text)
       else sessionStorage.removeItem(key)
     } catch {
@@ -32,12 +36,30 @@ if (latest && conversation.dataset.stream) {
     const draft = sessionStorage.getItem(key)
     if (draft && !field.textContent && !plain.value) {
       if (field.hidden) plain.value = draft
-      else field.innerText = draft
+      else {
+        field.innerText = draft
+        if (document.activeElement === field) getSelection().collapse(field, field.childNodes.length)
+      }
     }
   } catch {
     // Browsers can deny access even to the sessionStorage getter.
   }
   editor.addEventListener("input", saveDraft)
+
+  // Only jump from a blank live composer to the author's last saved card.
+  editor.addEventListener("keydown", event => {
+    if (event.key !== "ArrowUp" || event.defaultPrevented || event.isComposing || event.repeat ||
+        event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return
+    if (running || pending || outbox.childElementCount || upload.files.length ||
+        draftText().trim() || document.querySelector("#timeline .anchor")) return
+    const me = document.querySelector("#typing").dataset.user
+    const mine = document.querySelectorAll(`#timeline > article[data-creator="${me}"]`)
+    const edit = mine[mine.length - 1]?.firstElementChild.querySelector("a[href$='/edit']")
+    if (edit) {
+      event.preventDefault()
+      edit.click()
+    }
+  })
 
   function warn(message) {
     alert.textContent = message
@@ -47,12 +69,12 @@ if (latest && conversation.dataset.stream) {
   function snapshot() {
     const body = new FormData(composer)
     const file = upload.files[0]
-    const text = plain.value
+    const text = draftText()
     const card = outgoing.content.firstElementChild.cloneNode(true)
     const bytes = crypto.getRandomValues(new Uint8Array(16))
     card.dataset.clientMessageId = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("")
     body.set("message[client_message_id]", card.dataset.clientMessageId)
-    card.querySelector("p").textContent = field.hidden ? text : field.innerText
+    card.querySelector("p").textContent = text
     if (file) card.querySelector("small").textContent = file.name
     outbox.append(card)
     outbox.scrollTop = outbox.scrollHeight
@@ -62,6 +84,7 @@ if (latest && conversation.dataset.stream) {
     const nodes = Array.from(field.childNodes)
     field.replaceChildren()
     plain.value = upload.value = ""
+    composer.querySelector(".editor details").open = false
     saveDraft()
     editor.focus()
 
@@ -74,7 +97,7 @@ if (latest && conversation.dataset.stream) {
       restore.hidden = composer.hasAttribute("data-unavailable")
       dismiss.onclick = () => card.remove()
       restore.onclick = () => {
-        if (field.textContent || plain.value || upload.files.length) {
+        if (draftText().trim() || upload.files.length) {
           warn("Clear the current draft before restoring another message.")
           return
         }
@@ -84,7 +107,7 @@ if (latest && conversation.dataset.stream) {
           upload.files = transfer.files
         }
         field.replaceChildren(...nodes)
-        plain.value = text
+        if (field.hidden) plain.value = text
         saveDraft()
         alert.hidden = true
         card.remove()
