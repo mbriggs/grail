@@ -24,8 +24,16 @@ import (
 	"grail/examples/campfire/web"
 	"grail/internal/testdb"
 	"grail/model"
+	"grail/record"
 	"grail/recordgen"
 	"grail/schema"
+)
+
+// Membership writes must pass through the room authorization checks.
+// Regenerating after a writable configuration change must fail this build.
+var (
+	_ record.Through[chat.User, chat.Membership, chat.Room] = chat.Users.RoomsThroughMemberships
+	_ record.Through[chat.Room, chat.Membership, chat.User] = chat.Rooms.UsersThroughMemberships
 )
 
 func check(t *testing.T, err error) {

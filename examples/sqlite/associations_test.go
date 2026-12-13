@@ -14,6 +14,12 @@ import (
 	orm "grail/record/sqlite"
 )
 
+// Only the product side opts in to placement writes.
+var (
+	_ orm.Links[inv.Product, inv.Placement, inv.Warehouse]   = inv.Products.WarehousesThroughPlacements
+	_ orm.Through[inv.Warehouse, inv.Placement, inv.Product] = inv.Warehouses.ProductsThroughPlacements
+)
+
 type countedDB struct {
 	*sql.DB
 	binds []int

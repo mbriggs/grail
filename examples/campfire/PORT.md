@@ -147,13 +147,16 @@ Compare the upstream `PresenceChannel`, `TypingNotificationsChannel`, `Membershi
 
 [Unread fan-out](chat/notices.go) follows `Message::Broadcasts` and `BroadcastUnreadRoomJob`. Grail enqueues in the message transaction and commits each broadcast batch with its job acknowledgement. A [typed reference](../../job/README.md#job-arguments-and-record-references) reloads the message before every page. A [continuation](../../job/README.md#resumable-jobs) stores the last membership ID separately from the message key and resumes the same job. Existing queued pages still accept After as the starting position. Deleting the message before execution produces a discard event. The socket checks the original membership again before delivery. The browser compares timestamps across the read and unread streams. [The browser test](testdata/live.mjs) uses a second tab to clear a badge and replays a delayed notice. Direct conversation reordering and the full upstream system suite remain open.
 
+## Association write permissions
+
+[Campfire's compile-time checks](campfire_test.go) require both membership paths to stay read-only so the generated paths cannot bypass room authorization. [SQLite inventory](../sqlite/associations_test.go) permits placement writes only from the product side. Both apps check generated code against the migrated catalog.
+
 ## Next slices, in dependency order
 
-1. **Framework consolidation.** Verify generated association write permissions against both database engines. Campfire keeps its membership paths read-only so writes go through the room’s authorization checks.
-2. **Live collaboration.** Measure authorization and refresh costs for busy rooms and test reconnects over long histories.
-3. **Media and notifications.** Add video posters, voice notes, mentions, boosts, device subscriptions and delivery retries. Keep real outbound delivery disabled in tests.
-4. **Search and integrations.** Compare stemming and mixed-language tokenization on larger histories. Separate link previews, bots and webhooks from ordinary browser requests.
-5. **Imports and operational parity.** Translate Slack and Discord into shared historical writes. Enforce unique origin keys and safe retries across workers. Revisit caching, PWA behavior and deployment only after correctness comparisons.
+1. **Live collaboration.** Measure authorization and refresh costs for busy rooms and test reconnects over long histories.
+2. **Media and notifications.** Add video posters, voice notes, mentions, boosts, device subscriptions and delivery retries. Keep real outbound delivery disabled in tests.
+3. **Search and integrations.** Compare stemming and mixed-language tokenization on larger histories. Separate link previews, bots and webhooks from ordinary browser requests.
+4. **Imports and operational parity.** Translate Slack and Discord into shared historical writes. Enforce unique origin keys and safe retries across workers. Revisit caching, PWA behavior and deployment only after correctness comparisons.
 
 ## Message caching
 
