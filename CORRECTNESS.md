@@ -48,11 +48,12 @@ failures the model omits.
 | Contended admission allows independent jobs to proceed | [48 lock schedules and same-key callbacks](job/admission_history_test.go), [upgrade and downgrade with pending work](job/admission_test.go) | [Generic plan checks](job/dispatch_plan_test.go) use a fixed backlog. Sustained fairness remains open. |
 | Maintenance respects cache bounds and cancellation | [Virtual-time SQLite maintenance](cache/sqlite_test.go) checks initial and periodic sweeps. [Lifetime tests](cache/lifetime_test.go) verify FIFO age across both stores and far-future PostgreSQL expiration. | Crashes during eviction |
 | Subscribers share delivery and can cancel | [Shared polling](cable/shared_test.go) | Network partitions and revocation races |
+| Resource declarations select the intended action | [26 requests](web/routes_test.go) cover singleton, nested, scoped and overlapping routes. The live comparison checks the same requests against Rails Journey. | Arbitrary declaration order, optional formats and route constraints |
 | HTTP handlers and application connections can drain together | [Server test](web/server_test.go) | Shutdown hooks must honor their deadline |
 
 ## Running the checks
 
-Run `bin/verify` from a checkout. It runs 38 required tests across nine
+Run `bin/verify` from a checkout. It runs 42 required tests across nine
 packages with the race detector and shuffled test order. It checks the
 number of passing cases in each generated suite. A skip, a missing test
 or a smaller history set fails the run. When changing a model, review its

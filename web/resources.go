@@ -30,16 +30,12 @@ type Resource interface {
 
 // Resources registers all seven actions using the controller’s own paths.
 func Resources(mux *http.ServeMux, c Resource) {
-	p := c.ResourcePath()
-	base := string(p)
-	mux.HandleFunc("GET "+base, c.Index)
-	mux.HandleFunc("GET "+p.New(), c.New)
-	mux.HandleFunc("POST "+base, c.Create)
-	mux.HandleFunc("GET "+base+"/{id}", c.Show)
-	mux.HandleFunc("GET "+base+"/{id}/edit", c.Edit)
-	mux.HandleFunc("PATCH "+base+"/{id}", c.Update)
-	mux.HandleFunc("PUT "+base+"/{id}", c.Update)
-	mux.HandleFunc("DELETE "+base+"/{id}", c.Destroy)
+	base := string(c.ResourcePath())
+	routes := Routes{mux: mux, collection: base, member: base + "/{id}"}
+	routes.register(Actions{
+		Index: c.Index, New: c.New, Create: c.Create, Show: c.Show,
+		Edit: c.Edit, Update: c.Update, Destroy: c.Destroy,
+	})
 }
 
 func ID(r *http.Request) (int64, error) {

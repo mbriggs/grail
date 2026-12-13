@@ -12,6 +12,50 @@ handler, err := web.TrustProxies(root, os.Getenv("GRAIL_TRUSTED_PROXIES"))
 
 Check the configuration error before serving requests. For an app without sessions, `web.Forms(browser)` uses a 64 KiB body limit. `web.FormsWithLimit` changes that limit. Both leave session binding disabled.
 
+## Resource routes
+
+A resource groups HTTP operations at a path. A controller groups handlers that share request preparation. The handlers in one resource can come from different controllers.
+
+```go
+routes := web.NewRoutes(mux)
+users := routes.Resources("users", "user_id", web.Actions{Show: usersController.Show})
+ban := users.Resource("ban", web.Actions{
+    Create:  admin(bans.Create),
+    Destroy: admin(bans.Destroy),
+})
+searches := routes.Resources("searches", "id", web.Actions{
+    Index: searchesController.Index, Create: searchesController.Create,
+})
+searches.Collection("DELETE", "clear", searchesController.Clear)
+```
+
+POST and DELETE both address `/users/{user_id}/ban`. The singular ban needs no ID of its own. `ban.Path("42")` returns `/users/42/ban` and a nil error. The custom DELETE targets `/searches/clear`. Each action takes an ordinary `http.HandlerFunc`. Omit actions to leave their patterns unregistered. An empty action set can serve as a parent.
+
+| Action | Method | Plural path | Singular path |
+| --- | --- | --- | --- |
+| Index | GET | /rooms | — |
+| New | GET | /rooms/new | /session/new |
+| Create | POST | /rooms | /session |
+| Show | GET | /rooms/{room} | /session |
+| Edit | GET | /rooms/{room}/edit | /session/edit |
+| Update | PATCH, PUT | /rooms/{room} | /session |
+| Destroy | DELETE | /rooms/{room} | /session |
+
+Nest under the returned scope. Each parent keeps its wildcard name. Pick distinct names at each level and read them with `r.PathValue`. The application decides whether a segment is an integer, slug or token.
+
+```go
+rooms := routes.Resources("rooms", "room", web.Actions{Show: showRoom})
+messages := rooms.Resources("messages", "message", web.Actions{
+    Index: timeline, Create: postMessage, Update: reviseMessage,
+})
+messages.Member("GET", "preview", preview)
+rooms.Scope("bot").Resources("messages", "message", web.Actions{Create: botPost})
+```
+
+Use `messages.CollectionPath("42")`, `messages.NewPath("42")`, `messages.Path("42", "7")` and `messages.EditPath("42", "7")` to build paths from raw segments. Each returns `(string, error)`. Empty values, dot segments and wrong argument counts fail. Helpers build paths independently of which actions are registered. Reserve literal names such as `new` when choosing slugs.
+
+Declare relative paths using literal segments and named single-segment wildcards. Invalid declarations panic during setup. ServeMux supplies HEAD fallback, specificity and conflict checks. For crossing patterns use explicit mux boundaries, as in [Campfire](../examples/campfire/web/routes.go). [Campfire messages](../examples/campfire/web/messages.go) show how app-owned adapters prepare a room or message request. See [Store](../examples/store/web/routes.go) for the existing `web.Resources(mux, controller)` shortcut for all seven actions.
+
 ## Request failures
 
 Wrap the mux directly with `web.ReportErrors` so [subscribers](../report/README.md)

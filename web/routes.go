@@ -1,0 +1,141 @@
+package web
+
+import (
+	"fmt"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+)
+
+// Actions selects the routes to expose. Nil handlers register nothing.
+// Update accepts PATCH and PUT. Index belongs to plural resources only.
+type Actions struct {
+	Index, New, Create, Show, Edit, Update, Destroy http.HandlerFunc
+}
+
+// Routes registers ordinary ServeMux patterns. Nesting starts at the
+// member path. Each child keeps the parameter names of its ancestors.
+type Routes struct {
+	mux                *http.ServeMux
+	collection, member string
+}
+
+// NewRoutes starts at the root of mux. Invalid declarations panic at
+// setup time, as with ServeMux.HandleFunc.
+func NewRoutes(mux *http.ServeMux) Routes { return Routes{mux: mux} }
+
+var routeParam = regexp.MustCompile(`^[\pL_][\pL\p{Nd}_]*$`)
+
+func checkSegment(base, part string) {
+	if strings.HasPrefix(part, "{") && strings.HasSuffix(part, "}") {
+		if !routeParam.MatchString(part[1:len(part)-1]) || strings.Contains(base, "/"+part) {
+			panic("web: invalid or duplicate route parameter " + part)
+		}
+		return
+	}
+	if part == "" || part == "." || part == ".." || strings.ContainsAny(part, "{}?#% \t\n\r") {
+		panic("web: invalid route segment " + part)
+	}
+}
+
+// Scope adds a relative path without registering any handlers.
+// It can contain named single-segment ServeMux wildcards.
+func (r Routes) Scope(path string) Routes {
+	base := r.member
+	for part := range strings.SplitSeq(path, "/") {
+		checkSegment(base, part)
+		base += "/" + part
+	}
+	return Routes{mux: r.mux, collection: base, member: base}
+}
+
+// Resources registers a collection and its members. Use a distinct
+// parameter for each level, e.g. rooms/{room}/messages/{message}.
+func (r Routes) Resources(path, param string, a Actions) Routes {
+	child := r.Scope(path)
+	wildcard := "{" + param + "}"
+	checkSegment(child.member, wildcard)
+	child.member += "/" + wildcard
+	child.register(a)
+	return child
+}
+
+// Resource addresses one object within the current scope, without a new ID.
+func (r Routes) Resource(path string, a Actions) Routes {
+	if a.Index != nil {
+		panic("web: singular resource has no index")
+	}
+	child := r.Scope(path)
+	child.register(a)
+	return child
+}
+
+func (r Routes) register(a Actions) {
+	add := func(method, path string, h http.HandlerFunc) {
+		if h != nil {
+			r.mux.HandleFunc(method+" "+path, h)
+		}
+	}
+	add("GET", r.collection, a.Index)
+	add("GET", r.collection+"/new", a.New)
+	add("POST", r.collection, a.Create)
+	add("GET", r.member, a.Show)
+	add("GET", r.member+"/edit", a.Edit)
+	add("PATCH", r.member, a.Update)
+	add("PUT", r.member, a.Update)
+	add("DELETE", r.member, a.Destroy)
+}
+
+// Member registers a custom action relative to one member.
+func (r Routes) Member(method, path string, h http.HandlerFunc) {
+	r.mux.HandleFunc(method+" "+r.Scope(path).member, h)
+}
+
+// Collection registers a custom action without a member parameter.
+func (r Routes) Collection(method, path string, h http.HandlerFunc) {
+	r.member = r.collection
+	r.Member(method, path, h)
+}
+
+// Path builds the member or singleton URL path with one value per
+// wildcard, in nesting order. Values are raw, unescaped path segments.
+func (r Routes) Path(values ...string) (string, error) {
+	return expandPath(r.member, values)
+}
+
+// CollectionPath builds the index or create path.
+func (r Routes) CollectionPath(values ...string) (string, error) {
+	return expandPath(r.collection, values)
+}
+
+// NewPath builds the path for the new form.
+func (r Routes) NewPath(values ...string) (string, error) {
+	return expandPath(r.collection+"/new", values)
+}
+
+// EditPath builds the path for the edit form.
+func (r Routes) EditPath(values ...string) (string, error) {
+	return expandPath(r.member+"/edit", values)
+}
+
+func expandPath(pattern string, values []string) (string, error) {
+	parts := strings.Split(pattern, "/")
+	for i, part := range parts {
+		if !strings.HasPrefix(part, "{") {
+			continue
+		}
+		if len(values) == 0 || values[0] == "" || values[0] == "." || values[0] == ".." {
+			return "", fmt.Errorf("web: invalid or missing path segment %s", part)
+		}
+		parts[i] = url.PathEscape(values[0])
+		values = values[1:]
+	}
+	if len(values) != 0 {
+		return "", fmt.Errorf("web: too many path segments for %s", pattern)
+	}
+	if pattern == "" {
+		return "/", nil
+	}
+	return strings.Join(parts, "/"), nil
+}
