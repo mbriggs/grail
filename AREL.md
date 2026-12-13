@@ -398,6 +398,12 @@ Run `go test -race -count=1 ./...` with GRAIL_TEST_URL pointing to a disposable 
 
 On INSERT, use `OnConflict(Users.Email).ConflictWhere(Users.DeletedAt.IsNull())` for a partial unique index. A separate `Where` after Set limits which conflicting rows can be updated. Use `OnConstraint("users_pkey")` for a named constraint. Mutations accept `WithRecursive` for recursive CTEs.
 
+## SQLite timestamp bindings
+
+SQLite compares text timestamps byte by byte. Arel binds `time.Time` and non-nil `*time.Time` as UTC text for both writes and comparisons. Whole seconds use `YYYY-MM-DD HH:MM:SS`, matching SQLite's `CURRENT_TIMESTAMP`. A fractional second adds six digits as in Rails, or nine if the value has sub-microsecond precision. PostgreSQL keeps its native driver values.
+
+This changes SQLite bindings for applications that previously relied on driver formatting. Existing rows are unchanged. Before using equality, ranges or pagination on a column with mixed timestamp formats, normalize its data in a migration using the original writer's timezone and precision. Reading a row into Go and comparing the same instant as text can miss legacy values with zone suffixes, a `T` separator or different fractional widths. For a different storage convention, bind the exact stored string or integer. Date-only columns need a calendar date such as `at.Format(time.DateOnly)` instead of a timestamp.
+
 ## Touching timestamps
 
 Regenerate records to use named timestamps and filtered touches. Keyed calls take the primary key and, on versioned models, the expected lock version. A plain touch writes updated_at and updated_on when available. Pass up to one `record.TouchOptions` value to set a specific time or include additional writable columns. Duplicate names are merged.

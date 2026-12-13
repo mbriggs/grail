@@ -139,14 +139,7 @@ func CalendarDate[T any](v Expr[T, time.Time]) Expr[T, time.Time] {
 	}}
 }
 
-// TimestampValue binds directly in the destination column's type. SQLite
-// drivers can serialize Go zone names that they cannot parse on readback.
+// TimestampValue leaves the destination column to determine the SQL type.
 func TimestampValue[T any](at time.Time) Expr[T, time.Time] {
-	return Expr[T, time.Time]{func(c *compiler, _ string) {
-		if c.dialect == SQLite {
-			c.bind(at.UTC())
-		} else {
-			c.bind(at)
-		}
-	}}
+	return Expr[T, time.Time]{func(c *compiler, _ string) { c.bind(at) }}
 }

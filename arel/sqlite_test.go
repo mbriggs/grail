@@ -3,6 +3,7 @@ package arel_test
 import (
 	"reflect"
 	"testing"
+	"time"
 
 	"grail/arel"
 )
@@ -48,5 +49,25 @@ func TestNativeExpressionBoundaries(t *testing.T) {
 		if text, _, err := q.Where(arel.Exists[post](native)).BuildFor(arel.SQLite); err == nil || text != "" {
 			t.Fatal(text, err)
 		}
+	}
+}
+
+func TestSQLiteTimestampBindings(t *testing.T) {
+	at := time.Date(2025, 1, 1, 0, 0, 0, 123456789, time.FixedZone("east", 9*3600))
+	var absent *time.Time
+	q := arel.From[post]("", "posts").Project(
+		arel.Bind[post](at).As("direct"),
+		arel.Bind[post](&at).As("pointer"),
+		arel.Bind[post](absent).As("absent"),
+		arel.TimestampValue[post](at).As("explicit"),
+	)
+	const utc = "2024-12-31 15:00:00.123456789"
+	_, args, err := q.BuildFor(arel.SQLite)
+	if err != nil || !reflect.DeepEqual(args, []any{utc, utc, nil, utc}) {
+		t.Fatal(args, err)
+	}
+	_, args, err = q.BuildFor(arel.PostgreSQL)
+	if err != nil || !reflect.DeepEqual(args, []any{at, &at, absent, at}) {
+		t.Fatal(args, err)
 	}
 }

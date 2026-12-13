@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"slices"
 	"testing"
+	"time"
 
 	"grail/arel"
 	_ "modernc.org/sqlite"
@@ -92,6 +93,65 @@ func TestSQLiteUnsupported(t *testing.T) {
 	} {
 		if text, args, err := stmt.BuildFor(arel.SQLite); err == nil || text != "" || args != nil {
 			t.Errorf("unexpected SQL %s %v %v", text, args, err)
+		}
+	}
+}
+
+// Read a native default back through the driver, then use it as an
+// equality key and the exclusive boundary of a keyset page.
+func TestSQLiteTimestampBoundary(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	_, err = db.Exec("CREATE TABLE events(id INTEGER PRIMARY KEY, at DATETIME DEFAULT CURRENT_TIMESTAMP); INSERT INTO events DEFAULT VALUES")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var start time.Time
+	if err := db.QueryRow("SELECT at FROM events").Scan(&start); err != nil {
+		t.Fatal(err)
+	}
+	at := arel.Ordered[post, time.Time]{Column: "at"}
+	id := arel.Column[post, int]("id")
+	q := arel.From[post]("", "events")
+	zone := time.FixedZone("NPT", 5*3600+45*60)
+	offsets := []time.Duration{0, 1, time.Microsecond, 123 * time.Millisecond, 123*time.Millisecond + 1, time.Second - 1, time.Second}
+	for i, offset := range offsets {
+		stamp := start.Add(offset).In(zone)
+		if i > 0 {
+			query, args, err := arel.Insert[post]("", "events").Values(at.Set(stamp)).BuildFor(arel.SQLite)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.Exec(query, args...); err != nil {
+				t.Fatal(err)
+			}
+		}
+		query, args, err := q.Where(at.Eq(stamp)).Project(id).BuildFor(arel.SQLite)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got int
+		if err := db.QueryRow(query, args...).Scan(&got); err != nil || got != i+1 {
+			t.Errorf("lookup %v: id %d, %v (args %v)", offset, got, err, args)
+		}
+	}
+	var cursor time.Time
+	for i, offset := range offsets {
+		page := q.Project(id, at).Order(at.Asc()).Limit(1)
+		if i > 0 {
+			page = page.Where(at.Gt(cursor))
+		}
+		query, args, err := page.BuildFor(arel.SQLite)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got int
+		if err := db.QueryRow(query, args...).Scan(&got, &cursor); err != nil || got != i+1 || !cursor.Equal(start.Add(offset)) {
+			t.Fatalf("page %d: id %d, time %v, %v", i, got, cursor, err)
 		}
 	}
 }

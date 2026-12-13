@@ -138,7 +138,7 @@ The [rotation test](sheet_test.go) reads an existing sheet during a key change a
 
 Inspection and generation open an existing file read-only. To initialize from the [schema snapshot](db/schema.sql) and apply pending migrations, run `go tool grail db:prepare --sqlite "$db"` on a fresh file. See [SQLite migrations](../../MIGRATIONS.md#sqlite) for rollback and rebuild behavior. Job processing and the Stockroom HTTP application remain separate work. SQLite support currently covers ordinary tables and views in main. Virtual and shadow tables are excluded.
 
-SQLite INTEGER maps to int64. Unknown numeric declarations and untyped columns use any. Nullable columns use pointers. The example driver decodes DATE, DATETIME and TIMESTAMP into time.Time. Other database/sql drivers may require different timestamp configuration. Existing values that violate the declared type can fail to scan.
+SQLite INTEGER maps to int64. Unknown numeric declarations and untyped columns use any. Nullable columns use pointers. The example driver decodes DATE, DATETIME and TIMESTAMP into time.Time. See [SQLite timestamp bindings](../../AREL.md#sqlite-timestamp-bindings) before upgrading an existing database. Other database/sql drivers may require different timestamp configuration. Existing values that violate the declared type can fail to scan.
 
 
 SQLite RETURNING reports the row before AFTER triggers run. When Grail increments lock_version, leave that column out of trigger writes. Reload inside the same transaction if a caller needs values assigned by an AFTER trigger.

@@ -1,5 +1,32 @@
 package arel
 
+import "time"
+
+// SQLite compares timestamps as text. Match CURRENT_TIMESTAMP at whole
+// seconds and Rails at microseconds, retaining Go precision when needed.
+// Apply the same encoding to writes, predicates and cursor boundaries.
+func sqliteArgument(value any) any {
+	var at time.Time
+	switch v := value.(type) {
+	case time.Time:
+		at = v
+	case *time.Time:
+		if v == nil {
+			return nil
+		}
+		at = *v
+	default:
+		return value
+	}
+	layout := time.DateTime
+	if ns := at.Nanosecond(); ns%1000 != 0 {
+		layout += ".000000000"
+	} else if ns != 0 {
+		layout += ".000000"
+	}
+	return at.UTC().Format(layout)
+}
+
 // SQLiteText exposes SQLite's native pattern operators on text columns.
 type SQLiteText[T any] struct{ Ordered[T, string] }
 

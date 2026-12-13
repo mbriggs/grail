@@ -58,6 +58,9 @@ type compiler struct {
 }
 
 func (c *compiler) bind(value any) {
+	if c.dialect == SQLite {
+		value = sqliteArgument(value)
+	}
 	c.args = append(c.args, value)
 	c.slot(len(c.args))
 }

@@ -86,3 +86,35 @@ func TestDeferredCatalogTouch(t *testing.T) {
 		t.Fatal(n64, err)
 	}
 }
+
+func TestCatalogTimestampBoundary(t *testing.T) {
+	ctx, db := catalog(t)
+	p := inv.Products
+	product, err := inv.FindProduct(ctx, db, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	match := func(at time.Time) {
+		t.Helper()
+		got, err := p.Where(p.ID.Eq(1), p.UpdatedAt.Eq(at)).First(ctx, db)
+		if err != nil || !got.UpdatedAt.Equal(at) {
+			t.Errorf("lookup %v: got %v, %v", at, got.UpdatedAt, err)
+		}
+	}
+	match(product.UpdatedAt)
+	at := product.UpdatedAt.Add(123 * time.Millisecond).In(time.FixedZone("east", 9*3600))
+	_, err = sqlite.Transaction(ctx, db.DB, func(tx *sqlite.Tx) (int, error) {
+		return 0, inv.TouchProductLater(ctx, tx, 1, 0, record.TouchOptions[inv.Product]{Time: &at})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	match(at)
+	var stored string
+	if err := db.QueryRowContext(ctx, "SELECT CAST(updated_at AS TEXT) FROM products WHERE id=1").Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if want := at.UTC().Format("2006-01-02 15:04:05.000000"); stored != want {
+		t.Errorf("stored %q want %q", stored, want)
+	}
+}
