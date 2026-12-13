@@ -404,13 +404,7 @@ type attemptError struct{ error }
 func (e *attemptError) Unwrap() error { return e.error }
 
 func isAttemptError(err error) bool {
-	for depth := 0; depth < 64 && err != nil; depth++ {
-		if _, ok := err.(*attemptError); ok {
-			return true
-		}
-		err = errors.Unwrap(err)
-	}
-	return false
+	return singleCause(err, func(e error) bool { _, ok := e.(*attemptError); return ok })
 }
 
 func (e Event) logLevel() slog.Level {

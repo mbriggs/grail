@@ -18,8 +18,8 @@ func TestPauseBoundaries(t *testing.T) {
 	_, err := db.Exec(ctx, "CREATE TABLE pages (id int PRIMARY KEY)")
 	check(t, err)
 	failure := errors.New("page failed")
-	for mask := 0; mask < 8; mask++ {
-		t.Run(fmt.Sprintf("%03b", mask), func(t *testing.T) {
+	for mask := 0; mask < 32; mask++ {
+		t.Run(fmt.Sprintf("%05b", mask), func(t *testing.T) {
 			tx, err := db.Begin(ctx)
 			check(t, err)
 			defer tx.Rollback(context.Background())
@@ -36,10 +36,16 @@ func TestPauseBoundaries(t *testing.T) {
 					if mask&1 != 0 {
 						pause = fmt.Errorf("cursor: %w", pause)
 					}
+					if mask&8 != 0 {
+						pause = errors.Join(pause, nil)
+					}
 					return pause
 				})
 				if mask&2 != 0 {
 					err = fmt.Errorf("handler: %w", err)
+				}
+				if mask&16 != 0 {
+					err = errors.Join(nil, err)
 				}
 				if mask&4 != 0 {
 					return errors.Join(err, failure)
@@ -72,5 +78,30 @@ func TestPauseBoundaries(t *testing.T) {
 				t.Fatal("missing StepFinished")
 			}
 		})
+	}
+}
+
+type cyclicJobError struct{}
+
+func (*cyclicJobError) Error() string   { return "cycle" }
+func (e *cyclicJobError) Unwrap() error { return e }
+
+func TestJobErrorBoundaries(t *testing.T) {
+	cycle := new(cyclicJobError)
+	if wrappedOnly(cycle, errYield) || isAttemptError(cycle) {
+		t.Error("cycle classified")
+	}
+	ctx, cancel := context.WithCancelCause(t.Context())
+	cancel(errGraceExpired)
+	single := func(e error) error { return fmt.Errorf("handler: %w", errors.Join(nil, e)) }
+	if !graceInterrupted(ctx, single(context.Canceled)) {
+		t.Error("shutdown counted as failure")
+	}
+	cause := &attemptError{errors.New("handled")}
+	if !isAttemptError(single(cause)) {
+		t.Error("attempt reported twice")
+	}
+	if isAttemptError(errors.Join(cause, errors.New("additional failure"))) {
+		t.Error("independent error suppressed")
 	}
 }
