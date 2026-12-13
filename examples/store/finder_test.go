@@ -156,3 +156,37 @@ func TestFindManyProducts(t *testing.T) {
 		t.Fatal(rows, err)
 	}
 }
+
+func TestGroupedProducts(t *testing.T) {
+	ctx, db := t.Context(), storeDB(t)
+	p, s := inv.Products, inv.Subscribers
+	var products []inv.Product
+	for i, name := range []string{"one", "two", "three"} {
+		item, err := inv.CreateProduct(ctx, db, p.Name.Set(name), p.InventoryCount.Set(1))
+		check(t, err)
+		products = append(products, item)
+		for _, email := range []string{"one@example.org", "two@example.org", "three@example.org"}[:i+1] {
+			_, err = inv.CreateSubscriber(ctx, db, s.ProductID.Set(item.ID), s.Email.Set(email))
+			check(t, err)
+		}
+	}
+	grouped := p.Join(arel.On(p.ID, s, s.ProductID)).GroupBy(p.ID).Having(arel.Count[inv.Product]().Gt(1))
+	n, err := grouped.Count(ctx, db)
+	check(t, err)
+	if n != 2 {
+		t.Fatal(n)
+	}
+	rows, err := grouped.Preload(p.Subscribers).FindMany(ctx, db, inv.ProductKey(products[2].ID), inv.ProductKey(products[1].ID))
+	check(t, err)
+	if len(rows) != 2 || rows[0].Name != "three" || len(rows[0].Subscribers) != 3 || rows[0].Subscribers[0].Product != &rows[0] || rows[1].Name != "two" {
+		t.Fatal(rows)
+	}
+	page := grouped.Order(p.ID.Asc()).Limit(1)
+	for i, item := range products {
+		ok, err := page.Contains(ctx, db, item)
+		check(t, err)
+		if ok != (i == 1) {
+			t.Fatal(i, ok)
+		}
+	}
+}

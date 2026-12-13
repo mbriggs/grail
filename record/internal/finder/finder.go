@@ -26,9 +26,8 @@ func Ordered[T any](q arel.Select[T], schema *batch.Schema[T]) arel.Select[T] {
 	return q.DefaultOrder(orders...)
 }
 
-// Member applies identity after any operation that chooses a page or
-// a DISTINCT ON representative. Pushing the condition through those
-// operations could promote an excluded record into the result.
+// Member checks identity after pagination, DISTINCT ON and grouping.
+// An earlier predicate could change the surviving rows.
 func Member[T any](q arel.Select[T], schema *batch.Schema[T], row *T) (arel.Select[T], error) {
 	key := schema.Primary()
 	if len(key.Columns) == 0 {
@@ -38,7 +37,7 @@ func Member[T any](q arel.Select[T], schema *batch.Schema[T], row *T) (arel.Sele
 	if err != nil {
 		return q, err
 	}
-	if !direct && !q.IsNone() && !q.LimitZero() {
+	if (!direct || q.Grouped()) && !q.IsNone() && !q.LimitZero() {
 		q = arel.Derived(q, "members")
 	}
 	values, err := schema.Identity(row)

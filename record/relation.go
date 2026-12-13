@@ -49,6 +49,19 @@ func (q Relation[T]) None() Relation[T] { q.query = q.query.None(); return q }
 func (q Relation[T]) Where(p ...Predicate[T]) Relation[T] { q.query = q.query.Where(p...); return q }
 func (q Relation[T]) Join(j arel.Join[T]) Relation[T]     { q.query = q.query.Join(j); return q }
 
+// GroupBy groups full model rows. Include the primary key when grouping
+// a collection join. Use SelectInto on Query for aggregate projections.
+func (q Relation[T]) GroupBy(terms ...arel.Term[T]) Relation[T] {
+	q.query = q.query.GroupBy(terms...)
+	return q
+}
+
+// Having filters groups after aggregation.
+func (q Relation[T]) Having(predicates ...arel.Predicate[T]) Relation[T] {
+	q.query = q.query.Having(predicates...)
+	return q
+}
+
 // InOrderOf appends a typed value order and its optional filter.
 func (q Relation[T]) InOrderOf(order arel.ValueOrder[T]) Relation[T] {
 	q.query = q.query.InOrderOf(order)

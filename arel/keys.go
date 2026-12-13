@@ -110,7 +110,13 @@ func (q Select[T]) MatchKeysFor(d Dialect, source string, columns []string, keys
 	if len(project) == 0 {
 		project = nodes([]Term[T]{AllColumns[T]()})
 	}
-	q.projects = append([]node{func(c *compiler, _ string) { c.qualified(alias, position) }}, project...)
+	slot := Ref[T](alias, Column[T, int](position))
+	q.projects = append([]node{slot.write}, project...)
+	// Each returned model belongs to one requested key. PostgreSQL cannot
+	// infer that dependency across the VALUES join.
+	if d == PostgreSQL && len(q.group) > 0 {
+		q = q.GroupBy(slot)
+	}
 	j := Join[T]{kind: " JOIN ", source: func(c *compiler) {
 		c.WriteString("(VALUES ")
 		for i, key := range keys {

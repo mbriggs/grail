@@ -126,3 +126,57 @@ end)
 		t.Fatalf("Rails %s\nGrail %s (%v)", want, got, err)
 	}
 }
+
+func TestRailsGroupedMembership(t *testing.T) {
+	ctx := t.Context()
+	const setup = `CREATE TEMPORARY TABLE authors(id integer PRIMARY KEY, name text);
+ CREATE TEMPORARY TABLE posts(id integer PRIMARY KEY, author_id integer);
+ INSERT INTO authors VALUES(1,'a'),(2,'b'),(3,'c'),(4,'d');
+ INSERT INTO posts VALUES(1,1),(2,1),(3,2),(4,3),(5,3),(6,3)`
+	db, want := railsComparison(t, `
+ActiveRecord::Base.connection.execute("`+setup+`")
+class Author < ActiveRecord::Base
+ has_many :posts
+end
+class Post < ActiveRecord::Base; end
+authors = Author.order(:id).to_a
+q = Author.joins(:posts).group(:id).having("COUNT(*) > 1").order(:id)
+puts JSON.generate([q,q.limit(1),q.offset(1),q.limit(0)].map { |s| authors.map { |a| s.include?(a) } })
+`)
+	if _, err := db.Exec(ctx, setup); err != nil {
+		t.Fatal(err)
+	}
+	type author struct {
+		ID   int32
+		Name string
+	}
+	type post struct{}
+	id := arel.Column[author, int32]("id")
+	base := record.From[author]("", "authors").WithBatchSchema(&record.BatchSchema[author]{
+		Keys:    []record.BatchKey{{Columns: []string{"id"}, Primary: true}},
+		Columns: map[string]func(*author) any{"id": func(a *author) any { return a.ID }},
+	})
+	posts := arel.From[post]("", "posts")
+	q := base.Join(arel.On(id, posts, arel.Column[post, int32]("author_id"))).GroupBy(id).Having(arel.Count[author]().Gt(1)).Order(id.Asc())
+	var results [][]bool
+	for _, scope := range []record.Relation[author]{q, q.Limit(1), q.Offset(1), q.Limit(0)} {
+		var hits []bool
+		for i := int32(1); i <= 4; i++ {
+			hit, err := scope.Contains(ctx, db, author{ID: i})
+			if err != nil {
+				t.Fatal(err)
+			}
+			hits = append(hits, hit)
+		}
+		results = append(results, hits)
+	}
+	got, err := json.Marshal(results)
+	if err != nil || !bytes.Equal(got, bytes.TrimSpace(want)) {
+		t.Fatalf("Rails %s\nGrail %s (%v)", want, got, err)
+	}
+	key := func(i int32) record.Key[author] { return record.NewKey[author](arel.Arg("pg_catalog", "int4", i)) }
+	rows, err := q.FindMany(ctx, db, key(3), key(1))
+	if err != nil || len(rows) != 2 || rows[0].Name != "a" || rows[1].Name != "c" {
+		t.Fatal(rows, err)
+	}
+}

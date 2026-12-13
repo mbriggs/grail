@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"testing"
 
+	"grail/arel"
 	inv "grail/examples/sqlite/inventory"
 	"grail/record"
 )
@@ -145,5 +146,32 @@ func TestFindManyBatches(t *testing.T) {
 	keys[450] = inv.WarehouseKey("de", "missing")
 	if rows, err = inv.Warehouses.Preload(inv.Warehouses.Placements).FindMany(ctx, db, keys...); !errors.Is(err, sql.ErrNoRows) || rows != nil {
 		t.Fatal(rows, err)
+	}
+}
+
+func TestGroupedMembership(t *testing.T) {
+	ctx, db := catalog(t)
+	p, c := inv.Products, inv.Categories
+	// SQLite permits bare columns. Each product alone fails HAVING, so
+	// the candidate filter must stay outside the group.
+	group := p.GroupBy(p.CategoryID).Having(arel.Count[inv.Product]().Gt(1))
+	rows, err := group.All(ctx, db)
+	if err != nil || len(rows) != 1 {
+		t.Fatal(rows, err)
+	}
+	for _, id := range []int64{1, 2, 3} {
+		hit, err := group.Contains(ctx, db, inv.Product{ID: id})
+		if err != nil || hit != (id == rows[0].ID) {
+			t.Fatal("grouped membership", id, rows[0].ID, hit, err)
+		}
+	}
+	categories := c.Join(arel.On(c.ID, p, p.CategoryID)).GroupBy(c.ID).Having(arel.Count[inv.Category]().Gt(1))
+	db.binds = nil
+	found, err := categories.Preload(c.Products).FindMany(ctx, db, inv.CategoryKey(2))
+	if err != nil || len(found) != 1 || len(found[0].Products) != 2 || found[0].Products[0].Category != &found[0] || len(db.binds) != 2 {
+		t.Fatal(found, db.binds, err)
+	}
+	if _, err := group.Where(p.ID.Eq(1)).DeleteAll(ctx, db); err == nil {
+		t.Fatal("grouped delete accepted")
 	}
 }

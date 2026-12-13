@@ -78,3 +78,6 @@ func (q Select[T]) ReversiblePage() (bool, error) {
 	}
 	return q.limit == nil && q.offset == nil && len(q.distinctOn) == 0, nil
 }
+
+// Grouped reports whether grouping or HAVING can combine or reject rows.
+func (q Select[T]) Grouped() bool { return len(q.group) > 0 || len(q.having) > 0 }

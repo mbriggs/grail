@@ -46,12 +46,12 @@ func Many[T, D any](ctx context.Context, db D, q arel.Select[T], schema *batch.S
 	if !q.Ordered() {
 		keys = keys[start : start+count]
 		size = len(keys)
-		// DISTINCT ON must choose representatives across all input keys.
+		// Each group or DISTINCT ON representative needs all input keys.
 		independent, err := query.ReversiblePage()
 		if err != nil {
 			return nil, err
 		}
-		if independent {
+		if independent && !query.Grouped() {
 			size, err = assoc.KeyBatchSize(query, d, len(key.Columns))
 			if err != nil {
 				return nil, err

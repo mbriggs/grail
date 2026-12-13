@@ -89,7 +89,7 @@ var subtypes = map[string]string{
 
 func reserved(field string) bool {
 	switch field {
-	case "Sole", "SolePtr", "Take", "TakePtr", "FirstN", "LastN", "Last", "LastPtr", "Nth", "NthPtr", "CreateWith", "InBatches", "FindInBatches", "FindEach", "WithBatchSchema", "FindMany", "Excluding", "ExcludingQuery", "InOrderOf", "None", "Contains", "Empty", "One", "Many", "Exists", "Reorder", "UpdateAll", "DeleteAll", "FirstPtr", "ForKeyShare", "ForNoKeyUpdate", "Preload", "Distinct", "DistinctOn", "ForUpdate", "ForShare", "NoWait", "SkipLocked", "Relation", "Query", "Scope", "Join", "As", "Order", "Where", "Limit", "Offset", "First", "All", "Count", "SQL":
+	case "GroupBy", "Having", "Sole", "SolePtr", "Take", "TakePtr", "FirstN", "LastN", "Last", "LastPtr", "Nth", "NthPtr", "CreateWith", "InBatches", "FindInBatches", "FindEach", "WithBatchSchema", "FindMany", "Excluding", "ExcludingQuery", "InOrderOf", "None", "Contains", "Empty", "One", "Many", "Exists", "Reorder", "UpdateAll", "DeleteAll", "FirstPtr", "ForKeyShare", "ForNoKeyUpdate", "Preload", "Distinct", "DistinctOn", "ForUpdate", "ForShare", "NoWait", "SkipLocked", "Relation", "Query", "Scope", "Join", "As", "Order", "Where", "Limit", "Offset", "First", "All", "Count", "SQL":
 		return true
 	}
 	return false

@@ -92,7 +92,7 @@ rows, err := inventory.Warehouses.Preload(inventory.Warehouses.Placements).FindM
 - Empty input returns an empty slice. If the page is short, the result is nil with `pgx.ErrNoRows` or `sql.ErrNoRows`. If a join returns multiple rows for one input position, the lookup returns `record.ErrTooManyRows`. Preloads run only after every batch succeeds.
 - Deduplication compares the supplied key components. Different spellings such as `CA` and `ca` remain separate requests even when a database collation matches both to the same row. To print multiple copies of an identical key, keep the original list as the [SQLite label sheet](examples/sqlite/sheet.go) does.
 
-Unordered lookups use the same [parameter budget as association preloads](#association-behavior). Explicit order and PostgreSQL `DISTINCT ON` require one statement under the database's parameter limit. Use a suitable transaction for a consistent snapshot across batches and preloads. A keyed relation can return an empty result without querying when its page has zero length, including a single key with `Limit(0)`.
+Unordered lookups use the same [parameter budget as association preloads](#association-behavior). Grouping, explicit order and PostgreSQL `DISTINCT ON` require one statement under the database's parameter limit. Use a suitable transaction for a consistent snapshot across batches and preloads. A keyed relation can return an empty result without querying when its page has zero length, including a single key with `Limit(0)`.
 
 ### Excluding records
 
@@ -119,11 +119,27 @@ onPage, err := page.Contains(ctx, db, product)
 
 Grail compares every primary key component using the database's equality rules, including the SQLite index collation. Only the key fields matter. A zero ID is a real candidate. Grail has no implicit saved state and checks the supplied key against the rows visible to this database handle.
 
-On an ordinary scope, the predicate joins the existing filters. With pagination or PostgreSQL `DISTINCT ON`, Grail checks the key outside the selected page. This keeps the candidate from changing which rows qualify. Give pages a deterministic order. Use a transaction with the appropriate isolation level when a subsequent read must see the same snapshot.
+On an ordinary scope, the predicate joins the existing filters. With pagination, grouping, `HAVING` or PostgreSQL `DISTINCT ON`, Grail checks the key outside the selected result. This keeps the candidate from changing which rows qualify. Give pages a deterministic order. Use a transaction with the appropriate isolation level when a subsequent read must see the same snapshot.
 
 The relation needs generated primary key metadata. PostgreSQL functions returning `SETOF` a keyed table inherit the result model’s key readers. Membership checks rows returned by the function. Cursor batching still requires a base table.
 
 Keyless views, unique indexes without a primary key, and incomplete key readers return an error. SQLite date, time and boolean fields can lose their original database representation when decoded. For keys containing these fields, query by the stored representation explicitly. PostgreSQL equality supports additional key types such as arrays independently of cursor ordering.
+
+### Loading records from a grouped join
+
+Use `GroupBy` and `Having` on a relation to filter complete models by the number of matching rows. For example, Stockroom can load products with at least two subscribers.
+
+```go
+p, s := inventory.Products, inventory.Subscribers
+popular := p.Join(arel.On(p.ID, s, s.ProductID)).
+    GroupBy(p.ID).
+    Having(arel.Count[inventory.Product]().Gte(2))
+products, err := popular.Order(p.ID.Asc()).Preload(p.Subscribers).All(ctx, db)
+```
+
+The join determines which products qualify. The preload then loads subscribers for those products. `popular.Count(ctx, db)` counts qualifying groups. To return totals alongside group keys, use [aggregate projections](#calculations) on `p.Query()`.
+
+Group by the full primary key when loading model rows. PostgreSQL requires the projected columns to be grouped or functionally dependent on the grouping key. SQLite allows other columns and can choose their values from an arbitrary row in the group. Grouped relations cannot be used for bulk updates, deletes or cursor batching.
 
 ### Checking how many rows match
 

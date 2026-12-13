@@ -175,3 +175,11 @@ func TestAssociationNames(t *testing.T) {
 		}
 	}
 }
+
+func TestGroupingFieldNames(t *testing.T) {
+	for name, want := range map[string]string{"group_by": "GroupByColumn", "having": "HavingColumn"} {
+		if got := recordgen.QueryField(name); got != want {
+			t.Fatal(name, got, want)
+		}
+	}
+}
