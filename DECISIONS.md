@@ -48,10 +48,36 @@ failed saves and rollback. Test that mutable attributes and values returned
 by original-value inspection cannot alter the snapshot. Measure the extra
 allocation and retained memory on Campfire timelines and batch reads.
 Ordinary Go assignment still shallow-copies slices and pointers. The storage
-layout and creation rules for omitted values remain open.
+layout remains open. See D9 for creation.
 
 Compare Rails [dirty tracking](../rails/activerecord/lib/active_record/attribute_methods/dirty.rb)
 and [optimistic locking](../rails/activerecord/lib/active_record/locking/optimistic.rb).
+
+### D9. New records start with known literal defaults
+
+Settled direction, pending generator implementation. `New()` needs no database
+handle. Populate literal defaults that the generator can represent faithfully.
+Leave expressions, sequences, generated values and clocks to the database.
+Save inserts a new draft and returns a persisted record with its own revision.
+
+```go
+product := products.New() // inventory_count DEFAULT 10
+product.Name = "Coffee"
+product.InventoryCount = 0
+saved, err := products.Save(db, product)
+```
+
+An unchanged default can be omitted. Ordinary required writable fields
+without defaults must still carry zero values on insert. Go cannot detect
+an assignment equal to a placeholder. Keep typed Create assignments for
+precise intent, including explicit zero over a computed default. Permitted
+input must preserve presence through insertion. The syntax for sharing that
+selection with a form is still open under D5.
+
+The [creation trial](record/creation_test.go) compares a hand-written draft
+with live Rails and exercises the existing stores on both engines. It covers
+one integer literal and one expression. Catalog decoding still needs its own
+tests. See [defaults and explicit null](PERSISTENCE.md#defaults-and-explicit-null).
 
 ## Pending
 

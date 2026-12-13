@@ -1,0 +1,104 @@
+package record_test
+
+import (
+	"database/sql"
+	"encoding/json"
+	"testing"
+
+	"grail/arel"
+	"grail/internal/testdb"
+	"grail/record"
+	"grail/record/sqlite"
+)
+
+// Private prototype of generated New and the insert half of Save. Only
+// Stock has a known literal. Cost has no default, so even zero is a value.
+type catalogItem struct {
+	ID, Stock, Delivery, Cost int64
+}
+
+const itemDefaults = ", stock bigint NOT NULL DEFAULT 10, delivery bigint NOT NULL DEFAULT (abs(-9)), cost bigint NOT NULL)"
+
+func newItem() catalogItem { return catalogItem{Stock: 10} }
+
+func (item catalogItem) insertFields() record.Row[catalogItem] {
+	base := newItem()
+	fields := record.Row[catalogItem]{arel.Column[catalogItem, int64]("cost").Set(item.Cost)}
+	if item.Stock != base.Stock {
+		fields = append(fields, arel.Column[catalogItem, int64]("stock").Set(item.Stock))
+	}
+	if item.Delivery != base.Delivery {
+		fields = append(fields, arel.Column[catalogItem, int64]("delivery").Set(item.Delivery))
+	}
+	return fields
+}
+
+func TestCreationDefaults(t *testing.T) {
+	ctx := t.Context()
+	keys, writable := []string{"id"}, []string{"stock", "delivery", "cost"}
+	t.Run("postgres", func(t *testing.T) {
+		db := testdb.Postgres(t)
+		if _, err := db.Exec(ctx, "CREATE TABLE items(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY"+itemDefaults); err != nil {
+			t.Fatal(err)
+		}
+		checkCreation(t, record.DB(db), record.NewStore[catalogItem]("", "items", keys, writable, nil))
+	})
+	t.Run("sqlite", func(t *testing.T) {
+		db, err := sql.Open("sqlite", ":memory:")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		db.SetMaxOpenConns(1)
+		if _, err := db.ExecContext(ctx, "CREATE TABLE items(id integer PRIMARY KEY"+itemDefaults); err != nil {
+			t.Fatal(err)
+		}
+		q := sqlite.From("", "items", []string{"id", "stock", "delivery", "cost"}, func(i *catalogItem) []any {
+			return []any{&i.ID, &i.Stock, &i.Delivery, &i.Cost}
+		})
+		checkCreation(t, sqlite.DB(db), sqlite.NewStore("", "items", keys, writable, nil, q))
+	})
+}
+
+func checkCreation[D any](t *testing.T, db D, store record.StoreFor[catalogItem, D]) {
+	t.Helper()
+	draft := newItem()
+	empty, custom := draft, draft
+	empty.Stock = 0
+	custom.Delivery = 4
+	explicit := append(empty.insertFields(), arel.Column[catalogItem, int64]("delivery").Set(0))
+	for _, tc := range []struct {
+		fields          record.Row[catalogItem]
+		stock, delivery int64
+	}{
+		{draft.insertFields(), 10, 9},
+		{empty.insertFields(), 0, 9},
+		{custom.insertFields(), 10, 4},
+		{explicit, 0, 0},
+	} {
+		got, err := store.Create(t.Context(), db, tc.fields...)
+		if err != nil || got.ID == 0 || got.Stock != tc.stock || got.Delivery != tc.delivery || got.Cost != 0 {
+			t.Fatalf("want stock %d delivery %d, got %+v, %v", tc.stock, tc.delivery, got, err)
+		}
+		if persisted, err := store.Find(t.Context(), db, got.ID); err != nil || persisted != got {
+			t.Fatal(persisted, got, err)
+		}
+	}
+}
+
+func TestRailsCreationDefaults(t *testing.T) {
+	_, output := railsComparison(t, `
+ActiveRecord::Base.connection.execute("CREATE TEMPORARY TABLE items(id bigserial PRIMARY KEY`+itemDefaults+`")
+class Item < ActiveRecord::Base; end
+draft = Item.new
+puts JSON.generate([[draft.stock, draft.delivery, draft.cost, draft.changed?],
+  *[{}, {stock: 0}, {delivery: 4}, {stock: 0, delivery: 0}].map do |attrs|
+    item = Item.create!(cost: 0, **attrs).reload
+    [item.stock, item.delivery, item.cost]
+  end])
+`)
+	var got json.RawMessage
+	if err := json.Unmarshal(output, &got); err != nil || string(got) != "[[10,null,null,false],[10,9,0],[0,9,0],[10,4,0],[0,0,0]]" {
+		t.Fatalf("Rails defaults: %s (%v)", output, err)
+	}
+}
