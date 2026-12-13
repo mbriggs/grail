@@ -71,3 +71,30 @@ func TestForwardingBoundary(t *testing.T) {
 		}
 	}
 }
+
+// Earlier values may be client supplied. Once the first untrusted hop
+// is reached, changing that prefix must not affect the chosen address.
+func FuzzForwardedPrefix(f *testing.F) {
+	f.Add("192.0.2.12")
+	f.Add(",garbage, 10.0.0.9")
+	h, err := web.TrustProxies(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Client", web.RemoteIP(r))
+	}), "10.0.0.0/8")
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Fuzz(func(t *testing.T, prefix string) {
+		if len(prefix) > 8192 {
+			return
+		}
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.RemoteAddr = "10.0.0.1:80"
+		r.Header.Set("X-Forwarded-Proto", "https")
+		r.Header.Set("X-Forwarded-For", prefix+", 192.0.2.3, 10.0.0.2")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if got := w.Header().Get("Client"); got != "192.0.2.3" {
+			t.Fatalf("unexpected client %q", got)
+		}
+	})
+}

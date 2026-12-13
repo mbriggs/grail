@@ -1,8 +1,12 @@
 package richtext
 
 import (
+	"io"
+	"net/url"
 	"strings"
 	"testing"
+
+	"golang.org/x/net/html"
 )
 
 func TestContent(t *testing.T) {
@@ -41,4 +45,48 @@ func TestListsAndTables(t *testing.T) {
 	if err != nil || again != doc {
 		t.Fatal("format changed on edit", again, err)
 	}
+}
+
+func FuzzDisplayMarkup(f *testing.F) {
+	f.Add(`<p>hello <b>world</b><br></p>`)
+	f.Add(`<a href="https://example.org" onclick="bad">x</a>`)
+	f.Add(`<table><svg><a>x</a></svg></table>`)
+	f.Fuzz(func(t *testing.T, source string) {
+		if len(source) > 8192 {
+			return
+		}
+		doc, err := Parse(source)
+		if err != nil {
+			return
+		}
+		// Check the emitted tokens independently of how Parse traversed the input.
+		z := html.NewTokenizer(strings.NewReader(string(doc.HTML)))
+		for {
+			switch z.Next() {
+			case html.ErrorToken:
+				if z.Err() != io.EOF {
+					t.Fatal(z.Err())
+				}
+				return
+			case html.TextToken:
+			case html.StartTagToken, html.EndTagToken:
+				token := z.Token()
+				switch token.Data {
+				case "script", "style", "iframe", "object", "svg", "math", "img":
+					t.Fatal(token.Data)
+				}
+				for _, a := range token.Attr {
+					if token.Data == "pre" && a.Key == "data-language" {
+						continue
+					}
+					u, err := url.Parse(a.Val)
+					if token.Data != "a" || a.Key != "href" || err != nil || u.Hostname() == "" || u.User != nil || (u.Scheme != "https" && u.Scheme != "http") {
+						t.Fatal(token)
+					}
+				}
+			default:
+				t.Fatal("unexpected markup")
+			}
+		}
+	})
 }

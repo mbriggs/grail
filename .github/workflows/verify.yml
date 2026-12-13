@@ -23,3 +23,9 @@ jobs:
         run: echo "$(pg_config --bindir)" >> "$GITHUB_PATH"
       - name: Run histories, vet, both race suites and CRAP
         run: bin/verify full
+      - name: Fuzz parser boundaries
+        run: |
+          go test ./signed -run '^$' -fuzz '^FuzzAuthenticatedEnvelope$' -fuzztime=5s -parallel=2
+          go test ./richtext -run '^$' -fuzz '^FuzzDisplayMarkup$' -fuzztime=5s -parallel=2
+          go test ./web -run '^$' -fuzz '^FuzzForwardedPrefix$' -fuzztime=5s -parallel=2
+          go test ./migrate -run '^$' -fuzz '^FuzzReadScript$' -fuzztime=5s -parallel=2
