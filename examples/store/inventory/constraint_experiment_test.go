@@ -18,15 +18,17 @@ import (
 
 // Stand in for generated metadata. Only one table and the fields of this
 // operation are eligible. Keep the native cause available for diagnostics.
-type rejectedProduct struct {
-	issues model.Errors[Product]
+type rejectedInsert[T any] struct {
+	issues model.Errors[T]
 	cause  error
 }
 
-func (e *rejectedProduct) Error() string   { return e.issues.Error() }
-func (e *rejectedProduct) Unwrap() []error { return []error{e.issues, e.cause} }
+func (e *rejectedInsert[T]) Error() string   { return e.issues.Error() }
+func (e *rejectedInsert[T]) Unwrap() []error { return []error{e.issues, e.cause} }
 
-func productFailure(table schema.Table, err error) error {
+// Call only on the failure of this particular insert. A commit or a parent
+// delete may report the same constraint without identifying this input.
+func insertFailure[T any](table schema.Table, fields []model.Attribute[T], err error) error {
 	// A joined cleanup error must not become a validation response.
 	var joined interface{ Unwrap() []error }
 	var pg *pgconn.PgError
@@ -42,6 +44,22 @@ func productFailure(table schema.Table, err error) error {
 			return err
 		}
 		columns = table.Checks[i].Columns
+	case record.UniqueViolation:
+		i := slices.IndexFunc(table.Indexes, func(idx schema.Index) bool {
+			return idx.Unique && idx.Valid && !idx.Primary && !idx.Partial && idx.Name == pg.ConstraintName
+		})
+		if i < 0 {
+			return err
+		}
+		columns = table.Indexes[i].Columns
+		code, msg = "taken", "Has already been taken."
+	case record.ForeignKeyViolation:
+		i := slices.IndexFunc(table.ForeignKeys, func(fk schema.ForeignKey) bool { return fk.Name == pg.ConstraintName })
+		if i < 0 {
+			return err
+		}
+		columns = table.ForeignKeys[i].Columns
+		code, msg = "missing", "Does not exist."
 	case "23502":
 		if !slices.ContainsFunc(table.Columns, func(c schema.Column) bool { return !c.Nullable && c.Name == pg.ColumnName }) {
 			return err
@@ -52,13 +70,12 @@ func productFailure(table schema.Table, err error) error {
 		return err
 	}
 	// A managed column failure can be a programming or deployment error.
-	fields := (Product{}).formFields()
 	if len(columns) == 0 {
 		return err
 	}
-	failure := &rejectedProduct{cause: err}
+	failure := &rejectedInsert[T]{cause: err}
 	for _, name := range columns {
-		i := slices.IndexFunc(fields, func(f model.Attribute[Product]) bool { return f.FieldName(nil) == name })
+		i := slices.IndexFunc(fields, func(f model.Attribute[T]) bool { return f.FieldName(nil) == name })
 		if i < 0 {
 			return err
 		}
@@ -67,8 +84,23 @@ func productFailure(table schema.Table, err error) error {
 			return failure
 		}
 	}
-	failure.issues.AddBase(code, "Product is invalid.")
+	failure.issues.AddBase(code, "These values are invalid together.")
 	return failure
+}
+
+func inspectedTable(t *testing.T, conn *pgx.Conn, name string) schema.Table {
+	t.Helper()
+	tables, err := schema.Inspect(t.Context(), conn, "public")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range tables {
+		if table.Name == name {
+			return table
+		}
+	}
+	t.Fatalf("missing %s", name)
+	return schema.Table{}
 }
 
 func TestProductConstraintInheritance(t *testing.T) {
@@ -76,6 +108,8 @@ func TestProductConstraintInheritance(t *testing.T) {
 	_, err := db.Exec(ctx, `
  ALTER TABLE products ADD CONSTRAINT paired CHECK (name <> 'Pair' OR inventory_count > 0) NOT VALID;
  ALTER TABLE products RENAME CONSTRAINT products_inventory_count_check TO "stock rule";
+ CREATE UNIQUE INDEX product_names ON products(name);
+ INSERT INTO products(name,created_at,updated_at) VALUES ('Existing',now(),now());
  CREATE SCHEMA other;
  CREATE TABLE other.products(inventory_count integer CONSTRAINT "stock rule" CHECK (inventory_count >= 0));`)
 	if err != nil {
@@ -86,15 +120,7 @@ func TestProductConstraintInheritance(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Release()
-	tables, err := schema.Inspect(ctx, conn.Conn(), "public")
-	if err != nil {
-		t.Fatal(err)
-	}
-	i := slices.IndexFunc(tables, func(t schema.Table) bool { return t.Name == "products" })
-	if i < 0 {
-		t.Fatal("missing products")
-	}
-	table := tables[i]
+	table := inspectedTable(t, conn.Conn(), "products")
 	tx, err := conn.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -102,6 +128,7 @@ func TestProductConstraintInheritance(t *testing.T) {
 	defer tx.Rollback(ctx)
 	for _, tc := range []struct{ name, count, field, code string }{
 		{"   ", "0", "name", "invalid"},
+		{"Existing", "0", "name", "taken"},
 		{"Tea", "-1", "inventory_count", "invalid"},
 		{"Pair", "0", "", "invalid"},
 		{"", "0", "name", "required"},
@@ -119,10 +146,10 @@ func TestProductConstraintInheritance(t *testing.T) {
 			t.Fatal("accepted", tc)
 		}
 		joined := errors.Join(err, errors.New("savepoint cleanup failed"))
-		if productFailure(table, joined) != joined {
+		if insertFailure(table, (Product{}).formFields(), joined) != joined {
 			t.Fatal("masked cleanup failure")
 		}
-		failure := productFailure(table, fmt.Errorf("create: %w", err))
+		failure := insertFailure(table, (Product{}).formFields(), fmt.Errorf("create: %w", err))
 		var issues model.Errors[Product]
 		var pg *pgconn.PgError
 		if !errors.As(failure, &issues) || issues.Len() != 1 || !errors.As(failure, &pg) || !errors.Is(failure, err) {
@@ -139,7 +166,7 @@ func TestProductConstraintInheritance(t *testing.T) {
 	if err != nil || item.InventoryCount != 0 {
 		t.Fatal(item, err)
 	}
-	if n, err := Products.Count(ctx, tx); err != nil || n != 1 {
+	if n, err := Products.Count(ctx, tx); err != nil || n != 2 {
 		t.Fatal(n, err)
 	}
 
@@ -151,8 +178,142 @@ func TestProductConstraintInheritance(t *testing.T) {
 	} {
 		err := record.TransactionFunc(ctx, tx, func(sp pgx.Tx) error { _, err := sp.Exec(ctx, tc.stmt); return err })
 		var pg *pgconn.PgError
-		if !errors.As(err, &pg) || pg.Code != tc.code || productFailure(table, err) != err {
+		if !errors.As(err, &pg) || pg.Code != tc.code || insertFailure(table, (Product{}).formFields(), err) != err {
 			t.Fatal("unexpected translation", tc, err)
+		}
+	}
+}
+
+// Import accepts both fields. The public subscription form accepts only
+// email and handles an existing subscription as a successful lookup.
+func TestSubscriberConstraintInheritance(t *testing.T) {
+	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
+	p, s := Products, Subscribers
+	item, err := CreateProduct(ctx, db, p.Name.Set("Tea"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const email = "customer@example.org"
+	if err := Subscribe(ctx, db, item.ID, email); err != nil {
+		t.Fatal(err)
+	}
+	if err := Subscribe(ctx, db, item.ID, " CUSTOMER@example.org "); err != nil {
+		t.Fatal(err)
+	}
+	original, err := s.Sole(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(ctx, `
+ INSERT INTO subscribers(product_id,email,created_at) SELECT id,'case@example.org',now() FROM products;
+ -- Keep the original duplicate eligible for just its composite key.
+ CREATE UNIQUE INDEX normalized_email ON subscribers(nullif(lower(email),'customer@example.org'));
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := db.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	table := inspectedTable(t, conn.Conn(), "subscribers")
+	fields := []model.Attribute[Subscriber]{s.ProductID, s.Email}
+	for _, tc := range []struct {
+		product                               int64
+		email, token, constraint, field, code string
+	}{
+		{0, "missing@example.org", "new", "subscribers_product_id_fkey", "product_id", "missing"},
+		{item.ID, email, "new", "subscribers_product_id_email_key", "", "taken"},
+		{item.ID, "new@example.org", original.Token, "subscribers_token_key", "", ""},
+		{item.ID, "CASE@example.org", "new", "normalized_email", "", ""},
+	} {
+		_, err := CreateSubscriber(ctx, conn, s.ProductID.Set(tc.product), s.Email.Set(tc.email), s.Token.Set(tc.token))
+		var pg *pgconn.PgError
+		if !errors.As(err, &pg) || pg.ConstraintName != tc.constraint {
+			t.Fatal(tc.constraint, err)
+		}
+		if insertFailure(table, fields[1:], err) != err {
+			t.Fatal("misattributed to public form", tc.constraint)
+		}
+		got := insertFailure(table, fields, err)
+		if tc.code == "" {
+			if got != err {
+				t.Fatal(tc.constraint, got)
+			}
+			continue
+		}
+		var issues model.Errors[Subscriber]
+		if !errors.Is(got, err) || !errors.As(got, &issues) || issues.Len() != 1 {
+			t.Fatal(tc.constraint, got)
+		}
+		for issue := range issues.All() {
+			if issue.Field != tc.field || issue.Code != tc.code {
+				t.Fatal(tc.constraint, issue)
+			}
+		}
+	}
+}
+
+// The first insert can fail at commit even though the final insert and both
+// savepoints succeed. No individual changeset owns the transaction error.
+func TestDeferredSubscription(t *testing.T) {
+	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
+	item, err := CreateProduct(ctx, db, Products.Name.Set("Tea"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(ctx, `
+ ALTER TABLE subscribers ALTER CONSTRAINT subscribers_product_id_fkey DEFERRABLE INITIALLY DEFERRED;
+ ALTER TABLE subscribers ADD CONSTRAINT one_email UNIQUE(email) DEFERRABLE INITIALLY DEFERRED;`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := CreateProduct(ctx, db, Products.Name.Set("Coffee"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := Subscribers
+	const email = "existing@example.org"
+	if _, err := CreateSubscriber(ctx, db, s.ProductID.Set(other.ID), s.Email.Set(email)); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		product           int64
+		email, code, name string
+	}{
+		{0, "missing@example.org", record.ForeignKeyViolation, "subscribers_product_id_fkey"},
+		{item.ID, email, record.UniqueViolation, "one_email"},
+	} {
+		var committed, rolledBack [2]int
+		var inserted int
+		row, err := record.Transaction(ctx, db, func(tx pgx.Tx) (Subscriber, error) {
+			var last Subscriber
+			for i, input := range []Subscriber{{ProductID: tc.product, Email: tc.email}, {ProductID: item.ID, Email: "valid@example.org"}} {
+				saved, err := record.Transaction(ctx, tx, func(sp pgx.Tx) (Subscriber, error) {
+					if err := record.AfterCommit(sp, func() { committed[i]++ }); err != nil {
+						return Subscriber{}, err
+					}
+					if err := record.AfterRollback(sp, func() { rolledBack[i]++ }); err != nil {
+						return Subscriber{}, err
+					}
+					return CreateSubscriber(ctx, sp, s.ProductID.Set(input.ProductID), s.Email.Set(input.Email))
+				})
+				if err != nil {
+					return Subscriber{}, err
+				}
+				if saved.ID != 0 {
+					inserted++
+				}
+				last = saved
+			}
+			return last, nil
+		})
+		if !record.Constraint(err, tc.code, tc.name) || row.ID != 0 || inserted != 2 || committed != [2]int{} || rolledBack != [2]int{1, 1} {
+			t.Fatal(tc.name, row.ID, inserted, committed, rolledBack, err)
+		}
+		if survivor, err := s.Sole(ctx, db); err != nil || survivor.ProductID != other.ID || survivor.Email != email {
+			t.Fatal(survivor.ID, err)
 		}
 	}
 }

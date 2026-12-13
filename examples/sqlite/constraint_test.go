@@ -2,9 +2,11 @@ package sqlite
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
 	inv "grail/examples/sqlite/inventory"
+	"grail/record/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
 
@@ -46,5 +48,76 @@ func TestSQLiteConstraintAttribution(t *testing.T) {
 	}
 	if _, err := inv.CreateProduct(ctx, db, p.Name.Set("Stock"), p.InventoryCount.Set(0)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Each of two products may reference a missing category. The outer
+// transaction can still create either category after both savepoints close.
+func TestDeferredCategoryHistories(t *testing.T) {
+	for missing := range 4 {
+		for repair := range 4 {
+			t.Run(fmt.Sprintf("missing=%02b/repair=%02b", missing, repair), func(t *testing.T) {
+				checkDeferredCategories(t, missing, repair)
+			})
+		}
+	}
+}
+
+func checkDeferredCategories(t *testing.T, missing, repair int) {
+	t.Helper()
+	ctx, db := catalog(t)
+	p := inv.Products
+	var committed, rolledBack [2]int
+	var released int
+	row, err := sqlite.Transaction(ctx, db.DB, func(tx *sqlite.Tx) (inv.Product, error) {
+		if _, err := tx.ExecContext(ctx, "PRAGMA defer_foreign_keys=ON"); err != nil {
+			return inv.Product{}, err
+		}
+		var last inv.Product
+		for i := range 2 {
+			id := int64(1)
+			if missing&(1<<i) != 0 {
+				id = int64(10 + i)
+			}
+			product, err := sqlite.Savepoint(ctx, tx, func(sp *sqlite.Tx) (inv.Product, error) {
+				if err := sqlite.AfterCommit(sp, func() { committed[i]++ }); err != nil {
+					return inv.Product{}, err
+				}
+				if err := sqlite.AfterRollback(sp, func() { rolledBack[i]++ }); err != nil {
+					return inv.Product{}, err
+				}
+				return inv.CreateProduct(ctx, sp, p.Name.Set(fmt.Sprintf("import-%d", i)), p.InventoryCount.Set(0), p.CategoryID.Set(id))
+			})
+			if err != nil {
+				return inv.Product{}, err
+			}
+			last = product
+			released++
+		}
+		for i := range 2 {
+			if repair&(1<<i) != 0 {
+				if _, err := tx.ExecContext(ctx, "INSERT INTO categories(id,name) VALUES (?,?)", 10+i, fmt.Sprintf("category-%d", i)); err != nil {
+					return inv.Product{}, err
+				}
+			}
+		}
+		return last, nil
+	})
+	if released != 2 {
+		t.Fatal("savepoint rejected", released, err)
+	}
+	n, countErr := p.Where(p.Name.Like("import-%")).Count(ctx, db)
+	if countErr != nil {
+		t.Fatal(countErr)
+	}
+	if missing&^repair == 0 {
+		if err != nil || row.ID == 0 || n != 2 || committed != [2]int{1, 1} || rolledBack != [2]int{} {
+			t.Fatal(err, row.ID, n, committed, rolledBack)
+		}
+	} else {
+		var native interface{ Code() int }
+		if !errors.As(err, &native) || native.Code() != sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY || row.ID != 0 || n != 0 || committed != [2]int{} || rolledBack != [2]int{1, 1} {
+			t.Fatal(err, row.ID, n, committed, rolledBack)
+		}
 	}
 }

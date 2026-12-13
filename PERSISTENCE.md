@@ -456,8 +456,28 @@ native cause through Go error traversal. The trial assumes a current schema
 snapshot and ordinary database diagnostics. It cannot detect a changed rule
 that reuses an old name or distinguish a trigger writing the same table.
 Whole-row references and rules without identifiable columns need an explicit
-policy. Unique keys, foreign keys and deferred failures still need separate
-coverage.
+policy.
+
+The subscription experiment exercises two policies on the same table.
+Stockroom's public Subscribe operation accepts email and succeeds on a
+repeat subscription. A strict import supplies both product ID and email.
+It can report a missing product on the ID and a duplicate pair on the
+record. The same errors cannot safely be assigned to the email field alone.
+A single-column unique index on product name maps to that field. Token
+collisions and expression indexes stay native errors.
+
+[Ecto's deferred constraint caveat](../ecto/lib/ecto/changeset.ex) also
+applies here. Both subscription inserts and savepoint releases can succeed
+before a deferred foreign key or unique constraint rejects the first row at
+commit. The outer transaction returns a zero result and the native error.
+Each rollback callback runs once. Assigning that failure to the last form
+would blame a valid submission.
+
+[SQLite category histories](examples/sqlite/constraint_test.go) explore
+all 16 combinations of two initially missing references and two possible
+repairs after savepoint release. Commit succeeds exactly when every missing
+category has been created. The tests check the returned row, durable product
+count and each savepoint's commit and rollback callbacks.
 
 The [SQLite counterexample](examples/sqlite/constraint_test.go) inserts a
 blank product name, then a valid product whose audit trigger inserts a blank
