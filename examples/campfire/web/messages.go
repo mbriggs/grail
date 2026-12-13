@@ -22,18 +22,47 @@ type conversation struct {
 	Live                       bool
 }
 
-func (a *app) messageRoutes(mux *http.ServeMux) {
-	for _, pattern := range []string{
-		"GET /rooms/{id}/messages", "POST /rooms/{id}/messages",
-		"GET /rooms/{id}/messages/{message}", "GET /rooms/{id}/messages/{message}/edit",
-		"PATCH /rooms/{id}/messages/{message}", "PUT /rooms/{id}/messages/{message}",
-		"DELETE /rooms/{id}/messages/{message}",
-	} {
-		mux.HandleFunc(pattern, a.authenticated(a.message))
-	}
-	mux.HandleFunc("GET /rooms/{id}/messages/{message}/attachment", a.authenticated(a.file(false)))
-	mux.HandleFunc("GET /rooms/{id}/messages/{message}/preview", a.authenticated(a.file(true)))
-	mux.HandleFunc("POST /rooms/{id}/read", a.authenticated(a.read))
+type roomRequest struct {
+	user   *chat.User
+	roomID int64
+}
+
+type messageRequest struct {
+	roomRequest
+	messageID int64
+}
+
+func (a *app) messageRoutes(rooms web.Routes) {
+	messages := rooms.Resources("messages", "message", web.Actions{
+		Index: a.inRoom(a.timeline), Create: a.inRoom(a.createMessage),
+		Show: a.onMessage(a.showMessage), Edit: a.onMessage(a.editMessage),
+		Update: a.onMessage(a.updateMessage), Destroy: a.onMessage(a.destroyMessage),
+	})
+	messages.Resource("attachment", web.Actions{Show: a.onMessage(a.file(false))})
+	messages.Resource("preview", web.Actions{Show: a.onMessage(a.file(true))})
+	rooms.Member("POST", "read", a.inRoom(a.read))
+}
+
+func (a *app) inRoom(next func(http.ResponseWriter, *http.Request, roomRequest) error) http.HandlerFunc {
+	return a.authenticated(func(w http.ResponseWriter, r *http.Request, s chat.Session) {
+		id, err := web.ID(r)
+		if err == nil {
+			err = next(w, r, roomRequest{s.User, id})
+		}
+		if err != nil {
+			messageFailure(w, r, err)
+		}
+	})
+}
+
+func (a *app) onMessage(next func(http.ResponseWriter, *http.Request, messageRequest) error) http.HandlerFunc {
+	return a.inRoom(func(w http.ResponseWriter, r *http.Request, room roomRequest) error {
+		id, err := strconv.ParseInt(r.PathValue("message"), 10, 64)
+		if err != nil || id <= 0 {
+			return pgx.ErrNoRows
+		}
+		return next(w, r, messageRequest{room, id})
+	})
 }
 
 func messageFailure(w http.ResponseWriter, r *http.Request, err error) {
@@ -47,22 +76,17 @@ func messageFailure(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-func (a *app) read(w http.ResponseWriter, r *http.Request, s chat.Session) {
-	id, err := web.ID(r)
-	if err != nil {
-		web.Failure(w, r, err)
-		return
-	}
+func (a *app) read(w http.ResponseWriter, r *http.Request, q roomRequest) error {
 	last, err := strconv.ParseInt(r.PostForm.Get("last_id"), 10, 64)
 	if err != nil || last < 0 {
 		http.Error(w, "Invalid message.", 400)
-		return
+		return nil
 	}
-	if err := s.User.Read(r.Context(), a.db, id, last); err != nil {
-		web.Failure(w, r, err)
-		return
+	if err := q.user.Read(r.Context(), a.db, q.roomID, last); err != nil {
+		return err
 	}
 	w.WriteHeader(204)
+	return nil
 }
 
 func (p *page) loadMessages(r *http.Request, db record.DB) error {
@@ -168,85 +192,86 @@ func writeChange(w http.ResponseWriter, r *http.Request, action string, id int64
 	w.Write([]byte(html))
 }
 
-func (a *app) message(w http.ResponseWriter, r *http.Request, s chat.Session) {
-	ctx := r.Context()
-	roomID, err := web.ID(r)
+func (a *app) timeline(w http.ResponseWriter, r *http.Request, q roomRequest) error {
+	if _, err := q.user.AccessibleRooms().Where(chat.Rooms.ID.Eq(q.roomID)).First(r.Context(), a.db); err != nil {
+		return err
+	}
+	p := page{conversation: conversation{Viewer: *q.user}, Room: chat.Room{ID: q.roomID}}
+	if err := p.loadMessages(r, a.db); err != nil {
+		return err
+	}
+	if len(p.Messages) == 0 {
+		w.WriteHeader(204)
+		return nil
+	}
+	p.render(w, r, "timeline", 200)
+	return nil
+}
+
+func (a *app) createMessage(w http.ResponseWriter, r *http.Request, q roomRequest) error {
+	post, err := postParams(r)
 	if err != nil {
-		web.Failure(w, r, err)
-		return
+		return err
 	}
-	roomPath := web.Paths("/rooms").Show(roomID)
-	var id int64
-	if raw := r.PathValue("message"); raw != "" {
-		id, err = strconv.ParseInt(raw, 10, 64)
-		if err != nil || id <= 0 {
-			http.NotFound(w, r)
-			return
-		}
-	}
-	switch r.Method {
-	case "POST", "PATCH", "PUT":
-		var post chat.Post
-		post, err = postParams(r)
-		if err != nil {
-			break
-		}
-		if id == 0 {
-			var created chat.Message
-			created, err = s.User.Post(ctx, a.db, roomID, post)
-			if err == nil && prefersStream(r) {
-				created.Creator = s.User
-				writeChange(w, r, "append", created.ID, created)
-				return
-			}
-		} else {
-			err = s.User.ReviseMessage(ctx, a.db, roomID, id, post)
-			roomPath = r.URL.Path
-		}
-	case "DELETE":
-		err = s.User.DeleteMessage(ctx, a.db, roomID, id)
-		if err == nil && prefersStream(r) {
-			writeChange(w, r, "remove", id, chat.Message{})
-			return
-		}
-	default:
-		p := page{conversation: conversation{Viewer: *s.User}, Room: chat.Room{ID: roomID}}
-		if id == 0 {
-			if _, err := s.User.AccessibleRooms().Where(chat.Rooms.ID.Eq(roomID)).First(ctx, a.db); err != nil {
-				web.Failure(w, r, err)
-				return
-			}
-			if err := p.loadMessages(r, a.db); err != nil {
-				web.Failure(w, r, err)
-				return
-			}
-			if len(p.Messages) == 0 {
-				w.WriteHeader(204)
-				return
-			}
-			p.render(w, r, "timeline", 200)
-			return
-		}
-		msg, err := s.User.MessageIn(ctx, a.db, roomID, id)
-		if err != nil {
-			web.Failure(w, r, err)
-			return
-		}
-		name := "single"
-		if strings.HasSuffix(r.URL.Path, "/edit") {
-			if !msg.ManagedBy(*s.User) {
-				messageFailure(w, r, chat.ErrForbidden)
-				return
-			}
-			name = "editMessage"
-		}
-		p.Messages = []chat.Message{msg}
-		p.render(w, r, name, 200)
-		return
-	}
+	created, err := q.user.Post(r.Context(), a.db, q.roomID, post)
 	if err != nil {
-		messageFailure(w, r, err)
-		return
+		return err
 	}
-	http.Redirect(w, r, roomPath, 302)
+	if prefersStream(r) {
+		created.Creator = q.user
+		writeChange(w, r, "append", created.ID, created)
+	} else {
+		http.Redirect(w, r, web.Paths("/rooms").Show(q.roomID), 302)
+	}
+	return nil
+}
+
+func (a *app) updateMessage(w http.ResponseWriter, r *http.Request, q messageRequest) error {
+	post, err := postParams(r)
+	if err != nil {
+		return err
+	}
+	if err := q.user.ReviseMessage(r.Context(), a.db, q.roomID, q.messageID, post); err != nil {
+		return err
+	}
+	http.Redirect(w, r, r.URL.Path, 302)
+	return nil
+}
+
+func (a *app) destroyMessage(w http.ResponseWriter, r *http.Request, q messageRequest) error {
+	if err := q.user.DeleteMessage(r.Context(), a.db, q.roomID, q.messageID); err != nil {
+		return err
+	}
+	if prefersStream(r) {
+		writeChange(w, r, "remove", q.messageID, chat.Message{})
+	} else {
+		http.Redirect(w, r, web.Paths("/rooms").Show(q.roomID), 302)
+	}
+	return nil
+}
+
+func (a *app) showMessage(w http.ResponseWriter, r *http.Request, q messageRequest) error {
+	msg, err := q.user.MessageIn(r.Context(), a.db, q.roomID, q.messageID)
+	if err != nil {
+		return err
+	}
+	q.render(w, r, msg, "single")
+	return nil
+}
+
+func (a *app) editMessage(w http.ResponseWriter, r *http.Request, q messageRequest) error {
+	msg, err := q.user.MessageIn(r.Context(), a.db, q.roomID, q.messageID)
+	if err != nil {
+		return err
+	}
+	if !msg.ManagedBy(*q.user) {
+		return chat.ErrForbidden
+	}
+	q.render(w, r, msg, "editMessage")
+	return nil
+}
+
+func (q messageRequest) render(w http.ResponseWriter, r *http.Request, msg chat.Message, screen string) {
+	p := page{conversation: conversation{Viewer: *q.user, Messages: []chat.Message{msg}}, Room: chat.Room{ID: q.roomID}}
+	p.render(w, r, screen, 200)
 }

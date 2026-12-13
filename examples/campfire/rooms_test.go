@@ -45,9 +45,12 @@ func TestRoomAdministration(t *testing.T) {
 	if m.UserID != 2 || m.Involvement != "nothing" {
 		t.Fatal("lost membership preferences")
 	}
-	policy := url.Values{"_method": {"PATCH"}, "account[settings][restrict_room_creation_to_administrators]": {"1"}}
-	expect(t, member.request("/account", policy, nil), 403, "")
-	expect(t, admin.request("/account", policy, nil), 302, "/account/edit")
+	policy := url.Values{"account[settings][restrict_room_creation_to_administrators]": {"1"}}
+	for _, method := range []string{"PATCH", "PUT"} {
+		policy.Set("_method", method)
+		expect(t, member.request("/account", policy, nil), 403, "")
+		expect(t, admin.request("/account", policy, nil), 302, "/account/edit")
+	}
 	for _, kind := range []string{"opens", "closeds"} {
 		expect(t, member.request("/rooms/"+kind+"/new", nil, nil), 403, "")
 		expect(t, member.request("/rooms/"+kind, url.Values{"room[name]": {"No"}}, nil), 403, "")

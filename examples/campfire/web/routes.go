@@ -98,26 +98,29 @@ func (c Config) Routes(db *pgxpool.Pool) *Handler {
 	root.HandleFunc("GET /assets/{name}", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFileFS(w, r, files, "assets/"+r.PathValue("name"))
 	})
-	mux.HandleFunc("GET /first_run", a.setup)
-	mux.HandleFunc("POST /first_run", a.setup)
-	mux.HandleFunc("GET /account/edit", a.authenticated(a.invite))
-	mux.HandleFunc("POST /account/join_code", a.authenticated(a.resetCode))
-	mux.HandleFunc("PATCH /account", a.authenticated(a.settings))
+	routes := web.NewRoutes(mux)
+	routes.Resource("first_run", web.Actions{Show: a.setup, Create: a.setup})
+	account := routes.Resource("account", web.Actions{
+		Edit: a.authenticated(a.invite), Update: a.authenticated(a.settings),
+	})
+	account.Resource("join_code", web.Actions{Create: a.authenticated(a.resetCode)})
 	for _, method := range []string{"GET", "POST"} {
 		mux.HandleFunc(method+" /join/{code}", a.guest(a.join))
 		mux.HandleFunc(method+" /join/{code}/email_verification", a.guest(a.verify))
 	}
-	mux.HandleFunc("GET /session/new", a.newSession)
-	mux.HandleFunc("POST /session", a.signIn)
-	mux.HandleFunc("DELETE /session", a.authenticated(a.signOut))
+	routes.Resource("session", web.Actions{
+		New: a.newSession, Create: a.signIn, Destroy: a.authenticated(a.signOut),
+	})
 	mux.HandleFunc("GET /{$}", a.authenticated(a.home))
-	// Campfire declares nested messages before the room namespaces.
-	// Separate muxes preserve that precedence when both patterns match
-	// /rooms/opens/messages. Go rejects those patterns in a single mux.
-	mux.HandleFunc("GET /searches", a.authenticated(a.searches))
-	mux.HandleFunc("POST /searches", a.authenticated(a.saveSearch))
-	mux.HandleFunc("DELETE /searches/clear", a.authenticated(a.clearSearches))
-	a.messageRoutes(mux)
+	searches := routes.Resources("searches", "id", web.Actions{
+		Index: a.authenticated(a.searches), Create: a.authenticated(a.saveSearch),
+	})
+	searches.Collection("DELETE", "clear", a.authenticated(a.clearSearches))
+	rooms := routes.Resources("rooms", "id", web.Actions{
+		Index: a.authenticated(a.roomIndex), Show: a.authenticated(a.room),
+		Destroy: a.authenticated(a.removeRoom(false)),
+	})
+	a.messageRoutes(rooms)
 	if a.cable != nil {
 		streams, stop := context.WithCancel(context.Background())
 		handler.stopStreams = stop
@@ -126,15 +129,13 @@ func (c Config) Routes(db *pgxpool.Pool) *Handler {
 		a.remote = cable.Stream{Source: cable.Postgres{DB: db}, Hub: a.cable, PollInterval: 5 * time.Second}.Shared()
 		handler.sockets = &actioncable.Server{Origin: a.origin, Connect: a.connectCable}
 		root.Handle("GET /cable", handler.sockets)
-		mux.HandleFunc("GET /rooms/{id}/events", a.authenticated(a.events))
+		rooms.Member("GET", "events", a.authenticated(a.events))
 	}
-	mux.HandleFunc("GET /rooms", a.authenticated(a.roomIndex))
-	rooms := http.NewServeMux()
-	a.roomRoutes(rooms)
-	rooms.HandleFunc("GET /rooms/{id}", a.authenticated(a.room))
-	rooms.HandleFunc("GET /rooms/{id}/{anchor}", a.authenticated(a.atMessage))
-	rooms.HandleFunc("DELETE /rooms/{id}", a.authenticated(a.removeRoom(false)))
-	mux.Handle("/rooms/", rooms)
+	// Journey gives nested messages precedence over room namespaces at
+	// /rooms/opens/messages. Go rejects the two patterns on one mux.
+	fallback := http.NewServeMux()
+	a.roomRoutes(web.NewRoutes(fallback).Scope("rooms"))
+	mux.Handle("/rooms/", fallback)
 	mux.HandleFunc("GET /users/me/avatar", a.authenticated(a.avatar))
 	forms := web.FormProtection{MaxBytes: 6 << 20, SessionCookie: "session_token"}
 	root.Handle("/", forms.Handler(web.ReportErrors(mux)))

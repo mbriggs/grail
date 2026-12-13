@@ -11,21 +11,19 @@ import (
 	"grail/web"
 )
 
-func (a *app) roomRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("DELETE /rooms/directs/{id}", a.authenticated(a.removeRoom(true)))
+func (a *app) roomRoutes(rooms web.Routes) {
 	for _, kind := range []string{"open", "closed", "direct"} {
-		path := "/rooms/" + kind + "s"
-		handler := a.authenticated(a.roomForm(kind))
-		mux.HandleFunc("GET "+path+"/new", handler)
-		mux.HandleFunc("POST "+path, handler)
-		mux.HandleFunc("GET "+path+"/{id}/edit", handler)
+		form := a.authenticated(a.roomForm(kind))
+		actions := web.Actions{New: form, Create: form, Edit: form}
 		if kind == "direct" {
-			continue
+			actions.Destroy = a.authenticated(a.removeRoom(true))
+		} else {
+			actions.Show = a.authenticated(a.sharedRoom)
+			actions.Update = form
 		}
-		mux.HandleFunc("GET "+path+"/{id}", a.authenticated(a.sharedRoom))
-		mux.HandleFunc("PATCH "+path+"/{id}", handler)
-		mux.HandleFunc("PUT "+path+"/{id}", handler)
+		rooms.Resources(kind+"s", "id", actions)
 	}
+	rooms.Member("GET", "{id}/{anchor}", a.authenticated(a.atMessage))
 }
 
 func (a *app) roomIndex(w http.ResponseWriter, r *http.Request, s chat.Session) {

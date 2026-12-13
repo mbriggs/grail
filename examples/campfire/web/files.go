@@ -5,11 +5,9 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"strconv"
 	"time"
 
 	"grail/examples/campfire/chat"
-	"grail/web"
 )
 
 func postParams(r *http.Request) (chat.Post, error) {
@@ -42,22 +40,11 @@ func postParams(r *http.Request) (chat.Post, error) {
 	return p, nil
 }
 
-func (a *app) file(preview bool) func(http.ResponseWriter, *http.Request, chat.Session) {
-	return func(w http.ResponseWriter, r *http.Request, s chat.Session) {
-		roomID, err := web.ID(r)
+func (a *app) file(preview bool) func(http.ResponseWriter, *http.Request, messageRequest) error {
+	return func(w http.ResponseWriter, r *http.Request, q messageRequest) error {
+		f, err := q.user.Attachment(r.Context(), a.db, q.roomID, q.messageID, preview)
 		if err != nil {
-			web.Failure(w, r, err)
-			return
-		}
-		id, err := strconv.ParseInt(r.PathValue("message"), 10, 64)
-		if err != nil || id <= 0 {
-			http.NotFound(w, r)
-			return
-		}
-		f, err := s.User.Attachment(r.Context(), a.db, roomID, id, preview)
-		if err != nil {
-			web.Failure(w, r, err)
-			return
+			return err
 		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
@@ -68,5 +55,6 @@ func (a *app) file(preview bool) func(http.ResponseWriter, *http.Request, chat.S
 			w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": f.Filename}))
 		}
 		http.ServeContent(w, r, f.Filename, time.Time{}, bytes.NewReader(f.Data))
+		return nil
 	}
 }
