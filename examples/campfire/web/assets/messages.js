@@ -1,4 +1,5 @@
 const conversation = document.querySelector("#conversation")
+const outbox = document.querySelector("#outbox")
 const composer = document.querySelector(".compose")
 const room = composer.action.replace(/\/messages$/, "")
 const query = new URLSearchParams(location.search)
@@ -42,6 +43,18 @@ async function read() {
   }
 }
 
+// Client IDs correlate local submissions only. They are neither unique
+// across authors nor selectors for persisted messages.
+function reconcile(card) {
+  if (card.dataset.creator !== document.querySelector("#typing").dataset.user) return
+  for (const pending of outbox.children) {
+    if (pending.dataset.clientMessageId === card.dataset.clientMessageId) {
+      pending.remove()
+      return true
+    }
+  }
+}
+
 async function refresh() {
   pending = true
   if (running || document.hidden) return
@@ -79,6 +92,7 @@ async function refresh() {
       }
       conversation.replaceChildren(...doc.querySelector("#conversation").childNodes)
       const updated = document.querySelector("#timeline")
+      if (outbox.childElementCount) updated.querySelectorAll(":scope > article").forEach(reconcile)
       const card = position && updated.querySelector("#" + position.id)
       if (card) {
         updated.scrollTop += card.getBoundingClientRect().top - updated.getBoundingClientRect().top - position.offset
@@ -99,7 +113,8 @@ async function refresh() {
 // Only the current tail has a stable insertion point. Search and historical
 // windows need a fresh query, as does a change racing an in-flight snapshot.
 function patchTimeline(html) {
-  if (!latest || running || document.hidden || conversation.querySelector(".anchor")) return false
+  const deferPatch = !latest || running || document.hidden || conversation.querySelector(".anchor")
+  if (deferPatch && !outbox.childElementCount) return false
   const container = document.createElement("template")
   container.innerHTML = html
   const stream = container.content.firstElementChild
@@ -108,8 +123,20 @@ function patchTimeline(html) {
   const target = stream.getAttribute("target")
   if (!["append", "replace", "remove"].includes(action)) return false
 
+  let confirmed = false
+  const card = stream.querySelector("template")?.content.firstElementChild
+  if (action !== "remove") {
+    if (card?.localName !== "article" || !/^message-[0-9]+$/.test(card.id)) return false
+    if (action === "append" ? target !== "timeline" : card.id !== target) return false
+    if (outbox.childElementCount) confirmed = reconcile(card)
+  }
+  if (deferPatch) {
+    if (confirmed) jumpToLatest = true
+    return false
+  }
+
   const timeline = document.querySelector("#timeline")
-  const following = timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight <= 60
+  const following = confirmed || timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight <= 60
   const articles = Array.from(timeline.querySelectorAll(":scope > article"))
   const top = timeline.getBoundingClientRect().top
   const anchor = following ? null : articles.find(node => node.id !== target && node.getBoundingClientRect().bottom > top)
@@ -128,8 +155,6 @@ function patchTimeline(html) {
       timeline.append(empty)
     }
   } else {
-    const card = stream.querySelector("template")?.content.firstElementChild
-    if (card?.localName !== "article" || !/^message-[0-9]+$/.test(card.id)) return false
     const id = card.id.slice(8)
     const mine = card.dataset.creator === viewer
     if (mine || conversation.dataset.admin === "true") {
@@ -139,10 +164,8 @@ function patchTimeline(html) {
       card.firstElementChild.append(edit)
     }
     if (action === "replace") {
-      if (card.id !== target) return false
       previous?.replaceWith(card)
     } else {
-      if (target !== "timeline") return false
       if (articles.some(node => node.id === card.id)) return true
       // Historical imports and concurrent snapshots can arrive out of order.
       const last = articles.at(-1)

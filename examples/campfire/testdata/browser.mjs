@@ -15,6 +15,11 @@ export async function signup(name, url, email = name + "@example.org") {
         window.roomSocket = this
         this.addEventListener("message", event => {
           const frame = JSON.parse(event.data)
+          if (window.holdCard && typeof frame.message === "string" && frame.message.includes(window.holdCard)) {
+            event.stopImmediatePropagation()
+            window.held.push(event.data)
+            return
+          }
           if (!frame.identifier) return
           const {channel} = JSON.parse(frame.identifier)
           if (channel === "RoomMessagesChannel" && frame.type === "confirm_subscription") window.signedRoom = true

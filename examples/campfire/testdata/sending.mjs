@@ -49,7 +49,7 @@ try {
   await page.waitForFunction(() => window.signedRoom && !running)
   assert.equal(await editor.innerText(), "Still writing")
 
-  // The response can be lost after the database commits.
+  // A lost response after commit is confirmed independently by the broadcast.
   await page.route(messages, async route => {
     const response = await route.fetch()
     assert.equal(response.status(), 200)
@@ -57,6 +57,12 @@ try {
   }, {times: 1})
   await submit.click()
   await page.locator("#message-3").waitFor()
+  await outbox.waitFor({state: "detached"})
+  assert.equal(await page.locator("#message-3").count(), 1)
+  // With neither a response nor a broadcast, preserve the message.
+  await page.route(messages, route => route.abort(), {times: 1})
+  await editor.fill("Still writing")
+  await submit.click()
   await outbox.getByText(/Check the room/).waitFor()
   assert.equal(await outbox.locator("p").textContent(), "Still writing")
   await outbox.getByText("Dismiss").click()

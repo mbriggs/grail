@@ -27,9 +27,15 @@ try {
   await ada.getByText("Send", {exact: true}).click()
   await bea.bringToFront()
   await bea.locator("#timeline").getByText("Hello again!").waitFor()
-  await ada.waitForFunction(() => !document.querySelector(".compose .editable").textContent)
+  // Emptying the editor only means the submission was queued. Wait for
+  // the sender's own confirmation before checking for duplicate cards.
+  await ada.bringToFront()
+  await ada.locator("#message-1").getByText("Hello again!", {exact: true}).waitFor()
+  await ada.locator("#outbox article").waitFor({state: "detached"})
+  assert.equal(await editor.innerText(), "")
   assert.equal(await ada.evaluate(() => window.originalComposer === document.querySelector(".compose")), true)
   assert.equal(await ada.locator("#message-1").count(), 1)
+  await bea.bringToFront()
   // Use the real form endpoint while keeping both timelines mounted.
   await ada.waitForFunction(() => window.signedRoom && window.readyCount === 1 && !running)
   await bea.waitForFunction(() => !running)

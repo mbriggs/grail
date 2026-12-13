@@ -54,7 +54,7 @@
 </div>
 {{end}}
 
-{{define "article"}}<article id="message-{{.ID}}" {{if .Anchor}}class="anchor"{{end}} data-creator="{{.CreatorID}}" data-created="{{.CreatedAt.UnixMicro}}">
+{{define "article"}}<article id="message-{{.ID}}" {{if .Anchor}}class="anchor"{{end}} data-creator="{{.CreatorID}}" data-client-message-id="{{.ClientMessageID}}" data-created="{{.CreatedAt.UnixMicro}}">
 <div><strong>{{.Creator.Name}}</strong> <a href="/rooms/{{.RoomID}}/@{{.ID}}"><time datetime="{{.CreatedAt.UTC.Format "2006-01-02T15:04:05Z"}}">{{.CreatedAt.UTC.Format "Jan 2 · 15:04 UTC"}}</time></a>
 {{if .Editable}}<a href="/rooms/{{.RoomID}}/messages/{{.ID}}/edit">Edit</a>{{end}}</div>
 {{if .Body}}<div class="prose">{{with formatted .Message}}{{.}}{{else}}<p>{{.Body}}</p>{{end}}</div>{{end}}

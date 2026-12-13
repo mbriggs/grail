@@ -155,7 +155,9 @@ With `GRAIL_TEST_URL` set, run `go test ./examples/campfire/web -run '^$' -bench
 
 Compare upstream `composer_controller.js` and `test/system/sending_messages_test.rb`. On signed live timelines, [the composer](web/assets/composer.js) snapshots each submission and gives it up to ten seconds before starting the next POST. Requests time out after thirty seconds. A slow first request can still commit second. The outbox holds up to eight pending or failed submissions, including their files, in the current page only.
 
-[Chrome](testdata/sending.mjs) holds a POST open, sends another, checks literal text and ordering, and drops an acknowledgement after a real commit. A failed submission stays available for manual recovery. Restore requires an empty editor. Check the timeline before retrying because the original request may have committed. A 404 disables the composer. Pending cards are separate from the timeline and may briefly coexist with a confirmed broadcast until the POST returns.
+[Chrome](testdata/sending.mjs) holds a POST open, sends another, checks literal text and ordering, and drops an acknowledgement after a real commit. A failed submission stays available for manual recovery. Restore requires an empty editor. Check the timeline before retrying because the original request may have committed. A 404 disables the composer. A broadcast or room refresh can confirm the submission even if the HTTP acknowledgement was lost.
+
+Like upstream `messages_controller.js`, the browser matches a random client ID only against local pending messages. Grail also checks the author. The database primary key identifies every persisted card, including when different authors supply the same client ID. [Chrome](testdata/reconcile.mjs) controls both arrival orders, deletes a message before its delayed POST returns, and checks the ten-second queue timeout with a suppressed broadcast. A stale response cannot restore a deleted card after the broadcast confirmed it. Client IDs do not provide idempotent writes.
 
 Upstream saves drafts by room in local storage. On signed live timelines Grail saves only the unsent plain text in tab session storage, scoped by login and room. Opening a live timeline under a different login clears older scopes in that tab. Reloading loses rich formatting, attachments and the in-memory outbox. Draft storage is optional and does not encrypt local data.
 
@@ -177,7 +179,7 @@ A tab returning after more than a minute refreshes its window, matching upstream
 
 ## Next slices, in dependency order
 
-1. **Live collaboration.** Check overlapping send timeouts and pending-message reconciliation against upstream client IDs.
+1. **Live collaboration.** Compare compose keyboard shortcuts, editing and deletion with the upstream system tests.
 2. **Media and notifications.** Add video posters, voice notes, mentions, boosts, device subscriptions and delivery retries. Keep real outbound delivery disabled in tests.
 3. **Search and integrations.** Compare stemming and mixed-language tokenization on larger histories. Separate link previews, bots and webhooks from ordinary browser requests.
 4. **Imports and operational parity.** Translate Slack and Discord into shared historical writes. Enforce unique origin keys and safe retries across workers. Revisit caching, PWA behavior and deployment only after correctness comparisons.

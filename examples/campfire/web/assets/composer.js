@@ -1,7 +1,6 @@
 // The outbox lives outside the replaceable timeline. Only a server card
 // carries a message ID or participates in pagination and read receipts.
 if (latest && conversation.dataset.stream) {
-  const outbox = document.querySelector("#outbox")
   const outgoing = document.querySelector("#outgoing")
   const field = composer.querySelector(".editable")
   const plain = composer.querySelector("textarea")
@@ -50,6 +49,9 @@ if (latest && conversation.dataset.stream) {
     const file = upload.files[0]
     const text = plain.value
     const card = outgoing.content.firstElementChild.cloneNode(true)
+    const bytes = crypto.getRandomValues(new Uint8Array(16))
+    card.dataset.clientMessageId = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("")
+    body.set("message[client_message_id]", card.dataset.clientMessageId)
     card.querySelector("p").textContent = field.hidden ? text : field.innerText
     if (file) card.querySelector("small").textContent = file.name
     outbox.append(card)
@@ -111,8 +113,10 @@ if (latest && conversation.dataset.stream) {
         return fail("Could not send the message. Check the room before retrying.")
       }
       const html = await response.text()
+      // A broadcast or refresh already confirmed this send. Its card
+      // may even have been edited or deleted since the POST committed.
+      if (!card.isConnected) return
       card.remove()
-      // A fast broadcast can beat the POST response. Both paths deduplicate by ID.
       if (!patchTimeline(html)) await showLatest()
       const timeline = document.querySelector("#timeline")
       timeline.scrollTop = timeline.scrollHeight
