@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"grail/examples/campfire/chat"
+	"grail/model"
 	"grail/web"
 )
 
@@ -76,33 +78,77 @@ func (a *app) roomForm(kind string) func(http.ResponseWriter, *http.Request, cha
 			}
 		}
 		if r.Method == "GET" || r.Method == "HEAD" {
-			p, err := a.editRoom(r, *s.User, id, kind)
-			if err != nil {
-				roomResult(w, r, 0, err)
-				return
-			}
-			p.render(w, r, "roomForm", 200)
+			a.renderRoomForm(w, r, *s.User, id, kind, nil, nil)
 			return
 		}
-		var ids []int64
-		for _, raw := range r.PostForm["user_ids[]"] {
-			n, err := strconv.ParseInt(raw, 10, 64)
-			if err != nil || n < 1 {
-				http.Error(w, "Invalid member.", 400)
-				return
-			}
-			ids = append(ids, n)
+		input, err := bindRoom(r, id, kind)
+		if err != nil {
+			http.Error(w, "Invalid member.", http.StatusBadRequest)
+			return
 		}
 		var room chat.Room
-		var err error
 		if kind == "direct" {
-			room, err = s.User.Direct(r.Context(), a.db, ids...)
+			room, err = s.User.Direct(r.Context(), a.db, input.Members...)
 		} else {
-			input := chat.SharedRoom{Kind: kind, Name: r.PostForm.Get("room[name]"), Members: ids}
 			room, err = input.Save(r.Context(), a.db, *s.User, id)
+		}
+		if errors.Is(err, chat.ErrRoom) {
+			a.renderRoomForm(w, r, *s.User, id, kind, input.Members, err)
+			return
 		}
 		roomResult(w, r, room.ID, err)
 	}
+}
+
+func roomFields(kind string, id int64, initial string, values url.Values) (web.Form[chat.Room], string) {
+	form := web.NewForm[chat.Room]("room", web.Paths("/rooms/"+kind+"s"), id, values)
+	if kind == "direct" {
+		return form, ""
+	}
+	name := web.Text(&form, chat.Rooms.Name, "Room name", initial)
+	return form, name
+}
+
+func bindRoom(r *http.Request, id int64, kind string) (chat.SharedRoom, error) {
+	_, name := roomFields(kind, id, "", r.PostForm)
+	input := chat.SharedRoom{Kind: kind, Name: name}
+	if kind != "open" {
+		for _, raw := range r.PostForm["user_ids[]"] {
+			n, err := strconv.ParseInt(raw, 10, 64)
+			if err != nil || n < 1 {
+				return input, errors.New("invalid member")
+			}
+			input.Members = append(input.Members, n)
+		}
+	}
+	return input, nil
+}
+
+func (a *app) renderRoomForm(w http.ResponseWriter, r *http.Request, u chat.User, id int64, kind string, selected []int64, rejected error) {
+	// Reload authorized candidates after rollback. The submitted IDs only
+	// control check marks on those candidates, never who appears in the form.
+	p, err := a.editRoom(r, u, id, kind)
+	if err != nil {
+		roomResult(w, r, 0, err)
+		return
+	}
+	status := http.StatusOK
+	var submitted url.Values
+	var invalid model.Errors[chat.Room]
+	if rejected != nil {
+		status = http.StatusUnprocessableEntity
+		submitted = r.PostForm
+		p.Selected = make(map[int64]bool, len(selected))
+		for _, n := range selected {
+			p.Selected[n] = true
+		}
+		if !errors.As(rejected, &invalid) {
+			invalid.AddBase("members", "Choose valid members.")
+		}
+	}
+	p.RoomForm, _ = roomFields(kind, id, p.Room.Name, submitted)
+	p.RoomForm.Valid(invalid)
+	p.render(w, r, "roomForm", status)
 }
 
 func (a *app) editRoom(r *http.Request, u chat.User, id int64, kind string) (page, error) {

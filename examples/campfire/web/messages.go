@@ -22,11 +22,6 @@ type conversation struct {
 	Live                       bool
 }
 
-type roomRequest struct {
-	user   *chat.User
-	roomID int64
-}
-
 type messageRequest struct {
 	roomRequest
 	messageID int64
@@ -43,18 +38,6 @@ func (a *app) messageRoutes(rooms web.Routes) {
 	rooms.Member("POST", "read", a.inRoom(a.read))
 }
 
-func (a *app) inRoom(next func(http.ResponseWriter, *http.Request, roomRequest) error) http.HandlerFunc {
-	return a.authenticated(func(w http.ResponseWriter, r *http.Request, s chat.Session) {
-		id, err := web.ID(r)
-		if err == nil {
-			err = next(w, r, roomRequest{s.User, id})
-		}
-		if err != nil {
-			messageFailure(w, r, err)
-		}
-	})
-}
-
 func (a *app) onMessage(next func(http.ResponseWriter, *http.Request, messageRequest) error) http.HandlerFunc {
 	return a.inRoom(func(w http.ResponseWriter, r *http.Request, room roomRequest) error {
 		id, err := strconv.ParseInt(r.PathValue("message"), 10, 64)
@@ -63,17 +46,6 @@ func (a *app) onMessage(next func(http.ResponseWriter, *http.Request, messageReq
 		}
 		return next(w, r, messageRequest{room, id})
 	})
-}
-
-func messageFailure(w http.ResponseWriter, r *http.Request, err error) {
-	switch {
-	case errors.Is(err, chat.ErrForbidden):
-		http.Error(w, "Forbidden", 403)
-	case errors.Is(err, chat.ErrBody), errors.Is(err, chat.ErrFile):
-		http.Error(w, err.Error(), 422)
-	default:
-		web.Failure(w, r, err)
-	}
 }
 
 func (a *app) read(w http.ResponseWriter, r *http.Request, q roomRequest) error {

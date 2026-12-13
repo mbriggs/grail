@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"grail/arel"
 	"grail/job"
+	"grail/model"
 	"grail/record"
 )
 
@@ -49,6 +50,24 @@ type SharedRoom struct {
 	Members    []int64
 }
 
+func (s SharedRoom) Validate() model.Errors[Room] {
+	var errs model.Errors[Room]
+	errs.Require(Rooms.Name, s.Name, "Enter a room name.")
+	if strings.ContainsRune(s.Name, 0) {
+		errs.Add(Rooms.Name, "Room name is invalid.")
+	}
+	switch s.Kind {
+	case "closed":
+		if len(s.Members) == 0 {
+			errs.AddBase("members", "Choose at least one member.")
+		}
+	case "open":
+	default:
+		errs.AddBase("kind", "Choose an open or closed room.")
+	}
+	return errs
+}
+
 // Save creates a shared room when id is zero. Signup holds FOR SHARE on
 // the same account, so signup and opening a room cannot miss each other.
 func (s SharedRoom) Save(ctx context.Context, db record.Database, actor User, id int64) (Room, error) {
@@ -71,10 +90,10 @@ func (s SharedRoom) Save(ctx context.Context, db record.Database, actor User, id
 				return Room{}, err
 			}
 		}
-		name := strings.TrimSpace(s.Name)
-		if name == "" || strings.ContainsRune(name, 0) || (s.Kind != "open" && s.Kind != "closed") {
-			return Room{}, ErrRoom
+		if err := s.Validate().Err(); err != nil {
+			return Room{}, errors.Join(ErrRoom, err)
 		}
+		name := strings.TrimSpace(s.Name)
 		var room Room
 		if id == 0 {
 			room, err = CreateRoom(ctx, tx, Rooms.Name.Set(name), Rooms.Kind.Set(s.Kind), Rooms.CreatorID.Set(u.ID))

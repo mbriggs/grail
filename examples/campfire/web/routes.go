@@ -121,6 +121,9 @@ func (c Config) Routes(db *pgxpool.Pool) *Handler {
 		Destroy: a.authenticated(a.removeRoom(false)),
 	})
 	a.messageRoutes(rooms)
+	rooms.Resource("involvement", web.Actions{
+		Show: a.inRoom(a.showInvolvement), Update: a.inRoom(a.updateInvolvement),
+	})
 	if a.cable != nil {
 		streams, stop := context.WithCancel(context.Background())
 		handler.stopStreams = stop
@@ -143,8 +146,10 @@ func (c Config) Routes(db *pgxpool.Pool) *Handler {
 }
 
 type page struct {
-	Recent []chat.Search
-	Stream string
+	Involvement string
+	RoomForm    web.Form[chat.Room]
+	Recent      []chat.Search
+	Stream      string
 	conversation
 	Token, Alert, Email, Name              string
 	Room                                   chat.Room

@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -11,6 +12,34 @@ import (
 	"grail/examples/campfire/chat"
 	"grail/web"
 )
+
+type roomRequest struct {
+	user   *chat.User
+	roomID int64
+}
+
+func (a *app) inRoom(next func(http.ResponseWriter, *http.Request, roomRequest) error) http.HandlerFunc {
+	return a.authenticated(func(w http.ResponseWriter, r *http.Request, s chat.Session) {
+		id, err := web.ID(r)
+		if err == nil {
+			err = next(w, r, roomRequest{s.User, id})
+		}
+		if err != nil {
+			roomActionFailure(w, r, err)
+		}
+	})
+}
+
+func roomActionFailure(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, chat.ErrForbidden):
+		http.Error(w, "Forbidden", 403)
+	case errors.Is(err, chat.ErrBody), errors.Is(err, chat.ErrFile), errors.Is(err, chat.ErrInvolvement):
+		http.Error(w, err.Error(), 422)
+	default:
+		web.Failure(w, r, err)
+	}
+}
 
 func (a *app) home(w http.ResponseWriter, r *http.Request, s chat.Session) {
 	var last int64
@@ -84,15 +113,22 @@ func (a *app) showRooms(w http.ResponseWriter, r *http.Request, s chat.Session, 
 		}
 	}
 	p.Viewer = *s.User
-	unread, err := chat.Memberships.Where(chat.Memberships.UserID.Eq(s.UserID), chat.Memberships.UnreadAt.IsNotNull()).All(r.Context(), a.db)
+	flags, err := chat.Memberships.Where(chat.Memberships.UserID.Eq(s.UserID),
+		chat.Memberships.UnreadAt.IsNotNull().Or(chat.Memberships.Involvement.Eq("invisible"))).All(r.Context(), a.db)
 	if err != nil {
 		web.Failure(w, r, err)
 		return
 	}
 	p.Unread = make(map[int64]bool)
-	for _, m := range unread {
-		p.Unread[m.RoomID] = true
+	hidden := make(map[int64]bool)
+	for _, m := range flags {
+		if m.Involvement == "invisible" {
+			hidden[m.RoomID] = true
+		}
+		p.Unread[m.RoomID] = m.UnreadAt != nil
 	}
+	// Hidden rooms are still accessible through a permalink or search.
+	p.Rooms = slices.DeleteFunc(p.Rooms, func(room chat.Room) bool { return hidden[room.ID] })
 	if err := p.loadMessages(r, a.db); err != nil {
 		web.Failure(w, r, err)
 		return

@@ -137,7 +137,7 @@ func (a *app) roomSubscription(s chat.Session, kind string) actioncable.Subscrib
 		}
 		switch kind {
 		case "room":
-			topics = append(topics, fmt.Sprintf("room:%d", room))
+			topics = append(topics, fmt.Sprintf("room:%d", room), fmt.Sprintf("rooms:%d", s.UserID))
 			update = func(_ context.Context, send actioncable.Transmit) error { return send("refresh") }
 		case "presence":
 			actions = map[string]actioncable.Action{"present": action(visit.Present), "absent": action(visit.Leave), "refresh": action(visit.Refresh)}

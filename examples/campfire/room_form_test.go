@@ -1,0 +1,100 @@
+package main
+
+import (
+	"net/url"
+	"slices"
+	"strings"
+	"testing"
+
+	"golang.org/x/net/html"
+	"grail/examples/campfire/chat"
+	"grail/examples/campfire/web"
+)
+
+// Read controls as the browser sees them, including decoded attribute values.
+func checkRoomForm(t *testing.T, body, action, name string, members ...string) {
+	t.Helper()
+	doc, err := html.Parse(strings.NewReader(body))
+	check(t, err)
+	var selected []string
+	var form, alert, field, token, edit bool
+	for n := range doc.Descendants() {
+		if n.Type != html.ElementNode {
+			continue
+		}
+		attrs := map[string]string{}
+		for _, a := range n.Attr {
+			attrs[a.Key] = a.Val
+		}
+		if n.Data == "form" && attrs["action"] == action {
+			form = true
+		}
+		if attrs["role"] == "alert" && n.FirstChild != nil {
+			alert = true
+		}
+		if n.Data != "input" {
+			continue
+		}
+		switch attrs["name"] {
+		case "authenticity_token":
+			token = attrs["value"] != ""
+		case "_method":
+			edit = edit || attrs["value"] == "PATCH"
+		case "room[name]":
+			field = attrs["value"] == name
+		case "user_ids[]":
+			if attrs["value"] == "999" {
+				t.Fatal("unknown member became a candidate")
+			}
+			if _, ok := attrs["checked"]; ok {
+				selected = append(selected, attrs["value"])
+			}
+		}
+	}
+	if !form || !alert || !token || !field || edit != strings.HasSuffix(action, "/1") || !slices.Equal(selected, members) {
+		t.Errorf("form=%v alert=%v token=%v name=%v edit=%v selected=%v", form, alert, token, field, edit, selected)
+	}
+}
+
+func TestRoomFormSubmissions(t *testing.T) {
+	db := database(t)
+	admin, join := installed(t, db)
+	member := newBrowser(web.Routes(db))
+	expect(t, member.request(join, nil, nil), 200, "")
+	data := signup()
+	data.Set("user[name]", "Bea")
+	data.Set("user[email_address]", "bea@example.org")
+	expect(t, member.request(join, data, nil), 302, "/")
+	expect(t, member.request("/rooms/1", nil, nil), 200, "")
+	for _, tc := range []struct {
+		path, name   string
+		ids, checked []string
+	}{
+		{"/rooms/closeds", "  ", []string{"2", "2"}, []string{"2"}},
+		{"/rooms/closeds/1", `<b title="x">Team & Co</b>`, []string{"2", "999"}, []string{"2"}},
+		{"/rooms/closeds/1", "No members", nil, nil},
+	} {
+		values := url.Values{"room[name]": {tc.name}, "user_ids[]": tc.ids}
+		if strings.HasSuffix(tc.path, "/1") {
+			values.Set("_method", "PATCH")
+		}
+		res := admin.request(tc.path, values, nil)
+		expect(t, res, 422, "")
+		checkRoomForm(t, res.Body.String(), tc.path, tc.name, tc.checked...)
+	}
+	invalid := url.Values{"_method": {"PATCH"}, "room[name]": {" "}}
+	expect(t, member.request("/rooms/closeds/1", invalid, nil), 403, "")
+	invalid.Set("user_ids[]", "bad")
+	expect(t, admin.request("/rooms/closeds/1", invalid, nil), 400, "")
+	rooms, err := chat.Rooms.All(t.Context(), db)
+	check(t, err)
+	if len(rooms) != 1 || rooms[0].Name != "All Talk" || rooms[0].Kind != "open" {
+		t.Fatal("failed form changed room")
+	}
+	members, err := chat.Memberships.All(t.Context(), db)
+	check(t, err)
+	if len(members) != 2 {
+		t.Fatal("failed form changed membership")
+	}
+	expect(t, admin.request("/rooms/closeds/1", url.Values{"_method": {"PATCH"}, "room[name]": {"Team"}, "user_ids[]": {"1", "2"}}, nil), 302, "/rooms/1")
+}

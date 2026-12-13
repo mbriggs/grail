@@ -22,7 +22,7 @@ func (a *app) events(w http.ResponseWriter, r *http.Request, s chat.Session) {
 		web.Failure(w, r, err)
 		return
 	}
-	changes, unsubscribe := a.cable.Subscribe(fmt.Sprintf("room:%d", room), fmt.Sprintf("user:%d", s.UserID))
+	changes, unsubscribe := a.cable.Subscribe(fmt.Sprintf("room:%d", room), fmt.Sprintf("user:%d", s.UserID), fmt.Sprintf("rooms:%d", s.UserID))
 	defer unsubscribe()
 	allowed, err := a.roomAccess(r.Context(), s, room)
 	if err != nil {

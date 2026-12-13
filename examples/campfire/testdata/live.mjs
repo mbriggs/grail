@@ -128,14 +128,36 @@ try {
   await second.goto(base + "/rooms/1")
   await bea.waitForFunction(() => window.receipt?.room_id === 1)
   await badge.waitFor({state: "detached"})
-  await bea.evaluate(() => window.roomSocket.dispatchEvent(new MessageEvent("message", {data: window.unreadFrame})))
-  assert.equal(await badge.count(), 0)
-  await bea.evaluate(() => {
+  // Check both synthetic frames in one browser task. An authoritative
+  // sidebar refresh between tasks can clear the synthetic unread badge.
+  const counts = await bea.evaluate(() => {
+    const count = () => document.querySelectorAll('nav a[href="/rooms/1"] .unread').length
+    window.roomSocket.dispatchEvent(new MessageEvent("message", {data: window.unreadFrame}))
+    const stale = count()
     const later = JSON.parse(window.unreadFrame)
     later.message.at = window.receipt.at + 0.001
     window.roomSocket.dispatchEvent(new MessageEvent("message", {data: JSON.stringify(later)}))
+    return [stale, count()]
   })
-  assert.equal(await badge.count(), 1)
+  assert.deepEqual(counts, [0, 1])
+  // Bea changes her preference in a separate tab. The active room must
+  // refresh its sidebar without disturbing the composer or Ada's sidebar.
+  await second.goto(base + "/rooms/1/involvement")
+  await bea.bringToFront()
+  await bea.waitForFunction(() => !running)
+  await bea.locator(".compose .editable").fill("keep this draft")
+  const link = 'nav a[href="/rooms/1"]'
+  for (const value of ["invisible", "mentions"]) {
+    await second.selectOption("select[name=involvement]", value)
+    await Promise.all([
+      second.waitForNavigation(),
+      second.getByText("Save changes", {exact: true}).click()
+    ])
+    await bea.locator(link).waitFor({state: value === "invisible" ? "detached" : "visible"})
+    assert.equal(await second.inputValue("select[name=involvement]"), value)
+    assert.equal(await ada.locator(link).count(), 1)
+    assert.equal(await bea.locator(".compose .editable").innerText(), "keep this draft")
+  }
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

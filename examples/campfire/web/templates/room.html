@@ -17,6 +17,7 @@
 {{if .Room.ID}}
 <section id="conversation" data-admin="{{.Viewer.Administrator}}" data-page-size="{{pageSize}}" data-live="{{.Live}}" data-stream="{{.Stream}}">
 <div class="room-title"><h1>{{.Room.Name}}</h1>
+<a href="/rooms/{{.Room.ID}}/involvement">Notifications</a>
 {{if .Manage}}<a href="/rooms/{{.Room.Kind}}s/{{.Room.ID}}/edit">Edit room</a>{{else if eq .Room.Kind "direct"}}<a href="/rooms/directs/{{.Room.ID}}/edit">Conversation details</a>{{end}}
 </div>
 {{template "timeline" .}}
@@ -46,14 +47,18 @@
 {{range .People}}<div>{{.Name}}</div>{{end}}
 </section>
 {{else}}
-<form class="panel" method="post" action="/rooms/{{.Room.Kind}}s{{if .Room.ID}}/{{.Room.ID}}{{end}}">
+<form class="panel" method="post" action="{{.RoomForm.Action}}">
 {{template "csrf" .}}
-{{if .Room.ID}}<input type="hidden" name="_method" value="PATCH">{{end}}
+{{range .RoomForm.Summary}}<p role="alert">{{.}}</p>{{end}}
+{{if .RoomForm.ID}}<input type="hidden" name="_method" value="PATCH">{{end}}
 {{if eq .Room.Kind "direct"}}<h1>New conversation</h1>
 <p>Choose people to talk to or leave everyone unchecked for a private note to yourself.</p>
 {{else}}
 <h1>{{if .Room.ID}}Edit{{else}}New{{end}} {{.Room.Kind}} room</h1>
-<label class="field"><input name="room[name]" aria-label="Room name" required value="{{.Room.Name}}"></label>
+{{range .RoomForm.Fields}}
+<label class="field"><input name="{{.Name}}" aria-label="{{.Label}}" required value="{{.Value}}" {{if .Error}}aria-invalid="true" aria-describedby="{{.ID}}-error"{{end}}></label>
+{{if .Error}}<p id="{{.ID}}-error" role="alert">{{.Error}}</p>{{end}}
+{{end}}
 {{if eq .Room.Kind "open"}}
 <p>Everyone in Campfire can access this room, including people who join later.</p>
 <a href="/rooms/closeds/{{if .Room.ID}}{{.Room.ID}}/edit{{else}}new{{end}}">Choose a closed room</a>

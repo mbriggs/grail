@@ -73,7 +73,7 @@ func (a *app) sidebar(s chat.Session, active func(context.Context) error) action
 		if err != nil || (name != "rooms" && name != streamName("User", s.UserID, "rooms")) {
 			return actioncable.Channel{}, actioncable.ErrReject
 		}
-		changes, stop := a.cable.Subscribe(fmt.Sprintf("user:%d", s.UserID))
+		changes, stop := a.cable.Subscribe(fmt.Sprintf("user:%d", s.UserID), fmt.Sprintf("rooms:%d", s.UserID))
 		return actioncable.Channel{Close: stop, Stream: func(ctx context.Context, send actioncable.Transmit) error {
 			for {
 				select {
