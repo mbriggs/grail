@@ -58,9 +58,9 @@ func run()error{
  runner.Sources=[]fs.FS{os.DirFS("db/migrate")}
  if err:=runner.Check(startup);err!=nil{return err}
  cancel()
- handler,err:=platform.TrustProxies(web.Routes(db),os.Getenv("GRAIL_TRUSTED_PROXIES"))
+ handler,err:=web.ServerHandler(db,os.Getenv("GRAIL_TRUSTED_PROXIES"))
  if err!=nil{return err}
  addr:=os.Getenv("GRAIL_ADDR")
  if addr==""{addr="127.0.0.1:3000"}
- return platform.Serve(ctx,&http.Server{Addr:addr,Handler:handler,ReadHeaderTimeout:5*time.Second})
+ return platform.Serve(ctx,&http.Server{Addr:addr,Handler:handler,ReadHeaderTimeout:5*time.Second,ReadTimeout:30*time.Second,IdleTimeout:60*time.Second})
 }

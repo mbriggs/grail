@@ -66,3 +66,27 @@ func TestLiveMessages(t *testing.T) {
 		t.Fatal("room messages left behind")
 	}
 }
+
+func TestShutdownEndsEvents(t *testing.T) {
+	db := database(t)
+	b, _ := installed(t, db)
+	routes := web.Config{Cable: new(cable.Hub)}.Routes(db)
+	server := httptest.NewServer(routes)
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+"/rooms/1/events", nil)
+	check(t, err)
+	req.AddCookie(b.cookies["session_token"])
+	res, err := server.Client().Do(req)
+	check(t, err)
+	defer res.Body.Close()
+	lines := bufio.NewScanner(res.Body)
+	if !lines.Scan() || lines.Text() != "data: refresh" || !lines.Scan() {
+		t.Fatal("stream did not open", res.Status, lines.Err())
+	}
+	check(t, routes.Shutdown(ctx))
+	if lines.Scan() || lines.Err() != nil {
+		t.Fatal("stream did not end on shutdown", lines.Err())
+	}
+}

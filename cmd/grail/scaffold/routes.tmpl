@@ -16,9 +16,15 @@ func Routes(db <%if .SQLite%>*sql.DB<%else%>record.Database<%end%>)http.Handler{
  })
  <%end%>
  // grail:resources
+ return web.Forms(web.ReportErrors(mux))
+}
+
+func ServerHandler(db <%if .SQLite%>*sql.DB<%else%>record.Database<%end%>,trusted string)(http.Handler,error){
+ handler,err:=web.TrustProxies(Routes(db),trusted)
+ if err!=nil{return nil,err}
  root:=http.NewServeMux()
  root.HandleFunc("GET /up",web.Health)
  root.HandleFunc("GET /up.json",web.Health)
- root.Handle("/",web.Forms(web.ReportErrors(mux)))
- return root
+ root.Handle("/",handler)
+ return root,nil
 }

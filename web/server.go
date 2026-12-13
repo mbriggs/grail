@@ -16,6 +16,8 @@ import (
 
 // Serve listens on server.Addr. Cancellation stops accepting requests,
 // allows ten seconds for active handlers to finish, then closes connections.
+// With no read timeout, the default header and idle timeouts are five and
+// sixty seconds. Negative values explicitly disable the respective timeout.
 // The application owns signals and long-lived hijacked connections.
 func Serve(ctx context.Context, server *http.Server) error {
 	return ServeWithShutdown(ctx, server, nil)
@@ -33,6 +35,15 @@ func ServeWithShutdown(ctx context.Context, server *http.Server, shutdown func(c
 }
 
 func serve(ctx context.Context, server *http.Server, ln net.Listener, shutdown func(context.Context) error) error {
+	// Preserve net/http's positive ReadTimeout fallback for both settings.
+	if server.ReadTimeout <= 0 {
+		if server.ReadHeaderTimeout == 0 {
+			server.ReadHeaderTimeout = 5 * time.Second
+		}
+		if server.IdleTimeout == 0 {
+			server.IdleTimeout = time.Minute
+		}
+	}
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(ln) }()
 	select {

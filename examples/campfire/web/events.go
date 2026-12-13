@@ -54,6 +54,8 @@ func (a *app) events(w http.ResponseWriter, r *http.Request, s chat.Session) {
 	for {
 		event := "data: refresh"
 		select {
+		case <-a.shutdown:
+			return
 		case <-r.Context().Done():
 			return
 		case <-changes:

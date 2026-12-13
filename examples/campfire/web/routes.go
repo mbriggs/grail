@@ -45,6 +45,7 @@ func formatted(message chat.Message) template.HTML {
 var pages = template.Must(web.Templates().Funcs(template.FuncMap{"formatted": formatted, "article": article, "pageSize": func() int { return chat.PageSize }}).ParseFS(files, "templates/*.html"))
 
 type app struct {
+	shutdown    <-chan struct{}
 	origin      string
 	cable       *cable.Hub
 	remote      *cable.Listener
@@ -69,13 +70,17 @@ type Config struct {
 
 const Origin = "http://127.0.0.1:3001"
 
-// Handler owns the upgraded sockets that net/http leaves open on shutdown.
+// Handler drains event streams and upgraded sockets on shutdown.
 type Handler struct {
 	http.Handler
-	sockets *actioncable.Server
+	stopStreams context.CancelFunc
+	sockets     *actioncable.Server
 }
 
 func (h *Handler) Shutdown(ctx context.Context) error {
+	if h.stopStreams != nil {
+		h.stopStreams()
+	}
 	if h.sockets == nil {
 		return nil
 	}
@@ -114,6 +119,9 @@ func (c Config) Routes(db *pgxpool.Pool) *Handler {
 	mux.HandleFunc("DELETE /searches/clear", a.authenticated(a.clearSearches))
 	a.messageRoutes(mux)
 	if a.cable != nil {
+		streams, stop := context.WithCancel(context.Background())
+		handler.stopStreams = stop
+		a.shutdown = streams.Done()
 		a.changes = &messageRenderer{db: db, cache: cache.NewMemory[string](16 << 20)}
 		a.remote = cable.Stream{Source: cable.Postgres{DB: db}, Hub: a.cable, PollInterval: 5 * time.Second}.Shared()
 		handler.sockets = &actioncable.Server{Origin: a.origin, Connect: a.connectCable}

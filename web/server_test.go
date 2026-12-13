@@ -54,6 +54,9 @@ func TestShutdownDrainsActiveRequest(t *testing.T) {
 	if err := <-done; !errors.Is(err, socketErr) {
 		t.Fatal(err)
 	}
+	if srv.ReadHeaderTimeout != 5*time.Second || srv.IdleTimeout != time.Minute {
+		t.Fatal(srv.ReadHeaderTimeout, srv.IdleTimeout)
+	}
 }
 
 func TestHealth(t *testing.T) {

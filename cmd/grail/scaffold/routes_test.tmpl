@@ -9,7 +9,13 @@ import (
 )
 
 func TestHealth(t *testing.T){
+ handler,err:=web.ServerHandler(nil,"192.0.2.0/24")
+ if err!=nil{t.Fatal(err)}
+ for path,want:=range map[string]int{"/up":http.StatusOK,"/up.json":http.StatusOK,"/":http.StatusBadRequest}{
  w:=httptest.NewRecorder()
- web.Routes(nil).ServeHTTP(w,httptest.NewRequest(http.MethodGet,"/up",nil))
- if w.Code!=http.StatusOK{t.Fatal(w.Code)}
+ req:=httptest.NewRequest(http.MethodGet,path,nil)
+ req.RemoteAddr="192.0.2.10:443"
+ handler.ServeHTTP(w,req)
+ if w.Code!=want{t.Errorf("%s got %d, want %d",path,w.Code,want)}
+ }
 }

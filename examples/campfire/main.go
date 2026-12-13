@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -85,7 +84,7 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	server := http.Server{BaseContext: func(net.Listener) context.Context { return ctx }, Addr: "127.0.0.1:3001", Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second}
+	server := http.Server{Addr: "127.0.0.1:3001", Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second}
 	return platform.ServeWithShutdown(ctx, &server, routes.Shutdown)
 }
 
