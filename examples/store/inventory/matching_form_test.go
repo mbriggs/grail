@@ -110,11 +110,16 @@ func insertCast(ctx context.Context, db record.DB, cs rowCast[Product]) (Product
 	return CreateProduct(ctx, db, cs.insert...)
 }
 
-func updateCast(ctx context.Context, db record.DB, cs rowCast[Product]) (Product, error) {
+// expected is the version the browser saw, independent of the row loaded
+// by the controller. Never let the submitted version become an assignment.
+func updateCast(ctx context.Context, db record.Database, cs rowCast[Product], expected int64) (Product, error) {
 	if err := cs.issues.Err(); err != nil {
 		return Product{}, err
 	}
-	return UpdateProduct(ctx, db, cs.original.ID, cs.original.LockVersion, cs.update.Assignments()...)
+	if cs.original.LockVersion != expected {
+		return Product{}, record.ErrStale
+	}
+	return saveProductEdit(ctx, db, cs.original.ID, &expected, func(Product) record.Changes[Product] { return cs.update })
 }
 
 func TestMatchingForm(t *testing.T) {
@@ -137,16 +142,61 @@ func TestMatchingForm(t *testing.T) {
 	}
 	edit := bindOnly(tea, form, p.InventoryCount)
 	form.Set("product[inventory_count]", "9")
-	saved, err := updateCast(ctx, db, edit)
+	saved, err := updateCast(ctx, db, edit, tea.LockVersion)
 	if err != nil || saved.ID != tea.ID || saved.Name != "Tea" || saved.InventoryCount != 0 || saved.LockVersion != 1 || tea.InventoryCount != 7 {
 		t.Fatal(saved, err)
 	}
-	if _, err := updateCast(ctx, db, edit); !errors.Is(err, record.ErrStale) {
+	if _, err := updateCast(ctx, db, edit, tea.LockVersion); !errors.Is(err, record.ErrStale) {
 		t.Fatal(err)
 	}
-	unchanged, err := updateCast(ctx, db, bindOnly(saved, url.Values{"product[inventory_count]": {"0"}}, p.InventoryCount))
+	unchanged, err := updateCast(ctx, db, bindOnly(saved, url.Values{"product[inventory_count]": {"0"}}, p.InventoryCount), saved.LockVersion)
 	if err != nil || unchanged.LockVersion != 1 {
 		t.Fatal(unchanged, err)
+	}
+}
+
+func TestMatchingFormStaleRestock(t *testing.T) {
+	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
+	original, err := CreateProduct(ctx, db, Products.Name.Set("Tea"), Products.InventoryCount.Set(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Subscribe(ctx, db, original.ID, "tea@example.org"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := UpdateProduct(ctx, db, original.ID, original.LockVersion, Products.Name.Set("Green Tea")); err != nil {
+		t.Fatal(err)
+	}
+	current, err := FindProduct(ctx, db, original.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Both a fresh controller read and a stale row paired with a newer
+	// submitted version must reject the mismatched snapshot, even on no-op.
+	for _, n := range []string{"0", "5"} {
+		form := url.Values{"product[inventory_count]": {n}}
+		if _, err := updateCast(ctx, db, bind(current, form), original.LockVersion); !errors.Is(err, record.ErrStale) {
+			t.Fatalf("stale form: %v", err)
+		}
+		if _, err := updateCast(ctx, db, bind(original, form), current.LockVersion); !errors.Is(err, record.ErrStale) {
+			t.Fatalf("stale model: %v", err)
+		}
+	}
+	if worked, err := DeliverRestock(ctx, db); err != nil || worked {
+		t.Fatal(worked, err)
+	}
+	cs := bind(current, url.Values{"product[inventory_count]": {"5"}})
+	saved, err := updateCast(ctx, db, cs, current.LockVersion)
+	if err != nil || saved.InventoryCount != 5 || saved.Name != "Green Tea" || saved.LockVersion != current.LockVersion+1 {
+		t.Fatal(saved, err)
+	}
+	if _, err := updateCast(ctx, db, cs, current.LockVersion); !errors.Is(err, record.ErrStale) {
+		t.Fatalf("stale replay: %v", err)
+	}
+	for _, want := range []bool{true, false} {
+		if worked, err := DeliverRestock(ctx, db); err != nil || worked != want {
+			t.Fatal(worked, err)
+		}
 	}
 }
 
@@ -178,9 +228,11 @@ func TestMatchingFormRejectsInvalidWrites(t *testing.T) {
 		cast(Product{}, params, model.Field[Product, int32]("name")),
 		bindOnly(Product{}, url.Values{"product[name]": {"A", "B"}}, p.Name),
 	} {
-		for _, write := range []func(context.Context, record.DB, rowCast[Product]) (Product, error){insertCast, updateCast} {
+		_, insertErr := insertCast(t.Context(), nil, cs)
+		_, updateErr := updateCast(t.Context(), nil, cs, 0)
+		for _, err := range []error{insertErr, updateErr} {
 			var issues model.Errors[Product]
-			if _, err := write(t.Context(), nil, cs); !errors.As(err, &issues) || issues.Len() != 1 {
+			if !errors.As(err, &issues) || issues.Len() != 1 {
 				t.Fatalf("expected validation failure, got %v", err)
 			}
 		}

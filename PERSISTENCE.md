@@ -450,8 +450,25 @@ The test uses parsed POST values only. An explicit scope can read
 An empty explicit permission slice selects nothing. PostgreSQL inserts
 distinguish omitted stock from zero even when the Go model starts at zero.
 Updates carry the original version, skip equal values and reject stale writes.
-The low-level update in this experiment does not enqueue restock jobs.
-Stockroom still needs its domain operation for that behavior.
+For the versioned Stockroom update, the application passes the version
+seen by the browser separately from the permitted columns.
+
+```go
+cs := bind(current, form)
+saved, err := updateCast(ctx, db, cs, expected)
+```
+
+[Rails recommends a hidden lock version](../rails/activerecord/lib/active_record/locking/optimistic.rb)
+across requests. [Ecto optimistic_lock](../ecto/lib/ecto/changeset.ex)
+uses the changeset's current field as an update filter. Reading a fresh
+record on submission and relying only on its version misses changes made
+since the form was displayed. Stockroom requires one nonnegative version
+on edits and deletes. The experiment rejects a mismatch with the row used
+for casting, then checks the version again against the locked row inside
+Stockroom's transaction. Even an unchanged submission must be current.
+A stale restock and a replay produce no job. A valid transition from zero
+to five delivers one notification. This assumes writers advance the version
+and casting starts from a complete, unmodified snapshot.
 
 A temporary compiler overlay rejected a subscriber column on a product and
 a string decoder for integer stock. A same-row field with a forged value type

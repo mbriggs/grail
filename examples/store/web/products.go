@@ -148,18 +148,27 @@ func (c Products) Update(w http.ResponseWriter, r *http.Request) {
 	c.save(w, r, id)
 }
 
+func editVersion(form url.Values) (int64, bool) {
+	values := form["version"]
+	if len(values) != 1 {
+		return 0, false
+	}
+	v, err := strconv.ParseInt(values[0], 10, 64)
+	return v, err == nil && v >= 0
+}
+
 func (c Products) save(w http.ResponseWriter, r *http.Request, id int64) {
 	p := c.page(r, "form")
 	form, input := productForm(c.Paths, inventory.Product{ID: id}, r.PostForm)
-	p.Version = r.PostForm.Get("version")
 	var version int64
 	if id != 0 {
-		parsed, err := strconv.ParseInt(p.Version, 10, 64)
-		if err != nil || parsed < 0 {
+		parsed, ok := editVersion(r.PostForm)
+		if !ok {
 			http.Error(w, "Invalid edit version.", http.StatusBadRequest)
 			return
 		}
 		version = parsed
+		p.Version = strconv.FormatInt(version, 10)
 	}
 	if !form.Valid(input.Validate()) {
 		if id != 0 {
@@ -196,8 +205,8 @@ func (c Products) Destroy(w http.ResponseWriter, r *http.Request) {
 		web.Failure(w, r, err)
 		return
 	}
-	version, err := strconv.ParseInt(r.PostForm.Get("version"), 10, 64)
-	if err != nil || version < 0 {
+	version, ok := editVersion(r.PostForm)
+	if !ok {
 		http.Error(w, "Invalid edit version.", http.StatusBadRequest)
 		return
 	}

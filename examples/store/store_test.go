@@ -178,6 +178,10 @@ func TestProductRequests(t *testing.T) {
 	if len(match) != 2 {
 		t.Fatal("missing edit version")
 	}
+	for _, version := range [][]string{{match[1], "999"}, {"999", match[1]}, {match[1], match[1]}, {"-1"}, {"9223372036854775808"}} {
+		data["version"] = version
+		b.request(t, "POST", path, data, 400)
+	}
 	data.Set("version", match[1])
 	data.Set("product[inventory_count]", "3x")
 	w = b.request(t, "POST", path, data, 422)
@@ -210,6 +214,7 @@ func TestProductRequests(t *testing.T) {
 		t.Fatal("stale update overwrote stock")
 	}
 	b.request(t, "POST", path, url.Values{"_method": {"DELETE"}}, 400)
+	b.request(t, "POST", path, url.Values{"_method": {"DELETE"}, "version": {fmt.Sprint(row.LockVersion), match[1]}}, 400)
 	b.request(t, "POST", path, url.Values{"_method": {"DELETE"}, "version": {match[1]}}, 409)
 	b.request(t, "POST", path, url.Values{"_method": {"DELETE"}, "version": {fmt.Sprint(row.LockVersion)}}, 303)
 	for _, want := range []bool{true, false} {
