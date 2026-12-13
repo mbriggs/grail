@@ -30,8 +30,10 @@ cs := inventory.EditProduct(current, input)
 saved, err := products.Update(ctx, db, cs)
 ```
 
-Decide after the Stockroom and Campfire experiments. See [input and write
-boundaries](PERSISTENCE.md#the-shape-belongs-to-the-operation).
+[Stockroom](PERSISTENCE.md#stockroom-experiment) showed that a complete input
+overlay can normalize omitted fields. [Campfire](PERSISTENCE.md#campfire-experiment)
+needs preparation and a transaction that spans several tables. Keep presence
+until assignment generation and let the operation own the commit boundary.
 
 ### D3. Where should generated operations live?
 

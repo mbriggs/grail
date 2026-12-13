@@ -327,3 +327,21 @@ logic for two fields. Before promoting it, compare a field-at-a-time typed
 function that returns a change and an issue, preserving input order and
 preventing assignment for an omitted field. Test an optional nullable field
 and an insert with a database default. This experiment covers neither.
+
+### Campfire experiment
+
+The [registration test](examples/campfire/registration_transaction_test.go)
+delivers two verified links to the same address through the job queue. An
+injected check constraint rejects session creation after token consumption,
+user creation and membership grants. The transaction must preserve both
+tokens and leave no new member, session or grant. Two independent PostgreSQL
+transactions then start with different tokens and the same verified identity.
+A barrier holds both after Begin until both have passed preparation. The
+database unique constraint decides the winner. Exactly one token remains
+usable, and it belongs to the failed signup.
+
+This supports a small preparation result plus ordinary transaction control
+flow. The barrier establishes overlapping transactions, without claiming a
+specific lock wait or every possible schedule. The test checks the domain
+error and durable state. It does not prove general callback ordering or
+correct handling of arbitrary deferred constraints.
