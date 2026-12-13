@@ -39,6 +39,8 @@ func TestAssociations(t *testing.T) {
  CREATE TABLE registrations(person_id bigint REFERENCES people, team_id int REFERENCES teams, PRIMARY KEY(team_id,person_id));
  CREATE TABLE badges(id int PRIMARY KEY,org text,code int, FOREIGN KEY(org,code) REFERENCES teams(org,code));
  CREATE UNIQUE INDEX badges_org ON badges(org COLLATE "C" DESC NULLS FIRST) INCLUDE(code);
+ CREATE TABLE passes(id int PRIMARY KEY,org text,code int, FOREIGN KEY(org,code) REFERENCES teams(org,code));
+ CREATE UNIQUE INDEX passes_org ON passes(org text_pattern_ops);
  CREATE TABLE memberships(person_id bigint REFERENCES people, org text, code int, active boolean NOT NULL DEFAULT true, FOREIGN KEY(org,code) REFERENCES teams(org,code));
  CREATE TABLE enrollments(person_id bigint REFERENCES people, org text, code int, active boolean NOT NULL DEFAULT true, FOREIGN KEY(org,code) REFERENCES teams(org,code), CONSTRAINT enrollment_pair UNIQUE(org,person_id,code));
  CREATE TABLE players(id int PRIMARY KEY, org text,code int,FOREIGN KEY(org,code) REFERENCES teams(org,code));
@@ -59,6 +61,16 @@ func TestAssociations(t *testing.T) {
 	tables, err := schema.Inspect(ctx, conn, ns)
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, table := range tables {
+		for _, idx := range table.Indexes {
+			switch idx.Name {
+			case "passes_org", "badges_org":
+				if !idx.NonstandardOrder || idx.NonstandardEquality != (idx.Name == "passes_org") {
+					t.Errorf("unexpected comparison metadata: %+v", idx)
+				}
+			}
+		}
 	}
 	data, err := recordgen.Source("models", tables,
 		recordgen.Through{Owner: "people", Via: "Memberships", Source: "Team"},

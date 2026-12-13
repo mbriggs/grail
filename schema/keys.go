@@ -64,6 +64,13 @@ func indexes(ctx context.Context, tx pgx.Tx, ids []uint32, tables map[uint32]*Ta
           JOIN pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=i.indkey[n]
           JOIN pg_opclass o ON o.oid=i.indclass[n]
           WHERE NOT o.opcdefault OR i.indcollation[n]<>a.attcollation),
+        EXISTS (SELECT FROM generate_series(0,i.indnkeyatts-1) n
+          JOIN pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=i.indkey[n]
+          JOIN pg_opclass o ON o.oid=i.indclass[n]
+          LEFT JOIN pg_collation ic ON ic.oid=i.indcollation[n]
+          LEFT JOIN pg_collation ac ON ac.oid=a.attcollation
+          WHERE NOT o.opcdefault OR (i.indcollation[n]<>a.attcollation
+            AND NOT (ic.collisdeterministic AND ac.collisdeterministic))),
         coalesce(u.conname,''),NOT i.indimmediate,
         ARRAY(SELECT
           CASE WHEN i.indkey[n]=0 THEN '('||pg_get_indexdef(c.oid,n+1,false)||')'
@@ -88,7 +95,7 @@ func indexes(ctx context.Context, tx pgx.Tx, ids []uint32, tables map[uint32]*Ta
 		var id uint32
 		var idx Index
 		var target []string
-		if err := rows.Scan(&id, &idx.Name, &idx.Method, &idx.Primary, &idx.Unique, &idx.Valid, &idx.Keys, &idx.Columns, &idx.Predicate, &idx.Definition, &idx.NonstandardOrder, &idx.Constraint, &idx.Deferrable, &target); err != nil {
+		if err := rows.Scan(&id, &idx.Name, &idx.Method, &idx.Primary, &idx.Unique, &idx.Valid, &idx.Keys, &idx.Columns, &idx.Predicate, &idx.Definition, &idx.NonstandardOrder, &idx.NonstandardEquality, &idx.Constraint, &idx.Deferrable, &target); err != nil {
 			return err
 		}
 		idx.Partial = idx.Predicate != ""

@@ -63,7 +63,9 @@ type Index struct {
 	Partial                bool     `json:",omitempty"`
 	Collations             []string `json:",omitempty"`
 	NonstandardOrder       bool     `json:",omitempty"`
-	Keys                   []string
+	// PostgreSQL index equality may differ from a plain column comparison.
+	NonstandardEquality bool `json:",omitempty"`
+	Keys                []string
 	// Columns lists underlying key column names, with an empty entry for each expression.
 	Columns               []string
 	Predicate, Definition string

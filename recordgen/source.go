@@ -205,7 +205,9 @@ func (target Target) Source(pkg string, tables []schema.Table, paths ...Through)
 	default:
 		return nil, fmt.Errorf("unknown generation target %q", target)
 	}
-	for _, t := range tables {
+	tables = slices.Clone(tables)
+	for i, t := range tables {
+		tables[i].Engine = schema.Engine(target)
 		if t.Engine != "" && Target(t.Engine) != target {
 			return nil, fmt.Errorf("recordgen: %s belongs to %s, cannot generate %s records", t.Name, t.Engine, target)
 		}
@@ -248,7 +250,6 @@ func (target Target) Source(pkg string, tables []schema.Table, paths ...Through)
 				return nil, err
 			}
 		}
-		t.Engine = schema.Engine(target)
 		if err := g.record(t, overloads); err != nil {
 			return nil, err
 		}

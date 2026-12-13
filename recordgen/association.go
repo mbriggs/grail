@@ -30,33 +30,6 @@ type through struct {
 	write  bool
 }
 
-func uniqueKey(t schema.Table, cols []string) bool {
-	matches := func(keys []string) bool {
-		if len(keys) == 0 || len(keys) > len(cols) {
-			return false
-		}
-		for _, name := range keys {
-			if name == "" || !slices.Contains(cols, name) {
-				return false
-			}
-		}
-		return true
-	}
-	if matches(t.PrimaryKey) {
-		return true
-	}
-	for _, idx := range t.Indexes {
-		columns := idx.Columns
-		if columns == nil {
-			columns = idx.Keys
-		}
-		if idx.Unique && idx.Valid && !idx.Partial && idx.Predicate == "" && matches(columns) {
-			return true
-		}
-	}
-	return false
-}
-
 // Resolve both directions together. A role like editor_id gets its own
 // reverse name when two foreign keys reference the same table.
 func associations(tables []schema.Table) map[tableID][]association {
@@ -77,7 +50,8 @@ func associations(tables []schema.Table) map[tableID][]association {
 					role = candidate
 				}
 			}
-			many := !uniqueKey(child, fk.Columns)
+			ref := association{name: role, target: parent, local: fk.Columns, remote: fk.ReferencedColumns, forward: true}
+			many := !associationKey(child, ref)
 			reverse := singular(child)
 			if many {
 				reverse = GoName(child.Name)
@@ -91,7 +65,7 @@ func associations(tables []schema.Table) map[tableID][]association {
 				}
 			}
 			childIndex := len(out[id(child)])
-			out[id(child)] = append(out[id(child)], association{name: role, target: parent, local: fk.Columns, remote: fk.ReferencedColumns, forward: true})
+			out[id(child)] = append(out[id(child)], ref)
 			out[id(parent)] = append(out[id(parent)], association{name: reverse, inverse: childIndex + 1, target: child, local: fk.ReferencedColumns, remote: fk.Columns, many: many})
 			if !many {
 				out[id(child)][childIndex].inverse = len(out[id(parent)])
@@ -147,8 +121,8 @@ func (g *generator) addThrough(tables []schema.Table, paths []Through) error {
 			}
 		}
 		a := association{name: name + "Through" + first.name, target: second.target, local: first.local, remote: first.remote, many: true, via: &through{first.target, second, p.Writable}}
-		if p.Writable && !a.canWrite() {
-			return fmt.Errorf("through %v: writes require independent writable foreign keys whose union is a primary or unconditional unique key on %s", key, first.target.Name)
+		if p.Writable && !a.canWrite(owner) {
+			return fmt.Errorf("through %v: writes require independent writable foreign keys whose union is a primary or unconditional unique key with matching equality on %s", key, first.target.Name)
 		}
 		g.associations[id(owner)] = append(g.associations[id(owner)], a)
 	}
@@ -157,7 +131,7 @@ func (g *generator) addThrough(tables []schema.Table, paths []Through) error {
 
 func (a association) model() string { return singular(a.target) }
 
-func (a association) canWrite() bool {
+func (a association) canWrite(owner schema.Table) bool {
 	if a.via == nil || !a.via.source.forward {
 		return false
 	}
@@ -171,27 +145,7 @@ func (a association) canWrite() bool {
 			return false
 		}
 	}
-	cols := slices.Concat(a.remote, a.via.source.local)
-	exact := func(keys []string) bool {
-		if len(keys) != len(cols) {
-			return false
-		}
-		for _, name := range cols {
-			if !slices.Contains(keys, name) {
-				return false
-			}
-		}
-		return true
-	}
-	if exact(a.via.middle.PrimaryKey) {
-		return true
-	}
-	for _, idx := range a.via.middle.Indexes {
-		if idx.Valid && idx.Unique && !idx.Partial && idx.Predicate == "" && exact(idx.Columns) {
-			return true
-		}
-	}
-	return false
+	return associationKey(a.via.middle, association{target: owner, local: a.remote, remote: a.local}, a.via.source)
 }
 
 func (a association) fieldType(model, runtime string) string {

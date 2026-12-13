@@ -56,6 +56,8 @@ func TestSQLiteAssociations(t *testing.T) {
  CREATE TABLE memberships(user_id TEXT COLLATE NOCASE NOT NULL REFERENCES users,room_id TEXT NOT NULL REFERENCES rooms,PRIMARY KEY(user_id,room_id));
  INSERT INTO users VALUES('a'),('A');
  INSERT INTO rooms VALUES('Room');
+ CREATE TABLE subscriptions(id INTEGER PRIMARY KEY, room_id TEXT UNIQUE REFERENCES rooms);
+ INSERT INTO subscriptions VALUES(1,'ROOM'),(2,'room');
  INSERT INTO memberships VALUES('a','room');
  CREATE TABLE spellings(id INTEGER PRIMARY KEY, term TEXT COLLATE NOCASE NOT NULL, slug TEXT NOT NULL);
  CREATE UNIQUE INDEX spelling_binary ON spellings(term COLLATE BINARY);
@@ -69,6 +71,8 @@ func TestSQLiteAssociations(t *testing.T) {
  CREATE TABLE attachments(id INTEGER PRIMARY KEY,region TEXT,digest BLOB, FOREIGN KEY(region,digest) REFERENCES assets);
  INSERT INTO people VALUES(1),(2);
  INSERT INTO profiles VALUES(42,1);
+ CREATE TABLE aliases(id INTEGER PRIMARY KEY, person_id TEXT UNIQUE REFERENCES people);
+ INSERT INTO aliases VALUES(1,'01'),(2,'1');
  INSERT INTO posts VALUES(10,1,2),(11,NULL,2);
  INSERT INTO assets VALUES('a',X'0031'),('b',X'0032');
  INSERT INTO attachments VALUES(1,'a',X'0031'),(2,'a',NULL),(3,'a',X'0031');`)
@@ -82,7 +86,18 @@ func TestSQLiteAssociations(t *testing.T) {
 	if _, err := recordgen.PostgreSQL.Source("models", tables); err == nil {
 		t.Fatal("accepted SQLite catalog as PostgreSQL")
 	}
-	source, err := recordgen.SQLite.Source("models", tables, recordgen.Through{Owner: "tallies", Via: "TallyEvents", Source: "Parent"}, recordgen.Through{Owner: "users", Via: "Memberships", Source: "Room", Writable: true})
+	pathConfig := recordgen.Through{Owner: "users", Via: "Memberships", Source: "Room", Writable: true}
+	if _, err := recordgen.SQLite.Source("models", tables, pathConfig); err == nil {
+		t.Fatal("BINARY room key permits multiple spellings of the same NOCASE room")
+	}
+	if _, err := db.ExecContext(t.Context(), "CREATE UNIQUE INDEX endpoints ON memberships(room_id COLLATE NOCASE,user_id COLLATE BINARY)"); err != nil {
+		t.Fatal(err)
+	}
+	tables, err = sqlite.Inspect(t.Context(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := recordgen.SQLite.Source("models", tables, recordgen.Through{Owner: "tallies", Via: "TallyEvents", Source: "Parent"}, pathConfig)
 	if err != nil {
 		t.Fatal(err)
 	}

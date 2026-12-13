@@ -21,12 +21,19 @@ func TestGraph(t *testing.T) {
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
-	rows, err := People.Order(People.ID.Asc()).Preload(People.Profile.Preload(Profiles.Person), People.PostsByEditor, People.PostsByAuthor).All(ctx, db)
+	rows, err := People.Order(People.ID.Asc()).Preload(People.Aliases, People.Profile.Preload(Profiles.Person), People.PostsByEditor, People.PostsByAuthor).All(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(rows) != 2 || rows[0].Profile == nil || rows[0].Profile.Person != &rows[0] || rows[1].Profile != nil || len(rows[1].PostsByEditor) != 2 || len(rows[0].PostsByAuthor) != 1 || rows[1].PostsByEditor[0].Editor != &rows[1] {
 		t.Fatal(rows)
+	}
+	if len(rows[0].Aliases) != 2 || len(rows[1].Aliases) != 0 {
+		t.Fatal("integer parent must match both text spellings", rows)
+	}
+	rooms, err := Rooms.Preload(Rooms.Subscriptions).All(ctx, db)
+	if err != nil || len(rooms) != 1 || len(rooms[0].Subscriptions) != 2 {
+		t.Fatal("NOCASE parent must match both binary spellings", rooms, err)
 	}
 	children, err := Attachments.Order(Attachments.ID.Asc()).Preload(Attachments.Asset).All(ctx, db)
 	if err != nil || len(children) != 3 || children[0].Asset == nil || children[1].Asset != nil || children[0].Asset != children[2].Asset {

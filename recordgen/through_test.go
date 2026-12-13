@@ -42,6 +42,8 @@ func TestThroughPolicy(t *testing.T) {
 	}
 	path.Writable = true
 	for _, idx := range []schema.Index{
+		{Unique: true, Valid: true, NonstandardEquality: true, Columns: []string{"room_id", "user_id"}},
+		{Unique: true, Valid: true, Deferrable: true, Columns: []string{"room_id", "user_id"}},
 		{}, {Unique: true, Valid: true, Columns: []string{"room_id", "user_id"}, Predicate: "active"},
 		{Unique: true, Valid: true, Columns: []string{"room_id", "user_id", ""}},
 		{Unique: true, Columns: []string{"room_id", "user_id"}},
