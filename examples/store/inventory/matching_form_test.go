@@ -16,10 +16,13 @@ import (
 
 // D2 experiment for exact-match forms. A transport supplies only the
 // requested values. The result never stores the request or its raw values.
-type formParams func(string) []string
+type formParams struct {
+	read    func(string) []string
+	display func(name, kind, value string)
+}
 
 func scopedParams(form url.Values, scope string) formParams {
-	return func(name string) []string { return form[scope+"["+name+"]"] }
+	return formParams{read: func(name string) []string { return form[scope+"["+name+"]"] }}
 }
 
 // The name can be generated. The default permissions live in application
@@ -30,7 +33,7 @@ func (Product) formFields() []model.Attribute[Product] {
 }
 
 type formRow[T any] interface {
-	castFormField(*rowCast[T], model.Attribute[T], []string)
+	castFormField(*rowCast[T], model.Attribute[T], formParams)
 	formScope() string
 }
 
@@ -54,7 +57,7 @@ type rowCast[T any] struct {
 }
 
 func cast[T interface {
-	castFormField(*rowCast[T], model.Attribute[T], []string)
+	castFormField(*rowCast[T], model.Attribute[T], formParams)
 }](old T, params formParams, fields ...model.Attribute[T]) rowCast[T] {
 	cs := rowCast[T]{original: old}
 	seen := make(map[string]bool, len(fields))
@@ -65,7 +68,7 @@ func cast[T interface {
 			continue
 		}
 		seen[name] = true
-		old.castFormField(&cs, field, params(name))
+		old.castFormField(&cs, field, params)
 	}
 	return cs
 }
@@ -75,7 +78,17 @@ type formColumn[T, V any] interface {
 	record.Writable[T, V]
 }
 
-func castValue[T, V any](cs *rowCast[T], col formColumn[T, V], before V, input supplied[V]) {
+func castValue[T, V any](cs *rowCast[T], col formColumn[T, V], before V, params formParams, kind string, parse func(string) (V, error), format func(V) string) {
+	name := col.FieldName(nil)
+	raw := params.read(name)
+	if params.display != nil {
+		value := format(before)
+		if len(raw) > 0 {
+			value = raw[0]
+		}
+		params.display(name, kind, value)
+	}
+	input := formField(raw, parse)
 	value := checkField(&cs.issues, col, before, input)
 	if value.state != present {
 		return
@@ -92,12 +105,12 @@ func parseStock(s string) (int32, error) {
 
 // Stand-in for the generated part. Exact column matching rejects forged
 // field types with the same SQL name and fields without an input codec.
-func (p Product) castFormField(cs *rowCast[Product], field model.Attribute[Product], raw []string) {
+func (p Product) castFormField(cs *rowCast[Product], field model.Attribute[Product], params formParams) {
 	switch field {
 	case Products.Name:
-		castValue(cs, Products.Name, p.Name, formField(raw, parseName))
+		castValue(cs, Products.Name, p.Name, params, "text", parseName, func(s string) string { return s })
 	case Products.InventoryCount:
-		castValue(cs, Products.InventoryCount, p.InventoryCount, formField(raw, parseStock))
+		castValue(cs, Products.InventoryCount, p.InventoryCount, params, "integer", parseStock, func(n int32) string { return strconv.FormatInt(int64(n), 10) })
 	default:
 		cs.issues.AddCode(field, "unsupported", "Field cannot be submitted.")
 	}

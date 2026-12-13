@@ -476,12 +476,47 @@ can still enter the heterogeneous list. The generated switch rejects it at
 runtime. These package-private methods would need a different visibility
 contract across packages. No generator or public API has changed.
 
-On Apple M5 Pro, `BenchmarkMatchingForm` used 800 bytes and 17 allocations
+On Apple M5 Pro at 5782b92, `BenchmarkMatchingForm` used 800 bytes and 17 allocations
 for default binding versus 472 bytes and 14 allocations for the private
 operation in three 200 ms runs. Both parse two submitted fields and produce
 update assignments. The row trial also builds insert assignments and the
 operation runs domain validation. These workloads differ. Measure a version
 that defers assignment generation before adopting the representation.
+
+### Reusing a named selection in the view
+
+[The private view trial](examples/store/inventory/form_view_test.go) uses
+Stockroom's existing [product template](examples/store/web/templates/products/form.html)
+and the same dispatch method as the matching form. The selection owns the
+permitted list. An individual bind produces two results.
+
+```go
+stock := formFor(Products.InventoryCount)
+view, cs := stock.bind(product, "/products", product.ID, r.PostForm)
+```
+
+Only the view needs the display text. A missing count shows the original
+value and produces no assignment. A malformed count retains its submitted
+text for HTML escaping and blocks the write. The view never receives a
+reference to the submitted map. It renders the standard fields partial or
+allows a hand-written template to select a field by its database name.
+
+```html
+{{with .Form.Field "inventory_count"}}
+  <output id="{{.ID}}">{{.Value}}</output>
+{{end}}
+```
+
+This avoids a second generated type. The tradeoff is that an unknown field
+fails at template execution. Eight parallel renders share one definition
+and template and check per-request text, errors and action paths. The
+prototype covers text and integer controls. It still passes the route and
+ID explicitly. Passwords and uploads would need separate redisplay rules.
+
+Adding the optional display callback raised the binding-only benchmark to
+832 bytes and 18 allocations per operation on the same host. This excludes
+template execution. Keep the named selection private while comparing that
+cost with a transport-independent field list and a separate renderer.
 
 ### Defaults and explicit null
 

@@ -32,7 +32,27 @@ cs = web.BindOnly(product, r.PostForm, products.InventoryCount)
 cs = change.Cast(product, web.Params(r, "restock"), products.InventoryCount)
 ```
 
-These are alternatives. [The private trial](PERSISTENCE.md#matching-forms)
+These are alternatives. For a matching form prefer a named definition shared
+between the controller and the view. The declaration belongs to the request
+shape. The rendered instance owns values for a single request.
+
+```go
+func productForm() web.Definition[inventory.Product] {
+    p := inventory.Products
+    return web.FormFor(p.Name, p.InventoryCount)
+}
+
+form := productForm().Bind(product, r.PostForm)
+page.Form = form
+```
+
+The template can render the whole form or select individual controls. Only
+the server declaration grants permission. Rendering fewer fields does not
+narrow a policy. Use a distinct definition for a more restricted operation.
+An explicit all-writable selection would opt in to schema expansion. A
+scaffolded list instead captures the fields at generation time.
+
+[The private trial](PERSISTENCE.md#matching-forms)
 uses an application-defined method for the default. A named form definition
 would keep permissions off the model and allow several defaults per model.
 Inferring all writable columns would silently expand access on regeneration.
