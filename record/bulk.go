@@ -3,6 +3,7 @@ package record
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -303,6 +304,24 @@ func (s StoreFor[T, D]) bulkRows(input []Row[T], source arel.Source[T]) (arel.Mu
 	return m.Rows(rows...), supplied, nil
 }
 
+// WithPostgresBinaryEquality snapshots the generated mapping from column
+// names to pg_catalog send functions for types without an equality operator.
+// This affects only the decision to advance automatic upsert timestamps.
+func (s StoreFor[T, D]) WithPostgresBinaryEquality(send map[string]string) StoreFor[T, D] {
+	s.binarySend = maps.Clone(send)
+	return s
+}
+
+func (s StoreFor[T, D]) sameOnConflict(col arel.Column[T, any]) Predicate[T] {
+	send := s.binarySend[string(col)]
+	if send == "" {
+		return col.Expr().IsNotDistinctFromExpr(col.Excluded())
+	}
+	current := arel.CallIn[T, []byte]("pg_catalog", send, col)
+	proposed := arel.CallIn[T, []byte]("pg_catalog", send, col.Excluded())
+	return current.IsNotDistinctFromExpr(proposed)
+}
+
 func (s StoreFor[T, D]) upsertChanges(names, keys []string) Row[T] {
 	var changes Row[T]
 	autoStamps := slices.DeleteFunc(s.updateStamps(), func(name string) bool {
@@ -315,7 +334,7 @@ func (s StoreFor[T, D]) upsertChanges(names, keys []string) Row[T] {
 		if len(autoStamps) == 0 {
 			continue
 		}
-		equal := col.Expr().IsNotDistinctFromExpr(col.Excluded())
+		equal := s.sameOnConflict(col)
 		if i == 0 {
 			same = equal
 		} else {

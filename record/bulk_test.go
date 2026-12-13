@@ -214,3 +214,32 @@ func TestCustomConflictValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestUpsertComparisonPolicy(t *testing.T) {
+	id := record.Column[book, int]("id")
+	doc := record.Column[book, string]("doc")
+	title := record.Column[book, string]("title")
+	send := map[string]string{"doc": "xml_send"}
+	store := record.NewStore[book]("", "books", []string{"id"}, []string{"id", "doc", "title"}, []string{"updated_at"}).WithPostgresBinaryEquality(send)
+	delete(send, "doc")
+	rows := []record.Row[book]{{id.Set(1), doc.Set("<a/>"), title.Set("Ink")}}
+	for _, tc := range []struct {
+		only  record.Targets[book]
+		calls int
+	}{
+		{nil, 2},
+		{record.Targets[book]{title}, 0},
+	} {
+		m, err := store.BuildUpsert(rows, record.UpsertOptions[book]{UpdateOnly: tc.only})
+		if err != nil {
+			t.Fatal(err)
+		}
+		sql, _, err := m.BuildFor(arel.PostgreSQL)
+		if err != nil || strings.Count(sql, `"pg_catalog"."xml_send"(`) != tc.calls || !strings.Contains(sql, `"title" IS NOT DISTINCT FROM "excluded"."title"`) {
+			t.Fatal(sql, err)
+		}
+		if _, _, err := m.BuildFor(arel.SQLite); err == nil {
+			t.Fatal("accepted PostgreSQL timestamp logic on SQLite")
+		}
+	}
+}

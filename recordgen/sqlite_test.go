@@ -115,7 +115,7 @@ func TestSQLiteAssociations(t *testing.T) {
 		t.Fatal(err)
 	}
 	indexes := filepath.Join(dir, "index_test.go")
-	copyIndexTest(t, indexes)
+	copyModelTest(t, indexes)
 	if out, err := exec.CommandContext(t.Context(), "go", "test", "-count=1", src, test, indexes).CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}

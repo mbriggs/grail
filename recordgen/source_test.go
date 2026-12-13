@@ -44,6 +44,7 @@ func TestRecordScan(t *testing.T) {
  CREATE TYPE state AS ENUM ('in progress','live');
  CREATE DOMAIN price AS numeric(10,2) DEFAULT 0 NOT NULL;
  CREATE TABLE products(id bigserial PRIMARY KEY, cost price, state state, tags state[],
+ doc json, markup xml, location point, outline polygon, samples json[],
  history int4range, data jsonb, sku uuid, search tsvector, views int DEFAULT 4, priority "order", greeting "MixedCase", updated_at timestamptz NOT NULL DEFAULT '2000-01-01 UTC', created_at timestamptz DEFAULT now(),
  doubled numeric GENERATED ALWAYS AS (cost * 2) STORED);
  CREATE TABLE tallies(tenant TEXT NOT NULL, slot bigint NOT NULL, likes bigint, replies bigint, lock_version bigint NOT NULL DEFAULT 0, counted_at timestamptz, PRIMARY KEY(tenant,slot));
@@ -98,17 +99,19 @@ func TestRecordScan(t *testing.T) {
 		t.Fatal(err)
 	}
 	indexes := filepath.Join(dir, "index_test.go")
-	copyIndexTest(t, indexes)
-	cmd := exec.CommandContext(ctx, "go", "test", "-count=1", source, test, indexes)
+	copyModelTest(t, indexes)
+	native := filepath.Join(dir, "native_upsert_test.go")
+	copyModelTest(t, native)
+	cmd := exec.CommandContext(ctx, "go", "test", "-count=1", source, test, indexes, native)
 	cmd.Env = append(os.Environ(), "TEST_NAMESPACE="+ns)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s\n%s", err, out, data)
 	}
 }
 
-func copyIndexTest(t *testing.T, path string) {
+func copyModelTest(t *testing.T, path string) {
 	t.Helper()
-	src, err := os.ReadFile("testdata/index_test.go")
+	src, err := os.ReadFile(filepath.Join("testdata", filepath.Base(path)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,6 +143,7 @@ func TestScan(t *testing.T) {
  defer conn.Close(ctx)
  if err:=RegisterTypes(ctx,conn);err!=nil{t.Fatal(err)}
  testNamedIndexes(t,conn)
+ testNativeUpserts(t,conn)
  opts:=record.BatchOptions[Rank]{Size:1}
  seen:=0
  if err:=Ranks.FindEach(ctx,conn,opts,func(row *Rank)error{

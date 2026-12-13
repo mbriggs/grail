@@ -274,6 +274,29 @@ func (g *generator) writePolicy(t schema.Table) writePolicy {
 	return policy
 }
 
+// Only substitute binary equality where PostgreSQL lacks native equality.
+// In particular, jsonb must keep its structural comparison.
+func binaryEquality(t schema.Table) map[string]string {
+	send := map[string]string{}
+	for _, c := range t.Columns {
+		if c.TypeSchema != "pg_catalog" {
+			continue
+		}
+		switch c.Type {
+		case "json", "xml", "point":
+			send[c.Name] = c.Type + "_send"
+		case "polygon":
+			send[c.Name] = "poly_send"
+		default:
+			continue
+		}
+		if c.Array {
+			send[c.Name] = "array_send"
+		}
+	}
+	return send
+}
+
 func (g *generator) writes(t schema.Table, model string) error {
 	base := GoName(inflection.Singular(t.Name))
 	store := "store" + base
@@ -283,6 +306,9 @@ func (g *generator) writes(t schema.Table, model string) error {
 	runtime, extra := g.backend.runtime(), g.backend.storeArgs(t)
 	fmt.Fprintf(&g.body, "var %s=%s.NewStore[%s](%q,%q,%#v,%#v,%#v%s)", store, runtime, model, t.Schema, t.Name, t.PrimaryKey, policy.writable, policy.stamps, extra)
 	g.uniqueIndexes(t)
+	if send := binaryEquality(t); len(send) > 0 {
+		fmt.Fprintf(&g.body, ".WithPostgresBinaryEquality(%#v)", send)
+	}
 	if len(policy.counters) > 0 {
 		fmt.Fprintf(&g.body, ".WithCounterColumns(%#v...)", policy.counters)
 	}
