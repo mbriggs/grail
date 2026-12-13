@@ -53,6 +53,31 @@ func exerciseEncryption[S interface {
 	defer cancel()
 	old, next := bytes.Repeat([]byte{1}, 32), bytes.Repeat([]byte{2}, 32)
 	original := encryption(t, old)
+	t.Run("writer", func(t *testing.T) {
+		config := original
+		config.MaxBytes = 2
+		log := db.Encrypted(config)
+		w, err := NewWriter(log, WriterOptions{BatchSize: 3, Delay: time.Hour})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, payload := range []string{"ab", "abc", "cd"} {
+			var want error
+			if payload == "abc" {
+				want = ErrTooLarge
+			}
+			if err := w.Enqueue("writer", []byte(payload)); !errors.Is(err, want) {
+				t.Errorf("enqueue %q: got %v, want %v", payload, err, want)
+			}
+		}
+		if err := w.Close(ctx); err != nil {
+			t.Error(err)
+		}
+		rows, err := log.Read(ctx, "writer", 0, 3)
+		if err != nil || len(rows) != 2 || string(rows[0].Payload) != "ab" || string(rows[1].Payload) != "cd" {
+			t.Fatal(rows, err)
+		}
+	})
 	before := db.Encrypted(encryption(t, next, old))
 	after := db.Encrypted(encryption(t, old, next))
 	retired := db.Encrypted(encryption(t, next))

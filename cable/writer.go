@@ -74,6 +74,11 @@ func (w *Writer) Enqueue(topic string, payload []byte) error {
 	if err := validateTopic(topic); err != nil {
 		return err
 	}
+	if store, ok := w.store.(interface{ validateSize(int) error }); ok {
+		if err := store.validateSize(len(payload)); err != nil {
+			return err
+		}
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.stopped {

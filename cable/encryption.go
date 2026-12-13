@@ -59,17 +59,24 @@ func associatedData(header []byte, topic string) []byte {
 	return append(aad, topic...)
 }
 
+func (e Encryption) validateSize(n int) error {
+	if e.ring.Empty() || e.MaxBytes <= 0 {
+		return ErrEncryption
+	}
+	if n > e.MaxBytes || uint64(n) > ((1<<32)-2)*16 {
+		return ErrTooLarge
+	}
+	return nil
+}
+
 func (e Encryption) seal(topic string, data []byte) ([]byte, error) {
 	if err := validateTopic(topic); err != nil {
 		return nil, err
 	}
+	if err := e.validateSize(len(data)); err != nil {
+		return nil, err
+	}
 	id, aead := e.ring.Active()
-	if aead == nil || e.MaxBytes <= 0 {
-		return nil, ErrEncryption
-	}
-	if len(data) > e.MaxBytes || uint64(len(data)) > ((1<<32)-2)*16 {
-		return nil, ErrTooLarge
-	}
 	var flag byte
 	if e.Compress && len(data) > 140 {
 		var b bytes.Buffer
@@ -160,6 +167,10 @@ type EncryptedLog struct {
 
 func (p Postgres) Encrypted(e Encryption) EncryptedLog { return EncryptedLog{p, e} }
 func (p SQLite) Encrypted(e Encryption) EncryptedLog   { return EncryptedLog{p, e} }
+
+func (l EncryptedLog) validateSize(n int) error {
+	return l.encryption.validateSize(n)
+}
 
 func (l EncryptedLog) Head(ctx context.Context, topic string) (int64, error) {
 	return l.store.Head(ctx, topic)
