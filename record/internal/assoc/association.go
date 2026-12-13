@@ -56,7 +56,6 @@ func (l Loading[T, D]) With(loaders ...Preloader[T, D]) Loading[T, D] {
 	return l
 }
 
-func (l Loading[T, D]) Empty() bool { return l.inverse == nil && len(l.loaders) == 0 }
 func (l Loading[T, D]) Populate(ctx context.Context, db D, rows []T) error {
 	if l.inverse != nil {
 		return l.inverse(ctx, db, pointers(rows), l.loaders)

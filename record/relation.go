@@ -85,7 +85,7 @@ func (q Relation[T]) All(ctx context.Context, db DB) ([]T, error) {
 	if q.query.IsNone() {
 		return []T{}, finder.EmptyError(q.query, arel.PostgreSQL, nil)
 	}
-	rows, err := Scan[T](ctx, db, q.query)
+	rows, err := collect[T](ctx, db, q.query.Build)
 	if err != nil {
 		return nil, err
 	}
@@ -93,38 +93,6 @@ func (q Relation[T]) All(ctx context.Context, db DB) ([]T, error) {
 		return nil, err
 	}
 	return rows, nil
-}
-
-// TakePtr selects one row without adding an implicit order.
-func (q Relation[T]) TakePtr(ctx context.Context, db DB) (*T, error) {
-	if q.query.IsNone() {
-		return nil, finder.EmptyError(q.query, arel.PostgreSQL, pgx.ErrNoRows)
-	}
-	sql, args, err := q.query.FirstQuery().Build()
-	if err != nil {
-		return nil, err
-	}
-	row, err := one[T](ctx, db, sql, args)
-	if err != nil {
-		return nil, err
-	}
-	if q.loading.Empty() {
-		return &row, nil
-	}
-	rows := []T{row}
-	if err := q.loading.Populate(ctx, db, rows); err != nil {
-		return nil, err
-	}
-	return &rows[0], nil
-}
-
-func one[T any](ctx context.Context, db DB, sql string, args []any) (T, error) {
-	rows, err := db.Query(ctx, sql, args...)
-	if err != nil {
-		var zero T
-		return zero, err
-	}
-	return pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[T])
 }
 
 // Count honors limit and offset.
@@ -157,23 +125,32 @@ func Exec(ctx context.Context, db Execer, statement arel.Statement) (pgconn.Comm
 // Scan decodes a custom projection or a mutation with RETURNING into R.
 // Use aliases matching the fields or db tags on R.
 func Scan[R any](ctx context.Context, db DB, statement arel.Statement) ([]R, error) {
-	sql, args, err := statement.Build()
-	if err != nil {
-		return nil, err
-	}
-	rows, err := db.Query(ctx, sql, args...)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowToStructByName[R])
+	return collect[R](ctx, db, statement.Build)
 }
+
+func queryRows(ctx context.Context, db DB, build func() (string, []any, error)) (pgx.Rows, error) {
+	sql, args, err := build()
+	if err != nil {
+		return nil, err
+	}
+	return db.Query(ctx, sql, args...)
+}
+
+func collect[T any](ctx context.Context, db DB, build func() (string, []any, error)) ([]T, error) {
+	rows, err := queryRows(ctx, db, build)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByName[T])
+}
+
 func scanOne[T any](ctx context.Context, db DB, statement arel.Statement) (T, error) {
-	sql, args, err := statement.Build()
+	rows, err := queryRows(ctx, db, statement.Build)
 	if err != nil {
 		var zero T
 		return zero, err
 	}
-	return one[T](ctx, db, sql, args)
+	return pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[T])
 }
 
 func (q Relation[T]) Distinct() Relation[T] { q.query = q.query.Distinct(); return q }

@@ -105,25 +105,6 @@ func (q Relation[T]) one(ctx context.Context, db DB, stmt arel.Statement) (T, er
 	return row, nil
 }
 
-// TakePtr selects one row without adding an implicit order.
-func (q Relation[T]) TakePtr(ctx context.Context, db DB) (*T, error) {
-	if q.query.IsNone() {
-		return nil, finder.EmptyError(q.query, arel.SQLite, sql.ErrNoRows)
-	}
-	row, err := q.one(ctx, db, q.query.FirstQuery())
-	if err != nil {
-		return nil, err
-	}
-	if q.loading.Empty() {
-		return &row, nil
-	}
-	rows := []T{row}
-	if err := q.loading.Populate(ctx, db, rows); err != nil {
-		return nil, err
-	}
-	return &rows[0], nil
-}
-
 func (q Relation[T]) All(ctx context.Context, db DB) ([]T, error) {
 	if q.query.IsNone() {
 		return []T{}, finder.EmptyError(q.query, arel.SQLite, nil)

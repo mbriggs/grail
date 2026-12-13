@@ -24,6 +24,13 @@ func (q Relation[T]) Take(ctx context.Context, db DB) (T, error) {
 	return finder.Value(q.TakePtr(ctx, db))
 }
 
+// TakePtr selects one row without adding an implicit order.
+func (q Relation[T]) TakePtr(ctx context.Context, db DB) (*T, error) {
+	q.query = q.query.FirstQuery()
+	rows, err := q.All(ctx, db)
+	return finder.Pointer(rows, err, pgx.ErrNoRows)
+}
+
 // First defaults to primary key order when the generated relation has one.
 func (q Relation[T]) First(ctx context.Context, db DB) (T, error) {
 	return finder.Value(q.FirstPtr(ctx, db))
@@ -70,11 +77,7 @@ func (q Relation[T]) SolePtr(ctx context.Context, db DB) (*T, error) {
 
 func (q Relation[T]) findRows(ctx context.Context, db DB, req finder.Request) ([]T, error) {
 	return finder.Fetch(ctx, db, q.query, q.batches, q.loading, req, arel.PostgreSQL, func(query arel.Select[T], emit func(T)) error {
-		text, args, err := query.Build()
-		if err != nil {
-			return err
-		}
-		rows, err := db.Query(ctx, text, args...)
+		rows, err := queryRows(ctx, db, query.Build)
 		if err != nil {
 			return err
 		}

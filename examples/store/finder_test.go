@@ -3,22 +3,26 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
 	"grail/arel"
 	inv "grail/examples/store/inventory"
+	"grail/internal/testdb"
 	"grail/record"
 )
 
 type finderProbe struct {
 	record.DB
 	query string
+	calls int
 	args  []any
 }
 
 func (p *finderProbe) Query(ctx context.Context, query string, args ...any) (pgx.Rows, error) {
+	p.calls++
 	p.query, p.args = query, args
 	return p.DB.Query(ctx, query, args...)
 }
@@ -66,6 +70,15 @@ func TestProductFinders(t *testing.T) {
 		t.Fatal(only)
 	}
 	page := p.Order(p.Name.Asc(), p.ID.Desc()).Offset(1).Limit(3)
+	probe.calls = 0
+	firstPage, err := page.Preload(p.Subscribers).TakePtr(ctx, probe)
+	check(t, err)
+	if firstPage.ID != 4 || len(firstPage.Subscribers) != 1 || firstPage.Subscribers[0].Product != firstPage || probe.calls != 2 {
+		t.Fatal(firstPage, probe.calls)
+	}
+	if _, err := page.Limit(0).Preload(p.Subscribers).FirstPtr(ctx, probe); !errors.Is(err, pgx.ErrNoRows) || probe.calls != 3 {
+		t.Fatal(err, probe.calls)
+	}
 	// B4, B2, C5. Do not extend this page to include C1.
 	for i, want := range map[int]int64{0: 4, 1: 2, 2: 5, -1: 5, -2: 2, -3: 4} {
 		row, err := page.Nth(ctx, db, i)
@@ -196,5 +209,39 @@ func TestGroupedProducts(t *testing.T) {
 	check(t, err)
 	if n != 1 || len(all) != 3 || all[0].InventoryCount != 1 || all[1].InventoryCount != 10 || all[2].InventoryCount != 1 {
 		t.Fatal(n, all)
+	}
+}
+
+func BenchmarkProductFinder(b *testing.B) {
+	ctx, pool := b.Context(), testdb.Postgres(b, os.DirFS("db/migrate"))
+	p, s := inv.Products, inv.Subscribers
+	product, err := inv.CreateProduct(ctx, pool, p.Name.Set("Tea"))
+	if err != nil {
+		b.Fatal(err)
+	}
+	if _, err := inv.CreateSubscriber(ctx, pool, s.ProductID.Set(product.ID), s.Email.Set("buyer@example.org")); err != nil {
+		b.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name        string
+		subscribers int
+	}{{"plain", 0}, {"preload", 1}} {
+		b.Run(tc.name, func(b *testing.B) {
+			db := &finderProbe{DB: pool}
+			q := p.Where(p.ID.Eq(product.ID))
+			if tc.subscribers > 0 {
+				q = q.Preload(p.Subscribers)
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				row, err := q.FirstPtr(ctx, db)
+				if err != nil || row.ID != product.ID || len(row.Subscribers) != tc.subscribers {
+					b.Fatal(row, err)
+				}
+			}
+			if db.calls != b.N*(1+tc.subscribers) {
+				b.Fatalf("%d queries for %d reads", db.calls, b.N)
+			}
+		})
 	}
 }

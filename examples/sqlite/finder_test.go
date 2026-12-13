@@ -213,3 +213,31 @@ func TestGroupedWrites(t *testing.T) {
 		t.Fatal(got, err)
 	}
 }
+
+func BenchmarkCategoryFinder(b *testing.B) {
+	ctx, db := catalog(b)
+	c := inv.Categories
+	for _, tc := range []struct {
+		name     string
+		products int
+	}{{"plain", 0}, {"inverse", 2}} {
+		b.Run(tc.name, func(b *testing.B) {
+			q := c.Where(c.ID.Eq(2))
+			if tc.products > 0 {
+				q = q.Preload(c.Products)
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				cat, err := q.FirstPtr(ctx, db.DB)
+				if err != nil || cat.ID != 2 || len(cat.Products) != tc.products {
+					b.Fatal(cat, err)
+				}
+				for i := range cat.Products {
+					if cat.Products[i].Category != cat {
+						b.Fatal("lost category inverse")
+					}
+				}
+			}
+		})
+	}
+}

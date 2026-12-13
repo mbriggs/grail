@@ -42,14 +42,14 @@ func TestAssociationValueOrder(t *testing.T) {
 	inverse := p.Category.InOrderOf(arel.Values(c.ID, 1).KeepOthers())
 	products := c.Products.InOrderOf(arel.Values(p.Name, "Black", "Green")).Preload(inverse)
 	cat, err := c.Where(c.ID.Eq(2)).Preload(products).FirstPtr(ctx, db)
-	// countedDB sees the preload batches. FirstPtr uses QueryRowContext.
-	if err != nil || len(cat.Products) != 2 || cat.Products[0].ID != 2 || cat.Products[0].Category != cat || !slices.Equal(db.binds, []int{3}) {
+	// Count the root query and each preload batch.
+	if err != nil || len(cat.Products) != 2 || cat.Products[0].ID != 2 || cat.Products[0].Category != cat || !slices.Equal(db.binds, []int{2, 3}) {
 		t.Fatal(cat, err, db.binds)
 	}
 	db.binds = nil
 	filtered := p.Category.InOrderOf(arel.Values(c.ID, 1))
 	cat, err = c.Where(c.ID.Eq(2)).Preload(c.Products.Preload(filtered)).FirstPtr(ctx, db)
-	if err != nil || len(cat.Products) != 2 || cat.Products[0].Category != nil || !slices.Equal(db.binds, []int{1, 2}) {
+	if err != nil || len(cat.Products) != 2 || cat.Products[0].Category != nil || !slices.Equal(db.binds, []int{2, 1, 2}) {
 		t.Fatal(cat, err, db.binds)
 	}
 	path := p.WarehousesThroughPlacements

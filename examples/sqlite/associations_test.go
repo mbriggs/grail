@@ -30,7 +30,7 @@ func (db *countedDB) QueryContext(ctx context.Context, query string, args ...any
 	return db.DB.QueryContext(ctx, query, args...)
 }
 
-func catalog(t *testing.T) (context.Context, *countedDB) {
+func catalog(t testing.TB) (context.Context, *countedDB) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	t.Cleanup(cancel)
