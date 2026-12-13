@@ -9,6 +9,7 @@ import (
 	"html/template"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -138,11 +139,55 @@ func (c Config) Routes(db *pgxpool.Pool) *Handler {
 	// /rooms/opens/messages. Go rejects the two patterns on one mux.
 	fallback := http.NewServeMux()
 	a.roomRoutes(web.NewRoutes(fallback).Scope("rooms"))
-	mux.Handle("/rooms/", fallback)
 	mux.HandleFunc("GET /users/me/avatar", a.authenticated(a.avatar))
 	forms := web.FormProtection{MaxBytes: 6 << 20, SessionCookie: "session_token"}
-	root.Handle("/", forms.Handler(web.ReportErrors(mux)))
+	root.Handle("/", forms.Handler(web.ReportErrors(withRoomRoutes(mux, fallback))))
 	return handler
+}
+
+// A methodless /rooms/ catch-all masks ServeMux's method checks. Match
+// both sets of patterns before deciding whether a path exists.
+func withRoomRoutes(primary, admin *http.ServeMux) http.Handler {
+	match := func(r *http.Request) *http.ServeMux {
+		if _, pattern := primary.Handler(r); pattern != "" {
+			return primary
+		}
+		_, pattern := admin.Handler(r)
+		if pattern == "" {
+			return nil
+		}
+		if strings.HasSuffix(pattern, "/{anchor}") {
+			last := r.URL.Path[strings.LastIndexByte(r.URL.Path, '/')+1:]
+			if !strings.HasPrefix(last, "@") {
+				return nil
+			}
+		}
+		return admin
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/rooms/") {
+			primary.ServeHTTP(w, r)
+			return
+		}
+		if mux := match(r); mux != nil {
+			mux.ServeHTTP(w, r)
+			return
+		}
+		var allow []string
+		probe := *r
+		for _, method := range []string{"DELETE", "GET", "HEAD", "PATCH", "POST", "PUT"} {
+			probe.Method = method
+			if match(&probe) != nil {
+				allow = append(allow, method)
+			}
+		}
+		if len(allow) == 0 {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Allow", strings.Join(allow, ", "))
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+	})
 }
 
 type page struct {
