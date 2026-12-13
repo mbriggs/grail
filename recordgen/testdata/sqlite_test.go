@@ -53,9 +53,31 @@ func TestParentKeyIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
+	owner := Asset{Region: "a", Digest: []byte{0, '1'}}
+	attached := Assets.Attachments.For(owner)
+	if n, err := attached.Count(ctx, tx); err != nil || n != 2 {
+		t.Fatal(n, err)
+	}
+	owner.Digest[1] = '2'
+	if n, err := attached.DeleteAll(ctx, tx); err != nil || n != 2 {
+		t.Fatal("scope followed a reused key buffer", n, err)
+	}
 	accounts, err := Accounts.Order(Accounts.ID.Asc()).Preload(Accounts.Invoices).All(ctx, tx)
 	if err != nil || len(accounts) != 2 || accounts[0].ID != "01" || len(accounts[0].Invoices) != 0 || len(accounts[1].Invoices) != 1 {
 		t.Fatal(accounts, err)
+	}
+	// The child has integer affinity. A bare account_id = '01' would
+	// delete the invoice belonging to the distinct text key '1'.
+	if n, err := Accounts.Invoices.For(accounts[0]).DeleteAll(ctx, tx); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	if n, err := Accounts.Invoices.For(accounts[1]).DeleteAll(ctx, tx); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	// The parent's NOCASE comparison must include both spellings even
+	// though the child's UNIQUE index considers them distinct.
+	if n, err := Rooms.Subscriptions.For(Room{ID: "Room"}).DeleteAll(ctx, tx); err != nil || n != 2 {
+		t.Fatal(n, err)
 	}
 	path := Users.RoomsThroughMemberships
 	rows, err := Users.Order(Users.ID.Asc()).Preload(Users.Memberships, path).All(ctx, tx)
@@ -65,6 +87,9 @@ func TestParentKeyIdentity(t *testing.T) {
 	upper, lower := rows[0], rows[1]
 	if upper.ID != "A" || len(upper.Memberships) != 0 || len(upper.RoomsThroughMemberships) != 0 || len(lower.Memberships) != 1 || len(lower.RoomsThroughMemberships) != 1 {
 		t.Fatal(rows)
+	}
+	if n, err := Users.Memberships.For(upper).DeleteAll(ctx, tx); err != nil || n != 0 {
+		t.Fatal(n, err)
 	}
 	room := lower.RoomsThroughMemberships[0]
 	if room.ID != "Room" {

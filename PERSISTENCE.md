@@ -10,6 +10,35 @@ test it. A familiar method name is weak evidence of a successful port.
 This is an investigation. Examples marked *proposal* are design sketches.
 The [decision log](DECISIONS.md) tracks choices that affect application code.
 
+## Keep the owner in the write
+
+Campfire [looks up a message through its room](../once-campfire/app/controllers/messages_controller.rb).
+Rails [adds the owner key to the scope](../rails/activerecord/lib/active_record/associations/association_scope.rb).
+Ecto's [direct association query](../ecto/lib/ecto/association.ex) combines a
+key predicate with declared filters. The [Grail message operation](examples/campfire/chat/message.go)
+locks the room and checks membership inside its transaction. A relationship
+alone cannot authorize that edit.
+
+For a simpler case, Stockroom can use a [direct association update](AREL.md#scoped-execution).
+Two connections race an email edit against moving a subscriber. The test
+waits until PostgreSQL reports the writer blocked. If the transfer commits,
+the direct predicate matches zero rows. If it rolls back, one row changes.
+In the negative control an ID subquery still updates the transferred row.
+This distinction matters when implementing ordered and grouped writes.
+
+SQLite compares a child to the actual parent in the same statement. This
+keeps the parent key's collation and affinity without a separate read or
+an application-level comparison. A binary key is copied when bound.
+
+| Measure | Direct association write |
+|---|---|
+| Application, concepts and generation | No application production edits, new public concepts or changes to generated files. The existing `For`, `Where`, `UpdateAll` and `DeleteAll` compose on both databases. |
+| Framework | 81 lines added, 19 removed. 275 net lines of tests and benchmarks. The compiler emits the parent predicate directly instead of building a second query tree on each traversal. |
+| SQLite inventory build | Three in-place compiles with three compiler workers. Median 2.71 to 3.05 seconds. Other workloads were running. Archives 84,324,694 to 84,587,586 bytes. |
+| [Placement benchmark](examples/sqlite/associations_test.go) | Constructing the scope and reading two children took 95 allocations and about 5,565 bytes before, 71 and about 5,052 after. The first attempt with a nested select builder took 102 and 7,027. This is a small fixture. |
+| Statements | One per read or write. The previous SQLite write was rejected before execution. |
+| Evidence | [Direct association filters against Rails and both databases](record/association_writes_test.go), [PostgreSQL transfer](examples/store/lookup_test.go), [SQLite transfer](examples/sqlite/bulk_test.go), [generated key comparisons](recordgen/testdata/sqlite_test.go). Single-record scoped writes remain [open](DECISIONS.md). |
+
 ## Start with a failed edit
 
 A Stockroom product has two units. A customer submits `bad` as the new count.

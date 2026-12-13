@@ -95,18 +95,7 @@ func TestConcurrentFindOrCreate(t *testing.T) {
 	}()
 	// The contender's SELECT missed the uncommitted row. Wait for its INSERT
 	// to reach the database before releasing the unique index conflict.
-	for {
-		var waiting bool
-		check(t, tx.QueryRow(ctx, "SELECT pg_backend_pid() = ANY(pg_blocking_pids($1))", pid).Scan(&waiting))
-		if waiting {
-			break
-		}
-		select {
-		case early := <-done:
-			t.Fatal("contender returned early", early)
-		case <-time.After(time.Millisecond):
-		}
-	}
+	waitForWriter(t, ctx, tx, pid, done)
 	check(t, tx.Commit(ctx))
 	got := <-done
 	defer contender.Rollback(ctx)
@@ -120,4 +109,94 @@ func TestConcurrentFindOrCreate(t *testing.T) {
 		t.Fatal("fallback did not hold the row lock", err)
 	}
 	check(t, contender.Commit(ctx))
+}
+
+// Observe the exact conflict before releasing the lock. Starting a goroutine
+// alone doesn't establish which snapshot the other connection has acquired.
+func waitForWriter[T any](t *testing.T, ctx context.Context, tx pgx.Tx, pid int32, done <-chan T) {
+	t.Helper()
+	for {
+		var waiting bool
+		check(t, tx.QueryRow(ctx, "SELECT pg_backend_pid() = ANY(pg_blocking_pids($1))", pid).Scan(&waiting))
+		if waiting {
+			break
+		}
+		select {
+		case early := <-done:
+			t.Fatal("contender returned early", early)
+		case <-time.After(time.Millisecond):
+		}
+	}
+}
+
+// The owner has changed since the edit began. At Read Committed the
+// waiting UPDATE must recheck the owner against the newly committed row.
+func TestSubscriberTransfer(t *testing.T) {
+	db := storeDB(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	other, err := pgx.ConnectConfig(ctx, db.Config().Copy())
+	check(t, err)
+	defer other.Close(context.Background())
+	pid := int32(other.PgConn().PID())
+	p, s := inv.Products, inv.Subscribers
+	a, err := inv.CreateProduct(ctx, db, p.Name.Set("Tea"))
+	check(t, err)
+	b, err := inv.CreateProduct(ctx, db, p.Name.Set("Coffee"))
+	check(t, err)
+	for _, tc := range []struct {
+		name               string
+		transfer, subquery bool
+		want               int64
+	}{
+		{"rollback", false, false, 1},
+		{"commit", true, false, 0},
+		// Negative control. The old snapshot can still list the subscriber's
+		// ID after transfer. An ID alone cannot authorize the edit.
+		{"snapshot", true, true, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := tc.name + "@example.org"
+			after := "edited-" + before
+			sub, err := inv.CreateSubscriber(ctx, db, s.ProductID.Set(a.ID), s.Email.Set(before))
+			check(t, err)
+			scoped := p.Subscribers.For(a).Where(s.ID.Eq(sub.ID))
+			if tc.subquery {
+				scoped = s.Where(s.ID.InQuery(s.ID.SelectFrom(scoped)))
+			}
+			tx, err := db.Begin(ctx)
+			check(t, err)
+			defer tx.Rollback(ctx)
+			_, err = inv.UpdateSubscriber(ctx, tx, sub.ID, s.ProductID.Set(b.ID))
+			check(t, err)
+			type result struct {
+				n   int64
+				err error
+			}
+			done := make(chan result, 1)
+			go func() {
+				n, e := scoped.UpdateAll(ctx, other, s.Email.Set(after))
+				done <- result{n, e}
+			}()
+			waitForWriter(t, ctx, tx, pid, done)
+			owner := a.ID
+			if tc.transfer {
+				check(t, tx.Commit(ctx))
+				owner = b.ID
+			} else {
+				check(t, tx.Rollback(ctx))
+			}
+			got := <-done
+			check(t, got.err)
+			saved, err := inv.FindSubscriber(ctx, db, sub.ID)
+			check(t, err)
+			wantEmail := before
+			if tc.want == 1 {
+				wantEmail = after
+			}
+			if got.n != tc.want || saved.ProductID != owner || saved.Email != wantEmail {
+				t.Fatalf("wrote %d, saved %+v", got.n, saved)
+			}
+		})
+	}
 }

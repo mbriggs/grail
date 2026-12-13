@@ -94,6 +94,8 @@ become stale. Campfire currently locks the conversation and message inside
 one transaction. Keep those locks for authorization and dependent writes.
 For a direct update require the owner filter, key and any version in the
 same statement. Creation can inherit equality values but cannot generally
-enforce arbitrary predicates. SQLite reverse associations use a parent
-join for affinity and collation. Never silently discard a join to enable
-a write. Verify both database paths before promoting this API.
+enforce arbitrary predicates. [Direct bulk writes](AREL.md#scoped-execution)
+now retain the owner check on both engines. [Two PostgreSQL connections](examples/store/lookup_test.go)
+show why a subquery listing candidate IDs is insufficient after a transfer.
+SQLite uses the parent comparison inside the statement. Returning a single
+saved row, version checks and creation policy remain separate choices.

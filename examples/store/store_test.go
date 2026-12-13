@@ -437,20 +437,13 @@ func TestConcurrentRestock(t *testing.T) {
 	defer tx.Rollback(ctx)
 	_, err = (inventory.ProductInput{Name: "Tea", InventoryCount: 1}).Save(ctx, tx, p.ID)
 	check(t, err)
+	pid := int32(other.PgConn().PID())
 	done := make(chan error, 1)
 	go func() {
 		_, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 2}).Save(ctx, other, p.ID)
 		done <- err
 	}()
-	// Wait until the second writer actually contends for the product.
-	for {
-		var waiting bool
-		check(t, tx.QueryRow(ctx, "SELECT pg_backend_pid() = ANY(pg_blocking_pids($1))", int32(other.PgConn().PID())).Scan(&waiting))
-		if waiting {
-			break
-		}
-		time.Sleep(time.Millisecond)
-	}
+	waitForWriter(t, ctx, tx, pid, done)
 	check(t, tx.Commit(ctx))
 	check(t, <-done)
 	var n int

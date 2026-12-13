@@ -1,0 +1,97 @@
+package record_test
+
+import (
+	"database/sql"
+	"encoding/json"
+	"slices"
+	"testing"
+
+	"grail/arel"
+	"grail/internal/testdb"
+	"grail/record"
+	"grail/record/sqlite"
+)
+
+// The same association has an owner, a declaration filter and an additional
+// caller filter. Keep witnesses that fail each condition separately.
+func TestAssociationWrites(t *testing.T) {
+	const setup = `CREATE TEMPORARY TABLE folders(id bigint PRIMARY KEY);
+INSERT INTO folders VALUES (1),(2);
+CREATE TEMPORARY TABLE notes(id bigint PRIMARY KEY, folder_id bigint REFERENCES folders,
+  visible boolean, title text);
+INSERT INTO notes VALUES (1,1,true,'a'),(2,1,false,'b'),(3,2,true,'c'),(4,NULL,true,'d'),(5,1,true,'e')`
+	ctx := t.Context()
+	type folder struct{ ID int64 }
+	type note struct{ Title string }
+	key := func(f *folder) []arel.Argument { return []arel.Argument{arel.Arg("pg_catalog", "int8", f.ID)} }
+	id := arel.Column[note, int64]("id")
+	visible := arel.Column[note, bool]("visible")
+	title := arel.Column[note, string]("title")
+	check := func(t *testing.T, n int64, err error) {
+		t.Helper()
+		if err != nil || n != 1 {
+			t.Fatal(n, err)
+		}
+	}
+	survivors := []string{"edited", "b", "c", "d"}
+	t.Run("SQLite", func(t *testing.T) {
+		db, err := sql.Open("sqlite", ":memory:")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		db.SetMaxOpenConns(1)
+		if _, err := db.ExecContext(ctx, setup); err != nil {
+			t.Fatal(err)
+		}
+		all := sqlite.From("", "notes", []string{"title"}, func(n *note) []any { return []any{&n.Title} })
+		notes := sqlite.NewAssociation("Notes", all, []string{"folder_id"}, key, nil).WithParent("folders", []string{"id"})
+		q := notes.Where(visible.Eq(true)).For(folder{1})
+		n, err := q.Where(id.Ne(5)).UpdateAll(ctx, db, title.Set("edited"))
+		check(t, n, err)
+		n, err = q.Where(id.Ne(1)).DeleteAll(ctx, db)
+		check(t, n, err)
+		got, err := sqlite.Pluck(ctx, db, title.SelectFrom(all.Order(id.Asc())))
+		if err != nil || !slices.Equal(got, survivors) {
+			t.Fatal(got, err)
+		}
+	})
+	t.Run("PostgreSQL", func(t *testing.T) {
+		tx, err := testdb.Postgres(t).Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(ctx)
+		if _, err := tx.Exec(ctx, setup); err != nil {
+			t.Fatal(err)
+		}
+		all := record.From[note]("", "notes")
+		notes := record.NewAssociation("Notes", all, []string{"folder_id"}, key, nil)
+		q := notes.Where(visible.Eq(true)).For(folder{1})
+		n, err := q.Where(id.Ne(5)).UpdateAll(ctx, tx, title.Set("edited"))
+		check(t, n, err)
+		n, err = q.Where(id.Ne(1)).DeleteAll(ctx, tx)
+		check(t, n, err)
+		got, err := record.Pluck(ctx, tx, title.SelectFrom(all.Order(id.Asc())))
+		if err != nil || !slices.Equal(got, survivors) {
+			t.Fatal(got, err)
+		}
+	})
+	t.Run("Rails", func(t *testing.T) {
+		_, result := railsComparison(t, `
+ActiveRecord::Base.connection.execute("`+setup+`")
+class Folder < ActiveRecord::Base
+  has_many :notes, -> { where(visible: true) }
+end
+class Note < ActiveRecord::Base; end
+notes = Folder.find(1).notes
+raise unless notes.where.not(id: 5).update_all(title: "edited") == 1
+raise unless notes.where.not(id: 1).delete_all == 1
+puts Note.order(:id).pluck(:title).to_json
+`)
+		var got []string
+		if err := json.Unmarshal(result, &got); err != nil || !slices.Equal(got, survivors) {
+			t.Fatal(string(result), err)
+		}
+	})
+}

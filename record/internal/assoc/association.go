@@ -170,10 +170,18 @@ func (a Association[T, R, D, Q]) For(owner T) Q {
 
 // ForPtr preserves the caller's owner address when attaching inverses.
 func (a Association[T, R, D, Q]) ForPtr(owner *T) Q {
-	foreign := a.columns
-	a = a.resolved()
+	key := a.key(owner)
+	// A direct scope stays a filter for UPDATE and DELETE. Through scopes
+	// and batched loads still need the joined source for key matching.
+	if a.source != "" {
+		a = a.resolved()
+	}
 	q := a.target
-	q.Query = q.Query.WhereAssociationKey(a.source, a.columns, a.key(owner), foreign)
+	if a.parent != "" && a.source == "" && len(key) == len(a.columns) && len(key) > 0 {
+		q.Query = q.Query.Where(arel.References[R](a.parent, a.parentKeys, a.columns, key))
+	} else {
+		q.Query = q.Query.WhereKeyFrom(a.source, a.columns, key)
+	}
 	if a.attach != nil {
 		q.Loading.inverse = func(ctx context.Context, db D, children []*R, nested []Preloader[R, D]) error {
 			for _, child := range children {

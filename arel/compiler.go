@@ -3,6 +3,7 @@
 package arel
 
 import (
+	"bytes"
 	"fmt"
 	"strconv"
 	"strings"
@@ -94,7 +95,13 @@ type Argument struct {
 	value        any
 }
 
-func Arg(schema, name string, value any) Argument { return Argument{schema, name, value} }
+// Arg snapshots binary keys so reusing a row buffer cannot retarget a scope.
+func Arg(schema, name string, value any) Argument {
+	if key, ok := value.([]byte); ok {
+		value = bytes.Clone(key)
+	}
+	return Argument{schema, name, value}
+}
 
 type source struct {
 	schema, name string

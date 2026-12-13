@@ -1,6 +1,11 @@
 package arel
 
-import "time"
+import (
+	"errors"
+	"slices"
+	"strings"
+	"time"
+)
 
 // SQLite compares timestamps as text. Match CURRENT_TIMESTAMP at whole
 // seconds and Rails at microseconds, retaining Go precision when needed.
@@ -46,18 +51,27 @@ func (col SQLiteText[T]) Lower() Expr[T, string] { return Call[T, string]("lower
 // ForeignKeyEqual keeps the parent on the left for collation. SQLite's unary
 // plus removes the child's affinity so only the parent coerces the value.
 func ForeignKeyEqual[T any](parent, child Expr[T, any]) Predicate[T] {
-	return parent.compare(" = ", func(c *compiler, s string) {
-		if c.dialect == SQLite {
-			c.WriteByte('+')
-		}
+	return Predicate[T]{write: func(c *compiler, s string) {
+		parent.write.render(c, s)
+		c.foreignKeyOperator()
 		child.write.render(c, s)
-	})
+	}}
+}
+
+func (c *compiler) foreignKeyOperator() {
+	c.WriteString(" = ")
+	if c.dialect == SQLite {
+		c.WriteByte('+')
+	}
 }
 
 // JoinParent exposes canonical referenced keys for reverse association loads.
 func (q Select[T]) JoinParent(table, source string, keys, foreign []string) (Select[T], string) {
+	if table == "" || len(keys) == 0 || len(keys) != len(foreign) {
+		return q.Where(InvalidPredicate[T](errors.New("arel: incomplete parent key"))), ""
+	}
 	alias := "_grail_parent"
-	for alias == q.qualifier() || alias == source {
+	for strings.EqualFold(alias, q.qualifier()) || strings.EqualFold(alias, source) {
 		alias += "_"
 	}
 	j := JoinOnAs[T](From[T]("", table), alias)
@@ -68,20 +82,53 @@ func (q Select[T]) JoinParent(table, source string, keys, foreign []string) (Sel
 	return q.Join(j), alias
 }
 
-// References matches the actual referenced row inside the same DELETE that
-// checks link cardinality. A child column may use a different collation.
+// References matches the actual referenced row inside the child statement.
+// A child column may use a different collation or affinity. Creation inherits
+// the supplied key values under the corresponding child column names.
 func References[T any](table string, keys, foreign []string, args []Argument) Predicate[T] {
-	return Predicate[T]{write: func(c *compiler, outer string) {
+	if table == "" || len(keys) == 0 || len(keys) != len(foreign) || len(keys) != len(args) {
+		return InvalidPredicate[T](errors.New("arel: incomplete parent key"))
+	}
+	keys, foreign, args = slices.Clone(keys), slices.Clone(foreign), slices.Clone(args)
+	p := Predicate[T]{write: parentReference(table, keys, foreign, args)}
+	p.eachEquality = func(yield func(Assignment[T])) bool {
+		for i, col := range foreign {
+			yield(Column[T, any](col).Set(args[i].value))
+		}
+		return true
+	}
+	return p
+}
+
+func parentReference(table string, keys, foreign []string, args []Argument) node {
+	return func(c *compiler, outer string) {
+		if outer == "" {
+			c.err = errors.New("arel: missing child source")
+			return
+		}
 		alias := "_grail_parent"
-		if alias == outer {
+		if strings.EqualFold(alias, outer) {
 			alias += "_"
 		}
-		parent := From[T]("", table).As(alias).WhereKey(keys, args)
+		c.WriteString("EXISTS (SELECT 1 FROM ")
+		c.ident(table)
+		c.WriteString(" AS ")
+		c.ident(alias)
+		c.WriteString(" WHERE ")
 		for i, col := range keys {
-			parent = parent.Where(ForeignKeyEqual(keyColumn[T](alias, col), keyColumn[T](outer, foreign[i])))
+			if i > 0 {
+				c.WriteString(" AND ")
+			}
+			c.qualified(alias, col)
+			c.WriteString(" = ")
+			args[i].appendSQL(c)
+			c.WriteString(" AND ")
+			c.qualified(alias, col)
+			c.foreignKeyOperator()
+			c.qualified(outer, foreign[i])
 		}
-		Exists[T](parent).write(c, outer)
-	}}
+		c.WriteByte(')')
+	}
 }
 
 // SQLiteCollate applies a named SQLite collation to both ordering and comparison.

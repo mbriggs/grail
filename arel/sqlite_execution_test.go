@@ -94,6 +94,43 @@ func TestSQLiteExecution(t *testing.T) {
 	})
 }
 
+func TestSQLiteParentReference(t *testing.T) {
+	q := arel.From[post]("", "posts").As("_GRAIL_PARENT")
+	id := arel.Column[post, int]("id")
+	keys, foreign := []string{"id"}, []string{"parent_id"}
+	args := []arel.Argument{arel.Arg("", "", 1)}
+	badJoin, _ := q.JoinParent("posts", "", keys, nil)
+	for _, invalid := range []arel.Select[post]{
+		badJoin,
+		q.Where(arel.References[post]("posts", keys, nil, args)),
+		q.Where(arel.References[post]("posts", keys, foreign, nil)),
+		q.Where(arel.References[post]("posts", nil, nil, nil)),
+	} {
+		if sql, args, err := invalid.BuildFor(arel.SQLite); err == nil || sql != "" || args != nil {
+			t.Fatal(sql, args, err)
+		}
+	}
+	one := q.Where(arel.References[post]("posts", keys, foreign, args)).Project(id)
+	keys[0], foreign[0], args[0] = "bad", "bad", arel.Arg("", "", 2)
+	query, values, err := one.BuildFor(arel.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec("CREATE TABLE posts(id INTEGER PRIMARY KEY, parent_id INTEGER); INSERT INTO posts VALUES(1,NULL),(2,1),(3,2)"); err != nil {
+		t.Fatal(err)
+	}
+	var got int
+	if err := db.QueryRow(query, values...).Scan(&got); err != nil || got != 2 {
+		t.Fatal(query, got, err)
+	}
+}
+
 func TestSQLiteUnsupported(t *testing.T) {
 	q := arel.From[post]("", "posts")
 	id := arel.Column[post, int]("id")

@@ -416,6 +416,28 @@ Run `go test -race -count=1 ./...` with GRAIL_TEST_URL pointing to a disposable 
 
 `relation.Where(...).UpdateAll(ctx, db, assignments...)` and `DeleteAll(ctx, db)` return the affected row count. Ungrouped writes require a plain table with WHERE filters. They reject joins, limits and orderings. The caller owns timestamps, lock versions and validation.
 
+A direct association keeps its owner check in the write. To change the
+email for a particular product subscription, use the same scope for the
+read and the update.
+
+```go
+s := inventory.Subscribers
+subscription := inventory.Products.Subscribers.For(product).Where(s.ID.Eq(id))
+n, err := subscription.UpdateAll(ctx, db, s.Email.Set(email))
+```
+
+Check the affected count. A missing subscription and a subscription moved
+to another product both affect zero rows. SQLite compares through the
+parent key in an `EXISTS` predicate so the parent's collation and type
+conversion apply. Both engines execute one statement. Keep owner columns
+out of the input allowlist. A filter controls which rows match, while an
+assignment can change the owner.
+
+`DeleteAll` on this relation deletes matching children. In Rails this
+corresponds to `product.subscribers.where(id: id).delete_all`. Calling
+`delete_all` directly on a Rails collection proxy can instead clear the
+foreign key according to the association's dependency policy.
+
 ### Grouped writes
 
 Stockroom can restock the first 50 products with at least two subscribers in one statement.
@@ -432,6 +454,11 @@ n, err := popular.UpdateAll(ctx, tx, p.InventoryCount.Set(10))
 `UpdateAll` and `DeleteAll` select the owner keys in a subquery that retains the joins, filters, grouping, order, limit and offset. A WHERE or HAVING predicate is required. Group by every primary key column directly. Expressions alone, partial or unreadable keys, aliased or derived sources, locks, CTEs and distinct scopes are rejected.
 
 On SQLite a column can group values together that its primary index treats as different. Such a group occupies its place in the page but matches no owner for the write. For example, a NOCASE column may group both `A` and `a` when a BINARY primary key permits both rows.
+
+The subquery selects a snapshot of primary keys. On PostgreSQL at Read
+Committed a selected row can change owners while the outer write waits
+on a lock. Use a direct owner predicate for an ownership-sensitive edit.
+Keep application authorization checks and locks in the transaction.
 
 ### Insert conflicts
 
@@ -609,7 +636,7 @@ The store merges each input row, then direct column equalities from the scope, t
 
 - A column's `Eq(value)`, `IsNull()` and direct association keys supply values, including inside AND. OR, NOT, ranges, IN, column comparisons and computed expressions supply none. Ordering and pagination do not affect inserts.
 - `scope.CreateWith(s.Email.Set(address))` adds an explicit creation value without changing reads. Another call overrides matching fields. Calling `scope.CreateWith()` clears the explicit assignments and keeps the scope's equalities.
-- Use the destination table or a direct association. The builder rejects a mismatched schema or table, derived sources, functions, CTEs, through associations, ordinary joins and incomplete association keys. The SQLite adapter retains the child's foreign key columns when a direct association uses a parent join for comparisons.
+- Use the destination table or a direct association. The builder rejects a mismatched schema or table, derived sources, functions, CTEs, through associations, ordinary joins and incomplete association keys. SQLite direct associations use the supplied owner values for the child's foreign key columns.
 
 **CreateFrom supplies values only.** It does not execute the relation, check authorization or add a WHERE clause to a conflict update. An upsert targeting a global ID can change the owner of an existing row. For tenant-local uniqueness use a database key that includes the tenant and select that key as the conflict target.
 

@@ -220,3 +220,35 @@ func TestTouchCatalogBatch(t *testing.T) {
 		}
 	}
 }
+
+func TestPlacementTransfer(t *testing.T) {
+	ctx, db := catalog(t)
+	db.SetMaxOpenConns(2)
+	other, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	p := inv.Placements
+	scope := inv.Warehouses.Placements.For(inv.Warehouse{Region: "CA", Code: "A"}).Where(p.ID.Eq(1))
+	initial, err := scope.Sole(ctx, db)
+	if err != nil || initial.Region != "ca" {
+		t.Fatal(initial, err)
+	}
+	if n, err := scope.UpdateAll(ctx, db, p.Aisle.Set("9")); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if _, err := inv.UpdatePlacement(ctx, other, initial.ID, p.WarehouseCode.Set("B")); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := scope.UpdateAll(ctx, db, p.Aisle.Set("8")); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	if n, err := scope.DeleteAll(ctx, db); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	saved, err := inv.FindPlacement(ctx, other, initial.ID)
+	if err != nil || saved.Aisle != "9" || saved.WarehouseCode != "B" {
+		t.Fatal(saved, err)
+	}
+}

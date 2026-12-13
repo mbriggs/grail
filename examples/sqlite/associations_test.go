@@ -54,6 +54,18 @@ func catalog(t testing.TB) (context.Context, *countedDB) {
 	return ctx, &countedDB{DB: db}
 }
 
+func BenchmarkPlacementScope(b *testing.B) {
+	ctx, db := catalog(b)
+	owner := inv.Warehouse{Region: "CA", Code: "A"}
+	b.ReportAllocs()
+	for b.Loop() {
+		rows, err := inv.Warehouses.Placements.For(owner).All(ctx, db.DB)
+		if err != nil || len(rows) != 2 {
+			b.Fatal(rows, err)
+		}
+	}
+}
+
 func TestSQLiteDuplicateOwners(t *testing.T) {
 	ctx, db := catalog(t)
 	p, c := inv.Products, inv.Categories
