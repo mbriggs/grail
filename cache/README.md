@@ -223,6 +223,8 @@ Set `Force` to run the loader even for a hit. Set `SkipNil` to return a nil resu
 
 ### Eviction
 
+MaxAge measures time since the key first entered the FIFO queue. Replacing a value with Set or Fetch renews its TTL and preserves its original eviction position and age. Delete the key before writing to start a new lifetime.
+
 Prune removes at most one batch of expired and excess entries per call. Maintain runs Prune immediately and then on each tick until cancellation or an error. The application owns its goroutine and should handle failures and shutdown.
 
 ```go

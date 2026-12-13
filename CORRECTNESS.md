@@ -42,13 +42,13 @@ failures the model omits.
 | A transactional pause commits the page and cursor together | [Pause boundaries](job/pause_test.go) cover eight combinations of cursor wrapping, handler wrapping and a joined failure | External work cannot roll back with the page |
 | Only confirmed renewals extend ownership | [Virtual time and shutdown tests](job/heartbeat_test.go) cover all 16 four-beat success and outage combinations followed by token loss, sustained outages, delayed starts, handler unwind and PostgreSQL claim release | Driver cancellation latency, process death and remote side effects |
 | Contended admission allows independent jobs to proceed | [48 lock schedules and same-key callbacks](job/admission_history_test.go), [upgrade and downgrade with pending work](job/admission_test.go) | [Generic plan checks](job/dispatch_plan_test.go) use a fixed backlog. Sustained fairness remains open. |
-| Maintenance respects cache bounds and cancellation | [SQLite maintenance](cache/sqlite_test.go) | Crashes during eviction |
+| Maintenance respects cache bounds and cancellation | [Virtual-time SQLite maintenance](cache/sqlite_test.go) checks initial and periodic sweeps. [Lifetime tests](cache/lifetime_test.go) verify FIFO age across both stores and far-future PostgreSQL expiration. | Crashes during eviction |
 | Subscribers share delivery and can cancel | [Shared polling](cable/shared_test.go) | Network partitions and revocation races |
 | HTTP handlers and application connections can drain together | [Server test](web/server_test.go) | Shutdown hooks must honor their deadline |
 
 ## Running the checks
 
-Run `bin/verify` from a checkout. It runs 29 required tests across seven
+Run `bin/verify` from a checkout. It runs 30 required tests across seven
 packages with the race detector and shuffled test order. It checks the
 number of passing cases in each generated suite. A skip, a missing test
 or a smaller history set fails the run. When changing a model, review its

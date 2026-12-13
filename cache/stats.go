@@ -19,6 +19,12 @@ type ShardStats struct {
 	OldestAge  *time.Duration // Nil when no values are stored.
 }
 
+// Time.Sub saturates at the duration bounds. Multiplying the database
+// microseconds directly would wrap lifetimes longer than 292 years.
+func durationMicros(us int64) time.Duration {
+	return time.UnixMicro(us).Sub(time.Unix(0, 0))
+}
+
 func scanStats(row interface{ Scan(...any) error }) (ShardStats, error) {
 	var stats ShardStats
 	var micros *int64
@@ -26,7 +32,7 @@ func scanStats(row interface{ Scan(...any) error }) (ShardStats, error) {
 		return ShardStats{}, err
 	}
 	if micros != nil {
-		age := time.Duration(*micros) * time.Microsecond
+		age := durationMicros(*micros)
 		stats.OldestAge = &age
 	}
 	return stats, nil

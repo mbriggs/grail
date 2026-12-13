@@ -12,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"grail/cache"
@@ -250,31 +251,35 @@ func TestSQLiteEviction(t *testing.T) {
 }
 
 func TestMaintainSQLite(t *testing.T) {
-	store, other := sqliteStores(t)
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	for _, key := range []string{"first", "second"} {
-		check(t, store.Set(ctx, key, []byte(key), time.Hour))
-	}
-	done := make(chan error, 1)
-	go func() { done <- store.Maintain(ctx, cache.Limits{MaxEntries: 1}, 1, time.Hour) }()
-	deadline := time.Now().Add(3 * time.Second)
-	for {
-		_, found, err := other.Get(ctx, "first")
-		check(t, err)
-		if !found {
-			break
+	synctest.Test(t, func(t *testing.T) {
+		store, other := sqliteStores(t)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		set := func(k string) { check(t, store.Set(ctx, k, []byte(k), 0)) }
+		expect := func(k string, want bool) {
+			t.Helper()
+			if v, ok, err := other.Get(ctx, k); err != nil || ok != want || (ok && string(v) != k) {
+				t.Fatal(k, v, ok, err)
+			}
 		}
-		if time.Now().After(deadline) {
-			t.Fatal("initial maintenance never removed oldest key")
+		set("first")
+		set("second")
+		done := make(chan error, 1)
+		go func() { done <- store.Maintain(ctx, cache.Limits{MaxEntries: 1}, 1, time.Hour) }()
+		synctest.Wait()
+		expect("first", false)
+		set("third")
+		set("second")
+		time.Sleep(time.Hour - time.Second)
+		synctest.Wait()
+		expect("second", true)
+		time.Sleep(time.Second)
+		synctest.Wait()
+		expect("second", false)
+		expect("third", true)
+		cancel()
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
 		}
-		time.Sleep(time.Millisecond)
-	}
-	cancel()
-	if err := <-done; !errors.Is(err, context.Canceled) {
-		t.Fatal(err)
-	}
-	if v, ok, err := other.Get(t.Context(), "second"); err != nil || !ok || string(v) != "second" {
-		t.Fatal(string(v), ok, err)
-	}
+	})
 }

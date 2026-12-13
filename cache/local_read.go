@@ -39,7 +39,7 @@ func (p Postgres) readLocal(ctx context.Context, keys []string) (map[string]loca
 			e.version = version{string(*revision), true}
 		}
 		if micros != nil {
-			e.expires = start.Add(time.Duration(*micros) * time.Microsecond)
+			e.expires = start.Add(durationMicros(*micros))
 		}
 		entries[keys[index-1]] = e
 	}

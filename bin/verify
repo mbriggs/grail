@@ -33,7 +33,7 @@ ClaimHistories ExternalClaimReadFailure LeaseHistories PauseBoundaries
 HeartbeatHistories HeartbeatOutage HeartbeatDuringUnwind HeartbeatDelayedStart
 GraceReleasesClaim GraceClassification AdmissionHistories CallbackUsesReleasedSlot
 LeaseHandoff HeartbeatLossDuringStop GraceTransactionalRollback GracePreservesProgressAndReservation
-DispatchPlans DispatchCapacityUpgrade MaintainSQLite SharedFanout SharedCancelRetry ShutdownDrainsActiveRequest'
+DispatchPlans DispatchCapacityUpgrade CacheLifetime MaintainSQLite SharedFanout SharedCancelRetry ShutdownDrainsActiveRequest'
 pattern=$(printf '%s' "$required" | tr ' \n' '|')
 log="$tmp/tests"
 if ! go test -race -v -shuffle=on -count="$repeat" -run "^Test($pattern)$" \
@@ -44,7 +44,7 @@ fi
 awk -v required="$pattern" -v repeat="$repeat" '
     /--- SKIP:/ {print; failed=1}
     BEGIN {
-        cases["SQLiteExecution"]=9; cases["PostgresHistories"]=32; cases["SQLiteHistories"]=16
+        cases["CacheLifetime"]=2; cases["SQLiteExecution"]=9; cases["PostgresHistories"]=32; cases["SQLiteHistories"]=16
         cases["MigrationBoundaries"]=3; cases["PlanHistories"]=1344; cases["ClaimHistories"]=4
         cases["LeaseHistories"]=64; cases["PauseBoundaries"]=8
         cases["HeartbeatHistories"]=16; cases["AdmissionHistories"]=48
