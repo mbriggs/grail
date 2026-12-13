@@ -168,7 +168,7 @@ replacement policy.
 
 [The private Grail editor](record/nested_history_test.go) treats identity
 as a claim about an existing member. It rejects either submission with an
-indexed error. New lines would need a separate creation path. The operation
+indexed error. New lines have a separate typed input with only a quantity. The operation
 loads the complete membership using an authorized parent ID, checks the
 parent version, validates the requested edits, then conditionally updates
 the parent before writing children in ID order. A no-op checks the version
@@ -181,8 +181,17 @@ the second write to a child and races two incompatible replacements. Exactly
 one must succeed and its sibling must report `ErrStale`. PostgreSQL uses a
 conditional parent update. SQLite takes the write lock at transaction entry
 in WAL mode. The race leaves scheduling open. Neither test proves safety
-against a writer that bypasses the parent version. The experiment covers
-existing lines only and assumes parent authorization has already succeeded.
+against a writer that bypasses the parent version. The experiment assumes
+parent authorization has already succeeded.
+
+The mixed request edits line 1, removes line 2 and adds two seven-unit
+lines. Rails uses explicit destruction. Ecto replaces the omitted row.
+Both keep the two additions distinct. Grail tests both forms, checks the
+generated IDs and total, rejects replay with the original version and
+rolls back the graph if the second insert fails. PostgreSQL sequences can
+advance on rollback, so the test never assumes contiguous IDs. A stale
+error prevents another write but cannot tell a retrying client whether
+its first request committed.
 
 Keep [preload and inverse wiring](record/internal/assoc/association.go)
 separate from these policies. An absent slice cannot authorize deletion.
@@ -329,7 +338,7 @@ null, invalid, unchanged and changed values. Verify invalid input cannot
 reach SQL, stale edits cannot enqueue and the original remains unchanged.
 Then test Campfire registration against profile and reset permissions,
 including rollback after token consumption and a concurrent duplicate email.
-Extend the two-child experiment to explicit creation before
+Check authorization over partial child sets before
 committing to a nested API. Gate generated handles and query changes on
 compile measurements, real database reads and writes, and negative type
 checks. Retain CRAP alongside these checks. None of these experiments

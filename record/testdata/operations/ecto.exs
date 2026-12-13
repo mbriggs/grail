@@ -82,6 +82,11 @@ defmodule Probe do
       {true, [{:insert, nil, 5}, {:replace, 1, 2}, {:replace, 2, 3}]}
     ] = Enum.map(identities, fn {valid, actions} -> {valid, Enum.sort(actions)} end)
 
+    attrs = [%{"id" => "1", "units" => 5}, %{"units" => 7}, %{"units" => 7}]
+    mixed = order |> cast(%{"lines" => attrs}, []) |> cast_assoc(:lines)
+    {:ok, updated} = apply_action(mixed, :update)
+    [{1, 5}, {nil, 7}, {nil, 7}] = Enum.map(updated.lines, &{&1.id, &1.units})
+
     IO.inspect(identities, label: "Ecto identity actions")
     IO.inspect({casts, nested}, label: "Ecto")
   end
