@@ -160,7 +160,17 @@ func (r Runner[T]) perform(attempt *attemptResult, tx pgx.Tx, c claim, handle fu
 		return handle(inner, value)
 	}
 	err = r.AroundPerform.run(ctx, tx, &value, run)
-	if steps != nil && err != errHookSkipped && !graceInterrupted(ctx, err) {
+	if steps != nil && err != errHookSkipped {
+		if graceInterrupted(ctx, err) {
+			if !steps.transactional && steps.advanced {
+				raw, encodeErr := marshalPayload(steps.progress)
+				if encodeErr != nil {
+					return decoded, encodeErr
+				}
+				attempt.result.progress = raw
+			}
+			return decoded, err
+		}
 		return decoded, r.Resume.finish(attempt, steps, tx != nil, err)
 	}
 	return decoded, err
@@ -352,11 +362,17 @@ func (r Runner[T]) executeTx(attempt *attemptResult, tx pgx.Tx, c claim, handle 
 	}
 	ctx := attempt.ctx
 	var decoded *T
-	failure := pgx.BeginFunc(ctx, tx, func(work pgx.Tx) error {
+	// The transaction helper rolls back with its own bounded cleanup
+	// context, even when grace expired inside the handler.
+	failure := record.TransactionFunc(ctx, tx, func(work pgx.Tx) error {
 		var err error
 		decoded, err = r.perform(attempt, work, c, func(ctx context.Context, value T) error { return handle(ctx, work, c.id, value) })
 		return err
 	})
+	if graceInterrupted(ctx, failure) {
+		// Abort the entire claim, including its attempt increment.
+		return errGraceExpired
+	}
 	return r.finalize(ctx, tx, c, decoded, failure, attempt)
 }
 
@@ -412,18 +428,30 @@ func (r Runner[T]) execute(ctx context.Context, pool *pgxpool.Pool, c claim, han
 	finish, stop := context.WithTimeout(context.WithoutCancel(attempt.ctx), 5*time.Second)
 	defer stop()
 	if graceInterrupted(ctx, failure) {
-		// An interrupted worker returns its lease without charging a retry.
-		// Preserve the cursor and prior error counters, and fence late releases.
-		attempt.result = resolution{action: interrupted}
-		tag, err := pool.Exec(finish, `UPDATE grail_jobs.pending SET claim_token=NULL,
- attempts=attempts-1,available_at=clock_timestamp() WHERE id=$1 AND claim_token=$2`, c.id, c.token)
-		if err == nil && tag.RowsAffected() != 1 {
-			err = ErrClaimLost
-		}
+		attempt.result.action = interrupted
+		err := c.releaseInterrupted(finish, pool, attempt.result.progress)
 		return attempt.finish(err)
 	}
 	err = r.finalize(finish, pool, c, decoded, failure, &attempt)
 	return attempt.finish(err)
+}
+
+// Keep the original slot for its configured reservation window. Older
+// schemas without continuations can still release ordinary jobs.
+func (c claim) releaseInterrupted(ctx context.Context, pool *pgxpool.Pool, progress []byte) error {
+	query := `UPDATE grail_jobs.pending SET claim_token=NULL, attempts=attempts-1,
+ available_at=clock_timestamp(), reserved_until=CASE WHEN slot IS NOT NULL
+ THEN clock_timestamp()+reservation_duration END`
+	args := []any{c.id, c.token}
+	if progress != nil {
+		query += ", continuation=$3"
+		args = append(args, progress)
+	}
+	tag, err := promotionExec(ctx, pool, query+" WHERE id=$1 AND claim_token=$2", args...)
+	if err == nil && tag.RowsAffected() != 1 {
+		return ErrClaimLost
+	}
+	return err
 }
 
 func graceInterrupted(ctx context.Context, err error) bool {
@@ -470,11 +498,11 @@ func (c claim) heartbeat(ctx context.Context, db record.Execer) error {
 		tick, cancel := context.WithDeadline(ctx, minTime(deadline, started.Add(lease/3)))
 		err := c.renew(tick, db)
 		cancel()
-		if ctx.Err() != nil {
-			return nil
-		}
 		if errors.Is(err, ErrClaimLost) {
 			return err
+		}
+		if ctx.Err() != nil {
+			return nil
 		}
 		if err != nil {
 			last = err
@@ -495,7 +523,7 @@ func minTime(a, b time.Time) time.Time {
 }
 
 func (c claim) renew(ctx context.Context, db record.Execer) error {
-	tag, err := db.Exec(ctx, `UPDATE grail_jobs.pending SET available_at=clock_timestamp()+$3::interval WHERE id=$1 AND claim_token=$2`, c.id, c.token, lease)
+	tag, err := db.Exec(ctx, `UPDATE grail_jobs.pending SET available_at=clock_timestamp()+$3::interval WHERE id=$1 AND claim_token=$2 AND available_at>clock_timestamp()`, c.id, c.token, lease)
 	if err == nil && tag.RowsAffected() != 1 {
 		return ErrClaimLost
 	}

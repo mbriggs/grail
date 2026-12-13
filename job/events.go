@@ -338,6 +338,10 @@ func (a *attemptResult) finish(storage error) error {
 	if a.ctx == nil {
 		return storage
 	}
+	if storage == errGraceExpired {
+		a.result = resolution{action: interrupted}
+		storage = nil
+	}
 	a.finished = true
 	if r, _ := a.ctx.Value(registrationKey{}).(*registration); r != nil {
 		r.active.Add(-1)

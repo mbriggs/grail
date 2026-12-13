@@ -26,13 +26,15 @@ queues even when this queue has no work.
 
 External jobs renew a one-minute lease every twenty seconds. A transient
 failure triggers a retry after one second, within the last confirmed lease.
-A missing token or an exhausted renewal window cancels the handler. The
+A missing token or an exhausted renewal window cancels the handler. PostgreSQL rejects renewals after the lease expires even before another worker claims the job. The
 worker keeps renewing while a canceled handler unwinds. Handlers must
 honor cancellation and make external effects idempotent.
 
 When Worker.Run exhausts its grace period and an external handler returns
 context.Canceled (possibly wrapped), the worker releases the claim without
-spending a retry. A joined application error still follows the job's error
+spending a retry. The worker saves progress made by external steps and
+refreshes the reservation window for keyed jobs. Transactional work rolls
+back with the claim, including its attempt increment. A joined application error still follows the job's error
 policy. An unavailable database can prevent release. In that case the
 usual lease recovery rules apply.
 
@@ -132,7 +134,7 @@ return worker.Run(ctx)
 
 Use `reports.EnqueueWith(ctx, tx, report, job.Options{Priority: -5})` to put urgent work ahead of the default priority of zero. `EnqueueAllWith` applies the same options to a COPY batch. Set `At` for future work. Eligibility gates priority. Among due jobs in the same queue, workers prefer the lowest number and break ties by job ID. This changes the previous ordering by due time. Across queues, the worker rotates pollers.
 
-PerformOne claims one eligible job with SKIP LOCKED. The claim commits before the handler starts. A one-minute lease renews every 20 seconds. A crash makes the row eligible after the lease expires. A replacement claim changes the token so a late worker cannot acknowledge or reschedule its replacement's work. External effects can occur more than once. A heartbeat error cancels the handler context and leaves the claim for recovery.
+PerformOne claims one eligible job with SKIP LOCKED. The claim commits before the handler starts. A one-minute lease renews every 20 seconds. A crash makes the row eligible after the lease expires. A replacement claim changes the token so a late worker cannot acknowledge or reschedule its replacement's work. External effects can occur more than once. Confirmed lease loss cancels the handler context and leaves the claim for recovery.
 
 Use WorkOneTx for short PostgreSQL-only operations such as [local mail capture](../examples/store/inventory/restock.go). Handler writes and acknowledgement commit together. A failed handler rolls back its savepoint before scheduling a retry. This mode holds a connection and row lock throughout the handler.
 
@@ -520,6 +522,11 @@ queue-specific and global dispatch skip locked capacity before counting
 the page. Global dispatch also checks expired owners with blocked waiters.
 A failure callback sharing a concurrency key sees the released slot once
 the failed member has been updated. Downgrading restores the old behavior.
+
+Migration 24 separates queue-specific and global page selection. This lets
+PostgreSQL use the ordered queue index with a generic plan. Run
+`go test ./job -run TestDispatchPlans -bench BenchmarkIdleDispatch` with
+`GRAIL_TEST_URL` set to check both plans and measure an idle queue.
 
 A dispatcher can run independently of handlers. It admits one page across
 **all queues** ordered by scheduled time, priority and job ID, skipping

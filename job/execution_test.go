@@ -64,12 +64,14 @@ func TestExpiredClaim(t *testing.T) {
 		_, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
 		check(t, err)
 	}
-	expire()
 	check(t, first.renew(ctx, db))
 	if _, err := take(ctx, db, string(q), 0); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatal("renewal failed", err)
 	}
 	expire()
+	if err := first.renew(ctx, db); !errors.Is(err, ErrClaimLost) {
+		t.Fatal("revived expired lease", err)
+	}
 	next, err := take(ctx, db, string(q), 0)
 	check(t, err)
 	if first.id != next.id || next.attempt != 2 || first.token == next.token {

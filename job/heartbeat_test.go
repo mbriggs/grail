@@ -144,3 +144,142 @@ func TestGraceClassification(t *testing.T) {
 		t.Fatal("application cancellation classified as shutdown")
 	}
 }
+
+// The database clock, rather than a worker's local timer, decides whether
+// a delayed heartbeat may extend a lease. Exercise both sides of takeover.
+func TestLeaseHandoff(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	const q Queue[int] = "handoff"
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 7) }))
+	started := make(chan int64, 1)
+	done := make(chan error, 1)
+	finish := make(chan struct{})
+	go func() {
+		_, err := q.PerformOne(ctx, db, func(ctx context.Context, id int64, _ int) error {
+			started <- id
+			select {
+			case <-finish:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		})
+		done <- err
+	}()
+	var old claim
+	select {
+	case old.id = <-started:
+	case err := <-done:
+		t.Fatal("first worker", err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	check(t, db.QueryRow(ctx, "UPDATE grail_jobs.pending SET available_at=clock_timestamp() WHERE id=$1 RETURNING claim_token", old.id).Scan(&old.token))
+	if err := old.renew(ctx, db); !errors.Is(err, ErrClaimLost) {
+		t.Errorf("expired grant renewed: %v", err)
+		_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
+		check(t, err)
+	}
+	worked, err := q.PerformOne(ctx, db, func(ctx context.Context, id int64, _ int) error {
+		close(finish)
+		if id != old.id {
+			return errors.New("wrong job")
+		}
+		if err := <-done; !errors.Is(err, ErrClaimLost) {
+			return fmt.Errorf("stale completion: %v", err)
+		}
+		if err := old.renew(ctx, db); !errors.Is(err, ErrClaimLost) {
+			return fmt.Errorf("stale renewal: %v", err)
+		}
+		return nil
+	})
+	if !worked || err != nil {
+		t.Fatal(worked, err)
+	}
+}
+
+func TestHeartbeatLossDuringStop(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		started := make(chan struct{})
+		db := renewFunc(func(ctx context.Context) (pgconn.CommandTag, error) {
+			close(started)
+			<-ctx.Done()
+			return pgconn.NewCommandTag("UPDATE 0"), nil
+		})
+		err := (claim{polled: time.Now()}).guard(t.Context(), db, func(context.Context) { <-started })
+		if !errors.Is(err, ErrClaimLost) {
+			t.Fatalf("stop hid ownership loss: %v", err)
+		}
+	})
+}
+
+func TestGraceTransactionalRollback(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx, events := captureEvents(t)
+	const q Queue[int] = "grace"
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 1) }))
+	run, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	w := Worker{Grace: time.Millisecond, OnError: func(err error) { t.Error(err) }, Queues: []Poll{func(work context.Context) (bool, error) {
+		return q.WorkOneTx(work, db, func(inner context.Context, tx pgx.Tx, _ int64, _ int) error {
+			if err := q.Enqueue(inner, tx, 2); err != nil {
+				return err
+			}
+			cancel()
+			<-inner.Done()
+			return inner.Err()
+		})
+	}}}
+	check(t, w.Run(run))
+	var total, ready int
+	check(t, db.QueryRow(ctx, "SELECT count(*),count(*) FILTER (WHERE claim_token IS NULL AND attempts=0) FROM grail_jobs.pending").Scan(&total, &ready))
+	if total != 1 || ready != 1 {
+		t.Fatal(total, ready)
+	}
+	for _, e := range *events {
+		if e.Kind == Interrupted && e.Err == nil {
+			return
+		}
+	}
+	t.Fatal("missing clean interruption", *events)
+}
+
+func TestGracePreservesProgressAndReservation(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx := t.Context()
+	const q Queue[int] = "grace"
+	opts := Options{Concurrency: Concurrency{Key: "same", Duration: time.Minute}}
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAllWith(ctx, tx, []int{1, 2}, opts) }))
+	runner := Runner[int]{Queue: q, Resume: &ResumePolicy[int]{}}
+	run, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	completed := 0
+	step := func(ctx context.Context) error {
+		return (Step{Name: "once"}).Run(ctx, func() error { completed++; return nil })
+	}
+	w := Worker{Grace: time.Millisecond, OnError: func(err error) { t.Error(err) }, Queues: []Poll{func(work context.Context) (bool, error) {
+		return runner.PerformOne(work, db, func(inner context.Context, id int64, _ int) error {
+			if err := step(inner); err != nil {
+				return err
+			}
+			if _, err := db.Exec(inner, "UPDATE grail_jobs.pending SET reserved_until=clock_timestamp()-interval '1 minute' WHERE id=$1", id); err != nil {
+				return err
+			}
+			cancel()
+			<-inner.Done()
+			return inner.Err()
+		})
+	}}}
+	check(t, w.Run(run))
+	worked, err := runner.PerformOne(ctx, db, func(ctx context.Context, _ int64, value int) error {
+		if value != 1 {
+			t.Errorf("lost reservation to %d", value)
+		}
+		return step(ctx)
+	})
+	if err != nil || !worked || completed != 1 {
+		t.Fatal(err, worked, completed)
+	}
+}

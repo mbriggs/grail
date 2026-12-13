@@ -51,7 +51,7 @@ func capturePromotions(ctx context.Context, tx pgx.Tx, work func(pgx.Tx) error) 
 		return managedErr
 	}
 	err = work(tx)
-	if err != nil && tx.Conn().PgConn().TxStatus() != 'T' {
+	if err == errGraceExpired || (err != nil && tx.Conn().PgConn().TxStatus() != 'T') {
 		return err
 	}
 	rows, readErr := tx.Query(ctx, "SELECT *,true FROM grail_jobs.drain_promotions()")
