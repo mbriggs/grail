@@ -1,0 +1,111 @@
+// The outbox lives outside the replaceable timeline. Only a server card
+// carries a message ID or participates in pagination and read receipts.
+if (latest && conversation.dataset.stream) {
+  const outbox = document.querySelector("#outbox")
+  const outgoing = document.querySelector("#outgoing")
+  const field = composer.querySelector(".editable")
+  const plain = composer.querySelector("textarea")
+  const upload = composer.querySelector('input[type="file"]')
+  const alert = composer.querySelector('[role="alert"]')
+  const editor = field.hidden ? plain : field
+  let sending = Promise.resolve()
+
+  function warn(message) {
+    alert.textContent = message
+    alert.hidden = false
+  }
+
+  function snapshot() {
+    const body = new FormData(composer)
+    const file = upload.files[0]
+    const text = plain.value
+    const card = outgoing.content.firstElementChild.cloneNode(true)
+    card.querySelector("p").textContent = field.hidden ? text : field.innerText
+    if (file) card.querySelector("small").textContent = file.name
+    outbox.append(card)
+    outbox.scrollTop = outbox.scrollHeight
+
+    // Keep the original editor nodes for recovery. Never parse a message
+    // or filename as HTML to display a local preview.
+    const nodes = Array.from(field.childNodes)
+    field.replaceChildren()
+    plain.value = upload.value = ""
+    editor.focus()
+
+    function fail(message) {
+      const status = card.querySelector("span")
+      status.setAttribute("role", "alert")
+      status.textContent = message
+      card.querySelector("div").hidden = false
+      const [restore, dismiss] = card.querySelectorAll("button")
+      restore.hidden = composer.hasAttribute("data-unavailable")
+      dismiss.onclick = () => card.remove()
+      restore.onclick = () => {
+        if (field.textContent || plain.value || upload.files.length) {
+          warn("Clear the current draft before restoring another message.")
+          return
+        }
+        if (file) {
+          const transfer = new DataTransfer()
+          transfer.items.add(file)
+          upload.files = transfer.files
+        }
+        field.replaceChildren(...nodes)
+        plain.value = text
+        alert.hidden = true
+        card.remove()
+        editor.focus()
+      }
+    }
+    return {body, card, fail}
+  }
+
+  async function post({body, card, fail}) {
+    if (composer.hasAttribute("data-unavailable")) return fail("This room is unavailable.")
+    try {
+      const response = await fetch(composer.action, {
+        method: "POST", body, signal: AbortSignal.timeout(30000),
+        headers: {Accept: "text/vnd.turbo-stream.html"}
+      })
+      if (response.redirected) return location.replace("/")
+      if (response.status === 404) {
+        composer.setAttribute("data-unavailable", "")
+        composer.inert = true
+        warn("This room is unavailable.")
+        return fail("This room is unavailable.")
+      }
+      if (response.status === 422) return fail(await response.text())
+      if (!response.ok || !response.headers.get("Content-Type")?.startsWith("text/vnd.turbo-stream.html")) {
+        return fail("Could not send the message. Check the room before retrying.")
+      }
+      const html = await response.text()
+      card.remove()
+      // A fast broadcast can beat the POST response. Both paths deduplicate by ID.
+      if (!patchTimeline(html)) await showLatest()
+      const timeline = document.querySelector("#timeline")
+      timeline.scrollTop = timeline.scrollHeight
+    } catch {
+      fail("Could not confirm delivery. Check the room before retrying.")
+    }
+  }
+
+  composer.addEventListener("submit", event => {
+    if (event.defaultPrevented) return
+    event.preventDefault()
+    if (composer.hasAttribute("data-unavailable")) return
+    if (outbox.childElementCount >= 8) {
+      warn("Wait for pending messages or dismiss failed messages before sending more.")
+      return
+    }
+    const message = snapshot()
+    // Give the preceding POST a head start, but don't let a lost response
+    // block later sends forever. A timeout never resubmits a message.
+    sending = sending.then(() => new Promise(resolve => {
+      const timer = setTimeout(resolve, 10000)
+      post(message).finally(() => {
+        clearTimeout(timer)
+        resolve()
+      })
+    }))
+  })
+}

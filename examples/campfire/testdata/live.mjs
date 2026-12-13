@@ -1,45 +1,9 @@
 import assert from "node:assert/strict"
-import {createRequire} from "node:module"
+import {base, browser, errors, signup} from "./browser.mjs"
 
-const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
-const browser = await chromium.launch({channel: "chrome", headless: true})
-const base = process.argv[2]
-const errors = []
 async function disconnect(path) {
   const response = await fetch(process.argv[3] + path, {method: "POST"})
   assert.equal(response.status, 204, await response.text())
-}
-
-async function signup(name, url) {
-  const page = await (await browser.newContext()).newPage()
-  page.setDefaultTimeout(8000)
-  page.on("pageerror", error => errors.push(String(error)))
-  await page.addInitScript(() => {
-    window.WebSocket = class extends WebSocket {
-      constructor(...args) {
-        super(...args)
-        window.roomSocket = this
-        this.addEventListener("message", event => {
-          const frame = JSON.parse(event.data)
-          if (!frame.identifier) return
-          const {channel} = JSON.parse(frame.identifier)
-          if (channel === "RoomMessagesChannel" && frame.type === "confirm_subscription") window.signedRoom = true
-          if (channel === "UnreadRoomsChannel" && frame.message) window.unreadFrame = event.data
-          if (channel === "ReadRoomsChannel" && frame.message) window.receipt = frame.message
-          if (frame.type === "confirm_subscription" && JSON.parse(frame.identifier).channel === "TypingNotificationsChannel") {
-            window.readyCount = (window.readyCount || 0) + 1
-          }
-        })
-      }
-    }
-  })
-  await page.goto(url)
-  await page.fill('[name="user[name]"]', name)
-  await page.fill('[name="user[email_address]"]', name + "@example.org")
-  await page.fill('[name="user[password]"]', "secret123456")
-  await page.click("button.submit")
-  await page.waitForFunction(() => window.signedRoom && window.readyCount === 1)
-  return page
 }
 
 try {

@@ -381,3 +381,16 @@ func TestVisitCannotSurviveRejoin(t *testing.T) {
 		t.Fatal(hidden, shown)
 	}
 }
+
+func TestBrowserSending(t *testing.T) {
+	if os.Getenv("GRAIL_PLAYWRIGHT") == "" {
+		t.Skip("set GRAIL_PLAYWRIGHT to an absolute playwright-core package path with Chrome installed")
+	}
+	db := database(t)
+	url := liveServer(t, db, "")
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	if output, err := exec.CommandContext(ctx, "node", "testdata/sending.mjs", url).CombinedOutput(); err != nil {
+		t.Fatalf("sending: %v\n%s", err, output)
+	}
+}

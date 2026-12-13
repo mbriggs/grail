@@ -228,7 +228,7 @@ async function stopRoom(reason) {
 function connected() {
   clearTimeout(offlineTimer)
   offlineTimer = undefined
-  composer.inert = false
+  composer.inert = composer.hasAttribute("data-unavailable")
   document.querySelector("#offline").hidden = true
 }
 
@@ -412,49 +412,4 @@ else {
   disconnected()
   if ("WebSocket" in window) connectRoom()
   else fallback()
-}
-
-// A fast broadcast can beat the POST response. patchTimeline deduplicates
-// by message ID, so the sender can use the same fragment on either path.
-if (latest && conversation.dataset.stream) {
-  const submit = composer.querySelector('button:not([type="button"])')
-  const field = composer.querySelector(".editable")
-  const plain = composer.querySelector("textarea")
-  const upload = composer.querySelector('input[type="file"]')
-  const alert = composer.querySelector('[role="alert"]')
-  composer.addEventListener("submit", async event => {
-    if (event.defaultPrevented) return
-    event.preventDefault()
-    if (submit.disabled) return
-    const rich = field.innerHTML
-    const text = plain.value
-    const file = upload.files[0]
-    submit.disabled = true
-    alert.hidden = true
-    try {
-      const response = await fetch(composer.action, {
-        method: "POST",
-        headers: {Accept: "text/vnd.turbo-stream.html"},
-        body: new FormData(composer)
-      })
-      if (response.redirected || response.status === 404) return location.replace("/")
-      if (!response.ok || !response.headers.get("Content-Type")?.startsWith("text/vnd.turbo-stream.html")) {
-        alert.textContent = response.status === 422 ? await response.text() : "Could not send the message. Check the room before retrying."
-        alert.hidden = false
-        return
-      }
-      const html = await response.text()
-      if (field.innerHTML === rich) field.replaceChildren()
-      if (plain.value === text) plain.value = ""
-      if (upload.files[0] === file) upload.value = ""
-      if (!patchTimeline(html)) await showLatest()
-      const timeline = document.querySelector("#timeline")
-      timeline.scrollTop = timeline.scrollHeight
-    } catch {
-      alert.textContent = "Could not confirm delivery. Check the room before retrying."
-      alert.hidden = false
-    } finally {
-      submit.disabled = false
-    }
-  })
 }
