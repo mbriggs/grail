@@ -62,6 +62,12 @@ Setting `CAMPFIRE_MAIL=off` **bypasses email verification** even if enabled on t
 4. As administrator, open **Invite people** and restrict shared room creation. Members can still start direct conversations.
 5. Deleting a room removes access immediately. Run `go run . work` to remove the room row and drain any verification mail.
 
+## Try room preferences
+
+Open **Notifications** in a shared room. Choose **Off and hide from sidebar** and save. Other tabs for your account should remove the room from the sidebar. The back link still opens the room, where you can restore it by selecting **Mentions only**. Direct conversations offer **All messages** and **Off**. These preferences do not enable outbound push delivery.
+
+To exercise failed edits, clear the selection in a closed room and submit. The form keeps your draft and shows the validation error. The stored membership stays unchanged until a valid submission succeeds.
+
 ## Try messaging
 
 1. Open the same room in both sessions. Start a draft in one window and watch for the typing indicator in the other. Then send a message from the other. Incoming changes preserve the draft.

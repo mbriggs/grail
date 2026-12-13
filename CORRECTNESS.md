@@ -49,12 +49,16 @@ failures the model omits.
 | Maintenance respects cache bounds and cancellation | [Virtual-time SQLite maintenance](cache/sqlite_test.go) checks initial and periodic sweeps. [Lifetime tests](cache/lifetime_test.go) verify FIFO age across both stores and far-future PostgreSQL expiration. | Crashes during eviction |
 | Subscribers share delivery and can cancel | [Shared polling](cable/shared_test.go) | Network partitions and revocation races |
 | Resource declarations select the intended action | [26 requests](web/routes_test.go) cover singleton, nested, scoped and overlapping routes. The live comparison checks the same requests against Rails Journey. | Arbitrary declaration order, optional formats and route constraints |
+| A failed room form preserves the draft without changing permissions | [Submission tests](examples/campfire/room_form_test.go) parse returned controls and check persisted room state. | Other forms and concurrent changes to eligible members |
+| Only committed visibility changes invalidate a member’s sidebar | [Involvement tests](examples/campfire/involvement_test.go) cover 20 transitions, rollback and two concurrent writers. A subsequent PostgreSQL notification bounds each observation. | Disconnected clients and notification delivery outside the sidebar |
 | HTTP handlers and application connections can drain together | [Server test](web/server_test.go) | Shutdown hooks must honor their deadline |
 
 ## Running the checks
 
 Run `bin/verify` from a checkout. It runs 42 required tests across nine
-packages with the race detector and shuffled test order. It checks the
+packages with the race detector and shuffled test order. Full mode adds three
+required Campfire checks, including 20 notification transitions, before the
+repository-wide suites. It checks the
 number of passing cases in each generated suite. A skip, a missing test
 or a smaller history set fails the run. When changing a model, review its
 bounds and the expected counts in [bin/verify](bin/verify) together.

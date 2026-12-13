@@ -39,7 +39,7 @@ The [port ledger](PORT.md) tracks the smaller set of behaviors exercised in Go. 
 | `controllers/ranged_downloads_test.rb` | 3 |  |
 | `controllers/rooms/closeds_controller_test.rb` | 9 | Yes |
 | `controllers/rooms/directs_controller_test.rb` | 6 | Yes |
-| `controllers/rooms/involvements_controller_test.rb` | 5 |  |
+| `controllers/rooms/involvements_controller_test.rb` | 5 | Yes |
 | `controllers/rooms/opens_controller_test.rb` | 9 | Yes |
 | `controllers/rooms/refreshes_controller_test.rb` | 6 |  |
 | `controllers/rooms_controller_test.rb` | 14 | Yes |

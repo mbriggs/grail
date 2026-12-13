@@ -39,16 +39,22 @@ HeartbeatHistories HeartbeatOutage HeartbeatDuringUnwind HeartbeatDelayedStart
 GraceReleasesClaim GraceClassification AdmissionHistories CallbackUsesReleasedSlot
 LeaseHandoff HeartbeatLossDuringStop GraceTransactionalRollback GracePreservesProgressAndReservation
 DispatchPlans DispatchCapacityUpgrade CacheLifetime MaintainSQLite SharedFanout SharedCancelRetry ShutdownDrainsActiveRequest'
+set -- ./actioncable ./arel ./record ./record/sqlite ./migrate ./job ./cache ./cable ./web
+if [ "$mode" = full ]; then
+    required="$required RoomFormSubmissions RoomInvolvement InvolvementCommit"
+    set -- "$@" ./examples/campfire
+fi
 pattern=$(printf '%s' "$required" | tr ' \n' '|')
 log="$tmp/tests"
 if ! go test -race -v -shuffle=on -count="$repeat" -run "^Test($pattern)$" \
-    ./actioncable ./arel ./record ./record/sqlite ./migrate ./job ./cache ./cable ./web >"$log" 2>&1; then
+    "$@" >"$log" 2>&1; then
     grep -Ev "^(=== |[[:space:]]*--- PASS:)" "$log" >&2
     exit 1
 fi
 awk -v required="$pattern" -v repeat="$repeat" '
     /--- SKIP:/ {print; failed=1}
     BEGIN {
+        if (required ~ /RoomInvolvement/) cases["RoomInvolvement"]=20
         cases["ResourceRoutes"]=26; cases["ResourceDeclarations"]=6
         cases["EncryptedLog"]=2; cases["CounterHistories"]=16; cases["CacheLifetime"]=2; cases["SQLiteExecution"]=9; cases["PostgresHistories"]=32; cases["SQLiteHistories"]=16
         cases["MigrationBoundaries"]=3; cases["PlanHistories"]=1344; cases["ClaimHistories"]=4

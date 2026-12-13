@@ -28,6 +28,10 @@ Twenty-nine upstream files covering setup, sessions, welcome, invitations, mail,
 
 [TestRoomTrace](rooms_test.go) compares [eight responses](testdata/rooms.json) for shared room creation, conversion, self-removal, direct conversation reuse and cross-route access checks. It compares direct membership defaults and privacy and checks that both senders reach the same URL. The Rails tests include Turbo and rich media behavior outside this comparison.
 
+The four upstream room controller files (open, closed, direct and involvement) passed 29 tests with 136 assertions and no skips in a separate run. [Room form tests](room_form_test.go) check an intentional Go behavior. Invalid submissions render an editable 422 response with the submitted name and selections among freshly authorized candidates. Malformed member IDs return 400. The domain checks permissions before validation.
+
+[Involvement tests](involvement_test.go) exercise all 16 shared and four direct preference transitions. The Go UI offers the choices in the order of Rails’ `Rooms::InvolvementsHelper` in a select instead of a cycling bell. The write rejects values outside that room type’s choices. A change across the invisible boundary publishes a user-specific refresh inside the transaction. Clients fetch the authorized sidebar instead of applying a Turbo prepend or removal. Hiding a room leaves membership and permalink access intact. External push delivery remains separate.
+
 [TestMessageTrace](messages_test.go) compares [message lifecycle results](testdata/messages.json) for an empty timeline, a denied edit and deletion, an authorized edit and read, unread state, room counts and indexed text. The trace uses ordinary HTML redirects. [Stream tests](notices_test.go) request Turbo responses for create and delete and compare them with the live broadcasts.
 
 [TestSearchTrace](searches_test.go) compares [recent terms and visibility](testdata/searches.json) before and after membership removal. The two upstream search files and the new trace passed 16 tests with 71 assertions and no skips. This run overlaps the earlier message tests.
@@ -77,7 +81,7 @@ cp testdata/reference_test.rb "$REFERENCE/test/integration/grail_reference_test.
     test/controllers/users/email_verifications_controller_test.rb \
     test/controllers/accounts/join_codes_controller_test.rb test/mailers/users_mailer_test.rb \
     test/integration/grail_rooms_test.rb test/controllers/rooms_controller_test.rb \
-    test/controllers/rooms/{opens,closeds,directs}_controller_test.rb \
+    test/controllers/rooms/{opens,closeds,directs,involvements}_controller_test.rb \
     test/models/room_test.rb test/models/rooms/{open,direct,direct_concurrency}_test.rb \
     test/integration/grail_messages_test.rb test/controllers/messages_controller_test.rb \
     test/models/message_test.rb test/models/membership_test.rb \
@@ -145,7 +149,7 @@ Compare the upstream `PresenceChannel`, `TypingNotificationsChannel`, `Membershi
 
 ## Next slices, in dependency order
 
-1. **Framework consolidation.** Revisit generated association write permissions and failed form submissions before expanding the application.
+1. **Framework consolidation.** Verify generated association write permissions against both database engines. Campfire keeps its membership paths read-only so writes go through the room’s authorization checks.
 2. **Live collaboration.** Measure authorization and refresh costs for busy rooms and test reconnects over long histories.
 3. **Media and notifications.** Add video posters, voice notes, mentions, boosts, device subscriptions and delivery retries. Keep real outbound delivery disabled in tests.
 4. **Search and integrations.** Compare stemming and mixed-language tokenization on larger histories. Separate link previews, bots and webhooks from ordinary browser requests.
