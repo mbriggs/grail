@@ -402,7 +402,11 @@ On INSERT, use `OnConflict(Users.Email).ConflictWhere(Users.DeletedAt.IsNull())`
 
 SQLite compares text timestamps byte by byte. Arel binds `time.Time` and non-nil `*time.Time` as UTC text for both writes and comparisons. Whole seconds use `YYYY-MM-DD HH:MM:SS`, matching SQLite's `CURRENT_TIMESTAMP`. A fractional second adds six digits as in Rails, or nine if the value has sub-microsecond precision. PostgreSQL keeps its native driver values.
 
-This changes SQLite bindings for applications that previously relied on driver formatting. Existing rows are unchanged. Before using equality, ranges or pagination on a column with mixed timestamp formats, normalize its data in a migration using the original writer's timezone and precision. Reading a row into Go and comparing the same instant as text can miss legacy values with zone suffixes, a `T` separator or different fractional widths. For a different storage convention, bind the exact stored string or integer. Date-only columns need a calendar date such as `at.Format(time.DateOnly)` instead of a timestamp.
+This changes SQLite bindings for applications that previously relied on driver formatting. Existing rows are unchanged. Before using equality, ranges or pagination on a column with mixed timestamp formats, normalize its data in a migration using the original writer's timezone and precision. Reading a row into Go and comparing the same instant as text can miss legacy values with zone suffixes, a `T` separator or different fractional widths. For a different storage convention, bind the exact stored string or integer.
+
+Regenerate SQLite models to use `arel.SQLiteDate` for declared `DATE` columns. The model field remains `time.Time`. A direct column assignment or comparison such as `Visits.CreatedOn.Eq(at)` uses the calendar day in the supplied location. At 00:30 on January 1 in UTC+9, the date is January 1 and the UTC timestamp falls on December 31. Generated keyed writes and finds, touches and `arel.Values(Visits.CreatedOn, at)` use the same calendar convention.
+
+General expressions such as `Visits.CreatedOn.Expr()` lose the column’s storage convention. Use direct column predicates for dates. In raw SQL bind `at.Format(time.DateOnly)` explicitly.
 
 ## Touching timestamps
 

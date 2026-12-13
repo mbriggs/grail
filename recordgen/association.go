@@ -159,12 +159,21 @@ func (a association) fieldType(model, runtime string) string {
 	return fmt.Sprintf("%s.%s[%s,%s,%s]", runtime, kind, model, singular(a.via.middle), a.model())
 }
 
+// SQLite DATE keys have the same calendar representation in keyed
+// writes and in the argument tuples used for association lookups.
+func keyValue(c schema.Column, value string) string {
+	if c.TypeSchema == "" && c.Type == "DATE" {
+		return "(" + value + ").Format(time.DateOnly)"
+	}
+	return value
+}
+
 func keyArg(c schema.Column, value string) string {
 	ns, typ := c.DeclaredTypeSchema, c.DeclaredType
 	if typ == "" {
 		ns, typ = c.TypeSchema, c.Type
 	}
-	return fmt.Sprintf("arel.Arg(%q,%q,%s)", ns, typ, value)
+	return fmt.Sprintf("arel.Arg(%q,%q,%s)", ns, typ, keyValue(c, value))
 }
 
 func keyReader(owner schema.Table, cols []string) (string, error) {

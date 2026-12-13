@@ -155,3 +155,42 @@ func TestSQLiteTimestampBoundary(t *testing.T) {
 		}
 	}
 }
+
+func TestSQLiteCalendarDate(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec("CREATE TABLE days(id INTEGER PRIMARY KEY, day DATE); INSERT INTO days VALUES(1,'2024-12-31'),(2,'2025-01-01'),(3,'2025-01-02')"); err != nil {
+		t.Fatal(err)
+	}
+	d := arel.SQLiteDateColumn[post]("day")
+	id := arel.Column[post, int]("id")
+	q := arel.From[post]("", "days").Project(id)
+	if d.SetPtr(nil).Value() != nil {
+		t.Fatal("expected NULL")
+	}
+	for _, at := range []time.Time{
+		time.Date(2025, 1, 1, 0, 30, 0, 0, time.FixedZone("east", 9*3600)),
+		time.Date(2025, 1, 1, 23, 30, 0, 0, time.FixedZone("west", -8*3600)),
+	} {
+		prev, next := at.AddDate(0, 0, -1), at.AddDate(0, 0, 1)
+		if d.SetPtr(&at).Value() != "2025-01-01" {
+			t.Fatal(at)
+		}
+		match := q.Where(d.Eq(at), d.Ne(prev), d.Gt(prev), d.Gte(at), d.Lt(next), d.Lte(at), d.Between(at, at), d.In(prev, at), d.NotIn(prev, next), d.IsDistinctFrom(next), d.IsNotDistinctFrom(at))
+		order := q.InOrderOf(arel.Values(d, next).ThenGroup(at).Then(prev))
+		for i, query := range []arel.Select[post]{match, order} {
+			stmt, args, err := query.BuildFor(arel.SQLite)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got string
+			if err := db.QueryRow("SELECT group_concat(id) FROM ("+stmt+")", args...).Scan(&got); err != nil || got != []string{"2", "3,2,1"}[i] {
+				t.Fatal(at, stmt, args, got, err)
+			}
+		}
+	}
+}

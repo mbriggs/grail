@@ -144,3 +144,45 @@ func TestNamedIndexes(t *testing.T) {
 		t.Fatal(rows, err)
 	}
 }
+
+func TestCalendarDay(t *testing.T) {
+	ctx := t.Context()
+	db, err := sql.Open("sqlite", filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	p := Visits
+	at := time.Date(2025, 1, 1, 0, 30, 0, 0, time.FixedZone("east", 9*3600))
+	if _, err := CreateHoliday(ctx, tx, Holidays.Day.Set(at), Holidays.Name.Set("new year")); err != nil {
+		t.Fatal(err)
+	}
+	if holiday, err := FindHoliday(ctx, tx, at); err != nil || holiday.Name != "new year" {
+		t.Fatal(holiday, err)
+	}
+	row, err := CreateVisit(ctx, tx, p.ID.Set(701), p.Name.Set("new year"), p.CreatedOn.Set(at), p.UpdatedOn.SetPtr(&at), p.UpdatedAt.Set(at))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var day, updated, instant string
+	if err := tx.QueryRowContext(ctx, "SELECT CAST(created_on AS TEXT),CAST(updated_on AS TEXT),CAST(updated_at AS TEXT) FROM visits WHERE id=701").Scan(&day, &updated, &instant); err != nil {
+		t.Fatal(err)
+	}
+	if day != "2025-01-01" || updated != day || instant != "2024-12-31 15:30:00" {
+		t.Fatal(day, updated, instant)
+	}
+	next := at.AddDate(0, 0, 1)
+	touched, err := TouchVisit(ctx, tx, 701, 0, record.TouchOptions[Visit]{Time: &next})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found, err := p.Where(p.CreatedOn.Eq(row.CreatedOn), p.CreatedOn.In(at), p.UpdatedOn.Between(next, next), p.UpdatedOn.Eq(touched.UpdatedOn), p.UpdatedAt.Eq(next)).All(ctx, tx)
+	if err != nil || len(found) != 1 || found[0].ID != 701 {
+		t.Fatal(found, err)
+	}
+}

@@ -43,21 +43,33 @@ type priorityGroup struct {
 
 // Priorities is an immutable list of ranks for one expression.
 type Priorities[T, V any] struct {
-	expr   Expr[T, V]
-	groups []priorityGroup
-	keep   bool
+	expr    Expr[T, V]
+	literal func(V) node
+	groups  []priorityGroup
+	keep    bool
 }
 
 // Values starts a priority list with one rank per value, highest first.
 func Values[T, V any](field Value[T, V], values ...V) Priorities[T, V] {
-	return Priorities[T, V]{expr: field.Expr()}.Then(values...)
+	p := Priorities[T, V]{expr: field.Expr()}
+	if f, ok := field.(interface{ literal(V) node }); ok {
+		p.literal = f.literal
+	}
+	return p.Then(values...)
+}
+
+func (p Priorities[T, V]) param(v V) node {
+	if p.literal != nil {
+		return p.literal(v)
+	}
+	return value(v)
 }
 
 // Then gives each additional value its own rank.
 func (p Priorities[T, V]) Then(values ...V) Priorities[T, V] {
 	p.groups = slices.Clip(p.groups)
 	for _, v := range values {
-		p.groups = append(p.groups, priorityGroup{params: []node{value(v)}})
+		p.groups = append(p.groups, priorityGroup{params: []node{p.param(v)}})
 	}
 	return p
 }
@@ -78,7 +90,7 @@ func (p Priorities[T, V]) ThenNull(values ...V) Priorities[T, V] {
 func (p Priorities[T, V]) addGroup(null bool, values []V) Priorities[T, V] {
 	group := priorityGroup{null: null, params: make([]node, len(values))}
 	for i, v := range values {
-		group.params[i] = value(v)
+		group.params[i] = p.param(v)
 	}
 	p.groups = append(slices.Clip(p.groups), group)
 	return p

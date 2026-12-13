@@ -148,6 +148,9 @@ func (g *generator) queries(t schema.Table, model string, overloads map[string]i
 		case typ == "string":
 			column = fmt.Sprintf("arel.%s[%s]", native.textColumn, model)
 			literal = fmt.Sprintf("arel.%sColumn[%s](%q)", native.textColumn, model, c.Name)
+		case native.date && g.backend.runtime() == "sqlite":
+			column = fmt.Sprintf("arel.SQLiteDate[%s]", model)
+			literal = fmt.Sprintf("arel.SQLiteDateColumn[%s](%q)", model, c.Name)
 		case native.ordered:
 			column = fmt.Sprintf("arel.Ordered[%s,%s]", model, typ)
 			literal = fmt.Sprintf("%s{Column:%q}", column, c.Name)
@@ -331,7 +334,7 @@ func (g *generator) keyedWrites(t schema.Table, model string, policy writePolicy
 		}
 		arg := "key" + GoName(key)
 		params = append(params, arg+" "+typ)
-		keys = append(keys, arg)
+		keys = append(keys, keyValue(c, arg))
 		keyArgs = append(keyArgs, keyArg(c, arg))
 	}
 	if len(keys) > 0 {
