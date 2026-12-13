@@ -165,7 +165,7 @@ By default, DDL and the version change commit together per file. A failure stops
 | `db:create`, `db:drop` | Administer the named database through the postgres maintenance database |
 | `db:prepare`, `db:setup` | Create if needed, load an available snapshot on a fresh database, migrate, then run optional db/seeds.sql on first setup |
 | `db:migrate` | Apply every pending migration, including older versions added by another branch |
-| `db:migrate --version N` | Move toward N. Zero reverts the entire applied set |
+| `db:migrate --version N` | If the highest applied version exceeds N, revert only applied versions above N. Otherwise apply pending files through N. Zero reverts the entire applied set |
 | `db:migrate:up --version N`, `db:migrate:down --version N` | Apply or revert one version |
 | `db:rollback --step N`, `db:forward --step N` | Revert the newest applied or apply the oldest pending N files. N defaults to one |
 | `db:migrate:redo` | Roll back then migrate. Accepts --step or --version |
