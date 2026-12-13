@@ -62,68 +62,86 @@ func TestCounterHistories(t *testing.T) {
 func counterHistories[D any](t *testing.T, s record.StoreFor[tally, D], db D, begin func(D, func(D) error) error) {
 	ctx := t.Context()
 	add := record.Add(arel.NumericColumn[tally, int64, int64, int64]("hits"), 1)
-	for mask := range 8 {
-		t.Run(fmt.Sprintf("%03b", mask), func(t *testing.T) {
-			before, err := s.Find(ctx, db, 1)
-			if err != nil {
-				t.Fatal(err)
-			}
-			at := time.Unix(100+int64(mask), 0).UTC()
-			stale, rollback, abort := mask&1 != 0, mask&2 != 0, mask&4 != 0
-			version := before.Version
-			if stale {
-				version--
-			}
-			err = begin(db, func(tx D) error {
-				if err := s.TouchLater(ctx, tx, []any{1, version}, record.TouchOptions[tally]{Time: &at}); err != nil {
-					return err
+	// Each scope either performs a version-checked update or increments
+	// the counter atomically. Neither can validate a bad deferred version.
+	for _, delta := range []int64{-1, 0, 1, 2} {
+		for mask := range 16 {
+			t.Run(fmt.Sprintf("delta=%+d/steps=%04b", delta, mask), func(t *testing.T) {
+				before, err := s.Find(ctx, db, 1)
+				if err != nil {
+					t.Fatal(err)
 				}
-				err := begin(tx, func(child D) error {
-					if _, err := s.UpdateCounters(ctx, child, []any{1}, add); err != nil {
+				at := time.Unix(100+int64(mask), 0).UTC()
+				rollback, abort := mask&1 != 0, mask&2 != 0
+				version := before.Version + delta
+				increment := func(tx D, checked bool, prior int64) error {
+					if checked {
+						_, err := s.Update(ctx, tx, []any{1, before.Version + prior}, arel.Column[tally, int64]("hits").Set(before.Hits+prior+1))
 						return err
 					}
+					_, err := s.UpdateCounters(ctx, tx, []any{1}, add)
+					return err
+				}
+				writesDone := false
+				err = begin(db, func(tx D) error {
+					if err := s.TouchLater(ctx, tx, []any{1, version}, record.TouchOptions[tally]{Time: &at}); err != nil {
+						return err
+					}
+					err := begin(tx, func(child D) error {
+						if err := increment(child, mask&4 != 0, 0); err != nil {
+							return err
+						}
+						if rollback {
+							return abortScope
+						}
+						return nil
+					})
+					if err != nil && !errors.Is(err, abortScope) {
+						return err
+					}
+					prior := int64(1)
 					if rollback {
+						prior = 0
+					}
+					if err := increment(tx, mask&8 != 0, prior); err != nil {
+						return err
+					}
+					writesDone = true
+					if abort {
 						return abortScope
 					}
 					return nil
 				})
-				if err != nil && !errors.Is(err, abortScope) {
-					return err
+				if !writesDone {
+					t.Fatalf("transaction stopped before both writes finished: %v", err)
 				}
-				if _, err := s.UpdateCounters(ctx, tx, []any{1}, add); err != nil {
-					return err
-				}
+				var want error
 				if abort {
-					return abortScope
+					want = abortScope
+				} else if delta != 0 {
+					want = record.ErrStale
 				}
-				return nil
-			})
-			var want error
-			if abort {
-				want = abortScope
-			} else if stale {
-				want = record.ErrStale
-			}
-			if !errors.Is(err, want) {
-				t.Errorf("transaction: got %v want %v", err, want)
-			}
-			after, err := s.Find(ctx, db, 1)
-			if err != nil {
-				t.Fatal(err)
-			}
-			expected := before
-			if want == nil {
-				expected.Hits++
-				if !rollback {
+				if !errors.Is(err, want) {
+					t.Errorf("transaction: got %v want %v", err, want)
+				}
+				after, err := s.Find(ctx, db, 1)
+				if err != nil {
+					t.Fatal(err)
+				}
+				expected := before
+				if want == nil {
 					expected.Hits++
+					if !rollback {
+						expected.Hits++
+					}
+					expected.Version += expected.Hits - before.Hits + 1
+					expected.Updated = &at
 				}
-				expected.Version += expected.Hits - before.Hits + 1
-				expected.Updated = &at
-			}
-			if after.Hits != expected.Hits || after.Version != expected.Version || !sameStamp(after.Updated, expected.Updated) {
-				t.Fatalf("got %+v want %+v", after, expected)
-			}
-		})
+				if after.Hits != expected.Hits || after.Version != expected.Version || !sameStamp(after.Updated, expected.Updated) {
+					t.Fatalf("got %+v want %+v", after, expected)
+				}
+			})
+		}
 	}
 }
 

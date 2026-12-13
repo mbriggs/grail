@@ -102,16 +102,17 @@ func (s StoreFor[T, D]) TouchLater(ctx context.Context, db D, keys []any, option
 	return txhooks.Set(scope, key, &deferredTouch[T, D]{s, keys, opts})
 }
 
-// A keyed update supplies its checked version. Atomic counters supply just
-// the primary key. Increment the pending expectation by the same delta as
-// the database so an already stale touch stays stale at commit.
+// Every successful keyed write increments the database version by one.
+// Move the deferred expectation by the same amount, even when it differs
+// from the writer's version. Otherwise a write could catch up to a future
+// expectation and silently turn a stale touch into a successful one.
 // Replace the entry in this scope so rollback restores the prior expectation.
 func (s StoreFor[T, D]) advanceTouch(db D, keys []any) error {
 	if !s.versioned {
 		return nil
 	}
 	scope, key, p := s.pendingTouch(db, keys)
-	if p == nil || (len(keys) > len(s.keys) && !reflect.DeepEqual(keys, p.keys)) {
+	if p == nil || !p.store.versioned {
 		return nil
 	}
 	next := *p
