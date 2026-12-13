@@ -115,7 +115,7 @@ func Enabled(ctx context.Context) bool {
 
 type scope struct {
 	mu   sync.Mutex
-	seen map[error]bool
+	seen map[error]bool // true for reported roots, false for their causes
 }
 
 // Scope isolates duplicate suppression. Subscriber registrations and fields
@@ -126,12 +126,9 @@ func Scope(ctx context.Context) context.Context {
 
 // Go errors can be non-comparable values or shared sentinels. Only pointer
 // errors have stable object identity. Bound traversal of custom Unwrap graphs.
-func (s *scope) first(err error) bool {
-	if s == nil {
-		return true
-	}
+func identities(err error) (objects []error, chain int) {
 	pending := []error{err}
-	var objects []error
+	linear := true
 	for budget := 64; budget > 0 && len(pending) > 0; budget-- {
 		n := len(pending) - 1
 		e := pending[n]
@@ -144,25 +141,54 @@ func (s *scope) first(err error) bool {
 				continue
 			}
 			objects = append(objects, e)
+			if linear {
+				chain++
+			}
 		}
 		switch u := e.(type) {
 		case interface{ Unwrap() error }:
 			pending = append(pending, u.Unwrap())
 		case interface{ Unwrap() []error }:
 			children := u.Unwrap()
+			if len(children) > 1 {
+				linear = false
+			}
 			pending = append(pending, children[:min(len(children), budget)]...)
 		}
 	}
+	return objects, chain
+}
+
+func (s *scope) first(err error) bool {
+	if s == nil {
+		return true
+	}
+	objects, chain := identities(err)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if reflect.ValueOf(err).Kind() == reflect.Pointer && s.seen[err] {
-		return false
+	pointer := reflect.ValueOf(err).Kind() == reflect.Pointer
+	if pointer {
+		if _, seen := s.seen[err]; seen {
+			return false
+		}
+	}
+	// Follow single wrappers back to a previously reported root. Stop at
+	// a join with multiple branches, which may introduce a new failure.
+	for _, e := range objects[:chain] {
+		if s.seen[e] {
+			return false
+		}
 	}
 	if s.seen == nil {
 		s.seen = make(map[error]bool)
 	}
 	for _, e := range objects {
-		s.seen[e] = true
+		if _, exists := s.seen[e]; !exists {
+			s.seen[e] = false
+		}
+	}
+	if pointer {
+		s.seen[err] = true
 	}
 	return true
 }

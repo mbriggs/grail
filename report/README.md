@@ -25,7 +25,7 @@ passing nil to `WithSubscriber`.
 Start a fresh scope for each independent operation. [Web requests](../web/README.md)
 and [job attempts](../job/README.md) do this automatically when configured.
 Reporting a pointer error marks that object and its unwrapped pointer causes
-as seen in the scope. Traversal is bounded to 64 visits. Value errors have
+as seen in the scope. A later wrapper around the reported error is suppressed. Joining an additional failure or wrapping a shared sentinel in two independent operations still produces separate reports. Traversal is bounded to 64 visits. Value errors have
 no stable identity and can be delivered repeatedly. Outside a scope every
 call is independent.
 

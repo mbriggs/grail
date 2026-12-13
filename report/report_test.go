@@ -150,3 +150,30 @@ end
 		t.Fatalf("Rails %q, Grail %q", out, got.String())
 	}
 }
+
+func TestPropagationOrder(t *testing.T) {
+	cause := errors.New("cause")
+	other := errors.New("other")
+	wrap := func(err error) error { return fmt.Errorf("outer: %w", err) }
+	for _, tc := range []struct {
+		name     string
+		sequence []error
+		want     int
+	}{
+		{"outward", []error{cause, wrap(cause), wrap(errors.Join(cause, nil))}, 1},
+		{"inward", []error{wrap(cause), cause}, 1},
+		{"new_branch", []error{cause, wrap(errors.Join(cause, other)), other}, 2},
+		{"shared_sentinel", []error{wrap(cause), wrap(cause)}, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			count := 0
+			ctx := Scope(WithSubscriber(t.Context(), "count", func(context.Context, Event) { count++ }))
+			for _, err := range tc.sequence {
+				Record(ctx, err)
+			}
+			if count != tc.want {
+				t.Fatalf("got %d reports, want %d", count, tc.want)
+			}
+		})
+	}
+}
