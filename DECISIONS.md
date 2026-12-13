@@ -37,21 +37,23 @@ until assignment generation and let the operation own the commit boundary.
 
 ### D3. Where should generated operations live?
 
-*Recommendation.* Try an accessor returning a named table value. Keep
-typed fields and associations on the value, and keep keyed writes off
-scoped relations. Return a detached descriptor so a caller cannot replace
-global fields. Measure copy cost and method name collisions before adoption.
+*Recommendation.* Prefer a named table accessor with typed column fields,
+association methods and a zero-size receiver for keyed operations. Keep keyed
+writes off scoped relations. This avoids mutable exported globals and copying
+the whole association graph.
 
 ```go
 users := chat.Users()
 user, err := users.Find(ctx, db, id)
-others, err := users.Where(users.ID.Ne(id)).All(ctx, db)
+others, err := users.Where(users.ID.Ne(id)).Preload(users.Avatar()).All(ctx, db)
 ```
 
 A named exported variable preserves today's query spelling but remains
 assignable. Package functions avoid column and method collisions but expand
-the namespace. Compare generated programs, autocomplete, compile costs
-and the common case of a column called Name, Update or Delete.
+the namespace. The [Campfire trial](PERSISTENCE.md#campfire-table-handles)
+cut package names from 185 to 22 but added 232 generated lines in the small
+handle variant. We still need a generator policy for operation names that
+collide with columns and associations.
 
 ### D4. What can an omitted child mean?
 

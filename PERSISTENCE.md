@@ -380,3 +380,73 @@ flow. The barrier establishes overlapping transactions, without claiming a
 specific lock wait or every possible schedule. The test checks the domain
 error and durable state. It does not prove general callback ordering or
 correct handling of arbitrary deferred constraints.
+
+### Campfire table handles
+
+At 5ce6d96, temporary Go overlays changed all eleven Campfire tables and
+the callers in the chat package. Each method variant moved the 163 generated
+package functions onto table handles. The number of exported package names
+fell from 185 to 22, including the eleven model types. This counts names
+visible at package scope. The methods still exist and need documentation.
+
+| Campfire chat variant | Generated lines | Compile seconds | Archive MB | Symbols | Compose ns | Retained finder bytes |
+|---|---:|---:|---:|---:|---:|---:|
+| Existing package functions | 1,451 | 7.32 | 230.2 | 447,415 | 161 | 0 |
+| Named global with value methods | 1,484 | 7.81 | 224.2 | 449,559 | 163 | 2,688 |
+| Accessor returning the whole descriptor | 1,506 | 7.55 | 224.2 | 449,622 | 197 | 2,688 |
+| Accessor with association methods and small operation receivers | 1,683 | 8.15 | 237.1 | 461,910 | 166 | 16 |
+
+Same host and Go version as the earlier baseline. Compile times are medians
+of three direct compiler invocations per variant with the same dependency
+archives and three processors. The first three variants ran in rotating
+order. The last ran separately. Times ranged from 7.30 to 8.63 seconds
+overall, so these runs do not establish a compile speedup. Archive sizes
+use decimal MB. Line counts use gofmt. The last prototype retained the
+original association definitions privately and added a smaller view,
+which duplicates some generated declarations.
+
+Query timing covers an open room filter ordered by name and ID, limited
+to 50, with repeated table selections. All four variants allocated 408
+bytes in 12 allocations. Timings are medians of three 250 ms runs. The
+callback measurement assigns the finder to an escaping function variable.
+[UnreadHandler](examples/campfire/chat/notices.go) passes its finder to
+Load immediately, so that number is a cost of retaining a callback, not
+a measured per-job cost.
+
+An accessor returning a value isolates replacements of individual fields.
+Copying every association on every access made Rooms 3,336 bytes and Users
+5,104 bytes. Returning associations via methods reduced those values to
+528 and 544 bytes. An embedded zero-size operations type keeps bound Find
+callbacks from retaining all those fields. This is the proposed caller.
+
+```go
+rooms := chat.Rooms()
+room, err := rooms.Find(ctx, db, id)
+open, err := rooms.Where(rooms.Kind.Eq("open")).
+    Preload(rooms.Messages()).Order(rooms.ID.Asc()).All(ctx, db)
+```
+
+The smaller variant also ran first setup, registration contention, room
+administration, messages, message transactions and unread job rollback
+against PostgreSQL, with callers in the web and test packages adapted.
+This checks application behavior. Temporary source edits do not prove
+that a generator handles arbitrary schemas. For example, the current
+[reserved names](recordgen/query.go) allow a column named Find to shadow a
+promoted method. Reserve operation names with the existing Column suffix
+rule and diagnose collisions with an actual find_column or an association
+before deciding on a generator change.
+
+The full overlays were exploratory and are not part of the build.
+The [checked-in fixture](examples/campfire/chat/handles_experiment_test.go)
+reproduces the local descriptor copy, SQL equivalence and escaping callback
+comparisons on the current generated application. Run it with
+
+```sh
+GOMAXPROCS=3 go test ./examples/campfire/chat -run TestDetachedTable \
+  -bench 'Benchmark(RoomHandles|RetainedFinder)$' -benchmem -count=3
+```
+
+Keep the production generator unchanged until the caller syntax is settled.
+The main reason to move methods is discoverability. Reducing generated
+volume will require a separate decision about which operations belong on
+which tables.
