@@ -129,6 +129,48 @@ func TestSQLiteBatchBoundaries(t *testing.T) {
 	if !slices.Equal(db.binds, []int{900, 2}) || len(owners[0].Placements) != 2 || len(owners[450].Placements) != 1 || len(owners[451].Placements) != 2 || owners[450].Placements[0].Warehouse != &owners[450] {
 		t.Fatal(db.binds, owners[0], owners[450])
 	}
+	db.binds = nil
+	scope := inv.Placements.Aisle.Ne("unknown")
+	if err := orm.Preload(ctx, db, owners, inv.Warehouses.Placements.Where(scope, scope)); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(db.binds, []int{899, 5}) || len(owners[0].Placements) != 2 || len(owners[450].Placements) != 1 || owners[450].Placements[0].Warehouse != &owners[450] {
+		t.Fatal("scoped composite preload", db.binds)
+	}
+}
+
+func TestSQLitePreloadExhausted(t *testing.T) {
+	ctx, db := catalog(t)
+	owners := []inv.Warehouse{{Region: "CA", Code: "A"}}
+	// This scope leaves only one free variable for a two-part key.
+	path := inv.Warehouses.Placements.Where(inv.Placements.Aisle.In(make([]string, 32765)...))
+	if err := orm.Preload(ctx, db, owners, path); err == nil || len(db.binds) != 0 || owners[0].Placements != nil {
+		t.Fatal("expected failure before querying or assigning", err, db.binds)
+	}
+}
+
+func TestSQLiteThroughBindBudget(t *testing.T) {
+	ctx, db := catalog(t)
+	owners := make([]inv.Product, 900)
+	for i := range owners {
+		owners[i].ID = int64(i + 10)
+	}
+	owners[897].ID = 1
+	owners[898].ID = 2
+	owners[899].ID = 1
+	path := inv.Products.WarehousesThroughPlacements.WhereThrough(inv.Placements.Aisle.Ne("4")).Where(inv.Warehouses.Code.Ne("missing"))
+	if err := orm.Preload(ctx, db, owners, path); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(db.binds, []int{900, 3}) {
+		t.Fatal(db.binds)
+	}
+	for i, code := range []string{"B", "A", "B"} {
+		rows := owners[897+i].WarehousesThroughPlacements
+		if len(rows) != 1 || rows[0].Code != code {
+			t.Fatal(i, rows)
+		}
+	}
 }
 
 func TestSQLiteThrough(t *testing.T) {

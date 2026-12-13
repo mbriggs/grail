@@ -52,11 +52,10 @@ func Many[T, D any](ctx context.Context, db D, q arel.Select[T], schema *batch.S
 			return nil, err
 		}
 		if independent {
-			budget := 8192
-			if d == arel.SQLite {
-				budget = 900
+			size, err = assoc.KeyBatchSize(query, d, len(key.Columns))
+			if err != nil {
+				return nil, err
 			}
-			size = max(1, budget/len(key.Columns))
 		}
 	}
 	rows := make([]T, count)

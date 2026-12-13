@@ -133,6 +133,11 @@ func TestFindManyBatches(t *testing.T) {
 		}
 	}
 	db.binds = nil
+	rows, err = inv.Warehouses.Where(inv.Warehouses.Region.Eq("DE")).FindMany(ctx, db, keys...)
+	if err != nil || !slices.Equal(db.binds, []int{899, 5}) || len(rows) != 451 || rows[449].Code != "2" || rows[450].Code != "1" {
+		t.Fatal("scoped composite lookup", len(rows), db.binds, err)
+	}
+	db.binds = nil
 	rows, err = inv.Warehouses.Order(inv.Warehouses.Code.Asc()).Limit(1).FindMany(ctx, db, keys...)
 	if err != nil || len(rows) != 1 || rows[0].Code != "1" || len(db.binds) != 1 {
 		t.Fatal(rows, db.binds, err)

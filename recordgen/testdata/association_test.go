@@ -102,6 +102,11 @@ func TestLoad(t *testing.T) {
 	if err := record.Preload(ctx, db, large, People.Posts); err != nil || db.n != 2 || len(large[8199].Posts) != 2 || len(large[7].Posts) != 0 {
 		t.Fatal("batch boundary", err, db.n)
 	}
+	db.n, db.binds = 0, 0
+	large[8191].ID = 1
+	if err := record.Preload(ctx, db, large[:8192], People.Posts.Where(Posts.ID.Ne(11))); err != nil || db.n != 2 || db.binds != 8194 || len(large[8191].Posts) != 1 || large[8191].Posts[0].ID != 12 || large[8191].Posts[0].Person != &large[8191] {
+		t.Fatal("scoped preload", err, db.n, db.binds)
+	}
 	profile, err := Profiles.Preload(Profiles.PersonAssociation).First(ctx, db)
 	if err != nil || profile.PersonAssociation.ID != 1 || profile.Person != nil {
 		t.Fatal("name collision", err)

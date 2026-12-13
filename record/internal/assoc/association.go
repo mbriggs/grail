@@ -66,12 +66,12 @@ func (l Loading[T, D]) Populate(ctx context.Context, db D, rows []T) error {
 
 // Target keeps driver handles, scanning and relation construction at the adapter.
 type Target[R, D, Q any] struct {
-	Schema     *batch.Schema[R]
-	Query      arel.Select[R]
-	Loading    Loading[R, D]
-	Build      func(arel.Select[R], Loading[R, D]) Q
-	Batch      func(context.Context, D, arel.Select[R], string, []string, [][]arel.Argument, func(int, R)) error
-	BindBudget int
+	Schema  *batch.Schema[R]
+	Query   arel.Select[R]
+	Loading Loading[R, D]
+	Build   func(arel.Select[R], Loading[R, D]) Q
+	Batch   func(context.Context, D, arel.Select[R], string, []string, [][]arel.Argument, func(int, R)) error
+	Dialect arel.Dialect
 }
 
 // Association describes one directed foreign-key edge. Generated accessors
@@ -242,19 +242,10 @@ func (a Association[T, R, D, Q]) load(ctx context.Context, db D, owners []*T) er
 		}
 		return nil
 	}
-	batchSize := max(1, a.target.BindBudget/len(a.columns))
 	keys, slots := a.ownerKeys(owners)
-	matches := make([][]R, len(keys)+1)
-	offset := 1
-	for batch := range slices.Chunk(keys, batchSize) {
-		err := a.target.Batch(ctx, db, a.target.Query, a.source, a.columns, batch, func(index int, row R) {
-			slot := offset + index
-			matches[slot] = append(matches[slot], row)
-		})
-		if err != nil {
-			return fmt.Errorf("%s: %w", a.name, err)
-		}
-		offset += len(batch)
+	matches, err := a.matches(ctx, db, keys)
+	if err != nil {
+		return fmt.Errorf("%s: %w", a.name, err)
 	}
 	// Build pointers only after all appends. Nested inverses must point into
 	// the final slices, including when the parent itself was preloaded.
@@ -286,6 +277,29 @@ func (a Association[T, R, D, Q]) load(ctx context.Context, db D, owners []*T) er
 		a.assign(owner, matches[slots[i]])
 	}
 	return nil
+}
+
+func (a Association[T, R, D, Q]) matches(ctx context.Context, db D, keys [][]arel.Argument) ([][]R, error) {
+	matches := make([][]R, len(keys)+1)
+	if len(keys) == 0 {
+		return matches, nil
+	}
+	size, err := KeyBatchSize(a.target.Query, a.target.Dialect, len(a.columns))
+	if err != nil {
+		return nil, err
+	}
+	offset := 1
+	for batch := range slices.Chunk(keys, size) {
+		err := a.target.Batch(ctx, db, a.target.Query, a.source, a.columns, batch, func(index int, row R) {
+			slot := offset + index
+			matches[slot] = append(matches[slot], row)
+		})
+		if err != nil {
+			return nil, err
+		}
+		offset += len(batch)
+	}
+	return matches, nil
 }
 
 // Back references have a different target relation type. Only an unfiltered
