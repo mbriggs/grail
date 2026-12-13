@@ -1,0 +1,205 @@
+package inventory
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+
+	"grail/internal/testdb"
+	"grail/model"
+	"grail/record"
+)
+
+// D2 experiment for exact-match forms. A transport supplies only the
+// requested values. The result never stores the request or its raw values.
+type formParams func(string) []string
+
+func scopedParams(form url.Values, scope string) formParams {
+	return func(name string) []string { return form[scope+"["+name+"]"] }
+}
+
+// The name can be generated. The default permissions live in application
+// code, so regenerating a schema cannot widen an existing form.
+func (Product) formScope() string { return "product" }
+func (Product) formFields() []model.Attribute[Product] {
+	return []model.Attribute[Product]{Products.Name, Products.InventoryCount}
+}
+
+type formRow[T any] interface {
+	castFormField(*rowCast[T], model.Attribute[T], []string)
+	formScope() string
+}
+
+func bind[T interface {
+	formRow[T]
+	formFields() []model.Attribute[T]
+}](row T, form url.Values) rowCast[T] {
+	return bindOnly(row, form, row.formFields()...)
+}
+
+// An empty explicit policy must stay empty, even on a row with defaults.
+func bindOnly[T formRow[T]](row T, form url.Values, fields ...model.Attribute[T]) rowCast[T] {
+	return cast(row, scopedParams(form, row.formScope()), fields...)
+}
+
+type rowCast[T any] struct {
+	original T
+	insert   []record.Assignment[T]
+	update   record.Changes[T]
+	issues   model.Errors[T]
+}
+
+func cast[T interface {
+	castFormField(*rowCast[T], model.Attribute[T], []string)
+}](old T, params formParams, fields ...model.Attribute[T]) rowCast[T] {
+	cs := rowCast[T]{original: old}
+	seen := make(map[string]bool, len(fields))
+	for _, field := range fields {
+		name := field.FieldName(nil)
+		if seen[name] {
+			cs.issues.AddCode(field, "duplicate", "Field permitted twice.")
+			continue
+		}
+		seen[name] = true
+		old.castFormField(&cs, field, params(name))
+	}
+	return cs
+}
+
+type formColumn[T, V any] interface {
+	model.TypedField[T, V]
+	record.Writable[T, V]
+}
+
+func castValue[T, V any](cs *rowCast[T], col formColumn[T, V], before V, input supplied[V]) {
+	value := checkField(&cs.issues, col, before, input)
+	if value.state != present {
+		return
+	}
+	cs.insert = append(cs.insert, col.Set(value.value))
+	record.Set(&cs.update, col, before, value.value)
+}
+
+func parseName(s string) (string, error) { return s, nil }
+func parseStock(s string) (int32, error) {
+	n, err := strconv.ParseInt(strings.TrimSpace(s), 10, 32)
+	return int32(n), err
+}
+
+// Stand-in for the generated part. Exact column matching rejects forged
+// field types with the same SQL name and fields without an input codec.
+func (p Product) castFormField(cs *rowCast[Product], field model.Attribute[Product], raw []string) {
+	switch field {
+	case Products.Name:
+		castValue(cs, Products.Name, p.Name, formField(raw, parseName))
+	case Products.InventoryCount:
+		castValue(cs, Products.InventoryCount, p.InventoryCount, formField(raw, parseStock))
+	default:
+		cs.issues.AddCode(field, "unsupported", "Field cannot be submitted.")
+	}
+}
+
+func insertCast(ctx context.Context, db record.DB, cs rowCast[Product]) (Product, error) {
+	if err := cs.issues.Err(); err != nil {
+		return Product{}, err
+	}
+	return CreateProduct(ctx, db, cs.insert...)
+}
+
+func updateCast(ctx context.Context, db record.DB, cs rowCast[Product]) (Product, error) {
+	if err := cs.issues.Err(); err != nil {
+		return Product{}, err
+	}
+	return UpdateProduct(ctx, db, cs.original.ID, cs.original.LockVersion, cs.update.Assignments()...)
+}
+
+func TestMatchingForm(t *testing.T) {
+	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
+	if _, err := db.Exec(ctx, "ALTER TABLE products ALTER COLUMN inventory_count SET DEFAULT 7"); err != nil {
+		t.Fatal(err)
+	}
+	p := Products
+	form := url.Values{"product[name]": {"Tea"}, "product[id]": {"999"}, "product[lock_version]": {"999"}}
+	cs := bind(Product{}, form)
+	tea, err := insertCast(ctx, db, cs)
+	if err != nil || tea.ID == 999 || tea.Name != "Tea" || tea.InventoryCount != 7 || tea.LockVersion != 0 {
+		t.Fatal(tea, err)
+	}
+	form.Set("product[inventory_count]", "0")
+	form.Set("product[name]", "Coffee")
+	coffee, err := insertCast(ctx, db, bind(Product{}, form))
+	if err != nil || coffee.InventoryCount != 0 || coffee.ID == tea.ID {
+		t.Fatal(coffee, err)
+	}
+	edit := bindOnly(tea, form, p.InventoryCount)
+	form.Set("product[inventory_count]", "9")
+	saved, err := updateCast(ctx, db, edit)
+	if err != nil || saved.ID != tea.ID || saved.Name != "Tea" || saved.InventoryCount != 0 || saved.LockVersion != 1 || tea.InventoryCount != 7 {
+		t.Fatal(saved, err)
+	}
+	if _, err := updateCast(ctx, db, edit); !errors.Is(err, record.ErrStale) {
+		t.Fatal(err)
+	}
+	unchanged, err := updateCast(ctx, db, bindOnly(saved, url.Values{"product[inventory_count]": {"0"}}, p.InventoryCount))
+	if err != nil || unchanged.LockVersion != 1 {
+		t.Fatal(unchanged, err)
+	}
+}
+
+func TestFormScopeAndPermissions(t *testing.T) {
+	old := Product{ID: 7, Name: "Tea", InventoryCount: 2}
+	form := url.Values{"product[name]": {"Coffee"}, "restock[inventory_count]": {"8"}, "inventory_count": {"999"}, "product[lock_version]": {"1"}}
+	normal := bind(old, form)
+	if normal.issues.Len() != 0 || !normal.update.Changed(Products.Name) || normal.update.Changed(Products.InventoryCount) || len(normal.insert) != 1 {
+		t.Fatal(normal)
+	}
+	var permitted []model.Attribute[Product]
+	if empty := bindOnly(old, form, permitted...); empty.update.Any() || len(empty.insert) != 0 {
+		t.Fatal("empty policy widened")
+	}
+	restock := cast(old, scopedParams(form, "restock"), Products.InventoryCount)
+	delta := record.ChangeFor(restock.update.Diff(), Products.InventoryCount)
+	if delta.After != 8 || delta.Before != 2 || restock.update.Changed(Products.Name) {
+		t.Fatal(restock)
+	}
+}
+
+func TestMatchingFormRejectsInvalidWrites(t *testing.T) {
+	p := Products
+	params := scopedParams(url.Values{"product[name]": {"Tea"}, "product[inventory_count]": {"bad"}}, "product")
+	for _, cs := range []rowCast[Product]{
+		cast(Product{}, params, p.Name, p.InventoryCount),
+		cast(Product{}, params, p.Name, p.Name),
+		cast(Product{}, params, p.LockVersion),
+		cast(Product{}, params, model.Field[Product, int32]("name")),
+		bindOnly(Product{}, url.Values{"product[name]": {"A", "B"}}, p.Name),
+	} {
+		for _, write := range []func(context.Context, record.DB, rowCast[Product]) (Product, error){insertCast, updateCast} {
+			var issues model.Errors[Product]
+			if _, err := write(t.Context(), nil, cs); !errors.As(err, &issues) || issues.Len() != 1 {
+				t.Fatalf("expected validation failure, got %v", err)
+			}
+		}
+	}
+}
+
+func BenchmarkMatchingForm(b *testing.B) {
+	old := Product{ID: 7, Name: "Tea", InventoryCount: 2}
+	form := url.Values{"product[name]": {"Coffee"}, "product[inventory_count]": {"0"}}
+	b.Run("columns", func(b *testing.B) {
+		for b.Loop() {
+			cs := bind(old, form)
+			_ = cs.update.Assignments()
+		}
+	})
+	b.Run("operation", func(b *testing.B) {
+		for b.Loop() {
+			e := editProduct(old, formPatch(form))
+			_ = e.changes(old).Assignments()
+		}
+	})
+}

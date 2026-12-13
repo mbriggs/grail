@@ -10,8 +10,9 @@ D1. Grouped updates and deletes can use the existing relation methods when a fil
 
 ### D2. What does an operation return?
 
-*Recommendation.* Start with a typed operation input and an application-owned
-checked result. Share field decoding and ordered issues. Reuse record.Changes
+*Recommendation.* Allow an exact-match form to use a row changeset directly.
+For operations spanning several records, use a typed input and an
+application-owned checked result. Share field decoding and ordered issues. Reuse record.Changes
 for updates and Diff for observations. Allow prepared values spanning multiple
 tables. The persistence method must refuse invalid input even when called
 without rendering a form.
@@ -20,6 +21,21 @@ without rendering a form.
 edit := inventory.EditProduct(current, input)
 saved, err := edit.Save(ctx, db)
 ```
+
+For a matching form, infer the parameter root from generated model metadata.
+Declare permitted fields once in application code, potentially written by the
+scaffold. An explicit selection must never fall back to defaults when empty.
+
+```go
+cs := web.Bind(product, r.PostForm)
+cs = web.BindOnly(product, r.PostForm, products.InventoryCount)
+cs = change.Cast(product, web.Params(r, "restock"), products.InventoryCount)
+```
+
+These are alternatives. [The private trial](PERSISTENCE.md#matching-forms)
+uses an application-defined method for the default. A named form definition
+would keep permissions off the model and allow several defaults per model.
+Inferring all writable columns would silently expand access on regeneration.
 
 A uniform row changeset makes table calls more predictable but requires
 typed original-value readers, an insert policy for defaults, and another

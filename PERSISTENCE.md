@@ -432,6 +432,40 @@ This supports sharing field preparation. The experiment leaves nullable
 assignment and cross-field checks with the operation. It provides no evidence
 that generating extra row accessors would pay for itself.
 
+### Matching forms
+
+[The private Stockroom trial](examples/store/inventory/matching_form_test.go)
+accepts `bind(product, form)` with existing generated column types. Two
+handwritten methods simulate generation of the model parameter key and a
+switch mapping each recognized column to a typed reader and parser. A third
+method declares the default permitted fields in application code. It can be
+scaffolded once. Schema regeneration must leave that policy alone.
+[Rails naming](../rails/activemodel/lib/active_model/naming.rb) likewise
+derives a parameter key. [Strong parameters](../rails/actionpack/lib/action_controller/metal/strong_parameters.rb)
+and [Ecto cast](../ecto/lib/ecto/changeset.ex) keep external write authority
+explicit.
+
+The test uses parsed POST values only. An explicit scope can read
+`restock[inventory_count]` without falling back to unscoped or product fields.
+An empty explicit permission slice selects nothing. PostgreSQL inserts
+distinguish omitted stock from zero even when the Go model starts at zero.
+Updates carry the original version, skip equal values and reject stale writes.
+The low-level update in this experiment does not enqueue restock jobs.
+Stockroom still needs its domain operation for that behavior.
+
+A temporary compiler overlay rejected a subscriber column on a product and
+a string decoder for integer stock. A same-row field with a forged value type
+can still enter the heterogeneous list. The generated switch rejects it at
+runtime. These package-private methods would need a different visibility
+contract across packages. No generator or public API has changed.
+
+On Apple M5 Pro, `BenchmarkMatchingForm` used 800 bytes and 17 allocations
+for default binding versus 472 bytes and 14 allocations for the private
+operation in three 200 ms runs. Both parse two submitted fields and produce
+update assignments. The row trial also builds insert assignments and the
+operation runs domain validation. These workloads differ. Measure a version
+that defers assignment generation before adopting the representation.
+
 ### Defaults and explicit null
 
 The [second private experiment](examples/store/inventory/defaults_experiment_test.go)
