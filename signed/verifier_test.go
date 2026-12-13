@@ -2,6 +2,8 @@ package signed
 
 import (
 	"bytes"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -100,4 +102,32 @@ func TestReservedMetadata(t *testing.T) {
 	if _, err := empty.Sign("x", time.Time{}); err != ErrKey {
 		t.Fatal(err)
 	}
+}
+
+// Sign arbitrary JSON inside the harness so mutations reach metadata checks.
+// Leading JSON whitespace cannot remove a purpose or revive expired data.
+func FuzzAuthenticatedEnvelope(f *testing.F) {
+	f.Add(`{"_rails":{"data":"private","pur":"invite"}}`)
+	f.Add(`{"_rails":{"data":"expired","exp":"2000-01-01T00:00:00Z"}}`)
+	f.Add(`{"value":1}`)
+	v, err := New[json.RawMessage]("", bytes.Repeat([]byte{1}, 32))
+	if err != nil {
+		f.Fatal(err)
+	}
+	now := time.Unix(1700000000, 0)
+	verify := func(raw string) (json.RawMessage, bool) {
+		body := base64.StdEncoding.EncodeToString([]byte(raw))
+		data, _, err := v.verify(body+"--"+v.keys[0].digest(body), now)
+		return data, err == nil
+	}
+	f.Fuzz(func(t *testing.T, raw string) {
+		if len(raw) > 64<<10 {
+			return
+		}
+		a, ok := verify(raw)
+		b, also := verify(" \r\n\t" + raw)
+		if ok != also || !bytes.Equal(a, b) {
+			t.Fatalf("whitespace changed authenticated result: %v vs %v", ok, also)
+		}
+	})
 }

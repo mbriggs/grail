@@ -143,6 +143,7 @@ func marshal(value any, purpose string, expiresAt time.Time, legacy bool) ([]byt
 }
 
 func reserved(data []byte) (json.RawMessage, bool) {
+	data = bytes.TrimLeft(data, " \r\n\t")
 	if len(data) == 0 || data[0] != '{' {
 		return nil, false
 	}
