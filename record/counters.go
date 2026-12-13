@@ -86,7 +86,11 @@ func (s StoreFor[T, D]) UpdateCounters(ctx context.Context, db D, keys []any, up
 	if err != nil {
 		return zero, err
 	}
-	return s.scan(ctx, db, arel.Update[T](s.schema, s.table).Set(fields...).Where(where...).Returning())
+	row, err := s.scan(ctx, db, arel.Update[T](s.schema, s.table).Set(fields...).Where(where...).Returning())
+	if err == nil {
+		err = s.advanceTouch(db, keys)
+	}
+	return row, err
 }
 
 // UpdateCountersWhere applies one statement to a filtered table. Use a

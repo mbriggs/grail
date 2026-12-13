@@ -97,21 +97,22 @@ func (s StoreFor[T, D]) TouchLater(ctx context.Context, db D, keys []any, option
 	return txhooks.Set(scope, key, &deferredTouch[T, D]{s, keys, opts})
 }
 
-// A successful keyed update already tested the expected version and issued
-// lock_version + 1. The queued touch must test that new version at commit.
+// A keyed update supplies its checked version. Atomic counters supply just
+// the primary key. Increment the pending expectation by the same delta as
+// the database so an already stale touch stays stale at commit.
 // Replace the entry in this scope so rollback restores the prior expectation.
 func (s StoreFor[T, D]) advanceTouch(db D, keys []any) error {
 	if !s.versioned {
 		return nil
 	}
 	scope, key, p := s.pendingTouch(db, keys)
-	if p == nil || !reflect.DeepEqual(keys, p.keys) {
+	if p == nil || (len(keys) > len(s.keys) && !reflect.DeepEqual(keys, p.keys)) {
 		return nil
 	}
 	next := *p
 	next.keys = slices.Clone(p.keys)
-	i := len(keys) - 1
-	switch v := keys[i].(type) {
+	i := len(s.keys)
+	switch v := p.keys[i].(type) {
 	case int:
 		next.keys[i] = v + 1
 	case int32:
