@@ -405,16 +405,19 @@ func nextInstant(schedule cron.Schedule, rules *monthRules, after time.Time) tim
 			// boundary even on the last day of a leap year.
 			end = time.Date(start.Year()+1, 1, 1, 0, 0, 0, 0, time.UTC)
 		}
+		if end.IsZero() || end.After(horizon) {
+			end = horizon
+		}
 		offset := time.Duration(seconds) * time.Second
 		cursor := start.Add(offset - time.Second)
 		candidate := rules.nextWall(wall, cursor)
 		if candidate.IsZero() {
 			// The cron parser stops its search after five years.
 			resume := start.AddDate(5, 0, 0)
-			if end.IsZero() || resume.Before(end) {
+			if resume.Before(end) {
 				end = resume
 			}
-		} else if utc := candidate.Add(-offset); end.IsZero() || utc.Before(end) {
+		} else if utc := candidate.Add(-offset); utc.Before(end) {
 			return utc
 		}
 		start = end.UTC()
@@ -425,42 +428,87 @@ func nextInstant(schedule cron.Schedule, rules *monthRules, after time.Time) tim
 // Fugit counts days from the end of a month and weekdays from either end.
 type monthRules struct {
 	offsets  []int
-	weekdays []monthDay
+	weekdays []weekdayRule
 	both     bool
 }
 
-type monthDay struct {
-	weekday int
-	ordinal int
-}
-
-func (d monthDay) date(last time.Time) int {
-	if d.ordinal < 0 {
-		return last.Day() - (int(last.Weekday())-d.weekday+7)%7 + 7*(d.ordinal+1)
-	}
-	first := last.AddDate(0, 0, 1-last.Day())
-	return 1 + (d.weekday-int(first.Weekday())+7)%7 + 7*(d.ordinal-1)
+type weekdayRule struct {
+	weekday       time.Weekday
+	ordinal       int
+	period, phase int64
 }
 
 func lastDay(s string) bool { return strings.EqualFold(s, "L") || strings.EqualFold(s, "last") }
 
-func nthWeekday(s string) (monthDay, error) {
-	name, order, _ := strings.Cut(s, "#")
-	day := -1
-	if len(name) == 1 && name[0] >= '0' && name[0] <= '7' {
-		day = int(name[0]-'0') % 7
-	} else if len(name) == 3 {
-		day = weekdayNumber(strings.ToLower(name))
+var qualifiedWeekday = regexp.MustCompile(`(?i)^([a-z]{3}|[0-7])(?:#(-?[1-5]|l|last)|%([0-9]+)(?:[+]([0-9]+))?)$`)
+
+func parseWeekdayRule(s string) (weekdayRule, error) {
+	parts := qualifiedWeekday.FindStringSubmatch(s)
+	if parts == nil {
+		return weekdayRule{}, fmt.Errorf("invalid weekday rule %q", s)
 	}
-	if lastDay(order) {
-		order = "-1"
+	day := weekdayNumber(strings.ToLower(parts[1]))
+	if len(parts[1]) == 1 {
+		day = int(parts[1][0]-'0') % 7
 	}
-	digits := strings.TrimPrefix(order, "-")
-	if day < 0 || len(digits) != 1 || digits[0] < '1' || digits[0] > '5' {
-		return monthDay{}, fmt.Errorf("invalid monthly weekday %q", s)
+	if day < 0 {
+		return weekdayRule{}, fmt.Errorf("invalid weekday %q", parts[1])
 	}
-	n, _ := strconv.Atoi(order)
-	return monthDay{day, n}, nil
+	r := weekdayRule{weekday: time.Weekday(day)}
+	if parts[2] != "" {
+		if lastDay(parts[2]) {
+			r.ordinal = -1
+		} else {
+			r.ordinal, _ = strconv.Atoi(parts[2])
+		}
+		return r, nil
+	}
+	period, err := strconv.ParseInt(parts[3], 10, 64)
+	if err != nil || period == 0 {
+		return weekdayRule{}, fmt.Errorf("invalid week interval %q", s)
+	}
+	r.period = period
+	if parts[4] != "" {
+		phase, err := strconv.ParseInt(parts[4], 10, 64)
+		if err != nil {
+			return weekdayRule{}, fmt.Errorf("invalid week offset %q", s)
+		}
+		r.phase = phase % period
+	}
+	return r, nil
+}
+
+// EtOrbi 1.4 counts local weeks from Monday 2018-12-31. last is a
+// synthetic UTC midnight. Subtracting the weekday first makes the
+// division exact even for Sundays before week zero.
+func (r weekdayRule) mask(last time.Time) uint64 {
+	day := last.Day() - int((last.Weekday()-r.weekday+7)%7)
+	if r.ordinal != 0 {
+		if r.ordinal < 0 {
+			day += 7 * (r.ordinal + 1)
+		} else {
+			day = (day-1)%7 + 1 + 7*(r.ordinal-1)
+		}
+		if day < 1 || day > last.Day() {
+			return 0
+		}
+		return 1 << day
+	}
+	anchor := time.Date(2018, 12, 31, 0, 0, 0, 0, time.UTC)
+	days := (last.Unix()-anchor.Unix())/86400 - int64(last.Day()-day)
+	week := (days - int64((r.weekday+6)%7)) / 7
+	var mask uint64
+	for ; day > 0; day -= 7 {
+		phase := week % r.period
+		if phase < 0 {
+			phase += r.period
+		}
+		if phase == r.phase {
+			mask |= 1 << day
+		}
+		week--
+	}
+	return mask
 }
 
 // A trailing & on either day field requests Fugit's intersection.
@@ -477,8 +525,8 @@ func (m *monthRules) dayField(field string, weekday bool) (string, error) {
 			return "", errors.New("empty day specifier")
 		case part == "*" || part == "?":
 			continue
-		case weekday && strings.Contains(part, "#"):
-			wd, err := nthWeekday(part)
+		case weekday && strings.ContainsAny(part, "#%"):
+			wd, err := parseWeekdayRule(part)
 			if err != nil {
 				return "", err
 			}
@@ -571,9 +619,7 @@ func (m *monthRules) mask(dates, dow uint64, last time.Time) uint64 {
 		}
 	}
 	for _, rule := range m.weekdays {
-		if d := rule.date(last); d > 0 && d <= size {
-			weekdays |= 1 << d
-		}
+		weekdays |= rule.mask(last)
 	}
 	dates &= (1 << (size + 1)) - 1
 	if m.both {

@@ -77,7 +77,7 @@ func TestDailyProductReport(t *testing.T) {
 }
 
 // A second scheduler only has the Toronto schedule stored by the first.
-func TestMonthEndInventory(t *testing.T) {
+func TestRecurringInventory(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		spec string
@@ -85,6 +85,7 @@ func TestMonthEndInventory(t *testing.T) {
 	}{
 		{"every month on the last at 9pm", []string{"2024-02-01T02:00:00Z", "2024-03-01T02:00:00Z", "2024-04-01T01:00:00Z", "2024-05-01T01:00:00Z"}},
 		{"0 17 1-7 * MON&", []string{"2024-01-01T22:00:00Z", "2024-02-05T22:00:00Z", "2024-03-04T22:00:00Z", "2024-04-01T21:00:00Z"}},
+		{"0 9 * * MON%2", []string{"2024-03-04T14:00:00Z", "2024-03-18T13:00:00Z", "2024-04-01T13:00:00Z", "2024-04-15T13:00:00Z"}},
 		{"0 17 * * FRI#L", []string{"2024-01-26T22:00:00Z", "2024-02-23T22:00:00Z", "2024-03-29T21:00:00Z", "2024-04-26T21:00:00Z"}},
 	} {
 		t.Run(tc.spec, func(t *testing.T) {

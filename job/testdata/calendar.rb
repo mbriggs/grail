@@ -3,6 +3,7 @@ require "fugit"
 require "json"
 
 ENV["TZ"] = "UTC"
+raise "expected EtOrbi 1.4 week anchor" unless EtOrbi.rweek_ref == "2018-12-31"
 cases = [
  "every Thursday at 1 AM", "every month", "every second", "every minute",
  "every day at 00:40", "every day at 00:40 and 15:40", "every hour at minute 12",
@@ -31,7 +32,10 @@ cases = [
  "0 0 */2 * 1-5&", "59 6 1-7& * 2", "59 6 1-7& * 2&",
  "0 9 1-7 * MON& Europe/Berlin", "0 9 L * MON-FRI&", "0 9 15 * MON#3&",
  "0 9 29 2 MON&", "0 9 1-7& * WED#1,FRI#-1", "0 9 1,15& * MON,WED",
- "0 9 * * MON&", "0 9 * * *&"
+ "0 9 * * MON&", "0 9 * * *&",
+ "0 9 * * MON%2 America/Toronto", "0 9 * * 1%2+3", "0 9 * * SUN%2 Pacific/Auckland",
+ "0 9 * * SUN%2,TUE%3+2", "0 9 * * WED%3+1,FRI#L", "0 9 1-15 * TUE%2&",
+ "0 9 * * 7%4+1", "15 0 9 * * 5%2+1", "0 9 * * MON%2+0 Asia/Tokyo"
 ]
 times = %w[2026-03-07T14:00:00Z 2026-03-08T06:30:00Z 2026-11-01T05:30:00Z 2026-12-31T23:59:59Z]
 puts JSON.pretty_generate(cases.map do |spec|

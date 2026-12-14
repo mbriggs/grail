@@ -21,7 +21,7 @@ func TestRecurringFugit(t *testing.T) {
 		Runs map[string]time.Time
 	}
 	check(t, json.Unmarshal(data, &cases))
-	if len(cases) < 70 {
+	if len(cases) < 79 {
 		t.Fatal("missing schedule fixtures")
 	}
 	for _, tc := range cases {
@@ -56,7 +56,8 @@ func TestRecurringInvalidPhrases(t *testing.T) {
 		"every month on the 31st and 32nd", "every 0 months on day 3",
 		"0 9 -32 * *", "0 9 -0 * *", "0 9 L, * *", "0 9 ,L * *", "0 9 -31 2 *", "0 9 L/2 * *", "0 9 L bad *", "every last day of the month",
 		"0 9 * * MON#0", "0 9 * * MON#6", "0 9 * * MON#-6", "0 9 * * 8#1", "0 9 * * MON#", "0 9 * * #1", "0 9 * * MON#1,", "0 9 * * MON##1", "0 9 * * MON-FRI#2", "0 9 * * MON#1,bad", "every first Monday of the month",
-		"0 9 & * MON", "0 9 1 * &", "0 9 1 * MON&&", "0 9 1&,15 * MON", "0 9 1 * MON#2&", "0 9 1 * MON&-FRI", "0 9 1 *& MON"} {
+		"0 9 & * MON", "0 9 1 * &", "0 9 1 * MON&&", "0 9 1&,15 * MON", "0 9 1 * MON#2&", "0 9 1 * MON&-FRI", "0 9 1 *& MON",
+		"0 9 * * MON%0", "0 9 * * MON%2+", "0 9 * * MON%2-1", "0 9 * * MON%2#1", "0 9 * * XYZ%1", "0 9 * * 8%1", "0 9 * * 2%9223372036854775808", "0 9 * * 2%3+9223372036854775808", "0 9 1%2 * MON"} {
 		_, err := Recurring("x", spec, Queue[int]("a"), 0, Options{})
 		if err == nil {
 			t.Errorf("accepted %q", spec)
@@ -221,7 +222,7 @@ func TestRecurringRepeatedHour(t *testing.T) {
 }
 
 func FuzzRecurring(f *testing.F) {
-	for _, s := range []string{"", "CRON_TZ=", "TZ=UTC", "every week on Tuesday", "every Fri through Mon", "every 29th of the month", "every month on the last", "0 0 1,L * SUN", "0 9 * * MON#1,FRI#L", "0 9 L * MON-FRI&", "0 9 15 * MON#3&", "every month on days 1, 15 and 31", "every Mon, Wed, or Sat", "every day at 5:00 and 6:00", "every 3 minutes", "* * * * *", "0 3 * * * Australia/Lord_Howe", "@every 1s"} {
+	for _, s := range []string{"", "CRON_TZ=", "TZ=UTC", "every week on Tuesday", "every Fri through Mon", "every 29th of the month", "every month on the last", "0 0 1,L * SUN", "0 9 * * MON#1,FRI#L", "0 9 L * MON-FRI&", "0 9 15 * MON#3&", "0 9 * * SUN%2,TUE%3+2", "every month on days 1, 15 and 31", "every Mon, Wed, or Sat", "every day at 5:00 and 6:00", "every 3 minutes", "* * * * *", "0 3 * * * Australia/Lord_Howe", "@every 1s"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
@@ -397,5 +398,47 @@ func TestRecurringDayIntersection(t *testing.T) {
 				after = got
 			}
 		}
+	}
+}
+
+// Construct expected occurrences by stepping whole calendar weeks in
+// the local zone. This never divides an elapsed interval to count weeks.
+func TestRecurringWeekCycles(t *testing.T) {
+	t.Parallel()
+	for _, zone := range []string{"America/Toronto", "Pacific/Auckland"} {
+		loc, err := time.LoadLocation(zone)
+		check(t, err)
+		monday := time.Date(2018, 12, 31, 9, 0, 0, 0, loc)
+		for day := range 7 {
+			for period := 1; period <= 5; period++ {
+				for phase := range period {
+					first := monday.AddDate(0, 0, day+7*(phase-12*period))
+					spec := "0 9 * * " + first.Weekday().String()[:3] + "%" + strconv.Itoa(period) + "+" + strconv.Itoa(phase) + " " + zone
+					task, err := Recurring("review", spec, Queue[int]("reviews"), 1, Options{})
+					check(t, err)
+					after := first
+					for range 25 {
+						want := after.AddDate(0, 0, 7*period)
+						got, err := task.Next(after)
+						if err != nil || !got.Equal(want) {
+							t.Fatalf("%s after %v got %v (%v), want %v", spec, after, got, err, want)
+						}
+						after = want
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestRecurringWeekHorizon(t *testing.T) {
+	anchor := time.Date(2018, 12, 31, 9, 0, 0, 0, time.UTC)
+	// Four Gregorian centuries contain exactly 20,871 weeks.
+	got, err := nextRun("0 9 * * MON%20871", anchor)
+	if err != nil || !got.Equal(anchor.AddDate(400, 0, 0)) {
+		t.Fatal(got, err)
+	}
+	if _, err := nextRun("0 9 * * MON%21000", anchor); err == nil {
+		t.Fatal("accepted a date beyond the search horizon")
 	}
 }
