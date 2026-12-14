@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // Postgres accepts a pgx connection, transaction or pool. A broadcast
@@ -56,14 +57,28 @@ func (p Postgres) Read(ctx context.Context, topic string, after int64, limit int
 
 // Trim removes a bounded batch while preserving topic positions.
 func (p Postgres) Trim(ctx context.Context, before time.Time, limit int) (int64, error) {
+	cutoff := trimCutoff(before, time.Microsecond)
+	return p.trim(ctx, &cutoff, 0, limit)
+}
+
+// TrimOlderThan measures retention using the database clock.
+func (p Postgres) TrimOlderThan(ctx context.Context, age time.Duration, limit int) (int64, error) {
+	if age <= 0 {
+		return 0, errors.New("cable: expected positive retention")
+	}
+	return p.trim(ctx, nil, age, limit)
+}
+
+func (p Postgres) trim(ctx context.Context, before *time.Time, age time.Duration, limit int) (int64, error) {
 	if limit < 1 {
 		return 0, errors.New("cable: invalid trim batch")
 	}
 	tag, err := p.DB.Exec(ctx, `WITH victims AS (
- SELECT topic,position FROM grail_cable.messages WHERE created_at<$1
+ SELECT topic,position FROM grail_cable.messages
+ WHERE created_at < coalesce($1::timestamptz,statement_timestamp()-$3::interval)
  ORDER BY created_at LIMIT $2 FOR UPDATE SKIP LOCKED)
  DELETE FROM grail_cable.messages m USING victims v
- WHERE m.topic=v.topic AND m.position=v.position`, before, limit)
+ WHERE m.topic=v.topic AND m.position=v.position`, before, limit, pgtype.Interval{Microseconds: age.Microseconds(), Valid: true})
 	return tag.RowsAffected(), err
 }
 

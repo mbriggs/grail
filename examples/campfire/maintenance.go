@@ -45,7 +45,7 @@ func trimHandler() job.Handler {
 		if err != nil {
 			return err
 		}
-		removed, err := (cable.Postgres{DB: tx}).Trim(ctx, time.Now().Add(-24*time.Hour), 500)
+		removed, err := (cable.Postgres{DB: tx}).TrimOlderThan(ctx, 24*time.Hour, 500)
 		if err == nil && (removed == 500 || expired.RowsAffected() == 500) {
 			return trimCable.EnqueueWith(ctx, tx, struct{}{}, job.Options{Priority: 10})
 		}

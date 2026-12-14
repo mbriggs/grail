@@ -120,7 +120,11 @@ Payloads are copied on delivery. A slow consumer holds at most its current batch
 
 Broadcast and BroadcastBatch run on the supplied connection or transaction. For asynchronous publication, NewWriter accepts a pool-backed store and WriterOptions. Enqueue copies the payload into memory and can return ErrFull or ErrStopped. With an EncryptedLog, Enqueue rejects oversized payloads with ErrTooLarge before batching. Process failure can lose a queued message. Defaults are 256 queued messages, four per batch, a one-millisecond collection window and ten-second database timeouts. Close drains accepted messages. OnError receives asynchronous failures and Close returns the first one. The writer does not retry failed batches.
 
-Trim deletes a bounded batch older than a supplied time. PostgreSQL skips locked rows. WriterOptions.Retention enables background trimming proportional to successful writes with a default trim batch of 100. It is disabled by default. For low-volume topics or strict retention schedules, call Trim periodically as well. Topic heads remain after the payloads are gone. ErrGap reports unavailable positions, including a cursor ahead of the current head. To recover, subscribe first and reload authoritative state, accounting for messages overlapping that reload.
+Use `log.Trim(ctx, before, limit)` for an exclusive cutoff, including times between two stored timestamps. For elapsed retention, use `log.TrimOlderThan(ctx, 24*time.Hour, 500)`. Both native stores and their encrypted wrappers measure a positive age on the database clock within the delete statement. PostgreSQL skips locked rows. [Campfire](../examples/campfire/maintenance.go) uses the same clock for scheduling and deleting.
+
+`WriterOptions.Retention` enables background trimming proportional to successful writes with a default trim batch of 100. It is disabled by default. The writer uses `TrimOlderThan` when available. A custom store implementing only `BatchStore` receives a cutoff based on the writer's clock. For low-volume topics or strict retention schedules, call the trim method periodically as well.
+
+Topic heads remain after the payloads are gone. ErrGap reports unavailable positions, including a cursor ahead of the current head. To recover, subscribe first and reload authoritative state, accounting for messages overlapping that reload.
 
 ## Reference coverage
 

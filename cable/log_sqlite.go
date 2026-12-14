@@ -63,11 +63,26 @@ func (p SQLite) Read(ctx context.Context, topic string, after int64, limit int) 
 }
 
 func (p SQLite) Trim(ctx context.Context, before time.Time, limit int) (int64, error) {
+	cutoff := float64(trimCutoff(before, time.Millisecond).UnixMilli()) / 1000
+	return p.trim(ctx, &cutoff, 0, limit)
+}
+
+// TrimOlderThan measures retention using the database clock.
+func (p SQLite) TrimOlderThan(ctx context.Context, age time.Duration, limit int) (int64, error) {
+	if age <= 0 {
+		return 0, errors.New("cable: expected positive retention")
+	}
+	return p.trim(ctx, nil, age, limit)
+}
+
+func (p SQLite) trim(ctx context.Context, before *float64, age time.Duration, limit int) (int64, error) {
 	if limit < 1 {
 		return 0, errors.New("cable: invalid trim batch")
 	}
 	result, err := p.DB.ExecContext(ctx, `DELETE FROM grail_cable_messages WHERE (topic,position) IN (
- SELECT topic,position FROM grail_cable_messages WHERE created_at<? ORDER BY created_at LIMIT ?)`, float64(before.UnixMilli())/1000, limit)
+ SELECT topic,position FROM grail_cable_messages
+ WHERE created_at < coalesce(?,(round(unixepoch('subsec')*1000)-?)/1000.0)
+ ORDER BY created_at LIMIT ?)`, before, age.Milliseconds(), limit)
 	if err != nil {
 		return 0, err
 	}

@@ -120,6 +120,18 @@ func (w *Writer) report(err error) {
 	}
 }
 
+func (w *Writer) trim(ctx context.Context) error {
+	age, limit := w.options.Retention, w.options.TrimBatch
+	if store, ok := w.store.(interface {
+		TrimOlderThan(context.Context, time.Duration, int) (int64, error)
+	}); ok {
+		_, err := store.TrimOlderThan(ctx, age, limit)
+		return err
+	}
+	_, err := w.store.Trim(ctx, time.Now().Add(-age), limit)
+	return err
+}
+
 func (w *Writer) run() {
 	defer close(w.done)
 	var trims chan struct{}
@@ -130,7 +142,7 @@ func (w *Writer) run() {
 			defer close(done)
 			for range trims {
 				ctx, cancel := context.WithTimeout(context.Background(), w.options.Timeout)
-				_, err := w.store.Trim(ctx, time.Now().Add(-w.options.Retention), w.options.TrimBatch)
+				err := w.trim(ctx)
 				cancel()
 				if err != nil {
 					w.report(err)

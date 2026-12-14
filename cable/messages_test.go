@@ -465,3 +465,100 @@ func BenchmarkSQLiteBroadcastBatch(b *testing.B) {
 		})
 	}
 }
+
+// The cutoff is exclusive even when Go can express a finer timestamp
+// than the store. A single nanosecond past a stored instant includes it.
+func trimBoundary(t *testing.T, log logStore, at time.Time) {
+	t.Helper()
+	ctx := t.Context()
+	for _, delta := range []time.Duration{-1, 0, 1} {
+		n, err := log.Trim(ctx, at.Add(delta), 1)
+		check(t, err)
+		if (n == 1) != (delta > 0) {
+			t.Fatalf("cutoff %v relative to %v deleted %d", delta, at, n)
+		}
+	}
+}
+
+func TestPostgresTrimBoundary(t *testing.T) {
+	t.Parallel()
+	db := testdb.Postgres(t, cable.Migrations())
+	ctx := t.Context()
+	log := cable.Postgres{DB: db}
+	_, err := log.Broadcast(ctx, "expiry", nil)
+	check(t, err)
+	var at time.Time
+	check(t, db.QueryRow(ctx, "SELECT created_at FROM grail_cable.messages").Scan(&at))
+	trimBoundary(t, log, at)
+	trimAge(t, log, func() error {
+		_, err := db.Exec(ctx, "UPDATE grail_cable.messages SET created_at=statement_timestamp()-interval '48 hours'")
+		return err
+	})
+}
+
+func TestSQLiteTrimBoundary(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "cable.sqlite3")
+	r := migrate.Runner{SQLitePath: path, Sources: []fs.FS{cable.SQLiteMigrations()}}
+	check(t, r.Migrate(ctx))
+	db, err := sql.Open("sqlite", path)
+	check(t, err)
+	defer db.Close()
+	log := cable.SQLite{DB: db}
+	_, err = log.Broadcast(ctx, "expiry", nil)
+	check(t, err)
+	var ms int64
+	check(t, db.QueryRowContext(ctx, "SELECT cast(round(created_at*1000) AS INTEGER) FROM grail_cable_messages").Scan(&ms))
+	trimBoundary(t, log, time.UnixMilli(ms))
+	trimAge(t, log, func() error {
+		_, err := db.ExecContext(ctx, "UPDATE grail_cable_messages SET created_at=unixepoch('subsec')-172800")
+		return err
+	})
+}
+
+// Make clock selection observable even when the database runs locally
+// and agrees with the worker's wall clock.
+type databaseClockLog struct{ cable.EncryptedLog }
+
+func (databaseClockLog) Trim(context.Context, time.Time, int) (int64, error) {
+	return 0, errors.New("writer used its own clock")
+}
+
+// Solid Cable's TrimJob removes two of four old messages. Finish the
+// second page through the writer and resume just before its fresh message.
+func trimAge(t *testing.T, store interface {
+	Encrypted(cable.Encryption) cable.EncryptedLog
+}, expire func() error) {
+	t.Helper()
+	ctx := t.Context()
+	e, err := cable.NewEncryption(bytes.Repeat([]byte{1}, 32))
+	check(t, err)
+	log := store.Encrypted(e)
+	for range 4 {
+		_, err := log.Broadcast(ctx, "retained", nil)
+		check(t, err)
+	}
+	check(t, expire())
+	if _, err := log.TrimOlderThan(ctx, 0, 2); err == nil {
+		t.Fatal("accepted zero retention")
+	}
+	const age = 24 * time.Hour
+	if n, err := log.TrimOlderThan(ctx, age, 2); err != nil || n != 2 {
+		t.Fatal("first trim page", n, err)
+	}
+	w, err := cable.NewWriter(databaseClockLog{log}, cable.WriterOptions{Retention: age, TrimBatch: 2})
+	check(t, err)
+	check(t, w.Enqueue("retained", []byte("fresh")))
+	check(t, w.Close(ctx))
+	if n, err := log.TrimOlderThan(ctx, age, 2); err != nil || n != 0 {
+		t.Fatal("writer left expired rows", n, err)
+	}
+	if _, err := log.Read(ctx, "retained", 3, 2); !errors.Is(err, cable.ErrGap) {
+		t.Fatal("expected gap at position 4", err)
+	}
+	rows, err := log.Read(ctx, "retained", 4, 2)
+	if err != nil || len(rows) != 1 || rows[0].Position != 5 || string(rows[0].Payload) != "fresh" {
+		t.Fatal(rows, err)
+	}
+}

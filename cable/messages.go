@@ -46,6 +46,12 @@ type Message struct {
 // stream. Reload authoritative state before starting a new subscription.
 var ErrGap = errors.New("cable: cursor outside retained history")
 
+// A strict cutoff between two representable creation times includes the
+// earlier one. Round up before the driver drops sub-unit precision.
+func trimCutoff(before time.Time, unit time.Duration) time.Time {
+	return before.Add(unit - 1).Truncate(unit)
+}
+
 func validateTopic(topic string) error {
 	if topic == "" || len(topic) > 1024 || strings.IndexByte(topic, 0) >= 0 || !utf8.ValidString(topic) {
 		return errors.New("cable: expected a nonempty UTF-8 topic up to 1024 bytes without NUL")

@@ -155,6 +155,7 @@ type messageLog interface {
 	Reader
 	batchReader
 	BatchStore
+	TrimOlderThan(context.Context, time.Duration, int) (int64, error)
 	Broadcast(context.Context, string, []byte) (int64, error)
 }
 
@@ -178,6 +179,10 @@ func (l EncryptedLog) Head(ctx context.Context, topic string) (int64, error) {
 
 func (l EncryptedLog) Trim(ctx context.Context, before time.Time, limit int) (int64, error) {
 	return l.store.Trim(ctx, before, limit)
+}
+
+func (l EncryptedLog) TrimOlderThan(ctx context.Context, age time.Duration, limit int) (int64, error) {
+	return l.store.TrimOlderThan(ctx, age, limit)
 }
 
 func (l EncryptedLog) Broadcast(ctx context.Context, topic string, payload []byte) (int64, error) {
