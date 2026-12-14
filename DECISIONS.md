@@ -352,6 +352,58 @@ inequality should affect creation. Pass `messages.Relation` to helpers
 requiring a concrete relation, as [Campfire search](examples/campfire/chat/search.go)
 does. The [compiler tests](recordgen/association_test.go) check both adapters.
 
+### D20. Grail owns conventions and lifecycle
+
+Deliver Rails capabilities through [framework packages, generators and
+integrations](DESIGN.md#scope-and-non-goals). This sets scope. The
+[coverage ledger](COVERAGE.md) records what works today.
+
+| Grail provides | Applications or providers choose |
+| --- | --- |
+| Session rotation, revocation, cookies and request protection | Login methods, membership and authorization |
+| Form binding, permitted inputs and validation integration | Request shapes and business rules |
+| Safe rendering, layouts, partials, helpers, Turbo frames and streams | Templates and browser interactions |
+| Asset URLs, fingerprinting and invalidation | Bundlers and frontend tooling |
+| Attachment lifecycle, streaming and signed access | Storage backend, access policy and media processing tools |
+| Outbound MIME composition, delivery jobs, previews and test capture | Transport, credentials and recipients |
+| Inbound routing and processing lifecycle | Message handling |
+| Transactional jobs on PostgreSQL and SQLite with native locking | Worker topology and application retry policy |
+
+Follow Rails' authentication generator for workflows that applications
+customize. Generate editable session and password reset handlers that use
+shared cookie and request protection. The application owns those files
+after generation. Keep schema-derived records separately regenerable.
+
+Reserve `mailer` for outbound delivery and capture, `mailbox` for inbound
+mail and `storage` for attachments. The [current mailbox](mailbox/mailbox.go)
+still captures outbound deliveries in PostgreSQL. Migrate that caller
+when implementing outbound delivery.
+
+For example, a registration operation should be able to enqueue through the
+same transaction on either engine. The application decides who gets mail.
+
+```go
+if user.ConfirmedAt == nil {
+    return welcome.Enqueue(ctx, tx, user.ID)
+}
+return nil
+```
+
+This is illustrative. SQLite jobs and mail transport remain open work.
+The [inventory trial](examples/sqlite/queue_test.go) supports a shared
+transactional enqueue contract. Keep the worker implementation native.
+Solid Queue's supervisor can fail orphaned executions. The trial instead
+uses Grail's PostgreSQL redelivery rule for expired leases. This can repeat
+external effects. The [storage code](internal/sqlitejob/queue.go) costs
+72 lines, with no new public or generated code. Each enqueue, claim and
+acknowledgement takes one SQL statement. The test adds a domain write and
+transaction control at completion. This establishes semantics only.
+Measure throughput, allocations and build impact before exposing a worker.
+Owning more infrastructure increases deployment and compatibility costs.
+Leaving all integration to each app repeats transactional and failure
+handling. Start with the flows above and require a second caller before
+generalizing provider interfaces.
+
 ### D21. Use one Go module for Grail and its examples
 
 Move `examples/sqlite` into the root module. Use Go 1.27 and a single
@@ -512,52 +564,6 @@ rule. Keep lookup in the application for now. The trial shares one walk
 and adds no public API or production code. It compares plain labels and
 recipients only. Revisit a sanitizer hook when preserving references
 through editing and safe rendering would otherwise require parsing twice.
-
-### D20. Which Rails capabilities should Grail own?
-
-Proposed scope for the [roadmap](docs/roadmap.md). Keep common application
-behavior testable even when an existing library supplies the implementation.
-
-| Grail should cover | Leave configurable by applications or providers |
-| --- | --- |
-| Session rotation, revocation and request protection | Login methods, membership and authorization |
-| Form binding, safe rendering, HTML and Turbo responses, asset URLs | Templates, browser controllers and JS bundlers |
-| Attachment lifecycle, streaming and authorized retrieval | Storage backend, file policy and media processing tools |
-| MIME composition, job delivery, test capture and inbound routing | Transport, provider credentials and recipient policy |
-| Transactional jobs on PostgreSQL and SQLite | Engine-specific locking, worker topology and retry policy |
-
-For example, a registration operation should be able to enqueue through the
-same transaction on either engine. The application decides who gets mail.
-
-```go
-if user.ConfirmedAt == nil {
-    return welcome.Enqueue(ctx, tx, user.ID)
-}
-return nil
-```
-
-This is illustrative. SQLite jobs and mail transport remain open work.
-The [inventory trial](examples/sqlite/queue_test.go) supports a shared
-transactional enqueue contract. Keep the worker implementation native.
-Solid Queue's supervisor can fail orphaned executions. The trial instead
-uses Grail's PostgreSQL redelivery rule for expired leases. This can repeat
-external effects. The [storage code](internal/sqlitejob/queue.go) costs
-72 lines, with no new public or generated code. Each enqueue, claim and
-acknowledgement takes one SQL statement. The test adds a domain write and
-transaction control at completion. This establishes semantics only.
-Measure throughput, allocations and build impact before exposing a worker.
-Owning more infrastructure increases deployment and compatibility costs.
-Leaving all integration to each app repeats transactional and failure
-handling. Start with the flows above and require a second caller before
-generalizing provider interfaces.
-
-Reserve names by responsibility before exposing new APIs. The existing
-[mailbox](mailbox/mailbox.go) captures outbound deliveries in PostgreSQL.
-Rails Action Mailbox routes inbound mail. Consider `mailer` for sending
-and capture, `mailbox` for receiving. [Storage](storage/file.go) currently
-provides filename and image helpers. Decide whether to move image processing
-out before using `storage` for the attachment lifecycle. Defer renames until
-the first delivery and attachment trials establish the package boundaries.
 
 ### D26. Retire the fixed-name web.Flash map?
 

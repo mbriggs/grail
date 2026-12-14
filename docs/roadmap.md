@@ -174,15 +174,19 @@ direct and pass context and the database explicitly.
 
 ## Then · Verify Rails application capabilities
 
-The [scope proposal](../DECISIONS.md#d20-which-rails-capabilities-should-grail-own)
-distinguishes framework work from application policy. These are acceptance
-scenarios. A working library integration can satisfy one.
+[D20](../DECISIONS.md#d20-grail-owns-conventions-and-lifecycle) assigns
+each lifecycle to Grail and leaves application policy with the caller.
+A completed trial demonstrates the scenario. Shipping the convention
+can involve a package, editable generated code or a library integration.
 
 - [x] **Sessions and controllers.** [HTTP and Chromium checks](../COVERAGE.md#sessions-across-tabs)
   cover ambiguous credentials, rotation, revocation, protected retries,
   CSRF, destination notices and overlapping routes.
   [D26](../DECISIONS.md#d26-retire-the-fixed-name-webflash-map)
   tracks the unused public flash helper.
+- [ ] **Generated authentication.** Build a fresh app with editable sign-in
+  and password reset handlers. Verify rotation, revocation and expired
+  links, then regenerate records and check that handler edits survive.
 - [x] **Views, Turbo and assets.** [Campfire message checks](../COVERAGE.md#message-views-and-assets)
   cover a full page and frame, escaped redisplay, HTML redirects, live
   replacements and asset invalidation across deployments.
@@ -193,11 +197,17 @@ scenarios. A working library integration can satisfy one.
 - [x] **Outbound and inbound mail.** [Stockroom trial](../examples/store/inventory/mail_test.go)
   sends MIME to a local HTTP provider, unsubscribes after a 503 and
   suppresses the retry. Concurrent duplicate inbound deliveries commit
-  one unsubscribe. Production transport and ingress remain under D20.
+  one unsubscribe.
+- [ ] **Mail integration.** Move outbound capture to `mailer`, exercise
+  preview, delivery and retry through a configured transport, and route
+  inbound mail through `mailbox` to an application handler. Repeat the
+  unsubscribe and duplicate delivery checks.
 - [x] **SQLite queue trial.** [Inventory label jobs](../examples/sqlite/queue_test.go)
   exercise transactional enqueue, rollback, process exit, concurrent
   claims and stale completion under native writer serialization.
-  Public worker scope remains under D20.
+- [ ] **SQLite worker.** Measure throughput, allocations and build cost
+  against the trial. Repeat the inventory checks through a public worker
+  and verify redelivery after a lease expires.
 - [ ] **Solid Queue installation and polling.**
   [PostgreSQL polling](../job/poll_bench_test.go) measured three client
   statements without an observer and five with one, including under a

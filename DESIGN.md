@@ -56,7 +56,14 @@ Grail convention when it removes repeated decisions or prevents a demonstrated
 failure. If no option preserves the behavior yet, [record the gap](COVERAGE.md#work-remaining).
 Matching Ruby method counts, providing parallel persistence modes and
 implementing every provider or product integration are outside the goal.
-[Subsystem scope](DECISIONS.md#d20-which-rails-capabilities-should-grail-own) remains under review.
+
+Choose how to deliver each [framework capability](DECISIONS.md#d20-grail-owns-conventions-and-lifecycle).
+
+- Put stable, reusable mechanics such as cookie protection in framework packages.
+- Generate editable application code for opinionated workflows such as
+  sign-in and password resets. The application owns it after generation.
+- Integrate external infrastructure through existing libraries where practical.
+  Keep provider choices and credentials in the application.
 
 ### System map
 
