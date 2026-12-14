@@ -106,7 +106,7 @@ second', enabled boolean NOT NULL DEFAULT true,
  INSERT INTO tally_events(id,tenant,slot,kind,parent_id) VALUES(1,'a',1,'post',NULL),(2,'a',1,'reply',1),(3,'a',1,'reply',1),(4,'b',1,'reply',NULL),(5,NULL,1,'reply',NULL);
  CREATE TABLE visits(id bigint NOT NULL PRIMARY KEY, name TEXT NOT NULL, created_on DATE NOT NULL, updated_on DATE NOT NULL DEFAULT '2001-01-01', updated_at timestamptz NOT NULL, seen_at timestamptz, lock_version bigint NOT NULL DEFAULT 0);
  CREATE TABLE slugs(code text NOT NULL, digest bytea GENERATED ALWAYS AS (decode(code,'hex')) STORED PRIMARY KEY);
- CREATE TABLE titles(id bigserial PRIMARY KEY, tenant bigint NOT NULL DEFAULT NULL, title text NOT NULL, state text NOT NULL, note varchar(100) NOT NULL DEFAULT NULL::varchar(100),
+ CREATE TABLE titles(id bigserial PRIMARY KEY, tenant bigint NOT NULL DEFAULT NULL::integer, title text NOT NULL, state text NOT NULL, note varchar(100) NOT NULL DEFAULT NULL,
    folded text GENERATED ALWAYS AS (lower(title)) STORED NOT NULL,
    published_on DATE DEFAULT '2024-02-29', review_at timestamptz DEFAULT '2001-01-01 00:00:01.123456+05:45',
    computed_at timestamptz DEFAULT CURRENT_TIMESTAMP, created_at timestamptz DEFAULT NULL::timestamptz(3), updated_on date DEFAULT NULL, updated_at timestamptz NOT NULL DEFAULT '2000-01-01 00:00:00+00:00', CONSTRAINT catalog_deferred UNIQUE(note) DEFERRABLE);

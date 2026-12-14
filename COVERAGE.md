@@ -162,6 +162,14 @@ assumes a single generator and a running process. It cannot recover a crash.
 
 ## Generated edits
 
+[Generated PostgreSQL inserts](recordgen/testdata/index_test.go) preserve
+zero and the empty string for required columns with
+[implicit and widthless NULL casts](recordgen/source_test.go).
+Before the fix, saving the draft failed with SQLSTATE 23502 on the
+varchar column. A live Active Record check on the same two declarations
+read both defaults as nil and persisted explicitly assigned zero and
+empty string while letting PostgreSQL evaluate `abs(-9)`.
+
 [TestNewApp](cmd/grail/new_test.go) scaffolds a product, adds a negative
 stock rule and migrates a private column on PostgreSQL and SQLite. Both
 the direct operation and the browser reject negative stock. A trigger

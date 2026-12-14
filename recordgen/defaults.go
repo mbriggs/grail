@@ -29,6 +29,11 @@ func defaultSQL(c schema.Column) string {
 	return sql
 }
 
+// pg_get_expr can show the source type of an implicit coercion, drop
+// column modifiers or spell character and bit types by catalog name.
+// Match the entire cast so an expression like NULL::text IS NULL survives.
+var nullSourceType = regexp.MustCompile(`^(?:smallint|integer|bigint|real|double precision|text|bpchar|"bit"|(?:numeric|character(?: varying)?|bit(?: varying)?)(?:\([0-9]+(?:,-?[0-9]+)?\))?)(?:\[\])?$`)
+
 // A literal NULL supplies neither a timestamp nor a required field's
 // zero value. Leave computed defaults and quoted strings to the database.
 func hasValueDefault(c schema.Column) bool {
@@ -36,9 +41,8 @@ func hasValueDefault(c schema.Column) bool {
 	if sql == "" || strings.EqualFold(sql, "NULL") {
 		return false
 	}
-	// pg_get_expr can retain a cast, especially for types with modifiers.
 	if cast, ok := strings.CutPrefix(sql, "NULL::"); ok && c.TypeSchema == "pg_catalog" {
-		if cast != "" && cast == c.SQLType {
+		if cast != "" && (cast == c.SQLType || nullSourceType.MatchString(cast)) {
 			return false
 		}
 		kind, _ := temporalUnit(cast)

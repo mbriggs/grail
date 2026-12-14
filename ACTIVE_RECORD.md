@@ -208,9 +208,12 @@ Grail recognizes the parenthesized integer so callers can override it with
 zero. The [shared draft tests](recordgen/testdata/index_test.go) compare
 these defaults against the database's own insert result.
 
-Regenerate models if a required field or an automatic timestamp declares
-`DEFAULT NULL`. Grail treats that literal as an absent default. Save sends
-required zero values and the store fills omitted timestamps. A live check
+When a required field or an automatic timestamp declares `DEFAULT NULL`,
+Grail treats that literal as an absent default. Save sends
+required zero values and the store fills omitted timestamps. PostgreSQL
+can show a different cast in the catalog. For example, it reports
+`NULL::character varying` for `varchar(100) DEFAULT NULL`. Regenerate
+after upgrading if a required field uses such a default. A live check
 of Rails' `timestamp.rb` on PostgreSQL and SQLite filled `created_at` and
 `updated_on` while preserving a fixed `updated_at` default. The
 [generated model tests](recordgen/testdata/index_test.go) exercise this

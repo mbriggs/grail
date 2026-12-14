@@ -24,6 +24,16 @@ func TestValueDefaults(t *testing.T) {
 			t.Errorf("lost expression %s", c.Default)
 		}
 	}
+	for _, pair := range [][2]string{
+		{"character varying(100)", "character varying"}, {"character varying(5)", "character varying(3)"},
+		{"character(4)", "bpchar"}, {"bit(8)", `"bit"`}, {"numeric(10,2)", "numeric"},
+		{"numeric(10,2)[]", "numeric[]"}, {"bigint", "integer"},
+	} {
+		c := schema.Column{TypeSchema: "pg_catalog", SQLType: pair[0], Default: "NULL::" + pair[1]}
+		if hasValueDefault(c) {
+			t.Errorf("%s on %s must not suppress required zero", c.Default, c.SQLType)
+		}
+	}
 	for _, tc := range []struct {
 		sql  string
 		want bool
