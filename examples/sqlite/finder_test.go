@@ -259,3 +259,49 @@ func BenchmarkCategoryFinder(b *testing.B) {
 		})
 	}
 }
+
+// The warehouse key uses NOCASE for the region. Two different requests
+// can refer to the same warehouse, each with exactly two placements.
+func TestGroupedWarehouseKeys(t *testing.T) {
+	t.Parallel()
+	ctx, db := catalog(t)
+	w := inv.Warehouses
+	grouped := w.Join(w.Placements.Join("stock")).GroupBy(w.Region, w.Code)
+	placements := arel.Count[inv.Warehouse]()
+	two := grouped.Having(placements.Eq(2))
+	upper, lower := w.Key("CA", "A"), w.Key("ca", "A")
+	for _, key := range []record.Key[inv.Warehouse]{upper, lower} {
+		if rows, err := two.FindMany(ctx, db, key); err != nil || len(rows) != 1 {
+			t.Fatal(rows, err)
+		}
+	}
+	db.binds = nil
+	rows, err := two.Preload(w.Placements).FindMany(ctx, db, upper, lower, upper)
+	if err != nil || len(rows) != 2 || !slices.Equal(db.binds, []int{5, 2}) {
+		t.Fatal(rows, err, db.binds)
+	}
+	for _, row := range rows {
+		if row.Region != "CA" || row.Code != "A" || len(row.Placements) != 2 || row.Placements[0].Warehouse != &rows[0] {
+			t.Fatal(row)
+		}
+	}
+	page := grouped.Order(w.Region.Asc(), w.Code.Asc()).Limit(1)
+	if rows, err := page.Having(placements.Eq(4)).FindMany(ctx, db, upper, lower); !errors.Is(err, sql.ErrNoRows) || rows != nil {
+		t.Fatal("combined unrelated request positions", rows, err)
+	}
+	if rows, err := page.Having(placements.Eq(2)).Offset(1).FindMany(ctx, db, upper, lower); err != nil || len(rows) != 1 {
+		t.Fatal(rows, err)
+	}
+}
+
+func TestWarehouseRegionGroup(t *testing.T) {
+	t.Parallel()
+	ctx, db := catalog(t)
+	w := inv.Warehouses
+	// Both Canadian warehouses belong to one region. The finder must not
+	// split that group by code just to satisfy two requested positions.
+	q := w.GroupBy(w.Region).Having(arel.Count[inv.Warehouse]().Eq(1))
+	if rows, err := q.FindMany(ctx, db, w.Key("CA", "A"), w.Key("CA", "B")); !errors.Is(err, sql.ErrNoRows) || rows != nil {
+		t.Fatal(rows, err)
+	}
+}

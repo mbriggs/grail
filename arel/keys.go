@@ -116,6 +116,15 @@ func (q Select[T]) KeyPage(size int) (query Select[T], start, count int, err err
 	return Select[T]{core: core}, start, count, err
 }
 
+func (q selectCore) groupsBy(columns []string) bool {
+	for _, name := range columns {
+		if name == "" || !slices.ContainsFunc(q.group, func(term groupTerm) bool { return term.column == name }) {
+			return false
+		}
+	}
+	return true
+}
+
 //go:noinline
 func (q selectCore) matchKeysFor(d Dialect, src string, columns []string, keys [][]Argument, collations ...string) (string, []any, error) {
 	if len(keys) == 0 || len(columns) == 0 {
@@ -137,9 +146,10 @@ func (q selectCore) matchKeysFor(d Dialect, src string, columns []string, keys [
 	}
 	slot := refNode(alias, position)
 	q.projects = append([]node{slot}, project...)
-	// Each returned model belongs to one requested key. PostgreSQL cannot
-	// infer that dependency across the VALUES join.
-	if d == PostgreSQL && len(q.group) > 0 {
+	// Distinct requests can match one key under database equality.
+	// Group them separately so the VALUES join cannot inflate aggregates.
+	// SQLite also permits grouping across keys. Keep those groups intact.
+	if len(q.group) > 0 && (d == PostgreSQL || src == "" && q.groupsBy(columns)) {
 		q.group = append(slices.Clip(q.group), groupTerm{write: slot})
 	}
 	j := joinCore{kind: " JOIN ", alias: alias, source: func(c *compiler, alias string) {

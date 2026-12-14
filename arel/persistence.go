@@ -2,7 +2,6 @@ package arel
 
 import (
 	"errors"
-	"slices"
 	"strings"
 	"time"
 )
@@ -256,12 +255,12 @@ func (q selectCore) groupedWriteScope(primary, collations []string) (selectCore,
 		len(q.filters)+len(q.having) == 0 || len(primary) == 0 || len(q.projects) != 0 {
 		return selectCore{}, errors.New("arel: grouped write requires a filtered base table with a primary key")
 	}
+	if !q.groupsBy(primary) {
+		return selectCore{}, errors.New("arel: grouped write requires grouping by every primary key column")
+	}
 	keys := make([]node, len(primary))
 	q.projects = make([]node, len(primary))
 	for i, name := range primary {
-		if name == "" || !slices.ContainsFunc(q.group, func(term groupTerm) bool { return term.column == name }) {
-			return selectCore{}, errors.New("arel: grouped write requires grouping by every primary key column")
-		}
 		key := columnNode(name)
 		if i < len(collations) && collations[i] != "" {
 			// A SQLite column can group two different primary keys together.

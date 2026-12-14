@@ -38,6 +38,13 @@ func TestNumericKey(t *testing.T) {
 	if rows, err := Prices.FindMany(ctx, conn, Prices.Key(price()), Prices.Key(price())); err != nil || len(rows) != 1 {
 		t.Errorf("duplicate keys: %v, %v", rows, err)
 	}
+	// PostgreSQL matches both scales to one price. Each requested
+	// representation must see exactly one quote before pagination.
+	scaled := pgtype.Numeric{Int: big.NewInt(1250), Exp: -3, Valid: true}
+	grouped := Prices.Join(Prices.Quotes.Join("offers")).GroupBy(Prices.Amount).Having(Prices.Amount.Count().Eq(1))
+	if rows, err := grouped.FindMany(ctx, conn, Prices.Key(price()), Prices.Key(scaled), Prices.Key(price())); err != nil || len(rows) != 2 {
+		t.Fatal("grouped numeric keys", rows, err)
+	}
 	amount := price()
 	key := Prices.Key(amount)
 	scope := Prices.Quotes.For(Price{Amount: amount})
