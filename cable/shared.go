@@ -25,6 +25,7 @@ type cursor struct {
 }
 
 type readResult struct {
+	head     int64
 	messages []Message
 	err      error
 }
@@ -244,7 +245,7 @@ func (l *Listener) query(due []*poll) {
 	} else {
 		c := cursors[0]
 		messages, readErr := l.stream.Source.Read(ctx, c.topic, c.after, l.stream.BatchSize)
-		results = []readResult{{messages, readErr}}
+		results = []readResult{{messages: messages, err: readErr}}
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()

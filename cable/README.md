@@ -124,7 +124,7 @@ Use `log.Trim(ctx, before, limit)` for an exclusive cutoff, including times betw
 
 `WriterOptions.Retention` enables background trimming proportional to successful writes with a default trim batch of 100. It is disabled by default. The writer uses `TrimOlderThan` when available. A custom store implementing only `BatchStore` receives a cutoff based on the writer's clock. For low-volume topics or strict retention schedules, call the trim method periodically as well.
 
-Topic heads remain after the payloads are gone. ErrGap reports unavailable positions, including a cursor ahead of the current head. To recover, subscribe first and reload authoritative state, accounting for messages overlapping that reload.
+Topic heads remain after the payloads are gone. Direct and shared reads return ErrGap with no messages if the cursor is ahead of the head or any position in the requested page through the committed head is missing. A gap beyond the page leaves that page readable. The [retention tests](retention_test.go) exercise every subset of four messages on both engines. To recover, subscribe first and reload authoritative state, accounting for messages overlapping that reload.
 
 ## Reference coverage
 

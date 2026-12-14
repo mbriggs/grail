@@ -52,7 +52,7 @@ func (p Postgres) Read(ctx context.Context, topic string, after int64, limit int
 		return nil, err
 	}
 	defer rows.Close()
-	return collect(rows, after)
+	return collect(rows, after, limit)
 }
 
 // Trim removes a bounded batch while preserving topic positions.
@@ -135,5 +135,5 @@ func (p Postgres) readMany(ctx context.Context, cursors []cursor, limit int) ([]
 		return nil, err
 	}
 	defer rows.Close()
-	return collectMany(rows, cursors)
+	return collectMany(rows, cursors, limit)
 }

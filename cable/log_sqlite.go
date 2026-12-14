@@ -59,7 +59,7 @@ func (p SQLite) Read(ctx context.Context, topic string, after int64, limit int) 
 		return nil, err
 	}
 	defer rows.Close()
-	return collect(rows, after)
+	return collect(rows, after, limit)
 }
 
 func (p SQLite) Trim(ctx context.Context, before time.Time, limit int) (int64, error) {
@@ -191,5 +191,5 @@ func (p SQLite) readMany(ctx context.Context, cursors []cursor, limit int) ([]re
 		return nil, err
 	}
 	defer rows.Close()
-	return collectMany(rows, cursors)
+	return collectMany(rows, cursors, limit)
 }

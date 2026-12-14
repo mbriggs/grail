@@ -74,7 +74,7 @@ type messageRows interface {
 	Err() error
 }
 
-func collect(rows messageRows, after int64) ([]Message, error) {
+func collect(rows messageRows, after int64, limit int) ([]Message, error) {
 	var result readResult
 	for rows.Next() {
 		var head int64
@@ -88,10 +88,14 @@ func collect(rows messageRows, after int64) ([]Message, error) {
 			return nil, result.err
 		}
 	}
-	return result.messages, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	result.finish(after, limit)
+	return result.messages, result.err
 }
 
-func collectMany(rows messageRows, cursors []cursor) ([]readResult, error) {
+func collectMany(rows messageRows, cursors []cursor, limit int) ([]readResult, error) {
 	results := make([]readResult, len(cursors))
 	for rows.Next() {
 		var index int
@@ -103,19 +107,38 @@ func collectMany(rows messageRows, cursors []cursor) ([]readResult, error) {
 		}
 		results[index].add(cursors[index].after, head, position, data)
 	}
-	return results, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for i, c := range cursors {
+		results[i].finish(c.after, limit)
+	}
+	return results, nil
 }
 
 func (r *readResult) add(after, head int64, position *int64, data []byte) {
 	if r.err != nil {
 		return
 	}
-	previous := after + int64(len(r.messages))
-	if position == nil && head != previous || position != nil && *position != previous+1 {
+	r.head = head
+	if position == nil {
+		return
+	}
+	if *position != after+int64(len(r.messages))+1 {
 		r.messages = nil
 		r.err = ErrGap
-	} else if position != nil {
+	} else {
 		r.messages = append(r.messages, Message{*position, data})
+	}
+}
+
+// A trim can skip a locked prefix and remove the rest of a page.
+// Check against the head from this same snapshot even when no later
+// message remains to reveal the gap.
+func (r *readResult) finish(after int64, limit int) {
+	if int64(len(r.messages)) != min(r.head-after, int64(limit)) {
+		r.messages = nil
+		r.err = ErrGap
 	}
 }
 
