@@ -4,21 +4,19 @@ import (
 	"bytes"
 	"fmt"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
+	"grail/internal/params"
 	"grail/model"
 	"grail/web"
 )
 
-// A named selection is shared. Each Bind produces a new presentation and
-// a checked write from the same traversal of the permitted fields.
-type formDefinition[T formRow[T]] struct{ fields []model.Attribute[T] }
+type formDefinition struct{ params.Selection[Product] }
 
-func formFor[T formRow[T]](fields ...model.Attribute[T]) formDefinition[T] {
-	return formDefinition[T]{slices.Clone(fields)}
+func formFor(fields ...model.Attribute[Product]) formDefinition {
+	return formDefinition{params.Permit(fields...)}
 }
 
 type controls[T any] struct {
@@ -35,18 +33,28 @@ func (v controls[T]) Field(name string) (web.Field, error) {
 	return web.Field{}, fmt.Errorf("field %q is not in this form", name)
 }
 
-func (def formDefinition[T]) bind(row T, paths web.Paths, id int64, values url.Values) (controls[T], permittedParams[T]) {
-	scope := row.formScope()
-	view := controls[T]{web.NewForm[T](scope, paths, id, nil), scope}
-	params := scopedParams(values, scope)
-	params.display = func(name, kind, value string) {
+func (def formDefinition) bind(row Product, paths web.Paths, id int64, values url.Values) (controls[Product], permittedParams[Product]) {
+	scope := def.Root()
+	view := controls[Product]{web.NewForm[Product](scope, paths, id, nil), scope}
+	input := cast(row, values, def.Selection)
+	for _, column := range input.fields {
+		var kind, value string
+		switch column {
+		case Products.Name:
+			kind, value = "text", row.Name
+		case Products.InventoryCount:
+			kind, value = "integer", strconv.FormatInt(int64(row.InventoryCount), 10)
+		default:
+			continue
+		}
+		name := column.FieldName(nil)
+		key := scope + "[" + name + "]"
+		if raw := values[key]; len(raw) > 0 {
+			value = raw[0]
+		}
 		label := strings.ReplaceAll(name, "_", " ")
-		view.Fields = append(view.Fields, web.Field{
-			ID: scope + "-" + name, Name: scope + "[" + name + "]", Kind: kind, Value: value,
-			Label: strings.ToUpper(label[:1]) + label[1:],
-		})
+		view.Fields = append(view.Fields, web.Field{ID: scope + "-" + name, Name: key, Kind: kind, Value: value, Label: strings.ToUpper(label[:1]) + label[1:]})
 	}
-	input := cast(row, params, def.fields...)
 	for issue := range input.issues.All() {
 		found := false
 		for i := range view.Fields {

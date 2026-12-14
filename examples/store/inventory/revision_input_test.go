@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"grail/internal/params"
 	"grail/internal/testdb"
 	"grail/record"
 )
@@ -27,38 +28,26 @@ func loadedProduct(p Product) productRecord {
 	return productRecord{Product: p}
 }
 
-type productSelection struct{ formDefinition[Product] }
+type productSelection struct{ params.Selection[Product] }
 
 func (s productSelection) expect(values url.Values) (productRecord, error) {
-	return s.cast(productRecord{Product: Products.New()}, values)
+	row, err := s.Expect(values)
+	if err != nil {
+		return productRecord{}, err
+	}
+	return productRecord{Product: row, stockSupplied: s.Supplied(values, Products.InventoryCount)}, nil
 }
 
-// Version is a precondition from the form the user saw. Re-reading the
-// record just before casting can otherwise turn a stale edit into a success.
+// The precondition belongs to the operation, independent of input casting.
 func (s productSelection) apply(p productRecord, values url.Values, expected int64) (productRecord, error) {
 	if p.revision == nil || p.revision == &draftProduct || p.revision.LockVersion != expected {
 		return productRecord{}, record.ErrStale
 	}
-	return s.cast(p, values)
-}
-
-func (s productSelection) cast(p productRecord, values url.Values) (productRecord, error) {
-	params := scopedParams(values, p.formScope())
-	var anyField, stock bool
-	params.supplied = func(name string) {
-		anyField = true
-		stock = stock || name == "inventory_count"
-	}
-	input := cast(p.Product, params, s.fields...)
-	if input.issues.Len() == 0 && !anyField {
-		input.issues.AddBase("missing", "Expected product fields.")
-	}
-	if err := input.issues.Err(); err != nil {
+	row, err := s.Apply(p.Product, values)
+	if err != nil {
 		return productRecord{}, err
 	}
-	p.Product = input.row
-	p.stockSupplied = p.revision == &draftProduct && stock
-	return p, nil
+	return productRecord{Product: row}, nil
 }
 
 func (p productRecord) save(ctx context.Context, db record.DB) (productRecord, error) {
@@ -83,8 +72,8 @@ func TestRevisionInput(t *testing.T) {
 	if _, err := db.Exec(ctx, "ALTER TABLE products ALTER COLUMN inventory_count SET DEFAULT abs(-7)"); err != nil {
 		t.Fatal(err)
 	}
-	all := productSelection{formFor(Products.Name, Products.InventoryCount)}
-	stock := productSelection{formFor(Products.InventoryCount)}
+	all := productSelection{params.Permit(Products.Name, Products.InventoryCount)}
+	stock := productSelection{params.Permit(Products.InventoryCount)}
 	raw := url.Values{"product[name]": {"Tea"}, "product[id]": {"999"}, "product[lock_version]": {"999"}}
 	draft, err := all.expect(raw)
 	if err != nil {
@@ -129,7 +118,7 @@ func TestRevisionInput(t *testing.T) {
 }
 
 func TestRevisionInputPolicy(t *testing.T) {
-	stock := productSelection{formFor(Products.InventoryCount)}
+	stock := productSelection{params.Permit(Products.InventoryCount)}
 	old := loadedProduct(Product{ID: 4, Name: "Tea", InventoryCount: 12, LockVersion: 3})
 	for _, raw := range []url.Values{
 		nil, {"product[id]": {"4"}}, {"product[name]": {"Coffee"}}, {"inventory_count": {"0"}},
@@ -140,11 +129,11 @@ func TestRevisionInputPolicy(t *testing.T) {
 		}
 	}
 	raw := url.Values{"product[inventory_count]": {"<bad>"}, "product[name]": {"Coffee"}}
-	mixed := cast(old.Product, scopedParams(raw, old.formScope()), Products.Name, Products.InventoryCount)
+	mixed := cast(old.Product, raw, productFields)
 	if mixed.issues.Len() != 1 || mixed.row.Name != old.Name || mixed.row.InventoryCount != old.InventoryCount || len(mixed.values) != 0 {
 		t.Fatal("partial edit escaped a failed cast", mixed)
 	}
-	view, _ := stock.bind(old.Product, "/products", old.ID, raw)
+	view, _ := formDefinition{stock.Selection}.bind(old.Product, "/products", old.ID, raw)
 	if len(view.Fields) != 1 || view.Fields[0].Value != "<bad>" || view.Fields[0].Error == "" {
 		t.Fatal(view)
 	}
@@ -180,14 +169,14 @@ end)`)
 	if err != nil {
 		t.Fatal(err, string(output))
 	}
-	params := productSelection{formFor(Products.Name, Products.InventoryCount)}
+	selection := productSelection{params.Permit(Products.Name, Products.InventoryCount)}
 	var results []any
 	for _, attrs := range requests {
 		form := url.Values{}
 		for k, v := range attrs {
 			form.Set("product["+k+"]", v)
 		}
-		p, err := params.expect(form)
+		p, err := selection.expect(form)
 		if err != nil {
 			results = append(results, nil)
 			continue
@@ -202,10 +191,10 @@ end)`)
 
 func BenchmarkRevisionInput(b *testing.B) {
 	old := loadedProduct(Product{ID: 7, Name: "Tea", InventoryCount: 2})
-	params := productSelection{formFor(Products.Name, Products.InventoryCount)}
+	selection := productSelection{params.Permit(Products.Name, Products.InventoryCount)}
 	form := url.Values{"product[name]": {"Coffee"}, "product[inventory_count]": {"0"}}
 	for b.Loop() {
-		proposed, err := params.apply(old, form, 0)
+		proposed, err := selection.apply(old, form, 0)
 		if err != nil {
 			b.Fatal(err)
 		}

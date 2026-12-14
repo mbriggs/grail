@@ -1,0 +1,163 @@
+package params
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http/httptest"
+	"net/url"
+	"strconv"
+	"strings"
+	"testing"
+
+	"grail/model"
+)
+
+type request struct {
+	Name   string
+	Count  *int16
+	Active bool
+}
+
+const name = model.Field[request, string]("name")
+const count = model.Field[request, int16]("count")
+const active = model.Field[request, bool]("active")
+
+func (request) GrailParams() Schema[request] {
+	return Schema[request]{Root: "request", New: func() request { return request{Active: true} }, Bind: func(r *request, c model.Attribute[request], v Value) error {
+		switch c {
+		case name:
+			return Set(&r.Name, v)
+		case count:
+			return SetNullable(&r.Count, v)
+		case active:
+			return Set(&r.Active, v)
+		default:
+			return Unsupported
+		}
+	}}
+}
+
+func TestPolicy(t *testing.T) {
+	req := httptest.NewRequest("POST", "/?request[name]=query", strings.NewReader("request[name]=body&request[active]=0&request[count]=32767&item[name]=alt"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if err := req.ParseForm(); err != nil {
+		t.Fatal(err)
+	}
+	values := req.PostForm
+	cols := []model.Attribute[request]{name, count}
+	selection := Permit(cols...)
+	cols[0] = active
+	selection.Columns()[0] = active
+	got, err := selection.Expect(values)
+	if err != nil || !got.Active || got.Name != "body" || got.Count == nil || *got.Count != 32767 || !selection.Supplied(values, count) || selection.Supplied(values, active) {
+		t.Fatal(got, err)
+	}
+	alt, err := selection.WithRoot("item").Expect(values)
+	if err != nil || alt.Name != "alt" || alt.Count != nil {
+		t.Fatal(alt, err)
+	}
+	other, err := selection.Apply(got, url.Values{"request[name]": {""}})
+	if err != nil || other.Name != "" || other.Count != got.Count {
+		t.Fatal(other, err)
+	}
+	var nilField *model.Field[request, string]
+	for _, s := range []Selection[request]{
+		{}, Permit[request](), Permit(name, name), Permit(name, name).WithRoot("item"),
+		Permit(name, model.Field[request, int32]("count")), Permit(name, model.Field[request, string]("x[y]")),
+		Permit(name, nil), Permit(name, nilField), selection.WithRoot(""), selection.WithRoot("request[id]"),
+	} {
+		var issues model.Errors[request]
+		if _, err := s.Expect(values); !errors.As(err, &issues) || issues.Len() == 0 {
+			t.Fatal("invalid policy", s, err)
+		}
+	}
+}
+
+func TestScalarHistories(t *testing.T) {
+	selection := Permit(name, count, active)
+	// Invalid and missing submissions must leave the original exactly intact,
+	// including the address and contents of nullable values.
+	n := int16(42)
+	old := request{"old", &n, true}
+	for _, token := range []string{"", "null", "0", "-32768", "32768", "1.2", `"3"`, "[]"} {
+		for _, flag := range []string{"", "false", "true", "null", "0"} {
+			raw := map[string]json.RawMessage{"ignored": []byte("42")}
+			if token != "" {
+				raw["count"] = []byte(token)
+			}
+			if flag != "" {
+				raw["active"] = []byte(flag)
+			}
+			row, err := selection.ApplyJSON(old, raw)
+			valid := (token != "" || flag != "") && (flag == "" || flag == "true" || flag == "false") && (token == "" || token == "null" || token == "0" || token == "-32768")
+			if (err == nil) != valid || n != 42 || row.Name != "old" || (!valid && row != old) {
+				t.Fatal(token, flag, row, err)
+			}
+			if !valid {
+				continue
+			}
+			if row.Active != (flag != "false") {
+				t.Fatal(flag, row)
+			}
+			switch token {
+			case "":
+				if row.Count != old.Count {
+					t.Fatal(row)
+				}
+			case "null":
+				if row.Count != nil {
+					t.Fatal(row)
+				}
+			default:
+				if row.Count == nil || strconv.Itoa(int(*row.Count)) != token {
+					t.Fatal(row)
+				}
+			}
+		}
+	}
+}
+
+func TestRepeatedAndMalformedScalars(t *testing.T) {
+	selection := Permit(name, count, active)
+	for _, body := range []string{"request[name]=x&request[name]=y", "request[count]=32768", "request[name]=%ff", "request[name]=%00", "request[active]=0&request[active]=1", "request[active]=no", "request[count]=", "request[count][]=2"} {
+		values, err := url.ParseQuery(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		old := request{Name: "keep"}
+		if row, err := selection.Apply(old, values); err == nil || row != old {
+			t.Fatal(body, row, err)
+		}
+	}
+	for _, pair := range []struct {
+		raw  string
+		want bool
+	}{{"1", true}, {"0", false}, {"true", true}, {"false", false}} {
+		got, err := selection.Expect(url.Values{"request[active]": {pair.raw}})
+		if err != nil || got.Active != pair.want {
+			t.Fatal(pair, got, err)
+		}
+	}
+}
+
+func FuzzSignedInteger(f *testing.F) {
+	for _, s := range []string{"0", "-32769", "+32767", "2147483648", "-9223372036854775808", "9223372036854775808", " 9 ", "1.0"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		v := Value{form: []string{s}}
+		check := func(width int, got int64, err error) {
+			want, bad := strconv.ParseInt(strings.TrimSpace(s), 10, width)
+			if (err == nil) != (bad == nil) || err == nil && got != want || err != nil && got != 42 {
+				t.Fatal(s, width, got, err)
+			}
+		}
+		a, b, c := int16(42), int32(42), int64(42)
+		err := Set(&a, v)
+		check(16, int64(a), err)
+		err = Set(&b, v)
+		check(32, int64(b), err)
+		err = Set(&c, v)
+		check(64, c, err)
+	})
+}

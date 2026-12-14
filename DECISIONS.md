@@ -82,7 +82,7 @@ such as decimals, dates, enums and arrays still need catalog decoding. See [defa
 
 ### D5. The operation owns the permitted fields
 
-Settled direction, pending implementation. Keep a named selection in application code. A scaffold can write it once.
+Settled direction, internal trial under D12. Keep a named selection in application code. A scaffold can write it once.
 Infer the parameter root from the model and allow an explicit override.
 The controller selects fields and the view controls presentation. Proposed
 syntax for Stockroom follows.
@@ -163,6 +163,27 @@ Exec-only maintenance and BeginTx for explicit transaction options. The cache
 continues to accept a Query-only adapter. See the [native handle tests](record/transaction_test.go).
 
 ## Pending
+
+### D12. Where does an operation declare permitted fields?
+
+Both forms compile in the [Stockroom trial](examples/store/inventory/params_test.go).
+
+```go
+var edit = Products.Permit(Products.Name, Products.InventoryCount)
+// Alternatively
+var edit = params.Permit(Products.Name, Products.InventoryCount)
+
+product, err := edit.Apply(product, r.PostForm)
+```
+
+Prefer the table method. It keeps the binding switch private and the
+controller needs only the inventory package. It also reserves another name
+on generated tables, so check column collisions in generation. The package
+function infers Product from the columns but needs an exported GrailParams
+method on each record to discover the root, constructor and binder. Either
+way, a single selection can feed multiple renderers. Ship only one spelling.
+The trial keeps explicit assignments for submitted zero values where the
+database computes a default that New cannot know.
 
 ### D11. Should Save accept an untracked struct?
 

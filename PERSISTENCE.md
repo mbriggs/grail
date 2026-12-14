@@ -724,7 +724,7 @@ cost with a transport-independent field list and a separate renderer.
 The [Stockroom trial](examples/store/inventory/revision_input_test.go) uses
 a generated revision and a trial presence bit. It reuses the view trial's
 selection and decoder. The controller could share a field list with the view
-and skip constructing a form for a JSON endpoint. Only form input was tested.
+and skip constructing a form for a JSON endpoint. JSON casting is tested separately in the default histories.
 
 The same product can have a stock-only editor. This proposed operation takes
 the version from the form the user saw, even when the handler just loaded
@@ -746,8 +746,7 @@ func editStock(ctx context.Context, db record.DB, product inventory.Product,
 }
 ```
 
-The prototype puts the first check inside Apply. Moving it out as shown
-keeps casting independent of the database. A second check during save
+The operation checks the submitted version before casting. A second check during save
 catches writes between load and save, including stale unchanged proposals.
 Neither the ID nor the version is assignable through this selection.
 
@@ -770,6 +769,38 @@ runs exclude rendering, database work and loading a revision. Casting issues
 no SQL. With generated revisions, casting two fields and computing a typed
 diff took 291 ns, 472 bytes and 11 allocations on an Apple M5 Pro. This
 measures inspection of changes. Save itself skips building that diff.
+
+### One decoder for form and JSON scalars
+
+The [internal selection](internal/params/params.go) visits only permitted
+columns in declaration order. Expect constructs a draft and returns an
+untracked zero value on failure. Apply preserves the original on failure.
+Nullable replacements allocate fresh storage. A decoded JSON object can
+distinguish omission, null and zero. Its caller owns duplicate-key detection
+and size limits. Repeated HTML scalars fail, including hidden checkbox pairs.
+The [scalar histories](internal/params/params_test.go) check 40 combinations
+and the Stockroom default histories run through both databases.
+
+The experiment replaces three local binding paths. It adds 238 framework
+lines, removes 71 net lines from existing application trials and adds 64
+lines of application fixtures and benchmarks. It introduces one selection
+for application callers. Schema and Value are implementation details of
+the trial. No production app or generated files changed, so this does not
+measure the future cost of generating binders across a whole schema.
+
+Three 300 ms runs on an Apple M5 Pro with GOMAXPROCS=3 gave these medians.
+All exclude SQL, rendering, HTTP parsing and selection construction.
+
+| Stockroom operation | ns | bytes | allocations |
+|---|---:|---:|---:|
+| Apply two permitted fields | 92 | 148 | 3 |
+| Apply and inspect revision diff | 189 | 304 | 7 |
+| Bind with explicit assignments and field metadata | 259 | 596 | 9 |
+| Hand-written operation with different checks | 98 | 200 | 7 |
+
+The presence test still matters for computed defaults. A bare record
+cannot distinguish an omitted field from an explicit zero matching the
+draft. The trial uses Create with assignments for that case. See D12.
 
 ### How far the field list goes
 

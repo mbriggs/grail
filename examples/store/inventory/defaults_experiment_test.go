@@ -3,11 +3,13 @@ package inventory
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"testing"
 
 	"grail/arel"
+	"grail/internal/params"
 	"grail/internal/testdb"
 	"grail/model"
 	"grail/record"
@@ -24,45 +26,46 @@ type restockRule struct {
 	Version int64 `db:"lock_version"`
 }
 
-type ruleInput struct {
-	units   supplied[int32]
-	enabled supplied[bool]
-}
+type ruleInput map[string]json.RawMessage
 
 var units = arel.Column[restockRule, int32]("units")
 var enabled = arel.Column[restockRule, bool]("enabled")
 
-// Nullable fields admit explicit null. Keep a fresh pointer
-// so later mutations to the input cannot change a prepared assignment.
-func optional[T, V any](issues *model.Errors[T], field model.TypedField[T, V], dst **V, in supplied[V]) {
-	switch in.state {
-	case absent:
-	case null:
-		*dst = nil
-	case present:
-		*dst = &in.value
+var ruleParams = params.Schema[restockRule]{Root: "rule", Bind: func(row *restockRule, field model.Attribute[restockRule], v params.Value) error {
+	switch field {
+	case units:
+		return params.SetNullable(&row.Units, v)
+	case enabled:
+		return params.Set(&row.Enabled, v)
 	default:
-		issues.AddCode(field, "cast", "Invalid value.")
+		return params.Unsupported
 	}
-}
+}}.Permit(units, enabled)
 
-func (in ruleInput) fields(old *restockRule) ([]record.Assignment[restockRule], error) {
-	var issues model.Errors[restockRule]
-	var next restockRule
-	if old != nil {
-		next = *old
+func (in ruleInput) fields(old *restockRule) (record.Row[restockRule], error) {
+	// This operation explicitly permits an empty patch, including DEFAULT VALUES.
+	if len(in) == 0 {
+		return nil, nil
 	}
-	optional(&issues, units, &next.Units, in.units)
-	next.Enabled = checkField(&issues, enabled, next.Enabled, in.enabled).value
-	if err := issues.Err(); err != nil {
+	var base restockRule
+	if old != nil {
+		base = *old
+	}
+	row, err := ruleParams.ApplyJSON(base, in)
+	if err != nil {
 		return nil, err
 	}
-	var fields []record.Assignment[restockRule]
-	if in.units.state != absent && (old == nil || !reflect.DeepEqual(old.Units, next.Units)) {
-		fields = append(fields, units.SetPtr(next.Units))
-	}
-	if in.enabled.state != absent && (old == nil || old.Enabled != next.Enabled) {
-		fields = append(fields, enabled.Set(next.Enabled))
+	var fields record.Row[restockRule]
+	if old == nil {
+		if _, ok := in["units"]; ok {
+			fields = append(fields, units.SetPtr(row.Units))
+		}
+		if _, ok := in["enabled"]; ok {
+			fields = append(fields, enabled.Set(row.Enabled))
+		}
+	} else {
+		record.AppendNullableChange(&fields, units, old.Units, row.Units)
+		record.AppendChange(&fields, enabled, old.Enabled, row.Enabled, false)
 	}
 	return fields, nil
 }
@@ -134,8 +137,8 @@ func (r ruleState) matches(row restockRule) bool {
 func ruleHistories[D any](t *testing.T, db D, store record.StoreFor[restockRule, D]) {
 	ctx := t.Context()
 	for _, invalid := range []ruleInput{
-		{units: jsonField[int32]([]byte(`"bad"`)), enabled: provide(false)},
-		{units: provide(int32(0)), enabled: jsonField[bool]([]byte("null"))},
+		{"units": []byte(`"bad"`), "enabled": []byte("false")},
+		{"units": []byte("0"), "enabled": []byte("null")},
 	} {
 		var disconnected D
 		for _, base := range []*restockRule{nil, {ID: 1}} {
@@ -152,12 +155,12 @@ func ruleHistories[D any](t *testing.T, db D, store record.StoreFor[restockRule,
 	var inputs []testInput
 	for _, count := range []string{"", "null", "0", "7"} {
 		for _, flag := range []string{"", "false", "true"} {
-			var in ruleInput
+			in := ruleInput{}
 			if count != "" {
-				in.units = jsonField[int32]([]byte(count))
+				in["units"] = []byte(count)
 			}
 			if flag != "" {
-				in.enabled = jsonField[bool]([]byte(flag))
+				in["enabled"] = []byte(flag)
 			}
 			inputs = append(inputs, testInput{count, flag, in})
 		}
