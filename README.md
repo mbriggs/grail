@@ -352,15 +352,23 @@ The projection carries the type of People.ID through the subquery. Go checks tha
 
 ### Joins and scopes
 
+Return a typed predicate for a reusable filter. Pass arguments directly,
+as in `Posts.Where(Published(), ByAuthor(id))`. A helper that also orders
+or limits results can take a relation and return the modified relation.
+
 ```go
-func Published(q record.Relation[Post]) record.Relation[Post] {
-    return q.Where(Posts.Published.Eq(true))
+func Published() arel.Predicate[Post] {
+    return Posts.Published.Eq(true)
+}
+
+func ByAuthor(id int64) arel.Predicate[Post] {
+    return Posts.PersonID.Eq(id)
 }
 ```
 
 ```go
 authors := People.Where(People.Email.IsNotNull()).As("authors")
-posts, err := Posts.Scope(Published).
+posts, err := Posts.Where(Published()).
     Join(arel.On(Posts.PersonID, authors, People.ID)).
     All(ctx, db)
 ```

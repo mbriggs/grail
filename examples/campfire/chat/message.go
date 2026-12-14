@@ -52,21 +52,24 @@ func (u User) MessagesPage(ctx context.Context, db record.DB, roomID int64, c Cu
 			return nil, err
 		}
 		if c.Before != 0 {
-			q = beforeMessage(q, anchor, id)
+			q = q.Where(beforeMessage(anchor, id))
 		} else {
-			return afterMessage(q, anchor, id).Preload(Messages.Creator, MessageBoosts()).All(ctx, db)
+			return ascendingPage(q.Where(afterMessage(anchor, id))).Preload(Messages.Creator, MessageBoosts()).All(ctx, db)
 		}
 	}
 	return descendingPage(ctx, db, q.Preload(Messages.Creator, MessageBoosts()))
 }
 
-func beforeMessage(q record.Relation[Message], at time.Time, id int64) record.Relation[Message] {
-	return q.Where(Messages.CreatedAt.Lt(at).Or(Messages.CreatedAt.Eq(at).And(Messages.ID.Lt(id))))
+func beforeMessage(at time.Time, id int64) arel.Predicate[Message] {
+	return Messages.CreatedAt.Lt(at).Or(Messages.CreatedAt.Eq(at).And(Messages.ID.Lt(id)))
 }
 
-func afterMessage(q record.Relation[Message], at time.Time, id int64) record.Relation[Message] {
-	return q.Where(Messages.CreatedAt.Gt(at).Or(Messages.CreatedAt.Eq(at).And(Messages.ID.Gt(id)))).
-		Order(Messages.CreatedAt.Asc(), Messages.ID.Asc()).Limit(PageSize)
+func afterMessage(at time.Time, id int64) arel.Predicate[Message] {
+	return Messages.CreatedAt.Gt(at).Or(Messages.CreatedAt.Eq(at).And(Messages.ID.Gt(id)))
+}
+
+func ascendingPage(q record.Relation[Message]) record.Relation[Message] {
+	return q.Order(Messages.CreatedAt.Asc(), Messages.ID.Asc()).Limit(PageSize)
 }
 
 func descendingPage(ctx context.Context, db record.DB, q record.Relation[Message]) ([]Message, error) {
@@ -83,11 +86,11 @@ func (u User) MessagesAround(ctx context.Context, db record.DB, roomID, id int64
 	if err != nil {
 		return nil, err
 	}
-	before, err := descendingPage(ctx, db, beforeMessage(q, anchor.CreatedAt, id))
+	before, err := descendingPage(ctx, db, q.Where(beforeMessage(anchor.CreatedAt, id)))
 	if err != nil {
 		return nil, err
 	}
-	after, err := afterMessage(q, anchor.CreatedAt, id).All(ctx, db)
+	after, err := ascendingPage(q.Where(afterMessage(anchor.CreatedAt, id))).All(ctx, db)
 	if err != nil {
 		return nil, err
 	}

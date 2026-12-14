@@ -187,6 +187,22 @@ Campfire saves 148,800 bytes per 50 messages in the
 This gives up recovering every original computed value from a single
 edited record. Keep a separate observation when the operation needs it.
 
+### D18. Reuse filters as typed predicates
+
+Use a function returning a predicate for a condition. The caller keeps
+the authorized relation and decides how to combine filters.
+
+```go
+q := u.roomMessages(roomID)
+page := q.Where(afterMessage(anchor.CreatedAt, anchor.ID))
+```
+
+For ordering, limits or preloads, use an ordinary function taking a
+relation, as in `ascendingPage(page)`. For a complete domain query,
+use a function or method like `u.roomMessages(roomID)`. We removed
+`Relation.Scope` from both adapters. The loop added a second way to
+call functions and required closures for parameterized filters.
+
 ## Pending
 
 ### D17. Should SQL inspection always return an error result?
@@ -205,23 +221,6 @@ Use BuildFor(arel.SQLite) for SQLite, FirstQuery().Build() for a cap,
 and BuildCount or BuildExists for probes. The short forms save a few
 characters in diagnostics. They cannot explain an empty result. Commit
 `6557989` prevents them from returning partial statements in the meantime.
-
-### D18. Should relations expose Scope?
-
-I recommend using ordinary typed functions. The same scoped relation can
-pass directly into the next operation, as in Campfire's timeline.
-
-```go
-q := u.roomMessages(roomID)
-page := beforeMessage(q, anchor.CreatedAt, anchor.ID)
-```
-
-Scope chains multiple unary functions conveniently, but callers need
-closures to supply additional arguments. Both adapters implement the
-same loop. The generated fixture can replace
-`base.As("outside").Scope(withTags)` with `withTags(base.As("outside"))`.
-No application in this tree relies on Relation.Scope. Either spelling
-requires the function to preserve the caller's filters.
 
 ### D14. How should nullable PostgreSQL multiranges scan?
 

@@ -83,14 +83,6 @@ func (q Relation[T]) Order(o ...Order[T]) Relation[T] { q.query = q.query.Order(
 func (q Relation[T]) Limit(n int) Relation[T]         { q.query = q.query.Limit(n); return q }
 func (q Relation[T]) Offset(n int) Relation[T]        { q.query = q.query.Offset(n); return q }
 
-// Scope applies reusable relation transformations in order.
-func (q Relation[T]) Scope(scopes ...func(Relation[T]) Relation[T]) Relation[T] {
-	for _, scope := range scopes {
-		q = scope(q)
-	}
-	return q
-}
-
 func (q Relation[T]) All(ctx context.Context, db DB) ([]T, error) {
 	if q.query.IsNone() || q.query.LimitZero() {
 		return []T{}, finder.EmptyError(q.query, arel.PostgreSQL, nil)

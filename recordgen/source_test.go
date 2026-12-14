@@ -276,8 +276,8 @@ import (
 
 type indexDB=record.DB
 
-func withTags(q record.Relation[Product]) record.Relation[Product] {
- return q.Where(Products.Tags.Contains(StateLive))
+func taggedWith(tag State) arel.Predicate[Product] {
+ return Products.Tags.Contains(tag)
 }
 
 type queryCount int
@@ -357,7 +357,7 @@ func TestScan(t *testing.T) {
  if err!=nil||*bumped.Views!=6||bumped.UpdatedAt.UTC().Year()==2000{t.Fatalf("increment: %+v %v",bumped,err)}
  base:=ProductsAbove(-1).Where(Products.SKU.IsNull())
  nested:=MatchProductsByState(StateInProgress).As("inside").Where(Products.ID.In(1,3))
- tagged,err:=base.As("outside").Scope(withTags).
+ tagged,err:=base.As("outside").Where(taggedWith(StateLive)).
  Where(Products.ID.InQuery(Products.ID.SelectFrom(nested)).Or(Products.State.Eq(StateLive))).
  Where(Products.ID.Between(1,created.ID),Products.Cost.LtColumn(Products.Doubled)).First(ctx,tx)
  if err!=nil||tagged.ID!=1{t.Fatalf("nested query: %+v %v",tagged,err)}

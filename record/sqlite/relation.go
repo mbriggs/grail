@@ -222,12 +222,6 @@ func NewStore[T any](schema, table string, keys, writable, timestamps []string, 
 
 func (q Relation[T]) Join(j arel.Join[T]) Relation[T] { q.query = q.query.Join(j); return q }
 func (q Relation[T]) As(name string) Relation[T]      { q.query = q.query.As(name); return q }
-func (q Relation[T]) Scope(scopes ...func(Relation[T]) Relation[T]) Relation[T] {
-	for _, scope := range scopes {
-		q = scope(q)
-	}
-	return q
-}
 
 // UpdateAll applies only the supplied assignments to a filtered table.
 func (q Relation[T]) UpdateAll(ctx context.Context, db Execer, fields ...record.Assignment[T]) (int64, error) {

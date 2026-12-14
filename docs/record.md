@@ -240,8 +240,8 @@ anchor, err := q.Where(Messages.ID.Eq(id)).First(ctx, db)
 if err != nil {
     return nil, err
 }
-before := beforeMessage(q, anchor.CreatedAt, anchor.ID)
-after := afterMessage(q, anchor.CreatedAt, anchor.ID)
+before := q.Where(beforeMessage(anchor.CreatedAt, anchor.ID))
+after := q.Where(afterMessage(anchor.CreatedAt, anchor.ID))
 ```
 
 The anchor filter belongs to one branch. Leaking it into either page
@@ -268,7 +268,7 @@ example accidentally negates an admin restriction. Ecto `lib/ecto/query.ex`
 (989–1017) can discard a whole clause. Prefer retaining the authorized
 base and branching from it. For a caller-supplied filter, accept a typed
 predicate where possible. A function taking a relation can always return
-a fresh, unrelated relation. Scope cannot enforce authorization.
+a fresh, unrelated relation. Keep authorization on the base query.
 
 Rails `arel/visitors/postgresql.rb` (122–126) chooses CROSS for an inner
 join without a condition. Ecto SQL `lib/ecto/adapters/postgres/connection.ex`
