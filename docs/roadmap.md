@@ -173,8 +173,10 @@ scenarios. A working library integration can satisfy one.
   suppresses the retry. Concurrent duplicate inbound deliveries commit
   one unsubscribe. Production transport and ingress remain under D20.
 - [ ] **Solid Queue.** Exercise enqueue, rollback, concurrent claims and
-  crash recovery on SQLite with native writer serialization. Compare
-  observed and unobserved PostgreSQL polling against scheduled backlogs.
+  crash recovery on SQLite with native writer serialization.
+  [PostgreSQL polling](../job/poll_bench_test.go) measured three client
+  statements without an observer and five with one, including under a
+  backlog of 20,000 future jobs.
   Identify any users who need pre-release upgrades before choosing a
   [single install baseline](../DECISIONS.md#d22-how-should-new-installs-acquire-the-job-schema).
   Verify fresh installs and subsequent upgrades with queued work in place.

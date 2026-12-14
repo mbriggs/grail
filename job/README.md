@@ -705,6 +705,25 @@ ctx = job.WithObserver(ctx, job.LogEvents(slog.Default()))
 return worker.Run(ctx)
 ```
 
+[BenchmarkIdlePoll](poll_bench_test.go) measures a warm `PerformOne`
+including pool checkout, transaction control and the empty result. With
+promotion capture available, the observer adds setup and drain statements.
+A no-op observer isolates this cost from logging.
+
+| Jobs in queue | Plain | Observed |
+| --- | --- | --- |
+| Empty | 128 µs | 160 µs |
+| 20,000 unkeyed jobs scheduled tomorrow | 1,099 µs | 1,141 µs |
+| Client statements per poll | 3 | 5 |
+| Allocations per poll | 32 | 54 |
+
+Medians of three 500 ms runs on an Apple M5 Pro, Go 1.27.3, PostgreSQL
+18.7 over a local socket. The pgx trace counts each server function call
+as one statement. The scheduled backlog increased latency in both cases
+without adding client statements. Measure server plans separately before
+changing indexes. Repeat with a disposable `GRAIL_TEST_URL` and
+`go test ./job -run '^$' -bench '^BenchmarkIdlePoll$' -benchtime=500ms -count=3`.
+
 For metrics or traces, supply a `func(context.Context, job.Event)` instead. The observer applies to this context and its children. A nested observer replaces its parent. Passing nil disables it. Inside a handler or terminal callback, `job.Current(ctx)` returns the current queue, job ID, attempt, priority and [submission times](#submission-times-and-priority). The original caller's context is unchanged.
 
 | Event | Meaning |
