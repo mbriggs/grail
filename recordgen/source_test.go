@@ -78,6 +78,8 @@ func TestRecordScan(t *testing.T) {
  phases state[] DEFAULT '{live,"in progress"}',
  ratio numeric DEFAULT 3.14159265358979323846, fee numeric(5,2) DEFAULT -12.345,
  pack_size numeric(4,-1) DEFAULT 145, amount numeric(10,2) NOT NULL DEFAULT 2.78,
+ adjustment_units smallint DEFAULT -0.5, whole_units integer NOT NULL DEFAULT 2.5,
+ bulk_units bigint DEFAULT 9007199254740992.5,
  permissions json DEFAULT '  {"users":"read","posts":["read","write"]}  ',
  with_defaults jsonb DEFAULT '{"list":[]}', payload json NOT NULL DEFAULT '{}',
  optional jsonb DEFAULT 'null', required json NOT NULL DEFAULT 'null',

@@ -111,6 +111,15 @@ Rails' `defaults_test.rb` value of 2.78 and the 21-digit decimal from
 with 145 for `numeric(4,-1) DEFAULT 145` and reloaded 150. Grail starts
 with 150 to match the [database coercion](recordgen/numeric_test.go).
 
+Regenerate PostgreSQL models to pick up decimal literals assigned to
+`smallint`, `integer` and `bigint` columns. PostgreSQL rounds ties away
+from zero before checking the destination width. In a live comparison,
+Active Record started `DEFAULT -0.5` at 0 and `DEFAULT 2.5` at 2, then
+reloaded -1 and 3. Grail starts at -1 and 3, so clearing the first field
+to NULL and setting the second to zero both survive `Save`. Defaults with
+an intermediate precision or floating-point cast still belong to the
+database. Use explicit assignments to override those expressions.
+
 For SQLite `INTEGER` and `REAL` fields, regenerate to pick up numeric
 defaults in quotes, exponent notation and unquoted `TRUE` or `FALSE`.
 In a live Active Record comparison, `INTEGER DEFAULT 3e2` and

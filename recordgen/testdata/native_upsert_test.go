@@ -278,6 +278,9 @@ func testDecimalDefaults(t *testing.T, conn *pgx.Conn) {
 		t.Fatal(err)
 	}
 	diff := p.Diff(&draft, &stored)
+	if diff.Changed(p.AdjustmentUnits) || diff.Changed(p.WholeUnits) || diff.Changed(p.BulkUnits) {
+		t.Fatal("integer defaults differ from PostgreSQL", diff.Names())
+	}
 	if diff.Changed(p.Ratio) || diff.Changed(p.Fee) || diff.Changed(p.PackSize) || diff.Changed(p.Amount) || diff.Changed(p.Cost) {
 		t.Fatal("decimal defaults differ from PostgreSQL", diff.Names())
 	}
@@ -288,6 +291,7 @@ func testDecimalDefaults(t *testing.T, conn *pgx.Conn) {
 		t.Fatal("lost decimal precision", draft.Ratio)
 	}
 	draft.ID = 8014
+	draft.AdjustmentUnits, draft.WholeUnits = nil, 0
 	draft.Ratio = nil
 	draft.Amount.Int.SetInt64(0)
 	draft.Fee.Int.SetInt64(-111)
@@ -295,7 +299,10 @@ func testDecimalDefaults(t *testing.T, conn *pgx.Conn) {
 		t.Fatal("decimal edits leaked to another draft or revision")
 	}
 	saved, err := p.Save(ctx, tx, draft)
-	if err != nil || saved.Ratio != nil || saved.Amount.Int.Sign() != 0 || saved.Fee.Int.Int64() != -111 ||
+	if err != nil || saved.AdjustmentUnits != nil || saved.WholeUnits != 0 || saved.BulkUnits == nil || *saved.BulkUnits != 9007199254740993 {
+		t.Fatal("lost integer edits or bigint precision", saved, err)
+	}
+	if saved.Ratio != nil || saved.Amount.Int.Sign() != 0 || saved.Fee.Int.Int64() != -111 ||
 		saved.PackSize.Int.Int64() != 15 || saved.PackSize.Exp != 1 {
 		t.Fatal(saved, err)
 	}

@@ -130,7 +130,13 @@ func scalarDefault(c schema.Column, typ, decl, sql string) (string, bool) {
 		case "float4", "float8":
 			return floatDefault(typ, sql)
 		case "int2", "int4", "int8":
-			return integerDefault(typ, numberText(sql, "smallint", "integer", "bigint"))
+			value := numberText(sql, "smallint", "integer", "bigint", "numeric")
+			// PostgreSQL rounds numeric assignments before checking the
+			// integer width. A float conversion would lose bigint ties.
+			if strings.Contains(value, ".") && decimalText.MatchString(value) {
+				value = roundDecimal(value, 0)
+			}
+			return integerDefault(typ, value)
 		case "text", "varchar", "bpchar":
 			if c.Type == "bpchar" {
 				sql = strings.TrimSuffix(sql, "::bpchar")

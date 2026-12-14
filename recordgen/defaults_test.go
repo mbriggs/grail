@@ -199,7 +199,11 @@ func TestLiteralDefaults(t *testing.T) {
 	for _, tc := range []struct{ column, value, want string }{
 		{"int2", "'-5'::integer", "-5"}, {"int2", "32768", ""}, {"int4", "'0'::smallint", "0"},
 		{"int8", "'-5000000000'::bigint", "-5000000000"}, {"int8", "abs(-9)", ""},
-		{"int8", "'1'::integer + 2", ""}, {"int8", "1::numeric", ""}, {"int8", "nextval('items_id_seq')", ""},
+		{"int8", "'1'::integer + 2", ""}, {"int8", "1::numeric", "1"}, {"int8", "nextval('items_id_seq')", ""},
+		{"int2", "'-0.5'::numeric", "-1"}, {"int4", "2.5", "3"}, {"int4", "'3000'::numeric", "3000"},
+		{"int2", "32767.49", "32767"}, {"int2", "32767.5", ""}, {"int2", "'-32768.5'::numeric", ""},
+		{"int8", "9223372036854775806.5", "9223372036854775807"}, {"int8", "9223372036854775807.5", ""},
+		{"int4", "1.45::numeric(5,1)", ""}, {"int4", "'2.5'::double precision", ""}, {"int4", "2.5 + 3", ""},
 		{"text", "'O''Connor'::text", `"O'Connor"`}, {"text", "''::text", `""`}, {"text", "'a' || 'b'::text", ""},
 		{"varchar", "'word'::character varying", `"word"`}, {"text", "NULL::text", ""},
 		{"bpchar", "'word'::bpchar", `"word"`}, {"bpchar", "upper('a')::bpchar", ""},

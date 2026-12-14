@@ -69,6 +69,8 @@ unless a reproduced crash, silent write or data loss warrants interruption.
   defaults, including [signed masks and digit separators](../recordgen/defaults_test.go).
   [PostgreSQL character defaults](../recordgen/testdata/native_upsert_test.go)
   preserve explicit blank and NULL edits across fixed-width scalar and array fields.
+  Decimal literals on PostgreSQL integer columns now round before draft
+  comparison, including bigint ties beyond float64 precision.
   [Campfire trials](record.md#reading-typed-changes)
   exposed a bypass in inferred field types. [Names-only diffs](record.md#keeping-only-changed-names)
   avoided copying untouched attachments. Resolve the
