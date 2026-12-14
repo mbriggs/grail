@@ -139,11 +139,11 @@ func exerciseShards(t *testing.T, s cache.Sharded, physical func(string) cache.L
 	}
 	var calls atomic.Int32
 	var wg sync.WaitGroup
-	for range 12 {
+	contending := simultaneousMisses(t, ctx)
+	for range fetchers {
 		wg.Go(func() {
-			data, err := s.WithVersion("rev").Fetch(ctx, key, cache.FetchOptions{}, func(context.Context) ([]byte, error) {
+			data, err := s.WithVersion("rev").Fetch(contending, key, cache.FetchOptions{}, func(context.Context) ([]byte, error) {
 				calls.Add(1)
-				time.Sleep(15 * time.Millisecond)
 				return []byte("ok"), nil
 			})
 			if err != nil || string(data) != "ok" {
@@ -162,13 +162,13 @@ func exerciseShards(t *testing.T, s cache.Sharded, physical func(string) cache.L
 	if data, ok, err := node.WithVersion("rev").Get(ctx, key); err != nil || !ok || string(data) != "ok" {
 		t.Fatal(data, ok, err)
 	}
-	if n, err := node.Decrement(ctx, key, time.Hour); err != nil || n != 11 {
+	if n, err := node.Decrement(ctx, key, time.Hour); err != nil || n != fetchers-1 {
 		t.Fatal(n, err)
 	}
 	if ok, err := s.Delete(ctx, key); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
-	if n, found, err := s.ReadCounter(ctx, key); err != nil || !found || n != 11 {
+	if n, found, err := s.ReadCounter(ctx, key); err != nil || !found || n != fetchers-1 {
 		t.Fatal(n, err)
 	}
 }

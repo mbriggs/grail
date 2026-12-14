@@ -123,11 +123,11 @@ func exerciseValues(t *testing.T, raw cache.Local, store cache.Values[cachedCard
 	check(t, raw.Set(ctx, "bad", []byte("broken"), 0))
 	var runs atomic.Int32
 	var wg sync.WaitGroup
-	for range 12 {
+	contending := simultaneousMisses(t, ctx)
+	for range fetchers {
 		wg.Go(func() {
-			v, err := store.Fetch(ctx, "bad", cache.FetchOptions{}, func(context.Context) (cachedCard, error) {
+			v, err := store.Fetch(contending, "bad", cache.FetchOptions{}, func(context.Context) (cachedCard, error) {
 				runs.Add(1)
-				time.Sleep(15 * time.Millisecond)
 				return cachedCard{Title: "repaired"}, nil
 			})
 			if err != nil || v.Title != "repaired" {
@@ -220,4 +220,29 @@ func TestTypedErrorsAndNil(t *testing.T) {
 	if v, ok, err := pointers.Get(ctx, "pointer"); v != nil || !ok || err != nil {
 		t.Fatal(v, ok, err)
 	}
+}
+
+const fetchers = 12
+
+// Release contenders only after every caller observed the same miss.
+// The read event runs after the database connection has been released.
+func simultaneousMisses(t *testing.T, ctx context.Context) context.Context {
+	var reads atomic.Int32
+	ready := make(chan struct{})
+	return cache.WithObserver(ctx, func(ctx context.Context, e cache.Event) {
+		if e.Kind != cache.Read || e.During != cache.Fetch {
+			return
+		}
+		if e.Failed || e.Hits != 0 {
+			t.Errorf("expected initial miss: %+v", e)
+		}
+		if reads.Add(1) == fetchers {
+			close(ready)
+		}
+		select {
+		case <-ready:
+		case <-ctx.Done():
+			t.Errorf("only %d callers reached the barrier", reads.Load())
+		}
+	})
 }
