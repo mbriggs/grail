@@ -341,3 +341,24 @@ func TestWarehouseRegionGroup(t *testing.T) {
 		t.Fatal(rows, err)
 	}
 }
+
+func TestDuplicateWarehouseMatches(t *testing.T) {
+	t.Parallel()
+	ctx, db := catalog(t)
+	w := inv.Warehouses
+	a, b := w.Key("CA", "A"), w.Key("CA", "B")
+	// A has two placements. Filter out B so the row count still looks right.
+	expanded := w.Join(w.Placements.Join("stock")).Where(w.Code.Eq("A"))
+	for _, scope := range []orm.Relation[inv.Warehouse]{expanded, expanded.Order(w.Code.Asc())} {
+		db.binds = nil
+		rows, err := scope.Preload(w.Placements).FindMany(ctx, db, a, b)
+		if !errors.Is(err, record.ErrTooManyRows) || rows != nil || len(db.binds) != 1 {
+			t.Fatal(rows, err, db.binds)
+		}
+		db.binds = nil
+		rows, err = scope.Distinct().Preload(w.Placements).FindMany(ctx, db, a, b)
+		if !errors.Is(err, sql.ErrNoRows) || rows != nil || len(db.binds) != 1 {
+			t.Fatal(rows, err, db.binds)
+		}
+	}
+}

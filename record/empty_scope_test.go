@@ -68,6 +68,12 @@ func TestEmptyScopeCompilation(t *testing.T) {
 					check("sqlite Count", result(b.Count(ctx, nil)), sqErr)
 					check("postgres Exists", result(a.Exists(ctx, nil)), pgErr)
 					check("sqlite Exists", result(b.Exists(ctx, nil)), sqErr)
+					check("postgres FirstN", result(a.FirstN(ctx, nil, 1)), pgErr)
+					check("sqlite FirstN", result(b.FirstN(ctx, nil, 1)), sqErr)
+					check("postgres LastN", result(a.LastN(ctx, nil, 1)), pgErr)
+					check("sqlite LastN", result(b.LastN(ctx, nil, 1)), sqErr)
+					check("postgres FindMany", result(a.FindMany(ctx, nil)), pgErr)
+					check("sqlite FindMany", result(b.FindMany(ctx, nil)), sqErr)
 
 					// Only grouped writes support pagination. The write-shape
 					// check precedes compilation of the remaining expressions.

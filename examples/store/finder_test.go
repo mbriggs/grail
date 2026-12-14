@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -166,8 +167,12 @@ func TestFindManyProducts(t *testing.T) {
 	// Two rows for a must not conceal that b is absent, even when the
 	// number of returned rows equals the number of input keys.
 	expanded := p.Where(p.ID.Eq(3)).Join(arel.Cross[inv.Product](p.As("copies").Limit(2)))
-	if rows, err := expanded.FindMany(ctx, db, a, b); !errors.Is(err, record.ErrTooManyRows) || rows != nil {
-		t.Fatal(rows, err)
+	for _, scope := range []record.Relation[inv.Product]{expanded, expanded.Order(p.ID.Asc())} {
+		probe := &finderProbe{DB: db}
+		rows, err := scope.Preload(p.Subscribers).FindMany(ctx, probe, a, b)
+		if !errors.Is(err, record.ErrTooManyRows) || rows != nil || probe.calls != 1 {
+			t.Fatal(rows, err, probe.calls)
+		}
 	}
 	if rows, err := expanded.Distinct().FindMany(ctx, db, a); err != nil || len(rows) != 1 || rows[0].ID != 3 {
 		t.Fatal(rows, err)
@@ -355,5 +360,43 @@ func BenchmarkProductPageTail(b *testing.B) {
 		if err != nil || row.InventoryCount != 10000 {
 			b.Fatal(row, err)
 		}
+	}
+}
+
+// PostgreSQL locks rows skipped by OFFSET too. Returning only the suffix
+// must preserve the original page's lock set, even when a peer holds a row.
+func TestLockedProductPageTail(t *testing.T) {
+	t.Parallel()
+	db := testdb.Postgres(t, os.DirFS("db/migrate"))
+	ctx := t.Context()
+	_, err := db.Exec(ctx, `INSERT INTO products(name,inventory_count,created_at,updated_at)
+ SELECT name,1,now(),now() FROM unnest(ARRAY['B','a','A','b','c','C','d']) AS name`)
+	check(t, err)
+	peer, err := db.Begin(ctx)
+	check(t, err)
+	defer peer.Rollback(context.Background())
+	_, err = peer.Exec(ctx, "SELECT id FROM products WHERE id=4 FOR UPDATE")
+	check(t, err)
+	tx, err := db.Begin(ctx)
+	check(t, err)
+	defer tx.Rollback(context.Background())
+	_, err = tx.Exec(ctx, "SET LOCAL statement_timeout='3s'")
+	check(t, err)
+	// Lowercase order breaks ties by descending ID: 3,2,4,1,6,5,7.
+	// Skip busy 4, offset past 3, then take the tail of [2,1,6].
+	p := inv.Products
+	page := p.Order(p.Name.Lower().Asc(), p.ID.Desc()).Offset(1).Limit(3).ForUpdate().SkipLocked()
+	tail, err := page.LastN(ctx, tx, 2)
+	check(t, err)
+	if len(tail) != 2 || tail[0].ID != 1 || tail[1].ID != 6 {
+		t.Fatal(tail)
+	}
+	rows, err := peer.Query(ctx, "SELECT id FROM products ORDER BY id FOR UPDATE SKIP LOCKED")
+	check(t, err)
+	free, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	check(t, err)
+	// The peer can still select its own row and everything after the page.
+	if !slices.Equal(free, []int64{4, 5, 7}) {
+		t.Fatal(free)
 	}
 }

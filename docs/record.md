@@ -137,9 +137,15 @@ cardinality and returns a row or nil (`lib/ecto/repo/queryable.ex` line
   grouping and multi-key lookup. [Cardinality](../record/calculation_rails_test.go)
   checks boolean probes. [Planner tests](../record/internal/finder/finder_test.go)
   cover the fallback scan. No live Ecto comparison is claimed.
-* Next check duplicate join rows that offset missing keys, page tails
-  with tied expressions and locks, and malformed queries on known-empty
-  relations. Preserve negative compilation checks for wrong model keys.
+* Rails accepts two matches for one requested key when they hide a
+  missing second key. Both Grail adapters reject that result with
+  `ErrTooManyRows`, with and without an explicit order. Stockroom also
+  checks that the failed lookup never starts the preload.
+* Two Stockroom transactions check that `LastN` preserves the locks
+  taken by the original PostgreSQL page with `FOR UPDATE SKIP LOCKED`,
+  including rows skipped by offset. A unique key breaks expression ties.
+* [Empty scopes](../record/empty_scope_test.go) check that both adapters
+  still reject malformed queries before short-circuiting finder reads.
 
 ## Tracked saves
 

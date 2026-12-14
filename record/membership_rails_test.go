@@ -200,3 +200,23 @@ puts JSON.generate([hits,updated,deleted,Author.order(:id).pluck(:name)])
 		t.Fatalf("Rails %s\nGrail %s (%v)", want, got, err)
 	}
 }
+
+// Active Record checks the total result size. Keep this difference from
+// Grail's per-key check visible even when the two counts happen to match.
+func TestRailsDuplicateFindMany(t *testing.T) {
+	_, out := railsComparison(t, `
+ActiveRecord::Base.connection.execute("CREATE TEMP TABLE seats(id integer PRIMARY KEY); INSERT INTO seats VALUES (1),(2)")
+class Seat < ActiveRecord::Base; end
+scope = Seat.joins("CROSS JOIN (VALUES(1),(2)) AS copies(n)").where(id: 1)
+print JSON.generate([scope, scope.order(:id)].map do |q|
+  begin
+    q.find([1,2]).map(&:id)
+  rescue ActiveRecord::RecordNotFound
+    nil
+  end
+end)
+`)
+	if string(out) != "[[1,1],[1,1]]" {
+		t.Fatalf("Rails duplicate behavior changed: %s", out)
+	}
+}
