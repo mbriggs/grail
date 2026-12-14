@@ -84,6 +84,9 @@ func (opsCategory) Diff(before, after *Category) record.Diff[Category] {
 	record.Compare(&d, &Categories.Name, before.Name, after.Name)
 	return d
 }
+func (opsCategory) New() Category {
+	return Category{}
+}
 
 var storeCategory = sqlite.NewStore[Category]("", "categories", []string{"id"}, []string{"id", "parent_id", "name"}, []string(nil), relationCategory()).WithUniqueIndexes(
 	record.UniqueIndex{Name: "sqlite_autoindex_categories_1", Columns: []string{"name"}, Dialect: arel.SQLite, TargetSQL: "(\"name\" COLLATE \"BINARY\")"},
@@ -207,6 +210,9 @@ func (opsPlacement) Diff(before, after *Placement) record.Diff[Placement] {
 	record.Compare(&d, &Placements.WarehouseCode, before.WarehouseCode, after.WarehouseCode)
 	record.Compare(&d, &Placements.Aisle, before.Aisle, after.Aisle)
 	return d
+}
+func (opsPlacement) New() Placement {
+	return Placement{}
 }
 
 var storePlacement = sqlite.NewStore[Placement]("", "placements", []string{"id"}, []string{"id", "product_id", "region", "warehouse_code", "aisle"}, []string(nil), relationPlacement()).WithUniqueIndexes(
@@ -353,6 +359,9 @@ func (opsProduct) Diff(before, after *Product) record.Diff[Product] {
 	record.CompareNullable(&d, &Products.CategoryID, before.CategoryID, after.CategoryID)
 	return d
 }
+func (opsProduct) New() Product {
+	return Product{LockVersion: 0}
+}
 
 var storeProduct = sqlite.NewStore[Product]("", "products", []string{"id"}, []string{"id", "name", "inventory_count", "created_at", "updated_at", "category_id"}, []string(nil), relationProduct()).WithCounterColumns([]string{"inventory_count"}...).WithLockVersion().WithTouchKey(func(row *Product) []any {
 	return []any{row.ID}
@@ -478,6 +487,9 @@ func (opsWarehouse) Diff(before, after *Warehouse) record.Diff[Warehouse] {
 	record.Compare(&d, &Warehouses.Region, before.Region, after.Region)
 	record.Compare(&d, &Warehouses.Code, before.Code, after.Code)
 	return d
+}
+func (opsWarehouse) New() Warehouse {
+	return Warehouse{}
 }
 
 var storeWarehouse = sqlite.NewStore[Warehouse]("", "warehouses", []string{"region", "code"}, []string{"region", "code"}, []string(nil), relationWarehouse()).WithUniqueIndexes(

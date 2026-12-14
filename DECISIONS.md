@@ -55,10 +55,10 @@ and [optimistic locking](../rails/activerecord/lib/active_record/locking/optimis
 
 ### D9. New records start with known literal defaults
 
-Settled direction, pending generator implementation. `New()` needs no database
+Generated for common scalar literals. `New()` needs no database
 handle. Populate literal defaults that the generator can represent faithfully.
 Leave expressions, sequences, generated values and clocks to the database.
-Save inserts a new draft and returns a persisted record with its own revision.
+The planned Save operation will insert a new draft and return a persisted record with its own revision.
 
 ```go
 product := products.New() // inventory_count DEFAULT 10
@@ -76,8 +76,9 @@ selection with a form.
 
 The [creation trial](record/creation_test.go) compares a hand-written draft
 with live Rails and exercises the existing stores on both engines. It covers
-one integer literal and one expression. Catalog decoding still needs its own
-tests. See [defaults and explicit null](PERSISTENCE.md#defaults-and-explicit-null).
+literal and computed defaults. Both adapters compile and run the
+[generated draft checks](recordgen/testdata/index_test.go). Additional types
+such as decimals, dates, enums and arrays still need catalog decoding. See [defaults and explicit null](PERSISTENCE.md#defaults-and-explicit-null).
 
 ### D5. The operation owns the permitted fields
 

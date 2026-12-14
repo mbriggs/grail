@@ -431,6 +431,23 @@ The catalog reader attaches functions in the inspected namespace returning SETOF
 
 Views and materialized views get read APIs only. PostgreSQL may report view fields as nullable even when base columns are required. Scalar functions, anonymous RETURNS TABLE outputs, variadic and OUT parameters, extension functions and CALL procedures have no generated bindings yet.
 
+## New records
+
+```go
+user := chat.Users.New() // Role "member", Status "active"
+user.Name = "Bea"
+```
+
+`New()` builds an independent draft without a database call. Regenerate after
+changing defaults. The generator recognizes simple text, signed integer and
+boolean literals. Sequences, clocks, computed defaults and unsupported types
+keep their Go zero values until the database supplies a value. Nullable
+literal defaults get a fresh pointer on every call. A plain struct literal
+uses Go zero values for omitted fields.
+
+Use explicit assignments with `Create` to persist a row. Omit an assignment
+to let the database evaluate its default.
+
 ## Writes
 
 Generated operations live on the table handle. See the

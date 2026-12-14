@@ -45,6 +45,10 @@ func TestRecordScan(t *testing.T) {
  quality real, measurements double precision[], observed_at timestamptz[],
  history int4range, data jsonb, sku uuid, search tsvector, views int DEFAULT 4, priority "order", greeting "MixedCase", updated_at timestamptz NOT NULL DEFAULT '2000-01-01 UTC', created_at timestamptz DEFAULT now(),
  doubled numeric GENERATED ALWAYS AS (cost * 2) STORED);
+ CREATE TABLE preferences(id bigint PRIMARY KEY NOT NULL, label text NOT NULL DEFAULT 'O''Connor',
+  note text DEFAULT 'first
+second', enabled boolean NOT NULL DEFAULT true,
+  delta bigint NOT NULL DEFAULT -5, amount bigint DEFAULT 7, computed bigint NOT NULL DEFAULT (abs(-9)));
  CREATE TABLE tallies(tenant TEXT NOT NULL, slot bigint NOT NULL, likes bigint, replies bigint, lock_version bigint NOT NULL DEFAULT 0, counted_at timestamptz, PRIMARY KEY(tenant,slot));
  INSERT INTO tallies(tenant,slot) VALUES('a',1),('a',2),('b',1);
  CREATE TABLE tally_events(id bigint PRIMARY KEY NOT NULL, tenant TEXT, slot bigint, kind TEXT NOT NULL, parent_id bigint REFERENCES tally_events(id), children bigint, FOREIGN KEY(tenant,slot) REFERENCES tallies(tenant,slot));
@@ -72,7 +76,7 @@ func TestRecordScan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tables) != 9 || tables[2].Name != "products" || tables[2].Columns[0].Sequence == "" {
+	if len(tables) != 10 || tables[3].Name != "products" || tables[3].Columns[0].Sequence == "" {
 		t.Fatalf("serial sequence missing: %+v", tables)
 	}
 	if _, err := recordgen.SQLite.Source("models", tables); err == nil {

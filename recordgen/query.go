@@ -307,6 +307,7 @@ func (g *generator) writes(t schema.Table, model string) error {
 	store := "store" + model
 	g.imports["context"] = true
 	g.imports["grail/record"] = true
+	g.newRecord(t, model)
 	policy := g.writePolicy(t)
 	runtime, extra := g.backend.runtime(), g.backend.storeArgs(t)
 	fmt.Fprintf(&g.body, "var %s=%s.NewStore[%s](%q,%q,%#v,%#v,%#v%s)", store, runtime, model, t.Schema, t.Name, t.PrimaryKey, policy.writable, policy.stamps, extra)

@@ -11,6 +11,7 @@ import (
 // Both engines run this test against compiled generated models. The indexes
 // have the same intent, expressed using each engine's own syntax.
 func testNamedIndexes(t *testing.T, db indexDB) {
+	t.Run("new", func(t *testing.T) { testDraftDefaults(t, db) })
 	t.Run("counters", func(t *testing.T) { testCounterWrites(t, db) })
 	t.Run("touch", func(t *testing.T) { testTouch(t, db) })
 	t.Run("bulk timestamps", func(t *testing.T) { testBulkTimestamps(t, db) })
@@ -223,5 +224,28 @@ func testTouch(t *testing.T, db indexDB) {
 	a, err := Tallies.Touch(ctx, db, "b", 1, 0, record.TouchOptions[Tally]{Time: &past, Columns: record.Timestamps[Tally]{Tallies.CountedAt}})
 	if err != nil || a.CountedAt == nil || !a.CountedAt.Equal(past) || a.LockVersion != 1 {
 		t.Fatal(a, err)
+	}
+}
+
+// Compare drafts with the engine's own evaluation. A computed default is
+// deliberately absent from the draft and available on the returned row.
+func testDraftDefaults(t *testing.T, db indexDB) {
+	draft := Preferences.New()
+	stored, err := Preferences.Create(t.Context(), db, Preferences.ID.Set(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.Computed != 9 || draft.Computed != 0 || draft.ID != 0 || draft.Amount == nil || draft.Note == nil {
+		t.Fatal(stored, draft)
+	}
+	stored.ID, stored.Computed = 0, 0
+	if d := Preferences.Diff(&stored, &draft); d.Any() {
+		t.Fatal(d.Names(), stored, draft)
+	}
+	*draft.Note = "changed"
+	*draft.Amount = 0
+	fresh := Preferences.New()
+	if *fresh.Amount != 7 || *fresh.Note != "first\nsecond" || fresh.Label != "O'Connor" || !fresh.Enabled || fresh.Delta != -5 {
+		t.Fatal(fresh)
 	}
 }

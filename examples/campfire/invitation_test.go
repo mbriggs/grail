@@ -178,6 +178,10 @@ func TestVerification(t *testing.T) {
 	if member.User.EmailAddress != "bea@example.org" || member.User.Role != "member" {
 		t.Fatal("posted identity overrode verified identity")
 	}
+	draft := chat.Users.New()
+	if draft.Role != member.User.Role || draft.Status != member.User.Status || !draft.CreatedAt.IsZero() || draft.ID != 0 {
+		t.Fatalf("new user defaults: role %q, status %q, timestamp %v, id %d", draft.Role, draft.Status, draft.CreatedAt, draft.ID)
+	}
 	guest = newBrowser(web.Routes(db))
 	expect(t, guest.request(link.RequestURI(), nil, nil), 302, verify)
 	expect(t, guest.request(verify, nil, nil), 200, "")

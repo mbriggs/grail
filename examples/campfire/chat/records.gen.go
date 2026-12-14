@@ -68,6 +68,9 @@ func (opsAccount) Diff(before, after *Account) record.Diff[Account] {
 	record.Compare(&d, &Accounts.RestrictRoomCreationToAdministrators, before.RestrictRoomCreationToAdministrators, after.RestrictRoomCreationToAdministrators)
 	return d
 }
+func (opsAccount) New() Account {
+	return Account{ID: 1, VerifyEmailAddresses: false, RestrictRoomCreationToAdministrators: false}
+}
 
 var storeAccount = record.NewStore[Account]("public", "accounts", []string{"id"}, []string{"id", "name", "join_code", "created_at", "updated_at", "verify_email_addresses", "restrict_room_creation_to_administrators"}, []string(nil), columnsAccount...).WithUniqueIndexes(
 	record.UniqueIndex{Name: "accounts_pkey", Columns: []string{"id"}, Constraint: "accounts_pkey"},
@@ -173,6 +176,9 @@ func (opsAvatar) Diff(before, after *Avatar) record.Diff[Avatar] {
 	record.Compare(&d, &Avatars.Data, before.Data, after.Data)
 	return d
 }
+func (opsAvatar) New() Avatar {
+	return Avatar{}
+}
 
 var storeAvatar = record.NewStore[Avatar]("public", "avatars", []string{"user_id"}, []string{"user_id", "data"}, []string(nil), columnsAvatar...).WithUniqueIndexes(
 	record.UniqueIndex{Name: "avatars_pkey", Columns: []string{"user_id"}, Constraint: "avatars_pkey"},
@@ -260,6 +266,9 @@ func (opsEmailVerification) Diff(before, after *EmailVerification) record.Diff[E
 	record.Compare(&d, &EmailVerifications.EmailAddress, before.EmailAddress, after.EmailAddress)
 	record.Compare(&d, &EmailVerifications.ExpiresAt, before.ExpiresAt, after.ExpiresAt)
 	return d
+}
+func (opsEmailVerification) New() EmailVerification {
+	return EmailVerification{}
 }
 
 var storeEmailVerification = record.NewStore[EmailVerification]("public", "email_verifications", []string{"token_digest"}, []string{"token_digest", "email_address", "expires_at"}, []string(nil), columnsEmailVerification...).WithUniqueIndexes(
@@ -411,6 +420,9 @@ func (opsMembership) Diff(before, after *Membership) record.Diff[Membership] {
 	record.CompareNullable(&d, &Memberships.UnreadAt, before.UnreadAt, after.UnreadAt)
 	return d
 }
+func (opsMembership) New() Membership {
+	return Membership{Involvement: "mentions"}
+}
 
 var storeMembership = record.NewStore[Membership]("public", "memberships", []string{"id"}, []string{"room_id", "user_id", "involvement", "created_at", "updated_at", "unread_at"}, []string(nil), columnsMembership...).WithUniqueIndexes(
 	record.UniqueIndex{Name: "memberships_pkey", Columns: []string{"id"}, Constraint: "memberships_pkey"},
@@ -520,6 +532,9 @@ func (opsMessageFile) Diff(before, after *MessageFile) record.Diff[MessageFile] 
 	record.Compare(&d, &MessageFiles.Original, before.Original, after.Original)
 	record.CompareNullable(&d, &MessageFiles.Preview, before.Preview, after.Preview)
 	return d
+}
+func (opsMessageFile) New() MessageFile {
+	return MessageFile{}
 }
 
 var storeMessageFile = record.NewStore[MessageFile]("public", "message_files", []string{"message_id"}, []string{"message_id", "original", "preview"}, []string(nil), columnsMessageFile...).WithUniqueIndexes(
@@ -683,6 +698,9 @@ func (opsMessage) Diff(before, after *Message) record.Diff[Message] {
 	record.CompareNullable(&d, &Messages.SearchDocument, before.SearchDocument, after.SearchDocument)
 	return d
 }
+func (opsMessage) New() Message {
+	return Message{BodyHtml: "", Filename: "", ByteSize: 0, HasPreview: false}
+}
 
 var storeMessage = record.NewStore[Message]("public", "messages", []string{"id"}, []string{"room_id", "creator_id", "body", "client_message_id", "created_at", "updated_at", "body_html", "filename", "byte_size", "has_preview"}, []string(nil), columnsMessage...).WithUniqueIndexes(
 	record.UniqueIndex{Name: "messages_pkey", Columns: []string{"id"}, Constraint: "messages_pkey"},
@@ -820,6 +838,9 @@ func (opsRoomConnection) Diff(before, after *RoomConnection) record.Diff[RoomCon
 	record.Compare(&d, &RoomConnections.Activity, before.Activity, after.Activity)
 	record.Compare(&d, &RoomConnections.ExpiresAt, before.ExpiresAt, after.ExpiresAt)
 	return d
+}
+func (opsRoomConnection) New() RoomConnection {
+	return RoomConnection{}
 }
 
 var storeRoomConnection = record.NewStore[RoomConnection]("public", "room_connections", []string{"id"}, []string{"id", "membership_id", "session_id", "activity", "expires_at"}, []string(nil), columnsRoomConnection...).WithUniqueIndexes(
@@ -981,6 +1002,9 @@ func (opsRoom) Diff(before, after *Room) record.Diff[Room] {
 	record.Compare(&d, &Rooms.MessagesCount, before.MessagesCount, after.MessagesCount)
 	return d
 }
+func (opsRoom) New() Room {
+	return Room{MessagesCount: 0}
+}
 
 var storeRoom = record.NewStore[Room]("public", "rooms", []string{"id"}, []string{"creator_id", "name", "kind", "created_at", "updated_at", "messages_count"}, []string(nil), columnsRoom...).WithUniqueIndexes(
 	record.UniqueIndex{Name: "rooms_pkey", Columns: []string{"id"}, Constraint: "rooms_pkey"},
@@ -1109,6 +1133,9 @@ func (opsSearch) Diff(before, after *Search) record.Diff[Search] {
 	record.Compare(&d, &Searches.CreatedAt, before.CreatedAt, after.CreatedAt)
 	record.Compare(&d, &Searches.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
 	return d
+}
+func (opsSearch) New() Search {
+	return Search{}
 }
 
 var storeSearch = record.NewStore[Search]("public", "searches", []string{"id"}, []string{"user_id", "query", "created_at", "updated_at"}, []string(nil), columnsSearch...).WithUniqueIndexes(
@@ -1256,6 +1283,9 @@ func (opsSession) Diff(before, after *Session) record.Diff[Session] {
 	record.Compare(&d, &Sessions.CreatedAt, before.CreatedAt, after.CreatedAt)
 	record.Compare(&d, &Sessions.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
 	return d
+}
+func (opsSession) New() Session {
+	return Session{}
 }
 
 var storeSession = record.NewStore[Session]("public", "sessions", []string{"id"}, []string{"user_id", "token_digest", "user_agent", "ip_address", "last_active_at", "created_at", "updated_at"}, []string(nil), columnsSession...).WithUniqueIndexes(
@@ -1453,6 +1483,9 @@ func (opsUser) Diff(before, after *User) record.Diff[User] {
 	record.Compare(&d, &Users.CreatedAt, before.CreatedAt, after.CreatedAt)
 	record.Compare(&d, &Users.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
 	return d
+}
+func (opsUser) New() User {
+	return User{Role: "member", Status: "active"}
 }
 
 var storeUser = record.NewStore[User]("public", "users", []string{"id"}, []string{"name", "email_address", "password_digest", "role", "status", "created_at", "updated_at"}, []string(nil), columnsUser...).WithUniqueIndexes(

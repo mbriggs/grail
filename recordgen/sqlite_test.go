@@ -38,6 +38,10 @@ func TestSQLiteAssociations(t *testing.T) {
 	defer db.Close()
 	_, err = db.ExecContext(t.Context(), `
  PRAGMA foreign_keys=ON;
+ CREATE TABLE preferences(id bigint PRIMARY KEY NOT NULL, label text NOT NULL DEFAULT 'O''Connor',
+  note text DEFAULT 'first
+second', enabled boolean NOT NULL DEFAULT true,
+  delta bigint NOT NULL DEFAULT -5, amount bigint DEFAULT 7, computed bigint NOT NULL DEFAULT (abs(-9)));
  CREATE TABLE tallies(tenant TEXT COLLATE NOCASE NOT NULL, slot INTEGER NOT NULL, likes INTEGER, replies INTEGER, lock_version INTEGER NOT NULL DEFAULT 0, counted_at DATETIME, PRIMARY KEY(tenant,slot));
  INSERT INTO tallies(tenant,slot) VALUES('a',1),('a',2),('b',1);
  CREATE TABLE tally_events(id INTEGER PRIMARY KEY NOT NULL, tenant TEXT, slot INTEGER, kind TEXT NOT NULL, parent_id INTEGER REFERENCES tally_events(id), children INTEGER, FOREIGN KEY(tenant,slot) REFERENCES tallies(tenant,slot));

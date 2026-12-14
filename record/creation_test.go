@@ -90,15 +90,17 @@ func TestRailsCreationDefaults(t *testing.T) {
 	_, output := railsComparison(t, `
 ActiveRecord::Base.connection.execute("CREATE TEMPORARY TABLE items(id bigserial PRIMARY KEY`+itemDefaults+`")
 class Item < ActiveRecord::Base; end
+ActiveRecord::Base.connection.execute("CREATE TEMPORARY TABLE preferences (id bigserial PRIMARY KEY, label text DEFAULT 'O''Connor', enabled boolean DEFAULT true, delta bigint DEFAULT -5, amount bigint DEFAULT 7, computed bigint DEFAULT (abs(-9)))")
+class Preference < ActiveRecord::Base; end
 draft = Item.new
-puts JSON.generate([[draft.stock, draft.delivery, draft.cost, draft.changed?],
+puts JSON.generate([Preference.new.values_at(:label, :enabled, :delta, :amount, :computed), [draft.stock, draft.delivery, draft.cost, draft.changed?],
   *[{}, {stock: 0}, {delivery: 4}, {stock: 0, delivery: 0}].map do |attrs|
     item = Item.create!(cost: 0, **attrs).reload
     [item.stock, item.delivery, item.cost]
   end])
 `)
 	var got json.RawMessage
-	if err := json.Unmarshal(output, &got); err != nil || string(got) != "[[10,null,null,false],[10,9,0],[0,9,0],[10,4,0],[0,0,0]]" {
+	if err := json.Unmarshal(output, &got); err != nil || string(got) != `[["O'Connor",true,-5,7,null],[10,null,null,false],[10,9,0],[0,9,0],[10,4,0],[0,0,0]]` {
 		t.Fatalf("Rails defaults: %s (%v)", output, err)
 	}
 }
