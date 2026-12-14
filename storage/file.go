@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"errors"
 	"image"
+	"image/color"
 	_ "image/gif"
 	_ "image/jpeg"
 	"image/png"
@@ -25,15 +26,39 @@ func Filename(raw string) string {
 	}, strings.TrimSpace(raw))
 }
 
-// DecodeImage limits pixel allocation before decoding the first frame.
+// DecodeImage accepts up to 16 million pixels and 16,384 per axis.
+// A 16-bit PNG may use eight bytes per pixel, so allow half as many.
+// These limits do not include decoder scratch space or concurrent requests.
 func DecodeImage(data []byte) (image.Image, error) {
-	const maxPixels = 16_000_000
-	c, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || c.Width < 1 || c.Height < 1 || c.Width > maxPixels/c.Height {
+	c, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || !validDimensions(c, format) {
 		return nil, errors.New("invalid image dimensions")
 	}
 	img, _, err := image.Decode(bytes.NewReader(data))
-	return img, err
+	if err != nil {
+		return nil, err
+	}
+	// GIF config describes the canvas. Its first frame may be smaller.
+	if b := img.Bounds(); b.Empty() || b.Dx() > c.Width || b.Dy() > c.Height {
+		return nil, errors.New("invalid image frame")
+	}
+	return img, nil
+}
+
+func validDimensions(c image.Config, format string) bool {
+	const maxAxis = 1 << 14
+	if c.Width < 1 || c.Height < 1 || c.Width > maxAxis || c.Height > maxAxis {
+		return false
+	}
+	pixels := 16_000_000
+	if format == "png" {
+		// A transparency chunk can expand even 16-bit grayscale into NRGBA64.
+		switch c.ColorModel {
+		case color.RGBA64Model, color.NRGBA64Model, color.Gray16Model:
+			pixels /= 2
+		}
+	}
+	return c.Width*c.Height <= pixels
 }
 
 // Thumbnail returns a re-encoded PNG or nil for a download-only file.

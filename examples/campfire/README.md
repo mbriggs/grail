@@ -25,7 +25,7 @@ To rotate keys across replicas, first deploy the new secret as `CAMPFIRE_FALLBAC
 
 For a reverse proxy, set `CAMPFIRE_ORIGIN` to the public origin (for example `https://chat.example.org`) on both server and worker. Invite pages and mail use this setting and default to the loopback address above. Configure `GRAIL_TRUSTED_PROXIES` on the server using the [forwarding and cookie rules](../../web/README.md#reverse-proxies). HTTPS sessions now use host-prefixed cookies. Sign in again and reload old forms after upgrading.
 
-1. Enter a name, email address and password. Optionally select a PNG, JPEG, WebP or GIF. The request limit is 6 MiB and the image limit is 16 million pixels.
+1. Enter a name, email address and password. Optionally select a PNG, JPEG, WebP or GIF. The request limit is 6 MiB and images are limited to 16,384 pixels per side and 16 million pixels total (8 million for 16-bit PNG).
 2. Save to enter **All Talk**. Visiting `/first_run` again redirects home.
 3. Sign out. Try an incorrect password, then sign in with the original one.
 
@@ -102,7 +102,7 @@ To exercise failed edits, clear the selection in a closed room and submit. The f
 7. Open a picture in the room. **Download** saves the original. **Share** appears when the browser supports sharing that file type. If the download outlasts the browser’s permission to open the share sheet, tap again. Escape closes the preview and drops any pending retry.
 8. Send an MP3 to a room. Use **Play**, drag the position slider and pause. The filename link always downloads the original, including when the browser cannot decode the file.
 
-The demo stores files in PostgreSQL. It prepares a PNG preview for decodable JPEG, PNG, GIF and WebP images within 16 million pixels. Other files remain downloadable. Video posters, transcoding, inline embeds and mentions are still ahead. The message body limit is 32 KiB including markup. The total request limit is 6 MiB. No background worker is needed to post files.
+The demo stores files in PostgreSQL. It prepares a PNG preview for decodable JPEG, PNG, GIF and WebP images within the avatar dimension limits. Other files remain downloadable. Video posters, transcoding, inline embeds and mentions are still ahead. The message body limit is 32 KiB including markup. The total request limit is 6 MiB. No background worker is needed to post files.
 
 ## Repair room counts
 

@@ -3,6 +3,8 @@ package storage
 import (
 	"bytes"
 	"image"
+	"image/color"
+	"image/gif"
 	"image/png"
 	"testing"
 )
@@ -20,5 +22,49 @@ func TestPreview(t *testing.T) {
 	}
 	if Filename("a\r\n/b\u202e.pdf") != "a---b-.pdf" {
 		t.Fatal("unsafe filename")
+	}
+}
+
+func TestGIFFrameBounds(t *testing.T) {
+	for _, bounds := range []image.Rectangle{
+		image.Rect(0, 0, 2000, 0), image.Rect(0, 0, 0, 100), image.Rect(0, 0, 0, 0),
+		image.Rect(1998, 95, 2000, 100), image.Rect(0, 0, 2000, 100),
+	} {
+		var buf bytes.Buffer
+		frame := image.NewPaletted(bounds, color.Palette{color.Black, color.White})
+		err := gif.EncodeAll(&buf, &gif.GIF{
+			Config: image.Config{Width: 2000, Height: 100, ColorModel: frame.Palette},
+			Image:  []*image.Paletted{frame}, Delay: []int{0},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		img, err := DecodeImage(buf.Bytes())
+		thumb := Thumbnail(buf.Bytes(), 1200, 800)
+		if bounds.Empty() {
+			if err == nil || img != nil || thumb != nil {
+				t.Errorf("accepted empty GIF frame %v", bounds)
+			}
+		} else if err != nil || img.Bounds() != bounds || thumb == nil {
+			t.Errorf("rejected GIF frame %v: %v", bounds, err)
+		}
+	}
+}
+
+func TestImageLimits(t *testing.T) {
+	for _, tc := range []struct {
+		w, h  int
+		model color.Model
+		valid bool
+	}{
+		{4000, 4000, color.NRGBAModel, true}, {4000, 4001, color.NRGBAModel, false},
+		{16384, 1, color.GrayModel, true}, {16385, 1, color.GrayModel, false}, {1, 16385, color.GrayModel, false},
+		{2000, 4000, color.NRGBA64Model, true}, {2000, 4001, color.NRGBA64Model, false},
+		{4001, 2000, color.RGBA64Model, false}, {4001, 2000, color.Gray16Model, false},
+		{0, 1, color.GrayModel, false}, {1, 0, color.GrayModel, false},
+	} {
+		if validDimensions(image.Config{Width: tc.w, Height: tc.h, ColorModel: tc.model}, "png") != tc.valid {
+			t.Errorf("%dx%d expected valid=%v", tc.w, tc.h, tc.valid)
+		}
 	}
 }

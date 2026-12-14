@@ -249,3 +249,19 @@ func TestAudioRanges(t *testing.T) {
 	expect(t, admin.request("/rooms/closeds/1", edit, nil), 302, "/rooms/1")
 	expect(t, get("bytes=5-9"), 404, "")
 }
+
+func TestWideImageDownload(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	admin, _ := installed(t, db)
+	var pic bytes.Buffer
+	check(t, png.Encode(&pic, image.NewRGBA64(image.Rect(0, 0, 16385, 1))))
+	const path = "/rooms/1/messages"
+	expect(t, admin.requestFile(path, url.Values{}, attachmentField, "banner.png", pic.Bytes()), 302, "/rooms/1")
+	expect(t, admin.request(path+"/1/preview", nil, nil), 404, "")
+	original := admin.request(path+"/1/attachment", nil, nil)
+	expect(t, original, 200, "")
+	if !bytes.Equal(original.Body.Bytes(), pic.Bytes()) {
+		t.Fatal("download changed")
+	}
+}
