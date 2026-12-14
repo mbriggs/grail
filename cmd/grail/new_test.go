@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"grail/internal/testdb"
+	"grail/migrate"
 )
 
 func TestNewApp(t *testing.T) {
@@ -93,11 +94,46 @@ func TestNewApp(t *testing.T) {
 			edit("web/products_test.go", `path := request(base, values, 303)`, `if !strings.Contains(request(base,url.Values{"product[name]":{"Cup"},"product[inventory_count]":{"-1"}},422).Body.String(),"Cannot have negative stock.") { t.Fatal("custom validation missing") }
  path := request(base, values, 303)`)
 			inApp("generate", "scaffold", "Person", "email:string")
+			checkProductEdits(t, app, backend, edit)
 			inApp("db:migrate")
 			inApp("db:generate", "--check")
 			command("go", subTest...)
 		})
 	}
+}
+
+// Add a column after scaffolding. Reject redundant writes even if the
+// assigned values are identical and the timestamps have coarse precision.
+func checkProductEdits(t *testing.T, app, backend string, edit func(string, string, string)) {
+	t.Helper()
+	const column = "ALTER TABLE products ADD COLUMN private_note TEXT NOT NULL DEFAULT 'internal';\n"
+	trigger := `CREATE FUNCTION guard_product() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN RAISE EXCEPTION 'unexpected update'; END $$;
+CREATE TRIGGER guard_product BEFORE UPDATE ON products FOR EACH ROW
+WHEN (OLD.name = NEW.name OR NEW.private_note <> OLD.private_note)
+EXECUTE FUNCTION guard_product();`
+	if backend == "sqlite" {
+		trigger = `CREATE TRIGGER guard_product BEFORE UPDATE ON products
+WHEN OLD.name = NEW.name OR NEW.private_note <> OLD.private_note
+BEGIN SELECT RAISE(ABORT, 'unexpected update'); END;`
+	}
+	if _, err := migrate.Create(filepath.Join(app, "db/migrate"), "guard_product", column+trigger, ""); err != nil {
+		t.Fatal(err)
+	}
+	const file = "web/products_test.go"
+	edit(file, `"example.com/shop/web"`, `"example.com/shop/web"
+ "example.com/shop/domain"`)
+	edit(file, `values.Set("product[name]", "42")`, `
+ if _, err := (domain.ProductInput{Name:"Cup", InventoryCount:-1}).Save(ctx,db,0); err == nil || !strings.Contains(err.Error(),"Cannot have negative stock.") {
+    t.Fatal("direct validation",err)
+ }
+ values.Set("product[private_note]", "submitted")
+ request(path,values,303)
+ values.Set("product[name]", "42")`)
+	edit(file, `request(path, url.Values{"_method": {"DELETE"}}, 303)`, `
+ product, err := domain.Products.Where(domain.Products.Name.Eq("42")).First(ctx,db)
+ if err != nil || product.PrivateNote != "internal" { t.Fatal(product,err) }
+ request(path, url.Values{"_method": {"DELETE"}}, 303)`)
 }
 
 func TestNewAppRejectsInvalidTargets(t *testing.T) {

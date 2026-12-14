@@ -141,11 +141,10 @@ direct and pass context and the database explicitly.
   invalid redisplay. The controller owns the permitted shape. The view
   owns presentation. Retire competing binding prototypes once production
   tests cover their useful properties.
-- [ ] **Generated CRUD (principles 3–5).** The [scaffold](../cmd/grail/scaffold/model.tmpl)
-  emits a second field-by-field diff. Compare using the loaded record's
-  revision on both engines. Require the same validation for direct and
-  browser callers, no update for unchanged input and no unintended writes
-  after adding a column. Count generated branches and SQL statements.
+- [x] **Generated CRUD (principles 3–5).** The [scaffold](../cmd/grail/scaffold/model.tmpl)
+  saves a loaded revision. [Two-engine checks and costs](../COVERAGE.md#generated-edits)
+  cover direct and browser validation, unchanged input and a private
+  column added after generation.
 - [ ] **Retire settled trials (principle 5).** Campfire now checks
   [generated handles](../examples/campfire/chat/handles_test.go) directly.
   Replay the [edit histories](../examples/store/inventory/edit_experiment_test.go)

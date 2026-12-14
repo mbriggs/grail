@@ -58,6 +58,37 @@ template directory left a migration and two Go files in each app.
 from that failure, exclusive creation and failed route replacement. Cleanup
 assumes a single generator and a running process. It cannot recover a crash.
 
+## Generated edits
+
+[TestNewApp](cmd/grail/new_test.go) scaffolds a product, adds a negative
+stock rule and migrates a private column on PostgreSQL and SQLite. Both
+the direct operation and the browser reject negative stock. A trigger
+forbids an UPDATE with the same name in this name-only edit scenario.
+An unchanged PATCH succeeds, then a rename persists while a forged
+private value leaves the stored default intact.
+
+The [operation](cmd/grail/scaffold/model.tmpl) now assigns allowed fields
+to the loaded row and uses Changes and Save. Explicit Create preserves
+submitted zeroes. The locked read permits a no-op return without Save's
+freshness query. Counting data statements in the two implementations,
+invalid creates issue none, creates one INSERT, unchanged edits one
+SELECT, and changed edits one SELECT and one UPDATE with RETURNING.
+This excludes transaction control and controller lookups.
+
+The two-field SQLite Product operation went from 50 lines to 44 and
+six if statements to four. The template lost three lines. An overlay
+in a standalone scaffold kept the same generated records. The domain
+archive went from 16,387,226 to 16,380,652 bytes. Six alternating
+three-worker compiles with warm dependencies had medians of 0.50 s
+and 0.50 s under concurrent test load (Go 1.27.3, macOS arm64).
+
+Three 300 ms samples with one in-memory SQLite connection measured
+the complete input Save transaction. Unchanged edits went from 94 to
+95 allocations (median 4,681 to 4,776 bytes) and changing the count
+went from 184 to 187 (9,097 to 9,249 bytes). Timing ranges overlapped.
+The revision check costs another comparison before a write. It removes
+the scaffold's second implementation of assignment selection.
+
 ## SQLite module trial
 
 With database URLs unset, the nested example passed on Go 1.27.3 with

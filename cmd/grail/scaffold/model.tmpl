@@ -4,9 +4,9 @@ import (
  "context"
 
  <%if .SQLite%>"database/sql"
- "grail/record/sqlite"<%else%>"github.com/jackc/pgx/v5"<%end%>
+ "grail/record/sqlite"<%else%>"github.com/jackc/pgx/v5"
+ "grail/record"<%end%>
  "grail/model"
- "grail/record"
 )
 
 type <%.Model%>Input struct {
@@ -29,13 +29,10 @@ func (in <%.Model%>Input) Save(ctx context.Context,db <%if .SQLite%>*sql.DB<%els
  <%end%>)
  }
  return <%if .SQLite%>sqlite.Transaction(ctx,db,func(tx *sqlite.Tx)<%else%>record.Transaction(ctx,db,func(tx pgx.Tx)<%end%>(<%.Model%>,error){
- old,err:=<%.Relation%>.Where(<%.Relation%>.ID.Eq(id))<%if not .SQLite%>.ForUpdate()<%end%>.First(ctx,tx)
+ row,err:=<%.Relation%>.Where(<%.Relation%>.ID.Eq(id))<%if not .SQLite%>.ForUpdate()<%end%>.First(ctx,tx)
  if err!=nil{return <%.Model%>{},err}
- var fields record.Row[<%.Model%>]
- <%range .Fields%>if in.<%.Name%> != old.<%.Name%> {
- fields=append(fields,<%$.Relation%>.<%.Query%>.Set(in.<%.Name%>))
- }
- <%end%> if len(fields)==0{return old,nil}
- return <%.Relation%>.Update(ctx,tx,id,fields...)
+ <%range .Fields%>row.<%.Name%>=in.<%.Name%>
+ <%end%>if !<%.Relation%>.Changes(row).Any(){return row,nil}
+ return <%.Relation%>.Save(ctx,tx,row)
  })
 }
