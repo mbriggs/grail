@@ -379,6 +379,24 @@ a descriptive name. [Reinstall trials](COVERAGE.md#reinstalling-into-an-existing
 showed why a renamed script cannot safely upgrade existing histories.
 The [roadmap](docs/roadmap.md) tracks implementation and verification.
 
+### D23. Use build costs to guide review
+
+Treat growth around 5% in package archive size or reproducible edit-to-test
+time as a reason to investigate. Use judgment at any size. A smaller cost
+can accumulate across changes, and a larger one can earn its place through
+correctness or simpler application code. No automatic cutoff applies.
+
+After implementing D25, establish baselines on fixed Campfire (14 tables)
+and 100-table schemas. Compare individual and cumulative changes using the
+same toolchain and flags. Repeat timings and report host load. Track schema
+and toolchain changes separately.
+
+For example, [D19](docs/record.md#direct-association-writes) grew the old
+Campfire archive by 7.2%. A [separate accessor](docs/record.md#direct-writes-after-the-cost-review)
+reduced growth to 3.6% and preserved the tested ownership checks. Look for
+the same savings internally before asking callers to learn
+`Rooms.Messages.WritesFor(room)` alongside `Rooms.Messages.For(room)`.
+
 ### D25. Use pointer row tags in arel
 
 Use `*T` for the low-level arel row tag so the compiler can share more
@@ -486,34 +504,6 @@ and capture, `mailbox` for receiving. [Storage](storage/file.go) currently
 provides filename and image helpers. Decide whether to move image processing
 out before using `storage` for the attachment lifecycle. Defer renames until
 the first delivery and attachment trials establish the package boundaries.
-
-### D23. When should build cost block an abstraction?
-
-Use the current 263 MB archive only for comparison in the structural
-experiment. Establish fresh baselines on the selected representation with
-fixed Campfire (14 tables) and 100-table schemas. Track schema and toolchain
-changes separately. Do not reset the baseline at every commit.
-
-Propose a review stop at 5% growth in a representative application's
-package archive or a reproducible 5% rise in edit-to-test time. Compare
-the same workload, toolchain and flags. Report repeated timings and host
-load. An isolated slow run is inconclusive. Also compare cumulative growth
-since the last accepted baseline so small changes cannot hide a trend.
-
-For example, `Rooms.Messages.For(room).Save(ctx, tx, edited)` helped
-enforce ownership in SQL. [D19](docs/record.md#direct-association-writes)
-also grew the archive 7.2%. Under this proposal, compare a cheaper
-representation preserving that guarantee before accepting the increase.
-Document any exception with the measured alternative and the failure it
-cannot prevent. A fixed megabyte limit would penalize larger schemas.
-Calibrate on Campfire and the larger schema before automating any gate.
-
-For D19, compare retaining `Rooms.Messages.For(room).Save(ctx, tx, msg)`
-with `Rooms.Messages.WritesFor(room).Save(ctx, tx, msg)`. The
-[separate accessor](docs/record.md#direct-writes-after-the-cost-review)
-keeps the tested ownership checks and brings growth over the old D19
-baseline down to 3.6%. I recommend trying to recover the same savings
-without a second accessor before changing the application convention.
 
 ### D24. How should a dirty read handle the wrong field shape?
 

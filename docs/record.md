@@ -940,7 +940,7 @@ engines and Stockroom's PostgreSQL transfer and scoped-save tests.
 For the accessor variant, the negative cases used the new write spelling
 where applicable.
 Both versions prevent the tested owner transfers. The remaining decision
-is whether a second accessor earns its place ([D23](../DECISIONS.md#d23-when-should-build-cost-block-an-abstraction)).
+is whether a second accessor earns its place ([D23](../DECISIONS.md#d23-use-build-costs-to-guide-review)).
 
 The synthetic edit test changed a literal on the first table and ran
 one uncached test of a filtered, ordered, limited query. Each side had

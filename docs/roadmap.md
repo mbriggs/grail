@@ -114,7 +114,7 @@ unless a reproduced crash, silent write or data loss warrants interruption.
   [D19 baseline](record.md#direct-association-writes) and the earlier
   [method experiments](record.md#cost-of-shrinking-the-surface). Reject
   changes that only move compilation into other packages. Apply the
-  [proposed cost review](../DECISIONS.md#d23-when-should-build-cost-block-an-abstraction)
+  [build cost guidance](../DECISIONS.md#d23-use-build-costs-to-guide-review)
   to D19 itself. Compare a cheaper implementation against the same
   owner-transfer race and compile-time rejection tests. Establish new fixed
   Campfire and 100-table baselines from the selected representation before

@@ -135,7 +135,9 @@ abstraction with no demonstrated simplification. Mark unmeasured costs.
 The [CRAP gate](.crap.toml) caps scores at 30. Before expanding generated
 APIs, [compare structural alternatives](docs/roadmap.md#next--measure-structural-costs-before-growing-the-api)
 against the [D19 baseline](docs/record.md#direct-association-writes).
-A [5% build cost review trigger](DECISIONS.md#d23-when-should-build-cost-block-an-abstraction) is proposed.
+Use [roughly 5% growth](DECISIONS.md#d23-use-build-costs-to-guide-review)
+in archive size or repeatable edit-to-test time as a prompt to investigate.
+Weigh the cost against simpler application code and stronger guarantees.
 
 ## Where to record the work
 
