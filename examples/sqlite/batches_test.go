@@ -167,7 +167,10 @@ func TestBatchUpdate(t *testing.T) {
 
 func TestBatchParameterBudget(t *testing.T) {
 	t.Parallel()
-	ctx, db := catalog(t)
+	_, db := catalog(t)
+	// This exercises SQLite's actual bind limit under race and coverage
+	// instrumentation. Use the suite timeout for the large delete.
+	ctx := t.Context()
 	_, err := db.ExecContext(ctx, `WITH RECURSIVE seq(n) AS (
  SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<16385
  ) INSERT INTO warehouses SELECT 'GB',printf('%05d',n) FROM seq`)
