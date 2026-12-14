@@ -71,7 +71,7 @@ may log panic details independently.
 
 ## Browser tokens
 
-On GET or HEAD the middleware sets an HttpOnly browser secret as needed and makes a newly masked token available through `web.Token(r)`. Render it in the hidden `authenticity_token` field or send it in `X-CSRF-Token` on an unsafe request. The shared `csrf` template takes a view with a `Token` field. Reload forms rendered before this change. Copying the cookie into a form no longer works.
+On GET or HEAD the middleware sets an HttpOnly, SameSite=Lax browser secret as needed and makes a newly masked token available through `web.Token(r)`. Render it in the hidden `authenticity_token` field or send it in `X-CSRF-Token` on an unsafe request. The shared `csrf` template takes a view with a `Token` field. A top-level link from another site reuses the browser secret so forms open in other tabs remain valid. Cross-site POSTs still fail.
 
 URL-encoded and multipart forms are parsed before dispatch. A POST can override its method with `_method=PUT`, `PATCH` or `DELETE`. JSON requests use the header and leave decoding to the handler. Check body read errors, including `*http.MaxBytesError` for streamed bodies. OPTIONS passes through. Independent webhooks can be mounted separately with their own authentication.
 
@@ -87,7 +87,7 @@ Use `web.HostCookieName(r, name)` for reads and writes. On HTTPS it adds the `__
 
 ## Encrypted cookies
 
-Construct `web.NewEncryptedCookie[T]("notice", keys...)` once using [32-byte encryption keys](../signed/README.md#encrypted-messages), oldest first. Call `Set(w, r, value, expiresAt)` before sending headers. A zero expiration creates a browser session cookie without a server-enforced deadline. A nonzero deadline is also checked inside the encrypted value. Writes exceeding 4,096 bytes including attributes return ErrCookieOverflow.
+Construct `web.NewEncryptedCookie[T]("notice", keys...)` once using [32-byte encryption keys](../signed/README.md#encrypted-messages), oldest first. Call `Set(w, r, value, expiresAt)` before sending headers. A zero expiration creates a browser session cookie without a server-enforced deadline. With a deadline, the browser receives both Expires and a relative Max-Age to tolerate clock skew. The server checks the authenticated deadline independently. Writes exceeding 4,096 bytes including attributes return ErrCookieOverflow.
 
 `Get(r)` returns http.ErrNoCookie for missing, expired or invalid values. `Delete(w, r)` expires the cookie. `Take(w, r)` reads and expires a presented cookie in the response. Concurrent requests can read the same cookie. Use server-side state for single-use actions. [Stockroom](../examples/store/web/products.go) checks the destination path before consuming a confirmation.
 

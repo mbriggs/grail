@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"math"
 	"net/http"
 	"net/url"
 	"strings"
@@ -56,6 +57,14 @@ func (c *EncryptedCookie[T]) Set(w http.ResponseWriter, r *http.Request, value T
 	cookie := c.cookie(r)
 	cookie.Value = url.QueryEscape(token)
 	cookie.Expires = expiresAt.UTC()
+	if !expiresAt.IsZero() {
+		// Max-Age survives client clock skew. Round up partial seconds so
+		// short lifetimes never turn into session cookies.
+		cookie.MaxAge = -1
+		if ttl := time.Until(expiresAt); ttl > 0 {
+			cookie.MaxAge = int(min(1+(ttl-1)/time.Second, math.MaxInt))
+		}
+	}
 	if err := cookie.Valid(); err != nil {
 		return err
 	}

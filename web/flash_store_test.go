@@ -6,11 +6,13 @@ import (
 	"errors"
 	"maps"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -207,4 +209,41 @@ puts JSON.generate(actions.map { |action|
 			}
 		}
 	}
+}
+
+func TestFlashClockSkew(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store, err := NewFlashStore[string]("flash", time.Minute, bytes.Repeat([]byte{1}, 32))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest("GET", "https://store/", nil)
+		f := store.Load(req)
+		f.Set("notice", "saved")
+		w := httptest.NewRecorder()
+		if err := store.Commit(w, req, f); err != nil {
+			t.Fatal(err)
+		}
+		cookies := w.Result().Cookies()
+		// A client clock two minutes fast sees Expires already in the past.
+		time.Sleep(2 * time.Minute)
+		jar, err := cookiejar.New(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		jar.SetCookies(req.URL, cookies)
+		got := jar.Cookies(req.URL)
+		if len(got) != 1 {
+			t.Fatal("client discarded a fresh flash")
+		}
+		// On the server, two real minutes of elapsed time still invalidate it.
+		req.AddCookie(got[0])
+		if _, ok := store.Load(req).Get("notice"); ok {
+			t.Fatal("expired flash replayed")
+		}
+		time.Sleep(time.Minute)
+		if len(jar.Cookies(req.URL)) != 0 {
+			t.Fatal("client retained expired flash")
+		}
+	})
 }

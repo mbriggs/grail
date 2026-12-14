@@ -28,7 +28,9 @@ func FormsWithLimit(next http.Handler, maxBytes int64) http.Handler {
 }
 
 func csrfCookie(r *http.Request, value string, age int) *http.Cookie {
-	return &http.Cookie{Name: HostCookieName(r, tokenCookie), Value: value, MaxAge: age, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: IsHTTPS(r)}
+	// Keep the secret on top-level links from other sites. Replacing it
+	// during that GET would invalidate forms still open in other tabs.
+	return &http.Cookie{Name: HostCookieName(r, tokenCookie), Value: value, MaxAge: age, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: IsHTTPS(r)}
 }
 
 // ResetCSRF discards the browser secret on session transitions. Redirect

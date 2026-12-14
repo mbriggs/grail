@@ -46,6 +46,9 @@ func TestMaskedSessionToken(t *testing.T) {
 	}
 	first := send(httptest.NewRequest("GET", "/", nil), nil, "a", 200)
 	cookie := first.Result().Cookies()[0]
+	if cookie.SameSite != http.SameSiteLaxMode {
+		t.Fatal("external navigation would replace the form secret")
+	}
 	token := first.Body.String()
 	second := send(httptest.NewRequest("GET", "/", nil), cookie, "a", 200)
 	if token == "" || token == cookie.Value || second.Body.String() == token || len(second.Result().Cookies()) != 0 {
