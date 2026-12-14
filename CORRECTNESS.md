@@ -1,5 +1,7 @@
 # Correctness in Grail
 
+This guide explains how to verify the [design principles](DESIGN.md#correctness) in practice. Record demonstrated behavior and remaining gaps in [coverage](COVERAGE.md).
+
 For each critical operation, state what must remain true when it succeeds,
 fails, retries or stops halfway through. Put the check as close as possible
 to the state change. Prefer a database constraint for a rule shared by

@@ -1,8 +1,8 @@
 # Grail roadmap
 
-Make Rails applications straightforward to port to idiomatic Go. Rails
-and the Solid projects define the behaviors to cover. Use Ecto and Ecto SQL
-to challenge the design. Preserve native PostgreSQL and SQLite choices.
+The [design principles](../DESIGN.md#governing-principles) govern this
+roadmap. Reviews suggest work. Prioritize it by the application behavior
+at risk, the evidence we can establish and the complexity we can remove.
 
 This is the work order after the December review, checked against
 `83e644a`. Start the two **Now** tracks independently. Each checkbox is
@@ -130,11 +130,8 @@ direct and pass context and the database explicitly.
 
 Show the application before and after, the reference behavior, any
 intentional difference and a regression that fails when the invariant
-is broken. Record application, framework and generated line deltas,
-public concepts added and removed, compile time and archive size,
-runtime allocations and database statements. Mark unmeasured costs
-explicitly. A new abstraction must remove more complexity across the
-framework and its applications than it adds.
+is broken. Use the [eight design measures](../DESIGN.md#evaluating-a-change)
+and the [verification guide](../CORRECTNESS.md) to assess each change.
 
 The current checkout already includes [checked relation SQL and predicates](record.md#query-composition),
 [leaner computed-column revisions](record.md#tracked-saves),

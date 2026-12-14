@@ -215,7 +215,7 @@ writes.
 
 ### Cost of independent validation results
 
-[Design comparison](DESIGN.md#governing-principle) for Stockroom on Go
+[Design comparison](DESIGN.md#evaluating-a-change) for Stockroom on Go
 1.27.3, Apple M5 Pro, `GOMAXPROCS=3`. The third option used a pointer to a
 slice and `slices.Concat` on every add. The baseline is 9ba9db5.
 

@@ -1,5 +1,7 @@
 # Record API specification
 
+Apply the [design principles](../DESIGN.md) to observable persistence behavior. Keep proposed API choices in the [decision log](../DECISIONS.md) and implementation priorities in the [roadmap](roadmap.md).
+
 Audit started at Grail `56ea693`. Start with what the application must be able
 to observe. Two operations can share a spelling when they preserve the
 selected rows, order, errors, locks, object identity and database work.

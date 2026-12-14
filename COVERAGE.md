@@ -1,5 +1,7 @@
 # Framework coverage
 
+This ledger records evidence and gaps. The [roadmap](docs/roadmap.md) sets priorities under the [design principles](DESIGN.md).
+
 The goal is behavioral coverage in idiomatic Go. Use the sibling source and tests as the reference. Record a behavior as verified only after exercising it through a public API. A working example establishes the specific flows it tests. It leaves the rest of that component open.
 
 [Correctness in Grail](CORRECTNESS.md) describes how to specify invariants, test failure histories and run the verification suite.

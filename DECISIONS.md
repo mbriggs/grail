@@ -1,4 +1,6 @@
-# Pending decisions
+# Grail decision log
+
+Use the [design principles](DESIGN.md#governing-principles) to evaluate alternatives. A resolved decision sets direction. The [coverage ledger](COVERAGE.md) records verified behavior.
 
 Record consequential changes to application code or compatibility here with a proposal, an example, a recommendation and the tradeoff. Routine extensions of existing behavior can proceed with regression tests.
 
