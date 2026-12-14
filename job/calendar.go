@@ -232,11 +232,14 @@ func weekdayInterval(spec string) (clock, days string) {
 	}
 	base, _, _ := strings.Cut(right, " at ")
 	base, _, _ = strings.Cut(base, " from ")
-	match := intervalPhrase.FindStringSubmatch(base)
-	if match == nil || match[2] != "minute" && match[2] != "hour" {
+	if !clockInterval(intervalPhrase.FindStringSubmatch(base)) {
 		return "", ""
 	}
 	return "every " + right, days
+}
+
+func clockInterval(match []string) bool {
+	return match != nil && (match[2] == "minute" || match[2] == "hour")
 }
 
 func naturalCron(spec string) (string, error) {
@@ -359,10 +362,23 @@ func weekdayNumber(name string) int {
 	return -1
 }
 
-// Accept one inclusive range or a list of individual days. Expand ranges
-// because cron fields cannot wrap from Saturday back to Sunday.
 func windowCron(period, start, end, at, days string, invalid error) (string, error) {
 	fields := []string{"0", "0", "*", "*", days}
+	match := intervalPhrase.FindStringSubmatch(period)
+	if first, last := weekdayNumber(start), weekdayNumber(end); first >= 0 && last >= 0 {
+		if days != "*" {
+			return "", invalid
+		}
+		fields[4] = weekdays.span(first, last, 1)
+		if match != nil && match[2] == "day" && (match[1] == "" || match[1] == "1") && match[3] == "" {
+			return applyCronTimes(fields, at, invalid)
+		}
+		// Stepped dates would be ORed with the weekdays in cron.
+		if !clockInterval(match) {
+			return "", invalid
+		}
+		return intervalCron(match, at, fields[4], invalid)
+	}
 	if period == "month" || period == "day" && ordinalDay(start) != "" {
 		first, last := ordinalDay(start), ordinalDay(end)
 		if first == "" || last == "" || first == "-1" && last != "-1" {
@@ -377,7 +393,7 @@ func windowCron(period, start, end, at, days string, invalid error) (string, err
 	if !startOK || !endOK || at != "" {
 		return "", invalid
 	}
-	if match := intervalPhrase.FindStringSubmatch(period); match != nil {
+	if match != nil {
 		switch match[2] {
 		case "minute":
 			// Fugit excludes the closing hour for minutes and rejects

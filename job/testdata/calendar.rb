@@ -78,6 +78,12 @@ end
 end
 
 cases = [
+ "every day from Monday to Friday at 9am",
+ "every hour from Mon to Mon",
+ "every 2 hours from Fri to Mon at minutes 10 and 40",
+ "every 15 minutes from Monday to Friday at second 5",
+ "every 15m from Monday to Friday in America/Toronto",
+ "every day from Saturday to Tuesday",
  "every Thursday at 1 AM", "every month", "every second", "every minute",
  "every day at 00:40", "every day at 00:40 and 15:40", "every hour at minute 12",
  "at 5am every day", "every 5 minutes", "every 30 seconds", "every 2 hours",

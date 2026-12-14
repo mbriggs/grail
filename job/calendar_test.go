@@ -22,7 +22,7 @@ func TestRecurringFugit(t *testing.T) {
 		Runs map[string]time.Time
 	}
 	check(t, json.Unmarshal(data, &cases))
-	if len(cases) < 246 {
+	if len(cases) < 252 {
 		t.Fatal("missing schedule fixtures")
 	}
 	for _, tc := range cases {
@@ -96,6 +96,8 @@ func TestRecurringInvalidPhrases(t *testing.T) {
 		"every minute at second 60", "every minute at seconds 5 and -1", "every minute at sec",
 		"every minute at seconds 1,,2", "every minute at minutes 5", "every hour at second 10",
 		"every weekday every 30 seconds", "every 2 days every Monday", "every 3M every Saturday",
+		"every 2 days from Mon to Fri", "every 5 seconds from Sat to Sun", "every weekday every hour from Tue to Wed",
+		"every hour from Monday to noon", "every hour from 9am to Friday",
 		"every weekday every hour every Monday", "every 15 minutes every 2 hours", "every weekday every Friday",
 		"every day from 9:15 to 17:15", "every 2 hours from 9am to 5pm", "every day from 9am to 5pm at 2pm",
 		"every second from 9am to 5pm", "every 0m", "every 13M", "every 61min", "every 90s", "every 25h", "every 32d", "every 2m from month 2", "every 2M from minute 2", "every 5ms", "every 5mins", "every 5mo", "once a year", "tomorrow", "every 0 minutes", "every day at 25", "every day at 12:60", "every day at 14pm", "every day at 0am", "every day at", "every day at 12:25 and", "at 5am", "every day at noon Local", "every hour at minute 60", "CRON_TZ=UTC every day Europe/Madrid", "TZ=Local every day", "every day at 9am Bad/Zone", "every day at 00:40 and 15:20",
@@ -378,6 +380,7 @@ func FuzzRecurring(f *testing.F) {
 	f.Add("every 3M on the last at noon")
 	f.Add("every 3m from minute 2")
 	f.Add("every 15 minutes from 22:00 to 24:00")
+	f.Add("every 2 hours from Fri to Mon at minutes 10 and 40")
 	f.Add("every weekday every 15m from 9am to 5pm")
 	f.Add("at 9am every 3M")
 	f.Add("every day at nine am, noon or five pm")
@@ -423,6 +426,12 @@ func TestRecurringWeekdayRanges(t *testing.T) {
 			days := "every " + first.String() + "-" + last.String()[:3]
 			open, err := Recurring("reports", days+" at 9am", Queue[int]("reports"), 1, Options{})
 			check(t, err)
+			from := fmt.Sprintf("every day from %s to %s at 9am", first, last)
+			daily, err := Recurring("reports", from, Queue[int]("reports"), 1, Options{})
+			check(t, err)
+			if daily.Expression() != open.Expression() {
+				t.Fatal(from, daily.Expression(), open.Expression())
+			}
 			window := "every 15m from 9am to 5pm"
 			forward, err := Recurring("reports", days+" "+window, Queue[int]("reports"), 1, Options{})
 			check(t, err)

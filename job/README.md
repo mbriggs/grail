@@ -488,6 +488,8 @@ Use `at seconds` to select seconds within each scheduled minute, or `at minutes`
 
 Combine a weekday selection with a minute or hour interval in either order. For example, `every weekday every 15m from 9am to 5pm` runs through Friday at 4:45pm and resumes Monday at 9am in the task's zone. `every 2 hours at minute 12 every Sat and Sun` runs on weekends at 00:12, 02:12 and so on. Use explicit cron for seconds combined with weekdays. Fugit can restrict such a schedule to the first minute of each selected day.
 
+Use `every day from Monday to Friday at 9am` for a daily run on an inclusive weekday range. Minute and hour intervals also accept weekday endpoints. For example, `every 2 hours from Fri to Mon at minutes 10 and 40` runs on Friday, Saturday, Sunday and Monday. Grail rejects `every 2 days from Mon to Fri` because cron would also run on weekends matching the day-of-month step.
+
 Whole-hour windows follow Fugit's endpoint rules. `every weekday from 9am to 5pm` includes 5pm. `every 15 minutes from 9am to 5pm` ends at 4:45pm. For a minute interval ending at midnight, write `24:00`. An overnight weekday range applies the weekday to each run. For example, `every Fri from 10pm to 2am` runs at midnight, 1am, 2am, 10pm and 11pm on Friday. Use cron for fractional hours, multi-hour steps or an additional `at` clause. Grail rejects those combinations because Fugit can silently discard part of the request.
 
 Use full weekday names or three-letter abbreviations. Specify one inclusive range with `-`, `to` or `through`, or list individual days with commas, `and` or `or`. Ranges can cross Sunday. Grail rejects mixtures such as `every Mon-Fri and Sun` because Fugit can silently omit the extra day. Spell out the list or use cron.
