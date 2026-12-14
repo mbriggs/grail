@@ -5,7 +5,7 @@
 //
 // Usage:
 //
-//	go run go-crap.go [--config .crap.toml] [--coverprofile cover.out] [--threshold 30.0]
+//	go run ./tools/crap [--config .crap.toml] [--coverprofile cover.out] [--threshold 30.0]
 //	                  [--fail-above] [--uncovered-hints] [--top N] [--strict-allow]
 //	                  [--include-nested] [--zero-cov]
 package main
@@ -21,7 +21,9 @@ import (
 	"go/build"
 	"go/parser"
 	"go/token"
+	"io"
 	"io/fs"
+	"math"
 	"os"
 	"os/exec"
 	"path"
@@ -55,9 +57,9 @@ type covBlock struct {
 
 type funcScore struct {
 	file           string
-	relPkg         string
 	symbol         string
 	shortName      string
+	literalID      string
 	startLine      int
 	startCol       int
 	endLine        int
@@ -69,10 +71,11 @@ type funcScore struct {
 	crap           float64
 	allowed        bool
 	uncoveredLines []string
+	children       []covBlockKey
 }
 
 func main() {
-	if err := run(os.Args[1:]); err != nil {
+	if err := run(os.Args[1:], os.Stdout); err != nil {
 		var exitErr exitCodeError
 		if errors.As(err, &exitErr) {
 			os.Exit(exitErr.code)
@@ -86,20 +89,31 @@ type exitCodeError struct{ code int }
 
 func (e exitCodeError) Error() string { return fmt.Sprintf("exit %d", e.code) }
 
-func run(args []string) error {
+type reportOptions struct {
+	failAbove, strictAllow, zeroOnly bool
+	top                              int
+	baseline                         string
+}
+
+func run(args []string, out io.Writer) error {
+	var opts reportOptions
 	fsFlags := flag.NewFlagSet("go-crap", flag.ContinueOnError)
 	cfgPath := fsFlags.String("config", ".crap.toml", "path to CRAP config file (optional)")
 	coverPath := fsFlags.String("coverprofile", "", "existing go test -coverprofile output (runs go test if omitted)")
 	thresholdFlag := fsFlags.Float64("threshold", -1, "CRAP threshold override (default 30.0 or config value)")
-	failAbove := fsFlags.Bool("fail-above", false, "exit 1 if any non-allowlisted function exceeds threshold")
+	fsFlags.BoolVar(&opts.failAbove, "fail-above", false, "exit 1 if any non-allowlisted function exceeds threshold")
 	uncoveredHints := fsFlags.Bool("uncovered-hints", false, "show uncovered line spans for failing functions")
-	strictAllow := fsFlags.Bool("strict-allow", false, "exit 1 if any allowlist entry no longer exceeds threshold or does not match")
+	fsFlags.BoolVar(&opts.strictAllow, "strict-allow", false, "exit 1 if any allowlist entry no longer exceeds threshold or does not match")
 	includeNested := fsFlags.Bool("include-nested", false, "also scan nested Go modules under the module root")
-	zeroCovOnly := fsFlags.Bool("zero-cov", false, "list functions with 0% coverage ordered by cyclomatic complexity")
-	topN := fsFlags.Int("top", 0, "limit printed rows (0 prints all failing functions or top 25 in report mode)")
+	fsFlags.BoolVar(&opts.zeroOnly, "zero-cov", false, "list functions with 0% coverage ordered by cyclomatic complexity")
+	fsFlags.IntVar(&opts.top, "top", 0, "limit printed rows (0 prints all failing functions or top 25 in report mode)")
+	fsFlags.StringVar(&opts.baseline, "zero-baseline", "", "compare uncovered functions with a reviewed inventory")
 	testFlags := fsFlags.String("test-flags", "-race -count=1", "extra flags passed to go test when generating coverage")
 	if err := fsFlags.Parse(args); err != nil {
 		return err
+	}
+	if math.IsNaN(*thresholdFlag) || math.IsInf(*thresholdFlag, 0) {
+		return errors.New("non-finite threshold")
 	}
 
 	root, modPath, err := findModuleRoot()
@@ -121,6 +135,8 @@ func run(args []string) error {
 			return fmt.Errorf("parsing %s: %w", resolvedCfgPath, loadErr)
 		}
 		cfg = loaded
+	} else if !os.IsNotExist(err) || *cfgPath != ".crap.toml" {
+		return err
 	}
 	if *thresholdFlag >= 0 {
 		cfg.threshold = *thresholdFlag
@@ -154,16 +170,21 @@ func run(args []string) error {
 		return err
 	}
 
-	allowMatched := make(map[string]bool, len(cfg.allow))
+	for i := range funcs {
+		scoreFunc(&funcs[i], blocksByFile[funcs[i].file], cfg.missing)
+	}
+	return report(out, funcs, cfg, opts)
+}
+
+func report(out io.Writer, funcs []funcScore, cfg config, opts reportOptions) error {
 	allowExceeded := make(map[string]bool, len(cfg.allow))
 
 	for i := range funcs {
-		scoreFunc(&funcs[i], blocksByFile[funcs[i].file], cfg.missing)
 		key, ok := matchAllow(funcs[i], cfg.allow)
 		if !ok {
 			continue
 		}
-		allowMatched[key] = true
+
 		funcs[i].allowed = true
 		if funcs[i].crap > cfg.threshold {
 			allowExceeded[key] = true
@@ -180,18 +201,19 @@ func run(args []string) error {
 		if funcs[i].file != funcs[j].file {
 			return funcs[i].file < funcs[j].file
 		}
-		return funcs[i].startLine < funcs[j].startLine
+		if funcs[i].startLine != funcs[j].startLine {
+			return funcs[i].startLine < funcs[j].startLine
+		}
+		return funcs[i].startCol < funcs[j].startCol
 	})
 
 	var violations []funcScore
-	var allowlisted []funcScore
+	var allowlisted int
 	var zeroCov []funcScore
 	crapLoad := 0.0
 	maxCrap := 0.0
 	for _, fn := range funcs {
-		if fn.crap > maxCrap {
-			maxCrap = fn.crap
-		}
+		maxCrap = max(maxCrap, fn.crap)
 		if fn.cov == 0.0 {
 			zeroCov = append(zeroCov, fn)
 		}
@@ -199,7 +221,7 @@ func run(args []string) error {
 			continue
 		}
 		if fn.allowed {
-			allowlisted = append(allowlisted, fn)
+			allowlisted++
 			continue
 		}
 		violations = append(violations, fn)
@@ -208,56 +230,81 @@ func run(args []string) error {
 
 	var staleAllow []string
 	for _, entry := range cfg.allow {
-		if !allowMatched[entry] || !allowExceeded[entry] {
+		if !allowExceeded[entry] {
 			staleAllow = append(staleAllow, entry)
 		}
 	}
 
+	if opts.baseline != "" {
+		if err := compareUncovered(out, opts.baseline, zeroCov); err != nil {
+			return err
+		}
+	}
 	rowsToPrint := violations
-	if *zeroCovOnly {
+	switch {
+	case opts.zeroOnly:
 		rowsToPrint = zeroCov
-		if *topN > 0 && len(rowsToPrint) > *topN {
-			rowsToPrint = rowsToPrint[:*topN]
-		}
-	} else if !*failAbove {
-		limit := *topN
-		if limit <= 0 {
-			limit = 25
-		}
-		if len(funcs) < limit {
-			limit = len(funcs)
-		}
-		rowsToPrint = funcs[:limit]
-	} else if *topN > 0 && len(rowsToPrint) > *topN {
-		rowsToPrint = rowsToPrint[:*topN]
-	}
-
-	if len(rowsToPrint) > 0 {
-		fmt.Printf("%8s  %4s  %6s  %-44s  %s\n", "CRAP", "CC", "COV", "FUNCTION", "LOCATION")
-		for _, fn := range rowsToPrint {
-			tag := ""
-			if fn.allowed && fn.crap > cfg.threshold {
-				tag = " [allowed]"
-			}
-			fmt.Printf("%8.1f  %4d  %5.1f%%  %-44s  %s:%d%s\n",
-				fn.crap, fn.cc, fn.cov*100.0, fn.symbol, fn.file, fn.startLine, tag)
-			if cfg.uncoveredHints && fn.crap > cfg.threshold && len(fn.uncoveredLines) > 0 {
-				fmt.Printf("          uncovered lines: %s\n", strings.Join(fn.uncoveredLines, ", "))
-			}
+	case !opts.failAbove:
+		rowsToPrint = funcs
+		if opts.top <= 0 {
+			opts.top = 25
 		}
 	}
-
-	fmt.Printf("go-crap: %d functions, %d over %.1f (%d allowlisted), %d at 0%% cov, max %.1f, CRAP load %.1f\n",
-		len(funcs), len(violations), cfg.threshold, len(allowlisted), len(zeroCov), maxCrap, crapLoad)
+	if opts.top > 0 && opts.top < len(rowsToPrint) {
+		rowsToPrint = rowsToPrint[:opts.top]
+	}
+	printRows(out, cfg, rowsToPrint)
+	fmt.Fprintf(out, "go-crap: %d functions, %d over %.1f (%d allowlisted), %d at 0%% cov, max %.1f, CRAP load %.1f\n",
+		len(funcs), len(violations), cfg.threshold, allowlisted, len(zeroCov), maxCrap, crapLoad)
 
 	if len(staleAllow) > 0 {
-		fmt.Fprintf(os.Stderr, "go-crap: stale allowlist entries (under threshold or missing): %s\n", strings.Join(staleAllow, ", "))
-		if *strictAllow {
+		fmt.Fprintf(out, "go-crap: stale allowlist entries (under threshold or missing): %s\n", strings.Join(staleAllow, ", "))
+		if opts.strictAllow {
 			return exitCodeError{code: 1}
 		}
 	}
-	if *failAbove && len(violations) > 0 {
+	if opts.failAbove && len(violations) > 0 {
 		return exitCodeError{code: 1}
+	}
+	return nil
+}
+
+func printRows(out io.Writer, cfg config, rowsToPrint []funcScore) {
+	if len(rowsToPrint) == 0 {
+		return
+	}
+	fmt.Fprintf(out, "%8s  %4s  %6s  %-44s  %s\n", "CRAP", "CC", "COV", "FUNCTION", "LOCATION")
+	for _, fn := range rowsToPrint {
+		tag := ""
+		if fn.allowed && fn.crap > cfg.threshold {
+			tag = " [allowed]"
+		}
+		fmt.Fprintf(out, "%8.1f  %4d  %5.1f%%  %-44s  %s:%d%s\n",
+			fn.crap, fn.cc, fn.cov*100.0, fn.symbol, fn.file, fn.startLine, tag)
+		if cfg.uncoveredHints && fn.crap > cfg.threshold && len(fn.uncoveredLines) > 0 {
+			fmt.Fprintf(out, "          uncovered lines: %s\n", strings.Join(fn.uncoveredLines, ", "))
+		}
+	}
+}
+
+// Compare uncovered functions by identity. Removing an unrelated untested function
+// cannot conceal a new gap, even when the number of uncovered functions falls.
+func compareUncovered(out io.Writer, baseline string, zero []funcScore) error {
+	data, err := os.ReadFile(baseline)
+	if err != nil {
+		return err
+	}
+	known := map[string]int{}
+	for _, name := range strings.Fields(string(data)) {
+		known[name]++
+	}
+	for _, fn := range zero {
+		key := fn.file + ":" + fn.shortName + fn.literalID
+		if known[key] > 0 {
+			known[key]--
+			continue
+		}
+		fmt.Fprintf(out, "go-crap: newly uncovered %s (%s:%d)\n", key, fn.file, fn.startLine)
 	}
 	return nil
 }
@@ -273,7 +320,8 @@ func findModuleRoot() (string, string, error) {
 			for _, line := range strings.Split(string(data), "\n") {
 				trimmed := strings.TrimSpace(line)
 				if rest, ok := strings.CutPrefix(trimmed, "module "); ok {
-					return dir, strings.TrimSpace(rest), nil
+					name, _, _ := strings.Cut(rest, "//")
+					return dir, strings.Trim(strings.TrimSpace(name), `"`), nil
 				}
 			}
 			return "", "", fmt.Errorf("module directive not found in %s", modFile)
@@ -326,6 +374,9 @@ func parseCoverProfile(profilePath, modPath string) (map[string][]covBlock, erro
 
 		blk, ok := parseCoverLine(line, prefix)
 		if !ok {
+			if strings.HasPrefix(line, prefix) {
+				return nil, fmt.Errorf("invalid coverage block %q", line)
+			}
 			continue
 		}
 		if prev, exists := dedup[blk.covBlockKey]; exists {
@@ -382,7 +433,7 @@ func parseCoverLine(line, modPrefix string) (covBlock, bool) {
 	}
 	numStmt, err1 := strconv.Atoi(fields[1])
 	count, err2 := strconv.ParseInt(fields[2], 10, 64)
-	if err1 != nil || err2 != nil {
+	if err1 != nil || err2 != nil || numStmt < 0 || count < 0 {
 		return covBlock{}, false
 	}
 	return covBlock{
@@ -444,7 +495,11 @@ func scanModuleFuncs(root string, excludes []string, includeNested bool) ([]func
 		if !strings.HasSuffix(d.Name(), ".go") || strings.HasSuffix(d.Name(), "_test.go") {
 			return nil
 		}
-		if matched, _ := build.Default.MatchFile(filepath.Dir(p), d.Name()); !matched {
+		matched, err := build.Default.MatchFile(filepath.Dir(p), d.Name())
+		if err != nil {
+			return err
+		}
+		if !matched {
 			return nil
 		}
 		if isExcluded(slashRel, excludes) {
@@ -462,32 +517,7 @@ func scanModuleFuncs(root string, excludes []string, includeNested bool) ([]func
 		if err != nil {
 			return fmt.Errorf("parsing %s: %w", slashRel, err)
 		}
-		pkgDir := path.Dir(slashRel)
-		for _, decl := range fileAST.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Body == nil {
-				continue
-			}
-			start := fset.Position(fn.Pos())
-			end := fset.Position(fn.End())
-			short := formatFuncName(fn)
-			symbol := pkgDir + "." + short
-			if pkgDir == "." {
-				symbol = short
-			}
-			out = append(out, funcScore{
-				file:       slashRel,
-				relPkg:     pkgDir,
-				symbol:     symbol,
-				shortName:  short,
-				startLine:  start.Line,
-				startCol:   start.Column,
-				endLine:    end.Line,
-				endCol:     end.Column,
-				cc:         cyclomaticComplexity(fn.Body),
-				totalStmts: 0,
-			})
-		}
+		out = append(out, fileFunctions(fset, fileAST, slashRel, src)...)
 		return nil
 	})
 	return out, err
@@ -549,6 +579,8 @@ func cyclomaticComplexity(body *ast.BlockStmt) int {
 	cc := 1
 	ast.Inspect(body, func(n ast.Node) bool {
 		switch node := n.(type) {
+		case *ast.FuncLit:
+			return false
 		case *ast.IfStmt, *ast.ForStmt, *ast.RangeStmt:
 			cc++
 		case *ast.CaseClause:
@@ -573,9 +605,15 @@ func scoreFunc(fn *funcScore, fileBlocks []covBlock, missingMode string) {
 	total := 0
 	covered := 0
 	var uncovered []string
+blocks:
 	for _, b := range fileBlocks {
 		if !posInSpan(b.startLine, b.startCol, fn.startLine, fn.startCol, fn.endLine, fn.endCol) {
 			continue
+		}
+		for _, child := range fn.children {
+			if posInSpan(b.startLine, b.startCol, child.startLine, child.startCol, child.endLine, child.endCol) {
+				continue blocks
+			}
 		}
 		total += b.numStmt
 		if b.count > 0 {
@@ -618,12 +656,8 @@ func posInSpan(line, col, sLine, sCol, eLine, eCol int) bool {
 }
 
 func matchAllow(fn funcScore, allow []string) (string, bool) {
-	bareMethod := fn.shortName
-	if dot := strings.LastIndexByte(bareMethod, '.'); dot >= 0 {
-		bareMethod = bareMethod[dot+1:]
-	}
 	for _, entry := range allow {
-		if entry == fn.symbol || entry == fn.shortName || entry == bareMethod || entry == fn.file+":"+fn.shortName {
+		if entry == fn.symbol || entry == fn.file+":"+fn.shortName {
 			return entry, true
 		}
 	}
@@ -656,7 +690,7 @@ func parseConfigFile(cfgPath string) (config, error) {
 		}
 		key, val, ok := strings.Cut(line, "=")
 		if !ok {
-			continue
+			return config{}, fmt.Errorf("invalid config line %d", i+1)
 		}
 		key = strings.TrimSpace(key)
 		val = strings.TrimSpace(val)
@@ -666,10 +700,19 @@ func parseConfigFile(cfgPath string) (config, error) {
 			if err != nil {
 				return config{}, fmt.Errorf("invalid threshold %q: %w", val, err)
 			}
+			if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
+				return config{}, fmt.Errorf("invalid threshold %q", val)
+			}
 			cfg.threshold = v
 		case "missing":
 			cfg.missing = strings.Trim(val, `"'`)
+			if cfg.missing != "optimistic" && cfg.missing != "pessimistic" {
+				return config{}, fmt.Errorf("invalid missing policy %q", val)
+			}
 		case "uncovered-hints", "uncovered_hints":
+			if val != "true" && val != "false" {
+				return config{}, fmt.Errorf("invalid hints setting %q", val)
+			}
 			cfg.uncoveredHints = val == "true"
 		case "allow", "exclude":
 			if rest, ok := strings.CutPrefix(val, "["); ok {
@@ -678,8 +721,15 @@ func parseConfigFile(cfgPath string) (config, error) {
 				if !done {
 					currentList = key
 				}
+			} else {
+				return config{}, fmt.Errorf("expected list for %q", key)
 			}
+		default:
+			return config{}, fmt.Errorf("unknown config key %q", key)
 		}
+	}
+	if currentList != "" {
+		return config{}, fmt.Errorf("unterminated list %q", currentList)
 	}
 	return cfg, nil
 }

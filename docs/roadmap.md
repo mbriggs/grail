@@ -30,13 +30,10 @@ verification optimization. Preserve a short local feedback loop.
   [Local bounds](../internal/testcases/cases_test.go) reject missing or
   repeated cases on each invocation. The runner checks required tests by
   package and rejects skips.
-- [ ] **Make coverage changes reviewable.** Exercise the CRAP scorer
-  before including it in its own gate. Cover top-level function literals
-  and nested closures without double-counting their branches or statements.
-  Use the existing `--zero-cov` report to flag newly uncovered production
-  functions. Prove that deleting unrelated uncovered code cannot hide a new
-  gap. Keep CRAP alongside behavioral checks. Avoid splitting code solely
-  to meet a score.
+- [x] **Make coverage changes reviewable.** [Scorer tests](../tools/crap/main_test.go)
+  exercise real profiles, nested and package-level literals, stale exceptions
+  and equal-sized changes to the zero-coverage set. The gate includes the
+  scorer. [Review new gaps](../CORRECTNESS.md#running-the-checks) by identity.
 - [ ] **Check the supported build matrix.** Run root tests on the minimum
   Go version with PostgreSQL, retain both race suites on the newer toolchain,
   and cross-build non-Unix packages for Windows. Start pinned lint checks

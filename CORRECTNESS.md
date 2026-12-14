@@ -157,11 +157,19 @@ go test ./migrate -run '^$' -fuzz '^FuzzSQLiteRebuildHeader$' -fuzztime 30s
 
 The [gate](bin/crap) runs both Go modules with the race detector and merges
 their statement coverage. A function scoring above 30 fails the check.
-Missing coverage counts against the function, and the summary also reports how
-many functions sit at 0% coverage (use `bin/verify report --zero-cov` to inspect
-low-complexity functions that pass under the threshold). The scorer excludes
-itself. Use the score to find complicated decisions that lack tests. Preserve
-the behavioral checks when simplifying those decisions.
+The scorer checks itself under the same threshold. A [real Go profile](tools/crap/testdata/closures/closures.go)
+tests that a callback's branches and statements belong to its own score.
+Constructing a callback counts toward the enclosing function. Invoking its
+body counts toward the callback. Generated files and test files are excluded.
+
+Full runs flag newly uncovered functions against the [reviewed inventory](tools/crap/zero.txt).
+Use `bin/verify report --zero-cov` to inspect all zero-coverage functions.
+A new gap is a review signal even if an unrelated gap disappears. Entries
+never exempt code from the CRAP gate. Remove entries as tests land. Review
+new gaps individually before adding their reported keys. Keys include the
+file and function name. Literals also carry a source hash because another
+closure can take a deleted sibling's position. Reformatting one can therefore
+prompt review. A matching name cannot establish behavioral coverage.
 
 ### Measuring generic query builders
 

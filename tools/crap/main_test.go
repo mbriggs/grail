@@ -1,11 +1,15 @@
 package main
 
 import (
+	"bytes"
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -85,5 +89,167 @@ func TestNestedModuleScanning(t *testing.T) {
 	}
 	if len(withNested) != 2 {
 		t.Fatalf("expected Root and Child with nested modules, got %+v", withNested)
+	}
+}
+
+// Use the Go toolchain's own profile, including adjacent literals on one line.
+func TestClosureAttribution(t *testing.T) {
+	const dir = "testdata/closures"
+	profile := filepath.Join(t.TempDir(), "cover.out")
+	cmd := exec.CommandContext(t.Context(), "go", "test", "-coverprofile="+profile, "./"+dir)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	blocks, err := parseCoverProfile(profile, "grail/tools/crap/"+dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	funcs, err := scanModuleFuncs(dir, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Each tuple is complexity, covered statements, total statements.
+	want := map[string][3]int{
+		"Pending": {2, 0, 3}, "Build": {1, 1, 1}, "Build.func1": {2, 3, 4},
+		"Build.func1.func1": {1, 0, 1}, "Pair": {1, 1, 1}, "Pair.func1": {1, 1, 1}, "Pair.func2": {1, 0, 1},
+	}
+	for _, fn := range funcs {
+		scoreFunc(&fn, blocks[fn.file], "pessimistic")
+		if got := [3]int{fn.cc, fn.coveredStmts, fn.totalStmts}; got != want[fn.symbol] {
+			t.Errorf("%s: got %v want %v", fn.symbol, got, want[fn.symbol])
+		}
+		delete(want, fn.symbol)
+	}
+	if len(want) != 0 {
+		t.Fatalf("unscored functions: %v", want)
+	}
+}
+
+func TestReport(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	write := func(name, s string) {
+		t.Helper()
+		if err := os.WriteFile(name, []byte(s), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("go.mod", "module sample // inline comment\n")
+	write("sample.go", `package sample
+func Risky(a,b,c,d,e,f bool) bool { return a && b && c && d && e && f }
+func NewGap() int { return 1 }
+func Tested() int { return 2 }
+`)
+	write("profile", "mode: atomic\nsample/sample.go:2.35,2.71 1 0\nsample/sample.go:3.20,3.30 1 0\nsample/sample.go:4.20,4.30 1 1\n")
+	write("known", "sample.go:Risky\nsample.go:Removed\n")
+	const base = `threshold = 30
+missing = "pessimistic"
+uncovered-hints = true
+exclude = ["vendor"]
+`
+	for _, tc := range []struct {
+		name, extra      string
+		args             []string
+		fail             bool
+		contains, absent string
+	}{
+		{"report", "", nil, false, "3 functions, 1 over 30.0", "newly uncovered"},
+		{"limit", "", []string{"-top", "1"}, false, "uncovered lines: L2", "NewGap"},
+		{"gate", "", []string{"-fail-above"}, true, "42.0", "Tested"},
+		{"override", "", []string{"-threshold", "42", "-fail-above"}, false, "0 over 42.0", "Risky"},
+		{"same count different functions", "", []string{"-zero-cov", "-zero-baseline", "known"}, false, "newly uncovered sample.go:NewGap", "newly uncovered sample.go:Risky"},
+		{"known gap still fails", "", []string{"-zero-baseline", "known", "-fail-above"}, true, "1 over 30.0", "Tested"},
+		{"allowed", "allow = [\n\"sample.go:Risky\"\n]", []string{"-strict-allow", "-fail-above"}, false, "1 allowlisted", "stale"},
+		{"stale", "allow = [\"Tested\"]", []string{"-strict-allow"}, true, "stale allowlist", "missing profile"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			write(".crap.toml", base+tc.extra)
+			var out bytes.Buffer
+			err := run(append([]string{"-coverprofile", "profile"}, tc.args...), &out)
+			var status exitCodeError
+			if (err != nil) != tc.fail || (tc.fail && (!errors.As(err, &status) || status.code != 1)) ||
+				!strings.Contains(out.String(), tc.contains) || strings.Contains(out.String(), tc.absent) {
+				t.Fatalf("err=%v output=%s", err, out.String())
+			}
+		})
+	}
+}
+
+func TestRejectInvalidInputs(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, line := range []string{"threshhold = 42", "threshold = NaN", "missing = sometimes", "uncovered-hints = no", "exclude = [", "allow = false", "invalid"} {
+		if err := os.WriteFile("config", []byte(line), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := parseConfigFile("config"); err == nil {
+			t.Errorf("accepted %q", line)
+		}
+	}
+	for _, line := range []string{"bad", "1.2,3.4 -1 0", "1.2,3.4 2 -1", "bad,pos 1 1"} {
+		if err := os.WriteFile("profile", []byte("mode: atomic\nsample/file.go:"+line), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := parseCoverProfile("profile", "sample"); err == nil {
+			t.Errorf("accepted %q", line)
+		}
+	}
+}
+
+func TestGeneratedProfile(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for name, code := range map[string]string{
+		"go.mod": "module example\n\ngo 1.25.0\n",
+		"sample.go": `package sample
+ type Item[T,U any] struct{}
+ func (*Item[T,U]) Name() string {return "item"}
+ func (Item[T,U]) Unused() bool {return false}`,
+		"sample_test.go": `package sample
+ import "testing"
+ func TestName(t *testing.T){if new(Item[int,string]).Name()!="item"{t.Fatal("wrong name")}}`,
+	} {
+		if err := os.WriteFile(name, []byte(code), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out bytes.Buffer
+	if err := run([]string{"-test-flags=-count=1", "-zero-cov"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "(Item).Unused") || strings.Contains(out.String(), "(*Item).Name") || !strings.Contains(out.String(), "1 at 0% cov") {
+		t.Fatal(out.String())
+	}
+}
+
+func TestAllowScope(t *testing.T) {
+	f := funcScore{symbol: "domain.(User).Save", file: "domain/user.go", shortName: "(User).Save"}
+	for name, want := range map[string]bool{"Save": false, "(User).Save": false, "domain.(User).Save": true, "domain/user.go:(User).Save": true} {
+		if _, ok := matchAllow(f, []string{name}); ok != want {
+			t.Errorf("allow %q: %t", name, ok)
+		}
+	}
+}
+
+func TestReusedClosureOrdinal(t *testing.T) {
+	root := t.TempDir()
+	scan := func(body string) funcScore {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, "p.go"), []byte("package p\nfunc Build(){"+body+"}"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		funcs, err := scanModuleFuncs(root, nil, false)
+		if err != nil || len(funcs) < 2 {
+			t.Fatal(err, funcs)
+		}
+		return funcs[1]
+	}
+	old := scan("_=func(){println(1)};_=func(){println(2)}")
+	next := scan("_=func(){println(2)}")
+	baseline := filepath.Join(root, "known")
+	if err := os.WriteFile(baseline, []byte("p.go:Build.func1"+old.literalID), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := compareUncovered(&out, baseline, []funcScore{next}); err != nil || !strings.Contains(out.String(), "newly uncovered p.go:Build.func1") {
+		t.Fatal(err, out.String())
 	}
 }

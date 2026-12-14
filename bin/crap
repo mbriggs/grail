@@ -66,7 +66,7 @@ if [ "$#" -eq 0 ]; then
     pid_sqlite_log=$!
 
     crap_failed=0
-    if ! "$tmp/crap" $mode --include-nested --coverprofile "$tmp/main.out"; then
+    if ! "$tmp/crap" $mode --zero-baseline tools/crap/zero.txt --include-nested --coverprofile "$tmp/main.out"; then
         crap_failed=1
     fi
     log_failed=0
@@ -86,4 +86,4 @@ elif [ "$#" -ne 2 ] || [ "$1" != --coverprofile ]; then
     echo 'usage: bin/crap [--report|--zero-cov] [--coverprofile MERGED_PROFILE]' >&2
     exit 2
 fi
-go run ./tools/crap $mode --include-nested "$@"
+go run ./tools/crap $mode --zero-baseline tools/crap/zero.txt --include-nested "$@"
