@@ -21,7 +21,7 @@ func TestRecurringFugit(t *testing.T) {
 		Runs map[string]time.Time
 	}
 	check(t, json.Unmarshal(data, &cases))
-	if len(cases) < 59 {
+	if len(cases) < 70 {
 		t.Fatal("missing schedule fixtures")
 	}
 	for _, tc := range cases {
@@ -55,7 +55,8 @@ func TestRecurringInvalidPhrases(t *testing.T) {
 		"every month on the the first", "every month on the 21th", "every month on the 2st", "every 30 of the month",
 		"every month on the 31st and 32nd", "every 0 months on day 3",
 		"0 9 -32 * *", "0 9 -0 * *", "0 9 L, * *", "0 9 ,L * *", "0 9 -31 2 *", "0 9 L/2 * *", "0 9 L bad *", "every last day of the month",
-		"0 9 * * MON#0", "0 9 * * MON#6", "0 9 * * MON#-6", "0 9 * * 8#1", "0 9 * * MON#", "0 9 * * #1", "0 9 * * MON#1,", "0 9 * * MON##1", "0 9 * * MON-FRI#2", "0 9 * * MON#1,bad", "every first Monday of the month"} {
+		"0 9 * * MON#0", "0 9 * * MON#6", "0 9 * * MON#-6", "0 9 * * 8#1", "0 9 * * MON#", "0 9 * * #1", "0 9 * * MON#1,", "0 9 * * MON##1", "0 9 * * MON-FRI#2", "0 9 * * MON#1,bad", "every first Monday of the month",
+		"0 9 & * MON", "0 9 1 * &", "0 9 1 * MON&&", "0 9 1&,15 * MON", "0 9 1 * MON#2&", "0 9 1 * MON&-FRI", "0 9 1 *& MON"} {
 		_, err := Recurring("x", spec, Queue[int]("a"), 0, Options{})
 		if err == nil {
 			t.Errorf("accepted %q", spec)
@@ -220,7 +221,7 @@ func TestRecurringRepeatedHour(t *testing.T) {
 }
 
 func FuzzRecurring(f *testing.F) {
-	for _, s := range []string{"", "CRON_TZ=", "TZ=UTC", "every week on Tuesday", "every Fri through Mon", "every 29th of the month", "every month on the last", "0 0 1,L * SUN", "0 9 * * MON#1,FRI#L", "every month on days 1, 15 and 31", "every Mon, Wed, or Sat", "every day at 5:00 and 6:00", "every 3 minutes", "* * * * *", "0 3 * * * Australia/Lord_Howe", "@every 1s"} {
+	for _, s := range []string{"", "CRON_TZ=", "TZ=UTC", "every week on Tuesday", "every Fri through Mon", "every 29th of the month", "every month on the last", "0 0 1,L * SUN", "0 9 * * MON#1,FRI#L", "0 9 L * MON-FRI&", "0 9 15 * MON#3&", "every month on days 1, 15 and 31", "every Mon, Wed, or Sat", "every day at 5:00 and 6:00", "every 3 minutes", "* * * * *", "0 3 * * * Australia/Lord_Howe", "@every 1s"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
@@ -363,6 +364,37 @@ func TestRecurringMonthlyWeekdays(t *testing.T) {
 					}
 					after = got
 				}
+			}
+		}
+	}
+}
+
+// Compare the scheduler's monthly masks with a day-by-day scan. A month
+// lacking a fifth occurrence must not turn that restriction into a wildcard.
+func TestRecurringDayIntersection(t *testing.T) {
+	t.Parallel()
+	for _, suffix := range []string{"", "&"} {
+		for wd := time.Sunday; wd <= time.Saturday; wd++ {
+			spec := "0 9 1,15,L * " + wd.String()[:3] + "#5," + strconv.Itoa(int((wd+1)%7)) + suffix
+			task, err := Recurring("review", spec, Queue[int]("reviews"), 1, Options{})
+			check(t, err)
+			start := time.Date(2023, 1, 1, 9, 0, 0, 0, time.UTC)
+			after := start.Add(-time.Second)
+			for day := start; day.Year() < 2026; day = day.AddDate(0, 0, 1) {
+				date := day.Day() == 1 || day.Day() == 15 || day.AddDate(0, 0, 1).Day() == 1
+				weekday := day.Weekday() == wd && day.Day() > 28 || day.Weekday() == (wd+1)%7
+				match := date || weekday
+				if suffix == "&" {
+					match = date && weekday
+				}
+				if !match {
+					continue
+				}
+				got, err := task.Next(after)
+				if err != nil || !got.Equal(day) {
+					t.Fatalf("%s after %v got %v (%v), want %v", spec, after, got, err, day)
+				}
+				after = got
 			}
 		}
 	}
