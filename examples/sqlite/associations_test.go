@@ -378,6 +378,21 @@ func TestSQLiteAssociationJoins(t *testing.T) {
 	}
 }
 
+func TestInverseOrderValidation(t *testing.T) {
+	t.Parallel()
+	ctx, db := catalog(t)
+	p, c := inv.Products, inv.Categories
+	span := arel.Range[inv.Category, string, int64]{Column: "span", Subtype: "int8"}
+	for _, order := range []arel.Order[inv.Category]{{}, span.Lower().Asc()} {
+		db.binds = nil
+		owners := []inv.Category{{ID: 2}}
+		err := orm.Preload(ctx, db, owners, c.Products.Preload(p.Category.Order(order)))
+		if err == nil || len(db.binds) != 1 || owners[0].Products != nil {
+			t.Errorf("invalid inverse order returned %v, binds %v, products %d", err, db.binds, len(owners[0].Products))
+		}
+	}
+}
+
 func TestSQLiteRepeatedPreloadPath(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)

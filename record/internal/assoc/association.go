@@ -414,12 +414,21 @@ func (a Association[T, R, D, Q]) matches(ctx context.Context, db D, keys [][]are
 
 // Back references have a different target relation type. Only an unfiltered
 // direct edge can reuse the already loaded owner.
-func (a Association[T, R, D, Q]) backref(back *loaded[R]) ([]Preloader[R, D], bool) {
+func (a Association[T, R, D, Q]) backref(back *loaded[R]) ([]Preloader[R, D], bool, error) {
 	if a.name != back.name {
-		return nil, false
+		return nil, false, nil
 	}
 	back.replaced = a.scoped
-	return a.target.Loading.loaders, !a.scoped
+	if a.scoped {
+		return nil, false, nil
+	}
+	// Reuse skips execution, but an explicit order must still compile.
+	if a.target.Query.Ordered() {
+		if _, _, err := a.target.Query.BuildFor(a.target.Dialect); err != nil {
+			return nil, false, fmt.Errorf("%s: %w", a.name, err)
+		}
+	}
+	return a.target.Loading.loaders, true, nil
 }
 
 // A name identifies the association that can reach these exact rows.
@@ -439,9 +448,13 @@ func loadNested[T, R, D any](ctx context.Context, db D, current *loaded[T], back
 	}
 	for _, next := range branches(loaders) {
 		if edge, ok := next.(interface {
-			backref(*loaded[R]) ([]Preloader[R, D], bool)
+			backref(*loaded[R]) ([]Preloader[R, D], bool, error)
 		}); ok && back.name != "" {
-			if more, reuse := edge.backref(back); reuse {
+			more, reuse, err := edge.backref(back)
+			if err != nil {
+				return err
+			}
+			if reuse {
 				if err := loadNested(ctx, db, back, current, more); err != nil {
 					return err
 				}
