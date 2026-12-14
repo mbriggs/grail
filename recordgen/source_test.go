@@ -310,6 +310,7 @@ func TestScan(t *testing.T) {
  testBits(t,conn)
  testClockDefaults(t,conn)
  testIntervalDefaults(t,conn)
+ testIntervalCalculations(t,conn)
  testLtree(t,conn)
  testProductDiff(t,conn)
  opts:=record.BatchOptions[Rank]{Size:1}
@@ -402,6 +403,7 @@ func TestQueryTypeErrors(t *testing.T) {
 		schema.Column{Name: "path", TypeSchema: "Paths", Type: "ltree", TypeExtension: "ltree", DeclaredTypeSchema: "Paths", DeclaredType: "ltree"},
 		schema.Column{Name: "host", TypeSchema: "pg_catalog", Type: "inet"},
 		schema.Column{Name: "hardware", TypeSchema: "pg_catalog", Type: "macaddr"},
+		schema.Column{Name: "duration", TypeSchema: "pg_catalog", Type: "interval"},
 		schema.Column{Name: "period", TypeSchema: "pg_catalog", Type: "int4range"},
 		schema.Column{Name: "periods", TypeSchema: "pg_catalog", Type: "int4multirange"})
 	tables[0].ForeignKeys = []schema.ForeignKey{{Name: "author_fk", Columns: []string{"author_id"}, ReferencedSchema: "public", ReferencedTable: "users", ReferencedColumns: []string{"id"}}}
@@ -424,6 +426,10 @@ var _ model.TypedField[Post, bool] = Posts.AuthorID
 var _ model.TypedField[Post, int64] = Users.ID
 var _ record.Assignment[Post] = Users.ID.Set(1)
 var _ = Posts.Published.Set("false")
+var _ = Posts.Duration.Mul(Post{}.Duration)
+var _ = Posts.Duration.Div(Post{}.Duration)
+var _ = arel.Average(Users, Posts.Duration)
+var _ = arel.Sum(Posts, Posts.Published)
 var _ = Posts.Path.Like("Top%")
 var _ = Posts.Path.ILike("Top%")
 var _ = Posts.Hardware.Eq("01:23:45:67:89:0a")

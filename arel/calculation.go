@@ -17,7 +17,7 @@ func limitedCountCore(q selectCore, maxRows int) projectedQuery {
 // Counting outside the select keeps DISTINCT and grouped results intact.
 func LimitedCount[T any](src Source[T], maxRows int) Projection[int64] {
 	pq := limitedCountCore(src.Query().core, maxRows)
-	return calculation[int64](pq)
+	return calculation[int64](pq, "0")
 }
 
 //go:noinline
@@ -38,7 +38,11 @@ func countOfCore(q selectCore, write node) projectedQuery {
 	if q.distinct {
 		write = distinctArg(write)
 	}
-	return calculationCore(q, aggregateNode("COUNT", write), len(q.having) > 0)
+	var zero node
+	if len(q.having) > 0 {
+		zero = zeroNode
+	}
+	return calculationCore(q, aggregateNode("COUNT", write), zero)
 }
 
 // CountOf counts non-NULL values. A page selects its rows before counting,
@@ -46,31 +50,39 @@ func countOfCore(q selectCore, write node) projectedQuery {
 // With Distinct the page consists of distinct values, including a possible NULL.
 func CountOf[T, V any](src Source[T], value Value[T, V]) Projection[int64] {
 	pq := countOfCore(src.Query().core, value.Expr().write)
-	return calculation[int64](pq)
+	return calculation[int64](pq, "0")
 }
 
+type aggregateColumn[T, V, S, A any] interface {
+	Value[T, V]
+	Sum() Expr[T, S]
+	SumDistinct() Expr[T, S]
+	Avg() Expr[T, A]
+	AvgDistinct() Expr[T, A]
+	sumZero() (node, string)
+}
+
+func (n Number[T, V, S, A]) sumZero() (node, string) { return zeroNode, "0" }
+
 // Sum returns zero for empty or all-NULL input. For SQL NULL use n.Sum().
-func Sum[T, V, S, A any](src Source[T], n Number[T, V, S, A]) Projection[S] {
+func Sum[T, V, S, A any, N aggregateColumn[T, V, S, A]](src Source[T], n N) Projection[S] {
 	q := src.Query().core
-	var agg node
+	sum := n.Sum
 	if q.distinct {
-		agg = aggregateNode("SUM", distinctArg(columnNode(string(n.Column))))
-	} else {
-		agg = aggregateNode("SUM", columnNode(string(n.Column)))
+		sum = n.SumDistinct
 	}
-	return calculation[S](calculationCore(q, agg, true))
+	zero, literal := n.sumZero()
+	return calculation[S](calculationCore(q, sum().write, zero), literal)
 }
 
 // Average keeps the database's native average type and returns nil for NULL.
-func Average[T, V, S, A any](src Source[T], n Number[T, V, S, A]) Projection[*A] {
+func Average[T, V, S, A any, N aggregateColumn[T, V, S, A]](src Source[T], n N) Projection[*A] {
 	q := src.Query().core
-	var agg node
+	avg := n.Avg
 	if q.distinct {
-		agg = aggregateNode("AVG", distinctArg(columnNode(string(n.Column))))
-	} else {
-		agg = aggregateNode("AVG", columnNode(string(n.Column)))
+		avg = n.AvgDistinct
 	}
-	return calculation[*A](calculationCore(q, agg, false))
+	return calculation[*A](calculationCore(q, avg().write, nil), "")
 }
 
 // Minimum and Maximum ignore NULLs and return nil if no values remain.
@@ -82,20 +94,20 @@ func Maximum[T, V any](src Source[T], v interface{ Max() Expr[T, V] }) Projectio
 }
 
 func extremum[T, V any](src Source[T], e Expr[T, V]) Projection[*V] {
-	p := calculation[*V](calculationCore(src.Query().core, e.write, false))
+	p := calculation[*V](calculationCore(src.Query().core, e.write, nil), "")
 	p.literal = nullableLiteral(e.literal)
 	return p
 }
 
 // COUNT and SUM yield zero. Nullable extrema and averages yield nil.
 // Numeric wrappers such as pgtype.Numeric need a valid SQL zero.
-func calculation[V any](query projectedQuery) Projection[V] {
+func calculation[V any](query projectedQuery, zero string) Projection[V] {
 	p := Projection[V]{projectedQuery: query}
 	if query.emptyInput {
 		p.constant = func() (V, error) {
 			var v V
 			if s, ok := any(&v).(interface{ Scan(any) error }); ok {
-				err := s.Scan("0")
+				err := s.Scan(zero)
 				return v, err
 			}
 			return v, nil
@@ -135,7 +147,7 @@ func zeroNode(c *compiler, _ string) { c.WriteByte('0') }
 // before applying the operation's empty-result convention.
 //
 //go:noinline
-func calculationCore(q selectCore, expr node, zero bool) projectedQuery {
+func calculationCore(q selectCore, expr, zero node) projectedQuery {
 	if expr == nil {
 		return projectedQuery{}
 	}
@@ -148,8 +160,8 @@ func calculationCore(q selectCore, expr node, zero bool) projectedQuery {
 	if wrap {
 		expr = scalarNode(selectColumnFrom(q, expr))
 	}
-	if zero {
-		expr = coalesceNode(expr, zeroNode)
+	if zero != nil {
+		expr = coalesceNode(expr, zero)
 	}
 	if !wrap {
 		return selectColumnFrom(q, expr)

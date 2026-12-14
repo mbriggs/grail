@@ -42,7 +42,9 @@ func (r Range[T, V, B]) Overlaps(v V) Predicate[T]      { return r.compare(" && 
 func (r Range[T, V, B]) ContainsRange(v V) Predicate[T] { return r.compare(" @> ", value(v)) }
 func (r Range[T, V, B]) ContainedBy(v V) Predicate[T]   { return r.compare(" <@ ", value(v)) }
 func (r Range[T, V, B]) Adjacent(v V) Predicate[T]      { return r.compare(" -|- ", value(v)) }
+
 // SQLite functions with the same names silently convert text case.
+//
 //go:noinline
 func rangeBoundNode(name, col string) node {
 	fn := callNode("", name, []node{columnNode(col)})
@@ -107,3 +109,32 @@ func tsvectorMatchPred(col, function, config, query string) predCore {
 func currentTimestampNode(c *compiler, _ string) { c.WriteString("CURRENT_TIMESTAMP") }
 
 func CurrentTimestamp[T, V any]() Expr[T, V] { return Expr[T, V]{write: currentTimestampNode} }
+
+// Interval supports PostgreSQL duration aggregates without the
+// interval-by-interval multiplication and division implied by Number.
+type Interval[T, V any] struct{ Ordered[T, V] }
+
+func intervalZero(c *compiler, _ string)         { c.WriteString("INTERVAL '0'") }
+func (n Interval[T, V]) sumZero() (node, string) { return intervalZero, "00:00:00" }
+
+//go:noinline
+func intervalAggregate(name string, arg node) node {
+	agg := aggregateNode(name, arg)
+	return func(c *compiler, s string) {
+		c.postgresOnly("interval aggregate")
+		agg(c, s)
+	}
+}
+
+func (n Interval[T, V]) Sum() Expr[T, V] {
+	return Expr[T, V]{write: intervalAggregate("SUM", columnNode(string(n.Column)))}
+}
+func (n Interval[T, V]) Avg() Expr[T, V] {
+	return Expr[T, V]{write: intervalAggregate("AVG", columnNode(string(n.Column)))}
+}
+func (n Interval[T, V]) SumDistinct() Expr[T, V] {
+	return Expr[T, V]{write: intervalAggregate("SUM", distinctArg(columnNode(string(n.Column))))}
+}
+func (n Interval[T, V]) AvgDistinct() Expr[T, V] {
+	return Expr[T, V]{write: intervalAggregate("AVG", distinctArg(columnNode(string(n.Column))))}
+}

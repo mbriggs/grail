@@ -141,6 +141,9 @@ func (g *generator) queries(t schema.Table, model string, overloads map[string]i
 			params := strings.Join([]string{model, typ, native.sum, native.average}, ", ")
 			column = "arel.Number[" + params + "]"
 			literal = fmt.Sprintf("arel.NumericColumn[%s](%q)", params, c.Name)
+		case c.TypeSchema == "pg_catalog" && c.Type == "interval":
+			column = fmt.Sprintf("arel.Interval[%s,%s]", model, typ)
+			literal = fmt.Sprintf("%s{Ordered:arel.Ordered[%s,%s]{Column:%q}}", column, model, typ, c.Name)
 		case c.TypeSchema == "pg_catalog" && subtype != "":
 			bound := goTypes[subtype]
 			if pkg, _, ok := strings.Cut(bound, "."); ok {

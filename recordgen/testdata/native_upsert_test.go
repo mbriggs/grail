@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"grail/arel"
 	"grail/record"
 )
 
@@ -846,5 +847,54 @@ func testIntervalDefaults(t *testing.T, conn *pgx.Conn) {
 	again, err := p.Save(ctx, tx, saved)
 	if err != nil || again.AllTerms[0] != saved.AllTerms[0] || p.New().AllTerms[0].Months != 1 {
 		t.Fatal(again, err)
+	}
+}
+
+// Active Record's interval average retains months, even though a Go
+// time.Duration cannot represent a calendar month.
+func testIntervalCalculations(t *testing.T, conn *pgx.Conn) {
+	ctx := t.Context()
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	p := Subscriptions
+	if _, err := p.Create(ctx, tx, p.DefaultTerm.Null()); err != nil {
+		t.Fatal(err)
+	}
+	for _, months := range []int32{72, 4, 4} {
+		if _, err := p.Create(ctx, tx, p.DefaultTerm.Set(pgtype.Interval{Months: months, Valid: true})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(db record.DB, q record.Relation[Subscription], total, mean int32) {
+		t.Helper()
+		sum, err := record.Pick(ctx, db, arel.Sum(q, p.DefaultTerm))
+		if err != nil || sum != (pgtype.Interval{Valid: true, Months: total}) {
+			t.Fatal("sum", sum, err)
+		}
+		avg, err := record.Pick(ctx, db, arel.Average(q, p.DefaultTerm))
+		if err != nil || (mean == 0) != (avg == nil) || avg != nil && *avg != (pgtype.Interval{Valid: true, Months: mean}) {
+			t.Fatal("average", avg, err)
+		}
+	}
+	check(tx, p.Distinct(), 76, 38)
+	check(tx, p.Where(p.DefaultTerm.IsNull()), 0, 0)
+	check(nil, p.None(), 0, 0)
+	check(nil, p.Limit(0), 0, 0)
+	check(tx, p.Offset(1), 0, 0)
+	sum, err := record.Pick(ctx, tx, arel.Sum(p, p.DefaultTerm))
+	if err != nil || sum != (pgtype.Interval{Months: 80, Valid: true}) {
+		t.Fatal("sum with duplicates", sum, err)
+	}
+	avg, err := record.Pick(ctx, tx, arel.Average(p, p.DefaultTerm))
+	if err != nil || avg == nil || *avg != (pgtype.Interval{Months: 26, Days: 20, Valid: true}) {
+		t.Fatal("fractional month", avg, err)
+	}
+	empty := arel.Scalar[Subscription](arel.Sum(p.Limit(0), p.DefaultTerm))
+	zero, err := record.Pick(ctx, tx, empty.SelectFrom(p))
+	if err != nil || zero != (pgtype.Interval{Valid: true}) {
+		t.Fatal("nested empty sum", zero, err)
 	}
 }

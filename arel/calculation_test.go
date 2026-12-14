@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"grail/arel"
 	"grail/record"
 )
@@ -98,5 +99,30 @@ func TestGroupCountProjection(t *testing.T) {
 				t.Fatal("lost invalid operand", sql, err)
 			}
 		}
+	}
+}
+
+func TestIntervalCalculation(t *testing.T) {
+	term := arel.Interval[post, pgtype.Interval]{Ordered: arel.Ordered[post, pgtype.Interval]{Column: "term"}}
+	q := arel.From[post]("", "posts")
+	for _, scope := range []arel.Select[post]{q, q.Distinct()} {
+		sum := arel.Sum(scope, term)
+		avg := arel.Average(scope, term)
+		if _, _, err := sum.BuildFor(arel.SQLite); err == nil {
+			t.Fatal("SQLite accepted an interval sum")
+		}
+		if _, _, err := avg.BuildFor(arel.SQLite); err == nil {
+			t.Fatal("SQLite accepted an interval average")
+		}
+	}
+	empty := arel.Sum(q.Limit(0), term)
+	v, err := record.Pick(t.Context(), nil, empty)
+	if err != nil || v != (pgtype.Interval{Valid: true}) {
+		t.Fatal(v, err)
+	}
+	// The same empty sum nested in a larger query needs a typed SQL zero.
+	sql, _, err := q.Project(arel.Scalar[post](empty)).Build()
+	if err != nil || !strings.Contains(sql, "INTERVAL '0'") {
+		t.Fatal(sql, err)
 	}
 }

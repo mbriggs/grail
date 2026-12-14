@@ -48,3 +48,15 @@ func BenchmarkQuery(b *testing.B) {
 		}
 	})
 }
+
+func BenchmarkSum(b *testing.B) {
+	posts := arel.From[post]("", "posts")
+	score := arel.NumericColumn[post, int32, int64, float64]("score")
+	b.ReportAllocs()
+	for b.Loop() {
+		sql, _, err := arel.Sum(posts, score).Build()
+		if err != nil || sql == "" {
+			b.Fatal(sql, err)
+		}
+	}
+}

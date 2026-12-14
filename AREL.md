@@ -214,8 +214,10 @@ names, err := record.Pick(ctx, db, arel.CountOf(inStock.Distinct(), p.Name))
 | --- | --- | --- |
 | `scope.Count(ctx, db)` | Counts every row, including rows with NULLs | Counts the page. An explicit zero limit skips the database call. |
 | `arel.CountOf(scope, value)` | Zero | Counts non-NULL values on the page. With `Having`, pagination applies to the aggregate row. |
-| `arel.Sum(scope, number)` | Zero | Applies limit and offset to the single aggregate row. |
+| `arel.Sum(scope, column)` | Zero | Applies limit and offset to the single aggregate row. |
 | `arel.Minimum`, `arel.Maximum`, `arel.Average` | Nil pointer | Applies limit and offset to the single aggregate row. |
+
+PostgreSQL interval columns support the same calculations as numbers. For example, `record.Pick(ctx, db, arel.Average(Subscriptions, Subscriptions.DefaultTerm))` returns a `*pgtype.Interval`. Six years and four months average to 38 months. PostgreSQL converts fractional months to days. An empty sum returns a valid zero interval.
 
 `Distinct()` applies to the input values of a sum, average or column count. For a paginated distinct count, use an order compatible with the selected value. PostgreSQL requires ordered expressions in the distinct select list.
 
