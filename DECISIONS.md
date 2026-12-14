@@ -693,7 +693,7 @@ Applications need the same extension mechanisms Grail uses. For example,
 a Stockroom helper could supply a local form builder. Illustrative syntax:
 
 ```jinja
-{% block ProductForm(data) as form %}
+{% render "editor", view.ProductForm(data) as form do %}
     {{ form.Text("name") }}
 {% end %}
 ```
@@ -762,6 +762,27 @@ checks without injecting a context or filtering methods by signature.
 Revisit a diagnostic or restriction for context-taking methods if
 application experience shows a problem.
 
+### D39. Render partials by name
+
+Use the short form inside templates. Supply a body with `do`.
+
+```jinja
+{% render "products/product", product %}
+
+{% render "shared/card", "Inventory" do %}
+  {% render "products/table", data.Products %}
+{% end %}
+```
+
+The card receives the title as `data`. Its `{% yield %}` runs the body
+with the caller's data and locals. A conditional can skip the body.
+Keep the same `view` throughout. The [wrapper trial](docs/view-study.md#wrapper-partials)
+tested this behavior with an earlier `block` spelling. The spelling for
+binding a builder in the body remains open.
+
+Allow the same partial to be rendered from a helper or returned by a
+controller action. Keep full page layout selection separate.
+
 ## Pending
 
 ### D29. Where should explicit response formats live?
@@ -795,33 +816,6 @@ Use [the reserved input name](#d36-reserve-data-for-the-current-view-input)
 and ordinary Go call syntax for helpers. Keep Go code, imports and arbitrary
 statements in Go files. [Conditions require booleans](#d37-require-boolean-conditions-in-views).
 
-I recommend using an HTML partial for markup around caller content.
-Use `render` for a partial alone and `block` when supplying a body.
-Both take a name and an explicit input.
-
-```jinja
-{% block "editor", view.Editor(data) as form %}
-  {% render "fields", form %}
-  <button>{{ data.SubmitLabel }}</button>
-{% end %}
-```
-
-In `editor.html`, the result of `view.Editor(data)` becomes `data`.
-
-```jinja
-<form action="{{ data.Action }}" method="post">
-  {% yield %}
-</form>
-```
-
-Evaluate the input once. Optional `as form` names that value inside the
-body, which keeps the caller's `data`, locals and `view`. The wrapper
-can conditionally skip the body. Keep named layout contributions in D33
-separate. Rails also lets a wrapper pass new values back through yield.
-Start with the shared input and revisit that extra capability when an
-application needs it. The [wrapper trial](docs/view-study.md#wrapper-partials)
-uses ordinary controller methods and HTML without helper registration.
-
 The alternative is to expose standard Go template syntax directly.
 It avoids maintaining a translator, but callers must manage changes to
 dot, helper pipelines and variable scope themselves. The [language
@@ -829,3 +823,38 @@ trial](docs/view-study.md#can-the-view-language-use-one-executor)
 covers the two applications. Keep syntax and extension interfaces open
 until we can explain source errors, named capture and cached blocks
 without exposing the translation machinery.
+
+### D40. What does a partial inherit outside a request?
+
+I recommend keeping the compiled views shared and the rendering state
+local to one top-level render. During a request, helpers share the
+controller, named content and pinned template version. Return nested
+render errors through the helper. An action can defer a partial response
+to the dispatcher under D31. Illustrative calls in those two contexts:
+
+```go
+func (c *ProductsController) Badge(p inventory.Product) (template.HTML, error) {
+    return c.Partial("products/badge", p)
+}
+
+func (c *ProductsController) Preview(ctx context.Context) (web.Response, error) {
+    p, err := inventory.Products.Find(ctx, c.DB, c.ID)
+    if err != nil {
+        return nil, err
+    }
+    return web.Partial("products/product", p), nil
+}
+```
+
+For shared broadcasts, start with a fresh render that has only explicit
+data. Campfire could call `views.Partial("messages/change", change)`.
+Reject references to `view` anywhere in that render tree during validation.
+Rails' ActionController::Renderer constructs a request and controller,
+which permits more reuse. Campfire shares HTML across sockets by room
+and event position. Implicit viewer state would make that reuse unsafe.
+Explicit data still needs review for audience-specific content.
+
+Test the same article in a page and a broadcast, a nested viewer
+dependency, helper failures before headers and reload during rendering.
+Determine how standalone entry points declare input types for validation
+before committing to signatures.
