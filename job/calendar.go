@@ -185,6 +185,7 @@ var (
 	intervalPhrase = regexp.MustCompile(`^(?:([1-9][0-9]*) ?)?(second|minute|hour|day|week|month|year)s?(?: from (second|minute|hour|day|month)s? ([0-9]+))?$`)
 	wallClock      = regexp.MustCompile(`^([0-9]{1,2})(?::([0-9]{2}))?$`)
 	monthlyPhrase  = regexp.MustCompile(`^(?:([1-9][0-9]*) ?)?months? on (days?|the) (.+)$`)
+	dateWindow     = regexp.MustCompile(`^(?:day|month) from (.+) to (.+)$`)
 	fullMonthRange = regexp.MustCompile(`(?i)^(?:\*|(?:0?1|jan)-(?:12|dec)(?:/0?1)?|(?:0?1|jan|\*)/0?1)$`)
 	fullDateRange  = regexp.MustCompile(`^(?:\*|0?1-31(?:/0?1)?|(?:0?1|\*)/0?1)$`)
 	cronRange      = regexp.MustCompile(`(?i)^([a-z]{3}|l(?:ast)?|-?[0-9]{1,2})(?:-([a-z]{3}|l(?:ast)?|-?[0-9]{1,2}))?(?:/([0-9]{1,2}))?$`)
@@ -228,6 +229,14 @@ func naturalCron(spec string) (string, error) {
 		return intervalCron(match, at, invalid)
 	}
 	fields := []string{"0", "0", "*", "*", "*"}
+	if match := dateWindow.FindStringSubmatch(period); match != nil {
+		first, last := ordinalDay(match[1]), ordinalDay(match[2])
+		if first == "" || last == "" || first == "-1" && last != "-1" {
+			return "", invalid
+		}
+		fields[2] = monthDates.expand(first + "-" + last)
+		return applyCronTimes(fields, at, invalid)
+	}
 	if ordinal, ok := strings.CutSuffix(period, " of the month"); ok {
 		// Fugit can silently drop later dates in this shorthand. Accept a
 		// single ordinal here and require "month on the ..." for lists.

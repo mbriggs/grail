@@ -33,6 +33,17 @@ times = [0, 1, 11].product([0, 15, 30])
   raise "extra or missing runs for #{spec}" unless cron.hours.product(cron.minutes).sort == selected
 end
 
+# Check the date sets from TestRecurringDateWindows independently of the
+# four sampled instants below. Fugit represents an unrestricted field as nil.
+ordinals = %w[1st 2nd 3rd 4th 5th 6th 7th 8th 9th 10th 11th 12th 13th 14th
+  15th 16th 17th 18th 19th 20th 21st 22nd 23rd 24th 25th 26th 27th 28th 29th 30th 31st]
+ordinals.product(ordinals).each do |first, last|
+  spec = "every day from the #{first} to the #{last} at noon"
+  dates = Fugit.parse(spec, multi: :fail).monthdays || (1..31).to_a
+  expected = (1..31).select { |day| (day - first.to_i) % 31 <= (last.to_i - first.to_i) % 31 }
+  raise "#{spec} expected #{expected}, got #{dates}" unless dates == expected
+end
+
 cases = [
  "every Thursday at 1 AM", "every month", "every second", "every minute",
  "every day at 00:40", "every day at 00:40 and 15:40", "every hour at minute 12",
@@ -109,7 +120,13 @@ cases = [
  "every day at one thirty am America/Toronto", "every day at 9:15, 9:45, 10:15 and 10:45",
  "every Monday at 9am, noon, and 3pm", "every month on the last at eleven fifty pm",
  "every day at 12 midday", "every day at midnight or noon",
- "every day at one thirty am or one thirty pm"
+ "every day at one thirty am or one thirty pm",
+ "every day from the 28th to the 2nd at 9am",
+ "every month from the 28th to the last at noon",
+ "every day from first to third at noon",
+ "every month from 2nd to 2nd",
+ "every day from the 1st to the 31st at 9am America/Toronto",
+ "at noon every day from the 10th to the 15th"
 ]
 times = %w[2026-03-07T14:00:00Z 2026-03-08T06:30:00Z 2026-11-01T05:30:00Z 2026-12-31T23:59:59Z]
 puts JSON.pretty_generate(cases.map do |spec|

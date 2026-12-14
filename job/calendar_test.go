@@ -22,7 +22,7 @@ func TestRecurringFugit(t *testing.T) {
 		Runs map[string]time.Time
 	}
 	check(t, json.Unmarshal(data, &cases))
-	if len(cases) < 202 {
+	if len(cases) < 208 {
 		t.Fatal("missing schedule fixtures")
 	}
 	for _, tc := range cases {
@@ -57,6 +57,8 @@ func TestRecurringInvalidPhrases(t *testing.T) {
 		"every month on day +1", "every month on days 5, 15,", "every 13 months on day 1",
 		"every month on the the first", "every month on the 21th", "every month on the 2st", "every 30 of the month",
 		"every month on the 31st and 32nd", "every 0 months on day 3",
+		"every day from 1st to 32nd", "every month from last to 2nd", "every month from 3 to 5",
+		"every day from 1st to 2nd and 7th", "every 2 days from 1st to 5th",
 		"0 9 31 FEB MON", "0 9 30,31 FEB MON#1", "0 9 31 APR,JUN WED%2", "0 9 -32 * *", "0 9 -0 * *", "0 9 L, * *", "0 9 ,L * *", "0 9 -31 2 *", "0 9 L/2 * *", "0 9 L bad *", "every last day of the month",
 		"0 9 * * MON#0", "0 9 * * MON#6", "0 9 * * MON#-6", "0 9 * * 8#1", "0 9 * * MON#", "0 9 * * #1", "0 9 * * MON#1,", "0 9 * * MON##1", "0 9 * * MON-FRI#2", "0 9 * * MON#1,bad", "every first Monday of the month",
 		"0 9 & * MON", "0 9 1 * &", "0 9 1 * MON&&", "0 9 1&,15 * MON", "0 9 1 * MON#2&", "0 9 1 * MON&-FRI", "0 9 1 *& MON",
@@ -276,6 +278,7 @@ func FuzzRecurring(f *testing.F) {
 	}
 	f.Add("0 9 * * MON%2 +05:45")
 	f.Add("TZ=-00:30 @daily")
+	f.Add("every day from the 28th to the 2nd at noon")
 	f.Add("every 3M on the last at noon")
 	f.Add("every 3m from minute 2")
 	f.Add("at 9am every 3M")
@@ -393,6 +396,48 @@ func TestRecurringCronWeekdays(t *testing.T) {
 	for _, spec := range []string{"0 9 * * 7-8", "0 9 * * FRI-MON/0", "0 9 * * 7/0", "0 9 * * BAD-7", "0 9 * * 7,,5-2"} {
 		if _, err := Recurring("x", spec, Queue[int]("q"), 1, Options{}); err == nil {
 			t.Fatal("accepted", spec)
+		}
+	}
+}
+
+// Use actual dates to check inclusive windows across February. A wrapping
+// window selects dates on either side of the month boundary.
+func TestRecurringDateWindows(t *testing.T) {
+	t.Parallel()
+	ordinal := func(day int) string {
+		switch day {
+		case 1, 21, 31:
+			return strconv.Itoa(day) + "st"
+		case 2, 22:
+			return strconv.Itoa(day) + "nd"
+		case 3, 23:
+			return strconv.Itoa(day) + "rd"
+		}
+		return strconv.Itoa(day) + "th"
+	}
+	for first := 1; first <= 31; first++ {
+		for last := 1; last <= 31; last++ {
+			spec := "every day from the " + ordinal(first) + " to the " + ordinal(last) + " at noon"
+			task, err := Recurring("monthly", spec, Queue[int]("reports"), 1, Options{})
+			check(t, err)
+			for _, year := range []int{2024, 2100} {
+				after := time.Date(year, time.January, 31, 12, 0, 0, 0, time.UTC)
+				for want := after.AddDate(0, 0, 1); want.Month() <= time.March; want = want.AddDate(0, 0, 1) {
+					day := want.Day()
+					match := first <= day && day <= last
+					if first > last {
+						match = day >= first || day <= last
+					}
+					if !match {
+						continue
+					}
+					got, err := task.Next(after)
+					if err != nil || !got.Equal(want) {
+						t.Fatalf("%s after %v got %v, want %v (%v)", spec, after, got, want, err)
+					}
+					after = got
+				}
+			}
 		}
 	}
 }
