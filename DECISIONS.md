@@ -201,6 +201,25 @@ Use FirstQuery().Build(), BuildCount or BuildExists for PostgreSQL probes
 and their dialect-specific builders for SQLite. All compilation failures
 return an error, empty text and nil arguments. Remove the unchecked helpers.
 
+### D13. Preserve rich-text references and let applications resolve them
+
+Grail owns parsing, sanitization, signature verification, preservation of
+inline references through editing, safe HTML output and plain-text conversion.
+Applications resolve records in batches, enforce access, render each type
+and choose notification recipients. A valid signature alone grants no access.
+
+For example, Campfire can collect user and emoji references when parsing a
+message, look them up together and intersect mentions with room membership
+before notifying anyone. Repeated mentions keep their positions in the
+message while the recipient list contains each eligible user once.
+
+The [two-type trial](examples/campfire/web/inline_test.go) used one query
+and [Rails accepted the Go-signed GlobalIDs](examples/campfire/testdata/inline.rb).
+It compared labels and recipients only. Keep `richtext.Parse` unchanged
+while testing the full Campfire edit and render cycle. Choose the public
+API once the trial shows where the sanitizer and application need to
+exchange verified references.
+
 ### D14. Nullable PostgreSQL multiranges use nil slices
 
 Generate scalar multiranges as pgtype.Multirange values. A nil slice
@@ -526,44 +545,6 @@ caught stale exports even when a raw update preserved the version. It
 requires downtime and a trusted plaintext pipe.
 
 ## Pending
-
-### D13. Does Grail need a public rich-text attachment resolver?
-
-Rails Action Text resolves embedded records in batches in
-`actiontext/lib/action_text/content.rb`. Campfire's
-`app/models/message/mentionee.rb` selects unique users from those records
-and intersects them with room membership. Mention syntax, recipient rules
-and notification timing belong to Campfire.
-
-Start with an application operation such as
-
-```go
-doc, err := chat.ParseMessage(ctx, tx, verifier, input.Body)
-```
-
-Keep `richtext.Parse` unchanged. If a second attachment type would duplicate
-parsing, escaping or batch resolution, compare the application code with
-a shared hook such as
-
-```go
-doc, err := richtext.ParseWithAttachments(input.Body, resolve)
-```
-
-A hook could keep a single sanitizer and batch lookups, but would commit
-Grail to a token and rendering contract. Defer that decision until the
-trial shows what the applications share. Verify that forged references
-cannot become trusted, plain messages need no lookup and multiple
-references resolve in bounded queries.
-
-The [two-type trial](examples/campfire/web/inline_test.go) resolves users
-and custom emoji in one PostgreSQL statement. Rails accepts the Go-signed
-GlobalIDs in the [comparison](examples/campfire/testdata/inline.rb).
-Both preserve repeated slots and distinguish equal IDs across types.
-Campfire needs membership for notifications, while emoji have no such
-rule. Keep lookup in the application for now. The trial shares one walk
-and adds no public API or production code. It compares plain labels and
-recipients only. Revisit a sanitizer hook when preserving references
-through editing and safe rendering would otherwise require parsing twice.
 
 ### D26. Retire the fixed-name web.Flash map?
 

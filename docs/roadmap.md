@@ -193,7 +193,12 @@ can involve a package, editable generated code or a library integration.
 - [x] **Storage.** [Campfire attachment checks](../COVERAGE.md#attachment-downloads)
   cover upload, authorization, streaming, purge, revocation and rollback.
 - [x] **Rich text.** [Compare user mentions and emoji](../examples/campfire/web/inline_test.go)
-  with Action Text batch lookup. D13 remains open for rendering and editing.
+  with Action Text batch lookup.
+- [ ] **Inline editing and rendering.** Follow [D13](../DECISIONS.md#d13-preserve-rich-text-references-and-let-applications-resolve-them)
+  through a Campfire compose, save, edit and redisplay cycle. Check HTML
+  and plain text, repeated slots, forged references and revoked access.
+  Keep lookups bounded and skip them for plain messages. Use the trial
+  to choose the public API.
 - [x] **Outbound and inbound mail.** [Stockroom trial](../examples/store/inventory/mail_test.go)
   sends MIME to a local HTTP provider, unsubscribes after a 503 and
   suppresses the retry. Concurrent duplicate inbound deliveries commit

@@ -429,7 +429,7 @@ The Rails autocomplete controller and mentionee suites plus three composer scena
 
 [Directory tests](directory_test.go) exercise HTML and JSON suggestions, signing, avatar retrieval, filtering and membership revocation. The candidate query includes active users and checks both memberships in the same statement when scoped to a room. Unfiltered pages use SQL limit and offset. For filtered pages, Go folds Unicode names while streaming IDs and names in database order. A sparse match can scan the entire eligible directory. Unlike the upstream SQL LIKE filter, percent and underscore are ordinary search characters.
 
-The `sgid` field carries a Grail signature over a purpose-prefixed user ID. Rails GlobalID wire compatibility, inline mention persistence and the editor are still open. See [D13](../../DECISIONS.md#d13-does-grail-need-a-public-rich-text-attachment-resolver).
+The `sgid` field carries a Grail signature over a purpose-prefixed user ID. The [separate lookup trial](web/inline_test.go) exercises Rails-compatible signed GlobalIDs for users and emoji. [D13](../../DECISIONS.md#d13-preserve-rich-text-references-and-let-applications-resolve-them) leaves membership and recipient selection to Campfire. Persisting and editing inline mentions remains open.
 
 ## Campfire product backlog
 
