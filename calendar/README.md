@@ -15,7 +15,7 @@ if err != nil {
 // end is the next local midnight, 25 elapsed hours after start.
 ```
 
-Years and months clamp to the last valid day of the destination month. Weeks and days retain local clock fields. A time in a gap advances by the actual length of the gap. In a repeated hour the original time zone period wins when possible, followed by daylight time and then the later occurrence.
+Years and months clamp to the last valid day of the destination month. Weeks and days retain local clock fields. A time in a gap advances by the actual length of the gap. In a repeated hour the original time zone period wins when possible, followed by daylight time and then the later occurrence. For example, subtracting two months from January 1, 2049 at 01:30 in Toronto lands at the second 01:30 on November 1, 2048. Both instants belong to the same winter even when Go reports a zone boundary on January 1 UTC. [A 400-year simulation](duration_test.go) checks that another winter with the same UTC offset gets no such preference.
 
 ## Combining units
 
@@ -63,4 +63,4 @@ Use `period.ISO8601()` to format a duration or `period.ISO8601Precision(3)` for 
 
 A duration marshals as an ordered JSON array. PostgreSQL JSONB preserves array order. Each element has a unit and a signed numeric amount. The decoder accepts exponent notation when the value is exact in billionths of a unit. `Elapsed` requires whole nanoseconds. For example, `1e-5` hours is 36 milliseconds, while `1e-5` nanoseconds is rejected. Whole-unit jobs retain their existing encoding. Upgrade workers before submitting fractional amounts to queues with older consumers. The decoder rejects duplicate or unknown units, absent amounts and out-of-range components. Arithmetic and encoding report overflow. Date arithmetic targets years 0000 through 9999. Each clock component must fit in a Go duration.
 
-Pair a duration with [job.ZonedTime](../job/README.md#dates-named-zones-and-ranges) to preserve the named location. [Stockroom](../examples/store/report_test.go) sends five windows through PostgreSQL COPY and counts the products created inside each window. The [live comparison](rails_test.go) checks the same time operations after Active Job and Grail each serialize and deserialize their own arguments. Set `GRAIL_RAILS_ROOT` to a Rails checkout with Ruby and the globalid gem available to run it.
+Pair a duration with [job.ZonedTime](../job/README.md#dates-named-zones-and-ranges) to preserve the named location. [Stockroom](../examples/store/report_test.go) sends six windows through PostgreSQL COPY and counts the products created inside each window. The [live comparison](rails_test.go) checks the same time operations after Active Job and Grail each serialize and deserialize their own arguments. Set `GRAIL_RAILS_ROOT` to a Rails checkout with Ruby and the globalid gem available to run it.

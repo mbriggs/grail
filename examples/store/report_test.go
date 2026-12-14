@@ -135,3 +135,41 @@ func checkInventoryReviews(t *testing.T, spec string, runs []string) {
 		t.Fatal(totals)
 	}
 }
+
+// A January retrospective starts at the second 01:30 in Toronto.
+// Products from the first occurrence must stay outside the window.
+func TestRetrospectiveReport(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), storeDB(t)
+	zone, err := time.LoadLocation("America/Toronto")
+	check(t, err)
+	type window struct {
+		End      job.ZonedTime
+		Lookback calendar.Duration
+	}
+	const reports job.Queue[window] = "stockroom.retrospective"
+	end := time.Date(2049, 1, 1, 1, 30, 0, 0, zone)
+	first := time.Date(2048, 11, 1, 5, 30, 0, 0, time.UTC)
+	p := inv.Products
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		for _, stamp := range []time.Time{first, first.Add(time.Hour), end} {
+			if _, err := p.Create(ctx, tx, p.Name.Set("Tea"), p.CreatedAt.Set(stamp)); err != nil {
+				return err
+			}
+		}
+		return reports.Enqueue(ctx, tx, window{job.ZonedTime{Time: end}, calendar.Months(2)})
+	}))
+	var count int64
+	worked, err := reports.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, _ int64, w window) error {
+		start, err := w.Lookback.Ago(w.End.Time)
+		if err != nil {
+			return err
+		}
+		count, err = p.Where(p.CreatedAt.Gte(start), p.CreatedAt.Lt(w.End.Time)).Count(ctx, tx)
+		return err
+	})
+	check(t, err)
+	if !worked || count != 1 {
+		t.Fatalf("processed=%t, counted %d products, want 1", worked, count)
+	}
+}

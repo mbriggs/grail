@@ -26,7 +26,7 @@ func resolve(target, origin time.Time) time.Time {
 	// In a repeated hour prefer the original period, then daylight time,
 	// then the later occurrence. Only adjacent periods can overlap here.
 	start, end := guess.ZoneBounds()
-	if inPeriod(origin, start, end) {
+	if (start.IsZero() || !origin.Before(start)) && (end.IsZero() || origin.Before(end)) {
 		return guess
 	}
 	for _, adjacent := range []time.Time{start.Add(-1), end} {
@@ -38,14 +38,39 @@ func resolve(target, origin time.Time) time.Time {
 		if other.Equal(guess) || !wall(other).Equal(target) {
 			continue
 		}
-		a, b := other.ZoneBounds()
-		if inPeriod(origin, a, b) || (other.IsDST() && !guess.IsDST()) || (other.IsDST() == guess.IsDST() && other.After(guess)) {
+		if samePeriod(origin, guess) {
+			return guess
+		}
+		if samePeriod(origin, other) || (other.IsDST() && !guess.IsDST()) || (other.IsDST() == guess.IsDST() && other.After(guess)) {
 			return other
 		}
 	}
 	return guess
 }
 
-func inPeriod(t, start, end time.Time) bool {
-	return (start.IsZero() || !t.Before(start)) && (end.IsZero() || t.Before(end))
+// ZoneBounds splits extrapolated DST rules at UTC New Year. The final
+// interval can end at day 365 even in leap years. Join only adjacent
+// pieces of the same season, never two winters with the same offset.
+func samePeriod(a, b time.Time) bool {
+	if a.After(b) {
+		a, b = b, a
+	}
+	start, _ := a.ZoneBounds()
+	next, _ := b.ZoneBounds()
+	if start.Equal(next) {
+		return true
+	}
+	jan := time.Date(a.UTC().Year()+1, 1, 1, 0, 0, 0, 0, time.UTC)
+	if !next.Equal(jan) {
+		return false
+	}
+	// Compare starts on either side of midnight. A leap year's reported
+	// end can already be in the past on December 31.
+	last, _ := jan.Add(-1).In(a.Location()).ZoneBounds()
+	if !last.Equal(start) {
+		return false
+	}
+	nameA, offsetA := a.Zone()
+	nameB, offsetB := b.Zone()
+	return nameA == nameB && offsetA == offsetB && a.IsDST() == b.IsDST()
 }

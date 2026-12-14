@@ -251,16 +251,10 @@ func FuzzDurationNumber(f *testing.F) {
 // assumptions are needed to exercise the year boundary after resolution.
 func TestDurationFinalGap(t *testing.T) {
 	transition := time.Date(9999, 12, 31, 23, 0, 0, 0, time.UTC)
-	header := func(changes, zones, chars byte) []byte {
-		h := make([]byte, 44)
-		copy(h, "TZif2")
-		h[35], h[39], h[43] = changes, zones, chars
-		return h
-	}
 	// The 32-bit section has only UTC. The 64-bit section adds UTC+1.
-	data := append(header(0, 1, 4), make([]byte, 6)...)
+	data := append(zoneHeader(0, 1, 4), make([]byte, 6)...)
 	data = append(data, "UTC\x00"...)
-	data = append(data, header(1, 2, 8)...)
+	data = append(data, zoneHeader(1, 2, 8)...)
 	data = binary.BigEndian.AppendUint64(data, uint64(transition.Unix()))
 	data = append(data, 1)
 	data = append(data, make([]byte, 6)...)
@@ -282,6 +276,57 @@ func TestDurationFinalGap(t *testing.T) {
 		}
 		if got, err := fn(start.Add(-1)); err != nil || !got.Equal(transition.Add(-1)) {
 			t.Error(got, err)
+		}
+	}
+}
+
+func zoneHeader(changes, zones, chars byte) []byte {
+	h := make([]byte, 44)
+	copy(h, "TZif2")
+	h[35], h[39], h[43] = changes, zones, chars
+	return h
+}
+
+// Simulate one Gregorian cycle with a fixed rule, independent of host
+// tzdata. At 02:00 on November's first Sunday the clock returns to 01:00.
+func TestRepeatedHourAcrossYears(t *testing.T) {
+	var data []byte
+	for range 2 {
+		data = append(data, zoneHeader(0, 1, 4)...)
+		data = append(data, make([]byte, 6)...)
+		data = append(data, "UTC\x00"...)
+	}
+	data = append(data, "\nEST5EDT,M3.2.0,M11.1.0\n"...)
+	loc, err := time.LoadLocationFromTZData("Fold", data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for year := 2040; year < 2440; year++ {
+		nov := time.Date(year, 11, 1, 0, 0, 0, 0, time.UTC)
+		day := 1 + (7-int(nov.Weekday()))%7
+		for _, minute := range []int{0, 30, 59} {
+			first := time.Date(year, 11, day, 5, minute, 0, 123, time.UTC)
+			second := first.Add(time.Hour)
+			if first.In(loc).Hour() != 1 || second.In(loc).Hour() != 1 {
+				t.Fatal("missing overlap", year)
+			}
+			for _, tc := range []struct {
+				month time.Month
+				want  time.Time
+			}{
+				// February belongs to a different winter. Matching the offset
+				// alone would select the second occurrence here.
+				{2, first}, {10, first}, {12, second}, {13, second}, {14, second},
+			} {
+				from := time.Date(year, tc.month, day, 1, minute, 0, 123, loc)
+				delta := int(time.November - tc.month)
+				for _, apply := range []func(time.Time) (time.Time, error){Months(delta).Since, Months(delta).Shift, Months(-delta).Ago, Months(-delta).ShiftBack} {
+					got, err := apply(from)
+					if err != nil || !got.Equal(tc.want) || got.Location() != loc {
+						t.Fatalf("%v + %d months = %v (%v), want %v", from, delta, got, err, tc.want)
+					}
+				}
+			}
 		}
 	}
 }

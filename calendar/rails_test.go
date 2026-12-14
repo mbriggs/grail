@@ -52,9 +52,13 @@ func TestRailsDurations(t *testing.T) {
 		{"Australia/Lord_Howe", "2025-10-04T02:15:00+10:30"},
 		{"Pacific/Apia", "2011-12-29T10:00:00-10:00"},
 		{"Europe/Berlin", "2025-10-27T02:30:00+01:00"},
+		{"America/Toronto", "2049-01-01T01:30:00-05:00"},
+		{"America/Toronto", "2048-12-31T01:30:00-05:00"},
+		{"America/Toronto", "2051-01-06T01:30:00-05:00"},
+		{"Australia/Sydney", "2040-12-07T02:30:00+11:00"},
 	} {
 		for _, d := range []Duration{
-			{}, Years(1), Years(-1).Add(Months(1)), Months(1), Months(-1), Months(1).Add(Days(1)), Days(1).Add(Months(1)), Months(1).Add(Days(1)).Add(Months(1)), Weeks(1), Days(1), Days(-1), Days(1).Add(Hours(2)), Hours(2).Add(Days(1)), Days(1).Add(Hours(-24)), Hours(24), Minutes(-90), Elapsed(2 * time.Second), Weeks(1).Add(Days(-6)).Add(Minutes(37)),
+			{}, Months(2), Months(4), Days(60), Years(1), Years(-1).Add(Months(1)), Months(1), Months(-1), Months(1).Add(Days(1)), Days(1).Add(Months(1)), Months(1).Add(Days(1)).Add(Months(1)), Weeks(1), Days(1), Days(-1), Days(1).Add(Hours(2)), Hours(2).Add(Days(1)), Days(1).Add(Hours(-24)), Hours(24), Minutes(-90), Elapsed(2 * time.Second), Weeks(1).Add(Days(-6)).Add(Minutes(37)),
 		} {
 			cases = append(cases, example{start[0], start[1], d})
 		}
