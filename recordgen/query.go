@@ -88,11 +88,6 @@ var sums = map[string][2]string{
 	"float4": {"float32", "float64"}, "float8": {"float64", "float64"},
 }
 
-var subtypes = map[string]string{
-	"int4range": "int4", "int8range": "int8", "daterange": "date",
-	"tsrange": "timestamp", "tstzrange": "timestamptz", "numrange": "numeric",
-}
-
 func reserved(field string) bool {
 	switch field {
 	case "WithSnapshot", "Key", "Diff", "New", "Save", "Create", "Find", "Update", "Destroy",
@@ -134,6 +129,7 @@ func (g *generator) queries(t schema.Table, model string, overloads map[string]i
 		column := fmt.Sprintf("arel.Column[%s,%s]", model, typ)
 		literal := fmt.Sprintf("%q", c.Name)
 		native := g.backend.column(c)
+		subtype := rangeTypes[rangeName(c.Type)].subtype
 		switch {
 		case c.Array:
 			column = fmt.Sprintf("arel.Array[%s,%s]", model, scalar(c))
@@ -145,8 +141,7 @@ func (g *generator) queries(t schema.Table, model string, overloads map[string]i
 			params := strings.Join([]string{model, typ, native.sum, native.average}, ", ")
 			column = "arel.Number[" + params + "]"
 			literal = fmt.Sprintf("arel.NumericColumn[%s](%q)", params, c.Name)
-		case c.TypeSchema == "pg_catalog" && subtypes[c.Type] != "":
-			subtype := subtypes[c.Type]
+		case c.TypeSchema == "pg_catalog" && subtype != "":
 			bound := goTypes[subtype]
 			if pkg, _, ok := strings.Cut(bound, "."); ok {
 				g.imports[importPaths[pkg]] = true

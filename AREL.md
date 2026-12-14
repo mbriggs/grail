@@ -444,6 +444,29 @@ This example assumes explicit IDs are allowed and omitted columns have defaults 
 - Go checks row scopes and value types on typed operations. PostgreSQL checks aliases, function signatures, operator support, grouping rules and compatible projection shapes. The caller specifies custom expression results and scan structs. Generating stored function wrappers remains optional.
 - Regenerate PostgreSQL models with XML fields to get a plain `arel.Column[T, string]`. Use `Set`, `Null`, `IsNull` and projections as usual. PostgreSQL XML lacks native text matching, equality and ordering. Direct text helpers such as `ILike` are unavailable. Base column methods such as `Eq` and `Asc` still compile but require a suitable operator in the database. Cast explicitly to text in SQL for a lexical comparison.
 
+### Range and multirange queries
+
+Regenerate PostgreSQL models to get typed range predicates on built-in
+multiranges. For an opening with several available windows stored in a
+`tstzmultirange`, use `Contains` to check a single instant.
+
+```go
+o := Openings
+open, err := o.Where(o.Available.Contains(at)).Exists(ctx, db)
+```
+
+`Lower` and `Upper` give the outer bounds. They can be NULL and span gaps.
+For example, a store open from 9 to 12 and 13 to 17 has outer bounds of
+9 and 17, but `Contains` returns false at 12:30. PostgreSQL considers a
+window starting at 17 adjacent to this multirange. The lunch gap itself
+is neither adjacent nor overlapping.
+
+`ContainsRange`, `ContainedBy`, `Overlaps` and `Adjacent` take the column's
+own Go type. For a multirange, pass a `pgtype.Multirange` even for a single
+window. See [generated opening queries](recordgen/testdata/association_test.go)
+and [compile-time checks](recordgen/source_test.go). Arrays of multiranges
+keep the array operators and require [type registration](README.md).
+
 ## Behavior map
 
 The reference cases come from [Rails Arel tests](https://github.com/rails/rails/tree/72fd525d9c/activerecord/test/cases/arel) and Squirrel's [select](https://github.com/Masterminds/squirrel/blob/master/select_test.go), [expression](https://github.com/Masterminds/squirrel/blob/master/expr_test.go), [insert](https://github.com/Masterminds/squirrel/blob/master/insert_test.go), [update](https://github.com/Masterminds/squirrel/blob/master/update_test.go) and [delete](https://github.com/Masterminds/squirrel/blob/master/delete_test.go) tests. These are local behavioral checks. The upstream suites run in their respective projects.

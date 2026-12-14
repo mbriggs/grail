@@ -340,6 +340,9 @@ func TestQueryTypeErrors(t *testing.T) {
 		{Schema: "public", Name: "posts", Columns: []schema.Column{{Name: "author_id", TypeSchema: "pg_catalog", Type: "int8"}, {Name: "published", TypeSchema: "pg_catalog", Type: "bool"}, {Name: "payload", TypeSchema: "pg_catalog", Type: "xml"}}},
 		{Schema: "public", Name: "users", Columns: []schema.Column{{Name: "id", TypeSchema: "pg_catalog", Type: "int8"}}},
 	}
+	tables[0].Columns = append(tables[0].Columns,
+		schema.Column{Name: "period", TypeSchema: "pg_catalog", Type: "int4range"},
+		schema.Column{Name: "periods", TypeSchema: "pg_catalog", Type: "int4multirange"})
 	tables[0].ForeignKeys = []schema.ForeignKey{{Name: "author_fk", Columns: []string{"author_id"}, ReferencedSchema: "public", ReferencedTable: "users", ReferencedColumns: []string{"id"}}}
 	data, err := recordgen.Source("models", tables)
 	if err != nil {
@@ -361,6 +364,10 @@ var _ = Posts.AuthorID.SetPtr(new(bool))
 var _ = Posts.Where(Posts.AuthorID.Eq("wrong"))
 var _ = Posts.Where(Users.ID.Eq(1))
 var _ = Posts.Where(Posts.Published.Gt(true))
+var _ = Posts.Periods.Contains(int64(1))
+var _ = Posts.Periods.Overlaps(Post{}.Period)
+var _ = Posts.Period.ContainsRange(Post{}.Periods)
+var _ = Posts.Periods.Upper().Eq(false)
 var _ = Posts.Payload.Lower()
 var _ = Posts.Payload.ILike("%foo%")
 var _ = Posts.Payload.Lt("<foo/>")

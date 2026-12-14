@@ -818,3 +818,43 @@ func TestDecimalSave(t *testing.T) {
 		t.Fatal(saved.Band, saved.Bands, saved.Tiers, saved.Plans)
 	}
 }
+
+func TestRangeQueries(t *testing.T) {
+	ctx := t.Context()
+	conn, err := pgx.Connect(ctx, os.Getenv("GRAIL_TEST_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	q := Openings
+	start := time.Date(2024, 2, 29, 23, 0, 0, 0, time.UTC)
+	east := time.FixedZone("east", 2*3600)
+	local := start.Add(-2 * time.Hour).In(east)
+	instant := start.In(east)
+	match := func(id int32, scope record.Relation[Opening]) {
+		t.Helper()
+		row, err := scope.Sole(ctx, conn)
+		if err != nil || row.ID != id {
+			t.Fatal(row, err)
+		}
+	}
+	match(1, q.Where(q.Day.Contains(local), q.Day.Lower().Eq(local),
+		q.Hours.Contains(local), q.Hours.Lower().Eq(local),
+		q.Available.Contains(instant), q.Available.Lower().Eq(instant),
+		q.Available.Upper().Eq(start.Add(3*time.Hour))))
+	match(2, q.Where(q.Available.Lower().IsNull(), q.Available.Upper().IsNull()))
+
+	window := func(hour int) pgtype.Multirange[pgtype.Range[pgtype.Timestamptz]] {
+		from := start.Add(time.Duration(hour) * time.Hour)
+		return pgtype.Multirange[pgtype.Range[pgtype.Timestamptz]]{{
+			Lower: pgtype.Timestamptz{Time: from, Valid: true}, LowerType: pgtype.Inclusive,
+			Upper: pgtype.Timestamptz{Time: from.Add(time.Hour), Valid: true}, UpperType: pgtype.Exclusive, Valid: true,
+		}}
+	}
+	first, gap, last := window(0), window(1), window(2)
+	match(1, q.Where(q.Available.ContainsRange(first), q.Available.Overlaps(last),
+		q.Available.ContainedBy(append(first, last...)), q.Available.Adjacent(window(3))))
+	if ok, err := q.Where(q.Available.Contains(start.Add(time.Hour)).Or(q.Available.Overlaps(gap)).Or(q.Available.Adjacent(gap))).Exists(ctx, conn); err != nil || ok {
+		t.Fatal("gap matched", ok, err)
+	}
+}

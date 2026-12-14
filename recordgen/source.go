@@ -49,8 +49,15 @@ func GoName(s string) string {
 	return result.String()
 }
 
-var ranges = map[string]string{
-	"daterange": "Date", "int4range": "Int4", "int8range": "Int8", "numrange": "Numeric", "tsrange": "Timestamp", "tstzrange": "Timestamptz",
+// pgx decodes bounds into nullable wrappers. Predicates bind the native
+// scalar subtype so PostgreSQL can distinguish @> element from @> range.
+var rangeTypes = map[string]struct{ wrapper, subtype string }{
+	"daterange": {"Date", "date"}, "int4range": {"Int4", "int4"}, "int8range": {"Int8", "int8"},
+	"numrange": {"Numeric", "numeric"}, "tsrange": {"Timestamp", "timestamp"}, "tstzrange": {"Timestamptz", "timestamptz"},
+}
+
+func rangeName(typ string) string {
+	return strings.Replace(typ, "multirange", "range", 1)
 }
 
 func scalar(c schema.Column) string {
@@ -63,8 +70,8 @@ func scalar(c schema.Column) string {
 	if field := goTypes[c.Type]; field != "" {
 		return field
 	}
-	name := strings.Replace(c.Type, "multirange", "range", 1)
-	if bound := ranges[name]; bound != "" {
+	name := rangeName(c.Type)
+	if bound := rangeTypes[name].wrapper; bound != "" {
 		field := "pgtype.Range[pgtype." + bound + "]"
 		if name != c.Type {
 			return "pgtype.Multirange[" + field + "]"

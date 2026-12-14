@@ -25,6 +25,11 @@ func TestAssociations(t *testing.T) {
 	const ns = "assoc"
 	_, err = conn.Exec(ctx, "CREATE SCHEMA "+ns+"; SET search_path="+ns+`;
  CREATE TABLE people(id bigint PRIMARY KEY, manager_id bigint REFERENCES people);
+ CREATE TABLE openings(id int PRIMARY KEY, day daterange NOT NULL, hours tsrange NOT NULL,
+   available tstzmultirange NOT NULL);
+ INSERT INTO openings VALUES(1, '[2024-02-29,2024-03-01)', '[2024-02-29 23:00,2024-03-01 02:00)',
+   '{[2024-02-29 23:00Z,2024-03-01 00:00Z),[2024-03-01 01:00Z,2024-03-01 02:00Z)}'),
+   (2,'empty','empty','{}');
  CREATE TABLE appointments(day date, starts timestamp, booked timestamptz, slots timestamp[],
    updated_at timestamptz, lock_version bigint NOT NULL DEFAULT 0,
    PRIMARY KEY(day, starts, booked, slots));
