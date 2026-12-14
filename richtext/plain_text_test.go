@@ -40,7 +40,7 @@ func TestPlainText(t *testing.T) {
 
 // Compare the same fragment conversion that Campfire's Message#plain_text_body
 // uses for text without attachments. Grail gives table cells, pre and hr
-// extra separators and deliberately drops subtrees outside the allowlist.
+// extra separators. Structural wrappers contribute their children only.
 func TestRailsPlainText(t *testing.T) {
 	root := os.Getenv("GRAIL_RAILS_ROOT")
 	if root == "" {
@@ -51,6 +51,9 @@ func TestRailsPlainText(t *testing.T) {
 		for _, body := range []string{"", " ", "&nbsp;", "&nbsp;Hi&nbsp;", " 一<b>two</b> ", "a\n\n", "a<br><br>", "a&#13;&#10;<em>b<br></em>"} {
 			inputs = append(inputs, fmt.Sprintf("before<br><%s>%s</%s>after", tag, body, tag))
 		}
+	}
+	for _, tag := range strings.Fields("article aside footer header main nav section") {
+		inputs = append(inputs, fmt.Sprintf("before<%s><p>one <strong>two</strong></p>three</%s>after", tag, tag))
 	}
 	for levels := 1; levels <= 4; levels++ {
 		for mask := range 1 << levels {

@@ -38,6 +38,25 @@ func TestLinksAndFormatting(t *testing.T) {
 	}
 }
 
+func TestStructuralWrappers(t *testing.T) {
+	for _, tc := range []struct{ input, html, text string }{
+		{`<article onclick="ignore()"><section><p>Fish &amp; <b>chips</b></p></section><script>ignore()</script></article>`, "<p>Fish &amp; <b>chips</b></p>", "Fish & chips"},
+		{`<section><template>hidden</template><svg><title>hidden</title></svg><iframe>hidden</iframe>ok</section>`, "ok", "ok"},
+		{`<ol><section><li>one</li><li>two</li></section><li>three</li></ol>`, "<ol><li>one</li><li>two</li><li>three</li></ol>", "1. one\n2. two\n3. three"},
+	} {
+		doc, err := Parse(tc.input)
+		if err != nil || string(doc.HTML) != tc.html || doc.Text != tc.text {
+			t.Errorf("%s: %+v, %v", tc.input, doc, err)
+		}
+		if edited, err := Parse(string(doc.HTML)); err != nil || edited != doc {
+			t.Errorf("changed on edit: %+v, %v", edited, err)
+		}
+	}
+	if _, err := Parse(strings.Repeat("<section>", 101) + "deep"); err == nil {
+		t.Error("wrappers bypassed nesting limit")
+	}
+}
+
 func TestListsAndTables(t *testing.T) {
 	doc, err := Parse(`<ol><li>one</li><li>two</li></ol><table><tr><td>left</td><td>right</td></tr></table>`)
 	if err != nil || !strings.Contains(doc.Text, "1. one\n2. two") || !strings.Contains(doc.Text, "left\tright") || !strings.Contains(string(doc.HTML), "<table>") {

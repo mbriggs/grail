@@ -29,8 +29,9 @@ func Parse(source string) (Content, error) {
 	size := min(len(source), 4096)
 	w := writer{text: make([]byte, 0, size)}
 	w.markup.Grow(size)
+	root := position{sibling: 1}
 	for _, node := range nodes {
-		if err := w.write(node, position{}); err != nil {
+		if err := w.write(node, &root); err != nil {
 			return Content{}, err
 		}
 	}
@@ -59,8 +60,19 @@ func (p position) bullet(dst []byte) []byte {
 	return append(dst, "• "...)
 }
 
-func (w *writer) write(n *html.Node, p position) error {
-	if p.depth > 100 {
+func (w *writer) children(n *html.Node, p *position) error {
+	p.depth++
+	for child := n.FirstChild; child != nil; child = child.NextSibling {
+		if err := w.write(child, p); err != nil {
+			return err
+		}
+	}
+	p.depth--
+	return nil
+}
+
+func (w *writer) write(n *html.Node, parent *position) error {
+	if parent.depth > 100 {
 		return errors.New("rich text nesting too deep")
 	}
 	if n.Type == html.TextNode {
@@ -71,8 +83,13 @@ func (w *writer) write(n *html.Node, p position) error {
 	if n.Type != html.ElementNode || n.Namespace != "" {
 		return nil
 	}
+	p := *parent
 	var end string
 	switch n.Data {
+	case "article", "aside", "footer", "header", "main", "nav", "section":
+		// Count children in the output list so editing the saved HTML
+		// preserves numbering after these wrappers disappear.
+		return w.children(n, parent)
 	case "a", "b", "strong", "i", "em", "s", "strike", "del", "u", "mark", "span", "code", "kbd", "sub", "sup", "blockquote", "cite":
 	case "div", "pre", "tr":
 		end = "\n"
@@ -95,24 +112,19 @@ func (w *writer) write(n *html.Node, p position) error {
 		w.text = p.bullet(w.text)
 		end = "\n"
 	case "br", "hr":
+		parent.sibling++
 		w.markup.WriteString("<" + n.Data + ">")
 		w.text = append(w.text, '\n')
 		return nil
 	default:
 		return nil
 	}
+	parent.sibling++
 	w.startTag(n)
 	start := len(w.text)
-	p.depth++
 	p.sibling = 1
-	for child := n.FirstChild; child != nil; child = child.NextSibling {
-		before := w.markup.Len()
-		if err := w.write(child, p); err != nil {
-			return err
-		}
-		if child.Type == html.ElementNode && w.markup.Len() > before {
-			p.sibling++
-		}
+	if err := w.children(n, &p); err != nil {
+		return err
 	}
 	w.markup.WriteString("</" + n.Data + ">")
 	if n.Data == "blockquote" {

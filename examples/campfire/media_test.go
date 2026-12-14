@@ -25,7 +25,7 @@ func TestRichMessageText(t *testing.T) {
 	const path = "/rooms/1/messages"
 	const body = "<blockquote><p>Plan <b>ahead</b></p></blockquote><ol><li>Review<ul><li>Ship</li></ul></li></ol>"
 	const plain = "“Plan ahead”\n\n1. Review\n  • Ship"
-	form := url.Values{"message[format]": {"html"}, "message[body]": {body}}
+	form := url.Values{"message[format]": {"html"}, "message[body]": {"<section>" + body + "</section>"}}
 	expect(t, b.request(path, form, nil), 302, "/rooms/1")
 	msg, err := chat.Messages.Find(ctx, db, 1)
 	check(t, err)
