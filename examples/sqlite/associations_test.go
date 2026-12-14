@@ -364,3 +364,67 @@ func TestSQLiteRepeatedPreloadPath(t *testing.T) {
 		t.Fatal("partial direct query", err)
 	}
 }
+
+func TestSharedPreloadBranches(t *testing.T) {
+	t.Parallel()
+	ctx, db := catalog(t)
+	c, p, w := inv.Categories, inv.Products, inv.Warehouses
+	products := c.Products.Order(p.ID.Asc())
+	left := products.Preload(p.Placements)
+	right := products.Preload(p.WarehousesThroughPlacements)
+	base := c.Where(c.ID.Eq(2)).Preload(left)
+	rows, err := base.Preload(right, products).All(ctx, db)
+	if err != nil || len(rows) != 1 || len(rows[0].Products) != 2 {
+		t.Fatal(rows, err)
+	}
+	if len(db.binds) != 4 {
+		t.Errorf("category, products, placements, warehouses: %v", db.binds)
+	}
+	for i, product := range rows[0].Products {
+		if len(product.Placements) != 2-i || len(product.WarehousesThroughPlacements) != 2-i || product.Category != &rows[0] {
+			t.Fatal("lost product branch", i)
+		}
+	}
+	original, err := base.First(ctx, db)
+	if err != nil || original.Products[0].WarehousesThroughPlacements != nil {
+		t.Fatal("changed original preload", err)
+	}
+	db.binds = nil
+	items := []inv.Product{{ID: 1}}
+	path := p.WarehousesThroughPlacements
+	if err := orm.Preload(ctx, db, items, path.Preload(w.Placements), path); err != nil {
+		t.Fatal(err)
+	}
+	if len(db.binds) != 2 || len(items[0].WarehousesThroughPlacements) != 2 || items[0].WarehousesThroughPlacements[0].Placements == nil {
+		t.Fatal("lost through branch", db.binds)
+	}
+}
+
+func TestPreloadScopeOrder(t *testing.T) {
+	t.Parallel()
+	ctx, db := catalog(t)
+	c, p, w := inv.Categories, inv.Products, inv.Warehouses
+	all := c.Products.Order(p.ID.Asc())
+	for _, other := range []orm.Preloader[inv.Category]{
+		all.Where(p.ID.Eq(1)), all.None(), c.Products.Order(p.ID.Desc()),
+	} {
+		owners := []inv.Category{{ID: 2}}
+		if err := orm.Preload(ctx, db, owners, all, other, all.Preload(p.Placements)); err != nil {
+			t.Fatal(err)
+		}
+		items := owners[0].Products
+		if len(items) != 2 || items[0].ID != 1 || len(items[0].Placements) != 2 {
+			t.Fatal("lost last scope", items)
+		}
+	}
+	path := p.WarehousesThroughPlacements
+	one := path.WhereThrough(inv.Placements.Aisle.Eq("4"))
+	items := []inv.Product{{ID: 1}}
+	if err := orm.Preload(ctx, db, items, path, one.Preload(w.Placements)); err != nil {
+		t.Fatal(err)
+	}
+	found := items[0].WarehousesThroughPlacements
+	if len(found) != 1 || found[0].Code != "A" || len(found[0].Placements) != 2 {
+		t.Fatal("lost middle filter", found)
+	}
+}

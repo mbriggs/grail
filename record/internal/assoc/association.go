@@ -15,6 +15,47 @@ import (
 // Preloader ties each association to the row type it can populate.
 type Preloader[T, D any] interface {
 	load(context.Context, D, []*T) error
+	path() (string, *scopeID)
+	merge(Preloader[T, D], *scopeID) Preloader[T, D]
+}
+
+// Compare scope identity, never SQL text or function pointers. Preload
+// preserves the identity. Changing any part of the edge creates a new one.
+// A nonzero size ensures distinct allocations have distinct addresses.
+type scopeID struct{ _ byte }
+
+// A different scope on the same field is a barrier. Only merge into the
+// latest use of each field, retaining the caller's overwrite order.
+func branches[T, D any](paths []Preloader[T, D]) []Preloader[T, D] {
+	if len(paths) < 2 {
+		return paths
+	}
+	last := make(map[string]int)
+	var out []Preloader[T, D]
+	for i, next := range paths {
+		current := out
+		if current == nil {
+			current = paths[:i]
+		}
+		name, scope := next.path()
+		if j, ok := last[name]; ok {
+			if merged := current[j].merge(next, scope); merged != nil {
+				if out == nil {
+					out = slices.Clone(paths)[:i]
+				}
+				out[j] = merged
+				continue
+			}
+		}
+		last[name] = len(current)
+		if out != nil {
+			out = append(out, next)
+		}
+	}
+	if out == nil {
+		return paths
+	}
+	return out
 }
 
 // Preload fills associations on existing records in place, in argument order.
@@ -23,7 +64,7 @@ func Preload[T, D any](ctx context.Context, db D, rows []T, associations ...Prel
 		return nil
 	}
 	owners := pointers(rows)
-	for _, a := range associations {
+	for _, a := range branches(associations) {
 		if err := a.load(ctx, db, owners); err != nil {
 			return err
 		}
@@ -77,6 +118,7 @@ type Target[R, D, Q any] struct {
 // read complete keys and assign either a pointer or a collection.
 type Association[T, R, D, Q any] struct {
 	name       string
+	scope      *scopeID
 	target     Target[R, D, Q]
 	columns    []string
 	source     string
@@ -91,12 +133,23 @@ type Association[T, R, D, Q any] struct {
 }
 
 func NewAssociation[T, R, D, Q any](name string, target Target[R, D, Q], columns []string, key func(*T) []arel.Argument, assign func(*T, []R)) Association[T, R, D, Q] {
-	return Association[T, R, D, Q]{name: name, target: target, columns: slices.Clone(columns), key: key, assign: assign}
+	return Association[T, R, D, Q]{name: name, scope: new(scopeID), target: target, columns: slices.Clone(columns), key: key, assign: assign}
+}
+
+func (a Association[T, R, D, Q]) path() (string, *scopeID)    { return a.name, a.scope }
+func (a Association[T, R, D, Q]) children() []Preloader[R, D] { return a.target.Loading.loaders }
+func (a Association[T, R, D, Q]) merge(next Preloader[T, D], scope *scopeID) Preloader[T, D] {
+	branch, ok := next.(interface{ children() []Preloader[R, D] })
+	if !ok || scope == nil || scope != a.scope {
+		return nil
+	}
+	return a.Preload(branch.children()...)
 }
 
 // WithInverse identifies the singular back-reference of a direct foreign key.
 // Generated associations pair the two sides after resolving field names.
 func (a Association[T, R, D, Q]) WithInverse(name string, attach func(*R, *T)) Association[T, R, D, Q] {
+	a.scope = new(scopeID)
 	a.inverse = name
 	a.attach = attach
 	return a
@@ -104,12 +157,14 @@ func (a Association[T, R, D, Q]) WithInverse(name string, attach func(*R, *T)) A
 
 // None clears this edge when preloading, without reusing an inverse or querying.
 func (a Association[T, R, D, Q]) None() Association[T, R, D, Q] {
+	a.scope = new(scopeID)
 	a.scoped = true
 	a.target.Query = a.target.Query.None()
 	return a
 }
 
 func (a Association[T, R, D, Q]) Where(p ...arel.Predicate[R]) Association[T, R, D, Q] {
+	a.scope = new(scopeID)
 	a.scoped = true
 	a.target.Query = a.target.Query.Where(p...)
 	return a
@@ -128,6 +183,7 @@ func (a Association[T, R, D, Q]) InOrderOf(order arel.ValueOrder[R]) Association
 }
 
 func (a Association[T, R, D, Q]) Order(o ...arel.Order[R]) Association[T, R, D, Q] {
+	a.scope = new(scopeID)
 	a.target.Query = a.target.Query.Order(o...)
 	return a
 }
@@ -138,12 +194,14 @@ func (a Association[T, R, D, Q]) Preload(nested ...Preloader[R, D]) Association[
 
 // WithParentKeys records the referenced columns of a reverse association.
 func (a Association[T, R, D, Q]) WithParentKeys(keys []string) Association[T, R, D, Q] {
+	a.scope = new(scopeID)
 	a.parentKeys = slices.Clone(keys)
 	return a
 }
 
 // WithForeignKeys records the owner's referencing columns on a belongs-to edge.
 func (a Association[T, R, D, Q]) WithForeignKeys(keys []string) Association[T, R, D, Q] {
+	a.scope = new(scopeID)
 	a.childKeys = slices.Clone(keys)
 	return a
 }
@@ -178,6 +236,7 @@ func (a Association[T, R, D, Q]) WithParent(table string, keys []string) Associa
 	if len(keys) != len(a.columns) || table == "" {
 		panic("invalid parent key")
 	}
+	a.scope = new(scopeID)
 	a.parent, a.parentKeys = table, slices.Clone(keys)
 	return a
 }
@@ -377,7 +436,7 @@ func loadNested[T, R, D any](ctx context.Context, db D, current loaded[T], back 
 	if len(current.rows) == 0 {
 		return nil
 	}
-	for _, next := range loaders {
+	for _, next := range branches(loaders) {
 		if edge, ok := next.(interface {
 			backref(string) ([]Preloader[R, D], bool)
 		}); ok && back.name != "" {

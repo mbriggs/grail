@@ -24,17 +24,20 @@ func NewThrough[T, M, R, D, Q any](base Association[T, R, D, Q], middle arel.Sel
 	if len(owner) == 0 || len(owner) != len(base.columns) || len(local) == 0 || len(local) != len(remote) || alias == "" {
 		panic("record.NewThrough: invalid join metadata")
 	}
+	base.scope = new(scopeID)
 	base.source = alias
 	return Through[T, M, R, D, Q]{base: base, middle: middle.As(alias), owner: slices.Clone(owner), local: slices.Clone(local), remote: slices.Clone(remote)}
 }
 
 // WithSource identifies which side of the second edge holds the foreign key.
 func (p Through[T, M, R, D, Q]) WithSource(table string, reverse bool) Through[T, M, R, D, Q] {
+	p.base.scope = new(scopeID)
 	p.targetTable, p.reverse = table, reverse
 	return p
 }
 
 func (p Through[T, M, R, D, Q]) WhereThrough(predicates ...arel.Predicate[M]) Through[T, M, R, D, Q] {
+	p.base.scope = new(scopeID)
 	p.middle = p.middle.Where(predicates...)
 	return p
 }
@@ -75,12 +78,19 @@ func (p Through[T, M, R, D, Q]) OrderThrough(orders ...arel.Order[M]) Through[T,
 }
 
 func (p Through[T, M, R, D, Q]) Distinct() Through[T, M, R, D, Q] {
+	p.base.scope = new(scopeID)
 	p.base.target.Query = p.base.target.Query.Distinct()
 	return p
 }
 func (p Through[T, M, R, D, Q]) Preload(nested ...Preloader[R, D]) Through[T, M, R, D, Q] {
 	p.base = p.base.Preload(nested...)
 	return p
+}
+
+func (p Through[T, M, R, D, Q]) path() (string, *scopeID)    { return p.base.path() }
+func (p Through[T, M, R, D, Q]) children() []Preloader[R, D] { return p.base.children() }
+func (p Through[T, M, R, D, Q]) merge(next Preloader[T, D], scope *scopeID) Preloader[T, D] {
+	return p.joined().merge(next, scope)
 }
 
 func (p Through[T, M, R, D, Q]) joined() Association[T, R, D, Q] {

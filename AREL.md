@@ -300,7 +300,18 @@ The generator pairs the declared foreign key columns in order, including composi
 - Singular fields are nil when unloaded, missing or excluded by a scope. Collections start nil and become non-nil after loading, even when empty. Generated association fields are excluded from pgx scans, SQLite scan destinations and default JSON output. Records containing slices cannot serve as Go map keys. Use their primary keys instead.
 - Repeated keys share a result, including identical composite keys and slices. The database compares each distinct input tuple with the destination columns. Treat loaded associations as shared data. A missing key part skips the row. An entirely empty batch skips the query. With no scope parameters, each batch holds up to 8,192 key values for PostgreSQL or 900 for SQLite. A two-column key allows 4,096 or 450 tuples respectively. Both adapters join VALUES tuples and return their positions with the target rows. PostgreSQL casts each key component to its catalog type. SQLite uses numbered parameters and an explicit projection matching the generated scanner.
 - Preloads run sequentially through the supplied connection, pool or transaction. Nested loads start after the current rows close. Preloading an existing slice replaces requested fields in place. An error may leave earlier associations populated.
-- Separate top-level preload paths load their own records. Include nested paths on the same association in one Preload call. The loader fills singular direct inverses. It has no lazy queries, polymorphic inference or cascading model writes. Nest direct associations when you need the intermediate records too.
+- Preloads in one read share a branch when they use the same association value. Separate calls to load existing rows run independently. The loader fills singular direct inverses. It has no lazy queries, polymorphic inference or cascading model writes. Nest direct associations when you need the intermediate records too.
+
+For example, two callers can extend a shared relation independently. Both paths below load the same ordered products. Each product receives its placements and warehouses. The original `base` still requests only placements.
+
+```go
+c, p := inventory.Categories, inventory.Products
+products := c.Products.Order(p.ID.Asc())
+base := c.Preload(products.Preload(p.Placements))
+rows, err := base.Preload(products.Preload(p.WarehousesThroughPlacements)).All(ctx, db)
+```
+
+Reuse the same value for a scoped association. Calling `Where`, `Order` or `Distinct` separately creates independent scopes, even if their SQL looks identical. Different scopes targeting one field still run in order and the last replaces that field.
 
 Filters, joins and ordering expressions consume parameter slots too. Grail counts them after compilation, so reusing one parameter in two places costs one slot. With one filter value, a two-column SQLite key fits 449 times in the first statement. To keep large filters from causing a query per owner, Grail reserves at least half the normal batch budget for keys when the engine allows it. It always keeps key tuples whole. A scope that leaves no room for one tuple fails before the query runs. These calculations assume pgx’s extended protocol limit of 65,535 parameters and the default modernc SQLite limit of 32,766. A connection configured with a lower limit can still reject the query.
 

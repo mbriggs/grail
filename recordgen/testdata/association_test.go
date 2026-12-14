@@ -531,6 +531,19 @@ func TestInverse(t *testing.T) {
 		}
 	}
 	db.n, db.binds = 0, 0
+	path := People.Posts
+	if err := record.Preload(ctx, db, owners, path.Preload(Posts.Comments), People.Profile, path.Preload(Posts.Editor), path); err != nil {
+		t.Fatal(err)
+	}
+	if db.n != 4 || len(owners[0].Posts) != 2 {
+		t.Fatal("shared post path", db.n)
+	}
+	for _, post := range owners[0].Posts {
+		if post.Editor == nil || len(post.Comments) == 0 || post.Person != &owners[0] {
+			t.Fatal("missing post branch", post.ID)
+		}
+	}
+	db.n, db.binds = 0, 0
 	duplicates := make([]Post, 100)
 	for i := range duplicates {
 		duplicates[i] = authors[0]
