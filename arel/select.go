@@ -84,14 +84,11 @@ func (q Select[T]) Join(j Join[T]) Select[T] {
 	return q
 }
 
-//go:noinline
-func (q selectCore) sql() (string, []any) {
-	var c compiler
-	q.appendSQL(&c)
-	return c.String(), c.args
+// SQL returns empty SQL and nil arguments on failure. Use Build for the error.
+func (q Select[T]) SQL() (string, []any) {
+	text, args, _ := q.Build()
+	return text, args
 }
-
-func (q Select[T]) SQL() (string, []any) { return q.core.sql() }
 
 // CountSQL counts rows after pagination, discarding irrelevant ordering.
 func (q Select[T]) CountSQL() (string, []any) {
@@ -150,7 +147,7 @@ func (q selectCore) appendCardinalityRows(c *compiler) {
 }
 
 // FirstSQL applies a one-row cap without widening LIMIT 0.
-func (q Select[T]) FirstSQL() (string, []any) { return q.core.firstQuery().sql() }
+func (q Select[T]) FirstSQL() (string, []any) { return q.FirstQuery().SQL() }
 
 //go:noinline
 func (q selectCore) firstQuery() selectCore {
@@ -284,7 +281,7 @@ func (q Select[T]) ProjectRecord(columns []Term[T]) Select[T] {
 	return q
 }
 
-func (q Select[T]) Distinct() Select[T]                { q.core.distinct = true; q.core.distinctOn = nil; return q }
+func (q Select[T]) Distinct() Select[T] { q.core.distinct = true; q.core.distinctOn = nil; return q }
 func (q Select[T]) DistinctOn(items ...Term[T]) Select[T] {
 	q.core.distinct = false
 	q.core.distinctOn = nodes(items)

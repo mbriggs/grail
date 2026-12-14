@@ -249,7 +249,7 @@ posts, err := recent.All(ctx, db) // []Post
 
 Where combines predicates with AND. The compiler checks the row type and value type of each comparison. Use Eq, Ne, IsNull or IsNotNull on a column. Ordered columns also support Lt, Lte, Gt and Gte. A column whose name collides with a relation method gets a Column suffix, e.g. `Posts.OrderColumn`.
 
-Queries can branch and run repeatedly. First now defaults to ascending primary key order on generated relations with key metadata. Use Take for the previous behavior without an implicit order. See [finding records](AREL.md#finding-records) for Last, Nth, FirstN, LastN and Sole. Count honors Limit and Offset. Use `sql, args := recent.SQL()` to inspect a query without executing it. Treat the generated relation variables and any mutable argument values as read-only.
+Queries can branch and run repeatedly. First now defaults to ascending primary key order on generated relations with key metadata. Use Take for the previous behavior without an implicit order. See [finding records](AREL.md#finding-records) for Last, Nth, FirstN, LastN and Sole. Count honors Limit and Offset. Use `sql, args, err := recent.Query().Build()` to inspect a query without executing it. Treat the generated relation variables and any mutable argument values as read-only.
 
 ### Reading in batches
 
@@ -392,11 +392,14 @@ The `grail/arel` package only imports the Go standard library. Its row type can 
 ```go
 type post struct{}
 title := arel.TextColumn[post]("title")
-sql, args := arel.From[post]("public", "posts").
+sql, args, err := arel.From[post]("public", "posts").
     As("p").
     Where(title.ILike("%rails%")).
     Limit(5).
-    SQL()
+    Build()
+if err != nil {
+    return err
+}
 // SELECT * FROM "public"."posts" AS "p" WHERE "p"."title" ILIKE $1 LIMIT $2
 // args contains "%rails%" and 5
 ```
