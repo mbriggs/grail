@@ -80,14 +80,7 @@ func TestPostgresDelayedLease(t *testing.T) {
 					return []byte("owner"), err
 				})
 			}()
-			for {
-				var blocked bool
-				check(t, tx.QueryRow(ctx, "SELECT pg_backend_pid()=ANY(pg_blocking_pids($1))", pid).Scan(&blocked))
-				if blocked {
-					break
-				}
-				time.Sleep(time.Millisecond)
-			}
+			waitForBlockedWriter(t, ctx, tx, pid)
 			time.Sleep(lease)
 			var release time.Time
 			check(t, tx.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&release))

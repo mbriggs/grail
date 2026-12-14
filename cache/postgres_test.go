@@ -1,13 +1,84 @@
 package cache_test
 
 import (
+	"context"
+	"crypto/sha256"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"grail/cache"
 	"grail/internal/testdb"
 )
+
+func waitForBlockedWriter(t *testing.T, ctx context.Context, tx pgx.Tx, pid int32) {
+	t.Helper()
+	for {
+		var blocked bool
+		check(t, tx.QueryRow(ctx, "SELECT pg_backend_pid()=ANY(pg_blocking_pids($1))", pid).Scan(&blocked))
+		if blocked {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// Move the deadline past the waiting statement's start but before unlock.
+// The initial writer is invisible to the waiter until commit.
+func TestCounterWindowAfterLock(t *testing.T) {
+	t.Parallel()
+	db := testdb.Postgres(t, cache.Migrations())
+	for _, op := range []string{"add", "initialize", "replace"} {
+		t.Run(op, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			conn, err := db.Acquire(ctx)
+			check(t, err)
+			defer conn.Release()
+			tx, err := db.Begin(ctx)
+			check(t, err)
+			defer tx.Rollback(context.Background())
+			check(t, (cache.Postgres{DB: tx}).WriteCounter(ctx, op, 41, time.Hour))
+			waiter := cache.Postgres{DB: conn}
+			pid := int32(conn.Conn().PgConn().PID())
+			const ttl = time.Minute
+			var n int64
+			var wrote bool
+			var failure error
+			done := make(chan struct{})
+			defer func() { cancel(); <-done }()
+			go func() {
+				defer close(done)
+				switch op {
+				case "add":
+					n, failure = waiter.Increment(ctx, op, ttl)
+				case "initialize":
+					wrote, failure = waiter.WriteCounterIfAbsent(ctx, op, 1, ttl)
+				case "replace":
+					failure = waiter.WriteCounter(ctx, op, 1, ttl)
+				}
+			}()
+			waitForBlockedWriter(t, ctx, tx, pid)
+			key := sha256.Sum256([]byte(op))
+			var cutoff time.Time
+			check(t, tx.QueryRow(ctx, "UPDATE grail_cache.counters SET expires_at=clock_timestamp() WHERE key=$1 RETURNING expires_at", key[:]).Scan(&cutoff))
+			check(t, tx.Commit(ctx))
+			<-done
+			check(t, failure)
+			if op == "add" && n != 1 || op == "initialize" && !wrote {
+				t.Fatalf("used expired window: result %d, wrote %t", n, wrote)
+			}
+			var until time.Time
+			var stored int64
+			check(t, db.QueryRow(ctx, "SELECT value,expires_at FROM grail_cache.counters WHERE key=$1", key[:]).Scan(&stored, &until))
+			if stored != 1 || until.Before(cutoff.Add(ttl)) {
+				t.Fatalf("new window: count %d, %v left", stored, until.Sub(cutoff))
+			}
+		})
+	}
+}
 
 func TestCounterWindow(t *testing.T) {
 	t.Parallel()

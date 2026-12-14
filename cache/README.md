@@ -202,6 +202,7 @@ Keep the key out of logs because it contains the subject. Rate limits require a 
 - `Increment`, `Decrement` and `Add` start a missing counter at zero, apply the change atomically and preserve a live counter's deadline. Even adding zero creates a missing counter. Overflow returns an error and leaves the value intact.
 - `WriteCounter(ctx, key, value, ttl)` replaces both the value and the deadline. `WriteCounterIfAbsent` does this only for missing or expired counters and reports whether it wrote.
 - A zero TTL now disables time-based expiry for direct counter operations. Counter values are independent of content versions. Clearing the content cache preserves counters.
+- PostgreSQL checks a conflicting counter after acquiring its row lock. If the window expired during the wait, the next adjustment starts a fresh window. A new insert uses the statement start time, including when a competing insert rolls back. Time spent waiting in that case or waiting for the caller to commit can consume part of the window.
 - Sharded stores route every counter operation for a key to the same shard. Request-local views always consult the backing store. Observers receive read, write, increment, decrement and delete events.
 - `cache.NewMemoryCounters(maxBytes)` gives tests and single-process applications a separate memory budget. Eviction can reset live counters. Use a shared database when limits must survive process restarts or apply across workers.
 

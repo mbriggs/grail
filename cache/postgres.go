@@ -46,6 +46,8 @@ func (p Postgres) counterKey(key string) []byte {
 	return counterKey
 }
 
+// VALUES runs before any unique-key wait. On conflict, sample the clock
+// once under the row lock so the count and deadline use the same window.
 const postgresCounterInsert = `WITH expired AS (
  SELECT key FROM grail_cache.counters
  WHERE expires_at <= statement_timestamp() AND key <> $1
@@ -54,7 +56,14 @@ const postgresCounterInsert = `WITH expired AS (
  DELETE FROM grail_cache.counters WHERE key IN (SELECT key FROM expired)
 )
 INSERT INTO grail_cache.counters AS c (key, value, expires_at)
-VALUES ($1,$3,` + expirySQL + `)`
+VALUES ($1,$3,` + expirySQL + `)
+ON CONFLICT (key) DO UPDATE SET (value,expires_at) = (
+ SELECT CASE WHEN $4 AND c.expires_at > stamp THEN c.value + excluded.value ELSE excluded.value END,
+        CASE WHEN $4 AND c.expires_at > stamp THEN c.expires_at
+             WHEN $2::bigint=0 THEN 'infinity'::timestamptz
+             ELSE stamp + $2::bigint * interval '1 microsecond' END
+ FROM (SELECT clock_timestamp() AS stamp) AS locked
+)`
 
 // ReadCounter returns a live value and whether it exists. A miss creates no window.
 func (p Postgres) ReadCounter(ctx context.Context, key string) (value int64, found bool, failure error) {
@@ -85,17 +94,10 @@ func (p Postgres) WriteCounterIfAbsent(ctx context.Context, key string, value in
 
 func (p Postgres) changeCounter(ctx context.Context, key string, value int64, ttl time.Duration, change counterChange) (int64, bool, error) {
 	query := postgresCounterInsert
-	if change == adjustCounter {
-		query += ` ON CONFLICT (key) DO UPDATE SET
- value = CASE WHEN c.expires_at <= statement_timestamp() THEN excluded.value ELSE c.value + excluded.value END,
- expires_at = CASE WHEN c.expires_at <= statement_timestamp() THEN excluded.expires_at ELSE c.expires_at END`
-	} else {
-		query += " ON CONFLICT (key) DO UPDATE SET value=excluded.value,expires_at=excluded.expires_at"
-		if change == initializeCounter {
-			query += " WHERE c.expires_at<=statement_timestamp()"
-		}
+	if change == initializeCounter {
+		query += " WHERE c.expires_at<=clock_timestamp()"
 	}
-	rows, err := p.DB.Query(ctx, query+" RETURNING value", p.counterKey(key), ttl.Microseconds(), value)
+	rows, err := p.DB.Query(ctx, query+" RETURNING value", p.counterKey(key), ttl.Microseconds(), value, change == adjustCounter)
 	if err != nil {
 		return 0, false, err
 	}
