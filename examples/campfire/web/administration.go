@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
@@ -135,13 +136,34 @@ func (a *app) renderRoomForm(w http.ResponseWriter, r *http.Request, u chat.User
 	if rejected != nil {
 		status = http.StatusUnprocessableEntity
 		submitted = r.PostForm
-		p.Selected = make(map[int64]bool, len(selected))
-		for _, n := range selected {
-			p.Selected[n] = true
-		}
 		if !errors.As(rejected, &invalid) {
 			invalid.AddBase("members", "Choose valid members.")
 		}
+	}
+	editingMembers := kind == "closed" && id != 0
+	if editingMembers && rejected == nil {
+		members := chat.Rooms.Memberships.For(p.Room)
+		selected, err = record.Pluck(r.Context(), a.db, chat.Memberships.UserID.SelectFrom(members))
+		if err != nil {
+			roomResult(w, r, 0, err)
+			return
+		}
+	}
+	p.Selected = make(map[int64]bool, len(selected))
+	for _, n := range selected {
+		p.Selected[n] = true
+	}
+	if editingMembers {
+		// Keep the directory order within each group, including after a 422.
+		slices.SortStableFunc(p.People, func(a, b chat.Person) int {
+			if p.Selected[a.ID] == p.Selected[b.ID] {
+				return 0
+			}
+			if p.Selected[a.ID] {
+				return -1
+			}
+			return 1
+		})
 	}
 	p.RoomForm = web.NewForm[chat.Room]("room", web.Paths("/rooms/"+kind+"s"), id, submitted)
 	if kind != "direct" {
@@ -153,7 +175,7 @@ func (a *app) renderRoomForm(w http.ResponseWriter, r *http.Request, u chat.User
 
 func (a *app) editRoom(r *http.Request, u chat.User, id int64, kind string) (page, error) {
 	ctx := r.Context()
-	p := page{Room: chat.Room{Kind: kind, Name: "New room"}, Selected: map[int64]bool{u.ID: true}}
+	p := page{Room: chat.Room{Kind: kind, Name: "New room"}}
 	p.Viewer = u
 	if id == 0 {
 		if err := a.authorizeRoomCreate(ctx, u, kind); err != nil {
@@ -182,15 +204,6 @@ func (a *app) editRoom(r *http.Request, u chat.User, id int64, kind string) (pag
 		members := chat.Rooms.UsersThroughMemberships.For(room)
 		p.People, err = record.Scan[chat.Person](ctx, a.db, members.Query().Project(chat.Users.ID, chat.Users.Name).Order(chat.Users.Name.Asc()))
 		return p, err
-	}
-	if kind == "closed" {
-		members, err := chat.Rooms.Memberships.For(room).All(ctx, a.db)
-		if err != nil {
-			return p, err
-		}
-		for _, m := range members {
-			p.Selected[m.UserID] = true
-		}
 	}
 	return a.loadRoomCandidates(ctx, u, kind, p)
 }

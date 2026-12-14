@@ -182,6 +182,14 @@ Only members can reach a room. Creators and administrators can edit shared rooms
 
 Room deletion closes open rooms, revokes all memberships and enqueues cleanup in one transaction. The worker deletes rooms with no members and PostgreSQL cascades deletion to messages. This currently uses one transaction per room. The sidebar uses a batched association preload for direct participants.
 
+## Filtering closed-room members
+
+Upstream `test/system/filtering_people_test.rb` and `test/controllers/rooms/closeds_controller_test.rb` passed 12 tests with 60 assertions and no skips. See `app/views/rooms/closeds/{_form,_user}.html.erb`, `Rooms::ClosedsController` and `filter_controller.js`.
+
+On creation the form includes the creator as a hidden member. On edit, current members come first and the creator can remove themselves. This is a form convention. As in the upstream controller, a direct POST uses the submitted member IDs. The Go operation requires at least one active member.
+
+With more than 20 active candidates, the [filter](web/assets/filter-people.js) hides unmatched names while leaving their checkboxes enabled. It matches literal, case-insensitive substrings on the page without a database round trip. [Chrome](testdata/filter_people.mjs) checks all six upstream searches, punctuation, no matches, pressing Enter without submitting, and membership after creating and editing under a filter. [Form tests](room_form_test.go) cover the visibility threshold and rejected submissions.
+
 ## Starting direct conversations
 
 Upstream `test/system/starting_pings_test.rb` and `test/controllers/rooms/directs_controller_test.rb` passed seven tests with 30 assertions and no skips. Compare `app/javascript/controllers/autocomplete_controller.js`, `app/javascript/lib/autocomplete/{autocomplete_handler,selection}.js` and `app/views/rooms/directs`.

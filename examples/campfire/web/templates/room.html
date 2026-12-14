@@ -121,7 +121,14 @@
 {{end}}
 {{end}}
 {{if .People}}<fieldset><legend>People</legend>
-{{range .People}}<label><input type="checkbox" name="user_ids[]" value="{{.ID}}" {{if index $.Selected .ID}}checked{{end}}> {{.Name}}</label>{{end}}
+{{if and (eq .Room.Kind "closed") (gt (len .People) 20)}}
+<input type="search" id="search" aria-label="Filter people" placeholder="Filter…" autocomplete="off" hidden>
+<script src="/assets/filter-people.js" defer></script>
+{{end}}
+{{range .People}}<label>{{if and (eq $.Room.Kind "closed") (not $.Room.ID) (eq .ID $.Viewer.ID)}}
+<input type="hidden" name="user_ids[]" value="{{.ID}}">✓
+{{else}}<input type="checkbox" name="user_ids[]" value="{{.ID}}" {{if index $.Selected .ID}}checked{{end}}>
+{{end}}<span>{{.Name}}</span></label>{{end}}
 </fieldset>{{end}}
 <button>{{if eq .Room.Kind "direct"}}Start conversation{{else if .Room.ID}}Save changes{{else}}Create room{{end}}</button>
 </form>

@@ -54,7 +54,7 @@ header a + form { margin-left: .5rem }
 .workspace nav .add { color: #275495; margin-bottom: 1.65rem; font-size: .93rem }
 .workspace main a { display: inline-block; margin-top: 1.5rem }
 .settings fieldset { text-align: left; border: 1px solid #ddd; border-radius: .75rem; overflow-wrap: anywhere; min-width: 0 }
-.settings fieldset label { display: block; padding: .45rem }
+.settings fieldset label:not([hidden]) { display: block; padding: .45rem }
 .settings details.panel { display: block }
 @media(max-width: 640px) {
  .workspace { display: flex; flex-direction: column }

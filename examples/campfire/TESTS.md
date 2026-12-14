@@ -134,7 +134,7 @@ The [port ledger](PORT.md) tracks the smaller set of behaviors exercised in Go. 
 | `system/closing_notifications_test.rb` | 3 |  |
 | `system/composer_test.rb` | 14 | [Yes](PORT.md#composing-editing-and-deleting) |
 | `system/custom_styles_test.rb` | 1 |  |
-| `system/filtering_people_test.rb` | 3 |  |
+| `system/filtering_people_test.rb` | 3 | [Yes](PORT.md#filtering-closed-room-members) |
 | `system/message_id_spoofing_test.rb` | 2 |  |
 | `system/message_menu_test.rb` | 4 | [Yes](PORT.md#message-actions) |
 | `system/messages_removed_while_away_test.rb` | 2 |  |

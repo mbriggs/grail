@@ -119,3 +119,29 @@ func TestRoomFormSubmissions(t *testing.T) {
 		t.Fatal("room accepted fields outside the operation", room)
 	}
 }
+
+func TestBrowserClosedRoomFilter(t *testing.T) {
+	db := browserDatabase(t)
+	admin, _ := installed(t, db)
+	ctx := t.Context()
+	_, err := db.Exec(ctx, `
+INSERT INTO users(name,email_address,password_digest)
+SELECT name, n || '@example.org', 'unused' FROM unnest($1::text[]) WITH ORDINALITY AS u(name,n)`,
+		[]string{"Mary Ann Lee", "Mary Brown", "Sean O'Brien", "Dr. Who", "3D Studio", `Dwayne "The Rock" Johnson`})
+	check(t, err)
+	_, err = db.Exec(ctx, `
+INSERT INTO users(name,email_address,password_digest)
+SELECT 'Person ' || i, 'person' || i || '@example.org', 'unused' FROM generate_series(1,13) i;
+INSERT INTO users(name,email_address,password_digest,status) VALUES ('Inactive','off@example.org','unused','deactivated')`)
+	check(t, err)
+	const path = "/rooms/closeds/new"
+	if strings.Contains(admin.request(path, nil, nil).Body.String(), `type="search"`) {
+		t.Fatal("filter shown for only 20 active people")
+	}
+	_, err = db.Exec(ctx, `INSERT INTO users(name,email_address,password_digest) VALUES ('Person 14','last@example.org','unused')`)
+	check(t, err)
+	if !strings.Contains(admin.request(path, nil, nil).Body.String(), `type="search"`) {
+		t.Fatal("missing filter for 21 active people")
+	}
+	browserScenario(t, db, "filter_people", "")
+}
