@@ -416,6 +416,15 @@ return nil
 ```
 
 This is illustrative. SQLite jobs and mail transport remain open work.
+The [inventory trial](examples/sqlite/queue_test.go) supports a shared
+transactional enqueue contract. Keep the worker implementation native.
+Solid Queue's supervisor can fail orphaned executions. The trial instead
+uses Grail's PostgreSQL redelivery rule for expired leases. This can repeat
+external effects. The [storage code](internal/sqlitejob/queue.go) costs
+72 lines, with no new public or generated code. Each enqueue, claim and
+acknowledgement takes one SQL statement. The test adds a domain write and
+transaction control at completion. This establishes semantics only.
+Measure throughput, allocations and build impact before exposing a worker.
 Owning more infrastructure increases deployment and compatibility costs.
 Leaving all integration to each app repeats transactional and failure
 handling. Start with the flows above and require a second caller before

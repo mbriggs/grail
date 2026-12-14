@@ -172,8 +172,11 @@ scenarios. A working library integration can satisfy one.
   sends MIME to a local HTTP provider, unsubscribes after a 503 and
   suppresses the retry. Concurrent duplicate inbound deliveries commit
   one unsubscribe. Production transport and ingress remain under D20.
-- [ ] **Solid Queue.** Exercise enqueue, rollback, concurrent claims and
-  crash recovery on SQLite with native writer serialization.
+- [x] **SQLite queue trial.** [Inventory label jobs](../examples/sqlite/queue_test.go)
+  exercise transactional enqueue, rollback, process exit, concurrent
+  claims and stale completion under native writer serialization.
+  Public worker scope remains under D20.
+- [ ] **Solid Queue installation and polling.**
   [PostgreSQL polling](../job/poll_bench_test.go) measured three client
   statements without an observer and five with one, including under a
   backlog of 20,000 future jobs.

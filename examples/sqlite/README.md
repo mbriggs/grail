@@ -83,6 +83,25 @@ For [encrypted retained messages](../../cable/README.md#encrypted-retained-messa
 
 The application owns retention. Use [bounded trimming](../../cable/README.md#batching-and-retention) to keep the log within budget and reload inventory after a gap.
 
+## Queue a label after a stock edit
+
+[The worker trial](queue_test.go) adds one insert to the transaction that
+already updates inventory and publishes a stock change. A second connection
+cannot see the label job until commit. The trial uses an internal table
+created only by the test. The shipped shop schema stays unchanged.
+
+An atomic `UPDATE … RETURNING` takes the oldest eligible job on one queue
+and assigns a random token and a one-minute lease. SQLite serializes writers.
+The worker releases the writer before processing. To commit a label record,
+the worker inserts it and deletes the job in one transaction. A missing,
+expired or replaced token rolls both writes back. An external printer could
+still print twice after a crash.
+
+Run `go test -race -run '^TestStockJobs$' .` from this directory. A subprocess
+exits after a durable claim. The test moves the deadline into the past and
+races four connections for the same row. It does not wait a minute, test
+power loss or implement a supervisor, lease renewal or retry limits.
+
 ## Cache product labels
 
 [OpenLabels](labels.go) migrates a dedicated SQLite file and returns a cache store. Give each inventory database its own label file. The label template uses the product ID as its key and the optimistic lock version as its revision. The labels:v2 namespace uses the [typed text codec](../../cache/README.md#typed-values) with compression and a checksum. Old labels:v1 rows expire independently. Bump the namespace when changing the template. For codec changes, the [upgrade test](labels_test.go) demonstrates how to deploy [both readers](../../cache/README.md#rolling-format-upgrades) before changing writers and roll back without regenerating the labels. [The test](labels_test.go) reopens the cache and verifies that editing stock replaces the old label.
