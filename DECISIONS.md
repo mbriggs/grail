@@ -518,6 +518,27 @@ obscured method discovery or required forwarding code.
 [Moving methods to functions](docs/record.md#moving-methods-in-real-queries)
 required more application changes.
 
+### D26. Retire the fixed-name web.Flash map
+
+Remove `web.Flash` and accept the source break. Keep `web.FlashStore[T]`
+for encrypted, typed messages. Campfire can keep its screen-specific
+display codes in application code.
+
+[Campfire](examples/campfire/profile_test.go) reproduced a profile notice
+appearing in an account tab when both screens consumed the same cookie.
+Stockroom checks the destination inside its encrypted message.
+
+```go
+// Campfire
+profileAlert.set(w, r, "saved")
+
+// Stockroom
+flash.Set("notice", notice{Path: path, Text: text})
+```
+
+Neither approach guarantees exactly-once delivery between tabs viewing
+the same screen.
+
 ### D27. Keep encrypted column migrations application-owned
 
 The [private URL trial](ACTIVE_RECORD.md#private-values-and-custom-types)
@@ -545,27 +566,6 @@ caught stale exports even when a raw update preserved the version. It
 requires downtime and a trusted plaintext pipe.
 
 ## Pending
-
-### D26. Retire the fixed-name web.Flash map?
-
-[Campfire](examples/campfire/profile_test.go) reproduced a profile notice
-appearing in an account tab. Both screens consumed the same cookie.
-Campfire now uses a fixed set of screen names with its existing cookie
-helper. Stockroom checks a destination inside encrypted FlashStore data.
-
-```go
-// Campfire, fixed untrusted display code
-profileAlert.set(w, r, "saved")
-
-// Stockroom, encrypted application text
-flash.Set("notice", notice{Path: path, Text: text})
-```
-
-I recommend removing web.Flash once we accept the source break. Its only
-remaining repository caller is a proxy test. Keep FlashStore for encrypted
-messages. If another app needs editable codes, compare sharing a named
-cookie helper with keeping the short policy in the app. Neither approach
-guarantees exactly-once delivery between tabs viewing the same screen.
 
 ### D28. Should applications share the HTML response preference helper?
 

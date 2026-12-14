@@ -182,8 +182,10 @@ can involve a package, editable generated code or a library integration.
 - [x] **Sessions and controllers.** [HTTP and Chromium checks](../COVERAGE.md#sessions-across-tabs)
   cover ambiguous credentials, rotation, revocation, protected retries,
   CSRF, destination notices and overlapping routes.
-  [D26](../DECISIONS.md#d26-retire-the-fixed-name-webflash-map)
-  tracks the unused public flash helper.
+- [ ] **Retire legacy flash.** [Remove web.Flash](../DECISIONS.md#d26-retire-the-fixed-name-webflash-map)
+  and migrate the [proxy test](../web/proxy_test.go) to FlashStore.
+  Preserve cookie security and consumption checks behind trusted proxies.
+  Recheck destination notices in both applications.
 - [ ] **Generated authentication.** Build a fresh app with editable sign-in
   and password reset handlers. Verify rotation, revocation and expired
   links, then regenerate records and check that handler edits survive.
