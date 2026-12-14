@@ -211,7 +211,7 @@ Keep the key out of logs because it contains the subject. Rate limits require a 
 - SetIfAbsent atomically replaces a missing or expired value. An explicit write or deletion takes precedence over an in-flight loader.
 - GetMulti omits misses. SetMulti and DeleteMulti are atomic per database batch. PostgreSQL uses one statement per batch. Clear removes values in the selected namespace. Long keys over 1,024 bytes are represented by a digest.
 
-Use a pool or autocommit connection for Fetch. One caller claims an expired or missing entry and runs the loader outside a database transaction. Other callers wait with context cancellation or receive expired data within their requested StaleFor interval. Get always checks expiry. Configure Lease above the expected loader duration. The default is one minute. An expired lease permits another caller to run the loader, so loaders should tolerate duplicate execution. Tokens prevent late writes after takeover. Loader errors release the claim. Panics propagate after cleanup.
+Use a pool or autocommit connection for Fetch. One caller claims an expired or missing entry and runs the loader outside a database transaction. Other callers wait with context cancellation or receive expired data within their requested StaleFor interval. Waiters back off from 5 to 100 milliseconds between polls, including when a competitor claims the lease between a poll and a retry. Get always checks expiry. Configure Lease above the expected loader duration. The default is one minute. An expired lease permits another caller to run the loader, so loaders should tolerate duplicate execution. Tokens prevent late writes after takeover. Loader errors release the claim. Panics propagate after cleanup.
 
 ### Bulk reads and refreshes
 
@@ -272,7 +272,7 @@ products, err := local.GetVersions(ctx, revisions)
 ```
 
 - Single-key reads remember both hits and misses. Bulk reads reuse matching hits and retry misses. Values are copied on read and write. Local reads check expiration and revision. Unversioned entries still match any revision.
-- Writes go through to the database. Failed writes and unsuccessful conditional inserts evict the affected local entries. Fetch warms the view only after a successful publication. A lost lease cannot install the losing result. Stale values returned to waiters stay outside the view.
+- Writes go through to the database. Failed writes and unsuccessful conditional inserts evict the affected local entries. Fetch warms the view only after a successful publication. A lost lease cannot install the losing result. Stale values returned to waiters stay outside the view. Attempting a refresh invalidates earlier local reads of the key, even if a forced loader skips publication. After a waiter observes another worker’s value, the next Get reads its version and deadline from the store.
 - Changes made elsewhere can remain invisible until the request ends. Use the original store for a fresh read or `local.Reset()` to forget just this request's entries. `Clear` removes shared values too. `Prune` resets the local view. Counters always reach the database.
 - The view is safe to share among request goroutines with a concurrent database pool. It never holds its mutex while calling loaders or the database. Concurrent writes can cause an extra read to resolve their order. Keep the lifetime short. There is no size limit or cross-request invalidation, and a view must never outlive its backing transaction. Use a pool for fetches.
 

@@ -130,7 +130,8 @@ func waitForLease(ctx context.Context, during EventKind, p refreshStore, key, to
 			if claimed || err != nil {
 				return nil, claimed, err
 			}
-			continue
+			// A new owner won between inspection and claim. Back off
+			// just as if we had observed its lease during inspection.
 		}
 		select {
 		case <-ctx.Done():

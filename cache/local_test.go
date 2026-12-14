@@ -247,4 +247,60 @@ func TestLocalRoundTrips(t *testing.T) {
 	if string(v) != "new" || err != nil || db.calls != 5 {
 		t.Fatal(string(v), err, db.calls)
 	}
+
+	// A forced refresh can skip publication. The claim still invalidates
+	// a read that started before the replacement on another connection.
+	local.Reset()
+	db.afterQuery = func() {
+		check(t, store.Set(ctx, "a", []byte("replacement"), 0))
+		_, err := local.Fetch(ctx, "a", cache.FetchOptions{Force: true, SkipNil: true},
+			func(context.Context) ([]byte, error) { return nil, nil })
+		check(t, err)
+	}
+	if v, _, err := local.Get(ctx, "a"); err != nil || string(v) != "new" {
+		t.Fatal("overlapping read", string(v), err)
+	}
+	if v, _, err := local.Get(ctx, "a"); err != nil || string(v) != "replacement" {
+		t.Fatal("stale value after forced refresh", string(v), err)
+	}
+}
+
+// A read on a second connection sees the empty lease while the waiter
+// inspects it. Once Fetch observes the publication, Get must see it too.
+func TestLocalLeaseHandoff(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	pool := testdb.Postgres(t, cache.Migrations())
+	remote := cache.Postgres{DB: pool}
+	db := &observedQueries{DB: pool}
+	local := (cache.Postgres{DB: db}).Local()
+	const key = "label"
+	miss := func() {
+		if _, hit, err := local.Get(ctx, key); err != nil || hit {
+			t.Fatal("expected unfilled lease", hit, err)
+		}
+	}
+	_, err := remote.Fetch(ctx, key, cache.FetchOptions{}, func(ctx context.Context) ([]byte, error) {
+		miss()
+		interleaved := false
+		db.afterQuery = func() { // unsuccessful claim
+			db.afterQuery = func() { // first inspection still sees the empty lease
+				miss()
+				check(t, remote.Set(ctx, key, []byte("winner"), 0))
+				interleaved = true
+			}
+		}
+		got, err := local.Fetch(ctx, key, cache.FetchOptions{}, func(context.Context) ([]byte, error) {
+			return nil, errors.New("unexpected loader")
+		})
+		if err != nil || !interleaved || string(got) != "winner" {
+			t.Fatal("handoff", interleaved, string(got), err)
+		}
+		if v, hit, err := local.Get(ctx, key); err != nil || !hit || string(v) != "winner" {
+			t.Fatal("stale local miss after successful fetch", string(v), hit, err)
+		}
+		return []byte("late"), nil
+	})
+	check(t, err)
 }

@@ -288,14 +288,19 @@ func (l Local) publish(ctx context.Context, key, token string, value []byte, ttl
 	return ok, err
 }
 
-// A waiter may observe another worker's publication. Forget any recorded
-// miss so a later Get can see that worker's value and actual expiration.
+// A claim bypasses the request view. Invalidate earlier reads, including
+// ones still in flight, before competing for the lease.
 func (l Local) claim(ctx context.Context, key, token string, options FetchOptions, invalid []byte) (bool, error) {
-	s := l.state
-	s.mu.Lock()
-	if e := s.entries[key]; e.missing || (invalid != nil && e.data == string(invalid)) {
-		delete(s.entries, key)
-	}
-	s.mu.Unlock()
+	l.state.forget(key)
 	return l.backendStore.claim(ctx, key, token, options, invalid)
+}
+
+func (l Local) inspect(ctx context.Context, key string, options FetchOptions) (refreshState, error) {
+	entry, err := l.backendStore.inspect(ctx, key, options)
+	if entry.Value != nil && !options.Force {
+		// Another read may have remembered a miss during the wait.
+		// Let Get read the winner's real deadline and version.
+		l.state.forget(key)
+	}
+	return entry, err
 }

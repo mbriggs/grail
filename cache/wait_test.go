@@ -3,7 +3,10 @@ package cache
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
 // Drive the polling loop without depending on a database timer.
@@ -53,4 +56,40 @@ func TestLeaseWaitOutcomes(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Another worker always wins between inspection and claim. Neither
+// operation blocks, so a lost claim must itself participate in backoff.
+type racingStore struct {
+	refreshStore
+	attempts []time.Duration
+	start    time.Time
+}
+
+func (s *racingStore) inspect(context.Context, string, FetchOptions) (refreshState, error) {
+	return refreshState{}, nil
+}
+
+func (s *racingStore) claim(context.Context, string, string, FetchOptions, []byte) (bool, error) {
+	s.attempts = append(s.attempts, time.Since(s.start))
+	if len(s.attempts) > 10 {
+		return false, errors.New("unbounded retries")
+	}
+	return false, nil
+}
+
+func TestLostLeaseBackoff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 360*time.Millisecond)
+		defer cancel()
+		s := &racingStore{start: time.Now()}
+		_, won, err := waitForLease(ctx, Fetch, s, "key", "token", FetchOptions{}, nil, nil)
+		want := []time.Duration{0, 5, 15, 35, 75, 155, 255, 355}
+		for i := range want {
+			want[i] *= time.Millisecond
+		}
+		if won || !errors.Is(err, context.DeadlineExceeded) || !slices.Equal(s.attempts, want) {
+			t.Fatal(s.attempts, won, err)
+		}
+	})
 }
