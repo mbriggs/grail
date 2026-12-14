@@ -112,6 +112,11 @@ func TestNoneRejectsInvalidScope(t *testing.T) {
 	ctx := t.Context()
 	p := inv.Products
 	base := p.None()
+	for _, fields := range [][]record.Assignment[inv.Product]{nil, {p.Name.Set("a"), p.Name.Set("b")}, {p.Name.Default()}} {
+		if _, err := base.Limit(1).UpdateAll(ctx, nil, fields...); err == nil {
+			t.Errorf("accepted invalid assignments %v", fields)
+		}
+	}
 	for _, q := range []orm.Relation[inv.Product]{base.Limit(-1), base.Offset(-1), base.Where(p.Name.Expr().ILike("tea"))} {
 		_, all := q.All(ctx, nil)
 		_, take := q.Take(ctx, nil)
@@ -120,7 +125,9 @@ func TestNoneRejectsInvalidScope(t *testing.T) {
 		_, many := q.FindMany(ctx, nil, inv.Products.Key(1))
 		_, update := q.UpdateAll(ctx, nil, p.Name.Set("Tea"))
 		_, del := q.DeleteAll(ctx, nil)
-		for method, err := range map[string]error{"All": all, "Take": take, "Last": last, "FirstN": first, "FindMany": many, "UpdateAll": update, "DeleteAll": del} {
+		_, touch := p.TouchWhere(ctx, nil, q)
+		_, counters := p.UpdateCountersWhere(ctx, nil, q, record.Add(p.InventoryCount, 1))
+		for method, err := range map[string]error{"All": all, "Take": take, "Last": last, "FirstN": first, "FindMany": many, "UpdateAll": update, "DeleteAll": del, "TouchWhere": touch, "UpdateCountersWhere": counters} {
 			if err == nil || err == sql.ErrNoRows {
 				t.Errorf("%s hid invalid scope: %v", method, err)
 			}

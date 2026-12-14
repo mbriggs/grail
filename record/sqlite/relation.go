@@ -227,7 +227,8 @@ func (q Relation[T]) limitedCount(ctx context.Context, db DB) (int64, error) {
 }
 
 func NewStore[T any](schema, table string, keys, writable, timestamps []string, q Relation[T]) record.StoreFor[T, DB] {
-	return record.NewStoreFor(schema, table, keys, writable, timestamps, q.one, arel.CurrentTimestamp[T, time.Time]()).WithBulkScanner(func(ctx context.Context, db DB, m arel.Mutation[T]) ([]T, error) {
+	store := record.NewStoreFor(schema, table, keys, writable, timestamps, q.one, arel.CurrentTimestamp[T, time.Time]())
+	return store.WithDialect(arel.SQLite).WithBulkScanner(func(ctx context.Context, db DB, m arel.Mutation[T]) ([]T, error) {
 		return q.collect(ctx, db, m.Returning(q.columns...), nil)
 	})
 }
@@ -244,7 +245,7 @@ func (q Relation[T]) Scope(scopes ...func(Relation[T]) Relation[T]) Relation[T] 
 // UpdateAll applies only the supplied assignments to a filtered table.
 func (q Relation[T]) UpdateAll(ctx context.Context, db Execer, fields ...record.Assignment[T]) (int64, error) {
 	if q.query.IsNone() {
-		return 0, finder.EmptyError(q.query, arel.SQLite, nil)
+		return 0, finder.EmptyUpdate(q.query, arel.SQLite, fields)
 	}
 	scope, err := q.batches.WriteScope(q.query)
 	if err != nil {

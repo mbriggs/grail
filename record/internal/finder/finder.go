@@ -93,6 +93,17 @@ func EmptyError[T any](q arel.Select[T], d arel.Dialect, fallback error) error {
 	return fallback
 }
 
+// EmptyUpdate checks the scope and SET list independently. A None relation
+// can include pagination or joins that a live filtered write would reject.
+// The placeholder target is only used to compile the assignments.
+func EmptyUpdate[T any](q arel.Select[T], d arel.Dialect, fields []arel.Assignment[T]) error {
+	if err := EmptyError(q, d, nil); err != nil {
+		return err
+	}
+	_, _, err := arel.Update[T]("", "_").Set(fields...).AllRows().BuildFor(d)
+	return err
+}
+
 // Fetch closes the adapter's cursor before issuing any preload queries.
 func Fetch[T, D any](ctx context.Context, db D, q arel.Select[T], schema *batch.Schema[T], loading assoc.Loading[T, D], req Request, d arel.Dialect, scan func(arel.Select[T], func(T)) error) ([]T, error) {
 	if !req.Sole {

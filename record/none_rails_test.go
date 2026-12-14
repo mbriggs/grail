@@ -3,6 +3,7 @@ package record_test
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -20,6 +21,11 @@ Score.columns
 q = Score.none.where(id: 1).none.limit(2)
 statements = []
 result = ActiveSupport::Notifications.subscribed(->(*args) { statements << args.last[:sql] }, "sql.active_record") do
+ begin
+   q.update_all({})
+   raise "accepted empty update"
+ rescue ArgumentError
+ end
  [q.ids, q.count, q.exists?, q.empty?, q.one?, q.many?, q.sum(:id), q.average(:id), q.minimum(:id), q.maximum(:id), q.delete_all, q.update_all(id: 3)]
 end
 raise statements.inspect unless statements.empty?
@@ -54,6 +60,9 @@ puts JSON.generate(result)
 	add(record.Pick(ctx, nil, arel.Maximum(q, id)))
 	add(q.DeleteAll(ctx, nil))
 	add(q.UpdateAll(ctx, nil, id.Set(3)))
+	if _, err := q.UpdateAll(ctx, nil); err == nil {
+		t.Fatal("accepted empty update")
+	}
 	got, err := json.Marshal(result)
 	if err != nil || !bytes.Equal(got, bytes.TrimSpace(want)) {
 		t.Fatalf("Rails %s\nGrail %s (%v)", want, got, err)
@@ -100,6 +109,15 @@ func TestNoneRejectsInvalidScope(t *testing.T) {
 	type item struct{ ID int64 }
 	ctx := t.Context()
 	base := record.From[item]("", "items").None()
+	id := arel.Column[item, int64]("id")
+	for _, fields := range [][]record.Assignment[item]{nil, {id.Set(1), id.Set(2)}, {id.SetExpr(nil)}} {
+		if _, err := base.Limit(1).UpdateAll(ctx, nil, fields...); err == nil {
+			t.Errorf("accepted invalid assignments %v", fields)
+		}
+	}
+	if n, err := base.Limit(1).UpdateAll(ctx, nil, id.Default()); n != 0 || err != nil {
+		t.Fatal(n, err)
+	}
 	for _, q := range []record.Relation[item]{base.Limit(-1), base.Offset(-1)} {
 		_, all := q.All(ctx, nil)
 		_, take := q.Take(ctx, nil)
@@ -119,7 +137,14 @@ func TestNoneChecksStoreTable(t *testing.T) {
 	ctx := t.Context()
 	store := record.NewStore[book]("public", "books", []string{"id"}, []string{"reads", "updated_at"}, []string{"updated_at"})
 	add := record.Add(arel.NumericColumn[book, int64, int64, int64]("reads"), 1)
-	for i, q := range []arel.Select[book]{store.Table().None(), arel.From[book]("other", "books").None(), arel.From[book]("public", "other").None(), store.Table().None().Limit(-1)} {
+	invalid := errors.New("invalid filter")
+	for i, q := range []arel.Select[book]{
+		store.Table().None(),
+		arel.From[book]("other", "books").None(),
+		arel.From[book]("public", "other").None(),
+		store.Table().None().Limit(-1),
+		store.Table().None().Where(arel.InvalidPredicate[book](invalid)),
+	} {
 		touched, touchErr := store.TouchWhere(ctx, nil, q)
 		counted, countErr := store.UpdateCountersWhere(ctx, nil, q, add)
 		if len(touched) != 0 || len(counted) != 0 {

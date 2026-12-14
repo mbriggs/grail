@@ -74,7 +74,9 @@ rows, err := matches.Order(Messages.ID.Desc()).Limit(100).Preload(Messages.Creat
 
 Applying another limit can replace `Limit(0)`. A `None()` scope stays empty across later limits and filters. Its SQL includes a false predicate so joins and subqueries work even when the outer statement executes. Calling `None()` on an association clears that edge during preloading, including any previously loaded values.
 
-Relation finders, `UpdateAll` and `DeleteAll` still compile the empty select in the adapter's dialect. Negative bounds and unsupported predicates return errors without a database call. A valid paginated empty relation still affects zero rows. Store-level `TouchWhere` and `UpdateCountersWhere` require a matching table with only WHERE filters even when empty. These checks cannot catch errors that require database execution.
+Relation finders, `UpdateAll` and `DeleteAll` still compile the empty select in the adapter's dialect. Negative bounds and unsupported predicates return errors without a database call. `UpdateAll` also checks the assignments. An empty list, duplicate columns or a per-column `DEFAULT` on SQLite returns an error. A valid paginated empty relation still affects zero rows.
+
+Store-level `TouchWhere` and `UpdateCountersWhere` require a matching table with only WHERE filters even when empty. They compile the update in the adapter's dialect before returning. These checks cannot catch errors that require database execution.
 
 On PostgreSQL and SQLite, relation reads, typed projections, batch iteration, `UpdateAll` and `DeleteAll` on this scope require no database calls. `All` returns an empty slice. Single-row finders return the driver's no-row error. `Pluck` returns no rows for ordinary fields and grouped results. Use the [calculation helpers](#calculations) for scalar results. Count and sum yield zero, while average and extrema yield nil. Low-level `Scan` and direct SQL still execute the supplied statement. Creation APIs can insert records even when a scope has no matches.
 

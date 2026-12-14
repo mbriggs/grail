@@ -219,7 +219,7 @@ func (q Relation[T]) Reorder(o ...Order[T]) Relation[T] { q.query = q.query.Reor
 // UpdateAll performs a single filtered write. Callers own timestamps and validation.
 func (q Relation[T]) UpdateAll(ctx context.Context, db Execer, fields ...Assignment[T]) (int64, error) {
 	if q.query.IsNone() {
-		return 0, finder.EmptyError(q.query, arel.PostgreSQL, nil)
+		return 0, finder.EmptyUpdate(q.query, arel.PostgreSQL, fields)
 	}
 	scope, err := q.batches.WriteScope(q.query)
 	if err != nil {

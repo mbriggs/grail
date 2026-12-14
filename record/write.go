@@ -20,6 +20,7 @@ type Store[T any] = StoreFor[T, DB]
 // StoreFor shares key, timestamp, optimistic locking and assignment policy.
 // The adapter owns statement execution and result decoding.
 type StoreFor[T, D any] struct {
+	dialect      arel.Dialect
 	binarySend   map[string]string
 	touchKey     func(*T) []any
 	lockConflict func(D) bool
@@ -55,6 +56,13 @@ func NewStore[T any](schema, name string, keys, writable, timestamps []string, c
 
 func NewStoreFor[T, D any](schema, name string, keys, writable, timestamps []string, scan func(context.Context, D, arel.Statement) (T, error), touch arel.Expr[T, time.Time]) StoreFor[T, D] {
 	return StoreFor[T, D]{decode: scan, touch: touch, schema: schema, table: name, keys: slices.Clone(keys), writable: slices.Clone(writable), timestamps: slices.Clone(timestamps)}
+}
+
+// WithDialect selects the compiler for writes validated without calling
+// the adapter's scanner. The default is PostgreSQL.
+func (s StoreFor[T, D]) WithDialect(d arel.Dialect) StoreFor[T, D] {
+	s.dialect = d
+	return s
 }
 
 // WithSnapshot installs revision capture on single and bulk store results.
@@ -222,7 +230,8 @@ func (s StoreFor[T, D]) updateWhere(ctx context.Context, db D, query arel.Select
 		return nil, err
 	}
 	if query.IsNone() {
-		return []T{}, nil
+		_, _, err := m.BuildFor(s.dialect)
+		return []T{}, err
 	}
 	return s.collectVersioned(ctx, db, m)
 }
