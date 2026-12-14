@@ -291,7 +291,7 @@ func TestBatchPreflight(t *testing.T) {
  SELECT id,n||'@example.org',now() FROM products CROSS JOIN generate_series(1,3)n`)
 	check(t, err)
 	s := inventory.Subscribers
-	ids := make([]int64, 65535-3)
+	ids := make([]int64, 65535-2)
 	ids[0] = 1
 	q := s.Where(s.ProductID.In(ids...))
 	opts := record.BatchOptions[inventory.Subscriber]{Size: 1, Order: []record.Order[inventory.Subscriber]{s.ProductID.Asc(), s.Email.Desc()}}

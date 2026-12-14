@@ -120,34 +120,6 @@ keys:
 	return nil, errors.New("record: batch order must contain a primary or unconditional unique key")
 }
 
-// For (a ASC, b DESC), a strict continuation is a > x OR (a = x AND b < y).
-// Only the final comparison changes for an inclusive endpoint.
-func bound[T any](parts []part[T], values []any, before, inclusive bool) arel.Predicate[T] {
-	var tail arel.Predicate[T]
-	for i := len(parts) - 1; i >= 0; i-- {
-		p := parts[i]
-		v := values[i]
-		lt := p.desc != before
-		if i == len(parts)-1 && inclusive {
-			if lt {
-				tail = p.expr.Lte(v)
-			} else {
-				tail = p.expr.Gte(v)
-			}
-			continue
-		}
-		cmp := p.expr.Gt(v)
-		if lt {
-			cmp = p.expr.Lt(v)
-		}
-		if i != len(parts)-1 {
-			cmp = cmp.Or(p.expr.Eq(v).And(tail))
-		}
-		tail = cmp
-	}
-	return tail
-}
-
 func values[T any](parts []part[T], row *T) ([]any, error) {
 	v := make([]any, len(parts))
 	for i, p := range parts {
@@ -255,7 +227,7 @@ func walk[T any](ctx context.Context, q arel.Select[T], d arel.Dialect, s *Schem
 		if err != nil {
 			return err
 		}
-		q = q.Where(bound(parts, v, i == 1, true))
+		q = q.Where(q.BatchBound(v, i == 1, true))
 	}
 	if q.IsNone() || remaining == 0 {
 		_, _, err := q.BuildFor(d)
@@ -297,7 +269,7 @@ func walk[T any](ctx context.Context, q arel.Select[T], d arel.Dialect, s *Schem
 		if remaining > 0 {
 			remaining -= count
 		}
-		page = base.Where(bound(parts, last, false, false))
+		page = base.Where(base.BatchBound(last, false, false))
 	}
 	return nil
 }

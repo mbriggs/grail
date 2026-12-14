@@ -203,8 +203,8 @@ func TestRangeParameterBudget(t *testing.T) {
 	ctx, db := catalog(t)
 	w := inv.Warehouses
 	// A probe needs only LIMIT and OFFSET. The actual first page after
-	// skipping a row needs two inclusive bounds, each with three parameters.
-	regions := make([]string, 32766-5)
+	// skipping a row needs two inclusive bounds, each with two parameters.
+	regions := make([]string, 32766-3)
 	regions[0] = "ca"
 	opts := record.BatchOptions[inv.Warehouse]{Size: 2, UseRanges: true}
 	err := w.Where(w.Region.In(regions...)).Offset(1).Limit(2).InBatches(ctx, db, opts, func(sqlite.Relation[inv.Warehouse]) error {

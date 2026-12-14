@@ -70,9 +70,9 @@ func Relations[T any](ctx context.Context, q arel.Select[T], d arel.Dialect, s *
 			}
 			result = scope
 			if !canProbe {
-				result = result.Where(bound(parts, keys[0], false, true))
+				result = result.Where(page.BatchBound(keys[0], false, true))
 			}
-			result = result.Where(bound(parts, last, true, true))
+			result = result.Where(page.BatchBound(last, true, true))
 		} else {
 			result = target.Where(arel.InTuples(fields, keys))
 		}
@@ -96,7 +96,7 @@ const (
 	ranges
 )
 
-// Each comparison bound repeats all but the final column. Start and Finish
+// Each bound uses one parameter per cursor column. Start and Finish
 // persist across reads. Only the first page can have an initial offset.
 func (kind pageKind) pageSize(size, width, slots, remaining, endpoints int, offset bool) (int, error) {
 	if kind == exact {
@@ -108,13 +108,12 @@ func (kind pageKind) pageSize(size, width, slots, remaining, endpoints int, offs
 			return 0, errors.New("record: no room for a complete batch key")
 		}
 	}
-	bound := 2*width - 1
-	need := kind.parameters(size, remaining, bound, offset)
+	need := kind.parameters(size, remaining, width, offset)
 	if remaining < 0 || remaining > size {
 		// The next read replaces OFFSET with one strict continuation bound.
-		need = max(need, bound+kind.parameters(size, remaining-size, bound, false))
+		need = max(need, width+kind.parameters(size, remaining-size, width, false))
 	}
-	if endpoints*bound+need > slots {
+	if endpoints*width+need > slots {
 		return 0, errors.New("record: insufficient parameters for batch cursor bounds")
 	}
 	return size, nil

@@ -161,11 +161,11 @@ func TestRetainedBatchKeys(t *testing.T) {
 }
 
 func TestExactPageBudget(t *testing.T) {
-	// A two-column tuple fits in two slots. A second read needs three
+	// A two-column tuple fits in two slots. A second read needs two
 	// comparisons plus LIMIT, even if the first page needs no bounds.
 	for _, tc := range []struct{ slots, remaining, endpoints, want int }{
-		{1, 1, 0, 0}, {2, 1, 0, 1}, {3, -1, 0, 0}, {4, -1, 0, 2},
-		{7, 3, 2, 3}, {7, 4, 2, 0}, {10, -1, 2, 5},
+		{1, 1, 0, 0}, {2, 1, 0, 1}, {2, -1, 0, 0}, {3, -1, 0, 1}, {4, -1, 0, 2},
+		{7, 3, 2, 3}, {6, 4, 2, 0}, {7, 4, 2, 3}, {10, -1, 2, 5},
 	} {
 		n, err := exact.pageSize(int(^uint(0)>>1), 2, tc.slots, tc.remaining, tc.endpoints, false)
 		if n != tc.want || (err != nil) != (tc.want == 0) {

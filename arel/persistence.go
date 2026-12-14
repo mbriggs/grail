@@ -116,6 +116,70 @@ func (q selectCore) batchScope() (limit int, err error) {
 // Only joins to a referenced parent preserve the base row's uniqueness.
 func (q Select[T]) BatchScope() (int, error) { return q.core.batchScope() }
 
+// BatchBound compares a non-null cursor against the batch query's order.
+// The predicate can also be applied to the unordered write target.
+func (q Select[T]) BatchBound(values []any, before, inclusive bool) Predicate[T] {
+	return Predicate[T]{core: batchBound(q.core.order, values, before, inclusive)}
+}
+
+func batchBound(order []orderCore, values []any, before, inclusive bool) predCore {
+	if len(order) == 0 || len(order) != len(values) {
+		return invalidPredCore(errors.New("arel: batch bound must match the order"))
+	}
+	uniform := true
+	for _, o := range order {
+		if o.write == nil || o.nulls != "" {
+			return invalidPredCore(errors.New("arel: invalid batch order"))
+		}
+		uniform = uniform && o.dir == order[0].dir
+	}
+	// A row comparison lets a composite index seek directly to the boundary.
+	if uniform && len(order) > 1 {
+		fields, params := make([]node, len(order)), make([]node, len(order))
+		for i, o := range order {
+			fields[i], params[i] = o.write, value(values[i])
+		}
+		op := boundOperator(order[0], before, inclusive)
+		row := comparison(listNode(fields), op, listNode(params))
+		// SQLite may scan the whole index for a tuple with explicit
+		// collations. Give it a redundant seek on the leading column.
+		prefix := comparison(fields[0], boundOperator(order[0], before, true), params[0])
+		return predCore{write: func(c *compiler, s string) {
+			row(c, s)
+			if c.dialect == SQLite {
+				c.WriteString(" AND ")
+				prefix(c, s)
+			}
+		}}
+	}
+	// Mixed directions need a > x OR (a = x AND b < y). Reuse the
+	// same parameter for both comparisons with x.
+	var tail node
+	for i := len(order) - 1; i >= 0; i-- {
+		field, param := order[i].write, value(values[i])
+		op := boundOperator(order[i], before, tail == nil && inclusive)
+		cmp := comparison(field, op, param)
+		if tail != nil {
+			cmp = combineNode(cmp, " OR ", combineNode(comparison(field, " = ", param), " AND ", tail))
+		}
+		tail = cmp
+	}
+	return predCore{write: tail}
+}
+
+func boundOperator(order orderCore, before, inclusive bool) string {
+	if (order.dir == " DESC") != before {
+		if inclusive {
+			return " <= "
+		}
+		return " < "
+	}
+	if inclusive {
+		return " >= "
+	}
+	return " > "
+}
+
 // WithoutOffset clears the initial skip when advancing a keyset cursor.
 func (q Select[T]) WithoutOffset() Select[T] { q.core.offset = nil; return q }
 

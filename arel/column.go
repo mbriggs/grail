@@ -145,9 +145,9 @@ func inParamsPred(left node, negated bool, params []node) predCore {
 
 //go:noinline
 func listNode(params []node) node {
-	return func(c *compiler, _ string) {
+	return func(c *compiler, s string) {
 		c.WriteByte('(')
-		c.list("", params, ", ")
+		c.list(s, params, ", ")
 		c.WriteByte(')')
 	}
 }
