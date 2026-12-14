@@ -22,6 +22,35 @@ macOS. Go 1.25.0 passed 78 required root tests with PostgreSQL. Both modules
 cross-built for Windows amd64 and passed golangci-lint v2.16.0. A temporary
 negative fixture triggered SA4006, bodyclose and durationcheck.
 
+## Scaffold onboarding
+
+At `c2003d3` two fresh modules outside the checkout followed the
+[public guide](README.md#scaffold-a-web-app). Both used the installed CLI,
+then the generated launcher. Go 1.27.3 on macOS arm64, warm Go caches,
+three logical processors, one run each. Times start at `grail new` and
+exclude the shared 0.54 s CLI install and database server startup.
+
+| App | First passing product test | With subscribers, cumulative | Validation edit to passing tests |
+| --- | ---: | ---: | ---: |
+| PostgreSQL | 2.26 s | 4.95 s | 2.61 s |
+| SQLite | 1.82 s | 4.28 s | 2.42 s |
+
+No handwritten setup or missing command for two independent resources.
+The generated tests exercised invalid submissions, creation, editing,
+readback and deletion with no skips. PostgreSQL used a disposable migrated
+database with `GRAIL_APP_TEST_URL` set. SQLite ran without a database URL.
+Adding three lines to `ProductInput.Validate` rejected negative inventory.
+A separate request assertion verified 422 and the field message on both.
+This maintainer trial excludes a fresh developer's learning time, linking
+subscribers to products and restock delivery. The generated SQLite consumer
+used Go 1.25.0 in go.mod and SQLite v1.59.0, unlike the nested example.
+
+An existing routes file prevented a Route collision before writes. A broken
+template directory left a migration and two Go files in each app.
+[Retry and conflict tests](cmd/grail/scaffold_test.go) now cover recovery
+from that failure, exclusive creation and failed route replacement. Cleanup
+assumes a single generator and a running process. It cannot recover a crash.
+
 ## Verification boundaries
 
 All 29 fuzz targets passed a five-second smoke run per target. The new

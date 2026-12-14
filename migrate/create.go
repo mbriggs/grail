@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -84,12 +85,10 @@ func writeFile(dir, name, scope string, data []byte) (string, error) {
 		return "", err
 	}
 	_, err = file.Write(data)
-	closeErr := file.Close()
-	if err != nil {
-		os.Remove(p)
-		return "", err
+	if err := errors.Join(err, file.Close()); err != nil {
+		return "", errors.Join(err, os.Remove(p))
 	}
-	return p, closeErr
+	return p, nil
 }
 
 func existingMigration(f Status, scope string, data []byte) error {

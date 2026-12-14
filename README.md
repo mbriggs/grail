@@ -50,6 +50,8 @@ Visit [products](http://127.0.0.1:3000/products). Edit `domain/product.go` to ad
 
 Try `bin/grail g scaffold Person email:string` followed by `bin/grail db:migrate`. This adds `/people` at the `// grail:resources` marker in `web/routes.go`. The generator refuses to replace existing resource files. Migration regenerates `domain/records.gen.go` from the database. Keep custom behavior in separate files.
 
+If a scaffold write fails, Grail attempts to remove the files it created and reports cleanup errors. Fix the cause and retry. Empty directories can remain. Avoid concurrent edits to the same files during generation.
+
 SQLite request tests migrate a temporary file and exercise full CRUD. PostgreSQL tests exercise form rendering and failed submissions offline. Set `GRAIL_APP_TEST_URL` to a dedicated, migrated application test database for full CRUD. The test rolls back its transaction. PostgreSQL sequences still advance.
 
 ## Try the persistence layer

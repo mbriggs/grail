@@ -31,6 +31,74 @@ func TestScaffoldPreflight(t *testing.T) {
 	}
 }
 
+func TestScaffoldRetry(t *testing.T) {
+	t.Parallel()
+	app := cli{dir: t.TempDir(), env: map[string]string{"GRAIL_SQLITE_PATH": ""}}
+	if err := os.WriteFile(app.path("go.mod"), []byte("module example.com/shop\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.run(t.Context(), []string{"g", "scaffold", "Product", "name:string"}); err != nil {
+		t.Fatal(err)
+	}
+	// The page doesn't exist at preflight, but its parent cannot be created.
+	blocker := app.path("web/templates/vendors")
+	if err := os.Symlink("missing", blocker); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(app.path("web/routes.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"g", "scaffold", "Vendor", "name:string"}
+	if err := app.run(t.Context(), args); err == nil || !strings.Contains(err.Error(), "vendors") {
+		t.Fatalf("expected template directory failure, got %v", err)
+	}
+	if after, err := os.ReadFile(app.path("web/routes.go")); err != nil || string(after) != string(before) {
+		t.Fatalf("changed existing routes on failure: %v", err)
+	}
+	if target, err := os.Readlink(blocker); err != nil || target != "missing" {
+		t.Fatalf("changed existing link: %q, %v", target, err)
+	}
+	if err := os.Remove(blocker); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.run(t.Context(), args); err != nil {
+		t.Fatalf("retry after repairing template directory: %v", err)
+	}
+	if files, err := os.ReadDir(app.path("db/migrate")); err != nil || len(files) != 2 {
+		t.Fatalf("expected product and vendor migrations, got %v, %v", files, err)
+	}
+}
+
+func TestScaffoldWriteConflict(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	migration := filepath.Join(dir, "migration.sql")
+	model := filepath.Join(dir, "model.go")
+	occupied := filepath.Join(dir, "occupied.go")
+	if err := os.WriteFile(occupied, []byte("existing"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	for _, collide := range []string{"model", "routes"} {
+		if err := os.WriteFile(migration, nil, 0644); err != nil {
+			t.Fatal(err)
+		}
+		files := map[string][]byte{model: nil}
+		if collide == "model" {
+			files[occupied] = nil // Another writer won after preflight.
+		}
+		if err := writeScaffold(migration, files, dir, nil); err == nil {
+			t.Fatalf("expected %s conflict", collide)
+		}
+		if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {
+			t.Fatalf("%s conflict left files: %v, %v", collide, entries, err)
+		}
+		if data, err := os.ReadFile(occupied); err != nil || string(data) != "existing" {
+			t.Fatalf("lost existing file: %q, %v", data, err)
+		}
+	}
+}
+
 func TestScaffold(t *testing.T) {
 	t.Parallel()
 	root, err := filepath.Abs("../..")

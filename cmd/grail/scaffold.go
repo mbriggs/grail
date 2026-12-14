@@ -3,10 +3,13 @@ package main
 import (
 	"bytes"
 	"embed"
+	"errors"
 	"fmt"
 	"go/format"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"text/template"
 
@@ -180,8 +183,20 @@ func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 	if err != nil {
 		return err
 	}
-	fmt.Println(path)
-	for path, data := range files {
+	return writeScaffold(path, files, routesPath, routes)
+}
+
+// Publish the routes last. Only remove files this invocation created.
+func writeScaffold(migration string, files map[string][]byte, routesPath string, routes []byte) (err error) {
+	created := []string{migration}
+	defer func() {
+		if err != nil {
+			for _, path := range created {
+				err = errors.Join(err, os.Remove(path))
+			}
+		}
+	}()
+	for _, path := range slices.Sorted(maps.Keys(files)) {
 		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 			return err
 		}
@@ -189,17 +204,19 @@ func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 		if err != nil {
 			return err
 		}
-		_, err = f.Write(data)
-		closeErr := f.Close()
-		if err != nil {
+		created = append(created, path)
+		_, writeErr := f.Write(files[path])
+		if err := errors.Join(writeErr, f.Close()); err != nil {
 			return err
 		}
-		if closeErr != nil {
-			return closeErr
-		}
+	}
+	if err := writeSource(routesPath, routes); err != nil {
+		return err
+	}
+	for _, path := range created {
 		fmt.Println(path)
 	}
-	return writeSource(routesPath, routes)
+	return nil
 }
 
 func (r *resource) bindFields(args []string) error {

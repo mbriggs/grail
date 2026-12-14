@@ -118,12 +118,10 @@ unless a reproduced crash, silent write or data loss warrants interruption.
   preserves zero counts, search and ordering in one statement.
   [HTTP measurements](record.md#stockroom-subscriber-counts) compare
   preloading, a correlated count and grouping with 0 and 10,000 subscribers.
-- [ ] **Cold start.** From outside the checkout, use only README and public
-  package docs to create a Stockroom-sized app with each database. Migrate,
-  scaffold, submit invalid and valid input, edit a field and run tests.
-  Record missing instructions, handwritten glue and time to first passing
-  test and first edit. Feed failures into the module, D12 and scaffold trials.
-  Inject scaffold failure and check for partial files.
+- [x] **Cold start.** [Standalone PostgreSQL and SQLite trials](../COVERAGE.md#scaffold-onboarding)
+  exercised two resources, invalid and valid submissions and a validation
+  edit. [Scaffold tests](../cmd/grail/scaffold_test.go) reproduce the partial
+  write and check that repairing the directory permits a retry.
 - [ ] **SQLite module boundary.** Test a single module against a standalone
   consumer. Compare minimum Go version, driver compatibility, transitive
   dependencies, generated app builds and duplicated CI steps before deciding.
