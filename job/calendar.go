@@ -185,7 +185,7 @@ var (
 	intervalPhrase = regexp.MustCompile(`^(?:([1-9][0-9]*) ?)?(second|minute|hour|day|week|month|year)s?(?: from (second|minute|hour|day|month)s? ([0-9]+))?$`)
 	wallClock      = regexp.MustCompile(`^([0-9]{1,2})(?::([0-9]{2}))?$`)
 	monthlyPhrase  = regexp.MustCompile(`^(?:([1-9][0-9]*) ?)?months? on (days?|the) (.+)$`)
-	dateWindow     = regexp.MustCompile(`^(?:day|month) from (.+) to (.+)$`)
+	windowPhrase   = regexp.MustCompile(`^(.+?) from (.+?) to (.+)$`)
 	fullMonthRange = regexp.MustCompile(`(?i)^(?:\*|(?:0?1|jan)-(?:12|dec)(?:/0?1)?|(?:0?1|jan|\*)/0?1)$`)
 	fullDateRange  = regexp.MustCompile(`^(?:\*|0?1-31(?:/0?1)?|(?:0?1|\*)/0?1)$`)
 	cronRange      = regexp.MustCompile(`(?i)^([a-z]{3}|l(?:ast)?|-?[0-9]{1,2})(?:-([a-z]{3}|l(?:ast)?|-?[0-9]{1,2}))?(?:/([0-9]{1,2}))?$`)
@@ -229,13 +229,8 @@ func naturalCron(spec string) (string, error) {
 		return intervalCron(match, at, invalid)
 	}
 	fields := []string{"0", "0", "*", "*", "*"}
-	if match := dateWindow.FindStringSubmatch(period); match != nil {
-		first, last := ordinalDay(match[1]), ordinalDay(match[2])
-		if first == "" || last == "" || first == "-1" && last != "-1" {
-			return "", invalid
-		}
-		fields[2] = monthDates.expand(first + "-" + last)
-		return applyCronTimes(fields, at, invalid)
+	if match := windowPhrase.FindStringSubmatch(period); match != nil {
+		return windowCron(match[1], match[2], match[3], at, invalid)
 	}
 	if ordinal, ok := strings.CutSuffix(period, " of the month"); ok {
 		// Fugit can silently drop later dates in this shorthand. Accept a
@@ -256,10 +251,6 @@ func naturalCron(spec string) (string, error) {
 		if fields[2] == "" || strings.HasPrefix(match[3], "the ") {
 			return "", invalid
 		}
-		return applyCronTimes(fields, at, invalid)
-	}
-	if period == "weekday" || period == "weekdays" {
-		fields[4] = "1-5"
 		return applyCronTimes(fields, at, invalid)
 	}
 	fields[4] = cronWeekdays(strings.TrimPrefix(period, "week on "))
@@ -339,7 +330,65 @@ func weekdayNumber(name string) int {
 
 // Accept one inclusive range or a list of individual days. Expand ranges
 // because cron fields cannot wrap from Saturday back to Sunday.
+func windowCron(period, start, end, at string, invalid error) (string, error) {
+	fields := []string{"0", "0", "*", "*", "*"}
+	if period == "month" || period == "day" && ordinalDay(start) != "" {
+		first, last := ordinalDay(start), ordinalDay(end)
+		if first == "" || last == "" || first == "-1" && last != "-1" {
+			return "", invalid
+		}
+		fields[2] = monthDates.expand(first + "-" + last)
+		return applyCronTimes(fields, at, invalid)
+	}
+
+	first, startOK := windowHour(start)
+	last, endOK := windowHour(end)
+	if !startOK || !endOK || at != "" {
+		return "", invalid
+	}
+	if match := intervalPhrase.FindStringSubmatch(period); match != nil {
+		switch match[2] {
+		case "minute":
+			// Fugit excludes the closing hour for minutes and rejects
+			// a zero endpoint. Keep 24:00 distinct until after subtraction.
+			if last == 0 {
+				return "", invalid
+			}
+			last--
+			step, err := cronStep(match[1], "minute", "", invalid)
+			if err != nil {
+				return "", err
+			}
+			fields[0] = step
+		case "day", "hour":
+			if match[1] != "" && match[1] != "1" {
+				return "", invalid
+			}
+		default:
+			return "", invalid
+		}
+	} else {
+		fields[4] = cronWeekdays(period)
+		if fields[4] == "" {
+			return "", invalid
+		}
+	}
+	fields[1] = clockHours.expand(strconv.Itoa(first) + "-" + strconv.Itoa(last))
+	return strings.Join(fields, " "), nil
+}
+
+func windowHour(s string) (int, bool) {
+	if s == "24" || s == "24:00" {
+		return 24, true
+	}
+	h, m, ok := parseClock(s)
+	return h, ok && m == 0
+}
+
 func cronWeekdays(period string) string {
+	if period == "weekday" || period == "weekdays" {
+		return "1-5"
+	}
 	bounds := weekdayRange.FindStringSubmatch(period)
 	if bounds == nil {
 		return calendarList(period, weekdayNumber)

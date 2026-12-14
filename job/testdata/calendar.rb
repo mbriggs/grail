@@ -44,6 +44,24 @@ ordinals.product(ordinals).each do |first, last|
   raise "#{spec} expected #{expected}, got #{dates}" unless dates == expected
 end
 
+# Fugit includes the closing hour for hourly runs. Minute schedules
+# stop just before it. Use 24:00 for an exclusive midnight boundary.
+(0..24).to_a.repeated_permutation(2) do |first, last|
+  ["hour", "15 minutes"].each do |period|
+    spec = "every %s from %02d:00 to %02d:00" % [period, first, last]
+    schedule = Fugit.parse(spec, multi: :fail)
+    if period == "15 minutes" && last.zero?
+      raise "#{spec} unexpectedly recurring" if schedule.is_a?(Fugit::Cron)
+      next
+    end
+    finish = period == "hour" ? last : last - 1
+    finish += 24 if finish < first
+    expected = (first..finish).map { |h| h % 24 }.uniq.sort
+    raise spec unless (schedule.hours || (0..23).to_a) == expected
+    raise spec unless schedule.minutes == (period == "hour" ? [0] : [0, 15, 30, 45])
+  end
+end
+
 cases = [
  "every Thursday at 1 AM", "every month", "every second", "every minute",
  "every day at 00:40", "every day at 00:40 and 15:40", "every hour at minute 12",
@@ -126,7 +144,13 @@ cases = [
  "every day from first to third at noon",
  "every month from 2nd to 2nd",
  "every day from the 1st to the 31st at 9am America/Toronto",
- "at noon every day from the 10th to the 15th"
+ "at noon every day from the 10th to the 15th",
+ "every weekday from nine am to five pm", "every Monday and Wednesday from 10am to 3pm",
+ "every Fri from 10pm to 2am", "every Mon-Fri from 9am to 5pm",
+ "every hour from noon to midnight", "every day from 00:00 to 24:00",
+ "every 15m from 9am to 5pm", "every minute from 9am to 10am",
+ "every 15 minutes from 10pm to 2am", "every 10 minutes from 22:00 to 24:00",
+ "every day from 9am to 5pm America/Toronto", "every hour from 11pm to 3am Europe/Berlin"
 ]
 times = %w[2026-03-07T14:00:00Z 2026-03-08T06:30:00Z 2026-11-01T05:30:00Z 2026-12-31T23:59:59Z]
 puts JSON.pretty_generate(cases.map do |spec|

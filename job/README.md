@@ -469,6 +469,8 @@ Use `from` or `starting at` to stagger jobs within a calendar field. For example
 
 Check the versions in your application lockfile when moving schedules. Grail follows Fugit 1.14.0 and EtOrbi 1.4.2 for these examples. Solid Queue’s development lockfile uses Fugit 1.11.1 and EtOrbi 1.2.11. That pair rejects the offset phrases above, counts alternating weeks differently and expands `SAT-TUE/2` to every day. Use `SAT,MON` for the same two days across versions.
 
+Whole-hour windows follow Fugit's endpoint rules. `every weekday from 9am to 5pm` includes 5pm. `every 15 minutes from 9am to 5pm` ends at 4:45pm. For a minute interval ending at midnight, write `24:00`. An overnight weekday range applies the weekday to each run. For example, `every Fri from 10pm to 2am` runs at midnight, 1am, 2am, 10pm and 11pm on Friday. Use cron for fractional hours, multi-hour steps or an additional `at` clause. Grail rejects those combinations because Fugit can silently discard part of the request.
+
 Use full weekday names or three-letter abbreviations. Specify one inclusive range with `-`, `to` or `through`, or list individual days with commas, `and` or `or`. Ranges can cross Sunday. Grail rejects mixtures such as `every Mon-Fri and Sun` because Fugit can silently omit the extra day. Spell out the list or use cron.
 
 Cron hour `24` means midnight on the selected date. For example, `30 24 * * MON` runs at 00:30 on Monday. Fugit applies steps before converting hour 24 to 0. The range `24-2/2` selects hours 24 and 1 from the sequence 24, 0, 1, 2, so it runs at midnight and 1am. For a step starting at hour 0, write `0-2/2`. Midnight runs once even when both `0` and `24` occur in the same list.

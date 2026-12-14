@@ -22,7 +22,7 @@ func TestRecurringFugit(t *testing.T) {
 		Runs map[string]time.Time
 	}
 	check(t, json.Unmarshal(data, &cases))
-	if len(cases) < 208 {
+	if len(cases) < 220 {
 		t.Fatal("missing schedule fixtures")
 	}
 	for _, tc := range cases {
@@ -45,9 +45,55 @@ func TestRecurringFugit(t *testing.T) {
 	}
 }
 
+func TestRecurringHourWindows(t *testing.T) {
+	t.Parallel()
+	midnight := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, period := range []string{"hour", "15 minutes"} {
+		for first := range 25 {
+			for last := range 25 {
+				spec := fmt.Sprintf("every %s from %02d:00 to %02d:00", period, first, last)
+				task, err := Recurring("daily", spec, Queue[int]("reports"), 1, Options{})
+				if period == "15 minutes" && last == 0 {
+					if err == nil {
+						t.Fatal(spec, "accepted a non-recurring Fugit phrase")
+					}
+					continue
+				}
+				check(t, err)
+				step, span := time.Hour, last-first
+				if period == "15 minutes" {
+					step = 15 * time.Minute
+					span--
+				}
+				if span < 0 {
+					span += 24
+				}
+				// Walk the UTC clock through tomorrow's first match to
+				// detect both missing and extra runs across midnight.
+				after := midnight.Add(-time.Second)
+				for want := midnight; ; want = want.Add(step) {
+					if (want.Hour()-first+24)%24 > span {
+						continue
+					}
+					got, err := task.Next(after)
+					if err != nil || !got.Equal(want) {
+						t.Fatalf("%s after %v got %v (%v), want %v", spec, after, got, err, want)
+					}
+					if want.Day() == 2 {
+						break
+					}
+					after = got
+				}
+			}
+		}
+	}
+}
+
 func TestRecurringInvalidPhrases(t *testing.T) {
 	t.Parallel()
-	for _, spec := range []string{"every 0m", "every 13M", "every 61min", "every 90s", "every 25h", "every 32d", "every 2m from month 2", "every 2M from minute 2", "every 5ms", "every 5mins", "every 5mo", "once a year", "tomorrow", "every 0 minutes", "every day at 25", "every day at 12:60", "every day at 14pm", "every day at 0am", "every day at", "every day at 12:25 and", "at 5am", "every day at noon Local", "every hour at minute 60", "CRON_TZ=UTC every day Europe/Madrid", "TZ=Local every day", "every day at 9am Bad/Zone", "every day at 00:40 and 15:20",
+	for _, spec := range []string{
+		"every day from 9:15 to 17:15", "every 2 hours from 9am to 5pm", "every day from 9am to 5pm at 2pm",
+		"every second from 9am to 5pm", "every 0m", "every 13M", "every 61min", "every 90s", "every 25h", "every 32d", "every 2m from month 2", "every 2M from minute 2", "every 5ms", "every 5mins", "every 5mo", "once a year", "tomorrow", "every 0 minutes", "every day at 25", "every day at 12:60", "every day at 14pm", "every day at 0am", "every day at", "every day at 12:25 and", "at 5am", "every day at noon Local", "every hour at minute 60", "CRON_TZ=UTC every day Europe/Madrid", "TZ=Local every day", "every day at 9am Bad/Zone", "every day at 00:40 and 15:20",
 		"every day in Japan at 9am UTC", "every day in Local at 9am", "every day at 9am in Bad/Zone",
 		"every day in UnknownCity at noon", "TZ=UTC every day in Japan at noon", "0 9 * * * in GMT",
 		"every day in", "every hour at minutes", "every hour at minutes 5 and 60", "every hour at minutes 5,,10",
@@ -211,6 +257,9 @@ func TestRecurringPersistedZone(t *testing.T) {
 func TestRecurringClockTransitions(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ spec, after, want string }{
+		{"every 15 minutes from 1am to 4am America/Toronto", "2026-11-01T05:45:00Z", "2026-11-01T06:00:00Z"},
+		{"every 15 minutes from 1am to 4am America/Toronto", "2026-03-08T06:45:00Z", "2026-03-08T07:00:00Z"},
+		{"every Fri from 10pm to 2am", "2026-03-06T23:00:00Z", "2026-03-13T00:00:00Z"},
 		{"30 2 L * * Europe/Berlin", "2024-03-01T00:00:00Z", "2024-04-30T00:30:00Z"},
 		{"30 2 last * * Europe/Berlin", "2021-10-31T00:30:00Z", "2021-10-31T01:30:00Z"},
 		{"0 0 -29 2 *", "2096-03-01T00:00:00Z", "2104-02-01T00:00:00Z"},
@@ -281,6 +330,7 @@ func FuzzRecurring(f *testing.F) {
 	f.Add("every day from the 28th to the 2nd at noon")
 	f.Add("every 3M on the last at noon")
 	f.Add("every 3m from minute 2")
+	f.Add("every 15 minutes from 22:00 to 24:00")
 	f.Add("at 9am every 3M")
 	f.Add("every day at nine am, noon or five pm")
 	f.Add("every Thursday at 24:30")
