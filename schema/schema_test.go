@@ -57,6 +57,9 @@ func TestInspect(t *testing.T) {
 		t.Fatalf("columns: %+v", p.Columns)
 	}
 	price, tags, total := p.Columns[3], p.Columns[4], p.Columns[5]
+	if price.SQLType != "store_test.price" || price.DomainBase != "numeric(10,2)" || tags.DomainBase != "" {
+		t.Fatal(price, tags)
+	}
 	if price.Nullable || price.Type != "numeric" || price.Default == "" || !tags.Array || !tags.Nullable || !slices.Equal(tags.EnumValues, []string{"draft", "live"}) || total.Default != "" || total.Generated != "stored" || total.Expression == "" {
 		t.Fatalf("types: %+v", p.Columns)
 	}

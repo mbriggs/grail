@@ -78,11 +78,11 @@ The [creation trial](record/creation_test.go) compares a hand-written draft
 with live Rails and exercises the existing stores on both engines. It covers
 literal and computed defaults. Both adapters compile and run the
 [generated draft checks](recordgen/testdata/index_test.go). Finite PostgreSQL
-decimal defaults use exact arithmetic. Arrays and nonzero decimal defaults
-on domains with unknown scale still need catalog decoding. Fixed dates and
+decimal defaults use exact arithmetic, including through nested domains.
+Array defaults still need catalog decoding. Fixed dates and
 timestamps use UTC values, with PostgreSQL rounding to the column precision.
 Scalar PostgreSQL
-enum defaults use the declared type and its catalog labels. See [defaults and explicit null](PERSISTENCE.md#defaults-and-explicit-null).
+enum defaults use the resolved type and its catalog labels. See [defaults and explicit null](PERSISTENCE.md#defaults-and-explicit-null).
 
 ### D5. The operation owns the permitted fields
 

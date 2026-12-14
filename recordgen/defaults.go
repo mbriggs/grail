@@ -1,6 +1,7 @@
 package recordgen
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"slices"
@@ -68,13 +69,14 @@ func literalDefault(c schema.Column, typ string) (string, bool) {
 		return "", false
 	}
 	sql := defaultSQL(c)
+	decl := cmp.Or(c.DomainBase, c.SQLType)
 	if typ == "time.Time" {
-		return calendarDefault(c, sql)
+		return calendarDefault(c, decl, sql)
 	}
 	if c.EnumValues != nil {
 		// format_type and pg_get_expr use the same search path and quote
-		// identifiers alike. Only remove the declared type's exact cast.
-		literal, cast := strings.CutSuffix(sql, "::"+c.SQLType)
+		// identifiers alike. Only remove the resolved type's exact cast.
+		literal, cast := strings.CutSuffix(sql, "::"+decl)
 		label, ok := quotedLiteral(literal)
 		return strconv.Quote(label), cast && ok && slices.Contains(c.EnumValues, label)
 	}
@@ -82,7 +84,7 @@ func literalDefault(c schema.Column, typ string) (string, bool) {
 		// pg_get_expr can include the result type even for a literal.
 		switch c.Type {
 		case "numeric":
-			return numericLiteral(c.SQLType, sql)
+			return numericLiteral(decl, sql)
 		case "int2", "int4", "int8":
 			// The cast describes the literal, even for a bigint column
 			// with a default like '-5'::integer.
@@ -130,10 +132,9 @@ var timestampType = regexp.MustCompile(`^timestamp(?:\(([0-6])\))? (with|without
 
 // Only same-type casts are independent of the inserting session's timezone.
 // SQLite preserves fractional seconds regardless of declared precision.
-func calendarDefault(c schema.Column, sql string) (string, bool) {
+func calendarDefault(c schema.Column, cast, sql string) (string, bool) {
 	unit := time.Nanosecond
 	if c.TypeSchema == "pg_catalog" {
-		cast := c.SQLType
 		if parts := timestampType.FindStringSubmatch(cast); parts != nil {
 			cast = "timestamp " + parts[2] + " time zone"
 			if parts[1] != "" {

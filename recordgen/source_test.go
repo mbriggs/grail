@@ -46,7 +46,12 @@ func TestRecordScan(t *testing.T) {
    lock_version records.int4 NOT NULL DEFAULT 'draft');
  CREATE TYPE state AS ENUM ('in progress','live');
  CREATE DOMAIN price AS numeric(10,2) DEFAULT 0 NOT NULL;
- CREATE TABLE products(id bigserial PRIMARY KEY, cost price, state state DEFAULT 'in progress', tags state[],
+ CREATE DOMAIN discount AS price DEFAULT 2.785;
+ CREATE DOMAIN retail AS discount;
+ CREATE DOMAIN publication AS state DEFAULT 'live';
+ CREATE DOMAIN cutoff AS timestamp(2) DEFAULT '2024-01-01 12:34:56.789';
+ CREATE TABLE products(id bigserial PRIMARY KEY, cost price, sale retail, rebate price DEFAULT -12.345,
+ deadline cutoff, visibility publication, state state DEFAULT 'in progress', tags state[],
  ratio numeric DEFAULT 3.14159265358979323846, fee numeric(5,2) DEFAULT -12.345,
  pack_size numeric(4,-1) DEFAULT 145, amount numeric(10,2) NOT NULL DEFAULT 2.78,
  doc json, markup xml, location point, outline polygon, samples json[],

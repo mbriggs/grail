@@ -210,7 +210,7 @@ func testEnumDefaults(t *testing.T, conn *pgx.Conn) {
 		t.Fatal("missing enum defaults", draft, Subscribers.New())
 	}
 	diff := p.Diff(&draft, &stored)
-	if diff.Changed(p.State) || diff.Changed(p.Priority) || diff.Changed(p.Greeting) {
+	if diff.Changed(p.Visibility) || diff.Changed(p.State) || diff.Changed(p.Priority) || diff.Changed(p.Greeting) {
 		t.Fatal("database disagrees with New", diff.Names())
 	}
 	draft.ID = 8012
@@ -242,6 +242,9 @@ func testDecimalDefaults(t *testing.T, conn *pgx.Conn) {
 	diff := p.Diff(&draft, &stored)
 	if diff.Changed(p.Ratio) || diff.Changed(p.Fee) || diff.Changed(p.PackSize) || diff.Changed(p.Amount) || diff.Changed(p.Cost) {
 		t.Fatal("decimal defaults differ from PostgreSQL", diff.Names())
+	}
+	if diff.Changed(p.Sale) || diff.Changed(p.Rebate) || diff.Changed(p.Deadline) {
+		t.Fatal("domain defaults differ from PostgreSQL", diff.Names())
 	}
 	if draft.Ratio.Int.String() != "314159265358979323846" || draft.Ratio.Exp != -20 {
 		t.Fatal("lost decimal precision", draft.Ratio)

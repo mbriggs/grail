@@ -37,6 +37,7 @@ type Table struct {
 // scalar type used for domains and array elements. Expressions are SQL text.
 type Column struct {
 	Name, SQLType                            string
+	DomainBase                               string // Resolved SQL declaration for a scalar domain column, including modifiers.
 	DeclaredTypeSchema, DeclaredType         string
 	Sequence                                 string
 	TypeSchema, Type                         string
@@ -150,12 +151,13 @@ func Inspect(ctx context.Context, conn *pgx.Conn, namespace string) ([]Table, er
 const columnSQL = `
  WITH RECURSIVE types AS (
    SELECT a.attrelid, a.attnum, a.atttypid AS oid, false AS is_array,
-          a.attnotnull AS required, NULL::text COLLATE "C" AS domain_default
+          a.atttypmod AS typmod, a.attnotnull AS required, NULL::text COLLATE "C" AS domain_default
    FROM pg_attribute a WHERE a.attrelid=ANY($1) AND a.attnum>0 AND NOT a.attisdropped
    UNION ALL
    SELECT x.attrelid,x.attnum,
           CASE WHEN t.typtype='d' THEN t.typbasetype ELSE t.typelem END,
           x.is_array OR t.typtype<>'d',
+          CASE WHEN t.typtype='d' THEN t.typtypmod ELSE x.typmod END,
           x.required OR (NOT x.is_array AND t.typnotnull),
           coalesce(x.domain_default,CASE WHEN NOT x.is_array THEN pg_get_expr(t.typdefaultbin,0) END)
    FROM types x JOIN pg_type t ON t.oid=x.oid
@@ -165,6 +167,7 @@ const columnSQL = `
         CASE WHEN a.attidentity<>'' OR d.oid IS NOT NULL THEN
         coalesce(pg_get_serial_sequence(x.attrelid::regclass::text,a.attname),'') ELSE '' END,
         n.nspname,t.typname,NOT x.required,x.is_array,
+        CASE WHEN dt.typtype='d' AND NOT x.is_array THEN format_type(x.oid,x.typmod) ELSE '' END,
         CASE WHEN t.typtype='e' THEN ARRAY(SELECT enumlabel::text FROM pg_enum WHERE enumtypid=t.oid ORDER BY enumsortorder) END,
         coalesce(pg_get_expr(d.adbin,d.adrelid),x.domain_default,''),
         CASE a.attidentity WHEN 'a' THEN 'always' WHEN 'd' THEN 'by default' ELSE '' END,
@@ -188,7 +191,7 @@ func columns(ctx context.Context, tx pgx.Tx, ids []uint32, tables map[uint32]*Ta
 		var c Column
 		err := rows.Scan(
 			&id, &c.Name, &c.SQLType, &c.DeclaredTypeSchema, &c.DeclaredType, &c.Sequence,
-			&c.TypeSchema, &c.Type, &c.Nullable, &c.Array, &c.EnumValues,
+			&c.TypeSchema, &c.Type, &c.Nullable, &c.Array, &c.DomainBase, &c.EnumValues,
 			&c.Default, &c.Identity, &c.Generated, &c.Comment,
 		)
 		if err != nil {
