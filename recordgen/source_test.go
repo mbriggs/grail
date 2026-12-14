@@ -113,6 +113,13 @@ second', enabled boolean NOT NULL DEFAULT true,
   reference uuid DEFAULT 'A0EEBC999C0B4EF8BB6D6BB9BD380A11',
   owner uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000',
   related uuid[] DEFAULT '{A0EEBC999C0B4EF8BB6D6BB9BD380A11}', others uuid[] DEFAULT '{}');
+ CREATE DOMAIN opening_hour AS time(2) DEFAULT '13:30:59.995';
+ CREATE TABLE shifts(id bigserial PRIMARY KEY, opens opening_hour NOT NULL,
+   closes time(3) NOT NULL DEFAULT '23:59:59.9995', midnight time NOT NULL DEFAULT '00:00',
+   final_hour time DEFAULT '24:00', sample time(6) DEFAULT '02:01:00.456'::time(2),
+   breaks time(1)[] NOT NULL DEFAULT '{"00:00:00","24:00:00","13:01:01.05"}',
+   periods time[] DEFAULT ARRAY[time '22:10', time '01:20:00.000001'],
+   computed time DEFAULT LOCALTIME, stamp timestamp(1) DEFAULT '1999-12-31 23:59:59.9501'::timestamp(2));
  CREATE DOMAIN mask AS bit(3) DEFAULT B'101';
  CREATE TABLE switches(id bigserial PRIMARY KEY, flags bit(8) NOT NULL DEFAULT '00000011',
   extra bit varying(4) DEFAULT '0011', empty_bits varbit NOT NULL DEFAULT B'', missing bit,
@@ -156,7 +163,7 @@ second', enabled boolean NOT NULL DEFAULT true,
  AND current_setting('TimeZone')='Asia/Kathmandu'`).Scan(&restored); err != nil || !restored {
 		t.Fatal("inspection changed session settings", err)
 	}
-	if len(tables) != 16 || tables[3].Name != "products" || tables[3].Columns[0].Sequence == "" {
+	if len(tables) != 17 || tables[3].Name != "products" || tables[3].Columns[0].Sequence == "" {
 		t.Fatalf("serial sequence missing: %+v", tables)
 	}
 	if _, err := recordgen.SQLite.Source("models", tables); err == nil {
@@ -290,6 +297,7 @@ func TestScan(t *testing.T) {
  testHstore(t,conn)
  testNetworks(t,conn)
  testBits(t,conn)
+ testClockDefaults(t,conn)
  testLtree(t,conn)
  testProductDiff(t,conn)
  opts:=record.BatchOptions[Rank]{Size:1}

@@ -764,3 +764,48 @@ func testBits(t *testing.T, conn *pgx.Conn) {
 		t.Fatal("bit cursor", seen, err)
 	}
 }
+
+// PostgreSQL keeps 24:00 distinct from midnight and rounds first at the
+// explicit cast's precision, then at the column's precision.
+func testClockDefaults(t *testing.T, conn *pgx.Conn) {
+	ctx := t.Context()
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	p := Shifts
+	draft := p.New()
+	row, err := p.Create(ctx, tx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if draft.Computed != nil || row.Computed == nil {
+		t.Fatal("LOCALTIME must be evaluated on insert")
+	}
+	draft.ID, draft.Computed = row.ID, row.Computed
+	if changed := p.Diff(&draft, &row); changed.Any() {
+		t.Fatal("clock defaults", changed.Names())
+	}
+	if row.Closes.Microseconds != (24*time.Hour).Microseconds() || row.Closes != *row.FinalHour || !row.Midnight.Valid || row.Midnight.Microseconds != 0 || row.Sample.Microseconds%1000000 != 460000 {
+		t.Fatal(row)
+	}
+	row.Closes = row.Midnight
+	row.FinalHour = nil
+	row.Breaks[1] = row.Midnight
+	if names := p.Diff(row.revision, &row).Names(); !slices.Equal(names, []string{"closes", "final_hour", "breaks"}) {
+		t.Fatal(names)
+	}
+	saved, err := p.Save(ctx, tx, row)
+	if err != nil || p.Diff(&row, &saved).Any() {
+		t.Fatal(saved, err)
+	}
+	late, err := p.Save(ctx, tx, p.New())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := p.Where(p.Closes.Gt(saved.Closes)).Sole(ctx, tx)
+	if err != nil || got.ID != late.ID {
+		t.Fatal(got, err)
+	}
+}

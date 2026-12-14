@@ -19,10 +19,6 @@ import (
 	"grail/schema"
 )
 
-// pg_get_expr retains some typed NULLs, for example when the precision
-// of a timestamp literal differs from that of its column.
-var nullTimeDefault = regexp.MustCompile(`^NULL::(date|timestamp(\([0-6]\))? (with|without) time zone)$`)
-
 // SQLite retains extra parentheses around literals in pragma_table_xinfo.
 // Callers still have to recognize the entire remaining expression.
 func defaultSQL(c schema.Column) string {
@@ -40,7 +36,12 @@ func hasValueDefault(c schema.Column) bool {
 	if sql == "" || strings.EqualFold(sql, "NULL") {
 		return false
 	}
-	return c.TypeSchema != "pg_catalog" || !nullTimeDefault.MatchString(sql)
+	// pg_get_expr retains typed NULLs on temporal columns.
+	if cast, ok := strings.CutPrefix(sql, "NULL::"); ok && c.TypeSchema == "pg_catalog" {
+		kind, _ := temporalUnit(cast)
+		return kind == ""
+	}
+	return true
 }
 
 // A draft can start with a value only if the catalog describes it exactly.
@@ -95,7 +96,7 @@ func scalarDefault(c schema.Column, typ, decl, sql string) (string, bool) {
 	switch typ {
 	case "float32", "float64":
 		return floatDefault(typ, sql, c.TypeSchema == "pg_catalog")
-	case "time.Time":
+	case "time.Time", "pgtype.Time":
 		return calendarDefault(c, decl, sql)
 	}
 	if c.EnumValues != nil || extensionCodecs[c.Type] != "" {
@@ -212,8 +213,8 @@ func postgresLiteral(c schema.Column, decl, value string) (string, bool) {
 		return floatDefault(scalar(c), value, true)
 	case "bit", "varbit":
 		return bitDefault(decl, value)
-	case "date", "timestamp", "timestamptz":
-		return calendarLiteral(c, decl, value)
+	case "date", "time", "timestamp", "timestamptz":
+		return calendarLiteral(c, decl, decl, value)
 	case "numeric":
 		return numericLiteral(decl, value)
 	case "bytea":
@@ -264,14 +265,31 @@ func jsonDefault(value string) (string, bool) {
 	return "json.RawMessage(" + strconv.Quote(string(raw)) + ")", true
 }
 
-var timestampType = regexp.MustCompile(`^timestamp(?:\(([0-6])\))? (?:with|without) time zone$`)
+var temporalType = regexp.MustCompile(`^(timestamp|time)(?:\(([0-6])\))?( (?:with|without) time zone)$`)
 
-// Only same-type casts are independent of the inserting session's timezone.
-// SQLite preserves fractional seconds regardless of declared precision.
-func calendarDefault(c schema.Column, cast, sql string) (string, bool) {
+func temporalUnit(decl string) (string, time.Duration) {
+	if decl == "date" {
+		return decl, time.Nanosecond
+	}
+	parts := temporalType.FindStringSubmatch(decl)
+	if parts == nil || parts[1] == "time" && parts[3] == " with time zone" {
+		return "", 0
+	}
+	unit := time.Microsecond
+	if parts[2] != "" {
+		unit = time.Second
+		for range int(parts[2][0] - '0') {
+			unit /= 10
+		}
+	}
+	return parts[1] + parts[3], unit
+}
+
+func calendarDefault(c schema.Column, decl, sql string) (string, bool) {
+	cast := decl
 	if c.TypeSchema == "pg_catalog" {
 		var ok bool
-		sql, ok = strings.CutSuffix(sql, "::"+typeModifier.ReplaceAllString(cast, ""))
+		sql, cast, ok = strings.Cut(sql, "::")
 		if !ok {
 			return "", false
 		}
@@ -280,21 +298,23 @@ func calendarDefault(c schema.Column, cast, sql string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	return calendarLiteral(c, cast, value)
+	return calendarLiteral(c, decl, cast, value)
 }
 
-func calendarLiteral(c schema.Column, cast, value string) (string, bool) {
-	unit := time.Nanosecond
+// PostgreSQL applies the literal cast before the column modifier. Cross-type
+// casts may depend on the inserting session's timezone. SQLite preserves
+// fractional seconds regardless of declared precision.
+func calendarLiteral(c schema.Column, decl, cast, value string) (string, bool) {
+	source, target := time.Nanosecond, time.Nanosecond
 	if c.TypeSchema == "pg_catalog" {
-		if parts := timestampType.FindStringSubmatch(cast); parts != nil {
-			if parts[1] != "" {
-				unit = time.Second
-				for range int(parts[1][0] - '0') {
-					unit /= 10
-				}
-			}
-		} else if cast != "date" {
+		var from, to string
+		from, source = temporalUnit(cast)
+		to, target = temporalUnit(decl)
+		if from == "" || from != to {
 			return "", false
+		}
+		if to == "time without time zone" {
+			return clockLiteral(value, source, target)
 		}
 	}
 	if strings.EqualFold(c.Type, "date") && len(value) != len(time.DateOnly) {
@@ -303,16 +323,32 @@ func calendarLiteral(c schema.Column, cast, value string) (string, bool) {
 	for _, layout := range []string{time.DateOnly, time.DateTime, time.RFC3339Nano,
 		"2006-01-02 15:04:05Z07:00", "2006-01-02 15:04:05-07", "2006-01-02T15:04:05"} {
 		if at, err := time.Parse(layout, value); err == nil {
-			at = at.UTC()
-			// PostgreSQL rounds ties away from its epoch (2000-01-01).
-			if at.Year() < 2000 && unit > 1 && time.Duration(at.Nanosecond())%unit == unit/2 {
-				at = at.Add(-time.Nanosecond)
-			}
-			at = at.Round(unit)
+			at = roundTimestamp(roundTimestamp(at.UTC(), source), target)
 			return fmt.Sprintf("time.Date(%d,%d,%d,%d,%d,%d,%d,time.UTC)", at.Year(), at.Month(), at.Day(), at.Hour(), at.Minute(), at.Second(), at.Nanosecond()), true
 		}
 	}
 	return "", false
+}
+
+func roundTimestamp(at time.Time, unit time.Duration) time.Time {
+	// PostgreSQL rounds ties away from its epoch (2000-01-01).
+	if at.Year() < 2000 && unit > 1 && time.Duration(at.Nanosecond())%unit == unit/2 {
+		at = at.Add(-time.Nanosecond)
+	}
+	return at.Round(unit)
+}
+
+// PostgreSQL's final time of day cannot be represented by time.Time.
+var clockText = regexp.MustCompile(`^(?:24:00:00|(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\.[0-9]{1,6})?)$`)
+
+func clockLiteral(value string, source, target time.Duration) (string, bool) {
+	var clock pgtype.Time
+	if !clockText.MatchString(value) || clock.Scan(value) != nil {
+		return "", false
+	}
+	elapsed := time.Duration(clock.Microseconds) * time.Microsecond
+	clock.Microseconds = elapsed.Round(source).Round(target).Microseconds()
+	return fmt.Sprintf("%#v", clock), true
 }
 
 func quotedLiteral(sql string) (string, bool) {

@@ -1,6 +1,7 @@
 package recordgen
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"grail/internal/testdb"
 	"grail/schema"
 )
 
@@ -17,7 +19,7 @@ func TestValueDefaults(t *testing.T) {
 		want bool
 	}{
 		{"", false}, {"NULL", false}, {"( ( NuLl ) )", false},
-		{"NULL::date", false}, {"NULL::timestamp without time zone", false},
+		{"NULL::time(0) without time zone", false}, {"NULL::date", false}, {"NULL::timestamp without time zone", false},
 		{"NULL::timestamp(3) with time zone", false},
 		{"'NULL'", true}, {"'NULL'::text", true}, {"NULL::date IS NULL", true},
 		{"CURRENT_TIMESTAMP", true}, {"coalesce(NULL, now())", true}, {"NULL::custom", true},
@@ -294,6 +296,50 @@ func TestBitDefaults(t *testing.T) {
 		}
 		if got, ok := literalDefault(c, scalar(c)); ok != tc.ok {
 			t.Errorf("%s default %s: %q %t", tc.decl, tc.sql, got, ok)
+		}
+	}
+}
+
+func TestClockExpressionDefaults(t *testing.T) {
+	for _, sql := range []string{
+		"CURRENT_TIME", "LOCALTIME", "now()::time without time zone",
+		"'00:00:00'::time with time zone", "'2024-03-01'::date",
+		"'24:00:01'::time without time zone", "'12:61:00'::time without time zone",
+		"'12:34:00.0000001'::time without time zone", "'12:34:56'::time(7) without time zone",
+	} {
+		c := schema.Column{TypeSchema: "pg_catalog", Type: "time", SQLType: "time without time zone", Default: sql}
+		if got, ok := literalDefault(c, scalar(c)); ok {
+			t.Errorf("%s generated %q", sql, got)
+		}
+	}
+}
+
+// Compare all cast and storage precisions with PostgreSQL, especially
+// double rounding, fractional ties and carry into 24:00.
+func TestClockDefaults(t *testing.T) {
+	values := []string{"00:00:00", "00:00:00.000001", "12:34:56.123456", "23:59:59.999994", "23:59:59.999995", "23:59:59.999996", "24:00:00"}
+	for precision := 0; precision < 5; precision++ {
+		for _, suffix := range []string{"49", "50", "51"} {
+			values = append(values, "23:59:59."+strings.Repeat("9", precision)+suffix)
+		}
+	}
+	db := testdb.Postgres(t)
+	for source := 0; source <= 6; source++ {
+		for target := 0; target <= 6; target++ {
+			cast := fmt.Sprintf("time(%d) without time zone", source)
+			decl := fmt.Sprintf("time(%d) without time zone", target)
+			var stored []pgtype.Time
+			err := db.QueryRow(t.Context(), "SELECT ARRAY(SELECT v::"+cast+"::"+decl+" FROM unnest($1::text[]) AS v)", values).Scan(&stored)
+			if err != nil || len(stored) != len(values) {
+				t.Fatal(err, len(stored))
+			}
+			for i, value := range values {
+				c := schema.Column{TypeSchema: "pg_catalog", Type: "time", SQLType: decl, Default: "'" + value + "'::" + cast}
+				got, ok := literalDefault(c, scalar(c))
+				if !ok || got != fmt.Sprintf("%#v", stored[i]) {
+					t.Fatalf("%s to %s: got %q want %#v", c.Default, decl, got, stored[i])
+				}
+			}
 		}
 	}
 }
