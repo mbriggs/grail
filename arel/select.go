@@ -124,18 +124,25 @@ func (q selectCore) appendCount(c *compiler) {
 	c.WriteString(") AS counted")
 }
 
+func (q selectCore) grouped() bool { return len(q.group) > 0 || len(q.having) > 0 }
+
 // Sorting cannot change the number of rows on a page. Keep it when
 // choosing which rows to lock or which DISTINCT ON representative wins.
 // CountOf has separate rules because NULLs on the page affect its result.
 func (q selectCore) appendCardinalityRows(c *compiler) {
 	if q.lock == "" && len(q.distinctOn) == 0 {
 		q.order = nil
-		if len(q.group) > 0 && (q.fullRecord || len(q.projects) == 0) {
-			// A model's columns need not depend on the group key. Count
-			// each group, including groups of equal size, exactly once.
+		if q.grouped() && (q.fullRecord || len(q.projects) == 0) {
+			// HAVING alone forms one group, even over zero input rows.
+			// Group sizes can repeat, so keep duplicates.
 			q.projects = []node{countStarNode}
 			q.distinct = false
 		}
+	}
+	if q.none && len(q.group) == 0 && len(q.having) > 0 {
+		// WHERE FALSE alone would still satisfy HAVING COUNT(*) = 0
+		// when None is nested inside an EXISTS predicate.
+		q.having = append(slices.Clip(q.having), predCore{write: falseNode})
 	}
 	q.appendSQL(c)
 }

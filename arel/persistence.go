@@ -67,7 +67,7 @@ func (q selectCore) filteredDelete() (mutationCore, error) {
 
 //go:noinline
 func (q selectCore) filtered(m mutationCore) (mutationCore, error) {
-	if len(q.filters) == 0 || q.from.name == "" || q.from.function || q.derived != nil || q.alias != "" || q.lock != "" || q.wait != "" || len(q.ctes) > 0 || len(q.joins) > 0 || q.distinct || len(q.distinctOn) > 0 || len(q.projects) > 0 || len(q.group) > 0 || len(q.having) > 0 || len(q.order) > 0 || q.limit != nil || q.offset != nil {
+	if len(q.filters) == 0 || q.from.name == "" || q.from.function || q.derived != nil || q.alias != "" || q.lock != "" || q.wait != "" || len(q.ctes) > 0 || len(q.joins) > 0 || q.distinct || len(q.distinctOn) > 0 || len(q.projects) > 0 || q.grouped() || len(q.order) > 0 || q.limit != nil || q.offset != nil {
 		return mutationCore{}, errors.New("bulk write requires a table with only WHERE filters")
 	}
 	m.filters = append(m.filters, q.filters...)
@@ -93,7 +93,7 @@ func (q Select[T]) FilteredDelete() (Mutation[T], error) {
 
 //go:noinline
 func (q selectCore) batchScope() (limit int, err error) {
-	if q.from.name == "" || q.from.function || q.derived != nil || len(q.group) > 0 || len(q.having) > 0 || len(q.distinctOn) > 0 {
+	if q.from.name == "" || q.from.function || q.derived != nil || q.grouped() || len(q.distinctOn) > 0 {
 		return 0, errors.New("arel: batching requires a base table")
 	}
 	for _, j := range q.joins {

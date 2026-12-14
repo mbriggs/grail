@@ -136,4 +136,4 @@ func (q selectCore) reversiblePage() (bool, error) {
 func (q Select[T]) ReversiblePage() (bool, error) { return q.core.reversiblePage() }
 
 // Grouped reports whether grouping or HAVING can combine or reject rows.
-func (q Select[T]) Grouped() bool { return len(q.core.group) > 0 || len(q.core.having) > 0 }
+func (q Select[T]) Grouped() bool { return q.core.grouped() }

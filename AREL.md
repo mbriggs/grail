@@ -153,6 +153,8 @@ The join determines which products qualify. The preload then loads subscribers f
 
 To count groups without loading records, use any grouping key. For example, `p.GroupBy(p.Name).Having(arel.Count[inventory.Product]().Gt(1)).Count(ctx, db)` counts names shared by at least two products. `One` and `Many` check the number of groups on the page, matching Rails. `Distinct` on the grouped relation still counts groups of equal size separately. With an explicit `Project`, `LimitedCount` counts the projected results, so selecting distinct group sizes can give a smaller count.
 
+Without `GroupBy`, `Having` evaluates the whole input as one group. For example, `p.Having(arel.Count[inventory.Product]().Gte(3)).Count(ctx, db)` returns 1 if there are at least three products and 0 otherwise. Use `p.Count(ctx, db)` for the number of products. A filter matching no products still supplies one group to `Having`, so `COUNT(*) = 0` can pass. An explicit `None()` stays empty, including inside `arel.Exists`.
+
 Group by the full primary key when loading model rows. PostgreSQL requires the projected columns to be grouped or functionally dependent on the grouping key. SQLite allows other columns and can choose their values from an arbitrary row in the group. See [grouped writes](#grouped-writes) for updates and deletes. Cursor batching still requires ungrouped rows.
 
 ### Checking how many rows match

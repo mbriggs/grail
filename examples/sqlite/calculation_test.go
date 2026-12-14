@@ -68,15 +68,19 @@ func TestInventoryCalculations(t *testing.T) {
 	// contributes its non-NULL count only if the page includes row zero.
 	for _, tc := range []struct {
 		minimum, limit, offset int
-		all, unique            int64
+		groups, all, unique    int64
 	}{
-		{3, 1, 0, 2, 1},
-		{3, 5, 0, 2, 1},
-		{4, 1, 0, 0, 0},
-		{3, 0, 0, 0, 0},
-		{3, 1, 1, 0, 0},
+		{3, 1, 0, 1, 2, 1},
+		{3, 5, 0, 1, 2, 1},
+		{4, 1, 0, 0, 0, 0},
+		{3, 0, 0, 0, 0, 0},
+		{3, 1, 1, 0, 0, 0},
 	} {
 		page := q.Having(arel.Count[inv.Product]().Gte(int64(tc.minimum))).Limit(tc.limit).Offset(tc.offset)
+		n, err := page.Count(ctx, db)
+		if err != nil || n != tc.groups {
+			t.Fatal(tc, n, err)
+		}
 		all, err := orm.Pick(ctx, db, arel.CountOf(page, p.CategoryID))
 		if err != nil || all != tc.all {
 			t.Fatal(tc, all, err)
@@ -133,6 +137,20 @@ func TestInventoryCardinality(t *testing.T) {
 			if got, err := check.f(ctx, conn); err != nil || got != check.want {
 				t.Fatalf("page of %d: got %v, want %v, error %v", tc.count, got, check.want, err)
 			}
+		}
+	}
+	empty := q.Where(p.ID.Eq(-1)).Having(arel.Count[inv.Product]().Eq(0))
+	if one, err := empty.One(ctx, db); err != nil || !one {
+		t.Fatal("expected one group over empty input", one, err)
+	}
+	for _, scope := range []orm.Relation[inv.Product]{empty, empty.None()} {
+		exists, err := scope.Exists(ctx, db)
+		if err != nil || exists == scope.Query().IsNone() {
+			t.Fatal("whole input", exists, err)
+		}
+		n, err := p.Where(arel.Exists[inv.Product](scope)).Count(ctx, db)
+		if err != nil || exists && n != 3 || !exists && n != 0 {
+			t.Fatal("nested", exists, n, err)
 		}
 	}
 	byCategory := p.GroupBy(p.CategoryID)
