@@ -32,11 +32,11 @@ type readResult struct {
 
 type poll struct {
 	cursor
-	done    chan struct{}
-	stop    func()
-	readers int
-	batch   *readBatch
-	result  readResult
+	done     chan struct{}
+	listener *Listener
+	readers  int
+	batch    *readBatch
+	result   readResult
 }
 
 type readBatch struct {
@@ -95,9 +95,8 @@ func (l *Listener) read(ctx context.Context, c cursor) ([]Message, error) {
 		l.waiting[c] = p
 		l.ready[p] = struct{}{}
 		if l.hub != nil {
-			signals, stop := l.hub.Subscribe(c.topic)
-			p.stop = stop
-			go l.watch(p, signals)
+			p.listener = l
+			l.hub.add(hubTarget{poll: p}, c.topic)
 		}
 		if !l.running {
 			l.running = true
@@ -139,8 +138,8 @@ func (l *Listener) cancelWait(c cursor, p *poll) {
 func (l *Listener) remove(p *poll) {
 	delete(l.waiting, p.cursor)
 	delete(l.ready, p)
-	if p.stop != nil {
-		p.stop()
+	if l.hub != nil {
+		l.hub.remove(hubTarget{poll: p}, p.topic)
 	}
 	close(p.done)
 }
@@ -152,21 +151,14 @@ func (l *Listener) signal() {
 	}
 }
 
-// Register before the first read. A signal during a query schedules another
-// read even when the query's snapshot predates the notifying commit.
-func (l *Listener) watch(p *poll, signals <-chan struct{}) {
-	for {
-		select {
-		case <-p.done:
-			return
-		case <-signals:
-			l.mu.Lock()
-			if l.waiting[p.cursor] == p {
-				l.ready[p] = struct{}{}
-			}
-			l.mu.Unlock()
-			l.signal()
-		}
+// A signal during a query requests a fresh snapshot. A late signal for
+// a canceled query must not reschedule its replacement at the same cursor.
+func (l *Listener) notify(p *poll) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.waiting[p.cursor] == p {
+		l.ready[p] = struct{}{}
+		l.signal()
 	}
 }
 

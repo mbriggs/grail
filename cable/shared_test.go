@@ -422,3 +422,65 @@ func TestSharedWakeKeepsFallbackDeadline(t *testing.T) {
 		checkReads(1, 1)
 	})
 }
+
+// Isolate the work added by notifications on top of the retained log.
+// Each Next consumes one complete page and registers the following cursor.
+func BenchmarkSharedDelivery(b *testing.B) {
+	for _, notify := range []bool{false, true} {
+		b.Run(fmt.Sprintf("hub=%t", notify), func(b *testing.B) {
+			db := &pollReader{read: func(_ context.Context, n int) ([]Message, error) {
+				return []Message{{int64(n), []byte("payload")}}, nil
+			}}
+			stream := Stream{Source: db, BatchSize: 1}
+			if notify {
+				stream.Hub = &Hub{}
+			}
+			sub, err := stream.Shared().Resume("room", 0)
+			if err != nil {
+				b.Fatal(err)
+			}
+			defer sub.Close()
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := sub.Next(b.Context()); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+// Pause fan-out between taking the Hub snapshot and notifying the
+// listener. A direct subscriber gives us a barrier inside that snapshot.
+func TestSharedLateNotification(t *testing.T) {
+	var h Hub
+	ch, stop := h.Subscribe("room")
+	defer stop()
+	l := (Stream{Hub: &h}).Shared()
+	c := cursor{"room", 3}
+	old := &poll{cursor: c, listener: l, done: make(chan struct{})}
+	next := &poll{cursor: c, listener: l, done: make(chan struct{})}
+	l.mu.Lock()
+	l.waiting[c] = old
+	h.add(hubTarget{poll: old}, c.topic)
+	done := make(chan struct{})
+	go func() {
+		h.signal(c.topic)
+		close(done)
+	}()
+	<-ch
+	// Both paths now need the other's lock if signal holds Hub.mu.
+	l.remove(old)
+	l.waiting[c] = next
+	h.add(hubTarget{poll: next}, c.topic)
+	l.mu.Unlock()
+	<-done
+	if len(l.ready) != 0 || len(l.wake) != 0 {
+		t.Fatal("retired poll scheduled another read")
+	}
+	h.signal(c.topic)
+	if _, ok := l.ready[next]; !ok || len(l.wake) != 1 {
+		t.Fatal("replacement poll lost its notification")
+	}
+	l.remove(next)
+}
