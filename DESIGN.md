@@ -77,8 +77,8 @@ the schema built from `db/migrate/`. [Campfire](examples/campfire) uses
 
 Shared operations must pass on both engines. Native types, locking and SQL
 extensions vary. SQLite needs no PostgreSQL server. Its record adapter
-imports `record`, so builds still include pgx dependencies. Driver isolation
-is [an open question](DECISIONS.md#d21-should-the-sqlite-example-remain-a-separate-module).
+imports `record`, so builds still include pgx dependencies. [One Go module](DECISIONS.md#d21-use-one-go-module-for-grail-and-its-examples)
+keeps verification together. Driver isolation depends on package imports.
 
 ### Resources and controllers
 

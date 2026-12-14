@@ -141,10 +141,12 @@ unless a reproduced crash, silent write or data loss warrants interruption.
   exercised two resources, invalid and valid submissions and a validation
   edit. [Scaffold tests](../cmd/grail/scaffold_test.go) reproduce the partial
   write and check that repairing the directory permits a retry.
-- [x] **SQLite module boundary.** The [single-module and consumer trials](../COVERAGE.md#sqlite-module-trial)
+- [ ] **SQLite module boundary.** The [single-module and consumer trials](../COVERAGE.md#sqlite-module-trial)
   passed without PostgreSQL. Both module layouts compile pgx.
-  [D21](../DECISIONS.md#d21-should-the-sqlite-example-remain-a-separate-module)
-  remains open before changing module layout or the supported versions.
+  [Merge the SQLite example into the root module](../DECISIONS.md#d21-use-one-go-module-for-grail-and-its-examples)
+  and use one driver version. Remove duplicate verification steps. Confirm
+  root tests run the required SQLite cases and standalone scaffold tests
+  still exercise both engines.
 
 ## Next · Settle persistence and input contracts
 

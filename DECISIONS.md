@@ -352,6 +352,19 @@ inequality should affect creation. Pass `messages.Relation` to helpers
 requiring a concrete relation, as [Campfire search](examples/campfire/chat/search.go)
 does. The [compiler tests](recordgen/association_test.go) check both adapters.
 
+### D21. Use one Go module for Grail and its examples
+
+Move `examples/sqlite` into the root module. Use Go 1.27 and a single
+SQLite driver version. Run verification once from the root, retaining
+the required SQLite tests. Keep standalone generated apps as the test
+of external consumption. They still use `bin/grail`. In the example use
+`go run ../../cmd/grail db:generate --sqlite "$db"` like Stockroom.
+
+The [module trial](COVERAGE.md#sqlite-module-trial) found that either
+layout compiles the same 12 pgx packages. Driver isolation is a separate
+package design question. The example will stop exercising a second
+driver version by default.
+
 ### D22. Ship one pre-release job schema
 
 Until 1.0, Grail can require a fresh database when a baseline changes.
@@ -451,19 +464,6 @@ and capture, `mailbox` for receiving. [Storage](storage/file.go) currently
 provides filename and image helpers. Decide whether to move image processing
 out before using `storage` for the attachment lifecycle. Defer renames until
 the first delivery and attachment trials establish the package boundaries.
-
-### D21. Should the SQLite example remain a separate module?
-
-The [module trial](COVERAGE.md#sqlite-module-trial) found no driver isolation.
-I recommend one module and keeping standalone scaffold tests. The application
-still calls `products, err := inventory.Products.All(ctx, db)`. In the example
-use `go run ../../cmd/grail db:generate --sqlite "$db"` like Stockroom.
-Generated apps retain `bin/grail`. One module removes separate vet, race,
-coverage, lint and Windows build invocations. Keep the SQLite required tests.
-
-The nested module does exercise a newer SQLite driver. Preserve that comparison
-in a generated app if supporting both versions matters. Both modules and
-new apps now require Go 1.27. Either driver works with this minimum.
 
 ### D23. When should build cost block an abstraction?
 
