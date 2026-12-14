@@ -310,7 +310,7 @@ func (s StoreFor[T, D]) bulkRows(input []Row[T], source arel.Source[T]) (arel.Mu
 }
 
 // WithPostgresBinaryEquality snapshots the generated mapping from column
-// names to pg_catalog send functions for types without an equality operator.
+// names to pg_catalog send functions when native equality is absent or lossy.
 // This affects only the decision to advance automatic upsert timestamps.
 func (s StoreFor[T, D]) WithPostgresBinaryEquality(send map[string]string) StoreFor[T, D] {
 	s.binarySend = maps.Clone(send)

@@ -293,7 +293,9 @@ func binaryEquality(t schema.Table) map[string]string {
 			continue
 		}
 		switch c.Type {
-		case "json", "xml", "point":
+		// Geometry equality can ignore position, precision or scale.
+		// Compare the values PostgreSQL would actually store.
+		case "json", "xml", "point", "box", "circle", "line", "lseg", "path":
 			send[c.Name] = c.Type + "_send"
 		case "polygon":
 			send[c.Name] = "poly_send"

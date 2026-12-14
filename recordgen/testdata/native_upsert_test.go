@@ -92,6 +92,18 @@ func testNativeUpserts(t *testing.T, conn *pgx.Conn) {
 	a, b := json.RawMessage("[1]"), json.RawMessage("[ 1 ]")
 	point := pgtype.Point{P: pgtype.Vec2{X: 1, Y: 2}, Valid: true}
 	poly := pgtype.Polygon{P: []pgtype.Vec2{{X: 1}, {Y: 1}, {}}, Valid: true}
+	// Native equality can compare size, use a tolerance or treat scaled
+	// line coefficients as equivalent. The stored coordinates still changed.
+	points := [2]pgtype.Vec2{{}, {X: 2, Y: 2}}
+	moved := [2]pgtype.Vec2{{X: 1, Y: 1}, {X: 3, Y: 3}}
+	path := pgtype.Path{P: points[:], Valid: true}
+	other := pgtype.Path{P: moved[:], Valid: true}
+	box := pgtype.Box{P: points, Valid: true}
+	circle := pgtype.Circle{R: 2, Valid: true}
+	segment := pgtype.Lseg{P: points, Valid: true}
+	nearby := segment
+	nearby.P[1].Y += 1e-8
+	line := pgtype.Line{A: 1, B: 2, C: 3, Valid: true}
 	for _, tc := range []struct {
 		name                   string
 		initial, same, changed record.Assignment[Product]
@@ -100,6 +112,12 @@ func testNativeUpserts(t *testing.T, conn *pgx.Conn) {
 		{"xml", p.Markup.Set("<a/>"), p.Markup.Set("<a/>"), p.Markup.Set("<b/>")},
 		{"point", p.Location.Null(), p.Location.Null(), p.Location.Set(point)},
 		{"polygon", p.Outline.Set(poly), p.Outline.Set(poly), p.Outline.Null()},
+		{"path", p.Route.Set(path), p.Route.Set(path), p.Route.Set(other)},
+		{"path array", p.Routes.Set([]pgtype.Path{path}), p.Routes.Set([]pgtype.Path{path}), p.Routes.Set([]pgtype.Path{other})},
+		{"box", p.Bounds.Set(box), p.Bounds.Set(box), p.Bounds.Set(pgtype.Box{P: moved, Valid: true})},
+		{"circle", p.Disk.Set(circle), p.Disk.Set(circle), p.Disk.Set(pgtype.Circle{P: moved[0], R: 2, Valid: true})},
+		{"segment", p.Segment.Set(segment), p.Segment.Set(segment), p.Segment.Set(nearby)},
+		{"line", p.Axis.Set(line), p.Axis.Set(line), p.Axis.Set(pgtype.Line{A: 2, B: 4, C: 6, Valid: true})},
 		{"json array", p.Samples.Set([]json.RawMessage{a}), p.Samples.Set([]json.RawMessage{a}), p.Samples.Set([]json.RawMessage{b})},
 		{"jsonb", p.Data.Set(a), p.Data.Set(b), p.Data.Set(json.RawMessage("[2]"))},
 	} {

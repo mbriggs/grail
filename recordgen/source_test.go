@@ -81,6 +81,7 @@ func TestRecordScan(t *testing.T) {
  optional jsonb DEFAULT 'null', required json NOT NULL DEFAULT 'null',
  objects json[] DEFAULT '{"{\"key\":\"O''Connor\"}","null"}',
  doc json, markup xml, location point, outline polygon, stops point[], samples json[],
+ route path, bounds box, disk circle, segment lseg, axis line, routes path[],
  positive double precision DEFAULT 'Infinity', missing real NOT NULL DEFAULT 'NaN',
  samples_float real[] DEFAULT '{NaN,Infinity,-Infinity,1.23456789}', negative_zero double precision DEFAULT '-0',
  days date[] DEFAULT '{2024-02-29,2000-01-01}',
