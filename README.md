@@ -445,8 +445,25 @@ keep their Go zero values until the database supplies a value. Nullable
 literal defaults get a fresh pointer on every call. A plain struct literal
 uses Go zero values for omitted fields.
 
-Use explicit assignments with `Create` to persist a row. Omit an assignment
-to let the database evaluate its default.
+For a keyed table, start with `New` or load a full record. Keep the row
+returned by `Save` for the next edit.
+
+```go
+draft := inventory.Products.New()
+draft.Name = "Tea"
+product, err := inventory.Products.Save(ctx, db, draft)
+if err != nil {
+    return err
+}
+product.InventoryCount = 10
+product, err = inventory.Products.Save(ctx, db, product)
+```
+
+A draft inserts. A loaded row updates only changed writable attributes,
+using the original key and any managed lock version. A struct literal
+has no revision and Save returns an error. Use typed `Create` assignments
+for precise insert intent, including an explicit zero over a computed
+default. See [revisions and partial writes](ACTIVE_RECORD.md#pending-and-saved-changes).
 
 ## Writes
 

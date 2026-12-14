@@ -3,6 +3,7 @@ package inventory
 
 import (
 	"context"
+	"errors"
 	"grail/arel"
 	"grail/record"
 	"grail/record/sqlite"
@@ -94,7 +95,7 @@ func (opsCategory) Diff(before, after *Category) record.Diff[Category] {
 	record.Compare(&d, &Categories.Name, before.Name, after.Name)
 	return d
 }
-func (opsCategory) New() Category {
+func defaultsCategory() Category {
 	return Category{}
 }
 
@@ -144,6 +145,32 @@ func (opsCategory) Update(ctx context.Context, db sqlite.DB, keyID int64, fields
 
 func (opsCategory) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (Category, error) {
 	return storeCategory.Destroy(ctx, db, keyID)
+}
+
+var draftCategory = defaultsCategory()
+
+func (opsCategory) New() Category {
+	row := defaultsCategory()
+	row.revision = &draftCategory
+	return row
+}
+
+func (table opsCategory) Save(ctx context.Context, db sqlite.DB, row Category) (Category, error) {
+	before := row.revision
+	if before == nil {
+		return Category{}, errors.New("cannot save untracked Category: use New or load a full record")
+	}
+	insert := before == &draftCategory
+	var fields record.Row[Category]
+	if insert {
+		record.AppendChange(&fields, &Categories.ID, before.ID, row.ID, false)
+	}
+	record.AppendNullableChange(&fields, &Categories.ParentID, before.ParentID, row.ParentID)
+	record.AppendChange(&fields, &Categories.Name, before.Name, row.Name, insert)
+	if insert {
+		return table.Create(ctx, db, fields...)
+	}
+	return table.Update(ctx, db, before.ID, fields...)
 }
 
 type Placement struct {
@@ -227,7 +254,7 @@ func (opsPlacement) Diff(before, after *Placement) record.Diff[Placement] {
 	record.Compare(&d, &Placements.Aisle, before.Aisle, after.Aisle)
 	return d
 }
-func (opsPlacement) New() Placement {
+func defaultsPlacement() Placement {
 	return Placement{}
 }
 
@@ -277,6 +304,34 @@ func (opsPlacement) Update(ctx context.Context, db sqlite.DB, keyID int64, field
 
 func (opsPlacement) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (Placement, error) {
 	return storePlacement.Destroy(ctx, db, keyID)
+}
+
+var draftPlacement = defaultsPlacement()
+
+func (opsPlacement) New() Placement {
+	row := defaultsPlacement()
+	row.revision = &draftPlacement
+	return row
+}
+
+func (table opsPlacement) Save(ctx context.Context, db sqlite.DB, row Placement) (Placement, error) {
+	before := row.revision
+	if before == nil {
+		return Placement{}, errors.New("cannot save untracked Placement: use New or load a full record")
+	}
+	insert := before == &draftPlacement
+	var fields record.Row[Placement]
+	if insert {
+		record.AppendChange(&fields, &Placements.ID, before.ID, row.ID, false)
+	}
+	record.AppendChange(&fields, &Placements.ProductID, before.ProductID, row.ProductID, insert)
+	record.AppendChange(&fields, &Placements.Region, before.Region, row.Region, insert)
+	record.AppendChange(&fields, &Placements.WarehouseCode, before.WarehouseCode, row.WarehouseCode, insert)
+	record.AppendChange(&fields, &Placements.Aisle, before.Aisle, row.Aisle, insert)
+	if insert {
+		return table.Create(ctx, db, fields...)
+	}
+	return table.Update(ctx, db, before.ID, fields...)
 }
 
 type Product struct {
@@ -385,7 +440,7 @@ func (opsProduct) Diff(before, after *Product) record.Diff[Product] {
 	record.CompareNullable(&d, &Products.CategoryID, before.CategoryID, after.CategoryID)
 	return d
 }
-func (opsProduct) New() Product {
+func defaultsProduct() Product {
 	return Product{LockVersion: 0}
 }
 
@@ -457,6 +512,35 @@ func (opsProduct) Touch(ctx context.Context, db sqlite.DB, keyID int64, expected
 	return storeProduct.TouchFields(ctx, db, []any{keyID, expectedVersion}, opts...)
 }
 
+var draftProduct = defaultsProduct()
+
+func (opsProduct) New() Product {
+	row := defaultsProduct()
+	row.revision = &draftProduct
+	return row
+}
+
+func (table opsProduct) Save(ctx context.Context, db sqlite.DB, row Product) (Product, error) {
+	before := row.revision
+	if before == nil {
+		return Product{}, errors.New("cannot save untracked Product: use New or load a full record")
+	}
+	insert := before == &draftProduct
+	var fields record.Row[Product]
+	if insert {
+		record.AppendChange(&fields, &Products.ID, before.ID, row.ID, false)
+	}
+	record.AppendChange(&fields, &Products.Name, before.Name, row.Name, insert)
+	record.AppendChange(&fields, &Products.InventoryCount, before.InventoryCount, row.InventoryCount, insert)
+	record.AppendChange(&fields, &Products.CreatedAt, before.CreatedAt, row.CreatedAt, false)
+	record.AppendChange(&fields, &Products.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
+	record.AppendNullableChange(&fields, &Products.CategoryID, before.CategoryID, row.CategoryID)
+	if insert {
+		return table.Create(ctx, db, fields...)
+	}
+	return table.Update(ctx, db, before.ID, before.LockVersion, fields...)
+}
+
 type Warehouse struct {
 	revision                  *Warehouse  `db:"-" json:"-"`
 	Region                    string      `db:"region"`
@@ -520,7 +604,7 @@ func (opsWarehouse) Diff(before, after *Warehouse) record.Diff[Warehouse] {
 	record.Compare(&d, &Warehouses.Code, before.Code, after.Code)
 	return d
 }
-func (opsWarehouse) New() Warehouse {
+func defaultsWarehouse() Warehouse {
 	return Warehouse{}
 }
 
@@ -570,4 +654,31 @@ func (opsWarehouse) Update(ctx context.Context, db sqlite.DB, keyRegion string, 
 
 func (opsWarehouse) Destroy(ctx context.Context, db sqlite.DB, keyRegion string, keyCode string) (Warehouse, error) {
 	return storeWarehouse.Destroy(ctx, db, keyRegion, keyCode)
+}
+
+var draftWarehouse = defaultsWarehouse()
+
+func (opsWarehouse) New() Warehouse {
+	row := defaultsWarehouse()
+	row.revision = &draftWarehouse
+	return row
+}
+
+func (table opsWarehouse) Save(ctx context.Context, db sqlite.DB, row Warehouse) (Warehouse, error) {
+	before := row.revision
+	if before == nil {
+		return Warehouse{}, errors.New("cannot save untracked Warehouse: use New or load a full record")
+	}
+	insert := before == &draftWarehouse
+	var fields record.Row[Warehouse]
+	if insert {
+		record.AppendChange(&fields, &Warehouses.Region, before.Region, row.Region, insert)
+	}
+	if insert {
+		record.AppendChange(&fields, &Warehouses.Code, before.Code, row.Code, insert)
+	}
+	if insert {
+		return table.Create(ctx, db, fields...)
+	}
+	return table.Update(ctx, db, before.Region, before.Code, fields...)
 }

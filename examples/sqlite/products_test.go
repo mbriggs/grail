@@ -82,3 +82,80 @@ func TestProductFile(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Include database/sql decoding and a real SQLite UPDATE RETURNING in each
+// iteration. Both paths write a single field and check the lock version.
+func BenchmarkProductSave(b *testing.B) {
+	db, err := Open(b.Context(), filepath.Join(b.TempDir(), "shop.db"))
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer db.Close()
+	tx, err := db.BeginTx(b.Context(), nil)
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer tx.Rollback()
+	p := inventory.Products
+	for _, mode := range []string{"assign", "save"} {
+		b.Run(mode, func(b *testing.B) {
+			ctx := b.Context()
+			row, err := p.Create(ctx, tx, p.Name.Set(mode), p.InventoryCount.Set(0))
+			if err != nil {
+				b.Fatal(err)
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				row.InventoryCount++
+				if mode == "assign" {
+					row, err = p.Update(ctx, tx, row.ID, row.LockVersion, p.InventoryCount.Set(row.InventoryCount))
+				} else {
+					row, err = p.Save(ctx, tx, row)
+				}
+				if err != nil {
+					b.Fatal(err)
+				}
+			}
+			if row.LockVersion != int64(b.N) || row.InventoryCount != int64(b.N) {
+				b.Fatal(row)
+			}
+		})
+	}
+}
+
+func TestSaveAfterRollback(t *testing.T) {
+	ctx := t.Context()
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "rollback.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	p := inventory.Products
+	draft := p.New()
+	draft.Name = "Tea"
+	original, err := p.Save(ctx, db, draft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	proposal := original
+	proposal.InventoryCount = 3
+	transient, err := p.Save(ctx, tx, proposal)
+	if err != nil || transient.LockVersion != 1 {
+		t.Fatal(transient, err)
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Save(ctx, db, transient); !errors.Is(err, record.ErrStale) {
+		t.Fatal("rolled back version still current", err)
+	}
+	retry, err := p.Save(ctx, db, proposal)
+	if err != nil || retry.InventoryCount != 3 || retry.LockVersion != 1 || original.InventoryCount != 0 {
+		t.Fatal(original, retry, err)
+	}
+}

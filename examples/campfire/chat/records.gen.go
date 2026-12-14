@@ -3,6 +3,7 @@ package chat
 
 import (
 	"context"
+	"errors"
 	"github.com/jackc/pgx/v5/pgtype"
 	"grail/arel"
 	"grail/record"
@@ -75,7 +76,7 @@ func (opsAccount) Diff(before, after *Account) record.Diff[Account] {
 	record.Compare(&d, &Accounts.RestrictRoomCreationToAdministrators, before.RestrictRoomCreationToAdministrators, after.RestrictRoomCreationToAdministrators)
 	return d
 }
-func (opsAccount) New() Account {
+func defaultsAccount() Account {
 	return Account{ID: 1, VerifyEmailAddresses: false, RestrictRoomCreationToAdministrators: false}
 }
 
@@ -139,6 +140,36 @@ func (opsAccount) Touch(ctx context.Context, db record.DB, keyID int64, opts ...
 	return storeAccount.TouchFields(ctx, db, []any{keyID}, opts...)
 }
 
+var draftAccount = defaultsAccount()
+
+func (opsAccount) New() Account {
+	row := defaultsAccount()
+	row.revision = &draftAccount
+	return row
+}
+
+func (table opsAccount) Save(ctx context.Context, db record.DB, row Account) (Account, error) {
+	before := row.revision
+	if before == nil {
+		return Account{}, errors.New("cannot save untracked Account: use New or load a full record")
+	}
+	insert := before == &draftAccount
+	var fields record.Row[Account]
+	if insert {
+		record.AppendChange(&fields, &Accounts.ID, before.ID, row.ID, false)
+	}
+	record.AppendChange(&fields, &Accounts.Name, before.Name, row.Name, insert)
+	record.AppendChange(&fields, &Accounts.JoinCode, before.JoinCode, row.JoinCode, insert)
+	record.AppendChange(&fields, &Accounts.CreatedAt, before.CreatedAt, row.CreatedAt, false)
+	record.AppendChange(&fields, &Accounts.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
+	record.AppendChange(&fields, &Accounts.VerifyEmailAddresses, before.VerifyEmailAddresses, row.VerifyEmailAddresses, false)
+	record.AppendChange(&fields, &Accounts.RestrictRoomCreationToAdministrators, before.RestrictRoomCreationToAdministrators, row.RestrictRoomCreationToAdministrators, false)
+	if insert {
+		return table.Create(ctx, db, fields...)
+	}
+	return table.Update(ctx, db, before.ID, fields...)
+}
+
 type Avatar struct {
 	revision *Avatar `db:"-" json:"-"`
 	UserID   int64   `db:"user_id"`
@@ -190,7 +221,7 @@ func (opsAvatar) Diff(before, after *Avatar) record.Diff[Avatar] {
 	record.Compare(&d, &Avatars.Data, before.Data, after.Data)
 	return d
 }
-func (opsAvatar) New() Avatar {
+func defaultsAvatar() Avatar {
 	return Avatar{}
 }
 
@@ -242,6 +273,31 @@ func (opsAvatar) Destroy(ctx context.Context, db record.DB, keyUserID int64) (Av
 	return storeAvatar.Destroy(ctx, db, keyUserID)
 }
 
+var draftAvatar = defaultsAvatar()
+
+func (opsAvatar) New() Avatar {
+	row := defaultsAvatar()
+	row.revision = &draftAvatar
+	return row
+}
+
+func (table opsAvatar) Save(ctx context.Context, db record.DB, row Avatar) (Avatar, error) {
+	before := row.revision
+	if before == nil {
+		return Avatar{}, errors.New("cannot save untracked Avatar: use New or load a full record")
+	}
+	insert := before == &draftAvatar
+	var fields record.Row[Avatar]
+	if insert {
+		record.AppendChange(&fields, &Avatars.UserID, before.UserID, row.UserID, insert)
+	}
+	record.AppendChange(&fields, &Avatars.Data, before.Data, row.Data, insert)
+	if insert {
+		return table.Create(ctx, db, fields...)
+	}
+	return table.Update(ctx, db, before.UserID, fields...)
+}
+
 type EmailVerification struct {
 	revision     *EmailVerification `db:"-" json:"-"`
 	TokenDigest  string             `db:"token_digest"`
@@ -287,7 +343,7 @@ func (opsEmailVerification) Diff(before, after *EmailVerification) record.Diff[E
 	record.Compare(&d, &EmailVerifications.ExpiresAt, before.ExpiresAt, after.ExpiresAt)
 	return d
 }
-func (opsEmailVerification) New() EmailVerification {
+func defaultsEmailVerification() EmailVerification {
 	return EmailVerification{}
 }
 
@@ -349,6 +405,32 @@ func (opsEmailVerification) TouchLater(ctx context.Context, db record.DB, keyTok
 
 func (opsEmailVerification) Touch(ctx context.Context, db record.DB, keyTokenDigest string, opts ...record.TouchOptions[EmailVerification]) (EmailVerification, error) {
 	return storeEmailVerification.TouchFields(ctx, db, []any{keyTokenDigest}, opts...)
+}
+
+var draftEmailVerification = defaultsEmailVerification()
+
+func (opsEmailVerification) New() EmailVerification {
+	row := defaultsEmailVerification()
+	row.revision = &draftEmailVerification
+	return row
+}
+
+func (table opsEmailVerification) Save(ctx context.Context, db record.DB, row EmailVerification) (EmailVerification, error) {
+	before := row.revision
+	if before == nil {
+		return EmailVerification{}, errors.New("cannot save untracked EmailVerification: use New or load a full record")
+	}
+	insert := before == &draftEmailVerification
+	var fields record.Row[EmailVerification]
+	if insert {
+		record.AppendChange(&fields, &EmailVerifications.TokenDigest, before.TokenDigest, row.TokenDigest, insert)
+	}
+	record.AppendChange(&fields, &EmailVerifications.EmailAddress, before.EmailAddress, row.EmailAddress, insert)
+	record.AppendChange(&fields, &EmailVerifications.ExpiresAt, before.ExpiresAt, row.ExpiresAt, false)
+	if insert {
+		return table.Create(ctx, db, fields...)
+	}
+	return table.Update(ctx, db, before.TokenDigest, fields...)
 }
 
 type Membership struct {
@@ -450,7 +532,7 @@ func (opsMembership) Diff(before, after *Membership) record.Diff[Membership] {
 	record.CompareNullable(&d, &Memberships.UnreadAt, before.UnreadAt, after.UnreadAt)
 	return d
 }
-func (opsMembership) New() Membership {
+func defaultsMembership() Membership {
 	return Membership{Involvement: "mentions"}
 }
 
@@ -515,6 +597,33 @@ func (opsMembership) Touch(ctx context.Context, db record.DB, keyID int64, opts 
 	return storeMembership.TouchFields(ctx, db, []any{keyID}, opts...)
 }
 
+var draftMembership = defaultsMembership()
+
+func (opsMembership) New() Membership {
+	row := defaultsMembership()
+	row.revision = &draftMembership
+	return row
+}
+
+func (table opsMembership) Save(ctx context.Context, db record.DB, row Membership) (Membership, error) {
+	before := row.revision
+	if before == nil {
+		return Membership{}, errors.New("cannot save untracked Membership: use New or load a full record")
+	}
+	insert := before == &draftMembership
+	var fields record.Row[Membership]
+	record.AppendChange(&fields, &Memberships.RoomID, before.RoomID, row.RoomID, insert)
+	record.AppendChange(&fields, &Memberships.UserID, before.UserID, row.UserID, insert)
+	record.AppendChange(&fields, &Memberships.Involvement, before.Involvement, row.Involvement, false)
+	record.AppendChange(&fields, &Memberships.CreatedAt, before.CreatedAt, row.CreatedAt, false)
+	record.AppendChange(&fields, &Memberships.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
+	record.AppendNullableChange(&fields, &Memberships.UnreadAt, before.UnreadAt, row.UnreadAt)
+	if insert {
+		return table.Create(ctx, db, fields...)
+	}
+	return table.Update(ctx, db, before.ID, fields...)
+}
+
 type MessageFile struct {
 	revision  *MessageFile `db:"-" json:"-"`
 	MessageID int64        `db:"message_id"`
@@ -575,7 +684,7 @@ func (opsMessageFile) Diff(before, after *MessageFile) record.Diff[MessageFile] 
 	record.CompareNullable(&d, &MessageFiles.Preview, before.Preview, after.Preview)
 	return d
 }
-func (opsMessageFile) New() MessageFile {
+func defaultsMessageFile() MessageFile {
 	return MessageFile{}
 }
 
@@ -625,6 +734,32 @@ func (opsMessageFile) Update(ctx context.Context, db record.DB, keyMessageID int
 
 func (opsMessageFile) Destroy(ctx context.Context, db record.DB, keyMessageID int64) (MessageFile, error) {
 	return storeMessageFile.Destroy(ctx, db, keyMessageID)
+}
+
+var draftMessageFile = defaultsMessageFile()
+
+func (opsMessageFile) New() MessageFile {
+	row := defaultsMessageFile()
+	row.revision = &draftMessageFile
+	return row
+}
+
+func (table opsMessageFile) Save(ctx context.Context, db record.DB, row MessageFile) (MessageFile, error) {
+	before := row.revision
+	if before == nil {
+		return MessageFile{}, errors.New("cannot save untracked MessageFile: use New or load a full record")
+	}
+	insert := before == &draftMessageFile
+	var fields record.Row[MessageFile]
+	if insert {
+		record.AppendChange(&fields, &MessageFiles.MessageID, before.MessageID, row.MessageID, insert)
+	}
+	record.AppendChange(&fields, &MessageFiles.Original, before.Original, row.Original, insert)
+	record.AppendNullableChange(&fields, &MessageFiles.Preview, before.Preview, row.Preview)
+	if insert {
+		return table.Create(ctx, db, fields...)
+	}
+	return table.Update(ctx, db, before.MessageID, fields...)
 }
 
 type Message struct {
@@ -751,7 +886,7 @@ func (opsMessage) Diff(before, after *Message) record.Diff[Message] {
 	record.CompareNullable(&d, &Messages.SearchDocument, before.SearchDocument, after.SearchDocument)
 	return d
 }
-func (opsMessage) New() Message {
+func defaultsMessage() Message {
 	return Message{BodyHtml: "", Filename: "", ByteSize: 0, HasPreview: false}
 }
 
@@ -821,6 +956,37 @@ func (opsMessage) TouchLater(ctx context.Context, db record.DB, keyID int64, opt
 
 func (opsMessage) Touch(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Message]) (Message, error) {
 	return storeMessage.TouchFields(ctx, db, []any{keyID}, opts...)
+}
+
+var draftMessage = defaultsMessage()
+
+func (opsMessage) New() Message {
+	row := defaultsMessage()
+	row.revision = &draftMessage
+	return row
+}
+
+func (table opsMessage) Save(ctx context.Context, db record.DB, row Message) (Message, error) {
+	before := row.revision
+	if before == nil {
+		return Message{}, errors.New("cannot save untracked Message: use New or load a full record")
+	}
+	insert := before == &draftMessage
+	var fields record.Row[Message]
+	record.AppendChange(&fields, &Messages.RoomID, before.RoomID, row.RoomID, insert)
+	record.AppendChange(&fields, &Messages.CreatorID, before.CreatorID, row.CreatorID, insert)
+	record.AppendChange(&fields, &Messages.Body, before.Body, row.Body, insert)
+	record.AppendChange(&fields, &Messages.ClientMessageID, before.ClientMessageID, row.ClientMessageID, false)
+	record.AppendChange(&fields, &Messages.CreatedAt, before.CreatedAt, row.CreatedAt, false)
+	record.AppendChange(&fields, &Messages.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
+	record.AppendChange(&fields, &Messages.BodyHtml, before.BodyHtml, row.BodyHtml, false)
+	record.AppendChange(&fields, &Messages.Filename, before.Filename, row.Filename, false)
+	record.AppendChange(&fields, &Messages.ByteSize, before.ByteSize, row.ByteSize, false)
+	record.AppendChange(&fields, &Messages.HasPreview, before.HasPreview, row.HasPreview, false)
+	if insert {
+		return table.Create(ctx, db, fields...)
+	}
+	return table.Update(ctx, db, before.ID, fields...)
 }
 
 type RoomConnection struct {
@@ -898,7 +1064,7 @@ func (opsRoomConnection) Diff(before, after *RoomConnection) record.Diff[RoomCon
 	record.Compare(&d, &RoomConnections.ExpiresAt, before.ExpiresAt, after.ExpiresAt)
 	return d
 }
-func (opsRoomConnection) New() RoomConnection {
+func defaultsRoomConnection() RoomConnection {
 	return RoomConnection{}
 }
 
@@ -960,6 +1126,34 @@ func (opsRoomConnection) TouchLater(ctx context.Context, db record.DB, keyID str
 
 func (opsRoomConnection) Touch(ctx context.Context, db record.DB, keyID string, opts ...record.TouchOptions[RoomConnection]) (RoomConnection, error) {
 	return storeRoomConnection.TouchFields(ctx, db, []any{keyID}, opts...)
+}
+
+var draftRoomConnection = defaultsRoomConnection()
+
+func (opsRoomConnection) New() RoomConnection {
+	row := defaultsRoomConnection()
+	row.revision = &draftRoomConnection
+	return row
+}
+
+func (table opsRoomConnection) Save(ctx context.Context, db record.DB, row RoomConnection) (RoomConnection, error) {
+	before := row.revision
+	if before == nil {
+		return RoomConnection{}, errors.New("cannot save untracked RoomConnection: use New or load a full record")
+	}
+	insert := before == &draftRoomConnection
+	var fields record.Row[RoomConnection]
+	if insert {
+		record.AppendChange(&fields, &RoomConnections.ID, before.ID, row.ID, insert)
+	}
+	record.AppendChange(&fields, &RoomConnections.MembershipID, before.MembershipID, row.MembershipID, insert)
+	record.AppendChange(&fields, &RoomConnections.SessionID, before.SessionID, row.SessionID, insert)
+	record.AppendChange(&fields, &RoomConnections.Activity, before.Activity, row.Activity, insert)
+	record.AppendChange(&fields, &RoomConnections.ExpiresAt, before.ExpiresAt, row.ExpiresAt, insert)
+	if insert {
+		return table.Create(ctx, db, fields...)
+	}
+	return table.Update(ctx, db, before.ID, fields...)
 }
 
 type Room struct {
@@ -1067,7 +1261,7 @@ func (opsRoom) Diff(before, after *Room) record.Diff[Room] {
 	record.Compare(&d, &Rooms.MessagesCount, before.MessagesCount, after.MessagesCount)
 	return d
 }
-func (opsRoom) New() Room {
+func defaultsRoom() Room {
 	return Room{MessagesCount: 0}
 }
 
@@ -1139,6 +1333,33 @@ func (opsRoom) Touch(ctx context.Context, db record.DB, keyID int64, opts ...rec
 	return storeRoom.TouchFields(ctx, db, []any{keyID}, opts...)
 }
 
+var draftRoom = defaultsRoom()
+
+func (opsRoom) New() Room {
+	row := defaultsRoom()
+	row.revision = &draftRoom
+	return row
+}
+
+func (table opsRoom) Save(ctx context.Context, db record.DB, row Room) (Room, error) {
+	before := row.revision
+	if before == nil {
+		return Room{}, errors.New("cannot save untracked Room: use New or load a full record")
+	}
+	insert := before == &draftRoom
+	var fields record.Row[Room]
+	record.AppendChange(&fields, &Rooms.CreatorID, before.CreatorID, row.CreatorID, insert)
+	record.AppendChange(&fields, &Rooms.Name, before.Name, row.Name, insert)
+	record.AppendChange(&fields, &Rooms.Kind, before.Kind, row.Kind, insert)
+	record.AppendChange(&fields, &Rooms.CreatedAt, before.CreatedAt, row.CreatedAt, false)
+	record.AppendChange(&fields, &Rooms.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
+	record.AppendChange(&fields, &Rooms.MessagesCount, before.MessagesCount, row.MessagesCount, false)
+	if insert {
+		return table.Create(ctx, db, fields...)
+	}
+	return table.Update(ctx, db, before.ID, fields...)
+}
+
 type Search struct {
 	revision  *Search   `db:"-" json:"-"`
 	ID        int64     `db:"id"`
@@ -1205,7 +1426,7 @@ func (opsSearch) Diff(before, after *Search) record.Diff[Search] {
 	record.Compare(&d, &Searches.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
 	return d
 }
-func (opsSearch) New() Search {
+func defaultsSearch() Search {
 	return Search{}
 }
 
@@ -1268,6 +1489,31 @@ func (opsSearch) TouchLater(ctx context.Context, db record.DB, keyID int64, opts
 
 func (opsSearch) Touch(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Search]) (Search, error) {
 	return storeSearch.TouchFields(ctx, db, []any{keyID}, opts...)
+}
+
+var draftSearch = defaultsSearch()
+
+func (opsSearch) New() Search {
+	row := defaultsSearch()
+	row.revision = &draftSearch
+	return row
+}
+
+func (table opsSearch) Save(ctx context.Context, db record.DB, row Search) (Search, error) {
+	before := row.revision
+	if before == nil {
+		return Search{}, errors.New("cannot save untracked Search: use New or load a full record")
+	}
+	insert := before == &draftSearch
+	var fields record.Row[Search]
+	record.AppendChange(&fields, &Searches.UserID, before.UserID, row.UserID, insert)
+	record.AppendChange(&fields, &Searches.QueryColumn, before.Query, row.Query, insert)
+	record.AppendChange(&fields, &Searches.CreatedAt, before.CreatedAt, row.CreatedAt, false)
+	record.AppendChange(&fields, &Searches.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
+	if insert {
+		return table.Create(ctx, db, fields...)
+	}
+	return table.Update(ctx, db, before.ID, fields...)
 }
 
 type Session struct {
@@ -1361,7 +1607,7 @@ func (opsSession) Diff(before, after *Session) record.Diff[Session] {
 	record.Compare(&d, &Sessions.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
 	return d
 }
-func (opsSession) New() Session {
+func defaultsSession() Session {
 	return Session{}
 }
 
@@ -1424,6 +1670,34 @@ func (opsSession) TouchLater(ctx context.Context, db record.DB, keyID int64, opt
 
 func (opsSession) Touch(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Session]) (Session, error) {
 	return storeSession.TouchFields(ctx, db, []any{keyID}, opts...)
+}
+
+var draftSession = defaultsSession()
+
+func (opsSession) New() Session {
+	row := defaultsSession()
+	row.revision = &draftSession
+	return row
+}
+
+func (table opsSession) Save(ctx context.Context, db record.DB, row Session) (Session, error) {
+	before := row.revision
+	if before == nil {
+		return Session{}, errors.New("cannot save untracked Session: use New or load a full record")
+	}
+	insert := before == &draftSession
+	var fields record.Row[Session]
+	record.AppendChange(&fields, &Sessions.UserID, before.UserID, row.UserID, insert)
+	record.AppendChange(&fields, &Sessions.TokenDigest, before.TokenDigest, row.TokenDigest, insert)
+	record.AppendChange(&fields, &Sessions.UserAgent, before.UserAgent, row.UserAgent, insert)
+	record.AppendChange(&fields, &Sessions.IPAddress, before.IPAddress, row.IPAddress, insert)
+	record.AppendChange(&fields, &Sessions.LastActiveAt, before.LastActiveAt, row.LastActiveAt, false)
+	record.AppendChange(&fields, &Sessions.CreatedAt, before.CreatedAt, row.CreatedAt, false)
+	record.AppendChange(&fields, &Sessions.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
+	if insert {
+		return table.Create(ctx, db, fields...)
+	}
+	return table.Update(ctx, db, before.ID, fields...)
 }
 
 type User struct {
@@ -1567,7 +1841,7 @@ func (opsUser) Diff(before, after *User) record.Diff[User] {
 	record.Compare(&d, &Users.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
 	return d
 }
-func (opsUser) New() User {
+func defaultsUser() User {
 	return User{Role: "member", Status: "active"}
 }
 
@@ -1630,6 +1904,34 @@ func (opsUser) TouchLater(ctx context.Context, db record.DB, keyID int64, opts .
 
 func (opsUser) Touch(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[User]) (User, error) {
 	return storeUser.TouchFields(ctx, db, []any{keyID}, opts...)
+}
+
+var draftUser = defaultsUser()
+
+func (opsUser) New() User {
+	row := defaultsUser()
+	row.revision = &draftUser
+	return row
+}
+
+func (table opsUser) Save(ctx context.Context, db record.DB, row User) (User, error) {
+	before := row.revision
+	if before == nil {
+		return User{}, errors.New("cannot save untracked User: use New or load a full record")
+	}
+	insert := before == &draftUser
+	var fields record.Row[User]
+	record.AppendChange(&fields, &Users.Name, before.Name, row.Name, insert)
+	record.AppendChange(&fields, &Users.EmailAddress, before.EmailAddress, row.EmailAddress, insert)
+	record.AppendChange(&fields, &Users.PasswordDigest, before.PasswordDigest, row.PasswordDigest, insert)
+	record.AppendChange(&fields, &Users.Role, before.Role, row.Role, false)
+	record.AppendChange(&fields, &Users.Status, before.Status, row.Status, false)
+	record.AppendChange(&fields, &Users.CreatedAt, before.CreatedAt, row.CreatedAt, false)
+	record.AppendChange(&fields, &Users.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
+	if insert {
+		return table.Create(ctx, db, fields...)
+	}
+	return table.Update(ctx, db, before.ID, fields...)
 }
 
 func cloneLexemes(src []pgtype.TSVectorLexeme) []pgtype.TSVectorLexeme {

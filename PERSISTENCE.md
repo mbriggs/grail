@@ -722,7 +722,7 @@ cost with a transport-independent field list and a separate renderer.
 ### Permitted input on a record
 
 The [Stockroom trial](examples/store/inventory/revision_input_test.go) uses
-a hand-written stand-in for a generated revision. It reuses the view trial's
+a generated revision and a trial presence bit. It reuses the view trial's
 selection and decoder. The controller could share a field list with the view
 and skip constructing a form for a JSON endpoint. Only form input was tested.
 
@@ -762,14 +762,14 @@ of zero before insert. With a computed default of abs(-7), the saved counts
 must be 7 and 0 respectively. One presence bit for this field on the draft
 preserves that distinction. The returned row needs only its revision.
 
-On an Apple M5 Pro, casting two fields and computing assignments took 246 ns,
+In the original hand-written trial, casting two fields and computing assignments took 246 ns,
 442 bytes and 10 allocations per edit. The earlier column list path took
 306 ns, 560 bytes and 12 allocations. The hand-written operation took 96 ns,
 200 bytes and 7 allocations with different validation rules. These single
 runs exclude rendering, database work and loading a revision. Casting issues
-no SQL. The trial uses existing create and transactional edit paths. It
-changes no production or generated code. Compile cost and application line
-savings remain unmeasured until a generated version replaces the stand-in.
+no SQL. With generated revisions, casting two fields and computing a typed
+diff took 291 ns, 472 bytes and 11 allocations on an Apple M5 Pro. This
+measures inspection of changes. Save itself skips building that diff.
 
 ### How far the field list goes
 
@@ -999,3 +999,41 @@ decoding and rendering. Generated files grew by 101 lines in Campfire,
 One in-place Campfire compile with Go 1.27.3 and GOMAXPROCS=3 produced
 184,268,172 archive bytes and 371,562 symbols in 9.15 seconds. Verification
 ran concurrently, so treat that time as a sample under load.
+
+### Saving a proposal
+
+The [generator](recordgen/save.go) now emits Save for keyed tables.
+A New draft points at shared private defaults and owns its editable
+attributes. A full scan points at its own snapshot. This distinction also
+works for zero and caller-supplied primary keys. Untracked values return
+an error before SQL pending [D11](DECISIONS.md#d11-should-save-accept-an-untracked-struct).
+An update compares each writable field once, using the same equality as
+Diff and the native column setter. Keys and managed versions come from the
+revision. Creation still delegates defaults and timestamps to the existing
+store. The explicit assignment APIs remain useful for computed defaults,
+bulk writes and writes without a preceding read.
+
+Rails [partial writes](../rails/activerecord/lib/active_record/attribute_methods/dirty.rb)
+and [optimistic locking](../rails/activerecord/lib/active_record/locking/optimistic.rb)
+inform the [two-reader comparison](record/revision_test.go). The generated
+[engine tests](recordgen/testdata/index_test.go) explore every pair of
+two-field edit masks, read the durable result, and check stale, unchanged,
+nullable and composite-key cases. [SQLite](examples/sqlite/products_test.go)
+retains a returned version across rollback and retries the original edit.
+[Campfire](examples/campfire/chat/administration.go) keeps authorization and
+membership updates around a single Save. [Stockroom](examples/store/inventory/product.go)
+locks before deciding whether to notify subscribers. Its unchanged case
+returns the locked value.
+
+| Measure | Result |
+| --- | --- |
+| Production application lines | Stockroom −5, Campfire −2, SQLite +2 |
+| Framework | +95 net Go lines including the generator. Two typed assignment helpers share comparison semantics with Diff. |
+| Application concepts | New, Save and the row's revision. No separate edit object or implicit transaction. |
+| Generated lines | Stockroom +51, SQLite +111, Campfire +302. The first version built a Diff before assigning and added 423 lines in Campfire. |
+| Compile | One Campfire run per variant with Go 1.27.3 and three processors. Diff 5.73 s and 184,697,996 archive bytes. Direct comparison 5.63 s and 184,804,624 bytes. Timing too close to establish a speedup. |
+| Allocations | [SQLite benchmark](examples/sqlite/products_test.go) on M5 Pro, one stock edit inside a transaction including RETURNING. Diff 6,136 bytes and 109 allocations. Direct comparison and hand-written Update both 6,080 bytes and 107 allocations at the median of three runs. |
+| SQL | One INSERT or UPDATE with RETURNING. An unchanged Save issues one keyed SELECT to check the version and return current values. |
+
+A draft cannot observe an assignment equal to an unknown default's Go
+placeholder. The input trial still uses Create for that explicit case.

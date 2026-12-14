@@ -3,6 +3,7 @@ package inventory
 
 import (
 	"context"
+	"errors"
 	"github.com/jackc/pgx/v5/pgtype"
 	"grail/arel"
 	"grail/record"
@@ -79,7 +80,7 @@ func (opsProduct) Diff(before, after *Product) record.Diff[Product] {
 	record.Compare(&d, &Products.LockVersion, before.LockVersion, after.LockVersion)
 	return d
 }
-func (opsProduct) New() Product {
+func defaultsProduct() Product {
 	return Product{InventoryCount: 0, LockVersion: 0}
 }
 
@@ -153,6 +154,31 @@ func (opsProduct) Touch(ctx context.Context, db record.DB, keyID int64, expected
 	return storeProduct.TouchFields(ctx, db, []any{keyID, expectedVersion}, opts...)
 }
 
+var draftProduct = defaultsProduct()
+
+func (opsProduct) New() Product {
+	row := defaultsProduct()
+	row.revision = &draftProduct
+	return row
+}
+
+func (table opsProduct) Save(ctx context.Context, db record.DB, row Product) (Product, error) {
+	before := row.revision
+	if before == nil {
+		return Product{}, errors.New("cannot save untracked Product: use New or load a full record")
+	}
+	insert := before == &draftProduct
+	var fields record.Row[Product]
+	record.AppendChange(&fields, &Products.Name, before.Name, row.Name, insert)
+	record.AppendChange(&fields, &Products.InventoryCount, before.InventoryCount, row.InventoryCount, false)
+	record.AppendChange(&fields, &Products.CreatedAt, before.CreatedAt, row.CreatedAt, false)
+	record.AppendChange(&fields, &Products.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
+	if insert {
+		return table.Create(ctx, db, fields...)
+	}
+	return table.Update(ctx, db, before.ID, before.LockVersion, fields...)
+}
+
 type Subscriber struct {
 	revision  *Subscriber `db:"-" json:"-"`
 	ID        int64       `db:"id"`
@@ -220,7 +246,7 @@ func (opsSubscriber) Diff(before, after *Subscriber) record.Diff[Subscriber] {
 	record.Compare(&d, &Subscribers.CreatedAt, before.CreatedAt, after.CreatedAt)
 	return d
 }
-func (opsSubscriber) New() Subscriber {
+func defaultsSubscriber() Subscriber {
 	return Subscriber{}
 }
 
@@ -284,4 +310,29 @@ func (opsSubscriber) TouchLater(ctx context.Context, db record.DB, keyID int64, 
 
 func (opsSubscriber) Touch(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Subscriber]) (Subscriber, error) {
 	return storeSubscriber.TouchFields(ctx, db, []any{keyID}, opts...)
+}
+
+var draftSubscriber = defaultsSubscriber()
+
+func (opsSubscriber) New() Subscriber {
+	row := defaultsSubscriber()
+	row.revision = &draftSubscriber
+	return row
+}
+
+func (table opsSubscriber) Save(ctx context.Context, db record.DB, row Subscriber) (Subscriber, error) {
+	before := row.revision
+	if before == nil {
+		return Subscriber{}, errors.New("cannot save untracked Subscriber: use New or load a full record")
+	}
+	insert := before == &draftSubscriber
+	var fields record.Row[Subscriber]
+	record.AppendChange(&fields, &Subscribers.ProductID, before.ProductID, row.ProductID, insert)
+	record.AppendChange(&fields, &Subscribers.Email, before.Email, row.Email, insert)
+	record.AppendChange(&fields, &Subscribers.Token, before.Token, row.Token, false)
+	record.AppendChange(&fields, &Subscribers.CreatedAt, before.CreatedAt, row.CreatedAt, false)
+	if insert {
+		return table.Create(ctx, db, fields...)
+	}
+	return table.Update(ctx, db, before.ID, fields...)
 }

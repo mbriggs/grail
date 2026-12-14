@@ -28,7 +28,7 @@ values stay the same. These methods replace the package functions.
 
 A column named find becomes `Products.FindColumn`. A find_id association
 becomes `Products.FindAssociation`. New and Save are reserved for the
-record lifecycle. A filtered relation exposes scoped operations only.
+[record lifecycle](#pending-and-saved-changes). A filtered relation exposes scoped operations only.
 For example, use `Products.Where(...).DeleteAll` for a filtered delete.
 A keyed `Products.Destroy` takes no scope.
 
@@ -71,19 +71,33 @@ Generated relation variables remain shared and must be treated as read-only. Dir
 
 The [live comparison](record/dirty_rails_test.go) exercises Rails 8.2.0.alpha Active Model with a nullable name, repeated stock edits, selective restoration and previous changes. Set `GRAIL_RAILS_ROOT` to the Rails checkout to run it.
 
-Keep the loaded row intact. Validate input, then compare permitted values to
-the loaded fields. For partial updates, test presence before normalizing or
-comparing. Recompute the assignments after a user reverts a field.
-[Stockroom](examples/store/inventory/product.go) builds them against the
-locked row. On a versioned edit check the submitted version even when
-nothing changed.
+Generated keyed tables support `Save(ctx, db, row)`. A draft from New
+inserts, including ordinary required fields even at zero. Unedited default
+values stay with the database. A full row remembers the key, lock version
+and values from its last read or write. Save compares writable fields to
+that revision and returns a freshly scanned row. Edits to a persisted key,
+managed version or generated column cannot redirect a write or set its
+version. Keep the returned value. The original draft still represents an
+insert, and the proposal keeps its previous revision.
+
+An unchanged proposal performs a keyed read. This detects stale versions
+even when Rails would skip the write and its lock check. An update with
+no lock column merges disjoint edits and returns the current database
+values. The [generated histories](recordgen/testdata/index_test.go)
+exercise both engines. A revision describes what a statement observed.
+A later rollback can invalidate it.
+
+Apply permitted input only. A Go copy shares public slices and pointers.
+The private revision owns independent mutable storage, but a shallow copy
+cannot preserve your own before-image for in-place edits. Use Diff on
+independent values. To attribute a transition to this transaction, read
+the original under lock, as [Stockroom](examples/store/inventory/product.go)
+does. Check the submitted version against that row before applying input.
 
 ```go
-var fields record.Row[Product]
-if count != old.InventoryCount {
-    fields = append(fields, Products.InventoryCount.Set(count))
-}
-saved, err := Products.Update(ctx, tx, old.ID, old.LockVersion, fields...)
+proposal := old
+proposal.InventoryCount = count
+saved, err := Products.Save(ctx, tx, proposal)
 if err != nil {
     return err
 }

@@ -15,6 +15,8 @@ func testNamedIndexes(t *testing.T, db indexDB) {
 	t.Run("counters", func(t *testing.T) { testCounterWrites(t, db) })
 	t.Run("touch", func(t *testing.T) { testTouch(t, db) })
 	t.Run("bulk timestamps", func(t *testing.T) { testBulkTimestamps(t, db) })
+	t.Run("save", func(t *testing.T) { testSave(t, db) })
+	t.Run("locked save", func(t *testing.T) { testLockedSave(t, db) })
 	ctx := t.Context()
 	p := Titles
 	rows := func(title, state, note string) []record.Row[Title] {
@@ -247,7 +249,7 @@ func testDraftDefaults(t *testing.T, db indexDB) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if draft.revision != nil || stored.revision == nil || stored.revision.revision != nil {
+	if draft.revision != &draftPreference || stored.revision == nil || stored.revision.revision != nil {
 		t.Fatal("unexpected revision state", draft, stored)
 	}
 	testRevisions(t, db, stored)
@@ -307,5 +309,102 @@ func testRevisions(t *testing.T, db indexDB, stored Preference) {
 	check(updated)
 	if stored.revision.Label == updated.revision.Label {
 		t.Fatal("write replaced old revision")
+	}
+}
+
+// The second writer's mask describes its intent independently of the
+// database state after the first writer. Exercise disjoint and overlapping
+// writes and the unchanged case on both engines.
+func testSave(t *testing.T, db indexDB) {
+	ctx := t.Context()
+	p := Preferences
+	if _, err := p.Save(ctx, nil, Preference{ID: 1}); err == nil {
+		t.Fatal("saved an untracked row")
+	}
+	for first := 0; first < 4; first++ {
+		for second := 0; second < 4; second++ {
+			id := int64(100 + first*4 + second)
+			draft := p.New()
+			draft.ID = id
+			draft.Note = nil
+			draft.Enabled = false
+			*draft.Amount = 0
+			initial, err := p.Save(ctx, db, draft)
+			if err != nil || initial.ID != id || initial.Computed != 9 || initial.Note != nil || initial.Enabled || initial.Amount == nil || *initial.Amount != 0 || draft.Computed != 0 {
+				t.Fatal(draft, initial, err)
+			}
+			if _, err := p.Save(ctx, db, draft); err == nil {
+				t.Fatal("duplicate draft became an update")
+			}
+			other, err := p.Find(ctx, db, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			label, amount := initial.Label, int64(0)
+			for i, mask := range []int{first, second} {
+				proposal := []Preference{initial, other}[i]
+				proposal.ID = 1 // cannot redirect the update
+				if mask&1 != 0 {
+					label = []string{"first", "second"}[i]
+					proposal.Label = label
+				}
+				if mask&2 != 0 {
+					amount = int64(i + 1)
+					*proposal.Amount = amount
+				}
+				got, err := p.Save(ctx, db, proposal)
+				if err != nil || got.ID != id || got.Label != label || got.Amount == nil || *got.Amount != amount || got.revision == nil || p.Diff(got.revision, &got).Any() {
+					t.Fatalf("masks %d/%d writer %d: got %+v, %v; want %q/%d", first, second, i, got, err, label, amount)
+				}
+				if proposal.ID != 1 || *proposal.revision.Amount != 0 || proposal.revision.Label != "O'Connor" {
+					t.Fatal("mutated proposal or revision")
+				}
+			}
+			persisted, err := p.Find(ctx, db, id)
+			if err != nil || persisted.Label != label || *persisted.Amount != amount {
+				t.Fatal(persisted, err)
+			}
+		}
+	}
+}
+
+func testLockedSave(t *testing.T, db indexDB) {
+	ctx := t.Context()
+	p := Tallies
+	draft := p.New()
+	draft.Tenant = "save"
+	initial, err := p.Save(ctx, db, draft) // slot zero is required
+	if err != nil || initial.Slot != 0 || initial.LockVersion != 0 {
+		t.Fatal(initial, err)
+	}
+	other, err := p.Find(ctx, db, "save", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited := initial
+	edited.Tenant, edited.Slot, edited.LockVersion = "a", 1, 17
+	likes := int64(4)
+	edited.Likes = &likes
+	saved, err := p.Save(ctx, db, edited)
+	if err != nil || saved.Tenant != "save" || saved.Slot != 0 || saved.LockVersion != 1 || *saved.Likes != 4 {
+		t.Fatal(saved, err)
+	}
+	for _, change := range []bool{false, true} {
+		other.LockVersion = 1 // stale precondition cannot be replaced
+		if change {
+			other.Replies = &likes
+		}
+		if _, err := p.Save(ctx, db, other); !errors.Is(err, record.ErrStale) {
+			t.Fatal("stale proposal", change, err)
+		}
+	}
+	fresh, err := p.Save(ctx, db, saved)
+	if err != nil || fresh.LockVersion != 1 || fresh.Replies != nil || *fresh.Likes != 4 {
+		t.Fatal(fresh, err)
+	}
+	fresh.Likes = nil
+	cleared, err := p.Save(ctx, db, fresh)
+	if err != nil || cleared.LockVersion != 2 || cleared.Likes != nil {
+		t.Fatal(cleared, err)
 	}
 }

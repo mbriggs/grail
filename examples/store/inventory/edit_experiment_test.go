@@ -125,7 +125,15 @@ func (e productEdit) save(ctx context.Context, db record.DB) (Product, error) {
 	if e.id == 0 {
 		return Product{}, errors.New("edit requires an existing product")
 	}
-	return saveProductEdit(ctx, db, e.id, &e.version, e.fields)
+	return saveProductEdit(ctx, db, e.id, &e.version, func(old Product) Product {
+		if e.input.name.state == present {
+			old.Name = e.input.name.value
+		}
+		if e.input.count.state == present {
+			old.InventoryCount = e.input.count.value
+		}
+		return old
+	})
 }
 
 func (e productEdit) fields(old *Product) record.Row[Product] {

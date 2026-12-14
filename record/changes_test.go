@@ -37,6 +37,11 @@ func TestDiffValueClasses(t *testing.T) {
 				for _, b := range right {
 					var d record.Diff[item]
 					record.Compare(&d, field, a, b)
+					var fields record.Row[item]
+					record.AppendChange(&fields, field, a, b, false)
+					if (len(fields) > 0) != (i != j) {
+						t.Fatalf("save mismatch for classes %d/%d", i, j)
+					}
 					if d.Any() != (i != j) {
 						t.Fatalf("classes %d and %d, %#v and %#v, changed %v", i, j, a, b, d.Any())
 					}
@@ -77,6 +82,11 @@ func TestCompareNullable(t *testing.T) {
 	}{{nil, nil, false}, {nil, new(int), true}, {new(int), nil, true}, {new(int), new(int), false}} {
 		var d record.Diff[item]
 		record.CompareNullable(&d, col, tc.before, tc.after)
+		var fields record.Row[item]
+		record.AppendNullableChange(&fields, col, tc.before, tc.after)
+		if (len(fields) > 0) != tc.changed || tc.changed && (fields[0].Value() == nil) != (tc.after == nil) {
+			t.Fatal(tc, fields)
+		}
 		got := record.NullableChangeFor(d, col)
 		if got.Changed() != tc.changed || d.Any() != tc.changed || tc.changed && (got.Before != tc.before || got.After != tc.after) {
 			t.Fatal(tc, got)

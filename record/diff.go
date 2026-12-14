@@ -85,9 +85,36 @@ func Compare[T, V any](d *Diff[T], field Writable[T, V], before, after V) {
 
 // CompareNullable compares the values behind nullable column pointers.
 func CompareNullable[T, V any](d *Diff[T], field Nullable[T, V], before, after *V) {
-	if (before == nil) != (after == nil) || before != nil && !sameValue(*before, *after) {
+	if !sameNullable(before, after) {
 		d.fields = append(d.fields, difference{arel.Name(field), Change[*V]{before, after, true}})
 	}
+}
+
+func sameNullable[V any](a, b *V) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return sameValue(*a, *b)
+}
+
+// AppendChange adds a generated assignment when the value differs or the
+// column requires an explicit value on insert, even for a Go zero value.
+func AppendChange[T, V any](fields *Row[T], field Writable[T, V], before, after V, required bool) {
+	if required || !sameValue(before, after) {
+		*fields = append(*fields, field.Set(after))
+	}
+}
+
+// AppendNullableChange preserves SQL NULL independently of the Go zero value.
+func AppendNullableChange[T, V any](fields *Row[T], field Nullable[T, V], before, after *V) {
+	if sameNullable(before, after) {
+		return
+	}
+	if after == nil {
+		*fields = append(*fields, field.Null())
+		return
+	}
+	*fields = append(*fields, field.Set(*after))
 }
 
 // Compare column values independently of location and NaN encoding.

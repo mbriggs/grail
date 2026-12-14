@@ -83,9 +83,11 @@ func (s SharedRoom) Save(ctx context.Context, db record.DB, actor User, id int64
 		if id == 0 && !account.CanCreateRooms(u) {
 			return Room{}, ErrForbidden
 		}
-		var old Room
-		if id != 0 {
-			old, err = managedRoom(ctx, tx, u, id, false)
+		proposal := Rooms.New()
+		if id == 0 {
+			proposal.CreatorID = u.ID
+		} else {
+			proposal, err = managedRoom(ctx, tx, u, id, false)
 			if err != nil {
 				return Room{}, err
 			}
@@ -93,18 +95,14 @@ func (s SharedRoom) Save(ctx context.Context, db record.DB, actor User, id int64
 		if err := s.Validate().Err(); err != nil {
 			return Room{}, errors.Join(ErrRoom, err)
 		}
-		name := strings.TrimSpace(s.Name)
-		var room Room
-		if id == 0 {
-			room, err = Rooms.Create(ctx, tx, Rooms.Name.Set(name), Rooms.Kind.Set(s.Kind), Rooms.CreatorID.Set(u.ID))
-		} else {
-			room, err = Rooms.Update(ctx, tx, id, Rooms.Name.Set(name), Rooms.Kind.Set(s.Kind))
-		}
+		wasOpen := id != 0 && proposal.Kind == "open"
+		proposal.Name, proposal.Kind = strings.TrimSpace(s.Name), s.Kind
+		room, err := Rooms.Save(ctx, tx, proposal)
 		if err != nil {
 			return Room{}, err
 		}
 		if room.Kind == "open" {
-			if old.Kind != "open" {
+			if !wasOpen {
 				members := Users.Where(Users.Status.Eq("active")).Query().Project(arel.Bind[User](room.ID), Users.ID)
 				grant := arel.Insert[Membership]("public", "memberships").FromSelect(members, Memberships.RoomID, Memberships.UserID).OnConflict(Memberships.RoomID, Memberships.UserID)
 				_, err = record.Exec(ctx, tx, grant)

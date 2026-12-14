@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"grail/model"
+	"grail/record"
 )
 
 func TestSaveRejectsInvalidInputBeforeSQL(t *testing.T) {
@@ -14,17 +15,6 @@ func TestSaveRejectsInvalidInputBeforeSQL(t *testing.T) {
 		var fields model.Errors[Product]
 		if !errors.As(err, &fields) || fields.Message(Products.Name) == "" || fields.Message(Products.InventoryCount) == "" {
 			t.Fatalf("missing validation for id %d: %v", id, err)
-		}
-	}
-}
-
-func BenchmarkProductAssignments(b *testing.B) {
-	old := Product{ID: 7, Name: "Tea", InventoryCount: 2}
-	input := ProductInput{Name: " Coffee ", InventoryCount: 0}
-	for b.Loop() {
-		fields := input.fields(&old)
-		if len(fields) != 2 || fields[0].Value() != "Coffee" || fields[1].Value() != int32(0) {
-			b.Fatal(fields)
 		}
 	}
 }
@@ -49,5 +39,20 @@ func BenchmarkProductDiff(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+func BenchmarkProductAssignments(b *testing.B) {
+	old := Product{ID: 7, Name: "Tea", InventoryCount: 2}
+	input := ProductInput{Name: " Coffee ", InventoryCount: 0}
+	b.ReportAllocs()
+	for b.Loop() {
+		next := input.apply(old)
+		var fields record.Row[Product]
+		record.AppendChange(&fields, &Products.Name, old.Name, next.Name, false)
+		record.AppendChange(&fields, &Products.InventoryCount, old.InventoryCount, next.InventoryCount, false)
+		if len(fields) != 2 || fields[0].Value() != "Coffee" || fields[1].Value() != int32(0) {
+			b.Fatal(fields)
+		}
 	}
 }

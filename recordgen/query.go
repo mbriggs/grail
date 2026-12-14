@@ -380,6 +380,9 @@ func (g *generator) keyedWrites(t schema.Table, model string, policy writePolicy
 		fmt.Fprintf(&g.body, "func (ops%s) TouchWhere(ctx context.Context,db %s.DB,scope arel.Source[%s],opts ...record.TouchOptions[%s])([]%s,error){return %s.TouchWhere(ctx,db,scope,opts...)}\n\n", model, runtime, model, model, model, store)
 	}
 	g.rowWrites(model, params, keys, policy)
+	if tracks(t) {
+		g.save(t, model, policy)
+	}
 	return nil
 }
 

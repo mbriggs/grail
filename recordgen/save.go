@@ -1,0 +1,61 @@
+package recordgen
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"grail/schema"
+)
+
+// The shared draft baseline is private. New builds independent nullable
+// values, so even in-place edits cannot change another draft's defaults.
+func (g *generator) save(t schema.Table, model string, policy writePolicy) {
+	g.imports["errors"] = true
+	fmt.Fprintf(&g.body, `
+var draft%[1]s = defaults%[1]s()
+func (ops%[1]s) New() %[1]s {
+ row:=defaults%[1]s()
+ row.revision=&draft%[1]s
+ return row
+}
+
+func (table ops%[1]s) Save(ctx context.Context, db %[2]s.DB, row %[1]s) (%[1]s,error) {
+ before:=row.revision
+ if before==nil {return %[1]s{},errors.New("cannot save untracked %[1]s: use New or load a full record")}
+ insert:=before==&draft%[1]s
+ var fields record.Row[%[1]s]
+`, model, g.backend.runtime())
+
+	for _, name := range policy.writable {
+		c := policy.columns[name]
+		key := slices.Contains(t.PrimaryKey, name)
+		if key {
+			fmt.Fprintln(&g.body, "if insert {")
+		}
+		method, required := "AppendChange", ",false"
+		if c.Nullable {
+			method, required = "AppendNullableChange", ""
+		} else if c.Default == "" && c.Identity == "" && c.Sequence == "" && !slices.Contains(policy.stamps, name) {
+			required = ",insert"
+		}
+		fmt.Fprintf(&g.body, "record.%s(&fields,&%s.%s,before.%s,row.%s%s)\n", method, RelationName(t.Name), QueryField(name), GoName(name), GoName(name), required)
+		if key {
+			fmt.Fprintln(&g.body, "}")
+		}
+	}
+	fmt.Fprintln(&g.body, "if insert{return table.Create(ctx,db,fields...)}")
+	var args []string
+	for _, name := range t.PrimaryKey {
+		value := "before." + GoName(name)
+		if policy.columns[name].Nullable {
+			fmt.Fprintf(&g.body, "if %s==nil{return %s{},errors.New(%q)}\n", value, model, "cannot save "+model+" with a NULL primary key")
+			value = "*" + value
+		}
+		args = append(args, value)
+	}
+	if policy.versionType != "" {
+		args = append(args, "before.LockVersion")
+	}
+	fmt.Fprintf(&g.body, "return table.Update(ctx,db,%s,fields...)\n}\n", strings.Join(args, ","))
+}

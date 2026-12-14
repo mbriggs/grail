@@ -143,7 +143,7 @@ func updateCast(ctx context.Context, db record.DB, current Product, input permit
 	if current.LockVersion != expected {
 		return Product{}, record.ErrStale
 	}
-	return saveProductEdit(ctx, db, current.ID, &expected, editFields(input.values))
+	return saveProductEdit(ctx, db, current.ID, &expected, func(Product) Product { return input.row })
 }
 
 // Only the two scalar columns decoded above can occur here.

@@ -13,9 +13,8 @@ spanning several records. See the [comparison](PERSISTENCE.md#removing-the-mutab
 
 ### D7. Full records remember their persisted revision
 
-Generated full reads and writes now capture revisions. Save is pending.
-Full records carry an immutable
-snapshot of the persisted attributes observed on load or returned by a write.
+Generated full reads and writes now capture revisions. Save works on both engines.
+Full records carry an immutable snapshot of the persisted attributes observed on load or returned by a write.
 Copies can share that snapshot. Associations stay out of it. Partial
 projections, aggregates and plucked values need no tracking.
 
@@ -25,7 +24,7 @@ See D3 and D8 for table and execution syntax.
 ```go
 revised := product
 revised.Name = "Coffee"
-saved, err := products.Save(ctx, db, revised)
+saved, err := Products.Save(ctx, db, revised)
 ```
 
 Save compares the proposal to its own revision and writes only changed,
@@ -59,13 +58,13 @@ and [optimistic locking](../rails/activerecord/lib/active_record/locking/optimis
 Generated for common scalar literals. `New()` needs no database
 handle. Populate literal defaults that the generator can represent faithfully.
 Leave expressions, sequences, generated values and clocks to the database.
-The planned Save operation will insert a new draft and return a persisted record with its own revision.
+Save inserts a new draft and returns a persisted record with its own revision.
 
 ```go
-product := products.New() // inventory_count DEFAULT 10
+product := Products.New() // inventory_count DEFAULT 10
 product.Name = "Coffee"
 product.InventoryCount = 0
-saved, err := products.Save(ctx, db, product)
+saved, err := Products.Save(ctx, db, product)
 ```
 
 An unchanged default can be omitted. Ordinary required writable fields
@@ -96,7 +95,7 @@ product, err := productParams.Expect(r.PostForm)
 if err != nil {
     return err
 }
-saved, err := products.Save(ctx, db, product)
+saved, err := Products.Save(ctx, db, product)
 ```
 
 Prefer a permitted field list that returns an ordinary record. A view can
@@ -164,6 +163,25 @@ Exec-only maintenance and BeginTx for explicit transaction options. The cache
 continues to accept a Query-only adapter. See the [native handle tests](record/transaction_test.go).
 
 ## Pending
+
+### D11. Should Save accept an untracked struct?
+
+The implementation currently accepts New drafts and full generated reads
+or write results. A struct literal, JSON decode into a fresh value or custom
+scan has no revision and fails before SQL. Keep this restriction. A missing
+revision cannot distinguish a new record from a partially loaded persisted
+one. Inferring intent from an ID would also mishandle caller-supplied keys.
+
+```go
+draft := Products.New()
+draft.Name = "Tea"
+saved, err := Products.Save(ctx, db, draft)
+```
+
+The alternative is to treat every untracked value as an insert, allowing
+`Products.Save(ctx, db, Product{Name: "Tea"})`. This saves one line but can
+duplicate rows and overwrite literal defaults with omitted Go zero values.
+Explicit Create and Update already work without a revision.
 
 ### D10. How should an operation inspect its last write?
 

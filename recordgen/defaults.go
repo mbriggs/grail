@@ -11,7 +11,11 @@ import (
 // A draft can start with a value only if the catalog describes it exactly.
 // Never execute a default during generation or splice SQL into Go source.
 func (g *generator) newRecord(t schema.Table, model string) {
-	fmt.Fprintf(&g.body, "func (ops%s) New() %s {\n", model, model)
+	if tracks(t) {
+		fmt.Fprintf(&g.body, "func defaults%s() %s {\n", model, model)
+	} else {
+		fmt.Fprintf(&g.body, "func (ops%s) New() %s {\n", model, model)
+	}
 	var fields []string
 	for _, c := range t.Columns {
 		typ := g.backend.column(c).scalar

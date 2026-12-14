@@ -36,15 +36,10 @@ func validateStock(errs *model.Errors[Product], count int32) {
 	}
 }
 
-func (p ProductInput) fields(old *Product) record.Row[Product] {
-	var fields record.Row[Product]
-	if name := strings.TrimSpace(p.Name); old == nil || name != old.Name {
-		fields = append(fields, Products.Name.Set(name))
-	}
-	if old == nil || p.InventoryCount != old.InventoryCount {
-		fields = append(fields, Products.InventoryCount.Set(p.InventoryCount))
-	}
-	return fields
+func (p ProductInput) apply(row Product) Product {
+	row.Name = strings.TrimSpace(p.Name)
+	row.InventoryCount = p.InventoryCount
+	return row
 }
 
 func (p ProductInput) Save(ctx context.Context, db record.DB, id int64) (Product, error) {
@@ -61,14 +56,14 @@ func (p ProductInput) save(ctx context.Context, db record.DB, id int64, version 
 		return Product{}, err
 	}
 	if id == 0 {
-		return Products.Create(ctx, db, p.fields(nil)...)
+		return Products.Save(ctx, db, p.apply(Products.New()))
 	}
-	return saveProductEdit(ctx, db, id, version, p.fields)
+	return saveProductEdit(ctx, db, id, version, p.apply)
 }
 
-// Build assignments against the locked row. Derive notifications from the
+// Apply permitted input to the locked row. Derive notifications from the
 // returned row so a database trigger can still change the outcome.
-func saveProductEdit(ctx context.Context, db record.DB, id int64, version *int64, propose func(*Product) record.Row[Product]) (Product, error) {
+func saveProductEdit(ctx context.Context, db record.DB, id int64, version *int64, propose func(Product) Product) (Product, error) {
 	return record.Transaction(ctx, db, func(tx pgx.Tx) (Product, error) {
 		old, err := Products.Where(Products.ID.Eq(id)).ForUpdate().First(ctx, tx)
 		if err != nil {
@@ -77,11 +72,11 @@ func saveProductEdit(ctx context.Context, db record.DB, id int64, version *int64
 		if version != nil && *version != old.LockVersion {
 			return Product{}, ErrStale
 		}
-		fields := propose(&old)
-		if len(fields) == 0 {
+		proposal := propose(old)
+		if proposal.Name == old.Name && proposal.InventoryCount == old.InventoryCount {
 			return old, nil
 		}
-		saved, err := Products.Update(ctx, tx, id, old.LockVersion, fields...)
+		saved, err := Products.Save(ctx, tx, proposal)
 		if err != nil {
 			return Product{}, err
 		}

@@ -15,28 +15,28 @@ import (
 	"grail/record"
 )
 
-// Model the two private fields on a generated Product without changing the
-// public model. Only inserts with an unknown stock default need presence.
+// The draft uses the generated revision. The remaining experiment is how
+// to preserve explicit zero for an unknown database default.
 type productRecord struct {
 	Product
-	original      *Product
 	stockSupplied bool
 }
 
 func loadedProduct(p Product) productRecord {
-	return productRecord{Product: p, original: &p}
+	snapshotProduct(&p)
+	return productRecord{Product: p}
 }
 
 type productSelection struct{ formDefinition[Product] }
 
 func (s productSelection) expect(values url.Values) (productRecord, error) {
-	return s.cast(productRecord{}, values)
+	return s.cast(productRecord{Product: Products.New()}, values)
 }
 
 // Version is a precondition from the form the user saw. Re-reading the
 // record just before casting can otherwise turn a stale edit into a success.
 func (s productSelection) apply(p productRecord, values url.Values, expected int64) (productRecord, error) {
-	if p.original == nil || p.original.LockVersion != expected {
+	if p.revision == nil || p.revision == &draftProduct || p.revision.LockVersion != expected {
 		return productRecord{}, record.ErrStale
 	}
 	return s.cast(p, values)
@@ -57,37 +57,25 @@ func (s productSelection) cast(p productRecord, values url.Values) (productRecor
 		return productRecord{}, err
 	}
 	p.Product = input.row
-	p.stockSupplied = p.original == nil && stock
+	p.stockSupplied = p.revision == &draftProduct && stock
 	return p, nil
-}
-
-func (p productRecord) fields() record.Row[Product] {
-	var fields record.Row[Product]
-	if p.original == nil || p.Name != p.original.Name {
-		fields = append(fields, Products.Name.Set(p.Name))
-	}
-	stock := p.stockSupplied || p.InventoryCount != 0
-	if p.original != nil {
-		stock = p.InventoryCount != p.original.InventoryCount
-	}
-	if stock {
-		fields = append(fields, Products.InventoryCount.Set(p.InventoryCount))
-	}
-	return fields
 }
 
 func (p productRecord) save(ctx context.Context, db record.DB) (productRecord, error) {
 	var saved Product
 	var err error
-	if p.original == nil {
-		saved, err = Products.Create(ctx, db, p.fields()...)
-	} else {
-		saved, err = saveProductEdit(ctx, db, p.original.ID, &p.original.LockVersion, func(*Product) record.Row[Product] { return p.fields() })
+	switch {
+	case p.stockSupplied:
+		saved, err = Products.Create(ctx, db, Products.Name.Set(p.Name), Products.InventoryCount.Set(p.InventoryCount))
+	case p.revision == &draftProduct:
+		saved, err = Products.Save(ctx, db, p.Product)
+	default:
+		saved, err = saveProductEdit(ctx, db, p.revision.ID, &p.revision.LockVersion, func(Product) Product { return p.Product })
 	}
 	if err != nil {
 		return productRecord{}, err
 	}
-	return loadedProduct(saved), nil
+	return productRecord{Product: saved}, nil
 }
 
 func TestRevisionInput(t *testing.T) {
@@ -122,7 +110,7 @@ func TestRevisionInput(t *testing.T) {
 		t.Fatal(edit, coffee, err)
 	}
 	saved, err := edit.save(ctx, db)
-	if err != nil || saved.LockVersion != 1 || saved.InventoryCount != 9 || len(saved.fields()) != 0 || len(edit.fields()) != 1 {
+	if err != nil || saved.LockVersion != 1 || saved.InventoryCount != 9 || Products.Diff(saved.revision, &saved.Product).Any() || !Products.Diff(edit.revision, &edit.Product).Changed(Products.InventoryCount) {
 		t.Fatal(saved, edit, err)
 	}
 	if _, err := coffee.save(ctx, db); !errors.Is(err, record.ErrStale) {
@@ -135,7 +123,7 @@ func TestRevisionInput(t *testing.T) {
 		t.Fatalf("stale browser with a fresh row: %v", err)
 	}
 	unchanged, err := stock.apply(saved, raw, 1)
-	if err != nil || len(unchanged.fields()) != 0 {
+	if err != nil || Products.Diff(unchanged.revision, &unchanged.Product).Any() {
 		t.Fatal(unchanged, err)
 	}
 }
@@ -221,6 +209,6 @@ func BenchmarkRevisionInput(b *testing.B) {
 		if err != nil {
 			b.Fatal(err)
 		}
-		_ = proposed.fields()
+		_ = Products.Diff(proposed.revision, &proposed.Product)
 	}
 }

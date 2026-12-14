@@ -46,6 +46,10 @@ func testProductDiff(t *testing.T, conn *pgx.Conn) {
 	if b.revision == nil || !slices.Equal(Products.Diff(b.revision, &b).Names(), d.Names()) {
 		t.Fatal("array revision aliased mutable scan data")
 	}
+	saved, err := p.Save(ctx, tx, b)
+	if err != nil || saved.Quality != nil || (*saved.Measurements)[0] != 2 || !(*saved.ObservedAt)[0].Equal(at.Add(time.Hour)) || p.Diff(saved.revision, &saved).Any() {
+		t.Fatal(saved, err)
+	}
 	delta := record.NullableChangeFor(d, p.Measurements)
 	if !delta.Changed() || (*delta.Before)[0] != 1 || (*delta.After)[0] != 2 {
 		t.Fatal(delta)

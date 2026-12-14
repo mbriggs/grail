@@ -27,7 +27,9 @@ func (in ProductInput) Create(ctx context.Context, db sqlite.DB) (Product, error
 	if err := in.Validate().Err(); err != nil {
 		return Product{}, err
 	}
-	return Products.Create(ctx, db, Products.Name.Set(strings.TrimSpace(in.Name)), Products.InventoryCount.Set(in.InventoryCount))
+	product := Products.New()
+	product.Name, product.InventoryCount = strings.TrimSpace(in.Name), in.InventoryCount
+	return Products.Save(ctx, db, product)
 }
 
 func (in ProductInput) Update(ctx context.Context, db sqlite.DB, old Product) (Product, error) {
