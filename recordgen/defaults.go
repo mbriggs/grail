@@ -141,37 +141,12 @@ func scalarDefault(c schema.Column, typ, decl, sql string) (string, bool) {
 			}
 			return postgresLiteral(c, decl, value)
 		case "bool":
+			return sql, sql == "true" || sql == "false"
 		default:
 			return "", false
 		}
 	}
-	switch typ {
-	case "any", "int64", "float64":
-		return sqliteValueDefault(sql, typ, c.Type != "")
-	case "[]byte":
-		return blobDefault(sql)
-	case "string":
-		value, ok := sqliteTextDefault(sql)
-		return strconv.Quote(value), ok
-	case "bool":
-		if value, ok := quotedLiteral(sql); ok {
-			sql = value
-		}
-		switch strings.ToLower(sql) {
-		case "true", "1":
-			return "true", true
-		case "false", "0":
-			return "false", true
-		}
-	}
-	return "", false
-}
-
-func blobDefault(sql string) (string, bool) {
-	if len(sql) < 3 || (sql[0] != 'x' && sql[0] != 'X') || sql[1] != '\'' || sql[len(sql)-1] != '\'' {
-		return "", false
-	}
-	return hexBytes(sql[2 : len(sql)-1])
+	return sqliteValueDefault(sql, typ, c.Type != "" && typ != "string" && typ != "[]byte")
 }
 
 func byteaDefault(value string) (string, bool) {
@@ -179,10 +154,6 @@ func byteaDefault(value string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	return hexBytes(digits)
-}
-
-func hexBytes(digits string) (string, bool) {
 	b, err := hex.DecodeString(digits)
 	if err != nil {
 		return "", false

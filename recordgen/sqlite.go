@@ -1,6 +1,8 @@
 package recordgen
 
 import (
+	"database/sql/driver"
+	"encoding/hex"
 	"fmt"
 	"math"
 	"regexp"
@@ -40,74 +42,93 @@ func sqliteType(c schema.Column) string {
 	return "any"
 }
 
-// SQLite applies TEXT affinity after evaluating the literal. Quoted
-// digits keep leading zeros. Unquoted integers and booleans do not.
-func sqliteTextDefault(sql string) (string, bool) {
-	switch {
-	case strings.HasPrefix(sql, "'"):
-		return quotedLiteral(sql)
-	case strings.HasPrefix(sql, `"`):
-		return delimitedLiteral(sql, `"`)
-	case strings.EqualFold(sql, "true"):
-		return "1", true
-	case strings.EqualFold(sql, "false"):
-		return "0", true
-	default:
-		return integerDefault("int64", sql)
-	}
-}
-
-// Dynamic fields must hold database/sql's concrete types. In particular,
-// a bare integer in an interface initializer would become a Go int.
+// Apply the same boolean conversion as database/sql. Dynamic fields
+// must keep the driver's concrete type, including int64 rather than int.
 func sqliteValueDefault(sql, typ string, numeric bool) (string, bool) {
-	value, kind := sqliteLiteral(sql, numeric)
-	switch {
-	case kind == "":
-		return "", false
-	case typ == "any":
-		if kind == "int64" || kind == "float64" {
-			value = kind + "(" + value + ")"
-		}
-		return value, true
-	case typ == kind || typ == "float64" && kind == "int64":
-		return value, true
-	default:
+	value := sqliteLiteral(sql, numeric)
+	if value == nil {
 		return "", false
 	}
+	if typ == "bool" {
+		b, err := driver.Bool.ConvertValue(value)
+		if err != nil {
+			return "", false
+		}
+		return strconv.FormatBool(b == true), true
+	}
+	switch v := value.(type) {
+	case string:
+		if typ == "any" || typ == "string" {
+			return strconv.Quote(v), true
+		}
+	case []byte:
+		if typ == "any" || typ == "[]byte" {
+			return "[]byte(" + strconv.Quote(string(v)) + ")", true
+		}
+	case int64:
+		n := strconv.FormatInt(v, 10)
+		switch typ {
+		case "string":
+			return strconv.Quote(n), true
+		case "any":
+			return "int64(" + n + ")", true
+		case "int64", "float64":
+			return n, true
+		}
+	case float64:
+		n := strconv.FormatFloat(v, 'g', -1, 64)
+		switch typ {
+		case "any":
+			return "float64(" + n + ")", true
+		case "float64":
+			return n, true
+		}
+	}
+	return "", false
 }
 
-// Return the Go expression and storage class after SQLite applies affinity.
-// A fractional REAL in an INTEGER column cannot initialize an int64 field.
-func sqliteLiteral(sql string, numeric bool) (string, string) {
-	if value, ok := blobDefault(sql); ok {
-		return value, "[]byte"
+// Return the stored value after SQLite applies affinity. A nil result
+// leaves the default to the database.
+func sqliteLiteral(sql string, numeric bool) any {
+	if len(sql) >= 3 && (sql[0] == 'x' || sql[0] == 'X') && sql[1] == '\'' && sql[len(sql)-1] == '\'' {
+		b, err := hex.DecodeString(sql[2 : len(sql)-1])
+		if err != nil {
+			return nil
+		}
+		return b
 	}
 	if strings.HasPrefix(sql, "'") || strings.HasPrefix(sql, `"`) {
-		value, ok := sqliteTextDefault(sql)
+		value, ok := delimitedLiteral(sql, sql[:1])
 		if !ok {
-			return "", ""
+			return nil
 		}
 		sql = strings.Trim(value, " \t\n\v\f\r")
 		if !numeric || !floatText.MatchString(sql) {
-			return strconv.Quote(value), "string"
+			return value
 		}
 	}
-	if n, ok := sqliteTextDefault(sql); ok {
-		return n, "int64"
+	if strings.EqualFold(sql, "true") {
+		return int64(1)
+	}
+	if strings.EqualFold(sql, "false") {
+		return int64(0)
+	}
+	if n, err := strconv.ParseInt(sql, 10, 64); err == nil {
+		return n
 	}
 	if !floatText.MatchString(sql) {
-		return "", ""
+		return nil
 	}
 	f, err := strconv.ParseFloat(sql, 64)
 	if err != nil {
-		return "", ""
+		return nil
 	}
 	// NUMERIC affinity stores integral reals as integers, except at the
 	// signed bounds where a rounded float cannot identify the exact integer.
 	if numeric && f > math.MinInt64 && f < math.MaxInt64 && math.Trunc(f) == f {
-		return strconv.FormatInt(int64(f), 10), "int64"
+		return int64(f)
 	}
-	return strconv.FormatFloat(f, 'g', -1, 64), "float64"
+	return f
 }
 
 type sqliteBackend struct{}

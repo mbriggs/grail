@@ -240,7 +240,14 @@ precision. Cross-type casts, non-ISO formats and infinite timestamps
 stay with the database. Regenerate after changing defaults.
 
 On SQLite, Rails and Grail both read a quoted `'1'` boolean default as
-true. Rails left `DEFAULT ((7))` unset on the draft in the live comparison.
+true. Grail applies numeric affinity before using Go's `database/sql`
+boolean conversion. A live Rails draft started with nil for
+`BOOLEAN DEFAULT (1e0)` and saved true after an explicit nil assignment.
+Grail starts with true and saves SQL NULL for the same edit. Regenerate
+models to pick up these defaults. [Driver comparisons](recordgen/defaults_test.go)
+also check rejected spellings such as `'off'`, which fail a Go bool scan.
+
+Rails left `DEFAULT ((7))` unset on the draft in the live comparison.
 Grail recognizes the parenthesized integer so callers can override it with
 zero. The [shared draft tests](recordgen/testdata/index_test.go) compare
 these defaults against the database's own insert result.

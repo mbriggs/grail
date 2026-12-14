@@ -1,6 +1,7 @@
 package recordgen
 
 import (
+	"database/sql"
 	"fmt"
 	"strconv"
 	"strings"
@@ -70,6 +71,33 @@ func TestEnumDefaults(t *testing.T) {
 	}
 }
 
+func TestSQLiteBooleanDefaults(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, literal := range []string{
+		"0", "1", "TRUE", "false", "'1'", "'F'", "'t'", "'True'", "'FALSE'", "'TrUe'",
+		"1e0", "' 0.0 '", "'01'", "2", "0.5", "'off'", "'yes'", "X'31'", "X'00'", "NULL",
+	} {
+		col := schema.Column{Type: "BOOLEAN", Default: literal}
+		got, ok := literalDefault(col, sqliteType(col))
+		ctx := t.Context()
+		if _, err := db.ExecContext(ctx, "CREATE TABLE flags(v BOOLEAN DEFAULT "+literal+"); INSERT INTO flags DEFAULT VALUES"); err != nil {
+			t.Fatal(err)
+		}
+		var want bool
+		err := db.QueryRowContext(ctx, "SELECT v FROM flags").Scan(&want)
+		if ok != (err == nil) || ok && got != strconv.FormatBool(want) {
+			t.Errorf("%s generated %q, %t, SQLite scanned %t, %v", literal, got, ok, want, err)
+		}
+		if _, err := db.ExecContext(ctx, "DROP TABLE flags"); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestSQLiteNumericDefaults(t *testing.T) {
 	for _, tc := range []struct{ sql, integer, real string }{
 		{"3e2", "300", "300"}, {"' 7.5e1 '", "75", "75"}, {`"2.75"`, "", "2.75"},
@@ -123,7 +151,7 @@ func TestSQLiteTextDefaults(t *testing.T) {
 		}
 	}
 	for _, sql := range []string{`"one" || "two"`, "CURRENT_TIMESTAMP", "TRUE OR FALSE", "abs(7)", "1.25", "9223372036854775808"} {
-		if _, ok := sqliteTextDefault(sql); ok {
+		if _, ok := literalDefault(schema.Column{Type: "TEXT", Default: sql}, "string"); ok {
 			t.Errorf("accepted %s", sql)
 		}
 	}
@@ -160,8 +188,8 @@ func FuzzQuotedDefault(f *testing.F) {
 			t.Fatal(input, value)
 		}
 		double := `"` + strings.ReplaceAll(input, `"`, `""`) + `"`
-		if value, ok := sqliteTextDefault(double); !ok || value != input {
-			t.Fatal(double, value, ok)
+		if value := sqliteLiteral(double, false); value != input {
+			t.Fatal(double, value)
 		}
 		encoded, ok := literalDefault(schema.Column{Default: quote(input)}, "string")
 		decoded, err := strconv.Unquote(encoded)

@@ -45,6 +45,8 @@ func TestSQLiteAssociations(t *testing.T) {
   precise double precision DEFAULT '1.0000000000000002', single_value real DEFAULT 1.23456789,
   quantity INTEGER NOT NULL DEFAULT 3e2, points INTEGER DEFAULT ' 7.5e1 ',
   price REAL DEFAULT "2.75", active INTEGER DEFAULT TRUE, weight REAL NOT NULL DEFAULT TRUE,
+  flagged BOOLEAN NOT NULL DEFAULT 't', visible BOOLEAN DEFAULT 'F', daily BOOL DEFAULT ' 1.0 ',
+  featured BOOLEAN DEFAULT "true", pinned BOOLEAN DEFAULT (1e0), reviewed BOOLEAN DEFAULT X'31',
   code TEXT NOT NULL DEFAULT 007, status VARCHAR(12) DEFAULT (-0005),
   description TEXT DEFAULT "say ""yes""", archived TEXT DEFAULT FALSE,
   note text DEFAULT 'first

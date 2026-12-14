@@ -62,7 +62,9 @@ func TestNumericDefaultOverrides(t *testing.T) {
 	draft := p.New()
 	draft.ID = 778
 	draft.Quantity, draft.Points, draft.Price, draft.Active, draft.Weight = 0, nil, nil, nil, 0
-	if names := p.Changes(draft).Names(); !slices.Equal(names, []string{"id", "quantity", "points", "price", "active", "weight"}) {
+	draft.Flagged, draft.Visible, draft.Daily, draft.Featured, draft.Pinned, draft.Reviewed = false, nil, nil, nil, nil, nil
+	want := []string{"id", "quantity", "points", "price", "active", "weight", "flagged", "visible", "daily", "featured", "pinned", "reviewed"}
+	if names := p.Changes(draft).Names(); !slices.Equal(names, want) {
 		t.Errorf("pending changes %v", names)
 	}
 	saved, err := p.Save(ctx, tx, draft)
@@ -71,6 +73,9 @@ func TestNumericDefaultOverrides(t *testing.T) {
 	}
 	if saved.Quantity != 0 || saved.Points != nil || saved.Price != nil || saved.Active != nil || saved.Weight != 0 {
 		t.Errorf("stored quantity %d, points %v, price %v, active %v, weight %v", saved.Quantity, saved.Points, saved.Price, saved.Active, saved.Weight)
+	}
+	if saved.Flagged || saved.Visible != nil || saved.Daily != nil || saved.Featured != nil || saved.Pinned != nil || saved.Reviewed != nil {
+		t.Error("boolean defaults replaced explicit false or NULL")
 	}
 }
 
