@@ -293,3 +293,44 @@ func TestGracePreservesProgressAndReservation(t *testing.T) {
 		t.Fatal(err, worked, completed)
 	}
 }
+
+func TestWorkerIdleAfterPollErrors(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		failure := errors.New("handler")
+		finish := func(storage error) error {
+			a := beginAttempt(t.Context(), "test", claim{})
+			a.result = resolution{action: park, cause: failure}
+			return a.finish(storage)
+		}
+		recorded := finish(nil)
+		for _, tc := range []struct {
+			err   error
+			delay time.Duration
+		}{
+			{fmt.Errorf("poll: %w", errors.Join(recorded, nil)), 0},
+			{errors.Join(recorded, outage), time.Minute},
+			{finish(outage), time.Minute},
+			{outage, time.Minute},
+			{new(cyclicJobError), time.Minute},
+		} {
+			ctx, cancel := context.WithCancel(t.Context())
+			start := time.Now()
+			calls := 0
+			poll := func(context.Context) (bool, error) {
+				calls++
+				if calls == 1 {
+					return true, tc.err
+				}
+				cancel()
+				return false, nil
+			}
+			w := Worker{Queues: []Poll{poll}, Interval: time.Minute, OnError: func(error) {}}
+			check(t, w.Run(ctx))
+			cancel()
+			if elapsed := time.Since(start); elapsed != tc.delay || calls != 2 {
+				t.Fatalf("%T: %d polls in %v, want %v", tc.err, calls, elapsed, tc.delay)
+			}
+		}
+	})
+}

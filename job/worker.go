@@ -101,7 +101,7 @@ func (w Worker) Run(ctx context.Context) error {
 				if err != nil {
 					w.OnError(err)
 				}
-				if worked && err == nil {
+				if worked && (err == nil || recordedFailure(err)) {
 					idle = 0
 					continue
 				}
@@ -127,6 +127,15 @@ func (w Worker) Run(ctx context.Context) error {
 		return context.Cause(ctx)
 	}
 	return nil
+}
+
+// A retry or a parked job made progress. An interrupted acknowledgement
+// or an independent poll error still needs the idle delay to avoid spinning.
+func recordedFailure(err error) bool {
+	return singleCause(err, func(e error) bool {
+		attempt, ok := e.(*attemptError)
+		return ok && attempt.recorded
+	})
 }
 
 func maintenancePoll(sweep func(context.Context) (int64, error)) Poll {

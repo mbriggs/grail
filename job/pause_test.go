@@ -100,7 +100,7 @@ func TestJobErrorBoundaries(t *testing.T) {
 	if !graceInterrupted(ctx, single(context.Canceled)) {
 		t.Error("shutdown counted as failure")
 	}
-	cause := &attemptError{errors.New("handled")}
+	cause := &attemptError{error: errors.New("handled")}
 	if !isAttemptError(single(cause)) {
 		t.Error("attempt reported twice")
 	}

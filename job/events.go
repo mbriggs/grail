@@ -392,14 +392,17 @@ func (a *attemptResult) finish(storage error) error {
 		return nil
 	}
 	if err := errors.Join(r.cause, storage); err != nil {
-		return &attemptError{err}
+		return &attemptError{error: err, recorded: e.Kind == RetryScheduled || e.Kind == Failed}
 	}
 	return nil
 }
 
 // The attempt owns its reporting policy, including intentionally quiet retries.
 // Workers also handle plain pollers and failures before a claim is acquired.
-type attemptError struct{ error }
+type attemptError struct {
+	error
+	recorded bool
+}
 
 func (e *attemptError) Unwrap() error { return e.error }
 

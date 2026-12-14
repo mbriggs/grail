@@ -738,7 +738,7 @@ ORDER BY failed_at, id;
 
 Resolve failed and claimed jobs before rolling back the claims migration.
 
-Worker.Drain processes ready jobs serially and returns on the first error or a full idle cycle. Worker.Run rotates through queue pollers, reports errors and keeps polling. Defaults are one goroutine and 100 ms between idle cycles. Cancellation stops new polls. After 30 seconds the worker cancels outstanding handler contexts and waits for them to return. Handlers must cooperate with cancellation.
+Worker.Drain processes ready jobs serially and returns on the first error or a full idle cycle. Worker.Run rotates through queue pollers, reports errors and keeps polling. Defaults are one goroutine and 100 ms between idle cycles. A recorded retry or parked failure counts as work and still reaches OnError. Poll and acknowledgement errors count toward the idle delay. Configure a positive wait for unlimited retries to avoid a tight loop. Cancellation stops new polls. After 30 seconds the worker cancels outstanding handler contexts and waits for them to return. Handlers must cooperate with cancellation.
 
 ## Error reporting
 
