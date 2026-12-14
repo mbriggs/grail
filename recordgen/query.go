@@ -469,6 +469,9 @@ func (g *generator) comparisonField(relation string, c schema.Column) string {
 	if g.backend.column(c).date {
 		return "record.DateField(" + field + ")"
 	}
+	if c.TypeSchema == "pg_catalog" && c.Type == "timestamp" {
+		return "record.WallTimeField(" + field + ")"
+	}
 	return field
 }
 

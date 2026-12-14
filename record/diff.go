@@ -77,15 +77,39 @@ func NullableChangeFor[T, V any](d Diff[T], field Nullable[T, V]) Change[*V] {
 	return change
 }
 
-type dateField[T, V any] struct{ Nullable[T, V] }
+type timeField[T, V any] struct {
+	Nullable[T, V]
+	equal func(time.Time, time.Time) bool
+}
 
-func (dateField[T, V]) calendarDate() {}
+func (f timeField[T, V]) timeComparison() func(time.Time, time.Time) bool { return f.equal }
+
+func timeComparison(field any) func(time.Time, time.Time) bool {
+	if f, ok := field.(interface {
+		timeComparison() func(time.Time, time.Time) bool
+	}); ok {
+		return f.timeComparison()
+	}
+	return time.Time.Equal
+}
 
 // DateField marks a generated DATE or DATE[] comparison. Only the calendar
 // day in each value's own location participates in equality. The change
 // still retains the caller's original time values.
 func DateField[T any, V time.Time | []time.Time](field Nullable[T, V]) Nullable[T, V] {
-	return dateField[T, V]{field}
+	return timeField[T, V]{field, sameDay}
+}
+
+// WallTimeField marks generated PostgreSQL timestamp without time zone
+// comparisons. Like pgx, compare the displayed date and clock in each location.
+func WallTimeField[T any, V time.Time | []time.Time](field Nullable[T, V]) Nullable[T, V] {
+	return timeField[T, V]{field, sameWallTime}
+}
+
+func sameWallTime(a, b time.Time) bool {
+	ah, am, as := a.Clock()
+	bh, bm, bs := b.Clock()
+	return sameDay(a, b) && ah == bh && am == bm && as == bs && a.Nanosecond() == b.Nanosecond()
 }
 
 func sameDay(a, b time.Time) bool {
@@ -136,7 +160,7 @@ func AppendNullableChange[T, V any](fields *Row[T], field Nullable[T, V], before
 	*fields = append(*fields, field.Set(*after))
 }
 
-// Compare instants unless the generated column stores calendar days.
+// Compare instants unless the column stores a date or a local clock.
 // SQL equality can still differ (for example, a NOCASE collation).
 func sameValue[V any](field any, a, b V) bool {
 	switch x := any(a).(type) {
@@ -144,10 +168,7 @@ func sameValue[V any](field any, a, b V) bool {
 		return any(a) == any(b)
 	case time.Time:
 		other, ok := any(b).(time.Time)
-		if _, date := field.(interface{ calendarDate() }); date {
-			return ok && sameDay(x, other)
-		}
-		return ok && x.Equal(other)
+		return ok && timeComparison(field)(x, other)
 	case float32:
 		y, ok := any(b).(float32)
 		return ok && sameFloat(x, y)
@@ -155,10 +176,7 @@ func sameValue[V any](field any, a, b V) bool {
 		y, ok := any(b).(float64)
 		return ok && sameFloat(x, y)
 	case []time.Time:
-		if _, date := field.(interface{ calendarDate() }); date {
-			return sameSlice(x, b, sameDay)
-		}
-		return sameSlice(x, b, time.Time.Equal)
+		return sameSlice(x, b, timeComparison(field))
 	case []float32:
 		return sameSlice(x, b, sameFloat[float32])
 	case []float64:
