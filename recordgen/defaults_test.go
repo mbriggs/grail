@@ -98,8 +98,44 @@ func TestSQLiteBooleanDefaults(t *testing.T) {
 	}
 }
 
+// Probe each bit and its complement against SQLite's own expression
+// evaluator, including the one bit pattern that cannot be negated.
+func TestSQLiteHexMasks(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for bit := range 64 {
+		mask := uint64(1) << bit
+		for _, bits := range []uint64{mask, ^mask} {
+			for _, sign := range []string{"", "-"} {
+				literal := fmt.Sprintf("%s0x%08x_%08x", sign, bits>>32, uint32(bits))
+				var want int64
+				err := db.QueryRowContext(t.Context(), "SELECT "+literal).Scan(&want)
+				got := sqliteLiteral(literal, true)
+				if sign == "-" && bits == 1<<63 {
+					if err == nil || got != nil {
+						t.Fatalf("%s got %v, SQLite error %v", literal, got, err)
+					}
+				} else if err != nil || got != want {
+					t.Fatalf("%s got %v, SQLite %d, %v", literal, got, want, err)
+				}
+			}
+		}
+	}
+}
+
 func TestSQLiteNumericDefaults(t *testing.T) {
 	for _, tc := range []struct{ sql, integer, real string }{
+		{"0xFF_FF", "65535", "65535"}, {"- 0Xffffffffffffffff", "1", "1"},
+		{"+0x8000000000000000", "-9223372036854775808", "-9223372036854775808"},
+		{"0x7fffffffffffffff", "9223372036854775807", "9223372036854775807"},
+		{"-0x8000000000000000", "", ""}, {"0x10000000000000000", "", ""},
+		{"0x", "", ""}, {"0x_1", "", ""}, {"0x1 + 2", "", ""}, {"- -3", "", ""},
+		{"9_007_199_254_740_993", "9007199254740993", "9007199254740993"},
+		{"0_07", "7", "7"}, {"- 1_2.5e+0_1", "-125", "-125"},
+		{"1__2", "", ""}, {"1_.2", "", ""}, {"1_e2", "", ""}, {"1_", "", ""},
 		{"3e2", "300", "300"}, {"' 7.5e1 '", "75", "75"}, {`"2.75"`, "", "2.75"},
 		{"TRUE", "1", "1"}, {"FALSE", "0", "0"}, {"'true'", "", ""},
 		{"'9007199254740993'", "9007199254740993", "9007199254740993"},
@@ -122,6 +158,8 @@ func TestSQLiteDynamicDefaults(t *testing.T) {
 		{"'007'", `"007"`, "int64(7)"},
 		{"'true'", `"true"`, `"true"`},
 		{"'0x10'", `"0x10"`, `"0x10"`},
+		{"'1_000'", `"1_000"`, `"1_000"`},
+		{"0x10", "int64(16)", "int64(16)"},
 		{"' 1e2 '", `" 1e2 "`, "int64(100)"},
 		{"2.0", "float64(2)", "int64(2)"},
 		{"'9007199254740993'", `"9007199254740993"`, "int64(9007199254740993)"},

@@ -129,7 +129,16 @@ as `int64(7)`. An untyped column or a `STRICT` table's `ANY` keeps
 saving an explicit nil on a new record. Grail starts with the bytes,
 so setting `draft.Data = nil` saves SQL NULL on either table type.
 Use explicit assignments for expressions and numbers outside the
-supported decimal literal range.
+supported literal range.
+
+SQLite interprets `0xFF_FF` as 65535 and `0xffffffffffffffff` as -1.
+Quoted `'0xFF_FF'` stays text. The generator applies those rules before
+converting the value to the field type. A live Rails draft started with
+nil for `mask INTEGER DEFAULT 0x8000000000000000` and
+`quota INTEGER DEFAULT 1_000`. Assigning nil to both fields still saved
+the defaults. Grail starts with the stored integers, so clearing either
+field [saves SQL NULL](recordgen/testdata/sqlite_test.go). Regenerate
+models after upgrading to pick up these defaults.
 
 For PostgreSQL scalar domains, `Column.SQLType` keeps the declared name and
 `Column.DomainBase` records the underlying type with its modifiers. This

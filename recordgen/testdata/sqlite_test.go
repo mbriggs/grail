@@ -99,15 +99,19 @@ func TestNumericDefaultOverrides(t *testing.T) {
 	p := Preferences
 	draft := p.New()
 	draft.ID = 778
+	draft.Permissions, draft.Mask, draft.Quota, draft.Bias = 0, nil, nil, nil
 	draft.Quantity, draft.Points, draft.Price, draft.Active, draft.Weight = 0, nil, nil, nil, 0
 	draft.Flagged, draft.Visible, draft.Daily, draft.Featured, draft.Pinned, draft.Reviewed = false, nil, nil, nil, nil, nil
-	want := []string{"id", "quantity", "points", "price", "active", "weight", "flagged", "visible", "daily", "featured", "pinned", "reviewed"}
+	want := []string{"id", "permissions", "mask", "quota", "bias", "quantity", "points", "price", "active", "weight", "flagged", "visible", "daily", "featured", "pinned", "reviewed"}
 	if names := p.Changes(draft).Names(); !slices.Equal(names, want) {
 		t.Errorf("pending changes %v", names)
 	}
 	saved, err := p.Save(ctx, tx, draft)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if saved.Permissions != 0 || saved.Mask != nil || saved.Quota != nil || saved.Bias != nil {
+		t.Error("integer defaults replaced explicit zero or NULL")
 	}
 	if saved.Quantity != 0 || saved.Points != nil || saved.Price != nil || saved.Active != nil || saved.Weight != 0 {
 		t.Errorf("stored quantity %d, points %v, price %v, active %v, weight %v", saved.Quantity, saved.Points, saved.Price, saved.Active, saved.Weight)

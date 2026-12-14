@@ -65,7 +65,8 @@ unless a reproduced crash, silent write or data loss warrants interruption.
   Copying a nullable dynamic field now preserves an empty BLOB through
   projection and save. SQLite BLOB drafts preserve explicit NULL and
   empty bytes over text and numeric defaults. SQLite numeric and boolean drafts preserve zero,
-  false and NULL edits over exponent, quoted and binary defaults.
+  false and NULL edits over exponent, quoted, binary and hexadecimal
+  defaults, including [signed masks and digit separators](../recordgen/defaults_test.go).
   [PostgreSQL character defaults](../recordgen/testdata/native_upsert_test.go)
   preserve explicit blank and NULL edits across fixed-width scalar and array fields.
   [Campfire trials](record.md#reading-typed-changes)

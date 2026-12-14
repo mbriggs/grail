@@ -122,6 +122,40 @@ func sqliteLiteral(sql string, numeric bool) any {
 	if strings.EqualFold(sql, "false") {
 		return int64(0)
 	}
+	return sqliteNumber(sql, numeric)
+}
+
+// SQLite interprets a hex integer as a signed 64-bit bit pattern before
+// applying unary minus. Quoted hex and digit separators stay text under
+// numeric affinity and never reach this parser.
+func sqliteNumber(sql string, numeric bool) any {
+	sign := ""
+	if strings.HasPrefix(sql, "-") || strings.HasPrefix(sql, "+") {
+		sign, sql = sql[:1], strings.TrimLeft(sql[1:], " \t\n\v\f\r")
+	}
+	if strings.HasPrefix(sql, "0x") || strings.HasPrefix(sql, "0X") {
+		bits, err := strconv.ParseUint(sql, 0, 64)
+		// Go also permits an underscore immediately after the prefix.
+		if err != nil || strings.HasPrefix(sql[2:], "_") {
+			return nil
+		}
+		if sign == "-" {
+			if bits == 1<<63 {
+				return nil
+			}
+			return -int64(bits)
+		}
+		return int64(bits)
+	}
+	sql = sign + sql
+	if strings.Contains(sql, "_") {
+		// ParseFloat checks that each separator falls between digits.
+		// Parse the original digits as decimal to keep integers exact.
+		if _, err := strconv.ParseFloat(sql, 64); err != nil {
+			return nil
+		}
+		sql = strings.ReplaceAll(sql, "_", "")
+	}
 	if n, err := strconv.ParseInt(sql, 10, 64); err == nil {
 		return n
 	}
