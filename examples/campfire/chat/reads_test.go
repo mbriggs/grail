@@ -1,6 +1,8 @@
 package chat
 
 import (
+	"crypto/rand"
+	"io"
 	"os"
 	"reflect"
 	"testing"
@@ -119,4 +121,54 @@ func BenchmarkAvatarRead(b *testing.B) {
 			}
 		}
 	})
+}
+
+// Compare the old single SELECT with a complete transfer and a seek near
+// the end. Use high-entropy bytes to resemble already-compressed media.
+func BenchmarkAttachment(b *testing.B) {
+	ctx, db := b.Context(), testdb.Postgres(b, os.DirFS("../db/migrate"))
+	_, err := db.Exec(ctx, `
+INSERT INTO users(name,email_address,password_digest) VALUES ('Ada','ada@example.org','unused');
+INSERT INTO rooms(creator_id,name,kind) VALUES (1,'Test','open');
+INSERT INTO memberships(room_id,user_id) VALUES (1,1);
+INSERT INTO messages(room_id,creator_id,body,filename) VALUES(1,1,'','data.bin');`)
+	if err != nil {
+		b.Fatal(err)
+	}
+	data := make([]byte, MaxFileSize)
+	rand.Read(data)
+	if _, err = db.Exec(ctx, "INSERT INTO message_files(message_id,original) VALUES (1,$1)", data); err != nil {
+		b.Fatal(err)
+	}
+	for _, mode := range []string{"buffer", "stream", "tail"} {
+		b.Run(mode, func(b *testing.B) {
+			b.ReportAllocs()
+			before := db.Stat().AcquireCount()
+			for b.Loop() {
+				if mode == "buffer" {
+					var original []byte
+					err := db.QueryRow(ctx, `SELECT f.original FROM messages m JOIN message_files f ON f.message_id=m.id JOIN memberships mm ON mm.room_id=m.room_id WHERE mm.user_id=$1 AND m.room_id=$2 AND m.id=$3`, 1, 1, 1).Scan(&original)
+					if err != nil || len(original) != len(data) {
+						b.Fatal(err)
+					}
+					continue
+				}
+				file, err := (User{ID: 1}).Attachment(ctx, db, 1, 1, false)
+				if err != nil {
+					b.Fatal(err)
+				}
+				want := int64(len(data))
+				if mode == "tail" {
+					want = 4096
+					if _, err = file.Seek(-want, io.SeekEnd); err != nil {
+						b.Fatal(err)
+					}
+				}
+				if n, err := io.Copy(io.Discard, file); err != nil || n != want {
+					b.Fatal(n, err)
+				}
+			}
+			b.ReportMetric(float64(db.Stat().AcquireCount()-before)/float64(b.N), "queries/op")
+		})
+	}
 }

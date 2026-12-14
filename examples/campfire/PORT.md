@@ -227,8 +227,38 @@ The [message transaction](chat/message.go) locks the room and rechecks membershi
 ## Rich text and attachments
 
 - Compare `../rails/actiontext/app/helpers/action_text/content_helper.rb`, `../rails/actiontext/lib/action_text/plain_text_conversion.rb`, Campfire’s `app/helpers/content_filters` and `app/models/message/attachment.rb`. The browser sends HTML with `message[format]=html`. [richtext.Parse](../../richtext/content.go) rebuilds a subset of formatting tags, retains HTTP(S) links and code language hints and extracts searchable text. Pasted article, aside, footer, header, main, nav and section elements retain their children while dropping the wrappers and their attributes. Other unsupported elements still lose their subtrees. Stored markup is filtered again at display. Existing plain submissions are escaped as before.
-- Compare `../rails/activestorage/app/models/active_storage/{attachment,blob,filename}.rb` and Campfire’s `app/controllers/concerns/active_storage_processed_representations.rb`. The example owns one original and an optional PNG thumbnail per message. A separate table keeps file bytes out of list queries. Replacements commit with the message and deletion cascades. Each download and preview reads the requested representation and membership in a single query. Browser uploads go through the application. There are no public blob URLs or direct uploads.
+- Compare `../rails/activestorage/app/models/active_storage/{attachment,blob,filename}.rb` and Campfire’s `app/controllers/concerns/active_storage_processed_representations.rb`. The example owns one original and an optional PNG thumbnail per message. A separate table keeps file bytes out of list queries. Replacements commit with the message and deletion cascades. Each download and preview checks membership when fetching its bytes. Browser uploads go through the application. There are no public blob URLs or direct uploads.
 - The demo caps originals at 5 MiB and uses the avatar dimension limits for decoding. Empty GIF frames and over-limit images remain download-only. Preview generation runs before the write transaction, bounded to 1200 by 800. Original files are served as downloads, including damaged inputs. External storage, video processing, shared blobs and asynchronous variants need their own lifecycle and failure tests.
+
+### Download cost and revocation
+
+[Download](chat/attachment.go) reads up to 1 MiB in one query for small
+representations. Larger ones start with a 512-byte prefix for type detection.
+The [handler](web/files.go) uses ServeContent to select the range.
+Subsequent reads reuse a 1 MiB buffer. A short range in the middle of a
+file can still fetch up to 1 MiB. PostgreSQL may also decompress more
+than the requested slice.
+
+Each refill checks membership ID, message timestamp and the PostgreSQL
+file tuple (xmin and ctid). The tuple is a short-lived check within one
+download. A table rewrite can terminate a stream. Revocation cannot
+recall bytes already fetched. If the next read fails after headers went
+out, the server aborts the response. The HTTP handler uses a pool and
+returns its connection before sending each chunk.
+
+[BenchmarkAttachment](chat/reads_test.go) used a 5 MiB random original
+on local PostgreSQL. Medians of three 350 ms runs on an Apple M5 Pro,
+Go 1.27.3, GOMAXPROCS=3, exclude HTTP and network latency to a remote DB.
+
+| Read | Queries | Time | Go bytes allocated | Allocations |
+| --- | ---: | ---: | ---: | ---: |
+| Buffer original | 1 | 5.08 ms | 6,459,418 | 13 |
+| 256 KiB chunks | 21 | 6.01 ms | 315,151 | 387 |
+| 1 MiB chunks | 6 | 5.37 ms | 1,335,664 | 117 |
+| Final 4 KiB with 1 MiB chunks | 2 | 46.8 µs | 8,177 | 44 |
+
+The 1 MiB choice limits memory while avoiding fifteen more round trips
+on a full read. It adds no migration, generated method or framework API.
 
 ### Picture sharing
 
@@ -242,7 +272,7 @@ Rails’ `activestorage/app/controllers/active_storage/blobs/proxy_controller.rb
 
 Upstream `app/helpers/messages/attachment_presentation.rb` renders native audio controls for an audio blob. `audio_player_controller.js` adds a named toggle, duration and seek slider. The upstream Chrome case in `test/system/playing_audio_messages_test.rb` passed with nine assertions. [Grail’s Chrome scenario](testdata/audio.mjs) checks a streamed MP3, seeks to one second, observes playback advance, pauses, reloads and checks a mislabeled text file. The [fixture](testdata/tone.mp3) is a locally generated two-second 440 Hz sine wave.
 
-Grail uses the filename extension as a playback hint and lets the browser decode the recording. [The player](web/assets/audio.js) requests metadata when visible. Native controls remain available without JavaScript and the download link survives decoder failure. Playback uses the authorized attachment URL with the same binary download headers. [Range tests](media_test.go) check exact bytes, invalid offsets and membership revocation against the single-range behavior in Rails’ `activestorage/test/controllers/blobs/proxy_controller_test.rb`. The current PostgreSQL handler loads the entire bounded file for each range. Server-side duration analysis, codec detection, voice recording and cross-browser verification remain open.
+Grail uses the filename extension as a playback hint and lets the browser decode the recording. [The player](web/assets/audio.js) requests metadata when visible. Native controls remain available without JavaScript and the download link survives decoder failure. Playback uses the authorized attachment URL with the same binary download headers. [Range tests](media_test.go) check exact bytes, invalid offsets and membership revocation against the single-range behavior in Rails’ `activestorage/test/controllers/blobs/proxy_controller_test.rb`. Campfire accepts one range, matching Active Storage’s default. Server-side duration analysis, codec detection, voice recording and cross-browser verification remain open.
 
 ## Framework references
 

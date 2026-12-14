@@ -3,10 +3,12 @@ package chat
 import (
 	"context"
 	"errors"
+	"io"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"grail/record"
 	"grail/richtext"
 	"grail/storage"
@@ -104,27 +106,89 @@ func (m Message) Formatted() richtext.Content {
 	return doc
 }
 
+const downloadChunk = 1 << 20
+
+// Download is a request-scoped reader. ServeContent can seek without fetching
+// the intervening bytes. A slow reader holds no connection between chunks.
 type Download struct {
-	Filename  string
-	Data      []byte
-	UpdatedAt time.Time
+	Filename   string
+	UpdatedAt  time.Time
+	Size       int64
+	Err        error
+	start, pos int64
+	data       pgtype.PreallocBytes
+	fetch      func(int64, *pgtype.PreallocBytes) error
 }
 
-// Attachment reads only the requested representation. Membership and file
-// selection share one snapshot, even during a replacement or revocation.
-func (u User) Attachment(ctx context.Context, db record.DB, roomID, id int64, preview bool) (Download, error) {
+func (d *Download) Seek(offset int64, whence int) (int64, error) {
+	switch whence {
+	case io.SeekStart:
+	case io.SeekCurrent:
+		offset += d.pos
+	case io.SeekEnd:
+		offset += d.Size
+	default:
+		return d.pos, errors.New("invalid attachment seek")
+	}
+	if offset < 0 || offset > d.Size {
+		return d.pos, errors.New("attachment offset outside file")
+	}
+	d.pos = offset
+	return offset, nil
+}
+
+func (d *Download) Read(p []byte) (int, error) {
+	if d.Err != nil {
+		return 0, d.Err
+	}
+	if d.pos == d.Size {
+		return 0, io.EOF
+	}
+	if len(p) == 0 {
+		return 0, nil
+	}
+	if d.pos < d.start || d.pos-d.start >= int64(len(d.data)) {
+		d.start = d.pos
+		d.Err = d.fetch(d.pos, &d.data)
+		if d.Err != nil {
+			return 0, d.Err
+		}
+		if len(d.data) == 0 {
+			d.Err = io.ErrUnexpectedEOF
+			return 0, d.Err
+		}
+	}
+	n := copy(p, d.data[d.pos-d.start:])
+	d.pos += int64(n)
+	return n, nil
+}
+
+// Small files need one query. For larger files read only the sniffing prefix
+// until the client selects a range. Pin the physical file version and the
+// membership for this response only. Rejoining cannot revive an old stream.
+func (u User) Attachment(ctx context.Context, db record.DB, roomID, id int64, preview bool) (*Download, error) {
 	column := "f.original"
 	if preview {
 		column = "f.preview"
 	}
-	rows, err := db.Query(ctx, `SELECT m.filename,`+column+`,m.updated_at
- FROM messages m JOIN message_files f ON f.message_id=m.id
+	source := ` FROM messages m JOIN message_files f ON f.message_id=m.id
  JOIN memberships mm ON mm.room_id=m.room_id
- WHERE mm.user_id=$1 AND m.room_id=$2 AND m.id=$3 AND `+column+` IS NOT NULL`, u.ID, roomID, id)
+ WHERE mm.user_id=$1 AND m.room_id=$2 AND m.id=$3 AND ` + column + ` IS NOT NULL`
+	var d Download
+	var member int64
+	var version, tuple string
+	err := db.QueryRow(ctx, `SELECT m.filename,m.updated_at,mm.id,f.xmin::text,f.ctid::text,octet_length(`+column+`),
+ substring(`+column+` from 1 for CASE WHEN octet_length(`+column+`)>$4 THEN 512 ELSE $4 END)`+source,
+		u.ID, roomID, id, downloadChunk).Scan(&d.Filename, &d.UpdatedAt, &member, &version, &tuple, &d.Size, &d.data)
 	if err != nil {
-		return Download{}, err
+		return nil, err
 	}
-	return pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[Download])
+	d.fetch = func(offset int64, data *pgtype.PreallocBytes) error {
+		return db.QueryRow(ctx, `SELECT substring(`+column+` from $4 for $5)`+source+`
+   AND mm.id=$6 AND f.xmin::text=$7 AND f.ctid::text=$8 AND m.updated_at=$9`,
+			u.ID, roomID, id, offset+1, downloadChunk, member, version, tuple, d.UpdatedAt).Scan(data)
+	}
+	return &d, nil
 }
 
 func (m Message) PlainText() string {

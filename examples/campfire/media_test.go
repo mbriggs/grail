@@ -3,16 +3,20 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/jpeg"
 	"image/png"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"grail/examples/campfire/chat"
 	"grail/examples/campfire/web"
 )
@@ -203,7 +207,9 @@ func TestIdenticalAttachmentDoesNotRewriteFile(t *testing.T) {
 	}
 	file, err := u.Attachment(ctx, db, 1, m.ID, false)
 	check(t, err)
-	if file.Filename != "renamed.txt" || string(file.Data) != "first" {
+	data, err := io.ReadAll(file)
+	check(t, err)
+	if file.Filename != "renamed.txt" || string(data) != "first" {
 		t.Fatal(file)
 	}
 	post.File.Data = []byte("second")
@@ -255,6 +261,7 @@ func TestAudioRanges(t *testing.T) {
 		}
 	}
 	expect(t, get("bytes=999999-"), 416, "")
+	expect(t, get("bytes=0-1,4-5"), 416, "")
 	edit := url.Values{"_method": {"PATCH"}, "room[name]": {"Secret"}, "user_ids[]": {"1"}}
 	expect(t, admin.request("/rooms/closeds/1", edit, nil), 302, "/rooms/1")
 	expect(t, get("bytes=5-9"), 404, "")
@@ -273,5 +280,111 @@ func TestWideImageDownload(t *testing.T) {
 	expect(t, original, 200, "")
 	if !bytes.Equal(original.Body.Bytes(), pic.Bytes()) {
 		t.Fatal("download changed")
+	}
+}
+
+// Act after the first response bytes leave the handler. The next PostgreSQL
+// read must see the committed change without relying on a timer or socket speed.
+type afterPrefix struct {
+	*httptest.ResponseRecorder
+	change func()
+}
+
+func (w *afterPrefix) Write(p []byte) (int, error) {
+	n, err := w.ResponseRecorder.Write(p)
+	if n > 0 && w.change != nil {
+		w.change()
+		w.change = nil
+	}
+	return n, err
+}
+
+func TestAttachmentStream(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), database(t)
+	b, _ := installed(t, db)
+	const path = "/rooms/1/messages/1/attachment"
+	data := make([]byte, 2200001)
+	for i := range data {
+		data[i] = byte(i*23 + i/257)
+	}
+	expect(t, b.requestFile("/rooms/1/messages", url.Values{}, attachmentField, "file.bin", data), 302, "/rooms/1")
+	get := func(w http.ResponseWriter, span string) {
+		r := httptest.NewRequest(http.MethodGet, path, nil)
+		if span != "" {
+			r.Header.Set("Range", span)
+		}
+		r.AddCookie(b.cookies["session_token"])
+		b.handler.ServeHTTP(w, r)
+	}
+	full := httptest.NewRecorder()
+	get(full, "")
+	expect(t, full, 200, "")
+	if !bytes.Equal(full.Body.Bytes(), data) {
+		t.Fatal("changed bytes across chunks", full.Body.Len())
+	}
+	partial := httptest.NewRecorder()
+	get(partial, "bytes=1301213-1301217")
+	expect(t, partial, 206, "")
+	if !bytes.Equal(partial.Body.Bytes(), data[1301213:1301218]) {
+		t.Fatal("wrong partial body", partial.Body.Bytes())
+	}
+
+	for _, tc := range []struct{ name, sql string }{
+		{"rejoin", `DELETE FROM memberships WHERE user_id=1 AND room_id=1;
+    INSERT INTO memberships(room_id,user_id) VALUES(1,1)`},
+		{"replacement", `UPDATE message_files SET original=set_byte(original,600000,17) WHERE message_id=1`},
+		{"purge", `DELETE FROM messages WHERE id=1`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := &afterPrefix{httptest.NewRecorder(), func() {
+				if db.Stat().AcquiredConns() != 0 {
+					t.Fatal("connection held during write")
+				}
+				_, err := db.Exec(ctx, tc.sql)
+				check(t, err)
+			}}
+			defer func() {
+				if v := recover(); v != http.ErrAbortHandler {
+					t.Fatalf("abort = %v, wrote %d bytes", v, w.Body.Len())
+				}
+				if w.Code != 200 || w.Body.Len() != 512 || !bytes.Equal(w.Body.Bytes(), data[:512]) {
+					t.Fatal(w.Code, w.Body.Len())
+				}
+				if tc.name == "purge" {
+					expect(t, b.request(path, nil, nil), 404, "")
+					n, err := chat.MessageFiles.Count(ctx, db)
+					check(t, err)
+					if n != 0 {
+						t.Fatal("orphan after purge", n)
+					}
+				}
+			}()
+			get(w, "")
+		})
+	}
+}
+
+func TestAttachmentAbandonedUpload(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), database(t)
+	installed(t, db)
+	tx, err := db.Begin(ctx)
+	check(t, err)
+	defer tx.Rollback(ctx)
+	u := chat.User{ID: 1}
+	m, err := u.Post(ctx, tx, 1, chat.Post{File: &chat.Upload{Filename: "draft.txt", Data: []byte("draft")}})
+	check(t, err)
+	if _, err := u.Attachment(ctx, tx, 1, m.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := u.Attachment(ctx, db, 1, m.ID, false); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatal("uncommitted upload visible", err)
+	}
+	check(t, tx.Rollback(ctx))
+	var messages, files, pending int
+	check(t, db.QueryRow(ctx, `SELECT (SELECT count(*) FROM messages),(SELECT count(*) FROM message_files),(SELECT count(*) FROM grail_jobs.pending)`).Scan(&messages, &files, &pending))
+	if messages != 0 || files != 0 || pending != 0 {
+		t.Fatal(messages, files, pending)
 	}
 }

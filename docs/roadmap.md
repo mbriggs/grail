@@ -164,9 +164,10 @@ scenarios. A working library integration can satisfy one.
 - [x] **Views, Turbo and assets.** [Campfire message checks](../COVERAGE.md#message-views-and-assets)
   cover a full page and frame, escaped redisplay, HTML redirects, live
   replacements and asset invalidation across deployments.
-- [ ] **Storage and rich text.** Upload, authorize, stream and purge a file.
-  Check revocation and abandoned uploads. Compare inline references with
-  Action Text and a second attachment type before deciding D13.
+- [x] **Storage.** [Campfire attachment checks](../COVERAGE.md#attachment-downloads)
+  cover upload, authorization, streaming, purge, revocation and rollback.
+- [ ] **Rich text.** Compare inline references with Action Text and a
+  second attachment type before deciding D13.
 - [ ] **Outbound and inbound mail.** Go beyond PostgreSQL delivery capture.
   Deliver MIME to a local test server, inject a transient failure and
   unsubscribe before retry. Route a duplicate inbound message twice and

@@ -25,6 +25,18 @@ Both modules cross-built for Windows amd64 and passed golangci-lint
 v2.16.0. A temporary
 negative fixture triggered SA4006, bodyclose and durationcheck.
 
+## Attachment downloads
+
+[Campfire PostgreSQL and HTTP tests](examples/campfire/media_test.go)
+verify full and partial reads, revocation, replacement and deletion.
+A response writer commits a change after receiving the first 512 bytes.
+The following read stops even if the user rejoined the same room.
+An upload rolled back after file insertion leaves no message, file or
+pending job. Campfire accepts uploads inside the application, so there
+is no separate direct-upload staging area to sweep.
+[Transfer costs and limits](examples/campfire/PORT.md#download-cost-and-revocation)
+cover buffered and chunked reads. External blob services remain open.
+
 ## Message views and assets
 
 [Campfire edit requests](examples/campfire/messages_test.go) compare the
