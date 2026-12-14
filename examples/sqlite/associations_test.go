@@ -270,3 +270,31 @@ func TestSQLiteLinkCardinality(t *testing.T) {
 		}
 	}
 }
+
+func TestSQLiteCorrelatedAssociationCounts(t *testing.T) {
+	t.Parallel()
+	ctx, db := catalog(t)
+	c, p := inv.Categories, inv.Products
+	for _, alias := range []string{"categories", "CATEGORIES", "Products", "owner"} {
+		owners := c.As(alias).Order(c.ID.Asc())
+		children, err := orm.Pluck(ctx, db, c.Categories.CountExpr().SelectFrom(owners))
+		if err != nil || !slices.Equal(children, []int64{1, 0, 0}) {
+			t.Fatalf("%s children %v: %v", alias, children, err)
+		}
+		products, err := orm.Pluck(ctx, db, c.Products.CountExpr().SelectFrom(owners))
+		if err != nil || !slices.Equal(products, []int64{0, 2, 0}) {
+			t.Fatalf("%s products %v: %v", alias, products, err)
+		}
+	}
+	links := p.WarehousesThroughPlacements.CountExpr()
+	// SQLite does not fold the Kelvin sign to ASCII k.
+	counts, err := orm.Pluck(ctx, db, links.SelectFrom(p.As("_grail_linK").Order(p.ID.Asc())))
+	if err != nil || !slices.Equal(counts, []int64{2, 1, 0}) {
+		t.Fatalf("warehouse counts %v: %v", counts, err)
+	}
+	for _, alias := range []string{"_grail_link", "_GRAIL_LINK"} {
+		if _, err := orm.Pluck(ctx, db, links.SelectFrom(p.As(alias))); err == nil {
+			t.Fatalf("accepted shadowed link alias %q", alias)
+		}
+	}
+}

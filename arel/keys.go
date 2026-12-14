@@ -260,15 +260,15 @@ func InTuples[T any](columns []Expr[T, any], keys [][]any) Predicate[T] {
 func assocCountNode(q selectCore, src string, parent, foreign []string) node {
 	parent, foreign = slices.Clone(parent), slices.Clone(foreign)
 	return func(c *compiler, outer string) {
-		if len(parent) == 0 || len(parent) != len(foreign) || outer == "" || outer == src {
+		if len(parent) == 0 || len(parent) != len(foreign) || outer == "" || c.dialect.sameAlias(outer, src) {
 			c.err = fmt.Errorf("arel: expected a reverse association with complete parent keys")
 			return
 		}
 		child := q
 		// A self-reference needs a separate qualifier for the inner row.
-		if child.qualifier() == outer {
+		if c.dialect.sameAlias(child.qualifier(), outer) {
 			alias := "_grail_child"
-			for alias == outer || alias == src {
+			for c.dialect.sameAlias(alias, outer) || c.dialect.sameAlias(alias, src) {
 				alias += "_"
 			}
 			child.alias = alias

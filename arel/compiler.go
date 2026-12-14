@@ -82,6 +82,27 @@ func (c *compiler) allColumns(source string) {
 	c.WriteByte('*')
 }
 
+// Quoted PostgreSQL names are case sensitive. SQLite folds ASCII even
+// inside quotes, so an inner alias can shadow a differently cased owner.
+func (d Dialect) sameAlias(a, b string) bool {
+	if d != SQLite || len(a) != len(b) {
+		return a == b
+	}
+	for i := 0; i < len(a); i++ {
+		if asciiLower(a[i]) != asciiLower(b[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func asciiLower(b byte) byte {
+	if 'A' <= b && b <= 'Z' {
+		return b + ('a' - 'A')
+	}
+	return b
+}
+
 func (c *compiler) qualifier(source string) {
 	if source != "" {
 		c.ident(source)

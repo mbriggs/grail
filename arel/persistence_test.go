@@ -176,6 +176,12 @@ func TestAssociationCountScope(t *testing.T) {
 			t.Fatal(query, args, err)
 		}
 	}
+	for _, dialect := range []arel.Dialect{arel.PostgreSQL, arel.SQLite} {
+		query, _, err := table.As("_GRAIL_CHILD").Project(count).BuildFor(dialect)
+		if err != nil || strings.Contains(query, `"_grail_child_"."parent_id"`) != (dialect == arel.SQLite) {
+			t.Fatal(query, err)
+		}
+	}
 	for _, keys := range [][]string{nil, {"a", "b"}} {
 		invalid := arel.AssociationCount[node](table, "", keys, []string{"parent_id"})
 		if _, _, err := table.Project(invalid).Build(); err == nil {

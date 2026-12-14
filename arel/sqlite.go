@@ -3,7 +3,6 @@ package arel
 import (
 	"errors"
 	"slices"
-	"strings"
 	"time"
 )
 
@@ -81,7 +80,7 @@ func (q selectCore) joinParent(table, src string, keys, foreign []string) (selec
 		return q, ""
 	}
 	alias := "_grail_parent"
-	for strings.EqualFold(alias, q.qualifier()) || strings.EqualFold(alias, src) {
+	for SQLite.sameAlias(alias, q.qualifier()) || SQLite.sameAlias(alias, src) {
 		alias += "_"
 	}
 	conds := make([]predCore, len(keys))
@@ -124,7 +123,7 @@ func parentReference(table string, keys, foreign []string, args []Argument) node
 			return
 		}
 		alias := "_grail_parent"
-		if strings.EqualFold(alias, outer) {
+		if c.dialect.sameAlias(alias, outer) {
 			alias += "_"
 		}
 		c.WriteString("EXISTS (SELECT 1 FROM ")
