@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -130,24 +131,44 @@ func (r Runner) Load(ctx context.Context, path string) error {
 	return r.initialize(ctx, conn)
 }
 
-// Keep credentials off the process command line. libpq receives the original
-// URL options, including TLS settings and Unix socket paths.
-func (r Runner) tool(ctx context.Context, out *os.File, name string, args ...string) error {
-	u, err := url.Parse(r.URL)
+// libpq treats + literally. Preserve the original options and their order
+// instead of round-tripping them through form encoding.
+func toolURL(raw string) (string, string, bool, error) {
+	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "postgres" && u.Scheme != "postgresql" {
-		return fmt.Errorf("schema tools require a PostgreSQL URL")
+		return "", "", false, fmt.Errorf("schema tools require a PostgreSQL URL")
 	}
-	q := u.Query()
 	pw, set := u.User.Password()
-	if q.Has("password") {
-		pw, set = q.Get("password"), true
-		q.Del("password")
-	}
 	if u.User != nil {
 		u.User = url.User(u.User.Username())
 	}
-	u.RawQuery = q.Encode()
-	cmd := exec.CommandContext(ctx, name, append(args, "--no-password", "--dbname", u.String())...)
+	var options []string
+	for pair := range strings.SplitSeq(u.RawQuery, "&") {
+		key, value, _ := strings.Cut(pair, "=")
+		key, err = url.PathUnescape(strings.Trim(key, " "))
+		if err != nil {
+			return "", "", false, fmt.Errorf("invalid PostgreSQL URL option")
+		}
+		if key != "password" {
+			options = append(options, pair)
+			continue
+		}
+		pw, err = url.PathUnescape(strings.Trim(value, " "))
+		if err != nil {
+			return "", "", false, fmt.Errorf("invalid PostgreSQL URL password")
+		}
+		set = true
+	}
+	u.RawQuery = strings.Join(options, "&")
+	return u.String(), pw, set, nil
+}
+
+func (r Runner) tool(ctx context.Context, out *os.File, name string, args ...string) error {
+	db, pw, set, err := toolURL(r.URL)
+	if err != nil {
+		return err
+	}
+	cmd := exec.CommandContext(ctx, name, append(args, "--no-password", "--dbname", db)...)
 	if set {
 		cmd.Env = append(os.Environ(), "PGPASSWORD="+pw)
 	}
