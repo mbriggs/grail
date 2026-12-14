@@ -5,7 +5,7 @@ customElements.define("campfire-boost", class extends HTMLElement {
     const text = this.querySelector("span")
     if (!text) return
     const toggle = document.createElement("button")
-    toggle.textContent = text.textContent
+    toggle.append(...text.childNodes)
     toggle.ariaExpanded = "false"
     const remove = document.createElement("button")
     remove.textContent = "Delete this boost"

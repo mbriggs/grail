@@ -138,7 +138,7 @@ func (a *app) showRooms(w http.ResponseWriter, r *http.Request, s chat.Session, 
 	}
 	p.Manage = p.Room.ManagedBy(*s.User)
 	cookie(w, r, "last_room", strconv.FormatInt(id, 10), 20*365*24*3600)
-	p.render(w, r, "room", 200)
+	a.renderMessages(w, r, p, "room")
 }
 
 func (a *app) avatar(w http.ResponseWriter, r *http.Request, s chat.Session) {

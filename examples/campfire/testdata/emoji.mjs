@@ -3,7 +3,7 @@ import {fileURLToPath} from "node:url"
 import {base, errors, browser, sharedRoom} from "./browser.mjs"
 
 try {
-  const {ada} = await sharedRoom()
+  const {ada, bea} = await sharedRoom()
   await ada.goto(base + "/account/custom_emojis")
   const image = ada.locator("input[type=file]")
   const name = ada.locator("input[name='custom_emoji[name]']")
@@ -31,6 +31,26 @@ try {
   await ada.getByRole("button", {name: "Remove :wave:"}).click()
   await wave.waitFor({state: "detached"})
   await moon.waitFor()
+
+  await ada.goto(base + "/rooms/1")
+  const editor = ada.locator(".compose .editable")
+  await editor.fill("To the :moon:")
+  await editor.press("Enter")
+  const a = ada.locator("#message-1")
+  const b = bea.locator("#message-1")
+  for (const card of [a, b]) {
+    await card.locator(".prose img.custom-emoji[alt=':moon:']").evaluate(img => img.decode())
+  }
+  await a.locator("summary").click()
+  await a.getByRole("button", {name: "New boost"}).click()
+  const draft = a.getByRole("textbox", {name: "Boost"})
+  await draft.fill(":moon:")
+  await draft.press("Enter")
+  await a.locator(".boost button img[alt=':moon:']").waitFor()
+  await b.locator(".boost span img[alt=':moon:']").waitFor()
+  await b.locator("summary").click()
+  await b.getByRole("button", {name: "Reply"}).click()
+  assert.equal(await bea.locator(".compose blockquote").innerText(), "To the :moon:")
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

@@ -93,6 +93,7 @@ textarea, .search input { min-width: 0; flex: 1; font: inherit; resize: vertical
 .tools button:hover, .tools button:focus-visible { background: #ffead7 }
 .editable { min-height: 4.5rem; padding: .75rem; max-height: 37vh; overflow: auto; outline: none }
 .editable:empty::before { content: attr(data-placeholder); color: #6b6966; pointer-events: none }
+article img.custom-emoji { width: 1.3em; height: 1.3em; object-fit: contain; vertical-align: middle }
 .prose { white-space: pre-wrap; overflow-wrap: anywhere }
 .prose blockquote { margin: .3rem 0; padding-inline-start: .75rem; border-inline-start: .2rem solid #aaa }
 .prose cite { color: #605e5a; font-size: .9em }

@@ -37,6 +37,7 @@ for (const editor of document.querySelectorAll(".editor")) {
       const card = reply.closest("article")
       const quote = document.createElement("blockquote")
       const body = card.querySelector(":scope > .prose").cloneNode(true)
+      for (const img of body.querySelectorAll("img.custom-emoji")) img.replaceWith(img.alt)
       quote.append(...body.childNodes)
       const cite = document.createElement("cite")
       const link = document.createElement("a")

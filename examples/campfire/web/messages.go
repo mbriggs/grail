@@ -15,6 +15,7 @@ import (
 )
 
 type conversation struct {
+	Images                     emojiImages
 	Viewer                     chat.User
 	Messages                   []chat.Message
 	Cursor                     chat.Cursor
@@ -151,8 +152,8 @@ func prefersStream(r *http.Request) bool {
 	return stream
 }
 
-func writeChange(w http.ResponseWriter, r *http.Request, action string, id int64, msg chat.Message) {
-	html, err := renderChange(action, id, msg)
+func (a *app) writeChange(w http.ResponseWriter, r *http.Request, action string, id int64, msg chat.Message) {
+	html, err := renderChange(r.Context(), a.db, action, id, msg)
 	if err != nil {
 		web.Failure(w, r, err)
 		return
@@ -173,7 +174,7 @@ func (a *app) timeline(w http.ResponseWriter, r *http.Request, q roomRequest) er
 		w.WriteHeader(204)
 		return nil
 	}
-	p.render(w, r, "timeline", 200)
+	a.renderMessages(w, r, p, "timeline")
 	return nil
 }
 
@@ -188,7 +189,7 @@ func (a *app) createMessage(w http.ResponseWriter, r *http.Request, q roomReques
 	}
 	if prefersStream(r) {
 		created.Creator = q.user
-		writeChange(w, r, "append", created.ID, created)
+		a.writeChange(w, r, "append", created.ID, created)
 	} else {
 		http.Redirect(w, r, web.Paths("/rooms").Show(q.roomID), 302)
 	}
@@ -212,7 +213,7 @@ func (a *app) destroyMessage(w http.ResponseWriter, r *http.Request, q messageRe
 		return err
 	}
 	if prefersStream(r) {
-		writeChange(w, r, "remove", q.messageID, chat.Message{})
+		a.writeChange(w, r, "remove", q.messageID, chat.Message{})
 	} else {
 		http.Redirect(w, r, web.Paths("/rooms").Show(q.roomID), 302)
 	}
@@ -224,7 +225,7 @@ func (a *app) showMessage(w http.ResponseWriter, r *http.Request, q messageReque
 	if err != nil {
 		return err
 	}
-	q.render(w, r, msg, "single")
+	a.renderMessages(w, r, q.page(msg), "single")
 	return nil
 }
 
@@ -236,13 +237,12 @@ func (a *app) editMessage(w http.ResponseWriter, r *http.Request, q messageReque
 	if !msg.ManagedBy(*q.user) {
 		return chat.ErrForbidden
 	}
-	q.render(w, r, msg, "editMessage")
+	q.page(msg).render(w, r, "editMessage", http.StatusOK)
 	return nil
 }
 
-func (q messageRequest) render(w http.ResponseWriter, r *http.Request, msg chat.Message, screen string) {
-	p := page{conversation: conversation{Viewer: *q.user, Messages: []chat.Message{msg}}, Room: chat.Room{ID: q.roomID}}
-	p.render(w, r, screen, 200)
+func (q messageRequest) page(msg chat.Message) page {
+	return page{conversation: conversation{Viewer: *q.user, Messages: []chat.Message{msg}}, Room: chat.Room{ID: q.roomID}}
 }
 
 func (a *app) createBoost(w http.ResponseWriter, r *http.Request, q messageRequest) error {

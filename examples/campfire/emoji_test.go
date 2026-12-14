@@ -95,3 +95,43 @@ func TestCustomEmoji(t *testing.T) {
 		t.Fatal(first, second)
 	}
 }
+
+func TestCustomEmojiRendering(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	ctx := t.Context()
+	ada, _ := installed(t, db)
+	user := chat.User{ID: 1}
+	pic, err := os.ReadFile("web/assets/campfire-icon.png")
+	check(t, err)
+	check(t, user.AddEmoji(ctx, db, "wave", pic))
+	m, err := user.Post(ctx, db, 1, chat.Post{Body: `<p>:not<strong>:wave:</strong> &lt;b&gt; :unknown: <a href="https://example.org/:wave:">hello</a> <code>:wave:</code></p><pre>:wave:</pre>`, Rich: true})
+	check(t, err)
+	check(t, user.BoostMessage(ctx, db, 1, m.ID, "<i>:wave:"))
+	_, err = user.Post(ctx, db, 1, chat.Post{Body: "<i>:wave::wave:"})
+	check(t, err)
+	const image = `src="/account/custom_emojis/1" alt=":wave:" title=":wave:"`
+	for _, path := range []string{"/rooms/1", "/rooms/1/@1", "/searches?q=wave"} {
+		r := ada.request(path, nil, nil)
+		expect(t, r, 200, "")
+		body := r.Body.String()
+		if strings.Count(body, image) != 4 || strings.Count(body, `&lt;i&gt;<img`) != 2 {
+			t.Errorf("%s: expected four emoji and two escaped tags, got %d and %d", path, strings.Count(body, image), strings.Count(body, `&lt;i&gt;<img`))
+		}
+		for _, unchanged := range []string{`<code>:wave:</code>`, `<pre>:wave:</pre>`, `&lt;b&gt; :unknown:`, `href="https://example.org/:wave:"`} {
+			if !strings.Contains(body, unchanged) {
+				t.Errorf("%s lost %q", path, unchanged)
+			}
+		}
+	}
+	edit := ada.request("/rooms/1/messages/1/edit", nil, nil)
+	expect(t, edit, 200, "")
+	if strings.Contains(edit.Body.String(), image) || !strings.Contains(edit.Body.String(), "<strong>:wave:</strong>") {
+		t.Fatal("editing replaced shortcode")
+	}
+	check(t, user.RemoveEmoji(ctx, db, 1))
+	body := ada.request("/rooms/1", nil, nil).Body.String()
+	if strings.Contains(body, image) || !strings.Contains(body, "<strong>:wave:</strong>") {
+		t.Fatal("stale catalog after removal")
+	}
+}

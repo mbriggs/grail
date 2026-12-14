@@ -306,15 +306,19 @@ A tab returning after more than a minute refreshes its window, matching upstream
 
 ## Custom emoji
 
-The five upstream [custom emoji suites](TESTS.md) passed together on seed 38871 with 30 tests, 140 assertions and no skips. These include matching and rendering behaviors that remain to be ported.
+The five upstream [custom emoji suites](TESTS.md) passed together on seed 38871 with 30 tests, 140 assertions and no skips. These include composer and boost suggestions that remain to be ported.
 
 [Account management](emoji_test.go) checks normalized names, competing inserts, member and administrator permissions, upload limits, image delivery and removal. [Chrome](testdata/emoji.mjs) verifies that a duplicate name preserves the selected file and that a second submission succeeds. The account policy is checked again under a shared lock after decoding. The unique index decides concurrent name conflicts.
 
 Grail stores the displayed image in PostgreSQL. The list projects only IDs, names and creator IDs. PNG and JPEG uploads become PNGs up to 128 pixels per side. GIF and decodable WebP uploads keep their bytes. The GIF decoder validates the first frame. Animated WebP is outside the current decoder’s capabilities. Both the upload and stored image must fit 128 KiB. The original Rails app keeps originals and variants in Active Storage.
 
+[Shortcodes](web/shortcodes.go) follow Campfire’s `CustomEmojisHelper`. Message text and boosts use the current catalog at render time. Escaped text stays escaped and replacements skip attributes, code and preformatted text. Edits and quotes keep the shortcode. Removing an emoji restores the literal text on the next page load. Already delivered cards keep their image tags and the shared event cache can replay a card for five seconds. The larger display size for emoji-only messages remains open.
+
+[Concurrent rendering](web/message_stream_test.go) checks one catalog query across 32 simultaneous subscribers, independent of boost count. Messages with no shortcode pay no catalog query. [Two browsers](testdata/emoji.mjs) check the author’s boost control, the other member’s live update and quoting.
+
 ## Next slices, in dependency order
 
-1. **Live collaboration.** Compare mentions, custom emoji suggestions and shortcode rendering with the upstream system tests.
+1. **Live collaboration.** Compare mentions, custom emoji suggestions with the upstream system tests.
 2. **Media and notifications.** Add video posters, voice notes, mentions, boosts, device subscriptions and delivery retries. Keep real outbound delivery disabled in tests.
 3. **Search and integrations.** Compare stemming and mixed-language tokenization on larger histories. Separate link previews, bots and webhooks from ordinary browser requests.
 4. **Imports and operational parity.** Translate Slack and Discord into shared historical writes. Enforce unique origin keys and safe retries across workers. Revisit caching, PWA behavior and deployment only after correctness comparisons.

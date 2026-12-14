@@ -80,6 +80,14 @@ func TestConcurrentMessageRender(t *testing.T) {
 		}
 		check(int64(i+3), fmt.Sprintf("Nice %d", n), 4)
 	}
+	// A single catalog query serves all boosts, messages and subscribers.
+	_, err = db.Exec(ctx, `INSERT INTO custom_emojis(name,image,content_type) VALUES('wave','x','image/png');
+ UPDATE boosts SET content=':wave:';
+ UPDATE messages SET body=':wave: :wave:'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(5, `alt=":wave:"`, 5)
 }
 
 func roomViewers(b testing.TB, n int64) (*pgxpool.Pool, []chat.Visit) {

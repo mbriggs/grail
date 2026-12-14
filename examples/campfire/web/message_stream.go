@@ -21,10 +21,11 @@ import (
 type messageCard struct {
 	chat.Message
 	Anchor, Editable bool
+	Images           emojiImages
 }
 
-func article(m chat.Message, viewer chat.User, anchor int64) messageCard {
-	return messageCard{Message: m, Anchor: m.ID == anchor, Editable: m.ManagedBy(viewer)}
+func (c conversation) Article(m chat.Message) messageCard {
+	return messageCard{Message: m, Anchor: m.ID == c.Anchor, Editable: m.ManagedBy(c.Viewer), Images: c.Images}
 }
 
 // Message content is shared only within the application that owns this DB.
@@ -88,16 +89,20 @@ func (r *messageRenderer) fragment(ctx context.Context, room int64, payload []by
 	default:
 		return "", errors.New("invalid message action")
 	}
-	return renderChange(change.Action, change.ID, message)
+	return renderChange(ctx, r.db, change.Action, change.ID, message)
 }
 
-func renderChange(action string, id int64, message chat.Message) (string, error) {
+func renderChange(ctx context.Context, db record.DB, action string, id int64, message chat.Message) (string, error) {
+	images, err := imagesFor(ctx, db, []chat.Message{message})
+	if err != nil {
+		return "", err
+	}
 	var out strings.Builder
-	err := pages.ExecuteTemplate(&out, "messageChange", struct {
+	err = pages.ExecuteTemplate(&out, "messageChange", struct {
 		Action string
 		ID     int64
 		Card   messageCard
-	}{action, id, messageCard{Message: message}})
+	}{action, id, messageCard{Message: message, Images: images}})
 	return out.String(), err
 }
 
