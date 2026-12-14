@@ -189,9 +189,10 @@ can involve a package, editable generated code or a library integration.
   with a notice, and no partial success on action or template failure.
   Check [layout lookup](../DECISIONS.md#d32-select-html-layouts-by-convention),
   controller fallback, overrides and layout-free message fragments.
-  Follow the [view study](view-study.md) with HTML-first syntax and
-  Go components on Campfire's room page. Compare cache hits and misses,
-  tail latency and retained memory under concurrent traffic.
+  Extend the [form and timeline trial](view-study.md#can-the-view-language-use-one-executor)
+  to the full room page alongside Go components. Check source locations after translation and
+  compare cache hits and misses, tail latency and retained memory under
+  concurrent traffic.
   Verify [named content](../DECISIONS.md#d33-let-pages-and-partials-contribute-named-content-to-layouts)
   from nested partials, append order, replacement, title escaping and
   equivalent output on fragment cache hits and misses.

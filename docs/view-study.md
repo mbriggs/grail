@@ -173,3 +173,50 @@ clearing. Neither row includes a database or network. Attachments and
 boosts were absent. Test explicit paths with those cases before changing
 the application. Profile allocation pressure and latency under actual
 traffic before revisiting another executor.
+
+## Can the view language use one executor?
+
+The [D35 proposal](../DECISIONS.md#d35-how-much-syntax-should-a-view-need)
+worked for three real templates. A 294-line test translator parsed a
+subset of Go expressions with go/parser, checked fields and calls against
+declared types and emitted html/template input before serving requests.
+It compiled named loops to range variables and partials to named template
+calls. Root references stayed rooted even inside a loop.
+
+- Stockroom's translated product form matched the original layout in 32
+  cases. Six invalid inputs identified the original filename, line and
+  directive column, including a bad method argument and wrong partial type.
+- Campfire's translated timeline and article matched the original in 128
+  combinations of viewer, pagination, search, attachment, boost, body
+  and message presence. An independent check covered a search term
+  containing spaces, an ampersand and a plus sign.
+- A registered wrapper introduced a typed local around its caller's
+  content. A nested helper returning an empty string still ran the body.
+  A simulated cache hit skipped the body. The wrapper used trusted Go
+  template snippets in the same parse, without marking output as safe
+  HTML. Both application trials passed under the race detector.
+
+The translator can resolve an exported promoted field once and spell
+out its embedded path in the resulting template. The control below
+disabled just this optimization. Five interleaved passes on the same
+40-message fixture checked identical output on every render. Figures
+are median µs per render (range), with the cache clear inside the
+second measurement. Translation time is excluded.
+
+| Template | Warm fragments | Clear each time | Warm allocations | Warm bytes |
+|---|---:|---:|---:|---:|
+| Original | 439 (436–461) | 533 (521–551) | 7,802 | 263,771 |
+| Translated, paths unchanged | 445 (441–455) | 533 (531–555) | 7,806 | 263,970 |
+| Translated, paths expanded | 357 (352–358) | 445 (440–453) | 5,205 | 146,463 |
+
+Translation alone showed no clear speed difference. Expanding paths
+saved about 82 µs and 117 KB per warm page versus the original.
+No database statements, generated Go or changes to the applications
+were needed. The results measure rendering, not endpoint latency.
+
+The prototype used fixture-specific scanning, wrapper substitution and
+limited type checks. It did not implement general extension registration,
+source mapping for downstream errors, fragment storage, named capture or
+reload. Before expanding fields generally, test ambiguity, inaccessible
+embeddings, method resolution and nil embedded pointers. Keep the
+existing path whenever equivalence is uncertain.

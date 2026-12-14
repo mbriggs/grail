@@ -714,3 +714,46 @@ choice. For example, `GET /people.json` would select JSON even with
 `Accept: text/html`, while `GET /people` would negotiate. This leaves dots
 in identifiers and filenames alone. Inferring suffixes globally saves
 route declarations but can reinterpret application data.
+
+### D35. How much syntax should a view need?
+
+I recommend trying HTML with escaped expressions, a small set of
+directives and application-defined helpers. Translate at load time to
+Go's html/template. Keep one executor and let it see the surrounding
+HTML, including wrapper markup, for contextual escaping.
+
+A simplified Campfire timeline would read like this:
+
+```jinja
+{% for message in Messages %}
+  {% render "article", Article(message) %}
+{% else %}
+  <p>No messages yet.</p>
+{% end %}
+```
+
+Use exported fields of the action result directly. A named loop variable
+leaves outer values in scope. Pass a partial one explicit value. Use
+ordinary Go call syntax for helpers. Keep Go code, imports and arbitrary
+statements in Go files. The trial uses template truthiness in conditions,
+so an empty slice or zero ID is false. Requiring explicit boolean
+expressions would catch some mistakes at the cost of longer forms.
+
+For markup around caller content, try a single block convention. An
+application can supply the builder and surrounding markup.
+
+```jinja
+{% block Editor(Form) as form %}
+  {% for field in form.Fields %}
+    <label>{{ field.Label }}<input value="{{ field.Value }}"></label>
+  {% end %}
+{% end %}
+```
+
+The alternative is to expose standard Go template syntax directly.
+It avoids maintaining a translator, but callers must manage changes to
+dot, helper pipelines and variable scope themselves. The [language
+trial](docs/view-study.md#can-the-view-language-use-one-executor)
+covers the two applications. Keep syntax and extension interfaces open
+until we can explain source errors, named capture and cached blocks
+without exposing the translation machinery.
