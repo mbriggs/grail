@@ -763,6 +763,37 @@ shrank from 32,928,738 to 30,709,442 bytes. The executables emitted
 byte-identical SQL and IDs for all 100 queries and checked the first bind.
 This workload does not execute those queries against a database.
 
+### Linked size and function names
+
+At `c2003d3`, Go 1.27.3 darwin/arm64 with `-trimpath` produced a
+56,267,970-byte Campfire executable. Adding `-ldflags="-s -w"` reduced
+it to 38,178,370 bytes. Both builds reused the same 263,128,640-byte
+chat archive. [go-size-analyzer](https://github.com/Zxilly/go-size-analyzer)
+v1.15.0 reads the executable and rejects the archive. Use
+`gsa campfire -f json -o sizes.json` for binary sections and
+`bin/bench-compile` for compiler costs. Package estimates can overlap.
+
+In both builds the Go runtime's `__gopclntab` occupied 16,842,397 bytes,
+larger than the 14,715,012 bytes of machine code in `__text`. The runtime
+still needs names for stack traces. To isolate them, read the section
+between `funcnameOffset` and `cuOffset` using this toolchain's
+`runtime.pcHeader` layout. Of 8,078,016 bytes, names starting with
+`grail/arel.` accounted for 4,202,607 bytes including NUL terminators.
+
+Repeating that breakdown on the original unstripped pair above gives
+these byte counts. Indented detail is included in its parent.
+
+| Section | Value tag | Pointer tag |
+| --- | ---: | ---: |
+| Machine code | 14,713,140 | 13,856,852 |
+| Runtime PC and line tables | 16,841,134 | 13,824,001 |
+| ↳ Function name table | 8,077,720 | 5,571,224 |
+| ↳ Of which arel names | 4,202,568 | 1,733,906 |
+
+Shorter or fewer arel names account for 2.47 MB of the 6.41 MB linked
+reduction. This measures what survives linking. The compiler also emits
+methods that the linker can discard.
+
 ### What a field signature pulls in
 
 In the same 84-field declaration probe, replacing Number, Text, Ordered
