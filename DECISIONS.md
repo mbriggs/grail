@@ -472,9 +472,12 @@ a failed upgrade, checks the version ledger and retries after release.
 Both process the original and a new job once, in order, after a repeated
 migration run. These checks cover the current sequence only.
 
-From the new baseline, run `err := welcome.Enqueue(ctx, tx, user.ID)`,
-upgrade the schema and verify a worker processes the original job once.
-Also test a fresh install and a failed upgrade with a locked job.
+The [single-script trial](COVERAGE.md#job-schema-baseline-trial) passed
+fresh installation, a locked upgrade with queued work, and both example
+apps. Keep the implementation of `finish_batch_v14` under a descriptive
+name. Removing every versioned function broke Stockroom delivery.
+If deployed copies must survive, the outstanding test is reinstalling
+against their existing version ledgers without replaying the baseline.
 
 ### D23. When should build cost block an abstraction?
 

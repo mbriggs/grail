@@ -191,9 +191,10 @@ scenarios. A working library integration can satisfy one.
   reaches all five in three page queries without retrying either failure.
   [Fresh installation and upgrade tests](../job/install_test.go) cover
   locked work and retry with the current sequence. Stockroom and Campfire
-  both copy it. Confirm external upgrade needs before choosing a
-  [single install baseline](../DECISIONS.md#d22-how-should-new-installs-acquire-the-job-schema)
-  and repeat both tests against that baseline.
+  both copy it. A [single-script trial](../COVERAGE.md#job-schema-baseline-trial)
+  exercised both applications and a locked upgrade. Confirm external
+  upgrade needs before shipping a [new baseline](../DECISIONS.md#d22-how-should-new-installs-acquire-the-job-schema).
+  Repeat those checks on the shipped installer and verify reinstall behavior.
 - [x] **Cache failures.** [Compare Solid Cache Failsafe returns and reports](../cache/README.md#when-the-database-is-unavailable)
   with connection loss, timeouts and caller cancellation. SQLite labels can
   regenerate under contention. Failed invalidations remain observable.

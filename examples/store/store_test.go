@@ -814,4 +814,26 @@ func TestSchemaSnapshotRoundTrip(t *testing.T) {
 	if !bytes.Equal(got, want) {
 		t.Fatal("restored snapshot produces different generated records than migrated database")
 	}
+
+	// Catalog inspection cannot see a missing function called from a
+	// PL/pgSQL body. Finish a real notification batch after the restore.
+	db := conn.Conn()
+	input := inventory.ProductInput{Name: "Tea"}
+	product, err := input.Save(ctx, db, 0)
+	check(t, err)
+	const recipient = "reader@example.org"
+	check(t, inventory.Subscribe(ctx, db, product.ID, recipient))
+	input.InventoryCount = 1
+	_, err = input.Save(ctx, db, product.ID)
+	check(t, err)
+	worked, err := inventory.DeliverRestock(ctx, db)
+	check(t, err)
+	letters, err := mailbox.All(ctx, db)
+	check(t, err)
+	batches, err := job.Batches(ctx, db, 0, 2)
+	check(t, err)
+	if !worked || len(letters) != 1 || letters[0].Recipient != recipient ||
+		len(batches) != 1 || batches[0].FinishedAt == nil || batches[0].Completed != 1 {
+		t.Fatal(worked, letters, batches)
+	}
 }

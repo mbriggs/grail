@@ -160,6 +160,42 @@ template directory left a migration and two Go files in each app.
 from that failure, exclusive creation and failed route replacement. Cleanup
 assumes a single generator and a running process. It cannot recover a crash.
 
+## Job schema baseline trial
+
+At `0d66db3`, PostgreSQL 18.7 installed 54 job functions, including
+17 versioned signatures. [Migration 15](job/migrations/015_job_callback_producers.sql)
+calls `finish_batch_v14` for ordinary callbacks. Dropping that function
+with `RESTRICT` succeeded but broke delivery with SQLSTATE 42883 in
+[Stockroom after schema restore](examples/store/store_test.go). The
+generated record comparison alone still passed. The restore test now
+checks the recipient and batch completion.
+
+A temporary Go overlay used a single forward migration derived from a
+schema-only dump. The trial removed the other 16 versioned signatures,
+renamed the live helper and its call to `complete_batch`, then restored
+the result into an empty database. Comparing fresh dumps by object name and kind matched all 106
+retained entries after the rename and blank-line removal. The comparison
+excluded owners, grants and comments. The trial had 38 functions, all
+16 triggers and the same indexes. The trial used 41,878 bytes of forward SQL,
+compared with 79,022 across the original scripts, excluding rollback SQL.
+The dump also removed comments and blank lines.
+
+* 251 top-level job and mailbox tests passed with race detection. The
+  trial excluded 22 tests using historical migrations. A separate version
+  26 baseline passed the real [27 → 26 → 27 poll test](job/install_test.go).
+* A synthetic next migration added a nullable column to pending jobs.
+  A row lock forced the upgrade to time out. The baseline stayed applied.
+  Retrying after release delivered the job queued before the upgrade and
+  the new job exactly once in order. The fresh and upgrade paths passed twice.
+* Replacing each example's original job script and omitting the 26 later
+  job scripts in temporary fixtures passed four Stockroom restock and
+  restore tests and six Campfire verification delivery, scheduling and
+  recovery tests. Application code and generated records were unchanged.
+
+Only the Stockroom restore regression is permanent. The trial did not
+exercise reinstalling into an existing application's migration ledger.
+That compatibility decision remains [open](DECISIONS.md#d22-how-should-new-installs-acquire-the-job-schema).
+
 ## Generated edits
 
 [Generated PostgreSQL inserts](recordgen/testdata/index_test.go) preserve
