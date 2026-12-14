@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"grail/arel"
 	"grail/record"
 )
@@ -30,6 +32,7 @@ func TestDiffValueClasses(t *testing.T) {
 		{[]time.Time(nil)}, {[]time.Time{}}, {[]time.Time{now}, []time.Time{there}},
 		{[]time.Time{there.Add(time.Nanosecond)}},
 	}
+	classes = append(classes, geometryClasses(nan, other)...)
 	field := arel.Column[item, any]("mixed")
 	for i, left := range classes {
 		for j, right := range classes {
@@ -48,6 +51,22 @@ func TestDiffValueClasses(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func geometryClasses(nan, other float64) [][]any {
+	a, b := pgtype.Vec2{X: nan}, pgtype.Vec2{X: other}
+	pa, pb := [2]pgtype.Vec2{a, {}}, [2]pgtype.Vec2{b, {}}
+	return [][]any{
+		{pgtype.Point{P: a}, pgtype.Point{P: b}}, {pgtype.Point{P: a, Valid: true}},
+		{pgtype.Box{P: pa}, pgtype.Box{P: pb}},
+		{pgtype.Lseg{P: pa}, pgtype.Lseg{P: pb}},
+		{pgtype.Circle{R: nan}, pgtype.Circle{R: other}}, {pgtype.Circle{P: a}},
+		{pgtype.Line{A: nan}, pgtype.Line{A: other}}, {pgtype.Line{B: nan}},
+		{pgtype.Path{P: pa[:]}, pgtype.Path{P: pb[:]}}, {pgtype.Path{P: pa[:], Closed: true}},
+		{pgtype.Polygon{P: pa[:]}, pgtype.Polygon{P: pb[:]}},
+		{[]pgtype.Point(nil)}, {[]pgtype.Point{}},
+		{[]pgtype.Point{{P: a}}, []pgtype.Point{{P: b}}},
 	}
 }
 

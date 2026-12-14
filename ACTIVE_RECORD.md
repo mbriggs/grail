@@ -241,7 +241,8 @@ Use `record.ChangeFor` for value fields and `record.NullableChangeFor` for point
 [Column comparisons](record/changes_test.go) treat two `time.Time` values
 for the same instant as equal. Two NaNs of the same float type are equal.
 These rules also apply element by element to `[]time.Time`, `[]float32`
-and `[]float64`. Order matters. A nil slice and an empty slice differ.
+and `[]float64`. PostgreSQL geometric values and their arrays compare each
+coordinate and coefficient by the same NaN rule. Order matters. A nil slice and an empty slice differ.
 [Live Active Record](record/dirty_rails_test.go) and [generated PostgreSQL
 rows](recordgen/testdata/native_upsert_test.go) exercise these cases.
 Other values use Go deep equality, so byte content matters and text

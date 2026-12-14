@@ -23,7 +23,10 @@ func testProductDiff(t *testing.T, conn *pgx.Conn) {
 	at := time.Date(2025, 11, 2, 1, 30, 0, 0, time.FixedZone("EST", -5*3600))
 	// Use an explicit key so this transaction cannot advance the sequence
 	// used by the other generated product tests.
+	point := pgtype.Point{P: pgtype.Vec2{X: math.NaN(), Y: 4}, Valid: true}
+	outline := pgtype.Polygon{P: []pgtype.Vec2{{X: 1, Y: 2}, point.P, {X: 3, Y: 4}}, Valid: true}
 	a, err := Products.Create(ctx, tx, p.ID.Set(8000), p.Quality.Set(float32(math.NaN())),
+		p.Location.Set(point), p.Outline.Set(outline), p.Stops.Set([]pgtype.Point{point}),
 		p.Measurements.Set([]float64{1, math.NaN()}), p.ObservedAt.Set([]time.Time{at}))
 	if err != nil {
 		t.Fatal(err)
@@ -42,11 +45,17 @@ func testProductDiff(t *testing.T, conn *pgx.Conn) {
 	if d := Products.Diff(&a, &b); d.Any() {
 		t.Fatal("false changes", d.Names())
 	}
+	unchanged, err := p.Save(ctx, tx, b)
+	if err != nil || !unchanged.UpdatedAt.Equal(a.UpdatedAt) {
+		t.Fatal("unchanged save wrote to database", err)
+	}
+	b.Outline.P[0].Y++
+	(*b.Stops)[0].P.Y++
 	(*b.Measurements)[0]++
 	b.Quality = nil
 	(*b.ObservedAt)[0] = at.Add(time.Hour)
 	d := Products.Diff(&a, &b)
-	if !slices.Equal(d.Names(), []string{"quality", "measurements", "observed_at"}) {
+	if !slices.Equal(d.Names(), []string{"outline", "stops", "quality", "measurements", "observed_at"}) {
 		t.Fatal(d.Names())
 	}
 	if b.revision == nil || !slices.Equal(Products.Diff(b.revision, &b).Names(), d.Names()) {
@@ -55,6 +64,9 @@ func testProductDiff(t *testing.T, conn *pgx.Conn) {
 	saved, err := p.Save(ctx, tx, b)
 	if err != nil || saved.Quality != nil || (*saved.Measurements)[0] != 2 || !(*saved.ObservedAt)[0].Equal(at.Add(time.Hour)) || p.Diff(saved.revision, &saved).Any() {
 		t.Fatal(saved, err)
+	}
+	if saved.Outline.P[0].Y != 3 || (*saved.Stops)[0].P.Y != 5 || !math.IsNaN(saved.Location.P.X) {
+		t.Fatal("lost geometry changes")
 	}
 	delta := record.NullableChangeFor(d, p.Measurements)
 	if !delta.Changed() || (*delta.Before)[0] != 1 || (*delta.After)[0] != 2 {

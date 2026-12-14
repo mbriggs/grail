@@ -6,6 +6,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"grail/arel"
 )
 
@@ -139,11 +141,60 @@ func sameValue[V any](a, b V) bool {
 	case []float64:
 		return sameSlice(x, b, sameFloat[float64])
 	default:
+		return sameNative(a, b)
+	}
+}
+
+func sameNative(a, b any) bool {
+	switch a.(type) {
+	case pgtype.Point, []pgtype.Point:
+		return sameColumn(a, b, func(x, y pgtype.Point) bool {
+			return x.Valid == y.Valid && sameVector(x.P, y.P)
+		})
+	case pgtype.Line, []pgtype.Line:
+		return sameColumn(a, b, func(x, y pgtype.Line) bool {
+			return x.Valid == y.Valid && sameFloat(x.A, y.A) && sameFloat(x.B, y.B) && sameFloat(x.C, y.C)
+		})
+	case pgtype.Circle, []pgtype.Circle:
+		return sameColumn(a, b, func(x, y pgtype.Circle) bool {
+			return x.Valid == y.Valid && sameVector(x.P, y.P) && sameFloat(x.R, y.R)
+		})
+	case pgtype.Box, []pgtype.Box:
+		return sameColumn(a, b, func(x, y pgtype.Box) bool {
+			return x.Valid == y.Valid && sameVector(x.P[0], y.P[0]) && sameVector(x.P[1], y.P[1])
+		})
+	case pgtype.Lseg, []pgtype.Lseg:
+		return sameColumn(a, b, func(x, y pgtype.Lseg) bool {
+			return x.Valid == y.Valid && sameVector(x.P[0], y.P[0]) && sameVector(x.P[1], y.P[1])
+		})
+	case pgtype.Path, []pgtype.Path:
+		return sameColumn(a, b, func(x, y pgtype.Path) bool {
+			return x.Valid == y.Valid && x.Closed == y.Closed && sameSlice(x.P, y.P, sameVector)
+		})
+	case pgtype.Polygon, []pgtype.Polygon:
+		return sameColumn(a, b, func(x, y pgtype.Polygon) bool {
+			return x.Valid == y.Valid && sameSlice(x.P, y.P, sameVector)
+		})
+	default:
 		return reflect.DeepEqual(a, b)
 	}
 }
 
+func sameVector(x, y pgtype.Vec2) bool {
+	return sameFloat(x.X, y.X) && sameFloat(x.Y, y.Y)
+}
+
 func sameFloat[F float32 | float64](a, b F) bool { return cmp.Compare(a, b) == 0 }
+
+// A dynamic column can change representation between reads.
+func sameColumn[E any](a, b any, equal func(E, E) bool) bool {
+	if x, ok := a.([]E); ok {
+		return sameSlice(x, b, equal)
+	}
+	x, ok := a.(E)
+	y, other := b.(E)
+	return ok && other && equal(x, y)
+}
 
 func sameSlice[E any](a []E, other any, equal func(E, E) bool) bool {
 	b, ok := other.([]E)
