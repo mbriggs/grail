@@ -377,7 +377,7 @@ establish a shared snapshot across statements during a concurrent revoke.
 |---|---|
 | Add or remove a link | Keep both endpoints. [Link writes](../AREL.md#link-writes) require a unique pair and an unscoped path. Rails `through_association.rb` also restricts writes through nested paths. |
 | Edit a child through its parent | Enforce ownership at write time. [D6](../DECISIONS.md#d6-where-should-association-writes-enforce-scope) remains open for record writes. |
-| Apply nested input | Rails `nested_attributes.rb` supports explicit destruction and rejection. Ecto `cast_assoc` can interpret omission as replacement. [Nested histories](../record/nested_history_test.go) exercise a private editor. D4 remains open. |
+| Apply nested input | Rails `nested_attributes.rb` supports explicit destruction and rejection. Ecto `cast_assoc` can interpret omission as replacement. [Nested histories](../record/nested_history_test.go) exercise a private editor. [D4](../DECISIONS.md#d4-separate-partial-edits-from-complete-replacement) requires explicit removal IDs for patches and a separate operation for replacement. |
 | Delete a parent | Campfire User deletes memberships, nullifies emoji attribution and destroys authored messages. Rails `has_many_association.rb` also distinguishes restriction and deferred destruction. A foreign key can enforce deletion or nullification. Child hooks, authorization and job delivery need separate proof. General dependent destruction and autosave remain open. |
 
 ## Transaction outcomes

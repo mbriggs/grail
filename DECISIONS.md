@@ -300,6 +300,30 @@ keep the submitted version separate and check presence for explicit zero
 over a computed insert default. A failed Apply returns the original value.
 Check the error before saving.
 
+### D4. Separate partial edits from complete replacement
+
+An edit leaves omitted children alone. Deletion requires explicit IDs.
+A replacement declares the entire authorized collection. Reject a missing
+collection before calling replacement. An explicitly empty replacement
+clears only the authorized set. Never use a page of results as a complete set.
+
+Example domain operations for two different requests follow.
+
+```go
+// Patch one page, keeping the rest.
+err := order.EditLines(ctx, tx, edits, removeIDs, expectedVersion)
+
+// Replace the full collection the caller can manage.
+err := order.ReplaceLines(ctx, tx, completeList, expectedVersion)
+```
+
+A replacement policy hidden inside a shared editor makes a partial form
+dangerous. Keep the choice visible at the call site. Check the parent
+version for either operation when editing from a previous read.
+The [private editor](record/nested_history_test.go) rejects unknown or
+repeated IDs and tests competing replacements on both engines.
+See the [live comparison](PERSISTENCE.md#nested-edits-need-explicit-deletion-semantics).
+
 ## Pending
 
 ### D13. How should rich text retain inline record references?
@@ -339,24 +363,6 @@ Try the application behavior before committing to a public API. Check plain
 text, quotes, duplicate names, forgery, rename, deletion, moves, membership
 changes and query count. Revisit the abstraction with a second attachment
 type before generalizing it.
-
-### D4. What can an omitted child mean?
-
-*Recommendation.* Explicit patch by default. Make replacement a separately
-named, authorized operation over a complete set. Never infer destruction
-from an absent or empty slice. Proposed application code follows.
-
-```go
-err := order.EditLines(ctx, tx, edits, removeIDs, expectedVersion)
-err = order.ReplaceLines(ctx, tx, completeList, expectedVersion)
-```
-
-These are alternative requests. A single nested builder with an on-replace
-policy is shorter, but hides a destructive decision from callers with only a
-page of children. Require a version for both operations when the form is
-based on a previous read. The [private editor](record/nested_history_test.go)
-rejects unknown or repeated IDs and tests competing replacements on both
-engines. See the [live comparison](PERSISTENCE.md#nested-edits-need-explicit-deletion-semantics).
 
 ### D6. Where should association writes enforce scope?
 
