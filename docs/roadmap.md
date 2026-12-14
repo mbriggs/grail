@@ -189,6 +189,10 @@ can involve a package, editable generated code or a library integration.
 - [ ] **Generated authentication.** Build a fresh app with editable sign-in
   and password reset handlers. Verify rotation, revocation and expired
   links, then regenerate records and check that handler edits survive.
+- [ ] **Response negotiation.** [Select among controller offers](../DECISIONS.md#d28-negotiate-among-the-formats-a-controller-offers)
+  in Health and Campfire. Check absent and repeated Accept headers, quality
+  weights, exclusions, wildcards, custom types, no match and Vary. Compare
+  explicit format precedence with Rails and retire the private comparison.
 - [x] **Views, Turbo and assets.** [Campfire message checks](../COVERAGE.md#message-views-and-assets)
   cover a full page and frame, escaped redisplay, HTML redirects, live
   replacements and asset invalidation across deployments.

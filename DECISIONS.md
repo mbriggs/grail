@@ -565,24 +565,40 @@ a small table and Grail to rewrite it in one PostgreSQL transaction. It
 caught stale exports even when a raw update preserved the version. It
 requires downtime and a trusted plaintext pipe.
 
-## Pending
+### D28. Negotiate among the formats a controller offers
 
-### D28. Should applications share the HTML response preference helper?
+Use one explicit selector for HTML, JSON, Turbo Streams and custom media
+types. The first offer is the default when the client has no preference.
+Respect Accept quality weights, exclusions and wildcards. Preserve a
+distinct no-match result so the controller can return 406. Rendering and
+fallback policy belong to the controller.
 
-Health and Campfire share a [private trial](internal/accept/accept.go).
-External apps cannot import it. I recommend exposing the narrow comparison
-in web if we keep HTML as the fallback for these endpoints.
+Illustrative API for a route with no explicit format:
 
 ```go
 w.Header().Add("Vary", "Accept")
-if strings.HasSuffix(r.URL.Path, ".json") || web.Prefers(r, "application/json") {
+switch web.Negotiate(r, web.HTML, web.JSON) {
+case web.HTML:
+    return renderHTML(w, people)
+case web.JSON:
     return renderJSON(w, people)
+default:
+    return web.NotAcceptable(w)
 }
-return renderHTML(w, people)
 ```
 
-The controller owns explicit paths and fallback behavior. The helper
-would replace separate parsers for JSON and Turbo. It cannot distinguish
-an HTML preference from a request that accepts neither representation.
-If an API needs 406 or several alternatives, evaluate a selector returning
-the chosen type and a match flag against that application first.
+The [private comparison](internal/accept/accept.go) assumes HTML as the
+fallback and cannot express no match. Replace it when the selector is
+verified against Health and Campfire.
+
+## Pending
+
+### D29. Where should explicit response formats live?
+
+Rails gives a routed format priority over Accept. Campfire already
+registers `/autocompletable/users.json` explicitly. I recommend letting
+a route select JSON and reserving negotiation for routes offering a
+choice. For example, `GET /people.json` would select JSON even with
+`Accept: text/html`, while `GET /people` would negotiate. This leaves dots
+in identifiers and filenames alone. Inferring suffixes globally saves
+route declarations but can reinterpret application data.
