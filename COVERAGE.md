@@ -15,7 +15,9 @@ Campfire and 100 synthetic tables. The pointer experiment compared SQL
 and arguments for one room query and SQL and IDs for 100 generated queries.
 The [compile and transfer checks](docs/record.md#direct-writes-after-the-cost-review)
 include both engines. [Alias trials](docs/record.md#preserving-explicit-types)
-also ran the query suite and selected Campfire message flows. Full adapter compatibility remains open.
+also ran the query suite and selected Campfire message flows. A [direct pointer trial](docs/record.md#migrating-explicit-row-tags)
+exercised both adapters, generated models and three applications after
+source changes. Explicit low-level callers require migration.
 
 The [build matrix](.github/workflows/verify.yml) was exercised locally on
 macOS. Go 1.27.0 passed the full race suites with 78 required root tests

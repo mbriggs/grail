@@ -60,11 +60,11 @@ func (u User) MessagesPage(ctx context.Context, db record.DB, roomID int64, c Cu
 	return descendingPage(ctx, db, q.Preload(Messages.Creator, MessageBoosts()))
 }
 
-func beforeMessage(at time.Time, id int64) arel.Predicate[Message] {
+func beforeMessage(at time.Time, id int64) record.Predicate[Message] {
 	return Messages.CreatedAt.Lt(at).Or(Messages.CreatedAt.Eq(at).And(Messages.ID.Lt(id)))
 }
 
-func afterMessage(at time.Time, id int64) arel.Predicate[Message] {
+func afterMessage(at time.Time, id int64) record.Predicate[Message] {
 	return Messages.CreatedAt.Gt(at).Or(Messages.CreatedAt.Eq(at).And(Messages.ID.Gt(id)))
 }
 

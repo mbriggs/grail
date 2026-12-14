@@ -155,7 +155,7 @@ func TestSubscriberTransfer(t *testing.T) {
 	joined := func(q scope) scope { return q.Join(arel.On(s.ProductID, p, p.ID)).GroupBy(s.ID) }
 	// Select the subscriber by ID from the old snapshot. Only the outer
 	// predicate can still exclude a transfer while the write waits.
-	guarded := func(filter arel.Predicate[inv.Subscriber]) func(scope) scope {
+	guarded := func(filter record.Predicate[inv.Subscriber]) func(scope) scope {
 		return func(q scope) scope { return s.Where(filter.And(s.ID.InQuery(s.ID.SelectFrom(q)))).GroupBy(s.ID) }
 	}
 	for _, tc := range []struct {

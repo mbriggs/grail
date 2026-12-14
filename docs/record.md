@@ -766,6 +766,49 @@ shrank from 32,928,738 to 30,709,442 bytes. The executables emitted
 byte-identical SQL and IDs for all 100 queries and checked the first bind.
 This workload does not execute those queries against a database.
 
+### Migrating explicit row tags
+
+A second pointer trial at `a25bd91` checked the source changes required
+by the three examples. Three Campfire filters and one Stockroom test
+could use the existing record alias unchanged across builds.
+
+```go
+func afterMessage(at time.Time, id int64) record.Predicate[Message] {
+    return Messages.CreatedAt.Gt(at).Or(
+        Messages.CreatedAt.Eq(at).And(Messages.ID.Gt(id)),
+    )
+}
+```
+
+Eight handwritten production lines still needed pointer tags, seven in
+Campfire and one in Stockroom. These used `Bind`, `Insert`, `Exists`,
+`ClockTimestamp` and `Ref`. For example, Stockroom's count used
+`arel.Ref[*inventory.Product]("s", inventory.Subscribers.ID).Count()`.
+SQLite inventory needed changes only in tests and generated code.
+Application line counts stayed flat. No extra query or conversion runs
+when an alias replaces an identical type.
+
+The initial run exposed two more breaks in generated-model fixtures.
+`arel.Scalar[Subscription]` could no longer select from a generated
+table and `arel.Scalar[Visit]` returned a predicate incompatible with
+the SQLite relation. Both compiled and ran with pointer tags. Standalone
+arel queries can still use value tags, but fixtures shared with record
+must agree on the tag, including helpers taking `arel.Select`.
+
+The temporary Go overlay adapted source and generator output. Tests
+reading fixtures or generated files with `os.ReadFile` needed explicit
+paths to the trial files because Go overlays only affect build inputs.
+The SQLite CLI drift check also read the trial output. The run covered
+arel, model, params, web, record and its subpackages, recordgen and all
+three examples on PostgreSQL and SQLite. It passed 473 top-level tests,
+including the negative compiler suites and regeneration checks.
+A second run with Rails and Chrome passed all 48 previously skipped
+tests and repeated two local comparisons. Both trial runs used ordinary
+Go builds. Stockroom and Campfire also passed under the race detector
+with the original value tags and the four alias changes.
+This was a compatibility experiment. The archive and timing measurements
+above remain from the earlier fixed workload.
+
 ### Linked size and function names
 
 At `c2003d3`, Go 1.27.3 darwin/arm64 with `-trimpath` produced a

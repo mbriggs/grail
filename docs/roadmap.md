@@ -110,7 +110,8 @@ unless a reproduced crash, silent write or data loss warrants interruption.
   more cost than [repeated operations](record.md#sharing-generated-operations).
   [Method and alias trials](record.md#moving-methods-in-real-queries)
   and [100-table edit times](record.md#pointer-row-tag-experiment)
-  are recorded. Resolve [D25](../DECISIONS.md#d25-should-explicit-arel-types-use-pointer-row-tags)
+  are recorded. [Application migration](record.md#migrating-explicit-row-tags)
+  exercised both adapters and generated callers. Resolve [D25](../DECISIONS.md#d25-should-explicit-arel-types-use-pointer-row-tags)
   before adopting a baseline.
 - [x] **Cost of tracked reads.** [PostgreSQL measurements](record.md#cost-of-tracked-reads)
   cover a 40-row page and 5 MiB file. Keep full record tracking for edits.

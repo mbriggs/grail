@@ -563,6 +563,11 @@ made the application reach through a column to its embedded fields.
 calls and explicit types. They also hid methods from go doc or required
 an extra forwarding layer.
 
+The [application migration trial](docs/record.md#migrating-explicit-row-tags)
+left eight handwritten production lines needing pointer tags across
+three apps after using existing record aliases. Explicit scalar subqueries
+in tests also needed changes on both engines.
+
 I recommend direct pointer tags for low-level arel types if we accept
 the source break. Keep the generated API and record predicates unchanged.
 That approach retained method discovery and saved 27.5% of chat archive
