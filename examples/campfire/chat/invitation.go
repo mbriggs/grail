@@ -19,7 +19,7 @@ var (
 func (u User) Administrator() bool { return u.Role == "administrator" && u.Status == "active" }
 
 // Check the actor again under lock before changing the account's settings.
-func changeAccount(ctx context.Context, db record.Database, actor User, fields ...record.Assignment[Account]) error {
+func changeAccount(ctx context.Context, db record.DB, actor User, fields ...record.Assignment[Account]) error {
 	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		current, err := Users.Where(Users.ID.Eq(actor.ID)).ForShare().First(ctx, tx)
 		if err != nil {
@@ -33,7 +33,7 @@ func changeAccount(ctx context.Context, db record.Database, actor User, fields .
 	})
 }
 
-func ResetJoinCode(ctx context.Context, db record.Database, actor User) error {
+func ResetJoinCode(ctx context.Context, db record.DB, actor User) error {
 	code, err := joinCode()
 	if err != nil {
 		return err
@@ -45,7 +45,7 @@ type Settings struct {
 	VerifyEmail, RestrictRooms *bool
 }
 
-func (s Settings) Apply(ctx context.Context, db record.Database, actor User) error {
+func (s Settings) Apply(ctx context.Context, db record.DB, actor User) error {
 	var changes []record.Assignment[Account]
 	if s.VerifyEmail != nil {
 		changes = append(changes, Accounts.VerifyEmailAddresses.Set(*s.VerifyEmail))
@@ -60,7 +60,7 @@ func (s Settings) Apply(ctx context.Context, db record.Database, actor User) err
 }
 
 type Invitations struct {
-	DB           record.Database
+	DB           record.DB
 	MailDisabled bool
 }
 

@@ -70,15 +70,15 @@ type Producer[T any] struct {
 	AroundEnqueue Hook[Entry[T]]
 }
 
-func (p Producer[T]) Enqueue(ctx context.Context, db record.Database, value T) error {
+func (p Producer[T]) Enqueue(ctx context.Context, db record.DB, value T) error {
 	return p.EnqueueWith(ctx, db, value, Options{})
 }
 
-func (p Producer[T]) EnqueueAt(ctx context.Context, db record.Database, value T, at time.Time) error {
+func (p Producer[T]) EnqueueAt(ctx context.Context, db record.DB, value T, at time.Time) error {
 	return p.EnqueueWith(ctx, db, value, Options{At: at})
 }
 
-func (p Producer[T]) EnqueueWith(ctx context.Context, db record.Database, value T, opts Options) (err error) {
+func (p Producer[T]) EnqueueWith(ctx context.Context, db record.DB, value T, opts Options) (err error) {
 	_, nested := db.(pgx.Tx)
 	report := observeEnqueue(ctx, string(p.Queue), 1, Enqueue, nested)
 	defer report(&opts, &err)

@@ -37,7 +37,7 @@ func joinCode() (string, error) {
 
 // FirstRun returns the session token only after the account, owner, room and
 // membership commit. The accounts primary key decides concurrent attempts.
-func FirstRun(ctx context.Context, db record.Database, r Registration, device Device) (string, error) {
+func FirstRun(ctx context.Context, db record.DB, r Registration, device Device) (string, error) {
 	prepared, err := r.prepare()
 	if err != nil {
 		return "", err

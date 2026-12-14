@@ -37,7 +37,7 @@ func newSession(ctx context.Context, tx pgx.Tx, user User, d Device) (string, er
 	return token, nil
 }
 
-func SignIn(ctx context.Context, db record.Database, email, password string, d Device) (string, error) {
+func SignIn(ctx context.Context, db record.DB, email, password string, d Device) (string, error) {
 	// Reject inputs outside bcrypt's byte limit before account discovery.
 	if len(password) > 72 {
 		return "", ErrUnauthorized
@@ -59,7 +59,7 @@ func SignIn(ctx context.Context, db record.Database, email, password string, d D
 
 // Recheck the credentials under a lock after bcrypt, so a concurrent password
 // change or ban cannot slip between the eligibility check and insertion.
-func startSession(ctx context.Context, db record.Database, checked User, d Device) (string, error) {
+func startSession(ctx context.Context, db record.DB, checked User, d Device) (string, error) {
 	return record.Transaction(ctx, db, func(tx pgx.Tx) (string, error) {
 		current, err := Users.Where(Users.ID.Eq(checked.ID)).ForShare().First(ctx, tx)
 		if errors.Is(err, pgx.ErrNoRows) {

@@ -57,7 +57,7 @@ func (p Producer[T]) runScheduled(ctx context.Context, tx pgx.Tx, task *schedule
 
 // Lock, recheck and advance before calling application code. A hook veto
 // rolls back just its savepoint. Any failure rolls back the schedule too.
-func (p ScheduledProducer) enqueue(ctx context.Context, db record.Database, t occurrence, next time.Time) (id int64, err error) {
+func (p ScheduledProducer) enqueue(ctx context.Context, db record.DB, t occurrence, next time.Time) (id int64, err error) {
 	// Scheduler goroutines must survive application panics. AfterCommit can
 	// panic after the job and marker are already durable.
 	var committed int64

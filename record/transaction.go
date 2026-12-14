@@ -11,12 +11,6 @@ import (
 	"grail/record/internal/txhooks"
 )
 
-// Database accepts a connection, pool or transaction. A nested Begin uses a savepoint.
-type Database interface {
-	DB
-	Begin(context.Context) (pgx.Tx, error)
-}
-
 // ErrUnmanagedTransaction means the caller owns a transaction whose
 // final outcome Grail cannot observe.
 var ErrUnmanagedTransaction = txhooks.ErrUnmanaged
@@ -24,17 +18,17 @@ var ErrUnmanagedTransaction = txhooks.ErrUnmanaged
 // AfterCommit calls f after the outermost commit, or immediately outside
 // a transaction. Pass the handle received from Transaction or TransactionTx.
 // A panic propagates after commit and stops subsequent callbacks.
-func AfterCommit(db Database, f func()) error { return Callbacks(db).AfterCommit(f) }
+func AfterCommit(db DB, f func()) error { return Callbacks(db).AfterCommit(f) }
 
 // AfterRollback calls f on rollback of this savepoint or any enclosing
 // transaction. Outside a transaction it does nothing.
-func AfterRollback(db Database, f func()) error { return Callbacks(db).AfterRollback(f) }
+func AfterRollback(db DB, f func()) error { return Callbacks(db).AfterRollback(f) }
 
 // TransactionCallbacks represents a managed transaction or an idle handle.
 type TransactionCallbacks = txhooks.Scope
 
 // Callbacks selects the callbacks for an explicit PostgreSQL handle.
-func Callbacks(db Database) TransactionCallbacks {
+func Callbacks(db DB) TransactionCallbacks {
 	var hooks *txhooks.Hooks
 	if tx, ok := db.(*transaction); ok {
 		hooks = &tx.hooks
@@ -51,7 +45,7 @@ func AfterAllTransactionsCommit(f func(), scopes ...TransactionCallbacks) error 
 	return txhooks.AfterAll(f, scopes...)
 }
 
-// A wrapper embedding Database may hide a native pgx.Tx. Only infer a
+// A wrapper embedding DB may hide a native pgx.Tx. Only infer a
 // top-level transaction from a known pool or idle connection.
 func rootHandle(db any) (bool, error) {
 	var conn *pgx.Conn
@@ -136,12 +130,12 @@ func (tx *transaction) Rollback(ctx context.Context) error {
 
 // Transaction returns the result only after commit or savepoint release.
 // Native pgx transactions can be nested, but their callbacks cannot be tracked.
-func Transaction[T any](ctx context.Context, db Database, run func(pgx.Tx) (T, error)) (T, error) {
+func Transaction[T any](ctx context.Context, db DB, run func(pgx.Tx) (T, error)) (T, error) {
 	return runTransaction(ctx, db, db.Begin, run)
 }
 
 // TransactionFunc is Transaction for work that returns only an error.
-func TransactionFunc(ctx context.Context, db Database, run func(pgx.Tx) error) error {
+func TransactionFunc(ctx context.Context, db DB, run func(pgx.Tx) error) error {
 	_, err := Transaction(ctx, db, func(tx pgx.Tx) (struct{}, error) { return struct{}{}, run(tx) })
 	return err
 }

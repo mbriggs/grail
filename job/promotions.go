@@ -13,7 +13,7 @@ import (
 // ObservePromotions runs work in a transaction or savepoint and reports jobs
 // promoted by database triggers, including work done through direct SQL.
 // Nested operations share the outer capture so each promotion is emitted once.
-func ObservePromotions(ctx context.Context, db record.Database, work func(pgx.Tx) error) error {
+func ObservePromotions(ctx context.Context, db record.DB, work func(pgx.Tx) error) error {
 	return record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
 		return capturePromotions(ctx, tx, work)
 	})
@@ -83,7 +83,7 @@ func capturePromotions(ctx context.Context, tx pgx.Tx, work func(pgx.Tx) error) 
 	return nil
 }
 
-func promotionTransaction[T any](ctx context.Context, db record.Database, work func(pgx.Tx) (T, error)) (T, error) {
+func promotionTransaction[T any](ctx context.Context, db record.DB, work func(pgx.Tx) (T, error)) (T, error) {
 	return record.Transaction(ctx, db, func(tx pgx.Tx) (T, error) {
 		var v T
 		err := capturePromotions(ctx, tx, func(tx pgx.Tx) error {
@@ -98,7 +98,7 @@ func promotionTransaction[T any](ctx context.Context, db record.Database, work f
 // A single statement can run directly on a narrow adapter. Native handles
 // can also drain the trigger results on the same connection before commit.
 func promotionStatement(ctx context.Context, db any, direct func() error, work func(pgx.Tx) error) error {
-	conn, ok := db.(record.Database)
+	conn, ok := db.(record.DB)
 	if !ok || observer(ctx) == nil {
 		return direct()
 	}

@@ -132,7 +132,7 @@ func (a *app) roomSubscription(s chat.Session, kind string) actioncable.Subscrib
 		topics := []string{fmt.Sprintf("user:%d", s.UserID)}
 		var update func(context.Context, actioncable.Transmit) error
 		var actions map[string]actioncable.Action
-		action := func(fn func(context.Context, record.Database) error) actioncable.Action {
+		action := func(fn func(context.Context, record.DB) error) actioncable.Action {
 			return func(ctx context.Context, _ json.RawMessage) (any, error) { return nil, roomError(fn(ctx, a.db)) }
 		}
 		switch kind {

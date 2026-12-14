@@ -219,14 +219,9 @@ func (c claim) apply(ctx context.Context, db record.Execer, result resolution) e
 	return err
 }
 
-type finalizer interface {
-	record.Execer
-	record.Database
-}
-
 // Capture the trigger outcome before another worker can finish the batch.
 // Only observed acknowledgements need this transaction boundary.
-func (a *attemptResult) acknowledge(ctx context.Context, db finalizer, c claim) error {
+func (a *attemptResult) acknowledge(ctx context.Context, db record.DB, c claim) error {
 	if observer(ctx) == nil {
 		return c.apply(ctx, db, a.result)
 	}
@@ -251,7 +246,7 @@ func (a *attemptResult) acknowledge(ctx context.Context, db finalizer, c claim) 
 	return ObservePromotions(ctx, db, apply)
 }
 
-func (r Runner[T]) finalize(ctx context.Context, db finalizer, c claim, value *T, failure error, attempt *attemptResult) error {
+func (r Runner[T]) finalize(ctx context.Context, db record.DB, c claim, value *T, failure error, attempt *attemptResult) error {
 	if failure != nil || attempt.result.progress == nil {
 		attempt.result = r.resolve(c, value, failure)
 	}
@@ -316,12 +311,12 @@ func (q Queue[T]) Retry(ctx context.Context, db record.Execer, id int64) (bool, 
 
 // WorkOneTx is for short, database-only work. Handler writes commit with the
 // acknowledgement. Failures roll back to a savepoint before recording retry.
-func (q Queue[T]) WorkOneTx(ctx context.Context, db record.Database, handle func(context.Context, pgx.Tx, int64, T) error) (bool, error) {
+func (q Queue[T]) WorkOneTx(ctx context.Context, db record.DB, handle func(context.Context, pgx.Tx, int64, T) error) (bool, error) {
 	return Runner[T]{Queue: q}.WorkOneTx(ctx, db, handle)
 }
 
 // WorkOneTx applies the runner's rules after a failed handler rolls back.
-func (r Runner[T]) WorkOneTx(ctx context.Context, db record.Database, handle func(context.Context, pgx.Tx, int64, T) error) (bool, error) {
+func (r Runner[T]) WorkOneTx(ctx context.Context, db record.DB, handle func(context.Context, pgx.Tx, int64, T) error) (bool, error) {
 	if err := r.validate(); err != nil {
 		return false, err
 	}
@@ -384,7 +379,7 @@ func (r Runner[T]) executeTx(attempt *attemptResult, tx pgx.Tx, c claim, handle 
 
 // WorkOne runs a transactional handler.
 // Deprecated: use WorkOneTx for short database jobs or PerformOne for external work.
-func (q Queue[T]) WorkOne(ctx context.Context, db record.Database, handle func(context.Context, pgx.Tx, int64, T) error) (bool, error) {
+func (q Queue[T]) WorkOne(ctx context.Context, db record.DB, handle func(context.Context, pgx.Tx, int64, T) error) (bool, error) {
 	return q.WorkOneTx(ctx, db, handle)
 }
 

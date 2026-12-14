@@ -43,7 +43,7 @@ func (s Scheduler) validate() (map[string]ScheduledProducer, error) {
 	return byQueue, nil
 }
 
-func (s Scheduler) validateRunner(db record.Database) (map[string]ScheduledProducer, error) {
+func (s Scheduler) validateRunner(db record.DB) (map[string]ScheduledProducer, error) {
 	if _, ok := db.(*pgxpool.Pool); !ok && s.Concurrency > 1 {
 		return nil, errors.New("job: concurrent scheduling requires a pgx pool")
 	}
@@ -59,7 +59,7 @@ type occurrence struct {
 // Tick attempts at most one due occurrence per task. Freeze both the time
 // cutoff and the upper task ID at the first read. Using the immutable ID
 // for pagination prevents a late schedule advancing into the next page.
-func (s Scheduler) Tick(ctx context.Context, db record.Database) (int, error) {
+func (s Scheduler) Tick(ctx context.Context, db record.DB) (int, error) {
 	producers, err := s.validateRunner(db)
 	if err != nil {
 		return 0, err
@@ -119,7 +119,7 @@ func (s Scheduler) Tick(ctx context.Context, db record.Database) (int, error) {
 	return count, errors.Join(failures...)
 }
 
-func (s Scheduler) runPage(ctx context.Context, db record.Database, tasks []occurrence, producers map[string]ScheduledProducer) (int, error) {
+func (s Scheduler) runPage(ctx context.Context, db record.DB, tasks []occurrence, producers map[string]ScheduledProducer) (int, error) {
 	workers := min(max(1, s.Concurrency), len(tasks))
 	var cursor atomic.Int64
 	var count atomic.Int64
@@ -149,7 +149,7 @@ func (s Scheduler) runPage(ctx context.Context, db record.Database, tasks []occu
 	return int(count.Load()), errors.Join(failures...)
 }
 
-func (t occurrence) enqueue(ctx context.Context, db record.Database, producer ScheduledProducer) (id int64, err error) {
+func (t occurrence) enqueue(ctx context.Context, db record.DB, producer ScheduledProducer) (id int64, err error) {
 	start := time.Now()
 	if report.Enabled(ctx) {
 		ctx = report.WithFields(report.Scope(ctx), report.Fields{"task": t.key, "queue": t.queue, "scheduled_at": t.at.UTC().Format(time.RFC3339Nano)})
@@ -196,7 +196,7 @@ func (t occurrence) enqueue(ctx context.Context, db record.Database, producer Sc
 		}
 		return jobID, nil
 	}
-	if _, native := db.(queryRow); nested || (native && observer(ctx) != nil) {
+	if nested || observer(ctx) != nil {
 		return promotionTransaction(ctx, db, func(tx pgx.Tx) (int64, error) { return execute(tx) })
 	}
 	return execute(db)

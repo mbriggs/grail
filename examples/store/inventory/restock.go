@@ -21,7 +21,7 @@ type restock struct {
 const restocks job.Queue[restock] = "stockroom.restock"
 
 // DeliverRestock checks that the subscription still exists before capturing mail.
-func DeliverRestock(ctx context.Context, db record.Database) (bool, error) {
+func DeliverRestock(ctx context.Context, db record.DB) (bool, error) {
 	runner := job.Runner[restock]{
 		Queue: restocks,
 		Resolve: func(ctx context.Context, tx pgx.Tx, event *restock) error {
@@ -55,7 +55,7 @@ type restockFailure struct {
 const failures job.Queue[job.BatchNotification[restockFailure]] = "stockroom.restock_failed"
 
 // RestockCallbacks gives a full delivery outage priority over partial failures.
-func RestockCallbacks(db record.Database) job.Poll {
+func RestockCallbacks(db record.DB) job.Poll {
 	producer := job.Producer[job.BatchNotification[restockFailure]]{
 		Queue: failures,
 		AroundEnqueue: func(ctx context.Context, _ pgx.Tx, e *job.Entry[job.BatchNotification[restockFailure]], next job.Next) error {
@@ -69,7 +69,7 @@ func RestockCallbacks(db record.Database) job.Poll {
 }
 
 // DeliverRestockFailure captures the original batch outcome even after manual retries.
-func DeliverRestockFailure(ctx context.Context, db record.Database) (bool, error) {
+func DeliverRestockFailure(ctx context.Context, db record.DB) (bool, error) {
 	return failures.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, id int64, b job.BatchNotification[restockFailure]) error {
 		return mailbox.Capture(ctx, tx, id, mailbox.Message{
 			Recipient: "inventory@example.invalid",

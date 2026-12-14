@@ -12,7 +12,7 @@ import (
 // Direct includes the sender even when no other participants were selected.
 // Lock only this set across workers. A hash collision merely serializes two
 // lookups. The exact membership comparison determines the result.
-func (u User) Direct(ctx context.Context, db record.Database, others ...int64) (Room, error) {
+func (u User) Direct(ctx context.Context, db record.DB, others ...int64) (Room, error) {
 	ids := append([]int64{u.ID}, others...)
 	slices.Sort(ids)
 	ids = slices.Compact(ids)

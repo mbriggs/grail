@@ -38,7 +38,7 @@ func withTallies(t *testing.T, postgres tallyHistory[record.DB], embedded tallyH
 		}
 		store := record.NewStore[tally]("", "tallies", key, writable, stamps).WithLockVersion()
 		postgres(t, store, db, func(parent record.DB, fn func(record.DB) error) error {
-			return record.TransactionFunc(ctx, parent.(record.Database), func(tx pgx.Tx) error { return fn(tx) })
+			return record.TransactionFunc(ctx, parent, func(tx pgx.Tx) error { return fn(tx) })
 		})
 	})
 	t.Run("sqlite", func(t *testing.T) {

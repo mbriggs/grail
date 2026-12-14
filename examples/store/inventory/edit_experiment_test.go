@@ -118,7 +118,7 @@ func editProduct(old Product, patch productPatch) productEdit {
 	return productEdit{id: old.ID, version: old.LockVersion, input: patch, issues: issues}
 }
 
-func (e productEdit) save(ctx context.Context, db record.Database) (Product, error) {
+func (e productEdit) save(ctx context.Context, db record.DB) (Product, error) {
 	if err := e.issues.Err(); err != nil {
 		return Product{}, err
 	}

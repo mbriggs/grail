@@ -13,9 +13,13 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// DB is implemented by a pgx connection, pool or transaction.
+// DB accepts a pgx pool, connection or transaction. Begin on a transaction
+// opens a savepoint. Use Transaction for managed commit and rollback hooks.
 type DB interface {
+	Execer
 	Query(context.Context, string, ...any) (pgx.Rows, error)
+	QueryRow(context.Context, string, ...any) pgx.Row
+	Begin(context.Context) (pgx.Tx, error)
 }
 
 // Relation executes an immutable arel query and maps its rows to T.

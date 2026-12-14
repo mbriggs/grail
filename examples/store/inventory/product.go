@@ -47,16 +47,16 @@ func (p ProductInput) fields(old *Product) record.Row[Product] {
 	return fields
 }
 
-func (p ProductInput) Save(ctx context.Context, db record.Database, id int64) (Product, error) {
+func (p ProductInput) Save(ctx context.Context, db record.DB, id int64) (Product, error) {
 	return p.save(ctx, db, id, nil)
 }
 
 // SaveIfCurrent compares the submitted version including the initial zero.
-func (p ProductInput) SaveIfCurrent(ctx context.Context, db record.Database, id int64, version int64) (Product, error) {
+func (p ProductInput) SaveIfCurrent(ctx context.Context, db record.DB, id int64, version int64) (Product, error) {
 	return p.save(ctx, db, id, &version)
 }
 
-func (p ProductInput) save(ctx context.Context, db record.Database, id int64, version *int64) (Product, error) {
+func (p ProductInput) save(ctx context.Context, db record.DB, id int64, version *int64) (Product, error) {
 	if err := p.Validate().Err(); err != nil {
 		return Product{}, err
 	}
@@ -68,7 +68,7 @@ func (p ProductInput) save(ctx context.Context, db record.Database, id int64, ve
 
 // Build assignments against the locked row. Derive notifications from the
 // returned row so a database trigger can still change the outcome.
-func saveProductEdit(ctx context.Context, db record.Database, id int64, version *int64, propose func(*Product) record.Row[Product]) (Product, error) {
+func saveProductEdit(ctx context.Context, db record.DB, id int64, version *int64, propose func(*Product) record.Row[Product]) (Product, error) {
 	return record.Transaction(ctx, db, func(tx pgx.Tx) (Product, error) {
 		old, err := Products.Where(Products.ID.Eq(id)).ForUpdate().First(ctx, tx)
 		if err != nil {

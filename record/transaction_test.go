@@ -52,7 +52,7 @@ func TestPostgresTransactionCallbacks(t *testing.T) {
 	if result != 42 || !slices.Equal(calls, []string{"immediate", "undo", "outer", "inner", "last"}) {
 		t.Fatal(result, calls)
 	}
-	for _, register := range []func(record.Database, func()) error{record.AfterCommit, record.AfterRollback} {
+	for _, register := range []func(record.DB, func()) error{record.AfterCommit, record.AfterRollback} {
 		if !errors.Is(register(closed, add("never")), pgx.ErrTxClosed) {
 			t.Fatal("registered on closed handle")
 		}
@@ -73,7 +73,7 @@ func TestPostgresTransactionCallbacks(t *testing.T) {
 	native, err := db.Begin(ctx)
 	must(err)
 	defer native.Rollback(ctx)
-	opaque := struct{ record.Database }{native}
+	opaque := struct{ record.DB }{native}
 	_, err = record.Transaction(ctx, opaque, func(sp pgx.Tx) (int, error) { return 1, record.AfterCommit(sp, add("never")) })
 	if !errors.Is(err, record.ErrUnmanagedTransaction) || len(calls) != 2 {
 		t.Fatal(err, calls)
@@ -132,4 +132,52 @@ func TestPostgresTransactionFailure(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Passing a transaction through the ordinary application interface must
+// preserve its savepoint boundary and its outer commit callbacks.
+func TestPostgresDBHandles(t *testing.T) {
+	ctx := t.Context()
+	pool := testdb.Postgres(t)
+	if _, err := pool.Exec(ctx, "CREATE TABLE items (id integer)"); err != nil {
+		t.Fatal(err)
+	}
+
+	check := func(t *testing.T, db record.DB) {
+		t.Helper()
+		commits := 0
+		abort := errors.New("undo inner insert")
+		err := record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+			var target record.DB = tx
+			if _, err := target.Exec(ctx, "INSERT INTO items VALUES (1)"); err != nil {
+				return err
+			}
+			err := record.TransactionFunc(ctx, target, func(inner pgx.Tx) error {
+				if _, err := inner.Exec(ctx, "INSERT INTO items VALUES (2)"); err != nil {
+					return err
+				}
+				return abort
+			})
+			if !errors.Is(err, abort) {
+				t.Fatalf("savepoint rollback: %v", err)
+			}
+			return record.AfterCommit(target, func() { commits++ })
+		})
+		if err != nil || commits != 1 {
+			t.Fatal(err, commits)
+		}
+		var count, id int
+		err = db.QueryRow(ctx, "WITH removed AS (DELETE FROM items RETURNING id) SELECT count(*), min(id) FROM removed").Scan(&count, &id)
+		if err != nil || count != 1 || id != 1 {
+			t.Fatal(count, id, err)
+		}
+	}
+	t.Run("pool", func(t *testing.T) { check(t, pool) })
+	conn, err := pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	t.Run("acquired", func(t *testing.T) { check(t, conn) })
+	t.Run("connection", func(t *testing.T) { check(t, conn.Conn()) })
 }

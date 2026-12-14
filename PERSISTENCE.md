@@ -733,7 +733,7 @@ the product. Stockroom's save also owns restock notifications.
 ```go
 var stockParams = params.Permit(inventory.Products.InventoryCount)
 
-func editStock(ctx context.Context, db record.Database, product inventory.Product,
+func editStock(ctx context.Context, db record.DB, product inventory.Product,
     submittedVersion int64, values url.Values) (inventory.Product, error) {
     if product.LockVersion != submittedVersion {
         return inventory.Product{}, record.ErrStale

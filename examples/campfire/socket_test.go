@@ -369,7 +369,7 @@ func TestVisitCannotSurviveRejoin(t *testing.T) {
 	check(t, err)
 	_, err = chat.CreateMembership(ctx, db, chat.Memberships.UserID.Set(1), chat.Memberships.RoomID.Set(1))
 	check(t, err)
-	for _, action := range []func(context.Context, record.Database) error{old.Present, old.Refresh, old.Typing} {
+	for _, action := range []func(context.Context, record.DB) error{old.Present, old.Refresh, old.Typing} {
 		if err := action(ctx, db); !errors.Is(err, pgx.ErrNoRows) {
 			t.Fatalf("revoked visit returned %v", err)
 		}

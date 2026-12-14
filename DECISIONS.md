@@ -19,12 +19,12 @@ Copies can share that snapshot. Associations stay out of it. Partial
 projections, aggregates and plucked values need no tracking.
 
 The caller edits ordinary fields and keeps the value returned by Save.
-This sketch leaves the table and execution syntax open.
+See D3 and D8 for table and execution syntax.
 
 ```go
 revised := product
 revised.Name = "Coffee"
-saved, err := products.Save(db, revised)
+saved, err := products.Save(ctx, db, revised)
 ```
 
 Save compares the proposal to its own revision and writes only changed,
@@ -64,7 +64,7 @@ Save inserts a new draft and returns a persisted record with its own revision.
 product := products.New() // inventory_count DEFAULT 10
 product.Name = "Coffee"
 product.InventoryCount = 0
-saved, err := products.Save(db, product)
+saved, err := products.Save(ctx, db, product)
 ```
 
 An unchanged default can be omitted. Ordinary required writable fields
@@ -121,8 +121,7 @@ for ambiguous SQLite failures that must retain their native error.
 
 Settled caller syntax, pending generator implementation. Keep typed columns
 and associations as fields. Group keyed reads and writes on the same table
-handle. A record remains an ordinary value. D8 can change the execution
-arguments independently.
+handle. A record remains an ordinary value. D8 keeps context and database arguments explicit.
 
 ```go
 product, err := inventory.Products.Find(ctx, db, id)
@@ -143,17 +142,27 @@ The [Campfire trial](PERSISTENCE.md#campfire-table-handles) reduced exported
 package names from 185 to 22. Move operations off the package as callers
 migrate. Avoid maintaining duplicate entry points.
 
+### D8. Pass context and the execution target separately
+
+Use `ctx context.Context, db record.DB` for ordinary PostgreSQL operations.
+The native pool, acquired connection, pgx connection and transaction all
+satisfy the same interface. Require `pgx.Tx` when a caller must already
+hold a transaction. Require a pool when work needs independent connections.
+SQLite keeps its own database/sql handles and savepoints.
+
+```go
+func rename(ctx context.Context, db record.DB, id, version int64, name string) (Product, error) {
+    return UpdateProduct(ctx, db, id, version, Products.Name.Set(name))
+}
+```
+
+A session would make deadlines and cancellation harder to change independently.
+The four-method interface costs custom adapters more than the old Query-only
+contract. Keep smaller interfaces where a real caller requires them, including
+Exec-only maintenance and BeginTx for explicit transaction options. The cache
+continues to accept a Query-only adapter. See the [native handle tests](record/transaction_test.go).
+
 ## Pending
-
-### D8. Should execution carry context and database together?
-
-Compare `products.Find(ctx, pool, id)` with `products.Find(db, id)` after
-`db := record.NewSession(ctx, pool)`. A short-lived handle could pass the
-same context into a transaction and its savepoints. It also makes cancellation
-and handle lifetime less visible. Keep explicit arguments until a Campfire
-trial shows which existing interfaces and call-site plumbing can go away.
-Keep native driver access and leave query construction independent of the
-session. D7 works with either choice.
 
 ### D10. How should an operation inspect its last write?
 

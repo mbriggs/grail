@@ -8,11 +8,12 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"grail/record"
 )
 
 type Postgres struct {
-	DB        record.DB
+	DB interface {
+		Query(context.Context, string, ...any) (pgx.Rows, error)
+	}
 	Namespace string
 	version   version
 }

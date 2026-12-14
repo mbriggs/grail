@@ -124,7 +124,7 @@ type Post struct {
 	RemoveFile     bool
 }
 
-func (u User) Post(ctx context.Context, db record.Database, roomID int64, p Post) (Message, error) {
+func (u User) Post(ctx context.Context, db record.DB, roomID int64, p Post) (Message, error) {
 	prepared, err := p.prepare()
 	if err != nil {
 		return Message{}, err
@@ -166,11 +166,11 @@ func (u User) Post(ctx context.Context, db record.Database, roomID int64, p Post
 
 func (m Message) ManagedBy(u User) bool { return u.Administrator() || m.CreatorID == u.ID }
 
-func (u User) EditMessage(ctx context.Context, db record.Database, roomID, id int64, body string) error {
+func (u User) EditMessage(ctx context.Context, db record.DB, roomID, id int64, body string) error {
 	return u.ReviseMessage(ctx, db, roomID, id, Post{Body: body})
 }
 
-func (u User) ReviseMessage(ctx context.Context, db record.Database, roomID, id int64, p Post) error {
+func (u User) ReviseMessage(ctx context.Context, db record.DB, roomID, id int64, p Post) error {
 	prepared, err := p.prepare()
 	if err != nil {
 		return err
@@ -178,11 +178,11 @@ func (u User) ReviseMessage(ctx context.Context, db record.Database, roomID, id 
 	return u.changeMessage(ctx, db, roomID, id, &prepared)
 }
 
-func (u User) DeleteMessage(ctx context.Context, db record.Database, roomID, id int64) error {
+func (u User) DeleteMessage(ctx context.Context, db record.DB, roomID, id int64) error {
 	return u.changeMessage(ctx, db, roomID, id, nil)
 }
 
-func (u User) changeMessage(ctx context.Context, db record.Database, roomID, id int64, edit *preparedPost) error {
+func (u User) changeMessage(ctx context.Context, db record.DB, roomID, id int64, edit *preparedPost) error {
 	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		actor, err := u.lockConversation(ctx, tx, roomID)
 		if err != nil {
@@ -211,7 +211,7 @@ func (u User) changeMessage(ctx context.Context, db record.Database, roomID, id 
 }
 
 // Read clears unread state only if the viewer saw the current tail.
-func (u User) Read(ctx context.Context, db record.Database, roomID, last int64) error {
+func (u User) Read(ctx context.Context, db record.DB, roomID, last int64) error {
 	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		if _, err := u.lockConversation(ctx, tx, roomID); err != nil {
 			return err

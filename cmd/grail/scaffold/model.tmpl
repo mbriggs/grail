@@ -20,7 +20,7 @@ func (in <%.Model%>Input) Validate() model.Errors[<%.Model%>] {
  <%end%><%end%>return errs
 }
 
-func (in <%.Model%>Input) Save(ctx context.Context,db <%if .SQLite%>*sql.DB<%else%>record.Database<%end%>,id int64)(<%.Model%>,error){
+func (in <%.Model%>Input) Save(ctx context.Context,db <%if .SQLite%>*sql.DB<%else%>record.DB<%end%>,id int64)(<%.Model%>,error){
  if err:=in.Validate().Err();err!=nil{
  return <%.Model%>{},err}
  if id==0{

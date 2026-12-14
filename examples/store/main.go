@@ -93,7 +93,7 @@ func run(args []string) error {
 	return platform.Serve(ctx, &server)
 }
 
-func storeRoutes(db record.Database, current, fallback string) (http.Handler, error) {
+func storeRoutes(db record.DB, current, fallback string) (http.Handler, error) {
 	if current == "" {
 		if fallback != "" {
 			return nil, errors.New("STORE_FALLBACK_SECRET_KEY_BASE requires STORE_SECRET_KEY_BASE")

@@ -66,7 +66,7 @@ func insertCallback(ctx context.Context, tx pgx.Tx, spec callbackSpec, result Ba
 
 // BatchCallbacks polls one drained batch requiring application producers.
 // Register every required queue on each worker running this poller.
-func BatchCallbacks(db record.Database, producers ...CallbackProducer) Poll {
+func BatchCallbacks(db record.DB, producers ...CallbackProducer) Poll {
 	registered := make(map[string]CallbackProducer, len(producers))
 	for _, p := range producers {
 		if p.queue == "" || p.run == nil || registered[p.queue].run != nil {

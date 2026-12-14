@@ -4,6 +4,14 @@ Grail uses schema-generated records and explicit database handles. These notes c
 
 ## What changes for applications
 
+PostgreSQL callers should replace `record.Database` with `record.DB`.
+The interface now requires Query, QueryRow, Exec and Begin. Pass the pgx
+pool, connection or transaction directly. Wrappers that previously forwarded
+only Query must forward the other methods too. Embedding a native handle
+does not give Grail ownership of its transaction callbacks. Use the handle
+passed to `record.Transaction` for managed callbacks. SQLite keeps its own
+`sqlite.DB` interface.
+
 Regenerate with `grail db:generate` or `grail db:generate --sqlite FILE` for cursor batching and row comparisons. Each table and view now gets a function named `Diff` followed by the singular model name. Columns named create_with, find_each, find_in_batches, in_batches and with_batch_schema now use the Column suffix on generated query objects.
 
 1. Review each two-hop association before regenerating. Declare the paths in [grail.json](examples/campfire/grail.json). Each direction defaults to read-only. [Link writes](AREL.md#through-associations) require a separate opt-in and a database key. Campfire keeps just two membership paths. Deleting a user’s messages as a side effect of unlinking a room is no longer an inferred operation.

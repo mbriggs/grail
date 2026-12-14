@@ -10,7 +10,7 @@ import (
 )
 
 type <%.Controller%> struct {
- DB <%if .SQLite%>*sql.DB<%else%>record.Database<%end%>
+ DB <%if .SQLite%>*sql.DB<%else%>record.DB<%end%>
  web.Paths
 }
 

@@ -32,7 +32,7 @@ func (u User) RoomInvolvement(ctx context.Context, db record.DB, roomID int64) (
 
 // SetInvolvement serializes transitions on this membership. Shared room
 // locks exclude roster changes while different members edit preferences.
-func (u User) SetInvolvement(ctx context.Context, db record.Database, roomID int64, value string) error {
+func (u User) SetInvolvement(ctx context.Context, db record.DB, roomID int64, value string) error {
 	return record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
 		if _, err := activeActor(ctx, tx, u.ID); err != nil {
 			return err

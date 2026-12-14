@@ -15,14 +15,11 @@ const readyRows = ` FROM grail_jobs.pending
 
 // A narrow Exec-only or QueryRow-only adapter can report the clear count.
 // A native handle can also read trigger results before releasing the locks.
-func clearObserver(ctx context.Context, db any) (record.Database, error) {
+func clearObserver(ctx context.Context, db any) (record.DB, error) {
 	if observer(ctx) == nil {
 		return nil, nil
 	}
-	conn, ok := db.(interface {
-		record.Database
-		queryRow
-	})
+	conn, ok := db.(record.DB)
 	if !ok {
 		return nil, nil
 	}
@@ -40,7 +37,7 @@ type clearedPage struct {
 
 // Read one row per affected batch, including a single group for all
 // independent jobs. The next statement sees the AFTER DELETE triggers.
-func (q Admin) observedClear(ctx context.Context, db record.Database, remove string, args ...any) (clearedPage, error) {
+func (q Admin) observedClear(ctx context.Context, db record.DB, remove string, args ...any) (clearedPage, error) {
 	outer, nested := db.(pgx.Tx)
 	var events []Event
 	clear := func(tx pgx.Tx) (clearedPage, error) {

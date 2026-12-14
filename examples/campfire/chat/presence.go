@@ -63,7 +63,7 @@ func (v Visit) renew(ctx context.Context, tx pgx.Tx, activity string) error {
 
 // Present clears the unread marker and tells the user's other tabs after commit.
 // Refresh only extends a lease and does not acknowledge new messages.
-func (v Visit) Present(ctx context.Context, db record.Database) error {
+func (v Visit) Present(ctx context.Context, db record.DB) error {
 	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		if _, err := (User{ID: v.user}).lockConversation(ctx, tx, v.room); err != nil {
 			return err
@@ -79,11 +79,11 @@ func (v Visit) Present(ctx context.Context, db record.Database) error {
 	})
 }
 
-func (v Visit) Refresh(ctx context.Context, db record.Database) error {
+func (v Visit) Refresh(ctx context.Context, db record.DB) error {
 	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return v.renew(ctx, tx, "present") })
 }
 
-func (v Visit) Typing(ctx context.Context, db record.Database) error {
+func (v Visit) Typing(ctx context.Context, db record.DB) error {
 	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		if err := v.renew(ctx, tx, "typing"); err != nil {
 			return err
@@ -92,7 +92,7 @@ func (v Visit) Typing(ctx context.Context, db record.Database) error {
 	})
 }
 
-func (v Visit) Leave(ctx context.Context, db record.Database) error {
+func (v Visit) Leave(ctx context.Context, db record.DB) error {
 	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		var activity string
 		err := tx.QueryRow(ctx, "DELETE FROM room_connections WHERE id=$1 RETURNING activity", v.key).Scan(&activity)

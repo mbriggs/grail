@@ -76,7 +76,7 @@ func (p productRecord) fields() record.Row[Product] {
 	return fields
 }
 
-func (p productRecord) save(ctx context.Context, db record.Database) (productRecord, error) {
+func (p productRecord) save(ctx context.Context, db record.DB) (productRecord, error) {
 	var saved Product
 	var err error
 	if p.original == nil {

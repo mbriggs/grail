@@ -144,7 +144,7 @@ type Scheduler struct {
 
 // Sync replaces the static configuration atomically. A nil slice leaves it
 // alone. A non-nil empty slice explicitly removes all static tasks.
-func (s Scheduler) Sync(ctx context.Context, db record.Database) error {
+func (s Scheduler) Sync(ctx context.Context, db record.DB) error {
 	if _, err := s.validate(); err != nil {
 		return err
 	}
@@ -190,7 +190,7 @@ func (s Scheduler) Sync(ctx context.Context, db record.Database) error {
 
 // Run synchronizes configuration and polls until cancellation. A failed
 // occurrence remains due and is retried on the next tick.
-func (s Scheduler) Run(ctx context.Context, db record.Database) error {
+func (s Scheduler) Run(ctx context.Context, db record.DB) error {
 	if _, err := s.validateRunner(db); err != nil {
 		return err
 	}

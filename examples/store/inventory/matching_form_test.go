@@ -136,7 +136,7 @@ func insertCast(ctx context.Context, db record.DB, input permittedParams[Product
 
 // expected is the version the browser saw, independent of the row loaded
 // by the controller. Never let the submitted version become an assignment.
-func updateCast(ctx context.Context, db record.Database, current Product, input permittedParams[Product], expected int64) (Product, error) {
+func updateCast(ctx context.Context, db record.DB, current Product, input permittedParams[Product], expected int64) (Product, error) {
 	if err := input.issues.Err(); err != nil {
 		return Product{}, err
 	}

@@ -10,7 +10,7 @@ import (
 	"grail/record"
 )
 
-func Subscribe(ctx context.Context, db record.Database, productID int64, email string) error {
+func Subscribe(ctx context.Context, db record.DB, productID int64, email string) error {
 	email = strings.ToLower(strings.TrimSpace(email))
 	address, err := mail.ParseAddress(email)
 	if err != nil || address.Address != email {

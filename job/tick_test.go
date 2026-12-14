@@ -16,18 +16,38 @@ import (
 )
 
 type scheduleQueries struct {
-	record.Database
+	record.DB
 	pages  []int
 	writes int
 }
 
 func (d *scheduleQueries) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
-	if strings.Contains(sql, "grail_jobs.enqueue_recurring") {
-		d.writes++
-	} else if strings.Contains(sql, "LIMIT") {
+	if strings.Contains(sql, "LIMIT") {
 		d.pages = append(d.pages, args[len(args)-1].(int))
 	}
-	return d.Database.Query(ctx, sql, args...)
+	return d.DB.Query(ctx, sql, args...)
+}
+
+// Observed enqueues use a transaction. Keep counting the actual statements
+// after Begin, including duplicate writes within the same transaction.
+func (d *scheduleQueries) Begin(ctx context.Context) (pgx.Tx, error) {
+	tx, err := d.DB.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return scheduleTx{Tx: tx, queries: d}, nil
+}
+
+type scheduleTx struct {
+	pgx.Tx
+	queries *scheduleQueries
+}
+
+func (tx scheduleTx) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	if strings.Contains(sql, "grail_jobs.enqueue_recurring") {
+		tx.queries.writes++
+	}
+	return tx.Tx.Query(ctx, sql, args...)
 }
 
 func TestSchedulerPages(t *testing.T) {
@@ -43,7 +63,7 @@ func TestSchedulerPages(t *testing.T) {
 	check(t, s.Sync(ctx, db))
 	_, err := db.Exec(ctx, "UPDATE grail_jobs.recurring_tasks SET next_at='2025-01-01 00:00:00+00'")
 	check(t, err)
-	counted := &scheduleQueries{Database: db}
+	counted := &scheduleQueries{DB: db}
 	var keys []string
 	observed := WithObserver(ctx, func(_ context.Context, e Event) {
 		if e.Kind != EnqueueRecurring {

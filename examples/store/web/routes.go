@@ -9,7 +9,7 @@ import (
 	"grail/web"
 )
 
-func Routes(db record.Database) http.Handler {
+func Routes(db record.DB) http.Handler {
 	key := make([]byte, 32)
 	rand.Read(key)
 	handler, err := RoutesWithKeys(db, key)
@@ -20,7 +20,7 @@ func Routes(db record.Database) http.Handler {
 }
 
 // RoutesWithKeys shares flash messages across server replicas.
-func RoutesWithKeys(db record.Database, keys ...[]byte) (http.Handler, error) {
+func RoutesWithKeys(db record.DB, keys ...[]byte) (http.Handler, error) {
 	notices, err := web.NewFlashStore[notice]("store_flash", time.Minute, keys...)
 	if err != nil {
 		return nil, err

@@ -52,7 +52,7 @@ func (u User) RecentSearches() record.Relation[Search] {
 
 // Serialize history updates and clears per user, including the first search
 // when there are no history rows to lock.
-func (u User) changeHistory(ctx context.Context, db record.Database, change func(pgx.Tx, record.Relation[Search]) error) error {
+func (u User) changeHistory(ctx context.Context, db record.DB, change func(pgx.Tx, record.Relation[Search]) error) error {
 	return record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
 		if _, err := record.Pick(ctx, tx, Users.ID.SelectFrom(Users.Where(Users.ID.Eq(u.ID)).ForNoKeyUpdate())); err != nil {
 			return err
@@ -61,7 +61,7 @@ func (u User) changeHistory(ctx context.Context, db record.Database, change func
 	})
 }
 
-func (u User) RecordSearch(ctx context.Context, db record.Database, raw string) (string, error) {
+func (u User) RecordSearch(ctx context.Context, db record.DB, raw string) (string, error) {
 	term, err := SearchTerm(raw)
 	if err != nil || term == "" {
 		return "", ErrSearch
@@ -81,7 +81,7 @@ func (u User) RecordSearch(ctx context.Context, db record.Database, raw string) 
 	return term, err
 }
 
-func (u User) ClearSearches(ctx context.Context, db record.Database) error {
+func (u User) ClearSearches(ctx context.Context, db record.DB) error {
 	return u.changeHistory(ctx, db, func(tx pgx.Tx, history record.Relation[Search]) error {
 		_, err := history.DeleteAll(ctx, tx)
 		return err

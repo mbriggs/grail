@@ -35,7 +35,7 @@ func Test<%.Controller%>(t *testing.T){
  db.SetMaxOpenConns(1)
  if _,err:=db.ExecContext(ctx,"PRAGMA foreign_keys=ON");err!=nil{t.Fatal(err)}
  <%else%>
- var db record.Database
+ var db record.DB
  if dsn:=os.Getenv("GRAIL_APP_TEST_URL");dsn!=""{
  conn,err:=pgx.Connect(ctx,dsn)
  if err!=nil{t.Fatal(err)}

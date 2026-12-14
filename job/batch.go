@@ -108,7 +108,7 @@ type BatchOptions struct {
 
 // StartBatch runs add inside a transaction or savepoint. Pass id via Options.Batch
 // on each participating enqueue. An empty batch attempts completion immediately.
-func StartBatch(ctx context.Context, db record.Database, opts BatchOptions, add func(pgx.Tx, BatchID) error) (BatchID, error) {
+func StartBatch(ctx context.Context, db record.DB, opts BatchOptions, add func(pgx.Tx, BatchID) error) (BatchID, error) {
 	metadata, err := json.Marshal(opts.Metadata)
 	if err != nil {
 		return 0, err

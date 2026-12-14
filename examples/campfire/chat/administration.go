@@ -70,7 +70,7 @@ func (s SharedRoom) Validate() model.Errors[Room] {
 
 // Save creates a shared room when id is zero. Signup holds FOR SHARE on
 // the same account, so signup and opening a room cannot miss each other.
-func (s SharedRoom) Save(ctx context.Context, db record.Database, actor User, id int64) (Room, error) {
+func (s SharedRoom) Save(ctx context.Context, db record.DB, actor User, id int64) (Room, error) {
 	return record.Transaction(ctx, db, func(tx pgx.Tx) (Room, error) {
 		account, err := Accounts.ForUpdate().Sole(ctx, tx)
 		if err != nil {
@@ -141,7 +141,7 @@ SELECT $2::bigint[] <@ ARRAY(SELECT id FROM selected)`, id, ids, involvement).Sc
 
 const roomCleanup job.Queue[int64] = "campfire.destroy_room"
 
-func RemoveRoom(ctx context.Context, db record.Database, actor User, id int64, direct bool) error {
+func RemoveRoom(ctx context.Context, db record.DB, actor User, id int64, direct bool) error {
 	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		if !direct {
 			if _, err := Accounts.ForUpdate().Sole(ctx, tx); err != nil {
@@ -168,7 +168,7 @@ func RemoveRoom(ctx context.Context, db record.Database, actor User, id int64, d
 	})
 }
 
-func DestroyOneRoom(ctx context.Context, db record.Database) (bool, error) {
+func DestroyOneRoom(ctx context.Context, db record.DB) (bool, error) {
 	return roomCleanup.WorkOneTx(ctx, db, destroyRoom)
 }
 

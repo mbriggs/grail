@@ -14,7 +14,7 @@ import (
 )
 
 type Products struct {
-	DB      record.Database
+	DB      record.DB
 	notices *web.FlashStore[notice]
 	web.Paths
 }
