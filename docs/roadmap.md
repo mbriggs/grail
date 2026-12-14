@@ -59,9 +59,9 @@ verification optimization. Preserve a short local feedback loop.
 Prioritize crashes, silent writes and data loss. Start with a failing
 public operation on the affected engine or client.
 
-- [ ] **Generated record integrity.** Resolve D14 first. Exercise NULL,
-  empty and populated multiranges through generated reads and writes in
-  text and binary formats. Check dirty accessors with mismatched nullability,
+- [x] **Nullable PostgreSQL multiranges.** [Generated record tests](../recordgen/testdata/association_test.go)
+  distinguish NULL, empty and populated values in text and binary formats.
+- [ ] **Generated record integrity.** Check dirty accessors with mismatched nullability,
   typed NULL defaults, numeric array casts and SQLite temporal keys.
   Require correct round trips or explicit rejection, including negative
   compiler tests where the types can enforce the rule.

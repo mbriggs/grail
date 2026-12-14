@@ -170,7 +170,7 @@ func (g *generator) record(t schema.Table, overloads map[string]int) error {
 		if err != nil {
 			return fmt.Errorf("%s: %w", t.Name, err)
 		}
-		if c.Nullable {
+		if g.pointerField(c) {
 			field = "*" + field
 		}
 		fmt.Fprintf(&g.body, "%s %s \x60db:%q\x60\n", name, field, c.Name)

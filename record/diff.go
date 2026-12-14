@@ -64,14 +64,15 @@ func (d Diff[T]) lookup(column arel.Target[T]) any {
 	return nil
 }
 
-// ChangeFor retrieves a non-nullable column's before and after values.
+// ChangeFor retrieves a value field's before and after values, including
+// nullable PostgreSQL multiranges.
 // An unchanged column returns the zero Change.
 func ChangeFor[T, V any](d Diff[T], field Writable[T, V]) Change[V] {
 	change, _ := d.lookup(field).(Change[V])
 	return change
 }
 
-// NullableChangeFor distinguishes SQL NULL from the column's zero value.
+// NullableChangeFor retrieves a pointer field's before and after values.
 func NullableChangeFor[T, V any](d Diff[T], field Nullable[T, V]) Change[*V] {
 	change, _ := d.lookup(field).(Change[*V])
 	return change

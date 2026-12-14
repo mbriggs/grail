@@ -34,9 +34,9 @@ func (table ops%[1]s) Save(ctx context.Context, db %[2]s.DB, row %[1]s) (%[1]s,e
 			fmt.Fprintln(&g.body, "if insert {")
 		}
 		method, required := "AppendChange", ",false"
-		if c.Nullable {
+		if g.pointerField(c) {
 			method, required = "AppendNullableChange", ""
-		} else if !hasValueDefault(c) && c.Identity == "" && c.Sequence == "" && !slices.Contains(policy.stamps, name) {
+		} else if !c.Nullable && !hasValueDefault(c) && c.Identity == "" && c.Sequence == "" && !slices.Contains(policy.stamps, name) {
 			required = ",insert"
 		}
 		fmt.Fprintf(&g.body, "record.%s(&fields,%s,before.%s,row.%s%s)\n", method, g.comparisonField(RelationName(t.Name), c), GoName(name), GoName(name), required)
@@ -50,7 +50,9 @@ func (table ops%[1]s) Save(ctx context.Context, db %[2]s.DB, row %[1]s) (%[1]s,e
 		value := "before." + GoName(name)
 		if policy.columns[name].Nullable {
 			fmt.Fprintf(&g.body, "if %s==nil{return %s{},errors.New(%q)}\n", value, model, "cannot save "+model+" with a NULL primary key")
-			value = "*" + value
+			if g.pointerField(policy.columns[name]) {
+				value = "*" + value
+			}
 		}
 		args = append(args, value)
 	}

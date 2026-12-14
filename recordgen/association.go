@@ -231,7 +231,9 @@ func (g *generator) keyReader(owner schema.Table, cols []string, element string,
 		field := "row." + GoName(name)
 		if c.Nullable {
 			fmt.Fprintf(&b, "if %s==nil{return nil}\n", field)
-			field = "*" + field
+			if g.pointerField(c) {
+				field = "*" + field
+			}
 		}
 		local := "key" + GoName(name)
 		if snapshot := g.snapshotArgument(c, local); snapshot != "" {

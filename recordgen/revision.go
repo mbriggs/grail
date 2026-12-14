@@ -35,7 +35,7 @@ func (g *generator) snapshot(t schema.Table, model string) {
 		if c.Array {
 			typ = "[]" + typ
 		}
-		if c.Nullable {
+		if g.pointerField(c) {
 			fmt.Fprintf(&g.body, "if %s!=nil { v:=*%s\n%s=&v\n", field, field, field)
 			g.cloneField(&g.body, "v", typ, 0)
 			g.body.WriteString("}\n")

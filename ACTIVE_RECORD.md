@@ -294,8 +294,9 @@ before 11. The [generated draft test](recordgen/testdata/association_test.go)
 compares these values in SQL, then saves an explicit NULL over the default.
 The same decoder handles arrays and multiranges. Computed defaults and
 unsupported bounds, such as dates beyond four digits, stay in PostgreSQL.
-Nullable scalar multiranges have an open pgx scan issue. See
-[D14](DECISIONS.md#d14-how-should-nullable-postgresql-multiranges-scan).
+For [nullable scalar multiranges](DECISIONS.md#d14-nullable-postgresql-multiranges-use-nil-slices),
+use `record.ChangeFor` and `record.Pluck`. A nil slice means SQL NULL
+and an empty non-nil slice means an empty set.
 
 Two NaNs of the same float type are equal, including in `[]float32`
 and `[]float64`. PostgreSQL geometric values and their arrays compare each

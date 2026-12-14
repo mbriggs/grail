@@ -53,6 +53,12 @@ func (postgresBackend) source(t schema.Table) string {
 func (postgresBackend) runtime() string                 { return "record" }
 func (postgresBackend) storeArgs(t schema.Table) string { return ",columns" + singular(t) + "..." }
 
+// A scalar pgx multirange already represents NULL with a nil slice.
+// Scanning through an extra pointer can panic during pgx scan planning.
+func (g *generator) pointerField(c schema.Column) bool {
+	return c.Nullable && (c.Array || !strings.HasPrefix(g.backend.column(c).scalar, "pgtype.Multirange["))
+}
+
 func (g *generator) valueType(c schema.Column) (string, error) {
 	field := g.backend.column(c).scalar
 	if field == "" {
@@ -481,7 +487,7 @@ func (g *generator) diff(t schema.Table, model, relation string) {
 	fmt.Fprintf(&g.body, "func (ops%s) Diff(before,after *%s) record.Diff[%s] {\nvar d record.Diff[%s]\n", model, model, model, model)
 	for _, c := range t.Columns {
 		op := "Compare"
-		if c.Nullable {
+		if g.pointerField(c) {
 			op = "CompareNullable"
 		}
 		field := GoName(c.Name)

@@ -75,7 +75,7 @@ func (g *generator) newRecord(t schema.Table, model string) {
 			typ = "[]" + typ
 		}
 		field := GoName(c.Name)
-		if c.Nullable {
+		if g.pointerField(c) {
 			fmt.Fprintf(&g.body, "var default%s %s = %s\n", field, typ, value)
 			value = "&default" + field
 		}

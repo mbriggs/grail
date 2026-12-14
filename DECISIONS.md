@@ -218,40 +218,28 @@ Use FirstQuery().Build(), BuildCount or BuildExists for PostgreSQL probes
 and their dialect-specific builders for SQLite. All compilation failures
 return an error, empty text and nil arguments. Remove the unchecked helpers.
 
-## Pending
+### D14. Nullable PostgreSQL multiranges use nil slices
 
-### D14. How should nullable PostgreSQL multiranges scan?
-
-With pgx v5.13.0 a nullable `int8multirange` on a generated model can
-panic on Find before decoding any data. To reproduce, remove `NOT NULL`
-from `openings.blocks` in [TestAssociations](recordgen/association_test.go).
-The generated field is a pointer to a slice-like pgx multirange. While
-planning a scan into its address, pgx calls the value method
-`ScanIndexType` on a nil pointer. Even a populated column triggers it.
-
-I recommend using the pgx multirange directly for both nullable and
-required scalar multiranges. The driver already distinguishes a nil
-slice from a non-nil empty slice. Keep the column nullable for filters,
-SQL writes and permitting input. Leave arrays of multiranges alone.
+Generate scalar multiranges as pgtype.Multirange values. A nil slice
+represents SQL NULL. A non-nil empty slice represents an empty set.
+With pgx v5.13.0, scanning into a pointer field can panic in ScanIndexType
+before the driver reads even a populated value. Arrays keep their existing
+representation.
 
 ```go
 row, err := Openings.Find(ctx, db, id)
 if err != nil { return err }
-row.Blocks = nil // SQL NULL
-// To store an empty set instead
-row.Blocks = pgtype.Multirange[pgtype.Range[pgtype.Int8]]{}
+row.Blocks = nil // Clear to SQL NULL. Use an empty slice for an empty set.
 _, err = Openings.Save(ctx, db, row)
 return err
 ```
 
-This changes generated Go fields and breaks callers that dereference
-them. Keeping the pointer convention would require an upstream pgx fix
-or a connection-specific scan workaround for a built-in type. The former
-preserves API consistency if it lands soon. Verify both text and binary
-reads, empty and NULL round trips, defaults, Save and Pluck before
-settling this. A required multirange is safe for applications whose
-schema already rules out NULL.
+Run `grail db:generate` and remove dereferences of nullable scalar
+multirange fields. Use record.ChangeFor and record.Pluck for these values.
+The [generated PostgreSQL tests](recordgen/testdata/association_test.go)
+cover defaults, dirty tracking and round trips in text and binary formats.
 
+## Pending
 
 ### D13. How should rich text retain inline record references?
 

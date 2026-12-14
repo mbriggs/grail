@@ -35,7 +35,7 @@ func TestAssociations(t *testing.T) {
    ALTER hours SET DEFAULT '[2024-02-29 23:00,2024-03-01 02:00)',
    ALTER available SET DEFAULT '{[2024-03-01 03:00+02,2024-03-01 03:30+02),[2024-03-01 03:30+02,2024-03-01 04:00+02),[2024-02-29 23:00Z,2024-03-01 00:00Z)}',
    ADD seats int4range DEFAULT '(0,10]',
-   ADD blocks int8multirange NOT NULL DEFAULT '{(,-9223372036854775807),[9223372036854775806,)}',
+   ADD blocks int8multirange DEFAULT '{(,-9223372036854775807),[9223372036854775806,)}',
    ADD gaps int4multirange NOT NULL DEFAULT '{}',
    ADD windows daterange[] NOT NULL DEFAULT '{"empty","(,)", "[-infinity,infinity]"}',
    ADD fee numrange NOT NULL DEFAULT '(0.001,123456789123456789123456789.0001]',

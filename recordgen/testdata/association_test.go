@@ -10,6 +10,7 @@ import (
 	"math"
 	"math/big"
 	"os"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -868,6 +869,68 @@ func TestRangeDefaults(t *testing.T) {
 	saved, err := q.Save(ctx, tx, row)
 	if err != nil || saved.Seats != nil || saved.Upcoming == nil || saved.Fee.Lower.Int.Int64() != 2 || saved.Windows[1].LowerType != pgtype.Empty {
 		t.Fatal(saved, err)
+	}
+}
+
+type resultFormat struct {
+	pgx.Tx
+	format int16
+}
+
+func (db resultFormat) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	return db.Tx.Query(ctx, sql, append([]any{pgx.QueryResultFormats{db.format}}, args...)...)
+}
+
+func TestNullableMultirange(t *testing.T) {
+	ctx := t.Context()
+	conn, err := pgx.Connect(ctx, os.Getenv("GRAIL_TEST_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	q := Openings
+	row := q.New()
+	row.ID = 4
+	type blocks = pgtype.Multirange[pgtype.Range[pgtype.Int8]]
+	if len(row.Blocks) != 2 {
+		t.Fatal("missing default", row.Blocks)
+	}
+	for i, want := range []blocks{nil, {}, q.New().Blocks, nil} {
+		row.Blocks = want
+		if !record.ChangeFor(q.Diff(row.revision, &row), q.Blocks).Changed() {
+			t.Fatal("missed edit", i)
+		}
+		row, err = q.Save(ctx, tx, row)
+		if err != nil || !reflect.DeepEqual(row.Blocks, want) {
+			t.Fatal("save", i, row.Blocks, err)
+		}
+		scope := q.Where(q.ID.Eq(row.ID))
+		null, err := scope.Where(q.Blocks.IsNull()).Exists(ctx, tx)
+		if err != nil || null != (want == nil) {
+			t.Fatal("NULL", i, null, err)
+		}
+		for _, format := range []int16{pgx.TextFormatCode, pgx.BinaryFormatCode} {
+			db := resultFormat{tx, format}
+			got, err := q.Find(ctx, db, row.ID)
+			if err != nil || !reflect.DeepEqual(got.Blocks, want) {
+				t.Fatal("find", i, format, got.Blocks, err)
+			}
+			values, err := record.Pluck(ctx, db, q.Blocks.SelectFrom(scope))
+			if err != nil || len(values) != 1 || !reflect.DeepEqual(values[0], want) {
+				t.Fatal("pluck", i, format, values, err)
+			}
+			if len(got.Blocks) > 0 {
+				got.Blocks[0].Upper.Int64++
+				if !q.Diff(got.revision, &got).Changed(q.Blocks) {
+					t.Fatal("revision aliases scanned multirange")
+				}
+			}
+		}
 	}
 }
 

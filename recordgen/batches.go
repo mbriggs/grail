@@ -59,7 +59,9 @@ func (g *generator) batchColumn(model string, c schema.Column) {
 	fmt.Fprintf(&g.body, "%q:func(row *%s)any{", c.Name, model)
 	if c.Nullable {
 		fmt.Fprintf(&g.body, "if %s==nil{return nil};", field)
-		field = "*" + field
+		if g.pointerField(c) {
+			field = "*" + field
+		}
 	}
 	if snapshot := g.snapshotKey(c, "v"); snapshot != "" {
 		fmt.Fprintf(&g.body, "v:=%s;%s", field, snapshot)
