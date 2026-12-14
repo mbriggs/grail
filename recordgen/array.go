@@ -22,6 +22,9 @@ func arrayDefault(c schema.Column, typ, sql string) (string, bool) {
 	}
 	literal, ok := strings.CutSuffix(sql, "::"+cast)
 	if !ok {
+		if body, ok := strings.CutPrefix(sql, "ARRAY["); ok && strings.HasSuffix(body, "]") {
+			return arrayConstructor(c, typ, decl, body[:len(body)-1])
+		}
 		return "", false
 	}
 	if literal == "ARRAY[]" || literal == "'{}'" {
@@ -45,4 +48,36 @@ func arrayDefault(c schema.Column, typ, sql string) (string, bool) {
 		values.Elements[i] = value
 	}
 	return "[]" + typ + "{" + strings.Join(values.Elements, ",") + "}", true
+}
+
+// pg_get_expr emits ARRAY constructors with casts on individual elements.
+// Split only outside quoted literals and identifiers. Doubled quotes close
+// and immediately reopen a span. Every element must pass the scalar decoder.
+func arrayConstructor(c schema.Column, typ, decl, body string) (string, bool) {
+	var values []string
+	var quote rune
+	start := 0
+	for i, r := range body + "," {
+		if quote != 0 {
+			if r == quote {
+				quote = 0
+			}
+			continue
+		}
+		switch r {
+		case '\'', '"':
+			quote = r
+		case ',':
+			v, ok := scalarDefault(c, typ, decl, strings.TrimSpace(body[start:i]))
+			if !ok {
+				return "", false
+			}
+			values = append(values, v)
+			start = i + 1
+		}
+	}
+	if quote != 0 {
+		return "", false
+	}
+	return "[]" + typ + "{" + strings.Join(values, ",") + "}", true
 }

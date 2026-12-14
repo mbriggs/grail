@@ -148,9 +148,22 @@ enums, UUIDs, bytea, JSON, JSONB, dates, timestamps and finite decimals. Empty a
 The [generated application](recordgen/testdata/native_upsert_test.go)
 edits slices and decimal coefficients in place, checks the original and
 a fresh draft, and saves an explicit NULL over an empty array default.
-Other element types, nonempty ARRAY expressions, unusual lower bounds,
-multidimensional arrays and NULL elements stay database defaults. A
-generated slice cannot preserve arbitrary bounds or dimensions.
+
+For `DEFAULT ARRAY[4, 4, 2]`, live Rails returned nil until reload.
+Grail applies its scalar literal rules to each constructor element
+so a draft can override that default with SQL NULL. The generated tests
+compare integer, text, boolean and decimal constructors to PostgreSQL.
+If any element needs computation, as in `ARRAY[now()]`, the database
+supplies the whole array. Unsupported casts, unusual lower bounds,
+multidimensional arrays and NULL elements also stay database defaults.
+A generated slice cannot preserve arbitrary bounds or dimensions.
+
+For PostgreSQL `varchar(n)` defaults, including array elements, Grail
+counts characters and drops only spaces beyond the declared width.
+In a live Rails comparison, `varchar(2) DEFAULT 'xy '` retained the space
+until reload. Grail drafts start with `"xy"` to match the stored value.
+If non-space characters exceed the width, PostgreSQL handles the default
+at insert time.
 
 For PostgreSQL enums, `New` recognizes a quoted label cast to the resolved
 type and checks membership in the catalog. In a live comparison with

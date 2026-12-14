@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"grail/schema"
@@ -81,7 +82,10 @@ func literalDefault(c schema.Column, typ string) (string, bool) {
 	if c.Array {
 		return arrayDefault(c, typ, sql)
 	}
-	decl := cmp.Or(c.DomainBase, c.SQLType)
+	return scalarDefault(c, typ, cmp.Or(c.DomainBase, c.SQLType), sql)
+}
+
+func scalarDefault(c schema.Column, typ, decl, sql string) (string, bool) {
 	switch typ {
 	case "float32", "float64":
 		return floatDefault(typ, sql, c.TypeSchema == "pg_catalog")
@@ -102,6 +106,11 @@ func literalDefault(c schema.Column, typ string) (string, bool) {
 			return integerDefault(typ, numberText(sql, "smallint", "integer", "bigint"))
 		case "text", "varchar":
 			sql = strings.TrimSuffix(strings.TrimSuffix(sql, "::character varying"), "::text")
+			value, ok := quotedLiteral(sql)
+			if !ok {
+				return "", false
+			}
+			return postgresLiteral(c, decl, value)
 		case "bool":
 		default:
 			return "", false
@@ -174,7 +183,7 @@ func postgresLiteral(c schema.Column, decl, value string) (string, bool) {
 	}
 	switch c.Type {
 	case "text", "varchar":
-		return strconv.Quote(value), true
+		return postgresText(decl, value)
 	case "int2", "int4", "int8":
 		return integerDefault(scalar(c), value)
 	case "bool":
@@ -201,6 +210,24 @@ func postgresLiteral(c schema.Column, decl, value string) (string, bool) {
 		return jsonDefault(value)
 	}
 	return "", false
+}
+
+// varchar(n) counts characters. PostgreSQL assignment discards only
+// excess ASCII spaces, preserving spaces within the limit.
+func postgresText(decl, value string) (string, bool) {
+	if size, ok := strings.CutPrefix(decl, "character varying("); ok {
+		width, err := strconv.Atoi(strings.TrimSuffix(size, ")"))
+		if err != nil || width < 1 {
+			return "", false
+		}
+		if extra := utf8.RuneCountInString(value) - width; extra > 0 {
+			if len(value)-len(strings.TrimRight(value, " ")) < extra {
+				return "", false
+			}
+			value = value[:len(value)-extra]
+		}
+	}
+	return strconv.Quote(value), true
 }
 
 func jsonDefault(value string) (string, bool) {

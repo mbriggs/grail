@@ -113,6 +113,17 @@ func TestCalendarDefaults(t *testing.T) {
 func TestArrayDefaults(t *testing.T) {
 	for _, tc := range []struct{ column, decl, sql, want string }{
 		{"int4", "integer[]", "'{4,4,2}'::integer[]", "[]int32{4,4,2}"},
+		{"int4", "integer[]", "ARRAY[4, 4, 2]", "[]int32{4,4,2}"},
+		{"json", "json[]", "ARRAY['null'::json]", `[]json.RawMessage{json.RawMessage("null")}`},
+		{"int4", "integer[]", "ARRAY[4, NULL::integer, 2]", ""},
+		{"int4", "integer[]", "ARRAY[1, 2 + 3]", ""},
+		{"int4", "integer[]", "ARRAY[1, 2] || ARRAY[3]", ""},
+		{"int4", "integer[]", "ARRAY[ARRAY[1], ARRAY[2]]", ""},
+		{"int4", "integer[]", "ARRAY[1,]", ""},
+		{"text", "text[]", "ARRAY['a'::text, 'unterminated]", ""},
+		{"text", "text[]", "ARRAY['a'::text, current_user]", ""},
+		{"varchar", "character varying(2)[]", "ARRAY['ßé   '::text,'X '::text]", `[]string{"ßé","X "}`},
+		{"varchar", "character varying(2)[]", "ARRAY['XYZ'::text]", ""},
 		{"bool", "boolean[]", "'{t,f,t}'::boolean[]", "[]bool{true,false,true}"},
 		{"text", "text[]", `'{"NULL","a,b","",it''s}'::text[]`, `[]string{"NULL","a,b","","it's"}`},
 		{"numeric", "numeric(10,2)[]", "'{}'::numeric[]", "[]pgtype.Numeric{}"},
@@ -157,6 +168,11 @@ func FuzzArrayDefault(f *testing.F) {
 		got, ok := literalDefault(c, "string")
 		if !ok || got != "[]string{"+strconv.Quote(value)+"}" {
 			t.Fatalf("%s yielded %q", sql, got)
+		}
+		c.Default = "ARRAY['a'::text, '" + strings.ReplaceAll(value, "'", "''") + "'::text, 'b'::text]"
+		got, ok = literalDefault(c, "string")
+		if !ok || got != `[]string{"a",`+strconv.Quote(value)+`,"b"}` {
+			t.Fatalf("%s yielded %q", c.Default, got)
 		}
 	})
 }

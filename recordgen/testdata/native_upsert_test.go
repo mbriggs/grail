@@ -287,6 +287,17 @@ func testArrayDefaults(t *testing.T, conn *pgx.Conn) {
 	if !slices.Equal(draft.Score, []int32{4, 4, 2}) || draft.Snippets == nil || *draft.Snippets == nil {
 		t.Fatal("expected ordered scores and a non-null empty array")
 	}
+	if diff.Changed(p.Rankings) || diff.Changed(p.Labels) || diff.Changed(p.Choices) || diff.Changed(p.Costs) {
+		t.Fatal("array constructors differ from PostgreSQL", diff.Names())
+	}
+	if diff.Changed(p.ShortLabel) || diff.Changed(p.ShortLabels) || diff.Changed(p.ShortCodes) {
+		t.Fatal("varchar defaults differ from PostgreSQL", diff.Names())
+	}
+	if draft.Schedules != nil || stored.Schedules == nil {
+		t.Fatal("computed array must come from the database")
+	}
+	draft.Rankings = nil
+	(*draft.Labels)[2] = "revised"
 	draft.ID = 8016
 	draft.Score[1] = 0
 	(*draft.Names)[0] = "edited"
@@ -300,6 +311,9 @@ func testArrayDefaults(t *testing.T, conn *pgx.Conn) {
 	saved, err := p.Save(ctx, tx, draft)
 	if err != nil || saved.Snippets != nil || saved.Score[1] != 0 || (*saved.Names)[0] != "edited" {
 		t.Fatal(saved, err)
+	}
+	if saved.Rankings != nil || (*saved.Labels)[2] != "revised" || (*draft.revision.Labels)[2] != "x,y" {
+		t.Fatal("array constructor edits")
 	}
 }
 
