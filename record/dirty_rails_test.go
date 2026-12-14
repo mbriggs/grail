@@ -4,19 +4,22 @@ import (
 	"bytes"
 	"encoding/json"
 	"math"
+	"math/big"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"grail/arel"
 	"grail/record"
 )
 
 func TestRailsDirtyNumbersAndArrays(t *testing.T) {
-	const setup = `CREATE TEMPORARY TABLE readings (id bigint PRIMARY KEY, single real, value double precision, samples double precision[], taken_at timestamptz[], day date);
-INSERT INTO readings VALUES(1,'NaN','NaN','{NaN,2}','{2020-01-02 03:00:00+00}', '2024-02-29')`
+	const setup = `CREATE TEMPORARY TABLE readings (id bigint PRIMARY KEY, single real, value double precision, samples double precision[], taken_at timestamptz[], day date, price numeric(12,3), amounts numeric[]);
+INSERT INTO readings VALUES(1,'NaN','NaN','{NaN,2}','{2020-01-02 03:00:00+00}', '2024-02-29',1.250,'{1.250}')`
 	db, want := railsComparison(t, `
 ActiveRecord::Base.connection.execute("`+setup+`")
 class Reading < ActiveRecord::Base; end
@@ -25,7 +28,11 @@ r.single = r.value = Float::NAN
 r.samples = [Float::NAN, 2]
 r.taken_at = [Time.new(2020, 1, 2, 4, 0, 0, "+01:00")]
 r.day = Time.new(2024, 2, 29, 23, 30, 0, "-05:00")
+r.price = BigDecimal("1.25")
+r.amounts = [BigDecimal("1.2500")]
 same = r.changed
+r.price = BigDecimal("1.26")
+r.amounts = [BigDecimal("1.2501")]
 r.single = Float::INFINITY
 r.value = 0.0
 r.samples = [Float::NAN, 1]
@@ -44,6 +51,8 @@ puts JSON.generate([same, r.changed])
 		Samples []float64
 		TakenAt []time.Time `db:"taken_at"`
 		Day     time.Time
+		Price   pgtype.Numeric
+		Amounts []pgtype.Numeric
 	}
 	old, err := record.From[reading]("", "readings").Sole(ctx, db)
 	if err != nil {
@@ -56,13 +65,19 @@ puts JSON.generate([same, r.changed])
 		record.Compare(&d, arel.Column[reading, []float64]("samples"), old.Samples, r.Samples)
 		record.Compare(&d, arel.Column[reading, []time.Time]("taken_at"), old.TakenAt, r.TakenAt)
 		record.Compare(&d, record.DateField(arel.Column[reading, time.Time]("day")), old.Day, r.Day)
+		record.Compare(&d, arel.Column[reading, pgtype.Numeric]("price"), old.Price, r.Price)
+		record.Compare(&d, arel.Column[reading, []pgtype.Numeric]("amounts"), old.Amounts, r.Amounts)
 		return d.Names()
 	}
 	r := reading{ID: 1, Single: float32(math.NaN()), Value: math.NaN(), Samples: []float64{math.NaN(), 2},
 		TakenAt: []time.Time{time.Date(2020, 1, 2, 4, 0, 0, 0, time.FixedZone("east", 3600))}}
 	west := time.FixedZone("west", -5*3600)
 	r.Day = time.Date(2024, 2, 29, 23, 30, 0, 0, west)
+	r.Price = pgtype.Numeric{Int: big.NewInt(125), Exp: -2, Valid: true}
+	r.Amounts = []pgtype.Numeric{{Int: big.NewInt(12500), Exp: -4, Valid: true}}
 	same := names(r)
+	r.Price.Int.SetInt64(126)
+	r.Amounts[0].Int.SetInt64(12501)
 	r.Day = old.Day.In(west)
 	r.Single, r.Value, r.Samples[1] = float32(math.Inf(1)), 0, 1
 	r.TakenAt[0] = r.TakenAt[0].Add(time.Second)

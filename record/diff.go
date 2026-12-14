@@ -188,6 +188,8 @@ func sameValue[V any](field any, a, b V) bool {
 
 func sameNative(a, b any) bool {
 	switch a.(type) {
+	case pgtype.Numeric, []pgtype.Numeric:
+		return sameColumn(a, b, sameDecimal)
 	case pgtype.Point, []pgtype.Point:
 		return sameColumn(a, b, func(x, y pgtype.Point) bool {
 			return x.Valid == y.Valid && sameVector(x.P, y.P)

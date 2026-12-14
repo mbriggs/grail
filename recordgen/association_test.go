@@ -29,7 +29,7 @@ func TestAssociations(t *testing.T) {
    updated_at timestamptz, lock_version bigint NOT NULL DEFAULT 0,
    PRIMARY KEY(day, starts, booked, slots));
  INSERT INTO appointments VALUES('2024-02-29', '2024-02-29 23:00', '2024-02-29 23:00Z', ARRAY[timestamp '2024-02-29 23:00']);
- CREATE TABLE rates(amount numeric(12,3) PRIMARY KEY, updated_at timestamptz, lock_version bigint NOT NULL DEFAULT 0);
+ CREATE TABLE rates(amount numeric(12,3) PRIMARY KEY, spread numeric(12,3) NOT NULL DEFAULT 1.25, offers numeric[] NOT NULL DEFAULT ARRAY[1.250], updated_at timestamptz, lock_version bigint NOT NULL DEFAULT 0);
  INSERT INTO rates VALUES (1.25),(1.26);
  CREATE TABLE prices(amount numeric PRIMARY KEY, updated_at timestamptz);
  INSERT INTO prices VALUES(1.25), (2.25);

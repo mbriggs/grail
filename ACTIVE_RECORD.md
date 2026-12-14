@@ -256,6 +256,13 @@ assign `at.UTC()` before saving. Comparisons use the supplied precision before
 database rounding. The [generated PostgreSQL test](recordgen/testdata/native_upsert_test.go)
 checks saved timestamps against direct writes.
 
+PostgreSQL numeric values and array elements compare by exact decimal
+value. As in Rails, assigning `1.25` to a loaded `1.250` leaves the record
+clean. A scale-only save leaves timestamps and the lock version alone.
+Use explicit `Update` assignments to write a different display scale on
+an unconstrained numeric column. Grail compares values before PostgreSQL
+rounds them to a column's declared scale.
+
 Two NaNs of the same float type are equal, including in `[]float32`
 and `[]float64`. PostgreSQL geometric values and their arrays compare each
 coordinate and coefficient by the same NaN rule. Order matters. A nil slice and an empty slice differ.

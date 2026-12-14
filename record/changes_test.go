@@ -2,6 +2,7 @@ package record_test
 
 import (
 	"math"
+	"math/big"
 	"slices"
 	"testing"
 	"time"
@@ -33,6 +34,7 @@ func TestDiffValueClasses(t *testing.T) {
 		{[]time.Time{there.Add(time.Nanosecond)}},
 	}
 	classes = append(classes, geometryClasses(nan, other)...)
+	classes = append(classes, decimalClasses()...)
 	field := arel.Column[item, any]("mixed")
 	for i, left := range classes {
 		for j, right := range classes {
@@ -154,5 +156,19 @@ func TestWallTimeChanges(t *testing.T) {
 				t.Fatalf("%v to %v: %v, %d assignments, want changed=%v", base, at, delta.Names(), len(fields), want)
 			}
 		}
+	}
+}
+
+func decimalClasses() [][]any {
+	number := func(n int64, exp int32) pgtype.Numeric {
+		return pgtype.Numeric{Int: big.NewInt(n), Exp: exp, Valid: true}
+	}
+	a, b := number(125, -2), number(1250, -3)
+	return [][]any{
+		{pgtype.Numeric{}}, {number(0, -3), pgtype.Numeric{Valid: true}},
+		{a, b, number(125, -2)}, {number(-125, -2)}, {number(125, 2), number(12500, 0)},
+		{number(9007199254740992, 0)}, {number(9007199254740993, 0)},
+		{pgtype.Numeric{NaN: true, Valid: true}}, {pgtype.Numeric{InfinityModifier: pgtype.Infinity, Valid: true}}, {pgtype.Numeric{InfinityModifier: pgtype.NegativeInfinity, Valid: true}},
+		{[]pgtype.Numeric(nil)}, {[]pgtype.Numeric{}}, {[]pgtype.Numeric{a}, []pgtype.Numeric{b}}, {[]pgtype.Numeric{a, {}}}, {[]pgtype.Numeric{{}, b}},
 	}
 }

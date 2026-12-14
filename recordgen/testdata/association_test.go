@@ -614,3 +614,43 @@ func TestNumericTouch(t *testing.T) {
 		t.Fatal(got, err)
 	}
 }
+
+func TestDecimalSave(t *testing.T) {
+	ctx := t.Context()
+	conn, err := pgx.Connect(ctx, os.Getenv("GRAIL_TEST_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	r := Rates
+	key := pgtype.Numeric{Int: big.NewInt(126), Exp: -2, Valid: true}
+	row, err := r.Find(ctx, conn, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row.Spread = pgtype.Numeric{Int: big.NewInt(125), Exp: -2, Valid: true}
+	row.Offers[0] = pgtype.Numeric{Int: big.NewInt(12500), Exp: -4, Valid: true}
+	if d := r.Diff(row.revision, &row); d.Any() {
+		t.Errorf("scale-only edits: %v", d.Names())
+	}
+	saved, err := r.Save(ctx, conn, row)
+	if err != nil || saved.LockVersion != 0 || saved.UpdatedAt != nil || saved.Offers[0].Exp != -3 {
+		t.Fatal("scale-only save wrote row", saved, err)
+	}
+	// Explicit assignment still allows changing display scale alone.
+	saved, err = r.Update(ctx, conn, key, 0, r.Offers.Set(row.Offers))
+	if err != nil || saved.LockVersion != 1 || saved.Offers[0].Exp != -4 {
+		t.Fatal(saved, err)
+	}
+	row = saved
+	row.Spread.Int.SetInt64(1260)
+	row.Offers[0].Int.SetInt64(12501)
+	d := r.Diff(row.revision, &row)
+	if !d.Changed(r.Spread) || !d.Changed(r.Offers) {
+		t.Fatal(d.Names())
+	}
+	saved, err = r.Save(ctx, conn, row)
+	if err != nil || saved.LockVersion != 2 || saved.Spread.Int.Int64() != 1260 || saved.Offers[0].Int.Int64() != 12501 {
+		t.Fatal(saved, err)
+	}
+}
