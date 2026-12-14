@@ -52,6 +52,19 @@ func TestStockCalculations(t *testing.T) {
 	if low == nil || *low != 2 {
 		t.Fatal(low)
 	}
+	levels := q.GroupBy(p.InventoryCount)
+	for _, scope := range []record.Relation[inv.Product]{levels, levels.Distinct()} {
+		n, err := scope.Count(ctx, db)
+		check(t, err)
+		if n != 2 {
+			t.Fatal("stock levels", n)
+		}
+		one, err := scope.Having(arel.Count[inv.Product]().Gt(1)).One(ctx, db)
+		check(t, err)
+		if !one {
+			t.Fatal("expected one repeated stock level")
+		}
+	}
 	// The first page contains one aggregate over all three products.
 	qualified := q.Having(arel.Count[inv.Product]().Eq(3)).Distinct()
 	for offset, want := range []int64{2, 0} {

@@ -115,7 +115,7 @@ joined = Reading.joins("JOIN readings peers ON readings.station = peers.station"
 scopes.concat([joined, joined.limit(1), joined.offset(2), joined.limit(3).offset(1), joined.offset(3)])
 groups = Reading.group(:station)
 puts JSON.generate([scopes.map { |s| [s.empty?,s.any?,s.one?,s.many?] },
-                    [groups,groups.limit(1),groups.offset(2),groups.offset(3)].map { |s| [s.one?,s.many?] }])
+                    [groups,groups.limit(1),groups.offset(2),groups.offset(3),groups.having("COUNT(*) > 1")].map { |s| [s.empty?,s.any?,s.one?,s.many?] }])
 `)
 	if _, err := db.Exec(ctx, setup); err != nil {
 		t.Fatal(err)
@@ -136,13 +136,9 @@ puts JSON.generate([scopes.map { |s| [s.empty?,s.any?,s.one?,s.many?] },
 	for _, s := range []record.Relation[reading]{q, q.Limit(0), q.Limit(1), q.Limit(8), q.Offset(3), q.Offset(4), q.Offset(2).Limit(1), q.Where(station.Eq("A")), q.Where(station.IsNull()), joined, joined.Limit(1), joined.Offset(2), joined.Limit(3).Offset(1), joined.Offset(3)} {
 		rows = append(rows, []bool{check(s.Empty(ctx, db)), check(s.Exists(ctx, db)), check(s.One(ctx, db)), check(s.Many(ctx, db))})
 	}
-	g := base.Query().Project(station).GroupBy(station)
-	for _, s := range []arel.Select[reading]{g, g.Limit(1), g.Offset(2), g.Offset(3)} {
-		n, err := record.Pick(ctx, db, arel.LimitedCount(s, 2))
-		if err != nil {
-			t.Fatal(err)
-		}
-		groups = append(groups, []bool{n == 1, n > 1})
+	g := base.GroupBy(station)
+	for _, s := range []record.Relation[reading]{g, g.Limit(1), g.Offset(2), g.Offset(3), g.Having(arel.Count[reading]().Gt(1))} {
+		groups = append(groups, []bool{check(s.Empty(ctx, db)), check(s.Exists(ctx, db)), check(s.One(ctx, db)), check(s.Many(ctx, db))})
 	}
 	got, err := json.Marshal([][][]bool{rows, groups})
 	if err != nil || !bytes.Equal(bytes.TrimSpace(want), got) {

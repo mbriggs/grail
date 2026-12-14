@@ -35,7 +35,7 @@ func From[T any](schema, table string, names []string, dest func(*T) []any) Rela
 	for i, name := range names {
 		columns[i] = arel.ColumnTerm[T](name)
 	}
-	return Relation[T]{query: arel.From[T](schema, table).Project(columns...), columns: columns, dest: dest}
+	return Relation[T]{query: arel.From[T](schema, table).ProjectRecord(columns), columns: columns, dest: dest}
 }
 
 // WithSnapshot installs the generated revision capture for full rows.

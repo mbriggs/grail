@@ -135,6 +135,22 @@ func TestInventoryCardinality(t *testing.T) {
 			}
 		}
 	}
+	byCategory := p.GroupBy(p.CategoryID)
+	if n, err := byCategory.Count(ctx, db); err != nil || n != 2 {
+		t.Fatal("including NULL category", n, err)
+	}
+	if one, err := byCategory.Having(arel.Count[inv.Product]().Gt(1)).One(ctx, db); err != nil || !one {
+		t.Fatal("repeated category", one, err)
+	}
+	// Three groups of one product, but only one distinct group size.
+	byName := p.GroupBy(p.Name).Distinct()
+	sizes := byName.Query().Project(arel.Count[inv.Product]())
+	if n, err := orm.Pick(ctx, db, arel.LimitedCount(sizes, 4)); err != nil || n != 1 {
+		t.Fatal("distinct group sizes", n, err)
+	}
+	if n, err := byName.Count(ctx, db); err != nil || n != 3 {
+		t.Fatal("distinct names", n, err)
+	}
 	distinct := p.Query().Project(p.CategoryID).Distinct().Offset(1)
 	if n, err := orm.Pick(ctx, db, arel.LimitedCount(distinct, 2)); err != nil || n != 1 {
 		t.Fatal(n, err)

@@ -13,7 +13,7 @@ type selectCore struct {
 	derived              func(*compiler)
 	projects, distinctOn []node
 	group                []groupTerm
-	distinct             bool
+	distinct, fullRecord bool
 	having               []predCore
 	ctes                 []CTE
 	recursive            bool
@@ -130,6 +130,12 @@ func (q selectCore) appendCount(c *compiler) {
 func (q selectCore) appendCardinalityRows(c *compiler) {
 	if q.lock == "" && len(q.distinctOn) == 0 {
 		q.order = nil
+		if len(q.group) > 0 && (q.fullRecord || len(q.projects) == 0) {
+			// A model's columns need not depend on the group key. Count
+			// each group, including groups of equal size, exactly once.
+			q.projects = []node{countStarNode}
+			q.distinct = false
+		}
 	}
 	q.appendSQL(c)
 }
@@ -256,7 +262,20 @@ func orders(c *compiler, s string, items []orderCore) {
 }
 
 // Project replaces the select list. With no arguments it restores the default.
-func (q Select[T]) Project(items ...Term[T]) Select[T] { q.core.projects = nodes(items); return q }
+func (q Select[T]) Project(items ...Term[T]) Select[T] {
+	q.core.projects = nodes(items)
+	q.core.fullRecord = false
+	return q
+}
+
+// ProjectRecord pins the full record columns for generated readers. Group
+// counts can omit those columns while preserving explicit Project reports.
+func (q Select[T]) ProjectRecord(columns []Term[T]) Select[T] {
+	q = q.Project(columns...)
+	q.core.fullRecord = !slices.ContainsFunc(q.core.projects, func(n node) bool { return n == nil })
+	return q
+}
+
 func (q Select[T]) Distinct() Select[T]                { q.core.distinct = true; q.core.distinctOn = nil; return q }
 func (q Select[T]) DistinctOn(items ...Term[T]) Select[T] {
 	q.core.distinct = false

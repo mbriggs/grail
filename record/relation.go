@@ -261,6 +261,6 @@ func Columns[T any](names ...string) []arel.Term[T] {
 
 // ProjectRecord binds a generated relation or set-returning function to its model.
 func ProjectRecord[T any](q Relation[T], columns []arel.Term[T]) Relation[T] {
-	q.query = q.query.Project(columns...)
+	q.query = q.query.ProjectRecord(columns)
 	return q
 }

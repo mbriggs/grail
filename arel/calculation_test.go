@@ -85,3 +85,18 @@ func TestCardinalityOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestGroupCountProjection(t *testing.T) {
+	q := arel.From[item]("", "items").GroupBy(group)
+	for _, d := range []arel.Dialect{arel.PostgreSQL, arel.SQLite} {
+		for _, invalid := range []arel.Select[item]{
+			q.ProjectRecord([]arel.Term[item]{id, nil}),
+			q.ProjectRecord([]arel.Term[item]{id}).Project(nil),
+			q.ProjectRecord([]arel.Term[item]{id}).GroupBy(nil),
+		} {
+			if sql, _, err := invalid.BuildCountFor(d); err == nil || sql != "" {
+				t.Fatal("lost invalid operand", sql, err)
+			}
+		}
+	}
+}
