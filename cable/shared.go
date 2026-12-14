@@ -170,8 +170,7 @@ func (l *Listener) watch(p *poll, signals <-chan struct{}) {
 }
 
 func (l *Listener) run() {
-	ticker := time.NewTicker(l.stream.PollInterval)
-	defer ticker.Stop()
+	var fallback <-chan time.Time
 	for {
 		l.mu.Lock()
 		if len(l.waiting) == 0 {
@@ -192,9 +191,15 @@ func (l *Listener) run() {
 			l.query(due[:n])
 			due = due[n:]
 		}
+		// Rest after a full sweep, even when queries outlast the interval.
+		// Targeted wakeups must not postpone polling the other topics.
+		if fallback == nil {
+			fallback = time.After(l.stream.PollInterval)
+		}
 		select {
 		case <-l.wake:
-		case <-ticker.C:
+		case <-fallback:
+			fallback = nil
 			l.mu.Lock()
 			for _, p := range l.waiting {
 				l.ready[p] = struct{}{}

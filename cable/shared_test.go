@@ -270,3 +270,82 @@ func TestSharedIdleQueries(t *testing.T) {
 		}
 	})
 }
+
+func TestSharedSlowSweep(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const interval = 100 * time.Millisecond
+		var starts []time.Duration
+		start := time.Now()
+		db := &pollReader{read: func(_ context.Context, n int) ([]Message, error) {
+			starts = append(starts, time.Since(start))
+			if n == 4 {
+				return []Message{{Position: 1}}, nil
+			}
+			time.Sleep(3 * interval)
+			return nil, nil
+		}}
+		l := (Stream{Source: db, PollInterval: interval}).Shared()
+		sub, err := l.Resume("quiet", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer sub.Close()
+		if _, err := sub.Next(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		for i, at := range starts {
+			if want := time.Duration(i) * 4 * interval; at != want {
+				t.Fatalf("poll %d started at %v, want %v", i, at, want)
+			}
+		}
+	})
+}
+
+type pollTrace struct {
+	Reader
+	topics chan string
+}
+
+func (p pollTrace) Read(_ context.Context, topic string, _ int64, _ int) ([]Message, error) {
+	p.topics <- topic
+	return nil, nil
+}
+
+func TestSharedWakeKeepsFallbackDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var hub Hub
+		db := pollTrace{topics: make(chan string, 10)}
+		l := (Stream{Source: db, Hub: &hub, PollInterval: time.Second}).Shared()
+		for _, topic := range []string{"busy", "quiet"} {
+			sub, err := l.Resume(topic, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer sub.Close()
+			go func() {
+				if _, err := sub.Next(t.Context()); !errors.Is(err, io.EOF) {
+					t.Error(err)
+				}
+			}()
+		}
+		checkReads := func(busy, quiet int) {
+			t.Helper()
+			synctest.Wait()
+			got := map[string]int{}
+			for len(db.topics) > 0 {
+				got[<-db.topics]++
+			}
+			if got["busy"] != busy || got["quiet"] != quiet {
+				t.Fatalf("reads %v, want busy=%d quiet=%d", got, busy, quiet)
+			}
+		}
+		checkReads(1, 1)
+		for range 3 {
+			time.Sleep(250 * time.Millisecond)
+			hub.signal("busy")
+			checkReads(1, 0)
+		}
+		time.Sleep(250 * time.Millisecond)
+		checkReads(1, 1)
+	})
+}
