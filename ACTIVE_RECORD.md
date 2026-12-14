@@ -447,8 +447,9 @@ The fresh export preserves IDs and lock versions and reads back through
 the typed store and Grail keys.
 
 This costs a full in-memory export and one update per row under the lock.
-Old clients must stay offline after commit. Rolling deployments, large
-backfills and deterministic lookup remain open. See [D27](DECISIONS.md#d27-how-should-an-application-port-encrypted-columns).
+Old clients must stay offline after commit. [D27](DECISIONS.md#d27-keep-encrypted-column-migrations-application-owned)
+leaves migration strategy to the application. The trial covers neither
+large backfills nor deterministic lookup.
 
 ## Deferred touches
 

@@ -238,7 +238,8 @@ scenarios. A working library integration can satisfy one.
   custom attribute type](../ACTIVE_RECORD.md#private-values-and-custom-types)
   with Active Record on both Go adapters. Check [independent database
   commits](../record/multidb_test.go) against Rails. [Offline cutover](../record/encrypted_cutover_test.go)
-  checks stale exports. Rolling migration is open under [D27](../DECISIONS.md#d27-how-should-an-application-port-encrypted-columns).
+  checks stale exports. [D27](../DECISIONS.md#d27-keep-encrypted-column-migrations-application-owned)
+  leaves shared ciphertext optional and excludes a dedicated Rails codec.
   Track [remaining gaps](../COVERAGE.md#work-remaining).
 
 Use [Campfire](../examples/campfire/PORT.md) when a feature exposes a

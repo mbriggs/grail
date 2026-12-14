@@ -447,6 +447,32 @@ obscured method discovery or required forwarding code.
 [Moving methods to functions](docs/record.md#moving-methods-in-real-queries)
 required more application changes.
 
+### D27. Keep encrypted column migrations application-owned
+
+The [private URL trial](ACTIVE_RECORD.md#private-values-and-custom-types)
+matches a Rails model's edit behavior using existing APIs. The application
+owns the key ring, the meaning of a blank value and the plaintext comparison.
+
+```go
+fields, err := link.editTarget(keys, input)
+if err != nil {
+    return err
+}
+_, err = links.Update(ctx, tx, []any{link.ID, link.LockVersion}, fields...)
+return err
+```
+
+Keep encryption explicit in the domain operation. Shared ciphertext during
+a rolling Rails migration is optional. Accept compatibility where it comes
+cheaply through existing primitives. Skip a dedicated Active Record codec
+and any storage contract driven solely by simultaneous Rails and Go writers.
+A decryption failure must never trigger a plaintext fallback.
+
+The [offline trial](record/encrypted_cutover_test.go) used Rails to decrypt
+a small table and Grail to rewrite it in one PostgreSQL transaction. It
+caught stale exports even when a raw update preserved the version. It
+requires downtime and a trusted plaintext pipe.
+
 ## Pending
 
 ### D13. Does Grail need a public rich-text attachment resolver?
@@ -553,32 +579,6 @@ remaining repository caller is a proxy test. Keep FlashStore for encrypted
 messages. If another app needs editable codes, compare sharing a named
 cookie helper with keeping the short policy in the app. Neither approach
 guarantees exactly-once delivery between tabs viewing the same screen.
-
-### D27. How should an application port encrypted columns?
-
-The [private URL trial](ACTIVE_RECORD.md#private-values-and-custom-types)
-matches a Rails model's edit behavior using existing APIs. The application
-owns the key ring, the meaning of a blank value and the plaintext comparison.
-
-```go
-fields, err := link.editTarget(keys, input)
-if err != nil {
-    return err
-}
-_, err = links.Update(ctx, tx, []any{link.ID, link.LockVersion}, fields...)
-return err
-```
-
-I recommend keeping the operation explicit. The [offline import](record/encrypted_cutover_test.go)
-uses Rails to decrypt existing rows and Grail to rewrite them in one
-PostgreSQL transaction. It catches stale exports even when a raw update
-preserves the version. It requires downtime and a trusted plaintext pipe.
-A native Active Record codec would allow a rolling migration with both
-applications sharing the column. That commits Grail to supporting Rails
-message formats, compression, key providers and key rotation. Determine
-whether simultaneous writers and deterministic lookups are required
-before choosing a storage contract. Never treat a decryption failure as
-a plaintext fallback.
 
 ### D28. Should applications share the HTML response preference helper?
 
