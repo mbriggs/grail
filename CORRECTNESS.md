@@ -92,7 +92,11 @@ Stockroom, `recordgen` and `richtext` (88 required tests across both modules),
 then runs `go vet`, both repository-wide race suites and the CRAP gate. Every
 mode checks passing counts and leaf subtest counts through [testlog](tools/testlog/main.go),
 attaching each package's `shuffle=SEED` directly to its summary and failure lines.
-A skip, a missing test or a smaller history set fails the run. When changing a
+A required skip, a missing required test or a smaller history set fails the run.
+[Stream regressions](tools/testlog/main_test.go) require a terminal result
+for every started package and test. A package failure prints diagnostics
+from unfinished tests. A stream alone cannot identify packages that never
+started. When changing a
 model, review its bounds and the expected counts in [bin/verify](bin/verify) together.
 
 With `initdb` and `pg_ctl` on PATH, the command starts a private PostgreSQL

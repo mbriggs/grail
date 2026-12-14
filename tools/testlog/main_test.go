@@ -153,3 +153,29 @@ func TestShuffleAttributionAndFailures(t *testing.T) {
 		t.Fatalf("expected build failure: err=%v log=%s", err, log.String())
 	}
 }
+
+func TestIncompleteStreams(t *testing.T) {
+	const prefix = `{"Action":"start","Package":"a"}
+{"Action":"start","Package":"b"}
+{"Action":"pass","Package":"a"}
+`
+	const running = `{"Action":"run","Package":"b","Test":"TestRead"}
+{"Action":"output","Package":"b","Test":"TestRead","Output":"panic: read failed\n"}
+`
+	for _, tc := range []struct{ name, tail, want string }{
+		{"package truncated", "", "b"},
+		{"test truncated", running, "b.TestRead"},
+		{"package panic", running + `{"Action":"fail","Package":"b"}`, "panic: read failed"},
+		{"missing test result", running + `{"Action":"pass","Package":"b"}`, "b.TestRead"},
+		{"completed", running + `{"Action":"pass","Package":"b","Test":"TestRead"}
+{"Action":"pass","Package":"b"}`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			err := check(strings.NewReader(prefix+tc.tail), &out, func(string) string { return "" })
+			if (err == nil) != (tc.want == "") || !strings.Contains(out.String(), tc.want) || tc.want == "" && out.Len() != 0 {
+				t.Fatalf("err=%v output=%q", err, out.String())
+			}
+		})
+	}
+}

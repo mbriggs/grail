@@ -33,6 +33,7 @@ type checker struct {
 	requiredSet map[string]bool
 	reasons     map[testKey]string
 	buffered    map[testKey][]string
+	running     map[testKey]bool
 	seeds       map[string]string
 	seen        map[string]int
 	nested      map[string]bool
@@ -103,6 +104,7 @@ func checkWith(in io.Reader, out io.Writer, getenv func(string) string, req requ
 		requiredSet: make(map[string]bool, len(req.required)),
 		reasons:     map[testKey]string{},
 		buffered:    map[testKey][]string{},
+		running:     map[testKey]bool{},
 		seeds:       map[string]string{},
 		seen:        map[string]int{},
 		nested:      map[string]bool{},
@@ -122,6 +124,9 @@ func checkWith(in io.Reader, out io.Writer, getenv func(string) string, req requ
 		}
 		c.handle(e)
 	}
+	for key := range c.running {
+		c.incomplete(key)
+	}
 	if c.failed > 0 {
 		return fmt.Errorf("testlog: %d failure(s)", c.failed)
 	}
@@ -132,6 +137,20 @@ func checkWith(in io.Reader, out io.Writer, getenv func(string) string, req requ
 }
 
 func (c *checker) handle(e testEvent) {
+	switch e.Action {
+	case "start", "run":
+		c.running[e.testKey] = true
+	case "pass", "skip", "fail":
+		delete(c.running, e.testKey)
+		// A process can die without reporting individual test failures.
+		if e.Test == "" {
+			for key := range c.running {
+				if key.Package == e.Package {
+					c.incomplete(key)
+				}
+			}
+		}
+	}
 	switch e.Action {
 	case "build-output":
 		fmt.Fprint(c.out, e.Output)
@@ -152,6 +171,16 @@ func (c *checker) handle(e testEvent) {
 	case "fail":
 		c.handleFail(e)
 	}
+}
+
+func (c *checker) incomplete(key testKey) {
+	delete(c.running, key)
+	name := key.Package
+	if key.Test != "" {
+		name += "." + key.Test
+	}
+	fmt.Fprintf(c.out, "INCOMPLETE %s\n", name)
+	c.handleFail(testEvent{testKey: key})
 }
 
 func (c *checker) handleOutput(e testEvent) {

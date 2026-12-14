@@ -20,8 +20,9 @@ verification optimization. Preserve a short local feedback loop.
 - [ ] **Prove the test runner detects incomplete runs.** Feed
   [testlog](../tools/testlog/main.go) recorded and synthetic Go events.
   Two packages sharing a test name must satisfy separate requirements.
-  Truncate a passing stream during a later package, panic during a test,
-  skip a tested package in strict mode (distinguish packages with no tests) and log during cleanup after a skip.
+  [Stream tests](../tools/testlog/main_test.go) now cover truncation and
+  package panics. Still exercise a package skip in strict mode, distinguish
+  packages with no tests and log during cleanup after a skip.
   Require a failing exit and useful package, test and failure diagnostics.
   Check the producer exit status too. A stream ending cleanly between
   packages cannot reveal a package that never started without an expected
