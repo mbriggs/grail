@@ -228,6 +228,12 @@ The [Chrome scenario](testdata/composer.mjs) follows an administrator and a seco
 
 Upstream `test/system/composer_test.rb` and `test/system/sending_messages_test.rb` passed together with 23 tests, 198 assertions and no skips on seed 20303. The first combined run had two sign-in failures and a missing mention. All three passed unchanged on retry before the full rerun. The Grail scenarios cover a subset of these behaviors.
 
+### Quoted replies
+
+Campfire’s `reply_controller.js` copies the displayed message into a blockquote, adds the author and a permalink, and puts the caret after the citation. The two reply cases in `test/system/composer_test.rb` and the attachment case in `test/system/message_menu_test.rb` passed together in upstream Chrome with 22 assertions and no skips.
+
+The [Grail Chrome scenario](testdata/reply.mjs) quotes a streamed card, sends the reply, reloads it, follows its link and quotes it again. It checks formatting, literal mention text, attachment exclusion and draft replacement. Grail asks before overwriting a nonempty draft. The citation is editable message content. It carries no authority about who wrote the original. The permalink goes through ordinary room authorization. Grail strips mention classes during sanitization and has no embedded link previews to remove yet. The plain textarea fallback has no Reply control.
+
 ## Sending while another message is pending
 
 Compare upstream `composer_controller.js` and `test/system/sending_messages_test.rb`. On signed live timelines, [the composer](web/assets/composer.js) snapshots each submission and gives it up to ten seconds before starting the next POST. Requests time out after thirty seconds. A slow first request can still commit second. The outbox holds up to eight pending or failed submissions, including their files, in the current page only.
@@ -256,7 +262,7 @@ A tab returning after more than a minute refreshes its window, matching upstream
 
 ## Next slices, in dependency order
 
-1. **Live collaboration.** Compare quoted replies, formatted paste, mentions and message menus with the upstream system tests.
+1. **Live collaboration.** Compare formatted paste, mentions and message menus with the upstream system tests.
 2. **Media and notifications.** Add video posters, voice notes, mentions, boosts, device subscriptions and delivery retries. Keep real outbound delivery disabled in tests.
 3. **Search and integrations.** Compare stemming and mixed-language tokenization on larger histories. Separate link previews, bots and webhooks from ordinary browser requests.
 4. **Imports and operational parity.** Translate Slack and Discord into shared historical writes. Enforce unique origin keys and safe retries across workers. Revisit caching, PWA behavior and deployment only after correctness comparisons.

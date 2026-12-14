@@ -391,6 +391,8 @@ func TestBrowserSending(t *testing.T) { runBrowser(t, "sending") }
 
 func TestBrowserComposer(t *testing.T) { runBrowser(t, "composer") }
 
+func TestBrowserReply(t *testing.T) { runBrowser(t, "reply") }
+
 func TestBrowserReconciliation(t *testing.T) { runBrowser(t, "reconcile") }
 
 func TestBrowserPasswordReset(t *testing.T) {

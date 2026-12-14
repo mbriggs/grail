@@ -25,6 +25,32 @@ for (const editor of document.querySelectorAll(".editor")) {
     if (!event.repeat && !form.inert) form.requestSubmit()
   })
 
+  if (compose) {
+    // Delegate to the stable conversation because streams replace cards.
+    const room = document.querySelector("#conversation")
+    room.classList.add("can-reply")
+    room.addEventListener("click", event => {
+      const reply = event.target.closest("button.reply")
+      if (!reply || form.inert) return
+      if (field.innerText.trim() && !window.confirm("Replace your draft with this quote?")) return
+      const card = reply.closest("article")
+      const quote = document.createElement("blockquote")
+      const body = card.querySelector(":scope > .prose").cloneNode(true)
+      quote.append(...body.childNodes)
+      const cite = document.createElement("cite")
+      const link = document.createElement("a")
+      link.href = card.querySelector(".permalink").href
+      link.textContent = "#"
+      cite.append(reply.parentElement.querySelector("strong").textContent, " ", link)
+      const line = document.createElement("p")
+      line.append(document.createElement("br"))
+      field.replaceChildren(quote, cite, line)
+      field.focus()
+      getSelection().collapse(line, 0)
+      field.dispatchEvent(new Event("input", {bubbles: true}))
+    })
+  }
+
   // Keep selection in the editor while a toolbar button is pressed.
   formatting.addEventListener("mousedown", event => event.preventDefault())
   tools.addEventListener("click", event => {

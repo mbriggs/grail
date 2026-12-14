@@ -73,7 +73,7 @@ func (w *writer) write(n *html.Node, p position) error {
 	}
 	var end string
 	switch n.Data {
-	case "a", "b", "strong", "i", "em", "s", "strike", "del", "u", "mark", "span", "code", "kbd", "sub", "sup", "blockquote":
+	case "a", "b", "strong", "i", "em", "s", "strike", "del", "u", "mark", "span", "code", "kbd", "sub", "sup", "blockquote", "cite":
 	case "div", "pre", "tr":
 		end = "\n"
 	case "figcaption":

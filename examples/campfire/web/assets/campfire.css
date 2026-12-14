@@ -71,6 +71,8 @@ header a + form { margin-left: .5rem }
 #timeline article { background: white; border: 1px solid #e4e1db; border-radius: .8rem; padding: .8rem 1rem; margin-bottom: .55rem }
 #timeline article > div:first-child { display: flex; gap: .7rem; flex-wrap: wrap; align-items: baseline }
 #timeline time { color: #605e5a; font-size: .8rem }
+button.reply { display: none; color: #444; font-size: .9rem; padding: 0; background: none; text-decoration: underline }
+#conversation.can-reply button.reply { display: inline }
 #timeline article p { margin-top: .3rem; white-space: pre-wrap; color: #212121 }
 .empty { padding: 4rem 0; text-align: center }
 .compose .avatar { width: 2.3rem; height: 2.3rem }
@@ -89,6 +91,8 @@ textarea, .search input { min-width: 0; flex: 1; font: inherit; resize: vertical
 .editable { min-height: 4.5rem; padding: .75rem; max-height: 37vh; overflow: auto; outline: none }
 .editable:empty::before { content: attr(data-placeholder); color: #6b6966; pointer-events: none }
 .prose { white-space: pre-wrap; overflow-wrap: anywhere }
+.prose blockquote { margin: .3rem 0; padding-inline-start: .75rem; border-inline-start: .2rem solid #aaa }
+.prose cite { color: #605e5a; font-size: .9em }
 .prose pre, .prose code { background: #f2f1ee; border-radius: .35rem; white-space: pre-wrap }
 .prose pre { padding: .65rem }
 .prose table { border-collapse: collapse }

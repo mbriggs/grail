@@ -19,6 +19,7 @@ func TestPlainText(t *testing.T) {
 		{"a\n\n<b>b </b>c<br><em>d</em>", "ab c\nd"},
 		{"<strong>a<br></strong>b", "a\nb"},
 		{"<blockquote>   Hello <b>there</b>! </blockquote>Next", "   “Hello there!” \n\nNext"},
+		{`<blockquote>Hi</blockquote><div><cite>Ada <a href="https://example.org/">#</a></cite></div><p>Thanks</p>`, "“Hi”\n\nAda #\nThanks"},
 		{"<blockquote>  <br></blockquote>Next", "“”Next"},
 		{"<blockquote>&nbsp;Hi&nbsp;</blockquote>", "“\u00a0Hi\u00a0”"},
 		{"<figure><figcaption>Title<br></figcaption></figure>", "[Title]"},
@@ -46,7 +47,7 @@ func TestRailsPlainText(t *testing.T) {
 		t.Skip("set GRAIL_RAILS_ROOT for the Action Text comparison")
 	}
 	var inputs []string
-	for _, tag := range strings.Fields("div p h1 h2 h3 h4 h5 h6 blockquote figcaption strong code") {
+	for _, tag := range strings.Fields("div p h1 h2 h3 h4 h5 h6 blockquote cite figcaption strong code") {
 		for _, body := range []string{"", " ", "&nbsp;", "&nbsp;Hi&nbsp;", " 一<b>two</b> ", "a\n\n", "a<br><br>", "a&#13;&#10;<em>b<br></em>"} {
 			inputs = append(inputs, fmt.Sprintf("before<br><%s>%s</%s>after", tag, body, tag))
 		}
@@ -62,6 +63,7 @@ func TestRailsPlainText(t *testing.T) {
 		}
 	}
 	inputs = append(inputs, "<ol>"+strings.Repeat("<li>item</li>", 120)+"</ol>",
+		`<blockquote><div><span>&lt;em&gt;Kevin&lt;/em&gt;</span> says <strong>hi</strong></div></blockquote><div><cite>Bea <a href="https://example.org/rooms/1/@1">#</a></cite></div><p>Thanks!</p>`,
 		"<blockquote><div>first</div><blockquote> second </blockquote></blockquote>end",
 		"<ol><li>outer</li><div><span>prefix</span><li>one</li><li>two</li></div></ol>",
 		"<p>x</p><script>ignore()</script><style>ignore</style><p>y</p>")

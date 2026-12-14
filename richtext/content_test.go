@@ -55,8 +55,9 @@ func FuzzDisplayMarkup(f *testing.F) {
 	f.Add(`<table><svg><a>x</a></svg></table>`)
 	f.Add(`<pre data-language="&quot; onfocus=bad"><code>&lt;b&gt;</code></pre>`)
 	f.Add(`<math><annotation-xml encoding="text/html"><a href="javascript:bad">x</a></annotation-xml></math>`)
+	f.Add(`<cite class="mention" title="author">A &amp; B <a href="https://example.org/">#</a></cite>`)
 	f.Add(`<blockquote><ul><li><p>one</p><li>two</ul></blockquote>`)
-	allowed := strings.Fields("a b strong i em s strike del u mark span code kbd sub sup div pre blockquote tr figcaption td th table tbody thead tfoot figure ul ol p h1 h2 h3 h4 h5 h6 li br hr")
+	allowed := strings.Fields("a b strong i em s strike del u mark span code kbd sub sup div pre cite blockquote tr figcaption td th table tbody thead tfoot figure ul ol p h1 h2 h3 h4 h5 h6 li br hr")
 	f.Fuzz(func(t *testing.T, source string) {
 		if len(source) > 8192 {
 			return
