@@ -272,9 +272,13 @@ that discovery rejected. The installer now leaves the directory unchanged
 in both cases. One second of clock progress permits installation and a
 repeat install without overwriting local edits. [Single-file creation](migrate/boundary_test.go)
 uses the same cutoff as Active Record's `valid_migration_timestamp?`.
-A separate CLI trial edited the first scoped job migration, migrated,
-enqueued a payload, reinstalled and migrated again on PostgreSQL. The
-edit survived byte for byte and two polls delivered the original job once.
+The [CLI regression](cmd/grail/job_install_test.go) starts with either
+an empty app or an edited first scoped migration and a queued payload.
+A row lock forces the upgrade to fail with 55P03. Only version 1 remains
+applied. After release, retry and reinstall, the edit survives byte for
+byte and the ledger matches every packaged script in order. Three polls
+deliver the original payload, a new payload and then no work. This uses
+the CLI command dispatcher in process with a real PostgreSQL database.
 
 ## Generated edits
 
@@ -427,7 +431,7 @@ their initial miss in [typed repairs](cache/values_test.go) and
 | Job retry and discard policies | rails/activejob exceptions.rb and exceptions_test.rb, solid_queue job/retryable.rb | [Live Rails polynomial delays through saturation, independent budgets, routing, jitter and lease expiry](job/policy_test.go), [PostgreSQL retry and continuation precision](job/timestamps_test.go), [live Rails callback order, rollback and fencing](job/terminal_test.go), [Stockroom serialization recovery](examples/store/store_test.go), [policy differences](job/README.md#retry-and-discard-rules) |
 | Administrative batch progress | solid_queue batch_execution.rb, failed_execution/batchable.rb, batch/sweepable.rb and batch_test.rb | [Grouped clears, concurrent completion, deferred commit errors, retry and discard invariants](job/clear_test.go), [1,003 Stockroom deliveries](examples/store/batches_test.go), [event ordering](job/README.md#job-events) |
 | SQLite claim trial | solid_queue ready_execution.rb, claimed_execution.rb and fork_supervisor_test.rb | [Stock update and label job on WAL](examples/sqlite/queue_test.go). Grail retries expired claims where Solid Queue can fail orphaned work. No public SQLite worker yet. |
-| PostgreSQL queue installation | Current embedded job migration sequence | [Fresh installation and locked upgrade](job/install_test.go) preserve the version ledger on lock timeout and process old and new payloads after retry. |
+| PostgreSQL queue installation | Current embedded job migration sequence | [Fresh installation and locked upgrade](cmd/grail/job_install_test.go) preserve the version ledger on lock timeout and process old and new payloads after retry. |
 | PostgreSQL idle polling | grail_jobs.poll and promotion capture | [Real pool with empty and scheduled queues](job/poll_bench_test.go), measuring pgx statements, allocations and elapsed time separately. [Future-only candidate plan](job/dispatch_plan_test.go) and [locked priority selection across upgrades](job/install_test.go). Timings exclude concurrent workers and remote database latency. |
 | Queue latency and elapsed durations | solid_queue queue.rb and unit/queue_test.rb, rails/activesupport duration.rb and core_ext/duration_test.rb | [Live Solid Queue labels](job/latency_test.go), [conversion bounds and JSON fuzzing](calendar/conversion_test.go), [PostgreSQL timestamp extremes](job/admin_test.go), [CLI](cmd/grail/jobs_test.go), [paused restock and drain](examples/store/store_test.go) |
 | Queue administration | solid_queue queue.rb, execution.rb, failed_execution.rb and ready_execution.rb | [Pauses, priority, latency, failure selection, recovery and upgrades](job/admin_test.go), [CLI](cmd/grail/jobs_test.go), [Stockroom mail](examples/store/store_test.go) |

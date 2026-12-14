@@ -466,11 +466,13 @@ The [installer](cmd/grail/generate.go) copies embedded migrations and
 No repository inventory can establish which released copies are deployed.
 Keep the sequence until the owner confirms whether external upgrades matter.
 
-[Install tests](job/install_test.go) start on empty databases. One installs
-directly. The other inserts a version 1 payload, holds a row lock through
-a failed upgrade, checks the version ledger and retries after release.
-Both process the original and a new job once, in order, after a repeated
-migration run. These checks cover the current sequence only.
+[CLI tests](cmd/grail/job_install_test.go) run `g install job` and
+`db:migrate`. One starts with an empty application. The other inserts a
+version 1 payload, holds a row lock through a failed upgrade, checks the
+version ledger and retries after release.
+Both reinstall and check the applied files against the embedded sequence
+before processing the original and a new job once, in order. These checks
+cover the current sequence only.
 
 The [single-script trial](COVERAGE.md#job-schema-baseline-trial) passed
 fresh installation, a locked upgrade with queued work, and both example
