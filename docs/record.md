@@ -10,7 +10,7 @@ Require a counterexample or a measured improvement before adding a second way.
 The first pass accounts for all 113 delegated methods in Active Record's
 `activerecord/lib/active_record/querying.rb` at `72fd525d9c01`, plus
 the public methods defined below the delegation list. These are proposed
-homes for behavior. The detailed contracts cover finders, tracked saves and query composition.
+homes for behavior. The detailed contracts cover finders, tracked saves, query composition and associations.
 A row here makes no claim that the whole family ships.
 
 * **Primitive** means a shared operation with its own observable contract.
@@ -314,6 +314,69 @@ representation should prove a specific additional property, such as
 preserving base-column provenance through Expr, before replacing nodes.
 Retain native operators and negative compile tests for incompatible rows
 and values.
+
+## Associations
+
+### Separate the query from the loaded graph
+
+Campfire's `app/models/user.rb` declares rooms through memberships and
+reachable messages through rooms. In Grail, `user.RoomsThroughMemberships`
+is a slice from an earlier load. `Users.RoomsThroughMemberships.For(user)`
+builds a query. For the longer path, [reachableMessages](../examples/campfire/chat/message.go)
+selects the user's room IDs from memberships inside the message query.
+This works without fetching room objects or generating another handle.
+
+A membership test needs each message once, regardless of the number of
+paths to it. A through collection can preserve repeated links. Replacing
+either one with the other requires a uniqueness proof. Apply reachability
+before the search limit. The Rails implementation in
+`app/models/message/searchable.rb` also handles a long suffix of private
+messages before returning the requested number of visible hits.
+
+The [reachability history](../examples/campfire/reachability_test.go)
+keeps the original user graph while memberships move through all four
+subsets of two rooms and back. Six messages share a timestamp. A table of
+expected search hits determines the visible rooms. Each room and anchor
+pair is checked against its full permalink window and both filtered page
+directions. Missing, unauthorized and filtered-out anchors return
+`pgx.ErrNoRows`. A visible anchor at the edge returns an empty page
+successfully. This checks committed changes between calls. It cannot
+establish a shared snapshot across statements during a concurrent revoke.
+
+### Identity and loading
+
+* Rails `associations/preloader/association.rb` assigns each fetched record
+  to every matching owner and sets its inverse from the first. Keep this
+  behavior within one load. Duplicate owners in Go can share mutable
+  children. Editing a child through one copy can affect what another sees.
+  Ecto's `Repo.Preloader` also groups by key, but Elixir values have no
+  mutable pointer identity. [Generated PostgreSQL tests](../recordgen/testdata/association_test.go)
+  check duplicate owners, nested identity and bind counts.
+* A complete unfiltered inverse can reuse loaded rows. A filtered inverse
+  needs its own query. A single child gives no evidence about its siblings.
+  [SQLite histories](../examples/sqlite/associations_test.go) check repeated
+  paths. Preserve the base page when preloading. Joining can multiply rows.
+* A through load groups by owner even under Distinct. Sorting a distinct
+  target by several competing link values needs a rule for choosing one.
+  [Through ordering](../AREL.md#through-associations) currently requires
+  target-column ordering with Distinct on PostgreSQL. Singular through
+  and generated through paths longer than two edges remain gaps.
+* For existing Rails polymorphic data, identity includes the type tag.
+  Rails `associations/preloader/branch.rb` groups by target class and scope.
+  Its `eager_test.rb` covers missing types and preloaded links of other
+  types. A future port must test overlapping IDs and filtered paths.
+  For new schemas Ecto.Schema's alternatives include separate foreign keys
+  with a database constraint on which is present. That option preserves
+  referential integrity but cannot by itself read an existing type/ID pair.
+
+### Write boundaries
+
+| Application intent | Required behavior and status |
+|---|---|
+| Add or remove a link | Keep both endpoints. [Link writes](../AREL.md#link-writes) require a unique pair and an unscoped path. Rails `through_association.rb` also restricts writes through nested paths. |
+| Edit a child through its parent | Enforce ownership at write time. [D6](../DECISIONS.md#d6-where-should-association-writes-enforce-scope) remains open for record writes. |
+| Apply nested input | Rails `nested_attributes.rb` supports explicit destruction and rejection. Ecto `cast_assoc` can interpret omission as replacement. [Nested histories](../record/nested_history_test.go) exercise a private editor. D4 remains open. |
+| Delete a parent | Campfire User deletes memberships, nullifies emoji attribution and destroys authored messages. Rails `has_many_association.rb` also distinguishes restriction and deferred destruction. A foreign key can enforce deletion or nullification. Child hooks, authorization and job delivery need separate proof. General dependent destruction and autosave remain open. |
 
 ## Cost of shrinking the surface
 
