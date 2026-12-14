@@ -182,6 +182,14 @@ Only members can reach a room. Creators and administrators can edit shared rooms
 
 Room deletion closes open rooms, revokes all memberships and enqueues cleanup in one transaction. The worker deletes rooms with no members and PostgreSQL cascades deletion to messages. This currently uses one transaction per room. The sidebar uses a batched association preload for direct participants.
 
+## Starting direct conversations
+
+Upstream `test/system/starting_pings_test.rb` and `test/controllers/rooms/directs_controller_test.rb` passed seven tests with 30 assertions and no skips. Compare `app/javascript/controllers/autocomplete_controller.js`, `app/javascript/lib/autocomplete/{autocomplete_handler,selection}.js` and `app/views/rooms/directs`.
+
+The [picker](web/assets/directs.js) searches the first directory page after 300 ms without typing. It excludes the sender and selected IDs. A new search cancels the previous lookup. Each selection submits one `user_ids[]` value. Pending text must be selected or cleared before submission. The [room operation](chat/direct.go) always adds the sender and resolves the exact participant set. As in the upstream controller, an empty set of additional participants creates a private note.
+
+For more than 20 matches, refine the query or use the full checkbox list. Switching to that list starts a fresh selection. This fallback works without JavaScript and loads IDs and names for every other active person. [Chrome](testdata/directs.mjs) checks keyboard and pointer selection, removal, failed search, details from each participant's perspective, a private note and reuse of the same conversation without JavaScript. The same scenario checks that both recipients see the new conversation in their open sidebars. PostgreSQL membership notifications trigger a fresh authorized read through the existing room channel.
+
 ## Routing and message delivery
 
 The Journey router in `../rails/actionpack/lib/action_dispatch/journey/{routes,router,route}.rb` filters by path and verb and orders matches by declaration precedence. Its static lookup excludes routes shadowed by earlier dynamic matches. HEAD falls back to GET. Campfire declares nested messages before the room administration namespace in `config/routes.rb`. For example, Rails recognizes `GET /rooms/opens/messages` as the message index with room ID `opens`. Grail rejects that nonnumeric ID with 404.

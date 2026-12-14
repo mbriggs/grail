@@ -208,6 +208,7 @@ func withRoomRoutes(primary, admin *http.ServeMux) http.Handler {
 }
 
 type page struct {
+	SearchPeople  bool
 	Options       []personOption
 	RestrictEmoji bool
 	Emojis        []chat.Emoji
@@ -220,7 +221,7 @@ type page struct {
 	Token, Alert, Email, Name              string
 	Room                                   chat.Room
 	Rooms                                  []chat.Room
-	People                                 []chat.User
+	People                                 []chat.Person
 	Selected                               map[int64]bool
 	CanCreate, Manage, RestrictRooms       bool
 	JoinPath, VerificationToken, InviteURL string

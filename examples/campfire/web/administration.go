@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"grail/examples/campfire/chat"
 	"grail/model"
+	"grail/record"
 	"grail/web"
 )
 
@@ -153,9 +154,14 @@ func (a *app) renderRoomForm(w http.ResponseWriter, r *http.Request, u chat.User
 func (a *app) editRoom(r *http.Request, u chat.User, id int64, kind string) (page, error) {
 	ctx := r.Context()
 	p := page{Room: chat.Room{Kind: kind, Name: "New room"}, Selected: map[int64]bool{u.ID: true}}
+	p.Viewer = u
 	if id == 0 {
 		if err := a.authorizeRoomCreate(ctx, u, kind); err != nil {
 			return p, err
+		}
+		if kind == "direct" && r.Method != "POST" && r.URL.Query().Get("list") != "1" {
+			p.SearchPeople = true
+			return p, nil
 		}
 		return a.loadRoomCandidates(ctx, u, kind, p)
 	}
@@ -173,7 +179,8 @@ func (a *app) editRoom(r *http.Request, u chat.User, id int64, kind string) (pag
 		return p, chat.ErrForbidden
 	}
 	if kind == "direct" {
-		p.People, err = chat.Rooms.UsersThroughMemberships.For(room).Order(chat.Users.Name.Asc()).All(ctx, a.db)
+		members := chat.Rooms.UsersThroughMemberships.For(room)
+		p.People, err = record.Scan[chat.Person](ctx, a.db, members.Query().Project(chat.Users.ID, chat.Users.Name).Order(chat.Users.Name.Asc()))
 		return p, err
 	}
 	if kind == "closed" {
@@ -211,6 +218,6 @@ func (a *app) loadRoomCandidates(ctx context.Context, u chat.User, kind string, 
 		users = users.Where(chat.Users.ID.Eq(u.ID).Not())
 	}
 	var err error
-	p.People, err = users.Order(chat.Users.Name.Lower().Asc()).All(ctx, a.db)
+	p.People, err = record.Scan[chat.Person](ctx, a.db, users.Query().Project(chat.Users.ID, chat.Users.Name).Order(chat.Users.Name.Lower().Asc(), chat.Users.ID.Asc()))
 	return p, err
 }

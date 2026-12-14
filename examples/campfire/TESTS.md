@@ -146,7 +146,7 @@ The [port ledger](PORT.md) tracks the smaller set of behaviors exercised in Go. 
 | `system/sending_messages_test.rb` | 9 | [Yes](PORT.md#composing-editing-and-deleting) |
 | `system/session_reset_test.rb` | 1 |  |
 | `system/sharing_files_test.rb` | 6 | [Yes](PORT.md#picture-sharing) |
-| `system/starting_pings_test.rb` | 1 |  |
+| `system/starting_pings_test.rb` | 1 | [Yes](PORT.md#starting-direct-conversations) |
 | `system/subscribing_to_notifications_test.rb` | 2 |  |
 | `system/unfurling_links_test.rb` | 1 |  |
 | `system/unread_rooms_test.rb` | 4 |  |

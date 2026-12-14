@@ -14,6 +14,8 @@ import (
 	"grail/examples/campfire/web"
 )
 
+func TestBrowserDirects(t *testing.T) { runBrowser(t, "directs") }
+
 func TestRoomAdministration(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -27,6 +29,14 @@ func TestRoomAdministration(t *testing.T) {
 	expect(t, member.request(join, data, nil), 302, "/")
 	for _, kind := range []string{"opens", "closeds", "directs"} {
 		expect(t, member.request("/rooms/"+kind+"/new", nil, nil), 200, "")
+	}
+	prompt := admin.request("/rooms/directs/new", nil, nil).Body.String()
+	if !strings.Contains(prompt, `role="combobox"`) || strings.Contains(prompt, "Bea") {
+		t.Fatal("new conversation should search without loading all member names")
+	}
+	list := admin.request("/rooms/directs/new?list=1", nil, nil).Body.String()
+	if !strings.Contains(list, `name="user_ids[]" value="2"`) || strings.Contains(list, `name="user_ids[]" value="1"`) {
+		t.Fatal("checkbox fallback should offer other active users")
 	}
 	expect(t, member.request("/rooms/closeds", url.Values{"room[name]": {"Plans"}, "user_ids[]": {"2"}}, nil), 302, "/rooms/2")
 	expect(t, admin.request("/rooms/2", nil, nil), 302, "/")

@@ -89,7 +89,7 @@
 {{if and .Room.ID (eq .Room.Kind "direct")}}
 <section class="panel">
 <h1>Direct conversation</h1>
-{{range .People}}<div>{{.Name}}</div>{{end}}
+{{range .People}}{{if or (eq (len $.People) 1) (ne .ID $.Viewer.ID)}}<div>{{.Name}}</div>{{end}}{{end}}
 </section>
 {{else}}
 <form class="panel" method="post" action="{{.RoomForm.Action}}">
@@ -97,7 +97,15 @@
 {{range .RoomForm.Summary}}<p role="alert">{{.}}</p>{{end}}
 {{if .RoomForm.ID}}<input type="hidden" name="_method" value="PATCH">{{end}}
 {{if eq .Room.Kind "direct"}}<h1>New conversation</h1>
-<p>Choose people to talk to or leave everyone unchecked for a private note to yourself.</p>
+<p>Choose people to talk to or leave the selection empty for a private note to yourself.</p>
+{{if .SearchPeople}}
+<div id="recipients"></div>
+<label hidden>People <input id="ping_people" data-viewer="{{.Viewer.ID}}" role="combobox" aria-expanded="false" aria-controls="people-options" aria-autocomplete="list" autocomplete="off" placeholder="Type a name"></label>
+<ul id="people-options" role="listbox" aria-label="People" hidden></ul>
+<p role="status" id="people-status"></p>
+<a href="?list=1">Choose from the full list instead</a>
+<script src="/assets/directs.js" defer></script>
+{{end}}
 {{else}}
 <h1>{{if .Room.ID}}Edit{{else}}New{{end}} {{.Room.Kind}} room</h1>
 {{range .RoomForm.Fields}}
