@@ -24,6 +24,9 @@ func imagesFor(ctx context.Context, db record.DB, messages []chat.Message) (emoj
 	seen := make(map[string]bool)
 	var names []string
 	collect := func(text string) {
+		if !strings.Contains(text, ":") {
+			return
+		}
 		for _, code := range shortcode.FindAllString(text, -1) {
 			if len(code) <= 16 && !seen[code] {
 				seen[code] = true
@@ -33,11 +36,8 @@ func imagesFor(ctx context.Context, db record.DB, messages []chat.Message) (emoj
 	}
 	for i := range messages {
 		m := &messages[i]
-		if m.BodyHtml != "" {
-			collect(m.BodyHtml)
-		} else {
-			collect(m.Body)
-		}
+		collect(m.Body)
+		collect(m.BodyHtml)
 		for _, b := range m.Boosts {
 			collect(b.Content)
 		}
@@ -67,6 +67,26 @@ func (a *app) renderMessages(w http.ResponseWriter, r *http.Request, p page, scr
 	}
 	p.Images = images
 	p.render(w, r, screen, http.StatusOK)
+}
+
+// Campfire strips surrounding whitespace only after removing a known
+// shortcode. A space between two Unicode emoji still counts as text.
+func (images emojiImages) OnlyEmoji(text string) bool {
+	if len(images) != 0 && strings.Contains(text, ":") {
+		rest := shortcode.ReplaceAllStringFunc(text, func(code string) string {
+			if _, ok := images[code]; ok {
+				return ""
+			}
+			return code
+		})
+		if len(rest) != len(text) {
+			text = strings.Trim(rest, " \t\n\r\v\f\x00")
+			if text == "" {
+				return true
+			}
+		}
+	}
+	return allEmoji.MatchString(text)
 }
 
 func (images emojiImages) Text(text string) template.HTML {

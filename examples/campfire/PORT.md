@@ -262,7 +262,7 @@ Compare Campfire’s `app/models/boost.rb`, `Messages::BoostsController` and Rai
 
 [History](web/history_test.go) and [stream fan-out](web/message_stream_test.go) each spend one additional query on boosts and one on boosters when present. The preload spans both sides of an anchor and the renderer shares the HTML across viewers. Boosts sort by creation time, then ID.
 
-[Two Chrome sessions](testdata/boosts.mjs) check the eight reaction controls, send a thumbs up and a text boost, verify the author’s delete control, remove a boost and reload. A local boost draft survives another viewer’s reaction, a message edit and a timeline refresh while the message stays visible. Drafts do not survive navigation. Custom emoji, bot endpoints and standalone boost frames remain open.
+[Two Chrome sessions](testdata/boosts.mjs) check the eight reaction controls, send a thumbs up and a text boost, verify the author’s delete control, remove a boost and reload. A local boost draft survives another viewer’s reaction, a message edit and a timeline refresh while the message stays visible. Drafts do not survive navigation. Bot endpoints and standalone boost frames remain open.
 
 ### Message actions
 
@@ -312,7 +312,9 @@ The five upstream [custom emoji suites](TESTS.md) passed together on seed 38871 
 
 Grail stores the displayed image in PostgreSQL. The list projects only IDs, names and creator IDs. PNG and JPEG uploads become PNGs up to 128 pixels per side. GIF and decodable WebP uploads keep their bytes. The GIF decoder validates the first frame. Animated WebP is outside the current decoder’s capabilities. Both the upload and stored image must fit 128 KiB. The original Rails app keeps originals and variants in Active Storage.
 
-[Shortcodes](web/shortcodes.go) follow Campfire’s `CustomEmojisHelper`. Message text and boosts use the current catalog at render time. Escaped text stays escaped and replacements skip attributes, code and preformatted text. Edits and quotes keep the shortcode. Removing an emoji restores the literal text on the next page load. Already delivered cards keep their image tags and the shared event cache can replay a card for five seconds. The larger display size for emoji-only messages remains open.
+[Shortcodes](web/shortcodes.go) follow Campfire’s `CustomEmojisHelper`. Message text and boosts use the current catalog at render time. Escaped text stays escaped and replacements skip attributes, code and preformatted text. Edits and quotes keep the shortcode. Removing an emoji restores the literal text on the next page load. Already delivered cards keep their image tags and the shared event cache can replay a card for five seconds.
+
+Messages and boosts enlarge emoji using the same plain text test as Campfire. Known shortcodes are removed before trimming outer ASCII whitespace. Internal spaces and zero-width joiners prevent enlargement. Shortcodes split across formatting can count for sizing even though image substitution works within individual text nodes. [Chrome](testdata/emoji.mjs) checks live and reloaded sizes. [Go tests](web/shortcodes_test.go) check every Unicode scalar against a digest of the 2,880 accepted by upstream Ruby 4.0.10. Run `ruby testdata/emoji_ranges.rb` here with the sibling once-campfire checkout to refresh the matcher when the reference changes.
 
 [Concurrent rendering](web/message_stream_test.go) checks one catalog query across 32 simultaneous subscribers, independent of boost count. Messages with no shortcode pay no catalog query. [Two browsers](testdata/emoji.mjs) check the author’s boost control, the other member’s live update and quoting.
 

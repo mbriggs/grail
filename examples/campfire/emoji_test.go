@@ -129,9 +129,16 @@ func TestCustomEmojiRendering(t *testing.T) {
 	if strings.Contains(edit.Body.String(), image) || !strings.Contains(edit.Body.String(), "<strong>:wave:</strong>") {
 		t.Fatal("editing replaced shortcode")
 	}
+	_, err = user.Post(ctx, db, 1, chat.Post{Body: "<p>:wa<strong>ve:</strong> 🎉</p>", Rich: true})
+	check(t, err)
+	single := ada.request("/rooms/1/messages/3", nil, nil)
+	expect(t, single, 200, "")
+	if !strings.Contains(single.Body.String(), `class="prose emoji-only"`) {
+		t.Fatal("shortcode split by formatting lost its plain text classification")
+	}
 	check(t, user.RemoveEmoji(ctx, db, 1))
 	body := ada.request("/rooms/1", nil, nil).Body.String()
-	if strings.Contains(body, image) || !strings.Contains(body, "<strong>:wave:</strong>") {
+	if strings.Contains(body, image) || strings.Contains(body, "emoji-only") || !strings.Contains(body, "<strong>:wave:</strong>") {
 		t.Fatal("stale catalog after removal")
 	}
 }

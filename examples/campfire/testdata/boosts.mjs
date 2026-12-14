@@ -23,7 +23,7 @@ try {
     ["❤️", "Red heart"], ["😂", "Face with tears of joy"], ["🎉", "Party popper"], ["🔥", "Fire"]
   ])
   await b.getByRole("button", {name: "Thumbs up"}).click()
-  await a.locator(".boost").getByText("👍").waitFor()
+  await a.locator(".boost.emoji-only span").filter({hasText: "👍"}).waitFor()
   assert.equal(await draft.inputValue(), "Hey!")
   assert.equal(await draft.evaluate(el => el.selectionStart), 3)
   assert.equal(await a.locator(".boost button").count(), 0)
@@ -46,7 +46,7 @@ try {
   await draft.waitFor({state: "detached"})
   await bea.reload()
   await b.locator(".boost").getByText("Hey!").waitFor()
-  await b.locator(".boost").getByText("👍").click()
+  await b.locator(".boost.emoji-only button").filter({hasText: "👍"}).click()
   await b.getByRole("button", {name: "Delete this boost"}).click()
   await a.locator(".boost").getByText("👍").waitFor({state: "detached"})
   await ada.goto(base + "/rooms/1/@1")

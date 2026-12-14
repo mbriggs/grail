@@ -78,6 +78,16 @@ try {
   await draft.press("Enter")
   await a.locator(".boost button img[alt=':moon:']").waitFor()
   await b.locator(".boost span img[alt=':moon:']").waitFor()
+  await editor.fill(":moon: 🎉")
+  await editor.press("Enter")
+  for (const page of [ada, bea]) {
+    const large = page.locator("#message-2 .prose.emoji-only")
+    await large.locator("img[alt=':moon:']").waitFor()
+    const size = node => parseFloat(getComputedStyle(node).fontSize)
+    assert.ok(await large.evaluate(size) > 2 * await page.locator("#message-1 .prose").evaluate(size))
+  }
+  await bea.reload()
+  await bea.locator("#message-2 .prose.emoji-only img").waitFor()
   await b.locator("summary").click()
   await b.getByRole("button", {name: "Reply"}).click()
   assert.equal(await bea.locator(".compose blockquote").innerText(), "To the :moon:")

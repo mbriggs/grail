@@ -95,6 +95,8 @@ textarea, .search input { min-width: 0; flex: 1; font: inherit; resize: vertical
 .editable:empty::before { content: attr(data-placeholder); color: #6b6966; pointer-events: none }
 article img.custom-emoji { width: 1.3em; height: 1.3em; object-fit: contain; vertical-align: middle }
 .prose { white-space: pre-wrap; overflow-wrap: anywhere }
+.prose.emoji-only { font-size: 2.4em; line-height: 1.4 }
+.prose.emoji-only p { font-size: inherit; margin-block: 0 }
 .prose blockquote { margin: .3rem 0; padding-inline-start: .75rem; border-inline-start: .2rem solid #aaa }
 .prose cite { color: #605e5a; font-size: .9em }
 .prose pre, .prose code { background: #f2f1ee; border-radius: .35rem; white-space: pre-wrap }
@@ -142,6 +144,7 @@ campfire-audio input { flex: 1; min-width: 0; max-width: 22rem }
 .boosts, .boost-form { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem }
 .boost { background: #f5f2ee; padding: .25rem .65rem; border-radius: 1rem; font-size: .9rem }
 .boost button { background: none; color: inherit; padding: 0 }
+.boost.emoji-only > :is(span, button:first-of-type) { font-size: 1.15rem }
 .boost button:last-child { color: #97271c; margin-inline-start: .5rem }
 .boost-form input { width: 12rem; max-width: 100%; border: 1px solid #aaa; border-radius: .5rem; padding: .35rem; font: inherit }
 .boost-form button { font-size: .9rem; padding: .4rem .75rem }
