@@ -84,9 +84,9 @@ func TestLostLeaseBackoff(t *testing.T) {
 		defer cancel()
 		s := &racingStore{start: time.Now()}
 		_, won, err := waitForLease(ctx, Fetch, s, "key", "token", FetchOptions{}, nil, nil)
-		want := []time.Duration{0, 5, 15, 35, 75, 155, 255, 355}
-		for i := range want {
-			want[i] *= time.Millisecond
+		var want []time.Duration
+		for _, ms := range []int{0, 5, 15, 35, 75, 155, 255, 355} {
+			want = append(want, time.Duration(ms)*time.Millisecond)
 		}
 		if won || !errors.Is(err, context.DeadlineExceeded) || !slices.Equal(s.attempts, want) {
 			t.Fatal(s.attempts, won, err)

@@ -1,0 +1,16 @@
+version: "2"
+linters:
+  default: none
+  enable:
+    - staticcheck
+    - bodyclose
+    - durationcheck
+  settings:
+    staticcheck:
+      checks: ["SA*"]
+  exclusions:
+    rules:
+      # coder/websocket.Dial closes the HTTP response body itself.
+      - linters: [bodyclose]
+        path: '_test\.go$'
+        source: 'websocket\.Dial\('

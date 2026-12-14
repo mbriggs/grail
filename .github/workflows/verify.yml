@@ -6,6 +6,26 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: examples/sqlite/go.mod
+          cache-dependency-path: |
+            go.sum
+            examples/sqlite/go.sum
+            .golangci.yml
+      - name: Check both modules
+        run: |
+          GOBIN="$RUNNER_TEMP/lint" go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+          "$RUNNER_TEMP/lint/golangci-lint" run ./...
+          (cd examples/sqlite && "$RUNNER_TEMP/lint/golangci-lint" run --config ../../.golangci.yml ./...)
+
   full:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -23,6 +43,14 @@ jobs:
         run: echo "$(pg_config --bindir)" >> "$GITHUB_PATH"
       - name: Run histories, vet, both race suites and CRAP
         run: bin/verify full
+      - name: Cross-build both modules for Windows
+        env:
+          GOOS: windows
+          GOARCH: amd64
+          CGO_ENABLED: '0'
+        run: |
+          go build ./...
+          (cd examples/sqlite && go build ./...)
       - name: Fuzz all parser and codec targets
         run: bin/verify fuzz
 
@@ -37,7 +65,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
-      - name: Vet and compile root module on declared minimum Go version
-        run: |
-          go vet ./...
-          go test -run '^$' ./...
+      - name: Locate PostgreSQL server tools
+        run: echo "$(pg_config --bindir)" >> "$GITHUB_PATH"
+      - name: Vet and test the root module on the declared minimum Go version
+        run: bin/verify minimum

@@ -37,8 +37,8 @@ func Polynomial(jitter float64) Delay {
 		if n >= 310 {
 			return jittered(math.MaxInt64, jitter, 2*time.Second)
 		}
-		x := time.Duration(n)
-		return jittered(x*x*x*x*time.Second, jitter, 2*time.Second)
+		x := int64(n)
+		return jittered(time.Duration(x*x*x*x)*time.Second, jitter, 2*time.Second)
 	}
 }
 

@@ -5,20 +5,20 @@ cd "$(dirname "$0")/.."
 mode=${1:-fast}
 shift || true
 case "$mode" in
-    fast|full|fuzz|external)
+    fast|full|minimum|fuzz|external)
         if [ "$#" -ne 0 ]; then
-            echo 'usage: bin/verify [fast|full|report [--zero-cov]|fuzz|external]' >&2
+            echo 'usage: bin/verify [fast|full|minimum|report [--zero-cov]|fuzz|external]' >&2
             exit 2
         fi
         ;;
     report)
         if [ "$#" -gt 1 ] || { [ "$#" -eq 1 ] && [ "$1" != --zero-cov ]; }; then
-            echo 'usage: bin/verify [fast|full|report [--zero-cov]|fuzz|external]' >&2
+            echo 'usage: bin/verify [fast|full|minimum|report [--zero-cov]|fuzz|external]' >&2
             exit 2
         fi
         ;;
     *)
-        echo 'usage: bin/verify [fast|full|report [--zero-cov]|fuzz|external]' >&2
+        echo 'usage: bin/verify [fast|full|minimum|report [--zero-cov]|fuzz|external]' >&2
         exit 2
         ;;
 esac
@@ -293,7 +293,7 @@ grail/examples/sqlite.TestDeferredCategoryHistories
 grail/examples/sqlite.TestGeneratedProduct
 grail/examples/sqlite.TestSQLiteSchemaSnapshot'
 set -- ./actioncable ./arel ./record ./record/sqlite ./migrate ./job ./cache ./cable ./web
-if [ "$mode" = full ]; then
+if [ "$mode" = full ] || [ "$mode" = minimum ]; then
     required="$required
 grail/examples/campfire.TestRoomFormSubmissions
 grail/examples/campfire.TestRoomInvolvement
@@ -310,6 +310,21 @@ grail/recordgen.TestSQLiteAssociations
 grail/richtext.TestContent
 grail/richtext.TestPlainText"
     set -- "$@" ./examples/campfire ./examples/campfire/web ./examples/store ./recordgen ./richtext
+fi
+
+# The standalone SQLite example declares a newer minimum toolchain.
+if [ "$mode" = minimum ]; then
+    GOTOOLCHAIN=go$(awk '$1 == "go" { print $2; exit }' go.mod)
+    export GOTOOLCHAIN
+    go version
+    go vet ./...
+    go build -o "$tmp/testlog" ./tools/testlog
+    if ! go test -json -shuffle=on -count="$repeat" -parallel=6 ./... >"$tmp/minimum.events"; then
+        "$tmp/testlog" <"$tmp/minimum.events" || true
+        exit 1
+    fi
+    "$tmp/testlog" -require "$required" -repeat "$repeat" <"$tmp/minimum.events"
+    exit 0
 fi
 
 test_pattern() {

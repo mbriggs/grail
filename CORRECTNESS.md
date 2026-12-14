@@ -115,14 +115,21 @@ a PostgreSQL URL with permission to create test databases.
 bin/verify
 GRAIL_REPEAT=10 bin/verify
 bin/verify full
+bin/verify minimum
 bin/verify fuzz
 bin/verify external
 bin/verify report --zero-cov
 ```
 
 [CI](.github/workflows/verify.yml) runs `bin/verify full` and `bin/verify fuzz`
-on pushes and pull requests, along with a minimum Go version build and vet check
-against root [go.mod](go.mod). `bin/verify fuzz` discovers every `Fuzz*` target
+on pushes and pull requests. `bin/verify minimum` runs vet and the root test
+suite with PostgreSQL on the exact Go version in [go.mod](go.mod). The
+separate SQLite example requires a newer toolchain. CI cross-builds both
+modules for Windows amd64 without running the binaries. It also runs
+[golangci-lint](.golangci.yml) on both modules for staticcheck SA diagnostics,
+HTTP response body leaks and duration multiplication.
+
+`bin/verify fuzz` discovers every `Fuzz*` target
 across both modules and fuzzes each one for five seconds by default.
 Full mode lists skipped tests and fails on unexpected skips. Only missing external
 reference dependencies are optional, and the required histories always fail on skips.

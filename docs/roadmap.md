@@ -34,10 +34,10 @@ verification optimization. Preserve a short local feedback loop.
   exercise real profiles, nested and package-level literals, stale exceptions
   and equal-sized changes to the zero-coverage set. The gate includes the
   scorer. [Review new gaps](../CORRECTNESS.md#running-the-checks) by identity.
-- [ ] **Check the supported build matrix.** Run root tests on the minimum
-  Go version with PostgreSQL, retain both race suites on the newer toolchain,
-  and cross-build non-Unix packages for Windows. Start pinned lint checks
-  with demonstrated defects and narrow exceptions. A local macOS run took
+- [x] **Check the supported build matrix.** [CI](../.github/workflows/verify.yml)
+  runs the root suite on minimum Go with PostgreSQL, both race suites on
+  the newer toolchain, Windows cross-builds and pinned lint checks.
+  A local macOS run took
   7.2 seconds to install the frozen bundle and 15.3 seconds for a warm
   selection of Rails, LiveRails and Solid race tests. Measure cold Linux
   runs before adding a PR comparison job. Keep Chrome nightly.
