@@ -22,7 +22,7 @@ func TestRecurringFugit(t *testing.T) {
 		Runs map[string]time.Time
 	}
 	check(t, json.Unmarshal(data, &cases))
-	if len(cases) < 107 {
+	if len(cases) < 117 {
 		t.Fatal("missing schedule fixtures")
 	}
 	for _, tc := range cases {
@@ -426,6 +426,22 @@ func TestRecurringRelativeDays(t *testing.T) {
 				}
 				after = got
 			}
+		}
+	}
+}
+
+func TestRecurringStoredFullMonth(t *testing.T) {
+	t.Parallel()
+	// Older schedulers stored the range verbatim. Tick reads it directly.
+	after := time.Date(2026, 3, 7, 14, 0, 0, 0, time.UTC)
+	for spec, want := range map[string]time.Time{
+		"0 9 1-31 * MON#1":    time.Date(2026, 4, 6, 9, 0, 0, 0, time.UTC),
+		"0 9 1-30,31 * MON#1": time.Date(2026, 3, 8, 9, 0, 0, 0, time.UTC),
+	} {
+		got, err := nextRun(spec, after)
+		check(t, err)
+		if !got.Equal(want) {
+			t.Errorf("%s after %v got %v, want %v", spec, after, got, want)
 		}
 	}
 }

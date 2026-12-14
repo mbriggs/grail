@@ -140,6 +140,7 @@ var (
 	intervalPhrase = regexp.MustCompile(`^(?:([1-9][0-9]*) )?(second|minute|hour|day|week|month|year)s?$`)
 	wallClock      = regexp.MustCompile(`^([0-9]{1,2})(?::([0-9]{2}))?(?: ?(am|pm))?$`)
 	monthlyPhrase  = regexp.MustCompile(`^(?:([1-9][0-9]*) )?months? on (days?|the) (.+)$`)
+	fullDateRange  = regexp.MustCompile(`^(?:\*|0?1-31(?:/0?1)?|(?:0?1|\*)/0?1)$`)
 	cronRange      = regexp.MustCompile(`(?i)^(?:([a-z]{3}|-?[0-9]{1,2})-([a-z]{3}|-?[0-9]{1,2})|7)(?:/([0-9]{1,2}))?$`)
 	weekdayRange   = regexp.MustCompile(`^([a-z]+)(?: *- *| to | through )([a-z]+)$`)
 	calendarSep    = regexp.MustCompile(` *, *(?:(?:and|or) )?| (?:and|or) `)
@@ -320,6 +321,11 @@ func (b cronBounds) endpoint(s string) (int, bool) {
 }
 
 func (b cronBounds) expand(part string) string {
+	// Fugit treats a single range spanning the month as unrestricted.
+	// A list or wrapping range covering the same dates stays explicit.
+	if b == monthDates && fullDateRange.MatchString(part) {
+		return "*"
+	}
 	match := cronRange.FindStringSubmatch(part)
 	if match == nil {
 		return part
@@ -348,8 +354,7 @@ func (b cronBounds) expand(part string) string {
 	return b.span(first, last, step)
 }
 
-// Expand only spellings the worker's cron parser cannot read. Keep
-// ordinary ranges and qualified weekdays intact in the stored schedule.
+// Normalize ranges whose spelling or meaning differs from the worker's parser.
 func expandCronRanges(fields []string) bool {
 	if len(fields) != 5 && len(fields) != 6 {
 		return false
@@ -357,7 +362,7 @@ func expandCronRanges(fields []string) bool {
 	bounds := [...]cronBounds{{0, 59}, {0, 59}, {0, 23}, monthDates, months, weekdays}
 	changed := false
 	for i, b := range bounds[len(bounds)-len(fields):] {
-		if !strings.Contains(fields[i], "-") && !(b == weekdays && strings.Contains(fields[i], "7")) {
+		if b != monthDates && !strings.Contains(fields[i], "-") && !(b == weekdays && strings.Contains(fields[i], "7")) {
 			continue
 		}
 		field, both := strings.CutSuffix(fields[i], "&")
@@ -686,6 +691,9 @@ func parseCron(spec string) (cron.Schedule, *monthRules, error) {
 		return nil, nil, err
 	}
 	dom, dow := len(fields)-3, len(fields)-1
+	// dayField also substitutes "*" when only relative dates remain.
+	// Only a wildcard in the input supersedes those relative dates.
+	wildcard := slices.ContainsFunc(strings.Split(strings.TrimSuffix(fields[dom], "&"), ","), fullDateRange.MatchString)
 	var m monthRules
 	for _, i := range []int{dom, dow} {
 		f, e := m.dayField(fields[i], i == dow)
@@ -702,10 +710,11 @@ func parseCron(spec string) (cron.Schedule, *monthRules, error) {
 		return nil, nil, err
 	}
 	wall := s.(*cron.SpecSchedule)
-	// Fugit collapses a list covering all 31 dates to an unrestricted
-	// month day. An explicit range of all seven weekdays stays a range.
-	if wall.Dom&allDates == allDates {
+	if fields[dom] == "*" || wildcard {
 		wall.Dom = 0
+	}
+	if wildcard {
+		m.offsets = nil
 	}
 	if fields[dow] == "*" {
 		wall.Dow = 0
