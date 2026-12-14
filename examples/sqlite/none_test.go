@@ -156,3 +156,31 @@ func TestEmptyBatchScope(t *testing.T) {
 		}
 	}
 }
+
+func TestEmptyPreloadChecksScopesBeforeClearing(t *testing.T) {
+	ctx := t.Context()
+	p, c := inv.Products, inv.Categories
+	category := &inv.Category{ID: 2}
+	rows := []inv.Product{{ID: 1, Category: category, WarehousesThroughPlacements: []inv.Warehouse{{Region: "CA"}}}}
+	// The owner has no category key. A missing reference and an explicitly
+	// empty edge must both reject invalid scopes without issuing SQL.
+	bad := c.Name.Expr().ILike("tea")
+	for _, path := range []orm.Preloader[inv.Product]{
+		p.Category.Where(bad),
+		p.Category.None().Where(bad),
+		p.WarehousesThroughPlacements.WhereThrough(inv.Placements.Aisle.Expr().ILike("a")).None(),
+	} {
+		if err := orm.Preload(ctx, nil, rows, path); err == nil {
+			t.Error("accepted PostgreSQL-only preload filter")
+		}
+		if rows[0].Category != category || len(rows[0].WarehousesThroughPlacements) != 1 {
+			t.Fatal("invalid preload cleared existing edge")
+		}
+	}
+	if err := orm.Preload(ctx, nil, rows, p.Category, p.WarehousesThroughPlacements.None()); err != nil {
+		t.Fatal(err)
+	}
+	if rows[0].Category != nil || rows[0].WarehousesThroughPlacements == nil || len(rows[0].WarehousesThroughPlacements) != 0 {
+		t.Fatal("valid empty preload left stale data")
+	}
+}

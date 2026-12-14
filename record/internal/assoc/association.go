@@ -202,6 +202,9 @@ func (a Association[T, R, D, Q]) ForPtr(owner *T) Q {
 // Slot zero represents an incomplete reference. Reuse identical input
 // tuples only. The database still decides equality against the target table.
 func (a Association[T, R, D, Q]) ownerKeys(owners []*T) ([][]arel.Argument, []int) {
+	if a.target.Query.IsNone() {
+		return nil, nil
+	}
 	return UniqueKeys(owners, a.key)
 }
 
@@ -249,13 +252,18 @@ func (a Association[T, R, D, Q]) load(ctx context.Context, db D, owners []*T) er
 		return fmt.Errorf("%s: no target columns", a.name)
 	}
 	a = a.resolved()
-	if a.target.Query.IsNone() {
+	keys, slots := a.ownerKeys(owners)
+	if len(keys) == 0 {
+		// Check the entire edge, including through filters, before replacing
+		// previously loaded data. No key transfer or database call is needed.
+		if _, _, err := a.target.Query.BuildFor(a.target.Dialect); err != nil {
+			return fmt.Errorf("%s: %w", a.name, err)
+		}
 		for _, owner := range owners {
 			a.assign(owner, nil)
 		}
 		return nil
 	}
-	keys, slots := a.ownerKeys(owners)
 	matches, err := a.matches(ctx, db, keys)
 	if err != nil {
 		return fmt.Errorf("%s: %w", a.name, err)
@@ -298,9 +306,6 @@ func (a Association[T, R, D, Q]) load(ctx context.Context, db D, owners []*T) er
 
 func (a Association[T, R, D, Q]) matches(ctx context.Context, db D, keys [][]arel.Argument) ([][]R, error) {
 	matches := make([][]R, len(keys)+1)
-	if len(keys) == 0 {
-		return matches, nil
-	}
 	size, err := KeyBatchSize(a.target.Query, a.target.Dialect, len(a.columns))
 	if err != nil {
 		return nil, err

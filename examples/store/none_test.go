@@ -1,9 +1,11 @@
 package main
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"grail/arel"
 	inv "grail/examples/store/inventory"
 	"grail/record"
 )
@@ -27,5 +29,25 @@ func TestEmptyStockScope(t *testing.T) {
 	}
 	if rows, err := inv.Products.UpdateCountersWhere(ctx, nil, q, record.Add(p.InventoryCount, 1)); err != nil || len(rows) != 0 {
 		t.Fatal(rows, err)
+	}
+}
+
+func TestEmptySubscriberPreload(t *testing.T) {
+	ctx := t.Context()
+	p := inv.Products
+	owners := []inv.Product{{ID: 1, Subscribers: []inv.Subscriber{{ID: 7}}}}
+	invalid := errors.New("invalid subscriber filter")
+	path := p.Subscribers.Where(arel.InvalidPredicate[inv.Subscriber](invalid)).None()
+	if err := record.Preload(ctx, nil, owners, path); !errors.Is(err, invalid) {
+		t.Errorf("lost preload error: %v", err)
+	}
+	if len(owners[0].Subscribers) != 1 || owners[0].Subscribers[0].ID != 7 {
+		t.Fatal("invalid preload cleared subscribers")
+	}
+	if err := record.Preload(ctx, nil, owners, p.Subscribers.None()); err != nil {
+		t.Fatal(err)
+	}
+	if owners[0].Subscribers == nil || len(owners[0].Subscribers) != 0 {
+		t.Fatal("valid empty preload left stale data")
 	}
 }
