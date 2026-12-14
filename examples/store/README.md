@@ -71,6 +71,23 @@ The worker checks for [missed concurrency releases](../../job/README.md#recoveri
 
 Edit and delete forms submit the integer lock_version. A stale version returns 409. A successful update increments the version, and unchanged submissions preserve it. The Product update also locks the row before comparing stock so concurrent restocks enqueue only once. The model writes changed fields and reads subscribers in [pages of 500](inventory/restock.go). Each page uses PostgreSQL COPY to enqueue one job per subscriber in the same transaction. The [rollback test](batches_test.go) forces the third COPY to fail, verifies the original stock and empty queue, then retries all 1,003 subscribers. It also verifies [administrative clear events](../../job/README.md#job-events) at 500, 1,000 and 1,003 completed members when an operator cancels the queued deliveries. Each restock with subscribers creates one [job batch](../../job/README.md#job-batches). Run `grail jobs:batches` before and after draining mail to see pending, completed and failed counts. If any deliveries exhaust retries, the worker captures one summary for `inventory@example.invalid` through `stockroom.restock_failed`. The [callback producer](../../job/README.md#callback-enqueue-hooks) assigns priority -5 when all deliveries failed. Install job migration 15 and run the updated worker to finalize these batches. The summary records the original batch outcome even if an operator retries a delivery. A canceled subscription counts as a completed discard. Rolling back the update removes the batch and its jobs. Opening an edit form in two tabs and saving changes in both demonstrates stale edit protection. The second submission returns 409 and offers a reload link.
 
+### External delivery trial
+
+[The mail test](inventory/mail_test.go) uses the same restock job payload,
+subscription lookup and message as local capture. It uses `PerformOne` so
+a local MIME provider can respond without holding a database connection.
+A 503 schedules another attempt. An unsubscribe committed before that
+attempt's lookup prevents another request. A cancellation after lookup
+cannot recall a request, and an ambiguous response can lead to duplicate
+delivery. A stable Message-ID alone cannot prevent that.
+
+The test routes replies to `stop+<subscription token>@example.org`. It
+records Message-ID and a SHA-256 digest of the raw bytes in the same
+transaction as the unsubscribe. Rails uses SHA-1 for this comparison.
+Rolling back releases the receipt for retry. This fixture assumes one
+recipient and a supplied Message-ID. The example exposes no inbound
+endpoint and sends no mail over the network outside the test.
+
 ## Follow a request
 
 | File | Responsibility |

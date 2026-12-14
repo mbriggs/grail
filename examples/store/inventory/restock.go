@@ -20,14 +20,27 @@ type restock struct {
 
 const restocks job.Queue[restock] = "stockroom.restock"
 
+func (e *restock) resolve(ctx context.Context, db record.DB) error {
+	return e.Subscriber.Load(ctx, db, func(ctx context.Context, db record.DB, id int64) (Subscriber, error) {
+		return Subscribers.Where(Subscribers.ID.Eq(id), Subscribers.ProductID.Eq(e.ProductID)).ForShare().First(ctx, db)
+	})
+}
+
+func (e restock) message() mailbox.Message {
+	s := e.Subscriber.Record
+	return mailbox.Message{
+		Recipient: s.Email,
+		Subject:   e.Name + " is back in stock",
+		Body:      fmt.Sprintf("View product: /products/%d\nUnsubscribe: /unsubscribe/%s", e.ProductID, s.Token),
+	}
+}
+
 // DeliverRestock checks that the subscription still exists before capturing mail.
 func DeliverRestock(ctx context.Context, db record.DB) (bool, error) {
 	runner := job.Runner[restock]{
 		Queue: restocks,
 		Resolve: func(ctx context.Context, tx pgx.Tx, event *restock) error {
-			return event.Subscriber.Load(ctx, tx, func(ctx context.Context, db record.DB, id int64) (Subscriber, error) {
-				return Subscribers.Where(Subscribers.ID.Eq(id), Subscribers.ProductID.Eq(event.ProductID)).ForShare().First(ctx, db)
-			})
+			return event.resolve(ctx, tx)
 		},
 		Rules: []job.Rule[restock]{
 			{Discard: true, Match: func(err error) bool { return errors.Is(err, job.ErrRecordNotFound) }},
@@ -38,12 +51,7 @@ func DeliverRestock(ctx context.Context, db record.DB) (bool, error) {
 		},
 	}
 	return runner.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, id int64, event restock) error {
-		subscriber := event.Subscriber.Record
-		return mailbox.Capture(ctx, tx, id, mailbox.Message{
-			Recipient: subscriber.Email,
-			Subject:   event.Name + " is back in stock",
-			Body:      fmt.Sprintf("View product: /products/%d\nUnsubscribe: /unsubscribe/%s", event.ProductID, subscriber.Token),
-		})
+		return mailbox.Capture(ctx, tx, id, event.message())
 	})
 }
 

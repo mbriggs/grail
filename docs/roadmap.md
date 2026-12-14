@@ -168,10 +168,10 @@ scenarios. A working library integration can satisfy one.
   cover upload, authorization, streaming, purge, revocation and rollback.
 - [x] **Rich text.** [Compare user mentions and emoji](../examples/campfire/web/inline_test.go)
   with Action Text batch lookup. D13 remains open for rendering and editing.
-- [ ] **Outbound and inbound mail.** Go beyond PostgreSQL delivery capture.
-  Deliver MIME to a local test server, inject a transient failure and
-  unsubscribe before retry. Route a duplicate inbound message twice and
-  verify a single domain effect.
+- [x] **Outbound and inbound mail.** [Stockroom trial](../examples/store/inventory/mail_test.go)
+  sends MIME to a local HTTP provider, unsubscribes after a 503 and
+  suppresses the retry. Concurrent duplicate inbound deliveries commit
+  one unsubscribe. Production transport and ingress remain under D20.
 - [ ] **Solid Queue.** Exercise enqueue, rollback, concurrent claims and
   crash recovery on SQLite with native writer serialization. Compare
   observed and unobserved PostgreSQL polling against scheduled backlogs.
