@@ -103,6 +103,8 @@ func (q Select[T]) BuildCount() (string, []any, error) {
 	return q.core.buildCountFor(PostgreSQL)
 }
 
+func (q selectCore) emptyPage() bool { return q.none || q.limit != nil && *q.limit == 0 }
+
 // LimitZero reports whether the query explicitly requests no rows.
 func (q Select[T]) LimitZero() bool { return q.core.limit != nil && *q.core.limit == 0 }
 

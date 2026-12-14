@@ -51,3 +51,41 @@ func TestEmptySubscriberPreload(t *testing.T) {
 		t.Fatal("valid empty preload left stale data")
 	}
 }
+
+func TestZeroStockPage(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	p := inv.Products
+	q := p.Order(p.ID.Desc()).Preload(p.Subscribers).Limit(0)
+	if rows, err := q.All(ctx, nil); err != nil || rows == nil || len(rows) != 0 {
+		t.Fatal(rows, err)
+	}
+	if _, err := q.Last(ctx, nil); err != pgx.ErrNoRows {
+		t.Fatal(err)
+	}
+	if _, err := q.Limit(1).Nth(ctx, nil, 1); err != pgx.ErrNoRows {
+		t.Fatal(err)
+	}
+	if _, err := record.Pick(ctx, nil, p.Name.SelectFrom(q)); err != pgx.ErrNoRows {
+		t.Fatal(err)
+	}
+	for _, projection := range []arel.Projection[int64]{
+		arel.LimitedCount(p, 0), arel.CountOf(q, p.Name), arel.Sum(q, p.InventoryCount),
+	} {
+		rows, err := record.Pluck(ctx, nil, projection)
+		if err != nil || len(rows) != 1 || rows[0] != 0 {
+			t.Fatal(rows, err)
+		}
+	}
+	total, err := record.Pick(ctx, nil, arel.Sum(q, p.ID))
+	check(t, err)
+	if !total.Valid || total.Int.Sign() != 0 {
+		t.Fatal(total)
+	}
+	if mean, err := record.Pick(ctx, nil, arel.Average(q, p.ID)); err != nil || mean != nil {
+		t.Fatal(mean, err)
+	}
+	if _, err := record.Pick(ctx, nil, arel.Sum(q.Offset(-1), p.InventoryCount)); err == nil {
+		t.Fatal("accepted negative offset")
+	}
+}

@@ -3,48 +3,50 @@ package arel
 import "errors"
 
 //go:noinline
-func limitedCountCore(q selectCore, maxRows int) (projectedQuery, bool) {
+func limitedCountCore(q selectCore, maxRows int) projectedQuery {
 	sliced, err := q.slice(0, maxRows)
 	if err != nil {
-		return failedProjected(err), false
+		return failedProjected(err)
 	}
-	return projectedQuery{none: sliced.none, render: func(c *compiler, _ bool) {
+	return projectedQuery{emptyInput: sliced.emptyPage(), render: func(c *compiler, _ bool) {
 		sliced.appendCount(c)
-	}}, sliced.none
+	}}
 }
 
 // LimitedCount counts at most maxRows results from the existing page.
 // Counting outside the select keeps DISTINCT and grouped results intact.
 func LimitedCount[T any](src Source[T], maxRows int) Projection[int64] {
-	pq, isNone := limitedCountCore(src.Query().core, maxRows)
-	return onNoneCore(isNone, Projection[int64]{projectedQuery: pq})
+	pq := limitedCountCore(src.Query().core, maxRows)
+	return calculation[int64](pq)
 }
 
 //go:noinline
-func countOfCore(q selectCore, write node) (projectedQuery, bool) {
+func countOfCore(q selectCore, write node) projectedQuery {
 	if write == nil {
-		return projectedQuery{}, false
+		return projectedQuery{}
 	}
 	if len(q.having) == 0 && (q.limit != nil || q.offset != nil) {
 		if err := calculationError(q); err != nil {
-			return failedProjected(err), false
+			return failedProjected(err)
 		}
 		q.projects = []node{aliasNode(write, "value")}
 		page := selectCore{alias: "counted", derived: q.appendSQL}
-		return selectColumnFrom(page, aggregateNode("COUNT", columnNode("value"))), q.none
+		count := selectColumnFrom(page, aggregateNode("COUNT", columnNode("value")))
+		count.emptyInput = q.emptyPage()
+		return count
 	}
 	if q.distinct {
 		write = distinctArg(write)
 	}
-	return calculationCore(q, aggregateNode("COUNT", write), len(q.having) > 0), q.none
+	return calculationCore(q, aggregateNode("COUNT", write), len(q.having) > 0)
 }
 
 // CountOf counts non-NULL values. A page selects its rows before counting,
 // except with HAVING, where the page applies to the single aggregate row.
 // With Distinct the page consists of distinct values, including a possible NULL.
 func CountOf[T, V any](src Source[T], value Value[T, V]) Projection[int64] {
-	pq, isNone := countOfCore(src.Query().core, value.Expr().write)
-	return onNoneCore(isNone, Projection[int64]{projectedQuery: pq})
+	pq := countOfCore(src.Query().core, value.Expr().write)
+	return calculation[int64](pq)
 }
 
 // Sum returns zero for empty or all-NULL input. For SQL NULL use n.Sum().
@@ -56,7 +58,7 @@ func Sum[T, V, S, A any](src Source[T], n Number[T, V, S, A]) Projection[S] {
 	} else {
 		agg = aggregateNode("SUM", columnNode(string(n.Column)))
 	}
-	return onNoneCore(q.none, Projection[S]{projectedQuery: calculationCore(q, agg, true)})
+	return calculation[S](calculationCore(q, agg, true))
 }
 
 // Average keeps the database's native average type and returns nil for NULL.
@@ -68,23 +70,24 @@ func Average[T, V, S, A any](src Source[T], n Number[T, V, S, A]) Projection[*A]
 	} else {
 		agg = aggregateNode("AVG", columnNode(string(n.Column)))
 	}
-	return onNoneCore(q.none, Nullable(Projection[A]{projectedQuery: calculationCore(q, agg, false)}))
+	return calculation[*A](calculationCore(q, agg, false))
 }
 
 // Minimum and Maximum ignore NULLs and return nil if no values remain.
 func Minimum[T, V any](src Source[T], v interface{ Min() Expr[T, V] }) Projection[*V] {
 	q := src.Query().core
-	return onNoneCore(q.none, Nullable(Projection[V]{projectedQuery: calculationCore(q, v.Min().write, false)}))
+	return calculation[*V](calculationCore(q, v.Min().write, false))
 }
 func Maximum[T, V any](src Source[T], v interface{ Max() Expr[T, V] }) Projection[*V] {
 	q := src.Query().core
-	return onNoneCore(q.none, Nullable(Projection[V]{projectedQuery: calculationCore(q, v.Max().write, false)}))
+	return calculation[*V](calculationCore(q, v.Max().write, false))
 }
 
 // COUNT and SUM yield zero. Nullable extrema and averages yield nil.
 // Numeric wrappers such as pgtype.Numeric need a valid SQL zero.
-func onNoneCore[V any](none bool, p Projection[V]) Projection[V] {
-	if none {
+func calculation[V any](query projectedQuery) Projection[V] {
+	p := Projection[V]{projectedQuery: query}
+	if query.emptyInput {
 		p.constant = func() (V, error) {
 			var v V
 			if s, ok := any(&v).(interface{ Scan(any) error }); ok {
@@ -126,6 +129,7 @@ func zeroNode(c *compiler, _ string) { c.WriteByte('0') }
 // An ungrouped aggregate produces one row unless pagination or HAVING
 // removes it. A scalar subquery converts that missing row to SQL NULL
 // before applying the operation's empty-result convention.
+//
 //go:noinline
 func calculationCore(q selectCore, expr node, zero bool) projectedQuery {
 	if expr == nil {
@@ -146,7 +150,7 @@ func calculationCore(q selectCore, expr node, zero bool) projectedQuery {
 	if !wrap {
 		return selectColumnFrom(q, expr)
 	}
-	return projectedQuery{none: q.none, render: func(c *compiler, _ bool) {
+	return projectedQuery{emptyInput: q.emptyPage(), render: func(c *compiler, _ bool) {
 		c.WriteString("SELECT ")
 		expr(c, "")
 	}}

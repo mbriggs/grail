@@ -72,6 +72,8 @@ if term != "" {
 rows, err := matches.Order(Messages.ID.Desc()).Limit(100).Preload(Messages.Creator).All(ctx, db)
 ```
 
+With `Limit(0)`, model reads, finders, `Pick`, `Pluck` and scalar calculations compile the query and skip the database. Compiler errors still surface. A projection has no rows, while scalar calculations return one result. Counts and sums yield zero. Averages, minima and maxima yield nil. A nested projection still renders SQL for the database to evaluate.
+
 Applying another limit can replace `Limit(0)`. A `None()` scope stays empty across later limits and filters. Its SQL includes a false predicate so joins and subqueries work even when the outer statement executes.
 
 When an association has a `None()` scope or all owners lack a complete key, preloading clears that association without a database call. Grail first compiles the association scope, including any filters on the intermediate table. If compilation fails, the existing values on that edge stay intact. Earlier successful preloads still take effect.

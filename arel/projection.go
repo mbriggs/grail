@@ -11,13 +11,13 @@ type Selection[R any] interface {
 }
 
 type projectedQuery struct {
-	render func(*compiler, bool)
-	none   bool
+	render     func(*compiler, bool)
+	emptyInput bool
 }
 
 //go:noinline
 func projectedCore(q selectCore) projectedQuery {
-	return projectedQuery{none: q.none, render: func(c *compiler, first bool) {
+	return projectedQuery{emptyInput: q.emptyPage(), render: func(c *compiler, first bool) {
 		if first {
 			q.firstQuery().appendSQL(c)
 		} else {
@@ -58,11 +58,11 @@ func (p projectedQuery) BuildFirstFor(d Dialect) (string, []any, error) {
 // Projection selects one column or expression, preserving its result type.
 type Projection[V any] struct {
 	projectedQuery
-	// A scalar calculation over None still returns a single row.
+	// A scalar calculation over an empty page still returns a single row.
 	constant func() (V, error)
 }
 
-// KnownRows reports the local result of a selection over None. Call after
+// KnownRows reports the local result of a selection over None or Limit(0). Call after
 // compilation so invalid projections still report their normal build errors.
 func KnownRows[R any](selection Selection[R]) ([]R, bool, error) {
 	known, ok := selection.(interface{ knownRows() ([]R, bool, error) })
@@ -80,7 +80,7 @@ func (p Projection[V]) knownRows() ([]V, bool, error) {
 		}
 		return []V{v}, true, nil
 	}
-	if p.none {
+	if p.emptyInput {
 		return []V{}, true, nil
 	}
 	return nil, false, nil
@@ -141,7 +141,7 @@ type RowProjection[R any] struct {
 }
 
 func (p RowProjection[R]) knownRows() ([]R, bool, error) {
-	if p.none {
+	if p.emptyInput {
 		return []R{}, true, nil
 	}
 	return nil, false, nil

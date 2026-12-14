@@ -184,3 +184,44 @@ func TestEmptyPreloadChecksScopesBeforeClearing(t *testing.T) {
 		t.Fatal("valid empty preload left stale data")
 	}
 }
+
+func TestZeroInventoryPage(t *testing.T) {
+	t.Parallel()
+	ctx, db := catalog(t)
+	p := inv.Products
+	q := p.Preload(p.Category).Limit(0)
+	if _, err := q.Take(ctx, nil); err != sql.ErrNoRows {
+		t.Fatal(err)
+	}
+	if _, err := q.Last(ctx, nil); err != sql.ErrNoRows {
+		t.Fatal(err)
+	}
+	if _, err := q.First(ctx, nil); err != sql.ErrNoRows {
+		t.Fatal(err)
+	}
+	if _, err := orm.Pick(ctx, nil, p.Name.SelectFrom(q)); err != sql.ErrNoRows {
+		t.Fatal(err)
+	}
+	type item struct{ ID int64 }
+	rows, err := orm.Pluck(ctx, nil, arel.SelectInto(q, arel.Into(p.ID, func(i *item) *int64 { return &i.ID })))
+	if err != nil || rows == nil || len(rows) != 0 {
+		t.Fatal(rows, err)
+	}
+	if max, err := orm.Pick(ctx, nil, arel.Maximum(q, p.ID)); err != nil || max != nil {
+		t.Fatal(max, err)
+	}
+	count := arel.CountOf(q, p.CategoryID)
+	if n, err := orm.Pick(ctx, nil, count); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	if n, err := orm.Pick(ctx, db, arel.Scalar[inv.Product](count).SelectFrom(p)); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	if n, err := orm.Pick(ctx, db, arel.CountOf(q.Limit(3), p.CategoryID)); err != nil || n != 2 {
+		t.Fatal(n, err)
+	}
+	bad := q.Where(arel.TextColumn[inv.Product]("name").ILike("%"))
+	if _, err := orm.Pluck(ctx, nil, p.Name.SelectFrom(bad)); err == nil {
+		t.Fatal("accepted PostgreSQL predicate")
+	}
+}

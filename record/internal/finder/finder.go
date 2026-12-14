@@ -138,7 +138,7 @@ func Read[T any](q arel.Select[T], req Request, d arel.Dialect, scan func(arel.S
 		return nil, errors.New("record: invalid finder bounds")
 	}
 	rows := []T{}
-	if q.IsNone() || req.Count == 0 {
+	if q.IsNone() || q.LimitZero() || req.Count == 0 {
 		return rows, EmptyError(q, d, nil)
 	}
 	if req.FromEnd && !q.Ordered() {
@@ -161,6 +161,9 @@ func Read[T any](q arel.Select[T], req Request, d arel.Dialect, scan func(arel.S
 		if err != nil {
 			return nil, err
 		}
+	}
+	if q.LimitZero() {
+		return rows, EmptyError(q, d, nil)
 	}
 	width := req.Index + req.Count
 	next := 0

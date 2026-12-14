@@ -92,7 +92,7 @@ func (q Relation[T]) Scope(scopes ...func(Relation[T]) Relation[T]) Relation[T] 
 }
 
 func (q Relation[T]) All(ctx context.Context, db DB) ([]T, error) {
-	if q.query.IsNone() {
+	if q.query.IsNone() || q.query.LimitZero() {
 		return []T{}, finder.EmptyError(q.query, arel.PostgreSQL, nil)
 	}
 	rows, err := collect[T](ctx, db, q.query.Build)
@@ -197,21 +197,14 @@ func (q Relation[T]) Empty(ctx context.Context, db DB) (bool, error) {
 
 // One checks for exactly one result without loading records or associations.
 func (q Relation[T]) One(ctx context.Context, db DB) (bool, error) {
-	n, err := q.limitedCount(ctx, db)
+	n, err := Pick(ctx, db, arel.LimitedCount(q, 2))
 	return err == nil && n == 1, err
 }
 
 // Many reports whether the current page contains at least two results.
 func (q Relation[T]) Many(ctx context.Context, db DB) (bool, error) {
-	n, err := q.limitedCount(ctx, db)
+	n, err := Pick(ctx, db, arel.LimitedCount(q, 2))
 	return err == nil && n > 1, err
-}
-
-func (q Relation[T]) limitedCount(ctx context.Context, db DB) (int64, error) {
-	if q.query.IsNone() || q.query.LimitZero() {
-		return q.Count(ctx, db)
-	}
-	return Pick(ctx, db, arel.LimitedCount(q, 2))
 }
 
 func (q Relation[T]) Reorder(o ...Order[T]) Relation[T] { q.query = q.query.Reorder(o...); return q }

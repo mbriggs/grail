@@ -29,7 +29,7 @@ func (q Select[T]) TailSource(primary ...Order[T]) Select[T] {
 	if c.limit == nil && c.offset == nil && len(c.distinctOn) == 0 {
 		return q
 	}
-	if len(primary) == 0 || !q.Ordered() || c.none || !c.validBounds() || c.lock != "" || c.from.function {
+	if len(primary) == 0 || !q.Ordered() || c.emptyPage() || !c.validBounds() || c.lock != "" || c.from.function {
 		return q
 	}
 	if explicit && !c.ordersByKey(unwrapOrders(primary)) {

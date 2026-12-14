@@ -78,7 +78,8 @@ func TestProductFinders(t *testing.T) {
 	if firstPage.ID != 4 || len(firstPage.Subscribers) != 1 || firstPage.Subscribers[0].Product != firstPage || probe.calls != 2 {
 		t.Fatal(firstPage, probe.calls)
 	}
-	if _, err := page.Limit(0).Preload(p.Subscribers).FirstPtr(ctx, probe); !errors.Is(err, pgx.ErrNoRows) || probe.calls != 3 {
+	probe.calls = 0
+	if _, err := page.Limit(0).Preload(p.Subscribers).FirstPtr(ctx, probe); !errors.Is(err, pgx.ErrNoRows) || probe.calls != 0 {
 		t.Fatal(err, probe.calls)
 	}
 	// B4, B2, C5. Do not extend this page to include C1.
