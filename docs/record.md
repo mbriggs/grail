@@ -169,7 +169,7 @@ even when a caller mutates a slice element in place.
 |---|---|
 | New | Seed known literal defaults. Retain draft identity even when the caller supplies a key. |
 | Save a draft | Insert required values including zero. Leave unchanged server defaults to the engine. Use explicit Create assignments when presence matters, such as overriding a server default with NULL. |
-| Save a struct literal or partial scan | Reject before SQL under the current D11 policy. No guess based on the primary key. |
+| Save a struct literal or partial scan | Reject before SQL under [D11](../DECISIONS.md#d11-save-requires-a-draft-or-a-full-record). No guess based on the primary key. |
 | Full read or returned write | Capture keys, managed version and writable values before preloads. Exclude associations and non-key computed columns. An ordinary copy shares the private revision. |
 | Edit a loaded row | Update only changed writable fields. Match the original key and managed version. Return a fresh observation including database-generated values. |
 | No writable change | One SELECT checks the original key and any version. Preserve timestamps and version. A deleted or superseded versioned row gives ErrStale. |

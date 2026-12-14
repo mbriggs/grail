@@ -239,6 +239,25 @@ multirange fields. Use record.ChangeFor and record.Pluck for these values.
 The [generated PostgreSQL tests](recordgen/testdata/association_test.go)
 cover defaults, dirty tracking and round trips in text and binary formats.
 
+### D11. Save requires a draft or a full record
+
+Save accepts New drafts and full records returned by generated reads
+or writes. A struct literal, JSON decode into a fresh value or custom
+scan has no revision and fails before SQL. A missing
+revision cannot distinguish a new record from a partially loaded persisted
+one. Inferring intent from an ID would also mishandle caller-supplied keys.
+
+```go
+draft := Products.New()
+draft.Name = "Tea"
+saved, err := Products.Save(ctx, db, draft)
+```
+
+We rejected treating every untracked value as an insert, which would allow
+`Products.Save(ctx, db, Product{Name: "Tea"})`. This saves one line but can
+duplicate rows and overwrite literal defaults with omitted Go zero values.
+Explicit Create and Update already work without a revision.
+
 ## Pending
 
 ### D13. How should rich text retain inline record references?
@@ -299,25 +318,6 @@ method on each record to discover the root, constructor and binder. Either
 way, a single selection can feed multiple renderers. Ship only one spelling.
 The trial keeps explicit assignments for submitted zero values where the
 database computes a default that New cannot know.
-
-### D11. Should Save accept an untracked struct?
-
-The implementation currently accepts New drafts and full generated reads
-or write results. A struct literal, JSON decode into a fresh value or custom
-scan has no revision and fails before SQL. Keep this restriction. A missing
-revision cannot distinguish a new record from a partially loaded persisted
-one. Inferring intent from an ID would also mishandle caller-supplied keys.
-
-```go
-draft := Products.New()
-draft.Name = "Tea"
-saved, err := Products.Save(ctx, db, draft)
-```
-
-The alternative is to treat every untracked value as an insert, allowing
-`Products.Save(ctx, db, Product{Name: "Tea"})`. This saves one line but can
-duplicate rows and overwrite literal defaults with omitted Go zero values.
-Explicit Create and Update already work without a revision.
 
 ### D10. How should an operation inspect its last write?
 

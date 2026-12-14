@@ -85,7 +85,7 @@ public operation on the affected engine or client.
 Use [the record audit](record.md) as the baseline. Keep simple writes
 direct and pass context and the database explicitly.
 
-- [ ] **Edits and forms.** Resolve D11, D10 and D12 with Stockroom,
+- [ ] **Edits and forms.** Resolve D10 and D12 with Stockroom,
   SQLite inventory and Campfire profiles. Test untracked input, concurrent
   edits, missing versus null versus zero, duplicate scalars, lists and
   invalid redisplay. The controller owns the permitted shape. The view

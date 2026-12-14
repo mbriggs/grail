@@ -1063,7 +1063,7 @@ The [generator](recordgen/save.go) now emits Save for keyed tables.
 A New draft points at shared private defaults and owns its editable
 attributes. A full scan points at its own snapshot. This distinction also
 works for zero and caller-supplied primary keys. Untracked values return
-an error before SQL pending [D11](DECISIONS.md#d11-should-save-accept-an-untracked-struct).
+an error before SQL under [D11](DECISIONS.md#d11-save-requires-a-draft-or-a-full-record).
 An update compares each writable field once, using the same equality as
 Diff and the native column setter. Keys and managed versions come from the
 revision. Creation still delegates defaults and timestamps to the existing
