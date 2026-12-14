@@ -18,6 +18,18 @@ func (l Limits) valid(batch int) bool {
 	return batch >= 1 && l.MaxEntries >= 0 && l.MaxBytes >= 0 && validateTTL(l.MaxAge) == nil
 }
 
+// A generic plan can walk the entire primary key in FIFO order to find
+// zero victims. The two indexed minima let PostgreSQL skip that walk
+// when nothing has expired. Recheck each candidate under its row lock.
+const pruneAge = `WITH victims AS (
+ SELECT id FROM grail_cache.entries WHERE namespace=$1
+ AND ((SELECT min(expires_at) FROM grail_cache.entries WHERE namespace=$1)<=statement_timestamp()
+   OR (SELECT min(created_at) FROM grail_cache.entries WHERE namespace=$1)<=statement_timestamp()-$3::interval)
+ AND (expires_at<=statement_timestamp() OR created_at<=statement_timestamp()-$3::interval)
+ AND (refresh_until IS NULL OR refresh_until<=statement_timestamp())
+ ORDER BY id LIMIT $2 FOR UPDATE SKIP LOCKED)
+ DELETE FROM grail_cache.entries USING victims WHERE entries.id=victims.id`
+
 // Prune removes up to batch expired entries, then the oldest excess entries.
 // Active loaders are protected. Concurrent sweepers skip locked rows.
 func (p Postgres) Prune(ctx context.Context, limits Limits, batch int) (affected int64, failure error) {
@@ -34,6 +46,9 @@ func (p Postgres) Prune(ctx context.Context, limits Limits, batch int) (affected
  AND (refresh_until IS NULL OR refresh_until<=statement_timestamp())
  ORDER BY expires_at LIMIT $2 FOR UPDATE SKIP LOCKED)
  DELETE FROM grail_cache.entries USING victims WHERE entries.id=victims.id`, p.Namespace, batch)
+	}
+	if limits.MaxEntries == 0 && limits.MaxBytes == 0 {
+		return p.affected(ctx, pruneAge, p.Namespace, batch, limits.MaxAge)
 	}
 	return p.affected(ctx, `WITH candidates AS (
  SELECT id,xmin AS revision,expires_at<=statement_timestamp() OR ($3::interval>interval '0' AND created_at<=statement_timestamp()-$3::interval) AS expired,

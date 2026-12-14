@@ -56,7 +56,8 @@ func TestStoreInstall(t *testing.T) {
 	}{
 		{[]string{"install", "cable"}, []string{"CREATE SCHEMA grail_cable", "CREATE FUNCTION grail_cable.broadcast"}},
 		{[]string{"install", "--sqlite", "cable"}, []string{"CREATE TRIGGER grail_cable_advance"}},
-		{[]string{"install", "--sqlite", "cache"}, []string{"CREATE TABLE grail_cache_entries"}},
+		{[]string{"install", "cache"}, []string{"CREATE SCHEMA grail_cache", "CREATE TABLE grail_cache.entries", "ADD COLUMN version", "CREATE INDEX entries_age"}},
+		{[]string{"install", "--sqlite", "cache"}, []string{"CREATE TABLE grail_cache_entries", "CREATE INDEX grail_cache_age"}},
 	} {
 		dir := t.TempDir()
 		for range 2 {

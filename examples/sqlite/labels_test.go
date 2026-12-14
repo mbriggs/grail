@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"grail/cache"
 	"grail/examples/sqlite/inventory"
@@ -45,6 +46,17 @@ func TestProductLabels(t *testing.T) {
 	typed := cache.Typed(labels, cache.Text[string]{})
 	if cached, hit, err := typed.WithVersion("0").Get(ctx, "1"); err != nil || !hit || cached != string(first) {
 		t.Fatal(cached, hit, err)
+	}
+	// Evict the label by FIFO age while its TTL is still live. Rendering
+	// the same revision must repopulate it from the committed snapshot.
+	if _, err := labels.DB.ExecContext(ctx, "UPDATE grail_cache_entries SET created_at=0"); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := labels.Prune(ctx, cache.Limits{MaxAge: time.Hour}, 1); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if rendered, err := ProductLabel(ctx, labels, product); err != nil || !bytes.Equal(rendered, first) {
+		t.Fatal(string(rendered), err)
 	}
 	// A damaged cache entry must not be mistaken for rendered markup.
 	if err := labels.WithVersion("0").Set(ctx, "1", []byte("<broken>"), 0); err != nil {

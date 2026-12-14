@@ -157,7 +157,21 @@ func TestPrune(t *testing.T) {
 	}
 	_, err = db.Exec(ctx, "UPDATE grail_cache.entries SET created_at=now()-interval '1 day'")
 	check(t, err)
-	prune(cache.Limits{MaxAge: time.Hour}, 10, 2)
+	// A second session can pass a locked FIFO head. Roll back the first
+	// sweep to prove that each session deleted a different age victim.
+	limits := cache.Limits{MaxAge: time.Hour}
+	tx, err := db.Begin(ctx)
+	check(t, err)
+	defer tx.Rollback(context.Background())
+	if n, err := (cache.Postgres{DB: tx}).Prune(ctx, limits, 1); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	prune(limits, 10, 1)
+	check(t, tx.Rollback(ctx))
+	if _, ok, err := c.Get(ctx, "4"); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	prune(limits, 10, 1)
 	check(t, c.Set(ctx, "lock", nil, 0))
 	_, err = db.Exec(ctx, "UPDATE grail_cache.entries SET expires_at=now()")
 	check(t, err)

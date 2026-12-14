@@ -1,7 +1,9 @@
 package cache_test
 
 import (
+	"bytes"
 	"context"
+	"fmt"
 	"math"
 	"testing"
 	"time"
@@ -68,5 +70,64 @@ func exerciseFIFO(t *testing.T, store interface {
 	}
 	if _, ok, err := store.Get(ctx, "new"); err != nil || !ok {
 		t.Fatal(ok, err)
+	}
+}
+
+// Each bit selects one condition independently. A nonbinding capacity
+// limit exercises the original ranking query against the same histories.
+func TestAgePruneHistories(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	pg := testdb.Postgres(t, cache.Migrations())
+	lite, _ := sqliteStores(t)
+	for _, capacity := range []int64{0, 100} {
+		for _, batch := range []int{1, 2, 3, 4} {
+			ns := fmt.Sprintf("age-%d-%d", capacity, batch)
+			p := cache.Postgres{DB: pg, Namespace: ns}
+			s := cache.SQLite{DB: lite.DB, Namespace: ns}
+			// Mix protected and unprotected rows. Age order differs from
+			// insertion order, and one expired entry meets both cutoffs.
+			order := []int{7, 0, 2, 5, 1, 4, 3, 6}
+			for _, mask := range order {
+				old, expired, leased := mask&1 != 0, mask&2 != 0, mask&4 != 0
+				_, err := pg.Exec(ctx, `INSERT INTO grail_cache.entries(namespace,key,value,created_at,expires_at,refresh_token,refresh_until)
+ VALUES ($1,$2,'v',CASE WHEN $3 THEN now()-interval '2 days' ELSE now() END,
+ CASE WHEN $4 THEN now()-interval '1 day' ELSE 'infinity' END,
+ CASE WHEN $5 THEN 'lease' END,CASE WHEN $5 THEN now()+interval '1 day' END)`, ns, []byte{byte(mask)}, old, expired, leased)
+				check(t, err)
+				_, err = s.DB.ExecContext(ctx, `INSERT INTO grail_cache_entries(namespace,key,value,created_at,expires_at,refresh_token,refresh_until)
+ VALUES (?1,?2,x'01',CASE WHEN ?3 THEN 0 ELSE ?6 END,CASE WHEN ?4 THEN 0 ELSE 9223372036854775807 END,
+ CASE WHEN ?5 THEN 'lease' END,CASE WHEN ?5 THEN 9223372036854775807 END)`, ns, []byte{byte(mask)}, old, expired, leased, time.Now().UnixMicro())
+				check(t, err)
+			}
+			limits := cache.Limits{MaxAge: time.Hour, MaxEntries: capacity}
+			// FIFO victims are TTL-only (2), age-only (1), then both (3).
+			survivors := [][]byte{
+				{7, 0, 2, 5, 1, 4, 3, 6},
+				{7, 0, 5, 1, 4, 3, 6},
+				{7, 0, 5, 4, 3, 6},
+				{7, 0, 5, 4, 6},
+			}
+			for removed := 0; ; {
+				n, err := p.Prune(ctx, limits, batch)
+				check(t, err)
+				m, err := s.Prune(ctx, limits, batch)
+				check(t, err)
+				if n != int64(min(batch, 3-removed)) || m != n {
+					t.Fatal(ns, n, m, removed)
+				}
+				removed += int(n)
+				want := survivors[removed]
+				var a, b []byte
+				check(t, pg.QueryRow(ctx, "SELECT string_agg(key,''::bytea ORDER BY id) FROM grail_cache.entries WHERE namespace=$1", ns).Scan(&a))
+				check(t, s.DB.QueryRowContext(ctx, "SELECT CAST(group_concat(key,'') AS BLOB) FROM (SELECT key FROM grail_cache_entries WHERE namespace=? ORDER BY id)", ns).Scan(&b))
+				if !bytes.Equal(a, want) || !bytes.Equal(b, want) {
+					t.Fatalf("%s survivors pg=%v sqlite=%v want=%v", ns, a, b, want)
+				}
+				if n == 0 {
+					break
+				}
+			}
+		}
 	}
 }
