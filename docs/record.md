@@ -168,7 +168,7 @@ even when a caller mutates a slice element in place.
 | New | Seed known literal defaults. Retain draft identity even when the caller supplies a key. |
 | Save a draft | Insert required values including zero. Leave unchanged server defaults to the engine. Use explicit Create assignments when presence matters, such as overriding a server default with NULL. |
 | Save a struct literal or partial scan | Reject before SQL under the current D11 policy. No guess based on the primary key. |
-| Full read or returned write | Capture the observed attributes before preloads. Exclude associations. An ordinary copy shares the private revision. |
+| Full read or returned write | Capture keys, managed version and writable values before preloads. Exclude associations and non-key computed columns. An ordinary copy shares the private revision. |
 | Edit a loaded row | Update only changed writable fields. Match the original key and managed version. Return a fresh observation including database-generated values. |
 | No writable change | One SELECT checks the original key and any version. Preserve timestamps and version. A deleted or superseded versioned row gives ErrStale. |
 | Two writers | With a version, the first change invalidates both changed and unchanged stale proposals. Without a version, disjoint changes compose and overlapping fields take the last write. |
@@ -209,17 +209,23 @@ replaced the SearchDocument clone in snapshotMessage with
 `original.SearchDocument = nil`. Go 1.27.3, GOMAXPROCS=3, two runs of
 100 ms each. Allocation counts agreed across both runs.
 
-| Lexemes per message | Current bytes / allocations | Omit generated vector |
+| Lexemes per message | Before D16, bytes / allocations | After D16, bytes / allocations |
 |---:|---:|---:|
 | 0 (nil vector) | 11,200 / 50 | 11,200 / 50 |
 | 8 | 30,400 / 200 | 11,200 / 50 |
 | 64 | 160,000 / 200 | 11,200 / 50 |
 
-The experiment changed five generated lines to one, with no application
-or framework edits, new public concepts or SQL. Compile time and archive
-size were unmeasured. It excludes database decoding and rendering.
-The variant violates TestMessageRevision's full snapshot expectation.
-See D16 before changing the generator.
+The generated implementation reproduced the allocation counts above.
+Campfire dropped 22 generated lines including an unused clone helper.
+No application edits, extra database statements or API changes were
+needed. The generator added seven lines. Compile time and archive size
+were unmeasured. This isolates snapshot work from decoding and rendering.
+
+[Generated application tests](../recordgen/testdata/index_test.go) check
+PostgreSQL stored and SQLite virtual columns across Find, Save and Diff.
+[PostgreSQL cases](../recordgen/testdata/native_upsert_test.go) exercise
+a mutable computed primary key and writable search vector. The revision
+must own independent copies of both.
 
 ## Cost of shrinking the surface
 

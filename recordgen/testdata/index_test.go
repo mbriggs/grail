@@ -11,6 +11,7 @@ import (
 // Both engines run this test against compiled generated models. The indexes
 // have the same intent, expressed using each engine's own syntax.
 func testNamedIndexes(t *testing.T, db indexDB) {
+	t.Run("computed revision", func(t *testing.T) { testComputedRevision(t, db) })
 	t.Run("new", func(t *testing.T) { testDraftDefaults(t, db) })
 	t.Run("binary defaults", func(t *testing.T) { testBinaryDefaults(t, db) })
 	t.Run("counters", func(t *testing.T) { testCounterWrites(t, db) })
@@ -518,5 +519,28 @@ func testBinaryDefaults(t *testing.T, db indexDB) {
 	saved, err := p.Save(t.Context(), db, draft)
 	if err != nil || string(saved.Literal) != "Varbinary_default" || string(*saved.Arbitrary) != "\x00\x00\\\xff" || saved.EmptyBytes != nil {
 		t.Fatal(saved, err)
+	}
+}
+
+func testComputedRevision(t *testing.T, db indexDB) {
+	ctx := t.Context()
+	p := Titles
+	row, err := p.Create(ctx, db, p.Tenant.Set(42), p.Title.Set("Tea"), p.State.Set("draft"), p.Note.Set("computed"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := p.Find(ctx, db, row.ID)
+	if err != nil || before.Folded != "tea" || before.revision.Folded != "" {
+		t.Fatal(before, err)
+	}
+	edit := before
+	edit.Folded = "ignored"
+	edit.Title = "Mint"
+	after, err := p.Save(ctx, db, edit)
+	if err != nil || after.Folded != "mint" || after.revision.Folded != "" {
+		t.Fatal(after, err)
+	}
+	if !p.Diff(&before, &after).Changed(p.Folded) {
+		t.Fatal("Diff missed the recomputed value")
 	}
 }

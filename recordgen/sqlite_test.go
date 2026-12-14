@@ -57,6 +57,7 @@ second', enabled boolean NOT NULL DEFAULT '1',
  CREATE TABLE holidays(day DATE NOT NULL PRIMARY KEY, name TEXT NOT NULL);
  CREATE TABLE visits(id bigint NOT NULL PRIMARY KEY, name TEXT NOT NULL, created_on DATE NOT NULL, updated_on DATE NOT NULL DEFAULT '2001-01-01', updated_at DATETIME(6) NOT NULL, seen_at TIMESTAMP(3), lock_version bigint NOT NULL DEFAULT 0);
  CREATE TABLE titles(id INTEGER PRIMARY KEY, tenant INTEGER NOT NULL DEFAULT NULL, title TEXT NOT NULL, state TEXT NOT NULL, note TEXT NOT NULL,
+   folded text GENERATED ALWAYS AS (lower(title)) VIRTUAL NOT NULL,
    published_on DATE DEFAULT '2024-02-29', review_at DATETIME(6) DEFAULT '2001-01-01 00:00:01.123456+05:45',
    computed_at DATETIME(6) DEFAULT CURRENT_TIMESTAMP, created_at DATETIME(6) DEFAULT ((null)), updated_on DATE DEFAULT NULL, updated_at DATETIME NOT NULL DEFAULT '2000-01-01 00:00:00+00:00');
  CREATE UNIQUE INDEX "catalog (folded)" ON titles /* (quoted) */ (tenant, lower(replace(title, '),', '),')) COLLATE NOCASE DESC) WHERE state='live' AND title <> 'x,) --';

@@ -86,7 +86,9 @@ The [live comparison](record/dirty_rails_test.go) exercises Rails 8.2.0.alpha Ac
 Generated keyed tables support `Save(ctx, db, row)`. A draft from New
 inserts, including ordinary required fields even at zero. Unedited default
 values stay with the database. A full row remembers the key, lock version
-and values from its last read or write. Save compares writable fields to
+and writable values from its last read or write. Computed columns stay on
+the public row. Only computed primary keys also enter the private revision.
+Save compares writable fields to
 that revision and returns a freshly scanned row. Edits to a persisted key,
 managed version or generated column cannot redirect a write or set its
 version. Keep the returned value. The original draft still represents an

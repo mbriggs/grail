@@ -2,6 +2,7 @@ package recordgen
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"grail/schema"
@@ -24,6 +25,12 @@ func (g *generator) snapshot(t schema.Table, model string) {
 	fmt.Fprintf(&g.body, "func snapshot%s(row *%s){ original:=*row\n", model, model)
 	for _, c := range t.Columns {
 		field := "original." + GoName(c.Name)
+		// Save needs computed keys for its WHERE clause. Other computed
+		// values belong only to the public row, including for explicit Diff.
+		if c.Generated != "" && !slices.Contains(t.PrimaryKey, c.Name) {
+			fmt.Fprintf(&g.body, "%s=%s{}.%s\n", field, model, GoName(c.Name))
+			continue
+		}
 		typ := g.backend.column(c).scalar
 		if c.Array {
 			typ = "[]" + typ

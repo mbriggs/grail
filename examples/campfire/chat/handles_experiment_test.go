@@ -138,20 +138,9 @@ func BenchmarkTimelineRevisions(b *testing.B) {
 }
 
 func TestMessageRevision(t *testing.T) {
-	m := Message{SearchDocument: &pgtype.TSVector{Valid: true, Lexemes: []pgtype.TSVectorLexeme{
-		{Word: "one", Positions: []pgtype.TSVectorPosition{{Position: 1}}},
-		{Word: "two", Positions: []pgtype.TSVectorPosition{{Position: 2}}},
-		{Word: "three", Positions: []pgtype.TSVectorPosition{}},
-		{Word: "four"},
-	}}}
+	m := Message{Body: "one", SearchDocument: &pgtype.TSVector{Valid: true}}
 	snapshotMessage(&m)
-	if Messages.Diff(m.revision, &m).Any() {
-		t.Fatal("snapshot changed nil or empty positions")
-	}
-	m.SearchDocument.Lexemes[0].Positions[0].Position = 7
-	m.SearchDocument.Lexemes[1].Word = "edit"
-	terms := m.revision.SearchDocument.Lexemes
-	if terms[0].Positions[0].Position != 1 || terms[1].Word != "two" || cap(terms[0].Positions) != 1 {
-		t.Fatal(terms)
+	if m.revision.Body != m.Body || m.revision.SearchDocument != nil || m.SearchDocument == nil {
+		t.Fatal("expected only the public row to retain the generated vector")
 	}
 }

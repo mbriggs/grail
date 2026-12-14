@@ -62,11 +62,16 @@ func testProductDiff(t *testing.T, conn *pgx.Conn) {
 	if !slices.Equal(d.Names(), []string{"outline", "stops", "quality", "measurements", "observed_at"}) {
 		t.Fatal(d.Names())
 	}
-	if b.revision == nil || !slices.Equal(Products.Diff(b.revision, &b).Names(), d.Names()) {
+	// The computed cost belongs only to the public row.
+	pending := func(row Product) record.Diff[Product] {
+		row.Doubled = nil
+		return p.Diff(row.revision, &row)
+	}
+	if b.revision == nil || !slices.Equal(pending(b).Names(), d.Names()) {
 		t.Fatal("array revision aliased mutable scan data")
 	}
 	saved, err := p.Save(ctx, tx, b)
-	if err != nil || saved.Quality != nil || (*saved.Measurements)[0] != 2 || !(*saved.ObservedAt)[0].Equal(at.Add(time.Hour)) || p.Diff(saved.revision, &saved).Any() {
+	if err != nil || saved.Quality != nil || (*saved.Measurements)[0] != 2 || !(*saved.ObservedAt)[0].Equal(at.Add(time.Hour)) || pending(saved).Any() {
 		t.Fatal(saved, err)
 	}
 	if saved.Outline.P[0].Y != 3 || (*saved.Stops)[0].P.Y != 5 || !math.IsNaN(saved.Location.P.X) {
@@ -896,5 +901,44 @@ func testIntervalCalculations(t *testing.T, conn *pgx.Conn) {
 	zero, err := record.Pick(ctx, tx, empty.SelectFrom(p))
 	if err != nil || zero != (pgtype.Interval{Valid: true}) {
 		t.Fatal("nested empty sum", zero, err)
+	}
+}
+
+func TestWritableVectorRevision(t *testing.T) {
+	m := Product{Search: &pgtype.TSVector{Valid: true, Lexemes: []pgtype.TSVectorLexeme{
+		{Word: "one", Positions: []pgtype.TSVectorPosition{{Position: 1}}},
+		{Word: "two", Positions: []pgtype.TSVectorPosition{{Position: 2}}},
+		{Word: "three", Positions: []pgtype.TSVectorPosition{}},
+		{Word: "four"},
+	}}}
+	snapshotProduct(&m)
+	if Products.Diff(m.revision, &m).Any() {
+		t.Fatal("snapshot changed nil or empty positions")
+	}
+	m.Search.Lexemes[0].Positions[0].Position = 7
+	m.Search.Lexemes[1].Word = "edit"
+	terms := m.revision.Search.Lexemes
+	if terms[0].Positions[0].Position != 1 || terms[1].Word != "two" || cap(terms[0].Positions) != 1 {
+		t.Fatal(terms)
+	}
+}
+
+func testComputedKey(t *testing.T, conn *pgx.Conn) {
+	ctx := t.Context()
+	p := Slugs
+	row, err := p.Create(ctx, conn, p.Code.Set("a1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	row.Digest[0] = 0
+	row.Code = "b2"
+	saved, err := p.Save(ctx, conn, row)
+	if err != nil || !slices.Equal(saved.Digest, []byte{0xb2}) {
+		t.Fatal(saved, err)
+	}
+	saved.Digest[0] = 0
+	fresh, err := p.Save(ctx, conn, saved)
+	if err != nil || !slices.Equal(fresh.Digest, []byte{0xb2}) {
+		t.Fatal(fresh, err)
 	}
 }

@@ -14,7 +14,7 @@ spanning several records. See the [comparison](PERSISTENCE.md#removing-the-mutab
 ### D7. Full records remember their persisted revision
 
 Generated full reads and writes now capture revisions. Save works on both engines.
-Full records carry an immutable snapshot of the persisted attributes observed on load or returned by a write.
+Full records carry an immutable snapshot of the attributes used by Save (D16).
 Copies can share that snapshot. Associations stay out of it. Partial
 projections, aggregates and plucked values need no tracking.
 
@@ -29,7 +29,7 @@ saved, err := Products.Save(ctx, db, revised)
 
 Save compares the proposal to its own revision and writes only changed,
 writable columns. It leaves the proposal and its original intact. On success
-the returned row has a fresh revision including database-generated values.
+the returned row includes database-generated values and a fresh revision.
 Neither a later read nor a save through a different copy can replace the
 original. A revision describes an observation and carries no commit guarantee.
 There is no requirement for a session cache or automatic flush.
@@ -175,31 +175,19 @@ SolePtr preserves inverse identity. Moving seven methods to package
 functions saved only 1.27% of the Campfire chat archive. See the
 [finder contract and measurements](docs/record.md).
 
+### D16. Keep computed values on the public row
+
+The private revision retains the original key, managed version and writable
+attributes. Omit computed columns unless they participate in the primary
+key. Preserve deep copies of mutable keys and writable values. Use Diff
+on two full public observations to compare computed results.
+
+Campfire saves 148,800 bytes per 50 messages in the
+[64-lexeme trial](docs/record.md#revision-allocation-experiment).
+This gives up recovering every original computed value from a single
+edited record. Keep a separate observation when the operation needs it.
+
 ## Pending
-
-### D16. Must a private revision retain unwritable generated values?
-
-I recommend retaining the original keys, managed version and writable
-attributes. Omit computed columns from the private revision when none of
-these roles needs them. Keep the public returned row and explicit Diff
-complete. Preserve deep copies of writable blobs and mutable keys.
-
-```go
-edit := message
-edit.Body = "Corrected"
-saved, err := Messages.Save(ctx, tx, edit)
-if err != nil {
-    return err
-}
-changes := Messages.Diff(&message, &saved)
-```
-
-Here the two explicit observations include SearchDocument. Save never
-assigns that generated column. A narrower revision saves 148,800 bytes
-per 50 messages in the [64-lexeme trial](docs/record.md#revision-allocation-experiment).
-The cost is losing a full private before-image for future dirty tracking.
-D7 and TestMessageRevision currently require one. Keeping the full copy
-preserves that option. No generator behavior has changed.
 
 ### D14. How should nullable PostgreSQL multiranges scan?
 

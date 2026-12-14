@@ -1129,11 +1129,7 @@ type Message struct {
 
 func snapshotMessage(row *Message) {
 	original := *row
-	if original.SearchDocument != nil {
-		v := *original.SearchDocument
-		original.SearchDocument = &v
-		v.Lexemes = cloneLexemes(v.Lexemes)
-	}
+	original.SearchDocument = Message{}.SearchDocument
 	row.revision = &original
 }
 
@@ -2468,22 +2464,4 @@ func (table opsUser) Save(ctx context.Context, db record.DB, row User) (User, er
 		return table.Create(ctx, db, fields...)
 	}
 	return table.Update(ctx, db, before.ID, fields...)
-}
-
-func cloneLexemes(src []pgtype.TSVectorLexeme) []pgtype.TSVectorLexeme {
-	out := slices.Clone(src)
-	total := 0
-	for _, term := range src {
-		total += len(term.Positions)
-	}
-	pool := make([]pgtype.TSVectorPosition, total)
-	for i, term := range src {
-		if term.Positions == nil {
-			continue
-		}
-		n := copy(pool, term.Positions)
-		out[i].Positions = pool[:n:n]
-		pool = pool[n:]
-	}
-	return out
 }
