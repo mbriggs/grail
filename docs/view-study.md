@@ -276,3 +276,40 @@ as a regression check.
 This experiment supports a single yield site. Callers can nest blocks,
 but a wrapper cannot invoke another wrapper yet. It does not measure
 expansion cost, implement fragment storage or test Rails yield arguments.
+
+## Action View helper inventory
+
+Group the 26 modules included by Rails' `actionview/lib/action_view/helpers.rb`
+by the work a port needs to preserve. These are candidates for trials.
+Naming a capability here makes no commitment to a Go method.
+
+| Rails helper families | What Grail should supply | What the application writes |
+|---|---|---|
+| Text, Number, Date, Translation | Standard formatting for counts, truncation, numbers, money, sizes and time distances. Test rounding, irregular plurals, locale and time boundaries. | Domain wording, translations, currency and time zone choices. |
+| Tag, Navigation, Url | Conditional class lists, route paths, current-page checks and protected form submissions. Keep request-derived URLs on the controller. | Anchors, attributes, icons and accessible labels in HTML. |
+| ActiveModel, Form, FormOptions, FormTag | Field naming, IDs, labels, errors, redisplay, checked and selected values. Share submission behavior across bound and unbound forms. | The permitted input shape, arrangement and custom controls. |
+| Csrf, Csp, ContentExfiltrationPrevention | Request tokens, policy nonces and safe form destinations. Check the exact defenses required by each browser-facing operation. | Site policy and approved destinations. |
+| AssetTag, AssetUrl, JavaScript | Resolve versioned asset paths. Keep configured hosts separate from request-derived origins. Rely on contextual escaping. | Script and image markup, client behavior and build tools. |
+| Controller, Rendering, Capture, Cache | Carry the receiver, partial input, named content and fragment lifetime through rendering. Check the same layout on hits and misses. | Controller helpers, wrappers, cache keys and audience boundaries. |
+| OutputSafety, Sanitize | Keep ordinary values escaped. Use the existing rich text boundary for accepted markup. Avoid a general raw-string helper. | Choose when a field contains rich text. |
+| AtomFeed, Debug | Start with Go's XML encoder and explicit development diagnostics. Revisit shared behavior with a port that needs it. | Feed structure and deliberate selection of diagnostic fields. |
+
+### First comparison
+
+At `91e00bb`, counting literal occurrences under both applications'
+`web/templates` directories gave the following. These are source sites,
+excluding markup emitted by [shared fields](../web/form.go).
+
+| Application | Anchors | Forms | CSRF partial calls | Explicit method overrides |
+|---|---:|---:|---:|---:|
+| Stockroom | 10 | 5 | 4 | 1 |
+| Campfire | 37 | 22 | 19 | 11 |
+
+Rails' `navigation_helper.rb` builds the button and passes its contents
+to `form_tag`. The tests in `navigation_helper_test.rb` cover block
+content, destinations and token behavior. Upstream Campfire's
+`messages/boosts/_boost.html.erb` supplies data attributes, an icon and
+screen-reader text. Compare a single call for [sign out](../examples/campfire/web/templates/room.html)
+with a form wrapper around an ordinary button for the boost case.
+Keep the submit method in one place. Today Stockroom's shared fields
+infer PATCH from the record ID while Campfire writes overrides by hand.

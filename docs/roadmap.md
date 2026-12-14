@@ -199,6 +199,11 @@ can involve a package, editable generated code or a library integration.
   Measure registration and generated code costs. Compare time from saving
   a template to seeing the change in the browser, including recovery from
   an error reported at the original template line.
+- [ ] **View helpers.** Use the [Action View inventory](view-study.md#action-view-helper-inventory)
+  to compare Stockroom edits, Campfire sign out and a custom boost button.
+  Submit rendered forms through FormProtection and check method, destination,
+  token handling, accessibility and escaped redisplay. Remove duplicated
+  hidden fields as each caller moves.
 - [ ] **Retire legacy flash.** [Remove web.Flash](../DECISIONS.md#d26-retire-the-fixed-name-webflash-map)
   and migrate the [proxy test](../web/proxy_test.go) to FlashStore.
   Preserve cookie security and consumption checks behind trusted proxies.
