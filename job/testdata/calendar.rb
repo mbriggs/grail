@@ -5,6 +5,21 @@ require "json"
 ENV["TZ"] = "UTC"
 raise "expected EtOrbi 1.4 week anchor" unless EtOrbi.rweek_ref == "2018-12-31"
 
+# Check TestRecurringSecondsAcrossDST through the same UTC boundaries.
+sunday = Fugit.parse("every 5 minutes at seconds 10 and 40 every Sunday America/Toronto", multi: :fail)
+[["2026-03-08T05:00:00Z", 23], ["2026-11-01T04:00:00Z", 25]].each do |start, hours|
+  first = Time.iso8601(start)
+  after = first - 60
+  (hours * 12).times do |step|
+    [10, 40].each do |seconds|
+      expected = first + step * 300 + seconds
+      after = sunday.next_time(after).utc
+      raise "expected #{expected}, got #{after}" unless after == expected
+    end
+  end
+  raise "unexpected next Sunday" unless sunday.next_time(after).utc == first + (hours + 6 * 24) * 3600 + 10
+end
+
 # Check the calendar model used by TestRecurringMidnightRanges against Fugit.
 (0..24).to_a.repeated_permutation(2) do |first, last|
   next unless first == 24 || last == 24
@@ -124,6 +139,10 @@ cases = [
  "0 24-24 * * *", "0 24-2/2 * * *", "0 24-2/3 * * *", "0 24-23/24 * * *",
  "30 24/3 * * *", "30 24-2 * * * America/Toronto",
  "30 22-24/2 * * * America/Toronto", "0 0-24/5 * * *", "30 23-24 * * SUN",
+ "every minute at second 30", "every 5m at sec 30", "every minute at secs 10 and 30",
+ "every 5 minutes from minute 2 at second 15", "every 10m at seconds 0, 20 and 40",
+ "every 5 minutes at seconds 10 and 40 every Sunday America/Toronto",
+ "every hour at min 10", "every hour at mins 10 and 30",
  "every 5 minutes starting at minute 2", "every minute from minute 59",
  "every 7 seconds from second 02", "every 2 hours from hour 3 at minute 15",
  "every 3 days starting at day 2 at 9am", "every 2 months from month 2",

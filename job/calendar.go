@@ -632,7 +632,7 @@ func normalizeCronFields(fields []string) error {
 	return compactMonths(fields)
 }
 
-func minuteNumber(s string) int {
+func minuteOrSecond(s string) int {
 	n, err := strconv.ParseUint(s, 10, 8)
 	if err != nil || n > 59 {
 		return -1
@@ -650,26 +650,33 @@ func intervalCron(match []string, at, days string, invalid error) (string, error
 	}
 	fields := []string{"0", "0", "*", "*", days}
 	switch match[2] {
-	case "second", "minute":
+	case "second":
 		if at != "" {
 			return "", invalid
 		}
-		if match[2] == "second" {
-			return step + " * * * * *", nil
+		return step + " * * * * *", nil
+	case "minute", "hour":
+		// Both intervals can select positions in the next smaller unit.
+		// Only emit the sixth cron field when seconds are specified.
+		unit := "minute"
+		if match[2] == "minute" {
+			if at == "" {
+				return step + " * * * " + days, nil
+			}
+			unit = "second"
+			fields = []string{"0", "0", "*", "*", "*", days}
 		}
-		return step + " * * * " + days, nil
-	case "hour":
 		fields[1] = step
-		if at == "" {
-			return strings.Join(fields, " "), nil
-		}
-		unit, minutes, _ := strings.Cut(at, " ")
-		if unit != "minute" && unit != "minutes" {
-			return "", invalid
-		}
-		fields[0] = calendarList(minutes, minuteNumber)
-		if fields[0] == "" {
-			return "", invalid
+		if at != "" {
+			name, values, _ := strings.Cut(at, " ")
+			name = strings.TrimSuffix(name, "s")
+			if name != unit && name != unit[:3] {
+				return "", invalid
+			}
+			fields[0] = calendarList(values, minuteOrSecond)
+			if fields[0] == "" {
+				return "", invalid
+			}
 		}
 		return strings.Join(fields, " "), nil
 	case "day":

@@ -22,7 +22,7 @@ func TestRecurringFugit(t *testing.T) {
 		Runs map[string]time.Time
 	}
 	check(t, json.Unmarshal(data, &cases))
-	if len(cases) < 238 {
+	if len(cases) < 246 {
 		t.Fatal("missing schedule fixtures")
 	}
 	for _, tc := range cases {
@@ -93,6 +93,8 @@ func TestRecurringInvalidPhrases(t *testing.T) {
 	t.Parallel()
 	for _, spec := range []string{
 		"@reboot", "@NOON", "@noon tomorrow", "TZ=UTC @noon America/Toronto",
+		"every minute at second 60", "every minute at seconds 5 and -1", "every minute at sec",
+		"every minute at seconds 1,,2", "every minute at minutes 5", "every hour at second 10",
 		"every weekday every 30 seconds", "every 2 days every Monday", "every 3M every Saturday",
 		"every weekday every hour every Monday", "every 15 minutes every 2 hours", "every weekday every Friday",
 		"every day from 9:15 to 17:15", "every 2 hours from 9am to 5pm", "every day from 9am to 5pm at 2pm",
@@ -209,7 +211,8 @@ func TestRecurringPersistedZone(t *testing.T) {
 	japan := makeTask("alias", "every day at 9am in Japan")
 	offsets := makeTask("offsets", "every 2 hours at minutes 0, 15 and 45 UTC")
 	business := makeTask("business", "every weekday every 15m from 9am to 5pm")
-	s := Scheduler{TimeZone: "Eastern Time (US & Canada)", Static: []Task{morning, madrid, offsets, japan, business}}
+	seconds := makeTask("seconds", "every Sunday every minute at seconds 10 and 40")
+	s := Scheduler{TimeZone: "Eastern Time (US & Canada)", Static: []Task{morning, madrid, offsets, japan, business, seconds}}
 	check(t, s.Sync(ctx, db))
 	dynamic, err := s.Resolve(makeTask("dynamic", "every day at 9am"))
 	check(t, err)
@@ -218,12 +221,14 @@ func TestRecurringPersistedZone(t *testing.T) {
 	// advance each calendar in the right zone across the spring DST gap.
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.recurring_tasks SET next_at='2024-03-09 14:00Z'")
 	check(t, err)
+	_, err = db.Exec(ctx, "UPDATE grail_jobs.recurring_tasks SET next_at='2024-03-10 06:59:40Z' WHERE task_key='seconds'")
+	check(t, err)
 	s.Static[0] = makeTask("morning", "0 9 * * *")
 	s.Static[1] = makeTask("explicit", "0 9 * * * Europe/Madrid")
 	check(t, s.Sync(ctx, db))
 	n, err := (Scheduler{Dynamic: true}).Tick(ctx, db)
 	check(t, err)
-	if n != 6 {
+	if n != 7 {
 		t.Fatal(n)
 	}
 	read := func(key string) time.Time {
@@ -235,6 +240,9 @@ func TestRecurringPersistedZone(t *testing.T) {
 		if got := read(key); !got.Equal(time.Date(2024, 3, 10, hour, 0, 0, 0, time.UTC)) {
 			t.Fatal(key, got)
 		}
+	}
+	if got := read("seconds"); !got.Equal(time.Date(2024, 3, 10, 7, 0, 10, 0, time.UTC)) {
+		t.Fatal("expected 03:00:10 after the spring gap", got)
 	}
 	if got := read("offsets"); !got.Equal(time.Date(2024, 3, 9, 14, 15, 0, 0, time.UTC)) {
 		t.Fatal(got)
@@ -294,6 +302,38 @@ func TestRecurringClockTransitions(t *testing.T) {
 		got, err := task.Next(after)
 		if err != nil || got.Format(time.RFC3339) != tc.want {
 			t.Errorf("%s after %s got %v (%v), want %s", tc.spec, tc.after, got, err, tc.want)
+		}
+	}
+}
+
+// Walk UTC instants independently of cron. Toronto's spring Sunday lasts
+// 23 hours and its autumn Sunday lasts 25. Check both local day boundaries.
+func TestRecurringSecondsAcrossDST(t *testing.T) {
+	t.Parallel()
+	loc, err := time.LoadLocation("America/Toronto")
+	check(t, err)
+	task, err := Recurring("review", "every 5 minutes at seconds 10 and 40 every Sunday America/Toronto", Queue[int]("q"), 1, Options{})
+	check(t, err)
+	for _, date := range []time.Time{
+		time.Date(2026, 3, 8, 0, 0, 0, 0, loc),
+		time.Date(2026, 11, 1, 0, 0, 0, 0, loc),
+	} {
+		after := date.UTC().Add(-time.Minute)
+		end := date.AddDate(0, 0, 1)
+		for minute := date.UTC(); minute.Before(end); minute = minute.Add(5 * time.Minute) {
+			for _, second := range []int{10, 40} {
+				want := minute.Add(time.Duration(second) * time.Second)
+				got, err := task.Next(after)
+				if err != nil || !got.Equal(want) {
+					t.Fatalf("after %v got %v (%v), want %v", after, got, err, want)
+				}
+				after = got
+			}
+		}
+		got, err := task.Next(after)
+		want := date.AddDate(0, 0, 7).Add(10 * time.Second)
+		if err != nil || !got.Equal(want) {
+			t.Fatalf("after %v got %v (%v), want next Sunday %v", after, got, err, want)
 		}
 	}
 }
