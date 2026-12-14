@@ -425,9 +425,12 @@ function connectRoom(events, delay = 1000) {
     lastFrame = Date.now()
     const {type, identifier, message, reconnect, reason} = JSON.parse(event.data)
     if (type === "welcome") {
-      send("subscribe", updates)
+      // The room's first frame refreshes the sidebar. Establish both
+      // notice cursors first so no change can fall after that snapshot
+      // but before we start listening.
       send("subscribe", reads)
       send("subscribe", unreads)
+      send("subscribe", updates)
       send("subscribe", typing)
     } else if (type === "confirm_subscription") {
       confirmed.add(identifier)

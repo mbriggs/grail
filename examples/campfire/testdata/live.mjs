@@ -187,9 +187,39 @@ try {
   // Move Bea away from the first room, then let the background worker
   // deliver an unread notice and a second tab acknowledge it.
   await bea.goto(base + "/rooms/opens/new")
+  // Freeze a real sidebar snapshot while newer notices arrive on the socket.
+  await bea.addInitScript(() => {
+    const fetch = window.fetch
+    window.holdSidebar = () => {
+      const resume = Promise.withResolvers()
+      window.releaseSidebar = resume.resolve
+      window.snapshot = undefined
+      window.fetch = async (...args) => {
+        const response = await fetch(...args)
+        if (new URL(response.url).pathname === location.pathname) {
+          window.fetch = fetch
+          const html = await response.clone().text()
+          const doc = new DOMParser().parseFromString(html, "text/html")
+          window.snapshot = !!doc.querySelector('nav a[href="/rooms/1"]').querySelector(".unread")
+          await resume.promise
+        }
+        return response
+      }
+    }
+    window.holdSidebar()
+  })
+  const subscriptions = []
+  bea.on("websocket", socket => socket.on("framereceived", ({payload}) => {
+    const frame = JSON.parse(payload)
+    if (frame.type === "confirm_subscription") subscriptions.push(JSON.parse(frame.identifier).channel)
+  }))
   await bea.getByLabel("Room name").fill("Garden")
   await bea.getByText("Create room", {exact: true}).click()
   await bea.waitForFunction(() => window.signedRoom && window.readyCount === 1)
+  await bea.waitForFunction(() => window.snapshot === false)
+  for (const channel of ["ReadRoomsChannel", "UnreadRoomsChannel"]) {
+    assert.ok(subscriptions.includes(channel) && subscriptions.indexOf(channel) < subscriptions.indexOf("RoomMessagesChannel"), subscriptions.join(", "))
+  }
   await ada.bringToFront()
   await editor.fill("A notice")
   await ada.getByText("Send", {exact: true}).click()
@@ -197,22 +227,34 @@ try {
   const badge = bea.locator('nav a[href="/rooms/1"] .unread')
   await bea.waitForFunction(() => JSON.parse(window.unreadFrame || "{}").message?.roomId === 1)
   await badge.waitFor()
+  await bea.evaluate(() => window.releaseSidebar())
+  await bea.waitForFunction(() => !running)
+  assert.equal(await badge.count(), 1)
+  await bea.evaluate(() => window.holdSidebar())
+  const refreshed = bea.evaluate(() => refresh())
+  await bea.waitForFunction(() => window.snapshot === true)
   const second = await bea.context().newPage()
   await second.goto(base + "/rooms/1")
   await bea.waitForFunction(() => window.receipt?.room_id === 1)
   await badge.waitFor({state: "detached"})
-  // Check both synthetic frames in one browser task. An authoritative
+  await bea.evaluate(() => window.releaseSidebar())
+  await refreshed
+  assert.equal(await badge.count(), 0)
+  // Check all synthetic frames in one browser task. An authoritative
   // sidebar refresh between tasks can clear the synthetic unread badge.
   const counts = await bea.evaluate(() => {
     const count = () => document.querySelectorAll('nav a[href="/rooms/1"] .unread').length
     window.roomSocket.dispatchEvent(new MessageEvent("message", {data: window.unreadFrame}))
     const stale = count()
     const later = JSON.parse(window.unreadFrame)
-    later.message.at = window.receipt.at + 0.001
+    later.message.at = window.receipt.at
     window.roomSocket.dispatchEvent(new MessageEvent("message", {data: JSON.stringify(later)}))
-    return [stale, count()]
+    const tied = count()
+    later.message.at += 0.001
+    window.roomSocket.dispatchEvent(new MessageEvent("message", {data: JSON.stringify(later)}))
+    return [stale, tied, count()]
   })
-  assert.deepEqual(counts, [0, 1])
+  assert.deepEqual(counts, [0, 0, 1])
   // Bea changes her preference in a separate tab. The active room must
   // refresh its sidebar without disturbing the composer or Ada's sidebar.
   await second.goto(base + "/rooms/1/involvement")

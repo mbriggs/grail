@@ -149,7 +149,7 @@ The [port ledger](PORT.md) tracks the smaller set of behaviors exercised in Go. 
 | `system/starting_pings_test.rb` | 1 | [Yes](PORT.md#starting-direct-conversations) |
 | `system/subscribing_to_notifications_test.rb` | 2 |  |
 | `system/unfurling_links_test.rb` | 1 |  |
-| `system/unread_rooms_test.rb` | 4 |  |
+| `system/unread_rooms_test.rb` | 4 | [Yes](PORT.md#signed-streams-and-unread-events) |
 | `system/uploading_files_test.rb` | 5 | [Yes](PORT.md#file-uploads) |
 | `system/using_custom_emoji_test.rb` | 6 | [Yes](PORT.md#custom-emoji) |
-| **Total** | **994** | **59 files** |
+| **Total** | **994** | **60 files** |
