@@ -166,7 +166,7 @@ Pass a `*sql.DB` configured with a busy timeout on every connection. The invento
 
 The schema uses STRICT tables and stores binary values in BLOB columns. Counter overflow fails the update. Bulk operations reuse a prepared statement inside one transaction so large batches stay within the bind limit. Bulk reads request a read-only transaction. With modernc SQLite and WAL, a second connection can read committed entries during a write even with `_txlock=immediate`. A single-connection pool still serializes operations.
 
-SQLite samples the clock after obtaining a connection. An entry that expires while the caller waits for the pool counts as a miss. Imports keep their absolute deadlines, and pruning includes entries that expired during the wait. Relative TTLs for new writes and refresh publications start after the pool wait. Bulk reads and writes use one time per batch. The clock sample precedes any subsequent file lock wait.
+SQLite samples the clock after obtaining a connection. An entry that expires while the caller waits for the pool counts as a miss. Imports keep their absolute deadlines, and pruning includes entries that expired during the wait. Relative TTLs for new writes and refresh publications start after the pool wait. Bulk reads and writes use one time per batch. SetMulti, SetVersions and SetIfAbsent reserve the writer before sampling the clock. This costs one extra statement per bulk write. A file lock wait can still consume lifetime on single Set and refresh publication.
 
 ## Sharding
 

@@ -84,6 +84,10 @@ func (p SQLite) Set(ctx context.Context, key string, value []byte, ttl time.Dura
 	return err
 }
 
+// A deferred transaction only holds a connection. Reserve the writer
+// before sampling the application clock without changing any rows.
+const sqliteReserveWriter = "UPDATE grail_cache_entries SET value=value WHERE 0"
+
 func (p SQLite) SetIfAbsent(ctx context.Context, key string, value []byte, ttl time.Duration) (found bool, failure error) {
 	ctx, op := begin(ctx, Write, 1)
 	defer op.changed(&found, &failure)
@@ -95,9 +99,7 @@ func (p SQLite) SetIfAbsent(ctx context.Context, key string, value []byte, ttl t
 		return false, err
 	}
 	defer tx.Rollback()
-	// A deferred transaction only holds a connection. Reserve the writer
-	// before sampling the application clock without changing any rows.
-	if _, err := tx.ExecContext(ctx, "UPDATE grail_cache_entries SET value=value WHERE 0"); err != nil {
+	if _, err := tx.ExecContext(ctx, sqliteReserveWriter); err != nil {
 		return false, err
 	}
 	result, err := tx.ExecContext(ctx, sqliteSet+" WHERE expires_at<=excluded.created_at", sqliteNow{}, ttl.Microseconds(), p.Namespace, entryKey(key), value, p.revision())
@@ -131,6 +133,11 @@ func (p SQLite) batch(ctx context.Context, opts *sql.TxOptions, query string, ru
 		return err
 	}
 	defer tx.Rollback()
+	if query == sqliteSet {
+		if _, err := tx.ExecContext(ctx, sqliteReserveWriter); err != nil {
+			return err
+		}
+	}
 	stmt, err := tx.PrepareContext(ctx, query)
 	if err != nil {
 		return err

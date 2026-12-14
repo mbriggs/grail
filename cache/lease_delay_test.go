@@ -369,3 +369,55 @@ func TestDelayedLeaseReplacement(t *testing.T) {
 		t.Fatal(string(got), err)
 	}
 }
+
+// The batch already owns a connection. Only the other pool's WAL writer
+// stands between it and the first insert. Compare stored deadlines to the
+// instant before unlock, independent of how long the writer takes to resume.
+func TestSQLiteBatchWriterWait(t *testing.T) {
+	t.Parallel()
+	for _, versioned := range []bool{false, true} {
+		name := "SetMulti"
+		if versioned {
+			name = "SetVersions"
+		}
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			holder, store := sqliteStores(t)
+			tx, err := holder.DB.BeginTx(ctx, nil)
+			check(t, err)
+			defer tx.Rollback()
+			_, err = tx.ExecContext(ctx, "DELETE FROM grail_cache_entries")
+			check(t, err)
+			const ttl = time.Minute
+			done := make(chan error, 1)
+			go func() {
+				if versioned {
+					done <- store.SetVersions(ctx, map[string]cache.VersionedValue{"a": {Version: "1"}, "b": {Version: "2"}}, ttl)
+				} else {
+					done <- store.SetMulti(ctx, map[string][]byte{"a": nil, "b": nil}, ttl)
+				}
+			}()
+			for store.DB.Stats().InUse == 0 {
+				select {
+				case err := <-done:
+					t.Fatalf("batch finished before unlock: %v", err)
+				case <-time.After(time.Millisecond):
+				}
+			}
+			select {
+			case err := <-done:
+				t.Fatalf("batch finished before unlock: %v", err)
+			case <-time.After(20 * time.Millisecond):
+			}
+			release := time.Now().UnixMicro()
+			check(t, tx.Commit())
+			check(t, <-done)
+			var count int
+			var first, last int64
+			check(t, holder.DB.QueryRowContext(ctx, "SELECT count(*),min(expires_at),max(expires_at) FROM grail_cache_entries").Scan(&count, &first, &last))
+			if count != 2 || first != last || first-release < ttl.Microseconds() {
+				t.Fatalf("%d rows, remaining TTL at unlock %d..%d µs, want one deadline at least %s away", count, first-release, last-release, ttl)
+			}
+		})
+	}
+}
