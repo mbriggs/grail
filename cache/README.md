@@ -78,7 +78,7 @@ if err != nil {
 inserted, err := labels.WithVersion(revision).Import(ctx, key, entry, nil)
 ```
 
-`DecodeRailsString` accepts Active Support Cache::Coder string entries with the 7.1 header and optional zlib compression. UTF-8, binary and US-ASCII strings preserve their bytes. Export decrypted values from Solid Cache. Ruby objects, serialized revisions and custom compression require conversion at the source. Run the [live Ruby comparison](import_test.go) with `GRAIL_ACTIVE_SUPPORT_LIB` set to the absolute path of `rails/activesupport/lib`.
+`DecodeRailsString` accepts Active Support Cache::Coder string entries with the 7.1 header and optional zlib compression. UTF-8, binary and US-ASCII strings preserve their bytes. Use `cache.Bytes{}` or `cache.Text[string]{}` as the destination codec for binary strings. JSON strings replace invalid UTF-8. Malformed zlib streams match `ErrCorrupt` and size violations match `ErrTooLarge`. Export decrypted values from Solid Cache. Ruby objects, serialized revisions and custom compression require conversion at the source. Run the [live Ruby comparison](import_test.go) with `GRAIL_ACTIVE_SUPPORT_LIB` set to the absolute path of `rails/activesupport/lib`.
 
 For unframed values, build a `cache.ImportEntry` directly with Payload, optional Version and absolute ExpiresAt. A zero time means no expiry. Pass the source codec as the last argument. Nil selects the destination codec. Import applies the destination's current format, compression, size limits and encryption. Decode errors return to the caller.
 

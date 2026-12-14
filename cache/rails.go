@@ -3,6 +3,7 @@ package cache
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"math"
 	"time"
 	"unicode/utf8"
@@ -60,7 +61,10 @@ func DecodeRailsString(data []byte, limit int) (ImportEntry, error) {
 		var err error
 		data, err = decompress(data, Zlib{}, limit)
 		if err != nil {
-			return ImportEntry{}, err
+			if errors.Is(err, ErrTooLarge) || errors.Is(err, ErrCorrupt) {
+				return ImportEntry{}, err
+			}
+			return ImportEntry{}, errors.Join(ErrCorrupt, err)
 		}
 	}
 	entry.Payload = data

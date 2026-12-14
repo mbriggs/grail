@@ -21,7 +21,7 @@ func TestCacheImport(t *testing.T) {
 		db := testdb.Postgres(t, cache.Migrations())
 		exerciseImport(t, cache.Postgres{DB: db}.Local())
 		var until time.Time
-		check(t, db.QueryRow(t.Context(), "SELECT expires_at FROM grail_cache.entries WHERE version IS NOT NULL").Scan(&until))
+		check(t, db.QueryRow(t.Context(), "SELECT min(expires_at) FROM grail_cache.entries WHERE version IS NOT NULL").Scan(&until))
 		if !until.Equal(importExpiry) {
 			t.Fatal(until)
 		}
@@ -30,7 +30,7 @@ func TestCacheImport(t *testing.T) {
 		a, _ := sqliteStores(t)
 		exerciseImport(t, a.Local())
 		var until int64
-		check(t, a.DB.QueryRow("SELECT expires_at FROM grail_cache_entries WHERE version IS NOT NULL").Scan(&until))
+		check(t, a.DB.QueryRow("SELECT min(expires_at) FROM grail_cache_entries WHERE version IS NOT NULL").Scan(&until))
 		if until != importExpiry.UnixMicro() {
 			t.Fatal(until)
 		}
@@ -44,7 +44,11 @@ func TestCacheImport(t *testing.T) {
 	})
 }
 
-var importExpiry = time.Now().Add(time.Hour).Truncate(time.Microsecond)
+// Active Support Cache::Coder.dump_compressed with an empty version,
+// binary "\xff\x00" repeated 100 times and expires_at 4102444800.125.
+const binaryRails = "001183000004e0ca90ee4100000000789cfbcff07f5840004f9d639d"
+
+var importExpiry = time.Unix(4102444800, 125000000)
 
 func exerciseImport(t *testing.T, raw cache.Local) {
 	ctx := t.Context()
@@ -53,8 +57,19 @@ func exerciseImport(t *testing.T, raw cache.Local) {
 	v := cache.Typed[string](raw, nil).Encrypted(ring)
 	v, err = v.WithFormats(3)
 	check(t, err)
-	rev := ""
-	entry := cache.ImportEntry{Payload: []byte("legacy"), Version: &rev, ExpiresAt: importExpiry}
+	data, err := hex.DecodeString(binaryRails)
+	check(t, err)
+	entry, err := cache.DecodeRailsString(data, 200)
+	check(t, err)
+	binary := cache.Typed(raw, cache.Bytes{}).Encrypted(ring).WithVersion("")
+	if ok, err := binary.Import(ctx, "binary", entry, nil); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	raw.Reset()
+	if got, hit, err := binary.Get(ctx, "binary"); !hit || err != nil || !bytes.Equal(got, bytes.Repeat([]byte{255, 0}, 100)) {
+		t.Fatal(got, hit, err)
+	}
+	entry = cache.ImportEntry{Payload: []byte("legacy"), Version: entry.Version}
 	source := cache.Text[string]{}
 	if _, hit, err := v.Get(ctx, "key"); hit || err != nil {
 		t.Fatal(hit, err)
@@ -120,10 +135,20 @@ func TestRailsStrings(t *testing.T) {
 	if _, err := cache.DecodeRailsString(data, 299); !errors.Is(err, cache.ErrTooLarge) {
 		t.Fatal(err)
 	}
-	for _, invalid := range [][]byte{data[:14], data[:len(data)-1], append(data, 0), []byte("raw")} {
-		if _, err := cache.DecodeRailsString(invalid, 300); err == nil {
-			t.Fatal(invalid)
+	for i := range data {
+		if _, err := cache.DecodeRailsString(data[:i], 300); !errors.Is(err, cache.ErrCorrupt) {
+			t.Fatalf("prefix of %d bytes: %v", i, err)
 		}
+	}
+	for _, i := range []int{15, len(data) - 1} {
+		broken := bytes.Clone(data)
+		broken[i] ^= 1
+		if _, err := cache.DecodeRailsString(broken, 300); !errors.Is(err, cache.ErrCorrupt) {
+			t.Fatalf("corruption at %d: %v", i, err)
+		}
+	}
+	if _, err := cache.DecodeRailsString(append(data, 0), 300); !errors.Is(err, cache.ErrCorrupt) {
+		t.Fatal(err)
 	}
 	for _, object := range []string{"001101000000000000f0bfffffffff0408692f", "001102000000000000f0bf05000000040822067678"} {
 		b, err := hex.DecodeString(object)
@@ -166,9 +191,14 @@ func TestLiveRailsStrings(t *testing.T) {
 func FuzzRailsString(f *testing.F) {
 	data, _ := hex.DecodeString(compressedRails)
 	f.Add(data)
+	binary, _ := hex.DecodeString(binaryRails)
+	f.Add(binary)
 	f.Add([]byte{})
 	f.Fuzz(func(t *testing.T, b []byte) {
 		got, err := cache.DecodeRailsString(b, 512)
+		if err != nil && !errors.Is(err, cache.ErrCorrupt) && !errors.Is(err, cache.ErrUnknownFormat) && !errors.Is(err, cache.ErrTooLarge) {
+			t.Fatal(err)
+		}
 		if err == nil && (len(got.Payload) > 512 || (got.Version != nil && len(*got.Version) > 512)) {
 			t.Fatal("size limit exceeded")
 		}
