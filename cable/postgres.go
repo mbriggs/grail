@@ -151,15 +151,23 @@ func (h *Hub) Listen(ctx context.Context, config *pgx.ConnConfig) {
 func (h *Hub) listen(ctx context.Context, config *pgx.ConnConfig) error {
 	setup, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	// WaitForNotification requires pgx's own notification buffer. An
-	// application callback on the shared config would disable that buffer.
+	// Deliver while pgx reads the message, including during an idle ping.
+	// The callback only signals local channels and never uses the connection.
 	dedicated := config.Copy()
-	dedicated.OnNotification = nil
+	dedicated.OnNotification = func(_ *pgconn.PgConn, n *pgconn.Notification) {
+		if n.Channel == Channel && n.Payload != "" {
+			h.signal(n.Payload)
+		}
+	}
 	conn, err := pgx.ConnectConfig(setup, dedicated)
 	if err != nil {
 		return err
 	}
-	defer conn.Close(context.Background())
+	defer func() {
+		closeCtx, stop := context.WithTimeout(ctx, time.Second)
+		defer stop()
+		conn.Close(closeCtx)
+	}()
 	if _, err := conn.Exec(setup, "LISTEN "+Channel); err != nil {
 		return err
 	}
@@ -171,21 +179,15 @@ func (h *Hub) listen(ctx context.Context, config *pgx.ConnConfig) error {
 	}
 	for ctx.Err() == nil {
 		wait, stop := context.WithTimeout(ctx, idle)
-		n, err := conn.WaitForNotification(wait)
+		err := conn.PgConn().WaitForNotification(wait)
 		stop()
 		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
 			probe, done := context.WithTimeout(ctx, 5*time.Second)
 			err = conn.Ping(probe)
 			done()
-			if err == nil {
-				continue
-			}
 		}
 		if err != nil {
 			return err
-		}
-		if n != nil && n.Channel == Channel && n.Payload != "" {
-			h.signal(n.Payload)
 		}
 	}
 	return ctx.Err()

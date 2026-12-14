@@ -4,7 +4,9 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"net"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -111,5 +113,95 @@ func TestListener(t *testing.T) {
 	wait(barrier)
 	if len(notices) != 0 {
 		t.Fatal("unsubscribe lost original topic")
+	}
+}
+
+// Keep the real PostgreSQL read side, but divert the first write after
+// LISTEN to a pipe. This works even when the connection uses TLS.
+type stalledWrite struct {
+	net.Conn
+	pipe  net.Conn
+	armed *atomic.Bool
+}
+
+func (c *stalledWrite) Write(b []byte) (int, error) {
+	if c.armed.Swap(false) {
+		return c.pipe.Write(b)
+	}
+	return c.Conn.Write(b)
+}
+
+func (c *stalledWrite) SetDeadline(t time.Time) error {
+	c.pipe.SetDeadline(t)
+	return c.Conn.SetDeadline(t)
+}
+
+func TestListenerStalledWrites(t *testing.T) {
+	db := testdb.Postgres(t)
+	for _, tc := range []struct {
+		name string
+		idle time.Duration
+	}{{"ping", 20 * time.Millisecond}, {"shutdown", time.Hour}} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+			defer cancel()
+			pipe, peer := net.Pipe()
+			defer pipe.Close()
+			defer peer.Close()
+			config := db.Config().ConnConfig.Copy()
+			dial := config.DialFunc
+			var armed atomic.Bool
+			config.DialFunc = func(ctx context.Context, network, addr string) (net.Conn, error) {
+				conn, err := dial(ctx, network, addr)
+				if err != nil {
+					return nil, err
+				}
+				return &stalledWrite{Conn: conn, pipe: pipe, armed: &armed}, nil
+			}
+			h := &cable.Hub{IdleInterval: tc.idle}
+			done := make(chan struct{})
+			go func() { defer close(done); h.Listen(ctx, config) }()
+			defer func() {
+				cancel()
+				select {
+				case <-done:
+					if armed.Load() {
+						t.Error("no write attempted")
+					}
+				case <-time.After(2 * time.Second):
+					t.Error("listener blocked on shutdown")
+					peer.Close()
+					<-done
+				}
+			}()
+			select {
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			case <-h.Ready():
+			}
+			armed.Store(true)
+			if tc.name == "shutdown" {
+				return
+			}
+			// Accept the ping locally without forwarding it. PostgreSQL
+			// can still send a notification while pgx awaits the reply.
+			check(t, peer.SetReadDeadline(time.Now().Add(time.Second)))
+			_, err := peer.Read(make([]byte, 4096))
+			check(t, err)
+			unrelated, unsubscribe := h.Subscribe("unrelated")
+			defer unsubscribe()
+			signal, stop := h.Subscribe("probe")
+			defer stop()
+			check(t, cable.Publish(ctx, db, "probe"))
+			select {
+			case <-ctx.Done():
+				t.Fatal("notification stuck behind ping")
+			case <-signal:
+				unsubscribe() // Wait for any in-flight reconnect broadcast.
+				if len(unrelated) != 0 {
+					t.Fatal("reconnect woke unrelated topic")
+				}
+			}
+		})
 	}
 }
