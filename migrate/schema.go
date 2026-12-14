@@ -102,12 +102,27 @@ func (r Runner) Load(ctx context.Context, path string) error {
 		return err
 	}
 	defer releaseLock(conn)
+	// pg_dump covers all application schemas. Template databases may already
+	// contain relations installed by extensions.
 	var occupied bool
-	if err := conn.QueryRow(ctx, "SELECT to_regclass('public.schema_migrations') IS NOT NULL").Scan(&occupied); err != nil {
+	if err := conn.QueryRow(ctx, `SELECT EXISTS (
+		SELECT FROM pg_catalog.pg_class c
+		JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+		WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
+		AND c.relkind IN ('r','p','f','v','m','S')
+		AND NOT EXISTS (
+			SELECT FROM pg_catalog.pg_depend d
+			WHERE d.classid = 'pg_catalog.pg_class'::regclass
+			AND d.objid = c.oid AND d.deptype = 'e'
+		)
+	)`).Scan(&occupied); err != nil {
 		return err
 	}
 	if occupied {
 		return fmt.Errorf("schema already initialized")
+	}
+	if path == "-" {
+		path = "./-" // psql treats a bare dash as stdin.
 	}
 	if err := r.tool(ctx, nil, "psql", "-X", "-q", "--set=ON_ERROR_STOP=1", "--single-transaction", "--file", path); err != nil {
 		return err

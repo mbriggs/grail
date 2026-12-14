@@ -1,0 +1,60 @@
+package migrate_test
+
+import (
+	"os"
+	"strings"
+	"testing"
+
+	"grail/migrate"
+)
+
+func TestRestorePreflight(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	raw, conn := database(t)
+	r := migrate.Runner{URL: raw, Environment: "test"}
+	path := t.TempDir() + "/schema.sql"
+	must(t, os.WriteFile(path, []byte("CREATE TABLE loaded(id int)"), 0600))
+	exec := func(stmt string) {
+		t.Helper()
+		_, err := conn.Exec(ctx, stmt)
+		must(t, err)
+	}
+	assertUntouched := func() {
+		t.Helper()
+		var pristine bool
+		must(t, conn.QueryRow(ctx, `SELECT to_regclass('loaded') IS NULL
+			AND to_regclass('public.schema_migrations') IS NULL
+			AND to_regclass('public.grail_metadata') IS NULL`).Scan(&pristine))
+		if !pristine {
+			t.Fatal("failed restore left schema or bookkeeping behind")
+		}
+	}
+	for _, ddl := range []string{
+		"CREATE TABLE existing.items AS SELECT 42 AS id",
+		"CREATE VIEW existing.items AS SELECT 42 AS id",
+		"CREATE SEQUENCE existing.items",
+	} {
+		exec("CREATE SCHEMA existing; " + ddl)
+		if err := r.Load(ctx, path); err == nil || !strings.Contains(err.Error(), "already initialized") {
+			t.Fatalf("%s: restore returned %v", ddl, err)
+		}
+		assertUntouched()
+		exec("DROP SCHEMA existing CASCADE")
+	}
+	must(t, os.WriteFile(path, []byte("CREATE TABLE loaded(id int); SELECT 1/0"), 0600))
+	if err := r.Load(ctx, path); err == nil {
+		t.Fatal("accepted failing snapshot")
+	}
+	assertUntouched()
+}
+
+func TestRestoreLiteralDash(t *testing.T) {
+	t.Chdir(t.TempDir())
+	raw, conn := database(t)
+	r := migrate.Runner{URL: raw, Environment: "test"}
+	must(t, os.WriteFile("-", []byte("CREATE TABLE loaded(id int)"), 0600))
+	must(t, r.Load(t.Context(), "-"))
+	_, err := conn.Exec(t.Context(), "SELECT * FROM loaded")
+	must(t, err)
+}

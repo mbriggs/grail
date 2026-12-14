@@ -36,6 +36,7 @@ Both adapters require positive, numerically distinct recorded versions. PostgreS
 
 - With `Runner.Environment` set, each PostgreSQL session checks the recorded environment under its migration lock before initialization, migration or snapshot operations. `MigrateAll` checks every participating database before writing any bookkeeping tables. Individual migrations still commit independently.
 - Use a dedicated database and the public schema for Grail records and history. Keep Grail and other migrators' version tables separate. The schema snapshot covers the database, including objects outside public.
+- PostgreSQL restore checks all application schemas for existing tables, views and sequences, excluding extension members. Standalone functions and types can still conflict with a snapshot. Keep other DDL writers out during restore since the migration lock only coordinates cooperating runners.
 - An up or down body is sent as one PostgreSQL query. A transaction opt-out needs one top-level command per direction for operations such as CREATE INDEX CONCURRENTLY. Tern templates, renumbering and Go callbacks are outside the SQL file format.
 - Schema inspection supplies keys, indexes, checks, defaults and generation metadata. Record generation produces fields, enum types and connection setup for custom types. Discovery covers ordinary and partitioned parent tables, views, materialized views and functions returning sets of those row types. Unsupported types and name collisions stop generation. The application can still run migrations with --dump=false. Typed relations and explicit writes are available. The [association guide](AREL.md#association-behavior) covers direct, inverse and through loading. The [model package](model/model.go) validates ordinary fields and generated columns. [Generated comparisons](record/diff.go) report differences between two rows.
 - Review generated down scripts. A removed column's original defaults, constraints and data cannot be inferred from its name. Record production data recovery separately.
@@ -52,6 +53,7 @@ Both adapters require positive, numerically distinct recorded versions. PostgreS
 | TestInterleavedPlan, TestMigrationIsolation | Skipped branch migrations, leaked search paths and premature initialization |
 | TestLock | Executing despite contention on the migration lock |
 | TestSnapshot | Lost functions, copied application data, lost version gaps or leaking the source environment |
+| TestRestorePreflight, TestRestoreLiteralDash | Restoring over existing relations, committing partial DDL or interpreting a snapshot filename as stdin |
 | TestDiscovery, TestRevert, FuzzVersion, FuzzReadScript | Invalid discovery or copying, duplicate files and version parsing failures |
 | TestMultipleDatabases | A later migration committing before a failure in another database |
 | TestEmptySQLCannotChangeHistory | Recording a comment as an executed migration or rollback |
