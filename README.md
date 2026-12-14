@@ -117,6 +117,29 @@ Use `if err := m.Validate().Err(); err != nil { return err }` at a save boundary
 
 `AddCode(field, code, message)` records a field error and `AddBase(code, message)` records one for the whole object. `Require` uses the code `blank` and `Add` uses `invalid`. Supply displayable messages without sensitive input. `Form.Valid` keeps parsing errors ahead of validation on the same field. The shared fields template renders other field errors inline and puts base and unbound errors in `Form.Summary`.
 
+### Permitted input
+
+Declare the editable fields in the controller using `grail/params`.
+After parsing the request, pass the body values and a starting record.
+
+```go
+var productParams = params.Permit(inventory.Products.Name, inventory.Products.InventoryCount)
+
+// Inside a create handler
+product, err := productParams.Apply(inventory.Products.New(), r.PostForm)
+```
+
+For an edit, pass the loaded product instead of the draft. Check `err`
+before saving. Unknown keys are ignored. Missing fields retain their values.
+Repeated scalars, malformed values and submissions without a permitted
+field return the original record and `model.Errors`. Keep authorization,
+version checks and domain validation in the operation.
+
+The default keys are `product[name]` and `product[inventory_count]`.
+Use `WithRoot("restock")` to change the prefix. `ApplyJSON` takes an
+already decoded object with unprefixed keys. The [scalar decoder](params/params.go)
+supports strings, booleans, int16, int32, int64 and nullable pointers to them.
+
 ### Upgrading earlier applications
 
 `model.Errors[T]` now retains multiple messages in insertion order. Replace map indexing with `Message(field)` or `First(name)`, `len(errs)` with `errs.Len()`, and map iteration with `for issue := range errs.All()`.

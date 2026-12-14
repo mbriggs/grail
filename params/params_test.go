@@ -13,29 +13,14 @@ import (
 )
 
 type request struct {
-	Name   string
-	Count  *int16
-	Active bool
+	Name   string `db:"name"`
+	Count  *int16 `db:"count"`
+	Active bool   `db:"active"`
 }
 
 const name = model.Field[request, string]("name")
 const count = model.Field[request, int16]("count")
 const active = model.Field[request, bool]("active")
-
-func (request) GrailParams() Schema[request] {
-	return Schema[request]{Root: "request", New: func() request { return request{Active: true} }, Bind: func(r *request, c model.Attribute[request], v Value) error {
-		switch c {
-		case name:
-			return Set(&r.Name, v)
-		case count:
-			return SetNullable(&r.Count, v)
-		case active:
-			return Set(&r.Active, v)
-		default:
-			return Unsupported
-		}
-	}}
-}
 
 func TestPolicy(t *testing.T) {
 	req := httptest.NewRequest("POST", "/?request[name]=query", strings.NewReader("request[name]=body&request[active]=0&request[count]=32767&item[name]=alt"))
@@ -48,11 +33,11 @@ func TestPolicy(t *testing.T) {
 	selection := Permit(cols...)
 	cols[0] = active
 	selection.Columns()[0] = active
-	got, err := selection.Expect(values)
+	got, err := selection.Apply(request{Active: true}, values)
 	if err != nil || !got.Active || got.Name != "body" || got.Count == nil || *got.Count != 32767 || !selection.Supplied(values, count) || selection.Supplied(values, active) {
 		t.Fatal(got, err)
 	}
-	alt, err := selection.WithRoot("item").Expect(values)
+	alt, err := selection.WithRoot("item").Apply(request{Active: true}, values)
 	if err != nil || alt.Name != "alt" || alt.Count != nil {
 		t.Fatal(alt, err)
 	}
@@ -67,7 +52,7 @@ func TestPolicy(t *testing.T) {
 		Permit(name, nil), Permit(name, nilField), selection.WithRoot(""), selection.WithRoot("request[id]"),
 	} {
 		var issues model.Errors[request]
-		if _, err := s.Expect(values); !errors.As(err, &issues) || issues.Len() == 0 {
+		if _, err := s.Apply(request{Active: true}, values); !errors.As(err, &issues) || issues.Len() == 0 {
 			t.Fatal("invalid policy", s, err)
 		}
 	}
@@ -133,7 +118,7 @@ func TestRepeatedAndMalformedScalars(t *testing.T) {
 		raw  string
 		want bool
 	}{{"1", true}, {"0", false}, {"true", true}, {"false", false}} {
-		got, err := selection.Expect(url.Values{"request[active]": {pair.raw}})
+		got, err := selection.Apply(request{Active: true}, url.Values{"request[active]": {pair.raw}})
 		if err != nil || got.Active != pair.want {
 			t.Fatal(pair, got, err)
 		}
@@ -145,7 +130,7 @@ func FuzzSignedInteger(f *testing.F) {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
-		v := Value{form: []string{s}}
+		v := value{form: []string{s}}
 		check := func(width int, got int64, err error) {
 			want, bad := strconv.ParseInt(strings.TrimSpace(s), 10, width)
 			if (err == nil) != (bad == nil) || err == nil && got != want || err != nil && got != 42 {
@@ -153,11 +138,35 @@ func FuzzSignedInteger(f *testing.F) {
 			}
 		}
 		a, b, c := int16(42), int32(42), int64(42)
-		err := Set(&a, v)
+		err := set(&a, v)
 		check(16, int64(a), err)
-		err = Set(&b, v)
+		err = set(&b, v)
 		check(32, int64(b), err)
-		err = Set(&c, v)
+		err = set(&c, v)
 		check(64, c, err)
 	})
+}
+
+func TestFieldResolution(t *testing.T) {
+	type APIKey struct {
+		Display string `db:"display_name"`
+		private string `db:"private"`
+		Ignored string `db:"-"`
+		A       string `db:"duplicate"`
+		B       string `db:"duplicate"`
+	}
+	type field = model.Field[APIKey, string]
+	sel := Permit(field("display_name"))
+	input := url.Values{"api_key[display_name]": {"new"}}
+	before := APIKey{Display: "old"}
+	got, err := sel.Apply(before, input)
+	if err != nil || got.Display != "new" || sel.Root() != "api_key" {
+		t.Fatal(got, err)
+	}
+	for _, name := range []field{"private", "-", "duplicate", "missing"} {
+		bad := Permit(field("display_name"), name)
+		if got, err := bad.Apply(before, input); err == nil || got != before {
+			t.Fatal(name, got, err)
+		}
+	}
 }

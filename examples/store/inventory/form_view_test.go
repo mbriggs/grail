@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"grail/internal/params"
 	"grail/model"
+	"grail/params"
 	"grail/web"
 )
 

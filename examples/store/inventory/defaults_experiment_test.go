@@ -9,9 +9,9 @@ import (
 	"testing"
 
 	"grail/arel"
-	"grail/internal/params"
 	"grail/internal/testdb"
 	"grail/model"
+	"grail/params"
 	"grail/record"
 	"grail/record/sqlite"
 	_ "modernc.org/sqlite"
@@ -21,9 +21,9 @@ import (
 // database threshold, explicit NULL disables it and zero means empty stock.
 type restockRule struct {
 	ID      int64
-	Units   *int32
-	Enabled bool
-	Version int64 `db:"lock_version"`
+	Units   *int32 `db:"units"`
+	Enabled bool   `db:"enabled"`
+	Version int64  `db:"lock_version"`
 }
 
 type ruleInput map[string]json.RawMessage
@@ -31,16 +31,7 @@ type ruleInput map[string]json.RawMessage
 var units = arel.Column[restockRule, int32]("units")
 var enabled = arel.Column[restockRule, bool]("enabled")
 
-var ruleParams = params.Schema[restockRule]{Root: "rule", Bind: func(row *restockRule, field model.Attribute[restockRule], v params.Value) error {
-	switch field {
-	case units:
-		return params.SetNullable(&row.Units, v)
-	case enabled:
-		return params.Set(&row.Enabled, v)
-	default:
-		return params.Unsupported
-	}
-}}.Permit(units, enabled)
+var ruleParams = params.Permit(units, enabled).WithRoot("rule")
 
 func (in ruleInput) fields(old *restockRule) (record.Row[restockRule], error) {
 	// This operation explicitly permits an empty patch, including DEFAULT VALUES.

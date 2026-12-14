@@ -89,7 +89,7 @@ enum defaults use the resolved type and its catalog labels. See [defaults and ex
 
 ### D5. The operation owns the permitted fields
 
-Settled direction, internal trial under D12. Keep a named selection in application code. A scaffold can write it once.
+Keep a named selection in application code. A scaffold can write it once.
 Infer the parameter root from the model and allow an explicit override.
 The controller selects fields and the view controls presentation. Proposed
 syntax for Stockroom follows.
@@ -98,20 +98,17 @@ syntax for Stockroom follows.
 var productParams = params.Permit(inventory.Products.Name, inventory.Products.InventoryCount)
 
 // Create, after parsing the request
-product, err := productParams.Expect(r.PostForm)
+product, err := productParams.Apply(inventory.Products.New(), r.PostForm)
 if err != nil {
     return err
 }
-saved, err := Products.Save(ctx, db, product)
+saved, err := inventory.Products.Save(ctx, db, product)
 ```
 
-Prefer a permitted field list that returns an ordinary record. A view can
-consume the same list with `web.FormFor(productParams)`. Having the controller
-define `web.FormFor(...)` directly would tie non-HTML callers to the renderer.
-The [Stockroom trial](PERSISTENCE.md#permitted-input-on-a-record) also tests
-`productParams.Apply(product, r.PostForm, submittedVersion)`. Prefer keeping
-that last check in the versioned edit operation so simple input needs no
-knowledge of locking. The conditional write still checks the loaded revision.
+The selection returns an ordinary record. A view can use its Columns and
+Root to render controls. The [Stockroom trial](PERSISTENCE.md#permitted-input-on-a-record)
+checks the submitted version before Apply. The conditional write still
+checks the loaded revision.
 
 An alternative is an inline allowlist at each endpoint. It avoids a named
 definition but duplicates the field list in the view. Prefer sharing the
@@ -282,6 +279,27 @@ only the caller's edits. For actual transitions, compare a locked original
 with the returned row using Diff. Keep authorization checks under lock,
 as in [Campfire profiles](examples/campfire/chat/profile.go).
 
+### D12. Declare permitted fields in the controller
+
+```go
+var edit = params.Permit(inventory.Products.Name, inventory.Products.InventoryCount)
+
+// Start a draft
+draft, err := edit.Apply(inventory.Products.New(), r.PostForm)
+
+// Or edit a loaded product
+edited, err := edit.Apply(product, r.PostForm)
+```
+
+The caller supplies the starting record. The [selection](params/params.go)
+resolves its columns against existing db tags once and uses reflection
+to address each selected field by index during binding. This removes
+the need for a table method, generated binding switches or a constructor
+on each model. The [Stockroom tests](examples/store/inventory/revision_input_test.go)
+keep the submitted version separate and check presence for explicit zero
+over a computed insert default. A failed Apply returns the original value.
+Check the error before saving.
+
 ## Pending
 
 ### D13. How should rich text retain inline record references?
@@ -321,27 +339,6 @@ Try the application behavior before committing to a public API. Check plain
 text, quotes, duplicate names, forgery, rename, deletion, moves, membership
 changes and query count. Revisit the abstraction with a second attachment
 type before generalizing it.
-
-### D12. Where does an operation declare permitted fields?
-
-Both forms compile in the [Stockroom trial](examples/store/inventory/params_test.go).
-
-```go
-var edit = Products.Permit(Products.Name, Products.InventoryCount)
-// Alternatively
-var edit = params.Permit(Products.Name, Products.InventoryCount)
-
-product, err := edit.Apply(product, r.PostForm)
-```
-
-Prefer the table method. It keeps the binding switch private and the
-controller needs only the inventory package. It also reserves another name
-on generated tables, so check column collisions in generation. The package
-function infers Product from the columns but needs an exported GrailParams
-method on each record to discover the root, constructor and binder. Either
-way, a single selection can feed multiple renderers. Ship only one spelling.
-The trial keeps explicit assignments for submitted zero values where the
-database computes a default that New cannot know.
 
 ### D4. What can an omitted child mean?
 

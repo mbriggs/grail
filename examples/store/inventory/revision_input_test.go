@@ -11,8 +11,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"grail/internal/params"
 	"grail/internal/testdb"
+	"grail/params"
 	"grail/record"
 )
 
@@ -31,7 +31,7 @@ func loadedProduct(p Product) productRecord {
 type productSelection struct{ params.Selection[Product] }
 
 func (s productSelection) expect(values url.Values) (productRecord, error) {
-	row, err := s.Expect(values)
+	row, err := s.Apply(Products.New(), values)
 	if err != nil {
 		return productRecord{}, err
 	}

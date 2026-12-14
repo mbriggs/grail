@@ -8,9 +8,9 @@ import (
 	"slices"
 	"testing"
 
-	"grail/internal/params"
 	"grail/internal/testdb"
 	"grail/model"
+	"grail/params"
 	"grail/record"
 )
 
@@ -40,10 +40,16 @@ func cast(old Product, form url.Values, selection params.Selection[Product]) per
 		return input
 	}
 	row, err := selection.Apply(old, form)
-	if err != nil {
-		if !errors.As(err, &input.issues) {
-			input.issues.AddBase("cast", err.Error())
+	if err != nil && !errors.As(err, &input.issues) {
+		input.issues.AddBase("cast", err.Error())
+	}
+	// Stockroom checks the submitted version separately from edits.
+	for _, field := range input.fields {
+		if field.FieldName(nil) == "lock_version" {
+			input.issues.AddCode(field, "unsupported", "A version cannot be edited.")
 		}
+	}
+	if input.issues.Len() != 0 {
 		return input
 	}
 	input.row = row
@@ -185,7 +191,7 @@ func TestMatchingFormRejectsInvalidWrites(t *testing.T) {
 	for _, input := range []permittedParams[Product]{
 		bindOnly(Product{}, form, p.Name, p.InventoryCount),
 		bindOnly(Product{}, form, p.Name, p.Name),
-		bindOnly(Product{}, form, p.LockVersion),
+		bindOnly(Product{}, url.Values{"product[lock_version]": {"2"}}, p.LockVersion),
 		bindOnly(Product{}, form, model.Field[Product, int32]("name")),
 		bindOnly(Product{}, url.Values{"product[name]": {"A", "B"}}, p.Name),
 	} {

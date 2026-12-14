@@ -798,21 +798,20 @@ measures inspection of changes. Save itself skips building that diff.
 
 ### One decoder for form and JSON scalars
 
-The [internal selection](internal/params/params.go) visits only permitted
-columns in declaration order. Expect constructs a draft and returns an
-untracked zero value on failure. Apply preserves the original on failure.
+The [selection](params/params.go) visits only permitted columns in
+declaration order. Apply takes either a New draft or a loaded record
+and preserves the original on failure.
 Nullable replacements allocate fresh storage. A decoded JSON object can
 distinguish omission, null and zero. Its caller owns duplicate-key detection
 and size limits. Repeated HTML scalars fail, including hidden checkbox pairs.
-The [scalar histories](internal/params/params_test.go) check 40 combinations
+The [scalar histories](params/params_test.go) check 40 combinations
 and the Stockroom default histories run through both databases.
 
-The experiment replaces three local binding paths. It adds 238 framework
-lines, removes 71 net lines from existing application trials and adds 64
-lines of application fixtures and benchmarks. It introduces one selection
-for application callers. Schema and Value are implementation details of
-the trial. No production app or generated files changed, so this does not
-measure the future cost of generating binders across a whole schema.
+D12 removed the experimental schema, constructor and per-record binder.
+The public selection resolves db tags when declared. No generated files
+changed. On the same M5 Pro, two runs of BenchmarkPermittedProduct with
+GOMAXPROCS=18 took 85–88 ns before and 98–99 ns after. Both used 148 bytes
+and three allocations per edit. The table below describes the earlier trial.
 
 Three 300 ms runs on an Apple M5 Pro with GOMAXPROCS=3 gave these medians.
 All exclude SQL, rendering, HTTP parsing and selection construction.

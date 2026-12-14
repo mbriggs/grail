@@ -488,8 +488,9 @@ and [concurrent profile edits](../examples/campfire/profile_test.go).
 
 ### What a shared binder must earn
 
-The [private trial](../examples/store/inventory/params_test.go) compares
-two spellings of a scalar selection. D12 remains open. A selection should
+The [Stockroom trial](../examples/store/inventory/params_test.go) uses
+[controller-owned selections](../DECISIONS.md#d12-declare-permitted-fields-in-the-controller).
+A selection should
 replace a duplicate list of fields in the common case. It must preserve
 an omitted key, an explicit zero, a nullable JSON null and a cast failure
 as distinct outcomes. Repeated scalars need a deliberate rule. The trial

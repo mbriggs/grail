@@ -1,0 +1,276 @@
+// Package params applies an operation's permitted scalar fields to a Go value.
+package params
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"net/url"
+	"reflect"
+	"regexp"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"grail/model"
+)
+
+// Selection is an ordered allowlist shared by input handlers and renderers.
+type Selection[T any] struct {
+	root   string
+	fields []field[T]
+	policy model.Errors[T]
+}
+
+type field[T any] struct {
+	column    model.Attribute[T]
+	name, key string
+	index     int
+	assign    setter
+}
+
+var word = regexp.MustCompile(`([a-z0-9])([A-Z])`)
+var acronym = regexp.MustCompile(`([A-Z]+)([A-Z][a-z])`)
+
+// Permit resolves only explicitly selected, exported fields with matching db
+// tags and scalar types. Apply reports invalid definitions before assignment.
+func Permit[T any](columns ...model.Attribute[T]) Selection[T] {
+	t := reflect.TypeFor[T]()
+	root := strings.ToLower(word.ReplaceAllString(acronym.ReplaceAllString(t.Name(), "${1}_$2"), "${1}_$2"))
+	selection := Selection[T]{root: root}
+	if t.Kind() != reflect.Struct || len(columns) == 0 {
+		selection.policy.AddBase("unsupported", "Invalid input definition.")
+		return selection
+	}
+	seen := map[string]bool{}
+	for _, column := range columns {
+		if column == nil || reflect.TypeOf(column).Kind() == reflect.Pointer || !reflect.ValueOf(column).Comparable() {
+			selection.policy.AddBase("unsupported", "Invalid column.")
+			continue
+		}
+		name := column.FieldName(nil)
+		if name == "" || strings.ContainsAny(name, "[]") {
+			selection.policy.AddBase("unsupported", "Invalid column name.")
+			continue
+		}
+		if seen[name] {
+			selection.policy.AddCode(column, "duplicate", "Field permitted twice.")
+			continue
+		}
+		seen[name] = true
+		index, assign := resolve(t, column, name)
+		if assign == nil {
+			selection.policy.AddCode(column, "unsupported", "Field cannot be submitted.")
+			continue
+		}
+		selection.fields = append(selection.fields, field[T]{column, name, root + "[" + name + "]", index, assign})
+	}
+	return selection
+}
+
+type setter func(any, value) error
+
+func resolve[T any](t reflect.Type, column model.Attribute[T], name string) (int, setter) {
+	index := -1
+	if name == "-" {
+		return -1, nil
+	}
+	for i := range t.NumField() {
+		f := t.Field(i)
+		if !f.IsExported() || f.Tag.Get("db") != name {
+			continue
+		}
+		if index != -1 {
+			return -1, nil
+		}
+		index = i
+	}
+	if index < 0 {
+		return -1, nil
+	}
+	typ := t.Field(index).Type
+	switch column.(type) {
+	case model.TypedField[T, string]:
+		return index, bind[string](typ)
+	case model.TypedField[T, bool]:
+		return index, bind[bool](typ)
+	case model.TypedField[T, int16]:
+		return index, bind[int16](typ)
+	case model.TypedField[T, int32]:
+		return index, bind[int32](typ)
+	case model.TypedField[T, int64]:
+		return index, bind[int64](typ)
+	}
+	return -1, nil
+}
+
+func bind[V scalar](typ reflect.Type) setter {
+	switch typ {
+	case reflect.TypeFor[V]():
+		return func(dst any, v value) error { return set(dst.(*V), v) }
+	case reflect.TypeFor[*V]():
+		return func(dst any, v value) error { return setNullable(dst.(**V), v) }
+	}
+	return nil
+}
+
+// WithRoot returns an independent selection with a different form prefix.
+func (s Selection[T]) WithRoot(root string) Selection[T] {
+	s.root = root
+	if root == "" || strings.ContainsAny(root, "[]") {
+		s.policy.AddBase("unsupported", "Invalid input definition.")
+		return s
+	}
+	s.fields = append([]field[T](nil), s.fields...)
+	for i, f := range s.fields {
+		s.fields[i].key = root + "[" + f.name + "]"
+	}
+	return s
+}
+
+// Apply reads root[field] keys from parsed body values. Missing fields retain
+// their values. Any error returns the original, including for a new draft.
+func (s Selection[T]) Apply(old T, values url.Values) (T, error) {
+	return s.cast(old, func(f field[T]) value { return value{form: values[f.key]} })
+}
+
+func (s Selection[T]) Root() string { return s.root }
+
+// Columns returns an independent list for a renderer.
+func (s Selection[T]) Columns() []model.Attribute[T] {
+	columns := make([]model.Attribute[T], len(s.fields))
+	for i, f := range s.fields {
+		columns[i] = f.column
+	}
+	return columns
+}
+
+// Supplied reports presence within a validated submission. Inspecting
+// the raw map alone would also count fields outside the selection.
+func (s Selection[T]) Supplied(values url.Values, column model.Attribute[T]) bool {
+	for _, f := range s.fields {
+		if f.column == column {
+			return len(values[f.key]) == 1
+		}
+	}
+	return false
+}
+
+// ApplyJSON accepts a previously decoded object at the operation's root.
+// The caller owns request size limits and duplicate key handling.
+func (s Selection[T]) ApplyJSON(old T, object map[string]json.RawMessage) (T, error) {
+	return s.cast(old, func(f field[T]) value {
+		raw, ok := object[f.name]
+		return value{raw: raw, json: ok}
+	})
+}
+
+func (s Selection[T]) cast(old T, read func(field[T]) value) (T, error) {
+	issues := s.policy
+	if issues.Len() != 0 {
+		return old, issues
+	}
+	if s.root == "" || len(s.fields) == 0 {
+		issues.AddBase("unsupported", "Invalid input definition.")
+		return old, issues
+	}
+	next := old
+	row := reflect.ValueOf(&next).Elem()
+	var submitted bool
+	for _, f := range s.fields {
+		v := read(f)
+		if !v.present() {
+			continue
+		}
+		submitted = true
+		if err := f.assign(row.Field(f.index).Addr().Interface(), v); err != nil {
+			issues.AddCode(f.column, "cast", "Invalid value.")
+		}
+	}
+	if !submitted {
+		issues.AddBase("missing", "Expected permitted fields.")
+	}
+	if issues.Len() != 0 {
+		return old, issues
+	}
+	return next, nil
+}
+
+var invalid = errors.New("invalid scalar")
+
+type value struct {
+	form []string
+	raw  json.RawMessage
+	json bool
+}
+
+func (v value) present() bool { return v.json || len(v.form) > 0 }
+
+type scalar interface {
+	string | int16 | int32 | int64 | bool
+}
+
+func setNullable[V scalar](dst **V, v value) error {
+	if v.json && bytes.Equal(bytes.TrimSpace(v.raw), []byte("null")) {
+		*dst = nil
+		return nil
+	}
+	var next V
+	if err := set(&next, v); err != nil {
+		return err
+	}
+	*dst = &next
+	return nil
+}
+
+func set[V scalar](dst *V, v value) error {
+	var next V
+	if v.json {
+		if bytes.Equal(bytes.TrimSpace(v.raw), []byte("null")) || !utf8.Valid(v.raw) || json.Unmarshal(v.raw, &next) != nil {
+			return invalid
+		}
+	} else {
+		if len(v.form) != 1 || !utf8.ValidString(v.form[0]) {
+			return invalid
+		}
+		if err := parse(&next, v.form[0]); err != nil {
+			return err
+		}
+	}
+	if text, ok := any(next).(string); ok && strings.ContainsRune(text, 0) {
+		return invalid
+	}
+	*dst = next
+	return nil
+}
+
+func parse[V scalar](dst *V, text string) error {
+	switch x := any(dst).(type) {
+	case *string:
+		*x = text
+	case *bool:
+		switch text {
+		case "true", "1":
+			*x = true
+		case "false", "0":
+			*x = false
+		default:
+			return invalid
+		}
+	case *int16:
+		return integer(x, text, 16)
+	case *int32:
+		return integer(x, text, 32)
+	case *int64:
+		return integer(x, text, 64)
+	}
+	return nil
+}
+
+func integer[V int16 | int32 | int64](dst *V, text string, bits int) error {
+	n, err := strconv.ParseInt(strings.TrimSpace(text), 10, bits)
+	if err == nil {
+		*dst = V(n)
+	}
+	return err
+}
