@@ -425,6 +425,7 @@ Use five cron fields with optional leading seconds, named schedules such as `@ho
 | --- | --- |
 | `every second` | `* * * * * *` |
 | `every 5 minutes` | `*/5 * * * *` |
+| `every 15 minutes from minute 2` | `2,17,32,47 * * * *` |
 | `every hour at minute 12` | `12 * * * *` |
 | `every 2 hours at minutes 0, 15 and 45` | `0,15,45 */2 * * *` |
 | `at 5am every day` | `0 5 * * *` |
@@ -439,6 +440,10 @@ Use five cron fields with optional leading seconds, named schedules such as `@ho
 | `every month on the last at 9pm` | `0 21 -1 * *` |
 | `every month on the first and the last` | `0 0 1,-1 * *` |
 | `every 3 months on day 31` | `0 0 31 */3 *` |
+
+Use `from` or `starting at` to stagger jobs within a calendar field. For example, `every 15 minutes starting at minute 2` restarts at minute 2 each hour. Match the unit to the interval and use seconds or minutes 0–59, hours 0–23, days 1–31 or months 1–12. Grail rejects mismatched units even when Fugit ignores the mismatch.
+
+Check the versions in your application lockfile when moving schedules. Grail follows Fugit 1.14.0 and EtOrbi 1.4.2 for these examples. Solid Queue’s development lockfile uses Fugit 1.11.1 and EtOrbi 1.2.11. That pair rejects the offset phrases above, counts alternating weeks differently and expands `SAT-TUE/2` to every day. Use `SAT,MON` for the same two days across versions.
 
 Use full weekday names or three-letter abbreviations. Specify one inclusive range with `-`, `to` or `through`, or list individual days with commas, `and` or `or`. Ranges can cross Sunday. Grail rejects mixtures such as `every Mon-Fri and Sun` because Fugit can silently omit the extra day. Spell out the list or use cron.
 

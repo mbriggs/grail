@@ -179,7 +179,7 @@ var (
 	fixedZone      = regexp.MustCompile(`^[+-](?:(?:0[0-9]|1[0-3]):?(?:00|15|30|45)|14:?00)$`)
 	zoneName       = regexp.MustCompile(`^[A-Z][A-Za-z0-9+-]+$`)
 	zoneSuffix     = regexp.MustCompile(`^[A-Za-z_]+/[A-Za-z_]`)
-	intervalPhrase = regexp.MustCompile(`^(?:([1-9][0-9]*) )?(second|minute|hour|day|week|month|year)s?$`)
+	intervalPhrase = regexp.MustCompile(`^(?:([1-9][0-9]*) )?(second|minute|hour|day|week|month|year)s?(?: from (second|minute|hour|day|month)s? ([0-9]+))?$`)
 	wallClock      = regexp.MustCompile(`^([0-9]{1,2})(?::([0-9]{2}))?(?: ?(am|pm))?$`)
 	monthlyPhrase  = regexp.MustCompile(`^(?:([1-9][0-9]*) )?months? on (days?|the) (.+)$`)
 	fullMonthRange = regexp.MustCompile(`(?i)^(?:\*|(?:0?1|jan)-(?:12|dec)(?:/0?1)?|(?:0?1|jan|\*)/0?1)$`)
@@ -191,6 +191,8 @@ var (
 
 func naturalCron(spec string) (string, error) {
 	invalid := fmt.Errorf("job: unsupported recurring schedule %q", spec)
+	// Protect the offset clause from the clock-time split below.
+	spec = strings.Replace(spec, " starting at ", " from ", 1)
 	var period, at string
 	if when, ok := strings.CutPrefix(spec, "at "); ok {
 		at, period, _ = strings.Cut(when, " every ")
@@ -214,7 +216,7 @@ func naturalCron(spec string) (string, error) {
 		return applyCronTimes(fields, at, invalid)
 	}
 	if match := monthlyPhrase.FindStringSubmatch(period); match != nil {
-		step, err := cronStep(match[1], "month", invalid)
+		step, err := cronStep(match[1], "month", "", invalid)
 		if err != nil {
 			return "", err
 		}
@@ -528,7 +530,10 @@ func minuteNumber(s string) int {
 }
 
 func intervalCron(match []string, at string, invalid error) (string, error) {
-	step, err := cronStep(match[1], match[2], invalid)
+	if match[3] != "" && match[3] != match[2] {
+		return "", invalid
+	}
+	step, err := cronStep(match[1], match[2], match[4], invalid)
 	if err != nil {
 		return "", err
 	}
@@ -574,18 +579,29 @@ func intervalCron(match []string, at string, invalid error) (string, error) {
 	return applyCronTimes(fields, at, invalid)
 }
 
-func cronStep(n, unit string, invalid error) (string, error) {
-	if n == "" || n == "1" {
+func cronStep(n, unit, offset string, invalid error) (string, error) {
+	if n == "" {
+		n = "1"
+	}
+	if n == "1" && offset == "" {
 		return "*", nil
 	}
 	// Cron steps restart at each field boundary. Larger steps silently
 	// collapse to a single occurrence per cycle.
-	maxStep := map[string]int{"second": 60, "minute": 60, "hour": 24, "day": 31, "month": 12}
-	value, err := strconv.Atoi(n)
-	if err != nil || value > maxStep[unit] {
+	bounds := map[string]cronBounds{"second": {0, 59}, "minute": {0, 59}, "hour": clockHours, "day": monthDates, "month": months}
+	b, ok := bounds[unit]
+	step, err := strconv.Atoi(n)
+	if !ok || err != nil || step > b.max-b.min+1 {
 		return "", invalid
 	}
-	return "*/" + n, nil
+	if offset == "" {
+		return "*/" + n, nil
+	}
+	first, err := strconv.Atoi(offset)
+	if err != nil || first < b.min || first > b.max {
+		return "", invalid
+	}
+	return b.span(first, b.max, step), nil
 }
 
 func applyCronTimes(fields []string, at string, invalid error) (string, error) {

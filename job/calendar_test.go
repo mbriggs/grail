@@ -22,7 +22,7 @@ func TestRecurringFugit(t *testing.T) {
 		Runs map[string]time.Time
 	}
 	check(t, json.Unmarshal(data, &cases))
-	if len(cases) < 167 {
+	if len(cases) < 174 {
 		t.Fatal("missing schedule fixtures")
 	}
 	for _, tc := range cases {
@@ -743,6 +743,44 @@ func TestRecurringWrappedFields(t *testing.T) {
 	for _, spec := range []string{"60-1 * * * *", "0 25-1 * * *", "0 9 31-0 * *", "0 9 -3-1 * *", "0 9 -32--1 * *", "0 9 * 13-2 *", "0 9 * DEC-FEB/0 *", "0 9 * MON-JAN *"} {
 		if _, err := Recurring("x", spec, Queue[int]("q"), 1, Options{}); err == nil {
 			t.Fatal("accepted", spec)
+		}
+	}
+}
+
+func TestRecurringMinuteOffsets(t *testing.T) {
+	t.Parallel()
+	hour := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for start := 0; start < 60; start++ {
+		for step := 1; step <= 60; step++ {
+			spec := fmt.Sprintf("every %d minutes from minute %d", step, start)
+			task, err := Recurring("offset", spec, Queue[int]("q"), 1, Options{})
+			check(t, err)
+			// Include the rollover even when the step does not divide an hour.
+			after := hour.Add(-time.Second)
+			for minute := start; ; minute += step {
+				if minute >= 60 {
+					minute = 60 + start
+				}
+				got, err := task.Next(after)
+				check(t, err)
+				want := hour.Add(time.Duration(minute) * time.Minute)
+				if !got.Equal(want) {
+					t.Fatalf("%s after %v got %v want %v", spec, after, got, want)
+				}
+				if minute >= 60 {
+					break
+				}
+				after = got
+			}
+		}
+	}
+}
+
+func TestRecurringInvalidOffsets(t *testing.T) {
+	t.Parallel()
+	for _, spec := range []string{"every week from day 2", "every year from year 1", "every 5 minutes from second 3", "every minute from minute 60", "every hour from hour 24", "every month from month 0", "every day from day 32", "every day from day 0", "every second from second -1", "every 90 minutes starting at minute 2"} {
+		if got, err := normalizeSchedule(spec); err == nil {
+			t.Errorf("%s accepted as %q", spec, got)
 		}
 	}
 }
