@@ -51,8 +51,11 @@ func (g *generator) newRecord(t schema.Table, model string) {
 		if !ok {
 			continue
 		}
-		if typ == "pgtype.Numeric" {
+		if typ == "pgtype.Numeric" && strings.Contains(value, "big.") {
 			g.imports["math/big"] = true
+		}
+		if c.Array {
+			typ = "[]" + typ
 		}
 		field := GoName(c.Name)
 		if c.Nullable {
@@ -65,10 +68,13 @@ func (g *generator) newRecord(t schema.Table, model string) {
 }
 
 func literalDefault(c schema.Column, typ string) (string, bool) {
-	if c.Default == "" || c.Generated != "" || c.Identity != "" || c.Array || c.Sequence != "" {
+	if c.Default == "" || c.Generated != "" || c.Identity != "" || c.Sequence != "" {
 		return "", false
 	}
 	sql := defaultSQL(c)
+	if c.Array {
+		return arrayDefault(c, typ, sql)
+	}
 	decl := cmp.Or(c.DomainBase, c.SQLType)
 	if typ == "time.Time" {
 		return calendarDefault(c, decl, sql)
@@ -121,11 +127,15 @@ func literalDefault(c schema.Column, typ string) (string, bool) {
 		if value, ok := quotedLiteral(sql); ok {
 			sql = value
 		}
-		width := map[string]int{"int16": 16, "int32": 32, "int64": 64}[typ]
-		n, err := strconv.ParseInt(sql, 10, width)
-		return strconv.FormatInt(n, 10), err == nil
+		return integerDefault(typ, sql)
 	}
 	return "", false
+}
+
+func integerDefault(typ, sql string) (string, bool) {
+	width := map[string]int{"int16": 16, "int32": 32, "int64": 64}[typ]
+	n, err := strconv.ParseInt(sql, 10, width)
+	return strconv.FormatInt(n, 10), err == nil
 }
 
 var timestampType = regexp.MustCompile(`^timestamp(?:\(([0-6])\))? (with|without) time zone$`)

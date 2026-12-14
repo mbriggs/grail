@@ -4,6 +4,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"grail/schema"
 )
@@ -105,4 +108,52 @@ func TestCalendarDefaults(t *testing.T) {
 			t.Errorf("%s default %s: got %q, %t, want %q", tc.decl, tc.sql, got, ok, tc.want)
 		}
 	}
+}
+
+func TestArrayDefaults(t *testing.T) {
+	for _, tc := range []struct{ column, decl, sql, want string }{
+		{"int4", "integer[]", "'{4,4,2}'::integer[]", "[]int32{4,4,2}"},
+		{"bool", "boolean[]", "'{t,f,t}'::boolean[]", "[]bool{true,false,true}"},
+		{"text", "text[]", `'{"NULL","a,b","",it''s}'::text[]`, `[]string{"NULL","a,b","","it's"}`},
+		{"numeric", "numeric(10,2)[]", "'{}'::numeric[]", "[]pgtype.Numeric{}"},
+		{"timestamp", "timestamp(6) without time zone[]", "ARRAY[]::timestamp without time zone[]", "[]time.Time{}"},
+		{"text", "text[]", "'{a,NULL}'::text[]", ""},
+		{"text", "text[]", "'{{a,b},{c,d}}'::text[]", ""},
+		{"text", "text[]", "'[0:1]={a,b}'::text[]", ""},
+		{"text", "text[]", "'{a}'::character varying[]", ""},
+		{"text", "text[]", "ARRAY[current_user]::text[]", ""},
+		{"text", "text[]", "'{a}'::text[] || '{b}'::text[]", ""},
+		{"text", "text[]", "NULL::text[]", ""},
+		{"int2", "smallint[]", "'{32768}'::smallint[]", ""},
+		{"numeric", "numeric[]", "'{NaN}'::numeric[]", ""},
+	} {
+		c := schema.Column{TypeSchema: "pg_catalog", Type: tc.column, SQLType: tc.decl, Array: true, Default: tc.sql}
+		got, ok := literalDefault(c, scalar(c))
+		if ok != (tc.want != "") || got != tc.want {
+			t.Errorf("%s default %s: got %q, %t, want %q", tc.decl, tc.sql, got, ok, tc.want)
+		}
+	}
+}
+
+// Mutate the element before array and SQL quoting so the decoder sees
+// valid catalog literals even for nested delimiters and escape characters.
+func FuzzArrayDefault(f *testing.F) {
+	for _, s := range []string{"", "NULL", "it's", "{a,b}", `a\"b`, "a\nb", "💬"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, value string) {
+		if len(value) > 4096 || !utf8.ValidString(value) || strings.ContainsRune(value, 0) {
+			t.Skip()
+		}
+		raw, err := pgtype.NewMap().Encode(pgtype.TextArrayOID, pgtype.TextFormatCode, []string{value}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sql := "'" + strings.ReplaceAll(string(raw), "'", "''") + "'::text[]"
+		c := schema.Column{TypeSchema: "pg_catalog", Type: "text", SQLType: "text[]", Array: true, Default: sql}
+		got, ok := literalDefault(c, "string")
+		if !ok || got != "[]string{"+strconv.Quote(value)+"}" {
+			t.Fatalf("%s yielded %q", sql, got)
+		}
+	})
 }

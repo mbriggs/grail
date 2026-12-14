@@ -99,6 +99,18 @@ started with nil and reloaded 2.79. Grail starts with 2.79. The compiled
 tests also compare column overrides, timestamp precision and enum labels
 against rows inserted with the fields omitted.
 
+For PostgreSQL arrays, Rails' `adapters/postgresql/array_test.rb` checks
+`[4, 4, 2]`, string arrays and empty arrays. Live Rails and Grail drafts
+matched those values. Grail uses pgx during generation to decode quoted
+one-dimensional array literals of integers, booleans, text, varchar,
+enums and finite decimals. Empty arrays stay distinct from SQL NULL.
+The [generated application](recordgen/testdata/native_upsert_test.go)
+edits slices and decimal coefficients in place, checks the original and
+a fresh draft, and saves an explicit NULL over an empty array default.
+Other element types, nonempty ARRAY expressions, unusual lower bounds,
+multidimensional arrays and NULL elements stay database defaults. A
+generated slice cannot preserve arbitrary bounds or dimensions.
+
 For PostgreSQL enums, `New` recognizes a quoted label cast to the resolved
 type and checks membership in the catalog. In a live comparison with
 Rails' `test/cases/adapters/postgresql/enum_test.rb` scenario, both drafts

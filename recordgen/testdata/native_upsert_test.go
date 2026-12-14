@@ -262,3 +262,39 @@ func testDecimalDefaults(t *testing.T, conn *pgx.Conn) {
 		t.Fatal(saved, err)
 	}
 }
+
+func testArrayDefaults(t *testing.T, conn *pgx.Conn) {
+	ctx := t.Context()
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	p := Products
+	draft := p.New()
+	stored, err := p.Create(ctx, tx, p.ID.Set(8015))
+	if err != nil {
+		t.Fatal(err)
+	}
+	diff := p.Diff(&draft, &stored)
+	if diff.Changed(p.Score) || diff.Changed(p.Names) || diff.Changed(p.Snippets) || diff.Changed(p.Decimals) || diff.Changed(p.Phases) || diff.Changed(p.Rates) {
+		t.Fatal("array defaults differ from PostgreSQL", diff.Names())
+	}
+	if !slices.Equal(draft.Score, []int32{4, 4, 2}) || draft.Snippets == nil || *draft.Snippets == nil {
+		t.Fatal("expected ordered scores and a non-null empty array")
+	}
+	draft.ID = 8016
+	draft.Score[1] = 0
+	(*draft.Names)[0] = "edited"
+	(*draft.Rates)[0].Int.SetInt64(0)
+	draft.Snippets = nil
+	for _, row := range []Product{*draft.revision, p.New()} {
+		if row.Score[1] != 4 || (*row.Names)[0] != "foo" || (*row.Rates)[0].Int.Int64() != 279 {
+			t.Fatal("array edits escaped draft")
+		}
+	}
+	saved, err := p.Save(ctx, tx, draft)
+	if err != nil || saved.Snippets != nil || saved.Score[1] != 0 || (*saved.Names)[0] != "edited" {
+		t.Fatal(saved, err)
+	}
+}

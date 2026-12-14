@@ -79,7 +79,8 @@ with live Rails and exercises the existing stores on both engines. It covers
 literal and computed defaults. Both adapters compile and run the
 [generated draft checks](recordgen/testdata/index_test.go). Finite PostgreSQL
 decimal defaults use exact arithmetic, including through nested domains.
-Array defaults still need catalog decoding. Fixed dates and
+[Array literals](ACTIVE_RECORD.md) cover empty arrays and common scalar
+elements. More complex arrays still need a representation. Fixed dates and
 timestamps use UTC values, with PostgreSQL rounding to the column precision.
 Scalar PostgreSQL
 enum defaults use the resolved type and its catalog labels. See [defaults and explicit null](PERSISTENCE.md#defaults-and-explicit-null).
