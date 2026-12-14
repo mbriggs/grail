@@ -1037,7 +1037,7 @@ The alias trial passed all 56 arel tests with PostgreSQL available, the
 query and through compiler rejection suites, ownership on both engines,
 Stockroom transfer and scoped save, and Campfire's Messages,
 MessageTransaction and MessageTrace tests. The experiment did not run
-the entire repository. See [D25](../DECISIONS.md#d25-should-explicit-arel-types-use-pointer-row-tags).
+the entire repository. See [D25](../DECISIONS.md#d25-use-pointer-row-tags-in-arel).
 
 A single-package variant used 18 aliases such as
 `type Select[T any] = tagSelect[*T]` and four forwarding functions.

@@ -104,8 +104,8 @@ unless a reproduced crash, silent write or data loss warrants interruption.
 
 ## Next · Measure structural costs before growing the API
 
-- [ ] **Typed query compilation.** Compare the current value row tag with
-  a pointer or distinct marker sharing a compiler shape. Keep column and
+- [ ] **Typed query compilation.** Adopt [pointer row tags in arel](../DECISIONS.md#d25-use-pointer-row-tags-in-arel).
+  Preserve value-based record types and query methods. Keep column and
   row errors in the [negative suite](../recordgen/association_test.go).
   Measure the same Campfire build with [bench-compile](../bin/bench-compile)
   and repeat with 100 distinct table layouts. Report archive bytes, symbol
@@ -128,8 +128,8 @@ unless a reproduced crash, silent write or data loss warrants interruption.
   [Method and alias trials](record.md#moving-methods-in-real-queries)
   and [100-table edit times](record.md#pointer-row-tag-experiment)
   are recorded. [Application migration](record.md#migrating-explicit-row-tags)
-  exercised both adapters and generated callers. Resolve [D25](../DECISIONS.md#d25-should-explicit-arel-types-use-pointer-row-tags)
-  before adopting a baseline.
+  exercised both adapters and generated callers. Repeat the measurements
+  on the shipped implementation before adopting a baseline.
 - [x] **Cost of tracked reads.** [PostgreSQL measurements](record.md#cost-of-tracked-reads)
   cover a 40-row page and 5 MiB file. Keep full record tracking for edits.
   Campfire now uses a single-column avatar projection.

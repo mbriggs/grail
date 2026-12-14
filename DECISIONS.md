@@ -379,6 +379,28 @@ a descriptive name. [Reinstall trials](COVERAGE.md#reinstalling-into-an-existing
 showed why a renamed script cannot safely upgrade existing histories.
 The [roadmap](docs/roadmap.md) tracks implementation and verification.
 
+### D25. Use pointer row tags in arel
+
+Use `*T` for the low-level arel row tag so the compiler can share more
+implementations across models. Preserve the generated API, query methods
+and value-based record predicates. Rows still scan into values.
+
+```go
+rooms := chat.Rooms.Where(chat.Rooms.Kind.Eq("open"))
+var filter record.Predicate[chat.Room] = chat.Rooms.ID.Gt(10)
+var pred arel.Predicate[*chat.Room] = filter
+```
+
+Accept the source break for explicit arel types. Adapt FieldName while
+preserving typed model attributes. The [application trial](docs/record.md#migrating-explicit-row-tags)
+required eight handwritten production lines to change across three apps.
+The [pointer trial](docs/record.md#pointer-row-tag-experiment) reduced
+Campfire archive bytes by 27.5%, median edit-to-test time by 22% and
+100-table archive bytes by 30%. [Aliases](docs/record.md#preserving-explicit-types)
+obscured method discovery or required forwarding code.
+[Moving methods to functions](docs/record.md#moving-methods-in-real-queries)
+required more application changes.
+
 ## Pending
 
 ### D13. Does Grail need a public rich-text attachment resolver?
@@ -552,41 +574,6 @@ when requested. Callers holding only a diff would need to pass the
 relevant values along with it. A baseline is an untracked comparison
 value and can omit computed columns. Decide whether this tradeoff beats
 the checked pair before changing callers.
-
-### D25. Should explicit arel types use pointer row tags?
-
-The [pointer trial](docs/record.md#pointer-row-tag-experiment) cut
-Campfire's edit-to-test median by 22% and the 100-table archive by 30%.
-Record values and generated column calls stayed the same.
-
-```go
-rooms := chat.Rooms.Where(chat.Rooms.Kind.Eq("open"))
-var filter record.Predicate[chat.Room] = chat.Rooms.ID.Gt(10)
-// Explicit low-level code in the trial
-var pred arel.Predicate[*chat.Room] = filter
-```
-
-A pointer tag would break explicit arel types and change the FieldName
-method needed to satisfy model attributes. It would also make the type
-argument in low-level code look like the result type of a pointer scan.
-[Moving 88 methods to functions](docs/record.md#moving-methods-in-real-queries)
-made the application reach through a column to its embedded fields.
-[Aliases](docs/record.md#preserving-explicit-types) retained existing
-calls and explicit types. They also hid methods from go doc or required
-an extra forwarding layer.
-
-The [application migration trial](docs/record.md#migrating-explicit-row-tags)
-left eight handwritten production lines needing pointer tags across
-three apps after using existing record aliases. Explicit scalar subqueries
-in tests also needed changes on both engines.
-
-I recommend direct pointer tags for low-level arel types if we accept
-the source break. Keep the generated API and record predicates unchanged.
-That approach retained method discovery and saved 27.5% of chat archive
-bytes without adding another layer. Moving methods as well saved more,
-but required rewriting 30 calls in ten application files. If low-level
-source compatibility takes priority, keep the current API while exploring
-a smaller alias surface. Neither option is adopted.
 
 ### D26. Retire the fixed-name web.Flash map?
 
