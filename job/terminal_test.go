@@ -15,8 +15,8 @@ import (
 	"grail/report"
 )
 
-func TestRuleHandlers(t *testing.T) {
-	t.Parallel()
+func runRuleHandlers(t *testing.T) string {
+	t.Helper()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "probe"
@@ -85,12 +85,22 @@ func TestRuleHandlers(t *testing.T) {
 	if stats != (Stats{}) {
 		t.Fatal(stats)
 	}
-	t.Run("Rails", func(t *testing.T) {
-		root := os.Getenv("GRAIL_RAILS_ROOT")
-		if root == "" {
-			t.Skip("set GRAIL_RAILS_ROOT to run the live comparison")
-		}
-		cmd := exec.CommandContext(ctx, "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activejob/lib"), "-e", `
+	return trace.String()
+}
+
+func TestRuleHandlers(t *testing.T) {
+	t.Parallel()
+	runRuleHandlers(t)
+}
+
+func TestRailsRuleHandlers(t *testing.T) {
+	t.Parallel()
+	root := os.Getenv("GRAIL_RAILS_ROOT")
+	if root == "" {
+		t.Skip("set GRAIL_RAILS_ROOT to run the live comparison")
+	}
+	trace := runRuleHandlers(t)
+	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activejob/lib"), "-e", `
 require "active_job"
 require "globalid"
 require "active_support/error_reporter"
@@ -118,11 +128,10 @@ Probe.perform_now(1)
 ActiveJob::Base.execute(Probe.queue_adapter.enqueued_jobs.shift)
 Probe.perform_now(2)
 `)
-		out, err := cmd.CombinedOutput()
-		if err != nil || string(out) != trace.String() {
-			t.Fatal(string(out), err, trace.String())
-		}
-	})
+	out, err := cmd.CombinedOutput()
+	if err != nil || string(out) != trace {
+		t.Fatal(string(out), err, trace)
+	}
 }
 
 func TestRuleHandlerAtomicity(t *testing.T) {

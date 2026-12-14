@@ -66,7 +66,12 @@ func TestNewApp(t *testing.T) {
 					t.Fatalf("grail %v: %v", args, err)
 				}
 			}
-			command("go", "test", "-trimpath", "-count=1", "-gcflags=-N -l -dwarf=false", "-ldflags=-s -w", "./...")
+			subTest := []string{"test", "-trimpath", "-count=1", "-shuffle=on"}
+			if raceEnabled {
+				subTest = append(subTest, "-race")
+			}
+			subTest = append(subTest, "-gcflags=-N -l -dwarf=false", "-ldflags=-s -w", "./...")
+			command("go", subTest...)
 			inApp("g", "scaffold", "Product", "name:string", "inventory_count:integer")
 			command(bin, "db:prepare")
 			edit := func(file, from, to string) {
@@ -90,7 +95,7 @@ func TestNewApp(t *testing.T) {
 			inApp("generate", "scaffold", "Person", "email:string")
 			inApp("db:migrate")
 			inApp("db:generate", "--check")
-			command("go", "test", "-trimpath", "-count=1", "-gcflags=-N -l -dwarf=false", "-ldflags=-s -w", "./...")
+			command("go", subTest...)
 		})
 	}
 }

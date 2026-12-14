@@ -5,10 +5,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -21,6 +23,7 @@ import (
 	"grail/internal/testdb"
 	"grail/job"
 	"grail/mailbox"
+	"grail/migrate"
 	"grail/recordgen"
 	"grail/report"
 	"grail/schema"
@@ -765,5 +768,43 @@ func TestUnsubscribeErrorReporting(t *testing.T) {
 	e := events[0]
 	if e.Handled || !errors.Is(e.Err, pgx.ErrTxClosed) || e.Fields["route"] != "GET /unsubscribe/{token}" || len(e.Fields) != 1 {
 		t.Fatal(e.Fields, e.Err)
+	}
+}
+
+func TestSchemaSnapshotRoundTrip(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	migrated := testdb.Postgres(t, os.DirFS("db/migrate"))
+	snapshot := filepath.Join(t.TempDir(), "schema.sql")
+	check(t, (migrate.Runner{URL: migrated.Config().ConnString(), Environment: "test"}).Dump(ctx, snapshot))
+
+	restored := testdb.Postgres(t)
+	runner := migrate.Runner{
+		URL:         restored.Config().ConnString(),
+		Environment: "test",
+		Sources:     []fs.FS{os.DirFS("db/migrate")},
+	}
+	check(t, runner.Load(ctx, snapshot))
+	status, err := runner.Status(ctx)
+	check(t, err)
+	if len(status) == 0 {
+		t.Fatal("missing migrations")
+	}
+	for _, s := range status {
+		if !s.Applied {
+			t.Fatalf("restored snapshot missed migration %d (%s)", s.Version, s.Path)
+		}
+	}
+	conn, err := restored.Acquire(ctx)
+	check(t, err)
+	defer conn.Release()
+	tables, err := schema.Inspect(ctx, conn.Conn(), "public")
+	check(t, err)
+	want, err := recordgen.Source("inventory", tables)
+	check(t, err)
+	got, err := os.ReadFile("inventory/records.gen.go")
+	check(t, err)
+	if !bytes.Equal(got, want) {
+		t.Fatal("restored snapshot produces different generated records than migrated database")
 	}
 }

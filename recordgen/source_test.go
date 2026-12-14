@@ -139,7 +139,12 @@ func runGeneratedTest(t *testing.T, moduleName, dir string, extraEnv ...string) 
 	if err := os.WriteFile(filepath.Join(dir, "go.sum"), genSumBody, 0600); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), "go", "test", "-trimpath", "-count=1", "-gcflags=-N -l -dwarf=false", "-ldflags=-s -w", ".")
+	args := []string{"test", "-trimpath", "-count=1", "-shuffle=on"}
+	if raceEnabled {
+		args = append(args, "-race")
+	}
+	args = append(args, "-gcflags=-N -l -dwarf=false", "-ldflags=-s -w", ".")
+	cmd := exec.CommandContext(t.Context(), "go", args...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), append([]string{"GOWORK=off"}, extraEnv...)...)
 	if out, err := cmd.CombinedOutput(); err != nil {

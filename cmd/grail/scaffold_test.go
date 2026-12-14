@@ -137,7 +137,12 @@ func runScaffoldCase(t *testing.T, root string, split bool) {
 		check(os.WriteFile(filepath.Join(appDir, "ownership_test.go"), []byte(ownershipTest), 0644))
 	}
 	env["GRAIL_APP_TEST_URL"] = u.String()
-	goCmd("test", "-trimpath", "-count=1", "-gcflags=-N -l -dwarf=false", "-ldflags=-s -w", "./...")
+	subTest := []string{"test", "-trimpath", "-count=1", "-shuffle=on"}
+	if raceEnabled {
+		subTest = append(subTest, "-race")
+	}
+	subTest = append(subTest, "-gcflags=-N -l -dwarf=false", "-ldflags=-s -w", "./...")
+	goCmd(subTest...)
 	b, err = os.ReadFile(file)
 	check(err)
 	if !strings.Contains(string(b), "Stock cannot be negative.") {

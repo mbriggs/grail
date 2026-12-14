@@ -52,8 +52,8 @@ func TestStepValidation(t *testing.T) {
 	}
 }
 
-func TestContinuationSequence(t *testing.T) {
-	t.Parallel()
+func runContinuationSequence(t *testing.T) (string, []Event) {
+	t.Helper()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "probe"
@@ -107,30 +107,42 @@ func TestContinuationSequence(t *testing.T) {
 	if out.String() != want {
 		t.Fatal(out.String())
 	}
-	t.Run("Rails", func(t *testing.T) {
-		root := os.Getenv("GRAIL_RAILS_ROOT")
-		if root == "" {
-			t.Skip("set GRAIL_RAILS_ROOT to run the live comparison")
-		}
-		// Append the same notification trace to both runs. Rails reports
-		// interruption before the interrupted step finishes unwinding.
-		for _, e := range *events {
-			if info := e.Continuation; info != nil {
-				switch e.Kind {
-				case StepStarted:
-					fmt.Fprintln(&out, "start", info.Step, info.Resumed)
-				case StepFinished:
-					fmt.Fprintln(&out, "end", info.Step, info.Reason != "")
-				case StepSkipped:
-					fmt.Fprintln(&out, "skip", info.Step)
-				case ContinuationInterrupted:
-					fmt.Fprintln(&out, "interrupt", info.Reason, info.Step, info.CompletedSteps)
-				case ContinuationResumed:
-					fmt.Fprintln(&out, "resume", info.Step, info.CompletedSteps)
-				}
+	return out.String(), *events
+}
+
+func TestContinuationSequence(t *testing.T) {
+	t.Parallel()
+	runContinuationSequence(t)
+}
+
+func TestRailsContinuationSequence(t *testing.T) {
+	t.Parallel()
+	root := os.Getenv("GRAIL_RAILS_ROOT")
+	if root == "" {
+		t.Skip("set GRAIL_RAILS_ROOT to run the live comparison")
+	}
+	base, events := runContinuationSequence(t)
+	var out strings.Builder
+	out.WriteString(base)
+	// Append the same notification trace to both runs. Rails reports
+	// interruption before the interrupted step finishes unwinding.
+	for _, e := range events {
+		if info := e.Continuation; info != nil {
+			switch e.Kind {
+			case StepStarted:
+				fmt.Fprintln(&out, "start", info.Step, info.Resumed)
+			case StepFinished:
+				fmt.Fprintln(&out, "end", info.Step, info.Reason != "")
+			case StepSkipped:
+				fmt.Fprintln(&out, "skip", info.Step)
+			case ContinuationInterrupted:
+				fmt.Fprintln(&out, "interrupt", info.Reason, info.Step, info.CompletedSteps)
+			case ContinuationResumed:
+				fmt.Fprintln(&out, "resume", info.Step, info.CompletedSteps)
 			}
 		}
-		cmd := exec.CommandContext(ctx, "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activejob/lib"), "-e", `
+	}
+	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activejob/lib"), "-e", `
 require "active_job"
 require "globalid"
 ActiveJob::Base.logger = nil
@@ -172,11 +184,10 @@ while job = Probe.queue_adapter.enqueued_jobs.shift
   ActiveJob::Base.execute(job)
 end
 puts trace`)
-		data, err := cmd.CombinedOutput()
-		if err != nil || string(data) != out.String() {
-			t.Fatalf("Rails %s\nGrail %s\n%v", data, out.String(), err)
-		}
-	})
+	data, err := cmd.CombinedOutput()
+	if err != nil || string(data) != out.String() {
+		t.Fatalf("Rails %s\nGrail %s\n%v", data, out.String(), err)
+	}
 }
 
 func TestContinuationShutdown(t *testing.T) {

@@ -12,14 +12,17 @@ import (
 	"grail/record/sqlite"
 )
 
-// The same association has an owner, a declaration filter and an additional
-// caller filter. Keep witnesses that fail each condition separately.
-func TestAssociationWrites(t *testing.T) {
-	const setup = `CREATE TEMPORARY TABLE folders(id bigint PRIMARY KEY);
+const associationWriteSetup = `CREATE TEMPORARY TABLE folders(id bigint PRIMARY KEY);
 INSERT INTO folders VALUES (1),(2);
 CREATE TEMPORARY TABLE notes(id bigint PRIMARY KEY, folder_id bigint REFERENCES folders,
   visible boolean, title text);
 INSERT INTO notes VALUES (1,1,true,'a'),(2,1,false,'b'),(3,2,true,'c'),(4,NULL,true,'d'),(5,1,true,'e')`
+
+var associationWriteSurvivors = []string{"edited", "b", "c", "d"}
+
+// The same association has an owner, a declaration filter and an additional
+// caller filter. Keep witnesses that fail each condition separately.
+func TestAssociationWrites(t *testing.T) {
 	ctx := t.Context()
 	type folder struct{ ID int64 }
 	type note struct{ Title string }
@@ -33,7 +36,6 @@ INSERT INTO notes VALUES (1,1,true,'a'),(2,1,false,'b'),(3,2,true,'c'),(4,NULL,t
 			t.Fatal(n, err)
 		}
 	}
-	survivors := []string{"edited", "b", "c", "d"}
 	t.Run("SQLite", func(t *testing.T) {
 		db, err := sql.Open("sqlite", ":memory:")
 		if err != nil {
@@ -41,7 +43,7 @@ INSERT INTO notes VALUES (1,1,true,'a'),(2,1,false,'b'),(3,2,true,'c'),(4,NULL,t
 		}
 		defer db.Close()
 		db.SetMaxOpenConns(1)
-		if _, err := db.ExecContext(ctx, setup); err != nil {
+		if _, err := db.ExecContext(ctx, associationWriteSetup); err != nil {
 			t.Fatal(err)
 		}
 		all := sqlite.From("", "notes", []string{"title"}, func(n *note) []any { return []any{&n.Title} })
@@ -52,7 +54,7 @@ INSERT INTO notes VALUES (1,1,true,'a'),(2,1,false,'b'),(3,2,true,'c'),(4,NULL,t
 		n, err = q.Where(id.Ne(1)).DeleteAll(ctx, db)
 		check(t, n, err)
 		got, err := sqlite.Pluck(ctx, db, title.SelectFrom(all.Order(id.Asc())))
-		if err != nil || !slices.Equal(got, survivors) {
+		if err != nil || !slices.Equal(got, associationWriteSurvivors) {
 			t.Fatal(got, err)
 		}
 	})
@@ -62,7 +64,7 @@ INSERT INTO notes VALUES (1,1,true,'a'),(2,1,false,'b'),(3,2,true,'c'),(4,NULL,t
 			t.Fatal(err)
 		}
 		defer tx.Rollback(ctx)
-		if _, err := tx.Exec(ctx, setup); err != nil {
+		if _, err := tx.Exec(ctx, associationWriteSetup); err != nil {
 			t.Fatal(err)
 		}
 		all := record.From[note]("", "notes")
@@ -73,13 +75,15 @@ INSERT INTO notes VALUES (1,1,true,'a'),(2,1,false,'b'),(3,2,true,'c'),(4,NULL,t
 		n, err = q.Where(id.Ne(1)).DeleteAll(ctx, tx)
 		check(t, n, err)
 		got, err := record.Pluck(ctx, tx, title.SelectFrom(all.Order(id.Asc())))
-		if err != nil || !slices.Equal(got, survivors) {
+		if err != nil || !slices.Equal(got, associationWriteSurvivors) {
 			t.Fatal(got, err)
 		}
 	})
-	t.Run("Rails", func(t *testing.T) {
-		_, result := railsComparison(t, `
-ActiveRecord::Base.connection.execute("`+setup+`")
+}
+
+func TestRailsAssociationWrites(t *testing.T) {
+	_, result := railsComparison(t, `
+ActiveRecord::Base.connection.execute("`+associationWriteSetup+`")
 class Folder < ActiveRecord::Base
   has_many :notes, -> { where(visible: true) }
 end
@@ -89,9 +93,8 @@ raise unless notes.where.not(id: 5).update_all(title: "edited") == 1
 raise unless notes.where.not(id: 1).delete_all == 1
 puts Note.order(:id).pluck(:title).to_json
 `)
-		var got []string
-		if err := json.Unmarshal(result, &got); err != nil || !slices.Equal(got, survivors) {
-			t.Fatal(string(result), err)
-		}
-	})
+	var got []string
+	if err := json.Unmarshal(result, &got); err != nil || !slices.Equal(got, associationWriteSurvivors) {
+		t.Fatal(string(result), err)
+	}
 }

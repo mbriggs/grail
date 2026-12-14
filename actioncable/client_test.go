@@ -18,11 +18,11 @@ import (
 func TestRailsClient(t *testing.T) {
 	root := os.Getenv("GRAIL_RAILS_ROOT")
 	if root == "" {
-		root = filepath.Join("..", "..", "rails")
+		t.Skip("set GRAIL_RAILS_ROOT for the Rails client bundle")
 	}
 	bundle := filepath.Join(root, "actioncable", "app", "assets", "javascripts", "actioncable.esm.js")
-	if _, err := os.Stat(bundle); os.IsNotExist(err) {
-		t.Skip("set GRAIL_RAILS_ROOT for the Rails client bundle")
+	if _, err := os.Stat(bundle); err != nil {
+		t.Fatalf("Rails client bundle missing at %s: %v", bundle, err)
 	}
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("requires Node with WebSocket")

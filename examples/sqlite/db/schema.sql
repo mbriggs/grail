@@ -1,5 +1,3 @@
-CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY);
-CREATE TABLE grail_metadata(key TEXT PRIMARY KEY NOT NULL,value TEXT NOT NULL);
 CREATE TABLE products (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL CHECK (trim(name) <> ''),
@@ -7,17 +5,24 @@ CREATE TABLE products (
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     lock_version INTEGER NOT NULL DEFAULT 0 CHECK (lock_version >= 0)
-, category_id INTEGER REFERENCES categories ON DELETE SET NULL);
+, category_id INTEGER REFERENCES categories ON DELETE SET NULL)
+;
+CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY)
+;
+CREATE TABLE grail_metadata(key TEXT PRIMARY KEY NOT NULL,value TEXT NOT NULL)
+;
 CREATE TABLE categories (
     id INTEGER PRIMARY KEY,
     parent_id INTEGER REFERENCES categories ON DELETE SET NULL,
     name TEXT NOT NULL UNIQUE
-) STRICT;
+) STRICT
+;
 CREATE TABLE warehouses (
     region TEXT COLLATE NOCASE NOT NULL,
     code TEXT NOT NULL,
     PRIMARY KEY(region, code)
-) STRICT, WITHOUT ROWID;
+) STRICT, WITHOUT ROWID
+;
 CREATE TABLE placements (
     id INTEGER PRIMARY KEY,
     product_id INTEGER NOT NULL REFERENCES products ON DELETE CASCADE,
@@ -25,27 +30,35 @@ CREATE TABLE placements (
     warehouse_code TEXT NOT NULL,
     aisle TEXT NOT NULL,
     FOREIGN KEY(region, warehouse_code) REFERENCES warehouses ON DELETE CASCADE
-) STRICT;
+) STRICT
+;
 CREATE TABLE grail_cable_topics (
     topic TEXT PRIMARY KEY,
     position INTEGER NOT NULL
-) STRICT, WITHOUT ROWID;
+) STRICT, WITHOUT ROWID
+;
 CREATE TABLE grail_cable_messages (
     topic TEXT NOT NULL,
     position INTEGER NOT NULL,
     payload BLOB NOT NULL,
     created_at REAL NOT NULL DEFAULT (unixepoch('subsec')),
     PRIMARY KEY (topic, position)
-) STRICT, WITHOUT ROWID;
-CREATE INDEX products_by_category ON products(category_id);
-CREATE UNIQUE INDEX product_at_warehouse ON placements(product_id, region, warehouse_code);
-CREATE INDEX placements_by_warehouse ON placements(region, warehouse_code);
-CREATE INDEX grail_cable_expiry ON grail_cable_messages(created_at);
+) STRICT, WITHOUT ROWID
+;
+CREATE INDEX products_by_category ON products(category_id)
+;
+CREATE UNIQUE INDEX product_at_warehouse ON placements(product_id, region, warehouse_code)
+;
+CREATE INDEX placements_by_warehouse ON placements(region, warehouse_code)
+;
+CREATE INDEX grail_cable_expiry ON grail_cable_messages(created_at)
+;
 CREATE TRIGGER grail_cable_advance AFTER INSERT ON grail_cable_messages
 BEGIN
     INSERT INTO grail_cable_topics(topic,position) VALUES(NEW.topic,NEW.position)
     ON CONFLICT(topic) DO UPDATE SET position=excluded.position;
-END;
+END
+;
 INSERT INTO schema_migrations(version) VALUES (1);
 INSERT INTO schema_migrations(version) VALUES (2);
 INSERT INTO schema_migrations(version) VALUES (20261213052433);

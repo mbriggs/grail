@@ -3,8 +3,9 @@ package sqlite
 import (
 	"bytes"
 	"database/sql"
-
 	"errors"
+	"io/fs"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"testing"
 
 	"grail/examples/sqlite/inventory"
+	"grail/migrate"
 	"grail/recordgen"
 	"grail/schema/sqlite"
 )
@@ -115,5 +117,73 @@ func TestGeneratedProduct(t *testing.T) {
 	updated, err := inventory.Products.Touch(ctx, db, rows[0].ID, 0)
 	if err != nil || updated.LockVersion != 1 {
 		t.Fatal(updated, err)
+	}
+}
+
+func TestSQLiteSchemaSnapshot(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	dir := t.TempDir()
+
+	migratedPath := filepath.Join(dir, "migrated.db")
+	migratedDB, err := Open(ctx, migratedPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer migratedDB.Close()
+
+	dumpedPath := filepath.Join(dir, "dumped.sql")
+	if err := (migrate.Runner{SQLitePath: migratedPath}).Dump(ctx, dumpedPath); err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile(dumpedPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	committed, err := os.ReadFile("db/schema.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(committed, want) {
+		t.Fatal("examples/sqlite/db/schema.sql is stale; run go tool grail db:schema:dump --sqlite")
+	}
+
+	restoredPath := filepath.Join(dir, "restored.db")
+	restoredRunner := migrate.Runner{SQLitePath: restoredPath, Sources: []fs.FS{migrations}}
+	if err := restoredRunner.Load(ctx, "db/schema.sql"); err != nil {
+		t.Fatal(err)
+	}
+	status, err := restoredRunner.Status(ctx)
+	if err != nil || len(status) == 0 {
+		t.Fatal(status, err)
+	}
+	for _, s := range status {
+		if !s.Applied {
+			t.Fatalf("snapshot missed migration %d (%s)", s.Version, s.Path)
+		}
+	}
+	restoredDB, err := sql.Open("sqlite", restoredPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restoredDB.Close()
+	migratedTables, err := sqlite.Inspect(ctx, migratedDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restoredTables, err := sqlite.Inspect(ctx, restoredDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	migratedSrc, err := recordgen.SQLite.Source("inventory", migratedTables)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restoredSrc, err := recordgen.SQLite.Source("inventory", restoredTables)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(migratedSrc, restoredSrc) {
+		t.Fatal("snapshot-loaded catalog differs from migrated catalog")
 	}
 }
