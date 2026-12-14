@@ -100,7 +100,13 @@ func packedRailsString(data []byte, limit int) (ImportEntry, error) {
 	if err != nil {
 		return ImportEntry{}, err
 	}
-	if len(raw) < 4 || !bytes.HasPrefix(raw, []byte("\x04\x08[")) {
+	if len(raw) < 3 || !bytes.HasPrefix(raw, []byte("\x04\x08")) {
+		return ImportEntry{}, ErrCorrupt
+	}
+	if raw[2] != '[' {
+		return ImportEntry{}, ErrUnknownFormat
+	}
+	if len(raw) < 4 {
 		return ImportEntry{}, ErrCorrupt
 	}
 	count := int(raw[3]) - 5
@@ -120,7 +126,7 @@ func packedRailsString(data []byte, limit int) (ImportEntry, error) {
 		}
 	}
 	if count == 3 {
-		v, err := r.literal(limit)
+		v, err := r.revision(value, limit)
 		if err != nil {
 			return ImportEntry{}, err
 		}
@@ -166,13 +172,28 @@ func (r *marshalRecord) take(prefix string) bool {
 	return ok
 }
 
+// Marshal assigns index zero to the array and one to its value. The
+// revision may reuse that string. No other object graph is supported.
+func (r *marshalRecord) revision(value []byte, limit int) ([]byte, error) {
+	if r.take("@") {
+		if !r.take("\x06") {
+			return nil, ErrCorrupt
+		}
+		return value, nil
+	}
+	return r.literal(limit)
+}
+
 func (r *marshalRecord) deadline() (time.Time, error) {
+	if len(r.data) == 0 {
+		return time.Time{}, ErrCorrupt
+	}
 	if !r.take("f") {
 		return time.Time{}, ErrUnknownFormat
 	}
 	raw, err := r.field(32)
 	if err != nil {
-		return time.Time{}, err
+		return time.Time{}, ErrCorrupt
 	}
 	if len(bytes.Trim(raw, "0123456789.e+-")) != 0 {
 		return time.Time{}, ErrCorrupt
@@ -186,6 +207,9 @@ func (r *marshalRecord) deadline() (time.Time, error) {
 
 func (r *marshalRecord) literal(limit int) ([]byte, error) {
 	encoded := r.take("I")
+	if len(r.data) == 0 {
+		return nil, ErrCorrupt
+	}
 	if !r.take(`"`) {
 		return nil, ErrUnknownFormat
 	}
@@ -198,6 +222,9 @@ func (r *marshalRecord) literal(limit int) ([]byte, error) {
 	symbol := "\x06:\x06E"
 	if r.seenEncoding {
 		symbol = "\x06;\x00"
+	}
+	if bytes.HasPrefix([]byte(symbol), r.data) {
+		return nil, ErrCorrupt
 	}
 	if !r.take(symbol) || !(r.take("T") || r.take("F")) {
 		return nil, ErrUnknownFormat

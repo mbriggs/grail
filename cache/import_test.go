@@ -165,6 +165,8 @@ func TestRailsPackedStrings(t *testing.T) {
 	}{
 		{"0004085b06492208666f6f063a064554", "foo", "", true, time.Time{}},
 		{"0004085b08492208666f6f063a06455430492208626172063b0054", "foo", "bar", false, time.Time{}},
+		{"0004085b08492208666f6f063a064554304006", "foo", "foo", false, time.Time{}},
+		{"0004085b082206ff6613343130323434343830302e3132354006", "\xff", "\xff", false, importExpiry},
 		{"0004085b08492208666f6f063a064554302200", "foo", "", false, time.Time{}},
 		{"0004085b07492208666f6f063a064554660630", "foo", "", true, time.Unix(0, 0)},
 		{"0004085b082206786613343130323434343830302e3132352207ff00", "x", "\xff\x00", false, importExpiry},
@@ -181,8 +183,8 @@ func TestRailsPackedStrings(t *testing.T) {
 			t.Fatal(tc.hex, err)
 		}
 		for i := range data {
-			if _, err := cache.DecodeRailsString(data[:i], 512); err == nil {
-				t.Fatalf("accepted %d bytes of %s", i, tc.hex)
+			if _, err := cache.DecodeRailsString(data[:i], 512); !errors.Is(err, cache.ErrCorrupt) {
+				t.Fatalf("prefix %d of %s: %v", i, tc.hex, err)
 			}
 		}
 		if _, err := cache.DecodeRailsString(append(data, 0), 512); err == nil {
@@ -195,9 +197,25 @@ func TestRailsPackedStrings(t *testing.T) {
 		t.Fatal(err)
 	}
 	const prefix = "\x00\x04\x08["
-	for _, tail := range []string{"\x06i/", "\x06@\x00", "\x06I\"\x06v\x06;\x00T", "\x07\"\x00f\x07-1", "\x07\"\x00f\x08NaN", "\x07\"\x00f\x08inf", "\x07\"\x000", "\x08\"\x000@\x06", "\x08\"\x000I\"\x06v\x06;\x00T", "\x09\"\x00000"} {
+	for _, tail := range []string{"\x06i/", "\x06@\x00", "\x06I\"\x06v\x06;\x00T", "\x07\"\x00f\x07-1", "\x07\"\x00f\x08NaN", "\x07\"\x00f\x08inf", "\x07\"\x000", "\x08\"\x000@\x00", "\x08\"\x000@\x07", "\x08\"\x000I\"\x06v\x06;\x00T", "\x09\"\x00000"} {
 		if _, err := cache.DecodeRailsString([]byte(prefix+tail), 512); err == nil {
 			t.Fatalf("accepted %q", tail)
+		}
+	}
+}
+
+func TestRailsPackedFraming(t *testing.T) {
+	for _, tc := range []struct {
+		raw  string
+		want error
+	}{
+		{"i/", cache.ErrUnknownFormat},
+		{"[\x06i/", cache.ErrUnknownFormat},
+		{"[\x07\"\x00f" + string(byte(33+5)) + strings.Repeat("1", 33), cache.ErrCorrupt},
+		{"[\x08\"\x00f\x060@\x06x", cache.ErrCorrupt},
+	} {
+		if _, err := cache.DecodeRailsString([]byte("\x00\x04\x08"+tc.raw), 128); !errors.Is(err, tc.want) {
+			t.Errorf("record %x: got %v, want %v", tc.raw, err, tc.want)
 		}
 	}
 }
@@ -326,6 +344,12 @@ func TestLiveRailsStrings(t *testing.T) {
 	  loaded=reader.load(data)
 	  raise "fallback mismatch" unless [loaded.value,loaded.version,loaded.expires_at]==[v,rev,expiry]
 	  puts data.unpack1("H*"), reader.dump(loaded).unpack1("H*")
+	end
+	["foo".freeze, "\xff".b.freeze, "".freeze, ("tea"*100).freeze].product([nil,4102444800.125],[1,1024]).each do |v,expiry,threshold|
+	  data=legacy.dump_compressed(ActiveSupport::Cache::Entry.new(v,version:v,expires_at:expiry),threshold)
+	  loaded=reader.load(data)
+	  raise "shared string mismatch" unless loaded.value.equal?(loaded.version)
+	  puts data.unpack1("H*"), reader.dump(loaded).unpack1("H*")
 	end`).Output()
 	if err != nil {
 		var failed *exec.ExitError
@@ -335,7 +359,7 @@ func TestLiveRailsStrings(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Fields(string(out))
-	if len(lines) != 21+2*72 {
+	if len(lines) != 21+2*(72+16) {
 		t.Fatal(len(lines))
 	}
 	for i, want := range []string{strings.Repeat("茶", 100), "\xff", ""} {

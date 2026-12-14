@@ -74,11 +74,12 @@ unless a reproduced crash, silent write or data loss warrants interruption.
   and [failed field filters](../report/report_test.go) have regression tests.
   The installed websocket.Accept requires a successful Hijack. A plain
   [HTTP/2 GET](../actioncable/server_test.go) returns 426 before Connect.
-- [ ] **Cache and cable boundaries.** Hold a SQLite writer lock across a
-  bulk cache write and measure remaining TTL after release. Check retention
-  just below, at and above each engine's clock resolution. Compare Rails
-  cache imports with real Ruby bytes, including shared strings, malformed
-  framing and size limits. Verify reconnect cleanup under cancellation.
+- [x] **Cache and cable boundaries.** [SQLite bulk writes](../cache/lease_delay_test.go)
+  retain a full TTL at writer unlock. [Rails imports](../cache/import_test.go)
+  cover shared strings, truncation and both formats' framing limits.
+  [Retention](../cable/messages_test.go) already respects strict age comparisons
+  on either side of a database tick. [Listener cancellation](../cable/listener_test.go)
+  closes both the original and replacement transports.
 - [ ] **Untrusted content.** Establish byte, decoded image and concurrency
   budgets using representative uploads. Compare benign wrapper text with
   Action Text and retain the HTML allowlist. Verify rejected inputs leave
