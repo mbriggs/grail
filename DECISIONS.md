@@ -690,3 +690,23 @@ choice. For example, `GET /people.json` would select JSON even with
 `Accept: text/html`, while `GET /people` would negotiate. This leaves dots
 in identifiers and filenames alone. Inferring suffixes globally saves
 route declarations but can reinterpret application data.
+
+### D34. Which view operations require recompiling the application?
+
+An application should be able to define a block helper that supplies a
+local value, for example a Stockroom field builder. Illustrative syntax:
+
+```jinja
+{% ProductForm(product) as form %}
+    {{ form.Text("name") }}
+{% end %}
+```
+
+I recommend testing a reloadable template with helpers compiled into
+the application. Editing markup or calling an existing helper should
+reload the view. Editing the Go implementation of ProductForm rebuilds
+the application. Compiling every expression into Go buys earlier type
+errors but can impose a full rebuild for a field edit. Compare both on
+the [application trials](docs/view-study.md) before choosing an engine.
+Require application authors to have access to the same helper and
+extension mechanisms that Grail uses.
