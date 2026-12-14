@@ -10,7 +10,7 @@ Require a counterexample or a measured improvement before adding a second way.
 The first pass accounts for all 113 delegated methods in Active Record's
 `activerecord/lib/active_record/querying.rb` at `72fd525d9c01`, plus
 the public methods defined below the delegation list. These are proposed
-homes for behavior. The detailed contracts cover finders, tracked saves, query composition and associations.
+homes for behavior. The detailed contracts cover finders, tracked saves, query composition, associations and transaction outcomes.
 A row here makes no claim that the whole family ships.
 
 * **Primitive** means a shared operation with its own observable contract.
@@ -377,6 +377,57 @@ establish a shared snapshot across statements during a concurrent revoke.
 | Edit a child through its parent | Enforce ownership at write time. [D6](../DECISIONS.md#d6-where-should-association-writes-enforce-scope) remains open for record writes. |
 | Apply nested input | Rails `nested_attributes.rb` supports explicit destruction and rejection. Ecto `cast_assoc` can interpret omission as replacement. [Nested histories](../record/nested_history_test.go) exercise a private editor. D4 remains open. |
 | Delete a parent | Campfire User deletes memberships, nullifies emoji attribution and destroys authored messages. Rails `has_many_association.rb` also distinguishes restriction and deferred destruction. A foreign key can enforce deletion or nullification. Child hooks, authorization and job delivery need separate proof. General dependent destruction and autosave remain open. |
+
+## Transaction outcomes
+
+[Stockroom](../examples/store/inventory/product.go) locks the product,
+compares the submitted version, saves it and decides whether to notify
+subscribers from the returned stock level. The [fan-out](../examples/store/inventory/restock.go)
+uses the same transaction for each page of jobs. Keep the row and
+transaction as ordinary typed Go values. A caller may branch on the
+returned record inside the transaction. The outer commit still decides
+whether any of those changes survive.
+
+| Outcome | What the caller can rely on |
+|---|---|
+| Savepoint released | The parent can use the result. Callback registrations transfer to the parent. Another connection still sees the previously committed state. |
+| Savepoint rolled back | Discard that scope's commit callbacks and invoke its rollback callbacks. A failed rollback requires separate handling. |
+| Outer commit confirmed | Publish the result and invoke commit callbacks. A callback panic cannot undo the write. |
+| Application rejection, cancellation before commit or confirmed database rollback | Return the zero result and an error. Rollback callbacks run after confirmed rollback. |
+| Commit outcome unknown | No success result. Neither set of callbacks can establish durability. Reconcile by durable operation identity before retrying a non-idempotent operation. |
+
+Rails `active_record/transaction.rb` transfers callbacks to enclosing
+transactions. Compare Grail's [savepoint histories](../record/history_test.go)
+and [SQLite commit failures](../record/sqlite/transaction_test.go).
+Grail's managed nested PostgreSQL calls create savepoints. SQLite has
+explicit Savepoint. In Rails a nested transaction normally joins its
+parent unless the caller requests a separate scope.
+
+Ecto.Multi exposes a named plan and can return a failed step with earlier
+results. Ecto's `repo/transaction.ex` and Ecto SQL's
+`adapters/sql.ex` execute the plan with a checked-out connection.
+Grail leaves ordering and dependencies visible in the function body.
+Wrap errors at the domain step when callers need that distinction.
+A closure offers no general plan inspection. Stockroom has no consumer
+for a named plan or a map of rolled-back results.
+
+### Notification durability
+
+Active Job's `enqueue_after_transaction_commit.rb` can defer enqueue
+until all transactions commit. The worker then cannot see a rolled-back
+change, but a failure after commit can leave the record without a job.
+Solid Queue's README describes the tradeoff under Jobs and transactional
+integrity. Stockroom requires the stock update, batch and pending jobs
+to commit together. That guarantee depends on passing the same PostgreSQL
+transaction. It does not extend to external delivery or separate databases.
+
+[Restock tests](../examples/store/batches_test.go) reject the third page
+of jobs and separately observe the transaction from a second connection
+after a successful nested save. They check rejection, cancellation,
+a deferred foreign key failure at commit and success. In the one-subscriber
+fixture the observer sees either the original version with no jobs or the
+new version with one job and one batch. Enqueue events alone cannot prove
+commit. These tests do not simulate losing the commit response.
 
 ## Cost of shrinking the surface
 

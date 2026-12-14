@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"grail/examples/store/inventory"
 	"grail/job"
 	"grail/record"
@@ -218,37 +220,80 @@ func TestRestockCommitBoundary(t *testing.T) {
 	check(t, err)
 	check(t, inventory.Subscribe(ctx, db, p.ID, "buyer@example.org"))
 	input.InventoryCount = 1
-	committed := 0
-	aborted := 0
-	for _, rollback := range []bool{true, false} {
-		_, err := record.Transaction(ctx, db, func(tx pgx.Tx) (inventory.Product, error) {
-			saved, err := input.Save(ctx, tx, p.ID)
-			check(t, err)
-			check(t, record.AfterRollback(tx, func() { aborted++ }))
-			check(t, record.AfterCommit(tx, func() {
-				stored, err := inventory.Products.Find(ctx, db, p.ID)
-				check(t, err)
-				stats, err := job.Admin("stockroom.restock").Stats(ctx, db)
-				check(t, err)
-				if stored.LockVersion != saved.LockVersion || stats.Ready != 1 {
-					t.Fatal(stored, stats)
-				}
-				committed++
-			}))
-			if committed != 0 {
-				t.Fatal("premature callback")
-			}
-			if rollback {
-				return saved, record.ErrStale
-			}
-			return saved, nil
-		})
-		if rollback && err != record.ErrStale || !rollback && err != nil {
-			t.Fatal(err)
+	reader, err := pgx.ConnectConfig(ctx, db.Config().Copy())
+	check(t, err)
+	defer reader.Close(ctx)
+	_, err = db.Exec(ctx, `CREATE TEMP TABLE parents(id int PRIMARY KEY);
+ CREATE TEMP TABLE children(parent_id int REFERENCES parents DEFERRABLE INITIALLY DEFERRED)`)
+	check(t, err)
+	assertState := func(source record.DB, stock int32, version int64) {
+		t.Helper()
+		stored, err := inventory.Products.Find(ctx, source, p.ID)
+		check(t, err)
+		stats, err := job.Admin("stockroom.restock").Stats(ctx, source)
+		check(t, err)
+		var batches int32
+		check(t, source.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.batches").Scan(&batches))
+		if stored.InventoryCount != stock || stored.LockVersion != version || stats.Ready != int64(stock) || batches != stock {
+			t.Fatal(stored, stats, batches)
 		}
 	}
-	if committed != 1 || aborted != 1 {
-		t.Fatal(committed, aborted)
+	for _, outcome := range []string{"reject", "cancel", "deferred constraint", "commit"} {
+		attempt, cancel := context.WithCancel(ctx)
+		var events []string
+		saved, err := record.Transaction(attempt, db, func(tx pgx.Tx) (inventory.Product, error) {
+			row, err := input.Save(attempt, tx, p.ID)
+			check(t, err)
+			check(t, record.AfterRollback(tx, func() {
+				events = append(events, "rollback")
+				assertState(reader, 0, p.LockVersion)
+			}))
+			check(t, record.AfterCommit(tx, func() {
+				events = append(events, "commit")
+				assertState(reader, 1, row.LockVersion)
+			}))
+			// Save released its savepoint. Only this session can see the restock.
+			assertState(tx, 1, p.LockVersion+1)
+			assertState(reader, 0, p.LockVersion)
+			if len(events) != 0 {
+				t.Fatal("premature callback")
+			}
+			switch outcome {
+			case "reject":
+				return row, record.ErrStale
+			case "cancel":
+				cancel()
+			case "deferred constraint":
+				_, err = tx.Exec(ctx, "INSERT INTO children VALUES(1)")
+				check(t, err)
+			}
+			return row, nil
+		})
+		cancel()
+		switch outcome {
+		case "commit":
+			check(t, err)
+			if saved.ID != p.ID || !slices.Equal(events, []string{"commit"}) {
+				t.Fatal(saved, events)
+			}
+			continue
+		case "reject":
+			if !errors.Is(err, record.ErrStale) {
+				t.Fatal(err)
+			}
+		case "cancel":
+			if !errors.Is(err, context.Canceled) {
+				t.Fatal(err)
+			}
+		case "deferred constraint":
+			var pgErr *pgconn.PgError
+			if !errors.As(err, &pgErr) || pgErr.Code != "23503" {
+				t.Fatal(err)
+			}
+		}
+		if saved.ID != 0 || !slices.Equal(events, []string{"rollback"}) {
+			t.Fatal(outcome, saved, events)
+		}
 	}
 }
 
