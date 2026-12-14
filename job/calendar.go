@@ -40,6 +40,9 @@ func normalizeSchedule(spec string) (string, error) {
 		}
 		zone = explicit
 	}
+	if phrase {
+		expandInterval(fields)
+	}
 	spec = strings.Join(fields, " ")
 	if phrase {
 		cron, err := naturalCron(strings.ToLower(spec))
@@ -179,15 +182,34 @@ var (
 	fixedZone      = regexp.MustCompile(`^[+-](?:(?:0[0-9]|1[0-3]):?(?:00|15|30|45)|14:?00)$`)
 	zoneName       = regexp.MustCompile(`^[A-Z][A-Za-z0-9+-]+$`)
 	zoneSuffix     = regexp.MustCompile(`^[A-Za-z_]+/[A-Za-z_]`)
-	intervalPhrase = regexp.MustCompile(`^(?:([1-9][0-9]*) )?(second|minute|hour|day|week|month|year)s?(?: from (second|minute|hour|day|month)s? ([0-9]+))?$`)
+	intervalPhrase = regexp.MustCompile(`^(?:([1-9][0-9]*) ?)?(second|minute|hour|day|week|month|year)s?(?: from (second|minute|hour|day|month)s? ([0-9]+))?$`)
 	wallClock      = regexp.MustCompile(`^([0-9]{1,2})(?::([0-9]{2}))?(?: ?(am|pm))?$`)
-	monthlyPhrase  = regexp.MustCompile(`^(?:([1-9][0-9]*) )?months? on (days?|the) (.+)$`)
+	monthlyPhrase  = regexp.MustCompile(`^(?:([1-9][0-9]*) ?)?months? on (days?|the) (.+)$`)
 	fullMonthRange = regexp.MustCompile(`(?i)^(?:\*|(?:0?1|jan)-(?:12|dec)(?:/0?1)?|(?:0?1|jan|\*)/0?1)$`)
 	fullDateRange  = regexp.MustCompile(`^(?:\*|0?1-31(?:/0?1)?|(?:0?1|\*)/0?1)$`)
 	cronRange      = regexp.MustCompile(`(?i)^([a-z]{3}|l(?:ast)?|-?[0-9]{1,2})(?:-([a-z]{3}|l(?:ast)?|-?[0-9]{1,2}))?(?:/([0-9]{1,2}))?$`)
 	weekdayRange   = regexp.MustCompile(`^([a-z]+)(?: *- *| to | through )([a-z]+)$`)
 	calendarSep    = regexp.MustCompile(` *, *(?:(?:and|or) )?| (?:and|or) `)
 )
+
+// Expand only the interval after "every", before folding case. Fugit
+// distinguishes minutes (m) from months (M), even in "at 9am every 3M".
+func expandInterval(fields []string) {
+	i := slices.IndexFunc(fields, func(s string) bool { return strings.EqualFold(s, "every") })
+	if i < 0 || i+1 == len(fields) {
+		return
+	}
+	i++
+	suffix := strings.TrimLeft(fields[i], "0123456789")
+	if suffix == "" && i+1 < len(fields) {
+		i++
+		suffix = fields[i]
+	}
+	units := map[string]string{"s": "second", "sec": "second", "m": "minute", "min": "minute", "h": "hour", "d": "day", "M": "month"}
+	if unit := units[suffix]; unit != "" {
+		fields[i] = strings.TrimSuffix(fields[i], suffix) + unit
+	}
+}
 
 func naturalCron(spec string) (string, error) {
 	invalid := fmt.Errorf("job: unsupported recurring schedule %q", spec)

@@ -22,7 +22,7 @@ func TestRecurringFugit(t *testing.T) {
 		Runs map[string]time.Time
 	}
 	check(t, json.Unmarshal(data, &cases))
-	if len(cases) < 174 {
+	if len(cases) < 188 {
 		t.Fatal("missing schedule fixtures")
 	}
 	for _, tc := range cases {
@@ -47,7 +47,7 @@ func TestRecurringFugit(t *testing.T) {
 
 func TestRecurringInvalidPhrases(t *testing.T) {
 	t.Parallel()
-	for _, spec := range []string{"once a year", "tomorrow", "every 0 minutes", "every day at 25", "every day at 12:60", "every day at 14pm", "every day at 0am", "every day at", "every day at 12:25 and", "at 5am", "every day at noon Local", "every hour at minute 60", "CRON_TZ=UTC every day Europe/Madrid", "TZ=Local every day", "every day at 9am Bad/Zone", "every day at 00:40 and 15:20",
+	for _, spec := range []string{"every 0m", "every 13M", "every 61min", "every 90s", "every 25h", "every 32d", "every 2m from month 2", "every 2M from minute 2", "every 5ms", "every 5mins", "every 5mo", "once a year", "tomorrow", "every 0 minutes", "every day at 25", "every day at 12:60", "every day at 14pm", "every day at 0am", "every day at", "every day at 12:25 and", "at 5am", "every day at noon Local", "every hour at minute 60", "CRON_TZ=UTC every day Europe/Madrid", "TZ=Local every day", "every day at 9am Bad/Zone", "every day at 00:40 and 15:20",
 		"every day in Japan at 9am UTC", "every day in Local at 9am", "every day at 9am in Bad/Zone",
 		"every day in UnknownCity at noon", "TZ=UTC every day in Japan at noon", "0 9 * * * in GMT",
 		"every day in", "every hour at minutes", "every hour at minutes 5 and 60", "every hour at minutes 5,,10",
@@ -276,6 +276,9 @@ func FuzzRecurring(f *testing.F) {
 	}
 	f.Add("0 9 * * MON%2 +05:45")
 	f.Add("TZ=-00:30 @daily")
+	f.Add("every 3M on the last at noon")
+	f.Add("every 3m from minute 2")
+	f.Add("at 9am every 3M")
 	f.Add("every day in Japan at 9am")
 	f.Add("at 9am in America/Toronto every day")
 	f.Add("0 9 * * MON NZ")

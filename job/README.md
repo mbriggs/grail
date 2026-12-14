@@ -441,6 +441,8 @@ Use five cron fields with optional leading seconds, named schedules such as `@ho
 | `every month on the first and the last` | `0 0 1,-1 * *` |
 | `every 3 months on day 31` | `0 0 31 */3 *` |
 
+Compact intervals are case-sensitive. `every 3m` runs every three minutes. `every 3M at 9am` runs quarterly on the first day of January, April, July and October. The units are `s` or `sec`, `m` or `min`, `h`, `d` and `M`. These follow the same calendar boundaries as their full names. Grail stores the expanded cron schedule so another scheduler can continue it.
+
 Use `from` or `starting at` to stagger jobs within a calendar field. For example, `every 15 minutes starting at minute 2` restarts at minute 2 each hour. Match the unit to the interval and use seconds or minutes 0–59, hours 0–23, days 1–31 or months 1–12. Grail rejects mismatched units even when Fugit ignores the mismatch.
 
 Check the versions in your application lockfile when moving schedules. Grail follows Fugit 1.14.0 and EtOrbi 1.4.2 for these examples. Solid Queue’s development lockfile uses Fugit 1.11.1 and EtOrbi 1.2.11. That pair rejects the offset phrases above, counts alternating weeks differently and expands `SAT-TUE/2` to every day. Use `SAT,MON` for the same two days across versions.
