@@ -70,6 +70,25 @@ func TestEnumDefaults(t *testing.T) {
 	}
 }
 
+func TestSQLiteTextDefaults(t *testing.T) {
+	for _, tc := range []struct{ sql, want string }{
+		{"'007'", "007"}, {`"007"`, "007"}, {`"say ""yes"""`, `say "yes"`},
+		{"007", "7"}, {"+0002", "2"}, {"((-0005))", "-5"}, {"-0", "0"},
+		{"-9223372036854775808", "-9223372036854775808"},
+		{"TRUE", "1"}, {"false", "0"}, {"'false'", "false"},
+	} {
+		value, ok := literalDefault(schema.Column{Type: "TEXT", Default: tc.sql}, "string")
+		if !ok || value != strconv.Quote(tc.want) {
+			t.Errorf("%s got %s, %v, want %q", tc.sql, value, ok, tc.want)
+		}
+	}
+	for _, sql := range []string{`"one" || "two"`, "CURRENT_TIMESTAMP", "TRUE OR FALSE", "abs(7)", "1.25", "9223372036854775808"} {
+		if _, ok := sqliteTextDefault(sql); ok {
+			t.Errorf("accepted %s", sql)
+		}
+	}
+}
+
 func TestLiteralDefaults(t *testing.T) {
 	for _, tc := range []struct{ column, value, want string }{
 		{"int2", "'-5'::integer", "-5"}, {"int2", "32768", ""}, {"int4", "'0'::smallint", "0"},
@@ -98,6 +117,10 @@ func FuzzQuotedDefault(f *testing.F) {
 		quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 		if value, ok := quotedLiteral(input); ok && quote(value) != input {
 			t.Fatal(input, value)
+		}
+		double := `"` + strings.ReplaceAll(input, `"`, `""`) + `"`
+		if value, ok := sqliteTextDefault(double); !ok || value != input {
+			t.Fatal(double, value, ok)
 		}
 		encoded, ok := literalDefault(schema.Column{Default: quote(input)}, "string")
 		decoded, err := strconv.Unquote(encoded)

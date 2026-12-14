@@ -94,6 +94,15 @@ managed version or generated column cannot redirect a write or set its
 version. Keep the returned value. The original draft still represents an
 insert, and the proposal keeps its previous revision.
 
+For SQLite text columns, regenerate models to pick up double-quoted
+strings, signed decimal integers in the int64 range and boolean defaults.
+A quoted `'007'` stays `"007"`. In a live Active Record comparison,
+`DEFAULT 007`, `DEFAULT (-0005)` and `DEFAULT FALSE` started as `"007"`,
+`"-0005"` and `"f"` on a draft. SQLite returned `"7"`, `"-5"` and `"0"`.
+Grail uses those stored values from the start so [clearing the fields](recordgen/testdata/sqlite_test.go)
+to an empty string or SQL NULL counts as an edit. For real numbers and
+computed defaults, use explicit assignments to override the database.
+
 For PostgreSQL numeric columns, `New` preserves finite decimal literals
 without a floating-point conversion. Each draft owns its coefficient.
 The [compiled tests](recordgen/testdata/native_upsert_test.go) cover

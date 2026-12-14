@@ -38,6 +38,23 @@ func sqliteType(c schema.Column) string {
 	return "any"
 }
 
+// SQLite applies TEXT affinity after evaluating the literal. Quoted
+// digits keep leading zeros. Unquoted integers and booleans do not.
+func sqliteTextDefault(sql string) (string, bool) {
+	switch {
+	case strings.HasPrefix(sql, "'"):
+		return quotedLiteral(sql)
+	case strings.HasPrefix(sql, `"`):
+		return delimitedLiteral(sql, `"`)
+	case strings.EqualFold(sql, "true"):
+		return "1", true
+	case strings.EqualFold(sql, "false"):
+		return "0", true
+	default:
+		return integerDefault("int64", sql)
+	}
+}
+
 type sqliteBackend struct{}
 
 func (sqliteBackend) column(c schema.Column) columnType {

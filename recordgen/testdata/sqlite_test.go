@@ -36,6 +36,25 @@ func catalogTx(t *testing.T) *sql.Tx {
 	return tx
 }
 
+func TestTextDefaultOverrides(t *testing.T) {
+	ctx := t.Context()
+	tx := catalogTx(t)
+	p := Preferences
+	draft := p.New()
+	draft.ID = 777
+	draft.Code, draft.Status, draft.Description, draft.Archived = "", nil, nil, nil
+	if names := p.Changes(draft).Names(); !slices.Equal(names, []string{"id", "code", "status", "description", "archived"}) {
+		t.Errorf("pending changes %v", names)
+	}
+	saved, err := p.Save(ctx, tx, draft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.Code != "" || saved.Status != nil || saved.Description != nil || saved.Archived != nil {
+		t.Fatalf("defaults replaced explicit edits: %+v", saved)
+	}
+}
+
 func TestTemporalTouchKeys(t *testing.T) {
 	ctx := t.Context()
 	db := openCatalog(t)

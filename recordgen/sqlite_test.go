@@ -43,6 +43,8 @@ func TestSQLiteAssociations(t *testing.T) {
   empty_bytes BLOB DEFAULT x'', arbitrary BLOB DEFAULT (X'00275CFF'),
   rate double precision NOT NULL DEFAULT 2.78, adjustment double precision DEFAULT -1.25e-6,
   precise double precision DEFAULT '1.0000000000000002', single_value real DEFAULT 1.23456789,
+  code TEXT NOT NULL DEFAULT 007, status VARCHAR(12) DEFAULT (-0005),
+  description TEXT DEFAULT "say ""yes""", archived TEXT DEFAULT FALSE,
   note text DEFAULT 'first
 second', enabled boolean NOT NULL DEFAULT '1',
   delta bigint NOT NULL DEFAULT ((-5)), amount bigint DEFAULT ((7)), computed bigint NOT NULL DEFAULT (abs(-9)));

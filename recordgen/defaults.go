@@ -140,7 +140,7 @@ func scalarDefault(c schema.Column, typ, decl, sql string) (string, bool) {
 	case "[]byte":
 		return blobDefault(sql)
 	case "string":
-		value, ok := quotedLiteral(sql)
+		value, ok := sqliteTextDefault(sql)
 		return strconv.Quote(value), ok
 	case "bool":
 		if value, ok := quotedLiteral(sql); ok {
@@ -382,13 +382,17 @@ func clockLiteral(value string, source, target time.Duration) (string, bool) {
 }
 
 func quotedLiteral(sql string) (string, bool) {
-	if len(sql) < 2 || sql[0] != '\'' || sql[len(sql)-1] != '\'' {
+	return delimitedLiteral(sql, "'")
+}
+
+func delimitedLiteral(sql, quote string) (string, bool) {
+	if len(sql) < 2 || !strings.HasPrefix(sql, quote) || !strings.HasSuffix(sql, quote) {
 		return "", false
 	}
 	content := sql[1 : len(sql)-1]
-	value := strings.ReplaceAll(content, "''", "'")
-	// A single quote in the interior could delimit another SQL expression.
-	return value, strings.ReplaceAll(value, "'", "''") == content
+	value := strings.ReplaceAll(content, quote+quote, quote)
+	// An unmatched interior quote could delimit another SQL expression.
+	return value, strings.ReplaceAll(value, quote, quote+quote) == content
 }
 
 func hstoreDefault(value string) (string, bool) {
