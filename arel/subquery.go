@@ -78,7 +78,13 @@ func (q Select[T]) ExceptAll(other Source[T]) Select[T]    { return q.set("EXCEP
 
 //go:noinline
 func existsPred(q selectCore) predCore {
-	return predCore{write: func(c *compiler, _ string) { c.WriteString("EXISTS ("); q.appendSQL(c); c.WriteByte(')') }}
+	return predCore{write: func(c *compiler, _ string) { q.appendExists(c) }}
+}
+
+func (q selectCore) appendExists(c *compiler) {
+	c.WriteString("EXISTS (")
+	q.appendCardinalityRows(c)
+	c.WriteByte(')')
 }
 
 func Exists[T, R any](src Source[R]) Predicate[T]    { return Predicate[T]{core: existsPred(src.Query().core)} }

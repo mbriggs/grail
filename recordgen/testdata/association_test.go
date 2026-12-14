@@ -265,7 +265,11 @@ func TestThrough(t *testing.T) {
 	if db.n != 2 || len(owners[0].TeamsThroughMemberships) != 2 || len(owners[1].TeamsThroughMemberships) != 1 || len(owners[2].TeamsThroughMemberships) != 2 || len(owners[2].TeamsThroughMemberships[0].Players) != 1 {
 		t.Fatalf("distinct per owner: %+v (%d)", owners, db.n)
 	}
-	ordered, err := path.OrderThrough(Memberships.Active.Asc()).Order(Teams.ID.Desc()).For(a).All(ctx, db)
+	ranked := path.OrderThrough(Memberships.Active.Asc()).Order(Teams.ID.Desc())
+	if n, err := ranked.Distinct().For(a).Offset(1).Limit(2).Count(ctx, db); err != nil || n != 1 {
+		t.Fatal("distinct teams after first", n, err)
+	}
+	ordered, err := ranked.For(a).All(ctx, db)
 	if err != nil || len(ordered) != 3 || ordered[0].ID != 1 || ordered[1].ID != 2 || ordered[2].ID != 1 {
 		t.Fatal("through order", err, ordered)
 	}

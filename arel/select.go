@@ -119,12 +119,19 @@ func (q Select[T]) BuildCountFor(d Dialect) (string, []any, error) {
 
 //go:noinline
 func (q selectCore) appendCount(c *compiler) {
-	if q.limit == nil && q.offset == nil {
+	c.WriteString("SELECT count(*) FROM (")
+	q.appendCardinalityRows(c)
+	c.WriteString(") AS counted")
+}
+
+// Sorting cannot change the number of rows on a page. Keep it when
+// choosing which rows to lock or which DISTINCT ON representative wins.
+// CountOf has separate rules because NULLs on the page affect its result.
+func (q selectCore) appendCardinalityRows(c *compiler) {
+	if q.lock == "" && len(q.distinctOn) == 0 {
 		q.order = nil
 	}
-	c.WriteString("SELECT count(*) FROM (")
 	q.appendSQL(c)
-	c.WriteString(") AS counted")
 }
 
 // FirstSQL applies a one-row cap without widening LIMIT 0.

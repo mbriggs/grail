@@ -104,6 +104,8 @@ ActiveRecord::Base.connection.execute("`+setup+`")
 q = Reading.order(:id)
 scopes = [q, q.limit(0), q.limit(1), q.limit(8), q.offset(3), q.offset(4),
           q.offset(2).limit(1), q.where(station: "A"), q.where(station: nil)]
+joined = Reading.joins("JOIN readings peers ON readings.station = peers.station").order("peers.id DESC").distinct
+scopes.concat([joined, joined.limit(1), joined.offset(2), joined.limit(3).offset(1), joined.offset(3)])
 groups = Reading.group(:station)
 puts JSON.generate([scopes.map { |s| [s.empty?,s.any?,s.one?,s.many?] },
                     [groups,groups.limit(1),groups.offset(2),groups.offset(3)].map { |s| [s.one?,s.many?] }])
@@ -122,8 +124,9 @@ puts JSON.generate([scopes.map { |s| [s.empty?,s.any?,s.one?,s.many?] },
 		}
 		return result
 	}
+	joined := base.Join(arel.On(station, base.As("peers"), station)).Order(arel.OrderFrom[reading]("peers", arel.Column[reading, int32]("id").Desc())).Distinct()
 	var rows, groups [][]bool
-	for _, s := range []record.Relation[reading]{q, q.Limit(0), q.Limit(1), q.Limit(8), q.Offset(3), q.Offset(4), q.Offset(2).Limit(1), q.Where(station.Eq("A")), q.Where(station.IsNull())} {
+	for _, s := range []record.Relation[reading]{q, q.Limit(0), q.Limit(1), q.Limit(8), q.Offset(3), q.Offset(4), q.Offset(2).Limit(1), q.Where(station.Eq("A")), q.Where(station.IsNull()), joined, joined.Limit(1), joined.Offset(2), joined.Limit(3).Offset(1), joined.Offset(3)} {
 		rows = append(rows, []bool{check(s.Empty(ctx, db)), check(s.Exists(ctx, db)), check(s.One(ctx, db)), check(s.Many(ctx, db))})
 	}
 	g := base.Query().Project(station).GroupBy(station)

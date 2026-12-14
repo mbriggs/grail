@@ -191,6 +191,31 @@ func TestGroupedProducts(t *testing.T) {
 			check(t, err)
 		}
 	}
+	// Counting a distinct page must not project the sort key from the join.
+	joined := p.Join(p.Subscribers.Join("subscribers")).Order(arel.OrderFrom[inv.Product]("subscribers", s.ID.Desc()))
+	for _, distinct := range []bool{false, true} {
+		scope, size := joined, 6
+		if distinct {
+			scope, size = scope.Distinct(), 3
+		}
+		for offset := 0; offset <= 7; offset++ {
+			for limit := 0; limit <= 7; limit++ {
+				q := scope.Offset(offset).Limit(limit)
+				want := min(max(size-offset, 0), limit)
+				n, err := q.Count(ctx, db)
+				check(t, err)
+				one, err := q.One(ctx, db)
+				check(t, err)
+				many, err := q.Many(ctx, db)
+				check(t, err)
+				exists, err := q.Exists(ctx, db)
+				check(t, err)
+				if int(n) != want || one != (want == 1) || many != (want > 1) || exists != (want > 0) {
+					t.Fatalf("distinct=%t offset=%d limit=%d want %d, got %d %t %t %t", distinct, offset, limit, want, n, one, many, exists)
+				}
+			}
+		}
+	}
 	grouped := p.Join(p.Subscribers.Join("subscribers")).GroupBy(p.ID).Having(arel.Count[inv.Product]().Gt(1))
 	n, err := grouped.Count(ctx, db)
 	check(t, err)

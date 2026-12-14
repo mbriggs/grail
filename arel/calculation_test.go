@@ -63,3 +63,25 @@ func TestLimitedCount(t *testing.T) {
 		}
 	}
 }
+
+func TestCardinalityOrder(t *testing.T) {
+	base := arel.From[item]("", "items")
+	q := base.Where(id.Gt(0)).Order(score.Expr().AddExpr(arel.Bind[item](int32(9))).Asc()).Limit(2).Offset(1)
+	for _, d := range []arel.Dialect{arel.PostgreSQL, arel.SQLite} {
+		for _, build := range []func(arel.Dialect) (string, []any, error){
+			q.BuildCountFor, q.BuildExistsFor, arel.LimitedCount(q, 2).BuildFor,
+			base.Where(arel.Exists[item](q)).BuildFor,
+		} {
+			query, args, err := build(d)
+			if err != nil || strings.Contains(query, "ORDER BY") || !reflect.DeepEqual(args, []any{int32(0), 2, 1}) {
+				t.Fatal(query, args, err)
+			}
+		}
+		for _, build := range []func(arel.Dialect) (string, []any, error){q.BuildFor, arel.CountOf(q, score).BuildFor} {
+			query, args, err := build(d)
+			if err != nil || !strings.Contains(query, "ORDER BY") || len(args) != 4 {
+				t.Fatal(query, args, err)
+			}
+		}
+	}
+}

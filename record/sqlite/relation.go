@@ -192,12 +192,12 @@ func (q Relation[T]) Count(ctx context.Context, db DB) (int64, error) {
 }
 
 func (q Relation[T]) Exists(ctx context.Context, db DB) (bool, error) {
-	text, args, err := q.query.BuildFor(arel.SQLite)
+	text, args, err := q.query.BuildExistsFor(arel.SQLite)
 	if err != nil || q.query.IsNone() || q.query.LimitZero() {
 		return false, err
 	}
 	var ok bool
-	err = sqlrow.Scan(ctx, db, "SELECT EXISTS ("+text+")", args, &ok)
+	err = sqlrow.Scan(ctx, db, text, args, &ok)
 	return ok, err
 }
 

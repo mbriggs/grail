@@ -155,7 +155,7 @@ Group by the full primary key when loading model rows. PostgreSQL requires the p
 
 ### Checking how many rows match
 
-Use `Exists` for any match and `Empty` for no matches. `One` checks for exactly one row and `Many` checks for at least two. Each returns `(bool, error)` and respects the current page. With `Limit(0)` all four skip the database. These checks never preload associations. Use `Sole` when you also need the matching record.
+Use `Exists` for any match and `Empty` for no matches. `One` checks for exactly one row and `Many` checks for at least two. Each returns `(bool, error)` and respects the current page. With `Limit(0)` all four skip the database. These checks never preload associations. They and `Count` discard ordinary sorting, even on a page. For example, a product with three subscribers still counts once in a distinct product query ordered by subscriber ID. Grail keeps the order for row locks and PostgreSQL `DISTINCT ON`. It also keeps the order for paginated `CountOf` because the page can contain NULLs. Use `Sole` when you also need the matching record.
 
 ```go
 more, err := Posts.Order(Posts.ID.Asc()).Offset(20).Many(ctx, db)

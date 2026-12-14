@@ -23,23 +23,24 @@ func ClockTimestamp[T any]() Expr[T, time.Time] { return Expr[T, time.Time]{writ
 // ExistsSQL retains DISTINCT, LIMIT and OFFSET. Ordering alone cannot
 // change whether a row exists.
 func (q Select[T]) ExistsSQL() (string, []any) {
-	text, args, _ := q.core.buildExists()
+	text, args, _ := q.core.buildExistsFor(PostgreSQL)
 	return text, args
 }
 
 //go:noinline
-func (q selectCore) buildExists() (string, []any, error) {
-	if len(q.distinctOn) == 0 {
-		q.order = nil
-	}
-	var c compiler
-	c.WriteString("SELECT EXISTS (")
-	q.appendSQL(&c)
-	c.WriteByte(')')
+func (q selectCore) buildExistsFor(d Dialect) (string, []any, error) {
+	c := compiler{dialect: d}
+	c.WriteString("SELECT ")
+	q.appendExists(&c)
 	return c.result()
 }
 
-func (q Select[T]) BuildExists() (string, []any, error) { return q.core.buildExists() }
+func (q Select[T]) BuildExists() (string, []any, error) { return q.core.buildExistsFor(PostgreSQL) }
+
+// BuildExistsFor compiles the existence check for the selected database.
+func (q Select[T]) BuildExistsFor(d Dialect) (string, []any, error) {
+	return q.core.buildExistsFor(d)
+}
 
 func (q Select[T]) Reorder(orders ...Order[T]) Select[T] {
 	q.core.order = unwrapOrders(orders)

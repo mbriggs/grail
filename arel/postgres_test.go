@@ -171,6 +171,31 @@ func TestLocks(t *testing.T) {
 	}
 }
 
+func TestCardinalityLockOrder(t *testing.T) {
+	t.Parallel()
+	db, _, q := fixture(t)
+	ctx := t.Context()
+	other, err := pgx.ConnectConfig(ctx, db.Config())
+	must(t, err)
+	defer other.Close(ctx)
+	ordered := q.Order(id.Desc()).Limit(1).ForUpdate()
+	for name, build := range map[string]func() (string, []any, error){
+		"count": ordered.BuildCount,
+		"exists": ordered.BuildExists,
+	} {
+		t.Run(name, func(t *testing.T) {
+			tx, err := db.Begin(ctx)
+			must(t, err)
+			defer tx.Rollback(ctx)
+			query, args, err := build()
+			must(t, err)
+			_, err = tx.Exec(ctx, query, args...)
+			must(t, err)
+			ids(t, other, q.Order(id.Asc()).ForUpdate().SkipLocked(), 1, 2)
+		})
+	}
+}
+
 func TestMutations(t *testing.T) {
 	db, ns, q := fixture(t)
 	ctx := t.Context()
