@@ -85,11 +85,13 @@ grail db:forward --sqlite inventory.db
 grail db:generate --sqlite inventory.db --check
 ```
 
-The migration and model generators use `--sqlite` before the name to select SQL syntax. SQL remains editable. The scaffold generator also accepts `--sqlite` before the name. Migration filenames, scopes, separators, version targets, redo, pending checks and missing-file handling share Grail's planner. Use `--dump=false` to skip the automatic development snapshot and record generation. SQLite supports prepare, setup, seed, migrate, up, down, forward, rollback, redo, check, version, status and schema dump/load. File creation happens on migration or preparation. Administrative create, drop and reset commands and coordinated MigrateAll remain PostgreSQL-only.
+The migration and model generators use `--sqlite` before the name to select SQL syntax. SQL remains editable. The scaffold generator also accepts `--sqlite` before the name. Migration filenames, scopes, separators, version targets, redo, pending checks and missing-file handling share Grail's planner. Use `--dump=false` to skip the automatic development snapshot and record generation. SQLite supports prepare, setup, seed, migrate, up, down, forward, rollback, redo, check, version, status and schema dump/load. An empty plan leaves a missing database file and any pending schema snapshot untouched. Use `db:prepare` to create a fresh database even without migrations. Administrative create, drop and reset commands and coordinated MigrateAll remain PostgreSQL-only.
 
 For embedded migrations, register `_ "modernc.org/sqlite"` in the executable and use `migrate.Runner{SQLitePath: path, Sources: []fs.FS{files}, Environment: "development"}`. The [example](examples/sqlite/products.go) uses an embedded filesystem. The root module retains Go 1.25 support. The SQLite example pins a newer driver in its Go 1.26 module.
 
 ### Transactions and rebuilds
+
+Planning reads the environment and history in one read-only snapshot and releases it before opening migration scripts. An up-to-date application can run `db:migrate` alongside an ordinary SQLite writer. Unlike Rails' `Migrator` constructor, Grail defers history table creation until a migration runs or the application explicitly prepares the database.
 
 Each direction of each migration runs on a fresh connection with foreign keys enabled. BEGIN IMMEDIATE takes the writer lock before the runner compares the complete version set to its plan. A competing writer or a changed history returns an error matching migrate.ErrLocked. Retry the operation after the other writer finishes. DDL, data and the recorded version commit together. Earlier successful versions survive failure. The runner owns the outer transaction. Use trusted SQL and omit top-level BEGIN, COMMIT, END and ROLLBACK.
 

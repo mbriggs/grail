@@ -23,7 +23,11 @@ ORDER BY CASE s.type WHEN 'table' THEN 1 WHEN 'index' THEN 2 WHEN 'view' THEN 3 
 
 func (r Runner) sqliteDump(ctx context.Context, path string, onlyInitialized bool) (bool, error) {
 	var wrote bool
-	err := r.sqliteRead(ctx, func(c *sql.Conn) error {
+	read := r.sqliteRead
+	if onlyInitialized {
+		read = r.sqliteReadIfPresent
+	}
+	err := read(ctx, func(c *sql.Conn) error {
 		if err := r.sqliteEnvironment(ctx, c); err != nil {
 			return err
 		}

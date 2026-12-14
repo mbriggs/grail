@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"time"
 
 	"grail/internal/sqlitefile"
@@ -27,7 +28,13 @@ func (r Runner) sqliteSession(ctx context.Context, readOnly bool, fn func(*sql.C
 		return err
 	}
 	defer conn.Close()
-	return fn(conn)
+	err = fn(conn)
+	// Extended SQLite error codes store SQLITE_BUSY (5) or SQLITE_LOCKED (6) in the low byte.
+	var code interface{ Code() int }
+	if errors.As(err, &code) && (code.Code()&255 == 5 || code.Code()&255 == 6) {
+		return fmt.Errorf("%w: %w", ErrLocked, err)
+	}
+	return err
 }
 
 func sqliteExists(ctx context.Context, c *sql.Conn, table string) (bool, error) {
@@ -56,6 +63,15 @@ func (r Runner) sqliteRead(ctx context.Context, fn func(*sql.Conn) error) error 
 		defer c.ExecContext(context.Background(), "ROLLBACK")
 		return fn(c)
 	})
+}
+
+// Planning and automatic snapshot refresh can encounter an application
+// that has never created its database. Explicit reads still require a file.
+func (r Runner) sqliteReadIfPresent(ctx context.Context, fn func(*sql.Conn) error) error {
+	if _, err := os.Stat(r.SQLitePath); os.IsNotExist(err) && r.URL == "" {
+		return ctx.Err()
+	}
+	return r.sqliteRead(ctx, fn)
 }
 
 func (r Runner) sqliteStatus(ctx context.Context) ([]Status, error) {
@@ -125,7 +141,7 @@ func (s script) sqliteMode() sqliteMode {
 }
 
 func (r Runner) sqliteWrite(ctx context.Context, mode sqliteMode, fn func(context.Context, *sql.Conn) error) error {
-	err := r.sqliteSession(ctx, false, func(c *sql.Conn) error {
+	return r.sqliteSession(ctx, false, func(c *sql.Conn) error {
 		begin := "PRAGMA foreign_keys=ON; BEGIN IMMEDIATE"
 		if mode == sqliteRebuild {
 			begin = "PRAGMA foreign_keys=OFF; BEGIN IMMEDIATE"
@@ -155,12 +171,6 @@ func (r Runner) sqliteWrite(ctx context.Context, mode sqliteMode, fn func(contex
 		_, err := c.ExecContext(ctx, "COMMIT")
 		return err
 	})
-	// Extended SQLite error codes store SQLITE_BUSY (5) or SQLITE_LOCKED (6) in the low byte.
-	var code interface{ Code() int }
-	if errors.As(err, &code) && (code.Code()&255 == 5 || code.Code()&255 == 6) {
-		return fmt.Errorf("%w: %w", ErrLocked, err)
-	}
-	return err
 }
 
 func (r Runner) sqliteRun(ctx context.Context, req request) error {
@@ -168,29 +178,28 @@ func (r Runner) sqliteRun(ctx context.Context, req request) error {
 	if err != nil {
 		return err
 	}
-	var expected map[Version]bool
-	var changes []change
-	// Plan before changing any schema. Recheck the complete history under the
-	// writer lock on each step, including versions outside the selected scope.
-	err = r.sqliteWrite(ctx, sqliteImmediate, func(ctx context.Context, c *sql.Conn) error {
+	// Release the read snapshot before opening any migration scripts.
+	// Each writer rechecks the complete history, including other scopes.
+	expected := make(map[Version]bool)
+	err = r.sqliteReadIfPresent(ctx, func(c *sql.Conn) error {
+		if err := r.sqliteEnvironment(ctx, c); err != nil {
+			return err
+		}
 		var err error
 		expected, err = sqliteVersions(ctx, c)
-		if err != nil {
-			return err
-		}
-		changes, err = plan(r.merge(files, maps.Clone(expected)), req)
-		if err != nil {
-			return err
-		}
-		for _, step := range changes {
-			if err := step.validateSQLite(); err != nil {
-				return fmt.Errorf("%s: %w", step.file.Path, err)
-			}
-		}
-		return nil
+		return err
 	})
 	if err != nil {
 		return err
+	}
+	changes, err := plan(r.merge(files, maps.Clone(expected)), req)
+	if err != nil {
+		return err
+	}
+	for _, step := range changes {
+		if err := step.validateSQLite(); err != nil {
+			return fmt.Errorf("%s: %w", step.file.Path, err)
+		}
 	}
 	for _, step := range changes {
 		start := time.Now()

@@ -272,3 +272,74 @@ func TestSQLiteRejectOuterRollback(t *testing.T) {
 		}
 	}
 }
+
+func TestSQLiteReadOnlyPlanning(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	files := fstest.MapFS{"1_base.sql": sql("CREATE TABLE items(id INTEGER PRIMARY KEY)")}
+	r := sqliteRunner(t, files)
+	must(t, r.Migrate(ctx))
+	db, err := sqlitefile.Open(r.SQLitePath, false)
+	must(t, err)
+	defer db.Close()
+	conn, err := db.Conn(ctx)
+	must(t, err)
+	defer conn.Close()
+	for _, journal := range []string{"DELETE", "WAL"} {
+		var mode string
+		must(t, conn.QueryRowContext(ctx, "PRAGMA journal_mode="+journal).Scan(&mode))
+		if !strings.EqualFold(mode, journal) {
+			t.Fatal(mode)
+		}
+		_, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE; INSERT INTO items VALUES(1)")
+		must(t, err)
+		must(t, r.Migrate(ctx))
+		other := r
+		other.Environment = "other"
+		if err := other.Migrate(ctx); err == nil || !strings.Contains(err.Error(), "environment") {
+			t.Fatalf("empty plan missed environment mismatch: %v", err)
+		}
+		files["2_pending.sql"] = sql("ALTER TABLE items ADD COLUMN label TEXT")
+		if err := r.Migrate(ctx); !errors.Is(err, migrate.ErrLocked) {
+			t.Fatalf("pending migration with concurrent writer: %v", err)
+		}
+		delete(files, "2_pending.sql")
+		_, err = conn.ExecContext(ctx, "ROLLBACK")
+		must(t, err)
+	}
+}
+
+type changingSource struct {
+	fstest.MapFS
+	beforeRead func()
+}
+
+func (s changingSource) ReadFile(path string) ([]byte, error) {
+	s.beforeRead()
+	return s.MapFS.ReadFile(path)
+}
+
+func TestSQLiteChangedPlan(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	files := fstest.MapFS{
+		"1_first.app.sql":     sql("CREATE TABLE first(id int)"),
+		"2_unrelated.pkg.sql": sql("CREATE TABLE unrelated(id int)"),
+	}
+	r := sqliteRunner(t, files)
+	must(t, r.Initialize(ctx))
+	app := r
+	app.Scope = "app"
+	// Commit a different scope's migration between reading history and
+	// executing the first step. No scheduling or sleeps are required.
+	app.Sources = []fs.FS{changingSource{files, func() { must(t, r.Up(ctx, 2)) }}}
+	if err := app.Migrate(ctx); !errors.Is(err, migrate.ErrLocked) {
+		t.Fatalf("accepted stale plan: %v", err)
+	}
+	if sqliteInt(t, r, "SELECT count(*) FROM sqlite_schema WHERE name='first'") != 0 ||
+		sqliteInt(t, r, "SELECT version FROM schema_migrations") != 2 {
+		t.Fatal("unexpected schema or migration history")
+	}
+	must(t, r.Migrate(ctx))
+	must(t, r.Check(ctx))
+}

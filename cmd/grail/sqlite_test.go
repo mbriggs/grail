@@ -112,3 +112,33 @@ func TestSQLiteCLI(t *testing.T) {
 	grail("db:migrate")
 	grail("db:check")
 }
+
+func TestSQLiteEmptyMigration(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	dir := t.TempDir()
+	app := cli{dir: dir, env: map[string]string{"GRAIL_ENV": "development", "GRAIL_SQLITE_PATH": "shop.sqlite"}}
+	snapshot := filepath.Join(dir, "db/schema.sql")
+	body := []byte("CREATE TABLE products(id INTEGER PRIMARY KEY);")
+	if err := os.MkdirAll(filepath.Dir(snapshot), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(snapshot, body, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.run(ctx, []string{"db:migrate"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "shop.sqlite")); !os.IsNotExist(err) {
+		t.Fatalf("empty plan created a database: %v", err)
+	}
+	if got, err := os.ReadFile(snapshot); err != nil || !bytes.Equal(got, body) {
+		t.Fatalf("pending snapshot changed: %q, %v", got, err)
+	}
+	if err := app.run(ctx, []string{"db:prepare"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "domain/records.gen.go")); err != nil || !bytes.Contains(got, []byte("type Product struct")) {
+		t.Fatalf("prepare did not generate products from the snapshot: %v", err)
+	}
+}
