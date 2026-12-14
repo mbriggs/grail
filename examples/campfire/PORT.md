@@ -318,6 +318,16 @@ Upstream `refresh_room_controller.js`, `composer_controller.js` and `test/system
 
 Rails Action Cable's `connection.js` stops reconnecting on a permanent disconnect. Grail closes both transports and probes room access with a single HEAD request. A valid session stays on the disconnected page with its draft. A revoked session returns to sign-in. A temporary server disconnect starts the usual reconnect loop.
 
+All three upstream reconnecting system tests passed in Rails (14 assertions).
+As in Campfire, the first socket retry waits one to two seconds so clients
+spread out after a server restart. Later attempts back off to 30 seconds.
+Rails passes an online event to Action Cable’s visibility monitor. Grail
+retries immediately if a reconnect is pending. Leaving the page cancels
+the retry and closes the fallback. [The Chrome test](testdata/reconnect.mjs)
+advances the browser clock through two disconnects, sends a message from
+another session, restores the network with timers paused and checks for
+duplicate connections and stale offline timers.
+
 A tab returning after more than a minute refreshes its window, matching upstream's visibility threshold. Any deferred update also triggers a refresh, even after a brief switch. The browser test simulates visibility changes and advances the hidden timestamp while leaving heartbeat timers running. It does not simulate operating-system suspension.
 
 [The Chrome scenario](testdata/live.mjs) disconnects both transports across more than a page of updates and checks scroll position, edits, deletion, an unsent draft and a subsequent live delivery. [The database test](web/history_test.go) checks equal timestamps and membership filtering. With a local PostgreSQL test URL, run `go test ./examples/campfire/web -run '^$' -bench BenchmarkRoomHistory -benchmem` from the repository root. One visit check makes one query. Without boosts the latest window uses three queries and the anchored window uses five, including creator loading. Add one query when the window includes boosts. These counts exclude navigation, session setup, templates and network fan-out. The reads use separate statements and can observe concurrent changes.

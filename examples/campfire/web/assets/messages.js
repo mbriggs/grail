@@ -351,6 +351,28 @@ function renderBadge(id, unread) {
   }
 }
 
+// A browser coming back online can wake a backed-off connection early.
+// Only one of the timer, network recovery or leaving the page wins.
+function retryRoom(events, delay) {
+  function cancel() {
+    clearTimeout(timer)
+    window.removeEventListener("online", retry)
+    window.removeEventListener("pagehide", leave)
+  }
+  function leave() {
+    cancel()
+    events.close()
+  }
+  function retry() {
+    cancel()
+    connectRoom(events, Math.min(delay * 2, 30000))
+  }
+  // Spread retries when a server restart disconnects a whole room.
+  const timer = setTimeout(retry, Math.min(delay + Math.random() * 1000, 30000))
+  window.addEventListener("online", retry)
+  window.addEventListener("pagehide", leave)
+}
+
 function connectRoom(events, delay = 1000) {
   const listeners = new AbortController()
   const {signal} = listeners
@@ -466,7 +488,11 @@ function connectRoom(events, delay = 1000) {
     renderTyping()
     if (Date.now() - lastFrame > 15000) socket.close()
   }, 1000)
-  window.addEventListener("pagehide", () => { leaving = true; socket.close() }, {signal})
+  window.addEventListener("pagehide", () => {
+    leaving = true
+    events?.close()
+    socket.close()
+  }, {signal})
   socket.onclose = () => {
     clearInterval(renew)
     clearInterval(heartbeat)
@@ -478,7 +504,7 @@ function connectRoom(events, delay = 1000) {
     if (!leaving) {
       events ??= fallback()
       if (events.readyState !== EventSource.OPEN) disconnected()
-      setTimeout(() => connectRoom(events, Math.min(delay * 2, 30000)), delay)
+      retryRoom(events, delay)
     }
   }
 }

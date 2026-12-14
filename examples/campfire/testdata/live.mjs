@@ -241,6 +241,7 @@ try {
   })
   await disconnect("/stop")
   await bea.waitForFunction(() => window.finalSocket?.readyState === WebSocket.CLOSED)
+  await bea.evaluate(() => window.dispatchEvent(new Event("online")))
   await bea.locator("#offline").waitFor()
   assert.match(await bea.locator("#offline").innerText(), /Reload to reconnect/)
   assert.deepEqual(attempts, [])

@@ -403,6 +403,8 @@ func TestBrowserUploads(t *testing.T) { runBrowser(t, "uploads") }
 
 func TestBrowserPaste(t *testing.T) { runBrowser(t, "paste") }
 
+func TestBrowserReconnect(t *testing.T) { runBrowser(t, "reconnect") }
+
 func TestBrowserReconciliation(t *testing.T) { runBrowser(t, "reconcile") }
 
 func TestBrowserPasswordReset(t *testing.T) {
