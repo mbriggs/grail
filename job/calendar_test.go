@@ -22,7 +22,7 @@ func TestRecurringFugit(t *testing.T) {
 		Runs map[string]time.Time
 	}
 	check(t, json.Unmarshal(data, &cases))
-	if len(cases) < 117 {
+	if len(cases) < 131 {
 		t.Fatal("missing schedule fixtures")
 	}
 	for _, tc := range cases {
@@ -55,7 +55,7 @@ func TestRecurringInvalidPhrases(t *testing.T) {
 		"every month on day +1", "every month on days 5, 15,", "every 13 months on day 1",
 		"every month on the the first", "every month on the 21th", "every month on the 2st", "every 30 of the month",
 		"every month on the 31st and 32nd", "every 0 months on day 3",
-		"0 9 -32 * *", "0 9 -0 * *", "0 9 L, * *", "0 9 ,L * *", "0 9 -31 2 *", "0 9 L/2 * *", "0 9 L bad *", "every last day of the month",
+		"0 9 31 FEB MON", "0 9 30,31 FEB MON#1", "0 9 31 APR,JUN WED%2", "0 9 -32 * *", "0 9 -0 * *", "0 9 L, * *", "0 9 ,L * *", "0 9 -31 2 *", "0 9 L/2 * *", "0 9 L bad *", "every last day of the month",
 		"0 9 * * MON#0", "0 9 * * MON#6", "0 9 * * MON#-6", "0 9 * * 8#1", "0 9 * * MON#", "0 9 * * #1", "0 9 * * MON#1,", "0 9 * * MON##1", "0 9 * * MON-FRI#2", "0 9 * * MON#1,bad", "every first Monday of the month",
 		"0 9 & * MON", "0 9 1 * &", "0 9 1 * MON&&", "0 9 1&,15 * MON", "0 9 1 * MON#2&", "0 9 1 * MON&-FRI", "0 9 1 *& MON",
 		"0 9 * * MON%0", "0 9 * * MON%2+", "0 9 * * MON%2-1", "0 9 * * MON%2#1", "0 9 * * XYZ%1", "0 9 * * 8%1", "0 9 * * 2%9223372036854775808", "0 9 * * 2%3+9223372036854775808", "0 9 1%2 * MON"} {
@@ -265,7 +265,7 @@ func TestRecurringRepeatedHour(t *testing.T) {
 }
 
 func FuzzRecurring(f *testing.F) {
-	for _, s := range []string{"", "CRON_TZ=", "TZ=UTC", "every week on Tuesday", "every Fri through Mon", "every 29th of the month", "every month on the last", "0 0 1,L * SUN", "0 9 * * MON#1,FRI#L", "0 9 L * MON-FRI&", "0 9 15 * MON#3&", "0 9 * * SUN%2,TUE%3+2", "every month on days 1, 15 and 31", "every Mon, Wed, or Sat", "every day at 5:00 and 6:00", "every 3 minutes", "* * * * *", "0 3 * * * Australia/Lord_Howe", "@every 1s"} {
+	for _, s := range []string{"", "0 9 31 APR,MAY MON#1", "0 9 31 JAN-DEC MON", "CRON_TZ=", "TZ=UTC", "every week on Tuesday", "every Fri through Mon", "every 29th of the month", "every month on the last", "0 0 1,L * SUN", "0 9 * * MON#1,FRI#L", "0 9 L * MON-FRI&", "0 9 15 * MON#3&", "0 9 * * SUN%2,TUE%3+2", "every month on days 1, 15 and 31", "every Mon, Wed, or Sat", "every day at 5:00 and 6:00", "every 3 minutes", "* * * * *", "0 3 * * * Australia/Lord_Howe", "@every 1s"} {
 		f.Add(s)
 	}
 	f.Add("0 9 * * MON%2 +05:45")
@@ -425,6 +425,37 @@ func TestRecurringRelativeDays(t *testing.T) {
 					t.Fatalf("day -%d after %v got %v (%v), want %v", n, after, got, err, day)
 				}
 				after = got
+			}
+		}
+	}
+}
+
+// A restricted month qualifies if any requested date exists in any
+// Gregorian year. Once admitted, Mondays apply even in a common February.
+func TestRecurringRestrictedMonths(t *testing.T) {
+	t.Parallel()
+	for month := time.January; month <= time.December; month++ {
+		for day := 28; day <= 31; day++ {
+			spec := fmt.Sprintf("0 9 %d %d MON", day, month)
+			task, err := Recurring("reports", spec, Queue[int]("reports"), 1, Options{})
+			if day > time.Date(2024, month+1, 0, 0, 0, 0, 0, time.UTC).Day() {
+				if err == nil {
+					t.Errorf("accepted impossible date in %s", spec)
+				}
+				continue
+			}
+			check(t, err)
+			for _, year := range []int{2024, 2025, 2100} {
+				start := time.Date(year, month, 1, 0, 0, 0, 0, time.UTC)
+				want := start.Add(9 * time.Hour)
+				for want.Weekday() != time.Monday {
+					want = want.AddDate(0, 0, 1)
+				}
+				got, err := task.Next(start)
+				check(t, err)
+				if !got.Equal(want) {
+					t.Errorf("%s after %v got %v, want %v", spec, start, got, want)
+				}
 			}
 		}
 	}

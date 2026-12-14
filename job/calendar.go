@@ -3,6 +3,7 @@ package job
 import (
 	"errors"
 	"fmt"
+	"math/bits"
 	"regexp"
 	"slices"
 	"strconv"
@@ -47,9 +48,13 @@ func normalizeSchedule(spec string) (string, error) {
 		}
 		spec = cron
 		changed = true
-	} else if expandCronRanges(fields) {
-		spec = strings.Join(fields, " ")
-		changed = true
+	} else if len(fields) == 5 || len(fields) == 6 {
+		if err := normalizeCronFields(fields); err != nil {
+			return "", fmt.Errorf("job: invalid schedule: %w", err)
+		}
+		normalized := strings.Join(fields, " ")
+		changed = changed || spec != normalized
+		spec = normalized
 	}
 	if !changed {
 		return original, nil
@@ -140,6 +145,7 @@ var (
 	intervalPhrase = regexp.MustCompile(`^(?:([1-9][0-9]*) )?(second|minute|hour|day|week|month|year)s?$`)
 	wallClock      = regexp.MustCompile(`^([0-9]{1,2})(?::([0-9]{2}))?(?: ?(am|pm))?$`)
 	monthlyPhrase  = regexp.MustCompile(`^(?:([1-9][0-9]*) )?months? on (days?|the) (.+)$`)
+	fullMonthRange = regexp.MustCompile(`(?i)^(?:\*|(?:0?1|jan)-(?:12|dec)(?:/0?1)?|(?:0?1|jan|\*)/0?1)$`)
 	fullDateRange  = regexp.MustCompile(`^(?:\*|0?1-31(?:/0?1)?|(?:0?1|\*)/0?1)$`)
 	cronRange      = regexp.MustCompile(`(?i)^(?:([a-z]{3}|-?[0-9]{1,2})-([a-z]{3}|-?[0-9]{1,2})|7)(?:/([0-9]{1,2}))?$`)
 	weekdayRange   = regexp.MustCompile(`^([a-z]+)(?: *- *| to | through )([a-z]+)$`)
@@ -354,13 +360,50 @@ func (b cronBounds) expand(part string) string {
 	return b.span(first, last, step)
 }
 
-// Normalize ranges whose spelling or meaning differs from the worker's parser.
-func expandCronRanges(fields []string) bool {
-	if len(fields) != 5 && len(fields) != 6 {
-		return false
+// Fugit drops impossible months before combining dates with weekdays.
+// An unrestricted month field and dates counted from the end bypass this
+// filter. February can always contain the 29th for this check.
+func compactMonths(fields []string) error {
+	days := fields[len(fields)-3:]
+	if days[0] == "*" || days[2] == "*" || slices.ContainsFunc(strings.Split(days[1], ","), fullMonthRange.MatchString) {
+		return nil
 	}
+	schedule, rules, err := parseCron(strings.Join(fields, " "))
+	if err != nil || rules != nil && len(rules.offsets) != 0 {
+		return err
+	}
+	wall, ok := schedule.(*cron.SpecSchedule)
+	if !ok {
+		return nil
+	}
+	first := bits.TrailingZeros64(wall.Dom)
+	if first <= 29 || first > 31 {
+		return nil
+	}
+	var keep []string
+	removed := false
+	for month := time.January; month <= time.December; month++ {
+		if wall.Month&(1<<month) == 0 {
+			continue
+		}
+		if time.Date(2000, month, first, 0, 0, 0, 0, time.UTC).Month() != month {
+			removed = true
+			continue
+		}
+		keep = append(keep, strconv.Itoa(int(month)))
+	}
+	if len(keep) == 0 {
+		return errors.New("no selected month contains a requested date")
+	}
+	if removed {
+		days[1] = strings.Join(keep, ",")
+	}
+	return nil
+}
+
+// Normalize ranges whose spelling or meaning differs from the worker's parser.
+func normalizeCronFields(fields []string) error {
 	bounds := [...]cronBounds{{0, 59}, {0, 59}, {0, 23}, monthDates, months, weekdays}
-	changed := false
 	for i, b := range bounds[len(bounds)-len(fields):] {
 		if b != monthDates && !strings.Contains(fields[i], "-") && !(b == weekdays && strings.Contains(fields[i], "7")) {
 			continue
@@ -369,17 +412,16 @@ func expandCronRanges(fields []string) bool {
 		parts := strings.Split(field, ",")
 		for j, part := range parts {
 			if part == "" {
-				return false
+				return errors.New("empty cron list item")
 			}
 			parts[j] = b.expand(part)
-			changed = changed || parts[j] != part
 		}
 		fields[i] = strings.Join(parts, ",")
 		if both {
 			fields[i] += "&"
 		}
 	}
-	return changed
+	return compactMonths(fields)
 }
 
 func minuteNumber(s string) int {

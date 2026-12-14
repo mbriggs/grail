@@ -253,17 +253,21 @@ func TestRecurringShortMonth(t *testing.T) {
 		check(t, err)
 		s.Static = append(s.Static, task)
 	}
+	filtered, err := Recurring("filtered", "0 12 31 APR,MAY MON", q, 1, Options{})
+	check(t, err)
+	s.Static = append(s.Static, filtered)
 	check(t, s.Sync(ctx, db))
-	_, err := db.Exec(ctx, `UPDATE grail_jobs.recurring_tasks SET next_at = CASE task_key
+	_, err = db.Exec(ctx, `UPDATE grail_jobs.recurring_tasks SET next_at = CASE task_key
+      WHEN 'filtered' THEN timestamptz '2023-05-31 12:00 UTC'
       WHEN '29th' THEN timestamptz '2024-01-29 12:00 UTC'
       ELSE timestamptz '2024-01-31 12:00 UTC' END`)
 	check(t, err)
-	n, err := s.Tick(ctx, db)
+	n, err := (Scheduler{}).Tick(ctx, db)
 	check(t, err)
-	if n != 2 {
+	if n != 3 {
 		t.Fatal(n)
 	}
-	for key, want := range map[string]string{"29th": "2024-02-29T12:00:00Z", "31st": "2024-03-31T12:00:00Z"} {
+	for key, want := range map[string]string{"filtered": "2024-05-06T12:00:00Z", "29th": "2024-02-29T12:00:00Z", "31st": "2024-03-31T12:00:00Z"} {
 		var next time.Time
 		check(t, db.QueryRow(ctx, "SELECT next_at FROM grail_jobs.recurring_tasks WHERE task_key=$1", key).Scan(&next))
 		if next.UTC().Format(time.RFC3339) != want {

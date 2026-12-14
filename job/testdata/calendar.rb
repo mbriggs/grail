@@ -47,7 +47,12 @@ cases = [
  "59-2/2 58-3/3 22-3/3 * 12-2 FRI-MON", "15,55-5/5 23-1 * MAR,NOV-JAN *",
  "0 9 1-31 * MON", "0 9 1-31/1 * MON", "0 9 1/1 * MON", "0 9 1-31/2 * MON",
  "0 9 1-30,31 * MON", "0 9 1-30,31 * MON#1", "0 9 2-1 * MON#1",
- "0 9 1-31,L * MON", "0 9 1-31& * MON", "15 0 9 1-31 * MON Europe/Berlin"
+ "0 9 1-31,L * MON", "0 9 1-31& * MON", "15 0 9 1-31 * MON Europe/Berlin",
+ "0 9 31 APR,MAY MON", "0 9 31 APR,MAY MON#1", "0 9 31 APR,MAY SAT%2",
+ "15 0 9 31 APR,MAY FRI#L Europe/Berlin", "0 9 31 APR,MAY MON&",
+ "0 9 30,31 FEB,APR,MAY MON", "0 9 29 FEB MON", "0 9 31,-31 FEB MON",
+ "0 9 31 * MON", "0 9 31 JAN-DEC MON", "0 9 31 JAN-NOV,DEC MON",
+ "0 9 31 11-2 MON", "0 9 31 APR,MAY/1 MON", "0 9 1,31 APR,MAY MON"
 ]
 times = %w[2026-03-07T14:00:00Z 2026-03-08T06:30:00Z 2026-11-01T05:30:00Z 2026-12-31T23:59:59Z]
 puts JSON.pretty_generate(cases.map do |spec|
