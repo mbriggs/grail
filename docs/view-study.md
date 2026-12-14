@@ -183,6 +183,15 @@ declared types and emitted html/template input before serving requests.
 It compiled named loops to range variables and partials to named template
 calls. Root references stayed rooted even inside a loop.
 
+The [D36 follow-up](../DECISIONS.md#d36-reserve-data-for-the-current-view-input)
+translated `data` to Go's template root `$`. Both applications repeated
+the comparisons below. Additional cases checked a scalar title, a slice
+as the action result, an empty loop, a method on the partial's input
+and outer data inside nested blocks. The loader rejected shadowing,
+bare fields, implicit method calls and references to caller locals.
+Argument errors kept the spelling `data.Paths.Edit` from the source.
+The timing table below covers the original trial.
+
 - Stockroom's translated product form matched the original layout in 32
   cases. Six invalid inputs identified the original filename, line and
   directive column, including a bad method argument and wrong partial type.

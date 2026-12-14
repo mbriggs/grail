@@ -102,7 +102,10 @@ Keep `http.Handler` at the server and middleware boundary. Conventional
 [controllers](DECISIONS.md#d30-return-typed-view-data-from-request-scoped-controllers)
 embed shared request behavior and return typed data for implicit views.
 A single record can stand alone. Group several view variables in a
-purpose-specific struct. Keep explicit responses and plain handlers available.
+purpose-specific struct. A view reads its input as
+[`data`](DECISIONS.md#d36-reserve-data-for-the-current-view-input).
+Loops preserve that value. A partial receives its own input.
+Keep explicit responses and plain handlers available.
 
 ### Inputs and validation
 

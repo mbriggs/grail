@@ -692,7 +692,7 @@ Applications need the same extension mechanisms Grail uses. For example,
 a Stockroom helper could supply a local form builder. Illustrative syntax:
 
 ```jinja
-{% ProductForm(product) as form %}
+{% block ProductForm(data) as form %}
     {{ form.Text("name") }}
 {% end %}
 ```
@@ -702,6 +702,27 @@ can add work per render. Measure helper calls inside collections against
 direct Go and compiled templates, including allocations and concurrent
 HTTP throughput. The [view study](docs/view-study.md) informs this
 choice. Engine, syntax and helper signatures remain open.
+
+### D36. Reserve data for the current view input
+
+In an implicit view, `data` is the value returned by the action. For an
+explicit render or a partial, it is the value passed by the caller. A
+product view reads `data.Name`. A view receiving a struct with a Product
+field reads `data.Product.Name`. Neither case needs a type declaration or
+an inferred variable name.
+
+```jinja
+{% for product in data %}
+  {% render "product", product %}
+{% end %}
+```
+
+Here `data` stays the collection throughout the loop. Inside the product
+partial, `data` is one product. Caller locals do not cross that boundary.
+Loops, blocks and helpers cannot bind the name `data`. Call registered
+helpers by name and methods through their receiver. Reject bare field
+names at load time. The extra prefix makes the source of a value clear
+even when a helper and a field share a name.
 
 ## Pending
 
@@ -725,16 +746,15 @@ HTML, including wrapper markup, for contextual escaping.
 A simplified Campfire timeline would read like this:
 
 ```jinja
-{% for message in Messages %}
-  {% render "article", Article(message) %}
+{% for message in data.Messages %}
+  {% render "article", data.Article(message) %}
 {% else %}
   <p>No messages yet.</p>
 {% end %}
 ```
 
-Use exported fields of the action result directly. A named loop variable
-leaves outer values in scope. Pass a partial one explicit value. Use
-ordinary Go call syntax for helpers. Keep Go code, imports and arbitrary
+Use [the reserved input name](#d36-reserve-data-for-the-current-view-input)
+and ordinary Go call syntax for helpers. Keep Go code, imports and arbitrary
 statements in Go files. The trial uses template truthiness in conditions,
 so an empty slice or zero ID is false. Requiring explicit boolean
 expressions would catch some mistakes at the cost of longer forms.
@@ -743,7 +763,7 @@ For markup around caller content, try a single block convention. An
 application can supply the builder and surrounding markup.
 
 ```jinja
-{% block Editor(Form) as form %}
+{% block Editor(data.Form) as form %}
   {% for field in form.Fields %}
     <label>{{ field.Label }}<input value="{{ field.Value }}"></label>
   {% end %}
