@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"grail/cache"
@@ -31,4 +32,26 @@ func TestLocalRateLimit(t *testing.T) {
 	if ok, err := l.Allow(ctx, c, "a"); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
+}
+
+func TestLocalRateLimitExpiryPressure(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		c := cache.NewMemoryCounters(1024)
+		login := web.RateLimit{Scope: "login", Max: 1, Within: time.Hour}
+		burst := web.RateLimit{Scope: "burst", Max: 1, Within: time.Minute}
+		allow := func(l web.RateLimit, key string, want bool) {
+			t.Helper()
+			if ok, err := l.Allow(t.Context(), c, key); err != nil || ok != want {
+				t.Fatalf("%s %s allowed=%t want=%t err=%v", l.Scope, key, ok, want, err)
+			}
+		}
+		allow(login, "a", true)
+		for _, key := range []string{"b", "c", "d"} {
+			allow(burst, key, true)
+		}
+		time.Sleep(time.Minute)
+		allow(burst, "e", true)
+		allow(login, "a", false)
+	})
 }

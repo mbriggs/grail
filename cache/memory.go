@@ -19,6 +19,7 @@ type memoryState[V any] struct {
 	items       map[string]*list.Element
 	order       list.List
 	used, limit int
+	earliest    time.Time
 }
 
 type entry[V any] struct {
@@ -70,17 +71,42 @@ func (m *memoryState[V]) lookup(key string, rev version, now time.Time) *entry[V
 	return item
 }
 
+// A removal can leave the lower bound early. Recompute it only under
+// pressure, when at least one deadline may have passed.
+func (m *memoryState[V]) trackExpiry(at time.Time) {
+	if !at.IsZero() && (m.earliest.IsZero() || at.Before(m.earliest)) {
+		m.earliest = at
+	}
+}
+
+func (m *memoryState[V]) removeExpired(now time.Time) {
+	if m.earliest.IsZero() || now.Before(m.earliest) {
+		return
+	}
+	m.earliest = time.Time{}
+	for _, e := range m.items {
+		at := e.Value.(*entry[V]).expires
+		if !at.IsZero() && !now.Before(at) {
+			m.remove(e)
+		} else {
+			m.trackExpiry(at)
+		}
+	}
+}
+
 func (m *memoryState[V]) put(item *entry[V]) {
 	if old := m.items[item.key]; old != nil {
 		m.remove(old)
 	}
 	if item.size > m.limit-m.used {
+		m.removeExpired(time.Now())
 		target := max(0, m.limit-m.limit/4-item.size)
 		for m.used > target {
 			m.remove(m.order.Back())
 		}
 	}
 	item.key = strings.Clone(item.key)
+	m.trackExpiry(item.expires)
 	m.items[item.key] = m.order.PushFront(item)
 	m.used += item.size
 }
@@ -105,12 +131,16 @@ func (m *Memory[V]) Get(key string) (V, bool) {
 }
 
 // Set replaces any previous value. A zero TTL stores until eviction.
+// A negative TTL rejects the write without changing the cache.
 // An oversized replacement invalidates the old value and returns false.
 func (m *Memory[V]) Set(key string, value V, ttl time.Duration) bool {
+	if ttl < 0 {
+		return false
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	size := overhead + len(key) + len(value) + len(m.version.value)
-	if size > m.limit || ttl < 0 {
+	if size > m.limit {
 		m.delete(key)
 		return false
 	}
@@ -136,4 +166,5 @@ func (m *Memory[V]) Clear() {
 	clear(m.items)
 	m.order.Init()
 	m.used = 0
+	m.earliest = time.Time{}
 }

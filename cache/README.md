@@ -286,7 +286,11 @@ fragments.Set("key", rendered, time.Minute)
 value, hit := fragments.Get("key")
 ```
 
-Access updates recency. Size accounting includes a 240-byte allowance per entry, matching Rails MemoryStore. On overflow the store evicts least recently used items toward 75% of the budget, keeping the newly inserted item if it fits. Expired entries disappear on access or eviction. This is an estimated payload budget.
+Access updates recency. Size accounting includes a 240-byte allowance per entry, matching Rails MemoryStore. This is an estimated payload budget. A negative TTL rejects a write without disturbing the existing entry. An oversized replacement still invalidates the old entry.
+
+On overflow, both memory stores remove expired entries first, then evict the least recently used live entries toward 75% of the budget. The incoming entry stays if it fits. A live counter may still reset under pressure from other live keys. The store skips scanning until an entry could have expired. Removing or replacing the earliest entry may cause one unnecessary scan.
+
+Rails MemoryStore also runs cleanup before pruning. In a live comparison, Rails removed one more item even when cleanup had reached the target. Grail stops as soon as the target is met.
 
 ## Reference coverage
 
