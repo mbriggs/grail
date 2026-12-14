@@ -6,7 +6,7 @@ Grail generates Go records, typed queries and primary-key writes from PostgreSQL
 
 The [SQLite inventory example](examples/sqlite/README.md) uses native SQLite queries and database/sql handles. It [preloads categories and warehouses](examples/sqlite/README.md#load-related-records) through direct and composite foreign keys. Run `grail db:prepare --sqlite FILE` to initialize a file or `grail db:migrate --sqlite FILE` to apply pending migrations. The [SQLite migration guide](MIGRATIONS.md#sqlite) covers native SQL, table rebuilds, version history and snapshots. See the [database design](ACTIVE_RECORD.md#database-specific-apis) for the boundaries.
 
-Run `bin/verify` for the required simulations or `bin/verify full` for the complete local gate. [Correctness in Grail](CORRECTNESS.md) explains database setup, replaying failing histories and the limits of each check.
+The [roadmap](docs/roadmap.md) prioritizes open work and defines completion checks. Run `bin/verify` for the required simulations or `bin/verify full` for the complete local gate. [Correctness in Grail](CORRECTNESS.md) explains database setup, replaying failing histories and the limits of each check.
 
 ## Campfire port
 
