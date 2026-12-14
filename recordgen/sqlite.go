@@ -46,9 +46,10 @@ func (sqliteBackend) column(c schema.Column) columnType {
 	if field == "string" {
 		typ.textColumn = "SQLiteText"
 	}
-	// Date strings and booleans can have several stored representations
-	// for a single Go value, so typed endpoints cannot identify them.
+	// Generated DATE keys use the same calendar string as Find. A stored
+	// date or boolean can have other spellings, so keep them out of cursors.
 	typ.cursor = field != "time.Time" && field != "bool"
+	typ.identity = typ.cursor || typ.date
 	if field == "int64" || field == "float64" {
 		typ.sum, typ.average = field, "float64"
 	}

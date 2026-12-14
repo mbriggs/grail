@@ -301,7 +301,7 @@ func (s *Schema[T]) WriteScope(q arel.Select[T]) (arel.Select[T], error) {
 	key := s.Primary()
 	for _, name := range key.Columns {
 		if s.Columns[name] == nil && s.IdentityColumns[name] == nil {
-			return arel.Select[T]{}, errors.New("record: grouped write requires readable non-null primary keys")
+			return arel.Select[T]{}, errors.New("record: grouped write requires readable primary keys")
 		}
 	}
 	return q.GroupedWriteScope(key.Columns, key.Collations)

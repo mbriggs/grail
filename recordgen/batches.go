@@ -34,11 +34,8 @@ func (g *generator) batchSchema(t schema.Table, model string) {
 	fmt.Fprintf(&g.body, "},Columns:map[string]func(*%s)any{\n", model)
 	var identity []schema.Column
 	for _, c := range t.Columns {
-		if c.Nullable {
-			continue
-		}
 		native := g.backend.column(c)
-		if c.Array || !native.cursor {
+		if c.Nullable || c.Array || !native.cursor {
 			if native.identity && slices.Contains(t.PrimaryKey, c.Name) {
 				identity = append(identity, c)
 			}
@@ -60,9 +57,13 @@ func (g *generator) batchSchema(t schema.Table, model string) {
 func (g *generator) batchColumn(model string, c schema.Column) {
 	field := "row." + GoName(c.Name)
 	fmt.Fprintf(&g.body, "%q:func(row *%s)any{", c.Name, model)
+	if c.Nullable {
+		fmt.Fprintf(&g.body, "if %s==nil{return nil};", field)
+		field = "*" + field
+	}
 	if snapshot := g.snapshotKey(c, "v"); snapshot != "" {
 		fmt.Fprintf(&g.body, "v:=%s;%s", field, snapshot)
 		field = "v"
 	}
-	fmt.Fprintf(&g.body, "return %s},\n", field)
+	fmt.Fprintf(&g.body, "return %s},\n", keyValue(c, field))
 }

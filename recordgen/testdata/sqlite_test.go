@@ -173,6 +173,53 @@ func TestNamedIndexes(t *testing.T) {
 	}
 }
 
+// A rowid table can contain several NULL primary keys. Only concrete
+// values can identify a row or be supplied to an exclusion predicate.
+func TestNullableKey(t *testing.T) {
+	ctx := t.Context()
+	db, err := sql.Open("sqlite", filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	a, err := Labels.Find(ctx, tx, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := Labels.Contains(ctx, tx, a); err != nil || !ok {
+		t.Errorf("membership: %t, %v", ok, err)
+	}
+	others := Labels.Excluding(a)
+	*a.Code = "b"
+	if other, err := others.Sole(ctx, tx); err != nil || other.Code == nil || *other.Code != "b" {
+		t.Errorf("exclusion: %v, %v", other, err)
+	}
+	if _, err := Labels.Contains(ctx, tx, Label{}); err == nil {
+		t.Fatal("accepted NULL membership")
+	}
+	if _, err := Labels.Excluding(Label{}).DeleteAll(ctx, tx); err == nil {
+		t.Fatal("accepted NULL exclusion")
+	}
+	if err := Labels.FindEach(ctx, tx, record.BatchOptions[Label]{}, func(*Label) error {
+		t.Fatal("nullable key used as cursor")
+		return nil
+	}); err == nil {
+		t.Fatal("missing cursor error")
+	}
+	grouped := Labels.Where(Labels.Name.IsNull()).GroupBy(Labels.Code)
+	if n, err := grouped.UpdateAll(ctx, tx, Labels.Name.Set("changed")); err != nil || n != 2 {
+		t.Errorf("grouped write: %d, %v", n, err)
+	}
+	if n, err := Labels.Where(Labels.Code.IsNull(), Labels.Name.IsNull()).Count(ctx, tx); err != nil || n != 2 {
+		t.Errorf("remaining anonymous rows: %d, %v", n, err)
+	}
+}
+
 func TestCalendarDay(t *testing.T) {
 	ctx := t.Context()
 	db, err := sql.Open("sqlite", filename)
@@ -192,6 +239,28 @@ func TestCalendarDay(t *testing.T) {
 	}
 	if holiday, err := Holidays.Find(ctx, tx, at); err != nil || holiday.Name != "new year" {
 		t.Fatal(holiday, err)
+	}
+	if _, err := Holidays.Create(ctx, tx, Holidays.Day.Set(at.UTC()), Holidays.Name.Set("eve")); err != nil {
+		t.Fatal(err)
+	}
+	key := Holiday{Day: at}
+	if ok, err := Holidays.Contains(ctx, tx, key); err != nil || !ok {
+		t.Errorf("calendar membership: %t, %v", ok, err)
+	}
+	if ok, err := Holidays.Order(Holidays.Day.Asc()).Limit(1).Contains(ctx, tx, key); err != nil || ok {
+		t.Errorf("paged membership: %t, %v", ok, err)
+	}
+	if other, err := Holidays.Excluding(key).Sole(ctx, tx); err != nil || other.Name != "eve" {
+		t.Errorf("calendar exclusion: %v, %v", other, err)
+	}
+	if rows, err := Holidays.FindMany(ctx, tx, Holidays.Key(at), Holidays.Key(at.UTC())); err != nil || len(rows) != 2 || rows[0].Name != "new year" || rows[1].Name != "eve" {
+		t.Errorf("calendar keys: %v, %v", rows, err)
+	}
+	if err := Holidays.FindInBatches(ctx, tx, record.BatchOptions[Holiday]{}, func([]Holiday) error {
+		t.Fatal("DATE accepted as an ordered cursor")
+		return nil
+	}); err == nil {
+		t.Fatal("missing cursor error")
 	}
 	row, err := Visits.Create(ctx, tx, p.ID.Set(701), p.Name.Set("new year"), p.CreatedOn.Set(at), p.UpdatedOn.SetPtr(&at), p.UpdatedAt.Set(at))
 	if err != nil {

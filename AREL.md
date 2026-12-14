@@ -102,6 +102,8 @@ Generated PostgreSQL key constructors, exclusion predicates, association scopes 
 
 Unordered lookups use the same [parameter budget as association preloads](#association-behavior). Grouping, explicit order and PostgreSQL `DISTINCT ON` require one statement under the database's parameter limit. Use a suitable transaction for a consistent snapshot across batches and preloads. A keyed relation can return an empty result without querying when its page has zero length, including a single key with `Limit(0)`.
 
+SQLite rowid tables can declare nullable primary keys. Regenerate models to use `Contains` and `Excluding` with complete values of those keys. Grail rejects an input record with any NULL key component. A nullable column cannot serve as a batch cursor. As in Rails, excluding a single text key uses SQL comparison rules, so rows with NULL in that column do not match the exclusion filter.
+
 ### Excluding records
 
 Use `Excluding(user)` to remove records by primary key. For example, Campfire loads the other room participants with `Rooms.UsersThroughMemberships.Excluding(user)`. Changes to non-key fields do not affect matching. Calling `Excluding()` leaves the scope unchanged.
@@ -459,7 +461,7 @@ n, err := popular.UpdateAll(ctx, tx, p.InventoryCount.Set(10))
 
 `UpdateAll` and `DeleteAll` select the owner keys in a subquery that retains the joins, filters, grouping, order, limit and offset. A WHERE or HAVING predicate is required. Group by every primary key column directly. Expressions alone, partial or unreadable keys, aliased or derived sources, locks, CTEs and distinct scopes are rejected.
 
-On SQLite a column can group values together that its primary index treats as different. Such a group occupies its place in the page but matches no owner for the write. For example, a NOCASE column may group both `A` and `a` when a BINARY primary key permits both rows.
+On SQLite a group with a NULL key component matches no row for a grouped write. A column can group values together that its primary index treats as different. Such a group occupies its place in the page but matches no owner for the write. For example, a NOCASE column may group both `A` and `a` when a BINARY primary key permits both rows.
 
 The page is a snapshot. On PostgreSQL at Read Committed a row can move
 between owners while the outer write waits for a lock. Grail repeats
@@ -488,7 +490,7 @@ The SQLite scanner also reads legacy Go timestamps such as `2025-02-10 19:00:00.
 
 Existing rows are unchanged. Before using equality, ranges or pagination on a column with mixed timestamp formats, normalize its data in a migration using the original writer's timezone and precision. Reading a row into Go and comparing the same instant as text can miss legacy values with zone suffixes, a `T` separator or different fractional widths. For a different storage convention, bind the exact stored string or integer.
 
-Regenerate SQLite models to use `arel.SQLiteDate` for declared `DATE` columns. The model field remains `time.Time`. A direct column assignment or comparison such as `Visits.CreatedOn.Eq(at)` uses the calendar day in the supplied location. At 00:30 on January 1 in UTC+9, the date is January 1 and the UTC timestamp falls on December 31. Generated keyed writes and finds, touches and `arel.Values(Visits.CreatedOn, at)` use the same calendar convention.
+Regenerate SQLite models to use `arel.SQLiteDate` for declared `DATE` columns. The model field remains `time.Time`. A direct column assignment or comparison such as `Visits.CreatedOn.Eq(at)` uses the calendar day in the supplied location. At 00:30 on January 1 in UTC+9, the date is January 1 and the UTC timestamp falls on December 31. Generated keyed writes and finds, touches and `arel.Values(Visits.CreatedOn, at)` use the same calendar convention. For a `DATE` primary key, `Contains` and `Excluding` also bind the calendar day. Store these keys as `YYYY-MM-DD`. SQLite permits other representations that can decode to the same day, so a date column cannot serve as a batch cursor.
 
 `Visits.CreatedOn.Expr()`, qualified references and date-preserving operations such as `Min`, `Max`, `Lag`, `Lead` and `Coalesce` keep the date binding for comparison literals. Use `arel.CalendarDate(expr)` to explicitly extract a day in SQL. Arbitrary SQL functions and standalone binds have no inferred date type. In raw SQL bind `at.Format(time.DateOnly)` explicitly.
 
