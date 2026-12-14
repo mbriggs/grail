@@ -200,6 +200,13 @@ When the worker computes the end of a window, send the start as `job.ZonedTime` 
 
 A nil endpoint means unbounded. The encoded object must include both bounds and the end exclusion flag. An endpoint that encodes as JSON null fails serialization. Validate application rules such as ordering and required bounds before querying. For PostgreSQL calendar dates and precise finite decimals, `pgtype.Date` and `pgtype.Numeric` already [round-trip through the queue](value_arguments_test.go). Keep the payload typed to avoid decoding numbers through float64.
 
+The [Active Job comparison](arguments_rails_test.go) uses the same open-start
+date ranges and exact prices as the PostgreSQL queue test. Both preserve
+leap days and values such as `9007199254740993.5`. When importing Rails
+jobs, parse the decimal serializer's string directly. Grail stores a JSON
+number for a finite `pgtype.Numeric`. The comparison checks values across
+each queue's own format and makes no guarantee about trailing zeroes.
+
 The [live comparison](arguments_rails_test.go) exercises zoned ranges and GlobalID record loading with `GRAIL_RAILS_ROOT` set to the Rails checkout and the globalid gem installed. Grail uses its own typed payload format. Rails job envelopes and Ruby class names are outside this API.
 
 ## Enqueue and perform hooks

@@ -70,8 +70,24 @@ func TestRangeArguments(t *testing.T) {
 	}
 }
 
+// Use decimal text at the comparison boundary so neither implementation
+// gets a chance to round the fixture through a JSON float.
+type reportValues struct {
+	Day   string
+	Price string
+}
+
+func reportCases() []reportValues {
+	return []reportValues{
+		{"2024-02-29", "12345678901234567890.000000000123456789"},
+		{"2000-02-29", "-0.00000000000000000001"},
+		{"1900-03-01", "9007199254740993.5"},
+	}
+}
+
 func TestStoredValueArguments(t *testing.T) {
 	t.Parallel()
+	cases := reportCases()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	type report struct {
@@ -79,24 +95,27 @@ func TestStoredValueArguments(t *testing.T) {
 		Price pgtype.Numeric
 	}
 	const q Queue[report] = "reports"
-	var value report
-	const amount = "12345678901234567890.000000000123456789"
-	check(t, value.Price.Scan(amount))
-	var day pgtype.Date
-	check(t, day.Scan("2024-02-29"))
-	value.Days.End = &day
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, tx, []report{value}) }))
-	worked, err := q.WorkOneTx(ctx, db, func(_ context.Context, _ pgx.Tx, _ int64, r report) error {
-		raw, err := r.Price.MarshalJSON()
+	values := make([]report, len(cases))
+	for i, tc := range cases {
+		check(t, values[i].Price.Scan(tc.Price))
+		var day pgtype.Date
+		check(t, day.Scan(tc.Day))
+		values[i].Days.End = &day
+	}
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, tx, values) }))
+	for i, want := range cases {
+		worked, err := q.WorkOneTx(ctx, db, func(_ context.Context, _ pgx.Tx, _ int64, r report) error {
+			raw, err := r.Price.MarshalJSON()
+			check(t, err)
+			if string(raw) != want.Price || r.Days.Begin != nil || r.Days.ExcludeEnd || r.Days.End == nil || !r.Days.End.Valid || !r.Days.End.Time.Equal(values[i].Days.End.Time) {
+				t.Fatalf("want %+v, got range %+v price %s", want, r.Days, raw)
+			}
+			return nil
+		})
 		check(t, err)
-		if string(raw) != amount || r.Days.Begin != nil || r.Days.End == nil || !r.Days.End.Valid || !r.Days.End.Time.Equal(day.Time) {
-			t.Fatal(r, string(raw))
+		if !worked {
+			t.Fatal("missing report", want)
 		}
-		return nil
-	})
-	check(t, err)
-	if !worked {
-		t.Fatal("missing report")
 	}
 }
 

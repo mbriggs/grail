@@ -14,10 +14,8 @@ import (
 	"grail/record"
 )
 
-// Compare reference semantics after a JSON boundary. The applications use
-// different envelopes and select their loaders in different ways.
-func TestRailsArguments(t *testing.T) {
-	t.Parallel()
+func railsArguments(t *testing.T, input []byte, script string) []byte {
+	t.Helper()
 	root := os.Getenv("GRAIL_RAILS_ROOT")
 	if root == "" {
 		t.Skip("set GRAIL_RAILS_ROOT for the live Active Job comparison")
@@ -29,6 +27,20 @@ require "active_job/arguments"
 require "globalid"
 require "json"
 GlobalID.app="test"
+`+script)
+	cmd.Stdin = bytes.NewReader(input)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatal(err, string(out))
+	}
+	return out
+}
+
+// Compare reference semantics after a JSON boundary. The applications use
+// different envelopes and select their loaders in different ways.
+func TestRailsArguments(t *testing.T) {
+	t.Parallel()
+	want := railsArguments(t, nil, `
 class Person
   include GlobalID::Identification
   attr_reader :id
@@ -50,10 +62,6 @@ end
   end
 end
 `)
-	want, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatal(err, string(want))
-	}
 	var got bytes.Buffer
 	lookup := func(ctx context.Context, db record.DB, ids []int64) (map[int64]*int64, error) {
 		m := map[int64]*int64{}
@@ -76,7 +84,7 @@ end
 		check(t, err)
 		var restored []Reference[int64, int64]
 		check(t, unmarshalPayload(data, &restored))
-		err = LoadMany(ctx, nil, restored, lookup)
+		err = LoadMany(t.Context(), nil, restored, lookup)
 		switch {
 		case errors.Is(err, ErrRecordNotFound):
 			got.WriteString("missing\n")
@@ -99,10 +107,7 @@ end
 // from the queue. Exercise the values across that difference in both directions.
 func TestRailsZonedRange(t *testing.T) {
 	t.Parallel()
-	root := os.Getenv("GRAIL_RAILS_ROOT")
-	if root == "" {
-		t.Skip("set GRAIL_RAILS_ROOT for the live Active Job comparison")
-	}
+
 	loc, err := time.LoadLocation("America/Toronto")
 	check(t, err)
 	a := ZonedTime{time.Date(2025, 11, 2, 5, 30, 0, 123456789, time.UTC).In(loc)}
@@ -110,12 +115,8 @@ func TestRailsZonedRange(t *testing.T) {
 	ranges := []Range[ZonedTime]{{Begin: &a, End: &b, ExcludeEnd: true}, {Begin: &b}, {End: &a}}
 	data, err := marshalPayload(ranges)
 	check(t, err)
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activejob/lib"), "-e", `
-require "active_job"
-require "active_job/arguments"
-require "globalid"
+	out := railsArguments(t, data, `
 require "active_support/core_ext/time"
-require "json"
 a = Time.iso8601("2025-11-02T05:30:00.123456789Z").in_time_zone("America/Toronto")
 b = a + 3600
 expected = [(a...b), (b..), (..a)]
@@ -131,16 +132,35 @@ raise "wrong instants or bounds" unless restored == expected
 raise "lost zone" unless restored.first.begin.time_zone.tzinfo.name == "America/Toronto"
 puts JSON.generate(ActiveJob::Arguments.serialize(expected))
 `)
-	cmd.Stdin = bytes.NewReader(data)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatal(err, string(out))
-	}
 	var restored []Range[ZonedTime]
 	check(t, unmarshalPayload(out, &restored))
 	got, err := marshalPayload(restored)
 	check(t, err)
 	if !bytes.Equal(got, data) {
 		t.Fatalf("Rails %s Grail %s", got, data)
+	}
+}
+
+func TestRailsReportValues(t *testing.T) {
+	t.Parallel()
+
+	input, err := json.Marshal(reportCases())
+	check(t, err)
+	out := railsArguments(t, input, `
+require "active_support/core_ext/time"
+require "bigdecimal"
+reports = JSON.parse(STDIN.read).map do |row|
+  [(..Date.iso8601(row.fetch("Day"))), BigDecimal(row.fetch("Price"))]
+end
+wire = JSON.generate(ActiveJob::Arguments.serialize(reports))
+restored = ActiveJob::Arguments.deserialize(JSON.parse(wire))
+puts JSON.generate(restored.map do |days, price|
+  raise "changed range" unless days.begin.nil? && !days.exclude_end? && days.end.instance_of?(Date)
+  raise "changed decimal" unless price.instance_of?(BigDecimal)
+  {Day: days.end.iso8601, Price: price.to_s("F")}
+end)
+`)
+	if !bytes.Equal(bytes.TrimSpace(out), input) {
+		t.Fatalf("Rails %s want %s", out, input)
 	}
 }
