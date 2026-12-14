@@ -300,3 +300,59 @@ func TestCategoryDiffIgnoresAssociations(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestEncryptedStockBatch(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	shop, err := Open(ctx, filepath.Join(t.TempDir(), "shop.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer shop.Close()
+	key := make([]byte, 32)
+	rand.Read(key)
+	enc, err := cable.NewEncryption(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stock := Stock{DB: shop, Encryption: &enc}
+	batch := make([]cable.Broadcast, 1025)
+	for i := range batch {
+		payload, err := json.Marshal(StockChange{ProductID: int64(i + 1), Count: 8, Revision: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		batch[i] = cable.Broadcast{Topic: StockTopic, Payload: payload}
+	}
+	abort := errors.New("cancel inventory import")
+	for _, outcome := range []error{abort, nil} {
+		_, err = sqlite.Transaction(ctx, shop, func(tx *sqlite.Tx) (int, error) {
+			if err := (cable.SQLite{DB: tx}).Encrypted(enc).BroadcastBatch(ctx, batch); err != nil {
+				return 0, err
+			}
+			return len(batch), outcome
+		})
+		if !errors.Is(err, outcome) {
+			t.Fatal(err)
+		}
+		log := stock.log(cable.SQLite{DB: shop})
+		messages, err := log.Read(ctx, StockTopic, 0, len(batch))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if outcome != nil {
+			if len(messages) != 0 {
+				t.Fatal("rolled back messages", len(messages))
+			}
+			continue
+		}
+		if len(messages) != len(batch) {
+			t.Fatal(len(messages))
+		}
+		for i, m := range messages {
+			if m.Position != int64(i+1) || !bytes.Equal(m.Payload, batch[i].Payload) {
+				t.Fatalf("unexpected stock change at %d", i+1)
+			}
+		}
+	}
+}

@@ -64,6 +64,8 @@ The subscriber reads up to 64 messages at a time and polls every 100 ms by defau
 
 PostgreSQL serializes writers on one row per topic so a later position cannot commit ahead of an earlier one. A single BroadcastBatch locks topics in sorted order and preserves input order within each topic. Transactions issuing several individual writes should take topic locks in a consistent order. SQLite serializes writes and uses a trigger to advance the head atomically. Direct writes to the message tables bypass these conventions.
 
+SQLite keeps each batch in one statement, including batches larger than 16,383 messages. Up to 1,024 messages use ordinary parameters. Larger batches use SQLite’s built-in JSON functions to read a topic and byte offset for each message from one parameter. A second parameter holds the concatenated binary payloads. This requires an extra copy of the payloads and both parameters must fit SQLite’s configured length limit. For payloads totaling over 16 MiB, Grail keeps direct binds whenever the pairs still fit the default 32,766 variables. Size application batches for available memory. Use `go test ./cable -run '^$' -bench BenchmarkSQLiteBroadcastBatch` to measure writes inside an existing transaction.
+
 ## Encrypted retained messages
 
 Construct an encrypted log with a dedicated random 32-byte key supplied by your application. Use the same configuration on the publisher and reader. Both PostgreSQL and SQLite expose `Encrypted`. The raw store remains available, so keep it out of code that should only publish encrypted messages.

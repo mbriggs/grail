@@ -8,6 +8,8 @@ import (
 	"io"
 	"io/fs"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -325,5 +327,141 @@ func TestSQLBroadcast(t *testing.T) {
 		if _, err := db.Exec(ctx, "SELECT grail_cable.broadcast($1,null)", topic); err == nil {
 			t.Fatal("accepted invalid topic", topic)
 		}
+	}
+}
+
+// Go's SQLite driver defaults to 32766 bind slots. Force a failure on
+// the last insert after crossing that limit, then replay the same batch.
+func TestSQLiteLargeBroadcast(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "batch.sqlite3")
+	r := migrate.Runner{SQLitePath: path, Sources: []fs.FS{cable.SQLiteMigrations()}}
+	check(t, r.Migrate(ctx))
+	db, err := sql.Open("sqlite", path)
+	check(t, err)
+	defer db.Close()
+	log := cable.SQLite{DB: db}
+	const topic = "café '🍵\n\""
+	_, err = log.Broadcast(ctx, topic, []byte("old"))
+	check(t, err)
+	batch := make([]cable.Broadcast, 16385)
+	want := map[string][][]byte{topic: {[]byte("old")}}
+	for i := range batch {
+		key := topic
+		if i%3 == 0 {
+			key = "other"
+		}
+		var payload []byte
+		if i%4 != 0 {
+			payload = []byte{0, 255, byte(i >> 8), byte(i)}
+		}
+		batch[i] = cable.Broadcast{Topic: key, Payload: payload}
+		want[key] = append(want[key], payload)
+	}
+	batch = append(batch, cable.Broadcast{Topic: "last"})
+	_, err = db.ExecContext(ctx, `CREATE TRIGGER reject_last BEFORE INSERT ON grail_cable_messages
+ WHEN NEW.topic='last' BEGIN SELECT RAISE(ABORT,'last insert rejected'); END`)
+	check(t, err)
+	if err := log.BroadcastBatch(ctx, batch); err == nil || !strings.Contains(err.Error(), "last insert rejected") {
+		t.Fatalf("expected failure on last insert, got %v", err)
+	}
+	for key, n := range map[string]int64{topic: 1, "other": 0, "last": 0} {
+		if got, err := log.Head(ctx, key); err != nil || got != n {
+			t.Fatalf("head %q = %d, want %d: %v", key, got, n, err)
+		}
+	}
+	_, err = db.ExecContext(ctx, "DROP TRIGGER reject_last")
+	check(t, err)
+	check(t, log.BroadcastBatch(ctx, batch))
+	want["last"] = [][]byte{nil}
+	for key, expected := range want {
+		got, err := log.Read(ctx, key, 0, len(batch))
+		check(t, err)
+		if len(got) != len(expected) {
+			t.Fatalf("topic %q has %d messages, want %d", key, len(got), len(expected))
+		}
+		for i, m := range got {
+			if m.Position != int64(i+1) || !bytes.Equal(m.Payload, expected[i]) {
+				t.Fatalf("topic %q message %d = %v", key, i, m)
+			}
+		}
+	}
+}
+
+func TestSQLitePackedInputLimit(t *testing.T) {
+	// Repeated slices can exceed the largest possible SQLite BLOB long
+	// before the caller needs gigabytes of memory.
+	payload := make([]byte, 128<<10)
+	batch := make([]cable.Broadcast, 16384)
+	for i := range batch {
+		batch[i] = cable.Broadcast{Topic: "large", Payload: payload}
+	}
+	log := cable.SQLite{}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := log.BroadcastBatch(ctx, batch); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	if err := log.BroadcastBatch(t.Context(), batch); err == nil {
+		t.Fatal("accepted two GiB of payloads")
+	}
+}
+
+func TestSQLiteEmptyPayloads(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "empty.sqlite3")
+	r := migrate.Runner{SQLitePath: path, Sources: []fs.FS{cable.SQLiteMigrations()}}
+	check(t, r.Migrate(ctx))
+	db, err := sql.Open("sqlite", path)
+	check(t, err)
+	defer db.Close()
+	log := cable.SQLite{DB: db}
+	for _, size := range []int{1024, 1025} {
+		batch := make([]cable.Broadcast, size)
+		for i := range batch {
+			batch[i].Topic = "empty"
+		}
+		check(t, log.BroadcastBatch(ctx, batch))
+	}
+	var n int
+	check(t, db.QueryRowContext(ctx, "SELECT count(*) FROM grail_cable_messages WHERE payload=x''").Scan(&n))
+	if n != 2049 {
+		t.Fatalf("got %d empty blobs", n)
+	}
+}
+
+func BenchmarkSQLiteBroadcastBatch(b *testing.B) {
+	ctx := b.Context()
+	path := filepath.Join(b.TempDir(), "batch.sqlite3")
+	r := migrate.Runner{SQLitePath: path, Sources: []fs.FS{cable.SQLiteMigrations()}}
+	if err := r.Migrate(ctx); err != nil {
+		b.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer db.Close()
+	for _, size := range []int{4, 256, 4096} {
+		b.Run(strconv.Itoa(size), func(b *testing.B) {
+			batch := make([]cable.Broadcast, size)
+			for i := range batch {
+				batch[i] = cable.Broadcast{Topic: strconv.Itoa(i % 8), Payload: bytes.Repeat([]byte{0xff}, 128)}
+			}
+			tx, err := db.BeginTx(ctx, nil)
+			if err != nil {
+				b.Fatal(err)
+			}
+			defer tx.Rollback()
+			log := cable.SQLite{DB: tx}
+			b.ReportAllocs()
+			for b.Loop() {
+				if err := log.BroadcastBatch(ctx, batch); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }

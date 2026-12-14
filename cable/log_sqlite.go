@@ -3,6 +3,7 @@ package cable
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"math"
 	"strconv"
@@ -79,13 +80,43 @@ func (p SQLite) BroadcastBatch(ctx context.Context, batch []Broadcast) error {
 	if len(batch) == 0 {
 		return nil
 	}
-	args := make([]any, 0, len(batch)*2)
-	var sql strings.Builder
-	sql.WriteString("WITH input(topic,body,ord) AS (VALUES ")
-	for i, b := range batch {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	var size int64
+	for _, b := range batch {
+		size += int64(len(b.Payload))
 		if err := validateTopic(b.Topic); err != nil {
 			return err
 		}
+	}
+	var input string
+	var args []any
+	// Prefer direct binds for ordinary batches and avoid an extra large
+	// payload copy whenever the pairs still fit SQLite's variable limit.
+	if len(batch) <= 1024 || (size > 16<<20 && len(batch) <= 32766/2) {
+		input, args = batchValues(batch)
+	} else {
+		var err error
+		input, args, err = packedInput(batch, size)
+		if err != nil {
+			return err
+		}
+	}
+	_, err := p.DB.ExecContext(ctx, `WITH input(topic,body,ord) AS (`+input+`), positioned AS MATERIALIZED (
+ SELECT topic,coalesce(position,0)+row_number() OVER (PARTITION BY topic ORDER BY ord) AS pos,body,ord
+ FROM input LEFT JOIN grail_cable_topics USING(topic)
+ ) INSERT INTO grail_cable_messages(topic,position,payload)
+ SELECT topic,pos,body FROM positioned ORDER BY ord`, args...)
+	return err
+}
+
+func batchValues(batch []Broadcast) (string, []any) {
+	args := make([]any, 0, len(batch)*2)
+	var sql strings.Builder
+	sql.Grow(7 + 12*len(batch))
+	sql.WriteString("VALUES ")
+	for i, b := range batch {
 		if i > 0 {
 			sql.WriteByte(',')
 		}
@@ -95,13 +126,31 @@ func (p SQLite) BroadcastBatch(ctx context.Context, batch []Broadcast) error {
 		}
 		args = append(args, b.Topic, b.Payload)
 	}
-	sql.WriteString(`), positioned AS MATERIALIZED (
- SELECT topic,coalesce(position,0)+row_number() OVER (PARTITION BY topic ORDER BY ord) AS pos,body,ord
- FROM input LEFT JOIN grail_cable_topics USING(topic)
- ) INSERT INTO grail_cable_messages(topic,position,payload)
- SELECT topic,pos,body FROM positioned ORDER BY ord`)
-	_, err := p.DB.ExecContext(ctx, sql.String(), args...)
-	return err
+	return sql.String(), args
+}
+
+// SQLite substr counts bytes on BLOBs and starts at one. Keep the
+// binary bytes separate from the JSON index, including empty payloads.
+func packedInput(batch []Broadcast, size int64) (string, []any, error) {
+	if size > math.MaxInt32 {
+		return "", nil, errors.New("cable: batch exceeds SQLite blob size")
+	}
+	type entry struct {
+		Topic       string
+		Start, Size int
+	}
+	index := make([]entry, len(batch))
+	data := make([]byte, 0, size)
+	for i, b := range batch {
+		index[i] = entry{b.Topic, len(data) + 1, len(b.Payload)}
+		data = append(data, b.Payload...)
+	}
+	meta, err := json.Marshal(index)
+	if err != nil {
+		return "", nil, err
+	}
+	return `SELECT value->>'Topic',coalesce(substr(?2,value->>'Start',value->>'Size'),x''),key
+ FROM json_each(?1)`, []any{string(meta), data}, nil
 }
 
 // A bounded primary-key range per cursor avoids ranking the entire backlog.
