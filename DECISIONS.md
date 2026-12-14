@@ -395,3 +395,49 @@ Grail to a token and rendering contract. Defer that decision until the
 trial shows what the applications share. Verify that forged references
 cannot become trusted, plain messages need no lookup and multiple
 references resolve in bounded queries.
+
+### D20. Which Rails capabilities should Grail own?
+
+Proposed scope for the [roadmap](docs/roadmap.md). Keep common application
+behavior testable even when an existing library supplies the implementation.
+
+| Grail should cover | Leave configurable by applications or providers |
+| --- | --- |
+| Session rotation, revocation and request protection | Login methods, membership and authorization |
+| Form binding, safe rendering, HTML and Turbo responses, asset URLs | Templates, browser controllers and JS bundlers |
+| Attachment lifecycle, streaming and authorized retrieval | Storage backend, file policy and media processing tools |
+| MIME composition, job delivery, test capture and inbound routing | Transport, provider credentials and recipient policy |
+| Transactional jobs on PostgreSQL and SQLite | Engine-specific locking, worker topology and retry policy |
+
+For example, a registration operation should be able to enqueue through the
+same transaction on either engine. The application decides who gets mail.
+
+```go
+if user.ConfirmedAt == nil {
+    return welcome.Enqueue(ctx, tx, user.ID)
+}
+return nil
+```
+
+This is illustrative. SQLite jobs and mail transport remain open work.
+Owning more infrastructure increases deployment and compatibility costs.
+Leaving all integration to each app repeats transactional and failure
+handling. Start with the flows above and require a second caller before
+generalizing provider interfaces.
+
+### D21. Should the SQLite example remain a separate module?
+
+Try one module first. Preserve a real outside consumer through the scaffold
+tests. A second module earns its place if it tests a distinct supported
+dependency combination or isolates drivers. Check both with a generated app
+using `products, err := inventory.Products.All(ctx, db)` and inspect its
+dependencies. A merge alone cannot remove pgx imports from shared packages.
+
+### D22. How should new installs acquire the job schema?
+
+Trial one current baseline for new installs. Keep existing migration paths
+available to installed apps until upgrade evidence supports retiring them.
+Compare `grail g install job` on a clean app with an upgraded app running
+the same `err := welcome.Enqueue(ctx, tx, user.ID)` and worker scenarios.
+A second maintained schema can drift. Require catalog and behavioral
+comparisons before shipping it.

@@ -4,13 +4,13 @@ The [design principles](../DESIGN.md#governing-principles) govern this
 roadmap. Reviews suggest work. Prioritize it by the application behavior
 at risk, the evidence we can establish and the complexity we can remove.
 
-This is the work order after the December review, checked against
-`83e644a`. Start the two **Now** tracks independently. Each checkbox is
-a deliverable with a way to tell when it works. Close it with evidence
-in the [coverage ledger](../COVERAGE.md) or [record specification](record.md).
-Keep API choices in the [decision log](../DECISIONS.md). A review finding
-is a lead until reproduced. Record a contrary result and retire the item
-when the evidence rules it out.
+Start with the test runner. Work through both **Now** tracks before
+expanding persistence APIs. Fix reproduced correctness defects as they
+surface. Run the structural compile experiment before adding more generated
+operations. Close items with evidence in the [coverage ledger](../COVERAGE.md)
+or [record specification](record.md). Keep choices in the
+[decision log](../DECISIONS.md). Retire review claims that fail reproduction
+and record the contrary evidence.
 
 ## Now · Make verification failures visible
 
@@ -21,7 +21,7 @@ verification optimization. Preserve a short local feedback loop.
   [testlog](../tools/testlog/main.go) recorded and synthetic Go events.
   Two packages sharing a test name must satisfy separate requirements.
   Truncate a passing stream during a later package, panic during a test,
-  skip a package in strict mode and log during cleanup after a skip.
+  skip a tested package in strict mode (distinguish packages with no tests) and log during cleanup after a skip.
   Require a failing exit and useful package, test and failure diagnostics.
   Check the producer exit status too. A stream ending cleanly between
   packages cannot reveal a package that never started without an expected
@@ -83,6 +83,27 @@ public operation on the affected engine or client.
   Action Text and retain the HTML allowlist. Verify rejected inputs leave
   no stored attachment or partial message.
 
+## Next · Measure structural costs before growing the API
+
+- [ ] **Typed query compilation.** Compare the current value row tag with
+  a pointer or distinct marker sharing a compiler shape. Keep column and
+  row errors in the [negative suite](../recordgen/association_test.go).
+  Measure the same Campfire build with [bench-compile](../bin/bench-compile)
+  and repeat with 100 distinct table layouts. Report archive bytes, symbol
+  families, linked size, cold compile and single-edit test time separately.
+  Check query output and allocations. Compare against the
+  [D19 baseline](record.md#direct-association-writes) and the earlier
+  [method experiments](record.md#cost-of-shrinking-the-surface). Reject
+  changes that only move compilation into other packages.
+- [ ] **Cost of tracked reads.** Compare full reads with an equivalent
+  untracked projection of the same columns on a timeline and a large
+  writable blob. Measure allocations, retained bytes and application code.
+  Revisit D7 if a cheaper path preserves independent copies, dirty detection
+  and protection against saving partial rows.
+- [ ] **SQLite module boundary.** Test a single module against a standalone
+  consumer. Compare minimum Go version, driver compatibility, transitive
+  dependencies, generated app builds and duplicated CI steps before deciding.
+
 ## Next · Settle persistence and input contracts
 
 Use [the record audit](record.md) as the baseline. Keep simple writes
@@ -100,35 +121,48 @@ direct and pass context and the database explicitly.
   Exercise rollback of nested edits, callbacks and dependent work. Extend
   the Rails fixture set to polymorphic targets sharing an ID, singular
   through paths, autosave and dependent destruction.
-- [ ] **Cost of typed queries.** Use [the compile benchmark](../bin/bench-compile)
-  and real application builds to compare one representation change at a
-  time. Measure archive size and elapsed time independently. Preserve
-  negative type tests and query semantics. Prior method removals yielded
-  [small savings](record.md#cost-of-shrinking-the-surface). Require measured
-  benefit before changing row tags, generated handles or tracking defaults.
-  Include large writable blobs in read-path allocation measurements.
 
-## Then · Expand verified application coverage
+## Then · Verify Rails application capabilities
 
-- [ ] **Web and onboarding.** Exercise shared request shapes across room
-  resources, profile edits and generated CRUD. Check route precedence,
-  method errors, redirects and validation in a browser. Generate both
-  database variants, inject a scaffold failure, verify no partial files,
-  and run migrations, regeneration checks and application tests.
-- [ ] **Solid services.** Measure idle and busy workers with observation,
-  scheduled backlogs, cache pruning and cable fan-out. Compare exact and
-  sampled eviction guarantees before changing policy. Exercise fresh and
-  upgraded job schemas, concurrent claims, retries and shutdown. Specify
-  SQLite job guarantees separately from PostgreSQL locking.
-- [ ] **End-to-end Rails flows.** Use D13 to connect rich text, authorized
-  attachments and cleanup. Follow a real notification through enqueue,
-  retry, delivery and unsubscribe. Extend encryption, custom types and
-  multiple-database cases with upstream fixtures beyond Campfire. Track
-  uncovered behavior in [work remaining](../COVERAGE.md#work-remaining).
-- [ ] **Subtract as each slice lands.** Move useful assertions out of
-  settled experiment files and delete the prototypes. Remove redundant
-  wrappers and obsolete guides. Keep the README focused on the first
-  working app. Check links and examples against generated code.
+The [scope proposal](../DECISIONS.md#d20-which-rails-capabilities-should-grail-own)
+distinguishes framework work from application policy. These are acceptance
+scenarios. A working library integration can satisfy one.
+
+- [ ] **Cold start.** From outside the checkout, use only README and public
+  package docs to create a Stockroom-sized app with each database. Migrate,
+  scaffold, submit invalid and valid input, edit a field and run tests.
+  Record missing instructions, handwritten glue and time to first passing
+  test and first edit. Inject scaffold failure and check for partial files.
+- [ ] **Sessions and controllers.** Sign in, rotate a session, revoke it in
+  another tab and retry a protected request. Check redirects, CSRF, scoped
+  flash and method errors across overlapping room routes.
+- [ ] **Views, Turbo and assets.** Render the same form as a full page and
+  a partial. Verify escaped invalid redisplay, a live update, ordinary HTML
+  fallback and asset invalidation after deployment.
+- [ ] **Storage and rich text.** Upload, authorize, stream and purge a file.
+  Check revocation and abandoned uploads. Compare inline references with
+  Action Text and a second attachment type before deciding D13.
+- [ ] **Outbound and inbound mail.** Go beyond PostgreSQL delivery capture.
+  Deliver MIME to a local test server, inject a transient failure and
+  unsubscribe before retry. Route a duplicate inbound message twice and
+  verify a single domain effect.
+- [ ] **Solid Queue.** Exercise enqueue, rollback, concurrent claims and
+  crash recovery on SQLite with native writer serialization. Compare
+  observed and unobserved PostgreSQL polling against scheduled backlogs.
+  Compare a clean install with all incremental migrations for schema and
+  behavior before retiring any upgrade path.
+- [ ] **Solid Cache and Cable.** Inject connection loss and timeouts.
+  Compare Solid Cache Failsafe returns and reports per operation. Keep
+  caller cancellation and failed invalidations observable. Measure exact
+  versus sampled eviction and cable fan-out under slow consumers.
+- [ ] **Advanced persistence.** Exercise encryption, custom types and
+  multiple databases with upstream scenarios beyond Campfire. Track
+  [remaining gaps](../COVERAGE.md#work-remaining).
+
+Use [Campfire](../examples/campfire/PORT.md) when a feature exposes a
+missing reusable behavior. Stop once that behavior has a regression and
+a real caller. Product integrations and full importer parity have their
+own backlog.
 
 ## Completion standard
 
@@ -136,6 +170,9 @@ Show the application before and after, the reference behavior, any
 intentional difference and a regression that fails when the invariant
 is broken. Use the [eight design measures](../DESIGN.md#evaluating-a-change)
 and the [verification guide](../CORRECTNESS.md) to assess each change.
+Move useful prototype assertions onto production paths and delete superseded
+experiments and wrappers in the same slice. Update affected guides and
+counts, check local links and anchors, and compile changed examples.
 
 The current checkout already includes [checked relation SQL and predicates](record.md#query-composition),
 [leaner computed-column revisions](record.md#tracked-saves),

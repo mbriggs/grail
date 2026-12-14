@@ -374,9 +374,14 @@ The Rails autocomplete controller and mentionee suites plus three composer scena
 
 [Directory tests](directory_test.go) exercise HTML and JSON suggestions, signing, avatar retrieval, filtering and membership revocation. The candidate query includes active users and checks both memberships in the same statement when scoped to a room. Unfiltered pages use SQL limit and offset. For filtered pages, Go folds Unicode names while streaming IDs and names in database order. A sparse match can scan the entire eligible directory. Unlike the upstream SQL LIKE filter, percent and underscore are ordinary search characters.
 
-The `sgid` field carries a Grail signature over a purpose-prefixed user ID. Rails GlobalID wire compatibility, inline mention persistence and the editor are still open. See [D13](../../DECISIONS.md#d13-how-should-rich-text-retain-inline-record-references).
+The `sgid` field carries a Grail signature over a purpose-prefixed user ID. Rails GlobalID wire compatibility, inline mention persistence and the editor are still open. See [D13](../../DECISIONS.md#d13-does-grail-need-a-public-rich-text-attachment-resolver).
 
-## Next slices, in dependency order
+## Campfire product backlog
+
+The [framework roadmap](../../docs/roadmap.md) takes precedence. Pick a
+scenario below when it exercises a missing framework behavior. Product
+features such as Slack and Discord importers can wait once shared historical
+writes and retries are verified.
 
 1. **Live collaboration.** Compare mentions with the upstream system tests.
 2. **Media and notifications.** Add video posters, voice notes, mentions, boosts, device subscriptions and delivery retries. Keep real outbound delivery disabled in tests.

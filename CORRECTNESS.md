@@ -112,14 +112,16 @@ bin/verify report --zero-cov
 [CI](.github/workflows/verify.yml) runs `bin/verify full` and `bin/verify fuzz`
 on pushes and pull requests, along with a minimum Go version build and vet check
 against root [go.mod](go.mod). `bin/verify fuzz` discovers every `Fuzz*` target
-across both modules (currently 18) and fuzzes each one for five seconds by default.
+across both modules and fuzzes each one for five seconds by default.
 Full mode lists skipped tests and fails on unexpected skips. Only missing external
 reference dependencies are optional, and the required histories always fail on skips.
 
 [Reference CI](.github/workflows/reference.yml) runs `bin/verify external` on a
-nightly schedule and manual dispatch against pinned Rails, Solid Queue, Solid Cache
-and Playwright/Chrome checkouts with `-no-skips`, requiring all 42 Ruby/Node
-reference tests and every Campfire browser test (currently 9) to pass. Locally,
+nightly schedule and manual dispatch. It checks the Ruby and Node tests
+listed in [bin/verify](bin/verify) and discovers browser tests only in
+[Campfire socket tests](examples/campfire/socket_test.go). Selected tests
+must pass without skips. Other reference tests can still be missed.
+Locally,
 `bin/verify external` auto-discovers sibling `../rails`, `../solid_queue` and
 `../solid_cache` checkouts when the corresponding environment variables are unset. `bin/verify report` and
 `bin/verify report --zero-cov` use the same PostgreSQL setup and skip checks when
