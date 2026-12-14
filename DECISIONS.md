@@ -78,7 +78,8 @@ The [creation trial](record/creation_test.go) compares a hand-written draft
 with live Rails and exercises the existing stores on both engines. It covers
 literal and computed defaults. Both adapters compile and run the
 [generated draft checks](recordgen/testdata/index_test.go). Additional types
-such as decimals, dates, enums and arrays still need catalog decoding. See [defaults and explicit null](PERSISTENCE.md#defaults-and-explicit-null).
+such as decimals, dates and arrays still need catalog decoding. Scalar PostgreSQL
+enum defaults use the declared type and its catalog labels. See [defaults and explicit null](PERSISTENCE.md#defaults-and-explicit-null).
 
 ### D5. The operation owns the permitted fields
 

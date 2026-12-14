@@ -37,7 +37,7 @@ func TestRecordScan(t *testing.T) {
 	defer conn.Release()
 	const ns = "records"
 	_, err = conn.Exec(ctx, "CREATE SCHEMA "+ns+"; SET search_path="+ns+`;
- CREATE TYPE "order" AS ENUM ('first'); CREATE TYPE "MixedCase" AS ENUM ('hello');
+ CREATE TYPE "order" AS ENUM ('first'); CREATE TYPE "MixedCase" AS ENUM ('hello','O''Connor');
  CREATE SCHEMA "NativeText";
  CREATE EXTENSION citext WITH SCHEMA "NativeText";
  CREATE DOMAIN email AS "NativeText".citext CONSTRAINT email_format CHECK (position('@' in VALUE::text)>1);
@@ -46,10 +46,10 @@ func TestRecordScan(t *testing.T) {
    lock_version records.int4 NOT NULL DEFAULT 'draft');
  CREATE TYPE state AS ENUM ('in progress','live');
  CREATE DOMAIN price AS numeric(10,2) DEFAULT 0 NOT NULL;
- CREATE TABLE products(id bigserial PRIMARY KEY, cost price, state state, tags state[],
+ CREATE TABLE products(id bigserial PRIMARY KEY, cost price, state state DEFAULT 'in progress', tags state[],
  doc json, markup xml, location point, outline polygon, samples json[],
  quality real, measurements double precision[], observed_at timestamptz[],
- history int4range, data jsonb, sku uuid, search tsvector, views int DEFAULT 4, priority "order", greeting "MixedCase", updated_at timestamptz NOT NULL DEFAULT '2000-01-01 UTC', created_at timestamptz DEFAULT now(),
+ history int4range, data jsonb, sku uuid, search tsvector, views int DEFAULT 4, priority "order" DEFAULT 'first', greeting "MixedCase" DEFAULT 'O''Connor', updated_at timestamptz NOT NULL DEFAULT '2000-01-01 UTC', created_at timestamptz DEFAULT now(),
  doubled numeric GENERATED ALWAYS AS (cost * 2) STORED);
  CREATE TABLE preferences(id bigint PRIMARY KEY NOT NULL, label text NOT NULL DEFAULT 'O''Connor',
   note text DEFAULT 'first
@@ -194,6 +194,7 @@ func TestScan(t *testing.T) {
  testNamedIndexes(t,conn)
  testNativeUpserts(t,conn)
  testXML(t,conn)
+ testEnumDefaults(t,conn)
  testCitext(t,conn)
  testProductDiff(t,conn)
  opts:=record.BatchOptions[Rank]{Size:1}

@@ -3,6 +3,7 @@ package recordgen
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -13,13 +14,20 @@ import (
 // of a timestamp literal differs from that of its column.
 var nullTimeDefault = regexp.MustCompile(`^NULL::(date|timestamp(\([0-6]\))? (with|without) time zone)$`)
 
-// A literal NULL supplies neither a timestamp nor a required field's
-// zero value. Leave computed defaults and quoted strings to the database.
-func hasValueDefault(c schema.Column) bool {
+// SQLite retains extra parentheses around literals in pragma_table_xinfo.
+// Callers still have to recognize the entire remaining expression.
+func defaultSQL(c schema.Column) string {
 	sql := strings.TrimSpace(c.Default)
 	for strings.HasPrefix(sql, "(") && strings.HasSuffix(sql, ")") {
 		sql = strings.TrimSpace(sql[1 : len(sql)-1])
 	}
+	return sql
+}
+
+// A literal NULL supplies neither a timestamp nor a required field's
+// zero value. Leave computed defaults and quoted strings to the database.
+func hasValueDefault(c schema.Column) bool {
+	sql := defaultSQL(c)
 	if sql == "" || strings.EqualFold(sql, "NULL") {
 		return false
 	}
@@ -55,7 +63,14 @@ func literalDefault(c schema.Column, typ string) (string, bool) {
 	if c.Default == "" || c.Generated != "" || c.Identity != "" || c.Array || c.Sequence != "" {
 		return "", false
 	}
-	sql := strings.TrimSpace(c.Default)
+	sql := defaultSQL(c)
+	if c.EnumValues != nil {
+		// format_type and pg_get_expr use the same search path and quote
+		// identifiers alike. Only remove the declared type's exact cast.
+		literal, cast := strings.CutSuffix(sql, "::"+c.SQLType)
+		label, ok := quotedLiteral(literal)
+		return strconv.Quote(label), cast && ok && slices.Contains(c.EnumValues, label)
+	}
 	if c.TypeSchema == "pg_catalog" {
 		// pg_get_expr can include the result type even for a literal.
 		switch c.Type {
@@ -82,6 +97,9 @@ func literalDefault(c schema.Column, typ string) (string, bool) {
 		value, ok := quotedLiteral(sql)
 		return strconv.Quote(value), ok
 	case "bool":
+		if value, ok := quotedLiteral(sql); ok {
+			sql = value
+		}
 		switch strings.ToLower(sql) {
 		case "true", "1":
 			return "true", true

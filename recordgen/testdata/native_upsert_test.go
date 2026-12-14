@@ -184,3 +184,39 @@ func testXML(t *testing.T, conn *pgx.Conn) {
 		t.Fatal(reloaded, err)
 	}
 }
+
+// Compare each generated default to PostgreSQL's evaluation of the
+// omitted column. Clearing an optional default must send SQL NULL.
+func testEnumDefaults(t *testing.T, conn *pgx.Conn) {
+	ctx := t.Context()
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	p := Products
+	draft := p.New()
+	stored, err := p.Create(ctx, tx, p.ID.Set(8011))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if draft.State == nil || *draft.State != StateInProgress || draft.Priority == nil || *draft.Priority != OrderFirst ||
+		draft.Greeting == nil || *draft.Greeting != "O'Connor" || Subscribers.New().LockVersion != Int4Draft {
+		t.Fatal("missing enum defaults", draft, Subscribers.New())
+	}
+	diff := p.Diff(&draft, &stored)
+	if diff.Changed(p.State) || diff.Changed(p.Priority) || diff.Changed(p.Greeting) {
+		t.Fatal("database disagrees with New", diff.Names())
+	}
+	draft.ID = 8012
+	*draft.State = StateLive
+	draft.Greeting = nil
+	fresh := p.New()
+	if *fresh.State != StateInProgress || *draft.revision.State != StateInProgress {
+		t.Fatal("mutable enum pointer shared across drafts or revisions")
+	}
+	saved, err := p.Save(ctx, tx, draft)
+	if err != nil || saved.Greeting != nil || saved.State == nil || *saved.State != StateLive || saved.Priority == nil || *saved.Priority != OrderFirst {
+		t.Fatal(saved, err)
+	}
+}

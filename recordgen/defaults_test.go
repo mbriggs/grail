@@ -25,6 +25,26 @@ func TestValueDefaults(t *testing.T) {
 	}
 }
 
+func TestEnumDefaults(t *testing.T) {
+	c := schema.Column{Type: "Mood", TypeSchema: "app", SQLType: `app."Mood"`, EnumValues: []string{"ready::now", "can't", "NULL"}}
+	for _, tc := range []struct{ sql, want string }{
+		{`'ready::now'::app."Mood"`, `"ready::now"`},
+		{`'can''t'::app."Mood"`, `"can't"`},
+		{`'NULL'::app."Mood"`, `"NULL"`},
+		{`NULL::app."Mood"`, ""},
+		{`'missing'::app."Mood"`, ""},
+		{`'NULL'::other."Mood"`, ""},
+		{`'NULL'::text::app."Mood"`, ""},
+		{`current_mood()::app."Mood"`, ""},
+	} {
+		c.Default = tc.sql
+		got, ok := literalDefault(c, scalar(c))
+		if ok != (tc.want != "") || ok && got != tc.want {
+			t.Errorf("%s: got %q, %v, want %q", tc.sql, got, ok, tc.want)
+		}
+	}
+}
+
 func TestLiteralDefaults(t *testing.T) {
 	for _, tc := range []struct{ column, value, want string }{
 		{"int2", "'-5'::integer", "-5"}, {"int2", "32768", ""}, {"int4", "'0'::smallint", "0"},

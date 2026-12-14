@@ -82,6 +82,20 @@ managed version or generated column cannot redirect a write or set its
 version. Keep the returned value. The original draft still represents an
 insert, and the proposal keeps its previous revision.
 
+For PostgreSQL enums, `New` recognizes a quoted label cast to the declared
+type and checks membership in the catalog. In a live comparison with
+Rails' `test/cases/adapters/postgresql/enum_test.rb` scenario, both drafts
+started with `in progress` and `O'Connor`. Editing the first value and
+clearing the second persisted `live` and SQL NULL. [Generated enum
+tests](recordgen/testdata/native_upsert_test.go) also check that drafts
+and revisions own independent pointers.
+
+On SQLite, Rails and Grail both read a quoted `'1'` boolean default as
+true. Rails left `DEFAULT ((7))` unset on the draft in the live comparison.
+Grail recognizes the parenthesized integer so callers can override it with
+zero. The [shared draft tests](recordgen/testdata/index_test.go) compare
+these defaults against the database's own insert result.
+
 Regenerate models if a required field or an automatic timestamp declares
 `DEFAULT NULL`. Grail treats that literal as an absent default. Save sends
 required zero values and the store fills omitted timestamps. A live check
