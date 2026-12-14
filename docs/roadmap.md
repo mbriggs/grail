@@ -105,6 +105,9 @@ unless a reproduced crash, silent write or data loss warrants interruption.
   owner-transfer race and compile-time rejection tests. Establish new fixed
   Campfire and 100-table baselines from the selected representation before
   tracking cumulative growth.
+  [Initial measurements](record.md#where-the-archive-bytes-go) isolate
+  the cost of column declarations. Test a smaller method set against
+  pointer tags before choosing a representation.
 - [ ] **Cost of tracked reads.** Compare full reads with an equivalent
   untracked projection of the same columns on a timeline and a large
   writable blob. Measure allocations, retained bytes and application code.

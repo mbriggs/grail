@@ -1,5 +1,5 @@
 #!/bin/sh
-# Compile only the Campfire domain package, even when its archive is cached.
+# Compile one application package with warm dependencies and no archive reuse.
 set -eu
 cd "$(dirname "$0")/.."
 export GOMAXPROCS=${GOMAXPROCS:-6}
@@ -7,27 +7,37 @@ runs=${GRAIL_BENCH_RUNS:-5}
 case "$runs" in
     0*|*[!0-9]*) echo 'GRAIL_BENCH_RUNS must be a positive integer' >&2; exit 2 ;;
 esac
-pkg=grail/examples/campfire/chat
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+
+case "$#:${1-}" in
+    0:|1:chat)
+        pkg=grail/examples/campfire/chat
+        imports=$(go list -f '{{join .Imports " "}}' "$pkg")
+        files=$(go list -f '{{join .GoFiles " "}}' "$pkg")
+        set --
+        for file in $files; do
+            set -- "$@" "examples/campfire/chat/$file"
+        done
+        ;;
+    1:scale)
+        pkg=grail/recordgen/testdata/scale
+        go run ./recordgen/testdata/benchschema >"$tmp/scale.go"
+        imports=$(go list -f '{{join .Imports " "}}' "$tmp/scale.go")
+        set -- "$tmp/scale.go"
+        ;;
+    *) echo 'usage: bin/bench-compile [chat|scale]' >&2; exit 2 ;;
+esac
 
 go version
 cores=$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo unknown)
 echo "$pkg GOMAXPROCS=$GOMAXPROCS cores=$cores runs=$runs"
 echo "load: $(uptime)"
 
-# Resolve the dependency archives outside the timed section. Chat contains
-# plain Go files only and needs no cgo, generated assembly or embed config.
-imports=$(go list -f '{{join .Imports " "}}' "$pkg")
+# Both workloads contain plain Go files with no assembly, cgo or embeds.
 go list -deps -export -f '{{if .Export}}packagefile {{.ImportPath}}={{.Export}}{{end}}' $imports >"$tmp/importcfg"
-files=$(go list -f '{{join .GoFiles " "}}' "$pkg")
-set --
-for file in $files; do
-    set -- "$@" "examples/campfire/chat/$file"
-done
-
-python3 - "$runs" "$pkg" "$tmp/importcfg" "$GOMAXPROCS" "$tmp/chat.a" "$@" <<'PY'
-import statistics, subprocess, sys, time
+python3 - "$runs" "$pkg" "$tmp/importcfg" "$GOMAXPROCS" "$tmp/package.a" "$@" <<'PY'
+import os, statistics, subprocess, sys, time
 
 runs = int(sys.argv[1])
 pkg, importcfg, procs, out_archive = sys.argv[2:6]
@@ -45,7 +55,10 @@ for i in range(1, runs + 1):
 times_sorted = sorted(times)
 med = statistics.median(times_sorted)
 print(f"compile median {med:.3f}s, range {times_sorted[0]:.3f}s to {times_sorted[-1]:.3f}s ({runs} runs)")
-PY
 
-go tool nm "$tmp/chat.a" >"$tmp/symbols"
-echo "archive bytes $(wc -c <"$tmp/chat.a" | tr -d ' '), symbols $(wc -l <"$tmp/symbols" | tr -d ' ')"
+with subprocess.Popen(["go", "tool", "nm", out_archive], stdout=subprocess.PIPE) as nm:
+    symbols = sum(1 for _ in nm.stdout)
+if nm.returncode:
+    sys.exit(nm.returncode)
+print(f"archive bytes {os.stat(out_archive).st_size}, symbols {symbols}")
+PY

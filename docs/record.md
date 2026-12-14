@@ -574,6 +574,106 @@ measured 1,064 bytes and 10 allocations constructing either the underlying
 association query or the writable result followed by Query. This measures
 construction only.
 
+### Fixed compile workloads
+
+Run `bin/bench-compile` for the Campfire chat package or
+`bin/bench-compile scale` for [100 generated tables](../recordgen/testdata/benchschema/main.go).
+Each run invokes the Go compiler directly with dependencies already built.
+That excludes generation, dependency compilation, vet, linking and test
+execution. Use the same toolchain, flags and worker count for both sides.
+The default is five runs with six workers. The larger package can require
+over 11 GB of compiler memory and a gigabyte of temporary disk space.
+
+The synthetic package uses PostgreSQL types. Each table has a bigint key,
+a name, an update timestamp and seven fields whose text and bigint types
+encode its index. Odd tables reference their predecessor. This gives 100
+distinct layouts and 50 independent parent-child pairs. It controls
+the number of associations per table. It cannot predict a particular
+application's build time from the number of tables alone.
+
+The generator also emits a main function that filters, orders and limits
+each table. Run the executable separately to verify the linked queries.
+
+```sh
+go run ./recordgen/testdata/benchschema > /tmp/grail-scale.go
+go build -o /tmp/grail-scale /tmp/grail-scale.go
+/tmp/grail-scale
+```
+
+### Where the archive bytes go
+
+Campfire chat on Go 1.27.3 darwin/arm64, six workers, decimal MB.
+The 263,129,212-byte compiler archive contains 15.6 MB of instructions.
+To reproduce the breakdown on this toolchain, read the Go object inside
+the archive using the block offsets in `cmd/internal/goobj/objfile.go`.
+Partition the data block by consecutive data indices and symbol kind
+(`cmd/internal/objabi/symkind.go`). Charge relocations separately.
+
+| Archive component | MB |
+| --- | ---: |
+| String pool, almost entirely symbol names | 63.4 |
+| Relocation records | 62.4 |
+| Debug data | 40.9 |
+| Symbol records | 27.4 |
+| Other data | 17.6 |
+| Machine code | 15.6 |
+| Indices, auxiliary records and hashes | 34.9 |
+| Export data, headers and remaining tables | 0.9 |
+
+Of the 62.4 MB of relocations, 44.0 MB belong to debug symbols.
+Stripping a linked executable cannot recover time already spent compiling
+these records. Archive bytes measure compiler output and cache pressure.
+Measure deployment size separately.
+
+To isolate what triggers emission, compile subsets of the same source
+under the same package path with the same import configuration. Keep all
+14 model declarations including their association fields. For the two
+declaration probes, add a table struct and a zero-valued package variable
+per model. Omit all initializers and calls. The probes overlap.
+
+| Campfire input | Archive bytes |
+| --- | ---: |
+| Model structs alone | 69,848 |
+| Models plus the 84 typed column fields | 119,798,176 |
+| Same fields with pointer row tags | 62,680,110 |
+| Models plus embedded record.Relation fields alone | 69,664,280 |
+| Complete records.gen.go alone | 255,125,482 |
+| All production files | 263,129,212 |
+| All production files with compiler -dwarf=false | 190,677,396 |
+
+The generated file alone reaches 97% of the archive size. The column
+probe emits 37,663 arel text symbols before application code uses a single
+column. The pointer version cuts the count containing `go.shape.` from
+18,979 to 2,111 but leaves 18,684 other arel text symbols in both builds.
+A shared shape still leaves concrete method wrappers. The next experiment
+should isolate which methods on a column pull the whole expression API
+into the package. Deleting query calls in the application has little room
+to help. Disabling debug information is a diagnostic control only.
+
+### Pointer row tag experiment
+
+A temporary overlay changed the row tag on arel inputs from T to *T and
+adapted FieldName to preserve typed field matching. Records and query
+results remained values. Each pair used a warm-up followed by five runs
+per side. Times below are medians. Counts include all go tool nm entries.
+
+| Package | Tag | Archive bytes | Entries | Compile seconds |
+| --- | --- | ---: | ---: | ---: |
+| Campfire chat | T | 263,129,212 | 515,287 | 6.27 |
+| Campfire chat | *T | 190,706,118 | 379,948 | 4.73 |
+| 100 tables | T | 1,516,650,926 | 3,342,130 | 48.94 |
+| 100 tables | *T | 1,068,407,548 | 2,265,170 | 29.94 |
+
+In chat the expression text symbol count fell from 18,700 to 10,340.
+Association (4,320), Relation (3,038) and StoreFor (3,010) stayed flat.
+For each edit a fresh literal changed a production room filter. Running a
+single test of that filter took 7.62 s (7.48–7.90) with values and 5.91 s
+(5.80–6.14) with pointers. Both produced identical SQL and arguments.
+Building the ordered, limited query took 1,944 bytes and 30 allocations on
+both sides across five 500 ms samples. Times overlapped at 725–732 ns.
+This probe excludes database execution. These are exploratory measurements.
+The public row tag and the baseline for future cost reviews remain open.
+
 ## Audit sequence
 
 1. **Records and persistence.** Follow New, Find, edit, Save, conflict,

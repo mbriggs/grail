@@ -6,6 +6,10 @@ The goal is behavioral coverage in idiomatic Go. Use the sibling source and test
 
 [Correctness in Grail](CORRECTNESS.md) describes how to specify invariants, test failure histories and run the verification suite.
 
+The [compilation workloads](docs/record.md#fixed-compile-workloads) cover
+Campfire and 100 synthetic tables. The pointer experiment compared SQL
+and arguments for one room query. Broader type and behavior checks remain open.
+
 The [build matrix](.github/workflows/verify.yml) was exercised locally on
 macOS. Go 1.25.0 passed 78 required root tests with PostgreSQL. Both modules
 cross-built for Windows amd64 and passed golangci-lint v2.16.0. A temporary
