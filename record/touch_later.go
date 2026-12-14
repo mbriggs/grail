@@ -31,12 +31,12 @@ func (s StoreFor[T, D]) pendingTouch(db D, keys []any) (TransactionCallbacks, tx
 		return TransactionCallbacks{}, txhooks.Key{}, nil
 	}
 	scope := tx.TransactionCallbacks()
-	key := txhooks.Key{Model: reflect.TypeFor[T](), Schema: s.schema, Table: s.table, Values: keys[:len(s.keys)]}
+	key := txhooks.Key{Model: reflect.TypeFor[T](), Schema: s.schema, Table: s.table, Values: touchIdentity(keys[:len(s.keys)])}
 	old, _ := txhooks.Lookup(scope, key).(*deferredTouch[T, D])
 	if old != nil {
 		// A savepoint may retain a cancellation until release. Keep the
 		// original snapshot even if the caller reuses a binary key.
-		key.Values = old.keys[:len(s.keys)]
+		key.Values = touchIdentity(old.keys[:len(s.keys)])
 	}
 	return scope, key, old
 }
@@ -47,7 +47,9 @@ func (p *deferredTouch[T, D]) mergeTouch(keys []any, options []TouchOptions[T]) 
 	if p == nil || len(options) > 1 {
 		return options, nil
 	}
-	if !reflect.DeepEqual(p.keys, keys) {
+	// Lookup already matched the row. Compare the lock expectation separately.
+	i := len(p.store.keys)
+	if len(keys) != len(p.keys) || !reflect.DeepEqual(p.keys[i:], keys[i:]) {
 		return nil, ErrStale
 	}
 	var opts TouchOptions[T]
@@ -156,6 +158,5 @@ func (s StoreFor[T, D]) advanceTouch(db D, keys []any) error {
 	default:
 		return ErrStale
 	}
-	key.Values = next.keys[:i]
 	return txhooks.Set(scope, key, &next)
 }

@@ -573,3 +573,44 @@ func TestTemporalKeys(t *testing.T) {
 		t.Fatal(row, err)
 	}
 }
+
+func TestNumericTouch(t *testing.T) {
+	ctx := t.Context()
+	conn, err := pgx.Connect(ctx, os.Getenv("GRAIL_TEST_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	r := Rates
+	n := pgtype.Numeric{Int: big.NewInt(125), Exp: -2, Valid: true}
+	stored, err := r.Find(ctx, conn, n)
+	if err != nil || stored.Amount.Exp == n.Exp {
+		t.Fatal("expected different stored scale", stored, err)
+	}
+	err = record.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
+		if err := r.TouchLater(ctx, tx, n, 0); err != nil {
+			return err
+		}
+		rows, err := r.TouchWhere(ctx, tx, r.Where(r.Amount.Eq(n)))
+		if err != nil {
+			return err
+		}
+		if len(rows) != 1 || rows[0].LockVersion != 1 {
+			t.Fatal(rows)
+		}
+		if err := r.TouchLater(ctx, tx, stored.Amount, 1); err != nil {
+			return err
+		}
+		if err := r.TouchLater(ctx, tx, n, 0); !errors.Is(err, record.ErrStale) {
+			t.Fatal("stale version accepted", err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.Find(ctx, conn, n)
+	if err != nil || got.LockVersion != 2 || got.UpdatedAt == nil {
+		t.Fatal(got, err)
+	}
+}
