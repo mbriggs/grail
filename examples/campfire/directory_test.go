@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"net/http"
 	"net/url"
 	"strings"
 	"testing"
@@ -50,6 +51,28 @@ func TestPeopleDirectory(t *testing.T) {
 	if len(list) != 1 || list[0].Name != "Давид &lt;b&gt;" || list[0].Value != 2 || list[0].SGID == "" {
 		t.Fatal(list)
 	}
+	handler := ada.handler
+	for _, tc := range []struct {
+		suffix string
+		accept []string
+		json   bool
+	}{
+		{"", []string{"text/html;q=0.3", "application/json; charset=utf-8"}, true},
+		{"", []string{"application/json;q=0.3", "text/html"}, false},
+		{"", []string{"application/json;q=0"}, false},
+		{".json", []string{"text/html"}, true},
+	} {
+		ada.handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			r.Header["Accept"] = tc.accept
+			handler.ServeHTTP(w, r)
+		})
+		response := ada.request(path+tc.suffix+"?"+query, nil, nil)
+		expect(t, response, 200, "")
+		if json.Valid(response.Body.Bytes()) != tc.json || !strings.Contains(strings.Join(response.Header().Values("Vary"), ","), "Accept") {
+			t.Errorf("%q: type %q, vary %q", tc.accept, response.Header().Get("Content-Type"), response.Header().Values("Vary"))
+		}
+	}
+	ada.handler = handler
 	expect(t, ada.request(list[0].Avatar, nil, nil), 302, "/assets/default-avatar.svg")
 	expect(t, ada.request("/users/2/avatar", nil, nil), 404, "")
 	_, err = db.Exec(ctx, "INSERT INTO avatars(user_id,data) VALUES(2,'picture')")

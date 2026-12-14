@@ -2,14 +2,13 @@ package web
 
 import (
 	"errors"
-	"mime"
 	"net/http"
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"grail/examples/campfire/chat"
+	"grail/internal/accept"
 	"grail/record"
 	"grail/web"
 )
@@ -127,31 +126,6 @@ func (p *page) loadAnchored(r *http.Request, db record.DB, raw string) (bool, er
 
 const streamType = "text/vnd.turbo-stream.html"
 
-// Ordinary browser requests retain the HTML redirect. Opt in to Turbo
-// responses only when the client explicitly prefers the stream format.
-func prefersStream(r *http.Request) bool {
-	best := 0.0
-	stream := false
-	for _, item := range strings.Split(strings.Join(r.Header.Values("Accept"), ","), ",") {
-		typ, params, err := mime.ParseMediaType(strings.TrimSpace(item))
-		if err != nil || (typ != streamType && typ != "text/html") {
-			continue
-		}
-		q := 1.0
-		if raw, ok := params["q"]; ok {
-			q, err = strconv.ParseFloat(raw, 64)
-			if err != nil || q > 1 {
-				continue
-			}
-		}
-		if q > best {
-			best = q
-			stream = typ == streamType
-		}
-	}
-	return stream
-}
-
 func (a *app) writeChange(w http.ResponseWriter, r *http.Request, action string, id int64, msg chat.Message) {
 	html, err := renderChange(r.Context(), a.db, action, id, msg)
 	if err != nil {
@@ -187,7 +161,7 @@ func (a *app) createMessage(w http.ResponseWriter, r *http.Request, q roomReques
 	if err != nil {
 		return err
 	}
-	if prefersStream(r) {
+	if accept.Prefers(r.Header, streamType) {
 		created.Creator = q.user
 		a.writeChange(w, r, "append", created.ID, created)
 	} else {
@@ -215,7 +189,7 @@ func (a *app) destroyMessage(w http.ResponseWriter, r *http.Request, q messageRe
 	if err := q.user.DeleteMessage(r.Context(), a.db, q.roomID, q.messageID); err != nil {
 		return err
 	}
-	if prefersStream(r) {
+	if accept.Prefers(r.Header, streamType) {
 		a.writeChange(w, r, "remove", q.messageID, chat.Message{})
 	} else {
 		http.Redirect(w, r, web.Paths("/rooms").Show(q.roomID), 302)

@@ -6,12 +6,12 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"mime"
 	"net"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
+
+	"grail/internal/accept"
 )
 
 // Serve listens on server.Addr. Cancellation stops accepting requests,
@@ -78,34 +78,11 @@ func serve(ctx context.Context, server *http.Server, ln net.Listener, shutdown f
 func Health(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Add("Vary", "Accept")
-	if strings.HasSuffix(r.URL.Path, ".json") || prefersHealthJSON(r.Header.Get("Accept")) {
+	if strings.HasSuffix(r.URL.Path, ".json") || accept.Prefers(r.Header, "application/json") {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]string{"status": "up", "timestamp": time.Now().UTC().Format(time.RFC3339)})
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	io.WriteString(w, `<!doctype html><html><body style="background-color: green"></body></html>`)
-}
-
-// Use HTML for wildcards and break equal preferences in request order.
-func prefersHealthJSON(accept string) bool {
-	var best float64
-	var json bool
-	for part := range strings.SplitSeq(accept, ",") {
-		typ, params, err := mime.ParseMediaType(part)
-		if err != nil || (typ != "application/json" && typ != "text/html" && typ != "*/*") {
-			continue
-		}
-		q := 1.0
-		if raw, ok := params["q"]; ok {
-			q, err = strconv.ParseFloat(raw, 64)
-			if err != nil || q > 1 {
-				continue
-			}
-		}
-		if q > best {
-			best, json = q, typ == "application/json"
-		}
-	}
-	return json
 }

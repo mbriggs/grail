@@ -387,9 +387,10 @@ func TestStreamResponse(t *testing.T) {
 	socket.subscribe(id, "confirm_subscription")
 	socket.expect("", id)
 	handler := ada.handler
-	accept := "text/vnd.turbo-stream.html, text/html"
+	accept := "text/vnd.turbo-stream.html;q=0.9"
 	ada.handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Header.Set("Accept", accept)
+		r.Header.Set("Accept", "text/html;q=0.3")
+		r.Header.Add("Accept", accept)
 		handler.ServeHTTP(w, r)
 	})
 	compare := func(w *httptest.ResponseRecorder) {

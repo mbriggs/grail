@@ -70,3 +70,28 @@ func TestHealth(t *testing.T) {
 		}
 	}
 }
+
+func TestHealthPreferences(t *testing.T) {
+	for _, tc := range []struct {
+		accept []string
+		json   bool
+	}{
+		{[]string{"*/*, application/json"}, true},
+		{[]string{"text/html;q=0.2", "application/json;q=0.8"}, true},
+		{[]string{"application/json;q=0.2", "text/html;q=0.8"}, false},
+		{[]string{"application/json", "text/html"}, true},
+		{[]string{"text/html", "application/json"}, false},
+		{[]string{`application/json;profile="x,y";q=0.8, text/html;q=0.2`}, true},
+		{[]string{`text/html;profile="x,application/json,z"`}, false},
+		{[]string{"application/json;q=0, */*"}, false},
+		{[]string{"application/json;q=1.2"}, false},
+	} {
+		r := httptest.NewRequest("GET", "/up", nil)
+		r.Header["Accept"] = tc.accept
+		w := httptest.NewRecorder()
+		Health(w, r)
+		if (w.Header().Get("Content-Type") == "application/json") != tc.json || w.Header().Get("Vary") != "Accept" {
+			t.Errorf("%q: %v", tc.accept, w.Header())
+		}
+	}
+}

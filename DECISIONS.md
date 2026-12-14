@@ -652,3 +652,23 @@ message formats, compression, key providers and key rotation. Determine
 whether simultaneous writers and deterministic lookups are required
 before choosing a storage contract. Never treat a decryption failure as
 a plaintext fallback.
+
+### D28. Should applications share the HTML response preference helper?
+
+Health and Campfire share a [private trial](internal/accept/accept.go).
+External apps cannot import it. I recommend exposing the narrow comparison
+in web if we keep HTML as the fallback for these endpoints.
+
+```go
+w.Header().Add("Vary", "Accept")
+if strings.HasSuffix(r.URL.Path, ".json") || web.Prefers(r, "application/json") {
+    return renderJSON(w, people)
+}
+return renderHTML(w, people)
+```
+
+The controller owns explicit paths and fallback behavior. The helper
+would replace separate parsers for JSON and Turbo. It cannot distinguish
+an HTML preference from a request that accepts neither representation.
+If an API needs 406 or several alternatives, evaluate a selector returning
+the chosen type and a match flag against that application first.

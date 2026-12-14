@@ -44,6 +44,15 @@ cover buffered and chunked reads. External blob services remain open.
 
 ## Message views and assets
 
+[Health](web/server_test.go), [autocomplete](examples/campfire/directory_test.go)
+and [message streams](examples/campfire/notices_test.go) compare explicit
+formats with HTML across multiple Accept lines. As in Action Dispatch's
+strict mode, a bare wildcard yields to an explicit format and equal weights
+follow request order. Grail declines a lone JSON request with zero weight
+and serves the default HTML where Rails selects JSON. An explicit .json
+path takes precedence. [Quoted parameter fuzzing](internal/accept/accept_test.go)
+checks that embedded commas neither select nor hide a format.
+
 [Campfire edit requests](examples/campfire/messages_test.go) compare the
 standalone page and the matching Turbo Frame after masking only CSRF
 tokens. An invalid file replacement returns 422 with escaped submitted
