@@ -177,6 +177,30 @@ functions saved only 1.27% of the Campfire chat archive. See the
 
 ## Pending
 
+### D16. Must a private revision retain unwritable generated values?
+
+I recommend retaining the original keys, managed version and writable
+attributes. Omit computed columns from the private revision when none of
+these roles needs them. Keep the public returned row and explicit Diff
+complete. Preserve deep copies of writable blobs and mutable keys.
+
+```go
+edit := message
+edit.Body = "Corrected"
+saved, err := Messages.Save(ctx, tx, edit)
+if err != nil {
+    return err
+}
+changes := Messages.Diff(&message, &saved)
+```
+
+Here the two explicit observations include SearchDocument. Save never
+assigns that generated column. A narrower revision saves 148,800 bytes
+per 50 messages in the [64-lexeme trial](docs/record.md#revision-allocation-experiment).
+The cost is losing a full private before-image for future dirty tracking.
+D7 and TestMessageRevision currently require one. Keeping the full copy
+preserves that option. No generator behavior has changed.
+
 ### D14. How should nullable PostgreSQL multiranges scan?
 
 With pgx v5.13.0 a nullable `int8multirange` on a generated model can

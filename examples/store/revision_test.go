@@ -1,0 +1,77 @@
+package main
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"grail/examples/store/inventory"
+	"grail/record"
+)
+
+// Two readers load the same version before either saves. The first real
+// write invalidates the second reader, even if its proposal is unchanged.
+func TestProductRevisionHistories(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), storeDB(t)
+	p := inventory.Products
+	type state struct {
+		id, version int64
+		name        string
+		count       int32
+	}
+	observed := func(row inventory.Product) state {
+		return state{row.ID, row.LockVersion, row.Name, row.InventoryCount}
+	}
+	for first := range 4 {
+		for second := range 4 {
+			draft := p.New()
+			draft.Name = "Tea"
+			row, err := p.Save(ctx, db, draft)
+			check(t, err)
+			other, err := p.Find(ctx, db, row.ID)
+			check(t, err)
+			want := state{id: row.ID, name: "Tea"}
+			for i, proposal := range []inventory.Product{row, other} {
+				mask := []int{first, second}[i]
+				if mask&1 != 0 {
+					proposal.Name = []string{"Mint", "Green"}[i]
+				}
+				if mask&2 != 0 {
+					proposal.InventoryCount = int32(i + 1)
+				}
+				// Public fields cannot redirect a save or bypass a stale version.
+				proposal.ID = -1
+				proposal.LockVersion = want.version
+				probe := &finderProbe{DB: db}
+				saved, err := p.Save(ctx, probe, proposal)
+				verb := "SELECT"
+				if mask != 0 {
+					verb = "UPDATE"
+				}
+				if probe.calls != 1 || !strings.HasPrefix(probe.query, verb) {
+					t.Fatalf("%d/%d reader %d: %d calls, %s", first, second, i, probe.calls, probe.query)
+				}
+				if want.version != 0 {
+					if !errors.Is(err, record.ErrStale) {
+						t.Fatalf("%d/%d accepted stale proposal: %v", first, second, err)
+					}
+					continue
+				}
+				check(t, err)
+				want.name, want.count = proposal.Name, proposal.InventoryCount
+				if mask != 0 {
+					want.version++
+				}
+				if observed(saved) != want {
+					t.Fatalf("%d/%d reader %d: got %+v, want %+v", first, second, i, saved, want)
+				}
+			}
+			got, err := p.Find(ctx, db, row.ID)
+			check(t, err)
+			if observed(got) != want {
+				t.Fatalf("%d/%d persisted %+v, want %+v", first, second, got, want)
+			}
+		}
+	}
+}

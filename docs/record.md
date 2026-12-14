@@ -10,8 +10,8 @@ Require a counterexample or a measured improvement before adding a second way.
 The first pass accounts for all 113 delegated methods in Active Record's
 `activerecord/lib/active_record/querying.rb` at `72fd525d9c01`, plus
 the public methods defined below the delegation list. These are proposed
-homes for behavior. Only the finder contract below has been reviewed in
-detail. A row here makes no claim that the whole family ships.
+homes for behavior. The detailed contracts cover finders and tracked saves.
+A row here makes no claim that the whole family ships.
 
 * **Primitive** means a shared operation with its own observable contract.
 * **Generated** requires schema knowledge to express a useful Go type.
@@ -138,6 +138,88 @@ cardinality and returns a row or nil (`lib/ecto/repo/queryable.ex` line
 * Next check duplicate join rows that offset missing keys, page tails
   with tied expressions and locks, and malformed queries on known-empty
   relations. Preserve negative compilation checks for wrong model keys.
+
+## Tracked saves
+
+A full read answers two separate questions. What did the database return?
+Which fields should the next save write? The caller owns the first answer.
+The generated [Save method](../recordgen/save.go) uses a private revision
+to compute the second.
+
+```go
+draft := Products.New()
+draft.Name = "Tea"
+tea, err := Products.Save(ctx, db, draft)
+if err != nil {
+    return err
+}
+edit := tea
+edit.InventoryCount = 5
+stocked, err := Products.Save(ctx, db, edit)
+```
+
+Follow the returned value for subsequent edits. A Go assignment copies
+slice headers and pointers. Two public values can still share mutable
+storage. The [revision](../recordgen/revision.go) must remain independent
+even when a caller mutates a slice element in place.
+
+| State or action | Required behavior |
+|---|---|
+| New | Seed known literal defaults. Retain draft identity even when the caller supplies a key. |
+| Save a draft | Insert required values including zero. Leave unchanged server defaults to the engine. Use explicit Create assignments when presence matters, such as overriding a server default with NULL. |
+| Save a struct literal or partial scan | Reject before SQL under the current D11 policy. No guess based on the primary key. |
+| Full read or returned write | Capture the observed attributes before preloads. Exclude associations. An ordinary copy shares the private revision. |
+| Edit a loaded row | Update only changed writable fields. Match the original key and managed version. Return a fresh observation including database-generated values. |
+| No writable change | One SELECT checks the original key and any version. Preserve timestamps and version. A deleted or superseded versioned row gives ErrStale. |
+| Two writers | With a version, the first change invalidates both changed and unchanged stale proposals. Without a version, disjoint changes compose and overlapping fields take the last write. |
+| Rollback | Discard observations made inside the aborted transaction. Retry from a still-valid proposal or reload. Version numbers may be reused. |
+| Observe a change | Diff compares explicit values. A refresh can include a concurrent writer's work. D10 remains open for attributing changes to the last write. |
+
+[Stockroom](../examples/store/inventory/product.go) locks a product, checks
+the submitted version, applies permitted fields and enqueues restock work
+on a transition from zero to positive stock. Keep that comparison in the
+operation. It uses the returned count, which a trigger can change. Its
+early return for identical input saves a second SELECT under the lock.
+Deleting that branch would cost a statement.
+
+### Where the references differ
+
+Rails at the revision above separates pending and saved changes in
+`activerecord/lib/active_record/attribute_methods/dirty.rb` (93–192).
+`persistence.rb` (995–1020) skips an empty UPDATE and retains callback
+state. Ecto `lib/ecto/repo/schema.ex` (592–658) requires explicit changes
+for updates and can skip an unchanged write. Its `optimistic_lock`
+in `lib/ecto/changeset.ex` adds a filter and prepares an increment.
+Grail derives the writable fields from typed values, keeps the version
+predicate in [the store](../record/write.go) and checks freshness even
+when no UPDATE is needed. This makes stale no-op saves observable.
+
+[Stockroom histories](../examples/store/revision_test.go) exercise all 16
+ordered pairs of no edit, name, count and both. Two reads precede both
+saves. The test changes the public ID and supplies the latest public
+version, checks the SQL verb and statement count, then reads durable state.
+The schedule is serial. It makes no claim about overlapping SQL execution.
+[SQLite](../examples/sqlite/products_test.go) covers rollback and retry.
+
+### Revision allocation experiment
+
+Campfire's [timeline benchmark](../examples/campfire/chat/handles_experiment_test.go)
+isolates snapshotting 50 already decoded messages. A temporary Go overlay
+replaced the SearchDocument clone in snapshotMessage with
+`original.SearchDocument = nil`. Go 1.27.3, GOMAXPROCS=3, two runs of
+100 ms each. Allocation counts agreed across both runs.
+
+| Lexemes per message | Current bytes / allocations | Omit generated vector |
+|---:|---:|---:|
+| 0 (nil vector) | 11,200 / 50 | 11,200 / 50 |
+| 8 | 30,400 / 200 | 11,200 / 50 |
+| 64 | 160,000 / 200 | 11,200 / 50 |
+
+The experiment changed five generated lines to one, with no application
+or framework edits, new public concepts or SQL. Compile time and archive
+size were unmeasured. It excludes database decoding and rendering.
+The variant violates TestMessageRevision's full snapshot expectation.
+See D16 before changing the generator.
 
 ## Cost of shrinking the surface
 
