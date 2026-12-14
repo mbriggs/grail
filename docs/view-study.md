@@ -124,3 +124,52 @@ The trial omits contextual analysis, nested helpers, error locations,
 layout capture and cold buffers. Repeat with those costs before picking
 an engine. Prefer resolving helper signatures at load time where that
 avoids reflective calls without burdening application authors.
+
+## Does Stockroom justify a second executor?
+
+A test overlay bound the field names, branches and loops of Stockroom's
+[shared fields partial](../web/form.go) once. Go's html/template still
+rendered the surrounding form, URLs and layout. The experiment trusted
+the one known partial as HTML. Its first comparison caught different
+escaping of plus and NUL. After correcting the encoder, 32 full outputs
+matched byte for byte across new/edit, valid/invalid, alert/no alert and
+four input strings. Parallel rendering passed the race check. This is
+insufficient evidence for accepting arbitrary template edits as trusted
+HTML.
+
+Five interleaved single-worker passes, warmed buffers, render only:
+
+| Stockroom page | Standard µs (range) | Bound fields µs (range) | Allocations | Bytes allocated |
+|---|---:|---:|---:|---:|
+| Edit | 12.26 (11.93–12.46) | 8.35 (8.22–8.53) | 236 → 156 | 5,968 → 5,408 |
+| Invalid edit | 14.46 (13.99–14.49) | 8.94 (8.78–9.05) | 269 → 157 | 6,712 → 6,720 |
+
+The five-reviewer panel recommended starting with one checked loader
+and html/template. A second executor would need to prove the safety of
+every eligible fragment and its insertion context. An edit that adds a
+URL or a nested partial could silently lose the optimization. The best
+case for acting sooner is the cumulative allocation cost of repeated
+reflection on a busy timeline.
+
+## What actually repeats in Campfire?
+
+After the review, a test overlay rendered the [timeline](../examples/campfire/web/templates/messages.html)
+with 40 loaded messages, two authors, 20 edit links, escaped names and
+rich text. Each operation checked the full output. The article contains
+URLs, nested templates and rich HTML, so the proposed restricted executor
+would skip it. A warm allocation profile attributed 44% of bytes directly
+to reflect.(*structType).FieldByNameFunc. Naming the embedded field
+explicitly (`.Message.Creator.Name` instead of `.Creator.Name`, and
+similarly for the other message fields) avoided repeated searches while
+preserving Go's contextual escaping.
+
+| Timeline | Promoted fields µs (range) | Explicit paths µs (range) | Allocations | Bytes allocated |
+|---|---:|---:|---:|---:|
+| Warm fragments | 462 (442–470) | 359 (350–376) | 7,802 → 5,202 | 263,792 → 146,354 |
+| Clear fragments each render | 550 (521–589) | 452 (433–454) | 9,162 → 6,562 | 502,811 → 385,596 |
+
+Five interleaved passes on one worker. The second row includes cache
+clearing. Neither row includes a database or network. Attachments and
+boosts were absent. Test explicit paths with those cases before changing
+the application. Profile allocation pressure and latency under actual
+traffic before revisiting another executor.
