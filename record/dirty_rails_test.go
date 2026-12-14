@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -287,6 +288,63 @@ puts JSON.generate(out)
 				}
 				i++
 			}
+		}
+	}
+}
+
+// Include identical packed bytes with different lengths, empty bits and SQL NULL.
+func TestRailsBitChanges(t *testing.T) {
+	db, want := railsComparison(t, `
+ActiveRecord::Base.connection.create_table(:switches) do |t|
+  t.bit :flags, limit: 8, default: "00000011"
+  t.bit_varying :extra, limit: 5, default: "0011"
+end
+class Switch < ActiveRecord::Base; end
+s = Switch.new
+raise unless [s.flags, s.extra] == ["00000011", "0011"]
+values = [nil] + (1..63).map { |n| n.to_s(2)[1..] }
+puts JSON.generate(values.flat_map do |before|
+  s.extra = before
+  s.clear_changes_information
+  values.map do |after|
+    s.extra = after
+    s.extra_changed?
+  end
+end)
+`)
+	var rails []bool
+	if err := json.Unmarshal(want, &rails); err != nil || len(rails) != 64*64 {
+		t.Fatal(len(rails), err)
+	}
+	type switches struct{}
+	field := arel.Column[switches, pgtype.Bits]("extra")
+	var values [64]*pgtype.Bits
+	for i := 1; i < len(values); i++ {
+		bits := strconv.FormatInt(int64(i), 2)[1:]
+		var v pgtype.Bits
+		if err := v.Scan(bits); err != nil {
+			t.Fatal(err)
+		}
+		values[i] = &v
+	}
+	for i, before := range values {
+		for j, after := range values {
+			var d record.Diff[switches]
+			record.CompareNullable(&d, field, before, after)
+			if d.Any() != (i != j) || rails[i*64+j] != d.Any() {
+				t.Fatalf("%d to %d: Grail %t Rails %t", i, j, d.Any(), rails[i*64+j])
+			}
+		}
+	}
+	for _, v := range []pgtype.Bits{{Valid: true}, {Valid: true, Bytes: []byte{255}, Len: 3}} {
+		var got pgtype.Bits
+		if err := db.QueryRow(t.Context(), "SELECT $1::varbit", v).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		var d record.Diff[switches]
+		record.Compare(&d, field, v, got)
+		if d.Any() {
+			t.Errorf("round trip changed %#v to %#v", v, got)
 		}
 	}
 }

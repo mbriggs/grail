@@ -270,3 +270,30 @@ func TestNetworkDefaults(t *testing.T) {
 		}
 	}
 }
+
+func TestBitDefaults(t *testing.T) {
+	for _, tc := range []struct {
+		decl, sql string
+		ok        bool
+	}{
+		{"bit(8)", `'00000011'::"bit"`, true},
+		{"bit(4)", `'0011'::bit(4)`, true},
+		{"bit varying", `''::"bit"`, true},
+		{"bit varying(8)", `'0011'::bit varying`, true},
+		{"bit(4)", `'1'::"bit"`, false},
+		{"bit(4)", `'0011'::text`, false},
+		{"bit(4)", `'000x'::"bit"`, false},
+		{"bit varying(4)", `'10101'::bit varying`, false},
+		{"bit(8)", `(127)::bit(8)`, false},
+		{"bit(8)", `'1010'::"bit" || '1010'::"bit"`, false},
+		{"bit(8)", `NULL::"bit"`, false},
+	} {
+		c := schema.Column{SQLType: tc.decl, TypeSchema: "pg_catalog", Type: "bit", Default: tc.sql}
+		if strings.HasPrefix(tc.decl, "bit varying") {
+			c.Type = "varbit"
+		}
+		if got, ok := literalDefault(c, scalar(c)); ok != tc.ok {
+			t.Errorf("%s default %s: %q %t", tc.decl, tc.sql, got, ok)
+		}
+	}
+}

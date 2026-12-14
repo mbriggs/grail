@@ -104,7 +104,7 @@ func scalarDefault(c schema.Column, typ, decl, sql string) (string, bool) {
 	if c.TypeSchema == "pg_catalog" {
 		// pg_get_expr can include the result type even for a literal.
 		switch c.Type {
-		case "bytea", "uuid", "json", "jsonb", "inet", "cidr", "macaddr", "macaddr8":
+		case "bit", "varbit", "bytea", "uuid", "json", "jsonb", "inet", "cidr", "macaddr", "macaddr8":
 			return typedDefault(c, decl, sql)
 		case "numeric":
 			return numericLiteral(decl, sql)
@@ -171,6 +171,14 @@ func hexBytes(digits string) (string, bool) {
 // identifiers alike. Only remove the resolved type's exact cast.
 func typedDefault(c schema.Column, decl, sql string) (string, bool) {
 	literal, cast := strings.CutSuffix(sql, "::"+decl)
+	// pg_get_expr retains the source literal's type, often without
+	// the target width. B and X literals both use the fixed bit type.
+	if !cast && (c.Type == "bit" || c.Type == "varbit") {
+		literal, cast = strings.CutSuffix(sql, `::"bit"`)
+		if !cast {
+			literal, cast = strings.CutSuffix(sql, "::bit varying")
+		}
+	}
 	value, ok := quotedLiteral(literal)
 	if !cast || !ok {
 		return "", false
@@ -202,6 +210,8 @@ func postgresLiteral(c schema.Column, decl, value string) (string, bool) {
 		return strconv.FormatBool(value == "t"), value == "t" || value == "f"
 	case "float4", "float8":
 		return floatDefault(scalar(c), value, true)
+	case "bit", "varbit":
+		return bitDefault(decl, value)
 	case "date", "timestamp", "timestamptz":
 		return calendarLiteral(c, decl, value)
 	case "numeric":
@@ -360,4 +370,29 @@ func networkDefault(typ, value string) (string, bool) {
 		return fmt.Sprintf("netip.PrefixFrom(netip.AddrFrom4(%#v),%d)", prefix.Addr().As4(), prefix.Bits()), true
 	}
 	return fmt.Sprintf("netip.PrefixFrom(netip.AddrFrom16(%#v),%d)", prefix.Addr().As16(), prefix.Bits()), true
+}
+
+// pgx's text scanner treats every character other than 1 as zero.
+// Require a canonical literal and leave any width conversion to PostgreSQL.
+var bitDeclaration = regexp.MustCompile(`^bit( varying)?\(([0-9]+)\)$`)
+
+func bitDefault(decl, value string) (string, bool) {
+	if decl != "bit varying" {
+		parts := bitDeclaration.FindStringSubmatch(decl)
+		if parts == nil {
+			return "", false
+		}
+		width, err := strconv.Atoi(parts[2])
+		if err != nil || width < 1 || len(value) > width || parts[1] == "" && len(value) != width {
+			return "", false
+		}
+	}
+	if strings.Trim(value, "01") != "" {
+		return "", false
+	}
+	var bits pgtype.Bits
+	if err := bits.Scan(value); err != nil {
+		return "", false
+	}
+	return fmt.Sprintf("%#v", bits), true
 }

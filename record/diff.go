@@ -188,6 +188,8 @@ func sameValue[V any](field any, a, b V) bool {
 
 func sameNative(a, b any) bool {
 	switch a.(type) {
+	case pgtype.Bits, []pgtype.Bits:
+		return sameColumn(a, b, sameBits)
 	case pgtype.Numeric, []pgtype.Numeric:
 		return sameColumn(a, b, sameDecimal)
 	case pgtype.Range[pgtype.Numeric], []pgtype.Range[pgtype.Numeric],
@@ -239,6 +241,21 @@ func sameNative(a, b any) bool {
 	default:
 		return reflect.DeepEqual(a, b)
 	}
+}
+
+// PostgreSQL clears the unused low bits of the last byte. Ignore
+// padding only for a well-formed value, so edits to malformed buffers
+// still reach the database for validation.
+func sameBits(a, b pgtype.Bits) bool {
+	if a.Valid != b.Valid || a.Len != b.Len || len(a.Bytes) != len(b.Bytes) {
+		return false
+	}
+	used := a.Len % 8
+	if used <= 0 || int(a.Len/8)+1 != len(a.Bytes) {
+		return slices.Equal(a.Bytes, b.Bytes)
+	}
+	last := len(a.Bytes) - 1
+	return slices.Equal(a.Bytes[:last], b.Bytes[:last]) && a.Bytes[last]>>(8-used) == b.Bytes[last]>>(8-used)
 }
 
 func sameVector(x, y pgtype.Vec2) bool {

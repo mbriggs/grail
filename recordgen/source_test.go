@@ -113,6 +113,11 @@ second', enabled boolean NOT NULL DEFAULT true,
   reference uuid DEFAULT 'A0EEBC999C0B4EF8BB6D6BB9BD380A11',
   owner uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000',
   related uuid[] DEFAULT '{A0EEBC999C0B4EF8BB6D6BB9BD380A11}', others uuid[] DEFAULT '{}');
+ CREATE DOMAIN mask AS bit(3) DEFAULT B'101';
+ CREATE TABLE switches(id bigserial PRIMARY KEY, flags bit(8) NOT NULL DEFAULT '00000011',
+  extra bit varying(4) DEFAULT '0011', empty_bits varbit NOT NULL DEFAULT B'', missing bit,
+  status mask NOT NULL, codes bit(2)[] NOT NULL DEFAULT '{11,00}',
+  variants varbit(9)[] NOT NULL DEFAULT ARRAY[B'101', B'0010'], octet bit(8) DEFAULT X'0A');
  CREATE TABLE workstations(id bigserial PRIMARY KEY, host inet DEFAULT '192.168.1.1', network cidr DEFAULT '192.168.1.0/24',
   hardware macaddr DEFAULT 'ff:ff:ff:ff:ff:ff', peer macaddr8 NOT NULL DEFAULT '00:01:02:03:04:05',
   cards macaddr[] NOT NULL DEFAULT '{"01:23:45:67:89:0a"}', peers macaddr8[] NOT NULL DEFAULT '{"00:11:22:33:44:55:66:77"}',
@@ -151,7 +156,7 @@ second', enabled boolean NOT NULL DEFAULT true,
  AND current_setting('TimeZone')='Asia/Kathmandu'`).Scan(&restored); err != nil || !restored {
 		t.Fatal("inspection changed session settings", err)
 	}
-	if len(tables) != 15 || tables[3].Name != "products" || tables[3].Columns[0].Sequence == "" {
+	if len(tables) != 16 || tables[3].Name != "products" || tables[3].Columns[0].Sequence == "" {
 		t.Fatalf("serial sequence missing: %+v", tables)
 	}
 	if _, err := recordgen.SQLite.Source("models", tables); err == nil {
@@ -284,6 +289,7 @@ func TestScan(t *testing.T) {
  testCitext(t,conn)
  testHstore(t,conn)
  testNetworks(t,conn)
+ testBits(t,conn)
  testLtree(t,conn)
  testProductDiff(t,conn)
  opts:=record.BatchOptions[Rank]{Size:1}

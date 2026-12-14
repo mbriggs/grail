@@ -713,3 +713,54 @@ func testExtensionDrift(t *testing.T, conn *pgx.Conn) {
 		}
 	}
 }
+
+// Rails bit_string_test.rb uses an eight-bit default and a varying
+// four-bit value. PostgreSQL distinguishes zero bits from NULL.
+func testBits(t *testing.T, conn *pgx.Conn) {
+	ctx := t.Context()
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	p := Switches
+	draft := p.New()
+	row, err := p.Create(ctx, tx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft.ID = row.ID
+	if changed := p.Diff(&draft, &row); changed.Any() {
+		t.Fatal("bit defaults", changed.Names())
+	}
+	if row.Flags.Len != 8 || row.Flags.Bytes[0] != 3 || row.Extra.Len != 4 || row.Extra.Bytes[0] != 0x30 || !row.EmptyBits.Valid || row.EmptyBits.Len != 0 || row.Missing != nil || row.Status.Len != 3 || row.Status.Bytes[0] != 0xa0 || row.Octet.Bytes[0] != 10 {
+		t.Fatal(row)
+	}
+	row.Flags.Bytes[0] = 10
+	row.Extra.Bytes[0] = 0x50
+	row.Codes[0].Bytes[0] = 0x80
+	row.Variants[0].Bytes[0] = 0x20
+	if names := p.Diff(row.revision, &row).Names(); !slices.Equal(names, []string{"flags", "extra", "codes", "variants"}) {
+		t.Fatal(names)
+	}
+	if _, err = p.Save(ctx, tx, row); err != nil {
+		t.Fatal(err)
+	}
+	got, err := p.Where(p.Flags.Eq(*row.Octet)).Sole(ctx, tx)
+	if err != nil || p.Diff(&row, &got).Any() {
+		t.Fatal(got, err)
+	}
+	if _, err = p.Save(ctx, tx, p.New()); err != nil {
+		t.Fatal(err)
+	}
+	opts := record.BatchOptions[Switch]{Size: 1, Order: []record.Order[Switch]{p.Flags.Asc(), p.ID.Asc()}}
+	var seen []byte
+	err = p.FindEach(ctx, tx, opts, func(r *Switch) error {
+		seen = append(seen, r.Flags.Bytes[0])
+		r.Flags.Bytes[0] = 255
+		return nil
+	})
+	if err != nil || !slices.Equal(seen, []byte{3, 10}) {
+		t.Fatal("bit cursor", seen, err)
+	}
+}
