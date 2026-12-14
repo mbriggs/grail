@@ -104,6 +104,8 @@ var (
 	zoneSuffix     = regexp.MustCompile(`^[A-Za-z_]+/[A-Za-z_]`)
 	intervalPhrase = regexp.MustCompile(`^(?:([1-9][0-9]*) )?(second|minute|hour|day|week|month|year)s?$`)
 	wallClock      = regexp.MustCompile(`^([0-9]{1,2})(?::([0-9]{2}))?(?: ?(am|pm))?$`)
+	weekdayRange   = regexp.MustCompile(`^([a-z]+)(?: *- *| to | through )([a-z]+)$`)
+	weekdaySep     = regexp.MustCompile(` *, *(?:(?:and|or) )?| (?:and|or) `)
 )
 
 func naturalCron(spec string) (string, error) {
@@ -125,16 +127,47 @@ func naturalCron(spec string) (string, error) {
 		fields[4] = "1-5"
 		return applyCronTimes(fields, at, invalid)
 	}
-	var days []string
-	for _, name := range strings.Split(strings.TrimPrefix(period, "week on "), " and ") {
-		day := slices.Index([]string{"sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"}, name)
-		if day < 0 {
-			return "", invalid
-		}
-		days = append(days, strconv.Itoa(day))
+	fields[4] = cronWeekdays(strings.TrimPrefix(period, "week on "))
+	if fields[4] == "" {
+		return "", invalid
 	}
-	fields[4] = strings.Join(days, ",")
 	return applyCronTimes(fields, at, invalid)
+}
+
+func weekdayNumber(name string) int {
+	for i, day := range []string{"sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"} {
+		if name == day || name == day[:3] {
+			return i
+		}
+	}
+	return -1
+}
+
+// Accept one inclusive range or a list of individual days. Expand ranges
+// because cron fields cannot wrap from Saturday back to Sunday.
+func cronWeekdays(period string) string {
+	var days []string
+	if bounds := weekdayRange.FindStringSubmatch(period); bounds != nil {
+		first, last := weekdayNumber(bounds[1]), weekdayNumber(bounds[2])
+		if first < 0 || last < 0 {
+			return ""
+		}
+		for day := first; ; day = (day + 1) % 7 {
+			days = append(days, strconv.Itoa(day))
+			if day == last {
+				break
+			}
+		}
+	} else {
+		for _, name := range weekdaySep.Split(period, -1) {
+			day := weekdayNumber(name)
+			if day < 0 {
+				return ""
+			}
+			days = append(days, strconv.Itoa(day))
+		}
+	}
+	return strings.Join(days, ",")
 }
 
 func intervalCron(match []string, at string, invalid error) (string, error) {

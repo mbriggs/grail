@@ -20,7 +20,7 @@ func TestRecurringFugit(t *testing.T) {
 		Runs map[string]time.Time
 	}
 	check(t, json.Unmarshal(data, &cases))
-	if len(cases) < 24 {
+	if len(cases) < 30 {
 		t.Fatal("missing schedule fixtures")
 	}
 	for _, tc := range cases {
@@ -45,7 +45,8 @@ func TestRecurringFugit(t *testing.T) {
 
 func TestRecurringInvalidPhrases(t *testing.T) {
 	t.Parallel()
-	for _, spec := range []string{"once a year", "tomorrow", "every 0 minutes", "every day at 25", "every day at 12:60", "every day at 14pm", "every day at 0am", "every day at", "every day at 12:25 and", "at 5am", "every day at noon Local", "every hour at minute 60", "CRON_TZ=UTC every day Europe/Madrid", "TZ=Local every day", "every day at 9am Bad/Zone", "every day at 00:40 and 15:20"} {
+	for _, spec := range []string{"once a year", "tomorrow", "every 0 minutes", "every day at 25", "every day at 12:60", "every day at 14pm", "every day at 0am", "every day at", "every day at 12:25 and", "at 5am", "every day at noon Local", "every hour at minute 60", "CRON_TZ=UTC every day Europe/Madrid", "TZ=Local every day", "every day at 9am Bad/Zone", "every day at 00:40 and 15:20",
+		"every Mon-Fri and Sun", "every Thu to", "every Mon or", "every Fri,,Sat", "every Mon-Tues", "every Tue thru Thu", "every Monday or Tue-Wed"} {
 		_, err := Recurring("x", spec, Queue[int]("a"), 0, Options{})
 		if err == nil {
 			t.Errorf("accepted %q", spec)
@@ -152,6 +153,11 @@ func TestRecurringClockTransitions(t *testing.T) {
 		{"0 2 * * * Australia/Lord_Howe", "2026-04-04T14:00:00Z", "2026-04-04T15:30:00Z"},
 		{"0 1 * * * America/Havana", "2020-11-01T04:30:00Z", "2020-11-01T06:00:00Z"},
 		{"30 1 * * * America/Toronto", "2026-11-01T06:15:00Z", "2026-11-01T06:30:00Z"},
+		// Opposite sides of UTC New Year. A July run must use the offset
+		// after the next DST transition in each hemisphere.
+		{"0 9 1 7 * America/Toronto", "2040-12-31T18:30:00-05:00", "2041-07-01T13:00:00Z"},
+		{"0 9 1 7 * America/Toronto", "2040-12-31T19:30:00-05:00", "2041-07-01T13:00:00Z"},
+		{"0 9 1 7 * Australia/Sydney", "2041-01-01T10:30:00+11:00", "2041-06-30T23:00:00Z"},
 		{"0 0 29 2 * America/New_York", "2096-03-01T00:00:00Z", "2104-02-29T05:00:00Z"},
 		{"0 0 29 2 *", "2096-03-01T00:00:00Z", "2104-02-29T00:00:00Z"},
 	} {
@@ -170,7 +176,7 @@ func TestRecurringRepeatedHour(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db := testdb.Postgres(t, Migrations())
-	task, err := Recurring("repeat", "every day at 1:30am America/Toronto", Queue[int]("q"), 1, Options{})
+	task, err := Recurring("repeat", "every Sat-Sun at 1:30am America/Toronto", Queue[int]("q"), 1, Options{})
 	check(t, err)
 	s := Scheduler{Static: []Task{task}}
 	check(t, s.Sync(ctx, db))
@@ -185,13 +191,19 @@ func TestRecurringRepeatedHour(t *testing.T) {
 	}
 	var runs []time.Time
 	check(t, db.QueryRow(ctx, "SELECT array_agg(run_at ORDER BY run_at) FROM grail_jobs.recurring_executions").Scan(&runs))
-	if len(runs) != 2 || runs[1].Sub(runs[0]) != time.Hour {
+	first := time.Date(2024, 11, 3, 5, 30, 0, 0, time.UTC)
+	if len(runs) != 2 || !runs[0].Equal(first) || !runs[1].Equal(first.Add(time.Hour)) {
 		t.Fatal(runs)
+	}
+	var next time.Time
+	check(t, db.QueryRow(ctx, "SELECT next_at FROM grail_jobs.recurring_tasks WHERE task_key='repeat'").Scan(&next))
+	if !next.Equal(time.Date(2024, 11, 9, 6, 30, 0, 0, time.UTC)) {
+		t.Fatalf("next weekend: %v", next)
 	}
 }
 
 func FuzzRecurring(f *testing.F) {
-	for _, s := range []string{"", "CRON_TZ=", "TZ=UTC", "every week on Tuesday", "every day at 5:00 and 6:00", "every 3 minutes", "* * * * *", "0 3 * * * Australia/Lord_Howe", "@every 1s"} {
+	for _, s := range []string{"", "CRON_TZ=", "TZ=UTC", "every week on Tuesday", "every Fri through Mon", "every Mon, Wed, or Sat", "every day at 5:00 and 6:00", "every 3 minutes", "* * * * *", "0 3 * * * Australia/Lord_Howe", "@every 1s"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
@@ -215,6 +227,39 @@ func TestOversizedCalendarStep(t *testing.T) {
 	for _, spec := range []string{"every 90 minutes", "every 61 seconds", "every 25 hours", "every 32 days", "every 13 months"} {
 		if got, err := normalizeSchedule(spec); err == nil {
 			t.Errorf("%s silently changed into %q", spec, got)
+		}
+	}
+}
+
+// Check every inclusive weekday range from each starting weekday. The
+// reference scans calendar dates, independent of cron's field encoding.
+func TestRecurringWeekdayRanges(t *testing.T) {
+	t.Parallel()
+	sunday := time.Date(2026, 1, 4, 9, 0, 0, 0, time.UTC)
+	for first := time.Sunday; first <= time.Saturday; first++ {
+		for last := time.Sunday; last <= time.Saturday; last++ {
+			spec := "every " + first.String() + "-" + last.String()[:3] + " at 9am"
+			task, err := Recurring("reports", spec, Queue[int]("reports"), 1, Options{})
+			check(t, err)
+			for i := range 7 {
+				after := sunday.AddDate(0, 0, i)
+				for step := 1; step <= 7; step++ {
+					want := after.AddDate(0, 0, step)
+					day := want.Weekday()
+					inside := first <= day && day <= last
+					if first > last {
+						inside = day >= first || day <= last
+					}
+					if !inside {
+						continue
+					}
+					got, err := task.Next(after)
+					if err != nil || !got.Equal(want) {
+						t.Fatalf("%s after %s got %v (%v), want %s", spec, after, got, err, want)
+					}
+					break
+				}
+			}
 		}
 	}
 }

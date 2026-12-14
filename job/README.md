@@ -429,8 +429,12 @@ Use five cron fields with optional leading seconds, named schedules such as `@ho
 | `at 5am every day` | `0 5 * * *` |
 | `every day at 00:40 and 15:40` | `40 0,15 * * *` |
 | `every Thursday at 1 AM` | `0 1 * * 4` |
+| `every Mon, Wed, and Fri at 9am` | `0 9 * * 1,3,5` |
+| `every Friday through Monday at noon` | `0 12 * * 5,6,0,1` |
 | `every weekday at noon` | `0 12 * * 1-5` |
 | `every month` | `0 0 1 * *` |
+
+Use full weekday names or three-letter abbreviations. Specify one inclusive range with `-`, `to` or `through`, or list individual days with commas, `and` or `or`. Ranges can cross Sunday. Grail rejects mixtures such as `every Mon-Fri and Sun` because Fugit can silently omit the extra day. Spell out the list or use cron.
 
 Each task must fit one cron expression. Use separate tasks for 00:40 and 15:20 so the scheduler never adds 00:20 or 15:40. Calendar steps reset at field boundaries. Use `@every 7m` for elapsed intervals across hours. The phrase parser covers a subset of Fugit. Unsupported phrases return errors. Grail snapshots typed JSON arguments at construction. Use stable application IDs to read fresh data at execution.
 
