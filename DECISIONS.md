@@ -421,11 +421,17 @@ the first delivery and attachment trials establish the package boundaries.
 
 ### D21. Should the SQLite example remain a separate module?
 
-Try one module first. Preserve a real outside consumer through the scaffold
-tests. A second module earns its place if it tests a distinct supported
-dependency combination or isolates drivers. Check both with a generated app
-using `products, err := inventory.Products.All(ctx, db)` and inspect its
-dependencies. A merge alone cannot remove pgx imports from shared packages.
+The [module trial](COVERAGE.md#sqlite-module-trial) found no driver isolation.
+I recommend one module and keeping standalone scaffold tests. The application
+still calls `products, err := inventory.Products.All(ctx, db)`. In the example
+use `go run ../../cmd/grail db:generate --sqlite "$db"` like Stockroom.
+Generated apps retain `bin/grail`. One module removes separate vet, race,
+coverage, lint and Windows build invocations. Keep the SQLite required tests.
+
+The nested module does exercise a newer SQLite driver. Preserve that comparison
+in a generated app if supporting both versions matters. Decide the minimum Go
+version separately. The current root driver works with both apps and adopting
+the example's driver would raise the minimum from 1.25 to 1.26.
 
 ### D22. How should new installs acquire the job schema?
 

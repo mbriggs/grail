@@ -51,6 +51,22 @@ template directory left a migration and two Go files in each app.
 from that failure, exclusive creation and failed route replacement. Cleanup
 assumes a single generator and a running process. It cannot recover a crash.
 
+## SQLite module trial
+
+With database URLs unset, the nested example passed on Go 1.27.3 with
+modernc.org/sqlite v1.64.0 (requires Go 1.26). A Go overlay hid its go.mod
+and go.sum and changed the generation check to `go run ../../cmd/grail`.
+Passing the overlay in GOFLAGS let the subprocess see the same module.
+The example passed on Go 1.25.0 with the root's v1.59.0. A fresh
+`grail new --sqlite` Product scaffold also passed CRUD with that pair
+and, using a temporary modfile, with Go 1.27.3 and v1.64.0.
+
+On Go 1.27.3 darwin/arm64, `go list -deps` counted 306 packages in the
+nested app and 305 with the root module. Only golang.org/x/sys/cpu
+disappeared. Both and the standalone scaffold included 12 pgx packages.
+[record/sqlite](record/sqlite/relation.go) imports record, which imports
+pgx and pgxpool. This counts compiler dependencies, not linked bytes.
+
 ## Verification boundaries
 
 All 29 fuzz targets passed a five-second smoke run per target. The new

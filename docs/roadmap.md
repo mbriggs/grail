@@ -122,11 +122,10 @@ unless a reproduced crash, silent write or data loss warrants interruption.
   exercised two resources, invalid and valid submissions and a validation
   edit. [Scaffold tests](../cmd/grail/scaffold_test.go) reproduce the partial
   write and check that repairing the directory permits a retry.
-- [ ] **SQLite module boundary.** Test a single module against a standalone
-  consumer. Compare minimum Go version, driver compatibility, transitive
-  dependencies, generated app builds and duplicated CI steps before deciding.
-  Trace pgx via [record/sqlite](../record/sqlite/relation.go) with
-  `go list -deps` before and after. Verify the app runs without a PostgreSQL server.
+- [x] **SQLite module boundary.** The [single-module and consumer trials](../COVERAGE.md#sqlite-module-trial)
+  passed without PostgreSQL. Both module layouts compile pgx.
+  [D21](../DECISIONS.md#d21-should-the-sqlite-example-remain-a-separate-module)
+  remains open before changing module layout or the supported versions.
 
 ## Next · Settle persistence and input contracts
 
