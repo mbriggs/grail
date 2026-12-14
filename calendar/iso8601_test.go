@@ -3,6 +3,7 @@ package calendar
 import (
 	"encoding/json"
 	"math"
+	"slices"
 	"testing"
 	"time"
 )
@@ -131,7 +132,7 @@ func TestFractionalCalendar(t *testing.T) {
 }
 
 func FuzzISO8601(f *testing.F) {
-	for _, s := range []string{"P0.5Y", "-PT9223372036.854775808S", "P1M2DT3H4M5.006S", "P-1W", "PT0S", "P2DT"} {
+	for _, s := range []string{"P0.5Y", "-PT9223372036.854775808S", "P1M2DT3H4M5.006S", "P-1W", "PT0S", "P2DT", "P1D1.5Y", "PT1S1.5H"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
@@ -148,9 +149,19 @@ func FuzzISO8601(f *testing.F) {
 			t.Fatal(err)
 		}
 		v, err := q.ISO8601()
-		// A noncanonical input order can move a fraction before another unit.
-		if err == errFraction {
-			return
+		// A fraction that was last on input can move before another
+		// component when formatting in standard order.
+		rank := []string{"years", "months", "weeks", "days", "hours", "minutes", "nanoseconds"}
+		last := -1
+		for _, p := range d.parts {
+			i := slices.Index(rank, p.unit)
+			if p.amount%scale != 0 && i < last {
+				if err != errFraction {
+					t.Fatalf("%s reordered a fraction: %s, %v", s, v, err)
+				}
+				return
+			}
+			last = max(last, i)
 		}
 		if err != nil {
 			t.Fatal(s, err)
@@ -161,6 +172,41 @@ func FuzzISO8601(f *testing.F) {
 		}
 		if got, err := r.ISO8601(); err != nil || got != v {
 			t.Fatal(v, got, err)
+		}
+	})
+}
+
+// time.Duration.Round uses ties away from zero and saturates at the
+// integer limits. Adjust exact halfway cases to Grail's even-digit rule.
+func FuzzISO8601Precision(f *testing.F) {
+	for _, n := range []int64{0, 1, -1, 1250000000, -1350000000, math.MaxInt64, math.MinInt64} {
+		f.Add(n)
+	}
+	f.Fuzz(func(t *testing.T, n int64) {
+		elapsed := time.Duration(n)
+		for places, quantum := 0, time.Second; places <= 9; places, quantum = places+1, quantum/10 {
+			text, err := Elapsed(elapsed).ISO8601Precision(places)
+			want := elapsed.Round(quantum)
+			if quantum > 1 && (elapsed%quantum).Abs() == quantum/2 && (elapsed/quantum)%2 == 0 {
+				want = elapsed.Truncate(quantum)
+			}
+			if want%quantum != 0 {
+				if err == nil {
+					t.Fatalf("%d at %d places rounded past limit: %s", n, places, text)
+				}
+				continue
+			}
+			if err != nil {
+				t.Fatal(n, places, err)
+			}
+			d, err := ParseISO8601(text)
+			if err != nil {
+				t.Fatal(text, err)
+			}
+			got, err := d.Approximate()
+			if err != nil || got != want {
+				t.Fatal(n, places, text, got, want, err)
+			}
 		}
 	})
 }

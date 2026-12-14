@@ -108,7 +108,7 @@ puts JSON.generate(results)
 
 func TestRailsISO8601(t *testing.T) {
 	inputs := []string{
-		"P0.5Y", "P0,5Y", "P1Y0.5M", "P-0.55Y", "P-1.5M", "P1Y2M3DT4H5M6.125S", "P1.5W", "P-0.5W", "P1.5D", "P1W", "P1DT0,5H", "PT-0.5M", "PT0.00001H", "PT0.00005S", "PT0S", "-P1Y-2M3DT-4H5M-6S", "P1.5DT0S",
+		"P0.5Y", "P0,5Y", "P1Y0.5M", "P-0.55Y", "P-1.5M", "P1Y2M3DT4H5M6.125S", "P1.5W", "P-0.5W", "P1.5D", "P1W", "P1DT0,5H", "PT-0.5M", "PT0.00001H", "PT0.00005S", "PT0S", "-P1Y-2M3DT-4H5M-6S", "P1.5DT0S", "P1D1Y", "PT1S1H", "PT-0.00001S",
 		"P", "PT", "P2DT", "P1Y2W", "P1.5MT0.5H", "P-0.5W2D", "P0.5DT1H", "P1.5Y1D", "P0.5MT1S", "P1S",
 	}
 	data, err := json.Marshal(inputs)
@@ -131,7 +131,7 @@ results = JSON.parse(STDIN.read).map do |text|
     # iso8601 truncates the result (e.g. subtracting 0.00001 hours).
     [d.since(t), d.ago(t), t+d, t-d].map { |r| r.round(9).iso8601(9) }
   end
-  [d.iso8601, *times.flatten]
+  [d.iso8601, *times.flatten, d.iso8601(precision: 0), d.iso8601(precision: 3)]
 end
 puts JSON.generate(results)
 `)
@@ -147,7 +147,7 @@ puts JSON.generate(results)
 			}
 			continue
 		}
-		if err != nil || len(want[i]) != 13 {
+		if err != nil || len(want[i]) != 15 {
 			t.Fatal(s, err, want[i])
 		}
 		data, err := json.Marshal(d)
@@ -161,6 +161,12 @@ puts JSON.generate(results)
 		iso, err := value.ISO8601()
 		if err != nil || iso != want[i][0] {
 			t.Errorf("%s formatted %s, want %s (%v)", s, iso, want[i][0], err)
+		}
+		for k, places := range []int{0, 3} {
+			got, err := value.ISO8601Precision(places)
+			if err != nil || got != want[i][13+k] {
+				t.Errorf("%s at precision %d got %s, want %s (%v)", s, places, got, want[i][13+k], err)
+			}
 		}
 		for j, stamp := range []string{"2025-03-08T01:30:00-05:00", "2025-11-01T13:00:00-04:00", "2024-01-31T12:00:00-05:00"} {
 			start := instant(t, "America/Toronto", stamp)

@@ -283,7 +283,7 @@ func (d Duration) apply(t time.Time, sign int64, group bool) (time.Time, error) 
 	if group {
 		t = wall(t)
 	}
-	for _, p := range d.parts {
+	for i, p := range d.parts {
 		if err := p.validate(); err != nil {
 			return time.Time{}, err
 		}
@@ -296,12 +296,13 @@ func (d Duration) apply(t time.Time, sign int64, group bool) (time.Time, error) 
 		default:
 			t = t.Add(time.Duration(sign * p.amount * p.definition().seconds))
 		}
-		if t.Year() < 0 || t.Year() > 9999 {
+		// A final gap can move the local result into the next year.
+		if group && i == len(d.parts)-1 {
+			t = resolve(t, original)
+		}
+		if year := t.Year(); year < 0 || year > 9999 {
 			return time.Time{}, errors.New("calendar: result outside years 0000 through 9999")
 		}
-	}
-	if group {
-		t = resolve(t, original)
 	}
 	return t, nil
 }

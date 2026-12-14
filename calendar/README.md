@@ -53,11 +53,11 @@ if err != nil {
 
 From midnight in Toronto on November 2, 2025, this period ends at noon on November 3. The interval spans 37 elapsed hours. For exactly 36 elapsed hours, use `PT36H`.
 
-The parser accepts an overall sign, negative individual parts, and a decimal point or comma. The last nonzero part can have up to nine fractional digits, plus trailing zeros. Week notation can include clock units but cannot mix with years, months or days. Grail rejects duplicate units. Rails keeps the last occurrence.
+The parser accepts an overall sign, negative individual parts, and a decimal point or comma. The last nonzero part can have up to nine fractional digits, plus trailing zeros. Week notation can include clock units but cannot mix with years, months or days. The parser preserves the input order within each section, as Rails does. For example, `P1D1Y` applies a day before a year. Grail rejects duplicate units. Rails keeps the last occurrence.
 
 Fractional years convert to months. The resulting month displacement rounds down, including negative values. For example, `P-1.5M` moves back two months. Fractional weeks and days advance local clock fields before resolving the zone. Hours, minutes and seconds retain nanosecond precision. Grail stores exact decimal amounts. Ruby's floating-point calculation can fall slightly below a whole nanosecond, so the live comparison rounds Rails timestamps to the nearest nanosecond.
 
-Use `period.ISO8601()` to format a duration or `period.ISO8601Precision(3)` for three digits after the decimal point on a seconds component. Both return a string and an error. Precision ranges from zero to nine and ties round to even. Formatting omits zero parts, writes `PT0S` for zero, combines weeks with other date units as days and uses standard unit order. A fraction before another nonzero part in that order returns an error. Use the JSON representation to preserve the original operation order.
+Use `period.ISO8601()` to format a duration or `period.ISO8601Precision(3)` for three digits after the decimal point on a seconds component. Both return a string and an error. Precision ranges from zero to nine and ties round to even. A negative seconds component that rounds to zero keeps its sign, as in Rails (`PT-0.000S`). Formatting omits zero parts, writes `PT0S` for zero, combines weeks with other date units as days and uses standard unit order. A fraction before another nonzero part in that order returns an error. Use the JSON representation to preserve the original operation order.
 
 ## Job arguments
 

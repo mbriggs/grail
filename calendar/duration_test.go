@@ -1,6 +1,7 @@
 package calendar
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -106,6 +107,18 @@ func TestMixedDuration(t *testing.T) {
 func FuzzDuration(f *testing.F) {
 	f.Add(`[{"unit":"months","amount":1},{"unit":"days","amount":-1}]`)
 	f.Add("[]")
+	f.Add(`[{"unit":"days","amount":1},{"unit":"hours","amount":2}]`)
+	f.Add(`[{"unit":"hours","amount":1},{"unit":"days","amount":-1}]`)
+	zone, err := time.LoadLocation("America/Toronto")
+	if err != nil {
+		f.Fatal(err)
+	}
+	starts := []time.Time{
+		time.Date(2024, 1, 31, 0, 0, 0, 0, time.UTC),
+		time.Date(2025, 3, 8, 2, 30, 0, 0, zone),
+		time.Date(2025, 11, 1, 1, 30, 0, 0, zone),
+		time.Date(2025, 11, 3, 1, 30, 0, 0, zone),
+	}
 	f.Fuzz(func(t *testing.T, s string) {
 		var d Duration
 		if json.Unmarshal([]byte(s), &d) != nil {
@@ -119,11 +132,20 @@ func FuzzDuration(f *testing.F) {
 		if err := json.Unmarshal(raw, &restored); err != nil {
 			t.Fatal(err)
 		}
-		at := time.Date(2024, 1, 31, 0, 0, 0, 0, time.UTC)
-		a, e := d.Since(at)
-		b, g := restored.Shift(at)
-		if (e == nil) != (g == nil) || !a.Equal(b) {
+		// In UTC, resolving the zone once and after each step must agree.
+		a, e := d.Since(starts[0])
+		b, g := restored.Shift(starts[0])
+		if (e == nil) != (g == nil) || a != b {
 			t.Fatal(s, a, b, e, g)
+		}
+		for _, at := range starts[1:] {
+			for _, apply := range []func(Duration, time.Time) (time.Time, error){Duration.Since, Duration.Ago, Duration.Shift, Duration.ShiftBack} {
+				a, e := apply(d, at)
+				b, g := apply(restored, at)
+				if (e == nil) != (g == nil) || a != b {
+					t.Fatal(s, at, a, b, e, g)
+				}
+			}
 		}
 	})
 }
@@ -223,4 +245,43 @@ func FuzzDurationNumber(f *testing.F) {
 			}
 		}
 	})
+}
+
+// This zone skips the last hour of year 9999. No host tzdata or clock
+// assumptions are needed to exercise the year boundary after resolution.
+func TestDurationFinalGap(t *testing.T) {
+	transition := time.Date(9999, 12, 31, 23, 0, 0, 0, time.UTC)
+	header := func(changes, zones, chars byte) []byte {
+		h := make([]byte, 44)
+		copy(h, "TZif2")
+		h[35], h[39], h[43] = changes, zones, chars
+		return h
+	}
+	// The 32-bit section has only UTC. The 64-bit section adds UTC+1.
+	data := append(header(0, 1, 4), make([]byte, 6)...)
+	data = append(data, "UTC\x00"...)
+	data = append(data, header(1, 2, 8)...)
+	data = binary.BigEndian.AppendUint64(data, uint64(transition.Unix()))
+	data = append(data, 1)
+	data = append(data, make([]byte, 6)...)
+	data = binary.BigEndian.AppendUint32(data, 3600)
+	data = append(data, 1, 4)
+	data = append(data, "UTC\x00DST\x00\n\n"...)
+	loc, err := time.LoadLocationFromTZData("FinalGap", data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := transition.Add(-24 * time.Hour).In(loc)
+	if start.Hour() != 23 || transition.In(loc).Year() != 10000 {
+		t.Fatal("missing transition")
+	}
+	d := Days(1)
+	for _, fn := range []func(time.Time) (time.Time, error){d.Since, d.Shift, Days(-1).Ago, Days(-1).ShiftBack} {
+		if got, err := fn(start); err == nil {
+			t.Errorf("accepted %v", got)
+		}
+		if got, err := fn(start.Add(-1)); err != nil || !got.Equal(transition.Add(-1)) {
+			t.Error(got, err)
+		}
+	}
 }
