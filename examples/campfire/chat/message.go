@@ -145,11 +145,12 @@ func (u User) Post(ctx context.Context, db record.DB, roomID int64, p Post) (Mes
 		if _, err := u.lockConversation(ctx, tx, roomID); err != nil {
 			return Message{}, err
 		}
-		assignments := append(fields, Messages.RoomID.Set(roomID), Messages.CreatorID.Set(u.ID))
+		messages := Rooms.Messages.For(Room{ID: roomID})
+		assignments := append(fields, Messages.CreatorID.Set(u.ID))
 		if p.ClientID != "" {
 			assignments = append(assignments, Messages.ClientMessageID.Set(p.ClientID))
 		}
-		msg, err := Messages.Create(ctx, tx, assignments...)
+		msg, err := messages.Create(ctx, tx, assignments...)
 		if err == nil {
 			err = prepared.saveFile(ctx, tx, msg.ID)
 		}
@@ -190,7 +191,8 @@ func (u User) changeMessage(ctx context.Context, db record.DB, roomID, id int64,
 		if err != nil {
 			return err
 		}
-		msg, err := Messages.Where(Messages.RoomID.Eq(roomID), Messages.ID.Eq(id)).ForUpdate().First(ctx, tx)
+		messages := Rooms.Messages.For(Room{ID: roomID})
+		msg, err := messages.Where(Messages.ID.Eq(id)).ForUpdate().First(ctx, tx)
 		if err != nil {
 			return err
 		}
@@ -205,7 +207,7 @@ func (u User) changeMessage(ctx context.Context, db record.DB, roomID, id int64,
 		if err != nil {
 			return err
 		}
-		if _, err = Messages.Update(ctx, tx, id, fields...); err != nil {
+		if _, err = messages.Update(ctx, tx, msg, fields...); err != nil {
 			return err
 		}
 		return edit.saveFile(ctx, tx, id)

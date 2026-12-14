@@ -197,19 +197,28 @@ func (s StoreFor[T, D]) Create(ctx context.Context, db D, fields ...Assignment[T
 }
 
 func (s StoreFor[T, D]) Update(ctx context.Context, db D, keys []any, fields ...Assignment[T]) (T, error) {
+	return s.update(ctx, db, s.Table(), keys, fields)
+}
+
+func (s StoreFor[T, D]) update(ctx context.Context, db D, q arel.Select[T], keys []any, fields []Assignment[T]) (T, error) {
 	var zero T
 	filter, err := s.writeKey(keys)
 	if err != nil {
 		return zero, err
 	}
+	q = q.Where(filter...)
 	if len(fields) == 0 {
-		return s.result(s.scan(ctx, db, arel.From[T](s.schema, s.table).Where(filter...)))
+		return s.result(s.scan(ctx, db, q))
 	}
 	fields, err = s.changes(fields, true)
 	if err != nil {
 		return zero, err
 	}
-	row, err := s.result(s.scan(ctx, db, arel.Update[T](s.schema, s.table).Set(fields...).Where(filter...).Returning()))
+	stmt, err := q.FilteredUpdateFor(s.schema, s.table, fields...)
+	if err != nil {
+		return zero, err
+	}
+	row, err := s.result(s.scan(ctx, db, stmt.Returning()))
 	if err == nil {
 		err = s.advanceTouch(db, keys)
 	}

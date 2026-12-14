@@ -149,6 +149,9 @@ func (a association) canWrite(owner schema.Table) bool {
 }
 
 func (a association) fieldType(model, runtime string) string {
+	if a.ownsChildren() {
+		return fmt.Sprintf("childAssociation[%s,%s]", model, a.model())
+	}
 	if a.via == nil {
 		return fmt.Sprintf("%s.Association[%s,%s]", runtime, model, a.model())
 	}
@@ -271,6 +274,10 @@ func (g *generator) associationLiteral(owner schema.Table, model string, a assoc
 		inverse := g.associations[id(a.target)][a.inverse-1]
 		fmt.Fprintf(&b, ".WithInverse(%q,func(child *%s,owner *%s){child.%s=owner})", a.model()+"."+inverse.name, a.model(), model, inverse.name)
 	}
+	if a.ownsChildren() {
+		g.childTypes()
+		return fmt.Sprintf("%s{%s,&store%[3]s,childPlanner[%[3]s](ops%[3]s{}).writePlan}", a.fieldType(model, runtime), b.String(), a.model()), nil
+	}
 	if a.via == nil {
 		return b.String(), nil
 	}
@@ -291,4 +298,40 @@ func (g *generator) associationLiteral(owner schema.Table, model string, a assoc
 		return "", err
 	}
 	return fmt.Sprintf("%s.NewLinks(%s,store%s,%s)", runtime, path, singular(m), targetKey), nil
+}
+
+// Only generated reverse edges to keyed tables can assign a child owner.
+// The embedded association and relation retain all existing read operations.
+func (a association) ownsChildren() bool {
+	if a.forward || a.via != nil || !tracks(a.target) {
+		return false
+	}
+	for _, c := range a.target.Columns {
+		if slices.Contains(a.remote, c.Name) && (c.Generated != "" || c.Identity == "always") {
+			return false
+		}
+	}
+	return true
+}
+
+// Use an interface method value to avoid cyclic initialization on self joins.
+// Bind it once per edge so read-only For calls allocate no write closures.
+func (g *generator) childTypes() {
+	g.helpers["childAssociation"] = fmt.Sprintf(`
+type childPlanner[T any] interface{ writePlan(T,bool)([]any,record.Row[T],error) }
+type childAssociation[P,T any] struct {
+ %[1]s.Association[P,T]
+ store *record.StoreFor[T,%[1]s.DB]
+ plan func(T,bool)([]any,record.Row[T],error)
+}
+type childRows[T any] struct {
+ %[1]s.Relation[T]
+ record.ChildWrites[T,%[1]s.DB]
+}
+func (a childAssociation[P,T]) For(owner P) childRows[T]{return a.ForPtr(&owner)}
+func (a childAssociation[P,T]) ForPtr(owner *P) childRows[T]{
+ q:=a.Association.ForPtr(owner)
+ return childRows[T]{q,a.store.ForOwner(q.Query(),a.plan)}
+}
+`, g.backend.runtime())
 }

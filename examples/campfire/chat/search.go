@@ -57,7 +57,7 @@ func (u User) changeHistory(ctx context.Context, db record.DB, change func(pgx.T
 		if _, err := record.Pick(ctx, tx, Users.ID.SelectFrom(Users.Where(Users.ID.Eq(u.ID)).ForNoKeyUpdate())); err != nil {
 			return err
 		}
-		return change(tx, Users.Searches.For(u))
+		return change(tx, Users.Searches.For(u).Relation)
 	})
 }
 

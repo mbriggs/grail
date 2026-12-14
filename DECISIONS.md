@@ -333,7 +333,7 @@ keeps the owner out of permitted input. Moving a child is a separate
 operation. Keep Campfire’s transaction locks for authorization and
 dependent writes.
 
-The proposed direct association API supports three alternative operations.
+The direct association API supports three alternative operations.
 
 ```go
 messages := Rooms.Messages.For(room)
@@ -342,20 +342,18 @@ updated, err := messages.Update(ctx, db, current, Messages.Body.Set(text))
 saved, err := messages.Save(ctx, db, edited)
 ```
 
-A prior scoped read can become stale. The [private trial](record/owner_test.go)
+A prior scoped read can become stale. The [owner test](record/owner_test.go)
 exercises creation, versioned edits and unchanged refreshes after transfer
-on PostgreSQL and SQLite. The [bulk write race](examples/store/lookup_test.go)
+on PostgreSQL and SQLite. The [Stockroom race](examples/store/lookup_test.go)
 checks a transfer while PostgreSQL waits on a lock. Rails assigns owner
 attributes in `ActiveRecord::Associations::ForeignAssociation`.
-Grail also checks ownership at update time. The generated API is pending D19.
+Grail also checks ownership at update time.
 
-## Pending
+### D19. Keep single-record writes on direct associations
 
-### D19. Which queries expose single-record writes?
-
-I recommend giving the direct association result the ordinary relation
-methods plus Create, Update and Save. Further filtering would return an
-ordinary relation. Through associations keep their existing link operations.
+Generated reverse associations to keyed, writable children expose Create,
+Update and Save on the immediate For or ForPtr result. Query composition
+returns the ordinary relation. Through associations keep their link API.
 
 ```go
 messages := Rooms.Messages.For(room)
@@ -363,12 +361,12 @@ recent := messages.Where(Messages.CreatedAt.Gt(since))
 saved, err := messages.Save(ctx, db, edited)
 ```
 
-This keeps writes off `recent` and avoids guessing how to create a message
-from an inequality. A specialized return type could require callers passing
-a concrete Relation to extract it and could increase compilation costs.
-Measure both effects in the examples. Alternatively keep For returning
-Relation and validate write support at runtime. Then even joins would
-advertise Save, and invalid calls would only fail during execution.
+A caller cannot invoke Save on recent. This avoids guessing how an
+inequality should affect creation. Pass `messages.Relation` to helpers
+requiring a concrete relation, as [Campfire search](examples/campfire/chat/search.go)
+does. The [compiler tests](recordgen/association_test.go) check both adapters.
+
+## Pending
 
 ### D13. How should rich text retain inline record references?
 

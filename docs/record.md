@@ -376,7 +376,7 @@ establish a shared snapshot across statements during a concurrent revoke.
 | Application intent | Required behavior and status |
 |---|---|
 | Add or remove a link | Keep both endpoints. [Link writes](../AREL.md#link-writes) require a unique pair and an unscoped path. Rails `through_association.rb` also restricts writes through nested paths. |
-| Edit a child through its parent | Enforce ownership at write time. [D6](../DECISIONS.md#d6-enforce-ownership-in-the-write) sets the policy. The [single-record trial](../record/owner_test.go) covers both engines. |
+| Edit a child through its parent | Enforce ownership at write time. [D6](../DECISIONS.md#d6-enforce-ownership-in-the-write) sets the policy. [Direct associations](../DECISIONS.md#d19-keep-single-record-writes-on-direct-associations) expose Create, Update and Save on both engines. |
 | Apply nested input | Rails `nested_attributes.rb` supports explicit destruction and rejection. Ecto `cast_assoc` can interpret omission as replacement. [Nested histories](../record/nested_history_test.go) exercise a private editor. [D4](../DECISIONS.md#d4-separate-partial-edits-from-complete-replacement) requires explicit removal IDs for patches and a separate operation for replacement. |
 | Delete a parent | Campfire User deletes memberships, nullifies emoji attribution and destroys authored messages. Rails `has_many_association.rb` also distinguishes restriction and deferred destruction. A foreign key can enforce deletion or nullification. Child hooks, authorization and job delivery need separate proof. General dependent destruction and autosave remain open. |
 
@@ -552,6 +552,27 @@ Handwritten chat and generated source were unchanged. The overlay
 measured compilation only. It did not migrate external callers or
 measure runtime. Keep the fluent methods for now. Splitting operators by
 which ones Campfire happens to use would be hard to teach.
+
+### Direct association writes
+
+[D19](../DECISIONS.md#d19-keep-single-record-writes-on-direct-associations)
+makes the immediate direct association result writable and keeps further
+queries read-only for single records. Campfire added two handwritten lines,
+including one caller that needed the embedded Relation. The runtime and
+generator added 141 net lines. Regeneration added 201 lines to Campfire,
+45 to Stockroom and 71 to SQLite inventory. Owner checks use the existing
+insert, keyed update or unchanged refresh statement, with no owner lookup
+round trip. SQLite compares through the parent inside the statement.
+
+On Go 1.27.3 darwin/arm64, [Campfire compilation](../bin/bench-compile)
+grew from 245,404,462 to 263,133,632 archive bytes and from 484,772 to
+515,305 symbols. Three-run medians were 6.65 and 7.18 seconds, respectively.
+The latter ranged from 7.06 to 8.77 seconds after verification finished.
+Host load differed between runs, so treat timings as approximate. The
+[Stockroom benchmark](../examples/store/inventory/product_test.go)
+measured 1,064 bytes and 10 allocations constructing either the underlying
+association query or the writable result followed by Query. This measures
+construction only.
 
 ## Audit sequence
 

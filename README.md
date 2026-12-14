@@ -335,6 +335,29 @@ Use `People.Posts.ForPtr(person)` for a direct query that retains the supplied p
 
 Use Preload with All, First or FirstPtr. Count, Query, SQL, Pick and Pluck only use the base query. Pass a transaction to use the same transaction for every load. Use repeatable read when the whole graph needs a single snapshot. See [association behavior](AREL.md#association-behavior) for naming, batch sizes and Rails references.
 
+### Write through a parent
+
+When the child has a primary key and a writable foreign key, use the
+direct association to supply the owner. Stockroom can create a subscriber this way.
+
+```go
+subscribers := inventory.Products.Subscribers.For(product)
+draft := inventory.Subscribers.New()
+draft.Email = email
+subscriber, err := subscribers.Save(ctx, db, draft)
+```
+
+The owner overrides any draft foreign key. For explicit assignments,
+use `subscribers.Create(ctx, db, field)` or
+`subscribers.Update(ctx, db, subscriber, field)`. Supplying the owner
+column in either assignment list fails. A persisted Save checks the
+original key, owner and any managed version together, even on a refresh.
+Authorize the operation separately. See [Campfire messages](examples/campfire/chat/message.go).
+
+Only the immediate For or ForPtr result exposes these single-record writes.
+Where, Order and other query methods return ordinary relations. Pass
+`subscribers.Relation` when a helper expects a concrete relation.
+
 ### Collections through another table
 
 With `memberships.person_id` and `memberships.team_id` referencing people and teams, add `"through": [{"owner":"people","via":"Memberships","source":"Team"}]` to the corresponding record package in grail.json. Run `grail db:generate` to add the read-only collection `TeamsThroughMemberships` to People and Person. Each direction needs its own entry. Assuming a boolean active column on memberships, load each person's active teams once in descending ID order.

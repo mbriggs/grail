@@ -23,7 +23,7 @@ type roomView struct {
 	MessagesCount        arel.Number[Room, int64, pgtype.Numeric, pgtype.Numeric]
 }
 
-func (roomView) Messages() record.Association[Room, Message] { return Rooms.Messages }
+func (roomView) Messages() childAssociation[Room, Message] { return Rooms.Messages }
 
 var view = roomView{
 	Relation: Rooms.Relation, ID: Rooms.ID, CreatorID: Rooms.CreatorID,

@@ -91,8 +91,9 @@ direct and pass context and the database explicitly.
   invalid redisplay. The controller owns the permitted shape. The view
   owns presentation. Retire competing binding prototypes once production
   tests cover their useful properties.
-- [ ] **Association writes.** Settle the direct association return type under D19. Race an ownership transfer
-  against a scoped write. Prove partial input cannot delete omitted children.
+- [x] **Direct association writes.** [Race a transfer](../examples/store/lookup_test.go)
+  against Save and [check composite ownership](../examples/sqlite/lookup_test.go).
+- [ ] **Nested writes.** Prove partial input cannot delete omitted children.
   Exercise rollback of nested edits, callbacks and dependent work. Extend
   the Rails fixture set to polymorphic targets sharing an ID, singular
   through paths, autosave and dependent destruction.

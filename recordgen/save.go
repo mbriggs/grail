@@ -40,10 +40,18 @@ func (table ops%[1]s) Changes(row %[1]s) record.Diff[%[1]s] {
 }
 
 func (table ops%[1]s) Save(ctx context.Context, db %[2]s.DB, row %[1]s) (%[1]s,error) {
+ keys,fields,err:=table.writePlan(row,true)
+ if err!=nil{return %[1]s{},err}
+ if keys==nil{return table.Create(ctx,db,fields...)}
+ return store%[1]s.Update(ctx,db,keys,fields...)
+}
+
+func (ops%[1]s) writePlan(row %[1]s, collect bool)([]any,record.Row[%[1]s],error){
  before:=row.revision
- if before==nil {return %[1]s{},errors.New("cannot save untracked %[1]s: use New or load a full record")}
+ if before==nil {return nil,nil,errors.New("cannot save untracked %[1]s: use New or load a full record")}
  insert:=before==&draft%[1]s
  var fields record.Row[%[1]s]
+ if collect {
 `, model, g.backend.runtime())
 
 	for _, name := range policy.writable {
@@ -63,20 +71,20 @@ func (table ops%[1]s) Save(ctx context.Context, db %[2]s.DB, row %[1]s) (%[1]s,e
 			fmt.Fprintln(&g.body, "}")
 		}
 	}
-	fmt.Fprintln(&g.body, "if insert{return table.Create(ctx,db,fields...)}")
+	fmt.Fprintln(&g.body, "}; if insert{return nil,fields,nil}")
 	var args []string
 	for _, name := range t.PrimaryKey {
 		value := "before." + GoName(name)
 		if policy.columns[name].Nullable {
-			fmt.Fprintf(&g.body, "if %s==nil{return %s{},errors.New(%q)}\n", value, model, "cannot save "+model+" with a NULL primary key")
+			fmt.Fprintf(&g.body, "if %s==nil{return nil,nil,errors.New(%q)}\n", value, "cannot save "+model+" with a NULL primary key")
 			if g.pointerField(policy.columns[name]) {
 				value = "*" + value
 			}
 		}
-		args = append(args, value)
+		args = append(args, g.canonicalKey(policy.columns[name], value))
 	}
 	if policy.versionType != "" {
 		args = append(args, "before.LockVersion")
 	}
-	fmt.Fprintf(&g.body, "return table.Update(ctx,db,%s,fields...)\n}\n", strings.Join(args, ","))
+	fmt.Fprintf(&g.body, "return []any{%s},fields,nil\n}\n", strings.Join(args, ","))
 }

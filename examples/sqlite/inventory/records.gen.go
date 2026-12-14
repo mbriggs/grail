@@ -50,8 +50,8 @@ type tableCategory struct {
 	ParentID   arel.Number[Category, int64, int64, float64]
 	Name       arel.SQLiteText[Category]
 	Parent     sqlite.Association[Category, Category]
-	Categories sqlite.Association[Category, Category]
-	Products   sqlite.Association[Category, Product]
+	Categories childAssociation[Category, Category]
+	Products   childAssociation[Category, Product]
 }
 
 var Categories = tableCategory{
@@ -70,22 +70,22 @@ var Categories = tableCategory{
 			row.Parent = &items[0]
 		}
 	}).WithForeignKeys([]string{"parent_id"}),
-	Categories: sqlite.NewAssociation("Category.Categories", relationCategory(), []string{"parent_id"}, func(row *Category) []arel.Argument {
+	Categories: childAssociation[Category, Category]{sqlite.NewAssociation("Category.Categories", relationCategory(), []string{"parent_id"}, func(row *Category) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *Category, items []Category) {
 		if items == nil {
 			items = []Category{}
 		}
 		row.Categories = items
-	}).WithParent("categories", []string{"id"}).WithInverse("Category.Parent", func(child *Category, owner *Category) { child.Parent = owner }),
-	Products: sqlite.NewAssociation("Category.Products", relationProduct(), []string{"category_id"}, func(row *Category) []arel.Argument {
+	}).WithParent("categories", []string{"id"}).WithInverse("Category.Parent", func(child *Category, owner *Category) { child.Parent = owner }), &storeCategory, childPlanner[Category](opsCategory{}).writePlan},
+	Products: childAssociation[Category, Product]{sqlite.NewAssociation("Category.Products", relationProduct(), []string{"category_id"}, func(row *Category) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *Category, items []Product) {
 		if items == nil {
 			items = []Product{}
 		}
 		row.Products = items
-	}).WithParent("categories", []string{"id"}).WithInverse("Product.Category", func(child *Product, owner *Category) { child.Category = owner }),
+	}).WithParent("categories", []string{"id"}).WithInverse("Product.Category", func(child *Product, owner *Category) { child.Category = owner }), &storeProduct, childPlanner[Product](opsProduct{}).writePlan},
 }
 
 func (opsCategory) Diff(before, after *Category) record.Diff[Category] {
@@ -170,21 +170,34 @@ func (table opsCategory) Changes(row Category) record.Diff[Category] {
 }
 
 func (table opsCategory) Save(ctx context.Context, db sqlite.DB, row Category) (Category, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return Category{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeCategory.Update(ctx, db, keys, fields...)
+}
+
+func (opsCategory) writePlan(row Category, collect bool) ([]any, record.Row[Category], error) {
 	before := row.revision
 	if before == nil {
-		return Category{}, errors.New("cannot save untracked Category: use New or load a full record")
+		return nil, nil, errors.New("cannot save untracked Category: use New or load a full record")
 	}
 	insert := before == &draftCategory
 	var fields record.Row[Category]
-	if insert {
-		record.AppendChange(&fields, &Categories.ID, before.ID, row.ID, false)
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &Categories.ID, before.ID, row.ID, false)
+		}
+		record.AppendNullableChange(&fields, &Categories.ParentID, before.ParentID, row.ParentID)
+		record.AppendChange(&fields, &Categories.Name, before.Name, row.Name, insert)
 	}
-	record.AppendNullableChange(&fields, &Categories.ParentID, before.ParentID, row.ParentID)
-	record.AppendChange(&fields, &Categories.Name, before.Name, row.Name, insert)
 	if insert {
-		return table.Create(ctx, db, fields...)
+		return nil, fields, nil
 	}
-	return table.Update(ctx, db, before.ID, fields...)
+	return []any{before.ID}, fields, nil
 }
 
 type Placement struct {
@@ -343,23 +356,36 @@ func (table opsPlacement) Changes(row Placement) record.Diff[Placement] {
 }
 
 func (table opsPlacement) Save(ctx context.Context, db sqlite.DB, row Placement) (Placement, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return Placement{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storePlacement.Update(ctx, db, keys, fields...)
+}
+
+func (opsPlacement) writePlan(row Placement, collect bool) ([]any, record.Row[Placement], error) {
 	before := row.revision
 	if before == nil {
-		return Placement{}, errors.New("cannot save untracked Placement: use New or load a full record")
+		return nil, nil, errors.New("cannot save untracked Placement: use New or load a full record")
 	}
 	insert := before == &draftPlacement
 	var fields record.Row[Placement]
-	if insert {
-		record.AppendChange(&fields, &Placements.ID, before.ID, row.ID, false)
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &Placements.ID, before.ID, row.ID, false)
+		}
+		record.AppendChange(&fields, &Placements.ProductID, before.ProductID, row.ProductID, insert)
+		record.AppendChange(&fields, &Placements.Region, before.Region, row.Region, insert)
+		record.AppendChange(&fields, &Placements.WarehouseCode, before.WarehouseCode, row.WarehouseCode, insert)
+		record.AppendChange(&fields, &Placements.Aisle, before.Aisle, row.Aisle, insert)
 	}
-	record.AppendChange(&fields, &Placements.ProductID, before.ProductID, row.ProductID, insert)
-	record.AppendChange(&fields, &Placements.Region, before.Region, row.Region, insert)
-	record.AppendChange(&fields, &Placements.WarehouseCode, before.WarehouseCode, row.WarehouseCode, insert)
-	record.AppendChange(&fields, &Placements.Aisle, before.Aisle, row.Aisle, insert)
 	if insert {
-		return table.Create(ctx, db, fields...)
+		return nil, fields, nil
 	}
-	return table.Update(ctx, db, before.ID, fields...)
+	return []any{before.ID}, fields, nil
 }
 
 type Product struct {
@@ -412,7 +438,7 @@ type tableProduct struct {
 	UpdatedAt                   arel.Ordered[Product, time.Time]
 	LockVersion                 arel.Number[Product, int64, int64, float64]
 	CategoryID                  arel.Number[Product, int64, int64, float64]
-	Placements                  sqlite.Association[Product, Placement]
+	Placements                  childAssociation[Product, Placement]
 	Category                    sqlite.Association[Product, Category]
 	WarehousesThroughPlacements sqlite.Links[Product, Placement, Warehouse]
 }
@@ -426,14 +452,14 @@ var Products = tableProduct{
 	UpdatedAt:      arel.Ordered[Product, time.Time]{Column: "updated_at"},
 	LockVersion:    arel.NumericColumn[Product, int64, int64, float64]("lock_version"),
 	CategoryID:     arel.NumericColumn[Product, int64, int64, float64]("category_id"),
-	Placements: sqlite.NewAssociation("Product.Placements", relationPlacement(), []string{"product_id"}, func(row *Product) []arel.Argument {
+	Placements: childAssociation[Product, Placement]{sqlite.NewAssociation("Product.Placements", relationPlacement(), []string{"product_id"}, func(row *Product) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *Product, items []Placement) {
 		if items == nil {
 			items = []Placement{}
 		}
 		row.Placements = items
-	}).WithParent("products", []string{"id"}).WithInverse("Placement.Product", func(child *Placement, owner *Product) { child.Product = owner }),
+	}).WithParent("products", []string{"id"}).WithInverse("Placement.Product", func(child *Placement, owner *Product) { child.Product = owner }), &storePlacement, childPlanner[Placement](opsPlacement{}).writePlan},
 	Category: sqlite.NewAssociation("Product.Category", relationCategory(), []string{"id"}, func(row *Product) []arel.Argument {
 		if row.CategoryID == nil {
 			return nil
@@ -564,24 +590,37 @@ func (table opsProduct) Changes(row Product) record.Diff[Product] {
 }
 
 func (table opsProduct) Save(ctx context.Context, db sqlite.DB, row Product) (Product, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return Product{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeProduct.Update(ctx, db, keys, fields...)
+}
+
+func (opsProduct) writePlan(row Product, collect bool) ([]any, record.Row[Product], error) {
 	before := row.revision
 	if before == nil {
-		return Product{}, errors.New("cannot save untracked Product: use New or load a full record")
+		return nil, nil, errors.New("cannot save untracked Product: use New or load a full record")
 	}
 	insert := before == &draftProduct
 	var fields record.Row[Product]
-	if insert {
-		record.AppendChange(&fields, &Products.ID, before.ID, row.ID, false)
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &Products.ID, before.ID, row.ID, false)
+		}
+		record.AppendChange(&fields, &Products.Name, before.Name, row.Name, insert)
+		record.AppendChange(&fields, &Products.InventoryCount, before.InventoryCount, row.InventoryCount, insert)
+		record.AppendChange(&fields, &Products.CreatedAt, before.CreatedAt, row.CreatedAt, false)
+		record.AppendChange(&fields, &Products.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
+		record.AppendNullableChange(&fields, &Products.CategoryID, before.CategoryID, row.CategoryID)
 	}
-	record.AppendChange(&fields, &Products.Name, before.Name, row.Name, insert)
-	record.AppendChange(&fields, &Products.InventoryCount, before.InventoryCount, row.InventoryCount, insert)
-	record.AppendChange(&fields, &Products.CreatedAt, before.CreatedAt, row.CreatedAt, false)
-	record.AppendChange(&fields, &Products.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
-	record.AppendNullableChange(&fields, &Products.CategoryID, before.CategoryID, row.CategoryID)
 	if insert {
-		return table.Create(ctx, db, fields...)
+		return nil, fields, nil
 	}
-	return table.Update(ctx, db, before.ID, before.LockVersion, fields...)
+	return []any{before.ID, before.LockVersion}, fields, nil
 }
 
 type Warehouse struct {
@@ -615,7 +654,7 @@ type tableWarehouse struct {
 	opsWarehouse
 	Region                    arel.SQLiteText[Warehouse]
 	Code                      arel.SQLiteText[Warehouse]
-	Placements                sqlite.Association[Warehouse, Placement]
+	Placements                childAssociation[Warehouse, Placement]
 	ProductsThroughPlacements sqlite.Through[Warehouse, Placement, Product]
 }
 
@@ -623,14 +662,14 @@ var Warehouses = tableWarehouse{
 	Relation: relationWarehouse(),
 	Region:   arel.SQLiteTextColumn[Warehouse]("region"),
 	Code:     arel.SQLiteTextColumn[Warehouse]("code"),
-	Placements: sqlite.NewAssociation("Warehouse.Placements", relationPlacement(), []string{"region", "warehouse_code"}, func(row *Warehouse) []arel.Argument {
+	Placements: childAssociation[Warehouse, Placement]{sqlite.NewAssociation("Warehouse.Placements", relationPlacement(), []string{"region", "warehouse_code"}, func(row *Warehouse) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "TEXT", row.Region), arel.Arg("", "TEXT", row.Code)}
 	}, func(row *Warehouse, items []Placement) {
 		if items == nil {
 			items = []Placement{}
 		}
 		row.Placements = items
-	}).WithParent("warehouses", []string{"region", "code"}).WithInverse("Placement.Warehouse", func(child *Placement, owner *Warehouse) { child.Warehouse = owner }),
+	}).WithParent("warehouses", []string{"region", "code"}).WithInverse("Placement.Warehouse", func(child *Placement, owner *Warehouse) { child.Warehouse = owner }), &storePlacement, childPlanner[Placement](opsPlacement{}).writePlan},
 	ProductsThroughPlacements: sqlite.NewThrough(sqlite.NewAssociation("Warehouse.ProductsThroughPlacements", relationProduct(), []string{"region", "warehouse_code"}, func(row *Warehouse) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "TEXT", row.Region), arel.Arg("", "TEXT", row.Code)}
 	}, func(row *Warehouse, items []Product) {
@@ -725,20 +764,52 @@ func (table opsWarehouse) Changes(row Warehouse) record.Diff[Warehouse] {
 }
 
 func (table opsWarehouse) Save(ctx context.Context, db sqlite.DB, row Warehouse) (Warehouse, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return Warehouse{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeWarehouse.Update(ctx, db, keys, fields...)
+}
+
+func (opsWarehouse) writePlan(row Warehouse, collect bool) ([]any, record.Row[Warehouse], error) {
 	before := row.revision
 	if before == nil {
-		return Warehouse{}, errors.New("cannot save untracked Warehouse: use New or load a full record")
+		return nil, nil, errors.New("cannot save untracked Warehouse: use New or load a full record")
 	}
 	insert := before == &draftWarehouse
 	var fields record.Row[Warehouse]
-	if insert {
-		record.AppendChange(&fields, &Warehouses.Region, before.Region, row.Region, insert)
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &Warehouses.Region, before.Region, row.Region, insert)
+		}
+		if insert {
+			record.AppendChange(&fields, &Warehouses.Code, before.Code, row.Code, insert)
+		}
 	}
 	if insert {
-		record.AppendChange(&fields, &Warehouses.Code, before.Code, row.Code, insert)
+		return nil, fields, nil
 	}
-	if insert {
-		return table.Create(ctx, db, fields...)
-	}
-	return table.Update(ctx, db, before.Region, before.Code, fields...)
+	return []any{before.Region, before.Code}, fields, nil
+}
+
+type childPlanner[T any] interface {
+	writePlan(T, bool) ([]any, record.Row[T], error)
+}
+type childAssociation[P, T any] struct {
+	sqlite.Association[P, T]
+	store *record.StoreFor[T, sqlite.DB]
+	plan  func(T, bool) ([]any, record.Row[T], error)
+}
+type childRows[T any] struct {
+	sqlite.Relation[T]
+	record.ChildWrites[T, sqlite.DB]
+}
+
+func (a childAssociation[P, T]) For(owner P) childRows[T] { return a.ForPtr(&owner) }
+func (a childAssociation[P, T]) ForPtr(owner *P) childRows[T] {
+	q := a.Association.ForPtr(owner)
+	return childRows[T]{q, a.store.ForOwner(q.Query(), a.plan)}
 }

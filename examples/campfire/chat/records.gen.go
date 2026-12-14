@@ -168,26 +168,39 @@ func (table opsAccount) Changes(row Account) record.Diff[Account] {
 }
 
 func (table opsAccount) Save(ctx context.Context, db record.DB, row Account) (Account, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return Account{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeAccount.Update(ctx, db, keys, fields...)
+}
+
+func (opsAccount) writePlan(row Account, collect bool) ([]any, record.Row[Account], error) {
 	before := row.revision
 	if before == nil {
-		return Account{}, errors.New("cannot save untracked Account: use New or load a full record")
+		return nil, nil, errors.New("cannot save untracked Account: use New or load a full record")
 	}
 	insert := before == &draftAccount
 	var fields record.Row[Account]
-	if insert {
-		record.AppendChange(&fields, &Accounts.ID, before.ID, row.ID, false)
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &Accounts.ID, before.ID, row.ID, false)
+		}
+		record.AppendChange(&fields, &Accounts.Name, before.Name, row.Name, insert)
+		record.AppendChange(&fields, &Accounts.JoinCode, before.JoinCode, row.JoinCode, insert)
+		record.AppendChange(&fields, &Accounts.CreatedAt, before.CreatedAt, row.CreatedAt, false)
+		record.AppendChange(&fields, &Accounts.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
+		record.AppendChange(&fields, &Accounts.VerifyEmailAddresses, before.VerifyEmailAddresses, row.VerifyEmailAddresses, false)
+		record.AppendChange(&fields, &Accounts.RestrictRoomCreationToAdministrators, before.RestrictRoomCreationToAdministrators, row.RestrictRoomCreationToAdministrators, false)
+		record.AppendChange(&fields, &Accounts.RestrictCustomEmojiToAdministrators, before.RestrictCustomEmojiToAdministrators, row.RestrictCustomEmojiToAdministrators, false)
 	}
-	record.AppendChange(&fields, &Accounts.Name, before.Name, row.Name, insert)
-	record.AppendChange(&fields, &Accounts.JoinCode, before.JoinCode, row.JoinCode, insert)
-	record.AppendChange(&fields, &Accounts.CreatedAt, before.CreatedAt, row.CreatedAt, false)
-	record.AppendChange(&fields, &Accounts.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
-	record.AppendChange(&fields, &Accounts.VerifyEmailAddresses, before.VerifyEmailAddresses, row.VerifyEmailAddresses, false)
-	record.AppendChange(&fields, &Accounts.RestrictRoomCreationToAdministrators, before.RestrictRoomCreationToAdministrators, row.RestrictRoomCreationToAdministrators, false)
-	record.AppendChange(&fields, &Accounts.RestrictCustomEmojiToAdministrators, before.RestrictCustomEmojiToAdministrators, row.RestrictCustomEmojiToAdministrators, false)
 	if insert {
-		return table.Create(ctx, db, fields...)
+		return nil, fields, nil
 	}
-	return table.Update(ctx, db, before.ID, fields...)
+	return []any{before.ID}, fields, nil
 }
 
 type Avatar struct {
@@ -316,20 +329,33 @@ func (table opsAvatar) Changes(row Avatar) record.Diff[Avatar] {
 }
 
 func (table opsAvatar) Save(ctx context.Context, db record.DB, row Avatar) (Avatar, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return Avatar{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeAvatar.Update(ctx, db, keys, fields...)
+}
+
+func (opsAvatar) writePlan(row Avatar, collect bool) ([]any, record.Row[Avatar], error) {
 	before := row.revision
 	if before == nil {
-		return Avatar{}, errors.New("cannot save untracked Avatar: use New or load a full record")
+		return nil, nil, errors.New("cannot save untracked Avatar: use New or load a full record")
 	}
 	insert := before == &draftAvatar
 	var fields record.Row[Avatar]
-	if insert {
-		record.AppendChange(&fields, &Avatars.UserID, before.UserID, row.UserID, insert)
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &Avatars.UserID, before.UserID, row.UserID, insert)
+		}
+		record.AppendChange(&fields, &Avatars.Data, before.Data, row.Data, insert)
 	}
-	record.AppendChange(&fields, &Avatars.Data, before.Data, row.Data, insert)
 	if insert {
-		return table.Create(ctx, db, fields...)
+		return nil, fields, nil
 	}
-	return table.Update(ctx, db, before.UserID, fields...)
+	return []any{before.UserID}, fields, nil
 }
 
 type Boost struct {
@@ -492,20 +518,33 @@ func (table opsBoost) Changes(row Boost) record.Diff[Boost] {
 }
 
 func (table opsBoost) Save(ctx context.Context, db record.DB, row Boost) (Boost, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return Boost{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeBoost.Update(ctx, db, keys, fields...)
+}
+
+func (opsBoost) writePlan(row Boost, collect bool) ([]any, record.Row[Boost], error) {
 	before := row.revision
 	if before == nil {
-		return Boost{}, errors.New("cannot save untracked Boost: use New or load a full record")
+		return nil, nil, errors.New("cannot save untracked Boost: use New or load a full record")
 	}
 	insert := before == &draftBoost
 	var fields record.Row[Boost]
-	record.AppendChange(&fields, &Boosts.MessageID, before.MessageID, row.MessageID, insert)
-	record.AppendChange(&fields, &Boosts.BoosterID, before.BoosterID, row.BoosterID, insert)
-	record.AppendChange(&fields, &Boosts.Content, before.Content, row.Content, insert)
-	record.AppendChange(&fields, &Boosts.CreatedAt, before.CreatedAt, row.CreatedAt, false)
-	if insert {
-		return table.Create(ctx, db, fields...)
+	if collect {
+		record.AppendChange(&fields, &Boosts.MessageID, before.MessageID, row.MessageID, insert)
+		record.AppendChange(&fields, &Boosts.BoosterID, before.BoosterID, row.BoosterID, insert)
+		record.AppendChange(&fields, &Boosts.Content, before.Content, row.Content, insert)
+		record.AppendChange(&fields, &Boosts.CreatedAt, before.CreatedAt, row.CreatedAt, false)
 	}
-	return table.Update(ctx, db, before.ID, fields...)
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.ID}, fields, nil
 }
 
 type CustomEmoji struct {
@@ -677,22 +716,35 @@ func (table opsCustomEmoji) Changes(row CustomEmoji) record.Diff[CustomEmoji] {
 }
 
 func (table opsCustomEmoji) Save(ctx context.Context, db record.DB, row CustomEmoji) (CustomEmoji, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return CustomEmoji{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeCustomEmoji.Update(ctx, db, keys, fields...)
+}
+
+func (opsCustomEmoji) writePlan(row CustomEmoji, collect bool) ([]any, record.Row[CustomEmoji], error) {
 	before := row.revision
 	if before == nil {
-		return CustomEmoji{}, errors.New("cannot save untracked CustomEmoji: use New or load a full record")
+		return nil, nil, errors.New("cannot save untracked CustomEmoji: use New or load a full record")
 	}
 	insert := before == &draftCustomEmoji
 	var fields record.Row[CustomEmoji]
-	record.AppendNullableChange(&fields, &CustomEmojis.CreatorID, before.CreatorID, row.CreatorID)
-	record.AppendChange(&fields, &CustomEmojis.Name, before.Name, row.Name, insert)
-	record.AppendChange(&fields, &CustomEmojis.Image, before.Image, row.Image, insert)
-	record.AppendChange(&fields, &CustomEmojis.ContentType, before.ContentType, row.ContentType, insert)
-	record.AppendChange(&fields, &CustomEmojis.CreatedAt, before.CreatedAt, row.CreatedAt, false)
-	record.AppendChange(&fields, &CustomEmojis.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
-	if insert {
-		return table.Create(ctx, db, fields...)
+	if collect {
+		record.AppendNullableChange(&fields, &CustomEmojis.CreatorID, before.CreatorID, row.CreatorID)
+		record.AppendChange(&fields, &CustomEmojis.Name, before.Name, row.Name, insert)
+		record.AppendChange(&fields, &CustomEmojis.Image, before.Image, row.Image, insert)
+		record.AppendChange(&fields, &CustomEmojis.ContentType, before.ContentType, row.ContentType, insert)
+		record.AppendChange(&fields, &CustomEmojis.CreatedAt, before.CreatedAt, row.CreatedAt, false)
+		record.AppendChange(&fields, &CustomEmojis.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
 	}
-	return table.Update(ctx, db, before.ID, fields...)
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.ID}, fields, nil
 }
 
 type EmailVerification struct {
@@ -827,21 +879,34 @@ func (table opsEmailVerification) Changes(row EmailVerification) record.Diff[Ema
 }
 
 func (table opsEmailVerification) Save(ctx context.Context, db record.DB, row EmailVerification) (EmailVerification, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return EmailVerification{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeEmailVerification.Update(ctx, db, keys, fields...)
+}
+
+func (opsEmailVerification) writePlan(row EmailVerification, collect bool) ([]any, record.Row[EmailVerification], error) {
 	before := row.revision
 	if before == nil {
-		return EmailVerification{}, errors.New("cannot save untracked EmailVerification: use New or load a full record")
+		return nil, nil, errors.New("cannot save untracked EmailVerification: use New or load a full record")
 	}
 	insert := before == &draftEmailVerification
 	var fields record.Row[EmailVerification]
-	if insert {
-		record.AppendChange(&fields, &EmailVerifications.TokenDigest, before.TokenDigest, row.TokenDigest, insert)
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &EmailVerifications.TokenDigest, before.TokenDigest, row.TokenDigest, insert)
+		}
+		record.AppendChange(&fields, &EmailVerifications.EmailAddress, before.EmailAddress, row.EmailAddress, insert)
+		record.AppendChange(&fields, &EmailVerifications.ExpiresAt, before.ExpiresAt, row.ExpiresAt, false)
 	}
-	record.AppendChange(&fields, &EmailVerifications.EmailAddress, before.EmailAddress, row.EmailAddress, insert)
-	record.AppendChange(&fields, &EmailVerifications.ExpiresAt, before.ExpiresAt, row.ExpiresAt, false)
 	if insert {
-		return table.Create(ctx, db, fields...)
+		return nil, fields, nil
 	}
-	return table.Update(ctx, db, before.TokenDigest, fields...)
+	return []any{before.TokenDigest}, fields, nil
 }
 
 type Membership struct {
@@ -894,7 +959,7 @@ type tableMembership struct {
 	UnreadAt        arel.Ordered[Membership, time.Time]
 	Room            record.Association[Membership, Room]
 	User            record.Association[Membership, User]
-	RoomConnections record.Association[Membership, RoomConnection]
+	RoomConnections childAssociation[Membership, RoomConnection]
 }
 
 var Memberships = tableMembership{
@@ -922,14 +987,14 @@ var Memberships = tableMembership{
 			row.User = &items[0]
 		}
 	}).WithForeignKeys([]string{"user_id"}),
-	RoomConnections: record.NewAssociation("Membership.RoomConnections", record.ProjectRecord(record.From[RoomConnection]("public", "room_connections"), columnsRoomConnection).WithBatchSchema(&batchesRoomConnection).WithSnapshot(snapshotRoomConnection), []string{"membership_id"}, func(row *Membership) []arel.Argument {
+	RoomConnections: childAssociation[Membership, RoomConnection]{record.NewAssociation("Membership.RoomConnections", record.ProjectRecord(record.From[RoomConnection]("public", "room_connections"), columnsRoomConnection).WithBatchSchema(&batchesRoomConnection).WithSnapshot(snapshotRoomConnection), []string{"membership_id"}, func(row *Membership) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *Membership, items []RoomConnection) {
 		if items == nil {
 			items = []RoomConnection{}
 		}
 		row.RoomConnections = items
-	}).WithParentKeys([]string{"id"}).WithInverse("RoomConnection.Membership", func(child *RoomConnection, owner *Membership) { child.Membership = owner }),
+	}).WithParentKeys([]string{"id"}).WithInverse("RoomConnection.Membership", func(child *RoomConnection, owner *Membership) { child.Membership = owner }), &storeRoomConnection, childPlanner[RoomConnection](opsRoomConnection{}).writePlan},
 }
 
 func (opsMembership) Diff(before, after *Membership) record.Diff[Membership] {
@@ -1029,22 +1094,35 @@ func (table opsMembership) Changes(row Membership) record.Diff[Membership] {
 }
 
 func (table opsMembership) Save(ctx context.Context, db record.DB, row Membership) (Membership, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return Membership{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeMembership.Update(ctx, db, keys, fields...)
+}
+
+func (opsMembership) writePlan(row Membership, collect bool) ([]any, record.Row[Membership], error) {
 	before := row.revision
 	if before == nil {
-		return Membership{}, errors.New("cannot save untracked Membership: use New or load a full record")
+		return nil, nil, errors.New("cannot save untracked Membership: use New or load a full record")
 	}
 	insert := before == &draftMembership
 	var fields record.Row[Membership]
-	record.AppendChange(&fields, &Memberships.RoomID, before.RoomID, row.RoomID, insert)
-	record.AppendChange(&fields, &Memberships.UserID, before.UserID, row.UserID, insert)
-	record.AppendChange(&fields, &Memberships.Involvement, before.Involvement, row.Involvement, false)
-	record.AppendChange(&fields, &Memberships.CreatedAt, before.CreatedAt, row.CreatedAt, false)
-	record.AppendChange(&fields, &Memberships.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
-	record.AppendNullableChange(&fields, &Memberships.UnreadAt, before.UnreadAt, row.UnreadAt)
-	if insert {
-		return table.Create(ctx, db, fields...)
+	if collect {
+		record.AppendChange(&fields, &Memberships.RoomID, before.RoomID, row.RoomID, insert)
+		record.AppendChange(&fields, &Memberships.UserID, before.UserID, row.UserID, insert)
+		record.AppendChange(&fields, &Memberships.Involvement, before.Involvement, row.Involvement, false)
+		record.AppendChange(&fields, &Memberships.CreatedAt, before.CreatedAt, row.CreatedAt, false)
+		record.AppendChange(&fields, &Memberships.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
+		record.AppendNullableChange(&fields, &Memberships.UnreadAt, before.UnreadAt, row.UnreadAt)
 	}
-	return table.Update(ctx, db, before.ID, fields...)
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.ID}, fields, nil
 }
 
 type MessageFile struct {
@@ -1182,21 +1260,34 @@ func (table opsMessageFile) Changes(row MessageFile) record.Diff[MessageFile] {
 }
 
 func (table opsMessageFile) Save(ctx context.Context, db record.DB, row MessageFile) (MessageFile, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return MessageFile{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeMessageFile.Update(ctx, db, keys, fields...)
+}
+
+func (opsMessageFile) writePlan(row MessageFile, collect bool) ([]any, record.Row[MessageFile], error) {
 	before := row.revision
 	if before == nil {
-		return MessageFile{}, errors.New("cannot save untracked MessageFile: use New or load a full record")
+		return nil, nil, errors.New("cannot save untracked MessageFile: use New or load a full record")
 	}
 	insert := before == &draftMessageFile
 	var fields record.Row[MessageFile]
-	if insert {
-		record.AppendChange(&fields, &MessageFiles.MessageID, before.MessageID, row.MessageID, insert)
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &MessageFiles.MessageID, before.MessageID, row.MessageID, insert)
+		}
+		record.AppendChange(&fields, &MessageFiles.Original, before.Original, row.Original, insert)
+		record.AppendNullableChange(&fields, &MessageFiles.Preview, before.Preview, row.Preview)
 	}
-	record.AppendChange(&fields, &MessageFiles.Original, before.Original, row.Original, insert)
-	record.AppendNullableChange(&fields, &MessageFiles.Preview, before.Preview, row.Preview)
 	if insert {
-		return table.Create(ctx, db, fields...)
+		return nil, fields, nil
 	}
-	return table.Update(ctx, db, before.MessageID, fields...)
+	return []any{before.MessageID}, fields, nil
 }
 
 type Message struct {
@@ -1259,8 +1350,8 @@ type tableMessage struct {
 	ByteSize        arel.Number[Message, int64, pgtype.Numeric, pgtype.Numeric]
 	HasPreview      arel.Column[Message, bool]
 	SearchDocument  arel.TSVector[Message, pgtype.TSVector]
-	Boosts          record.Association[Message, Boost]
-	MessageFile     record.Association[Message, MessageFile]
+	Boosts          childAssociation[Message, Boost]
+	MessageFile     childAssociation[Message, MessageFile]
 	Creator         record.Association[Message, User]
 	Room            record.Association[Message, Room]
 }
@@ -1279,22 +1370,22 @@ var Messages = tableMessage{
 	ByteSize:        arel.NumericColumn[Message, int64, pgtype.Numeric, pgtype.Numeric]("byte_size"),
 	HasPreview:      "has_preview",
 	SearchDocument:  arel.TSVector[Message, pgtype.TSVector]{Column: "search_document"},
-	Boosts: record.NewAssociation("Message.Boosts", record.ProjectRecord(record.From[Boost]("public", "boosts"), columnsBoost).WithBatchSchema(&batchesBoost).WithSnapshot(snapshotBoost), []string{"message_id"}, func(row *Message) []arel.Argument {
+	Boosts: childAssociation[Message, Boost]{record.NewAssociation("Message.Boosts", record.ProjectRecord(record.From[Boost]("public", "boosts"), columnsBoost).WithBatchSchema(&batchesBoost).WithSnapshot(snapshotBoost), []string{"message_id"}, func(row *Message) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *Message, items []Boost) {
 		if items == nil {
 			items = []Boost{}
 		}
 		row.Boosts = items
-	}).WithParentKeys([]string{"id"}).WithInverse("Boost.Message", func(child *Boost, owner *Message) { child.Message = owner }),
-	MessageFile: record.NewAssociation("Message.MessageFile", record.ProjectRecord(record.From[MessageFile]("public", "message_files"), columnsMessageFile).WithBatchSchema(&batchesMessageFile).WithSnapshot(snapshotMessageFile), []string{"message_id"}, func(row *Message) []arel.Argument {
+	}).WithParentKeys([]string{"id"}).WithInverse("Boost.Message", func(child *Boost, owner *Message) { child.Message = owner }), &storeBoost, childPlanner[Boost](opsBoost{}).writePlan},
+	MessageFile: childAssociation[Message, MessageFile]{record.NewAssociation("Message.MessageFile", record.ProjectRecord(record.From[MessageFile]("public", "message_files"), columnsMessageFile).WithBatchSchema(&batchesMessageFile).WithSnapshot(snapshotMessageFile), []string{"message_id"}, func(row *Message) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *Message, items []MessageFile) {
 		row.MessageFile = nil
 		if len(items) > 0 {
 			row.MessageFile = &items[0]
 		}
-	}).WithParentKeys([]string{"id"}).WithInverse("MessageFile.Message", func(child *MessageFile, owner *Message) { child.Message = owner }),
+	}).WithParentKeys([]string{"id"}).WithInverse("MessageFile.Message", func(child *MessageFile, owner *Message) { child.Message = owner }), &storeMessageFile, childPlanner[MessageFile](opsMessageFile{}).writePlan},
 	Creator: record.NewAssociation("Message.Creator", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser), []string{"id"}, func(row *Message) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.CreatorID)}
 	}, func(row *Message, items []User) {
@@ -1423,26 +1514,39 @@ func (table opsMessage) Changes(row Message) record.Diff[Message] {
 }
 
 func (table opsMessage) Save(ctx context.Context, db record.DB, row Message) (Message, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return Message{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeMessage.Update(ctx, db, keys, fields...)
+}
+
+func (opsMessage) writePlan(row Message, collect bool) ([]any, record.Row[Message], error) {
 	before := row.revision
 	if before == nil {
-		return Message{}, errors.New("cannot save untracked Message: use New or load a full record")
+		return nil, nil, errors.New("cannot save untracked Message: use New or load a full record")
 	}
 	insert := before == &draftMessage
 	var fields record.Row[Message]
-	record.AppendChange(&fields, &Messages.RoomID, before.RoomID, row.RoomID, insert)
-	record.AppendChange(&fields, &Messages.CreatorID, before.CreatorID, row.CreatorID, insert)
-	record.AppendChange(&fields, &Messages.Body, before.Body, row.Body, insert)
-	record.AppendChange(&fields, &Messages.ClientMessageID, before.ClientMessageID, row.ClientMessageID, false)
-	record.AppendChange(&fields, &Messages.CreatedAt, before.CreatedAt, row.CreatedAt, false)
-	record.AppendChange(&fields, &Messages.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
-	record.AppendChange(&fields, &Messages.BodyHtml, before.BodyHtml, row.BodyHtml, false)
-	record.AppendChange(&fields, &Messages.Filename, before.Filename, row.Filename, false)
-	record.AppendChange(&fields, &Messages.ByteSize, before.ByteSize, row.ByteSize, false)
-	record.AppendChange(&fields, &Messages.HasPreview, before.HasPreview, row.HasPreview, false)
-	if insert {
-		return table.Create(ctx, db, fields...)
+	if collect {
+		record.AppendChange(&fields, &Messages.RoomID, before.RoomID, row.RoomID, insert)
+		record.AppendChange(&fields, &Messages.CreatorID, before.CreatorID, row.CreatorID, insert)
+		record.AppendChange(&fields, &Messages.Body, before.Body, row.Body, insert)
+		record.AppendChange(&fields, &Messages.ClientMessageID, before.ClientMessageID, row.ClientMessageID, false)
+		record.AppendChange(&fields, &Messages.CreatedAt, before.CreatedAt, row.CreatedAt, false)
+		record.AppendChange(&fields, &Messages.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
+		record.AppendChange(&fields, &Messages.BodyHtml, before.BodyHtml, row.BodyHtml, false)
+		record.AppendChange(&fields, &Messages.Filename, before.Filename, row.Filename, false)
+		record.AppendChange(&fields, &Messages.ByteSize, before.ByteSize, row.ByteSize, false)
+		record.AppendChange(&fields, &Messages.HasPreview, before.HasPreview, row.HasPreview, false)
 	}
-	return table.Update(ctx, db, before.ID, fields...)
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.ID}, fields, nil
 }
 
 type PasswordReset struct {
@@ -1587,21 +1691,34 @@ func (table opsPasswordReset) Changes(row PasswordReset) record.Diff[PasswordRes
 }
 
 func (table opsPasswordReset) Save(ctx context.Context, db record.DB, row PasswordReset) (PasswordReset, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return PasswordReset{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storePasswordReset.Update(ctx, db, keys, fields...)
+}
+
+func (opsPasswordReset) writePlan(row PasswordReset, collect bool) ([]any, record.Row[PasswordReset], error) {
 	before := row.revision
 	if before == nil {
-		return PasswordReset{}, errors.New("cannot save untracked PasswordReset: use New or load a full record")
+		return nil, nil, errors.New("cannot save untracked PasswordReset: use New or load a full record")
 	}
 	insert := before == &draftPasswordReset
 	var fields record.Row[PasswordReset]
-	if insert {
-		record.AppendChange(&fields, &PasswordResets.TokenDigest, before.TokenDigest, row.TokenDigest, insert)
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &PasswordResets.TokenDigest, before.TokenDigest, row.TokenDigest, insert)
+		}
+		record.AppendChange(&fields, &PasswordResets.UserID, before.UserID, row.UserID, insert)
+		record.AppendChange(&fields, &PasswordResets.ExpiresAt, before.ExpiresAt, row.ExpiresAt, false)
 	}
-	record.AppendChange(&fields, &PasswordResets.UserID, before.UserID, row.UserID, insert)
-	record.AppendChange(&fields, &PasswordResets.ExpiresAt, before.ExpiresAt, row.ExpiresAt, false)
 	if insert {
-		return table.Create(ctx, db, fields...)
+		return nil, fields, nil
 	}
-	return table.Update(ctx, db, before.TokenDigest, fields...)
+	return []any{before.TokenDigest}, fields, nil
 }
 
 type RoomConnection struct {
@@ -1766,23 +1883,36 @@ func (table opsRoomConnection) Changes(row RoomConnection) record.Diff[RoomConne
 }
 
 func (table opsRoomConnection) Save(ctx context.Context, db record.DB, row RoomConnection) (RoomConnection, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return RoomConnection{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeRoomConnection.Update(ctx, db, keys, fields...)
+}
+
+func (opsRoomConnection) writePlan(row RoomConnection, collect bool) ([]any, record.Row[RoomConnection], error) {
 	before := row.revision
 	if before == nil {
-		return RoomConnection{}, errors.New("cannot save untracked RoomConnection: use New or load a full record")
+		return nil, nil, errors.New("cannot save untracked RoomConnection: use New or load a full record")
 	}
 	insert := before == &draftRoomConnection
 	var fields record.Row[RoomConnection]
-	if insert {
-		record.AppendChange(&fields, &RoomConnections.ID, before.ID, row.ID, insert)
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &RoomConnections.ID, before.ID, row.ID, insert)
+		}
+		record.AppendChange(&fields, &RoomConnections.MembershipID, before.MembershipID, row.MembershipID, insert)
+		record.AppendChange(&fields, &RoomConnections.SessionID, before.SessionID, row.SessionID, insert)
+		record.AppendChange(&fields, &RoomConnections.Activity, before.Activity, row.Activity, insert)
+		record.AppendChange(&fields, &RoomConnections.ExpiresAt, before.ExpiresAt, row.ExpiresAt, insert)
 	}
-	record.AppendChange(&fields, &RoomConnections.MembershipID, before.MembershipID, row.MembershipID, insert)
-	record.AppendChange(&fields, &RoomConnections.SessionID, before.SessionID, row.SessionID, insert)
-	record.AppendChange(&fields, &RoomConnections.Activity, before.Activity, row.Activity, insert)
-	record.AppendChange(&fields, &RoomConnections.ExpiresAt, before.ExpiresAt, row.ExpiresAt, insert)
 	if insert {
-		return table.Create(ctx, db, fields...)
+		return nil, fields, nil
 	}
-	return table.Update(ctx, db, before.ID, fields...)
+	return []any{before.ID}, fields, nil
 }
 
 type Room struct {
@@ -1830,8 +1960,8 @@ type tableRoom struct {
 	CreatedAt               arel.Ordered[Room, time.Time]
 	UpdatedAt               arel.Ordered[Room, time.Time]
 	MessagesCount           arel.Number[Room, int64, pgtype.Numeric, pgtype.Numeric]
-	Memberships             record.Association[Room, Membership]
-	Messages                record.Association[Room, Message]
+	Memberships             childAssociation[Room, Membership]
+	Messages                childAssociation[Room, Message]
 	Creator                 record.Association[Room, User]
 	UsersThroughMemberships record.Through[Room, Membership, User]
 }
@@ -1845,22 +1975,22 @@ var Rooms = tableRoom{
 	CreatedAt:     arel.Ordered[Room, time.Time]{Column: "created_at"},
 	UpdatedAt:     arel.Ordered[Room, time.Time]{Column: "updated_at"},
 	MessagesCount: arel.NumericColumn[Room, int64, pgtype.Numeric, pgtype.Numeric]("messages_count"),
-	Memberships: record.NewAssociation("Room.Memberships", record.ProjectRecord(record.From[Membership]("public", "memberships"), columnsMembership).WithBatchSchema(&batchesMembership).WithSnapshot(snapshotMembership), []string{"room_id"}, func(row *Room) []arel.Argument {
+	Memberships: childAssociation[Room, Membership]{record.NewAssociation("Room.Memberships", record.ProjectRecord(record.From[Membership]("public", "memberships"), columnsMembership).WithBatchSchema(&batchesMembership).WithSnapshot(snapshotMembership), []string{"room_id"}, func(row *Room) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *Room, items []Membership) {
 		if items == nil {
 			items = []Membership{}
 		}
 		row.Memberships = items
-	}).WithParentKeys([]string{"id"}).WithInverse("Membership.Room", func(child *Membership, owner *Room) { child.Room = owner }),
-	Messages: record.NewAssociation("Room.Messages", record.ProjectRecord(record.From[Message]("public", "messages"), columnsMessage).WithBatchSchema(&batchesMessage).WithSnapshot(snapshotMessage), []string{"room_id"}, func(row *Room) []arel.Argument {
+	}).WithParentKeys([]string{"id"}).WithInverse("Membership.Room", func(child *Membership, owner *Room) { child.Room = owner }), &storeMembership, childPlanner[Membership](opsMembership{}).writePlan},
+	Messages: childAssociation[Room, Message]{record.NewAssociation("Room.Messages", record.ProjectRecord(record.From[Message]("public", "messages"), columnsMessage).WithBatchSchema(&batchesMessage).WithSnapshot(snapshotMessage), []string{"room_id"}, func(row *Room) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *Room, items []Message) {
 		if items == nil {
 			items = []Message{}
 		}
 		row.Messages = items
-	}).WithParentKeys([]string{"id"}).WithInverse("Message.Room", func(child *Message, owner *Room) { child.Room = owner }),
+	}).WithParentKeys([]string{"id"}).WithInverse("Message.Room", func(child *Message, owner *Room) { child.Room = owner }), &storeMessage, childPlanner[Message](opsMessage{}).writePlan},
 	Creator: record.NewAssociation("Room.Creator", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser), []string{"id"}, func(row *Room) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.CreatorID)}
 	}, func(row *Room, items []User) {
@@ -1983,22 +2113,35 @@ func (table opsRoom) Changes(row Room) record.Diff[Room] {
 }
 
 func (table opsRoom) Save(ctx context.Context, db record.DB, row Room) (Room, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return Room{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeRoom.Update(ctx, db, keys, fields...)
+}
+
+func (opsRoom) writePlan(row Room, collect bool) ([]any, record.Row[Room], error) {
 	before := row.revision
 	if before == nil {
-		return Room{}, errors.New("cannot save untracked Room: use New or load a full record")
+		return nil, nil, errors.New("cannot save untracked Room: use New or load a full record")
 	}
 	insert := before == &draftRoom
 	var fields record.Row[Room]
-	record.AppendChange(&fields, &Rooms.CreatorID, before.CreatorID, row.CreatorID, insert)
-	record.AppendChange(&fields, &Rooms.Name, before.Name, row.Name, insert)
-	record.AppendChange(&fields, &Rooms.Kind, before.Kind, row.Kind, insert)
-	record.AppendChange(&fields, &Rooms.CreatedAt, before.CreatedAt, row.CreatedAt, false)
-	record.AppendChange(&fields, &Rooms.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
-	record.AppendChange(&fields, &Rooms.MessagesCount, before.MessagesCount, row.MessagesCount, false)
-	if insert {
-		return table.Create(ctx, db, fields...)
+	if collect {
+		record.AppendChange(&fields, &Rooms.CreatorID, before.CreatorID, row.CreatorID, insert)
+		record.AppendChange(&fields, &Rooms.Name, before.Name, row.Name, insert)
+		record.AppendChange(&fields, &Rooms.Kind, before.Kind, row.Kind, insert)
+		record.AppendChange(&fields, &Rooms.CreatedAt, before.CreatedAt, row.CreatedAt, false)
+		record.AppendChange(&fields, &Rooms.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
+		record.AppendChange(&fields, &Rooms.MessagesCount, before.MessagesCount, row.MessagesCount, false)
 	}
-	return table.Update(ctx, db, before.ID, fields...)
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.ID}, fields, nil
 }
 
 type Search struct {
@@ -2153,20 +2296,33 @@ func (table opsSearch) Changes(row Search) record.Diff[Search] {
 }
 
 func (table opsSearch) Save(ctx context.Context, db record.DB, row Search) (Search, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return Search{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeSearch.Update(ctx, db, keys, fields...)
+}
+
+func (opsSearch) writePlan(row Search, collect bool) ([]any, record.Row[Search], error) {
 	before := row.revision
 	if before == nil {
-		return Search{}, errors.New("cannot save untracked Search: use New or load a full record")
+		return nil, nil, errors.New("cannot save untracked Search: use New or load a full record")
 	}
 	insert := before == &draftSearch
 	var fields record.Row[Search]
-	record.AppendChange(&fields, &Searches.UserID, before.UserID, row.UserID, insert)
-	record.AppendChange(&fields, &Searches.QueryColumn, before.Query, row.Query, insert)
-	record.AppendChange(&fields, &Searches.CreatedAt, before.CreatedAt, row.CreatedAt, false)
-	record.AppendChange(&fields, &Searches.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
-	if insert {
-		return table.Create(ctx, db, fields...)
+	if collect {
+		record.AppendChange(&fields, &Searches.UserID, before.UserID, row.UserID, insert)
+		record.AppendChange(&fields, &Searches.QueryColumn, before.Query, row.Query, insert)
+		record.AppendChange(&fields, &Searches.CreatedAt, before.CreatedAt, row.CreatedAt, false)
+		record.AppendChange(&fields, &Searches.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
 	}
-	return table.Update(ctx, db, before.ID, fields...)
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.ID}, fields, nil
 }
 
 type Session struct {
@@ -2216,7 +2372,7 @@ type tableSession struct {
 	LastActiveAt    arel.Ordered[Session, time.Time]
 	CreatedAt       arel.Ordered[Session, time.Time]
 	UpdatedAt       arel.Ordered[Session, time.Time]
-	RoomConnections record.Association[Session, RoomConnection]
+	RoomConnections childAssociation[Session, RoomConnection]
 	User            record.Association[Session, User]
 }
 
@@ -2230,14 +2386,14 @@ var Sessions = tableSession{
 	LastActiveAt: arel.Ordered[Session, time.Time]{Column: "last_active_at"},
 	CreatedAt:    arel.Ordered[Session, time.Time]{Column: "created_at"},
 	UpdatedAt:    arel.Ordered[Session, time.Time]{Column: "updated_at"},
-	RoomConnections: record.NewAssociation("Session.RoomConnections", record.ProjectRecord(record.From[RoomConnection]("public", "room_connections"), columnsRoomConnection).WithBatchSchema(&batchesRoomConnection).WithSnapshot(snapshotRoomConnection), []string{"session_id"}, func(row *Session) []arel.Argument {
+	RoomConnections: childAssociation[Session, RoomConnection]{record.NewAssociation("Session.RoomConnections", record.ProjectRecord(record.From[RoomConnection]("public", "room_connections"), columnsRoomConnection).WithBatchSchema(&batchesRoomConnection).WithSnapshot(snapshotRoomConnection), []string{"session_id"}, func(row *Session) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *Session, items []RoomConnection) {
 		if items == nil {
 			items = []RoomConnection{}
 		}
 		row.RoomConnections = items
-	}).WithParentKeys([]string{"id"}).WithInverse("RoomConnection.Session", func(child *RoomConnection, owner *Session) { child.Session = owner }),
+	}).WithParentKeys([]string{"id"}).WithInverse("RoomConnection.Session", func(child *RoomConnection, owner *Session) { child.Session = owner }), &storeRoomConnection, childPlanner[RoomConnection](opsRoomConnection{}).writePlan},
 	User: record.NewAssociation("Session.User", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser), []string{"id"}, func(row *Session) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.UserID)}
 	}, func(row *Session, items []User) {
@@ -2346,23 +2502,36 @@ func (table opsSession) Changes(row Session) record.Diff[Session] {
 }
 
 func (table opsSession) Save(ctx context.Context, db record.DB, row Session) (Session, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return Session{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeSession.Update(ctx, db, keys, fields...)
+}
+
+func (opsSession) writePlan(row Session, collect bool) ([]any, record.Row[Session], error) {
 	before := row.revision
 	if before == nil {
-		return Session{}, errors.New("cannot save untracked Session: use New or load a full record")
+		return nil, nil, errors.New("cannot save untracked Session: use New or load a full record")
 	}
 	insert := before == &draftSession
 	var fields record.Row[Session]
-	record.AppendChange(&fields, &Sessions.UserID, before.UserID, row.UserID, insert)
-	record.AppendChange(&fields, &Sessions.TokenDigest, before.TokenDigest, row.TokenDigest, insert)
-	record.AppendChange(&fields, &Sessions.UserAgent, before.UserAgent, row.UserAgent, insert)
-	record.AppendChange(&fields, &Sessions.IPAddress, before.IPAddress, row.IPAddress, insert)
-	record.AppendChange(&fields, &Sessions.LastActiveAt, before.LastActiveAt, row.LastActiveAt, false)
-	record.AppendChange(&fields, &Sessions.CreatedAt, before.CreatedAt, row.CreatedAt, false)
-	record.AppendChange(&fields, &Sessions.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
-	if insert {
-		return table.Create(ctx, db, fields...)
+	if collect {
+		record.AppendChange(&fields, &Sessions.UserID, before.UserID, row.UserID, insert)
+		record.AppendChange(&fields, &Sessions.TokenDigest, before.TokenDigest, row.TokenDigest, insert)
+		record.AppendChange(&fields, &Sessions.UserAgent, before.UserAgent, row.UserAgent, insert)
+		record.AppendChange(&fields, &Sessions.IPAddress, before.IPAddress, row.IPAddress, insert)
+		record.AppendChange(&fields, &Sessions.LastActiveAt, before.LastActiveAt, row.LastActiveAt, false)
+		record.AppendChange(&fields, &Sessions.CreatedAt, before.CreatedAt, row.CreatedAt, false)
+		record.AppendChange(&fields, &Sessions.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
 	}
-	return table.Update(ctx, db, before.ID, fields...)
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.ID}, fields, nil
 }
 
 type User struct {
@@ -2423,15 +2592,15 @@ type tableUser struct {
 	CreatedAt               arel.Ordered[User, time.Time]
 	UpdatedAt               arel.Ordered[User, time.Time]
 	Bio                     arel.Text[User]
-	Avatar                  record.Association[User, Avatar]
-	Boosts                  record.Association[User, Boost]
-	CustomEmojis            record.Association[User, CustomEmoji]
-	Memberships             record.Association[User, Membership]
-	Messages                record.Association[User, Message]
-	PasswordResets          record.Association[User, PasswordReset]
-	Rooms                   record.Association[User, Room]
-	Searches                record.Association[User, Search]
-	Sessions                record.Association[User, Session]
+	Avatar                  childAssociation[User, Avatar]
+	Boosts                  childAssociation[User, Boost]
+	CustomEmojis            childAssociation[User, CustomEmoji]
+	Memberships             childAssociation[User, Membership]
+	Messages                childAssociation[User, Message]
+	PasswordResets          childAssociation[User, PasswordReset]
+	Rooms                   childAssociation[User, Room]
+	Searches                childAssociation[User, Search]
+	Sessions                childAssociation[User, Session]
 	RoomsThroughMemberships record.Through[User, Membership, Room]
 }
 
@@ -2446,78 +2615,78 @@ var Users = tableUser{
 	CreatedAt:      arel.Ordered[User, time.Time]{Column: "created_at"},
 	UpdatedAt:      arel.Ordered[User, time.Time]{Column: "updated_at"},
 	Bio:            arel.TextColumn[User]("bio"),
-	Avatar: record.NewAssociation("User.Avatar", record.ProjectRecord(record.From[Avatar]("public", "avatars"), columnsAvatar).WithBatchSchema(&batchesAvatar).WithSnapshot(snapshotAvatar), []string{"user_id"}, func(row *User) []arel.Argument {
+	Avatar: childAssociation[User, Avatar]{record.NewAssociation("User.Avatar", record.ProjectRecord(record.From[Avatar]("public", "avatars"), columnsAvatar).WithBatchSchema(&batchesAvatar).WithSnapshot(snapshotAvatar), []string{"user_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *User, items []Avatar) {
 		row.Avatar = nil
 		if len(items) > 0 {
 			row.Avatar = &items[0]
 		}
-	}).WithParentKeys([]string{"id"}).WithInverse("Avatar.User", func(child *Avatar, owner *User) { child.User = owner }),
-	Boosts: record.NewAssociation("User.Boosts", record.ProjectRecord(record.From[Boost]("public", "boosts"), columnsBoost).WithBatchSchema(&batchesBoost).WithSnapshot(snapshotBoost), []string{"booster_id"}, func(row *User) []arel.Argument {
+	}).WithParentKeys([]string{"id"}).WithInverse("Avatar.User", func(child *Avatar, owner *User) { child.User = owner }), &storeAvatar, childPlanner[Avatar](opsAvatar{}).writePlan},
+	Boosts: childAssociation[User, Boost]{record.NewAssociation("User.Boosts", record.ProjectRecord(record.From[Boost]("public", "boosts"), columnsBoost).WithBatchSchema(&batchesBoost).WithSnapshot(snapshotBoost), []string{"booster_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *User, items []Boost) {
 		if items == nil {
 			items = []Boost{}
 		}
 		row.Boosts = items
-	}).WithParentKeys([]string{"id"}).WithInverse("Boost.Booster", func(child *Boost, owner *User) { child.Booster = owner }),
-	CustomEmojis: record.NewAssociation("User.CustomEmojis", record.ProjectRecord(record.From[CustomEmoji]("public", "custom_emojis"), columnsCustomEmoji).WithBatchSchema(&batchesCustomEmoji).WithSnapshot(snapshotCustomEmoji), []string{"creator_id"}, func(row *User) []arel.Argument {
+	}).WithParentKeys([]string{"id"}).WithInverse("Boost.Booster", func(child *Boost, owner *User) { child.Booster = owner }), &storeBoost, childPlanner[Boost](opsBoost{}).writePlan},
+	CustomEmojis: childAssociation[User, CustomEmoji]{record.NewAssociation("User.CustomEmojis", record.ProjectRecord(record.From[CustomEmoji]("public", "custom_emojis"), columnsCustomEmoji).WithBatchSchema(&batchesCustomEmoji).WithSnapshot(snapshotCustomEmoji), []string{"creator_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *User, items []CustomEmoji) {
 		if items == nil {
 			items = []CustomEmoji{}
 		}
 		row.CustomEmojis = items
-	}).WithParentKeys([]string{"id"}).WithInverse("CustomEmoji.Creator", func(child *CustomEmoji, owner *User) { child.Creator = owner }),
-	Memberships: record.NewAssociation("User.Memberships", record.ProjectRecord(record.From[Membership]("public", "memberships"), columnsMembership).WithBatchSchema(&batchesMembership).WithSnapshot(snapshotMembership), []string{"user_id"}, func(row *User) []arel.Argument {
+	}).WithParentKeys([]string{"id"}).WithInverse("CustomEmoji.Creator", func(child *CustomEmoji, owner *User) { child.Creator = owner }), &storeCustomEmoji, childPlanner[CustomEmoji](opsCustomEmoji{}).writePlan},
+	Memberships: childAssociation[User, Membership]{record.NewAssociation("User.Memberships", record.ProjectRecord(record.From[Membership]("public", "memberships"), columnsMembership).WithBatchSchema(&batchesMembership).WithSnapshot(snapshotMembership), []string{"user_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *User, items []Membership) {
 		if items == nil {
 			items = []Membership{}
 		}
 		row.Memberships = items
-	}).WithParentKeys([]string{"id"}).WithInverse("Membership.User", func(child *Membership, owner *User) { child.User = owner }),
-	Messages: record.NewAssociation("User.Messages", record.ProjectRecord(record.From[Message]("public", "messages"), columnsMessage).WithBatchSchema(&batchesMessage).WithSnapshot(snapshotMessage), []string{"creator_id"}, func(row *User) []arel.Argument {
+	}).WithParentKeys([]string{"id"}).WithInverse("Membership.User", func(child *Membership, owner *User) { child.User = owner }), &storeMembership, childPlanner[Membership](opsMembership{}).writePlan},
+	Messages: childAssociation[User, Message]{record.NewAssociation("User.Messages", record.ProjectRecord(record.From[Message]("public", "messages"), columnsMessage).WithBatchSchema(&batchesMessage).WithSnapshot(snapshotMessage), []string{"creator_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *User, items []Message) {
 		if items == nil {
 			items = []Message{}
 		}
 		row.Messages = items
-	}).WithParentKeys([]string{"id"}).WithInverse("Message.Creator", func(child *Message, owner *User) { child.Creator = owner }),
-	PasswordResets: record.NewAssociation("User.PasswordResets", record.ProjectRecord(record.From[PasswordReset]("public", "password_resets"), columnsPasswordReset).WithBatchSchema(&batchesPasswordReset).WithSnapshot(snapshotPasswordReset), []string{"user_id"}, func(row *User) []arel.Argument {
+	}).WithParentKeys([]string{"id"}).WithInverse("Message.Creator", func(child *Message, owner *User) { child.Creator = owner }), &storeMessage, childPlanner[Message](opsMessage{}).writePlan},
+	PasswordResets: childAssociation[User, PasswordReset]{record.NewAssociation("User.PasswordResets", record.ProjectRecord(record.From[PasswordReset]("public", "password_resets"), columnsPasswordReset).WithBatchSchema(&batchesPasswordReset).WithSnapshot(snapshotPasswordReset), []string{"user_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *User, items []PasswordReset) {
 		if items == nil {
 			items = []PasswordReset{}
 		}
 		row.PasswordResets = items
-	}).WithParentKeys([]string{"id"}).WithInverse("PasswordReset.User", func(child *PasswordReset, owner *User) { child.User = owner }),
-	Rooms: record.NewAssociation("User.Rooms", record.ProjectRecord(record.From[Room]("public", "rooms"), columnsRoom).WithBatchSchema(&batchesRoom).WithSnapshot(snapshotRoom), []string{"creator_id"}, func(row *User) []arel.Argument {
+	}).WithParentKeys([]string{"id"}).WithInverse("PasswordReset.User", func(child *PasswordReset, owner *User) { child.User = owner }), &storePasswordReset, childPlanner[PasswordReset](opsPasswordReset{}).writePlan},
+	Rooms: childAssociation[User, Room]{record.NewAssociation("User.Rooms", record.ProjectRecord(record.From[Room]("public", "rooms"), columnsRoom).WithBatchSchema(&batchesRoom).WithSnapshot(snapshotRoom), []string{"creator_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *User, items []Room) {
 		if items == nil {
 			items = []Room{}
 		}
 		row.Rooms = items
-	}).WithParentKeys([]string{"id"}).WithInverse("Room.Creator", func(child *Room, owner *User) { child.Creator = owner }),
-	Searches: record.NewAssociation("User.Searches", record.ProjectRecord(record.From[Search]("public", "searches"), columnsSearch).WithBatchSchema(&batchesSearch).WithSnapshot(snapshotSearch), []string{"user_id"}, func(row *User) []arel.Argument {
+	}).WithParentKeys([]string{"id"}).WithInverse("Room.Creator", func(child *Room, owner *User) { child.Creator = owner }), &storeRoom, childPlanner[Room](opsRoom{}).writePlan},
+	Searches: childAssociation[User, Search]{record.NewAssociation("User.Searches", record.ProjectRecord(record.From[Search]("public", "searches"), columnsSearch).WithBatchSchema(&batchesSearch).WithSnapshot(snapshotSearch), []string{"user_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *User, items []Search) {
 		if items == nil {
 			items = []Search{}
 		}
 		row.Searches = items
-	}).WithParentKeys([]string{"id"}).WithInverse("Search.User", func(child *Search, owner *User) { child.User = owner }),
-	Sessions: record.NewAssociation("User.Sessions", record.ProjectRecord(record.From[Session]("public", "sessions"), columnsSession).WithBatchSchema(&batchesSession).WithSnapshot(snapshotSession), []string{"user_id"}, func(row *User) []arel.Argument {
+	}).WithParentKeys([]string{"id"}).WithInverse("Search.User", func(child *Search, owner *User) { child.User = owner }), &storeSearch, childPlanner[Search](opsSearch{}).writePlan},
+	Sessions: childAssociation[User, Session]{record.NewAssociation("User.Sessions", record.ProjectRecord(record.From[Session]("public", "sessions"), columnsSession).WithBatchSchema(&batchesSession).WithSnapshot(snapshotSession), []string{"user_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *User, items []Session) {
 		if items == nil {
 			items = []Session{}
 		}
 		row.Sessions = items
-	}).WithParentKeys([]string{"id"}).WithInverse("Session.User", func(child *Session, owner *User) { child.User = owner }),
+	}).WithParentKeys([]string{"id"}).WithInverse("Session.User", func(child *Session, owner *User) { child.User = owner }), &storeSession, childPlanner[Session](opsSession{}).writePlan},
 	RoomsThroughMemberships: record.NewThrough(record.NewAssociation("User.RoomsThroughMemberships", record.ProjectRecord(record.From[Room]("public", "rooms"), columnsRoom).WithBatchSchema(&batchesRoom).WithSnapshot(snapshotRoom), []string{"user_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *User, items []Room) {
@@ -2627,22 +2796,54 @@ func (table opsUser) Changes(row User) record.Diff[User] {
 }
 
 func (table opsUser) Save(ctx context.Context, db record.DB, row User) (User, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return User{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeUser.Update(ctx, db, keys, fields...)
+}
+
+func (opsUser) writePlan(row User, collect bool) ([]any, record.Row[User], error) {
 	before := row.revision
 	if before == nil {
-		return User{}, errors.New("cannot save untracked User: use New or load a full record")
+		return nil, nil, errors.New("cannot save untracked User: use New or load a full record")
 	}
 	insert := before == &draftUser
 	var fields record.Row[User]
-	record.AppendChange(&fields, &Users.Name, before.Name, row.Name, insert)
-	record.AppendChange(&fields, &Users.EmailAddress, before.EmailAddress, row.EmailAddress, insert)
-	record.AppendChange(&fields, &Users.PasswordDigest, before.PasswordDigest, row.PasswordDigest, insert)
-	record.AppendChange(&fields, &Users.Role, before.Role, row.Role, false)
-	record.AppendChange(&fields, &Users.Status, before.Status, row.Status, false)
-	record.AppendChange(&fields, &Users.CreatedAt, before.CreatedAt, row.CreatedAt, false)
-	record.AppendChange(&fields, &Users.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
-	record.AppendChange(&fields, &Users.Bio, before.Bio, row.Bio, false)
-	if insert {
-		return table.Create(ctx, db, fields...)
+	if collect {
+		record.AppendChange(&fields, &Users.Name, before.Name, row.Name, insert)
+		record.AppendChange(&fields, &Users.EmailAddress, before.EmailAddress, row.EmailAddress, insert)
+		record.AppendChange(&fields, &Users.PasswordDigest, before.PasswordDigest, row.PasswordDigest, insert)
+		record.AppendChange(&fields, &Users.Role, before.Role, row.Role, false)
+		record.AppendChange(&fields, &Users.Status, before.Status, row.Status, false)
+		record.AppendChange(&fields, &Users.CreatedAt, before.CreatedAt, row.CreatedAt, false)
+		record.AppendChange(&fields, &Users.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
+		record.AppendChange(&fields, &Users.Bio, before.Bio, row.Bio, false)
 	}
-	return table.Update(ctx, db, before.ID, fields...)
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.ID}, fields, nil
+}
+
+type childPlanner[T any] interface {
+	writePlan(T, bool) ([]any, record.Row[T], error)
+}
+type childAssociation[P, T any] struct {
+	record.Association[P, T]
+	store *record.StoreFor[T, record.DB]
+	plan  func(T, bool) ([]any, record.Row[T], error)
+}
+type childRows[T any] struct {
+	record.Relation[T]
+	record.ChildWrites[T, record.DB]
+}
+
+func (a childAssociation[P, T]) For(owner P) childRows[T] { return a.ForPtr(&owner) }
+func (a childAssociation[P, T]) ForPtr(owner *P) childRows[T] {
+	q := a.Association.ForPtr(owner)
+	return childRows[T]{q, a.store.ForOwner(q.Query(), a.plan)}
 }

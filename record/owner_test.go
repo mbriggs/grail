@@ -68,7 +68,9 @@ func exerciseOwner[D any](t *testing.T, db D, store record.StoreFor[ownedMessage
 	ctx := t.Context()
 	id, room := arel.Column[ownedMessage, int64]("id"), arel.Column[ownedMessage, int64]("room_id")
 	body := arel.Column[ownedMessage, string]("body")
-	messages := record.OwnerTrial[ownedMessage, D]{Store: store, Scope: scope}
+	messages := store.ForOwner(scope.Query(), func(m ownedMessage, _ bool) ([]any, record.Row[ownedMessage], error) {
+		return []any{m.ID, m.LockVersion}, nil, nil
+	})
 	if _, err := messages.Create(ctx, db, id.Set(1), body.Set("draft"), room.Set(2)); err == nil {
 		t.Fatal("owner override")
 	}
@@ -76,23 +78,23 @@ func exerciseOwner[D any](t *testing.T, db D, store record.StoreFor[ownedMessage
 	if err != nil || m.RoomID != 1 || m.LockVersion != 0 {
 		t.Fatal(m, err)
 	}
-	keys := []any{m.ID, m.LockVersion}
-	if _, err := messages.Update(ctx, db, keys, room.Set(2)); err == nil {
+
+	if _, err := messages.Update(ctx, db, m, room.Set(2)); err == nil {
 		t.Fatal("owner transfer")
 	}
-	saved, err := messages.Update(ctx, db, keys, body.Set("edited"))
+	saved, err := messages.Update(ctx, db, m, body.Set("edited"))
 	if err != nil || saved.LockVersion != 1 || saved.Body != "edited" {
 		t.Fatal(saved, err)
 	}
-	if _, err := messages.Update(ctx, db, keys, body.Set("stale")); !errors.Is(err, record.ErrStale) {
+	if _, err := messages.Update(ctx, db, m, body.Set("stale")); !errors.Is(err, record.ErrStale) {
 		t.Fatal(err)
 	}
 	// Deliberately keep the version unchanged. Only the owner filter can
 	// prevent a stale writer from modifying or even refreshing the moved row.
 	move(ctx)
-	keys[1] = saved.LockVersion
+
 	for _, changes := range []record.Row[ownedMessage]{nil, {body.Set("wrong room")}} {
-		if _, err := messages.Update(ctx, db, keys, changes...); !errors.Is(err, record.ErrStale) {
+		if _, err := messages.Update(ctx, db, saved, changes...); !errors.Is(err, record.ErrStale) {
 			t.Fatal(err)
 		}
 	}

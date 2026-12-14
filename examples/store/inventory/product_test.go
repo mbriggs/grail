@@ -56,3 +56,21 @@ func BenchmarkProductAssignments(b *testing.B) {
 		}
 	}
 }
+
+// Keep query construction separate from the cost of executing SQL.
+func BenchmarkSubscriberScope(b *testing.B) {
+	owner := Product{ID: 1}
+	edge := Products.Subscribers
+	b.Run("relation", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			_ = edge.Association.For(owner).Query()
+		}
+	})
+	b.Run("direct", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			_ = edge.For(owner).Query()
+		}
+	})
+}

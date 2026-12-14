@@ -281,3 +281,42 @@ func TestSubscriberLookupSavepoint(t *testing.T) {
 		t.Fatal(saved, events)
 	}
 }
+
+func TestScopedSubscriberSave(t *testing.T) {
+	t.Parallel()
+	db := storeDB(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	other, err := pgx.ConnectConfig(ctx, db.Config().Copy())
+	check(t, err)
+	defer other.Close(context.Background())
+	p, s := inv.Products, inv.Subscribers
+	a, err := p.Create(ctx, db, p.Name.Set("Tea"))
+	check(t, err)
+	b, err := p.Create(ctx, db, p.Name.Set("Coffee"))
+	check(t, err)
+	subscribers := p.Subscribers.For(a)
+	row, err := subscribers.Create(ctx, db, s.Email.Set("before@example.org"))
+	check(t, err)
+	if row.ProductID != a.ID {
+		t.Fatal(row)
+	}
+	tx, err := db.Begin(ctx)
+	check(t, err)
+	defer tx.Rollback(ctx)
+	_, err = s.Update(ctx, tx, row.ID, s.ProductID.Set(b.ID))
+	check(t, err)
+	row.Email = "after@example.org"
+	done := make(chan error, 1)
+	go func() { _, err := subscribers.Save(ctx, other, row); done <- err }()
+	waitForWriter(t, ctx, tx, int32(other.PgConn().PID()), done)
+	check(t, tx.Commit(ctx))
+	if err := <-done; !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatal(err)
+	}
+	moved, err := s.Find(ctx, db, row.ID)
+	check(t, err)
+	if moved.ProductID != b.ID || moved.Email != "before@example.org" {
+		t.Fatal(moved)
+	}
+}

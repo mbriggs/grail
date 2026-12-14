@@ -49,7 +49,7 @@ type tableProduct struct {
 	CreatedAt      arel.Ordered[Product, time.Time]
 	UpdatedAt      arel.Ordered[Product, time.Time]
 	LockVersion    arel.Number[Product, int64, pgtype.Numeric, pgtype.Numeric]
-	Subscribers    record.Association[Product, Subscriber]
+	Subscribers    childAssociation[Product, Subscriber]
 }
 
 var Products = tableProduct{
@@ -60,14 +60,14 @@ var Products = tableProduct{
 	CreatedAt:      arel.Ordered[Product, time.Time]{Column: "created_at"},
 	UpdatedAt:      arel.Ordered[Product, time.Time]{Column: "updated_at"},
 	LockVersion:    arel.NumericColumn[Product, int64, pgtype.Numeric, pgtype.Numeric]("lock_version"),
-	Subscribers: record.NewAssociation("Product.Subscribers", record.ProjectRecord(record.From[Subscriber]("public", "subscribers"), columnsSubscriber).WithBatchSchema(&batchesSubscriber).WithSnapshot(snapshotSubscriber), []string{"product_id"}, func(row *Product) []arel.Argument {
+	Subscribers: childAssociation[Product, Subscriber]{record.NewAssociation("Product.Subscribers", record.ProjectRecord(record.From[Subscriber]("public", "subscribers"), columnsSubscriber).WithBatchSchema(&batchesSubscriber).WithSnapshot(snapshotSubscriber), []string{"product_id"}, func(row *Product) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *Product, items []Subscriber) {
 		if items == nil {
 			items = []Subscriber{}
 		}
 		row.Subscribers = items
-	}).WithParentKeys([]string{"id"}).WithInverse("Subscriber.Product", func(child *Subscriber, owner *Product) { child.Product = owner }),
+	}).WithParentKeys([]string{"id"}).WithInverse("Subscriber.Product", func(child *Subscriber, owner *Product) { child.Product = owner }), &storeSubscriber, childPlanner[Subscriber](opsSubscriber{}).writePlan},
 }
 
 func (opsProduct) Diff(before, after *Product) record.Diff[Product] {
@@ -176,20 +176,33 @@ func (table opsProduct) Changes(row Product) record.Diff[Product] {
 }
 
 func (table opsProduct) Save(ctx context.Context, db record.DB, row Product) (Product, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return Product{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeProduct.Update(ctx, db, keys, fields...)
+}
+
+func (opsProduct) writePlan(row Product, collect bool) ([]any, record.Row[Product], error) {
 	before := row.revision
 	if before == nil {
-		return Product{}, errors.New("cannot save untracked Product: use New or load a full record")
+		return nil, nil, errors.New("cannot save untracked Product: use New or load a full record")
 	}
 	insert := before == &draftProduct
 	var fields record.Row[Product]
-	record.AppendChange(&fields, &Products.Name, before.Name, row.Name, insert)
-	record.AppendChange(&fields, &Products.InventoryCount, before.InventoryCount, row.InventoryCount, false)
-	record.AppendChange(&fields, &Products.CreatedAt, before.CreatedAt, row.CreatedAt, false)
-	record.AppendChange(&fields, &Products.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
-	if insert {
-		return table.Create(ctx, db, fields...)
+	if collect {
+		record.AppendChange(&fields, &Products.Name, before.Name, row.Name, insert)
+		record.AppendChange(&fields, &Products.InventoryCount, before.InventoryCount, row.InventoryCount, false)
+		record.AppendChange(&fields, &Products.CreatedAt, before.CreatedAt, row.CreatedAt, false)
+		record.AppendChange(&fields, &Products.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
 	}
-	return table.Update(ctx, db, before.ID, before.LockVersion, fields...)
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.ID, before.LockVersion}, fields, nil
 }
 
 type Subscriber struct {
@@ -346,18 +359,50 @@ func (table opsSubscriber) Changes(row Subscriber) record.Diff[Subscriber] {
 }
 
 func (table opsSubscriber) Save(ctx context.Context, db record.DB, row Subscriber) (Subscriber, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return Subscriber{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeSubscriber.Update(ctx, db, keys, fields...)
+}
+
+func (opsSubscriber) writePlan(row Subscriber, collect bool) ([]any, record.Row[Subscriber], error) {
 	before := row.revision
 	if before == nil {
-		return Subscriber{}, errors.New("cannot save untracked Subscriber: use New or load a full record")
+		return nil, nil, errors.New("cannot save untracked Subscriber: use New or load a full record")
 	}
 	insert := before == &draftSubscriber
 	var fields record.Row[Subscriber]
-	record.AppendChange(&fields, &Subscribers.ProductID, before.ProductID, row.ProductID, insert)
-	record.AppendChange(&fields, &Subscribers.Email, before.Email, row.Email, insert)
-	record.AppendChange(&fields, &Subscribers.Token, before.Token, row.Token, false)
-	record.AppendChange(&fields, &Subscribers.CreatedAt, before.CreatedAt, row.CreatedAt, false)
-	if insert {
-		return table.Create(ctx, db, fields...)
+	if collect {
+		record.AppendChange(&fields, &Subscribers.ProductID, before.ProductID, row.ProductID, insert)
+		record.AppendChange(&fields, &Subscribers.Email, before.Email, row.Email, insert)
+		record.AppendChange(&fields, &Subscribers.Token, before.Token, row.Token, false)
+		record.AppendChange(&fields, &Subscribers.CreatedAt, before.CreatedAt, row.CreatedAt, false)
 	}
-	return table.Update(ctx, db, before.ID, fields...)
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.ID}, fields, nil
+}
+
+type childPlanner[T any] interface {
+	writePlan(T, bool) ([]any, record.Row[T], error)
+}
+type childAssociation[P, T any] struct {
+	record.Association[P, T]
+	store *record.StoreFor[T, record.DB]
+	plan  func(T, bool) ([]any, record.Row[T], error)
+}
+type childRows[T any] struct {
+	record.Relation[T]
+	record.ChildWrites[T, record.DB]
+}
+
+func (a childAssociation[P, T]) For(owner P) childRows[T] { return a.ForPtr(&owner) }
+func (a childAssociation[P, T]) ForPtr(owner *P) childRows[T] {
+	q := a.Association.ForPtr(owner)
+	return childRows[T]{q, a.store.ForOwner(q.Query(), a.plan)}
 }

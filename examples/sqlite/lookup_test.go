@@ -76,3 +76,42 @@ func TestConcurrentFindOrCreate(t *testing.T) {
 		t.Fatal(x, y)
 	}
 }
+
+func TestWarehouseWrites(t *testing.T) {
+	t.Parallel()
+	ctx, db := catalog(t)
+	p := inv.Placements
+	wh := inv.Warehouse{Region: "ca", Code: "A"}
+	placements := inv.Warehouses.Placements.ForPtr(&wh)
+	wh.Code = "B"
+	draft := p.New()
+	draft.ProductID, draft.Aisle = 3, "5"
+	if _, err := placements.Update(ctx, db, draft, p.Aisle.Set("1")); err == nil {
+		t.Fatal("updated a draft")
+	}
+	if _, err := placements.Save(ctx, db, inv.Placement{}); err == nil {
+		t.Fatal("saved an untracked value")
+	}
+	saved, err := placements.Save(ctx, db, draft)
+	if err != nil || saved.Region != "ca" || saved.WarehouseCode != "A" || draft.Region != "" {
+		t.Fatal(saved, err)
+	}
+	// Parent NOCASE collation must hold for the write, including the
+	// unchanged refresh, even when the stored child spelling differs.
+	upper := inv.Warehouses.Placements.For(inv.Warehouse{Region: "CA", Code: "A"})
+	saved.Aisle = "6"
+	updated, err := upper.Save(ctx, db, saved)
+	if err != nil || updated.Aisle != "6" || p.Changes(updated).Any() {
+		t.Fatal(updated, err)
+	}
+	if _, err := upper.Save(ctx, db, updated); err != nil {
+		t.Fatal(err)
+	}
+	updated.WarehouseCode = "B"
+	if _, err := upper.Save(ctx, db, updated); err == nil {
+		t.Fatal("reassigned owner")
+	}
+	if _, err := inv.Warehouses.Placements.For(wh).Save(ctx, db, saved); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal(err)
+	}
+}
