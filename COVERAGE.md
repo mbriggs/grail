@@ -169,6 +169,20 @@ template directory left a migration and two Go files in each app.
 from that failure, exclusive creation and failed route replacement. Cleanup
 assumes a single generator and a running process. It cannot recover a crash.
 
+## Scheduler page cost
+
+[Scheduler.Tick](job/tick.go) freezes the cutoff and highest task ID on
+the first page. On PostgreSQL 18.7 with 10 of 20,000 tasks due and one
+task per page, the original query visited 20,070 task rows after PostgreSQL
+switched to a generic plan. The revised query visited 76 under a forced
+generic plan. These are transaction-local tuple reads and fetches on
+`recurring_tasks`, including enqueue rechecks. Statement count is unchanged.
+
+[The regression test](job/tick_test.go) also checks that a dense page stops
+early in ID order and that a backwards clock preserves both frozen bounds.
+The additional current-time predicate helps PostgreSQL estimate how many
+tasks are due. It only applies when the clock has reached the cutoff.
+
 ## Blocked recovery page cost
 
 [The PostgreSQL plan test](job/dispatch_plan_test.go) prepares the same

@@ -192,6 +192,9 @@ scenarios. A working library integration can satisfy one.
   [Blocked recovery](../COVERAGE.md#blocked-recovery-page-cost) now checks
   two holders to fill a two-job page with 2,000 expired keys. All-live
   backlogs still require checking every waiting key.
+  [Scheduler pagination](../COVERAGE.md#scheduler-page-cost) reduced task
+  rows visited from 20,070 to 76 for ten due tasks among 20,000 while
+  retaining ID order and the original cutoff.
   [Dispatcher recovery](../job/dispatcher_test.go) now drains stalled
   callbacks across pages. With a page size of two, two rejected callbacks
   previously delayed three healthy ones until later cycles. One pass now

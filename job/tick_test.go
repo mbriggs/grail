@@ -319,3 +319,76 @@ func TestSchedulerCancelBetweenTasks(t *testing.T) {
 		t.Fatal(n, err)
 	}
 }
+
+// Repeated full pages can switch a prepared continuation to a generic plan.
+// When only the final task is due, the ID index must not walk the intervening
+// future tasks. Measure actual table visits on the same transaction as Tick.
+func TestSchedulerSparsePages(t *testing.T) {
+	t.Parallel()
+	db := testdb.Postgres(t, Migrations())
+	ctx := t.Context()
+	tx, err := db.Begin(ctx)
+	check(t, err)
+	defer tx.Rollback(context.Background())
+	_, err = tx.Exec(ctx, `
+ SET LOCAL plan_cache_mode=force_generic_plan;
+ SET LOCAL TIME ZONE 'Asia/Kathmandu';
+ SET LOCAL DateStyle='SQL, DMY';
+ INSERT INTO grail_jobs.recurring_tasks(task_key,dynamic,schedule,next_at,queue,payload,priority,discard_on_conflict)
+ SELECT 'r'||n,false,'@daily',now()+interval '1 day','mail','0',0,false
+ FROM generate_series(1,20000) n;
+ UPDATE grail_jobs.recurring_tasks SET next_at=now() WHERE id<=9 OR id=20000;
+ ANALYZE grail_jobs.recurring_tasks;`)
+	check(t, err)
+	visits := func() int64 {
+		var n int64
+		check(t, tx.QueryRow(ctx, `SELECT seq_tup_read+idx_tup_fetch FROM pg_stat_xact_user_tables
+ WHERE relid='grail_jobs.recurring_tasks'::regclass`).Scan(&n))
+		return n
+	}
+	before := visits()
+	n, err := (Scheduler{BatchSize: 1}).Tick(ctx, tx)
+	check(t, err)
+	if n != 10 {
+		t.Fatal(n)
+	}
+	read := visits() - before
+	t.Logf("task rows visited: %d", read)
+	if read == 0 || read > 200 {
+		t.Fatalf("visited %d task rows for ten enqueues", read)
+	}
+
+	page := func(cutoff time.Time, after, end int64) []int64 {
+		t.Helper()
+		rows, err := tx.Query(ctx, nextTaskPage, cutoff, false, after, end, 2)
+		check(t, err)
+		ids, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (int64, error) {
+			var id int64
+			err := row.Scan(&id, nil, nil, nil, nil)
+			return id, err
+		})
+		check(t, err)
+		return ids
+	}
+	// Simulate an earlier statement seeing a later clock. Include the
+	// cutoff itself and exclude rows past either frozen boundary.
+	var cutoff time.Time
+	check(t, tx.QueryRow(ctx, "SELECT next_at FROM grail_jobs.recurring_tasks WHERE id=10").Scan(&cutoff))
+	_, err = tx.Exec(ctx, "UPDATE grail_jobs.recurring_tasks SET next_at=next_at+interval '1 second' WHERE id=11")
+	check(t, err)
+	if ids := page(cutoff, 9, 11); !slices.Equal(ids, []int64{10}) {
+		t.Fatal(ids)
+	}
+	// An always-sorted scan over due times would visit the whole backlog
+	// again on every page when most tasks are overdue.
+	_, err = tx.Exec(ctx, "UPDATE grail_jobs.recurring_tasks SET next_at=now(); ANALYZE grail_jobs.recurring_tasks")
+	check(t, err)
+	check(t, tx.QueryRow(ctx, "SELECT now()").Scan(&cutoff))
+	before = visits()
+	if ids := page(cutoff, 9, 20000); !slices.Equal(ids, []int64{10, 11}) {
+		t.Fatal(ids)
+	}
+	if read := visits() - before; read == 0 || read > 200 {
+		t.Fatalf("visited %d task rows for a dense page of two", read)
+	}
+}

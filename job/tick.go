@@ -56,6 +56,19 @@ type occurrence struct {
 	key, queue, spec string
 }
 
+// A generic plan cannot estimate how many tasks precede the parameterized
+// cutoff. Supply the same current-time bound as the first page so sparse
+// schedules can use recurring_due. If the database clock moved backwards,
+// only the original cutoff applies. Exactly one branch runs per statement.
+const nextTaskPage = `WITH due AS NOT MATERIALIZED (
+ SELECT id,next_at,task_key,queue,schedule FROM grail_jobs.recurring_tasks
+ WHERE next_at<=$1 AND ($2 OR NOT dynamic) AND id>$3 AND id<=$4
+)
+(SELECT * FROM due WHERE $1<=statement_timestamp() AND next_at<=statement_timestamp() ORDER BY id LIMIT $5)
+UNION ALL
+(SELECT * FROM due WHERE $1>statement_timestamp() ORDER BY id LIMIT $5)
+ORDER BY id`
+
 // Tick attempts at most one due occurrence per task. Freeze both the time
 // cutoff and the upper task ID at the first read. Using the immutable ID
 // for pagination prevents a late schedule advancing into the next page.
@@ -80,8 +93,7 @@ func (s Scheduler) Tick(ctx context.Context, db record.DB) (int, error) {
  (SELECT max(id) FROM grail_jobs.recurring_tasks) FROM grail_jobs.recurring_tasks
  WHERE next_at<=statement_timestamp() AND ($1 OR NOT dynamic) ORDER BY id LIMIT $2`, s.Dynamic, s.pageSize())
 		} else {
-			rows, err = db.Query(ctx, `SELECT id,next_at,task_key,queue,schedule FROM grail_jobs.recurring_tasks
- WHERE next_at<=$1 AND ($2 OR NOT dynamic) AND id>$3 AND id<=$4 ORDER BY id LIMIT $5`, cutoff, s.Dynamic, after, end, s.pageSize())
+			rows, err = db.Query(ctx, nextTaskPage, cutoff, s.Dynamic, after, end, s.pageSize())
 		}
 		if err != nil {
 			threadError(operationContext(ctx), "schedule_read", Event{Err: err})
