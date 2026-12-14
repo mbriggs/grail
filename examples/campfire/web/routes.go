@@ -7,7 +7,10 @@ import (
 	"crypto/sha256"
 	"embed"
 	"html/template"
+	"io/fs"
+	"mime"
 	"net/http"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -58,6 +61,24 @@ type app struct {
 	counts      cache.Postgres
 }
 
+// Embedded files have no modification time. Revalidate stable URLs against
+// the exact bytes from this deployment, including CSS and script changes.
+func assets(source fs.FS) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		name := r.PathValue("name")
+		if !fs.ValidPath(name) || name == "." || strings.Contains(name, "/") {
+			http.NotFound(w, r)
+			return
+		}
+		body, err := fs.ReadFile(source, "assets/"+name)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		web.ServePrivate(w, r, mime.TypeByExtension(path.Ext(name)), body)
+	}
+}
+
 func Routes(db *pgxpool.Pool) http.Handler {
 	return Config{}.Routes(db)
 }
@@ -97,9 +118,7 @@ func (c Config) Routes(db *pgxpool.Pool) *Handler {
 	mux := http.NewServeMux()
 	root := http.NewServeMux()
 	handler := &Handler{Handler: root}
-	root.HandleFunc("GET /assets/{name}", func(w http.ResponseWriter, r *http.Request) {
-		http.ServeFileFS(w, r, files, "assets/"+r.PathValue("name"))
-	})
+	root.HandleFunc("GET /assets/{name}", assets(files))
 	routes := web.NewRoutes(mux)
 	routes.Resource("first_run", web.Actions{Show: a.setup, Create: a.setup})
 	account := routes.Resource("account", web.Actions{

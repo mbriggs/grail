@@ -350,6 +350,10 @@ func TestMessageStreamChanges(t *testing.T) {
 	check(t, err)
 	target := fmt.Sprintf("message-%d", msg.ID)
 	expectChange("append", "timeline", "&lt;script&gt;unsafe&lt;/script&gt;")
+	path := fmt.Sprintf("/rooms/1/messages/%d", msg.ID)
+	expect(t, ada.request(path+"/edit", nil, nil), 200, "")
+	expect(t, ada.request(path, url.Values{"_method": {"PATCH"}, "message[body]": {"tea & coffee"}}, nil), 302, path)
+	expectChange("replace", target, "tea &amp; coffee")
 	// Database-side changes must also broadcast, in transaction order.
 	_, err = db.Exec(ctx, "UPDATE messages SET body='from SQL' WHERE id=$1", msg.ID)
 	check(t, err)
@@ -359,7 +363,7 @@ func TestMessageStreamChanges(t *testing.T) {
 	log := cable.Postgres{DB: db}
 	entries, err := log.Read(ctx, "messages:1", 0, 8)
 	check(t, err)
-	if len(entries) != 3 {
+	if len(entries) != 4 {
 		t.Fatal(entries)
 	}
 	for _, entry := range entries {

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -294,4 +295,50 @@ func TestMessageCorrelation(t *testing.T) {
 	if rows[2].ClientMessageID == "" || rows[3].ClientMessageID == "" || rows[2].ClientMessageID == rows[3].ClientMessageID {
 		t.Fatal("missing IDs should receive independent database defaults")
 	}
+}
+
+func TestMessageEditFrame(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	b, _ := installed(t, db)
+	const path = "/rooms/1/messages/1"
+	expect(t, b.request("/rooms/1/messages", url.Values{"message[body]": {"<b>Original</b>"}, "message[format]": {"html"}}, nil), 302, "/rooms/1")
+	full := b.request(path+"/edit", nil, nil)
+	expect(t, full, 200, "")
+	handler := b.handler
+	frame := "edit_message_1"
+	b.handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Set("Turbo-Frame", frame)
+		handler.ServeHTTP(w, r)
+	})
+	part := b.request(path+"/edit", nil, nil)
+	expect(t, part, 200, "")
+	normalize := func(s string) string { return csrf.ReplaceAllString(s, "TOKEN") }
+	html := part.Body.String()
+	if !strings.HasPrefix(html, `<turbo-frame id="edit_message_1"`) || !csrf.MatchString(html) ||
+		strings.Contains(html, "<script") || !strings.Contains(html, "Original") {
+		t.Fatal(html)
+	}
+	if !strings.Contains(normalize(full.Body.String()), normalize(html)) || !strings.HasPrefix(full.Body.String(), "<!doctype html>") {
+		t.Fatal("full page did not include the same editor")
+	}
+	const raw = "</textarea><script>alert(1)</script>"
+	for _, requested := range []string{"edit_message_1", "edit_message_2"} {
+		frame = requested
+		bad := b.requestFile(path, url.Values{"_method": {"PATCH"}, "message[body]": {raw}, "message[remove_attachment]": {"1"}}, attachmentField, "test.txt", []byte("conflict"))
+		expect(t, bad, 422, "")
+		body := bad.Body.String()
+		if strings.Contains(body, "<!doctype html>") != (frame != "edit_message_1") || !strings.Contains(body, `role="alert"`) {
+			t.Fatalf("wrong error response for %s", frame)
+		}
+		if !strings.Contains(body, "&lt;/textarea&gt;&lt;script&gt;") || strings.Contains(body, "Original") || strings.Contains(body, raw) {
+			t.Fatal(body)
+		}
+	}
+	stored, err := chat.Messages.Find(t.Context(), db, 1)
+	check(t, err)
+	if stored.Body != "Original" || stored.Filename != "" {
+		t.Fatal(stored)
+	}
+	expect(t, b.request(path, url.Values{"_method": {"PATCH"}, "message[body]": {"Edited"}}, nil), 302, path)
 }

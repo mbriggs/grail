@@ -198,10 +198,13 @@ func (a *app) createMessage(w http.ResponseWriter, r *http.Request, q roomReques
 
 func (a *app) updateMessage(w http.ResponseWriter, r *http.Request, q messageRequest) error {
 	post, err := postParams(r)
-	if err != nil {
-		return err
+	if err == nil {
+		err = q.user.ReviseMessage(r.Context(), a.db, q.roomID, q.messageID, post)
 	}
-	if err := q.user.ReviseMessage(r.Context(), a.db, q.roomID, q.messageID, post); err != nil {
+	if errors.Is(err, chat.ErrBody) || errors.Is(err, chat.ErrFile) {
+		return a.renderEdit(w, r, q, err)
+	}
+	if err != nil {
 		return err
 	}
 	http.Redirect(w, r, r.URL.Path, 302)
@@ -230,6 +233,10 @@ func (a *app) showMessage(w http.ResponseWriter, r *http.Request, q messageReque
 }
 
 func (a *app) editMessage(w http.ResponseWriter, r *http.Request, q messageRequest) error {
+	return a.renderEdit(w, r, q, nil)
+}
+
+func (a *app) renderEdit(w http.ResponseWriter, r *http.Request, q messageRequest, invalid error) error {
 	msg, err := q.user.MessageIn(r.Context(), a.db, q.roomID, q.messageID)
 	if err != nil {
 		return err
@@ -237,7 +244,22 @@ func (a *app) editMessage(w http.ResponseWriter, r *http.Request, q messageReque
 	if !msg.ManagedBy(*q.user) {
 		return chat.ErrForbidden
 	}
-	q.page(msg).render(w, r, "editMessage", http.StatusOK)
+	p := q.page(msg)
+	status := http.StatusOK
+	if invalid != nil {
+		status = http.StatusUnprocessableEntity
+		p.Alert = invalid.Error()
+		// Rejected edits are plain text. Never pass submitted markup through
+		// the cached presentation of the saved message.
+		p.Messages[0].Body = r.PostForm.Get("message[body]")
+		p.Messages[0].BodyHtml = ""
+	}
+	name := "editMessage"
+	w.Header().Add("Vary", "Turbo-Frame")
+	if r.Header.Get("Turbo-Frame") == "edit_message_"+strconv.FormatInt(msg.ID, 10) {
+		name = "editFrame"
+	}
+	p.render(w, r, name, status)
 	return nil
 }
 

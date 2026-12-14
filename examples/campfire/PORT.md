@@ -111,6 +111,15 @@ Review fixture changes before accepting them. The Go test needs GRAIL_TEST_URL.
 | Associations | The creator FK generates Users.Rooms. The two read-only paths in [grail.json](grail.json) follow memberships. Actual visibility follows Users.RoomsThroughMemberships. Messages expose no generated link writes. [AccessibleRooms](chat/room.go) names that distinction and LandingRoom orders by last visit using a typed CASE expression. |
 | PostgreSQL concurrency | A constrained singleton key selects one installer. Credential rechecks take a shared lock before inserting a session. Shared room changes lock the singleton account against concurrent signup. Direct creation takes a transaction advisory lock on sorted, deduplicated participant IDs, then compares the exact set in memberships. All workers must use this creation path. |
 
+## Embedded assets
+
+Rails asset fingerprinting changes URLs when content changes. Campfire
+keeps stable URLs and [revalidates](web/routes.go) embedded files by
+content. Each request reads and hashes the file, including on a 304.
+Browsers can retain bytes but must check before reuse. This trades a
+request per asset for simpler deployment. A rolling deployment can
+still serve different revisions from different instances.
+
 ## Profile edits and session rotation
 
 [Cross-tab requests](profile_test.go) exercise password rotation, sign-out
@@ -271,7 +280,12 @@ Campfire’s `rooms_list_controller.js` reloads the sidebar when the unread chan
 
 ## Composing, editing and deleting
 
-Compare Campfire’s `composer_controller.js`, `messages_controller.js` and `form_controller.js` with Grail’s [editor](web/assets/editor.js) and [composer](web/assets/composer.js). The desktop quick reply and expanded editor use the same form validation, upload and delivery path. Up opens the author’s last visible edit link from an empty live composer. The server checks access again. Grail uses a separate edit page where upstream edits inline. A plain textarea and submit button still work without JavaScript.
+Compare Campfire’s `composer_controller.js`, `messages_controller.js` and `form_controller.js` with Grail’s [editor](web/assets/editor.js) and [composer](web/assets/composer.js). The desktop quick reply and expanded editor use the same form validation, upload and delivery path. Up opens the author’s last visible edit link from an empty live composer. The server checks access again. Grail navigates to a separate edit page where upstream edits inline.
+The [same form](web/templates/messages.html) is available as a fragment
+when the Turbo-Frame header matches the upstream edit_message_ID convention.
+Invalid updates require the same room and edit permissions as opening the
+editor. They redisplay submitted markup as escaped text. Reattach files
+after a validation failure. A plain textarea and submit button still work without JavaScript.
 
 The [Chrome scenario](testdata/composer.mjs) follows an administrator and a second member through quick replies, formatting, multiline search, edit cancellation, saving and confirmed deletion. It also exercises touch input and guards against sending during IME selection. Chrome can serialize two visible lines as `One<div>Two</div>`. Both Rails’ `actiontext/lib/action_text/plain_text_conversion.rb` and Grail then produce `OneTwo`. The editor groups bare lines alongside their block siblings at submission so each line remains searchable after reload.
 

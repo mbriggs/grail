@@ -25,6 +25,24 @@ Both modules cross-built for Windows amd64 and passed golangci-lint
 v2.16.0. A temporary
 negative fixture triggered SA4006, bodyclose and durationcheck.
 
+## Message views and assets
+
+[Campfire edit requests](examples/campfire/messages_test.go) compare the
+standalone page and the matching Turbo Frame after masking only CSRF
+tokens. An invalid file replacement returns 422 with escaped submitted
+text, leaves the stored message intact and allows a corrected submission.
+[Two live sockets](examples/campfire/notices_test.go) receive the same
+viewer-independent replacement after an ordinary HTML edit redirects.
+[Chromium](examples/campfire/testdata/composer.mjs) exercises editing and
+cancellation on the full page. The frame check uses the HTTP protocol
+directly. Campfire does not ship a Turbo client.
+
+[Asset revalidation](examples/campfire/web/assets_test.go) serves two
+equal-length stylesheets at one URL in successive deployments. A current
+validator yields 304. The previous validator retrieves the changed bytes.
+[Proxied requests](examples/campfire/proxy_test.go) fetch embedded CSS
+without creating a session or CSRF cookie.
+
 ## Sessions across tabs
 
 [Campfire profile requests](examples/campfire/profile_test.go) exercised

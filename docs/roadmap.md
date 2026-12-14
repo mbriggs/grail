@@ -161,9 +161,9 @@ scenarios. A working library integration can satisfy one.
   cover rotation, revocation, protected retries, CSRF, destination notices
   and overlapping routes. [D26](../DECISIONS.md#d26-retire-the-fixed-name-webflash-map)
   tracks the unused public flash helper.
-- [ ] **Views, Turbo and assets.** Render the same form as a full page and
-  a partial. Verify escaped invalid redisplay, a live update, ordinary HTML
-  fallback and asset invalidation after deployment.
+- [x] **Views, Turbo and assets.** [Campfire message checks](../COVERAGE.md#message-views-and-assets)
+  cover a full page and frame, escaped redisplay, HTML redirects, live
+  replacements and asset invalidation across deployments.
 - [ ] **Storage and rich text.** Upload, authorize, stream and purge a file.
   Check revocation and abandoned uploads. Compare inline references with
   Action Text and a second attachment type before deciding D13.

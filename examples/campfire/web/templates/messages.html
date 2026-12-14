@@ -12,23 +12,27 @@
 <a href="/rooms/{{.Room.ID}}">← Back to room</a>{{template "timeline" .}}</main></body></html>{{end}}
 
 {{define "editMessage"}}{{template "head" "Edit message"}}<body class="settings"><main>
-<a id="cancel-edit" href="/rooms/{{.Room.ID}}">← Back to room</a>
-{{range .Messages}}
+{{template "editFrame" .}}
+<script defer src="/assets/emoji-prompt.js"></script>
+<script defer src="/assets/editor.js"></script>
+</main></body></html>{{end}}
+
+{{define "editFrame"}}{{range .Messages}}<turbo-frame id="edit_message_{{.ID}}" target="_top">
+<a id="cancel-edit" href="/rooms/{{.RoomID}}">← Back to room</a>
 <form class="panel" enctype="multipart/form-data" method="post" action="/rooms/{{.RoomID}}/messages/{{.ID}}">
 {{template "csrf" $}}<input type="hidden" name="_method" value="PATCH">
 <h1>Edit message</h1>
+{{with $.Alert}}<p role="alert">{{.}}</p>{{end}}
 {{template "file" .}}
 {{if .Filename}}<label><input type="checkbox" name="message[remove_attachment]" value="1"> Remove attachment</label>{{end}}
 {{template "editor" .}}
-<script defer src="/assets/emoji-prompt.js"></script>
-<script defer src="/assets/editor.js"></script>
 <button>Save changes</button>
 </form>
 <details class="panel"><summary>Delete message</summary>
 <form method="post" action="/rooms/{{.RoomID}}/messages/{{.ID}}">
 {{template "csrf" $}}<input type="hidden" name="_method" value="DELETE"><button>Delete for everyone</button>
 </form></details>
-{{end}}</main></body></html>{{end}}
+</turbo-frame>{{end}}{{end}}
 
 {{define "file"}}{{if .Filename}}
 {{if audioFile .Filename}}
