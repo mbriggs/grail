@@ -8,6 +8,15 @@ import (
 
 func (a Argument) appendSQL(c *compiler) {
 	c.bind(a.value)
+	a.cast(c)
+}
+
+func (a *Argument) bindOnce(c *compiler) {
+	c.bindOnce(&a.value)
+	a.cast(c)
+}
+
+func (a Argument) cast(c *compiler) {
 	if c.dialect == SQLite {
 		return
 	}
@@ -184,7 +193,7 @@ func (q Select[T]) MatchKeysFor(d Dialect, source string, columns []string, keys
 
 //go:noinline
 func keyValueNode(arg Argument) node {
-	return func(c *compiler, _ string) { arg.appendSQL(c) }
+	return func(c *compiler, _ string) { arg.bindOnce(c) }
 }
 
 // KeyValue binds one component of a referenced key in its original SQL type.

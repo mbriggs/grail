@@ -55,7 +55,7 @@ type compiler struct {
 	dialect Dialect
 	err     error
 	args    []any
-	slots   map[*parameter]int
+	slots   map[*any]int
 }
 
 func (c *compiler) bind(value any) {
@@ -148,20 +148,19 @@ func (s source) appendSQL(c *compiler) {
 // PostgreSQL compares GROUP BY expressions structurally. Rendering a reused
 // parameter as two different slots would make otherwise identical terms differ.
 // Key by expression identity, never by value (two equal values can need different casts).
-type parameter struct{ v any }
+func (c *compiler) bindOnce(p *any) {
+	if i, ok := c.slots[p]; ok {
+		c.slot(i)
+		return
+	}
+	if c.slots == nil {
+		c.slots = make(map[*any]int)
+	}
+	c.bind(*p)
+	c.slots[p] = len(c.args)
+}
 
 //go:noinline
 func value(v any) node {
-	p := &parameter{v}
-	return func(c *compiler, _ string) {
-		if i, ok := c.slots[p]; ok {
-			c.slot(i)
-			return
-		}
-		if c.slots == nil {
-			c.slots = make(map[*parameter]int)
-		}
-		c.bind(p.v)
-		c.slots[p] = len(c.args)
-	}
+	return func(c *compiler, _ string) { c.bindOnce(&v) }
 }

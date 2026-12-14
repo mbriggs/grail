@@ -137,7 +137,7 @@ func parentReference(table string, keys, foreign []string, args []Argument) node
 			}
 			c.qualified(alias, col)
 			c.WriteString(" = ")
-			args[i].appendSQL(c)
+			args[i].bindOnce(c)
 			c.WriteString(" AND ")
 			c.qualified(alias, col)
 			c.foreignKeyOperator()

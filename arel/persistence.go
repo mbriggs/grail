@@ -243,14 +243,9 @@ func CalendarDate[T any](v Expr[T, time.Time]) Expr[T, time.Time] {
 	return Expr[T, time.Time]{literal: dateLiteral, write: calendarDateNode(v.write)}
 }
 
-//go:noinline
-func timestampValueNode(at time.Time) node {
-	return func(c *compiler, _ string) { c.bind(at) }
-}
-
 // TimestampValue leaves the destination column to determine the SQL type.
 func TimestampValue[T any](at time.Time) Expr[T, time.Time] {
-	return Expr[T, time.Time]{write: timestampValueNode(at)}
+	return Expr[T, time.Time]{write: value(at)}
 }
 
 //go:noinline

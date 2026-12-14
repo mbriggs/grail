@@ -234,7 +234,7 @@ type Summary struct {
 rows, err := record.Scan[Summary](ctx, db, q)
 ```
 
-Reuse the same expression for grouping and ordering. The compiler assigns each parameter a slot on first use and reuses that slot when the same expression occurs again. Two independently constructed expressions can bind equal values while requiring different PostgreSQL types.
+Reuse the same expression for grouping and ordering. The compiler assigns a scalar parameter a slot on first use and reuses that slot wherever the expression appears in the same statement. This includes typed keys and timestamp fallbacks. PostgreSQL checks that grouping expressions match structurally, so two different slots can cause a [grouping error](arel/slots_test.go) even when the values match. Two independently constructed expressions can bind equal values while requiring different PostgreSQL types.
 
 Use `arel.Case(condition, value).End()` to omit ELSE. Bind casts strings to text and time.Time to timestamptz. For types with no unambiguous built-in mapping, supply the SQL type with `arel.BindAs[Post]("pg_catalog", "uuid", value)`. This also works for numeric and application enums.
 
