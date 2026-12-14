@@ -10,7 +10,8 @@ The [compilation workloads](docs/record.md#fixed-compile-workloads) cover
 Campfire and 100 synthetic tables. The pointer experiment compared SQL
 and arguments for one room query and SQL and IDs for 100 generated queries.
 The [compile and transfer checks](docs/record.md#direct-writes-after-the-cost-review)
-include both engines. Full adapter compatibility remains open.
+include both engines. [Alias trials](docs/record.md#preserving-explicit-types)
+also ran the query suite and selected Campfire message flows. Full adapter compatibility remains open.
 
 The [build matrix](.github/workflows/verify.yml) was exercised locally on
 macOS. Go 1.25.0 passed 78 required root tests with PostgreSQL. Both modules

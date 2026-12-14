@@ -107,9 +107,10 @@ unless a reproduced crash, silent write or data loss warrants interruption.
   tracking cumulative growth.
   [Field signatures](record.md#what-a-field-signature-pulls-in) exposed
   more cost than [repeated operations](record.md#sharing-generated-operations).
-  Compare smaller method sets with pointer tags and resolve
-  [D25](../DECISIONS.md#d25-should-explicit-arel-types-use-pointer-row-tags).
-  The 100-table edit-to-test measurement remains open.
+  [Method and alias trials](record.md#moving-methods-in-real-queries)
+  and [100-table edit times](record.md#pointer-row-tag-experiment)
+  are recorded. Resolve [D25](../DECISIONS.md#d25-should-explicit-arel-types-use-pointer-row-tags)
+  before adopting a baseline.
 - [ ] **Cost of tracked reads.** Compare full reads with an equivalent
   untracked projection of the same columns on a timeline and a large
   writable blob. Measure allocations, retained bytes and application code.

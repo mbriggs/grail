@@ -753,6 +753,84 @@ where applicable.
 Both versions prevent the tested owner transfers. The remaining decision
 is whether a second accessor earns its place ([D23](../DECISIONS.md#d23-when-should-build-cost-block-an-abstraction)).
 
+The synthetic edit test changed a literal on the first table and ran
+one uncached test of a filtered, ordered, limited query. Each side had
+one warm-up, then three pairs alternating the first build. The median
+fell from 48.21 s (46.06–48.76) to 31.01 s (30.80–33.02) with the direct
+pointer tag. The SQL and arguments matched within every pair.
+
+### Moving methods in real queries
+
+Three overlays moved method bodies into typed package functions. Each
+function received the original receiver as its first parameter. Calls were
+rewritten by method identity, including promoted methods. For example,
+one Campfire membership filter changed from
+
+```go
+Users.ID.InQuery(Memberships.UserID.SelectFrom(members))
+```
+
+to this mechanical spelling in the widest trial.
+
+```go
+arel.ColumnInQuery(Users.ID.Column, arel.ColumnSelectFrom(Memberships.UserID.Column, members))
+```
+
+The first trial moved 48 public Expr methods, retaining Expr() for
+interface satisfaction. The second also moved 40 methods across Column,
+Ordered, Number and Text. It kept Eq, Set, Asc, Desc, common comparisons,
+form metadata and the numeric aggregate interface. The third combined
+that set with pointer tags. All three compiled the production chat
+package with unchanged generated models. Go 1.27.3 darwin/arm64, six
+workers, one warm-up and five timed rounds in table order, same machine.
+
+| Representation | Archive bytes | nm entries | Median seconds (range) |
+| --- | ---: | ---: | ---: |
+| Current | 263,129,212 | 515,287 | 6.22 (6.09–6.36) |
+| Move 48 | 213,317,660 | 401,390 | 5.19 (5.01–5.35) |
+| Move 88 | 177,424,524 | 317,448 | 4.35 (4.27–4.72) |
+| Move 88 and use pointer tags | 146,722,266 | 261,091 | 3.75 (3.72–4.07) |
+
+Moving 48 methods changed six calls in five handwritten chat files.
+Moving 88 changed 30 calls across ten files, adding five lines and
+587 bytes. Both trials added names callers have to discover. The wider
+trial also exposed embedded Column fields to callers. This was a build
+experiment only. It did not verify the revised API's behavior, SQL,
+allocation cost or negative diagnostics. Avoid adopting those spellings
+on the strength of a smaller archive.
+
+### Preserving explicit types
+
+A different overlay left application code, record, generated files and
+public query calls untouched. It moved arel into an internal package and
+used 37 aliases and 82 forwarding functions to pass a pointer row tag.
+For example, `type Predicate[T any] = e.Predicate[*T]`. This kept the
+typed expression methods and produced a 195,138,574-byte chat archive
+with 384,275 nm entries. It adds 220 lines to maintain. Reflection and
+diagnostics can expose the implementation package and pointer tag.
+
+The alias trial passed all 56 arel tests with PostgreSQL available, the
+query and through compiler rejection suites, ownership on both engines,
+Stockroom transfer and scoped save, and Campfire's Messages,
+MessageTransaction and MessageTrace tests. The experiment did not run
+the entire repository. See [D25](../DECISIONS.md#d25-should-explicit-arel-types-use-pointer-row-tags).
+
+A single-package variant used 18 aliases such as
+`type Select[T any] = tagSelect[*T]` and four forwarding functions.
+It retained value tags on specialized structs embedding Column or
+Ordered, preserving the public embedded field names. It added 100 lines
+after gofmt and produced 211,100,364 bytes and 417,896 nm entries. It
+passed the same query, compile rejection, transfer and message checks.
+Neither alias timing was measured under controlled load. Neither variant
+changed the generated source or required callers to change query syntax.
+
+The alias has a discoverability cost. Running `go doc . Select.Where`
+directly on the single-package probe sources could no longer find the
+method, even though calling it compiled. The method now belongs to
+tagSelect. Check docs directly against the files because go doc with
+an overlay can still show original source. No variant here establishes
+the long-term baseline.
+
 ## Audit sequence
 
 1. **Records and persistence.** Follow New, Find, edit, Save, conflict,

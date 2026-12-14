@@ -520,11 +520,16 @@ var pred arel.Predicate[*chat.Room] = filter
 A pointer tag would break explicit arel types and change the FieldName
 method needed to satisfy model attributes. It would also make the type
 argument in low-level code look like the result type of a pointer scan.
-The alternative is to keep value tags and reduce the number of methods
-that transitively expose large types. [Field probes](docs/record.md#what-a-field-signature-pulls-in)
-suggest testing explicit functions for advanced expressions first.
+[Moving 88 methods to functions](docs/record.md#moving-methods-in-real-queries)
+made the application reach through a column to its embedded fields.
+[Aliases](docs/record.md#preserving-explicit-types) retained existing
+calls and explicit types. They also hid methods from go doc or required
+an extra forwarding layer.
 
-I recommend keeping value tags public during that comparison. If the
-pointer advantage survives with smaller method sets, prefer pointer
-tags over losing row or column type checks. Require agreement on the
-low-level spelling before changing generated code.
+I recommend direct pointer tags for low-level arel types if we accept
+the source break. Keep the generated API and record predicates unchanged.
+That approach retained method discovery and saved 27.5% of chat archive
+bytes without adding another layer. Moving methods as well saved more,
+but required rewriting 30 calls in ten application files. If low-level
+source compatibility takes priority, keep the current API while exploring
+a smaller alias surface. Neither option is adopted.
