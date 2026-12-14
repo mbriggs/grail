@@ -279,3 +279,39 @@ func TestBatchParameterBudget(t *testing.T) {
 		t.Fatal("unexpected delete pages or survivors", counts, len(rows))
 	}
 }
+
+// One key query fits, but a continuation or the second range relation would
+// overflow the extended protocol. No visitor should have run at that point.
+func TestBatchPreflight(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), storeDB(t)
+	_, err := db.Exec(ctx, `INSERT INTO products(name,inventory_count,created_at,updated_at)
+ VALUES ('tea',0,now(),now());
+ INSERT INTO subscribers(product_id,email,created_at)
+ SELECT id,n||'@example.org',now() FROM products CROSS JOIN generate_series(1,3)n`)
+	check(t, err)
+	s := inventory.Subscribers
+	ids := make([]int64, 65535-3)
+	ids[0] = 1
+	q := s.Where(s.ProductID.In(ids...))
+	opts := record.BatchOptions[inventory.Subscriber]{Size: 1, Order: []record.Order[inventory.Subscriber]{s.ProductID.Asc(), s.Email.Desc()}}
+	visits := 0
+	err = q.FindInBatches(ctx, db, opts, func([]inventory.Subscriber) error { visits++; return nil })
+	if err == nil || visits != 0 {
+		t.Errorf("loaded batches visited %d pages, err %v", visits, err)
+	}
+	opts.UseRanges = true
+	visits = 0
+	err = q.InBatches(ctx, db, opts, func(page record.Relation[inventory.Subscriber]) error { visits++; return nil })
+	if err == nil || visits != 0 {
+		t.Errorf("range batches visited %d pages, err %v", visits, err)
+	}
+	// LIMIT rules out any continuation. The single inclusive bound fits exactly.
+	check(t, q.Limit(1).InBatches(ctx, db, opts, func(page record.Relation[inventory.Subscriber]) error {
+		n, err := page.DeleteAll(ctx, db)
+		if n != 1 {
+			t.Errorf("deleted %d, want 1", n)
+		}
+		return err
+	}))
+}

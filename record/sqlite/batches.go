@@ -15,7 +15,7 @@ func (q Relation[T]) WithBatchSchema(s *record.BatchSchema[T]) Relation[T] { q.b
 
 // FindInBatches reads one page at a time and stops on the first error.
 func (q Relation[T]) FindInBatches(ctx context.Context, db DB, opts record.BatchOptions[T], visit func([]T) error) error {
-	return batch.Run(ctx, q.query, q.batches, opts, func(page arel.Select[T], cursor []arel.Term[T]) ([]T, []any, error) {
+	return batch.Run(ctx, q.query, arel.SQLite, q.batches, opts, func(page arel.Select[T], cursor []arel.Term[T]) ([]T, []any, error) {
 		part := q
 		// Scan the cursor into interface destinations too. database/sql may
 		// convert BLOBs to strings in a TEXT field, collapsing distinct keys.

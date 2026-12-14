@@ -21,7 +21,7 @@ func (q Relation[T]) WithBatchSchema(s *BatchSchema[T]) Relation[T] { q.batches 
 
 // FindInBatches reads one page at a time and stops on the first error.
 func (q Relation[T]) FindInBatches(ctx context.Context, db DB, opts BatchOptions[T], visit func([]T) error) error {
-	return batch.Run(ctx, q.query, q.batches, opts, func(page arel.Select[T], _ []arel.Term[T]) ([]T, []any, error) {
+	return batch.Run(ctx, q.query, arel.PostgreSQL, q.batches, opts, func(page arel.Select[T], _ []arel.Term[T]) ([]T, []any, error) {
 		part := q
 		part.query = page
 		rows, err := part.All(ctx, db)

@@ -8,7 +8,6 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
-	"math"
 	"reflect"
 	"slices"
 
@@ -192,11 +191,11 @@ func nullKey(x any) bool {
 // into the model would lose key information (e.g. SQLite TEXT versus BLOB).
 type Fetch[T any] func(arel.Select[T], []arel.Term[T]) ([]T, []any, error)
 
-func Run[T any](ctx context.Context, q arel.Select[T], s *Schema[T], opts Options[T], fetch Fetch[T], visit func([]T) error) error {
+func Run[T any](ctx context.Context, q arel.Select[T], d arel.Dialect, s *Schema[T], opts Options[T], fetch Fetch[T], visit func([]T) error) error {
 	if visit == nil || opts.UseRanges {
 		return errors.New("record: loaded batches require a visitor and do not accept UseRanges")
 	}
-	return walk(ctx, q, s, opts, math.MaxInt, func(page arel.Select[T], parts []part[T], n int) (int, []any, error) {
+	return walk(ctx, q, d, s, opts, loaded, func(page arel.Select[T], parts []part[T], n int) (int, []any, error) {
 		cursor := make([]arel.Term[T], len(parts))
 		for i, p := range parts {
 			cursor[i] = p.expr
@@ -223,7 +222,7 @@ func Run[T any](ctx context.Context, q arel.Select[T], s *Schema[T], opts Option
 
 // walk owns the bounds, ordering, total limit and first-page offset for
 // both loaded records and relation-valued batches.
-func walk[T any](ctx context.Context, q arel.Select[T], s *Schema[T], opts Options[T], slots int, step func(arel.Select[T], []part[T], int) (int, []any, error)) error {
+func walk[T any](ctx context.Context, q arel.Select[T], d arel.Dialect, s *Schema[T], opts Options[T], kind pageKind, step func(arel.Select[T], []part[T], int) (int, []any, error)) error {
 	if opts.Size < 0 {
 		return errors.New("record: negative batch size")
 	}
@@ -245,6 +244,7 @@ func walk[T any](ctx context.Context, q arel.Select[T], s *Schema[T], opts Optio
 			q = q.Order(p.expr.Asc())
 		}
 	}
+	scope := q
 	endpoints := 0
 	for i, endpoint := range []*T{opts.Start, opts.Finish} {
 		if endpoint == nil {
@@ -257,15 +257,28 @@ func walk[T any](ctx context.Context, q arel.Select[T], s *Schema[T], opts Optio
 		}
 		q = q.Where(bound(parts, v, i == 1, true))
 	}
-	if slots != math.MaxInt {
-		opts.Size, err = exactPageSize(opts.Size, len(parts), slots, remaining, endpoints)
-		if err != nil {
-			return err
-		}
+	if q.IsNone() || remaining == 0 {
+		return nil
+	}
+	target, err := scope.BatchTarget(opts.UseRanges)
+	if err != nil {
+		return err
+	}
+	_, args, err := target.BuildFor(d)
+	if err != nil {
+		return err
+	}
+	_, noOffset := q.BatchEndpoint(1)
+	if noOffset {
+		q = q.WithoutOffset()
+	}
+	opts.Size, err = kind.pageSize(opts.Size, len(parts), ParameterLimit(d)-len(args), remaining, endpoints, !noOffset)
+	if err != nil {
+		return err
 	}
 	page := q
 	base := q.WithoutOffset()
-	for !q.IsNone() && remaining != 0 {
+	for {
 		if err := ctx.Err(); err != nil {
 			return err
 		}

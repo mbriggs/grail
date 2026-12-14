@@ -20,15 +20,11 @@ func Relations[T any](ctx context.Context, q arel.Select[T], d arel.Dialect, s *
 	if err != nil {
 		return err
 	}
-	slots := math.MaxInt
-	if !opts.UseRanges && !q.IsNone() && !q.LimitZero() {
-		_, args, err := target.BuildFor(d)
-		if err != nil {
-			return err
-		}
-		slots = ParameterLimit(d) - len(args)
+	kind := exact
+	if opts.UseRanges {
+		kind = ranges
 	}
-	return walk(ctx, q, s, opts, slots, func(page arel.Select[T], parts []part[T], n int) (int, []any, error) {
+	return walk(ctx, q, d, s, opts, kind, func(page arel.Select[T], parts []part[T], n int) (int, []any, error) {
 		terms := make([]arel.Term[T], len(parts))
 		fields := make([]arel.Expr[T, any], len(parts))
 		for i, p := range parts {
@@ -92,23 +88,52 @@ func ParameterLimit(d arel.Dialect) int {
 	return math.MaxUint16
 }
 
-// Reserve whole tuples for the visitor and check that the cursor can advance
-// before handing out any pages. Each bound repeats all but the final column.
-// LIMIT takes one slot and the initial OFFSET disappears on continuation.
-func exactPageSize(size, width, slots, remaining, endpoints int) (int, error) {
-	// An oversized request falls back to ordinary pages. Filling every
-	// SQLite slot can spend seconds preparing a single numbered IN list.
-	if capacity := slots / width; size > capacity {
-		size = min(defaultSize, capacity)
+type pageKind uint8
+
+const (
+	loaded pageKind = iota
+	exact
+	ranges
+)
+
+// Each comparison bound repeats all but the final column. Start and Finish
+// persist across reads. Only the first page can have an initial offset.
+func (kind pageKind) pageSize(size, width, slots, remaining, endpoints int, offset bool) (int, error) {
+	if kind == exact {
+		// Filling every SQLite slot can spend seconds preparing one IN list.
+		if capacity := slots / width; size > capacity {
+			size = min(defaultSize, capacity)
+		}
+		if size <= 0 {
+			return 0, errors.New("record: no room for a complete batch key")
+		}
 	}
-	if size <= 0 {
-		return 0, errors.New("record: no room for a complete batch key")
-	}
+	bound := 2*width - 1
+	need := kind.parameters(size, remaining, bound, offset)
 	if remaining < 0 || remaining > size {
-		endpoints++
+		// The next read replaces OFFSET with one strict continuation bound.
+		need = max(need, bound+kind.parameters(size, remaining-size, bound, false))
 	}
-	if 1+endpoints*(2*width-1) > slots {
+	if endpoints*bound+need > slots {
 		return 0, errors.New("record: insufficient parameters for batch cursor bounds")
 	}
 	return size, nil
+}
+
+// The key read uses LIMIT and sometimes OFFSET. A range visitor instead
+// binds an inclusive upper key and, after an initial skip, a lower key.
+func (kind pageKind) parameters(size, remaining, bound int, offset bool) int {
+	if kind == ranges {
+		if offset {
+			return 2 * bound
+		}
+		if size > 1 && remaining != 1 {
+			return max(2, bound) // endpoint probe uses LIMIT 1 OFFSET n-1
+		}
+		return bound
+	}
+	if offset {
+		return 2
+	}
+	return 1
 }
