@@ -22,7 +22,7 @@ func TestRecurringFugit(t *testing.T) {
 		Runs map[string]time.Time
 	}
 	check(t, json.Unmarshal(data, &cases))
-	if len(cases) < 157 {
+	if len(cases) < 167 {
 		t.Fatal("missing schedule fixtures")
 	}
 	for _, tc := range cases {
@@ -48,7 +48,9 @@ func TestRecurringFugit(t *testing.T) {
 func TestRecurringInvalidPhrases(t *testing.T) {
 	t.Parallel()
 	for _, spec := range []string{"once a year", "tomorrow", "every 0 minutes", "every day at 25", "every day at 12:60", "every day at 14pm", "every day at 0am", "every day at", "every day at 12:25 and", "at 5am", "every day at noon Local", "every hour at minute 60", "CRON_TZ=UTC every day Europe/Madrid", "TZ=Local every day", "every day at 9am Bad/Zone", "every day at 00:40 and 15:20",
-		"every hour at minutes", "every hour at minutes 5 and 60", "every hour at minutes 5,,10",
+		"every day in Japan at 9am UTC", "every day in Local at 9am", "every day at 9am in Bad/Zone",
+		"every day in UnknownCity at noon", "TZ=UTC every day in Japan at noon", "0 9 * * * in GMT",
+		"every day in", "every hour at minutes", "every hour at minutes 5 and 60", "every hour at minutes 5,,10",
 		"every hour at minute 10 and minute 30", "every hour at minutes -0 or 15", "every hour at minutes 5 and +10",
 		"every Mon-Fri and Sun", "every Thu to", "every Mon or", "every Fri,,Sat", "every Mon-Tues", "every Tue thru Thu", "every Monday or Tue-Wed",
 		"every 1st and 15th of the month", "every month on day 0", "every month on day 32",
@@ -152,9 +154,10 @@ func TestRecurringPersistedZone(t *testing.T) {
 		return task
 	}
 	morning := makeTask("morning", "every day at 9am")
-	madrid := makeTask("explicit", "0 9 * * * Europe/Madrid")
+	madrid := makeTask("explicit", "every day in Europe/Madrid at 9am")
+	japan := makeTask("alias", "every day at 9am in Japan")
 	offsets := makeTask("offsets", "every 2 hours at minutes 0, 15 and 45 UTC")
-	s := Scheduler{TimeZone: "Eastern Time (US & Canada)", Static: []Task{morning, madrid, offsets}}
+	s := Scheduler{TimeZone: "Eastern Time (US & Canada)", Static: []Task{morning, madrid, offsets, japan}}
 	check(t, s.Sync(ctx, db))
 	dynamic, err := s.Resolve(makeTask("dynamic", "every day at 9am"))
 	check(t, err)
@@ -164,10 +167,11 @@ func TestRecurringPersistedZone(t *testing.T) {
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.recurring_tasks SET next_at='2024-03-09 14:00Z'")
 	check(t, err)
 	s.Static[0] = makeTask("morning", "0 9 * * *")
+	s.Static[1] = makeTask("explicit", "0 9 * * * Europe/Madrid")
 	check(t, s.Sync(ctx, db))
 	n, err := (Scheduler{Dynamic: true}).Tick(ctx, db)
 	check(t, err)
-	if n != 4 {
+	if n != 5 {
 		t.Fatal(n)
 	}
 	read := func(key string) time.Time {
@@ -186,6 +190,7 @@ func TestRecurringPersistedZone(t *testing.T) {
 	verify("morning", 13)
 	verify("dynamic", 13)
 	verify("explicit", 8)
+	verify("alias", 0)
 	s.TimeZone = "Bad/Zone"
 	if err := s.Sync(ctx, db); err == nil {
 		t.Fatal("invalid default")
@@ -198,6 +203,7 @@ func TestRecurringPersistedZone(t *testing.T) {
 	}
 	verify("dynamic", 13)
 	verify("explicit", 8)
+	verify("alias", 0)
 }
 
 func TestRecurringClockTransitions(t *testing.T) {
@@ -270,6 +276,9 @@ func FuzzRecurring(f *testing.F) {
 	}
 	f.Add("0 9 * * MON%2 +05:45")
 	f.Add("TZ=-00:30 @daily")
+	f.Add("every day in Japan at 9am")
+	f.Add("at 9am in America/Toronto every day")
+	f.Add("0 9 * * MON NZ")
 	f.Add("59-2/2 58-3/3 22-3/3 -3--1 12-2 FRI-MON")
 	f.Add("0 9 * * FRI-MON/2,7,WED#1")
 	f.Fuzz(func(t *testing.T, s string) {

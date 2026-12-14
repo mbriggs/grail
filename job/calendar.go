@@ -31,18 +31,18 @@ func normalizeSchedule(spec string) (string, error) {
 		}
 		fields = fields[1:]
 	}
-	last := fields[len(fields)-1]
-	if last == "UTC" || zoneSuffix.MatchString(last) || last[0] == '+' || last[0] == '-' {
+	phrase := strings.EqualFold(fields[0], "every") || strings.EqualFold(fields[0], "at")
+	fields, explicit := extractZone(fields, phrase)
+	if explicit != "" {
 		changed = true
 		if zone != "" {
 			return "", errors.New("job: multiple schedule time zones")
 		}
-		zone = last
-		fields = fields[:len(fields)-1]
+		zone = explicit
 	}
 	spec = strings.Join(fields, " ")
-	if lower := strings.ToLower(spec); strings.HasPrefix(lower, "every ") || strings.HasPrefix(lower, "at ") {
-		cron, err := naturalCron(lower)
+	if phrase {
+		cron, err := naturalCron(strings.ToLower(spec))
 		if err != nil {
 			return "", err
 		}
@@ -66,6 +66,42 @@ func normalizeSchedule(spec string) (string, error) {
 		spec = "CRON_TZ=" + zone + " " + spec
 	}
 	return spec, nil
+}
+
+// A Fugit phrase can name a zone after either clause. Keep its spelling
+// intact before lowercasing the rest of the phrase. Cron accepts a suffix only.
+func extractZone(fields []string, phrase bool) ([]string, string) {
+	for i := len(fields) - 1; i > 0; i-- {
+		if i+1 < len(fields) && !(strings.EqualFold(fields[i+1], "at") || strings.EqualFold(fields[i+1], "every")) {
+			continue
+		}
+		if !zoneToken(fields[i]) {
+			if !phrase {
+				break
+			}
+			continue
+		}
+		zone := fields[i]
+		start := i
+		if phrase && (strings.EqualFold(fields[i-1], "in") || strings.EqualFold(fields[i-1], "on")) {
+			start--
+		}
+		return slices.Delete(fields, start, i+1), zone
+	}
+	return fields, ""
+}
+
+func zoneToken(s string) bool {
+	if s == "UTC" || zoneSuffix.MatchString(s) || s[0] == '+' || s[0] == '-' {
+		return true
+	}
+	// Single-component IANA names such as Japan and NZ share a position
+	// with weekdays in a six-field schedule. Leave weekdays to cron.
+	if !zoneName.MatchString(s) || weekdayNumber(strings.ToLower(s)) >= 0 {
+		return false
+	}
+	_, err := time.LoadLocation(s)
+	return err == nil
 }
 
 func hasZone(spec string) bool {
@@ -141,6 +177,7 @@ func (t Task) Expression() string { return t.spec }
 
 var (
 	fixedZone      = regexp.MustCompile(`^[+-](?:(?:0[0-9]|1[0-3]):?(?:00|15|30|45)|14:?00)$`)
+	zoneName       = regexp.MustCompile(`^[A-Z][A-Za-z0-9+-]+$`)
 	zoneSuffix     = regexp.MustCompile(`^[A-Za-z_]+/[A-Za-z_]`)
 	intervalPhrase = regexp.MustCompile(`^(?:([1-9][0-9]*) )?(second|minute|hour|day|week|month|year)s?$`)
 	wallClock      = regexp.MustCompile(`^([0-9]{1,2})(?::([0-9]{2}))?(?: ?(am|pm))?$`)
