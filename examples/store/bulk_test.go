@@ -2,10 +2,12 @@ package main
 
 import (
 	"errors"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	inv "grail/examples/store/inventory"
 	"grail/record"
 )
@@ -255,5 +257,34 @@ func TestTouchImportedSubscriptions(t *testing.T) {
 	check(t, err)
 	if len(rows) != 1 || !rows[0].CreatedAt.Equal(stamp) || rows[0].Token != sub.Token {
 		t.Fatal(rows)
+	}
+}
+
+func TestLargeScopedUpsertKeepsStatementBoundary(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), storeDB(t)
+	p, s := inv.Products, inv.Subscribers
+	product, err := p.Create(ctx, db, p.Name.Set("Tea"))
+	check(t, err)
+	// Repeating the product ID as a separate bind per row would exceed
+	// 65535. The first and last rows must still collide in one statement.
+	rows := make([]record.Row[inv.Subscriber], 32768)
+	for i := range rows {
+		rows[i] = record.Row[inv.Subscriber]{s.Email.Set(strconv.Itoa(i) + "@example.org")}
+	}
+	rows[len(rows)-1] = rows[0]
+	_, err = s.UpsertAll(ctx, db, rows, record.UpsertOptions[inv.Subscriber]{
+		CreateFrom:  p.Subscribers.For(product),
+		UniqueIndex: "subscribers_product_id_email_key",
+		UpdateSet:   record.Row[inv.Subscriber]{s.Token.Set("changed")},
+	})
+	var pg *pgconn.PgError
+	if !errors.As(err, &pg) || pg.Code != "21000" {
+		t.Fatalf("expected cardinality violation, got %v", err)
+	}
+	n, err := s.Count(ctx, db)
+	check(t, err)
+	if n != 0 {
+		t.Fatalf("failed upsert left %d rows", n)
 	}
 }

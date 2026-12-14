@@ -26,18 +26,29 @@ func TestAssignAisles(t *testing.T) {
 		}
 	}
 	check()
-	_, err := db.ExecContext(ctx, `WITH RECURSIVE ids(n) AS (VALUES(4) UNION ALL SELECT n+1 FROM ids WHERE n<225)
+	_, err := db.ExecContext(ctx, `WITH RECURSIVE ids(n) AS (VALUES(4) UNION ALL SELECT n+1 FROM ids WHERE n<449)
  INSERT INTO products(id,name,inventory_count) SELECT n,'tea',0 FROM ids`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for id := int64(1); id <= 226; id++ {
+	for id := int64(1); id <= 450; id++ {
 		aisles[id] = "10"
 	}
 	if err := AssignAisles(ctx, db.DB, wh, aisles); err == nil {
 		t.Fatal("missing product in second page")
 	}
 	check()
+	// Repair the missing reference and replay exactly the same import.
+	if _, err := db.ExecContext(ctx, "INSERT INTO products(id,name,inventory_count) VALUES(450,'tea',0)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := AssignAisles(ctx, db.DB, wh, aisles); err != nil {
+		t.Fatal(err)
+	}
+	n, err := inv.Warehouses.Placements.For(wh).Where(inv.Placements.Aisle.Eq("10")).Count(ctx, db)
+	if err != nil || n != 450 {
+		t.Fatal(n, err)
+	}
 }
 
 func TestRepeatedProductConflict(t *testing.T) {
@@ -280,5 +291,28 @@ func TestPlacementTransfer(t *testing.T) {
 	saved, err := inv.Placements.Find(ctx, other, initial.ID)
 	if err != nil || saved.Aisle != "9" || saved.WarehouseCode != "B" {
 		t.Fatal(saved, err)
+	}
+}
+
+func TestScopedPlacementBinds(t *testing.T) {
+	t.Parallel()
+	ctx, db := catalog(t)
+	w, p := inv.Warehouses, inv.Placements
+	scope := w.Placements.For(inv.Warehouse{Region: "CA", Code: "A"})
+	rows := []record.Row[inv.Placement]{
+		{p.ProductID.Set(1), p.Aisle.Set("7")},
+		{p.Aisle.Set("9"), p.ProductID.Set(1)},
+	}
+	got, err := p.UpsertAll(ctx, db, rows, record.UpsertOptions[inv.Placement]{CreateFrom: scope, UniqueIndex: "product_at_warehouse"})
+	if err != nil || len(got) != 2 || got[0].ID != 1 || got[1].ID != 1 {
+		t.Fatal(got, err)
+	}
+	// Two warehouse columns once, plus two input columns per placement.
+	if len(db.binds) != 1 || db.binds[0] != 6 {
+		t.Fatal(db.binds)
+	}
+	final, err := p.Find(ctx, db, 1)
+	if err != nil || final.Aisle != "9" {
+		t.Fatal(final, err)
 	}
 }

@@ -2,6 +2,7 @@ package record_test
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -166,7 +167,8 @@ func TestCreationScopeValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	sql, args, err := stmt.Build()
-	if err != nil || !strings.Contains(sql, "DO UPDATE") || len(args) != 7 || args[1] != "scoped" || args[4] != "scoped" || args[6] != int64(1) {
+	want := []any{1, "scoped", int64(0), 2, int64(0), int64(1)}
+	if err != nil || !strings.Contains(sql, "DO UPDATE") || !strings.Contains(sql, "VALUES ($1, $2, $3), ($4, $2, $5)") || !slices.Equal(args, want) {
 		t.Fatal(sql, args, err)
 	}
 }

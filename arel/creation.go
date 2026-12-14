@@ -23,6 +23,14 @@ func (q Select[T]) ScopeForCreate(schema, table string) ([]Assignment[T], error)
 	if err != nil {
 		return nil, err
 	}
+	// Scope literals name a single destination column across all input
+	// rows. Give each one its own reusable slot and keep expressions intact
+	// so the database still evaluates e.g. random() once per row.
+	for i := range fields {
+		if fields[i].expression == nil {
+			fields[i].expression = value(fields[i].value)
+		}
+	}
 	return wrapAssigns[T](fields), nil
 }
 

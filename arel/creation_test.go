@@ -2,6 +2,7 @@ package arel_test
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"grail/arel"
@@ -54,6 +55,24 @@ func TestCreationScope(t *testing.T) {
 	} {
 		if _, err := invalid.ScopeForCreate("public", "items"); err == nil {
 			t.Fatal("accepted invalid scope")
+		}
+	}
+}
+
+func TestCreationSlots(t *testing.T) {
+	// Equal literals in distinct destination columns still have independent
+	// types. A scoped SQL expression must appear in every VALUES tuple.
+	scope := arel.From[item]("", "items").Where(group.Eq(7), attrs.IsNull()).
+		CreateWith(score.Set(7), title.SetExpr(arel.Call[item, string]("next_title")))
+	fields, err := scope.ScopeForCreate("", "items")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stmt := arel.Insert[item]("", "items").Rows(fields, fields)
+	for _, d := range []arel.Dialect{arel.PostgreSQL, arel.SQLite} {
+		text, args, err := stmt.BuildFor(d)
+		if err != nil || !reflect.DeepEqual(args, []any{int32(7), nil, int32(7)}) || strings.Count(text, `"next_title"()`) != 2 {
+			t.Fatal(text, args, err)
 		}
 	}
 }

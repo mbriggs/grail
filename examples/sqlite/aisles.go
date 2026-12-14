@@ -36,8 +36,8 @@ func AssignAisles(ctx context.Context, db *sql.DB, warehouse inventory.Warehouse
 		UniqueIndex: "product_at_warehouse",
 		UpdateOnly:  record.Targets[inventory.Placement]{p.Aisle},
 	}
-	// Four parameters per placement, using the same 900-bind budget as preloads.
-	for batch := range slices.Chunk(ids, 900/4) {
+	// Two shared warehouse parameters and two per placement.
+	for batch := range slices.Chunk(ids, (900-2)/2) {
 		rows := make([]record.Row[inventory.Placement], len(batch))
 		for i, id := range batch {
 			rows[i] = record.Row[inventory.Placement]{p.ProductID.Set(id), p.Aisle.Set(strings.TrimSpace(aisles[id]))}
