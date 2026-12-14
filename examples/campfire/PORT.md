@@ -254,6 +254,14 @@ Campfire’s `composer_controller.js`, `drop_target_controller.js` and `models/f
 
 [Chrome](testdata/uploads.mjs) drops files alongside a picker selection, removes one, refuses the first request and downloads the other two from a second session. It restores only the rejected file, checks the 5 MiB limit without posting an oversized file and verifies that a full draft stays put when it cannot fit in the outbox. Network errors and redirects use intercepted requests. The [clipboard scenario](testdata/paste.mjs) checks repeated file pastes. File-only failures stay local to their card. Room and session revocations can still close the live page. Upload progress, local image previews and multi-file sends outside live timelines remain open.
 
+### Message actions
+
+Upstream `test/system/message_menu_test.rb` passed in Chrome on seed 3583 with 4 tests, 26 assertions and no skips. See `messages_controller.js`, `copy_to_clipboard_controller.js` and `messages/_actions_menu.html.erb` in Campfire.
+
+Grail renders one [template](web/templates/room.html) per room. [The timeline](web/assets/messages.js) fills a native disclosure on first use, including for attachments. The card supplies the permalink, download and permitted edit link. A streamed replacement starts fresh. The server still authorizes each request. Search results and the standalone message page have no menu. The standalone page keeps the direct Edit link for authorized viewers, as does the room without JavaScript.
+
+[Two Chrome sessions](testdata/live.mjs) check author and reader controls on a streamed message. [Reply and copy tests](testdata/reply.mjs) cover reopening, Escape and focus, exclusive disclosure, attachment downloads and the absence of menus outside a room. The browser intercepts clipboard writes to check the exact URL and simulate denied access. Quick boosts remain open. Picture sharing is available through the preview.
+
 ### Quoted replies
 
 Campfire’s `reply_controller.js` copies the displayed message into a blockquote, adds the author and a permalink, and puts the caret after the citation. The two reply cases in `test/system/composer_test.rb` and the attachment case in `test/system/message_menu_test.rb` passed together in upstream Chrome with 22 assertions and no skips.
@@ -288,7 +296,7 @@ A tab returning after more than a minute refreshes its window, matching upstream
 
 ## Next slices, in dependency order
 
-1. **Live collaboration.** Compare mentions and message menus with the upstream system tests.
+1. **Live collaboration.** Compare mentions and quick boosts with the upstream system tests.
 2. **Media and notifications.** Add video posters, voice notes, mentions, boosts, device subscriptions and delivery retries. Keep real outbound delivery disabled in tests.
 3. **Search and integrations.** Compare stemming and mixed-language tokenization on larger histories. Separate link previews, bots and webhooks from ordinary browser requests.
 4. **Imports and operational parity.** Translate Slack and Discord into shared historical writes. Enforce unique origin keys and safe retries across workers. Revisit caching, PWA behavior and deployment only after correctness comparisons.

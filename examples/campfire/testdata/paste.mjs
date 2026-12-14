@@ -27,6 +27,7 @@ try {
 
   // Edit the persisted table and round-trip the same formatted blocks as
   // the upstream Trix edit case through an ordinary HTML form submission.
+  await ada.locator("#message-1 summary").click()
   await ada.locator("#message-1").getByText("Edit").click()
   await ada.waitForURL("**/rooms/1/messages/1/edit")
   assert.deepEqual(await editor.locator("th,td").allTextContents(), cells)

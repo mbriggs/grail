@@ -39,6 +39,12 @@
 </form>
 <form class="search" action="/rooms/{{.Room.ID}}">
 <input type="search" name="q" value="{{.Cursor.Search}}" aria-label="Search this room" placeholder="Search this room"><button>Search</button></form>
+<template id="message-actions">
+<div class="message-actions">
+<button type="button" class="reply">Reply</button>
+<button type="button" class="copy" aria-live="polite">Copy link</button>
+</div>
+</template>
 <template id="picture-viewer">
 <dialog class="picture" aria-label="Picture preview">
 <img alt="">

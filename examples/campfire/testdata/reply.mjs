@@ -13,7 +13,26 @@ try {
     node.innerHTML = '<div><span class="mention">&lt;em&gt;Kevin&lt;/em&gt;</span> says <strong>hi</strong></div>'
   })
   await original.press("Enter")
+  const card = ada.locator("#message-1")
+  const options = card.locator("summary")
+  const menu = card.locator(".message-actions")
+  await options.waitFor()
+  assert.equal(await menu.count(), 0)
+  await options.click()
   await reply.waitFor()
+  await options.click()
+  assert.equal(await reply.isVisible(), false)
+  await options.press("Enter")
+  await reply.waitFor()
+  assert.equal(await menu.count(), 1)
+  await ada.evaluate(() => { navigator.clipboard.writeText = async url => { window.copied = url } })
+  await menu.getByText("Copy link").click()
+  await menu.getByText("Copied").waitFor()
+  assert.equal(await ada.evaluate(() => window.copied), base + "/rooms/1/@1")
+  await ada.keyboard.press("Escape")
+  assert.equal(await menu.isVisible(), false)
+  assert.equal(await options.evaluate(el => document.activeElement === el), true)
+  await options.click()
 
   // A streamed message can be quoted without losing a draft by accident.
   await editor.fill("Keep me")
@@ -41,6 +60,7 @@ try {
   }
   await sent.locator("cite a").click()
   await bea.locator("#message-1.anchor").waitFor()
+  await bea.locator("#message-2 summary").click()
   await bea.locator("#message-2 .reply").click()
   assert.equal(await original.locator("blockquote blockquote").innerText(), literal)
   assert.deepEqual(await original.locator("cite").allInnerTexts(), ["Bea #", "Ada #"])
@@ -51,7 +71,38 @@ try {
   await editor.fill("With a file")
   await editor.press("Enter")
   await ada.locator("#message-3 .attachment").waitFor()
-  assert.equal(await ada.locator("#message-3 .reply").count(), 0)
+  await ada.locator("#message-3 summary").click()
+  const file = ada.locator("#message-3 .message-actions")
+  await file.waitFor()
+  assert.equal(await file.locator(".reply").count(), 0)
+  assert.equal(await file.getByText("Download").evaluate(a => a.href), base + "/rooms/1/messages/3/attachment")
+  assert.equal(await file.getByText("Edit").evaluate(a => a.href), base + "/rooms/1/messages/3/edit")
+
+  // Clipboard access may be denied. Offer the same link for manual copy.
+  await ada.evaluate(() => { navigator.clipboard.writeText = async () => { throw new Error("denied") } })
+  const prompt = ada.waitForEvent("dialog")
+  const copy = file.getByText("Copy link").click()
+  const dialog = await prompt
+  const link = dialog.defaultValue()
+  await dialog.dismiss()
+  await copy
+  assert.equal(link, base + "/rooms/1/@3")
+  await options.click()
+  await reply.waitFor()
+  assert.equal(await file.isVisible(), false)
+
+  for (const path of ["/searches?q=Kevin", "/rooms/1/messages/1"]) {
+    await ada.goto(base + path)
+    await card.waitFor()
+    assert.equal(await options.isVisible(), false)
+    assert.equal(await menu.count(), 0)
+  }
+  const plain = await browser.newContext({javaScriptEnabled: false, storageState: await ada.context().storageState()})
+  const page = await plain.newPage()
+  await page.goto(base + "/rooms/1")
+  assert.equal(await page.locator("#message-3 summary").isVisible(), false)
+  assert.equal(await page.locator("#message-3").getByText("Edit", {exact: true}).isVisible(), true)
+  await plain.close()
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

@@ -54,7 +54,10 @@ try {
   }
   await change("POST", "", "Second message")
   await bea.locator("#message-2").getByText("Second message").waitFor()
-  await ada.locator("#message-2").getByText("Edit", {exact: true}).waitFor()
+  await ada.locator("#message-2 summary").click()
+  await ada.locator("#message-2 .message-actions").getByText("Edit", {exact: true}).waitFor()
+  await bea.locator("#message-2 summary").click()
+  await bea.locator("#message-2 .message-actions").waitFor()
   assert.equal(await bea.locator("#message-2").getByText("Edit", {exact: true}).count(), 0)
   assert.equal(await bea.locator("#timeline").getAttribute("data-last"), "2")
   await change("PATCH", "/2", "Edited <script>bad()</script>")

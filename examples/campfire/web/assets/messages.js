@@ -10,6 +10,47 @@ let pending = false
 let running = false
 let jumpToLatest = false
 
+// The timeline and individual cards can both be replaced by a stream.
+// Keep authorization on the card and build its controls on first use.
+conversation.addEventListener("toggle", ({target}) => {
+  if (!target.matches(".options[open]") || target.querySelector(".message-actions")) return
+  const card = target.closest("article")
+  const menu = document.querySelector("#message-actions").content.firstElementChild.cloneNode(true)
+  const file = card.querySelector("a.attachment")
+  const reply = menu.querySelector(".reply")
+  if (file) {
+    const download = document.createElement("a")
+    download.href = file.href
+    download.download = ""
+    download.textContent = "Download"
+    reply.replaceWith(download)
+  } else if (!conversation.classList.contains("can-reply")) {
+    reply.remove()
+  }
+  const edit = target.parentElement.querySelector("a[href$='/edit']")
+  if (edit) menu.append(edit)
+  const copy = menu.querySelector(".copy")
+  const url = card.querySelector(".permalink").href
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(url)
+      copy.textContent = "Copied"
+      setTimeout(() => { copy.textContent = "Copy link" }, 2000)
+    } catch {
+      window.prompt("Copy message link", url)
+    }
+  }
+  target.append(menu)
+}, true)
+conversation.addEventListener("keydown", event => {
+  if (event.key !== "Escape") return
+  const options = event.target.closest(".options[open]")
+  if (!options) return
+  options.open = false
+  options.querySelector("summary").focus()
+})
+conversation.classList.add("has-actions")
+
 function atTail(timeline) {
   return latest && !timeline.querySelector(".anchor") &&
     timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight <= 60

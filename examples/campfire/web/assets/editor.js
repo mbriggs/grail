@@ -33,6 +33,7 @@ for (const editor of document.querySelectorAll(".editor")) {
       const reply = event.target.closest("button.reply")
       if (!reply || form.inert) return
       if (field.innerText.trim() && !window.confirm("Replace your draft with this quote?")) return
+      reply.closest("details").open = false
       const card = reply.closest("article")
       const quote = document.createElement("blockquote")
       const body = card.querySelector(":scope > .prose").cloneNode(true)
@@ -41,7 +42,7 @@ for (const editor of document.querySelectorAll(".editor")) {
       const link = document.createElement("a")
       link.href = card.querySelector(".permalink").href
       link.textContent = "#"
-      cite.append(reply.parentElement.querySelector("strong").textContent, " ", link)
+      cite.append(card.firstElementChild.querySelector("strong").textContent, " ", link)
       const line = document.createElement("p")
       line.append(document.createElement("br"))
       field.replaceChildren(quote, cite, line)

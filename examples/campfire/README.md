@@ -135,7 +135,7 @@ GRAIL_TEST_URL=postgres:///postgres go test -race -count=1 ./...
 
 Paste formatted text or a table into the composer or edit field. On the live timeline, pick, paste or drop files into the room. Use the removal buttons to adjust your selection. A single file can have a caption. With multiple files, each gets its own message and any text goes into a separate message. The outbox holds up to eight messages including pending and failed sends. You can restore or dismiss each failed upload separately.
 
-Choose **Reply** on a message without an attachment to quote it with the author’s name and a link to the original. Edit the quote or type underneath it before sending.
+Open **Actions** on a room message to copy its link, download its file or edit it if you have permission. Escape returns focus to **Actions**. Choose **Reply** on a message without an attachment to quote it with the author’s name and a link to the original. Edit the quote or type underneath it before sending.
 
 On desktop, Enter sends a quick reply and Shift+Enter starts a new line. Expand **Rich text** to use Enter for line breaks. Control+Enter or Command+Enter sends from either mode. Up in a blank live composer opens your last visible message for editing. Escape leaves the edit page without saving. On a touch device, use **Send**.
 
