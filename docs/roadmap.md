@@ -61,8 +61,11 @@ public operation on the affected engine or client.
 
 - [x] **Nullable PostgreSQL multiranges.** [Generated record tests](../recordgen/testdata/association_test.go)
   distinguish NULL, empty and populated values in text and binary formats.
-- [ ] **Generated record integrity.** Check dirty accessors with mismatched nullability,
-  typed NULL defaults, numeric array casts and SQLite temporal keys.
+- [x] **PostgreSQL draft defaults.** [Save a required empty string](../recordgen/testdata/index_test.go)
+  under a typed NULL default and [compare numeric array casts](../recordgen/testdata/native_upsert_test.go)
+  with a database insert.
+- [ ] **Generated record integrity.** Check dirty accessors with mismatched nullability
+  and SQLite temporal keys.
   Require correct round trips or explicit rejection, including negative
   compiler tests where the types can enforce the rule.
 - [ ] **Browser and request lifecycle.** Open a form, follow an external

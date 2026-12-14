@@ -57,12 +57,12 @@ func arrayDefault(c schema.Column, typ, sql string) (string, bool) {
 }
 
 // pg_get_expr emits ARRAY constructors with casts on individual elements.
-// Split only outside quoted literals and identifiers. Doubled quotes close
+// Skip commas in quoted text, identifiers and type modifiers. Doubled quotes close
 // and immediately reopen a span. Every element must pass the scalar decoder.
 func arrayConstructor(c schema.Column, typ, decl, body string) (string, bool) {
 	var values []string
 	var quote rune
-	start := 0
+	start, depth := 0, 0
 	for i, r := range body + "," {
 		if quote != 0 {
 			if r == quote {
@@ -73,7 +73,17 @@ func arrayConstructor(c schema.Column, typ, decl, body string) (string, bool) {
 		switch r {
 		case '\'', '"':
 			quote = r
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth < 0 {
+				return "", false
+			}
 		case ',':
+			if depth != 0 {
+				continue
+			}
 			v, ok := scalarDefault(c, typ, decl, strings.TrimSpace(body[start:i]))
 			if !ok {
 				return "", false
@@ -82,7 +92,7 @@ func arrayConstructor(c schema.Column, typ, decl, body string) (string, bool) {
 			start = i + 1
 		}
 	}
-	if quote != 0 {
+	if quote != 0 || depth != 0 {
 		return "", false
 	}
 	return "[]" + typ + "{" + strings.Join(values, ",") + "}", true

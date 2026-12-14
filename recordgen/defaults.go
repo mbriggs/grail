@@ -36,8 +36,11 @@ func hasValueDefault(c schema.Column) bool {
 	if sql == "" || strings.EqualFold(sql, "NULL") {
 		return false
 	}
-	// pg_get_expr retains typed NULLs on temporal columns.
+	// pg_get_expr can retain a cast, especially for types with modifiers.
 	if cast, ok := strings.CutPrefix(sql, "NULL::"); ok && c.TypeSchema == "pg_catalog" {
+		if cast != "" && cast == c.SQLType {
+			return false
+		}
 		kind, _ := temporalUnit(cast)
 		return kind == ""
 	}

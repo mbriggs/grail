@@ -40,7 +40,13 @@ func integerDefault(typ, sql string) (string, bool) {
 
 // Exact arithmetic keeps generation independent of floating point.
 func numericLiteral(decl, sql string) (string, bool) {
-	sql = numberText(sql, "numeric", "integer", "bigint", "smallint")
+	// An explicit cast to the destination scale needs only one rounding.
+	// A different scale could round twice, so leave it to PostgreSQL.
+	if numericType.MatchString(decl) && strings.HasSuffix(sql, "::"+decl) {
+		sql = numberText(sql, decl)
+	} else {
+		sql = numberText(sql, "numeric", "integer", "bigint", "smallint")
+	}
 	if !decimalText.MatchString(sql) {
 		return "", false
 	}

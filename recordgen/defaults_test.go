@@ -14,6 +14,16 @@ import (
 )
 
 func TestValueDefaults(t *testing.T) {
+	for _, typ := range []string{"text", "integer", "character varying(3)", "numeric(10,2)"} {
+		c := schema.Column{TypeSchema: "pg_catalog", SQLType: typ, Default: "NULL::" + typ}
+		if hasValueDefault(c) {
+			t.Errorf("%s must not suppress required zero", c.Default)
+		}
+		c.Default += " IS NULL"
+		if !hasValueDefault(c) {
+			t.Errorf("lost expression %s", c.Default)
+		}
+	}
 	for _, tc := range []struct {
 		sql  string
 		want bool
@@ -141,6 +151,9 @@ func TestArrayDefaults(t *testing.T) {
 		{"text", "text[]", "'{a}'::text[] || '{b}'::text[]", ""},
 		{"text", "text[]", "NULL::text[]", ""},
 		{"int2", "smallint[]", "'{32768}'::smallint[]", ""},
+		{"numeric", "numeric(6,2)[]", "ARRAY[1.2449::numeric(6,3)]", ""},
+		{"numeric", "numeric(6,2)[]", "ARRAY[1,2::numeric(6,2]", ""},
+		{"numeric", "numeric(6,2)[]", "ARRAY[1),2]", ""},
 		{"numeric", "numeric[]", "'{NaN}'::numeric[]", ""},
 	} {
 		c := schema.Column{TypeSchema: "pg_catalog", Type: tc.column, SQLType: tc.decl, Array: true, Default: tc.sql}

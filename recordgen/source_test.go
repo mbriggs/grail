@@ -69,7 +69,7 @@ func TestRecordScan(t *testing.T) {
  rankings integer[] DEFAULT ARRAY[4,4,2], labels text[] DEFAULT ARRAY['foo','bar','x,y','O''Connor'],
  short_label varchar(2) DEFAULT 'xy ', short_labels varchar(2)[] DEFAULT ARRAY['ßé   ', 'Z'],
  short_codes varchar(2)[] DEFAULT '{"ab   ","a "}',
- choices boolean[] DEFAULT ARRAY[true,false], costs numeric(6,2)[] DEFAULT ARRAY[2.785,-12.345],
+ choices boolean[] DEFAULT ARRAY[true,false], costs numeric(6,2)[] DEFAULT ARRAY[2.785::numeric(6,2),12.345::numeric(6,2)],
  schedules timestamptz[] DEFAULT ARRAY[now()],
  snippets text[] DEFAULT '{}', decimals numeric(10,2)[] DEFAULT '{}', rates numeric(6,2)[] DEFAULT '{2.785,-12.345}',
  chunks bytea[] DEFAULT '{"\\x00ff","\\x"}',
@@ -106,7 +106,7 @@ second', enabled boolean NOT NULL DEFAULT true,
  INSERT INTO tally_events(id,tenant,slot,kind,parent_id) VALUES(1,'a',1,'post',NULL),(2,'a',1,'reply',1),(3,'a',1,'reply',1),(4,'b',1,'reply',NULL),(5,NULL,1,'reply',NULL);
  CREATE TABLE visits(id bigint NOT NULL PRIMARY KEY, name TEXT NOT NULL, created_on DATE NOT NULL, updated_on DATE NOT NULL DEFAULT '2001-01-01', updated_at timestamptz NOT NULL, seen_at timestamptz, lock_version bigint NOT NULL DEFAULT 0);
  CREATE TABLE slugs(code text NOT NULL, digest bytea GENERATED ALWAYS AS (decode(code,'hex')) STORED PRIMARY KEY);
- CREATE TABLE titles(id bigserial PRIMARY KEY, tenant bigint NOT NULL DEFAULT NULL, title text NOT NULL, state text NOT NULL, note text NOT NULL,
+ CREATE TABLE titles(id bigserial PRIMARY KEY, tenant bigint NOT NULL DEFAULT NULL, title text NOT NULL, state text NOT NULL, note varchar(100) NOT NULL DEFAULT NULL::varchar(100),
    folded text GENERATED ALWAYS AS (lower(title)) STORED NOT NULL,
    published_on DATE DEFAULT '2024-02-29', review_at timestamptz DEFAULT '2001-01-01 00:00:01.123456+05:45',
    computed_at timestamptz DEFAULT CURRENT_TIMESTAMP, created_at timestamptz DEFAULT NULL::timestamptz(3), updated_on date DEFAULT NULL, updated_at timestamptz NOT NULL DEFAULT '2000-01-01 00:00:00+00:00', CONSTRAINT catalog_deferred UNIQUE(note) DEFERRABLE);
