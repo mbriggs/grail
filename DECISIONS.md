@@ -741,10 +741,10 @@ optional booleans and always-true struct values.
 
 ### D38. Expose the request controller as view
 
-Reserve `view` for the request's controller. Layouts, loops and nested
+During HTTP rendering, `view` is the request's controller. Layouts, loops and nested
 partials keep the same instance even when a partial receives new
 `data`. Use exported fields and methods, including those promoted by
-ordinary Go embedding. Put shared helpers on ApplicationController and
+ordinary Go embedding. Put shared request helpers on ApplicationController and
 specialized helpers on the controller that uses them.
 
 ```jinja
@@ -782,6 +782,67 @@ binding a builder in the body remains open.
 
 Allow the same partial to be rendered from a helper or returned by a
 controller action. Keep full page layout selection separate.
+
+### D40. Scaffold ApplicationHelper and accept ordinary Go receivers
+
+The renderer accepts an ordinary Go value as `view`. Scaffold a shared
+home for application helpers and promote Grail's standard presentation
+helpers through embedding.
+
+```go
+type ApplicationHelper struct {
+    web.Helpers
+}
+
+type ApplicationController struct {
+    web.Controller
+    ApplicationHelper
+}
+```
+
+A standalone render can supply a receiver or use data alone. For
+example, Campfire can render a message with its application helpers
+without constructing an HTTP request.
+
+```go
+views.With(ApplicationHelper{}).Partial("messages/message", card)
+```
+
+Validate each entry point and its nested partials against the receiver
+actually supplied. Campfire shares rendered changes by room and event.
+A reference to `view.CurrentUser` must fail validation when only
+ApplicationHelper is available. Check the data itself for viewer-specific
+content too. Rails' ActionController::Renderer builds a synthetic request
+and controller. Grail needs neither for this case.
+
+Keep helpers that work from explicit inputs available outside HTTP.
+A link to a supplied path needs no request. A form that obtains a CSRF
+token from the current request does. Keep request dependencies on the
+controller. Share compiled templates across renders and give each
+top-level render its own state.
+
+During a request, helpers share the
+controller, named content and pinned template version. Return nested
+render errors through the helper. An action can defer a partial response
+to the dispatcher under D31. Illustrative calls in those two contexts:
+
+```go
+func (c *ProductsController) Badge(p inventory.Product) (template.HTML, error) {
+    return c.Partial("products/badge", p)
+}
+
+func (c *ProductsController) Preview(ctx context.Context) (web.Response, error) {
+    p, err := inventory.Products.Find(ctx, c.DB, c.ID)
+    if err != nil {
+        return nil, err
+    }
+    return web.Partial("products/product", p), nil
+}
+```
+
+Verify shared articles, nested viewer dependencies, failures before
+headers and reload during rendering. Exact signatures and standalone
+input declarations remain open.
 
 ## Pending
 
@@ -823,38 +884,3 @@ trial](docs/view-study.md#can-the-view-language-use-one-executor)
 covers the two applications. Keep syntax and extension interfaces open
 until we can explain source errors, named capture and cached blocks
 without exposing the translation machinery.
-
-### D40. What does a partial inherit outside a request?
-
-I recommend keeping the compiled views shared and the rendering state
-local to one top-level render. During a request, helpers share the
-controller, named content and pinned template version. Return nested
-render errors through the helper. An action can defer a partial response
-to the dispatcher under D31. Illustrative calls in those two contexts:
-
-```go
-func (c *ProductsController) Badge(p inventory.Product) (template.HTML, error) {
-    return c.Partial("products/badge", p)
-}
-
-func (c *ProductsController) Preview(ctx context.Context) (web.Response, error) {
-    p, err := inventory.Products.Find(ctx, c.DB, c.ID)
-    if err != nil {
-        return nil, err
-    }
-    return web.Partial("products/product", p), nil
-}
-```
-
-For shared broadcasts, start with a fresh render that has only explicit
-data. Campfire could call `views.Partial("messages/change", change)`.
-Reject references to `view` anywhere in that render tree during validation.
-Rails' ActionController::Renderer constructs a request and controller,
-which permits more reuse. Campfire shares HTML across sockets by room
-and event position. Implicit viewer state would make that reuse unsafe.
-Explicit data still needs review for audience-specific content.
-
-Test the same article in a page and a broadcast, a nested viewer
-dependency, helper failures before headers and reload during rendering.
-Determine how standalone entry points declare input types for validation
-before committing to signatures.

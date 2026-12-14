@@ -106,7 +106,9 @@ purpose-specific struct. A view reads its input as
 [`data`](DECISIONS.md#d36-reserve-data-for-the-current-view-input).
 Loops preserve that value. A partial receives its own input. The
 [request controller](DECISIONS.md#d38-expose-the-request-controller-as-view)
-remains available as `view` throughout the render.
+remains available as `view` throughout an HTTP render. Standalone renders
+can supply an ordinary Go value such as the scaffolded
+[ApplicationHelper](DECISIONS.md#d40-scaffold-applicationhelper-and-accept-ordinary-go-receivers).
 [Conditions follow Go's boolean rules](DECISIONS.md#d37-require-boolean-conditions-in-views).
 Put complex predicates in Go functions or methods.
 Keep explicit responses and plain handlers available.
