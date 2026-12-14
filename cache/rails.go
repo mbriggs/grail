@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"math"
+	"strconv"
 	"time"
 	"unicode/utf8"
 )
@@ -12,10 +13,14 @@ import (
 // DecodeRailsString reads Active Support Cache::Coder string entries from
 // trusted exports, after any Solid Cache decryption. The payload preserves
 // original bytes and may alias data. The limit applies separately to the
-// revision and payload, both before and after standard zlib decompression.
+// revision and payload. Rails 7.0 packs both together, so the zlib
+// limit for that record is twice the field limit plus 64 framing bytes.
 // Versions preserve string bytes, including binary revisions. Arbitrary
 // Ruby Marshal objects and named encodings are unsupported.
 func DecodeRailsString(data []byte, limit int) (ImportEntry, error) {
+	if len(data) > 0 && (data[0] == 1 || bytes.HasPrefix(data, []byte("\x00\x04\x08"))) {
+		return packedRailsString(data, limit)
+	}
 	// Cache::Coder packs a two-byte signature followed by Ruby's CEl<.
 	if len(data) < 15 || data[0] != 0 || data[1] != 0x11 {
 		return ImportEntry{}, ErrCorrupt
@@ -26,15 +31,14 @@ func DecodeRailsString(data []byte, limit int) (ImportEntry, error) {
 	default:
 		return ImportEntry{}, ErrUnknownFormat
 	}
-	var entry ImportEntry
-	// The last supported calendar year is 9999. Only -1 means no deadline.
 	expiry := math.Float64frombits(binary.LittleEndian.Uint64(data[3:]))
-	if math.IsNaN(expiry) || math.IsInf(expiry, 0) || expiry >= 253402300800 || (expiry < 0 && expiry != -1) {
-		return ImportEntry{}, ErrCorrupt
-	}
-	if expiry >= 0 {
-		seconds, fraction := math.Modf(expiry)
-		entry.ExpiresAt = time.Unix(int64(seconds), int64(fraction*1e9)).UTC()
+	var entry ImportEntry
+	if expiry != -1 {
+		deadline, err := railsExpiry(expiry)
+		if err != nil {
+			return ImportEntry{}, err
+		}
+		entry.ExpiresAt = deadline
 	}
 	size := int(int32(binary.LittleEndian.Uint32(data[11:])))
 	data = data[15:]
@@ -52,20 +56,80 @@ func DecodeRailsString(data []byte, limit int) (ImportEntry, error) {
 		entry.Version = &version
 		data = data[size:]
 	}
+	payload, err := railsPayload(data, kind&0x80 != 0, limit)
+	if err != nil {
+		return ImportEntry{}, err
+	}
+	entry.Payload = payload
+	return entry, nil
+}
+
+func railsExpiry(expiry float64) (time.Time, error) {
+	if math.IsNaN(expiry) || expiry < 0 || expiry >= 253402300800 {
+		return time.Time{}, ErrCorrupt
+	}
+	seconds, fraction := math.Modf(expiry)
+	return time.Unix(int64(seconds), int64(fraction*1e9)).UTC(), nil
+}
+
+func railsPayload(data []byte, compressed bool, limit int) ([]byte, error) {
 	if len(data) > limit {
+		return nil, ErrTooLarge
+	}
+	if !compressed {
+		return data, nil
+	}
+	payload, err := decompress(data, Zlib{}, limit)
+	if err != nil && !errors.Is(err, ErrTooLarge) && !errors.Is(err, ErrCorrupt) {
+		return nil, errors.Join(ErrCorrupt, err)
+	}
+	return payload, err
+}
+
+// Marshal70WithFallback writes Entry.pack, an array of one to three
+// members with trailing nils removed. Only the middle slot can be nil.
+func packedRailsString(data []byte, limit int) (ImportEntry, error) {
+	if limit < 0 {
 		return ImportEntry{}, ErrTooLarge
 	}
-	if kind&0x80 != 0 {
-		var err error
-		data, err = decompress(data, Zlib{}, limit)
+	maxRecord := math.MaxInt
+	if limit <= (math.MaxInt-64)/2 {
+		maxRecord = 2*limit + 64
+	}
+	raw, err := railsPayload(data[1:], data[0] == 1, maxRecord)
+	if err != nil {
+		return ImportEntry{}, err
+	}
+	if len(raw) < 4 || !bytes.HasPrefix(raw, []byte("\x04\x08[")) {
+		return ImportEntry{}, ErrCorrupt
+	}
+	count := int(raw[3]) - 5
+	if count < 1 || count > 3 {
+		return ImportEntry{}, ErrUnknownFormat
+	}
+	r := marshalRecord{data: raw[4:]}
+	value, err := r.literal(limit)
+	if err != nil {
+		return ImportEntry{}, err
+	}
+	entry := ImportEntry{Payload: value}
+	if count > 1 && !(count == 3 && r.take("0")) {
+		entry.ExpiresAt, err = r.deadline()
 		if err != nil {
-			if errors.Is(err, ErrTooLarge) || errors.Is(err, ErrCorrupt) {
-				return ImportEntry{}, err
-			}
-			return ImportEntry{}, errors.Join(ErrCorrupt, err)
+			return ImportEntry{}, err
 		}
 	}
-	entry.Payload = data
+	if count == 3 {
+		v, err := r.literal(limit)
+		if err != nil {
+			return ImportEntry{}, err
+		}
+		version := string(v)
+		entry.Version = &version
+	}
+	if len(r.data) != 0 {
+		return ImportEntry{}, ErrCorrupt
+	}
 	return entry, nil
 }
 
@@ -80,30 +144,73 @@ func railsVersion(data []byte) (string, error) {
 		}
 		return string(data), nil
 	}
-	raw, encoded := bytes.CutPrefix(raw, []byte("I"))
-	raw, literal := bytes.CutPrefix(raw, []byte{'"'})
-	if !literal {
-		return "", ErrUnknownFormat
+	r := marshalRecord{data: raw}
+	value, err := r.literal(len(raw))
+	if err != nil {
+		return "", err
 	}
-	if encoded {
-		// One instance variable, :E, set to true (UTF-8) or false (US-ASCII).
-		var ok bool
-		raw, ok = bytes.CutSuffix(raw, []byte("\x06:\x06ET"))
-		if !ok {
-			raw, ok = bytes.CutSuffix(raw, []byte("\x06:\x06EF"))
-			if !ok {
-				return "", ErrUnknownFormat
-			}
-		}
+	if len(r.data) != 0 {
+		return "", ErrCorrupt
 	}
-	return literalVersion(raw)
+	return string(value), nil
 }
 
-// The outer header already bounded the record. Check the canonical
-// nonnegative Marshal length against the available bytes without allocating.
-func literalVersion(raw []byte) (string, error) {
+type marshalRecord struct {
+	data         []byte
+	seenEncoding bool
+}
+
+func (r *marshalRecord) take(prefix string) bool {
+	rest, ok := bytes.CutPrefix(r.data, []byte(prefix))
+	r.data = rest
+	return ok
+}
+
+func (r *marshalRecord) deadline() (time.Time, error) {
+	if !r.take("f") {
+		return time.Time{}, ErrUnknownFormat
+	}
+	raw, err := r.field(32)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if len(bytes.Trim(raw, "0123456789.e+-")) != 0 {
+		return time.Time{}, ErrCorrupt
+	}
+	expiry, err := strconv.ParseFloat(string(raw), 64)
+	if err != nil {
+		return time.Time{}, ErrCorrupt
+	}
+	return railsExpiry(expiry)
+}
+
+func (r *marshalRecord) literal(limit int) ([]byte, error) {
+	encoded := r.take("I")
+	if !r.take(`"`) {
+		return nil, ErrUnknownFormat
+	}
+	value, err := r.field(limit)
+	if err != nil || !encoded {
+		return value, err
+	}
+	// Ruby interns the :E encoding symbol. Its only possible index
+	// in this restricted grammar is zero on the second encoded string.
+	symbol := "\x06:\x06E"
+	if r.seenEncoding {
+		symbol = "\x06;\x00"
+	}
+	if !r.take(symbol) || !(r.take("T") || r.take("F")) {
+		return nil, ErrUnknownFormat
+	}
+	r.seenEncoding = true
+	return value, nil
+}
+
+// Check the canonical unsigned Marshal length before slicing or allocating.
+func (r *marshalRecord) field(limit int) ([]byte, error) {
+	raw := r.data
 	if len(raw) == 0 {
-		return "", ErrCorrupt
+		return nil, ErrCorrupt
 	}
 	tag := raw[0]
 	raw = raw[1:]
@@ -117,14 +224,18 @@ func literalVersion(raw []byte) (string, error) {
 		copy(buf[:], raw[:tag])
 		size = binary.LittleEndian.Uint32(buf[:])
 		if size < 123 || raw[tag-1] == 0 {
-			return "", ErrCorrupt
+			return nil, ErrCorrupt
 		}
 		raw = raw[tag:]
 	default:
-		return "", ErrCorrupt
+		return nil, ErrCorrupt
 	}
-	if int(size) != len(raw) {
-		return "", ErrCorrupt
+	if uint64(size) > uint64(len(raw)) {
+		return nil, ErrCorrupt
 	}
-	return string(raw), nil
+	if int(size) > limit {
+		return nil, ErrTooLarge
+	}
+	r.data = raw[size:]
+	return raw[:size:size], nil
 }

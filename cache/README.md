@@ -78,7 +78,12 @@ if err != nil {
 inserted, err := labels.WithVersion(revision).Import(ctx, key, entry, nil)
 ```
 
-`DecodeRailsString` accepts Active Support Cache::Coder string entries with the 7.1 header and optional zlib compression. UTF-8, binary and US-ASCII strings preserve their bytes. Use `cache.Bytes{}` or `cache.Text[string]{}` as the destination codec for binary strings. JSON strings replace invalid UTF-8. Malformed zlib streams match `ErrCorrupt` and size violations match `ErrTooLarge`. Export decrypted values from Solid Cache. The decoder recognizes Rails’ literal Marshal string revisions for binary, US-ASCII and UTF-8 strings beginning with the Marshal signature. Version matching uses the original bytes, so identical bytes with different Ruby encoding tags share a revision. The size limit includes the serialized revision header. Other Ruby objects, named encodings and custom compression require conversion at the source. Run the [live Ruby comparison](import_test.go) with `GRAIL_ACTIVE_SUPPORT_LIB` set to the absolute path of `rails/activesupport/lib`.
+Export trusted, decrypted strings from Solid Cache. `DecodeRailsString` preserves UTF-8, binary and US-ASCII bytes in two Active Support formats. Both support optional zlib compression.
+
+- Rails 7.0 packs the value, optional deadline and revision into one Marshal array. The payload and revision each have their own byte limit. The whole record must fit twice that limit plus 64 framing bytes, before and after decompression.
+- Rails 7.1 stores the revision in the header and compresses only the payload. The revision limit includes any Marshal framing, including for UTF-8 revisions beginning with the Marshal signature.
+
+Use `cache.Bytes{}` or `cache.Text[string]{}` for binary strings. JSON replaces invalid UTF-8. Version matching uses the original bytes, so identical bytes with different Ruby encoding tags share a revision. Convert object references, other Ruby objects, named encodings and custom compression at the source. Malformed zlib streams match `ErrCorrupt` and size violations match `ErrTooLarge`. Run the [live Ruby comparison](import_test.go) with `GRAIL_ACTIVE_SUPPORT_LIB` set to the absolute path of `rails/activesupport/lib`.
 
 For unframed values, build a `cache.ImportEntry` directly with Payload, optional Version and absolute ExpiresAt. A zero time means no expiry. Pass the source codec as the last argument. Nil selects the destination codec. Import applies the destination's current format, compression, size limits and encryption. Decode errors return to the caller.
 

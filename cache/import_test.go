@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -85,6 +86,18 @@ func exerciseImport(t *testing.T, raw cache.Local) {
 			t.Fatal(revision, got, hit, err)
 		}
 	}
+	packed, err := hex.DecodeString(legacyRails)
+	check(t, err)
+	legacy, err := cache.DecodeRailsString(packed, 300)
+	check(t, err)
+	target := v.WithVersion("v1")
+	if ok, err := target.Import(ctx, "packed", legacy, cache.Text[string]{}); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	raw.Reset()
+	if got, hit, err := target.Get(ctx, "packed"); err != nil || !hit || got != strings.Repeat("abc", 100) {
+		t.Fatal(got, hit, err)
+	}
 	entry = cache.ImportEntry{Payload: []byte("legacy"), Version: entry.Version}
 	source := cache.Text[string]{}
 	if _, hit, err := v.Get(ctx, "key"); hit || err != nil {
@@ -138,6 +151,56 @@ func exerciseImport(t *testing.T, raw cache.Local) {
 }
 
 const compressedRails = "001182000010c0ec4fdc4100000000789c4b4c4a4e1c45c42100884d72d9"
+
+// ActiveSupport::Cache::SerializerWithFallback[:marshal_7_0] compresses
+// the packed array, including the expiry and the second string's :E link.
+const legacyRails = "01789c63e188e6f05462d2614c4c4a1e454422362b36d7903461134303231313130b03033d4323534f25f63243366b861000b34379a9"
+
+func TestRailsPackedStrings(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		hex, value, version string
+		unversioned         bool
+		expiry              time.Time
+	}{
+		{"0004085b06492208666f6f063a064554", "foo", "", true, time.Time{}},
+		{"0004085b08492208666f6f063a06455430492208626172063b0054", "foo", "bar", false, time.Time{}},
+		{"0004085b08492208666f6f063a064554302200", "foo", "", false, time.Time{}},
+		{"0004085b07492208666f6f063a064554660630", "foo", "", true, time.Unix(0, 0)},
+		{"0004085b082206786613343130323434343830302e3132352207ff00", "x", "\xff\x00", false, importExpiry},
+		{legacyRails, strings.Repeat("abc", 100), "v1", false, importExpiry},
+	} {
+		data, err := hex.DecodeString(tc.hex)
+		check(t, err)
+		limit := max(len(tc.value), len(tc.version))
+		got, err := cache.DecodeRailsString(data, limit)
+		if err != nil || string(got.Payload) != tc.value || (got.Version == nil) != tc.unversioned || got.Version != nil && *got.Version != tc.version || !got.ExpiresAt.Equal(tc.expiry) {
+			t.Fatalf("%s: %+v, %v", tc.hex, got, err)
+		}
+		if _, err := cache.DecodeRailsString(data, limit-1); !errors.Is(err, cache.ErrTooLarge) {
+			t.Fatal(tc.hex, err)
+		}
+		for i := range data {
+			if _, err := cache.DecodeRailsString(data[:i], 512); err == nil {
+				t.Fatalf("accepted %d bytes of %s", i, tc.hex)
+			}
+		}
+		if _, err := cache.DecodeRailsString(append(data, 0), 512); err == nil {
+			t.Fatal("trailing data", tc.hex)
+		}
+	}
+	oversized, err := cache.Zlib{}.Compress(bytes.Repeat([]byte("a"), 4096))
+	check(t, err)
+	if _, err := cache.DecodeRailsString(append([]byte{1}, oversized...), 128); !errors.Is(err, cache.ErrTooLarge) {
+		t.Fatal(err)
+	}
+	const prefix = "\x00\x04\x08["
+	for _, tail := range []string{"\x06i/", "\x06@\x00", "\x06I\"\x06v\x06;\x00T", "\x07\"\x00f\x07-1", "\x07\"\x00f\x08NaN", "\x07\"\x00f\x08inf", "\x07\"\x000", "\x08\"\x000@\x06", "\x08\"\x000I\"\x06v\x06;\x00T", "\x09\"\x00000"} {
+		if _, err := cache.DecodeRailsString([]byte(prefix+tail), 512); err == nil {
+			t.Fatalf("accepted %q", tail)
+		}
+	}
+}
 
 func TestRailsStrings(t *testing.T) {
 	t.Parallel()
@@ -244,7 +307,7 @@ func TestLiveRailsStrings(t *testing.T) {
 	if lib == "" {
 		t.Skip("set GRAIL_ACTIVE_SUPPORT_LIB to rails/activesupport/lib")
 	}
-	out, err := exec.CommandContext(t.Context(), "ruby", "-I"+lib, "-ractive_support/cache/coder", "-e", `
+	out, err := exec.CommandContext(t.Context(), "ruby", "-I"+lib, "-ractive_support", "-ractive_support/cache/coder", "-ractive_support/cache/serializer_with_fallback", "-e", `
 	coder=ActiveSupport::Cache::Coder.new(Marshal,Zlib)
 	["茶"*100,"\xff".b,"".encode("US-ASCII")].each do |value|
 		puts coder.dump_compressed(ActiveSupport::Cache::Entry.new(value, version: "v1"),16).unpack1("H*")
@@ -253,12 +316,26 @@ func TestLiveRailsStrings(t *testing.T) {
 		[("a"*size).b, ("a"*size).encode("US-ASCII"), "\x04\x08"+"a"*(size-2)].each do |v|
 			puts coder.dump_compressed(ActiveSupport::Cache::Entry.new("茶"*100,version:v),16).unpack1("H*")
 		end
-	end`).CombinedOutput()
+	end
+	legacy=ActiveSupport::Cache::SerializerWithFallback[:marshal_7_0]
+	reader=ActiveSupport::Cache::Coder.new(ActiveSupport::Cache::SerializerWithFallback[:marshal_7_1],Zlib)
+	["茶"*100,"\xff\x00".b,"".encode("US-ASCII")].product(
+	  [nil,"","\xff\x00".b,0.to_s],[nil,0,4102444800.125],[1,1024]
+	).each do |v,rev,expiry,threshold|
+	  data=legacy.dump_compressed(ActiveSupport::Cache::Entry.new(v,version:rev,expires_at:expiry),threshold)
+	  loaded=reader.load(data)
+	  raise "fallback mismatch" unless [loaded.value,loaded.version,loaded.expires_at]==[v,rev,expiry]
+	  puts data.unpack1("H*"), reader.dump(loaded).unpack1("H*")
+	end`).Output()
 	if err != nil {
-		t.Fatal(err, string(out))
+		var failed *exec.ExitError
+		if errors.As(err, &failed) {
+			t.Fatal(err, string(failed.Stderr))
+		}
+		t.Fatal(err)
 	}
 	lines := strings.Fields(string(out))
-	if len(lines) != 21 {
+	if len(lines) != 21+2*72 {
 		t.Fatal(len(lines))
 	}
 	for i, want := range []string{strings.Repeat("茶", 100), "\xff", ""} {
@@ -281,6 +358,22 @@ func TestLiveRailsStrings(t *testing.T) {
 			}
 		}
 	}
+	// Rails reads each 7.0 entry through its fallback, then rewrites it
+	// in 7.1 format. Both encodings must produce the same Go entry.
+	decode := func(encoded string) cache.ImportEntry {
+		t.Helper()
+		data, err := hex.DecodeString(encoded)
+		check(t, err)
+		got, err := cache.DecodeRailsString(data, 512)
+		check(t, err)
+		return got
+	}
+	for i := 21; i < len(lines); i += 2 {
+		old, current := decode(lines[i]), decode(lines[i+1])
+		if !reflect.DeepEqual(old, current) {
+			t.Fatalf("legacy %s differs from current %s", lines[i], lines[i+1])
+		}
+	}
 }
 
 func FuzzRailsString(f *testing.F) {
@@ -288,6 +381,9 @@ func FuzzRailsString(f *testing.F) {
 	f.Add(data)
 	binary, _ := hex.DecodeString(binaryRails)
 	f.Add(binary)
+	legacy, _ := hex.DecodeString(legacyRails)
+	f.Add(legacy)
+	f.Add([]byte("\x00\x04\x08[\x08I\"\x06x\x06:\x06ET0I\"\x06v\x06;\x00T"))
 	for encoded := range railsRevisions {
 		b, _ := hex.DecodeString(encoded)
 		f.Add(b)
@@ -300,6 +396,18 @@ func FuzzRailsString(f *testing.F) {
 		}
 		if err == nil && (len(got.Payload) > 512 || (got.Version != nil && len(*got.Version) > 512)) {
 			t.Fatal("size limit exceeded")
+		}
+		// Keep the compression and array headers intact while mutating
+		// the members, including malformed strings and expiry fields.
+		if len(b) > 0 && len(b) <= 512 && b[0] == 0 {
+			raw := append([]byte("\x04\x08["), bytes.TrimPrefix(b[1:], []byte("\x04\x08["))...)
+			compressed, err := cache.Zlib{}.Compress(raw)
+			check(t, err)
+			plain, plainErr := cache.DecodeRailsString(append([]byte{0}, raw...), 512)
+			packed, packedErr := cache.DecodeRailsString(append([]byte{1}, compressed...), 512)
+			if !errors.Is(packedErr, plainErr) || !reflect.DeepEqual(plain, packed) {
+				t.Fatalf("compression changed result: %v, %v", plainErr, packedErr)
+			}
 		}
 	})
 }
