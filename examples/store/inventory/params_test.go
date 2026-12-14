@@ -19,6 +19,17 @@ func TestPermitProduct(t *testing.T) {
 	if err == nil || bad.revision != draft.revision || bad.Name != draft.Name {
 		t.Fatal("failed input changed draft", bad, err)
 	}
+	// Parsing a request cannot give a struct literal permission to insert
+	// or update, even when the caller filled in a plausible primary key.
+	for _, id := range []int64{0, 7} {
+		row, err := selection.Apply(Product{ID: id}, input)
+		if err != nil || row.ID != id || row.Name != "Tea" {
+			t.Fatal(row, err)
+		}
+		if _, err := Products.Save(t.Context(), nil, row); err == nil {
+			t.Fatal("saved untracked input", row)
+		}
+	}
 }
 
 func BenchmarkPermittedProduct(b *testing.B) {

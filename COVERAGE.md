@@ -34,6 +34,13 @@ whitespace. The [live Rails comparison](examples/store/inventory/revision_input_
 compares seven filtered submissions and root presence before validation.
 Stockroom still uses full HTML product forms. The tests do not add an API endpoint.
 
+[Untracked input](examples/store/inventory/params_test.go) cannot become a
+draft or a loaded row through casting. [SQLite edits](examples/sqlite/products_test.go)
+use the original identity and lock version. The regression first redirected
+a stock edit from Tea to Coffee by changing the public ID. The operation now
+uses generated Save and checks for a clean baseline before comparing stock.
+Its draft check relies on private generated fields within the inventory package.
+
 ## Scaffold onboarding
 
 [Form tests](web/form_test.go) reject repeated scalars where Rails

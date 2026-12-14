@@ -2,10 +2,10 @@ package inventory
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"grail/model"
-	"grail/record"
 	"grail/record/sqlite"
 )
 
@@ -32,16 +32,15 @@ func (in ProductInput) Create(ctx context.Context, db sqlite.DB) (Product, error
 	return Products.Save(ctx, db, product)
 }
 
+// Update takes a clean, loaded product. The input owns the edits and
+// stock notifications compare the original count with the saved count.
 func (in ProductInput) Update(ctx context.Context, db sqlite.DB, old Product) (Product, error) {
 	if err := in.Validate().Err(); err != nil {
 		return Product{}, err
 	}
-	var fields record.Row[Product]
-	if name := strings.TrimSpace(in.Name); name != old.Name {
-		fields = append(fields, Products.Name.Set(name))
+	if old.revision == nil || old.revision == &draftProduct || Products.Changes(old).Any() {
+		return Product{}, errors.New("update requires an unmodified loaded product")
 	}
-	if in.InventoryCount != old.InventoryCount {
-		fields = append(fields, Products.InventoryCount.Set(in.InventoryCount))
-	}
-	return Products.Update(ctx, db, old.ID, old.LockVersion, fields...)
+	old.Name, old.InventoryCount = strings.TrimSpace(in.Name), in.InventoryCount
+	return Products.Save(ctx, db, old)
 }

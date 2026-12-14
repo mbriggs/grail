@@ -10,6 +10,56 @@ import (
 	"grail/record"
 )
 
+func TestProductEditIdentity(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "shop.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	input := inventory.ProductInput{Name: "Tea", InventoryCount: 2}
+	tea, err := input.Create(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := (inventory.ProductInput{Name: "Coffee"}).Create(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input.InventoryCount = 3
+	redirected := tea
+	redirected.ID = other.ID
+	saved, err := input.Update(ctx, db, redirected)
+	if err != nil || saved.ID != tea.ID || saved.LockVersion != 1 || saved.InventoryCount != 3 {
+		t.Fatal("edit lost the original key", saved, err)
+	}
+	tea.LockVersion = saved.LockVersion
+	for _, count := range []int64{2, 4} {
+		input.InventoryCount = count
+		if _, err := input.Update(ctx, db, tea); !errors.Is(err, record.ErrStale) {
+			t.Fatalf("forged version with count %d: %v", count, err)
+		}
+	}
+	proposal := saved
+	proposal.InventoryCount = 10
+	draft := inventory.Products.New()
+	draft.Name = "Draft"
+	for _, row := range []inventory.Product{draft, {ID: other.ID, Name: "Coffee"}, proposal} {
+		if _, err := UpdateStock(ctx, db, row, 10); err == nil {
+			t.Fatal("accepted invalid stock baseline", row)
+		}
+	}
+	rows, err := inventory.Products.Order(inventory.Products.ID.Asc()).All(ctx, db)
+	if err != nil || len(rows) != 2 || inventory.Products.Diff(&saved, &rows[0]).Any() || inventory.Products.Diff(&other, &rows[1]).Any() {
+		t.Fatal(rows, err)
+	}
+	var n int
+	if err := db.QueryRow("SELECT count(*) FROM grail_cable_messages").Scan(&n); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+}
+
 func TestProductFile(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

@@ -25,7 +25,14 @@ p := inventory.Products
 mugs, err := p.Where(p.Name.Glob("Mug*")).Order(p.Name.Asc()).All(ctx, db)
 ```
 
-The generated finders, writes and relations accept a *sql.DB, *sql.Conn or *sql.Tx. Pass the transaction to every participating operation. The example limits each handle to one connection and configures foreign keys, WAL, a busy timeout and immediate writes. [ProductInput](inventory/product.go) validates the input and computes the changed fields. The generated update compares the loaded lock_version in SQL and increments it on a successful write. A stale update or delete returns record.ErrStale.
+The generated finders, writes and relations accept a *sql.DB, *sql.Conn or *sql.Tx. Pass the transaction to every participating operation. The example limits each handle to one connection and configures foreign keys, WAL, a busy timeout and immediate writes.
+
+Pass [ProductInput.Update](inventory/product.go) a clean product loaded from
+the database. Put the proposed name and count in ProductInput. This keeps
+the original count available for stock notifications. The operation rejects
+drafts, untracked values and rows with pending edits. Generated Save matches
+the original key and lock version even if a caller changes either public field.
+A successful change increments the version. Stale writes return `record.ErrStale`.
 
 [File tests](products_test.go) exercise two independent handles, stale writes, rollback and reopening. [Catalog tests](catalog_test.go) also exercise STRICT tables, WITHOUT ROWID, generated columns, ordered composite keys, partial expression indexes, views and schema drift.
 
