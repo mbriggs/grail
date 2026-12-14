@@ -280,18 +280,13 @@ func (q selectCore) groupedWriteScope(primary, collations []string) (selectCore,
 		keys[i] = key
 	}
 	// A key selected before a lock wait can belong to a different owner
-	// by the time PostgreSQL rechecks the target row. Retain direct
-	// equalities on the write itself. Keep joins and page selection inside.
+	// by the time PostgreSQL rechecks the target row. Retain base-row
+	// comparisons on the write itself. Keep joins and page selection inside.
 	filters := make([]predCore, 1, 1+len(q.filters))
 	filters[0] = keyMembershipPred(keys, q)
-	recheck := func(a assignCore, match node) {
-		if match != nil && !slices.Contains(primary, a.name) {
-			filters = append(filters, predCore{write: match})
-		}
-	}
 	for _, p := range q.filters {
-		if p.eachEquality != nil {
-			p.eachEquality(recheck)
+		if match := p.rowFilter(); match != nil {
+			filters = append(filters, predCore{write: match})
 		}
 	}
 	out := selectCore{from: source{schema: q.from.schema, name: q.from.name}, filters: filters}

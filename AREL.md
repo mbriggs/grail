@@ -482,14 +482,18 @@ On SQLite a group with a NULL key component matches no row for a grouped write. 
 
 The page is a snapshot. On PostgreSQL at Read Committed a row can move
 between owners while the outer write waits for a lock. Grail repeats
-direct association keys and base column equalities on the outer write.
+direct association keys and base column comparisons on the outer write.
 For example, a grouped write on `inventory.Products.Subscribers.For(product)`
 still checks `product_id` after a transfer. The row drops out of the
 write and its page slot stays empty.
 
-Use plain column `Eq` or `IsNull` filters for these checks. They also work
-inside `And`. An expression, `Or`, `Not`, joined filter or aggregate
-still contributes only to page selection. Protect dependencies on other
+Use direct column comparisons such as `Eq`, `IsNull`, `Lt`, `Between`
+and `In` for these checks. For example, `s.ProductID.In(a.ID, b.ID)`
+still permits a transfer from A to B but excludes a transfer to C.
+An `And` keeps each independent row check. For `Or` and `Not` the whole
+operand must be a row check. Expressions built with `Expr()`, subqueries,
+joined filters and aggregates contribute only to page selection.
+Protect dependencies on other
 rows with application checks and locks in the transaction. See the
 [two-connection transfer](examples/store/lookup_test.go).
 

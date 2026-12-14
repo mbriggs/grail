@@ -22,15 +22,17 @@ type assignCore struct {
 
 type predCore struct {
 	write node
-	// Visit conjunctive equalities with their creation value and, when
-	// independent of joins, their original base-table comparison. Return
-	// true when equalities cover the whole predicate.
-	eachEquality func(func(assignCore, node)) bool
+	// Creation uses only conjunctive literal equalities.
+	eachEquality func(func(assignCore)) bool
+	// A grouped write can recheck comparisons on the target row after a
+	// lock wait. A mixed AND can still contribute some of its conjuncts.
+	local   bool
+	partial node
 }
 
 //go:noinline
 func (p predCore) combine(op string, right predCore) predCore {
-	return predCore{write: combineNode(p.write, op, right.write)}
+	return predCore{write: combineNode(p.write, op, right.write), local: p.local && right.local}
 }
 
 //go:noinline
@@ -47,10 +49,21 @@ func combineNode(left node, op string, right node) node {
 //go:noinline
 func (p predCore) and(right predCore) predCore {
 	both := p.combine(" AND ", right)
+	if !both.local {
+		a, b := p.rowFilter(), right.rowFilter()
+		switch {
+		case a == nil:
+			both.partial = b
+		case b == nil:
+			both.partial = a
+		default:
+			both.partial = combineNode(a, " AND ", b)
+		}
+	}
 	// Compose visitors so chaining AND never copies a growing list of fields.
 	left, next := p.eachEquality, right.eachEquality
 	if left != nil || next != nil {
-		both.eachEquality = func(yield func(assignCore, node)) bool {
+		both.eachEquality = func(yield func(assignCore)) bool {
 			a := left != nil && left(yield)
 			b := next != nil && next(yield)
 			return a && b
@@ -61,7 +74,7 @@ func (p predCore) and(right predCore) predCore {
 
 //go:noinline
 func (p predCore) not() predCore {
-	return predCore{write: notNode(p.write)}
+	return predCore{write: notNode(p.write), local: p.local}
 }
 
 //go:noinline
@@ -75,9 +88,16 @@ func notNode(inner node) node {
 
 //go:noinline
 func (p predCore) withEquality(a assignCore) predCore {
-	match := p.write
-	p.eachEquality = func(yield func(assignCore, node)) bool { yield(a, match); return true }
+	p.local = true
+	p.eachEquality = func(yield func(assignCore)) bool { yield(a); return true }
 	return p
+}
+
+func (p predCore) rowFilter() node {
+	if p.local {
+		return p.write
+	}
+	return p.partial
 }
 
 // Predicate is a typed boolean expression for a single source.
@@ -101,7 +121,7 @@ func field[T, V any](f Field[T, V]) node {
 }
 
 func (col Column[T, V]) compare(op string, rhs node) Predicate[T] {
-	return Predicate[T]{core: predCore{write: comparison(columnNode(string(col)), op, rhs)}}
+	return Predicate[T]{core: predCore{write: comparison(columnNode(string(col)), op, rhs), local: true}}
 }
 
 func (col Column[T, V]) Eq(v V) Predicate[T] {
@@ -119,10 +139,18 @@ func (col Column[T, V]) IsNull() Predicate[T] {
 }
 func (col Column[T, V]) IsNotNull() Predicate[T] { return col.compare(" IS NOT NULL", nil) }
 
-func (col Column[T, V]) In(values ...V) Predicate[T]    { return col.Expr().In(values...) }
-func (col Column[T, V]) NotIn(values ...V) Predicate[T] { return col.Expr().NotIn(values...) }
-func (e Expr[T, V]) In(values ...V) Predicate[T]        { return e.membership(false, values) }
-func (e Expr[T, V]) NotIn(values ...V) Predicate[T]     { return e.membership(true, values) }
+func (col Column[T, V]) In(values ...V) Predicate[T] {
+	p := col.Expr().In(values...)
+	p.core.local = true
+	return p
+}
+func (col Column[T, V]) NotIn(values ...V) Predicate[T] {
+	p := col.Expr().NotIn(values...)
+	p.core.local = true
+	return p
+}
+func (e Expr[T, V]) In(values ...V) Predicate[T]    { return e.membership(false, values) }
+func (e Expr[T, V]) NotIn(values ...V) Predicate[T] { return e.membership(true, values) }
 func (col Expr[T, V]) membership(negated bool, values []V) Predicate[T] {
 	params := make([]node, len(values))
 	for i, v := range values {
@@ -180,7 +208,9 @@ func (col Ordered[T, V]) GteColumn(v Field[T, V]) Predicate[T] { return col.comp
 func (col Ordered[T, V]) LtColumn(v Field[T, V]) Predicate[T]  { return col.compare(" < ", field(v)) }
 func (col Ordered[T, V]) LteColumn(v Field[T, V]) Predicate[T] { return col.compare(" <= ", field(v)) }
 func (col Ordered[T, V]) Between(low, high V) Predicate[T] {
-	return Predicate[T]{core: betweenPred(columnNode(string(col.Column)), value(low), value(high))}
+	p := betweenPred(columnNode(string(col.Column)), value(low), value(high))
+	p.local = true
+	return Predicate[T]{core: p}
 }
 func (col Expr[T, V]) Between(low, high V) Predicate[T] {
 	return Predicate[T]{core: betweenPred(col.write, col.param(low), col.param(high))}

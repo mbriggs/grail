@@ -68,7 +68,7 @@ func (q selectCore) creationFields(schema, table string, lookup bool) ([]assignC
 	var out []assignCore
 	positions := map[string]int{}
 	duplicate := false
-	merge := func(a assignCore, _ node) {
+	merge := func(a assignCore) {
 		if i, ok := positions[a.name]; ok {
 			duplicate = true
 			out[i] = a
@@ -91,7 +91,7 @@ func (q selectCore) creationFields(schema, table string, lookup bool) ([]assignC
 		if i, ok := positions[a.name]; lookup && ok && i < keyCount {
 			continue
 		}
-		merge(a, nil)
+		merge(a)
 	}
 	return out, nil
 }

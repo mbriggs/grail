@@ -213,9 +213,9 @@ func TestGroupedWriteBounds(t *testing.T) {
 func TestGroupedWriteComparisons(t *testing.T) {
 	ctx := t.Context()
 	db, _, base := fixture(t)
-	// Only the conjunctive base equality can appear outside the subquery.
-	// The joined source is absent there, and either side of OR alone would
-	// incorrectly narrow the write.
+	// The joined source is absent outside the subquery. Base-row
+	// comparisons can be repeated there with their original bind slots,
+	// preserving the entire OR and NOT.
 	joined, alias := base.JoinParent("items", "", []string{"team"}, []string{"team"})
 	q := joined.WhereAssociationKey(alias, []string{"id"}, []arel.Argument{arel.Arg("pg_catalog", "int4", 1)}, []string{"team"}).
 		Where(group.Eq(10).And(score.Eq(3).Or(title.Eq("red skies"))), id.Eq(3).Not()).GroupBy(id)
@@ -234,4 +234,33 @@ func TestGroupedWriteComparisons(t *testing.T) {
 		t.Fatal(tag)
 	}
 	ids(t, db, base.Where(score.Eq(11)), 1, 2)
+}
+
+// Without a concurrent change, rechecking base-row comparisons must preserve
+// the exact page. The joined row varies independently, including SQL NULL.
+func TestGroupedWriteBooleanScopes(t *testing.T) {
+	ctx := t.Context()
+	db, _, base := fixture(t)
+	other := base.As("other")
+	joined := base.Join(arel.Cross[item](other))
+	local := title.Like("%skies")
+	remote := arel.Ref[item]("other", title).Eq("red skies")
+	terms := []arel.Predicate[item]{
+		local, remote, local.And(remote), remote.And(local), local.Or(remote), local.And(remote).Not(),
+	}
+	for i, a := range terms {
+		for j, b := range terms {
+			for k, p := range []arel.Predicate[item]{a.And(b), a.Or(b), a.And(b).Not(), a.Or(b).Not()} {
+				q := joined.Where(p).GroupBy(id).Order(id.Asc()).Limit(2)
+				want, err := record.Pluck(ctx, db, id.SelectFrom(q))
+				must(t, err)
+				scope, err := q.GroupedWriteScope([]string{"id"}, nil)
+				must(t, err)
+				got, err := record.Pluck(ctx, db, id.SelectFrom(scope.Order(id.Asc())))
+				if err != nil || !slices.Equal(want, got) {
+					t.Fatalf("terms %d %d operation %d got %v want %v: %v", i, j, k, got, want, err)
+				}
+			}
+		}
+	}
 }

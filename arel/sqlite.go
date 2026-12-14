@@ -106,9 +106,9 @@ func referencesPred(table string, keys, foreign []string, args []Argument) predC
 	}
 	keys, foreign, args = slices.Clone(keys), slices.Clone(foreign), slices.Clone(args)
 	p := predCore{write: parentReference(table, keys, foreign, args)}
-	p.eachEquality = func(yield func(assignCore, node)) bool {
+	p.eachEquality = func(yield func(assignCore)) bool {
 		for i, col := range foreign {
-			yield(assignCore{name: col, value: args[i].value}, nil)
+			yield(assignCore{name: col, value: args[i].value})
 		}
 		return true
 	}

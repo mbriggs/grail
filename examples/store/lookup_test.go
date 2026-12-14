@@ -148,11 +148,15 @@ func TestSubscriberTransfer(t *testing.T) {
 	check(t, err)
 	b, err := inv.Products.Create(ctx, db, p.Name.Set("Coffee"))
 	check(t, err)
+	c, err := inv.Products.Create(ctx, db, p.Name.Set("Juice"))
+	check(t, err)
 	type scope = record.Relation[inv.Subscriber]
 	group := func(q scope) scope { return q.GroupBy(s.ID).Limit(1) }
 	joined := func(q scope) scope { return q.Join(arel.On(s.ProductID, p, p.ID)).GroupBy(s.ID) }
-	conjunction := func(q scope) scope {
-		return s.Where(s.ProductID.Eq(a.ID).And(s.ID.InQuery(s.ID.SelectFrom(q)))).GroupBy(s.ID)
+	// Select the subscriber by ID from the old snapshot. Only the outer
+	// predicate can still exclude a transfer while the write waits.
+	guarded := func(filter arel.Predicate[inv.Subscriber]) func(scope) scope {
+		return func(q scope) scope { return s.Where(filter.And(s.ID.InQuery(s.ID.SelectFrom(q)))).GroupBy(s.ID) }
 	}
 	for _, tc := range []struct {
 		name     string
@@ -168,7 +172,14 @@ func TestSubscriberTransfer(t *testing.T) {
 		{"group delete", true, group, true, 0},
 		{"join update", true, joined, false, 0},
 		{"join delete", true, joined, true, 0},
-		{"literal owner", true, conjunction, false, 0},
+		{"literal owner", true, guarded(s.ProductID.Eq(a.ID)), false, 0},
+		{"owner list", true, guarded(s.ProductID.In(a.ID, c.ID)), false, 0},
+		{"exclude new owner", true, guarded(s.ProductID.NotIn(b.ID)), true, 0},
+		{"owner alternatives", true, guarded(s.ProductID.Eq(a.ID).Or(s.ProductID.Eq(c.ID))), false, 0},
+		{"negated owner", true, guarded(s.ProductID.Eq(b.ID).Not()), false, 0},
+		{"owner range", true, guarded(s.ProductID.Lt(b.ID)), false, 0},
+		{"owner between", true, guarded(s.ProductID.Between(a.ID, a.ID)), false, 0},
+		{"still allowed", true, guarded(s.ProductID.In(a.ID, b.ID)), false, 1},
 		// Negative control. The old snapshot can still list the subscriber's
 		// ID after transfer. An ID alone cannot authorize the edit.
 		{"snapshot", true, func(q scope) scope { return s.Where(s.ID.InQuery(s.ID.SelectFrom(q))) }, false, 1},

@@ -39,7 +39,7 @@ func (q selectCore) whereAssociationKey(src string, columns []string, key []Argu
 			if src == "" {
 				p = p.withEquality(a)
 			} else {
-				p.eachEquality = func(yield func(assignCore, node)) bool { yield(a, nil); return true }
+				p.eachEquality = func(yield func(assignCore)) bool { yield(a); return true }
 			}
 		}
 		filters = append(filters, p)
