@@ -24,6 +24,8 @@
 {{end}}
 <label><input type="checkbox" name="account[settings][restrict_room_creation_to_administrators]" value="1" {{if .RestrictRooms}}checked{{end}}> Only administrators can create shared rooms</label>
 <input type="hidden" name="account[settings][restrict_room_creation_to_administrators]" value="0">
+<label><input type="checkbox" name="account[settings][restrict_custom_emoji_to_administrators]" value="1" {{if .RestrictEmoji}}checked{{end}}> Only administrators can add custom emoji</label>
+<input type="hidden" name="account[settings][restrict_custom_emoji_to_administrators]" value="0">
 <button>Save settings</button>
 </form>
 {{end}}

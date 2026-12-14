@@ -42,7 +42,7 @@ func ResetJoinCode(ctx context.Context, db record.DB, actor User) error {
 }
 
 type Settings struct {
-	VerifyEmail, RestrictRooms *bool
+	VerifyEmail, RestrictRooms, RestrictEmoji *bool
 }
 
 func (s Settings) Apply(ctx context.Context, db record.DB, actor User) error {
@@ -52,6 +52,9 @@ func (s Settings) Apply(ctx context.Context, db record.DB, actor User) error {
 	}
 	if s.RestrictRooms != nil {
 		changes = append(changes, Accounts.RestrictRoomCreationToAdministrators.Set(*s.RestrictRooms))
+	}
+	if s.RestrictEmoji != nil {
+		changes = append(changes, Accounts.RestrictCustomEmojiToAdministrators.Set(*s.RestrictEmoji))
 	}
 	if len(changes) == 0 {
 		return ErrForbidden

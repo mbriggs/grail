@@ -20,6 +20,7 @@ type Account struct {
 	UpdatedAt                            time.Time `db:"updated_at"`
 	VerifyEmailAddresses                 bool      `db:"verify_email_addresses"`
 	RestrictRoomCreationToAdministrators bool      `db:"restrict_room_creation_to_administrators"`
+	RestrictCustomEmojiToAdministrators  bool      `db:"restrict_custom_emoji_to_administrators"`
 }
 
 func snapshotAccount(row *Account) {
@@ -39,8 +40,9 @@ var batchesAccount = record.BatchSchema[Account]{Keys: []record.BatchKey{
 	"updated_at":             func(row *Account) any { return row.UpdatedAt },
 	"verify_email_addresses": func(row *Account) any { return row.VerifyEmailAddresses },
 	"restrict_room_creation_to_administrators": func(row *Account) any { return row.RestrictRoomCreationToAdministrators },
+	"restrict_custom_emoji_to_administrators":  func(row *Account) any { return row.RestrictCustomEmojiToAdministrators },
 }}
-var columnsAccount = record.Columns[Account]("id", "name", "join_code", "created_at", "updated_at", "verify_email_addresses", "restrict_room_creation_to_administrators")
+var columnsAccount = record.Columns[Account]("id", "name", "join_code", "created_at", "updated_at", "verify_email_addresses", "restrict_room_creation_to_administrators", "restrict_custom_emoji_to_administrators")
 
 type tableAccount struct {
 	record.Relation[Account]
@@ -52,6 +54,7 @@ type tableAccount struct {
 	UpdatedAt                            arel.Ordered[Account, time.Time]
 	VerifyEmailAddresses                 arel.Column[Account, bool]
 	RestrictRoomCreationToAdministrators arel.Column[Account, bool]
+	RestrictCustomEmojiToAdministrators  arel.Column[Account, bool]
 }
 
 var Accounts = tableAccount{
@@ -63,6 +66,7 @@ var Accounts = tableAccount{
 	UpdatedAt:                            arel.Ordered[Account, time.Time]{Column: "updated_at"},
 	VerifyEmailAddresses:                 "verify_email_addresses",
 	RestrictRoomCreationToAdministrators: "restrict_room_creation_to_administrators",
+	RestrictCustomEmojiToAdministrators:  "restrict_custom_emoji_to_administrators",
 }
 
 func (opsAccount) Diff(before, after *Account) record.Diff[Account] {
@@ -74,13 +78,14 @@ func (opsAccount) Diff(before, after *Account) record.Diff[Account] {
 	record.Compare(&d, &Accounts.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
 	record.Compare(&d, &Accounts.VerifyEmailAddresses, before.VerifyEmailAddresses, after.VerifyEmailAddresses)
 	record.Compare(&d, &Accounts.RestrictRoomCreationToAdministrators, before.RestrictRoomCreationToAdministrators, after.RestrictRoomCreationToAdministrators)
+	record.Compare(&d, &Accounts.RestrictCustomEmojiToAdministrators, before.RestrictCustomEmojiToAdministrators, after.RestrictCustomEmojiToAdministrators)
 	return d
 }
 func defaultsAccount() Account {
-	return Account{ID: 1, VerifyEmailAddresses: false, RestrictRoomCreationToAdministrators: false}
+	return Account{ID: 1, VerifyEmailAddresses: false, RestrictRoomCreationToAdministrators: false, RestrictCustomEmojiToAdministrators: false}
 }
 
-var storeAccount = record.NewStore[Account]("public", "accounts", []string{"id"}, []string{"id", "name", "join_code", "created_at", "updated_at", "verify_email_addresses", "restrict_room_creation_to_administrators"}, []string(nil), columnsAccount...).WithBatchSchema(&batchesAccount).WithSnapshot(snapshotAccount).WithUniqueIndexes(
+var storeAccount = record.NewStore[Account]("public", "accounts", []string{"id"}, []string{"id", "name", "join_code", "created_at", "updated_at", "verify_email_addresses", "restrict_room_creation_to_administrators", "restrict_custom_emoji_to_administrators"}, []string(nil), columnsAccount...).WithBatchSchema(&batchesAccount).WithSnapshot(snapshotAccount).WithUniqueIndexes(
 	record.UniqueIndex{Name: "accounts_pkey", Columns: []string{"id"}, Constraint: "accounts_pkey"},
 ).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
 
@@ -164,6 +169,7 @@ func (table opsAccount) Save(ctx context.Context, db record.DB, row Account) (Ac
 	record.AppendChange(&fields, &Accounts.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
 	record.AppendChange(&fields, &Accounts.VerifyEmailAddresses, before.VerifyEmailAddresses, row.VerifyEmailAddresses, false)
 	record.AppendChange(&fields, &Accounts.RestrictRoomCreationToAdministrators, before.RestrictRoomCreationToAdministrators, row.RestrictRoomCreationToAdministrators, false)
+	record.AppendChange(&fields, &Accounts.RestrictCustomEmojiToAdministrators, before.RestrictCustomEmojiToAdministrators, row.RestrictCustomEmojiToAdministrators, false)
 	if insert {
 		return table.Create(ctx, db, fields...)
 	}
@@ -456,6 +462,181 @@ func (table opsBoost) Save(ctx context.Context, db record.DB, row Boost) (Boost,
 	record.AppendChange(&fields, &Boosts.BoosterID, before.BoosterID, row.BoosterID, insert)
 	record.AppendChange(&fields, &Boosts.Content, before.Content, row.Content, insert)
 	record.AppendChange(&fields, &Boosts.CreatedAt, before.CreatedAt, row.CreatedAt, false)
+	if insert {
+		return table.Create(ctx, db, fields...)
+	}
+	return table.Update(ctx, db, before.ID, fields...)
+}
+
+type CustomEmoji struct {
+	revision    *CustomEmoji `db:"-" json:"-"`
+	ID          int64        `db:"id"`
+	CreatorID   *int64       `db:"creator_id"`
+	Name        string       `db:"name"`
+	Image       []byte       `db:"image"`
+	ContentType string       `db:"content_type"`
+	CreatedAt   time.Time    `db:"created_at"`
+	UpdatedAt   time.Time    `db:"updated_at"`
+	Creator     *User        `db:"-" json:"-"`
+}
+
+func snapshotCustomEmoji(row *CustomEmoji) {
+	original := *row
+	if original.CreatorID != nil {
+		v := *original.CreatorID
+		original.CreatorID = &v
+	}
+	original.Image = slices.Clone(original.Image)
+	row.revision = &original
+}
+
+type opsCustomEmoji struct{}
+
+var batchesCustomEmoji = record.BatchSchema[CustomEmoji]{Keys: []record.BatchKey{
+	{Columns: []string{"name"}},
+	{Columns: []string{"id"}, Primary: true},
+}, Columns: map[string]func(*CustomEmoji) any{
+	"id":           func(row *CustomEmoji) any { return row.ID },
+	"name":         func(row *CustomEmoji) any { return row.Name },
+	"image":        func(row *CustomEmoji) any { return row.Image },
+	"content_type": func(row *CustomEmoji) any { return row.ContentType },
+	"created_at":   func(row *CustomEmoji) any { return row.CreatedAt },
+	"updated_at":   func(row *CustomEmoji) any { return row.UpdatedAt },
+}}
+var columnsCustomEmoji = record.Columns[CustomEmoji]("id", "creator_id", "name", "image", "content_type", "created_at", "updated_at")
+
+type tableCustomEmoji struct {
+	record.Relation[CustomEmoji]
+	opsCustomEmoji
+	ID          arel.Number[CustomEmoji, int64, pgtype.Numeric, pgtype.Numeric]
+	CreatorID   arel.Number[CustomEmoji, int64, pgtype.Numeric, pgtype.Numeric]
+	Name        arel.Text[CustomEmoji]
+	Image       arel.Column[CustomEmoji, []byte]
+	ContentType arel.Text[CustomEmoji]
+	CreatedAt   arel.Ordered[CustomEmoji, time.Time]
+	UpdatedAt   arel.Ordered[CustomEmoji, time.Time]
+	Creator     record.Association[CustomEmoji, User]
+}
+
+var CustomEmojis = tableCustomEmoji{
+	Relation:    record.ProjectRecord(record.From[CustomEmoji]("public", "custom_emojis"), columnsCustomEmoji).WithBatchSchema(&batchesCustomEmoji).WithSnapshot(snapshotCustomEmoji),
+	ID:          arel.NumericColumn[CustomEmoji, int64, pgtype.Numeric, pgtype.Numeric]("id"),
+	CreatorID:   arel.NumericColumn[CustomEmoji, int64, pgtype.Numeric, pgtype.Numeric]("creator_id"),
+	Name:        arel.TextColumn[CustomEmoji]("name"),
+	Image:       "image",
+	ContentType: arel.TextColumn[CustomEmoji]("content_type"),
+	CreatedAt:   arel.Ordered[CustomEmoji, time.Time]{Column: "created_at"},
+	UpdatedAt:   arel.Ordered[CustomEmoji, time.Time]{Column: "updated_at"},
+	Creator: record.NewAssociation("CustomEmoji.Creator", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser), []string{"id"}, func(row *CustomEmoji) []arel.Argument {
+		if row.CreatorID == nil {
+			return nil
+		}
+		return []arel.Argument{arel.Arg("pg_catalog", "int8", *row.CreatorID)}
+	}, func(row *CustomEmoji, items []User) {
+		row.Creator = nil
+		if len(items) > 0 {
+			row.Creator = &items[0]
+		}
+	}).WithForeignKeys([]string{"creator_id"}),
+}
+
+func (opsCustomEmoji) Diff(before, after *CustomEmoji) record.Diff[CustomEmoji] {
+	var d record.Diff[CustomEmoji]
+	record.Compare(&d, &CustomEmojis.ID, before.ID, after.ID)
+	record.CompareNullable(&d, &CustomEmojis.CreatorID, before.CreatorID, after.CreatorID)
+	record.Compare(&d, &CustomEmojis.Name, before.Name, after.Name)
+	record.Compare(&d, &CustomEmojis.Image, before.Image, after.Image)
+	record.Compare(&d, &CustomEmojis.ContentType, before.ContentType, after.ContentType)
+	record.Compare(&d, &CustomEmojis.CreatedAt, before.CreatedAt, after.CreatedAt)
+	record.Compare(&d, &CustomEmojis.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
+	return d
+}
+func defaultsCustomEmoji() CustomEmoji {
+	return CustomEmoji{}
+}
+
+var storeCustomEmoji = record.NewStore[CustomEmoji]("public", "custom_emojis", []string{"id"}, []string{"creator_id", "name", "image", "content_type", "created_at", "updated_at"}, []string(nil), columnsCustomEmoji...).WithBatchSchema(&batchesCustomEmoji).WithSnapshot(snapshotCustomEmoji).WithUniqueIndexes(
+	record.UniqueIndex{Name: "custom_emojis_name_key", Columns: []string{"name"}, Constraint: "custom_emojis_name_key"},
+	record.UniqueIndex{Name: "custom_emojis_pkey", Columns: []string{"id"}, Constraint: "custom_emojis_pkey"},
+).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
+
+func (opsCustomEmoji) BuildInsert(rows []record.Row[CustomEmoji], opts record.InsertOptions[CustomEmoji]) (arel.Mutation[CustomEmoji], error) {
+	return storeCustomEmoji.BuildInsert(rows, opts)
+}
+
+func (opsCustomEmoji) InsertAll(ctx context.Context, db record.DB, rows []record.Row[CustomEmoji], opts record.InsertOptions[CustomEmoji]) ([]CustomEmoji, error) {
+	return storeCustomEmoji.InsertAll(ctx, db, rows, opts)
+}
+
+func (opsCustomEmoji) BuildUpsert(rows []record.Row[CustomEmoji], opts record.UpsertOptions[CustomEmoji]) (arel.Mutation[CustomEmoji], error) {
+	return storeCustomEmoji.BuildUpsert(rows, opts)
+}
+
+func (opsCustomEmoji) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[CustomEmoji], opts record.UpsertOptions[CustomEmoji]) ([]CustomEmoji, error) {
+	return storeCustomEmoji.UpsertAll(ctx, db, rows, opts)
+}
+
+func (opsCustomEmoji) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[CustomEmoji]) (CustomEmoji, bool, error) {
+	return storeCustomEmoji.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsCustomEmoji) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[CustomEmoji]) (CustomEmoji, bool, error) {
+	return storeCustomEmoji.CreateOrFind(ctx, db, lookup)
+}
+
+func (opsCustomEmoji) Key(keyID int64) record.Key[CustomEmoji] {
+	return record.NewKey[CustomEmoji](arel.Arg("pg_catalog", "int8", keyID))
+}
+
+func (opsCustomEmoji) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[CustomEmoji], opts ...record.TouchOptions[CustomEmoji]) ([]CustomEmoji, error) {
+	return storeCustomEmoji.TouchWhere(ctx, db, scope, opts...)
+}
+
+func (opsCustomEmoji) Create(ctx context.Context, db record.DB, fields ...record.Assignment[CustomEmoji]) (CustomEmoji, error) {
+	return storeCustomEmoji.Create(ctx, db, fields...)
+}
+
+func (opsCustomEmoji) Find(ctx context.Context, db record.DB, keyID int64) (CustomEmoji, error) {
+	return storeCustomEmoji.Find(ctx, db, keyID)
+}
+
+func (opsCustomEmoji) Update(ctx context.Context, db record.DB, keyID int64, fields ...record.Assignment[CustomEmoji]) (CustomEmoji, error) {
+	return storeCustomEmoji.Update(ctx, db, []any{keyID}, fields...)
+}
+
+func (opsCustomEmoji) Destroy(ctx context.Context, db record.DB, keyID int64) (CustomEmoji, error) {
+	return storeCustomEmoji.Destroy(ctx, db, keyID)
+}
+
+func (opsCustomEmoji) TouchLater(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[CustomEmoji]) error {
+	return storeCustomEmoji.TouchLater(ctx, db, []any{keyID}, opts...)
+}
+
+func (opsCustomEmoji) Touch(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[CustomEmoji]) (CustomEmoji, error) {
+	return storeCustomEmoji.TouchFields(ctx, db, []any{keyID}, opts...)
+}
+
+var draftCustomEmoji = defaultsCustomEmoji()
+
+func (opsCustomEmoji) New() CustomEmoji {
+	row := defaultsCustomEmoji()
+	row.revision = &draftCustomEmoji
+	return row
+}
+
+func (table opsCustomEmoji) Save(ctx context.Context, db record.DB, row CustomEmoji) (CustomEmoji, error) {
+	before := row.revision
+	if before == nil {
+		return CustomEmoji{}, errors.New("cannot save untracked CustomEmoji: use New or load a full record")
+	}
+	insert := before == &draftCustomEmoji
+	var fields record.Row[CustomEmoji]
+	record.AppendNullableChange(&fields, &CustomEmojis.CreatorID, before.CreatorID, row.CreatorID)
+	record.AppendChange(&fields, &CustomEmojis.Name, before.Name, row.Name, insert)
+	record.AppendChange(&fields, &CustomEmojis.Image, before.Image, row.Image, insert)
+	record.AppendChange(&fields, &CustomEmojis.ContentType, before.ContentType, row.ContentType, insert)
+	record.AppendChange(&fields, &CustomEmojis.CreatedAt, before.CreatedAt, row.CreatedAt, false)
+	record.AppendChange(&fields, &CustomEmojis.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
 	if insert {
 		return table.Create(ctx, db, fields...)
 	}
@@ -2032,6 +2213,7 @@ type User struct {
 	Bio                     string          `db:"bio"`
 	Avatar                  *Avatar         `db:"-" json:"-"`
 	Boosts                  []Boost         `db:"-" json:"-"`
+	CustomEmojis            []CustomEmoji   `db:"-" json:"-"`
 	Memberships             []Membership    `db:"-" json:"-"`
 	Messages                []Message       `db:"-" json:"-"`
 	PasswordResets          []PasswordReset `db:"-" json:"-"`
@@ -2078,6 +2260,7 @@ type tableUser struct {
 	Bio                     arel.Text[User]
 	Avatar                  record.Association[User, Avatar]
 	Boosts                  record.Association[User, Boost]
+	CustomEmojis            record.Association[User, CustomEmoji]
 	Memberships             record.Association[User, Membership]
 	Messages                record.Association[User, Message]
 	PasswordResets          record.Association[User, PasswordReset]
@@ -2114,6 +2297,14 @@ var Users = tableUser{
 		}
 		row.Boosts = items
 	}).WithParentKeys([]string{"id"}).WithInverse("Boost.Booster", func(child *Boost, owner *User) { child.Booster = owner }),
+	CustomEmojis: record.NewAssociation("User.CustomEmojis", record.ProjectRecord(record.From[CustomEmoji]("public", "custom_emojis"), columnsCustomEmoji).WithBatchSchema(&batchesCustomEmoji).WithSnapshot(snapshotCustomEmoji), []string{"creator_id"}, func(row *User) []arel.Argument {
+		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
+	}, func(row *User, items []CustomEmoji) {
+		if items == nil {
+			items = []CustomEmoji{}
+		}
+		row.CustomEmojis = items
+	}).WithParentKeys([]string{"id"}).WithInverse("CustomEmoji.Creator", func(child *CustomEmoji, owner *User) { child.Creator = owner }),
 	Memberships: record.NewAssociation("User.Memberships", record.ProjectRecord(record.From[Membership]("public", "memberships"), columnsMembership).WithBatchSchema(&batchesMembership).WithSnapshot(snapshotMembership), []string{"user_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *User, items []Membership) {

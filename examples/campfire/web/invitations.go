@@ -50,7 +50,7 @@ func (a *app) invite(w http.ResponseWriter, r *http.Request, s chat.Session) {
 		web.Failure(w, r, err)
 		return
 	}
-	page{InviteURL: a.origin + "/join/" + account.JoinCode, Admin: s.User.Administrator(), VerifyEmail: account.VerifyEmailAddresses, RestrictRooms: account.RestrictRoomCreationToAdministrators, MailDisabled: a.invitations.MailDisabled, Alert: alerts.Take(w, r)}.render(w, r, "invite", 200)
+	page{InviteURL: a.origin + "/join/" + account.JoinCode, Admin: s.User.Administrator(), VerifyEmail: account.VerifyEmailAddresses, RestrictEmoji: account.RestrictCustomEmojiToAdministrators, RestrictRooms: account.RestrictRoomCreationToAdministrators, MailDisabled: a.invitations.MailDisabled, Alert: alerts.Take(w, r)}.render(w, r, "invite", 200)
 }
 
 func (a *app) resetCode(w http.ResponseWriter, r *http.Request, s chat.Session) {
@@ -67,7 +67,7 @@ func (a *app) settings(w http.ResponseWriter, r *http.Request, s chat.Session) {
 		enabled := r.PostForm.Get(name) == "1"
 		return &enabled
 	}
-	settings := chat.Settings{VerifyEmail: setting("verify_email_addresses"), RestrictRooms: setting("restrict_room_creation_to_administrators")}
+	settings := chat.Settings{VerifyEmail: setting("verify_email_addresses"), RestrictEmoji: setting("restrict_custom_emoji_to_administrators"), RestrictRooms: setting("restrict_room_creation_to_administrators")}
 	err := settings.Apply(r.Context(), a.db, *s.User)
 	accountResult(w, r, err, "saved")
 }

@@ -13,7 +13,7 @@ The [port ledger](PORT.md) tracks the smaller set of behaviors exercised in Go. 
 | `channels/unread_rooms_channel_test.rb` | 3 | Yes |
 | `controllers/accounts/bots/keys_controller_test.rb` | 1 |  |
 | `controllers/accounts/bots_controller_test.rb` | 7 |  |
-| `controllers/accounts/custom_emojis_controller_test.rb` | 8 |  |
+| `controllers/accounts/custom_emojis_controller_test.rb` | 8 | [Yes](PORT.md#custom-emoji) |
 | `controllers/accounts/custom_styles_controller_test.rb` | 7 |  |
 | `controllers/accounts/imports/retries_controller_test.rb` | 3 |  |
 | `controllers/accounts/imports_controller_test.rb` | 5 |  |
@@ -23,7 +23,7 @@ The [port ledger](PORT.md) tracks the smaller set of behaviors exercised in Go. 
 | `controllers/accounts_controller_test.rb` | 10 |  |
 | `controllers/active_storage_authentication_test.rb` | 4 | Yes |
 | `controllers/active_storage_processed_representations_test.rb` | 6 | Yes |
-| `controllers/autocompletable/custom_emojis_controller_test.rb` | 3 |  |
+| `controllers/autocompletable/custom_emojis_controller_test.rb` | 3 | [Yes](PORT.md#custom-emoji) |
 | `controllers/autocompletable/users_controller_test.rb` | 5 |  |
 | `controllers/cached_responses_test.rb` | 17 |  |
 | `controllers/concerns/block_banned_requests_test.rb` | 3 |  |
@@ -58,7 +58,7 @@ The [port ledger](PORT.md) tracks the smaller set of behaviors exercised in Go. 
 | `controllers/video_playback_test.rb` | 1 |  |
 | `controllers/welcome_controller_test.rb` | 2 | Yes |
 | `helpers/content_filters_test.rb` | 20 | Yes |
-| `helpers/custom_emojis_helper_test.rb` | 5 |  |
+| `helpers/custom_emojis_helper_test.rb` | 5 | [Yes](PORT.md#custom-emoji) |
 | `helpers/messages_helper_test.rb` | 18 |  |
 | `helpers/rich_text_helper_test.rb` | 4 | Yes |
 | `integration/content_security_policy_test.rb` | 11 |  |
@@ -82,7 +82,7 @@ The [port ledger](PORT.md) tracks the smaller set of behaviors exercised in Go. 
 | `models/account_test.rb` | 7 |  |
 | `models/action_text_attachment_test.rb` | 3 | Yes |
 | `models/ban_test.rb` | 2 |  |
-| `models/custom_emoji_test.rb` | 8 |  |
+| `models/custom_emoji_test.rb` | 8 | [Yes](PORT.md#custom-emoji) |
 | `models/first_run_test.rb` | 3 | Yes |
 | `models/import/archive_test.rb` | 6 |  |
 | `models/import/discord/text_test.rb` | 5 |  |
@@ -151,5 +151,5 @@ The [port ledger](PORT.md) tracks the smaller set of behaviors exercised in Go. 
 | `system/unfurling_links_test.rb` | 1 |  |
 | `system/unread_rooms_test.rb` | 4 |  |
 | `system/uploading_files_test.rb` | 5 | [Yes](PORT.md#file-uploads) |
-| `system/using_custom_emoji_test.rb` | 6 |  |
-| **Total** | **994** | **47 files** |
+| `system/using_custom_emoji_test.rb` | 6 | [Yes](PORT.md#custom-emoji) |
+| **Total** | **994** | **52 files** |

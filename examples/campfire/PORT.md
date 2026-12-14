@@ -304,9 +304,17 @@ A tab returning after more than a minute refreshes its window, matching upstream
 
 [Campfire's compile-time checks](campfire_test.go) require both membership paths to stay read-only so the generated paths cannot bypass room authorization. [SQLite inventory](../sqlite/associations_test.go) permits placement writes only from the product side. Both apps check generated code against the migrated catalog.
 
+## Custom emoji
+
+The five upstream [custom emoji suites](TESTS.md) passed together on seed 38871 with 30 tests, 140 assertions and no skips. These include matching and rendering behaviors that remain to be ported.
+
+[Account management](emoji_test.go) checks normalized names, competing inserts, member and administrator permissions, upload limits, image delivery and removal. [Chrome](testdata/emoji.mjs) verifies that a duplicate name preserves the selected file and that a second submission succeeds. The account policy is checked again under a shared lock after decoding. The unique index decides concurrent name conflicts.
+
+Grail stores the displayed image in PostgreSQL. The list projects only IDs, names and creator IDs. PNG and JPEG uploads become PNGs up to 128 pixels per side. GIF and decodable WebP uploads keep their bytes. The GIF decoder validates the first frame. Animated WebP is outside the current decoder’s capabilities. Both the upload and stored image must fit 128 KiB. The original Rails app keeps originals and variants in Active Storage.
+
 ## Next slices, in dependency order
 
-1. **Live collaboration.** Compare mentions and custom emoji with the upstream system tests.
+1. **Live collaboration.** Compare mentions, custom emoji suggestions and shortcode rendering with the upstream system tests.
 2. **Media and notifications.** Add video posters, voice notes, mentions, boosts, device subscriptions and delivery retries. Keep real outbound delivery disabled in tests.
 3. **Search and integrations.** Compare stemming and mixed-language tokenization on larger histories. Separate link previews, bots and webhooks from ordinary browser requests.
 4. **Imports and operational parity.** Translate Slack and Discord into shared historical writes. Enforce unique origin keys and safe retries across workers. Revisit caching, PWA behavior and deployment only after correctness comparisons.

@@ -104,6 +104,10 @@ func (c Config) Routes(db *pgxpool.Pool) *Handler {
 	account := routes.Resource("account", web.Actions{
 		Edit: a.authenticated(a.invite), Update: a.authenticated(a.settings),
 	})
+	account.Resources("custom_emojis", "id", web.Actions{
+		Index: a.authenticated(a.emojiIndex), Create: a.authenticated(a.emojiIndex),
+		Show: a.authenticated(a.emojiImage), Destroy: a.authenticated(a.removeEmoji),
+	})
 	account.Resource("join_code", web.Actions{Create: a.authenticated(a.resetCode)})
 	for _, method := range []string{"GET", "POST"} {
 		mux.HandleFunc(method+" /join/{code}", a.guest(a.join))
@@ -200,11 +204,13 @@ func withRoomRoutes(primary, admin *http.ServeMux) http.Handler {
 }
 
 type page struct {
-	Involvement string
-	RoomForm    web.Form[chat.Room]
-	Recent      []chat.Search
-	Stream      string
-	DraftScope  string
+	RestrictEmoji bool
+	Emojis        []chat.Emoji
+	Involvement   string
+	RoomForm      web.Form[chat.Room]
+	Recent        []chat.Search
+	Stream        string
+	DraftScope    string
 	conversation
 	Token, Alert, Email, Name              string
 	Room                                   chat.Room

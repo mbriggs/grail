@@ -2,6 +2,8 @@
 
 This example ports 37signals’ Campfire one user interaction at a time. You can set up the installation, add an avatar, enter the first room, invite members, manage rooms and start direct conversations. Room members can post, edit, delete and search messages. Live updates use PostgreSQL and Action Cable with a Server-Sent Events fallback.
 
+Open **Custom emoji** from a room to add or remove images. Members can remove their own emoji. Administrators can remove any emoji and restrict uploads under **Invite people**. Composer suggestions and shortcode rendering are still pending.
+
 ## Run locally
 
 Use Go 1.25 or newer, PostgreSQL 14 or newer and matching PostgreSQL client tools. Run from the Grail root with a dedicated, empty development database name.
