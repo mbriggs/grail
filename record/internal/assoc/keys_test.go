@@ -1,9 +1,14 @@
 package assoc
 
 import (
+	"fmt"
+	"math"
+	"math/big"
+	"reflect"
 	"slices"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"grail/arel"
 )
 
@@ -50,6 +55,54 @@ func TestKeyCapacity(t *testing.T) {
 				}
 				previous = n
 			}
+		}
+	}
+}
+
+// A linear search is independent of both the hash and Go map equality.
+func TestKeyIdentity(t *testing.T) {
+	var input [][]arel.Argument
+	for i := int64(0); i < 48; i++ {
+		n := pgtype.Numeric{Int: big.NewInt(i % 7), Exp: -2, Valid: true}
+		for _, v := range []any{n, []pgtype.Numeric{n}, pgtype.Numeric{NaN: true, Valid: true},
+			math.Copysign(0, float64(i%2)-1), []byte(nil), []byte{}, [2]int{1, 2}, i % 3} {
+			part := arel.Arg("schema", "key", v)
+			input = append(input, []arel.Argument{part}, []arel.Argument{part, arel.Arg("", "id", i%3)})
+		}
+	}
+	var want [][]arel.Argument
+	var slots []int
+	for _, key := range input {
+		i := slices.IndexFunc(want, func(k []arel.Argument) bool { return reflect.DeepEqual(k, key) })
+		if i < 0 {
+			i = len(want)
+			want = append(want, key)
+		}
+		slots = append(slots, i+1)
+	}
+	got, positions := UniqueKeys(input, func(k []arel.Argument) []arel.Argument { return k })
+	if !reflect.DeepEqual(got, want) || !slices.Equal(positions, slots) {
+		t.Fatalf("got %d unique keys, want %d in first-seen order", len(got), len(want))
+	}
+}
+
+func BenchmarkUniqueKeys(b *testing.B) {
+	for _, width := range []int{1, 2} {
+		for _, count := range []int{64, 1024} {
+			b.Run(fmt.Sprintf("columns=%d/unique=%d", width, count), func(b *testing.B) {
+				input := make([][]arel.Argument, 1024)
+				for i := range input {
+					key := []arel.Argument{arel.Arg("pg_catalog", "int8", int64(i%count)), arel.Arg("pg_catalog", "text", "demo")}
+					input[i] = key[:width]
+				}
+				b.ReportAllocs()
+				for b.Loop() {
+					keys, _ := UniqueKeys(input, func(key []arel.Argument) []arel.Argument { return key })
+					if len(keys) != count {
+						b.Fatal(len(keys))
+					}
+				}
+			})
 		}
 	}
 }

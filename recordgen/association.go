@@ -177,18 +177,20 @@ func keyArg(c schema.Column, value string) string {
 }
 
 // Keys can outlive their input rows in association scopes, FindMany and
-// deferred touches. Reuse the revision copier for native arrays, including
-// mutable elements such as bytea and numeric.
-func (g *generator) snapshotArrayKey(c schema.Column, field string) string {
-	if !c.Array {
+// deferred touches. Reuse the revision copier for mutable fields.
+func (g *generator) snapshotKey(c schema.Column, field string) string {
+	typ := g.backend.column(c).scalar
+	if c.Array {
+		typ = "[]" + typ
+	} else if typ == "[]byte" || typ == "any" {
+		// Arg and TouchLater already snapshot binary values.
 		return ""
 	}
-	typ := g.backend.column(c).scalar
-	if typ == "pgtype.TSVector" {
+	if typ == "pgtype.TSVector" || typ == "[]pgtype.TSVector" {
 		g.cloneLexemes = true
 	}
 	copy := generator{imports: g.imports}
-	copy.cloneField(field, "[]"+typ, 0)
+	copy.cloneField(field, typ, 0)
 	return copy.body.String()
 }
 
@@ -207,9 +209,9 @@ func (g *generator) keyReader(owner schema.Table, cols []string, element string,
 			fmt.Fprintf(&b, "if %s==nil{return nil}\n", field)
 			field = "*" + field
 		}
-		if c.Array {
-			local := "key" + GoName(name)
-			fmt.Fprintf(&b, "%s:=%s\n%s", local, field, g.snapshotArrayKey(c, local))
+		local := "key" + GoName(name)
+		if snapshot := g.snapshotKey(c, local); snapshot != "" {
+			fmt.Fprintf(&b, "%s:=%s\n%s", local, field, snapshot)
 			field = local
 		}
 		args = append(args, encode(c, field))

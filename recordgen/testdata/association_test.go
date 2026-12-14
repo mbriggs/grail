@@ -5,7 +5,9 @@ import (
 	"errors"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"grail/record"
+	"math/big"
 	"os"
 	"testing"
 )
@@ -20,6 +22,43 @@ func (db *counted) Query(ctx context.Context, sql string, args ...any) (pgx.Rows
 	db.n++
 	db.binds += len(args)
 	return db.Tx.Query(ctx, sql, args...)
+}
+
+func TestNumericKey(t *testing.T) {
+	ctx := t.Context()
+	conn, err := pgx.Connect(ctx, os.Getenv("GRAIL_TEST_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	price := func() pgtype.Numeric {
+		return pgtype.Numeric{Int: big.NewInt(125), Exp: -2, Valid: true}
+	}
+	if rows, err := Prices.FindMany(ctx, conn, Prices.Key(price()), Prices.Key(price())); err != nil || len(rows) != 1 {
+		t.Errorf("duplicate keys: %v, %v", rows, err)
+	}
+	amount := price()
+	key := Prices.Key(amount)
+	scope := Prices.Quotes.For(Price{Amount: amount})
+	err = record.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
+		if err := Prices.TouchLater(ctx, tx, amount); err != nil {
+			return err
+		}
+		amount.Int.SetInt64(225)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := Prices.FindMany(ctx, conn, key); err != nil || len(rows) != 1 || rows[0].Amount.Int.Int64() != 125 {
+		t.Errorf("retained key: %v, %v", rows, err)
+	}
+	if quote, err := scope.First(ctx, conn); err != nil || quote.ID != 1 {
+		t.Errorf("retained scope: %v, %v", quote, err)
+	}
+	if rows, err := Prices.Where(Prices.UpdatedAt.IsNotNull()).All(ctx, conn); err != nil || len(rows) != 1 || rows[0].Amount.Int.Int64() != 125 {
+		t.Errorf("retained touch: %v, %v", rows, err)
+	}
 }
 
 func TestRetainedArrayKeys(t *testing.T) {

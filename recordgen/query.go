@@ -371,7 +371,7 @@ func (g *generator) keyedWrites(t schema.Table, model string, policy writePolicy
 			return err
 		}
 		arg := "key" + GoName(key)
-		snapshot.WriteString(g.snapshotArrayKey(c, arg))
+		snapshot.WriteString(g.snapshotKey(c, arg))
 		params = append(params, arg+" "+typ)
 		keys = append(keys, keyValue(c, arg))
 		keyArgs = append(keyArgs, keyArg(c, arg))

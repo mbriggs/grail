@@ -3,6 +3,7 @@ package txhooks
 import (
 	"context"
 	"errors"
+	"math"
 	"slices"
 	"testing"
 )
@@ -34,6 +35,9 @@ func TestPendingOrderAndSavepoints(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	zero := Key{Table: "items", Values: []any{0.0}}
+	set(root, zero, "zero")
+	set(sp, Key{Table: "items", Values: []any{math.Copysign(0, -1)}}, "zero replaced")
 	set(root, a, "replaced")
 	set(root, b, "b")
 	set(root, c, "suppressed")
@@ -61,7 +65,7 @@ func TestPendingOrderAndSavepoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.Commit()
-	if !slices.Equal(calls, []string{"a", "b"}) || Lookup(root, a) != nil {
+	if !slices.Equal(calls, []string{"zero replaced", "a", "b"}) || Lookup(root, a) != nil {
 		t.Fatal(calls)
 	}
 }

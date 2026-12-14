@@ -2,8 +2,9 @@ package txhooks
 
 import (
 	"context"
-	"fmt"
 	"reflect"
+
+	"grail/record/internal/identity"
 )
 
 // Key identifies one row across savepoints. Values follow the store's key order.
@@ -25,12 +26,12 @@ type entry struct {
 
 type pending struct {
 	order []entry
-	index map[string][]int
+	index map[uint64][]int
 }
 
-func (p *pending) find(key Key) (int, string) {
+func (p *pending) find(key Key) (int, uint64) {
 	// A bucket is only a hint. Composite and binary keys need exact equality.
-	bucket := fmt.Sprint(key.Values)
+	bucket := identity.Hash(key.Values)
 	for _, i := range p.index[bucket] {
 		k := p.order[i].key
 		if k.Model == key.Model && k.Schema == key.Schema && k.Table == key.Table && reflect.DeepEqual(k.Values, key.Values) {
@@ -47,7 +48,7 @@ func (p *pending) set(key Key, work Pending) {
 		return
 	}
 	if p.index == nil {
-		p.index = make(map[string][]int)
+		p.index = make(map[uint64][]int)
 	}
 	p.index[bucket] = append(p.index[bucket], len(p.order))
 	p.order = append(p.order, entry{key, work})

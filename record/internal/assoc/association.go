@@ -208,39 +208,44 @@ func (a Association[T, R, D, Q]) ownerKeys(owners []*T) ([][]arel.Argument, []in
 	return UniqueKeys(owners, a.key)
 }
 
+// Comparing addresses through DeepEqual avoids boxing two slice headers
+// for every repeated key. It still compares the pointed-to values.
+func sameKey(a, b []arel.Argument) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if !reflect.DeepEqual(&a[i], &b[i]) {
+			return false
+		}
+	}
+	return true
+}
+
 // UniqueKeys retains the first occurrence and returns one-based positions.
 // An incomplete key maps to slot zero.
 func UniqueKeys[T any](owners []T, read func(T) []arel.Argument) ([][]arel.Argument, []int) {
 	var keys [][]arel.Argument
 	slots := make([]int, len(owners))
-	single := map[arel.Argument]int{}
-	buckets := map[string][]int{}
+	buckets := make(map[uint64]int, len(owners))
+	var previous []int
 	for i, owner := range owners {
 		key := read(owner)
 		if len(key) == 0 {
 			continue
 		}
-		if len(key) == 1 && reflect.ValueOf(key[0]).Comparable() {
-			if slot := single[key[0]]; slot != 0 {
+		hash := identity.Hash(key)
+		for slot := buckets[hash]; slot != 0; slot = previous[slot-1] {
+			if sameKey(keys[slot-1], key) {
 				slots[i] = slot
-				continue
+				break
 			}
-			single[key[0]] = len(keys) + 1
-		} else {
-			// Formatting only selects candidates. Verify every component before
-			// sharing a slot, even when two tuples have identical printed forms.
-			hash := fmt.Sprint(key)
-			for _, slot := range buckets[hash] {
-				if reflect.DeepEqual(keys[slot-1], key) {
-					slots[i] = slot
-					break
-				}
-			}
-			if slots[i] != 0 {
-				continue
-			}
-			buckets[hash] = append(buckets[hash], len(keys)+1)
 		}
+		if slots[i] != 0 {
+			continue
+		}
+		previous = append(previous, buckets[hash])
+		buckets[hash] = len(keys) + 1
 		keys = append(keys, key)
 		slots[i] = len(keys)
 	}
