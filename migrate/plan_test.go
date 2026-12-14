@@ -102,3 +102,51 @@ func checkPlanHistory(t *testing.T, versions []Version, files []Status, mask, st
 		t.Fatalf("mask=%b op=%d steps=%d got %v want %v", mask, op, steps, got, want)
 	}
 }
+
+// Removing applied files can invalidate a request, but it must never
+// redirect the operation to another migration. Compare each incomplete
+// history with the same request on the complete set of files.
+func TestMissingMigrationHistories(t *testing.T) {
+	t.Parallel()
+	versions := []Version{1, 4, 6, 11}
+	requests := []request{{action: latest}, {action: target}}
+	for i, v := range versions {
+		for _, op := range []action{up, down, redoOne, target} {
+			requests = append(requests, request{action: op, version: v})
+		}
+		for _, op := range []action{forward, rollback, redo} {
+			requests = append(requests, request{action: op, steps: i + 1})
+		}
+	}
+	for mask := 1; mask < 1<<len(versions); mask++ {
+		full := make([]Status, len(versions))
+		for i, v := range versions {
+			full[i] = Status{Version: v, Applied: mask&(1<<i) != 0, Path: "present.sql"}
+		}
+		for _, req := range requests {
+			want, err := planChanges(full, req)
+			if err != nil {
+				t.Fatal(req, err)
+			}
+			needed := map[Version]bool{req.version: true}
+			for _, step := range want {
+				needed[step.file.Version] = true
+			}
+			for missing := mask; missing > 0; missing = (missing - 1) & mask {
+				files := slices.Clone(full)
+				invalid := false
+				for i, v := range versions {
+					if missing&(1<<i) != 0 {
+						files[i].Path = ""
+						invalid = invalid || needed[v]
+					}
+				}
+				before := slices.Clone(files)
+				got, err := planChanges(files, req)
+				if !slices.Equal(files, before) || invalid != (err != nil) || invalid && len(got) != 0 || !invalid && !reflect.DeepEqual(got, want) {
+					t.Fatalf("applied=%04b missing=%04b request=%+v invalid=%t got %+v, %v want %+v", mask, missing, req, invalid, got, err, want)
+				}
+			}
+		}
+	}
+}

@@ -37,26 +37,15 @@ func sqliteExists(ctx context.Context, c *sql.Conn, table string) (bool, error) 
 }
 
 func sqliteVersions(ctx context.Context, c *sql.Conn) (map[Version]bool, error) {
-	versions := map[Version]bool{}
 	if exists, err := sqliteExists(ctx, c, "schema_migrations"); err != nil || !exists {
-		return versions, err
+		return map[Version]bool{}, err
 	}
 	rows, err := c.QueryContext(ctx, "SELECT version FROM main.schema_migrations")
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	for rows.Next() {
-		var v Version
-		if err := rows.Scan(&v); err != nil {
-			return nil, err
-		}
-		if v <= 0 || versions[v] {
-			return nil, fmt.Errorf("invalid or duplicate recorded migration %d", v)
-		}
-		versions[v] = true
-	}
-	return versions, rows.Err()
+	return recordedVersions(rows)
 }
 
 func (r Runner) sqliteRead(ctx context.Context, fn func(*sql.Conn) error) error {

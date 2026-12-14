@@ -78,28 +78,28 @@ func planChanges(files []Status, r request) ([]change, error) {
 		if r.action == redoOne || r.action == up && !selected.Applied {
 			changes = append(changes, change{file: selected})
 		}
-	default:
-		if r.action == rollback || r.action == redo || r.action == target && r.version < current {
-			var err error
-			files, changes, err = rollbackPlan(files, r)
-			if err != nil {
-				return nil, err
-			}
-			if r.action != redo {
-				break
-			}
+		return changes, nil
+	}
+
+	// Like Rails, a target selects exactly one direction. Only redo
+	// continues into the forward pass after rolling back.
+	if r.action == rollback || r.action == redo || r.action == target && r.version < current {
+		var err error
+		files, changes, err = rollbackPlan(files, r)
+		if err != nil || r.action != redo {
+			return changes, err
 		}
-		start := len(changes)
-		for _, f := range files {
-			if r.action == target && f.Version > r.version {
-				break
-			}
-			if !f.Applied {
-				changes = append(changes, change{file: f})
-			}
-			if r.action == forward && len(changes)-start == r.steps {
-				break
-			}
+	}
+	for _, f := range files {
+		if r.action == target && f.Version > r.version {
+			break
+		}
+		if f.Applied {
+			continue
+		}
+		changes = append(changes, change{file: f})
+		if r.action == forward && len(changes) == r.steps {
+			break
 		}
 	}
 	return changes, nil
@@ -108,7 +108,9 @@ func planChanges(files []Status, r request) ([]change, error) {
 // A redo plans its forward steps against a private copy of the rolled-back history.
 func rollbackPlan(files []Status, r request) ([]Status, []change, error) {
 	var changes []change
-	files = slices.Clone(files)
+	if r.action == redo {
+		files = slices.Clone(files)
+	}
 	for i, f := range slices.Backward(files) {
 		if r.action == target && f.Version <= r.version {
 			break
@@ -120,7 +122,9 @@ func rollbackPlan(files []Status, r request) ([]Status, []change, error) {
 			return nil, nil, fmt.Errorf("missing migration file for applied version %d", f.Version)
 		}
 		changes = append(changes, change{file: f, down: true})
-		files[i].Applied = false
+		if r.action == redo {
+			files[i].Applied = false
+		}
 		if len(changes) == r.steps {
 			break
 		}

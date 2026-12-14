@@ -10,6 +10,12 @@ The alternative was to adapt Tern's migrator by sorting timestamps and numbering
 
 A second alternative was to retain an operation recorder. Stored SQL makes the generated operation and its inverse reviewable and independent of future generator defaults. A Go DSL would need versioned semantics for changes like Rails' historical integer to bigint primary key switch. Grail generates both directions for common cases. Authors provide down SQL for custom changes.
 
+### Targets and gaps
+
+Like Rails `MigrationContext#migrate`, `Runner.To` chooses one direction per call. With files 1, 4 and 9 and only 9 applied, `To(ctx, 4)` reverts 9 and stops. A second call applies 1 and 4. Targeting the current version also fills earlier gaps. `To(ctx, 0)` reverts every applied version. If a required rollback file is missing, planning fails before any change runs.
+
+Both adapters require positive, numerically distinct recorded versions. PostgreSQL stores versions as text, so a history containing both `1` and `001` is ambiguous even when the text primary key is unique. Resolve the history against the deployed schema before retrying.
+
 ## Coverage by source
 
 | Rails source | Grail behavior and differences |
@@ -28,6 +34,7 @@ A second alternative was to retain an operation recorder. Stored SQL makes the g
 
 ## PostgreSQL boundaries
 
+- With `Runner.Environment` set, each PostgreSQL session checks the recorded environment under its migration lock before initialization, migration or snapshot operations. `MigrateAll` checks every participating database before writing any bookkeeping tables. Individual migrations still commit independently.
 - Use a dedicated database and the public schema for Grail records and history. Keep Grail and other migrators' version tables separate. The schema snapshot covers the database, including objects outside public.
 - An up or down body is sent as one PostgreSQL query. A transaction opt-out needs one top-level command per direction for operations such as CREATE INDEX CONCURRENTLY. Tern templates, renumbering and Go callbacks are outside the SQL file format.
 - Schema inspection supplies keys, indexes, checks, defaults and generation metadata. Record generation produces fields, enum types and connection setup for custom types. Discovery covers ordinary and partitioned parent tables, views, materialized views and functions returning sets of those row types. Unsupported types and name collisions stop generation. The application can still run migrations with --dump=false. Typed relations and explicit writes are available. The [association guide](AREL.md#association-behavior) covers direct, inverse and through loading. The [model package](model/model.go) validates ordinary fields and generated columns. [Generated comparisons](record/diff.go) report differences between two rows.
@@ -39,6 +46,8 @@ A second alternative was to retain an operation recorder. Stored SQL makes the g
 | Test | Failure it detects |
 | --- | --- |
 | TestHistory | Replaying applied migrations, losing older pending files, wrong direction, scope leaks and rollback through missing history |
+| TestTargetGap, TestMissingMigrationHistories | Applying pending versions during a downward run or redirecting a request after a file disappears |
+| TestEnvironmentPreflight, TestInvalidRecordedVersions | Writing bookkeeping tables before all environment checks pass or silently merging ambiguous version rows |
 | TestAtomicity | Partial DDL, continued execution after a failure, irreversible rollback and concurrent index creation inside a transaction |
 | TestInterleavedPlan, TestMigrationIsolation | Skipped branch migrations, leaked search paths and premature initialization |
 | TestLock | Executing despite contention on the migration lock |

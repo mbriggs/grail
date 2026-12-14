@@ -31,7 +31,9 @@ var ErrPending = errors.New("pending migrations")
 // Migrate applies every pending file in ascending version order.
 func (r Runner) Migrate(ctx context.Context) error { return r.run(ctx, request{action: latest}) }
 
-// To moves toward v. Zero rolls back all applied migrations.
+// To chooses one direction, like Rails MigrationContext.Migrate. Moving
+// down leaves gaps at or below v pending. Moving up (including to the
+// current version) fills gaps through v. Zero rolls back all versions.
 func (r Runner) To(ctx context.Context, v Version) error {
 	return r.run(ctx, request{action: target, version: v})
 }
@@ -134,11 +136,24 @@ func applied(ctx context.Context, conn *pgx.Conn) (map[Version]bool, error) {
 		return nil, err
 	}
 	defer rows.Close()
+	return recordedVersions(rows)
+}
+
+// Version zero denotes an empty database. PostgreSQL stores versions as
+// text, so its primary key alone cannot rule out numeric aliases like 1 and 01.
+func recordedVersions(rows interface {
+	Next() bool
+	Scan(...any) error
+	Err() error
+}) (map[Version]bool, error) {
 	versions := map[Version]bool{}
 	for rows.Next() {
 		var v Version
 		if err := rows.Scan(&v); err != nil {
 			return nil, err
+		}
+		if v <= 0 || versions[v] {
+			return nil, fmt.Errorf("invalid or duplicate recorded migration %d", v)
 		}
 		versions[v] = true
 	}
@@ -163,6 +178,12 @@ func (r Runner) acquire(ctx context.Context) (*pgx.Conn, error) {
 			return nil, err
 		}
 		return nil, ErrLocked
+	}
+	// Check before handing out the locked session. Every participant in
+	// MigrateAll must pass this check before the first schema write.
+	if err := r.checkEnvironment(ctx, conn); err != nil {
+		releaseLock(conn)
+		return nil, err
 	}
 	return conn, nil
 }
@@ -226,8 +247,6 @@ func run(ctx context.Context, databases []Runner, req request) error {
 		}
 		if len(changes) > 0 {
 			pending = append(pending, session{r, conn})
-		} else if err := r.checkEnvironment(ctx, conn); err != nil {
-			return err
 		}
 		for _, c := range changes {
 			steps = append(steps, step{c, conn, r.Log})
