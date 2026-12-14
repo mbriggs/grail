@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -64,7 +63,7 @@ func selectQueues(patterns []string, handlers []Handler) (selection, error) {
 		if h.err != nil {
 			return selection{}, h.err
 		}
-		if h.name == "" || strings.TrimSpace(h.name) != h.name || strings.ContainsAny(h.name, "*\x00") || !utf8.ValidString(h.name) || h.tx == nil && h.external == nil {
+		if h.name == "" || strings.TrimSpace(h.name) != h.name || strings.Contains(h.name, "*") || !validText(h.name) || h.tx == nil && h.external == nil {
 			return selection{}, fmt.Errorf("job: invalid handler for %q", h.name)
 		}
 		if _, ok := s.handlers[h.name]; ok {

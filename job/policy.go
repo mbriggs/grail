@@ -7,9 +7,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"runtime/debug"
-	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -104,7 +102,7 @@ func (r Runner[T]) validate() error {
 	if r.DispatchBatchSize < 0 || r.DispatchBatchSize > math.MaxInt32 {
 		return errors.New("job: invalid dispatch batch size")
 	}
-	if p := r.Resume; p != nil && (p.MaxResumptions < 0 || !utf8.ValidString(string(p.Queue)) || strings.ContainsRune(string(p.Queue), 0)) {
+	if p := r.Resume; p != nil && (p.MaxResumptions < 0 || !validText(string(p.Queue))) {
 		return errors.New("job: invalid resume policy")
 	}
 	for i, rule := range r.Rules {
@@ -117,10 +115,10 @@ func (r Runner[T]) validate() error {
 			}
 			continue
 		}
-		if !utf8.ValidString(string(rule.Queue)) || strings.ContainsRune(string(rule.Queue), 0) {
+		if !validText(string(rule.Queue)) {
 			return fmt.Errorf("job: invalid retry queue for rule %d", i)
 		}
-		if rule.Name == "" || !utf8.ValidString(rule.Name) || strings.ContainsRune(rule.Name, 0) || rule.Attempts < Unlimited {
+		if rule.Name == "" || !validText(rule.Name) || rule.Attempts < Unlimited {
 			return fmt.Errorf("job: invalid retry rule %d", i)
 		}
 		for _, prior := range r.Rules[:i] {

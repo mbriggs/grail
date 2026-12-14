@@ -399,3 +399,44 @@ func TestBatchFinalClaimRacesAddition(t *testing.T) {
 		t.Fatal(stats)
 	}
 }
+
+// encoding/json replaces malformed UTF-8 with U+FFFD. A damaged queue
+// name must never deliver the callback to a different, valid queue.
+func TestBatchSerialization(t *testing.T) {
+	t.Parallel()
+	db := testdb.Postgres(t, Migrations())
+	ctx := t.Context()
+	for _, opts := range []BatchOptions{
+		{Metadata: map[string]int{"bad\x00key": 1}},
+		{Metadata: make(chan int)},
+		{Description: "bad\x00description"},
+		{OnSuccess: BatchCallback{Queue: "done\xff"}},
+		{OnFinish: BatchCallback{Queue: "done\x00"}},
+		{OnFailure: BatchCallback{Queue: "done\xfe"}},
+	} {
+		id, err := StartBatch(ctx, db, opts, func(pgx.Tx, BatchID) error {
+			t.Error("ran batch body with invalid options")
+			return nil
+		})
+		if id != 0 || !errors.Is(err, ErrSerialization) {
+			t.Errorf("id %d, error %v", id, err)
+		}
+	}
+	for _, q := range []Queue[BatchNotification[int]]{"done\xff", "done\x00"} {
+		if _, err := Callback(q, 1, Options{}); !errors.Is(err, ErrSerialization) {
+			t.Errorf("callback %q: %v", q, err)
+		}
+	}
+	const done Queue[BatchResult] = "done\ufffd"
+	id, err := StartBatch(ctx, db, BatchOptions{OnFinish: BatchCallback{Queue: done}}, nil)
+	check(t, err)
+	worked, err := done.WorkOneTx(ctx, db, func(_ context.Context, _ pgx.Tx, _ int64, b BatchResult) error {
+		if b.ID != id {
+			t.Errorf("received batch %d, want %d", b.ID, id)
+		}
+		return nil
+	})
+	if !worked || err != nil {
+		t.Fatal(worked, err)
+	}
+}

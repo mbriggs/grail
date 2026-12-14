@@ -6,9 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
-	"unicode/utf8"
 )
 
 var (
@@ -91,7 +89,7 @@ func (s Step) run(ctx context.Context, fn func(*continuation, bool) error) (err 
 		}
 	}()
 	name := s.Name
-	if name == "" || !utf8.ValidString(name) || strings.ContainsRune(name, 0) || c.seen[name] || c.running {
+	if name == "" || !validText(name) || c.seen[name] || c.running {
 		return fmt.Errorf("%w: empty, duplicate, nested or invalid name %q", ErrInvalidStep, name)
 	}
 	i := len(c.seen)

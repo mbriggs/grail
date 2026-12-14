@@ -346,6 +346,12 @@ Workers acknowledge jobs on different counters independently. Jobs sharing a cou
 
 Register each callback as a `job.Queue[job.BatchResult]`. Its payload snapshots the ID, description, JSON metadata, final counts and completion time. Set `Priority` or an absolute `At` on each callback as needed. Success or failure is enqueued first, then finish. These jobs have independent leases and retries. Processing order depends on queue selection and priority. Keep sensitive data out of metadata.
 
+Descriptions and callback queue names must be valid UTF-8 without NUL.
+`StartBatch` returns `ErrSerialization` before calling the batch body if
+either check fails or metadata fails encoding. This prevents JSON encoding
+from silently redirecting a callback by replacing malformed bytes with
+the Unicode replacement character.
+
 For callback-specific arguments, use `job.Callback` with a typed queue. Pass the resulting callback as `OnSuccess`, `OnFailure` or `OnFinish`.
 
 ```go

@@ -59,6 +59,9 @@ func Callback[T any](q Queue[BatchNotification[T]], args T, opts Options) (Batch
 	if q == "" || opts.Batch != 0 {
 		return BatchCallback{}, errors.New("job: callback requires a queue and no batch membership")
 	}
+	if !validText(string(q)) {
+		return BatchCallback{}, fmt.Errorf("%w: invalid batch callback queue", ErrSerialization)
+	}
 	c, err := opts.Concurrency.normalized()
 	if err != nil {
 		return BatchCallback{}, err
@@ -86,6 +89,9 @@ type callbackSpec struct {
 
 func (cb BatchCallback) spec() (callbackSpec, error) {
 	s := callbackSpec{RequireProducer: cb.RequireProducer, Queue: string(cb.Queue), Priority: cb.Priority, At: scheduledAt(cb.At)}
+	if !validText(s.Queue) {
+		return s, fmt.Errorf("%w: invalid batch callback queue", ErrSerialization)
+	}
 	if cb.arguments != nil {
 		s.Arguments = *cb.arguments
 	}
@@ -109,7 +115,10 @@ type BatchOptions struct {
 // StartBatch runs add inside a transaction or savepoint. Pass id via Options.Batch
 // on each participating enqueue. An empty batch attempts completion immediately.
 func StartBatch(ctx context.Context, db record.DB, opts BatchOptions, add func(pgx.Tx, BatchID) error) (BatchID, error) {
-	metadata, err := json.Marshal(opts.Metadata)
+	if !validText(opts.Description) {
+		return 0, fmt.Errorf("%w: invalid batch description", ErrSerialization)
+	}
+	metadata, err := marshalPayload(opts.Metadata)
 	if err != nil {
 		return 0, err
 	}

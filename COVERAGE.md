@@ -330,6 +330,12 @@ acknowledgement (22P05), losing the attempt count. A [transactional page](job/ar
 now rolls back its child enqueue and records the retry. A rejected single
 insert leaves the transaction usable for a literal backslash escape.
 
+[Batch serialization](job/batch_test.go) checks queue identity through
+PostgreSQL callback delivery. Before validation, a callback addressed to
+`done\xff` reached the valid `done�` queue. Invalid routing text or
+unencodable metadata now fails before the batch body runs. A literal
+replacement character in a valid queue name still round-trips.
+
 Replayed [the precision regression](calendar/testdata/fuzz/FuzzISO8601Precision/a61a6badb66556ea)
 with `go test ./calendar -run '^FuzzISO8601Precision$/a61a6badb66556ea'`.
 Five race-enabled PostgreSQL and SQLite runs synchronized 12 callers after

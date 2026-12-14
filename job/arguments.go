@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
+	"unicode/utf8"
 
 	"grail/record"
 )
@@ -21,6 +23,12 @@ var (
 	// ErrRecordNotFound distinguishes a deleted reference from a transient error.
 	ErrRecordNotFound = errors.New("job: referenced record not found")
 )
+
+// Check identifiers before JSON encoding can silently replace malformed
+// UTF-8. PostgreSQL text also excludes NUL.
+func validText(s string) bool {
+	return utf8.ValidString(s) && !strings.ContainsRune(s, 0)
+}
 
 func marshalCopyPayload(value any) (data []byte, err error) {
 	// COPY runs the source on a pgx goroutine, outside the caller's recovery.
