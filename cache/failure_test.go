@@ -1,0 +1,162 @@
+package cache_test
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"grail/cache"
+	"grail/internal/testdb"
+)
+
+func TestSolidCacheFailsafe(t *testing.T) {
+	t.Parallel()
+	solid, rails := os.Getenv("GRAIL_SOLID_CACHE_ROOT"), os.Getenv("GRAIL_RAILS_ROOT")
+	if solid == "" || rails == "" {
+		t.Skip("set GRAIL_SOLID_CACHE_ROOT and GRAIL_RAILS_ROOT for live Solid Cache")
+	}
+	out, err := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(solid, "lib"), "-I"+filepath.Join(rails, "activesupport/lib"), "-I"+filepath.Join(rails, "activemodel/lib"), "-I"+filepath.Join(rails, "activerecord/lib"), "testdata/failsafe.rb").CombinedOutput()
+	if err != nil || strings.TrimSpace(string(out)) != "checked 9 calls across 6 failures" {
+		t.Fatalf("Solid Cache: %v %s", err, out)
+	}
+}
+
+func TestPostgresCacheFailures(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db := testdb.Postgres(t, cache.Migrations())
+	healthy := cache.Postgres{DB: db}
+	check(t, healthy.Set(ctx, "k", []byte("original"), time.Hour))
+	for _, fault := range []string{"disconnect", "lock timeout", "statement timeout", "cancel"} {
+		t.Run(fault, func(t *testing.T) {
+			conn, err := db.Acquire(ctx)
+			check(t, err)
+			defer conn.Release()
+			store := cache.Postgres{DB: conn}
+			work, cancel := context.WithCancel(ctx)
+			defer cancel()
+			var code string
+			switch fault {
+			case "disconnect":
+				// Terminate the held backend from a separate session. The
+				// first call encounters the disconnect and later calls see
+				// the closed connection.
+				var terminated bool
+				check(t, db.QueryRow(ctx, "SELECT pg_terminate_backend($1, 5000)", conn.Conn().PgConn().PID()).Scan(&terminated))
+				if !terminated {
+					t.Fatal("backend not terminated")
+				}
+			case "cancel":
+				cancel()
+			default:
+				tx, err := db.Begin(ctx)
+				check(t, err)
+				defer tx.Rollback(ctx)
+				_, err = tx.Exec(ctx, "LOCK TABLE grail_cache.entries, grail_cache.counters IN ACCESS EXCLUSIVE MODE")
+				check(t, err)
+				setting := "lock_timeout"
+				code = "55P03"
+				if fault == "statement timeout" {
+					setting = "statement_timeout"
+					code = "57014"
+				}
+				_, err = conn.Exec(ctx, "SET "+setting+"='20ms'")
+				check(t, err)
+				defer conn.Exec(ctx, "RESET "+setting)
+			}
+			for _, kind := range []cache.EventKind{cache.Read, cache.ReadMulti, cache.Write, cache.WriteMulti, cache.Delete, cache.DeleteMulti, cache.Clear, cache.Increment, cache.Fetch} {
+				t.Run(string(kind), func(t *testing.T) {
+					var events []cache.Event
+					observed := cache.WithObserver(work, func(_ context.Context, e cache.Event) { events = append(events, e) })
+					err := cacheFailure(t, observed, store, kind)
+					if err == nil {
+						t.Fatal("cache failure suppressed")
+					}
+					if code != "" {
+						var pg *pgconn.PgError
+						if !errors.As(err, &pg) || pg.Code != code {
+							t.Fatalf("want %s, got %v", code, err)
+						}
+					}
+					if fault == "disconnect" && !conn.Conn().IsClosed() {
+						t.Fatalf("expected connection loss, got %v", err)
+					}
+					if fault == "cancel" && !errors.Is(err, context.Canceled) {
+						t.Fatal(err)
+					}
+					want, during := kind, cache.EventKind("")
+					if kind == cache.Fetch {
+						want, during = cache.Read, cache.Fetch
+					}
+					if len(events) != 1 || !events[0].Failed || events[0].Kind != want || events[0].During != during || events[0].Affected != 0 || events[0].Hits != 0 {
+						t.Fatal(events)
+					}
+				})
+			}
+		})
+		value, found, err := healthy.Get(ctx, "k")
+		if err != nil || !found || string(value) != "original" {
+			t.Fatal(fault, string(value), found, err)
+		}
+	}
+}
+
+func cacheFailure(t *testing.T, ctx context.Context, p cache.Postgres, kind cache.EventKind) error {
+	t.Helper()
+	switch kind {
+	case cache.Read:
+		value, hit, err := p.Get(ctx, "k")
+		if hit || value != nil {
+			t.Fatal(hit, value)
+		}
+		return err
+	case cache.ReadMulti:
+		values, err := p.GetMulti(ctx, "k", "b")
+		if len(values) != 0 {
+			t.Fatal(values)
+		}
+		return err
+	case cache.Write:
+		return p.Set(ctx, "k", []byte("replacement"), time.Hour)
+	case cache.WriteMulti:
+		return p.SetMulti(ctx, map[string][]byte{"k": []byte("replacement")}, time.Hour)
+	case cache.Delete:
+		deleted, err := p.Delete(ctx, "k")
+		if deleted {
+			t.Fatal("reported deletion")
+		}
+		return err
+	case cache.DeleteMulti:
+		n, err := p.DeleteMulti(ctx, "k", "b")
+		if n != 0 {
+			t.Fatal(n)
+		}
+		return err
+	case cache.Clear:
+		n, err := p.Clear(ctx)
+		if n != 0 {
+			t.Fatal(n)
+		}
+		return err
+	case cache.Increment:
+		n, err := p.Increment(ctx, "k", time.Hour)
+		if n != 0 {
+			t.Fatal(n)
+		}
+		return err
+	case cache.Fetch:
+		_, err := p.Fetch(ctx, "k", cache.FetchOptions{}, func(context.Context) ([]byte, error) {
+			t.Error("loader ran despite failed read")
+			return nil, nil
+		})
+		return err
+	}
+	t.Fatal(kind)
+	return nil
+}

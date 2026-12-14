@@ -251,6 +251,33 @@ err := store.Maintain(ctx, cache.Limits{
 
 Limits are maintenance targets. The TTL-only path uses an expiration index. Capacity checks rank the eligible namespace by insertion order and account for key, version and payload lengths. This requires scanning the namespace. Both stores skip active refreshes. PostgreSQL also skips locked rows. SQLite holds its writer lock for the sweep. Limits exclude counters, database overhead and indexes. Payloads default to plaintext. Use the encrypted typed view to protect stored values.
 
+## When the database is unavailable
+
+Grail returns database errors to the caller. A cache observer records
+a failed operation without its key or value. A failed read during
+`Fetch` stops before the loader runs. A failed publication may happen
+after the loader has already run. Never infer that retrying is safe
+from the cache error alone.
+
+| Operation | Solid Cache transient fallback | Grail on database failure |
+| --- | --- | --- |
+| Read, multi-read | nil, empty map | No hit and an error |
+| Write, multi-write | nil, false | Error |
+| Delete, multi-delete, clear | false, zero, nil | No confirmed removal and an error |
+| Increment | nil | Zero and an error |
+| Fetch during an outage | Loader result, reports both failed read and failed write | Read error, no load |
+
+The [Ruby probe](testdata/failsafe.rb) injects six Active Record exceptions
+at connection checkout on a single shard. Solid Cache reports each as a
+handled warning and calls its error handler. The [PostgreSQL tests](failure_test.go)
+terminate a backend, block reads and writes through lock and statement
+timeouts, and cancel the caller. The original entry survives these failures.
+A disconnect after a write reaches the server can still leave its outcome unknown.
+
+Choose fallback at the application boundary. [SQLite labels](../examples/sqlite/labels.go)
+can render the current product after a busy cache reports a warning.
+A failed invalidation or counter change still reaches its caller.
+
 ## Events and statistics
 
 Attach an observer to a request or worker context to trace database caches, including their typed and request-local views.

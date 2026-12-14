@@ -104,6 +104,12 @@ power loss or implement a supervisor, lease renewal or retry limits.
 
 ## Cache product labels
 
+When another writer holds the cache and SQLite returns `SQLITE_BUSY`,
+[ProductLabel](labels.go) reports a handled warning and renders directly
+from the supplied product. Rendering is safe to repeat. Cancellation,
+invalidations and other database errors stay visible. The [contention test](labels_test.go)
+checks a stale revision, escaped output and recovery after release.
+
 [OpenLabels](labels.go) migrates a dedicated SQLite file and returns a cache store. Give each inventory database its own label file. The label template uses the product ID as its key and the optimistic lock version as its revision. The labels:v2 namespace uses the [typed text codec](../../cache/README.md#typed-values) with compression and a checksum. Old labels:v1 rows expire independently. Bump the namespace when changing the template. For codec changes, the [upgrade test](labels_test.go) demonstrates how to deploy [both readers](../../cache/README.md#rolling-format-upgrades) before changing writers and roll back without regenerating the labels. [The test](labels_test.go) reopens the cache and verifies that editing stock replaces the old label.
 
 ```go

@@ -4,12 +4,16 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"grail/cache"
 	"grail/examples/sqlite/inventory"
+	"grail/report"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 func TestProductLabels(t *testing.T) {
@@ -221,5 +225,68 @@ func checkImportedLabel(t *testing.T, encoded string) {
 	}
 	if ok, err := view.Import(ctx, "1", entry, nil); ok || err != nil {
 		t.Fatal(ok, err)
+	}
+}
+
+func TestBusyProductLabel(t *testing.T) {
+	t.Parallel()
+	var warnings []report.Event
+	ctx := report.WithSubscriber(t.Context(), "labels", func(_ context.Context, e report.Event) { warnings = append(warnings, e) })
+	path := filepath.Join(t.TempDir(), "labels.db")
+	labels, err := OpenLabels(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer labels.DB.Close()
+	writer, err := OpenLabels(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.DB.Close()
+	if _, err := labels.DB.ExecContext(ctx, "PRAGMA busy_timeout=0"); err != nil {
+		t.Fatal(err)
+	}
+	old := inventory.Product{ID: 7, Name: "Coffee", InventoryCount: 2}
+	if _, err := ProductLabel(ctx, labels, old); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := writer.DB.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	product := old
+	product.LockVersion++
+	product.Name = "Tea & biscuits"
+	got, err := ProductLabel(ctx, labels, product)
+	if err != nil || string(got) != "<strong>Tea &amp; biscuits</strong> (2 in stock)" {
+		t.Fatal(string(got), err)
+	}
+	if len(warnings) != 1 || warnings[0].Source != "inventory.labels" || !warnings[0].Handled || warnings[0].Severity != report.Warning {
+		t.Fatal(warnings)
+	}
+	busy, ok := errors.AsType[*sqlite.Error](warnings[0].Err)
+	if !ok || busy.Code() != sqlite3.SQLITE_BUSY {
+		t.Fatal(warnings[0].Err)
+	}
+	if removed, err := labels.Delete(ctx, "7"); removed || err == nil {
+		t.Fatal("failed invalidation hidden", removed, err)
+	}
+	stopped, cancel := context.WithCancel(ctx)
+	cancel()
+	if data, err := ProductLabel(stopped, labels, product); !errors.Is(err, context.Canceled) || data != nil {
+		t.Fatal(data, err)
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if _, hit, err := labels.WithVersion("1").Get(ctx, "7"); err != nil || hit {
+		t.Fatal(hit, err)
+	}
+	if next, err := ProductLabel(ctx, labels, product); err != nil || !bytes.Equal(next, got) || len(warnings) != 1 {
+		t.Fatal(string(next), err, warnings)
+	}
+	if _, hit, err := labels.WithVersion("1").Get(ctx, "7"); err != nil || !hit {
+		t.Fatal(hit, err)
 	}
 }

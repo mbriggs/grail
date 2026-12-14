@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"errors"
 	"html/template"
 	"strconv"
 	"strings"
@@ -9,6 +10,9 @@ import (
 
 	"grail/cache"
 	"grail/examples/sqlite/inventory"
+	"grail/report"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 // OpenLabels uses a separate file for disposable rendered labels.
@@ -38,13 +42,23 @@ func ProductLabel(ctx context.Context, store LabelCache, product inventory.Produ
 func productLabel(ctx context.Context, store cache.Values[string], product inventory.Product) ([]byte, error) {
 	key := strconv.FormatInt(product.ID, 10)
 	revision := strconv.FormatInt(product.LockVersion, 10)
-	html, err := store.WithVersion(revision).Fetch(ctx, key, cache.FetchOptions{TTL: time.Hour}, func(context.Context) (string, error) {
+	render := func(context.Context) (string, error) {
 		var buf strings.Builder
 		if err := label.Execute(&buf, product); err != nil {
 			return "", err
 		}
 		return buf.String(), nil
-	})
+	}
+	html, err := store.WithVersion(revision).Fetch(ctx, key, cache.FetchOptions{TTL: time.Hour}, render)
+	// This renderer is pure and the product is already loaded. A failed
+	// cache write may follow a successful render, so only repeat safe work.
+	if dbErr, ok := errors.AsType[*sqlite.Error](err); ok && dbErr.Code()&255 == sqlite3.SQLITE_BUSY {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		report.Send(ctx, err, report.Options{Source: "inventory.labels"})
+		html, err = render(ctx)
+	}
 	if err != nil {
 		return nil, err
 	}

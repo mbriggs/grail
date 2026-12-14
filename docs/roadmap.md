@@ -185,10 +185,11 @@ scenarios. A working library integration can satisfy one.
   both copy it. Confirm external upgrade needs before choosing a
   [single install baseline](../DECISIONS.md#d22-how-should-new-installs-acquire-the-job-schema)
   and repeat both tests against that baseline.
-- [ ] **Solid Cache and Cable.** Inject connection loss and timeouts.
-  Compare Solid Cache Failsafe returns and reports per operation. Keep
-  caller cancellation and failed invalidations observable. Measure exact
-  versus sampled eviction and cable fan-out under slow consumers.
+- [x] **Cache failures.** [Compare Solid Cache Failsafe returns and reports](../cache/README.md#when-the-database-is-unavailable)
+  with connection loss, timeouts and caller cancellation. SQLite labels can
+  regenerate under contention. Failed invalidations remain observable.
+- [ ] **Solid Cache and Cable costs.** Measure exact versus sampled
+  eviction and cable fan-out under slow consumers.
 - [ ] **Advanced persistence.** Exercise encryption, custom types and
   multiple databases with upstream scenarios beyond Campfire. Track
   [remaining gaps](../COVERAGE.md#work-remaining).
