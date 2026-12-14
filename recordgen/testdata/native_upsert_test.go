@@ -111,3 +111,42 @@ func testNativeUpserts(t *testing.T, conn *pgx.Conn) {
 		})
 	}
 }
+
+func testCitext(t *testing.T, conn *pgx.Conn) {
+	ctx := t.Context()
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	// RegisterTypes ran before the extension schema was visible. Make its
+	// operators visible for native case-insensitive comparisons.
+	if _, err := tx.Exec(ctx, `SET LOCAL search_path = "NativeText", public`); err != nil {
+		t.Fatal(err)
+	}
+	p := Subscribers
+	draft := p.New()
+	draft.Address = "Ada@Example.org"
+	draft.Aliases = []string{"Ada", "A, B"}
+	saved, err := p.Save(ctx, tx, draft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found, err := p.Where(p.Address.Eq("ada@example.org"), p.Aliases.ContainsAll([]string{"ada"})).Sole(ctx, tx)
+	if err != nil || found.ID != saved.ID || found.Address != draft.Address || !slices.Equal(found.Aliases, draft.Aliases) {
+		t.Fatal(found, err)
+	}
+	// A user enum named int4 cannot be incremented like pg_catalog.int4.
+	if found.LockVersion != Int4Draft {
+		t.Fatal(found.LockVersion)
+	}
+	found.LockVersion = Int4Active
+	found.Aliases[0] = "AdA"
+	edited, err := p.Save(ctx, tx, found)
+	if err != nil || edited.Aliases[0] != "AdA" || edited.LockVersion != Int4Active {
+		t.Fatal(edited, err)
+	}
+	if _, err := p.Update(ctx, tx, found.ID, p.Address.Set("invalid")); !record.Constraint(err, record.CheckViolation, "email_format") {
+		t.Fatal("domain check missing", err)
+	}
+}

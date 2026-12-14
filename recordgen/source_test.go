@@ -38,6 +38,12 @@ func TestRecordScan(t *testing.T) {
 	const ns = "records"
 	_, err = conn.Exec(ctx, "CREATE SCHEMA "+ns+"; SET search_path="+ns+`;
  CREATE TYPE "order" AS ENUM ('first'); CREATE TYPE "MixedCase" AS ENUM ('hello');
+ CREATE SCHEMA "NativeText";
+ CREATE EXTENSION citext WITH SCHEMA "NativeText";
+ CREATE DOMAIN email AS "NativeText".citext CONSTRAINT email_format CHECK (position('@' in VALUE::text)>1);
+ CREATE TYPE records.int4 AS ENUM ('draft','active');
+ CREATE TABLE subscribers(id bigserial PRIMARY KEY, address email NOT NULL, aliases "NativeText".citext[] NOT NULL,
+   lock_version records.int4 NOT NULL DEFAULT 'draft');
  CREATE TYPE state AS ENUM ('in progress','live');
  CREATE DOMAIN price AS numeric(10,2) DEFAULT 0 NOT NULL;
  CREATE TABLE products(id bigserial PRIMARY KEY, cost price, state state, tags state[],
@@ -76,7 +82,7 @@ second', enabled boolean NOT NULL DEFAULT true,
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tables) != 10 || tables[3].Name != "products" || tables[3].Columns[0].Sequence == "" {
+	if len(tables) != 11 || tables[3].Name != "products" || tables[3].Columns[0].Sequence == "" {
 		t.Fatalf("serial sequence missing: %+v", tables)
 	}
 	if _, err := recordgen.SQLite.Source("models", tables); err == nil {
@@ -187,6 +193,7 @@ func TestScan(t *testing.T) {
  if err:=RegisterTypes(ctx,conn);err!=nil{t.Fatal(err)}
  testNamedIndexes(t,conn)
  testNativeUpserts(t,conn)
+ testCitext(t,conn)
  testProductDiff(t,conn)
  opts:=record.BatchOptions[Rank]{Size:1}
  seen:=0

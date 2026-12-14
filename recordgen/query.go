@@ -30,10 +30,13 @@ type columnType struct {
 type postgresBackend struct{}
 
 func (postgresBackend) column(c schema.Column) columnType {
-	typ := columnType{textColumn: "Text", scalar: scalar(c), ordered: ordered(c), version: c.Type == "int4" || c.Type == "int8", timestamp: c.Type == "timestamp" || c.Type == "timestamptz", date: c.Type == "date"}
+	typ := columnType{textColumn: "Text", scalar: scalar(c), ordered: ordered(c)}
 	typ.identity = true // Native keys can support equality without cursor ordering.
 	typ.cursor = typ.ordered || c.Type == "bool" || c.Type == "bytea" || c.Type == "oid"
 	if c.TypeSchema == "pg_catalog" && !c.Array {
+		typ.version = c.Type == "int4" || c.Type == "int8"
+		typ.timestamp = c.Type == "timestamp" || c.Type == "timestamptz"
+		typ.date = c.Type == "date"
 		a := sums[c.Type]
 		typ.sum, typ.average = a[0], a[1]
 	}

@@ -221,6 +221,7 @@ func (target Target) Source(pkg string, tables []schema.Table, paths ...Through)
 	}
 	g.associations = associations(tables)
 	extra := map[string]bool{}
+	var citextSchema string
 	overloads := map[string]int{}
 	for _, t := range tables {
 		if err := g.resolveNames(t); err != nil {
@@ -251,6 +252,9 @@ func (target Target) Source(pkg string, tables []schema.Table, paths ...Through)
 				extra[c.DeclaredTypeSchema+"."+c.DeclaredType] = true
 			}
 			if c.EnumValues == nil {
+				if c.Type == "citext" {
+					citextSchema = c.TypeSchema
+				}
 				continue
 			}
 			if err := g.enum(c); err != nil {
@@ -264,25 +268,8 @@ func (target Target) Source(pkg string, tables []schema.Table, paths ...Through)
 	if g.cloneLexemes {
 		g.body.WriteString(lexemeClone)
 	}
-	if len(extra) > 0 {
-		if err := g.declare("RegisterTypes", "pgx type registration"); err != nil {
-			return nil, err
-		}
-		g.imports["context"] = true
-		g.imports["github.com/jackc/pgx/v5"] = true
-		g.body.WriteString(`// RegisterTypes loads database-specific types once per new pgx connection.
-func RegisterTypes(ctx context.Context, conn *pgx.Conn) error {
- types,err:=conn.LoadTypes(ctx,[]string{
-`)
-		for _, name := range slices.Sorted(maps.Keys(extra)) {
-			fmt.Fprintf(&g.body, "%q,\n", name)
-		}
-		g.body.WriteString(`})
- if err!=nil{return err}
- conn.TypeMap().RegisterTypes(types)
- return nil
-}
-`)
+	if err := g.registerTypes(extra, citextSchema); err != nil {
+		return nil, err
 	}
 	var src strings.Builder
 	src.WriteString(Header + "package " + pkg + "\n\n")
@@ -294,4 +281,44 @@ func RegisterTypes(ctx context.Context, conn *pgx.Conn) error {
 		src.WriteString(")\n\n")
 	}
 	return format.Source([]byte(src.String() + g.body.String()))
+}
+
+func (g *generator) registerTypes(extra map[string]bool, citextSchema string) error {
+	if len(extra) == 0 {
+		return nil
+	}
+	if err := g.declare("RegisterTypes", "pgx type registration"); err != nil {
+		return err
+	}
+	g.imports["context"] = true
+	g.imports["github.com/jackc/pgx/v5"] = true
+	g.body.WriteString(`// RegisterTypes loads database-specific types once per new pgx connection.
+func RegisterTypes(ctx context.Context, conn *pgx.Conn) error {
+`)
+	// pgx.LoadTypes resolves derived types but needs the base codec first.
+	// Resolve the OID on the target connection, independent of search_path.
+	if citextSchema != "" {
+		g.imports[importPaths["pgtype"]] = true
+		fmt.Fprintf(&g.body, `
+ var oid uint32
+ const lookup="SELECT t.oid FROM pg_catalog.pg_type t JOIN pg_catalog.pg_namespace n ON n.oid=t.typnamespace "+
+ "WHERE n.nspname=$1 AND t.typname='citext' AND t.typtype='b'"
+ if err:=conn.QueryRow(ctx,lookup,%q).Scan(&oid);err!=nil{return err}
+ if _,ok:=conn.TypeMap().TypeForOID(oid);!ok{
+  conn.TypeMap().RegisterType(&pgtype.Type{Name:%q,OID:oid,Codec:pgtype.TextCodec{}})
+ }
+`, citextSchema, citextSchema+".citext")
+	}
+	g.body.WriteString(` types,err:=conn.LoadTypes(ctx,[]string{
+`)
+	for _, name := range slices.Sorted(maps.Keys(extra)) {
+		fmt.Fprintf(&g.body, "%q,\n", name)
+	}
+	g.body.WriteString(`})
+ if err!=nil{return err}
+ conn.TypeMap().RegisterTypes(types)
+ return nil
+}
+`)
+	return nil
 }
