@@ -147,7 +147,7 @@ func (u User) Post(ctx context.Context, db record.DB, roomID int64, p Post) (Mes
 		if p.ClientID != "" {
 			assignments = append(assignments, Messages.ClientMessageID.Set(p.ClientID))
 		}
-		msg, err := CreateMessage(ctx, tx, assignments...)
+		msg, err := Messages.Create(ctx, tx, assignments...)
 		if err == nil {
 			err = prepared.saveFile(ctx, tx, msg.ID)
 		}
@@ -196,14 +196,14 @@ func (u User) changeMessage(ctx context.Context, db record.DB, roomID, id int64,
 			return ErrForbidden
 		}
 		if edit == nil {
-			_, err = DestroyMessage(ctx, tx, id)
+			_, err = Messages.Destroy(ctx, tx, id)
 			return err
 		}
 		fields, err := edit.fields(msg)
 		if err != nil {
 			return err
 		}
-		if _, err = UpdateMessage(ctx, tx, id, fields...); err != nil {
+		if _, err = Messages.Update(ctx, tx, id, fields...); err != nil {
 			return err
 		}
 		return edit.saveFile(ctx, tx, id)

@@ -193,7 +193,7 @@ func (a *app) authorizeRoomCreate(ctx context.Context, u chat.User, kind string)
 	if kind == "direct" {
 		return nil
 	}
-	account, err := chat.FindAccount(ctx, a.db, 1)
+	account, err := chat.Accounts.Find(ctx, a.db, 1)
 	if err != nil {
 		return err
 	}

@@ -24,7 +24,7 @@ func (in <%.Model%>Input) Save(ctx context.Context,db <%if .SQLite%>*sql.DB<%els
  if err:=in.Validate().Err();err!=nil{
  return <%.Model%>{},err}
  if id==0{
- return Create<%.Model%>(ctx,db,
+ return <%.Relation%>.Create(ctx,db,
  <%range .Fields%><%$.Relation%>.<%.Query%>.Set(in.<%.Name%>),
  <%end%>)
  }
@@ -36,6 +36,6 @@ func (in <%.Model%>Input) Save(ctx context.Context,db <%if .SQLite%>*sql.DB<%els
  fields=append(fields,<%$.Relation%>.<%.Query%>.Set(in.<%.Name%>))
  }
  <%end%> if len(fields)==0{return old,nil}
- return Update<%.Model%>(ctx,tx,id,fields...)
+ return <%.Relation%>.Update(ctx,tx,id,fields...)
  })
 }

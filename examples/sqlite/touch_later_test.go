@@ -15,7 +15,7 @@ func TestDeferredCatalogTouch(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
-	if err := inv.TouchProductLater(ctx, db.DB, 1, 0); !errors.Is(err, record.ErrUnmanagedTransaction) {
+	if err := inv.Products.TouchLater(ctx, db.DB, 1, 0); !errors.Is(err, record.ErrUnmanagedTransaction) {
 		t.Fatal(err)
 	}
 	stamp := time.Unix(5000, 0).UTC()
@@ -26,7 +26,7 @@ func TestDeferredCatalogTouch(t *testing.T) {
 			closed = sp
 			at := stamp
 			cols := record.Timestamps[inv.Product]{p.CreatedAt}
-			err := inv.TouchProductLater(ctx, sp, 1, 0, record.TouchOptions[inv.Product]{Time: &at, Columns: cols, PreserveLockVersion: true})
+			err := inv.Products.TouchLater(ctx, sp, 1, 0, record.TouchOptions[inv.Product]{Time: &at, Columns: cols, PreserveLockVersion: true})
 			at = time.Time{}
 			cols[0] = nil
 			return 0, err
@@ -35,10 +35,10 @@ func TestDeferredCatalogTouch(t *testing.T) {
 			return 0, err
 		}
 		_, err = sqlite.Savepoint(ctx, tx, func(sp *sqlite.Tx) (int, error) {
-			if err := inv.TouchProductLater(ctx, sp, 1, 0); err != nil {
+			if err := inv.Products.TouchLater(ctx, sp, 1, 0); err != nil {
 				return 0, err
 			}
-			if err := inv.TouchProductLater(ctx, sp, 2, 99); err != nil {
+			if err := inv.Products.TouchLater(ctx, sp, 2, 99); err != nil {
 				return 0, err
 			}
 			return 0, rollback
@@ -46,7 +46,7 @@ func TestDeferredCatalogTouch(t *testing.T) {
 		if !errors.Is(err, rollback) {
 			t.Fatal(err)
 		}
-		got, err := inv.FindProduct(ctx, tx, 1)
+		got, err := inv.Products.Find(ctx, tx, 1)
 		if err != nil || got.UpdatedAt.Equal(stamp) {
 			t.Fatal(got, err)
 		}
@@ -55,10 +55,10 @@ func TestDeferredCatalogTouch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := inv.TouchProductLater(ctx, closed, 1, 0); !errors.Is(err, sql.ErrTxDone) {
+	if err := inv.Products.TouchLater(ctx, closed, 1, 0); !errors.Is(err, sql.ErrTxDone) {
 		t.Fatal(err)
 	}
-	got, err := inv.FindProduct(ctx, db, 1)
+	got, err := inv.Products.Find(ctx, db, 1)
 	if err != nil || !got.CreatedAt.Equal(stamp) || !got.UpdatedAt.Equal(stamp) || got.LockVersion != 0 {
 		t.Fatal(got, err)
 	}
@@ -70,15 +70,15 @@ func TestDeferredCatalogTouch(t *testing.T) {
 		if _, err := tx.ExecContext(ctx, "UPDATE placements SET aisle='changed'"); err != nil {
 			return 0, err
 		}
-		if err := inv.TouchProductLater(ctx, tx, 1, 0); err != nil {
+		if err := inv.Products.TouchLater(ctx, tx, 1, 0); err != nil {
 			return 0, err
 		}
-		return 5, inv.TouchProductLater(ctx, tx, 2, 99)
+		return 5, inv.Products.TouchLater(ctx, tx, 2, 99)
 	})
 	if !errors.Is(err, record.ErrStale) || rolled != 1 || n != 0 {
 		t.Fatal(n, err, rolled)
 	}
-	got, err = inv.FindProduct(ctx, db, 1)
+	got, err = inv.Products.Find(ctx, db, 1)
 	if err != nil || !got.UpdatedAt.Equal(stamp) || got.LockVersion != 0 {
 		t.Fatal(got, err)
 	}
@@ -92,7 +92,7 @@ func TestCatalogTimestampBoundary(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
-	product, err := inv.FindProduct(ctx, db, 1)
+	product, err := inv.Products.Find(ctx, db, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ func TestCatalogTimestampBoundary(t *testing.T) {
 	match(product.UpdatedAt)
 	at := product.UpdatedAt.Add(123 * time.Millisecond).In(time.FixedZone("east", 9*3600))
 	_, err = sqlite.Transaction(ctx, db.DB, func(tx *sqlite.Tx) (int, error) {
-		return 0, inv.TouchProductLater(ctx, tx, 1, 0, record.TouchOptions[inv.Product]{Time: &at})
+		return 0, inv.Products.TouchLater(ctx, tx, 1, 0, record.TouchOptions[inv.Product]{Time: &at})
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -133,12 +133,12 @@ func TestScopedDeferredTouches(t *testing.T) {
 				if id == 2 {
 					version = expected
 				}
-				if err := inv.TouchProductLater(ctx, tx, id, version, opts); err != nil {
+				if err := inv.Products.TouchLater(ctx, tx, id, version, opts); err != nil {
 					return 0, err
 				}
 			}
 			_, err := sqlite.Savepoint(ctx, tx, func(sp *sqlite.Tx) (int, error) {
-				rows, err := inv.UpdateProductCountersWhere(ctx, sp, p.Where(p.ID.In(1, 2)), record.Add(p.InventoryCount, 1))
+				rows, err := inv.Products.UpdateCountersWhere(ctx, sp, p.Where(p.ID.In(1, 2)), record.Add(p.InventoryCount, 1))
 				if err != nil || len(rows) != 2 {
 					t.Fatal(rows, err)
 				}
@@ -147,7 +147,7 @@ func TestScopedDeferredTouches(t *testing.T) {
 			if err != nil {
 				return 0, err
 			}
-			rows, err := inv.TouchProductWhere(ctx, tx, p.Where(p.ID.In(2, 3)))
+			rows, err := inv.Products.TouchWhere(ctx, tx, p.Where(p.ID.In(2, 3)))
 			if err != nil || len(rows) != 2 {
 				t.Fatal(rows, err)
 			}
@@ -162,7 +162,7 @@ func TestScopedDeferredTouches(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, n := range []int64{5, 6, 0} {
-		row, err := inv.FindProduct(ctx, db, int64(i+1))
+		row, err := inv.Products.Find(ctx, db, int64(i+1))
 		if err != nil || row.InventoryCount != n || row.LockVersion != 2 || !row.UpdatedAt.Equal(at) {
 			t.Fatalf("product %d: %+v %v", i+1, row, err)
 		}

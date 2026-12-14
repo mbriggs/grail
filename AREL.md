@@ -84,8 +84,8 @@ Use `FindMany` when a missing record should fail the lookup. Regenerate records 
 
 ```go
 rows, err := inventory.Warehouses.Preload(inventory.Warehouses.Placements).FindMany(ctx, db,
-    inventory.WarehouseKey("US", "B"),
-    inventory.WarehouseKey("CA", "A"),
+    inventory.Warehouses.Key("US", "B"),
+    inventory.Warehouses.Key("CA", "A"),
 )
 ```
 
@@ -488,13 +488,13 @@ Regenerate records to use named timestamps and filtered touches. Keyed calls tak
 
 ```go
 p := inventory.Products
-saved, err := inventory.TouchProduct(ctx, tx, product.ID, product.LockVersion)
+saved, err := inventory.Products.Touch(ctx, tx, product.ID, product.LockVersion)
 if err != nil {
     return err
 }
 
 stamp := time.Date(2025, 3, 2, 9, 0, 0, 0, time.UTC)
-rows, err := inventory.TouchProductWhere(ctx, tx, p.Where(p.ID.In(importedIDs...)),
+rows, err := inventory.Products.TouchWhere(ctx, tx, p.Where(p.ID.In(importedIDs...)),
     record.TouchOptions[inventory.Product]{
         Time: &stamp,
         Columns: record.Timestamps[inventory.Product]{p.CreatedAt},
@@ -512,17 +512,17 @@ See [Stockroom subscriber imports](examples/store/bulk_test.go), [SQLite catalog
 
 ## Atomic counters
 
-Regenerate records to get keyed and scoped counter functions for writable numeric fields. Send a signed delta when callers should build on each other’s changes. A replacement from a form still uses the normal version-checked update.
+Regenerate records to get keyed and scoped counter methods for writable numeric fields. Send a signed delta when callers should build on each other’s changes. A replacement from a form still uses the normal version-checked update.
 
 ```go
 p := inventory.Products
-saved, err := inventory.UpdateProductCounters(ctx, db, id,
+saved, err := inventory.Products.UpdateCounters(ctx, db, id,
     record.Add(p.InventoryCount, 5),
     record.Touch(p.UpdatedAt),
 )
 ```
 
-The keyed function accepts the complete primary key in declaration order. PostgreSQL and SQLite execute one UPDATE with RETURNING. A missing row returns the adapter's no-rows error. Each delta uses COALESCE(column, 0) plus the bound amount. Supply a negative amount to decrement. Constraints, arithmetic and overflow follow the database. Provide at least one delta or recount. Duplicate fields, managed lock versions, primary keys, foreign keys and generated columns are excluded from counter adjustments.
+The keyed method accepts the complete primary key in declaration order. PostgreSQL and SQLite execute one UPDATE with RETURNING. A missing row returns the adapter's no-rows error. Each delta uses COALESCE(column, 0) plus the bound amount. Supply a negative amount to decrement. Constraints, arithmetic and overflow follow the database. Provide at least one delta or recount. Duplicate fields, managed lock versions, primary keys, foreign keys and generated columns are excluded from counter adjustments.
 
 Timestamps stay unchanged unless explicitly requested. Use `record.Touch(column)` for the adapter's clock or `record.TouchAt(column, instant)` for a chosen value. A managed lock_version advances once per matching row, including when applying a zero delta. The keyed operation intentionally omits an expected version. Stale replacement edits subsequently fail.
 
@@ -530,13 +530,13 @@ For a conditional change, put the precondition in the same SQL statement. This r
 
 ```go
 available := p.Where(p.ID.Eq(id), p.InventoryCount.Gte(quantity))
-rows, err := inventory.UpdateProductCountersWhere(ctx, db, available,
+rows, err := inventory.Products.UpdateCountersWhere(ctx, db, available,
     record.Add(p.InventoryCount, -quantity),
     record.Touch(p.UpdatedAt),
 )
 ```
 
-The scoped function returns all updated rows in database order. An empty result means nothing matched. Include a lock_version predicate if a previous read matters. The scope must use the destination table and have WHERE filters. Joins, ordering, limits and other unsupported clauses fail before execution. Both functions bypass model validations and callbacks. Put related effects in the caller's transaction. See [PostgreSQL reservations](examples/store/counters_test.go), [SQLite stock notifications](examples/sqlite/counters_test.go) and [shared generated tests](recordgen/testdata/index_test.go).
+The scoped method returns all updated rows in database order. An empty result means nothing matched. Include a lock_version predicate if a previous read matters. The scope must use the destination table and have WHERE filters. Joins, ordering, limits and other unsupported clauses fail before execution. Both functions bypass model validations and callbacks. Put related effects in the caller's transaction. See [PostgreSQL reservations](examples/store/counters_test.go), [SQLite stock notifications](examples/sqlite/counters_test.go) and [shared generated tests](recordgen/testdata/index_test.go).
 
 ### Reconstructing counters
 
@@ -544,20 +544,20 @@ Regenerate your models after upgrading. Pass `record.Recount` a writable numeric
 
 ```go
 rooms := chat.Rooms
-room, err := chat.UpdateRoomCounters(ctx, tx, roomID,
+room, err := chat.Rooms.UpdateCounters(ctx, tx, roomID,
     record.Recount(rooms.MessagesCount, rooms.Messages),
 )
 ```
 
 Use `association.Where(...)` for a filtered count. Through paths also support `WhereThrough` for the middle table and `Distinct` to count each matching target once. Ordering and preloads have no effect on the count. The generated foreign key mapping preserves composite key order and SQLite parent comparison rules. A forward reference has no collection to count and fails during SQL compilation.
 
-For several owners, pass a filtered relation to the generated `Update…CountersWhere` function. Index the related keys and check the query plan before large repairs. SQLite comparisons apply parent affinity and collation, which can limit use of a child index.
+For several owners, pass a filtered relation to the generated `UpdateCountersWhere` method. Index the related keys and check the query plan before large repairs. SQLite comparisons apply parent affinity and collation, which can limit use of a child index.
 
 A recount sees the rows visible to the statement. If PostgreSQL writers also update the parent counter, lock the relevant parent rows first in a READ COMMITTED transaction and recount in a second statement. See [Campfire’s single-room repair](examples/campfire/chat/message_counts.go). When writers bypass the counter entirely, coordinate writes separately. Campfire’s full rebuild locks both tables and uses one grouped count.
 
 ## Find or create
 
-Use the generated FindOrCreate function when you expect an existing record. CreateOrFind starts with the insert, which saves a read for a new record. Both return the record, a boolean reporting whether the insert succeeded, and an error. The boolean describes work in the supplied transaction. A later rollback can still undo it.
+Use the generated FindOrCreate method when you expect an existing record. CreateOrFind starts with the insert, which saves a read for a new record. Both return the record, a boolean reporting whether the insert succeeded, and an error. The boolean describes work in the supplied transaction. A later rollback can still undo it.
 
 ```go
 s := inventory.Subscribers
@@ -565,7 +565,7 @@ lookup := record.Lookup[inventory.Subscriber]{
     Match: inventory.Products.Subscribers.For(product).Where(s.Email.Eq(email)),
     UniqueIndex: "subscribers_product_id_email_key",
 }
-subscriber, created, err := inventory.FindOrCreateSubscriber(ctx, tx, lookup)
+subscriber, created, err := inventory.Subscribers.FindOrCreate(ctx, tx, lookup)
 ```
 
 Use a nonempty set of direct column equalities or IsNull predicates. Combine them with Where or And. A direct association supplies its key. Each match column can appear once. The store rejects ranges, OR, negation, expressions, through associations, grouped queries, pagination and explicit row locks. Use `Match: scope.CreateWith(...)` to supply insert-only defaults. Match values take precedence over defaults for the same field. The store returns its normal record projection without preloading associations. Keep validation in the calling model.
@@ -580,7 +580,7 @@ See [Stockroom subscription races](examples/store/lookup_test.go) and [SQLite ca
 
 ## Generated bulk writes
 
-Insert and Upsert take a slice of typed rows. After applying creation attributes, each row must supply the same columns exactly once. Order can vary. Omitting a column lets the database or generated store supply its default. An empty slice returns immediately. A single row with no fields left after applying the store policy uses DEFAULT VALUES. SQLite requires strict insert in that case because its DEFAULT VALUES syntax cannot take an ON CONFLICT clause.
+InsertAll and UpsertAll take a slice of typed rows. After applying creation attributes, each row must supply the same columns exactly once. Order can vary. Omitting a column lets the database or generated store supply its default. An empty slice returns immediately. A single row with no fields left after applying the store policy uses DEFAULT VALUES. SQLite requires strict insert in that case because its DEFAULT VALUES syntax cannot take an ON CONFLICT clause.
 
 ```go
 p := inventory.Placements
@@ -588,17 +588,17 @@ rows := []record.Row[inventory.Placement]{
     {p.ProductID.Set(1), p.Region.Set("CA"), p.WarehouseCode.Set("A"), p.Aisle.Set("7")},
     {p.ProductID.Set(2), p.Region.Set("CA"), p.WarehouseCode.Set("A"), p.Aisle.Set("9")},
 }
-placed, err := inventory.UpsertPlacements(ctx, tx, rows, record.UpsertOptions[inventory.Placement]{
+placed, err := inventory.Placements.UpsertAll(ctx, tx, rows, record.UpsertOptions[inventory.Placement]{
     UniqueIndex: "product_at_warehouse",
     UpdateOnly: record.Targets[inventory.Placement]{p.Aisle},
 })
 ```
 
-- Use `UniqueIndex` on Insert or Upsert to select an index by its exact catalog name. The generated store looks up that name locally. Unknown, invalid, nonunique and deferrable indexes are rejected before execution. A named index supplies the conflict keys and predicate, so omit `UniqueBy` and `IndexWhere`. Strict inserts reject conflict targets.
-- Upsert defaults to the primary key. Supply UniqueBy for a natural key, especially when the database generates the primary key. The database resolves the unique index. For a partial index, also pass IndexWhere predicates matching its definition. An explicitly empty target list is rejected.
-- By default, Upsert copies supplied writable columns except the primary key, conflict columns and created_at. UpdateOnly narrows this set to a nonempty subset. If no eligible columns exist, the conflicting row is skipped. Insert always skips conflicts unless Strict is set. Restricting Insert with UniqueBy leaves other unique violations visible.
-- Set `SkipTimestamps: true` on Insert or Upsert to suppress automatic created_at, created_on, updated_at and updated_on for one call. Database defaults and explicit assignments still apply. Supply values for required columns without defaults.
-- Automatic updated_at and updated_on advance only when the copied values differ under the database's null-safe equality rules. Regenerate PostgreSQL models for columns of type `json`, `xml`, `point`, `polygon` and their arrays. These types lack scalar equality, so the generated store compares PostgreSQL's binary representations with a null-safe comparison. Whitespace changes count for `json`. Native `jsonb` equality ignores them. For other types without equality, use UpdateSet with an explicit timestamp. Each executed conflict update increments a managed lock_version even if the values compare equal. Upsert has no implicit expected-version check. A generated single-row update returns ErrStale on a version mismatch.
+- Use `UniqueIndex` on InsertAll or UpsertAll to select an index by its exact catalog name. The generated store looks up that name locally. Unknown, invalid, nonunique and deferrable indexes are rejected before execution. A named index supplies the conflict keys and predicate, so omit `UniqueBy` and `IndexWhere`. Strict inserts reject conflict targets.
+- UpsertAll defaults to the primary key. Supply UniqueBy for a natural key, especially when the database generates the primary key. The database resolves the unique index. For a partial index, also pass IndexWhere predicates matching its definition. An explicitly empty target list is rejected.
+- By default, UpsertAll copies supplied writable columns except the primary key, conflict columns and created_at. UpdateOnly narrows this set to a nonempty subset. If no eligible columns exist, the conflicting row is skipped. InsertAll always skips conflicts unless Strict is set. Restricting InsertAll with UniqueBy leaves other unique violations visible.
+- Set `SkipTimestamps: true` on InsertAll or UpsertAll to suppress automatic created_at, created_on, updated_at and updated_on for one call. Database defaults and explicit assignments still apply. Supply values for required columns without defaults.
+- Automatic updated_at and updated_on advance only when the copied values differ under the database's null-safe equality rules. Regenerate PostgreSQL models for columns of type `json`, `xml`, `point`, `polygon` and their arrays. These types lack scalar equality, so the generated store compares PostgreSQL's binary representations with a null-safe comparison. Whitespace changes count for `json`. Native `jsonb` equality ignores them. For other types without equality, use UpdateSet with an explicit timestamp. Each executed conflict update increments a managed lock_version even if the values compare equal. UpsertAll has no implicit expected-version check. A generated single-row update returns ErrStale on a version mismatch.
 - RETURNING uses the generated projection. Skipped rows are absent and result order is database-dependent. Correlate by key. PostgreSQL rejects a statement that updates the same target row twice. SQLite can apply successive updates to it. Deduplicate input if this distinction matters.
 - Choose batch sizes within your engine's parameter limits and wrap multiple calls in a transaction for atomicity. Use Arel directly for a constraint outside the generated catalog or a write outside the generated column policy.
 
@@ -614,19 +614,19 @@ opts := record.UpsertOptions[inventory.Product]{
     },
     UpdateWhere: []record.Predicate[inventory.Product]{p.LockVersion.Eq(expected)},
 }
-changed, err := inventory.UpsertProducts(ctx, tx, rows, opts)
+changed, err := inventory.Products.UpsertAll(ctx, tx, rows, opts)
 ```
 
 - The column refers to the stored row. `Excluded()` refers to the proposed insert. An assignment can target a writable field absent from the input. Primary keys, direct conflict keys, created_at, generated fields and managed lock_version are protected.
 - Use either UpdateSet or UpdateOnly. UpdateSet replaces automatic copies and automatic update timestamps. Include an explicit updated_at assignment if required. An executed update still increments a managed lock_version once. The insert side keeps its normal timestamp and version rules.
 - UpdateWhere works with either option and with default copying. Its predicates are combined with AND. They apply to conflicting rows only. A false or NULL result skips the update entirely, with no version increment, returned row or stale error. IndexWhere separately identifies a partial index.
-- Omit unused options. Explicitly empty UpdateSet and UpdateWhere slices are errors. To skip all conflicting rows, use Insert with the same unique target.
+- Omit unused options. Explicitly empty UpdateSet and UpdateWhere slices are errors. To skip all conflicting rows, use InsertAll with the same unique target.
 
 See the [PostgreSQL partial index and key-only inputs](examples/store/bulk_test.go), [SQLite stock adjustments](examples/sqlite/bulk_test.go) and [Campfire attachment writes](examples/campfire/chat/attachment.go). Campfire compares the original and nullable preview using IS DISTINCT FROM so a rename can reuse the existing file bytes.
 
 ### Creation attributes from a scope
 
-Pass a relation in `CreateFrom` to supply shared values to Insert or Upsert. The same option works with the statement builders. For example, a Stockroom product can supply the foreign key for all its subscribers.
+Pass a relation in `CreateFrom` to supply shared values to InsertAll or UpsertAll. The same option works with the statement builders. For example, a Stockroom product can supply the foreign key for all its subscribers.
 
 ```go
 s := inventory.Subscribers
@@ -634,7 +634,7 @@ rows := []record.Row[inventory.Subscriber]{
     {s.Email.Set("a@example.org")},
     {s.Email.Set("b@example.org")},
 }
-added, err := inventory.InsertSubscribers(ctx, tx, rows, record.InsertOptions[inventory.Subscriber]{
+added, err := inventory.Subscribers.InsertAll(ctx, tx, rows, record.InsertOptions[inventory.Subscriber]{
     CreateFrom: inventory.Products.Subscribers.For(product),
     Strict: true,
 })
@@ -652,13 +652,13 @@ See [Stockroom subscriber tests](examples/store/bulk_test.go) and the [SQLite wa
 
 ### Choosing bulk results
 
-Use the generated BuildInsert or BuildUpsert function for a custom result. It applies the same input, conflict, timestamp and version rules as the convenience call and returns an Arel mutation. Building issues no SQL. Builders require a nonempty batch because an empty input has no statement. Insert and Upsert still accept empty slices as a no-op.
+Use the generated BuildInsert or BuildUpsert method for a custom result. It applies the same input, conflict, timestamp and version rules as the convenience call and returns an Arel mutation. Building issues no SQL. Builders require a nonempty batch because an empty input has no statement. InsertAll and UpsertAll still accept empty slices as a no-op.
 
 For example, Stockroom can request just the subscriber ID and a computed address from PostgreSQL.
 
 ```go
 s := inventory.Subscribers
-stmt, err := inventory.BuildInsertSubscribers(rows, record.InsertOptions[inventory.Subscriber]{})
+stmt, err := inventory.Subscribers.BuildInsert(rows, record.InsertOptions[inventory.Subscriber]{})
 if err != nil {
     return err
 }
@@ -672,7 +672,7 @@ added, err := record.Scan[recipient](ctx, tx, stmt.Returning(s.ID, s.Email.Lower
 PostgreSQL matches fields by name or db tag. SQLite scans destinations in projection order. For example, the SQLite inventory app can request a single product ID per inserted row.
 
 ```go
-stmt, err := inventory.BuildInsertProducts(rows, record.InsertOptions[inventory.Product]{})
+stmt, err := inventory.Products.BuildInsert(rows, record.InsertOptions[inventory.Product]{})
 if err != nil {
     return err
 }

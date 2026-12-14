@@ -19,6 +19,8 @@ type Product struct {
 	Subscribers    []Subscriber `db:"-" json:"-"`
 }
 
+type opsProduct struct{}
+
 var batchesProduct = record.BatchSchema[Product]{Keys: []record.BatchKey{
 	{Columns: []string{"id"}, Primary: true},
 }, Columns: map[string]func(*Product) any{
@@ -33,6 +35,7 @@ var columnsProduct = record.Columns[Product]("id", "name", "inventory_count", "c
 
 type tableProduct struct {
 	record.Relation[Product]
+	opsProduct
 	ID             arel.Number[Product, int64, pgtype.Numeric, pgtype.Numeric]
 	Name           arel.Text[Product]
 	InventoryCount arel.Number[Product, int32, int64, pgtype.Numeric]
@@ -60,7 +63,7 @@ var Products = tableProduct{
 	}).WithParentKeys([]string{"id"}).WithInverse("Subscriber.Product", func(child *Subscriber, owner *Product) { child.Product = owner }),
 }
 
-func DiffProduct(before, after *Product) record.Diff[Product] {
+func (opsProduct) Diff(before, after *Product) record.Diff[Product] {
 	var d record.Diff[Product]
 	record.Compare(&d, &Products.ID, before.ID, after.ID)
 	record.Compare(&d, &Products.Name, before.Name, after.Name)
@@ -77,67 +80,67 @@ var storeProduct = record.NewStore[Product]("public", "products", []string{"id"}
 	return []any{row.ID}
 }).WithTouchColumns([]string{"created_at", "updated_at"}...)
 
-func BuildInsertProducts(rows []record.Row[Product], opts record.InsertOptions[Product]) (arel.Mutation[Product], error) {
+func (opsProduct) BuildInsert(rows []record.Row[Product], opts record.InsertOptions[Product]) (arel.Mutation[Product], error) {
 	return storeProduct.BuildInsert(rows, opts)
 }
 
-func InsertProducts(ctx context.Context, db record.DB, rows []record.Row[Product], opts record.InsertOptions[Product]) ([]Product, error) {
+func (opsProduct) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Product], opts record.InsertOptions[Product]) ([]Product, error) {
 	return storeProduct.InsertAll(ctx, db, rows, opts)
 }
 
-func BuildUpsertProducts(rows []record.Row[Product], opts record.UpsertOptions[Product]) (arel.Mutation[Product], error) {
+func (opsProduct) BuildUpsert(rows []record.Row[Product], opts record.UpsertOptions[Product]) (arel.Mutation[Product], error) {
 	return storeProduct.BuildUpsert(rows, opts)
 }
 
-func UpsertProducts(ctx context.Context, db record.DB, rows []record.Row[Product], opts record.UpsertOptions[Product]) ([]Product, error) {
+func (opsProduct) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Product], opts record.UpsertOptions[Product]) ([]Product, error) {
 	return storeProduct.UpsertAll(ctx, db, rows, opts)
 }
 
-func FindOrCreateProduct(ctx context.Context, db record.DB, lookup record.Lookup[Product]) (Product, bool, error) {
+func (opsProduct) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Product]) (Product, bool, error) {
 	return storeProduct.FindOrCreate(ctx, db, lookup)
 }
 
-func CreateOrFindProduct(ctx context.Context, db record.DB, lookup record.Lookup[Product]) (Product, bool, error) {
+func (opsProduct) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Product]) (Product, bool, error) {
 	return storeProduct.CreateOrFind(ctx, db, lookup)
 }
 
-func ProductKey(keyID int64) record.Key[Product] {
+func (opsProduct) Key(keyID int64) record.Key[Product] {
 	return record.NewKey[Product](arel.Arg("pg_catalog", "int8", keyID))
 }
 
-func UpdateProductCounters(ctx context.Context, db record.DB, keyID int64, updates ...record.CounterUpdate[Product]) (Product, error) {
+func (opsProduct) UpdateCounters(ctx context.Context, db record.DB, keyID int64, updates ...record.CounterUpdate[Product]) (Product, error) {
 	return storeProduct.UpdateCounters(ctx, db, []any{keyID}, updates...)
 }
 
-func UpdateProductCountersWhere(ctx context.Context, db record.DB, scope arel.Source[Product], updates ...record.CounterUpdate[Product]) ([]Product, error) {
+func (opsProduct) UpdateCountersWhere(ctx context.Context, db record.DB, scope arel.Source[Product], updates ...record.CounterUpdate[Product]) ([]Product, error) {
 	return storeProduct.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
-func TouchProductWhere(ctx context.Context, db record.DB, scope arel.Source[Product], opts ...record.TouchOptions[Product]) ([]Product, error) {
+func (opsProduct) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[Product], opts ...record.TouchOptions[Product]) ([]Product, error) {
 	return storeProduct.TouchWhere(ctx, db, scope, opts...)
 }
 
-func CreateProduct(ctx context.Context, db record.DB, fields ...record.Assignment[Product]) (Product, error) {
+func (opsProduct) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Product]) (Product, error) {
 	return storeProduct.Create(ctx, db, fields...)
 }
 
-func FindProduct(ctx context.Context, db record.DB, keyID int64) (Product, error) {
+func (opsProduct) Find(ctx context.Context, db record.DB, keyID int64) (Product, error) {
 	return storeProduct.Find(ctx, db, keyID)
 }
 
-func UpdateProduct(ctx context.Context, db record.DB, keyID int64, expectedVersion int64, fields ...record.Assignment[Product]) (Product, error) {
+func (opsProduct) Update(ctx context.Context, db record.DB, keyID int64, expectedVersion int64, fields ...record.Assignment[Product]) (Product, error) {
 	return storeProduct.Update(ctx, db, []any{keyID, expectedVersion}, fields...)
 }
 
-func DestroyProduct(ctx context.Context, db record.DB, keyID int64, expectedVersion int64) (Product, error) {
+func (opsProduct) Destroy(ctx context.Context, db record.DB, keyID int64, expectedVersion int64) (Product, error) {
 	return storeProduct.Destroy(ctx, db, keyID, expectedVersion)
 }
 
-func TouchProductLater(ctx context.Context, db record.DB, keyID int64, expectedVersion int64, opts ...record.TouchOptions[Product]) error {
+func (opsProduct) TouchLater(ctx context.Context, db record.DB, keyID int64, expectedVersion int64, opts ...record.TouchOptions[Product]) error {
 	return storeProduct.TouchLater(ctx, db, []any{keyID, expectedVersion}, opts...)
 }
 
-func TouchProduct(ctx context.Context, db record.DB, keyID int64, expectedVersion int64, opts ...record.TouchOptions[Product]) (Product, error) {
+func (opsProduct) Touch(ctx context.Context, db record.DB, keyID int64, expectedVersion int64, opts ...record.TouchOptions[Product]) (Product, error) {
 	return storeProduct.TouchFields(ctx, db, []any{keyID, expectedVersion}, opts...)
 }
 
@@ -149,6 +152,8 @@ type Subscriber struct {
 	CreatedAt time.Time `db:"created_at"`
 	Product   *Product  `db:"-" json:"-"`
 }
+
+type opsSubscriber struct{}
 
 var batchesSubscriber = record.BatchSchema[Subscriber]{Keys: []record.BatchKey{
 	{Columns: []string{"id"}, Primary: true},
@@ -165,6 +170,7 @@ var columnsSubscriber = record.Columns[Subscriber]("id", "product_id", "email", 
 
 type tableSubscriber struct {
 	record.Relation[Subscriber]
+	opsSubscriber
 	ID        arel.Number[Subscriber, int64, pgtype.Numeric, pgtype.Numeric]
 	ProductID arel.Number[Subscriber, int64, pgtype.Numeric, pgtype.Numeric]
 	Email     arel.Text[Subscriber]
@@ -190,7 +196,7 @@ var Subscribers = tableSubscriber{
 	}),
 }
 
-func DiffSubscriber(before, after *Subscriber) record.Diff[Subscriber] {
+func (opsSubscriber) Diff(before, after *Subscriber) record.Diff[Subscriber] {
 	var d record.Diff[Subscriber]
 	record.Compare(&d, &Subscribers.ID, before.ID, after.ID)
 	record.Compare(&d, &Subscribers.ProductID, before.ProductID, after.ProductID)
@@ -206,58 +212,58 @@ var storeSubscriber = record.NewStore[Subscriber]("public", "subscribers", []str
 	record.UniqueIndex{Name: "subscribers_token_key", Columns: []string{"token"}, Constraint: "subscribers_token_key"},
 ).WithTouchColumns([]string{"created_at"}...)
 
-func BuildInsertSubscribers(rows []record.Row[Subscriber], opts record.InsertOptions[Subscriber]) (arel.Mutation[Subscriber], error) {
+func (opsSubscriber) BuildInsert(rows []record.Row[Subscriber], opts record.InsertOptions[Subscriber]) (arel.Mutation[Subscriber], error) {
 	return storeSubscriber.BuildInsert(rows, opts)
 }
 
-func InsertSubscribers(ctx context.Context, db record.DB, rows []record.Row[Subscriber], opts record.InsertOptions[Subscriber]) ([]Subscriber, error) {
+func (opsSubscriber) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Subscriber], opts record.InsertOptions[Subscriber]) ([]Subscriber, error) {
 	return storeSubscriber.InsertAll(ctx, db, rows, opts)
 }
 
-func BuildUpsertSubscribers(rows []record.Row[Subscriber], opts record.UpsertOptions[Subscriber]) (arel.Mutation[Subscriber], error) {
+func (opsSubscriber) BuildUpsert(rows []record.Row[Subscriber], opts record.UpsertOptions[Subscriber]) (arel.Mutation[Subscriber], error) {
 	return storeSubscriber.BuildUpsert(rows, opts)
 }
 
-func UpsertSubscribers(ctx context.Context, db record.DB, rows []record.Row[Subscriber], opts record.UpsertOptions[Subscriber]) ([]Subscriber, error) {
+func (opsSubscriber) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Subscriber], opts record.UpsertOptions[Subscriber]) ([]Subscriber, error) {
 	return storeSubscriber.UpsertAll(ctx, db, rows, opts)
 }
 
-func FindOrCreateSubscriber(ctx context.Context, db record.DB, lookup record.Lookup[Subscriber]) (Subscriber, bool, error) {
+func (opsSubscriber) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Subscriber]) (Subscriber, bool, error) {
 	return storeSubscriber.FindOrCreate(ctx, db, lookup)
 }
 
-func CreateOrFindSubscriber(ctx context.Context, db record.DB, lookup record.Lookup[Subscriber]) (Subscriber, bool, error) {
+func (opsSubscriber) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Subscriber]) (Subscriber, bool, error) {
 	return storeSubscriber.CreateOrFind(ctx, db, lookup)
 }
 
-func SubscriberKey(keyID int64) record.Key[Subscriber] {
+func (opsSubscriber) Key(keyID int64) record.Key[Subscriber] {
 	return record.NewKey[Subscriber](arel.Arg("pg_catalog", "int8", keyID))
 }
 
-func TouchSubscriberWhere(ctx context.Context, db record.DB, scope arel.Source[Subscriber], opts ...record.TouchOptions[Subscriber]) ([]Subscriber, error) {
+func (opsSubscriber) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[Subscriber], opts ...record.TouchOptions[Subscriber]) ([]Subscriber, error) {
 	return storeSubscriber.TouchWhere(ctx, db, scope, opts...)
 }
 
-func CreateSubscriber(ctx context.Context, db record.DB, fields ...record.Assignment[Subscriber]) (Subscriber, error) {
+func (opsSubscriber) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Subscriber]) (Subscriber, error) {
 	return storeSubscriber.Create(ctx, db, fields...)
 }
 
-func FindSubscriber(ctx context.Context, db record.DB, keyID int64) (Subscriber, error) {
+func (opsSubscriber) Find(ctx context.Context, db record.DB, keyID int64) (Subscriber, error) {
 	return storeSubscriber.Find(ctx, db, keyID)
 }
 
-func UpdateSubscriber(ctx context.Context, db record.DB, keyID int64, fields ...record.Assignment[Subscriber]) (Subscriber, error) {
+func (opsSubscriber) Update(ctx context.Context, db record.DB, keyID int64, fields ...record.Assignment[Subscriber]) (Subscriber, error) {
 	return storeSubscriber.Update(ctx, db, []any{keyID}, fields...)
 }
 
-func DestroySubscriber(ctx context.Context, db record.DB, keyID int64) (Subscriber, error) {
+func (opsSubscriber) Destroy(ctx context.Context, db record.DB, keyID int64) (Subscriber, error) {
 	return storeSubscriber.Destroy(ctx, db, keyID)
 }
 
-func TouchSubscriberLater(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Subscriber]) error {
+func (opsSubscriber) TouchLater(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Subscriber]) error {
 	return storeSubscriber.TouchLater(ctx, db, []any{keyID}, opts...)
 }
 
-func TouchSubscriber(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Subscriber]) (Subscriber, error) {
+func (opsSubscriber) Touch(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Subscriber]) (Subscriber, error) {
 	return storeSubscriber.TouchFields(ctx, db, []any{keyID}, opts...)
 }

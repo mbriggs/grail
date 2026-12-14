@@ -12,13 +12,31 @@ does not give Grail ownership of its transaction callbacks. Use the handle
 passed to `record.Transaction` for managed callbacks. SQLite keeps its own
 `sqlite.DB` interface.
 
-Regenerate with `grail db:generate` or `grail db:generate --sqlite FILE` for cursor batching and row comparisons. Each table and view now gets a function named `Diff` followed by the singular model name. Columns named create_with, find_each, find_in_batches, in_batches and with_batch_schema now use the Column suffix on generated query objects.
+Regenerate with `grail db:generate` or `grail db:generate --sqlite FILE`.
+Move generated function calls to the table handle. The arguments and return
+values stay the same. These methods replace the package functions.
+
+| Previous | Current |
+|---|---|
+| `FindProduct`, `CreateProduct`, `UpdateProduct`, `DestroyProduct` | `Products.Find`, `Products.Create`, `Products.Update`, `Products.Destroy` |
+| `ProductKey`, `DiffProduct` | `Products.Key`, `Products.Diff` |
+| `InsertProducts`, `UpsertProducts` | `Products.InsertAll`, `Products.UpsertAll` |
+| `BuildInsertProducts`, `BuildUpsertProducts` | `Products.BuildInsert`, `Products.BuildUpsert` |
+| `FindOrCreateProduct`, `CreateOrFindProduct` | `Products.FindOrCreate`, `Products.CreateOrFind` |
+| `UpdateProductCounters`, `UpdateProductCountersWhere` | `Products.UpdateCounters`, `Products.UpdateCountersWhere` |
+| `TouchProduct`, `TouchProductLater`, `TouchProductWhere` | `Products.Touch`, `Products.TouchLater`, `Products.TouchWhere` |
+
+A column named find becomes `Products.FindColumn`. A find_id association
+becomes `Products.FindAssociation`. New and Save are reserved for the
+record lifecycle. A filtered relation exposes scoped operations only.
+For example, use `Products.Where(...).DeleteAll` for a filtered delete.
+A keyed `Products.Destroy` takes no scope.
 
 1. Review each two-hop association before regenerating. Declare the paths in [grail.json](examples/campfire/grail.json). Each direction defaults to read-only. [Link writes](AREL.md#through-associations) require a separate opt-in and a database key. Campfire keeps just two membership paths. Deleting a user’s messages as a side effect of unlinking a room is no longer an inferred operation.
 2. Migrate Stockroom before regenerating. For a regular non-null integer or bigint lock_version outside the primary key on a keyed table, generated writes own the column. Create starts at zero. Pass the loaded version after the complete key to Update, Touch and Destroy. A zero-row result means the version changed or the row disappeared. Handle record.ErrStale. An empty update checks the version and returns the current row without writing.
 3. Review any bulk operations on versioned tables. Raw SQL, Arel mutations and relation bulk writes bypass the generated store. Include version predicates and increments when appropriate. No automatic callback runs.
 
-Regenerate keyed tables for typed constructors such as `ProductKey` and `WarehouseKey`. Regenerate PostgreSQL function scopes and tables whose primary keys fall outside the cursor types to add their membership readers. Function scopes now use the result model’s primary key order for `First`. Supply an explicit order or use `Take` to leave the query order untouched.
+Regenerate keyed tables for typed constructors such as `Products.Key` and `Warehouses.Key`. Regenerate PostgreSQL function scopes and tables whose primary keys fall outside the cursor types to add their membership readers. Function scopes now use the result model’s primary key order for `First`. Supply an explicit order or use `Take` to leave the query order untouched.
 
 Regenerate tables with fields that collide with [relation methods](AREL.md#finding-records). The generator adds a `Column` suffix to column accessors such as `NoneColumn`, `ExcludingColumn`, `ExcludingQueryColumn`, `FindManyColumn` and `InOrderOfColumn`. Record fields keep their original names.
 
@@ -65,18 +83,18 @@ var fields record.Row[Product]
 if count != old.InventoryCount {
     fields = append(fields, Products.InventoryCount.Set(count))
 }
-saved, err := UpdateProduct(ctx, tx, old.ID, old.LockVersion, fields...)
+saved, err := Products.Update(ctx, tx, old.ID, old.LockVersion, fields...)
 if err != nil {
     return err
 }
-actual := DiffProduct(&old, &saved)
+actual := Products.Diff(&old, &saved)
 stock := record.ChangeFor(actual, Products.InventoryCount)
 if stock.Changed() && stock.Before == 0 && stock.After > 0 {
     return saved.enqueueRestocks(ctx, tx)
 }
 ```
 
-Inspect `actual.Names()` for the changed columns in schema order. The generated function compares the two supplied non-nil rows in memory, including generated columns, timestamps and lock versions. It skips associations. The caller supplies the same record at two points in time. Use loaded rows with all columns present. The result reflects exactly what the database returned. Reload if a later statement or trigger can change it again. The outer transaction can still roll back.
+Inspect `actual.Names()` for the changed columns in schema order. The generated method compares the two supplied non-nil rows in memory, including generated columns, timestamps and lock versions. It skips associations. The caller supplies the same record at two points in time. Use loaded rows with all columns present. The result reflects exactly what the database returned. Reload if a later statement or trigger can change it again. The outer transaction can still roll back.
 
 Use `record.ChangeFor` for value fields and `record.NullableChangeFor` for pointer fields. Check `Changed()` before reading Before and After. An absent change or a mismatched accessor returns the zero Change. Nullable changes retain nil for SQL NULL. `diff.Changed(column)` checks either shape.
 
@@ -94,7 +112,7 @@ data before editing in place. Grail stores no hidden history on generated rows.
 
 ## Deferred touches
 
-Regenerate models and use the handle from a Grail transaction. Call the generated `TouchProductLater` to refresh a parent after editing related rows. The call registers work without a database query and returns an error for an unmanaged handle. An explicit call keeps the parent choice in the application.
+Regenerate models and use the handle from a Grail transaction. Call the generated `Products.TouchLater` to refresh a parent after editing related rows. The call registers work without a database query and returns an error for an unmanaged handle. An explicit call keeps the parent choice in the application.
 
 ```go
 err := record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
@@ -106,7 +124,7 @@ err := record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
     if err := inventory.Subscribe(ctx, tx, product.ID, email); err != nil {
         return err
     }
-    return inventory.TouchProductLater(ctx, tx, product.ID, product.LockVersion)
+    return inventory.Products.TouchLater(ctx, tx, product.ID, product.LockVersion)
 })
 ```
 

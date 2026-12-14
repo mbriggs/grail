@@ -24,7 +24,7 @@ func UnreadHandler() job.Handler {
 		Queue:  unreadJobs,
 		Resume: &job.ResumePolicy[unreadPage]{Wait: job.Fixed(0, 0)},
 		Resolve: func(ctx context.Context, tx pgx.Tx, page *unreadPage) error {
-			return page.Message.Load(ctx, tx, FindMessage)
+			return page.Message.Load(ctx, tx, Messages.Find)
 		},
 		Rules: []job.Rule[unreadPage]{{Discard: true, Match: func(err error) bool { return errors.Is(err, job.ErrRecordNotFound) }}},
 	}.HandleTx(broadcastUnread)

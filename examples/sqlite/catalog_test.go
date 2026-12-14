@@ -68,7 +68,7 @@ func TestNativeCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bytes.Contains(src, []byte("CreateOverview")) || !bytes.Contains(src, []byte("keyB int64, keyA string")) {
+	if bytes.Contains(src, []byte("func (opsOverview) Create(")) || !bytes.Contains(src, []byte("keyB int64, keyA string")) {
 		t.Fatal(string(src))
 	}
 }
@@ -89,7 +89,7 @@ func TestGeneratedProduct(t *testing.T) {
 	}
 	p := inventory.Products
 	for _, name := range []string{"Tea", "Mug", "Beans"} {
-		if _, err := inventory.CreateProduct(ctx, db, p.Name.Set(name), p.InventoryCount.Set(3)); err != nil {
+		if _, err := inventory.Products.Create(ctx, db, p.Name.Set(name), p.InventoryCount.Set(3)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -112,7 +112,7 @@ func TestGeneratedProduct(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "ALTER TABLE products ADD COLUMN details TEXT"); err != nil {
 		t.Fatal(err)
 	}
-	updated, err := inventory.TouchProduct(ctx, db, rows[0].ID, 0)
+	updated, err := inventory.Products.Touch(ctx, db, rows[0].ID, 0)
 	if err != nil || updated.LockVersion != 1 {
 		t.Fatal(updated, err)
 	}

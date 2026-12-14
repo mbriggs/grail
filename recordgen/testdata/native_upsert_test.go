@@ -23,23 +23,23 @@ func testProductDiff(t *testing.T, conn *pgx.Conn) {
 	at := time.Date(2025, 11, 2, 1, 30, 0, 0, time.FixedZone("EST", -5*3600))
 	// Use an explicit key so this transaction cannot advance the sequence
 	// used by the other generated product tests.
-	a, err := CreateProduct(ctx, tx, p.ID.Set(8000), p.Quality.Set(float32(math.NaN())),
+	a, err := Products.Create(ctx, tx, p.ID.Set(8000), p.Quality.Set(float32(math.NaN())),
 		p.Measurements.Set([]float64{1, math.NaN()}), p.ObservedAt.Set([]time.Time{at}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := FindProduct(ctx, tx, a.ID)
+	b, err := Products.Find(ctx, tx, a.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	(*b.ObservedAt)[0] = at
-	if d := DiffProduct(&a, &b); d.Any() {
+	if d := Products.Diff(&a, &b); d.Any() {
 		t.Fatal("false changes", d.Names())
 	}
 	(*b.Measurements)[0]++
 	b.Quality = nil
 	(*b.ObservedAt)[0] = at.Add(time.Hour)
-	d := DiffProduct(&a, &b)
+	d := Products.Diff(&a, &b)
 	if !slices.Equal(d.Names(), []string{"quality", "measurements", "observed_at"}) {
 		t.Fatal(d.Names())
 	}
@@ -76,7 +76,7 @@ func testNativeUpserts(t *testing.T, conn *pgx.Conn) {
 			}
 			defer tx.Rollback(ctx)
 			for i, field := range []record.Assignment[Product]{tc.initial, tc.same, tc.changed} {
-				rows, err := UpsertProducts(ctx, tx, []record.Row[Product]{{p.ID.Set(5000), field}}, record.UpsertOptions[Product]{})
+				rows, err := Products.UpsertAll(ctx, tx, []record.Row[Product]{{p.ID.Set(5000), field}}, record.UpsertOptions[Product]{})
 				if err != nil {
 					t.Fatal(i, err)
 				}

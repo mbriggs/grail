@@ -55,7 +55,7 @@ func (c Products) Unsubscribe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodPost {
-		if _, err := inventory.DestroySubscriber(r.Context(), c.DB, s.ID); err != nil {
+		if _, err := inventory.Subscribers.Destroy(r.Context(), c.DB, s.ID); err != nil {
 			web.Failure(w, r, err)
 			return
 		}

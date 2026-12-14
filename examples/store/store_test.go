@@ -145,7 +145,7 @@ func TestProductRequests(t *testing.T) {
 	if path != "/products/1" {
 		t.Fatal(path)
 	}
-	row, err := inventory.FindProduct(ctx, db, 1)
+	row, err := inventory.Products.Find(ctx, db, 1)
 	check(t, err)
 	if row.Name != "<b>Black tea</b>" || row.InventoryCount != 5 {
 		t.Fatal(row)
@@ -189,14 +189,14 @@ func TestProductRequests(t *testing.T) {
 	if !strings.Contains(w.Body.String(), `value="3x"`) {
 		t.Fatal("lost input")
 	}
-	row, err = inventory.FindProduct(ctx, db, 1)
+	row, err = inventory.Products.Find(ctx, db, 1)
 	check(t, err)
 	if row.InventoryCount != 5 {
 		t.Fatal("invalid save changed stock")
 	}
 	data.Set("product[inventory_count]", "0")
 	b.request(t, "POST", path, data, 303)
-	row, err = inventory.FindProduct(ctx, db, 1)
+	row, err = inventory.Products.Find(ctx, db, 1)
 	check(t, err)
 	if row.InventoryCount != 0 {
 		t.Fatal(row)
@@ -209,7 +209,7 @@ func TestProductRequests(t *testing.T) {
 	if !strings.Contains(w.Body.String(), "Reload latest version") {
 		t.Fatal("stale form has no recovery link")
 	}
-	row, err = inventory.FindProduct(ctx, db, 1)
+	row, err = inventory.Products.Find(ctx, db, 1)
 	check(t, err)
 	if row.InventoryCount != 0 {
 		t.Fatal("stale update overwrote stock")
@@ -359,7 +359,7 @@ func TestRestock(t *testing.T) {
 	p, err = input.Save(ctx, db, p.ID)
 	check(t, err)
 	pending(1)
-	_, err = inventory.DestroyProduct(ctx, db, p.ID, p.LockVersion)
+	_, err = inventory.Products.Destroy(ctx, db, p.ID, p.LockVersion)
 	check(t, err)
 	t.Setenv("DATABASE_URL", db.Config().ConnString())
 	check(t, run([]string{"work"}))
@@ -507,32 +507,32 @@ func TestVersionedWrites(t *testing.T) {
 	t.Parallel()
 	db := storeDB(t)
 	ctx := t.Context()
-	p, err := inventory.CreateProduct(ctx, db, inventory.Products.Name.Set("Tea"))
+	p, err := inventory.Products.Create(ctx, db, inventory.Products.Name.Set("Tea"))
 	check(t, err)
-	same, err := inventory.UpdateProduct(ctx, db, p.ID, 0)
+	same, err := inventory.Products.Update(ctx, db, p.ID, 0)
 	check(t, err)
 	if same.LockVersion != 0 || !same.UpdatedAt.Equal(p.UpdatedAt) {
 		t.Fatal(same)
 	}
-	if _, err = inventory.UpdateProduct(ctx, db, p.ID, 0, inventory.Products.LockVersion.Set(7)); err == nil {
+	if _, err = inventory.Products.Update(ctx, db, p.ID, 0, inventory.Products.LockVersion.Set(7)); err == nil {
 		t.Fatal("accepted explicit version")
 	}
-	touched, err := inventory.TouchProduct(ctx, db, p.ID, 0)
+	touched, err := inventory.Products.Touch(ctx, db, p.ID, 0)
 	check(t, err)
 	if touched.LockVersion != 1 || touched.Name != p.Name || touched.UpdatedAt.Before(p.UpdatedAt) {
 		t.Fatal(touched)
 	}
-	_, err = inventory.UpdateProduct(ctx, db, p.ID, 0, inventory.Products.Name.Set("Coffee"))
+	_, err = inventory.Products.Update(ctx, db, p.ID, 0, inventory.Products.Name.Set("Coffee"))
 	if !errors.Is(err, inventory.ErrStale) {
 		t.Fatal(err)
 	}
-	_, err = inventory.UpdateProduct(ctx, db, p.ID, 0)
+	_, err = inventory.Products.Update(ctx, db, p.ID, 0)
 	if !errors.Is(err, inventory.ErrStale) {
 		t.Fatal(err)
 	}
-	_, err = inventory.DestroyProduct(ctx, db, p.ID, 1)
+	_, err = inventory.Products.Destroy(ctx, db, p.ID, 1)
 	check(t, err)
-	_, err = inventory.TouchProduct(ctx, db, p.ID, 1)
+	_, err = inventory.Products.Touch(ctx, db, p.ID, 1)
 	if !errors.Is(err, inventory.ErrStale) {
 		t.Fatal(err)
 	}
@@ -738,7 +738,7 @@ func TestRestockUsesReturnedCount(t *testing.T) {
 	check(t, err)
 	var jobs int
 	check(t, db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.pending").Scan(&jobs))
-	if jobs != 0 || held.InventoryCount != 0 || inventory.DiffProduct(&p, &held).Changed(inventory.Products.InventoryCount) {
+	if jobs != 0 || held.InventoryCount != 0 || inventory.Products.Diff(&p, &held).Changed(inventory.Products.InventoryCount) {
 		t.Fatal(held, jobs)
 	}
 	released, err := (inventory.ProductInput{Name: "Released"}).Save(ctx, db, p.ID)

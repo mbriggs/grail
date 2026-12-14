@@ -36,7 +36,7 @@ func TestProductFile(t *testing.T) {
 		t.Fatal(same, err)
 	}
 	b := open()
-	original, err := inventory.FindProduct(ctx, b, p.ID)
+	original, err := inventory.Products.Find(ctx, b, p.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestProductFile(t *testing.T) {
 	if _, err := input.Update(ctx, b, original); !errors.Is(err, record.ErrStale) {
 		t.Fatal(err)
 	}
-	if _, err := inventory.DestroyProduct(ctx, b, original.ID, original.LockVersion); !errors.Is(err, record.ErrStale) {
+	if _, err := inventory.Products.Destroy(ctx, b, original.ID, original.LockVersion); !errors.Is(err, record.ErrStale) {
 		t.Fatal(err)
 	}
 	tx, err := b.BeginTx(ctx, nil)
@@ -56,13 +56,13 @@ func TestProductFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	if _, err := inventory.DestroyProduct(ctx, tx, edited.ID, edited.LockVersion); err != nil {
+	if _, err := inventory.Products.Destroy(ctx, tx, edited.ID, edited.LockVersion); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := inventory.FindProduct(ctx, tx, p.ID); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := inventory.Products.Find(ctx, tx, p.ID); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
-	if got, err := inventory.FindProduct(ctx, a, p.ID); err != nil || got.InventoryCount != 7 {
+	if got, err := inventory.Products.Find(ctx, a, p.ID); err != nil || got.InventoryCount != 7 {
 		t.Fatal(got, err)
 	}
 	if err := tx.Rollback(); err != nil {
@@ -75,10 +75,10 @@ func TestProductFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := open()
-	if _, err := inventory.DestroyProduct(ctx, c, edited.ID, edited.LockVersion); err != nil {
+	if _, err := inventory.Products.Destroy(ctx, c, edited.ID, edited.LockVersion); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := inventory.FindProduct(ctx, c, p.ID); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := inventory.Products.Find(ctx, c, p.ID); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
 }

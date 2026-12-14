@@ -82,7 +82,7 @@ func (r Registration) prepare() (preparedUser, error) {
 }
 
 func (p preparedUser) create(ctx context.Context, tx pgx.Tx, role string) (User, error) {
-	user, err := CreateUser(ctx, tx,
+	user, err := Users.Create(ctx, tx,
 		Users.Name.Set(p.name),
 		Users.EmailAddress.Set(p.email),
 		Users.PasswordDigest.Set(p.digest),
@@ -92,7 +92,7 @@ func (p preparedUser) create(ctx context.Context, tx pgx.Tx, role string) (User,
 		return User{}, err
 	}
 	if p.photo != nil {
-		if _, err := CreateAvatar(ctx, tx, Avatars.UserID.Set(user.ID), Avatars.Data.Set(p.photo)); err != nil {
+		if _, err := Avatars.Create(ctx, tx, Avatars.UserID.Set(user.ID), Avatars.Data.Set(p.photo)); err != nil {
 			return User{}, err
 		}
 	}

@@ -21,28 +21,28 @@ func testNamedIndexes(t *testing.T, db indexDB) {
 	}
 	const name = "catalog (folded)"
 	opts := record.UpsertOptions[Title]{UniqueIndex: name}
-	first, err := UpsertTitles(ctx, db, rows("Paper", "live", "first"), opts)
+	first, err := Titles.UpsertAll(ctx, db, rows("Paper", "live", "first"), opts)
 	if err != nil || len(first) != 1 {
 		t.Fatal(first, err)
 	}
-	skipped, err := InsertTitles(ctx, db, rows("paper", "live", "skip"), record.InsertOptions[Title]{UniqueIndex: name})
+	skipped, err := Titles.InsertAll(ctx, db, rows("paper", "live", "skip"), record.InsertOptions[Title]{UniqueIndex: name})
 	if err != nil || len(skipped) != 0 {
 		t.Fatal(skipped, err)
 	}
-	changed, err := UpsertTitles(ctx, db, rows("PAPER", "live", "changed"), opts)
+	changed, err := Titles.UpsertAll(ctx, db, rows("PAPER", "live", "changed"), opts)
 	if err != nil || len(changed) != 1 || changed[0].ID != first[0].ID || changed[0].Title != "PAPER" || changed[0].Note != "changed" {
 		t.Fatal(changed, err)
 	}
-	draft, err := UpsertTitles(ctx, db, rows("Paper", "draft", "draft"), opts)
+	draft, err := Titles.UpsertAll(ctx, db, rows("Paper", "draft", "draft"), opts)
 	if err != nil || len(draft) != 1 || draft[0].ID == first[0].ID {
 		t.Fatal(draft, err)
 	}
 	opts.UpdateOnly = record.Targets[Title]{p.Tenant}
-	if _, err := UpsertTitles(ctx, db, rows("Paper", "live", "change key"), opts); err == nil {
+	if _, err := Titles.UpsertAll(ctx, db, rows("Paper", "live", "change key"), opts); err == nil {
 		t.Fatal("explicit key update")
 	}
 	for _, invalid := range []string{"catalog_nonunique", "catalog_deferred", "missing", "catalog (folded) WHERE false"} {
-		if _, err := InsertTitles(ctx, db, rows("wrong", "live", "bad"), record.InsertOptions[Title]{UniqueIndex: invalid}); err == nil {
+		if _, err := Titles.InsertAll(ctx, db, rows("wrong", "live", "bad"), record.InsertOptions[Title]{UniqueIndex: invalid}); err == nil {
 			t.Fatal(invalid)
 		}
 	}
@@ -56,13 +56,13 @@ func testBulkTimestamps(t *testing.T, db indexDB) {
 		return []record.Row[Title]{{p.Tenant.Set(42), p.Title.Set(title), p.State.Set("live"), p.Note.Set(note)}}
 	}
 	defaultTime := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
-	inserted, err := InsertTitles(ctx, db, row("import", "inserted"), record.InsertOptions[Title]{UniqueIndex: index, SkipTimestamps: true})
+	inserted, err := Titles.InsertAll(ctx, db, row("import", "inserted"), record.InsertOptions[Title]{UniqueIndex: index, SkipTimestamps: true})
 	if err != nil || len(inserted) != 1 || inserted[0].CreatedAt != nil || !inserted[0].UpdatedAt.Equal(defaultTime) {
 		t.Fatal(inserted, err)
 	}
 	opts := record.UpsertOptions[Title]{UniqueIndex: index, SkipTimestamps: true}
 	for _, title := range []string{"import", "new"} {
-		out, err := UpsertTitles(ctx, db, row(title, "updated "+title), opts)
+		out, err := Titles.UpsertAll(ctx, db, row(title, "updated "+title), opts)
 		if err != nil || len(out) != 1 || out[0].CreatedAt != nil || !out[0].UpdatedAt.Equal(defaultTime) || out[0].Note != "updated "+title {
 			t.Fatal(out, err)
 		}
@@ -70,16 +70,16 @@ func testBulkTimestamps(t *testing.T, db indexDB) {
 	explicit := row("import", "manual")
 	stamp := time.Date(2002, 1, 1, 0, 0, 0, 0, time.UTC)
 	explicit[0] = append(explicit[0], p.UpdatedAt.Set(stamp))
-	out, err := UpsertTitles(ctx, db, explicit, opts)
+	out, err := Titles.UpsertAll(ctx, db, explicit, opts)
 	if err != nil || len(out) != 1 || !out[0].UpdatedAt.Equal(stamp) {
 		t.Fatal(out, err)
 	}
 	opts.SkipTimestamps = false
-	out, err = UpsertTitles(ctx, db, row("import", "automatic"), opts)
+	out, err = Titles.UpsertAll(ctx, db, row("import", "automatic"), opts)
 	if err != nil || len(out) != 1 || !out[0].UpdatedAt.After(stamp) {
 		t.Fatal(out, err)
 	}
-	out, err = UpsertTitles(ctx, db, row("normal", "fresh"), opts)
+	out, err = Titles.UpsertAll(ctx, db, row("normal", "fresh"), opts)
 	if err != nil || len(out) != 1 || out[0].CreatedAt == nil {
 		t.Fatal(out, err)
 	}
@@ -89,11 +89,11 @@ func testCounterWrites(t *testing.T, db indexDB) {
 	ctx := t.Context()
 	p := Tallies
 	stamp := time.Unix(1699999999, 0).UTC()
-	row, err := UpdateTallyCounters(ctx, db, "a", 1, record.Add(p.Likes, 3), record.Add(p.Replies, -1), record.TouchAt(p.CountedAt, stamp))
+	row, err := Tallies.UpdateCounters(ctx, db, "a", 1, record.Add(p.Likes, 3), record.Add(p.Replies, -1), record.TouchAt(p.CountedAt, stamp))
 	if err != nil || row.Likes == nil || *row.Likes != 3 || row.Replies == nil || *row.Replies != -1 || row.LockVersion != 1 || row.CountedAt == nil || !row.CountedAt.Equal(stamp) {
 		t.Fatal(row, err)
 	}
-	rows, err := UpdateTallyCountersWhere(ctx, db, p.Where(p.Tenant.Eq("a")), record.Add(p.Likes, -2), record.Touch(p.CountedAt))
+	rows, err := Tallies.UpdateCountersWhere(ctx, db, p.Where(p.Tenant.Eq("a")), record.Add(p.Likes, -2), record.Touch(p.CountedAt))
 	if err != nil || len(rows) != 2 {
 		t.Fatal(rows, err)
 	}
@@ -105,7 +105,7 @@ func testCounterWrites(t *testing.T, db indexDB) {
 			t.Fatal(r)
 		}
 	}
-	other, err := FindTally(ctx, db, "b", 1)
+	other, err := Tallies.Find(ctx, db, "b", 1)
 	if err != nil || other.Likes != nil || other.LockVersion != 0 {
 		t.Fatal(other, err)
 	}
@@ -117,7 +117,7 @@ func testRecounts(t *testing.T, db indexDB) {
 	p, events := Tallies, TallyEvents
 	stamp := time.Unix(1700000000, 0).UTC()
 	replies := p.TallyEvents.Where(events.Kind.Eq("reply")).Order(events.ID.Desc())
-	rows, err := UpdateTallyCountersWhere(ctx, db, p.Where(p.Tenant.Eq("a")),
+	rows, err := Tallies.UpdateCountersWhere(ctx, db, p.Where(p.Tenant.Eq("a")),
 		record.Recount(p.Likes, p.TallyEvents), record.Recount(p.Replies, replies), record.TouchAt(p.CountedAt, stamp))
 	if err != nil || len(rows) != 2 {
 		t.Fatal(rows, err)
@@ -132,21 +132,21 @@ func testRecounts(t *testing.T, db indexDB) {
 		}
 	}
 	path := p.ParentsThroughTallyEvents.WhereThrough(events.Kind.Eq("reply")).Where(events.Kind.Eq("post"))
-	row, err := UpdateTallyCounters(ctx, db, "a", 1, record.Recount(p.Likes, path.Distinct()), record.Recount(p.Replies, path))
+	row, err := Tallies.UpdateCounters(ctx, db, "a", 1, record.Recount(p.Likes, path.Distinct()), record.Recount(p.Replies, path))
 	if err != nil || row.Likes == nil || *row.Likes != 1 || row.Replies == nil || *row.Replies != 2 || row.LockVersion != 4 || !row.CountedAt.Equal(stamp) {
 		t.Fatal(row, err)
 	}
-	row, err = UpdateTallyCounters(ctx, db, "a", 1,
+	row, err = Tallies.UpdateCounters(ctx, db, "a", 1,
 		record.Recount(p.Likes, path.WhereThrough(events.ID.Eq(2))),
 		record.Recount(p.Replies, path.Where(events.ID.Eq(3))))
 	if err != nil || row.Likes == nil || *row.Likes != 1 || row.Replies == nil || *row.Replies != 0 {
 		t.Fatal(row, err)
 	}
-	event, err := UpdateTallyEventCounters(ctx, db, 1, record.Recount(events.Children, events.TallyEvents))
+	event, err := TallyEvents.UpdateCounters(ctx, db, 1, record.Recount(events.Children, events.TallyEvents))
 	if err != nil || event.Children == nil || *event.Children != 2 {
 		t.Fatal(event, err)
 	}
-	if _, err := UpdateTallyEventCounters(ctx, db, 1, record.Recount(events.Children, events.Parent)); err == nil {
+	if _, err := TallyEvents.UpdateCounters(ctx, db, 1, record.Recount(events.Children, events.Parent)); err == nil {
 		t.Fatal("accepted forward reference as a collection")
 	}
 }
@@ -155,36 +155,36 @@ func testTouch(t *testing.T, db indexDB) {
 	ctx := t.Context()
 	p := Visits
 	for i := int64(1); i <= 3; i++ {
-		row, err := CreateVisit(ctx, db, p.ID.Set(i), p.Name.Set("visit"))
+		row, err := Visits.Create(ctx, db, p.ID.Set(i), p.Name.Set("visit"))
 		if err != nil || row.CreatedOn.IsZero() || row.UpdatedAt.IsZero() || row.UpdatedOn.Format(time.DateOnly) != "2001-01-01" || row.LockVersion != 0 {
 			t.Fatal(row, err)
 		}
 	}
 	when := time.Date(2019, 3, 1, 0, 15, 0, 0, time.FixedZone("E", 5*3600))
 	opts := record.TouchOptions[Visit]{Time: &when, Columns: record.Timestamps[Visit]{p.SeenAt, p.CreatedOn, p.UpdatedAt, p.SeenAt}}
-	row, err := TouchVisit(ctx, db, 1, 0, opts)
+	row, err := Visits.Touch(ctx, db, 1, 0, opts)
 	if err != nil || !row.UpdatedAt.Equal(when) || row.SeenAt == nil || !row.SeenAt.Equal(when) || row.UpdatedOn.Format(time.DateOnly) != "2019-03-01" || row.CreatedOn != row.UpdatedOn || row.LockVersion != 1 {
 		t.Fatal(row, err)
 	}
-	if _, err := TouchVisit(ctx, db, 1, 0); !errors.Is(err, record.ErrStale) {
+	if _, err := Visits.Touch(ctx, db, 1, 0); !errors.Is(err, record.ErrStale) {
 		t.Fatal(err)
 	}
 	opts.PreserveLockVersion = true
 	past := when.Add(-48 * time.Hour)
 	opts.Time = &past
-	if _, err := TouchVisit(ctx, db, 1, 0, opts); !errors.Is(err, record.ErrStale) {
+	if _, err := Visits.Touch(ctx, db, 1, 0, opts); !errors.Is(err, record.ErrStale) {
 		t.Fatal(err)
 	}
-	row, err = TouchVisit(ctx, db, 1, 1, opts)
+	row, err = Visits.Touch(ctx, db, 1, 1, opts)
 	if err != nil || row.LockVersion != 1 || !row.UpdatedAt.Equal(past) {
 		t.Fatal(row, err)
 	}
-	if _, err := TouchVisit(ctx, db, 1, 0); !errors.Is(err, record.ErrStale) {
+	if _, err := Visits.Touch(ctx, db, 1, 0); !errors.Is(err, record.ErrStale) {
 		t.Fatal(err)
 	}
 
 	scope := p.Where(p.ID.In(1, 2))
-	rows, err := TouchVisitWhere(ctx, db, scope, record.TouchOptions[Visit]{Columns: record.Timestamps[Visit]{p.SeenAt}})
+	rows, err := Visits.TouchWhere(ctx, db, scope, record.TouchOptions[Visit]{Columns: record.Timestamps[Visit]{p.SeenAt}})
 	if err != nil || len(rows) != 2 {
 		t.Fatal(rows, err)
 	}
@@ -193,34 +193,34 @@ func testTouch(t *testing.T, db indexDB) {
 			t.Fatal(v)
 		}
 	}
-	if rows, err := TouchVisitWhere(ctx, db, p.Where(p.ID.Eq(100))); err != nil || len(rows) != 0 {
+	if rows, err := Visits.TouchWhere(ctx, db, p.Where(p.ID.Eq(100))); err != nil || len(rows) != 0 {
 		t.Fatal(rows, err)
 	}
-	other, err := FindVisit(ctx, db, 3)
+	other, err := Visits.Find(ctx, db, 3)
 	if err != nil || other.SeenAt != nil || other.LockVersion != 0 {
 		t.Fatal(other, err)
 	}
 	input := []record.Row[Visit]{{p.ID.Set(3), p.Name.Set("visit")}}
-	same, err := UpsertVisits(ctx, db, input, record.UpsertOptions[Visit]{})
+	same, err := Visits.UpsertAll(ctx, db, input, record.UpsertOptions[Visit]{})
 	if err != nil || len(same) != 1 || !same[0].UpdatedOn.Equal(other.UpdatedOn) || !same[0].UpdatedAt.Equal(other.UpdatedAt) {
 		t.Fatal(same, err)
 	}
 	input[0][1] = p.Name.Set("renamed")
 	input[0] = append(input[0], p.CreatedOn.Set(time.Unix(0, 0).UTC()))
-	changed, err := UpsertVisits(ctx, db, input, record.UpsertOptions[Visit]{})
+	changed, err := Visits.UpsertAll(ctx, db, input, record.UpsertOptions[Visit]{})
 	if err != nil || len(changed) != 1 || !changed[0].CreatedOn.Equal(other.CreatedOn) || changed[0].UpdatedOn.Equal(other.UpdatedOn) {
 		t.Fatal(changed, err)
 	}
-	if _, err := TouchVisitWhere(ctx, nil, p); err == nil {
+	if _, err := Visits.TouchWhere(ctx, nil, p); err == nil {
 		t.Fatal("unfiltered touch")
 	}
-	if _, err := TouchVisitWhere(ctx, nil, scope, opts); err == nil {
+	if _, err := Visits.TouchWhere(ctx, nil, scope, opts); err == nil {
 		t.Fatal("unversioned bulk touch")
 	}
-	if _, err := TouchTally(ctx, nil, "a", 1, 0); err == nil {
+	if _, err := Tallies.Touch(ctx, nil, "a", 1, 0); err == nil {
 		t.Fatal("touch without timestamp targets")
 	}
-	a, err := TouchTally(ctx, db, "b", 1, 0, record.TouchOptions[Tally]{Time: &past, Columns: record.Timestamps[Tally]{Tallies.CountedAt}})
+	a, err := Tallies.Touch(ctx, db, "b", 1, 0, record.TouchOptions[Tally]{Time: &past, Columns: record.Timestamps[Tally]{Tallies.CountedAt}})
 	if err != nil || a.CountedAt == nil || !a.CountedAt.Equal(past) || a.LockVersion != 1 {
 		t.Fatal(a, err)
 	}

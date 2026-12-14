@@ -75,7 +75,7 @@ func (i Invitations) delivery(origin string) func(context.Context, pgx.Tx, int64
 			})
 		}
 		token := rand.Text()
-		if _, err := CreateEmailVerification(ctx, tx, EmailVerifications.TokenDigest.Set(verificationKey(req.Code, token)), EmailVerifications.EmailAddress.Set(req.Email)); err != nil {
+		if _, err := EmailVerifications.Create(ctx, tx, EmailVerifications.TokenDigest.Set(verificationKey(req.Code, token)), EmailVerifications.EmailAddress.Set(req.Email)); err != nil {
 			return err
 		}
 		return mailbox.Capture(ctx, tx, id, mailbox.Message{

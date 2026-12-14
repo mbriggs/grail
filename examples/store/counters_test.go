@@ -14,29 +14,29 @@ func TestProductCounters(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
 	p := inv.Products
-	old, err := inv.CreateProduct(ctx, db, p.Name.Set("Tea"))
+	old, err := inv.Products.Create(ctx, db, p.Name.Set("Tea"))
 	check(t, err)
 	_, err = db.Exec(ctx, "ALTER TABLE products ADD COLUMN future text")
 	check(t, err)
 	add := record.Add(p.InventoryCount, 3)
-	saved, err := inv.UpdateProductCounters(ctx, db, old.ID, add)
+	saved, err := inv.Products.UpdateCounters(ctx, db, old.ID, add)
 	check(t, err)
 	if saved.LockVersion != 1 || saved.InventoryCount != 3 || !old.UpdatedAt.Equal(saved.UpdatedAt) {
 		t.Fatal(saved)
 	}
 	stamp := time.Unix(1700000000, 0)
-	saved, err = inv.UpdateProductCounters(ctx, db, old.ID, record.Add(p.InventoryCount, -1), record.TouchAt(p.UpdatedAt, stamp))
+	saved, err = inv.Products.UpdateCounters(ctx, db, old.ID, record.Add(p.InventoryCount, -1), record.TouchAt(p.UpdatedAt, stamp))
 	check(t, err)
 	if saved.LockVersion != 2 || saved.InventoryCount != 2 || !saved.UpdatedAt.Equal(stamp) {
 		t.Fatal(saved)
 	}
-	if _, err := inv.UpdateProduct(ctx, db, old.ID, old.LockVersion, p.Name.Set("stale")); !errors.Is(err, record.ErrStale) {
+	if _, err := inv.Products.Update(ctx, db, old.ID, old.LockVersion, p.Name.Set("stale")); !errors.Is(err, record.ErrStale) {
 		t.Fatal(err)
 	}
-	if _, err := inv.UpdateProductCounters(ctx, db, -1, add); !errors.Is(err, pgx.ErrNoRows) {
+	if _, err := inv.Products.UpdateCounters(ctx, db, -1, add); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatal(err)
 	}
-	if rows, err := inv.UpdateProductCountersWhere(ctx, db, p.Where(p.LockVersion.Eq(0)), add); err != nil || len(rows) != 0 {
+	if rows, err := inv.Products.UpdateCountersWhere(ctx, db, p.Where(p.LockVersion.Eq(0)), add); err != nil || len(rows) != 0 {
 		t.Fatal(rows, err)
 	}
 }
@@ -45,7 +45,7 @@ func TestConcurrentStockReservation(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
 	p := inv.Products
-	product, err := inv.CreateProduct(ctx, db, p.Name.Set("Tea"), p.InventoryCount.Set(10))
+	product, err := inv.Products.Create(ctx, db, p.Name.Set("Tea"), p.InventoryCount.Set(10))
 	check(t, err)
 	other, err := pgx.ConnectConfig(ctx, db.Config().Copy())
 	check(t, err)
@@ -80,7 +80,7 @@ func TestConcurrentStockReservation(t *testing.T) {
 	if a.saved.InventoryCount != 3 || a.saved.LockVersion != 1 {
 		t.Fatal(a)
 	}
-	saved, err := inv.FindProduct(ctx, db, product.ID)
+	saved, err := inv.Products.Find(ctx, db, product.ID)
 	check(t, err)
 	if saved.InventoryCount != 3 || saved.LockVersion != 1 {
 		t.Fatal(saved)

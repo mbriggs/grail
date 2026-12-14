@@ -32,7 +32,7 @@ func TestMessages(t *testing.T) {
 	expect(t, ada.request(path, url.Values{"message[body]": {" "}}, nil), 422, "")
 	post := url.Values{"message[body]": {"<script>alert(1)</script> fish AND chips"}, "message[creator_id]": {"2"}, "message[imported]": {"1"}, "message[client_message_id]": {"same"}}
 	expect(t, ada.request(path, post, nil), 302, "/rooms/1")
-	first, err := chat.FindMessage(ctx, db, 1)
+	first, err := chat.Messages.Find(ctx, db, 1)
 	check(t, err)
 	if first.CreatorID != 1 || first.ClientMessageID != "same" {
 		t.Fatal("message attribution")
@@ -49,13 +49,13 @@ func TestMessages(t *testing.T) {
 		t.Fatal("escaped search results missing")
 	}
 	expect(t, bea.request("/rooms/1/read", url.Values{"last_id": {"1"}}, nil), 204, "")
-	m, err = chat.FindMembership(ctx, db, m.ID)
+	m, err = chat.Memberships.Find(ctx, db, m.ID)
 	check(t, err)
 	if m.UnreadAt == nil {
 		t.Fatal("stale acknowledgement cleared newer mail")
 	}
 	expect(t, bea.request("/rooms/1/read", url.Values{"last_id": {"2"}}, nil), 204, "")
-	m, err = chat.FindMembership(ctx, db, m.ID)
+	m, err = chat.Memberships.Find(ctx, db, m.ID)
 	check(t, err)
 	if m.UnreadAt != nil {
 		t.Fatal("still unread")
@@ -72,7 +72,7 @@ func TestMessages(t *testing.T) {
 	expect(t, ada.request(path+"/3", remove, nil), 302, "/rooms/1")
 	expect(t, ada.request(path+"/2", remove, nil), 302, "/rooms/1")
 	expect(t, bea.request(path+"?q=fish", nil, nil), 204, "")
-	room, err := chat.FindRoom(ctx, db, 1)
+	room, err := chat.Rooms.Find(ctx, db, 1)
 	check(t, err)
 	if room.MessagesCount != 1 {
 		t.Fatal("bad room count")
@@ -150,7 +150,7 @@ func TestMessageTransaction(t *testing.T) {
 	}
 	msg, err := u.Post(ctx, db, 1, chat.Post{Body: "historic", Imported: true})
 	check(t, err)
-	room, err := chat.FindRoom(ctx, db, 1)
+	room, err := chat.Rooms.Find(ctx, db, 1)
 	check(t, err)
 	results, err := u.MessagesPage(ctx, db, 1, chat.Cursor{})
 	check(t, err)
@@ -189,7 +189,7 @@ func TestMessageTrace(t *testing.T) {
 	m, err := chat.Memberships.Where(chat.Memberships.UserID.Eq(2)).First(ctx, db)
 	check(t, err)
 	got.Unread = m.UnreadAt != nil
-	room, err := chat.FindRoom(ctx, db, 1)
+	room, err := chat.Rooms.Find(ctx, db, 1)
 	check(t, err)
 	got.Count = room.MessagesCount
 	edit := url.Values{"_method": {"PATCH"}, "message[body]": {"Revised"}}
@@ -202,7 +202,7 @@ func TestMessageTrace(t *testing.T) {
 	check(t, err)
 	got.Matches = int64(len(results))
 	expect(t, admin.request(path+"/1", remove, nil), 302, "/rooms/1")
-	room, err = chat.FindRoom(ctx, db, 1)
+	room, err = chat.Rooms.Find(ctx, db, 1)
 	check(t, err)
 	got.Remaining = room.MessagesCount
 	raw, err := os.ReadFile("testdata/messages.json")

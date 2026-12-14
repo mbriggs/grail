@@ -41,7 +41,7 @@ func labelSheet(shop *sql.DB, labels LabelCache, keys *cache.Keyring) http.Handl
 				return
 			}
 			ids[i] = id
-			requested[i] = inventory.ProductKey(id)
+			requested[i] = inventory.Products.Key(id)
 		}
 		products, err := inventory.Products.FindMany(ctx, shop, requested...)
 		if errors.Is(err, sql.ErrNoRows) {

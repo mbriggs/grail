@@ -224,7 +224,7 @@ func TestProductConstraintInheritance(t *testing.T) {
 func TestSubscriberConstraintInheritance(t *testing.T) {
 	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
 	p, s := Products, Subscribers
-	item, err := CreateProduct(ctx, db, p.Name.Set("Tea"))
+	item, err := Products.Create(ctx, db, p.Name.Set("Tea"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,7 +263,7 @@ func TestSubscriberConstraintInheritance(t *testing.T) {
 		{item.ID, "new@example.org", original.Token, "subscribers_token_key", "", ""},
 		{item.ID, "CASE@example.org", "new", "normalized_email", "", ""},
 	} {
-		_, err := CreateSubscriber(ctx, conn, s.ProductID.Set(tc.product), s.Email.Set(tc.email), s.Token.Set(tc.token))
+		_, err := Subscribers.Create(ctx, conn, s.ProductID.Set(tc.product), s.Email.Set(tc.email), s.Token.Set(tc.token))
 		var pg *pgconn.PgError
 		if !errors.As(err, &pg) || pg.ConstraintName != tc.constraint {
 			t.Fatal(tc.constraint, err)
@@ -294,7 +294,7 @@ func TestSubscriberConstraintInheritance(t *testing.T) {
 // savepoints succeed. No individual changeset owns the transaction error.
 func TestDeferredSubscription(t *testing.T) {
 	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
-	item, err := CreateProduct(ctx, db, Products.Name.Set("Tea"))
+	item, err := Products.Create(ctx, db, Products.Name.Set("Tea"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,13 +304,13 @@ func TestDeferredSubscription(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := CreateProduct(ctx, db, Products.Name.Set("Coffee"))
+	other, err := Products.Create(ctx, db, Products.Name.Set("Coffee"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := Subscribers
 	const email = "existing@example.org"
-	if _, err := CreateSubscriber(ctx, db, s.ProductID.Set(other.ID), s.Email.Set(email)); err != nil {
+	if _, err := Subscribers.Create(ctx, db, s.ProductID.Set(other.ID), s.Email.Set(email)); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -332,7 +332,7 @@ func TestDeferredSubscription(t *testing.T) {
 					if err := record.AfterRollback(sp, func() { rolledBack[i]++ }); err != nil {
 						return Subscriber{}, err
 					}
-					return CreateSubscriber(ctx, sp, s.ProductID.Set(input.ProductID), s.Email.Set(input.Email))
+					return Subscribers.Create(ctx, sp, s.ProductID.Set(input.ProductID), s.Email.Set(input.Email))
 				})
 				if err != nil {
 					return Subscriber{}, err

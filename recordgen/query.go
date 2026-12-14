@@ -89,6 +89,10 @@ var subtypes = map[string]string{
 
 func reserved(field string) bool {
 	switch field {
+	case "Key", "Diff", "New", "Save", "Create", "Find", "Update", "Destroy",
+		"Touch", "TouchLater", "TouchWhere", "UpdateCounters", "UpdateCountersWhere",
+		"BuildInsert", "BuildUpsert", "InsertAll", "UpsertAll", "FindOrCreate", "CreateOrFind":
+		return true
 	case "GroupBy", "Having", "Sole", "SolePtr", "Take", "TakePtr", "FirstN", "LastN", "Last", "LastPtr", "Nth", "NthPtr", "CreateWith", "InBatches", "FindInBatches", "FindEach", "WithBatchSchema", "FindMany", "Excluding", "ExcludingQuery", "InOrderOf", "None", "Contains", "Empty", "One", "Many", "Exists", "Reorder", "UpdateAll", "DeleteAll", "FirstPtr", "ForKeyShare", "ForNoKeyUpdate", "Preload", "Distinct", "DistinctOn", "ForUpdate", "ForShare", "NoWait", "SkipLocked", "Relation", "Query", "Scope", "Join", "As", "Order", "Where", "Limit", "Offset", "First", "All", "Count", "SQL":
 		return true
 	}
@@ -105,7 +109,11 @@ func (g *generator) queries(t schema.Table, model string, overloads map[string]i
 	if err := g.declare(name, t.Schema+"."+t.Name); err != nil {
 		return err
 	}
+	// Promoted method values capture only this zero-size receiver, even on
+	// tables with large association descriptors.
+	fmt.Fprintf(&g.body, "type ops%s struct{}\n", model)
 	var fields, values strings.Builder
+	fmt.Fprintf(&fields, "ops%s\n", model)
 	used := map[string]bool{}
 	for _, c := range t.Columns {
 		field := QueryField(c.Name)
@@ -172,9 +180,7 @@ func (g *generator) queries(t schema.Table, model string, overloads map[string]i
 	}
 	g.batchSchema(t, model)
 	g.backend.relation(g, t, model, name, fields.String(), values.String())
-	if err := g.diff(t, model, name); err != nil {
-		return err
-	}
+	g.diff(t, model, name)
 	for _, f := range t.Functions {
 		if err := g.function(t.Schema, model, f, overloads[f.Name] > 1); err != nil {
 			return err
@@ -298,8 +304,7 @@ func binaryEquality(t schema.Table) map[string]string {
 }
 
 func (g *generator) writes(t schema.Table, model string) error {
-	base := GoName(inflection.Singular(t.Name))
-	store := "store" + base
+	store := "store" + model
 	g.imports["context"] = true
 	g.imports["grail/record"] = true
 	policy := g.writePolicy(t)
@@ -334,29 +339,17 @@ func (g *generator) writes(t schema.Table, model string) error {
 	g.body.WriteString("\n\n")
 	for _, op := range []string{"Insert", "Upsert"} {
 		g.imports["grail/arel"] = true
-		fn := op + GoName(t.Name)
-		if err := g.declare("Build"+fn, t.Name+" build "+op); err != nil {
-			return err
-		}
-		fmt.Fprintf(&g.body, "func Build%s(rows []record.Row[%s],opts record.%sOptions[%s])(arel.Mutation[%s],error){return %s.Build%s(rows,opts)}\n\n", fn, model, op, model, model, store, op)
-		if err := g.declare(fn, t.Name+" "+op); err != nil {
-			return err
-		}
-		fmt.Fprintf(&g.body, "func %s(ctx context.Context,db %s.DB,rows []record.Row[%s],opts record.%sOptions[%s])([]%s,error){\nreturn %s.%sAll(ctx,db,rows,opts)\n}\n\n", fn, runtime, model, op, model, model, store, op)
+		fmt.Fprintf(&g.body, "func (ops%s) Build%s(rows []record.Row[%s],opts record.%sOptions[%s])(arel.Mutation[%s],error){return %s.Build%s(rows,opts)}\n\n", model, op, model, op, model, model, store, op)
+		fmt.Fprintf(&g.body, "func (ops%s) %sAll(ctx context.Context,db %s.DB,rows []record.Row[%s],opts record.%sOptions[%s])([]%s,error){\nreturn %s.%sAll(ctx,db,rows,opts)\n}\n\n", model, op, runtime, model, op, model, model, store, op)
 	}
 	for _, op := range []string{"FindOrCreate", "CreateOrFind"} {
-		fn := op + base
-		if err := g.declare(fn, t.Name+" "+op); err != nil {
-			return err
-		}
-		fmt.Fprintf(&g.body, "func %s(ctx context.Context,db %s.DB,lookup record.Lookup[%s])(%s,bool,error){return %s.%s(ctx,db,lookup)}\n\n", fn, runtime, model, model, store, op)
+		fmt.Fprintf(&g.body, "func (ops%s) %s(ctx context.Context,db %s.DB,lookup record.Lookup[%s])(%s,bool,error){return %s.%s(ctx,db,lookup)}\n\n", model, op, runtime, model, model, store, op)
 	}
 	return g.keyedWrites(t, model, policy)
 }
 
 func (g *generator) keyedWrites(t schema.Table, model string, policy writePolicy) error {
-	base := GoName(inflection.Singular(t.Name))
-	store := "store" + base
+	store := "store" + model
 	runtime := g.backend.runtime()
 	var params, keys, keyArgs []string
 	for _, key := range t.PrimaryKey {
@@ -371,38 +364,23 @@ func (g *generator) keyedWrites(t schema.Table, model string, policy writePolicy
 		keyArgs = append(keyArgs, keyArg(c, arg))
 	}
 	if len(keys) > 0 {
-		fn := model + "Key"
-		if err := g.declare(fn, t.Name+" primary key"); err != nil {
-			return err
-		}
-		fmt.Fprintf(&g.body, "func %s(%s) record.Key[%s]{return record.NewKey[%s](%s)}\n\n", fn, strings.Join(params, ","), model, model, strings.Join(keyArgs, ","))
+		fmt.Fprintf(&g.body, "func (ops%s) Key(%s) record.Key[%s]{return record.NewKey[%s](%s)}\n\n", model, strings.Join(params, ","), model, model, strings.Join(keyArgs, ","))
 	}
 	if len(policy.counters) > 0 {
-		fn := "Update" + base + "Counters"
 		if len(keys) > 0 {
-			if err := g.declare(fn, t.Name+" counters"); err != nil {
-				return err
-			}
-			fmt.Fprintf(&g.body, "func %s(ctx context.Context,db %s.DB,%s,updates ...record.CounterUpdate[%s])(%s,error){return %s.UpdateCounters(ctx,db,[]any{%s},updates...)}\n\n", fn, runtime, strings.Join(params, ", "), model, model, store, strings.Join(keys, ", "))
+			fmt.Fprintf(&g.body, "func (ops%s) UpdateCounters(ctx context.Context,db %s.DB,%s,updates ...record.CounterUpdate[%s])(%s,error){return %s.UpdateCounters(ctx,db,[]any{%s},updates...)}\n\n", model, runtime, strings.Join(params, ", "), model, model, store, strings.Join(keys, ", "))
 		}
-		if err := g.declare(fn+"Where", t.Name+" scoped counters"); err != nil {
-			return err
-		}
-		fmt.Fprintf(&g.body, "func %sWhere(ctx context.Context,db %s.DB,scope arel.Source[%s],updates ...record.CounterUpdate[%s])([]%s,error){return %s.UpdateCountersWhere(ctx,db,scope,updates...)}\n\n", fn, runtime, model, model, model, store)
+		fmt.Fprintf(&g.body, "func (ops%s) UpdateCountersWhere(ctx context.Context,db %s.DB,scope arel.Source[%s],updates ...record.CounterUpdate[%s])([]%s,error){return %s.UpdateCountersWhere(ctx,db,scope,updates...)}\n\n", model, runtime, model, model, model, store)
 	}
 	if len(policy.touchable) > 0 {
-		fn := "Touch" + base + "Where"
-		if err := g.declare(fn, t.Name+" scoped touch"); err != nil {
-			return err
-		}
-		fmt.Fprintf(&g.body, "func %s(ctx context.Context,db %s.DB,scope arel.Source[%s],opts ...record.TouchOptions[%s])([]%s,error){return %s.TouchWhere(ctx,db,scope,opts...)}\n\n", fn, runtime, model, model, model, store)
+		fmt.Fprintf(&g.body, "func (ops%s) TouchWhere(ctx context.Context,db %s.DB,scope arel.Source[%s],opts ...record.TouchOptions[%s])([]%s,error){return %s.TouchWhere(ctx,db,scope,opts...)}\n\n", model, runtime, model, model, model, store)
 	}
-	return g.rowWrites(t, model, params, keys, policy)
+	g.rowWrites(model, params, keys, policy)
+	return nil
 }
 
-func (g *generator) rowWrites(t schema.Table, model string, params, keys []string, policy writePolicy) error {
-	base := GoName(inflection.Singular(t.Name))
-	store := "store" + base
+func (g *generator) rowWrites(model string, params, keys []string, policy writePolicy) {
+	store := "store" + model
 	runtime := g.backend.runtime()
 	versionType, touchable := policy.versionType, policy.touchable
 	for _, op := range []string{"Create", "Find", "Update", "Destroy", "Touch"} {
@@ -412,10 +390,7 @@ func (g *generator) rowWrites(t schema.Table, model string, params, keys []strin
 		if op != "Create" && len(keys) == 0 {
 			continue
 		}
-		fn := op + base
-		if err := g.declare(fn, t.Name+" "+op); err != nil {
-			return err
-		}
+		fn := op
 		signature := "ctx context.Context, db " + runtime + ".DB"
 		call := "ctx,db"
 		if op != "Create" {
@@ -433,19 +408,15 @@ func (g *generator) rowWrites(t schema.Table, model string, params, keys []strin
 		if op == "Touch" {
 			signature += ", opts ...record.TouchOptions[" + model + "]"
 			call += ", opts..."
-			if err := g.declare(fn+"Later", t.Name+" deferred touch"); err != nil {
-				return err
-			}
-			fmt.Fprintf(&g.body, "func %sLater(%s) error {return %s.TouchLater(%s)}\n\n", fn, signature, store, call)
+			fmt.Fprintf(&g.body, "func (ops%s) TouchLater(%s) error {return %s.TouchLater(%s)}\n\n", model, signature, store, call)
 			op = "TouchFields"
 		}
 		if op == "Create" || op == "Update" {
 			signature += ", fields ...record.Assignment[" + model + "]"
 			call += ", fields..."
 		}
-		fmt.Fprintf(&g.body, "func %s(%s)(%s,error){\nreturn %s.%s(%s)\n}\n\n", fn, signature, model, store, op, call)
+		fmt.Fprintf(&g.body, "func (ops%s) %s(%s)(%s,error){\nreturn %s.%s(%s)\n}\n\n", model, fn, signature, model, store, op, call)
 	}
-	return nil
 }
 
 // QueryField names a column on the generated table, avoiding relation methods.
@@ -477,12 +448,8 @@ func (b postgresBackend) relation(g *generator, t schema.Table, model, name, fie
 }
 
 // Compare the two database snapshots without following association pointers.
-func (g *generator) diff(t schema.Table, model, relation string) error {
-	fn := "Diff" + model
-	if err := g.declare(fn, t.Name+" row comparison"); err != nil {
-		return err
-	}
-	fmt.Fprintf(&g.body, "func %s(before,after *%s) record.Diff[%s] {\nvar d record.Diff[%s]\n", fn, model, model, model)
+func (g *generator) diff(t schema.Table, model, relation string) {
+	fmt.Fprintf(&g.body, "func (ops%s) Diff(before,after *%s) record.Diff[%s] {\nvar d record.Diff[%s]\n", model, model, model, model)
 	for _, c := range t.Columns {
 		op := "Compare"
 		if c.Nullable {
@@ -494,5 +461,4 @@ func (g *generator) diff(t schema.Table, model, relation string) error {
 		fmt.Fprintf(&g.body, "record.%s(&d,&%s.%s,before.%s,after.%s)\n", op, relation, QueryField(c.Name), field, field)
 	}
 	fmt.Fprintln(&g.body, "return d\n}")
-	return nil
 }

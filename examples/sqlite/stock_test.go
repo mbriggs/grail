@@ -53,7 +53,7 @@ func TestStockDisplays(t *testing.T) {
 	}
 	var changes []StockChange
 	stock := Stock{DB: db, OnChange: func(change StockChange) {
-		current, err := inventory.FindProduct(ctx, db, change.ProductID)
+		current, err := inventory.Products.Find(ctx, db, change.ProductID)
 		if err != nil || current.InventoryCount != change.Count || current.LockVersion != change.Revision {
 			t.Fatal(current, err)
 		}
@@ -98,7 +98,7 @@ func TestStockDisplays(t *testing.T) {
 		if _, err := stock.UpdateIn(ctx, tx, updated, 9); err == nil {
 			t.Fatal("accepted edit without notification")
 		}
-		current, err := inventory.FindProduct(ctx, tx, updated.ID)
+		current, err := inventory.Products.Find(ctx, tx, updated.ID)
 		if err != nil || current.InventoryCount != 8 {
 			t.Fatal(current, err)
 		}
@@ -110,7 +110,7 @@ func TestStockDisplays(t *testing.T) {
 	if len(changes) != 1 || changes[0] != (StockChange{p.ID, 8, 1}) {
 		t.Fatal(changes)
 	}
-	if got, err := inventory.FindProduct(ctx, display, p.ID); err != nil || got.InventoryCount != 8 || got.LockVersion != 1 {
+	if got, err := inventory.Products.Find(ctx, display, p.ID); err != nil || got.InventoryCount != 8 || got.LockVersion != 1 {
 		t.Fatal(got, err)
 	}
 	if n, err := (cable.SQLite{DB: display}).Head(ctx, StockTopic); err != nil || n != 1 {
@@ -185,7 +185,7 @@ func TestEncryptedStockReplay(t *testing.T) {
 	if _, err := limited.Update(ctx, product, 4); !errors.Is(err, cable.ErrTooLarge) {
 		t.Fatal(err)
 	}
-	if unchanged, err := inventory.FindProduct(ctx, shop, product.ID); err != nil || unchanged.LockVersion != 3 || unchanged.InventoryCount != 3 {
+	if unchanged, err := inventory.Products.Find(ctx, shop, product.ID); err != nil || unchanged.LockVersion != 3 || unchanged.InventoryCount != 3 {
 		t.Fatal(unchanged, err)
 	}
 	if head, err := raw.Head(ctx, StockTopic); err != nil || head != 3 {
@@ -214,7 +214,7 @@ func TestTwoStoreRefresh(t *testing.T) {
 	a, teaA := openStore()
 	b, teaB := openStore()
 	read := func(s Stock, p inventory.Product) inventory.Product {
-		current, err := inventory.FindProduct(ctx, s.DB, p.ID)
+		current, err := inventory.Products.Find(ctx, s.DB, p.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -265,7 +265,7 @@ func TestStockIgnoresNameOnlyEdit(t *testing.T) {
 	}
 	defer db.Close()
 	p := inventory.Products
-	old, err := inventory.CreateProduct(ctx, db, p.Name.Set(" Tea "), p.InventoryCount.Set(3))
+	old, err := inventory.Products.Create(ctx, db, p.Name.Set(" Tea "), p.InventoryCount.Set(3))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +274,7 @@ func TestStockIgnoresNameOnlyEdit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	diff := inventory.DiffProduct(&old, &saved)
+	diff := inventory.Products.Diff(&old, &saved)
 	name := record.ChangeFor(diff, p.Name)
 	if !name.Changed() || name.Before != " Tea " || name.After != "Tea" || !diff.Changed(p.LockVersion) || diff.Changed(p.InventoryCount) {
 		t.Fatal(diff.Names())
@@ -291,11 +291,11 @@ func TestCategoryDiffIgnoresAssociations(t *testing.T) {
 	after := before
 	after.Parent = &after
 	after.Categories = []inventory.Category{before}
-	if inventory.DiffCategory(&before, &after).Any() {
+	if inventory.Categories.Diff(&before, &after).Any() {
 		t.Fatal("association change marked a column")
 	}
 	after.ParentID = &before.ID
-	got := record.NullableChangeFor(inventory.DiffCategory(&before, &after), inventory.Categories.ParentID)
+	got := record.NullableChangeFor(inventory.Categories.Diff(&before, &after), inventory.Categories.ParentID)
 	if !got.Changed() || got.Before != nil || got.After == nil || *got.After != 1 {
 		t.Fatal(got)
 	}

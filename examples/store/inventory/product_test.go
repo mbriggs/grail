@@ -43,7 +43,7 @@ func BenchmarkProductDiff(b *testing.B) {
 			}
 			b.ReportAllocs()
 			for b.Loop() {
-				d := DiffProduct(&before, &after)
+				d := Products.Diff(&before, &after)
 				if d.Any() != (name == "restock") {
 					b.Fatal(d.Names())
 				}

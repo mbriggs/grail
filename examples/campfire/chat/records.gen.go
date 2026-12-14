@@ -19,6 +19,8 @@ type Account struct {
 	RestrictRoomCreationToAdministrators bool      `db:"restrict_room_creation_to_administrators"`
 }
 
+type opsAccount struct{}
+
 var batchesAccount = record.BatchSchema[Account]{Keys: []record.BatchKey{
 	{Columns: []string{"id"}, Primary: true},
 }, Columns: map[string]func(*Account) any{
@@ -34,6 +36,7 @@ var columnsAccount = record.Columns[Account]("id", "name", "join_code", "created
 
 type tableAccount struct {
 	record.Relation[Account]
+	opsAccount
 	ID                                   arel.Number[Account, int64, pgtype.Numeric, pgtype.Numeric]
 	Name                                 arel.Text[Account]
 	JoinCode                             arel.Text[Account]
@@ -54,7 +57,7 @@ var Accounts = tableAccount{
 	RestrictRoomCreationToAdministrators: "restrict_room_creation_to_administrators",
 }
 
-func DiffAccount(before, after *Account) record.Diff[Account] {
+func (opsAccount) Diff(before, after *Account) record.Diff[Account] {
 	var d record.Diff[Account]
 	record.Compare(&d, &Accounts.ID, before.ID, after.ID)
 	record.Compare(&d, &Accounts.Name, before.Name, after.Name)
@@ -70,59 +73,59 @@ var storeAccount = record.NewStore[Account]("public", "accounts", []string{"id"}
 	record.UniqueIndex{Name: "accounts_pkey", Columns: []string{"id"}, Constraint: "accounts_pkey"},
 ).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
 
-func BuildInsertAccounts(rows []record.Row[Account], opts record.InsertOptions[Account]) (arel.Mutation[Account], error) {
+func (opsAccount) BuildInsert(rows []record.Row[Account], opts record.InsertOptions[Account]) (arel.Mutation[Account], error) {
 	return storeAccount.BuildInsert(rows, opts)
 }
 
-func InsertAccounts(ctx context.Context, db record.DB, rows []record.Row[Account], opts record.InsertOptions[Account]) ([]Account, error) {
+func (opsAccount) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Account], opts record.InsertOptions[Account]) ([]Account, error) {
 	return storeAccount.InsertAll(ctx, db, rows, opts)
 }
 
-func BuildUpsertAccounts(rows []record.Row[Account], opts record.UpsertOptions[Account]) (arel.Mutation[Account], error) {
+func (opsAccount) BuildUpsert(rows []record.Row[Account], opts record.UpsertOptions[Account]) (arel.Mutation[Account], error) {
 	return storeAccount.BuildUpsert(rows, opts)
 }
 
-func UpsertAccounts(ctx context.Context, db record.DB, rows []record.Row[Account], opts record.UpsertOptions[Account]) ([]Account, error) {
+func (opsAccount) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Account], opts record.UpsertOptions[Account]) ([]Account, error) {
 	return storeAccount.UpsertAll(ctx, db, rows, opts)
 }
 
-func FindOrCreateAccount(ctx context.Context, db record.DB, lookup record.Lookup[Account]) (Account, bool, error) {
+func (opsAccount) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Account]) (Account, bool, error) {
 	return storeAccount.FindOrCreate(ctx, db, lookup)
 }
 
-func CreateOrFindAccount(ctx context.Context, db record.DB, lookup record.Lookup[Account]) (Account, bool, error) {
+func (opsAccount) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Account]) (Account, bool, error) {
 	return storeAccount.CreateOrFind(ctx, db, lookup)
 }
 
-func AccountKey(keyID int64) record.Key[Account] {
+func (opsAccount) Key(keyID int64) record.Key[Account] {
 	return record.NewKey[Account](arel.Arg("pg_catalog", "int8", keyID))
 }
 
-func TouchAccountWhere(ctx context.Context, db record.DB, scope arel.Source[Account], opts ...record.TouchOptions[Account]) ([]Account, error) {
+func (opsAccount) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[Account], opts ...record.TouchOptions[Account]) ([]Account, error) {
 	return storeAccount.TouchWhere(ctx, db, scope, opts...)
 }
 
-func CreateAccount(ctx context.Context, db record.DB, fields ...record.Assignment[Account]) (Account, error) {
+func (opsAccount) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Account]) (Account, error) {
 	return storeAccount.Create(ctx, db, fields...)
 }
 
-func FindAccount(ctx context.Context, db record.DB, keyID int64) (Account, error) {
+func (opsAccount) Find(ctx context.Context, db record.DB, keyID int64) (Account, error) {
 	return storeAccount.Find(ctx, db, keyID)
 }
 
-func UpdateAccount(ctx context.Context, db record.DB, keyID int64, fields ...record.Assignment[Account]) (Account, error) {
+func (opsAccount) Update(ctx context.Context, db record.DB, keyID int64, fields ...record.Assignment[Account]) (Account, error) {
 	return storeAccount.Update(ctx, db, []any{keyID}, fields...)
 }
 
-func DestroyAccount(ctx context.Context, db record.DB, keyID int64) (Account, error) {
+func (opsAccount) Destroy(ctx context.Context, db record.DB, keyID int64) (Account, error) {
 	return storeAccount.Destroy(ctx, db, keyID)
 }
 
-func TouchAccountLater(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Account]) error {
+func (opsAccount) TouchLater(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Account]) error {
 	return storeAccount.TouchLater(ctx, db, []any{keyID}, opts...)
 }
 
-func TouchAccount(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Account]) (Account, error) {
+func (opsAccount) Touch(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Account]) (Account, error) {
 	return storeAccount.TouchFields(ctx, db, []any{keyID}, opts...)
 }
 
@@ -131,6 +134,8 @@ type Avatar struct {
 	Data   []byte `db:"data"`
 	User   *User  `db:"-" json:"-"`
 }
+
+type opsAvatar struct{}
 
 var batchesAvatar = record.BatchSchema[Avatar]{Keys: []record.BatchKey{
 	{Columns: []string{"user_id"}, Primary: true},
@@ -142,6 +147,7 @@ var columnsAvatar = record.Columns[Avatar]("user_id", "data")
 
 type tableAvatar struct {
 	record.Relation[Avatar]
+	opsAvatar
 	UserID arel.Number[Avatar, int64, pgtype.Numeric, pgtype.Numeric]
 	Data   arel.Column[Avatar, []byte]
 	User   record.Association[Avatar, User]
@@ -161,7 +167,7 @@ var Avatars = tableAvatar{
 	}).WithInverse("User.Avatar", func(child *User, owner *Avatar) { child.Avatar = owner }),
 }
 
-func DiffAvatar(before, after *Avatar) record.Diff[Avatar] {
+func (opsAvatar) Diff(before, after *Avatar) record.Diff[Avatar] {
 	var d record.Diff[Avatar]
 	record.Compare(&d, &Avatars.UserID, before.UserID, after.UserID)
 	record.Compare(&d, &Avatars.Data, before.Data, after.Data)
@@ -172,47 +178,47 @@ var storeAvatar = record.NewStore[Avatar]("public", "avatars", []string{"user_id
 	record.UniqueIndex{Name: "avatars_pkey", Columns: []string{"user_id"}, Constraint: "avatars_pkey"},
 )
 
-func BuildInsertAvatars(rows []record.Row[Avatar], opts record.InsertOptions[Avatar]) (arel.Mutation[Avatar], error) {
+func (opsAvatar) BuildInsert(rows []record.Row[Avatar], opts record.InsertOptions[Avatar]) (arel.Mutation[Avatar], error) {
 	return storeAvatar.BuildInsert(rows, opts)
 }
 
-func InsertAvatars(ctx context.Context, db record.DB, rows []record.Row[Avatar], opts record.InsertOptions[Avatar]) ([]Avatar, error) {
+func (opsAvatar) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Avatar], opts record.InsertOptions[Avatar]) ([]Avatar, error) {
 	return storeAvatar.InsertAll(ctx, db, rows, opts)
 }
 
-func BuildUpsertAvatars(rows []record.Row[Avatar], opts record.UpsertOptions[Avatar]) (arel.Mutation[Avatar], error) {
+func (opsAvatar) BuildUpsert(rows []record.Row[Avatar], opts record.UpsertOptions[Avatar]) (arel.Mutation[Avatar], error) {
 	return storeAvatar.BuildUpsert(rows, opts)
 }
 
-func UpsertAvatars(ctx context.Context, db record.DB, rows []record.Row[Avatar], opts record.UpsertOptions[Avatar]) ([]Avatar, error) {
+func (opsAvatar) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Avatar], opts record.UpsertOptions[Avatar]) ([]Avatar, error) {
 	return storeAvatar.UpsertAll(ctx, db, rows, opts)
 }
 
-func FindOrCreateAvatar(ctx context.Context, db record.DB, lookup record.Lookup[Avatar]) (Avatar, bool, error) {
+func (opsAvatar) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Avatar]) (Avatar, bool, error) {
 	return storeAvatar.FindOrCreate(ctx, db, lookup)
 }
 
-func CreateOrFindAvatar(ctx context.Context, db record.DB, lookup record.Lookup[Avatar]) (Avatar, bool, error) {
+func (opsAvatar) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Avatar]) (Avatar, bool, error) {
 	return storeAvatar.CreateOrFind(ctx, db, lookup)
 }
 
-func AvatarKey(keyUserID int64) record.Key[Avatar] {
+func (opsAvatar) Key(keyUserID int64) record.Key[Avatar] {
 	return record.NewKey[Avatar](arel.Arg("pg_catalog", "int8", keyUserID))
 }
 
-func CreateAvatar(ctx context.Context, db record.DB, fields ...record.Assignment[Avatar]) (Avatar, error) {
+func (opsAvatar) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Avatar]) (Avatar, error) {
 	return storeAvatar.Create(ctx, db, fields...)
 }
 
-func FindAvatar(ctx context.Context, db record.DB, keyUserID int64) (Avatar, error) {
+func (opsAvatar) Find(ctx context.Context, db record.DB, keyUserID int64) (Avatar, error) {
 	return storeAvatar.Find(ctx, db, keyUserID)
 }
 
-func UpdateAvatar(ctx context.Context, db record.DB, keyUserID int64, fields ...record.Assignment[Avatar]) (Avatar, error) {
+func (opsAvatar) Update(ctx context.Context, db record.DB, keyUserID int64, fields ...record.Assignment[Avatar]) (Avatar, error) {
 	return storeAvatar.Update(ctx, db, []any{keyUserID}, fields...)
 }
 
-func DestroyAvatar(ctx context.Context, db record.DB, keyUserID int64) (Avatar, error) {
+func (opsAvatar) Destroy(ctx context.Context, db record.DB, keyUserID int64) (Avatar, error) {
 	return storeAvatar.Destroy(ctx, db, keyUserID)
 }
 
@@ -221,6 +227,8 @@ type EmailVerification struct {
 	EmailAddress string    `db:"email_address"`
 	ExpiresAt    time.Time `db:"expires_at"`
 }
+
+type opsEmailVerification struct{}
 
 var batchesEmailVerification = record.BatchSchema[EmailVerification]{Keys: []record.BatchKey{
 	{Columns: []string{"token_digest"}, Primary: true},
@@ -233,6 +241,7 @@ var columnsEmailVerification = record.Columns[EmailVerification]("token_digest",
 
 type tableEmailVerification struct {
 	record.Relation[EmailVerification]
+	opsEmailVerification
 	TokenDigest  arel.Text[EmailVerification]
 	EmailAddress arel.Text[EmailVerification]
 	ExpiresAt    arel.Ordered[EmailVerification, time.Time]
@@ -245,7 +254,7 @@ var EmailVerifications = tableEmailVerification{
 	ExpiresAt:    arel.Ordered[EmailVerification, time.Time]{Column: "expires_at"},
 }
 
-func DiffEmailVerification(before, after *EmailVerification) record.Diff[EmailVerification] {
+func (opsEmailVerification) Diff(before, after *EmailVerification) record.Diff[EmailVerification] {
 	var d record.Diff[EmailVerification]
 	record.Compare(&d, &EmailVerifications.TokenDigest, before.TokenDigest, after.TokenDigest)
 	record.Compare(&d, &EmailVerifications.EmailAddress, before.EmailAddress, after.EmailAddress)
@@ -257,59 +266,59 @@ var storeEmailVerification = record.NewStore[EmailVerification]("public", "email
 	record.UniqueIndex{Name: "email_verifications_pkey", Columns: []string{"token_digest"}, Constraint: "email_verifications_pkey"},
 ).WithTouchColumns([]string{"expires_at"}...)
 
-func BuildInsertEmailVerifications(rows []record.Row[EmailVerification], opts record.InsertOptions[EmailVerification]) (arel.Mutation[EmailVerification], error) {
+func (opsEmailVerification) BuildInsert(rows []record.Row[EmailVerification], opts record.InsertOptions[EmailVerification]) (arel.Mutation[EmailVerification], error) {
 	return storeEmailVerification.BuildInsert(rows, opts)
 }
 
-func InsertEmailVerifications(ctx context.Context, db record.DB, rows []record.Row[EmailVerification], opts record.InsertOptions[EmailVerification]) ([]EmailVerification, error) {
+func (opsEmailVerification) InsertAll(ctx context.Context, db record.DB, rows []record.Row[EmailVerification], opts record.InsertOptions[EmailVerification]) ([]EmailVerification, error) {
 	return storeEmailVerification.InsertAll(ctx, db, rows, opts)
 }
 
-func BuildUpsertEmailVerifications(rows []record.Row[EmailVerification], opts record.UpsertOptions[EmailVerification]) (arel.Mutation[EmailVerification], error) {
+func (opsEmailVerification) BuildUpsert(rows []record.Row[EmailVerification], opts record.UpsertOptions[EmailVerification]) (arel.Mutation[EmailVerification], error) {
 	return storeEmailVerification.BuildUpsert(rows, opts)
 }
 
-func UpsertEmailVerifications(ctx context.Context, db record.DB, rows []record.Row[EmailVerification], opts record.UpsertOptions[EmailVerification]) ([]EmailVerification, error) {
+func (opsEmailVerification) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[EmailVerification], opts record.UpsertOptions[EmailVerification]) ([]EmailVerification, error) {
 	return storeEmailVerification.UpsertAll(ctx, db, rows, opts)
 }
 
-func FindOrCreateEmailVerification(ctx context.Context, db record.DB, lookup record.Lookup[EmailVerification]) (EmailVerification, bool, error) {
+func (opsEmailVerification) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[EmailVerification]) (EmailVerification, bool, error) {
 	return storeEmailVerification.FindOrCreate(ctx, db, lookup)
 }
 
-func CreateOrFindEmailVerification(ctx context.Context, db record.DB, lookup record.Lookup[EmailVerification]) (EmailVerification, bool, error) {
+func (opsEmailVerification) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[EmailVerification]) (EmailVerification, bool, error) {
 	return storeEmailVerification.CreateOrFind(ctx, db, lookup)
 }
 
-func EmailVerificationKey(keyTokenDigest string) record.Key[EmailVerification] {
+func (opsEmailVerification) Key(keyTokenDigest string) record.Key[EmailVerification] {
 	return record.NewKey[EmailVerification](arel.Arg("pg_catalog", "text", keyTokenDigest))
 }
 
-func TouchEmailVerificationWhere(ctx context.Context, db record.DB, scope arel.Source[EmailVerification], opts ...record.TouchOptions[EmailVerification]) ([]EmailVerification, error) {
+func (opsEmailVerification) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[EmailVerification], opts ...record.TouchOptions[EmailVerification]) ([]EmailVerification, error) {
 	return storeEmailVerification.TouchWhere(ctx, db, scope, opts...)
 }
 
-func CreateEmailVerification(ctx context.Context, db record.DB, fields ...record.Assignment[EmailVerification]) (EmailVerification, error) {
+func (opsEmailVerification) Create(ctx context.Context, db record.DB, fields ...record.Assignment[EmailVerification]) (EmailVerification, error) {
 	return storeEmailVerification.Create(ctx, db, fields...)
 }
 
-func FindEmailVerification(ctx context.Context, db record.DB, keyTokenDigest string) (EmailVerification, error) {
+func (opsEmailVerification) Find(ctx context.Context, db record.DB, keyTokenDigest string) (EmailVerification, error) {
 	return storeEmailVerification.Find(ctx, db, keyTokenDigest)
 }
 
-func UpdateEmailVerification(ctx context.Context, db record.DB, keyTokenDigest string, fields ...record.Assignment[EmailVerification]) (EmailVerification, error) {
+func (opsEmailVerification) Update(ctx context.Context, db record.DB, keyTokenDigest string, fields ...record.Assignment[EmailVerification]) (EmailVerification, error) {
 	return storeEmailVerification.Update(ctx, db, []any{keyTokenDigest}, fields...)
 }
 
-func DestroyEmailVerification(ctx context.Context, db record.DB, keyTokenDigest string) (EmailVerification, error) {
+func (opsEmailVerification) Destroy(ctx context.Context, db record.DB, keyTokenDigest string) (EmailVerification, error) {
 	return storeEmailVerification.Destroy(ctx, db, keyTokenDigest)
 }
 
-func TouchEmailVerificationLater(ctx context.Context, db record.DB, keyTokenDigest string, opts ...record.TouchOptions[EmailVerification]) error {
+func (opsEmailVerification) TouchLater(ctx context.Context, db record.DB, keyTokenDigest string, opts ...record.TouchOptions[EmailVerification]) error {
 	return storeEmailVerification.TouchLater(ctx, db, []any{keyTokenDigest}, opts...)
 }
 
-func TouchEmailVerification(ctx context.Context, db record.DB, keyTokenDigest string, opts ...record.TouchOptions[EmailVerification]) (EmailVerification, error) {
+func (opsEmailVerification) Touch(ctx context.Context, db record.DB, keyTokenDigest string, opts ...record.TouchOptions[EmailVerification]) (EmailVerification, error) {
 	return storeEmailVerification.TouchFields(ctx, db, []any{keyTokenDigest}, opts...)
 }
 
@@ -326,6 +335,8 @@ type Membership struct {
 	RoomConnections []RoomConnection `db:"-" json:"-"`
 }
 
+type opsMembership struct{}
+
 var batchesMembership = record.BatchSchema[Membership]{Keys: []record.BatchKey{
 	{Columns: []string{"id"}, Primary: true},
 	{Columns: []string{"room_id", "user_id"}},
@@ -341,6 +352,7 @@ var columnsMembership = record.Columns[Membership]("id", "room_id", "user_id", "
 
 type tableMembership struct {
 	record.Relation[Membership]
+	opsMembership
 	ID              arel.Number[Membership, int64, pgtype.Numeric, pgtype.Numeric]
 	RoomID          arel.Number[Membership, int64, pgtype.Numeric, pgtype.Numeric]
 	UserID          arel.Number[Membership, int64, pgtype.Numeric, pgtype.Numeric]
@@ -388,7 +400,7 @@ var Memberships = tableMembership{
 	}).WithParentKeys([]string{"id"}).WithInverse("RoomConnection.Membership", func(child *RoomConnection, owner *Membership) { child.Membership = owner }),
 }
 
-func DiffMembership(before, after *Membership) record.Diff[Membership] {
+func (opsMembership) Diff(before, after *Membership) record.Diff[Membership] {
 	var d record.Diff[Membership]
 	record.Compare(&d, &Memberships.ID, before.ID, after.ID)
 	record.Compare(&d, &Memberships.RoomID, before.RoomID, after.RoomID)
@@ -405,59 +417,59 @@ var storeMembership = record.NewStore[Membership]("public", "memberships", []str
 	record.UniqueIndex{Name: "memberships_room_id_user_id_key", Columns: []string{"room_id", "user_id"}, Constraint: "memberships_room_id_user_id_key"},
 ).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at", "unread_at"}...)
 
-func BuildInsertMemberships(rows []record.Row[Membership], opts record.InsertOptions[Membership]) (arel.Mutation[Membership], error) {
+func (opsMembership) BuildInsert(rows []record.Row[Membership], opts record.InsertOptions[Membership]) (arel.Mutation[Membership], error) {
 	return storeMembership.BuildInsert(rows, opts)
 }
 
-func InsertMemberships(ctx context.Context, db record.DB, rows []record.Row[Membership], opts record.InsertOptions[Membership]) ([]Membership, error) {
+func (opsMembership) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Membership], opts record.InsertOptions[Membership]) ([]Membership, error) {
 	return storeMembership.InsertAll(ctx, db, rows, opts)
 }
 
-func BuildUpsertMemberships(rows []record.Row[Membership], opts record.UpsertOptions[Membership]) (arel.Mutation[Membership], error) {
+func (opsMembership) BuildUpsert(rows []record.Row[Membership], opts record.UpsertOptions[Membership]) (arel.Mutation[Membership], error) {
 	return storeMembership.BuildUpsert(rows, opts)
 }
 
-func UpsertMemberships(ctx context.Context, db record.DB, rows []record.Row[Membership], opts record.UpsertOptions[Membership]) ([]Membership, error) {
+func (opsMembership) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Membership], opts record.UpsertOptions[Membership]) ([]Membership, error) {
 	return storeMembership.UpsertAll(ctx, db, rows, opts)
 }
 
-func FindOrCreateMembership(ctx context.Context, db record.DB, lookup record.Lookup[Membership]) (Membership, bool, error) {
+func (opsMembership) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Membership]) (Membership, bool, error) {
 	return storeMembership.FindOrCreate(ctx, db, lookup)
 }
 
-func CreateOrFindMembership(ctx context.Context, db record.DB, lookup record.Lookup[Membership]) (Membership, bool, error) {
+func (opsMembership) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Membership]) (Membership, bool, error) {
 	return storeMembership.CreateOrFind(ctx, db, lookup)
 }
 
-func MembershipKey(keyID int64) record.Key[Membership] {
+func (opsMembership) Key(keyID int64) record.Key[Membership] {
 	return record.NewKey[Membership](arel.Arg("pg_catalog", "int8", keyID))
 }
 
-func TouchMembershipWhere(ctx context.Context, db record.DB, scope arel.Source[Membership], opts ...record.TouchOptions[Membership]) ([]Membership, error) {
+func (opsMembership) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[Membership], opts ...record.TouchOptions[Membership]) ([]Membership, error) {
 	return storeMembership.TouchWhere(ctx, db, scope, opts...)
 }
 
-func CreateMembership(ctx context.Context, db record.DB, fields ...record.Assignment[Membership]) (Membership, error) {
+func (opsMembership) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Membership]) (Membership, error) {
 	return storeMembership.Create(ctx, db, fields...)
 }
 
-func FindMembership(ctx context.Context, db record.DB, keyID int64) (Membership, error) {
+func (opsMembership) Find(ctx context.Context, db record.DB, keyID int64) (Membership, error) {
 	return storeMembership.Find(ctx, db, keyID)
 }
 
-func UpdateMembership(ctx context.Context, db record.DB, keyID int64, fields ...record.Assignment[Membership]) (Membership, error) {
+func (opsMembership) Update(ctx context.Context, db record.DB, keyID int64, fields ...record.Assignment[Membership]) (Membership, error) {
 	return storeMembership.Update(ctx, db, []any{keyID}, fields...)
 }
 
-func DestroyMembership(ctx context.Context, db record.DB, keyID int64) (Membership, error) {
+func (opsMembership) Destroy(ctx context.Context, db record.DB, keyID int64) (Membership, error) {
 	return storeMembership.Destroy(ctx, db, keyID)
 }
 
-func TouchMembershipLater(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Membership]) error {
+func (opsMembership) TouchLater(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Membership]) error {
 	return storeMembership.TouchLater(ctx, db, []any{keyID}, opts...)
 }
 
-func TouchMembership(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Membership]) (Membership, error) {
+func (opsMembership) Touch(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Membership]) (Membership, error) {
 	return storeMembership.TouchFields(ctx, db, []any{keyID}, opts...)
 }
 
@@ -467,6 +479,8 @@ type MessageFile struct {
 	Preview   *[]byte  `db:"preview"`
 	Message   *Message `db:"-" json:"-"`
 }
+
+type opsMessageFile struct{}
 
 var batchesMessageFile = record.BatchSchema[MessageFile]{Keys: []record.BatchKey{
 	{Columns: []string{"message_id"}, Primary: true},
@@ -478,6 +492,7 @@ var columnsMessageFile = record.Columns[MessageFile]("message_id", "original", "
 
 type tableMessageFile struct {
 	record.Relation[MessageFile]
+	opsMessageFile
 	MessageID arel.Number[MessageFile, int64, pgtype.Numeric, pgtype.Numeric]
 	Original  arel.Column[MessageFile, []byte]
 	Preview   arel.Column[MessageFile, []byte]
@@ -499,7 +514,7 @@ var MessageFiles = tableMessageFile{
 	}).WithInverse("Message.MessageFile", func(child *Message, owner *MessageFile) { child.MessageFile = owner }),
 }
 
-func DiffMessageFile(before, after *MessageFile) record.Diff[MessageFile] {
+func (opsMessageFile) Diff(before, after *MessageFile) record.Diff[MessageFile] {
 	var d record.Diff[MessageFile]
 	record.Compare(&d, &MessageFiles.MessageID, before.MessageID, after.MessageID)
 	record.Compare(&d, &MessageFiles.Original, before.Original, after.Original)
@@ -511,47 +526,47 @@ var storeMessageFile = record.NewStore[MessageFile]("public", "message_files", [
 	record.UniqueIndex{Name: "message_files_pkey", Columns: []string{"message_id"}, Constraint: "message_files_pkey"},
 )
 
-func BuildInsertMessageFiles(rows []record.Row[MessageFile], opts record.InsertOptions[MessageFile]) (arel.Mutation[MessageFile], error) {
+func (opsMessageFile) BuildInsert(rows []record.Row[MessageFile], opts record.InsertOptions[MessageFile]) (arel.Mutation[MessageFile], error) {
 	return storeMessageFile.BuildInsert(rows, opts)
 }
 
-func InsertMessageFiles(ctx context.Context, db record.DB, rows []record.Row[MessageFile], opts record.InsertOptions[MessageFile]) ([]MessageFile, error) {
+func (opsMessageFile) InsertAll(ctx context.Context, db record.DB, rows []record.Row[MessageFile], opts record.InsertOptions[MessageFile]) ([]MessageFile, error) {
 	return storeMessageFile.InsertAll(ctx, db, rows, opts)
 }
 
-func BuildUpsertMessageFiles(rows []record.Row[MessageFile], opts record.UpsertOptions[MessageFile]) (arel.Mutation[MessageFile], error) {
+func (opsMessageFile) BuildUpsert(rows []record.Row[MessageFile], opts record.UpsertOptions[MessageFile]) (arel.Mutation[MessageFile], error) {
 	return storeMessageFile.BuildUpsert(rows, opts)
 }
 
-func UpsertMessageFiles(ctx context.Context, db record.DB, rows []record.Row[MessageFile], opts record.UpsertOptions[MessageFile]) ([]MessageFile, error) {
+func (opsMessageFile) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[MessageFile], opts record.UpsertOptions[MessageFile]) ([]MessageFile, error) {
 	return storeMessageFile.UpsertAll(ctx, db, rows, opts)
 }
 
-func FindOrCreateMessageFile(ctx context.Context, db record.DB, lookup record.Lookup[MessageFile]) (MessageFile, bool, error) {
+func (opsMessageFile) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[MessageFile]) (MessageFile, bool, error) {
 	return storeMessageFile.FindOrCreate(ctx, db, lookup)
 }
 
-func CreateOrFindMessageFile(ctx context.Context, db record.DB, lookup record.Lookup[MessageFile]) (MessageFile, bool, error) {
+func (opsMessageFile) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[MessageFile]) (MessageFile, bool, error) {
 	return storeMessageFile.CreateOrFind(ctx, db, lookup)
 }
 
-func MessageFileKey(keyMessageID int64) record.Key[MessageFile] {
+func (opsMessageFile) Key(keyMessageID int64) record.Key[MessageFile] {
 	return record.NewKey[MessageFile](arel.Arg("pg_catalog", "int8", keyMessageID))
 }
 
-func CreateMessageFile(ctx context.Context, db record.DB, fields ...record.Assignment[MessageFile]) (MessageFile, error) {
+func (opsMessageFile) Create(ctx context.Context, db record.DB, fields ...record.Assignment[MessageFile]) (MessageFile, error) {
 	return storeMessageFile.Create(ctx, db, fields...)
 }
 
-func FindMessageFile(ctx context.Context, db record.DB, keyMessageID int64) (MessageFile, error) {
+func (opsMessageFile) Find(ctx context.Context, db record.DB, keyMessageID int64) (MessageFile, error) {
 	return storeMessageFile.Find(ctx, db, keyMessageID)
 }
 
-func UpdateMessageFile(ctx context.Context, db record.DB, keyMessageID int64, fields ...record.Assignment[MessageFile]) (MessageFile, error) {
+func (opsMessageFile) Update(ctx context.Context, db record.DB, keyMessageID int64, fields ...record.Assignment[MessageFile]) (MessageFile, error) {
 	return storeMessageFile.Update(ctx, db, []any{keyMessageID}, fields...)
 }
 
-func DestroyMessageFile(ctx context.Context, db record.DB, keyMessageID int64) (MessageFile, error) {
+func (opsMessageFile) Destroy(ctx context.Context, db record.DB, keyMessageID int64) (MessageFile, error) {
 	return storeMessageFile.Destroy(ctx, db, keyMessageID)
 }
 
@@ -573,6 +588,8 @@ type Message struct {
 	Room            *Room            `db:"-" json:"-"`
 }
 
+type opsMessage struct{}
+
 var batchesMessage = record.BatchSchema[Message]{Keys: []record.BatchKey{
 	{Columns: []string{"id"}, Primary: true},
 }, Columns: map[string]func(*Message) any{
@@ -592,6 +609,7 @@ var columnsMessage = record.Columns[Message]("id", "room_id", "creator_id", "bod
 
 type tableMessage struct {
 	record.Relation[Message]
+	opsMessage
 	ID              arel.Number[Message, int64, pgtype.Numeric, pgtype.Numeric]
 	RoomID          arel.Number[Message, int64, pgtype.Numeric, pgtype.Numeric]
 	CreatorID       arel.Number[Message, int64, pgtype.Numeric, pgtype.Numeric]
@@ -649,7 +667,7 @@ var Messages = tableMessage{
 	}),
 }
 
-func DiffMessage(before, after *Message) record.Diff[Message] {
+func (opsMessage) Diff(before, after *Message) record.Diff[Message] {
 	var d record.Diff[Message]
 	record.Compare(&d, &Messages.ID, before.ID, after.ID)
 	record.Compare(&d, &Messages.RoomID, before.RoomID, after.RoomID)
@@ -670,67 +688,67 @@ var storeMessage = record.NewStore[Message]("public", "messages", []string{"id"}
 	record.UniqueIndex{Name: "messages_pkey", Columns: []string{"id"}, Constraint: "messages_pkey"},
 ).WithCounterColumns([]string{"byte_size"}...).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
 
-func BuildInsertMessages(rows []record.Row[Message], opts record.InsertOptions[Message]) (arel.Mutation[Message], error) {
+func (opsMessage) BuildInsert(rows []record.Row[Message], opts record.InsertOptions[Message]) (arel.Mutation[Message], error) {
 	return storeMessage.BuildInsert(rows, opts)
 }
 
-func InsertMessages(ctx context.Context, db record.DB, rows []record.Row[Message], opts record.InsertOptions[Message]) ([]Message, error) {
+func (opsMessage) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Message], opts record.InsertOptions[Message]) ([]Message, error) {
 	return storeMessage.InsertAll(ctx, db, rows, opts)
 }
 
-func BuildUpsertMessages(rows []record.Row[Message], opts record.UpsertOptions[Message]) (arel.Mutation[Message], error) {
+func (opsMessage) BuildUpsert(rows []record.Row[Message], opts record.UpsertOptions[Message]) (arel.Mutation[Message], error) {
 	return storeMessage.BuildUpsert(rows, opts)
 }
 
-func UpsertMessages(ctx context.Context, db record.DB, rows []record.Row[Message], opts record.UpsertOptions[Message]) ([]Message, error) {
+func (opsMessage) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Message], opts record.UpsertOptions[Message]) ([]Message, error) {
 	return storeMessage.UpsertAll(ctx, db, rows, opts)
 }
 
-func FindOrCreateMessage(ctx context.Context, db record.DB, lookup record.Lookup[Message]) (Message, bool, error) {
+func (opsMessage) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Message]) (Message, bool, error) {
 	return storeMessage.FindOrCreate(ctx, db, lookup)
 }
 
-func CreateOrFindMessage(ctx context.Context, db record.DB, lookup record.Lookup[Message]) (Message, bool, error) {
+func (opsMessage) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Message]) (Message, bool, error) {
 	return storeMessage.CreateOrFind(ctx, db, lookup)
 }
 
-func MessageKey(keyID int64) record.Key[Message] {
+func (opsMessage) Key(keyID int64) record.Key[Message] {
 	return record.NewKey[Message](arel.Arg("pg_catalog", "int8", keyID))
 }
 
-func UpdateMessageCounters(ctx context.Context, db record.DB, keyID int64, updates ...record.CounterUpdate[Message]) (Message, error) {
+func (opsMessage) UpdateCounters(ctx context.Context, db record.DB, keyID int64, updates ...record.CounterUpdate[Message]) (Message, error) {
 	return storeMessage.UpdateCounters(ctx, db, []any{keyID}, updates...)
 }
 
-func UpdateMessageCountersWhere(ctx context.Context, db record.DB, scope arel.Source[Message], updates ...record.CounterUpdate[Message]) ([]Message, error) {
+func (opsMessage) UpdateCountersWhere(ctx context.Context, db record.DB, scope arel.Source[Message], updates ...record.CounterUpdate[Message]) ([]Message, error) {
 	return storeMessage.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
-func TouchMessageWhere(ctx context.Context, db record.DB, scope arel.Source[Message], opts ...record.TouchOptions[Message]) ([]Message, error) {
+func (opsMessage) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[Message], opts ...record.TouchOptions[Message]) ([]Message, error) {
 	return storeMessage.TouchWhere(ctx, db, scope, opts...)
 }
 
-func CreateMessage(ctx context.Context, db record.DB, fields ...record.Assignment[Message]) (Message, error) {
+func (opsMessage) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Message]) (Message, error) {
 	return storeMessage.Create(ctx, db, fields...)
 }
 
-func FindMessage(ctx context.Context, db record.DB, keyID int64) (Message, error) {
+func (opsMessage) Find(ctx context.Context, db record.DB, keyID int64) (Message, error) {
 	return storeMessage.Find(ctx, db, keyID)
 }
 
-func UpdateMessage(ctx context.Context, db record.DB, keyID int64, fields ...record.Assignment[Message]) (Message, error) {
+func (opsMessage) Update(ctx context.Context, db record.DB, keyID int64, fields ...record.Assignment[Message]) (Message, error) {
 	return storeMessage.Update(ctx, db, []any{keyID}, fields...)
 }
 
-func DestroyMessage(ctx context.Context, db record.DB, keyID int64) (Message, error) {
+func (opsMessage) Destroy(ctx context.Context, db record.DB, keyID int64) (Message, error) {
 	return storeMessage.Destroy(ctx, db, keyID)
 }
 
-func TouchMessageLater(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Message]) error {
+func (opsMessage) TouchLater(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Message]) error {
 	return storeMessage.TouchLater(ctx, db, []any{keyID}, opts...)
 }
 
-func TouchMessage(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Message]) (Message, error) {
+func (opsMessage) Touch(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Message]) (Message, error) {
 	return storeMessage.TouchFields(ctx, db, []any{keyID}, opts...)
 }
 
@@ -743,6 +761,8 @@ type RoomConnection struct {
 	Membership   *Membership `db:"-" json:"-"`
 	Session      *Session    `db:"-" json:"-"`
 }
+
+type opsRoomConnection struct{}
 
 var batchesRoomConnection = record.BatchSchema[RoomConnection]{Keys: []record.BatchKey{
 	{Columns: []string{"id"}, Primary: true},
@@ -757,6 +777,7 @@ var columnsRoomConnection = record.Columns[RoomConnection]("id", "membership_id"
 
 type tableRoomConnection struct {
 	record.Relation[RoomConnection]
+	opsRoomConnection
 	ID           arel.Text[RoomConnection]
 	MembershipID arel.Number[RoomConnection, int64, pgtype.Numeric, pgtype.Numeric]
 	SessionID    arel.Number[RoomConnection, int64, pgtype.Numeric, pgtype.Numeric]
@@ -791,7 +812,7 @@ var RoomConnections = tableRoomConnection{
 	}),
 }
 
-func DiffRoomConnection(before, after *RoomConnection) record.Diff[RoomConnection] {
+func (opsRoomConnection) Diff(before, after *RoomConnection) record.Diff[RoomConnection] {
 	var d record.Diff[RoomConnection]
 	record.Compare(&d, &RoomConnections.ID, before.ID, after.ID)
 	record.Compare(&d, &RoomConnections.MembershipID, before.MembershipID, after.MembershipID)
@@ -805,59 +826,59 @@ var storeRoomConnection = record.NewStore[RoomConnection]("public", "room_connec
 	record.UniqueIndex{Name: "room_connections_pkey", Columns: []string{"id"}, Constraint: "room_connections_pkey"},
 ).WithTouchColumns([]string{"expires_at"}...)
 
-func BuildInsertRoomConnections(rows []record.Row[RoomConnection], opts record.InsertOptions[RoomConnection]) (arel.Mutation[RoomConnection], error) {
+func (opsRoomConnection) BuildInsert(rows []record.Row[RoomConnection], opts record.InsertOptions[RoomConnection]) (arel.Mutation[RoomConnection], error) {
 	return storeRoomConnection.BuildInsert(rows, opts)
 }
 
-func InsertRoomConnections(ctx context.Context, db record.DB, rows []record.Row[RoomConnection], opts record.InsertOptions[RoomConnection]) ([]RoomConnection, error) {
+func (opsRoomConnection) InsertAll(ctx context.Context, db record.DB, rows []record.Row[RoomConnection], opts record.InsertOptions[RoomConnection]) ([]RoomConnection, error) {
 	return storeRoomConnection.InsertAll(ctx, db, rows, opts)
 }
 
-func BuildUpsertRoomConnections(rows []record.Row[RoomConnection], opts record.UpsertOptions[RoomConnection]) (arel.Mutation[RoomConnection], error) {
+func (opsRoomConnection) BuildUpsert(rows []record.Row[RoomConnection], opts record.UpsertOptions[RoomConnection]) (arel.Mutation[RoomConnection], error) {
 	return storeRoomConnection.BuildUpsert(rows, opts)
 }
 
-func UpsertRoomConnections(ctx context.Context, db record.DB, rows []record.Row[RoomConnection], opts record.UpsertOptions[RoomConnection]) ([]RoomConnection, error) {
+func (opsRoomConnection) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[RoomConnection], opts record.UpsertOptions[RoomConnection]) ([]RoomConnection, error) {
 	return storeRoomConnection.UpsertAll(ctx, db, rows, opts)
 }
 
-func FindOrCreateRoomConnection(ctx context.Context, db record.DB, lookup record.Lookup[RoomConnection]) (RoomConnection, bool, error) {
+func (opsRoomConnection) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[RoomConnection]) (RoomConnection, bool, error) {
 	return storeRoomConnection.FindOrCreate(ctx, db, lookup)
 }
 
-func CreateOrFindRoomConnection(ctx context.Context, db record.DB, lookup record.Lookup[RoomConnection]) (RoomConnection, bool, error) {
+func (opsRoomConnection) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[RoomConnection]) (RoomConnection, bool, error) {
 	return storeRoomConnection.CreateOrFind(ctx, db, lookup)
 }
 
-func RoomConnectionKey(keyID string) record.Key[RoomConnection] {
+func (opsRoomConnection) Key(keyID string) record.Key[RoomConnection] {
 	return record.NewKey[RoomConnection](arel.Arg("pg_catalog", "text", keyID))
 }
 
-func TouchRoomConnectionWhere(ctx context.Context, db record.DB, scope arel.Source[RoomConnection], opts ...record.TouchOptions[RoomConnection]) ([]RoomConnection, error) {
+func (opsRoomConnection) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[RoomConnection], opts ...record.TouchOptions[RoomConnection]) ([]RoomConnection, error) {
 	return storeRoomConnection.TouchWhere(ctx, db, scope, opts...)
 }
 
-func CreateRoomConnection(ctx context.Context, db record.DB, fields ...record.Assignment[RoomConnection]) (RoomConnection, error) {
+func (opsRoomConnection) Create(ctx context.Context, db record.DB, fields ...record.Assignment[RoomConnection]) (RoomConnection, error) {
 	return storeRoomConnection.Create(ctx, db, fields...)
 }
 
-func FindRoomConnection(ctx context.Context, db record.DB, keyID string) (RoomConnection, error) {
+func (opsRoomConnection) Find(ctx context.Context, db record.DB, keyID string) (RoomConnection, error) {
 	return storeRoomConnection.Find(ctx, db, keyID)
 }
 
-func UpdateRoomConnection(ctx context.Context, db record.DB, keyID string, fields ...record.Assignment[RoomConnection]) (RoomConnection, error) {
+func (opsRoomConnection) Update(ctx context.Context, db record.DB, keyID string, fields ...record.Assignment[RoomConnection]) (RoomConnection, error) {
 	return storeRoomConnection.Update(ctx, db, []any{keyID}, fields...)
 }
 
-func DestroyRoomConnection(ctx context.Context, db record.DB, keyID string) (RoomConnection, error) {
+func (opsRoomConnection) Destroy(ctx context.Context, db record.DB, keyID string) (RoomConnection, error) {
 	return storeRoomConnection.Destroy(ctx, db, keyID)
 }
 
-func TouchRoomConnectionLater(ctx context.Context, db record.DB, keyID string, opts ...record.TouchOptions[RoomConnection]) error {
+func (opsRoomConnection) TouchLater(ctx context.Context, db record.DB, keyID string, opts ...record.TouchOptions[RoomConnection]) error {
 	return storeRoomConnection.TouchLater(ctx, db, []any{keyID}, opts...)
 }
 
-func TouchRoomConnection(ctx context.Context, db record.DB, keyID string, opts ...record.TouchOptions[RoomConnection]) (RoomConnection, error) {
+func (opsRoomConnection) Touch(ctx context.Context, db record.DB, keyID string, opts ...record.TouchOptions[RoomConnection]) (RoomConnection, error) {
 	return storeRoomConnection.TouchFields(ctx, db, []any{keyID}, opts...)
 }
 
@@ -875,6 +896,8 @@ type Room struct {
 	UsersThroughMemberships []User       `db:"-" json:"-"`
 }
 
+type opsRoom struct{}
+
 var batchesRoom = record.BatchSchema[Room]{Keys: []record.BatchKey{
 	{Columns: []string{"id"}, Primary: true},
 }, Columns: map[string]func(*Room) any{
@@ -890,6 +913,7 @@ var columnsRoom = record.Columns[Room]("id", "creator_id", "name", "kind", "crea
 
 type tableRoom struct {
 	record.Relation[Room]
+	opsRoom
 	ID                      arel.Number[Room, int64, pgtype.Numeric, pgtype.Numeric]
 	CreatorID               arel.Number[Room, int64, pgtype.Numeric, pgtype.Numeric]
 	Name                    arel.Text[Room]
@@ -946,7 +970,7 @@ var Rooms = tableRoom{
 	}), record.ProjectRecord(record.From[Membership]("public", "memberships"), columnsMembership).WithBatchSchema(&batchesMembership), "_grail_link", []string{"id"}, []string{"user_id"}, []string{"id"}),
 }
 
-func DiffRoom(before, after *Room) record.Diff[Room] {
+func (opsRoom) Diff(before, after *Room) record.Diff[Room] {
 	var d record.Diff[Room]
 	record.Compare(&d, &Rooms.ID, before.ID, after.ID)
 	record.Compare(&d, &Rooms.CreatorID, before.CreatorID, after.CreatorID)
@@ -962,67 +986,67 @@ var storeRoom = record.NewStore[Room]("public", "rooms", []string{"id"}, []strin
 	record.UniqueIndex{Name: "rooms_pkey", Columns: []string{"id"}, Constraint: "rooms_pkey"},
 ).WithCounterColumns([]string{"messages_count"}...).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
 
-func BuildInsertRooms(rows []record.Row[Room], opts record.InsertOptions[Room]) (arel.Mutation[Room], error) {
+func (opsRoom) BuildInsert(rows []record.Row[Room], opts record.InsertOptions[Room]) (arel.Mutation[Room], error) {
 	return storeRoom.BuildInsert(rows, opts)
 }
 
-func InsertRooms(ctx context.Context, db record.DB, rows []record.Row[Room], opts record.InsertOptions[Room]) ([]Room, error) {
+func (opsRoom) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Room], opts record.InsertOptions[Room]) ([]Room, error) {
 	return storeRoom.InsertAll(ctx, db, rows, opts)
 }
 
-func BuildUpsertRooms(rows []record.Row[Room], opts record.UpsertOptions[Room]) (arel.Mutation[Room], error) {
+func (opsRoom) BuildUpsert(rows []record.Row[Room], opts record.UpsertOptions[Room]) (arel.Mutation[Room], error) {
 	return storeRoom.BuildUpsert(rows, opts)
 }
 
-func UpsertRooms(ctx context.Context, db record.DB, rows []record.Row[Room], opts record.UpsertOptions[Room]) ([]Room, error) {
+func (opsRoom) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Room], opts record.UpsertOptions[Room]) ([]Room, error) {
 	return storeRoom.UpsertAll(ctx, db, rows, opts)
 }
 
-func FindOrCreateRoom(ctx context.Context, db record.DB, lookup record.Lookup[Room]) (Room, bool, error) {
+func (opsRoom) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Room]) (Room, bool, error) {
 	return storeRoom.FindOrCreate(ctx, db, lookup)
 }
 
-func CreateOrFindRoom(ctx context.Context, db record.DB, lookup record.Lookup[Room]) (Room, bool, error) {
+func (opsRoom) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Room]) (Room, bool, error) {
 	return storeRoom.CreateOrFind(ctx, db, lookup)
 }
 
-func RoomKey(keyID int64) record.Key[Room] {
+func (opsRoom) Key(keyID int64) record.Key[Room] {
 	return record.NewKey[Room](arel.Arg("pg_catalog", "int8", keyID))
 }
 
-func UpdateRoomCounters(ctx context.Context, db record.DB, keyID int64, updates ...record.CounterUpdate[Room]) (Room, error) {
+func (opsRoom) UpdateCounters(ctx context.Context, db record.DB, keyID int64, updates ...record.CounterUpdate[Room]) (Room, error) {
 	return storeRoom.UpdateCounters(ctx, db, []any{keyID}, updates...)
 }
 
-func UpdateRoomCountersWhere(ctx context.Context, db record.DB, scope arel.Source[Room], updates ...record.CounterUpdate[Room]) ([]Room, error) {
+func (opsRoom) UpdateCountersWhere(ctx context.Context, db record.DB, scope arel.Source[Room], updates ...record.CounterUpdate[Room]) ([]Room, error) {
 	return storeRoom.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
-func TouchRoomWhere(ctx context.Context, db record.DB, scope arel.Source[Room], opts ...record.TouchOptions[Room]) ([]Room, error) {
+func (opsRoom) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[Room], opts ...record.TouchOptions[Room]) ([]Room, error) {
 	return storeRoom.TouchWhere(ctx, db, scope, opts...)
 }
 
-func CreateRoom(ctx context.Context, db record.DB, fields ...record.Assignment[Room]) (Room, error) {
+func (opsRoom) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Room]) (Room, error) {
 	return storeRoom.Create(ctx, db, fields...)
 }
 
-func FindRoom(ctx context.Context, db record.DB, keyID int64) (Room, error) {
+func (opsRoom) Find(ctx context.Context, db record.DB, keyID int64) (Room, error) {
 	return storeRoom.Find(ctx, db, keyID)
 }
 
-func UpdateRoom(ctx context.Context, db record.DB, keyID int64, fields ...record.Assignment[Room]) (Room, error) {
+func (opsRoom) Update(ctx context.Context, db record.DB, keyID int64, fields ...record.Assignment[Room]) (Room, error) {
 	return storeRoom.Update(ctx, db, []any{keyID}, fields...)
 }
 
-func DestroyRoom(ctx context.Context, db record.DB, keyID int64) (Room, error) {
+func (opsRoom) Destroy(ctx context.Context, db record.DB, keyID int64) (Room, error) {
 	return storeRoom.Destroy(ctx, db, keyID)
 }
 
-func TouchRoomLater(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Room]) error {
+func (opsRoom) TouchLater(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Room]) error {
 	return storeRoom.TouchLater(ctx, db, []any{keyID}, opts...)
 }
 
-func TouchRoom(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Room]) (Room, error) {
+func (opsRoom) Touch(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Room]) (Room, error) {
 	return storeRoom.TouchFields(ctx, db, []any{keyID}, opts...)
 }
 
@@ -1034,6 +1058,8 @@ type Search struct {
 	UpdatedAt time.Time `db:"updated_at"`
 	User      *User     `db:"-" json:"-"`
 }
+
+type opsSearch struct{}
 
 var batchesSearch = record.BatchSchema[Search]{Keys: []record.BatchKey{
 	{Columns: []string{"id"}, Primary: true},
@@ -1049,6 +1075,7 @@ var columnsSearch = record.Columns[Search]("id", "user_id", "query", "created_at
 
 type tableSearch struct {
 	record.Relation[Search]
+	opsSearch
 	ID          arel.Number[Search, int64, pgtype.Numeric, pgtype.Numeric]
 	UserID      arel.Number[Search, int64, pgtype.Numeric, pgtype.Numeric]
 	QueryColumn arel.Text[Search]
@@ -1074,7 +1101,7 @@ var Searches = tableSearch{
 	}),
 }
 
-func DiffSearch(before, after *Search) record.Diff[Search] {
+func (opsSearch) Diff(before, after *Search) record.Diff[Search] {
 	var d record.Diff[Search]
 	record.Compare(&d, &Searches.ID, before.ID, after.ID)
 	record.Compare(&d, &Searches.UserID, before.UserID, after.UserID)
@@ -1089,59 +1116,59 @@ var storeSearch = record.NewStore[Search]("public", "searches", []string{"id"}, 
 	record.UniqueIndex{Name: "searches_user_id_query_key", Columns: []string{"user_id", "query"}, Constraint: "searches_user_id_query_key"},
 ).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
 
-func BuildInsertSearches(rows []record.Row[Search], opts record.InsertOptions[Search]) (arel.Mutation[Search], error) {
+func (opsSearch) BuildInsert(rows []record.Row[Search], opts record.InsertOptions[Search]) (arel.Mutation[Search], error) {
 	return storeSearch.BuildInsert(rows, opts)
 }
 
-func InsertSearches(ctx context.Context, db record.DB, rows []record.Row[Search], opts record.InsertOptions[Search]) ([]Search, error) {
+func (opsSearch) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Search], opts record.InsertOptions[Search]) ([]Search, error) {
 	return storeSearch.InsertAll(ctx, db, rows, opts)
 }
 
-func BuildUpsertSearches(rows []record.Row[Search], opts record.UpsertOptions[Search]) (arel.Mutation[Search], error) {
+func (opsSearch) BuildUpsert(rows []record.Row[Search], opts record.UpsertOptions[Search]) (arel.Mutation[Search], error) {
 	return storeSearch.BuildUpsert(rows, opts)
 }
 
-func UpsertSearches(ctx context.Context, db record.DB, rows []record.Row[Search], opts record.UpsertOptions[Search]) ([]Search, error) {
+func (opsSearch) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Search], opts record.UpsertOptions[Search]) ([]Search, error) {
 	return storeSearch.UpsertAll(ctx, db, rows, opts)
 }
 
-func FindOrCreateSearch(ctx context.Context, db record.DB, lookup record.Lookup[Search]) (Search, bool, error) {
+func (opsSearch) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Search]) (Search, bool, error) {
 	return storeSearch.FindOrCreate(ctx, db, lookup)
 }
 
-func CreateOrFindSearch(ctx context.Context, db record.DB, lookup record.Lookup[Search]) (Search, bool, error) {
+func (opsSearch) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Search]) (Search, bool, error) {
 	return storeSearch.CreateOrFind(ctx, db, lookup)
 }
 
-func SearchKey(keyID int64) record.Key[Search] {
+func (opsSearch) Key(keyID int64) record.Key[Search] {
 	return record.NewKey[Search](arel.Arg("pg_catalog", "int8", keyID))
 }
 
-func TouchSearchWhere(ctx context.Context, db record.DB, scope arel.Source[Search], opts ...record.TouchOptions[Search]) ([]Search, error) {
+func (opsSearch) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[Search], opts ...record.TouchOptions[Search]) ([]Search, error) {
 	return storeSearch.TouchWhere(ctx, db, scope, opts...)
 }
 
-func CreateSearch(ctx context.Context, db record.DB, fields ...record.Assignment[Search]) (Search, error) {
+func (opsSearch) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Search]) (Search, error) {
 	return storeSearch.Create(ctx, db, fields...)
 }
 
-func FindSearch(ctx context.Context, db record.DB, keyID int64) (Search, error) {
+func (opsSearch) Find(ctx context.Context, db record.DB, keyID int64) (Search, error) {
 	return storeSearch.Find(ctx, db, keyID)
 }
 
-func UpdateSearch(ctx context.Context, db record.DB, keyID int64, fields ...record.Assignment[Search]) (Search, error) {
+func (opsSearch) Update(ctx context.Context, db record.DB, keyID int64, fields ...record.Assignment[Search]) (Search, error) {
 	return storeSearch.Update(ctx, db, []any{keyID}, fields...)
 }
 
-func DestroySearch(ctx context.Context, db record.DB, keyID int64) (Search, error) {
+func (opsSearch) Destroy(ctx context.Context, db record.DB, keyID int64) (Search, error) {
 	return storeSearch.Destroy(ctx, db, keyID)
 }
 
-func TouchSearchLater(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Search]) error {
+func (opsSearch) TouchLater(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Search]) error {
 	return storeSearch.TouchLater(ctx, db, []any{keyID}, opts...)
 }
 
-func TouchSearch(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Search]) (Search, error) {
+func (opsSearch) Touch(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Search]) (Search, error) {
 	return storeSearch.TouchFields(ctx, db, []any{keyID}, opts...)
 }
 
@@ -1157,6 +1184,8 @@ type Session struct {
 	RoomConnections []RoomConnection `db:"-" json:"-"`
 	User            *User            `db:"-" json:"-"`
 }
+
+type opsSession struct{}
 
 var batchesSession = record.BatchSchema[Session]{Keys: []record.BatchKey{
 	{Columns: []string{"id"}, Primary: true},
@@ -1175,6 +1204,7 @@ var columnsSession = record.Columns[Session]("id", "user_id", "token_digest", "u
 
 type tableSession struct {
 	record.Relation[Session]
+	opsSession
 	ID              arel.Number[Session, int64, pgtype.Numeric, pgtype.Numeric]
 	UserID          arel.Number[Session, int64, pgtype.Numeric, pgtype.Numeric]
 	TokenDigest     arel.Text[Session]
@@ -1215,7 +1245,7 @@ var Sessions = tableSession{
 	}),
 }
 
-func DiffSession(before, after *Session) record.Diff[Session] {
+func (opsSession) Diff(before, after *Session) record.Diff[Session] {
 	var d record.Diff[Session]
 	record.Compare(&d, &Sessions.ID, before.ID, after.ID)
 	record.Compare(&d, &Sessions.UserID, before.UserID, after.UserID)
@@ -1233,59 +1263,59 @@ var storeSession = record.NewStore[Session]("public", "sessions", []string{"id"}
 	record.UniqueIndex{Name: "sessions_token_digest_key", Columns: []string{"token_digest"}, Constraint: "sessions_token_digest_key"},
 ).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"last_active_at", "created_at", "updated_at"}...)
 
-func BuildInsertSessions(rows []record.Row[Session], opts record.InsertOptions[Session]) (arel.Mutation[Session], error) {
+func (opsSession) BuildInsert(rows []record.Row[Session], opts record.InsertOptions[Session]) (arel.Mutation[Session], error) {
 	return storeSession.BuildInsert(rows, opts)
 }
 
-func InsertSessions(ctx context.Context, db record.DB, rows []record.Row[Session], opts record.InsertOptions[Session]) ([]Session, error) {
+func (opsSession) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Session], opts record.InsertOptions[Session]) ([]Session, error) {
 	return storeSession.InsertAll(ctx, db, rows, opts)
 }
 
-func BuildUpsertSessions(rows []record.Row[Session], opts record.UpsertOptions[Session]) (arel.Mutation[Session], error) {
+func (opsSession) BuildUpsert(rows []record.Row[Session], opts record.UpsertOptions[Session]) (arel.Mutation[Session], error) {
 	return storeSession.BuildUpsert(rows, opts)
 }
 
-func UpsertSessions(ctx context.Context, db record.DB, rows []record.Row[Session], opts record.UpsertOptions[Session]) ([]Session, error) {
+func (opsSession) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Session], opts record.UpsertOptions[Session]) ([]Session, error) {
 	return storeSession.UpsertAll(ctx, db, rows, opts)
 }
 
-func FindOrCreateSession(ctx context.Context, db record.DB, lookup record.Lookup[Session]) (Session, bool, error) {
+func (opsSession) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Session]) (Session, bool, error) {
 	return storeSession.FindOrCreate(ctx, db, lookup)
 }
 
-func CreateOrFindSession(ctx context.Context, db record.DB, lookup record.Lookup[Session]) (Session, bool, error) {
+func (opsSession) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Session]) (Session, bool, error) {
 	return storeSession.CreateOrFind(ctx, db, lookup)
 }
 
-func SessionKey(keyID int64) record.Key[Session] {
+func (opsSession) Key(keyID int64) record.Key[Session] {
 	return record.NewKey[Session](arel.Arg("pg_catalog", "int8", keyID))
 }
 
-func TouchSessionWhere(ctx context.Context, db record.DB, scope arel.Source[Session], opts ...record.TouchOptions[Session]) ([]Session, error) {
+func (opsSession) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[Session], opts ...record.TouchOptions[Session]) ([]Session, error) {
 	return storeSession.TouchWhere(ctx, db, scope, opts...)
 }
 
-func CreateSession(ctx context.Context, db record.DB, fields ...record.Assignment[Session]) (Session, error) {
+func (opsSession) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Session]) (Session, error) {
 	return storeSession.Create(ctx, db, fields...)
 }
 
-func FindSession(ctx context.Context, db record.DB, keyID int64) (Session, error) {
+func (opsSession) Find(ctx context.Context, db record.DB, keyID int64) (Session, error) {
 	return storeSession.Find(ctx, db, keyID)
 }
 
-func UpdateSession(ctx context.Context, db record.DB, keyID int64, fields ...record.Assignment[Session]) (Session, error) {
+func (opsSession) Update(ctx context.Context, db record.DB, keyID int64, fields ...record.Assignment[Session]) (Session, error) {
 	return storeSession.Update(ctx, db, []any{keyID}, fields...)
 }
 
-func DestroySession(ctx context.Context, db record.DB, keyID int64) (Session, error) {
+func (opsSession) Destroy(ctx context.Context, db record.DB, keyID int64) (Session, error) {
 	return storeSession.Destroy(ctx, db, keyID)
 }
 
-func TouchSessionLater(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Session]) error {
+func (opsSession) TouchLater(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Session]) error {
 	return storeSession.TouchLater(ctx, db, []any{keyID}, opts...)
 }
 
-func TouchSession(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Session]) (Session, error) {
+func (opsSession) Touch(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Session]) (Session, error) {
 	return storeSession.TouchFields(ctx, db, []any{keyID}, opts...)
 }
 
@@ -1307,6 +1337,8 @@ type User struct {
 	RoomsThroughMemberships []Room       `db:"-" json:"-"`
 }
 
+type opsUser struct{}
+
 var batchesUser = record.BatchSchema[User]{Keys: []record.BatchKey{
 	{Columns: []string{"email_address"}},
 	{Columns: []string{"id"}, Primary: true},
@@ -1324,6 +1356,7 @@ var columnsUser = record.Columns[User]("id", "name", "email_address", "password_
 
 type tableUser struct {
 	record.Relation[User]
+	opsUser
 	ID                      arel.Number[User, int64, pgtype.Numeric, pgtype.Numeric]
 	Name                    arel.Text[User]
 	EmailAddress            arel.Text[User]
@@ -1409,7 +1442,7 @@ var Users = tableUser{
 	}), record.ProjectRecord(record.From[Membership]("public", "memberships"), columnsMembership).WithBatchSchema(&batchesMembership), "_grail_link", []string{"id"}, []string{"room_id"}, []string{"id"}),
 }
 
-func DiffUser(before, after *User) record.Diff[User] {
+func (opsUser) Diff(before, after *User) record.Diff[User] {
 	var d record.Diff[User]
 	record.Compare(&d, &Users.ID, before.ID, after.ID)
 	record.Compare(&d, &Users.Name, before.Name, after.Name)
@@ -1427,58 +1460,58 @@ var storeUser = record.NewStore[User]("public", "users", []string{"id"}, []strin
 	record.UniqueIndex{Name: "users_pkey", Columns: []string{"id"}, Constraint: "users_pkey"},
 ).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
 
-func BuildInsertUsers(rows []record.Row[User], opts record.InsertOptions[User]) (arel.Mutation[User], error) {
+func (opsUser) BuildInsert(rows []record.Row[User], opts record.InsertOptions[User]) (arel.Mutation[User], error) {
 	return storeUser.BuildInsert(rows, opts)
 }
 
-func InsertUsers(ctx context.Context, db record.DB, rows []record.Row[User], opts record.InsertOptions[User]) ([]User, error) {
+func (opsUser) InsertAll(ctx context.Context, db record.DB, rows []record.Row[User], opts record.InsertOptions[User]) ([]User, error) {
 	return storeUser.InsertAll(ctx, db, rows, opts)
 }
 
-func BuildUpsertUsers(rows []record.Row[User], opts record.UpsertOptions[User]) (arel.Mutation[User], error) {
+func (opsUser) BuildUpsert(rows []record.Row[User], opts record.UpsertOptions[User]) (arel.Mutation[User], error) {
 	return storeUser.BuildUpsert(rows, opts)
 }
 
-func UpsertUsers(ctx context.Context, db record.DB, rows []record.Row[User], opts record.UpsertOptions[User]) ([]User, error) {
+func (opsUser) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[User], opts record.UpsertOptions[User]) ([]User, error) {
 	return storeUser.UpsertAll(ctx, db, rows, opts)
 }
 
-func FindOrCreateUser(ctx context.Context, db record.DB, lookup record.Lookup[User]) (User, bool, error) {
+func (opsUser) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[User]) (User, bool, error) {
 	return storeUser.FindOrCreate(ctx, db, lookup)
 }
 
-func CreateOrFindUser(ctx context.Context, db record.DB, lookup record.Lookup[User]) (User, bool, error) {
+func (opsUser) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[User]) (User, bool, error) {
 	return storeUser.CreateOrFind(ctx, db, lookup)
 }
 
-func UserKey(keyID int64) record.Key[User] {
+func (opsUser) Key(keyID int64) record.Key[User] {
 	return record.NewKey[User](arel.Arg("pg_catalog", "int8", keyID))
 }
 
-func TouchUserWhere(ctx context.Context, db record.DB, scope arel.Source[User], opts ...record.TouchOptions[User]) ([]User, error) {
+func (opsUser) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[User], opts ...record.TouchOptions[User]) ([]User, error) {
 	return storeUser.TouchWhere(ctx, db, scope, opts...)
 }
 
-func CreateUser(ctx context.Context, db record.DB, fields ...record.Assignment[User]) (User, error) {
+func (opsUser) Create(ctx context.Context, db record.DB, fields ...record.Assignment[User]) (User, error) {
 	return storeUser.Create(ctx, db, fields...)
 }
 
-func FindUser(ctx context.Context, db record.DB, keyID int64) (User, error) {
+func (opsUser) Find(ctx context.Context, db record.DB, keyID int64) (User, error) {
 	return storeUser.Find(ctx, db, keyID)
 }
 
-func UpdateUser(ctx context.Context, db record.DB, keyID int64, fields ...record.Assignment[User]) (User, error) {
+func (opsUser) Update(ctx context.Context, db record.DB, keyID int64, fields ...record.Assignment[User]) (User, error) {
 	return storeUser.Update(ctx, db, []any{keyID}, fields...)
 }
 
-func DestroyUser(ctx context.Context, db record.DB, keyID int64) (User, error) {
+func (opsUser) Destroy(ctx context.Context, db record.DB, keyID int64) (User, error) {
 	return storeUser.Destroy(ctx, db, keyID)
 }
 
-func TouchUserLater(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[User]) error {
+func (opsUser) TouchLater(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[User]) error {
 	return storeUser.TouchLater(ctx, db, []any{keyID}, opts...)
 }
 
-func TouchUser(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[User]) (User, error) {
+func (opsUser) Touch(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[User]) (User, error) {
 	return storeUser.TouchFields(ctx, db, []any{keyID}, opts...)
 }

@@ -56,7 +56,7 @@ func RecountRoom(ctx context.Context, db *pgxpool.Pool, id int64) (int64, error)
 		if !installed {
 			return errors.New("message counter trigger needs repair, run rooms:recount without an ID")
 		}
-		room, err := UpdateRoomCounters(ctx, tx, id, record.Recount(Rooms.MessagesCount, Rooms.Messages))
+		room, err := Rooms.UpdateCounters(ctx, tx, id, record.Recount(Rooms.MessagesCount, Rooms.Messages))
 		count = room.MessagesCount
 		return err
 	})

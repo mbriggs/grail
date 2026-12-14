@@ -131,7 +131,7 @@ func insertCast(ctx context.Context, db record.DB, input permittedParams[Product
 	if err := input.issues.Err(); err != nil {
 		return Product{}, err
 	}
-	return CreateProduct(ctx, db, input.values...)
+	return Products.Create(ctx, db, input.values...)
 }
 
 // expected is the version the browser saw, independent of the row loaded
@@ -190,17 +190,17 @@ func TestMatchingForm(t *testing.T) {
 
 func TestMatchingFormStaleRestock(t *testing.T) {
 	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
-	original, err := CreateProduct(ctx, db, Products.Name.Set("Tea"), Products.InventoryCount.Set(0))
+	original, err := Products.Create(ctx, db, Products.Name.Set("Tea"), Products.InventoryCount.Set(0))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := Subscribe(ctx, db, original.ID, "tea@example.org"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := UpdateProduct(ctx, db, original.ID, original.LockVersion, Products.Name.Set("Green Tea")); err != nil {
+	if _, err := Products.Update(ctx, db, original.ID, original.LockVersion, Products.Name.Set("Green Tea")); err != nil {
 		t.Fatal(err)
 	}
-	current, err := FindProduct(ctx, db, original.ID)
+	current, err := Products.Find(ctx, db, original.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

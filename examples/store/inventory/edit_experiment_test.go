@@ -212,7 +212,7 @@ func TestProductEditInputHistories(t *testing.T) {
 func TestProductEditCommit(t *testing.T) {
 	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
 	p := Products
-	old, err := CreateProduct(ctx, db, p.Name.Set(" Tea "), p.InventoryCount.Set(0))
+	old, err := Products.Create(ctx, db, p.Name.Set(" Tea "), p.InventoryCount.Set(0))
 	if err != nil {
 		t.Fatal(err)
 	}

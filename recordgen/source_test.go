@@ -204,19 +204,19 @@ func TestScan(t *testing.T) {
  tx,err:=conn.Begin(ctx)
  if err!=nil{t.Fatal(err)}
  defer tx.Rollback(ctx)
- created,err:=CreateProduct(ctx,tx,Products.State.Set(StateLive))
+ created,err:=Products.Create(ctx,tx,Products.State.Set(StateLive))
  if err!=nil||created.ID==0||created.Doubled==nil||created.CreatedAt==nil{t.Fatalf("create: %+v %v",created,err)}
  if created.UpdatedAt.UTC().Year()!=2000{t.Error("overrode default",created.UpdatedAt)}
  if _,err:=tx.Exec(ctx,"ALTER TABLE "+pgx.Identifier{os.Getenv("TEST_NAMESPACE"),"products"}.Sanitize()+" ADD COLUMN deployed_later text");err!=nil{t.Fatal(err)}
- another,err:=CreateProduct(ctx,tx,Products.State.Set(StateLive))
+ another,err:=Products.Create(ctx,tx,Products.State.Set(StateLive))
  if err!=nil{t.Fatal("warm insert after migration",err)}
- if _,err:=FindProduct(ctx,tx,another.ID);err!=nil{t.Fatal("find after migration",err)}
- if _,err:=DestroyProduct(ctx,tx,another.ID);err!=nil{t.Fatal("destroy after migration",err)}
+ if _,err:=Products.Find(ctx,tx,another.ID);err!=nil{t.Fatal("find after migration",err)}
+ if _,err:=Products.Destroy(ctx,tx,another.ID);err!=nil{t.Fatal("destroy after migration",err)}
  type report struct { Total int64; FirstID int64 }
  summary,err:=record.Scan[report](ctx,tx,Products.Query().Project(Products.Views.Sum().As("total"),Products.ID.Min().As("first_id")).
  Where(Products.History.Contains(3),Products.Search.Search("english","sky"),Products.Data.IsNull()))
  if err!=nil||len(summary)!=1||summary[0].Total!=4||summary[0].FirstID!=1{t.Fatalf("analytics: %+v %v",summary,err)}
- bumped,err:=UpdateProduct(ctx,tx,created.ID,Products.Views.SetExpr(Products.Views.Add(2)))
+ bumped,err:=Products.Update(ctx,tx,created.ID,Products.Views.SetExpr(Products.Views.Add(2)))
  if err!=nil||*bumped.Views!=6||bumped.UpdatedAt.UTC().Year()==2000{t.Fatalf("increment: %+v %v",bumped,err)}
  base:=ProductsAbove(-1).Where(Products.SKU.IsNull())
  nested:=MatchProductsByState(StateInProgress).As("inside").Where(Products.ID.In(1,3))
@@ -243,15 +243,15 @@ func TestScan(t *testing.T) {
  if n,err:=MatchProductsByState(StateLive).Count(ctx,tx);err!=nil||n!=1{t.Fatalf("overload: %v %v",n,err)}
  if n,err:=MatchProductsByInt8(created.ID).Count(ctx,tx);err!=nil||n!=1{t.Fatalf("id: %v %v",n,err)}
  if n,err:=AllProducts().Order(Products.ID.Asc()).Offset(1).Count(ctx,tx);err!=nil||n!=1{t.Fatalf("offset: %v %v",n,err)}
- updated,err:=UpdateProduct(ctx,tx,created.ID,Products.State.Null())
+ updated,err:=Products.Update(ctx,tx,created.ID,Products.State.Null())
  if err!=nil||updated.State!=nil{t.Fatalf("update: %+v %v",updated,err)}
- if _,err:=UpdateProduct(ctx,tx,created.ID,Products.Doubled.Null());err==nil{t.Fatal("generated column was writable")}
- if _,err:=DestroyProduct(ctx,tx,created.ID);err!=nil{t.Fatal(err)}
- if _,err:=FindProduct(ctx,tx,created.ID);!errors.Is(err,pgx.ErrNoRows){t.Fatalf("missing: %v",err)}
+ if _,err:=Products.Update(ctx,tx,created.ID,Products.Doubled.Null());err==nil{t.Fatal("generated column was writable")}
+ if _,err:=Products.Destroy(ctx,tx,created.ID);err!=nil{t.Fatal(err)}
+ if _,err:=Products.Find(ctx,tx,created.ID);!errors.Is(err,pgx.ErrNoRows){t.Fatalf("missing: %v",err)}
  const org="org' OR true --"
- if _,err:=CreateMembership(ctx,tx,Memberships.Org.Set(org),Memberships.Person.Set(4));err!=nil{t.Fatal(err)}
+ if _,err:=Memberships.Create(ctx,tx,Memberships.Org.Set(org),Memberships.Person.Set(4));err!=nil{t.Fatal(err)}
  if n,err:=Memberships.Where(Memberships.Org.ILike("ORG%").And(Memberships.Person.NotIn(1,2))).Count(ctx,tx);err!=nil||n!=1{t.Fatalf("text: %d %v",n,err)}
- m,err:=FindMembership(ctx,tx,org,4)
+ m,err:=Memberships.Find(ctx,tx,org,4)
  if err!=nil||m.Org!=org||m.Person!=4{t.Fatalf("key: %+v %v",m,err)}
  if err:=tx.Rollback(ctx);err!=nil{t.Fatal(err)}
  if n,err:=Memberships.Count(ctx,conn);err!=nil||n!=0{t.Fatalf("escaped transaction: %d %v",n,err)}
@@ -334,12 +334,12 @@ func TestCounterEligibility(t *testing.T) {
 		}
 		table := schema.Table{Name: "roles", PrimaryKey: []string{"id"}, Columns: []schema.Column{number("id"), number("tenant"), number("member"), number("lock_version")}, ForeignKeys: []schema.ForeignKey{{Columns: []string{"tenant", "member"}, ReferencedTable: "members"}}}
 		source, err := target.Source("models", []schema.Table{table})
-		if err != nil || strings.Contains(string(source), "UpdateRoleCounters") {
+		if err != nil || strings.Contains(string(source), "func (opsRole) UpdateCounters") {
 			t.Fatal("unexpected counters", target, err)
 		}
 		table.Columns = append(table.Columns, number("votes"))
 		source, err = target.Source("models", []schema.Table{table})
-		if err != nil || !strings.Contains(string(source), "func UpdateRoleCounters(") || !strings.Contains(string(source), "func UpdateRoleCountersWhere(") {
+		if err != nil || !strings.Contains(string(source), "func (opsRole) UpdateCounters(") || !strings.Contains(string(source), "func (opsRole) UpdateCountersWhere(") {
 			t.Fatal("missing counter operations", target, err)
 		}
 	}

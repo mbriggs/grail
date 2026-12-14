@@ -204,7 +204,7 @@ func TestFirstRun(t *testing.T) {
 	if token == nil || !token.HttpOnly || token.SameSite != http.SameSiteLaxMode {
 		t.Fatal("missing session cookie")
 	}
-	account, err := chat.FindAccount(ctx, db, 1)
+	account, err := chat.Accounts.Find(ctx, db, 1)
 	check(t, err)
 	if account.Name != "Campfire" || len(account.JoinCode) != 14 {
 		t.Fatal("account defaults")
@@ -226,13 +226,13 @@ func TestFirstRun(t *testing.T) {
 	if !strings.Contains(room.Body.String(), "All Talk") {
 		t.Fatal("room title")
 	}
-	other, err := chat.CreateRoom(ctx, db, chat.Rooms.Name.Set("Private"), chat.Rooms.Kind.Set("closed"), chat.Rooms.CreatorID.Set(s.UserID))
+	other, err := chat.Rooms.Create(ctx, db, chat.Rooms.Name.Set("Private"), chat.Rooms.Kind.Set("closed"), chat.Rooms.CreatorID.Set(s.UserID))
 	check(t, err)
 	expect(t, b.request(fmt.Sprintf("/rooms/%d", other.ID), nil, nil), 302, "/")
 	// A claimed last room must still be reachable through membership.
 	b.cookies["last_room"] = &http.Cookie{Name: "last_room", Value: fmt.Sprint(other.ID)}
 	expect(t, b.request("/", nil, nil), 302, path)
-	_, err = chat.CreateMembership(ctx, db, chat.Memberships.RoomID.Set(other.ID), chat.Memberships.UserID.Set(s.UserID))
+	_, err = chat.Memberships.Create(ctx, db, chat.Memberships.RoomID.Set(other.ID), chat.Memberships.UserID.Set(s.UserID))
 	check(t, err)
 	expect(t, b.request("/", nil, nil), 302, fmt.Sprintf("/rooms/%d", other.ID))
 	avatar := b.request("/users/me/avatar", nil, nil)
@@ -259,7 +259,7 @@ func TestFirstRun(t *testing.T) {
 	if b.cookies["session_token"].Value == token.Value {
 		t.Fatal("session token reused")
 	}
-	_, err = chat.UpdateUser(ctx, db, s.UserID, chat.Users.Status.Set("banned"))
+	_, err = chat.Users.Update(ctx, db, s.UserID, chat.Users.Status.Set("banned"))
 	check(t, err)
 	expect(t, b.request(path, nil, nil), 302, "/session/new")
 }

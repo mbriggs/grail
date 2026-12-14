@@ -42,7 +42,7 @@ func AssignAisles(ctx context.Context, db *sql.DB, warehouse inventory.Warehouse
 		for i, id := range batch {
 			rows[i] = record.Row[inventory.Placement]{p.ProductID.Set(id), p.Aisle.Set(strings.TrimSpace(aisles[id]))}
 		}
-		stmt, err := inventory.BuildUpsertPlacements(rows, opts)
+		stmt, err := inventory.Placements.BuildUpsert(rows, opts)
 		if err != nil {
 			return err
 		}

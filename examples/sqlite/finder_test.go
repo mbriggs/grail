@@ -87,7 +87,7 @@ func TestFindManyWarehouses(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
 	w := inv.Warehouses
-	a, b, c := inv.WarehouseKey("us", "B"), inv.WarehouseKey("CA", "A"), inv.WarehouseKey("ca", "B")
+	a, b, c := inv.Warehouses.Key("us", "B"), inv.Warehouses.Key("CA", "A"), inv.Warehouses.Key("ca", "B")
 	rows, err := w.As("depots").Preload(w.Placements).FindMany(ctx, db, a, b, a, c)
 	if err != nil || len(rows) != 3 || rows[0].Region != "US" || rows[1].Code != "A" || rows[2].Code != "B" || len(rows[0].Placements) != 1 || rows[0].Placements[0].Warehouse != &rows[0] {
 		t.Fatal(rows, err)
@@ -96,7 +96,7 @@ func TestFindManyWarehouses(t *testing.T) {
 		t.Fatal(db.binds)
 	}
 	db.binds = nil
-	missing := inv.WarehouseKey("CA", "a")
+	missing := inv.Warehouses.Key("CA", "a")
 	if rows, err := w.Preload(w.Placements).FindMany(ctx, db, a, missing); !errors.Is(err, sql.ErrNoRows) || rows != nil || len(db.binds) != 1 {
 		t.Fatal(rows, err, db.binds)
 	}
@@ -126,7 +126,7 @@ func TestFindManyBatches(t *testing.T) {
 	}
 	var keys []record.Key[inv.Warehouse]
 	for i := 451; i > 0; i-- {
-		keys = append(keys, inv.WarehouseKey("de", strconv.Itoa(i)))
+		keys = append(keys, inv.Warehouses.Key("de", strconv.Itoa(i)))
 	}
 	keys = append(keys, keys[0])
 	rows, err := inv.Warehouses.FindMany(ctx, db, keys...)
@@ -148,7 +148,7 @@ func TestFindManyBatches(t *testing.T) {
 	if err != nil || len(rows) != 1 || rows[0].Code != "1" || len(db.binds) != 1 {
 		t.Fatal(rows, db.binds, err)
 	}
-	keys[450] = inv.WarehouseKey("de", "missing")
+	keys[450] = inv.Warehouses.Key("de", "missing")
 	if rows, err = inv.Warehouses.Preload(inv.Warehouses.Placements).FindMany(ctx, db, keys...); !errors.Is(err, sql.ErrNoRows) || rows != nil {
 		t.Fatal(rows, err)
 	}
@@ -173,7 +173,7 @@ func TestGroupedMembership(t *testing.T) {
 	}
 	categories := c.Join(arel.On(c.ID, p, p.CategoryID)).GroupBy(c.ID).Having(arel.Count[inv.Category]().Gt(1))
 	db.binds = nil
-	found, err := categories.Preload(c.Products).FindMany(ctx, db, inv.CategoryKey(2))
+	found, err := categories.Preload(c.Products).FindMany(ctx, db, inv.Categories.Key(2))
 	if err != nil || len(found) != 1 || len(found[0].Products) != 2 || found[0].Products[0].Category != &found[0] || len(db.binds) != 2 {
 		t.Fatal(found, db.binds, err)
 	}

@@ -47,7 +47,7 @@ func FirstRun(ctx context.Context, db record.DB, r Registration, device Device) 
 		return "", err
 	}
 	return record.Transaction(ctx, db, func(tx pgx.Tx) (string, error) {
-		_, err := CreateAccount(ctx, tx, Accounts.Name.Set("Campfire"), Accounts.JoinCode.Set(code))
+		_, err := Accounts.Create(ctx, tx, Accounts.Name.Set("Campfire"), Accounts.JoinCode.Set(code))
 		if err != nil {
 			if record.Constraint(err, record.UniqueViolation, "accounts_pkey") {
 				return "", ErrConfigured
@@ -58,11 +58,11 @@ func FirstRun(ctx context.Context, db record.DB, r Registration, device Device) 
 		if err != nil {
 			return "", err
 		}
-		room, err := CreateRoom(ctx, tx, Rooms.Name.Set("All Talk"), Rooms.Kind.Set("open"), Rooms.CreatorID.Set(user.ID))
+		room, err := Rooms.Create(ctx, tx, Rooms.Name.Set("All Talk"), Rooms.Kind.Set("open"), Rooms.CreatorID.Set(user.ID))
 		if err != nil {
 			return "", err
 		}
-		if _, err = CreateMembership(ctx, tx, Memberships.RoomID.Set(room.ID), Memberships.UserID.Set(user.ID)); err != nil {
+		if _, err = Memberships.Create(ctx, tx, Memberships.RoomID.Set(room.ID), Memberships.UserID.Set(user.ID)); err != nil {
 			return "", err
 		}
 		return newSession(ctx, tx, user, device)

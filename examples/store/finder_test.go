@@ -32,9 +32,9 @@ func TestProductFinders(t *testing.T) {
 	ctx, db := t.Context(), storeDB(t)
 	p, s := inv.Products, inv.Subscribers
 	for i, name := range []string{"C", "B", "A", "B", "C"} {
-		product, err := inv.CreateProduct(ctx, db, p.Name.Set(name), p.InventoryCount.Set(int32(i)))
+		product, err := inv.Products.Create(ctx, db, p.Name.Set(name), p.InventoryCount.Set(int32(i)))
 		check(t, err)
-		_, err = inv.CreateSubscriber(ctx, db, s.ProductID.Set(product.ID), s.Email.Set("reader@example.org"))
+		_, err = inv.Subscribers.Create(ctx, db, s.ProductID.Set(product.ID), s.Email.Set("reader@example.org"))
 		check(t, err)
 	}
 	probe := &finderProbe{DB: db}
@@ -125,9 +125,9 @@ func TestProductMembership(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
 	p := inv.Products
-	first, err := inv.CreateProduct(ctx, db, p.Name.Set("Book"), p.InventoryCount.Set(3))
+	first, err := inv.Products.Create(ctx, db, p.Name.Set("Book"), p.InventoryCount.Set(3))
 	check(t, err)
-	second, err := inv.CreateProduct(ctx, db, p.Name.Set("Book"), p.InventoryCount.Set(9))
+	second, err := inv.Products.Create(ctx, db, p.Name.Set("Book"), p.InventoryCount.Set(9))
 	check(t, err)
 	probe := &finderProbe{DB: db}
 	latest := p.DistinctOn(p.Name).Order(p.Name.Asc(), p.ID.Desc()).Preload(p.Subscribers)
@@ -147,10 +147,10 @@ func TestFindManyProducts(t *testing.T) {
 	ctx, db := t.Context(), storeDB(t)
 	p := inv.Products
 	for _, name := range []string{"Pen", "Cup", "Book"} {
-		_, err := inv.CreateProduct(ctx, db, p.Name.Set(name), p.InventoryCount.Set(1))
+		_, err := inv.Products.Create(ctx, db, p.Name.Set(name), p.InventoryCount.Set(1))
 		check(t, err)
 	}
-	a, b, c := inv.ProductKey(3), inv.ProductKey(1), inv.ProductKey(2)
+	a, b, c := inv.Products.Key(3), inv.Products.Key(1), inv.Products.Key(2)
 	rows, err := p.Preload(p.Subscribers).FindMany(ctx, db, a, b, c, a)
 	if err != nil || len(rows) != 3 || rows[0].ID != 3 || rows[1].ID != 1 || rows[2].ID != 2 || rows[0].Subscribers == nil {
 		t.Fatal(rows, err)
@@ -179,11 +179,11 @@ func TestGroupedProducts(t *testing.T) {
 	p, s := inv.Products, inv.Subscribers
 	var products []inv.Product
 	for i, name := range []string{"one", "two", "three"} {
-		item, err := inv.CreateProduct(ctx, db, p.Name.Set(name), p.InventoryCount.Set(1))
+		item, err := inv.Products.Create(ctx, db, p.Name.Set(name), p.InventoryCount.Set(1))
 		check(t, err)
 		products = append(products, item)
 		for _, email := range []string{"one@example.org", "two@example.org", "three@example.org"}[:i+1] {
-			_, err = inv.CreateSubscriber(ctx, db, s.ProductID.Set(item.ID), s.Email.Set(email))
+			_, err = inv.Subscribers.Create(ctx, db, s.ProductID.Set(item.ID), s.Email.Set(email))
 			check(t, err)
 		}
 	}
@@ -193,7 +193,7 @@ func TestGroupedProducts(t *testing.T) {
 	if n != 2 {
 		t.Fatal(n)
 	}
-	rows, err := grouped.Preload(p.Subscribers).FindMany(ctx, db, inv.ProductKey(products[2].ID), inv.ProductKey(products[1].ID))
+	rows, err := grouped.Preload(p.Subscribers).FindMany(ctx, db, inv.Products.Key(products[2].ID), inv.Products.Key(products[1].ID))
 	check(t, err)
 	if len(rows) != 2 || rows[0].Name != "three" || len(rows[0].Subscribers) != 3 || rows[0].Subscribers[0].Product != &rows[0] || rows[1].Name != "two" {
 		t.Fatal(rows)
@@ -219,11 +219,11 @@ func TestGroupedProducts(t *testing.T) {
 func BenchmarkProductFinder(b *testing.B) {
 	ctx, pool := b.Context(), testdb.Postgres(b, os.DirFS("db/migrate"))
 	p, s := inv.Products, inv.Subscribers
-	product, err := inv.CreateProduct(ctx, pool, p.Name.Set("Tea"))
+	product, err := inv.Products.Create(ctx, pool, p.Name.Set("Tea"))
 	if err != nil {
 		b.Fatal(err)
 	}
-	if _, err := inv.CreateSubscriber(ctx, pool, s.ProductID.Set(product.ID), s.Email.Set("buyer@example.org")); err != nil {
+	if _, err := inv.Subscribers.Create(ctx, pool, s.ProductID.Set(product.ID), s.Email.Set("buyer@example.org")); err != nil {
 		b.Fatal(err)
 	}
 	for _, tc := range []struct {

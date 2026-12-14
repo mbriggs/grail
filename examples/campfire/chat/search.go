@@ -67,12 +67,12 @@ func (u User) RecordSearch(ctx context.Context, db record.DB, raw string) (strin
 		return "", ErrSearch
 	}
 	err = u.changeHistory(ctx, db, func(tx pgx.Tx, history record.Relation[Search]) error {
-		search, created, err := FindOrCreateSearch(ctx, tx, record.Lookup[Search]{Match: history.Where(Searches.QueryColumn.Eq(term)), UniqueIndex: "searches_user_id_query_key"})
+		search, created, err := Searches.FindOrCreate(ctx, tx, record.Lookup[Search]{Match: history.Where(Searches.QueryColumn.Eq(term)), UniqueIndex: "searches_user_id_query_key"})
 		if err != nil {
 			return err
 		}
 		if !created {
-			_, err = TouchSearch(ctx, tx, search.ID)
+			_, err = Searches.Touch(ctx, tx, search.ID)
 			return err
 		}
 		_, err = history.ExcludingQuery(u.RecentSearches()).DeleteAll(ctx, tx)

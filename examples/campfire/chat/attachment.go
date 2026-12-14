@@ -85,7 +85,7 @@ func (p preparedPost) saveFile(ctx context.Context, tx pgx.Tx, id int64) error {
 	changed := f.Original.Expr().IsDistinctFromExpr(f.Original.Excluded()).Or(
 		f.Preview.Expr().IsDistinctFromExpr(f.Preview.Excluded()))
 	rows := []record.Row[MessageFile]{{f.MessageID.Set(id), f.Original.Set(p.original), f.Preview.Set(p.preview)}}
-	stmt, err := BuildUpsertMessageFiles(rows, record.UpsertOptions[MessageFile]{
+	stmt, err := MessageFiles.BuildUpsert(rows, record.UpsertOptions[MessageFile]{
 		UpdateWhere: []record.Predicate[MessageFile]{changed},
 	})
 	if err != nil {

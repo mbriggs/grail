@@ -27,7 +27,7 @@ func (in ProductInput) Create(ctx context.Context, db sqlite.DB) (Product, error
 	if err := in.Validate().Err(); err != nil {
 		return Product{}, err
 	}
-	return CreateProduct(ctx, db, Products.Name.Set(strings.TrimSpace(in.Name)), Products.InventoryCount.Set(in.InventoryCount))
+	return Products.Create(ctx, db, Products.Name.Set(strings.TrimSpace(in.Name)), Products.InventoryCount.Set(in.InventoryCount))
 }
 
 func (in ProductInput) Update(ctx context.Context, db sqlite.DB, old Product) (Product, error) {
@@ -41,5 +41,5 @@ func (in ProductInput) Update(ctx context.Context, db sqlite.DB, old Product) (P
 	if in.InventoryCount != old.InventoryCount {
 		fields = append(fields, Products.InventoryCount.Set(in.InventoryCount))
 	}
-	return UpdateProduct(ctx, db, old.ID, old.LockVersion, fields...)
+	return Products.Update(ctx, db, old.ID, old.LockVersion, fields...)
 }

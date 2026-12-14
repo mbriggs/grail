@@ -95,7 +95,7 @@ For a split application, put a file named `grail.json` at the application root b
 
 List each public table or view in exactly one package. One package may omit `tables` to receive everything unassigned. Explicit lists may include tables awaiting migration. Each output needs its own directory and a local path ending in `.gen.go`. The CLI renders and checks all destinations before replacing files. Each file is replaced atomically.
 
-Within a package, foreign keys generate typed direct associations and inverse loading. Across packages, the database still enforces the foreign key and Grail generates the ID column. A caller importing both packages can use `identity.FindPerson(ctx, tx, product.PersonID)` for a non-null key. Pass the same transaction to both operations. Keep tables together when bidirectional traversal matters. For an uncountable table such as `fish`, the type is `Fish` and the relation is `FishTable`.
+Within a package, foreign keys generate typed direct associations and inverse loading. Across packages, the database still enforces the foreign key and Grail generates the ID column. A caller importing both packages can use `identity.People.Find(ctx, tx, product.PersonID)` for a non-null key. Pass the same transaction to both operations. Keep tables together when bidirectional traversal matters. For an uncountable table such as `fish`, the type is `Fish` and the relation is `FishTable`.
 
 Add behavior in ordinary files in the same package as the generated types. See [Product.InStock](examples/store/inventory/product.go). For objects without a table, define fields directly.
 
@@ -433,8 +433,12 @@ Views and materialized views get read APIs only. PostgreSQL may report view fiel
 
 ## Writes
 
+Generated operations live on the table handle. See the
+[migration guide](ACTIVE_RECORD.md#what-changes-for-applications) when
+updating an application that calls the older package functions.
+
 ```go
-post, err := CreatePost(ctx, tx,
+post, err := Posts.Create(ctx, tx,
     Posts.PersonID.Set(author.ID),
     Posts.Title.Set("An example"),
     Posts.Published.Set(false),
@@ -442,7 +446,7 @@ post, err := CreatePost(ctx, tx,
 if err != nil {
     return err
 }
-post, err = UpdatePost(ctx, tx, post.ID, Posts.Published.Set(true))
+post, err = Posts.Update(ctx, tx, post.ID, Posts.Published.Set(true))
 if err != nil {
     return err
 }
@@ -452,7 +456,7 @@ Create, Update and Destroy return the row from PostgreSQL's RETURNING clause. Fi
 
 Use `Posts.Title.SetPtr(title)` with a `*string` to write its value or SQL NULL. Omit the assignment to preserve the database default or the current value.
 
-See the [Active Record comparison](ACTIVE_RECORD.md) for the persistence contract and remaining gaps. An empty update reads the row without modifying it. Use [TouchProduct and TouchProductWhere](AREL.md#touching-timestamps) to refresh one row or a filtered set. On a keyed table with a regular non-null integer or bigint `lock_version` outside the primary key, pass the expected version after the key to Update, Destroy and Touch. Check `errors.Is(err, record.ErrStale)` before handling other failures. [Stockroom](examples/store/inventory/product.go) exercises this convention.
+See the [Active Record comparison](ACTIVE_RECORD.md) for the persistence contract and remaining gaps. An empty update reads the row without modifying it. Use [Products.Touch and Products.TouchWhere](AREL.md#touching-timestamps) to refresh one row or a filtered set. On a keyed table with a regular non-null integer or bigint `lock_version` outside the primary key, pass the expected version after the key to Update, Destroy and Touch. Check `errors.Is(err, record.ErrStale)` before handling other failures. [Stockroom](examples/store/inventory/product.go) exercises this convention.
 
 Grail fills creation and update timestamps named created_at, created_on, updated_at and updated_on on insert when no default or explicit assignment exists. Ordinary updates refresh updated_at and updated_on unless supplied explicitly. [Atomic counters](AREL.md#atomic-counters) advance the lock version and only touch requested timestamps. These functions run on the caller's connection or transaction. They do not run model callbacks, infer changes from a mutated struct or automatically open a transaction around multiple calls.
 
@@ -462,7 +466,7 @@ Use [FindOrCreate and CreateOrFind](AREL.md#find-or-create) for a record identif
 
 ### Bulk inserts and upserts
 
-Regenerate records to get Insert and Upsert functions named after each writable table. Each call issues one statement and returns the full rows the database inserted or updated. For [custom RETURNING projections or a count alone](AREL.md#choosing-bulk-results), use the generated BuildInsert and BuildUpsert functions. The [SQLite aisle import](examples/sqlite/aisles.go) uses BuildUpsertPlacements to write batches in one transaction without fetching rows.
+Writable tables expose `InsertAll` and `UpsertAll`. Each call issues one statement and returns the full rows the database inserted or updated. For [custom RETURNING projections or a count alone](AREL.md#choosing-bulk-results), use the generated BuildInsert and BuildUpsert methods. The [SQLite aisle import](examples/sqlite/aisles.go) uses Placements.BuildUpsert to write batches in one transaction without fetching rows.
 
 ```go
 s := inventory.Subscribers
@@ -470,12 +474,12 @@ rows := []record.Row[inventory.Subscriber]{
     {s.ProductID.Set(product.ID), s.Email.Set("a@example.org")},
     {s.Email.Set("b@example.org"), s.ProductID.Set(product.ID)},
 }
-added, err := inventory.InsertSubscribers(ctx, tx, rows, record.InsertOptions[inventory.Subscriber]{
+added, err := inventory.Subscribers.InsertAll(ctx, tx, rows, record.InsertOptions[inventory.Subscriber]{
     UniqueBy: record.Targets[inventory.Subscriber]{s.ProductID, s.Email},
 })
 ```
 
-Here existing subscriptions keep their tokens and only new subscriptions appear in added. To supply the product ID once for the batch, use [CreateFrom with the product’s subscriber association](AREL.md#creation-attributes-from-a-scope). To select the same key by its catalog name, replace the UniqueBy field with `UniqueIndex: "subscribers_product_id_email_key"`. Named indexes also carry expressions, collations and partial predicates from the generated schema. By default Insert skips conflicts on any unique key. Set Strict to true with no conflict target to surface every constraint violation. Use [UpdateSet and UpdateWhere](AREL.md#conditional-conflict-updates) for computed assignments and conditional updates. See the [bulk write rules](AREL.md#generated-bulk-writes) for upsert column selection, timestamps, versioning and native database behavior.
+Here existing subscriptions keep their tokens and only new subscriptions appear in added. To supply the product ID once for the batch, use [CreateFrom with the product’s subscriber association](AREL.md#creation-attributes-from-a-scope). To select the same key by its catalog name, replace the UniqueBy field with `UniqueIndex: "subscribers_product_id_email_key"`. Named indexes also carry expressions, collations and partial predicates from the generated schema. By default InsertAll skips conflicts on any unique key. Set Strict to true with no conflict target to surface every constraint violation. Use [UpdateSet and UpdateWhere](AREL.md#conditional-conflict-updates) for computed assignments and conditional updates. See the [bulk write rules](AREL.md#generated-bulk-writes) for upsert column selection, timestamps, versioning and native database behavior.
 
 ## Verification
 

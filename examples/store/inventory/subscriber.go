@@ -27,7 +27,7 @@ func Subscribe(ctx context.Context, db record.DB, productID int64, email string)
 		if p.InStock() {
 			return ErrStale
 		}
-		_, _, err = FindOrCreateSubscriber(ctx, tx, record.Lookup[Subscriber]{
+		_, _, err = Subscribers.FindOrCreate(ctx, tx, record.Lookup[Subscriber]{
 			Match:       Products.Subscribers.For(p).Where(Subscribers.Email.Eq(email)),
 			UniqueIndex: "subscribers_product_id_email_key",
 		})

@@ -45,7 +45,7 @@ func (a *app) hasSession(r *http.Request) (bool, error) {
 }
 
 func (a *app) invite(w http.ResponseWriter, r *http.Request, s chat.Session) {
-	account, err := chat.FindAccount(r.Context(), a.db, 1)
+	account, err := chat.Accounts.Find(r.Context(), a.db, 1)
 	if err != nil {
 		web.Failure(w, r, err)
 		return

@@ -79,34 +79,23 @@ func BenchmarkRoomHandles(b *testing.B) {
 
 // Retaining a method value forces its receiver to escape. This measures
 // callbacks saved for later, not immediate calls to job.Reference.Load.
-type operations struct{}
-
-func (operations) Find(ctx context.Context, db record.DB, id int64) (Message, error) {
-	return FindMessage(ctx, db, id)
+func findMessage(ctx context.Context, db record.DB, id int64) (Message, error) {
+	return Messages.Find(ctx, db, id)
 }
 
 type descriptor[T any] struct{ table T }
 
 func full[T any](table T) descriptor[T] { return descriptor[T]{table} }
 func (descriptor[T]) Find(ctx context.Context, db record.DB, id int64) (Message, error) {
-	return FindMessage(ctx, db, id)
+	return Messages.Find(ctx, db, id)
 }
-
-// Model option A using the current generated fields and associations.
-// A method value should capture the promoted receiver alone.
-type messageTableTrial struct {
-	operations
-	tableMessage
-}
-
-var trialMessages = messageTableTrial{tableMessage: Messages}
 
 var finder func(context.Context, record.DB, int64) (Message, error)
 
 func BenchmarkRetainedFinder(b *testing.B) {
 	b.Run("function", func(b *testing.B) {
 		for b.Loop() {
-			finder = FindMessage
+			finder = findMessage
 		}
 	})
 	b.Run("descriptor", func(b *testing.B) {
@@ -116,7 +105,7 @@ func BenchmarkRetainedFinder(b *testing.B) {
 	})
 	b.Run("operations", func(b *testing.B) {
 		for b.Loop() {
-			finder = trialMessages.Find
+			finder = Messages.Find
 		}
 	})
 }

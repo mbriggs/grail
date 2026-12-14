@@ -158,7 +158,7 @@ func notify(ctx context.Context, tx pgx.Tx, msg Message) error {
 var runner = job.Runner[Notice]{
     Queue: notices,
     Resolve: func(ctx context.Context, tx pgx.Tx, n *Notice) error {
-        return n.Message.Load(ctx, tx, FindMessage)
+        return n.Message.Load(ctx, tx, Messages.Find)
     },
     Rules: []job.Rule[Notice]{
         {Discard: true, Match: func(err error) bool {

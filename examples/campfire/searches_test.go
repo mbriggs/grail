@@ -72,7 +72,7 @@ func TestSearches(t *testing.T) {
 	_, err = db.Exec(ctx, `INSERT INTO messages(room_id,creator_id,body)
  SELECT 1,1,'bounded '||n FROM generate_series(1,103) n`)
 	check(t, err)
-	u, err := chat.FindUser(ctx, db, 1)
+	u, err := chat.Users.Find(ctx, db, 1)
 	check(t, err)
 	matches, err := u.SearchMessages(ctx, db, "bounded")
 	if err != nil || len(matches) != 100 || matches[0].Body != "bounded 4" || matches[99].Body != "bounded 103" {
@@ -115,7 +115,7 @@ func TestSearchHistory(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), database(t)
 	installed(t, db)
-	user, err := chat.FindUser(ctx, db, 1)
+	user, err := chat.Users.Find(ctx, db, 1)
 	check(t, err)
 	done := make(chan error, 16)
 	for i := 0; i < cap(done); i++ {
@@ -169,7 +169,7 @@ func TestSearchTrace(t *testing.T) {
 		term := fmt.Sprintf("term-%d", number)
 		expect(t, b.request("/searches", url.Values{"q": {term}}, nil), 303, fmt.Sprintf("/searches?q=term+%d", number))
 	}
-	u, err := chat.FindUser(ctx, db, 1)
+	u, err := chat.Users.Find(ctx, db, 1)
 	check(t, err)
 	rows, err := u.RecentSearches().All(ctx, db)
 	check(t, err)

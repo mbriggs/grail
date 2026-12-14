@@ -166,10 +166,10 @@ func TestOwnership(t *testing.T) {
  defer tx.Rollback(ctx)
  owner,err:=(identity.PersonInput{Email:"dev@example.org"}).Save(ctx,tx,0)
  if err!=nil{t.Fatal(err)}
- p,err:=inventory.CreateProduct(ctx,tx,inventory.Products.PersonID.Set(owner.ID),inventory.Products.Name.Set("Tea"),inventory.Products.InventoryCount.Set(3))
+ p,err:=inventory.Products.Create(ctx,tx,inventory.Products.PersonID.Set(owner.ID),inventory.Products.Name.Set("Tea"),inventory.Products.InventoryCount.Set(3))
  if err!=nil{t.Fatal(err)}
  if !p.Owned(){t.Fatal("missing foreign key")}
- got,err:=identity.FindPerson(ctx,tx,*p.PersonID)
+ got,err:=identity.People.Find(ctx,tx,*p.PersonID)
  if err!=nil||got.Email!="dev@example.org"{t.Fatal(got,err)}
 }
 `

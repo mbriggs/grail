@@ -906,31 +906,43 @@ promoted method. Reserve operation names with the existing Column suffix
 rule and diagnose collisions with an actual find_column or an association
 before deciding on a generator change.
 
-The full overlays were exploratory and are not part of the build.
-The [checked-in fixture](examples/campfire/chat/handles_experiment_test.go)
-reproduces the local descriptor copy, SQL equivalence and escaping callback
-comparisons on the current generated application. Run it with
-
-```sh
-GOMAXPROCS=3 go test ./examples/campfire/chat -run TestDetachedTable \
-  -bench 'Benchmark(RoomHandles|RetainedFinder)$' -benchmem -count=3
-```
+### Generated table handles in the applications
 
 [D3](DECISIONS.md#d3-generated-operations-live-on-named-table-variables)
-keeps the named global and field syntax. The checked-in fixture now embeds
-the zero-size operations receiver alongside the existing generated Message
-descriptor. Retaining the promoted finder cost 16 bytes in both runs on
-Go 1.27.3, compared with 2,688 bytes for a whole-descriptor receiver.
-That makes the small receiver independent of the accessor choice.
+keeps named globals and field syntax. The generator embeds an unexported
+zero-size receiver on each table. [Campfire](examples/campfire/chat/notices.go)
+passes the promoted method directly to the job loader.
 
 ```go
 return page.Message.Load(ctx, tx, Messages.Find)
 ```
 
-This benchmark covers escaping callbacks only. The combined design still
-needs generator and application measurements. The main reason to move
-methods is discoverability. Reducing generated volume requires removing
-redundant wrappers.
+The following runs used Go 1.27.3 on an Apple M5 Pro and three processors.
+The baseline is de69130. Timings use three runs of `bin/bench-compile`.
+They overlap, so treat the difference as noise.
+
+| Campfire chat | Before | After |
+|---|---:|---:|
+| Exported generated package names | 185 | 22 |
+| Generated lines | 1,484 | 1,517 |
+| Compile seconds, median | 5.468 | 5.574 |
+| Archive bytes | 184,144,586 | 186,766,928 |
+| Symbols | 364,719 | 369,738 |
+| Compose a room query | 384 bytes, 12 allocations | 384 bytes, 12 allocations |
+| Retain a finder callback | 0 bytes | 16 bytes, 1 allocation |
+
+A bound whole-descriptor finder retained 2,688 bytes in the same
+[benchmark](examples/campfire/chat/handles_experiment_test.go). These
+callback measurements force escape. They do not measure immediate calls.
+All 163 generated operations remain available as methods. Application
+production line count stayed flat. The generator lost 34 net lines.
+Stockroom gained six generated lines and SQLite gained twelve. The same
+stores execute the same statements with no extra database calls.
+
+Both adapters reserve operation names. Negative compilation checks cover
+mistyped keys, cross-model writes and the absence of unscoped keyed methods
+on filtered relations. The generated stores retain key order, lock versions,
+and the distinction between keyless tables and views.
 
 ### One row through the ordinary relation
 

@@ -167,7 +167,7 @@ func TestNamedIndexes(t *testing.T) {
 	}
 	defer tx.Rollback()
 	p := Spellings
-	rows, err := UpsertSpellings(t.Context(), tx, []record.Row[Spelling]{{p.Term.Set("A"), p.Slug.Set("selected")}}, record.UpsertOptions[Spelling]{UniqueIndex: "spelling_binary"})
+	rows, err := Spellings.UpsertAll(t.Context(), tx, []record.Row[Spelling]{{p.Term.Set("A"), p.Slug.Set("selected")}}, record.UpsertOptions[Spelling]{UniqueIndex: "spelling_binary"})
 	if err != nil || len(rows) != 1 || rows[0].ID != 2 || rows[0].Slug != "selected" {
 		t.Fatal(rows, err)
 	}
@@ -187,13 +187,13 @@ func TestCalendarDay(t *testing.T) {
 	defer tx.Rollback()
 	p := Visits
 	at := time.Date(2025, 1, 1, 0, 30, 0, 0, time.FixedZone("east", 9*3600))
-	if _, err := CreateHoliday(ctx, tx, Holidays.Day.Set(at), Holidays.Name.Set("new year")); err != nil {
+	if _, err := Holidays.Create(ctx, tx, Holidays.Day.Set(at), Holidays.Name.Set("new year")); err != nil {
 		t.Fatal(err)
 	}
-	if holiday, err := FindHoliday(ctx, tx, at); err != nil || holiday.Name != "new year" {
+	if holiday, err := Holidays.Find(ctx, tx, at); err != nil || holiday.Name != "new year" {
 		t.Fatal(holiday, err)
 	}
-	row, err := CreateVisit(ctx, tx, p.ID.Set(701), p.Name.Set("new year"), p.CreatedOn.Set(at), p.UpdatedOn.SetPtr(&at), p.UpdatedAt.Set(at))
+	row, err := Visits.Create(ctx, tx, p.ID.Set(701), p.Name.Set("new year"), p.CreatedOn.Set(at), p.UpdatedOn.SetPtr(&at), p.UpdatedAt.Set(at))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +205,7 @@ func TestCalendarDay(t *testing.T) {
 		t.Fatal(day, updated, instant)
 	}
 	next := at.AddDate(0, 0, 1)
-	touched, err := TouchVisit(ctx, tx, 701, 0, record.TouchOptions[Visit]{Time: &next})
+	touched, err := Visits.Touch(ctx, tx, 701, 0, record.TouchOptions[Visit]{Time: &next})
 	if err != nil {
 		t.Fatal(err)
 	}

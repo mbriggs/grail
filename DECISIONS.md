@@ -119,7 +119,7 @@ for ambiguous SQLite failures that must retain their native error.
 
 ### D3. Generated operations live on named table variables
 
-Settled caller syntax, pending generator implementation. Keep typed columns
+Implemented for PostgreSQL and SQLite. Keep typed columns
 and associations as fields. Group keyed reads and writes on the same table
 handle. A record remains an ordinary value. D8 keeps context and database arguments explicit.
 
@@ -128,8 +128,8 @@ product, err := inventory.Products.Find(ctx, db, id)
 if err != nil {
     return err
 }
-product.Name = "Coffee"
-saved, err := inventory.Products.Save(ctx, db, product)
+saved, err := inventory.Products.Update(ctx, db, product.ID, product.LockVersion,
+    inventory.Products.Name.Set("Coffee"))
 ```
 
 Treat the generated variables as read-only. Go allows assignment to exported
@@ -138,9 +138,8 @@ A filtered relation must never silently discard its predicate to perform a
 keyed operation. Reserve operation names using the existing Column suffix
 and diagnose unresolved collisions at generation time.
 
-The [Campfire trial](PERSISTENCE.md#campfire-table-handles) reduced exported
-package names from 185 to 22. Move operations off the package as callers
-migrate. Avoid maintaining duplicate entry points.
+The [Campfire measurements](PERSISTENCE.md#campfire-table-handles) show
+185 exported package names became 22. See the [migration guide](ACTIVE_RECORD.md#what-changes-for-applications).
 
 ### D8. Pass context and the execution target separately
 
@@ -152,7 +151,7 @@ SQLite keeps its own database/sql handles and savepoints.
 
 ```go
 func rename(ctx context.Context, db record.DB, id, version int64, name string) (Product, error) {
-    return UpdateProduct(ctx, db, id, version, Products.Name.Set(name))
+    return Products.Update(ctx, db, id, version, Products.Name.Set(name))
 }
 ```
 

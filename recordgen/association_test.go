@@ -120,7 +120,7 @@ func checkThroughTypeErrors(t *testing.T, target recordgen.Target) {
 	}
 	data, err := target.Source("models", []schema.Table{
 		{Name: "people", Columns: []schema.Column{col("id")}},
-		{Name: "posts", Columns: []schema.Column{col("id"), col("person_id"), col("editor_id")}, ForeignKeys: []schema.ForeignKey{fk("person_id", "people"), fk("editor_id", "people")}},
+		{Name: "posts", PrimaryKey: []string{"id"}, Columns: []schema.Column{col("id"), col("person_id"), col("editor_id")}, ForeignKeys: []schema.ForeignKey{fk("person_id", "people"), fk("editor_id", "people")}},
 		{Name: "comments", Columns: []schema.Column{col("id"), col("post_id")}, ForeignKeys: []schema.ForeignKey{fk("post_id", "posts")}},
 	}, recordgen.Through{Owner: "people", Via: "Posts", Source: "Comments"}, recordgen.Through{Owner: "people", Via: "Posts", Source: "Editor"})
 	if err != nil {
@@ -133,6 +133,11 @@ func checkThroughTypeErrors(t *testing.T, target recordgen.Target) {
 	}
 	invalid := `package models
 import "grail/record"
+var _, _ = Posts.Find(nil, nil, "wrong key")
+var _, _ = Posts.Update(nil, nil, 1, Comments.ID.Set(1))
+var _, _ = Posts.Where(Posts.ID.Eq(1)).Destroy(nil, nil, 1)
+var _, _ = People.Find(nil, nil, 1)
+var _ = Posts.Diff(&Post{}, &Comment{})
 var _ = People.CommentsThroughPosts.CreateLink
 var _ = People.EditorsThroughPosts.WhereThrough(Posts.ID.Eq(1)).DeleteLinks
 var _ = People.CommentsThroughPosts.WhereThrough(Comments.ID.Eq(1))
@@ -141,17 +146,17 @@ var _ = Posts.Preload(People.CommentsThroughPosts)
 var _ = People.EditorsThroughPosts.DeleteLinks
 var _ = record.Row[Post]{Comments.ID.Set(1)}
 var _ = record.Targets[Post]{People.ID}
-var _, _ = UpsertPosts(nil,nil,[]record.Row[Comment]{},record.UpsertOptions[Post]{})
-func wrongProjection(){ stmt,_:=BuildInsertPosts(nil,record.InsertOptions[Post]{}); _=stmt.Returning(Comments.ID) }
+var _, _ = Posts.UpsertAll(nil,nil,[]record.Row[Comment]{},record.UpsertOptions[Post]{})
+func wrongProjection(){ stmt,_:=Posts.BuildInsert(nil,record.InsertOptions[Post]{}); _=stmt.Returning(Comments.ID) }
 `
 	if err := os.WriteFile(calls, []byte(invalid), 0600); err != nil {
 		t.Fatal(err)
 	}
-	out, err := exec.CommandContext(t.Context(), "go", "test", src, calls).CombinedOutput()
+	out, err := exec.CommandContext(t.Context(), "go", "test", "-gcflags=-e", src, calls).CombinedOutput()
 	if err == nil {
 		t.Fatal("invalid through queries compiled")
 	}
-	for i := 3; i <= 12; i++ {
+	for i := 3; i <= strings.Count(invalid, "\n"); i++ {
 		if !strings.Contains(string(out), fmt.Sprintf("calls.go:%d:", i)) {
 			t.Fatalf("missing diagnostic for line %d: %s", i, out)
 		}

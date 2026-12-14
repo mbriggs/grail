@@ -367,7 +367,7 @@ func TestVisitCannotSurviveRejoin(t *testing.T) {
 	check(t, old.Present(ctx, db))
 	_, err = db.Exec(ctx, "DELETE FROM memberships WHERE user_id=1 AND room_id=1")
 	check(t, err)
-	_, err = chat.CreateMembership(ctx, db, chat.Memberships.UserID.Set(1), chat.Memberships.RoomID.Set(1))
+	_, err = chat.Memberships.Create(ctx, db, chat.Memberships.UserID.Set(1), chat.Memberships.RoomID.Set(1))
 	check(t, err)
 	for _, action := range []func(context.Context, record.DB) error{old.Present, old.Refresh, old.Typing} {
 		if err := action(ctx, db); !errors.Is(err, pgx.ErrNoRows) {

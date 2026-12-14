@@ -39,7 +39,7 @@ func(c <%.Controller%>) Edit(w http.ResponseWriter,r *http.Request){c.member(w,r
 func(c <%.Controller%>) member(w http.ResponseWriter,r *http.Request,screen string){
  id,err:=web.ID(r)
  if err!=nil{web.Failure(w,r,err);return}
- row,err:=<%$.Qualifier%>.Find<%.Model%>(r.Context(),c.DB,id)
+ row,err:=<%$.Qualifier%>.<%.Relation%>.Find(r.Context(),c.DB,id)
  if err!=nil{web.Failure(w,r,err);return}
  p:=<%.Scope%>Page{Paths:c.Paths,Screen:screen,Row:row}
  if screen=="form"{p.Form,_=c.form(row,nil)}
@@ -57,7 +57,7 @@ func(c <%.Controller%>) save(w http.ResponseWriter,r *http.Request,id int64){
  f,in:=c.form(<%$.Qualifier%>.<%.Model%>{ID:id},r.PostForm)
  if !f.Valid(in.Validate()){
  if id!=0{
- if _,err:=<%$.Qualifier%>.Find<%.Model%>(r.Context(),c.DB,id);err!=nil{web.Failure(w,r,err);return}
+ if _,err:=<%$.Qualifier%>.<%.Relation%>.Find(r.Context(),c.DB,id);err!=nil{web.Failure(w,r,err);return}
  }
  <%.Scope%>Page{Paths:c.Paths,Screen:"form",Form:f}.Render(w,r,http.StatusUnprocessableEntity)
  return
@@ -69,7 +69,7 @@ func(c <%.Controller%>) save(w http.ResponseWriter,r *http.Request,id int64){
 
 func(c <%.Controller%>) Destroy(w http.ResponseWriter,r *http.Request){
  id,err:=web.ID(r)
- if err==nil{_,err=<%$.Qualifier%>.Destroy<%.Model%>(r.Context(),c.DB,id)}
+ if err==nil{_,err=<%$.Qualifier%>.<%.Relation%>.Destroy(r.Context(),c.DB,id)}
  if err!=nil{web.Failure(w,r,err);return}
  http.Redirect(w,r,string(c.Paths),http.StatusSeeOther)
 }

@@ -30,7 +30,7 @@ func TestNoneInventory(t *testing.T) {
 	if _, err := q.Sole(ctx, nil); err != sql.ErrNoRows {
 		t.Fatal(err)
 	}
-	if _, err := q.FindMany(ctx, nil, inv.ProductKey(1)); err != sql.ErrNoRows {
+	if _, err := q.FindMany(ctx, nil, inv.Products.Key(1)); err != sql.ErrNoRows {
 		t.Fatal(err)
 	}
 	if ok, err := q.Contains(ctx, nil, inv.Product{ID: 1}); err != nil || ok {
@@ -117,7 +117,7 @@ func TestNoneRejectsInvalidScope(t *testing.T) {
 		_, take := q.Take(ctx, nil)
 		_, last := q.Last(ctx, nil)
 		_, first := q.FirstN(ctx, nil, 0)
-		_, many := q.FindMany(ctx, nil, inv.ProductKey(1))
+		_, many := q.FindMany(ctx, nil, inv.Products.Key(1))
 		_, update := q.UpdateAll(ctx, nil, p.Name.Set("Tea"))
 		_, del := q.DeleteAll(ctx, nil)
 		for method, err := range map[string]error{"All": all, "Take": take, "Last": last, "FirstN": first, "FindMany": many, "UpdateAll": update, "DeleteAll": del} {

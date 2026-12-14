@@ -28,7 +28,7 @@ func changeAccount(ctx context.Context, db record.DB, actor User, fields ...reco
 		if !current.Administrator() {
 			return ErrForbidden
 		}
-		_, err = UpdateAccount(ctx, tx, 1, fields...)
+		_, err = Accounts.Update(ctx, tx, 1, fields...)
 		return err
 	})
 }
@@ -82,7 +82,7 @@ func verified(ctx context.Context, db record.DB, code, token string) (EmailVerif
 	if token == "" {
 		return EmailVerification{}, ErrVerify
 	}
-	v, err := FindEmailVerification(ctx, db, verificationKey(code, token))
+	v, err := EmailVerifications.Find(ctx, db, verificationKey(code, token))
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && !v.ExpiresAt.After(time.Now()) {
 		return EmailVerification{}, ErrVerify
 	}
@@ -124,7 +124,7 @@ func (i Invitations) Join(ctx context.Context, code, token string, r Registratio
 				return "", ErrVerify
 			}
 			// DELETE RETURNING consumes exactly once. A rejected signup rolls it back.
-			v, err := DestroyEmailVerification(ctx, tx, verificationKey(code, token))
+			v, err := EmailVerifications.Destroy(ctx, tx, verificationKey(code, token))
 			if errors.Is(err, pgx.ErrNoRows) {
 				return "", ErrVerify
 			}

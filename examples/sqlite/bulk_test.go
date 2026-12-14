@@ -49,15 +49,15 @@ func TestRepeatedProductConflict(t *testing.T) {
 		{p.ID.Set(3), p.Name.Set("Mug"), p.InventoryCount.Set(3)},
 	}
 	rows, err := sqlite.Transaction(ctx, db.DB, func(tx *sqlite.Tx) ([]inv.Product, error) {
-		if err := inv.TouchProductLater(ctx, tx, 3, 0, record.TouchOptions[inv.Product]{Time: &at}); err != nil {
+		if err := inv.Products.TouchLater(ctx, tx, 3, 0, record.TouchOptions[inv.Product]{Time: &at}); err != nil {
 			return nil, err
 		}
-		return inv.UpsertProducts(ctx, tx, batch, record.UpsertOptions[inv.Product]{})
+		return inv.Products.UpsertAll(ctx, tx, batch, record.UpsertOptions[inv.Product]{})
 	})
 	if err != nil || len(rows) != 2 {
 		t.Fatal(rows, err)
 	}
-	got, err := inv.FindProduct(ctx, db, 3)
+	got, err := inv.Products.Find(ctx, db, 3)
 	if err != nil || got.LockVersion != 3 || got.InventoryCount != 3 || !got.UpdatedAt.Equal(at) {
 		t.Fatal(got, err)
 	}
@@ -74,7 +74,7 @@ func TestBulkSQLite(t *testing.T) {
 	opts := record.UpsertOptions[inv.Product]{UpdateOnly: record.Targets[inv.Product]{p.CategoryID}}
 	write := func(category record.Assignment[inv.Product]) inv.Product {
 		input := []record.Row[inv.Product]{{p.ID.Set(3), p.Name.Set("changed"), p.InventoryCount.Set(7), category}}
-		out, err := inv.UpsertProducts(ctx, db, input, opts)
+		out, err := inv.Products.UpsertAll(ctx, db, input, opts)
 		if err != nil || len(out) != 1 || out[0].Name != "Mug" || out[0].InventoryCount != 0 {
 			t.Fatal(out, err)
 		}
@@ -88,15 +88,15 @@ func TestBulkSQLite(t *testing.T) {
 	if len(db.binds) != 2 {
 		t.Fatal(db.binds)
 	}
-	if _, err := inv.DestroyProduct(ctx, db, 3, 0); !errors.Is(err, record.ErrStale) {
+	if _, err := inv.Products.Destroy(ctx, db, 3, 0); !errors.Is(err, record.ErrStale) {
 		t.Fatal(err)
 	}
-	rows, err := inv.InsertProducts(ctx, db, []record.Row[inv.Product]{{p.ID.Set(3), p.Name.Set("conflict"), p.InventoryCount.Set(0)}, {p.InventoryCount.Set(8), p.ID.Set(4), p.Name.Set("New")}}, record.InsertOptions[inv.Product]{})
+	rows, err := inv.Products.InsertAll(ctx, db, []record.Row[inv.Product]{{p.ID.Set(3), p.Name.Set("conflict"), p.InventoryCount.Set(0)}, {p.InventoryCount.Set(8), p.ID.Set(4), p.Name.Set("New")}}, record.InsertOptions[inv.Product]{})
 	if err != nil || len(rows) != 1 || rows[0].ID != 4 || rows[0].CreatedAt.Before(time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)) {
 		t.Fatal(rows, err)
 	}
 	w := inv.Warehouses
-	whs, err := inv.UpsertWarehouses(ctx, db, []record.Row[inv.Warehouse]{{w.Region.Set("ca"), w.Code.Set("A")}, {w.Region.Set("MX"), w.Code.Set("A")}}, record.UpsertOptions[inv.Warehouse]{})
+	whs, err := inv.Warehouses.UpsertAll(ctx, db, []record.Row[inv.Warehouse]{{w.Region.Set("ca"), w.Code.Set("A")}, {w.Region.Set("MX"), w.Code.Set("A")}}, record.UpsertOptions[inv.Warehouse]{})
 	if err != nil || len(whs) != 1 || whs[0].Region != "MX" {
 		t.Fatal(whs, err)
 	}
@@ -107,7 +107,7 @@ func TestBulkProjection(t *testing.T) {
 	ctx, db := catalog(t)
 	p := inv.Products
 	input := []record.Row[inv.Product]{{p.ID.Set(3), p.Name.Set("changed"), p.InventoryCount.Set(4)}, {p.ID.Set(4), p.Name.Set("tea"), p.InventoryCount.Set(8)}}
-	ins, err := inv.BuildInsertProducts(input, record.InsertOptions[inv.Product]{})
+	ins, err := inv.Products.BuildInsert(input, record.InsertOptions[inv.Product]{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func TestBulkProjection(t *testing.T) {
 	if err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
-	up, err := inv.BuildUpsertProducts(input[:1], record.UpsertOptions[inv.Product]{UpdateOnly: record.Targets[inv.Product]{p.InventoryCount}})
+	up, err := inv.Products.BuildUpsert(input[:1], record.UpsertOptions[inv.Product]{UpdateOnly: record.Targets[inv.Product]{p.InventoryCount}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestBulkProjectionRollback(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
-	stmt, err := inv.BuildInsertProducts([]record.Row[inv.Product]{{p.Name.Set("text"), p.InventoryCount.Set(1)}}, record.InsertOptions[inv.Product]{Strict: true})
+	stmt, err := inv.Products.BuildInsert([]record.Row[inv.Product]{{p.Name.Set("text"), p.InventoryCount.Set(1)}}, record.InsertOptions[inv.Product]{Strict: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,18 +167,18 @@ func TestScopedPlacements(t *testing.T) {
 	w, p := inv.Warehouses, inv.Placements
 	scope := w.Placements.For(wh)
 	input := []record.Row[inv.Placement]{{p.ProductID.Set(3), p.WarehouseCode.Set("B"), p.Region.Set("US")}}
-	got, err := inv.InsertPlacements(ctx, db, input, record.InsertOptions[inv.Placement]{
+	got, err := inv.Placements.InsertAll(ctx, db, input, record.InsertOptions[inv.Placement]{
 		CreateFrom: scope.Where(p.Aisle.Eq("6")), Strict: true,
 	})
 	if err != nil || len(got) != 1 || got[0].Region != "CA" || got[0].WarehouseCode != "A" || got[0].Aisle != "6" {
 		t.Fatal(got, err)
 	}
 	other := w.ProductsThroughPlacements.For(wh)
-	if _, err := inv.BuildInsertProducts([]record.Row[inv.Product]{{inv.Products.Name.Set("oops")}}, record.InsertOptions[inv.Product]{CreateFrom: other}); err == nil {
+	if _, err := inv.Products.BuildInsert([]record.Row[inv.Product]{{inv.Products.Name.Set("oops")}}, record.InsertOptions[inv.Product]{CreateFrom: other}); err == nil {
 		t.Fatal("through scope accepted")
 	}
 	missing := inv.Products.Category.For(inv.Product{})
-	if _, err := inv.BuildUpsertCategories([]record.Row[inv.Category]{{inv.Categories.Name.Set("oops")}}, record.UpsertOptions[inv.Category]{CreateFrom: missing}); err == nil {
+	if _, err := inv.Categories.BuildUpsert([]record.Row[inv.Category]{{inv.Categories.Name.Set("oops")}}, record.UpsertOptions[inv.Category]{CreateFrom: missing}); err == nil {
 		t.Fatal("incomplete key accepted")
 	}
 }
@@ -193,26 +193,26 @@ func TestConditionalStockUpsert(t *testing.T) {
 		UpdateSet:   record.Row[inv.Product]{p.InventoryCount.SetExpr(p.InventoryCount.AddExpr(p.InventoryCount.Excluded())), p.UpdatedAt.Set(stamp)},
 		UpdateWhere: []record.Predicate[inv.Product]{p.LockVersion.Eq(0)},
 	}
-	rows, err := inv.UpsertProducts(ctx, db, input, opts)
+	rows, err := inv.Products.UpsertAll(ctx, db, input, opts)
 	if err != nil || len(rows) != 1 || rows[0].InventoryCount != 7 || rows[0].Name != "Green" || rows[0].LockVersion != 1 || !rows[0].UpdatedAt.Equal(stamp) {
 		t.Fatal(rows, err)
 	}
-	rows, err = inv.UpsertProducts(ctx, db, input, opts)
+	rows, err = inv.Products.UpsertAll(ctx, db, input, opts)
 	if err != nil || len(rows) != 0 {
 		t.Fatal(rows, err)
 	}
-	got, err := inv.FindProduct(ctx, db, 1)
+	got, err := inv.Products.Find(ctx, db, 1)
 	if err != nil || got.LockVersion != 1 || got.InventoryCount != 7 {
 		t.Fatal(got, err)
 	}
 	opts.UpdateSet = nil
 	opts.UpdateOnly = record.Targets[inv.Product]{p.InventoryCount}
 	opts.UpdateWhere = []record.Predicate[inv.Product]{p.InventoryCount.Expr().IsDistinctFromExpr(p.InventoryCount.Excluded())}
-	rows, err = inv.UpsertProducts(ctx, db, input, opts)
+	rows, err = inv.Products.UpsertAll(ctx, db, input, opts)
 	if err != nil || len(rows) != 1 || rows[0].LockVersion != 2 || rows[0].InventoryCount != 3 || !rows[0].UpdatedAt.After(stamp) {
 		t.Fatal(rows, err)
 	}
-	rows, err = inv.UpsertProducts(ctx, db, input, opts)
+	rows, err = inv.Products.UpsertAll(ctx, db, input, opts)
 	if err != nil || len(rows) != 0 {
 		t.Fatal(rows, err)
 	}
@@ -228,7 +228,7 @@ func TestTouchCatalogBatch(t *testing.T) {
 	}
 	defer tx.Rollback()
 	stamp := time.Date(2020, 5, 1, 12, 0, 0, 0, time.FixedZone("catalog", 3600))
-	rows, err := inv.TouchProductWhere(ctx, tx, p.Where(p.ID.In(1, 3)), record.TouchOptions[inv.Product]{Time: &stamp})
+	rows, err := inv.Products.TouchWhere(ctx, tx, p.Where(p.ID.In(1, 3)), record.TouchOptions[inv.Product]{Time: &stamp})
 	if err != nil || len(rows) != 2 {
 		t.Fatal(rows, err)
 	}
@@ -236,7 +236,7 @@ func TestTouchCatalogBatch(t *testing.T) {
 		if row.LockVersion != 1 || !row.UpdatedAt.Equal(stamp) {
 			t.Fatal(row)
 		}
-		if _, err := inv.UpdateProduct(ctx, tx, row.ID, 0, p.Name.Set("stale")); !errors.Is(err, record.ErrStale) {
+		if _, err := inv.Products.Update(ctx, tx, row.ID, 0, p.Name.Set("stale")); !errors.Is(err, record.ErrStale) {
 			t.Fatal(err)
 		}
 	}
@@ -244,7 +244,7 @@ func TestTouchCatalogBatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, row := range rows {
-		saved, err := inv.FindProduct(ctx, db, row.ID)
+		saved, err := inv.Products.Find(ctx, db, row.ID)
 		if err != nil || saved.LockVersion != 0 || saved.UpdatedAt.Equal(stamp) {
 			t.Fatal(saved, err)
 		}
@@ -268,7 +268,7 @@ func TestPlacementTransfer(t *testing.T) {
 	if n, err := scope.UpdateAll(ctx, db, p.Aisle.Set("9")); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
-	if _, err := inv.UpdatePlacement(ctx, other, initial.ID, p.WarehouseCode.Set("B")); err != nil {
+	if _, err := inv.Placements.Update(ctx, other, initial.ID, p.WarehouseCode.Set("B")); err != nil {
 		t.Fatal(err)
 	}
 	if n, err := scope.UpdateAll(ctx, db, p.Aisle.Set("8")); err != nil || n != 0 {
@@ -277,7 +277,7 @@ func TestPlacementTransfer(t *testing.T) {
 	if n, err := scope.DeleteAll(ctx, db); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
-	saved, err := inv.FindPlacement(ctx, other, initial.ID)
+	saved, err := inv.Placements.Find(ctx, other, initial.ID)
 	if err != nil || saved.Aisle != "9" || saved.WarehouseCode != "B" {
 		t.Fatal(saved, err)
 	}

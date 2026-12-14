@@ -30,7 +30,7 @@ func TestSQLiteConstraintAttribution(t *testing.T) {
 	}
 	reject := func(name string, count int64) string {
 		t.Helper()
-		_, err := inv.CreateProduct(ctx, db, p.Name.Set(name), p.InventoryCount.Set(count))
+		_, err := inv.Products.Create(ctx, db, p.Name.Set(name), p.InventoryCount.Set(count))
 		var native interface{ Code() int }
 		if !errors.As(err, &native) || native.Code() != sqlite3.SQLITE_CONSTRAINT_CHECK {
 			t.Fatal(name, err)
@@ -46,7 +46,7 @@ func TestSQLiteConstraintAttribution(t *testing.T) {
 	if n, err := p.Count(ctx, db); err != nil || n != before {
 		t.Fatal(n, err)
 	}
-	if _, err := inv.CreateProduct(ctx, db, p.Name.Set("Stock"), p.InventoryCount.Set(0)); err != nil {
+	if _, err := inv.Products.Create(ctx, db, p.Name.Set("Stock"), p.InventoryCount.Set(0)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -86,7 +86,7 @@ func checkDeferredCategories(t *testing.T, missing, repair int) {
 				if err := sqlite.AfterRollback(sp, func() { rolledBack[i]++ }); err != nil {
 					return inv.Product{}, err
 				}
-				return inv.CreateProduct(ctx, sp, p.Name.Set(fmt.Sprintf("import-%d", i)), p.InventoryCount.Set(0), p.CategoryID.Set(id))
+				return inv.Products.Create(ctx, sp, p.Name.Set(fmt.Sprintf("import-%d", i)), p.InventoryCount.Set(0), p.CategoryID.Set(id))
 			})
 			if err != nil {
 				return inv.Product{}, err

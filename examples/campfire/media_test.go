@@ -25,7 +25,7 @@ func TestRichMessageText(t *testing.T) {
 	const plain = "“Plan ahead”\n\n1. Review\n  • Ship"
 	form := url.Values{"message[format]": {"html"}, "message[body]": {body}}
 	expect(t, b.request(path, form, nil), 302, "/rooms/1")
-	msg, err := chat.FindMessage(ctx, db, 1)
+	msg, err := chat.Messages.Find(ctx, db, 1)
 	check(t, err)
 	if msg.Body != plain || msg.BodyHtml != body || msg.Formatted().Text != plain {
 		t.Fatal(msg.Body, msg.BodyHtml, msg.Formatted().Text)
@@ -34,7 +34,7 @@ func TestRichMessageText(t *testing.T) {
 	form.Set("_method", "PATCH")
 	form.Set("message[body]", "<figure><figcaption>Delivered</figcaption></figure>")
 	expect(t, b.request(path+"/1", form, nil), 302, path+"/1")
-	msg, err = chat.FindMessage(ctx, db, 1)
+	msg, err = chat.Messages.Find(ctx, db, 1)
 	check(t, err)
 	if msg.Body != "[Delivered]" || msg.Formatted().Text != msg.Body {
 		t.Fatal(msg.Body, msg.Formatted().Text)
@@ -53,7 +53,7 @@ func TestMediaTrace(t *testing.T) {
 	check(t, jpeg.Encode(&pic, image.NewRGBA(image.Rect(0, 0, 300, 200)), nil))
 	data := url.Values{"message[format]": {"html"}, "message[body]": {"<p>Fish &amp; <strong>chips</strong></p>"}}
 	expect(t, b.requestFile(path, data, attachmentField, "moon.jpg", pic.Bytes()), 302, "/rooms/1")
-	m, err := chat.FindMessage(ctx, db, 1)
+	m, err := chat.Messages.Find(ctx, db, 1)
 	check(t, err)
 	thumb := b.request(path+"/1/preview", nil, nil)
 	expect(t, thumb, 200, "")
@@ -70,7 +70,7 @@ func TestMediaTrace(t *testing.T) {
 	data.Set("_method", "PATCH")
 	data.Set("message[body]", "")
 	expect(t, b.request(path+"/1", data, nil), 302, path+"/1")
-	m, err = chat.FindMessage(ctx, db, 1)
+	m, err = chat.Messages.Find(ctx, db, 1)
 	check(t, err)
 	got.Fallback = m.PlainText()
 	got.Indexed = b.request(path+"?q=moon", nil, nil).Code == 200
@@ -152,9 +152,9 @@ func TestFileLimitAndRollback(t *testing.T) {
 	if _, err := u.Post(ctx, db, 1, post); err == nil {
 		t.Fatal("expected create failure")
 	}
-	room, err := chat.FindRoom(ctx, db, 1)
+	room, err := chat.Rooms.Find(ctx, db, 1)
 	check(t, err)
-	m, err := chat.FindMessage(ctx, db, 1)
+	m, err := chat.Messages.Find(ctx, db, 1)
 	check(t, err)
 	if room.MessagesCount != 1 || m.Filename != "limit.bin" || m.Body != "" {
 		t.Fatal("partial write")

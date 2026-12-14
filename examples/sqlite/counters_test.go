@@ -25,7 +25,7 @@ func TestAdjustStock(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Reject a mixed update before reaching the database.
-	if _, err := inv.UpdateProductCounters(ctx, nil, first.ID, record.Add(p.InventoryCount, 1), record.Add(p.CategoryID, 1)); err == nil {
+	if _, err := inv.Products.UpdateCounters(ctx, nil, first.ID, record.Add(p.InventoryCount, 1), record.Add(p.CategoryID, 1)); err == nil {
 		t.Fatal("foreign key accepted as a counter")
 	}
 	var changes []StockChange
@@ -38,7 +38,7 @@ func TestAdjustStock(t *testing.T) {
 	if len(changes) != 2 || changes[0] != (StockChange{first.ID, 7, 1}) || changes[1] != (StockChange{first.ID, 5, 2}) {
 		t.Fatal(changes)
 	}
-	if _, err := inv.UpdateProduct(ctx, db, first.ID, first.LockVersion, p.InventoryCount.Set(30)); !errors.Is(err, record.ErrStale) {
+	if _, err := inv.Products.Update(ctx, db, first.ID, first.LockVersion, p.InventoryCount.Set(30)); !errors.Is(err, record.ErrStale) {
 		t.Fatal(err)
 	}
 	if _, err := stock.Adjust(ctx, first.ID, -6); err == nil {
@@ -54,7 +54,7 @@ func TestAdjustStock(t *testing.T) {
 		t.Fatal(n, changes, err)
 	}
 	stamp := time.Unix(1711111111, 0).UTC()
-	rows, err := inv.UpdateProductCountersWhere(ctx, db, p.Where(p.LockVersion.Eq(2)), record.Add(p.InventoryCount, -1), record.TouchAt(p.UpdatedAt, stamp))
+	rows, err := inv.Products.UpdateCountersWhere(ctx, db, p.Where(p.LockVersion.Eq(2)), record.Add(p.InventoryCount, -1), record.TouchAt(p.UpdatedAt, stamp))
 	if err != nil || len(rows) != 1 || rows[0].InventoryCount != 4 || !rows[0].UpdatedAt.Equal(stamp) || rows[0].LockVersion != 3 {
 		t.Fatal(rows, err)
 	}

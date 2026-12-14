@@ -58,7 +58,7 @@ func signedIn(w http.ResponseWriter, r *http.Request, token string) {
 }
 
 func (a *app) signOut(w http.ResponseWriter, r *http.Request, s chat.Session) {
-	if _, err := chat.DestroySession(r.Context(), a.db, s.ID); err != nil {
+	if _, err := chat.Sessions.Destroy(r.Context(), a.db, s.ID); err != nil {
 		web.Failure(w, r, err)
 		return
 	}

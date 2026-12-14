@@ -61,7 +61,7 @@ func (p ProductInput) save(ctx context.Context, db record.DB, id int64, version 
 		return Product{}, err
 	}
 	if id == 0 {
-		return CreateProduct(ctx, db, p.fields(nil)...)
+		return Products.Create(ctx, db, p.fields(nil)...)
 	}
 	return saveProductEdit(ctx, db, id, version, p.fields)
 }
@@ -81,7 +81,7 @@ func saveProductEdit(ctx context.Context, db record.DB, id int64, version *int64
 		if len(fields) == 0 {
 			return old, nil
 		}
-		saved, err := UpdateProduct(ctx, tx, id, old.LockVersion, fields...)
+		saved, err := Products.Update(ctx, tx, id, old.LockVersion, fields...)
 		if err != nil {
 			return Product{}, err
 		}
@@ -99,7 +99,7 @@ func ReserveStock(ctx context.Context, db record.DB, id int64, quantity int32) (
 		return Product{}, false, errors.New("reservation quantity must be positive")
 	}
 	available := Products.Where(Products.ID.Eq(id), Products.InventoryCount.Gte(quantity))
-	rows, err := UpdateProductCountersWhere(ctx, db, available, record.Add(Products.InventoryCount, -quantity), record.Touch(Products.UpdatedAt))
+	rows, err := Products.UpdateCountersWhere(ctx, db, available, record.Add(Products.InventoryCount, -quantity), record.Touch(Products.UpdatedAt))
 	if err != nil || len(rows) == 0 {
 		return Product{}, false, err
 	}

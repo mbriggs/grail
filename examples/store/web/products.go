@@ -111,7 +111,7 @@ func (c Products) find(r *http.Request) (inventory.Product, error) {
 	if err != nil {
 		return inventory.Product{}, err
 	}
-	return inventory.FindProduct(r.Context(), c.DB, id)
+	return inventory.Products.Find(r.Context(), c.DB, id)
 }
 
 func (c Products) Show(w http.ResponseWriter, r *http.Request) {
@@ -172,7 +172,7 @@ func (c Products) save(w http.ResponseWriter, r *http.Request, id int64) {
 	}
 	if !form.Valid(input.Validate()) {
 		if id != 0 {
-			if _, err := inventory.FindProduct(r.Context(), c.DB, id); err != nil {
+			if _, err := inventory.Products.Find(r.Context(), c.DB, id); err != nil {
 				web.Failure(w, r, err)
 				return
 			}
@@ -210,7 +210,7 @@ func (c Products) Destroy(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid edit version.", http.StatusBadRequest)
 		return
 	}
-	product, err := inventory.DestroyProduct(r.Context(), c.DB, id, version)
+	product, err := inventory.Products.Destroy(r.Context(), c.DB, id, version)
 	if errors.Is(err, inventory.ErrStale) {
 		http.Error(w, "This product changed. Reload before deleting.", http.StatusConflict)
 		return

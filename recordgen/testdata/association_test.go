@@ -41,7 +41,7 @@ func TestLoad(t *testing.T) {
 	if ok, err := Routes.Contains(ctx, tx, Route{Path: []int32{2, 1}}); err != nil || ok {
 		t.Fatal(ok, err)
 	}
-	if routes, err := Routes.FindMany(ctx, tx, RouteKey([]int32{1, 2}), RouteKey([]int32{1, 2})); err != nil || len(routes) != 1 {
+	if routes, err := Routes.FindMany(ctx, tx, Routes.Key([]int32{1, 2}), Routes.Key([]int32{1, 2})); err != nil || len(routes) != 1 {
 		t.Fatal(routes, err)
 	}
 	if _, err := Profiles.Contains(ctx, nil, Profile{}); err == nil {
@@ -52,7 +52,7 @@ func TestLoad(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := CreatePost(ctx, tx, Posts.ID.Set(15), Posts.PersonID.Set(2)); err != nil {
+	if _, err := Posts.Create(ctx, tx, Posts.ID.Set(15), Posts.PersonID.Set(2)); err != nil {
 		t.Fatal(err)
 	}
 	q := People.Preload(People.Posts.Order(Posts.ID.Desc()).Preload(Posts.Comments), People.Profile, People.Manager)
@@ -217,11 +217,11 @@ func TestLinkWrites(t *testing.T) {
 	}
 	defer tx.Rollback(ctx)
 	p := People.TeamsThroughEnrollments
-	owner, err := FindPerson(ctx, tx, 1)
+	owner, err := People.Find(ctx, tx, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	team, err := FindTeam(ctx, tx, 3)
+	team, err := Teams.Find(ctx, tx, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +235,7 @@ func TestLinkWrites(t *testing.T) {
 	if _, err := p.DeleteLinks(ctx, tx, owner, Team{}); err == nil {
 		t.Fatal("accepted incomplete target")
 	}
-	original, err := FindTeam(ctx, tx, 1)
+	original, err := Teams.Find(ctx, tx, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,11 +284,11 @@ func TestCompositeJoinKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	owner, err := FindPerson(ctx, tx, 2)
+	owner, err := People.Find(ctx, tx, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
-	target, err := FindTeam(ctx, tx, 3)
+	target, err := Teams.Find(ctx, tx, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +308,7 @@ func TestCompositeJoinKey(t *testing.T) {
 	if err := nested.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := FindRegistration(ctx, tx, target.ID, owner.ID); err != nil {
+	if _, err := Registrations.Find(ctx, tx, target.ID, owner.ID); err != nil {
 		t.Fatal(err)
 	}
 	if n, err := path.For(owner).Count(ctx, tx); err != nil || n != 1 {
@@ -317,7 +317,7 @@ func TestCompositeJoinKey(t *testing.T) {
 	if n, err := Teams.PeopleThroughRegistrations.DeleteLinks(ctx, tx, target, owner); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
-	if _, err := FindRegistration(ctx, tx, target.ID, owner.ID); !errors.Is(err, pgx.ErrNoRows) {
+	if _, err := Registrations.Find(ctx, tx, target.ID, owner.ID); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatal(err)
 	}
 }

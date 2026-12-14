@@ -41,7 +41,7 @@ func (u User) Direct(ctx context.Context, db record.DB, others ...int64) (Room, 
 				return Room{}, err
 			}
 		}
-		room, err := CreateRoom(ctx, tx, Rooms.CreatorID.Set(u.ID), Rooms.Kind.Set("direct"), Rooms.Name.Set(""))
+		room, err := Rooms.Create(ctx, tx, Rooms.CreatorID.Set(u.ID), Rooms.Kind.Set("direct"), Rooms.Name.Set(""))
 		if err != nil {
 			return Room{}, err
 		}

@@ -24,7 +24,7 @@ func installed(t *testing.T, db *pgxpool.Pool) (*browser, string) {
 	admin := newBrowser(web.Routes(db))
 	expect(t, admin.request("/first_run", nil, nil), 200, "")
 	expect(t, admin.request("/first_run", signup(), nil), 302, "/")
-	a, err := chat.FindAccount(t.Context(), db, 1)
+	a, err := chat.Accounts.Find(t.Context(), db, 1)
 	check(t, err)
 	path := "/join/" + a.JoinCode
 	response := admin.request("/account/edit", nil, nil)
@@ -55,7 +55,7 @@ func TestInvitationTrace(t *testing.T) {
 	for _, room := range []struct{ kind, name string }{
 		{"open", "HQ"}, {"closed", "Staff"}, {"direct", "Private conversation"},
 	} {
-		_, err := chat.CreateRoom(ctx, db, chat.Rooms.CreatorID.Set(1), chat.Rooms.Kind.Set(room.kind), chat.Rooms.Name.Set(room.name))
+		_, err := chat.Rooms.Create(ctx, db, chat.Rooms.CreatorID.Set(1), chat.Rooms.Kind.Set(room.kind), chat.Rooms.Name.Set(room.name))
 		check(t, err)
 	}
 	guest := newBrowser(web.Routes(db))
@@ -216,7 +216,7 @@ func TestVerification(t *testing.T) {
 	if !reflect.DeepEqual(after, letters) {
 		t.Fatal("mailed revoked invitation")
 	}
-	account, err := chat.FindAccount(ctx, db, 1)
+	account, err := chat.Accounts.Find(ctx, db, 1)
 	check(t, err)
 	next := "/join/" + account.JoinCode
 	disabled := newBrowser(web.Config{MailDisabled: true}.Routes(db))
@@ -345,7 +345,7 @@ func TestSelectedWorker(t *testing.T) {
 	expect(t, admin.request("/account", verifySetting(true), nil), 302, "/account/edit")
 	invites := chat.Invitations{DB: db}
 	check(t, invites.Request(ctx, strings.TrimPrefix(path, "/join/"), "guest@example.com"))
-	room, err := chat.CreateRoom(ctx, db, chat.Rooms.CreatorID.Set(1), chat.Rooms.Kind.Set("closed"), chat.Rooms.Name.Set("Remove me"))
+	room, err := chat.Rooms.Create(ctx, db, chat.Rooms.CreatorID.Set(1), chat.Rooms.Kind.Set("closed"), chat.Rooms.Name.Set("Remove me"))
 	check(t, err)
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return job.Queue[int64]("campfire.destroy_room").Enqueue(ctx, tx, room.ID) }))
 	env := map[string]string{

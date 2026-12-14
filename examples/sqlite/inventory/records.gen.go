@@ -18,6 +18,8 @@ type Category struct {
 	Products   []Product  `db:"-" json:"-"`
 }
 
+type opsCategory struct{}
+
 var batchesCategory = record.BatchSchema[Category]{Keys: []record.BatchKey{
 	{Columns: []string{"name"}, Collations: []string{"BINARY"}},
 	{Columns: []string{"id"}, Primary: true},
@@ -32,6 +34,7 @@ func relationCategory() sqlite.Relation[Category] {
 
 type tableCategory struct {
 	sqlite.Relation[Category]
+	opsCategory
 	ID         arel.Number[Category, int64, int64, float64]
 	ParentID   arel.Number[Category, int64, int64, float64]
 	Name       arel.SQLiteText[Category]
@@ -74,7 +77,7 @@ var Categories = tableCategory{
 	}).WithParent("categories", []string{"id"}).WithInverse("Product.Category", func(child *Product, owner *Category) { child.Category = owner }),
 }
 
-func DiffCategory(before, after *Category) record.Diff[Category] {
+func (opsCategory) Diff(before, after *Category) record.Diff[Category] {
 	var d record.Diff[Category]
 	record.Compare(&d, &Categories.ID, before.ID, after.ID)
 	record.CompareNullable(&d, &Categories.ParentID, before.ParentID, after.ParentID)
@@ -86,47 +89,47 @@ var storeCategory = sqlite.NewStore[Category]("", "categories", []string{"id"}, 
 	record.UniqueIndex{Name: "sqlite_autoindex_categories_1", Columns: []string{"name"}, Dialect: arel.SQLite, TargetSQL: "(\"name\" COLLATE \"BINARY\")"},
 )
 
-func BuildInsertCategories(rows []record.Row[Category], opts record.InsertOptions[Category]) (arel.Mutation[Category], error) {
+func (opsCategory) BuildInsert(rows []record.Row[Category], opts record.InsertOptions[Category]) (arel.Mutation[Category], error) {
 	return storeCategory.BuildInsert(rows, opts)
 }
 
-func InsertCategories(ctx context.Context, db sqlite.DB, rows []record.Row[Category], opts record.InsertOptions[Category]) ([]Category, error) {
+func (opsCategory) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Category], opts record.InsertOptions[Category]) ([]Category, error) {
 	return storeCategory.InsertAll(ctx, db, rows, opts)
 }
 
-func BuildUpsertCategories(rows []record.Row[Category], opts record.UpsertOptions[Category]) (arel.Mutation[Category], error) {
+func (opsCategory) BuildUpsert(rows []record.Row[Category], opts record.UpsertOptions[Category]) (arel.Mutation[Category], error) {
 	return storeCategory.BuildUpsert(rows, opts)
 }
 
-func UpsertCategories(ctx context.Context, db sqlite.DB, rows []record.Row[Category], opts record.UpsertOptions[Category]) ([]Category, error) {
+func (opsCategory) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Category], opts record.UpsertOptions[Category]) ([]Category, error) {
 	return storeCategory.UpsertAll(ctx, db, rows, opts)
 }
 
-func FindOrCreateCategory(ctx context.Context, db sqlite.DB, lookup record.Lookup[Category]) (Category, bool, error) {
+func (opsCategory) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Category]) (Category, bool, error) {
 	return storeCategory.FindOrCreate(ctx, db, lookup)
 }
 
-func CreateOrFindCategory(ctx context.Context, db sqlite.DB, lookup record.Lookup[Category]) (Category, bool, error) {
+func (opsCategory) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Category]) (Category, bool, error) {
 	return storeCategory.CreateOrFind(ctx, db, lookup)
 }
 
-func CategoryKey(keyID int64) record.Key[Category] {
+func (opsCategory) Key(keyID int64) record.Key[Category] {
 	return record.NewKey[Category](arel.Arg("", "INTEGER", keyID))
 }
 
-func CreateCategory(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Category]) (Category, error) {
+func (opsCategory) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Category]) (Category, error) {
 	return storeCategory.Create(ctx, db, fields...)
 }
 
-func FindCategory(ctx context.Context, db sqlite.DB, keyID int64) (Category, error) {
+func (opsCategory) Find(ctx context.Context, db sqlite.DB, keyID int64) (Category, error) {
 	return storeCategory.Find(ctx, db, keyID)
 }
 
-func UpdateCategory(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[Category]) (Category, error) {
+func (opsCategory) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[Category]) (Category, error) {
 	return storeCategory.Update(ctx, db, []any{keyID}, fields...)
 }
 
-func DestroyCategory(ctx context.Context, db sqlite.DB, keyID int64) (Category, error) {
+func (opsCategory) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (Category, error) {
 	return storeCategory.Destroy(ctx, db, keyID)
 }
 
@@ -139,6 +142,8 @@ type Placement struct {
 	Warehouse     *Warehouse `db:"-" json:"-"`
 	Product       *Product   `db:"-" json:"-"`
 }
+
+type opsPlacement struct{}
 
 var batchesPlacement = record.BatchSchema[Placement]{Keys: []record.BatchKey{
 	{Columns: []string{"product_id", "region", "warehouse_code"}, Collations: []string{"BINARY", "NOCASE", "BINARY"}},
@@ -159,6 +164,7 @@ func relationPlacement() sqlite.Relation[Placement] {
 
 type tablePlacement struct {
 	sqlite.Relation[Placement]
+	opsPlacement
 	ID            arel.Number[Placement, int64, int64, float64]
 	ProductID     arel.Number[Placement, int64, int64, float64]
 	Region        arel.SQLiteText[Placement]
@@ -193,7 +199,7 @@ var Placements = tablePlacement{
 	}),
 }
 
-func DiffPlacement(before, after *Placement) record.Diff[Placement] {
+func (opsPlacement) Diff(before, after *Placement) record.Diff[Placement] {
 	var d record.Diff[Placement]
 	record.Compare(&d, &Placements.ID, before.ID, after.ID)
 	record.Compare(&d, &Placements.ProductID, before.ProductID, after.ProductID)
@@ -207,47 +213,47 @@ var storePlacement = sqlite.NewStore[Placement]("", "placements", []string{"id"}
 	record.UniqueIndex{Name: "product_at_warehouse", Columns: []string{"product_id", "region", "warehouse_code"}, Dialect: arel.SQLite, TargetSQL: "(\"product_id\" COLLATE \"BINARY\", \"region\" COLLATE \"NOCASE\", \"warehouse_code\" COLLATE \"BINARY\")"},
 )
 
-func BuildInsertPlacements(rows []record.Row[Placement], opts record.InsertOptions[Placement]) (arel.Mutation[Placement], error) {
+func (opsPlacement) BuildInsert(rows []record.Row[Placement], opts record.InsertOptions[Placement]) (arel.Mutation[Placement], error) {
 	return storePlacement.BuildInsert(rows, opts)
 }
 
-func InsertPlacements(ctx context.Context, db sqlite.DB, rows []record.Row[Placement], opts record.InsertOptions[Placement]) ([]Placement, error) {
+func (opsPlacement) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Placement], opts record.InsertOptions[Placement]) ([]Placement, error) {
 	return storePlacement.InsertAll(ctx, db, rows, opts)
 }
 
-func BuildUpsertPlacements(rows []record.Row[Placement], opts record.UpsertOptions[Placement]) (arel.Mutation[Placement], error) {
+func (opsPlacement) BuildUpsert(rows []record.Row[Placement], opts record.UpsertOptions[Placement]) (arel.Mutation[Placement], error) {
 	return storePlacement.BuildUpsert(rows, opts)
 }
 
-func UpsertPlacements(ctx context.Context, db sqlite.DB, rows []record.Row[Placement], opts record.UpsertOptions[Placement]) ([]Placement, error) {
+func (opsPlacement) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Placement], opts record.UpsertOptions[Placement]) ([]Placement, error) {
 	return storePlacement.UpsertAll(ctx, db, rows, opts)
 }
 
-func FindOrCreatePlacement(ctx context.Context, db sqlite.DB, lookup record.Lookup[Placement]) (Placement, bool, error) {
+func (opsPlacement) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Placement]) (Placement, bool, error) {
 	return storePlacement.FindOrCreate(ctx, db, lookup)
 }
 
-func CreateOrFindPlacement(ctx context.Context, db sqlite.DB, lookup record.Lookup[Placement]) (Placement, bool, error) {
+func (opsPlacement) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Placement]) (Placement, bool, error) {
 	return storePlacement.CreateOrFind(ctx, db, lookup)
 }
 
-func PlacementKey(keyID int64) record.Key[Placement] {
+func (opsPlacement) Key(keyID int64) record.Key[Placement] {
 	return record.NewKey[Placement](arel.Arg("", "INTEGER", keyID))
 }
 
-func CreatePlacement(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Placement]) (Placement, error) {
+func (opsPlacement) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Placement]) (Placement, error) {
 	return storePlacement.Create(ctx, db, fields...)
 }
 
-func FindPlacement(ctx context.Context, db sqlite.DB, keyID int64) (Placement, error) {
+func (opsPlacement) Find(ctx context.Context, db sqlite.DB, keyID int64) (Placement, error) {
 	return storePlacement.Find(ctx, db, keyID)
 }
 
-func UpdatePlacement(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[Placement]) (Placement, error) {
+func (opsPlacement) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[Placement]) (Placement, error) {
 	return storePlacement.Update(ctx, db, []any{keyID}, fields...)
 }
 
-func DestroyPlacement(ctx context.Context, db sqlite.DB, keyID int64) (Placement, error) {
+func (opsPlacement) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (Placement, error) {
 	return storePlacement.Destroy(ctx, db, keyID)
 }
 
@@ -263,6 +269,8 @@ type Product struct {
 	Category                    *Category   `db:"-" json:"-"`
 	WarehousesThroughPlacements []Warehouse `db:"-" json:"-"`
 }
+
+type opsProduct struct{}
 
 var batchesProduct = record.BatchSchema[Product]{Keys: []record.BatchKey{
 	{Columns: []string{"id"}, Primary: true},
@@ -281,6 +289,7 @@ func relationProduct() sqlite.Relation[Product] {
 
 type tableProduct struct {
 	sqlite.Relation[Product]
+	opsProduct
 	ID                          arel.Number[Product, int64, int64, float64]
 	Name                        arel.SQLiteText[Product]
 	InventoryCount              arel.Number[Product, int64, int64, float64]
@@ -333,7 +342,7 @@ var Products = tableProduct{
 	}),
 }
 
-func DiffProduct(before, after *Product) record.Diff[Product] {
+func (opsProduct) Diff(before, after *Product) record.Diff[Product] {
 	var d record.Diff[Product]
 	record.Compare(&d, &Products.ID, before.ID, after.ID)
 	record.Compare(&d, &Products.Name, before.Name, after.Name)
@@ -349,67 +358,67 @@ var storeProduct = sqlite.NewStore[Product]("", "products", []string{"id"}, []st
 	return []any{row.ID}
 }).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
 
-func BuildInsertProducts(rows []record.Row[Product], opts record.InsertOptions[Product]) (arel.Mutation[Product], error) {
+func (opsProduct) BuildInsert(rows []record.Row[Product], opts record.InsertOptions[Product]) (arel.Mutation[Product], error) {
 	return storeProduct.BuildInsert(rows, opts)
 }
 
-func InsertProducts(ctx context.Context, db sqlite.DB, rows []record.Row[Product], opts record.InsertOptions[Product]) ([]Product, error) {
+func (opsProduct) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Product], opts record.InsertOptions[Product]) ([]Product, error) {
 	return storeProduct.InsertAll(ctx, db, rows, opts)
 }
 
-func BuildUpsertProducts(rows []record.Row[Product], opts record.UpsertOptions[Product]) (arel.Mutation[Product], error) {
+func (opsProduct) BuildUpsert(rows []record.Row[Product], opts record.UpsertOptions[Product]) (arel.Mutation[Product], error) {
 	return storeProduct.BuildUpsert(rows, opts)
 }
 
-func UpsertProducts(ctx context.Context, db sqlite.DB, rows []record.Row[Product], opts record.UpsertOptions[Product]) ([]Product, error) {
+func (opsProduct) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Product], opts record.UpsertOptions[Product]) ([]Product, error) {
 	return storeProduct.UpsertAll(ctx, db, rows, opts)
 }
 
-func FindOrCreateProduct(ctx context.Context, db sqlite.DB, lookup record.Lookup[Product]) (Product, bool, error) {
+func (opsProduct) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Product]) (Product, bool, error) {
 	return storeProduct.FindOrCreate(ctx, db, lookup)
 }
 
-func CreateOrFindProduct(ctx context.Context, db sqlite.DB, lookup record.Lookup[Product]) (Product, bool, error) {
+func (opsProduct) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Product]) (Product, bool, error) {
 	return storeProduct.CreateOrFind(ctx, db, lookup)
 }
 
-func ProductKey(keyID int64) record.Key[Product] {
+func (opsProduct) Key(keyID int64) record.Key[Product] {
 	return record.NewKey[Product](arel.Arg("", "INTEGER", keyID))
 }
 
-func UpdateProductCounters(ctx context.Context, db sqlite.DB, keyID int64, updates ...record.CounterUpdate[Product]) (Product, error) {
+func (opsProduct) UpdateCounters(ctx context.Context, db sqlite.DB, keyID int64, updates ...record.CounterUpdate[Product]) (Product, error) {
 	return storeProduct.UpdateCounters(ctx, db, []any{keyID}, updates...)
 }
 
-func UpdateProductCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[Product], updates ...record.CounterUpdate[Product]) ([]Product, error) {
+func (opsProduct) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[Product], updates ...record.CounterUpdate[Product]) ([]Product, error) {
 	return storeProduct.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
-func TouchProductWhere(ctx context.Context, db sqlite.DB, scope arel.Source[Product], opts ...record.TouchOptions[Product]) ([]Product, error) {
+func (opsProduct) TouchWhere(ctx context.Context, db sqlite.DB, scope arel.Source[Product], opts ...record.TouchOptions[Product]) ([]Product, error) {
 	return storeProduct.TouchWhere(ctx, db, scope, opts...)
 }
 
-func CreateProduct(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Product]) (Product, error) {
+func (opsProduct) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Product]) (Product, error) {
 	return storeProduct.Create(ctx, db, fields...)
 }
 
-func FindProduct(ctx context.Context, db sqlite.DB, keyID int64) (Product, error) {
+func (opsProduct) Find(ctx context.Context, db sqlite.DB, keyID int64) (Product, error) {
 	return storeProduct.Find(ctx, db, keyID)
 }
 
-func UpdateProduct(ctx context.Context, db sqlite.DB, keyID int64, expectedVersion int64, fields ...record.Assignment[Product]) (Product, error) {
+func (opsProduct) Update(ctx context.Context, db sqlite.DB, keyID int64, expectedVersion int64, fields ...record.Assignment[Product]) (Product, error) {
 	return storeProduct.Update(ctx, db, []any{keyID, expectedVersion}, fields...)
 }
 
-func DestroyProduct(ctx context.Context, db sqlite.DB, keyID int64, expectedVersion int64) (Product, error) {
+func (opsProduct) Destroy(ctx context.Context, db sqlite.DB, keyID int64, expectedVersion int64) (Product, error) {
 	return storeProduct.Destroy(ctx, db, keyID, expectedVersion)
 }
 
-func TouchProductLater(ctx context.Context, db sqlite.DB, keyID int64, expectedVersion int64, opts ...record.TouchOptions[Product]) error {
+func (opsProduct) TouchLater(ctx context.Context, db sqlite.DB, keyID int64, expectedVersion int64, opts ...record.TouchOptions[Product]) error {
 	return storeProduct.TouchLater(ctx, db, []any{keyID, expectedVersion}, opts...)
 }
 
-func TouchProduct(ctx context.Context, db sqlite.DB, keyID int64, expectedVersion int64, opts ...record.TouchOptions[Product]) (Product, error) {
+func (opsProduct) Touch(ctx context.Context, db sqlite.DB, keyID int64, expectedVersion int64, opts ...record.TouchOptions[Product]) (Product, error) {
 	return storeProduct.TouchFields(ctx, db, []any{keyID, expectedVersion}, opts...)
 }
 
@@ -419,6 +428,8 @@ type Warehouse struct {
 	Placements                []Placement `db:"-" json:"-"`
 	ProductsThroughPlacements []Product   `db:"-" json:"-"`
 }
+
+type opsWarehouse struct{}
 
 var batchesWarehouse = record.BatchSchema[Warehouse]{Keys: []record.BatchKey{
 	{Columns: []string{"region", "code"}, Primary: true, Collations: []string{"NOCASE", "BINARY"}},
@@ -433,6 +444,7 @@ func relationWarehouse() sqlite.Relation[Warehouse] {
 
 type tableWarehouse struct {
 	sqlite.Relation[Warehouse]
+	opsWarehouse
 	Region                    arel.SQLiteText[Warehouse]
 	Code                      arel.SQLiteText[Warehouse]
 	Placements                sqlite.Association[Warehouse, Placement]
@@ -461,7 +473,7 @@ var Warehouses = tableWarehouse{
 	}).WithParent("warehouses", []string{"region", "code"}), relationPlacement(), "_grail_link", []string{"region", "code"}, []string{"product_id"}, []string{"id"}).WithSource("products", false),
 }
 
-func DiffWarehouse(before, after *Warehouse) record.Diff[Warehouse] {
+func (opsWarehouse) Diff(before, after *Warehouse) record.Diff[Warehouse] {
 	var d record.Diff[Warehouse]
 	record.Compare(&d, &Warehouses.Region, before.Region, after.Region)
 	record.Compare(&d, &Warehouses.Code, before.Code, after.Code)
@@ -472,46 +484,46 @@ var storeWarehouse = sqlite.NewStore[Warehouse]("", "warehouses", []string{"regi
 	record.UniqueIndex{Name: "sqlite_autoindex_warehouses_1", Columns: []string{"region", "code"}, Dialect: arel.SQLite, TargetSQL: "(\"region\" COLLATE \"NOCASE\", \"code\" COLLATE \"BINARY\")"},
 )
 
-func BuildInsertWarehouses(rows []record.Row[Warehouse], opts record.InsertOptions[Warehouse]) (arel.Mutation[Warehouse], error) {
+func (opsWarehouse) BuildInsert(rows []record.Row[Warehouse], opts record.InsertOptions[Warehouse]) (arel.Mutation[Warehouse], error) {
 	return storeWarehouse.BuildInsert(rows, opts)
 }
 
-func InsertWarehouses(ctx context.Context, db sqlite.DB, rows []record.Row[Warehouse], opts record.InsertOptions[Warehouse]) ([]Warehouse, error) {
+func (opsWarehouse) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Warehouse], opts record.InsertOptions[Warehouse]) ([]Warehouse, error) {
 	return storeWarehouse.InsertAll(ctx, db, rows, opts)
 }
 
-func BuildUpsertWarehouses(rows []record.Row[Warehouse], opts record.UpsertOptions[Warehouse]) (arel.Mutation[Warehouse], error) {
+func (opsWarehouse) BuildUpsert(rows []record.Row[Warehouse], opts record.UpsertOptions[Warehouse]) (arel.Mutation[Warehouse], error) {
 	return storeWarehouse.BuildUpsert(rows, opts)
 }
 
-func UpsertWarehouses(ctx context.Context, db sqlite.DB, rows []record.Row[Warehouse], opts record.UpsertOptions[Warehouse]) ([]Warehouse, error) {
+func (opsWarehouse) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Warehouse], opts record.UpsertOptions[Warehouse]) ([]Warehouse, error) {
 	return storeWarehouse.UpsertAll(ctx, db, rows, opts)
 }
 
-func FindOrCreateWarehouse(ctx context.Context, db sqlite.DB, lookup record.Lookup[Warehouse]) (Warehouse, bool, error) {
+func (opsWarehouse) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Warehouse]) (Warehouse, bool, error) {
 	return storeWarehouse.FindOrCreate(ctx, db, lookup)
 }
 
-func CreateOrFindWarehouse(ctx context.Context, db sqlite.DB, lookup record.Lookup[Warehouse]) (Warehouse, bool, error) {
+func (opsWarehouse) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Warehouse]) (Warehouse, bool, error) {
 	return storeWarehouse.CreateOrFind(ctx, db, lookup)
 }
 
-func WarehouseKey(keyRegion string, keyCode string) record.Key[Warehouse] {
+func (opsWarehouse) Key(keyRegion string, keyCode string) record.Key[Warehouse] {
 	return record.NewKey[Warehouse](arel.Arg("", "TEXT", keyRegion), arel.Arg("", "TEXT", keyCode))
 }
 
-func CreateWarehouse(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Warehouse]) (Warehouse, error) {
+func (opsWarehouse) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Warehouse]) (Warehouse, error) {
 	return storeWarehouse.Create(ctx, db, fields...)
 }
 
-func FindWarehouse(ctx context.Context, db sqlite.DB, keyRegion string, keyCode string) (Warehouse, error) {
+func (opsWarehouse) Find(ctx context.Context, db sqlite.DB, keyRegion string, keyCode string) (Warehouse, error) {
 	return storeWarehouse.Find(ctx, db, keyRegion, keyCode)
 }
 
-func UpdateWarehouse(ctx context.Context, db sqlite.DB, keyRegion string, keyCode string, fields ...record.Assignment[Warehouse]) (Warehouse, error) {
+func (opsWarehouse) Update(ctx context.Context, db sqlite.DB, keyRegion string, keyCode string, fields ...record.Assignment[Warehouse]) (Warehouse, error) {
 	return storeWarehouse.Update(ctx, db, []any{keyRegion, keyCode}, fields...)
 }
 
-func DestroyWarehouse(ctx context.Context, db sqlite.DB, keyRegion string, keyCode string) (Warehouse, error) {
+func (opsWarehouse) Destroy(ctx context.Context, db sqlite.DB, keyRegion string, keyCode string) (Warehouse, error) {
 	return storeWarehouse.Destroy(ctx, db, keyRegion, keyCode)
 }

@@ -27,7 +27,7 @@ func tokenDigest(token string) string {
 
 func newSession(ctx context.Context, tx pgx.Tx, user User, d Device) (string, error) {
 	token := rand.Text()
-	_, err := CreateSession(ctx, tx,
+	_, err := Sessions.Create(ctx, tx,
 		Sessions.UserID.Set(user.ID), Sessions.TokenDigest.Set(tokenDigest(token)),
 		Sessions.UserAgent.Set(d.UserAgent), Sessions.IPAddress.Set(d.IP),
 	)
@@ -90,7 +90,7 @@ func Resume(ctx context.Context, db record.DB, token string, d Device) (Session,
 		return Session{}, ErrUnauthorized
 	}
 	if time.Since(s.LastActiveAt) > time.Hour {
-		updated, err := UpdateSession(ctx, db, s.ID, Sessions.LastActiveAt.Set(time.Now()), Sessions.IPAddress.Set(d.IP), Sessions.UserAgent.Set(d.UserAgent))
+		updated, err := Sessions.Update(ctx, db, s.ID, Sessions.LastActiveAt.Set(time.Now()), Sessions.IPAddress.Set(d.IP), Sessions.UserAgent.Set(d.UserAgent))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Session{}, ErrUnauthorized
 		}

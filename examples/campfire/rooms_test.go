@@ -67,7 +67,7 @@ func TestRoomAdministration(t *testing.T) {
 		expect(t, admin.request("/rooms/"+kind+"/4", edit, nil), 302, "/")
 		expect(t, member.request("/rooms/"+kind+"/4", edit, nil), 302, "/")
 	}
-	if _, err := chat.UpdateRoom(ctx, db, 4, chat.Rooms.Kind.Set("open")); err == nil {
+	if _, err := chat.Rooms.Update(ctx, db, 4, chat.Rooms.Kind.Set("open")); err == nil {
 		t.Fatal("promoted a direct room")
 	}
 	res := admin.request("/rooms/4", nil, nil)
@@ -79,7 +79,7 @@ func TestRoomAdministration(t *testing.T) {
 	expect(t, member.request("/rooms/4", nil, nil), 302, "/")
 	expect(t, admin.request("/rooms/3", remove, nil), 302, "/")
 	expect(t, member.request("/rooms/3", nil, nil), 302, "/")
-	room, err := chat.FindRoom(ctx, db, 3)
+	room, err := chat.Rooms.Find(ctx, db, 3)
 	check(t, err)
 	if room.Kind != "closed" {
 		t.Fatal("pending room still open")
@@ -97,7 +97,7 @@ func TestRoomAdministration(t *testing.T) {
 			t.Fatal("missing cleanup job")
 		}
 	}
-	if _, err := chat.FindRoom(ctx, db, 3); !errors.Is(err, pgx.ErrNoRows) {
+	if _, err := chat.Rooms.Find(ctx, db, 3); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatal("room not removed")
 	}
 }
@@ -134,7 +134,7 @@ func TestRoomTrace(t *testing.T) {
 	}
 	step(member, "/rooms/opens/3", form)
 	step(member, "/rooms/directs/2", url.Values{"_method": {"DELETE"}})
-	room, err := chat.FindRoom(ctx, db, 3)
+	room, err := chat.Rooms.Find(ctx, db, 3)
 	check(t, err)
 	memberships, err := chat.Rooms.Memberships.For(room).All(ctx, db)
 	check(t, err)
@@ -219,7 +219,7 @@ func TestRoomRollback(t *testing.T) {
 	if err := chat.RemoveRoom(ctx, db, chat.User{ID: 1}, 1, false); err == nil {
 		t.Fatal("cleanup enqueue should have failed")
 	}
-	room, err := chat.FindRoom(ctx, db, 1)
+	room, err := chat.Rooms.Find(ctx, db, 1)
 	check(t, err)
 	if room.Kind != "open" || room.Name != "All Talk" {
 		t.Fatal("failed room write leaked")

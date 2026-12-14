@@ -96,9 +96,9 @@ func (s SharedRoom) Save(ctx context.Context, db record.DB, actor User, id int64
 		name := strings.TrimSpace(s.Name)
 		var room Room
 		if id == 0 {
-			room, err = CreateRoom(ctx, tx, Rooms.Name.Set(name), Rooms.Kind.Set(s.Kind), Rooms.CreatorID.Set(u.ID))
+			room, err = Rooms.Create(ctx, tx, Rooms.Name.Set(name), Rooms.Kind.Set(s.Kind), Rooms.CreatorID.Set(u.ID))
 		} else {
-			room, err = UpdateRoom(ctx, tx, id, Rooms.Name.Set(name), Rooms.Kind.Set(s.Kind))
+			room, err = Rooms.Update(ctx, tx, id, Rooms.Name.Set(name), Rooms.Kind.Set(s.Kind))
 		}
 		if err != nil {
 			return Room{}, err
@@ -157,7 +157,7 @@ func RemoveRoom(ctx context.Context, db record.DB, actor User, id int64, direct 
 			return err
 		}
 		if room.Kind == "open" {
-			if _, err := UpdateRoom(ctx, tx, id, Rooms.Kind.Set("closed")); err != nil {
+			if _, err := Rooms.Update(ctx, tx, id, Rooms.Kind.Set("closed")); err != nil {
 				return err
 			}
 		}

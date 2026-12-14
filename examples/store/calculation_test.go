@@ -15,7 +15,7 @@ func TestStockCalculations(t *testing.T) {
 	p := inv.Products
 	var ids int64
 	for _, count := range []int32{math.MaxInt32, math.MaxInt32, 2} {
-		product, err := inv.CreateProduct(ctx, db, p.Name.Set("Tea"), p.InventoryCount.Set(count))
+		product, err := inv.Products.Create(ctx, db, p.Name.Set("Tea"), p.InventoryCount.Set(count))
 		check(t, err)
 		ids += product.ID
 	}

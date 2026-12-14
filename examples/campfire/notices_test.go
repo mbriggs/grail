@@ -194,7 +194,7 @@ func TestUnreadChannel(t *testing.T) {
 	post(1)
 	_, err = db.Exec(ctx, "DELETE FROM memberships WHERE user_id=2")
 	check(t, err)
-	_, err = chat.CreateMembership(ctx, db, chat.Memberships.RoomID.Set(1), chat.Memberships.UserID.Set(2), chat.Memberships.UnreadAt.Set(time.Now()))
+	_, err = chat.Memberships.Create(ctx, db, chat.Memberships.RoomID.Set(1), chat.Memberships.UserID.Set(2), chat.Memberships.UnreadAt.Set(time.Now()))
 	check(t, err)
 	check(t, worker.Drain(ctx))
 	head(2, 1)

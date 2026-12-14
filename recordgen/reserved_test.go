@@ -2,10 +2,12 @@ package recordgen
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"grail/record"
 	"grail/record/sqlite"
+	"grail/schema"
 )
 
 // A generated field must never hide a promoted relation method. Check both
@@ -18,5 +20,35 @@ func TestReservedRelationMethods(t *testing.T) {
 				t.Errorf("a column or association can shadow %v.%s", typ, name)
 			}
 		}
+	}
+}
+
+func TestTableOperationNames(t *testing.T) {
+	for _, target := range []Target{PostgreSQL, SQLite} {
+		t.Run(string(target), func(t *testing.T) {
+			col := func(name string) schema.Column {
+				if target == SQLite {
+					return schema.Column{Name: name, Type: "INTEGER"}
+				}
+				return schema.Column{Name: name, TypeSchema: "pg_catalog", Type: "int8"}
+			}
+			items := schema.Table{Name: "items", PrimaryKey: []string{"id"},
+				Columns:     []schema.Column{col("id"), col("find"), col("key"), col("update_id"), col("save")},
+				ForeignKeys: []schema.ForeignKey{{Columns: []string{"update_id"}, ReferencedTable: "users", ReferencedColumns: []string{"id"}}}}
+			users := schema.Table{Name: "users", Columns: []schema.Column{col("id")}}
+			src, err := target.Source("models", []schema.Table{items, users})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, part := range []string{"FindColumn:", "KeyColumn:", "SaveColumn:", "UpdateAssociation:", "func (opsItem) Find(", "func (opsItem) Update("} {
+				if !strings.Contains(string(src), part) {
+					t.Errorf("missing %q", part)
+				}
+			}
+			items.Columns = append(items.Columns, col("find_column"))
+			if _, err := target.Source("models", []schema.Table{items, users}); err == nil || !strings.Contains(err.Error(), "duplicate query field FindColumn") {
+				t.Fatalf("ambiguous field: %v", err)
+			}
+		})
 	}
 }

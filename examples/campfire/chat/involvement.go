@@ -51,7 +51,7 @@ func (u User) SetInvolvement(ctx context.Context, db record.DB, roomID int64, va
 		if m.Involvement == value {
 			return nil
 		}
-		if _, err := UpdateMembership(ctx, tx, m.ID, Memberships.Involvement.Set(value)); err != nil {
+		if _, err := Memberships.Update(ctx, tx, m.ID, Memberships.Involvement.Set(value)); err != nil {
 			return err
 		}
 		if room.Kind != "direct" && (m.Involvement == "invisible") != (value == "invisible") {

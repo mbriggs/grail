@@ -48,7 +48,7 @@ Wait for the one-minute notice lifetime to pass after the last writer switches b
 
 [ProductInput.Save](inventory/product.go) compares the locked product with the row returned by PostgreSQL. Only a saved transition from zero stock to a positive count enqueues mail. The [trigger test](store_test.go) holds stock on one edit and releases it on a later name-only edit.
 
-1. Open an out-of-stock product. Enter an address such as `reader@example.org` and subscribe. Repeating the same address keeps the original token. [FindOrCreateSubscriber](inventory/subscriber.go) uses the unique product and email pair. The [race test](lookup_test.go) exercises two PostgreSQL connections contending for the same subscription.
+1. Open an out-of-stock product. Enter an address such as `reader@example.org` and subscribe. Repeating the same address keeps the original token. [Subscribers.FindOrCreate](inventory/subscriber.go) uses the unique product and email pair. The [race test](lookup_test.go) exercises two PostgreSQL connections contending for the same subscription.
 2. Edit the product and raise its stock above zero. In another terminal, use the same store directory and DATABASE_URL.
 
 ```sh

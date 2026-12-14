@@ -22,7 +22,7 @@ func TestDailyProductReport(t *testing.T) {
 	start := time.Date(2025, 11, 2, 0, 0, 0, 0, zone)
 	p := inv.Products
 	for _, hours := range []int{-1, 0, 24, 25, 26} {
-		_, err := inv.CreateProduct(ctx, db, p.Name.Set("Tea"), p.CreatedAt.Set(start.Add(time.Duration(hours)*time.Hour)))
+		_, err := inv.Products.Create(ctx, db, p.Name.Set("Tea"), p.CreatedAt.Set(start.Add(time.Duration(hours)*time.Hour)))
 		check(t, err)
 	}
 	type report struct {

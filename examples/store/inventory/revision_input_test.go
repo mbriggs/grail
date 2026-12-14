@@ -80,7 +80,7 @@ func (p productRecord) save(ctx context.Context, db record.DB) (productRecord, e
 	var saved Product
 	var err error
 	if p.original == nil {
-		saved, err = CreateProduct(ctx, db, p.fields()...)
+		saved, err = Products.Create(ctx, db, p.fields()...)
 	} else {
 		saved, err = saveProductEdit(ctx, db, p.original.ID, &p.original.LockVersion, func(*Product) record.Row[Product] { return p.fields() })
 	}

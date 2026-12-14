@@ -177,7 +177,7 @@ func TestRoomMessageCountSingle(t *testing.T) {
 	if count != 0 {
 		t.Fatal(count)
 	}
-	room, err := chat.FindRoom(ctx, tx, 1)
+	room, err := chat.Rooms.Find(ctx, tx, 1)
 	check(t, err)
 	if room.MessagesCount != 43 {
 		t.Fatal(room.MessagesCount)

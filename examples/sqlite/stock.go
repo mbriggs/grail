@@ -72,7 +72,7 @@ func (s Stock) UpdateIn(ctx context.Context, parent *sqlite.Tx, product inventor
 func (s Stock) update(ctx context.Context, tx *sqlite.Tx, product inventory.Product, count int64) (inventory.Product, error) {
 	input := inventory.ProductInput{Name: product.Name, InventoryCount: count}
 	updated, err := input.Update(ctx, tx, product)
-	if err != nil || !inventory.DiffProduct(&product, &updated).Changed(inventory.Products.InventoryCount) {
+	if err != nil || !inventory.Products.Diff(&product, &updated).Changed(inventory.Products.InventoryCount) {
 		return updated, err
 	}
 	return s.publish(ctx, tx, updated)
@@ -86,7 +86,7 @@ func (s Stock) Adjust(ctx context.Context, id, delta int64) (inventory.Product, 
 	}
 	return sqlite.Transaction(ctx, s.DB, func(tx *sqlite.Tx) (inventory.Product, error) {
 		p := inventory.Products
-		updated, err := inventory.UpdateProductCounters(ctx, tx, id, record.Add(p.InventoryCount, delta), record.Touch(p.UpdatedAt))
+		updated, err := inventory.Products.UpdateCounters(ctx, tx, id, record.Add(p.InventoryCount, delta), record.Touch(p.UpdatedAt))
 		if err != nil {
 			return inventory.Product{}, err
 		}

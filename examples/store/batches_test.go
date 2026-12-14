@@ -42,7 +42,7 @@ func TestBatchedRestock(t *testing.T) {
 	}
 	var pending, batches int
 	check(t, db.QueryRow(ctx, "SELECT (SELECT count(*) FROM grail_jobs.pending), (SELECT count(*) FROM grail_jobs.batches)").Scan(&pending, &batches))
-	product, err = inventory.FindProduct(ctx, db, product.ID)
+	product, err = inventory.Products.Find(ctx, db, product.ID)
 	check(t, err)
 	if pending != 0 || batches != 0 || product.InventoryCount != 0 {
 		t.Fatal(pending, batches, product)
@@ -226,7 +226,7 @@ func TestRestockCommitBoundary(t *testing.T) {
 			check(t, err)
 			check(t, record.AfterRollback(tx, func() { aborted++ }))
 			check(t, record.AfterCommit(tx, func() {
-				stored, err := inventory.FindProduct(ctx, db, p.ID)
+				stored, err := inventory.Products.Find(ctx, db, p.ID)
 				check(t, err)
 				stats, err := job.Admin("stockroom.restock").Stats(ctx, db)
 				check(t, err)

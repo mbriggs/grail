@@ -86,7 +86,7 @@ func (a *app) showRooms(w http.ResponseWriter, r *http.Request, s chat.Session, 
 		web.Failure(w, r, err)
 		return
 	}
-	account, err := chat.FindAccount(r.Context(), a.db, 1)
+	account, err := chat.Accounts.Find(r.Context(), a.db, 1)
 	if err != nil {
 		web.Failure(w, r, err)
 		return
@@ -142,7 +142,7 @@ func (a *app) showRooms(w http.ResponseWriter, r *http.Request, s chat.Session, 
 }
 
 func (a *app) avatar(w http.ResponseWriter, r *http.Request, s chat.Session) {
-	avatar, err := chat.FindAvatar(r.Context(), a.db, s.UserID)
+	avatar, err := chat.Avatars.Find(r.Context(), a.db, s.UserID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.Redirect(w, r, "/assets/default-avatar.svg", 302)
 		return
