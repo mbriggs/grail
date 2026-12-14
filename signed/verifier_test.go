@@ -2,7 +2,10 @@ package signed
 
 import (
 	"bytes"
+	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -128,6 +131,50 @@ func FuzzAuthenticatedEnvelope(f *testing.F) {
 		b, also := verify(" \r\n\t" + raw)
 		if ok != also || !bytes.Equal(a, b) {
 			t.Fatalf("whitespace changed authenticated result: %v vs %v", ok, also)
+		}
+	})
+}
+
+func FuzzVerify(f *testing.F) {
+	key := bytes.Repeat([]byte{42}, 32)
+	v, err := New[[]byte]("file", key)
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Add("")
+	f.Add("e30=--invalid")
+	for _, sign := range []func([]byte, time.Time) (string, error){v.Sign, v.SignURL} {
+		token, err := sign([]byte{255, 254}, time.Time{})
+		if err != nil {
+			f.Fatal(err)
+		}
+		f.Add(token)
+	}
+	f.Fuzz(func(t *testing.T, raw string) {
+		if len(raw) > 32<<10 {
+			return
+		}
+		// Check accepted wire bytes independently of the verifier's splitter.
+		if _, err := v.Verify(raw); err == nil {
+			i := len(raw) - sha256.Size*2
+			if i < 3 || raw[i-2:i] != "--" {
+				t.Fatal("missing signature")
+			}
+			mac := hmac.New(sha256.New, key)
+			mac.Write([]byte(raw[:i-2]))
+			if hex.EncodeToString(mac.Sum(nil)) != raw[i:] {
+				t.Fatal("invalid signature")
+			}
+		}
+		token, err := v.SignURL([]byte(raw), time.Time{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := v.Verify(token); err != nil || string(got) != raw {
+			t.Fatal("signed bytes changed", err)
+		}
+		if _, err := v.Verify("x" + token); err == nil {
+			t.Fatal("changed body verified")
 		}
 	})
 }

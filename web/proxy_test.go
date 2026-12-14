@@ -3,6 +3,7 @@ package web_test
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 
@@ -95,6 +96,55 @@ func FuzzForwardedPrefix(f *testing.F) {
 		h.ServeHTTP(w, r)
 		if got := w.Header().Get("Client"); got != "192.0.2.3" {
 			t.Fatalf("unexpected client %q", got)
+		}
+	})
+}
+
+func FuzzProxyHeaders(f *testing.F) {
+	f.Add("192.0.2.1", "https")
+	f.Add("::ffff:192.0.2.1", "http")
+	f.Add("invalid, 10.0.0.3", "https")
+	f.Add("fe80::1%eth0", "https")
+	f.Add("", "http, https")
+	h, err := web.TrustProxies(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Client", web.RemoteIP(r))
+		if web.IsHTTPS(r) {
+			w.Header().Set("Secure", "yes")
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}), "10.0.0.0/8")
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Fuzz(func(t *testing.T, chain, proto string) {
+		if len(chain)+len(proto) > 8192 {
+			return
+		}
+		for _, peer := range []string{"192.0.2.4", "10.0.0.1"} {
+			r := httptest.NewRequest(http.MethodGet, "/", nil)
+			r.RemoteAddr = peer + ":80"
+			r.Header.Set("X-Forwarded-Proto", proto)
+			r.Header.Set("X-Forwarded-For", chain)
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			client := w.Header().Get("Client")
+			secure := w.Header().Get("Secure") == "yes"
+			if peer == "192.0.2.4" {
+				if w.Code != 204 || client != peer || secure {
+					t.Fatal("direct request trusted headers")
+				}
+				continue
+			}
+			addr, err := netip.ParseAddr(strings.TrimSpace(chain[strings.LastIndexByte(chain, ',')+1:]))
+			if err != nil || addr.Zone() != "" || proto != "http" && proto != "https" {
+				if w.Code != 400 || client != "" {
+					t.Fatal("invalid last hop reached application")
+				}
+			} else if !strings.HasPrefix(addr.Unmap().String(), "10.") {
+				if w.Code != 204 || client != addr.Unmap().String() || secure != (proto == "https") {
+					t.Fatal("wrong client or scheme")
+				}
+			}
 		}
 	})
 }

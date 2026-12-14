@@ -1,6 +1,9 @@
 package web_test
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -110,4 +113,57 @@ func TestDeleteForm(t *testing.T) {
 	if w.Code != 204 {
 		t.Fatal(w.Code)
 	}
+}
+
+// Use a fixed secret and mask so a valid token stays in the mutation corpus.
+func FuzzFormProtection(f *testing.F) {
+	secret := make([]byte, sha256.Size)
+	mac := hmac.New(sha256.New, secret)
+	mac.Write([]byte("grail.csrf.v1\x00"))
+	token := base64.RawURLEncoding.EncodeToString(mac.Sum(make([]byte, sha256.Size)))
+	f.Add(token, "_method=DELETE")
+	f.Add("", "authenticity_token="+token)
+	f.Add(token, "bad=%ZZ")
+	f.Add("bad", "_method=PATCH")
+	f.Fuzz(func(t *testing.T, header, body string) {
+		if len(header)+len(body) > 8192 {
+			return
+		}
+		r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("X-CSRF-Token", header)
+		r.AddCookie(&http.Cookie{Name: "grail_csrf", Value: base64.RawURLEncoding.EncodeToString(secret)})
+		w := httptest.NewRecorder()
+		method := ""
+		web.FormsWithLimit(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			method = r.Method
+			w.WriteHeader(http.StatusNoContent)
+		}), 1024).ServeHTTP(w, r)
+		form, err := url.ParseQuery(body)
+		valid := func(s string) bool {
+			b, err := base64.RawURLEncoding.DecodeString(s)
+			if err != nil || len(b) != 64 || base64.RawURLEncoding.EncodeToString(b) != s {
+				return false
+			}
+			for i := range 32 {
+				b[i] ^= b[32+i]
+			}
+			return hmac.Equal(b[:32], mac.Sum(nil))
+		}
+		want := form.Get("_method")
+		if err != nil || len(body) > 1024 || !valid(header) && !valid(form.Get("authenticity_token")) {
+			want = ""
+		} else {
+			switch want {
+			case "":
+				want = http.MethodPost
+			case "PUT", "PATCH", "DELETE":
+			default:
+				want = ""
+			}
+		}
+		if method != want || (w.Code == http.StatusNoContent) != (want != "") {
+			t.Fatal(method, w.Code, want)
+		}
+	})
 }

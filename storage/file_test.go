@@ -68,3 +68,38 @@ func TestImageLimits(t *testing.T) {
 		}
 	}
 }
+
+func FuzzPreview(f *testing.F) {
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewNRGBA64(image.Rect(0, 0, 17, 9))); err != nil {
+		f.Fatal(err)
+	}
+	f.Add(buf.Bytes())
+	f.Add([]byte("GIF89a"))
+	f.Add([]byte{})
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if len(data) > 1<<20 {
+			return
+		}
+		img, err := DecodeImage(data)
+		raw := Thumbnail(data, 13, 7)
+		if err != nil {
+			if img != nil || raw != nil {
+				t.Fatal("invalid input produced a preview")
+			}
+			return
+		}
+		b := img.Bounds()
+		if b.Empty() || b.Dx() > 16384 || b.Dy() > 16384 || b.Dx()*b.Dy() > 16_000_000 {
+			t.Fatal(b)
+		}
+		preview, err := png.Decode(bytes.NewReader(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := preview.Bounds()
+		if p.Empty() || p.Dx() > min(b.Dx(), 13) || p.Dy() > min(b.Dy(), 7) {
+			t.Fatal(b, p)
+		}
+	})
+}

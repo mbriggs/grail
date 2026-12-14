@@ -11,6 +11,23 @@ macOS. Go 1.25.0 passed 78 required root tests with PostgreSQL. Both modules
 cross-built for Windows amd64 and passed golangci-lint v2.16.0. A temporary
 negative fixture triggered SA4006, bodyclose and durationcheck.
 
+## Verification boundaries
+
+All 29 fuzz targets passed a five-second smoke run per target. The new
+[image](storage/file_test.go) checks decode the resulting PNG and bound its
+dimensions. [WebSocket](actioncable/command_test.go) tests feed raw frames
+and wrap mutated action data in valid commands. [CSRF](web/csrf_test.go)
+and [proxy](web/proxy_test.go) tests observe whether the handler ran.
+[Signed messages](signed/verifier_test.go) use an independent MAC check and
+round-trip arbitrary bytes. [Job arguments](job/arguments_test.go) exposed
+a UTC year overflow. Invalid instants now fail before replacing the receiver.
+
+Replayed [the precision regression](calendar/testdata/fuzz/FuzzISO8601Precision/a61a6badb66556ea)
+with `go test ./calendar -run '^FuzzISO8601Precision$/a61a6badb66556ea'`.
+Five race-enabled PostgreSQL and SQLite runs synchronized 12 callers after
+their initial miss in [typed repairs](cache/values_test.go) and
+[shard fetches](cache/sharded_test.go). Each required one loader call.
+
 ## Verified slices
 
 | Area | Reference | Evidence |

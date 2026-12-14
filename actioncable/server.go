@@ -313,6 +313,14 @@ type command struct {
 	Data       string
 }
 
+func decodeCommand(kind websocket.MessageType, data []byte) (command, bool) {
+	var cmd command
+	if kind != websocket.MessageText || !utf8.Valid(data) || json.Unmarshal(data, &cmd) != nil || strings.TrimSpace(cmd.Identifier) == "" {
+		return command{}, false
+	}
+	return cmd, true
+}
+
 func (c *session) read(out chan<- command) {
 	for {
 		// The handler closes the socket on exit. A separate read lifetime lets
@@ -322,8 +330,8 @@ func (c *session) read(out chan<- command) {
 			c.cancel(err)
 			return
 		}
-		var cmd command
-		if kind != websocket.MessageText || !utf8.Valid(data) || json.Unmarshal(data, &cmd) != nil || strings.TrimSpace(cmd.Identifier) == "" {
+		cmd, ok := decodeCommand(kind, data)
+		if !ok {
 			c.cancel(errInvalid)
 			return
 		}

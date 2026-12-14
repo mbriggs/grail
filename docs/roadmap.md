@@ -41,12 +41,10 @@ verification optimization. Preserve a short local feedback loop.
   7.2 seconds to install the frozen bundle and 15.3 seconds for a warm
   selection of Rails, LiveRails and Solid race tests. Measure cold Linux
   runs before adding a PR comparison job. Keep Chrome nightly.
-- [ ] **Exercise reachable failures.** Fuzz raw image, WebSocket command,
-  CSRF, proxy, signed message and job argument inputs. Pair malformed bytes
-  with valid envelopes around mutated payloads. Assert bounds, rejection
-  without side effects and valid round trips. Replace contention sleeps
-  with barriers, database lock observation or virtual time. Replay a
-  minimized failure from the checked-in corpus.
+- [x] **Exercise reachable failures.** [Boundary fuzzers](../COVERAGE.md#verification-boundaries)
+  reached command dispatch, signed payloads and UTC timestamp overflow.
+  Cache contenders synchronize after observing a miss. Replayed the
+  minimized ISO 8601 precision failure from the checked-in corpus.
 
 ## Now · Reproduce the remaining correctness risks
 
