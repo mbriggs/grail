@@ -92,6 +92,15 @@ func (descriptor[T]) Find(ctx context.Context, db record.DB, id int64) (Message,
 	return FindMessage(ctx, db, id)
 }
 
+// Model option A using the current generated fields and associations.
+// A method value should capture the promoted receiver alone.
+type messageTableTrial struct {
+	operations
+	tableMessage
+}
+
+var trialMessages = messageTableTrial{tableMessage: Messages}
+
 var finder func(context.Context, record.DB, int64) (Message, error)
 
 func BenchmarkRetainedFinder(b *testing.B) {
@@ -107,7 +116,7 @@ func BenchmarkRetainedFinder(b *testing.B) {
 	})
 	b.Run("operations", func(b *testing.B) {
 		for b.Loop() {
-			finder = operations{}.Find
+			finder = trialMessages.Find
 		}
 	})
 }

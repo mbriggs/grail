@@ -887,7 +887,7 @@ An accessor returning a value isolates replacements of individual fields.
 Copying every association on every access made Rooms 3,336 bytes and Users
 5,104 bytes. Returning associations via methods reduced those values to
 528 and 544 bytes. An embedded zero-size operations type keeps bound Find
-callbacks from retaining all those fields. This is the proposed caller.
+callbacks from retaining all those fields. The accessor trial used this syntax.
 
 ```go
 rooms := chat.Rooms()
@@ -916,10 +916,21 @@ GOMAXPROCS=3 go test ./examples/campfire/chat -run TestDetachedTable \
   -bench 'Benchmark(RoomHandles|RetainedFinder)$' -benchmem -count=3
 ```
 
-Keep the production generator unchanged until the caller syntax is settled.
-The main reason to move methods is discoverability. Reducing generated
-volume will require a separate decision about which operations belong on
-which tables.
+[D3](DECISIONS.md#d3-generated-operations-live-on-named-table-variables)
+keeps the named global and field syntax. The checked-in fixture now embeds
+the zero-size operations receiver alongside the existing generated Message
+descriptor. Retaining the promoted finder cost 16 bytes in both runs on
+Go 1.27.3, compared with 2,688 bytes for a whole-descriptor receiver.
+That makes the small receiver independent of the accessor choice.
+
+```go
+return page.Message.Load(ctx, tx, Messages.Find)
+```
+
+This benchmark covers escaping callbacks only. The combined design still
+needs generator and application measurements. The main reason to move
+methods is discoverability. Reducing generated volume requires removing
+redundant wrappers.
 
 ### One row through the ordinary relation
 

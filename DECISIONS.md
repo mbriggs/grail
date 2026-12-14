@@ -117,6 +117,32 @@ Model invariants belong in SQL. Prefer operation messages over model
 messages over generated defaults. See the [constraint trials](PERSISTENCE.md#inheriting-sql-constraints)
 for ambiguous SQLite failures that must retain their native error.
 
+### D3. Generated operations live on named table variables
+
+Settled caller syntax, pending generator implementation. Keep typed columns
+and associations as fields. Group keyed reads and writes on the same table
+handle. A record remains an ordinary value. D8 can change the execution
+arguments independently.
+
+```go
+product, err := inventory.Products.Find(ctx, db, id)
+if err != nil {
+    return err
+}
+product.Name = "Coffee"
+saved, err := inventory.Products.Save(ctx, db, product)
+```
+
+Treat the generated variables as read-only. Go allows assignment to exported
+struct fields. Keep request state and connection handles off the table.
+A filtered relation must never silently discard its predicate to perform a
+keyed operation. Reserve operation names using the existing Column suffix
+and diagnose unresolved collisions at generation time.
+
+The [Campfire trial](PERSISTENCE.md#campfire-table-handles) reduced exported
+package names from 185 to 22. Move operations off the package as callers
+migrate. Avoid maintaining duplicate entry points.
+
 ## Pending
 
 ### D8. Should execution carry context and database together?
@@ -157,25 +183,6 @@ returned row in the transaction, as Stockroom does. Alternatively, a
 write-specific result could include the final assignment set, including
 automatic stamps and version increments. Try that only if operations need
 it. Avoid keeping a chain of previous revisions on every record.
-
-### D3. Where should generated operations live?
-
-*Recommendation.* Prefer a named table accessor with typed column fields,
-association methods and a zero-size receiver for keyed operations. Decide scoped writes separately. This avoids mutable exported globals and copying
-the whole association graph.
-
-```go
-users := chat.Users()
-user, err := users.Find(ctx, db, id)
-others, err := users.Where(users.ID.Ne(id)).Preload(users.Avatar()).All(ctx, db)
-```
-
-A named exported variable preserves today's query spelling but remains
-assignable. Package functions avoid column and method collisions but expand
-the namespace. The [Campfire trial](PERSISTENCE.md#campfire-table-handles)
-cut package names from 185 to 22 but added 232 generated lines in the small
-handle variant. We still need a generator policy for operation names that
-collide with columns and associations.
 
 ### D4. What can an omitted child mean?
 
