@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"testing"
@@ -91,6 +92,33 @@ func TestDeferredCatalogTouch(t *testing.T) {
 func TestCatalogTimestampBoundary(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
+	checkTimestampBoundary(t, ctx, db.DB)
+}
+
+// An existing Rails inventory has the same Go shape, but its SQLite
+// driver returns strings for t.timestamps with the default precision.
+func TestRailsInventoryTimestamps(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	_, err = db.ExecContext(ctx, `CREATE TABLE products (
+	  id INTEGER PRIMARY KEY, name TEXT, inventory_count INTEGER,
+	  created_at datetime(6) NOT NULL, updated_at datetime(6) NOT NULL,
+	  lock_version INTEGER, category_id INTEGER);
+	INSERT INTO products VALUES(1,'Tea',4,'2025-01-02 03:04:05.123456','2025-01-02 03:04:05.123456',0,NULL)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkTimestampBoundary(t, ctx, db)
+}
+
+func checkTimestampBoundary(t *testing.T, ctx context.Context, db *sql.DB) {
+	t.Helper()
 	p := inv.Products
 	product, err := inv.Products.Find(ctx, db, 1)
 	if err != nil {
@@ -105,7 +133,7 @@ func TestCatalogTimestampBoundary(t *testing.T) {
 	}
 	match(product.UpdatedAt)
 	at := product.UpdatedAt.Add(123 * time.Millisecond).In(time.FixedZone("east", 9*3600))
-	_, err = sqlite.Transaction(ctx, db.DB, func(tx *sqlite.Tx) (int, error) {
+	_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
 		return 0, inv.Products.TouchLater(ctx, tx, 1, 0, record.TouchOptions[inv.Product]{Time: &at})
 	})
 	if err != nil {

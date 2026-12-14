@@ -105,7 +105,7 @@ func (q Relation[T]) one(ctx context.Context, db DB, stmt arel.Statement) (T, er
 	if err != nil {
 		return zero, err
 	}
-	if err = sqlrow.Scan(ctx, db, text, args, q.dest(&row)...); err != nil {
+	if err = sqlrow.Scan(ctx, db, text, args, scanDestinations(q.dest(&row))...); err != nil {
 		return zero, err
 	}
 	if q.loading.Snapshot != nil {
@@ -167,7 +167,7 @@ func scanEach[T any](ctx context.Context, db DB, query Statement, dest func(*T) 
 	defer rows.Close()
 	for rows.Next() {
 		var row T
-		if err = rows.Scan(append(dest(&row), extra...)...); err != nil {
+		if err = rows.Scan(append(scanDestinations(dest(&row)), extra...)...); err != nil {
 			return err
 		}
 		emit(row)

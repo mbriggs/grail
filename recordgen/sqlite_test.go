@@ -46,8 +46,10 @@ second', enabled boolean NOT NULL DEFAULT true,
  INSERT INTO tallies(tenant,slot) VALUES('a',1),('a',2),('b',1);
  CREATE TABLE tally_events(id INTEGER PRIMARY KEY NOT NULL, tenant TEXT, slot INTEGER, kind TEXT NOT NULL, parent_id INTEGER REFERENCES tally_events(id), children INTEGER, FOREIGN KEY(tenant,slot) REFERENCES tallies(tenant,slot));
  INSERT INTO tally_events(id,tenant,slot,kind,parent_id) VALUES(1,'A',1,'post',NULL),(2,'A',1,'reply',1),(3,'A',1,'reply',1),(4,'b',1,'reply',NULL),(5,NULL,1,'reply',NULL);
+ CREATE TABLE readings(id INTEGER PRIMARY KEY, person_id INTEGER REFERENCES people,
+   created_at datetime(6) NOT NULL, updated_at datetime(6) NOT NULL, seen_at datetime(3));
  CREATE TABLE holidays(day DATE NOT NULL PRIMARY KEY, name TEXT NOT NULL);
- CREATE TABLE visits(id bigint NOT NULL PRIMARY KEY, name TEXT NOT NULL, created_on DATE NOT NULL, updated_on DATE NOT NULL DEFAULT '2001-01-01', updated_at DATETIME NOT NULL, seen_at DATETIME, lock_version bigint NOT NULL DEFAULT 0);
+ CREATE TABLE visits(id bigint NOT NULL PRIMARY KEY, name TEXT NOT NULL, created_on DATE NOT NULL, updated_on DATE NOT NULL DEFAULT '2001-01-01', updated_at DATETIME(6) NOT NULL, seen_at TIMESTAMP(3), lock_version bigint NOT NULL DEFAULT 0);
  CREATE TABLE titles(id INTEGER PRIMARY KEY, tenant INTEGER NOT NULL, title TEXT NOT NULL, state TEXT NOT NULL, note TEXT NOT NULL, created_at DATETIME, updated_at DATETIME NOT NULL DEFAULT '2000-01-01 00:00:00+00:00');
  CREATE UNIQUE INDEX "catalog (folded)" ON titles /* (quoted) */ (tenant, lower(replace(title, '),', '),')) COLLATE NOCASE DESC) WHERE state='live' AND title <> 'x,) --';
  CREATE INDEX catalog_nonunique ON titles(title);

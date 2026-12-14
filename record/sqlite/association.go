@@ -64,7 +64,7 @@ func (q Relation[T]) scanIndexed(ctx context.Context, db DB, text string, args [
 	for rows.Next() {
 		var index int
 		var row T
-		if err := rows.Scan(append([]any{&index}, q.dest(&row)...)...); err != nil {
+		if err := rows.Scan(append([]any{&index}, scanDestinations(q.dest(&row))...)...); err != nil {
 			return err
 		}
 		emit(index, row)

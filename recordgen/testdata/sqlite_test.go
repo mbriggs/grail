@@ -214,3 +214,50 @@ func TestCalendarDay(t *testing.T) {
 		t.Fatal(found, err)
 	}
 }
+
+// Rails t.timestamps and t.datetime :seen_at, precision: 3, written with
+// 123456789 nanoseconds. SQLite itself does not enforce the precision.
+func TestRailsTimestampColumns(t *testing.T) {
+	ctx := t.Context()
+	db, err := sql.Open("sqlite", filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err = tx.ExecContext(ctx, `INSERT INTO readings VALUES (1,1,'2025-01-02 03:04:05.123456','2025-01-02 03:04:05.123456','2025-01-02 03:04:05.123000')`); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2025, 1, 2, 3, 4, 5, 123456000, time.UTC)
+	row, err := Readings.Find(ctx, tx, 1)
+	if err != nil || !row.CreatedAt.Equal(at) || !row.UpdatedAt.Equal(at) || row.SeenAt == nil || !row.SeenAt.Equal(at.Truncate(time.Millisecond)) {
+		t.Fatal(row, err)
+	}
+	person, err := People.Preload(People.Readings).Where(People.ID.Eq(1)).Sole(ctx, tx)
+	if err != nil || len(person.Readings) != 1 || !person.Readings[0].CreatedAt.Equal(at) {
+		t.Fatal(person, err)
+	}
+	stamp, err := sqlite.Pick(ctx, tx, Readings.CreatedAt.Max().SelectFrom(Readings))
+	if err != nil || !stamp.Equal(at) {
+		t.Fatal(stamp, err)
+	}
+	row.SeenAt = nil
+	saved, err := Readings.Save(ctx, tx, row)
+	if err != nil || saved.SeenAt != nil || !saved.CreatedAt.Equal(at) {
+		t.Fatal(saved, err)
+	}
+	inserted, err := Readings.Save(ctx, tx, Readings.New())
+	if err != nil || inserted.CreatedAt.IsZero() || !inserted.UpdatedAt.Equal(inserted.CreatedAt) || inserted.SeenAt != nil {
+		t.Fatal(inserted, err)
+	}
+	if _, err = tx.ExecContext(ctx, "UPDATE readings SET seen_at='bad' WHERE id=1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = Readings.All(ctx, tx); err == nil {
+		t.Fatal("accepted malformed timestamp")
+	}
+}

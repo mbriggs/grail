@@ -2,10 +2,15 @@ package recordgen
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"grail/schema"
 )
+
+// Rails emits datetime(6) for t.timestamps. Keep the original SQL
+// declaration in the catalog. Precision does not constrain SQLite storage.
+var sqliteTimestamp = regexp.MustCompile(`^(DATETIME|TIMESTAMP)\s*\(\s*[0-9]+\s*\)$`)
 
 // SQLite INTEGER has a signed 64-bit domain independent of the declared width.
 // NUMERIC and untyped columns can hold values of several storage classes.
@@ -19,6 +24,8 @@ func sqliteType(c schema.Column) string {
 		return "any"
 	}
 	switch {
+	case sqliteTimestamp.MatchString(c.Type):
+		return "time.Time"
 	case strings.Contains(c.Type, "INT"):
 		return "int64"
 	case strings.Contains(c.Type, "CHAR"), strings.Contains(c.Type, "CLOB"), strings.Contains(c.Type, "TEXT"):
@@ -35,7 +42,7 @@ type sqliteBackend struct{}
 
 func (sqliteBackend) column(c schema.Column) columnType {
 	field := sqliteType(c)
-	typ := columnType{textColumn: "SQLiteText", scalar: field, version: field == "int64", date: c.Type == "DATE", timestamp: c.Type == "DATETIME" || c.Type == "TIMESTAMP", ordered: field == "time.Time"}
+	typ := columnType{textColumn: "SQLiteText", scalar: field, version: field == "int64", date: c.Type == "DATE", timestamp: field == "time.Time" && c.Type != "DATE", ordered: field == "time.Time"}
 	// Date strings and booleans can have several stored representations
 	// for a single Go value, so typed endpoints cannot identify them.
 	typ.cursor = field != "time.Time" && field != "bool"

@@ -18,7 +18,7 @@ func Pluck[R any](ctx context.Context, db DB, p arel.Selection[R]) ([]R, error) 
 		}
 		return rows, err
 	}
-	return Scan(ctx, db, p, func(row *R) []any { return projectionDestinations(p.Destinations(row)) })
+	return Scan(ctx, db, p, p.Destinations)
 }
 
 // Pick reads at most one projected row in query order. No match returns sql.ErrNoRows.
@@ -37,7 +37,7 @@ func Pick[R any](ctx context.Context, db DB, p arel.Selection[R]) (R, error) {
 		}
 		return rows[0], nil
 	}
-	err = sqlrow.Scan(ctx, db, text, args, projectionDestinations(p.Destinations(&row))...)
+	err = sqlrow.Scan(ctx, db, text, args, scanDestinations(p.Destinations(&row))...)
 	if err != nil {
 		var zero R
 		return zero, err
@@ -55,30 +55,43 @@ func PickNull[V any](ctx context.Context, db DB, p arel.Projection[V]) (*V, erro
 	return Pick(ctx, db, arel.Nullable(p))
 }
 
-// SQLite loses the declared DATE/DATETIME/TIMESTAMP type when an expression
-// such as MAX wraps a column. Adapt only destinations that expect a time.
-func projectionDestinations(dest []any) []any {
+// A driver may return text for datetime(6) or for an expression such
+// as MAX. Use the same conversion for full records and projections.
+// Single-pointer scanners fit directly in the destination interfaces.
+func scanDestinations(dest []any) []any {
 	for i, d := range dest {
 		switch v := d.(type) {
 		case *time.Time:
-			dest[i] = projectedTime{required: v}
+			if v != nil {
+				dest[i] = (*timestamp)(v)
+			}
 		case **time.Time:
-			dest[i] = projectedTime{optional: v}
+			if v != nil {
+				dest[i] = optionalTimestamp{v}
+			}
 		}
 	}
 	return dest
 }
 
-type projectedTime struct {
-	required *time.Time
-	optional **time.Time
-}
+type optionalTimestamp struct{ dst **time.Time }
 
-func (d projectedTime) Scan(src any) error {
-	if src == nil && d.optional != nil {
-		*d.optional = nil
+func (d optionalTimestamp) Scan(src any) error {
+	if src == nil {
+		*d.dst = nil
 		return nil
 	}
+	var t timestamp
+	if err := t.Scan(src); err != nil {
+		return err
+	}
+	*d.dst = (*time.Time)(&t)
+	return nil
+}
+
+type timestamp time.Time
+
+func (d *timestamp) Scan(src any) error {
 	if b, ok := src.([]byte); ok {
 		src = string(b)
 	}
@@ -102,10 +115,6 @@ func (d projectedTime) Scan(src any) error {
 	default:
 		return fmt.Errorf("sqlite: cannot scan %T into time.Time", src)
 	}
-	if d.optional != nil {
-		*d.optional = &t
-	} else {
-		*d.required = t
-	}
+	*d = timestamp(t)
 	return nil
 }
