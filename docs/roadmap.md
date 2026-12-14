@@ -117,6 +117,8 @@ unless a reproduced crash, silent write or data loss warrants interruption.
   left symbol counts unchanged on both workloads.
   [Field signatures](record.md#what-a-field-signature-pulls-in) exposed
   more cost than [repeated operations](record.md#sharing-generated-operations).
+  [Removing 29 private methods](record.md#private-method-costs) saved 3.9%
+  in chat at a cost of 54 net framework lines. Keep the existing methods.
   [Method and alias trials](record.md#moving-methods-in-real-queries)
   and [100-table edit times](record.md#pointer-row-tag-experiment)
   are recorded. [Application migration](record.md#migrating-explicit-row-tags)

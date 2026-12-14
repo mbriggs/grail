@@ -988,6 +988,41 @@ experiment only. It did not verify the revised API's behavior, SQL,
 allocation cost or negative diagnostics. Avoid adopting those spellings
 on the strength of a smaller archive.
 
+### Private method costs
+
+Can we shrink the method sets without moving public calls? Compile all
+production Campfire chat files at `b83393e` with Go 1.27.3 on darwin/arm64,
+six workers and warm dependencies as in [bench-compile](../bin/bench-compile).
+Use overlays when resolving imports for each variant. Count all entries
+from `go tool nm` on the resulting application archive.
+
+| Private methods removed | Archive bytes | nm entries |
+| --- | ---: | ---: |
+| None | 263,132,614 | 515,320 |
+| Six on arel columns and expressions | 257,250,978 | 500,919 |
+| 23 on record.StoreFor | 258,860,656 | 507,496 |
+| Both sets | 252,979,022 | 493,095 |
+
+The arel trial moved both `compare` methods, `param`, `binary` and
+`membership` to generic functions taking the receiver first. It copied
+the literal encoder directly in the four callers of `inherit`. The store
+trial moved every private StoreFor method except `result`, whose callers
+pass both results of a scan directly. Application code, generated source,
+public types and SQL statement counts stayed the same.
+
+The combined overlay passed arel tests with PostgreSQL, query and through
+compiler rejection tests, and Stockroom's subscriber transfer and scoped
+save tests. [Query benchmarks](../arel/benchmark_test.go) retained 22
+allocations for composition, 34 including compilation and 37 for grouped
+writes. Both [subscriber scopes](../examples/store/inventory/product_test.go)
+retained 10 allocations. One timed compile after warm-up per variant gives
+too little evidence to claim a speedup.
+
+Keep the methods. The combined edit touched 13 files and added 54 net
+framework lines for a 3.9% archive reduction. That falls well short of the
+[pointer trial](#pointer-row-tag-experiment). This screening run only
+measured chat and does not reset either workload's baseline.
+
 ### Preserving explicit types
 
 A different overlay left application code, record, generated files and
