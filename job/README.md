@@ -174,10 +174,17 @@ Use a persisted key. Zero is a valid key. An unset reference or a null key fails
 
 | Error matched with errors.Is | Meaning and default handling |
 | --- | --- |
-| `job.ErrSerialization` | The producer couldn't encode the payload. COPY errors also retain the PostgreSQL cause when available. |
+| `job.ErrSerialization` | A payload or cursor couldn't be encoded for storage. COPY errors also retain the PostgreSQL cause when available. |
 | `job.ErrDeserialization` | Decoding or resolution failed. Inspect the underlying cause to choose a policy. |
 | `job.ErrInvalidPayload` | Malformed payload, missing required key or panicking JSON decoder. Park immediately unless a rule matches. |
 | `job.ErrRecordNotFound` | A finder returned no rows or a batch lookup omitted a record. Retry by default. Add an explicit discard rule when deletion makes delivery unnecessary. |
+
+Active Job can serialize a string containing NUL. PostgreSQL JSONB cannot
+store that character, even in an object key. Grail rejects it during
+serialization. Use `[]byte` for binary data. Literal text such as `\u0000`
+round-trips unchanged. Grail checks the payload before sending an INSERT.
+A streaming COPY can already be underway when encoding fails, so
+roll back the transaction on a batch error.
 
 A custom JSON marshaler should return an error for unsupported values. A panic propagates on the calling goroutine during a direct insert. The COPY encoder runs on a pgx goroutine and converts a marshaler panic to an encoding error.
 

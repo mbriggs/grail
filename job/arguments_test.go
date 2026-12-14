@@ -6,6 +6,7 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -273,6 +274,7 @@ func TestReferenceExternalBatch(t *testing.T) {
 func FuzzArguments(f *testing.F) {
 	for _, raw := range []string{
 		"null", "9007199254740993", "{}",
+		"\x00", "\\u0000", "\\\x00", "\\u0000\x00",
 		`{"begin":null,"end":3,"exclude_end":true}`,
 		`{"begin":1,"exclude_end":false}`,
 		`{"value":"2025-11-02T01:30:00-04:00","time_zone":"America/New_York"}`,
@@ -284,6 +286,10 @@ func FuzzArguments(f *testing.F) {
 	f.Fuzz(func(t *testing.T, raw string) {
 		if len(raw) > 8192 {
 			return
+		}
+		_, err := marshalPayload(raw)
+		if errors.Is(err, ErrSerialization) != strings.ContainsRune(raw, 0) {
+			t.Fatalf("JSONB string %q: %v", raw, err)
 		}
 		var ref personRef
 		var key *int64
@@ -318,5 +324,55 @@ func TestZonedTimeUTCOverflow(t *testing.T) {
 		if !errors.Is(err, ErrInvalidPayload) || at != before {
 			t.Fatal(stamp, at, err)
 		}
+	}
+}
+
+func TestJobJSONBNUL(t *testing.T) {
+	t.Parallel()
+	db := testdb.Postgres(t, Migrations())
+	ctx := t.Context()
+	const queue Queue[string] = "names"
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		if err := queue.Enqueue(ctx, tx, "a\x00b"); !errors.Is(err, ErrSerialization) {
+			t.Errorf("NUL argument: %v", err)
+		}
+		// Refusing the argument must leave the caller's transaction usable.
+		return queue.Enqueue(ctx, tx, "a\\u0000b")
+	}))
+	worked, err := queue.WorkOneTx(ctx, db, func(_ context.Context, _ pgx.Tx, _ int64, name string) error {
+		if name != "a\\u0000b" {
+			t.Errorf("literal escape changed to %q", name)
+		}
+		return nil
+	})
+	if !worked || err != nil {
+		t.Fatal(worked, err)
+	}
+}
+
+func TestCursorJSONBNUL(t *testing.T) {
+	t.Parallel()
+	db := testdb.Postgres(t, Migrations())
+	ctx := t.Context()
+	const queue Queue[int] = "pages"
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return queue.Enqueue(ctx, tx, 1) }))
+	runner := Runner[int]{Queue: queue, Resume: &ResumePolicy[int]{}}
+	worked, err := runner.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, _ int64, _ int) error {
+		return RunCursor(ctx, Step{Name: "copy"}, "", func(c *Cursor[string]) error {
+			if err := queue.Enqueue(ctx, tx, 2); err != nil {
+				return err
+			}
+			return c.Pause("bad\x00key")
+		})
+	})
+	if !worked || !errors.Is(err, ErrSerialization) {
+		t.Errorf("worked %t, cursor error %v", worked, err)
+	}
+	var retried bool
+	check(t, db.QueryRow(ctx, `SELECT count(*)=1 AND bool_and(
+ payload='1' AND attempts=1 AND continuation='{}' AND claim_token IS NULL
+ AND failed_at IS NULL AND last_error IS NOT NULL) FROM grail_jobs.pending`).Scan(&retried))
+	if !retried {
+		t.Fatal("expected only the original page, rolled back and scheduled for retry")
 	}
 }

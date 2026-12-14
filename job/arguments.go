@@ -37,7 +37,25 @@ func marshalPayload(value any) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrSerialization, err)
 	}
+	if hasJSONNUL(data) {
+		return nil, fmt.Errorf("%w: PostgreSQL JSONB cannot store NUL", ErrSerialization)
+	}
 	return data, nil
+}
+
+// json.Marshal has already checked syntax. A backslash escapes the next
+// byte, so a literal backslash followed by u0000 must survive unchanged.
+func hasJSONNUL(data []byte) bool {
+	for {
+		i := bytes.IndexByte(data, '\\')
+		if i < 0 {
+			return false
+		}
+		if bytes.HasPrefix(data[i+1:], []byte("u0000")) {
+			return true
+		}
+		data = data[i+2:]
+	}
 }
 
 func unmarshalPayload(data []byte, dest any) (err error) {

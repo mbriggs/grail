@@ -324,6 +324,11 @@ and [proxy](web/proxy_test.go) tests observe whether the handler ran.
 [Signed messages](signed/verifier_test.go) use an independent MAC check and
 round-trip arbitrary bytes. [Job arguments](job/arguments_test.go) exposed
 a UTC year overflow. Invalid instants now fail before replacing the receiver.
+The same fuzzer compares JSONB string acceptance with the original Go
+string's NUL content. On PostgreSQL, a NUL cursor previously failed during
+acknowledgement (22P05), losing the attempt count. A [transactional page](job/arguments_test.go)
+now rolls back its child enqueue and records the retry. A rejected single
+insert leaves the transaction usable for a literal backslash escape.
 
 Replayed [the precision regression](calendar/testdata/fuzz/FuzzISO8601Precision/a61a6badb66556ea)
 with `go test ./calendar -run '^FuzzISO8601Precision$/a61a6badb66556ea'`.
