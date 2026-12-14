@@ -184,8 +184,10 @@ can involve a package, editable generated code or a library integration.
   CSRF, destination notices and overlapping routes.
 - [ ] **Controller and view trial.** Compare [typed action results](../DECISIONS.md#d30-return-typed-view-data-from-request-scoped-controllers)
   with Stockroom product display and a multi-value Campfire page. Check
-  concurrent request isolation, failed loads, explicit redirects and
-  validation redisplay. Measure registration and generated code costs.
+  concurrent request isolation and failed loads. Exercise [returned responses](../DECISIONS.md#d31-return-explicit-responses-for-dispatch-after-the-action)
+  through Stockroom create. Verify 422 redisplay without a write, redirect
+  with a notice, and no partial success on action or template failure.
+  Measure registration and generated code costs.
 - [ ] **Retire legacy flash.** [Remove web.Flash](../DECISIONS.md#d26-retire-the-fixed-name-webflash-map)
   and migrate the [proxy test](../web/proxy_test.go) to FlashStore.
   Preserve cookie security and consumption checks behind trusted proxies.

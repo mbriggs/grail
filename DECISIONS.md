@@ -619,6 +619,35 @@ avoids accumulating unrelated fields across actions. Return an error
 to skip implicit rendering. Verify the design against Stockroom and
 Campfire before fixing the registration and response signatures.
 
+### D31. Return explicit responses for dispatch after the action
+
+When an action chooses a redirect, a different view or a specific status,
+return a response value and an error. Keep D30's typed result for implicit
+rendering and ordinary HTTP handlers for direct access to the writer.
+
+Illustrative syntax for a Stockroom create action:
+
+```go
+func (c *ProductsController) Create(ctx context.Context) (web.Response, error) {
+    form, input := c.ProductForm()
+    if !form.Valid(input.Validate()) {
+        return web.Render("new", form).Status(http.StatusUnprocessableEntity), nil
+    }
+    product, err := input.Save(ctx, c.DB, 0)
+    if err != nil {
+        return nil, err
+    }
+    return web.Redirect(c.Paths.Show(product.ID)).Notice("Product created."), nil
+}
+```
+
+The dispatcher executes the response once the action succeeds. An action
+error skips the proposed response. Prepare buffered views before committing
+headers so a render failure can still produce an error response. This adds
+one response concept and gives implicit and explicit views a shared place
+to handle cookies, flash and headers. Test the behavior before settling
+the helper syntax.
+
 ## Pending
 
 ### D29. Where should explicit response formats live?
