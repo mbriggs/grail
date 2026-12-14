@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -220,5 +221,52 @@ func TestSubscriberTransfer(t *testing.T) {
 				t.Fatalf("wrote %d, saved %+v", got.n, saved)
 			}
 		})
+	}
+}
+
+// A named conflict target leaves unrelated violations visible. Recover
+// inside a savepoint, then use the fallback row in the outer transaction.
+func TestSubscriberLookupSavepoint(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), storeDB(t)
+	p, s := inv.Products, inv.Subscribers
+	var id int64
+	var events []string
+	err := record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+		product, err := p.Create(ctx, tx, p.Name.Set("Tea"))
+		if err != nil {
+			return err
+		}
+		lookup := func(email string) record.Lookup[inv.Subscriber] {
+			match := p.Subscribers.For(product).Where(s.Email.Eq(email)).CreateWith(s.Token.Set("taken"))
+			return record.Lookup[inv.Subscriber]{Match: match, UniqueIndex: "subscribers_product_id_email_key"}
+		}
+		first, created, err := s.FindOrCreate(ctx, tx, lookup("first@example.org"))
+		if err != nil || !created {
+			t.Fatal(first, created, err)
+		}
+		id = first.ID
+		check(t, record.AfterCommit(tx, func() { events = append(events, "commit") }))
+		err = record.TransactionFunc(ctx, tx, func(sp pgx.Tx) error {
+			check(t, record.AfterRollback(sp, func() { events = append(events, "rollback") }))
+			_, _, err := s.CreateOrFind(ctx, sp, lookup("other@example.org"))
+			return err
+		})
+		if !record.Constraint(err, record.UniqueViolation, "subscribers_token_key") {
+			t.Fatal(err)
+		}
+		existing, created, err := s.CreateOrFind(ctx, tx, lookup("first@example.org"))
+		if err != nil || created || existing.ID != id {
+			t.Fatal(existing, created, err)
+		}
+		existing.Token = "rotated"
+		_, err = s.Save(ctx, tx, existing)
+		return err
+	})
+	check(t, err)
+	saved, err := s.Find(ctx, db, id)
+	check(t, err)
+	if saved.Token != "rotated" || !slices.Equal(events, []string{"rollback", "commit"}) {
+		t.Fatal(saved, events)
 	}
 }

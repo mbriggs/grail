@@ -580,7 +580,13 @@ After a skipped insert, Grail issues a separate SELECT using every match attribu
 
 If the conflicting row was deleted or only matches a subset of the lookup, the fallback returns pgx.ErrNoRows or sql.ErrNoRows. A read error other than no rows stops FindOrCreate before insertion. A failed constraint outside the selected target can abort a PostgreSQL transaction. Use a savepoint when the caller needs to recover from that error.
 
-See [Stockroom subscription races](examples/store/lookup_test.go) and [SQLite catalog and composite-key lookups](examples/sqlite/lookup_test.go).
+A custom `NewStoreFor` scanner receives a lookup insert with `RETURNING`.
+It can execute the statement directly. [Both engines](record/lookup_test.go)
+return the inserted record, including database defaults, in that statement.
+The [Stockroom tests](examples/store/lookup_test.go) cover concurrent
+subscriptions and recovery from an unrelated token collision using a
+savepoint. The [SQLite example](examples/sqlite/lookup_test.go) covers
+composite keys and concurrent lookups.
 
 ## Generated bulk writes
 

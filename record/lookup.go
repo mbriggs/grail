@@ -54,7 +54,7 @@ func (s StoreFor[T, D]) lookup(ctx context.Context, db D, lookup Lookup[T], read
 	if err != nil {
 		return zero, false, err
 	}
-	row, err := s.scan(ctx, db, insert.Values(fields...))
+	row, err := s.scan(ctx, db, insert.Values(fields...).Returning())
 	if err == nil {
 		return row, true, nil
 	}

@@ -4,11 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"slices"
-	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/stdlib"
 	"grail/arel"
+	"grail/internal/testdb"
 	"grail/record"
 )
 
@@ -37,57 +37,90 @@ func TestLookupScopeValidation(t *testing.T) {
 	}
 }
 
-func TestLookupStatements(t *testing.T) {
-	type row struct{ ID int }
-	failure := errors.New("read or write failed")
-	for _, test := range []struct {
-		name      string
-		readFirst bool
-		results   []error
-		want      []string
-		created   bool
-		err       error
+func TestLookupFailures(t *testing.T) {
+	type item struct{ code string }
+	failure := errors.New("database failure")
+	for _, tc := range []struct {
+		name    string
+		results []error
 	}{
-		{"read hit", true, []error{nil}, []string{"SELECT"}, false, nil},
-		{"read failure", true, []error{failure}, []string{"SELECT"}, false, failure},
-		{"insert hit", false, []error{nil}, []string{"INSERT"}, true, nil},
-		{"write failure", false, []error{failure}, []string{"INSERT"}, false, failure},
-		{"competing insert", true, []error{sql.ErrNoRows, sql.ErrNoRows, nil}, []string{"SELECT", "INSERT", "SELECT"}, false, nil},
-		{"deleted winner", false, []error{sql.ErrNoRows, sql.ErrNoRows}, []string{"INSERT", "SELECT"}, false, sql.ErrNoRows},
+		{"read error", []error{failure}},
+		{"insert error", []error{sql.ErrNoRows, failure}},
+		{"fallback error", []error{sql.ErrNoRows, sql.ErrNoRows, failure}},
+		{"deleted winner", []error{sql.ErrNoRows, sql.ErrNoRows, sql.ErrNoRows}},
 	} {
-		t.Run(test.name, func(t *testing.T) {
-			var calls []string
-			scan := func(_ context.Context, _ int, stmt arel.Statement) (row, error) {
-				text, args, err := stmt.Build()
-				if err != nil {
-					t.Fatal(err)
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			scan := func(context.Context, int, arel.Statement) (item, error) {
+				if calls == len(tc.results) {
+					t.Fatal("unexpected retry")
 				}
-				op := strings.Fields(text)[0]
-				calls = append(calls, op)
-				if len(calls) > len(test.results) {
-					t.Fatal(calls)
-				}
-				if op == "SELECT" && (len(args) != 2 || args[0] != "key" || args[1] != 1) {
-					t.Fatal(text, args)
-				}
-				if op == "INSERT" && (!strings.HasSuffix(text, " ON CONFLICT DO NOTHING") || len(args) != 2 || args[1] != "default") {
-					t.Fatal(text, args)
-				}
-				if err := test.results[len(calls)-1]; err != nil {
-					return row{}, err
-				}
-				return row{ID: 7}, nil
+				calls++
+				return item{}, tc.results[calls-1]
 			}
-			s := record.NewStoreFor("", "books", nil, []string{"title", "note"}, nil, scan, arel.ClockTimestamp[row]())
-			match := s.Table().Where(arel.Column[row, string]("title").Eq("key")).CreateWith(arel.Column[row, string]("note").Set("default"))
-			find := s.CreateOrFind
-			if test.readFirst {
-				find = s.FindOrCreate
-			}
-			got, created, err := find(t.Context(), 0, record.Lookup[row]{Match: match})
-			if !errors.Is(err, test.err) || created != test.created || !slices.Equal(calls, test.want) || err == nil && got.ID != 7 {
-				t.Fatal(calls, got, created, err)
+			store := record.NewStoreFor("", "items", nil, []string{"code"}, nil, scan, arel.ClockTimestamp[item]())
+			match := store.Table().Where(arel.Column[item, string]("code").Eq("key"))
+			_, created, err := store.FindOrCreate(t.Context(), 0, record.Lookup[item]{Match: match})
+			if created || calls != len(tc.results) || !errors.Is(err, tc.results[len(tc.results)-1]) {
+				t.Fatal(calls, created, err)
 			}
 		})
+	}
+}
+
+// A custom StoreFor scanner executes exactly the supplied statement.
+// Count statements to distinguish an insert from a successful fallback.
+func TestLookupReturning(t *testing.T) {
+	t.Run("postgres", func(t *testing.T) {
+		db := stdlib.OpenDBFromPool(testdb.Postgres(t))
+		defer db.Close()
+		checkLookupReturning(t, db, arel.PostgreSQL)
+	})
+	t.Run("sqlite", func(t *testing.T) {
+		db, err := sql.Open("sqlite", ":memory:")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		db.SetMaxOpenConns(1)
+		checkLookupReturning(t, db, arel.SQLite)
+	})
+}
+
+func checkLookupReturning(t *testing.T, db *sql.DB, dialect arel.Dialect) {
+	ctx := t.Context()
+	if _, err := db.ExecContext(ctx, "CREATE TABLE items(code text PRIMARY KEY, note text NOT NULL DEFAULT 'stored')"); err != nil {
+		t.Fatal(err)
+	}
+	type item struct{ code, note string }
+	var calls int
+	scan := func(ctx context.Context, db *sql.DB, stmt arel.Statement) (item, error) {
+		calls++
+		var got item
+		text, args, err := stmt.(interface {
+			BuildFor(arel.Dialect) (string, []any, error)
+		}).BuildFor(dialect)
+		if err != nil {
+			return got, err
+		}
+		err = db.QueryRowContext(ctx, text, args...).Scan(&got.code, &got.note)
+		return got, err
+	}
+	store := record.NewStoreFor("", "items", []string{"code"}, []string{"code", "note"}, nil, scan, arel.ClockTimestamp[item]())
+	for _, readFirst := range []bool{false, true} {
+		find, first, repeat := store.CreateOrFind, 1, 2
+		key := "insert"
+		if readFirst {
+			find, first, repeat = store.FindOrCreate, 2, 1
+			key = "read"
+		}
+		lookup := record.Lookup[item]{Match: store.Table().Where(arel.Column[item, string]("code").Eq(key))}
+		for i, want := range []int{first, repeat} {
+			calls = 0
+			got, created, err := find(ctx, db, lookup)
+			if err != nil || created != (i == 0) || got != (item{key, "stored"}) || calls != want {
+				t.Errorf("%s attempt %d: got %+v created=%t err=%v statements=%d want %d", key, i, got, created, err, calls, want)
+			}
+		}
 	}
 }
