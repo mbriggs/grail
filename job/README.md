@@ -104,11 +104,11 @@ if err != nil {
 return reports.Enqueue(ctx, tx, reportID)
 ```
 
-In the handler, pass `job.CurrentEnvironment(ctx).Locale` to your translator and use `instant.In(job.Location(ctx))` for local time. IANA names and Rails display names resolve using the worker's time-zone database. Leave the locale empty for application-defined defaults. An empty zone resolves to UTC. The worker never changes process-wide settings.
+In the handler, pass `job.CurrentEnvironment(ctx).Locale` to your translator and use `instant.In(job.Location(ctx))` for local time. IANA names and Rails display names resolve using the worker's time-zone database. Leave the locale empty for application-defined defaults. Both an empty zone and `"UTC"` use Go’s built-in `time.UTC` without requiring installed zone data. The worker never changes process-wide settings.
 
 Grail captures both values on submission. A COPY shares one environment across the submitted rows. Retries, argument resolution, perform hooks, handlers and terminal callbacks see the saved values. Pass the handler context to enqueue a child with the same settings. A plain job starts with empty settings even if its worker has a scoped context. An unreadable environment follows invalid-payload policy.
 
-Batch callbacks capture settings at `StartBatch`. Recurring jobs capture them when the scheduler enqueues each occurrence. Scheduler calendar zones control when a task runs independently of the job's display zone. An enqueue hook can override the settings by passing a derived context to `next`.
+Batch callbacks capture settings at `StartBatch`. Recurring jobs capture them when the scheduler enqueues each occurrence. [Retries](environment_test.go) keep that environment and decode the original arguments again. Scheduler calendar zones control when a task runs independently of the job's display zone. An enqueue hook can override the settings by passing a derived context to `next`.
 
 ## Choose the execution boundary
 

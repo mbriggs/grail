@@ -52,6 +52,10 @@ func Location(ctx context.Context) *time.Location {
 }
 
 func namedLocation(zone string) (*time.Location, error) {
+	// Rails maps UTC to Etc/UTC. Go's built-in location needs no zone files.
+	if zone == "UTC" {
+		return time.UTC, nil
+	}
 	if mapped, ok := railsZones[zone]; ok {
 		zone = mapped
 	}

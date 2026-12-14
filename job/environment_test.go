@@ -318,3 +318,79 @@ func TestEnvironmentOnStop(t *testing.T) {
 		t.Fatal(worked, stopped, err)
 	}
 }
+
+// A scheduler's calendar, an execution environment and a reporting window
+// can all use different zones. The two endpoints have the same local clock.
+func TestRecurringRetryZones(t *testing.T) {
+	t.Parallel()
+	db := testdb.Postgres(t, Migrations())
+	ctx := t.Context()
+	env := Environment{TimeZone: "UTC", Locale: "en"}
+	schedule, err := WithEnvironment(ctx, env)
+	check(t, err)
+	worker, err := WithEnvironment(ctx, Environment{TimeZone: "Europe/Rome"})
+	check(t, err)
+	toronto, err := time.LoadLocation("America/Toronto")
+	check(t, err)
+	start := time.Date(2025, 11, 2, 5, 30, 0, 123456789, time.UTC)
+	a := ZonedTime{start.In(toronto)}
+	b := ZonedTime{a.Add(time.Hour)}
+	type window = Range[ZonedTime]
+	const q Queue[window] = "reports"
+	task, err := Recurring("hour", "@daily", q, window{Begin: &a, End: &b, ExcludeEnd: true}, Options{})
+	check(t, err)
+	a.Time = time.Time{} // Registration owns a snapshot.
+	hooks := 0
+	p := Producer[window]{Queue: q, AroundEnqueue: func(ctx context.Context, _ pgx.Tx, e *Entry[window], next Next) error {
+		hooks++
+		e.Options.Priority = 2
+		return next(ctx)
+	}}
+	s := Scheduler{TimeZone: "Asia/Tokyo", Static: []Task{task}, Producers: []ScheduledProducer{p.Scheduled()}}
+	check(t, s.Sync(ctx, db))
+	_, err = db.Exec(ctx, "UPDATE grail_jobs.recurring_tasks SET next_at=statement_timestamp()")
+	check(t, err)
+	n, err := s.Tick(schedule, db)
+	check(t, err)
+	if n != 1 || hooks != 1 {
+		t.Fatal(n, hooks)
+	}
+	var next time.Time
+	check(t, db.QueryRow(ctx, "SELECT next_at FROM grail_jobs.recurring_tasks").Scan(&next))
+	if next.UTC().Hour() != 15 || next.UTC().Minute() != 0 {
+		t.Fatal("expected midnight in Tokyo", next)
+	}
+	transient := errors.New("retry")
+	r := Runner[window]{Queue: q, Rules: []Rule[window]{{
+		Name: "retry", Match: func(err error) bool { return errors.Is(err, transient) },
+		Wait: Fixed(0, 0), Attempts: 2,
+	}}}
+	calls := 0
+	var jobID int64
+	handle := func(ctx context.Context, id int64, w window) error {
+		calls++
+		if CurrentEnvironment(ctx) != env || Location(ctx) != time.UTC {
+			t.Errorf("attempt %d got environment %v, location %v", calls, CurrentEnvironment(ctx), Location(ctx))
+		}
+		if w.Begin == nil || w.End == nil || !w.ExcludeEnd || !w.Begin.Equal(start) || !w.End.Equal(start.Add(time.Hour)) ||
+			w.Begin.Location().String() != toronto.String() || w.End.Location().String() != toronto.String() {
+			t.Fatalf("attempt %d changed window %+v", calls, w)
+		}
+		if calls == 1 {
+			jobID = id
+			w.Begin.Time = time.Time{}
+			return transient
+		}
+		if id != jobID {
+			t.Fatal(id, jobID)
+		}
+		return nil
+	}
+	if ok, err := r.PerformOne(worker, db, handle); !ok || !errors.Is(err, transient) {
+		t.Fatal(ok, err)
+	}
+	ok, err := r.WorkOneTx(worker, db, func(ctx context.Context, _ pgx.Tx, id int64, w window) error { return handle(ctx, id, w) })
+	if !ok || err != nil || calls != 2 || hooks != 1 {
+		t.Fatal(ok, err, calls, hooks)
+	}
+}
