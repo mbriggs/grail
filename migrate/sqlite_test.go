@@ -219,3 +219,56 @@ func TestCopiedSQLiteRebuild(t *testing.T) {
 	must(t, r.Rollback(ctx, 1))
 	checkChildren()
 }
+
+func TestSQLiteMigrationSavepoints(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	files := fstest.MapFS{"1_base.sql": sql("CREATE TABLE items(id INTEGER PRIMARY KEY)")}
+	r := sqliteRunner(t, files)
+	must(t, r.Migrate(ctx))
+	const prefix = "INSERT INTO items VALUES(1); SAVEPOINT draft; INSERT INTO items VALUES(2); "
+	const suffix = "; RELEASE draft; INSERT INTO items VALUES(3);"
+	for _, rollback := range []string{
+		"ROLLBACK TO draft",
+		"rollback /* note */ to savepoint draft",
+		"ROLLBACK TRANSACTION -- note\n TO draft",
+		"ROLLBACK TRANSACTION [work] TO SAVEPOINT draft",
+		"ROLLBACK TRANSACTION école TO draft",
+	} {
+		files["2_items.sql"] = sql(prefix + rollback + suffix + split + "DELETE FROM items")
+		must(t, r.Migrate(ctx))
+		if got := sqliteInt(t, r, "SELECT sum(1 << id) FROM items"); got != 10 {
+			t.Fatalf("%s: item mask %d, want ids 1 and 3", rollback, got)
+		}
+		must(t, r.Down(ctx, 2))
+	}
+	files["2_items.sql"] = sql(prefix + "ROLLBACK TO draft" + suffix + " INSERT INTO items VALUES(3)")
+	if err := r.Migrate(ctx); err == nil || !strings.Contains(err.Error(), "UNIQUE") {
+		t.Fatalf("wanted constraint failure after release, got %v", err)
+	}
+	if sqliteInt(t, r, "SELECT count(*) FROM items") != 0 || sqliteInt(t, r, "SELECT count(*) FROM schema_migrations") != 1 {
+		t.Fatal("released savepoint survived outer rollback")
+	}
+}
+
+func TestSQLiteRejectOuterRollback(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	files := fstest.MapFS{"1_base.sql": sql("CREATE TABLE items(id INTEGER PRIMARY KEY)")}
+	r := sqliteRunner(t, files)
+	must(t, r.Migrate(ctx))
+	for _, stmt := range []string{
+		"ROLLBACK", "ROLLBACK TRANSACTION", "ROLLBACK TRANSACTION [TO]",
+		"ROLLBACK TRANSACTION 'TO'", "ROLLBACK /* TO draft */", "ROLLBACK -- TO draft\n",
+		"ROLLBACK TRANSACTION éTO", "ROLLBACK TRANSACTION work", "ROLLBACK TRANSACTION work; -- TO\n",
+		"SAVEPOINT draft; ROLLBACK TO draft; RELEASE draft; ROLLBACK",
+	} {
+		files["2_bad.sql"] = sql(stmt + "; INSERT INTO items VALUES(1)")
+		if err := r.Migrate(ctx); err == nil || !strings.Contains(err.Error(), "runner transaction") {
+			t.Fatalf("preflight for %q returned %v", stmt, err)
+		}
+		if sqliteInt(t, r, "SELECT count(*) FROM items") != 0 {
+			t.Fatalf("%q escaped the runner transaction", stmt)
+		}
+	}
+}

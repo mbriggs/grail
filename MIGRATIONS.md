@@ -91,7 +91,18 @@ For embedded migrations, register `_ "modernc.org/sqlite"` in the executable and
 
 ### Transactions and rebuilds
 
-Each direction of each migration runs on a fresh connection with foreign keys enabled. BEGIN IMMEDIATE takes the writer lock before the runner compares the complete version set to its plan. A competing writer or a changed history returns an error matching migrate.ErrLocked. Retry the operation after the other writer finishes. DDL, data and the recorded version commit together. Earlier successful versions survive failure. The runner owns transaction control. Use trusted SQL and omit BEGIN, COMMIT and ROLLBACK.
+Each direction of each migration runs on a fresh connection with foreign keys enabled. BEGIN IMMEDIATE takes the writer lock before the runner compares the complete version set to its plan. A competing writer or a changed history returns an error matching migrate.ErrLocked. Retry the operation after the other writer finishes. DDL, data and the recorded version commit together. Earlier successful versions survive failure. The runner owns the outer transaction. Use trusted SQL and omit top-level BEGIN, COMMIT, END and ROLLBACK.
+
+Within that transaction, migrations and seeds can use SQLite's named savepoints. As in Active Record's `test_using_named_savepoints`, rolling back to a savepoint preserves earlier changes and leaves the savepoint open. Releasing it keeps the remaining changes subject to the outer commit.
+
+```sql
+SAVEPOINT draft;
+INSERT INTO items(id) VALUES (2);
+ROLLBACK TO SAVEPOINT draft;
+RELEASE draft;
+```
+
+Grail checks transaction control before execution. SQLite resolves savepoint names and rejects missing ones. `TestSQLiteMigrationSavepoints` verifies persistence and failure after release on disk. `TestSQLiteRejectOuterRollback` and `FuzzSQLiteRollback` check that transaction names and comments cannot masquerade as a rollback target.
 
 For a change requiring a table rebuild, put the following marker before the first SQL statement in each direction that rebuilds a table. Blank lines and comments may precede it, including the provenance comment added by `migrate.Copy`. Revert a rebuild on its own so unrelated SQL keeps foreign keys enabled. Write the inverse below the usual migration separator. Preserve the data, indexes, triggers, constraints and table options your application needs.
 

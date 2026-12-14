@@ -9,10 +9,36 @@ import (
 
 // Inspect statement starts only. SQLite itself parses and executes the entire
 // script, including trigger bodies and quoted strings containing semicolons.
-var sqliteToken = regexp.MustCompile("(?s)^(?:[\\s\\x0b\\x{feff}]+|--[^\\n]*|/\\*.*?(?:\\*/|$)|'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|`(?:``|[^`])*`|\\[[^\\]]*\\]|[a-zA-Z_][a-zA-Z_0-9$]*|.)")
+// SQLite accepts non-ASCII bytes in bare identifiers. Splitting one before
+// a trailing TO could mistake a transaction name for a savepoint rollback.
+var sqliteToken = regexp.MustCompile("(?s)^(?:[\\s\\x0b\\x{feff}]+|--[^\\n]*|/\\*.*?(?:\\*/|$)|'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|`(?:``|[^`])*`|\\[[^\\]]*\\]|[a-zA-Z_\\x80-\\x{10ffff}][a-zA-Z_0-9$\\x80-\\x{10ffff}]*|.)")
 
 func sqliteTrivia(token string) bool {
 	return strings.HasPrefix(token, "--") || strings.HasPrefix(token, "/*") || strings.Trim(token, " \t\n\r\v\f\ufeff") == ""
+}
+
+func sqliteWord(rest *string) string {
+	for *rest != "" {
+		token := sqliteToken.FindString(*rest)
+		*rest = (*rest)[len(token):]
+		if !sqliteTrivia(token) {
+			return strings.ToUpper(token)
+		}
+	}
+	return ""
+}
+
+// SQLite accepts ROLLBACK [TRANSACTION [name]] TO [SAVEPOINT] name.
+// Look ahead only within this statement. A quoted "TO" can be a name.
+func rollbackTo(rest string) bool {
+	word := sqliteWord(&rest)
+	if word == "TRANSACTION" {
+		word = sqliteWord(&rest)
+		if word != "" && word != ";" && word != "TO" {
+			word = sqliteWord(&rest)
+		}
+	}
+	return word == "TO"
 }
 
 func (step change) validateSQLite() error {
@@ -24,27 +50,22 @@ func (step change) validateSQLite() error {
 	}
 	var seen, trigger bool
 	var prefix string
-	for rest := step.sql; rest != ""; {
-		token := sqliteToken.FindString(rest)
-		rest = rest[len(token):]
-		if sqliteTrivia(token) {
-			continue
-		}
-		if token == ";" {
+	rest := step.sql
+	for word := sqliteWord(&rest); word != ""; word = sqliteWord(&rest) {
+		if word == ";" {
 			prefix = ""
 			continue
 		}
 		seen = true
-		word := strings.ToUpper(token)
 		switch prefix {
 		case "":
-			switch word {
-			case "END":
+			switch {
+			case word == "END":
 				if !trigger {
 					return errors.New("migration cannot end the runner transaction")
 				}
 				trigger = false
-			case "BEGIN", "COMMIT", "ROLLBACK":
+			case word == "BEGIN", word == "COMMIT", word == "ROLLBACK" && !rollbackTo(rest):
 				return fmt.Errorf("migration cannot control the runner transaction with %s", word)
 			}
 			prefix = word

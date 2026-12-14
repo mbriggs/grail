@@ -130,3 +130,31 @@ func TestDirectiveBoundaries(t *testing.T) {
 		}
 	}
 }
+
+func FuzzSQLiteRollback(f *testing.F) {
+	for _, name := range []string{"", "TO", "éTO", "/* TO */", "x; ROLLBACK", "x\" --\nTO"} {
+		f.Add(name)
+	}
+	f.Fuzz(func(t *testing.T, name string) {
+		if strings.ContainsRune(name, 0) {
+			return
+		}
+		// Delimit the same arbitrary text as an identifier and as a comment.
+		// Only a separate TO token may change the rollback target.
+		quoted := `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
+		comment := "--" + strings.ReplaceAll(name, "\n", " ") + "\n"
+		for _, prefix := range []string{"ROLLBACK ", "ROLLBACK TRANSACTION " + quoted + " "} {
+			stmt := prefix + comment
+			for _, scoped := range []bool{false, true} {
+				body := stmt
+				if scoped {
+					body += "TO SAVEPOINT " + quoted
+				}
+				err := (change{script: script{sql: body + "; SELECT 1"}}).validateSQLite()
+				if (err == nil) != scoped {
+					t.Fatalf("scoped=%t, %q: %v", scoped, body, err)
+				}
+			}
+		}
+	})
+}
