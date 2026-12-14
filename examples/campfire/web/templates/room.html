@@ -41,9 +41,27 @@
 <input type="search" name="q" value="{{.Cursor.Search}}" aria-label="Search this room" placeholder="Search this room"><button>Search</button></form>
 <template id="message-actions">
 <div class="message-actions">
+<div class="quick-boosts">
+<button type="button" aria-label="Thumbs up">👍</button>
+<button type="button" aria-label="Clapping">👏</button>
+<button type="button" aria-label="Waving hand">👋</button>
+<button type="button" aria-label="Muscle">💪</button>
+<button type="button" aria-label="Red heart">❤️</button>
+<button type="button" aria-label="Face with tears of joy">😂</button>
+<button type="button" aria-label="Party popper">🎉</button>
+<button type="button" aria-label="Fire">🔥</button>
+</div>
+<button type="button" class="new-boost">New boost</button>
 <button type="button" class="reply">Reply</button>
 <button type="button" class="copy" aria-live="polite">Copy link</button>
 </div>
+</template>
+<template id="boost-form">
+<form class="boost-form">
+<input name="boost[content]" aria-label="Boost" maxlength="16" required autocomplete="off">
+<button type="submit">Submit</button>
+<button type="button">Cancel</button>
+</form>
 </template>
 <template id="picture-viewer">
 <dialog class="picture" aria-label="Picture preview">
@@ -56,6 +74,7 @@
 <script defer src="/assets/audio.js"></script>
 <script defer src="/assets/editor.js"></script>
 <script defer src="/assets/messages.js"></script>
+<script defer src="/assets/boosts.js"></script>
 <script defer src="/assets/composer.js"></script>
 {{else}}<h1>No rooms yet</h1>{{end}}
 </main>

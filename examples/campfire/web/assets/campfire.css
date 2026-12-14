@@ -134,3 +134,13 @@ campfire-picture img { cursor: zoom-in; display: block; max-width: 100%; max-hei
 campfire-audio:not([hidden]) { display: flex; gap: .65rem; align-items: center; margin-block: .5rem; font-variant-numeric: tabular-nums }
 campfire-audio button { font-size: .9rem; min-width: 5rem }
 campfire-audio input { flex: 1; min-width: 0; max-width: 22rem }
+
+.message-actions .quick-boosts { flex-basis: 100%; display: flex; flex-wrap: wrap }
+.quick-boosts button { font-size: 1.2rem; text-decoration: none; padding: .35rem }
+.quick-boosts button:hover { background: #ffead7 }
+.boosts, .boost-form { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem }
+.boost { background: #f5f2ee; padding: .25rem .65rem; border-radius: 1rem; font-size: .9rem }
+.boost button { background: none; color: inherit; padding: 0 }
+.boost button:last-child { color: #97271c; margin-inline-start: .5rem }
+.boost-form input { width: 12rem; max-width: 100%; border: 1px solid #aaa; border-radius: .5rem; padding: .35rem; font: inherit }
+.boost-form button { font-size: .9rem; padding: .4rem .75rem }

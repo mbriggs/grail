@@ -262,13 +262,15 @@ Compare Campfire’s `app/models/boost.rb`, `Messages::BoostsController` and Rai
 
 [History](web/history_test.go) and [stream fan-out](web/message_stream_test.go) each spend one additional query on boosts and one on boosters when present. The preload spans both sides of an anchor and the renderer shares the HTML across viewers. Boosts sort by creation time, then ID.
 
+[Two Chrome sessions](testdata/boosts.mjs) check the eight reaction controls, send a thumbs up and a text boost, verify the author’s delete control, remove a boost and reload. A local boost draft survives another viewer’s reaction, a message edit and a timeline refresh while the message stays visible. Drafts do not survive navigation. Custom emoji, bot endpoints and standalone boost frames remain open.
+
 ### Message actions
 
 Upstream `test/system/message_menu_test.rb` passed in Chrome on seed 3583 with 4 tests, 26 assertions and no skips. See `messages_controller.js`, `copy_to_clipboard_controller.js` and `messages/_actions_menu.html.erb` in Campfire.
 
 Grail renders one [template](web/templates/room.html) per room. [The timeline](web/assets/messages.js) fills a native disclosure on first use, including for attachments. The card supplies the permalink, download and permitted edit link. A streamed replacement starts fresh. The server still authorizes each request. Search results and the standalone message page have no menu. The standalone page keeps the direct Edit link for authorized viewers, as does the room without JavaScript.
 
-[Two Chrome sessions](testdata/live.mjs) check author and reader controls on a streamed message. [Reply and copy tests](testdata/reply.mjs) cover reopening, Escape and focus, exclusive disclosure, attachment downloads and the absence of menus outside a room. The browser intercepts clipboard writes to check the exact URL and simulate denied access. Quick boosts remain open. Picture sharing is available through the preview.
+[Two Chrome sessions](testdata/live.mjs) check author and reader controls on a streamed message. [Reply and copy tests](testdata/reply.mjs) cover reopening, Escape and focus, exclusive disclosure, attachment downloads and the absence of menus outside a room. The browser intercepts clipboard writes to check the exact URL and simulate denied access. Picture sharing is available through the preview.
 
 ### Quoted replies
 
@@ -296,7 +298,7 @@ Rails Action Cable's `connection.js` stops reconnecting on a permanent disconnec
 
 A tab returning after more than a minute refreshes its window, matching upstream's visibility threshold. Any deferred update also triggers a refresh, even after a brief switch. The browser test simulates visibility changes and advances the hidden timestamp while leaving heartbeat timers running. It does not simulate operating-system suspension.
 
-[The Chrome scenario](testdata/live.mjs) disconnects both transports across more than a page of updates and checks scroll position, edits, deletion, an unsent draft and a subsequent live delivery. [The database test](web/history_test.go) checks equal timestamps and membership filtering. With a local PostgreSQL test URL, run `go test ./examples/campfire/web -run '^$' -bench BenchmarkRoomHistory -benchmem` from the repository root. One visit check makes one query. The latest window uses two queries and the anchored window uses four, including creator loading. These counts exclude navigation, session setup, templates and network fan-out. The reads use separate statements and can observe concurrent changes.
+[The Chrome scenario](testdata/live.mjs) disconnects both transports across more than a page of updates and checks scroll position, edits, deletion, an unsent draft and a subsequent live delivery. [The database test](web/history_test.go) checks equal timestamps and membership filtering. With a local PostgreSQL test URL, run `go test ./examples/campfire/web -run '^$' -bench BenchmarkRoomHistory -benchmem` from the repository root. One visit check makes one query. Without boosts the latest window uses three queries and the anchored window uses five, including creator loading. Add one query when the window includes boosts. These counts exclude navigation, session setup, templates and network fan-out. The reads use separate statements and can observe concurrent changes.
 
 ## Association write permissions
 
@@ -304,7 +306,7 @@ A tab returning after more than a minute refreshes its window, matching upstream
 
 ## Next slices, in dependency order
 
-1. **Live collaboration.** Compare mentions and quick boosts with the upstream system tests.
+1. **Live collaboration.** Compare mentions and custom emoji with the upstream system tests.
 2. **Media and notifications.** Add video posters, voice notes, mentions, boosts, device subscriptions and delivery retries. Keep real outbound delivery disabled in tests.
 3. **Search and integrations.** Compare stemming and mixed-language tokenization on larger histories. Separate link previews, bots and webhooks from ordinary browser requests.
 4. **Imports and operational parity.** Translate Slack and Discord into shared historical writes. Enforce unique origin keys and safe retries across workers. Revisit caching, PWA behavior and deployment only after correctness comparisons.

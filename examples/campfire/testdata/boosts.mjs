@@ -1,0 +1,58 @@
+import assert from "node:assert/strict"
+import {base, errors, browser, sharedRoom} from "./browser.mjs"
+
+try {
+  const {ada, bea} = await sharedRoom()
+  const editor = ada.locator(".compose .editable")
+  await editor.fill("Morning")
+  await editor.press("Enter")
+  const a = ada.locator("#message-1")
+  const b = bea.locator("#message-1")
+  await b.waitFor()
+  await a.locator("summary").click()
+  await a.getByRole("button", {name: "New boost"}).click()
+  const draft = a.getByRole("textbox", {name: "Boost"})
+  await draft.fill("Hey!")
+  await draft.press("ArrowLeft")
+
+  await b.locator("summary").click()
+  await b.locator(".quick-boosts").waitFor()
+  assert.deepEqual(await b.locator(".quick-boosts button").evaluateAll(nodes =>
+    nodes.map(el => [el.textContent, el.ariaLabel])), [
+    ["👍", "Thumbs up"], ["👏", "Clapping"], ["👋", "Waving hand"], ["💪", "Muscle"],
+    ["❤️", "Red heart"], ["😂", "Face with tears of joy"], ["🎉", "Party popper"], ["🔥", "Fire"]
+  ])
+  await b.getByRole("button", {name: "Thumbs up"}).click()
+  await a.locator(".boost").getByText("👍").waitFor()
+  assert.equal(await draft.inputValue(), "Hey!")
+  assert.equal(await draft.evaluate(el => el.selectionStart), 3)
+  assert.equal(await a.locator(".boost button").count(), 0)
+
+  // An edit and a new boost can both replace the entire message.
+  await ada.evaluate(async () => {
+    const body = new URLSearchParams({
+      authenticity_token: document.querySelector(".compose [name=authenticity_token]").value,
+      _method: "PATCH", "message[body]": "Updated"
+    })
+    await fetch("/rooms/1/messages/1", {method: "POST", body, redirect: "manual"})
+  })
+  await a.getByText("Updated").waitFor()
+  assert.equal(await draft.inputValue(), "Hey!")
+  await ada.evaluate(() => refresh())
+  assert.equal(await draft.inputValue(), "Hey!")
+  assert.equal(await draft.evaluate(el => el === document.activeElement), true)
+  await draft.press("Enter")
+  await b.locator(".boost").getByText("Hey!").waitFor()
+  await draft.waitFor({state: "detached"})
+  await bea.reload()
+  await b.locator(".boost").getByText("Hey!").waitFor()
+  await b.locator(".boost").getByText("👍").click()
+  await b.getByRole("button", {name: "Delete this boost"}).click()
+  await a.locator(".boost").getByText("👍").waitFor({state: "detached"})
+  await ada.goto(base + "/rooms/1/@1")
+  assert.deepEqual(await a.locator(".boost strong").allTextContents(), ["Ada"])
+  assert.equal(await a.locator(".boost").getByText("Hey!").count(), 1)
+  assert.deepEqual(errors, [])
+} finally {
+  await browser.close()
+}

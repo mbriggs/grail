@@ -96,6 +96,19 @@ function reconcile(card) {
   }
 }
 
+// Keep only unsent forms whose message is still visible. Moving the
+// actual form preserves its selection and any submission in flight.
+function keepBoostForms(root, replace) {
+  const drafts = Array.from(root.querySelectorAll(".boost-form"), form => ({
+    form, id: form.closest("article").id, focus: form.contains(document.activeElement)
+  }))
+  replace()
+  for (const {form, id, focus} of drafts) {
+    conversation.querySelector("#" + id)?.append(form)
+    if (focus) form.querySelector("input").focus({preventScroll: true})
+  }
+}
+
 async function refresh() {
   pending = true
   if (running || document.hidden) return
@@ -131,7 +144,7 @@ async function refresh() {
       for (const [id, notice] of latestNotice) {
         if (notice.revision > started) renderBadge(id, notice.unread)
       }
-      conversation.replaceChildren(...doc.querySelector("#conversation").childNodes)
+      keepBoostForms(conversation, () => conversation.replaceChildren(...doc.querySelector("#conversation").childNodes))
       const updated = document.querySelector("#timeline")
       if (outbox.childElementCount) updated.querySelectorAll(":scope > article").forEach(reconcile)
       const card = position && updated.querySelector("#" + position.id)
@@ -205,7 +218,7 @@ function patchTimeline(html) {
       card.firstElementChild.append(edit)
     }
     if (action === "replace") {
-      previous?.replaceWith(card)
+      if (previous) keepBoostForms(previous, () => previous.replaceWith(card))
     } else {
       if (articles.some(node => node.id === card.id)) return true
       // Historical imports and concurrent snapshots can arrive out of order.
