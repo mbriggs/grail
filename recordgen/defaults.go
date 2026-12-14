@@ -2,6 +2,7 @@ package recordgen
 
 import (
 	"cmp"
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"slices"
@@ -79,12 +80,8 @@ func literalDefault(c schema.Column, typ string) (string, bool) {
 	if typ == "time.Time" {
 		return calendarDefault(c, decl, sql)
 	}
-	if c.EnumValues != nil {
-		// format_type and pg_get_expr use the same search path and quote
-		// identifiers alike. Only remove the resolved type's exact cast.
-		literal, cast := strings.CutSuffix(sql, "::"+decl)
-		label, ok := quotedLiteral(literal)
-		return strconv.Quote(label), cast && ok && slices.Contains(c.EnumValues, label)
+	if c.EnumValues != nil || typ == "json.RawMessage" {
+		return typedDefault(c, decl, sql)
 	}
 	if c.TypeSchema == "pg_catalog" {
 		// pg_get_expr can include the result type even for a literal.
@@ -130,6 +127,35 @@ func literalDefault(c schema.Column, typ string) (string, bool) {
 		return integerDefault(typ, sql)
 	}
 	return "", false
+}
+
+// format_type and pg_get_expr use the same search path and quote
+// identifiers alike. Only remove the resolved type's exact cast.
+func typedDefault(c schema.Column, decl, sql string) (string, bool) {
+	literal, cast := strings.CutSuffix(sql, "::"+decl)
+	value, ok := quotedLiteral(literal)
+	if !cast || !ok {
+		return "", false
+	}
+	if c.EnumValues != nil {
+		return strconv.Quote(value), slices.Contains(c.EnumValues, value)
+	}
+	// pgx scans the literal null into a nil *json.RawMessage. A non-nullable
+	// column or an array element instead receives the four JSON bytes.
+	if c.Nullable && value == "null" {
+		return "", false
+	}
+	return jsonDefault(value)
+}
+
+func jsonDefault(value string) (string, bool) {
+	// Match pgx's RawMessage scan, preserving internal whitespace, duplicate
+	// keys and exact numbers without decoding through a map or float64.
+	var raw json.RawMessage
+	if err := json.Unmarshal([]byte(value), &raw); err != nil {
+		return "", false
+	}
+	return "json.RawMessage(" + strconv.Quote(string(raw)) + ")", true
 }
 
 func integerDefault(typ, sql string) (string, bool) {

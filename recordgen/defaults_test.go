@@ -157,3 +157,23 @@ func FuzzArrayDefault(f *testing.F) {
 		}
 	})
 }
+
+func TestJSONDefaults(t *testing.T) {
+	c := schema.Column{TypeSchema: "pg_catalog", Type: "json", SQLType: "json", Nullable: true}
+	for _, tc := range []struct{ sql, want string }{
+		{`'  {"a":9007199254740993, "a":"it''s"}  '::json`, `json.RawMessage("{\"a\":9007199254740993, \"a\":\"it's\"}")`},
+		{`'"null"'::json`, `json.RawMessage("\"null\"")`},
+		{`'null'::json`, ""},
+		{`NULL::json`, ""},
+		{`'{}'::jsonb`, ""},
+		{`'[]'::json::jsonb::json`, ""},
+		{`json_build_object('x',1)`, ""},
+		{`'{'::json`, ""},
+	} {
+		c.Default = tc.sql
+		got, ok := literalDefault(c, scalar(c))
+		if ok != (tc.want != "") || got != tc.want {
+			t.Errorf("%s: got %q, %t, want %q", tc.sql, got, ok, tc.want)
+		}
+	}
+}

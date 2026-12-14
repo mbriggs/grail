@@ -298,3 +298,48 @@ func testArrayDefaults(t *testing.T, conn *pgx.Conn) {
 		t.Fatal(saved, err)
 	}
 }
+
+func testJSONDefaults(t *testing.T, conn *pgx.Conn) {
+	ctx := t.Context()
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	p := Products
+	draft := p.New()
+	stored, err := p.Create(ctx, tx, p.ID.Set(8017))
+	if err != nil {
+		t.Fatal(err)
+	}
+	diff := p.Diff(&draft, &stored)
+	if diff.Changed(p.Permissions) || diff.Changed(p.WithDefaults) || diff.Changed(p.Payload) || diff.Changed(p.Objects) || diff.Changed(p.Required) || diff.Changed(p.Optional) {
+		t.Fatal("JSON defaults differ from PostgreSQL", diff.Names())
+	}
+	if draft.Optional != nil || string(draft.Required) != "null" || string(draft.Payload) != "{}" || string((*draft.Objects)[1]) != "null" {
+		t.Fatal("JSON null or empty object", draft)
+	}
+	draft.ID = 8018
+	draft.Permissions = nil
+	(*draft.WithDefaults)[2] = 'L'
+	(*draft.Objects)[0][2] = 'K'
+	for _, row := range []Product{*draft.revision, p.New()} {
+		if string(*row.WithDefaults) != `{"list": []}` || string((*row.Objects)[0]) != `{"key":"O'Connor"}` {
+			t.Fatal("JSON edits escaped draft")
+		}
+	}
+	saved, err := p.Save(ctx, tx, draft)
+	if err != nil || saved.Permissions != nil || string(*saved.WithDefaults) != `{"List": []}` || string((*saved.Objects)[0]) != `{"Key":"O'Connor"}` {
+		t.Fatal(saved, err)
+	}
+	explicit, err := p.Create(ctx, tx, p.ID.Set(8019), p.Optional.Null())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cleared, kept, forced bool
+	err = tx.QueryRow(ctx, `SELECT s.permissions IS NULL, s.optional = 'null'::jsonb, e.optional IS NULL
+ FROM records.products s, records.products e WHERE s.id=$1 AND e.id=$2`, saved.ID, explicit.ID).Scan(&cleared, &kept, &forced)
+	if err != nil || !cleared || !kept || !forced {
+		t.Fatal(cleared, kept, forced, err)
+	}
+}

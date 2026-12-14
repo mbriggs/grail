@@ -57,6 +57,10 @@ func TestRecordScan(t *testing.T) {
  phases state[] DEFAULT '{live,"in progress"}',
  ratio numeric DEFAULT 3.14159265358979323846, fee numeric(5,2) DEFAULT -12.345,
  pack_size numeric(4,-1) DEFAULT 145, amount numeric(10,2) NOT NULL DEFAULT 2.78,
+ permissions json DEFAULT '  {"users":"read","posts":["read","write"]}  ',
+ with_defaults jsonb DEFAULT '{"list":[]}', payload json NOT NULL DEFAULT '{}',
+ optional jsonb DEFAULT 'null', required json NOT NULL DEFAULT 'null',
+ objects json[] DEFAULT '{"{\"key\":\"O''Connor\"}","null"}',
  doc json, markup xml, location point, outline polygon, samples json[],
  quality real, measurements double precision[], observed_at timestamptz[],
  before_epoch timestamp(3) DEFAULT '1999-12-31 23:59:59.999500',
@@ -211,6 +215,7 @@ func TestScan(t *testing.T) {
  testEnumDefaults(t,conn)
  testDecimalDefaults(t,conn)
  testArrayDefaults(t,conn)
+ testJSONDefaults(t,conn)
  testCitext(t,conn)
  testProductDiff(t,conn)
  opts:=record.BatchOptions[Rank]{Size:1}

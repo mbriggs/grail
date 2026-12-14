@@ -99,11 +99,25 @@ started with nil and reloaded 2.79. Grail starts with 2.79. The compiled
 tests also compare column overrides, timestamp precision and enum labels
 against rows inserted with the fields omitted.
 
+For PostgreSQL JSON and JSONB, `New` gives each draft its own
+`json.RawMessage` bytes. The [compiled test](recordgen/testdata/native_upsert_test.go)
+uses the permissions and nested list defaults from Rails'
+`adapters/postgresql/json_test.rb`. In both live Rails and Grail, editing
+one draft leaves the next intact and clearing permissions saves SQL NULL.
+Grail keeps the bytes pgx reads, including duplicate keys and exact numbers
+for JSON. PostgreSQL normalizes JSONB before Grail sees it.
+
+For a nullable column, pgx reads SQL NULL and the JSON literal `null` as
+a nil pointer. Leaving that pointer untouched on a draft lets PostgreSQL
+apply its default. To force SQL NULL over a JSON `null` default, pass
+an explicit column `Null()` assignment to `Create`. Non-nullable fields
+and JSON array elements retain the four bytes of `null`.
+
 For PostgreSQL arrays, Rails' `adapters/postgresql/array_test.rb` checks
 `[4, 4, 2]`, string arrays and empty arrays. Live Rails and Grail drafts
 matched those values. Grail uses pgx during generation to decode quoted
 one-dimensional array literals of integers, booleans, text, varchar,
-enums and finite decimals. Empty arrays stay distinct from SQL NULL.
+enums, JSON, JSONB and finite decimals. Empty arrays stay distinct from SQL NULL.
 The [generated application](recordgen/testdata/native_upsert_test.go)
 edits slices and decimal coefficients in place, checks the original and
 a fresh draft, and saves an explicit NULL over an empty array default.

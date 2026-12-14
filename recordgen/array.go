@@ -63,6 +63,8 @@ func arrayElement(c schema.Column, decl, typ, v string) (string, bool) {
 		return integerDefault(typ, v)
 	case "bool":
 		return strconv.FormatBool(v == "t"), v == "t" || v == "f"
+	case "json", "jsonb":
+		return jsonDefault(v)
 	case "numeric":
 		return numericLiteral(decl, v)
 	}
