@@ -27,17 +27,26 @@ func TestSolidQueueLifecycle(t *testing.T) {
 require "active_support"
 require "active_support/core_ext/module/attribute_accessors"
 require "solid_queue/lifecycle_hooks"
+require "solid_queue/app_executor"
+module SolidQueue
+  def self.instrument(event, error:)
+    puts "#{event} #{error.message}"
+  end
+  def self.on_thread_error
+    ->(error) { puts error.message }
+  end
+end
 class Service
- include SolidQueue::LifecycleHooks
- def handle_thread_error(error)
-   puts error.message
- end
+  include SolidQueue::LifecycleHooks
+  include SolidQueue::AppExecutor
 end
 Service.on_start { puts "start" }
 Service.on_start { raise "unavailable" }
 Service.on_start { raise "broken" }
 Service.on_start { puts "ready" }
+Service.on_stop { raise "unavailable" }
 Service.on_stop { puts "stop" }
+Service.on_exit { raise "broken" }
 Service.on_exit { puts "exit" }
 service = Service.new
 service.send(:run_start_hooks)
@@ -60,14 +69,22 @@ service.send(:run_exit_hooks)
 	}
 	var failures []string
 	ctx := report.WithSubscriber(t.Context(), "test", func(_ context.Context, e report.Event) { failures = append(failures, e.Fields["operation"]) })
+	ctx = WithObserver(ctx, func(_ context.Context, e Event) {
+		if e.Kind == ThreadError {
+			fmt.Fprintln(&got, "thread_error", e.Err)
+		}
+	})
+	fail := func(context.Context, ProcessInfo) error { return errors.New("unavailable") }
+	broken := func(context.Context, ProcessInfo) error { panic(errors.New("broken")) }
 	w := Worker{Queues: []Poll{func(context.Context) (bool, error) { fmt.Fprintln(&got, "poll"); return false, nil }},
 		OnError: func(err error) { fmt.Fprintln(&got, err) },
 		Lifecycle: Lifecycle{
-			Start: []ProcessHook{mark("start"), func(context.Context, ProcessInfo) error { return errors.New("unavailable") }, func(context.Context, ProcessInfo) error { panic(errors.New("broken")) }, mark("ready")},
-			Stop:  []ProcessHook{mark("stop")}, Exit: []ProcessHook{mark("exit")},
+			Start: []ProcessHook{mark("start"), fail, broken, mark("ready")},
+			Stop:  []ProcessHook{fail, mark("stop")},
+			Exit:  []ProcessHook{broken, mark("exit")},
 		}}
 	check(t, w.Drain(ctx))
-	if string(out) != got.String() || !slices.Equal(failures, []string{"hook_start", "hook_start"}) {
+	if string(out) != got.String() || !slices.Equal(failures, []string{"hook_start", "hook_start", "hook_stop", "hook_exit"}) {
 		t.Fatalf("Solid Queue %q, Grail %q, reports %v", out, got.String(), failures)
 	}
 }
@@ -204,20 +221,26 @@ func TestLifecycleShutdownFailure(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	var phases []string
-	ctx = report.WithSubscriber(ctx, "test", func(ctx context.Context, e report.Event) {
-		if ctx.Err() != nil || e.Handled {
-			t.Error(ctx.Err(), e.Handled)
+	failure := errors.New("cleanup failed")
+	ctx = report.WithSubscriber(report.Scope(ctx), "test", func(ctx context.Context, e report.Event) {
+		if ctx.Err() != nil || e.Handled || !errors.Is(e.Err, failure) {
+			t.Error(ctx.Err(), e.Handled, e.Err)
 		}
 		phases = append(phases, e.Fields["operation"])
 	})
-	fail := func(context.Context, ProcessInfo) error { return errors.New("cleanup failed") }
+	fail := func(context.Context, ProcessInfo) error { return failure }
+	broken := func(context.Context, ProcessInfo) error { panic(failure) }
+	cleanup := func(context.Context, ProcessInfo) error {
+		phases = append(phases, "cleanup")
+		return nil
+	}
 	w := Worker{
 		Queues:    []Poll{func(context.Context) (bool, error) { cancel(); return false, nil }},
-		Lifecycle: Lifecycle{Stop: []ProcessHook{fail}, Exit: []ProcessHook{fail}},
+		Lifecycle: Lifecycle{Stop: []ProcessHook{fail, cleanup}, Exit: []ProcessHook{broken, cleanup}},
 		OnError:   func(error) { phases = append(phases, "notify") },
 	}
 	check(t, w.Run(ctx))
-	if !slices.Equal(phases, []string{"hook_stop", "notify", "hook_exit", "notify"}) {
+	if !slices.Equal(phases, []string{"hook_stop", "notify", "cleanup", "hook_exit", "notify", "cleanup"}) {
 		t.Fatal(phases)
 	}
 }
