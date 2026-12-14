@@ -18,12 +18,20 @@ func Ordered[T any](q arel.Select[T], schema *batch.Schema[T]) arel.Select[T] {
 	if q.Ordered() || schema == nil {
 		return q
 	}
+	return q.DefaultOrder(primaryOrder(schema)...)
+}
+
+func primaryOrder[T any](schema *batch.Schema[T]) []arel.Order[T] {
 	key := schema.Primary()
 	var orders []arel.Order[T]
 	for j := range key.Columns {
-		orders = append(orders, batch.KeyExpr[T](key, j).Asc())
+		if j < len(key.Collations) && key.Collations[j] != "" {
+			orders = append(orders, batch.KeyExpr[T](key, j).Asc())
+		} else {
+			orders = append(orders, arel.ColumnAsc[T](key.Columns[j]))
+		}
 	}
-	return q.DefaultOrder(orders...)
+	return orders
 }
 
 // Member checks identity after pagination, DISTINCT ON and grouping.
@@ -106,7 +114,9 @@ func EmptyUpdate[T any](q arel.Select[T], d arel.Dialect, fields []arel.Assignme
 
 // Fetch closes the adapter's cursor before issuing any preload queries.
 func Fetch[T, D any](ctx context.Context, db D, q arel.Select[T], schema *batch.Schema[T], loading assoc.Loading[T, D], req Request, d arel.Dialect, scan func(arel.Select[T], func(T)) error) ([]T, error) {
-	if !req.Sole {
+	if req.FromEnd {
+		q = q.TailSource(primaryOrder(schema)...)
+	} else if !req.Sole {
 		q = Ordered(q, schema)
 	}
 	rows, err := Read(q, req, d, scan)

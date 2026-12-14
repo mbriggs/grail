@@ -35,9 +35,19 @@ func TestWarehouseFinders(t *testing.T) {
 	if err != nil || only.Region != "US" {
 		t.Fatal(only, err)
 	}
+	db.binds = nil
 	tail, err := w.Offset(1).LastN(ctx, db, 3)
 	if err != nil || len(tail) != 2 || tail[0].Region != "CA" || tail[0].Code != "B" || tail[1].Region != "US" {
 		t.Fatal(tail, err)
+	}
+	// The outer LIMIT restricts transfer after the inner OFFSET. The
+	// complete collated key also orders the page in the outer query.
+	if !slices.Equal(db.binds, []int{2}) {
+		t.Fatal(db.binds)
+	}
+	pageLast, err := w.As("stock").Limit(2).Last(ctx, db)
+	if err != nil || pageLast.Region != "CA" || pageLast.Code != "B" {
+		t.Fatal(pageLast, err)
 	}
 	penultimate, err := w.Nth(ctx, db, -2)
 	if err != nil || penultimate.Region != "CA" || penultimate.Code != "B" {

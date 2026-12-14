@@ -114,10 +114,10 @@ func TestProductFinders(t *testing.T) {
 		t.Fatal("ambiguous DISTINCT ON order")
 	}
 	// Reversing this ORDER BY before DISTINCT ON would pick C1.
-	last, err := p.DistinctOn(p.Name).Order(p.Name.Asc(), p.ID.Desc()).Last(ctx, db)
+	last, err := p.DistinctOn(p.Name).Order(p.Name.Asc(), p.ID.Desc()).Last(ctx, probe)
 	check(t, err)
-	if last.ID != 5 {
-		t.Fatal(last)
+	if last.ID != 5 || !strings.Contains(probe.query, "FROM (SELECT DISTINCT ON") || len(probe.args) != 1 || probe.args[0] != 1 {
+		t.Fatal(last, probe.query, probe.args)
 	}
 }
 
@@ -247,5 +247,69 @@ func BenchmarkProductFinder(b *testing.B) {
 				b.Fatalf("%d queries for %d reads", db.calls, b.N)
 			}
 		})
+	}
+}
+
+// As in Active Record's test_last_on_relation_with_limit_and_offset,
+// compare against slicing the original page, including a short last page.
+func TestProductPageTails(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), storeDB(t)
+	_, err := db.Exec(ctx, `INSERT INTO products(name, inventory_count, created_at, updated_at)
+ SELECT (n%2)::text,n,now(),now() FROM generate_series(1,5) n;
+ INSERT INTO subscribers(product_id,email,created_at)
+ SELECT id,'test@example.org',now() FROM products`)
+	check(t, err)
+	p := inv.Products
+	probe := &finderProbe{DB: db}
+	ordered := p.Order(p.ID.Asc())
+	for _, q := range []record.Relation[inv.Product]{
+		ordered.Offset(1), ordered.Limit(3), ordered.Offset(2).Limit(2), ordered.Offset(4).Limit(3), ordered.Offset(6),
+		p.As("stock").Order(p.Name.Asc(), p.ID.Desc()).Offset(1).Limit(3),
+	} {
+		all, err := q.All(ctx, db)
+		check(t, err)
+		for n := 1; n <= 5; n++ {
+			tail, err := q.Preload(p.Subscribers).LastN(ctx, db, n)
+			check(t, err)
+			want := all[max(0, len(all)-n):]
+			if len(tail) != len(want) {
+				t.Fatal(n, tail, want)
+			}
+			for i := range tail {
+				if tail[i].ID != want[i].ID || len(tail[i].Subscribers) != 1 || tail[i].Subscribers[0].Product != &tail[i] {
+					t.Fatal(n, i, tail, want)
+				}
+			}
+			probe.calls = 0
+			row, err := q.Nth(ctx, probe, -n)
+			if probe.calls != 1 || !strings.Contains(probe.query, "FROM (SELECT") {
+				t.Fatal(probe.calls, probe.query)
+			}
+			if n > len(all) {
+				if !errors.Is(err, pgx.ErrNoRows) {
+					t.Fatal(n, err)
+				}
+			} else if err != nil || row.ID != all[len(all)-n].ID {
+				t.Fatal(n, row, all, err)
+			}
+		}
+	}
+}
+
+func BenchmarkProductPageTail(b *testing.B) {
+	ctx, db := b.Context(), testdb.Postgres(b, os.DirFS("db/migrate"))
+	_, err := db.Exec(ctx, `INSERT INTO products(name, inventory_count, created_at, updated_at)
+ SELECT 'Tea', n, now(), now() FROM generate_series(1,10000) n`)
+	if err != nil {
+		b.Fatal(err)
+	}
+	q := inv.Products.Offset(10)
+	b.ReportAllocs()
+	for b.Loop() {
+		row, err := q.Last(ctx, db)
+		if err != nil || row.InventoryCount != 10000 {
+			b.Fatal(row, err)
+		}
 	}
 }

@@ -18,6 +18,44 @@ func (q Select[T]) DefaultOrder(order ...Order[T]) Select[T] {
 	return q.Order(order...)
 }
 
+// TailSource prepares a full-record query for Last and negative positions.
+// Keep pagination and DISTINCT ON inside the original page. Its outer order
+// can then be reversed without changing which rows belong to that page.
+// Supply the generated primary key order, including any index collations.
+func (q Select[T]) TailSource(primary ...Order[T]) Select[T] {
+	explicit := q.Ordered()
+	q = q.DefaultOrder(primary...)
+	c := q.core
+	if c.limit == nil && c.offset == nil && len(c.distinctOn) == 0 {
+		return q
+	}
+	if len(primary) == 0 || !q.Ordered() || c.none || !c.validBounds() || c.lock != "" || c.from.function {
+		return q
+	}
+	if explicit && !c.ordersByKey(unwrapOrders(primary)) {
+		return q
+	}
+	page := Derived(q, "page")
+	page.core.order = c.order
+	return page
+}
+
+// Expressions can depend on joins, group state or volatile functions.
+// Sorting a page again can also reshuffle ties without a complete key.
+func (q selectCore) ordersByKey(key []orderCore) bool {
+	for _, o := range q.order {
+		if o.column == "" {
+			return false
+		}
+	}
+	for _, k := range key {
+		if !slices.ContainsFunc(q.order, func(o orderCore) bool { return o.column == k.column }) {
+			return false
+		}
+	}
+	return true
+}
+
 //go:noinline
 func (q selectCore) validBounds() bool {
 	return (q.limit == nil || *q.limit >= 0) && (q.offset == nil || *q.offset >= 0)

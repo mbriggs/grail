@@ -69,3 +69,23 @@ func TestFinderSQL(t *testing.T) {
 		}
 	}
 }
+
+func TestTailKeepsOriginalScan(t *testing.T) {
+	id := arel.Column[int, int]("id")
+	name := arel.TextColumn[int]("name")
+	base := arel.From[int]("", "items").Offset(1)
+	for _, q := range []arel.Select[int]{
+		base.Order(name.Asc()),
+		base.Order(name.Lower().Asc(), id.Asc()),
+		base.Order(id.Desc()).ForUpdate().SkipLocked(),
+		base.Order(id.Asc()).None(),
+		base.Order(id.Asc()).Limit(-1),
+		arel.Function[int]("", "items").Order(id.Asc()).Limit(2),
+	} {
+		got, _ := q.TailSource(id.Asc()).SQL()
+		want, _ := q.SQL()
+		if got != want {
+			t.Fatalf("reordered unsafe page: %s; want %s", got, want)
+		}
+	}
+}
