@@ -127,11 +127,10 @@ func naturalCron(spec string) (string, error) {
 	if ordinal, ok := strings.CutSuffix(period, " of the month"); ok {
 		// Fugit can silently drop later dates in this shorthand. Accept a
 		// single ordinal here and require "month on the ..." for lists.
-		day := ordinalDay(ordinal)
-		if day < 1 {
+		fields[2] = ordinalDay(ordinal)
+		if fields[2] == "" {
 			return "", invalid
 		}
-		fields[2] = strconv.Itoa(day)
 		return applyCronTimes(fields, at, invalid)
 	}
 	if match := monthlyPhrase.FindStringSubmatch(period); match != nil {
@@ -139,11 +138,8 @@ func naturalCron(spec string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		parse := numberedDay
-		if match[2] == "the" {
-			parse = ordinalDay
-		}
-		fields[2], fields[3] = calendarList(match[3], parse), step
+		fields[3] = step
+		fields[2] = monthDays(match[3], match[2])
 		if fields[2] == "" || strings.HasPrefix(match[3], "the ") {
 			return "", invalid
 		}
@@ -180,14 +176,31 @@ var ordinalNumbers = strings.Fields(`1st 2nd 3rd 4th 5th 6th 7th 8th 9th 10th
 11th 12th 13th 14th 15th 16th 17th 18th 19th 20th
 21st 22nd 23rd 24th 25th 26th 27th 28th 29th 30th 31st`)
 
-func ordinalDay(s string) int {
-	s = strings.TrimPrefix(s, "the ")
-	for _, names := range [][]string{ordinalWords, ordinalNumbers} {
-		if i := slices.Index(names, s); i >= 0 {
-			return i + 1
+func monthDays(s, form string) string {
+	if form != "the" {
+		return calendarList(s, numberedDay)
+	}
+	days := calendarSep.Split(s, -1)
+	for i, part := range days {
+		days[i] = ordinalDay(part)
+		if days[i] == "" {
+			return ""
 		}
 	}
-	return -1
+	return strings.Join(days, ",")
+}
+
+func ordinalDay(s string) string {
+	s = strings.TrimPrefix(s, "the ")
+	if s == "last" {
+		return "-1"
+	}
+	for _, names := range [][]string{ordinalWords, ordinalNumbers} {
+		if i := slices.Index(names, s); i >= 0 {
+			return strconv.Itoa(i + 1)
+		}
+	}
+	return ""
 }
 
 func calendarList(s string, parse func(string) int) string {
@@ -365,7 +378,7 @@ func parseClock(s string) (int, int, bool) {
 // Evaluate wall time within one constant-offset interval at a time. Stepping
 // by whole hours across a 30-minute DST change can skip a valid occurrence.
 // The first second of a new interval is eligible, including on a repeated hour.
-func nextInstant(schedule cron.Schedule, after time.Time) time.Time {
+func nextInstant(schedule cron.Schedule, relative []int, after time.Time) time.Time {
 	spec, ok := schedule.(*cron.SpecSchedule)
 	if !ok {
 		return schedule.Next(after)
@@ -389,7 +402,7 @@ func nextInstant(schedule cron.Schedule, after time.Time) time.Time {
 		}
 		offset := time.Duration(seconds) * time.Second
 		cursor := start.Add(offset - time.Second)
-		candidate := wall.Next(cursor)
+		candidate := nextWall(wall, relative, cursor)
 		if candidate.IsZero() {
 			// The cron parser stops its search after five years.
 			resume := start.AddDate(5, 0, 0)
@@ -400,6 +413,87 @@ func nextInstant(schedule cron.Schedule, after time.Time) time.Time {
 			return utc
 		}
 		start = end.UTC()
+	}
+	return time.Time{}
+}
+
+// Fugit counts negative days from the end of each month. Let the cron
+// parser validate the fixed days and all other fields, including the zone.
+func parseCron(spec string) (cron.Schedule, []int, error) {
+	ordinary, err := cronParser.Parse(spec)
+	if err == nil {
+		return ordinary, nil, nil
+	}
+	fields := strings.Fields(spec)
+	n := len(fields)
+	if hasZone(spec) {
+		n--
+	}
+	if n != 5 && n != 6 {
+		return nil, nil, err
+	}
+	i := len(fields) - 3
+	var fixed []string
+	var relative []int
+	for _, part := range strings.Split(fields[i], ",") {
+		switch {
+		case part == "":
+			return nil, nil, err
+		case strings.EqualFold(part, "L"), strings.EqualFold(part, "last"):
+			relative = append(relative, 1)
+		case strings.HasPrefix(part, "-"):
+			d := numberedDay(part[1:])
+			if d < 1 {
+				return nil, nil, fmt.Errorf("invalid relative day %q", part)
+			}
+			relative = append(relative, d)
+		default:
+			fixed = append(fixed, part)
+		}
+	}
+	if len(relative) == 0 {
+		return nil, nil, err
+	}
+	fields[i] = strings.Join(fixed, ",")
+	if len(fixed) == 0 {
+		fields[i] = "1"
+	}
+	s, err := cronParser.Parse(strings.Join(fields, " "))
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(fixed) == 0 {
+		// Remove the placeholder day, preserving cron's restricted-day semantics.
+		s.(*cron.SpecSchedule).Dom = 0
+	}
+	return s, relative, nil
+}
+
+// Resolve each month in the synthetic UTC wall clock used by nextInstant.
+// Rebuild the day mask when crossing a month, leaving cron in charge of
+// the day-of-week union and the remaining fields.
+func nextWall(wall cron.SpecSchedule, relative []int, cursor time.Time) time.Time {
+	if len(relative) == 0 {
+		return wall.Next(cursor)
+	}
+	fixed := wall.Dom
+	start := cursor.Add(time.Second)
+	// Match the five-year search window used by cron.Next.
+	for until := start.AddDate(5, 0, 0); start.Before(until); {
+		next := time.Date(start.Year(), start.Month()+1, 1, 0, 0, 0, 0, time.UTC)
+		if wall.Month&(1<<start.Month()) != 0 {
+			wall.Dom = fixed
+			last := next.AddDate(0, 0, -1).Day()
+			for _, n := range relative {
+				if n <= last {
+					wall.Dom |= 1 << (last + 1 - n)
+				}
+			}
+			if at := wall.Next(start.Add(-time.Second)); !at.IsZero() && at.Before(next) {
+				return at
+			}
+		}
+		start = next
 	}
 	return time.Time{}
 }

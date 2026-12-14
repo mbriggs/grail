@@ -75,3 +75,43 @@ func TestDailyProductReport(t *testing.T) {
 		t.Fatalf("calendar day, 24 hours, hours then day, day then hours, fractional day, imported period counted %v", counts)
 	}
 }
+
+// Each Toronto inventory review runs on the final evening of the month.
+// A second scheduler only has the expression stored by the first.
+func TestMonthEndInventory(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), storeDB(t)
+	const reviews job.Queue[int32] = "stockroom.low_stock"
+	task, err := job.Recurring("low_stock", "every month on the last at 9pm", reviews, 3, job.Options{})
+	check(t, err)
+	s := job.Scheduler{TimeZone: "America/Toronto", Static: []job.Task{task}}
+	check(t, s.Sync(ctx, db))
+	_, err = db.Exec(ctx, "UPDATE grail_jobs.recurring_tasks SET next_at='2024-02-01 02:00Z' WHERE task_key='low_stock'")
+	check(t, err)
+	p := inv.Products
+	runs := []string{"2024-02-01T02:00:00Z", "2024-03-01T02:00:00Z", "2024-04-01T01:00:00Z", "2024-05-01T01:00:00Z"}
+	var totals []int64
+	for i, stock := range []int32{1, 3, 2} {
+		_, err := p.Create(ctx, db, p.Name.Set(runs[i]), p.InventoryCount.Set(stock))
+		check(t, err)
+		n, err := (job.Scheduler{}).Tick(ctx, db)
+		check(t, err)
+		tasks, err := job.RecurringTasks(ctx, db)
+		check(t, err)
+		if n != 1 || len(tasks) != 1 || tasks[0].LastRun == nil || tasks[0].LastRun.UTC().Format(time.RFC3339) != runs[i] || tasks[0].NextRun.UTC().Format(time.RFC3339) != runs[i+1] {
+			t.Fatalf("review %d: %d enqueues, tasks %v", i, n, tasks)
+		}
+		worked, err := reviews.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, _ int64, threshold int32) error {
+			total, err := p.Where(p.InventoryCount.Lt(threshold)).Count(ctx, tx)
+			totals = append(totals, total)
+			return err
+		})
+		check(t, err)
+		if !worked {
+			t.Fatal("missing review")
+		}
+	}
+	if !slices.Equal(totals, []int64{1, 1, 2}) {
+		t.Fatal(totals)
+	}
+}

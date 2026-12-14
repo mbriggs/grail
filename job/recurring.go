@@ -40,11 +40,11 @@ func nextRun(spec string, after time.Time) (time.Time, error) {
 			return time.Time{}, errors.New("job: @every requires a positive whole number of seconds")
 		}
 	}
-	schedule, err := cronParser.Parse(spec)
+	schedule, relative, err := parseCron(spec)
 	if err != nil {
 		return time.Time{}, fmt.Errorf("job: invalid schedule: %w", err)
 	}
-	next := nextInstant(schedule, after.UTC())
+	next := nextInstant(schedule, relative, after.UTC())
 	if next.IsZero() || !next.After(after) {
 		return time.Time{}, fmt.Errorf("job: no next occurrence for %q", spec)
 	}

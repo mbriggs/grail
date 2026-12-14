@@ -21,7 +21,7 @@ func TestRecurringFugit(t *testing.T) {
 		Runs map[string]time.Time
 	}
 	check(t, json.Unmarshal(data, &cases))
-	if len(cases) < 41 {
+	if len(cases) < 48 {
 		t.Fatal("missing schedule fixtures")
 	}
 	for _, tc := range cases {
@@ -53,7 +53,8 @@ func TestRecurringInvalidPhrases(t *testing.T) {
 		"every 1st and 15th of the month", "every month on day 0", "every month on day 32",
 		"every month on day +1", "every month on days 5, 15,", "every 13 months on day 1",
 		"every month on the the first", "every month on the 21th", "every month on the 2st", "every 30 of the month",
-		"every month on the 31st and 32nd", "every 0 months on day 3"} {
+		"every month on the 31st and 32nd", "every 0 months on day 3",
+		"0 9 -32 * *", "0 9 -0 * *", "0 9 L, * *", "0 9 ,L * *", "0 9 -31 2 *", "0 9 L/2 * *", "0 9 L bad *", "every last day of the month"} {
 		_, err := Recurring("x", spec, Queue[int]("a"), 0, Options{})
 		if err == nil {
 			t.Errorf("accepted %q", spec)
@@ -156,6 +157,10 @@ func TestRecurringPersistedZone(t *testing.T) {
 func TestRecurringClockTransitions(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ spec, after, want string }{
+		{"30 2 L * * Europe/Berlin", "2024-03-01T00:00:00Z", "2024-04-30T00:30:00Z"},
+		{"30 2 last * * Europe/Berlin", "2021-10-31T00:30:00Z", "2021-10-31T01:30:00Z"},
+		{"0 0 -29 2 *", "2096-03-01T00:00:00Z", "2104-02-01T00:00:00Z"},
+		{"15 0 0 L * *", "2024-02-29T00:00:14Z", "2024-02-29T00:00:15Z"},
 		{"0 0 * * * Pacific/Apia", "2011-12-29T10:00:00Z", "2011-12-30T10:00:00Z"},
 		{"0 0 * * * America/Sao_Paulo", "2018-11-03T03:00:00Z", "2018-11-05T02:00:00Z"},
 		{"30 2 * * * Australia/Lord_Howe", "2026-10-03T15:29:59Z", "2026-10-03T15:30:00Z"},
@@ -214,7 +219,7 @@ func TestRecurringRepeatedHour(t *testing.T) {
 }
 
 func FuzzRecurring(f *testing.F) {
-	for _, s := range []string{"", "CRON_TZ=", "TZ=UTC", "every week on Tuesday", "every Fri through Mon", "every 29th of the month", "every month on days 1, 15 and 31", "every Mon, Wed, or Sat", "every day at 5:00 and 6:00", "every 3 minutes", "* * * * *", "0 3 * * * Australia/Lord_Howe", "@every 1s"} {
+	for _, s := range []string{"", "CRON_TZ=", "TZ=UTC", "every week on Tuesday", "every Fri through Mon", "every 29th of the month", "every month on the last", "0 0 1,L * SUN", "every month on days 1, 15 and 31", "every Mon, Wed, or Sat", "every day at 5:00 and 6:00", "every 3 minutes", "* * * * *", "0 3 * * * Australia/Lord_Howe", "@every 1s"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
@@ -292,6 +297,30 @@ func TestRecurringMonthDays(t *testing.T) {
 				got, err := task.Next(after)
 				if err != nil || !got.Equal(want) {
 					t.Fatalf("day %d after %v got %v (%v), want %v", day, after, got, err, want)
+				}
+				after = got
+			}
+		}
+	}
+}
+
+// Walk forward one day at a time. A date is the nth from the end if
+// advancing n days lands on the first day of the following month.
+func TestRecurringRelativeDays(t *testing.T) {
+	t.Parallel()
+	for n := 1; n <= 31; n++ {
+		task, err := Recurring("monthly", "0 9 -"+strconv.Itoa(n)+" * *", Queue[int]("reports"), 1, Options{})
+		check(t, err)
+		for _, year := range []int{2024, 2100} {
+			after := time.Date(year, 1, 1, 9, 0, 0, 0, time.UTC).Add(-time.Second)
+			for day := after.Add(time.Second); day.Year() == year; day = day.AddDate(0, 0, 1) {
+				next := day.AddDate(0, 0, n)
+				if next.Day() != 1 || next.Month() != day.Month()%12+1 {
+					continue
+				}
+				got, err := task.Next(after)
+				if err != nil || !got.Equal(day) {
+					t.Fatalf("day -%d after %v got %v (%v), want %v", n, after, got, err, day)
 				}
 				after = got
 			}
