@@ -442,6 +442,8 @@ Use five cron fields with optional leading seconds, named schedules such as `@ho
 
 Use full weekday names or three-letter abbreviations. Specify one inclusive range with `-`, `to` or `through`, or list individual days with commas, `and` or `or`. Ranges can cross Sunday. Grail rejects mixtures such as `every Mon-Fri and Sun` because Fugit can silently omit the extra day. Spell out the list or use cron.
 
+Cron accepts both `0` and `7` for Sunday. A range can cross Sunday. For example, `0 9 * * FRI-MON/2` runs on Friday and Sunday at 9am. Grail expands this to `0 9 * * 5,0` when registering the task. Steps start at the first day of the range. `0-7` covers the week, while `7-0` covers Sunday alone. Use explicit endpoints for stepped ranges. Grail preserves the cron library's existing `MON/2` meaning of Monday, Wednesday and Friday. Fugit treats that shorthand as Monday alone.
+
 A monthly date skips months that lack that day. The 31st skips April, and the 29th skips February in non-leap years. For multiple dates use `every month on days 1, 15 and 31` or `every month on the 1st and 15th`. Grail rejects `every 1st and 15th of the month` because Fugit drops the second date.
 
 For [month-end inventory](../examples/store/report_test.go), use `every month on the last at 9pm`. Cron accepts `L`, `last` or `-1` for the final local date. Count backward through `-31`. For example, `0 9 -2 * *` runs at 9am on the second-to-last day. Short months skip offsets that fall outside the month. Use individual negative days or a comma-separated list. Relative ranges and steps are unsupported. Upgrade all schedulers before registering these tasks so every replica can advance the stored expression.

@@ -22,7 +22,7 @@ func TestRecurringFugit(t *testing.T) {
 		Runs map[string]time.Time
 	}
 	check(t, json.Unmarshal(data, &cases))
-	if len(cases) < 85 {
+	if len(cases) < 95 {
 		t.Fatal("missing schedule fixtures")
 	}
 	for _, tc := range cases {
@@ -270,6 +270,7 @@ func FuzzRecurring(f *testing.F) {
 	}
 	f.Add("0 9 * * MON%2 +05:45")
 	f.Add("TZ=-00:30 @daily")
+	f.Add("0 9 * * FRI-MON/2,7,WED#1")
 	f.Fuzz(func(t *testing.T, s string) {
 		if len(s) > 256 {
 			return
@@ -324,6 +325,58 @@ func TestRecurringWeekdayRanges(t *testing.T) {
 					break
 				}
 			}
+		}
+	}
+}
+
+// The next matching date depends on its distance from the start of
+// the range. Sunday 0 through Sunday 7 spans a week, but 7 through 0
+// and a range with equal endpoints each span just one weekday.
+func TestRecurringCronWeekdays(t *testing.T) {
+	t.Parallel()
+	sunday := time.Date(2026, 1, 4, 9, 0, 0, 0, time.UTC)
+	for first := range 8 {
+		for last := range 8 {
+			span := (last - first + 7) % 7
+			if first == 0 && last == 7 {
+				span = 7
+			}
+			for step := 1; step <= 8; step++ {
+				spec := fmt.Sprintf("0 9 * * %d-%d/%d", first, last, step)
+				task, err := Recurring("reports", spec, Queue[int]("reports"), 1, Options{})
+				check(t, err)
+				for pivot := range 7 {
+					after := sunday.AddDate(0, 0, pivot)
+					want := after
+					for {
+						want = want.AddDate(0, 0, 1)
+						distance := (int(want.Weekday()) - first + 7) % 7
+						if distance <= span && distance%step == 0 {
+							break
+						}
+					}
+					got, err := task.Next(after)
+					if err != nil || !got.Equal(want) {
+						t.Fatalf("%s after %v got %v (%v), want %v", spec, after, got, err, want)
+					}
+				}
+			}
+		}
+	}
+	for spec, want := range map[string]string{
+		"0 9 * * 7":                 "0 9 * * 0",
+		"0 9 * * FRI-MON/2,7#L":     "0 9 * * 5,0,7#L",
+		"TZ=UTC 0 9 1-7 * SAT-TUE&": "CRON_TZ=UTC 0 9 1-7 * 6,0,1,2&",
+		"0 9 * * MON/2":             "0 9 * * MON/2",
+	} {
+		task, err := Recurring("x", spec, Queue[int]("q"), 1, Options{})
+		if err != nil || task.Expression() != want {
+			t.Fatal(spec, task.Expression(), want, err)
+		}
+	}
+	for _, spec := range []string{"0 9 * * 7-8", "0 9 * * FRI-MON/0", "0 9 * * 7/0", "0 9 * * BAD-7", "0 9 * * 7,,5-2"} {
+		if _, err := Recurring("x", spec, Queue[int]("q"), 1, Options{}); err == nil {
+			t.Fatal("accepted", spec)
 		}
 	}
 }

@@ -47,6 +47,9 @@ func normalizeSchedule(spec string) (string, error) {
 		}
 		spec = cron
 		changed = true
+	} else if expandCronWeekdays(fields) {
+		spec = strings.Join(fields, " ")
+		changed = true
 	}
 	if !changed {
 		return original, nil
@@ -137,6 +140,7 @@ var (
 	intervalPhrase = regexp.MustCompile(`^(?:([1-9][0-9]*) )?(second|minute|hour|day|week|month|year)s?$`)
 	wallClock      = regexp.MustCompile(`^([0-9]{1,2})(?::([0-9]{2}))?(?: ?(am|pm))?$`)
 	monthlyPhrase  = regexp.MustCompile(`^(?:([1-9][0-9]*) )?months? on (days?|the) (.+)$`)
+	cronDayRange   = regexp.MustCompile(`(?i)^(?:([a-z]{3}|[0-7])-([a-z]{3}|[0-7])|7)(?:/([0-9]{1,2}))?$`)
 	weekdayRange   = regexp.MustCompile(`^([a-z]+)(?: *- *| to | through )([a-z]+)$`)
 	calendarSep    = regexp.MustCompile(` *, *(?:(?:and|or) )?| (?:and|or) `)
 )
@@ -267,14 +271,74 @@ func cronWeekdays(period string) string {
 	if first < 0 || last < 0 {
 		return ""
 	}
+	return weekdaySpan(first, last, 1)
+}
+
+// Keep 7 distinct from 0 until after stepping. For example 0-7/3
+// visits Sunday, Wednesday and Saturday, while 0-0/3 visits only Sunday.
+func weekdaySpan(first, last, step int) string {
+	if last < first {
+		last += 7
+	}
 	var days []string
-	for day := first; ; day = (day + 1) % 7 {
-		days = append(days, strconv.Itoa(day))
-		if day == last {
-			break
-		}
+	for day := first; day <= last; day += step {
+		days = append(days, strconv.Itoa(day%7))
 	}
 	return strings.Join(days, ",")
+}
+
+func cronDay(s string) int {
+	if len(s) == 1 && s[0] >= '0' && s[0] <= '7' {
+		return int(s[0] - '0')
+	}
+	return weekdayNumber(strings.ToLower(s))
+}
+
+// Expand only spellings the worker's cron parser cannot read. Keep
+// ordinary ranges and qualified weekdays intact in the stored schedule.
+func expandCronWeekdays(fields []string) bool {
+	if len(fields) != 5 && len(fields) != 6 {
+		return false
+	}
+	i := len(fields) - 1
+	if !strings.ContainsAny(fields[i], "7-") {
+		return false
+	}
+	field, both := strings.CutSuffix(fields[i], "&")
+	parts := strings.Split(field, ",")
+	changed := false
+	for i, part := range parts {
+		if part == "" {
+			return false
+		}
+		match := cronDayRange.FindStringSubmatch(part)
+		if match == nil {
+			continue
+		}
+		first, last := 7, 7
+		if match[1] != "" {
+			first, last = cronDay(match[1]), cronDay(match[2])
+		}
+		if first < 0 || last < 0 || first <= last && last < 7 {
+			continue
+		}
+		step := 1
+		if match[3] != "" {
+			step, _ = strconv.Atoi(match[3])
+			if step == 0 {
+				continue
+			}
+		}
+		parts[i] = weekdaySpan(first, last, step)
+		changed = true
+	}
+	if changed {
+		fields[i] = strings.Join(parts, ",")
+		if both {
+			fields[i] += "&"
+		}
+	}
+	return changed
 }
 
 func minuteNumber(s string) int {
@@ -475,10 +539,7 @@ func parseWeekdayRule(s string) (weekdayRule, error) {
 	if parts == nil {
 		return weekdayRule{}, fmt.Errorf("invalid weekday rule %q", s)
 	}
-	day := weekdayNumber(strings.ToLower(parts[1]))
-	if len(parts[1]) == 1 {
-		day = int(parts[1][0]-'0') % 7
-	}
+	day := cronDay(parts[1]) % 7
 	if day < 0 {
 		return weekdayRule{}, fmt.Errorf("invalid weekday %q", parts[1])
 	}
