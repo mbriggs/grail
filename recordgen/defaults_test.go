@@ -236,7 +236,7 @@ func TestUUIDDefaults(t *testing.T) {
 }
 
 func TestHstoreDefaults(t *testing.T) {
-	c := schema.Column{Type: "hstore", TypeSchema: "app", SQLType: "app.hstore"}
+	c := schema.Column{Type: "hstore", TypeSchema: "app", TypeExtension: "hstore", SQLType: "app.hstore"}
 	for _, tc := range []struct{ sql, want string }{
 		{`''::app.hstore`, `pgtype.Hstore{}`},
 		{`'"z"=>NULL, "a"=>"NULL", "i"=>"can''t"'::app.hstore`, `pgtype.Hstore{"a":hstoreValue("NULL"),"i":hstoreValue("can't"),"z":nil}`},

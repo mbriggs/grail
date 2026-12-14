@@ -41,6 +41,7 @@ type Column struct {
 	DeclaredTypeSchema, DeclaredType         string
 	Sequence                                 string
 	TypeSchema, Type                         string
+	TypeExtension                            string `json:",omitempty"` // PostgreSQL extension owning the resolved scalar type.
 	Nullable, Array                          bool
 	EnumValues                               []string
 	Default, Identity, Generated, Expression string
@@ -152,6 +153,13 @@ func Inspect(ctx context.Context, conn *pgx.Conn, namespace string) ([]Table, er
 	return tables, nil
 }
 
+// Both columns and function arguments resolve domains and arrays to t.
+// Only an extension membership dependency identifies the owner.
+const typeExtensionSQL = `coalesce((SELECT e.extname FROM pg_depend dep
+ JOIN pg_extension e ON e.oid=dep.refobjid
+ WHERE dep.classid='pg_type'::regclass AND dep.objid=t.oid AND dep.objsubid=0
+ AND dep.refclassid='pg_extension'::regclass AND dep.deptype='e'),'')`
+
 // Follow domain and array links by OID. A leading underscore on a type name
 // alone is insufficient to identify a PostgreSQL array.
 const columnSQL = `
@@ -172,7 +180,7 @@ const columnSQL = `
  SELECT x.attrelid,a.attname,format_type(a.atttypid,a.atttypmod),dn.nspname,dt.typname,
         CASE WHEN a.attidentity<>'' OR d.oid IS NOT NULL THEN
         coalesce(pg_get_serial_sequence(x.attrelid::regclass::text,a.attname),'') ELSE '' END,
-        n.nspname,t.typname,NOT x.required,x.is_array,
+        n.nspname,t.typname,` + typeExtensionSQL + `,NOT x.required,x.is_array,
         CASE WHEN dt.typtype='d' AND NOT x.is_array THEN format_type(x.oid,x.typmod) ELSE '' END,
         CASE WHEN t.typtype='e' THEN ARRAY(SELECT enumlabel::text FROM pg_enum WHERE enumtypid=t.oid ORDER BY enumsortorder) END,
         coalesce(pg_get_expr(d.adbin,d.adrelid),x.domain_default,''),
@@ -197,7 +205,7 @@ func columns(ctx context.Context, tx pgx.Tx, ids []uint32, tables map[uint32]*Ta
 		var c Column
 		err := rows.Scan(
 			&id, &c.Name, &c.SQLType, &c.DeclaredTypeSchema, &c.DeclaredType, &c.Sequence,
-			&c.TypeSchema, &c.Type, &c.Nullable, &c.Array, &c.DomainBase, &c.EnumValues,
+			&c.TypeSchema, &c.Type, &c.TypeExtension, &c.Nullable, &c.Array, &c.DomainBase, &c.EnumValues,
 			&c.Default, &c.Identity, &c.Generated, &c.Comment,
 		)
 		if err != nil {

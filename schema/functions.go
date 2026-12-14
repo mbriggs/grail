@@ -34,7 +34,7 @@ const functionSQL = `
  )
  SELECT f.rel,f.oid,f.proname,coalesce(f.proargnames[a.pos],''),coalesce(format_type(d.oid,NULL),''),
         coalesce(dn.nspname,''),coalesce(d.typname,''),coalesce(n.nspname,''),coalesce(t.typname,''),
-        coalesce(a.is_array,false),
+        ` + typeExtensionSQL + `,coalesce(a.is_array,false),
         CASE WHEN t.typtype='e' THEN ARRAY(SELECT enumlabel::text FROM pg_enum WHERE enumtypid=t.oid ORDER BY enumsortorder) END
  FROM funcs f LEFT JOIN args a ON a.oid=f.oid
  LEFT JOIN pg_type d ON d.oid=a.declared LEFT JOIN pg_namespace dn ON dn.oid=d.typnamespace
@@ -53,7 +53,7 @@ func functions(ctx context.Context, tx pgx.Tx, namespace string, ids []uint32, t
 		var id, oid uint32
 		var name string
 		var c Column
-		if err := rows.Scan(&id, &oid, &name, &c.Name, &c.SQLType, &c.DeclaredTypeSchema, &c.DeclaredType, &c.TypeSchema, &c.Type, &c.Array, &c.EnumValues); err != nil {
+		if err := rows.Scan(&id, &oid, &name, &c.Name, &c.SQLType, &c.DeclaredTypeSchema, &c.DeclaredType, &c.TypeSchema, &c.Type, &c.TypeExtension, &c.Array, &c.EnumValues); err != nil {
 			return err
 		}
 		t := tables[id]

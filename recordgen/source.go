@@ -69,7 +69,11 @@ func scalar(c schema.Column) string {
 	if c.EnumValues != nil {
 		return GoName(c.Type)
 	}
-	if c.TypeSchema != "pg_catalog" && extensionCodecs[c.Type] == "" {
+	if extensionCodecs[c.Type] != "" {
+		if c.TypeExtension != c.Type {
+			return ""
+		}
+	} else if c.TypeSchema != "pg_catalog" {
 		return ""
 	}
 	if field := goTypes[c.Type]; field != "" {
@@ -300,8 +304,9 @@ func needsRegistration(c schema.Column) bool {
 	case "":
 		return false
 	case "pg_catalog":
-		// pgx registers these scalar codecs but omits their arrays.
-		return c.Array && (c.Type == "macaddr8" || strings.HasSuffix(c.Type, "multirange"))
+		// Extensions can live here too. pgx also omits array codecs
+		// for some built-in types whose scalars it knows.
+		return c.TypeExtension != "" || c.Array && (c.Type == "macaddr8" || strings.HasSuffix(c.Type, "multirange"))
 	default:
 		return true
 	}
@@ -345,17 +350,21 @@ func RegisterTypes(ctx context.Context, conn *pgx.Conn) error {
 
 // pgx.LoadTypes resolves derived types but needs the base codecs first.
 // Resolve all base OIDs together on the target connection. The LEFT JOIN
-// makes a non-base type fail the uint32 scan instead of shifting later IDs.
+// preserves the offending position so we can report the qualified name.
 func (g *generator) registerExtensions(extensions map[string]string) {
 	g.imports[importPaths["pgtype"]] = true
+	g.imports["fmt"] = true
 	names := slices.Sorted(maps.Keys(extensions))
 	var refs []string
 	for _, name := range names {
 		refs = append(refs, pgx.Identifier{extensions[name], name}.Sanitize())
 	}
 	fmt.Fprintf(&g.body, `
- const lookup="SELECT ARRAY(SELECT t.oid FROM pg_catalog.unnest($1::pg_catalog.text[]) WITH ORDINALITY r(ref,pos) "+
- "LEFT JOIN pg_catalog.pg_type t ON t.oid=r.ref::pg_catalog.regtype AND t.typtype='b' ORDER BY r.pos)"
+ const lookup="SELECT ARRAY(SELECT coalesce(t.oid,0::pg_catalog.oid) FROM pg_catalog.unnest($1::pg_catalog.text[]) WITH ORDINALITY r(ref,pos) "+
+ "LEFT JOIN pg_catalog.pg_type t ON t.oid=r.ref::pg_catalog.regtype AND t.typtype='b' AND EXISTS ("+
+ "SELECT FROM pg_catalog.pg_depend d JOIN pg_catalog.pg_extension e ON e.oid=d.refobjid "+
+ "WHERE d.classid='pg_catalog.pg_type'::pg_catalog.regclass AND d.objid=t.oid AND d.objsubid=0 "+
+ "AND d.refclassid='pg_catalog.pg_extension'::pg_catalog.regclass AND d.deptype='e' AND e.extname=t.typname) ORDER BY r.pos)"
  var ids [%d]uint32
  if err:=conn.QueryRow(ctx,lookup,%#v).Scan(&ids);err!=nil{return err}
  bases:=[]pgtype.Type{
@@ -364,6 +373,9 @@ func (g *generator) registerExtensions(extensions map[string]string) {
 		fmt.Fprintf(&g.body, "{Name:%q,OID:ids[%d],Codec:pgtype.%s{}},\n", extensions[name]+"."+name, i, extensionCodecs[name])
 	}
 	g.body.WriteString(`}
+ for _,base:=range bases {
+   if base.OID==0{return fmt.Errorf("record: expected extension-owned base type %s",base.Name)}
+ }
  for i:=range bases {
    if _,ok:=conn.TypeMap().TypeForOID(bases[i].OID);!ok{conn.TypeMap().RegisterType(&bases[i])}
  }

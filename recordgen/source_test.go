@@ -268,6 +268,7 @@ func TestScan(t *testing.T) {
  conn,err:=pgx.ConnectConfig(ctx,config)
  if err!=nil{t.Fatal(err)}
  defer conn.Close(ctx)
+ testExtensionDrift(t,conn)
  queries=0
  if err:=RegisterTypes(ctx,conn);err!=nil{t.Fatal(err)}
  if queries!=2{t.Fatalf("RegisterTypes ran %d statements, want one base lookup and one derived lookup",queries)}
@@ -372,7 +373,7 @@ func TestQueryTypeErrors(t *testing.T) {
 		{Schema: "public", Name: "users", Columns: []schema.Column{{Name: "id", TypeSchema: "pg_catalog", Type: "int8"}}},
 	}
 	tables[0].Columns = append(tables[0].Columns,
-		schema.Column{Name: "path", TypeSchema: "Paths", Type: "ltree", DeclaredTypeSchema: "Paths", DeclaredType: "ltree"},
+		schema.Column{Name: "path", TypeSchema: "Paths", Type: "ltree", TypeExtension: "ltree", DeclaredTypeSchema: "Paths", DeclaredType: "ltree"},
 		schema.Column{Name: "host", TypeSchema: "pg_catalog", Type: "inet"},
 		schema.Column{Name: "hardware", TypeSchema: "pg_catalog", Type: "macaddr"},
 		schema.Column{Name: "period", TypeSchema: "pg_catalog", Type: "int4range"},
@@ -468,5 +469,61 @@ func TestCounterEligibility(t *testing.T) {
 		if err != nil || !strings.Contains(string(source), "func (opsRole) UpdateCounters(") || !strings.Contains(string(source), "func (opsRole) UpdateCountersWhere(") {
 			t.Fatal("missing counter operations", target, err)
 		}
+	}
+}
+
+// A type name can also identify an application enum, composite, or domain.
+// Only the extension's own base type uses its pgx codec.
+func TestExtensionIdentity(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	conn, err := testdb.Postgres(t).Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	_, err = conn.Exec(ctx, `
+        CREATE EXTENSION citext WITH SCHEMA pg_catalog;
+        CREATE SCHEMA app;
+        CREATE TYPE app.citext AS (value text);
+        CREATE TYPE app.hstore AS ENUM ('one','two');
+        CREATE DOMAIN app.ltree AS text;
+        CREATE TABLE app.valid(address pg_catalog.citext);
+        CREATE FUNCTION app.find_address(pg_catalog.citext) RETURNS SETOF app.valid
+            LANGUAGE SQL AS $$SELECT * FROM app.valid$$;
+        CREATE TABLE app.aliases(addresses pg_catalog.citext[]);
+        CREATE TABLE app.ordinary(state app.hstore, path app.ltree);
+        CREATE TABLE app.impostors(address app.citext);
+        CREATE TABLE app.results(id int);
+        CREATE FUNCTION app.by_address(app.citext) RETURNS SETOF app.results
+            LANGUAGE SQL AS $$SELECT * FROM app.results$$;`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tables, err := schema.Inspect(ctx, conn.Conn(), "app")
+	if err != nil || len(tables) != 5 {
+		t.Fatal(err, len(tables))
+	}
+	for _, table := range tables {
+		t.Run(table.Name, func(t *testing.T) {
+			src, err := recordgen.Source("models", []schema.Table{table})
+			switch table.Name {
+			case "impostors", "results":
+				if err == nil || !strings.Contains(err.Error(), "unsupported PostgreSQL type app.citext") {
+					t.Fatalf("wanted unsupported composite, got %v", err)
+				}
+			case "ordinary":
+				if err != nil || strings.Contains(string(src), "Codec{") || !strings.Contains(string(src), "type Hstore string") {
+					t.Fatal(err, string(src))
+				}
+			case "valid", "aliases":
+				if table.Columns[0].TypeExtension != "citext" || table.Name == "valid" && table.Functions[0].Arguments[0].TypeExtension != "citext" {
+					t.Fatal("missing extension owner", table)
+				}
+				if err != nil || !strings.Contains(string(src), "pgtype.TextCodec{}") || strings.Contains(string(src), "conn.LoadTypes(") != (table.Name == "aliases") {
+					t.Fatalf("wrong registration: %v", err)
+				}
+			}
+		})
 	}
 }

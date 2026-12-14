@@ -691,3 +691,25 @@ func testLtree(t *testing.T, conn *pgx.Conn) {
 		t.Fatal(found, err)
 	}
 }
+
+// A deployment can have a same-named type with the same OID and a changed
+// extension membership. Refuse it before installing any codecs.
+func testExtensionDrift(t *testing.T, conn *pgx.Conn) {
+	ctx := t.Context()
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `ALTER EXTENSION ltree DROP TYPE "Paths".ltree`); err != nil {
+		t.Fatal(err)
+	}
+	if err = RegisterTypes(ctx, conn); err == nil || err.Error() != "record: expected extension-owned base type Paths.ltree" {
+		t.Fatal("detached type", err)
+	}
+	for _, name := range []string{"NativeText.citext", "NativeText.hstore", "Paths.ltree"} {
+		if _, ok := conn.TypeMap().TypeForName(name); ok {
+			t.Fatal("partial registration", name)
+		}
+	}
+}
