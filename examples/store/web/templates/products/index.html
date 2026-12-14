@@ -14,7 +14,7 @@
 {{if .Products}}
 <table><thead><tr><th>Product</th><th>Units</th><th>Status</th><th></th></tr></thead><tbody>
 {{range .Products}}<tr>
-<td><a href="{{$.Paths.Show .ID}}">{{.Name}}</a>{{if .Subscribers}}<small class="watchers">{{len .Subscribers}} subscribed</small>{{end}}</td>
+<td><a href="{{$.Paths.Show .ID}}">{{.Name}}</a>{{if .SubscriberCount}}<small class="watchers">{{.SubscriberCount}} subscribed</small>{{end}}</td>
 <td>{{.InventoryCount}}</td><td>{{template "stock" .InventoryCount}}</td>
 <td><a aria-label="Edit {{.Name}}" href="{{$.Paths.Edit .ID}}">Edit</a></td>
 </tr>{{end}}

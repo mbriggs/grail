@@ -14,6 +14,13 @@ import (
 var files embed.FS
 var pages = template.Must(web.Templates().ParseFS(files, "templates/*.html", "templates/products/*.html"))
 
+type productSummary struct {
+	ID              int64
+	Name            string
+	InventoryCount  int32
+	SubscriberCount int64
+}
+
 type productPage struct {
 	Paths        web.Paths
 	Token        string
@@ -25,7 +32,7 @@ type productPage struct {
 	Unsubscribe  string
 	Notice       string
 	Alert        string
-	Products     []inventory.Product
+	Products     []productSummary
 	Search       string
 	Units        int64
 	Empty        int

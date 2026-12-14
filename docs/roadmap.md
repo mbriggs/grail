@@ -114,11 +114,10 @@ unless a reproduced crash, silent write or data loss warrants interruption.
 - [x] **Cost of tracked reads.** [PostgreSQL measurements](record.md#cost-of-tracked-reads)
   cover a 40-row page and 5 MiB file. Keep full record tracking for edits.
   Campfire now uses a single-column avatar projection.
-- [ ] **Stockroom index (principles 4 and 10).** The [controller](../examples/store/web/products.go)
-  preloads full subscriber records for a [count](../examples/store/web/templates/products/index.html).
-  Compare a grouped count using existing queries. Preserve search, ordering
-  and products with no subscribers. Measure allocations with 0 and 10,000
-  subscribers and verify statement count stays independent of product count.
+- [x] **Stockroom index (principles 4 and 10).** The [grouped query](../examples/store/web/products.go)
+  preserves zero counts, search and ordering in one statement.
+  [HTTP measurements](record.md#stockroom-subscriber-counts) compare
+  preloading, a correlated count and grouping with 0 and 10,000 subscribers.
 - [ ] **Cold start.** From outside the checkout, use only README and public
   package docs to create a Stockroom-sized app with each database. Migrate,
   scaffold, submit invalid and valid input, edit a field and run tests.

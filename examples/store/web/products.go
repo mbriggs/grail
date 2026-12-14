@@ -71,20 +71,29 @@ func render(w http.ResponseWriter, r *http.Request, page productPage, status int
 func (c Products) Index(w http.ResponseWriter, r *http.Request) {
 	p := c.page(r, "index")
 	p.Search = strings.TrimSpace(r.URL.Query().Get("q"))
-	q := inventory.Products.Preload(inventory.Products.Subscribers).Order(inventory.Products.Name.Asc(), inventory.Products.ID.Asc())
+	products := inventory.Products
+	q := products.Order(products.Name.Asc(), products.ID.Asc())
 	if p.Search != "" {
 		term := arel.EscapeLike(p.Search)
-		q = q.Where(inventory.Products.Name.ILike("%" + term + "%"))
+		q = q.Where(products.Name.ILike("%" + term + "%"))
 	}
-	products, err := q.All(r.Context(), c.DB)
+	// Count the child key so a product without subscribers contributes zero.
+	q = q.Join(products.Subscribers.Join("s").Left()).GroupBy(products.ID)
+	count := arel.Ref[inventory.Product]("s", inventory.Subscribers.ID).Count()
+	rows, err := record.Pluck(r.Context(), c.DB, arel.SelectInto(q,
+		arel.Into(products.ID, func(p *productSummary) *int64 { return &p.ID }),
+		arel.Into(products.Name, func(p *productSummary) *string { return &p.Name }),
+		arel.Into(products.InventoryCount, func(p *productSummary) *int32 { return &p.InventoryCount }),
+		arel.Into(count, func(p *productSummary) *int64 { return &p.SubscriberCount }),
+	))
 	if err != nil {
 		web.Failure(w, r, err)
 		return
 	}
-	p.Products = products
-	for _, product := range products {
+	p.Products = rows
+	for _, product := range rows {
 		p.Units += int64(product.InventoryCount)
-		if !product.InStock() {
+		if product.InventoryCount == 0 {
 			p.Empty++
 		}
 	}

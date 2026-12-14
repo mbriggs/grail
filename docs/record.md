@@ -275,6 +275,41 @@ pick. Grail reports pgx.ErrNoRows for absence, which preserves Campfire's
 Upstream Campfire serves a WebP variant or a generated fallback. The
 Grail port retains its own PNG and static fallback behavior.
 
+### Stockroom subscriber counts
+
+The [index](../examples/store/web/products.go) follows the Rails
+Active Record Query Interface guide's left outer join example. Group by
+product ID and count the joined subscriber ID. A product with no
+subscribers has one null-extended row, so counting all rows would return
+one. The [request test](../examples/store/index_test.go) checks totals,
+zero and nonzero counts, ordering ties, escaped search and a single
+query for empty, filtered and complete results. Both the product fields
+and their counts now come from one PostgreSQL statement snapshot.
+
+The same HTTP benchmark rendered 100 products with zero or 100 subscribers
+each. Each alternative ran five 400 ms samples with Go 1.27.3 darwin/arm64,
+GOMAXPROCS=3 and local PostgreSQL. Both count variants used the same typed
+projection. The correlated variant used Subscribers.CountExpr(). These
+medians include the request and template. Selective searches and skewed
+fan-out can favor other plans.
+
+| Subscribers | Implementation | Queries | Allocated bytes | Allocations | Time |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 0 | Preload | 2 | 372,372 | 7,973 | 488 µs |
+| 0 | Correlated count | 1 | 274,913 | 7,625 | 430 µs |
+| 0 | Grouped count | 1 | 275,115 | 7,632 | 412 µs |
+| 10,000 | Preload | 2 | 7,965,237 | 99,781 | 4.02 ms |
+| 10,000 | Correlated count | 1 | 335,009 | 8,327 | 1.93 ms |
+| 10,000 | Grouped count | 1 | 335,206 | 8,334 | 1.45 ms |
+
+The grouped version added 16 net application lines including the local
+summary type. No generator, framework or public API changes were needed.
+The web package archive grew from 35,865,084 to 36,128,558 bytes (0.73%).
+Direct compile medians were 787 and 789 ms with overlapping ranges
+(four workers, warm dependencies, one warm-up and five alternating pairs).
+Run `go test -run '^$' -bench '^BenchmarkProductIndex$' -benchmem` in
+examples/store with GRAIL_TEST_URL set to measure the current query.
+
 ## Query composition
 
 Campfire's `app/models/message.rb` combines presentation scopes. The
