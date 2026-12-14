@@ -46,6 +46,10 @@ func (a *app) setup(w http.ResponseWriter, r *http.Request) {
 }
 
 var alerts = web.Flash{
+	"challenge":     "Enter your current password to change your email address or password.",
+	"wrong":         "That isn't your current password.",
+	"bio":           "Bio is invalid.",
+	"taken":         "That email address is already registered.",
 	"name":          "Enter a name.",
 	"email_address": "Enter a valid email address.",
 	"password":      "Use a password of 1 to 72 bytes.",
@@ -78,15 +82,25 @@ func registration(r *http.Request) (chat.Registration, error) {
 		EmailAddress: r.PostForm.Get("user[email_address]"),
 		Password:     r.PostForm.Get("user[password]"),
 	}
-	if r.MultipartForm != nil {
-		f, _, err := r.FormFile("user[avatar]")
-		if err == nil {
-			defer f.Close()
-			input.Avatar, err = io.ReadAll(f)
-		}
-		if err != nil && !errors.Is(err, http.ErrMissingFile) {
-			return input, err
-		}
+	var err error
+	input.Avatar, err = uploadedAvatar(r)
+	return input, err
+}
+
+func uploadedAvatar(r *http.Request) ([]byte, error) {
+	if r.MultipartForm == nil {
+		return nil, nil
 	}
-	return input, nil
+	if len(r.MultipartForm.File["user[avatar]"]) > 1 {
+		return nil, errors.New("repeated avatar")
+	}
+	f, _, err := r.FormFile("user[avatar]")
+	if errors.Is(err, http.ErrMissingFile) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(f)
 }

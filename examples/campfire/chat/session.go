@@ -39,7 +39,7 @@ func newSession(ctx context.Context, tx pgx.Tx, user User, d Device) (string, er
 
 func SignIn(ctx context.Context, db record.DB, email, password string, d Device) (string, error) {
 	// Reject inputs outside bcrypt's byte limit before account discovery.
-	if len(password) > 72 {
+	if len(password) > 72 || !validText(email) {
 		return "", ErrUnauthorized
 	}
 	user, err := Users.Where(Users.EmailAddress.Eq(normalize(email)), Users.Status.Eq("active")).First(ctx, db)

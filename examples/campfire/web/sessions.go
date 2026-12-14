@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"grail/cable"
@@ -13,7 +14,7 @@ import (
 )
 
 func device(r *http.Request) chat.Device {
-	return chat.Device{IP: web.RemoteIP(r), UserAgent: r.UserAgent()}
+	return chat.Device{IP: web.RemoteIP(r), UserAgent: strings.ToValidUTF8(strings.ReplaceAll(r.UserAgent(), "\x00", ""), "�")}
 }
 
 func (a *app) authenticated(next func(http.ResponseWriter, *http.Request, chat.Session)) http.HandlerFunc {
@@ -52,9 +53,13 @@ func (a *app) newSession(w http.ResponseWriter, r *http.Request) {
 }
 
 func signedIn(w http.ResponseWriter, r *http.Request, token string) {
+	setSession(w, r, token)
+	http.Redirect(w, r, "/", 302)
+}
+
+func setSession(w http.ResponseWriter, r *http.Request, token string) {
 	web.ResetCSRF(w, r)
 	cookie(w, r, "session_token", token, 20*365*24*3600)
-	http.Redirect(w, r, "/", 302)
 }
 
 func (a *app) signOut(w http.ResponseWriter, r *http.Request, s chat.Session) {
@@ -62,12 +67,7 @@ func (a *app) signOut(w http.ResponseWriter, r *http.Request, s chat.Session) {
 		web.Failure(w, r, err)
 		return
 	}
-	// A cable outage must never roll back session revocation.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), time.Second)
-	defer cancel()
-	if err := sessionID(s).Disconnect(ctx, cable.Postgres{DB: a.db}, false); err != nil {
-		slog.Warn("could not disconnect signed-out session", "error", err)
-	}
+	a.disconnectSessions(r.Context(), []int64{s.ID}, false)
 	web.ResetCSRF(w, r)
 	cookie(w, r, "session_token", "", -1)
 	http.Redirect(w, r, "/", 302)
@@ -97,4 +97,19 @@ func (a *app) signIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	signedIn(w, r, token)
+}
+
+// A cable outage must never roll back session revocation. Share a single
+// timeout across all devices, which also periodically recheck authorization.
+func (a *app) disconnectSessions(parent context.Context, ids []int64, reconnect bool) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), time.Second)
+	defer cancel()
+	for _, id := range ids {
+		if err := sessionID(id).Disconnect(ctx, cable.Postgres{DB: a.db}, reconnect); err != nil {
+			slog.Warn("could not disconnect revoked session", "error", err)
+			if ctx.Err() != nil {
+				return
+			}
+		}
+	}
 }

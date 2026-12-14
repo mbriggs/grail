@@ -51,7 +51,7 @@ The [port ledger](PORT.md) tracks the smaller set of behaviors exercised in Go. 
 | `controllers/users/avatars_controller_test.rb` | 4 |  |
 | `controllers/users/bans_controller_test.rb` | 8 |  |
 | `controllers/users/email_verifications_controller_test.rb` | 9 | Yes |
-| `controllers/users/profiles_controller_test.rb` | 24 |  |
+| `controllers/users/profiles_controller_test.rb` | 24 | Yes |
 | `controllers/users/push_subscriptions_controller_test.rb` | 12 |  |
 | `controllers/users/sidebars_controller_test.rb` | 6 |  |
 | `controllers/users_controller_test.rb` | 13 | Yes |

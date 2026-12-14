@@ -1710,6 +1710,7 @@ type User struct {
 	Status                  string       `db:"status"`
 	CreatedAt               time.Time    `db:"created_at"`
 	UpdatedAt               time.Time    `db:"updated_at"`
+	Bio                     string       `db:"bio"`
 	Avatar                  *Avatar      `db:"-" json:"-"`
 	Memberships             []Membership `db:"-" json:"-"`
 	Messages                []Message    `db:"-" json:"-"`
@@ -1738,8 +1739,9 @@ var batchesUser = record.BatchSchema[User]{Keys: []record.BatchKey{
 	"status":          func(row *User) any { return row.Status },
 	"created_at":      func(row *User) any { return row.CreatedAt },
 	"updated_at":      func(row *User) any { return row.UpdatedAt },
+	"bio":             func(row *User) any { return row.Bio },
 }}
-var columnsUser = record.Columns[User]("id", "name", "email_address", "password_digest", "role", "status", "created_at", "updated_at")
+var columnsUser = record.Columns[User]("id", "name", "email_address", "password_digest", "role", "status", "created_at", "updated_at", "bio")
 
 type tableUser struct {
 	record.Relation[User]
@@ -1752,6 +1754,7 @@ type tableUser struct {
 	Status                  arel.Text[User]
 	CreatedAt               arel.Ordered[User, time.Time]
 	UpdatedAt               arel.Ordered[User, time.Time]
+	Bio                     arel.Text[User]
 	Avatar                  record.Association[User, Avatar]
 	Memberships             record.Association[User, Membership]
 	Messages                record.Association[User, Message]
@@ -1771,6 +1774,7 @@ var Users = tableUser{
 	Status:         arel.TextColumn[User]("status"),
 	CreatedAt:      arel.Ordered[User, time.Time]{Column: "created_at"},
 	UpdatedAt:      arel.Ordered[User, time.Time]{Column: "updated_at"},
+	Bio:            arel.TextColumn[User]("bio"),
 	Avatar: record.NewAssociation("User.Avatar", record.ProjectRecord(record.From[Avatar]("public", "avatars"), columnsAvatar).WithBatchSchema(&batchesAvatar).WithSnapshot(snapshotAvatar), []string{"user_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *User, items []Avatar) {
@@ -1839,13 +1843,14 @@ func (opsUser) Diff(before, after *User) record.Diff[User] {
 	record.Compare(&d, &Users.Status, before.Status, after.Status)
 	record.Compare(&d, &Users.CreatedAt, before.CreatedAt, after.CreatedAt)
 	record.Compare(&d, &Users.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
+	record.Compare(&d, &Users.Bio, before.Bio, after.Bio)
 	return d
 }
 func defaultsUser() User {
-	return User{Role: "member", Status: "active"}
+	return User{Role: "member", Status: "active", Bio: ""}
 }
 
-var storeUser = record.NewStore[User]("public", "users", []string{"id"}, []string{"name", "email_address", "password_digest", "role", "status", "created_at", "updated_at"}, []string(nil), columnsUser...).WithSnapshot(snapshotUser).WithUniqueIndexes(
+var storeUser = record.NewStore[User]("public", "users", []string{"id"}, []string{"name", "email_address", "password_digest", "role", "status", "created_at", "updated_at", "bio"}, []string(nil), columnsUser...).WithSnapshot(snapshotUser).WithUniqueIndexes(
 	record.UniqueIndex{Name: "users_email_address_key", Columns: []string{"email_address"}, Constraint: "users_email_address_key"},
 	record.UniqueIndex{Name: "users_pkey", Columns: []string{"id"}, Constraint: "users_pkey"},
 ).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
@@ -1928,6 +1933,7 @@ func (table opsUser) Save(ctx context.Context, db record.DB, row User) (User, er
 	record.AppendChange(&fields, &Users.Status, before.Status, row.Status, false)
 	record.AppendChange(&fields, &Users.CreatedAt, before.CreatedAt, row.CreatedAt, false)
 	record.AppendChange(&fields, &Users.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
+	record.AppendChange(&fields, &Users.Bio, before.Bio, row.Bio, false)
 	if insert {
 		return table.Create(ctx, db, fields...)
 	}

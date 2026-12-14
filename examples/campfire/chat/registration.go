@@ -4,15 +4,18 @@ import (
 	"context"
 	"net/mail"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/crypto/bcrypt"
 	"grail/model"
 )
 
+func validText(s string) bool { return utf8.ValidString(s) && !strings.ContainsRune(s, 0) }
+
 func ValidEmail(email string) bool {
 	a, err := mail.ParseAddress(email)
-	return err == nil && a.Address == email && !strings.ContainsAny(email, "\x00\r\n")
+	return err == nil && a.Address == email && validText(email) && !strings.ContainsAny(email, "\r\n")
 }
 
 type Registration struct {
@@ -30,7 +33,7 @@ const (
 func (r Registration) Validate() model.Errors[Registration] {
 	var errs model.Errors[Registration]
 	errs.Require(nameField, r.Name, "Name can't be blank")
-	if strings.ContainsRune(r.Name, 0) {
+	if !validText(r.Name) {
 		errs.Add(nameField, "Name is invalid")
 	}
 	email := strings.TrimSpace(r.EmailAddress)

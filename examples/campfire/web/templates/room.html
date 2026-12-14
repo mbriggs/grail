@@ -1,6 +1,7 @@
 {{define "room"}}{{template "head" "Rooms"}}
 <body class="rooms">
 <header><img class="icon" src="/assets/campfire-icon.png" alt=""><strong>Campfire</strong>
+<a href="/users/me/profile">Profile</a>
 <a href="/account/edit">Invite people</a>
 <form action="/session" method="post">{{template "csrf" .}}<input name="_method" type="hidden" value="DELETE"><button>Sign out</button></form></header>
 <div class="workspace">

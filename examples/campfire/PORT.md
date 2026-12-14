@@ -111,6 +111,36 @@ Review fixture changes before accepting them. The Go test needs GRAIL_TEST_URL.
 | Associations | The creator FK generates Users.Rooms. The two read-only paths in [grail.json](grail.json) follow memberships. Actual visibility follows Users.RoomsThroughMemberships. Messages expose no generated link writes. [AccessibleRooms](chat/room.go) names that distinction and LandingRoom orders by last visit using a typed CASE expression. |
 | PostgreSQL concurrency | A constrained singleton key selects one installer. Credential rechecks take a shared lock before inserting a session. Shared room changes lock the singleton account against concurrent signup. Direct creation takes a transaction advisory lock on sorted, deduplicated participant IDs, then compares the exact set in memberships. All workers must use this creation path. |
 
+## Profile edits and session rotation
+
+A separate run of `test/controllers/users/profiles_controller_test.rb` and
+`test/models/session_test.rb` passed 28 tests with 135 assertions and no skips
+on the locked Rails version. The [Go scenarios](profile_test.go) exercise
+the same operations through forms, PostgreSQL and a WebSocket. These are
+separate suites. The Rails cases also cover browser install instructions,
+JSON challenges and push subscriptions, which remain open in Go.
+
+The [controller](web/profile.go) takes identity from the authenticated
+session. It distinguishes omitted fields from a cleared bio and a blank new
+password. It counts every nonempty password challenge, including whitespace,
+and rejects repeated scalar fields. The [operation](chat/profile.go) checks
+the challenge only for a password change or a change to the normalized email.
+It rechecks the credential snapshot and session after locking the user.
+Omitted attributes keep their current database values.
+
+Rails uses a password digest callback to revoke sessions and starts another
+session after saving. Campfire in Go commits the edit, avatar, revocations
+and replacement session together. Failure of that last insert preserves
+the old sessions. Two concurrent password changes from the same session
+can produce only one committed rotation. Other credential writes must
+also explicitly revoke sessions. Direct database writes bypass the operation.
+
+After commit the handler requests a reconnect for each revoked session.
+Delivery shares a one-second timeout across devices. A cable failure leaves
+the edit and revocations committed. The periodic session check remains the
+fallback. Closing a socket cannot guarantee that a browser has received
+the replacement cookie yet.
+
 ## Room administration
 
 Only members can reach a room. Creators and administrators can edit shared rooms they belong to. Direct conversations always include the sender. The direct deletion endpoint permits any participant to remove the conversation for everyone. A PostgreSQL trigger also blocks changing a direct room’s kind. The Go forms require a nonblank shared name and at least one active member for a closed room. Shared edit forms are restricted to managers.
@@ -138,7 +168,7 @@ The [message transaction](chat/message.go) locks the room and rechecks membershi
 - Rails rate limiting uses Active Support cache counters. See `../rails/actionpack/lib/action_controller/metal/rate_limiting.rb` and `../solid_cache/lib/solid_cache/store/api.rb`. [web.RateLimit](../../web/limit.go) uses [shared PostgreSQL counters](../../cache/postgres.go) with a fixed expiry from the first hit. Login and verification each allow ten attempts per IP per three minutes. Verification also allows three per normalized address per fifteen minutes.
 - See `../solid_queue/lib/active_job/queue_adapters/solid_queue_adapter.rb` and `app/models/solid_queue/ready_execution.rb` in that checkout. [job.Queue](../../job/queue.go) accepts immediate, scheduled and bulk work. Jobs use the caller’s PostgreSQL transaction. A worker locks one ready row with SKIP LOCKED and commits local delivery with acknowledgement. Stockroom exercises bulk enqueue through COPY.
 - Rails signs verification tokens. Campfire for Grail stores a digest bound to the invitation code and consumes it inside the signup transaction. The local mailbox retains the plain link. External delivery would need its own retry and deduplication policy.
-- For live delivery, compare `../solid_cable/lib/action_cable/subscription_adapter/solid_cable.rb` and `app/models/solid_cable/message.rb`. [Grail cable](../../cable/README.md) shares a PostgreSQL listener per process. The [SSE fallback](web/events.go) and legacy RoomChannel signal a fresh authorized read. The [socket test](socket_test.go) covers room removal, resubscription and logout. Grail disconnects the signed-out session. Upstream also disconnects all user sockets after a password change, which remains open.
+- For live delivery, compare `../solid_cable/lib/action_cable/subscription_adapter/solid_cable.rb` and `app/models/solid_cable/message.rb`. [Grail cable](../../cable/README.md) shares a PostgreSQL listener per process. The [SSE fallback](web/events.go) and legacy RoomChannel signal a fresh authorized read. The [socket test](socket_test.go) covers room removal, resubscription and logout. Grail disconnects the signed-out session. The [profile flow](#profile-edits-and-session-rotation) requests reconnection for all revoked sessions after a password change.
 - Compare Campfire’s `app/models/message/broadcasts.rb` and `app/views/messages`. A PostgreSQL trigger retains the action and message ID on the room topic, including for direct SQL writes. The [renderer](web/message_stream.go) reads current content and shares a token-free fragment for up to five seconds per process. Each socket still checks the session and membership before delivery. The client replaces the whole article on edits where Campfire updates its presentation. Reconnects and historical views fetch current HTML. [Browser tests](testdata/live.mjs) check the draft, scroll position, pagination and network requests.
 
 ### Presence and typing

@@ -1,0 +1,240 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"image"
+	"image/png"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket/wsjson"
+	"grail/examples/campfire/chat"
+	"grail/record"
+)
+
+const profilePath = "/users/me/profile"
+
+func TestProfile(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	b, _ := installed(t, db)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	old := b.cookies["session_token"].Value
+	other, err := chat.SignIn(ctx, db, "ada@example.org", "secret123456", chat.Device{})
+	check(t, err)
+	edit := func(fields url.Values, avatar []byte, code string) {
+		t.Helper()
+		fields.Set("_method", "PATCH")
+		expect(t, b.request("/users/99/profile", fields, avatar), 302, profilePath)
+		if c := b.cookies["grail_flash"]; c == nil || c.Value != code {
+			t.Fatal("profile flash", c, code)
+		}
+		res := b.request(profilePath, nil, nil)
+		expect(t, res, 200, "")
+		if strings.Contains(res.Body.String(), "secret123456") {
+			t.Fatal("credential redisplayed")
+		}
+	}
+	expect(t, b.request(profilePath, nil, nil), 200, "")
+	expect(t, b.request(profilePath, url.Values{"_method": {"PATCH"}, "user[name]": {"Ada", "Other"}}, nil), 400, "")
+	edit(url.Values{"user[name]": {"Hidden"}, "user[password]": {"other"}}, nil, "challenge")
+	edit(url.Values{"user[bio]": {"Hidden"}, "user[email_address]": {"new@example.org"}, "user[password_challenge]": {"wrong"}}, nil, "wrong")
+	edit(url.Values{"user[bio]": {"bad\x00"}}, nil, "bio")
+	edit(url.Values{"user[name]": {"bad\xff"}}, nil, "name")
+	edit(url.Values{"user[name]": {"Hidden"}}, []byte("bad"), "avatar")
+	before, err := chat.Users.Find(ctx, db, 1)
+	check(t, err)
+	if before.Name != "Ada" || before.Bio != "" || before.EmailAddress != "ada@example.org" {
+		t.Fatal("rejected change persisted")
+	}
+	edit(url.Values{"user[name]": {"Ada L"}, "user[email_address]": {" ADA@example.org "}, "user[bio]": {"<b>Bio</b>"}, "user[password]": {""}, "user[role]": {"bot"}, "user[status]": {"banned"}}, nil, "saved")
+	edit(url.Values{"user[email_address]": {"new@example.org"}, "user[password_challenge]": {"secret123456"}}, nil, "saved")
+	for _, token := range []string{old, other} {
+		session, err := chat.Resume(ctx, db, token, chat.Device{})
+		check(t, err)
+		u := session.User
+		if u.Name != "Ada L" || u.Bio != "<b>Bio</b>" || u.Role != "administrator" || u.EmailAddress != "new@example.org" || u.PasswordDigest != before.PasswordDigest {
+			t.Fatal("partial edit lost or widened")
+		}
+	}
+	ws := socketServer(t, db)(b)
+	var frame struct {
+		Type, Reason string
+		Reconnect    bool
+	}
+	check(t, wsjson.Read(ctx, ws, &frame))
+	if frame.Type != "welcome" {
+		t.Fatal(frame)
+	}
+	var picture bytes.Buffer
+	check(t, png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 2, 2))))
+	edit(url.Values{"user[password]": {"a new secret123456"}, "user[password_challenge]": {"secret123456"}, "user[bio]": {""}}, picture.Bytes(), "saved")
+	for {
+		check(t, wsjson.Read(ctx, ws, &frame))
+		if frame.Type != "ping" {
+			break
+		}
+	}
+	if frame.Type != "disconnect" || frame.Reason != "remote" || !frame.Reconnect {
+		t.Fatal(frame)
+	}
+	for _, token := range []string{old, other} {
+		if _, err := chat.Resume(ctx, db, token, chat.Device{}); !errors.Is(err, chat.ErrUnauthorized) {
+			t.Fatal("old session survived", err)
+		}
+	}
+	s, err := chat.Resume(ctx, db, b.cookies["session_token"].Value, chat.Device{})
+	check(t, err)
+	if s.User.Bio != "" || s.User.Name != "Ada L" {
+		t.Fatal("clear bio or preserve name failed")
+	}
+	expect(t, b.request("/users/me/avatar", nil, nil), 200, "")
+	count, err := chat.Sessions.Count(ctx, db)
+	check(t, err)
+	if count != 1 {
+		t.Fatal(count)
+	}
+	_, err = chat.SignIn(ctx, db, "new@example.org", "a new secret123456", chat.Device{})
+	check(t, err)
+}
+
+func TestProfileRotationBoundary(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	b, _ := installed(t, db)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	s, err := chat.Resume(ctx, db, b.cookies["session_token"].Value, chat.Device{})
+	check(t, err)
+	_, err = db.Exec(ctx, "ALTER TABLE sessions ADD CONSTRAINT rotation_fault CHECK (user_agent <> 'reject')")
+	check(t, err)
+	name := "Changed"
+	p := chat.Profile{Name: &name, Password: "new password", Challenge: "secret123456"}
+	rotation, err := p.Save(ctx, db, s, chat.Device{UserAgent: "reject"})
+	if !record.Constraint(err, record.CheckViolation, "rotation_fault") || rotation.Token != "" || len(rotation.Revoked) != 0 {
+		t.Fatal("rotation outcome escaped rollback", err)
+	}
+	unchanged, err := chat.Resume(ctx, db, b.cookies["session_token"].Value, chat.Device{})
+	check(t, err)
+	if unchanged.User.Name != s.User.Name || unchanged.User.PasswordDigest != s.User.PasswordDigest {
+		t.Fatal("partial profile commit")
+	}
+	barrier := &signupBarrier{Pool: db, ready: make(chan struct{})}
+	type result struct {
+		rotation chat.SessionRotation
+		err      error
+	}
+	done := make(chan result, 2)
+	for range 2 {
+		go func() { rotation, err := p.Save(ctx, barrier, s, chat.Device{}); done <- result{rotation, err} }()
+	}
+	winner, loser := <-done, <-done
+	if winner.err != nil {
+		winner, loser = loser, winner
+	}
+	if winner.err != nil || !errors.Is(loser.err, chat.ErrUnauthorized) || loser.rotation.Token != "" || len(winner.rotation.Revoked) != 1 || winner.rotation.Revoked[0] != s.ID {
+		t.Fatal(winner.err, loser.err)
+	}
+	next, err := chat.Resume(ctx, db, winner.rotation.Token, chat.Device{})
+	check(t, err)
+	if next.User.Name != name || next.User.PasswordDigest == s.User.PasswordDigest {
+		t.Fatal("missing change")
+	}
+}
+
+func TestProfileChallengeBudget(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	b, _ := installed(t, db)
+	post := func(name, challenge, want string) {
+		t.Helper()
+		values := url.Values{"_method": {"PUT"}, "user[name]": {name}, "user[password_challenge]": {challenge}}
+		if challenge != "" {
+			values.Set("user[password]", "replacement")
+		}
+		expect(t, b.request(profilePath, values, nil), 302, profilePath)
+		if c := b.cookies["grail_flash"]; c == nil || c.Value != want {
+			t.Fatal("challenge outcome", c, want)
+		}
+	}
+	for range 10 {
+		post("bad", " ", "wrong")
+	}
+	post("bad", "secret123456", "limited")
+	post("good", "", "saved")
+	u, err := chat.Users.Find(t.Context(), db, 1)
+	check(t, err)
+	if u.Name != "good" {
+		t.Fatal("unchallenged edit blocked")
+	}
+	_, err = chat.SignIn(t.Context(), db, u.EmailAddress, "secret123456", chat.Device{})
+	check(t, err)
+}
+
+func TestProfilePreservesConcurrentFields(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	b, _ := installed(t, db)
+	ctx := t.Context()
+	s, err := chat.Resume(ctx, db, b.cookies["session_token"].Value, chat.Device{})
+	check(t, err)
+	_, err = chat.Users.Update(ctx, db, s.UserID, chat.Users.Bio.Set("concurrent"))
+	check(t, err)
+	name := "new name"
+	edit := chat.Profile{Name: &name}
+	_, err = edit.Save(ctx, db, s, chat.Device{})
+	check(t, err)
+	current, err := chat.Users.Find(ctx, db, s.UserID)
+	check(t, err)
+	if current.Bio != "concurrent" || current.Name != name || s.User.Name == name {
+		t.Fatal("lost omitted field or changed caller snapshot")
+	}
+	_, err = chat.Sessions.Destroy(ctx, db, s.ID)
+	check(t, err)
+	name = "revoked"
+	if _, err := edit.Save(ctx, db, s, chat.Device{}); !errors.Is(err, chat.ErrUnauthorized) {
+		t.Fatal("accepted revoked session", err)
+	}
+}
+
+func TestProfileDeliveryFailure(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	b, _ := installed(t, db)
+	ctx := t.Context()
+	old := b.cookies["session_token"].Value
+	// Fail every notification in this disposable database after the commit.
+	_, err := db.Exec(ctx, "ALTER TABLE grail_cable.messages ADD CONSTRAINT no_delivery CHECK (false) NOT VALID")
+	check(t, err)
+	values := url.Values{"_method": {"PATCH"}, "user[password]": {"updated password"}, "user[password_challenge]": {"secret123456"}}
+	expect(t, b.request(profilePath, values, nil), 302, profilePath)
+	expect(t, b.request(profilePath, nil, nil), 200, "")
+	if _, err := chat.Resume(ctx, db, old, chat.Device{}); !errors.Is(err, chat.ErrUnauthorized) {
+		t.Fatal("realtime failure preserved revoked session", err)
+	}
+}
+
+func TestProfileEmailConflict(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	b, _ := installed(t, db)
+	ctx := t.Context()
+	_, err := chat.Users.Create(ctx, db, chat.Users.Name.Set("Other"), chat.Users.EmailAddress.Set("other@example.org"), chat.Users.PasswordDigest.Set("disabled"))
+	check(t, err)
+	old := b.cookies["session_token"].Value
+	values := url.Values{"_method": {"PATCH"}, "user[name]": {"Changed"}, "user[password]": {"changed password"}, "user[email_address]": {"OTHER@example.org"}, "user[password_challenge]": {"secret123456"}}
+	expect(t, b.request(profilePath, values, nil), 302, profilePath)
+	if c := b.cookies["grail_flash"]; c == nil || c.Value != "taken" {
+		t.Fatal("expected email conflict", c)
+	}
+	session, err := chat.Resume(ctx, db, old, chat.Device{})
+	check(t, err)
+	if session.User.Name != "Ada" || session.User.EmailAddress != "ada@example.org" {
+		t.Fatal("partial edit persisted")
+	}
+}

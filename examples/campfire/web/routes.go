@@ -139,6 +139,9 @@ func (c Config) Routes(db *pgxpool.Pool) *Handler {
 	// /rooms/opens/messages. Go rejects the two patterns on one mux.
 	fallback := http.NewServeMux()
 	a.roomRoutes(web.NewRoutes(fallback).Scope("rooms"))
+	routes.Scope("users/{user}").Resource("profile", web.Actions{
+		Show: a.authenticated(a.profile), Update: a.authenticated(a.updateProfile),
+	})
 	mux.HandleFunc("GET /users/me/avatar", a.authenticated(a.avatar))
 	forms := web.FormProtection{MaxBytes: 6 << 20, SessionCookie: "session_token"}
 	root.Handle("/", forms.Handler(web.ReportErrors(withRoomRoutes(mux, fallback))))

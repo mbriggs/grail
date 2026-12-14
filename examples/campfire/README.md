@@ -29,6 +29,13 @@ For a reverse proxy, set `CAMPFIRE_ORIGIN` to the public origin (for example `ht
 2. Save to enter **All Talk**. Visiting `/first_run` again redirects home.
 3. Sign out. Try an incorrect password, then sign in with the original one.
 
+## Edit your profile
+
+Open **Profile** in the room header. Edit your name, bio or avatar without
+a password challenge. To change your email or password, supply the current
+password. A password change rotates this browser's session and signs out
+other devices. Existing installations need to run the migration for `users.bio`.
+
 ## Invite another member
 
 1. In **All Talk**, open **Invite people**. As administrator, enable **Verify email addresses** and save settings to exercise the mail flow. Leave it unchecked to allow direct signup.

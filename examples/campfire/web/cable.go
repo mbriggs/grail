@@ -16,8 +16,8 @@ import (
 	"grail/web"
 )
 
-func sessionID(session chat.Session) actioncable.RemoteID {
-	return actioncable.RemoteID(fmt.Sprintf("campfire/session/%d", session.ID))
+func sessionID(id int64) actioncable.RemoteID {
+	return actioncable.RemoteID(fmt.Sprintf("campfire/session/%d", id))
 }
 
 func (a *app) connectCable(r *http.Request) (actioncable.Connection, error) {
@@ -32,7 +32,7 @@ func (a *app) connectCable(r *http.Request) (actioncable.Connection, error) {
 	if err != nil {
 		return actioncable.Connection{}, err
 	}
-	remote, err := sessionID(session).Subscribe(r.Context(), a.remote)
+	remote, err := sessionID(session.ID).Subscribe(r.Context(), a.remote)
 	if err != nil {
 		return actioncable.Connection{}, err
 	}
