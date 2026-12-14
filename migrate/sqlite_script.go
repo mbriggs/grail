@@ -15,24 +15,8 @@ func sqliteTrivia(token string) bool {
 	return strings.HasPrefix(token, "--") || strings.HasPrefix(token, "/*") || strings.Trim(token, " \t\n\r\v\f\ufeff") == ""
 }
 
-// Copy adds a provenance comment. Only inspect the header so a marker
-// inside a multiline SQL literal cannot disable foreign keys.
-func (s script) rebuild() bool {
-	for rest := s.sql; rest != ""; {
-		token := sqliteToken.FindString(rest)
-		if !sqliteTrivia(token) {
-			return false
-		}
-		if strings.TrimSpace(token) == "---- grail: sqlite-rebuild ----" {
-			return true
-		}
-		rest = rest[len(token):]
-	}
-	return false
-}
-
 func (step change) validateSQLite() error {
-	if step.rebuild() && step.outsideTx {
+	if step.rebuild && step.outsideTx {
 		return errors.New("sqlite-rebuild requires a transaction")
 	}
 	if strings.ContainsRune(step.sql, 0) {

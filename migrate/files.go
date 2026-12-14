@@ -97,6 +97,7 @@ var ErrIrreversible = errors.New("irreversible migration")
 type script struct {
 	sql       string
 	outsideTx bool
+	rebuild   bool
 }
 
 func readScript(file Status, down bool) (script, error) {
@@ -107,7 +108,6 @@ func readScript(file Status, down bool) (script, error) {
 	var s script
 	var body strings.Builder
 	below := false
-	header := true
 	for line := range strings.SplitSeq(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n") {
 		if strings.TrimSpace(line) == separator {
 			if below {
@@ -119,23 +119,44 @@ func readScript(file Status, down bool) (script, error) {
 		if below != down {
 			continue
 		}
-		trimmed := strings.TrimSpace(line)
-		if trimmed != "" && !strings.HasPrefix(trimmed, "--") {
-			header = false
-		}
-		if header && trimmed == disableTx {
-			s.outsideTx = true
-			continue
-		}
 		body.WriteString(line)
 		body.WriteByte('\n')
 	}
 	s.sql = strings.TrimSpace(body.String())
-	if strings.Trim(s.sql, "; \t\n\r") == "" {
+	if strings.Trim(s.readHeader(), "; \t\n\r") == "" {
 		if down {
 			return s, ErrIrreversible
 		}
 		return s, errors.New("empty up migration")
 	}
 	return s, nil
+}
+
+// Only leading comments can set the execution mode. Keep them in the SQL
+// so Copy and Revert preserve the original directives and line numbers.
+func (s *script) readHeader() string {
+	rest := s.sql
+	ambiguous := false
+	for rest != "" {
+		token := sqliteToken.FindString(rest)
+		if !sqliteTrivia(token) {
+			break
+		}
+		// PostgreSQL nests block comments and SQLite ends them at the
+		// first closing delimiter. Never opt out of a transaction beyond
+		// a comment that the engines could interpret differently.
+		if strings.HasPrefix(token, "/*") && strings.Contains(token[2:], "/*") {
+			ambiguous = true
+		}
+		switch strings.TrimSpace(token) {
+		case disableTx:
+			if !ambiguous {
+				s.outsideTx = true
+			}
+		case "---- grail: sqlite-rebuild ----":
+			s.rebuild = true
+		}
+		rest = rest[len(token):]
+	}
+	return rest
 }

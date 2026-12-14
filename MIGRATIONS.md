@@ -16,6 +16,12 @@ Like Rails `MigrationContext#migrate`, `Runner.To` chooses one direction per cal
 
 Both adapters require positive, numerically distinct recorded versions. PostgreSQL stores versions as text, so a history containing both `1` and `001` is ambiguous even when the text primary key is unique. Resolve the history against the deployed schema before retrying.
 
+Migration names and versions are unique across all scopes, as in Rails' `Migrator#validate`. A scope selects migrations to run. Copying an already installed name from another scope reports the conflict so the caller can resolve it before running SQL.
+
+### Execution directives
+
+Put `---- tern: disable-tx ----` in the leading comments of each direction that requires nontransactional execution, such as PostgreSQL concurrent index creation or SQLite VACUUM. Blank lines, line comments and ordinary block comments may precede it. Put the directive before any nested block comments since PostgreSQL and SQLite disagree about where they end. Grail preserves the comments when copying or reversing SQL. A marker inside a block comment or after the first SQL token cannot disable the transaction.
+
 ## Coverage by source
 
 | Rails source | Grail behavior and differences |
@@ -57,6 +63,7 @@ Both adapters require positive, numerically distinct recorded versions. PostgreS
 | TestRestorePreflight, TestRestoreLiteralDash | Restoring over existing relations, committing partial DDL or interpreting a snapshot filename as stdin |
 | TestSnapshotConnectionOptions, TestToolURL | Rewriting native tool options as form data or forwarding database passwords in command arguments |
 | TestDiscovery, TestRevert, FuzzVersion, FuzzReadScript | Invalid discovery or copying, duplicate files and version parsing failures |
+| TestCopiedMigrationHeaders, TestDirectiveBoundaries | Losing execution directives during copy, rollback or revert, or disabling transactions from inside comments |
 | TestMultipleDatabases | A later migration committing before a failure in another database |
 | TestEmptySQLCannotChangeHistory | Recording a comment as an executed migration or rollback |
 | TestStore | Generated SQL and Go compilation, stale fields, unsafe resets, failed restores and snapshot churn |

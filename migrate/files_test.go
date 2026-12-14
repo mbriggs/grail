@@ -73,6 +73,9 @@ func FuzzReadScript(f *testing.F) {
 				}
 				continue
 			}
+			if reverse == 1 && disable {
+				want = disableTx + "\n" + want
+			}
 			want = strings.ReplaceAll(want, "\r\n", "\n")
 			if err != nil || s.sql != want || s.outsideTx != (reverse == 1 && disable) {
 				t.Fatalf("%+v %v", s, err)
@@ -98,9 +101,32 @@ func FuzzSQLiteRebuildHeader(f *testing.F) {
 		file := Status{Path: "m", source: fstest.MapFS{"m": {Data: []byte(up + "\r\n" + separator + "\r\n" + down)}}}
 		for _, direction := range []bool{false, true} {
 			s, err := readScript(file, direction)
-			if err != nil || s.rebuild() != (direction == reverse) {
+			if err != nil || s.rebuild != (direction == reverse) {
 				t.Fatalf("down=%t: %q (%v)", direction, s.sql, err)
 			}
 		}
 	})
+}
+
+func TestDirectiveBoundaries(t *testing.T) {
+	t.Parallel()
+	const rebuild = "---- grail: sqlite-rebuild ----"
+	for _, test := range []struct {
+		body             string
+		outside, rebuild bool
+	}{
+		{"/* note\n" + disableTx + "\n*/\nSELECT 1", false, false},
+		{"/* outer /* inner */\n" + disableTx + "\n*/\nSELECT 1", false, false},
+		{"/* SQLite literal /* */\n" + rebuild + "\nSELECT 1", false, true},
+		{"/* note */\n" + disableTx + "\n" + rebuild + "\nSELECT 1", true, true},
+	} {
+		file := Status{Path: "m", source: fstest.MapFS{"m": {Data: []byte(test.body)}}}
+		s, err := readScript(file, false)
+		if err != nil || s.sql != test.body || s.outsideTx != test.outside || s.rebuild != test.rebuild {
+			t.Fatalf("%q: %+v, %v", test.body, s, err)
+		}
+		if test.outside && test.rebuild && (change{script: s}).validateSQLite() == nil {
+			t.Fatal("allowed a rebuild outside a transaction")
+		}
+	}
 }

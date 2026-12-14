@@ -115,7 +115,7 @@ const (
 )
 
 func (s script) sqliteMode() sqliteMode {
-	if s.rebuild() {
+	if s.rebuild {
 		return sqliteRebuild
 	}
 	if s.outsideTx {

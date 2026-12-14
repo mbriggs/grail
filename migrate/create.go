@@ -137,14 +137,11 @@ func Revert(dir string, versions ...Version) (string, error) {
 			if err != nil {
 				return "", fmt.Errorf("%s: %w", f.Path, err)
 			}
-			if len(versions) > 1 && s.rebuild() {
+			if len(versions) > 1 && s.rebuild {
 				return "", fmt.Errorf("revert %s separately: SQLite rebuild", f.Path)
 			}
-			if s.outsideTx {
-				if len(versions) > 1 {
-					return "", fmt.Errorf("revert %s separately: transaction disabled", f.Path)
-				}
-				s.sql = disableTx + "\n" + s.sql
+			if len(versions) > 1 && s.outsideTx {
+				return "", fmt.Errorf("revert %s separately: transaction disabled", f.Path)
 			}
 			if reverse {
 				up = append(up, s.sql)
