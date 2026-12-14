@@ -31,7 +31,7 @@ A row here makes no claim that the whole family ships.
 | `exists?`, `one?`, `many?` | Primitive bounded cardinality probes. |
 | `any?`, `none?` | Composition with Exists for SQL predicates. Application iteration for arbitrary Ruby blocks. |
 | `find_or_create_by`, `create_or_find_by` | Primitive read-first and insert-first protocols. Preserve different race and conflict behavior. |
-| `first_or_create`, `first_or_initialize`, `find_or_initialize_by`, `create_with` | Application supplies initial values explicitly. Open for scoped creation under D6. |
+| `first_or_create`, `first_or_initialize`, `find_or_initialize_by`, `create_with` | Application supplies initial values explicitly. D6 covers direct owner keys. General scoped creation is open. |
 | `first_or_create!`, `find_or_create_by!`, `create_or_find_by!` | Omit exception variants. Preserve constraint errors. |
 | `insert`, `insert_all`, `insert!`, `insert_all!`, `upsert`, `upsert_all` | Primitive insert and conflict policy. Keep skip, fail and update distinct even where Rails encodes policy in punctuation. |
 | `delete`, `delete_all`, `delete_by`, `update_all`, `touch_all` | Composition of scope and direct mutations. Check ownership in the statement. |
@@ -376,7 +376,7 @@ establish a shared snapshot across statements during a concurrent revoke.
 | Application intent | Required behavior and status |
 |---|---|
 | Add or remove a link | Keep both endpoints. [Link writes](../AREL.md#link-writes) require a unique pair and an unscoped path. Rails `through_association.rb` also restricts writes through nested paths. |
-| Edit a child through its parent | Enforce ownership at write time. [D6](../DECISIONS.md#d6-where-should-association-writes-enforce-scope) remains open for record writes. |
+| Edit a child through its parent | Enforce ownership at write time. [D6](../DECISIONS.md#d6-enforce-ownership-in-the-write) sets the policy. The [single-record trial](../record/owner_test.go) covers both engines. |
 | Apply nested input | Rails `nested_attributes.rb` supports explicit destruction and rejection. Ecto `cast_assoc` can interpret omission as replacement. [Nested histories](../record/nested_history_test.go) exercise a private editor. [D4](../DECISIONS.md#d4-separate-partial-edits-from-complete-replacement) requires explicit removal IDs for patches and a separate operation for replacement. |
 | Delete a parent | Campfire User deletes memberships, nullifies emoji attribution and destroys authored messages. Rails `has_many_association.rb` also distinguishes restriction and deferred destruction. A foreign key can enforce deletion or nullification. Child hooks, authorization and job delivery need separate proof. General dependent destruction and autosave remain open. |
 

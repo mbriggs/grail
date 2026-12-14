@@ -324,7 +324,51 @@ The [private editor](record/nested_history_test.go) rejects unknown or
 repeated IDs and tests competing replacements on both engines.
 See the [live comparison](PERSISTENCE.md#nested-edits-need-explicit-deletion-semantics).
 
+### D6. Enforce ownership in the write
+
+A direct association supplies the foreign key on creation. An update
+checks the owner, original key and any lock version in the same statement.
+An unchanged Save must also check ownership on refresh. The controller
+keeps the owner out of permitted input. Moving a child is a separate
+operation. Keep Campfire’s transaction locks for authorization and
+dependent writes.
+
+The proposed direct association API supports three alternative operations.
+
+```go
+messages := Rooms.Messages.For(room)
+created, err := messages.Create(ctx, db, Messages.Body.Set(text))
+updated, err := messages.Update(ctx, db, current, Messages.Body.Set(text))
+saved, err := messages.Save(ctx, db, edited)
+```
+
+A prior scoped read can become stale. The [private trial](record/owner_test.go)
+exercises creation, versioned edits and unchanged refreshes after transfer
+on PostgreSQL and SQLite. The [bulk write race](examples/store/lookup_test.go)
+checks a transfer while PostgreSQL waits on a lock. Rails assigns owner
+attributes in `ActiveRecord::Associations::ForeignAssociation`.
+Grail also checks ownership at update time. The generated API is pending D19.
+
 ## Pending
+
+### D19. Which queries expose single-record writes?
+
+I recommend giving the direct association result the ordinary relation
+methods plus Create, Update and Save. Further filtering would return an
+ordinary relation. Through associations keep their existing link operations.
+
+```go
+messages := Rooms.Messages.For(room)
+recent := messages.Where(Messages.CreatedAt.Gt(since))
+saved, err := messages.Save(ctx, db, edited)
+```
+
+This keeps writes off `recent` and avoids guessing how to create a message
+from an inequality. A specialized return type could require callers passing
+a concrete Relation to extract it and could increase compilation costs.
+Measure both effects in the examples. Alternatively keep For returning
+Relation and validate write support at runtime. Then even joins would
+advertise Save, and invalid calls would only fail during execution.
 
 ### D13. How should rich text retain inline record references?
 
@@ -363,25 +407,3 @@ Try the application behavior before committing to a public API. Check plain
 text, quotes, duplicate names, forgery, rename, deletion, moves, membership
 changes and query count. Revisit the abstraction with a second attachment
 type before generalizing it.
-
-### D6. Where should association writes enforce scope?
-
-Prefer applying the scope to the write itself. Keep the permitted fields
-independent of the parent key. Proposed caller syntax follows.
-
-```go
-messages := Rooms.Messages.For(room)
-saved, err := messages.Create(ctx, db, input)
-saved, err = messages.Update(ctx, db, current, input)
-```
-
-A table-only update by primary key is simpler but a prior scoped read can
-become stale. Campfire currently locks the conversation and message inside
-one transaction. Keep those locks for authorization and dependent writes.
-For a direct update require the owner filter, key and any version in the
-same statement. Creation can inherit equality values but cannot generally
-enforce arbitrary predicates. [Direct bulk writes](AREL.md#scoped-execution)
-now retain the owner check on both engines. [Two PostgreSQL connections](examples/store/lookup_test.go)
-show why a subquery listing candidate IDs is insufficient after a transfer.
-SQLite uses the parent comparison inside the statement. Returning a single
-saved row, version checks and creation policy remain separate choices.
