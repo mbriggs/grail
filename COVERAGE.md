@@ -117,4 +117,17 @@ The goal is behavioral coverage in idiomatic Go. Use the sibling source and test
 
 Run the root suite with GRAIL_TEST_URL pointing to a disposable PostgreSQL cluster. Run the nested examples/sqlite module separately. Include vet, race checks, regenerated-source checks and adversarial integration cases for changed boundaries.
 
+[Reference CI](.github/workflows/reference.yml) uses a [frozen bundle](tools/reference/Gemfile)
+with Active Support loaded from the sibling checkout. The [continuation
+comparison](job/continuation_test.go) also loads Active Model from that checkout.
+To reproduce the bundle locally with the same sibling layout, run
+
+```sh
+export BUNDLE_GEMFILE="$PWD/tools/reference/Gemfile" BUNDLE_FROZEN=true
+bundle install
+bundle exec bin/verify external
+```
+
+See [browser setup](CORRECTNESS.md) for the Playwright environment.
+
 For live counter comparisons, set `GRAIL_ACTIVE_SUPPORT_LIB="$PWD/../rails/activesupport/lib"` and `GRAIL_SOLID_CACHE_ROOT="$PWD/../solid_cache"` in the test environment. The Solid Cache comparison exercises its entry adjustment code with the Active Support coder.

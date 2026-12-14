@@ -47,32 +47,33 @@ jobs:
             grail/examples/sqlite/go.sum
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: '4.0'
+          ruby-version: '4.0.10'
+          bundler: '4.1.0'
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Install PostgreSQL headers, Ruby reference gems and Playwright
+      - name: Install PostgreSQL headers and Ruby reference gems
+        working-directory: grail/tools/reference
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libpq-dev
-          gem install --no-document \
-            pg globalid rack rack-session rack-test \
-            nokogiri loofah rails-html-sanitizer rails-dom-testing \
-            concurrent-ruby i18n tzinfo minitest \
-            base64 bigdecimal connection_pool logger benchmark drb \
-            fugit zeitwerk securerandom uri date json
-          mkdir -p "$RUNNER_TEMP/pw"
-          npm --prefix "$RUNNER_TEMP/pw" install --no-save playwright-core
-          "$RUNNER_TEMP/pw/node_modules/.bin/playwright-core" install chrome
+          sudo apt-get install -y --no-install-recommends libpq-dev libyaml-dev
+          BUNDLE_FROZEN=true bundle install
+      - name: Install Playwright and its matching Chrome for Testing
+        run: |
+          npm --prefix "$RUNNER_TEMP/pw" install --ignore-scripts --no-save playwright-core@1.65.1
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright-core" install --with-deps --no-shell chromium
       - name: Locate PostgreSQL server tools
         run: echo "$(pg_config --bindir)" >> "$GITHUB_PATH"
       - name: Run all external reference and browser tests with zero skips
         working-directory: grail
         env:
+          BUNDLE_GEMFILE: ${{ github.workspace }}/grail/tools/reference/Gemfile
+          BUNDLE_FROZEN: 'true'
+          GRAIL_BROWSER_CHANNEL: chromium
           GRAIL_RAILS_ROOT: ${{ github.workspace }}/rails
           GRAIL_ACTIVE_SUPPORT_LIB: ${{ github.workspace }}/rails/activesupport/lib
           GRAIL_SOLID_QUEUE_ROOT: ${{ github.workspace }}/solid_queue
           GRAIL_SOLID_CACHE_ROOT: ${{ github.workspace }}/solid_cache
           GRAIL_PLAYWRIGHT: ${{ runner.temp }}/pw/node_modules/playwright-core
           GRAIL_VERIFY_ALL_EXTERNAL: '1'
-        run: bin/verify external
+        run: bundle exec bin/verify external

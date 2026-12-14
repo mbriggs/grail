@@ -1,0 +1,15 @@
+source "https://rubygems.org"
+
+# Resolve globalid and rails-dom-testing against the same checkout as the probes.
+gem "activesupport", path: "../../../rails/activesupport"
+gem "connection_pool"
+gem "date"
+gem "fugit"
+gem "globalid"
+gem "pg"
+gem "rack"
+gem "rack-session"
+gem "rack-test"
+gem "rails-dom-testing"
+gem "rails-html-sanitizer"
+gem "zeitwerk"

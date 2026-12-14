@@ -128,7 +128,9 @@ these by Go's `[no test files]` diagnostic. There is no separate list of
 external tests. Locally, set `GRAIL_PLAYWRIGHT` to the playwright-core
 package directory to include Chrome. Without it, the command excludes
 `TestBrowser*` and `TestLiveBrowsers`. CI sets `GRAIL_VERIFY_ALL_EXTERNAL=1`
-to require that dependency. The command auto-discovers sibling `../rails`, `../solid_queue` and
+to require that dependency. CI uses the [locked gems](tools/reference/Gemfile.lock)
+and sets `GRAIL_BROWSER_CHANNEL=chromium` for Playwright’s matching Chrome
+for Testing. The default local channel uses installed Chrome. The command auto-discovers sibling `../rails`, `../solid_queue` and
 `../solid_cache` checkouts when the corresponding environment variables are unset. `bin/verify report` and
 `bin/verify report --zero-cov` use the same PostgreSQL setup and skip checks when
 collecting profiles. See [coverage](COVERAGE.md) for reference checkouts.

@@ -1,7 +1,7 @@
 import {createRequire} from "node:module"
 
 const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
-export const browser = await chromium.launch({channel: "chrome", headless: true})
+export const browser = await chromium.launch({channel: process.env.GRAIL_BROWSER_CHANNEL || "chrome", headless: true})
 export const base = process.argv[2]
 export const errors = []
 export async function signup(name, url, email = name + "@example.org") {

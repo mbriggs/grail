@@ -25,8 +25,8 @@ verification optimization. Preserve a short local feedback loop.
 - [ ] **Run every reference comparison.** [External verification](../bin/verify)
   now runs both modules. A strict run passed the previously omitted browser
   tests for directs, closed rooms and emoji and the Rails polynomial delay,
-  association join, bit, hstore and network comparisons. Still pin gems and
-  browser dependencies in [nightly CI](../.github/workflows/reference.yml).
+  association join, bit, hstore and network comparisons. [Nightly CI](../.github/workflows/reference.yml)
+  uses a frozen Ruby bundle and Playwright’s matching Chrome for Testing.
   Move history bounds into their tests with independent state counts before
   retiring the corresponding runner counts.
 - [ ] **Make coverage changes reviewable.** Exercise the CRAP scorer
@@ -39,8 +39,10 @@ verification optimization. Preserve a short local feedback loop.
 - [ ] **Check the supported build matrix.** Run root tests on the minimum
   Go version with PostgreSQL, retain both race suites on the newer toolchain,
   and cross-build non-Unix packages for Windows. Start pinned lint checks
-  with demonstrated defects and narrow exceptions. Measure Ruby setup and
-  test time separately before adding a PR comparison job. Keep Chrome nightly.
+  with demonstrated defects and narrow exceptions. A local macOS run took
+  7.2 seconds to install the frozen bundle and 15.3 seconds for a warm
+  selection of Rails, LiveRails and Solid race tests. Measure cold Linux
+  runs before adding a PR comparison job. Keep Chrome nightly.
 - [ ] **Exercise reachable failures.** Fuzz raw image, WebSocket command,
   CSRF, proxy, signed message and job argument inputs. Pair malformed bytes
   with valid envelopes around mutated payloads. Assert bounds, rejection
