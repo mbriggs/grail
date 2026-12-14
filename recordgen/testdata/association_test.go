@@ -512,6 +512,25 @@ func TestInverse(t *testing.T) {
 		}
 	}
 	db.n, db.binds = 0, 0
+	again := Posts.Person.Preload(People.Posts.Preload(Posts.Comments))
+	if err := record.Preload(ctx, db, owners, People.Posts.Order(Posts.ID.Asc()).Preload(again)); err != nil {
+		t.Fatal(err)
+	}
+	if db.n != 2 || db.binds != 3 {
+		t.Errorf("expected only posts and comments, got %d queries and %d binds", db.n, db.binds)
+	}
+	for i := range owners {
+		if len(owners[i].Posts) != 2 {
+			t.Fatal("missing repeated posts", i)
+		}
+		for j := range owners[i].Posts {
+			post := &owners[i].Posts[j]
+			if post.Person != &owners[0] || len(post.Comments) != 2-j || post.Comments[0].Post != post {
+				t.Fatal("lost repeated inverse path", i, j)
+			}
+		}
+	}
+	db.n, db.binds = 0, 0
 	duplicates := make([]Post, 100)
 	for i := range duplicates {
 		duplicates[i] = authors[0]

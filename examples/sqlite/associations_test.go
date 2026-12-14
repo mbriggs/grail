@@ -326,3 +326,41 @@ func TestSQLiteAssociationJoins(t *testing.T) {
 		t.Fatal(db.binds)
 	}
 }
+
+func TestSQLiteRepeatedPreloadPath(t *testing.T) {
+	t.Parallel()
+	ctx, db := catalog(t)
+	p, c := inv.Products, inv.Categories
+	edge := c.Products.Preload(p.Placements)
+	for depth := range 17 {
+		db.binds = nil
+		owners := []inv.Category{{ID: 2}, {ID: 2}}
+		if err := orm.Preload(ctx, db, owners, edge.Order(p.ID.Desc())); err != nil {
+			t.Fatal(depth, err)
+		}
+		if !slices.Equal(db.binds, []int{1, 2}) {
+			t.Fatalf("depth %d: expected only products and placements, got %v", depth, db.binds)
+		}
+		for i := range owners {
+			products := owners[i].Products
+			if len(products) != 2 || products[0].ID != 2 {
+				t.Fatal("lost ordered products", depth, i)
+			}
+			for j := range products {
+				item := &products[j]
+				if item.Category != &owners[0] || len(item.Placements) != j+1 || item.Placements[0].Product != item {
+					t.Fatal("missing nested path", depth, i, j)
+				}
+			}
+		}
+		edge = c.Products.Preload(p.Category.Preload(edge))
+	}
+	// A direct query might fetch only part of the association. Its
+	// inverse still needs to load the entire requested collection.
+	owner := inv.Category{ID: 2}
+	again := p.Category.Preload(c.Products.Preload(p.Placements))
+	one, err := c.Products.ForPtr(&owner).Where(p.ID.Eq(1)).Preload(again).All(ctx, db)
+	if err != nil || len(one) != 1 || one[0].Category != &owner || len(owner.Products) != 2 || len(owner.Products[0].Placements) == 0 {
+		t.Fatal("partial direct query", err)
+	}
+}
