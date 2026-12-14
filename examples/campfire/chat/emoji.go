@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"grail/arel"
 	"grail/record"
 	"grail/storage"
 )
@@ -32,6 +33,20 @@ type Emoji struct {
 func Emojis(ctx context.Context, db record.DB) ([]Emoji, error) {
 	e := &CustomEmojis
 	return record.Scan[Emoji](ctx, db, e.Query().Project(e.ID, e.Name, e.CreatorID).Order(e.Name.Asc()))
+}
+
+func SuggestEmoji(ctx context.Context, db record.DB, filter string) ([]Emoji, error) {
+	if !validText(filter) || len(filter) > 14 {
+		return nil, nil
+	}
+	e := &CustomEmojis
+	q := e.Query().Project(e.ID, e.Name, e.CreatorID)
+	if strings.TrimSpace(filter) != "" {
+		pattern := arel.EscapeLike(strings.ToLower(filter)) + "%"
+		prefix := arel.Case(e.Name.Like(pattern), 1).Else(0)
+		q = q.Where(e.Name.Like("%" + pattern)).Order(prefix.Desc())
+	}
+	return record.Scan[Emoji](ctx, db, q.Order(e.Name.Asc()).Limit(20))
 }
 
 func (a Account) CanAddEmoji(u User) bool {

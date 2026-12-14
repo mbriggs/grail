@@ -135,3 +135,39 @@ func TestCustomEmojiRendering(t *testing.T) {
 		t.Fatal("stale catalog after removal")
 	}
 }
+
+func TestCustomEmojiSuggestions(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	ada, _ := installed(t, db)
+	const path = "/autocompletable/custom_emojis?filter="
+	expect(t, newBrowser(web.Routes(db)).request(path, nil, nil), 302, "/session/new")
+	_, err := db.Exec(t.Context(), `INSERT INTO custom_emojis(name,image,content_type)
+ SELECT name,'x'::bytea,'image/png' FROM (VALUES('basecamp'),('camp_fire'),('camp'),('campfire')) AS t(name)
+ UNION ALL SELECT 'wave'||i,'x'::bytea,'image/png' FROM generate_series(1,21) i`)
+	check(t, err)
+	for _, tc := range []struct {
+		filter string
+		want   []string
+	}{
+		{"CAMP", []string{"camp", "camp_fire", "campfire", "basecamp"}},
+		{"_", []string{"camp_fire"}}, {"%", nil}, {"%00", nil}, {"\xff", nil}, {"camPfire", []string{"campfire"}},
+	} {
+		res := ada.request(path+url.QueryEscape(tc.filter), nil, nil)
+		expect(t, res, 200, "")
+		body := res.Body.String()
+		if strings.Count(body, `role="option"`) != len(tc.want) {
+			t.Fatalf("%q got %s", tc.filter, body)
+		}
+		for _, name := range tc.want {
+			var ok bool
+			_, body, ok = strings.Cut(body, `alt=":`+name+`:"`)
+			if !ok {
+				t.Fatalf("missing or out of order %s", name)
+			}
+		}
+	}
+	if n := strings.Count(ada.request(path, nil, nil).Body.String(), `role="option"`); n != 20 {
+		t.Fatal(n)
+	}
+}

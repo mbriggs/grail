@@ -13,6 +13,15 @@ import (
 
 const emojiPath = "/account/custom_emojis"
 
+func (a *app) suggestEmoji(w http.ResponseWriter, r *http.Request, _ chat.Session) {
+	entries, err := chat.SuggestEmoji(r.Context(), a.db, r.URL.Query().Get("filter"))
+	if err != nil {
+		web.Failure(w, r, err)
+		return
+	}
+	page{Emojis: entries}.render(w, r, "emojiOptions", http.StatusOK)
+}
+
 func (a *app) emojiIndex(w http.ResponseWriter, r *http.Request, s chat.Session) {
 	account, err := chat.Accounts.Find(r.Context(), a.db, 1)
 	if err != nil {

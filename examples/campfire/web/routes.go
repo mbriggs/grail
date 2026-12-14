@@ -104,6 +104,7 @@ func (c Config) Routes(db *pgxpool.Pool) *Handler {
 	account := routes.Resource("account", web.Actions{
 		Edit: a.authenticated(a.invite), Update: a.authenticated(a.settings),
 	})
+	mux.HandleFunc("GET /autocompletable/custom_emojis", a.authenticated(a.suggestEmoji))
 	account.Resources("custom_emojis", "id", web.Actions{
 		Index: a.authenticated(a.emojiIndex), Create: a.authenticated(a.emojiIndex),
 		Show: a.authenticated(a.emojiImage), Destroy: a.authenticated(a.removeEmoji),

@@ -110,8 +110,9 @@ for (const editor of document.querySelectorAll(".editor")) {
   // siblings without disturbing the selection or a recoverable draft.
   function messageHTML() {
     const blocks = "div,p,ol,ul,pre,blockquote,h1,h2,h3,h4,h5,h6,table,figure,hr"
-    if (!field.querySelector(`:scope > :is(${blocks})`)) return field.innerHTML
+    if (!field.querySelector(`:scope > :is(${blocks}), .emoji-token`)) return field.innerHTML
     const body = field.cloneNode(true)
+    for (const token of body.querySelectorAll(".emoji-token")) token.replaceWith(token.textContent)
     let line
     for (const node of [...body.childNodes]) {
       if (node.matches?.(blocks)) {

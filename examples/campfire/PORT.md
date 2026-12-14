@@ -306,7 +306,7 @@ A tab returning after more than a minute refreshes its window, matching upstream
 
 ## Custom emoji
 
-The five upstream [custom emoji suites](TESTS.md) passed together on seed 38871 with 30 tests, 140 assertions and no skips. These include composer and boost suggestions that remain to be ported.
+The five upstream [custom emoji suites](TESTS.md) passed together on seed 38871 with 30 tests, 140 assertions and no skips. The Go browser scenario covers all six upstream system workflows.
 
 [Account management](emoji_test.go) checks normalized names, competing inserts, member and administrator permissions, upload limits, image delivery and removal. [Chrome](testdata/emoji.mjs) verifies that a duplicate name preserves the selected file and that a second submission succeeds. The account policy is checked again under a shared lock after decoding. The unique index decides concurrent name conflicts.
 
@@ -316,9 +316,11 @@ Grail stores the displayed image in PostgreSQL. The list projects only IDs, name
 
 [Concurrent rendering](web/message_stream_test.go) checks one catalog query across 32 simultaneous subscribers, independent of boost count. Messages with no shortcode pay no catalog query. [Two browsers](testdata/emoji.mjs) check the author’s boost control, the other member’s live update and quoting.
 
+[Autocomplete](web/assets/emoji-prompt.js) follows the upstream text prompt controller and the system tests for Lexxy. A single listbox serves the active composer, edit field or boost. The query escapes literal wildcards and ranks prefixes before substrings, then sorts by name and limits results to 20. The browser aborts stale queries and checks the selection again before insertion. The rich editor displays an image and submits its shortcode. Boosts insert the shortcode directly. Grail stores no signed attachment reference, so reusing a deleted name can change how older messages look.
+
 ## Next slices, in dependency order
 
-1. **Live collaboration.** Compare mentions, custom emoji suggestions with the upstream system tests.
+1. **Live collaboration.** Compare mentions with the upstream system tests.
 2. **Media and notifications.** Add video posters, voice notes, mentions, boosts, device subscriptions and delivery retries. Keep real outbound delivery disabled in tests.
 3. **Search and integrations.** Compare stemming and mixed-language tokenization on larger histories. Separate link previews, bots and webhooks from ordinary browser requests.
 4. **Imports and operational parity.** Translate Slack and Discord into shared historical writes. Enforce unique origin keys and safe retries across workers. Revisit caching, PWA behavior and deployment only after correctness comparisons.

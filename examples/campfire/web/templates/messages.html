@@ -20,6 +20,7 @@
 {{template "file" .}}
 {{if .Filename}}<label><input type="checkbox" name="message[remove_attachment]" value="1"> Remove attachment</label>{{end}}
 {{template "editor" .}}
+<script defer src="/assets/emoji-prompt.js"></script>
 <script defer src="/assets/editor.js"></script>
 <button>Save changes</button>
 </form>
