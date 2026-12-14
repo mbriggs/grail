@@ -189,6 +189,10 @@ can involve a package, editable generated code or a library integration.
   with a notice, and no partial success on action or template failure.
   Check [layout lookup](../DECISIONS.md#d32-select-html-layouts-by-convention),
   controller fallback, overrides and layout-free message fragments.
+  Compare HTML-first syntax with Go components on Campfire's room page.
+  Verify [named content](../DECISIONS.md#d33-let-pages-and-partials-contribute-named-content-to-layouts)
+  from nested partials, append order, replacement, title escaping and
+  equivalent output on fragment cache hits and misses.
   Measure registration and generated code costs. Compare time from saving
   a template to seeing the change in the browser, including recovery from
   an error reported at the original template line.

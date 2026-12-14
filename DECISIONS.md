@@ -662,6 +662,23 @@ has the final say and can omit the layout entirely, as Campfire does
 when loading another page of messages. Keep lookup independent of the
 template engine.
 
+### D33. Let pages and partials contribute named content to layouts
+
+Render the page and its partials before the layout. A contributor can
+set a named section or append to it in render order. The layout yields
+the body and named sections wherever it needs them. Keep contributions
+local to the request. Applications choose the section names.
+
+For example, Campfire's room page adds metadata to the head, its
+navigation partial supplies the nav and its composer supplies the
+footer. Neither partial needs to pass markup back through the room's
+view data. This requires buffering the page before emitting the head.
+
+Treat the title as plain text with replacement semantics. A controller
+can call `c.Title(product.Name)` or a view can set it directly. The
+layout owns the default, branding and escaping. Template syntax remains
+open.
+
 ## Pending
 
 ### D29. Where should explicit response formats live?
