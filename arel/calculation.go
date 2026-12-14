@@ -2,7 +2,6 @@ package arel
 
 import "errors"
 
-//go:noinline
 func limitedCountCore(q selectCore, maxRows int) projectedQuery {
 	sliced, err := q.slice(0, maxRows)
 	if err != nil {
@@ -20,7 +19,6 @@ func LimitedCount[T any](src Source[T], maxRows int) Projection[int64] {
 	return calculation[int64](pq, "0")
 }
 
-//go:noinline
 func countOfCore(q selectCore, write node) projectedQuery {
 	if write == nil {
 		return projectedQuery{}
@@ -116,7 +114,6 @@ func calculation[V any](query projectedQuery, zero string) Projection[V] {
 	return p
 }
 
-//go:noinline
 func calculationError(q selectCore) error {
 	switch {
 	case q.lock != "":
@@ -145,8 +142,6 @@ func zeroNode(c *compiler, _ string) { c.WriteByte('0') }
 // An ungrouped aggregate produces one row unless pagination or HAVING
 // removes it. A scalar subquery converts that missing row to SQL NULL
 // before applying the operation's empty-result convention.
-//
-//go:noinline
 func calculationCore(q selectCore, expr, zero node) projectedQuery {
 	if expr == nil {
 		return projectedQuery{}

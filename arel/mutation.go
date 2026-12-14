@@ -27,7 +27,6 @@ func (col Column[T, V]) Default() Assignment[T] {
 	return Assignment[T]{core: assignCore{name: string(col), expression: defaultAssignNode}}
 }
 
-//go:noinline
 func (a assignCore) appendSQL(c *compiler, s string) {
 	if a.expression != nil {
 		a.expression(c, s)
@@ -38,7 +37,6 @@ func (a assignCore) appendSQL(c *compiler, s string) {
 
 type assignList []assignCore
 
-//go:noinline
 func (fields assignList) names() ([]string, error) {
 	seen := map[string]bool{}
 	names := make([]string, len(fields))
@@ -52,7 +50,6 @@ func (fields assignList) names() ([]string, error) {
 	return names, nil
 }
 
-//go:noinline
 func (fields assignList) set(c *compiler, s string) error {
 	if len(fields) == 0 {
 		return errors.New("empty SET list")
@@ -221,7 +218,6 @@ func (m Mutation[T]) Returning(items ...Term[T]) Mutation[T] {
 	return m
 }
 
-//go:noinline
 func (m mutationCore) insert(c *compiler) error {
 	if m.all {
 		return errors.New("AllRows is invalid on INSERT")
@@ -291,7 +287,6 @@ func (m mutationCore) insert(c *compiler) error {
 	return m.appendConflict(c)
 }
 
-//go:noinline
 func (m mutationCore) appendConflict(c *compiler) error {
 	if len(m.indexWhere) > 0 && (!m.conflict || len(m.keys) == 0) {
 		return errors.New("partial conflict predicate needs target columns")
@@ -343,7 +338,6 @@ func (m mutationCore) appendConflict(c *compiler) error {
 	return m.assignments.set(c, m.table.name)
 }
 
-//go:noinline
 func (m mutationCore) modify(c *compiler) error {
 	if len(m.rows) != 0 || m.defaults || m.conflict || len(m.indexWhere) > 0 {
 		return errors.New("INSERT clause on UPDATE or DELETE")
@@ -379,7 +373,6 @@ func (m mutationCore) modify(c *compiler) error {
 func (m Mutation[T]) Build() (string, []any, error)              { return m.core.buildFor(PostgreSQL) }
 func (m Mutation[T]) BuildFor(d Dialect) (string, []any, error)  { return m.core.buildFor(d) }
 
-//go:noinline
 func (m mutationCore) buildFor(d Dialect) (string, []any, error) {
 	c := compiler{dialect: d}
 	c.with(m.ctes, m.recursive)
@@ -422,7 +415,6 @@ func (q Select[T]) Build() (string, []any, error) { return q.core.buildFor(Postg
 
 func (q Select[T]) BuildFor(d Dialect) (string, []any, error) { return q.core.buildFor(d) }
 
-//go:noinline
 func (q selectCore) buildFor(d Dialect) (string, []any, error) {
 	c := compiler{dialect: d}
 	q.appendSQL(&c)

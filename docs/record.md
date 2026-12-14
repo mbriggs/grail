@@ -740,6 +740,31 @@ should isolate which methods on a column pull the whole expression API
 into the package. Deleting query calls in the application has little room
 to help. Disabling debug information is a diagnostic control only.
 
+### Inlining and compiler directives
+
+At `6d96bba`, removing all 102 arel `//go:noinline` directives grew
+Campfire chat from 263 MB to 387 MB. Go can copy a small function that
+builds a closure into many generic callers. Adding directives to every
+method on Expr, Column, Ordered, Number and Text instead reduced chat
+to 257 MB. That saving was too small to justify the extra annotations.
+
+Keep the 60 directives on helpers eligible for inlining. Go 1.27.3
+already rejected the other 42 with costs of 90–1,859 against a budget
+of 80. Recheck with `go build -gcflags='grail/arel=-m=2' ./arel` when
+changing compiler versions or simplifying a large helper.
+
+| Directives | Chat bytes | Chat symbols | 100-table bytes | 100-table symbols |
+| --- | ---: | ---: | ---: | ---: |
+| Original 102 | 263,141,308 | 515,319 | 1,516,651,020 | 3,342,130 |
+| Retained 60 | 263,150,556 | 515,319 | 1,516,656,486 | 3,342,130 |
+
+Single runs of both [fixed workloads](#fixed-compile-workloads) on
+darwin/arm64 with six workers took 6.01 and 45.35 seconds before removal,
+6.03 and 45.67 after. These runs cannot establish a speed difference.
+Three 250 ms [benchmark](../arel/benchmark_test.go) samples per build
+kept the same allocations for composition (22), composition and SQL
+generation (34), grouped writes (37) and sum (12).
+
 ### Pointer row tag experiment
 
 A temporary overlay changed the row tag on arel inputs from T to *T and

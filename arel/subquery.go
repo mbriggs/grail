@@ -39,7 +39,6 @@ func Derived[T any](src Source[T], alias string) Select[T] {
 
 // SQLite compound operands are simple SELECTs. Keep branch-local clauses
 // inside a derived table so they cannot paginate the entire compound.
-//go:noinline
 func (q selectCore) operand(c *compiler) {
 	if c.dialect == SQLite {
 		if len(q.ctes) == 0 && len(q.order) == 0 && q.limit == nil && q.offset == nil {

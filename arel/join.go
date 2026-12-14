@@ -36,7 +36,6 @@ func (q selectCore) freeAlias(d Dialect, base, reserved string) string {
 	return name
 }
 
-//go:noinline
 func (j joinCore) write(c *compiler, s string) {
 	// PostgreSQL requires an inner join for ON. SQLite accepts ON with
 	// CROSS JOIN and uses the explicit CROSS to constrain join order.

@@ -61,7 +61,6 @@ func (q selectCore) validBounds() bool {
 	return (q.limit == nil || *q.limit >= 0) && (q.offset == nil || *q.offset >= 0)
 }
 
-//go:noinline
 func (q selectCore) slice(index, count int) (selectCore, error) {
 	if index < 0 || count < 0 || !q.validBounds() {
 		return selectCore{}, errors.New("arel: negative slice bound")
@@ -91,7 +90,6 @@ func (q Select[T]) Slice(index, count int) (Select[T], error) {
 	return Select[T]{core: core}, err
 }
 
-//go:noinline
 func (q selectCore) reverseOrder() (selectCore, error) {
 	if len(q.order) == 0 {
 		return selectCore{}, errors.New("arel: cannot reverse an unordered select")

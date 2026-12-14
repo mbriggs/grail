@@ -94,7 +94,6 @@ func (q selectCore) emptyPage() bool { return q.none || q.limit != nil && *q.lim
 // LimitZero reports whether the query explicitly requests no rows.
 func (q Select[T]) LimitZero() bool { return q.core.limit != nil && *q.core.limit == 0 }
 
-//go:noinline
 func (q selectCore) buildCountFor(d Dialect) (string, []any, error) {
 	c := compiler{dialect: d}
 	q.appendCount(&c)
@@ -105,7 +104,6 @@ func (q Select[T]) BuildCountFor(d Dialect) (string, []any, error) {
 	return q.core.buildCountFor(d)
 }
 
-//go:noinline
 func (q selectCore) appendCount(c *compiler) {
 	c.WriteString("SELECT count(*) FROM (")
 	q.appendCardinalityRows(c)
@@ -149,7 +147,6 @@ func (q Select[T]) FirstQuery() Select[T] { q.core = q.core.firstQuery(); return
 
 func (q Select[T]) appendSQL(c *compiler) { q.core.appendSQL(c) }
 
-//go:noinline
 func (q selectCore) appendSQL(c *compiler) {
 	if (q.limit != nil && *q.limit < 0) || (q.offset != nil && *q.offset < 0) {
 		c.err = errors.New("arel: negative limit or offset")
@@ -225,7 +222,6 @@ func (q selectCore) appendSQL(c *compiler) {
 	}
 }
 
-//go:noinline
 func conditions(c *compiler, s, prefix string, parts []predCore) {
 	for i, p := range parts {
 		if p.write == nil {
@@ -241,7 +237,6 @@ func conditions(c *compiler, s, prefix string, parts []predCore) {
 	}
 }
 
-//go:noinline
 func orders(c *compiler, s string, items []orderCore) {
 	for i, o := range items {
 		if i > 0 {

@@ -40,7 +40,6 @@ func keyNode(src, name string) node {
 	return columnNode(name)
 }
 
-//go:noinline
 func (q selectCore) whereAssociationKey(src string, columns []string, key []Argument, foreign []string) selectCore {
 	if len(key) == 0 || len(key) != len(columns) || foreign != nil && len(foreign) != len(key) {
 		q.incompleteKey = true
@@ -97,7 +96,6 @@ func (q Select[T]) MatchKeysFrom(source string, columns []string, keys [][]Argum
 	return q.core.matchKeysFor(PostgreSQL, source, columns, keys)
 }
 
-//go:noinline
 func (q selectCore) keyPage(size int) (query selectCore, start, count int, err error) {
 	if !q.validBounds() || size < 0 {
 		return q, 0, 0, fmt.Errorf("arel: negative key page bound")
@@ -133,7 +131,6 @@ func (q selectCore) groupsBy(columns []string) bool {
 	return true
 }
 
-//go:noinline
 func (q selectCore) matchKeysFor(d Dialect, src string, columns []string, keys [][]Argument, collations ...string) (string, []any, error) {
 	if len(keys) == 0 || len(columns) == 0 {
 		return "", nil, fmt.Errorf("empty key batch")
@@ -214,7 +211,6 @@ func keyValueNode(arg Argument) node {
 // KeyValue binds one component of a referenced key in its original SQL type.
 func KeyValue[T any](arg Argument) Expr[T, any] { return Expr[T, any]{write: keyValueNode(arg)} }
 
-//go:noinline
 func inTuplesPred(fields []node, keys [][]any) predCore {
 	if len(fields) == 0 {
 		return invalidPredCore(fmt.Errorf("arel: missing tuple columns"))
@@ -341,7 +337,6 @@ func keyMembershipPred(columns []node, inner selectCore) predCore {
 	}}
 }
 
-//go:noinline
 func inKeyQueryPred(fields []node, q selectCore) predCore {
 	if !q.validBounds() {
 		return invalidPredCore(fmt.Errorf("arel: negative key query bound"))

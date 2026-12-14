@@ -44,7 +44,6 @@ func (q Select[T]) LookupFields(schema, table string) ([]Assignment[T], error) {
 	return wrapAssigns[T](fields), nil
 }
 
-//go:noinline
 func (q selectCore) lookupFields(schema, table string) ([]assignCore, error) {
 	if len(q.filters) == 0 || q.limit != nil || q.offset != nil || q.lock != "" || q.distinct || len(q.distinctOn) > 0 || q.grouped() {
 		return nil, errors.New("arel: lookup requires an unpaginated equality scope")

@@ -73,7 +73,6 @@ func ForeignKeyEqual[T any](parent, child Expr[T, any]) Predicate[T] {
 	return Predicate[T]{core: fkEqualPred(parent.write, child.write)}
 }
 
-//go:noinline
 func (q selectCore) joinParent(table, src string, keys, foreign []string) (selectCore, string) {
 	if table == "" || len(keys) == 0 || len(keys) != len(foreign) {
 		q.filters = append(slices.Clip(q.filters), invalidPredCore(errors.New("arel: incomplete parent key")))
@@ -96,7 +95,6 @@ func (q Select[T]) JoinParent(table, source string, keys, foreign []string) (Sel
 	return Select[T]{core: core}, alias
 }
 
-//go:noinline
 func referencesPred(table string, keys, foreign []string, args []Argument) predCore {
 	if table == "" || len(keys) == 0 || len(keys) != len(foreign) || len(keys) != len(args) {
 		return invalidPredCore(errors.New("arel: incomplete parent key"))

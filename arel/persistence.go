@@ -19,7 +19,6 @@ func clockTimestampNode(c *compiler, _ string) {
 // ClockTimestamp reads wall time, including inside long-running transactions.
 func ClockTimestamp[T any]() Expr[T, time.Time] { return Expr[T, time.Time]{write: clockTimestampNode} }
 
-//go:noinline
 func (q selectCore) buildExistsFor(d Dialect) (string, []any, error) {
 	c := compiler{dialect: d}
 	c.WriteString("SELECT ")
@@ -40,7 +39,6 @@ func (q Select[T]) Reorder(orders ...Order[T]) Select[T] {
 	return q
 }
 
-//go:noinline
 func (q selectCore) filteredUpdateFor(schema, table string, fields []assignCore) (mutationCore, error) {
 	if q.from.schema != schema || q.from.name != table {
 		return mutationCore{}, errors.New("update scope belongs to another table")
@@ -58,7 +56,6 @@ func (q selectCore) filteredDelete() (mutationCore, error) {
 	return q.filtered(mutationCore{kind: "DELETE FROM", table: q.from})
 }
 
-//go:noinline
 func (q selectCore) filtered(m mutationCore) (mutationCore, error) {
 	if len(q.filters) == 0 || q.from.name == "" || q.from.function || q.derived != nil || q.alias != "" || q.lock != "" || q.wait != "" || len(q.ctes) > 0 || len(q.joins) > 0 || q.distinct || len(q.distinctOn) > 0 || len(q.projects) > 0 || q.grouped() || len(q.order) > 0 || q.limit != nil || q.offset != nil {
 		return mutationCore{}, errors.New("bulk write requires a table with only WHERE filters")
@@ -84,7 +81,6 @@ func (q Select[T]) FilteredDelete() (Mutation[T], error) {
 	return Mutation[T]{core: core}, err
 }
 
-//go:noinline
 func (q selectCore) batchScope() (limit int, err error) {
 	if q.from.name == "" || q.from.function || q.derived != nil || q.grouped() || len(q.distinctOn) > 0 {
 		return 0, errors.New("arel: batching requires a base table")
@@ -242,7 +238,6 @@ func TimestampValue[T any](at time.Time) Expr[T, time.Time] {
 	return Expr[T, time.Time]{write: value(at)}
 }
 
-//go:noinline
 func (q selectCore) groupedWriteScope(primary, collations []string) (selectCore, error) {
 	if q.from.name == "" || q.from.function || q.derived != nil || q.alias != "" ||
 		q.lock != "" || q.wait != "" || len(q.ctes) != 0 || q.distinct || len(q.distinctOn) != 0 ||

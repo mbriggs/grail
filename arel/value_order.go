@@ -91,7 +91,6 @@ func (p Priorities[T, V]) KeepOthers() Priorities[T, V] { p.keep = true; return 
 
 func (p Priorities[T, V]) ExcludesAll() bool { return !p.keep && len(p.groups) == 0 }
 
-//go:noinline
 func matchPriorityGroup(expr node, group priorityGroup) predCore {
 	isNull := predCore{write: comparison(expr, " IS NULL", nil)}
 	if group.null && len(group.params) == 0 {
@@ -109,13 +108,11 @@ func matchPriorityGroup(expr node, group priorityGroup) predCore {
 	return condition
 }
 
-//go:noinline
 func rankLiteral(rank int) node {
 	text := strconv.Itoa(rank)
 	return func(c *compiler, _ string) { c.WriteString(text) }
 }
 
-//go:noinline
 func priorityClauses(expr node, groups []priorityGroup, keep bool) ([]predCore, []orderCore) {
 	if len(groups) > 0 && expr == nil {
 		return []predCore{{write: invalidOrderNode}}, nil

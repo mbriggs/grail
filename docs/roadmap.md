@@ -109,6 +109,8 @@ unless a reproduced crash, silent write or data loss warrants interruption.
   owner-transfer race and compile-time rejection tests. Establish new fixed
   Campfire and 100-table baselines from the selected representation before
   tracking cumulative growth.
+  [Removing 42 redundant compiler directives](record.md#inlining-and-compiler-directives)
+  left symbol counts unchanged on both workloads.
   [Field signatures](record.md#what-a-field-signature-pulls-in) exposed
   more cost than [repeated operations](record.md#sharing-generated-operations).
   [Method and alias trials](record.md#moving-methods-in-real-queries)

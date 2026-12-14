@@ -46,7 +46,6 @@ func combineNode(left node, op string, right node) node {
 	}
 }
 
-//go:noinline
 func (p predCore) and(right predCore) predCore {
 	both := p.combine(" AND ", right)
 	if !both.local {
@@ -159,7 +158,6 @@ func (col Expr[T, V]) membership(negated bool, values []V) Predicate[T] {
 	return Predicate[T]{core: inParamsPred(col.write, negated, params)}
 }
 
-//go:noinline
 func inParamsPred(left node, negated bool, params []node) predCore {
 	if len(params) == 0 {
 		return predCore{write: emptyMembership(left, negated)}

@@ -94,7 +94,6 @@ func (t TSVector[T, V]) PlainSearch(config, query string) Predicate[T] {
 	return Predicate[T]{core: tsvectorMatchPred(string(t.Column), "plainto_tsquery", config, query)}
 }
 
-//go:noinline
 func tsvectorMatchPred(col, function, config, query string) predCore {
 	cfg, search := value(config), value(query)
 	return predCore{write: comparison(columnNode(col), " @@ ", func(c *compiler, _ string) {

@@ -90,7 +90,6 @@ func Ref[T, R, V any](alias string, f Field[R, V]) Expr[T, V] {
 	return Expr[T, V]{literal: f.Expr().literal, write: refNode(alias, string(f.column()))}
 }
 
-//go:noinline
 func bindNode(v any) node {
 	param := value(v)
 	var cast string
@@ -144,7 +143,6 @@ func BindAs[T, V any](schema, typ string, v V) Expr[T, V] {
 	return Expr[T, V]{write: bindAsNode(schema, typ, v)}
 }
 
-//go:noinline
 func rawNode(parts []string, args []any) node {
 	if len(parts) != len(args)+1 {
 		panic("arel.Raw: expected one more SQL fragment than arguments")
