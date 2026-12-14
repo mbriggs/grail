@@ -81,3 +81,28 @@ func FuzzQuotedDefault(f *testing.F) {
 		}
 	})
 }
+
+func TestCalendarDefaults(t *testing.T) {
+	for _, tc := range []struct{ decl, sql, want string }{
+		{"date", "'2024-02-29'::date", "time.Date(2024,2,29,0,0,0,0,time.UTC)"},
+		{"date", "'2023-02-29'::date", ""},
+		{"timestamp without time zone", "'2000-02-29'::date", ""},
+		{"timestamp with time zone", "'2001-01-01 01:00:00+02'::timestamp with time zone", "time.Date(2000,12,31,23,0,0,0,time.UTC)"},
+		{"timestamp with time zone", "'2001-01-01 01:00:00'::timestamp without time zone", ""},
+		{"timestamp with time zone", "now()", ""},
+		{"timestamp with time zone", "'infinity'::timestamp with time zone", ""},
+		{"timestamp(0) without time zone", "'2024-02-29 23:59:59.5'::timestamp without time zone", "time.Date(2024,3,1,0,0,0,0,time.UTC)"},
+		{"DATE", "'2024-01-01 01:00:00+02:00'", ""},
+		{"TIMESTAMP(3)", "'2024-02-29T01:02:03.123456789Z'", "time.Date(2024,2,29,1,2,3,123456789,time.UTC)"},
+		{"DATETIME", "CURRENT_TIMESTAMP", ""},
+	} {
+		c := schema.Column{SQLType: tc.decl, Type: tc.decl, Default: tc.sql}
+		if tc.decl == strings.ToLower(tc.decl) {
+			c.TypeSchema = "pg_catalog"
+		}
+		got, ok := literalDefault(c, "time.Time")
+		if ok != (tc.want != "") || got != tc.want {
+			t.Errorf("%s default %s: got %q, %t, want %q", tc.decl, tc.sql, got, ok, tc.want)
+		}
+	}
+}

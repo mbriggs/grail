@@ -32,6 +32,11 @@ func testProductDiff(t *testing.T, conn *pgx.Conn) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	draft := p.New()
+	if draft.BeforeEpoch == nil || draft.AfterEpoch == nil || b.BeforeEpoch == nil || b.AfterEpoch == nil ||
+		!draft.BeforeEpoch.Equal(*b.BeforeEpoch) || !draft.AfterEpoch.Equal(*b.AfterEpoch) || draft.CreatedAt != nil {
+		t.Fatal("timestamp precision or computed default", draft, b)
+	}
 	(*b.ObservedAt)[0] = at
 	if d := Products.Diff(&a, &b); d.Any() {
 		t.Fatal("false changes", d.Names())

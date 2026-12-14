@@ -90,6 +90,16 @@ clearing the second persisted `live` and SQL NULL. [Generated enum
 tests](recordgen/testdata/native_upsert_test.go) also check that drafts
 and revisions own independent pointers.
 
+Fixed ISO dates and timestamps become UTC `time.Time` values in generated
+drafts. In a live Rails comparison on both engines, a February 29 date
+and an offset timestamp were present before insert. Clearing the timestamp
+persisted NULL. A separate `CURRENT_TIMESTAMP` default first appeared after
+insert. The [shared tests](recordgen/testdata/index_test.go) compare drafts
+to stored values. [PostgreSQL tests](recordgen/testdata/native_upsert_test.go)
+check rounding on both sides of the PostgreSQL epoch. SQLite retains the
+stored precision. Cross-type casts, non-ISO formats and infinite timestamps
+stay with the database. Regenerate after changing defaults.
+
 On SQLite, Rails and Grail both read a quoted `'1'` boolean default as
 true. Rails left `DEFAULT ((7))` unset on the draft in the live comparison.
 Grail recognizes the parenthesized integer so callers can override it with

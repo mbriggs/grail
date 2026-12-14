@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"grail/schema"
 )
@@ -64,6 +65,9 @@ func literalDefault(c schema.Column, typ string) (string, bool) {
 		return "", false
 	}
 	sql := defaultSQL(c)
+	if typ == "time.Time" {
+		return calendarDefault(c, sql)
+	}
 	if c.EnumValues != nil {
 		// format_type and pg_get_expr use the same search path and quote
 		// identifiers alike. Only remove the declared type's exact cast.
@@ -113,6 +117,49 @@ func literalDefault(c schema.Column, typ string) (string, bool) {
 		width := map[string]int{"int16": 16, "int32": 32, "int64": 64}[typ]
 		n, err := strconv.ParseInt(sql, 10, width)
 		return strconv.FormatInt(n, 10), err == nil
+	}
+	return "", false
+}
+
+var timestampType = regexp.MustCompile(`^timestamp(?:\(([0-6])\))? (with|without) time zone$`)
+
+// Only same-type casts are independent of the inserting session's timezone.
+// SQLite preserves fractional seconds regardless of declared precision.
+func calendarDefault(c schema.Column, sql string) (string, bool) {
+	unit := time.Nanosecond
+	if c.TypeSchema == "pg_catalog" {
+		cast := c.SQLType
+		if parts := timestampType.FindStringSubmatch(cast); parts != nil {
+			cast = "timestamp " + parts[2] + " time zone"
+			if parts[1] != "" {
+				unit = time.Second
+				for range int(parts[1][0] - '0') {
+					unit /= 10
+				}
+			}
+		} else if cast != "date" {
+			return "", false
+		}
+		var ok bool
+		if sql, ok = strings.CutSuffix(sql, "::"+cast); !ok {
+			return "", false
+		}
+	}
+	value, ok := quotedLiteral(sql)
+	if !ok || strings.EqualFold(c.Type, "date") && len(value) != len(time.DateOnly) {
+		return "", false
+	}
+	for _, layout := range []string{time.DateOnly, time.DateTime, time.RFC3339Nano,
+		"2006-01-02 15:04:05Z07:00", "2006-01-02 15:04:05-07", "2006-01-02T15:04:05"} {
+		if at, err := time.Parse(layout, value); err == nil {
+			at = at.UTC()
+			// PostgreSQL rounds ties away from its epoch (2000-01-01).
+			if at.Year() < 2000 && unit > 1 && time.Duration(at.Nanosecond())%unit == unit/2 {
+				at = at.Add(-time.Nanosecond)
+			}
+			at = at.Round(unit)
+			return fmt.Sprintf("time.Date(%d,%d,%d,%d,%d,%d,%d,time.UTC)", at.Year(), at.Month(), at.Day(), at.Hour(), at.Minute(), at.Second(), at.Nanosecond()), true
+		}
 	}
 	return "", false
 }

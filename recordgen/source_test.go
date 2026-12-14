@@ -49,6 +49,8 @@ func TestRecordScan(t *testing.T) {
  CREATE TABLE products(id bigserial PRIMARY KEY, cost price, state state DEFAULT 'in progress', tags state[],
  doc json, markup xml, location point, outline polygon, samples json[],
  quality real, measurements double precision[], observed_at timestamptz[],
+ before_epoch timestamp(3) DEFAULT '1999-12-31 23:59:59.999500',
+ after_epoch timestamp(3) DEFAULT '2000-01-01 00:00:00.000500',
  history int4range, data jsonb, sku uuid, search tsvector, views int DEFAULT 4, priority "order" DEFAULT 'first', greeting "MixedCase" DEFAULT 'O''Connor', updated_at timestamptz NOT NULL DEFAULT '2000-01-01 UTC', created_at timestamptz DEFAULT now(),
  doubled numeric GENERATED ALWAYS AS (cost * 2) STORED);
  CREATE TABLE preferences(id bigint PRIMARY KEY NOT NULL, label text NOT NULL DEFAULT 'O''Connor',
@@ -60,7 +62,9 @@ second', enabled boolean NOT NULL DEFAULT true,
  CREATE TABLE tally_events(id bigint PRIMARY KEY NOT NULL, tenant TEXT, slot bigint, kind TEXT NOT NULL, parent_id bigint REFERENCES tally_events(id), children bigint, FOREIGN KEY(tenant,slot) REFERENCES tallies(tenant,slot));
  INSERT INTO tally_events(id,tenant,slot,kind,parent_id) VALUES(1,'a',1,'post',NULL),(2,'a',1,'reply',1),(3,'a',1,'reply',1),(4,'b',1,'reply',NULL),(5,NULL,1,'reply',NULL);
  CREATE TABLE visits(id bigint NOT NULL PRIMARY KEY, name TEXT NOT NULL, created_on DATE NOT NULL, updated_on DATE NOT NULL DEFAULT '2001-01-01', updated_at timestamptz NOT NULL, seen_at timestamptz, lock_version bigint NOT NULL DEFAULT 0);
- CREATE TABLE titles(id bigserial PRIMARY KEY, tenant bigint NOT NULL DEFAULT NULL, title text NOT NULL, state text NOT NULL, note text NOT NULL, created_at timestamptz DEFAULT NULL::timestamptz(3), updated_on date DEFAULT NULL, updated_at timestamptz NOT NULL DEFAULT '2000-01-01 00:00:00+00:00', CONSTRAINT catalog_deferred UNIQUE(note) DEFERRABLE);
+ CREATE TABLE titles(id bigserial PRIMARY KEY, tenant bigint NOT NULL DEFAULT NULL, title text NOT NULL, state text NOT NULL, note text NOT NULL,
+   published_on DATE DEFAULT '2024-02-29', review_at timestamptz DEFAULT '2001-01-01 00:00:01.123456+05:45',
+   computed_at timestamptz DEFAULT CURRENT_TIMESTAMP, created_at timestamptz DEFAULT NULL::timestamptz(3), updated_on date DEFAULT NULL, updated_at timestamptz NOT NULL DEFAULT '2000-01-01 00:00:00+00:00', CONSTRAINT catalog_deferred UNIQUE(note) DEFERRABLE);
  CREATE UNIQUE INDEX "catalog (folded)" ON titles(tenant,lower(title) COLLATE "C" text_pattern_ops DESC NULLS LAST) INCLUDE(note) WHERE state='live' AND title <> 'x,) --';
  CREATE INDEX catalog_nonunique ON titles(title);
  CREATE TABLE ranks(score numeric PRIMARY KEY, label text NOT NULL);

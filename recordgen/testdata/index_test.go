@@ -15,6 +15,7 @@ func testNamedIndexes(t *testing.T, db indexDB) {
 	t.Run("counters", func(t *testing.T) { testCounterWrites(t, db) })
 	t.Run("touch", func(t *testing.T) { testTouch(t, db) })
 	t.Run("null defaults", func(t *testing.T) { testNullDefaults(t, db) })
+	t.Run("calendar defaults", func(t *testing.T) { testCalendarDefaults(t, db) })
 	t.Run("bulk timestamps", func(t *testing.T) { testBulkTimestamps(t, db) })
 	t.Run("save", func(t *testing.T) { testSave(t, db) })
 	t.Run("locked save", func(t *testing.T) { testLockedSave(t, db) })
@@ -52,6 +53,33 @@ func testNamedIndexes(t *testing.T, db indexDB) {
 		if _, err := Titles.InsertAll(ctx, db, rows("wrong", "live", "bad"), record.InsertOptions[Title]{UniqueIndex: invalid}); err == nil {
 			t.Fatal(invalid)
 		}
+	}
+}
+
+func testCalendarDefaults(t *testing.T, db indexDB) {
+	ctx := t.Context()
+	p := Titles
+	draft := p.New()
+	want := time.Date(2000, 12, 31, 18, 15, 1, 123456000, time.UTC)
+	if draft.PublishedOn == nil || draft.PublishedOn.Format(time.DateOnly) != "2024-02-29" ||
+		draft.ReviewAt == nil || !draft.ReviewAt.Equal(want) || draft.ComputedAt != nil {
+		t.Fatal("wrong calendar defaults", draft)
+	}
+	stored, err := p.Create(ctx, db, p.Tenant.Set(0), p.Title.Set("defaults"), p.State.Set("draft"), p.Note.Set("database clock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	delta := p.Diff(&draft, &stored)
+	if delta.Changed(p.PublishedOn) || delta.Changed(p.ReviewAt) || delta.Changed(p.UpdatedAt) || stored.ComputedAt == nil {
+		t.Fatal("draft disagrees with database", delta.Names())
+	}
+	draft.Title, draft.State, draft.Note = "edit", "draft", "cleared time"
+	draft.ReviewAt = nil
+	*draft.PublishedOn = draft.PublishedOn.AddDate(0, 0, 1)
+	saved, err := p.Save(ctx, db, draft)
+	if err != nil || saved.ReviewAt != nil || saved.ComputedAt == nil || saved.PublishedOn == nil ||
+		saved.PublishedOn.Format(time.DateOnly) != "2024-03-01" || p.New().PublishedOn.Day() != 29 {
+		t.Fatal(saved, err)
 	}
 }
 
