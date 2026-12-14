@@ -97,6 +97,7 @@ func Inspect(ctx context.Context, conn *pgx.Conn, namespace string) ([]Table, er
  SET LOCAL extra_float_digits = 3;
  SET LOCAL bytea_output = 'hex';
  SET LOCAL DateStyle = 'ISO, YMD';
+ SET LOCAL IntervalStyle = 'postgres';
  SET LOCAL TIME ZONE 'UTC';
  SET LOCAL standard_conforming_strings = on`); err != nil {
 			return err

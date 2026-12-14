@@ -809,3 +809,42 @@ func testClockDefaults(t *testing.T, conn *pgx.Conn) {
 		t.Fatal(got, err)
 	}
 }
+
+// Rails interval_test.rb uses a three-year default, millisecond precision
+// and an array of terms. Check the native representation against INSERT.
+func testIntervalDefaults(t *testing.T, conn *pgx.Conn) {
+	ctx := t.Context()
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	p := Subscriptions
+	draft := p.New()
+	row, err := p.Create(ctx, tx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if draft.Computed != nil || row.Computed == nil || row.Computed.Days != 3 {
+		t.Fatal("computed interval", draft.Computed, row.Computed)
+	}
+	draft.ID, draft.Computed = row.ID, row.Computed
+	if changes := p.Diff(&draft, &row); changes.Any() {
+		t.Fatal("interval defaults", changes.Names())
+	}
+	if row.DefaultTerm.Months != 36 || row.MinimumTerm.Months != 14 || row.MinimumTerm.Days != 3 || row.MinimumTerm.Microseconds != 14706235000 || row.Grace.Microseconds != 3600000000001000000 || row.Reminders[1].Microseconds != -1000 || row.Spans[0].Months != -12 || !row.Elapsed.Valid {
+		t.Fatal(row)
+	}
+	// SQL compares all three terms equal. Date arithmetic distinguishes them.
+	row.DefaultTerm = nil
+	row.AllTerms[0] = pgtype.Interval{Days: 30, Valid: true}
+	saved, err := p.Save(ctx, tx, row)
+	if err != nil || saved.DefaultTerm != nil || saved.AllTerms[0] != row.AllTerms[0] {
+		t.Fatal(saved, err)
+	}
+	saved.AllTerms[0] = pgtype.Interval{Microseconds: (720 * time.Hour).Microseconds(), Valid: true}
+	again, err := p.Save(ctx, tx, saved)
+	if err != nil || again.AllTerms[0] != saved.AllTerms[0] || p.New().AllTerms[0].Months != 1 {
+		t.Fatal(again, err)
+	}
+}

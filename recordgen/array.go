@@ -19,8 +19,11 @@ func arrayDefault(c schema.Column, typ, sql string) (string, bool) {
 	cast := c.SQLType
 	if c.TypeSchema == "pg_catalog" {
 		cast = typeModifier.ReplaceAllString(cast, "")
-		if c.Type == "bit" {
+		switch c.Type {
+		case "bit":
 			cast = `"bit"[]`
+		case "interval":
+			cast = "interval[]"
 		}
 	}
 	literal, ok := strings.CutSuffix(sql, "::"+cast)

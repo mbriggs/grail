@@ -113,6 +113,15 @@ second', enabled boolean NOT NULL DEFAULT true,
   reference uuid DEFAULT 'A0EEBC999C0B4EF8BB6D6BB9BD380A11',
   owner uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000',
   related uuid[] DEFAULT '{A0EEBC999C0B4EF8BB6D6BB9BD380A11}', others uuid[] DEFAULT '{}');
+ CREATE DOMAIN warranty AS interval(3) DEFAULT 'P1Y2M3DT4H5M6.234567S';
+ CREATE TABLE subscriptions(id bigserial PRIMARY KEY,
+   default_term interval DEFAULT 'P3Y', minimum_term warranty NOT NULL,
+   maximum_term interval NOT NULL DEFAULT 'P6Y5M4DT3H2M1S',
+   all_terms interval[] NOT NULL DEFAULT ARRAY[interval '1 month',interval '1 year',interval '1 hour'],
+   reminders interval(3)[] NOT NULL DEFAULT '{"1 year -2 days +03:00:00.1235","-00:00:00.0005","24:00:00"}',
+   spans interval year[] NOT NULL DEFAULT '{"-15 months","3 months","2 days"}',
+   grace interval(0) DEFAULT interval '1000000000 hours 0.5 seconds', elapsed interval DEFAULT '0',
+   computed interval DEFAULT make_interval(days=>3));
  CREATE DOMAIN opening_hour AS time(2) DEFAULT '13:30:59.995';
  CREATE TABLE shifts(id bigserial PRIMARY KEY, opens opening_hour NOT NULL,
    closes time(3) NOT NULL DEFAULT '23:59:59.9995', midnight time NOT NULL DEFAULT '00:00',
@@ -148,6 +157,7 @@ second', enabled boolean NOT NULL DEFAULT true,
  SET bytea_output = 'escape';
  SET standard_conforming_strings = off;
  SET DateStyle = 'German, DMY';
+ SET IntervalStyle = 'iso_8601';
  SET TIME ZONE 'Asia/Kathmandu'`); err != nil {
 		t.Fatal(err)
 	}
@@ -160,10 +170,11 @@ second', enabled boolean NOT NULL DEFAULT true,
  AND current_setting('bytea_output')='escape'
  AND current_setting('standard_conforming_strings')='off'
  AND current_setting('DateStyle')='German, DMY'
+ AND current_setting('IntervalStyle')='iso_8601'
  AND current_setting('TimeZone')='Asia/Kathmandu'`).Scan(&restored); err != nil || !restored {
 		t.Fatal("inspection changed session settings", err)
 	}
-	if len(tables) != 17 || tables[3].Name != "products" || tables[3].Columns[0].Sequence == "" {
+	if len(tables) != 18 || tables[3].Name != "products" || tables[3].Columns[0].Sequence == "" {
 		t.Fatalf("serial sequence missing: %+v", tables)
 	}
 	if _, err := recordgen.SQLite.Source("models", tables); err == nil {
@@ -298,6 +309,7 @@ func TestScan(t *testing.T) {
  testNetworks(t,conn)
  testBits(t,conn)
  testClockDefaults(t,conn)
+ testIntervalDefaults(t,conn)
  testLtree(t,conn)
  testProductDiff(t,conn)
  opts:=record.BatchOptions[Rank]{Size:1}

@@ -105,7 +105,7 @@ func scalarDefault(c schema.Column, typ, decl, sql string) (string, bool) {
 	if c.TypeSchema == "pg_catalog" {
 		// pg_get_expr can include the result type even for a literal.
 		switch c.Type {
-		case "bit", "varbit", "bytea", "uuid", "json", "jsonb", "inet", "cidr", "macaddr", "macaddr8":
+		case "interval", "bit", "varbit", "bytea", "uuid", "json", "jsonb", "inet", "cidr", "macaddr", "macaddr8":
 			return typedDefault(c, decl, sql)
 		case "numeric":
 			return numericLiteral(decl, sql)
@@ -180,6 +180,13 @@ func typedDefault(c schema.Column, decl, sql string) (string, bool) {
 			literal, cast = strings.CutSuffix(sql, "::bit varying")
 		}
 	}
+	// PostgreSQL already applies an explicit interval cast to the
+	// deparsed literal. The target column can still narrow it further.
+	if !cast && c.Type == "interval" && c.TypeSchema == "pg_catalog" {
+		var source string
+		literal, source, cast = strings.Cut(sql, "::")
+		cast = cast && intervalType.MatchString(source)
+	}
 	value, ok := quotedLiteral(literal)
 	if !cast || !ok {
 		return "", false
@@ -211,6 +218,8 @@ func postgresLiteral(c schema.Column, decl, value string) (string, bool) {
 		return strconv.FormatBool(value == "t"), value == "t" || value == "f"
 	case "float4", "float8":
 		return floatDefault(scalar(c), value, true)
+	case "interval":
+		return intervalLiteral(decl, value)
 	case "bit", "varbit":
 		return bitDefault(decl, value)
 	case "date", "time", "timestamp", "timestamptz":
@@ -275,14 +284,19 @@ func temporalUnit(decl string) (string, time.Duration) {
 	if parts == nil || parts[1] == "time" && parts[3] == " with time zone" {
 		return "", 0
 	}
-	unit := time.Microsecond
-	if parts[2] != "" {
-		unit = time.Second
-		for range int(parts[2][0] - '0') {
-			unit /= 10
-		}
+	return parts[1] + parts[3], precisionUnit(parts[2])
+}
+
+// Catalog declarations omit precision or specify one digit from 0 to 6.
+func precisionUnit(digit string) time.Duration {
+	if digit == "" {
+		return time.Microsecond
 	}
-	return parts[1] + parts[3], unit
+	unit := time.Second
+	for range int(digit[0] - '0') {
+		unit /= 10
+	}
+	return unit
 }
 
 func calendarDefault(c schema.Column, decl, sql string) (string, bool) {
