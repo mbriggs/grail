@@ -411,6 +411,14 @@ Leaving all integration to each app repeats transactional and failure
 handling. Start with the flows above and require a second caller before
 generalizing provider interfaces.
 
+Reserve names by responsibility before exposing new APIs. The existing
+[mailbox](mailbox/mailbox.go) captures outbound deliveries in PostgreSQL.
+Rails Action Mailbox routes inbound mail. Consider `mailer` for sending
+and capture, `mailbox` for receiving. [Storage](storage/file.go) currently
+provides filename and image helpers. Decide whether to move image processing
+out before using `storage` for the attachment lifecycle. Defer renames until
+the first delivery and attachment trials establish the package boundaries.
+
 ### D21. Should the SQLite example remain a separate module?
 
 Try one module first. Preserve a real outside consumer through the scaffold
@@ -421,14 +429,22 @@ dependencies. A merge alone cannot remove pgx imports from shared packages.
 
 ### D22. How should new installs acquire the job schema?
 
-Trial one current baseline for new installs. Keep existing migration paths
-available to installed apps until upgrade evidence supports retiring them.
-Compare `grail g install job` on a clean app with an upgraded app running
-the same `err := welcome.Enqueue(ctx, tx, user.ID)` and worker scenarios.
-A second maintained schema can drift. Require catalog and behavioral
-comparisons before shipping it.
+Prefer one clean pre-release schema for `grail g install job` if no
+deployed application needs the old migration sequence. Inventory consumers
+first. A squash can strand existing databases or cause migration version
+collisions. If upgrades are required, test a transition with real pending
+jobs before retiring the old path. Avoid maintaining two install schemas.
+
+From the new baseline, run `err := welcome.Enqueue(ctx, tx, user.ID)`,
+upgrade the schema and verify a worker processes the original job once.
+Also test a fresh install and a failed upgrade with a locked job.
 
 ### D23. When should build cost block an abstraction?
+
+Use the current 263 MB archive only for comparison in the structural
+experiment. Establish fresh baselines on the selected representation with
+fixed Campfire (14 tables) and 100-table schemas. Track schema and toolchain
+changes separately. Do not reset the baseline at every commit.
 
 Propose a review stop at 5% growth in a representative application's
 package archive or a reproducible 5% rise in edit-to-test time. Compare

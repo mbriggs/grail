@@ -58,7 +58,9 @@ verification optimization. Preserve a short local feedback loop.
 ## Now · Reproduce the remaining correctness risks
 
 Prioritize crashes, silent writes and data loss. Start with a failing
-public operation on the affected engine or client.
+public operation on the affected engine or client. Keep this list bounded.
+Route new persistence leads to the [record audit](record.md#audit-sequence)
+unless a reproduced crash, silent write or data loss warrants interruption.
 
 - [x] **Nullable PostgreSQL multiranges.** [Generated record tests](../recordgen/testdata/association_test.go)
   distinguish NULL, empty and populated values in text and binary formats.
@@ -104,7 +106,9 @@ public operation on the affected engine or client.
   changes that only move compilation into other packages. Apply the
   [proposed cost review](../DECISIONS.md#d23-when-should-build-cost-block-an-abstraction)
   to D19 itself. Compare a cheaper implementation against the same
-  owner-transfer race and compile-time rejection tests.
+  owner-transfer race and compile-time rejection tests. Establish new fixed
+  Campfire and 100-table baselines from the selected representation before
+  tracking cumulative growth.
 - [ ] **Cost of tracked reads.** Compare full reads with an equivalent
   untracked projection of the same columns on a timeline and a large
   writable blob. Measure allocations, retained bytes and application code.
@@ -115,6 +119,12 @@ public operation on the affected engine or client.
   Compare a grouped count using existing queries. Preserve search, ordering
   and products with no subscribers. Measure allocations with 0 and 10,000
   subscribers and verify statement count stays independent of product count.
+- [ ] **Cold start.** From outside the checkout, use only README and public
+  package docs to create a Stockroom-sized app with each database. Migrate,
+  scaffold, submit invalid and valid input, edit a field and run tests.
+  Record missing instructions, handwritten glue and time to first passing
+  test and first edit. Feed failures into the module, D12 and scaffold trials.
+  Inject scaffold failure and check for partial files.
 - [ ] **SQLite module boundary.** Test a single module against a standalone
   consumer. Compare minimum Go version, driver compatibility, transitive
   dependencies, generated app builds and duplicated CI steps before deciding.
@@ -157,11 +167,6 @@ The [scope proposal](../DECISIONS.md#d20-which-rails-capabilities-should-grail-o
 distinguishes framework work from application policy. These are acceptance
 scenarios. A working library integration can satisfy one.
 
-- [ ] **Cold start.** From outside the checkout, use only README and public
-  package docs to create a Stockroom-sized app with each database. Migrate,
-  scaffold, submit invalid and valid input, edit a field and run tests.
-  Record missing instructions, handwritten glue and time to first passing
-  test and first edit. Inject scaffold failure and check for partial files.
 - [ ] **Sessions and controllers.** Sign in, rotate a session, revoke it in
   another tab and retry a protected request. Check redirects, CSRF, scoped
   flash and method errors across overlapping room routes.
@@ -178,8 +183,9 @@ scenarios. A working library integration can satisfy one.
 - [ ] **Solid Queue.** Exercise enqueue, rollback, concurrent claims and
   crash recovery on SQLite with native writer serialization. Compare
   observed and unobserved PostgreSQL polling against scheduled backlogs.
-  Compare a clean install with all incremental migrations for schema and
-  behavior before retiring any upgrade path.
+  Identify any users who need pre-release upgrades before choosing a
+  [single install baseline](../DECISIONS.md#d22-how-should-new-installs-acquire-the-job-schema).
+  Verify fresh installs and subsequent upgrades with queued work in place.
 - [ ] **Solid Cache and Cable.** Inject connection loss and timeouts.
   Compare Solid Cache Failsafe returns and reports per operation. Keep
   caller cancellation and failed invalidations observable. Measure exact

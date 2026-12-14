@@ -70,7 +70,7 @@ the schema built from `db/migrate/`. [Campfire](examples/campfire) uses
 | `cmd/grail`, `migrate`, `schema`, `schema/sqlite`, `recordgen` | CLI runs SQL migrations, inspects catalogs and generates application Go code | PostgreSQL and SQLite |
 | `arel`, `record`, `record/sqlite` | Compose typed SQL, execute through pgx or database/sql and manage transactions | PostgreSQL and SQLite |
 | `model`, `params`, `web` | Field errors, permitted input and HTTP conventions. Domain operations can run without HTTP | No database required |
-| `signed`, `report`, `richtext`, `storage` | Protect messages, report errors, sanitize markup and process images | No database required |
+| `signed`, `report`, `richtext`, `storage`, `calendar` | Protect messages, report errors, sanitize markup, process images and calculate calendar durations | No database required |
 | `job`, `mailbox` | Workers use `calendar` for schedules. Local delivery capture uses the job schema | PostgreSQL only |
 | `cache` | Store entries independently of record persistence | Memory, PostgreSQL and SQLite |
 | `cable`, `actioncable` | Retain broadcasts and serve WebSocket clients over cable streams | PostgreSQL and SQLite for retained messages |
@@ -117,7 +117,7 @@ Show the simple case and a demanding case side by side. Record the
 comparison with the change or its design note. For a new convention, have
 a fresh developer or agent build an app using only the README and public
 package docs. Measure edit-to-test time and glue code. Turn each snag
-into a regression or a guide fix. See the [cold start](docs/roadmap.md#then--verify-rails-application-capabilities).
+into a regression or a guide fix. See the [cold start](docs/roadmap.md#next--measure-structural-costs-before-growing-the-api).
 
 | Measure | What to compare |
 |---|---|
