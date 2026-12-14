@@ -47,6 +47,8 @@ func TestRecordScan(t *testing.T) {
  CREATE TYPE state AS ENUM ('in progress','live');
  CREATE DOMAIN price AS numeric(10,2) DEFAULT 0 NOT NULL;
  CREATE TABLE products(id bigserial PRIMARY KEY, cost price, state state DEFAULT 'in progress', tags state[],
+ ratio numeric DEFAULT 3.14159265358979323846, fee numeric(5,2) DEFAULT -12.345,
+ pack_size numeric(4,-1) DEFAULT 145, amount numeric(10,2) NOT NULL DEFAULT 2.78,
  doc json, markup xml, location point, outline polygon, samples json[],
  quality real, measurements double precision[], observed_at timestamptz[],
  before_epoch timestamp(3) DEFAULT '1999-12-31 23:59:59.999500',
@@ -199,6 +201,7 @@ func TestScan(t *testing.T) {
  testNativeUpserts(t,conn)
  testXML(t,conn)
  testEnumDefaults(t,conn)
+ testDecimalDefaults(t,conn)
  testCitext(t,conn)
  testProductDiff(t,conn)
  opts:=record.BatchOptions[Rank]{Size:1}

@@ -82,6 +82,16 @@ managed version or generated column cannot redirect a write or set its
 version. Keep the returned value. The original draft still represents an
 insert, and the proposal keeps its previous revision.
 
+For PostgreSQL numeric columns, `New` preserves finite decimal literals
+without a floating-point conversion. Each draft owns its coefficient.
+The [compiled tests](recordgen/testdata/native_upsert_test.go) cover
+Rails' `defaults_test.rb` value of 2.78 and the 21-digit decimal from
+`adapters/postgresql/schema_test.rb`. In a live comparison, Rails started
+with 145 for `numeric(4,-1) DEFAULT 145` and reloaded 150. Grail starts
+with 150 to match the [database coercion](recordgen/numeric_test.go).
+The generator leaves nonzero defaults on decimal domains with unknown
+scale to PostgreSQL. SQLite NUMERIC retains its dynamic storage classes.
+
 For PostgreSQL enums, `New` recognizes a quoted label cast to the declared
 type and checks membership in the catalog. In a live comparison with
 Rails' `test/cases/adapters/postgresql/enum_test.rb` scenario, both drafts

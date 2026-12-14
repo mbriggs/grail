@@ -441,7 +441,8 @@ user.Name = "Bea"
 
 `New()` builds an independent draft without a database call. Regenerate after
 changing defaults. The generator recognizes simple text, signed integer,
-boolean, date, timestamp and PostgreSQL enum literals.
+boolean, date and timestamp literals, plus PostgreSQL enums and finite
+`numeric` literals. Decimal defaults retain precision through `pgtype.Numeric`.
 Sequences, clocks, computed defaults and unsupported types
 keep their Go zero values until the database supplies a value. Nullable
 literal defaults get a fresh pointer on every call. A plain struct literal

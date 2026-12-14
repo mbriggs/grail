@@ -225,3 +225,37 @@ func testEnumDefaults(t *testing.T, conn *pgx.Conn) {
 		t.Fatal(saved, err)
 	}
 }
+
+func testDecimalDefaults(t *testing.T, conn *pgx.Conn) {
+	ctx := t.Context()
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	p := Products
+	draft := p.New()
+	stored, err := p.Create(ctx, tx, p.ID.Set(8013))
+	if err != nil {
+		t.Fatal(err)
+	}
+	diff := p.Diff(&draft, &stored)
+	if diff.Changed(p.Ratio) || diff.Changed(p.Fee) || diff.Changed(p.PackSize) || diff.Changed(p.Amount) || diff.Changed(p.Cost) {
+		t.Fatal("decimal defaults differ from PostgreSQL", diff.Names())
+	}
+	if draft.Ratio.Int.String() != "314159265358979323846" || draft.Ratio.Exp != -20 {
+		t.Fatal("lost decimal precision", draft.Ratio)
+	}
+	draft.ID = 8014
+	draft.Ratio = nil
+	draft.Amount.Int.SetInt64(0)
+	draft.Fee.Int.SetInt64(-111)
+	if draft.revision.Amount.Int.Int64() != 278 || p.New().Fee.Int.Int64() != -1235 {
+		t.Fatal("decimal edits leaked to another draft or revision")
+	}
+	saved, err := p.Save(ctx, tx, draft)
+	if err != nil || saved.Ratio != nil || saved.Amount.Int.Sign() != 0 || saved.Fee.Int.Int64() != -111 ||
+		saved.PackSize.Int.Int64() != 15 || saved.PackSize.Exp != 1 {
+		t.Fatal(saved, err)
+	}
+}

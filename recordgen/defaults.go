@@ -50,6 +50,9 @@ func (g *generator) newRecord(t schema.Table, model string) {
 		if !ok {
 			continue
 		}
+		if typ == "pgtype.Numeric" {
+			g.imports["math/big"] = true
+		}
 		field := GoName(c.Name)
 		if c.Nullable {
 			fmt.Fprintf(&g.body, "var default%s %s = %s\n", field, typ, value)
@@ -78,6 +81,8 @@ func literalDefault(c schema.Column, typ string) (string, bool) {
 	if c.TypeSchema == "pg_catalog" {
 		// pg_get_expr can include the result type even for a literal.
 		switch c.Type {
+		case "numeric":
+			return numericLiteral(c.SQLType, sql)
 		case "int2", "int4", "int8":
 			// The cast describes the literal, even for a bigint column
 			// with a default like '-5'::integer.
