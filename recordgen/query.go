@@ -331,7 +331,7 @@ func (g *generator) writes(t schema.Table, model string) error {
 	if policy.versionType != "" {
 		g.body.WriteString(".WithLockVersion()")
 		if len(policy.touchable) > 0 {
-			read, err := keyReader(t, t.PrimaryKey, "any", keyValue)
+			read, err := g.keyReader(t, t.PrimaryKey, "any", keyValue)
 			if err != nil {
 				return err
 			}
@@ -363,6 +363,7 @@ func (g *generator) keyedWrites(t schema.Table, model string, policy writePolicy
 	store := "store" + model
 	runtime := g.backend.runtime()
 	var params, keys, keyArgs []string
+	var snapshot strings.Builder
 	for _, key := range t.PrimaryKey {
 		c := policy.columns[key]
 		typ, err := g.valueType(c)
@@ -370,12 +371,13 @@ func (g *generator) keyedWrites(t schema.Table, model string, policy writePolicy
 			return err
 		}
 		arg := "key" + GoName(key)
+		snapshot.WriteString(g.snapshotArrayKey(c, arg))
 		params = append(params, arg+" "+typ)
 		keys = append(keys, keyValue(c, arg))
 		keyArgs = append(keyArgs, keyArg(c, arg))
 	}
 	if len(keys) > 0 {
-		fmt.Fprintf(&g.body, "func (ops%s) Key(%s) record.Key[%s]{return record.NewKey[%s](%s)}\n\n", model, strings.Join(params, ","), model, model, strings.Join(keyArgs, ","))
+		fmt.Fprintf(&g.body, "func (ops%s) Key(%s) record.Key[%s]{%sreturn record.NewKey[%s](%s)}\n\n", model, strings.Join(params, ","), model, snapshot.String(), model, strings.Join(keyArgs, ","))
 	}
 	if len(policy.counters) > 0 {
 		if len(keys) > 0 {
@@ -386,14 +388,14 @@ func (g *generator) keyedWrites(t schema.Table, model string, policy writePolicy
 	if len(policy.touchable) > 0 {
 		fmt.Fprintf(&g.body, "func (ops%s) TouchWhere(ctx context.Context,db %s.DB,scope arel.Source[%s],opts ...record.TouchOptions[%s])([]%s,error){return %s.TouchWhere(ctx,db,scope,opts...)}\n\n", model, runtime, model, model, model, store)
 	}
-	g.rowWrites(model, params, keys, policy)
+	g.rowWrites(model, params, keys, policy, snapshot.String())
 	if tracks(t) {
 		g.save(t, model, policy)
 	}
 	return nil
 }
 
-func (g *generator) rowWrites(model string, params, keys []string, policy writePolicy) {
+func (g *generator) rowWrites(model string, params, keys []string, policy writePolicy, snapshot string) {
 	store := "store" + model
 	runtime := g.backend.runtime()
 	versionType, touchable := policy.versionType, policy.touchable
@@ -422,7 +424,7 @@ func (g *generator) rowWrites(model string, params, keys []string, policy writeP
 		if op == "Touch" {
 			signature += ", opts ...record.TouchOptions[" + model + "]"
 			call += ", opts..."
-			fmt.Fprintf(&g.body, "func (ops%s) TouchLater(%s) error {return %s.TouchLater(%s)}\n\n", model, signature, store, call)
+			fmt.Fprintf(&g.body, "func (ops%s) TouchLater(%s) error {%sreturn %s.TouchLater(%s)}\n\n", model, signature, snapshot, store, call)
 			op = "TouchFields"
 		}
 		if op == "Create" || op == "Update" {

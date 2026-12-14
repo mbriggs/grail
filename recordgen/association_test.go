@@ -25,8 +25,12 @@ func TestAssociations(t *testing.T) {
 	const ns = "assoc"
 	_, err = conn.Exec(ctx, "CREATE SCHEMA "+ns+"; SET search_path="+ns+`;
  CREATE TABLE people(id bigint PRIMARY KEY, manager_id bigint REFERENCES people);
- CREATE TABLE routes(path int[] PRIMARY KEY, contains text);
- INSERT INTO routes VALUES(ARRAY[1,2], 'north');
+ CREATE TABLE segments(parts bytea[] PRIMARY KEY);
+ INSERT INTO segments VALUES(ARRAY['abc'::bytea,'def'::bytea]);
+ CREATE TABLE routes(path int[] PRIMARY KEY, contains text NOT NULL, updated_at timestamptz);
+ CREATE TABLE stops(id int PRIMARY KEY, route_id int[] REFERENCES routes);
+ INSERT INTO routes VALUES(ARRAY[1,2], 'north'), (ARRAY[3,2], 'south');
+ INSERT INTO stops VALUES(1,ARRAY[1,2]), (2,ARRAY[3,2]);
  CREATE TABLE profiles(person_id bigint UNIQUE REFERENCES people, bio text, person text);
  CREATE TABLE photos(id int PRIMARY KEY,profile_id bigint REFERENCES profiles(person_id));
  CREATE TABLE posts(id int PRIMARY KEY, person_id bigint REFERENCES people, editor_id bigint REFERENCES people);

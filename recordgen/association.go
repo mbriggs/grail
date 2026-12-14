@@ -176,7 +176,23 @@ func keyArg(c schema.Column, value string) string {
 	return fmt.Sprintf("arel.Arg(%q,%q,%s)", ns, typ, keyValue(c, value))
 }
 
-func keyReader(owner schema.Table, cols []string, element string, encode func(schema.Column, string) string) (string, error) {
+// Keys can outlive their input rows in association scopes, FindMany and
+// deferred touches. Reuse the revision copier for native arrays, including
+// mutable elements such as bytea and numeric.
+func (g *generator) snapshotArrayKey(c schema.Column, field string) string {
+	if !c.Array {
+		return ""
+	}
+	typ := g.backend.column(c).scalar
+	if typ == "pgtype.TSVector" {
+		g.cloneLexemes = true
+	}
+	copy := generator{imports: g.imports}
+	copy.cloneField(field, "[]"+typ, 0)
+	return copy.body.String()
+}
+
+func (g *generator) keyReader(owner schema.Table, cols []string, element string, encode func(schema.Column, string) string) (string, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "func(row *%s) []%s{\n", singular(owner), element)
 	var args []string
@@ -191,6 +207,11 @@ func keyReader(owner schema.Table, cols []string, element string, encode func(sc
 			fmt.Fprintf(&b, "if %s==nil{return nil}\n", field)
 			field = "*" + field
 		}
+		if c.Array {
+			local := "key" + GoName(name)
+			fmt.Fprintf(&b, "%s:=%s\n%s", local, field, g.snapshotArrayKey(c, local))
+			field = local
+		}
 		args = append(args, encode(c, field))
 	}
 	fmt.Fprintf(&b, "return []%s{%s}}", element, strings.Join(args, ","))
@@ -199,7 +220,7 @@ func keyReader(owner schema.Table, cols []string, element string, encode func(sc
 
 func (g *generator) associationLiteral(owner schema.Table, model string, a association) (string, error) {
 	runtime := g.backend.runtime()
-	key, err := keyReader(owner, a.local, "arel.Argument", keyArg)
+	key, err := g.keyReader(owner, a.local, "arel.Argument", keyArg)
 	if err != nil {
 		return "", err
 	}
@@ -235,7 +256,7 @@ func (g *generator) associationLiteral(owner schema.Table, model string, a assoc
 	if !a.via.write {
 		return path, nil
 	}
-	targetKey, err := keyReader(a.target, s.remote, "arel.Argument", keyArg)
+	targetKey, err := g.keyReader(a.target, s.remote, "arel.Argument", keyArg)
 	if err != nil {
 		return "", err
 	}

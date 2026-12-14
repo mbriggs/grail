@@ -22,6 +22,48 @@ func (db *counted) Query(ctx context.Context, sql string, args ...any) (pgx.Rows
 	return db.Tx.Query(ctx, sql, args...)
 }
 
+func TestRetainedArrayKeys(t *testing.T) {
+	ctx := t.Context()
+	conn, err := pgx.Connect(ctx, os.Getenv("GRAIL_TEST_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	parts := [][]byte{[]byte("abc"), []byte("def")}
+	segment := Segments.Key(parts)
+	parts[0][0] = 'x'
+	parts[1] = nil
+	if found, err := Segments.FindMany(ctx, conn, segment); err != nil || len(found) != 1 {
+		t.Fatal("retained bytea array", found, err)
+	}
+
+	path := []int32{1, 2}
+	key := Routes.Key(path)
+	stops := Routes.Stops.For(Route{Path: path})
+	err = record.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
+		if err := Routes.TouchLater(ctx, tx, path); err != nil {
+			return err
+		}
+		path[0] = 3
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := Routes.FindMany(ctx, conn, key, Routes.Key([]int32{1, 2}))
+	if err != nil || len(rows) != 1 || rows[0].Contains != "north" {
+		t.Errorf("retained key: %v, %v", rows, err)
+	}
+	stop, err := stops.First(ctx, conn)
+	if err != nil || stop.ID != 1 {
+		t.Errorf("retained scope: %v, %v", stop, err)
+	}
+	touched, err := Routes.Where(Routes.UpdatedAt.IsNotNull()).All(ctx, conn)
+	if err != nil || len(touched) != 1 || touched[0].Contains != "north" {
+		t.Errorf("deferred touch: %v, %v", touched, err)
+	}
+}
+
 func TestLoad(t *testing.T) {
 	ctx := t.Context()
 	conn, err := pgx.Connect(ctx, os.Getenv("GRAIL_TEST_URL"))
