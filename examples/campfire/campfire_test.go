@@ -167,6 +167,41 @@ func signup() url.Values {
 	return url.Values{"user[name]": {"Ada"}, "user[email_address]": {"Ada@example.org"}, "user[password]": {"secret123456"}, "account[name]": {"Ignored"}, "user[role]": {"bot"}}
 }
 
+func TestCredentialForms(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	b := newBrowser(web.Routes(db))
+	expect(t, b.request("/first_run", nil, nil), 200, "")
+	for _, key := range []string{"user[name]", "user[email_address]", "user[password]"} {
+		form := signup()
+		form.Add(key, "")
+		expect(t, b.request("/first_run", form, nil), 400, "")
+	}
+	admin, path := installed(t, db)
+	expect(t, b.request("/session/new", nil, nil), 200, "")
+	for _, key := range []string{"email_address", "password"} {
+		form := url.Values{"email_address": {"ada@example.org"}, "password": {"secret123456"}}
+		form.Add(key, "different")
+		expect(t, b.request("/session", form, nil), 400, "")
+	}
+	failed := b.request("/session", url.Values{"email_address": {"a&b@example.org"}, "password": {"never-redisplay"}}, nil)
+	expect(t, failed, 401, "")
+	if !strings.Contains(failed.Body.String(), `value="a&amp;b@example.org"`) || strings.Contains(failed.Body.String(), "never-redisplay") {
+		t.Fatal("failed login should retain only the escaped email")
+	}
+	form := signup()
+	form.Set("user[email_address]", "guest@example.org")
+	form.Add("user[name]", "second")
+	expect(t, b.request(path, form, nil), 400, "")
+	if b.cookies["session_token"] != nil {
+		t.Fatal("rejected form started a session")
+	}
+	expect(t, admin.request("/account", verifySetting(true), nil), 302, "/account/edit")
+	expect(t, b.request(path+"/email_verification", url.Values{"email_address": {"guest@example.org", "other@example.org"}}, nil), 400, "")
+	expect(t, b.request(path+"?verification_token=a&verification_token=b", nil, nil), 400, "")
+	expect(t, b.request(path, url.Values{"verification_token": {"a", "b"}}, nil), 400, "")
+}
+
 func TestFirstRun(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

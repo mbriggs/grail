@@ -87,10 +87,15 @@ func accountResult(w http.ResponseWriter, r *http.Request, err error, notice str
 
 func (a *app) join(w http.ResponseWriter, r *http.Request, account chat.Account) {
 	path := "/join/" + account.JoinCode
-	token := r.URL.Query().Get("verification_token")
+	values := r.URL.Query()
 	if r.Method == "POST" {
-		token = r.PostForm.Get("verification_token")
+		values = r.PostForm
 	}
+	if repeated(values, "verification_token") {
+		http.Error(w, "Invalid verification token.", http.StatusBadRequest)
+		return
+	}
+	token := values.Get("verification_token")
 	email, err := a.invitations.Address(r.Context(), account, token)
 	if err != nil {
 		verificationError(w, r, path, token, err)
@@ -116,7 +121,7 @@ func (a *app) join(w http.ResponseWriter, r *http.Request, account chat.Account)
 	}
 	input, err := registration(r)
 	if err != nil {
-		http.Error(w, "Invalid upload.", 400)
+		http.Error(w, "Invalid registration.", 400)
 		return
 	}
 	session, err := a.invitations.Join(r.Context(), account.JoinCode, token, input, d)
@@ -157,6 +162,10 @@ func (a *app) verify(w http.ResponseWriter, r *http.Request, account chat.Accoun
 	}
 	if r.Method != "POST" {
 		page{Name: account.Name, JoinPath: path, Alert: verifyAlert.take(w, r)}.render(w, r, "verify", 200)
+		return
+	}
+	if repeated(r.PostForm, "email_address") {
+		http.Error(w, "Invalid email address.", http.StatusBadRequest)
 		return
 	}
 	email := strings.ToLower(strings.TrimSpace(r.PostForm.Get("email_address")))

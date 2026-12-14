@@ -71,6 +71,13 @@ without creating a session or CSRF cookie.
 
 ## Sessions across tabs
 
+[Campfire credential forms](examples/campfire/campfire_test.go) reject
+repeated registration fields, sign-in credentials, verification addresses
+and tokens with HTTP 400. Before this check, conflicting names could
+complete first-run setup using the first value. This follows Grail's
+[scalar input rules](web/README.md). A failed sign-in retains the escaped
+email and leaves the password blank, as in Campfire's Rails sign-in view.
+
 [Campfire profile requests](examples/campfire/profile_test.go) exercised
 sign-in, credential rotation and logout with a shared cookie jar. A
 profile notice previously appeared on account settings when another tab

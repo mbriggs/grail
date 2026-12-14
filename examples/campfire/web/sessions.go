@@ -74,6 +74,10 @@ func (a *app) signOut(w http.ResponseWriter, r *http.Request, s chat.Session) {
 }
 
 func (a *app) signIn(w http.ResponseWriter, r *http.Request) {
+	if repeated(r.PostForm, "email_address", "password") {
+		http.Error(w, "Invalid sign-in.", http.StatusBadRequest)
+		return
+	}
 	email := r.PostForm.Get("email_address")
 	rejected := page{MailDisabled: a.invitations.MailDisabled, Email: email, Alert: "Too many requests or unauthorized."}
 	d := device(r)

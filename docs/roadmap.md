@@ -175,8 +175,9 @@ distinguishes framework work from application policy. These are acceptance
 scenarios. A working library integration can satisfy one.
 
 - [x] **Sessions and controllers.** [HTTP and Chromium checks](../COVERAGE.md#sessions-across-tabs)
-  cover rotation, revocation, protected retries, CSRF, destination notices
-  and overlapping routes. [D26](../DECISIONS.md#d26-retire-the-fixed-name-webflash-map)
+  cover ambiguous credentials, rotation, revocation, protected retries,
+  CSRF, destination notices and overlapping routes.
+  [D26](../DECISIONS.md#d26-retire-the-fixed-name-webflash-map)
   tracks the unused public flash helper.
 - [x] **Views, Turbo and assets.** [Campfire message checks](../COVERAGE.md#message-views-and-assets)
   cover a full page and frame, escaped redisplay, HTML redirects, live
