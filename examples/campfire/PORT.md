@@ -234,7 +234,11 @@ The table paste and formatted Trix edit cases in upstream `test/system/composer_
 
 The [editor](web/assets/editor.js) parses pasted HTML in an inert template and rebuilds formatting before insertion. It drops remote images and styles. The browser test checks requests, link filtering, literal text fallback, selection and undo. The server still filters every submitted message independently. The browser only attempts rich paste for HTML up to 32 KiB and 100 levels deep. A clipboard with no usable formatting can supply plain text. Draft storage remains text only.
 
-Campfire’s `composer_controller.js#pasteFiles` queues multiple files. Grail keeps one file per message and routes a single pasted file through the file input’s existing validation. A second paste leaves the selected file in place. Multi-file sends and drag and drop remain open.
+### File uploads
+
+Campfire’s `composer_controller.js`, `drop_target_controller.js` and `models/file_uploader.js` collect selected files, sort by name and send each with its own client ID. All five upstream `test/system/uploading_files_test.rb` cases passed in Chrome with 31 assertions and no skips. Grail uses the existing live outbox and one authorized multipart POST per message. Each successful file has its own transaction, with no schema change. A single file retains Grail’s caption support. Multiple files leave text for a separate message. The plain form, edit screen and historical timelines still submit one file at a time.
+
+[Chrome](testdata/uploads.mjs) drops files alongside a picker selection, removes one, refuses the first request and downloads the other two from a second session. It restores only the rejected file, checks the 5 MiB limit without posting an oversized file and verifies that a full draft stays put when it cannot fit in the outbox. Network errors and redirects use intercepted requests. The [clipboard scenario](testdata/paste.mjs) checks repeated file pastes. File-only failures stay local to their card. Room and session revocations can still close the live page. Upload progress, local image previews and multi-file sends outside live timelines remain open.
 
 ### Quoted replies
 

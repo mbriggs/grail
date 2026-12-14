@@ -131,13 +131,13 @@ From this directory set `GRAIL_TEST_URL` to a maintenance database on a disposab
 GRAIL_TEST_URL=postgres:///postgres go test -race -count=1 ./...
 ```
 
-Paste formatted text or a table into the composer or edit field. You can also paste a single file into the composer. Use the file picker to replace an existing selection.
+Paste formatted text or a table into the composer or edit field. On the live timeline, pick, paste or drop files into the room. Use the removal buttons to adjust your selection. A single file can have a caption. With multiple files, each gets its own message and any text goes into a separate message. The outbox holds up to eight messages including pending and failed sends. You can restore or dismiss each failed upload separately.
 
 Choose **Reply** on a message without an attachment to quote it with the author’s name and a link to the original. Edit the quote or type underneath it before sending.
 
 On desktop, Enter sends a quick reply and Shift+Enter starts a new line. Expand **Rich text** to use Enter for line breaks. Control+Enter or Command+Enter sends from either mode. Up in a blank live composer opens your last visible message for editing. Escape leaves the edit page without saving. On a touch device, use **Send**.
 
-To run all browser scenarios, install Node, Chrome and playwright-core. Set `GRAIL_PLAYWRIGHT` to the absolute directory of the playwright-core package and run `go test -count=1 -run '^Test(LiveBrowsers|Browser.*)$' .` with the maintenance URL set. They cover [password recovery](testdata/password_reset.mjs), [typing and reconnects](testdata/live.mjs), [scroll position and missed updates](testdata/reconcile.mjs), [overlapping sends](testdata/sending.mjs), [quoted replies](testdata/reply.mjs), [clipboard and formatting](testdata/paste.mjs) and [composer shortcuts, edits and deletion](testdata/composer.mjs).
+To run all browser scenarios, install Node, Chrome and playwright-core. Set `GRAIL_PLAYWRIGHT` to the absolute directory of the playwright-core package and run `go test -count=1 -run '^Test(LiveBrowsers|Browser.*)$' .` with the maintenance URL set. They cover [password recovery](testdata/password_reset.mjs), [typing and reconnects](testdata/live.mjs), [scroll position and missed updates](testdata/reconcile.mjs), [overlapping sends](testdata/sending.mjs), [file uploads](testdata/uploads.mjs), [quoted replies](testdata/reply.mjs), [clipboard and formatting](testdata/paste.mjs) and [composer shortcuts, edits and deletion](testdata/composer.mjs).
 
 The [setup](campfire_test.go), [invitation](invitation_test.go), [room](rooms_test.go), [message](messages_test.go) and [media](media_test.go) tests compare recorded Rails traces and also exercise failure paths and concurrency. Without the maintenance URL the database cases skip. See [PORT.md](PORT.md) for the reference revision, comparison procedure and planned work.
 

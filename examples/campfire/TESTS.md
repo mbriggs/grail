@@ -150,6 +150,6 @@ The [port ledger](PORT.md) tracks the smaller set of behaviors exercised in Go. 
 | `system/subscribing_to_notifications_test.rb` | 2 |  |
 | `system/unfurling_links_test.rb` | 1 |  |
 | `system/unread_rooms_test.rb` | 4 |  |
-| `system/uploading_files_test.rb` | 5 |  |
+| `system/uploading_files_test.rb` | 5 | [Yes](PORT.md#file-uploads) |
 | `system/using_custom_emoji_test.rb` | 6 |  |
-| **Total** | **994** | **31 files** |
+| **Total** | **994** | **42 files plus one partial** |

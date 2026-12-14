@@ -98,6 +98,8 @@ textarea, .search input { min-width: 0; flex: 1; font: inherit; resize: vertical
 .prose table { border-collapse: collapse }
 .prose td,.prose th { border: 1px solid #ddd; padding: .3rem }
 #timeline .prose a { display: inline; font-size: inherit }
+.attachments:not(:empty) { display: flex; flex-wrap: wrap; gap: .3rem; padding: .5rem; max-height: 8rem; overflow: auto }
+.attachments button { font-size: .8rem; padding: .25rem .6rem; overflow-wrap: anywhere }
 .upload-file { display: flex; flex-wrap: wrap; gap: .4rem; font-size: .8rem; color: #59574f; align-items: center; padding: .55rem; border-top: 1px solid #eee }
 .upload-file input[type=file] { min-width: 0; max-width: 100%; font-size: .85rem }
 .attachment { display: block; overflow-wrap: anywhere }

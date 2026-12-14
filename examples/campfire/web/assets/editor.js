@@ -78,20 +78,20 @@ for (const editor of document.querySelectorAll(".editor")) {
   file.addEventListener("change", () => {
     alert.hidden = true
     if (file.files.length && remove) remove.checked = false
-    file.setCustomValidity(file.files[0]?.size > 5 * 1024 * 1024 ? "Choose a file up to 5 MiB." : "")
+    file.setCustomValidity(!file.multiple && file.files[0]?.size > 5 * 1024 * 1024 ? "Choose a file up to 5 MiB." : "")
     file.reportValidity()
   })
   field.addEventListener("paste", event => {
     event.preventDefault()
     const data = event.clipboardData
     if (compose && data.files.length) {
-      if (data.files.length > 1 || file.files.length) {
+      if (!file.multiple && (data.files.length > 1 || file.files.length)) {
         alert.textContent = "Attach one file per message. Use the file picker to replace it."
         alert.hidden = false
         return
       }
       const transfer = new DataTransfer()
-      transfer.items.add(data.files[0])
+      for (const item of data.files) transfer.items.add(item)
       file.files = transfer.files
       file.dispatchEvent(new Event("change"))
       return
