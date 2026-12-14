@@ -30,7 +30,11 @@ type columnType struct {
 type postgresBackend struct{}
 
 func (postgresBackend) column(c schema.Column) columnType {
-	typ := columnType{textColumn: "Text", scalar: scalar(c), ordered: ordered(c)}
+	typ := columnType{scalar: scalar(c), ordered: ordered(c)}
+	// XML also scans into a string, but has no native text operators.
+	if typ.scalar == "string" && typ.ordered {
+		typ.textColumn = "Text"
+	}
 	typ.identity = true // Native keys can support equality without cursor ordering.
 	typ.cursor = typ.ordered || c.Type == "bool" || c.Type == "bytea" || c.Type == "oid"
 	if c.TypeSchema == "pg_catalog" && !c.Array {
@@ -156,7 +160,7 @@ func (g *generator) queries(t schema.Table, model string, overloads map[string]i
 		case c.TypeSchema == "pg_catalog" && c.Type == "tsvector":
 			column = fmt.Sprintf("arel.TSVector[%s,%s]", model, typ)
 			literal = fmt.Sprintf("%s{Column:%q}", column, c.Name)
-		case typ == "string":
+		case native.textColumn != "":
 			column = fmt.Sprintf("arel.%s[%s]", native.textColumn, model)
 			literal = fmt.Sprintf("arel.%sColumn[%s](%q)", native.textColumn, model, c.Name)
 		case native.date && g.backend.runtime() == "sqlite":

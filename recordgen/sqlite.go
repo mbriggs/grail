@@ -42,7 +42,10 @@ type sqliteBackend struct{}
 
 func (sqliteBackend) column(c schema.Column) columnType {
 	field := sqliteType(c)
-	typ := columnType{textColumn: "SQLiteText", scalar: field, version: field == "int64", date: c.Type == "DATE", timestamp: field == "time.Time" && c.Type != "DATE", ordered: field == "time.Time"}
+	typ := columnType{scalar: field, version: field == "int64", date: c.Type == "DATE", timestamp: field == "time.Time" && c.Type != "DATE", ordered: field == "time.Time"}
+	if field == "string" {
+		typ.textColumn = "SQLiteText"
+	}
 	// Date strings and booleans can have several stored representations
 	// for a single Go value, so typed endpoints cannot identify them.
 	typ.cursor = field != "time.Time" && field != "bool"

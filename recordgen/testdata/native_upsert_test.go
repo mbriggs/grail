@@ -150,3 +150,37 @@ func testCitext(t *testing.T, conn *pgx.Conn) {
 		t.Fatal("domain check missing", err)
 	}
 }
+
+// Mirrors Active Record's PostgreSQL xml_test.rb on a generated model.
+func testXML(t *testing.T, conn *pgx.Conn) {
+	ctx := t.Context()
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	p := Products
+	row, err := p.Create(ctx, tx, p.ID.Set(8001), p.Markup.Null())
+	if err != nil || row.Markup != nil {
+		t.Fatal(row, err)
+	}
+	payload := "<foo>bar</foo>"
+	row.Markup = &payload
+	saved, err := p.Save(ctx, tx, row)
+	if err != nil || saved.Markup == nil || *saved.Markup != payload {
+		t.Fatal(saved, err)
+	}
+	scope := p.Where(p.ID.Eq(row.ID), p.Markup.IsNotNull())
+	got, err := record.Pick(ctx, tx, p.Markup.SelectFrom(scope))
+	if err != nil || got != payload {
+		t.Fatal(got, err)
+	}
+	const updated = "<bar>baz</bar>"
+	if n, err := scope.UpdateAll(ctx, tx, p.Markup.Set(updated)); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	reloaded, err := p.Find(ctx, tx, row.ID)
+	if err != nil || reloaded.Markup == nil || *reloaded.Markup != updated {
+		t.Fatal(reloaded, err)
+	}
+}

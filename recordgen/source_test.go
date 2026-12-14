@@ -193,6 +193,7 @@ func TestScan(t *testing.T) {
  if err:=RegisterTypes(ctx,conn);err!=nil{t.Fatal(err)}
  testNamedIndexes(t,conn)
  testNativeUpserts(t,conn)
+ testXML(t,conn)
  testCitext(t,conn)
  testProductDiff(t,conn)
  opts:=record.BatchOptions[Rank]{Size:1}
@@ -278,7 +279,7 @@ func TestScan(t *testing.T) {
 func TestQueryTypeErrors(t *testing.T) {
 	t.Parallel()
 	tables := []schema.Table{
-		{Schema: "public", Name: "posts", Columns: []schema.Column{{Name: "author_id", TypeSchema: "pg_catalog", Type: "int8"}, {Name: "published", TypeSchema: "pg_catalog", Type: "bool"}}},
+		{Schema: "public", Name: "posts", Columns: []schema.Column{{Name: "author_id", TypeSchema: "pg_catalog", Type: "int8"}, {Name: "published", TypeSchema: "pg_catalog", Type: "bool"}, {Name: "payload", TypeSchema: "pg_catalog", Type: "xml"}}},
 		{Schema: "public", Name: "users", Columns: []schema.Column{{Name: "id", TypeSchema: "pg_catalog", Type: "int8"}}},
 	}
 	tables[0].ForeignKeys = []schema.ForeignKey{{Name: "author_fk", Columns: []string{"author_id"}, ReferencedSchema: "public", ReferencedTable: "users", ReferencedColumns: []string{"id"}}}
@@ -302,6 +303,9 @@ var _ = Posts.AuthorID.SetPtr(new(bool))
 var _ = Posts.Where(Posts.AuthorID.Eq("wrong"))
 var _ = Posts.Where(Users.ID.Eq(1))
 var _ = Posts.Where(Posts.Published.Gt(true))
+var _ = Posts.Payload.Lower()
+var _ = Posts.Payload.ILike("%foo%")
+var _ = Posts.Payload.Lt("<foo/>")
 var _ = Posts.Where(Posts.Published.InQuery(Users.ID.SelectFrom(Users)))
 var _ = Posts.Join(arel.On(Posts.Published, Users, Users.ID))
 var _ = Posts.Query().Project(Users.ID)

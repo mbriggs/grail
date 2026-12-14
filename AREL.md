@@ -1,6 +1,6 @@
-# PostgreSQL queries with Arel
+# PostgreSQL and SQLite queries with Arel
 
-Run `grail db:generate` after migrating. The examples use the generated names from the [store example](README.md#typed-queries) inside the domain package. Import `grail/arel` for SQL and `grail/record` for pgx execution. Pass a connection, pool or transaction as db.
+Run `grail db:generate` after migrating. The examples use the generated names from the [store example](README.md#typed-queries) inside the domain package. Import `grail/arel` for SQL and `grail/record` for pgx execution. The [SQLite example](examples/sqlite/README.md) uses `grail/record/sqlite` with `database/sql`. Pass a connection, pool or transaction as db.
 
 ## Choose the result shape
 
@@ -392,7 +392,7 @@ This example assumes explicit IDs are allowed and omitted columns have defaults 
 - JSONB supports containment, key checks, Path and TextAt. Arrays support element membership, containment and overlap. Ranges support element and range containment, overlap, adjacency and bounds. Search accepts a text search configuration and web search query on text or tsvector. Text.Search binds its configuration, so generic plans may miss a fixed-configuration expression index. For predictable index use, index a generated tsvector column and call its Search method.
 - Call and CallIn quote function identifiers. For syntax the builder lacks, `arel.Raw[Post, bool]([]string{"length(title) > ", ""}, minLength)` interleaves trusted SQL fragments with bound values. A mismatched fragment count panics. Keep user input in values. Raw SQL owns its own column qualification.
 - Go checks row scopes and value types on typed operations. PostgreSQL checks aliases, function signatures, operator support, grouping rules and compatible projection shapes. The caller specifies custom expression results and scan structs. Generating stored function wrappers remains optional.
-- The builder targets PostgreSQL and pgx. It omits adapter visitors, configurable placeholder formats, SQL prefix and suffix injection, runner caches and the full range of SQL window frame specifications.
+- Regenerate PostgreSQL models with XML fields to get a plain `arel.Column[T, string]`. Use `Set`, `Null`, `IsNull` and projections as usual. PostgreSQL XML lacks native text matching, equality and ordering. Direct text helpers such as `ILike` are unavailable. Base column methods such as `Eq` and `Asc` still compile but require a suitable operator in the database. Cast explicitly to text in SQL for a lexical comparison.
 
 ## Behavior map
 
