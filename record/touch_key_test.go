@@ -1,11 +1,13 @@
 package record
 
 import (
+	"math"
 	"math/big"
 	"reflect"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"grail/internal/testdb"
 )
 
 func TestDecimalTouchIdentity(t *testing.T) {
@@ -50,5 +52,41 @@ func TestCompositeTouchIdentity(t *testing.T) {
 	}
 	if reflect.DeepEqual(touchIdentity([]any{[]pgtype.Numeric(nil)}), touchIdentity([]any{[]pgtype.Numeric{}})) {
 		t.Fatal("NULL array matched empty array")
+	}
+}
+
+func TestIntervalTouchIdentity(t *testing.T) {
+	t.Parallel()
+	db := testdb.Postgres(t)
+	values := []pgtype.Interval{{}}
+	for _, months := range []int32{math.MinInt32, -1, 0, 1, math.MaxInt32} {
+		for _, days := range []int32{math.MinInt32, -30, -1, 0, 1, 30, math.MaxInt32} {
+			for _, micros := range []int64{math.MinInt64, -86_400_000_001, -1, 0, 1, 86_399_999_999, math.MaxInt64} {
+				values = append(values, pgtype.Interval{Months: months, Days: days, Microseconds: micros, Valid: true})
+			}
+		}
+	}
+	rows, err := db.Query(t.Context(), `
+		WITH samples AS (SELECT * FROM unnest($1::interval[]) WITH ORDINALITY AS x(v,i))
+		SELECT a.i-1, b.i-1, a.v IS NOT DISTINCT FROM b.v
+		FROM samples a CROSS JOIN samples b`, values)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	count := 0
+	for rows.Next() {
+		var i, j int
+		var equal bool
+		if err := rows.Scan(&i, &j, &equal); err != nil {
+			t.Fatal(err)
+		}
+		if (intervalIdentity(values[i]) == intervalIdentity(values[j])) != equal {
+			t.Fatalf("PostgreSQL equality %t for %v and %v", equal, values[i], values[j])
+		}
+		count++
+	}
+	if count != len(values)*len(values) || rows.Err() != nil {
+		t.Fatal(count, rows.Err())
 	}
 }

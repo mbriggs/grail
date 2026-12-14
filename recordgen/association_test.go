@@ -43,6 +43,9 @@ func TestAssociations(t *testing.T) {
    ADD tiers nummultirange NOT NULL DEFAULT '{(,1.250],[3,4)}',
    ADD plans nummultirange[] NOT NULL DEFAULT ARRAY['{[1.250,2)}'::nummultirange];
  INSERT INTO rates VALUES (1.25),(1.26);
+ CREATE TABLE terms(duration interval, breaks interval[], renewed interval NOT NULL DEFAULT '1 month',
+   updated_at timestamptz, lock_version bigint NOT NULL DEFAULT 0, PRIMARY KEY(duration, breaks));
+ INSERT INTO terms VALUES ('1 month', ARRAY[interval '-1 microsecond']);
  CREATE TABLE samples(single real, reading double precision, xs real[], ys double precision[],
    updated_at timestamptz, lock_version bigint NOT NULL DEFAULT 0,
    PRIMARY KEY(single, reading, xs, ys));

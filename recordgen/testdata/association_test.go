@@ -858,3 +858,40 @@ func TestRangeQueries(t *testing.T) {
 		t.Fatal("gap matched", ok, err)
 	}
 }
+
+func TestIntervalKeyTouch(t *testing.T) {
+	ctx := t.Context()
+	conn, err := pgx.Connect(ctx, os.Getenv("GRAIL_TEST_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	days := pgtype.Interval{Days: 30, Valid: true}
+	breaks := []pgtype.Interval{{Days: -1, Microseconds: 86400000000 - 1, Valid: true}}
+	err = record.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
+		if err := Terms.TouchLater(ctx, tx, days, breaks, 0); err != nil {
+			return err
+		}
+		return record.TransactionFunc(ctx, tx, func(child pgx.Tx) error {
+			rows, err := Terms.TouchWhere(ctx, child, Terms.Where(Terms.Duration.Eq(days)))
+			if err == nil && len(rows) != 1 {
+				t.Fatal(rows)
+			}
+			return err
+		})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, err := Terms.Find(ctx, conn, days, breaks)
+	if err != nil || row.LockVersion != 2 || row.Duration.Months != 1 || row.Breaks[0].Microseconds != -1 {
+		t.Fatal(row, err)
+	}
+	// Calendar arithmetic distinguishes a month from 30 days even though
+	// a unique index considers them the same key.
+	row.Renewed = days
+	saved, err := Terms.Save(ctx, conn, row)
+	if err != nil || saved.LockVersion != 3 || saved.Renewed != days {
+		t.Fatal(saved, err)
+	}
+}
