@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"grail/arel"
@@ -53,7 +54,7 @@ type SharedRoom struct {
 func (s SharedRoom) Validate() model.Errors[Room] {
 	var errs model.Errors[Room]
 	errs.Require(Rooms.Name, s.Name, "Enter a room name.")
-	if strings.ContainsRune(s.Name, 0) {
+	if !utf8.ValidString(s.Name) || strings.ContainsRune(s.Name, 0) {
 		errs.Add(Rooms.Name, "Room name is invalid.")
 	}
 	switch s.Kind {

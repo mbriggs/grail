@@ -87,6 +87,17 @@ func TestRoomFormSubmissions(t *testing.T) {
 	expect(t, member.request("/rooms/closeds/1", invalid, nil), 403, "")
 	invalid.Set("user_ids[]", "bad")
 	expect(t, admin.request("/rooms/closeds/1", invalid, nil), 400, "")
+	for _, tc := range []struct {
+		names  []string
+		status int
+	}{
+		{[]string{"Team", "Other"}, 400},
+		{[]string{"Bad\xff"}, 422},
+		{[]string{"Bad\x00"}, 422},
+	} {
+		values := url.Values{"_method": {"PATCH"}, "room[name]": tc.names, "user_ids[]": {"1", "2"}}
+		expect(t, admin.request("/rooms/closeds/1", values, nil), tc.status, "")
+	}
 	rooms, err := chat.Rooms.All(t.Context(), db)
 	check(t, err)
 	if len(rooms) != 1 || rooms[0].Name != "All Talk" || rooms[0].Kind != "open" {
@@ -97,5 +108,14 @@ func TestRoomFormSubmissions(t *testing.T) {
 	if len(members) != 2 {
 		t.Fatal("failed form changed membership")
 	}
-	expect(t, admin.request("/rooms/closeds/1", url.Values{"_method": {"PATCH"}, "room[name]": {"Team"}, "user_ids[]": {"1", "2"}}, nil), 302, "/rooms/1")
+	values := url.Values{
+		"_method": {"PATCH"}, "room[name]": {"Team"}, "user_ids[]": {"1", "2"},
+		"room[kind]": {"direct"}, "room[creator_id]": {"2"}, "room[id]": {"77"},
+	}
+	expect(t, admin.request("/rooms/closeds/1?room[name]=Other", values, nil), 302, "/rooms/1")
+	room, err := chat.Rooms.Find(t.Context(), db, 1)
+	check(t, err)
+	if room.Name != "Team" || room.Kind != "closed" || room.CreatorID != rooms[0].CreatorID {
+		t.Fatal("room accepted fields outside the operation", room)
+	}
 }

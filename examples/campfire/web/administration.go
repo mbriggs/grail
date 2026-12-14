@@ -81,9 +81,9 @@ func (a *app) roomForm(kind string) func(http.ResponseWriter, *http.Request, cha
 			a.renderRoomForm(w, r, *s.User, id, kind, nil, nil)
 			return
 		}
-		input, err := bindRoom(r, id, kind)
+		input, err := bindRoom(r.PostForm, kind)
 		if err != nil {
-			http.Error(w, "Invalid member.", http.StatusBadRequest)
+			http.Error(w, "Invalid room parameters.", http.StatusBadRequest)
 			return
 		}
 		var room chat.Room
@@ -100,20 +100,16 @@ func (a *app) roomForm(kind string) func(http.ResponseWriter, *http.Request, cha
 	}
 }
 
-func roomFields(kind string, id int64, initial string, values url.Values) (web.Form[chat.Room], string) {
-	form := web.NewForm[chat.Room]("room", web.Paths("/rooms/"+kind+"s"), id, values)
-	if kind == "direct" {
-		return form, ""
+func bindRoom(values url.Values, kind string) (chat.SharedRoom, error) {
+	input := chat.SharedRoom{Kind: kind}
+	if kind != "direct" {
+		if len(values["room[name]"]) > 1 {
+			return input, errors.New("repeated room name")
+		}
+		input.Name = values.Get("room[name]")
 	}
-	name := web.Text(&form, chat.Rooms.Name, "Room name", initial)
-	return form, name
-}
-
-func bindRoom(r *http.Request, id int64, kind string) (chat.SharedRoom, error) {
-	_, name := roomFields(kind, id, "", r.PostForm)
-	input := chat.SharedRoom{Kind: kind, Name: name}
 	if kind != "open" {
-		for _, raw := range r.PostForm["user_ids[]"] {
+		for _, raw := range values["user_ids[]"] {
 			n, err := strconv.ParseInt(raw, 10, 64)
 			if err != nil || n < 1 {
 				return input, errors.New("invalid member")
@@ -146,7 +142,10 @@ func (a *app) renderRoomForm(w http.ResponseWriter, r *http.Request, u chat.User
 			invalid.AddBase("members", "Choose valid members.")
 		}
 	}
-	p.RoomForm, _ = roomFields(kind, id, p.Room.Name, submitted)
+	p.RoomForm = web.NewForm[chat.Room]("room", web.Paths("/rooms/"+kind+"s"), id, submitted)
+	if kind != "direct" {
+		web.Text(&p.RoomForm, chat.Rooms.Name, "Room name", p.Room.Name)
+	}
 	p.RoomForm.Valid(invalid)
 	p.render(w, r, "roomForm", status)
 }
