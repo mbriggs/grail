@@ -198,7 +198,7 @@ func TestRejectInvalidInputs(t *testing.T) {
 func TestGeneratedProfile(t *testing.T) {
 	t.Chdir(t.TempDir())
 	for name, code := range map[string]string{
-		"go.mod": "module example\n\ngo 1.25.0\n",
+		"go.mod": "module example\n\ngo 1.27.0\n",
 		"sample.go": `package sample
  type Item[T,U any] struct{}
  func (*Item[T,U]) Name() string {return "item"}

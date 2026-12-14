@@ -1,6 +1,6 @@
 # SQLite inventory
 
-This example generates its own [inventory package](inventory/records.gen.go) from a SQLite file. It uses the pure Go modernc.org/sqlite driver in a separate Go 1.26 module. No PostgreSQL server or DATABASE_URL is needed. The CLI, application and Go tests use an embedded SQLite driver. The application embeds the [migration files](db/migrate) and checks for pending changes when it opens the file.
+This example generates its own [inventory package](inventory/records.gen.go) from a SQLite file. It uses the pure Go modernc.org/sqlite driver in a separate Go 1.27 module. No PostgreSQL server or DATABASE_URL is needed. The CLI, application and Go tests use an embedded SQLite driver. The application embeds the [migration files](db/migrate) and checks for pending changes when it opens the file.
 
 ## Generate and test
 

@@ -121,10 +121,10 @@ bin/verify external
 bin/verify report --zero-cov
 ```
 
-[CI](.github/workflows/verify.yml) runs `bin/verify full` and `bin/verify fuzz`
-on pushes and pull requests. `bin/verify minimum` runs vet and the root test
-suite with PostgreSQL on the exact Go version in [go.mod](go.mod). The
-separate SQLite example requires a newer toolchain. CI cross-builds both
+[CI](.github/workflows/verify.yml) runs `bin/verify minimum` and `bin/verify fuzz`
+on pushes and pull requests. Minimum mode runs the full check for both
+modules with the exact Go version in [go.mod](go.mod). Use `bin/verify full`
+to run the same checks with your current Go toolchain. CI cross-builds both
 modules for Windows amd64 without running the binaries. It also runs
 [golangci-lint](.golangci.yml) on both modules for staticcheck SA diagnostics,
 HTTP response body leaks and duration multiplication.

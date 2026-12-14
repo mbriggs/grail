@@ -87,7 +87,7 @@ grail db:generate --sqlite inventory.db --check
 
 The migration and model generators use `--sqlite` before the name to select SQL syntax. SQL remains editable. The scaffold generator also accepts `--sqlite` before the name. Migration filenames, scopes, separators, version targets, redo, pending checks and missing-file handling share Grail's planner. Use `--dump=false` to skip the automatic development snapshot and record generation. SQLite supports prepare, setup, seed, migrate, up, down, forward, rollback, redo, check, version, status and schema dump/load. An empty plan leaves a missing database file and any pending schema snapshot untouched. Use `db:prepare` to create a fresh database even without migrations. Administrative create, drop and reset commands and coordinated MigrateAll remain PostgreSQL-only.
 
-For embedded migrations, register `_ "modernc.org/sqlite"` in the executable and use `migrate.Runner{SQLitePath: path, Sources: []fs.FS{files}, Environment: "development"}`. The [example](examples/sqlite/products.go) uses an embedded filesystem. The root module retains Go 1.25 support. The SQLite example pins a newer driver in its Go 1.26 module.
+For embedded migrations, register `_ "modernc.org/sqlite"` in the executable and use `migrate.Runner{SQLitePath: path, Sources: []fs.FS{files}, Environment: "development"}`. The [example](examples/sqlite/products.go) uses an embedded filesystem. Both modules require Go 1.27 or newer. The SQLite example pins a newer driver than the root module.
 
 ### Transactions and rebuilds
 

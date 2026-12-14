@@ -429,9 +429,8 @@ Generated apps retain `bin/grail`. One module removes separate vet, race,
 coverage, lint and Windows build invocations. Keep the SQLite required tests.
 
 The nested module does exercise a newer SQLite driver. Preserve that comparison
-in a generated app if supporting both versions matters. Decide the minimum Go
-version separately. The current root driver works with both apps and adopting
-the example's driver would raise the minimum from 1.25 to 1.26.
+in a generated app if supporting both versions matters. Both modules and
+new apps now require Go 1.27. Either driver works with this minimum.
 
 ### D22. How should new installs acquire the job schema?
 

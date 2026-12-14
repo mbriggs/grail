@@ -1,6 +1,6 @@
 module grail/examples/sqlite
 
-go 1.26.0
+go 1.27.0
 
 require (
 	grail v0.0.0

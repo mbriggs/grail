@@ -18,8 +18,11 @@ include both engines. [Alias trials](docs/record.md#preserving-explicit-types)
 also ran the query suite and selected Campfire message flows. Full adapter compatibility remains open.
 
 The [build matrix](.github/workflows/verify.yml) was exercised locally on
-macOS. Go 1.25.0 passed 78 required root tests with PostgreSQL. Both modules
-cross-built for Windows amd64 and passed golangci-lint v2.16.0. A temporary
+macOS. Go 1.27.0 passed the full race suites with 78 required root tests
+and 10 required SQLite example tests. Both modules and freshly generated
+PostgreSQL and SQLite apps rejected a forced Go 1.26.11 toolchain.
+Both modules cross-built for Windows amd64 and passed golangci-lint
+v2.16.0. A temporary
 negative fixture triggered SA4006, bodyclose and durationcheck.
 
 ## Scaffold onboarding
@@ -49,8 +52,8 @@ database with `GRAIL_APP_TEST_URL` set. SQLite ran without a database URL.
 Adding three lines to `ProductInput.Validate` rejected negative inventory.
 A separate request assertion verified 422 and the field message on both.
 This maintainer trial excludes a fresh developer's learning time, linking
-subscribers to products and restock delivery. The generated SQLite consumer
-used Go 1.25.0 in go.mod and SQLite v1.59.0, unlike the nested example.
+subscribers to products and restock delivery. The trial predates the
+shared Go 1.27 minimum.
 
 An existing routes file prevented a Route collision before writes. A broken
 template directory left a migration and two Go files in each app.
@@ -91,7 +94,8 @@ the scaffold's second implementation of assignment selection.
 
 ## SQLite module trial
 
-With database URLs unset, the nested example passed on Go 1.27.3 with
+Before the Go 1.27 minimum, the nested example passed with database
+URLs unset on Go 1.27.3 with
 modernc.org/sqlite v1.64.0 (requires Go 1.26). A Go overlay hid its go.mod
 and go.sum and changed the generation check to `go run ../../cmd/grail`.
 Passing the overlay in GOFLAGS let the subprocess see the same module.

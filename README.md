@@ -27,7 +27,7 @@ Visit [the inventory](http://127.0.0.1:3000/products). Use a dedicated developme
 
 ## Scaffold a web app
 
-Use Go 1.25 or newer and a POSIX shell. Install the CLI from this checkout and put the Go bin directory on PATH. PostgreSQL apps need a dedicated database URL and matching PostgreSQL client tools on PATH.
+Use Go 1.27 or newer and a POSIX shell. Install the CLI from this checkout and put the Go bin directory on PATH. PostgreSQL apps need a dedicated database URL and matching PostgreSQL client tools on PATH.
 
 ```sh
 go install ./cmd/grail
@@ -56,7 +56,7 @@ SQLite request tests migrate a temporary file and exercise full CRUD. PostgreSQL
 
 ## Try the persistence layer
 
-Use Go 1.25 or newer, a PostgreSQL server, and matching PostgreSQL client tools on PATH. Run the first command from this checkout. Choose a new development database.
+Use Go 1.27 or newer, a PostgreSQL server, and matching PostgreSQL client tools on PATH. Run the first command from this checkout. Choose a new development database.
 
 ```sh
 GRAIL_ROOT="$PWD"

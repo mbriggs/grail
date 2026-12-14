@@ -118,7 +118,7 @@ func writeGoMod(stage, module, root string) error {
 	if strings.ContainsAny(root, " \t\"") {
 		root = strconv.Quote(root)
 	}
-	body := fmt.Sprintf("module %s\n\ngo 1.25.0\n\nrequire grail v0.0.0\n\nreplace grail => %s\n\ntool grail/cmd/grail\n", module, root)
+	body := fmt.Sprintf("module %s\n\ngo 1.27.0\n\nrequire grail v0.0.0\n\nreplace grail => %s\n\ntool grail/cmd/grail\n", module, root)
 	return os.WriteFile(filepath.Join(stage, "go.mod"), []byte(body), 0644)
 }
 

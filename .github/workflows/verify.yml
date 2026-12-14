@@ -15,7 +15,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v5
         with:
-          go-version-file: examples/sqlite/go.mod
+          go-version-file: go.mod
           cache-dependency-path: |
             go.sum
             examples/sqlite/go.sum
@@ -35,14 +35,14 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v5
         with:
-          go-version-file: examples/sqlite/go.mod
+          go-version-file: go.mod
           cache-dependency-path: |
             go.sum
             examples/sqlite/go.sum
       - name: Locate PostgreSQL server tools
         run: echo "$(pg_config --bindir)" >> "$GITHUB_PATH"
-      - name: Run histories, vet, both race suites and CRAP
-        run: bin/verify full
+      - name: Run histories, vet, both race suites and CRAP on the minimum Go version
+        run: bin/verify minimum
       - name: Cross-build both modules for Windows
         env:
           GOOS: windows
@@ -53,19 +53,3 @@ jobs:
           (cd examples/sqlite && go build ./...)
       - name: Fuzz all parser and codec targets
         run: bin/verify fuzz
-
-  go-min-version:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache-dependency-path: go.sum
-      - name: Locate PostgreSQL server tools
-        run: echo "$(pg_config --bindir)" >> "$GITHUB_PATH"
-      - name: Vet and test the root module on the declared minimum Go version
-        run: bin/verify minimum

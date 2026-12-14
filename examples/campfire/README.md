@@ -6,7 +6,7 @@ Open **Custom emoji** from a room to add or remove images. Members can remove th
 
 ## Run locally
 
-Use Go 1.25 or newer, PostgreSQL 14 or newer and matching PostgreSQL client tools. Run from the Grail root with a dedicated, empty development database name.
+Use Go 1.27 or newer, PostgreSQL 14 or newer and matching PostgreSQL client tools. Run from the Grail root with a dedicated, empty development database name.
 
 ```sh
 cd examples/campfire

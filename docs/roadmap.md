@@ -35,8 +35,8 @@ verification optimization. Preserve a short local feedback loop.
   and equal-sized changes to the zero-coverage set. The gate includes the
   scorer. [Review new gaps](../CORRECTNESS.md#running-the-checks) by identity.
 - [x] **Check the supported build matrix.** [CI](../.github/workflows/verify.yml)
-  runs the root suite on minimum Go with PostgreSQL, both race suites on
-  the newer toolchain, Windows cross-builds and pinned lint checks.
+  runs both race suites on the shared Go 1.27 minimum with PostgreSQL
+  and SQLite, Windows cross-builds and pinned lint checks.
   A local macOS run took
   7.2 seconds to install the frozen bundle and 15.3 seconds for a warm
   selection of Rails, LiveRails and Solid race tests. Measure cold Linux

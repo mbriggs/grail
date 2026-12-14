@@ -6,7 +6,7 @@ A small inventory app for exercising Grail as it evolves. It uses the repository
 
 ## Run locally
 
-Use Go 1.25 or newer, a running PostgreSQL server and matching client tools on PATH. From the repository root, choose a dedicated local database. Adjust the URL for your PostgreSQL role and socket or host.
+Use Go 1.27 or newer, a running PostgreSQL server and matching client tools on PATH. From the repository root, choose a dedicated local database. Adjust the URL for your PostgreSQL role and socket or host.
 
 ```sh
 cd examples/store

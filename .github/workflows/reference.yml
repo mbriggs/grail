@@ -41,7 +41,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v5
         with:
-          go-version-file: grail/examples/sqlite/go.mod
+          go-version-file: grail/go.mod
           cache-dependency-path: |
             grail/go.sum
             grail/examples/sqlite/go.sum
