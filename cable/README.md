@@ -118,6 +118,29 @@ The fallback interval starts when a full sweep finishes, so a slow database stil
 
 Payloads are copied on delivery. A slow consumer holds at most its current batch and reads more on demand. If retention overtakes it, Next reports ErrGap. One cursor's gap leaves other cursors usable. See the [fan-out and batch tests](shared_test.go) and [SQLite stock displays](../examples/sqlite/stock_test.go).
 
+### Fan-out with lagging readers
+
+[BenchmarkSharedFanout](fanout_test.go) resumes 32 subscriptions on
+one retained PostgreSQL topic. Each reads 16 messages of 1 KiB in batches
+of eight. In the second run, eight readers start at different older
+positions and pause after one delivery until the other 24 finish.
+Every reader checks positions and mutates its own payload copy.
+
+| Per 512 deliveries | Same position | Eight lagging |
+| --- | ---: | ---: |
+| Elapsed | 229 µs | 454 µs |
+| SQL queries | 3.30 | 5.84 |
+| Cursors read | 3.30 | 18.57 |
+| Go heap bytes allocated | 611,270 | 768,156 |
+
+Medians of three one-second runs with Go 1.27.3 and PostgreSQL 18.7 on
+an Apple M5 Pro over a local socket. Scheduling determines which reads
+coalesce. Different positions can share a query through independent
+index seeks. Solid Cable posts callbacks from its channel listener to
+an executor. Grail lets each reader pull from its own position. The
+measurement includes subscription setup and catch-up, excluding socket
+writes to browsers and time spent waiting for a new broadcast.
+
 ## Batching and retention
 
 Broadcast and BroadcastBatch run on the supplied connection or transaction. For asynchronous publication, NewWriter accepts a pool-backed store and WriterOptions. Enqueue copies the payload into memory and can return ErrFull or ErrStopped. With an EncryptedLog, Enqueue rejects oversized payloads with ErrTooLarge before batching. Process failure can lose a queued message. Defaults are 256 queued messages, four per batch, a one-millisecond collection window and ten-second database timeouts. Close drains accepted messages. OnError receives asynchronous failures and Close returns the first one. The writer does not retry failed batches.

@@ -188,8 +188,10 @@ scenarios. A working library integration can satisfy one.
 - [x] **Cache failures.** [Compare Solid Cache Failsafe returns and reports](../cache/README.md#when-the-database-is-unavailable)
   with connection loss, timeouts and caller cancellation. SQLite labels can
   regenerate under contention. Failed invalidations remain observable.
-- [ ] **Solid Cache and Cable costs.** Measure exact versus sampled
-  eviction and cable fan-out under slow consumers.
+- [x] **Solid Cache and Cable costs.** [Capacity sampling](../cache/README.md#capacity-and-sampling)
+  reduced sweep time but missed targets in both directions.
+  [Lagging readers](../cable/README.md#fan-out-with-lagging-readers)
+  needed more cursor reads while fast readers finished independently.
 - [ ] **Advanced persistence.** Exercise encryption, custom types and
   multiple databases with upstream scenarios beyond Campfire. Track
   [remaining gaps](../COVERAGE.md#work-remaining).

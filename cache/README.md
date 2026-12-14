@@ -251,6 +251,30 @@ err := store.Maintain(ctx, cache.Limits{
 
 Limits are maintenance targets. The TTL-only path uses an expiration index. Capacity checks rank the eligible namespace by insertion order and account for key, version and payload lengths. This requires scanning the namespace. Both stores skip active refreshes. PostgreSQL also skips locked rows. SQLite holds its writer lock for the sweep. Limits exclude counters, database overhead and indexes. Payloads default to plaintext. Use the encrypted typed view to protect stored values.
 
+### Capacity and sampling
+
+[BenchmarkCapacityEviction](capacity_bench_test.go) compares exact
+`MaxBytes` pruning with a test-only approximation of Solid Cache's
+`Entry::Size::Estimate` and `Entry::Expiration`. On 60,000 live rows,
+deleting 100 entries at a target of 90% of the total took 42.0 ms
+with exact ranking and 0.77 ms with sampling. Both runs include transaction start
+and rollback. These are medians of three one-second runs on PostgreSQL
+18.7 over a local socket, Go 1.27.3, Apple M5 Pro.
+
+The sample counts the largest 10,000 entries, estimates the remainder
+from one fifth of the hash space, then chooses 100 of the oldest 300.
+The fixture gives both paths extra stored byte counts, hash buckets and
+two indexes. It excludes the write cost of maintaining them, leases,
+expiration, multiple namespaces, gaps in IDs and moving-average history.
+The two methods can evict different keys.
+
+Against the exact byte sum, **16 of 51** fixed hash intervals triggered
+an unnecessary sweep with 0.5% headroom and **8 of 51** missed a sweep
+when the target was 0.5% below the total. The intervals overlap. These
+counts demonstrate errors in both directions on one distribution.
+Keep exact targets for callers who rely on them. Sampling would require
+an explicit tolerance for premature eviction and overshoot.
+
 ## When the database is unavailable
 
 Grail returns database errors to the caller. A cache observer records
