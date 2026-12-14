@@ -123,3 +123,38 @@ func TestZeroStockPage(t *testing.T) {
 		t.Fatal("accepted negative offset")
 	}
 }
+
+// PostgreSQL fires statement triggers even when the predicate matches no
+// rows. Only the positive page below should reach the database.
+func TestEmptyWriteTriggers(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), storeDB(t)
+	_, err := db.Exec(ctx, `
+		CREATE TEMP TABLE audit(op text);
+		CREATE FUNCTION audit_stock() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN INSERT INTO pg_temp.audit VALUES (TG_OP); RETURN NULL; END $$;
+		CREATE TRIGGER audit_stock AFTER UPDATE OR DELETE ON products
+		FOR EACH STATEMENT EXECUTE FUNCTION audit_stock()`)
+	check(t, err)
+	p := inv.Products
+	scope := p.Where(p.ID.Eq(-1)).GroupBy(p.ID)
+	for _, page := range []record.Relation[inv.Product]{scope.None(), scope.Limit(0), scope.Limit(1)} {
+		_, err = page.UpdateAll(ctx, db, p.InventoryCount.Set(1))
+		check(t, err)
+		_, err = p.UpdateCountersWhere(ctx, db, page, record.Add(p.InventoryCount, 1))
+		check(t, err)
+		_, err = p.TouchWhere(ctx, db, page)
+		check(t, err)
+		_, err = page.DeleteAll(ctx, db)
+		check(t, err)
+		var n int
+		check(t, db.QueryRow(ctx, "SELECT count(*) FROM audit").Scan(&n))
+		want := 0
+		if !page.Query().IsNone() && !page.Query().LimitZero() {
+			want = 4
+		}
+		if n != want {
+			t.Fatalf("trigger calls = %d, want %d", n, want)
+		}
+	}
+}

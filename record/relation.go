@@ -119,8 +119,14 @@ type Execer interface {
 
 // Exec validates and executes a statement without collecting rows.
 func Exec(ctx context.Context, db Execer, statement arel.Statement) (pgconn.CommandTag, error) {
+	return exec(ctx, db, statement, false)
+}
+
+// Even a zero-row UPDATE or DELETE can fire statement-level triggers.
+// Compile the grouped write but skip execution for an empty page.
+func exec(ctx context.Context, db Execer, statement arel.Statement, empty bool) (pgconn.CommandTag, error) {
 	sql, args, err := statement.Build()
-	if err != nil {
+	if err != nil || empty {
 		return pgconn.CommandTag{}, err
 	}
 	return db.Exec(ctx, sql, args...)
@@ -210,7 +216,7 @@ func (q Relation[T]) UpdateAll(ctx context.Context, db Execer, fields ...Assignm
 	if err != nil {
 		return 0, err
 	}
-	tag, err := Exec(ctx, db, stmt)
+	tag, err := exec(ctx, db, stmt, q.query.LimitZero())
 	return tag.RowsAffected(), err
 }
 
@@ -227,7 +233,7 @@ func (q Relation[T]) DeleteAll(ctx context.Context, db Execer) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	tag, err := Exec(ctx, db, stmt)
+	tag, err := exec(ctx, db, stmt, q.query.LimitZero())
 	return tag.RowsAffected(), err
 }
 

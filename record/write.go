@@ -253,7 +253,7 @@ func (s StoreFor[T, D]) updateWhere(ctx context.Context, db D, query arel.Select
 	if err != nil {
 		return nil, err
 	}
-	if query.IsNone() {
+	if query.IsNone() || query.LimitZero() {
 		_, _, err := m.BuildFor(s.dialect)
 		return []T{}, err
 	}

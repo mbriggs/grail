@@ -80,7 +80,7 @@ Applying another limit can replace `Limit(0)`. A `None()` scope stays empty acro
 
 When an association has a `None()` scope or all owners lack a complete key, preloading clears that association without a database call. Grail first compiles the association scope, including any filters on the intermediate table. If compilation fails, the existing values on that edge stay intact. Earlier successful preloads still take effect.
 
-Relation finders, `UpdateAll` and `DeleteAll` still compile the empty select in the adapter's dialect. Negative bounds and unsupported predicates return errors without a database call. `UpdateAll` also checks the assignments. An empty list, duplicate columns or a per-column `DEFAULT` on SQLite returns an error. A valid paginated empty relation still affects zero rows.
+Relation finders, `UpdateAll` and `DeleteAll` still compile the empty select in the adapter's dialect. Negative bounds and unsupported predicates return errors without a database call. `UpdateAll` also checks the assignments. An empty list, duplicate columns or a per-column `DEFAULT` on SQLite returns an error. An explicit `None()` stays empty even with pagination. Without `None()`, ungrouped writes reject any limit, including zero, before compiling predicates. A valid grouped write with `Limit(0)` compiles the full mutation and skips execution. This also avoids firing PostgreSQL statement triggers.
 
 Store-level `TouchWhere` and `UpdateCountersWhere` require a matching table and a valid filtered or [grouped write](#grouped-writes) scope even when empty. They compile the update in the adapter's dialect before returning. These checks cannot catch errors that require database execution.
 

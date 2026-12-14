@@ -239,7 +239,7 @@ func (q Relation[T]) UpdateAll(ctx context.Context, db Execer, fields ...record.
 	if err != nil {
 		return 0, err
 	}
-	return Exec(ctx, db, stmt)
+	return exec(ctx, db, stmt, q.query.LimitZero())
 }
 
 // DeleteAll requires a filtered table, including an InBatches page.
@@ -255,13 +255,19 @@ func (q Relation[T]) DeleteAll(ctx context.Context, db Execer) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	return Exec(ctx, db, stmt)
+	return exec(ctx, db, stmt, q.query.LimitZero())
 }
 
 // Exec executes a mutation without RETURNING and reports affected rows.
 func Exec[T any](ctx context.Context, db Execer, stmt arel.Mutation[T]) (int64, error) {
+	return exec(ctx, db, stmt, false)
+}
+
+// A grouped write moves pagination into the key subquery. Validate the
+// complete mutation even when the original page cannot select any rows.
+func exec[T any](ctx context.Context, db Execer, stmt arel.Mutation[T], empty bool) (int64, error) {
 	text, args, err := stmt.BuildFor(arel.SQLite)
-	if err != nil {
+	if err != nil || empty {
 		return 0, err
 	}
 	result, err := db.ExecContext(ctx, text, args...)

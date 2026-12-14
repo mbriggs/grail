@@ -32,6 +32,7 @@ their initial miss in [typed repairs](cache/values_test.go) and
 
 | Area | Reference | Evidence |
 | --- | --- | --- |
+| Empty write pages | [Empty scopes](AREL.md#empty-scopes) | [Both adapters](record/empty_scope_test.go) reject invalid and cross-dialect filters without a driver. [Stockroom](examples/store/none_test.go) observes zero trigger calls for None and grouped LIMIT 0, then four for a live page matching no rows. |
 | Active Record empty scopes | rails/activerecord relation/query_methods.rb, relation/calculations.rb and null_relation_test.rb | [Live Rails results and SQL notifications](record/none_rails_test.go), [PostgreSQL stock scopes](examples/store/none_test.go), [SQLite inventory](examples/sqlite/none_test.go) and [Campfire blank searches](examples/campfire/searches_test.go) |
 | Active Record exclusion | rails/activerecord relation/query_methods.rb and excluding_test.rb | [Live Rails comparison](record/excluding_rails_test.go), [SQLite composite keys](examples/sqlite/excluding_test.go) and [generated type checks](recordgen/source_test.go) |
 | Campfire cross-room search | once-campfire searches_controller.rb, search.rb and message/searchable.rb | [Reference trace](examples/campfire/testdata/searches_test.rb) and [PostgreSQL request and concurrency tests](examples/campfire/searches_test.go) |

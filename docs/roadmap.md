@@ -63,12 +63,11 @@ unless a reproduced crash, silent write or data loss warrants interruption.
   [dirty accessor mismatch](../DECISIONS.md#d24-how-should-a-dirty-read-handle-the-wrong-field-shape).
   Require correct round trips or explicit rejection, including negative
   compiler tests where the types can enforce the rule.
-- [ ] **Consistent query failures (principles 6–8).** In both
-  [PostgreSQL](../record/relation.go) and [SQLite](../record/sqlite/relation.go),
-  All short-circuits empty scopes before compilation while Count builds
-  first. Compare None and Limit(0) with invalid predicates across reads,
-  counts and bulk writes. Document which errors must surface and prove
-  empty scopes issue no statements. Keep native dialect errors observable.
+- [x] **Consistent query failures (principles 6–8).** [Both adapters](../record/empty_scope_test.go)
+  already compiled empty reads. Grouped writes with a zero limit now
+  validate without execution. [PostgreSQL statement triggers](../examples/store/none_test.go)
+  distinguish skipping a write from executing one that matches no rows.
+  [Write safety rules](../AREL.md#empty-scopes) still reject ungrouped pagination.
 - [ ] **Browser and request lifecycle.** Open a form, follow an external
   link in another tab and submit the original form. Also verify cross-site
   writes fail. Check flash expiry under clock skew, disconnected requests,
