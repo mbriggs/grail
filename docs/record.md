@@ -205,7 +205,7 @@ The schedule is serial. It makes no claim about overlapping SQL execution.
 
 ### Revision allocation experiment
 
-Campfire's [timeline benchmark](../examples/campfire/chat/handles_experiment_test.go)
+Campfire's [timeline benchmark](../examples/campfire/chat/handles_test.go)
 isolates snapshotting 50 already decoded messages. A temporary Go overlay
 replaced the SearchDocument clone in snapshotMessage with
 `original.SearchDocument = nil`. Go 1.27.3, GOMAXPROCS=3, two runs of
@@ -228,6 +228,52 @@ PostgreSQL stored and SQLite virtual columns across Find, Save and Diff.
 [PostgreSQL cases](../recordgen/testdata/native_upsert_test.go) exercise
 a mutable computed primary key and writable search vector. The revision
 must own independent copies of both.
+
+### Cost of tracked reads
+
+[Full reads](../examples/campfire/chat/reads_test.go) compare
+`q.All(ctx, db)` with `record.Scan[Message](ctx, db, q.Query())`
+on the same PostgreSQL projection. Both use one SELECT and pgx name-based
+decoding. The timeline uses the application's ascending order and 40-row
+page size, without authorization, preloading or rendering. The file is a
+separate 5 MiB message attachment. These are read benchmarks on fixture
+data, not HTTP timings.
+
+Medians of five 500 ms samples, Go 1.27.3 darwin/arm64, GOMAXPROCS=3.
+Run with GRAIL_TEST_URL set and a disposable PostgreSQL server.
+
+```sh
+go test -run '^$' -bench '^Benchmark(FullReads|AvatarRead)$' -benchmem -benchtime=500ms -count=5 ./examples/campfire/chat
+```
+
+| Read | Allocated bytes | Allocations | Extra live revision bytes | Time |
+| --- | ---: | ---: | ---: | ---: |
+| Page, full records | 89,516 | 1,063 | 8,640 | 63.7 µs |
+| Page, raw scan | 80,940 | 1,024 | 0 | 61.4 µs |
+| File, full record | 14,767,856 | 29 | 5,242,936 | 5.31 ms |
+| File, raw scan | 6,505,489 | 25 | 0 | 5.00 ms |
+
+Live revision bytes count the extra structures and backing arrays in
+the result, excluding shared strings and allocator rounding. Bytes
+allocated include driver buffers and vary between samples. The tracked
+file detects an in-place byte edit. The scan has no revision and Save
+rejects it. The raw scan also bypasses association loading. Keep tracked
+full reads for editable records and use projections for read-only data.
+
+Campfire's [attachment query](../examples/campfire/chat/attachment.go)
+already selects the requested payload within its membership check.
+The [avatar handler](../examples/campfire/web/rooms.go) now picks only
+Data using the existing user key. For 256 KiB of stored bytes, Find took
+583,558 B and 35 allocations against Pick's 294,658 B and 34 allocations.
+Median time fell from 301 to 279 µs. Both use one SELECT. This added two
+application lines, including the import. Framework and generated code
+were unchanged. Build cost for this handler was unmeasured.
+
+Rails' Active Record calculations use a one-row pluck for an unloaded
+pick. Grail reports pgx.ErrNoRows for absence, which preserves Campfire's
+[default avatar redirect](../examples/campfire/directory_test.go).
+Upstream Campfire serves a WebP variant or a generated fallback. The
+Grail port retains its own PNG and static fallback behavior.
 
 ## Query composition
 

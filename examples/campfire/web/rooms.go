@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"grail/examples/campfire/chat"
+	"grail/record"
 	"grail/web"
 )
 
@@ -151,7 +152,8 @@ func (a *app) avatar(w http.ResponseWriter, r *http.Request, s chat.Session) {
 			return
 		}
 	}
-	avatar, err := chat.Avatars.Find(r.Context(), a.db, id)
+	avatar := chat.Avatars.Where(chat.Avatars.UserID.Eq(id))
+	data, err := record.Pick(r.Context(), a.db, chat.Avatars.Data.SelectFrom(avatar))
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.Redirect(w, r, "/assets/default-avatar.svg", 302)
 		return
@@ -162,5 +164,5 @@ func (a *app) avatar(w http.ResponseWriter, r *http.Request, s chat.Session) {
 	}
 	w.Header().Set("Content-Type", "image/png")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Write(avatar.Data)
+	w.Write(data)
 }

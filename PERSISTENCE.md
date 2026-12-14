@@ -987,8 +987,9 @@ They overlap, so treat the difference as noise.
 | Compose a room query | 384 bytes, 12 allocations | 384 bytes, 12 allocations |
 | Retain a finder callback | 0 bytes | 16 bytes, 1 allocation |
 
-A bound whole-descriptor finder retained 2,688 bytes in the same
-[benchmark](examples/campfire/chat/handles_experiment_test.go). These
+The retired whole-descriptor prototype retained 2,688 bytes. The
+[benchmark](examples/campfire/chat/handles_test.go) keeps the generated
+operation and function comparison. These
 callback measurements force escape. They do not measure immediate calls.
 All 163 generated operations remain available as methods. Application
 production line count stayed flat. The generator lost 34 net lines.
@@ -1042,7 +1043,7 @@ have no generated capture hook. No extra SQL or application setup is needed.
 The snapshot adds one pointer per row and allocates a copy of the model plus
 its mutable column storage. Empty association slots still occupy space.
 
-[BenchmarkTimelineRevisions](examples/campfire/chat/handles_experiment_test.go)
+[BenchmarkTimelineRevisions](examples/campfire/chat/handles_test.go)
 isolates capture on 50 already decoded Campfire messages. On an M5 Pro with
 three Go processors, no search vector cost 9,600 bytes and 50 allocations
 per page. With 64 lexemes of one position each, copying each position slice

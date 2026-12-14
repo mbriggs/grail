@@ -111,11 +111,9 @@ unless a reproduced crash, silent write or data loss warrants interruption.
   and [100-table edit times](record.md#pointer-row-tag-experiment)
   are recorded. Resolve [D25](../DECISIONS.md#d25-should-explicit-arel-types-use-pointer-row-tags)
   before adopting a baseline.
-- [ ] **Cost of tracked reads.** Compare full reads with an equivalent
-  untracked projection of the same columns on a timeline and a large
-  writable blob. Measure allocations, retained bytes and application code.
-  Revisit D7 if a cheaper path preserves independent copies, dirty detection
-  and protection against saving partial rows.
+- [x] **Cost of tracked reads.** [PostgreSQL measurements](record.md#cost-of-tracked-reads)
+  cover a 40-row page and 5 MiB file. Keep full record tracking for edits.
+  Campfire now uses a single-column avatar projection.
 - [ ] **Stockroom index (principles 4 and 10).** The [controller](../examples/store/web/products.go)
   preloads full subscriber records for a [count](../examples/store/web/templates/products/index.html).
   Compare a grouped count using existing queries. Preserve search, ordering
@@ -152,9 +150,9 @@ direct and pass context and the database explicitly.
   revision on both engines. Require the same validation for direct and
   browser callers, no update for unchanged input and no unintended writes
   after adding a column. Count generated branches and SQL statements.
-- [ ] **Retire settled trials (principle 5).** Move revision checks and
-  benchmarks from the [detached handle trial](../examples/campfire/chat/handles_experiment_test.go)
-  onto generated handles. Replay the [edit histories](../examples/store/inventory/edit_experiment_test.go)
+- [ ] **Retire settled trials (principle 5).** Campfire now checks
+  [generated handles](../examples/campfire/chat/handles_test.go) directly.
+  Replay the [edit histories](../examples/store/inventory/edit_experiment_test.go)
   through production operations before deleting the private implementations.
 - [x] **Direct association writes.** [Race a transfer](../examples/store/lookup_test.go)
   against Save and [check composite ownership](../examples/sqlite/lookup_test.go).

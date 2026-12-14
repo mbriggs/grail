@@ -6,6 +6,10 @@ The goal is behavioral coverage in idiomatic Go. Use the sibling source and test
 
 [Correctness in Grail](CORRECTNESS.md) describes how to specify invariants, test failure histories and run the verification suite.
 
+[Campfire PostgreSQL reads](docs/record.md#cost-of-tracked-reads) measure
+the extra storage for revisions. The avatar projection preserves the
+[profile image](examples/campfire/profile_test.go) and [fallback](examples/campfire/directory_test.go).
+
 The [compilation workloads](docs/record.md#fixed-compile-workloads) cover
 Campfire and 100 synthetic tables. The pointer experiment compared SQL
 and arguments for one room query and SQL and IDs for 100 generated queries.
