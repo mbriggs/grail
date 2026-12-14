@@ -403,6 +403,25 @@ func TestBrowserUploads(t *testing.T) { runBrowser(t, "uploads") }
 
 func TestBrowserPaste(t *testing.T) { runBrowser(t, "paste") }
 
+func TestBrowserPresence(t *testing.T) {
+	db := browserDatabase(t)
+	// Observe committed state outside the app, including leases from old sockets.
+	probe := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var count int
+		var unread bool
+		err := db.QueryRow(r.Context(), `SELECT (SELECT count(*) FROM room_connections c
+		 WHERE c.membership_id=m.id AND c.activity='present' AND c.expires_at>clock_timestamp()),
+		 m.unread_at IS NOT NULL FROM memberships m WHERE m.user_id=2 AND m.room_id=1`).Scan(&count, &unread)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		fmt.Fprintf(w, "%d %t", count, unread)
+	}))
+	defer probe.Close()
+	browserScenario(t, db, "presence", probe.URL)
+}
+
 func TestBrowserReconnect(t *testing.T) { runBrowser(t, "reconnect") }
 
 func TestBrowserReconciliation(t *testing.T) { runBrowser(t, "reconcile") }

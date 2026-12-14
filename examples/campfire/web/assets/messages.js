@@ -401,8 +401,10 @@ function connectRoom(events, delay = 1000) {
   }
 
   function follow() {
-    const timeline = document.querySelector("#timeline")
-    const visible = !document.hidden && atTail(timeline)
+    // Frames and scroll events can arrive during a brief tab switch.
+    // Only scrolling away from the live tail should end presence early.
+    if (visibilityTimer && (document.hidden || !following)) return
+    const visible = !document.hidden && atTail(document.querySelector("#timeline"))
     if (visible === following || !confirmed.has(updates)) return
     following = visible
     send(visible ? "subscribe" : "unsubscribe", presence)
@@ -479,7 +481,10 @@ function connectRoom(events, delay = 1000) {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) stop()
     clearTimeout(visibilityTimer)
-    visibilityTimer = setTimeout(follow, 5000)
+    visibilityTimer = setTimeout(() => {
+      visibilityTimer = undefined
+      follow()
+    }, 5000)
   }, {signal})
   const renew = setInterval(() => {
     if (following && confirmed.has(presence)) send("message", presence, "refresh")

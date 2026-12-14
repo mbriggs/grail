@@ -240,6 +240,16 @@ Grail uses the filename extension as a playback hint and lets the browser decode
 
 Compare the upstream `PresenceChannel`, `TypingNotificationsChannel`, `Membership::Connectable`, `presence_controller.js` and `typing_tracker.js`. Rails tracks a membership count with a shared expiry. [Grail](chat/presence.go) gives each subscription its own expiry and binds it to the original session and membership. Rejoining requires a new subscription. Typing updates use coalesced PostgreSQL notifications and a fresh query for active typists. A rapid start and stop can collapse into no visible indicator. Read receipts use the retained cable log. [Socket tests](socket_test.go) cover cross-server delivery, independent tab cleanup, unread suppression, expiry and revocation. The [Chrome test](testdata/live.mjs) checks the composer, self-filtering, reconnect and message delivery.
 
+All four upstream presence system tests passed in Rails (15 assertions).
+Rails briefly counts a hidden page on reconnect because subscribing
+marks it present. Grail subscribes only when following the visible live
+tail. A hidden reconnect therefore leaves unread messages unread.
+[The presence test](testdata/presence.mjs) uses two Chrome sessions and
+checks WebSocket commands against committed PostgreSQL leases and unread
+state. It advances the browser's clock across the five-second visibility
+delay while the server runs in real time. Incoming messages during a
+brief switch must leave the existing subscription intact.
+
 ### Signed streams and unread events
 
 [Room stream authorization](web/streams.go) follows `RoomMessagesChannel` and `lib/rails_ext/room_streams_are_authorized.rb`. The signed name identifies a room. An active membership authorizes each subscription. The general Turbo channel only accepts recognized sidebar names. [Tests](notices_test.go) use a Rails-generated token and exercise an unsigned name, conflicting room ID, the stock channel and revocation.

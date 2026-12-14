@@ -139,7 +139,7 @@ The [port ledger](PORT.md) tracks the smaller set of behaviors exercised in Go. 
 | `system/message_menu_test.rb` | 4 | [Yes](PORT.md#message-actions) |
 | `system/messages_removed_while_away_test.rb` | 2 |  |
 | `system/playing_audio_messages_test.rb` | 1 | [Yes](PORT.md#audio-playback) |
-| `system/presence_test.rb` | 4 |  |
+| `system/presence_test.rb` | 4 | [Yes](PORT.md#presence-and-typing) |
 | `system/push_subscription_resync_test.rb` | 2 |  |
 | `system/reconnecting_test.rb` | 3 | [Yes](PORT.md#reconnecting-to-a-busy-room) |
 | `system/recording_voice_notes_test.rb` | 5 |  |
@@ -152,4 +152,4 @@ The [port ledger](PORT.md) tracks the smaller set of behaviors exercised in Go. 
 | `system/unread_rooms_test.rb` | 4 |  |
 | `system/uploading_files_test.rb` | 5 | [Yes](PORT.md#file-uploads) |
 | `system/using_custom_emoji_test.rb` | 6 | [Yes](PORT.md#custom-emoji) |
-| **Total** | **994** | **58 files** |
+| **Total** | **994** | **59 files** |
