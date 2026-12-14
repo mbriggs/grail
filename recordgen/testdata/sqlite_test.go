@@ -235,6 +235,54 @@ func TestNamedIndexes(t *testing.T) {
 	}
 }
 
+// The engine evaluates defaults independently when Create omits the fields.
+// Compare values and concrete storage classes, including INTEGER versus REAL.
+func TestDynamicDefaults(t *testing.T) {
+	ctx, tx := t.Context(), catalogTx(t)
+	p := Samples
+	draft := p.New()
+	stored, err := p.Create(ctx, tx, p.ID.Set(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft.ID = stored.ID
+	if d := p.Diff(&draft, &stored); d.Any() {
+		t.Fatalf("draft disagrees with SQLite on %v", d.Names())
+	}
+	if *draft.Code != int64(7) || *draft.Raw != "007" || *draft.Whole != float64(2) {
+		t.Fatal("lost storage class")
+	}
+	draft.ID, draft.Code, draft.Empty, draft.Price = 2, nil, nil, nil
+	(*draft.Data).([]byte)[0] = 3
+	if !p.Changes(draft).Changed(p.Data) || (*p.New().Data).([]byte)[0] != 1 {
+		t.Fatal("shared binary default")
+	}
+	saved, err := p.Save(ctx, tx, draft)
+	if err != nil || saved.Code != nil || saved.Empty != nil || saved.Price != nil || (*saved.Data).([]byte)[0] != 3 {
+		t.Fatal(saved, err)
+	}
+
+	draft.ID, draft.Data = 3, nil
+	if got, err := p.Save(ctx, tx, draft); err != nil || got.Data != nil {
+		t.Fatal(got, err)
+	}
+
+	q := StrictSamples
+	strict := q.New()
+	row, err := q.Create(ctx, tx, q.ID.Set(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	strict.ID = row.ID
+	if d := q.Diff(&strict, &row); d.Any() || *strict.Code != "007" {
+		t.Fatalf("strict draft disagrees with SQLite on %v", d.Names())
+	}
+	strict.ID, strict.Code, strict.Data = 2, nil, nil
+	if got, err := q.Save(ctx, tx, strict); err != nil || got.Code != nil || got.Data != nil {
+		t.Fatal(got, err)
+	}
+}
+
 // Copy through a nullable dynamic field. SQLite's quote distinguishes
 // NULL, empty BLOB and empty text even when they all display as blank.
 func TestNullableDynamicValues(t *testing.T) {

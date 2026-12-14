@@ -70,6 +70,27 @@ func TestEnumDefaults(t *testing.T) {
 	}
 }
 
+func TestSQLiteDynamicDefaults(t *testing.T) {
+	for _, tc := range []struct{ sql, untyped, numeric string }{
+		{"'007'", `"007"`, "int64(7)"},
+		{"'true'", `"true"`, `"true"`},
+		{"'0x10'", `"0x10"`, `"0x10"`},
+		{"' 1e2 '", `" 1e2 "`, "int64(100)"},
+		{"2.0", "float64(2)", "int64(2)"},
+		{"'9007199254740993'", `"9007199254740993"`, "int64(9007199254740993)"},
+		{"9223372036854775808", "float64(9.223372036854776e+18)", "float64(9.223372036854776e+18)"},
+		{"abs(-4)", "", ""}, {"1e9999", "", ""}, {"NULL", "", ""},
+		{"'a' || 'b'", "", ""}, {"X'0G'", "", ""},
+	} {
+		for _, c := range []struct{ typ, want string }{{"", tc.untyped}, {"NUMERIC", tc.numeric}} {
+			got, ok := literalDefault(schema.Column{Type: c.typ, Default: tc.sql}, "any")
+			if ok != (c.want != "") || got != c.want {
+				t.Errorf("%s default %s got %q, %t, want %q", c.typ, tc.sql, got, ok, c.want)
+			}
+		}
+	}
+}
+
 func TestSQLiteTextDefaults(t *testing.T) {
 	for _, tc := range []struct{ sql, want string }{
 		{"'007'", "007"}, {`"007"`, "007"}, {`"say ""yes"""`, `say "yes"`},

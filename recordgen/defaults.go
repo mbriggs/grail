@@ -62,6 +62,10 @@ func (g *generator) newRecord(t schema.Table, model string) {
 	var fields []string
 	for _, c := range t.Columns {
 		typ := g.backend.column(c).scalar
+		if t.Strict && c.Type == "ANY" {
+			// STRICT ANY preserves literal storage classes like an untyped column.
+			c.Type = ""
+		}
 		value, ok := literalDefault(c, typ)
 		if !ok {
 			continue
@@ -137,6 +141,8 @@ func scalarDefault(c schema.Column, typ, decl, sql string) (string, bool) {
 		}
 	}
 	switch typ {
+	case "any":
+		return sqliteDynamicDefault(sql, c.Type != "")
 	case "[]byte":
 		return blobDefault(sql)
 	case "string":

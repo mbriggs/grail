@@ -2,7 +2,9 @@ package recordgen
 
 import (
 	"fmt"
+	"math"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"grail/schema"
@@ -53,6 +55,40 @@ func sqliteTextDefault(sql string) (string, bool) {
 	default:
 		return integerDefault("int64", sql)
 	}
+}
+
+// Dynamic fields must hold database/sql's concrete types. In particular,
+// a bare integer in an interface initializer would become a Go int.
+func sqliteDynamicDefault(sql string, numeric bool) (string, bool) {
+	if value, ok := blobDefault(sql); ok {
+		return value, true
+	}
+	if strings.HasPrefix(sql, "'") || strings.HasPrefix(sql, `"`) {
+		value, ok := sqliteTextDefault(sql)
+		if !ok {
+			return "", false
+		}
+		sql = strings.Trim(value, " \t\n\v\f\r")
+		if !numeric || !floatText.MatchString(sql) {
+			return strconv.Quote(value), true
+		}
+	}
+	if n, ok := sqliteTextDefault(sql); ok {
+		return "int64(" + n + ")", true
+	}
+	if !floatText.MatchString(sql) {
+		return "", false
+	}
+	f, err := strconv.ParseFloat(sql, 64)
+	if err != nil {
+		return "", false
+	}
+	// NUMERIC affinity stores integral reals as integers, except at the
+	// signed bounds where a rounded float cannot identify the exact integer.
+	if numeric && f > math.MinInt64 && f < math.MaxInt64 && math.Trunc(f) == f {
+		return "int64(" + strconv.FormatInt(int64(f), 10) + ")", true
+	}
+	return "float64(" + strconv.FormatFloat(f, 'g', -1, 64) + ")", true
 }
 
 type sqliteBackend struct{}

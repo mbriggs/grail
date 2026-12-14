@@ -110,7 +110,17 @@ Rails' `defaults_test.rb` value of 2.78 and the 21-digit decimal from
 `adapters/postgresql/schema_test.rb`. In a live comparison, Rails started
 with 145 for `numeric(4,-1) DEFAULT 145` and reloaded 150. Grail starts
 with 150 to match the [database coercion](recordgen/numeric_test.go).
-SQLite NUMERIC retains its dynamic storage classes.
+
+For SQLite columns generated as `any` or `*any`, regenerate to use
+[dynamic literal defaults](recordgen/testdata/sqlite_test.go). Ordinary
+`ANY` and `NUMERIC` apply numeric affinity, so `DEFAULT '007'` starts
+as `int64(7)`. An untyped column or a `STRICT` table's `ANY` keeps
+`"007"`. Each draft owns its BLOB bytes. A live Rails comparison with
+`data ANY DEFAULT X'01FF'` started at nil and restored the BLOB when
+saving an explicit nil on a new record. Grail starts with the bytes,
+so setting `draft.Data = nil` saves SQL NULL on either table type.
+Use explicit assignments for expressions and numbers outside the
+supported decimal literal range.
 
 For PostgreSQL scalar domains, `Column.SQLType` keeps the declared name and
 `Column.DomainBase` records the underlying type with its modifiers. This

@@ -58,6 +58,12 @@ second', enabled boolean NOT NULL DEFAULT '1',
    label TEXT NOT NULL, updated_at DATETIME NOT NULL, lock_version INTEGER NOT NULL DEFAULT 0,
    PRIMARY KEY(starts_at,ends_at));
  CREATE TABLE labels(code TEXT PRIMARY KEY, name TEXT, payload);
+ CREATE TABLE samples(id INTEGER PRIMARY KEY, code ANY DEFAULT '007', raw DEFAULT '007',
+   units NUMERIC DEFAULT ' 3.0e+5 ', price DECIMAL(10,2) DEFAULT 2.75,
+   caption ANY DEFAULT 'O''Connor', present ANY DEFAULT TRUE, data DEFAULT X'01FF',
+   empty ANY DEFAULT X'', whole DEFAULT 2.0, negative NUMERIC DEFAULT -9223372036854775808);
+ CREATE TABLE strict_samples(id INTEGER PRIMARY KEY, code ANY DEFAULT '007',
+   whole ANY DEFAULT 2.0, enabled ANY DEFAULT FALSE, data ANY DEFAULT X'01FF') STRICT;
  INSERT INTO labels(code) VALUES ('a'),('b'),(NULL),(NULL);
  CREATE TABLE holidays(day DATE NOT NULL PRIMARY KEY, name TEXT NOT NULL);
  CREATE TABLE visits(id bigint NOT NULL PRIMARY KEY, name TEXT NOT NULL, created_on DATE NOT NULL, updated_on DATE NOT NULL DEFAULT '2001-01-01', updated_at DATETIME(6) NOT NULL, seen_at TIMESTAMP(3), lock_version bigint NOT NULL DEFAULT 0);
