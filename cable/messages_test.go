@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"grail/cable"
 	"grail/internal/testdb"
 	"grail/migrate"
@@ -486,6 +488,35 @@ func trimBoundary(t *testing.T, log logStore, at time.Time) {
 	}
 }
 
+// Freeze only the database clock in the production DELETE. A message one
+// tick old qualifies for a retention of tick-1ns but not tick or tick+1ns.
+type frozenPostgres struct{ *pgxpool.Pool }
+
+func (db frozenPostgres) Exec(ctx context.Context, query string, args ...any) (pgconn.CommandTag, error) {
+	return db.Pool.Exec(ctx, strings.Replace(query, "statement_timestamp()", "to_timestamp(1700000000)", 1), args...)
+}
+
+type frozenSQLite struct{ *sql.DB }
+
+func (db frozenSQLite) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	return db.DB.ExecContext(ctx, strings.Replace(query, "unixepoch('subsec')", "1700000000.0", 1), args...)
+}
+
+func trimTicks(t *testing.T, tick time.Duration, trim func(context.Context, time.Duration, int) (int64, error)) {
+	t.Helper()
+	for _, age := range []time.Duration{tick + 1, tick, tick - 1, 1} {
+		n, err := trim(t.Context(), age, 3)
+		check(t, err)
+		var want int64
+		if age == tick-1 {
+			want = 1
+		}
+		if n != want {
+			t.Fatalf("retention %v at resolution %v deleted %d, want %d", age, tick, n, want)
+		}
+	}
+}
+
 func TestPostgresTrimBoundary(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, cable.Migrations())
@@ -495,6 +526,12 @@ func TestPostgresTrimBoundary(t *testing.T) {
 	var at time.Time
 	check(t, db.QueryRow(ctx, "SELECT min(created_at) FROM grail_cable.messages").Scan(&at))
 	trimBoundary(t, log, at)
+	check(t, log.BroadcastBatch(ctx, expiryBatch[:2]))
+	_, err := db.Exec(ctx, "UPDATE grail_cable.messages SET created_at=to_timestamp(1700000000) - CASE WHEN topic='expiry' THEN interval '1 microsecond' ELSE interval '0' END")
+	check(t, err)
+	trimTicks(t, time.Microsecond, cable.Postgres{DB: frozenPostgres{db}}.TrimOlderThan)
+	_, err = db.Exec(ctx, "DELETE FROM grail_cable.messages")
+	check(t, err)
 	trimAge(t, log, func() error {
 		_, err := db.Exec(ctx, "UPDATE grail_cable.messages SET created_at=statement_timestamp()-interval '48 hours'")
 		return err
@@ -558,6 +595,12 @@ func TestSQLiteTrimBoundary(t *testing.T) {
 	var ms int64
 	check(t, db.QueryRowContext(ctx, "SELECT cast(round(min(created_at)*1000) AS INTEGER) FROM grail_cable_messages").Scan(&ms))
 	trimBoundary(t, log, time.UnixMilli(ms))
+	check(t, log.BroadcastBatch(ctx, expiryBatch[:2]))
+	_, err = db.ExecContext(ctx, "UPDATE grail_cable_messages SET created_at=CASE WHEN topic='expiry' THEN 1699999999.999 ELSE 1700000000 END")
+	check(t, err)
+	trimTicks(t, time.Millisecond, cable.SQLite{DB: frozenSQLite{db}}.TrimOlderThan)
+	_, err = db.ExecContext(ctx, "DELETE FROM grail_cable_messages")
+	check(t, err)
 	trimAge(t, log, func() error {
 		_, err := db.ExecContext(ctx, "UPDATE grail_cable_messages SET created_at=unixepoch('subsec')-172800")
 		return err

@@ -2,6 +2,7 @@ package cable_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -34,6 +35,17 @@ func TestListener(t *testing.T) {
 	db := testdb.Postgres(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	config := db.Config().ConnConfig.Copy()
+	// Listen owns each dial, including the replacement after termination.
+	// Inspect the transports only after Listen returns.
+	dial := config.DialFunc
+	var conns []net.Conn
+	config.DialFunc = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		c, err := dial(ctx, network, addr)
+		if err == nil {
+			conns = append(conns, c)
+		}
+		return c, err
+	}
 	config.RuntimeParams["application_name"] = "grail_test_listener"
 	config.OnNotification = func(*pgconn.PgConn, *pgconn.Notification) {
 		t.Error("application callback ran on the dedicated listener")
@@ -54,6 +66,14 @@ func TestListener(t *testing.T) {
 		cancel()
 		select {
 		case <-done:
+			if len(conns) < 2 {
+				t.Errorf("expected a reconnect, got %d connections", len(conns))
+			}
+			for i, c := range conns {
+				if err := c.SetDeadline(time.Now()); !errors.Is(err, net.ErrClosed) {
+					t.Errorf("listener connection %d after cancellation: %v", i, err)
+				}
+			}
 		case <-time.After(2 * time.Second):
 			t.Error("listener stuck")
 		}
