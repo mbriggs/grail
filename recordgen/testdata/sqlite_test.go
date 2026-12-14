@@ -55,6 +55,24 @@ func TestTextDefaultOverrides(t *testing.T) {
 	}
 }
 
+func TestTimestampDefaultOverrides(t *testing.T) {
+	tx := catalogTx(t)
+	p := Preferences
+	draft := p.New()
+	draft.ID = 780
+	draft.OpensAt, draft.ClosesAt, draft.CutoffAt = nil, nil, nil
+	if names := p.Changes(draft).Names(); !slices.Equal(names, []string{"id", "opens_at", "closes_at", "cutoff_at"}) {
+		t.Errorf("pending changes %v", names)
+	}
+	saved, err := p.Save(t.Context(), tx, draft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.OpensAt != nil || saved.ClosesAt != nil || saved.CutoffAt != nil {
+		t.Errorf("timestamp defaults replaced explicit NULLs: %v %v %v", saved.OpensAt, saved.ClosesAt, saved.CutoffAt)
+	}
+}
+
 func TestBlobDefaultOverrides(t *testing.T) {
 	tx := catalogTx(t)
 	p := Preferences

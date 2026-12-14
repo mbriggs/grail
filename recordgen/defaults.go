@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"grail/internal/sqlrow"
 	"grail/schema"
 )
 
@@ -305,15 +306,17 @@ func precisionUnit(digit string) time.Duration {
 }
 
 func calendarDefault(c schema.Column, decl, sql string) (string, bool) {
-	cast := decl
+	cast, quote := decl, "'"
 	if c.TypeSchema == "pg_catalog" {
 		var ok bool
 		sql, cast, ok = strings.Cut(sql, "::")
 		if !ok {
 			return "", false
 		}
+	} else if strings.HasPrefix(sql, `"`) {
+		quote = `"`
 	}
-	value, ok := quotedLiteral(sql)
+	value, ok := delimitedLiteral(sql, quote)
 	if !ok {
 		return "", false
 	}
@@ -339,14 +342,18 @@ func calendarLiteral(c schema.Column, decl, cast, value string) (string, bool) {
 	if strings.EqualFold(c.Type, "date") && len(value) != len(time.DateOnly) {
 		return "", false
 	}
-	for _, layout := range []string{time.DateOnly, time.DateTime, time.RFC3339Nano,
-		"2006-01-02 15:04:05Z07:00", "2006-01-02 15:04:05-07", "2006-01-02T15:04:05"} {
-		if at, err := time.Parse(layout, value); err == nil {
-			at = roundTimestamp(roundTimestamp(at.UTC(), source), target)
-			return fmt.Sprintf("time.Date(%d,%d,%d,%d,%d,%d,%d,time.UTC)", at.Year(), at.Month(), at.Day(), at.Hour(), at.Minute(), at.Second(), at.Nanosecond()), true
-		}
+	at, ok := sqlrow.ParseTimestamp(value)
+	if !ok && c.TypeSchema == "pg_catalog" {
+		// PostgreSQL omits the minutes on whole-hour UTC offsets.
+		var err error
+		at, err = time.Parse("2006-01-02 15:04:05-07", value)
+		ok = err == nil
 	}
-	return "", false
+	if !ok {
+		return "", false
+	}
+	at = roundTimestamp(roundTimestamp(at.UTC(), source), target)
+	return fmt.Sprintf("time.Date(%d,%d,%d,%d,%d,%d,%d,time.UTC)", at.Year(), at.Month(), at.Day(), at.Hour(), at.Minute(), at.Second(), at.Nanosecond()), true
 }
 
 func roundTimestamp(at time.Time, unit time.Duration) time.Time {

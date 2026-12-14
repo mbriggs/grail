@@ -60,6 +60,8 @@ unless a reproduced crash, silent write or data loss warrants interruption.
   with a database insert.
 - [ ] **Generated record integrity.** [SQLite generated records](../recordgen/testdata/sqlite_test.go)
   preserve temporal keys through deferred touches and savepoint destruction.
+  Minute-precision timestamp defaults now survive draft comparison so
+  clearing them saves NULL.
   Copying a nullable dynamic field now preserves an empty BLOB through
   projection and save. SQLite BLOB drafts preserve explicit NULL and
   empty bytes over text and numeric defaults. SQLite numeric and boolean drafts preserve zero,

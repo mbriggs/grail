@@ -211,6 +211,11 @@ func TestCalendarDefaults(t *testing.T) {
 		{"timestamp(0) without time zone", "'2024-02-29 23:59:59.5'::timestamp without time zone", "time.Date(2024,3,1,0,0,0,0,time.UTC)"},
 		{"DATE", "'2024-01-01 01:00:00+02:00'", ""},
 		{"TIMESTAMP(3)", "'2024-02-29T01:02:03.123456789Z'", "time.Date(2024,2,29,1,2,3,123456789,time.UTC)"},
+		{"DATETIME", "'2024-02-29 09:30'", "time.Date(2024,2,29,9,30,0,0,time.UTC)"},
+		{"TIMESTAMP(6)", "'2024-02-29T17:45'", "time.Date(2024,2,29,17,45,0,0,time.UTC)"},
+		{"DATETIME", `"2024-02-29 19:30:00+05:45"`, "time.Date(2024,2,29,13,45,0,0,time.UTC)"},
+		{"DATETIME", `"2024-02-29" || " 09:30"`, ""},
+		{"DATETIME", "'2024-02-29 09:60'", ""},
 		{"DATETIME", "CURRENT_TIMESTAMP", ""},
 	} {
 		c := schema.Column{SQLType: tc.decl, Type: tc.decl, Default: tc.sql}

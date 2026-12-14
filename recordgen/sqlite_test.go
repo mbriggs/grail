@@ -40,6 +40,8 @@ func TestSQLiteAssociations(t *testing.T) {
  PRAGMA foreign_keys=ON;
  CREATE TABLE preferences(id bigint PRIMARY KEY NOT NULL, label text NOT NULL DEFAULT 'O''Connor',
   literal BLOB NOT NULL DEFAULT x'76617262696e6172795f64656661756c74', looks_hex BLOB NOT NULL DEFAULT x'30784445414442454546',
+  opens_at DATETIME DEFAULT '2024-02-29 09:30', closes_at TIMESTAMP(6) DEFAULT '2024-02-29T17:45',
+  cutoff_at DATETIME DEFAULT "2024-02-29 19:30:00+05:45",
   raw_label BLOB DEFAULT '0xDEADBEEF', raw_count BLOB DEFAULT 007, raw_rate BLOB DEFAULT 2.75,
   raw_empty BLOB DEFAULT '', raw_name BLOB NOT NULL DEFAULT 'O''Connor',
   empty_bytes BLOB DEFAULT x'', arbitrary BLOB DEFAULT (X'00275CFF'),

@@ -244,8 +244,13 @@ compares against the stored default. The tests also cover a leap date
 and two instants in the repeated local hour of a `timestamptz[]` default.
 PostgreSQL inspection uses ISO dates and UTC within its own transaction,
 leaving the caller’s session settings intact. SQLite retains the stored
-precision. Cross-type casts, non-ISO formats and infinite timestamps
-stay with the database. Regenerate after changing defaults.
+precision. Its draft and scan paths share the same literal parser.
+For example, clearing a nullable `DATETIME DEFAULT '2024-02-29 09:30'`
+on a new draft saves SQL NULL. A live Active Record comparison and the
+[generated SQLite test](recordgen/testdata/sqlite_test.go) also cover
+a T separator and a double-quoted timestamp with a +05:45 offset.
+Cross-type casts, non-ISO formats and infinite timestamps stay with the
+database. Regenerate after changing defaults.
 
 On SQLite, Rails and Grail both read a quoted `'1'` boolean default as
 true. Grail applies numeric affinity before using Go's `database/sql`

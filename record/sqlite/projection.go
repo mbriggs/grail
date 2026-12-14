@@ -148,11 +148,8 @@ func (d *timestamp) Scan(src any) error {
 var monotonicReading = regexp.MustCompile(`^[+-][0-9]{1,10}\.[0-9]{9}$`)
 
 func parseTimestamp(value string) (time.Time, error) {
-	for _, layout := range []string{time.DateTime, time.DateOnly, time.RFC3339Nano,
-		"2006-01-02 15:04:05Z07:00", "2006-01-02T15:04:05", "2006-01-02 15:04", "2006-01-02T15:04"} {
-		if t, err := time.Parse(layout, value); err == nil {
-			return t, nil
-		}
+	if t, ok := sqlrow.ParseTimestamp(value); ok {
+		return t, nil
 	}
 	if wall, reading, ok := strings.Cut(value, " m="); ok && monotonicReading.MatchString(reading) {
 		value = wall
