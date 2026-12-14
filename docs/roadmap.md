@@ -146,10 +146,10 @@ direct and pass context and the database explicitly.
   now run against PostgreSQL. Removed the private patch and revision wrappers.
 - [x] **Direct association writes.** [Race a transfer](../examples/store/lookup_test.go)
   against Save and [check composite ownership](../examples/sqlite/lookup_test.go).
-- [ ] **Nested writes.** Prove partial input cannot delete omitted children.
-  Exercise rollback of nested edits, callbacks and dependent work. Extend
-  the Rails fixture set to polymorphic targets sharing an ID, singular
-  through paths, autosave and dependent destruction.
+- [x] **Nested writes.** [Order, Stockroom and Rails sponsor checks](../COVERAGE.md#nested-writes)
+  cover omitted children, callback and job rollback, singular through
+  reads, overlapping owner IDs and explicit equivalents of autosave and
+  dependent destruction.
 
 ## Then · Verify Rails application capabilities
 

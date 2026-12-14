@@ -442,12 +442,15 @@ establish a shared snapshot across statements during a concurrent revoke.
 * A through load groups by owner even under Distinct. Sorting a distinct
   target by several competing link values needs a rule for choosing one.
   [Through ordering](../AREL.md#through-associations) currently requires
-  target-column ordering with Distinct on PostgreSQL. Singular through
-  and generated through paths longer than two edges remain gaps.
+  target-column ordering with Distinct on PostgreSQL. A unique intermediate key
+  plus Sole checks one target in the [sponsor fixture](../record/sponsor_test.go).
+  Generating singular paths and paths longer than two edges remains open.
 * For existing Rails polymorphic data, identity includes the type tag.
   Rails `associations/preloader/branch.rb` groups by target class and scope.
   Its `eager_test.rb` covers missing types and preloaded links of other
-  types. A future port must test overlapping IDs and filtered paths.
+  types. The sponsor fixture scopes the link by type for both individual
+  and preloaded reads. Member 1 and Team 1 reach different clubs.
+  Loading heterogeneous targets from one collection remains open.
   For new schemas Ecto.Schema's alternatives include separate foreign keys
   with a database constraint on which is present. That option preserves
   referential integrity but cannot by itself read an existing type/ID pair.
@@ -459,7 +462,7 @@ establish a shared snapshot across statements during a concurrent revoke.
 | Add or remove a link | Keep both endpoints. [Link writes](../AREL.md#link-writes) require a unique pair and an unscoped path. Rails `through_association.rb` also restricts writes through nested paths. |
 | Edit a child through its parent | Enforce ownership at write time. [D6](../DECISIONS.md#d6-enforce-ownership-in-the-write) sets the policy. [Direct associations](../DECISIONS.md#d19-keep-single-record-writes-on-direct-associations) expose Create, Update and Save on both engines. |
 | Apply nested input | Rails `nested_attributes.rb` supports explicit destruction and rejection. Ecto `cast_assoc` can interpret omission as replacement. [Nested histories](../record/nested_history_test.go) exercise a private editor. [D4](../DECISIONS.md#d4-separate-partial-edits-from-complete-replacement) requires explicit removal IDs for patches and a separate operation for replacement. |
-| Delete a parent | Campfire User deletes memberships, nullifies emoji attribution and destroys authored messages. Rails `has_many_association.rb` also distinguishes restriction and deferred destruction. A foreign key can enforce deletion or nullification. Child hooks, authorization and job delivery need separate proof. General dependent destruction and autosave remain open. |
+| Delete a parent | Campfire User deletes memberships, nullifies emoji attribution and destroys authored messages. Rails `has_many_association.rb` also distinguishes restriction and deferred destruction. A foreign key can enforce deletion or nullification. [Nested write checks](../COVERAGE.md#nested-writes) exercise explicit child cleanup and transactional jobs. General dependent destruction and autosave remain open. |
 
 ## Transaction outcomes
 

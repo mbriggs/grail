@@ -1,0 +1,157 @@
+package record_test
+
+import (
+	"encoding/json"
+	"errors"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"grail/arel"
+	"grail/internal/testdb"
+	"grail/record"
+)
+
+// Member.sponsor_club from Rails has_one_through_associations_test, with
+// a second sponsorable sharing the member ID and a member without a sponsor.
+const sponsorSetup = `
+CREATE TEMP TABLE members(id int PRIMARY KEY);
+CREATE TEMP TABLE teams(id int PRIMARY KEY);
+CREATE TEMP TABLE clubs(id int PRIMARY KEY);
+CREATE TEMP TABLE sponsors(id int PRIMARY KEY, sponsorable_type text NOT NULL,
+ sponsorable_id int NOT NULL, club_id int REFERENCES clubs, UNIQUE(sponsorable_type,sponsorable_id));
+CREATE TEMP TABLE removals(id serial PRIMARY KEY, sponsor_id int NOT NULL);
+INSERT INTO members VALUES(1),(2);
+INSERT INTO teams VALUES(1);
+INSERT INTO clubs VALUES(10),(20),(30);
+INSERT INTO sponsors VALUES(7,'Member',1,10),(8,'Team',1,20);`
+
+// Each state records the two members' clubs, the team's club, surviving
+// members and clubs, and the dependent destruction effect.
+const sponsorStates = `[[10,null,20,2,3,[]],[30,null,20,2,3,[]],[30,null,20,2,3,[]],[null,null,20,1,3,[7]]]`
+
+func TestRailsSponsor(t *testing.T) {
+	_, out := railsComparison(t, `
+ActiveRecord::Base.connection.execute("`+sponsorSetup+`")
+class Club < ActiveRecord::Base; end
+class Removal < ActiveRecord::Base; end
+class Sponsor < ActiveRecord::Base
+ belongs_to :sponsorable, polymorphic: true
+ belongs_to :club
+ after_destroy { Removal.create!(sponsor_id: id) }
+end
+class Member < ActiveRecord::Base
+ has_one :sponsor, as: :sponsorable, dependent: :destroy, autosave: true
+ has_one :sponsor_club, through: :sponsor, source: :club
+end
+class Team < ActiveRecord::Base
+ has_one :sponsor, as: :sponsorable
+ has_one :sponsor_club, through: :sponsor, source: :club
+end
+def state
+ members = Member.preload(:sponsor_club).index_by(&:id)
+ [members[1]&.sponsor_club&.id, members[2]&.sponsor_club&.id, Team.first.sponsor_club.id,
+  Member.count, Club.count, Removal.pluck(:sponsor_id)]
+end
+states = [state]
+member = Member.first
+member.sponsor.club = Club.find(30)
+member.save!
+states << state
+Member.transaction do
+ Member.first.destroy!
+ raise ActiveRecord::Rollback
+end
+states << state
+Member.first.destroy!
+puts JSON.generate(states << state)
+`)
+	if string(out) != sponsorStates+"\n" {
+		t.Fatal(string(out))
+	}
+}
+
+func TestSponsor(t *testing.T) {
+	ctx := t.Context()
+	pool := testdb.Postgres(t)
+	conn, err := pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(ctx, sponsorSetup); err != nil {
+		t.Fatal(err)
+	}
+	type club struct{ ID int32 }
+	type member struct {
+		id    int32
+		clubs []club
+	}
+	type sponsor struct{ ID int32 }
+	members := record.From[member]("", "members")
+	links := record.From[sponsor]("", "sponsors")
+	kind := arel.Column[sponsor, string]("sponsorable_type")
+	store := record.NewStore("", "sponsors", []string{"sponsorable_type", "sponsorable_id"}, []string{"club_id"}, nil, record.Columns[sponsor]("id")...)
+	base := record.NewAssociation("Member.SponsorClub", record.From[club]("", "clubs"), []string{"sponsorable_id"},
+		func(m *member) []arel.Argument { return []arel.Argument{arel.Arg("pg_catalog", "int4", m.id)} },
+		func(m *member, c []club) { m.clubs = c })
+	path := record.NewThrough(base, links, "s", []string{"id"}, []string{"club_id"}, []string{"id"}).WhereThrough(kind.Eq("Member"))
+	var states [][]any
+	state := func() {
+		t.Helper()
+		rows := []member{{id: 1}, {id: 2}}
+		if err := record.Preload(ctx, conn, rows, path); err != nil {
+			t.Fatal(err)
+		}
+		var ids [2]*int32
+		for i, row := range rows {
+			one, err := path.For(row).Sole(ctx, conn)
+			if len(row.clubs) == 0 && errors.Is(err, pgx.ErrNoRows) {
+				continue
+			}
+			if err != nil || len(row.clubs) != 1 || row.clubs[0] != one {
+				t.Fatal(row, one, err)
+			}
+			ids[i] = &one.ID
+		}
+		var team, count, clubs int32
+		var removed []int32
+		err := conn.QueryRow(ctx, `SELECT club_id,(SELECT count(*) FROM members),(SELECT count(*) FROM clubs),
+   ARRAY(SELECT sponsor_id FROM removals) FROM sponsors WHERE sponsorable_type='Team' AND sponsorable_id=1`).Scan(&team, &count, &clubs, &removed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		states = append(states, []any{ids[0], ids[1], team, count, clubs, removed})
+	}
+	state()
+	if row, err := store.Update(ctx, conn, []any{"Member", int32(1)}, arel.Column[sponsor, int32]("club_id").Set(30)); err != nil || row.ID != 7 {
+		t.Fatal(row, err)
+	}
+	state()
+	for _, rollback := range []bool{true, false} {
+		cancel := errors.New("undo destruction")
+		err := record.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
+			row, err := store.Destroy(ctx, tx, "Member", int32(1))
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, "INSERT INTO removals(sponsor_id) VALUES ($1)", row.ID); err != nil {
+				return err
+			}
+			if n, err := members.Where(arel.Column[member, int32]("id").Eq(1)).DeleteAll(ctx, tx); err != nil || n != 1 {
+				t.Fatal(n, err)
+			}
+			if rollback {
+				return cancel
+			}
+			return nil
+		})
+		if rollback && !errors.Is(err, cancel) || !rollback && err != nil {
+			t.Fatal(err)
+		}
+		state()
+	}
+	out, err := json.Marshal(states)
+	if err != nil || string(out) != sponsorStates {
+		t.Fatal(string(out), err)
+	}
+}

@@ -25,6 +25,29 @@ Both modules cross-built for Windows amd64 and passed golangci-lint
 v2.16.0. A temporary
 negative fixture triggered SA4006, bodyclose and durationcheck.
 
+## Nested writes
+
+[PostgreSQL and SQLite order histories](record/nested_history_test.go)
+cover 16 patches and nine replacements of two lines per engine.
+Only explicit removal deletes an omitted line in a patch. The editor is
+test code. [Stockroom](examples/store/nested_test.go) uses generated
+associations and a real restock batch. It deletes one subscriber and
+reuses the email while preserving the other subscriber. A late uniqueness
+failure rolls back the savepoint. A separate case rolls back the outer
+transaction after savepoint release. Both fire one rollback callback and
+leave no work to deliver. Commit fires one commit callback and delivers
+to both current subscribers.
+
+[The sponsor fixture](record/sponsor_test.go) compares four PostgreSQL
+states with [Rails singular through associations](../rails/activerecord/test/cases/associations/has_one_through_associations_test.rb).
+A member and a team share ID 1. Only the member's sponsor changes.
+Destroying the member removes its sponsor and logs that removal, preserving
+the team and all clubs. Rollback undoes both effects. Rails uses autosave,
+dependent destruction and an after-destroy callback. Grail updates by
+type and ID and explicitly performs cleanup inside the transaction.
+This covers the durable effects for a unique link. It leaves automatic
+graph traversal and callback ordering across siblings open.
+
 ## Stockroom edits
 
 [48 JSON pairs](examples/store/inventory/product_edit_test.go) check
