@@ -1138,8 +1138,8 @@ caller changed. The [SQLite parent histories](../examples/sqlite/associations_te
 checked all nine transitions between NULL, zero and one in the current
 and baseline builds. The latter also passed Stockroom edit histories,
 the Rails revision input comparison and checks that mutating a returned
-pointer or image leaves the private baseline intact. The API tradeoff
-remains open in [D24](../DECISIONS.md#d24-how-should-a-dirty-read-handle-the-wrong-field-shape).
+pointer or image leaves the private baseline intact. [D24](../DECISIONS.md#d24-keep-changed-names-and-copy-the-original-on-demand)
+selects the copy variant and names the method `Original`.
 
 ## Audit sequence
 

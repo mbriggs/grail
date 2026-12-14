@@ -73,8 +73,8 @@ unless a reproduced crash, silent write or data loss warrants interruption.
   comparison, including bigint ties beyond float64 precision.
   [Campfire trials](record.md#reading-typed-changes)
   exposed a bypass in inferred field types. [Names-only diffs](record.md#keeping-only-changed-names)
-  avoided copying untouched attachments. Resolve the
-  [dirty accessor mismatch](../DECISIONS.md#d24-how-should-a-dirty-read-handle-the-wrong-field-shape).
+  avoided copying untouched attachments. [Replace typed readers with Original](../DECISIONS.md#d24-keep-changed-names-and-copy-the-original-on-demand).
+  Verify draft defaults, untracked inputs and mutation isolation on both engines.
   Require correct round trips or explicit rejection, including negative
   compiler tests where the types can enforce the rule.
 - [x] **Consistent query failures (principles 6–8).** [Both adapters](../record/empty_scope_test.go)

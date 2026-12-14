@@ -397,6 +397,34 @@ reduced growth to 3.6% and preserved the tested ownership checks. Look for
 the same savings internally before asking callers to learn
 `Rooms.Messages.WritesFor(room)` alongside `Rooms.Messages.For(room)`.
 
+### D24. Keep changed names and copy the original on demand
+
+Keep `Changed`, `Any` and `Names`. Remove `ChangeFor`, `NullableChangeFor`
+and `Change[V]`. Choosing the wrong reader can silently report no change.
+Read typed fields directly when both records are available. After an
+in-place edit, request the original only when its values matter.
+
+```go
+if Users.Changes(user).Changed(Users.ManagerID) {
+    original, ok := Users.Original(user)
+    if !ok {
+        return ErrUntracked
+    }
+    return notifyManagers(ctx, tx, original.ManagerID, user.ManagerID)
+}
+```
+
+Generate `Original(row) (T, bool)` on tracked tables. Return an independent,
+untracked copy of the last revision, or the initial defaults for a draft.
+Omit associations and non-key computed fields. An untracked input returns
+false. Mutating the copy must leave the private revision intact. For a
+concurrent database transition, follow D10 and compare a locked original
+with the saved result.
+
+The [names-only trial](docs/record.md#keeping-only-changed-names) reduced
+a preview edit diff from 5 MiB to 64 bytes. Requesting the original still
+copies every tracked field, including attachments.
+
 ### D25. Use pointer row tags in arel
 
 Use `*T` for the low-level arel row tag so the compiler can share more
@@ -504,66 +532,6 @@ and capture, `mailbox` for receiving. [Storage](storage/file.go) currently
 provides filename and image helpers. Decide whether to move image processing
 out before using `storage` for the attachment lifecycle. Defer renames until
 the first delivery and attachment trials establish the package boundaries.
-
-### D24. How should a dirty read handle the wrong field shape?
-
-A generated SQLite inventory category changed both `ParentID` and `Name`.
-Its diff listed both fields, yet these calls compiled and both reported false.
-
-```go
-d := inventory.Categories.Diff(&before, &after)
-record.ChangeFor(d, inventory.Categories.ParentID).Changed()
-record.NullableChangeFor(d, inventory.Categories.Name).Changed()
-```
-
-Both column types implement Set and Null. SQL nullability alone also cannot
-select an accessor because some nullable PostgreSQL fields use Go values.
-The [current contract](ACTIVE_RECORD.md) conflates a failed type assertion
-with an absent change. This can silently suppress application work.
-
-Keep `d.Changed(column)` for the common presence check. For code that needs
-both values, one option is to return an error on a mismatched stored change
-from the two existing accessors. An absent change still returns a zero
-change and nil error. A sparse diff only knows the types of changed fields.
-
-```go
-parent, err := record.NullableChangeFor(d, inventory.Categories.ParentID)
-if err != nil {
-    return err
-}
-if parent.Changed() {
-    return moveCategory(ctx, tx, parent.Before, parent.After)
-}
-```
-
-This breaks callers and adds error handling. The [Campfire trials](docs/record.md#reading-typed-changes)
-found that one inferred reader caught common mistakes, but selecting the
-embedded numeric column bypassed the type check. Generating a getter per
-field added 84 methods and changed the diff return types.
-
-**Recommendation after measuring copies.** Keep `Changed`, `Any` and
-`Names`. Remove both readers and `Change[V]`. Read typed fields directly
-when both records are available, as Stockroom already does. When only the
-edited record survives, consider one explicit baseline copy per table.
-
-```go
-if inventory.Categories.Changes(edited).Changed(inventory.Categories.ParentID) {
-    before, ok := inventory.Categories.Baseline(edited) // proposed
-    if !ok {
-        return errors.New("missing category revision")
-    }
-    return moveCategory(ctx, tx, before.ParentID, edited.ParentID)
-}
-```
-
-The [names-only experiment](docs/record.md#keeping-only-changed-names)
-cut the allocation for a pending preview edit from 5 MiB to 64 bytes.
-The proposed copy preserves access after an in-place edit. It costs 140
-net generated lines across the examples and copies every tracked column
-when requested. Callers holding only a diff would need to pass the
-relevant values along with it. A baseline is an untracked comparison
-value and can omit computed columns. Decide whether this tradeoff beats
-the checked pair before changing callers.
 
 ### D26. Retire the fixed-name web.Flash map?
 
