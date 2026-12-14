@@ -6,6 +6,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -308,5 +309,75 @@ func TestRegistrationLossDuringExternalWork(t *testing.T) {
 	check(t, err)
 	if stats != (Stats{}) || executions.Load() != 1 {
 		t.Fatal(stats, executions.Load())
+	}
+}
+
+// Remove the live worker's registration while its poll is in progress.
+// The poll fails only once loss has initiated the graceful drain.
+func TestSupervisorLossDuringPoll(t *testing.T) {
+	t.Parallel()
+	db := testdb.Postgres(t, Migrations())
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	var mu sync.Mutex
+	var stopped, restart error
+	var failures []string
+	ctx = WithObserver(ctx, func(_ context.Context, e Event) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch e.Kind {
+		case ThreadError:
+			if e.Operation == "heartbeat" && !errors.Is(e.Err, ErrRegistrationLost) {
+				t.Errorf("heartbeat failure: %v", e.Err)
+			}
+			failures = append(failures, e.Operation)
+		case ProcessStopped:
+			stopped = e.Err
+		}
+	})
+	s := Supervisor{Heartbeat: 100 * time.Millisecond, Timeout: 2 * time.Second, OnError: func(err error) {
+		mu.Lock()
+		restart = err
+		mu.Unlock()
+		cancel()
+	}}
+	w := Worker{Grace: time.Millisecond, Queues: []Poll{func(work context.Context) (bool, error) {
+		if _, err := db.Exec(work, "DELETE FROM grail_jobs.processes"); err != nil {
+			panic(err)
+		}
+		<-work.Done()
+		panic("poll cleanup failed")
+	}}}
+	check(t, s.Run(ctx, db, w.Process("polling")))
+	for _, err := range []error{stopped, restart} {
+		if !errors.Is(err, ErrRegistrationLost) || !strings.Contains(err.Error(), "poll cleanup failed") {
+			t.Fatalf("missing concurrent failure: %v", err)
+		}
+	}
+	if strings.Join(failures, ",") != "poll,heartbeat" {
+		t.Fatal(failures)
+	}
+}
+
+func TestSupervisorParentCancellation(t *testing.T) {
+	t.Parallel()
+	db := testdb.Postgres(t, Migrations())
+	cleanup := errors.New("cleanup failed")
+	for _, failure := range []error{nil, cleanup} {
+		ctx, cancel := context.WithCancelCause(t.Context())
+		s := Supervisor{Heartbeat: time.Second, Timeout: time.Minute}
+		p := Scheduler{}.Process("scheduler")
+		p.serve = func(ctx context.Context, _ *pgxpool.Pool) error {
+			// The caller's cause belongs to the parent registration.
+			cancel(ErrRegistrationLost)
+			return errors.Join(ctx.Err(), failure)
+		}
+		r, err := s.register(ctx, db, p, "test", "local")
+		check(t, err)
+		got := s.runOnce(ctx, db, p, r)
+		cancel(nil)
+		if !errors.Is(got, failure) || errors.Is(got, ErrRegistrationLost) {
+			t.Errorf("parent cancellation with %v returned %v", failure, got)
+		}
 	}
 }

@@ -81,18 +81,19 @@ func (w Worker) Run(ctx context.Context) error {
 	w.OnError = errorHandler("worker", w.OnError)
 	life := w.Lifecycle.start(ctx, ProcessInfo{Kind: "worker", Concurrency: w.Concurrency}, w.OnError)
 	defer life.exit(ctx)
-	parent := ctx
-	ctx, stop := context.WithCancelCause(ctx)
-	defer stop(nil)
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
 	work, cancel := context.WithCancelCause(context.WithoutCancel(ctx))
 	work = context.WithValue(work, stoppingKey{}, ctx.Done())
 	defer cancel(nil)
 	var group sync.WaitGroup
-	for i := range max(w.Concurrency, 1) {
+	failures := make([]error, max(w.Concurrency, 1))
+	for i := range failures {
 		group.Go(func() {
 			defer func() {
 				if v := recover(); v != nil {
-					stop(fmt.Errorf("job poller panic: %v\n%s", v, debug.Stack()))
+					failures[i] = fmt.Errorf("job poller panic: %v\n%s", v, debug.Stack())
+					stop()
 				}
 			}()
 			idle := 0
@@ -123,10 +124,7 @@ func (w Worker) Run(ctx context.Context) error {
 	defer timer.Stop()
 	life.stop(ctx)
 	group.Wait()
-	if parent.Err() == nil {
-		return context.Cause(ctx)
-	}
-	return nil
+	return errors.Join(failures...)
 }
 
 // A retry or a parked job made progress. An interrupted acknowledgement

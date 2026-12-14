@@ -248,20 +248,24 @@ func (s Supervisor) runOnce(ctx context.Context, db *pgxpool.Pool, p Process, r 
 	// Continue heartbeats during a graceful drain. Never start a replacement
 	// until the old worker and its heartbeat have both returned.
 	monitor, done := context.WithCancel(context.WithoutCancel(ctx))
-	stopped := make(chan struct{})
+	stopped := make(chan error, 1)
 	go func() {
-		defer close(stopped)
-		if err := s.monitor(monitor, db, r); err != nil {
+		err := s.monitor(monitor, db, r)
+		if err != nil {
 			stop(err)
 		}
+		stopped <- err
 	}()
 	observer(ctx).emit(ctx, Event{Kind: ProcessRegistered, ProcessID: r.id, ProcessName: p.name})
 	err := p.run(child, db)
 	done()
-	<-stopped
-	if cause := context.Cause(child); errors.Is(cause, ErrRegistrationLost) {
-		err = cause
-		threadError(operationContext(ctx), "heartbeat", Event{ProcessName: p.name, Err: err})
+	heartbeatErr := <-stopped
+	if child.Err() != nil && wrappedOnly(err, child.Err()) {
+		err = nil
+	}
+	if heartbeatErr != nil {
+		threadError(operationContext(ctx), "heartbeat", Event{ProcessName: p.name, Err: heartbeatErr})
+		err = errors.Join(heartbeatErr, err)
 	}
 	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), min(5*time.Second, s.Timeout))
 	defer cancel()
@@ -269,9 +273,6 @@ func (s Supervisor) runOnce(ctx context.Context, db *pgxpool.Pool, p Process, r 
 	if removeErr != nil {
 		threadError(operationContext(context.WithoutCancel(ctx)), "deregister", Event{ProcessName: p.name, Err: removeErr})
 		s.OnError(removeErr)
-	}
-	if ctx.Err() != nil && errors.Is(err, context.Canceled) {
-		err = nil
 	}
 	observer(ctx).emit(ctx, Event{Kind: ProcessStopped, ProcessID: r.id, ProcessName: p.name, Err: errors.Join(err, removeErr)})
 	return err
@@ -309,11 +310,11 @@ func (s Supervisor) monitor(ctx context.Context, db *pgxpool.Pool, r *registrati
 		beat, cancel := context.WithTimeout(ctx, min(s.Heartbeat, time.Until(deadline)))
 		err := r.renew(beat, db, s.Timeout)
 		cancel()
-		if ctx.Err() != nil {
-			return nil
-		}
 		if errors.Is(err, ErrRegistrationLost) {
 			return err
+		}
+		if ctx.Err() != nil {
+			return nil
 		}
 		if err != nil {
 			if !time.Now().Before(deadline) {

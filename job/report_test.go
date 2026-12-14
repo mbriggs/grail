@@ -184,3 +184,41 @@ func TestWorkerErrorHandlerPanic(t *testing.T) {
 		t.Fatal(err, calls)
 	}
 }
+
+func TestPollShutdownFailure(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	cleanup := errors.New("cleanup failed")
+	var got []error
+	ctx = report.WithSubscriber(ctx, "test", func(_ context.Context, e report.Event) { got = append(got, e.Err) })
+	w := Worker{Queues: []Poll{func(ctx context.Context) (bool, error) {
+		cancel()
+		return false, errors.Join(ctx.Err(), cleanup)
+	}}}
+	if err := w.Drain(ctx); !errors.Is(err, cleanup) || len(got) != 1 || !errors.Is(got[0], cleanup) {
+		t.Fatalf("drain returned %v and reported %v", err, got)
+	}
+}
+
+func TestConcurrentPollPanicsDuringDrain(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	entered := make(chan struct{}, 2)
+	poll := func(name string) Poll {
+		return func(work context.Context) (bool, error) {
+			entered <- struct{}{}
+			if len(entered) == 2 {
+				cancel()
+			}
+			<-work.Done()
+			panic(name)
+		}
+	}
+	w := Worker{Concurrency: 2, Grace: time.Millisecond, Queues: []Poll{poll("first"), poll("second")}}
+	err := w.Run(ctx)
+	if err == nil || !strings.Contains(err.Error(), "panic: first") || !strings.Contains(err.Error(), "panic: second") {
+		t.Fatalf("lost poll failure during drain: %v", err)
+	}
+}

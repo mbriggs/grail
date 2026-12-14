@@ -2,7 +2,6 @@ package job
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"strconv"
@@ -22,7 +21,7 @@ func operationContext(ctx context.Context) context.Context {
 // Like SolidQueue::AppExecutor, emit instrumentation before notifying the
 // reporter. Normal cancellation is part of stopping a service.
 func threadError(ctx context.Context, operation string, e Event) {
-	if e.Err == nil || (ctx.Err() != nil && errors.Is(e.Err, ctx.Err())) {
+	if e.Err == nil || (ctx.Err() != nil && wrappedOnly(e.Err, ctx.Err())) {
 		return
 	}
 	e.Kind = ThreadError

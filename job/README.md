@@ -804,6 +804,12 @@ once even when it causes a restart. Losing a registration produces a
 `heartbeat` failure with `ErrRegistrationLost`. A failed group registration
 produces a single `startup` report after rollback.
 
+If pollers panic while draining, `Worker.Run` returns all their failures.
+When registration loss triggered the drain, the supervisor includes both
+`ErrRegistrationLost` and the worker failures in `ProcessStopped` and the
+restart error. Cancellation alone stays quiet. Joining a cleanup failure
+with cancellation still reports the failure.
+
 The scheduler reports each failed occurrence separately with operation
 `schedule_enqueue`, `queue`, `task` and the original UTC `scheduled_at`.
 The scheduler can deliver reports concurrently. A failed schedule read or
