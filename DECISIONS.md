@@ -87,28 +87,14 @@ timestamps use UTC values, with PostgreSQL rounding to the column precision.
 Scalar PostgreSQL
 enum defaults use the resolved type and its catalog labels. See [defaults and explicit null](PERSISTENCE.md#defaults-and-explicit-null).
 
-### D5. The operation owns the permitted fields
+### D5. Share a permitted request shape with the view
 
-Keep a named selection in application code. A scaffold can write it once.
-Infer the parameter root from the model and allow an explicit override.
-The controller selects fields and the view controls presentation. Proposed
-syntax for Stockroom follows.
-
-```go
-var productParams = params.Permit(inventory.Products.Name, inventory.Products.InventoryCount)
-
-// Create, after parsing the request
-product, err := productParams.Apply(inventory.Products.New(), r.PostForm)
-if err != nil {
-    return err
-}
-saved, err := inventory.Products.Save(ctx, db, product)
-```
-
-The selection returns an ordinary record. A view can use its Columns and
-Root to render controls. The [Stockroom trial](PERSISTENCE.md#permitted-input-on-a-record)
-checks the submitted version before Apply. The conditional write still
-checks the loaded revision.
+The controller owns the field selection. A scaffold can declare it once.
+The view can use its Columns and Root for presentation. The operation
+validates the resulting values for all callers. See [D12](#d12-declare-permitted-fields-in-the-controller)
+for applying the selection to a draft or loaded record. The
+[Stockroom trial](PERSISTENCE.md#permitted-input-on-a-record) checks
+the submitted version before Apply. The write still checks the revision.
 
 An alternative is an inline allowlist at each endpoint. It avoids a named
 definition but duplicates the field list in the view. Prefer sharing the
@@ -441,3 +427,19 @@ Compare `grail g install job` on a clean app with an upgraded app running
 the same `err := welcome.Enqueue(ctx, tx, user.ID)` and worker scenarios.
 A second maintained schema can drift. Require catalog and behavioral
 comparisons before shipping it.
+
+### D23. When should build cost block an abstraction?
+
+Propose a review stop at 5% growth in a representative application's
+package archive or a reproducible 5% rise in edit-to-test time. Compare
+the same workload, toolchain and flags. Report repeated timings and host
+load. An isolated slow run is inconclusive. Also compare cumulative growth
+since the last accepted baseline so small changes cannot hide a trend.
+
+For example, `Rooms.Messages.For(room).Save(ctx, tx, edited)` helped
+enforce ownership in SQL. [D19](docs/record.md#direct-association-writes)
+also grew the archive 7.2%. Under this proposal, compare a cheaper
+representation preserving that guarantee before accepting the increase.
+Document any exception with the measured alternative and the failure it
+cannot prevent. A fixed megabyte limit would penalize larger schemas.
+Calibrate on Campfire and the larger schema before automating any gate.

@@ -9,102 +9,115 @@ route to its durable effects using ordinary Go tools.
 ### Purpose
 
 1. **Rails defines the breadth. Ecto informs the design. Go determines the expression.**
-   Give every meaningful Rails and Solid behavior a natural home. Use Ecto
-   and Ecto SQL to challenge persistence and data transformation choices.
-   A familiar method name matters less than preserving what the application
-   can do.
-2. **Real applications are the acceptance test.** Start with the simplest
-   case in [Stockroom](examples/store/README.md). Test demanding workflows
-   in [Campfire](examples/campfire/README.md) and embedded deployments in
-   [SQLite inventory](examples/sqlite/README.md). Use upstream scenarios to
-   exercise capabilities these applications never touch.
+   Preserve Rails and Solid application behavior. Use Ecto and Ecto SQL to challenge
+   persistence and transformation choices. Express the result in idiomatic Go.
+2. **Real applications are the acceptance test.** Use [Stockroom](examples/store/README.md)
+   for the simple case, [Campfire](examples/campfire/README.md) for demanding workflows,
+   [SQLite inventory](examples/sqlite/README.md) for embedded deployments and upstream
+   scenarios for capabilities these applications never touch.
 
 ### Architecture
 
-3. **Make the simple case dead simple.** Start with the code a developer
-   wants to write. Let them add control as requirements grow. A simple
-   save should compose with a transaction, a lock and a job without
-   switching persistence frameworks.
+3. **Make the simple case dead simple.** A simple save should compose with a
+   transaction, a lock and a job without switching persistence frameworks.
 4. **Every new abstraction should earn its existence by eliminating more
    complexity than it introduces, measured across both the framework and
-   its applications.** Count work moved into a generator and safety checks
-   repeated by callers. Show which concepts and failure modes disappear.
-5. **Aggressively pursue subtraction.** Name what a change lets us delete.
-   Retire obsolete wrappers, competing APIs and settled prototypes. Preserve
-   their useful behavioral tests. A shorter implementation that drops a
-   required capability fails this test.
-6. **Preserve native capabilities.** PostgreSQL and SQLite are first-class
-   databases. Share contracts where their guarantees agree. Expose native
-   types, locking, SQL and driver handles where they differ.
-7. **Make consequential behavior explicit.** Keep dependencies, permissions,
-   database work, transaction ownership and failure paths visible to the
-   caller. Prefer compile-time checks for incompatible rows and values.
-   Enforce invariants shared by concurrent writers in the database where possible.
+   its applications.** Count generator work and safety checks repeated by callers.
+5. **Aggressively pursue subtraction.** Name what we can delete. Retire obsolete
+   wrappers, competing APIs and settled prototypes. Keep their useful tests.
+   A shorter implementation that drops required behavior fails this test.
+6. **Preserve native capabilities.** Treat PostgreSQL and SQLite as first-class
+   engines for shared operations. Expose native types, locking, SQL and handles.
+7. **Make consequential behavior explicit.** Show dependencies, permissions,
+   database work, transaction ownership and failure paths. Check row and value
+   types at compile time. Enforce concurrent invariants in the database where possible.
 
 ### Correctness
 
-8. **Correctness requires evidence.** State what must hold on success,
-   failure, retry and interruption. Use independent models, real engines,
-   deterministic schedules and fault injection. Show that a broken
-   implementation fails the check. Record the limits of the evidence.
-9. **Verify continuously against primary sources.** Read upstream code,
-   tests and application usage. Compare observable outcomes against pinned
-   references. When Rails, Ecto and the native engines disagree, specify
-   Grail's contract, document why and verify it independently.
+8. **Correctness requires evidence.** Cover success, failure, retry and interruption
+   with independent models, real engines, deterministic schedules and fault injection.
+   Show that a broken implementation fails the check. State the limits of the evidence.
+9. **Verify continuously against primary sources.** Read upstream code, tests
+   and application usage. Compare outcomes against pinned references. Where Rails,
+   Ecto and the engines disagree, explain and independently verify Grail's contract.
 
 ### Economics
 
-10. **Measure the entire cost of an abstraction.** Compare the same
-    application workload before and after. Include the edit-to-test cycle
-    and the work performed on behalf of callers. Use the eight measures below.
+10. **Measure the entire cost of an abstraction.** Compare the same workload before
+    and after, including edit-to-test time and work performed on behalf of callers.
 
 ## Architectural conventions
 
-These are current applications of the principles. Revisit a convention
-when a real application demonstrates a simpler way to preserve the behavior.
+### Scope and non-goals
+
+Preserve observable application behavior first. Choose the simplest working
+home for it, starting with ordinary application code or a library. Extract a
+Grail convention when it removes repeated decisions or prevents a demonstrated
+failure. If no option preserves the behavior yet, [record the gap](COVERAGE.md#work-remaining).
+Matching Ruby method counts, providing parallel persistence modes and
+implementing every provider or product integration are outside the goal.
+[Subsystem scope](DECISIONS.md#d20-which-rails-capabilities-should-grail-own) remains under review.
+
+### System map
+
+In [Stockroom](examples/store), `main.go` wires dependencies, `web/` calls
+domain operations in `inventory/`, and `inventory/records.gen.go` reflects
+the schema built from `db/migrate/`. [Campfire](examples/campfire) uses
+`chat/` as its domain package. Neither domain imports the HTTP handlers.
+
+| Packages | Responsibility and boundary | Database support today |
+|---|---|---|
+| `cmd/grail`, `migrate`, `schema`, `schema/sqlite`, `recordgen` | CLI runs SQL migrations, inspects catalogs and generates application Go code | PostgreSQL and SQLite |
+| `arel`, `record`, `record/sqlite` | Compose typed SQL, execute through pgx or database/sql and manage transactions | PostgreSQL and SQLite |
+| `model`, `params`, `web` | Field errors, permitted input and HTTP conventions. Domain operations can run without HTTP | No database required |
+| `signed`, `report`, `richtext`, `storage` | Protect messages, report errors, sanitize markup and process images | No database required |
+| `job`, `mailbox` | Workers use `calendar` for schedules. Local delivery capture uses the job schema | PostgreSQL only |
+| `cache` | Store entries independently of record persistence | Memory, PostgreSQL and SQLite |
+| `cable`, `actioncable` | Retain broadcasts and serve WebSocket clients over cable streams | PostgreSQL and SQLite for retained messages |
+
+Shared operations must pass on both engines. Native types, locking and SQL
+extensions vary. SQLite needs no PostgreSQL server. Its record adapter
+imports `record`, so builds still include pgx dependencies. Driver isolation
+is [an open question](DECISIONS.md#d21-should-the-sqlite-example-remain-a-separate-module).
 
 ### Resources and controllers
 
-**Group routes by the capability they expose. Group handlers by the request preparation they share.** A controller is a family of endpoints with similar inputs, authentication, lookups or response handling. It can be a few functions in one file or methods on a Go type. A resource can draw handlers from several controllers, and a controller can serve several resources.
-
-Grail owns the [HTTP conventions](web/README.md#resource-routes). The application chooses the actions, prepares typed inputs and decides how to respond. A singular resource can express an operation like regenerating the account join code with `POST /account/join_code`. It needs only a create handler. The seven-action [Store controller](examples/store/web/products.go) is one useful arrangement for a product form.
-
-In [Campfire](examples/campfire/web/messages.go), listing and posting messages share a signed-in user and a room ID. Editing a message and downloading its [attachment](examples/campfire/web/files.go) also need a message ID. The application composes those two request shapes. Parsing an ID establishes which row the caller requested. The [domain write](examples/campfire/chat/message.go) checks membership and permissions inside the transaction.
-
-Keep request preparation in the application until independent callers repeat the same work with the same failure behavior. Before extracting a helper into Grail, show how each caller handles a missing record, a forbidden operation and invalid input. If the responses differ, share only the part that behaves alike.
+Group [routes](web/README.md#resource-routes) by capability and handlers by shared request preparation.
+A controller can serve several resources. Regenerating a join code needs
+only a create handler for `POST /account/join_code`. In [Campfire](examples/campfire/web/messages.go),
+listing and posting share a signed-in user and room ID. Editing and
+[downloading files](examples/campfire/web/files.go) add a message ID.
+The [domain write](examples/campfire/chat/message.go) checks membership
+inside the transaction. Share preparation only where missing, forbidden
+and invalid inputs have the same handling.
 
 ### Inputs and validation
 
-The operation owns the permitted fields and validation rules. The controller
-selects the request shape. The view owns labels, markup and redisplay.
-Registration, profile editing and password reset can each accept different
-inputs for the same user. A trusted caller can invoke the operation directly.
-
-In [Stockroom](examples/store/web/products.go), a malformed inventory count
-stays visible on the form and returns HTTP 422 without a write. The
-[product operation](examples/store/inventory/product.go) validates the name
-for both browser and Go callers. A stale version returns a conflict. A
-database outage follows a separate error path. [Paired edits](examples/store/product_input_test.go)
+The controller declares which fields the request may set. The operation
+validates the resulting values and enforces authorization for every caller.
+The view owns labels, markup and redisplay. In [Stockroom](examples/store/web/products.go),
+a malformed count stays visible with HTTP 422 and causes no write. The
+[product operation](examples/store/inventory/product.go) validates names
+even for trusted Go callers. [Paired edits](examples/store/product_input_test.go)
 check the resulting records and notification jobs.
 
 ### Persistence and transactions
 
-Keep one persistence framework. Write migrations in SQL and generate
-typed records and table handles from the schema. Keep generated code
-inspectable. Use typed predicates for reusable conditions and ordinary Go
-functions for queries that also change ordering, pagination or preloading.
+Write migrations in SQL. Generate inspectable typed records and table handles.
+Use predicates for shared conditions and Go functions for ordering, paging or preloading.
 
-Pass context and the database or transaction handle separately. Compose
-dependent operations in a Go transaction closure. Put ownership checks
-in the write or hold the locks that make an earlier check valid. For
-[restock notifications](examples/store/inventory/restock.go), using the
-same PostgreSQL transaction makes the stock and pending jobs commit
-together. Enqueueing after commit has a different failure window.
+Pass context and the execution handle separately. Compose operations in a transaction
+closure. Check ownership in the write or lock the rows that establish it.
+[Restocking](examples/store/inventory/restock.go) commits stock and pending jobs in
+one PostgreSQL transaction. Enqueueing after commit leaves a failure window.
 
 ## Evaluating a change
 
 Show the simple case and a demanding case side by side. Record the
-comparison with the change or its design note.
+comparison with the change or its design note. For a new convention, have
+a fresh developer or agent build an app using only the README and public
+package docs. Measure edit-to-test time and glue code. Turn each snag
+into a regression or a guide fix. See the [cold start](docs/roadmap.md#then--verify-rails-application-capabilities).
 
 | Measure | What to compare |
 |---|---|
@@ -117,21 +130,25 @@ comparison with the change or its design note.
 | Database statements | Statements per operation, including retries, transaction boundaries and implicit queries |
 | Correctness | Properties established, how they were checked, and which guarantees remain unproven |
 
-Mark unmeasured costs explicitly. Explain tradeoffs and intentional
-behavior differences. Keep a new abstraction only when the combined
-result is simpler and the evidence explains why.
+Reject a lost guarantee, an unexplained extra query per row or a new
+abstraction with no demonstrated simplification. Mark unmeasured costs.
+The [CRAP gate](.crap.toml) caps scores at 30. Before expanding generated
+APIs, [compare structural alternatives](docs/roadmap.md#next--measure-structural-costs-before-growing-the-api)
+against the [D19 baseline](docs/record.md#direct-association-writes).
+A [5% build cost review trigger](DECISIONS.md#d23-when-should-build-cost-block-an-abstraction) is proposed.
 
 ## Where to record the work
 
 | Document | Question it answers |
 |---|---|
+| [README](README.md) | How do I start an application? |
 | [Design](DESIGN.md) | Which principles and conventions guide the framework? |
 | [Roadmap](docs/roadmap.md) | What should we work on next, and how will we know it is done? |
 | [Decision log](DECISIONS.md) | Which consequential choices are open or settled, and why? |
 | [Correctness](CORRECTNESS.md) | How do we establish, reproduce and maintain evidence? |
 | [Coverage](COVERAGE.md) | Which behaviors have we demonstrated and which gaps remain? |
+| [Migrations](MIGRATIONS.md) | How do I change and inspect schemas? |
+| [Arel](AREL.md) | How do I compose queries? |
+| [Active Record](ACTIVE_RECORD.md) | How do Rails behaviors map to Grail? |
 | [Record specification](docs/record.md) | What can callers rely on when composing persistence operations? |
-
-[Persistence research](PERSISTENCE.md) records experiments behind the
-decisions. The original December research proposal is preserved in
-`git show c605826:DESIGN.md`.
+| [Persistence research](PERSISTENCE.md) | Which experiments informed the decisions? |
