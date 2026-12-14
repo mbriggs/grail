@@ -17,7 +17,7 @@ const profilePath = "/users/me/profile"
 func (a *app) profile(w http.ResponseWriter, r *http.Request, s chat.Session) {
 	p := page{Alert: alerts.Take(w, r)}
 	p.Viewer = *s.User
-	rooms, err := s.User.AccessibleRooms().Order(chat.Rooms.Name.Lower().Asc()).All(r.Context(), a.db)
+	rooms, err := s.User.RoomList(r.Context(), a.db)
 	if err != nil {
 		web.Failure(w, r, err)
 		return

@@ -85,6 +85,16 @@ func TestRoomAdministration(t *testing.T) {
 	if !strings.Contains(res.Body.String(), "Bea") || strings.Contains(res.Body.String(), "Plans") {
 		t.Fatal("incorrect room list")
 	}
+	for _, view := range []struct {
+		viewer *browser
+		other  string
+	}{{admin, "Bea"}, {member, "Ada"}} {
+		profile := view.viewer.request(profilePath, nil, nil)
+		expect(t, profile, 200, "")
+		if !strings.Contains(profile.Body.String(), `<a href="/rooms/4">`+view.other+`</a>`) {
+			t.Errorf("missing direct conversation link for %s", view.other)
+		}
+	}
 	expect(t, admin.request("/rooms/directs/4", remove, nil), 302, "/")
 	expect(t, member.request("/rooms/4", nil, nil), 302, "/")
 	expect(t, admin.request("/rooms/3", remove, nil), 302, "/")
