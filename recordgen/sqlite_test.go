@@ -55,7 +55,7 @@ second', enabled boolean NOT NULL DEFAULT '1',
  CREATE TABLE appointments(starts_at DATETIME NOT NULL, ends_at TIMESTAMP(6) NOT NULL,
    label TEXT NOT NULL, updated_at DATETIME NOT NULL, lock_version INTEGER NOT NULL DEFAULT 0,
    PRIMARY KEY(starts_at,ends_at));
- CREATE TABLE labels(code TEXT PRIMARY KEY, name TEXT);
+ CREATE TABLE labels(code TEXT PRIMARY KEY, name TEXT, payload);
  INSERT INTO labels(code) VALUES ('a'),('b'),(NULL),(NULL);
  CREATE TABLE holidays(day DATE NOT NULL PRIMARY KEY, name TEXT NOT NULL);
  CREATE TABLE visits(id bigint NOT NULL PRIMARY KEY, name TEXT NOT NULL, created_on DATE NOT NULL, updated_on DATE NOT NULL DEFAULT '2001-01-01', updated_at DATETIME(6) NOT NULL, seen_at TIMESTAMP(3), lock_version bigint NOT NULL DEFAULT 0);

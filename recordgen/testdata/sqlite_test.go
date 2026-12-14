@@ -16,13 +16,29 @@ import (
 
 var filename = os.Getenv("TEST_SQLITE_PATH")
 
-func TestTemporalTouchKeys(t *testing.T) {
-	ctx := t.Context()
+func openCatalog(t *testing.T) *sql.DB {
+	t.Helper()
 	db, err := sql.Open("sqlite", filename)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	t.Cleanup(func() { db.Close() })
+	return db
+}
+
+func catalogTx(t *testing.T) *sql.Tx {
+	t.Helper()
+	tx, err := openCatalog(t).BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { tx.Rollback() })
+	return tx
+}
+
+func TestTemporalTouchKeys(t *testing.T) {
+	ctx := t.Context()
+	db := openCatalog(t)
 	a := Appointments
 	start := time.Now()
 	end := start.Add(time.Hour).In(time.FixedZone("east", 20700))
@@ -66,11 +82,7 @@ func TestTemporalTouchKeys(t *testing.T) {
 func TestGraph(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	db, err := sql.Open("sqlite", filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := openCatalog(t)
 	db.SetMaxOpenConns(1)
 	rows, err := People.Order(People.ID.Asc()).Preload(People.Aliases, People.Profile.Preload(Profiles.Person), People.PostsByEditor, People.PostsByAuthor).All(ctx, db)
 	if err != nil {
@@ -94,16 +106,7 @@ func TestGraph(t *testing.T) {
 
 func TestParentKeyIdentity(t *testing.T) {
 	ctx := t.Context()
-	db, err := sql.Open("sqlite", filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer tx.Rollback()
+	tx := catalogTx(t)
 	owner := Asset{Region: "a", Digest: []byte{0, '1'}}
 	attached := Assets.Attachments.For(owner)
 	if n, err := attached.Count(ctx, tx); err != nil || n != 2 {
@@ -161,11 +164,7 @@ func TestParentKeyIdentity(t *testing.T) {
 }
 
 func TestBatchKeyStorage(t *testing.T) {
-	db, err := sql.Open("sqlite", filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := openCatalog(t)
 	s := Spellings
 	var ids []int64
 	walk := func(row *Spelling) error {
@@ -203,11 +202,7 @@ func TestBatchKeyStorage(t *testing.T) {
 type indexDB = sqlite.DB
 
 func TestNamedIndexes(t *testing.T) {
-	db, err := sql.Open("sqlite", filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := openCatalog(t)
 	testNamedIndexes(t, db)
 	tx, err := db.BeginTx(t.Context(), nil)
 	if err != nil {
@@ -221,20 +216,47 @@ func TestNamedIndexes(t *testing.T) {
 	}
 }
 
+// Copy through a nullable dynamic field. SQLite's quote distinguishes
+// NULL, empty BLOB and empty text even when they all display as blank.
+func TestNullableDynamicValues(t *testing.T) {
+	ctx, tx := t.Context(), catalogTx(t)
+	for _, value := range []any{[]byte{}, nil, "", []byte{0, 255}, 42, 1.25, "42"} {
+		var want string
+		if err := tx.QueryRowContext(ctx, "UPDATE labels SET payload=? WHERE code='a' RETURNING quote(payload)", value).Scan(&want); err != nil {
+			t.Fatal(err)
+		}
+		src, err := Labels.Find(ctx, tx, "a")
+		if err != nil || (src.Payload == nil) != (value == nil) {
+			t.Fatal(want, src.Payload, err)
+		}
+		projected, err := sqlite.PickNull(ctx, tx, Labels.Payload.SelectFrom(Labels.Where(Labels.Code.Eq("a"))))
+		if err != nil || (projected == nil) != (value == nil) {
+			t.Fatal(want, projected, err)
+		}
+		dst, err := Labels.Find(ctx, tx, "b")
+		if err != nil {
+			t.Fatal(err)
+		}
+		dst.Payload = src.Payload
+		if !Labels.Changes(dst).Changed(Labels.Payload) {
+			t.Fatal("missing change to", want)
+		}
+		saved, err := Labels.Save(ctx, tx, dst)
+		if err != nil || Labels.Changes(saved).Any() {
+			t.Fatal(want, saved, err)
+		}
+		var stored, rebound string
+		if err := tx.QueryRowContext(ctx, "SELECT quote(payload),quote(?) FROM labels WHERE code='b'", projected).Scan(&stored, &rebound); err != nil || stored != want || rebound != want {
+			t.Fatalf("want %s, saved %s, projected %s (%v)", want, stored, rebound, err)
+		}
+	}
+}
+
 // A rowid table can contain several NULL primary keys. Only concrete
 // values can identify a row or be supplied to an exclusion predicate.
 func TestNullableKey(t *testing.T) {
 	ctx := t.Context()
-	db, err := sql.Open("sqlite", filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer tx.Rollback()
+	tx := catalogTx(t)
 	a, err := Labels.Find(ctx, tx, "a")
 	if err != nil {
 		t.Fatal(err)
@@ -270,16 +292,7 @@ func TestNullableKey(t *testing.T) {
 
 func TestCalendarDay(t *testing.T) {
 	ctx := t.Context()
-	db, err := sql.Open("sqlite", filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer tx.Rollback()
+	tx := catalogTx(t)
 	p := Visits
 	at := time.Date(2025, 1, 1, 0, 30, 0, 0, time.FixedZone("east", 9*3600))
 	if _, err := Holidays.Create(ctx, tx, Holidays.Day.Set(at), Holidays.Name.Set("new year")); err != nil {
@@ -343,17 +356,8 @@ func TestCalendarDay(t *testing.T) {
 // 123456789 nanoseconds. SQLite itself does not enforce the precision.
 func TestRailsTimestampColumns(t *testing.T) {
 	ctx := t.Context()
-	db, err := sql.Open("sqlite", filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer tx.Rollback()
-	if _, err = tx.ExecContext(ctx, `INSERT INTO readings VALUES (1,1,'2025-01-02 03:04:05.123456','2025-01-02 03:04:05.123456','2025-01-02 03:04:05.123000')`); err != nil {
+	tx := catalogTx(t)
+	if _, err := tx.ExecContext(ctx, `INSERT INTO readings VALUES (1,1,'2025-01-02 03:04:05.123456','2025-01-02 03:04:05.123456','2025-01-02 03:04:05.123000')`); err != nil {
 		t.Fatal(err)
 	}
 	at := time.Date(2025, 1, 2, 3, 4, 5, 123456000, time.UTC)
@@ -378,7 +382,7 @@ func TestRailsTimestampColumns(t *testing.T) {
 	if err != nil || inserted.CreatedAt.IsZero() || !inserted.UpdatedAt.Equal(inserted.CreatedAt) || inserted.SeenAt != nil {
 		t.Fatal(inserted, err)
 	}
-	if _, err = tx.ExecContext(ctx, "UPDATE readings SET seen_at='bad' WHERE id=1"); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE readings SET seen_at='bad' WHERE id=1"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = Readings.All(ctx, tx); err == nil {
@@ -390,18 +394,9 @@ func TestRailsTimestampColumns(t *testing.T) {
 // modernc's default time.Time.String representation, including m=.
 func TestDriverTimestampColumns(t *testing.T) {
 	ctx := t.Context()
-	db, err := sql.Open("sqlite", filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer tx.Rollback()
+	tx := catalogTx(t)
 	at := time.Now()
-	if _, err = tx.ExecContext(ctx, "INSERT INTO readings VALUES (1,1,?,?,?)", at, at, at); err != nil {
+	if _, err := tx.ExecContext(ctx, "INSERT INTO readings VALUES (1,1,?,?,?)", at, at, at); err != nil {
 		t.Fatal(err)
 	}
 	row, err := Readings.Find(ctx, tx, 1)

@@ -69,6 +69,8 @@ func scanDestinations(dest []any) []any {
 			dest[i] = blobScan[*[]byte]{v}
 		case *any:
 			dest[i] = blobScan[any]{v}
+		case **any:
+			dest[i] = blobScan[*any]{v}
 		case *time.Time:
 			if v != nil {
 				dest[i] = (*timestamp)(v)

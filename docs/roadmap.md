@@ -58,8 +58,10 @@ unless a reproduced crash, silent write or data loss warrants interruption.
 - [x] **PostgreSQL draft defaults.** [Save a required empty string](../recordgen/testdata/index_test.go)
   under a typed NULL default and [compare numeric array casts](../recordgen/testdata/native_upsert_test.go)
   with a database insert.
-- [ ] **Generated record integrity.** [SQLite temporal keys](../recordgen/testdata/sqlite_test.go)
-  now survive deferred touches and savepoint destruction. [Campfire trials](record.md#reading-typed-changes)
+- [ ] **Generated record integrity.** [SQLite generated records](../recordgen/testdata/sqlite_test.go)
+  preserve temporal keys through deferred touches and savepoint destruction.
+  Copying a nullable dynamic field now preserves an empty BLOB through
+  projection and save. [Campfire trials](record.md#reading-typed-changes)
   exposed a bypass in inferred field types. [Names-only diffs](record.md#keeping-only-changed-names)
   avoided copying untouched attachments. Resolve the
   [dirty accessor mismatch](../DECISIONS.md#d24-how-should-a-dirty-read-handle-the-wrong-field-shape).

@@ -136,7 +136,10 @@ on both PostgreSQL and SQLite. The [generated models](recordgen/testdata/index_t
 also check NUL, a quote, a backslash and a non-UTF-8 byte. Each draft
 owns its buffers. PostgreSQL inspection requests hex bytea output within
 its transaction. SQLite decodes explicit `X'...'` literals. An empty BLOB
-stays distinct from SQL NULL, including in [batch cursors](record/sqlite/key_test.go).
+stays distinct from SQL NULL in [batch cursors](record/sqlite/key_test.go)
+and [nullable dynamic fields](recordgen/testdata/sqlite_test.go). A loaded
+`*any` is nil for SQL NULL. For an empty BLOB it points to a non-nil
+`[]byte{}`, so copying the value into another row preserves its storage class.
 
 For PostgreSQL JSON and JSONB, `New` gives each draft its own
 `json.RawMessage` bytes. The [compiled test](recordgen/testdata/native_upsert_test.go)
