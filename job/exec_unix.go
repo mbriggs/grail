@@ -188,6 +188,9 @@ func (s ExecSupervisor) launch(ctx context.Context, quit <-chan struct{}, path, 
 	defer reader.Close()
 	defer ready.Close()
 	cmd := exec.Command(path, os.Args[1:]...)
+	// Terminal signals belong to the supervisor. In particular, a foreground
+	// QUIT must not reach the Go runtime during child startup.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Env = append(os.Environ(), childEnv+"="+strconv.Itoa(os.Getpid())+":"+group+":"+name)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	cmd.ExtraFiles = []*os.File{control, ready}

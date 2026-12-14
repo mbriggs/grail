@@ -130,12 +130,26 @@ func startExec(t *testing.T, mode string) *execFixture {
 	exe, err := os.Executable()
 	check(t, err)
 	cmd := exec.CommandContext(ctx, exe, "-test.run=^TestExecHelper$", "-test.timeout=40s")
+	// Model a terminal foreground group without signaling the test runner.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	// Include the re-executed supervisor and workers in the test profile.
 	if dir := flag.Lookup("test.gocoverdir"); dir != nil && dir.Value.String() != "" {
 		cmd.Args = append(cmd.Args, "-test.gocoverdir="+dir.Value.String())
 	}
 	cmd.Env = append(os.Environ(), "GRAIL_EXEC_FIXTURE="+dir, "GRAIL_EXEC_MODE="+mode, "GRAIL_EXEC_DB="+db.Config().ConnString(), "GORACE=atexit_sleep_ms=0")
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	// Each parallel fixture has its own log. Inheriting the test process's
+	// output interleaves child panics with unrelated test results.
+	log, err := os.Create(filepath.Join(dir, "supervisor.log"))
+	check(t, err)
+	cmd.Stdout, cmd.Stderr = log, log
+	t.Cleanup(func() {
+		if t.Failed() {
+			data, err := os.ReadFile(log.Name())
+			check(t, err)
+			t.Logf("supervisor and worker output:\n%s", data)
+		}
+	})
+	defer log.Close()
 	check(t, cmd.Start())
 	f := &execFixture{t, db, dir, cmd}
 	t.Cleanup(func() {
@@ -279,7 +293,13 @@ func TestExecSupervisor(t *testing.T) {
 			f := startExec(t, mode)
 			f.enqueue()
 			if mode == "quit" {
-				f.signal(syscall.SIGQUIT)
+				rows := waitProcesses(t, f.db, func(rows []ProcessStatus) bool { return len(rows) == 1 })
+				// The worker must lead its own group before the terminal
+				// sends QUIT to the supervisor's foreground group.
+				if err := syscall.Kill(-int(rows[0].PID), 0); err != nil {
+					t.Errorf("worker has no independent process group: %v", err)
+				}
+				check(t, syscall.Kill(-f.cmd.Process.Pid, syscall.SIGQUIT))
 			} else {
 				f.signal(syscall.SIGTERM)
 			}
