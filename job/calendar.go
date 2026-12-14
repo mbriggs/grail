@@ -41,7 +41,11 @@ func normalizeSchedule(spec string) (string, error) {
 		zone = explicit
 	}
 	if phrase {
-		expandInterval(fields)
+		for i, word := range fields {
+			if strings.EqualFold(word, "every") {
+				expandInterval(fields[i+1:])
+			}
+		}
 	}
 	spec = strings.Join(fields, " ")
 	if phrase {
@@ -196,11 +200,10 @@ var (
 // Expand only the interval after "every", before folding case. Fugit
 // distinguishes minutes (m) from months (M), even in "at 9am every 3M".
 func expandInterval(fields []string) {
-	i := slices.IndexFunc(fields, func(s string) bool { return strings.EqualFold(s, "every") })
-	if i < 0 || i+1 == len(fields) {
+	if len(fields) == 0 {
 		return
 	}
-	i++
+	i := 0
 	suffix := strings.TrimLeft(fields[i], "0123456789")
 	if suffix == "" && i+1 < len(fields) {
 		i++
@@ -212,10 +215,36 @@ func expandInterval(fields []string) {
 	}
 }
 
+// Two "every" clauses can restrict a clock interval to selected weekdays.
+// Validate both clauses before compiling either. In particular, adding a
+// day-of-month field would change cron's weekday filter to an OR.
+func weekdayInterval(spec string) (clock, days string) {
+	body, ok := strings.CutPrefix(spec, "every ")
+	left, right, pair := strings.Cut(body, " every ")
+	if !ok || !pair {
+		return spec, "*"
+	}
+	days = cronWeekdays(left)
+	if days == "" {
+		days, right = cronWeekdays(right), left
+	}
+	base, _, _ := strings.Cut(right, " at ")
+	base, _, _ = strings.Cut(base, " from ")
+	match := intervalPhrase.FindStringSubmatch(base)
+	if match == nil || match[2] != "minute" && match[2] != "hour" {
+		return "", ""
+	}
+	return "every " + right, days
+}
+
 func naturalCron(spec string) (string, error) {
 	invalid := fmt.Errorf("job: unsupported recurring schedule %q", spec)
 	// Protect the offset clause from the clock-time split below.
 	spec = strings.Replace(spec, " starting at ", " from ", 1)
+	spec, days := weekdayInterval(spec)
+	if days == "" {
+		return "", invalid
+	}
 	var period, at string
 	if when, ok := strings.CutPrefix(spec, "at "); ok {
 		at, period, _ = strings.Cut(when, " every ")
@@ -226,11 +255,11 @@ func naturalCron(spec string) (string, error) {
 		period, at, _ = strings.Cut(strings.TrimPrefix(spec, "every "), " at ")
 	}
 	if match := intervalPhrase.FindStringSubmatch(period); match != nil {
-		return intervalCron(match, at, invalid)
+		return intervalCron(match, at, days, invalid)
 	}
 	fields := []string{"0", "0", "*", "*", "*"}
 	if match := windowPhrase.FindStringSubmatch(period); match != nil {
-		return windowCron(match[1], match[2], match[3], at, invalid)
+		return windowCron(match[1], match[2], match[3], at, days, invalid)
 	}
 	if ordinal, ok := strings.CutSuffix(period, " of the month"); ok {
 		// Fugit can silently drop later dates in this shorthand. Accept a
@@ -330,8 +359,8 @@ func weekdayNumber(name string) int {
 
 // Accept one inclusive range or a list of individual days. Expand ranges
 // because cron fields cannot wrap from Saturday back to Sunday.
-func windowCron(period, start, end, at string, invalid error) (string, error) {
-	fields := []string{"0", "0", "*", "*", "*"}
+func windowCron(period, start, end, at, days string, invalid error) (string, error) {
+	fields := []string{"0", "0", "*", "*", days}
 	if period == "month" || period == "day" && ordinalDay(start) != "" {
 		first, last := ordinalDay(start), ordinalDay(end)
 		if first == "" || last == "" || first == "-1" && last != "-1" {
@@ -609,7 +638,7 @@ func minuteNumber(s string) int {
 	return int(n)
 }
 
-func intervalCron(match []string, at string, invalid error) (string, error) {
+func intervalCron(match []string, at, days string, invalid error) (string, error) {
 	if match[3] != "" && match[3] != match[2] {
 		return "", invalid
 	}
@@ -617,7 +646,7 @@ func intervalCron(match []string, at string, invalid error) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	fields := []string{"0", "0", "*", "*", "*"}
+	fields := []string{"0", "0", "*", "*", days}
 	switch match[2] {
 	case "second", "minute":
 		if at != "" {
@@ -626,7 +655,7 @@ func intervalCron(match []string, at string, invalid error) (string, error) {
 		if match[2] == "second" {
 			return step + " * * * * *", nil
 		}
-		return step + " * * * *", nil
+		return step + " * * * " + days, nil
 	case "hour":
 		fields[1] = step
 		if at == "" {

@@ -22,7 +22,7 @@ func TestRecurringFugit(t *testing.T) {
 		Runs map[string]time.Time
 	}
 	check(t, json.Unmarshal(data, &cases))
-	if len(cases) < 220 {
+	if len(cases) < 228 {
 		t.Fatal("missing schedule fixtures")
 	}
 	for _, tc := range cases {
@@ -92,6 +92,8 @@ func TestRecurringHourWindows(t *testing.T) {
 func TestRecurringInvalidPhrases(t *testing.T) {
 	t.Parallel()
 	for _, spec := range []string{
+		"every weekday every 30 seconds", "every 2 days every Monday", "every 3M every Saturday",
+		"every weekday every hour every Monday", "every 15 minutes every 2 hours", "every weekday every Friday",
 		"every day from 9:15 to 17:15", "every 2 hours from 9am to 5pm", "every day from 9am to 5pm at 2pm",
 		"every second from 9am to 5pm", "every 0m", "every 13M", "every 61min", "every 90s", "every 25h", "every 32d", "every 2m from month 2", "every 2M from minute 2", "every 5ms", "every 5mins", "every 5mo", "once a year", "tomorrow", "every 0 minutes", "every day at 25", "every day at 12:60", "every day at 14pm", "every day at 0am", "every day at", "every day at 12:25 and", "at 5am", "every day at noon Local", "every hour at minute 60", "CRON_TZ=UTC every day Europe/Madrid", "TZ=Local every day", "every day at 9am Bad/Zone", "every day at 00:40 and 15:20",
 		"every day in Japan at 9am UTC", "every day in Local at 9am", "every day at 9am in Bad/Zone",
@@ -205,7 +207,8 @@ func TestRecurringPersistedZone(t *testing.T) {
 	madrid := makeTask("explicit", "every day in Europe/Madrid at 9am")
 	japan := makeTask("alias", "every day at 9am in Japan")
 	offsets := makeTask("offsets", "every 2 hours at minutes 0, 15 and 45 UTC")
-	s := Scheduler{TimeZone: "Eastern Time (US & Canada)", Static: []Task{morning, madrid, offsets, japan}}
+	business := makeTask("business", "every weekday every 15m from 9am to 5pm")
+	s := Scheduler{TimeZone: "Eastern Time (US & Canada)", Static: []Task{morning, madrid, offsets, japan, business}}
 	check(t, s.Sync(ctx, db))
 	dynamic, err := s.Resolve(makeTask("dynamic", "every day at 9am"))
 	check(t, err)
@@ -219,7 +222,7 @@ func TestRecurringPersistedZone(t *testing.T) {
 	check(t, s.Sync(ctx, db))
 	n, err := (Scheduler{Dynamic: true}).Tick(ctx, db)
 	check(t, err)
-	if n != 5 {
+	if n != 6 {
 		t.Fatal(n)
 	}
 	read := func(key string) time.Time {
@@ -234,6 +237,9 @@ func TestRecurringPersistedZone(t *testing.T) {
 	}
 	if got := read("offsets"); !got.Equal(time.Date(2024, 3, 9, 14, 15, 0, 0, time.UTC)) {
 		t.Fatal(got)
+	}
+	if got := read("business"); !got.Equal(time.Date(2024, 3, 11, 13, 0, 0, 0, time.UTC)) {
+		t.Fatal("expected Monday opening after DST transition", got)
 	}
 	verify("morning", 13)
 	verify("dynamic", 13)
@@ -331,6 +337,7 @@ func FuzzRecurring(f *testing.F) {
 	f.Add("every 3M on the last at noon")
 	f.Add("every 3m from minute 2")
 	f.Add("every 15 minutes from 22:00 to 24:00")
+	f.Add("every weekday every 15m from 9am to 5pm")
 	f.Add("at 9am every 3M")
 	f.Add("every day at nine am, noon or five pm")
 	f.Add("every Thursday at 24:30")
@@ -372,9 +379,17 @@ func TestRecurringWeekdayRanges(t *testing.T) {
 	sunday := time.Date(2026, 1, 4, 9, 0, 0, 0, time.UTC)
 	for first := time.Sunday; first <= time.Saturday; first++ {
 		for last := time.Sunday; last <= time.Saturday; last++ {
-			spec := "every " + first.String() + "-" + last.String()[:3] + " at 9am"
-			task, err := Recurring("reports", spec, Queue[int]("reports"), 1, Options{})
+			days := "every " + first.String() + "-" + last.String()[:3]
+			open, err := Recurring("reports", days+" at 9am", Queue[int]("reports"), 1, Options{})
 			check(t, err)
+			window := "every 15m from 9am to 5pm"
+			forward, err := Recurring("reports", days+" "+window, Queue[int]("reports"), 1, Options{})
+			check(t, err)
+			reverse, err := Recurring("reports", window+" "+days, Queue[int]("reports"), 1, Options{})
+			check(t, err)
+			if forward.Expression() != reverse.Expression() {
+				t.Fatal(days, forward.Expression(), reverse.Expression())
+			}
 			for i := range 7 {
 				after := sunday.AddDate(0, 0, i)
 				for step := 1; step <= 7; step++ {
@@ -387,9 +402,15 @@ func TestRecurringWeekdayRanges(t *testing.T) {
 					if !inside {
 						continue
 					}
-					got, err := task.Next(after)
+					got, err := open.Next(after)
 					if err != nil || !got.Equal(want) {
-						t.Fatalf("%s after %s got %v (%v), want %s", spec, after, got, err, want)
+						t.Fatalf("%s after %s got %v (%v), want %s", days, after, got, err, want)
+					}
+					// After 16:45 the next run is the next selected day's opening.
+					close := after.Add(7*time.Hour + 45*time.Minute)
+					got, err = forward.Next(close)
+					if err != nil || !got.Equal(want) {
+						t.Fatalf("%s after %s got %v (%v), want %s", forward.Expression(), close, got, err, want)
 					}
 					break
 				}

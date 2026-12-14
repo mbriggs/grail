@@ -150,7 +150,14 @@ cases = [
  "every hour from noon to midnight", "every day from 00:00 to 24:00",
  "every 15m from 9am to 5pm", "every minute from 9am to 10am",
  "every 15 minutes from 10pm to 2am", "every 10 minutes from 22:00 to 24:00",
- "every day from 9am to 5pm America/Toronto", "every hour from 11pm to 3am Europe/Berlin"
+ "every day from 9am to 5pm America/Toronto", "every hour from 11pm to 3am Europe/Berlin",
+ "every weekday every 15m from 9am to 5pm America/Toronto",
+ "every hour at minute 12 every Sunday",
+ "every Tue and Thu every 2 hours at minutes 5 and 35",
+ "every 5 minutes from minute 2 every weekday",
+ "every weekday every 15 minutes from minute 2",
+ "every Fri through Mon every 15 minutes from 10pm to 2am",
+ "every Sat every hour from 9am to 5pm", "every 30 minutes every Fri-Mon"
 ]
 times = %w[2026-03-07T14:00:00Z 2026-03-08T06:30:00Z 2026-11-01T05:30:00Z 2026-12-31T23:59:59Z]
 puts JSON.pretty_generate(cases.map do |spec|
