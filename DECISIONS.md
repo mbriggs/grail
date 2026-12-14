@@ -459,6 +459,19 @@ first. A squash can strand existing databases or cause migration version
 collisions. If upgrades are required, test a transition with real pending
 jobs before retiring the old path. Avoid maintaining two install schemas.
 
+The repository has two consumers with their own copy of all 26 scripts,
+[Stockroom](examples/store/db/migrate) and [Campfire](examples/campfire/db/migrate).
+The [installer](cmd/grail/generate.go) copies embedded migrations and
+[local delivery capture](mailbox/mailbox.go) relies on the original table.
+No repository inventory can establish which released copies are deployed.
+Keep the sequence until the owner confirms whether external upgrades matter.
+
+[Install tests](job/install_test.go) start on empty databases. One installs
+directly. The other inserts a version 1 payload, holds a row lock through
+a failed upgrade, checks the version ledger and retries after release.
+Both process the original and a new job once, in order, after a repeated
+migration run. These checks cover the current sequence only.
+
 From the new baseline, run `err := welcome.Enqueue(ctx, tx, user.ID)`,
 upgrade the schema and verify a worker processes the original job once.
 Also test a fresh install and a failed upgrade with a locked job.

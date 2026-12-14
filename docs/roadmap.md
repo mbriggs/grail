@@ -180,9 +180,11 @@ scenarios. A working library integration can satisfy one.
   [PostgreSQL polling](../job/poll_bench_test.go) measured three client
   statements without an observer and five with one, including under a
   backlog of 20,000 future jobs.
-  Identify any users who need pre-release upgrades before choosing a
-  [single install baseline](../DECISIONS.md#d22-how-should-new-installs-acquire-the-job-schema).
-  Verify fresh installs and subsequent upgrades with queued work in place.
+  [Fresh installation and upgrade tests](../job/install_test.go) cover
+  locked work and retry with the current sequence. Stockroom and Campfire
+  both copy it. Confirm external upgrade needs before choosing a
+  [single install baseline](../DECISIONS.md#d22-how-should-new-installs-acquire-the-job-schema)
+  and repeat both tests against that baseline.
 - [ ] **Solid Cache and Cable.** Inject connection loss and timeouts.
   Compare Solid Cache Failsafe returns and reports per operation. Keep
   caller cancellation and failed invalidations observable. Measure exact
