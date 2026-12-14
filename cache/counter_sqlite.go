@@ -60,19 +60,17 @@ func (p SQLite) changeCounter(ctx context.Context, key string, amount int64, ttl
 		return 0, false, err
 	}
 	defer tx.Rollback()
-	now := time.Now().UnixMicro()
 	_, err = tx.ExecContext(ctx, `DELETE FROM grail_cache_counters WHERE (namespace,key) IN
- (SELECT namespace,key FROM grail_cache_counters WHERE expires_at<=? ORDER BY expires_at LIMIT 8)`, now)
+ (SELECT namespace,key FROM grail_cache_counters WHERE expires_at<=? ORDER BY expires_at LIMIT 8)`, sqliteNow{})
 	if err != nil {
 		return 0, false, err
 	}
-	now = time.Now().UnixMicro()
 	var result int64
 	err = tx.QueryRowContext(ctx, `INSERT INTO grail_cache_counters(namespace,key,value,expires_at)
- VALUES(?1,?2,?3,?4) ON CONFLICT(namespace,key) DO UPDATE SET
- value=CASE WHEN ?6 OR expires_at<=?5 THEN excluded.value ELSE value+excluded.value END,
- expires_at=CASE WHEN ?6 OR expires_at<=?5 THEN excluded.expires_at ELSE expires_at END
- WHERE NOT ?7 OR expires_at<=?5 RETURNING value`, p.Namespace, digest[:], amount, deadline(now, ttl), now, change != adjustCounter, change == initializeCounter).Scan(&result)
+ VALUES(?3,?4,?5,`+sqliteExpiry+`) ON CONFLICT(namespace,key) DO UPDATE SET
+ value=CASE WHEN ?6 OR expires_at<=?1 THEN excluded.value ELSE value+excluded.value END,
+ expires_at=CASE WHEN ?6 OR expires_at<=?1 THEN excluded.expires_at ELSE expires_at END
+ WHERE NOT ?7 OR expires_at<=?1 RETURNING value`, sqliteNow{}, ttl.Microseconds(), p.Namespace, digest[:], amount, change != adjustCounter, change == initializeCounter).Scan(&result)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, false, tx.Commit()
 	}

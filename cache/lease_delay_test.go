@@ -2,6 +2,7 @@ package cache_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"sync"
 	"testing"
@@ -11,6 +12,85 @@ import (
 	"grail/cache"
 	"grail/internal/testdb"
 )
+
+// Hold the only connection between generating a value and publishing it.
+// A relative TTL should survive the queue, while an absolute import deadline
+// and maintenance cutoffs must account for the time already spent waiting.
+func TestSQLiteDelayedWrites(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		store, reader := sqliteStores(t)
+		ctx := t.Context()
+		const ttl = time.Minute
+		limits := map[string]cache.Limits{
+			"ttl": {}, "age": {MaxAge: ttl}, "capacity": {MaxAge: ttl, MaxEntries: 10},
+		}
+		for name, limit := range limits {
+			s := store
+			s.Namespace = name
+			var lifetime time.Duration
+			if limit.MaxAge == 0 {
+				lifetime = ttl
+			}
+			check(t, s.Set(ctx, "old", nil, lifetime))
+		}
+		var group sync.WaitGroup
+		held := make(chan *sql.Conn, 1)
+		group.Go(func() {
+			defer close(held)
+			_, err := store.Fetch(ctx, "fetch", cache.FetchOptions{TTL: ttl}, func(ctx context.Context) ([]byte, error) {
+				conn, err := store.DB.Conn(ctx)
+				held <- conn
+				return []byte("fresh"), err
+			})
+			if err != nil {
+				t.Error(err)
+			}
+		})
+		conn := <-held
+		if conn == nil {
+			t.Fatal("loader failed to acquire the connection")
+		}
+		defer conn.Close()
+		for name, limit := range limits {
+			group.Go(func() {
+				s := store
+				s.Namespace = name
+				if n, err := s.Prune(ctx, limit, 1); err != nil || n != 1 {
+					t.Errorf("%s prune: %d %v", name, n, err)
+				}
+			})
+		}
+		group.Go(func() {
+			if err := store.Set(ctx, "set", []byte("fresh"), ttl); err != nil {
+				t.Error(err)
+			}
+		})
+		group.Go(func() {
+			entry := cache.ImportEntry{Payload: []byte("old"), ExpiresAt: time.Now().Add(ttl)}
+			if ok, err := cache.Typed(store, cache.Bytes{}).Import(ctx, "import", entry, nil); ok || err != nil {
+				t.Errorf("imported expired value: %t %v", ok, err)
+			}
+		})
+		synctest.Wait()
+		if n := store.DB.Stats().WaitCount; n != 6 {
+			t.Fatalf("queued %d writers, want 6", n)
+		}
+		time.Sleep(ttl)
+		check(t, conn.Close())
+		group.Wait()
+		time.Sleep(ttl - time.Microsecond)
+		for _, key := range []string{"set", "fetch"} {
+			if v, ok, err := reader.Get(ctx, key); err != nil || !ok || string(v) != "fresh" {
+				t.Errorf("%s: %q %t %v", key, v, ok, err)
+			}
+		}
+		time.Sleep(time.Microsecond)
+		if rows, err := reader.GetMulti(ctx, "set", "fetch"); err != nil || len(rows) != 0 {
+			t.Fatal(rows, err)
+		}
+	})
+}
 
 // Every reader starts before expiry but takes its snapshot at or after
 // the deadline. Holding the only connection makes that ordering explicit.

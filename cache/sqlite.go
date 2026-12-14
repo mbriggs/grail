@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
-	"math"
 	"time"
 )
 
@@ -29,13 +28,6 @@ func (p SQLite) revision() any {
 		return p.version.value
 	}
 	return nil
-}
-
-func deadline(now int64, ttl time.Duration) int64 {
-	if ttl == 0 {
-		return math.MaxInt64
-	}
-	return now + ttl.Microseconds()
 }
 
 // database/sql binds arguments after it obtains a connection. Sample the
@@ -73,8 +65,12 @@ func (p SQLite) Exists(ctx context.Context, key string) (found bool, failure err
 	return hit, err
 }
 
+// Share the same clock sample between creation and expiry. Zero TTL is
+// unbounded. Bind the time and TTL in microseconds first.
+const sqliteExpiry = "CASE WHEN ?2=0 THEN 9223372036854775807 ELSE ?1+?2 END"
+
 const sqliteSet = `INSERT INTO grail_cache_entries(namespace,key,value,version,created_at,expires_at)
- VALUES(?,?,coalesce(?,x''),CAST(? AS BLOB),?,?)
+ VALUES(?3,?4,coalesce(?5,x''),CAST(?6 AS BLOB),?1,` + sqliteExpiry + `)
  ON CONFLICT(namespace,key) DO UPDATE SET value=excluded.value,version=excluded.version,
  expires_at=excluded.expires_at,refresh_token=NULL,refresh_until=NULL`
 
@@ -84,8 +80,7 @@ func (p SQLite) Set(ctx context.Context, key string, value []byte, ttl time.Dura
 	if err := validateTTL(ttl); err != nil {
 		return err
 	}
-	now := time.Now().UnixMicro()
-	_, err := p.DB.ExecContext(ctx, sqliteSet, p.Namespace, entryKey(key), value, p.revision(), now, deadline(now, ttl))
+	_, err := p.DB.ExecContext(ctx, sqliteSet, sqliteNow{}, ttl.Microseconds(), p.Namespace, entryKey(key), value, p.revision())
 	return err
 }
 
@@ -105,8 +100,7 @@ func (p SQLite) SetIfAbsent(ctx context.Context, key string, value []byte, ttl t
 	if _, err := tx.ExecContext(ctx, "UPDATE grail_cache_entries SET value=value WHERE 0"); err != nil {
 		return false, err
 	}
-	now := time.Now().UnixMicro()
-	result, err := tx.ExecContext(ctx, sqliteSet+" WHERE expires_at<=excluded.created_at", p.Namespace, entryKey(key), value, p.revision(), now, deadline(now, ttl))
+	result, err := tx.ExecContext(ctx, sqliteSet+" WHERE expires_at<=excluded.created_at", sqliteNow{}, ttl.Microseconds(), p.Namespace, entryKey(key), value, p.revision())
 	if err != nil {
 		return false, err
 	}
@@ -175,7 +169,7 @@ func writeSQLite[V []byte | VersionedValue](ctx context.Context, p SQLite, value
 			case VersionedValue:
 				value, revision = v.Value, v.Version
 			}
-			if _, err := stmt.ExecContext(ctx, p.Namespace, entryKey(k), value, revision, now, deadline(now, ttl)); err != nil {
+			if _, err := stmt.ExecContext(ctx, now, ttl.Microseconds(), p.Namespace, entryKey(k), value, revision); err != nil {
 				return err
 			}
 		}

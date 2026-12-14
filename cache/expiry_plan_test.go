@@ -91,8 +91,7 @@ func TestPruneAgePlans(t *testing.T) {
 	}
 	lines = nil
 	s := freshSQLite(t)
-	now := time.Now()
-	plan, err := s.DB.QueryContext(ctx, "EXPLAIN QUERY PLAN "+sqlitePruneAge, s.Namespace, now.UnixMicro(), now.Add(-time.Hour).UnixMicro(), 100)
+	plan, err := s.DB.QueryContext(ctx, "EXPLAIN QUERY PLAN "+sqlitePruneAge, s.Namespace, sqliteNow{}, time.Hour.Microseconds(), 100)
 	if err != nil {
 		t.Fatal(err)
 	}

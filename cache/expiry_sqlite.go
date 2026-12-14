@@ -3,11 +3,10 @@ package cache
 import (
 	"context"
 	"errors"
-	"time"
 )
 
 const sqlitePruneAge = `DELETE FROM grail_cache_entries WHERE id IN (
- SELECT id FROM grail_cache_entries WHERE namespace=?1 AND (expires_at<=?2 OR created_at<=?3)
+ SELECT id FROM grail_cache_entries WHERE namespace=?1 AND (expires_at<=?2 OR created_at<=?2-?3)
  AND (refresh_until IS NULL OR refresh_until<=?2) ORDER BY id LIMIT ?4)`
 
 // Prune evicts a bounded batch, preserving live leases. Each delete and
@@ -18,14 +17,14 @@ func (p SQLite) Prune(ctx context.Context, limits Limits, batch int) (affected i
 	if !limits.valid(batch) {
 		return 0, errors.New("cache: invalid maintenance limits")
 	}
-	now := time.Now().UnixMicro()
+	now := sqliteNow{}
 	if limits == (Limits{}) {
 		return p.affected(ctx, `DELETE FROM grail_cache_entries WHERE id IN (
  SELECT id FROM grail_cache_entries WHERE namespace=?1 AND expires_at<=?2
  AND (refresh_until IS NULL OR refresh_until<=?2) ORDER BY expires_at LIMIT ?3)`, p.Namespace, now, batch)
 	}
 	if limits.MaxEntries == 0 && limits.MaxBytes == 0 {
-		return p.affected(ctx, sqlitePruneAge, p.Namespace, now, now-limits.MaxAge.Microseconds(), batch)
+		return p.affected(ctx, sqlitePruneAge, p.Namespace, now, limits.MaxAge.Microseconds(), batch)
 	}
 	return p.affected(ctx, `DELETE FROM grail_cache_entries WHERE id IN (
  WITH candidates AS (

@@ -72,7 +72,7 @@ func (p SQLite) insertEntry(ctx context.Context, key string, data []byte, expire
 	}
 	n, err := p.affected(ctx, `INSERT INTO grail_cache_entries(namespace,key,value,version,created_at,expires_at)
  SELECT ?1,?2,?3,CAST(?4 AS BLOB),?5,?6 WHERE ?6>?5
- ON CONFLICT(namespace,key) DO NOTHING`, p.Namespace, entryKey(key), data, p.revision(), time.Now().UnixMicro(), until)
+ ON CONFLICT(namespace,key) DO NOTHING`, p.Namespace, entryKey(key), data, p.revision(), sqliteNow{}, until)
 	return n == 1, err
 }
 
