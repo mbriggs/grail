@@ -2,10 +2,14 @@ package job
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"math"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -31,9 +35,53 @@ func TestDelays(t *testing.T) {
 			t.Fatal(got)
 		}
 	}
+	for _, n := range []int{0, -1, -310, math.MinInt} {
+		if got := Polynomial(0)(n, nil); got >= 0 {
+			t.Errorf("invalid failure count %d gave %v", n, got)
+		}
+	}
 	for _, n := range []int{310, 1000, math.MaxInt} {
 		if got := Polynomial(.15)(n, nil); got != math.MaxInt64 {
 			t.Fatal(n, got)
+		}
+	}
+}
+
+func TestRailsPolynomialDelays(t *testing.T) {
+	t.Parallel()
+	root := os.Getenv("GRAIL_RAILS_ROOT")
+	if root == "" {
+		t.Skip("set GRAIL_RAILS_ROOT for the live Active Job comparison")
+	}
+	out, err := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activejob/lib"), "-e", `
+require "active_job"
+require "globalid"
+require "json"
+ActiveJob::Base.logger = nil
+class Probe < ActiveJob::Base
+  retry_on RuntimeError, attempts: :unlimited, wait: :polynomially_longer, jitter: 0
+  def perform; raise "retry"; end
+  def retry_job(options); @wait = options.fetch(:wait); end
+  attr_reader :wait
+end
+job = Probe.new
+print JSON.generate(Array.new(311) { job.perform_now; job.wait.to_i })
+`).CombinedOutput()
+	if err != nil {
+		t.Fatal(err, string(out))
+	}
+	var seconds []int64
+	check(t, json.Unmarshal(out, &seconds))
+	if len(seconds) != 311 {
+		t.Fatal(len(seconds))
+	}
+	for i, sec := range seconds {
+		want := time.Duration(math.MaxInt64)
+		if sec <= math.MaxInt64/int64(time.Second) {
+			want = time.Duration(sec) * time.Second
+		}
+		if got := Polynomial(0)(i+1, nil); got != want {
+			t.Fatalf("failure %d: %v, want %v", i+1, got, want)
 		}
 	}
 }

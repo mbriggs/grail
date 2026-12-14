@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -212,6 +214,35 @@ func TestPromotionKeepsSubmissionTimes(t *testing.T) {
 		check(t, err)
 		if !worked {
 			t.Fatal("missing job", want)
+		}
+	}
+}
+
+// Freeze the scheduling clock at the same instant as stamp_submission so
+// even sub-microsecond rounding is observable without a wall-clock tolerance.
+func TestRetryDelayPrecision(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db := testdb.Postgres(t, Migrations())
+	tx, err := db.Begin(ctx)
+	check(t, err)
+	defer tx.Rollback(context.Background())
+	const q Queue[int] = "rounding"
+	for _, progress := range [][]byte{nil, []byte("{}")} {
+		for _, wait := range []time.Duration{0, 1, 999, 1000, 1001, time.Second + 999, math.MaxInt64} {
+			check(t, q.Enqueue(ctx, tx, 1))
+			c, err := takeTx(ctx, tx, string(q), 1)
+			check(t, err)
+			sql, args := c.transition(resolution{action: reschedule, wait: wait, progress: progress, cause: errors.New("again")})
+			sql = strings.ReplaceAll(sql, "clock_timestamp()", "statement_timestamp()")
+			var us int64
+			check(t, tx.QueryRow(ctx, sql+" RETURNING (extract(epoch FROM scheduled_at-enqueued_at)*1000000)::bigint", args...).Scan(&us))
+			want := (uint64(wait) + 999) / 1000
+			if us != int64(want) {
+				t.Errorf("resume=%t wait=%v: got %d microseconds, want %d", progress != nil, wait, us, want)
+			}
+			_, err = tx.Exec(ctx, "DELETE FROM grail_jobs.pending WHERE id=$1", c.id)
+			check(t, err)
 		}
 	}
 }

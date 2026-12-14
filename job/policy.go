@@ -27,8 +27,12 @@ func Fixed(d time.Duration, jitter float64) Delay {
 
 // Polynomial follows Active Job's polynomially_longer algorithm. Jitter
 // applies to the fourth power term, before the two-second offset.
+// Nonpositive failure counts return an invalid (negative) delay.
 func Polynomial(jitter float64) Delay {
 	return func(n int, _ error) time.Duration {
+		if n < 1 {
+			return -1
+		}
 		// 310^4 seconds exceeds time.Duration. Saturate instead of wrapping.
 		if n >= 310 {
 			return jittered(math.MaxInt64, jitter, 2*time.Second)
