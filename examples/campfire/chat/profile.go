@@ -61,9 +61,8 @@ func (p Profile) prepare(user User) (User, []byte, error) {
 	}
 	var photo []byte
 	if p.Avatar != nil {
-		var err error
-		photo, err = avatarPNG(p.Avatar)
-		if err != nil {
+		photo = avatarPNG(p.Avatar)
+		if photo == nil {
 			issues.Add(model.Field[User, []byte]("avatar"), "Avatar is too large or can't be read")
 			return User{}, nil, issues
 		}

@@ -72,7 +72,7 @@ func TestProfile(t *testing.T) {
 		t.Fatal(frame)
 	}
 	var picture bytes.Buffer
-	check(t, png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 2, 2))))
+	check(t, png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 1024, 768))))
 	edit(url.Values{"user[password]": {"a new secret123456"}, "user[password_challenge]": {"secret123456"}, "user[bio]": {""}}, picture.Bytes(), "saved")
 	for {
 		check(t, wsjson.Read(ctx, ws, &frame))
@@ -93,7 +93,13 @@ func TestProfile(t *testing.T) {
 	if s.User.Bio != "" || s.User.Name != "Ada L" {
 		t.Fatal("clear bio or preserve name failed")
 	}
-	expect(t, b.request("/users/me/avatar", nil, nil), 200, "")
+	avatar := b.request("/users/me/avatar", nil, nil)
+	expect(t, avatar, 200, "")
+	size, err := png.DecodeConfig(avatar.Body)
+	check(t, err)
+	if size.Width != 512 || size.Height != 384 {
+		t.Fatalf("unexpected avatar dimensions %dx%d", size.Width, size.Height)
+	}
 	count, err := chat.Sessions.Count(ctx, db)
 	check(t, err)
 	if count != 1 {

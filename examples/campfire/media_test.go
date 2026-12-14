@@ -152,6 +152,16 @@ func TestFileLimitAndRollback(t *testing.T) {
 	const path = "/rooms/1/messages"
 	blob := make([]byte, chat.MaxFileSize+1)
 	expect(t, admin.requestFile(path, url.Values{}, attachmentField, "big.bin", blob), 422, "")
+	for _, body := range []string{strings.Repeat("x", 32769), strings.Repeat("<section>", 101) + "deep"} {
+		form := url.Values{"message[format]": {"html"}, "message[body]": {body}}
+		expect(t, admin.requestFile(path, form, attachmentField, "rejected.bin", []byte("file")), 422, "")
+	}
+	if n, err := chat.Messages.Count(ctx, db); err != nil || n != 0 {
+		t.Fatal("rejected message persisted", n, err)
+	}
+	if n, err := chat.MessageFiles.Count(ctx, db); err != nil || n != 0 {
+		t.Fatal("rejected file persisted", n, err)
+	}
 	expect(t, admin.requestFile(path, url.Values{}, attachmentField, "limit.bin", blob[:chat.MaxFileSize]), 302, "/rooms/1")
 	_, err := db.Exec(ctx, "ALTER TABLE message_files ADD CONSTRAINT fail_file CHECK (false) NOT VALID")
 	check(t, err)

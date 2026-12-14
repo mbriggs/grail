@@ -69,9 +69,8 @@ func (r Registration) prepare() (preparedUser, error) {
 	}
 	var photo []byte
 	if r.Avatar != nil {
-		var err error
-		photo, err = avatarPNG(r.Avatar)
-		if err != nil {
+		photo = avatarPNG(r.Avatar)
+		if photo == nil {
 			var errs model.Errors[Registration]
 			errs.Add(avatarField, "Avatar is too large or can't be read")
 			return preparedUser{}, errs.Err()

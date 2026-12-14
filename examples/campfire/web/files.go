@@ -13,6 +13,25 @@ import (
 	"grail/examples/campfire/chat"
 )
 
+// After form parsing and CSRF validation, bound concurrent file handlers
+// across avatars, emoji and messages. Plain multipart posts need no slot.
+func limitUploads(next http.Handler) http.Handler {
+	slots := make(chan struct{}, 2)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.MultipartForm != nil && len(r.MultipartForm.File) != 0 {
+			select {
+			case slots <- struct{}{}:
+				defer func() { <-slots }()
+			default:
+				w.Header().Set("Retry-After", "1")
+				http.Error(w, "Uploads busy. Try again.", http.StatusServiceUnavailable)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func postParams(r *http.Request) (chat.Post, error) {
 	p := chat.Post{
 		Body:       r.PostForm.Get("message[body]"),

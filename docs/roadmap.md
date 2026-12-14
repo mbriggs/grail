@@ -80,10 +80,13 @@ unless a reproduced crash, silent write or data loss warrants interruption.
   [Retention](../cable/messages_test.go) already respects strict age comparisons
   on either side of a database tick. [Listener cancellation](../cable/listener_test.go)
   closes both the original and replacement transports.
-- [ ] **Untrusted content.** Establish byte, decoded image and concurrency
-  budgets using representative uploads. Compare benign wrapper text with
-  Action Text and retain the HTML allowlist. Verify rejected inputs leave
-  no stored attachment or partial message.
+- [x] **Untrusted content.** [Campfire upload measurements](../examples/campfire/PORT.md)
+  inform the [file handler limit](../examples/campfire/web/uploads_test.go).
+  [Decoded dimensions](../storage/file_test.go), [avatar resizing](../examples/campfire/profile_test.go)
+  and [rejected message and file writes](../examples/campfire/media_test.go)
+  have regression tests. [Action Text comparisons](../richtext/plain_text_test.go)
+  cover pasted wrappers while the [display allowlist](../richtext/content_test.go)
+  remains unchanged.
 
 ## Next · Measure structural costs before growing the API
 
