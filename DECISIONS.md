@@ -368,40 +368,30 @@ does. The [compiler tests](recordgen/association_test.go) check both adapters.
 
 ## Pending
 
-### D13. How should rich text retain inline record references?
+### D13. Does Grail need a public rich-text attachment resolver?
 
-Campfire needs to distinguish a selected user from typed `@Ada`, including
-when two members share a name. Rails Action Text verifies a signed GlobalID
-and resolves attachments in batches in
-`actiontext/lib/action_text/attachable.rb`.
-Campfire then intersects those users with the message’s **current** room.
-An edit keeps identity, a quote keeps text, and a later membership change
-must affect notification recipients without rewriting history.
+Rails Action Text resolves embedded records in batches in
+`actiontext/lib/action_text/content.rb`. Campfire's
+`app/models/message/mentionee.rb` selects unique users from those records
+and intersects them with room membership. Mention syntax, recipient rules
+and notification timing belong to Campfire.
 
-I recommend a trial of **one opt-in bulk resolver** alongside the existing
-`richtext.Parse`. Keep the default sanitizer unchanged. For example, in a
-Campfire write operation the proposed call would be
+Start with an application operation such as
 
 ```go
-doc, err := richtext.ParseWithAttachments(input.Body, func(tokens []string) (map[string]richtext.Attachment, error) {
-    return chat.ResolveMentions(ctx, tx, verifier, tokens)
-})
+doc, err := chat.ParseMessage(ctx, tx, verifier, input.Body)
 ```
 
-The parser owns escaping and restricts output to known markup. The application
-verifies incoming tokens, loads canonical names in one query and supplies
-stable record references and plain labels. Persist unsigned internal IDs
-only after verification. Generate fresh signed tokens for editing. Keep
-persisted references and incoming tokens distinct so a copied database ID
-cannot forge a mention. Missing or invalid targets never notify. Ordinary
-messages need zero resolver calls. A process restart or signing key rotation
-must leave saved references readable.
+Keep `richtext.Parse` unchanged. If a second attachment type would duplicate
+parsing, escaping or batch resolution, compare the application code with
+a shared hook such as
 
-The alternative is to keep the entire feature in Campfire, for example
-`chat.ParseMessage(ctx, tx, verifier, input.Body)`, with its own tree walk
-and a separate table of references. That can support indexed reverse lookup,
-but duplicates part of the sanitizer and adds synchronization on edits.
-Try the application behavior before committing to a public API. Check plain
-text, quotes, duplicate names, forgery, rename, deletion, moves, membership
-changes and query count. Revisit the abstraction with a second attachment
-type before generalizing it.
+```go
+doc, err := richtext.ParseWithAttachments(input.Body, resolve)
+```
+
+A hook could keep a single sanitizer and batch lookups, but would commit
+Grail to a token and rendering contract. Defer that decision until the
+trial shows what the applications share. Verify that forged references
+cannot become trusted, plain messages need no lookup and multiple
+references resolve in bounded queries.
