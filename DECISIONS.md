@@ -648,6 +648,20 @@ one response concept and gives implicit and explicit views a shared place
 to handle cookies, flash and headers. Test the behavior before settling
 the helper syntax.
 
+### D32. Select HTML layouts by convention
+
+For an HTML page, look for the controller's layout, then follow its
+embedded controller chain back to the application layout. Stockroom's
+`ProductsController.Show` uses `views/layouts/products` when present
+and otherwise falls back to `views/layouts/application`. Adding the
+products layout changes every conventional product page without edits
+to the actions.
+
+Allow a controller to choose a layout explicitly. An individual response
+has the final say and can omit the layout entirely, as Campfire does
+when loading another page of messages. Keep lookup independent of the
+template engine.
+
 ## Pending
 
 ### D29. Where should explicit response formats live?
