@@ -18,7 +18,9 @@ cases = [
  "every month on days 1, 15 and 31 at noon", "every 29th of the month at 8pm",
  "every 3 months on day 31 at noon", "every month on the first and the fifteenth",
  "every 31st of the month at midnight Europe/Berlin", "at 5pm every month on day 30",
- "every month on the 1st, 15th or 28th at 6am", "every second of the month"
+ "every month on the 1st, 15th or 28th at 6am", "every second of the month",
+ "every hour at minute 10 and 30", "every 2 hours at minutes 0, 15 and 45",
+ "every hour at minutes 05 or 35 America/Toronto"
 ]
 times = %w[2026-03-07T14:00:00Z 2026-03-08T06:30:00Z 2026-11-01T05:30:00Z 2026-12-31T23:59:59Z]
 puts JSON.pretty_generate(cases.map do |spec|

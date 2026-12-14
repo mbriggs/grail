@@ -232,6 +232,14 @@ func cronWeekdays(period string) string {
 	return strings.Join(days, ",")
 }
 
+func minuteNumber(s string) int {
+	n, err := strconv.ParseUint(s, 10, 8)
+	if err != nil || n > 59 {
+		return -1
+	}
+	return int(n)
+}
+
 func intervalCron(match []string, at string, invalid error) (string, error) {
 	step, err := cronStep(match[1], match[2], invalid)
 	if err != nil {
@@ -252,12 +260,14 @@ func intervalCron(match []string, at string, invalid error) (string, error) {
 		if at == "" {
 			return strings.Join(fields, " "), nil
 		}
-		minute, ok := strings.CutPrefix(at, "minute ")
-		m, err := strconv.Atoi(minute)
-		if !ok || err != nil || m < 0 || m > 59 {
+		unit, minutes, _ := strings.Cut(at, " ")
+		if unit != "minute" && unit != "minutes" {
 			return "", invalid
 		}
-		fields[0] = strconv.Itoa(m)
+		fields[0] = calendarList(minutes, minuteNumber)
+		if fields[0] == "" {
+			return "", invalid
+		}
 		return strings.Join(fields, " "), nil
 	case "day":
 		fields[2] = step

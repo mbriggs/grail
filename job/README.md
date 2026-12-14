@@ -426,6 +426,7 @@ Use five cron fields with optional leading seconds, named schedules such as `@ho
 | `every second` | `* * * * * *` |
 | `every 5 minutes` | `*/5 * * * *` |
 | `every hour at minute 12` | `12 * * * *` |
+| `every 2 hours at minutes 0, 15 and 45` | `0,15,45 */2 * * *` |
 | `at 5am every day` | `0 5 * * *` |
 | `every day at 00:40 and 15:40` | `40 0,15 * * *` |
 | `every Thursday at 1 AM` | `0 1 * * 4` |

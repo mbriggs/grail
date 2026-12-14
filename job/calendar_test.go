@@ -21,7 +21,7 @@ func TestRecurringFugit(t *testing.T) {
 		Runs map[string]time.Time
 	}
 	check(t, json.Unmarshal(data, &cases))
-	if len(cases) < 38 {
+	if len(cases) < 41 {
 		t.Fatal("missing schedule fixtures")
 	}
 	for _, tc := range cases {
@@ -47,6 +47,8 @@ func TestRecurringFugit(t *testing.T) {
 func TestRecurringInvalidPhrases(t *testing.T) {
 	t.Parallel()
 	for _, spec := range []string{"once a year", "tomorrow", "every 0 minutes", "every day at 25", "every day at 12:60", "every day at 14pm", "every day at 0am", "every day at", "every day at 12:25 and", "at 5am", "every day at noon Local", "every hour at minute 60", "CRON_TZ=UTC every day Europe/Madrid", "TZ=Local every day", "every day at 9am Bad/Zone", "every day at 00:40 and 15:20",
+		"every hour at minutes", "every hour at minutes 5 and 60", "every hour at minutes 5,,10",
+		"every hour at minute 10 and minute 30", "every hour at minutes -0 or 15", "every hour at minutes 5 and +10",
 		"every Mon-Fri and Sun", "every Thu to", "every Mon or", "every Fri,,Sat", "every Mon-Tues", "every Tue thru Thu", "every Monday or Tue-Wed",
 		"every 1st and 15th of the month", "every month on day 0", "every month on day 32",
 		"every month on day +1", "every month on days 5, 15,", "every 13 months on day 1",
@@ -104,7 +106,8 @@ func TestRecurringPersistedZone(t *testing.T) {
 	}
 	morning := makeTask("morning", "every day at 9am")
 	madrid := makeTask("explicit", "0 9 * * * Europe/Madrid")
-	s := Scheduler{TimeZone: "Eastern Time (US & Canada)", Static: []Task{morning, madrid}}
+	offsets := makeTask("offsets", "every 2 hours at minutes 0, 15 and 45 UTC")
+	s := Scheduler{TimeZone: "Eastern Time (US & Canada)", Static: []Task{morning, madrid, offsets}}
 	check(t, s.Sync(ctx, db))
 	dynamic, err := s.Resolve(makeTask("dynamic", "every day at 9am"))
 	check(t, err)
@@ -117,7 +120,7 @@ func TestRecurringPersistedZone(t *testing.T) {
 	check(t, s.Sync(ctx, db))
 	n, err := (Scheduler{Dynamic: true}).Tick(ctx, db)
 	check(t, err)
-	if n != 3 {
+	if n != 4 {
 		t.Fatal(n)
 	}
 	read := func(key string) time.Time {
@@ -129,6 +132,9 @@ func TestRecurringPersistedZone(t *testing.T) {
 		if got := read(key); !got.Equal(time.Date(2024, 3, 10, hour, 0, 0, 0, time.UTC)) {
 			t.Fatal(key, got)
 		}
+	}
+	if got := read("offsets"); !got.Equal(time.Date(2024, 3, 9, 14, 15, 0, 0, time.UTC)) {
+		t.Fatal(got)
 	}
 	verify("morning", 13)
 	verify("dynamic", 13)
