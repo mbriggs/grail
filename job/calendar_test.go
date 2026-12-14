@@ -2,6 +2,7 @@ package job
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -21,7 +22,7 @@ func TestRecurringFugit(t *testing.T) {
 		Runs map[string]time.Time
 	}
 	check(t, json.Unmarshal(data, &cases))
-	if len(cases) < 79 {
+	if len(cases) < 85 {
 		t.Fatal("missing schedule fixtures")
 	}
 	for _, tc := range cases {
@@ -95,6 +96,48 @@ func TestRecurringZone(t *testing.T) {
 	for _, zone := range []string{"Local", "Invalid/Zone"} {
 		if _, err := (Scheduler{TimeZone: zone}).Resolve(task); err == nil {
 			t.Fatal(zone)
+		}
+	}
+}
+
+func TestRecurringFixedOffsets(t *testing.T) {
+	t.Parallel()
+	const queue Queue[int] = "reports"
+	base, err := Recurring("daily", "@daily", queue, 1, Options{})
+	check(t, err)
+	// Every local midnight repeats in exactly 24 hours, even across a
+	// named zone's spring transition. Use UTC arithmetic as the oracle.
+	day := time.Date(2026, 3, 8, 0, 0, 0, 0, time.UTC)
+	for minutes := 0; minutes <= 14*60; minutes += 15 {
+		for _, sign := range []int{-1, 1} {
+			prefix := "+"
+			if sign < 0 {
+				prefix = "-"
+			}
+			zone := fmt.Sprintf("%s%02d:%02d", prefix, minutes/60, minutes%60)
+			compact := strings.ReplaceAll(zone, ":", "")
+			midnight := day.Add(-time.Duration(sign*minutes) * time.Minute)
+			resolved, err := (Scheduler{TimeZone: zone}).Resolve(base)
+			check(t, err)
+			for _, spec := range []string{"0 0 * * * " + compact, "TZ=" + zone + " @daily", resolved.Expression()} {
+				task, err := Recurring("daily", spec, queue, 1, Options{})
+				check(t, err)
+				for _, at := range []time.Time{midnight, midnight.Add(24 * time.Hour)} {
+					next, err := task.Next(at.Add(-time.Nanosecond))
+					if err != nil || !next.Equal(at) {
+						t.Fatal(spec, next, at, err)
+					}
+					next, err = task.Next(at)
+					if err != nil || !next.Equal(at.Add(24*time.Hour)) {
+						t.Fatal(spec, next, at, err)
+					}
+				}
+			}
+		}
+	}
+	for _, spec := range []string{"0 9 * * * +0001", "0 9 * * * +14:15", "0 9 * * * -15:00", "0 9 * * * +01:60", "every day +05:40", "TZ=UTC @daily +0000", "TZ=+0530 TZ=UTC @daily"} {
+		if _, err := Recurring("daily", spec, queue, 1, Options{}); err == nil {
+			t.Errorf("accepted %q", spec)
 		}
 	}
 }
@@ -225,6 +268,8 @@ func FuzzRecurring(f *testing.F) {
 	for _, s := range []string{"", "CRON_TZ=", "TZ=UTC", "every week on Tuesday", "every Fri through Mon", "every 29th of the month", "every month on the last", "0 0 1,L * SUN", "0 9 * * MON#1,FRI#L", "0 9 L * MON-FRI&", "0 9 15 * MON#3&", "0 9 * * SUN%2,TUE%3+2", "every month on days 1, 15 and 31", "every Mon, Wed, or Sat", "every day at 5:00 and 6:00", "every 3 minutes", "* * * * *", "0 3 * * * Australia/Lord_Howe", "@every 1s"} {
 		f.Add(s)
 	}
+	f.Add("0 9 * * MON%2 +05:45")
+	f.Add("TZ=-00:30 @daily")
 	f.Fuzz(func(t *testing.T, s string) {
 		if len(s) > 256 {
 			return

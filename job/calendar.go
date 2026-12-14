@@ -26,12 +26,12 @@ func normalizeSchedule(spec string) (string, error) {
 	if hasZone(spec) {
 		_, zone, _ = strings.Cut(fields[0], "=")
 		if zone == "" || len(fields) == 1 {
-			return "", errors.New("job: expected an IANA time zone and schedule")
+			return "", errors.New("job: expected a time zone and schedule")
 		}
 		fields = fields[1:]
 	}
 	last := fields[len(fields)-1]
-	if last == "UTC" || zoneSuffix.MatchString(last) {
+	if last == "UTC" || zoneSuffix.MatchString(last) || last[0] == '+' || last[0] == '-' {
 		changed = true
 		if zone != "" {
 			return "", errors.New("job: multiple schedule time zones")
@@ -64,6 +64,34 @@ func hasZone(spec string) bool {
 	return strings.HasPrefix(spec, "TZ=") || strings.HasPrefix(spec, "CRON_TZ=")
 }
 
+// Resolve the zone independently of the cron fields. The cron library
+// accepts IANA names only, while Fugit also accepts fixed UTC offsets.
+func scheduleZone(spec string) (string, *time.Location, error) {
+	if !hasZone(spec) {
+		return spec, time.UTC, nil
+	}
+	field, rest, _ := strings.Cut(spec, " ")
+	_, zone, _ := strings.Cut(field, "=")
+	rest = strings.TrimSpace(rest)
+	if zone == "" || zone == "Local" || rest == "" || hasZone(rest) {
+		return "", nil, errors.New("job: expected a single time zone and schedule")
+	}
+	if zone[0] != '+' && zone[0] != '-' {
+		loc, err := time.LoadLocation(zone)
+		return rest, loc, err
+	}
+	if !fixedZone.MatchString(zone) {
+		return "", nil, fmt.Errorf("invalid UTC offset %q", zone)
+	}
+	h, _ := strconv.Atoi(zone[1:3])
+	m, _ := strconv.Atoi(zone[len(zone)-2:])
+	seconds := (h*60 + m) * 60
+	if zone[0] == '-' {
+		seconds = -seconds
+	}
+	return rest, time.FixedZone(zone, seconds), nil
+}
+
 // Resolve returns a task with the scheduler's default time zone applied.
 // Sync does this for static tasks. Resolve before Next or Schedule to use
 // the same default for previews and dynamic registrations.
@@ -83,6 +111,9 @@ func (s Scheduler) defaultZone() (string, error) {
 	if zone == "" || zone == "UTC" {
 		return "", nil
 	}
+	if fixedZone.MatchString(zone) {
+		return zone, nil
+	}
 	loc, err := namedLocation(zone)
 	if err != nil {
 		return "", fmt.Errorf("job: invalid scheduler time zone: %w", err)
@@ -101,6 +132,7 @@ func (t Task) withZone(zone string) Task {
 func (t Task) Expression() string { return t.spec }
 
 var (
+	fixedZone      = regexp.MustCompile(`^[+-](?:(?:0[0-9]|1[0-3]):?(?:00|15|30|45)|14:?00)$`)
 	zoneSuffix     = regexp.MustCompile(`^[A-Za-z_]+/[A-Za-z_]`)
 	intervalPhrase = regexp.MustCompile(`^(?:([1-9][0-9]*) )?(second|minute|hour|day|week|month|year)s?$`)
 	wallClock      = regexp.MustCompile(`^([0-9]{1,2})(?::([0-9]{2}))?(?: ?(am|pm))?$`)
@@ -378,15 +410,11 @@ func parseClock(s string) (int, int, bool) {
 // Evaluate wall time within one constant-offset interval at a time. Stepping
 // by whole hours across a 30-minute DST change can skip a valid occurrence.
 // The first second of a new interval is eligible, including on a repeated hour.
-func nextInstant(schedule cron.Schedule, rules *monthRules, after time.Time) time.Time {
+func nextInstant(schedule cron.Schedule, rules *monthRules, zone *time.Location, after time.Time) time.Time {
 	spec, ok := schedule.(*cron.SpecSchedule)
 	if !ok {
 		return schedule.Next(after)
 	} // Elapsed intervals such as @every.
-	zone := spec.Location
-	if zone == time.Local {
-		zone = time.UTC
-	} // Unzoned cron follows the input location.
 	wall := *spec
 	wall.Location = time.UTC
 	// February 29 can be eight years away across a non-leap century.
@@ -557,11 +585,7 @@ func parseCron(spec string) (cron.Schedule, *monthRules, error) {
 		return ordinary, nil, nil
 	}
 	fields := strings.Fields(spec)
-	n := len(fields)
-	if hasZone(spec) {
-		n--
-	}
-	if n != 5 && n != 6 {
+	if len(fields) != 5 && len(fields) != 6 {
 		return nil, nil, err
 	}
 	dom, dow := len(fields)-3, len(fields)-1

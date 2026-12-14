@@ -25,13 +25,9 @@ type Task struct {
 var cronParser = cron.NewParser(cron.SecondOptional | cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor)
 
 func nextRun(spec string, after time.Time) (time.Time, error) {
-	// The parser expects a space after the optional time zone.
-	if hasZone(spec) {
-		field, _, ok := strings.Cut(spec, " ")
-		_, zone, _ := strings.Cut(field, "=")
-		if !ok || zone == "" || zone == "Local" {
-			return time.Time{}, errors.New("job: expected an IANA time zone and schedule")
-		}
+	spec, zone, err := scheduleZone(spec)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("job: invalid schedule: %w", err)
 	}
 	if strings.Contains(spec, "@every") {
 		_, d, _ := strings.Cut(spec, "@every ")
@@ -44,7 +40,7 @@ func nextRun(spec string, after time.Time) (time.Time, error) {
 	if err != nil {
 		return time.Time{}, fmt.Errorf("job: invalid schedule: %w", err)
 	}
-	next := nextInstant(schedule, rules, after.UTC())
+	next := nextInstant(schedule, rules, zone, after.UTC())
 	if next.IsZero() || !next.After(after) {
 		return time.Time{}, fmt.Errorf("job: no next occurrence for %q", spec)
 	}
@@ -52,7 +48,7 @@ func nextRun(spec string, after time.Time) (time.Time, error) {
 }
 
 // Recurring binds a queue to a cron expression or a recurring phrase such
-// as "every day at 9am". Use CRON_TZ=Area/City or a trailing IANA zone.
+// as "every day at 9am". Use CRON_TZ= or a trailing IANA name or UTC offset.
 // The default is UTC unless overridden by Scheduler.TimeZone.
 func Recurring[T any](key, spec string, q Queue[T], value T, opts Options) (Task, error) {
 	spec, err := normalizeSchedule(spec)
