@@ -58,6 +58,7 @@ func (p projectedQuery) BuildFirstFor(d Dialect) (string, []any, error) {
 // Projection selects one column or expression, preserving its result type.
 type Projection[V any] struct {
 	projectedQuery
+	literal func(V) node // retained for comparisons on Scalar
 	// A scalar calculation over an empty page still returns a single row.
 	constant func() (V, error)
 }
@@ -99,17 +100,29 @@ func (col Column[T, V]) SelectFrom(src Source[T]) Projection[V] {
 	return Projection[V]{projectedQuery: selectColumnFrom(src.Query().core, columnNode(string(col)))}
 }
 func (e Expr[T, V]) SelectFrom(src Source[T]) Projection[V] {
-	return Projection[V]{projectedQuery: selectColumnFrom(src.Query().core, e.write)}
+	return Projection[V]{projectedQuery: selectColumnFrom(src.Query().core, e.write), literal: e.literal}
 }
 func (p Projection[V]) Destinations(v *V) []any { return []any{v} }
 
 // Nullable preserves SQL NULL when scanning a single projected value.
 func Nullable[V any](p Projection[V]) Projection[*V] {
-	out := Projection[*V]{projectedQuery: p.projectedQuery}
+	out := Projection[*V]{projectedQuery: p.projectedQuery, literal: nullableLiteral(p.literal)}
 	if p.constant != nil {
 		out.constant = func() (*V, error) { v, err := p.constant(); return &v, err }
 	}
 	return out
+}
+
+func nullableLiteral[V any](encode func(V) node) func(*V) node {
+	if encode == nil {
+		return nil
+	}
+	return func(v *V) node {
+		if v == nil {
+			return value(nil)
+		}
+		return encode(*v)
+	}
 }
 
 // Output pairs a source expression with a field of the destination row.

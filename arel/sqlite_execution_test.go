@@ -245,6 +245,14 @@ func TestSQLiteCalendarDate(t *testing.T) {
 		mixed := q.Where(day.Else(at).Eq(at))
 		middle := day.When(id.Eq(1), at).WhenExpr(id.Eq(3), d).End()
 		first := arel.Case(id.Eq(1), at).WhenExpr(id.Eq(2), d).ElseExpr(d)
+		one := q.Where(id.Eq(2))
+		scalar := one.Where(
+			arel.Scalar[post](d.SelectFrom(one)).Eq(at),
+			arel.Scalar[post](arel.Nullable(e.SelectFrom(one))).Eq(&at),
+			arel.Scalar[post](arel.Minimum(q, d)).Eq(&prev),
+			arel.Scalar[post](arel.Maximum(q, d)).Eq(&next),
+			arel.Scalar[post](arel.Maximum(q.Where(id.Eq(0)), d)).IsNotDistinctFrom(nil),
+		)
 		for _, tc := range []struct {
 			query arel.Select[post]
 			want  string
@@ -252,6 +260,7 @@ func TestSQLiteCalendarDate(t *testing.T) {
 			{match, "2"}, {expr, "2"}, {qualified, "2"}, {grouped, "2"}, {order, "3,2,1"}, {q.InOrderOf(arel.Values(e, prev, at, next)), "1,2,3"},
 			{conditional, "2"}, {mixed.Order(id.Asc()), "1,3"},
 			{q.Where(first.Eq(at), middle.Eq(at)), "1"},
+			{scalar, "2"},
 		} {
 			stmt, args, err := tc.query.BuildFor(arel.SQLite)
 			if err != nil {
@@ -282,8 +291,10 @@ func checkDateWindow(t *testing.T, db *sql.DB, q arel.Select[post], id arel.Colu
 func TestCalendarDateDialect(t *testing.T) {
 	at := time.Date(2025, 1, 1, 0, 30, 0, 0, time.FixedZone("east", 9*3600))
 	instant := arel.Column[post, time.Time]("created_at")
-	p := arel.CalendarDate(instant.Expr()).Eq(at)
-	q := arel.From[post]("", "posts").Where(p, p, instant.Eq(at))
+	day := arel.CalendarDate(instant.Expr())
+	p := day.Eq(at)
+	posts := arel.From[post]("", "posts")
+	q := posts.Where(p, p, instant.Eq(at), arel.Scalar[post](arel.Maximum(posts, day)).Eq(&at))
 	for _, tc := range []struct {
 		dialect    arel.Dialect
 		day, stamp any
@@ -292,7 +303,7 @@ func TestCalendarDateDialect(t *testing.T) {
 		{arel.SQLite, "2025-01-01", "2024-12-31 15:30:00"},
 	} {
 		stmt, args, err := q.BuildFor(tc.dialect)
-		if err != nil || !slices.Equal(args, []any{tc.day, tc.stamp}) {
+		if err != nil || !slices.Equal(args, []any{tc.day, tc.stamp, tc.day}) {
 			t.Fatal(stmt, args, err)
 		}
 	}

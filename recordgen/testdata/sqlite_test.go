@@ -3,6 +3,7 @@ package models
 import (
 	"context"
 	"database/sql"
+	"grail/arel"
 	"grail/record"
 	"grail/record/sqlite"
 	"os"
@@ -272,6 +273,13 @@ func TestCalendarDay(t *testing.T) {
 	}
 	if day != "2025-01-01" || updated != day || instant != "2024-12-31 15:30:00" {
 		t.Fatal(day, updated, instant)
+	}
+	// Compare a holiday's day in a different row scope from the visit.
+	holiday := Holidays.Where(Holidays.Name.Eq("new year"))
+	holidayDay := arel.Scalar[Visit](Holidays.Day.SelectFrom(holiday))
+	visit, err := p.Where(holidayDay.Eq(at), p.CreatedOn.Expr().EqExpr(holidayDay)).Sole(ctx, tx)
+	if err != nil || visit.ID != row.ID {
+		t.Fatal(visit, err)
 	}
 	next := at.AddDate(0, 0, 1)
 	touched, err := Visits.Touch(ctx, tx, 701, 0, record.TouchOptions[Visit]{Time: &next})

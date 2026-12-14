@@ -75,12 +75,16 @@ func Average[T, V, S, A any](src Source[T], n Number[T, V, S, A]) Projection[*A]
 
 // Minimum and Maximum ignore NULLs and return nil if no values remain.
 func Minimum[T, V any](src Source[T], v interface{ Min() Expr[T, V] }) Projection[*V] {
-	q := src.Query().core
-	return calculation[*V](calculationCore(q, v.Min().write, false))
+	return extremum(src, v.Min())
 }
 func Maximum[T, V any](src Source[T], v interface{ Max() Expr[T, V] }) Projection[*V] {
-	q := src.Query().core
-	return calculation[*V](calculationCore(q, v.Max().write, false))
+	return extremum(src, v.Max())
+}
+
+func extremum[T, V any](src Source[T], e Expr[T, V]) Projection[*V] {
+	p := calculation[*V](calculationCore(src.Query().core, e.write, false))
+	p.literal = nullableLiteral(e.literal)
+	return p
 }
 
 // COUNT and SUM yield zero. Nullable extrema and averages yield nil.

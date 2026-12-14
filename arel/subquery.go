@@ -95,7 +95,9 @@ func scalarNode(p projectedQuery) node {
 	return func(c *compiler, _ string) { c.WriteByte('('); p.write(c); c.WriteByte(')') }
 }
 
-func Scalar[T, V any](p Projection[V]) Expr[T, V] { return Expr[T, V]{write: scalarNode(p.projectedQuery)} }
+func Scalar[T, V any](p Projection[V]) Expr[T, V] {
+	return Expr[T, V]{write: scalarNode(p.projectedQuery), literal: p.literal}
+}
 func (col Column[T, V]) NotInQuery(p Projection[V]) Predicate[T] { return col.InQuery(p).Not() }
 
 //go:noinline

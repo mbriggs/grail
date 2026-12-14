@@ -27,6 +27,10 @@ func (d SQLiteDate[T]) Expr() Expr[T, time.Time] {
 	return Expr[T, time.Time]{write: columnNode(string(d.Column)), literal: dateLiteral}
 }
 
+func (d SQLiteDate[T]) SelectFrom(src Source[T]) Projection[time.Time] {
+	return d.Expr().SelectFrom(src)
+}
+
 func (d SQLiteDate[T]) Set(at time.Time) Assignment[T] {
 	return Assignment[T]{core: assignCore{name: string(d.Column), value: at.Format(time.DateOnly)}}
 }

@@ -542,6 +542,8 @@ Regenerate SQLite models to use `arel.SQLiteDate` for declared `DATE` columns. T
 
 A `CASE` preserves the date binding when every result is a date expression. For example, `arel.Cases[Visit, time.Time]{}.WhenExpr(active, Visits.CreatedOn).ElseExpr(Visits.UpdatedOn).Eq(at)` compares calendar days. Omitting `ELSE` keeps this behavior and yields NULL for unmatched rows. A plain `time.Time` branch such as `.Else(at)` binds a timestamp and makes comparison literals timestamps too. A case without a `WHEN` fails at build time.
 
+`arel.Scalar` carries the same comparison rule across a subquery. For example, `arel.Scalar[Visit](Holidays.Day.SelectFrom(holiday)).Eq(at)` compares the projected holiday with the local calendar day. `arel.Minimum`, `arel.Maximum` and `arel.Nullable` preserve that rule and use a pointer for the nullable result.
+
 ## Touching timestamps
 
 Regenerate records to use named timestamps and filtered touches. Keyed calls take the primary key and, on versioned models, the expected lock version. A plain touch writes updated_at and updated_on when available. Pass up to one `record.TouchOptions` value to set a specific time or include additional writable columns. Duplicate names are merged.
