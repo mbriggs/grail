@@ -155,7 +155,7 @@ Group by the full primary key when loading model rows. PostgreSQL requires the p
 
 ### Checking how many rows match
 
-Use `Exists` for any match and `Empty` for no matches. `One` checks for exactly one row and `Many` checks for at least two. Each returns `(bool, error)` and respects the current page. With `Limit(0)` all four skip the database. These checks never preload associations. They and `Count` discard ordinary sorting, even on a page. For example, a product with three subscribers still counts once in a distinct product query ordered by subscriber ID. Grail keeps the order for row locks and PostgreSQL `DISTINCT ON`. It also keeps the order for paginated `CountOf` because the page can contain NULLs. Use `Sole` when you also need the matching record.
+Use `Exists` for any match and `Empty` for no matches. `One` checks for exactly one row and `Many` checks for at least two. Each returns `(bool, error)` and respects the current page. With `Limit(0)` all four skip the database. These checks never preload associations. They and `Count` discard ordinary sorting, even on a page. For example, a product with three subscribers still counts once in a distinct product query ordered by subscriber ID. Grail keeps the order for row locks and PostgreSQL `DISTINCT ON`. It also keeps the order when `CountOf` pages the input because the page can contain NULLs. Use `Sole` when you also need the matching record.
 
 ```go
 more, err := Posts.Order(Posts.ID.Asc()).Offset(20).Many(ctx, db)
@@ -203,11 +203,13 @@ names, err := record.Pick(ctx, db, arel.CountOf(inStock.Distinct(), p.Name))
 | Calculation | Empty or all-NULL input | Pagination |
 | --- | --- | --- |
 | `scope.Count(ctx, db)` | Counts every row, including rows with NULLs | Counts the page. An explicit zero limit skips the database call. |
-| `arel.CountOf(scope, value)` | Zero | Selects the page first, then counts its non-NULL values. |
+| `arel.CountOf(scope, value)` | Zero | Counts non-NULL values on the page. With `Having`, pagination applies to the aggregate row. |
 | `arel.Sum(scope, number)` | Zero | Applies limit and offset to the single aggregate row. |
 | `arel.Minimum`, `arel.Maximum`, `arel.Average` | Nil pointer | Applies limit and offset to the single aggregate row. |
 
 `Distinct()` applies to the input values of a sum, average or column count. For a paginated distinct count, use an order compatible with the selected value. PostgreSQL requires ordered expressions in the distinct select list.
+
+Without `GroupBy`, `Having` treats the entire input as one group. In Stockroom, `arel.CountOf(p.Having(arel.Count[inventory.Product]().Gte(3)).Distinct().Limit(1), p.InventoryCount)` counts distinct stock levels if at least three products match. It returns zero if the group fails the condition or the page skips it. In a live Rails 8.2 alpha comparison, PostgreSQL rejected the paginated column count because the subquery selected a bare column alongside `HAVING`. Grail follows the same pagination rule as `Sum` here. See the [SQLite inventory cases](examples/sqlite/calculation_test.go).
 
 To sum just the latest ten rows, make the page a derived source. This also makes the input explicit for a PostgreSQL row lock or `DISTINCT ON`.
 

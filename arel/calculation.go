@@ -25,7 +25,7 @@ func countOfCore(q selectCore, write node) (projectedQuery, bool) {
 	if write == nil {
 		return projectedQuery{}, false
 	}
-	if q.limit != nil || q.offset != nil {
+	if len(q.having) == 0 && (q.limit != nil || q.offset != nil) {
 		if err := calculationError(q); err != nil {
 			return failedProjected(err), false
 		}
@@ -34,12 +34,13 @@ func countOfCore(q selectCore, write node) (projectedQuery, bool) {
 		return selectColumnFrom(page, aggregateNode("COUNT", columnNode("value"))), q.none
 	}
 	if q.distinct {
-		return calculationCore(q, aggregateNode("COUNT", distinctArg(write)), len(q.having) > 0), q.none
+		write = distinctArg(write)
 	}
 	return calculationCore(q, aggregateNode("COUNT", write), len(q.having) > 0), q.none
 }
 
-// CountOf counts non-NULL values. A page selects its rows before counting.
+// CountOf counts non-NULL values. A page selects its rows before counting,
+// except with HAVING, where the page applies to the single aggregate row.
 // With Distinct the page consists of distinct values, including a possible NULL.
 func CountOf[T, V any](src Source[T], value Value[T, V]) Projection[int64] {
 	pq, isNone := countOfCore(src.Query().core, value.Expr().write)

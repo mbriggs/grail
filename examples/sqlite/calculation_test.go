@@ -64,6 +64,28 @@ func TestInventoryCalculations(t *testing.T) {
 	if err != nil || len(groups) != 2 || groups[0].Category != nil || groups[1].Stock != 9 || *groups[1].Average != 4.5 {
 		t.Fatal(groups, err)
 	}
+	// HAVING evaluates the whole three-row input. A surviving aggregate
+	// contributes its non-NULL count only if the page includes row zero.
+	for _, tc := range []struct {
+		minimum, limit, offset int
+		all, unique            int64
+	}{
+		{3, 1, 0, 2, 1},
+		{3, 5, 0, 2, 1},
+		{4, 1, 0, 0, 0},
+		{3, 0, 0, 0, 0},
+		{3, 1, 1, 0, 0},
+	} {
+		page := q.Having(arel.Count[inv.Product]().Gte(int64(tc.minimum))).Limit(tc.limit).Offset(tc.offset)
+		all, err := orm.Pick(ctx, db, arel.CountOf(page, p.CategoryID))
+		if err != nil || all != tc.all {
+			t.Fatal(tc, all, err)
+		}
+		unique, err := orm.Pick(ctx, db, arel.CountOf(page.Distinct(), p.CategoryID))
+		if err != nil || unique != tc.unique {
+			t.Fatal(tc, unique, err)
+		}
+	}
 }
 
 func TestInventoryTimeCalculations(t *testing.T) {

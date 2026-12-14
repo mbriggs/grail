@@ -52,4 +52,14 @@ func TestStockCalculations(t *testing.T) {
 	if low == nil || *low != 2 {
 		t.Fatal(low)
 	}
+	// The first page contains one aggregate over all three products.
+	qualified := q.Having(arel.Count[inv.Product]().Eq(3)).Distinct()
+	for offset, want := range []int64{2, 0} {
+		page := qualified.Limit(1).Offset(offset)
+		n, err := record.Pick(ctx, db, arel.CountOf(page, p.InventoryCount))
+		check(t, err)
+		if n != want {
+			t.Fatal(offset, n, want)
+		}
+	}
 }

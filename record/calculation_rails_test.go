@@ -22,6 +22,8 @@ ActiveRecord::Base.connection.execute("`+setup+`")
 q = Reading.order(:id)
 scopes = [q, q.reorder(nil).distinct, q.limit(2), q.offset(1).limit(2), q.limit(0),
           q.where(station: "C"), q.where(station: "D"), q.where(station: "B")]
+qualified = q.having("COUNT(*) = 6")
+scopes.concat([qualified, qualified.distinct, q.having("COUNT(*) > 6")])
 results = scopes.map do |s|
  [s.count(:amount),s.sum(:amount),s.average(:amount)&.to_f,s.minimum(:amount),s.maximum(:amount)]
 end
@@ -54,7 +56,12 @@ puts JSON.generate([results,g.sum(:amount).to_a,g.average(:amount).map { |k,v| [
 		return f.Float64
 	}
 	var results [][]any
-	for _, s := range []arel.Select[reading]{q, src.Distinct(), q.Limit(2), q.Offset(1).Limit(2), q.Limit(0), q.Where(station.Eq("C")), q.Where(station.Eq("D")), q.Where(station.Eq("B"))} {
+	qualified := q.Having(arel.Count[reading]().Eq(6))
+	for _, s := range []arel.Select[reading]{
+		q, src.Distinct(), q.Limit(2), q.Offset(1).Limit(2), q.Limit(0),
+		q.Where(station.Eq("C")), q.Where(station.Eq("D")), q.Where(station.Eq("B")),
+		qualified, qualified.Distinct(), q.Having(arel.Count[reading]().Gt(6)),
+	} {
 		count, err := record.Pick(ctx, db, arel.CountOf(s, amount))
 		check(err)
 		sum, err := record.Pick(ctx, db, arel.Sum(s, amount))
