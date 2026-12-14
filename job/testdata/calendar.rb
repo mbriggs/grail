@@ -18,6 +18,21 @@ raise "expected EtOrbi 1.4 week anchor" unless EtOrbi.rweek_ref == "2018-12-31"
   end
 end
 
+# Check the same 511 subsets as TestRecurringClockLists through the
+# multi: :fail path used by SolidQueue::RecurringTask.
+times = [0, 1, 11].product([0, 15, 30])
+(1...(1 << times.size)).each do |mask|
+  selected = times.select.with_index { |_, i| mask[i] == 1 }
+  spec = "every day at " + selected.map { |h, m| "%02d:%02d" % [h, m] }.join(", ")
+  begin
+    cron = Fugit.parse(spec, multi: :fail)
+  rescue ArgumentError
+    next if selected.map(&:first).uniq.product(selected.map(&:last).uniq).sort != selected
+    raise
+  end
+  raise "extra or missing runs for #{spec}" unless cron.hours.product(cron.minutes).sort == selected
+end
+
 cases = [
  "every Thursday at 1 AM", "every month", "every second", "every minute",
  "every day at 00:40", "every day at 00:40 and 15:40", "every hour at minute 12",
@@ -87,7 +102,14 @@ cases = [
  "every 15s", "every 7 sec", "every 5m", "every 5M",
  "every 3 M at 9am America/Toronto", "every 2M on day 2", "every M on the last",
  "every 2h at minute 15", "every 3d at noon", "every 15min from minute 2",
- "every 2M from month 2", "every 10minutes", "at 9am every 2d", "every 3h Europe/Berlin"
+ "every 2M from month 2", "every 10minutes", "at 9am every 2d", "every 3h Europe/Berlin",
+ "every day at nine am, noon or five pm", "at five thirty pm every Friday",
+ "every day at nine o'clock", "every day at 12 midnight and 12 noon",
+ "every Thursday at 24:30", "every day at zero fifteen", "every day at 24:00",
+ "every day at one thirty am America/Toronto", "every day at 9:15, 9:45, 10:15 and 10:45",
+ "every Monday at 9am, noon, and 3pm", "every month on the last at eleven fifty pm",
+ "every day at 12 midday", "every day at midnight or noon",
+ "every day at one thirty am or one thirty pm"
 ]
 times = %w[2026-03-07T14:00:00Z 2026-03-08T06:30:00Z 2026-11-01T05:30:00Z 2026-12-31T23:59:59Z]
 puts JSON.pretty_generate(cases.map do |spec|

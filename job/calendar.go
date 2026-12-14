@@ -183,7 +183,7 @@ var (
 	zoneName       = regexp.MustCompile(`^[A-Z][A-Za-z0-9+-]+$`)
 	zoneSuffix     = regexp.MustCompile(`^[A-Za-z_]+/[A-Za-z_]`)
 	intervalPhrase = regexp.MustCompile(`^(?:([1-9][0-9]*) ?)?(second|minute|hour|day|week|month|year)s?(?: from (second|minute|hour|day|month)s? ([0-9]+))?$`)
-	wallClock      = regexp.MustCompile(`^([0-9]{1,2})(?::([0-9]{2}))?(?: ?(am|pm))?$`)
+	wallClock      = regexp.MustCompile(`^([0-9]{1,2})(?::([0-9]{2}))?$`)
 	monthlyPhrase  = regexp.MustCompile(`^(?:([1-9][0-9]*) ?)?months? on (days?|the) (.+)$`)
 	fullMonthRange = regexp.MustCompile(`(?i)^(?:\*|(?:0?1|jan)-(?:12|dec)(?:/0?1)?|(?:0?1|jan|\*)/0?1)$`)
 	fullDateRange  = regexp.MustCompile(`^(?:\*|0?1-31(?:/0?1)?|(?:0?1|\*)/0?1)$`)
@@ -641,7 +641,7 @@ func applyCronTimes(fields []string, at string, invalid error) (string, error) {
 func cronTimes(at string, invalid error) (string, string, error) {
 	var hours, minutes []string
 	seen := map[[2]int]bool{}
-	for _, value := range strings.Split(at, " and ") {
+	for _, value := range calendarSep.Split(at, -1) {
 		h, m, ok := parseClock(value)
 		if !ok {
 			return "", "", invalid
@@ -662,29 +662,60 @@ func cronTimes(at string, invalid error) (string, string, error) {
 	return strings.Join(minutes, ","), strings.Join(hours, ","), nil
 }
 
-func parseClock(s string) (int, int, bool) {
-	switch s {
-	case "noon":
-		return 12, 0, true
+var clockWords = strings.Fields(`zero one two three four five six seven eight nine
+ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen
+twenty twenty-one twenty-two twenty-three twenty-four twenty-five twenty-six twenty-seven twenty-eight twenty-nine
+thirty thirty-one thirty-two thirty-three thirty-four thirty-five thirty-six thirty-seven thirty-eight thirty-nine
+forty forty-one forty-two forty-three forty-four forty-five forty-six forty-seven forty-eight forty-nine
+fifty fifty-one fifty-two fifty-three fifty-four fifty-five fifty-six fifty-seven fifty-eight fifty-nine`)
+
+func clockReading(s string) (int, int, bool) {
+	if parts := wallClock.FindStringSubmatch(s); parts != nil {
+		h, _ := strconv.Atoi(parts[1])
+		m, _ := strconv.Atoi(parts[2])
+		return h, m, h <= 24 && m < 60
+	}
+	hour, minute, _ := strings.Cut(s, " ")
+	h := slices.Index(clockWords[:13], hour)
+	switch hour {
+	case "oh":
+		h = 0
+		minute = strings.TrimPrefix(minute, "dark ")
 	case "midnight":
-		return 0, 0, true
+		h = 0
+	case "noon":
+		h = 12
 	}
-	parts := wallClock.FindStringSubmatch(s)
-	if parts == nil {
-		return 0, 0, false
+	m := slices.Index(clockWords, minute)
+	if minute == "" || minute == "o'clock" || minute == "hundred" {
+		m = 0
 	}
-	h, _ := strconv.Atoi(parts[1])
-	m, _ := strconv.Atoi(parts[2])
-	if parts[3] != "" {
-		if h < 1 || h > 12 {
+	return h, m, h >= 0 && m >= 0
+}
+
+func parseClock(s string) (int, int, bool) {
+	for _, suffix := range []string{"am", "pm", " noon", " midday", " midnight"} {
+		reading, ok := strings.CutSuffix(s, suffix)
+		if !ok {
+			continue
+		}
+		h, m, valid := clockReading(strings.TrimSpace(reading))
+		if !valid || h < 1 || h > 12 || strings.HasPrefix(reading, "noon") {
 			return 0, 0, false
 		}
-		h %= 12
-		if parts[3] == "pm" {
-			h += 12
+		switch suffix {
+		case "am":
+			return h % 12, m, true
+		case "pm":
+			return h%12 + 12, m, true
+		case " midnight":
+			return 0, m, h == 12
+		default:
+			return 12, m, h == 12
 		}
 	}
-	return h, m, h < 24 && m < 60
+	h, m, ok := clockReading(s)
+	return h % 24, m, ok
 }
 
 // Evaluate wall time within one constant-offset interval at a time. Stepping

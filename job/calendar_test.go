@@ -22,7 +22,7 @@ func TestRecurringFugit(t *testing.T) {
 		Runs map[string]time.Time
 	}
 	check(t, json.Unmarshal(data, &cases))
-	if len(cases) < 188 {
+	if len(cases) < 202 {
 		t.Fatal("missing schedule fixtures")
 	}
 	for _, tc := range cases {
@@ -279,6 +279,9 @@ func FuzzRecurring(f *testing.F) {
 	f.Add("every 3M on the last at noon")
 	f.Add("every 3m from minute 2")
 	f.Add("at 9am every 3M")
+	f.Add("every day at nine am, noon or five pm")
+	f.Add("every Thursday at 24:30")
+	f.Add("every day at twelve fifty-nine pm")
 	f.Add("every day in Japan at 9am")
 	f.Add("at 9am in America/Toronto every day")
 	f.Add("0 9 * * MON NZ")
@@ -657,7 +660,7 @@ func TestRecurringWeekHorizon(t *testing.T) {
 // element. Check a full week for missing or extra runs.
 func TestRecurringMidnightRanges(t *testing.T) {
 	t.Parallel()
-	for _, spec := range []string{"0 24/0 * * *", "0 24-25 * * *", "0 24--0 * * *", "0 24-1/0 * * *", "0 24:00 * * *", "0 9 * * 24", "0 9 * 24 *", "every day at 24:00"} {
+	for _, spec := range []string{"0 24/0 * * *", "0 24-25 * * *", "0 24--0 * * *", "0 24-1/0 * * *", "0 24:00 * * *", "0 9 * * 24", "0 9 * 24 *", "every day at 24:60"} {
 		if _, err := Recurring("reports", spec, Queue[int]("reports"), 1, Options{}); err == nil {
 			t.Error("accepted", spec)
 		}
@@ -784,6 +787,97 @@ func TestRecurringInvalidOffsets(t *testing.T) {
 	for _, spec := range []string{"every week from day 2", "every year from year 1", "every 5 minutes from second 3", "every minute from minute 60", "every hour from hour 24", "every month from month 0", "every day from day 32", "every day from day 0", "every second from second -1", "every 90 minutes starting at minute 2"} {
 		if got, err := normalizeSchedule(spec); err == nil {
 			t.Errorf("%s accepted as %q", spec, got)
+		}
+	}
+}
+
+// A single cron can express a set of clock readings exactly when swapping
+// minutes between any two readings always yields another requested reading.
+func TestRecurringClockLists(t *testing.T) {
+	t.Parallel()
+	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	hours := []int{0, 1, 11}
+	names := []string{"twelve", "one", "eleven"}
+	minutes := []string{"o'clock", "fifteen", "thirty"}
+	for mask := 1; mask < 1<<9; mask++ {
+		var clocks []string
+		var expected []time.Time
+		closed := true
+		for i := range 9 {
+			if mask&(1<<i) == 0 {
+				continue
+			}
+			clocks = append(clocks, names[i/3]+" "+minutes[i%3]+" am")
+			expected = append(expected, base.Add(time.Duration(hours[i/3]*60+i%3*15)*time.Minute))
+			for j := range 9 {
+				if mask&(1<<j) != 0 && mask&(1<<(i/3*3+j%3)) == 0 {
+					closed = false
+				}
+			}
+		}
+		spec := "every day at " + strings.Join(clocks, ", ")
+		task, err := Recurring("reviews", spec, Queue[int]("store"), 1, Options{})
+		if !closed {
+			if err == nil {
+				t.Fatalf("accepted extra runs for %q as %s", spec, task.Expression())
+			}
+			continue
+		}
+		check(t, err)
+		after := base.Add(-time.Second)
+		for _, want := range append(expected, expected[0].AddDate(0, 0, 1)) {
+			next, err := task.Next(after)
+			if err != nil || !next.Equal(want) {
+				t.Fatalf("%q after %v: %v, %v, want %v", spec, after, next, err, want)
+			}
+			after = next
+		}
+	}
+}
+
+func TestRecurringClockWords(t *testing.T) {
+	t.Parallel()
+	for phrase, want := range map[string]string{
+		"eleven fifty-nine pm":         "59 23 * * *",
+		"twelve fourteen am":           "14 0 * * *",
+		"one thirty-five":              "35 1 * * *",
+		"oh dark thirty":               "30 0 * * *",
+		"9am, nine am or nine o'clock": "0 9 * * *",
+		"24:30 or midnight thirty":     "30 0 * * *",
+	} {
+		got, err := normalizeSchedule("every day at " + phrase)
+		if err != nil || got != want {
+			t.Errorf("%s: %s, %v, want %s", phrase, got, err, want)
+		}
+	}
+	for _, phrase := range []string{"one,,two", "five or", "thirteen", "two sixty", "two thirty-zero", "five twenty-ten", "nine midnight", "noon pm", "oh pm", "24pm", "twelve am pm", "9:05, noon", "five and six thirty", "nine dark thirty", "ten thirty,", "five o'clock thirty"} {
+		if got, err := normalizeSchedule("every day at " + phrase); err == nil {
+			t.Errorf("accepted %q as %s", phrase, got)
+		}
+	}
+}
+
+// Walk a full day in twelve-hour notation. Keep the expected instant
+// independent of the parser's word positions and am/pm conversion.
+func TestRecurringEveryClockMinute(t *testing.T) {
+	t.Parallel()
+	midnight := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	hours := strings.Fields("twelve one two three four five six seven eight nine ten eleven")
+	minutes := strings.Fields("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen")
+	for _, tens := range []string{"twenty", "thirty", "forty", "fifty"} {
+		minutes = append(minutes, tens)
+		for _, unit := range minutes[1:10] {
+			minutes = append(minutes, tens+"-"+unit)
+		}
+	}
+	for i := range 1440 {
+		spec := "every day at " + hours[i/60%12] + " " + minutes[i%60] + " " + []string{"am", "pm"}[i/720]
+		task, err := Recurring("daily", spec, Queue[int]("reviews"), 1, Options{})
+		check(t, err)
+		got, err := task.Next(midnight.Add(-time.Second))
+		want := midnight.Add(time.Duration(i) * time.Minute)
+		if err != nil || !got.Equal(want) {
+			t.Fatalf("%q: got %v, %v, want %v", spec, got, err, want)
 		}
 	}
 }

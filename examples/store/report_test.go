@@ -83,6 +83,7 @@ func TestRecurringInventory(t *testing.T) {
 		spec string
 		runs []string
 	}{
+		{"every day at nine am, noon or five pm", []string{"2024-03-09T17:00:00Z", "2024-03-09T22:00:00Z", "2024-03-10T13:00:00Z", "2024-03-10T16:00:00Z"}},
 		{"every 3M at 9am", []string{"2024-01-01T14:00:00Z", "2024-04-01T13:00:00Z", "2024-07-01T13:00:00Z", "2024-10-01T13:00:00Z"}},
 		{"every 3m", []string{"2024-03-10T06:54:00Z", "2024-03-10T06:57:00Z", "2024-03-10T07:00:00Z", "2024-03-10T07:03:00Z"}},
 		{"every month on the last at 9pm", []string{"2024-02-01T02:00:00Z", "2024-03-01T02:00:00Z", "2024-04-01T01:00:00Z", "2024-05-01T01:00:00Z"}},
