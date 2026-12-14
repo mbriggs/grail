@@ -41,12 +41,21 @@ func TestRecordScan(t *testing.T) {
  CREATE SCHEMA "NativeText";
  CREATE EXTENSION citext WITH SCHEMA "NativeText";
  CREATE EXTENSION hstore WITH SCHEMA "NativeText";
+ CREATE SCHEMA "Paths";
+ CREATE EXTENSION ltree WITH SCHEMA "Paths";
+ CREATE DOMAIN topic_path AS "Paths".ltree;
+ CREATE TABLE topics(id bigserial PRIMARY KEY, path "Paths".ltree NOT NULL DEFAULT 'Top',
+   previous topic_path, aliases "Paths".ltree[] NOT NULL DEFAULT '{"Top.One","Top.Two"}');
+ CREATE FUNCTION subtree(root "Paths".ltree) RETURNS SETOF topics LANGUAGE SQL STABLE AS
+ $$ SELECT * FROM records.topics WHERE path OPERATOR("Paths".<@) root $$;
+ CREATE FUNCTION matching_topics(pattern text) RETURNS SETOF topics LANGUAGE SQL STABLE AS
+ $$ SELECT * FROM records.topics WHERE path OPERATOR("Paths".~) pattern::"Paths".lquery $$;
  CREATE DOMAIN attributes AS "NativeText".hstore;
  CREATE TABLE profiles(id bigserial PRIMARY KEY, settings "NativeText".hstore NOT NULL DEFAULT '"language"=>"en", "tz"=>NULL',
    tags attributes, payload "NativeText".hstore[] DEFAULT ARRAY['"key"=>"NULL"'::"NativeText".hstore]);
  CREATE DOMAIN email AS "NativeText".citext CONSTRAINT email_format CHECK (position('@' in VALUE::text)>1);
  CREATE TYPE records.int4 AS ENUM ('draft','active');
- CREATE TABLE subscribers(id bigserial PRIMARY KEY, address email NOT NULL, aliases "NativeText".citext[] NOT NULL,
+ CREATE TABLE subscribers(id bigserial PRIMARY KEY, address email NOT NULL, aliases "NativeText".citext[] NOT NULL DEFAULT '{"AdA","RoSe"}',
    lock_version records.int4 NOT NULL DEFAULT 'draft');
  CREATE TYPE state AS ENUM ('in progress','live');
  CREATE DOMAIN price AS numeric(10,2) DEFAULT 0 NOT NULL;
@@ -142,7 +151,7 @@ second', enabled boolean NOT NULL DEFAULT true,
  AND current_setting('TimeZone')='Asia/Kathmandu'`).Scan(&restored); err != nil || !restored {
 		t.Fatal("inspection changed session settings", err)
 	}
-	if len(tables) != 14 || tables[3].Name != "products" || tables[3].Columns[0].Sequence == "" {
+	if len(tables) != 15 || tables[3].Name != "products" || tables[3].Columns[0].Sequence == "" {
 		t.Fatalf("serial sequence missing: %+v", tables)
 	}
 	if _, err := recordgen.SQLite.Source("models", tables); err == nil {
@@ -231,6 +240,7 @@ func copyModelTest(t *testing.T, path string) {
 
 const scanTest = `package models
 import (
+ "context"
  "testing"
  "os"
  "errors"
@@ -245,12 +255,22 @@ func withTags(q record.Relation[Product]) record.Relation[Product] {
  return q.Where(Products.Tags.Contains(StateLive))
 }
 
+type queryCount int
+func (n *queryCount) TraceQueryStart(ctx context.Context,_ *pgx.Conn,_ pgx.TraceQueryStartData)context.Context{*n++; return ctx}
+func (*queryCount) TraceQueryEnd(context.Context,*pgx.Conn,pgx.TraceQueryEndData){}
+
 func TestScan(t *testing.T) {
  ctx:=t.Context()
- conn,err:=pgx.Connect(ctx,os.Getenv("GRAIL_TEST_URL"))
+ config,err:=pgx.ParseConfig(os.Getenv("GRAIL_TEST_URL"))
+ if err!=nil{t.Fatal(err)}
+ var queries queryCount
+ config.Tracer=&queries
+ conn,err:=pgx.ConnectConfig(ctx,config)
  if err!=nil{t.Fatal(err)}
  defer conn.Close(ctx)
+ queries=0
  if err:=RegisterTypes(ctx,conn);err!=nil{t.Fatal(err)}
+ if queries!=2{t.Fatalf("RegisterTypes ran %d statements, want one base lookup and one derived lookup",queries)}
  testNamedIndexes(t,conn)
  testNativeUpserts(t,conn)
  testXML(t,conn)
@@ -263,6 +283,7 @@ func TestScan(t *testing.T) {
  testCitext(t,conn)
  testHstore(t,conn)
  testNetworks(t,conn)
+ testLtree(t,conn)
  testProductDiff(t,conn)
  opts:=record.BatchOptions[Rank]{Size:1}
  seen:=0
@@ -351,6 +372,7 @@ func TestQueryTypeErrors(t *testing.T) {
 		{Schema: "public", Name: "users", Columns: []schema.Column{{Name: "id", TypeSchema: "pg_catalog", Type: "int8"}}},
 	}
 	tables[0].Columns = append(tables[0].Columns,
+		schema.Column{Name: "path", TypeSchema: "Paths", Type: "ltree", DeclaredTypeSchema: "Paths", DeclaredType: "ltree"},
 		schema.Column{Name: "host", TypeSchema: "pg_catalog", Type: "inet"},
 		schema.Column{Name: "hardware", TypeSchema: "pg_catalog", Type: "macaddr"},
 		schema.Column{Name: "period", TypeSchema: "pg_catalog", Type: "int4range"},
@@ -359,6 +381,9 @@ func TestQueryTypeErrors(t *testing.T) {
 	data, err := recordgen.Source("models", tables)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "pgtype.LtreeCodec{}") || strings.Contains(string(data), "conn.LoadTypes(") {
+		t.Fatal("a scalar extension needs only its base codec lookup")
 	}
 	dir := t.TempDir()
 	source := filepath.Join(dir, "records.gen.go")
@@ -372,6 +397,8 @@ var _ model.TypedField[Post, bool] = Posts.AuthorID
 var _ model.TypedField[Post, int64] = Users.ID
 var _ record.Assignment[Post] = Users.ID.Set(1)
 var _ = Posts.Published.Set("false")
+var _ = Posts.Path.Like("Top%")
+var _ = Posts.Path.ILike("Top%")
 var _ = Posts.Hardware.Eq("01:23:45:67:89:0a")
 var _ = Posts.Host.Set(Post{}.Hardware)
 var _ = Posts.AuthorID.SetPtr(new(bool))

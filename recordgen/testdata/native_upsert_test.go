@@ -147,6 +147,9 @@ func testCitext(t *testing.T, conn *pgx.Conn) {
 	}
 	p := Subscribers
 	draft := p.New()
+	if !slices.Equal(draft.Aliases, []string{"AdA", "RoSe"}) {
+		t.Fatal("citext defaults", draft)
+	}
 	draft.Address = "Ada@Example.org"
 	draft.Aliases = []string{"Ada", "A, B"}
 	saved, err := p.Save(ctx, tx, draft)
@@ -639,5 +642,52 @@ func testNetworks(t *testing.T, conn *pgx.Conn) {
 	})
 	if err != nil || !slices.Equal(seen, []byte{5, 6}) {
 		t.Fatal("address cursor", seen, err)
+	}
+}
+
+// Load and query an ltree without making its extension schema visible
+// to the client. The database owns path syntax and matching rules.
+func testLtree(t *testing.T, conn *pgx.Conn) {
+	ctx := t.Context()
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	p := Topics
+	root := p.New()
+	if root.Path != "Top" || !slices.Equal(root.Aliases, []string{"Top.One", "Top.Two"}) {
+		t.Fatal(root)
+	}
+	for _, path := range []string{"Top", "Top.Red", "Top.Red.Berry", "Top.Reddish", "Top.Blue", "1.2.3.4"} {
+		draft := p.New()
+		draft.Path = path
+		row, err := p.Save(ctx, tx, draft)
+		if err != nil || row.Path != path || row.Previous != nil {
+			t.Fatal(path, row, err)
+		}
+	}
+	rows, err := Subtree("Top.Red").Order(p.ID.Asc()).All(ctx, tx)
+	if err != nil || len(rows) != 2 || rows[0].Path != "Top.Red" || rows[1].Path != "Top.Red.Berry" {
+		t.Fatal(rows, err)
+	}
+	berry, err := MatchingTopics("Top.*.Berry").Sole(ctx, tx)
+	if err != nil || berry.ID != rows[1].ID {
+		t.Fatal(berry, err)
+	}
+	berry.Previous = &rows[1].Path
+	berry.Path = "Top.Blue.Berry"
+	berry.Aliases[0] = "Top.Berry"
+	saved, err := p.Save(ctx, tx, berry)
+	if err != nil || saved.Previous == nil || *saved.Previous != "Top.Red.Berry" || saved.Aliases[0] != "Top.Berry" {
+		t.Fatal(saved, err)
+	}
+	// Unqualified operators and ordering need the extension in search_path.
+	if _, err = tx.Exec(ctx, `SET LOCAL search_path = "Paths", public`); err != nil {
+		t.Fatal(err)
+	}
+	found, err := Subtree("Top.Blue").Where(p.Path.Gt("Top.Blue"), p.Aliases.Contains("Top.Berry")).Sole(ctx, tx)
+	if err != nil || found.ID != saved.ID {
+		t.Fatal(found, err)
 	}
 }

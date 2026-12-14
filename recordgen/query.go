@@ -31,8 +31,8 @@ type postgresBackend struct{}
 
 func (postgresBackend) column(c schema.Column) columnType {
 	typ := columnType{scalar: scalar(c), ordered: ordered(c), date: c.TypeSchema == "pg_catalog" && c.Type == "date"}
-	// XML also scans into a string, but has no native text operators.
-	if typ.scalar == "string" && typ.ordered {
+	// XML and ltree scan into strings but have no native LIKE operator.
+	if typ.scalar == "string" && typ.ordered && c.Type != "ltree" {
 		typ.textColumn = "Text"
 	}
 	typ.identity = true // Native keys can support equality without cursor ordering.
@@ -75,7 +75,7 @@ func ordered(c schema.Column) bool {
 		return true
 	}
 	switch c.Type {
-	case "int2", "int4", "int8", "float4", "float8", "numeric", "date", "time", "timestamp", "timestamptz", "interval", "varchar", "bpchar", "text", "citext", "uuid", "inet", "cidr", "macaddr", "macaddr8":
+	case "int2", "int4", "int8", "float4", "float8", "numeric", "date", "time", "timestamp", "timestamptz", "interval", "varchar", "bpchar", "text", "citext", "ltree", "uuid", "inet", "cidr", "macaddr", "macaddr8":
 		return true
 	}
 	return false

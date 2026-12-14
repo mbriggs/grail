@@ -98,7 +98,7 @@ func scalarDefault(c schema.Column, typ, decl, sql string) (string, bool) {
 	case "time.Time":
 		return calendarDefault(c, decl, sql)
 	}
-	if c.EnumValues != nil || typ == "pgtype.Hstore" {
+	if c.EnumValues != nil || extensionCodecs[c.Type] != "" {
 		return typedDefault(c, decl, sql)
 	}
 	if c.TypeSchema == "pg_catalog" {
@@ -184,7 +184,10 @@ func postgresLiteral(c schema.Column, decl, value string) (string, bool) {
 	if c.EnumValues != nil {
 		return strconv.Quote(value), slices.Contains(c.EnumValues, value)
 	}
-	if c.Type == "hstore" {
+	switch c.Type {
+	case "ltree", "citext":
+		return strconv.Quote(value), true
+	case "hstore":
 		return hstoreDefault(value)
 	}
 	if c.TypeSchema != "pg_catalog" {
