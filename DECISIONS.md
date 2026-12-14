@@ -460,6 +460,13 @@ Document any exception with the measured alternative and the failure it
 cannot prevent. A fixed megabyte limit would penalize larger schemas.
 Calibrate on Campfire and the larger schema before automating any gate.
 
+For D19, compare retaining `Rooms.Messages.For(room).Save(ctx, tx, msg)`
+with `Rooms.Messages.WritesFor(room).Save(ctx, tx, msg)`. The
+[separate accessor](docs/record.md#direct-writes-after-the-cost-review)
+keeps the tested ownership checks and brings growth over the old D19
+baseline down to 3.6%. I recommend trying to recover the same savings
+without a second accessor before changing the application convention.
+
 ### D24. How should a dirty read handle the wrong field shape?
 
 A generated SQLite inventory category changed both `ParentID` and `Name`.
@@ -496,3 +503,28 @@ That adds error handling and breaks callers. The alternative is one
 column metadata. It would eliminate the choice and reject incorrect uses at
 compile time. Measure the extra generated types and compiler cost after the
 structural experiment before committing to that representation.
+
+### D25. Should explicit arel types use pointer row tags?
+
+The [pointer trial](docs/record.md#pointer-row-tag-experiment) cut
+Campfire's edit-to-test median by 22% and the 100-table archive by 30%.
+Record values and generated column calls stayed the same.
+
+```go
+rooms := chat.Rooms.Where(chat.Rooms.Kind.Eq("open"))
+var filter record.Predicate[chat.Room] = chat.Rooms.ID.Gt(10)
+// Explicit low-level code in the trial
+var pred arel.Predicate[*chat.Room] = filter
+```
+
+A pointer tag would break explicit arel types and change the FieldName
+method needed to satisfy model attributes. It would also make the type
+argument in low-level code look like the result type of a pointer scan.
+The alternative is to keep value tags and reduce the number of methods
+that transitively expose large types. [Field probes](docs/record.md#what-a-field-signature-pulls-in)
+suggest testing explicit functions for advanced expressions first.
+
+I recommend keeping value tags public during that comparison. If the
+pointer advantage survives with smaller method sets, prefer pointer
+tags over losing row or column type checks. Require agreement on the
+low-level spelling before changing generated code.

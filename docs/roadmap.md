@@ -105,9 +105,11 @@ unless a reproduced crash, silent write or data loss warrants interruption.
   owner-transfer race and compile-time rejection tests. Establish new fixed
   Campfire and 100-table baselines from the selected representation before
   tracking cumulative growth.
-  [Initial measurements](record.md#where-the-archive-bytes-go) isolate
-  the cost of column declarations. Test a smaller method set against
-  pointer tags before choosing a representation.
+  [Field signatures](record.md#what-a-field-signature-pulls-in) exposed
+  more cost than [repeated operations](record.md#sharing-generated-operations).
+  Compare smaller method sets with pointer tags and resolve
+  [D25](../DECISIONS.md#d25-should-explicit-arel-types-use-pointer-row-tags).
+  The 100-table edit-to-test measurement remains open.
 - [ ] **Cost of tracked reads.** Compare full reads with an equivalent
   untracked projection of the same columns on a timeline and a large
   writable blob. Measure allocations, retained bytes and application code.

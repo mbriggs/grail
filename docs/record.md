@@ -674,6 +674,85 @@ both sides across five 500 ms samples. Times overlapped at 725–732 ns.
 This probe excludes database execution. These are exploratory measurements.
 The public row tag and the baseline for future cost reviews remain open.
 
+With ordinary go build settings the Campfire executable shrank from
+56,267,154 to 49,853,842 bytes. Summing go list export archives under
+grail/ across that build gave 543,820,710 and 400,962,290 bytes. The cost
+did not simply migrate to another Grail package. The 100-table executable
+shrank from 32,928,738 to 30,709,442 bytes. The executables emitted
+byte-identical SQL and IDs for all 100 queries and checked the first bind.
+This workload does not execute those queries against a database.
+
+### What a field signature pulls in
+
+In the same 84-field declaration probe, replacing Number, Text, Ordered
+and TSVector with plain Column of the corresponding row and value type
+left 73.2 MB. To separate signatures from implementation, declare each
+field as a local named string type parameterized by row and value. Give
+it just one method with a panic body, then compile without calling it.
+Each line starts over with the same models and fields.
+
+| Method on field[T, V] | Archive bytes |
+| --- | ---: |
+| None | 146,376 |
+| Set(V) arel.Assignment[T] | 1,268,234 |
+| Eq(V) arel.Predicate[T] | 2,210,514 |
+| SelectFrom(arel.Source[T]) arel.Projection[V] | 24,256,670 |
+| Expr() arel.Expr[T, V] | 55,264,082 |
+
+A return type alone can bring in a large method set. Source also exposes
+Select through Query. These numbers overlap and say nothing about the cost
+of an actual SQL operation. Moving Expr to a function while leaving another
+method returning the same Expr can still incur the cost. A useful trial
+must account for all such paths, including assignments and aggregates.
+
+### Sharing generated operations
+
+Three separate overlays compiled all production chat sources. All kept
+the application spelling and the same schema-specific fields, keys and
+write plans. The first two replaced 98 methods (seven per table) that
+forward Create, InsertAll, UpsertAll, both builders and both lookup orders
+to an existing record.Store. The third shared only the insert-or-update
+branch of Save.
+
+| Implementation | Generated lines | Archive bytes |
+| --- | ---: | ---: |
+| Existing concrete methods | 2,849 | 263,129,212 |
+| Embed a generic struct holding a store pointer in each ops type | 2,495 | 264,574,726 |
+| Embed a generic seven-method interface backed by the store pointer | 2,481 | 263,024,620 |
+| Private generic saveRow taking the store and typed writePlan method | 2,763 | 263,296,240 |
+
+Each version passed a PostgreSQL probe with the Campfire migrations.
+It rejected an untracked Account, inserted a draft, edited and reloaded
+it while preserving the previous revision, created a User directly and
+surfaced a failed Message insert. This covers the common path only.
+The build comparison measures bytes. It cannot distinguish small timing
+differences or establish runtime allocation parity.
+
+The embedded versions add state to the formerly empty ops receiver.
+The interface also needs dynamic dispatch. The Save helper moves eight
+lines of control flow out of each model, but the generator already has one
+template for that logic. Keep the existing forwarding code while testing
+smaller field signatures. None of these three trials removed appreciable
+compiler work.
+
+### Direct writes after the cost review
+
+An independent overlay replaced the embedded relation and writes pair
+with separate accessors. Reads used `Rooms.Messages.For(room)` and writes
+used `Rooms.Messages.WritesFor(room).Create(ctx, tx, fields...)`. The
+update path had to request the owner scope again. It saved 8,823,618
+bytes (3.4%) in chat, leaving 254,305,594 bytes with value tags and
+181,881,426 with pointer tags. This recovers about half of the original
+[D19 increase](#direct-association-writes).
+
+The pointer, separate accessor and combined variants all passed the
+query and through compile rejection suites, ownership checks on both
+engines and Stockroom's PostgreSQL transfer and scoped-save tests.
+For the accessor variant, the negative cases used the new write spelling
+where applicable.
+Both versions prevent the tested owner transfers. The remaining decision
+is whether a second accessor earns its place ([D23](../DECISIONS.md#d23-when-should-build-cost-block-an-abstraction)).
+
 ## Audit sequence
 
 1. **Records and persistence.** Follow New, Find, edit, Save, conflict,

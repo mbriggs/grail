@@ -8,7 +8,9 @@ The goal is behavioral coverage in idiomatic Go. Use the sibling source and test
 
 The [compilation workloads](docs/record.md#fixed-compile-workloads) cover
 Campfire and 100 synthetic tables. The pointer experiment compared SQL
-and arguments for one room query. Broader type and behavior checks remain open.
+and arguments for one room query and SQL and IDs for 100 generated queries.
+The [compile and transfer checks](docs/record.md#direct-writes-after-the-cost-review)
+include both engines. Full adapter compatibility remains open.
 
 The [build matrix](.github/workflows/verify.yml) was exercised locally on
 macOS. Go 1.25.0 passed 78 required root tests with PostgreSQL. Both modules
