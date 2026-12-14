@@ -212,7 +212,7 @@ var Avatars = tableAvatar{
 		if len(items) > 0 {
 			row.User = &items[0]
 		}
-	}).WithInverse("User.Avatar", func(child *User, owner *Avatar) { child.Avatar = owner }),
+	}).WithForeignKeys([]string{"user_id"}).WithInverse("User.Avatar", func(child *User, owner *Avatar) { child.Avatar = owner }),
 }
 
 func (opsAvatar) Diff(before, after *Avatar) record.Diff[Avatar] {
@@ -502,7 +502,7 @@ var Memberships = tableMembership{
 		if len(items) > 0 {
 			row.Room = &items[0]
 		}
-	}),
+	}).WithForeignKeys([]string{"room_id"}),
 	User: record.NewAssociation("Membership.User", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser), []string{"id"}, func(row *Membership) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.UserID)}
 	}, func(row *Membership, items []User) {
@@ -510,7 +510,7 @@ var Memberships = tableMembership{
 		if len(items) > 0 {
 			row.User = &items[0]
 		}
-	}),
+	}).WithForeignKeys([]string{"user_id"}),
 	RoomConnections: record.NewAssociation("Membership.RoomConnections", record.ProjectRecord(record.From[RoomConnection]("public", "room_connections"), columnsRoomConnection).WithBatchSchema(&batchesRoomConnection).WithSnapshot(snapshotRoomConnection), []string{"membership_id"}, func(row *Membership) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *Membership, items []RoomConnection) {
@@ -674,7 +674,7 @@ var MessageFiles = tableMessageFile{
 		if len(items) > 0 {
 			row.Message = &items[0]
 		}
-	}).WithInverse("Message.MessageFile", func(child *Message, owner *MessageFile) { child.MessageFile = owner }),
+	}).WithForeignKeys([]string{"message_id"}).WithInverse("Message.MessageFile", func(child *Message, owner *MessageFile) { child.MessageFile = owner }),
 }
 
 func (opsMessageFile) Diff(before, after *MessageFile) record.Diff[MessageFile] {
@@ -859,7 +859,7 @@ var Messages = tableMessage{
 		if len(items) > 0 {
 			row.Creator = &items[0]
 		}
-	}),
+	}).WithForeignKeys([]string{"creator_id"}),
 	Room: record.NewAssociation("Message.Room", record.ProjectRecord(record.From[Room]("public", "rooms"), columnsRoom).WithBatchSchema(&batchesRoom).WithSnapshot(snapshotRoom), []string{"id"}, func(row *Message) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.RoomID)}
 	}, func(row *Message, items []Room) {
@@ -867,7 +867,7 @@ var Messages = tableMessage{
 		if len(items) > 0 {
 			row.Room = &items[0]
 		}
-	}),
+	}).WithForeignKeys([]string{"room_id"}),
 }
 
 func (opsMessage) Diff(before, after *Message) record.Diff[Message] {
@@ -1034,7 +1034,7 @@ var PasswordResets = tablePasswordReset{
 		if len(items) > 0 {
 			row.User = &items[0]
 		}
-	}),
+	}).WithForeignKeys([]string{"user_id"}),
 }
 
 func (opsPasswordReset) Diff(before, after *PasswordReset) record.Diff[PasswordReset] {
@@ -1189,7 +1189,7 @@ var RoomConnections = tableRoomConnection{
 		if len(items) > 0 {
 			row.Membership = &items[0]
 		}
-	}),
+	}).WithForeignKeys([]string{"membership_id"}),
 	Session: record.NewAssociation("RoomConnection.Session", record.ProjectRecord(record.From[Session]("public", "sessions"), columnsSession).WithBatchSchema(&batchesSession).WithSnapshot(snapshotSession), []string{"id"}, func(row *RoomConnection) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.SessionID)}
 	}, func(row *RoomConnection, items []Session) {
@@ -1197,7 +1197,7 @@ var RoomConnections = tableRoomConnection{
 		if len(items) > 0 {
 			row.Session = &items[0]
 		}
-	}),
+	}).WithForeignKeys([]string{"session_id"}),
 }
 
 func (opsRoomConnection) Diff(before, after *RoomConnection) record.Diff[RoomConnection] {
@@ -1384,7 +1384,7 @@ var Rooms = tableRoom{
 		if len(items) > 0 {
 			row.Creator = &items[0]
 		}
-	}),
+	}).WithForeignKeys([]string{"creator_id"}),
 	UsersThroughMemberships: record.NewThrough(record.NewAssociation("Room.UsersThroughMemberships", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser), []string{"room_id"}, func(row *Room) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *Room, items []User) {
@@ -1559,7 +1559,7 @@ var Searches = tableSearch{
 		if len(items) > 0 {
 			row.User = &items[0]
 		}
-	}),
+	}).WithForeignKeys([]string{"user_id"}),
 }
 
 func (opsSearch) Diff(before, after *Search) record.Diff[Search] {
@@ -1737,7 +1737,7 @@ var Sessions = tableSession{
 		if len(items) > 0 {
 			row.User = &items[0]
 		}
-	}),
+	}).WithForeignKeys([]string{"user_id"}),
 }
 
 func (opsSession) Diff(before, after *Session) record.Diff[Session] {

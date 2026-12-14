@@ -88,6 +88,7 @@ type Association[T, R, D, Q any] struct {
 	source     string
 	parent     string
 	parentKeys []string
+	childKeys  []string
 	key        func(*T) []arel.Argument
 	assign     func(*T, []R)
 	inverse    string
@@ -145,6 +146,32 @@ func (a Association[T, R, D, Q]) Preload(nested ...Preloader[R, D]) Association[
 func (a Association[T, R, D, Q]) WithParentKeys(keys []string) Association[T, R, D, Q] {
 	a.parentKeys = slices.Clone(keys)
 	return a
+}
+
+// WithForeignKeys records the owner's referencing columns on a belongs-to edge.
+func (a Association[T, R, D, Q]) WithForeignKeys(keys []string) Association[T, R, D, Q] {
+	a.childKeys = slices.Clone(keys)
+	return a
+}
+
+// Join keeps target filters inside the joined relation, including for Left joins.
+func (a Association[T, R, D, Q]) Join(alias string) arel.Join[T] {
+	if a.childKeys != nil {
+		return arel.JoinOnAs(a.target.Query, alias, joinKeys[T](alias, a.columns, "", a.childKeys)...)
+	}
+	return arel.JoinOnAs(a.target.Query, alias, joinKeys[T]("", a.parentKeys, alias, a.columns)...)
+}
+
+// Keep the referenced columns on the left for SQLite collation and affinity.
+func joinKeys[T any](parent string, keys []string, child string, foreign []string) []arel.Predicate[T] {
+	if (parent == "" && child == "") || len(keys) == 0 || len(keys) != len(foreign) {
+		return []arel.Predicate[T]{arel.InvalidPredicate[T](fmt.Errorf("record: association join requires an alias and complete keys"))}
+	}
+	on := make([]arel.Predicate[T], len(keys))
+	for i, key := range keys {
+		on[i] = arel.ForeignKeyJoinEqual[T](parent, key, child, foreign[i])
+	}
+	return on
 }
 
 // CountExpr correlates the scoped children to the current owner row.

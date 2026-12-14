@@ -69,7 +69,7 @@ var Categories = tableCategory{
 		if len(items) > 0 {
 			row.Parent = &items[0]
 		}
-	}),
+	}).WithForeignKeys([]string{"parent_id"}),
 	Categories: sqlite.NewAssociation("Category.Categories", relationCategory(), []string{"parent_id"}, func(row *Category) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *Category, items []Category) {
@@ -234,7 +234,7 @@ var Placements = tablePlacement{
 		if len(items) > 0 {
 			row.Warehouse = &items[0]
 		}
-	}),
+	}).WithForeignKeys([]string{"region", "warehouse_code"}),
 	Product: sqlite.NewAssociation("Placement.Product", relationProduct(), []string{"id"}, func(row *Placement) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ProductID)}
 	}, func(row *Placement, items []Product) {
@@ -242,7 +242,7 @@ var Placements = tablePlacement{
 		if len(items) > 0 {
 			row.Product = &items[0]
 		}
-	}),
+	}).WithForeignKeys([]string{"product_id"}),
 }
 
 func (opsPlacement) Diff(before, after *Placement) record.Diff[Placement] {
@@ -416,7 +416,7 @@ var Products = tableProduct{
 		if len(items) > 0 {
 			row.Category = &items[0]
 		}
-	}),
+	}).WithForeignKeys([]string{"category_id"}),
 	WarehousesThroughPlacements: sqlite.NewLinks(sqlite.NewThrough(sqlite.NewAssociation("Product.WarehousesThroughPlacements", relationWarehouse(), []string{"product_id"}, func(row *Product) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *Product, items []Warehouse) {

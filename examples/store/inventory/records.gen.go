@@ -234,7 +234,7 @@ var Subscribers = tableSubscriber{
 		if len(items) > 0 {
 			row.Product = &items[0]
 		}
-	}),
+	}).WithForeignKeys([]string{"product_id"}),
 }
 
 func (opsSubscriber) Diff(before, after *Subscriber) record.Diff[Subscriber] {

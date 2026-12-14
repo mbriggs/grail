@@ -258,9 +258,11 @@ func (g *generator) associationLiteral(owner schema.Table, model string, a assoc
 		fmt.Fprintf(&b, "row.%s=nil;if len(items)>0{row.%s=&items[0]}", a.name, a.name)
 	}
 	b.WriteString("})")
-	if runtime == "sqlite" && !a.forward {
+	if a.forward {
+		fmt.Fprintf(&b, ".WithForeignKeys(%#v)", a.local)
+	} else if runtime == "sqlite" {
 		fmt.Fprintf(&b, ".WithParent(%q,%#v)", owner.Name, a.local)
-	} else if !a.forward && a.via == nil {
+	} else if a.via == nil {
 		fmt.Fprintf(&b, ".WithParentKeys(%#v)", a.local)
 	}
 	if a.inverse > 0 {

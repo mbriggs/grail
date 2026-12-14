@@ -187,7 +187,7 @@ func TestGroupedProducts(t *testing.T) {
 			check(t, err)
 		}
 	}
-	grouped := p.Join(arel.On(p.ID, s, s.ProductID)).GroupBy(p.ID).Having(arel.Count[inv.Product]().Gt(1))
+	grouped := p.Join(p.Subscribers.Join("subscribers")).GroupBy(p.ID).Having(arel.Count[inv.Product]().Gt(1))
 	n, err := grouped.Count(ctx, db)
 	check(t, err)
 	if n != 2 {

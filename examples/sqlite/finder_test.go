@@ -181,7 +181,7 @@ func TestGroupedMembership(t *testing.T) {
 			t.Fatal("grouped membership", id, rows[0].ID, hit, err)
 		}
 	}
-	categories := c.Join(arel.On(c.ID, p, p.CategoryID)).GroupBy(c.ID).Having(arel.Count[inv.Category]().Gt(1))
+	categories := c.Join(c.Products.Join("products")).GroupBy(c.ID).Having(arel.Count[inv.Category]().Gt(1))
 	db.binds = nil
 	found, err := categories.Preload(c.Products).FindMany(ctx, db, inv.Categories.Key(2))
 	if err != nil || len(found) != 1 || len(found[0].Products) != 2 || found[0].Products[0].Category != &found[0] || len(db.binds) != 2 {

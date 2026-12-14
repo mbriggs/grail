@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"grail/arel"
 	inv "grail/examples/sqlite/inventory"
 	"grail/record"
 	orm "grail/record/sqlite"
@@ -296,5 +297,32 @@ func TestSQLiteCorrelatedAssociationCounts(t *testing.T) {
 		if _, err := orm.Pluck(ctx, db, links.SelectFrom(p.As(alias))); err == nil {
 			t.Fatalf("accepted shadowed link alias %q", alias)
 		}
+	}
+}
+
+func TestSQLiteAssociationJoins(t *testing.T) {
+	t.Parallel()
+	ctx, db := catalog(t)
+	w, l, c := inv.Warehouses, inv.Placements, inv.Categories
+	// The parent has NOCASE collation, while the child holds both ca and CA.
+	stock := l.Join(l.Warehouse.Where(w.Region.Eq("CA")).Join("warehouse")).Order(l.Aisle.Asc())
+	aisles, err := orm.Pluck(ctx, db, l.Aisle.SelectFrom(stock))
+	if err != nil || !slices.Equal(aisles, []string{"2", "4"}) {
+		t.Fatal(aisles, err)
+	}
+	high := l.Aisle.Gt("3")
+	empty := w.As("owner").Join(w.Placements.Where(high).Join("high").Left()).Where(arel.Ref[inv.Warehouse]("high", l.Aisle).IsNull())
+	if rows, err := empty.All(ctx, db); err != nil || len(rows) != 2 || rows[0].Code != "B" || rows[1].Code != "B" {
+		t.Fatal(rows, err)
+	}
+	tree := c.Join(c.Parent.Join("parent")).Join(c.Products.Join("items"))
+	if rows, err := tree.All(ctx, db); err != nil || len(rows) != 2 || rows[0].ID != 2 || rows[1].ID != 2 {
+		t.Fatal(rows, err)
+	}
+	if rows, err := c.Join(c.Parent.None().Join("parent").Left()).All(ctx, db); err != nil || len(rows) != 3 {
+		t.Fatal(rows, err)
+	}
+	if len(db.binds) != 4 {
+		t.Fatal(db.binds)
 	}
 }

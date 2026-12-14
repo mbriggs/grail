@@ -294,6 +294,19 @@ Filters, joins and ordering expressions consume parameter slots too. Grail count
 
 The local Rails references are `../rails/activerecord/lib/active_record/associations/preloader/association.rb` for grouping and attachment and `../rails/activerecord/test/cases/associations/eager_test.rb` for missing references, duplicate owners, ordering and large batches. Grail checks these behaviors against PostgreSQL in `recordgen/TestAssociations` using [generated model calls](recordgen/testdata/association_test.go). The [SQLite inventory tests](examples/sqlite/associations_test.go) exercise batch boundaries, statement counts, collated composite keys and nested inverses. TestThroughTypeErrors checks both generators for cross-model preload errors and forbidden writes.
 
+### Matching owners by association
+
+Regenerate records to make the foreign key available in both directions. For Rails `where.associated`, join the generated association. For `where.missing`, left join it and check a non-nullable target key for NULL. Give each join its own alias.
+
+```go
+p, s := inventory.Products, inventory.Subscribers
+subscribed := p.Join(p.Subscribers.Join("reader")).Distinct()
+missing := p.Join(p.Subscribers.Join("reader").Left()).
+    Where(arel.Ref[inventory.Product]("reader", s.ID).IsNull())
+```
+
+Each matching subscriber produces one joined row. Leave off Distinct to preserve that multiplicity. A filter such as `p.Subscribers.Where(s.Email.Eq(email)).Join("reader").Left()` stays inside the joined query, so the NULL test finds products without that particular subscriber. Add Preload separately to populate the records. Joined scopes use all declared key pairs, with the referenced column controlling SQLite collation and affinity.
+
 ### Inverse identity
 
 The generator pairs the two ends of each foreign key after resolving field names. Loading People.Posts fills Post.Person. Loading People.PostsByEditor fills Post.Editor. A one-to-one reference works in both directions. Loading a single author from one post cannot establish that author's complete collection. Through paths have no automatic inverse.

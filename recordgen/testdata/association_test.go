@@ -392,6 +392,13 @@ func TestCompositeJoinKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Org and code each repeat independently. A partial key must not match.
+	if n, err := Players.Join(Players.Team.Join("team")).Count(ctx, tx); err != nil || n != 3 {
+		t.Fatal("forward", n, err)
+	}
+	if n, err := Teams.Join(Teams.Players.Join("player")).Count(ctx, tx); err != nil || n != 3 {
+		t.Fatal("reverse", n, err)
+	}
 	path := People.TeamsThroughRegistrations
 	if _, err := path.CreateLink(ctx, tx, owner, target); err != nil {
 		t.Fatal(err)

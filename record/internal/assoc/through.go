@@ -84,15 +84,11 @@ func (p Through[T, M, R, D, Q]) Preload(nested ...Preloader[R, D]) Through[T, M,
 }
 
 func (p Through[T, M, R, D, Q]) joined() Association[T, R, D, Q] {
-	join := arel.JoinOn[R](p.middle)
-	for i, name := range p.local {
-		parentSource, parentCol := "", p.remote[i]
-		childSource, childCol := p.base.source, name
-		if p.reverse {
-			parentSource, parentCol, childSource, childCol = childSource, childCol, parentSource, parentCol
-		}
-		join = join.And(arel.ForeignKeyJoinEqual[R](parentSource, parentCol, childSource, childCol))
+	parent, keys, child, foreign := "", p.remote, p.base.source, p.local
+	if p.reverse {
+		parent, keys, child, foreign = child, foreign, parent, keys
 	}
+	join := arel.JoinOn(p.middle, joinKeys[R](parent, keys, child, foreign)...)
 	p.base.target.Query = p.base.target.Query.Join(join)
 	return p.base
 }
