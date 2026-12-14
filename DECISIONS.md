@@ -591,6 +591,34 @@ The [private comparison](internal/accept/accept.go) assumes HTML as the
 fallback and cannot express no match. Replace it when the selector is
 verified against Health and Campfire.
 
+### D30. Return typed view data from request-scoped controllers
+
+Keep HTTP handlers as the server and middleware boundary. A conventional
+controller gets a fresh instance per request and embeds `web.Controller`,
+directly or through an application controller. Pass context explicitly.
+An action can return typed data for its implicit view. Only that value
+becomes the template data. Keep direct HTTP handlers available.
+
+Illustrative signatures, with a validated ID prepared before dispatch:
+
+```go
+type ProductsController struct {
+    ApplicationController
+    ID int64
+}
+
+func (c *ProductsController) Show(ctx context.Context) (inventory.Product, error) {
+    return inventory.Products.Find(ctx, c.DB, c.ID)
+}
+```
+
+A view with several variables can receive an action-specific struct.
+For example, `ProductShow` can carry the product, categories, suppliers,
+price and edit permission. This keeps dependencies out of templates and
+avoids accumulating unrelated fields across actions. Return an error
+to skip implicit rendering. Verify the design against Stockroom and
+Campfire before fixing the registration and response signatures.
+
 ## Pending
 
 ### D29. Where should explicit response formats live?

@@ -98,6 +98,12 @@ The [domain write](examples/campfire/chat/message.go) checks membership
 inside the transaction. Share preparation only where missing, forbidden
 and invalid inputs have the same handling.
 
+Keep `http.Handler` at the server and middleware boundary. Conventional
+[controllers](DECISIONS.md#d30-return-typed-view-data-from-request-scoped-controllers)
+embed shared request behavior and return typed data for implicit views.
+A single record can stand alone. Group several view variables in a
+purpose-specific struct. Keep explicit responses and plain handlers available.
+
 ### Inputs and validation
 
 The controller declares which fields the request may set. The operation
