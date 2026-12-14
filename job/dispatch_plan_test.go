@@ -163,3 +163,52 @@ func TestFuturePollPlan(t *testing.T) {
 		t.Fatalf("future-only lookup exceeded 64 shared buffer accesses: %+v", plan)
 	}
 }
+
+// A dense backlog can make PostgreSQL hash the waiter groups and sort
+// them afterwards. Count live slots only for keys reached by the page.
+func TestBlockedRecoveryPlan(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db := testdb.Postgres(t, Migrations())
+	tx, err := db.Begin(ctx)
+	check(t, err)
+	defer tx.Rollback(context.Background())
+	_, err = tx.Exec(ctx, `
+ SET LOCAL plan_cache_mode=force_generic_plan;
+ INSERT INTO grail_jobs.pending(queue,payload,concurrency_key,concurrency_limit,reservation_duration)
+ SELECT 'mail','1',sha256(n::text::bytea),1,interval '1 day'
+ FROM generate_series(1,500) n, generate_series(1,10);
+ -- The first three keys hold live reservations. The next two can transfer.
+ UPDATE grail_jobs.pending SET reserved_until=now() WHERE slot IS NOT NULL
+   AND concurrency_key NOT IN (SELECT digest FROM grail_jobs.key_limits ORDER BY digest LIMIT 3);
+ ANALYZE grail_jobs.pending;
+ ANALYZE grail_jobs.key_limits;`)
+	check(t, err)
+	_, err = tx.Exec(ctx, "PREPARE recovery(integer) AS "+releasePage)
+	check(t, err)
+	type node struct {
+		Alias string
+		Loops int     `json:"Actual Loops"`
+		Rows  float64 `json:"Actual Rows"`
+		Plans []node
+	}
+	var plan []struct{ Plan node }
+	check(t, tx.QueryRow(ctx, "EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) EXECUTE recovery(2)").Scan(&plan))
+	if len(plan) != 1 || plan[0].Plan.Rows != 2 {
+		t.Fatalf("expected two promotions: %+v", plan)
+	}
+	probes, attempts := 0, 0
+	for pending := []node{plan[0].Plan}; len(pending) > 0; {
+		n := pending[0]
+		pending = append(pending[1:], n.Plans...)
+		switch n.Alias {
+		case "h":
+			probes += n.Loops
+		case "r":
+			attempts += n.Loops
+		}
+	}
+	if probes != 5 || attempts != 2 {
+		t.Fatalf("got %d holder checks and %d release attempts, want 5 and 2: %+v", probes, attempts, plan)
+	}
+}

@@ -169,6 +169,27 @@ template directory left a migration and two Go files in each app.
 from that failure, exclusive creation and failed route replacement. Cleanup
 assumes a single generator and a running process. It cannot recover a crash.
 
+## Blocked recovery page cost
+
+[The PostgreSQL plan test](job/dispatch_plan_test.go) prepares the same
+query as [SweepBlocked](job/release.go). With 500 keys, the first three
+live, a two-job page checks five keys and calls `try_release` twice.
+Grouping and ordering waiters before checking capacity lets PostgreSQL
+stop counting live holders when the page fills. The waiter scan itself
+can still cover the entire backlog.
+
+PostgreSQL 18.7, forced generic plans, 20,000 unrelated jobs, 2,000
+single-slot keys with nine waiters each. Medians of five executions per
+query after a warm-up, alternating order and rolling back each
+`EXPLAIN (ANALYZE, BUFFERS, TIMING OFF)`. The comparison uses the
+two-promotion page at `f711eef` and the same page after reordering.
+Both issue one statement with the existing indexes.
+
+| Reservations | Holder checks before → after | Shared buffer accesses before → after | Execution time before → after |
+| --- | ---: | ---: | ---: |
+| All expired | 2,000 → 2 | 10,952 → 1,436 | 4.04 → 2.78 ms |
+| All live | 2,000 → 2,000 | 9,588 → 9,588 | 3.84 → 3.99 ms |
+
 ## Job schema baseline trial
 
 At `0d66db3`, PostgreSQL 18.7 installed 54 job functions, including
@@ -357,7 +378,7 @@ their initial miss in [typed repairs](cache/values_test.go) and
 | Dedicated dispatchers | solid_queue dispatcher.rb, dispatcher/maintenance.rb, batch/sweepable.rb, configuration.rb, scheduled_execution.rb and unit/dispatcher_test.rb | [Live defaults, global ordering, competing instances, failed callback pages, cancellation, restart, process metadata, hooks and downgrade](job/dispatcher_test.go), [CLI admission](cmd/grail/jobs_test.go), [Campfire verification recovery](examples/campfire/invitation_test.go) |
 | Bounded dispatch and clearing | solid_queue dispatcher.rb, scheduled_execution.rb, execution.rb and ready_execution_test.rb | [Batch bounds, concurrent locks, clearing cutoffs and migration tests](job/dispatch_test.go), [CLI](cmd/grail/jobs_test.go), [operating semantics](job/README.md#bounded-dispatch) |
 | Automatic job releases | solid_queue blocked_execution.rb, job/concurrency_controls.rb and integration/instrumentation_test.rb | [Worker, dispatch, savepoint and commit tests](job/promotions_test.go), [Campfire verification emails](examples/campfire/invitation_test.go), [observation boundaries](job/README.md#automatic-releases) |
-| Blocked job recovery | solid_queue blocked_execution.rb, dispatcher/maintenance.rb, integration/instrumentation_test.rb and integration/concurrency_controls_test.rb | [Slow maintenance across a timer boundary](job/heartbeat_test.go), [locked owners, waiters and shared capacity](job/expiry_history_test.go), [competing sweepers, transaction rollback, priority and live leases](job/release_test.go), [CLI](cmd/grail/jobs_test.go), [missed verification delivery promotion](examples/campfire/invitation_test.go), [recovery and event boundaries](job/README.md#recovering-blocked-jobs) |
+| Blocked job recovery | solid_queue blocked_execution.rb, dispatcher/maintenance.rb, integration/instrumentation_test.rb and integration/concurrency_controls_test.rb | [Page cost](#blocked-recovery-page-cost), [slow maintenance across a timer boundary](job/heartbeat_test.go), [locked owners, waiters and shared capacity](job/expiry_history_test.go), [competing sweepers, transaction rollback, priority and live leases](job/release_test.go), [CLI](cmd/grail/jobs_test.go), [missed verification delivery promotion](examples/campfire/invitation_test.go), [recovery and event boundaries](job/README.md#recovering-blocked-jobs) |
 | Cross-worker concurrency | solid_queue concurrency_controls.rb, semaphore.rb, blocked_execution.rb, concurrency_lock_test.rb and concurrency_controls_test.rb | [PostgreSQL reservation, expiry, COPY and retry tests](job/concurrency_test.go), [Campfire verification mail](examples/campfire/invitation_test.go), [operating semantics](job/README.md#concurrency-across-workers) |
 | Job lifecycle hooks | rails/activejob callbacks.rb, enqueuing.rb, execution.rb, callbacks_test.rb and active_job_basics.md | [Typed hooks, aborts, rollback, panic and retry behavior](job/hooks_test.go), [Campfire verification policy](examples/campfire/invitation_test.go), [execution boundaries](job/README.md#enqueue-and-perform-hooks) |
 | Job retry and discard policies | rails/activejob exceptions.rb and exceptions_test.rb, solid_queue job/retryable.rb | [Live Rails polynomial delays through saturation, independent budgets, routing, jitter and lease expiry](job/policy_test.go), [PostgreSQL retry and continuation precision](job/timestamps_test.go), [live Rails callback order, rollback and fencing](job/terminal_test.go), [Stockroom serialization recovery](examples/store/store_test.go), [policy differences](job/README.md#retry-and-discard-rules) |

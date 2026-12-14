@@ -189,6 +189,9 @@ scenarios. A working library integration can satisfy one.
   backlog of 20,000 future jobs. [Migration 27](../job/migrations/027_job_poll_due.sql)
   reduced [candidate buffer accesses](../job/dispatch_plan_test.go) from
   408 to three without an additional index or client statement.
+  [Blocked recovery](../COVERAGE.md#blocked-recovery-page-cost) now checks
+  two holders to fill a two-job page with 2,000 expired keys. All-live
+  backlogs still require checking every waiting key.
   [Dispatcher recovery](../job/dispatcher_test.go) now drains stalled
   callbacks across pages. With a page size of two, two rejected callbacks
   previously delayed three healthy ones until later cycles. One pass now

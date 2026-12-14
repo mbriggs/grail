@@ -55,20 +55,22 @@ func scanRelease(row pgx.CollectableRow) (release, error) {
 	return r, err
 }
 
-// Inspect only keys with waiters and a gap or expired reservation. Try keys
-// in digest order. Each successful transfer consumes one place on the page.
-const releasePage = `WITH eligible AS MATERIALIZED (
- SELECT w.concurrency_key FROM grail_jobs.pending w WHERE w.blocked
- GROUP BY w.concurrency_key
- HAVING min(w.concurrency_limit) > (
-   SELECT count(*) FROM grail_jobs.pending h
-   WHERE h.concurrency_key=w.concurrency_key AND h.slot IS NOT NULL
-     AND (CASE WHEN h.claim_token IS NULL THEN h.reserved_until ELSE h.available_at END)>statement_timestamp()
- )
- ORDER BY w.concurrency_key
+// Order waiter groups before counting live holders. A HAVING check can run
+// for every key before a hash aggregate sorts even a two-promotion page.
+// try_release rechecks under lock. Only successful transfers spend the limit.
+const releasePage = `WITH waiting AS MATERIALIZED (
+ SELECT w.concurrency_key,min(w.concurrency_limit) AS capacity
+ FROM grail_jobs.pending w WHERE w.blocked
+ GROUP BY w.concurrency_key ORDER BY w.concurrency_key
 )
-SELECT e.concurrency_key, r.*, true AS released FROM eligible e
-CROSS JOIN LATERAL grail_jobs.try_release(e.concurrency_key) r LIMIT $1`
+SELECT w.concurrency_key, r.*, true AS released FROM waiting w
+CROSS JOIN LATERAL grail_jobs.try_release(w.concurrency_key) r
+WHERE w.capacity > (
+ SELECT count(*) FROM grail_jobs.pending h
+ WHERE h.concurrency_key=w.concurrency_key AND h.slot IS NOT NULL
+   AND (CASE WHEN h.claim_token IS NULL THEN h.reserved_until ELSE h.available_at END)>statement_timestamp()
+)
+LIMIT $1`
 
 // SweepBlocked attempts one promotion per key across all queues.
 // It returns the number promoted. A caller-owned transaction can roll back
