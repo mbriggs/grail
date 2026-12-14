@@ -2,6 +2,7 @@ package recordgen
 
 import (
 	"cmp"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -86,6 +87,8 @@ func literalDefault(c schema.Column, typ string) (string, bool) {
 	if c.TypeSchema == "pg_catalog" {
 		// pg_get_expr can include the result type even for a literal.
 		switch c.Type {
+		case "bytea":
+			return typedDefault(c, decl, sql)
 		case "numeric":
 			return numericLiteral(decl, sql)
 		case "int2", "int4", "int8":
@@ -107,6 +110,8 @@ func literalDefault(c schema.Column, typ string) (string, bool) {
 		}
 	}
 	switch typ {
+	case "[]byte":
+		return blobDefault(sql)
 	case "string":
 		value, ok := quotedLiteral(sql)
 		return strconv.Quote(value), ok
@@ -129,6 +134,29 @@ func literalDefault(c schema.Column, typ string) (string, bool) {
 	return "", false
 }
 
+func blobDefault(sql string) (string, bool) {
+	if len(sql) < 3 || (sql[0] != 'x' && sql[0] != 'X') || sql[1] != '\'' || sql[len(sql)-1] != '\'' {
+		return "", false
+	}
+	return hexBytes(sql[2 : len(sql)-1])
+}
+
+func byteaDefault(value string) (string, bool) {
+	digits, ok := strings.CutPrefix(value, `\x`)
+	if !ok {
+		return "", false
+	}
+	return hexBytes(digits)
+}
+
+func hexBytes(digits string) (string, bool) {
+	b, err := hex.DecodeString(digits)
+	if err != nil {
+		return "", false
+	}
+	return "[]byte(" + strconv.Quote(string(b)) + ")", true
+}
+
 // format_type and pg_get_expr use the same search path and quote
 // identifiers alike. Only remove the resolved type's exact cast.
 func typedDefault(c schema.Column, decl, sql string) (string, bool) {
@@ -139,6 +167,9 @@ func typedDefault(c schema.Column, decl, sql string) (string, bool) {
 	}
 	if c.EnumValues != nil {
 		return strconv.Quote(value), slices.Contains(c.EnumValues, value)
+	}
+	if c.Type == "bytea" {
+		return byteaDefault(value)
 	}
 	// pgx scans the literal null into a nil *json.RawMessage. A non-nullable
 	// column or an array element instead receives the four JSON bytes.

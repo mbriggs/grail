@@ -12,6 +12,7 @@ import (
 // have the same intent, expressed using each engine's own syntax.
 func testNamedIndexes(t *testing.T, db indexDB) {
 	t.Run("new", func(t *testing.T) { testDraftDefaults(t, db) })
+	t.Run("binary defaults", func(t *testing.T) { testBinaryDefaults(t, db) })
 	t.Run("counters", func(t *testing.T) { testCounterWrites(t, db) })
 	t.Run("touch", func(t *testing.T) { testTouch(t, db) })
 	t.Run("null defaults", func(t *testing.T) { testNullDefaults(t, db) })
@@ -450,5 +451,27 @@ func testLockedSave(t *testing.T, db indexDB) {
 	cleared, err := p.Save(ctx, db, fresh)
 	if err != nil || cleared.LockVersion != 2 || cleared.Likes != nil {
 		t.Fatal(cleared, err)
+	}
+}
+
+func testBinaryDefaults(t *testing.T, db indexDB) {
+	p := Preferences
+	draft := p.New()
+	check := func(row Preference) {
+		t.Helper()
+		if string(row.Literal) != "varbinary_default" || string(row.LooksHex) != "0xDEADBEEF" || row.EmptyBytes == nil || *row.EmptyBytes == nil || len(*row.EmptyBytes) != 0 || row.Arbitrary == nil || string(*row.Arbitrary) != "\x00'\\\xff" {
+			t.Fatalf("unexpected binary defaults: %v %v %#v %#v", row.Literal, row.LooksHex, row.EmptyBytes, row.Arbitrary)
+		}
+	}
+	check(draft)
+	draft.ID = 50
+	draft.Literal[0] = 'V'
+	(*draft.Arbitrary)[1] = 0
+	draft.EmptyBytes = nil
+	check(*draft.revision)
+	check(p.New())
+	saved, err := p.Save(t.Context(), db, draft)
+	if err != nil || string(saved.Literal) != "Varbinary_default" || string(*saved.Arbitrary) != "\x00\x00\\\xff" || saved.EmptyBytes != nil {
+		t.Fatal(saved, err)
 	}
 }

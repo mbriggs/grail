@@ -54,6 +54,7 @@ func TestRecordScan(t *testing.T) {
  deadline cutoff, visibility publication, state state DEFAULT 'in progress', tags state[],
  score integer[] NOT NULL DEFAULT '{4,4,2}', names varchar[] DEFAULT '{foo,bar,"x,y",it''s,"","NULL","a\\b"}',
  snippets text[] DEFAULT '{}', decimals numeric(10,2)[] DEFAULT '{}', rates numeric(6,2)[] DEFAULT '{2.785,-12.345}',
+ chunks bytea[] DEFAULT '{"\\x00ff","\\x"}',
  phases state[] DEFAULT '{live,"in progress"}',
  ratio numeric DEFAULT 3.14159265358979323846, fee numeric(5,2) DEFAULT -12.345,
  pack_size numeric(4,-1) DEFAULT 145, amount numeric(10,2) NOT NULL DEFAULT 2.78,
@@ -68,6 +69,8 @@ func TestRecordScan(t *testing.T) {
  history int4range, data jsonb, sku uuid, search tsvector, views int DEFAULT 4, priority "order" DEFAULT 'first', greeting "MixedCase" DEFAULT 'O''Connor', updated_at timestamptz NOT NULL DEFAULT '2000-01-01 UTC', created_at timestamptz DEFAULT now(),
  doubled numeric GENERATED ALWAYS AS (cost * 2) STORED);
  CREATE TABLE preferences(id bigint PRIMARY KEY NOT NULL, label text NOT NULL DEFAULT 'O''Connor',
+  literal bytea NOT NULL DEFAULT 'varbinary_default', looks_hex bytea NOT NULL DEFAULT '0xDEADBEEF',
+  empty_bytes bytea DEFAULT '\x', arbitrary bytea DEFAULT '\x00275cff',
   note text DEFAULT 'first
 second', enabled boolean NOT NULL DEFAULT true,
   delta bigint NOT NULL DEFAULT -5, amount bigint DEFAULT 7, computed bigint NOT NULL DEFAULT (abs(-9)));
@@ -96,9 +99,16 @@ second', enabled boolean NOT NULL DEFAULT true,
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := conn.Exec(ctx, "SET bytea_output = 'escape'; SET standard_conforming_strings = off"); err != nil {
+		t.Fatal(err)
+	}
 	tables, err := schema.Inspect(ctx, conn.Conn(), ns)
 	if err != nil {
 		t.Fatal(err)
+	}
+	var restored bool
+	if err := conn.QueryRow(ctx, "SELECT current_setting('bytea_output')='escape' AND current_setting('standard_conforming_strings')='off'").Scan(&restored); err != nil || !restored {
+		t.Fatal("inspection changed session settings", err)
 	}
 	if len(tables) != 11 || tables[3].Name != "products" || tables[3].Columns[0].Sequence == "" {
 		t.Fatalf("serial sequence missing: %+v", tables)

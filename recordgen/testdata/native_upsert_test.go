@@ -280,6 +280,9 @@ func testArrayDefaults(t *testing.T, conn *pgx.Conn) {
 	if diff.Changed(p.Score) || diff.Changed(p.Names) || diff.Changed(p.Snippets) || diff.Changed(p.Decimals) || diff.Changed(p.Phases) || diff.Changed(p.Rates) {
 		t.Fatal("array defaults differ from PostgreSQL", diff.Names())
 	}
+	if diff.Changed(p.Chunks) || draft.Chunks == nil || string((*draft.Chunks)[0]) != "\x00\xff" || (*draft.Chunks)[1] == nil {
+		t.Fatal("binary array defaults", draft.Chunks, stored.Chunks)
+	}
 	if !slices.Equal(draft.Score, []int32{4, 4, 2}) || draft.Snippets == nil || *draft.Snippets == nil {
 		t.Fatal("expected ordered scores and a non-null empty array")
 	}

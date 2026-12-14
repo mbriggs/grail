@@ -177,3 +177,25 @@ func TestJSONDefaults(t *testing.T) {
 		}
 	}
 }
+
+func TestBinaryDefaults(t *testing.T) {
+	for _, tc := range []struct{ pg, sqlite, want string }{
+		{`'\x'::bytea`, "X''", `[]byte("")`},
+		{`'\x00275cff'::bytea`, "(x'00275CFF')", `[]byte("\x00'\\\xff")`},
+		{`'\x0'::bytea`, "x'0'", ""},
+		{`'\xZZ'::bytea`, "X'ZZ'", ""},
+		{`'\x42'::text`, "'0x42'", ""},
+		{`'42'::bytea`, "42", ""},
+		{`decode('42','hex')`, "zeroblob(1)", ""},
+	} {
+		for _, c := range []schema.Column{
+			{TypeSchema: "pg_catalog", Type: "bytea", SQLType: "bytea", Default: tc.pg},
+			{Type: "BLOB", SQLType: "BLOB", Default: tc.sqlite},
+		} {
+			got, ok := literalDefault(c, "[]byte")
+			if ok != (tc.want != "") || got != tc.want {
+				t.Errorf("%s default %s: got %q, %t, want %q", c.Type, c.Default, got, ok, tc.want)
+			}
+		}
+	}
+}

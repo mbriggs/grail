@@ -39,6 +39,8 @@ func TestSQLiteAssociations(t *testing.T) {
 	_, err = db.ExecContext(t.Context(), `
  PRAGMA foreign_keys=ON;
  CREATE TABLE preferences(id bigint PRIMARY KEY NOT NULL, label text NOT NULL DEFAULT 'O''Connor',
+  literal BLOB NOT NULL DEFAULT x'76617262696e6172795f64656661756c74', looks_hex BLOB NOT NULL DEFAULT x'30784445414442454546',
+  empty_bytes BLOB DEFAULT x'', arbitrary BLOB DEFAULT (X'00275CFF'),
   note text DEFAULT 'first
 second', enabled boolean NOT NULL DEFAULT '1',
   delta bigint NOT NULL DEFAULT ((-5)), amount bigint DEFAULT ((7)), computed bigint NOT NULL DEFAULT (abs(-9)));
