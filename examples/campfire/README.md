@@ -97,7 +97,7 @@ To exercise failed edits, clear the selection in a closed room and submit. The f
 2. Click the timestamp to open a permalink with up to 40 earlier and 40 later messages. Click **Edit** to revise or delete a message. Authors and administrators can do this in rooms they belong to.
 3. Switch one browser to a different room. Send another message from the first browser and watch for the unread dot in the other window. Opening the latest page and scrolling to the bottom clears it. Search and history views leave it in place.
 4. Search the room for words in the message. All words must match. PostgreSQL indexes committed edits automatically. Choose **Search all rooms** to search across your current memberships. After running `grail db:migrate`, the app stores your ten most recent distinct submissions in plain text. Opening a result URL leaves history unchanged. **Clear recent searches** removes only your history.
-5. Select text and try bold, italic, underline, strikethrough, a list, a code block or an HTTP(S) link. Paste inserts plain text. JavaScript enables formatting, live updates and read acknowledgements. Without it, editing saves plain text.
+5. Select text and try bold, italic, underline, strikethrough, a list, a code block or an HTTP(S) link. Paste a table and check its headings after reload. JavaScript enables formatting, live updates and read acknowledgements. Without it, editing saves plain text.
 6. Attach one file up to 5 MiB. The caption is optional. A blank caption makes the filename searchable. Editing keeps the file unless you replace or remove it. Try opening the download URL from a session outside the room.
 
 The demo stores files in PostgreSQL. It prepares a PNG preview for decodable JPEG, PNG, GIF and WebP images within 16 million pixels. Other files remain downloadable. Video posters, transcoding, inline embeds and mentions are still ahead. The message body limit is 32 KiB including markup. The total request limit is 6 MiB. No background worker is needed to post files.
@@ -131,11 +131,13 @@ From this directory set `GRAIL_TEST_URL` to a maintenance database on a disposab
 GRAIL_TEST_URL=postgres:///postgres go test -race -count=1 ./...
 ```
 
+Paste formatted text or a table into the composer or edit field. You can also paste a single file into the composer. Use the file picker to replace an existing selection.
+
 Choose **Reply** on a message without an attachment to quote it with the author’s name and a link to the original. Edit the quote or type underneath it before sending.
 
 On desktop, Enter sends a quick reply and Shift+Enter starts a new line. Expand **Rich text** to use Enter for line breaks. Control+Enter or Command+Enter sends from either mode. Up in a blank live composer opens your last visible message for editing. Escape leaves the edit page without saving. On a touch device, use **Send**.
 
-To run all browser scenarios, install Node, Chrome and playwright-core. Set `GRAIL_PLAYWRIGHT` to the absolute directory of the playwright-core package and run `go test -count=1 -run '^Test(LiveBrowsers|Browser.*)$' .` with the maintenance URL set. They cover [password recovery](testdata/password_reset.mjs), [typing and reconnects](testdata/live.mjs), [scroll position and missed updates](testdata/reconcile.mjs), [overlapping sends](testdata/sending.mjs), [quoted replies](testdata/reply.mjs) and [composer shortcuts, edits and deletion](testdata/composer.mjs).
+To run all browser scenarios, install Node, Chrome and playwright-core. Set `GRAIL_PLAYWRIGHT` to the absolute directory of the playwright-core package and run `go test -count=1 -run '^Test(LiveBrowsers|Browser.*)$' .` with the maintenance URL set. They cover [password recovery](testdata/password_reset.mjs), [typing and reconnects](testdata/live.mjs), [scroll position and missed updates](testdata/reconcile.mjs), [overlapping sends](testdata/sending.mjs), [quoted replies](testdata/reply.mjs), [clipboard and formatting](testdata/paste.mjs) and [composer shortcuts, edits and deletion](testdata/composer.mjs).
 
 The [setup](campfire_test.go), [invitation](invitation_test.go), [room](rooms_test.go), [message](messages_test.go) and [media](media_test.go) tests compare recorded Rails traces and also exercise failure paths and concurrency. Without the maintenance URL the database cases skip. See [PORT.md](PORT.md) for the reference revision, comparison procedure and planned work.
 

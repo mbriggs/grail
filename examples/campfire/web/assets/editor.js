@@ -65,11 +65,6 @@ for (const editor of document.querySelectorAll(".editor")) {
     if (command === "formatBlock") value = "pre"
     document.execCommand(command, false, value)
   })
-  field.addEventListener("paste", event => {
-    event.preventDefault()
-    document.execCommand("insertText", false, event.clipboardData.getData("text/plain"))
-  })
-  field.addEventListener("drop", event => event.preventDefault())
 
   const file = editor.querySelector("input[type=file]")
   const remove = form.querySelector("[name='message[remove_attachment]']")
@@ -81,10 +76,33 @@ for (const editor of document.querySelectorAll(".editor")) {
     }
   })
   file.addEventListener("change", () => {
+    alert.hidden = true
     if (file.files.length && remove) remove.checked = false
     file.setCustomValidity(file.files[0]?.size > 5 * 1024 * 1024 ? "Choose a file up to 5 MiB." : "")
     file.reportValidity()
   })
+  field.addEventListener("paste", event => {
+    event.preventDefault()
+    const data = event.clipboardData
+    if (compose && data.files.length) {
+      if (data.files.length > 1 || file.files.length) {
+        alert.textContent = "Attach one file per message. Use the file picker to replace it."
+        alert.hidden = false
+        return
+      }
+      const transfer = new DataTransfer()
+      transfer.items.add(data.files[0])
+      file.files = transfer.files
+      file.dispatchEvent(new Event("change"))
+      return
+    }
+    const html = pastedFormatting(data.getData("text/html"))
+    if (html && document.execCommand("insertHTML", false, html)) return
+    const text = data.getData("text/plain")
+    if (text) document.execCommand("insertText", false, text)
+  })
+  field.addEventListener("drop", event => event.preventDefault())
+
   // Chrome can produce One<div>Two</div>. Both Action Text and Grail
   // then index "OneTwo". Give bare lines the same boundary as their
   // siblings without disturbing the selection or a recoverable draft.
@@ -122,4 +140,41 @@ for (const editor of document.querySelectorAll(".editor")) {
   form.addEventListener("formdata", event => {
     event.formData.set("message[format]", "html")
   })
+}
+
+// Parse off-document so the clipboard cannot load resources. Rebuild only
+// formatting before asking the browser to insert one undoable edit. The
+// server independently filters the whole message on submission and display.
+function pastedFormatting(html) {
+  if (!html || html.length > 32768 || new TextEncoder().encode(html).length > 32768) return
+  const source = document.createElement("template")
+  source.innerHTML = html
+  const result = document.createElement("div")
+  const tags = new Set("a b strong i em s strike del u mark span code kbd sub sup cite div pre blockquote tr figcaption td th table tbody thead tfoot figure ul ol p h1 h2 h3 h4 h5 h6 li br hr".split(" "))
+
+  function copy(parent, destination, depth) {
+    if (depth > 100) return false
+    for (const node of parent.childNodes) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        destination.append(node.data)
+        continue
+      }
+      if (!(node instanceof HTMLElement) || node.matches("script,style,iframe,object,template,noscript")) continue
+      const tag = node.localName
+      if (!tags.has(tag)) {
+        if (!copy(node, destination, depth + 1)) return false
+        continue
+      }
+      const clean = document.createElement(tag)
+      if (tag === "a") {
+        const url = URL.parse?.(node.getAttribute("href"))
+        if (url && ["http:", "https:"].includes(url.protocol) && !url.username && !url.password) clean.href = url.href
+      }
+      if (tag === "pre" && node.dataset.language) clean.dataset.language = node.dataset.language
+      if (!copy(node, clean, depth + 1)) return false
+      destination.append(clean)
+    }
+    return true
+  }
+  if (copy(source.content, result, 0) && result.textContent.trim()) return result.innerHTML
 }

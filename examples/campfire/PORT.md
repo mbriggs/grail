@@ -228,6 +228,14 @@ The [Chrome scenario](testdata/composer.mjs) follows an administrator and a seco
 
 Upstream `test/system/composer_test.rb` and `test/system/sending_messages_test.rb` passed together with 23 tests, 198 assertions and no skips on seed 20303. The first combined run had two sign-in failures and a missing mention. All three passed unchanged on retry before the full rerun. The Grail scenarios cover a subset of these behaviors.
 
+### Clipboard and edit round trips
+
+The table paste and formatted Trix edit cases in upstream `test/system/composer_test.rb` passed together in Chrome with 23 assertions and no skips. [Grail’s Chrome scenario](testdata/paste.mjs) uses the same dual-format clipboard event as `test/test_helpers/rich_text_editor_helper.rb`. It sends a table, edits it with formatted text, checks the other member’s view after reload and verifies that saving again keeps the same rendered markup.
+
+The [editor](web/assets/editor.js) parses pasted HTML in an inert template and rebuilds formatting before insertion. It drops remote images and styles. The browser test checks requests, link filtering, literal text fallback, selection and undo. The server still filters every submitted message independently. The browser only attempts rich paste for HTML up to 32 KiB and 100 levels deep. A clipboard with no usable formatting can supply plain text. Draft storage remains text only.
+
+Campfire’s `composer_controller.js#pasteFiles` queues multiple files. Grail keeps one file per message and routes a single pasted file through the file input’s existing validation. A second paste leaves the selected file in place. Multi-file sends and drag and drop remain open.
+
 ### Quoted replies
 
 Campfire’s `reply_controller.js` copies the displayed message into a blockquote, adds the author and a permalink, and puts the caret after the citation. The two reply cases in `test/system/composer_test.rb` and the attachment case in `test/system/message_menu_test.rb` passed together in upstream Chrome with 22 assertions and no skips.
@@ -262,7 +270,7 @@ A tab returning after more than a minute refreshes its window, matching upstream
 
 ## Next slices, in dependency order
 
-1. **Live collaboration.** Compare formatted paste, mentions and message menus with the upstream system tests.
+1. **Live collaboration.** Compare mentions and message menus with the upstream system tests.
 2. **Media and notifications.** Add video posters, voice notes, mentions, boosts, device subscriptions and delivery retries. Keep real outbound delivery disabled in tests.
 3. **Search and integrations.** Compare stemming and mixed-language tokenization on larger histories. Separate link previews, bots and webhooks from ordinary browser requests.
 4. **Imports and operational parity.** Translate Slack and Discord into shared historical writes. Enforce unique origin keys and safe retries across workers. Revisit caching, PWA behavior and deployment only after correctness comparisons.
