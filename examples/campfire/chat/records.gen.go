@@ -153,6 +153,20 @@ func (opsAccount) New() Account {
 	return row
 }
 
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsAccount) Changes(row Account) record.Diff[Account] {
+	if row.revision == nil {
+		return record.Diff[Account]{}
+	}
+	before := *row.revision
+	snapshotAccount(&before)
+	if row.revision != &draftAccount {
+		row.ID = before.ID
+	}
+	return table.Diff(before.revision, &row)
+}
+
 func (table opsAccount) Save(ctx context.Context, db record.DB, row Account) (Account, error) {
 	before := row.revision
 	if before == nil {
@@ -285,6 +299,20 @@ func (opsAvatar) New() Avatar {
 	row := defaultsAvatar()
 	row.revision = &draftAvatar
 	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsAvatar) Changes(row Avatar) record.Diff[Avatar] {
+	if row.revision == nil {
+		return record.Diff[Avatar]{}
+	}
+	before := *row.revision
+	snapshotAvatar(&before)
+	if row.revision != &draftAvatar {
+		row.UserID = before.UserID
+	}
+	return table.Diff(before.revision, &row)
 }
 
 func (table opsAvatar) Save(ctx context.Context, db record.DB, row Avatar) (Avatar, error) {
@@ -449,6 +477,18 @@ func (opsBoost) New() Boost {
 	row := defaultsBoost()
 	row.revision = &draftBoost
 	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsBoost) Changes(row Boost) record.Diff[Boost] {
+	if row.revision == nil {
+		return record.Diff[Boost]{}
+	}
+	before := *row.revision
+	snapshotBoost(&before)
+	row.ID = before.ID
+	return table.Diff(before.revision, &row)
 }
 
 func (table opsBoost) Save(ctx context.Context, db record.DB, row Boost) (Boost, error) {
@@ -624,6 +664,18 @@ func (opsCustomEmoji) New() CustomEmoji {
 	return row
 }
 
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsCustomEmoji) Changes(row CustomEmoji) record.Diff[CustomEmoji] {
+	if row.revision == nil {
+		return record.Diff[CustomEmoji]{}
+	}
+	before := *row.revision
+	snapshotCustomEmoji(&before)
+	row.ID = before.ID
+	return table.Diff(before.revision, &row)
+}
+
 func (table opsCustomEmoji) Save(ctx context.Context, db record.DB, row CustomEmoji) (CustomEmoji, error) {
 	before := row.revision
 	if before == nil {
@@ -758,6 +810,20 @@ func (opsEmailVerification) New() EmailVerification {
 	row := defaultsEmailVerification()
 	row.revision = &draftEmailVerification
 	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsEmailVerification) Changes(row EmailVerification) record.Diff[EmailVerification] {
+	if row.revision == nil {
+		return record.Diff[EmailVerification]{}
+	}
+	before := *row.revision
+	snapshotEmailVerification(&before)
+	if row.revision != &draftEmailVerification {
+		row.TokenDigest = before.TokenDigest
+	}
+	return table.Diff(before.revision, &row)
 }
 
 func (table opsEmailVerification) Save(ctx context.Context, db record.DB, row EmailVerification) (EmailVerification, error) {
@@ -950,6 +1016,18 @@ func (opsMembership) New() Membership {
 	return row
 }
 
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsMembership) Changes(row Membership) record.Diff[Membership] {
+	if row.revision == nil {
+		return record.Diff[Membership]{}
+	}
+	before := *row.revision
+	snapshotMembership(&before)
+	row.ID = before.ID
+	return table.Diff(before.revision, &row)
+}
+
 func (table opsMembership) Save(ctx context.Context, db record.DB, row Membership) (Membership, error) {
 	before := row.revision
 	if before == nil {
@@ -1087,6 +1165,20 @@ func (opsMessageFile) New() MessageFile {
 	row := defaultsMessageFile()
 	row.revision = &draftMessageFile
 	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsMessageFile) Changes(row MessageFile) record.Diff[MessageFile] {
+	if row.revision == nil {
+		return record.Diff[MessageFile]{}
+	}
+	before := *row.revision
+	snapshotMessageFile(&before)
+	if row.revision != &draftMessageFile {
+		row.MessageID = before.MessageID
+	}
+	return table.Diff(before.revision, &row)
 }
 
 func (table opsMessageFile) Save(ctx context.Context, db record.DB, row MessageFile) (MessageFile, error) {
@@ -1317,6 +1409,19 @@ func (opsMessage) New() Message {
 	return row
 }
 
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsMessage) Changes(row Message) record.Diff[Message] {
+	if row.revision == nil {
+		return record.Diff[Message]{}
+	}
+	before := *row.revision
+	snapshotMessage(&before)
+	row.ID = before.ID
+	row.SearchDocument = before.SearchDocument
+	return table.Diff(before.revision, &row)
+}
+
 func (table opsMessage) Save(ctx context.Context, db record.DB, row Message) (Message, error) {
 	before := row.revision
 	if before == nil {
@@ -1465,6 +1570,20 @@ func (opsPasswordReset) New() PasswordReset {
 	row := defaultsPasswordReset()
 	row.revision = &draftPasswordReset
 	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsPasswordReset) Changes(row PasswordReset) record.Diff[PasswordReset] {
+	if row.revision == nil {
+		return record.Diff[PasswordReset]{}
+	}
+	before := *row.revision
+	snapshotPasswordReset(&before)
+	if row.revision != &draftPasswordReset {
+		row.TokenDigest = before.TokenDigest
+	}
+	return table.Diff(before.revision, &row)
 }
 
 func (table opsPasswordReset) Save(ctx context.Context, db record.DB, row PasswordReset) (PasswordReset, error) {
@@ -1630,6 +1749,20 @@ func (opsRoomConnection) New() RoomConnection {
 	row := defaultsRoomConnection()
 	row.revision = &draftRoomConnection
 	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsRoomConnection) Changes(row RoomConnection) record.Diff[RoomConnection] {
+	if row.revision == nil {
+		return record.Diff[RoomConnection]{}
+	}
+	before := *row.revision
+	snapshotRoomConnection(&before)
+	if row.revision != &draftRoomConnection {
+		row.ID = before.ID
+	}
+	return table.Diff(before.revision, &row)
 }
 
 func (table opsRoomConnection) Save(ctx context.Context, db record.DB, row RoomConnection) (RoomConnection, error) {
@@ -1837,6 +1970,18 @@ func (opsRoom) New() Room {
 	return row
 }
 
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsRoom) Changes(row Room) record.Diff[Room] {
+	if row.revision == nil {
+		return record.Diff[Room]{}
+	}
+	before := *row.revision
+	snapshotRoom(&before)
+	row.ID = before.ID
+	return table.Diff(before.revision, &row)
+}
+
 func (table opsRoom) Save(ctx context.Context, db record.DB, row Room) (Room, error) {
 	before := row.revision
 	if before == nil {
@@ -1993,6 +2138,18 @@ func (opsSearch) New() Search {
 	row := defaultsSearch()
 	row.revision = &draftSearch
 	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsSearch) Changes(row Search) record.Diff[Search] {
+	if row.revision == nil {
+		return record.Diff[Search]{}
+	}
+	before := *row.revision
+	snapshotSearch(&before)
+	row.ID = before.ID
+	return table.Diff(before.revision, &row)
 }
 
 func (table opsSearch) Save(ctx context.Context, db record.DB, row Search) (Search, error) {
@@ -2174,6 +2331,18 @@ func (opsSession) New() Session {
 	row := defaultsSession()
 	row.revision = &draftSession
 	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsSession) Changes(row Session) record.Diff[Session] {
+	if row.revision == nil {
+		return record.Diff[Session]{}
+	}
+	before := *row.revision
+	snapshotSession(&before)
+	row.ID = before.ID
+	return table.Diff(before.revision, &row)
 }
 
 func (table opsSession) Save(ctx context.Context, db record.DB, row Session) (Session, error) {
@@ -2443,6 +2612,18 @@ func (opsUser) New() User {
 	row := defaultsUser()
 	row.revision = &draftUser
 	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsUser) Changes(row User) record.Diff[User] {
+	if row.revision == nil {
+		return record.Diff[User]{}
+	}
+	before := *row.revision
+	snapshotUser(&before)
+	row.ID = before.ID
+	return table.Diff(before.revision, &row)
 }
 
 func (table opsUser) Save(ctx context.Context, db record.DB, row User) (User, error) {

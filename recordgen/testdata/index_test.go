@@ -360,6 +360,19 @@ func testDraftDefaults(t *testing.T, db indexDB) {
 func testRevisions(t *testing.T, db indexDB, stored Preference) {
 	ctx := t.Context()
 	p := Preferences
+	draft := p.New()
+	if p.Changes(draft).Any() || p.Changes(Preference{Label: "literal"}).Any() {
+		t.Fatal("unexpected initial changes")
+	}
+	draft.Note = nil
+	note := record.NullableChangeFor(p.Changes(draft), p.Note)
+	if !note.Changed() || note.Before == nil || note.After != nil {
+		t.Fatal(note)
+	}
+	*note.Before = "tampered"
+	if *p.New().Note != "first\nsecond" || *draft.revision.Note != "first\nsecond" {
+		t.Fatal("exposed draft defaults")
+	}
 	check := func(row Preference) {
 		t.Helper()
 		if row.revision == nil || row.revision.revision != nil || p.Diff(row.revision, &row).Any() {
@@ -367,7 +380,7 @@ func testRevisions(t *testing.T, db indexDB, stored Preference) {
 		}
 		copy := row
 		*copy.Note = "edited"
-		if *row.revision.Note != "first\nsecond" || !p.Diff(row.revision, &copy).Changed(p.Note) {
+		if *row.revision.Note != "first\nsecond" || !p.Changes(copy).Changed(p.Note) {
 			t.Fatal("revision changed with proposal")
 		}
 	}
@@ -443,8 +456,12 @@ func testSave(t *testing.T, db indexDB) {
 					amount = int64(i + 1)
 					*proposal.Amount = amount
 				}
+				changes := p.Changes(proposal)
+				if changes.Changed(p.Label) != (mask&1 != 0) || changes.Changed(p.Amount) != (mask&2 != 0) || changes.Changed(p.ID) {
+					t.Fatalf("writer %d mask %d: %v", i, mask, changes.Names())
+				}
 				got, err := p.Save(ctx, db, proposal)
-				if err != nil || got.ID != id || got.Label != label || got.Amount == nil || *got.Amount != amount || got.revision == nil || p.Diff(got.revision, &got).Any() {
+				if err != nil || got.ID != id || got.Label != label || got.Amount == nil || *got.Amount != amount || got.revision == nil || p.Changes(got).Any() {
 					t.Fatalf("masks %d/%d writer %d: got %+v, %v; want %q/%d", first, second, i, got, err, label, amount)
 				}
 				if proposal.ID != 1 || *proposal.revision.Amount != 0 || proposal.revision.Label != "O'Connor" {
@@ -536,11 +553,15 @@ func testComputedRevision(t *testing.T, db indexDB) {
 	edit := before
 	edit.Folded = "ignored"
 	edit.Title = "Mint"
+	edit.ID++
+	if d := p.Changes(edit); !d.Changed(p.Title) || len(d.Names()) != 1 {
+		t.Fatal(d.Names())
+	}
 	after, err := p.Save(ctx, db, edit)
 	if err != nil || after.Folded != "mint" || after.revision.Folded != "" {
 		t.Fatal(after, err)
 	}
-	if !p.Diff(&before, &after).Changed(p.Folded) {
+	if p.Changes(after).Any() || !p.Diff(&before, &after).Changed(p.Folded) {
 		t.Fatal("Diff missed the recomputed value")
 	}
 }

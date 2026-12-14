@@ -176,6 +176,30 @@ func TestProfileChallengeBudget(t *testing.T) {
 	check(t, err)
 }
 
+func TestProfileChangeAttribution(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	b, _ := installed(t, db)
+	ctx := t.Context()
+	s, err := chat.Resume(ctx, db, b.cookies["session_token"].Value, chat.Device{})
+	check(t, err)
+	users := chat.Users
+	edit, err := users.Find(ctx, db, s.UserID)
+	check(t, err)
+	_, err = users.Update(ctx, db, s.UserID, users.PasswordDigest.Set("concurrent reset"))
+	check(t, err)
+	edit.Name = "new name"
+	changes := users.Changes(edit)
+	saved, err := users.Save(ctx, db, edit)
+	check(t, err)
+	if !changes.Changed(users.Name) || changes.Changed(users.PasswordDigest) || users.Changes(saved).Any() {
+		t.Fatal("wrong edit attribution", changes.Names())
+	}
+	if saved.PasswordDigest != "concurrent reset" || !users.Diff(&edit, &saved).Changed(users.PasswordDigest) {
+		t.Fatal("expected the concurrent reset in the refreshed row")
+	}
+}
+
 func TestProfilePreservesConcurrentFields(t *testing.T) {
 	t.Parallel()
 	db := database(t)

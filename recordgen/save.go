@@ -20,6 +20,25 @@ func (ops%[1]s) New() %[1]s {
  return row
 }
 
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table ops%[1]s) Changes(row %[1]s) record.Diff[%[1]s] {
+ if row.revision==nil {return record.Diff[%[1]s]{}}
+ before:=*row.revision
+ snapshot%[1]s(&before)
+`, model)
+	// Never expose the private revision (including shared draft defaults)
+	// through Change.Before. Ignore edits that Save cannot submit.
+	for _, c := range t.Columns {
+		if !slices.Contains(policy.writable, c.Name) {
+			fmt.Fprintf(&g.body, "row.%[1]s=before.%[1]s\n", GoName(c.Name))
+		} else if slices.Contains(t.PrimaryKey, c.Name) {
+			fmt.Fprintf(&g.body, "if row.revision!=&draft%[1]s {row.%[2]s=before.%[2]s}\n", model, GoName(c.Name))
+		}
+	}
+	fmt.Fprintf(&g.body, `return table.Diff(before.revision,&row)
+}
+
 func (table ops%[1]s) Save(ctx context.Context, db %[2]s.DB, row %[1]s) (%[1]s,error) {
  before:=row.revision
  if before==nil {return %[1]s{},errors.New("cannot save untracked %[1]s: use New or load a full record")}

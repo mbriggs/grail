@@ -258,6 +258,30 @@ We rejected treating every untracked value as an insert, which would allow
 duplicate rows and overwrite literal defaults with omitted Go zero values.
 Explicit Create and Update already work without a revision.
 
+### D10. Inspect proposed edits before saving
+
+Use the generated table's Changes method when the operation needs to know
+which writable fields it edited. Act on the result only after Save succeeds.
+
+```go
+changes := Users.Changes(user)
+saved, err := Users.Save(ctx, tx, user)
+if err != nil {
+    return err
+}
+if changes.Changed(Users.PasswordDigest) {
+    return rotateSessions(ctx, tx, saved)
+}
+```
+
+Save returns a fresh record with a clean revision. Keeping previous
+revisions on every saved record would impose a cost even when unused.
+The [Campfire regression](examples/campfire/profile_test.go) shows that
+a refreshed row can include a concurrent password reset. Changes attributes
+only the caller's edits. For actual transitions, compare a locked original
+with the returned row using Diff. Keep authorization checks under lock,
+as in [Campfire profiles](examples/campfire/chat/profile.go).
+
 ## Pending
 
 ### D13. How should rich text retain inline record references?
@@ -318,35 +342,6 @@ method on each record to discover the root, constructor and binder. Either
 way, a single selection can feed multiple renderers. Ship only one spelling.
 The trial keeps explicit assignments for submitted zero values where the
 database computes a default that New cannot know.
-
-### D10. How should an operation inspect its last write?
-
-Campfire starts a new session when this save changed the password digest.
-A diff between a stale original and the returned row can wrongly attribute
-a concurrent password reset to a profile edit. See the [two-reader trial](PERSISTENCE.md#two-readers-and-one-partial-write).
-
-Prefer keeping Save's ordinary return type. For Rails-style dirty callbacks,
-first try reusing the proposal's typed diff after success. Example syntax
-for an operation where the digest is an ordinary writable column follows.
-
-```go
-changes := users.Changes(edited)
-saved, err := users.Save(ctx, tx, edited)
-if err != nil {
-    return err
-}
-if changes.Changed(users.PasswordDigest) {
-    return startSession(ctx, tx, saved)
-}
-```
-
-This answers which attributes the application changed. It cannot tell
-whether a trigger altered the result or a concurrent writer already set
-the same value. For actual transitions, compare a locked preimage to the
-returned row in the transaction, as Stockroom does. Alternatively, a
-write-specific result could include the final assignment set, including
-automatic stamps and version increments. Try that only if operations need
-it. Avoid keeping a chain of previous revisions on every record.
 
 ### D4. What can an omitted child mean?
 

@@ -175,7 +175,7 @@ even when a caller mutates a slice element in place.
 | No writable change | One SELECT checks the original key and any version. Preserve timestamps and version. A deleted or superseded versioned row gives ErrStale. |
 | Two writers | With a version, the first change invalidates both changed and unchanged stale proposals. Without a version, disjoint changes compose and overlapping fields take the last write. |
 | Rollback | Discard observations made inside the aborted transaction. Retry from a still-valid proposal or reload. Version numbers may be reused. |
-| Observe a change | Diff compares explicit values. A refresh can include a concurrent writer's work. D10 remains open for attributing changes to the last write. |
+| Observe a change | Use Changes before Save to inspect writable edits. Diff compares explicit values and can include a concurrent writer’s work. See [D10](../DECISIONS.md#d10-inspect-proposed-edits-before-saving). |
 
 [Stockroom](../examples/store/inventory/product.go) locks a product, checks
 the submitted version, applies permitted fields and enqueues restock work

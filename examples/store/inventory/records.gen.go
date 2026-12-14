@@ -162,6 +162,19 @@ func (opsProduct) New() Product {
 	return row
 }
 
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsProduct) Changes(row Product) record.Diff[Product] {
+	if row.revision == nil {
+		return record.Diff[Product]{}
+	}
+	before := *row.revision
+	snapshotProduct(&before)
+	row.ID = before.ID
+	row.LockVersion = before.LockVersion
+	return table.Diff(before.revision, &row)
+}
+
 func (table opsProduct) Save(ctx context.Context, db record.DB, row Product) (Product, error) {
 	before := row.revision
 	if before == nil {
@@ -318,6 +331,18 @@ func (opsSubscriber) New() Subscriber {
 	row := defaultsSubscriber()
 	row.revision = &draftSubscriber
 	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsSubscriber) Changes(row Subscriber) record.Diff[Subscriber] {
+	if row.revision == nil {
+		return record.Diff[Subscriber]{}
+	}
+	before := *row.revision
+	snapshotSubscriber(&before)
+	row.ID = before.ID
+	return table.Diff(before.revision, &row)
 }
 
 func (table opsSubscriber) Save(ctx context.Context, db record.DB, row Subscriber) (Subscriber, error) {

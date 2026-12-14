@@ -155,6 +155,20 @@ func (opsCategory) New() Category {
 	return row
 }
 
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsCategory) Changes(row Category) record.Diff[Category] {
+	if row.revision == nil {
+		return record.Diff[Category]{}
+	}
+	before := *row.revision
+	snapshotCategory(&before)
+	if row.revision != &draftCategory {
+		row.ID = before.ID
+	}
+	return table.Diff(before.revision, &row)
+}
+
 func (table opsCategory) Save(ctx context.Context, db sqlite.DB, row Category) (Category, error) {
 	before := row.revision
 	if before == nil {
@@ -312,6 +326,20 @@ func (opsPlacement) New() Placement {
 	row := defaultsPlacement()
 	row.revision = &draftPlacement
 	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsPlacement) Changes(row Placement) record.Diff[Placement] {
+	if row.revision == nil {
+		return record.Diff[Placement]{}
+	}
+	before := *row.revision
+	snapshotPlacement(&before)
+	if row.revision != &draftPlacement {
+		row.ID = before.ID
+	}
+	return table.Diff(before.revision, &row)
 }
 
 func (table opsPlacement) Save(ctx context.Context, db sqlite.DB, row Placement) (Placement, error) {
@@ -520,6 +548,21 @@ func (opsProduct) New() Product {
 	return row
 }
 
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsProduct) Changes(row Product) record.Diff[Product] {
+	if row.revision == nil {
+		return record.Diff[Product]{}
+	}
+	before := *row.revision
+	snapshotProduct(&before)
+	if row.revision != &draftProduct {
+		row.ID = before.ID
+	}
+	row.LockVersion = before.LockVersion
+	return table.Diff(before.revision, &row)
+}
+
 func (table opsProduct) Save(ctx context.Context, db sqlite.DB, row Product) (Product, error) {
 	before := row.revision
 	if before == nil {
@@ -662,6 +705,23 @@ func (opsWarehouse) New() Warehouse {
 	row := defaultsWarehouse()
 	row.revision = &draftWarehouse
 	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsWarehouse) Changes(row Warehouse) record.Diff[Warehouse] {
+	if row.revision == nil {
+		return record.Diff[Warehouse]{}
+	}
+	before := *row.revision
+	snapshotWarehouse(&before)
+	if row.revision != &draftWarehouse {
+		row.Region = before.Region
+	}
+	if row.revision != &draftWarehouse {
+		row.Code = before.Code
+	}
+	return table.Diff(before.revision, &row)
 }
 
 func (table opsWarehouse) Save(ctx context.Context, db sqlite.DB, row Warehouse) (Warehouse, error) {

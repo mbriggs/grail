@@ -62,16 +62,11 @@ func testProductDiff(t *testing.T, conn *pgx.Conn) {
 	if !slices.Equal(d.Names(), []string{"outline", "stops", "quality", "measurements", "observed_at"}) {
 		t.Fatal(d.Names())
 	}
-	// The computed cost belongs only to the public row.
-	pending := func(row Product) record.Diff[Product] {
-		row.Doubled = nil
-		return p.Diff(row.revision, &row)
-	}
-	if b.revision == nil || !slices.Equal(pending(b).Names(), d.Names()) {
+	if b.revision == nil || !slices.Equal(p.Changes(b).Names(), d.Names()) {
 		t.Fatal("array revision aliased mutable scan data")
 	}
 	saved, err := p.Save(ctx, tx, b)
-	if err != nil || saved.Quality != nil || (*saved.Measurements)[0] != 2 || !(*saved.ObservedAt)[0].Equal(at.Add(time.Hour)) || pending(saved).Any() {
+	if err != nil || saved.Quality != nil || (*saved.Measurements)[0] != 2 || !(*saved.ObservedAt)[0].Equal(at.Add(time.Hour)) || p.Changes(saved).Any() {
 		t.Fatal(saved, err)
 	}
 	if saved.Outline.P[0].Y != 3 || (*saved.Stops)[0].P.Y != 5 || !math.IsNaN(saved.Location.P.X) {

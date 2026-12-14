@@ -225,6 +225,17 @@ values. The [generated histories](recordgen/testdata/index_test.go)
 exercise both engines. A revision describes what a statement observed.
 A later rollback can invalidate it.
 
+Call `Products.Changes(proposal)` before Save to inspect edits against
+the draft defaults or loaded revision. Like Rails’ `changes_to_save`,
+it describes pending edits. It omits computed columns, managed versions
+and changes to a persisted primary key. An untracked value has no baseline,
+so Changes returns an empty diff and Save rejects the value. A successful
+Save returns a clean record. See the [two-writer example](examples/campfire/profile_test.go).
+
+Changes performs no SQL. It copies mutable baseline values to protect the
+revision. The proposed values can still share storage with your input.
+Keep those values stable while using the diff.
+
 Apply permitted input only. A Go copy shares public slices and pointers.
 The private revision owns independent mutable storage, but a shallow copy
 cannot preserve your own before-image for in-place edits. Use Diff on
