@@ -112,7 +112,7 @@ func (p Postgres) BroadcastBatch(ctx context.Context, batch []Broadcast) error {
  SELECT clock_timestamp() AS created_at FROM heads HAVING count(*) > 0
  ), appended AS (
  INSERT INTO grail_cable.messages(topic,position,payload,created_at)
- SELECT topic,position+1-row_number() OVER (PARTITION BY topic ORDER BY ord DESC),body,created_at
+ SELECT topic,position-row_number() OVER (PARTITION BY topic ORDER BY ord DESC)+1,body,created_at
  FROM input JOIN heads USING(topic) CROSS JOIN stamp ORDER BY ord RETURNING topic
  ) SELECT pg_notify($3,topic) FROM appended GROUP BY topic`, topics, data, Channel)
 	return err

@@ -106,7 +106,7 @@ The goal is behavioral coverage in idiomatic Go. Use the sibling source and test
 | --- | --- |
 | solid_queue and rails/activejob | Process administration and non-Unix service integration, remaining Fugit expressions and zone formats, remaining Active Job serialization semantics, remaining lifecycle semantics |
 | solid_cache and rails/activesupport | Additional message serializers, date and time helpers, remaining duration arithmetic and other support facilities |
-| solid_cable and rails/actioncable | Long-history reconnects, per-viewer authorization cost, delivery guarantees and broader client interoperability |
+| solid_cable and rails/actioncable | Per-viewer authorization cost, delivery guarantees and broader client interoperability. [Retained streams](cable/shared_test.go) resume from saved positions on both engines. [Campfire](examples/campfire/testdata/live.mjs) reloads the visible window after missed edits, deletion and 45 new posts. |
 | rails/activerecord and rails/activemodel | Continue the [Active Record ledger](ACTIVE_RECORD.md), native SQL support, transactions, associations, validations, errors and dirty tracking |
 | rails/actionpack and rails/actionview | Routing, controllers, middleware, cookies, sessions, forms, rendering, helpers, streaming and request tests |
 | rails/actionmailer and rails/actionmailbox | Outbound composition and delivery, inbound routing, processing and retention |

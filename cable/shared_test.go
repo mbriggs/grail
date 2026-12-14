@@ -142,7 +142,12 @@ type testLog interface {
 
 func TestNativeSharedPolling(t *testing.T) {
 	t.Run("postgres", func(t *testing.T) {
-		exerciseShared(t, Postgres{DB: testdb.Postgres(t, Migrations())})
+		db := testdb.Postgres(t, Migrations())
+		exerciseShared(t, Postgres{DB: db})
+		if _, err := db.Exec(t.Context(), "INSERT INTO grail_cable.topics VALUES ('history', $1)", historyStart); err != nil {
+			t.Fatal(err)
+		}
+		exerciseReplay(t, Postgres{DB: db})
 	})
 	t.Run("sqlite", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "poll.db")
@@ -156,7 +161,75 @@ func TestNativeSharedPolling(t *testing.T) {
 		}
 		defer db.Close()
 		exerciseShared(t, SQLite{DB: db})
+		if _, err := db.ExecContext(t.Context(), "INSERT INTO grail_cable_topics VALUES ('history', ?)", historyStart); err != nil {
+			t.Fatal(err)
+		}
+		exerciseReplay(t, SQLite{DB: db})
 	})
+}
+
+// Model a trimmed topic with enough space for several pages and a final
+// publish during replay. The last representable position must be usable.
+const historyStart int64 = math.MaxInt64 - 1031
+
+func exerciseReplay(t *testing.T, db testLog) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	publish := func(first, last int) {
+		var batch []Broadcast
+		for i := first; i <= last; i++ {
+			batch = append(batch, Broadcast{"history", []byte(fmt.Sprint(i))}, Broadcast{"noise", nil})
+		}
+		if err := db.BroadcastBatch(ctx, batch); err != nil {
+			t.Fatal(err)
+		}
+	}
+	publish(1, 1025)
+	stream := Stream{Source: db}
+	sub, err := stream.Resume("history", historyStart)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sub.Close()
+	check := func(s *Subscription, i int) int64 {
+		t.Helper()
+		m, err := s.Next(ctx)
+		if err != nil || m.Position != historyStart+int64(i) || string(m.Payload) != fmt.Sprint(i) {
+			t.Fatalf("message %d: got %v, %v", i, m, err)
+		}
+		return m.Position
+	}
+	var saved int64
+	for i := 1; i <= 67; i++ {
+		saved = check(sub, i)
+	}
+	check(sub, 68) // delivered, but the consumer crashed before saving
+	sub.Close()
+	listener := stream.Shared()
+	replay, err := listener.Resume("history", saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer replay.Close()
+	check(replay, 68)
+	late, err := listener.Subscribe(ctx, "history")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer late.Close()
+	publish(1026, 1031)
+	for i := 1026; i <= 1031; i++ {
+		check(late, i)
+	}
+	for i := 69; i <= 1031; i++ {
+		check(replay, i)
+	}
+	if err := db.BroadcastBatch(ctx, []Broadcast{{"noise", nil}, {"history", nil}}); err == nil {
+		t.Fatal("accepted overflow")
+	}
+	if head, err := db.Head(ctx, "noise"); err != nil || head != 1031 {
+		t.Fatal("partial batch", head, err)
+	}
 }
 
 func exerciseShared(t *testing.T, db testLog) {
