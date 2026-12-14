@@ -21,10 +21,18 @@ Migration names and versions are unique across all scopes, as in Rails' `Migrato
 Like Rails `Migration.copy`, Grail scans the destination once per package
 and skips names already installed in that scope. The application owns
 those copies. An unscoped migration can stand in for one from a package
-only if the SQL matches exactly. Grail checks all name conflicts in that
-package before writing files. Run one generator at a time. A later I/O
+only if the SQL matches exactly. Grail checks names and confirms that all new
+timestamps fit before writing the first file in a package.
+Run one generator at a time. A later I/O
 error can still leave earlier files in place, and each package in a
 multi-package install is independent.
+
+Like Rails with timestamp validation enabled, Grail requires each timestamp
+to fall strictly before the UTC second one day ahead. Grail advances by
+calendar seconds, so a copy after 10:10:59 gets 10:11:00. Rails increments
+the version as an integer and accepts 10:10:60 in its copy test. If new
+files would reach the cutoff, wait for the clock to advance or review the
+latest migration timestamps. A repeat install needs no free timestamps.
 
 ### Execution directives
 

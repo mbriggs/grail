@@ -46,11 +46,17 @@ type Status struct {
 	source            fs.FS
 }
 
+// Versions name whole UTC seconds. Discovery and generation both
+// exclude the second exactly one day ahead.
+func timestampLimit() time.Time {
+	return time.Now().UTC().Truncate(time.Second).Add(24 * time.Hour)
+}
+
 func discover(roots []fs.FS) ([]Status, error) {
 	var files []Status
 	versions := map[Version]string{}
 	names := map[string]string{}
-	limit := time.Now().UTC().Add(24 * time.Hour).Format(timestampLayout)
+	limit := timestampLimit().Format(timestampLayout)
 	for _, root := range roots {
 		err := fs.WalkDir(root, ".", func(p string, d fs.DirEntry, err error) error {
 			if err != nil {

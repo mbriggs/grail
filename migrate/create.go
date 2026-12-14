@@ -24,6 +24,9 @@ func Create(dir, name, up, down string) (string, error) {
 	if f, ok := existing[name]; ok {
 		return "", fmt.Errorf("%s already exists", f.Path)
 	}
+	if !next.Before(timestampLimit()) {
+		return "", fmt.Errorf("next timestamp too far in future")
+	}
 	return writeFile(dir, next, name, []byte(up+"\n\n"+separator+"\n\n"+down+"\n"))
 }
 
@@ -49,6 +52,14 @@ func Copy(dir, scope string, source fs.FS) ([]string, error) {
 		} else if err := checkCopy(local, f, scope); err != nil {
 			return nil, err
 		}
+	}
+	if len(pending) == 0 {
+		return nil, nil
+	}
+	// Only new files consume timestamps. Check the last before writing the first.
+	last := next.Add(time.Duration(len(pending)-1) * time.Second)
+	if !last.Before(timestampLimit()) {
+		return nil, fmt.Errorf("next timestamp too far in future")
 	}
 	var paths []string
 	for _, f := range pending {
@@ -117,9 +128,6 @@ func destination(dir string) (map[string]Status, time.Time, error) {
 }
 
 func writeFile(dir string, next time.Time, suffix string, data []byte) (string, error) {
-	if !next.Before(time.Now().UTC().Add(24 * time.Hour)) {
-		return "", fmt.Errorf("next timestamp too far in future")
-	}
 	p := filepath.Join(dir, next.Format(timestampLayout)+"_"+suffix+".sql")
 	file, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
 	if err != nil {

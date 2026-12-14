@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"grail/cache"
 	"grail/job"
@@ -133,6 +135,45 @@ func TestJobReinstall(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Leave one slot too few, then let exactly one more timestamp become
+// valid. A locally edited scoped migration needs no new slot.
+func TestJobInstallTimestampLimit(t *testing.T) {
+	dir := t.TempDir()
+	files, err := fs.Glob(job.Migrations(), "*.sql")
+	if err != nil || len(files) < 2 {
+		t.Fatal(files, err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		last := time.Now().UTC().Add(24*time.Hour - time.Duration(len(files)-1)*time.Second)
+		path := filepath.Join(dir, last.Format("20060102150405")+"_create_jobs.job.sql")
+		const local = "-- local change"
+		if err := os.WriteFile(path, []byte(local), 0644); err != nil {
+			t.Fatal(err)
+		}
+		args := []string{"install", "job"}
+		for range 2 {
+			if err := generate(dir, args); err == nil {
+				t.Error("installed a migration at the discovery cutoff")
+			}
+			if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {
+				t.Fatalf("partial job installation: %d files, %v", len(entries), err)
+			}
+			time.Sleep(500 * time.Millisecond)
+		}
+		for range 2 {
+			if err := generate(dir, args); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if entries, err := os.ReadDir(dir); err != nil || len(entries) != len(files) {
+			t.Fatal(len(entries), err)
+		}
+		if body, err := os.ReadFile(path); err != nil || string(body) != local {
+			t.Fatal(string(body), err)
+		}
+	})
 }
 
 func BenchmarkJobReinstall(b *testing.B) {

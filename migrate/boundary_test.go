@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 	"testing/fstest"
+	"testing/synctest"
+	"time"
 
 	"grail/internal/testcases"
 	"grail/migrate"
@@ -184,4 +186,19 @@ func TestCopyScopedHistory(t *testing.T) {
 			t.Fatalf("%s: %q", path, data)
 		}
 	}
+}
+
+func TestCreateTimestampLimit(t *testing.T) {
+	dir := t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		time.Sleep(500 * time.Millisecond)
+		last := time.Now().UTC().Add(24*time.Hour - time.Second)
+		must(t, os.WriteFile(filepath.Join(dir, last.Format("20060102150405")+"_last.sql"), []byte("SELECT 1"), 0644))
+		if _, err := migrate.Create(dir, "next", "SELECT 2", ""); err == nil {
+			t.Fatal("created an undiscoverable migration")
+		}
+		time.Sleep(500 * time.Millisecond)
+		_, err := migrate.Create(dir, "next", "SELECT 2", "")
+		must(t, err)
+	})
 }

@@ -258,6 +258,17 @@ per package reduced the median Campfire job reinstall from 2.116 ms to
 darwin/arm64, fixture setup excluded). No SQL runs during copy. The
 change adds no generated code or public API.
 
+[Fixed-clock install tests](cmd/grail/install_test.go) leave one timestamp
+too few for the job package. Previously an install on a whole second
+left a partial package. Half a second later it succeeded with a file
+that discovery rejected. The installer now leaves the directory unchanged
+in both cases. One second of clock progress permits installation and a
+repeat install without overwriting local edits. [Single-file creation](migrate/boundary_test.go)
+uses the same cutoff as Active Record's `valid_migration_timestamp?`.
+A separate CLI trial edited the first scoped job migration, migrated,
+enqueued a payload, reinstalled and migrated again on PostgreSQL. The
+edit survived byte for byte and two polls delivered the original job once.
+
 ## Generated edits
 
 [Generated PostgreSQL inserts](recordgen/testdata/index_test.go) preserve

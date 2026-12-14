@@ -215,7 +215,9 @@ scenarios. A working library integration can satisfy one.
   locked work and retry with the current sequence. Stockroom and Campfire
   both copy it. A [single-script trial](../COVERAGE.md#job-schema-baseline-trial)
   exercised both applications and a locked upgrade. [Existing histories](../COVERAGE.md#reinstalling-into-an-existing-application)
-  rejected a renamed baseline on migration. Confirm external upgrade
+  rejected a renamed baseline on migration. The [current installer](../cmd/grail/install_test.go)
+  checks the whole package against the timestamp cutoff before copying.
+  Confirm external upgrade
   needs before shipping a [new baseline](../DECISIONS.md#d22-how-should-new-installs-acquire-the-job-schema).
   Repeat those checks on the shipped installer and verify reinstall behavior.
 - [x] **Cache failures.** [Compare Solid Cache Failsafe returns and reports](../cache/README.md#when-the-database-is-unavailable)
