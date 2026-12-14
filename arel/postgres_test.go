@@ -4,14 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"os"
 	"reflect"
 	"slices"
 	"testing"
-	"time"
 
 	"grail/arel"
+	"grail/internal/testdb"
 	"grail/record"
 
 	"github.com/jackc/pgx/v5"
@@ -40,14 +38,13 @@ func must(t *testing.T, err error) {
 
 func fixture(t *testing.T) (*pgx.Conn, string, arel.Select[item]) {
 	t.Helper()
-	raw := os.Getenv("GRAIL_TEST_URL")
-	if raw == "" {
-		t.Skip("set GRAIL_TEST_URL to run PostgreSQL tests")
-	}
+	pool := testdb.Postgres(t)
 	ctx := t.Context()
-	db, err := pgx.Connect(ctx, raw)
+	acquired, err := pool.Acquire(ctx)
 	must(t, err)
-	ns := fmt.Sprintf("arel_%d", time.Now().UnixNano())
+	t.Cleanup(acquired.Release)
+	db := acquired.Conn()
+	const ns = "arel_test"
 	_, err = db.Exec(ctx, `CREATE SCHEMA `+ns+`;SET search_path=`+ns+`;
  CREATE TABLE items(id integer PRIMARY KEY,team integer,score integer,title text,
   attrs jsonb,flags text[],span int4range);
@@ -56,14 +53,6 @@ func fixture(t *testing.T) (*pgx.Conn, string, arel.Select[item]) {
  (2,10,7,'red skies','{"color":"red"}',ARRAY['y'],'[3,7)'),
  (3,20,2,NULL,NULL,NULL,NULL);`)
 	must(t, err)
-	t.Cleanup(func() {
-		ctx := context.Background()
-		defer db.Close(ctx)
-		_, err := db.Exec(ctx, "DROP SCHEMA "+ns+" CASCADE")
-		if err != nil {
-			t.Error(err)
-		}
-	})
 	return db, ns, arel.From[item](ns, "items")
 }
 
@@ -162,11 +151,12 @@ func TestRelationalQueries(t *testing.T) {
 }
 
 func TestLocks(t *testing.T) {
+	t.Parallel()
 	db, _, q := fixture(t)
 	ctx := t.Context()
-	other, err := pgx.Connect(ctx, os.Getenv("GRAIL_TEST_URL"))
+	other, err := pgx.ConnectConfig(ctx, db.Config())
 	must(t, err)
-	defer other.Close(ctx)
+	defer other.Close(context.Background())
 	_, err = other.Exec(ctx, "SET lock_timeout='2s'")
 	must(t, err)
 	tx, err := db.Begin(ctx)

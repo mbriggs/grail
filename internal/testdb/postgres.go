@@ -39,6 +39,7 @@ type dbMeta struct {
 	Sequences   []seqInfo `json:"s"`
 	Fingerprint string    `json:"f"`
 	MaxOID      uint32    `json:"m"`
+	HasSeeds    bool      `json:"d,omitempty"`
 	checkSQL    string
 }
 
@@ -588,6 +589,9 @@ func (mp *migrationPool) resetDatabase(ctx context.Context, entry *pooledDB) boo
 	if err != nil {
 		return false
 	}
+	if entry.meta.HasSeeds {
+		return mp.rebuildDatabase(ctx, conn, entry)
+	}
 	fp, dirtyTables, dirtySeqs, err := checkState(ctx, conn, entry.meta.checkSQL)
 	if err == nil && fp == entry.meta.Fingerprint {
 		ok := clearState(ctx, conn, &entry.meta, dirtyTables, dirtySeqs) == nil
@@ -801,13 +805,35 @@ func inspectDatabase(ctx context.Context, dbURL string) (dbMeta, error) {
 	if err := conn.QueryRow(ctx, "SELECT "+fingerprintExpr+", "+maxOIDExpr).Scan(&fp, &maxOID); err != nil {
 		return dbMeta{}, err
 	}
+	hasSeeds, err := hasAnyRows(ctx, conn, tables)
+	if err != nil {
+		return dbMeta{}, err
+	}
 	return dbMeta{
 		Tables:      tables,
 		Sequences:   seqs,
 		Fingerprint: fp,
 		MaxOID:      maxOID,
+		HasSeeds:    hasSeeds,
 		checkSQL:    buildCheckSQL(tables, seqs),
 	}, nil
+}
+
+func hasAnyRows(ctx context.Context, conn *pgx.Conn, tables []string) (bool, error) {
+	if len(tables) == 0 {
+		return false, nil
+	}
+	var b strings.Builder
+	b.WriteString("SELECT ")
+	for i, tbl := range tables {
+		if i > 0 {
+			b.WriteString(" OR ")
+		}
+		fmt.Fprintf(&b, "EXISTS (SELECT 1 FROM %s)", tbl)
+	}
+	var seeded bool
+	err := conn.QueryRow(ctx, b.String()).Scan(&seeded)
+	return seeded, err
 }
 
 const maxOIDExpr = `GREATEST(
@@ -937,7 +963,9 @@ const fingerprintExpr = `md5(concat_ws('|',
    FROM pg_enum WHERE oid >= 16384),
   (SELECT coalesce(md5(string_agg(
      n.nspname || '.' || c.relname || ':' || c.oid::text || ':' || c.relkind::text || ':' ||
-     c.relpersistence::text || ':' || c.relnatts::text || ':' || coalesce(c.relpartbound::text, ''),
+     c.relpersistence::text || ':' || c.relnatts::text || ':' || c.relrowsecurity::text || ':' ||
+     c.relreplident::text || ':' || coalesce(array_to_string(c.reloptions, ','), '') || ':' ||
+     coalesce(c.relpartbound::text, ''),
      ',' ORDER BY c.oid)), '')
    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
    WHERE c.oid >= 16384
@@ -989,5 +1017,7 @@ const fingerprintExpr = `md5(concat_ws('|',
   (SELECT coalesce(string_agg(coalesce(array_to_string(s.setconfig, ','), ''), ',' ORDER BY s.setrole), '')
    FROM pg_db_role_setting s JOIN pg_database db ON db.oid = s.setdatabase
    WHERE db.datname = current_database()),
+  (SELECT coalesce(string_agg(extname || ':' || extversion, ',' ORDER BY extname), '')
+   FROM pg_extension),
   (SELECT count(*)::text FROM pg_prepared_xacts WHERE database = current_database())
 ))`

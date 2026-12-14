@@ -1,38 +1,28 @@
 package schema_test
 
 import (
-	"context"
-	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/jackc/pgx/v5"
+	"grail/internal/testdb"
 	"grail/schema"
 )
 
 func TestInspect(t *testing.T) {
-	raw := os.Getenv("GRAIL_TEST_URL")
-	if raw == "" {
-		t.Skip("set GRAIL_TEST_URL for PostgreSQL tests")
-	}
+	t.Parallel()
+	db := testdb.Postgres(t)
 	ctx := t.Context()
-	conn, err := pgx.Connect(ctx, raw)
+	acquired, err := db.Acquire(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close(context.Background())
-	ns := fmt.Sprintf("store_%d", time.Now().UnixNano())
+	defer acquired.Release()
+	conn := acquired.Conn()
+	const ns = "store_test"
 	if _, err := conn.Exec(ctx, "CREATE SCHEMA "+ns); err != nil {
 		t.Fatal(err)
 	}
-	defer func() {
-		if _, err := conn.Exec(context.Background(), "DROP SCHEMA "+ns+" CASCADE"); err != nil {
-			t.Error(err)
-		}
-	}()
 	_, err = conn.Exec(ctx, "SET search_path="+ns+`;
  CREATE TYPE state AS ENUM ('draft','live');
  CREATE DOMAIN price AS numeric(10,2) DEFAULT 0 NOT NULL;

@@ -164,6 +164,9 @@ CREATE TRIGGER trg_items BEFORE INSERT ON items FOR EACH ROW EXECUTE FUNCTION to
 			{"alter_sequence", "ALTER SEQUENCE items_id_seq INCREMENT BY 2"},
 			{"create_view", "CREATE VIEW v_items AS SELECT id FROM items"},
 			{"mutate_migrations", "DELETE FROM public.schema_migrations"},
+			{"enable_rls", "ALTER TABLE items ENABLE ROW LEVEL SECURITY"},
+			{"set_reloptions", "ALTER TABLE items SET (fillfactor = 70)"},
+			{"replica_identity", "ALTER TABLE items REPLICA IDENTITY FULL"},
 		} {
 			tx, err := db.Begin(t.Context())
 			if err != nil {
@@ -295,4 +298,46 @@ func TestNonEphemeralDropsDatabase(t *testing.T) {
 	if exists {
 		t.Fatalf("non-ephemeral database %q was not dropped", dbName)
 	}
+}
+
+func TestEphemeralSeededMigrationPreserved(t *testing.T) {
+	migrations := fstest.MapFS{
+		"001_seeded.sql": {Data: []byte(`
+CREATE TABLE roles (code text PRIMARY KEY);
+INSERT INTO roles(code) VALUES ('admin'), ('member');
+`)},
+	}
+	var created []string
+	key, err := sourcesKey([]fs.FS{migrations})
+	if err != nil {
+		t.Fatal(err)
+	}
+	enableEphemeralForTest(t, func() []string {
+		return append(created, "grail_tmpl_"+key[:16])
+	})
+
+	var firstDB string
+	t.Run("mutate_seeded_table", func(t *testing.T) {
+		db := Postgres(t, migrations)
+		firstDB = db.Config().ConnConfig.Database
+		created = append(created, firstDB)
+		if _, err := db.Exec(t.Context(), "DELETE FROM roles WHERE code = 'member'; INSERT INTO roles(code) VALUES ('guest')"); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("seed_rows_restored_on_reuse", func(t *testing.T) {
+		db := Postgres(t, migrations)
+		created = append(created, db.Config().ConnConfig.Database)
+		if got := db.Config().ConnConfig.Database; got != firstDB {
+			t.Fatalf("expected rebuilt pooled database %q, got %q", firstDB, got)
+		}
+		var count int
+		if err := db.QueryRow(t.Context(), "SELECT count(*) FROM roles WHERE code IN ('admin', 'member')").Scan(&count); err != nil || count != 2 {
+			t.Fatalf("lost migration seed rows after reuse: count=%d err=%v", count, err)
+		}
+		var total int
+		if err := db.QueryRow(t.Context(), "SELECT count(*) FROM roles").Scan(&total); err != nil || total != 2 {
+			t.Fatalf("leaked extra rows after reuse: total=%d err=%v", total, err)
+		}
+	})
 }

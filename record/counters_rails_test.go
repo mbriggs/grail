@@ -2,7 +2,6 @@ package record_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"grail/arel"
+	"grail/internal/testdb"
 	"grail/record"
 )
 
@@ -107,6 +107,8 @@ func railsComparison(t *testing.T, script string) (*pgx.Conn, []byte) {
 	if root == "" || raw == "" {
 		t.Skip("set GRAIL_RAILS_ROOT and GRAIL_TEST_URL for live Active Record comparison")
 	}
+	pool := testdb.Postgres(t)
+	connURL := pool.Config().ConnString()
 	cmd := exec.CommandContext(ctx, "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activemodel/lib"), "-I"+filepath.Join(root, "activerecord/lib"), "-e", `
 require "active_record"
 require "json"
@@ -114,14 +116,15 @@ require "pg"
 options = PG::Connection.conninfo_parse(ENV.fetch("GRAIL_TEST_URL")).to_h { |o| [o[:keyword].to_sym, o[:val]] }.compact
 ActiveRecord::Base.establish_connection(options.merge(adapter: "postgresql"))
 `+script)
+	cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+connURL)
 	want, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatal(err, string(want))
 	}
-	db, err := pgx.Connect(ctx, raw)
+	acquired, err := pool.Acquire(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { db.Close(context.Background()) })
-	return db, want
+	t.Cleanup(acquired.Release)
+	return acquired.Conn(), want
 }
