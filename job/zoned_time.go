@@ -53,6 +53,11 @@ func (t *ZonedTime) UnmarshalJSON(data []byte) error {
 	if arg.Value == nil {
 		return errors.New("job: missing zoned time value")
 	}
+	// MarshalJSON stores the instant in UTC. A numeric offset can move an
+	// otherwise valid four-digit year outside the JSON timestamp range.
+	if year := arg.Value.UTC().Year(); year < 0 || year > 9999 {
+		return errors.New("job: zoned time outside JSON range in UTC")
+	}
 	loc, err := argumentLocation(arg.Zone)
 	if err != nil {
 		return err

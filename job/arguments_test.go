@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -265,5 +266,57 @@ func TestReferenceExternalBatch(t *testing.T) {
 	worked, err := poll(ctx)
 	if err != nil || !worked || calls != 1 {
 		t.Fatal(err, worked, calls)
+	}
+}
+
+// Decode directly so the worker's panic recovery cannot hide decoder bugs.
+func FuzzArguments(f *testing.F) {
+	for _, raw := range []string{
+		"null", "9007199254740993", "{}",
+		`{"begin":null,"end":3,"exclude_end":true}`,
+		`{"begin":1,"exclude_end":false}`,
+		`{"value":"2025-11-02T01:30:00-04:00","time_zone":"America/New_York"}`,
+		`{"value":"0000-01-01T00:00:00Z","time_zone":"UTC"}`,
+		`{"value":"9999-12-31T23:59:59Z","time_zone":"UTC"}`,
+	} {
+		f.Add(raw)
+	}
+	f.Fuzz(func(t *testing.T, raw string) {
+		if len(raw) > 8192 {
+			return
+		}
+		var ref personRef
+		var key *int64
+		valid := json.Unmarshal([]byte(raw), &key) == nil && key != nil
+		if ok := json.Unmarshal([]byte(raw), &ref) == nil; ok != valid || ok && (ref.Record != nil || ref.key != *key || !ref.set) {
+			t.Fatal("reference changed key or accepted missing key")
+		}
+		var span Range[int64]
+		if json.Unmarshal([]byte(raw), &span) == nil {
+			wire, err := json.Marshal(span)
+			var again Range[int64]
+			if err != nil || json.Unmarshal(wire, &again) != nil || !reflect.DeepEqual(span, again) {
+				t.Fatalf("range round trip: %s, %v", wire, err)
+			}
+		}
+		var at ZonedTime
+		if json.Unmarshal([]byte(raw), &at) == nil {
+			wire, err := json.Marshal(at)
+			var again ZonedTime
+			if err != nil || json.Unmarshal(wire, &again) != nil || !again.Equal(at.Time) || again.Location().String() != at.Location().String() {
+				t.Fatalf("zoned time round trip: %s, %v", wire, err)
+			}
+		}
+	})
+}
+
+func TestZonedTimeUTCOverflow(t *testing.T) {
+	for _, stamp := range []string{"0000-01-01T00:00:00+00:01", "9999-12-31T23:59:59-00:01"} {
+		at := ZonedTime{time.Unix(123, 0).UTC()}
+		before := at
+		err := unmarshalPayload([]byte(`{"value":"`+stamp+`","time_zone":"UTC"}`), &at)
+		if !errors.Is(err, ErrInvalidPayload) || at != before {
+			t.Fatal(stamp, at, err)
+		}
 	}
 }
