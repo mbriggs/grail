@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"grail/arel"
+	"grail/internal/testcases"
 	"grail/internal/testdb"
 	"grail/record"
 	"grail/record/sqlite"
@@ -23,6 +24,7 @@ var associationWriteSurvivors = []string{"edited", "b", "c", "d"}
 // The same association has an owner, a declaration filter and an additional
 // caller filter. Keep witnesses that fail each condition separately.
 func TestAssociationWrites(t *testing.T) {
+	runCase := testcases.Expect(t, 2)
 	ctx := t.Context()
 	type folder struct{ ID int64 }
 	type note struct{ Title string }
@@ -36,7 +38,7 @@ func TestAssociationWrites(t *testing.T) {
 			t.Fatal(n, err)
 		}
 	}
-	t.Run("SQLite", func(t *testing.T) {
+	runCase("SQLite", func(t *testing.T) {
 		db, err := sql.Open("sqlite", ":memory:")
 		if err != nil {
 			t.Fatal(err)
@@ -58,7 +60,7 @@ func TestAssociationWrites(t *testing.T) {
 			t.Fatal(got, err)
 		}
 	})
-	t.Run("PostgreSQL", func(t *testing.T) {
+	runCase("PostgreSQL", func(t *testing.T) {
 		tx, err := testdb.Postgres(t).Begin(ctx)
 		if err != nil {
 			t.Fatal(err)

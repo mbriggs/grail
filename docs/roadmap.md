@@ -22,13 +22,14 @@ verification optimization. Preserve a short local feedback loop.
   package skips, packages without tests and cleanup after a skip. Injecting
   exit 17 after a complete passing stream also failed the external gate.
   A stream alone cannot reveal a package that never started.
-- [ ] **Run every reference comparison.** [External verification](../bin/verify)
+- [x] **Run every reference comparison.** [External verification](../bin/verify)
   now runs both modules. A strict run passed the previously omitted browser
   tests for directs, closed rooms and emoji and the Rails polynomial delay,
   association join, bit, hstore and network comparisons. [Nightly CI](../.github/workflows/reference.yml)
   uses a frozen Ruby bundle and Playwright’s matching Chrome for Testing.
-  Move history bounds into their tests with independent state counts before
-  retiring the corresponding runner counts.
+  [Local bounds](../internal/testcases/cases_test.go) reject missing or
+  repeated cases on each invocation. The runner checks required tests by
+  package and rejects skips.
 - [ ] **Make coverage changes reviewable.** Exercise the CRAP scorer
   before including it in its own gate. Cover top-level function literals
   and nested closures without double-counting their branches or statements.

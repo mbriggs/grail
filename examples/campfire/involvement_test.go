@@ -15,6 +15,7 @@ import (
 	"grail/cable"
 	"grail/examples/campfire/chat"
 	"grail/examples/campfire/web"
+	"grail/internal/testcases"
 	"grail/record"
 )
 
@@ -51,6 +52,7 @@ func roomNotifications(t *testing.T, db *pgxpool.Pool) func(*testing.T, ...strin
 
 func TestRoomInvolvement(t *testing.T) {
 	t.Parallel()
+	runCase := testcases.Expect(t, 4*4+2*2)
 	db := database(t)
 	admin, join := installed(t, db)
 	member := newBrowser(web.Routes(db))
@@ -81,7 +83,7 @@ func TestRoomInvolvement(t *testing.T) {
 		path := fmt.Sprintf("/rooms/%d/involvement", tc.id)
 		for _, from := range tc.states {
 			for _, to := range tc.states {
-				t.Run(fmt.Sprintf("%d/%s/%s", tc.id, from, to), func(t *testing.T) {
+				runCase(fmt.Sprintf("%d/%s/%s", tc.id, from, to), func(t *testing.T) {
 					_, err := db.Exec(t.Context(), "UPDATE memberships SET involvement=$1 WHERE room_id=$2 AND user_id=2", from, tc.id)
 					check(t, err)
 					expect(t, member.request(path, change(to), nil), 302, path)

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"grail/arel"
+	"grail/internal/testcases"
 	"grail/internal/testdb"
 	"grail/record"
 	"grail/record/sqlite"
@@ -34,16 +35,17 @@ func (item catalogItem) insertFields() record.Row[catalogItem] {
 }
 
 func TestCreationDefaults(t *testing.T) {
+	runCase := testcases.Expect(t, 2)
 	ctx := t.Context()
 	keys, writable := []string{"id"}, []string{"stock", "delivery", "cost"}
-	t.Run("postgres", func(t *testing.T) {
+	runCase("postgres", func(t *testing.T) {
 		db := testdb.Postgres(t)
 		if _, err := db.Exec(ctx, "CREATE TABLE items(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY"+itemDefaults); err != nil {
 			t.Fatal(err)
 		}
 		checkCreation(t, record.DB(db), record.NewStore[catalogItem]("", "items", keys, writable, nil))
 	})
-	t.Run("sqlite", func(t *testing.T) {
+	runCase("sqlite", func(t *testing.T) {
 		db, err := sql.Open("sqlite", ":memory:")
 		if err != nil {
 			t.Fatal(err)

@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"grail/internal/testcases"
 	"grail/internal/testdb"
 )
 
@@ -17,12 +18,13 @@ import (
 // worker resolves, every other original admission must be removed.
 func TestClearContention(t *testing.T) {
 	t.Parallel()
+	runCase := testcases.Expect(t, 3*4)
 	db := testdb.Postgres(t, Migrations())
 	_, err := db.Exec(t.Context(), "CREATE INDEX reverse_heap ON grail_jobs.pending(admission_id DESC)")
 	check(t, err)
 	for _, size := range []int{0, 1, 2} {
 		for _, outcome := range []string{"claim", "rollback", "retry", "retry-before-snapshot"} {
-			t.Run(fmt.Sprintf("size%d/%s", size, outcome), func(t *testing.T) {
+			runCase(fmt.Sprintf("size%d/%s", size, outcome), func(t *testing.T) {
 				checkClearContention(t, db, size, outcome)
 			})
 		}

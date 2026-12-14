@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"grail/internal/testcases"
 	"grail/internal/testdb"
 )
 
@@ -17,6 +18,7 @@ import (
 // so every schedule starts from exactly the same committed backlog.
 func TestAdmissionHistories(t *testing.T) {
 	t.Parallel()
+	runCase := testcases.Expect(t, 1<<3)
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
@@ -36,7 +38,7 @@ func TestAdmissionHistories(t *testing.T) {
 		return err
 	}))
 	for mask := 0; mask < 1<<len(keys); mask++ {
-		t.Run(fmt.Sprintf("locks_%03b", mask), func(t *testing.T) {
+		runCase(fmt.Sprintf("locks_%03b", mask), func(t *testing.T) {
 			holder, err := db.Begin(ctx)
 			check(t, err)
 			defer holder.Rollback(context.Background())
@@ -49,9 +51,10 @@ func TestAdmissionHistories(t *testing.T) {
 					}
 				}
 			}
+			runPage := testcases.Expect(t, 2*3)
 			for _, global := range []bool{true, false} {
 				for size := 1; size <= 3; size++ {
-					t.Run(fmt.Sprintf("global_%t/size_%d", global, size), func(t *testing.T) {
+					runPage(fmt.Sprintf("global_%t/size_%d", global, size), func(t *testing.T) {
 						tx, err := db.Begin(ctx)
 						check(t, err)
 						defer tx.Rollback(context.Background())
@@ -65,11 +68,12 @@ func TestAdmissionHistories(t *testing.T) {
 
 func TestCallbackUsesReleasedSlot(t *testing.T) {
 	t.Parallel()
+	runCase := testcases.Expect(t, 2)
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	key := Concurrency{Group: "shared", Key: "user", DiscardOnConflict: true}
 	for _, kind := range []string{"failure", "finish"} {
-		t.Run(kind, func(t *testing.T) {
+		runCase(kind, func(t *testing.T) {
 			tx, err := db.Begin(ctx)
 			check(t, err)
 			defer tx.Rollback(context.Background())

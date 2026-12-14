@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"grail/internal/testcases"
 	"grail/internal/testdb"
 	"grail/recordgen"
 	"grail/schema"
@@ -146,8 +147,9 @@ func TestAssociations(t *testing.T) {
 // A collection source and a scoped path must never expose join-table writes.
 func TestThroughTypeErrors(t *testing.T) {
 	t.Parallel()
+	runCase := testcases.Expect(t, 2)
 	for _, target := range []recordgen.Target{recordgen.PostgreSQL, recordgen.SQLite} {
-		t.Run(string(target), func(t *testing.T) {
+		runCase(string(target), func(t *testing.T) {
 			t.Parallel()
 			checkThroughTypeErrors(t, target)
 		})

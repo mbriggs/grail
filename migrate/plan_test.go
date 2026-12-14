@@ -6,12 +6,15 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+
+	"grail/internal/testcases"
 )
 
 // A bit set denotes an applied version. Use sparse version numbers so
 // arithmetic on version numbers cannot stand in for the history order.
 func TestPlanHistories(t *testing.T) {
 	t.Parallel()
+	runCase := testcases.Expect(t, (1<<6)*(7+3*7))
 	versions := []Version{1, 4, 6, 11, 19, 22}
 	for mask := 0; mask < 1<<len(versions); mask++ {
 		files := make([]Status, len(versions))
@@ -20,7 +23,7 @@ func TestPlanHistories(t *testing.T) {
 		}
 
 		for n, v := range append([]Version{0}, versions...) {
-			t.Run(fmt.Sprintf("applied_%06b/to_%d", mask, v), func(t *testing.T) {
+			runCase(fmt.Sprintf("applied_%06b/to_%d", mask, v), func(t *testing.T) {
 				checkTargetHistory(t, files, mask, n, v)
 			})
 		}
@@ -28,7 +31,7 @@ func TestPlanHistories(t *testing.T) {
 		for steps := 1; steps <= len(files)+1; steps++ {
 			for _, op := range []action{forward, rollback, redo} {
 				name := fmt.Sprintf("applied_%06b/operation_%d/steps_%d", mask, op, steps)
-				t.Run(name, func(t *testing.T) {
+				runCase(name, func(t *testing.T) {
 					checkPlanHistory(t, versions, files, mask, steps, op)
 				})
 			}
@@ -118,6 +121,7 @@ func TestMissingMigrationHistories(t *testing.T) {
 			requests = append(requests, request{action: op, steps: i + 1})
 		}
 	}
+	checked := 0
 	for mask := 1; mask < 1<<len(versions); mask++ {
 		full := make([]Status, len(versions))
 		for i, v := range versions {
@@ -143,10 +147,18 @@ func TestMissingMigrationHistories(t *testing.T) {
 				}
 				before := slices.Clone(files)
 				got, err := planChanges(files, req)
+				checked++
 				if !slices.Equal(files, before) || invalid != (err != nil) || invalid && len(got) != 0 || !invalid && !reflect.DeepEqual(got, want) {
 					t.Fatalf("applied=%04b missing=%04b request=%+v invalid=%t got %+v, %v want %+v", mask, missing, req, invalid, got, err, want)
 				}
 			}
 		}
+	}
+	// Each version is pending, applied or applied without a file.
+	// Exclude histories with no missing files. Two global requests
+	// and seven requests per version exercise each remaining history.
+	const want = (3*3*3*3 - 2*2*2*2) * (2 + 7*4)
+	if checked != want {
+		t.Fatalf("checked %d missing-file histories, want %d", checked, want)
 	}
 }

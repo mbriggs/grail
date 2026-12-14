@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"grail/arel"
+	"grail/internal/testcases"
 	"grail/record"
 	"grail/record/sqlite"
 )
@@ -80,13 +81,14 @@ func TestSQLiteKeyBoundaries(t *testing.T) {
 // Releasing a savepoint must cancel the original deferred touch even if
 // the caller reuses both its key slice and the BLOB backing array.
 func TestBinaryTouchCancellation(t *testing.T) {
+	runCase := testcases.Expect(t, 2)
 	type row struct {
 		ID      []byte
 		Version int64
 		Updated *time.Time
 	}
 	for _, op := range []string{"touch", "destroy"} {
-		t.Run(op, func(t *testing.T) {
+		runCase(op, func(t *testing.T) {
 			db := open(t)
 			ctx := t.Context()
 			_, err := db.Exec("CREATE TABLE blobs(id BLOB PRIMARY KEY,lock_version INTEGER,updated_at DATETIME); INSERT INTO blobs VALUES(x'01',1,NULL),(x'02',1,NULL)")

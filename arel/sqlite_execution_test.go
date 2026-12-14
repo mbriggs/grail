@@ -8,10 +8,12 @@ import (
 	"time"
 
 	"grail/arel"
+	"grail/internal/testcases"
 	_ "modernc.org/sqlite"
 )
 
 func TestSQLiteExecution(t *testing.T) {
+	runCase := testcases.Expect(t, 15)
 	db, err := sql.Open("sqlite", ":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +55,7 @@ func TestSQLiteExecution(t *testing.T) {
 		{"wildcards", q.Where(title.Lower().Like("a__%")), []int{1, 2}},
 		{"literal", q.Where(title.Like(arel.EscapeLike(`a%_\`))), []int{1}},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		runCase(tc.name, func(t *testing.T) {
 			query, args, err := tc.q.Project(id).Order(id.Asc()).BuildFor(arel.SQLite)
 			if err != nil {
 				t.Fatal(err)
@@ -76,7 +78,7 @@ func TestSQLiteExecution(t *testing.T) {
 			}
 		})
 	}
-	t.Run("returning_all", func(t *testing.T) {
+	runCase("returning_all", func(t *testing.T) {
 		query, args, err := arel.Update[post]("", "posts").Set(title.Set("updated")).Where(id.Eq(3)).Returning(arel.AllColumns[post](), title.Upper()).BuildFor(arel.SQLite)
 		if err != nil {
 			t.Fatal(err)
@@ -87,7 +89,7 @@ func TestSQLiteExecution(t *testing.T) {
 			t.Fatal(query, key, name, upper, err)
 		}
 	})
-	t.Run("insert_select", func(t *testing.T) {
+	runCase("insert_select", func(t *testing.T) {
 		query, args, err := arel.Insert[post]("", "copies").FromSelect(q.Project(id), id).OnConflict(id).BuildFor(arel.SQLite)
 		if err != nil {
 			t.Fatal(err)

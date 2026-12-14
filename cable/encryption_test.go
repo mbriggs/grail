@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"grail/internal/testcases"
 	"grail/internal/testdb"
 	"grail/migrate"
 	_ "modernc.org/sqlite"
@@ -26,11 +27,12 @@ func encryption(t testing.TB, keys ...[]byte) Encryption {
 }
 
 func TestEncryptedLog(t *testing.T) {
-	t.Run("postgres", func(t *testing.T) {
+	runCase := testcases.Expect(t, 2)
+	runCase("postgres", func(t *testing.T) {
 		db := testdb.Postgres(t, Migrations())
 		exerciseEncryption(t, Postgres{DB: db})
 	})
-	t.Run("sqlite", func(t *testing.T) {
+	runCase("sqlite", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "encrypted.db")
 		r := migrate.Runner{SQLitePath: path, Sources: []fs.FS{SQLiteMigrations()}}
 		if err := r.Migrate(t.Context()); err != nil {

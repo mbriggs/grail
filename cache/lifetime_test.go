@@ -9,13 +9,15 @@ import (
 	"time"
 
 	"grail/cache"
+	"grail/internal/testcases"
 	"grail/internal/testdb"
 )
 
 func TestCacheLifetime(t *testing.T) {
 	t.Parallel()
+	runCase := testcases.Expect(t, 2)
 	ctx := t.Context()
-	t.Run("postgres", func(t *testing.T) {
+	runCase("postgres", func(t *testing.T) {
 		db := testdb.Postgres(t, cache.Migrations())
 		store := cache.Postgres{DB: db}
 		check(t, store.Set(ctx, "long", []byte("live"), 0))
@@ -34,7 +36,7 @@ func TestCacheLifetime(t *testing.T) {
 			check(t, err)
 		})
 	})
-	t.Run("sqlite", func(t *testing.T) {
+	runCase("sqlite", func(t *testing.T) {
 		store, _ := sqliteStores(t)
 		exerciseFIFO(t, store, func() {
 			_, err := store.DB.ExecContext(ctx, "UPDATE grail_cache_entries SET created_at=0")

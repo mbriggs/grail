@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"grail/internal/testcases"
 	"grail/internal/testdb"
 )
 
@@ -16,6 +17,7 @@ import (
 // Each manual retry restores attempts=0. Only the last checkpoint is valid.
 func TestClaimHistories(t *testing.T) {
 	t.Parallel()
+	runCase := testcases.Expect(t, 4)
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	_, err := db.Exec(ctx, `
@@ -36,7 +38,7 @@ func TestClaimHistories(t *testing.T) {
  END $$`)
 	check(t, err)
 	for cycles := 0; cycles <= 3; cycles++ {
-		t.Run(fmt.Sprint(cycles), func(t *testing.T) {
+		runCase(fmt.Sprint(cycles), func(t *testing.T) {
 			tx, err := db.Begin(ctx)
 			check(t, err)
 			defer tx.Rollback(context.Background())
@@ -89,13 +91,14 @@ func TestExternalClaimReadFailure(t *testing.T) {
 // only when another worker claims the job.
 func TestLeaseHistories(t *testing.T) {
 	t.Parallel()
+	runCase := testcases.Expect(t, 4*4*4)
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	for _, a := range "PYRE" {
 		for _, b := range "PYRE" {
 			for _, d := range "PYRE" {
 				trace := string([]rune{a, b, d})
-				t.Run(trace, func(t *testing.T) {
+				runCase(trace, func(t *testing.T) {
 					tx, err := db.Begin(ctx)
 					check(t, err)
 					defer tx.Rollback(context.Background())

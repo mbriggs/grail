@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	inv "grail/examples/sqlite/inventory"
+	"grail/internal/testcases"
 	"grail/record/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
@@ -54,9 +55,10 @@ func TestSQLiteConstraintAttribution(t *testing.T) {
 // Each of two products may reference a missing category. The outer
 // transaction can still create either category after both savepoints close.
 func TestDeferredCategoryHistories(t *testing.T) {
+	runCase := testcases.Expect(t, 4*4)
 	for missing := range 4 {
 		for repair := range 4 {
-			t.Run(fmt.Sprintf("missing=%02b/repair=%02b", missing, repair), func(t *testing.T) {
+			runCase(fmt.Sprintf("missing=%02b/repair=%02b", missing, repair), func(t *testing.T) {
 				checkDeferredCategories(t, missing, repair)
 			})
 		}

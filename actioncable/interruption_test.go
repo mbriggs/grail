@@ -8,13 +8,15 @@ import (
 	"time"
 
 	"grail/actioncable"
+	"grail/internal/testcases"
 )
 
 // Make shutdown cancel the session inside each callback, immediately
 // before the server would otherwise write a normal protocol frame.
 func TestShutdownDuringCallback(t *testing.T) {
+	runCase := testcases.Expect(t, 4)
 	for _, stage := range []string{"connect", "check", "subscribe", "action"} {
-		t.Run(stage, func(t *testing.T) {
+		runCase(stage, func(t *testing.T) {
 			entered := make(chan struct{})
 			block := func(ctx context.Context) {
 				close(entered)

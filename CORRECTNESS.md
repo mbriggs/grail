@@ -90,14 +90,21 @@ root packages plus 10 required tests in `examples/sqlite` with the race detector
 and shuffled test order. Full mode adds 14 required checks across Campfire,
 Stockroom, `recordgen` and `richtext` (88 required tests across both modules),
 then runs `go vet`, both repository-wide race suites and the CRAP gate. Fast and full
-modes check package-qualified test names and leaf subtest counts through [testlog](tools/testlog/main.go),
+modes check package-qualified test names through [testlog](tools/testlog/main.go),
 attaching each package's `shuffle=SEED` directly to its summary and failure lines.
 A required skip, a missing required test or a smaller history set fails the run.
 [Stream regressions](tools/testlog/main_test.go) require a terminal result
 for every started package and test. A package failure prints diagnostics
 from unfinished tests. A stream alone cannot identify packages that never
-started. When changing a
-model, review its bounds and the expected counts in [bin/verify](bin/verify) together.
+started.
+
+[Case bounds](internal/testcases/cases.go) live beside each finite model.
+Count distinct scenario names per invocation, before Go filters individual
+traces for replay. Nested models check each dimension separately, so an
+extra case under one owner cannot replace a missing case under another.
+[Subprocess tests](internal/testcases/cases_test.go) remove and duplicate a
+case and check filtered replay. These checks establish the size of the
+declared set. The model assertions still have to establish its meaning.
 
 With `initdb` and `pg_ctl` on PATH, the command starts a private PostgreSQL
 cluster on a Unix socket and removes it on exit. Run as a non-root user.

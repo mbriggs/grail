@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"grail/arel"
+	"grail/internal/testcases"
 	"grail/internal/testdb"
 	"grail/record"
 	"grail/record/sqlite"
@@ -24,15 +25,16 @@ type revisionItem struct {
 const revisionColumns = " primary key, name text not null, stock integer not null, lock_version integer not null default 0)"
 
 func TestRevisionWrites(t *testing.T) {
+	runCase := testcases.Expect(t, 2)
 	keys, writable := []string{"id"}, []string{"name", "stock"}
-	t.Run("postgres", func(t *testing.T) {
+	runCase("postgres", func(t *testing.T) {
 		db := testdb.Postgres(t)
 		if _, err := db.Exec(t.Context(), "CREATE TABLE revision_items(id bigserial"+revisionColumns); err != nil {
 			t.Fatal(err)
 		}
 		checkRevisionWrites(t, record.DB(db), record.NewStore[revisionItem]("", "revision_items", keys, writable, nil))
 	})
-	t.Run("sqlite", func(t *testing.T) {
+	runCase("sqlite", func(t *testing.T) {
 		db, err := sql.Open("sqlite", ":memory:")
 		if err != nil {
 			t.Fatal(err)
@@ -50,6 +52,7 @@ func TestRevisionWrites(t *testing.T) {
 }
 
 func checkRevisionWrites[D any](t *testing.T, db D, base record.StoreFor[revisionItem, D]) {
+	runCase := testcases.Expect(t, 2*4)
 	name, stock := arel.Column[revisionItem, string]("name"), arel.Column[revisionItem, int64]("stock")
 	for _, locked := range []bool{false, true} {
 		store, mode := base, "ordinary"
@@ -57,7 +60,7 @@ func checkRevisionWrites[D any](t *testing.T, db D, base record.StoreFor[revisio
 			store, mode = base.WithLockVersion(), "locked"
 		}
 		for _, action := range []string{"stock", "rename", "revert", "destroy"} {
-			t.Run(mode+"/"+action, func(t *testing.T) {
+			runCase(mode+"/"+action, func(t *testing.T) {
 				ctx := t.Context()
 				a, err := store.Create(ctx, db, name.Set("Tea"), stock.Set(5))
 				if err != nil {

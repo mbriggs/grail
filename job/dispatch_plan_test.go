@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"grail/internal/testcases"
 	"grail/internal/testdb"
 )
 
@@ -31,6 +32,7 @@ func dispatchBacklog(t testing.TB) *pgxpool.Pool {
 
 func TestDispatchPlans(t *testing.T) {
 	t.Parallel()
+	runCase := testcases.Expect(t, 2)
 	db := dispatchBacklog(t)
 	ctx := t.Context()
 	tx, err := db.Begin(ctx)
@@ -47,7 +49,7 @@ func TestDispatchPlans(t *testing.T) {
 		t.Fatal("expected global and queue locking statements")
 	}
 	for i, tc := range []struct{ name, queue, index string }{{"global", "NULL", "pending_global_dispatch"}, {"single", "'q1'", "pending_dispatch"}} {
-		t.Run(tc.name, func(t *testing.T) {
+		runCase(tc.name, func(t *testing.T) {
 			sql, _, ok := strings.Cut(pages[i+1], ";")
 			if !ok {
 				t.Fatal("missing query terminator")

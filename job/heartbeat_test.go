@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"grail/internal/testcases"
 	"grail/internal/testdb"
 )
 
@@ -24,10 +25,11 @@ var outage = errors.New("connection unavailable")
 
 func TestHeartbeatHistories(t *testing.T) {
 	t.Parallel()
+	runCase := testcases.Expect(t, 1<<4)
 	// All success/transient-failure prefixes of length four end in
 	// definitive ownership loss. Only confirmed writes extend the lease.
 	for mask := 0; mask < 16; mask++ {
-		t.Run(fmt.Sprintf("%04b", mask), func(t *testing.T) {
+		runCase(fmt.Sprintf("%04b", mask), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				deadline := time.Now().Add(lease)
 				n := 0

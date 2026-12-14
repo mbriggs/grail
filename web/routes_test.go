@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"grail/internal/testcases"
 	"grail/web"
 )
 
@@ -76,10 +77,11 @@ func routeFixture(m *http.ServeMux) {
 }
 
 func TestResourceRoutes(t *testing.T) {
+	runCase := testcases.Expect(t, 26)
 	mux := http.NewServeMux()
 	routeFixture(mux)
 	for _, tc := range requests {
-		t.Run(tc.method+strings.ReplaceAll(tc.path, "/", "_"), func(t *testing.T) {
+		runCase(tc.method+strings.ReplaceAll(tc.path, "/", "_"), func(t *testing.T) {
 			w := httptest.NewRecorder()
 			mux.ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, nil))
 			if w.Code != 200 || w.Body.String() != tc.action {
@@ -121,6 +123,7 @@ func TestResourcePaths(t *testing.T) {
 }
 
 func TestResourceDeclarations(t *testing.T) {
+	runCase := testcases.Expect(t, 6)
 	r := web.NewRoutes(http.NewServeMux())
 	rooms := r.Resources("rooms", "id", web.Actions{})
 	for name, declare := range map[string]func(){
@@ -131,7 +134,7 @@ func TestResourceDeclarations(t *testing.T) {
 		"leading slash":      func() { r.Scope("/account") },
 		"dot":                func() { r.Scope("a/../b") },
 	} {
-		t.Run(name, func(t *testing.T) {
+		runCase(name, func(t *testing.T) {
 			defer func() {
 				if recover() == nil {
 					t.Fatal("accepted invalid declaration")

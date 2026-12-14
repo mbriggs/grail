@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"grail/internal/testcases"
 	"grail/internal/testdb"
 	"grail/record"
 	"grail/record/sqlite"
@@ -43,9 +44,10 @@ var abortScope = errors.New("abort scope")
 
 // Each bit selects the outcome of one scope. No SQL driver or hook is mocked.
 func checkHistories[T any](t *testing.T, root T, begin func(T, func(T) error) error, exec func(T, string) error, hooks func(T) record.TransactionCallbacks, read func() (int, error), poison bool) {
+	runCase := testcases.Expect(t, 1<<4)
 	t.Helper()
 	for reject := 0; reject < 1<<len(parents); reject++ {
-		t.Run(fmt.Sprintf("%04b", reject), func(t *testing.T) {
+		runCase(fmt.Sprintf("%04b", reject), func(t *testing.T) {
 			if err := exec(root, "DELETE FROM history"); err != nil {
 				t.Fatal(err)
 			}
@@ -99,6 +101,7 @@ const createHistory = "CREATE TABLE history (id integer PRIMARY KEY)"
 const readHistory = "SELECT coalesce(sum(id),0) FROM history"
 
 func TestPostgresHistories(t *testing.T) {
+	runCase := testcases.Expect(t, 2)
 	ctx := t.Context()
 	db := testdb.Postgres(t)
 	if _, err := db.Exec(ctx, createHistory); err != nil {
@@ -120,7 +123,7 @@ func TestPostgresHistories(t *testing.T) {
 	}
 	read := func() (int, error) { var n int; err := db.QueryRow(ctx, readHistory).Scan(&n); return n, err }
 	for _, fault := range []bool{false, true} {
-		t.Run(fmt.Sprintf("statement_error=%t", fault), func(t *testing.T) {
+		runCase(fmt.Sprintf("statement_error=%t", fault), func(t *testing.T) {
 			checkHistories(t, nil, begin, exec, func(tx pgx.Tx) record.TransactionCallbacks { return record.Callbacks(tx) }, read, fault)
 		})
 	}

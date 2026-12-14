@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"grail/internal/testcases"
 	"grail/internal/testdb"
 	"grail/migrate"
 )
@@ -194,8 +195,9 @@ func TestBatchInvalidCallback(t *testing.T) {
 // deadlock_detected. The member and the next holder must still make progress.
 func TestBatchCallbackDeadlockReleasesNextMember(t *testing.T) {
 	t.Parallel()
+	runCase := testcases.Expect(t, 3)
 	for _, outcome := range []string{"completed", "failed", "deleted"} {
-		t.Run(outcome, func(t *testing.T) {
+		runCase(outcome, func(t *testing.T) {
 			ctx := t.Context()
 			db := testdb.Postgres(t, Migrations())
 			_, err := db.Exec(ctx, `CREATE FUNCTION reject_callback() RETURNS trigger LANGUAGE plpgsql AS $$

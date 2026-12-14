@@ -36,12 +36,12 @@ func TestSkipPolicy(t *testing.T) {
 }
 
 func TestRequirements(t *testing.T) {
-	req, err := parseRequirements("p.TestAlpha=2 p.TestBeta", 1)
+	req, err := parseRequirements("p.TestAlpha p.TestBeta", 1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := parseRequirements("p.TestAlpha=0", 1); err == nil {
-		t.Fatal("accepted zero case count")
+		t.Fatal("accepted obsolete case count")
 	}
 	if _, err := parseRequirements("p.TestAlpha", 0); err == nil {
 		t.Fatal("accepted zero repeat")
@@ -61,8 +61,8 @@ func TestRequirements(t *testing.T) {
 		t.Fatal("missing summary:", log.String())
 	}
 
-	// Repeated runs scale both test and leaf counts.
-	reqRepeat, err := parseRequirements("p.TestAlpha=2", 2)
+	// Repeated runs scale required test counts.
+	reqRepeat, err := parseRequirements("p.TestAlpha", 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,16 +83,6 @@ func TestRequirements(t *testing.T) {
 	log.Reset()
 	if err := checkWith(strings.NewReader(missingEvents), &log, func(string) string { return "" }, req); err == nil || !strings.Contains(log.String(), "TestBeta passed 0 times, expected 1") {
 		t.Fatalf("expected missing required test failure: err=%v log=%s", err, log.String())
-	}
-
-	// Wrong leaf case count fails.
-	shortCases := `{"Action":"pass","Package":"p","Test":"TestAlpha/one"}
-{"Action":"pass","Package":"p","Test":"TestAlpha"}
-{"Action":"pass","Package":"p","Test":"TestBeta"}
-{"Action":"pass","Package":"p"}`
-	log.Reset()
-	if err := checkWith(strings.NewReader(shortCases), &log, func(string) string { return "" }, req); err == nil || !strings.Contains(log.String(), "TestAlpha ran 1 cases, expected 2") {
-		t.Fatalf("expected case count failure: err=%v log=%s", err, log.String())
 	}
 
 	// Skipping a required test fails even with an optional skip message.
@@ -182,7 +172,7 @@ func TestIncompleteStreams(t *testing.T) {
 }
 
 func TestQualifiedRequirements(t *testing.T) {
-	for _, spec := range []string{"Alpha", "a.Test", "a.TestA a.TestA=2"} {
+	for _, spec := range []string{"Alpha", "a.Test", "a.TestA a.TestA"} {
 		if _, err := parseRequirements(spec, 1); err == nil {
 			t.Fatal("accepted", spec)
 		}
@@ -198,11 +188,9 @@ func TestQualifiedRequirements(t *testing.T) {
 {"Action":"pass","Package":"b"}
 `
 	for _, tc := range []struct{ spec, events, want string }{
-		{"example.org/a.TestRead=1 b.TestRead=2", a + b, ""},
-		{"example.org/a.TestRead=1", a + b, ""},
+		{"example.org/a.TestRead b.TestRead", a + b, ""},
+		{"example.org/a.TestRead", a + b, ""},
 		{"example.org/a.TestRead", b, "example.org/a.TestRead passed 0"},
-		{"example.org/a.TestRead=2 b.TestRead=1", a + b, "b.TestRead ran 2"},
-		{"example.org/a.TestRead=1", strings.Replace(a, "TestRead/one", "Different", 1), "ran 0 cases"},
 	} {
 		req, err := parseRequirements(tc.spec, 1)
 		if err != nil {

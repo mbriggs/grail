@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"grail/arel"
+	"grail/internal/testcases"
 	"grail/internal/testdb"
 	"grail/record"
 	"grail/record/sqlite"
@@ -28,10 +29,11 @@ func TestCounterHistories(t *testing.T) {
 type tallyHistory[D any] func(*testing.T, record.StoreFor[tally, D], D, func(D, func(D) error) error)
 
 func withTallies(t *testing.T, postgres tallyHistory[record.DB], embedded tallyHistory[sqlite.DB]) {
+	runCase := testcases.Expect(t, 2)
 	ctx := t.Context()
 	const setup = "CREATE TABLE tallies(id INTEGER PRIMARY KEY, hits INTEGER, lock_version INTEGER, updated_at %s); INSERT INTO tallies VALUES(1,0,1,NULL)"
 	key, writable, stamps := []string{"id"}, []string{"id", "hits", "updated_at"}, []string{"updated_at"}
-	t.Run("postgres", func(t *testing.T) {
+	runCase("postgres", func(t *testing.T) {
 		db := testdb.Postgres(t)
 		if _, err := db.Exec(ctx, fmt.Sprintf(setup, "timestamptz")); err != nil {
 			t.Fatal(err)
@@ -41,7 +43,7 @@ func withTallies(t *testing.T, postgres tallyHistory[record.DB], embedded tallyH
 			return record.TransactionFunc(ctx, parent, func(tx pgx.Tx) error { return fn(tx) })
 		})
 	})
-	t.Run("sqlite", func(t *testing.T) {
+	runCase("sqlite", func(t *testing.T) {
 		db, err := sql.Open("sqlite", ":memory:")
 		if err != nil {
 			t.Fatal(err)
@@ -66,13 +68,14 @@ func withTallies(t *testing.T, postgres tallyHistory[record.DB], embedded tallyH
 }
 
 func counterHistories[D any](t *testing.T, s record.StoreFor[tally, D], db D, begin func(D, func(D) error) error) {
+	runCase := testcases.Expect(t, 4*(1<<4))
 	ctx := t.Context()
 	add := record.Add(arel.NumericColumn[tally, int64, int64, int64]("hits"), 1)
 	// Each scope either performs a version-checked update or increments
 	// the counter atomically. Neither can validate a bad deferred version.
 	for _, delta := range []int64{-1, 0, 1, 2} {
 		for mask := range 16 {
-			t.Run(fmt.Sprintf("delta=%+d/steps=%04b", delta, mask), func(t *testing.T) {
+			runCase(fmt.Sprintf("delta=%+d/steps=%04b", delta, mask), func(t *testing.T) {
 				before, err := s.Find(ctx, db, 1)
 				if err != nil {
 					t.Fatal(err)
@@ -158,6 +161,7 @@ func TestUpsertTouchHistories(t *testing.T) {
 }
 
 func upsertTouchHistories[D any](t *testing.T, s record.StoreFor[tally, D], db D, begin func(D, func(D) error) error) {
+	runCase := testcases.Expect(t, 4*3*2)
 	ctx := t.Context()
 	s = s.WithTouchKey(func(row *tally) []any { return []any{row.ID} })
 	id, hits := arel.Column[tally, int64]("id"), arel.Column[tally, int64]("hits")
@@ -175,7 +179,7 @@ func upsertTouchHistories[D any](t *testing.T, s record.StoreFor[tally, D], db D
 	} {
 		for _, offset := range []int64{-1, 0, 1} {
 			for _, rollback := range []bool{false, true} {
-				t.Run(fmt.Sprintf("%s/offset=%+d/rollback=%t", tc.name, offset, rollback), func(t *testing.T) {
+				runCase(fmt.Sprintf("%s/offset=%+d/rollback=%t", tc.name, offset, rollback), func(t *testing.T) {
 					before, err := s.Find(ctx, db, 1)
 					if err != nil {
 						t.Fatal(err)

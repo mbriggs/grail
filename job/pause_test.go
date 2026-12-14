@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"grail/internal/testcases"
 	"grail/internal/testdb"
 )
 
@@ -15,13 +16,14 @@ import (
 // preserves its meaning. A second failure must still abort the page.
 func TestPauseBoundaries(t *testing.T) {
 	t.Parallel()
+	runCase := testcases.Expect(t, 1<<5)
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	_, err := db.Exec(ctx, "CREATE TABLE pages (id int PRIMARY KEY)")
 	check(t, err)
 	failure := errors.New("page failed")
 	for mask := 0; mask < 32; mask++ {
-		t.Run(fmt.Sprintf("%05b", mask), func(t *testing.T) {
+		runCase(fmt.Sprintf("%05b", mask), func(t *testing.T) {
 			tx, err := db.Begin(ctx)
 			check(t, err)
 			defer tx.Rollback(context.Background())
@@ -113,10 +115,11 @@ func TestJobErrorBoundaries(t *testing.T) {
 // operation to instrumentation, backoff, or a worker reading parked jobs.
 func TestPauseVisibility(t *testing.T) {
 	t.Parallel()
+	runCase := testcases.Expect(t, 2)
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	for _, mode := range []string{"external", "transactional"} {
-		t.Run(mode, func(t *testing.T) {
+		runCase(mode, func(t *testing.T) {
 			q := Queue[int](mode)
 			check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 1) }))
 			var hooks, waits int

@@ -8,13 +8,15 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"grail/internal/testcases"
 	"grail/migrate"
 )
 
 func TestMigrationBoundaries(t *testing.T) {
 	t.Parallel()
+	runCase := testcases.Expect(t, 3)
 	const header = "-- copied migration\n---- tern: disable-tx ----\n"
-	t.Run("postgres", func(t *testing.T) {
+	runCase("postgres", func(t *testing.T) {
 		ctx := t.Context()
 		raw, conn := database(t)
 		files := fstest.MapFS{"1_open.sql": sql(header + "BEGIN; CREATE TABLE unfinished(id int)")}
@@ -35,7 +37,7 @@ func TestMigrationBoundaries(t *testing.T) {
 			t.Fatal(body)
 		}
 	})
-	t.Run("sqlite", func(t *testing.T) {
+	runCase("sqlite", func(t *testing.T) {
 		files := fstest.MapFS{"1_bad.sql": sql(header + "INSERT INTO missing VALUES (1)")}
 		r := sqliteRunner(t, files)
 		if err := r.Migrate(t.Context()); err == nil {
@@ -48,7 +50,7 @@ func TestMigrationBoundaries(t *testing.T) {
 		must(t, r.Migrate(t.Context()))
 		must(t, r.Check(t.Context()))
 	})
-	t.Run("snapshot", func(t *testing.T) {
+	runCase("snapshot", func(t *testing.T) {
 		files := fstest.MapFS{"1_view.sql": sql("CREATE VIEW answer AS SELECT 42 AS n -- trailing comment\n;")}
 		r := sqliteRunner(t, files)
 		must(t, r.Migrate(t.Context()))
