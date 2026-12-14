@@ -69,6 +69,12 @@ public operation on the affected engine or client.
   and SQLite temporal keys.
   Require correct round trips or explicit rejection, including negative
   compiler tests where the types can enforce the rule.
+- [ ] **Consistent query failures (principles 6–8).** In both
+  [PostgreSQL](../record/relation.go) and [SQLite](../record/sqlite/relation.go),
+  All short-circuits empty scopes before compilation while Count builds
+  first. Compare None and Limit(0) with invalid predicates across reads,
+  counts and bulk writes. Document which errors must surface and prove
+  empty scopes issue no statements. Keep native dialect errors observable.
 - [ ] **Browser and request lifecycle.** Open a form, follow an external
   link in another tab and submit the original form. Also verify cross-site
   writes fail. Check flash expiry under clock skew, disconnected requests,
@@ -95,27 +101,49 @@ public operation on the affected engine or client.
   Check query output and allocations. Compare against the
   [D19 baseline](record.md#direct-association-writes) and the earlier
   [method experiments](record.md#cost-of-shrinking-the-surface). Reject
-  changes that only move compilation into other packages.
+  changes that only move compilation into other packages. Apply the
+  [proposed cost review](../DECISIONS.md#d23-when-should-build-cost-block-an-abstraction)
+  to D19 itself. Compare a cheaper implementation against the same
+  owner-transfer race and compile-time rejection tests.
 - [ ] **Cost of tracked reads.** Compare full reads with an equivalent
   untracked projection of the same columns on a timeline and a large
   writable blob. Measure allocations, retained bytes and application code.
   Revisit D7 if a cheaper path preserves independent copies, dirty detection
   and protection against saving partial rows.
+- [ ] **Stockroom index (principles 4 and 10).** The [controller](../examples/store/web/products.go)
+  preloads full subscriber records for a [count](../examples/store/web/templates/products/index.html).
+  Compare a grouped count using existing queries. Preserve search, ordering
+  and products with no subscribers. Measure allocations with 0 and 10,000
+  subscribers and verify statement count stays independent of product count.
 - [ ] **SQLite module boundary.** Test a single module against a standalone
   consumer. Compare minimum Go version, driver compatibility, transitive
   dependencies, generated app builds and duplicated CI steps before deciding.
+  Trace pgx via [record/sqlite](../record/sqlite/relation.go) with
+  `go list -deps` before and after. Verify the app runs without a PostgreSQL server.
 
 ## Next · Settle persistence and input contracts
 
 Use [the record audit](record.md) as the baseline. Keep simple writes
 direct and pass context and the database explicitly.
 
-- [ ] **Edits and forms.** Exercise the D12 selection in Stockroom,
-  SQLite inventory and Campfire profiles. Test untracked input, concurrent
+- [ ] **Edits and forms (D12).** Permitted selections currently appear in
+  [Stockroom tests](../examples/store/inventory/revision_input_test.go).
+  Compare them with [production form binding](../examples/store/web/products.go),
+  SQLite inventory and [Campfire profile parsing](../examples/campfire/web/profile.go).
+  Test untracked input, concurrent
   edits, missing versus null versus zero, duplicate scalars, lists and
   invalid redisplay. The controller owns the permitted shape. The view
   owns presentation. Retire competing binding prototypes once production
   tests cover their useful properties.
+- [ ] **Generated CRUD (principles 3–5).** The [scaffold](../cmd/grail/scaffold/model.tmpl)
+  emits a second field-by-field diff. Compare using the loaded record's
+  revision on both engines. Require the same validation for direct and
+  browser callers, no update for unchanged input and no unintended writes
+  after adding a column. Count generated branches and SQL statements.
+- [ ] **Retire settled trials (principle 5).** Move revision checks and
+  benchmarks from the [detached handle trial](../examples/campfire/chat/handles_experiment_test.go)
+  onto generated handles. Replay the [edit histories](../examples/store/inventory/edit_experiment_test.go)
+  through production operations before deleting the private implementations.
 - [x] **Direct association writes.** [Race a transfer](../examples/store/lookup_test.go)
   against Save and [check composite ownership](../examples/sqlite/lookup_test.go).
 - [ ] **Nested writes.** Prove partial input cannot delete omitted children.
