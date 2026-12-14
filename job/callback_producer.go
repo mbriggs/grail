@@ -36,7 +36,7 @@ func ForCallbacks[T interface{ hasArguments() bool }](p Producer[T]) CallbackPro
 			return err
 		}
 		return p.runStored(ctx, tx, payload, Options{At: spec.At, Priority: spec.Priority}, func(ctx context.Context, data []byte, opts Options) error {
-			spec.At, spec.Priority = opts.At, opts.Priority
+			spec.At, spec.Priority = scheduledAt(opts.At), opts.Priority
 			if opts.Concurrency != (Concurrency{}) {
 				override, err := (BatchCallback{Queue: Queue[BatchResult](spec.Queue), Concurrency: opts.Concurrency}).spec()
 				if err != nil {

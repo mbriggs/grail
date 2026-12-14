@@ -246,3 +246,59 @@ func TestRetryDelayPrecision(t *testing.T) {
 		}
 	}
 }
+
+// Compare binary parameters, COPY rows, and JSON callback specifications
+// at the same instant. No scheduling path may shorten either commitment.
+func TestSubmissionPrecision(t *testing.T) {
+	t.Parallel()
+	db := testdb.Postgres(t, Migrations())
+	ctx := t.Context()
+	base := time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, delta := range []time.Duration{1000, 1001, 1999, 2000, time.Second - 1, (1<<53 + 1) * time.Microsecond, math.MaxInt64} {
+		t.Run(delta.String(), func(t *testing.T) {
+			tx, err := db.Begin(ctx)
+			check(t, err)
+			defer tx.Rollback(context.Background())
+			at := base.Add(delta).In(time.FixedZone("local", 3661))
+			key := Concurrency{Key: "shared", Duration: delta}
+			opts := Options{At: at, Concurrency: key}
+			check(t, Queue[int]("single").EnqueueWith(ctx, tx, 1, opts))
+			check(t, Queue[int]("common").EnqueueAllWith(ctx, tx, []int{1}, opts))
+			check(t, Queue[int]("mixed").EnqueueBatch(ctx, tx, []Entry[int]{{Value: 1, Options: opts}}))
+			_, err = StartBatch(ctx, tx, BatchOptions{OnFinish: BatchCallback{Queue: "callback", At: at, Concurrency: key}}, nil)
+			check(t, err)
+			_, err = StartBatch(ctx, tx, BatchOptions{OnFinish: BatchCallback{Queue: "hook", RequireProducer: true}}, nil)
+			check(t, err)
+			producer := Producer[BatchResult]{Queue: "hook", AroundEnqueue: func(ctx context.Context, _ pgx.Tx, e *Entry[BatchResult], next Next) error {
+				e.Options = opts
+				return next(ctx)
+			}}
+			worked, err := BatchCallbacks(tx, ForCallbacks(producer))(ctx)
+			if err != nil || !worked {
+				t.Fatal(worked, err)
+			}
+			task, err := Recurring("daily", "@daily", Queue[int]("daily"), 1, Options{Concurrency: key})
+			check(t, err)
+			check(t, task.Schedule(ctx, tx))
+			rows, err := tx.Query(ctx, `SELECT queue, scheduled_at, (extract(epoch FROM reservation_duration)*1000000)::bigint FROM grail_jobs.pending
+			 UNION ALL SELECT queue, next_at, (extract(epoch FROM reservation_duration)*1000000)::bigint FROM grail_jobs.recurring_tasks`)
+			check(t, err)
+			var name string
+			var scheduled time.Time
+			var us int64
+			n, err := pgx.ForEachRow(rows, []any{&name, &scheduled, &us}, func() error {
+				if name != "daily" && (scheduled.Before(at) || scheduled.Sub(at) >= time.Microsecond) {
+					t.Errorf("%s: schedule drift %v", name, scheduled.Sub(at))
+				}
+				if want := (uint64(delta) + 999) / 1000; us != int64(want) {
+					t.Errorf("%s: reservation %d microseconds, want %d", name, us, want)
+				}
+				return nil
+			})
+			check(t, err)
+			if n.RowsAffected() != 6 {
+				t.Fatal(n)
+			}
+		})
+	}
+}

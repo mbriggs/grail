@@ -85,7 +85,7 @@ type callbackSpec struct {
 }
 
 func (cb BatchCallback) spec() (callbackSpec, error) {
-	s := callbackSpec{RequireProducer: cb.RequireProducer, Queue: string(cb.Queue), Priority: cb.Priority, At: cb.At}
+	s := callbackSpec{RequireProducer: cb.RequireProducer, Queue: string(cb.Queue), Priority: cb.Priority, At: scheduledAt(cb.At)}
 	if cb.arguments != nil {
 		s.Arguments = *cb.arguments
 	}
@@ -95,7 +95,7 @@ func (cb BatchCallback) spec() (callbackSpec, error) {
 	}
 	if c.Key != "" {
 		s.KeyDigest = hex.EncodeToString(c.digest(s.Queue))
-		s.Limit, s.Micros, s.Discard = c.Limit, c.Duration.Microseconds(), c.DiscardOnConflict
+		s.Limit, s.Micros, s.Discard = c.Limit, waitInterval(c.Duration).Microseconds, c.DiscardOnConflict
 	}
 	return s, nil
 }

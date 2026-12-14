@@ -84,7 +84,7 @@ if attempt, ok := job.Current(ctx); ok && !attempt.ScheduledAt.IsZero() {
 }
 ```
 
-`EnqueuedAt` records when PostgreSQL started the submission statement. `ScheduledAt` records the requested due time, including immediate delivery. Both use UTC and PostgreSQL microsecond precision. A caller's transaction can commit later. A recurring task's calendar occurrence remains available separately in `CurrentOccurrence` during its enqueue hook.
+`EnqueuedAt` records when PostgreSQL started the submission statement. `ScheduledAt` records the requested due time, including immediate delivery. Both use UTC and PostgreSQL microsecond precision. Grail rounds explicit due times and reservation durations up to the next representable microsecond when needed. Zero still selects immediate delivery or the default reservation duration. A caller's transaction can commit later. A recurring task's calendar occurrence remains available separately in `CurrentOccurrence` during its enqueue hook.
 
 An automatic retry submits a new schedule and may change the queue or priority. The previous attempt's events still describe that attempt. Manual replay of a parked failure resets the attempt counter and preserves the last submission. Blocking, promotion, heartbeat renewal and reclaim can change eligibility without changing either timestamp. A due time can precede submission, for example when importing past-due work.
 

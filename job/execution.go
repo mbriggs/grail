@@ -182,16 +182,6 @@ func (r Runner[T]) perform(attempt *attemptResult, tx pgx.Tx, c claim, handle fu
 	return decoded, err
 }
 
-// pgx truncates time.Duration to microseconds. Round up after division
-// so a positive delay never becomes immediate, even at the duration limit.
-func (r resolution) retryInterval() pgtype.Interval {
-	us := r.wait.Microseconds()
-	if r.wait%time.Microsecond > 0 {
-		us++
-	}
-	return pgtype.Interval{Microseconds: us, Valid: true}
-}
-
 // transition fences every transition, including discard and retry routing, on the
 // original lease. A later owner must never inherit the previous owner's writes.
 func (c claim) transition(result resolution) (string, []any) {
@@ -204,7 +194,7 @@ func (c claim) transition(result resolution) (string, []any) {
  available_at=clock_timestamp()+$3::interval,continuation=$4,
  retry_counts=retry_counts || jsonb_build_object('',coalesce((retry_counts->>'')::integer,0)+1),
  queue=coalesce(nullif($5::text,''),queue),priority=coalesce($6::integer,priority)
- WHERE id=$1 AND claim_token=$2`, append(args, result.retryInterval(), result.progress, result.queue, result.priority)
+ WHERE id=$1 AND claim_token=$2`, append(args, waitInterval(result.wait), result.progress, result.queue, result.priority)
 	}
 	if result.action == park || result.action == reschedule {
 		message := strings.ToValidUTF8(strings.ReplaceAll(fmt.Sprint(result.cause), "\x00", ""), "?")
@@ -215,7 +205,7 @@ func (c claim) transition(result resolution) (string, []any) {
  retry_counts || jsonb_build_object($6::text,coalesce((retry_counts->>$6::text)::integer,0)+1) END,
  queue=coalesce(nullif($7::text,''),queue),priority=coalesce($8::integer,priority)
  WHERE id=$1 AND claim_token=$2`
-		args = append(args, message, result.action == park, result.retryInterval(), result.rule, result.queue, result.priority)
+		args = append(args, message, result.action == park, waitInterval(result.wait), result.rule, result.queue, result.priority)
 	}
 	return query, args
 }

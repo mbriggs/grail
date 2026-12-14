@@ -40,7 +40,7 @@ func (c Concurrency) columns(queue string) ([]any, error) {
 	if err != nil || c.Key == "" {
 		return nil, err
 	}
-	return []any{c.digest(queue), c.Limit, c.Duration, c.DiscardOnConflict}, nil
+	return []any{c.digest(queue), c.Limit, waitInterval(c.Duration), c.DiscardOnConflict}, nil
 }
 
 func (c Concurrency) digest(queue string) []byte {

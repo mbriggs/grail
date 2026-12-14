@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // Queue names one payload type. Give each type its own persistent queue name.
@@ -21,10 +22,30 @@ type Options struct {
 	Concurrency Concurrency
 }
 
+// pgx truncates time.Duration to microseconds. Round up after division
+// so a positive delay never becomes immediate, even at the duration limit.
+func waitInterval(d time.Duration) pgtype.Interval {
+	us := d.Microseconds()
+	if d%time.Microsecond > 0 {
+		us++
+	}
+	return pgtype.Interval{Microseconds: us, Valid: true}
+}
+
+// PostgreSQL stores microseconds. Use UTC so the JSON callback path
+// also preserves instants from zones with sub-minute offsets.
+func scheduledAt(at time.Time) time.Time {
+	if rem := time.Duration(at.Nanosecond()) % time.Microsecond; rem != 0 {
+		at = at.Add(time.Microsecond - rem)
+	}
+	return at.UTC()
+}
+
 func (o Options) due() *time.Time {
 	if o.At.IsZero() {
 		return nil
 	}
+	o.At = scheduledAt(o.At)
 	return &o.At
 }
 
@@ -102,7 +123,8 @@ func (q Queue[T]) copyAll(ctx context.Context, tx pgx.Tx, values []T, opts Optio
 	if opts.Batch != 0 {
 		columns = append(columns, "batch_id")
 	}
-	if !opts.At.IsZero() {
+	at := scheduledAt(opts.At)
+	if !at.IsZero() {
 		columns = append(columns, "available_at")
 	}
 	rows := pgx.CopyFromSlice(len(values), func(i int) ([]any, error) {
@@ -114,8 +136,8 @@ func (q Queue[T]) copyAll(ctx context.Context, tx pgx.Tx, values []T, opts Optio
 		if opts.Batch != 0 {
 			row = append(row, opts.Batch)
 		}
-		if !opts.At.IsZero() {
-			row = append(row, opts.At)
+		if !at.IsZero() {
+			row = append(row, at)
 		}
 		return row, nil
 	})
@@ -164,7 +186,7 @@ func (q Queue[T]) EnqueueBatch(ctx context.Context, tx pgx.Tx, entries []Entry[T
 		if err != nil {
 			return nil, err
 		}
-		at := e.Options.At
+		at := scheduledAt(e.Options.At)
 		if at.IsZero() {
 			at = now
 		}
