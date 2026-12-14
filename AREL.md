@@ -731,6 +731,8 @@ Each page is scanned and preloaded before the callback runs. FindEach passes a p
 
 A cursor must contain a primary key or every column of a valid unconditional unique index. Use non-nullable base columns. Expressions, nullable columns, explicit NULL ordering, duplicate columns, functions, DISTINCT ON and joins that could multiply rows are rejected. Clear a scoped order explicitly with Reorder() before batching. Direct association scopes and preloads are supported. Through joins are excluded.
 
+`None()` and `Limit(0)` still compile the batch scope for the selected database without reading rows. On a loaded page, Grail checks the last cursor before invoking the visitor, even on a short final page. This check catches a NULL at the boundary if the schema has changed since generation. It cannot detect rows excluded by a comparison with NULL. Keep the database's non-null constraints in place.
+
 PostgreSQL uses native scalar comparisons. Array cursors and indexes with non-default operator classes or overridden collations do not establish a usable cursor. SQLite uses the matching unique index’s collations for both ordering and comparisons. Its adapter preserves the last row’s SQL storage classes separately from model values. SQLite date, timestamp and boolean fields are excluded because typed endpoints cannot uniquely describe their stored representations.
 
 ### Writing batches

@@ -195,7 +195,7 @@ func Run[T any](ctx context.Context, q arel.Select[T], d arel.Dialect, s *Schema
 	if visit == nil || opts.UseRanges {
 		return errors.New("record: loaded batches require a visitor and do not accept UseRanges")
 	}
-	return walk(ctx, q, d, s, opts, loaded, func(page arel.Select[T], parts []part[T], n int) (int, []any, error) {
+	return walk(ctx, q, d, s, opts, loaded, func(page arel.Select[T], parts []part[T], _ int) (int, []any, error) {
 		cursor := make([]arel.Term[T], len(parts))
 		for i, p := range parts {
 			cursor[i] = p.expr
@@ -210,8 +210,8 @@ func Run[T any](ctx context.Context, q arel.Select[T], d arel.Dialect, s *Schema
 				return 0, nil, errors.New("record: incomplete batch key")
 			}
 			last, err = snapshot(last)
-		} else if len(rows) == n {
-			last, err = values(parts, &rows[n-1])
+		} else {
+			last, err = values(parts, &rows[len(rows)-1])
 		}
 		if err != nil {
 			return 0, nil, err
@@ -258,7 +258,8 @@ func walk[T any](ctx context.Context, q arel.Select[T], d arel.Dialect, s *Schem
 		q = q.Where(bound(parts, v, i == 1, true))
 	}
 	if q.IsNone() || remaining == 0 {
-		return nil
+		_, _, err := q.BuildFor(d)
+		return err
 	}
 	target, err := scope.BatchTarget(opts.UseRanges)
 	if err != nil {

@@ -134,3 +134,25 @@ func TestNoneRejectsInvalidScope(t *testing.T) {
 		}
 	}
 }
+
+func TestEmptyBatchScope(t *testing.T) {
+	ctx := t.Context()
+	p := inv.Products
+	for _, q := range []orm.Relation[inv.Product]{p.None(), p.Limit(0)} {
+		for _, invalid := range []bool{false, true} {
+			scope := q
+			if invalid {
+				scope = q.Where(p.Name.Expr().ILike("tea"))
+			}
+			opts := record.BatchOptions[inv.Product]{}
+			loaded := scope.FindInBatches(ctx, nil, opts, func([]inv.Product) error { t.Fatal("unexpected loaded page"); return nil })
+			for _, ranges := range []bool{false, true} {
+				opts.UseRanges = ranges
+				pages := scope.InBatches(ctx, nil, opts, func(orm.Relation[inv.Product]) error { t.Fatal("unexpected relation page"); return nil })
+				if (loaded != nil) != invalid || (pages != nil) != invalid {
+					t.Errorf("invalid=%t ranges=%t loaded=%v pages=%v", invalid, ranges, loaded, pages)
+				}
+			}
+		}
+	}
+}
