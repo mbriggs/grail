@@ -494,3 +494,45 @@ func TestPreloadScopeOrder(t *testing.T) {
 		t.Fatal("lost middle filter", found)
 	}
 }
+
+// Zero is a valid SQLite parent key. Check all nine transitions including
+// editing a loaded pointer in place and clearing the relationship.
+func TestParentEdits(t *testing.T) {
+	t.Parallel()
+	ctx, db := catalog(t)
+	if _, err := db.ExecContext(ctx, "INSERT INTO categories VALUES (0,NULL,'Root')"); err != nil {
+		t.Fatal(err)
+	}
+	c := inv.Categories
+	values := []sql.NullInt64{{}, {Valid: true}, {Int64: 1, Valid: true}}
+	for _, from := range values {
+		for _, to := range values {
+			if _, err := db.ExecContext(ctx, "UPDATE categories SET parent_id=? WHERE id=2", from); err != nil {
+				t.Fatal(err)
+			}
+			row, err := c.Find(ctx, db, 2)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !to.Valid {
+				row.ParentID = nil
+			} else if row.ParentID == nil {
+				row.ParentID = &to.Int64
+			} else {
+				*row.ParentID = to.Int64
+			}
+			changes := c.Changes(row)
+			if changes.Any() != (from != to) || changes.Changed(c.ParentID) != (from != to) {
+				t.Fatalf("%v to %v: %v", from, to, changes.Names())
+			}
+			saved, err := c.Save(ctx, db, row)
+			if err != nil || c.Changes(saved).Any() {
+				t.Fatal(saved, err)
+			}
+			var got sql.NullInt64
+			if err := db.QueryRowContext(ctx, "SELECT parent_id FROM categories WHERE id=2").Scan(&got); err != nil || got != to {
+				t.Fatalf("%v to %v: got %v, %v", from, to, got, err)
+			}
+		}
+	}
+}

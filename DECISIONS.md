@@ -521,7 +521,7 @@ The [current contract](ACTIVE_RECORD.md) conflates a failed type assertion
 with an absent change. This can silently suppress application work.
 
 Keep `d.Changed(column)` for the common presence check. For code that needs
-both values, I recommend returning an error on a mismatched stored change
+both values, one option is to return an error on a mismatched stored change
 from the two existing accessors. An absent change still returns a zero
 change and nil error. A sparse diff only knows the types of changed fields.
 
@@ -538,8 +538,31 @@ if parent.Changed() {
 This breaks callers and adds error handling. The [Campfire trials](docs/record.md#reading-typed-changes)
 found that one inferred reader caught common mistakes, but selecting the
 embedded numeric column bypassed the type check. Generating a getter per
-field added 84 methods and changed the diff return types. I still recommend
-checking the existing pair.
+field added 84 methods and changed the diff return types.
+
+**Recommendation after measuring copies.** Keep `Changed`, `Any` and
+`Names`. Remove both readers and `Change[V]`. Read typed fields directly
+when both records are available, as Stockroom already does. When only the
+edited record survives, consider one explicit baseline copy per table.
+
+```go
+if inventory.Categories.Changes(edited).Changed(inventory.Categories.ParentID) {
+    before, ok := inventory.Categories.Baseline(edited) // proposed
+    if !ok {
+        return errors.New("missing category revision")
+    }
+    return moveCategory(ctx, tx, before.ParentID, edited.ParentID)
+}
+```
+
+The [names-only experiment](docs/record.md#keeping-only-changed-names)
+cut the allocation for a pending preview edit from 5 MiB to 64 bytes.
+The proposed copy preserves access after an in-place edit. It costs 140
+net generated lines across the examples and copies every tracked column
+when requested. Callers holding only a diff would need to pass the
+relevant values along with it. A baseline is an untracked comparison
+value and can omit computed columns. Decide whether this tradeoff beats
+the checked pair before changing callers.
 
 ### D25. Should explicit arel types use pointer row tags?
 

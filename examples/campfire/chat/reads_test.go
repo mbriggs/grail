@@ -172,3 +172,33 @@ INSERT INTO messages(room_id,creator_id,body,filename) VALUES(1,1,'','data.bin')
 		})
 	}
 }
+
+// Exclude the initial scan and revision snapshot. Each check asks about
+// one field while a second field holds the largest allowed payload.
+func BenchmarkPendingEdits(b *testing.B) {
+	b.Run("rename", func(b *testing.B) {
+		emoji := CustomEmoji{ID: 1, Name: "tea", Image: make([]byte, MaxEmojiSize)}
+		snapshotCustomEmoji(&emoji)
+		emoji.Name = "cup"
+		b.ReportAllocs()
+		for b.Loop() {
+			d := CustomEmojis.Changes(emoji)
+			if !d.Changed(&CustomEmojis.Name) || d.Changed(&CustomEmojis.Image) {
+				b.Fatal(d.Names())
+			}
+		}
+	})
+	b.Run("clear-preview", func(b *testing.B) {
+		preview := []byte("thumbnail")
+		file := MessageFile{MessageID: 1, Original: make([]byte, MaxFileSize), Preview: &preview}
+		snapshotMessageFile(&file)
+		file.Preview = nil
+		b.ReportAllocs()
+		for b.Loop() {
+			d := MessageFiles.Changes(file)
+			if !d.Changed(&MessageFiles.Preview) || d.Changed(&MessageFiles.Original) {
+				b.Fatal(d.Names())
+			}
+		}
+	})
+}

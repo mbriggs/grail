@@ -1027,9 +1027,53 @@ for nil to 9, 9 to nil and both unchanged cases, alongside a name edit
 or unchanged name. Reading both fields from an existing diff took two
 allocations with columns passed by value and zero with their addresses
 (1,000 runs per case, no SQL). The getters passed addresses internally
-in the second run. Keep the simple presence check and handle type
-mismatches explicitly when reading stored values, pending
-[D24](../DECISIONS.md#d24-how-should-a-dirty-read-handle-the-wrong-field-shape).
+in the second run.
+
+### Keeping only changed names
+
+Rails exposes both change predicates and value pairs in
+`active_record/attribute_methods/dirty.rb`. Upstream Campfire uses the
+password digest predicate to decide when to rotate sessions. Stockroom
+already reads the count from a locked original and the saved row. No
+production example calls either typed reader. The important exception
+is an in-place edit when the only old value lives in a private revision.
+
+Two Go overlays at `2acde22` removed `Change[V]`, `ChangeFor` and
+`NullableChangeFor`. The diff kept an ordered slice of changed names.
+That removed 44 lines in record and let Changes compare directly against
+the private revision without exposing its contents. One variant also
+generated `Baseline(row) (T, bool)` to copy that revision on request.
+This copy is untracked and omits associations and non-key computed
+values. A draft yields its defaults and an untracked input returns false.
+
+| Check | Current bytes / allocations | Names only bytes / allocations | Current → names only |
+| --- | ---: | ---: | ---: |
+| Stockroom unchanged Diff | 0 / 0 | 0 / 0 | 24 → 21 ns |
+| Stockroom restock Diff | 328 / 6 | 112 / 3 | 113 → 65 ns |
+| Rename emoji with 128 KiB image | 131,345 / 6 | 64 / 3 | 8.99 → 2.05 µs |
+| Clear preview with 5 MiB original | 5,243,094 / 8 | 64 / 3 | 212 → 88 µs |
+
+Medians of three 500 ms runs, Go 1.27.3 darwin/arm64, six processors.
+[Campfire](../examples/campfire/chat/reads_test.go) and
+[Stockroom](../examples/store/inventory/product_test.go) exclude the
+initial scan. These checks execute no SQL. Comparing equal file bytes
+still reads the whole file. Explicitly copying a baseline also copies
+the bytes. Neither trial changed the cost of loading a row.
+
+| Variant | Generated lines across three examples | Chat archive bytes | Median compile |
+| --- | ---: | ---: | ---: |
+| Current | 4,072 | 263,141,308 | 5.989 s |
+| Names only | 4,052 | 262,794,884 | 6.093 s |
+| Names and optional baseline copy | 4,212 | 263,090,186 | 5.987 s |
+
+Three warm-export compiles each with six workers. Times overlapped.
+The overlays edited generated output directly. No generator or production
+caller changed. The [SQLite parent histories](../examples/sqlite/associations_test.go)
+checked all nine transitions between NULL, zero and one in the current
+and baseline builds. The latter also passed Stockroom edit histories,
+the Rails revision input comparison and checks that mutating a returned
+pointer or image leaves the private baseline intact. The API tradeoff
+remains open in [D24](../DECISIONS.md#d24-how-should-a-dirty-read-handle-the-wrong-field-shape).
 
 ## Audit sequence
 

@@ -60,7 +60,8 @@ unless a reproduced crash, silent write or data loss warrants interruption.
   with a database insert.
 - [ ] **Generated record integrity.** [SQLite temporal keys](../recordgen/testdata/sqlite_test.go)
   now survive deferred touches and savepoint destruction. [Campfire trials](record.md#reading-typed-changes)
-  exposed a bypass in inferred field types. Resolve the
+  exposed a bypass in inferred field types. [Names-only diffs](record.md#keeping-only-changed-names)
+  avoided copying untouched attachments. Resolve the
   [dirty accessor mismatch](../DECISIONS.md#d24-how-should-a-dirty-read-handle-the-wrong-field-shape).
   Require correct round trips or explicit rejection, including negative
   compiler tests where the types can enforce the rule.
