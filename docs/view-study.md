@@ -243,3 +243,15 @@ navigation decisions into `ShowLatestLink()` and `Paging()`. The race
 run matched the original HTML in 32 form cases and 512 timeline cases,
 including independent before and after cursors. Earlier timings cover
 the original templates and exclude these changes.
+
+## Controller helpers
+
+The [D38 trial](../DECISIONS.md#d38-expose-the-request-controller-as-view)
+passed the controller alongside the input to each translated partial.
+One shared template set rendered 100 concurrent requests, alternating
+guests and signed-in viewers. Two levels of partials checked the viewer,
+escaped output and per-controller helper call counts. The loader
+rejected private fields, incompatible arguments and attempts to bind
+`view` as a local. A method taking a context ran when the input
+explicitly supplied one. This test used a controller fixture. The
+application comparisons still use their original entry points.

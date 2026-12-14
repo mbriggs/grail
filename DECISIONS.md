@@ -596,8 +596,9 @@ verified against Health and Campfire.
 Keep HTTP handlers as the server and middleware boundary. A conventional
 controller gets a fresh instance per request and embeds `web.Controller`,
 directly or through an application controller. Pass context explicitly.
-An action can return typed data for its implicit view. Only that value
-becomes the template data. Keep direct HTTP handlers available.
+An action can return typed data for its implicit view. That value becomes
+`data`. The [controller is available as view](#d38-expose-the-request-controller-as-view).
+Keep direct HTTP handlers available.
 
 Illustrative signatures, with a validated ID prepared before dispatch:
 
@@ -614,8 +615,8 @@ func (c *ProductsController) Show(ctx context.Context) (inventory.Product, error
 
 A view with several variables can receive an action-specific struct.
 For example, `ProductShow` can carry the product, categories, suppliers,
-price and edit permission. This keeps dependencies out of templates and
-avoids accumulating unrelated fields across actions. Return an error
+price and edit permission. This avoids accumulating unrelated fields
+across actions. Return an error
 to skip implicit rendering. Verify the design against Stockroom and
 Campfire before fixing the registration and response signatures.
 
@@ -737,6 +738,29 @@ state. Keep presentation choices on the view data and domain predicates
 such as Stockroom's `Product.InStock()` with the domain. This costs a few
 extra characters for simple checks and prevents implicit tests of prices,
 optional booleans and always-true struct values.
+
+### D38. Expose the request controller as view
+
+Reserve `view` for the request's controller. Layouts, loops and nested
+partials keep the same instance even when a partial receives new
+`data`. Use exported fields and methods, including those promoted by
+ordinary Go embedding. Put shared helpers on ApplicationController and
+specialized helpers on the controller that uses them.
+
+```jinja
+{% if view.SignedIn() %}
+  <p>Welcome, {{ view.CurrentUser.Name }}</p>
+{% end %}
+<p>{{ view.StockStatus(data) }}</p>
+```
+
+This removes the separate view hierarchy, factories and registration
+lists for ordinary helpers. Treat templates as trusted application
+code. Exported controller dependencies and methods can be reachable.
+Keep infrastructure private where practical. Apply ordinary argument
+checks without injecting a context or filtering methods by signature.
+Revisit a diagnostic or restriction for context-taking methods if
+application experience shows a problem.
 
 ## Pending
 

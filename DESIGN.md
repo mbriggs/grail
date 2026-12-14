@@ -104,7 +104,9 @@ embed shared request behavior and return typed data for implicit views.
 A single record can stand alone. Group several view variables in a
 purpose-specific struct. A view reads its input as
 [`data`](DECISIONS.md#d36-reserve-data-for-the-current-view-input).
-Loops preserve that value. A partial receives its own input.
+Loops preserve that value. A partial receives its own input. The
+[request controller](DECISIONS.md#d38-expose-the-request-controller-as-view)
+remains available as `view` throughout the render.
 [Conditions follow Go's boolean rules](DECISIONS.md#d37-require-boolean-conditions-in-views).
 Put complex predicates in Go functions or methods.
 Keep explicit responses and plain handlers available.
