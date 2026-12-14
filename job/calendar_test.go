@@ -22,7 +22,7 @@ func TestRecurringFugit(t *testing.T) {
 		Runs map[string]time.Time
 	}
 	check(t, json.Unmarshal(data, &cases))
-	if len(cases) < 228 {
+	if len(cases) < 238 {
 		t.Fatal("missing schedule fixtures")
 	}
 	for _, tc := range cases {
@@ -92,6 +92,7 @@ func TestRecurringHourWindows(t *testing.T) {
 func TestRecurringInvalidPhrases(t *testing.T) {
 	t.Parallel()
 	for _, spec := range []string{
+		"@reboot", "@NOON", "@noon tomorrow", "TZ=UTC @noon America/Toronto",
 		"every weekday every 30 seconds", "every 2 days every Monday", "every 3M every Saturday",
 		"every weekday every hour every Monday", "every 15 minutes every 2 hours", "every weekday every Friday",
 		"every day from 9:15 to 17:15", "every 2 hours from 9am to 5pm", "every day from 9am to 5pm at 2pm",

@@ -451,6 +451,7 @@ Use five cron fields with optional leading seconds, named schedules such as `@ho
 | `every hour at minute 12` | `12 * * * *` |
 | `every 2 hours at minutes 0, 15 and 45` | `0,15,45 */2 * * *` |
 | `at 5am every day` | `0 5 * * *` |
+| `@noon America/Toronto` | `CRON_TZ=America/Toronto 0 12 * * *` |
 | `every day at 00:40 and 15:40` | `40 0,15 * * *` |
 | `every Thursday at 1 AM` | `0 1 * * 4` |
 | `every Mon, Wed, and Fri at 9am` | `0 9 * * 1,3,5` |

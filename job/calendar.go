@@ -48,7 +48,9 @@ func normalizeSchedule(spec string) (string, error) {
 		}
 	}
 	spec = strings.Join(fields, " ")
-	if phrase {
+	if spec == "@noon" {
+		spec, changed = "0 12 * * *", true
+	} else if phrase {
 		cron, err := naturalCron(strings.ToLower(spec))
 		if err != nil {
 			return "", err
