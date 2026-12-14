@@ -35,8 +35,12 @@
 <audio controls preload="none" src="/rooms/{{.RoomID}}/messages/{{.ID}}/attachment?v={{.UpdatedAt.UnixMicro}}"></audio>
 </campfire-audio>
 {{end}}
+{{if .HasPreview}}
+<campfire-picture data-file="/rooms/{{.RoomID}}/messages/{{.ID}}/attachment?revision={{.UpdatedAt.UnixMicro}}">
+<a href="/rooms/{{.RoomID}}/messages/{{.ID}}/preview?revision={{.UpdatedAt.UnixMicro}}"><img loading="lazy" alt="{{.Filename}}" src="/rooms/{{.RoomID}}/messages/{{.ID}}/preview?revision={{.UpdatedAt.UnixMicro}}"></a>
+</campfire-picture>
+{{end}}
 <a class="attachment" href="/rooms/{{.RoomID}}/messages/{{.ID}}/attachment" download aria-label="Download {{.Filename}}">
-{{if .HasPreview}}<img loading="lazy" alt="" src="/rooms/{{.RoomID}}/messages/{{.ID}}/preview?v={{.UpdatedAt.UnixMicro}}">{{end}}
 <span>↓ {{.Filename}} · {{.ByteSize}} bytes</span></a>
 {{end}}{{end}}
 

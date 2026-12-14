@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -104,21 +105,27 @@ func (m Message) Formatted() richtext.Content {
 	return doc
 }
 
+type Download struct {
+	Filename  string
+	Data      []byte
+	UpdatedAt time.Time
+}
+
 // Attachment reads only the requested representation. Membership and file
 // selection share one snapshot, even during a replacement or revocation.
-func (u User) Attachment(ctx context.Context, db record.DB, roomID, id int64, preview bool) (Upload, error) {
+func (u User) Attachment(ctx context.Context, db record.DB, roomID, id int64, preview bool) (Download, error) {
 	column := "f.original"
 	if preview {
 		column = "f.preview"
 	}
-	rows, err := db.Query(ctx, `SELECT m.filename,`+column+`
+	rows, err := db.Query(ctx, `SELECT m.filename,`+column+`,m.updated_at
  FROM messages m JOIN message_files f ON f.message_id=m.id
  JOIN memberships mm ON mm.room_id=m.room_id
  WHERE mm.user_id=$1 AND m.room_id=$2 AND m.id=$3 AND `+column+` IS NOT NULL`, u.ID, roomID, id)
 	if err != nil {
-		return Upload{}, err
+		return Download{}, err
 	}
-	return pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[Upload])
+	return pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[Download])
 }
 
 func (m Message) PlainText() string {

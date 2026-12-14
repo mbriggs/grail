@@ -39,6 +39,14 @@
 </form>
 <form class="search" action="/rooms/{{.Room.ID}}">
 <input type="search" name="q" value="{{.Cursor.Search}}" aria-label="Search this room" placeholder="Search this room"><button>Search</button></form>
+<template id="picture-viewer">
+<dialog class="picture" aria-label="Picture preview">
+<img alt="">
+<a download>Download</a> <button type="button" hidden aria-live="polite">Share</button>
+<form method="dialog"><button>Close</button></form>
+</dialog>
+</template>
+<script defer src="/assets/picture.js"></script>
 <script defer src="/assets/audio.js"></script>
 <script defer src="/assets/editor.js"></script>
 <script defer src="/assets/messages.js"></script>

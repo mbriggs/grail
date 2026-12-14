@@ -103,7 +103,12 @@ textarea, .search input { min-width: 0; flex: 1; font: inherit; resize: vertical
 .upload-file { display: flex; flex-wrap: wrap; gap: .4rem; font-size: .8rem; color: #59574f; align-items: center; padding: .55rem; border-top: 1px solid #eee }
 .upload-file input[type=file] { min-width: 0; max-width: 100%; font-size: .85rem }
 .attachment { display: block; overflow-wrap: anywhere }
-.attachment img { display: block; max-width: 100%; max-height: 20rem; margin-block: .6rem; border-radius: .5rem }
+.picture { border: none; border-radius: 1rem; text-align: center }
+.picture::backdrop { background: #000b }
+.picture form { display: inline }
+.picture img { display: block; margin: 0 auto 1rem; max-width: 85vw; max-height: 70vh }
+.picture a { margin-right: .5rem }
+campfire-picture img { cursor: zoom-in; display: block; max-width: 100%; max-height: 20rem; margin-block: .6rem; border-radius: .5rem }
 @media(max-width: 640px) {
  .compose { display: grid; grid-template-columns: minmax(0, 1fr) auto }
  .compose .editor { grid-column: 1/-1; grid-row: 1 }

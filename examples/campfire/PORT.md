@@ -198,6 +198,14 @@ The [message transaction](chat/message.go) locks the room and rechecks membershi
 - Compare `../rails/activestorage/app/models/active_storage/{attachment,blob,filename}.rb` and Campfire’s `app/controllers/concerns/active_storage_processed_representations.rb`. The example owns one original and an optional PNG thumbnail per message. A separate table keeps file bytes out of list queries. Replacements commit with the message and deletion cascades. Each download and preview reads the requested representation and membership in a single query. Browser uploads go through the application. There are no public blob URLs or direct uploads.
 - The demo caps originals at 5 MiB and images at 16 million pixels for decoding. Preview generation runs before the write transaction, bounded to 1200 by 800. Original files are served as downloads, including damaged inputs. External storage, video processing, shared blobs and asynchronous variants need their own lifecycle and failure tests.
 
+### Picture sharing
+
+All six cases in Campfire’s `test/system/sharing_files_test.rb` passed with 28 assertions. Its `lightbox_controller.js` and `web_share_controller.js` keep a downloaded file for one more gesture when the first share loses user activation. [Grail’s viewer](web/assets/picture.js) gives each opening its own download and retry. Closing it or replacing the message drops that state. The second gesture reuses bytes already delivered to the browser and makes no new authorization request.
+
+Rails’ `activestorage/app/controllers/active_storage/blobs/proxy_controller.rb` addresses a blob by signed ID. Grail’s message URL can point to a replacement. The [file handler](web/files.go) checks the requested message timestamp against the same snapshot as membership and file bytes. A stale timestamp returns 404. Only a generated PNG is displayed. Sharing requires a filename extension matching the detected original image type.
+
+[Chrome](testdata/sharing.mjs) exercises live uploads, original bytes and name, refusals, duplicate clicks, stale retries, blocked downloads, mismatched types and removal during download. Both suites simulate the native share sheet. OS delivery, progress percentages and non-image sharing remain unverified.
+
 ### Audio playback
 
 Upstream `app/helpers/messages/attachment_presentation.rb` renders native audio controls for an audio blob. `audio_player_controller.js` adds a named toggle, duration and seek slider. The upstream Chrome case in `test/system/playing_audio_messages_test.rb` passed with nine assertions. [Grail’s Chrome scenario](testdata/audio.mjs) checks a streamed MP3, seeks to one second, observes playback advance, pauses, reloads and checks a mislabeled text file. The [fixture](testdata/tone.mp3) is a locally generated two-second 440 Hz sine wave.

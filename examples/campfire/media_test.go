@@ -114,6 +114,14 @@ func TestFileAccess(t *testing.T) {
 	if !bytes.Equal(res.Body.Bytes(), pic.Bytes()) || res.Header().Get("Content-Type") != "application/octet-stream" || !strings.HasPrefix(res.Header().Get("Content-Disposition"), "attachment;") {
 		t.Fatal("download mismatch")
 	}
+	var revision int64
+	check(t, db.QueryRow(t.Context(), "SELECT (extract(epoch FROM updated_at)*1000000)::bigint FROM messages WHERE id=1").Scan(&revision))
+	version := fmt.Sprintf("?revision=%d", revision)
+	original := b.request(file+version, nil, nil)
+	expect(t, original, 200, "")
+	if original.Header().Get("X-File-Type") != "image/png" || !bytes.Equal(original.Body.Bytes(), pic.Bytes()) {
+		t.Fatal("wrong original for sharing")
+	}
 	edit := url.Values{"_method": {"PATCH"}, "room[name]": {"Secret"}, "user_ids[]": {"1"}}
 	expect(t, admin.request("/rooms/closeds/1", edit, nil), 302, "/rooms/1")
 	for _, endpoint := range []string{file, thumb} {
@@ -121,6 +129,7 @@ func TestFileAccess(t *testing.T) {
 	}
 	change := url.Values{"_method": {"PATCH"}, "message[format]": {"html"}, "message[body]": {`<a href="javascript:bad()">safe</a><script>bad()</script>`}}
 	expect(t, admin.requestFile(path+"/1", change, attachmentField, "broken.png", []byte("broken")), 302, path+"/1")
+	expect(t, admin.request(file+version, nil, nil), 404, "")
 	expect(t, admin.request(thumb, nil, nil), 404, "")
 	if admin.request(file, nil, nil).Body.String() != "broken" {
 		t.Fatal("broken image discarded")

@@ -6,6 +6,7 @@ import (
 	"mime"
 	"net/http"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 
@@ -48,12 +49,21 @@ func (a *app) file(preview bool) func(http.ResponseWriter, *http.Request, messag
 		if err != nil {
 			return err
 		}
+		// Message URLs survive edits. Never send a replacement under the
+		// filename of a picture still open in another viewer's room.
+		if rev := r.URL.Query().Get("revision"); rev != "" && rev != strconv.FormatInt(f.UpdatedAt.UnixMicro(), 10) {
+			http.NotFound(w, r)
+			return nil
+		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
 		if preview {
 			w.Header().Set("Content-Type", "image/png")
 		} else {
 			w.Header().Set("Content-Type", "application/octet-stream")
+			if r.URL.Query().Has("revision") {
+				w.Header().Set("X-File-Type", http.DetectContentType(f.Data))
+			}
 			w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": f.Filename}))
 		}
 		http.ServeContent(w, r, f.Filename, time.Time{}, bytes.NewReader(f.Data))

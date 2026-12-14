@@ -145,11 +145,11 @@ The [port ledger](PORT.md) tracks the smaller set of behaviors exercised in Go. 
 | `system/recording_voice_notes_test.rb` | 5 |  |
 | `system/sending_messages_test.rb` | 9 | [Yes](PORT.md#composing-editing-and-deleting) |
 | `system/session_reset_test.rb` | 1 |  |
-| `system/sharing_files_test.rb` | 6 |  |
+| `system/sharing_files_test.rb` | 6 | [Yes](PORT.md#picture-sharing) |
 | `system/starting_pings_test.rb` | 1 |  |
 | `system/subscribing_to_notifications_test.rb` | 2 |  |
 | `system/unfurling_links_test.rb` | 1 |  |
 | `system/unread_rooms_test.rb` | 4 |  |
 | `system/uploading_files_test.rb` | 5 | [Yes](PORT.md#file-uploads) |
 | `system/using_custom_emoji_test.rb` | 6 |  |
-| **Total** | **994** | **43 files plus one partial** |
+| **Total** | **994** | **44 files plus one partial** |
