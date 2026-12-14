@@ -241,3 +241,33 @@ func TestRecurringRun(t *testing.T) {
 		}
 	}
 }
+
+func TestRecurringShortMonth(t *testing.T) {
+	t.Parallel()
+	db := testdb.Postgres(t, Migrations())
+	ctx := t.Context()
+	const q Queue[int] = "reports"
+	var s Scheduler
+	for _, date := range []string{"29th", "31st"} {
+		task, err := Recurring(date, "every "+date+" of the month at noon", q, 1, Options{})
+		check(t, err)
+		s.Static = append(s.Static, task)
+	}
+	check(t, s.Sync(ctx, db))
+	_, err := db.Exec(ctx, `UPDATE grail_jobs.recurring_tasks SET next_at = CASE task_key
+      WHEN '29th' THEN timestamptz '2024-01-29 12:00 UTC'
+      ELSE timestamptz '2024-01-31 12:00 UTC' END`)
+	check(t, err)
+	n, err := s.Tick(ctx, db)
+	check(t, err)
+	if n != 2 {
+		t.Fatal(n)
+	}
+	for key, want := range map[string]string{"29th": "2024-02-29T12:00:00Z", "31st": "2024-03-31T12:00:00Z"} {
+		var next time.Time
+		check(t, db.QueryRow(ctx, "SELECT next_at FROM grail_jobs.recurring_tasks WHERE task_key=$1", key).Scan(&next))
+		if next.UTC().Format(time.RFC3339) != want {
+			t.Errorf("%s advanced to %v, want %s", key, next, want)
+		}
+	}
+}

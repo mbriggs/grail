@@ -104,8 +104,9 @@ var (
 	zoneSuffix     = regexp.MustCompile(`^[A-Za-z_]+/[A-Za-z_]`)
 	intervalPhrase = regexp.MustCompile(`^(?:([1-9][0-9]*) )?(second|minute|hour|day|week|month|year)s?$`)
 	wallClock      = regexp.MustCompile(`^([0-9]{1,2})(?::([0-9]{2}))?(?: ?(am|pm))?$`)
+	monthlyPhrase  = regexp.MustCompile(`^(?:([1-9][0-9]*) )?months? on (days?|the) (.+)$`)
 	weekdayRange   = regexp.MustCompile(`^([a-z]+)(?: *- *| to | through )([a-z]+)$`)
-	weekdaySep     = regexp.MustCompile(` *, *(?:(?:and|or) )?| (?:and|or) `)
+	calendarSep    = regexp.MustCompile(` *, *(?:(?:and|or) )?| (?:and|or) `)
 )
 
 func naturalCron(spec string) (string, error) {
@@ -123,6 +124,31 @@ func naturalCron(spec string) (string, error) {
 		return intervalCron(match, at, invalid)
 	}
 	fields := []string{"0", "0", "*", "*", "*"}
+	if ordinal, ok := strings.CutSuffix(period, " of the month"); ok {
+		// Fugit can silently drop later dates in this shorthand. Accept a
+		// single ordinal here and require "month on the ..." for lists.
+		day := ordinalDay(ordinal)
+		if day < 1 {
+			return "", invalid
+		}
+		fields[2] = strconv.Itoa(day)
+		return applyCronTimes(fields, at, invalid)
+	}
+	if match := monthlyPhrase.FindStringSubmatch(period); match != nil {
+		step, err := cronStep(match[1], "month", invalid)
+		if err != nil {
+			return "", err
+		}
+		parse := numberedDay
+		if match[2] == "the" {
+			parse = ordinalDay
+		}
+		fields[2], fields[3] = calendarList(match[3], parse), step
+		if fields[2] == "" || strings.HasPrefix(match[3], "the ") {
+			return "", invalid
+		}
+		return applyCronTimes(fields, at, invalid)
+	}
 	if period == "weekday" || period == "weekdays" {
 		fields[4] = "1-5"
 		return applyCronTimes(fields, at, invalid)
@@ -132,6 +158,48 @@ func naturalCron(spec string) (string, error) {
 		return "", invalid
 	}
 	return applyCronTimes(fields, at, invalid)
+}
+
+func numberedDay(s string) int {
+	if len(s) > 2 || strings.HasPrefix(s, "+") {
+		return -1
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 1 || n > 31 {
+		return -1
+	}
+	return n
+}
+
+var ordinalWords = strings.Fields(`first second third fourth fifth sixth seventh eighth ninth tenth
+eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth
+twenty-first twenty-second twenty-third twenty-fourth twenty-fifth twenty-sixth twenty-seventh
+twenty-eighth twenty-ninth thirtieth thirty-first`)
+
+var ordinalNumbers = strings.Fields(`1st 2nd 3rd 4th 5th 6th 7th 8th 9th 10th
+11th 12th 13th 14th 15th 16th 17th 18th 19th 20th
+21st 22nd 23rd 24th 25th 26th 27th 28th 29th 30th 31st`)
+
+func ordinalDay(s string) int {
+	s = strings.TrimPrefix(s, "the ")
+	for _, names := range [][]string{ordinalWords, ordinalNumbers} {
+		if i := slices.Index(names, s); i >= 0 {
+			return i + 1
+		}
+	}
+	return -1
+}
+
+func calendarList(s string, parse func(string) int) string {
+	var values []string
+	for _, name := range calendarSep.Split(s, -1) {
+		n := parse(name)
+		if n < 0 {
+			return ""
+		}
+		values = append(values, strconv.Itoa(n))
+	}
+	return strings.Join(values, ",")
 }
 
 func weekdayNumber(name string) int {
@@ -146,25 +214,19 @@ func weekdayNumber(name string) int {
 // Accept one inclusive range or a list of individual days. Expand ranges
 // because cron fields cannot wrap from Saturday back to Sunday.
 func cronWeekdays(period string) string {
+	bounds := weekdayRange.FindStringSubmatch(period)
+	if bounds == nil {
+		return calendarList(period, weekdayNumber)
+	}
+	first, last := weekdayNumber(bounds[1]), weekdayNumber(bounds[2])
+	if first < 0 || last < 0 {
+		return ""
+	}
 	var days []string
-	if bounds := weekdayRange.FindStringSubmatch(period); bounds != nil {
-		first, last := weekdayNumber(bounds[1]), weekdayNumber(bounds[2])
-		if first < 0 || last < 0 {
-			return ""
-		}
-		for day := first; ; day = (day + 1) % 7 {
-			days = append(days, strconv.Itoa(day))
-			if day == last {
-				break
-			}
-		}
-	} else {
-		for _, name := range weekdaySep.Split(period, -1) {
-			day := weekdayNumber(name)
-			if day < 0 {
-				return ""
-			}
-			days = append(days, strconv.Itoa(day))
+	for day := first; ; day = (day + 1) % 7 {
+		days = append(days, strconv.Itoa(day))
+		if day == last {
+			break
 		}
 	}
 	return strings.Join(days, ",")

@@ -3,6 +3,7 @@ package job
 import (
 	"encoding/json"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -20,7 +21,7 @@ func TestRecurringFugit(t *testing.T) {
 		Runs map[string]time.Time
 	}
 	check(t, json.Unmarshal(data, &cases))
-	if len(cases) < 30 {
+	if len(cases) < 38 {
 		t.Fatal("missing schedule fixtures")
 	}
 	for _, tc := range cases {
@@ -46,7 +47,11 @@ func TestRecurringFugit(t *testing.T) {
 func TestRecurringInvalidPhrases(t *testing.T) {
 	t.Parallel()
 	for _, spec := range []string{"once a year", "tomorrow", "every 0 minutes", "every day at 25", "every day at 12:60", "every day at 14pm", "every day at 0am", "every day at", "every day at 12:25 and", "at 5am", "every day at noon Local", "every hour at minute 60", "CRON_TZ=UTC every day Europe/Madrid", "TZ=Local every day", "every day at 9am Bad/Zone", "every day at 00:40 and 15:20",
-		"every Mon-Fri and Sun", "every Thu to", "every Mon or", "every Fri,,Sat", "every Mon-Tues", "every Tue thru Thu", "every Monday or Tue-Wed"} {
+		"every Mon-Fri and Sun", "every Thu to", "every Mon or", "every Fri,,Sat", "every Mon-Tues", "every Tue thru Thu", "every Monday or Tue-Wed",
+		"every 1st and 15th of the month", "every month on day 0", "every month on day 32",
+		"every month on day +1", "every month on days 5, 15,", "every 13 months on day 1",
+		"every month on the the first", "every month on the 21th", "every month on the 2st", "every 30 of the month",
+		"every month on the 31st and 32nd", "every 0 months on day 3"} {
 		_, err := Recurring("x", spec, Queue[int]("a"), 0, Options{})
 		if err == nil {
 			t.Errorf("accepted %q", spec)
@@ -203,7 +208,7 @@ func TestRecurringRepeatedHour(t *testing.T) {
 }
 
 func FuzzRecurring(f *testing.F) {
-	for _, s := range []string{"", "CRON_TZ=", "TZ=UTC", "every week on Tuesday", "every Fri through Mon", "every Mon, Wed, or Sat", "every day at 5:00 and 6:00", "every 3 minutes", "* * * * *", "0 3 * * * Australia/Lord_Howe", "@every 1s"} {
+	for _, s := range []string{"", "CRON_TZ=", "TZ=UTC", "every week on Tuesday", "every Fri through Mon", "every 29th of the month", "every month on days 1, 15 and 31", "every Mon, Wed, or Sat", "every day at 5:00 and 6:00", "every 3 minutes", "* * * * *", "0 3 * * * Australia/Lord_Howe", "@every 1s"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
@@ -259,6 +264,30 @@ func TestRecurringWeekdayRanges(t *testing.T) {
 					}
 					break
 				}
+			}
+		}
+	}
+}
+
+// Walk each numbered date through an ordinary leap year and a century
+// without February 29. A short month must be skipped, never clamped.
+func TestRecurringMonthDays(t *testing.T) {
+	t.Parallel()
+	for day := 1; day <= 31; day++ {
+		task, err := Recurring("monthly", "every month on day "+strconv.Itoa(day), Queue[int]("reports"), 1, Options{})
+		check(t, err)
+		for _, year := range []int{2024, 2100} {
+			after := time.Date(year, 1, 1, 0, 0, 0, 0, time.UTC).Add(-1)
+			for month := time.January; month <= time.December; month++ {
+				want := time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+				if want.Month() != month {
+					continue
+				}
+				got, err := task.Next(after)
+				if err != nil || !got.Equal(want) {
+					t.Fatalf("day %d after %v got %v (%v), want %v", day, after, got, err, want)
+				}
+				after = got
 			}
 		}
 	}
