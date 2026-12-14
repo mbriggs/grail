@@ -3,6 +3,7 @@ package job
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -254,6 +255,59 @@ func TestBatchAdmissionDiscards(t *testing.T) {
 	check(t, err)
 	if b.FinishedAt == nil || b.Completed != 4 {
 		t.Fatal(b)
+	}
+}
+
+// A worker shares delivery and maintenance polls in Stockroom. Even when
+// an entire page fails, the next rotation must reach the healthy batch.
+func TestBatchMaintenanceRotates(t *testing.T) {
+	t.Parallel()
+	db := testdb.Postgres(t, Migrations())
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	_, err := db.Exec(ctx, "ALTER TABLE grail_jobs.pending ADD CONSTRAINT reject_broken CHECK (queue <> 'broken')")
+	check(t, err)
+	_, err = db.Exec(ctx, `INSERT INTO grail_jobs.batches(description,metadata,started_at,on_finish)
+ SELECT 'stalled','{}',now()-interval '1 day',
+ jsonb_build_object('Queue', CASE WHEN n <= $1 THEN 'broken' ELSE 'finish' END,'Priority',0,'Discard',false)
+ FROM generate_series(1,$1::integer+1) n ORDER BY n`, DefaultBatchSize)
+	check(t, err)
+	var events []int
+	ctx = WithObserver(ctx, func(_ context.Context, e Event) {
+		if e.Kind == SweepStalledBatches {
+			events = append(events, e.Count)
+		}
+	})
+	poll := BatchMaintenance(db)
+	delivery := func(ctx context.Context) (bool, error) {
+		events = append(events, 0)
+		if len(events) == 2 {
+			// A batch that stalls after the first page belongs to a later
+			// cycle. Continuing with a fresh cutoff would also retry failures.
+			_, err := db.Exec(ctx, `INSERT INTO grail_jobs.batches(description,metadata,started_at,on_finish)
+ SELECT 'late','{}',clock_timestamp(),on_finish FROM grail_jobs.batches ORDER BY id DESC LIMIT 1`)
+			return false, err
+		}
+		if len(events) > 6 {
+			return false, errors.New("retried failed batches in the same pass")
+		}
+		return false, nil
+	}
+	check(t, Worker{Queues: []Poll{poll, delivery}}.Drain(ctx))
+	if !slices.Equal(events, []int{DefaultBatchSize, 0, 1, 0}) {
+		t.Fatalf("page sizes interleaved with delivery polls: %v", events)
+	}
+	var failed, ready int
+	check(t, db.QueryRow(ctx, `SELECT (SELECT count(*) FROM grail_jobs.batches WHERE callback_error='23514'),
+ (SELECT count(*) FROM grail_jobs.pending WHERE queue='finish')`).Scan(&failed, &ready))
+	if failed != DefaultBatchSize || ready != 1 {
+		t.Fatalf("failed=%d ready=%d", failed, ready)
+	}
+	// A new poller has its own timer and sees the later batch.
+	check(t, Worker{Queues: []Poll{BatchMaintenance(db)}}.Drain(ctx))
+	check(t, db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.pending WHERE queue='finish'").Scan(&ready))
+	if ready != 2 {
+		t.Fatalf("next sweep: %d ready", ready)
 	}
 }
 

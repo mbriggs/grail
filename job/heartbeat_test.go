@@ -426,13 +426,13 @@ func TestSharedMaintenancePoll(t *testing.T) {
 		release := make(chan struct{})
 		done := make(chan struct{})
 		calls := 0
-		poll := maintenancePoll(func(context.Context) (int64, error) {
+		poll := maintenancePoll(func(context.Context) (int64, bool, error) {
 			calls++
 			if calls == 1 {
 				<-release
-				return 0, outage
+				return 0, false, outage
 			}
-			return 1, nil
+			return 1, false, nil
 		})
 		go func() {
 			defer close(done)
@@ -451,6 +451,35 @@ func TestSharedMaintenancePoll(t *testing.T) {
 			if worked, err := poll(ctx); worked != want || err != nil || calls != 2 {
 				t.Errorf("after release: %v %v calls=%d", worked, err, calls)
 			}
+		}
+	})
+}
+
+func TestMaintenancePageFailure(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		calls := 0
+		poll := maintenancePoll(func(context.Context) (int64, bool, error) {
+			calls++
+			if calls == 2 {
+				return 0, true, outage
+			}
+			return 0, true, nil
+		})
+		if worked, err := poll(ctx); !worked || err != nil {
+			t.Fatal(worked, err)
+		}
+		time.Sleep(30 * time.Second)
+		if worked, err := poll(ctx); worked || !errors.Is(err, outage) {
+			t.Fatal(worked, err)
+		}
+		if worked, err := poll(ctx); worked || err != nil || calls != 2 {
+			t.Fatal("retried immediately", worked, err, calls)
+		}
+		time.Sleep(30 * time.Second)
+		if worked, err := poll(ctx); !worked || err != nil || calls != 3 {
+			t.Fatal("lost original deadline", worked, err, calls)
 		}
 	})
 }

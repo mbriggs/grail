@@ -193,6 +193,8 @@ scenarios. A working library integration can satisfy one.
   callbacks across pages. With a page size of two, two rejected callbacks
   previously delayed three healthy ones until later cycles. One pass now
   reaches all five in three page queries without retrying either failure.
+  [Worker recovery](../job/batch_test.go) also reaches later pages,
+  rotating through delivery between pages and deferring new arrivals.
   [Fresh installation and upgrade tests](../job/install_test.go) cover
   locked work and retry with the current sequence. Stockroom and Campfire
   both copy it. A [single-script trial](../COVERAGE.md#job-schema-baseline-trial)

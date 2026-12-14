@@ -409,8 +409,17 @@ func Batches(ctx context.Context, db record.DB, before BatchID, size int) ([]Bat
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[BatchSummary])
 }
 
-// BatchMaintenance returns a poller for Worker. It sweeps on first use and
-// then at most once per minute, even when multiple goroutines share it.
+// BatchMaintenance starts a sweep on first use and at most once per minute
+// thereafter. Each poll attempts one page, even when workers share it.
 func BatchMaintenance(db queryRow) Poll {
-	return maintenancePoll(func(ctx context.Context) (int64, error) { return SweepBatches(ctx, db, DefaultBatchSize) })
+	var before *time.Time
+	return maintenancePoll(func(ctx context.Context) (int64, bool, error) {
+		sweep := batchSweep{before: before}
+		before = nil
+		n, err := sweep.page(ctx, db, DefaultBatchSize)
+		if err == nil && sweep.attempted == DefaultBatchSize {
+			before = sweep.before
+		}
+		return n, before != nil, err
+	})
 }

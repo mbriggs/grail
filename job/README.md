@@ -298,9 +298,9 @@ return worker.Run(ctx)
 If every waiter is locked when a holder finishes, the release trigger skips them. This can leave a free slot with nobody left to release it. Maintenance checks for these gaps and expired reservations on its first poll and at most once per minute thereafter. It runs as the worker rotates through pollers. Busy handlers can delay the next check.
 
 Share one `ConcurrencyMaintenance` or `BatchMaintenance` poller among
-the worker goroutines. While its sweep is running, other goroutines move
+the worker goroutines. While one goroutine runs a page, the others move
 on to the next poller, even after the minute elapses. The interval runs
-from the start of each attempt, including failures. Separate poller
+from the start of each sweep, including failures. Separate poller
 instances and processes have independent timers.
 
 Run `grail jobs:release-blocked 100` or call `job.SweepBlocked(ctx, pool, 100)` for one pass. The default CLI limit is 500 keys. The returned count is the number promoted. The limit bounds successful promotions and the capacity locks retained by the sweep. Finding those keys can scan the blocked backlog. Competing sweepers skip keys held by another transaction. A pass promotes at most one waiter per key and respects live leases. A second pass may find more capacity.
@@ -352,7 +352,16 @@ opts := job.BatchOptions{OnFailure: callback}
 
 The handler receives the snapshot plus `Arguments` containing the account ID. Arguments are serialized at configuration time. Custom arguments and concurrency controls require job migration 14. Finish batches using those options before downgrading. Callbacks support regular admission limits, scheduling and discard rules. Only the key digest is stored. A busy admission lock defers the callback pair for maintenance with SQLSTATE `55P03`. Callbacks cannot join another batch.
 
-If a callback insert fails, the callback pair rolls back together. The resolved members stay resolved. The batch records the SQLSTATE in `CallbackError` and remains unfinished. A deadlock during callback insertion leaves the member acknowledgement intact. Serialization failures abort the poll transaction. For application producers, SQLSTATE 40001 leaves the callback immediately eligible for another poll with a fresh snapshot. If you passed an open transaction, retry the outer transaction. Include `job.BatchMaintenance(pool)` alongside the worker's regular pollers to retry one page of stalled callbacks on startup and once a minute. `grail jobs:sweep-batches` attempts up to 500 and prints the number finished. After a callback is enqueued, its own delivery failures use regular queue recovery.
+If a callback insert fails, the callback pair rolls back together. The resolved members stay resolved. The batch records the SQLSTATE in `CallbackError` and remains unfinished. A deadlock during callback insertion leaves the member acknowledgement intact. Serialization failures abort the poll transaction. For application producers, SQLSTATE 40001 leaves the callback immediately eligible for another poll with a fresh snapshot. If you passed an open transaction, retry the outer transaction. After a callback is enqueued, its own delivery failures use regular queue recovery.
+
+Include `job.BatchMaintenance(pool)` alongside the worker's regular pollers.
+A sweep starts on first use and at most once per minute. Each poll tries
+up to 500 stalled batches. A full page keeps the sweep active on the next
+queue rotation even if every callback failed. This lets `Worker.Drain`
+reach later batches while giving ordinary jobs a turn between pages.
+As with dispatcher maintenance, later pages skip batches started or
+retried since the first page began. A database error ends the sweep.
+Use `grail jobs:sweep-batches` or `job.SweepBatches` for one page.
 
 Both the SQL sweeper and the application callback poller take the oldest eligible batch in their own group. The first attempt uses the batch start time. A retry uses the most recent failed attempt time. Batch ID breaks ties. Each poll skips locked batches, so concurrent workers may finish in a different order. The application poller also skips failures during their one-minute cooldown.
 

@@ -136,9 +136,10 @@ func recordedFailure(err error) bool {
 	})
 }
 
-func maintenancePoll(sweep func(context.Context) (int64, error)) Poll {
+func maintenancePoll(sweep func(context.Context) (count int64, more bool, err error)) Poll {
 	var mu sync.Mutex
 	var next time.Time
+	var paging bool
 	return func(ctx context.Context) (bool, error) {
 		// A sweep can outlast its interval. Other workers must be able
 		// to move on to ordinary jobs without starting a competing sweep.
@@ -146,11 +147,18 @@ func maintenancePoll(sweep func(context.Context) (int64, error)) Poll {
 			return false, nil
 		}
 		defer mu.Unlock()
-		if time.Now().Before(next) {
-			return false, nil
+		if !paging {
+			now := time.Now()
+			if now.Before(next) {
+				return false, nil
+			}
+			next = now.Add(time.Minute)
 		}
-		next = time.Now().Add(time.Minute)
-		n, err := sweep(ctx)
-		return n > 0, err
+		// Yield to the other queues after each page. Keep Drain running
+		// even if this page only attempted callbacks that failed.
+		paging = false
+		n, more, err := sweep(ctx)
+		paging = more && err == nil
+		return n > 0 || paging, err
 	}
 }
