@@ -209,7 +209,7 @@ Keep the key out of logs because it contains the subject. Rate limits require a 
 ## Shared database behavior
 
 - Get returns bytes, a hit flag and an error. Nil values are stored as empty bytes. TTL zero keeps values until deletion or eviction. Positive durations must be at least one microsecond.
-- SetIfAbsent atomically replaces a missing or expired value. An explicit write or deletion takes precedence over an in-flight loader.
+- SetIfAbsent atomically replaces a missing or expired value. SQLite reserves the writer in a transaction before checking expiry. PostgreSQL checks a conflicting row under its lock and starts the replacement TTL there. A PostgreSQL insert with no conflict uses statement time, including when a competing insert rolls back. An explicit write or deletion takes precedence over an in-flight loader.
 - GetMulti omits misses. SetMulti and DeleteMulti are atomic per database batch. PostgreSQL uses one statement per batch. Clear removes values in the selected namespace. Long keys over 1,024 bytes are represented by a digest.
 
 Use a pool or autocommit connection for Fetch. One caller claims an expired or missing entry and runs the loader outside a database transaction. Other callers wait with context cancellation or receive expired data within their requested StaleFor interval. Waiters back off from 5 to 100 milliseconds between polls, including when a competitor claims the lease between a poll and a retry. Get always checks expiry. Configure Lease above the expected loader duration and database latency. The default is one minute.

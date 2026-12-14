@@ -11,6 +11,109 @@ import (
 	"grail/internal/testdb"
 )
 
+func TestSQLiteDelayedSetIfAbsent(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		store, reader := sqliteStores(t)
+		ctx := t.Context()
+		check(t, reader.WithVersion("old").Set(ctx, "key", []byte("old"), time.Minute))
+		conn, err := store.DB.Conn(ctx)
+		check(t, err)
+		defer conn.Close()
+		done := make(chan struct{})
+		var wrote bool
+		var failure error
+		go func() {
+			defer close(done)
+			wrote, failure = store.WithVersion("new").SetIfAbsent(ctx, "key", []byte("new"), time.Minute)
+		}()
+		synctest.Wait()
+		if store.DB.Stats().WaitCount == 0 {
+			t.Fatal("write did not wait for the pool")
+		}
+		time.Sleep(2 * time.Minute)
+		check(t, conn.Close())
+		<-done
+		check(t, failure)
+		if !wrote {
+			t.Fatal("skipped expired entry")
+		}
+		if ok, err := reader.WithVersion("old").SetIfAbsent(ctx, "key", nil, 0); ok || err != nil {
+			t.Fatal("overwrote live entry", ok, err)
+		}
+		time.Sleep(59 * time.Second)
+		if v, hit, err := reader.WithVersion("new").Get(ctx, "key"); err != nil || !hit || string(v) != "new" {
+			t.Fatal(v, hit, err)
+		}
+		time.Sleep(time.Second)
+		if hit, err := reader.Exists(ctx, "key"); err != nil || hit {
+			t.Fatal(hit, err)
+		}
+	})
+}
+
+func TestPostgresDelayedEntry(t *testing.T) {
+	t.Parallel()
+	db := testdb.Postgres(t, cache.Migrations())
+	for _, op := range []string{"conditional", "fetch"} {
+		t.Run(op, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			conn, err := db.Acquire(ctx)
+			check(t, err)
+			defer conn.Release()
+			tx, err := db.Begin(ctx)
+			check(t, err)
+			defer tx.Rollback(context.Background())
+			check(t, (cache.Postgres{DB: tx, Namespace: op}).Set(ctx, "key", []byte("old"), time.Hour))
+			pid := int32(conn.Conn().PgConn().PID())
+			store := cache.Postgres{DB: conn, Namespace: op}.WithVersion("new")
+			const ttl = time.Minute
+			var failure error
+			var waited bool
+			done := make(chan struct{})
+			defer func() { cancel(); <-done }()
+			go func() {
+				defer close(done)
+				if op == "conditional" {
+					var wrote bool
+					wrote, failure = store.SetIfAbsent(ctx, "key", []byte("new"), ttl)
+					if !wrote && failure == nil {
+						failure = errors.New("skipped expired entry")
+					}
+					return
+				}
+				observed := cache.WithObserver(ctx, func(_ context.Context, e cache.Event) {
+					waited = waited || e.Kind == cache.LeaseWait
+				})
+				_, failure = store.Fetch(observed, "key", cache.FetchOptions{TTL: ttl}, func(context.Context) ([]byte, error) {
+					return []byte("new"), nil
+				})
+			}()
+			waitForBlockedWriter(t, ctx, tx, pid)
+			var cutoff time.Time
+			check(t, tx.QueryRow(ctx, "UPDATE grail_cache.entries SET expires_at=clock_timestamp() WHERE namespace=$1 RETURNING expires_at", op).Scan(&cutoff))
+			check(t, tx.Commit(ctx))
+			<-done
+			check(t, failure)
+			if waited {
+				t.Fatal("lost first claim without a live value or lease")
+			}
+			var until time.Time
+			check(t, db.QueryRow(ctx, "SELECT expires_at FROM grail_cache.entries WHERE namespace=$1", op).Scan(&until))
+			if until.Before(cutoff.Add(ttl)) {
+				t.Fatal("short window", until.Sub(cutoff))
+			}
+			if ok, err := store.WithVersion("old").SetIfAbsent(ctx, "key", nil, 0); err != nil || ok {
+				t.Fatal("overwrote live entry", ok, err)
+			}
+			if v, ok, err := store.Get(ctx, "key"); err != nil || !ok || string(v) != "new" {
+				t.Fatal(v, ok, err)
+			}
+		})
+	}
+}
+
 // A single occupied pool slot delays the write without advancing a real
 // clock. A second pool can try to take over as soon as the loader starts.
 func TestSQLiteDelayedLease(t *testing.T) {

@@ -87,9 +87,29 @@ func (p SQLite) SetIfAbsent(ctx context.Context, key string, value []byte, ttl t
 	if err := validateTTL(ttl); err != nil {
 		return false, err
 	}
+	tx, err := p.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	// A deferred transaction only holds a connection. Reserve the writer
+	// before sampling the application clock without changing any rows.
+	if _, err := tx.ExecContext(ctx, "UPDATE grail_cache_entries SET value=value WHERE 0"); err != nil {
+		return false, err
+	}
 	now := time.Now().UnixMicro()
-	n, err := p.affected(ctx, sqliteSet+" WHERE expires_at<=excluded.created_at", p.Namespace, entryKey(key), value, p.revision(), now, deadline(now, ttl))
-	return n == 1, err
+	result, err := tx.ExecContext(ctx, sqliteSet+" WHERE expires_at<=excluded.created_at", p.Namespace, entryKey(key), value, p.revision(), now, deadline(now, ttl))
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return n == 1, nil
 }
 
 func (p SQLite) affected(ctx context.Context, query string, args ...any) (int64, error) {

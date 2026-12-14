@@ -110,9 +110,11 @@ func write[V []byte | VersionedValue](ctx context.Context, p Postgres, values ma
 	// Acquire conflicting keys in a consistent order for overlapping batches.
 	return p.affected(ctx, `INSERT INTO grail_cache.entries AS e(namespace,key,value,version,expires_at)
  SELECT $1,k,v,revision,`+expirySQL+` FROM unnest($3::bytea[],$4::bytea[],$6::bytea[]) input(k,v,revision) ORDER BY k
- ON CONFLICT(namespace,key) DO UPDATE SET value=excluded.value,version=excluded.version,expires_at=excluded.expires_at,
+ ON CONFLICT(namespace,key) DO UPDATE SET value=excluded.value,version=excluded.version,
+ expires_at=CASE WHEN $5::boolean AND $2::bigint<>0 THEN clock_timestamp()+$2::bigint*interval '1 microsecond'
+                 ELSE excluded.expires_at END,
  refresh_token=NULL,refresh_until=NULL
- WHERE NOT $5::boolean OR e.expires_at<=statement_timestamp()`, p.Namespace, ttl.Microseconds(), keys, data, unlessExists, revisions)
+ WHERE NOT $5::boolean OR e.expires_at<=clock_timestamp()`, p.Namespace, ttl.Microseconds(), keys, data, unlessExists, revisions)
 }
 
 func (p Postgres) affected(ctx context.Context, sql string, args ...any) (int64, error) {
