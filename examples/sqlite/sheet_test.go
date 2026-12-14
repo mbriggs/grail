@@ -97,11 +97,25 @@ func exerciseSheet(t *testing.T, sharded bool) {
 			}
 		}
 	}
+	// A concurrent sweep has deleted labels but hasn't committed. A warm
+	// request on a second connection can still use the committed WAL snapshot.
+	labels.DB.SetMaxOpenConns(2)
+	sweep, err := labels.DB.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sweep.Rollback()
+	if _, err := sweep.ExecContext(ctx, "DELETE FROM grail_cache_entries"); err != nil {
+		t.Fatal(err)
+	}
 	if warm := request(query, 200); warm != first {
 		t.Fatal(warm)
 	}
 	if generated != 0 || localHits != 3 || batchHits != 2 {
 		t.Fatal("warm sheet", generated, localHits, batchHits)
+	}
+	if err := sweep.Rollback(); err != nil {
+		t.Fatal(err)
 	}
 	input.InventoryCount = 7
 	if _, err := input.Update(ctx, shop, tea); err != nil {

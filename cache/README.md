@@ -159,7 +159,7 @@ The SQLite CLI keeps cache and cable tables visible in `db:inspect`. For code ge
 
 Pass a `*sql.DB` configured with a busy timeout on every connection. The inventory example uses WAL and a single connection per handle. SQLite serializes writes to a file. A separate cache file isolates refresh claims and pruning from application writes. SQLite stores deadlines as Unix microseconds using the application's clock. Allow for lock waits when sizing leases. Use a local filesystem and the same clock for all writers.
 
-The schema uses STRICT tables and stores binary values in BLOB columns. Counter overflow fails the update. Bulk operations reuse a prepared statement inside one transaction so large batches stay within the bind limit. A connection configured for immediate transactions also takes a write reservation on bulk reads.
+The schema uses STRICT tables and stores binary values in BLOB columns. Counter overflow fails the update. Bulk operations reuse a prepared statement inside one transaction so large batches stay within the bind limit. Bulk reads request a read-only transaction. With modernc SQLite and WAL, a second connection can read committed entries during a write even with `_txlock=immediate`. A single-connection pool still serializes operations.
 
 ## Sharding
 

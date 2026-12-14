@@ -102,8 +102,9 @@ func (p SQLite) affected(ctx context.Context, query string, args ...any) (int64,
 
 // Reuse one prepared statement per batch in a single snapshot. SQLite runs
 // in-process, so this avoids both a bind limit and variable-sized SQL.
-func (p SQLite) batch(ctx context.Context, query string, run func(*sql.Stmt) error) error {
-	tx, err := p.DB.BeginTx(ctx, nil)
+// Read-only batches must not reserve the writer on immediate-mode pools.
+func (p SQLite) batch(ctx context.Context, opts *sql.TxOptions, query string, run func(*sql.Stmt) error) error {
+	tx, err := p.DB.BeginTx(ctx, opts)
 	if err != nil {
 		return err
 	}
@@ -135,7 +136,7 @@ func writeSQLite[V []byte | VersionedValue](ctx context.Context, p SQLite, value
 	if err := validateTTL(ttl); err != nil || len(values) == 0 {
 		return err
 	}
-	return p.batch(ctx, sqliteSet, func(stmt *sql.Stmt) error {
+	return p.batch(ctx, nil, sqliteSet, func(stmt *sql.Stmt) error {
 		now := time.Now().UnixMicro()
 		for k, item := range values {
 			var value []byte
@@ -169,7 +170,7 @@ func (p SQLite) read(ctx context.Context, keys []string, versions map[string]str
 	if len(keys) == 0 {
 		return hits, nil
 	}
-	err := p.batch(ctx, "SELECT value"+sqliteHit, func(stmt *sql.Stmt) error {
+	err := p.batch(ctx, &sql.TxOptions{ReadOnly: true}, "SELECT value"+sqliteHit, func(stmt *sql.Stmt) error {
 		now := time.Now().UnixMicro()
 		for _, key := range keys {
 			revision := p.revision()
@@ -213,7 +214,7 @@ func (p SQLite) DeleteMulti(ctx context.Context, keys ...string) (affected int64
 		return 0, nil
 	}
 	var total int64
-	err := p.batch(ctx, sqliteDelete, func(stmt *sql.Stmt) error {
+	err := p.batch(ctx, nil, sqliteDelete, func(stmt *sql.Stmt) error {
 		for _, key := range keys {
 			result, err := stmt.ExecContext(ctx, p.Namespace, entryKey(key))
 			if err != nil {

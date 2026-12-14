@@ -22,12 +22,17 @@ import (
 
 func sqliteStores(t *testing.T) (cache.SQLite, cache.SQLite) {
 	t.Helper()
+	return sqlitePair(t, "_pragma=busy_timeout(5000)")
+}
+
+func sqlitePair(t *testing.T, options string) (cache.SQLite, cache.SQLite) {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "cache.sqlite")
 	r := migrate.Runner{SQLitePath: path, Sources: []fs.FS{cache.SQLiteMigrations()}}
 	check(t, r.Migrate(t.Context()))
 	t.Cleanup(func() { check(t, r.Rollback(context.Background(), 1)) })
 	open := func() cache.SQLite {
-		db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)")
+		db, err := sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)&"+options)
 		check(t, err)
 		t.Cleanup(func() { check(t, db.Close()) })
 		db.SetMaxOpenConns(1)
@@ -35,6 +40,31 @@ func sqliteStores(t *testing.T) (cache.SQLite, cache.SQLite) {
 		return cache.SQLite{DB: db}
 	}
 	return open(), open()
+}
+
+func TestSQLiteBatchReadDuringWrite(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	writer, reader := sqlitePair(t, "_txlock=immediate&_pragma=busy_timeout(0)")
+	check(t, writer.WithVersion("v1").SetMulti(ctx, map[string][]byte{"a": []byte("one"), "b": []byte("two")}, 0))
+	tx, err := writer.DB.BeginTx(ctx, nil)
+	check(t, err)
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, "DELETE FROM grail_cache_entries")
+	check(t, err)
+	hits, err := reader.GetMulti(ctx, "a", "b")
+	if err != nil || string(hits["a"]) != "one" || string(hits["b"]) != "two" {
+		t.Fatal(hits, err)
+	}
+	hits, err = reader.GetVersions(ctx, map[string]string{"a": "v1", "b": "v2"})
+	if err != nil || len(hits) != 1 || string(hits["a"]) != "one" {
+		t.Fatal(hits, err)
+	}
+	check(t, tx.Commit())
+	hits, err = reader.GetMulti(ctx, "a", "b")
+	if err != nil || len(hits) != 0 {
+		t.Fatal(hits, err)
+	}
 }
 
 func TestSQLiteBatches(t *testing.T) {
