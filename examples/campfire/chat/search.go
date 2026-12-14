@@ -41,7 +41,7 @@ func (u User) SearchMessages(ctx context.Context, db record.DB, query string) ([
 	if err != nil {
 		return nil, err
 	}
-	rows, err := matches.Order(Messages.ID.Desc()).Limit(100).Preload(Messages.Creator).All(ctx, db)
+	rows, err := matches.Order(Messages.ID.Desc()).Limit(100).Preload(Messages.Creator, MessageBoosts()).All(ctx, db)
 	slices.Reverse(rows)
 	return rows, err
 }

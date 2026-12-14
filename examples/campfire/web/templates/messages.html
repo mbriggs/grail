@@ -72,6 +72,9 @@
 {{if .Editable}}<a href="/rooms/{{.RoomID}}/messages/{{.ID}}/edit">Edit</a>{{end}}</div>
 {{if .Body}}<div class="prose">{{with formatted .Message}}{{.}}{{else}}<p>{{.Body}}</p>{{end}}</div>{{end}}
 {{template "file" .Message}}
+{{if .Boosts}}<div class="boosts">{{range .Boosts}}
+<span class="boost" data-id="{{.ID}}" data-booster="{{.BoosterID}}"><strong>{{.Booster.Name}}</strong> <span>{{.Content}}</span></span>
+{{end}}</div>{{end}}
 </article>
 {{end}}
 

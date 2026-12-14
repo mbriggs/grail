@@ -298,6 +298,170 @@ func (table opsAvatar) Save(ctx context.Context, db record.DB, row Avatar) (Avat
 	return table.Update(ctx, db, before.UserID, fields...)
 }
 
+type Boost struct {
+	revision  *Boost    `db:"-" json:"-"`
+	ID        int64     `db:"id"`
+	MessageID int64     `db:"message_id"`
+	BoosterID int64     `db:"booster_id"`
+	Content   string    `db:"content"`
+	CreatedAt time.Time `db:"created_at"`
+	Booster   *User     `db:"-" json:"-"`
+	Message   *Message  `db:"-" json:"-"`
+}
+
+func snapshotBoost(row *Boost) {
+	original := *row
+	row.revision = &original
+}
+
+type opsBoost struct{}
+
+var batchesBoost = record.BatchSchema[Boost]{Keys: []record.BatchKey{
+	{Columns: []string{"id"}, Primary: true},
+}, Columns: map[string]func(*Boost) any{
+	"id":         func(row *Boost) any { return row.ID },
+	"message_id": func(row *Boost) any { return row.MessageID },
+	"booster_id": func(row *Boost) any { return row.BoosterID },
+	"content":    func(row *Boost) any { return row.Content },
+	"created_at": func(row *Boost) any { return row.CreatedAt },
+}}
+var columnsBoost = record.Columns[Boost]("id", "message_id", "booster_id", "content", "created_at")
+
+type tableBoost struct {
+	record.Relation[Boost]
+	opsBoost
+	ID        arel.Number[Boost, int64, pgtype.Numeric, pgtype.Numeric]
+	MessageID arel.Number[Boost, int64, pgtype.Numeric, pgtype.Numeric]
+	BoosterID arel.Number[Boost, int64, pgtype.Numeric, pgtype.Numeric]
+	Content   arel.Text[Boost]
+	CreatedAt arel.Ordered[Boost, time.Time]
+	Booster   record.Association[Boost, User]
+	Message   record.Association[Boost, Message]
+}
+
+var Boosts = tableBoost{
+	Relation:  record.ProjectRecord(record.From[Boost]("public", "boosts"), columnsBoost).WithBatchSchema(&batchesBoost).WithSnapshot(snapshotBoost),
+	ID:        arel.NumericColumn[Boost, int64, pgtype.Numeric, pgtype.Numeric]("id"),
+	MessageID: arel.NumericColumn[Boost, int64, pgtype.Numeric, pgtype.Numeric]("message_id"),
+	BoosterID: arel.NumericColumn[Boost, int64, pgtype.Numeric, pgtype.Numeric]("booster_id"),
+	Content:   arel.TextColumn[Boost]("content"),
+	CreatedAt: arel.Ordered[Boost, time.Time]{Column: "created_at"},
+	Booster: record.NewAssociation("Boost.Booster", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser), []string{"id"}, func(row *Boost) []arel.Argument {
+		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.BoosterID)}
+	}, func(row *Boost, items []User) {
+		row.Booster = nil
+		if len(items) > 0 {
+			row.Booster = &items[0]
+		}
+	}).WithForeignKeys([]string{"booster_id"}),
+	Message: record.NewAssociation("Boost.Message", record.ProjectRecord(record.From[Message]("public", "messages"), columnsMessage).WithBatchSchema(&batchesMessage).WithSnapshot(snapshotMessage), []string{"id"}, func(row *Boost) []arel.Argument {
+		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.MessageID)}
+	}, func(row *Boost, items []Message) {
+		row.Message = nil
+		if len(items) > 0 {
+			row.Message = &items[0]
+		}
+	}).WithForeignKeys([]string{"message_id"}),
+}
+
+func (opsBoost) Diff(before, after *Boost) record.Diff[Boost] {
+	var d record.Diff[Boost]
+	record.Compare(&d, &Boosts.ID, before.ID, after.ID)
+	record.Compare(&d, &Boosts.MessageID, before.MessageID, after.MessageID)
+	record.Compare(&d, &Boosts.BoosterID, before.BoosterID, after.BoosterID)
+	record.Compare(&d, &Boosts.Content, before.Content, after.Content)
+	record.Compare(&d, &Boosts.CreatedAt, before.CreatedAt, after.CreatedAt)
+	return d
+}
+func defaultsBoost() Boost {
+	return Boost{}
+}
+
+var storeBoost = record.NewStore[Boost]("public", "boosts", []string{"id"}, []string{"message_id", "booster_id", "content", "created_at"}, []string(nil), columnsBoost...).WithBatchSchema(&batchesBoost).WithSnapshot(snapshotBoost).WithUniqueIndexes(
+	record.UniqueIndex{Name: "boosts_pkey", Columns: []string{"id"}, Constraint: "boosts_pkey"},
+).WithTouchColumns([]string{"created_at"}...)
+
+func (opsBoost) BuildInsert(rows []record.Row[Boost], opts record.InsertOptions[Boost]) (arel.Mutation[Boost], error) {
+	return storeBoost.BuildInsert(rows, opts)
+}
+
+func (opsBoost) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Boost], opts record.InsertOptions[Boost]) ([]Boost, error) {
+	return storeBoost.InsertAll(ctx, db, rows, opts)
+}
+
+func (opsBoost) BuildUpsert(rows []record.Row[Boost], opts record.UpsertOptions[Boost]) (arel.Mutation[Boost], error) {
+	return storeBoost.BuildUpsert(rows, opts)
+}
+
+func (opsBoost) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Boost], opts record.UpsertOptions[Boost]) ([]Boost, error) {
+	return storeBoost.UpsertAll(ctx, db, rows, opts)
+}
+
+func (opsBoost) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Boost]) (Boost, bool, error) {
+	return storeBoost.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsBoost) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Boost]) (Boost, bool, error) {
+	return storeBoost.CreateOrFind(ctx, db, lookup)
+}
+
+func (opsBoost) Key(keyID int64) record.Key[Boost] {
+	return record.NewKey[Boost](arel.Arg("pg_catalog", "int8", keyID))
+}
+
+func (opsBoost) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[Boost], opts ...record.TouchOptions[Boost]) ([]Boost, error) {
+	return storeBoost.TouchWhere(ctx, db, scope, opts...)
+}
+
+func (opsBoost) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Boost]) (Boost, error) {
+	return storeBoost.Create(ctx, db, fields...)
+}
+
+func (opsBoost) Find(ctx context.Context, db record.DB, keyID int64) (Boost, error) {
+	return storeBoost.Find(ctx, db, keyID)
+}
+
+func (opsBoost) Update(ctx context.Context, db record.DB, keyID int64, fields ...record.Assignment[Boost]) (Boost, error) {
+	return storeBoost.Update(ctx, db, []any{keyID}, fields...)
+}
+
+func (opsBoost) Destroy(ctx context.Context, db record.DB, keyID int64) (Boost, error) {
+	return storeBoost.Destroy(ctx, db, keyID)
+}
+
+func (opsBoost) TouchLater(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Boost]) error {
+	return storeBoost.TouchLater(ctx, db, []any{keyID}, opts...)
+}
+
+func (opsBoost) Touch(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Boost]) (Boost, error) {
+	return storeBoost.TouchFields(ctx, db, []any{keyID}, opts...)
+}
+
+var draftBoost = defaultsBoost()
+
+func (opsBoost) New() Boost {
+	row := defaultsBoost()
+	row.revision = &draftBoost
+	return row
+}
+
+func (table opsBoost) Save(ctx context.Context, db record.DB, row Boost) (Boost, error) {
+	before := row.revision
+	if before == nil {
+		return Boost{}, errors.New("cannot save untracked Boost: use New or load a full record")
+	}
+	insert := before == &draftBoost
+	var fields record.Row[Boost]
+	record.AppendChange(&fields, &Boosts.MessageID, before.MessageID, row.MessageID, insert)
+	record.AppendChange(&fields, &Boosts.BoosterID, before.BoosterID, row.BoosterID, insert)
+	record.AppendChange(&fields, &Boosts.Content, before.Content, row.Content, insert)
+	record.AppendChange(&fields, &Boosts.CreatedAt, before.CreatedAt, row.CreatedAt, false)
+	if insert {
+		return table.Create(ctx, db, fields...)
+	}
+	return table.Update(ctx, db, before.ID, fields...)
+}
+
 type EmailVerification struct {
 	revision     *EmailVerification `db:"-" json:"-"`
 	TokenDigest  string             `db:"token_digest"`
@@ -776,6 +940,7 @@ type Message struct {
 	ByteSize        int64            `db:"byte_size"`
 	HasPreview      bool             `db:"has_preview"`
 	SearchDocument  *pgtype.TSVector `db:"search_document"`
+	Boosts          []Boost          `db:"-" json:"-"`
 	MessageFile     *MessageFile     `db:"-" json:"-"`
 	Creator         *User            `db:"-" json:"-"`
 	Room            *Room            `db:"-" json:"-"`
@@ -825,6 +990,7 @@ type tableMessage struct {
 	ByteSize        arel.Number[Message, int64, pgtype.Numeric, pgtype.Numeric]
 	HasPreview      arel.Column[Message, bool]
 	SearchDocument  arel.TSVector[Message, pgtype.TSVector]
+	Boosts          record.Association[Message, Boost]
 	MessageFile     record.Association[Message, MessageFile]
 	Creator         record.Association[Message, User]
 	Room            record.Association[Message, Room]
@@ -844,6 +1010,14 @@ var Messages = tableMessage{
 	ByteSize:        arel.NumericColumn[Message, int64, pgtype.Numeric, pgtype.Numeric]("byte_size"),
 	HasPreview:      "has_preview",
 	SearchDocument:  arel.TSVector[Message, pgtype.TSVector]{Column: "search_document"},
+	Boosts: record.NewAssociation("Message.Boosts", record.ProjectRecord(record.From[Boost]("public", "boosts"), columnsBoost).WithBatchSchema(&batchesBoost).WithSnapshot(snapshotBoost), []string{"message_id"}, func(row *Message) []arel.Argument {
+		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
+	}, func(row *Message, items []Boost) {
+		if items == nil {
+			items = []Boost{}
+		}
+		row.Boosts = items
+	}).WithParentKeys([]string{"id"}).WithInverse("Boost.Message", func(child *Boost, owner *Message) { child.Message = owner }),
 	MessageFile: record.NewAssociation("Message.MessageFile", record.ProjectRecord(record.From[MessageFile]("public", "message_files"), columnsMessageFile).WithBatchSchema(&batchesMessageFile).WithSnapshot(snapshotMessageFile), []string{"message_id"}, func(row *Message) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *Message, items []MessageFile) {
@@ -1857,6 +2031,7 @@ type User struct {
 	UpdatedAt               time.Time       `db:"updated_at"`
 	Bio                     string          `db:"bio"`
 	Avatar                  *Avatar         `db:"-" json:"-"`
+	Boosts                  []Boost         `db:"-" json:"-"`
 	Memberships             []Membership    `db:"-" json:"-"`
 	Messages                []Message       `db:"-" json:"-"`
 	PasswordResets          []PasswordReset `db:"-" json:"-"`
@@ -1902,6 +2077,7 @@ type tableUser struct {
 	UpdatedAt               arel.Ordered[User, time.Time]
 	Bio                     arel.Text[User]
 	Avatar                  record.Association[User, Avatar]
+	Boosts                  record.Association[User, Boost]
 	Memberships             record.Association[User, Membership]
 	Messages                record.Association[User, Message]
 	PasswordResets          record.Association[User, PasswordReset]
@@ -1930,6 +2106,14 @@ var Users = tableUser{
 			row.Avatar = &items[0]
 		}
 	}).WithParentKeys([]string{"id"}).WithInverse("Avatar.User", func(child *Avatar, owner *User) { child.User = owner }),
+	Boosts: record.NewAssociation("User.Boosts", record.ProjectRecord(record.From[Boost]("public", "boosts"), columnsBoost).WithBatchSchema(&batchesBoost).WithSnapshot(snapshotBoost), []string{"booster_id"}, func(row *User) []arel.Argument {
+		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
+	}, func(row *User, items []Boost) {
+		if items == nil {
+			items = []Boost{}
+		}
+		row.Boosts = items
+	}).WithParentKeys([]string{"id"}).WithInverse("Boost.Booster", func(child *Boost, owner *User) { child.Booster = owner }),
 	Memberships: record.NewAssociation("User.Memberships", record.ProjectRecord(record.From[Membership]("public", "memberships"), columnsMembership).WithBatchSchema(&batchesMembership).WithSnapshot(snapshotMembership), []string{"user_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *User, items []Membership) {

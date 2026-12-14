@@ -30,7 +30,7 @@ func (u User) roomMessages(roomID int64) record.Relation[Message] {
 }
 
 func (u User) MessageIn(ctx context.Context, db record.DB, roomID, id int64) (Message, error) {
-	return u.roomMessages(roomID).Where(Messages.ID.Eq(id)).Preload(Messages.Creator).First(ctx, db)
+	return u.roomMessages(roomID).Where(Messages.ID.Eq(id)).Preload(Messages.Creator, MessageBoosts()).First(ctx, db)
 }
 
 // MessagesPage uses a stable (created_at,id) order even for bulk imports.
@@ -55,10 +55,10 @@ func (u User) MessagesPage(ctx context.Context, db record.DB, roomID int64, c Cu
 		if c.Before != 0 {
 			q = beforeMessage(q, anchor, id)
 		} else {
-			return afterMessage(q, anchor, id).Preload(Messages.Creator).All(ctx, db)
+			return afterMessage(q, anchor, id).Preload(Messages.Creator, MessageBoosts()).All(ctx, db)
 		}
 	}
-	return descendingPage(ctx, db, q.Preload(Messages.Creator))
+	return descendingPage(ctx, db, q.Preload(Messages.Creator, MessageBoosts()))
 }
 
 func beforeMessage(q record.Relation[Message], at time.Time, id int64) record.Relation[Message] {
@@ -93,7 +93,7 @@ func (u User) MessagesAround(ctx context.Context, db record.DB, roomID, id int64
 		return nil, err
 	}
 	rows := append(append(before, anchor), after...)
-	if err := record.Preload(ctx, db, rows, Messages.Creator); err != nil {
+	if err := record.Preload(ctx, db, rows, Messages.Creator, MessageBoosts()); err != nil {
 		return nil, err
 	}
 	return rows, nil

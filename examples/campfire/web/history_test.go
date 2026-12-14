@@ -53,16 +53,21 @@ func TestHistoryRefresh(t *testing.T) {
 	if err != nil || !ok || db.calls.Load() != 1 {
 		t.Fatal("authorization", ok, err, db.calls.Load())
 	}
+	// The middle window has boosts on both sides of the anchor. Load
+	// all their authors with a single additional query.
+	if _, err := db.Exec(t.Context(), "INSERT INTO boosts(message_id,booster_id,content) SELECT id,1,'Hey!' FROM messages WHERE id BETWEEN 1961 AND 2041"); err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		anchor                    string
 		first, last, older, newer int64
 		queries                   int64
 	}{
-		{"", 3962, 4001, 3962, 0, 2},
-		{"1", 1, 41, 0, 41, 4},
-		{"2001", 1961, 2041, 1961, 2041, 4},
-		{"4001", 3961, 4001, 3961, 0, 4},
-		{"5000", 3962, 4001, 3962, 0, 3},
+		{"", 3962, 4001, 3962, 0, 3},
+		{"1", 1, 41, 0, 41, 5},
+		{"2001", 1961, 2041, 1961, 2041, 6},
+		{"4001", 3961, 4001, 3961, 0, 5},
+		{"5000", 3962, 4001, 3962, 0, 4},
 	} {
 		db.calls.Store(0)
 		req.SetPathValue("anchor", tc.anchor)
@@ -79,12 +84,15 @@ func TestHistoryRefresh(t *testing.T) {
 			t.Fatal(tc, len(p.Messages), p.Anchor, p.Older, p.Newer)
 		}
 		for i, m := range p.Messages {
+			if anchor == 2001 && (len(m.Boosts) != 1 || m.Boosts[0].Booster.Name != "Ada") {
+				t.Fatal("missing boost", m.ID)
+			}
 			if m.ID != tc.first+int64(i) || m.Creator == nil || m.Creator.ID != 1 {
 				t.Fatal(tc, i, m.ID, m.Creator)
 			}
 		}
-		if n := db.calls.Load(); n > tc.queries {
-			t.Fatalf("anchor %q used %d queries, want at most %d", tc.anchor, n, tc.queries)
+		if n := db.calls.Load(); n != tc.queries {
+			t.Fatalf("anchor %q used %d queries, want %d", tc.anchor, n, tc.queries)
 		}
 	}
 	// Another viewer cannot retrieve either the anchor or its neighbors.

@@ -75,7 +75,7 @@ func (r *messageRenderer) fragment(ctx context.Context, room int64, payload []by
 		return refreshStream, nil
 	case "remove":
 	case "append", "replace":
-		m, err := chat.Messages.Where(chat.Messages.RoomID.Eq(room), chat.Messages.ID.Eq(change.ID)).Preload(chat.Messages.Creator).First(ctx, r.db)
+		m, err := chat.Messages.Where(chat.Messages.RoomID.Eq(room), chat.Messages.ID.Eq(change.ID)).Preload(chat.Messages.Creator, chat.MessageBoosts()).First(ctx, r.db)
 		if errors.Is(err, pgx.ErrNoRows) {
 			// A later committed deletion can overtake this read.
 			change.Action = "remove"

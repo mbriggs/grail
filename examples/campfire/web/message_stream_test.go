@@ -43,7 +43,7 @@ func TestConcurrentMessageRender(t *testing.T) {
 	q := &countedQueries{DB: db}
 	renderer := messageRenderer{db: q, cache: cache.NewMemory[string](1 << 20)}
 	log := cable.Postgres{DB: db}
-	check := func(position int64, want string) {
+	check := func(position int64, want string, queries int64) {
 		t.Helper()
 		entries, err := log.Read(ctx, "messages:1", position-1, 1)
 		if err != nil || len(entries) != 1 {
@@ -60,15 +60,26 @@ func TestConcurrentMessageRender(t *testing.T) {
 			})
 		}
 		group.Wait()
-		if calls := q.calls.Load(); calls != 2 {
-			t.Fatalf("expected one message and one creator query, got %d", calls)
+		if calls := q.calls.Load(); calls != queries {
+			t.Fatalf("expected %d shared render queries, got %d", queries, calls)
 		}
 	}
-	check(1, "first version")
+	check(1, "first version", 3)
 	if _, err = db.Exec(ctx, "UPDATE messages SET body='edited version'"); err != nil {
 		t.Fatal(err)
 	}
-	check(2, "edited version")
+	check(2, "edited version", 3)
+	// One boost query and one booster preload serve the entire fan-out.
+	for i, n := range []int{1, 40} {
+		_, err = db.Exec(ctx, "INSERT INTO boosts(message_id,booster_id,content) SELECT 1,1,'Nice ' || i FROM generate_series(1,$1::int) i", n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = chat.Messages.Touch(ctx, db, 1); err != nil {
+			t.Fatal(err)
+		}
+		check(int64(i+3), fmt.Sprintf("Nice %d", n), 4)
+	}
 }
 
 func roomViewers(b testing.TB, n int64) (*pgxpool.Pool, []chat.Visit) {

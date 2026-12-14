@@ -31,7 +31,7 @@ The [port ledger](PORT.md) tracks the smaller set of behaviors exercised in Go. 
 | `controllers/first_runs_controller_test.rb` | 5 | Yes |
 | `controllers/fragment_cache_test.rb` | 10 |  |
 | `controllers/messages/boosts/by_bots_controller_test.rb` | 13 |  |
-| `controllers/messages/boosts_controller_test.rb` | 5 |  |
+| `controllers/messages/boosts_controller_test.rb` | 5 | [Yes](PORT.md#message-boosts) |
 | `controllers/messages/by_bots_controller_test.rb` | 31 |  |
 | `controllers/messages_caching_test.rb` | 4 |  |
 | `controllers/messages_controller_test.rb` | 25 | Yes |
@@ -127,7 +127,7 @@ The [port ledger](PORT.md) tracks the smaller set of behaviors exercised in Go. 
 | `models/user_test.rb` | 18 |  |
 | `models/webhook_test.rb` | 12 |  |
 | `script/admin/reset_password_test.rb` | 1 |  |
-| `system/boosting_messages_test.rb` | 4 |  |
+| `system/boosting_messages_test.rb` | 4 | [Yes](PORT.md#message-boosts) |
 | `system/catching_up_after_a_dropped_connection_test.rb` | 3 |  |
 | `system/catching_up_test.rb` | 4 |  |
 | `system/choosing_a_color_scheme_test.rb` | 2 |  |
@@ -152,4 +152,4 @@ The [port ledger](PORT.md) tracks the smaller set of behaviors exercised in Go. 
 | `system/unread_rooms_test.rb` | 4 |  |
 | `system/uploading_files_test.rb` | 5 | [Yes](PORT.md#file-uploads) |
 | `system/using_custom_emoji_test.rb` | 6 |  |
-| **Total** | **994** | **45 files** |
+| **Total** | **994** | **47 files** |

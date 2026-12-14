@@ -34,6 +34,9 @@ func (a *app) messageRoutes(rooms web.Routes) {
 		Show: a.onMessage(a.showMessage), Edit: a.onMessage(a.editMessage),
 		Update: a.onMessage(a.updateMessage), Destroy: a.onMessage(a.destroyMessage),
 	})
+	messages.Resources("boosts", "boost", web.Actions{
+		Create: a.onMessage(a.createBoost), Destroy: a.onMessage(a.destroyBoost),
+	})
 	messages.Resource("attachment", web.Actions{Show: a.onMessage(a.file(false))})
 	messages.Resource("preview", web.Actions{Show: a.onMessage(a.file(true))})
 	rooms.Member("POST", "read", a.inRoom(a.read))
@@ -240,4 +243,24 @@ func (a *app) editMessage(w http.ResponseWriter, r *http.Request, q messageReque
 func (q messageRequest) render(w http.ResponseWriter, r *http.Request, msg chat.Message, screen string) {
 	p := page{conversation: conversation{Viewer: *q.user, Messages: []chat.Message{msg}}, Room: chat.Room{ID: q.roomID}}
 	p.render(w, r, screen, 200)
+}
+
+func (a *app) createBoost(w http.ResponseWriter, r *http.Request, q messageRequest) error {
+	if err := q.user.BoostMessage(r.Context(), a.db, q.roomID, q.messageID, r.PostFormValue("boost[content]")); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (a *app) destroyBoost(w http.ResponseWriter, r *http.Request, q messageRequest) error {
+	id, err := strconv.ParseInt(r.PathValue("boost"), 10, 64)
+	if err != nil {
+		return pgx.ErrNoRows
+	}
+	if err := q.user.DeleteBoost(r.Context(), a.db, q.roomID, q.messageID, id); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
 }

@@ -36,7 +36,7 @@ func roomActionFailure(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, chat.ErrForbidden):
 		http.Error(w, "Forbidden", 403)
-	case errors.Is(err, chat.ErrBody), errors.Is(err, chat.ErrFile), errors.Is(err, chat.ErrInvolvement), errors.Is(err, chat.ErrSearch):
+	case errors.Is(err, chat.ErrBoost), errors.Is(err, chat.ErrBody), errors.Is(err, chat.ErrFile), errors.Is(err, chat.ErrInvolvement), errors.Is(err, chat.ErrSearch):
 		http.Error(w, err.Error(), 422)
 	default:
 		web.Failure(w, r, err)

@@ -254,6 +254,14 @@ Campfire’s `composer_controller.js`, `drop_target_controller.js` and `models/f
 
 [Chrome](testdata/uploads.mjs) drops files alongside a picker selection, removes one, refuses the first request and downloads the other two from a second session. It restores only the rejected file, checks the 5 MiB limit without posting an oversized file and verifies that a full draft stays put when it cannot fit in the outbox. Network errors and redirects use intercepted requests. The [clipboard scenario](testdata/paste.mjs) checks repeated file pastes. File-only failures stay local to their card. Room and session revocations can still close the live page. Upload progress, local image previews and multi-file sends outside live timelines remain open.
 
+### Message boosts
+
+Compare Campfire’s `app/models/boost.rb`, `Messages::BoostsController` and Rails’ `associations/builder/belongs_to.rb`. The upstream boost controller, boosting and message menu tests passed together in Chrome and Rails on seed 3583 with 13 tests, 147 assertions and no skips.
+
+[Boost writes](chat/boost.go) lock the room and check membership and message ownership by the room. Only the booster can delete a boost. A foreign key cascades message deletion. Grail enforces the upstream form’s required text and 16-character limit on the server, counting Unicode code points. The [nested endpoints](web/messages.go) return 204 on success. The room renders the form locally. A deferred message touch publishes a replacement card via the existing database trigger. [Transaction tests](boosts_test.go) check rollback and coalescing across savepoints. Replacing the card sends more bytes than Rails’ targeted append or remove, but keeps one rendering path and one retained event format.
+
+[History](web/history_test.go) and [stream fan-out](web/message_stream_test.go) each spend one additional query on boosts and one on boosters when present. The preload spans both sides of an anchor and the renderer shares the HTML across viewers. Boosts sort by creation time, then ID.
+
 ### Message actions
 
 Upstream `test/system/message_menu_test.rb` passed in Chrome on seed 3583 with 4 tests, 26 assertions and no skips. See `messages_controller.js`, `copy_to_clipboard_controller.js` and `messages/_actions_menu.html.erb` in Campfire.
