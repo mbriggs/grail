@@ -416,3 +416,41 @@ func TestHeartbeatLockExpiry(t *testing.T) {
 		t.Fatal("expected a fresh token on the expired job")
 	}
 }
+
+// Worker goroutines share the same maintenance poller. A slow sweep must
+// leave the other workers free to rotate, even after the interval expires.
+func TestSharedMaintenancePoll(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		release := make(chan struct{})
+		done := make(chan struct{})
+		calls := 0
+		poll := maintenancePoll(func(context.Context) (int64, error) {
+			calls++
+			if calls == 1 {
+				<-release
+				return 0, outage
+			}
+			return 1, nil
+		})
+		go func() {
+			defer close(done)
+			if worked, err := poll(ctx); worked || !errors.Is(err, outage) {
+				t.Errorf("first sweep: %v %v", worked, err)
+			}
+		}()
+		synctest.Wait()
+		time.Sleep(time.Minute)
+		if worked, err := poll(ctx); worked || err != nil || calls != 1 {
+			t.Errorf("overlapping sweep: %v %v calls=%d", worked, err, calls)
+		}
+		close(release)
+		<-done
+		for _, want := range []bool{true, false} {
+			if worked, err := poll(ctx); worked != want || err != nil || calls != 2 {
+				t.Errorf("after release: %v %v calls=%d", worked, err, calls)
+			}
+		}
+	})
+}

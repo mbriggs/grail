@@ -297,6 +297,12 @@ return worker.Run(ctx)
 
 If every waiter is locked when a holder finishes, the release trigger skips them. This can leave a free slot with nobody left to release it. Maintenance checks for these gaps and expired reservations on its first poll and at most once per minute thereafter. It runs as the worker rotates through pollers. Busy handlers can delay the next check.
 
+Share one `ConcurrencyMaintenance` or `BatchMaintenance` poller among
+the worker goroutines. While its sweep is running, other goroutines move
+on to the next poller, even after the minute elapses. The interval runs
+from the start of each attempt, including failures. Separate poller
+instances and processes have independent timers.
+
 Run `grail jobs:release-blocked 100` or call `job.SweepBlocked(ctx, pool, 100)` for one pass. The default CLI limit is 500 keys. The returned count is the number promoted. The limit bounds successful promotions and the capacity locks retained by the sweep. Finding those keys can scan the blocked backlog. Competing sweepers skip keys held by another transaction. A pass promotes at most one waiter per key and respects live leases. A second pass may find more capacity.
 
 For a specific key, call `reports.Admin().ReleaseBlocked(ctx, pool, job.Concurrency{Key: accountID})` where accountID is a string. Supply the original Group if the key is shared. Only Key and Group identify the reservation. Stored settings govern admission. A false result with a nil error means no promotion occurred.

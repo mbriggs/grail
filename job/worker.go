@@ -140,13 +140,16 @@ func maintenancePoll(sweep func(context.Context) (int64, error)) Poll {
 	var mu sync.Mutex
 	var next time.Time
 	return func(ctx context.Context) (bool, error) {
-		mu.Lock()
+		// A sweep can outlast its interval. Other workers must be able
+		// to move on to ordinary jobs without starting a competing sweep.
+		if !mu.TryLock() {
+			return false, nil
+		}
+		defer mu.Unlock()
 		if time.Now().Before(next) {
-			mu.Unlock()
 			return false, nil
 		}
 		next = time.Now().Add(time.Minute)
-		mu.Unlock()
 		n, err := sweep(ctx)
 		return n > 0, err
 	}
