@@ -17,13 +17,22 @@ func TestQueryBranches(t *testing.T) {
 	input := "O'Brien"
 	first := base.Where(title.Eq(input)).Order(title.Desc()).Limit(4).Offset(2)
 	_ = base.Where(title.Eq("different"))
-	sql, args := first.SQL()
+	sql, args, err := first.SQL()
+	if err != nil {
+		t.Fatal(err)
+	}
 	const want = `SELECT * FROM "blog"."published"($1::"pg_catalog"."int8") WHERE "published"."visible" = $2 AND "published"."post""title" IS NOT NULL AND "published"."visible" IS NOT NULL AND "published"."post""title" = $3 ORDER BY "published"."post""title" DESC LIMIT $4 OFFSET $5`
 	if sql != want || !reflect.DeepEqual(args, []any{int64(3), true, input, 4, 2}) {
 		t.Fatalf("query %s %#v", sql, args)
 	}
 	args[0] = false
-	_, original := base.SQL()
+	_, original, err := base.SQL()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text, args, err := first.Where(arel.Predicate[post]{}).SQL(); err == nil || text != "" || args != nil {
+		t.Fatal(text, args, err)
+	}
 	if !reflect.DeepEqual(original, []any{int64(3), true}) {
 		t.Fatalf("modified original query: %v", original)
 	}

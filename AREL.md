@@ -9,7 +9,9 @@ Run `grail db:generate` after migrating. The examples use the generated names fr
 - Start with `Posts.Query()` to change the select list. Use `record.Scan[R]` and match column names to fields or db tags. Use pointers for nullable results, including unmatched outer joins and aggregates over empty input. Pluck needs a value it can decode into the expression type. Use PluckNull for a slice of pointers when a result can be NULL. This includes CASE without ELSE, Lag and Lead at partition boundaries and most aggregates over empty input.
 - Use `record.Exec` for writes without returned rows. It returns a pgx command tag with RowsAffected.
 
-Use `Build()` for PostgreSQL or `BuildFor(arel.SQLite)` for SQLite to inspect SQL, bound arguments and validation errors without touching a database. The two-result SQL helpers return empty SQL and nil arguments on compilation failure. Builders can branch safely. Treat slices, maps and pointers passed as values as read-only until execution completes.
+Use `text, args, err := relation.SQL()` to inspect the main select without touching a database. The relation chooses the dialect. Separate preload queries depend on the rows returned and are omitted. On an Arel statement use `Build()` for PostgreSQL or `BuildFor(arel.SQLite)` for SQLite. A compilation error returns empty SQL and nil arguments.
+
+Builders can branch safely. Treat slices, maps and pointers passed as values as read-only until execution completes.
 
 ## Picking and plucking values
 

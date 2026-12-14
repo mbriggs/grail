@@ -260,7 +260,7 @@ breaks ties. See [message page tests](../examples/campfire/messages_test.go).
 | Join with a scoped source | Preserve the right query's filters and page before matching. Keep outer-join conditions in ON. A WHERE on an unmatched child can remove the parent. |
 | Cross followed by And | Honor every predicate. Use JOIN ON in PostgreSQL and retain CROSS JOIN ON in SQLite. An unconditioned sibling still yields a Cartesian product. |
 | Preload | Populate the selected owners separately. Never use a preload to decide which owners qualify. |
-| Build, BuildFor | Return SQL and arguments together on success. On compilation failure return an error with no SQL or arguments, even after earlier valid predicates. |
+| Relation.SQL, Build, BuildFor | Return SQL and arguments together on success. On compilation failure return an error with no SQL or arguments, even after earlier valid predicates. |
 
 Rails `relation/query_methods.rb` (1031, 1354, 1398) can remove conditions
 by attribute or invert an entire inherited predicate. Its own invert_where

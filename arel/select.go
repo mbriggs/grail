@@ -84,18 +84,7 @@ func (q Select[T]) Join(j Join[T]) Select[T] {
 	return q
 }
 
-// SQL returns empty SQL and nil arguments on failure. Use Build for the error.
-func (q Select[T]) SQL() (string, []any) {
-	text, args, _ := q.Build()
-	return text, args
-}
-
-// CountSQL counts rows after pagination, discarding irrelevant ordering.
-func (q Select[T]) CountSQL() (string, []any) {
-	text, args, _ := q.core.buildCountFor(PostgreSQL)
-	return text, args
-}
-
+// BuildCount counts rows after pagination, discarding irrelevant ordering.
 func (q Select[T]) BuildCount() (string, []any, error) {
 	return q.core.buildCountFor(PostgreSQL)
 }
@@ -146,9 +135,6 @@ func (q selectCore) appendCardinalityRows(c *compiler) {
 	q.appendSQL(c)
 }
 
-// FirstSQL applies a one-row cap without widening LIMIT 0.
-func (q Select[T]) FirstSQL() (string, []any) { return q.FirstQuery().SQL() }
-
 //go:noinline
 func (q selectCore) firstQuery() selectCore {
 	if q.limit == nil || *q.limit > 1 {
@@ -158,6 +144,7 @@ func (q selectCore) firstQuery() selectCore {
 	return q
 }
 
+// FirstQuery applies a one-row cap without widening LIMIT 0.
 func (q Select[T]) FirstQuery() Select[T] { q.core = q.core.firstQuery(); return q }
 
 func (q Select[T]) appendSQL(c *compiler) { q.core.appendSQL(c) }

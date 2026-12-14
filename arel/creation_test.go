@@ -43,8 +43,10 @@ func TestCreationScope(t *testing.T) {
 	if got := attrsFor(branch); !reflect.DeepEqual(got, map[string]any{"team": int32(5), "score": int32(9), "title": "last", "attrs": nil}) {
 		t.Fatal(got)
 	}
-	sql, args := base.SQL()
-	sql2, args2 := branch.SQL()
+	sql, args, err := base.Build()
+	must(t, err)
+	sql2, args2, err := branch.Build()
+	must(t, err)
 	if sql != sql2 || !reflect.DeepEqual(args, args2) {
 		t.Fatal(sql, args, sql2, args2)
 	}

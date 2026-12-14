@@ -77,15 +77,12 @@ func TestEmptyMembershipDiscardsBinds(t *testing.T) {
 func TestInspectionRejectsPartialSQL(t *testing.T) {
 	id := arel.Column[post, int]("id")
 	q := arel.From[post]("", "posts").Where(id.Eq(7), arel.Predicate[post]{})
-	if sql, args, err := q.Build(); err == nil || sql != "" || args != nil {
-		t.Fatal(sql, args, err)
-	}
-	for name, inspect := range map[string]func() (string, []any){
-		"select": q.SQL, "first": q.FirstSQL, "count": q.CountSQL,
-		"exists": q.ExistsSQL, "projection": id.SelectFrom(q).SQL,
+	for name, inspect := range map[string]func() (string, []any, error){
+		"select": q.Build, "first": q.FirstQuery().Build, "count": q.BuildCount,
+		"exists": q.BuildExists, "projection": id.SelectFrom(q).Build,
 	} {
-		if sql, args := inspect(); sql != "" || args != nil {
-			t.Errorf("%s returned %q with %v", name, sql, args)
+		if sql, args, err := inspect(); err == nil || sql != "" || args != nil {
+			t.Errorf("%s returned %q with %v, error %v", name, sql, args, err)
 		}
 	}
 }

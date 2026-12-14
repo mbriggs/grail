@@ -39,7 +39,8 @@ func TestValueOrder(t *testing.T) {
 	if err != nil || !strings.Contains(text, " WHERE FALSE ") || strings.Contains(text, "CASE") {
 		t.Fatal(text, err)
 	}
-	original, _ := q.SQL()
+	original, _, err := q.Build()
+	must(t, err)
 	text, _, err = q.InOrderOf(empty.KeepOthers()).Build()
 	if err != nil || text != original {
 		t.Fatal(text, err)

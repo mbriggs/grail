@@ -203,24 +203,20 @@ use a function or method like `u.roomMessages(roomID)`. We removed
 `Relation.Scope` from both adapters. The loop added a second way to
 call functions and required closures for parameterized filters.
 
-## Pending
-
-### D17. Should SQL inspection always return an error result?
-
-I recommend removing the two-result SQL helpers on selects, projections
-and relations, including FirstSQL, CountSQL and ExistsSQL. Keep the
-existing checked builders. For a Stockroom report this means one extra
-Query call on the relation and a visible error path.
+### D17. Inspect SQL directly on a relation
 
 ```go
-q := inventory.Products.Where(inventory.Products.InventoryCount.Gt(0)).Query()
-text, args, err := q.Build()
+q := inventory.Products.Where(inventory.Products.InventoryCount.Gt(0))
+text, args, err := q.SQL()
 ```
 
-Use BuildFor(arel.SQLite) for SQLite, FirstQuery().Build() for a cap,
-and BuildCount or BuildExists for probes. The short forms save a few
-characters in diagnostics. They cannot explain an empty result. Commit
-`6557989` prevents them from returning partial statements in the meantime.
+The relation knows the database dialect. SQL compiles the main select
+without executing it. Arel selects and projections use Build or BuildFor.
+Use FirstQuery().Build(), BuildCount or BuildExists for PostgreSQL probes
+and their dialect-specific builders for SQLite. All compilation failures
+return an error, empty text and nil arguments. Remove the unchecked helpers.
+
+## Pending
 
 ### D14. How should nullable PostgreSQL multiranges scan?
 

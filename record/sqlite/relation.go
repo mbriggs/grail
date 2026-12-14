@@ -46,6 +46,9 @@ func (q Relation[T]) WithSnapshot(capture func(*T)) Relation[T] {
 
 func (q Relation[T]) Query() arel.Select[T] { return q.query }
 
+// SQL compiles the main SQLite select without running it or its preloads.
+func (q Relation[T]) SQL() (string, []any, error) { return q.query.BuildFor(arel.SQLite) }
+
 // CreateWith attaches creation attributes without changing the read query.
 // Call with no fields to clear previous CreateWith assignments.
 func (q Relation[T]) CreateWith(fields ...arel.Assignment[T]) Relation[T] {

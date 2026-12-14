@@ -60,7 +60,8 @@ func ids(t *testing.T, db record.DB, q arel.Select[item], want ...int32) {
 	t.Helper()
 	got, err := record.Pluck(t.Context(), db, id.SelectFrom(q.Order(id.Asc())))
 	if err != nil || !slices.Equal(got, want) {
-		sql, args := q.SQL()
+		sql, args, buildErr := q.Build()
+		must(t, buildErr)
 		t.Fatalf("%s %v: got %v, want %v: %v", sql, args, got, want, err)
 	}
 }
@@ -268,7 +269,8 @@ func TestReusableExpressions(t *testing.T) {
 	report := q.Project(band.As("band"), arel.Count[item]().As("n")).GroupBy(band).Order(band.Asc())
 	rows, err := record.Scan[summary](ctx, db, report)
 	if err != nil {
-		sql, args := report.SQL()
+		sql, args, buildErr := report.Build()
+		must(t, buildErr)
 		t.Fatalf("%s %v: %v", sql, args, err)
 	}
 	if !reflect.DeepEqual(rows, []summary{{0, 2}, {1, 1}}) {

@@ -41,7 +41,10 @@ func TestFinderSQL(t *testing.T) {
 	base := arel.From[int]("", "items")
 	q := base.Order(id.Desc().NullsFirst())
 	_, err := Read(q, At(-3), arel.PostgreSQL, func(query arel.Select[int], emit func(int)) error {
-		sql, args := query.SQL()
+		sql, args, err := query.Build()
+		if err != nil {
+			return err
+		}
 		if !strings.HasSuffix(sql, " ASC NULLS LAST LIMIT $1 OFFSET $2") || len(args) != 2 || args[0] != 1 || args[1] != 2 {
 			t.Fatal(sql, args)
 		}
@@ -50,8 +53,8 @@ func TestFinderSQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sql, _ := q.SQL(); !strings.HasSuffix(sql, " DESC NULLS FIRST") {
-		t.Fatal(sql)
+	if sql, _, err := q.Build(); err != nil || !strings.HasSuffix(sql, " DESC NULLS FIRST") {
+		t.Fatal(sql, err)
 	}
 	fail := func(arel.Select[int], func(int)) error { t.Fatal("unexpected query"); return nil }
 	if _, err := Read(q, Request{Count: 0}, arel.PostgreSQL, fail); err != nil {
@@ -82,8 +85,11 @@ func TestTailKeepsOriginalScan(t *testing.T) {
 		base.Order(id.Asc()).Limit(-1),
 		arel.Function[int]("", "items").Order(id.Asc()).Limit(2),
 	} {
-		got, _ := q.TailSource(id.Asc()).SQL()
-		want, _ := q.SQL()
+		got, _, err := q.TailSource(id.Asc()).Build()
+		want, _, wantErr := q.Build()
+		if (err != nil) != (wantErr != nil) {
+			t.Fatal(err, wantErr)
+		}
 		if got != want {
 			t.Fatalf("reordered unsafe page: %s; want %s", got, want)
 		}

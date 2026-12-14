@@ -19,13 +19,6 @@ func clockTimestampNode(c *compiler, _ string) {
 // ClockTimestamp reads wall time, including inside long-running transactions.
 func ClockTimestamp[T any]() Expr[T, time.Time] { return Expr[T, time.Time]{write: clockTimestampNode} }
 
-// ExistsSQL retains DISTINCT, LIMIT and OFFSET. Ordering alone cannot
-// change whether a row exists.
-func (q Select[T]) ExistsSQL() (string, []any) {
-	text, args, _ := q.core.buildExistsFor(PostgreSQL)
-	return text, args
-}
-
 //go:noinline
 func (q selectCore) buildExistsFor(d Dialect) (string, []any, error) {
 	c := compiler{dialect: d}
@@ -34,6 +27,7 @@ func (q selectCore) buildExistsFor(d Dialect) (string, []any, error) {
 	return c.result()
 }
 
+// BuildExists retains DISTINCT, LIMIT and OFFSET.
 func (q Select[T]) BuildExists() (string, []any, error) { return q.core.buildExistsFor(PostgreSQL) }
 
 // BuildExistsFor compiles the existence check for the selected database.

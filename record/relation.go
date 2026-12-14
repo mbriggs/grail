@@ -44,8 +44,10 @@ func (q Relation[T]) WithSnapshot(capture func(*T)) Relation[T] {
 }
 
 func (q Relation[T]) Query() arel.Select[T]       { return q.query }
-func (q Relation[T]) SQL() (string, []any)        { return q.query.SQL() }
 func (q Relation[T]) As(alias string) Relation[T] { q.query = q.query.As(alias); return q }
+
+// SQL compiles the main PostgreSQL select without running it or its preloads.
+func (q Relation[T]) SQL() (string, []any, error) { return q.query.BuildFor(arel.PostgreSQL) }
 
 // CreateWith attaches creation attributes without changing the read query.
 // Call with no fields to clear previous CreateWith assignments.

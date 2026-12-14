@@ -1,0 +1,34 @@
+package sqlite_test
+
+import (
+	"reflect"
+	"testing"
+
+	"grail/arel"
+	"grail/record/sqlite"
+)
+
+func TestRelationSQL(t *testing.T) {
+	type item struct{ ID int64 }
+	id := arel.Ordered[item, int64]{Column: "id"}
+	base := sqlite.From("", "entries", []string{"id"}, func(i *item) []any { return []any{&i.ID} })
+	q := base.Where(id.Gt(1)).Order(id.Asc()).Offset(1)
+	text, args, err := q.SQL()
+	must(t, err)
+	const want = `SELECT "entries"."id" FROM "entries" WHERE "entries"."id" > ?1 ORDER BY "entries"."id" ASC LIMIT -1 OFFSET ?2`
+	if text != want || !reflect.DeepEqual(args, []any{int64(1), 1}) {
+		t.Fatal(text, args)
+	}
+	db := open(t)
+	ctx := t.Context()
+	_, err = db.ExecContext(ctx, "CREATE TABLE entries(id INTEGER, extra TEXT); INSERT INTO entries(id) VALUES(3),(1),(2)")
+	must(t, err)
+	var got item
+	must(t, db.QueryRowContext(ctx, text, args...).Scan(&got.ID))
+	if got.ID != 3 {
+		t.Fatal(got)
+	}
+	if text, args, err := q.Where(arel.TextColumn[item]("extra").ILike("x")).SQL(); err == nil || text != "" || args != nil {
+		t.Fatal(text, args, err)
+	}
+}

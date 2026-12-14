@@ -36,11 +36,7 @@ func (p projectedQuery) appendTo(c *compiler, first bool) {
 	p.render(c, first)
 }
 
-func (p projectedQuery) write(c *compiler) { p.appendTo(c, false) }
-func (p projectedQuery) SQL() (string, []any) {
-	text, args, _ := p.Build()
-	return text, args
-}
+func (p projectedQuery) write(c *compiler)             { p.appendTo(c, false) }
 func (p projectedQuery) Build() (string, []any, error) { return p.BuildFor(PostgreSQL) }
 func (p projectedQuery) BuildFor(d Dialect) (string, []any, error) {
 	c := compiler{dialect: d}
