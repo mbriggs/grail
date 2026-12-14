@@ -23,7 +23,8 @@ func TestPermitProduct(t *testing.T) {
 
 func BenchmarkPermittedProduct(b *testing.B) {
 	form := url.Values{"product[name]": {"Coffee"}, "product[inventory_count]": {"0"}}
-	old := loadedProduct(Product{ID: 7, Name: "Tea", InventoryCount: 2}).Product
+	old := Product{ID: 7, Name: "Tea", InventoryCount: 2}
+	snapshotProduct(&old)
 	selection := params.Permit(Products.Name, Products.InventoryCount)
 	b.ReportAllocs()
 	for b.Loop() {

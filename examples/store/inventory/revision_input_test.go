@@ -2,7 +2,6 @@ package inventory
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"net/url"
@@ -16,124 +15,70 @@ import (
 	"grail/record"
 )
 
-// The draft uses the generated revision. The remaining experiment is how
-// to preserve explicit zero for an unknown database default.
-type productRecord struct {
-	Product
-	stockSupplied bool
-}
-
-func loadedProduct(p Product) productRecord {
-	snapshotProduct(&p)
-	return productRecord{Product: p}
-}
-
-type productSelection struct{ params.Selection[Product] }
-
-func (s productSelection) expect(values url.Values) (productRecord, error) {
-	row, err := s.Apply(Products.New(), values)
-	if err != nil {
-		return productRecord{}, err
-	}
-	return productRecord{Product: row, stockSupplied: s.Supplied(values, Products.InventoryCount)}, nil
-}
-
-// The precondition belongs to the operation, independent of input casting.
-func (s productSelection) apply(p productRecord, values url.Values, expected int64) (productRecord, error) {
-	if p.revision == nil || p.revision == &draftProduct || p.revision.LockVersion != expected {
-		return productRecord{}, record.ErrStale
-	}
-	row, err := s.Apply(p.Product, values)
-	if err != nil {
-		return productRecord{}, err
-	}
-	return productRecord{Product: row}, nil
-}
-
-func (p productRecord) save(ctx context.Context, db record.DB) (productRecord, error) {
-	var saved Product
-	var err error
-	switch {
-	case p.stockSupplied:
-		saved, err = Products.Create(ctx, db, Products.Name.Set(p.Name), Products.InventoryCount.Set(p.InventoryCount))
-	case p.revision == &draftProduct:
-		saved, err = Products.Save(ctx, db, p.Product)
-	default:
-		saved, err = saveProductEdit(ctx, db, p.revision.ID, &p.revision.LockVersion, func(Product) Product { return p.Product })
-	}
-	if err != nil {
-		return productRecord{}, err
-	}
-	return productRecord{Product: saved}, nil
-}
-
 func TestRevisionInput(t *testing.T) {
+	t.Parallel()
 	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
 	if _, err := db.Exec(ctx, "ALTER TABLE products ALTER COLUMN inventory_count SET DEFAULT abs(-7)"); err != nil {
 		t.Fatal(err)
 	}
-	all := productSelection{params.Permit(Products.Name, Products.InventoryCount)}
-	stock := productSelection{params.Permit(Products.InventoryCount)}
-	raw := url.Values{"product[name]": {"Tea"}, "product[id]": {"999"}, "product[lock_version]": {"999"}}
-	draft, err := all.expect(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw.Set("product[inventory_count]", "0")
-	zero, err := all.expect(raw)
-	if err != nil || draft.InventoryCount != zero.InventoryCount {
-		t.Fatal(draft, zero, err)
-	}
-	raw.Set("product[inventory_count]", "9")
-	tea, err := draft.save(ctx, db)
-	if err != nil || tea.InventoryCount != 7 || tea.ID == 999 || tea.LockVersion != 0 {
-		t.Fatal(tea, err)
-	}
-	zero.Name = "Coffee"
-	coffee, err := zero.save(ctx, db)
-	if err != nil || coffee.InventoryCount != 0 || coffee.Name != "Coffee" || coffee.stockSupplied {
-		t.Fatal(coffee, err)
-	}
-	edit, err := stock.apply(coffee, raw, 0)
-	if err != nil || edit.InventoryCount != 9 || edit.Name != "Coffee" || coffee.InventoryCount != 0 {
-		t.Fatal(edit, coffee, err)
-	}
-	saved, err := edit.save(ctx, db)
-	if err != nil || saved.LockVersion != 1 || saved.InventoryCount != 9 || Products.Diff(saved.revision, &saved.Product).Any() || !Products.Diff(edit.revision, &edit.Product).Changed(Products.InventoryCount) {
-		t.Fatal(saved, edit, err)
-	}
-	if _, err := coffee.save(ctx, db); !errors.Is(err, record.ErrStale) {
-		t.Fatalf("unchanged stale record: %v", err)
-	}
-	if _, err := edit.save(ctx, db); !errors.Is(err, record.ErrStale) {
-		t.Fatalf("stale replay: %v", err)
-	}
-	if _, err := stock.apply(saved, raw, 0); !errors.Is(err, record.ErrStale) {
-		t.Fatalf("stale browser with a fresh row: %v", err)
-	}
-	unchanged, err := stock.apply(saved, raw, 1)
-	if err != nil || Products.Diff(unchanged.revision, &unchanged.Product).Any() {
-		t.Fatal(unchanged, err)
+	selection := params.Permit(Products.Name, Products.InventoryCount)
+	for _, stock := range []bool{false, true} {
+		raw := url.Values{"product[name]": {"Tea"}, "product[id]": {"999"}, "product[lock_version]": {"999"}}
+		if stock {
+			raw.Set("product[inventory_count]", "0")
+		}
+		draft, err := selection.Apply(Products.New(), raw)
+		if err != nil || draft.InventoryCount != 0 || selection.Supplied(raw, Products.InventoryCount) != stock {
+			t.Fatal(draft, err)
+		}
+		// An explicit zero overrides the database default. The value alone
+		// cannot distinguish it from omission after casting.
+		fields := record.Row[Product]{Products.Name.Set(draft.Name)}
+		if selection.Supplied(raw, Products.InventoryCount) {
+			fields = append(fields, Products.InventoryCount.Set(draft.InventoryCount))
+		}
+		raw.Set("product[inventory_count]", "9")
+		saved, err := Products.Create(ctx, db, fields...)
+		want := int32(7)
+		if stock {
+			want = 0
+		}
+		if err != nil || saved.ID == 999 || saved.LockVersion != 0 || saved.InventoryCount != want || Products.Changes(saved).Any() {
+			t.Fatal(saved, err)
+		}
+		edited, err := selection.Apply(saved, raw)
+		if err != nil || !Products.Changes(edited).Changed(Products.InventoryCount) || saved.InventoryCount != want {
+			t.Fatal(edited, err)
+		}
+		current, err := Products.Save(ctx, db, edited)
+		if err != nil || current.InventoryCount != 9 || current.LockVersion != 1 || Products.Changes(current).Any() {
+			t.Fatal(current, err)
+		}
+		for _, stale := range []Product{saved, edited} {
+			if _, err := Products.Save(ctx, db, stale); !errors.Is(err, record.ErrStale) {
+				t.Fatalf("stale save: %v", err)
+			}
+		}
 	}
 }
 
 func TestRevisionInputPolicy(t *testing.T) {
-	stock := productSelection{params.Permit(Products.InventoryCount)}
-	old := loadedProduct(Product{ID: 4, Name: "Tea", InventoryCount: 12, LockVersion: 3})
+	stock := params.Permit(Products.InventoryCount)
+	old := Product{ID: 4, Name: "Tea", InventoryCount: 12, LockVersion: 3}
 	for _, raw := range []url.Values{
 		nil, {"product[id]": {"4"}}, {"product[name]": {"Coffee"}}, {"inventory_count": {"0"}},
 		{"product[inventory_count]": {"0", "1"}}, {"product[inventory_count]": {"bad"}},
 	} {
-		if _, err := stock.apply(old, raw, 3); err == nil {
+		if _, err := stock.Apply(old, raw); err == nil {
 			t.Fatal("accepted", raw)
 		}
 	}
 	raw := url.Values{"product[inventory_count]": {"<bad>"}, "product[name]": {"Coffee"}}
-	mixed := cast(old.Product, raw, productFields)
+	mixed := cast(old, raw, productFields)
 	if mixed.issues.Len() != 1 || mixed.row.Name != old.Name || mixed.row.InventoryCount != old.InventoryCount || len(mixed.values) != 0 {
 		t.Fatal("partial edit escaped a failed cast", mixed)
 	}
-	view, _ := formDefinition{stock.Selection}.bind(old.Product, "/products", old.ID, raw)
+	view, _ := formDefinition{stock}.bind(old, "/products", old.ID, raw)
 	if len(view.Fields) != 1 || view.Fields[0].Value != "<bad>" || view.Fields[0].Error == "" {
 		t.Fatal(view)
 	}
@@ -169,19 +114,19 @@ end)`)
 	if err != nil {
 		t.Fatal(err, string(output))
 	}
-	selection := productSelection{params.Permit(Products.Name, Products.InventoryCount)}
+	selection := params.Permit(Products.Name, Products.InventoryCount)
 	var results []any
 	for _, attrs := range requests {
 		form := url.Values{}
 		for k, v := range attrs {
 			form.Set("product["+k+"]", v)
 		}
-		p, err := selection.expect(form)
+		p, err := selection.Apply(Products.New(), form)
 		if err != nil {
 			results = append(results, nil)
 			continue
 		}
-		results = append(results, []any{p.Name, p.InventoryCount, p.stockSupplied})
+		results = append(results, []any{p.Name, p.InventoryCount, selection.Supplied(form, Products.InventoryCount)})
 	}
 	got, err := json.Marshal(results)
 	if err != nil || !bytes.Equal(got, bytes.TrimSpace(output)) {
@@ -190,14 +135,15 @@ end)`)
 }
 
 func BenchmarkRevisionInput(b *testing.B) {
-	old := loadedProduct(Product{ID: 7, Name: "Tea", InventoryCount: 2})
-	selection := productSelection{params.Permit(Products.Name, Products.InventoryCount)}
+	old := Product{ID: 7, Name: "Tea", InventoryCount: 2}
+	snapshotProduct(&old)
+	selection := params.Permit(Products.Name, Products.InventoryCount)
 	form := url.Values{"product[name]": {"Coffee"}, "product[inventory_count]": {"0"}}
 	for b.Loop() {
-		proposed, err := selection.apply(old, form, 0)
+		proposed, err := selection.Apply(old, form)
 		if err != nil {
 			b.Fatal(err)
 		}
-		_ = Products.Diff(proposed.revision, &proposed.Product)
+		_ = Products.Changes(proposed)
 	}
 }

@@ -191,11 +191,9 @@ risk of copying a patch and editing the shared backing array.
 | Statements | Same write paths. Stockroom locks and reads once, skips unchanged writes, otherwise updates once before any notification work. SQLite uses one versioned read or update. |
 | Properties | Stale no-ops fail, missing fields survive, explicit zero can override a default, malformed input blocks writes, committed restocks use the returned stock. The Rails dirty comparison uses explicit row snapshots. |
 
-The matching form and typed edit remain private alternatives with different
-validation workloads. Compare each to its own baseline. Measurements used
-three 150 ms benchmark runs on Apple M5 Pro. The new form retains one list
-of submitted values. It filters unchanged fields against the locked row.
-The production scaffold still uses full forms.
+The matching form and typed edit were private alternatives with different
+validation workloads. Measurements used three 150 ms runs on Apple M5 Pro.
+The [current scaffold](COVERAGE.md#generated-edits) uses generated revisions.
 
 An immutable Elixir map and a Go
 struct containing slices have different ownership. Snapshot mutable inputs
@@ -550,57 +548,21 @@ for upstream checks, differences and boundaries.
 
 ### Stockroom experiment
 
-The [private edit prototype](examples/store/inventory/edit_experiment_test.go)
-feeds HTML values, JSON fields and trusted Go values into one typed operation.
-It covers 48 input pairs and a live transaction, including stale no-ops,
-a malformed count, repeated scalar fields and one restock delivery. This is
-a patch experiment. The production full form still requires both fields.
+The [48 edit histories](examples/store/inventory/product_edit_test.go)
+run through params.ApplyJSON, ProductInput.SaveIfCurrent and PostgreSQL.
+An object without a permitted field fails. JSON null on either required
+field fails casting. Cast errors return the original row. After a successful
+cast the operation validates the resulting values. Each stage reports
+issues in field order. The [browser form](examples/store/store_test.go)
+can display a blank name and an unparseable count together because it
+keeps the submitted text separately.
 
-The first implementation overlaid the patch on a complete ProductInput
-then called SaveIfCurrent. Editing stock alone changed an existing name
-from `" Tea "` to `"Tea"`. The complete form normalizes every name. Retaining
-presence through assignment generation fixed it. The two paths now share
-the locked-row write and compare the returned row for notifications.
-
-The second version checks each field in declaration order. Decoding every
-field before validation had reported a malformed count ahead of a blank
-name. Each field now keeps its presence alongside its effective value.
-An omitted value participates in validation of the resulting product but
-skips normalization. A malformed value contributes a cast issue and skips
-the field validator. An invalid edit exposes no assignments.
-
-```go
-var issues model.Errors[Product]
-patch.name = checkField(&issues, Products.Name, old.Name,
-    patch.name.normalize(strings.TrimSpace), validateName)
-patch.count = checkField(&issues, Products.InventoryCount,
-    old.InventoryCount, patch.count, validateStock)
-```
-
-This works with existing generated columns. It also works for the enabled
-flag on a restock rule without a validator. The application still names
-the original value and builds assignments against the locked row. Computing
-only a diff at preview time would lose an explicit submission equal to the
-preview value. The version check still precedes those assignments.
-
-`BenchmarkProductEdit` measures checking typed inputs and constructing
-valid proposals, excluding transport decoding and SQL. On Apple M5 Pro
-with three processors, three 200 ms runs per case compared the same benchmark
-on a556986 and this version. The field helper saved one allocation and eight
-bytes per case. Passing a pointer into the entire result to the validators
-instead of collecting issues locally cost an extra 56 bytes per case in
-an intermediate version.
-
-| Input | Previous bytes / allocations | Field helper bytes / allocations |
-|---|---|---|
-| Omitted | 80 / 5 | 72 / 4 |
-| Count | 176 / 8 | 168 / 7 |
-| Both changed | 400 / 14 | 392 / 13 |
-| Invalid | 224 / 7 | 216 / 6 |
-
-This supports sharing field preparation. The experiment leaves nullable
-assignment and cross-field checks with the operation. It provides no evidence
-that generating extra row accessors would pay for itself.
+A full form normalizes every name. Applying that operation to a partial
+stock edit once changed an omitted name from `" Tea "` to `"Tea"`.
+The stock-only test applies just the count to the locked row. It checks
+stale replays, including an unchanged save, and one restock delivery.
+An explicit value equal to a preview can differ from the locked row.
+Keep the submitted fields until the write.
 
 ### Inheriting SQL constraints
 
@@ -631,10 +593,9 @@ policy.
 The private Stockroom model supplies an optional constraint message.
 The experiment branches one failed change into two operations with different
 messages. Each overrides the model for the named rule only. An override
-cannot attach an unpermitted field. The [edit trial](examples/store/inventory/edit_experiment_test.go)
-separately checks that omitted names inherit the current name under Require
-and fail Expect. Explicit zero can satisfy Expect without creating a dirty
-assignment. Both trials use private methods and leave the public API open.
+cannot attach an unpermitted field. The [presence test](examples/store/inventory/product_edit_test.go)
+checks that an omitted name can meet a required-value rule and that an
+explicit zero can count as supplied without changing the record.
 
 The subscription experiment exercises two policies on the same table.
 Stockroom's public Subscribe operation accepts email and succeeds on a
@@ -747,34 +708,12 @@ cost with a transport-independent field list and a separate renderer.
 
 ### Permitted input on a record
 
-The [Stockroom trial](examples/store/inventory/revision_input_test.go) uses
-a generated revision and a trial presence bit. It reuses the view trial's
-selection and decoder. The controller could share a field list with the view
-and skip constructing a form for a JSON endpoint. JSON casting is tested separately in the default histories.
-
-The same product can have a stock-only editor. This proposed operation takes
-the version from the form the user saw, even when the handler just loaded
-the product. Stockroom's save also owns restock notifications.
-
-```go
-var stockParams = params.Permit(inventory.Products.InventoryCount)
-
-func editStock(ctx context.Context, db record.DB, product inventory.Product,
-    submittedVersion int64, values url.Values) (inventory.Product, error) {
-    if product.LockVersion != submittedVersion {
-        return inventory.Product{}, record.ErrStale
-    }
-    edited, err := stockParams.Apply(product, values)
-    if err != nil {
-        return inventory.Product{}, err
-    }
-    return inventory.SaveProductEdit(ctx, db, edited)
-}
-```
-
-The operation checks the submitted version before casting. A second check during save
-catches writes between load and save, including stale unchanged proposals.
-Neither the ID nor the version is assignable through this selection.
+The [Stockroom tests](examples/store/inventory/revision_input_test.go)
+apply permitted fields to a generated draft and a loaded product.
+`selection.Supplied(form, Products.InventoryCount)` distinguishes
+omitted stock from zero before building explicit Create assignments.
+A separate [locked edit](examples/store/inventory/product.go)
+checks the version the browser saw and owns restock notifications.
 
 Seven live [Rails expect](../rails/actionpack/lib/action_controller/metal/strong_parameters.rb)
 cases agree on filtered scalar fields and whether the root survives filtering.
@@ -784,8 +723,7 @@ edit. The view can redisplay the raw submission separately.
 
 On PostgreSQL, omitting stock and submitting zero both produce a Go count
 of zero before insert. With a computed default of abs(-7), the saved counts
-must be 7 and 0 respectively. One presence bit for this field on the draft
-preserves that distinction. The returned row needs only its revision.
+must be 7 and 0 respectively. No additional state travels on the draft.
 
 In the original hand-written trial, casting two fields and computing assignments took 246 ns,
 442 bytes and 10 allocations per edit. The earlier column list path took

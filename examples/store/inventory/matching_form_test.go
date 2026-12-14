@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/url"
 	"os"
-	"slices"
 	"testing"
 
 	"grail/internal/testdb"
@@ -79,15 +78,6 @@ func updateCast(ctx context.Context, db record.DB, current Product, input permit
 		return Product{}, record.ErrStale
 	}
 	return saveProductEdit(ctx, db, current.ID, &expected, func(Product) Product { return input.row })
-}
-
-// Only the two scalar columns decoded above can occur here.
-func editFields(values record.Row[Product]) func(*Product) record.Row[Product] {
-	return func(old *Product) record.Row[Product] {
-		return slices.DeleteFunc(slices.Clone(values), func(a record.Assignment[Product]) bool {
-			return a.Name() == "name" && a.Value() == old.Name || a.Name() == "inventory_count" && a.Value() == old.InventoryCount
-		})
-	}
 }
 
 func TestMatchingForm(t *testing.T) {
@@ -204,21 +194,4 @@ func TestMatchingFormRejectsInvalidWrites(t *testing.T) {
 			}
 		}
 	}
-}
-
-func BenchmarkMatchingForm(b *testing.B) {
-	old := Product{ID: 7, Name: "Tea", InventoryCount: 2}
-	form := url.Values{"product[name]": {"Coffee"}, "product[inventory_count]": {"0"}}
-	b.Run("columns", func(b *testing.B) {
-		for b.Loop() {
-			input := bind(old, form)
-			_ = editFields(input.values)(&old)
-		}
-	})
-	b.Run("operation", func(b *testing.B) {
-		for b.Loop() {
-			e := editProduct(old, formPatch(form))
-			_ = e.fields(&old)
-		}
-	})
 }

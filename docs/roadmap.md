@@ -145,10 +145,10 @@ direct and pass context and the database explicitly.
   saves a loaded revision. [Two-engine checks and costs](../COVERAGE.md#generated-edits)
   cover direct and browser validation, unchanged input and a private
   column added after generation.
-- [ ] **Retire settled trials (principle 5).** Campfire now checks
+- [x] **Retire settled trials (principle 5).** Campfire now checks
   [generated handles](../examples/campfire/chat/handles_test.go) directly.
-  Replay the [edit histories](../examples/store/inventory/edit_experiment_test.go)
-  through production operations before deleting the private implementations.
+  The [48 Stockroom edit histories](../examples/store/inventory/product_edit_test.go)
+  now run against PostgreSQL. Removed the private patch and revision wrappers.
 - [x] **Direct association writes.** [Race a transfer](../examples/store/lookup_test.go)
   against Save and [check composite ownership](../examples/sqlite/lookup_test.go).
 - [ ] **Nested writes.** Prove partial input cannot delete omitted children.

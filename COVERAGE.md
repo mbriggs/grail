@@ -25,6 +25,15 @@ Both modules cross-built for Windows amd64 and passed golangci-lint
 v2.16.0. A temporary
 negative fixture triggered SA4006, bodyclose and durationcheck.
 
+## Stockroom edits
+
+[48 JSON pairs](examples/store/inventory/product_edit_test.go) check
+permitted input, validation order, the saved product and version on
+PostgreSQL. Stock-only edits preserve an unsubmitted name, including its
+whitespace. The [live Rails comparison](examples/store/inventory/revision_input_test.go)
+compares seven filtered submissions and root presence before validation.
+Stockroom still uses full HTML product forms. The tests do not add an API endpoint.
+
 ## Scaffold onboarding
 
 [Form tests](web/form_test.go) reject repeated scalars where Rails
