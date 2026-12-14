@@ -524,7 +524,13 @@ func minTime(a, b time.Time) time.Time {
 }
 
 func (c claim) renew(ctx context.Context, db record.Execer) error {
-	tag, err := db.Exec(ctx, `UPDATE grail_jobs.pending SET available_at=clock_timestamp()+$3::interval WHERE id=$1 AND claim_token=$2 AND available_at>clock_timestamp()`, c.id, c.token, lease)
+	// A lock-only wait does not force PostgreSQL to recheck a WHERE
+	// predicate. Read the deadline under lock before consulting the clock.
+	tag, err := db.Exec(ctx, `WITH locked AS MATERIALIZED (
+ SELECT available_at FROM grail_jobs.pending WHERE id=$1 AND claim_token=$2 FOR NO KEY UPDATE
+)
+UPDATE grail_jobs.pending SET available_at=clock_timestamp()+$3::interval
+ WHERE id=$1 AND (SELECT available_at>clock_timestamp() FROM locked)`, c.id, c.token, lease)
 	if err == nil && tag.RowsAffected() != 1 {
 		return ErrClaimLost
 	}

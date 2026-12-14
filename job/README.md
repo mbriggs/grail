@@ -26,7 +26,7 @@ queues even when this queue has no work.
 
 External jobs renew a one-minute lease every twenty seconds. A transient
 failure triggers a retry after one second, within the last confirmed lease.
-A missing token or an exhausted renewal window cancels the handler. PostgreSQL rejects renewals after the lease expires even before another worker claims the job. The
+A missing token or an exhausted renewal window cancels the handler. PostgreSQL checks the deadline after taking the row lock. A renewal that waits past expiry fails even before another worker claims the job. The
 worker keeps renewing while a canceled handler unwinds. Handlers must
 honor cancellation and make external effects idempotent.
 
@@ -626,7 +626,7 @@ return (job.Supervisor{}).Run(ctx, pool,
 A supervisor runs one or more named services in goroutines. Names must be unique within a group. At most one scheduler owns the group's static list. The supervisor validates configuration, synchronizes that list and registers the group in one startup transaction. Startup errors return to the caller. Each replacement gets a fresh process ID and retains the group identifier. Multiple replicas can use the same service names.
 
 - `grail jobs:processes` lists the host, OS PID, supervisor identifier, service name, concurrency, heartbeat and expiry. Active is a sample of running job attempts at the last heartbeat. Short attempts can fall between samples.
-- A registration renews every minute and expires after five minutes by default. Configure `Heartbeat` and `Timeout` on the supervisor. Allow pool capacity for heartbeats while handlers are using connections. A failed heartbeat leaves the previous deadline unchanged. A registration that has expired cannot be renewed.
+- A registration renews every minute and expires after five minutes by default. Configure `Heartbeat` and `Timeout` on the supervisor. Allow pool capacity for heartbeats while handlers are using connections. A failed heartbeat leaves the previous deadline unchanged. PostgreSQL checks the previous expiry under the row lock, so a heartbeat queued before expiry can still arrive too late. A registration that has expired cannot be renewed.
 - A lost registration or a panicking poller stops that service. Its worker drains using the configured grace period. After it exits, the supervisor waits `RestartDelay` (one second by default) and registers a replacement. Siblings continue. Normal handler panics use job retry rules. An application error handler supplied via `Supervisor.OnError` must be concurrency-safe and return promptly.
 - On cancellation, heartbeats continue through the drain. The supervisor waits for the services to exit and attempts to deregister each one. Handlers must cooperate with cancellation. Use a service manager to restart the Go executable if the OS process dies.
 - Pruning runs on startup and every timeout interval in pages of 50. `grail jobs:prune-processes` prunes one page of expired registrations, skipping locked rows. Unlike Solid Queue's process-owned claims, Grail uses independent renewable job leases. Pruning cannot cancel or reclaim a live lease. After a crash, jobs become eligible when their own leases expire.

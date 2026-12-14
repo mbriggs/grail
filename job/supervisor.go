@@ -307,15 +307,13 @@ func (s Supervisor) monitor(ctx context.Context, db *pgxpool.Pool, r *registrati
 			return ErrRegistrationLost
 		}
 		beat, cancel := context.WithTimeout(ctx, min(s.Heartbeat, time.Until(deadline)))
-		tag, err := db.Exec(beat, `UPDATE grail_jobs.processes SET heartbeat_at=statement_timestamp(),
- expires_at=statement_timestamp()+$2::interval,active=$3
- WHERE id=$1 AND expires_at>clock_timestamp()`, r.id, s.Timeout, r.active.Load())
+		err := r.renew(beat, db, s.Timeout)
 		cancel()
 		if ctx.Err() != nil {
 			return nil
 		}
-		if err == nil && tag.RowsAffected() == 0 {
-			return ErrRegistrationLost
+		if errors.Is(err, ErrRegistrationLost) {
+			return err
 		}
 		if err != nil {
 			if !time.Now().Before(deadline) {
@@ -327,4 +325,18 @@ func (s Supervisor) monitor(ctx context.Context, db *pgxpool.Pool, r *registrati
 		}
 		r.last = started
 	}
+}
+
+func (r *registration) renew(ctx context.Context, db record.Execer, timeout time.Duration) error {
+	// As with a job lease, check expiry after any row lock wait.
+	tag, err := db.Exec(ctx, `WITH locked AS MATERIALIZED (
+ SELECT expires_at FROM grail_jobs.processes WHERE id=$1 FOR NO KEY UPDATE
+)
+UPDATE grail_jobs.processes SET heartbeat_at=statement_timestamp(),
+ expires_at=statement_timestamp()+$2::interval,active=$3
+ WHERE id=$1 AND (SELECT expires_at>clock_timestamp() FROM locked)`, r.id, timeout, r.active.Load())
+	if err == nil && tag.RowsAffected() != 1 {
+		return ErrRegistrationLost
+	}
+	return err
 }

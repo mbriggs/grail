@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -333,4 +334,83 @@ func TestWorkerIdleAfterPollErrors(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A row lock alone doesn't create a new tuple version. A waiting UPDATE
+// can reuse its pre-lock predicate even when the database clock has advanced.
+func TestHeartbeatLockExpiry(t *testing.T) {
+	t.Parallel()
+	db := testdb.Postgres(t, Migrations())
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	const q Queue[int] = "locked"
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 1) }))
+	job, err := take(ctx, db, string(q), 1)
+	check(t, err)
+	s := Supervisor{Timeout: time.Minute}
+	r, err := s.register(ctx, db, Scheduler{}.Process("scheduler"), "test", "local")
+	check(t, err)
+	worker, err := db.Acquire(ctx)
+	check(t, err)
+	defer worker.Release()
+	process, err := db.Acquire(ctx)
+	check(t, err)
+	defer process.Release()
+	lock, err := db.Begin(ctx)
+	check(t, err)
+	defer lock.Rollback(context.Background())
+
+	// Set one deadline on committed rows, then hold both without changing
+	// them. Establish actual lock waits before letting either grant expire.
+	var deadline time.Time
+	check(t, db.QueryRow(ctx, `WITH deadline AS (SELECT clock_timestamp()+interval '750 ms' AS at),
+ pending AS (UPDATE grail_jobs.pending SET available_at=deadline.at FROM deadline WHERE id=$1)
+ UPDATE grail_jobs.processes SET expires_at=deadline.at FROM deadline WHERE id=$2 RETURNING expires_at`, job.id, r.id).Scan(&deadline))
+	_, err = lock.Exec(ctx, "SELECT FROM grail_jobs.pending, grail_jobs.processes FOR UPDATE")
+	check(t, err)
+	workerPID, processPID := int32(worker.Conn().PgConn().PID()), int32(process.Conn().PgConn().PID())
+	var claimed, registered error
+	var wg sync.WaitGroup
+	wg.Go(func() { claimed = job.renew(ctx, worker) })
+	wg.Go(func() { registered = r.renew(ctx, process, s.Timeout) })
+	defer func() { cancel(); wg.Wait() }()
+	for {
+		var waiting, live bool
+		check(t, lock.QueryRow(ctx, `SELECT pg_backend_pid()=ANY(pg_blocking_pids($1))
+ AND pg_backend_pid()=ANY(pg_blocking_pids($2)), clock_timestamp()<$3`,
+			workerPID, processPID, deadline).Scan(&waiting, &live))
+		if !live {
+			t.Fatal("did not establish both lock waits before expiry")
+		}
+		if waiting {
+			break
+		}
+	}
+	_, err = lock.Exec(ctx, "SELECT pg_sleep_until($1)", deadline)
+	check(t, err)
+	// During the wait neither recovery path should block or take the row.
+	if n, err := PruneProcesses(ctx, db, 1); err != nil || n != 0 {
+		t.Fatalf("pruned a locked process: %d, %v", n, err)
+	}
+	if _, err := take(ctx, db, string(q), 1); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("locked job poll returned %v", err)
+	}
+	check(t, lock.Commit(ctx))
+	wg.Wait()
+	if !errors.Is(claimed, ErrClaimLost) {
+		t.Errorf("late claim renewal returned %v", claimed)
+	}
+	if !errors.Is(registered, ErrRegistrationLost) {
+		t.Errorf("late registration renewal returned %v", registered)
+	}
+	n, err := PruneProcesses(ctx, db, 1)
+	check(t, err)
+	if n != 1 {
+		t.Errorf("expired registration not pruned")
+	}
+	next, err := take(ctx, db, string(q), 1)
+	check(t, err)
+	if next.id != job.id || next.token == job.token {
+		t.Fatal("expected a fresh token on the expired job")
+	}
 }
