@@ -3,6 +3,7 @@ package cache
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"math"
 	"time"
@@ -37,6 +38,13 @@ func deadline(now int64, ttl time.Duration) int64 {
 	return now + ttl.Microseconds()
 }
 
+// database/sql binds arguments after it obtains a connection. Sample the
+// application clock then so time spent waiting for the pool counts toward
+// expiry. Batch reads already sample once inside their transaction.
+type sqliteNow struct{}
+
+func (sqliteNow) Value() (driver.Value, error) { return time.Now().UnixMicro(), nil }
+
 const sqliteHit = ` FROM grail_cache_entries WHERE namespace=?1 AND key=?2
  AND expires_at>?3 AND value IS NOT NULL AND (version IS NULL OR ?4 IS NULL OR version=CAST(?4 AS BLOB))`
 
@@ -44,7 +52,7 @@ func (p SQLite) Get(ctx context.Context, key string) (value []byte, found bool, 
 	ctx, op := begin(ctx, Read, 1)
 	defer op.read(&found, &failure)
 	var data []byte
-	err := p.DB.QueryRowContext(ctx, "SELECT value"+sqliteHit, p.Namespace, entryKey(key), time.Now().UnixMicro(), p.revision()).Scan(&data)
+	err := p.DB.QueryRowContext(ctx, "SELECT value"+sqliteHit, p.Namespace, entryKey(key), sqliteNow{}, p.revision()).Scan(&data)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, false, nil
 	}
@@ -61,7 +69,7 @@ func (p SQLite) Exists(ctx context.Context, key string) (found bool, failure err
 	ctx, op := begin(ctx, Exists, 1)
 	defer op.read(&found, &failure)
 	var hit bool
-	err := p.DB.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1"+sqliteHit+")", p.Namespace, entryKey(key), time.Now().UnixMicro(), p.revision()).Scan(&hit)
+	err := p.DB.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1"+sqliteHit+")", p.Namespace, entryKey(key), sqliteNow{}, p.revision()).Scan(&hit)
 	return hit, err
 }
 

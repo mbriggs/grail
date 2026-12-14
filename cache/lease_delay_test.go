@@ -3,6 +3,7 @@ package cache_test
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -10,6 +11,69 @@ import (
 	"grail/cache"
 	"grail/internal/testdb"
 )
+
+// Every reader starts before expiry but takes its snapshot at or after
+// the deadline. Holding the only connection makes that ordering explicit.
+func TestSQLiteDelayedReads(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		store, _ := sqliteStores(t)
+		ctx := t.Context()
+		check(t, store.Set(ctx, "k", []byte("old"), time.Minute))
+		check(t, store.WriteCounter(ctx, "k", 7, time.Minute))
+		conn, err := store.DB.Conn(ctx)
+		check(t, err)
+		defer conn.Close()
+		var group sync.WaitGroup
+		group.Go(func() {
+			if v, hit, err := store.Get(ctx, "k"); err != nil || hit || v != nil {
+				t.Errorf("Get: %q %t %v", v, hit, err)
+			}
+		})
+		group.Go(func() {
+			if hit, err := store.Exists(ctx, "k"); err != nil || hit {
+				t.Errorf("Exists: %t %v", hit, err)
+			}
+		})
+		group.Go(func() {
+			if n, hit, err := store.ReadCounter(ctx, "k"); err != nil || hit || n != 0 {
+				t.Errorf("counter: %d %t %v", n, hit, err)
+			}
+		})
+		group.Go(func() {
+			stats, err := store.Stats(ctx)
+			s := stats["default"]
+			if err != nil || s.Expired != 1 || s.OldestAge == nil || *s.OldestAge != time.Minute {
+				t.Errorf("stats: %+v %v", s, err)
+			}
+		})
+		group.Go(func() {
+			if rows, err := store.GetMulti(ctx, "k"); err != nil || len(rows) != 0 {
+				t.Errorf("GetMulti: %v %v", rows, err)
+			}
+		})
+		group.Go(func() {
+			if _, hit, err := store.Local().Get(ctx, "k"); err != nil || hit {
+				t.Errorf("Local: %t %v", hit, err)
+			}
+		})
+		group.Go(func() {
+			v, err := store.Fetch(ctx, "k", cache.FetchOptions{SkipNil: true}, func(context.Context) ([]byte, error) {
+				return nil, nil
+			})
+			if err != nil || v != nil {
+				t.Errorf("Fetch: %q %v", v, err)
+			}
+		})
+		synctest.Wait()
+		if n := store.DB.Stats().WaitCount; n != 7 {
+			t.Fatalf("queued %d readers, want 7", n)
+		}
+		time.Sleep(time.Minute)
+		check(t, conn.Close())
+		group.Wait()
+	})
+}
 
 func TestSQLiteDelayedSetIfAbsent(t *testing.T) {
 	t.Parallel()

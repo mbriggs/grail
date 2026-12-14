@@ -64,7 +64,7 @@ func (p SQLite) Stats(ctx context.Context) (Stats, error) {
  count(*) FILTER (WHERE refresh_until>?1),
  coalesce(sum(length(key)+coalesce(length(version),0)+coalesce(length(value),0)),0),
  ?1-(min(created_at) FILTER (WHERE value IS NOT NULL))
- FROM grail_cache_entries WHERE namespace=?2`, time.Now().UnixMicro(), p.Namespace)))
+ FROM grail_cache_entries WHERE namespace=?2`, sqliteNow{}, p.Namespace)))
 }
 
 // Stats retains successful snapshots alongside any shard errors.

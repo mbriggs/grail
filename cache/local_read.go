@@ -73,7 +73,7 @@ func (p SQLite) readLocal(ctx context.Context, keys []string) (map[string]localE
 	}
 	if len(keys) == 1 {
 		key := keys[0]
-		err := scan(key, p.DB.QueryRowContext(ctx, query, p.Namespace, entryKey(key), time.Now().UnixMicro()))
+		err := scan(key, p.DB.QueryRowContext(ctx, query, p.Namespace, entryKey(key), sqliteNow{}))
 		return entries, err
 	}
 	err := p.batch(ctx, &sql.TxOptions{ReadOnly: true}, query, func(stmt *sql.Stmt) error {

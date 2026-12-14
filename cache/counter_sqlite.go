@@ -28,7 +28,7 @@ func (p SQLite) ReadCounter(ctx context.Context, key string) (value int64, found
 	defer op.read(&found, &failure)
 	digest := sha256.Sum256([]byte(key))
 	err := p.DB.QueryRowContext(ctx, `SELECT value FROM grail_cache_counters
- WHERE namespace=? AND key=? AND expires_at>?`, p.Namespace, digest[:], time.Now().UnixMicro()).Scan(&value)
+ WHERE namespace=? AND key=? AND expires_at>?`, p.Namespace, digest[:], sqliteNow{}).Scan(&value)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, false, nil
 	}

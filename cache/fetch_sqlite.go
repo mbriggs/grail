@@ -25,12 +25,11 @@ func (p SQLite) claim(ctx context.Context, key string, token string, options Fet
 }
 
 func (p SQLite) inspect(ctx context.Context, key string, options FetchOptions) (refreshState, error) {
-	now := time.Now().UnixMicro()
 	var state refreshState
 	err := p.DB.QueryRowContext(ctx, `SELECT CASE WHEN (version IS NULL OR ?3 IS NULL OR version=CAST(?3 AS BLOB))
- AND (expires_at>?4 OR (coalesce(refresh_until>?4,0) AND expires_at>?5)) THEN value END,
+ AND (expires_at>?4 OR (coalesce(refresh_until>?4,0) AND expires_at>?4-?5)) THEN value END,
  coalesce(refresh_until>?4,0), expires_at<=?4
- FROM grail_cache_entries WHERE namespace=?1 AND key=?2`, p.Namespace, entryKey(key), p.revision(), now, now-options.StaleFor.Microseconds()).Scan(&state.Value, &state.Refreshing, &state.Expired)
+ FROM grail_cache_entries WHERE namespace=?1 AND key=?2`, p.Namespace, entryKey(key), p.revision(), sqliteNow{}, options.StaleFor.Microseconds()).Scan(&state.Value, &state.Refreshing, &state.Expired)
 	if errors.Is(err, sql.ErrNoRows) {
 		return refreshState{}, nil
 	}
