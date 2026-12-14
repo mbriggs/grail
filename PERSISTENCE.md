@@ -7,7 +7,9 @@ the shape callers use. The native engines decide what can actually be
 guaranteed. When the references disagree, specify an observable result and
 test it. A familiar method name is weak evidence of a successful port.
 
-This is an investigation. Examples marked *proposal* are design sketches.
+The [Record API specification](docs/record.md) maps Rails query entry points
+and defines finder behavior. This document records the investigation.
+Examples marked *proposal* are design sketches.
 The [decision log](DECISIONS.md) tracks choices that affect application code.
 
 ## Keep the owner in the write

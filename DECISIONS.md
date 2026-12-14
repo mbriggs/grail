@@ -169,6 +169,30 @@ continues to accept a Query-only adapter. See the [native handle tests](record/t
 
 ## Pending
 
+### D15. Which finder operations should leave the relation?
+
+Keep page selection and pointer results on the relation for now. I recommend
+removing Empty on both engines. For example,
+a caller can check existence once and branch after handling the error.
+
+```go
+found, err := user.AccessibleRooms().Exists(ctx, db)
+if err != nil {
+    return err
+}
+if !found {
+    return ErrNoAccessibleRooms
+}
+```
+
+Empty saves a negation and reads naturally when absence is the main case.
+It also adds a second name to teach and maintain. Only tests call it in this tree.
+Keep FirstN because Limit replaces a bound, and keep
+SolePtr because copying a value can break inverse identity. Moving seven
+methods to package functions saved only 1.27% of the Campfire chat archive
+and requires passing a concrete relation. See the
+[finder contract and measurements](docs/record.md).
+
 ### D14. How should nullable PostgreSQL multiranges scan?
 
 With pgx v5.13.0 a nullable `int8multirange` on a generated model can

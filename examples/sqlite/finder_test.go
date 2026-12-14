@@ -13,6 +13,42 @@ import (
 	orm "grail/record/sqlite"
 )
 
+// Use the fixture order directly so a mistake shared by All and the finders
+// cannot change both the expected page and the result.
+func TestFinderPageContract(t *testing.T) {
+	t.Parallel()
+	ctx, db := catalog(t)
+	p := inv.Products
+	ids := []int64{2, 1, 3} // Black, Green, Mug
+	for offset := 0; offset <= len(ids)+1; offset++ {
+		rest := ids[min(offset, len(ids)):]
+		for limit := 0; limit <= len(ids)+1; limit++ {
+			page := rest[:min(limit, len(rest))]
+			q := p.Order(p.Name.Asc()).Offset(offset).Limit(limit)
+			for n := 0; n <= len(ids)+1; n++ {
+				size := min(n, len(page))
+				head, err := q.FirstN(ctx, db, n)
+				checkPageIDs(t, head, err, page[:size])
+				tail, err := q.LastN(ctx, db, n)
+				checkPageIDs(t, tail, err, page[len(page)-size:])
+			}
+			rows, err := q.Limit(len(ids)).All(ctx, db)
+			checkPageIDs(t, rows, err, rest)
+		}
+	}
+}
+
+func checkPageIDs(t *testing.T, rows []inv.Product, err error, want []int64) {
+	t.Helper()
+	got := make([]int64, len(rows))
+	for i := range rows {
+		got[i] = rows[i].ID
+	}
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("got %v (%v), want %v", got, err, want)
+	}
+}
+
 func TestWarehouseFinders(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)

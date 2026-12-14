@@ -1,0 +1,196 @@
+# Record API specification
+
+Draft against Grail `56ea693`. Start with what the application must be able
+to observe. Two operations can share a spelling when they preserve the
+selected rows, order, errors, locks, object identity and database work.
+Require a counterexample or a measured improvement before adding a second way.
+
+## What belongs where
+
+The first pass accounts for all 113 delegated methods in Active Record's
+`activerecord/lib/active_record/querying.rb` at `72fd525d9c01`, plus
+the public methods defined below the delegation list. These are proposed
+homes for behavior. Only the finder contract below has been reviewed in
+detail. A row here makes no claim that the whole family ships.
+
+* **Primitive** means a shared operation with its own observable contract.
+* **Generated** requires schema knowledge to express a useful Go type.
+* **Composition** uses existing operations. **Application** leaves policy
+  or sequencing with the caller. **Native** uses the engine directly.
+* **Omit** drops a spelling. **Open** needs a design or proof.
+
+| Rails entry points | Grail direction |
+|---|---|
+| `find` | Generated scalar or composite key signature. Primitive ordered multi-key lookup. |
+| `take`, `first`, `last`, `sole` | Primitive selection modes. Keep the page and cardinality contracts below. |
+| `find_by`, `find_sole_by` | Composition of a predicate with Take or Sole. |
+| `second`, `third`, `fourth`, `fifth`, `forty_two`, `third_to_last`, `second_to_last` | Composition with Nth at 1, 2, 3, 4, 41, −3, −2 respectively. |
+| `find_by!`, `take!`, `first!`, `last!`, `second!`, `third!`, `fourth!`, `fifth!`, `forty_two!`, `third_to_last!`, `second_to_last!` | Omit exception variants. Handle absence explicitly. |
+| `exists?`, `one?`, `many?` | Primitive bounded cardinality probes. |
+| `any?`, `none?` | Composition with Exists for SQL predicates. Application iteration for arbitrary Ruby blocks. |
+| `find_or_create_by`, `create_or_find_by` | Primitive read-first and insert-first protocols. Preserve different race and conflict behavior. |
+| `first_or_create`, `first_or_initialize`, `find_or_initialize_by`, `create_with` | Application supplies initial values explicitly. Open for scoped creation under D6. |
+| `first_or_create!`, `find_or_create_by!`, `create_or_find_by!` | Omit exception variants. Preserve constraint errors. |
+| `insert`, `insert_all`, `insert!`, `insert_all!`, `upsert`, `upsert_all` | Primitive insert and conflict policy. Keep skip, fail and update distinct even where Rails encodes policy in punctuation. |
+| `delete`, `delete_all`, `delete_by`, `update_all`, `touch_all` | Composition of scope and direct mutations. Check ownership in the statement. |
+| `destroy`, `destroy_all`, `destroy_by` | Open for dependent work, lifecycle ordering, cancellation and atomicity. |
+| `find_each`, `find_in_batches`, `in_batches` | Primitive row and relation batches. Composition for iteration if early stop and errors survive. |
+| `where`, `having`, `group`, `order`, `limit`, `offset`, `distinct`, `none`, `in_order_of` | Primitive typed query construction. |
+| `and`, `or`, `invert_where`, `excluding`, `without` | Composition for predicates and key exclusion. Open for combining entire relations or negating inherited filters. |
+| `reselect`, `regroup`, `reorder`, `rewhere`, `fallback_order`, `unscope`, `merge`, `except`, `only` | Open. Specify replacement, append and removal separately. Protect association ownership. |
+| `from`, `joins`, `left_outer_joins`, `with`, `with_recursive` | Primitive sources, joins and common table expressions. Generated association keys. |
+| `left_joins` | Omit duplicate spelling. |
+| `preload`, `extract_associated` | Primitive separate loading. Composition for extraction, retaining owner order. |
+| `includes`, `eager_load`, `references`, `strict_loading`, `readonly` | Open. Distinguish filtering owners, hydrating children, missing loads and write prohibition. |
+| `lock`, `optimizer_hints`, `annotate` | Native lock and statement facilities. Require an explicit transaction for a lock spanning calls. |
+| `extending` | Application functions over typed relations. |
+| `select`, `pluck`, `pick`, `ids` | Primitive typed projections. Composition for key projection. Keep partial results separate from tracked rows. |
+| `count`, `average`, `minimum`, `maximum`, `sum`, `calculate` | Primitive typed aggregates. Omit string dispatch. Check empty groups, NULL and native result types. |
+| `find_by_sql`, `count_by_sql` | Native bound statements. Open for full-row revision capture on custom projections. |
+| `async_ids`, `async_count`, `async_average`, `async_minimum`, `async_maximum`, `async_sum`, `async_pluck`, `async_pick`, `async_find_by_sql`, `async_count_by_sql` | Application concurrency with explicit context and a pool. Never assume concurrent use of one transaction. |
+
+## Finder contract
+
+Campfire's `app/controllers/concerns/tracked_room_visit.rb` at
+`8a58768a38d3` looks up the remembered room through the current user's
+memberships, then falls back. Grail can do both in one ordered selection
+([LandingRoom](../examples/campfire/chat/room.go)).
+
+```go
+preferred := arel.Values(Rooms.ID, last).KeepOthers()
+return u.AccessibleRooms().InOrderOf(preferred).
+    Order(Rooms.CreatedAt.Asc(), Rooms.ID.Asc()).First(ctx, db)
+```
+
+The remembered ID influences rank only. It grants no access. Calling
+`Rooms.Find(ctx, db, last)` first would lose the membership condition.
+The separate redirect in Campfire's `rooms_controller.rb` uses
+`Current.user.rooms.last`. Grail also has a [scoped Last caller](../examples/campfire/web/administration.go).
+
+### Selection
+
+* Keep `Products.Find(ctx, db, id)` for a known table key. Generate the
+  complete argument list and typed Key constructor. A filtered relation
+  can select by any predicate with `q.Where(p).Take(ctx, db)`.
+* Take preserves explicit order and adds none. First defaults to ascending
+  primary key order when available, including composite key collations.
+  Never inject an incompatible prefix into PostgreSQL DISTINCT ON. Supply
+  a total order when stable selection matters. Last needs a usable order.
+* Nth counts from zero, with −1 the last row. FirstN and LastN clip to
+  the existing page and preserve forward order. Zero yields an empty
+  slice. Negative counts are errors. Preserve explicit NULL placement
+  on reversal. Ties without a tiebreaker have no stable identity.
+* Sole checks for a second row **within the page** before loading
+  associations. Zero yields the native no-rows error, two yield
+  `record.ErrTooManyRows`. A prior Limit(1) removes evidence of duplicates.
+  One returns a boolean without loading the record. Use a unique database
+  constraint for invariants across concurrent writes.
+* For single-row misses, test the error with `errors.Is`. Only translate
+  absence to an optional result at a caller that accepts absence.
+* Contains (Rails `include?` and `member?`) compares the complete key
+  after grouping, representative selection and pagination. Pushing a
+  predicate below LIMIT can turn an absent member into a match.
+* FindMany deduplicates typed input keys before pagination. Without an
+  explicit order, use request order. With one, apply the database order
+  before slicing. Do not split a globally ordered page at bind boundaries.
+  Missing required rows and excess matches fail before preloading. Go key
+  deduplication cannot assume database collation equivalence.
+* Retain pointer results for preloaded inverses. After SolePtr the child
+  can point to the exact parent returned. Taking the address of a copied
+  value cannot provide that guarantee. No identity across separate reads
+  is implied.
+
+### A counterexample to a smaller API
+
+```go
+q := Products.Order(Products.Name.Asc()).Offset(1).Limit(1)
+head, err := q.FirstN(ctx, db, 3) // Green
+rows, err := q.Limit(3).All(ctx, db) // Green, Mug
+```
+
+For Black, Green, Mug the first call reads the bounded page. The second
+replaces its limit. Reversing the whole query and then applying the same
+offset can likewise change which rows survive. Keep page selection as a
+distinct operation. A derived table is safe for reversible key orders.
+Preserve the original scan for unsafe rewrites, including row locks.
+
+Rails `relation/finder_methods.rb` lines 127–155 and 196–243 uses Take
+for find_by and handles an existing page specially for last. See
+`activerecord/test/cases/finder_test.rb` for order and offset cases.
+Ecto `fdf5a7cc3aa7`, `lib/ecto/query.ex` lines 2923–2955, replaces the
+limit and reverses order for last. Ecto SQL `e131b2c3de02`,
+`lib/ecto/adapters/postgres/connection.ex` all/2 renders the resulting
+query. Grail chooses page-relative retrieval. Ecto Repo.one checks
+cardinality and returns a row or nil (`lib/ecto/repo/queryable.ex` line
+164). Its closest Grail operation is Sole with explicit miss handling.
+
+### Evidence and remaining work
+
+* [SQLite fixture oracle](../examples/sqlite/finder_test.go) checks
+  125 offset, limit and count triples against independently ordered IDs.
+  Warehouse cases cover collated composite keys and inverse addresses.
+* [Stockroom](../examples/store/finder_test.go) checks statement counts,
+  tail execution and preload identity on PostgreSQL.
+  [Rails comparisons](../record/membership_rails_test.go) cover membership,
+  grouping and multi-key lookup. [Cardinality](../record/calculation_rails_test.go)
+  checks boolean probes. [Planner tests](../record/internal/finder/finder_test.go)
+  cover the fallback scan. No live Ecto comparison is claimed.
+* Next check duplicate join rows that offset missing keys, page tails
+  with tied expressions and locks, and malformed queries on known-empty
+  relations. Preserve negative compilation checks for wrong model keys.
+
+## Cost of shrinking the surface
+
+Two independent experiments compiled the production Campfire chat package
+with Go 1.27.3, GOMAXPROCS=3 and the [compile benchmark](../bin/bench-compile)
+procedure. Resolve dependencies first, then time only go tool compile with
+three compiler workers. Each pair ran baseline, variant, variant, baseline.
+Counts include all go tool nm output lines. Each experiment used a temporary
+source file or overlay. Neither variant was installed.
+
+| Experiment | Archive bytes | Symbol lines | Seconds |
+|---|---:|---:|---|
+| Generated source control | 246,594,278 | 487,219 | 9.947, 10.064 |
+| Remove 84 generated methods | 243,521,434 | 480,570 | 9.146, 9.388 |
+| Relation control | 246,594,246 | 487,219 | 10.534, 10.516 |
+| Move seven methods to functions | 243,459,256 | 481,771 | 10.496, 10.537 |
+
+1. Remove the ops methods Diff, BuildInsert, InsertAll, CreateOrFind, Key,
+   UpdateCountersWhere and TouchWhere from the generated chat file.
+   This saves 420 of 2,489 lines and 1.25% of the archive. Compiling chat
+   alone says nothing about consumers outside that package.
+2. In PostgreSQL record, change FirstN, LastN, LastPtr, Nth, NthPtr,
+   FindMany and Contains to generic functions taking the relation first.
+   Adapt Last and Nth internally. The archive shrinks 1.27%. The timings
+   overlap. This leaves the expression method sets untouched.
+
+Two samples per variant cannot establish a reliable speedup. No handwritten
+application changes were needed **inside chat**. Neither experiment measured
+runtime allocations, statements, linked binaries or migration cost across
+other callers. There is no basis here for changing public signatures to
+speed up builds. Aim the next experiment at repeated expression methods
+across row and scalar types, retaining compile failures for mixed models.
+
+## Audit sequence
+
+1. **Records and persistence.** Follow New, Find, edit, Save, conflict,
+   reload and rollback in Stockroom. Compare the cost of tracking writable
+   attributes, read-only generated fields and large mutable values. Preserve
+   D7 snapshot isolation and optional locking while testing alternatives.
+2. **Queries.** Follow a Campfire room scope through joins, projection,
+   calculation, pagination and bulk mutation. Specify which transformations
+   can remove a predicate. Check both engines and native extensions.
+3. **Associations.** Trace inverse identity, through and polymorphic links,
+   omitted children, nested writes and dependent destruction against Rails
+   fixtures beyond Campfire.
+4. **Execution.** Inject failures around savepoints, commit callbacks and
+   job enqueue. Compare Ecto.Multi step failures with ordinary Go functions.
+5. **Application integration.** Compare the same operation through Stockroom
+   forms, Campfire authorization and trusted background work. Keep transport
+   parsing outside persistence.
+
+For each proposed deletion show the replacement at a real caller, the
+behavior that could be lost and an executable check. Record application,
+framework and generated line deltas separately, concepts taught, compile
+times, archive size, allocations and SQL statement counts. Report unknowns.
+Route consequential changes through the [decision log](../DECISIONS.md).
