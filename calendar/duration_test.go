@@ -2,7 +2,9 @@ package calendar
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
+	"math/big"
 	"testing"
 	"time"
 )
@@ -159,4 +161,66 @@ func TestDurationPrecision(t *testing.T) {
 	if err != nil || got.Nanosecond() != 0 || got.Second() != 1 || got.Day() != 2 {
 		t.Fatal(got, err)
 	}
+}
+
+func TestDurationJSONExponents(t *testing.T) {
+	for _, tc := range []struct{ unit, amount, want string }{
+		{"hours", "1.0e-5", "0.00001"},
+		{"minutes", "-0.00000000001E+2", "-0.000000001"},
+		{"days", "125000000000e-11", "1.25"},
+		{"months", "1E+2", "100"},
+		{"years", "1e4", ""},
+		{"days", "1e-10", ""},
+		{"days", "1e2147483647", ""},
+		{"days", "-1e-99999999999999", ""},
+		{"days", `"1e2"`, ""},
+		{"nanoseconds", "123.00", "123"},
+		{"nanoseconds", "9.007199254740993e15", "9007199254740993"},
+		{"nanoseconds", "-92233720368547758080e-1", "-9223372036854775808"},
+		{"nanoseconds", "9223372036854775808e0", ""},
+		{"nanoseconds", "1.23e1", ""},
+	} {
+		wire := func(n string) string { return `[{"unit":"` + tc.unit + `","amount":` + n + `}]` }
+		var d Duration
+		err := json.Unmarshal([]byte(wire(tc.amount)), &d)
+		if tc.want == "" {
+			if err == nil {
+				t.Errorf("accepted %s", wire(tc.amount))
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", wire(tc.amount), err)
+			continue
+		}
+		raw, err := json.Marshal(d)
+		if err != nil || string(raw) != wire(tc.want) {
+			t.Errorf("%s encoded as %s, want %s (%v)", tc.amount, raw, tc.want, err)
+		}
+	}
+}
+
+// Supply valid JSON numbers on every iteration. Bound the exponent for
+// the independent rational oracle, which actually computes the power.
+func FuzzDurationNumber(f *testing.F) {
+	f.Add(int64(-1), uint32(1), int8(-5))
+	f.Add(int64(math.MaxInt64), uint32(0), int8(0))
+	f.Add(int64(math.MinInt64), uint32(0), int8(-9))
+	f.Fuzz(func(t *testing.T, whole int64, fraction uint32, exponent int8) {
+		text := fmt.Sprintf("%d.%09de%d", whole, fraction, exponent)
+		value, ok := new(big.Rat).SetString(text)
+		if !ok {
+			t.Fatal(text)
+		}
+		for _, places := range []int64{0, 9} {
+			if places == 9 {
+				value.Mul(value, big.NewRat(scale, 1))
+			}
+			want := value.IsInt() && value.Num().IsInt64()
+			got, err := parseDecimal(text, places, false)
+			if (err == nil) != want || want && got != value.Num().Int64() {
+				t.Fatalf("%s (%d places) got %d, %v, want %s", text, places, got, err, value)
+			}
+		}
+	})
 }

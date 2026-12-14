@@ -59,7 +59,7 @@ func ParseISO8601(s string) (Duration, error) {
 		if week && date {
 			return Duration{}, errors.New("calendar: mixed week and other date units")
 		}
-		n, err := parseDecimal(strings.Replace(m[1], ",", ".", 1), negative)
+		n, err := parseDecimal(strings.Replace(m[1], ",", ".", 1), 9, negative)
 		if err != nil {
 			return Duration{}, err
 		}
@@ -73,29 +73,6 @@ func ParseISO8601(s string) (Duration, error) {
 	}
 	d.trimZeros()
 	return d, nil
-}
-
-// Parse a signed decimal directly into billionths. Applying the leading
-// sign before ParseInt also handles the most negative time.Duration.
-func parseDecimal(s string, negate bool) (int64, error) {
-	s, negative := strings.CutPrefix(s, "-")
-	whole, fraction, point := strings.Cut(s, ".")
-	if whole == "" || (point && fraction == "") {
-		return 0, errSyntax
-	}
-	fraction = strings.TrimRight(fraction, "0")
-	if len(fraction) > 9 {
-		return 0, errors.New("calendar: duration exceeds nine decimal places")
-	}
-	digits := strings.TrimLeft(whole, "0") + fraction + strings.Repeat("0", 9-len(fraction))
-	if negative != negate {
-		digits = "-" + digits
-	}
-	n, err := strconv.ParseInt(digits, 10, 64)
-	if err != nil {
-		return 0, errSyntax
-	}
-	return n, nil
 }
 
 // ISO8601 formats in standard unit order. Use JSON to preserve the
@@ -153,7 +130,7 @@ func (d Duration) formatISO(places int) (string, error) {
 		if precision >= 0 {
 			// Rounding the largest representable interval up to a whole
 			// second can put it outside the time.Duration range.
-			if _, err := parseDecimal(number, false); err != nil {
+			if _, err := parseDecimal(number, 9, false); err != nil {
 				return "", errors.New("calendar: rounded seconds out of range")
 			}
 		}

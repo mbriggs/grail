@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"testing"
 	"time"
@@ -29,6 +30,10 @@ func TestDailyProductReport(t *testing.T) {
 		Start  job.ZonedTime
 		Period calendar.Duration
 	}
+	// An imported reporting window uses JSON exponents. Preserve the
+	// operation order through the same COPY and JSONB path as local jobs.
+	var imported report
+	check(t, json.Unmarshal([]byte(`{"Start":{"value":"2025-11-02T04:00:00Z","time_zone":"America/Toronto"},"Period":[{"unit":"hours","amount":2e0},{"unit":"days","amount":10e-1}]}`), &imported))
 	const reports job.Queue[report] = "stockroom.daily_products"
 	day := job.ZonedTime{Time: start}
 	period, err := calendar.ParseISO8601("P1.0625D")
@@ -42,6 +47,7 @@ func TestDailyProductReport(t *testing.T) {
 			{day, calendar.Days(1).Add(calendar.Hours(2))},
 			// A day and 90 local minutes ends at 01:30 on Monday.
 			{day, period},
+			imported,
 		})
 	}))
 	worker, err := job.WithEnvironment(ctx, job.Environment{TimeZone: "Asia/Tokyo"})
@@ -58,14 +64,14 @@ func TestDailyProductReport(t *testing.T) {
 		}
 		return err
 	}
-	for range 5 {
+	for range 6 {
 		worked, err := reports.WorkOneTx(worker, db, run)
 		check(t, err)
 		if !worked {
 			t.Fatal("missing report")
 		}
 	}
-	if !slices.Equal(counts, []int64{2, 1, 3, 4, 4}) {
-		t.Fatalf("calendar day, 24 hours, hours then day, day then hours, fractional day counted %v", counts)
+	if !slices.Equal(counts, []int64{2, 1, 3, 4, 4, 3}) {
+		t.Fatalf("calendar day, 24 hours, hours then day, day then hours, fractional day, imported period counted %v", counts)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -180,13 +181,11 @@ func (d *Duration) UnmarshalJSON(data []byte) error {
 		if v.Amount == nil {
 			return errors.New("calendar: missing duration amount")
 		}
-		var n int64
-		var err error
+		places := int64(9)
 		if v.Unit == "nanoseconds" {
-			n, err = strconv.ParseInt(string(v.Amount), 10, 64)
-		} else {
-			n, err = parseDecimal(string(v.Amount), false)
+			places = 0
 		}
+		n, err := parseDecimal(string(v.Amount), places, false)
 		if err != nil {
 			return errors.New("calendar: invalid duration amount")
 		}
@@ -197,6 +196,49 @@ func (d *Duration) UnmarshalJSON(data []byte) error {
 	result.trimZeros()
 	*d = result
 	return nil
+}
+
+// JSON and the ISO component pattern already validate number syntax. Scale
+// the digits directly so that neither a float conversion nor a large power
+// of ten can lose precision or allocate memory proportional to an exponent.
+func parseDecimal(s string, places int64, negate bool) (int64, error) {
+	s, negative := strings.CutPrefix(s, "-")
+	if s == "" || s[0] < '0' || s[0] > '9' {
+		return 0, errSyntax
+	}
+	var exponent string
+	if i := strings.IndexAny(s, "eE"); i >= 0 {
+		s, exponent = s[:i], s[i+1:]
+	}
+	whole, fraction, _ := strings.Cut(s, ".")
+	digits := strings.TrimLeft(whole+fraction, "0")
+	if digits == "" {
+		return 0, nil
+	}
+	if exponent != "" {
+		shift, err := strconv.ParseInt(exponent, 10, 32)
+		if err != nil {
+			return 0, errSyntax
+		}
+		places += shift
+	}
+	significant := strings.TrimRight(digits, "0")
+	zeros := places - int64(len(fraction)) + int64(len(digits)-len(significant))
+	if zeros < 0 {
+		return 0, errors.New("calendar: duration exceeds supported precision")
+	}
+	if zeros+int64(len(significant)) > 19 {
+		return 0, errSyntax
+	}
+	digits = significant + strings.Repeat("0", int(zeros))
+	if negative != negate {
+		digits = "-" + digits
+	}
+	n, err := strconv.ParseInt(digits, 10, 64)
+	if err != nil {
+		return 0, errSyntax
+	}
+	return n, nil
 }
 
 // Both decoders accept one value per unit, including explicit zeros.

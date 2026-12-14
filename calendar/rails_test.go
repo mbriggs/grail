@@ -103,6 +103,7 @@ puts JSON.generate(results)
 			}
 		}
 	}
+	t.Run("fractional job JSON", testRailsFractionalJobJSON)
 }
 
 func TestRailsISO8601(t *testing.T) {
@@ -171,5 +172,23 @@ puts JSON.generate(results)
 				}
 			}
 		}
+	}
+}
+
+// Check small fractional units across a Ruby JSON boundary. Keep the order
+// from Active Job and translate only the envelope around each number.
+func testRailsFractionalJobJSON(t *testing.T) {
+	raw := railsResults(t, nil, `
+args = ActiveJob::Arguments.serialize([1.0e-5.hours + 1.day])
+d = ActiveJob::Arguments.deserialize(JSON.parse(JSON.generate(args))).first
+puts JSON.generate(d.parts.map { |unit, n| {unit: unit, amount: n} })
+`)
+	var d Duration
+	if err := json.Unmarshal(raw, &d); err != nil {
+		t.Fatal(string(raw), err)
+	}
+	encoded, err := json.Marshal(d)
+	if err != nil || string(encoded) != `[{"unit":"hours","amount":0.00001},{"unit":"days","amount":1}]` {
+		t.Fatal(string(raw), string(encoded), err)
 	}
 }
