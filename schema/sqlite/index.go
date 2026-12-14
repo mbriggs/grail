@@ -43,93 +43,116 @@ func indexTarget(idx *schema.Index) {
 	}
 }
 
-// Split a catalog CREATE INDEX at the outer list delimiters. Keep quoted
-// text verbatim. Strip comments so a trailing line comment cannot consume
-// the following DO UPDATE clause.
+// SQLite permits non-ASCII bytes in unquoted identifiers. Trimming Unicode
+// whitespace can retarget an upsert to another column or partial index.
+const sqlSpace = " \t\r\n\f"
+
+// Keep quoted text verbatim. Replace comments with separators so a final
+// line comment cannot consume the following DO UPDATE clause.
+func indexToken(s string) (string, int) {
+	switch {
+	case strings.HasPrefix(s, "--"):
+		n := strings.IndexByte(s, '\n')
+		if n < 0 {
+			n = len(s)
+		}
+		return " ", n
+	case strings.HasPrefix(s, "/*"):
+		n := strings.Index(s[2:], "*/")
+		if n < 0 {
+			return "", 0
+		}
+		return " ", n + 4
+	case s[0] == '\'' || s[0] == '"' || s[0] == '`' || s[0] == '[':
+		n := quotedEnd(s)
+		return s[:n], n
+	default:
+		return s[:1], 1
+	}
+}
+
+// Split a catalog CREATE INDEX at the outer list delimiters.
 func indexTerms(ddl string) ([]string, string) {
 	var terms []string
 	var buf strings.Builder
 	depth := 0
 	closed := false
-	for i := 0; i < len(ddl); {
-		ch := ddl[i]
-		switch {
-		case ch == '\'' || ch == '"' || ch == '`' || ch == '[':
-			end, ok := quotedEnd(ddl, i)
-			if !ok {
+	for len(ddl) > 0 {
+		token, n := indexToken(ddl)
+		if n == 0 {
+			return nil, ""
+		}
+		ddl = ddl[n:]
+		switch token {
+		case ";":
+			if !closed || depth != 0 || !onlyTrivia(ddl) {
 				return nil, ""
 			}
-			buf.WriteString(ddl[i:end])
-			i = end
-		case strings.HasPrefix(ddl[i:], "--"):
-			n := strings.IndexByte(ddl[i:], '\n')
-			if n < 0 {
-				i = len(ddl)
-			} else {
-				i += n
+			ddl = ""
+			continue
+		case "(":
+			depth++
+			if depth == 1 && !closed {
+				buf.Reset()
+				continue
 			}
-			buf.WriteByte(' ')
-		case strings.HasPrefix(ddl[i:], "/*"):
-			n := strings.Index(ddl[i+2:], "*/")
-			if n < 0 {
-				return nil, ""
+		case ",", ")":
+			if depth == 1 && !closed {
+				key := strings.Trim(buf.String(), sqlSpace)
+				if key == "" {
+					return nil, ""
+				}
+				terms = append(terms, key)
+				buf.Reset()
+				if token == ")" {
+					closed = true
+					depth = 0
+				}
+				continue
 			}
-			i += n + 4
-			buf.WriteByte(' ')
-		case ch == ';':
-			if strings.TrimSpace(ddl[i+1:]) != "" {
-				return nil, ""
-			}
-			i++
-		case !closed && ch == '(' && depth == 0:
-			depth = 1
-			buf.Reset()
-			i++
-		case !closed && depth == 1 && (ch == ',' || ch == ')'):
-			key := strings.TrimSpace(buf.String())
-			if key == "" {
-				return nil, ""
-			}
-			terms = append(terms, key)
-			buf.Reset()
-			if ch == ')' {
-				depth = 0
-				closed = true
-			}
-			i++
-		default:
-			if ch == '(' {
-				depth++
-			}
-			if ch == ')' {
+			if token == ")" {
 				depth--
 				if depth < 0 {
 					return nil, ""
 				}
 			}
-			buf.WriteByte(ch)
-			i++
 		}
+		buf.WriteString(token)
 	}
 	if !closed || depth != 0 {
 		return nil, ""
 	}
-	tail := strings.TrimSpace(buf.String())
+	tail := strings.Trim(buf.String(), sqlSpace)
 	if tail == "" {
 		return terms, ""
 	}
-	if len(tail) <= 5 || !strings.EqualFold(tail[:5], "where") {
+	if len(tail) <= 5 || !strings.EqualFold(tail[:5], "where") || identifierByte(tail[5]) {
 		return nil, ""
 	}
-	return terms, strings.TrimSpace(tail[5:])
+	return terms, strings.TrimLeft(tail[5:], sqlSpace)
 }
 
-func quotedEnd(ddl string, i int) (int, bool) {
-	end := ddl[i]
+func onlyTrivia(s string) bool {
+	for len(s) > 0 {
+		token, n := indexToken(s)
+		if n == 0 || strings.Trim(token, sqlSpace) != "" {
+			return false
+		}
+		s = s[n:]
+	}
+	return true
+}
+
+func identifierByte(ch byte) bool {
+	return ch >= 0x80 || ch == '_' || ch == '$' || ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z' || ch >= '0' && ch <= '9'
+}
+
+func quotedEnd(ddl string) int {
+	end := ddl[0]
 	if end == '[' {
 		end = ']'
 	}
-	for i++; i < len(ddl); i++ {
+	for i := 1; i < len(ddl); i++ {
 		if ddl[i] != end {
 			continue
 		}
@@ -137,7 +160,7 @@ func quotedEnd(ddl string, i int) (int, bool) {
 			i++
 			continue
 		}
-		return i + 1, true
+		return i + 1
 	}
-	return 0, false
+	return 0
 }

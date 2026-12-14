@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -14,13 +15,15 @@ func TestIndexTerms(t *testing.T) {
 		{`CREATE UNIQUE INDEX "idx""(" ON [test)] ("Key", lower(replace([value,], 'it''s )', ',')) COLLATE NOCASE DESC) WHERE ("Key" > 5)`, []string{`"Key"`, `lower(replace([value,], 'it''s )', ',')) COLLATE NOCASE DESC`}, `("Key" > 5)`},
 		{"CREATE UNIQUE INDEX a ON b /* ( */ (`a,b`,-- ) ,\n c) whERe (a='--') -- tail", []string{"`a,b`", "c"}, "(a='--')"},
 		{`CREATE INDEX x ON y(lower('a;/*'), [z]) WHERE z='where' AND length(name)>0;`, []string{"lower('a;/*')", "[z]"}, "z='where' AND length(name)>0"},
+		{"CREATE INDEX a ON b ((c+d), e) WHERE/* guard */(f); /* end */ -- note", []string{"(c+d)", "e"}, "(f)"},
+		{"(x) WHERE \u2003id\u00a0;--trail", []string{"x"}, "\u2003id\u00a0"},
 	} {
 		keys, predicate := indexTerms(tc.ddl)
 		if !slices.Equal(keys, tc.keys) || predicate != tc.predicate {
 			t.Fatal(keys, predicate)
 		}
 	}
-	for _, ddl := range []string{"", "()", "(id,)", "(a; b)", "(x) WHERE (", "(a,b) DROP", "(a); SELECT 1", "(id /*", "(id,'x)", "(a))", "(a,[b)"} {
+	for _, ddl := range []string{"", "()", "(id,)", "(a; b)", "(x) WHERE (", "(a,b) DROP", "(a); SELECT 1", "(id /*", "(id,'x)", "(a))", "(a,[b)", "(x) wherefoo", "(x) WHERE$col", "(x) WHERE\u00a0col", "(x) WHERE/**/", "(x);--a\nSELECT 1", "(x); /*", "(x) WHERE x=(;"} {
 		if keys, _ := indexTerms(ddl); keys != nil {
 			t.Error(ddl, keys)
 		}
@@ -35,6 +38,15 @@ func FuzzIndexTerms(f *testing.F) {
 		terms, _ := indexTerms(ddl)
 		if slices.Contains(terms, "") {
 			t.Fatal(terms)
+		}
+		// A literal may contain any of the list or comment delimiters. Vary
+		// both a key and the predicate, and compare with the original bytes.
+		literal := "'" + strings.ReplaceAll(ddl, "'", "''") + "'"
+		expr := "coalesce(name," + literal + ")"
+		pred := "name != " + literal
+		keys, got := indexTerms("CREATE INDEX i ON t(" + expr + ",/* ,) */id) WHERE " + pred + "; -- tail")
+		if !slices.Equal(keys, []string{expr, "id"}) || got != pred {
+			t.Fatalf("changed key or predicate: %q %q", keys, got)
 		}
 	})
 }
