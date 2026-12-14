@@ -712,16 +712,36 @@ A no-op observer isolates this cost from logging.
 
 | Jobs in queue | Plain | Observed |
 | --- | --- | --- |
-| Empty | 128 µs | 160 µs |
-| 20,000 unkeyed jobs scheduled tomorrow | 1,099 µs | 1,141 µs |
+| Empty | 131 µs | 166 µs |
+| 20,000 unkeyed jobs scheduled tomorrow | 67 µs | 106 µs |
 | Client statements per poll | 3 | 5 |
 | Allocations per poll | 32 | 54 |
 
 Medians of three 500 ms runs on an Apple M5 Pro, Go 1.27.3, PostgreSQL
 18.7 over a local socket. The pgx trace counts each server function call
-as one statement. The scheduled backlog increased latency in both cases
-without adding client statements. Measure server plans separately before
-changing indexes. Repeat with a disposable `GRAIL_TEST_URL` and
+as one statement. PostgreSQL chooses plans based on statistics and
+execution history, so an empty table can have a different plan.
+
+Solid Queue selects from ready executions. Grail stores future jobs and
+ready jobs together. [Migration 27](migrations/027_job_poll_due.sql)
+checks the earliest nonfailed timestamp with the existing pending_ready
+index inside the claim statement. A queue with nothing due can skip
+walking the priority index. Dispatch still runs first. A due timestamp
+alone says nothing about priority, locks, pauses or concurrency slots.
+A blocked job can still cause a scan. Global priority selection across
+multiple queues keeps its own query.
+
+Before migration 27 the same future backlog took 1,099 µs plain and
+1,141 µs observed. The [generic plan test](dispatch_plan_test.go)
+measured 408 shared buffer accesses before and three after in the
+candidate lookup. The [upgrade test](install_test.go) checks priority
+and locked rows across rollback and reinstallation. A separate probe
+with one high-priority ready job ahead of the backlog measured 104 µs
+before and 110 µs after, including a savepoint and rollback per claim
+in a warm transaction (three 250 ms samples, forced generic plan).
+This optimization targets idle queues.
+
+Repeat with a disposable `GRAIL_TEST_URL` and
 `go test ./job -run '^$' -bench '^BenchmarkIdlePoll$' -benchtime=500ms -count=3`.
 
 For metrics or traces, supply a `func(context.Context, job.Event)` instead. The observer applies to this context and its children. A nested observer replaces its parent. Passing nil disables it. Inside a handler or terminal callback, `job.Current(ctx)` returns the current queue, job ID, attempt, priority and [submission times](#submission-times-and-priority). The original caller's context is unchanged.

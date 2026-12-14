@@ -459,7 +459,7 @@ first. A squash can strand existing databases or cause migration version
 collisions. If upgrades are required, test a transition with real pending
 jobs before retiring the old path. Avoid maintaining two install schemas.
 
-The repository has two consumers with their own copy of all 26 scripts,
+The repository has two consumers with their own copy of all 27 scripts,
 [Stockroom](examples/store/db/migrate) and [Campfire](examples/campfire/db/migrate).
 The [installer](cmd/grail/generate.go) copies embedded migrations and
 [local delivery capture](mailbox/mailbox.go) relies on the original table.

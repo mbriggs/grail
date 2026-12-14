@@ -120,3 +120,46 @@ func TestExpiryPlan(t *testing.T) {
 		t.Errorf("expected indexed expiry and queue probes:\n%s", plan)
 	}
 }
+
+// Exercise the installed candidate query with the parameter values hidden
+// from the planner. Even a warm worker must avoid visiting future rows
+// one by one in priority order just to discover that no job is due.
+func TestFuturePollPlan(t *testing.T) {
+	t.Parallel()
+	db := testdb.Postgres(t, Migrations())
+	ctx := t.Context()
+	tx, err := db.Begin(ctx)
+	check(t, err)
+	defer tx.Rollback(context.Background())
+	_, err = tx.Exec(ctx, `
+ SET LOCAL plan_cache_mode=force_generic_plan;
+ INSERT INTO grail_jobs.pending(queue,payload,available_at)
+ SELECT 'mail','1',now()+interval '1 day' FROM generate_series(1,20000);
+ ANALYZE grail_jobs.pending`)
+	check(t, err)
+	var body string
+	check(t, tx.QueryRow(ctx, `SELECT prosrc FROM pg_proc WHERE oid='grail_jobs.poll(text,text,interval,integer)'::regprocedure`).Scan(&body))
+	_, body, ok := strings.Cut(body, "WHERE p.id=(")
+	sql, _, end := strings.Cut(body, ")\n        RETURNING")
+	if !ok || !end {
+		t.Fatal("missing poll candidate query")
+	}
+	sql = strings.NewReplacer("=q", "=$1", "instant", "$2").Replace(sql)
+	_, err = tx.Exec(ctx, "PREPARE candidate(text,timestamptz) AS "+sql)
+	check(t, err)
+	var plan []struct {
+		Plan struct {
+			Blocks int `json:"Shared Hit Blocks"`
+			Reads  int `json:"Shared Read Blocks"`
+		}
+	}
+	check(t, tx.QueryRow(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) EXECUTE candidate('mail',now())").Scan(&plan))
+	// Allow ample room for B-tree depth, visibility checks and cold caches.
+	if len(plan) != 1 || plan[0].Plan.Blocks+plan[0].Plan.Reads == 0 {
+		t.Fatalf("missing buffer counts: %+v", plan)
+	}
+	t.Logf("candidate buffers: %+v", plan[0].Plan)
+	if plan[0].Plan.Blocks+plan[0].Plan.Reads > 64 {
+		t.Fatalf("future-only lookup exceeded 64 shared buffer accesses: %+v", plan)
+	}
+}
