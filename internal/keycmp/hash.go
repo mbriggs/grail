@@ -1,14 +1,42 @@
-package identity
+// Package keycmp compares in-memory row keys without changing SQL arguments.
+package keycmp
 
 import (
+	"cmp"
 	"hash/maphash"
+	"math"
 	"math/big"
 	"reflect"
+	"slices"
 )
 
 var seed = maphash.MakeSeed()
 
-// Hash selects candidates for reflect.DeepEqual. Native numeric keys contain
+// Equal compares one key component. PostgreSQL treats all floating NaNs
+// as equal, including inside arrays. Keep SQL NULL distinct from empty.
+func Equal(a, b any) bool {
+	switch x := a.(type) {
+	case float32:
+		y, ok := b.(float32)
+		return ok && cmp.Compare(x, y) == 0
+	case float64:
+		y, ok := b.(float64)
+		return ok && cmp.Compare(x, y) == 0
+	case []float32:
+		return equalFloats(x, b)
+	case []float64:
+		return equalFloats(x, b)
+	default:
+		return reflect.DeepEqual(a, b)
+	}
+}
+
+func equalFloats[F float32 | float64](a []F, other any) bool {
+	b, ok := other.([]F)
+	return ok && (a == nil) == (b == nil) && slices.Compare(a, b) == 0
+}
+
+// Hash selects candidates for Equal. Native numeric keys contain
 // *big.Int coefficients. Go map equality and formatted structs can both use
 // the pointer address, even when the coefficients match.
 func Hash[T any](parts []T) uint64 {
@@ -59,7 +87,12 @@ func hashValue(h *maphash.Hash, v reflect.Value, depth int) {
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 		maphash.WriteComparable(h, v.Uint())
 	case reflect.Float32, reflect.Float64:
-		maphash.WriteComparable(h, v.Float())
+		// Go randomizes NaN hashes, even for identical payloads.
+		if n := v.Float(); math.IsNaN(n) {
+			maphash.WriteComparable(h, math.Float64bits(math.NaN()))
+		} else {
+			maphash.WriteComparable(h, n)
+		}
 	case reflect.Bool:
 		maphash.WriteComparable(h, v.Bool())
 	}

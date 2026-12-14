@@ -86,6 +86,28 @@ func TestKeyIdentity(t *testing.T) {
 	}
 }
 
+func TestFloatOwnerKeys(t *testing.T) {
+	nan, other := math.NaN(), math.Float64frombits(0xfff8000000000002)
+	groups := [][]any{
+		{nan, other}, {float32(nan), float32(other)},
+		{[]float64{nan, 0}, []float64{other, math.Copysign(0, -1)}},
+		{[]float32{float32(nan)}, []float32{float32(other)}},
+		{[]float64{nan, 1}}, {[]float64{}}, {[]float64(nil)}, {math.Inf(1)}, {math.Inf(-1)},
+	}
+	var input [][]arel.Argument
+	var want []int
+	for i, group := range groups {
+		for _, v := range group {
+			input = append(input, []arel.Argument{arel.Arg("schema", "key", v)})
+			want = append(want, i+1)
+		}
+	}
+	keys, slots := UniqueKeys(input, func(key []arel.Argument) []arel.Argument { return key })
+	if len(keys) != len(groups) || !slices.Equal(slots, want) {
+		t.Fatalf("owner slots %v, want %v", slots, want)
+	}
+}
+
 func BenchmarkUniqueKeys(b *testing.B) {
 	for _, width := range []int{1, 2} {
 		for _, count := range []int{64, 1024} {

@@ -4,7 +4,15 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+
+	"grail/internal/keycmp"
 )
+
+// Equal compares the declared SQL type and the supplied Go value for
+// key deduplication. Floating NaNs match. No database collation is applied.
+func (a Argument) Equal(b Argument) bool {
+	return a.schema == b.schema && a.name == b.name && keycmp.Equal(a.value, b.value)
+}
 
 func (a Argument) appendSQL(c *compiler) {
 	c.bind(a.value)

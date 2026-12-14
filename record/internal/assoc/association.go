@@ -4,10 +4,10 @@ package assoc
 import (
 	"context"
 	"fmt"
-	"reflect"
 	"slices"
 
 	"grail/arel"
+	"grail/internal/keycmp"
 	"grail/record/internal/batch"
 	"grail/record/internal/identity"
 )
@@ -293,20 +293,6 @@ func (a Association[T, R, D, Q]) ownerKeys(owners []*T) ([][]arel.Argument, []in
 	return UniqueKeys(owners, a.key)
 }
 
-// Comparing addresses through DeepEqual avoids boxing two slice headers
-// for every repeated key. It still compares the pointed-to values.
-func sameKey(a, b []arel.Argument) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if !reflect.DeepEqual(&a[i], &b[i]) {
-			return false
-		}
-	}
-	return true
-}
-
 // UniqueKeys retains the first occurrence and returns one-based positions.
 // An incomplete key maps to slot zero.
 func UniqueKeys[T any](owners []T, read func(T) []arel.Argument) ([][]arel.Argument, []int) {
@@ -319,9 +305,9 @@ func UniqueKeys[T any](owners []T, read func(T) []arel.Argument) ([][]arel.Argum
 		if len(key) == 0 {
 			continue
 		}
-		hash := identity.Hash(key)
+		hash := keycmp.Hash(key)
 		for slot := buckets[hash]; slot != 0; slot = previous[slot-1] {
-			if sameKey(keys[slot-1], key) {
+			if slices.EqualFunc(keys[slot-1], key, arel.Argument.Equal) {
 				slots[i] = slot
 				break
 			}

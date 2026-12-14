@@ -104,6 +104,8 @@ For grouped lookups, group by every primary key column. Each distinct request th
 
 Generated PostgreSQL key constructors, exclusion predicates, association scopes and deferred touches copy mutable key data, including numeric coefficients and array elements such as `bytea` buffers. Two independently allocated numerics with the same coefficient, exponent and flags share one key. Different scales remain separate inputs.
 
+For PostgreSQL `real` and `double precision` keys, all NaN representations compare equal, including array elements. Positive and negative zero also compare equal. `FindMany` removes duplicates before applying the page, and preloads send one key per group. `arel.Argument.Equal` includes the declared SQL type in that comparison and leaves the bound value unchanged.
+
 Generated PostgreSQL keys follow pgx encoding for dates and timestamps, including array elements. Dates compare by local day, timestamps without a zone by local date and clock, and timestamps with a zone by instant. Timestamp keys use microsecond precision. Two representations of the same encoded key share a lookup and one deferred touch. This preserves the original time values on the record. Regenerate models after upgrading to get this behavior. If you construct raw arguments or call a store directly, keep mutable inputs unchanged until execution.
 
 Unordered lookups use the same [parameter budget as association preloads](#association-behavior). Grouping, explicit order and PostgreSQL `DISTINCT ON` require one statement under the database's parameter limit. Use a suitable transaction for a consistent snapshot across batches and preloads. A keyed relation can return an empty result without querying when its page has zero length, including a single key with `Limit(0)`.

@@ -3,8 +3,9 @@ package txhooks
 import (
 	"context"
 	"reflect"
+	"slices"
 
-	"grail/record/internal/identity"
+	"grail/internal/keycmp"
 )
 
 // Key identifies one row across savepoints. Values follow the store's key order.
@@ -31,10 +32,10 @@ type pending struct {
 
 func (p *pending) find(key Key) (int, uint64) {
 	// A bucket is only a hint. Composite and binary keys need exact equality.
-	bucket := identity.Hash(key.Values)
+	bucket := keycmp.Hash(key.Values)
 	for _, i := range p.index[bucket] {
 		k := p.order[i].key
-		if k.Model == key.Model && k.Schema == key.Schema && k.Table == key.Table && reflect.DeepEqual(k.Values, key.Values) {
+		if k.Model == key.Model && k.Schema == key.Schema && k.Table == key.Table && slices.EqualFunc(k.Values, key.Values, keycmp.Equal) {
 			return i, bucket
 		}
 	}

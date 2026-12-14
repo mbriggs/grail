@@ -625,6 +625,44 @@ func TestTemporalKeys(t *testing.T) {
 	}
 }
 
+func TestFloatKeyPage(t *testing.T) {
+	ctx := t.Context()
+	conn, err := pgx.Connect(ctx, os.Getenv("GRAIL_TEST_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	key := func(nan, value float64) record.Key[Sample] {
+		return Samples.Key(float32(nan), nan, []float32{float32(nan), 0}, []float64{value, nan})
+	}
+	a := key(math.NaN(), 1)
+	b := key(math.Float64frombits(0xfff8000000000002), 1)
+	c := key(math.NaN(), 2)
+	rows, err := Samples.Offset(1).Limit(1).FindMany(ctx, conn, a, b, c)
+	if err != nil || len(rows) != 1 || rows[0].Ys[0] != 2 {
+		t.Fatalf("duplicate displaced the next record: %+v, %v", rows, err)
+	}
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	db := &counted{Tx: tx}
+	owners, err := Samples.FindMany(ctx, db, a, c)
+	if err != nil || len(owners) != 2 {
+		t.Fatal(owners, err)
+	}
+	owners = append(owners, owners[0])
+	owners[2].Reading = math.Float64frombits(0xfff8000000000002)
+	db.n, db.binds = 0, 0
+	if err := record.Preload(ctx, db, owners, Samples.Observations); err != nil {
+		t.Fatal(err)
+	}
+	if db.n != 1 || db.binds != 8 || len(owners[0].Observations) != 1 || len(owners[1].Observations) != 0 || len(owners[2].Observations) != 1 {
+		t.Fatalf("preload: %d queries, %d bindings, owners %+v", db.n, db.binds, owners)
+	}
+}
+
 func TestFloatKeyTouch(t *testing.T) {
 	ctx := t.Context()
 	conn, err := pgx.Connect(ctx, os.Getenv("GRAIL_TEST_URL"))

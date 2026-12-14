@@ -35,6 +35,9 @@ func TestAssociations(t *testing.T) {
    updated_at timestamptz, lock_version bigint NOT NULL DEFAULT 0,
    PRIMARY KEY(single, reading, xs, ys));
  INSERT INTO samples VALUES ('NaN','NaN','{NaN,-0}','{1,NaN}'), ('NaN','NaN','{NaN,0}','{2,NaN}');
+ CREATE TABLE observations(id int PRIMARY KEY, single real, reading double precision, xs real[], ys double precision[],
+   FOREIGN KEY(single, reading, xs, ys) REFERENCES samples);
+ INSERT INTO observations VALUES (1,'NaN','NaN','{NaN,0}','{1,NaN}');
  CREATE TABLE prices(amount numeric PRIMARY KEY, updated_at timestamptz);
  INSERT INTO prices VALUES(1.25), (2.25);
  CREATE TABLE quotes(id int PRIMARY KEY, price_id numeric NOT NULL REFERENCES prices);
