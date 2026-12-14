@@ -56,6 +56,9 @@ func (g *generator) newRecord(t schema.Table, model string) {
 		if typ == "pgtype.Numeric" && strings.Contains(value, "big.") {
 			g.imports["math/big"] = true
 		}
+		if (typ == "float32" || typ == "float64") && strings.Contains(value, "math.") {
+			g.imports["math"] = true
+		}
 		if c.Array {
 			typ = "[]" + typ
 		}
@@ -78,7 +81,10 @@ func literalDefault(c schema.Column, typ string) (string, bool) {
 		return arrayDefault(c, typ, sql)
 	}
 	decl := cmp.Or(c.DomainBase, c.SQLType)
-	if typ == "time.Time" {
+	switch typ {
+	case "float32", "float64":
+		return floatDefault(typ, sql, c.TypeSchema == "pg_catalog")
+	case "time.Time":
 		return calendarDefault(c, decl, sql)
 	}
 	if c.EnumValues != nil || typ == "json.RawMessage" {
@@ -92,16 +98,7 @@ func literalDefault(c schema.Column, typ string) (string, bool) {
 		case "numeric":
 			return numericLiteral(decl, sql)
 		case "int2", "int4", "int8":
-			// The cast describes the literal, even for a bigint column
-			// with a default like '-5'::integer.
-			if n, suffix, found := strings.Cut(sql, "::"); found {
-				switch suffix {
-				case "smallint", "integer", "bigint":
-					sql = n
-				default:
-					return "", false
-				}
-			}
+			return integerDefault(typ, numberText(sql, "smallint", "integer", "bigint"))
 		case "text", "varchar":
 			sql = strings.TrimSuffix(strings.TrimSuffix(sql, "::character varying"), "::text")
 		case "bool":
@@ -126,10 +123,7 @@ func literalDefault(c schema.Column, typ string) (string, bool) {
 			return "false", true
 		}
 	case "int16", "int32", "int64":
-		if value, ok := quotedLiteral(sql); ok {
-			sql = value
-		}
-		return integerDefault(typ, sql)
+		return integerDefault(typ, numberText(sql))
 	}
 	return "", false
 }
@@ -187,12 +181,6 @@ func jsonDefault(value string) (string, bool) {
 		return "", false
 	}
 	return "json.RawMessage(" + strconv.Quote(string(raw)) + ")", true
-}
-
-func integerDefault(typ, sql string) (string, bool) {
-	width := map[string]int{"int16": 16, "int32": 32, "int64": 64}[typ]
-	n, err := strconv.ParseInt(sql, 10, width)
-	return strconv.FormatInt(n, 10), err == nil
 }
 
 var timestampType = regexp.MustCompile(`^timestamp(?:\(([0-6])\))? (with|without) time zone$`)

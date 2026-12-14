@@ -67,6 +67,8 @@ func arrayElement(c schema.Column, decl, typ, v string) (string, bool) {
 		return byteaDefault(v)
 	case "json", "jsonb":
 		return jsonDefault(v)
+	case "float4", "float8":
+		return floatDefault(typ, v, true)
 	case "numeric":
 		return numericLiteral(decl, v)
 	}

@@ -91,8 +91,9 @@ type Check struct {
 func Inspect(ctx context.Context, conn *pgx.Conn, namespace string) ([]Table, error) {
 	tables := []Table{}
 	err := pgx.BeginTxFunc(ctx, conn, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
-		// Keep deparsed bytea and string literals independent of session defaults.
+		// Keep deparsed literals independent of session defaults.
 		if _, err := tx.Exec(ctx, `SET LOCAL search_path = pg_catalog;
+ SET LOCAL extra_float_digits = 3;
  SET LOCAL bytea_output = 'hex';
  SET LOCAL standard_conforming_strings = on`); err != nil {
 			return err

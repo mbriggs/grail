@@ -41,6 +41,8 @@ func TestSQLiteAssociations(t *testing.T) {
  CREATE TABLE preferences(id bigint PRIMARY KEY NOT NULL, label text NOT NULL DEFAULT 'O''Connor',
   literal BLOB NOT NULL DEFAULT x'76617262696e6172795f64656661756c74', looks_hex BLOB NOT NULL DEFAULT x'30784445414442454546',
   empty_bytes BLOB DEFAULT x'', arbitrary BLOB DEFAULT (X'00275CFF'),
+  rate double precision NOT NULL DEFAULT 2.78, adjustment double precision DEFAULT -1.25e-6,
+  precise double precision DEFAULT '1.0000000000000002', single_value real DEFAULT 1.23456789,
   note text DEFAULT 'first
 second', enabled boolean NOT NULL DEFAULT '1',
   delta bigint NOT NULL DEFAULT ((-5)), amount bigint DEFAULT ((7)), computed bigint NOT NULL DEFAULT (abs(-9)));

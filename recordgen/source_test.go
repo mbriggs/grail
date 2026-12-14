@@ -63,6 +63,8 @@ func TestRecordScan(t *testing.T) {
  optional jsonb DEFAULT 'null', required json NOT NULL DEFAULT 'null',
  objects json[] DEFAULT '{"{\"key\":\"O''Connor\"}","null"}',
  doc json, markup xml, location point, outline polygon, samples json[],
+ positive double precision DEFAULT 'Infinity', missing real NOT NULL DEFAULT 'NaN',
+ samples_float real[] DEFAULT '{NaN,Infinity,-Infinity,1.23456789}', negative_zero double precision DEFAULT '-0',
  quality real, measurements double precision[], observed_at timestamptz[],
  before_epoch timestamp(3) DEFAULT '1999-12-31 23:59:59.999500',
  after_epoch timestamp(3) DEFAULT '2000-01-01 00:00:00.000500',
@@ -71,6 +73,8 @@ func TestRecordScan(t *testing.T) {
  CREATE TABLE preferences(id bigint PRIMARY KEY NOT NULL, label text NOT NULL DEFAULT 'O''Connor',
   literal bytea NOT NULL DEFAULT 'varbinary_default', looks_hex bytea NOT NULL DEFAULT '0xDEADBEEF',
   empty_bytes bytea DEFAULT '\x', arbitrary bytea DEFAULT '\x00275cff',
+  rate double precision NOT NULL DEFAULT 2.78, adjustment double precision DEFAULT -1.25e-6,
+  precise double precision DEFAULT '1.0000000000000002', single_value real DEFAULT 1.23456789,
   note text DEFAULT 'first
 second', enabled boolean NOT NULL DEFAULT true,
   delta bigint NOT NULL DEFAULT -5, amount bigint DEFAULT 7, computed bigint NOT NULL DEFAULT (abs(-9)));
@@ -99,7 +103,7 @@ second', enabled boolean NOT NULL DEFAULT true,
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := conn.Exec(ctx, "SET bytea_output = 'escape'; SET standard_conforming_strings = off"); err != nil {
+	if _, err := conn.Exec(ctx, "SET extra_float_digits = -5; SET bytea_output = 'escape'; SET standard_conforming_strings = off"); err != nil {
 		t.Fatal(err)
 	}
 	tables, err := schema.Inspect(ctx, conn.Conn(), ns)
@@ -107,7 +111,7 @@ second', enabled boolean NOT NULL DEFAULT true,
 		t.Fatal(err)
 	}
 	var restored bool
-	if err := conn.QueryRow(ctx, "SELECT current_setting('bytea_output')='escape' AND current_setting('standard_conforming_strings')='off'").Scan(&restored); err != nil || !restored {
+	if err := conn.QueryRow(ctx, "SELECT current_setting('extra_float_digits')='-5' AND current_setting('bytea_output')='escape' AND current_setting('standard_conforming_strings')='off'").Scan(&restored); err != nil || !restored {
 		t.Fatal("inspection changed session settings", err)
 	}
 	if len(tables) != 11 || tables[3].Name != "products" || tables[3].Columns[0].Sequence == "" {
@@ -223,6 +227,7 @@ func TestScan(t *testing.T) {
  testNativeUpserts(t,conn)
  testXML(t,conn)
  testEnumDefaults(t,conn)
+ testFloatDefaults(t,conn)
  testDecimalDefaults(t,conn)
  testArrayDefaults(t,conn)
  testJSONDefaults(t,conn)

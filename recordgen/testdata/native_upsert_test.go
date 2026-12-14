@@ -346,3 +346,30 @@ func testJSONDefaults(t *testing.T, conn *pgx.Conn) {
 		t.Fatal(cleared, kept, forced, err)
 	}
 }
+
+func testFloatDefaults(t *testing.T, conn *pgx.Conn) {
+	p := Products
+	ctx := t.Context()
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	draft := p.New()
+	stored, err := p.Create(ctx, tx, p.ID.Set(8020))
+	if err != nil {
+		t.Fatal(err)
+	}
+	diff := p.Diff(&draft, &stored)
+	if diff.Changed(p.Positive) || diff.Changed(p.Missing) || diff.Changed(p.SamplesFloat) || !math.Signbit(*draft.NegativeZero) || !math.Signbit(*stored.NegativeZero) {
+		t.Fatal("float defaults differ", diff.Names())
+	}
+	draft.ID = 8021
+	draft.Missing = 0
+	draft.Positive = nil
+	(*draft.SamplesFloat)[0] = 1
+	saved, err := p.Save(ctx, tx, draft)
+	if err != nil || saved.Positive != nil || saved.Missing != 0 || (*saved.SamplesFloat)[0] != 1 || !math.IsNaN(float64((*draft.revision.SamplesFloat)[0])) {
+		t.Fatal(saved, err)
+	}
+}

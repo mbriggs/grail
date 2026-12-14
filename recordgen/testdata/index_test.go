@@ -371,11 +371,13 @@ func testSave(t *testing.T, db indexDB) {
 			id := int64(100 + first*4 + second)
 			draft := p.New()
 			draft.ID = id
+			draft.Rate = 0
+			draft.Adjustment = nil
 			draft.Note = nil
 			draft.Enabled = false
 			*draft.Amount = 0
 			initial, err := p.Save(ctx, db, draft)
-			if err != nil || initial.ID != id || initial.Computed != 9 || initial.Note != nil || initial.Enabled || initial.Amount == nil || *initial.Amount != 0 || draft.Computed != 0 {
+			if err != nil || initial.Rate != 0 || initial.Adjustment != nil || initial.ID != id || initial.Computed != 9 || initial.Note != nil || initial.Enabled || initial.Amount == nil || *initial.Amount != 0 || draft.Computed != 0 {
 				t.Fatal(draft, initial, err)
 			}
 			if _, err := p.Save(ctx, db, draft); err == nil {

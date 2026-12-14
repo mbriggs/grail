@@ -99,6 +99,18 @@ started with nil and reloaded 2.79. Grail starts with 2.79. The compiled
 tests also compare column overrides, timestamp precision and enum labels
 against rows inserted with the fields omitted.
 
+Floating-point drafts use the width of the generated field. On PostgreSQL
+the [compiled tests](recordgen/testdata/native_upsert_test.go) include
+NaN and infinity from Rails' `schema_dumper_test.rb`, negative zero and
+real arrays. Inspection requests round-trip float output within the
+transaction, even if the caller has reduced `extra_float_digits`.
+
+On SQLite, live Rails initialized a nullable `DEFAULT -1.25e-6` field
+to nil. Assigning nil then saved the nonzero default. Grail initializes
+the draft to the stored number so the same edit saves SQL NULL.
+The [shared save tests](recordgen/testdata/index_test.go) also replace
+a required floating-point default with zero on both engines.
+
 For binary defaults, live Rails and Grail preserve the bytes of
 `varbinary_default` and `0xDEADBEEF` from Rails' `defaults_test.rb`
 on both PostgreSQL and SQLite. The [generated models](recordgen/testdata/index_test.go)
@@ -124,7 +136,7 @@ and JSON array elements retain the four bytes of `null`.
 For PostgreSQL arrays, Rails' `adapters/postgresql/array_test.rb` checks
 `[4, 4, 2]`, string arrays and empty arrays. Live Rails and Grail drafts
 matched those values. Grail uses pgx during generation to decode quoted
-one-dimensional array literals of integers, booleans, text, varchar,
+one-dimensional array literals of integers, floats, booleans, text, varchar,
 enums, bytea, JSON, JSONB and finite decimals. Empty arrays stay distinct from SQL NULL.
 The [generated application](recordgen/testdata/native_upsert_test.go)
 edits slices and decimal coefficients in place, checks the original and

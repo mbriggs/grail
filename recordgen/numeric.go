@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/big"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -15,20 +16,31 @@ var (
 	decimalText = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?$`)
 )
 
-// pg_get_expr emits decimal notation, sometimes with an explicit cast.
-// Exact arithmetic here keeps generation independent of floating point.
-func numericLiteral(decl, sql string) (string, bool) {
+// The cast in pg_get_expr describes the literal. For example a bigint
+// column may have '-5'::integer as its default. Reject extra operations,
+// including casts that can change the value before assignment.
+func numberText(sql string, casts ...string) string {
 	if literal, cast, ok := strings.Cut(sql, "::"); ok {
-		switch cast {
-		case "numeric", "integer", "bigint", "smallint":
-			sql = literal
-		default:
-			return "", false
+		if !slices.Contains(casts, cast) {
+			return ""
 		}
+		sql = literal
 	}
 	if text, ok := quotedLiteral(sql); ok {
-		sql = text
+		return text
 	}
+	return sql
+}
+
+func integerDefault(typ, sql string) (string, bool) {
+	width := map[string]int{"int16": 16, "int32": 32, "int64": 64}[typ]
+	n, err := strconv.ParseInt(sql, 10, width)
+	return strconv.FormatInt(n, 10), err == nil
+}
+
+// Exact arithmetic keeps generation independent of floating point.
+func numericLiteral(decl, sql string) (string, bool) {
+	sql = numberText(sql, "numeric", "integer", "bigint", "smallint")
 	if !decimalText.MatchString(sql) {
 		return "", false
 	}
@@ -73,4 +85,40 @@ func roundDecimal(sql string, scale int) string {
 		return "0"
 	}
 	return rounded + strings.Repeat("0", -scale)
+}
+
+// Restrict ParseFloat to decimal SQL literals. In particular, SQLite's
+// hexadecimal integer syntax has different semantics from Go hex floats.
+var floatText = regexp.MustCompile(`^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?$`)
+
+func floatDefault(typ, sql string, postgres bool) (string, bool) {
+	bits := 64
+	native := "double precision"
+	if typ == "float32" {
+		bits, native = 32, "real"
+	}
+	if postgres {
+		sql = numberText(sql, native, "numeric", "integer", "bigint", "smallint")
+		switch sql {
+		case "NaN":
+			return typ + "(math.NaN())", true
+		case "Infinity":
+			return typ + "(math.Inf(1))", true
+		case "-Infinity":
+			return typ + "(math.Inf(-1))", true
+		}
+	} else {
+		sql = numberText(sql)
+	}
+	if !floatText.MatchString(sql) {
+		return "", false
+	}
+	v, err := strconv.ParseFloat(sql, bits)
+	if err != nil {
+		return "", false
+	}
+	if v == 0 && postgres && strings.HasPrefix(sql, "-") {
+		return typ + "(math.Copysign(0,-1))", true
+	}
+	return strconv.FormatFloat(v, 'g', -1, bits), true
 }

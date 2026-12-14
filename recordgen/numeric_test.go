@@ -38,3 +38,28 @@ func TestNumericLiteral(t *testing.T) {
 		t.Fatal("guessed domain scale")
 	}
 }
+
+func TestFloatDefaults(t *testing.T) {
+	for _, tc := range []struct{ typ, sql, want string }{
+		{"float32", "1.23456789", "1.2345679"},
+		{"float32", "'NaN'::real", "float32(math.NaN())"},
+		{"float64", "'-1.25'::numeric", "-1.25"},
+		{"float64", "'1.0000000000000002'::double precision", "1.0000000000000002"},
+		{"float64", "500", "500"},
+		{"float64", "'1.23456789'::real", ""},
+		{"float32", "'1'::double precision", ""},
+		{"float64", "'2'::integer::double precision", ""},
+		{"float64", "abs(-1.5)", ""},
+		{"float32", "1e39", ""},
+	} {
+		got, ok := floatDefault(tc.typ, tc.sql, true)
+		if ok != (tc.want != "") || got != tc.want {
+			t.Errorf("%s %s: got %q, %t, want %q", tc.typ, tc.sql, got, ok, tc.want)
+		}
+	}
+	for _, sql := range []string{"'NaN'", "'Infinity'", "0x1p3", "1e999", "2 + 3", "1::real"} {
+		if got, ok := floatDefault("float64", sql, false); ok {
+			t.Errorf("unexpected SQLite default %q: %s", sql, got)
+		}
+	}
+}
