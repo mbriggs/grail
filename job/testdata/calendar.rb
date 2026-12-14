@@ -4,6 +4,20 @@ require "json"
 
 ENV["TZ"] = "UTC"
 raise "expected EtOrbi 1.4 week anchor" unless EtOrbi.rweek_ref == "2018-12-31"
+
+# Check the calendar model used by TestRecurringMidnightRanges against Fugit.
+(0..24).to_a.repeated_permutation(2) do |first, last|
+  next unless first == 24 || last == 24
+
+  (1..25).each do |step|
+    spec = "0 #{first}-#{last}/#{step} * * MON"
+    hours = Fugit.parse(spec, multi: :fail).hours
+    stop = last < first ? last + 25 : last
+    expected = (first..stop).step(step).map { |h| h % 25 % 24 }.uniq.sort
+    raise "#{spec} expected #{expected}, got #{hours}" unless hours == expected
+  end
+end
+
 cases = [
  "every Thursday at 1 AM", "every month", "every second", "every minute",
  "every day at 00:40", "every day at 00:40 and 15:40", "every hour at minute 12",
@@ -56,7 +70,11 @@ cases = [
  "0 9 -3-L * *", "0 9 -5-last/2 * *", "0 9 last--31 * *", "0 9 L-last * *",
  "0 9 L--4/2 * *", "15 0 9 -7-L& * MON Europe/Berlin", "0 9 1,-3-LaSt * *",
  "0 9 28-L * *", "0 9 1-Last * MON", "0 9 1-L/2 * MON", "0 9 29--2 * *",
- "0 9 31-L APR,MAY MON", "0 9 1--31 * FRI#L"
+ "0 9 31-L APR,MAY MON", "0 9 1--31 * FRI#L",
+ "30 24 * * MON", "15 0 24 1 * *", "30 24,12 * * *", "0 24,0 * * *",
+ "0 24-24 * * *", "0 24-2/2 * * *", "0 24-2/3 * * *", "0 24-23/24 * * *",
+ "30 24/3 * * *", "30 24-2 * * * America/Toronto",
+ "30 22-24/2 * * * America/Toronto", "0 0-24/5 * * *", "30 23-24 * * SUN"
 ]
 times = %w[2026-03-07T14:00:00Z 2026-03-08T06:30:00Z 2026-11-01T05:30:00Z 2026-12-31T23:59:59Z]
 puts JSON.pretty_generate(cases.map do |spec|

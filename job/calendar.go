@@ -147,7 +147,7 @@ var (
 	monthlyPhrase  = regexp.MustCompile(`^(?:([1-9][0-9]*) )?months? on (days?|the) (.+)$`)
 	fullMonthRange = regexp.MustCompile(`(?i)^(?:\*|(?:0?1|jan)-(?:12|dec)(?:/0?1)?|(?:0?1|jan|\*)/0?1)$`)
 	fullDateRange  = regexp.MustCompile(`^(?:\*|0?1-31(?:/0?1)?|(?:0?1|\*)/0?1)$`)
-	cronRange      = regexp.MustCompile(`(?i)^(?:([a-z]{3}|l(?:ast)?|-?[0-9]{1,2})-([a-z]{3}|l(?:ast)?|-?[0-9]{1,2})|7)(?:/([0-9]{1,2}))?$`)
+	cronRange      = regexp.MustCompile(`(?i)^([a-z]{3}|l(?:ast)?|-?[0-9]{1,2})(?:-([a-z]{3}|l(?:ast)?|-?[0-9]{1,2}))?(?:/([0-9]{1,2}))?$`)
 	weekdayRange   = regexp.MustCompile(`^([a-z]+)(?: *- *| to | through )([a-z]+)$`)
 	calendarSep    = regexp.MustCompile(` *, *(?:(?:and|or) )?| (?:and|or) `)
 )
@@ -284,6 +284,7 @@ func cronWeekdays(period string) string {
 type cronBounds struct{ min, max int }
 
 var (
+	clockHours = cronBounds{0, 23}
 	monthDates = cronBounds{1, 31}
 	months     = cronBounds{1, 12}
 	weekdays   = cronBounds{0, 6}
@@ -311,6 +312,9 @@ func cronDay(s string) int {
 }
 
 func (b cronBounds) endpoint(s string) (int, bool) {
+	if b == clockHours && s == "24" {
+		return 24, true
+	}
 	if b == weekdays {
 		n := cronDay(s)
 		return n, n >= 0
@@ -322,8 +326,8 @@ func (b cronBounds) endpoint(s string) (int, bool) {
 			}
 		}
 	}
-	n, err := strconv.Atoi(s)
-	return n, err == nil && n >= b.min && n <= b.max
+	n, err := strconv.ParseUint(s, 10, 8)
+	return int(n), err == nil && int(n) >= b.min && int(n) <= b.max
 }
 
 func relativeDay(s string) int {
@@ -355,6 +359,26 @@ func expandMonthEnd(part, start string, offset, step int) string {
 	return start + "-31/" + strconv.Itoa(step)
 }
 
+// Fugit steps over [24, 0, 1, ...] before treating 24 as midnight.
+// Keep the initial midnight only once, even if the step also selects 0.
+func expandMidnight(part, end string, step int) string {
+	if part == "24" {
+		return "0"
+	}
+	if end == "" {
+		end = "23" // 24/step runs through the last ordinary hour.
+	}
+	last, ok := clockHours.endpoint(end)
+	if !ok {
+		return part
+	}
+	first := max(1, step-1)
+	if last == 24 || first > last {
+		return "0"
+	}
+	return "0," + clockHours.span(first, last, step)
+}
+
 func (b cronBounds) expand(part string) string {
 	// Fugit treats a single range spanning the month as unrestricted.
 	// A list or wrapping range covering the same dates stays explicit.
@@ -372,8 +396,11 @@ func (b cronBounds) expand(part string) string {
 			return part
 		}
 	}
-	if match[1] == "" {
-		if b == weekdays {
+	if b == clockHours && match[1] == "24" {
+		return expandMidnight(part, match[2], step)
+	}
+	if match[2] == "" {
+		if b == weekdays && match[1] == "7" {
 			return "0"
 		}
 		return part
@@ -434,9 +461,9 @@ func compactMonths(fields []string) error {
 
 // Normalize ranges whose spelling or meaning differs from the worker's parser.
 func normalizeCronFields(fields []string) error {
-	bounds := [...]cronBounds{{0, 59}, {0, 59}, {0, 23}, monthDates, months, weekdays}
+	bounds := [...]cronBounds{{0, 59}, {0, 59}, clockHours, monthDates, months, weekdays}
 	for i, b := range bounds[len(bounds)-len(fields):] {
-		if b != monthDates && !strings.Contains(fields[i], "-") && !(b == weekdays && strings.Contains(fields[i], "7")) {
+		if fields[i] == "*" {
 			continue
 		}
 		field, both := strings.CutSuffix(fields[i], "&")

@@ -22,7 +22,7 @@ func TestRecurringFugit(t *testing.T) {
 		Runs map[string]time.Time
 	}
 	check(t, json.Unmarshal(data, &cases))
-	if len(cases) < 144 {
+	if len(cases) < 157 {
 		t.Fatal("missing schedule fixtures")
 	}
 	for _, tc := range cases {
@@ -265,7 +265,7 @@ func TestRecurringRepeatedHour(t *testing.T) {
 }
 
 func FuzzRecurring(f *testing.F) {
-	for _, s := range []string{"", "0 9 -5-L/2 * *", "0 9 28-last * MON", "0 9 31 APR,MAY MON#1", "0 9 31 JAN-DEC MON", "CRON_TZ=", "TZ=UTC", "every week on Tuesday", "every Fri through Mon", "every 29th of the month", "every month on the last", "0 0 1,L * SUN", "0 9 * * MON#1,FRI#L", "0 9 L * MON-FRI&", "0 9 15 * MON#3&", "0 9 * * SUN%2,TUE%3+2", "every month on days 1, 15 and 31", "every Mon, Wed, or Sat", "every day at 5:00 and 6:00", "every 3 minutes", "* * * * *", "0 3 * * * Australia/Lord_Howe", "@every 1s"} {
+	for _, s := range []string{"", "30 24-2/2 * * MON", "0 22-24/2 * * *", "0 9 -5-L/2 * *", "0 9 28-last * MON", "0 9 31 APR,MAY MON#1", "0 9 31 JAN-DEC MON", "CRON_TZ=", "TZ=UTC", "every week on Tuesday", "every Fri through Mon", "every 29th of the month", "every month on the last", "0 0 1,L * SUN", "0 9 * * MON#1,FRI#L", "0 9 L * MON-FRI&", "0 9 15 * MON#3&", "0 9 * * SUN%2,TUE%3+2", "every month on days 1, 15 and 31", "every Mon, Wed, or Sat", "every day at 5:00 and 6:00", "every 3 minutes", "* * * * *", "0 3 * * * Australia/Lord_Howe", "@every 1s"} {
 		f.Add(s)
 	}
 	f.Add("0 9 * * MON%2 +05:45")
@@ -638,6 +638,56 @@ func TestRecurringWeekHorizon(t *testing.T) {
 	}
 	if _, err := nextRun("0 9 * * MON%21000", anchor); err == nil {
 		t.Fatal("accepted a date beyond the search horizon")
+	}
+}
+
+// Enumerate the literal endpoint sequence before selecting every nth
+// element. Check a full week for missing or extra runs.
+func TestRecurringMidnightRanges(t *testing.T) {
+	t.Parallel()
+	for _, spec := range []string{"0 24/0 * * *", "0 24-25 * * *", "0 24--0 * * *", "0 24-1/0 * * *", "0 24:00 * * *", "0 9 * * 24", "0 9 * 24 *", "every day at 24:00"} {
+		if _, err := Recurring("reports", spec, Queue[int]("reports"), 1, Options{}); err == nil {
+			t.Error("accepted", spec)
+		}
+	}
+	monday := time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC)
+	for first := range 25 {
+		for last := range 25 {
+			if first != 24 && last != 24 {
+				continue
+			}
+			var sequence []int
+			for h := first; ; h = (h + 1) % 25 {
+				sequence = append(sequence, h%24)
+				if h == last {
+					break
+				}
+			}
+			for step := 1; step <= 25; step++ {
+				spec := fmt.Sprintf("0 %d-%d/%d * * MON", first, last, step)
+				task, err := Recurring("reports", spec, Queue[int]("reports"), 1, Options{})
+				check(t, err)
+				var selected [24]bool
+				for i := 0; i < len(sequence); i += step {
+					selected[sequence[i]] = true
+				}
+				after := monday.Add(-time.Second)
+				for hour, due := range selected {
+					if !due {
+						continue
+					}
+					want := monday.Add(time.Duration(hour) * time.Hour)
+					got, err := task.Next(after)
+					if err != nil || !got.Equal(want) {
+						t.Fatalf("%s after %v got %v (%v), want %v", spec, after, got, err, want)
+					}
+					after = got
+				}
+				if got, err := task.Next(after); err != nil || got.Before(monday.AddDate(0, 0, 7)) {
+					t.Fatalf("%s after %v got %v (%v), want next week", spec, after, got, err)
+				}
+			}
+		}
 	}
 }
 

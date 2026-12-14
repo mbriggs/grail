@@ -442,6 +442,8 @@ Use five cron fields with optional leading seconds, named schedules such as `@ho
 
 Use full weekday names or three-letter abbreviations. Specify one inclusive range with `-`, `to` or `through`, or list individual days with commas, `and` or `or`. Ranges can cross Sunday. Grail rejects mixtures such as `every Mon-Fri and Sun` because Fugit can silently omit the extra day. Spell out the list or use cron.
 
+Cron hour `24` means midnight on the selected date. For example, `30 24 * * MON` runs at 00:30 on Monday. Fugit applies steps before converting hour 24 to 0. The range `24-2/2` selects hours 24 and 1 from the sequence 24, 0, 1, 2, so it runs at midnight and 1am. For a step starting at hour 0, write `0-2/2`. Midnight runs once even when both `0` and `24` occur in the same list.
+
 Cron ranges can cross a field boundary. For example, `50-10/7 23-2 * NOV-FEB *` runs at minutes 04, 50 and 57 of hours 23, 00, 01 and 02 from November through February. Each field matches independently. The seven-minute step continues from 57 to 04 across the boundary. Date ranges use a 31-day cycle, so `30-2` selects days 30, 31, 1 and 2 where they exist. Use `-3-L`, `-3-last` or `-3--1` for the last three days of each month.
 
 The start of a range determines how Grail counts dates. For example, `-5-L/2` runs on the fifth-to-last, third-to-last and final days. Steps keep their phase even when the starting date falls outside a short month. With a positive start, Fugit treats any negative endpoint as day 31. Both `28-L` and `28--2` select the 28th through the end of the month. To stop one day early, use a relative start as well, such as `-5--2` for the four days before the last day.
