@@ -607,10 +607,10 @@ _, err = links.Update(ctx, tx, []any{link.ID, link.LockVersion}, fields...)
 return err
 ```
 
-I recommend keeping the operation explicit and testing a migration reader
-against Rails-produced rows before adding generator options. A separate
-import step can use Rails to read existing rows and write a new column
-under Grail's keys. It requires a cutover plan for concurrent writes.
+I recommend keeping the operation explicit. The [offline import](record/encrypted_cutover_test.go)
+uses Rails to decrypt existing rows and Grail to rewrite them in one
+PostgreSQL transaction. It catches stale exports even when a raw update
+preserves the version. It requires downtime and a trusted plaintext pipe.
 A native Active Record codec would allow a rolling migration with both
 applications sharing the column. That commits Grail to supporting Rails
 message formats, compression, key providers and key rotation. Determine

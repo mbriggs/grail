@@ -353,10 +353,24 @@ custom types remain unmeasured.
 
 **Existing Rails data needs a migration plan.** The trial uses
 [MessageEncryptor](signed/encryptor.go) envelopes. Active Record uses
-a different message serializer and key derivation. The test compares
-application results only. It does not read Rails ciphertext, implement
-deterministic search, or make a URL's components queryable as Ecto's
-unencrypted map example does. See [D27](DECISIONS.md#d27-how-should-an-application-port-encrypted-columns).
+a different message serializer and key derivation. A separate
+[PostgreSQL cutover trial](record/encrypted_cutover_test.go) lets Rails
+decrypt a small table and sends the ordered export directly to Go over
+a trusted local pipe. The export includes plaintext and must stay private.
+An unreadable Rails value stops the export.
+
+With old clients drained, one Grail transaction takes an exclusive table
+lock, checks row count and strictly increasing IDs, then replaces each
+URL in place only if its version and original ciphertext still match.
+NULL stays NULL. A new row, a normal edit, a same-version raw edit and a
+duplicate export entry each force a retry. The duplicate occurs after a
+write and the test checks the original ciphertext survived rollback.
+The fresh export preserves IDs and lock versions and reads back through
+the typed store and Grail keys.
+
+This costs a full in-memory export and one update per row under the lock.
+Old clients must stay offline after commit. Rolling deployments, large
+backfills and deterministic lookup remain open. See [D27](DECISIONS.md#d27-how-should-an-application-port-encrypted-columns).
 
 ## Deferred touches
 

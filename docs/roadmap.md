@@ -196,8 +196,8 @@ scenarios. A working library integration can satisfy one.
 - [x] **Advanced persistence scenarios.** Compare [private URLs and a
   custom attribute type](../ACTIVE_RECORD.md#private-values-and-custom-types)
   with Active Record on both Go adapters. Check [independent database
-  commits](../record/multidb_test.go) against Rails. Existing ciphertext
-  migration is open under [D27](../DECISIONS.md#d27-how-should-an-application-port-encrypted-columns).
+  commits](../record/multidb_test.go) against Rails. [Offline cutover](../record/encrypted_cutover_test.go)
+  checks stale exports. Rolling migration is open under [D27](../DECISIONS.md#d27-how-should-an-application-port-encrypted-columns).
   Track [remaining gaps](../COVERAGE.md#work-remaining).
 
 Use [Campfire](../examples/campfire/PORT.md) when a feature exposes a
