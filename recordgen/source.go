@@ -83,7 +83,7 @@ const (
 )
 
 type generator struct {
-	cloneLexemes bool
+	helpers      map[string]string
 	backend      backend
 	body         strings.Builder
 	associations map[tableID][]association
@@ -203,7 +203,7 @@ func (target Target) Source(pkg string, tables []schema.Table, paths ...Through)
 	if !token.IsIdentifier(pkg) || pkg == "_" {
 		return nil, fmt.Errorf("invalid package name %q", pkg)
 	}
-	g := generator{names: map[string]string{}, enums: map[string]bool{}, imports: map[string]bool{}}
+	g := generator{helpers: map[string]string{}, names: map[string]string{}, enums: map[string]bool{}, imports: map[string]bool{}}
 	switch target {
 	case PostgreSQL:
 		g.backend = postgresBackend{}
@@ -265,8 +265,8 @@ func (target Target) Source(pkg string, tables []schema.Table, paths ...Through)
 			return nil, err
 		}
 	}
-	if g.cloneLexemes {
-		g.body.WriteString(lexemeClone)
+	for _, name := range slices.Sorted(maps.Keys(g.helpers)) {
+		g.body.WriteString(g.helpers[name])
 	}
 	if err := g.registerTypes(extra, citextSchema); err != nil {
 		return nil, err

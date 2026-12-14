@@ -330,7 +330,7 @@ func (g *generator) writes(t schema.Table, model string) error {
 	if policy.versionType != "" {
 		g.body.WriteString(".WithLockVersion()")
 		if len(policy.touchable) > 0 {
-			read, err := g.keyReader(t, t.PrimaryKey, "any", keyValue)
+			read, err := g.keyReader(t, t.PrimaryKey, "any", g.canonicalKey)
 			if err != nil {
 				return err
 			}
@@ -370,10 +370,10 @@ func (g *generator) keyedWrites(t schema.Table, model string, policy writePolicy
 			return err
 		}
 		arg := "key" + GoName(key)
-		snapshot.WriteString(g.snapshotKey(c, arg))
+		snapshot.WriteString(g.snapshotArgument(c, arg))
 		params = append(params, arg+" "+typ)
-		keys = append(keys, keyValue(c, arg))
-		keyArgs = append(keyArgs, keyArg(c, arg))
+		keys = append(keys, g.canonicalKey(c, arg))
+		keyArgs = append(keyArgs, g.keyArg(c, arg))
 	}
 	if len(keys) > 0 {
 		fmt.Fprintf(&g.body, "func (ops%s) Key(%s) record.Key[%s]{%sreturn record.NewKey[%s](%s)}\n\n", model, strings.Join(params, ","), model, snapshot.String(), model, strings.Join(keyArgs, ","))

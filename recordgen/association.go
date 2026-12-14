@@ -168,12 +168,54 @@ func keyValue(c schema.Column, value string) string {
 	return value
 }
 
-func keyArg(c schema.Column, value string) string {
+// Normalize before both binding and hashing. Two representations of one
+// PostgreSQL key must also identify one pending touch across savepoints.
+func temporalKey(c schema.Column) string {
+	if c.TypeSchema != "pg_catalog" {
+		return ""
+	}
+	switch c.Type {
+	case "date":
+		return "time.Date(t.Year(),t.Month(),t.Day(),0,0,0,0,time.UTC)"
+	case "timestamp":
+		return "time.Date(t.Year(),t.Month(),t.Day(),t.Hour(),t.Minute(),t.Second(),t.Nanosecond(),time.UTC).Truncate(time.Microsecond)"
+	case "timestamptz":
+		return "t.UTC().Truncate(time.Microsecond)"
+	}
+	return ""
+}
+
+func (g *generator) canonicalKey(c schema.Column, value string) string {
+	expr := temporalKey(c)
+	if expr == "" {
+		return keyValue(c, value)
+	}
+	name := c.Type + "Key"
+	g.helpers[name] = fmt.Sprintf("func %s(t time.Time) time.Time {return %s}\n", name, expr)
+	if c.Array {
+		g.imports["slices"] = true
+		array := c.Type + "ArrayKey"
+		g.helpers[array] = fmt.Sprintf("func %s(src []time.Time) []time.Time {dst:=slices.Clone(src);for i,t:=range src {dst[i]=%s(t)};return dst}\n", array, name)
+		name = array
+	}
+	return name + "(" + value + ")"
+}
+
+// Key conversion copies temporal arrays. Batch boundaries use the raw
+// snapshot because only the database compares those values.
+func (g *generator) snapshotArgument(c schema.Column, field string) string {
+	if temporalKey(c) != "" {
+		return ""
+	}
+	return g.snapshotKey(c, field)
+}
+
+func (g *generator) keyArg(c schema.Column, value string) string {
 	ns, typ := c.DeclaredTypeSchema, c.DeclaredType
 	if typ == "" {
 		ns, typ = c.TypeSchema, c.Type
 	}
-	return fmt.Sprintf("arel.Arg(%q,%q,%s)", ns, typ, keyValue(c, value))
+	return fmt.Sprintf("arel.Arg(%q,%q,%s)", ns, typ, g.canonicalKey(c, value))
 }
 
 func (g *generator) keyReader(owner schema.Table, cols []string, element string, encode func(schema.Column, string) string) (string, error) {
@@ -192,7 +234,7 @@ func (g *generator) keyReader(owner schema.Table, cols []string, element string,
 			field = "*" + field
 		}
 		local := "key" + GoName(name)
-		if snapshot := g.snapshotKey(c, local); snapshot != "" {
+		if snapshot := g.snapshotArgument(c, local); snapshot != "" {
 			fmt.Fprintf(&b, "%s:=%s\n%s", local, field, snapshot)
 			field = local
 		}
@@ -204,7 +246,7 @@ func (g *generator) keyReader(owner schema.Table, cols []string, element string,
 
 func (g *generator) associationLiteral(owner schema.Table, model string, a association) (string, error) {
 	runtime := g.backend.runtime()
-	key, err := g.keyReader(owner, a.local, "arel.Argument", keyArg)
+	key, err := g.keyReader(owner, a.local, "arel.Argument", g.keyArg)
 	if err != nil {
 		return "", err
 	}
@@ -240,7 +282,7 @@ func (g *generator) associationLiteral(owner schema.Table, model string, a assoc
 	if !a.via.write {
 		return path, nil
 	}
-	targetKey, err := g.keyReader(a.target, s.remote, "arel.Argument", keyArg)
+	targetKey, err := g.keyReader(a.target, s.remote, "arel.Argument", g.keyArg)
 	if err != nil {
 		return "", err
 	}

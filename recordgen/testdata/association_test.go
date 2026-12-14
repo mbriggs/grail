@@ -10,6 +10,7 @@ import (
 	"math/big"
 	"os"
 	"testing"
+	"time"
 )
 
 type counted struct {
@@ -514,5 +515,61 @@ func TestInverse(t *testing.T) {
 	}
 	if db.n != 2 || db.binds != 4 || copies[0].Team != copies[len(copies)-1].Team || copies[0].Team.Players[0].Team != copies[0].Team {
 		t.Fatal("composite key fanout", db.n)
+	}
+}
+
+func TestTemporalKeys(t *testing.T) {
+	ctx := t.Context()
+	conn, err := pgx.Connect(ctx, os.Getenv("GRAIL_TEST_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	a := Appointments
+	at := time.Date(2024, 2, 29, 23, 0, 0, 0, time.UTC)
+	east := time.FixedZone("east", 2*3600)
+	clock := at.Add(-2 * time.Hour).In(east)
+	instant := at.In(east)
+	slots := []time.Time{clock}
+	first := a.Key(at, at, at, []time.Time{at})
+	for _, key := range []record.Key[Appointment]{
+		a.Key(clock, at, at, []time.Time{at}),
+		a.Key(at, clock, at, []time.Time{at}),
+		a.Key(at, at, instant, []time.Time{at}),
+		a.Key(at, at, at, slots),
+		a.Key(at, at.Add(time.Nanosecond), at.Add(time.Nanosecond), slots),
+	} {
+		if rows, err := a.FindMany(ctx, conn, first, key); err != nil || len(rows) != 1 {
+			t.Errorf("want one appointment for %v, got %d, %v", key, len(rows), err)
+		}
+	}
+	// Each variant changes one stored component. Deduplicating any of
+	// these with first would conceal a missing record.
+	for _, missing := range []record.Key[Appointment]{
+		a.Key(instant, at, at, slots),
+		a.Key(at, instant, at, slots),
+		a.Key(at, at, clock, slots),
+		a.Key(at, at, at, []time.Time{instant}),
+		a.Key(at, at.Add(time.Microsecond), at, slots),
+	} {
+		if _, err := a.FindMany(ctx, conn, first, missing); !errors.Is(err, pgx.ErrNoRows) {
+			t.Errorf("missing appointment for %v: %v", missing, err)
+		}
+	}
+	err = record.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
+		if err := a.TouchLater(ctx, tx, at, at, at, []time.Time{at}, 0); err != nil {
+			return err
+		}
+		return a.TouchLater(ctx, tx, clock, clock, instant, slots, 0)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slots[0] != clock {
+		t.Fatal("modified caller's array")
+	}
+	row, err := a.Find(ctx, conn, clock, clock, instant, slots)
+	if err != nil || row.LockVersion != 1 || row.UpdatedAt == nil {
+		t.Fatal(row, err)
 	}
 }
