@@ -17,7 +17,7 @@ func MessageBoosts() record.Association[Message, Boost] {
 }
 
 func (u User) BoostMessage(ctx context.Context, db record.DB, roomID, messageID int64, content string) error {
-	if !utf8.ValidString(content) || strings.ContainsRune(content, 0) || strings.TrimSpace(content) == "" || utf8.RuneCountInString(content) > 16 {
+	if !validText(content) || strings.TrimSpace(content) == "" || utf8.RuneCountInString(content) > 16 {
 		return ErrBoost
 	}
 	return u.changeBoost(ctx, db, roomID, messageID, func(tx pgx.Tx) error {

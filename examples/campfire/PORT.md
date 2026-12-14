@@ -300,7 +300,13 @@ Compare upstream `composer_controller.js` and `test/system/sending_messages_test
 
 [Chrome](testdata/sending.mjs) holds a POST open, sends another, checks literal text and ordering, and drops an acknowledgement after a real commit. A failed submission stays available for manual recovery. Restore requires an empty editor. Check the timeline before retrying because the original request may have committed. A 404 disables the composer. A broadcast or room refresh can confirm the submission even if the HTTP acknowledgement was lost.
 
-Like upstream `messages_controller.js`, the browser matches a random client ID only against local pending messages. Grail also checks the author. The database primary key identifies every persisted card, including when different authors supply the same client ID. [Chrome](testdata/reconcile.mjs) controls both arrival orders, deletes a message before its delayed POST returns, and checks the ten-second queue timeout with a suppressed broadcast. A stale response cannot restore a deleted card after the broadcast confirmed it. Client IDs do not provide idempotent writes.
+### Message identity
+
+Upstream `test/system/message_id_spoofing_test.rb` and `test/controllers/messages_controller_test.rb` passed 27 tests with 215 assertions and no skips. Campfire's `MessagesHelper` calls Rails' `ActionView::RecordIdentifier.dom_id`, which uses the record key. The [Grail template](web/templates/messages.html) uses that key for both the article and the stream target. [HTTP tests](messages_test.go) cover two posts by one author with the same client ID, generated IDs on omission and preservation on edit. Grail accepts up to 255 bytes of valid UTF-8 without NULs. An invalid client ID on creation returns 422 before the write transaction.
+
+Like upstream `messages_controller.js`, the browser matches a random client ID only against local pending messages. Grail also checks the author. The database primary key identifies every persisted card, including when different authors supply the same client ID. [Chrome](testdata/reconcile.mjs) checks edits with shared and distinct client IDs, controls both arrival orders, deletes a message before its delayed POST returns, and checks the ten-second queue timeout with a suppressed broadcast. A stale response cannot restore a deleted card after the broadcast confirmed it. Client IDs do not provide idempotent writes.
+
+### Drafts
 
 Upstream saves drafts by room in local storage. On signed live timelines Grail saves only the unsent plain text in tab session storage, scoped by login and room. Opening a live timeline under a different login clears older scopes in that tab. Reloading loses rich formatting, attachments and the in-memory outbox. Draft storage is optional and does not encrypt local data.
 

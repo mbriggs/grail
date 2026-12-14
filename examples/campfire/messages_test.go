@@ -263,3 +263,35 @@ func TestTimelineRevalidation(t *testing.T) {
 	check(t, err)
 	get(member, changed.Header().Get("ETag"), 404)
 }
+
+func TestMessageCorrelation(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db := database(t)
+	ada, _ := installed(t, db)
+	const path = "/rooms/1/messages"
+	const key = "message[client_message_id]"
+	post := url.Values{"message[body]": {"Note"}}
+	for _, invalid := range []string{"bad\xff", "bad\x00", strings.Repeat("é", 128)} {
+		post.Set(key, invalid)
+		expect(t, ada.request(path, post, nil), 422, "")
+	}
+	client := strings.Repeat("é", 127) + "!"
+	post.Set(key, client)
+	for range 2 {
+		expect(t, ada.request(path, post, nil), 302, "/rooms/1")
+	}
+	post.Del(key)
+	expect(t, ada.request(path, post, nil), 302, "/rooms/1")
+	expect(t, ada.request(path, post, nil), 302, "/rooms/1")
+	edit := url.Values{"_method": {"PATCH"}, "message[body]": {"Edited"}, key: {"different"}}
+	expect(t, ada.request(path+"/2", edit, nil), 302, path+"/2")
+	rows, err := chat.Messages.Order(chat.Messages.ID.Asc()).All(ctx, db)
+	check(t, err)
+	if len(rows) != 4 || rows[0].Body != "Note" || rows[1].Body != "Edited" || rows[0].ClientMessageID != client || rows[1].ClientMessageID != client {
+		t.Fatal("correlation must not select a record or change on edit", rows)
+	}
+	if rows[2].ClientMessageID == "" || rows[3].ClientMessageID == "" || rows[2].ClientMessageID == rows[3].ClientMessageID {
+		t.Fatal("missing IDs should receive independent database defaults")
+	}
+}

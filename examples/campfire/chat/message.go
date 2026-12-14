@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -125,6 +124,9 @@ type Post struct {
 }
 
 func (u User) Post(ctx context.Context, db record.DB, roomID int64, p Post) (Message, error) {
+	if len(p.ClientID) > 255 || !validText(p.ClientID) {
+		return Message{}, ErrBody
+	}
 	prepared, err := p.prepare()
 	if err != nil {
 		return Message{}, err
@@ -139,9 +141,6 @@ func (u User) Post(ctx context.Context, db record.DB, roomID int64, p Post) (Mes
 	return record.Transaction(ctx, db, func(tx pgx.Tx) (Message, error) {
 		if _, err := u.lockConversation(ctx, tx, roomID); err != nil {
 			return Message{}, err
-		}
-		if len(p.ClientID) > 255 || strings.ContainsRune(p.ClientID, 0) {
-			return Message{}, ErrBody
 		}
 		assignments := append(fields, Messages.RoomID.Set(roomID), Messages.CreatorID.Set(u.ID))
 		if p.ClientID != "" {

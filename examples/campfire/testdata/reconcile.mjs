@@ -37,6 +37,20 @@ try {
   await ada.locator("#message-2").waitFor()
   await outbox.waitFor({state: "detached"})
   assert.deepEqual(await ada.locator("#timeline article .prose").allInnerTexts(), ["Bea's message", "Ada's message"])
+  // Persisted edits target the database key, both with a shared client
+  // value and with an unrelated one. Observe each edit in the other session.
+  async function editBea(text) {
+    await bea.evaluate(async text => {
+      await fetch("/rooms/1/messages/1", {method: "POST", redirect: "manual",
+        body: new URLSearchParams({_method: "PATCH", "message[body]": text,
+          authenticity_token: document.querySelector(".compose [name=authenticity_token]").value})})
+    }, text)
+    await ada.locator("#message-1 .prose").filter({hasText: text}).waitFor()
+    assert.equal(await ada.locator("#message-1 strong").innerText(), "Bea")
+  }
+  await editBea("First revision")
+  assert.equal(await ada.locator("#message-2 strong").innerText(), "Ada")
+  assert.equal(await ada.locator("#message-2 .prose").innerText(), "Ada's message")
   // Delete after broadcast but before the stale POST response arrives.
   await ada.evaluate(async () => {
     await fetch("/rooms/1/messages/2", {method: "POST", redirect: "manual",
@@ -65,6 +79,8 @@ try {
   assert.equal(await outbox.count(), 1)
   allowHTTP.resolve()
   await ada.locator("#message-3").waitFor()
+  await editBea("Second revision")
+  assert.equal(await ada.locator("#message-3 .prose").innerText(), "HTTP first")
   await ada.evaluate(() => {
     window.holdCard = null
     for (const data of window.held) window.roomSocket.dispatchEvent(new MessageEvent("message", {data}))

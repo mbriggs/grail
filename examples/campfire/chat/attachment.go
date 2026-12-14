@@ -5,7 +5,6 @@ import (
 	"errors"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"grail/record"
@@ -32,7 +31,7 @@ type preparedPost struct {
 // Parse and resize before acquiring a room lock.
 func (p Post) prepare() (preparedPost, error) {
 	var result preparedPost
-	if len(p.Body) > 32768 || !utf8.ValidString(p.Body) || strings.ContainsRune(p.Body, 0) {
+	if len(p.Body) > 32768 || !validText(p.Body) {
 		return result, ErrBody
 	}
 	result.text = p.Body
