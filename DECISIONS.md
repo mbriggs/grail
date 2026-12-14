@@ -795,16 +795,32 @@ Use [the reserved input name](#d36-reserve-data-for-the-current-view-input)
 and ordinary Go call syntax for helpers. Keep Go code, imports and arbitrary
 statements in Go files. [Conditions require booleans](#d37-require-boolean-conditions-in-views).
 
-For markup around caller content, try a single block convention. An
-application can supply the builder and surrounding markup.
+I recommend using an HTML partial for markup around caller content.
+Use `render` for a partial alone and `block` when supplying a body.
+Both take a name and an explicit input.
 
 ```jinja
-{% block Editor(data.Form) as form %}
-  {% for field in form.Fields %}
-    <label>{{ field.Label }}<input value="{{ field.Value }}"></label>
-  {% end %}
+{% block "editor", view.Editor(data) as form %}
+  {% render "fields", form %}
+  <button>{{ data.SubmitLabel }}</button>
 {% end %}
 ```
+
+In `editor.html`, the result of `view.Editor(data)` becomes `data`.
+
+```jinja
+<form action="{{ data.Action }}" method="post">
+  {% yield %}
+</form>
+```
+
+Evaluate the input once. Optional `as form` names that value inside the
+body, which keeps the caller's `data`, locals and `view`. The wrapper
+can conditionally skip the body. Keep named layout contributions in D33
+separate. Rails also lets a wrapper pass new values back through yield.
+Start with the shared input and revisit that extra capability when an
+application needs it. The [wrapper trial](docs/view-study.md#wrapper-partials)
+uses ordinary controller methods and HTML without helper registration.
 
 The alternative is to expose standard Go template syntax directly.
 It avoids maintaining a translator, but callers must manage changes to

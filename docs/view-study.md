@@ -255,3 +255,24 @@ rejected private fields, incompatible arguments and attempts to bind
 `view` as a local. A method taking a context ran when the input
 explicitly supplied one. This test used a controller fixture. The
 application comparisons still use their original entry points.
+
+## Wrapper partials
+
+Rails' Action View rendering helper passes a block to a partial layout.
+Campfire's `message_area_tag` wraps caller content in markup that binds
+several controllers. The trial moved the opening and closing markup
+from registered Go template snippets into application HTML files.
+The loader expanded each wrapper around its caller at load time so
+html/template could escape both together.
+
+Under the race detector, Stockroom's 32 complete pages matched the
+original bytes after extracting the form panel. Separate tests checked
+one builder call, a zero-valued binding, nested blocks, escaped card
+titles, URL filtering and skipping work on a simulated cache hit.
+The loader rejected missing or duplicate yields and access to caller
+locals from the wrapper. Campfire's 512 unchanged timeline cases passed
+as a regression check.
+
+This experiment supports a single yield site. Callers can nest blocks,
+but a wrapper cannot invoke another wrapper yet. It does not measure
+expansion cost, implement fragment storage or test Rails yield arguments.
