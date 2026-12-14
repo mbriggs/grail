@@ -122,6 +122,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	ws.SetReadLimit(limit)
 	c.ws = ws
+	// The peer can respond before a successful Write returns. Canceling
+	// coder/websocket's write context then closes the entire socket. Bound
+	// the in-flight write on the transport so a final disconnect can follow.
+	stop := context.AfterFunc(ctx, func() {
+		if err := up.conn.SetWriteDeadline(time.Now().Add(closeGrace)); err != nil {
+			up.conn.Close()
+		}
+	})
+	defer stop()
 	period := s.Heartbeat
 	if period == 0 {
 		period = 3 * time.Second
@@ -215,7 +224,7 @@ func (c *session) write(v any) error {
 	if cause := context.Cause(c.ctx); cause != nil {
 		return cause
 	}
-	ctx, cancel := context.WithTimeout(c.ctx, 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.ctx), 5*time.Second)
 	defer cancel()
 	err = c.ws.Write(ctx, websocket.MessageText, data)
 	c.writeFailed = err != nil

@@ -21,7 +21,7 @@ type client struct {
 	ws  *websocket.Conn
 }
 
-func open(t *testing.T, s *actioncable.Server) client {
+func open(t *testing.T, s http.Handler) client {
 	t.Helper()
 	server := httptest.NewServer(s)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)

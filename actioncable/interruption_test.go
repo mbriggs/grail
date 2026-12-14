@@ -1,15 +1,86 @@
 package actioncable_test
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
+	"sync"
 	"testing"
 	"time"
 
 	"grail/actioncable"
 	"grail/internal/testcases"
 )
+
+// Hold the welcome write after it reaches the peer. The client can respond
+// before Write returns. Let the server's cancellation reach the transport
+// before letting the writer finish.
+type heldWelcome struct {
+	net.Conn
+	held    chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (c *heldWelcome) Write(p []byte) (int, error) {
+	n, err := c.Conn.Write(p)
+	if err == nil && bytes.Contains(p, []byte("welcome")) {
+		close(c.held)
+		<-c.release
+	}
+	return n, err
+}
+
+func (c *heldWelcome) SetWriteDeadline(d time.Time) error {
+	err := c.Conn.SetWriteDeadline(d)
+	c.once.Do(func() { close(c.release) })
+	return err
+}
+
+func (c *heldWelcome) Close() error {
+	err := c.Conn.Close()
+	c.once.Do(func() { close(c.release) })
+	return err
+}
+
+type heldUpgrade struct {
+	http.ResponseWriter
+	held chan struct{}
+}
+
+func (w heldUpgrade) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	conn, rw, err := http.NewResponseController(w.ResponseWriter).Hijack()
+	if err != nil {
+		return nil, nil, err
+	}
+	c := &heldWelcome{Conn: conn, held: w.held, release: make(chan struct{})}
+	rw.Writer.Reset(c)
+	return c, rw, nil
+}
+
+func TestDisconnectDuringWrite(t *testing.T) {
+	held := make(chan struct{})
+	s := &actioncable.Server{Connect: func(*http.Request) (actioncable.Connection, error) {
+		return actioncable.Connection{}, nil
+	}}
+	c := open(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.ServeHTTP(heldUpgrade{w, held}, r)
+	}))
+	c.expect("welcome", "")
+	select {
+	case <-held:
+	case <-c.ctx.Done():
+		t.Fatal("welcome write did not reach the transport barrier")
+	}
+	c.send("subscribe", "", "")
+	f := c.expect("disconnect", "")
+	if f.Reason != "invalid_request" || f.Reconnect == nil || *f.Reconnect {
+		t.Fatal(f)
+	}
+}
 
 // Make shutdown cancel the session inside each callback, immediately
 // before the server would otherwise write a normal protocol frame.
