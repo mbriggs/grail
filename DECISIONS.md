@@ -459,3 +459,40 @@ representation preserving that guarantee before accepting the increase.
 Document any exception with the measured alternative and the failure it
 cannot prevent. A fixed megabyte limit would penalize larger schemas.
 Calibrate on Campfire and the larger schema before automating any gate.
+
+### D24. How should a dirty read handle the wrong field shape?
+
+A generated SQLite inventory category changed both `ParentID` and `Name`.
+Its diff listed both fields, yet these calls compiled and both reported false.
+
+```go
+d := inventory.Categories.Diff(&before, &after)
+record.ChangeFor(d, inventory.Categories.ParentID).Changed()
+record.NullableChangeFor(d, inventory.Categories.Name).Changed()
+```
+
+Both column types implement Set and Null. SQL nullability alone also cannot
+select an accessor because some nullable PostgreSQL fields use Go values.
+The [current contract](ACTIVE_RECORD.md) conflates a failed type assertion
+with an absent change. This can silently suppress application work.
+
+Keep `d.Changed(column)` for the common presence check. For code that needs
+both values, I recommend returning an error on a mismatched stored change
+from the two existing accessors. An absent change still returns a zero
+change and nil error. A sparse diff only knows the types of changed fields.
+
+```go
+parent, err := record.NullableChangeFor(d, inventory.Categories.ParentID)
+if err != nil {
+    return err
+}
+if parent.Changed() {
+    return moveCategory(ctx, tx, parent.Before, parent.After)
+}
+```
+
+That adds error handling and breaks callers. The alternative is one
+`record.ChangeFor(d, column)` with the Go field type inferred from generated
+column metadata. It would eliminate the choice and reject incorrect uses at
+compile time. Measure the extra generated types and compiler cost after the
+structural experiment before committing to that representation.
