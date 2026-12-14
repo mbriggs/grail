@@ -253,8 +253,9 @@ script `job_baseline` copied it into all three histories. Each migration
 then failed with PostgreSQL 42P06 because the schema already existed.
 Only the baseline stayed pending. Each worker processed the original
 payload once and the next poll found no work. The overlay was temporary.
-[Upgrade support](DECISIONS.md#d22-how-should-new-installs-acquire-the-job-schema)
-still requires a decision.
+[D22](DECISIONS.md#d22-ship-one-pre-release-job-schema) allows a fresh
+database for the pre-release cutover. The shipped installer still uses
+the 27 scripts.
 
 Permanent regressions cover Stockroom restore, [repeat installs on both
 applications](cmd/grail/install_test.go) and [name conflicts late in a

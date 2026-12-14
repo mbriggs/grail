@@ -352,6 +352,20 @@ inequality should affect creation. Pass `messages.Relation` to helpers
 requiring a concrete relation, as [Campfire search](examples/campfire/chat/search.go)
 does. The [compiler tests](recordgen/association_test.go) check both adapters.
 
+### D22. Ship one pre-release job schema
+
+Until 1.0, Grail can require a fresh database when a baseline changes.
+Squash the 27 job migrations into one script for `grail g install job`.
+Replace the copies in Stockroom and Campfire. Retire obsolete functions
+and test incremental upgrades from the new baseline. We can squash again
+before 1.0. The installer must never reset an existing database itself.
+
+The [single-script trial](COVERAGE.md#job-schema-baseline-trial) showed
+that Stockroom still needs the logic in `finish_batch_v14`. Keep it under
+a descriptive name. [Reinstall trials](COVERAGE.md#reinstalling-into-an-existing-application)
+showed why a renamed script cannot safely upgrade existing histories.
+The [roadmap](docs/roadmap.md) tracks implementation and verification.
+
 ## Pending
 
 ### D13. Does Grail need a public rich-text attachment resolver?
@@ -450,40 +464,6 @@ coverage, lint and Windows build invocations. Keep the SQLite required tests.
 The nested module does exercise a newer SQLite driver. Preserve that comparison
 in a generated app if supporting both versions matters. Both modules and
 new apps now require Go 1.27. Either driver works with this minimum.
-
-### D22. How should new installs acquire the job schema?
-
-Prefer one clean pre-release schema for `grail g install job` if no
-deployed application needs the old migration sequence. Inventory consumers
-first. A squash can strand existing databases or cause migration version
-collisions. If upgrades are required, test a transition with real pending
-jobs before retiring the old path. Avoid maintaining two install schemas.
-
-The repository has two consumers with their own copy of all 27 scripts,
-[Stockroom](examples/store/db/migrate) and [Campfire](examples/campfire/db/migrate).
-The [installer](cmd/grail/generate.go) copies embedded migrations and
-[local delivery capture](mailbox/mailbox.go) relies on the original table.
-No repository inventory can establish which released copies are deployed.
-Keep the sequence until the owner confirms whether external upgrades matter.
-
-[CLI tests](cmd/grail/job_install_test.go) run `g install job` and
-`db:migrate`. One starts with an empty application. The other inserts a
-version 1 payload, holds a row lock through a failed upgrade, checks the
-version ledger and retries after release.
-Both reinstall and check the applied files against the embedded sequence
-before processing the original and a new job once, in order. These checks
-cover the current sequence only.
-
-The [single-script trial](COVERAGE.md#job-schema-baseline-trial) passed
-fresh installation, a locked upgrade with queued work, and both example
-apps. Keep the implementation of `finish_batch_v14` under a descriptive
-name. Removing every versioned function broke Stockroom delivery.
-[Reinstall trials](COVERAGE.md#reinstalling-into-an-existing-application)
-showed that neither reusing the initial name nor choosing a new one
-handles all three histories. If upgrades matter, keep existing app files
-and have the job installer recognize the complete legacy sequence before
-copying later upgrades. A partial history would need an explicit upgrade
-path. A single matching filename cannot establish schema compatibility.
 
 ### D23. When should build cost block an abstraction?
 

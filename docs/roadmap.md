@@ -221,9 +221,10 @@ scenarios. A working library integration can satisfy one.
   exercised both applications and a locked upgrade. [Existing histories](../COVERAGE.md#reinstalling-into-an-existing-application)
   rejected a renamed baseline on migration. The [current installer](../cmd/grail/install_test.go)
   checks the whole package against the timestamp cutoff before copying.
-  Confirm external upgrade needs before shipping a [new baseline](../DECISIONS.md#d22-how-should-new-installs-acquire-the-job-schema).
-  Run the same CLI checks against the chosen baseline and any supported
-  upgrade path.
+  [Squash all 27 scripts](../DECISIONS.md#d22-ship-one-pre-release-job-schema)
+  and replace both example copies. Verify fresh install, reinstall with
+  local edits, Stockroom delivery and Campfire on the shipped baseline.
+  Test locked upgrades with queued work from that baseline.
 - [x] **Cache failures.** [Compare Solid Cache Failsafe returns and reports](../cache/README.md#when-the-database-is-unavailable)
   with connection loss, timeouts and caller cancellation. SQLite labels can
   regenerate under contention. Failed invalidations remain observable.
