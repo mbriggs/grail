@@ -707,6 +707,9 @@ func TestNumericTouch(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
+	if err := RegisterTypes(ctx, conn); err != nil {
+		t.Fatal(err)
+	}
 	r := Rates
 	n := pgtype.Numeric{Int: big.NewInt(125), Exp: -2, Valid: true}
 	stored, err := r.Find(ctx, conn, n)
@@ -748,6 +751,9 @@ func TestDecimalSave(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
+	if err := RegisterTypes(ctx, conn); err != nil {
+		t.Fatal(err)
+	}
 	r := Rates
 	key := pgtype.Numeric{Int: big.NewInt(126), Exp: -2, Valid: true}
 	row, err := r.Find(ctx, conn, key)
@@ -756,6 +762,10 @@ func TestDecimalSave(t *testing.T) {
 	}
 	row.Spread = pgtype.Numeric{Int: big.NewInt(125), Exp: -2, Valid: true}
 	row.Offers[0] = pgtype.Numeric{Int: big.NewInt(12500), Exp: -4, Valid: true}
+	row.Band.Lower = row.Spread
+	row.Bands[0].Lower = row.Spread
+	row.Tiers[0].Upper = row.Spread
+	row.Plans[0][0].Lower = row.Spread
 	if d := r.Diff(row.revision, &row); d.Any() {
 		t.Errorf("scale-only edits: %v", d.Names())
 	}
@@ -769,14 +779,21 @@ func TestDecimalSave(t *testing.T) {
 		t.Fatal(saved, err)
 	}
 	row = saved
+	row.Band.LowerType = pgtype.Exclusive
+	row.Bands[0].Lower.Int.SetInt64(1260)
+	row.Tiers[1].Upper.Int.SetInt64(5)
+	row.Plans[0][0].Upper.Int.SetInt64(6)
 	row.Spread.Int.SetInt64(1260)
 	row.Offers[0].Int.SetInt64(12501)
 	d := r.Diff(row.revision, &row)
-	if !d.Changed(r.Spread) || !d.Changed(r.Offers) {
+	if !d.Changed(r.Spread) || !d.Changed(r.Offers) || !d.Changed(r.Band) || !d.Changed(r.Bands) || !d.Changed(r.Tiers) || !d.Changed(r.Plans) {
 		t.Fatal(d.Names())
 	}
 	saved, err = r.Save(ctx, conn, row)
 	if err != nil || saved.LockVersion != 2 || saved.Spread.Int.Int64() != 1260 || saved.Offers[0].Int.Int64() != 12501 {
 		t.Fatal(saved, err)
+	}
+	if saved.Band.LowerType != pgtype.Exclusive || saved.Bands[0].Lower.Int.Int64() != 1260 || saved.Tiers[1].Upper.Int.Int64() != 5 || saved.Plans[0][0].Upper.Int.Int64() != 6 {
+		t.Fatal(saved.Band, saved.Bands, saved.Tiers, saved.Plans)
 	}
 }

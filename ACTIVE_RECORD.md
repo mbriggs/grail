@@ -267,6 +267,16 @@ Use explicit `Update` assignments to write a different display scale on
 an unconstrained numeric column. Grail compares values before PostgreSQL
 rounds them to a column's declared scale.
 
+The same rule applies to bounds in `numrange`, `nummultirange` and
+their arrays. Changing an inclusive bound to exclusive counts as an edit.
+Changing a coefficient behind an unbounded endpoint has no effect.
+Rails' `postgresql/oid/range.rb` casts each bound through its subtype
+and maps an empty range to nil. Grail retains PostgreSQL's distinction
+between empty and NULL and supports exclusive lower bounds. Comparisons
+precede server normalization of degenerate intervals and merging of
+overlapping intervals. See the [PostgreSQL comparison](record/decimal_range_test.go)
+and [generated Save test](recordgen/testdata/association_test.go).
+
 Two NaNs of the same float type are equal, including in `[]float32`
 and `[]float64`. PostgreSQL geometric values and their arrays compare each
 coordinate and coefficient by the same NaN rule. Order matters. A nil slice and an empty slice differ.

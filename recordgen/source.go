@@ -247,7 +247,7 @@ func (target Target) Source(pkg string, tables []schema.Table, paths ...Through)
 			cols = append(cols, f.Arguments...)
 		}
 		for _, c := range cols {
-			if c.DeclaredTypeSchema != "" && c.DeclaredTypeSchema != "pg_catalog" {
+			if needsRegistration(c) {
 				// pgx.LoadTypes compares raw catalog names, including case, as text.
 				extra[c.DeclaredTypeSchema+"."+c.DeclaredType] = true
 			}
@@ -281,6 +281,18 @@ func (target Target) Source(pkg string, tables []schema.Table, paths ...Through)
 		src.WriteString(")\n\n")
 	}
 	return format.Source([]byte(src.String() + g.body.String()))
+}
+
+func needsRegistration(c schema.Column) bool {
+	switch c.DeclaredTypeSchema {
+	case "":
+		return false
+	case "pg_catalog":
+		// pgx knows the built-in multiranges but omits their array codecs.
+		return c.Array && strings.HasSuffix(c.Type, "multirange")
+	default:
+		return true
+	}
 }
 
 func (g *generator) registerTypes(extra map[string]bool, citextSchema string) error {

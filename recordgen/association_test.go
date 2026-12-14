@@ -30,6 +30,10 @@ func TestAssociations(t *testing.T) {
    PRIMARY KEY(day, starts, booked, slots));
  INSERT INTO appointments VALUES('2024-02-29', '2024-02-29 23:00', '2024-02-29 23:00Z', ARRAY[timestamp '2024-02-29 23:00']);
  CREATE TABLE rates(amount numeric(12,3) PRIMARY KEY, spread numeric(12,3) NOT NULL DEFAULT 1.25, offers numeric[] NOT NULL DEFAULT ARRAY[1.250], updated_at timestamptz, lock_version bigint NOT NULL DEFAULT 0);
+ ALTER TABLE rates ADD band numrange NOT NULL DEFAULT '[1.250,2.5)',
+   ADD bands numrange[] NOT NULL DEFAULT ARRAY['[1.250,)'::numrange],
+   ADD tiers nummultirange NOT NULL DEFAULT '{(,1.250],[3,4)}',
+   ADD plans nummultirange[] NOT NULL DEFAULT ARRAY['{[1.250,2)}'::nummultirange];
  INSERT INTO rates VALUES (1.25),(1.26);
  CREATE TABLE samples(single real, reading double precision, xs real[], ys double precision[],
    updated_at timestamptz, lock_version bigint NOT NULL DEFAULT 0,
