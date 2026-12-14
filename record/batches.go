@@ -53,7 +53,7 @@ func (q Relation[T]) InBatches(ctx context.Context, db DB, opts BatchOptions[T],
 		}
 		return pgx.CollectRows(rows, func(row pgx.CollectableRow) ([]any, error) { return row.Values() })
 	}
-	return batch.Relations(ctx, q.query, q.batches, opts, read, func(target arel.Select[T]) error {
+	return batch.Relations(ctx, q.query, arel.PostgreSQL, q.batches, opts, read, func(target arel.Select[T]) error {
 		part := q
 		part.query = target
 		return visit(part)

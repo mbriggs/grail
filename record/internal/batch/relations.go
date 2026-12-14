@@ -3,6 +3,7 @@ package batch
 import (
 	"context"
 	"errors"
+	"math"
 
 	"grail/arel"
 )
@@ -11,7 +12,7 @@ import (
 // The result must be detached from its connection before the callback runs.
 type ReadKeys[T any] func(arel.Select[T], int) ([][]any, error)
 
-func Relations[T any](ctx context.Context, q arel.Select[T], s *Schema[T], opts Options[T], read ReadKeys[T], visit func(arel.Select[T]) error) error {
+func Relations[T any](ctx context.Context, q arel.Select[T], d arel.Dialect, s *Schema[T], opts Options[T], read ReadKeys[T], visit func(arel.Select[T]) error) error {
 	if visit == nil {
 		return errors.New("record: missing batch visitor")
 	}
@@ -19,7 +20,15 @@ func Relations[T any](ctx context.Context, q arel.Select[T], s *Schema[T], opts 
 	if err != nil {
 		return err
 	}
-	return walk(ctx, q, s, opts, func(page arel.Select[T], parts []part[T], n int) (int, []any, error) {
+	slots := math.MaxInt
+	if !opts.UseRanges && !q.IsNone() && !q.LimitZero() {
+		_, args, err := target.BuildFor(d)
+		if err != nil {
+			return err
+		}
+		slots = ParameterLimit(d) - len(args)
+	}
+	return walk(ctx, q, s, opts, slots, func(page arel.Select[T], parts []part[T], n int) (int, []any, error) {
 		terms := make([]arel.Term[T], len(parts))
 		fields := make([]arel.Expr[T, any], len(parts))
 		for i, p := range parts {
@@ -73,4 +82,33 @@ func Relations[T any](ctx context.Context, q arel.Select[T], s *Schema[T], opts 
 		}
 		return count, last, visit(result)
 	})
+}
+
+// ParameterLimit is the maximum bind count for the native driver.
+func ParameterLimit(d arel.Dialect) int {
+	if d == arel.SQLite {
+		return 32766
+	}
+	return math.MaxUint16
+}
+
+// Reserve whole tuples for the visitor and check that the cursor can advance
+// before handing out any pages. Each bound repeats all but the final column.
+// LIMIT takes one slot and the initial OFFSET disappears on continuation.
+func exactPageSize(size, width, slots, remaining, endpoints int) (int, error) {
+	// An oversized request falls back to ordinary pages. Filling every
+	// SQLite slot can spend seconds preparing a single numbered IN list.
+	if capacity := slots / width; size > capacity {
+		size = min(defaultSize, capacity)
+	}
+	if size <= 0 {
+		return 0, errors.New("record: no room for a complete batch key")
+	}
+	if remaining < 0 || remaining > size {
+		endpoints++
+	}
+	if 1+endpoints*(2*width-1) > slots {
+		return 0, errors.New("record: insufficient parameters for batch cursor bounds")
+	}
+	return size, nil
 }

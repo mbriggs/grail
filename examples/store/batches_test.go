@@ -251,3 +251,31 @@ func TestRestockCommitBoundary(t *testing.T) {
 		t.Fatal(committed, aborted)
 	}
 }
+
+func TestBatchParameterBudget(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), storeDB(t)
+	_, err := db.Exec(ctx, `INSERT INTO products(name,inventory_count,created_at,updated_at)
+ VALUES ('tea',0,now(),now()), ('coffee',0,now(),now());
+ INSERT INTO subscribers(product_id,email,created_at)
+ SELECT id,n||'@example.org',now() FROM products CROSS JOIN generate_series(1,9)n`)
+	check(t, err)
+	// Leave space for only three (product_id,email) tuples, even though the
+	// key selection itself can fetch all seven rows with a single LIMIT.
+	ids := make([]int64, 65535-6)
+	ids[0] = 1
+	s := inventory.Subscribers
+	opts := record.BatchOptions[inventory.Subscriber]{Order: []record.Order[inventory.Subscriber]{s.ProductID.Asc(), s.Email.Desc()}}
+	var counts []int64
+	err = s.Where(s.ProductID.In(ids...)).Offset(1).Limit(7).InBatches(ctx, db, opts, func(page record.Relation[inventory.Subscriber]) error {
+		n, err := page.DeleteAll(ctx, db)
+		counts = append(counts, n)
+		return err
+	})
+	check(t, err)
+	rows, err := s.Order(s.ProductID.Asc(), s.Email.Asc()).All(ctx, db)
+	check(t, err)
+	if !slices.Equal(counts, []int64{3, 3, 1}) || len(rows) != 11 || rows[0].Email != "1@example.org" || rows[1].Email != "9@example.org" || rows[2].ProductID != 2 {
+		t.Fatal("unexpected delete pages or survivors", counts, len(rows))
+	}
+}

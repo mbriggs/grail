@@ -2,9 +2,9 @@ package assoc
 
 import (
 	"fmt"
-	"math"
 
 	"grail/arel"
+	"grail/record/internal/batch"
 )
 
 // KeyBatchSize counts parameters after compilation. A predicate can share a
@@ -19,9 +19,9 @@ func KeyBatchSize[T any](q arel.Select[T], d arel.Dialect, width int) (int, erro
 }
 
 func keyCapacity(d arel.Dialect, width, fixed int) (int, error) {
-	target, limit := 8192, math.MaxUint16 // pgx extended query protocol
+	target, limit := 8192, batch.ParameterLimit(d)
 	if d == arel.SQLite {
-		target, limit = 900, 32766 // modernc SQLite default variable limit
+		target = 900
 	}
 	// A large filter must not turn one batch into one query per owner.
 	// Retain half the normal key capacity unless the engine needs the space.

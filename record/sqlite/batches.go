@@ -66,7 +66,7 @@ func (q Relation[T]) InBatches(ctx context.Context, db DB, opts record.BatchOpti
 		}
 		return tuples, rows.Err()
 	}
-	return batch.Relations(ctx, q.query, q.batches, opts, read, func(target arel.Select[T]) error {
+	return batch.Relations(ctx, q.query, arel.SQLite, q.batches, opts, read, func(target arel.Select[T]) error {
 		part := q
 		part.query = target
 		return visit(part)

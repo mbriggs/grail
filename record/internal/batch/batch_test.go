@@ -125,13 +125,13 @@ func TestRelationQueryShape(t *testing.T) {
 			}
 			return nil
 		}
-		err := Relations(t.Context(), q, &s, Options[item]{Size: 5, UseRanges: ranges}, read, visit)
+		err := Relations(t.Context(), q, arel.PostgreSQL, &s, Options[item]{Size: 5, UseRanges: ranges}, read, visit)
 		if err != nil || reads != 1 || visits != 1 {
 			t.Fatal(err, reads, visits)
 		}
 	}
 	for _, row := range [][]any{{nil}, {[]byte(nil)}, {sql.NullString{}}, {}, {1, 2}} {
-		err := Relations(t.Context(), q, &s, Options[item]{}, func(arel.Select[item], int) ([][]any, error) { return [][]any{row}, nil }, func(arel.Select[item]) error { t.Fatal("invalid cursor reached callback"); return nil })
+		err := Relations(t.Context(), q, arel.PostgreSQL, &s, Options[item]{}, func(arel.Select[item], int) ([][]any, error) { return [][]any{row}, nil }, func(arel.Select[item]) error { t.Fatal("invalid cursor reached callback"); return nil })
 		if err == nil {
 			t.Fatal(row)
 		}
@@ -145,7 +145,7 @@ func TestRetainedBatchKeys(t *testing.T) {
 		key := []byte{7}
 		read := func(arel.Select[item], int) ([][]any, error) { return [][]any{{key}}, nil }
 		var retained arel.Select[item]
-		err := Relations(t.Context(), q.Limit(1), &s, Options[item]{Size: 1, UseRanges: ranges}, read, func(page arel.Select[item]) error {
+		err := Relations(t.Context(), q.Limit(1), arel.PostgreSQL, &s, Options[item]{Size: 1, UseRanges: ranges}, read, func(page arel.Select[item]) error {
 			retained = page
 			return nil
 		})
@@ -156,6 +156,20 @@ func TestRetainedBatchKeys(t *testing.T) {
 		_, args, err := retained.Build()
 		if err != nil || len(args) != 1 || !slices.Equal(args[0].([]byte), []byte{7}) {
 			t.Fatal(ranges, args, err)
+		}
+	}
+}
+
+func TestExactPageBudget(t *testing.T) {
+	// A two-column tuple fits in two slots. A second read needs three
+	// comparisons plus LIMIT, even if the first page needs no bounds.
+	for _, tc := range []struct{ slots, remaining, endpoints, want int }{
+		{1, 1, 0, 0}, {2, 1, 0, 1}, {3, -1, 0, 0}, {4, -1, 0, 2},
+		{7, 3, 2, 3}, {7, 4, 2, 0}, {10, -1, 2, 5},
+	} {
+		n, err := exactPageSize(int(^uint(0)>>1), 2, tc.slots, tc.remaining, tc.endpoints)
+		if n != tc.want || (err != nil) != (tc.want == 0) {
+			t.Errorf("%+v: got %d, %v", tc, n, err)
 		}
 	}
 }

@@ -164,3 +164,36 @@ func TestBatchUpdate(t *testing.T) {
 		}
 	}
 }
+
+func TestBatchParameterBudget(t *testing.T) {
+	t.Parallel()
+	ctx, db := catalog(t)
+	_, err := db.ExecContext(ctx, `WITH RECURSIVE seq(n) AS (
+ SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<16385
+ ) INSERT INTO warehouses SELECT 'GB',printf('%05d',n) FROM seq`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := inv.Warehouses
+	var counts []int64
+	scope := w.Where(w.Region.Eq("gb")).Offset(1).Limit(16383)
+	err = scope.InBatches(ctx, db, record.BatchOptions[inv.Warehouse]{Size: 20000}, func(page sqlite.Relation[inv.Warehouse]) error {
+		n, err := page.DeleteAll(ctx, db)
+		counts = append(counts, n)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	left, err := w.Where(w.Region.Eq("gb")).Order(w.Code.Asc()).All(ctx, db)
+	var total int64
+	for _, count := range counts {
+		if count < 1 || 2*count+1 > 32766 {
+			t.Fatal(counts)
+		}
+		total += count
+	}
+	if err != nil || total != 16383 || len(left) != 2 || left[0].Code != "00001" || left[1].Code != "16385" {
+		t.Fatal(counts, len(left), err)
+	}
+}

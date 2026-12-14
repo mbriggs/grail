@@ -8,11 +8,14 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
+	"math"
 	"reflect"
 	"slices"
 
 	"grail/arel"
 )
+
+const defaultSize = 1000
 
 type Options[T any] struct {
 	Size          int
@@ -193,7 +196,7 @@ func Run[T any](ctx context.Context, q arel.Select[T], s *Schema[T], opts Option
 	if visit == nil || opts.UseRanges {
 		return errors.New("record: loaded batches require a visitor and do not accept UseRanges")
 	}
-	return walk(ctx, q, s, opts, func(page arel.Select[T], parts []part[T], n int) (int, []any, error) {
+	return walk(ctx, q, s, opts, math.MaxInt, func(page arel.Select[T], parts []part[T], n int) (int, []any, error) {
 		cursor := make([]arel.Term[T], len(parts))
 		for i, p := range parts {
 			cursor[i] = p.expr
@@ -220,12 +223,12 @@ func Run[T any](ctx context.Context, q arel.Select[T], s *Schema[T], opts Option
 
 // walk owns the bounds, ordering, total limit and first-page offset for
 // both loaded records and relation-valued batches.
-func walk[T any](ctx context.Context, q arel.Select[T], s *Schema[T], opts Options[T], step func(arel.Select[T], []part[T], int) (int, []any, error)) error {
+func walk[T any](ctx context.Context, q arel.Select[T], s *Schema[T], opts Options[T], slots int, step func(arel.Select[T], []part[T], int) (int, []any, error)) error {
 	if opts.Size < 0 {
 		return errors.New("record: negative batch size")
 	}
 	if opts.Size == 0 {
-		opts.Size = 1000
+		opts.Size = defaultSize
 	}
 	remaining, err := q.BatchScope()
 	if err != nil {
@@ -242,15 +245,23 @@ func walk[T any](ctx context.Context, q arel.Select[T], s *Schema[T], opts Optio
 			q = q.Order(p.expr.Asc())
 		}
 	}
+	endpoints := 0
 	for i, endpoint := range []*T{opts.Start, opts.Finish} {
 		if endpoint == nil {
 			continue
 		}
+		endpoints++
 		v, err := values(parts, endpoint)
 		if err != nil {
 			return err
 		}
 		q = q.Where(bound(parts, v, i == 1, true))
+	}
+	if slots != math.MaxInt {
+		opts.Size, err = exactPageSize(opts.Size, len(parts), slots, remaining, endpoints)
+		if err != nil {
+			return err
+		}
 	}
 	page := q
 	base := q.WithoutOffset()
