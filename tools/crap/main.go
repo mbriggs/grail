@@ -7,6 +7,7 @@
 //
 //	go run go-crap.go [--config .crap.toml] [--coverprofile cover.out] [--threshold 30.0]
 //	                  [--fail-above] [--uncovered-hints] [--top N] [--strict-allow]
+//	                  [--include-nested] [--zero-cov]
 package main
 
 import (
@@ -93,6 +94,8 @@ func run(args []string) error {
 	failAbove := fsFlags.Bool("fail-above", false, "exit 1 if any non-allowlisted function exceeds threshold")
 	uncoveredHints := fsFlags.Bool("uncovered-hints", false, "show uncovered line spans for failing functions")
 	strictAllow := fsFlags.Bool("strict-allow", false, "exit 1 if any allowlist entry no longer exceeds threshold or does not match")
+	includeNested := fsFlags.Bool("include-nested", false, "also scan nested Go modules under the module root")
+	zeroCovOnly := fsFlags.Bool("zero-cov", false, "list functions with 0% coverage ordered by cyclomatic complexity")
 	topN := fsFlags.Int("top", 0, "limit printed rows (0 prints all failing functions or top 25 in report mode)")
 	testFlags := fsFlags.String("test-flags", "-race -count=1", "extra flags passed to go test when generating coverage")
 	if err := fsFlags.Parse(args); err != nil {
@@ -146,7 +149,7 @@ func run(args []string) error {
 		return err
 	}
 
-	funcs, err := scanModuleFuncs(root, cfg.exclude)
+	funcs, err := scanModuleFuncs(root, cfg.exclude, *includeNested)
 	if err != nil {
 		return err
 	}
@@ -182,11 +185,15 @@ func run(args []string) error {
 
 	var violations []funcScore
 	var allowlisted []funcScore
+	var zeroCov []funcScore
 	crapLoad := 0.0
 	maxCrap := 0.0
 	for _, fn := range funcs {
 		if fn.crap > maxCrap {
 			maxCrap = fn.crap
+		}
+		if fn.cov == 0.0 {
+			zeroCov = append(zeroCov, fn)
 		}
 		if fn.crap <= cfg.threshold {
 			continue
@@ -207,7 +214,12 @@ func run(args []string) error {
 	}
 
 	rowsToPrint := violations
-	if !*failAbove {
+	if *zeroCovOnly {
+		rowsToPrint = zeroCov
+		if *topN > 0 && len(rowsToPrint) > *topN {
+			rowsToPrint = rowsToPrint[:*topN]
+		}
+	} else if !*failAbove {
 		limit := *topN
 		if limit <= 0 {
 			limit = 25
@@ -235,8 +247,8 @@ func run(args []string) error {
 		}
 	}
 
-	fmt.Printf("go-crap: %d functions, %d over %.1f (%d allowlisted), max %.1f, CRAP load %.1f\n",
-		len(funcs), len(violations), cfg.threshold, len(allowlisted), maxCrap, crapLoad)
+	fmt.Printf("go-crap: %d functions, %d over %.1f (%d allowlisted), %d at 0%% cov, max %.1f, CRAP load %.1f\n",
+		len(funcs), len(violations), cfg.threshold, len(allowlisted), len(zeroCov), maxCrap, crapLoad)
 
 	if len(staleAllow) > 0 {
 		fmt.Fprintf(os.Stderr, "go-crap: stale allowlist entries (under threshold or missing): %s\n", strings.Join(staleAllow, ", "))
@@ -399,7 +411,7 @@ func parseLineCol(s string) (int, int, bool) {
 	return l, c, true
 }
 
-func scanModuleFuncs(root string, excludes []string) ([]funcScore, error) {
+func scanModuleFuncs(root string, excludes []string, includeNested bool) ([]funcScore, error) {
 	var out []funcScore
 	skipDirs := map[string]bool{
 		".git": true, "vendor": true, "node_modules": true, "target": true,
@@ -418,6 +430,11 @@ func scanModuleFuncs(root string, excludes []string) ([]funcScore, error) {
 		if d.IsDir() {
 			if p != root && (skipDirs[d.Name()] || strings.HasPrefix(d.Name(), ".")) {
 				return filepath.SkipDir
+			}
+			if p != root && !includeNested {
+				if _, err := os.Stat(filepath.Join(p, "go.mod")); err == nil {
+					return filepath.SkipDir
+				}
 			}
 			if isExcluded(slashRel, excludes) {
 				return filepath.SkipDir

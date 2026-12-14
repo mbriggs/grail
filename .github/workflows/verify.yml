@@ -23,9 +23,21 @@ jobs:
         run: echo "$(pg_config --bindir)" >> "$GITHUB_PATH"
       - name: Run histories, vet, both race suites and CRAP
         run: bin/verify full
-      - name: Fuzz parser boundaries
+      - name: Fuzz all parser and codec targets
+        run: bin/verify fuzz
+
+  go-min-version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Vet and compile root module on declared minimum Go version
         run: |
-          go test ./signed -run '^$' -fuzz '^FuzzAuthenticatedEnvelope$' -fuzztime=5s -parallel=2
-          go test ./richtext -run '^$' -fuzz '^FuzzDisplayMarkup$' -fuzztime=5s -parallel=2
-          go test ./web -run '^$' -fuzz '^FuzzForwardedPrefix$' -fuzztime=5s -parallel=2
-          go test ./migrate -run '^$' -fuzz '^FuzzReadScript$' -fuzztime=5s -parallel=2
+          go vet ./...
+          go test -run '^$' ./...

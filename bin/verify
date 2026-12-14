@@ -3,10 +3,26 @@
 set -eu
 cd "$(dirname "$0")/.."
 mode=${1:-fast}
-if [ "$#" -gt 1 ] || { [ "$mode" != fast ] && [ "$mode" != full ] && [ "$mode" != report ]; }; then
-    echo 'usage: bin/verify [fast|full|report]' >&2
-    exit 2
-fi
+shift || true
+case "$mode" in
+    fast|full|fuzz|external)
+        if [ "$#" -ne 0 ]; then
+            echo 'usage: bin/verify [fast|full|report [--zero-cov]|fuzz|external]' >&2
+            exit 2
+        fi
+        ;;
+    report)
+        if [ "$#" -gt 1 ] || { [ "$#" -eq 1 ] && [ "$1" != --zero-cov ]; }; then
+            echo 'usage: bin/verify [fast|full|report [--zero-cov]|fuzz|external]' >&2
+            exit 2
+        fi
+        ;;
+    *)
+        echo 'usage: bin/verify [fast|full|report [--zero-cov]|fuzz|external]' >&2
+        exit 2
+        ;;
+esac
+
 repeat=${GRAIL_REPEAT:-1}
 case "$repeat" in
     0*|*[!0-9]*) echo 'GRAIL_REPEAT must be a positive integer' >&2; exit 2 ;;
@@ -35,6 +51,91 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
+if [ "$mode" = fuzz ]; then
+    fuzztime=${GRAIL_FUZZTIME:-5s}
+    fuzz_parallel=${GRAIL_FUZZ_PARALLEL:-2}
+    fuzz_jobs=${GRAIL_FUZZ_JOBS:-4}
+    case "$fuzz_jobs" in
+        0*|*[!0-9]*) echo 'GRAIL_FUZZ_JOBS must be a positive integer' >&2; exit 2 ;;
+    esac
+
+    targets="$tmp/fuzz-targets"
+    : >"$targets"
+    for mod in . examples/sqlite; do
+        (
+            cd "$mod"
+            for pkg in $(go list ./...); do
+                dir=$(go list -f '{{.Dir}}' "$pkg")
+                for f in "$dir"/*_test.go; do
+                    [ -f "$f" ] || continue
+                    awk -v mod="$mod" -v pkg="$pkg" '
+                        /^func Fuzz[A-Za-z0-9_]+\(/ {
+                            name=$2
+                            sub(/\(.*/, "", name)
+                            print mod "\t" pkg "\t" name
+                        }
+                    ' "$f"
+                done
+            done
+        ) >>"$targets"
+    done
+    sort -u "$targets" -o "$targets"
+    count=$(wc -l <"$targets" | tr -d ' ')
+    if [ "$count" -lt 18 ]; then
+        echo "expected at least 18 fuzz targets, discovered $count" >&2
+        exit 1
+    fi
+    echo "fuzzing $count targets (fuzztime=$fuzztime parallel=$fuzz_parallel jobs=$fuzz_jobs)"
+
+    idx=0
+    active=0
+    failed=0
+    pids=''
+    names=''
+    wait_batch() {
+        i=1
+        for pid in $pids; do
+            label=$(printf '%s\n' "$names" | sed -n "${i}p")
+            log="$tmp/fuzz-${i}.log"
+            if wait "$pid"; then
+                echo "ok   $label"
+            else
+                echo "FAIL $label" >&2
+                cat "$log" >&2
+                failed=1
+            fi
+            i=$((i + 1))
+        done
+        pids=''
+        names=''
+        active=0
+    }
+    while IFS='	' read -r mod pkg fn; do
+        [ -n "$fn" ] || continue
+        idx=$((idx + 1))
+        active=$((active + 1))
+        log="$tmp/fuzz-${active}.log"
+        (
+            cd "$mod"
+            go test "$pkg" -run '^$' -fuzz "^${fn}$" -fuzztime="$fuzztime" -parallel="$fuzz_parallel"
+        ) >"$log" 2>&1 &
+        pids="${pids:+$pids }$!"
+        names="${names:+$names
+}$pkg.$fn"
+        if [ "$active" -ge "$fuzz_jobs" ]; then
+            wait_batch
+        fi
+    done <"$targets"
+    if [ "$active" -gt 0 ]; then
+        wait_batch
+    fi
+    if [ "$failed" -ne 0 ]; then
+        exit 1
+    fi
+    echo "$count fuzz targets passed"
+    exit 0
+fi
+
 # Start static vet checks before initializing PostgreSQL so they finish during cluster boot.
 pid_vet_main=''
 pid_vet_sqlite=''
@@ -45,93 +146,144 @@ if [ "$mode" = full ]; then
     pid_vet_sqlite=$!
 fi
 
-if [ -z "${GRAIL_TEST_URL:-}" ]; then
-    initdb_extra=''
-    if initdb --help 2>&1 | grep -q -- --no-data-checksums; then
-        initdb_extra='--no-data-checksums'
+start_postgres() {
+    if [ -z "${GRAIL_TEST_URL:-}" ]; then
+        initdb_extra=''
+        if initdb --help 2>&1 | grep -q -- --no-data-checksums; then
+            initdb_extra='--no-data-checksums'
+        fi
+        initdb --no-sync $initdb_extra -D "$tmp/data" -U grail -A trust -E UTF8 --locale=C >/dev/null
+        pg_ctl -D "$tmp/data" -l "$tmp/server.log" \
+            -o "-k $tmp -h '' -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c autovacuum=off -c checkpoint_timeout=1h -c max_wal_size=2GB -c max_connections=500" \
+            -w start >/dev/null
+        export GRAIL_TEST_URL="postgres://grail@/postgres?host=$tmp&sslmode=disable"
+        export GRAIL_TEST_EPHEMERAL=1
     fi
-    initdb --no-sync $initdb_extra -D "$tmp/data" -U grail -A trust -E UTF8 --locale=C >/dev/null
-    pg_ctl -D "$tmp/data" -l "$tmp/server.log" \
-        -o "-k $tmp -h '' -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c autovacuum=off -c checkpoint_timeout=1h -c max_wal_size=2GB -c max_connections=500" \
-        -w start >/dev/null
-    export GRAIL_TEST_URL="postgres://grail@/postgres?host=$tmp&sslmode=disable"
-    export GRAIL_TEST_EPHEMERAL=1
-fi
+}
+
+start_postgres
 
 if [ "$mode" = report ]; then
-    bin/crap --report
+    if [ "$#" -eq 1 ] && [ "$1" = --zero-cov ]; then
+        bin/crap --zero-cov
+    else
+        bin/crap --report
+    fi
     exit
 fi
 
-required='ResourceRoutes ResourcePaths ResourceHelpers ResourceDeclarations ShutdownDuringCallback RevokedStream BlockedStreamRevocation StreamTerminationPriority ChannelClosePanic UnresponsiveShutdown ProxyLiteralOrigin TerminalDisconnectWins SQLiteKeyBoundaries BinaryTouchCancellation FailedSavepointCleanup SavepointCallbacks CounterHistories EncryptedLog SQLiteExecution SQLiteCalendarDate SQLiteTimestampBoundary SQLiteTimestampBindings SQLiteUnsupported PostgresHistories SQLiteHistories PlanHistories MigrationBoundaries CopiedSQLiteRebuild
+if [ "$mode" = external ]; then
+    if [ -z "${GRAIL_RAILS_ROOT:-}" ] && [ -d ../rails ]; then
+        export GRAIL_RAILS_ROOT="$(cd ../rails && pwd)"
+    fi
+    if [ -z "${GRAIL_ACTIVE_SUPPORT_LIB:-}" ] && [ -n "${GRAIL_RAILS_ROOT:-}" ] && [ -d "$GRAIL_RAILS_ROOT/activesupport/lib" ]; then
+        export GRAIL_ACTIVE_SUPPORT_LIB="$GRAIL_RAILS_ROOT/activesupport/lib"
+    fi
+    if [ -z "${GRAIL_SOLID_QUEUE_ROOT:-}" ] && [ -d ../solid_queue ]; then
+        export GRAIL_SOLID_QUEUE_ROOT="$(cd ../solid_queue && pwd)"
+    fi
+    if [ -z "${GRAIL_SOLID_CACHE_ROOT:-}" ] && [ -d ../solid_cache ]; then
+        export GRAIL_SOLID_CACHE_ROOT="$(cd ../solid_cache && pwd)"
+    fi
+
+    missing=''
+    for var in GRAIL_RAILS_ROOT GRAIL_ACTIVE_SUPPORT_LIB GRAIL_SOLID_QUEUE_ROOT GRAIL_SOLID_CACHE_ROOT; do
+        eval "val=\${$var:-}"
+        if [ -z "$val" ]; then
+            missing="$missing $var"
+        fi
+    done
+    if [ "${GRAIL_VERIFY_ALL_EXTERNAL:-}" = 1 ] && [ -z "${GRAIL_PLAYWRIGHT:-}" ]; then
+        missing="$missing GRAIL_PLAYWRIGHT"
+    fi
+    if [ -n "$missing" ]; then
+        echo "bin/verify external requires:$missing" >&2
+        exit 2
+    fi
+
+    ext_required='RailsClient LiveRailsCounters LiveRailsStrings SolidCacheCounterExpiry
+RailsDurations RailsISO8601 RailsRevisionInput
+RailsArguments RailsContinuationSequence RailsEnvironment RailsRuleHandlers RailsSubmissionTimes RailsZonedRange
+SolidQueueDispatcherDefaults SolidQueueHumanLatency SolidQueueLifecycle SolidQueueThreadError
+RailsAssociationWrites RailsCalculations RailsCardinality RailsCounterUpdates RailsCreationDefaults
+RailsDirty RailsDirtyNumbersAndArrays RailsExcluding RailsFindMany RailsGroupedMembership
+RailsMembership RailsNone RailsProjections RailsRevisionWrites RailsTouch RailsTouchLater RailsValueOrder
+RailsReporter RailsPlainText
+LiveRailsDigestRotation RailsReadsGoEncryption RailsVerifierRotation
+RailsFlashLifecycle RailsReadsGoCookie RailsResourceRoutes'
+    set -- ./actioncable ./cache ./calendar ./examples/store/inventory ./job ./record ./report ./richtext ./signed ./web
+    browser_tests=$(awk '/^func Test(Browser[A-Za-z0-9_]*|LiveBrowsers)\(/ {
+        name=$2
+        sub(/^Test/, "", name)
+        sub(/\(.*/, "", name)
+        print name
+    }' examples/campfire/socket_test.go | sort -u)
+    browser_count=$(printf '%s\n' "$browser_tests" | awk 'NF {n++} END {print n+0}')
+    if [ "$browser_count" -lt 9 ]; then
+        echo "expected at least 9 Campfire browser tests, discovered $browser_count" >&2
+        exit 1
+    fi
+    if [ -n "${GRAIL_PLAYWRIGHT:-}" ]; then
+        ext_required="$ext_required $browser_tests"
+        set -- "$@" ./examples/campfire
+    else
+        echo "note: GRAIL_PLAYWRIGHT unset; running 42 Ruby/Node reference tests (skipping $browser_count Chrome browser tests)" >&2
+    fi
+
+    go build -o "$tmp/testlog" ./tools/testlog
+    pattern=$(printf '%s' "$ext_required" | tr ' \n' '|')
+    if ! go test -json -race -shuffle=on -count="$repeat" -run "^Test($pattern)$" "$@" >"$tmp/ext.events"; then
+        "$tmp/testlog" -no-skips -require "$ext_required" -repeat "$repeat" <"$tmp/ext.events" || true
+        exit 1
+    fi
+    "$tmp/testlog" -no-skips -require "$ext_required" -repeat "$repeat" <"$tmp/ext.events"
+    exit 0
+fi
+
+required='ResourceRoutes ResourcePaths ResourceHelpers ResourceDeclarations ShutdownDuringCallback RevokedStream BlockedStreamRevocation StreamTerminationPriority ChannelClosePanic UnresponsiveShutdown ProxyLiteralOrigin TerminalDisconnectWins SQLiteKeyBoundaries BinaryTouchCancellation GroupedKeyCollation FailedSavepointCleanup SavepointCallbacks CounterHistories UpsertTouchHistories AssociationWrites RevisionWrites CreationDefaults EncryptedLog SQLiteExecution SQLiteCalendarDate SQLiteTimestampBoundary SQLiteTimestampBindings SQLiteUnsupported SQLiteParentReference CalendarDateDialect PostgresHistories SQLiteHistories PlanHistories MigrationBoundaries CopiedSQLiteRebuild
 ClaimHistories ExternalClaimReadFailure LeaseHistories JobErrorBoundaries PauseVisibility PauseBoundaries
 HeartbeatHistories HeartbeatOutage HeartbeatDuringUnwind HeartbeatDelayedStart
 GraceReleasesClaim GraceClassification AdmissionHistories ConcurrencyMigration ClearContention CallbackUsesReleasedSlot CallbackSerialization BatchCallbackDeadlockReleasesNextMember
 LeaseHandoff HeartbeatLossDuringStop GraceTransactionalRollback GracePreservesProgressAndReservation
 DispatchPlans DispatchCapacityUpgrade CacheLifetime MaintainSQLite SharedFanout SharedCancelRetry ShutdownDrainsActiveRequest'
-cases_spec='ShutdownDuringCallback=4,BinaryTouchCancellation=2,ResourceRoutes=26,ResourceDeclarations=6,EncryptedLog=2,CounterHistories=128,CacheLifetime=2,SQLiteExecution=13,PostgresHistories=32,SQLiteHistories=16,MigrationBoundaries=3,PlanHistories=1792,ClaimHistories=4,LeaseHistories=64,PauseVisibility=2,PauseBoundaries=32,HeartbeatHistories=16,AdmissionHistories=48,ClearContention=12,CallbackUsesReleasedSlot=2,DispatchPlans=2,BatchCallbackDeadlockReleasesNextMember=3'
+cases_spec='ShutdownDuringCallback=4,BinaryTouchCancellation=2,ResourceRoutes=26,ResourceDeclarations=6,EncryptedLog=2,CounterHistories=128,UpsertTouchHistories=48,AssociationWrites=2,RevisionWrites=16,CreationDefaults=2,CacheLifetime=2,SQLiteExecution=13,PostgresHistories=32,SQLiteHistories=16,MigrationBoundaries=3,PlanHistories=1792,ClaimHistories=4,LeaseHistories=64,PauseVisibility=2,PauseBoundaries=32,HeartbeatHistories=16,AdmissionHistories=48,ClearContention=12,CallbackUsesReleasedSlot=2,DispatchPlans=2,BatchCallbackDeadlockReleasesNextMember=3'
+
+sqlite_required='SQLiteDuplicateOwners SQLiteLinkCardinality RepeatedProductConflict PlacementTransfer DeferredCatalogTouch CatalogTimestampBoundary ScopedDeferredTouches DeferredCategoryHistories GeneratedProduct SQLiteSchemaSnapshot'
+sqlite_cases='DeferredCategoryHistories=16'
 
 set -- ./actioncable ./arel ./record ./record/sqlite ./migrate ./job ./cache ./cable ./web
 if [ "$mode" = full ]; then
-    required="$required RoomFormSubmissions RoomInvolvement InvolvementCommit HistoryRefresh"
-    cases_spec="$cases_spec,RoomInvolvement=20"
-    set -- "$@" ./examples/campfire ./examples/campfire/web
+    required="$required RoomFormSubmissions RoomInvolvement InvolvementCommit HistoryRefresh RichMessageText SubscriberTransfer BulkPartialIndex ScopedDeferredTouch SchemaSnapshotRoundTrip Associations ThroughTypeErrors SQLiteAssociations Content PlainText"
+    cases_spec="$cases_spec,RoomInvolvement=20,ThroughTypeErrors=2"
+    set -- "$@" ./examples/campfire ./examples/campfire/web ./examples/store ./recordgen ./richtext
 fi
 
 run_required() {
     runs=$1
     shift
+    go build -o "$tmp/testlog" ./tools/testlog
     pattern=$(printf '%s' "$required" | tr ' \n' '|')
-    log="$tmp/tests"
-    if ! go test -race -v -shuffle=on -count="$runs" -run "^Test($pattern)$" \
-        "$@" >"$log" 2>&1; then
-        grep -Ev "^(=== |[[:space:]]*--- PASS:)" "$log" >&2
-        return 1
+    sqlite_pattern=$(printf '%s' "$sqlite_required" | tr ' \n' '|')
+
+    (go test -json -race -shuffle=on -count="$runs" -run "^Test($pattern)$" "$@" >"$tmp/req-main.events") &
+    pid_req_main=$!
+    (cd examples/sqlite && go test -json -race -shuffle=on -count="$runs" -run "^Test($sqlite_pattern)$" ./... >"$tmp/req-sqlite.events") &
+    pid_req_sqlite=$!
+
+    req_failed=0
+    if ! wait "$pid_req_main"; then
+        "$tmp/testlog" -require "$required" -cases "$cases_spec" -repeat "$runs" <"$tmp/req-main.events" || true
+        req_failed=1
+    elif ! "$tmp/testlog" -require "$required" -cases "$cases_spec" -repeat "$runs" <"$tmp/req-main.events"; then
+        req_failed=1
     fi
-    awk -v required="$pattern" -v cases_spec="$cases_spec" -v repeat="$runs" '
-        /--- SKIP:/ {print; failed=1}
-        BEGIN {
-            m=split(cases_spec,entries,/,/)
-            for (i=1;i<=m;i++) {
-                split(entries[i],kv,/=/)
-                cases[kv[1]]=kv[2]+0
-            }
-        }
-        $1=="---" && $2=="PASS:" {
-            seen[$3]++
-            depth=split($3,path,"/")
-            parent=path[1]
-            for (i=2;i<=depth;i++) {
-                nested[parent]=1
-                parent=parent "/" path[i]
-            }
-        }
-        /^ok[[:space:]]/ {print}
-        END {
-            n=split(required,names,/[|]/)
-            for (i=1;i<=n;i++) {
-                test="Test" names[i]
-                if (seen[test]!=repeat) {
-                    print test, "passed", seen[test]+0, "times, expected", repeat
-                    failed=1
-                }
-            }
-            for (name in seen) {
-                if (name in nested) continue
-                split(name,path,"/")
-                leaves[path[1]]+=seen[name]
-            }
-            for (name in cases) {
-                test="Test" name
-                if (leaves[test]!=cases[name]*repeat) {
-                    print test, "ran", leaves[test]+0, "cases, expected", cases[name]*repeat
-                    failed=1
-                }
-            }
-            if (failed) exit 1
-            print n, "required tests passed per run,", repeat, "run(s)"
-        }
-    ' "$log"
+    if ! wait "$pid_req_sqlite"; then
+        "$tmp/testlog" -require "$sqlite_required" -cases "$sqlite_cases" -repeat "$runs" <"$tmp/req-sqlite.events" || true
+        req_failed=1
+    elif ! "$tmp/testlog" -require "$sqlite_required" -cases "$sqlite_cases" -repeat "$runs" <"$tmp/req-sqlite.events"; then
+        req_failed=1
+    fi
+    return "$req_failed"
 }
 
 if [ "$mode" = fast ]; then
@@ -144,7 +296,11 @@ if [ "$repeat" -gt 1 ]; then
 fi
 
 failed=0
-if ! GRAIL_VERIFY_REQUIRED="$required" GRAIL_VERIFY_CASES="$cases_spec" bin/crap; then
+if ! GRAIL_VERIFY_REQUIRED="$required" \
+    GRAIL_VERIFY_CASES="$cases_spec" \
+    GRAIL_VERIFY_SQLITE_REQUIRED="$sqlite_required" \
+    GRAIL_VERIFY_SQLITE_CASES="$sqlite_cases" \
+    bin/crap; then
     failed=1
 fi
 if [ -n "$pid_vet_main" ] && ! wait "$pid_vet_main"; then

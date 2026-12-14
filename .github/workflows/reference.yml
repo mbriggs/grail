@@ -1,0 +1,78 @@
+name: Reference and browser parity
+
+on:
+  schedule:
+    - cron: '0 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  external:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      RAILS_SHA: 72fd525d9c012ecfe8177eeeb7988000a7cd873b
+      SOLID_QUEUE_SHA: b9c646a8486ef3e76f70919568cac070276da0e1
+      SOLID_CACHE_SHA: da70ef4f8f9c5ad6490b3994cd4d67dcf5e3659a
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: grail
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: rails/rails
+          ref: ${{ env.RAILS_SHA }}
+          path: rails
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: rails/solid_queue
+          ref: ${{ env.SOLID_QUEUE_SHA }}
+          path: solid_queue
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: rails/solid_cache
+          ref: ${{ env.SOLID_CACHE_SHA }}
+          path: solid_cache
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: grail/examples/sqlite/go.mod
+          cache-dependency-path: |
+            grail/go.sum
+            grail/examples/sqlite/go.sum
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install PostgreSQL headers, Ruby reference gems and Playwright
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libpq-dev
+          gem install --no-document \
+            pg globalid rack rack-session rack-test \
+            nokogiri loofah rails-html-sanitizer rails-dom-testing \
+            concurrent-ruby i18n tzinfo minitest \
+            base64 bigdecimal connection_pool logger benchmark drb \
+            fugit zeitwerk securerandom uri date json
+          mkdir -p "$RUNNER_TEMP/pw"
+          npm --prefix "$RUNNER_TEMP/pw" install --no-save playwright-core
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright-core" install chrome
+      - name: Locate PostgreSQL server tools
+        run: echo "$(pg_config --bindir)" >> "$GITHUB_PATH"
+      - name: Run all external reference and browser tests with zero skips
+        working-directory: grail
+        env:
+          GRAIL_RAILS_ROOT: ${{ github.workspace }}/rails
+          GRAIL_ACTIVE_SUPPORT_LIB: ${{ github.workspace }}/rails/activesupport/lib
+          GRAIL_SOLID_QUEUE_ROOT: ${{ github.workspace }}/solid_queue
+          GRAIL_SOLID_CACHE_ROOT: ${{ github.workspace }}/solid_cache
+          GRAIL_PLAYWRIGHT: ${{ runner.temp }}/pw/node_modules/playwright-core
+          GRAIL_VERIFY_ALL_EXTERNAL: '1'
+        run: bin/verify external

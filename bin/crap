@@ -10,59 +10,53 @@ mode='--fail-above --strict-allow'
 if [ "${1:-}" = --report ]; then
     mode=''
     shift
+elif [ "${1:-}" = --zero-cov ]; then
+    mode='--zero-cov'
+    shift
 fi
 if [ "$#" -eq 0 ]; then
     if [ -z "${GRAIL_TEST_URL:-}" ]; then
         if [ -z "$mode" ]; then exec bin/verify report; fi
+        if [ "$mode" = '--zero-cov' ]; then exec bin/verify report --zero-cov; fi
         exec bin/verify full
     fi
     tmp=$(mktemp -d /tmp/grail-coverage.XXXXXXXX)
-    trap 'rm -f "$tmp/main.out" "$tmp/sqlite.out" "$tmp/main.events" "$tmp/sqlite.events" "$tmp/sqlite.log" "$tmp/main.log"; rmdir "$tmp"' EXIT
+    trap 'rm -rf "$tmp"' EXIT
+    go build -o "$tmp/testlog" ./tools/testlog
+    go build -o "$tmp/crap" ./tools/crap
+
     run_suite() {
         (cd "$1" && go test -json -shuffle=on -race -count=1 -parallel=6 -covermode=atomic -coverpkg="$2" -coverprofile="$tmp/$3.out" ./...) >"$tmp/$3.events"
     }
-    show_failure() {
-        awk -F'"' '
-            /"Action":"fail"/ { for (i=1; i<NF; i++) if ($i=="Package") fail[$(i+2)]=1 }
-            { lines[NR]=$0 }
-            END {
-                shown=0
-                for (n=1; n<=NR; n++) {
-                    line=lines[n]
-                    for (pkg in fail) {
-                        if (index(line, "\"Package\":\"" pkg "\"") && index(line, "\"Action\":\"output\"")) {
-                            print line
-                            shown=1
-                            break
-                        }
-                    }
-                }
-                if (!shown) {
-                    start = NR > 30 ? NR - 29 : 1
-                    for (n=start; n<=NR; n++) print lines[n]
-                }
-            }
-        ' "$tmp/$1.events" >&2
+    check_log() {
+        events=$1
+        req=$2
+        cases=$3
+        set --
+        if [ -n "$req" ]; then
+            set -- "$@" -require "$req"
+        fi
+        if [ -n "$cases" ]; then
+            set -- "$@" -cases "$cases"
+        fi
+        if [ "${GRAIL_VERIFY_NO_SKIPS:-}" = 1 ]; then
+            set -- "$@" -no-skips
+        fi
+        "$tmp/testlog" "$@" <"$events"
     }
+
     run_suite . ./... main &
     pid_main=$!
-    (
-        run_suite examples/sqlite grail/... sqlite
-        go run ./tools/testlog <"$tmp/sqlite.events" >"$tmp/sqlite.log" 2>&1
-    ) &
+    run_suite examples/sqlite grail/... sqlite &
     pid_sqlite=$!
 
     failed=0
     if ! wait "$pid_main"; then
-        show_failure main
+        check_log "$tmp/main.events" "" "" >&2 || true
         failed=1
     fi
     if ! wait "$pid_sqlite"; then
-        if [ -s "$tmp/sqlite.log" ]; then
-            cat "$tmp/sqlite.log" >&2
-        else
-            show_failure sqlite
-        fi
+        check_log "$tmp/sqlite.events" "" "" >&2 || true
         failed=1
     fi
     if [ "$failed" -ne 0 ]; then
@@ -70,21 +64,20 @@ if [ "$#" -eq 0 ]; then
     fi
 
     tail -n +2 "$tmp/sqlite.out" >> "$tmp/main.out"
-    (
-        if [ -n "${GRAIL_VERIFY_REQUIRED:-}" ]; then
-            go run ./tools/testlog -require "$GRAIL_VERIFY_REQUIRED" -cases "${GRAIL_VERIFY_CASES:-}" <"$tmp/main.events"
-        else
-            go run ./tools/testlog <"$tmp/main.events"
-        fi
-    ) >"$tmp/main.log" 2>&1 &
-    pid_log=$!
+    check_log "$tmp/main.events" "${GRAIL_VERIFY_REQUIRED:-}" "${GRAIL_VERIFY_CASES:-}" >"$tmp/main.log" 2>&1 &
+    pid_main_log=$!
+    check_log "$tmp/sqlite.events" "${GRAIL_VERIFY_SQLITE_REQUIRED:-}" "${GRAIL_VERIFY_SQLITE_CASES:-}" >"$tmp/sqlite.log" 2>&1 &
+    pid_sqlite_log=$!
 
     crap_failed=0
-    if ! go run ./tools/crap $mode --coverprofile "$tmp/main.out"; then
+    if ! "$tmp/crap" $mode --include-nested --coverprofile "$tmp/main.out"; then
         crap_failed=1
     fi
     log_failed=0
-    if ! wait "$pid_log"; then
+    if ! wait "$pid_main_log"; then
+        log_failed=1
+    fi
+    if ! wait "$pid_sqlite_log"; then
         log_failed=1
     fi
     cat "$tmp/main.log" >&2
@@ -94,7 +87,7 @@ if [ "$#" -eq 0 ]; then
     fi
     exit 0
 elif [ "$#" -ne 2 ] || [ "$1" != --coverprofile ]; then
-    echo 'usage: bin/crap [--report] [--coverprofile MERGED_PROFILE]' >&2
+    echo 'usage: bin/crap [--report|--zero-cov] [--coverprofile MERGED_PROFILE]' >&2
     exit 2
 fi
-go run ./tools/crap $mode "$@"
+go run ./tools/crap $mode --include-nested "$@"

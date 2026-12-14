@@ -67,13 +67,15 @@ failures the model omits.
 
 ## Running the checks
 
-Run `bin/verify` from a checkout. It runs 54 required tests across nine
-packages with the race detector and shuffled test order. Full mode adds four
-required Campfire checks, including 20 notification transitions, before the
-repository-wide suites. It checks the
-number of passing cases in each generated suite. A skip, a missing test
-or a smaller history set fails the run. When changing a model, review its
-bounds and the expected counts in [bin/verify](bin/verify) together.
+Run `bin/verify` from a checkout. Fast mode runs 64 required tests across nine
+root packages plus 10 required tests in `examples/sqlite` with the race detector
+and shuffled test order. Full mode adds 14 required checks across Campfire,
+Stockroom, `recordgen` and `richtext` (88 required tests across both modules),
+then runs `go vet`, both repository-wide race suites and the CRAP gate. Every
+mode checks passing counts and leaf subtest counts through [testlog](tools/testlog/main.go),
+attaching each package's `shuffle=SEED` directly to its summary and failure lines.
+A skip, a missing test or a smaller history set fails the run. When changing a
+model, review its bounds and the expected counts in [bin/verify](bin/verify) together.
 
 With `initdb` and `pg_ctl` on PATH, the command starts a private PostgreSQL
 cluster on a Unix socket and removes it on exit. Run as a non-root user.
@@ -84,24 +86,34 @@ a PostgreSQL URL with permission to create test databases.
 bin/verify
 GRAIL_REPEAT=10 bin/verify
 bin/verify full
+bin/verify fuzz
+bin/verify external
+bin/verify report --zero-cov
 ```
 
-[CI](.github/workflows/verify.yml) runs full mode on pushes and pull requests,
-including vet and shuffled race tests in both modules and the CRAP gate.
-It also fuzzes authenticated envelopes, display markup, forwarded addresses
-and migration scripts for five seconds each. Full mode lists skipped tests
-and fails on unexpected skips. Only missing external reference dependencies
-and the Node WebSocket prerequisite are optional. The required histories
-always fail on skips. `bin/crap --report` uses the same PostgreSQL setup
-and skip checks when collecting profiles. See [coverage](COVERAGE.md) for reference checkouts.
+[CI](.github/workflows/verify.yml) runs `bin/verify full` and `bin/verify fuzz`
+on pushes and pull requests, along with a minimum Go version build and vet check
+against root [go.mod](go.mod). `bin/verify fuzz` discovers every `Fuzz*` target
+across both modules (currently 18) and fuzzes each one for five seconds by default.
+Full mode lists skipped tests and fails on unexpected skips. Only missing external
+reference dependencies are optional, and the required histories always fail on skips.
+
+[Reference CI](.github/workflows/reference.yml) runs `bin/verify external` on a
+nightly schedule and manual dispatch against pinned Rails, Solid Queue, Solid Cache
+and Playwright/Chrome checkouts with `-no-skips`, requiring all 42 Ruby/Node
+reference tests and every Campfire browser test (currently 9) to pass. Locally,
+`bin/verify external` auto-discovers sibling `../rails`, `../solid_queue` and
+`../solid_cache` checkouts when the corresponding environment variables are unset. `bin/verify report` and
+`bin/verify report --zero-cov` use the same PostgreSQL setup and skip checks when
+collecting profiles. See [coverage](COVERAGE.md) for reference checkouts.
 
 ### Reproducing a failure
 
 Use the failing subtest name to replay a single history. For example, with
 `GRAIL_TEST_URL` set, the following runs a manual retry, checkpoint and
 automatic retry in sequence. Replace the sequence with the failing name.
-For order-dependent failures, copy the package's printed `-test.shuffle`
-seed into `go test -shuffle=SEED` and rerun that package.
+For order-dependent failures, copy the `shuffle=SEED` printed on the package's
+`FAIL` or `ok` line into `go test -shuffle=SEED` and rerun that package.
 
 ```sh
 go test -race ./job -run '^TestLeaseHistories$/^PYR$' -count=1 -v
@@ -110,9 +122,11 @@ go test ./migrate -run '^$' -fuzz '^FuzzSQLiteRebuildHeader$' -fuzztime 30s
 
 The [gate](bin/crap) runs both Go modules with the race detector and merges
 their statement coverage. A function scoring above 30 fails the check.
-Missing coverage counts against the function. The scorer excludes itself.
-Use the score to find complicated decisions that lack tests. Preserve the
-behavioral checks when simplifying those decisions.
+Missing coverage counts against the function, and the summary also reports how
+many functions sit at 0% coverage (use `bin/verify report --zero-cov` to inspect
+low-complexity functions that pass under the threshold). The scorer excludes
+itself. Use the score to find complicated decisions that lack tests. Preserve
+the behavioral checks when simplifying those decisions.
 
 ### Measuring generic query builders
 
@@ -124,10 +138,11 @@ go test ./arel -run '^$' -bench '^BenchmarkQuery$' -benchmem -count=5
 ```
 
 The compile check resolves dependencies first, then invokes the Go compiler
-on Campfire's chat package with six compiler workers by default. It reports
-the time, archive bytes and symbol count for that package alone. The archive
-includes compiler metadata. The linked server has a different size.
+on Campfire's chat package five times (`GRAIL_BENCH_RUNS`) with six compiler
+workers by default. It prints the host core count and load average, per-run
+timings, median and range, archive bytes and symbol count for that package alone.
+The archive includes compiler metadata. The linked server has a different size.
 
-Compare multiple runs before and after edits. The runtime benchmark isolates
+Compare median and range before and after edits. The runtime benchmark isolates
 query construction and SQL generation from database latency. Recheck both
 when upgrading Go or changing the inlining boundaries in Arel.

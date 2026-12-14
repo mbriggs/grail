@@ -3,11 +3,19 @@
 set -eu
 cd "$(dirname "$0")/.."
 export GOMAXPROCS=${GOMAXPROCS:-6}
+runs=${GRAIL_BENCH_RUNS:-5}
+case "$runs" in
+    0*|*[!0-9]*) echo 'GRAIL_BENCH_RUNS must be a positive integer' >&2; exit 2 ;;
+esac
 pkg=grail/examples/campfire/chat
 tmp=$(mktemp -d)
-trap 'rm -f "$tmp/importcfg" "$tmp/chat.a" "$tmp/symbols"; rmdir "$tmp"' EXIT
+trap 'rm -rf "$tmp"' EXIT
+
 go version
-echo "$pkg GOMAXPROCS=$GOMAXPROCS"
+cores=$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo unknown)
+echo "$pkg GOMAXPROCS=$GOMAXPROCS cores=$cores runs=$runs"
+echo "load: $(uptime)"
+
 # Resolve the dependency archives outside the timed section. Chat contains
 # plain Go files only and needs no cgo, generated assembly or embed config.
 imports=$(go list -f '{{join .Imports " "}}' "$pkg")
@@ -17,6 +25,27 @@ set --
 for file in $files; do
     set -- "$@" "examples/campfire/chat/$file"
 done
-time go tool compile -p "$pkg" -importcfg "$tmp/importcfg" -pack -c "$GOMAXPROCS" -o "$tmp/chat.a" "$@"
+
+python3 - "$runs" "$pkg" "$tmp/importcfg" "$GOMAXPROCS" "$tmp/chat.a" "$@" <<'PY'
+import statistics, subprocess, sys, time
+
+runs = int(sys.argv[1])
+pkg, importcfg, procs, out_archive = sys.argv[2:6]
+files = sys.argv[6:]
+cmd = ["go", "tool", "compile", "-p", pkg, "-importcfg", importcfg, "-pack", "-c", procs, "-o", out_archive, *files]
+
+times = []
+for i in range(1, runs + 1):
+    t0 = time.perf_counter()
+    subprocess.run(cmd, check=True)
+    dt = time.perf_counter() - t0
+    times.append(dt)
+    print(f"run {i}/{runs}: {dt:.3f}s")
+
+times_sorted = sorted(times)
+med = statistics.median(times_sorted)
+print(f"compile median {med:.3f}s, range {times_sorted[0]:.3f}s to {times_sorted[-1]:.3f}s ({runs} runs)")
+PY
+
 go tool nm "$tmp/chat.a" >"$tmp/symbols"
-echo "archive bytes $(wc -c <"$tmp/chat.a"), symbols $(wc -l <"$tmp/symbols")"
+echo "archive bytes $(wc -c <"$tmp/chat.a" | tr -d ' '), symbols $(wc -l <"$tmp/symbols" | tr -d ' ')"
