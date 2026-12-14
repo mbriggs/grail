@@ -382,6 +382,16 @@ trial shows what the applications share. Verify that forged references
 cannot become trusted, plain messages need no lookup and multiple
 references resolve in bounded queries.
 
+The [two-type trial](examples/campfire/web/inline_test.go) resolves users
+and custom emoji in one PostgreSQL statement. Rails accepts the Go-signed
+GlobalIDs in the [comparison](examples/campfire/testdata/inline.rb).
+Both preserve repeated slots and distinguish equal IDs across types.
+Campfire needs membership for notifications, while emoji have no such
+rule. Keep lookup in the application for now. The trial shares one walk
+and adds no public API or production code. It compares plain labels and
+recipients only. Revisit a sanitizer hook when preserving references
+through editing and safe rendering would otherwise require parsing twice.
+
 ### D20. Which Rails capabilities should Grail own?
 
 Proposed scope for the [roadmap](docs/roadmap.md). Keep common application

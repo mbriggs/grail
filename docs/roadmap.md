@@ -166,8 +166,8 @@ scenarios. A working library integration can satisfy one.
   replacements and asset invalidation across deployments.
 - [x] **Storage.** [Campfire attachment checks](../COVERAGE.md#attachment-downloads)
   cover upload, authorization, streaming, purge, revocation and rollback.
-- [ ] **Rich text.** Compare inline references with Action Text and a
-  second attachment type before deciding D13.
+- [x] **Rich text.** [Compare user mentions and emoji](../examples/campfire/web/inline_test.go)
+  with Action Text batch lookup. D13 remains open for rendering and editing.
 - [ ] **Outbound and inbound mail.** Go beyond PostgreSQL delivery capture.
   Deliver MIME to a local test server, inject a transient failure and
   unsubscribe before retry. Route a duplicate inbound message twice and
