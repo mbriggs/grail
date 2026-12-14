@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"grail/model"
@@ -28,6 +29,9 @@ func (p ProductInput) Validate() model.Errors[Product] {
 
 func validateName(errs *model.Errors[Product], name string) {
 	errs.Require(Products.Name, name, "Enter a product name.")
+	if !utf8.ValidString(name) || strings.ContainsRune(name, 0) {
+		errs.Add(Products.Name, "Enter a valid product name.")
+	}
 }
 
 func validateStock(errs *model.Errors[Product], count int32) {

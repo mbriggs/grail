@@ -429,6 +429,78 @@ fixture the observer sees either the original version with no jobs or the
 new version with one job and one batch. Enqueue events alone cannot prove
 commit. These tests do not simulate losing the commit response.
 
+## Application inputs
+
+Keep three decisions visible at the call site. Which fields may this
+operation accept? Who can change the row now? Which effects must commit
+with it? A form can help with the first. It cannot answer the other two.
+
+### Stockroom
+
+[The controller](../examples/store/web/products.go) takes the product ID
+from the path and a single edit version from the form. Name and stock are
+the editable values. The same [Go operation](../examples/store/inventory/product.go)
+can take trusted input without constructing a request.
+
+```go
+edit := inventory.ProductInput{Name: "  茶  ", InventoryCount: 1}
+saved, err := edit.SaveIfCurrent(ctx, db, id, version)
+```
+
+A version of zero is meaningful. The operation compares it under a row
+lock. Save without an expected version is appropriate only when the
+caller intends to edit the latest row. A malformed count must stay
+available for redisplay and must never become a zero-stock write.
+PostgreSQL text validation belongs on the Stockroom input so direct
+callers get the same errors. Keep SQLite's native text behavior separate.
+
+[Paired edits](../examples/store/product_input_test.go) run the form
+and the Go operation against separate products with one subscriber each.
+Blank and malformed names leave both products untouched. A valid edit
+normalizes both names and schedules one job each. Replaying an older
+version changes neither product. Injecting a nested ID or lock version
+cannot override the path and version.
+
+[Delivery](../examples/store/inventory/restock.go) illustrates why even
+trusted jobs need an explicit input shape. The product name is captured
+at restock time. The subscriber ID is resolved under a shared lock
+at delivery time, scoped to the same product. Active Job's
+`arguments.rb` resolves GlobalID references during deserialization.
+Grail lets this handler supply the lookup scope and discard missing
+subscriptions. A serialized copy of the subscriber would miss an unsubscribe.
+
+### Campfire
+
+| Operation | Source of authority | Input behavior |
+|---|---|---|
+| [Room edit](../examples/campfire/web/administration.go) | Route chooses the kind. The domain operation locks and checks the actor and room. | One name for shared rooms. Repeated member IDs for closed and direct rooms. On rejection reload authorized choices before marking submitted IDs. |
+| [Profile edit](../examples/campfire/web/profile.go) | Session chooses the user. Changing credentials requires a password challenge. | Omitted bio preserves concurrent edits. Empty bio clears it. Empty password leaves credentials alone. |
+| [Profile display](../examples/campfire/rooms_test.go) | Viewer membership determines the rooms and whose name to exclude. | RoomList computes direct conversation names for the view. Never persist those labels as a shared room name. |
+
+Upstream `Users::ProfilesController` permits a subset of user fields and
+handles the challenge separately. Rails `strong_parameters.rb` filters
+before requiring roots in expect. Ecto `Changeset.cast` selects permitted
+external keys and converts them against existing data. Grail keeps
+permissions operation-specific. See [room submissions](../examples/campfire/room_form_test.go)
+and [concurrent profile edits](../examples/campfire/profile_test.go).
+
+### What a shared binder must earn
+
+The [private trial](../examples/store/inventory/params_test.go) compares
+two spellings of a scalar selection. D12 remains open. A selection should
+replace a duplicate list of fields in the common case. It must preserve
+an omitted key, an explicit zero, a nullable JSON null and a cast failure
+as distinct outcomes. Repeated scalars need a deliberate rule. The trial
+rejects them while web.Form reads the first value. Neither rule should
+silently apply to a list. Keep credentials, file uploads and membership
+policy in the operation unless a shared implementation proves simpler.
+
+This pass adds four production lines for Stockroom validation and replaces
+one Campfire query call. Framework and generated code are unchanged.
+The profile adds a batched participant load when direct rooms exist.
+No new public concepts. Compile time, archive size and allocations were
+not measured for these application fixes.
+
 ## Cost of shrinking the surface
 
 Two independent experiments compiled the production Campfire chat package
