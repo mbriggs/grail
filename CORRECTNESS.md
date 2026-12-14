@@ -89,8 +89,8 @@ Run `bin/verify` from a checkout. Fast mode runs 64 required tests across nine
 root packages plus 10 required tests in `examples/sqlite` with the race detector
 and shuffled test order. Full mode adds 14 required checks across Campfire,
 Stockroom, `recordgen` and `richtext` (88 required tests across both modules),
-then runs `go vet`, both repository-wide race suites and the CRAP gate. Every
-mode checks passing counts and leaf subtest counts through [testlog](tools/testlog/main.go),
+then runs `go vet`, both repository-wide race suites and the CRAP gate. Fast and full
+modes check package-qualified test names and leaf subtest counts through [testlog](tools/testlog/main.go),
 attaching each package's `shuffle=SEED` directly to its summary and failure lines.
 A required skip, a missing required test or a smaller history set fails the run.
 [Stream regressions](tools/testlog/main_test.go) require a terminal result
@@ -121,12 +121,14 @@ Full mode lists skipped tests and fails on unexpected skips. Only missing extern
 reference dependencies are optional, and the required histories always fail on skips.
 
 [Reference CI](.github/workflows/reference.yml) runs `bin/verify external` on a
-nightly schedule and manual dispatch. It checks the Ruby and Node tests
-listed in [bin/verify](bin/verify) and discovers browser tests only in
-[Campfire socket tests](examples/campfire/socket_test.go). Selected tests
-must pass without skips. Other reference tests can still be missed.
-Locally,
-`bin/verify external` auto-discovers sibling `../rails`, `../solid_queue` and
+nightly schedule and manual dispatch. It runs both modules with the race
+detector and rejects skipped tests and skipped packages. Go also emits a
+package skip for directories with no test files. The checker distinguishes
+these by Go's `[no test files]` diagnostic. There is no separate list of
+external tests. Locally, set `GRAIL_PLAYWRIGHT` to the playwright-core
+package directory to include Chrome. Without it, the command excludes
+`TestBrowser*` and `TestLiveBrowsers`. CI sets `GRAIL_VERIFY_ALL_EXTERNAL=1`
+to require that dependency. The command auto-discovers sibling `../rails`, `../solid_queue` and
 `../solid_cache` checkouts when the corresponding environment variables are unset. `bin/verify report` and
 `bin/verify report --zero-cov` use the same PostgreSQL setup and skip checks when
 collecting profiles. See [coverage](COVERAGE.md) for reference checkouts.

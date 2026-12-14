@@ -13,8 +13,7 @@ import (
 )
 
 type requirements struct {
-	required []string
-	cases    map[string]int
+	required map[testKey]int
 	repeat   int
 	noSkips  bool
 }
@@ -27,32 +26,31 @@ type testEvent struct {
 }
 
 type checker struct {
-	out         io.Writer
-	getenv      func(string) string
-	req         requirements
-	requiredSet map[string]bool
-	reasons     map[testKey]string
-	buffered    map[testKey][]string
-	running     map[testKey]bool
-	seeds       map[string]string
-	seen        map[string]int
-	nested      map[string]bool
-	passed      int
-	failed      int
-	unexpected  int
+	out     io.Writer
+	getenv  func(string) string
+	req     requirements
+	noFiles map[string]bool
+
+	buffered   map[testKey][]string
+	running    map[testKey]bool
+	seeds      map[string]string
+	seen       map[testKey]int
+	nested     map[testKey]bool
+	passed     int
+	failed     int
+	unexpected int
 }
 
 func main() {
-	var requireFlag, casesFlag string
+	var requireFlag string
 	var repeat int
 	var noSkips bool
-	flag.StringVar(&requireFlag, "require", "", "space- or comma-separated required test names without Test prefix")
-	flag.StringVar(&casesFlag, "cases", "", "comma-separated Name=Count required leaf subtest counts")
+	flag.StringVar(&requireFlag, "require", "", "space-separated package.TestName[=leafCount] requirements")
 	flag.IntVar(&repeat, "repeat", 1, "expected passing runs per required test")
 	flag.BoolVar(&noSkips, "no-skips", false, "treat every skipped test as unexpected")
 	flag.Parse()
 
-	req, err := parseRequirements(requireFlag, casesFlag, repeat)
+	req, err := parseRequirements(requireFlag, repeat)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
@@ -64,21 +62,30 @@ func main() {
 	}
 }
 
-func parseRequirements(requireFlag, casesFlag string, repeat int) (requirements, error) {
-	req := requirements{repeat: repeat, cases: map[string]int{}}
+func parseRequirements(spec string, repeat int) (requirements, error) {
+	req := requirements{repeat: repeat, required: map[testKey]int{}}
 	if repeat <= 0 {
 		return req, fmt.Errorf("testlog: repeat must be positive, got %d", repeat)
 	}
-	for _, name := range strings.Fields(strings.ReplaceAll(requireFlag, ",", " ")) {
-		req.required = append(req.required, name)
-	}
-	for _, entry := range strings.Fields(strings.ReplaceAll(casesFlag, ",", " ")) {
-		name, raw, ok := strings.Cut(entry, "=")
-		n, err := strconv.Atoi(raw)
-		if !ok || name == "" || err != nil || n <= 0 {
-			return req, fmt.Errorf("testlog: invalid case count %q", entry)
+	for _, entry := range strings.Fields(spec) {
+		name, raw, counted := strings.Cut(entry, "=")
+		i := strings.LastIndexByte(name, '.')
+		if i <= 0 || !strings.HasPrefix(name[i+1:], "Test") || len(name[i+1:]) == 4 {
+			return req, fmt.Errorf("testlog: expected package.TestName, got %q", entry)
 		}
-		req.cases[name] = n
+		key := testKey{name[:i], name[i+1:]}
+		if _, ok := req.required[key]; ok {
+			return req, fmt.Errorf("testlog: duplicate requirement %q", name)
+		}
+		count := 0
+		if counted {
+			n, err := strconv.Atoi(raw)
+			if err != nil || n <= 0 {
+				return req, fmt.Errorf("testlog: invalid case count %q", entry)
+			}
+			count = n
+		}
+		req.required[key] = count
 	}
 	return req, nil
 }
@@ -98,19 +105,15 @@ func check(in io.Reader, out io.Writer, getenv func(string) string) error {
 
 func checkWith(in io.Reader, out io.Writer, getenv func(string) string, req requirements) error {
 	c := &checker{
-		out:         out,
-		getenv:      getenv,
-		req:         req,
-		requiredSet: make(map[string]bool, len(req.required)),
-		reasons:     map[testKey]string{},
-		buffered:    map[testKey][]string{},
-		running:     map[testKey]bool{},
-		seeds:       map[string]string{},
-		seen:        map[string]int{},
-		nested:      map[string]bool{},
-	}
-	for _, name := range req.required {
-		c.requiredSet["Test"+name] = true
+		out:      out,
+		getenv:   getenv,
+		req:      req,
+		noFiles:  map[string]bool{},
+		buffered: map[testKey][]string{},
+		running:  map[testKey]bool{},
+		seeds:    map[string]string{},
+		seen:     map[testKey]int{},
+		nested:   map[testKey]bool{},
 	}
 	dec := json.NewDecoder(in)
 	for {
@@ -159,13 +162,12 @@ func (c *checker) handle(e testEvent) {
 	case "output":
 		c.handleOutput(e)
 	case "pass":
-		delete(c.reasons, e.testKey)
 		delete(c.buffered, e.testKey)
 		if e.Test == "" {
 			c.passed++
 			return
 		}
-		recordPass(e.Test, c.seen, c.nested)
+		c.recordPass(e.testKey)
 	case "skip":
 		c.handleSkip(e)
 	case "fail":
@@ -189,14 +191,13 @@ func (c *checker) handleOutput(e testEvent) {
 		return
 	}
 	c.buffered[e.testKey] = append(c.buffered[e.testKey], e.Output)
-	trimmed := strings.TrimSpace(e.Output)
-	if !strings.HasPrefix(trimmed, "--- SKIP:") {
-		c.reasons[e.testKey] = trimmed
-	}
 }
 
 func (c *checker) handlePackageOutput(pkg, output string) {
 	trimmed := strings.TrimSpace(output)
+	if strings.HasPrefix(trimmed, "?") && strings.HasSuffix(trimmed, "[no test files]") {
+		c.noFiles[pkg] = true
+	}
 	if seed, ok := strings.CutPrefix(trimmed, "-test.shuffle "); ok {
 		c.seeds[pkg] = strings.TrimSpace(seed)
 		return
@@ -212,15 +213,27 @@ func (c *checker) handlePackageOutput(pkg, output string) {
 }
 
 func (c *checker) handleSkip(e testEvent) {
-	delete(c.buffered, e.testKey)
 	if e.Test == "" {
+		if c.req.noSkips && !c.noFiles[e.Package] {
+			fmt.Fprintf(c.out, "SKIP %s (package)\n", e.Package)
+			c.unexpected++
+		}
 		return
 	}
-	reason := c.reasons[e.testKey]
-	delete(c.reasons, e.testKey)
+	lines := c.buffered[e.testKey]
+	delete(c.buffered, e.testKey)
+	// Keep the first diagnostic. Cleanup logging can follow t.Skip.
+	reason := ""
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if line != "" && !strings.HasPrefix(line, "===") && !strings.HasPrefix(line, "---") {
+			reason = line
+			break
+		}
+	}
 	fmt.Fprintf(c.out, "SKIP %s.%s %s\n", e.Package, e.Test, reason)
-	root := rootTestName(e.Test)
-	if c.req.noSkips || c.requiredSet[root] || !optional(reason, c.getenv) {
+	_, required := c.req.required[e.root()]
+	if c.req.noSkips || required || !optional(reason, c.getenv) {
 		c.unexpected++
 	}
 }
@@ -237,47 +250,46 @@ func (c *checker) handleFail(e testEvent) {
 		fmt.Fprint(c.out, line)
 	}
 	delete(c.buffered, e.testKey)
-	delete(c.reasons, e.testKey)
 }
 
-func rootTestName(name string) string {
-	root, _, _ := strings.Cut(name, "/")
-	return root
+func (k testKey) root() testKey {
+	k.Test, _, _ = strings.Cut(k.Test, "/")
+	return k
 }
 
-func recordPass(name string, seen map[string]int, nested map[string]bool) {
-	seen[name]++
-	parts := strings.Split(name, "/")
-	parent := parts[0]
-	for _, part := range parts[1:] {
-		nested[parent] = true
-		parent += "/" + part
+func (c *checker) recordPass(key testKey) {
+	if _, required := c.req.required[key.root()]; !required {
+		return
+	}
+	c.seen[key]++
+	for {
+		i := strings.LastIndexByte(key.Test, '/')
+		if i < 0 {
+			return
+		}
+		key.Test = key.Test[:i]
+		c.nested[key] = true
 	}
 }
 
-func verifyRequirements(out io.Writer, req requirements, seen map[string]int, nested map[string]bool) error {
-	if len(req.required) == 0 && len(req.cases) == 0 {
+func verifyRequirements(out io.Writer, req requirements, seen map[testKey]int, nested map[testKey]bool) error {
+	if len(req.required) == 0 {
 		return nil
 	}
+	leaves := map[testKey]int{}
+	for key, count := range seen {
+		if !nested[key] && key != key.root() {
+			leaves[key.root()] += count
+		}
+	}
 	failed := false
-	for _, name := range req.required {
-		test := "Test" + name
-		if seen[test] != req.repeat {
-			fmt.Fprintf(out, "%s passed %d times, expected %d\n", test, seen[test], req.repeat)
+	for key, want := range req.required {
+		if seen[key] != req.repeat {
+			fmt.Fprintf(out, "%s.%s passed %d times, expected %d\n", key.Package, key.Test, seen[key], req.repeat)
 			failed = true
 		}
-	}
-	leaves := map[string]int{}
-	for name, count := range seen {
-		if nested[name] {
-			continue
-		}
-		leaves[rootTestName(name)] += count
-	}
-	for name, want := range req.cases {
-		test := "Test" + name
-		if leaves[test] != want*req.repeat {
-			fmt.Fprintf(out, "%s ran %d cases, expected %d\n", test, leaves[test], want*req.repeat)
+		if want > 0 && leaves[key] != want*req.repeat {
+			fmt.Fprintf(out, "%s.%s ran %d cases, expected %d\n", key.Package, key.Test, leaves[key], want*req.repeat)
 			failed = true
 		}
 	}

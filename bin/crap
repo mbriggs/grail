@@ -31,13 +31,9 @@ if [ "$#" -eq 0 ]; then
     check_log() {
         events=$1
         req=$2
-        cases=$3
         set --
         if [ -n "$req" ]; then
             set -- "$@" -require "$req"
-        fi
-        if [ -n "$cases" ]; then
-            set -- "$@" -cases "$cases"
         fi
         if [ "${GRAIL_VERIFY_NO_SKIPS:-}" = 1 ]; then
             set -- "$@" -no-skips
@@ -52,11 +48,11 @@ if [ "$#" -eq 0 ]; then
 
     failed=0
     if ! wait "$pid_main"; then
-        check_log "$tmp/main.events" "" "" >&2 || true
+        check_log "$tmp/main.events" "" >&2 || true
         failed=1
     fi
     if ! wait "$pid_sqlite"; then
-        check_log "$tmp/sqlite.events" "" "" >&2 || true
+        check_log "$tmp/sqlite.events" "" >&2 || true
         failed=1
     fi
     if [ "$failed" -ne 0 ]; then
@@ -64,9 +60,9 @@ if [ "$#" -eq 0 ]; then
     fi
 
     tail -n +2 "$tmp/sqlite.out" >> "$tmp/main.out"
-    check_log "$tmp/main.events" "${GRAIL_VERIFY_REQUIRED:-}" "${GRAIL_VERIFY_CASES:-}" >"$tmp/main.log" 2>&1 &
+    check_log "$tmp/main.events" "${GRAIL_VERIFY_REQUIRED:-}" >"$tmp/main.log" 2>&1 &
     pid_main_log=$!
-    check_log "$tmp/sqlite.events" "${GRAIL_VERIFY_SQLITE_REQUIRED:-}" "${GRAIL_VERIFY_SQLITE_CASES:-}" >"$tmp/sqlite.log" 2>&1 &
+    check_log "$tmp/sqlite.events" "${GRAIL_VERIFY_SQLITE_REQUIRED:-}" >"$tmp/sqlite.log" 2>&1 &
     pid_sqlite_log=$!
 
     crap_failed=0

@@ -17,25 +17,18 @@ and record the contrary evidence.
 Coordinate changes to the scripts and workflows with the ongoing
 verification optimization. Preserve a short local feedback loop.
 
-- [ ] **Prove the test runner detects incomplete runs.** Feed
-  [testlog](../tools/testlog/main.go) recorded and synthetic Go events.
-  Two packages sharing a test name must satisfy separate requirements.
-  [Stream tests](../tools/testlog/main_test.go) now cover truncation and
-  package panics. Still exercise a package skip in strict mode, distinguish
-  packages with no tests and log during cleanup after a skip.
-  Require a failing exit and useful package, test and failure diagnostics.
-  Check the producer exit status too. A stream ending cleanly between
-  packages cannot reveal a package that never started without an expected
-  package set.
-- [ ] **Run every reference comparison.** In [nightly CI](../.github/workflows/reference.yml),
-  provision pinned gems and browser dependencies and run both modules
-  with all references enabled and skips forbidden. Prove discovery with
-  `TestBrowserDirects`, `TestBrowserClosedRoomFilter`, `TestBrowserEmoji`
-  and the Rails polynomial delay, association join, bit, hstore and network
-  comparisons. Remove the parallel external name list and file-specific
-  scan. Keep a small package-qualified set of critical fast checks.
-  Make each history assert its own independent state space. Delete a case
-  and a whole required test in fixtures to prove both failures surface.
+- [x] **Prove the test runner detects incomplete runs.** [Stream tests](../tools/testlog/main_test.go)
+  cover package-qualified requirements, missing leaves, truncation, panics,
+  package skips, packages without tests and cleanup after a skip. Injecting
+  exit 17 after a complete passing stream also failed the external gate.
+  A stream alone cannot reveal a package that never started.
+- [ ] **Run every reference comparison.** [External verification](../bin/verify)
+  now runs both modules. A strict run passed the previously omitted browser
+  tests for directs, closed rooms and emoji and the Rails polynomial delay,
+  association join, bit, hstore and network comparisons. Still pin gems and
+  browser dependencies in [nightly CI](../.github/workflows/reference.yml).
+  Move history bounds into their tests with independent state counts before
+  retiring the corresponding runner counts.
 - [ ] **Make coverage changes reviewable.** Exercise the CRAP scorer
   before including it in its own gate. Cover top-level function literals
   and nested closures without double-counting their branches or statements.

@@ -23,6 +23,7 @@ func TestSkipPolicy(t *testing.T) {
 	} {
 		events := fmt.Sprintf(`{"Action":"output","Package":"p","Test":"TestA","Output":%q}
 {"Action":"output","Package":"p","Test":"TestB","Output":"unrelated"}
+{"Action":"output","Package":"p","Test":"TestA","Output":"cleanup ran"}
 {"Action":"output","Package":"p","Test":"TestA","Output":"--- SKIP: TestA"}
 {"Action":"skip","Package":"p","Test":"TestA"}
 {"Action":"pass","Package":"p"}`, tc.reason)
@@ -35,14 +36,14 @@ func TestSkipPolicy(t *testing.T) {
 }
 
 func TestRequirements(t *testing.T) {
-	req, err := parseRequirements("Alpha Beta", "Alpha=2", 1)
+	req, err := parseRequirements("p.TestAlpha=2 p.TestBeta", 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := parseRequirements("Alpha", "Alpha=0", 1); err == nil {
+	if _, err := parseRequirements("p.TestAlpha=0", 1); err == nil {
 		t.Fatal("accepted zero case count")
 	}
-	if _, err := parseRequirements("Alpha", "", 0); err == nil {
+	if _, err := parseRequirements("p.TestAlpha", 0); err == nil {
 		t.Fatal("accepted zero repeat")
 	}
 
@@ -61,7 +62,7 @@ func TestRequirements(t *testing.T) {
 	}
 
 	// Repeated runs scale both test and leaf counts.
-	reqRepeat, err := parseRequirements("Alpha", "Alpha=2", 2)
+	reqRepeat, err := parseRequirements("p.TestAlpha=2", 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,5 +178,58 @@ func TestIncompleteStreams(t *testing.T) {
 				t.Fatalf("err=%v output=%q", err, out.String())
 			}
 		})
+	}
+}
+
+func TestQualifiedRequirements(t *testing.T) {
+	for _, spec := range []string{"Alpha", "a.Test", "a.TestA a.TestA=2"} {
+		if _, err := parseRequirements(spec, 1); err == nil {
+			t.Fatal("accepted", spec)
+		}
+	}
+	const a = `{"Action":"pass","Package":"example.org/a","Test":"TestRead/one"}
+{"Action":"pass","Package":"example.org/a","Test":"TestRead"}
+{"Action":"pass","Package":"example.org/a"}
+`
+	const b = `{"Action":"pass","Package":"b","Test":"TestRead/one/sub"}
+{"Action":"pass","Package":"b","Test":"TestRead/one"}
+{"Action":"pass","Package":"b","Test":"TestRead/two"}
+{"Action":"pass","Package":"b","Test":"TestRead"}
+{"Action":"pass","Package":"b"}
+`
+	for _, tc := range []struct{ spec, events, want string }{
+		{"example.org/a.TestRead=1 b.TestRead=2", a + b, ""},
+		{"example.org/a.TestRead=1", a + b, ""},
+		{"example.org/a.TestRead", b, "example.org/a.TestRead passed 0"},
+		{"example.org/a.TestRead=2 b.TestRead=1", a + b, "b.TestRead ran 2"},
+		{"example.org/a.TestRead=1", strings.Replace(a, "TestRead/one", "Different", 1), "ran 0 cases"},
+	} {
+		req, err := parseRequirements(tc.spec, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		err = checkWith(strings.NewReader(tc.events), &out, func(string) string { return "" }, req)
+		if (err == nil) != (tc.want == "") || !strings.Contains(out.String(), tc.want) {
+			t.Errorf("%s: %v %s", tc.spec, err, out.String())
+		}
+	}
+}
+
+func TestPackageSkips(t *testing.T) {
+	const events = `{"Action":"pass","Package":"a"}
+{"Action":"start","Package":"b"}
+%s
+{"Action":"skip","Package":"b"}`
+	for _, empty := range []bool{true, false} {
+		line := ""
+		if empty {
+			line = `{"Action":"output","Package":"b","Output":"?   \tb\t[no test files]\n"}`
+		}
+		var out bytes.Buffer
+		err := checkWith(strings.NewReader(fmt.Sprintf(events, line)), &out, func(string) string { return "" }, requirements{noSkips: true})
+		if (err == nil) != empty || (!empty && !strings.Contains(out.String(), "SKIP b")) {
+			t.Fatal(err, out.String())
+		}
 	}
 }

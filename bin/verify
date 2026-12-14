@@ -201,69 +201,127 @@ if [ "$mode" = external ]; then
         exit 2
     fi
 
-    ext_required='RailsClient LiveRailsCounters LiveRailsStrings SolidCacheCounterExpiry
-RailsDurations RailsISO8601 RailsRevisionInput
-RailsArguments RailsContinuationSequence RailsEnvironment RailsRuleHandlers RailsSubmissionTimes RailsZonedRange
-SolidQueueDispatcherDefaults SolidQueueHumanLatency SolidQueueLifecycle SolidQueueThreadError
-RailsAssociationWrites RailsCalculations RailsCardinality RailsCounterUpdates RailsCreationDefaults
-RailsDirty RailsDirtyNumbersAndArrays RailsExcluding RailsFindMany RailsGroupedMembership
-RailsMembership RailsNone RailsProjections RailsRevisionWrites RailsTouch RailsTouchLater RailsValueOrder
-RailsReporter RailsPlainText
-LiveRailsDigestRotation RailsReadsGoEncryption RailsVerifierRotation
-RailsFlashLifecycle RailsReadsGoCookie RailsResourceRoutes'
-    set -- ./actioncable ./cache ./calendar ./examples/store/inventory ./job ./record ./report ./richtext ./signed ./web
-    browser_tests=$(awk '/^func Test(Browser[A-Za-z0-9_]*|LiveBrowsers)\(/ {
-        name=$2
-        sub(/^Test/, "", name)
-        sub(/\(.*/, "", name)
-        print name
-    }' examples/campfire/socket_test.go | sort -u)
-    browser_count=$(printf '%s\n' "$browser_tests" | awk 'NF {n++} END {print n+0}')
-    if [ "$browser_count" -lt 9 ]; then
-        echo "expected at least 9 Campfire browser tests, discovered $browser_count" >&2
-        exit 1
-    fi
-    if [ -n "${GRAIL_PLAYWRIGHT:-}" ]; then
-        ext_required="$ext_required $browser_tests"
-        set -- "$@" ./examples/campfire
-    else
-        echo "note: GRAIL_PLAYWRIGHT unset; running 42 Ruby/Node reference tests (skipping $browser_count Chrome browser tests)" >&2
-    fi
-
+    # Run both modules so new reference tests participate regardless of name or file.
     go build -o "$tmp/testlog" ./tools/testlog
-    pattern=$(printf '%s' "$ext_required" | tr ' \n' '|')
-    if ! go test -json -race -shuffle=on -count="$repeat" -run "^Test($pattern)$" "$@" >"$tmp/ext.events"; then
-        "$tmp/testlog" -no-skips -require "$ext_required" -repeat "$repeat" <"$tmp/ext.events" || true
-        exit 1
+    set --
+    if [ -z "${GRAIL_PLAYWRIGHT:-}" ]; then
+        echo "note: GRAIL_PLAYWRIGHT unset; excluding browser tests" >&2
+        set -- -skip '^Test(Browser|LiveBrowsers)'
     fi
-    "$tmp/testlog" -no-skips -require "$ext_required" -repeat "$repeat" <"$tmp/ext.events"
+    for mod in . examples/sqlite; do
+        if ! (cd "$mod" && go test -json -race -shuffle=on -count="$repeat" "$@" ./...) >"$tmp/ext.events"; then
+            "$tmp/testlog" -no-skips <"$tmp/ext.events" || true
+            exit 1
+        fi
+        "$tmp/testlog" -no-skips <"$tmp/ext.events"
+    done
     exit 0
 fi
 
-required='ResourceRoutes ResourcePaths ResourceHelpers ResourceDeclarations ShutdownDuringCallback RevokedStream BlockedStreamRevocation StreamTerminationPriority ChannelClosePanic UnresponsiveShutdown ProxyLiteralOrigin TerminalDisconnectWins SQLiteKeyBoundaries BinaryTouchCancellation GroupedKeyCollation FailedSavepointCleanup SavepointCallbacks CounterHistories UpsertTouchHistories AssociationWrites RevisionWrites CreationDefaults EncryptedLog SQLiteExecution SQLiteCalendarDate SQLiteTimestampBoundary SQLiteTimestampBindings SQLiteUnsupported SQLiteParentReference CalendarDateDialect PostgresHistories SQLiteHistories PlanHistories MigrationBoundaries CopiedSQLiteRebuild
-ClaimHistories ExternalClaimReadFailure LeaseHistories JobErrorBoundaries PauseVisibility PauseBoundaries
-HeartbeatHistories HeartbeatOutage HeartbeatDuringUnwind HeartbeatDelayedStart
-GraceReleasesClaim GraceClassification AdmissionHistories ConcurrencyMigration ClearContention CallbackUsesReleasedSlot CallbackSerialization BatchCallbackDeadlockReleasesNextMember
-LeaseHandoff HeartbeatLossDuringStop GraceTransactionalRollback GracePreservesProgressAndReservation
-DispatchPlans DispatchCapacityUpgrade CacheLifetime MaintainSQLite SharedFanout SharedCancelRetry ShutdownDrainsActiveRequest'
-cases_spec='ShutdownDuringCallback=4,BinaryTouchCancellation=2,ResourceRoutes=26,ResourceDeclarations=6,EncryptedLog=2,CounterHistories=128,UpsertTouchHistories=48,AssociationWrites=2,RevisionWrites=16,CreationDefaults=2,CacheLifetime=2,SQLiteExecution=15,PostgresHistories=32,SQLiteHistories=16,MigrationBoundaries=3,PlanHistories=1792,ClaimHistories=4,LeaseHistories=64,PauseVisibility=2,PauseBoundaries=32,HeartbeatHistories=16,AdmissionHistories=48,ClearContention=12,CallbackUsesReleasedSlot=2,DispatchPlans=2,BatchCallbackDeadlockReleasesNextMember=3'
-
-sqlite_required='SQLiteDuplicateOwners SQLiteLinkCardinality RepeatedProductConflict PlacementTransfer DeferredCatalogTouch CatalogTimestampBoundary ScopedDeferredTouches DeferredCategoryHistories GeneratedProduct SQLiteSchemaSnapshot'
-sqlite_cases='DeferredCategoryHistories=16'
-
+required='grail/web.TestResourceRoutes=26
+grail/web.TestResourcePaths
+grail/web.TestResourceHelpers
+grail/web.TestResourceDeclarations=6
+grail/actioncable.TestShutdownDuringCallback=4
+grail/actioncable.TestRevokedStream
+grail/actioncable.TestBlockedStreamRevocation
+grail/actioncable.TestStreamTerminationPriority
+grail/actioncable.TestChannelClosePanic
+grail/actioncable.TestUnresponsiveShutdown
+grail/actioncable.TestProxyLiteralOrigin
+grail/actioncable.TestTerminalDisconnectWins
+grail/record/sqlite.TestSQLiteKeyBoundaries
+grail/record/sqlite.TestBinaryTouchCancellation=2
+grail/record/sqlite.TestGroupedKeyCollation
+grail/record/sqlite.TestFailedSavepointCleanup
+grail/record/sqlite.TestSavepointCallbacks
+grail/record.TestCounterHistories=128
+grail/record.TestUpsertTouchHistories=48
+grail/record.TestAssociationWrites=2
+grail/record.TestRevisionWrites=16
+grail/record.TestCreationDefaults=2
+grail/cable.TestEncryptedLog=2
+grail/arel.TestSQLiteExecution=15
+grail/arel.TestSQLiteCalendarDate
+grail/arel.TestSQLiteTimestampBoundary
+grail/arel.TestSQLiteTimestampBindings
+grail/arel.TestSQLiteUnsupported
+grail/arel.TestSQLiteParentReference
+grail/arel.TestCalendarDateDialect
+grail/record.TestPostgresHistories=32
+grail/record.TestSQLiteHistories=16
+grail/migrate.TestPlanHistories=1792
+grail/migrate.TestMigrationBoundaries=3
+grail/migrate.TestCopiedSQLiteRebuild
+grail/job.TestClaimHistories=4
+grail/job.TestExternalClaimReadFailure
+grail/job.TestLeaseHistories=64
+grail/job.TestJobErrorBoundaries
+grail/job.TestPauseVisibility=2
+grail/job.TestPauseBoundaries=32
+grail/job.TestHeartbeatHistories=16
+grail/job.TestHeartbeatOutage
+grail/job.TestHeartbeatDuringUnwind
+grail/job.TestHeartbeatDelayedStart
+grail/job.TestGraceReleasesClaim
+grail/job.TestGraceClassification
+grail/job.TestAdmissionHistories=48
+grail/job.TestConcurrencyMigration
+grail/job.TestClearContention=12
+grail/job.TestCallbackUsesReleasedSlot=2
+grail/job.TestCallbackSerialization
+grail/job.TestBatchCallbackDeadlockReleasesNextMember=3
+grail/job.TestLeaseHandoff
+grail/job.TestHeartbeatLossDuringStop
+grail/job.TestGraceTransactionalRollback
+grail/job.TestGracePreservesProgressAndReservation
+grail/job.TestDispatchPlans=2
+grail/job.TestDispatchCapacityUpgrade
+grail/cache.TestCacheLifetime=2
+grail/cache.TestMaintainSQLite
+grail/cable.TestSharedFanout
+grail/cable.TestSharedCancelRetry
+grail/web.TestShutdownDrainsActiveRequest'
+sqlite_required='grail/examples/sqlite.TestSQLiteDuplicateOwners
+grail/examples/sqlite.TestSQLiteLinkCardinality
+grail/examples/sqlite.TestRepeatedProductConflict
+grail/examples/sqlite.TestPlacementTransfer
+grail/examples/sqlite.TestDeferredCatalogTouch
+grail/examples/sqlite.TestCatalogTimestampBoundary
+grail/examples/sqlite.TestScopedDeferredTouches
+grail/examples/sqlite.TestDeferredCategoryHistories=16
+grail/examples/sqlite.TestGeneratedProduct
+grail/examples/sqlite.TestSQLiteSchemaSnapshot'
 set -- ./actioncable ./arel ./record ./record/sqlite ./migrate ./job ./cache ./cable ./web
 if [ "$mode" = full ]; then
-    required="$required RoomFormSubmissions RoomInvolvement InvolvementCommit HistoryRefresh RichMessageText SubscriberTransfer BulkPartialIndex ScopedDeferredTouch SchemaSnapshotRoundTrip Associations ThroughTypeErrors SQLiteAssociations Content PlainText"
-    cases_spec="$cases_spec,RoomInvolvement=20,ThroughTypeErrors=2"
+    required="$required
+grail/examples/campfire.TestRoomFormSubmissions
+grail/examples/campfire.TestRoomInvolvement=20
+grail/examples/campfire.TestInvolvementCommit
+grail/examples/campfire/web.TestHistoryRefresh
+grail/examples/campfire.TestRichMessageText
+grail/examples/store.TestSubscriberTransfer
+grail/examples/store.TestBulkPartialIndex
+grail/examples/store.TestScopedDeferredTouch
+grail/examples/store.TestSchemaSnapshotRoundTrip
+grail/recordgen.TestAssociations
+grail/recordgen.TestThroughTypeErrors=2
+grail/recordgen.TestSQLiteAssociations
+grail/richtext.TestContent
+grail/richtext.TestPlainText"
     set -- "$@" ./examples/campfire ./examples/campfire/web ./examples/store ./recordgen ./richtext
 fi
+
+test_pattern() {
+    printf '%s\n' "$1" | sed 's/.*\.Test//;s/=.*//' | paste -sd '|' -
+}
 
 run_required() {
     runs=$1
     shift
     go build -o "$tmp/testlog" ./tools/testlog
-    pattern=$(printf '%s' "$required" | tr ' \n' '|')
-    sqlite_pattern=$(printf '%s' "$sqlite_required" | tr ' \n' '|')
+    pattern=$(test_pattern "$required")
+    sqlite_pattern=$(test_pattern "$sqlite_required")
 
     (go test -json -race -shuffle=on -count="$runs" -run "^Test($pattern)$" "$@" >"$tmp/req-main.events") &
     pid_req_main=$!
@@ -272,15 +330,15 @@ run_required() {
 
     req_failed=0
     if ! wait "$pid_req_main"; then
-        "$tmp/testlog" -require "$required" -cases "$cases_spec" -repeat "$runs" <"$tmp/req-main.events" || true
+        "$tmp/testlog" -require "$required" -repeat "$runs" <"$tmp/req-main.events" || true
         req_failed=1
-    elif ! "$tmp/testlog" -require "$required" -cases "$cases_spec" -repeat "$runs" <"$tmp/req-main.events"; then
+    elif ! "$tmp/testlog" -require "$required" -repeat "$runs" <"$tmp/req-main.events"; then
         req_failed=1
     fi
     if ! wait "$pid_req_sqlite"; then
-        "$tmp/testlog" -require "$sqlite_required" -cases "$sqlite_cases" -repeat "$runs" <"$tmp/req-sqlite.events" || true
+        "$tmp/testlog" -require "$sqlite_required" -repeat "$runs" <"$tmp/req-sqlite.events" || true
         req_failed=1
-    elif ! "$tmp/testlog" -require "$sqlite_required" -cases "$sqlite_cases" -repeat "$runs" <"$tmp/req-sqlite.events"; then
+    elif ! "$tmp/testlog" -require "$sqlite_required" -repeat "$runs" <"$tmp/req-sqlite.events"; then
         req_failed=1
     fi
     return "$req_failed"
@@ -297,9 +355,7 @@ fi
 
 failed=0
 if ! GRAIL_VERIFY_REQUIRED="$required" \
-    GRAIL_VERIFY_CASES="$cases_spec" \
     GRAIL_VERIFY_SQLITE_REQUIRED="$sqlite_required" \
-    GRAIL_VERIFY_SQLITE_CASES="$sqlite_cases" \
     bin/crap; then
     failed=1
 fi
