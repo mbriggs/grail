@@ -238,6 +238,22 @@ func TestBatchCallbackDeadlockReleasesNextMember(t *testing.T) {
 			if stats.Ready != 1 || stats.Blocked != 0 || stats.Claimed != 0 {
 				t.Fatal(stats)
 			}
+			_, err = db.Exec(ctx, "DROP TRIGGER reject_callback ON grail_jobs.pending")
+			check(t, err)
+			for _, want := range []int64{1, 0} {
+				n, err := SweepBatches(ctx, db, 1)
+				check(t, err)
+				if n != want {
+					t.Fatalf("recovered %d batches, want %d", n, want)
+				}
+			}
+			callbacks, err := db.Query(ctx, "SELECT payload FROM grail_jobs.pending WHERE queue='finish'")
+			check(t, err)
+			result, err := pgx.CollectExactlyOneRow(callbacks, pgx.RowTo[BatchResult])
+			check(t, err)
+			if result.ID != id || result.Total != 1 || result.Failed != b.Failed || result.Completed != b.Completed {
+				t.Fatal("recovery changed the original outcome", result, b)
+			}
 		})
 	}
 }

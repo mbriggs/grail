@@ -648,6 +648,13 @@ func TestRestockRetryPolicy(t *testing.T) {
 		delivered.Attempt != 1 || delivered.JobID != failedJob.JobID || delivered.BatchID != 0 {
 		t.Fatal(events)
 	}
+	// The restock has waited longer than the last attempt of an unrelated,
+	// failing producer. One poll must reach the restock even on a busy worker.
+	other, err := job.StartBatch(t.Context(), db, job.BatchOptions{OnFinish: job.BatchCallback{Queue: "unregistered", RequireProducer: true}}, nil)
+	check(t, err)
+	_, err = db.Exec(ctx, `UPDATE grail_jobs.batches SET started_at=now()-interval '5 minutes',
+        callback_attempt=CASE WHEN id=$1 THEN now()-interval '2 minutes' END WHERE id IN ($1,$2)`, other, progress.BatchID)
+	check(t, err)
 	worked, err = inventory.RestockCallbacks(db)(ctx)
 	check(t, err)
 	if !worked || len(events) != len(want)+1 {

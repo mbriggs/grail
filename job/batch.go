@@ -301,6 +301,13 @@ func (b BatchStatus) Progress() float64 {
 const needsProducer = `(coalesce(on_finish ? 'RequireProducer',false)
  OR coalesce((CASE WHEN failed>0 THEN on_failure ELSE on_success END) ? 'RequireProducer',false))`
 
+// First attempts age from batch start. Failed callbacks move to the back
+// on every attempt. A fixed preference for either group can starve the other.
+// Migration 25 indexes this order for both locking queries.
+const drainedBatches = ` FROM grail_jobs.batches WHERE pending=0 AND started_at IS NOT NULL AND finished_at IS NULL`
+const callbackOrder = ` ORDER BY coalesce(callback_attempt,started_at),id`
+const sweepPage = `SELECT id,total,failed` + drainedBatches + ` AND NOT ` + needsProducer + callbackOrder + ` LIMIT $1 FOR UPDATE SKIP LOCKED`
+
 const awaitingProducer = `EXISTS(SELECT FROM grail_jobs.batches b WHERE b.id=s.id
  AND b.pending=0 AND b.started_at IS NOT NULL AND b.finished_at IS NULL AND ` + needsProducer + `)`
 
@@ -325,10 +332,7 @@ func SweepBatches(ctx context.Context, db queryRow, size int) (n int64, err erro
 	if size <= 0 {
 		return 0, errors.New("job: expected a positive batch size")
 	}
-	const stalled = ` FROM (
- SELECT id,total,failed FROM grail_jobs.batches WHERE pending=0 AND started_at IS NOT NULL AND finished_at IS NULL
- AND NOT ` + needsProducer + `
- ORDER BY callback_attempt,id LIMIT $1 FOR UPDATE SKIP LOCKED) s`
+	const stalled = ` FROM (` + sweepPage + `) s`
 	o := observer(ctx)
 	if o == nil {
 		err = db.QueryRow(ctx, `SELECT count(*),count(*) FILTER (WHERE grail_jobs.finish_batch(id))`+stalled, size).Scan(&attempted, &n)

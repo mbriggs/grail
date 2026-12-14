@@ -64,6 +64,9 @@ func insertCallback(ctx context.Context, tx pgx.Tx, spec callbackSpec, result Ba
 	return err
 }
 
+const producerPage = `SELECT id` + drainedBatches + ` AND ` + needsProducer + `
+ AND (callback_attempt IS NULL OR callback_attempt<=now()-interval '1 minute')` + callbackOrder + ` LIMIT 1 FOR UPDATE SKIP LOCKED`
+
 // BatchCallbacks polls one drained batch requiring application producers.
 // Register every required queue on each worker running this poller.
 func BatchCallbacks(db record.DB, producers ...CallbackProducer) Poll {
@@ -83,9 +86,7 @@ func BatchCallbacks(db record.DB, producers ...CallbackProducer) Poll {
 		var failure error
 		_, nested := db.(pgx.Tx)
 		err := ObservePromotions(ctx, db, func(tx pgx.Tx) error {
-			err := tx.QueryRow(ctx, `SELECT id FROM grail_jobs.producer_batches
- WHERE callback_attempt IS NULL OR callback_attempt<=now()-interval '1 minute'
- ORDER BY callback_attempt,id LIMIT 1 FOR UPDATE SKIP LOCKED`).Scan(&id)
+			err := tx.QueryRow(ctx, producerPage).Scan(&id)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil
 			}

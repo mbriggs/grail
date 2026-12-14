@@ -341,6 +341,10 @@ The handler receives the snapshot plus `Arguments` containing the account ID. Ar
 
 If a callback insert fails, the callback pair rolls back together. The resolved members stay resolved. The batch records the SQLSTATE in `CallbackError` and remains unfinished. A deadlock during callback insertion leaves the member acknowledgement intact. Serialization failures abort the poll transaction. For application producers, SQLSTATE 40001 leaves the callback immediately eligible for another poll with a fresh snapshot. If you passed an open transaction, retry the outer transaction. Include `job.BatchMaintenance(pool)` alongside the worker's regular pollers to retry stalled completion on startup and once a minute. `grail jobs:sweep-batches` attempts up to 500 and prints the number finished. After a callback is enqueued, its own delivery failures use regular queue recovery.
 
+Both the SQL sweeper and the application callback poller take the oldest eligible batch in their own group. The first attempt uses the batch start time. A retry uses the most recent failed attempt time. Batch ID breaks ties. Each poll skips locked batches, so concurrent workers may finish in a different order. The application poller also skips failures during their one-minute cooldown.
+
+Migration 25 replaces the stalled-batch index to support this order. The queries also work on earlier schemas with the relevant callback features installed. Schedule the index build during a quiet period because it blocks writes to the batches table. [Recovery tests](callback_order_test.go) cover mixed retries and first attempts, row contention and PostgreSQL plans.
+
 ### Callback enqueue hooks
 
 Install job migration 15 and deploy the callback poller before setting `RequireProducer`. The migration briefly takes an exclusive lock on the batches table. For example, a worker can prioritize notifications when all deliveries fail.
