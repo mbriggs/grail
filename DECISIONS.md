@@ -535,11 +535,11 @@ if parent.Changed() {
 }
 ```
 
-That adds error handling and breaks callers. The alternative is one
-`record.ChangeFor(d, column)` with the Go field type inferred from generated
-column metadata. It would eliminate the choice and reject incorrect uses at
-compile time. Measure the extra generated types and compiler cost after the
-structural experiment before committing to that representation.
+This breaks callers and adds error handling. The [Campfire trials](docs/record.md#reading-typed-changes)
+found that one inferred reader caught common mistakes, but selecting the
+embedded numeric column bypassed the type check. Generating a getter per
+field added 84 methods and changed the diff return types. I still recommend
+checking the existing pair.
 
 ### D25. Should explicit arel types use pointer row tags?
 

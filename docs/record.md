@@ -946,6 +946,48 @@ tagSelect. Check docs directly against the files because go doc with
 an overlay can still show original source. No variant here establishes
 the long-term baseline.
 
+## Reading typed changes
+
+Campfire's nullable creator ID stores a pointer, while its query column
+takes an integer. Can the compiler select the right change type for us?
+
+Two temporary builds of chat at `6f51dbe` kept the query and form types.
+The first added a method marking the stored Go type to columns and wrapped
+four pointer fields. The second gave each table a diff wrapper with typed
+getters, 84 getters across 14 tables.
+
+| Chat build | Generated lines | Archive bytes | nm entries | Median compile |
+| --- | ---: | ---: | ---: | ---: |
+| Existing pair | 2,849 | 263,141,308 | 515,319 | 6.081 s |
+| Column marker | 2,878 | 265,140,820 | 520,754 | 6.042 s |
+| Generated getters | 3,123 | 264,370,462 | 518,610 | 6.007 s |
+
+Go 1.27.3 on darwin/arm64 compiled the production package three times
+per build with warm dependency exports and six compiler workers. Times
+overlapped. Formatted trial line counts include a small compile probe.
+
+With the marker, the compiler rejected a scalar result for `CreatorID`,
+a pointer result for `Name` and a column from Users. Both lines below
+still compiled. Selecting the embedded number bypassed the wrapper.
+
+```go
+var _ record.Change[*int64] = record.ChangeFor(d, chat.CustomEmojis.CreatorID)
+var _ record.Change[int64] = record.ChangeFor(d, chat.CustomEmojis.CreatorID.Number)
+```
+
+The getter `d.CreatorIDChange()` selected the correct reader, but callers
+passing a diff to a function expecting `record.Diff[T]` had to unwrap it.
+Neither approach protects hand-built columns.
+
+All three builds preserved before and after values and change presence
+for nil to 9, 9 to nil and both unchanged cases, alongside a name edit
+or unchanged name. Reading both fields from an existing diff took two
+allocations with columns passed by value and zero with their addresses
+(1,000 runs per case, no SQL). The getters passed addresses internally
+in the second run. Keep the simple presence check and handle type
+mismatches explicitly when reading stored values, pending
+[D24](../DECISIONS.md#d24-how-should-a-dirty-read-handle-the-wrong-field-shape).
+
 ## Audit sequence
 
 1. **Records and persistence.** Follow New, Find, edit, Save, conflict,
