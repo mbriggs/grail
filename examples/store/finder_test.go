@@ -152,7 +152,10 @@ func TestFindManyProducts(t *testing.T) {
 		check(t, err)
 	}
 	a, b, c := inv.Products.Key(3), inv.Products.Key(1), inv.Products.Key(2)
-	rows, err := p.Preload(p.Subscribers).FindMany(ctx, db, a, b, c, a)
+	// Both the base and an existing join occupy names used by the key lookup.
+	copies := p.As("_grail_keys_").Limit(1)
+	joined := p.As("_grail_keys").Join(arel.Cross[inv.Product](copies))
+	rows, err := joined.Preload(p.Subscribers).FindMany(ctx, db, a, b, c, a)
 	if err != nil || len(rows) != 3 || rows[0].ID != 3 || rows[1].ID != 1 || rows[2].ID != 2 || rows[0].Subscribers == nil {
 		t.Fatal(rows, err)
 	}

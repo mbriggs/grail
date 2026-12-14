@@ -79,10 +79,7 @@ func (q selectCore) joinParent(table, src string, keys, foreign []string) (selec
 		q.filters = append(slices.Clip(q.filters), invalidPredCore(errors.New("arel: incomplete parent key")))
 		return q, ""
 	}
-	alias := "_grail_parent"
-	for SQLite.sameAlias(alias, q.qualifier()) || SQLite.sameAlias(alias, src) {
-		alias += "_"
-	}
+	alias := q.freeAlias(SQLite, "_grail_parent", src)
 	conds := make([]predCore, len(keys))
 	for i, col := range keys {
 		conds[i] = fkEqualPred(keyNode(alias, col), keyNode(src, foreign[i]))

@@ -265,6 +265,8 @@ bylines, err := record.Scan[Byline](ctx, db, joined)
 
 Ref preserves the field's value type in another row scope. The caller supplies the alias. Append And for composite conditions, use JoinOn for arbitrary predicates or Cross for a Cartesian product. JoinOn without predicates emits ON TRUE. Lateral lets the right query reference the left row.
 
+Give each join its own alias. Grail checks the base table and existing joins when naming the key table for `FindMany`, the parent for SQLite preloads and the child for self-referential counts. This follows Rails' `AliasTracker` rule for custom tables. An explicit join inside an association count must leave the outer owner visible. If it shadows the owner, compilation fails. SQLite ignores ASCII case in these comparisons. PostgreSQL preserves the case of quoted aliases.
+
 ```go
 outer := People.As("author")
 posts := Posts.Where(Posts.PersonID.Expr().EqExpr(arel.Ref[Post]("author", People.ID)))

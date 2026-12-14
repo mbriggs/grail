@@ -318,3 +318,46 @@ func TestSQLiteMatchKeysAlias(t *testing.T) {
 		}
 	}
 }
+
+func TestAssociationJoinAliases(t *testing.T) {
+	ctx := t.Context()
+	db, err := sql.Open("sqlite", ":memory:")
+	must(t, err)
+	defer db.Close()
+	_, err = db.ExecContext(ctx, `CREATE TABLE posts (id INTEGER PRIMARY KEY, parent_id INTEGER);
+		INSERT INTO posts VALUES (1,NULL),(2,1),(3,1),(4,2)`)
+	must(t, err)
+	posts := arel.From[post]("", "posts")
+	id := arel.Column[post, int]("id")
+	keys, foreign := []string{"id"}, []string{"parent_id"}
+	one := posts.Where(id.Eq(1))
+	child := posts.Join(arel.Cross[post](one.As("_GRAIL_CHILD")))
+	count := arel.AssociationCount[post](child, "", keys, foreign)
+	query, args, err := one.Project(count).BuildFor(arel.SQLite)
+	must(t, err)
+	var n int
+	must(t, db.QueryRowContext(ctx, query, args...).Scan(&n))
+	if n != 2 {
+		t.Fatal(query, args, n)
+	}
+
+	joined := posts.Join(arel.Cross[post](one.As("_GRAIL_PARENT")))
+	joined, parent := joined.JoinParent("posts", "", keys, foreign)
+	query, args, err = joined.Where(arel.Ref[post](parent, id).Eq(2)).Project(id).BuildFor(arel.SQLite)
+	must(t, err)
+	must(t, db.QueryRowContext(ctx, query, args...).Scan(&n))
+	if n != 4 {
+		t.Fatal(query, args, n)
+	}
+
+	// The caller named this join explicitly. Renaming it behind the caller's
+	// back would invalidate references to its projected columns.
+	shadow := posts.Join(arel.Cross[post](one.As("OWNER")))
+	count = arel.AssociationCount[post](shadow, "", keys, foreign)
+	q := posts.As("owner").Project(count)
+	if sql, _, err := q.BuildFor(arel.SQLite); err == nil || sql != "" {
+		t.Fatal("accepted shadowed correlation", sql, err)
+	}
+	_, _, err = q.BuildFor(arel.PostgreSQL)
+	must(t, err)
+}

@@ -1,13 +1,39 @@
 package arel
 
-import "slices"
+import (
+	"slices"
+	"strconv"
+)
 
 type joinCore struct {
 	kind       string
-	source     func(*compiler)
+	alias      string
+	source     node
 	conditions []predCore
 	lateral    bool
 	parent     bool
+}
+
+func (q selectCore) joinsAlias(d Dialect, name string) bool {
+	for _, j := range q.joins {
+		if d.sameAlias(name, j.alias) {
+			return true
+		}
+	}
+	return false
+}
+
+// Keep generated names local to the SELECT. A derived table exposes its
+// alias here, while its internal joins belong to a separate scope.
+func (q selectCore) freeAlias(d Dialect, base, reserved string) string {
+	name := base
+	for n := 1; d.sameAlias(name, q.qualifier()) || d.sameAlias(name, reserved) || q.joinsAlias(d, name); n++ {
+		name = base + "_"
+		if n > 1 {
+			name += strconv.Itoa(n)
+		}
+	}
+	return name
 }
 
 //go:noinline
@@ -16,7 +42,7 @@ func (j joinCore) write(c *compiler, s string) {
 		c.postgresOnly("LATERAL")
 		c.WriteString("LATERAL ")
 	}
-	j.source(c)
+	j.source.render(c, j.alias)
 	if j.kind == " CROSS JOIN " {
 		return
 	}
@@ -48,6 +74,7 @@ func JoinOn[L, R any](right Source[R], ps ...Predicate[L]) Join[L] {
 
 // SQLite recursive references must be directly in FROM or JOIN.
 // Only a bare source can lose its SELECT without changing the result.
+//
 //go:noinline
 func (q selectCore) bareTable() bool {
 	return q.derived == nil && !q.from.function && !q.distinct && q.lock == "" && q.wait == "" &&
@@ -56,7 +83,7 @@ func (q selectCore) bareTable() bool {
 
 //go:noinline
 func joinOnCore(q selectCore, alias string, ps []predCore) joinCore {
-	return joinCore{kind: " JOIN ", conditions: ps, source: func(c *compiler) {
+	return joinCore{kind: " JOIN ", conditions: ps, alias: alias, source: func(c *compiler, alias string) {
 		if c.dialect == SQLite && q.bareTable() {
 			q.from.appendSQL(c)
 			c.WriteString(" AS ")

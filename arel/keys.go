@@ -126,10 +126,7 @@ func (q selectCore) matchKeysFor(d Dialect, src string, columns []string, keys [
 			return "", nil, fmt.Errorf("expected %d key parts, got %d", len(columns), len(key))
 		}
 	}
-	alias := "_grail_keys"
-	for d.sameAlias(alias, q.qualifier()) || d.sameAlias(alias, src) {
-		alias += "_"
-	}
+	alias := q.freeAlias(d, "_grail_keys", src)
 	position := "n"
 	if d == SQLite {
 		position = "column1"
@@ -145,7 +142,7 @@ func (q selectCore) matchKeysFor(d Dialect, src string, columns []string, keys [
 	if d == PostgreSQL && len(q.group) > 0 {
 		q.group = append(slices.Clip(q.group), groupTerm{write: slot})
 	}
-	j := joinCore{kind: " JOIN ", source: func(c *compiler) {
+	j := joinCore{kind: " JOIN ", alias: alias, source: func(c *compiler, alias string) {
 		c.WriteString("(VALUES ")
 		for i, key := range keys {
 			if i > 0 {
@@ -273,14 +270,14 @@ func assocCountNode(q selectCore, src string, parent, foreign []string) node {
 			c.err = fmt.Errorf("arel: expected a reverse association with complete parent keys")
 			return
 		}
+		if q.joinsAlias(c.dialect, outer) {
+			c.err = fmt.Errorf("arel: association join shadows owner %q", outer)
+			return
+		}
 		child := q
 		// A self-reference needs a separate qualifier for the inner row.
 		if c.dialect.sameAlias(child.qualifier(), outer) {
-			alias := "_grail_child"
-			for c.dialect.sameAlias(alias, outer) || c.dialect.sameAlias(alias, src) {
-				alias += "_"
-			}
-			child.alias = alias
+			child.alias = q.freeAlias(c.dialect, "_grail_child", src)
 		}
 		filters := slices.Clip(child.filters)
 		for i, key := range parent {

@@ -98,7 +98,10 @@ func TestFindManyWarehouses(t *testing.T) {
 	ctx, db := catalog(t)
 	w := inv.Warehouses
 	a, b, c := inv.Warehouses.Key("us", "B"), inv.Warehouses.Key("CA", "A"), inv.Warehouses.Key("ca", "B")
-	rows, err := w.As("depots").Preload(w.Placements).FindMany(ctx, db, a, b, a, c)
+	// A user join can expose the same column names as SQLite's VALUES table.
+	other := w.Query().As("_Grail_Keys").Project(arel.Count[inv.Warehouse]().As("column1"))
+	joined := w.As("depots").Join(arel.Cross[inv.Warehouse](other))
+	rows, err := joined.Preload(w.Placements).FindMany(ctx, db, a, b, a, c)
 	if err != nil || len(rows) != 3 || rows[0].Region != "US" || rows[1].Code != "A" || rows[2].Code != "B" || len(rows[0].Placements) != 1 || rows[0].Placements[0].Warehouse != &rows[0] {
 		t.Fatal(rows, err)
 	}
