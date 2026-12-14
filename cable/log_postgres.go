@@ -76,7 +76,7 @@ func (p Postgres) trim(ctx context.Context, before *time.Time, age time.Duration
 	tag, err := p.DB.Exec(ctx, `WITH victims AS (
  SELECT topic,position FROM grail_cable.messages
  WHERE created_at < coalesce($1::timestamptz,statement_timestamp()-$3::interval)
- ORDER BY created_at LIMIT $2 FOR UPDATE SKIP LOCKED)
+ ORDER BY created_at,topic,position LIMIT $2 FOR UPDATE SKIP LOCKED)
  DELETE FROM grail_cable.messages m USING victims v
  WHERE m.topic=v.topic AND m.position=v.position`, before, limit, pgtype.Interval{Microseconds: age.Microseconds(), Valid: true})
 	return tag.RowsAffected(), err
@@ -106,10 +106,14 @@ func (p Postgres) BroadcastBatch(ctx context.Context, batch []Broadcast) error {
  SELECT topic,count(*) FROM input GROUP BY topic ORDER BY topic
  ON CONFLICT(topic) DO UPDATE SET position=t.position+excluded.position
  RETURNING topic,position
+ ), stamp AS (
+ -- Sample once after all topic locks are held. A statement can start
+ -- before the preceding publisher acquires its position.
+ SELECT clock_timestamp() AS created_at FROM heads HAVING count(*) > 0
  ), appended AS (
- INSERT INTO grail_cable.messages(topic,position,payload)
- SELECT topic,position+1-row_number() OVER (PARTITION BY topic ORDER BY ord DESC),body
- FROM input JOIN heads USING(topic) ORDER BY ord RETURNING topic
+ INSERT INTO grail_cable.messages(topic,position,payload,created_at)
+ SELECT topic,position+1-row_number() OVER (PARTITION BY topic ORDER BY ord DESC),body,created_at
+ FROM input JOIN heads USING(topic) CROSS JOIN stamp ORDER BY ord RETURNING topic
  ) SELECT pg_notify($3,topic) FROM appended GROUP BY topic`, topics, data, Channel)
 	return err
 }

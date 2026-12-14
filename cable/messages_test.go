@@ -466,15 +466,21 @@ func BenchmarkSQLiteBroadcastBatch(b *testing.B) {
 	}
 }
 
-// The cutoff is exclusive even when Go can express a finer timestamp
-// than the store. A single nanosecond past a stored instant includes it.
+// SolidCable::Message.broadcast_batch samples the clock once across topics.
+// One nanosecond past the earliest timestamp must include the entire batch.
+var expiryBatch = []cable.Broadcast{{Topic: "expiry"}, {Topic: "other"}, {Topic: "expiry"}}
+
 func trimBoundary(t *testing.T, log logStore, at time.Time) {
 	t.Helper()
 	ctx := t.Context()
 	for _, delta := range []time.Duration{-1, 0, 1} {
-		n, err := log.Trim(ctx, at.Add(delta), 1)
+		n, err := log.Trim(ctx, at.Add(delta), len(expiryBatch))
 		check(t, err)
-		if (n == 1) != (delta > 0) {
+		var want int64
+		if delta > 0 {
+			want = int64(len(expiryBatch))
+		}
+		if n != want {
 			t.Fatalf("cutoff %v relative to %v deleted %d", delta, at, n)
 		}
 	}
@@ -485,15 +491,57 @@ func TestPostgresTrimBoundary(t *testing.T) {
 	db := testdb.Postgres(t, cable.Migrations())
 	ctx := t.Context()
 	log := cable.Postgres{DB: db}
-	_, err := log.Broadcast(ctx, "expiry", nil)
-	check(t, err)
+	check(t, log.BroadcastBatch(ctx, expiryBatch))
 	var at time.Time
-	check(t, db.QueryRow(ctx, "SELECT created_at FROM grail_cable.messages").Scan(&at))
+	check(t, db.QueryRow(ctx, "SELECT min(created_at) FROM grail_cable.messages").Scan(&at))
 	trimBoundary(t, log, at)
 	trimAge(t, log, func() error {
 		_, err := db.Exec(ctx, "UPDATE grail_cable.messages SET created_at=statement_timestamp()-interval '48 hours'")
 		return err
 	})
+}
+
+func TestPostgresBatchClockAfterLocks(t *testing.T) {
+	t.Parallel()
+	db := testdb.Postgres(t, cable.Migrations())
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	holder, err := db.Begin(ctx)
+	check(t, err)
+	defer holder.Rollback(ctx)
+	// The first topic can advance immediately. The last one must wait.
+	_, err = (cable.Postgres{DB: holder}).Broadcast(ctx, "other", nil)
+	check(t, err)
+	writer, err := db.Acquire(ctx)
+	check(t, err)
+	pid := writer.Conn().PgConn().PID()
+	done := make(chan error, 1)
+	go func() {
+		defer writer.Release()
+		done <- (cable.Postgres{DB: writer}).BroadcastBatch(ctx, expiryBatch)
+	}()
+	for {
+		var waiting bool
+		check(t, holder.QueryRow(ctx, "SELECT pg_backend_pid()=ANY(pg_blocking_pids($1))", pid).Scan(&waiting))
+		if waiting {
+			break
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("batch finished before lock release: %v", err)
+		case <-time.After(time.Millisecond):
+		}
+	}
+	var beforeRelease time.Time
+	check(t, holder.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&beforeRelease))
+	check(t, holder.Rollback(ctx))
+	check(t, <-done)
+	var at time.Time
+	check(t, db.QueryRow(ctx, "SELECT min(created_at) FROM grail_cable.messages").Scan(&at))
+	if at.Before(beforeRelease) {
+		t.Fatalf("batch dated %v while still blocked at %v", at, beforeRelease)
+	}
+	trimBoundary(t, cable.Postgres{DB: db}, at)
 }
 
 func TestSQLiteTrimBoundary(t *testing.T) {
@@ -506,10 +554,9 @@ func TestSQLiteTrimBoundary(t *testing.T) {
 	check(t, err)
 	defer db.Close()
 	log := cable.SQLite{DB: db}
-	_, err = log.Broadcast(ctx, "expiry", nil)
-	check(t, err)
+	check(t, log.BroadcastBatch(ctx, expiryBatch))
 	var ms int64
-	check(t, db.QueryRowContext(ctx, "SELECT cast(round(created_at*1000) AS INTEGER) FROM grail_cable_messages").Scan(&ms))
+	check(t, db.QueryRowContext(ctx, "SELECT cast(round(min(created_at)*1000) AS INTEGER) FROM grail_cable_messages").Scan(&ms))
 	trimBoundary(t, log, time.UnixMilli(ms))
 	trimAge(t, log, func() error {
 		_, err := db.ExecContext(ctx, "UPDATE grail_cable_messages SET created_at=unixepoch('subsec')-172800")
@@ -546,6 +593,10 @@ func trimAge(t *testing.T, store interface {
 	const age = 24 * time.Hour
 	if n, err := log.TrimOlderThan(ctx, age, 2); err != nil || n != 2 {
 		t.Fatal("first trim page", n, err)
+	}
+	remaining, err := log.Read(ctx, "retained", 2, 2)
+	if err != nil || len(remaining) != 2 {
+		t.Fatal("partial trim must retain the suffix", remaining, err)
 	}
 	w, err := cable.NewWriter(databaseClockLog{log}, cable.WriterOptions{Retention: age, TrimBatch: 2})
 	check(t, err)
