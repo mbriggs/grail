@@ -240,11 +240,18 @@ func TestSQLiteCalendarDate(t *testing.T) {
 		qualified := q.Where(arel.Ref[post]("days", d).Eq(at), arel.CalendarDate(e).Eq(at), d.Coalesce(d).Eq(at))
 		grouped := q.GroupBy(id).Having(d.Min().Eq(at), d.Max().Filter(id.Ne(0)).Eq(at))
 		checkDateWindow(t, db, q, id, d, at)
+		day := arel.Cases[post, time.Time]{}.WhenExpr(id.Eq(2), d)
+		conditional := q.Where(day.End().Eq(at), day.WhenExpr(id.Eq(3), e).ElseExpr(arel.CalendarDate(e)).Eq(at))
+		mixed := q.Where(day.Else(at).Eq(at))
+		middle := day.When(id.Eq(1), at).WhenExpr(id.Eq(3), d).End()
+		first := arel.Case(id.Eq(1), at).WhenExpr(id.Eq(2), d).ElseExpr(d)
 		for _, tc := range []struct {
 			query arel.Select[post]
 			want  string
 		}{
 			{match, "2"}, {expr, "2"}, {qualified, "2"}, {grouped, "2"}, {order, "3,2,1"}, {q.InOrderOf(arel.Values(e, prev, at, next)), "1,2,3"},
+			{conditional, "2"}, {mixed.Order(id.Asc()), "1,3"},
+			{q.Where(first.Eq(at), middle.Eq(at)), "1"},
 		} {
 			stmt, args, err := tc.query.BuildFor(arel.SQLite)
 			if err != nil {

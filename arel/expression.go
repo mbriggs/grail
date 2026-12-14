@@ -27,12 +27,16 @@ func (n node) render(c *compiler, source string) {
 
 // A supplied but empty value must never look like an omitted operand.
 func operand[T, V any](v Value[T, V]) node {
+	return requiredExpr(v).write
+}
+
+func requiredExpr[T, V any](v Value[T, V]) Expr[T, V] {
 	if v != nil {
-		if n := v.Expr().write; n != nil {
-			return n
+		if e := v.Expr(); e.write != nil {
+			return e
 		}
 	}
-	return missingOperand
+	return Expr[T, V]{write: missingOperand}
 }
 
 // Term is an expression in the current row scope. Project can mix value types.
@@ -320,12 +324,21 @@ func (col Text[T]) MatchesFold(pattern string) Predicate[T] {
 	return col.compare(" ~* ", value(pattern))
 }
 
-type Cases[T, V any] struct{ branches []node }
+type Cases[T, V any] struct {
+	branches []node
+	literal  func(V) node
+}
 
 func Case[T, V any](p Predicate[T], v V) Cases[T, V]       { return Cases[T, V]{}.When(p, v) }
 func (b Cases[T, V]) When(p Predicate[T], v V) Cases[T, V] { return b.WhenExpr(p, Bind[T](v)) }
 func (b Cases[T, V]) WhenExpr(p Predicate[T], v Value[T, V]) Cases[T, V] {
-	b.branches = append(slices.Clip(b.branches), caseWhen(p.core.write, operand(v)))
+	e := requiredExpr(v)
+	// Only DATE expressions have a special encoder. Keep it when every
+	// result is a date, including the implicit NULL of an omitted ELSE.
+	if len(b.branches) == 0 || e.literal == nil {
+		b.literal = e.literal
+	}
+	b.branches = append(slices.Clip(b.branches), caseWhen(p.core.write, e.write))
 	return b
 }
 
@@ -340,13 +353,17 @@ func caseWhen(condition, result node) node {
 }
 func (b Cases[T, V]) Else(v V) Expr[T, V] { return b.ElseExpr(Bind[T](v)) }
 func (b Cases[T, V]) ElseExpr(v Value[T, V]) Expr[T, V] {
-	return b.finish(operand(v))
+	e := requiredExpr(v)
+	if e.literal == nil {
+		b.literal = nil
+	}
+	return b.finish(e.write)
 }
 
 //go:noinline
 func caseFinishNode(branches []node, other node) node {
 	if len(branches) == 0 {
-		panic("arel.Case: at least one WHEN is required")
+		return missingOperand
 	}
 	return func(c *compiler, s string) {
 		c.WriteString("CASE")
@@ -360,8 +377,10 @@ func caseFinishNode(branches []node, other node) node {
 }
 
 // End omits ELSE, producing NULL for unmatched rows.
-func (b Cases[T, V]) End() Expr[T, V]             { return b.finish(nil) }
-func (b Cases[T, V]) finish(other node) Expr[T, V] { return Expr[T, V]{write: caseFinishNode(b.branches, other)} }
+func (b Cases[T, V]) End() Expr[T, V] { return b.finish(nil) }
+func (b Cases[T, V]) finish(other node) Expr[T, V] {
+	return Expr[T, V]{write: caseFinishNode(b.branches, other), literal: b.literal}
+}
 
 func (e Expr[T, V]) Like(pattern string) Predicate[T]    { return e.compare(" LIKE ", value(pattern)) }
 func (e Expr[T, V]) ILike(pattern string) Predicate[T]   { return e.compare(" ILIKE ", value(pattern)) }

@@ -39,6 +39,8 @@ func TestMissingOperands(t *testing.T) {
 		"arithmetic":       func() statement { return base.Project(id.Expr().AddExpr(e)) },
 		"coalesce":         func() statement { return base.Project(id.Coalesce(e)) },
 		"case condition":   func() statement { return base.Project(arel.Case(p, 1).End()) },
+		"empty case":       func() statement { return base.Project(arel.Cases[post, int]{}.End()) },
+		"only else":        func() statement { return base.Project(arel.Cases[post, int]{}.Else(2)) },
 		"case result":      func() statement { return base.Project(arel.Cases[post, int]{}.WhenExpr(ok, e).End()) },
 		"case else":        func() statement { return base.Project(arel.Case(ok, 1).ElseExpr(e)) },
 		"delete":           func() statement { return arel.Delete[post]("", "posts").Where(ok.Or(p)) },
