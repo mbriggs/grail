@@ -1,0 +1,230 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"grail/examples/campfire/chat"
+	"grail/examples/campfire/web"
+	"grail/mailbox"
+	"grail/record"
+)
+
+const resets = "/session/password_resets"
+const resetOrigin = "https://campfire.example.org"
+
+func deliverResets(t *testing.T, db *pgxpool.Pool, want int) []string {
+	t.Helper()
+	w, err := buildWorker(db, web.Config{Origin: resetOrigin}, []string{"campfire.password_reset"})
+	check(t, err)
+	check(t, w.Drain(t.Context()))
+	letters, err := mailbox.All(t.Context(), db)
+	check(t, err)
+	if len(letters) != want {
+		t.Fatalf("got %d reset messages, want %d", len(letters), want)
+	}
+	var links []string
+	for _, m := range letters {
+		link, _, _ := strings.Cut(m.Body, "\n")
+		if m.Recipient != "ada@example.org" || m.Subject != "Reset your password" || !strings.HasPrefix(link, resetOrigin+resets+"/") || !strings.Contains(m.Body, "15 minutes") {
+			t.Fatal("invalid reset message")
+		}
+		links = append(links, strings.TrimPrefix(link, resetOrigin))
+	}
+	return links
+}
+
+func TestPasswordReset(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	ctx := t.Context()
+	b := newBrowser(web.Routes(db))
+	expect(t, b.request(resets+"/new", nil, nil), 302, "/first_run")
+	admin, _ := installed(t, db)
+	old := admin.cookies["session_token"].Value
+	login := b.request("/session/new", nil, nil)
+	expect(t, login, 200, "")
+	if !strings.Contains(login.Body.String(), resets+"/new") {
+		t.Fatal("missing reset link")
+	}
+	for _, email := range []string{"unknown@example.org", " ADA@example.org ", "ada@example.org"} {
+		expect(t, b.request(resets+"/new", nil, nil), 200, "")
+		expect(t, b.request("http://untrusted.example.org"+resets, url.Values{"email_address": {email}}, nil), 302, resets+"/new")
+		page := b.request(resets+"/new", nil, nil)
+		expect(t, page, 200, "")
+		if !strings.Contains(page.Body.String(), "Check your email for a link to choose a new password.") {
+			t.Fatal("missing notice")
+		}
+	}
+	links := deliverResets(t, db, 2)
+	if links[0] == links[1] {
+		t.Fatal("duplicate tokens")
+	}
+	preview := b.request(links[0], nil, nil)
+	expect(t, preview, 200, "")
+	if preview.Header().Get("Referrer-Policy") != "no-referrer" || strings.Contains(preview.Body.String(), links[0]) {
+		t.Fatal("reset link exposure")
+	}
+	for _, bad := range [][]string{nil, {"  "}, {strings.Repeat("a", 73)}, {"two", "values"}} {
+		expect(t, b.request(links[0], url.Values{"_method": {"PATCH"}, "password": bad}, nil), 400, "")
+	}
+	change := url.Values{"_method": {"PATCH"}, "password": {"new password"}, "user[role]": {"bot"}}
+	expect(t, b.request(links[0], change, nil), 302, "/")
+	expect(t, b.request(profilePath, nil, nil), 200, "")
+	if _, err := chat.Resume(ctx, db, old, chat.Device{}); !errors.Is(err, chat.ErrUnauthorized) {
+		t.Fatal("old session survived", err)
+	}
+	n, err := chat.Sessions.Count(ctx, db)
+	check(t, err)
+	if n != 1 {
+		t.Fatal(n)
+	}
+	for _, link := range append(links, resets+"/bogus") {
+		expect(t, b.request(link, nil, nil), 302, resets+"/new")
+	}
+	change.Set("password", "other password")
+	expect(t, b.request(links[0], change, nil), 302, resets+"/new")
+	page := b.request(resets+"/new", nil, nil)
+	if !strings.Contains(page.Body.String(), "That link has expired.") {
+		t.Fatal("missing expiry message")
+	}
+	_, err = chat.SignIn(ctx, db, "ada@example.org", "new password", chat.Device{})
+	check(t, err)
+}
+
+func TestPasswordResetPolicy(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	ctx := t.Context()
+	installed(t, db)
+	off := newBrowser(web.Config{MailDisabled: true}.Routes(db))
+	login := off.request("/session/new", nil, nil)
+	expect(t, login, 200, "")
+	if strings.Contains(login.Body.String(), resets) {
+		t.Fatal("reset link with mail disabled")
+	}
+	expect(t, off.request(resets+"/new", nil, nil), 404, "")
+	expect(t, off.request(resets, url.Values{"email_address": {"ada@example.org"}}, nil), 404, "")
+	expect(t, off.request(resets+"/token", url.Values{"_method": {"PATCH"}, "password": {"new"}}, nil), 404, "")
+	for _, state := range []string{"role='bot'", "role='member',status='banned'", "status='deactivated'"} {
+		_, err := db.Exec(ctx, "UPDATE users SET "+state)
+		check(t, err)
+		check(t, chat.RequestPasswordReset(ctx, db, "ada@example.org"))
+	}
+	var pending int
+	check(t, db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.pending WHERE queue='campfire.password_reset'").Scan(&pending))
+	if pending != 0 {
+		t.Fatal(pending)
+	}
+	_, err := db.Exec(ctx, "UPDATE users SET status='active'")
+	check(t, err)
+	check(t, chat.RequestPasswordReset(ctx, db, "ada@example.org"))
+	_, err = db.Exec(ctx, "UPDATE users SET email_address='other@example.org'")
+	check(t, err)
+	deliverResets(t, db, 0)
+}
+
+func TestPasswordResetRace(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	admin, _ := installed(t, db)
+	check(t, chat.RequestPasswordReset(ctx, db, "ada@example.org"))
+	token := strings.TrimPrefix(deliverResets(t, db, 1)[0], resets+"/")
+	_, err := db.Exec(ctx, "ALTER TABLE sessions ADD CONSTRAINT fail_reset CHECK (user_agent <> 'reject')")
+	check(t, err)
+	failed, err := chat.ResetPassword(ctx, db, token, "rejected", chat.Device{UserAgent: "reject"})
+	if !record.Constraint(err, record.CheckViolation, "fail_reset") || failed.Token != "" || len(failed.Revoked) != 0 {
+		t.Fatal("partial reset", err)
+	}
+	_, err = chat.Resume(ctx, db, admin.cookies["session_token"].Value, chat.Device{})
+	check(t, err)
+	barrier := &signupBarrier{Pool: db, ready: make(chan struct{})}
+	type outcome struct {
+		password string
+		rotation chat.SessionRotation
+		err      error
+	}
+	done := make(chan outcome, 2)
+	for _, password := range []string{"first password", "second password"} {
+		go func() {
+			r, err := chat.ResetPassword(ctx, barrier, token, password, chat.Device{})
+			done <- outcome{password, r, err}
+		}()
+	}
+	winner, loser := <-done, <-done
+	if winner.err != nil {
+		winner, loser = loser, winner
+	}
+	if winner.err != nil || !errors.Is(loser.err, chat.ErrReset) || loser.rotation.Token != "" || len(winner.rotation.Revoked) != 1 {
+		t.Fatal(winner.err, loser.err)
+	}
+	_, err = chat.Resume(ctx, db, winner.rotation.Token, chat.Device{})
+	check(t, err)
+	_, err = chat.SignIn(ctx, db, "ada@example.org", winner.password, chat.Device{})
+	check(t, err)
+}
+
+func TestPasswordResetInvalidation(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	ctx := t.Context()
+	installed(t, db)
+	for i, change := range []string{
+		"UPDATE password_resets SET expires_at=clock_timestamp()",
+		"UPDATE users SET status='deactivated'",
+		"UPDATE users SET status='banned'",
+		"UPDATE users SET role='bot'",
+		"UPDATE users SET email_address='changed@example.org'",
+		"UPDATE users SET password_digest='changed'",
+	} {
+		_, err := db.Exec(ctx, "UPDATE users SET status='active',role='administrator',email_address='ada@example.org'")
+		check(t, err)
+		check(t, chat.RequestPasswordReset(ctx, db, "ada@example.org"))
+		token := strings.TrimPrefix(deliverResets(t, db, i+1)[i], resets+"/")
+		_, err = chat.PasswordResetOwner(ctx, db, token)
+		check(t, err)
+		rotation, err := chat.ResetPassword(ctx, changingUser{db, change}, token, "new password", chat.Device{})
+		if !errors.Is(err, chat.ErrReset) || rotation.Token != "" {
+			t.Fatal(change, err)
+		}
+		if _, err := chat.PasswordResetOwner(ctx, db, token); !errors.Is(err, chat.ErrReset) {
+			t.Fatal(change, err)
+		}
+	}
+}
+
+func TestPasswordResetBudget(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	installed(t, db)
+	b := newBrowser(web.Routes(db))
+	expect(t, b.request(resets+"/new", nil, nil), 200, "")
+	for i, email := range []string{"ada@example.org", " ADA@example.org ", "Ada@example.org", "ada@example.org"} {
+		expect(t, b.request(resets, url.Values{"email_address": {email}}, nil), 302, resets+"/new")
+		if limited := b.cookies["grail_flash"].Value == "limited"; limited != (i == 3) {
+			t.Fatal(i, limited)
+		}
+	}
+	links := deliverResets(t, db, 3)
+	values := url.Values{"_method": {"PATCH"}, "password": {"my password"}}
+	for range 6 {
+		expect(t, b.request(resets+"/invalid", values, nil), 302, resets+"/new")
+		if b.cookies["grail_flash"].Value != "expired" {
+			t.Fatal("early limit")
+		}
+	}
+	expect(t, b.request(links[0], values, nil), 302, resets+"/new")
+	if b.cookies["grail_flash"].Value != "limited" {
+		t.Fatal("IP limit missed")
+	}
+	_, err := chat.PasswordResetOwner(t.Context(), db, strings.TrimPrefix(links[0], resets+"/"))
+	check(t, err)
+}

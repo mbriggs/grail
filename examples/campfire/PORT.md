@@ -141,6 +141,41 @@ the edit and revocations committed. The periodic session check remains the
 fallback. Closing a socket cannot guarantee that a browser has received
 the replacement cookie yet.
 
+## Password resets
+
+The upstream session password reset controller, user password reset and
+password mailer suites passed 14 tests with 53 assertions and no skips.
+[Go scenarios](password_reset_test.go) exercise the browser endpoints,
+queue, local mailbox and two concurrent PostgreSQL transactions. The
+[Chrome test](testdata/password_reset.mjs) opens a delivered link, sets
+a password, edits the profile, tries the used link in a second browser
+context and signs in with the new password.
+
+Rails generates a signed token bound to the password salt. The Go
+[delivery job](chat/password_reset.go) checks the requested user and
+address under a shared lock. It creates a random capability, stores a
+digest and captures the message in the transaction that acknowledges the
+job. PostgreSQL starts the 15-minute clock at delivery. The development
+mailbox itself necessarily contains the usable link. The worker chooses
+the origin. The form posts back to the same path and sends no referrer.
+Grail reports the route pattern. Any proxy logging concrete URLs must
+redact this path too.
+
+The [migration](db/migrate/20261214001000_create_password_resets.sql)
+revokes all delivered links on credential changes, bans, deactivation
+and bot conversion. A reset checks the digest before hashing a password,
+locks the eligible user and consumes the unexpired link using a fresh
+statement at Read Committed. A second reset must wait and then find its
+link gone. The winning transaction saves the new digest, deletes the
+old sessions and creates the replacement. A failed final insert restores
+the original state, including the link. Recovery reuses the profile
+flow's post-commit socket disconnects.
+
+Known and unknown addresses receive the same redirect and notice. The
+tests cover these observable results and job eligibility. They make no
+claim of equal response time. HTML mail, SMTP delivery, push subscription
+revocation and compatibility with existing Rails tokens remain open.
+
 ## Room administration
 
 Only members can reach a room. Creators and administrators can edit shared rooms they belong to. Direct conversations always include the sender. The direct deletion endpoint permits any participant to remove the conversation for everyone. A PostgreSQL trigger also blocks changing a direct room’s kind. The Go forms require a nonblank shared name and at least one active member for a closed room. Shared edit forms are restricted to managers.

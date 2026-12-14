@@ -49,7 +49,7 @@ func (a *app) newSession(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/first_run", 302)
 		return
 	}
-	page{Email: r.URL.Query().Get("email_address")}.render(w, r, "login", 200)
+	page{MailDisabled: a.invitations.MailDisabled, Email: r.URL.Query().Get("email_address")}.render(w, r, "login", 200)
 }
 
 func signedIn(w http.ResponseWriter, r *http.Request, token string) {
@@ -75,7 +75,7 @@ func (a *app) signOut(w http.ResponseWriter, r *http.Request, s chat.Session) {
 
 func (a *app) signIn(w http.ResponseWriter, r *http.Request) {
 	email := r.PostForm.Get("email_address")
-	rejected := page{Email: email, Alert: "Too many requests or unauthorized."}
+	rejected := page{MailDisabled: a.invitations.MailDisabled, Email: email, Alert: "Too many requests or unauthorized."}
 	d := device(r)
 	limit := web.RateLimit{Scope: "login", Max: 10, Within: 3 * time.Minute}
 	allowed, err := limit.Allow(r.Context(), a.counts, d.IP)

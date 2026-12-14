@@ -36,6 +36,22 @@ a password challenge. To change your email or password, supply the current
 password. A password change rotates this browser's session and signs out
 other devices. Existing installations need to run the migration for `users.bio`.
 
+## Recover a password
+
+Apply the latest migrations and choose **Forgot your password?** on the
+sign-in page. Submit an active member's email. From this directory, with
+the same database and public origin configured, run these commands.
+
+```sh
+go run . work campfire.password_reset
+go run . mailbox
+```
+
+Open the link in the captured message within 15 minutes of delivery.
+Saving the new password revokes all existing sessions and links. The
+mailbox is for local testing and stores links in plain text. Setting
+`CAMPFIRE_MAIL=off` disables the reset endpoints and worker handler.
+
 ## Invite another member
 
 1. In **All Talk**, open **Invite people**. As administrator, enable **Verify email addresses** and save settings to exercise the mail flow. Leave it unchecked to allow direct signup.
@@ -51,7 +67,7 @@ go run . mailbox
 
 Run `go run . work` to drain ready jobs or `go run . worker` to keep polling until SIGTERM or interrupt. Use `grail jobs:processes` to inspect [supervised services](../../job/README.md#supervising-workers-and-schedulers). The one-shot drain runs without registration. By default, both commands use global job priority across enabled queues. Run `go run . worker campfire.verification campfire.destroy_room` to prefer verification mail, or `go run . work 'campfire.destroy_*'` to drain only room cleanup. `CAMPFIRE_MAIL=off` leaves queued mail untouched. See [queue selection](../../job/README.md#selecting-queues). Mail stays in PostgreSQL in plain text, including the links. Use test addresses only. Verification links expire after 24 hours and can be used once. Replacing a join link invalidates pending requests and previously delivered links. An existing active member receives a sign-in link instead.
 
-Run `go run . scheduler` alongside `go run . worker` for ongoing cleanup. The [scheduler](maintenance.go) uses [Solid Queue schedule phrases](../../job/README.md#recurring-tasks) for both cleanup tasks. They compile to the same cron expressions as before, preserving the next scheduled times. The scheduler can enqueue both tasks concurrently when they are overdue. Install job migration 12 before upgrading. Every five minutes a [recurring enqueue hook](../../job/README.md#recurring-enqueue-hooks) checks the cable and connection expiry indexes. When both are clear it advances the schedule without inserting a job. Otherwise it queues `campfire.trim_cable` to remove up to 500 cable messages older than a day and 500 expired presence or typing records. A full batch queues another cleanup transaction. Topic positions are retained. At minute 12 of each hour the scheduler queues `campfire.cleanup_verifications`. Each run deletes up to 500 expired verification records and prunes up to 500 completed schedule markers older than seven days. Expired links are rejected even when cleanup is offline. Inspect the schedule with `go run ../../cmd/grail jobs:recurring`.
+Run `go run . scheduler` alongside `go run . worker` for ongoing cleanup. The [scheduler](maintenance.go) uses [Solid Queue schedule phrases](../../job/README.md#recurring-tasks) for both cleanup tasks. They compile to the same cron expressions as before, preserving the next scheduled times. The scheduler can enqueue both tasks concurrently when they are overdue. Install job migration 12 before upgrading. Every five minutes a [recurring enqueue hook](../../job/README.md#recurring-enqueue-hooks) checks the cable and connection expiry indexes. When both are clear it advances the schedule without inserting a job. Otherwise it queues `campfire.trim_cable` to remove up to 500 cable messages older than a day and 500 expired presence or typing records. A full batch queues another cleanup transaction. Topic positions are retained. At minute 12 of each hour the scheduler queues `campfire.cleanup_verifications`. Each run deletes up to 500 expired verification records and 500 expired password reset links, and prunes up to 500 completed schedule markers older than seven days. Expired links are rejected even when cleanup is offline. Inspect the schedule with `go run ../../cmd/grail jobs:recurring`.
 
 For independent admission and recovery, run `go run . dispatcher` after applying the job migrations through version 21. This optional [dispatcher](../../job/README.md#dedicated-dispatcher) admits due jobs with concurrency limits across queues and checks for missed promotions and stalled batches. It can free a waiting verification for delivery while workers are offline. A worker still delivers the message. Inspect the service with `grail jobs:processes`.
 
@@ -117,7 +133,7 @@ GRAIL_TEST_URL=postgres:///postgres go test -race -count=1 ./...
 
 On desktop, Enter sends a quick reply and Shift+Enter starts a new line. Expand **Rich text** to use Enter for line breaks. Control+Enter or Command+Enter sends from either mode. Up in a blank live composer opens your last visible message for editing. Escape leaves the edit page without saving. On a touch device, use **Send**.
 
-To run all browser scenarios, install Node, Chrome and playwright-core. Set `GRAIL_PLAYWRIGHT` to the absolute directory of the playwright-core package and run `go test -count=1 -run '^Test(LiveBrowsers|Browser.*)$' .` with the maintenance URL set. They cover [typing and reconnects](testdata/live.mjs), [scroll position and missed updates](testdata/reconcile.mjs), [overlapping sends](testdata/sending.mjs) and [composer shortcuts, edits and deletion](testdata/composer.mjs).
+To run all browser scenarios, install Node, Chrome and playwright-core. Set `GRAIL_PLAYWRIGHT` to the absolute directory of the playwright-core package and run `go test -count=1 -run '^Test(LiveBrowsers|Browser.*)$' .` with the maintenance URL set. They cover [password recovery](testdata/password_reset.mjs), [typing and reconnects](testdata/live.mjs), [scroll position and missed updates](testdata/reconcile.mjs), [overlapping sends](testdata/sending.mjs) and [composer shortcuts, edits and deletion](testdata/composer.mjs).
 
 The [setup](campfire_test.go), [invitation](invitation_test.go), [room](rooms_test.go), [message](messages_test.go) and [media](media_test.go) tests compare recorded Rails traces and also exercise failure paths and concurrency. Without the maintenance URL the database cases skip. See [PORT.md](PORT.md) for the reference revision, comparison procedure and planned work.
 

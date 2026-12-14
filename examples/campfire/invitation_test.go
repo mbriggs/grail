@@ -391,6 +391,9 @@ func TestScheduledVerificationExpiry(t *testing.T) {
 	_, err = db.Exec(ctx, `INSERT INTO email_verifications(token_digest,email_address,expires_at) VALUES
  ('expired','old@example.com',now()-interval '1 minute'),
  ('active','new@example.com',now()+interval '1 minute');
+ INSERT INTO users(name,email_address,password_digest) VALUES ('Ada','ada@example.org','unused');
+ INSERT INTO password_resets(token_digest,user_id,expires_at) VALUES
+ ('expired',1,now()-interval '1 minute'), ('active',1,now()+interval '1 minute');
  UPDATE grail_jobs.recurring_tasks SET next_at=now()`)
 	check(t, err)
 	n, err := scheduler.Tick(ctx, db)
@@ -403,6 +406,10 @@ func TestScheduledVerificationExpiry(t *testing.T) {
 	check(t, worker.Drain(ctx))
 	var tokens []string
 	check(t, db.QueryRow(ctx, "SELECT array_agg(token_digest) FROM email_verifications").Scan(&tokens))
+	if len(tokens) != 1 || tokens[0] != "active" {
+		t.Fatal(tokens)
+	}
+	check(t, db.QueryRow(ctx, "SELECT array_agg(token_digest) FROM password_resets").Scan(&tokens))
 	if len(tokens) != 1 || tokens[0] != "active" {
 		t.Fatal(tokens)
 	}

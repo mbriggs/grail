@@ -40,5 +40,26 @@
 <label class="field"><img src="/assets/email.svg" alt=""><input type="email" name="email_address" aria-label="Email address" value="{{.Email}}" placeholder="Enter your email address" autocomplete="username" required autofocus></label>
 <label class="field"><img src="/assets/password.svg" alt=""><input type="password" name="password" aria-label="Password" placeholder="Enter your password" maxlength="72" autocomplete="current-password" required></label>
 <button class="submit">Sign in</button>
+{{if not .MailDisabled}}<a href="/session/password_resets/new">Forgot your password?</a>{{end}}
 </form>
 </main></body></html>{{end}}
+
+{{define "requestReset"}}{{template "head" "Reset your password"}}
+<body class="settings"><main>
+<form class="panel" method="post" action="/session/password_resets">
+{{template "csrf" .}}
+<h1>Reset your password</h1>
+<p role="status">{{if .Alert}}{{.Alert}}{{else}}We'll email you a link to choose a new password.{{end}}</p>
+<label class="field"><input type="email" name="email_address" aria-label="Email address" placeholder="Email address" autocomplete="username" required autofocus></label>
+<button class="submit">Send reset link</button>
+<a href="/session/new">Back to sign in</a>
+</form></main></body></html>{{end}}
+
+{{define "resetPassword"}}{{template "head" "Choose a new password"}}
+<body class="settings"><main>
+<form class="panel" method="post">
+{{template "csrf" .}}<input type="hidden" name="_method" value="PATCH">
+<h1>Choose a new password</h1>
+<label class="field"><input type="password" name="password" aria-label="New password" placeholder="New password" autocomplete="new-password" maxlength="72" required autofocus></label>
+<button class="submit">Update password</button>
+</form></main></body></html>{{end}}

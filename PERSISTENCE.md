@@ -511,16 +511,40 @@ Solid Cable bba76c2. The local paths below assume sibling checkouts.
   For Rails use `ruby -I../rails/activesupport/lib -I../rails/activemodel/lib -I../rails/activerecord/lib record/testdata/operations/rails.rb`.
   These are explicit reference runs outside normal Go verification.
 
-Start with a Stockroom edit over typed inputs. Enumerate absence, explicit
-null, invalid, unchanged and changed values. Verify invalid input cannot
-reach SQL, stale edits cannot enqueue and the original remains unchanged.
-Then test Campfire registration against profile and reset permissions,
-including rollback after token consumption and a concurrent duplicate email.
+Stockroom exercises typed input and stale edits below. The three Campfire
+operations now exercise different permissions over the same user table.
 Check through-association edits before
 committing to a nested API. Gate generated handles and query changes on
 compile measurements, real database reads and writes, and negative type
 checks. Retain CRAP alongside these checks. None of these experiments
 establishes full Rails or Ecto parity.
+
+### One user table, three operations
+
+| Operation | What authorizes the write | What commits together |
+|---|---|---|
+| [Join](examples/campfire/registration_transaction_test.go) | Invitation policy and, when required, an address from a consumed verification link | Member, open-room grants, initial session and token consumption |
+| [Edit profile](examples/campfire/profile_test.go) | Active session rechecked under lock, plus a current password for credential changes | Selected fields, optional avatar and session rotation on password change |
+| [Recover password](examples/campfire/password_reset_test.go) | Unexpired single-use link consumed after locking its owner | Password change, revocation of sibling links and replacement of all sessions |
+
+Registration uses explicit Create assignments. Profile and recovery edit a
+freshly locked user and call Save. Their shared operation is session rotation.
+A single allowlist for User would miss the distinction between a verified
+address, an editable address and an address that only selects a recipient.
+The profile's challenge and upload also have no assignable user column.
+Keep those transformations in the consuming operation. Only the browser
+layer needs to know how they arrive.
+
+The recovery path adds no framework API. It adds 218 lines across the two
+Go files for the controller and domain operation, plus wiring, markup and
+a migration. The three-column token table adds 155 net generated lines,
+even though the operation uses just its Create method. This is a concrete
+cost to revisit when measuring generation. A successful redemption uses
+one preliminary read, then a user lock, conditional token delete, user
+update, session delete and session insert. The database trigger revokes
+remaining links. This excludes transaction control, HTTP rate limits and
+post-commit socket notifications. See [the port ledger](examples/campfire/PORT.md#password-resets)
+for upstream checks, differences and boundaries.
 
 ### Stockroom experiment
 

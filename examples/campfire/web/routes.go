@@ -109,9 +109,15 @@ func (c Config) Routes(db *pgxpool.Pool) *Handler {
 		mux.HandleFunc(method+" /join/{code}", a.guest(a.join))
 		mux.HandleFunc(method+" /join/{code}/email_verification", a.guest(a.verify))
 	}
-	routes.Resource("session", web.Actions{
+	session := routes.Resource("session", web.Actions{
 		New: a.newSession, Create: a.signIn, Destroy: a.authenticated(a.signOut),
 	})
+	if !c.MailDisabled {
+		session.Resources("password_resets", "token", web.Actions{
+			New: a.newPasswordReset, Create: a.requestPasswordReset,
+			Show: a.showPasswordReset, Update: a.resetPassword,
+		})
+	}
 	mux.HandleFunc("GET /{$}", a.authenticated(a.home))
 	searches := routes.Resources("searches", "id", web.Actions{
 		Index: a.authenticated(a.searches), Create: a.authenticated(a.saveSearch),

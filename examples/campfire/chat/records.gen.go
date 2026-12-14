@@ -989,6 +989,151 @@ func (table opsMessage) Save(ctx context.Context, db record.DB, row Message) (Me
 	return table.Update(ctx, db, before.ID, fields...)
 }
 
+type PasswordReset struct {
+	revision    *PasswordReset `db:"-" json:"-"`
+	TokenDigest string         `db:"token_digest"`
+	UserID      int64          `db:"user_id"`
+	ExpiresAt   time.Time      `db:"expires_at"`
+	User        *User          `db:"-" json:"-"`
+}
+
+func snapshotPasswordReset(row *PasswordReset) {
+	original := *row
+	row.revision = &original
+}
+
+type opsPasswordReset struct{}
+
+var batchesPasswordReset = record.BatchSchema[PasswordReset]{Keys: []record.BatchKey{
+	{Columns: []string{"token_digest"}, Primary: true},
+}, Columns: map[string]func(*PasswordReset) any{
+	"token_digest": func(row *PasswordReset) any { return row.TokenDigest },
+	"user_id":      func(row *PasswordReset) any { return row.UserID },
+	"expires_at":   func(row *PasswordReset) any { return row.ExpiresAt },
+}}
+var columnsPasswordReset = record.Columns[PasswordReset]("token_digest", "user_id", "expires_at")
+
+type tablePasswordReset struct {
+	record.Relation[PasswordReset]
+	opsPasswordReset
+	TokenDigest arel.Text[PasswordReset]
+	UserID      arel.Number[PasswordReset, int64, pgtype.Numeric, pgtype.Numeric]
+	ExpiresAt   arel.Ordered[PasswordReset, time.Time]
+	User        record.Association[PasswordReset, User]
+}
+
+var PasswordResets = tablePasswordReset{
+	Relation:    record.ProjectRecord(record.From[PasswordReset]("public", "password_resets"), columnsPasswordReset).WithBatchSchema(&batchesPasswordReset).WithSnapshot(snapshotPasswordReset),
+	TokenDigest: arel.TextColumn[PasswordReset]("token_digest"),
+	UserID:      arel.NumericColumn[PasswordReset, int64, pgtype.Numeric, pgtype.Numeric]("user_id"),
+	ExpiresAt:   arel.Ordered[PasswordReset, time.Time]{Column: "expires_at"},
+	User: record.NewAssociation("PasswordReset.User", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser), []string{"id"}, func(row *PasswordReset) []arel.Argument {
+		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.UserID)}
+	}, func(row *PasswordReset, items []User) {
+		row.User = nil
+		if len(items) > 0 {
+			row.User = &items[0]
+		}
+	}),
+}
+
+func (opsPasswordReset) Diff(before, after *PasswordReset) record.Diff[PasswordReset] {
+	var d record.Diff[PasswordReset]
+	record.Compare(&d, &PasswordResets.TokenDigest, before.TokenDigest, after.TokenDigest)
+	record.Compare(&d, &PasswordResets.UserID, before.UserID, after.UserID)
+	record.Compare(&d, &PasswordResets.ExpiresAt, before.ExpiresAt, after.ExpiresAt)
+	return d
+}
+func defaultsPasswordReset() PasswordReset {
+	return PasswordReset{}
+}
+
+var storePasswordReset = record.NewStore[PasswordReset]("public", "password_resets", []string{"token_digest"}, []string{"token_digest", "user_id", "expires_at"}, []string(nil), columnsPasswordReset...).WithSnapshot(snapshotPasswordReset).WithUniqueIndexes(
+	record.UniqueIndex{Name: "password_resets_pkey", Columns: []string{"token_digest"}, Constraint: "password_resets_pkey"},
+).WithTouchColumns([]string{"expires_at"}...)
+
+func (opsPasswordReset) BuildInsert(rows []record.Row[PasswordReset], opts record.InsertOptions[PasswordReset]) (arel.Mutation[PasswordReset], error) {
+	return storePasswordReset.BuildInsert(rows, opts)
+}
+
+func (opsPasswordReset) InsertAll(ctx context.Context, db record.DB, rows []record.Row[PasswordReset], opts record.InsertOptions[PasswordReset]) ([]PasswordReset, error) {
+	return storePasswordReset.InsertAll(ctx, db, rows, opts)
+}
+
+func (opsPasswordReset) BuildUpsert(rows []record.Row[PasswordReset], opts record.UpsertOptions[PasswordReset]) (arel.Mutation[PasswordReset], error) {
+	return storePasswordReset.BuildUpsert(rows, opts)
+}
+
+func (opsPasswordReset) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[PasswordReset], opts record.UpsertOptions[PasswordReset]) ([]PasswordReset, error) {
+	return storePasswordReset.UpsertAll(ctx, db, rows, opts)
+}
+
+func (opsPasswordReset) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[PasswordReset]) (PasswordReset, bool, error) {
+	return storePasswordReset.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsPasswordReset) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[PasswordReset]) (PasswordReset, bool, error) {
+	return storePasswordReset.CreateOrFind(ctx, db, lookup)
+}
+
+func (opsPasswordReset) Key(keyTokenDigest string) record.Key[PasswordReset] {
+	return record.NewKey[PasswordReset](arel.Arg("pg_catalog", "text", keyTokenDigest))
+}
+
+func (opsPasswordReset) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[PasswordReset], opts ...record.TouchOptions[PasswordReset]) ([]PasswordReset, error) {
+	return storePasswordReset.TouchWhere(ctx, db, scope, opts...)
+}
+
+func (opsPasswordReset) Create(ctx context.Context, db record.DB, fields ...record.Assignment[PasswordReset]) (PasswordReset, error) {
+	return storePasswordReset.Create(ctx, db, fields...)
+}
+
+func (opsPasswordReset) Find(ctx context.Context, db record.DB, keyTokenDigest string) (PasswordReset, error) {
+	return storePasswordReset.Find(ctx, db, keyTokenDigest)
+}
+
+func (opsPasswordReset) Update(ctx context.Context, db record.DB, keyTokenDigest string, fields ...record.Assignment[PasswordReset]) (PasswordReset, error) {
+	return storePasswordReset.Update(ctx, db, []any{keyTokenDigest}, fields...)
+}
+
+func (opsPasswordReset) Destroy(ctx context.Context, db record.DB, keyTokenDigest string) (PasswordReset, error) {
+	return storePasswordReset.Destroy(ctx, db, keyTokenDigest)
+}
+
+func (opsPasswordReset) TouchLater(ctx context.Context, db record.DB, keyTokenDigest string, opts ...record.TouchOptions[PasswordReset]) error {
+	return storePasswordReset.TouchLater(ctx, db, []any{keyTokenDigest}, opts...)
+}
+
+func (opsPasswordReset) Touch(ctx context.Context, db record.DB, keyTokenDigest string, opts ...record.TouchOptions[PasswordReset]) (PasswordReset, error) {
+	return storePasswordReset.TouchFields(ctx, db, []any{keyTokenDigest}, opts...)
+}
+
+var draftPasswordReset = defaultsPasswordReset()
+
+func (opsPasswordReset) New() PasswordReset {
+	row := defaultsPasswordReset()
+	row.revision = &draftPasswordReset
+	return row
+}
+
+func (table opsPasswordReset) Save(ctx context.Context, db record.DB, row PasswordReset) (PasswordReset, error) {
+	before := row.revision
+	if before == nil {
+		return PasswordReset{}, errors.New("cannot save untracked PasswordReset: use New or load a full record")
+	}
+	insert := before == &draftPasswordReset
+	var fields record.Row[PasswordReset]
+	if insert {
+		record.AppendChange(&fields, &PasswordResets.TokenDigest, before.TokenDigest, row.TokenDigest, insert)
+	}
+	record.AppendChange(&fields, &PasswordResets.UserID, before.UserID, row.UserID, insert)
+	record.AppendChange(&fields, &PasswordResets.ExpiresAt, before.ExpiresAt, row.ExpiresAt, false)
+	if insert {
+		return table.Create(ctx, db, fields...)
+	}
+	return table.Update(ctx, db, before.TokenDigest, fields...)
+}
+
 type RoomConnection struct {
 	revision     *RoomConnection `db:"-" json:"-"`
 	ID           string          `db:"id"`
@@ -1701,23 +1846,24 @@ func (table opsSession) Save(ctx context.Context, db record.DB, row Session) (Se
 }
 
 type User struct {
-	revision                *User        `db:"-" json:"-"`
-	ID                      int64        `db:"id"`
-	Name                    string       `db:"name"`
-	EmailAddress            string       `db:"email_address"`
-	PasswordDigest          string       `db:"password_digest"`
-	Role                    string       `db:"role"`
-	Status                  string       `db:"status"`
-	CreatedAt               time.Time    `db:"created_at"`
-	UpdatedAt               time.Time    `db:"updated_at"`
-	Bio                     string       `db:"bio"`
-	Avatar                  *Avatar      `db:"-" json:"-"`
-	Memberships             []Membership `db:"-" json:"-"`
-	Messages                []Message    `db:"-" json:"-"`
-	Rooms                   []Room       `db:"-" json:"-"`
-	Searches                []Search     `db:"-" json:"-"`
-	Sessions                []Session    `db:"-" json:"-"`
-	RoomsThroughMemberships []Room       `db:"-" json:"-"`
+	revision                *User           `db:"-" json:"-"`
+	ID                      int64           `db:"id"`
+	Name                    string          `db:"name"`
+	EmailAddress            string          `db:"email_address"`
+	PasswordDigest          string          `db:"password_digest"`
+	Role                    string          `db:"role"`
+	Status                  string          `db:"status"`
+	CreatedAt               time.Time       `db:"created_at"`
+	UpdatedAt               time.Time       `db:"updated_at"`
+	Bio                     string          `db:"bio"`
+	Avatar                  *Avatar         `db:"-" json:"-"`
+	Memberships             []Membership    `db:"-" json:"-"`
+	Messages                []Message       `db:"-" json:"-"`
+	PasswordResets          []PasswordReset `db:"-" json:"-"`
+	Rooms                   []Room          `db:"-" json:"-"`
+	Searches                []Search        `db:"-" json:"-"`
+	Sessions                []Session       `db:"-" json:"-"`
+	RoomsThroughMemberships []Room          `db:"-" json:"-"`
 }
 
 func snapshotUser(row *User) {
@@ -1758,6 +1904,7 @@ type tableUser struct {
 	Avatar                  record.Association[User, Avatar]
 	Memberships             record.Association[User, Membership]
 	Messages                record.Association[User, Message]
+	PasswordResets          record.Association[User, PasswordReset]
 	Rooms                   record.Association[User, Room]
 	Searches                record.Association[User, Search]
 	Sessions                record.Association[User, Session]
@@ -1799,6 +1946,14 @@ var Users = tableUser{
 		}
 		row.Messages = items
 	}).WithParentKeys([]string{"id"}).WithInverse("Message.Creator", func(child *Message, owner *User) { child.Creator = owner }),
+	PasswordResets: record.NewAssociation("User.PasswordResets", record.ProjectRecord(record.From[PasswordReset]("public", "password_resets"), columnsPasswordReset).WithBatchSchema(&batchesPasswordReset).WithSnapshot(snapshotPasswordReset), []string{"user_id"}, func(row *User) []arel.Argument {
+		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
+	}, func(row *User, items []PasswordReset) {
+		if items == nil {
+			items = []PasswordReset{}
+		}
+		row.PasswordResets = items
+	}).WithParentKeys([]string{"id"}).WithInverse("PasswordReset.User", func(child *PasswordReset, owner *User) { child.User = owner }),
 	Rooms: record.NewAssociation("User.Rooms", record.ProjectRecord(record.From[Room]("public", "rooms"), columnsRoom).WithBatchSchema(&batchesRoom).WithSnapshot(snapshotRoom), []string{"creator_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *User, items []Room) {

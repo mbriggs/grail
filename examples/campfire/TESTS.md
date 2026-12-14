@@ -44,7 +44,7 @@ The [port ledger](PORT.md) tracks the smaller set of behaviors exercised in Go. 
 | `controllers/rooms/refreshes_controller_test.rb` | 6 |  |
 | `controllers/rooms_controller_test.rb` | 14 | Yes |
 | `controllers/searches_controller_test.rb` | 7 | Yes |
-| `controllers/sessions/password_resets_controller_test.rb` | 11 |  |
+| `controllers/sessions/password_resets_controller_test.rb` | 11 | Yes |
 | `controllers/sessions/transfers_controller_test.rb` | 6 |  |
 | `controllers/sessions_controller_test.rb` | 15 | Yes |
 | `controllers/unfurl_links_controller_test.rb` | 12 |  |
@@ -75,7 +75,7 @@ The [port ledger](PORT.md) tracks the smaller set of behaviors exercised in Go. 
 | `lib/web_push/connections_test.rb` | 14 |  |
 | `lib/web_push/persistent_request_test.rb` | 6 |  |
 | `lib/web_push/pool_test.rb` | 2 |  |
-| `mailers/passwords_mailer_test.rb` | 1 |  |
+| `mailers/passwords_mailer_test.rb` | 1 | Yes |
 | `mailers/users_mailer_test.rb` | 2 | Yes |
 | `middleware/uploaded_script_guard_test.rb` | 5 |  |
 | `models/account/joinable_test.rb` | 2 |  |
@@ -123,7 +123,7 @@ The [port ledger](PORT.md) tracks the smaller set of behaviors exercised in Go. 
 | `models/user/bot_test.rb` | 8 |  |
 | `models/user/role_test.rb` | 3 |  |
 | `models/user/transferable_test.rb` | 5 |  |
-| `models/user_password_reset_test.rb` | 2 |  |
+| `models/user_password_reset_test.rb` | 2 | Yes |
 | `models/user_test.rb` | 18 |  |
 | `models/webhook_test.rb` | 12 |  |
 | `script/admin/reset_password_test.rb` | 1 |  |

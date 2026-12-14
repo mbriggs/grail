@@ -101,6 +101,12 @@ func VerificationCleanupHandler() job.Handler {
 		if err != nil {
 			return err
 		}
+		_, err = tx.Exec(ctx, `DELETE FROM password_resets WHERE token_digest IN (
+ SELECT token_digest FROM password_resets WHERE expires_at<=statement_timestamp()
+ ORDER BY expires_at LIMIT 500 FOR UPDATE SKIP LOCKED)`)
+		if err != nil {
+			return err
+		}
 		_, err = job.ClearRecurring(ctx, tx, time.Now().Add(-7*24*time.Hour), 500)
 		return err
 	})

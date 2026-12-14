@@ -96,7 +96,7 @@ func buildWorker(db *pgxpool.Pool, config web.Config, patterns []string) (job.Wo
 	handlers := []job.Handler{chat.RoomCleanupHandler(), chat.UnreadHandler(), chat.VerificationCleanupHandler(), trimHandler()}
 	if !config.MailDisabled {
 		invitations := chat.Invitations{DB: db}
-		handlers = append(handlers, invitations.DeliveryHandler(config.Origin))
+		handlers = append(handlers, invitations.DeliveryHandler(config.Origin), chat.PasswordResetHandler(config.Origin))
 	}
 	poll, err := job.Select(db, patterns, handlers...)
 	if err != nil {

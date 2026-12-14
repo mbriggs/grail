@@ -393,16 +393,35 @@ func TestBrowserComposer(t *testing.T) { runBrowser(t, "composer") }
 
 func TestBrowserReconciliation(t *testing.T) { runBrowser(t, "reconcile") }
 
+func TestBrowserPasswordReset(t *testing.T) {
+	db := browserDatabase(t)
+	installed(t, db)
+	check(t, chat.RequestPasswordReset(t.Context(), db, "ada@example.org"))
+	link := deliverResets(t, db, 1)[0]
+	browserScenario(t, db, "password_reset", link)
+}
+
 func runBrowser(t *testing.T, scenario string) {
+	t.Helper()
+	browserScenario(t, browserDatabase(t), scenario, "")
+}
+
+func browserDatabase(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	if os.Getenv("GRAIL_PLAYWRIGHT") == "" {
 		t.Skip("set GRAIL_PLAYWRIGHT to an absolute playwright-core package path with Chrome installed")
 	}
-	db := database(t)
+	return database(t)
+}
+
+func browserScenario(t *testing.T, db *pgxpool.Pool, scenario, input string) {
+	t.Helper()
 	url := liveServer(t, db, "")
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	if output, err := exec.CommandContext(ctx, "node", "testdata/"+scenario+".mjs", url).CombinedOutput(); err != nil {
+	cmd := exec.CommandContext(ctx, "node", "testdata/"+scenario+".mjs", url)
+	cmd.Stdin = strings.NewReader(input)
+	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%s: %v\n%s", scenario, err, output)
 	}
 }

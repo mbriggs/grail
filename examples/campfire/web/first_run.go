@@ -46,6 +46,7 @@ func (a *app) setup(w http.ResponseWriter, r *http.Request) {
 }
 
 var alerts = web.Flash{
+	"reset_sent":    "Check your email for a link to choose a new password.",
 	"challenge":     "Enter your current password to change your email address or password.",
 	"wrong":         "That isn't your current password.",
 	"bio":           "Bio is invalid.",
