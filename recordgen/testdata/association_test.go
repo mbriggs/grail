@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"grail/record"
+	"math"
 	"math/big"
 	"os"
 	"testing"
@@ -621,6 +622,43 @@ func TestTemporalKeys(t *testing.T) {
 	row, err := a.Find(ctx, conn, clock, clock, instant, slots)
 	if err != nil || row.LockVersion != 1 || row.UpdatedAt == nil {
 		t.Fatal(row, err)
+	}
+}
+
+func TestFloatKeyTouch(t *testing.T) {
+	ctx := t.Context()
+	conn, err := pgx.Connect(ctx, os.Getenv("GRAIL_TEST_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	s := Samples
+	nan := math.Float64frombits(0xfff8000000000002)
+	xs, ys := []float32{float32(nan), 0}, []float64{1, nan}
+	at := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+	err = record.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
+		if err := s.TouchLater(ctx, tx, float32(nan), nan, xs, ys, 0, record.TouchOptions[Sample]{Time: &at}); err != nil {
+			return err
+		}
+		return record.TransactionFunc(ctx, tx, func(child pgx.Tx) error {
+			rows, err := s.TouchWhere(ctx, child, s.Where(s.LockVersion.Eq(0)))
+			if err == nil && len(rows) != 2 {
+				t.Fatal(rows)
+			}
+			return err
+		})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, err := s.Find(ctx, conn, float32(nan), nan, xs, ys)
+	if err != nil || row.LockVersion != 2 || row.UpdatedAt == nil || !row.UpdatedAt.Equal(at) {
+		t.Fatal(row, err)
+	}
+	ys[0] = 2
+	other, err := s.Find(ctx, conn, float32(nan), nan, xs, ys)
+	if err != nil || other.LockVersion != 1 || other.UpdatedAt == nil || other.UpdatedAt.Equal(at) {
+		t.Fatal(other, err)
 	}
 }
 
