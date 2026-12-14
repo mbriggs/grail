@@ -1,6 +1,6 @@
 # Record API specification
 
-Draft against Grail `56ea693`. Start with what the application must be able
+Audit started at Grail `56ea693`. Start with what the application must be able
 to observe. Two operations can share a spelling when they preserve the
 selected rows, order, errors, locks, object identity and database work.
 Require a counterexample or a measured improvement before adding a second way.
@@ -10,7 +10,7 @@ Require a counterexample or a measured improvement before adding a second way.
 The first pass accounts for all 113 delegated methods in Active Record's
 `activerecord/lib/active_record/querying.rb` at `72fd525d9c01`, plus
 the public methods defined below the delegation list. These are proposed
-homes for behavior. The detailed contracts cover finders and tracked saves.
+homes for behavior. The detailed contracts cover finders, tracked saves and query composition.
 A row here makes no claim that the whole family ships.
 
 * **Primitive** means a shared operation with its own observable contract.
@@ -227,6 +227,94 @@ PostgreSQL stored and SQLite virtual columns across Find, Save and Diff.
 a mutable computed primary key and writable search vector. The revision
 must own independent copies of both.
 
+## Query composition
+
+Campfire's `app/models/message.rb` combines presentation scopes. The
+[Grail timeline](../examples/campfire/chat/message.go) starts with the
+user's memberships and room. A search narrows that relation. A cursor
+lookup must succeed inside the same scope before either page is fetched.
+
+```go
+q := u.roomMessages(roomID)
+anchor, err := q.Where(Messages.ID.Eq(id)).First(ctx, db)
+if err != nil {
+    return nil, err
+}
+before := beforeMessage(q, anchor.CreatedAt, anchor.ID)
+after := afterMessage(q, anchor.CreatedAt, anchor.ID)
+```
+
+The anchor filter belongs to one branch. Leaking it into either page
+would discard the surrounding messages. Losing the room predicate could
+show messages from a different conversation. The (created_at, id) pair
+breaks ties. See [message page tests](../examples/campfire/messages_test.go).
+
+### Rules for transforming a query
+
+| Change | Contract |
+|---|---|
+| Where, Having | Append with AND. Group alternatives inside one predicate. Negate only the intended predicate. |
+| Order, GroupBy, Join | Append in call order. Reorder replaces the whole order. Reorder with no arguments clears it. |
+| Project, Limit, Offset, As | Replace that component. Project with no arguments restores default selection. Preserve other branches. |
+| None | Add a permanent false condition. Limit(0) can be replaced. None survives later filters and limits. |
+| Join with a scoped source | Preserve the right query's filters and page before matching. Keep outer-join conditions in ON. A WHERE on an unmatched child can remove the parent. |
+| Cross followed by And | Honor every predicate. Use JOIN ON in PostgreSQL and retain CROSS JOIN ON in SQLite. An unconditioned sibling still yields a Cartesian product. |
+| Preload | Populate the selected owners separately. Never use a preload to decide which owners qualify. |
+| Build, BuildFor | Return SQL and arguments together on success. On compilation failure return an error with no SQL or arguments, even after earlier valid predicates. |
+
+Rails `relation/query_methods.rb` (1031, 1354, 1398) can remove conditions
+by attribute or invert an entire inherited predicate. Its own invert_where
+example accidentally negates an admin restriction. Ecto `lib/ecto/query.ex`
+(989–1017) can discard a whole clause. Prefer retaining the authorized
+base and branching from it. For a caller-supplied filter, accept a typed
+predicate where possible. A function taking a relation can always return
+a fresh, unrelated relation. Scope cannot enforce authorization.
+
+Rails `arel/visitors/postgresql.rb` (122–126) chooses CROSS for an inner
+join without a condition. Ecto SQL `lib/ecto/adapters/postgres/connection.ex`
+(769–780) elides ON for a true cross condition. Grail resolves the final
+join kind at compilation. [PostgreSQL tests](../arel/postgres_test.go)
+execute a lateral join and a nested update. [SQLite tests](../arel/sqlite_execution_test.go)
+check both the selected IDs and the explicit join order constraint.
+
+### Writes through a scope
+
+Ecto's planner rejects grouping, pagination and sorting for update_all
+and delete_all (`lib/ecto/query/planner.ex` 2825). Rails `relation.rb`
+(606–640) compiles updates with key metadata and adds a lock increment
+to hash updates on versioned models. Grail makes two paths explicit.
+
+* Direct UpdateAll and DeleteAll require a filtered table for ordinary
+  writes. Reject unsupported clauses before execution. The assignments
+  control timestamps and versions. A bulk edit that must invalidate older
+  proposals can include `p.LockVersion.SetExpr(p.LockVersion.Add(1))`.
+  Add a version predicate when the caller also needs a freshness check.
+* A [grouped write](../AREL.md#grouped-writes) selects a page of complete
+  primary keys, then rechecks direct base-column comparisons on the
+  target. A transfer while waiting for a lock can disqualify a row.
+  Keep its slot empty. Joined data and general expressions belong to
+  the earlier snapshot. Protect mutable dependencies in the transaction.
+
+[Stockroom's transfer test](../examples/store/lookup_test.go) includes
+a negative control where a subquery of IDs alone allows a stale update.
+[Boolean scope tests](../arel/persistence_test.go) compare read and write
+membership for AND, OR and NOT. [SQLite grouped writes](../examples/sqlite/finder_test.go)
+check composite keys, pagination and rejected shapes. These guarantees
+do not cover every syntactically equivalent expression. For example,
+`s.ProductID.Eq(id)` qualifies for a target recheck and
+`s.ProductID.Expr().Eq(id)` currently does not.
+
+### Representation
+
+Keep typed columns and expressions at the application boundary. The
+existing non-generic select and join structures already expose ordering,
+grouping, predicate locality and pagination to the planner. The [partial SQL regression](../arel/invalid_test.go) and the cross-join
+fix needed no new tree or public concept. A future
+representation should prove a specific additional property, such as
+preserving base-column provenance through Expr, before replacing nodes.
+Retain native operators and negative compile tests for incompatible rows
+and values.
+
 ## Cost of shrinking the surface
 
 Two independent experiments compiled the production Campfire chat package
@@ -256,8 +344,25 @@ Two samples per variant cannot establish a reliable speedup. No handwritten
 application changes were needed **inside chat**. Neither experiment measured
 runtime allocations, statements, linked binaries or migration cost across
 other callers. There is no basis here for changing public signatures to
-speed up builds. Aim the next experiment at repeated expression methods
-across row and scalar types, retaining compile failures for mixed models.
+speed up builds. The expression trial below tests a different source of cost.
+
+### Expression methods
+
+At `f4077ac` a separate overlay moved 15 Expr methods to generic functions
+with the same receiver as the first parameter. It covered Sub, Mul, Div,
+AddExpr, SubExpr, MulExpr, DivExpr, NeExpr, GteExpr, LtExpr, LteExpr,
+Like, ILike, Matches and MatchesFold. Column methods stayed in place.
+
+| Campfire chat | Archive bytes | Symbol lines | Seconds |
+|---|---:|---:|---|
+| Control | 246,319,854 | 486,676 | 9.226, 9.839 |
+| Functions | 231,819,454 | 454,274 | 9.391, 9.190 |
+
+The same paired procedure saved 5.9% of archive bytes. Timings overlap.
+Handwritten chat and generated source were unchanged. The overlay
+measured compilation only. It did not migrate external callers or
+measure runtime. Keep the fluent methods for now. Splitting operators by
+which ones Campfire happens to use would be hard to teach.
 
 ## Audit sequence
 

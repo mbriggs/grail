@@ -189,6 +189,40 @@ edited record. Keep a separate observation when the operation needs it.
 
 ## Pending
 
+### D17. Should SQL inspection always return an error result?
+
+I recommend removing the two-result SQL helpers on selects, projections
+and relations, including FirstSQL, CountSQL and ExistsSQL. Keep the
+existing checked builders. For a Stockroom report this means one extra
+Query call on the relation and a visible error path.
+
+```go
+q := inventory.Products.Where(inventory.Products.InventoryCount.Gt(0)).Query()
+text, args, err := q.Build()
+```
+
+Use BuildFor(arel.SQLite) for SQLite, FirstQuery().Build() for a cap,
+and BuildCount or BuildExists for probes. The short forms save a few
+characters in diagnostics. They cannot explain an empty result. Commit
+`6557989` prevents them from returning partial statements in the meantime.
+
+### D18. Should relations expose Scope?
+
+I recommend using ordinary typed functions. The same scoped relation can
+pass directly into the next operation, as in Campfire's timeline.
+
+```go
+q := u.roomMessages(roomID)
+page := beforeMessage(q, anchor.CreatedAt, anchor.ID)
+```
+
+Scope chains multiple unary functions conveniently, but callers need
+closures to supply additional arguments. Both adapters implement the
+same loop. The generated fixture can replace
+`base.As("outside").Scope(withTags)` with `withTags(base.As("outside"))`.
+No application in this tree relies on Relation.Scope. Either spelling
+requires the function to preserve the caller's filters.
+
 ### D14. How should nullable PostgreSQL multiranges scan?
 
 With pgx v5.13.0 a nullable `int8multirange` on a generated model can
