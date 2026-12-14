@@ -290,3 +290,31 @@ func TestCalendarDateDialect(t *testing.T) {
 		}
 	}
 }
+
+func TestSQLiteMatchKeysAlias(t *testing.T) {
+	ctx := t.Context()
+	db, err := sql.Open("sqlite", ":memory:")
+	must(t, err)
+	defer db.Close()
+	_, err = db.ExecContext(ctx, `CREATE TABLE items (column1 INTEGER PRIMARY KEY);
+		INSERT INTO items VALUES (10), (20)`)
+	must(t, err)
+	keys := [][]arel.Argument{{arel.Arg("", "", 20)}, {arel.Arg("", "", 10)}}
+	for _, alias := range []string{"items", "_grail_keys", "_Grail_Keys"} {
+		q := arel.From[item]("", "items").As(alias)
+		query, args, err := q.MatchKeysFor(arel.SQLite, "", []string{"column1"}, keys)
+		must(t, err)
+		rows, err := db.QueryContext(ctx, query, args...)
+		must(t, err)
+		got := map[int]int{}
+		for rows.Next() {
+			var pos, key int
+			must(t, rows.Scan(&pos, &key))
+			got[pos] = key
+		}
+		must(t, rows.Err())
+		if len(got) != 2 || got[0] != 20 || got[1] != 10 {
+			t.Fatal(query, got)
+		}
+	}
+}

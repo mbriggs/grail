@@ -127,7 +127,7 @@ func (q selectCore) matchKeysFor(d Dialect, src string, columns []string, keys [
 		}
 	}
 	alias := "_grail_keys"
-	for q.qualifier() == alias || src == alias {
+	for d.sameAlias(alias, q.qualifier()) || d.sameAlias(alias, src) {
 		alias += "_"
 	}
 	position := "n"
