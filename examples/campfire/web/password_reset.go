@@ -22,11 +22,11 @@ func (a *app) newPasswordReset(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/first_run", http.StatusFound)
 		return
 	}
-	page{Alert: alerts.Take(w, r)}.render(w, r, "requestReset", http.StatusOK)
+	page{Alert: resetAlert.take(w, r)}.render(w, r, "requestReset", http.StatusOK)
 }
 
 func resetNotice(w http.ResponseWriter, r *http.Request, code string) {
-	alerts.Set(w, r, code)
+	resetAlert.set(w, r, code)
 	http.Redirect(w, r, newResetPath, http.StatusFound)
 }
 

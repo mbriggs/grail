@@ -16,7 +16,8 @@ try {
   await page.getByText("Settings saved.").waitFor()
   assert.equal(await page.getByLabel("Bio").inputValue(), "Research & design")
 
-  const replay = await browser.newPage()
+  const context = await browser.newContext()
+  const replay = await context.newPage()
   replay.setDefaultTimeout(6000)
   await replay.goto(link)
   assert.equal(replay.url(), base + "/session/password_resets/new")
@@ -26,6 +27,20 @@ try {
   await replay.getByLabel("Password", {exact:true}).fill("replacement passphrase")
   await replay.getByRole("button", {name: "Sign in"}).click()
   await replay.getByRole("link", {name: "Profile"}).waitFor()
+
+  const editor = await context.newPage()
+  editor.setDefaultTimeout(6000)
+  await editor.goto(base + "/users/me/profile")
+  await editor.getByLabel("Bio").fill("Stale edit")
+  await replay.getByRole("button", {name: "Sign out"}).click()
+  await replay.waitForURL(base + "/session/new")
+  const [response] = await Promise.all([
+    editor.waitForResponse(r => r.request().method() === "POST" && r.url() === base + "/users/me/profile"),
+    editor.getByRole("button", {name: "Save"}).click()
+  ])
+  assert.equal(response.status(), 403)
+  await editor.goto(base + "/users/me/profile")
+  assert.equal(editor.url(), base + "/session/new")
 } finally {
   await browser.close()
 }

@@ -157,9 +157,10 @@ The [scope proposal](../DECISIONS.md#d20-which-rails-capabilities-should-grail-o
 distinguishes framework work from application policy. These are acceptance
 scenarios. A working library integration can satisfy one.
 
-- [ ] **Sessions and controllers.** Sign in, rotate a session, revoke it in
-  another tab and retry a protected request. Check redirects, CSRF, scoped
-  flash and method errors across overlapping room routes.
+- [x] **Sessions and controllers.** [HTTP and Chromium checks](../COVERAGE.md#sessions-across-tabs)
+  cover rotation, revocation, protected retries, CSRF, destination notices
+  and overlapping routes. [D26](../DECISIONS.md#d26-retire-the-fixed-name-webflash-map)
+  tracks the unused public flash helper.
 - [ ] **Views, Turbo and assets.** Render the same form as a full page and
   a partial. Verify escaped invalid redisplay, a live update, ordinary HTML
   fallback and asset invalidation after deployment.

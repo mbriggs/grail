@@ -13,7 +13,12 @@ import (
 func TestForwardingBoundary(t *testing.T) {
 	inner := web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Client", web.RemoteIP(r))
-		web.Flash{"ok": "Saved"}.Set(w, r, "ok")
+		flash := web.Flash{"ok": "Saved"}
+		if r.URL.Path == "/consume" {
+			w.Header().Set("Notice", flash.Take(w, r))
+		} else {
+			flash.Set(w, r, "ok")
+		}
 		w.WriteHeader(204)
 	}))
 	if _, err := web.TrustProxies(inner, "10.0.0.0/8, bad"); err == nil {
@@ -65,10 +70,19 @@ func TestForwardingBoundary(t *testing.T) {
 		if len(cookies) != 2 {
 			t.Fatal(cookies)
 		}
+		next := r.Clone(t.Context())
+		next.URL.Path = "/consume"
 		for _, c := range cookies {
+			next.AddCookie(c)
 			if c.Secure != tc.secure || !c.HttpOnly || c.Path != "/" || c.Domain != "" || strings.HasPrefix(c.Name, "__Host-") != tc.secure {
 				t.Fatal(tc, c.Name)
 			}
+		}
+		w = httptest.NewRecorder()
+		h.ServeHTTP(w, next)
+		cleared := w.Result().Cookies()
+		if w.Header().Get("Notice") != "Saved" || len(cleared) != 1 || cleared[0].MaxAge >= 0 || cleared[0].Secure != tc.secure || strings.HasPrefix(cleared[0].Name, "__Host-") != tc.secure {
+			t.Fatal(tc, w.Header())
 		}
 	}
 }

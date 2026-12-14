@@ -31,7 +31,7 @@ func TestProfile(t *testing.T) {
 		t.Helper()
 		fields.Set("_method", "PATCH")
 		expect(t, b.request("/users/99/profile", fields, avatar), 302, profilePath)
-		if c := b.cookies["grail_flash"]; c == nil || c.Value != code {
+		if c := b.cookies["profile_alert"]; c == nil || c.Value != code {
 			t.Fatal("profile flash", c, code)
 		}
 		res := b.request(profilePath, nil, nil)
@@ -164,7 +164,7 @@ func TestProfileChallengeBudget(t *testing.T) {
 			values.Set("user[password]", "replacement")
 		}
 		expect(t, b.request(profilePath, values, nil), 302, profilePath)
-		if c := b.cookies["grail_flash"]; c == nil || c.Value != want {
+		if c := b.cookies["profile_alert"]; c == nil || c.Value != want {
 			t.Fatal("challenge outcome", c, want)
 		}
 	}
@@ -259,12 +259,65 @@ func TestProfileEmailConflict(t *testing.T) {
 	old := b.cookies["session_token"].Value
 	values := url.Values{"_method": {"PATCH"}, "user[name]": {"Changed"}, "user[password]": {"changed password"}, "user[email_address]": {"OTHER@example.org"}, "user[password_challenge]": {"secret123456"}}
 	expect(t, b.request(profilePath, values, nil), 302, profilePath)
-	if c := b.cookies["grail_flash"]; c == nil || c.Value != "taken" {
+	if c := b.cookies["profile_alert"]; c == nil || c.Value != "taken" {
 		t.Fatal("expected email conflict", c)
 	}
 	session, err := chat.Resume(ctx, db, old, chat.Device{})
 	check(t, err)
 	if session.User.Name != "Ada" || session.User.EmailAddress != "ada@example.org" {
 		t.Fatal("partial edit persisted")
+	}
+}
+
+func TestProfileAcrossTabs(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	b, _ := installed(t, db)
+	expect(t, b.request("/session", url.Values{"_method": {"DELETE"}}, nil), 302, "/")
+	expect(t, b.request("/session/new", nil, nil), 200, "")
+	expect(t, b.request("/session", url.Values{"email_address": {"ada@example.org"}, "password": {"secret123456"}}, nil), 302, "/")
+	expect(t, b.request(profilePath, nil, nil), 200, "")
+	// Tabs share the cookie jar, but each open form retains its own token.
+	stale := b.token
+	old := b.cookies["session_token"]
+	expect(t, b.request(profilePath, url.Values{"_method": {"PATCH"}, "user[password]": {"new password"}, "user[password_challenge]": {"secret123456"}}, nil), 302, profilePath)
+	if current := b.cookies["session_token"]; current == nil || current.Value == old.Value {
+		t.Fatal("session did not rotate")
+	}
+	update := url.Values{"_method": {"PATCH"}, "user[name]": {"stale edit"}}
+	for _, page := range []struct {
+		path   string
+		notice bool
+	}{{"/account/edit", false}, {profilePath, true}, {profilePath, false}} {
+		res := b.request(page.path, nil, nil)
+		expect(t, res, 200, "")
+		if strings.Contains(res.Body.String(), "Settings saved.") != page.notice {
+			t.Fatalf("wrong flash on %s, expected notice %t", page.path, page.notice)
+		}
+	}
+	// The new session now has a valid CSRF cookie. The other tab still
+	// holds the pre-rotation form token.
+	current := b.token
+	b.token = stale
+	expect(t, b.request(profilePath, update, nil), 403, "")
+	b.token = current
+
+	// A second tab logs out. The shared jar loses both cookies. Replaying
+	// the complete pre-logout request separately must also fail on the server.
+	replay := newBrowser(b.handler)
+	replay.token = b.token
+	for name, c := range b.cookies {
+		replay.cookies[name] = c
+	}
+	expect(t, b.request("/session", url.Values{"_method": {"DELETE"}}, nil), 302, "/")
+	expect(t, b.request(profilePath, update, nil), 403, "")
+	expect(t, replay.request(profilePath, update, nil), 302, "/session/new")
+	if replay.cookies["session_token"] != nil {
+		t.Fatal("revoked cookie retained")
+	}
+	user, err := chat.Users.Find(t.Context(), db, 1)
+	check(t, err)
+	if user.Name != "Ada" {
+		t.Fatal(user.Name)
 	}
 }

@@ -25,6 +25,23 @@ Both modules cross-built for Windows amd64 and passed golangci-lint
 v2.16.0. A temporary
 negative fixture triggered SA4006, bodyclose and durationcheck.
 
+## Sessions across tabs
+
+[Campfire profile requests](examples/campfire/profile_test.go) exercised
+sign-in, credential rotation and logout with a shared cookie jar. A
+profile notice previously appeared on account settings when another tab
+opened it first. Each screen now consumes its own fixed code on GET.
+[Chromium](examples/campfire/testdata/password_reset.mjs) submitted an
+open editor after logout in another tab, received 403 and followed a fresh
+GET to sign-in. Replaying a complete revoked cookie and token pair through
+the HTTP handler also left the user unchanged.
+
+[Room methods](examples/campfire/web/routes_test.go) check authenticated
+route selection, 404, 405 and Allow across overlapping room paths.
+[Stockroom](examples/store/store_test.go) separately checks encrypted
+notices across replicas. Campfire's codes are editable presentation hints.
+Two tabs on the same screen may still see the same notice.
+
 ## Nested writes
 
 [PostgreSQL and SQLite order histories](record/nested_history_test.go)

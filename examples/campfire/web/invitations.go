@@ -50,7 +50,7 @@ func (a *app) invite(w http.ResponseWriter, r *http.Request, s chat.Session) {
 		web.Failure(w, r, err)
 		return
 	}
-	page{InviteURL: a.origin + "/join/" + account.JoinCode, Admin: s.User.Administrator(), VerifyEmail: account.VerifyEmailAddresses, RestrictEmoji: account.RestrictCustomEmojiToAdministrators, RestrictRooms: account.RestrictRoomCreationToAdministrators, MailDisabled: a.invitations.MailDisabled, Alert: alerts.Take(w, r)}.render(w, r, "invite", 200)
+	page{InviteURL: a.origin + "/join/" + account.JoinCode, Admin: s.User.Administrator(), VerifyEmail: account.VerifyEmailAddresses, RestrictEmoji: account.RestrictCustomEmojiToAdministrators, RestrictRooms: account.RestrictRoomCreationToAdministrators, MailDisabled: a.invitations.MailDisabled, Alert: accountAlert.take(w, r)}.render(w, r, "invite", 200)
 }
 
 func (a *app) resetCode(w http.ResponseWriter, r *http.Request, s chat.Session) {
@@ -81,7 +81,7 @@ func accountResult(w http.ResponseWriter, r *http.Request, err error, notice str
 		web.Failure(w, r, err)
 		return
 	}
-	alerts.Set(w, r, notice)
+	accountAlert.set(w, r, notice)
 	http.Redirect(w, r, "/account/edit", 302)
 }
 
@@ -97,7 +97,7 @@ func (a *app) join(w http.ResponseWriter, r *http.Request, account chat.Account)
 		return
 	}
 	if r.Method != "POST" {
-		page{JoinPath: path, Name: account.Name, Email: email, VerificationToken: token, Alert: alerts.Take(w, r)}.render(w, r, "setup", 200)
+		page{JoinPath: path, Name: account.Name, Email: email, VerificationToken: token, Alert: joinAlert.take(w, r)}.render(w, r, "setup", 200)
 		return
 	}
 	d := device(r)
@@ -128,7 +128,7 @@ func (a *app) join(w http.ResponseWriter, r *http.Request, account chat.Account)
 			email = strings.ToLower(strings.TrimSpace(input.EmailAddress))
 		}
 		http.Redirect(w, r, "/session/new?email_address="+url.QueryEscape(email), 302)
-	case rejected(w, r, err):
+	case rejected(w, r, err, joinAlert):
 		if email != "" {
 			path += "?verification_token=" + url.QueryEscape(token)
 		}
@@ -144,7 +144,7 @@ func verificationError(w http.ResponseWriter, r *http.Request, path, token strin
 		return
 	}
 	if token != "" {
-		alerts.Set(w, r, "expired")
+		verifyAlert.set(w, r, "expired")
 	}
 	http.Redirect(w, r, path+"/email_verification", 302)
 }
@@ -156,7 +156,7 @@ func (a *app) verify(w http.ResponseWriter, r *http.Request, account chat.Accoun
 		return
 	}
 	if r.Method != "POST" {
-		page{Name: account.Name, JoinPath: path, Alert: alerts.Take(w, r)}.render(w, r, "verify", 200)
+		page{Name: account.Name, JoinPath: path, Alert: verifyAlert.take(w, r)}.render(w, r, "verify", 200)
 		return
 	}
 	email := strings.ToLower(strings.TrimSpace(r.PostForm.Get("email_address")))
@@ -165,7 +165,7 @@ func (a *app) verify(w http.ResponseWriter, r *http.Request, account chat.Accoun
 		web.Failure(w, r, err)
 		return
 	}
-	alerts.Set(w, r, notice)
+	verifyAlert.set(w, r, notice)
 	http.Redirect(w, r, path+"/email_verification", 302)
 }
 

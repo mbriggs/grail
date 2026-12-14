@@ -15,7 +15,7 @@ const profilePath = "/users/me/profile"
 // Like Campfire's Current.user, the session alone determines whose profile
 // this is, even when a URL specifies another user.
 func (a *app) profile(w http.ResponseWriter, r *http.Request, s chat.Session) {
-	p := page{Alert: alerts.Take(w, r)}
+	p := page{Alert: profileAlert.take(w, r)}
 	p.Viewer = *s.User
 	rooms, err := s.User.RoomList(r.Context(), a.db)
 	if err != nil {
@@ -66,7 +66,7 @@ func (a *app) updateProfile(w http.ResponseWriter, r *http.Request, s chat.Sessi
 			return
 		}
 		if !ok {
-			alerts.Set(w, r, "limited")
+			profileAlert.set(w, r, "limited")
 			http.Redirect(w, r, profilePath, http.StatusFound)
 			return
 		}
@@ -78,7 +78,7 @@ func (a *app) updateProfile(w http.ResponseWriter, r *http.Request, s chat.Sessi
 		http.Redirect(w, r, "/session/new", http.StatusFound)
 		return
 	case errors.Is(err, chat.ErrRegistered):
-		alerts.Set(w, r, "taken")
+		profileAlert.set(w, r, "taken")
 	case errors.As(err, &issues):
 		for issue := range issues.All() {
 			code := issue.Field
@@ -88,7 +88,7 @@ func (a *app) updateProfile(w http.ResponseWriter, r *http.Request, s chat.Sessi
 					code = "wrong"
 				}
 			}
-			alerts.Set(w, r, code)
+			profileAlert.set(w, r, code)
 			break
 		}
 	case err != nil:
@@ -99,7 +99,7 @@ func (a *app) updateProfile(w http.ResponseWriter, r *http.Request, s chat.Sessi
 			setSession(w, r, rotation.Token)
 			a.disconnectSessions(r.Context(), rotation.Revoked, true)
 		}
-		alerts.Set(w, r, "saved")
+		profileAlert.set(w, r, "saved")
 	}
 	http.Redirect(w, r, profilePath, http.StatusFound)
 }

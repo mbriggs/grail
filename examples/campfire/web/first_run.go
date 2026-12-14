@@ -24,7 +24,7 @@ func (a *app) setup(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if r.Method != "POST" {
-		page{Alert: alerts.Take(w, r)}.render(w, r, "setup", 200)
+		page{Alert: setupAlert.take(w, r)}.render(w, r, "setup", 200)
 		return
 	}
 	input, err := registration(r)
@@ -36,7 +36,7 @@ func (a *app) setup(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, chat.ErrConfigured):
 		http.Redirect(w, r, "/", 302)
-	case rejected(w, r, err):
+	case rejected(w, r, err, setupAlert):
 		http.Redirect(w, r, "/first_run", 302)
 	case err != nil:
 		web.Failure(w, r, err)
@@ -45,7 +45,35 @@ func (a *app) setup(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-var alerts = web.Flash{
+// A tab opening another screen must not consume this redirect's notice.
+// Names are fixed so neither invitation tokens nor user IDs enter cookie names.
+type alertCookie string
+
+const (
+	setupAlert   alertCookie = "setup_alert"
+	accountAlert alertCookie = "account_alert"
+	joinAlert    alertCookie = "join_alert"
+	verifyAlert  alertCookie = "verify_alert"
+	resetAlert   alertCookie = "reset_alert"
+	profileAlert alertCookie = "profile_alert"
+)
+
+func (a alertCookie) set(w http.ResponseWriter, r *http.Request, code string) {
+	if _, ok := alerts[code]; ok {
+		cookie(w, r, string(a), code, 60)
+	}
+}
+
+func (a alertCookie) take(w http.ResponseWriter, r *http.Request) string {
+	c, err := r.Cookie(web.HostCookieName(r, string(a)))
+	if err != nil || r.Method != http.MethodGet {
+		return ""
+	}
+	cookie(w, r, string(a), "", -1)
+	return alerts[c.Value]
+}
+
+var alerts = map[string]string{
 	"reset_sent":    "Check your email for a link to choose a new password.",
 	"challenge":     "Enter your current password to change your email address or password.",
 	"wrong":         "That isn't your current password.",
@@ -63,14 +91,14 @@ var alerts = web.Flash{
 	"saved":         "Settings saved.",
 }
 
-func rejected(w http.ResponseWriter, r *http.Request, err error) bool {
+func rejected(w http.ResponseWriter, r *http.Request, err error, destination alertCookie) bool {
 	var invalid model.Errors[chat.Registration]
 	if !errors.As(err, &invalid) {
 		return false
 	}
 	for _, field := range []string{"name", "email_address", "password", "avatar"} {
 		if invalid.First(field) != "" {
-			alerts.Set(w, r, field)
+			destination.set(w, r, field)
 			return true
 		}
 	}

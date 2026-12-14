@@ -106,12 +106,19 @@ Review fixture changes before accepting them. The Go test needs GRAIL_TEST_URL.
 |---|---|
 | Multipart form binding | Added [web.FormsWithLimit](../../web/csrf.go) and tests for CSRF, method overrides and a total request limit. Existing web.Forms callers retain 64 KiB. |
 | Session and request state | Application-owned opaque random cookie with SHA-256 digest in PostgreSQL, bcrypt passwords and explicit session parameters. Rails signs its token cookie. Go creates the initial session inside the setup transaction. |
-| Validation across redirects | [web.Flash](../../web/flash.go) uses a one-use cookie to select a fixed message for setup, sign-in and invitations. Go normalizes email and enforces required inputs on the server. |
+| Validation across redirects | [Destination cookies](web/first_run.go) carry editable codes for fixed presentation text. A GET for one screen leaves notices for other screens intact. Sign-in errors render directly. |
 | Uploads | New avatars store only the display PNG, scaled to fit 512×512 without enlarging small images. Existing rows retain their dimensions. It accepts PNG, JPEG, WebP and the first frame of GIF, up to 16,384 pixels per axis, 16 million pixels total (8 million for 16-bit PNG) and a 6 MiB total request. Rails uses Active Storage and a 250-million-pixel guard. Signed URLs and external storage remain open. |
 | Associations | The creator FK generates Users.Rooms. The two read-only paths in [grail.json](grail.json) follow memberships. Actual visibility follows Users.RoomsThroughMemberships. Messages expose no generated link writes. [AccessibleRooms](chat/room.go) names that distinction and LandingRoom orders by last visit using a typed CASE expression. |
 | PostgreSQL concurrency | A constrained singleton key selects one installer. Credential rechecks take a shared lock before inserting a session. Shared room changes lock the singleton account against concurrent signup. Direct creation takes a transaction advisory lock on sorted, deduplicated participant IDs, then compares the exact set in memberships. All workers must use this creation path. |
 
 ## Profile edits and session rotation
+
+[Cross-tab requests](profile_test.go) exercise password rotation, sign-out
+and replay of the old cookie and form token. Stale forms fail CSRF checks
+after the shared cookies change. Replaying the old pair reaches session
+lookup, which rejects the revoked session. Profile and account settings
+have separate notices. Concurrent requests to the same screen can still
+see the same notice. No cookie grants permission or carries submitted text.
 
 A separate run of `test/controllers/users/profiles_controller_test.rb` and
 `test/models/session_test.rb` passed 28 tests with 135 assertions and no skips

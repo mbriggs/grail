@@ -538,3 +538,24 @@ bytes without adding another layer. Moving methods as well saved more,
 but required rewriting 30 calls in ten application files. If low-level
 source compatibility takes priority, keep the current API while exploring
 a smaller alias surface. Neither option is adopted.
+
+### D26. Retire the fixed-name web.Flash map?
+
+[Campfire](examples/campfire/profile_test.go) reproduced a profile notice
+appearing in an account tab. Both screens consumed the same cookie.
+Campfire now uses a fixed set of screen names with its existing cookie
+helper. Stockroom checks a destination inside encrypted FlashStore data.
+
+```go
+// Campfire, fixed untrusted display code
+profileAlert.set(w, r, "saved")
+
+// Stockroom, encrypted application text
+flash.Set("notice", notice{Path: path, Text: text})
+```
+
+I recommend removing web.Flash once we accept the source break. Its only
+remaining repository caller is a proxy test. Keep FlashStore for encrypted
+messages. If another app needs editable codes, compare sharing a named
+cookie helper with keeping the short policy in the app. Neither approach
+guarantees exactly-once delivery between tabs viewing the same screen.

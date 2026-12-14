@@ -209,7 +209,7 @@ func TestPasswordResetBudget(t *testing.T) {
 	expect(t, b.request(resets+"/new", nil, nil), 200, "")
 	for i, email := range []string{"ada@example.org", " ADA@example.org ", "Ada@example.org", "ada@example.org"} {
 		expect(t, b.request(resets, url.Values{"email_address": {email}}, nil), 302, resets+"/new")
-		if limited := b.cookies["grail_flash"].Value == "limited"; limited != (i == 3) {
+		if limited := b.cookies["reset_alert"].Value == "limited"; limited != (i == 3) {
 			t.Fatal(i, limited)
 		}
 	}
@@ -217,12 +217,12 @@ func TestPasswordResetBudget(t *testing.T) {
 	values := url.Values{"_method": {"PATCH"}, "password": {"my password"}}
 	for range 6 {
 		expect(t, b.request(resets+"/invalid", values, nil), 302, resets+"/new")
-		if b.cookies["grail_flash"].Value != "expired" {
+		if b.cookies["reset_alert"].Value != "expired" {
 			t.Fatal("early limit")
 		}
 	}
 	expect(t, b.request(links[0], values, nil), 302, resets+"/new")
-	if b.cookies["grail_flash"].Value != "limited" {
+	if b.cookies["reset_alert"].Value != "limited" {
 		t.Fatal("IP limit missed")
 	}
 	_, err := chat.PasswordResetOwner(t.Context(), db, strings.TrimPrefix(links[0], resets+"/"))
