@@ -30,7 +30,7 @@ type columnType struct {
 type postgresBackend struct{}
 
 func (postgresBackend) column(c schema.Column) columnType {
-	typ := columnType{scalar: scalar(c), ordered: ordered(c)}
+	typ := columnType{scalar: scalar(c), ordered: ordered(c), date: c.TypeSchema == "pg_catalog" && c.Type == "date"}
 	// XML also scans into a string, but has no native text operators.
 	if typ.scalar == "string" && typ.ordered {
 		typ.textColumn = "Text"
@@ -40,7 +40,6 @@ func (postgresBackend) column(c schema.Column) columnType {
 	if c.TypeSchema == "pg_catalog" && !c.Array {
 		typ.version = c.Type == "int4" || c.Type == "int8"
 		typ.timestamp = c.Type == "timestamp" || c.Type == "timestamptz"
-		typ.date = c.Type == "date"
 		a := sums[c.Type]
 		typ.sum, typ.average = a[0], a[1]
 	}
@@ -463,6 +462,16 @@ func (b postgresBackend) relation(g *generator, t schema.Table, model, name, fie
 	fmt.Fprintf(&g.body, "type table%s struct {\nrecord.Relation[%s]\n%s}\nvar %s = table%s{\nRelation:%s,\n%s}\n\n", model, model, fields, name, model, b.source(t), values)
 }
 
+// Diff and Save must agree on what a column stores. DATE and timestamp
+// columns share a Go type, including inside PostgreSQL arrays.
+func (g *generator) comparisonField(relation string, c schema.Column) string {
+	field := "&" + relation + "." + QueryField(c.Name)
+	if g.backend.column(c).date {
+		return "record.DateField(" + field + ")"
+	}
+	return field
+}
+
 // Compare the two database snapshots without following association pointers.
 func (g *generator) diff(t schema.Table, model, relation string) {
 	fmt.Fprintf(&g.body, "func (ops%s) Diff(before,after *%s) record.Diff[%s] {\nvar d record.Diff[%s]\n", model, model, model, model)
@@ -474,7 +483,7 @@ func (g *generator) diff(t schema.Table, model, relation string) {
 		field := GoName(c.Name)
 		// Use the existing column address. Passing its value through the
 		// interface allocates even when the column hasn't changed.
-		fmt.Fprintf(&g.body, "record.%s(&d,&%s.%s,before.%s,after.%s)\n", op, relation, QueryField(c.Name), field, field)
+		fmt.Fprintf(&g.body, "record.%s(&d,%s,before.%s,after.%s)\n", op, g.comparisonField(relation, c), field, field)
 	}
 	fmt.Fprintln(&g.body, "return d\n}")
 }

@@ -16,6 +16,7 @@ func testNamedIndexes(t *testing.T, db indexDB) {
 	t.Run("counters", func(t *testing.T) { testCounterWrites(t, db) })
 	t.Run("touch", func(t *testing.T) { testTouch(t, db) })
 	t.Run("null defaults", func(t *testing.T) { testNullDefaults(t, db) })
+	t.Run("date changes", func(t *testing.T) { testDateChanges(t, db) })
 	t.Run("calendar defaults", func(t *testing.T) { testCalendarDefaults(t, db) })
 	t.Run("bulk timestamps", func(t *testing.T) { testBulkTimestamps(t, db) })
 	t.Run("save", func(t *testing.T) { testSave(t, db) })
@@ -54,6 +55,48 @@ func testNamedIndexes(t *testing.T, db indexDB) {
 		if _, err := Titles.InsertAll(ctx, db, rows("wrong", "live", "bad"), record.InsertOptions[Title]{UniqueIndex: invalid}); err == nil {
 			t.Fatal(invalid)
 		}
+	}
+}
+
+func testDateChanges(t *testing.T, db indexDB) {
+	ctx := t.Context()
+	west := time.FixedZone("west", -5*3600)
+	start := time.Date(2024, 2, 29, 0, 0, 0, 0, time.UTC)
+	same := time.Date(2024, 2, 29, 23, 30, 0, 0, west)
+	previous := start.In(west)
+	p := Titles
+	original, err := p.Create(ctx, db, p.Tenant.Set(8), p.Title.Set("dates"), p.State.Set("draft"), p.Note.Set("dates"), p.PublishedOn.Set(start), p.UpdatedAt.Set(start))
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := original
+	row.PublishedOn = &same
+	if p.Diff(&original, &row).Changed(p.PublishedOn) {
+		t.Error("time of day changed DATE")
+	}
+	saved, err := p.Save(ctx, db, row)
+	if err != nil || !saved.UpdatedAt.Equal(original.UpdatedAt) {
+		t.Errorf("same day rewrote record: %v, %v", saved, err)
+	}
+	row.PublishedOn = &previous
+	delta := record.NullableChangeFor(p.Diff(&original, &row), p.PublishedOn)
+	if !delta.Changed() || delta.After == nil || *delta.After != previous {
+		t.Error("lost change to previous calendar day", delta)
+	}
+	saved, err = p.Save(ctx, db, row)
+	if err != nil || saved.PublishedOn == nil || saved.PublishedOn.Format(time.DateOnly) != "2024-02-28" {
+		t.Fatalf("lost date write: %v, %v", saved, err)
+	}
+	saved.PublishedOn = nil
+	saved, err = p.Save(ctx, db, saved)
+	if err != nil || saved.PublishedOn != nil {
+		t.Fatal("lost NULL date", err)
+	}
+
+	a := Visit{CreatedOn: start, UpdatedAt: start}
+	b := Visit{CreatedOn: previous, UpdatedAt: previous}
+	if d := Visits.Diff(&a, &b); !d.Changed(Visits.CreatedOn) || d.Changed(Visits.UpdatedAt) {
+		t.Error("DATE and timestamp comparison", d.Names())
 	}
 }
 

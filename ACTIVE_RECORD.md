@@ -239,7 +239,12 @@ Inspect `actual.Names()` for the changed columns in schema order. The generated 
 Use `record.ChangeFor` for value fields and `record.NullableChangeFor` for pointer fields. Check `Changed()` before reading Before and After. An absent change or a mismatched accessor returns the zero Change. Nullable changes retain nil for SQL NULL. `diff.Changed(column)` checks either shape.
 
 [Column comparisons](record/changes_test.go) treat two `time.Time` values
-for the same instant as equal. Two NaNs of the same float type are equal.
+for the same instant as equal for timestamp columns. Regenerate models for
+`DATE` columns and PostgreSQL `date[]` arrays. Their generated `Diff` and
+`Save` compare calendar days in each value’s own location. A change from
+midnight UTC to the same instant in Toronto can move the stored date back
+one day. A different hour on the same local day leaves the date unchanged.
+The change still exposes the original Go values. Two NaNs of the same float type are equal.
 These rules also apply element by element to `[]time.Time`, `[]float32`
 and `[]float64`. PostgreSQL geometric values and their arrays compare each
 coordinate and coefficient by the same NaN rule. Order matters. A nil slice and an empty slice differ.
@@ -249,7 +254,7 @@ Other values use Go deep equality, so byte content matters and text
 comparisons ignore database collations. Choose application-specific equality
 before constructing an assignment. Keep slices, pointers and other
 referenced values immutable while using assignments or a diff. Copy mutable
-data before editing in place. Grail stores no hidden history on generated rows.
+data before editing in place. Save uses the private revision. Diff uses the two rows you pass in.
 
 ## Deferred touches
 

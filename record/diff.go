@@ -77,39 +77,56 @@ func NullableChangeFor[T, V any](d Diff[T], field Nullable[T, V]) Change[*V] {
 	return change
 }
 
+type dateField[T, V any] struct{ Nullable[T, V] }
+
+func (dateField[T, V]) calendarDate() {}
+
+// DateField marks a generated DATE or DATE[] comparison. Only the calendar
+// day in each value's own location participates in equality. The change
+// still retains the caller's original time values.
+func DateField[T any, V time.Time | []time.Time](field Nullable[T, V]) Nullable[T, V] {
+	return dateField[T, V]{field}
+}
+
+func sameDay(a, b time.Time) bool {
+	y, m, d := a.Date()
+	yy, mm, dd := b.Date()
+	return y == yy && m == mm && d == dd
+}
+
 // Compare adds a single non-nullable column to a generated comparison.
 // Compare each column once, in schema order.
 func Compare[T, V any](d *Diff[T], field Writable[T, V], before, after V) {
-	if !sameValue(before, after) {
+	if !sameValue(field, before, after) {
 		d.fields = append(d.fields, difference{arel.Name(field), Change[V]{before, after, true}})
 	}
 }
 
 // CompareNullable compares the values behind nullable column pointers.
 func CompareNullable[T, V any](d *Diff[T], field Nullable[T, V], before, after *V) {
-	if !sameNullable(before, after) {
+	if !sameNullable(field, before, after) {
 		d.fields = append(d.fields, difference{arel.Name(field), Change[*V]{before, after, true}})
 	}
 }
 
-func sameNullable[V any](a, b *V) bool {
+func sameNullable[V any](field any, a, b *V) bool {
 	if a == nil || b == nil {
 		return a == b
 	}
-	return sameValue(*a, *b)
+	return sameValue(field, *a, *b)
 }
 
 // AppendChange adds a generated assignment when the value differs or the
 // column requires an explicit value on insert, even for a Go zero value.
 func AppendChange[T, V any](fields *Row[T], field Writable[T, V], before, after V, required bool) {
-	if required || !sameValue(before, after) {
+	if required || !sameValue(field, before, after) {
 		*fields = append(*fields, field.Set(after))
 	}
 }
 
 // AppendNullableChange preserves SQL NULL independently of the Go zero value.
 func AppendNullableChange[T, V any](fields *Row[T], field Nullable[T, V], before, after *V) {
-	if sameNullable(before, after) {
+	if sameNullable(field, before, after) {
 		return
 	}
 	if after == nil {
@@ -119,14 +136,17 @@ func AppendNullableChange[T, V any](fields *Row[T], field Nullable[T, V], before
 	*fields = append(*fields, field.Set(*after))
 }
 
-// Compare column values independently of location and NaN encoding.
+// Compare instants unless the generated column stores calendar days.
 // SQL equality can still differ (for example, a NOCASE collation).
-func sameValue[V any](a, b V) bool {
+func sameValue[V any](field any, a, b V) bool {
 	switch x := any(a).(type) {
 	case string, bool, int, int16, int32, int64, uint32:
 		return any(a) == any(b)
 	case time.Time:
 		other, ok := any(b).(time.Time)
+		if _, date := field.(interface{ calendarDate() }); date {
+			return ok && sameDay(x, other)
+		}
 		return ok && x.Equal(other)
 	case float32:
 		y, ok := any(b).(float32)
@@ -135,6 +155,9 @@ func sameValue[V any](a, b V) bool {
 		y, ok := any(b).(float64)
 		return ok && sameFloat(x, y)
 	case []time.Time:
+		if _, date := field.(interface{ calendarDate() }); date {
+			return sameSlice(x, b, sameDay)
+		}
 		return sameSlice(x, b, time.Time.Equal)
 	case []float32:
 		return sameSlice(x, b, sameFloat[float32])

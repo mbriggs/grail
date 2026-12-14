@@ -39,7 +39,7 @@ func (table ops%[1]s) Save(ctx context.Context, db %[2]s.DB, row %[1]s) (%[1]s,e
 		} else if !hasValueDefault(c) && c.Identity == "" && c.Sequence == "" && !slices.Contains(policy.stamps, name) {
 			required = ",insert"
 		}
-		fmt.Fprintf(&g.body, "record.%s(&fields,&%s.%s,before.%s,row.%s%s)\n", method, RelationName(t.Name), QueryField(name), GoName(name), GoName(name), required)
+		fmt.Fprintf(&g.body, "record.%s(&fields,%s,before.%s,row.%s%s)\n", method, g.comparisonField(RelationName(t.Name), c), GoName(name), GoName(name), required)
 		if key {
 			fmt.Fprintln(&g.body, "}")
 		}

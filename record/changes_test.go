@@ -112,3 +112,27 @@ func TestCompareNullable(t *testing.T) {
 		}
 	}
 }
+
+func TestCalendarDateChanges(t *testing.T) {
+	day := record.DateField(arel.Column[item, time.Time]("day"))
+	days := record.DateField(arel.Column[item, []time.Time]("days"))
+	for _, base := range []time.Time{
+		time.Date(2024, 2, 29, 0, 0, 0, 0, time.UTC),
+		time.Date(2025, 12, 31, 23, 59, 59, 0, time.UTC),
+	} {
+		for offset := -12 * 60; offset <= 14*60; offset += 15 {
+			zone := time.FixedZone("", offset*60)
+			for _, at := range []time.Time{base.In(zone), base.Add(12 * time.Hour).In(zone)} {
+				want := at.Format(time.DateOnly) != base.Format(time.DateOnly)
+				var delta record.Diff[item]
+				record.Compare(&delta, day, base, at)
+				record.Compare(&delta, days, []time.Time{base, base}, []time.Time{base, at})
+				var fields record.Row[item]
+				record.AppendChange(&fields, day, base, at, false)
+				if delta.Changed(day) != want || delta.Changed(days) != want || (len(fields) > 0) != want {
+					t.Fatalf("%v to %v: %v, %d assignments, want changed=%v", base, at, delta.Names(), len(fields), want)
+				}
+			}
+		}
+	}
+}

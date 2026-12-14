@@ -450,6 +450,20 @@ func checkCalendarArrays(t *testing.T, tx pgx.Tx, stored Product) {
 	if (*draft.Moments)[1].Sub((*draft.Moments)[0]) != time.Hour {
 		t.Fatal("lost offset in repeated hour")
 	}
+	day := (*draft.Days)[0]
+	(*draft.Days)[0] = day.Add(time.Hour)
+	if Products.Diff(&stored, &draft).Changed(Products.Days) {
+		t.Error("time of day changed date array")
+	}
+	(*draft.Days)[0] = day.In(time.FixedZone("west", -5*3600))
+	if !Products.Diff(&stored, &draft).Changed(Products.Days) {
+		t.Error("lost previous day in date array")
+	}
+	draft.ID = 8024
+	moved, err := Products.Save(t.Context(), tx, draft)
+	if err != nil || moved.Days == nil || len(*moved.Days) != 2 || (*moved.Days)[0].Format(time.DateOnly) != "2024-02-28" {
+		t.Fatal("lost date array write", err)
+	}
 	draft.ID = 8023
 	draft.Days = nil
 	(*draft.Starts)[0] = (*draft.Starts)[1]
