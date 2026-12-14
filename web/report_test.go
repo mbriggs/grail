@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -70,5 +71,39 @@ func TestReportErrors(t *testing.T) {
 		if e.Handled || e.Err != failure || e.Source != "application.action_dispatch" || len(e.Fields) != 1 || e.Fields["route"] != "GET /invite/{token}" {
 			t.Fatal(e.Fields)
 		}
+	}
+}
+
+func TestFailureBoundaries(t *testing.T) {
+	var reports []error
+	ctx := report.WithSubscriber(t.Context(), "test", func(_ context.Context, e report.Event) { reports = append(reports, e.Err) })
+	// Streaming JSON handlers can hit the limit after dispatch.
+	w := httptest.NewRecorder()
+	r := httptest.NewRequestWithContext(ctx, "POST", "/", strings.NewReader("too long"))
+	r.Body = http.MaxBytesReader(w, r.Body, 3)
+	_, err := io.ReadAll(r.Body)
+	if err == nil {
+		t.Fatal("missing body limit")
+	}
+	Failure(w, r, fmt.Errorf("decode: %w", err))
+	if w.Code != http.StatusRequestEntityTooLarge || len(reports) != 0 {
+		t.Error(w.Code, reports)
+	}
+
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	aborted := r.WithContext(canceled)
+	w = httptest.NewRecorder()
+	Failure(w, aborted, fmt.Errorf("query: %w", canceled.Err()))
+	if w.Body.Len() != 0 || len(w.Header()) != 0 || len(reports) != 0 {
+		t.Error(w, reports)
+	}
+
+	// A canceled sub-operation on a live request is still an application error.
+	reports = nil
+	w = httptest.NewRecorder()
+	Failure(w, r, context.Canceled)
+	if w.Code != 500 || len(reports) != 1 || !errors.Is(reports[0], context.Canceled) {
+		t.Error(w.Code, reports)
 	}
 }

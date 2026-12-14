@@ -224,7 +224,7 @@ func Send(ctx context.Context, err error, opts Options) {
 	}
 	e := Event{Err: err, Handled: !opts.Unhandled, Severity: opts.Severity, Source: opts.Source, Fields: merge(cfg.fields, opts.Fields), Stack: debug.Stack()}
 	for _, m := range cfg.middleware {
-		e.Fields = m(ctx, e)
+		e.Fields = m.apply(ctx, e)
 	}
 	for _, r := range cfg.subscribers {
 		copy := e
@@ -232,6 +232,20 @@ func Send(ctx context.Context, err error, opts Options) {
 		copy.Stack = slices.Clone(e.Stack)
 		r.deliver(ctx, copy)
 	}
+}
+
+// A failed redactor can leave sensitive or partially edited fields behind.
+// Give the next middleware a fresh map and keep delivering the original error.
+func (m Middleware) apply(ctx context.Context, e Event) (fields Fields) {
+	defer func() {
+		if recover() != nil {
+			slog.ErrorContext(ctx, "error reporting middleware panicked")
+		}
+		if fields == nil {
+			fields = make(Fields)
+		}
+	}()
+	return m(ctx, e)
 }
 
 func (r registration) deliver(ctx context.Context, e Event) {

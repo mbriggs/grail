@@ -361,3 +361,29 @@ func TestProxyLiteralOrigin(t *testing.T) {
 		}
 	}
 }
+
+func TestHTTP2RequiresUpgrade(t *testing.T) {
+	var connected atomic.Bool
+	s := &actioncable.Server{Connect: func(*http.Request) (actioncable.Connection, error) {
+		connected.Store(true)
+		return actioncable.Connection{}, nil
+	}}
+	server := httptest.NewUnstartedServer(s)
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	defer server.Close()
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Origin", server.URL)
+	resp, err := server.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.ProtoMajor != 2 || resp.StatusCode != http.StatusUpgradeRequired || connected.Load() {
+		t.Fatalf("%s %s, connected=%v", resp.Proto, resp.Status, connected.Load())
+	}
+}

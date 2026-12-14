@@ -68,11 +68,12 @@ unless a reproduced crash, silent write or data loss warrants interruption.
   validate without execution. [PostgreSQL statement triggers](../examples/store/none_test.go)
   distinguish skipping a write from executing one that matches no rows.
   [Write safety rules](../AREL.md#empty-scopes) still reject ungrouped pagination.
-- [ ] **Browser and request lifecycle.** Open a form, follow an external
-  link in another tab and submit the original form. Also verify cross-site
-  writes fail. Check flash expiry under clock skew, disconnected requests,
-  oversized bodies and panicking report middleware. Verify the installed
-  WebSocket library's upgrade path before adding HTTP/2 workarounds.
+- [x] **Browser and request lifecycle.** [Chromium](../web/browser_test.go)
+  verifies an external link preserves an open form and cross-site writes fail.
+  [Flash expiry](../web/flash_store_test.go), [canceled requests and body limits](../web/report_test.go)
+  and [failed field filters](../report/report_test.go) have regression tests.
+  The installed websocket.Accept requires a successful Hijack. A plain
+  [HTTP/2 GET](../actioncable/server_test.go) returns 426 before Connect.
 - [ ] **Cache and cable boundaries.** Hold a SQLite writer lock across a
   bulk cache write and measure remaining TTL after release. Check retention
   just below, at and above each engine's clock resolution. Compare Rails

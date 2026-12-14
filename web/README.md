@@ -63,7 +63,10 @@ on the request context see the matched route pattern. Reports use source
 `application.action_dispatch` and omit concrete URLs and query strings.
 Without a subscriber, the fallback logger includes the route and error type.
 `web.Failure` returns a generic 500 and reports the error. Missing rows from
-pgx and database/sql return 404 without reporting.
+pgx and database/sql return 404 without reporting. Body limit errors return
+413 without reporting. When both the request and the failed operation are
+canceled, the handler skips the response and report. Cancellation of a
+sub-operation on a live request still reports a failure.
 
 The middleware reports panics except `http.ErrAbortHandler` and rethrows
 the original value. The server retains control of connection handling and

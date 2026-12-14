@@ -177,3 +177,30 @@ func TestPropagationOrder(t *testing.T) {
 		})
 	}
 }
+
+func TestFailedFieldFilter(t *testing.T) {
+	for _, mode := range []string{"panic", "nil"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx := WithFields(Scope(t.Context()), Fields{"private": "sensitive"})
+			ctx = WithMiddleware(ctx, func(_ context.Context, e Event) Fields {
+				e.Fields["partial"] = "unfinished"
+				if mode == "panic" {
+					panic("redaction failed")
+				}
+				return nil
+			})
+			ctx = WithMiddleware(ctx, func(_ context.Context, e Event) Fields {
+				e.Fields["safe"] = "added"
+				return e.Fields
+			})
+			var events []Event
+			ctx = WithSubscriber(ctx, "capture", func(_ context.Context, e Event) { events = append(events, e) })
+			err := errors.New("original")
+			Record(ctx, err)
+			Record(ctx, err)
+			if len(events) != 1 || events[0].Err != err || len(events[0].Fields) != 1 || events[0].Fields["safe"] != "added" {
+				t.Fatal(events)
+			}
+		})
+	}
+}

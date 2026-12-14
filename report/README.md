@@ -30,7 +30,10 @@ no stable identity and can be delivered repeatedly. Outside a scope every
 call is independent.
 
 Event fields override inherited fields. `WithMiddleware` can filter or add
-fields before delivery. Subscribers receive independent copies of fields
+fields before delivery. If a filter panics or returns nil, the next filter
+receives an empty map so partially redacted fields cannot escape. A panic
+logs a generic message and delivery of the original error continues.
+Subscribers receive independent copies of fields
 and stack bytes. They run synchronously in registration order and may be
 called concurrently by separate operations. Keep them short and avoid
 waiting on resources held by the caller. A subscriber panic is logged and
