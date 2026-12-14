@@ -132,7 +132,7 @@ func TestInventoryCardinality(t *testing.T) {
 			f    func(context.Context, orm.DB) (bool, error)
 			want bool
 		}{
-			{tc.page.Empty, tc.count == 0}, {tc.page.Exists, tc.count > 0}, {tc.page.One, tc.count == 1}, {tc.page.Many, tc.count > 1},
+			{tc.page.Exists, tc.count > 0}, {tc.page.One, tc.count == 1}, {tc.page.Many, tc.count > 1},
 		} {
 			if got, err := check.f(ctx, conn); err != nil || got != check.want {
 				t.Fatalf("page of %d: got %v, want %v, error %v", tc.count, got, check.want, err)

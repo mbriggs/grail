@@ -167,31 +167,15 @@ contract. Keep smaller interfaces where a real caller requires them, including
 Exec-only maintenance and BeginTx for explicit transaction options. The cache
 continues to accept a Query-only adapter. See the [native handle tests](record/transaction_test.go).
 
-## Pending
+### D15. Use Exists for both presence and absence
 
-### D15. Which finder operations should leave the relation?
-
-Keep page selection and pointer results on the relation for now. I recommend
-removing Empty on both engines. For example,
-a caller can check existence once and branch after handling the error.
-
-```go
-found, err := user.AccessibleRooms().Exists(ctx, db)
-if err != nil {
-    return err
-}
-if !found {
-    return ErrNoAccessibleRooms
-}
-```
-
-Empty saves a negation and reads naturally when absence is the main case.
-It also adds a second name to teach and maintain. Only tests call it in this tree.
-Keep FirstN because Limit replaces a bound, and keep
-SolePtr because copying a value can break inverse identity. Moving seven
-methods to package functions saved only 1.27% of the Campfire chat archive
-and requires passing a concrete relation. See the
+Both engines dropped Empty. Check the error before negating the result
+of Exists. FirstN stays because Limit replaces the existing page bound.
+SolePtr preserves inverse identity. Moving seven methods to package
+functions saved only 1.27% of the Campfire chat archive. See the
 [finder contract and measurements](docs/record.md).
+
+## Pending
 
 ### D14. How should nullable PostgreSQL multiranges scan?
 

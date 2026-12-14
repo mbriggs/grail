@@ -141,11 +141,13 @@ puts JSON.generate([scopes.map { |s| [s.empty?,s.any?,s.one?,s.many?] },
 		whole, whole.Limit(1), whole.Offset(1), q.Having(arel.Count[reading]().Gt(4)),
 		q.Where(station.Eq("absent")).Having(arel.Count[reading]().Eq(0)),
 	} {
-		rows = append(rows, []bool{check(s.Empty(ctx, db)), check(s.Exists(ctx, db)), check(s.One(ctx, db)), check(s.Many(ctx, db))})
+		found := check(s.Exists(ctx, db))
+		rows = append(rows, []bool{!found, found, check(s.One(ctx, db)), check(s.Many(ctx, db))})
 	}
 	g := base.GroupBy(station)
 	for _, s := range []record.Relation[reading]{g, g.Limit(1), g.Offset(2), g.Offset(3), g.Having(arel.Count[reading]().Gt(1))} {
-		groups = append(groups, []bool{check(s.Empty(ctx, db)), check(s.Exists(ctx, db)), check(s.One(ctx, db)), check(s.Many(ctx, db))})
+		found := check(s.Exists(ctx, db))
+		groups = append(groups, []bool{!found, found, check(s.One(ctx, db)), check(s.Many(ctx, db))})
 	}
 	got, err := json.Marshal([][][]bool{rows, groups})
 	if err != nil || !bytes.Equal(bytes.TrimSpace(want), got) {

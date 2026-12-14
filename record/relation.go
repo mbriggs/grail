@@ -189,12 +189,6 @@ func (q Relation[T]) Exists(ctx context.Context, db DB) (bool, error) {
 	return pgx.CollectExactlyOneRow(rows, pgx.RowTo[bool])
 }
 
-// Empty reports whether the current page has no rows.
-func (q Relation[T]) Empty(ctx context.Context, db DB) (bool, error) {
-	found, err := q.Exists(ctx, db)
-	return err == nil && !found, err
-}
-
 // One checks for exactly one result without loading records or associations.
 func (q Relation[T]) One(ctx context.Context, db DB) (bool, error) {
 	n, err := Pick(ctx, db, arel.LimitedCount(q, 2))

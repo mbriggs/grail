@@ -44,8 +44,8 @@ func TestStoreRequiresCompleteKey(t *testing.T) {
 func TestCardinalityWithoutDatabase(t *testing.T) {
 	ctx := t.Context()
 	page := record.From[struct{}]("", "items").Limit(0)
-	if empty, err := page.Empty(ctx, nil); err != nil || !empty {
-		t.Fatal(empty, err)
+	if found, err := page.Exists(ctx, nil); err != nil || found {
+		t.Fatal(found, err)
 	}
 	if one, err := page.One(ctx, nil); err != nil || one {
 		t.Fatal(one, err)
@@ -55,8 +55,8 @@ func TestCardinalityWithoutDatabase(t *testing.T) {
 	}
 	// A zero limit can skip execution, but must still report compiler errors.
 	bad := page.Where(arel.SQLiteTextColumn[struct{}]("name").Glob("A*"))
-	if empty, err := bad.Empty(ctx, nil); err == nil || empty {
-		t.Fatal(empty, err)
+	if found, err := bad.Exists(ctx, nil); err == nil || found {
+		t.Fatal(found, err)
 	}
 	if one, err := bad.One(ctx, nil); err == nil || one {
 		t.Fatal(one, err)
