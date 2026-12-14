@@ -290,7 +290,7 @@ return worker.Run(ctx)
 
 If every waiter is locked when a holder finishes, the release trigger skips them. This can leave a free slot with nobody left to release it. Maintenance checks for these gaps and expired reservations on its first poll and at most once per minute thereafter. It runs as the worker rotates through pollers. Busy handlers can delay the next check.
 
-Run `grail jobs:release-blocked 100` or call `job.SweepBlocked(ctx, pool, 100)` for one pass. The default CLI limit is 500 keys. The returned count is the number promoted. The limit bounds the keys locked for promotion. Finding those keys can scan the blocked backlog. Competing sweepers skip keys held by another transaction. A pass promotes at most one waiter per key and respects live leases. A second pass may find more capacity.
+Run `grail jobs:release-blocked 100` or call `job.SweepBlocked(ctx, pool, 100)` for one pass. The default CLI limit is 500 keys. The returned count is the number promoted. The limit bounds successful promotions and the capacity locks retained by the sweep. Finding those keys can scan the blocked backlog. Competing sweepers skip keys held by another transaction. A pass promotes at most one waiter per key and respects live leases. A second pass may find more capacity.
 
 For a specific key, call `reports.Admin().ReleaseBlocked(ctx, pool, job.Concurrency{Key: accountID})` where accountID is a string. Supply the original Group if the key is shared. Only Key and Group identify the reservation. Stored settings govern admission. A false result with a nil error means no promotion occurred.
 
@@ -475,7 +475,7 @@ Execution history survives job completion. `job.ClearRecurring(ctx, pool, cutoff
 
 ## Bounded dispatch
 
-A scheduled job without concurrency limits becomes claimable when its timestamp arrives. A keyed job first needs admission. Each poll selects up to 500 due keyed jobs by scheduled time, priority and job ID. Locked rows are skipped. The limit applies before grouping by key, so thousands of jobs for one account still advance in batches. Each poll also checks up to 500 keys for expired reservations. A shared key can affect waiting jobs on another queue.
+A scheduled job without concurrency limits becomes claimable when its timestamp arrives. A keyed job first needs admission. Each poll selects up to 500 due keyed jobs by scheduled time, priority and job ID. Locked rows are skipped. The limit applies before grouping by key, so thousands of jobs for one account still advance in batches. Each poll can also recover expired reservations on up to 500 keys. A shared key can affect waiting jobs on another queue.
 
 Set `Runner.DispatchBatchSize` to tune both limits. Zero selects the default. A full batch can consist entirely of blocked or discarded jobs. If a poll finds no claim in that case, the runner commits its progress and polls again before returning idle. When using an explicit outer transaction, that transaction still owns the locks until commit.
 
@@ -532,6 +532,15 @@ Migration 24 separates queue-specific and global page selection. This lets
 PostgreSQL use the ordered queue index with a generic plan. Run
 `go test ./job -run TestDispatchPlans -bench BenchmarkIdleDispatch` with
 `GRAIL_TEST_URL` set to check both plans and measure an idle queue.
+
+Install migration 26 before upgrading workers or calling the updated
+`SweepBlocked`. Revert those callers before downgrading. Dispatch and
+maintenance skip a busy capacity row, expired owner or waiter without
+spending a place on the recovery page. PostgreSQL uses a subtransaction
+per candidate key to release locks on a missed transfer. A heavily
+contended page can probe more keys than its limit. Each recovery pass
+moves at most one waiter per key. Shared groups still choose the highest
+priority available waiter across queues.
 
 A dispatcher can run independently of handlers. It admits one page across
 **all queues** ordered by scheduled time, priority and job ID, skipping

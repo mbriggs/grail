@@ -9,8 +9,8 @@ import (
 
 const DefaultBatchSize = 500
 
-// DispatchNext admits up to size due concurrency-limited jobs and checks
-// up to size keys for expired reservations. The count includes blocked and
+// DispatchNext admits up to size due concurrency-limited jobs and recovers
+// expired reservations on up to size keys. The count includes blocked and
 // discarded schedules. Jobs without limits become eligible by time alone.
 func (q Admin) DispatchNext(ctx context.Context, db queryRow, size int) (int, error) {
 	if size <= 0 || size > math.MaxInt32 {

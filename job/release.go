@@ -55,9 +55,8 @@ func scanRelease(row pgx.CollectableRow) (release, error) {
 	return r, err
 }
 
-// Inspect only keys with waiters and a gap or expired reservation. Lock in
-// key order, skipping busy keys before applying the page limit. dispatch_key
-// checks the actual slot and lease again under that same row lock.
+// Inspect only keys with waiters and a gap or expired reservation. Try keys
+// in digest order. Each successful transfer consumes one place on the page.
 const releasePage = `WITH eligible AS MATERIALIZED (
  SELECT w.concurrency_key FROM grail_jobs.pending w WHERE w.blocked
  GROUP BY w.concurrency_key
@@ -67,11 +66,9 @@ const releasePage = `WITH eligible AS MATERIALIZED (
      AND (CASE WHEN h.claim_token IS NULL THEN h.reserved_until ELSE h.available_at END)>statement_timestamp()
  )
  ORDER BY w.concurrency_key
-), locked AS MATERIALIZED (
- SELECT e.concurrency_key FROM eligible e JOIN grail_jobs.key_limits l ON l.digest=e.concurrency_key
- ORDER BY e.concurrency_key LIMIT $1 FOR UPDATE OF l SKIP LOCKED
 )
-SELECT concurrency_key, r.* FROM locked CROSS JOIN LATERAL grail_jobs.dispatch_key(concurrency_key,true) r`
+SELECT e.concurrency_key, r.*, true AS released FROM eligible e
+CROSS JOIN LATERAL grail_jobs.try_release(e.concurrency_key) r LIMIT $1`
 
 // SweepBlocked attempts one promotion per key across all queues.
 // It returns the number promoted. A caller-owned transaction can roll back
@@ -82,7 +79,7 @@ func SweepBlocked(ctx context.Context, db record.DB, size int) (n int64, err err
 	}
 	defer observeChange(ctx, db, "", ReleaseManyBlocked, size)(&n, &err)
 	if observer(ctx) == nil {
-		rows, err := db.Query(ctx, "SELECT count(*) FROM ("+releasePage+") attempts WHERE released", size)
+		rows, err := db.Query(ctx, "SELECT count(*) FROM ("+releasePage+") attempts", size)
 		if err != nil {
 			return 0, err
 		}
@@ -96,10 +93,8 @@ func SweepBlocked(ctx context.Context, db record.DB, size int) (n int64, err err
 	if err != nil {
 		return 0, err
 	}
+	n = int64(len(results))
 	for _, r := range results {
-		if r.released {
-			n++
-		}
 		r.report(ctx, db, 0, nil)
 	}
 	return n, nil

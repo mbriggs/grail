@@ -85,3 +85,36 @@ func BenchmarkIdleDispatch(b *testing.B) {
 		}
 	}
 }
+
+func TestExpiryPlan(t *testing.T) {
+	t.Parallel()
+	db := dispatchBacklog(t)
+	ctx := t.Context()
+	tx, err := db.Begin(ctx)
+	check(t, err)
+	defer tx.Rollback(context.Background())
+	_, err = tx.Exec(ctx, `
+ SET LOCAL plan_cache_mode=force_generic_plan;
+ INSERT INTO grail_jobs.pending(queue,payload,concurrency_key,concurrency_limit,reservation_duration)
+ SELECT 'wait'||(n%100),'1',sha256(('other'||(n%100))::bytea),1,interval '1 day' FROM generate_series(1,2000) n;
+ UPDATE grail_jobs.pending SET reserved_until=now() WHERE slot IS NOT NULL;
+ ANALYZE grail_jobs.pending;`)
+	check(t, err)
+	var body string
+	check(t, tx.QueryRow(ctx, `SELECT prosrc FROM pg_proc WHERE oid='grail_jobs.dispatch_batch(text,integer)'::regprocedure`).Scan(&body))
+	_, sql, ok := strings.Cut(body, "FOR promotion IN")
+	if !ok {
+		t.Fatal("missing recovery query")
+	}
+	sql, _, _ = strings.Cut(sql, "LOOP")
+	_, err = tx.Exec(ctx, "PREPARE expiry(text,integer) AS "+sql)
+	check(t, err)
+	rows, err := tx.Query(ctx, "EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF) EXECUTE expiry('idle',10)")
+	check(t, err)
+	lines, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	check(t, err)
+	plan := strings.Join(lines, "\n")
+	if !strings.Contains(plan, "pending_expiry") || !strings.Contains(plan, "pending_blocked") || !strings.Contains(plan, "Index Cond: (queue = $1") {
+		t.Errorf("expected indexed expiry and queue probes:\n%s", plan)
+	}
+}
