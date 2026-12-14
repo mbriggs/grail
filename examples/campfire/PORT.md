@@ -318,6 +318,14 @@ Grail stores the displayed image in PostgreSQL. The list projects only IDs, name
 
 [Autocomplete](web/assets/emoji-prompt.js) follows the upstream text prompt controller and the system tests for Lexxy. A single listbox serves the active composer, edit field or boost. The query escapes literal wildcards and ranks prefixes before substrings, then sorts by name and limits results to 20. The browser aborts stale queries and checks the selection again before insertion. The rich editor displays an image and submits its shortcode. Boosts insert the shortcode directly. Grail stores no signed attachment reference, so reusing a deleted name can change how older messages look.
 
+## People and mentions
+
+The Rails autocomplete controller and mentionee suites plus three composer scenarios (insert, edit and quote) passed together on seed 50469 with 10 tests, 63 assertions and no skips.
+
+[Directory tests](directory_test.go) exercise HTML and JSON suggestions, signing, avatar retrieval, filtering and membership revocation. The candidate query includes active users and checks both memberships in the same statement when scoped to a room. Unfiltered pages use SQL limit and offset. For filtered pages, Go folds Unicode names while streaming IDs and names in database order. A sparse match can scan the entire eligible directory. Unlike the upstream SQL LIKE filter, percent and underscore are ordinary search characters.
+
+The `sgid` field carries a Grail signature over a purpose-prefixed user ID. Rails GlobalID wire compatibility, inline mention persistence and the editor are still open. See [D13](../../DECISIONS.md#d13-how-should-rich-text-retain-inline-record-references).
+
 ## Next slices, in dependency order
 
 1. **Live collaboration.** Compare mentions with the upstream system tests.

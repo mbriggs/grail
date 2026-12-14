@@ -24,7 +24,7 @@ The [port ledger](PORT.md) tracks the smaller set of behaviors exercised in Go. 
 | `controllers/active_storage_authentication_test.rb` | 4 | Yes |
 | `controllers/active_storage_processed_representations_test.rb` | 6 | Yes |
 | `controllers/autocompletable/custom_emojis_controller_test.rb` | 3 | [Yes](PORT.md#custom-emoji) |
-| `controllers/autocompletable/users_controller_test.rb` | 5 |  |
+| `controllers/autocompletable/users_controller_test.rb` | 5 | [Yes](PORT.md#people-and-mentions) |
 | `controllers/cached_responses_test.rb` | 17 |  |
 | `controllers/concerns/block_banned_requests_test.rb` | 3 |  |
 | `controllers/fetch_metadata_test.rb` | 7 |  |
@@ -97,7 +97,7 @@ The [port ledger](PORT.md) tracks the smaller set of behaviors exercised in Go. 
 | `models/membership_test.rb` | 12 | Yes |
 | `models/message/attachment_test.rb` | 12 | Yes |
 | `models/message/creation_test.rb` | 7 | Yes |
-| `models/message/mentionee_test.rb` | 2 |  |
+| `models/message/mentionee_test.rb` | 2 | [Yes](PORT.md#people-and-mentions) |
 | `models/message/pagination_test.rb` | 1 | Yes |
 | `models/message/playable_video_test.rb` | 6 |  |
 | `models/message/searchable_test.rb` | 8 | Yes |
@@ -152,4 +152,4 @@ The [port ledger](PORT.md) tracks the smaller set of behaviors exercised in Go. 
 | `system/unread_rooms_test.rb` | 4 |  |
 | `system/uploading_files_test.rb` | 5 | [Yes](PORT.md#file-uploads) |
 | `system/using_custom_emoji_test.rb` | 6 | [Yes](PORT.md#custom-emoji) |
-| **Total** | **994** | **52 files** |
+| **Total** | **994** | **54 files** |

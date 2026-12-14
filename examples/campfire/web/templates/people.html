@@ -1,0 +1,3 @@
+{{define "personOptions"}}{{range .Options}}
+<li id="person-option-{{.Value}}" role="option" data-mention="{{.Token}}"><img src="{{.Avatar}}" alt="">{{.Name}}</li>
+{{end}}{{end}}

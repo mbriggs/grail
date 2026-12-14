@@ -142,7 +142,16 @@ func (a *app) showRooms(w http.ResponseWriter, r *http.Request, s chat.Session, 
 }
 
 func (a *app) avatar(w http.ResponseWriter, r *http.Request, s chat.Session) {
-	avatar, err := chat.Avatars.Find(r.Context(), a.db, s.UserID)
+	id := s.UserID
+	if key := r.PathValue("user"); key != "me" {
+		var ok bool
+		id, ok = a.mentionID(key)
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+	}
+	avatar, err := chat.Avatars.Find(r.Context(), a.db, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.Redirect(w, r, "/assets/default-avatar.svg", 302)
 		return

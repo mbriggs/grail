@@ -51,6 +51,7 @@ type app struct {
 	cable       *cable.Hub
 	remote      *cable.Listener
 	streams     *signed.Verifier[string]
+	mentions    *signed.Verifier[string]
 	changes     *messageRenderer
 	db          *pgxpool.Pool
 	invitations chat.Invitations
@@ -92,7 +93,7 @@ func (c Config) Routes(db *pgxpool.Pool) *Handler {
 	if c.Origin == "" {
 		c.Origin = Origin
 	}
-	a := app{streams: c.Streams, origin: c.Origin, cable: c.Cable, db: db, invitations: chat.Invitations{DB: db, MailDisabled: c.MailDisabled}, counts: cache.Postgres{DB: db}}
+	a := app{streams: c.Streams, mentions: mentionVerifier(c.Streams), origin: c.Origin, cable: c.Cable, db: db, invitations: chat.Invitations{DB: db, MailDisabled: c.MailDisabled}, counts: cache.Postgres{DB: db}}
 	mux := http.NewServeMux()
 	root := http.NewServeMux()
 	handler := &Handler{Handler: root}
@@ -104,6 +105,8 @@ func (c Config) Routes(db *pgxpool.Pool) *Handler {
 	account := routes.Resource("account", web.Actions{
 		Edit: a.authenticated(a.invite), Update: a.authenticated(a.settings),
 	})
+	mux.HandleFunc("GET /autocompletable/users", a.authenticated(a.suggestPeople))
+	mux.HandleFunc("GET /autocompletable/users.json", a.authenticated(a.suggestPeople))
 	mux.HandleFunc("GET /autocompletable/custom_emojis", a.authenticated(a.suggestEmoji))
 	account.Resources("custom_emojis", "id", web.Actions{
 		Index: a.authenticated(a.emojiIndex), Create: a.authenticated(a.emojiIndex),
@@ -153,7 +156,7 @@ func (c Config) Routes(db *pgxpool.Pool) *Handler {
 	routes.Scope("users/{user}").Resource("profile", web.Actions{
 		Show: a.authenticated(a.profile), Update: a.authenticated(a.updateProfile),
 	})
-	mux.HandleFunc("GET /users/me/avatar", a.authenticated(a.avatar))
+	mux.HandleFunc("GET /users/{user}/avatar", a.authenticated(a.avatar))
 	forms := web.FormProtection{MaxBytes: 6 << 20, SessionCookie: "session_token"}
 	root.Handle("/", forms.Handler(web.ReportErrors(withRoomRoutes(mux, fallback))))
 	return handler
@@ -205,6 +208,7 @@ func withRoomRoutes(primary, admin *http.ServeMux) http.Handler {
 }
 
 type page struct {
+	Options       []personOption
 	RestrictEmoji bool
 	Emojis        []chat.Emoji
 	Involvement   string

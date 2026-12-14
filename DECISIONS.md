@@ -169,6 +169,44 @@ continues to accept a Query-only adapter. See the [native handle tests](record/t
 
 ## Pending
 
+### D13. How should rich text retain inline record references?
+
+Campfire needs to distinguish a selected user from typed `@Ada`, including
+when two members share a name. Rails Action Text verifies a signed GlobalID
+and resolves attachments in batches in
+`actiontext/lib/action_text/attachable.rb`.
+Campfire then intersects those users with the message’s **current** room.
+An edit keeps identity, a quote keeps text, and a later membership change
+must affect notification recipients without rewriting history.
+
+I recommend a trial of **one opt-in bulk resolver** alongside the existing
+`richtext.Parse`. Keep the default sanitizer unchanged. For example, in a
+Campfire write operation the proposed call would be
+
+```go
+doc, err := richtext.ParseWithAttachments(input.Body, func(tokens []string) (map[string]richtext.Attachment, error) {
+    return chat.ResolveMentions(ctx, tx, verifier, tokens)
+})
+```
+
+The parser owns escaping and restricts output to known markup. The application
+verifies incoming tokens, loads canonical names in one query and supplies
+stable record references and plain labels. Persist unsigned internal IDs
+only after verification. Generate fresh signed tokens for editing. Keep
+persisted references and incoming tokens distinct so a copied database ID
+cannot forge a mention. Missing or invalid targets never notify. Ordinary
+messages need zero resolver calls. A process restart or signing key rotation
+must leave saved references readable.
+
+The alternative is to keep the entire feature in Campfire, for example
+`chat.ParseMessage(ctx, tx, verifier, input.Body)`, with its own tree walk
+and a separate table of references. That can support indexed reverse lookup,
+but duplicates part of the sanitizer and adds synchronization on edits.
+Try the application behavior before committing to a public API. Check plain
+text, quotes, duplicate names, forgery, rename, deletion, moves, membership
+changes and query count. Revisit the abstraction with a second attachment
+type before generalizing it.
+
 ### D12. Where does an operation declare permitted fields?
 
 Both forms compile in the [Stockroom trial](examples/store/inventory/params_test.go).
