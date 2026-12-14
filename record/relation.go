@@ -37,6 +37,12 @@ func Function[T any](schema, name string, args ...Argument) Relation[T] {
 }
 func Arg(schema, name string, value any) Argument { return arel.Arg(schema, name, value) }
 
+// WithSnapshot installs the generated revision capture for full rows.
+func (q Relation[T]) WithSnapshot(capture func(*T)) Relation[T] {
+	q.loading.Snapshot = capture
+	return q
+}
+
 func (q Relation[T]) Query() arel.Select[T]       { return q.query }
 func (q Relation[T]) SQL() (string, []any)        { return q.query.SQL() }
 func (q Relation[T]) As(alias string) Relation[T] { q.query = q.query.As(alias); return q }

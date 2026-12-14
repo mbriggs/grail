@@ -43,6 +43,9 @@ func testProductDiff(t *testing.T, conn *pgx.Conn) {
 	if !slices.Equal(d.Names(), []string{"quality", "measurements", "observed_at"}) {
 		t.Fatal(d.Names())
 	}
+	if b.revision == nil || !slices.Equal(Products.Diff(b.revision, &b).Names(), d.Names()) {
+		t.Fatal("array revision aliased mutable scan data")
+	}
 	delta := record.NullableChangeFor(d, p.Measurements)
 	if !delta.Changed() || (*delta.Before)[0] != 1 || (*delta.After)[0] != 2 {
 		t.Fatal(delta)
@@ -82,6 +85,19 @@ func testNativeUpserts(t *testing.T, conn *pgx.Conn) {
 				}
 				if len(rows) != 1 {
 					t.Fatal(i, rows)
+				}
+				r := rows[0]
+				if r.Samples != nil {
+					(*r.Samples)[0][0] = '!'
+					if (*r.revision.Samples)[0][0] != '[' {
+						t.Fatal("JSON array revision aliases scanned bytes")
+					}
+				}
+				if r.Outline != nil {
+					r.Outline.P[0].X++
+					if r.revision.Outline.P[0].X != 1 {
+						t.Fatal("polygon revision aliases scanned coordinates")
+					}
 				}
 				stamp := rows[0].UpdatedAt
 				if i < 2 && !stamp.Equal(baseline) || i == 2 && !stamp.After(baseline) {

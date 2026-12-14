@@ -967,3 +967,35 @@ Passing the PostgreSQL build method into the reader avoided a measured
 Compare `BenchmarkProductFinder` in Stockroom and `BenchmarkCategoryFinder`
 in the SQLite module with `-benchmem -count=3`. Each run uses a real database.
 The small archive difference gives little reason to expect faster builds.
+
+### Capturing generated revisions
+
+For a table with a primary key, full reads and writes now capture the
+persisted attributes on the fresh row before loading associations.
+A copy shares the private revision. Editing a pointer, slice or nested
+PostgreSQL value on the public row cannot change the revision. Copies of the
+public fields still follow ordinary Go assignment rules. Compare column
+values with the generated Diff method. Go equality on comparable models now
+also compares revision pointers.
+
+The [shared generated tests](recordgen/testdata/index_test.go) exercise
+first, last, ordered keys, batches, preloads, individual writes and bulk
+results on PostgreSQL and SQLite. [Native cases](recordgen/testdata/native_upsert_test.go)
+mutate arrays, JSON bytes and polygon coordinates. Raw scans and projections
+have no generated capture hook. No extra SQL or application setup is needed.
+The snapshot adds one pointer per row and allocates a copy of the model plus
+its mutable column storage. Empty association slots still occupy space.
+
+[BenchmarkTimelineRevisions](examples/campfire/chat/handles_experiment_test.go)
+isolates capture on 50 already decoded Campfire messages. On an M5 Pro with
+three Go processors, no search vector cost 9,600 bytes and 50 allocations
+per page. With 64 lexemes of one position each, copying each position slice
+separately cost 171,200 bytes and 3,350 allocations. Packing the positions
+into one buffer per vector reduced that to 158,400 bytes and 200 allocations.
+Each term has its own bounded slice. These measurements exclude the database,
+decoding and rendering. Generated files grew by 101 lines in Campfire,
+12 in Stockroom and 32 in the SQLite example.
+
+One in-place Campfire compile with Go 1.27.3 and GOMAXPROCS=3 produced
+184,268,172 archive bytes and 371,562 symbols in 9.15 seconds. Verification
+ran concurrently, so treat that time as a sample under load.

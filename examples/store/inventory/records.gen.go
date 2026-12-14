@@ -10,6 +10,7 @@ import (
 )
 
 type Product struct {
+	revision       *Product     `db:"-" json:"-"`
 	ID             int64        `db:"id"`
 	Name           string       `db:"name"`
 	InventoryCount int32        `db:"inventory_count"`
@@ -17,6 +18,11 @@ type Product struct {
 	UpdatedAt      time.Time    `db:"updated_at"`
 	LockVersion    int64        `db:"lock_version"`
 	Subscribers    []Subscriber `db:"-" json:"-"`
+}
+
+func snapshotProduct(row *Product) {
+	original := *row
+	row.revision = &original
 }
 
 type opsProduct struct{}
@@ -46,14 +52,14 @@ type tableProduct struct {
 }
 
 var Products = tableProduct{
-	Relation:       record.ProjectRecord(record.From[Product]("public", "products"), columnsProduct).WithBatchSchema(&batchesProduct),
+	Relation:       record.ProjectRecord(record.From[Product]("public", "products"), columnsProduct).WithBatchSchema(&batchesProduct).WithSnapshot(snapshotProduct),
 	ID:             arel.NumericColumn[Product, int64, pgtype.Numeric, pgtype.Numeric]("id"),
 	Name:           arel.TextColumn[Product]("name"),
 	InventoryCount: arel.NumericColumn[Product, int32, int64, pgtype.Numeric]("inventory_count"),
 	CreatedAt:      arel.Ordered[Product, time.Time]{Column: "created_at"},
 	UpdatedAt:      arel.Ordered[Product, time.Time]{Column: "updated_at"},
 	LockVersion:    arel.NumericColumn[Product, int64, pgtype.Numeric, pgtype.Numeric]("lock_version"),
-	Subscribers: record.NewAssociation("Product.Subscribers", record.ProjectRecord(record.From[Subscriber]("public", "subscribers"), columnsSubscriber).WithBatchSchema(&batchesSubscriber), []string{"product_id"}, func(row *Product) []arel.Argument {
+	Subscribers: record.NewAssociation("Product.Subscribers", record.ProjectRecord(record.From[Subscriber]("public", "subscribers"), columnsSubscriber).WithBatchSchema(&batchesSubscriber).WithSnapshot(snapshotSubscriber), []string{"product_id"}, func(row *Product) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *Product, items []Subscriber) {
 		if items == nil {
@@ -77,7 +83,7 @@ func (opsProduct) New() Product {
 	return Product{InventoryCount: 0, LockVersion: 0}
 }
 
-var storeProduct = record.NewStore[Product]("public", "products", []string{"id"}, []string{"name", "inventory_count", "created_at", "updated_at"}, []string{"created_at", "updated_at"}, columnsProduct...).WithUniqueIndexes(
+var storeProduct = record.NewStore[Product]("public", "products", []string{"id"}, []string{"name", "inventory_count", "created_at", "updated_at"}, []string{"created_at", "updated_at"}, columnsProduct...).WithSnapshot(snapshotProduct).WithUniqueIndexes(
 	record.UniqueIndex{Name: "products_pkey", Columns: []string{"id"}, Constraint: "products_pkey"},
 ).WithCounterColumns([]string{"inventory_count"}...).WithLockVersion().WithTouchKey(func(row *Product) []any {
 	return []any{row.ID}
@@ -148,12 +154,18 @@ func (opsProduct) Touch(ctx context.Context, db record.DB, keyID int64, expected
 }
 
 type Subscriber struct {
-	ID        int64     `db:"id"`
-	ProductID int64     `db:"product_id"`
-	Email     string    `db:"email"`
-	Token     string    `db:"token"`
-	CreatedAt time.Time `db:"created_at"`
-	Product   *Product  `db:"-" json:"-"`
+	revision  *Subscriber `db:"-" json:"-"`
+	ID        int64       `db:"id"`
+	ProductID int64       `db:"product_id"`
+	Email     string      `db:"email"`
+	Token     string      `db:"token"`
+	CreatedAt time.Time   `db:"created_at"`
+	Product   *Product    `db:"-" json:"-"`
+}
+
+func snapshotSubscriber(row *Subscriber) {
+	original := *row
+	row.revision = &original
 }
 
 type opsSubscriber struct{}
@@ -183,13 +195,13 @@ type tableSubscriber struct {
 }
 
 var Subscribers = tableSubscriber{
-	Relation:  record.ProjectRecord(record.From[Subscriber]("public", "subscribers"), columnsSubscriber).WithBatchSchema(&batchesSubscriber),
+	Relation:  record.ProjectRecord(record.From[Subscriber]("public", "subscribers"), columnsSubscriber).WithBatchSchema(&batchesSubscriber).WithSnapshot(snapshotSubscriber),
 	ID:        arel.NumericColumn[Subscriber, int64, pgtype.Numeric, pgtype.Numeric]("id"),
 	ProductID: arel.NumericColumn[Subscriber, int64, pgtype.Numeric, pgtype.Numeric]("product_id"),
 	Email:     arel.TextColumn[Subscriber]("email"),
 	Token:     arel.TextColumn[Subscriber]("token"),
 	CreatedAt: arel.Ordered[Subscriber, time.Time]{Column: "created_at"},
-	Product: record.NewAssociation("Subscriber.Product", record.ProjectRecord(record.From[Product]("public", "products"), columnsProduct).WithBatchSchema(&batchesProduct), []string{"id"}, func(row *Subscriber) []arel.Argument {
+	Product: record.NewAssociation("Subscriber.Product", record.ProjectRecord(record.From[Product]("public", "products"), columnsProduct).WithBatchSchema(&batchesProduct).WithSnapshot(snapshotProduct), []string{"id"}, func(row *Subscriber) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ProductID)}
 	}, func(row *Subscriber, items []Product) {
 		row.Product = nil
@@ -212,7 +224,7 @@ func (opsSubscriber) New() Subscriber {
 	return Subscriber{}
 }
 
-var storeSubscriber = record.NewStore[Subscriber]("public", "subscribers", []string{"id"}, []string{"product_id", "email", "token", "created_at"}, []string{"created_at"}, columnsSubscriber...).WithUniqueIndexes(
+var storeSubscriber = record.NewStore[Subscriber]("public", "subscribers", []string{"id"}, []string{"product_id", "email", "token", "created_at"}, []string{"created_at"}, columnsSubscriber...).WithSnapshot(snapshotSubscriber).WithUniqueIndexes(
 	record.UniqueIndex{Name: "subscribers_pkey", Columns: []string{"id"}, Constraint: "subscribers_pkey"},
 	record.UniqueIndex{Name: "subscribers_product_id_email_key", Columns: []string{"product_id", "email"}, Constraint: "subscribers_product_id_email_key"},
 	record.UniqueIndex{Name: "subscribers_token_key", Columns: []string{"token"}, Constraint: "subscribers_token_key"},

@@ -41,7 +41,7 @@ func (postgresBackend) column(c schema.Column) columnType {
 }
 
 func (postgresBackend) source(t schema.Table) string {
-	return fmt.Sprintf("record.ProjectRecord(record.From[%s](%q,%q),columns%s).WithBatchSchema(&batches%s)", singular(t), t.Schema, t.Name, singular(t), singular(t))
+	return fmt.Sprintf("record.ProjectRecord(record.From[%s](%q,%q),columns%s).WithBatchSchema(&batches%s)", singular(t), t.Schema, t.Name, singular(t), singular(t)) + snapshotOption(t)
 }
 
 func (postgresBackend) runtime() string                 { return "record" }
@@ -89,7 +89,7 @@ var subtypes = map[string]string{
 
 func reserved(field string) bool {
 	switch field {
-	case "Key", "Diff", "New", "Save", "Create", "Find", "Update", "Destroy",
+	case "WithSnapshot", "Key", "Diff", "New", "Save", "Create", "Find", "Update", "Destroy",
 		"Touch", "TouchLater", "TouchWhere", "UpdateCounters", "UpdateCountersWhere",
 		"BuildInsert", "BuildUpsert", "InsertAll", "UpsertAll", "FindOrCreate", "CreateOrFind":
 		return true
@@ -182,7 +182,7 @@ func (g *generator) queries(t schema.Table, model string, overloads map[string]i
 	g.backend.relation(g, t, model, name, fields.String(), values.String())
 	g.diff(t, model, name)
 	for _, f := range t.Functions {
-		if err := g.function(t.Schema, model, f, overloads[f.Name] > 1); err != nil {
+		if err := g.function(t, model, f, overloads[f.Name] > 1); err != nil {
 			return err
 		}
 	}
@@ -192,7 +192,7 @@ func (g *generator) queries(t schema.Table, model string, overloads map[string]i
 	return nil
 }
 
-func (g *generator) function(namespace, model string, f schema.Function, overloaded bool) error {
+func (g *generator) function(t schema.Table, model string, f schema.Function, overloaded bool) error {
 	name := GoName(f.Name)
 	var params, args []string
 	if overloaded {
@@ -225,7 +225,7 @@ func (g *generator) function(namespace, model string, f schema.Function, overloa
 	if err := g.declare(name, "function "+f.Name); err != nil {
 		return err
 	}
-	fmt.Fprintf(&g.body, "func %s(%s) record.Relation[%s] {\nreturn record.ProjectRecord(record.Function[%s](%q,%q,%s),columns%s).WithBatchSchema(&batches%s)\n}\n\n", name, strings.Join(params, ", "), model, model, namespace, f.Name, strings.Join(args, ", "), model, model)
+	fmt.Fprintf(&g.body, "func %s(%s) record.Relation[%s] {\nreturn record.ProjectRecord(record.Function[%s](%q,%q,%s),columns%s).WithBatchSchema(&batches%s)%s\n}\n\n", name, strings.Join(params, ", "), model, model, t.Schema, f.Name, strings.Join(args, ", "), model, model, snapshotOption(t))
 	return nil
 }
 
@@ -311,6 +311,9 @@ func (g *generator) writes(t schema.Table, model string) error {
 	policy := g.writePolicy(t)
 	runtime, extra := g.backend.runtime(), g.backend.storeArgs(t)
 	fmt.Fprintf(&g.body, "var %s=%s.NewStore[%s](%q,%q,%#v,%#v,%#v%s)", store, runtime, model, t.Schema, t.Name, t.PrimaryKey, policy.writable, policy.stamps, extra)
+	if runtime == "record" {
+		g.body.WriteString(snapshotOption(t))
+	}
 	g.uniqueIndexes(t)
 	if send := binaryEquality(t); len(send) > 0 {
 		fmt.Fprintf(&g.body, ".WithPostgresBinaryEquality(%#v)", send)

@@ -38,6 +38,12 @@ func From[T any](schema, table string, names []string, dest func(*T) []any) Rela
 	return Relation[T]{query: arel.From[T](schema, table).Project(columns...), columns: columns, dest: dest}
 }
 
+// WithSnapshot installs the generated revision capture for full rows.
+func (q Relation[T]) WithSnapshot(capture func(*T)) Relation[T] {
+	q.loading.Snapshot = capture
+	return q
+}
+
 func (q Relation[T]) Query() arel.Select[T] { return q.query }
 
 // CreateWith attaches creation attributes without changing the read query.
@@ -101,6 +107,9 @@ func (q Relation[T]) one(ctx context.Context, db DB, stmt arel.Statement) (T, er
 	}
 	if err = sqlrow.Scan(ctx, db, text, args, q.dest(&row)...); err != nil {
 		return zero, err
+	}
+	if q.loading.Snapshot != nil {
+		q.loading.Snapshot(&row)
 	}
 	return row, nil
 }

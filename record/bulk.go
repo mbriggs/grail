@@ -100,7 +100,13 @@ func (s StoreFor[T, D]) collectBulk(ctx context.Context, db D, m arel.Mutation[T
 	if s.collect == nil {
 		return nil, fmt.Errorf("%s: missing bulk scanner", s.table)
 	}
-	return s.collect(ctx, db, m)
+	rows, err := s.collect(ctx, db, m)
+	if err == nil && s.snapshot != nil {
+		for i := range rows {
+			s.snapshot(&rows[i])
+		}
+	}
+	return rows, err
 }
 
 // InsertAll issues one statement and returns only inserted rows.

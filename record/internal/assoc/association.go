@@ -47,8 +47,9 @@ func preload[T, D any](ctx context.Context, db D, rows []*T, associations []Prel
 
 // Loading travels with an immutable relation. Inverse is set by ForPtr.
 type Loading[T, D any] struct {
-	loaders []Preloader[T, D]
-	inverse func(context.Context, D, []*T, []Preloader[T, D]) error
+	Snapshot func(*T)
+	loaders  []Preloader[T, D]
+	inverse  func(context.Context, D, []*T, []Preloader[T, D]) error
 }
 
 func (l Loading[T, D]) With(loaders ...Preloader[T, D]) Loading[T, D] {
@@ -57,6 +58,11 @@ func (l Loading[T, D]) With(loaders ...Preloader[T, D]) Loading[T, D] {
 }
 
 func (l Loading[T, D]) Populate(ctx context.Context, db D, rows []T) error {
+	if l.Snapshot != nil {
+		for i := range rows {
+			l.Snapshot(&rows[i])
+		}
+	}
 	if l.inverse != nil {
 		return l.inverse(ctx, db, pointers(rows), l.loaders)
 	}
@@ -269,6 +275,10 @@ func (a Association[T, R, D, Q]) load(ctx context.Context, db D, owners []*T) er
 		}
 		for j := range matches[slot] {
 			child := &matches[slot][j]
+			if capture := a.target.Loading.Snapshot; capture != nil {
+				capture(child)
+			}
+
 			if a.attach != nil {
 				a.attach(child, owners[i])
 			}

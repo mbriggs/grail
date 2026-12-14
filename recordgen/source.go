@@ -83,6 +83,7 @@ const (
 )
 
 type generator struct {
+	cloneLexemes bool
 	backend      backend
 	body         strings.Builder
 	associations map[tableID][]association
@@ -136,6 +137,9 @@ func (g *generator) record(t schema.Table, overloads map[string]int) error {
 		return err
 	}
 	fmt.Fprintf(&g.body, "type %s struct {\n", model)
+	if tracks(t) {
+		fmt.Fprintf(&g.body, "revision *%s `db:\"-\" json:\"-\"`\n", model)
+	}
 	fields := map[string]string{}
 	for _, c := range t.Columns {
 		name := GoName(c.Name)
@@ -163,6 +167,9 @@ func (g *generator) record(t schema.Table, overloads map[string]int) error {
 		fmt.Fprintf(&g.body, "%s %s%s \x60db:\"-\" json:\"-\"\x60\n", a.name, prefix, a.model())
 	}
 	g.body.WriteString("}\n\n")
+	if tracks(t) {
+		g.snapshot(t, model)
+	}
 	return g.queries(t, model, overloads)
 }
 
@@ -253,6 +260,9 @@ func (target Target) Source(pkg string, tables []schema.Table, paths ...Through)
 		if err := g.record(t, overloads); err != nil {
 			return nil, err
 		}
+	}
+	if g.cloneLexemes {
+		g.body.WriteString(lexemeClone)
 	}
 	if len(extra) > 0 {
 		if err := g.declare("RegisterTypes", "pgx type registration"); err != nil {

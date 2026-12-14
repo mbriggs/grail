@@ -59,6 +59,6 @@ func (sqliteBackend) relation(g *generator, t schema.Table, model, name, fields,
 	}
 	// Construct targets from their scanner alone. Referring to the global
 	// table here would introduce initialization cycles for inverse edges.
-	fmt.Fprintf(&g.body, "func relation%s() sqlite.Relation[%s]{return sqlite.From[%s](%q,%q,%#v,func(row *%s) []any{return []any{%s}}).WithBatchSchema(&batches%s)}\n", model, model, model, t.Schema, t.Name, names, model, strings.Join(dest, ","), model)
+	fmt.Fprintf(&g.body, "func relation%s() sqlite.Relation[%s]{return sqlite.From[%s](%q,%q,%#v,func(row *%s) []any{return []any{%s}}).WithBatchSchema(&batches%s)%s}\n", model, model, model, t.Schema, t.Name, names, model, strings.Join(dest, ","), model, snapshotOption(t))
 	fmt.Fprintf(&g.body, "type table%s struct {\nsqlite.Relation[%s]\n%s}\nvar %s = table%s{\nRelation:relation%s(),\n%s}\n\n", model, model, fields, name, model, model, values)
 }

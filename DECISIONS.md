@@ -13,7 +13,8 @@ spanning several records. See the [comparison](PERSISTENCE.md#removing-the-mutab
 
 ### D7. Full records remember their persisted revision
 
-Settled design, pending implementation. Full records carry an immutable
+Generated full reads and writes now capture revisions. Save is pending.
+Full records carry an immutable
 snapshot of the persisted attributes observed on load or returned by a write.
 Copies can share that snapshot. Associations stay out of it. Partial
 projections, aggregates and plucked values need no tracking.

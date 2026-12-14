@@ -10,12 +10,22 @@ import (
 )
 
 type Category struct {
+	revision   *Category  `db:"-" json:"-"`
 	ID         int64      `db:"id"`
 	ParentID   *int64     `db:"parent_id"`
 	Name       string     `db:"name"`
 	Parent     *Category  `db:"-" json:"-"`
 	Categories []Category `db:"-" json:"-"`
 	Products   []Product  `db:"-" json:"-"`
+}
+
+func snapshotCategory(row *Category) {
+	original := *row
+	if original.ParentID != nil {
+		v := *original.ParentID
+		original.ParentID = &v
+	}
+	row.revision = &original
 }
 
 type opsCategory struct{}
@@ -29,7 +39,7 @@ var batchesCategory = record.BatchSchema[Category]{Keys: []record.BatchKey{
 }}
 
 func relationCategory() sqlite.Relation[Category] {
-	return sqlite.From[Category]("", "categories", []string{"id", "parent_id", "name"}, func(row *Category) []any { return []any{&row.ID, &row.ParentID, &row.Name} }).WithBatchSchema(&batchesCategory)
+	return sqlite.From[Category]("", "categories", []string{"id", "parent_id", "name"}, func(row *Category) []any { return []any{&row.ID, &row.ParentID, &row.Name} }).WithBatchSchema(&batchesCategory).WithSnapshot(snapshotCategory)
 }
 
 type tableCategory struct {
@@ -137,6 +147,7 @@ func (opsCategory) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (Cate
 }
 
 type Placement struct {
+	revision      *Placement `db:"-" json:"-"`
 	ID            int64      `db:"id"`
 	ProductID     int64      `db:"product_id"`
 	Region        string     `db:"region"`
@@ -144,6 +155,11 @@ type Placement struct {
 	Aisle         string     `db:"aisle"`
 	Warehouse     *Warehouse `db:"-" json:"-"`
 	Product       *Product   `db:"-" json:"-"`
+}
+
+func snapshotPlacement(row *Placement) {
+	original := *row
+	row.revision = &original
 }
 
 type opsPlacement struct{}
@@ -162,7 +178,7 @@ var batchesPlacement = record.BatchSchema[Placement]{Keys: []record.BatchKey{
 func relationPlacement() sqlite.Relation[Placement] {
 	return sqlite.From[Placement]("", "placements", []string{"id", "product_id", "region", "warehouse_code", "aisle"}, func(row *Placement) []any {
 		return []any{&row.ID, &row.ProductID, &row.Region, &row.WarehouseCode, &row.Aisle}
-	}).WithBatchSchema(&batchesPlacement)
+	}).WithBatchSchema(&batchesPlacement).WithSnapshot(snapshotPlacement)
 }
 
 type tablePlacement struct {
@@ -264,6 +280,7 @@ func (opsPlacement) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (Pla
 }
 
 type Product struct {
+	revision                    *Product    `db:"-" json:"-"`
 	ID                          int64       `db:"id"`
 	Name                        string      `db:"name"`
 	InventoryCount              int64       `db:"inventory_count"`
@@ -274,6 +291,15 @@ type Product struct {
 	Placements                  []Placement `db:"-" json:"-"`
 	Category                    *Category   `db:"-" json:"-"`
 	WarehousesThroughPlacements []Warehouse `db:"-" json:"-"`
+}
+
+func snapshotProduct(row *Product) {
+	original := *row
+	if original.CategoryID != nil {
+		v := *original.CategoryID
+		original.CategoryID = &v
+	}
+	row.revision = &original
 }
 
 type opsProduct struct{}
@@ -290,7 +316,7 @@ var batchesProduct = record.BatchSchema[Product]{Keys: []record.BatchKey{
 func relationProduct() sqlite.Relation[Product] {
 	return sqlite.From[Product]("", "products", []string{"id", "name", "inventory_count", "created_at", "updated_at", "lock_version", "category_id"}, func(row *Product) []any {
 		return []any{&row.ID, &row.Name, &row.InventoryCount, &row.CreatedAt, &row.UpdatedAt, &row.LockVersion, &row.CategoryID}
-	}).WithBatchSchema(&batchesProduct)
+	}).WithBatchSchema(&batchesProduct).WithSnapshot(snapshotProduct)
 }
 
 type tableProduct struct {
@@ -432,10 +458,16 @@ func (opsProduct) Touch(ctx context.Context, db sqlite.DB, keyID int64, expected
 }
 
 type Warehouse struct {
+	revision                  *Warehouse  `db:"-" json:"-"`
 	Region                    string      `db:"region"`
 	Code                      string      `db:"code"`
 	Placements                []Placement `db:"-" json:"-"`
 	ProductsThroughPlacements []Product   `db:"-" json:"-"`
+}
+
+func snapshotWarehouse(row *Warehouse) {
+	original := *row
+	row.revision = &original
 }
 
 type opsWarehouse struct{}
@@ -448,7 +480,7 @@ var batchesWarehouse = record.BatchSchema[Warehouse]{Keys: []record.BatchKey{
 }}
 
 func relationWarehouse() sqlite.Relation[Warehouse] {
-	return sqlite.From[Warehouse]("", "warehouses", []string{"region", "code"}, func(row *Warehouse) []any { return []any{&row.Region, &row.Code} }).WithBatchSchema(&batchesWarehouse)
+	return sqlite.From[Warehouse]("", "warehouses", []string{"region", "code"}, func(row *Warehouse) []any { return []any{&row.Region, &row.Code} }).WithBatchSchema(&batchesWarehouse).WithSnapshot(snapshotWarehouse)
 }
 
 type tableWarehouse struct {

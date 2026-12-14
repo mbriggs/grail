@@ -6,10 +6,12 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"grail/arel"
 	"grail/record"
+	"slices"
 	"time"
 )
 
 type Account struct {
+	revision                             *Account  `db:"-" json:"-"`
 	ID                                   int64     `db:"id"`
 	Name                                 string    `db:"name"`
 	JoinCode                             string    `db:"join_code"`
@@ -17,6 +19,11 @@ type Account struct {
 	UpdatedAt                            time.Time `db:"updated_at"`
 	VerifyEmailAddresses                 bool      `db:"verify_email_addresses"`
 	RestrictRoomCreationToAdministrators bool      `db:"restrict_room_creation_to_administrators"`
+}
+
+func snapshotAccount(row *Account) {
+	original := *row
+	row.revision = &original
 }
 
 type opsAccount struct{}
@@ -47,7 +54,7 @@ type tableAccount struct {
 }
 
 var Accounts = tableAccount{
-	Relation:                             record.ProjectRecord(record.From[Account]("public", "accounts"), columnsAccount).WithBatchSchema(&batchesAccount),
+	Relation:                             record.ProjectRecord(record.From[Account]("public", "accounts"), columnsAccount).WithBatchSchema(&batchesAccount).WithSnapshot(snapshotAccount),
 	ID:                                   arel.NumericColumn[Account, int64, pgtype.Numeric, pgtype.Numeric]("id"),
 	Name:                                 arel.TextColumn[Account]("name"),
 	JoinCode:                             arel.TextColumn[Account]("join_code"),
@@ -72,7 +79,7 @@ func (opsAccount) New() Account {
 	return Account{ID: 1, VerifyEmailAddresses: false, RestrictRoomCreationToAdministrators: false}
 }
 
-var storeAccount = record.NewStore[Account]("public", "accounts", []string{"id"}, []string{"id", "name", "join_code", "created_at", "updated_at", "verify_email_addresses", "restrict_room_creation_to_administrators"}, []string(nil), columnsAccount...).WithUniqueIndexes(
+var storeAccount = record.NewStore[Account]("public", "accounts", []string{"id"}, []string{"id", "name", "join_code", "created_at", "updated_at", "verify_email_addresses", "restrict_room_creation_to_administrators"}, []string(nil), columnsAccount...).WithSnapshot(snapshotAccount).WithUniqueIndexes(
 	record.UniqueIndex{Name: "accounts_pkey", Columns: []string{"id"}, Constraint: "accounts_pkey"},
 ).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
 
@@ -133,9 +140,16 @@ func (opsAccount) Touch(ctx context.Context, db record.DB, keyID int64, opts ...
 }
 
 type Avatar struct {
-	UserID int64  `db:"user_id"`
-	Data   []byte `db:"data"`
-	User   *User  `db:"-" json:"-"`
+	revision *Avatar `db:"-" json:"-"`
+	UserID   int64   `db:"user_id"`
+	Data     []byte  `db:"data"`
+	User     *User   `db:"-" json:"-"`
+}
+
+func snapshotAvatar(row *Avatar) {
+	original := *row
+	original.Data = slices.Clone(original.Data)
+	row.revision = &original
 }
 
 type opsAvatar struct{}
@@ -157,10 +171,10 @@ type tableAvatar struct {
 }
 
 var Avatars = tableAvatar{
-	Relation: record.ProjectRecord(record.From[Avatar]("public", "avatars"), columnsAvatar).WithBatchSchema(&batchesAvatar),
+	Relation: record.ProjectRecord(record.From[Avatar]("public", "avatars"), columnsAvatar).WithBatchSchema(&batchesAvatar).WithSnapshot(snapshotAvatar),
 	UserID:   arel.NumericColumn[Avatar, int64, pgtype.Numeric, pgtype.Numeric]("user_id"),
 	Data:     "data",
-	User: record.NewAssociation("Avatar.User", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser), []string{"id"}, func(row *Avatar) []arel.Argument {
+	User: record.NewAssociation("Avatar.User", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser), []string{"id"}, func(row *Avatar) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.UserID)}
 	}, func(row *Avatar, items []User) {
 		row.User = nil
@@ -180,7 +194,7 @@ func (opsAvatar) New() Avatar {
 	return Avatar{}
 }
 
-var storeAvatar = record.NewStore[Avatar]("public", "avatars", []string{"user_id"}, []string{"user_id", "data"}, []string(nil), columnsAvatar...).WithUniqueIndexes(
+var storeAvatar = record.NewStore[Avatar]("public", "avatars", []string{"user_id"}, []string{"user_id", "data"}, []string(nil), columnsAvatar...).WithSnapshot(snapshotAvatar).WithUniqueIndexes(
 	record.UniqueIndex{Name: "avatars_pkey", Columns: []string{"user_id"}, Constraint: "avatars_pkey"},
 )
 
@@ -229,9 +243,15 @@ func (opsAvatar) Destroy(ctx context.Context, db record.DB, keyUserID int64) (Av
 }
 
 type EmailVerification struct {
-	TokenDigest  string    `db:"token_digest"`
-	EmailAddress string    `db:"email_address"`
-	ExpiresAt    time.Time `db:"expires_at"`
+	revision     *EmailVerification `db:"-" json:"-"`
+	TokenDigest  string             `db:"token_digest"`
+	EmailAddress string             `db:"email_address"`
+	ExpiresAt    time.Time          `db:"expires_at"`
+}
+
+func snapshotEmailVerification(row *EmailVerification) {
+	original := *row
+	row.revision = &original
 }
 
 type opsEmailVerification struct{}
@@ -254,7 +274,7 @@ type tableEmailVerification struct {
 }
 
 var EmailVerifications = tableEmailVerification{
-	Relation:     record.ProjectRecord(record.From[EmailVerification]("public", "email_verifications"), columnsEmailVerification).WithBatchSchema(&batchesEmailVerification),
+	Relation:     record.ProjectRecord(record.From[EmailVerification]("public", "email_verifications"), columnsEmailVerification).WithBatchSchema(&batchesEmailVerification).WithSnapshot(snapshotEmailVerification),
 	TokenDigest:  arel.TextColumn[EmailVerification]("token_digest"),
 	EmailAddress: arel.TextColumn[EmailVerification]("email_address"),
 	ExpiresAt:    arel.Ordered[EmailVerification, time.Time]{Column: "expires_at"},
@@ -271,7 +291,7 @@ func (opsEmailVerification) New() EmailVerification {
 	return EmailVerification{}
 }
 
-var storeEmailVerification = record.NewStore[EmailVerification]("public", "email_verifications", []string{"token_digest"}, []string{"token_digest", "email_address", "expires_at"}, []string(nil), columnsEmailVerification...).WithUniqueIndexes(
+var storeEmailVerification = record.NewStore[EmailVerification]("public", "email_verifications", []string{"token_digest"}, []string{"token_digest", "email_address", "expires_at"}, []string(nil), columnsEmailVerification...).WithSnapshot(snapshotEmailVerification).WithUniqueIndexes(
 	record.UniqueIndex{Name: "email_verifications_pkey", Columns: []string{"token_digest"}, Constraint: "email_verifications_pkey"},
 ).WithTouchColumns([]string{"expires_at"}...)
 
@@ -332,6 +352,7 @@ func (opsEmailVerification) Touch(ctx context.Context, db record.DB, keyTokenDig
 }
 
 type Membership struct {
+	revision        *Membership      `db:"-" json:"-"`
 	ID              int64            `db:"id"`
 	RoomID          int64            `db:"room_id"`
 	UserID          int64            `db:"user_id"`
@@ -342,6 +363,15 @@ type Membership struct {
 	Room            *Room            `db:"-" json:"-"`
 	User            *User            `db:"-" json:"-"`
 	RoomConnections []RoomConnection `db:"-" json:"-"`
+}
+
+func snapshotMembership(row *Membership) {
+	original := *row
+	if original.UnreadAt != nil {
+		v := *original.UnreadAt
+		original.UnreadAt = &v
+	}
+	row.revision = &original
 }
 
 type opsMembership struct{}
@@ -375,7 +405,7 @@ type tableMembership struct {
 }
 
 var Memberships = tableMembership{
-	Relation:    record.ProjectRecord(record.From[Membership]("public", "memberships"), columnsMembership).WithBatchSchema(&batchesMembership),
+	Relation:    record.ProjectRecord(record.From[Membership]("public", "memberships"), columnsMembership).WithBatchSchema(&batchesMembership).WithSnapshot(snapshotMembership),
 	ID:          arel.NumericColumn[Membership, int64, pgtype.Numeric, pgtype.Numeric]("id"),
 	RoomID:      arel.NumericColumn[Membership, int64, pgtype.Numeric, pgtype.Numeric]("room_id"),
 	UserID:      arel.NumericColumn[Membership, int64, pgtype.Numeric, pgtype.Numeric]("user_id"),
@@ -383,7 +413,7 @@ var Memberships = tableMembership{
 	CreatedAt:   arel.Ordered[Membership, time.Time]{Column: "created_at"},
 	UpdatedAt:   arel.Ordered[Membership, time.Time]{Column: "updated_at"},
 	UnreadAt:    arel.Ordered[Membership, time.Time]{Column: "unread_at"},
-	Room: record.NewAssociation("Membership.Room", record.ProjectRecord(record.From[Room]("public", "rooms"), columnsRoom).WithBatchSchema(&batchesRoom), []string{"id"}, func(row *Membership) []arel.Argument {
+	Room: record.NewAssociation("Membership.Room", record.ProjectRecord(record.From[Room]("public", "rooms"), columnsRoom).WithBatchSchema(&batchesRoom).WithSnapshot(snapshotRoom), []string{"id"}, func(row *Membership) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.RoomID)}
 	}, func(row *Membership, items []Room) {
 		row.Room = nil
@@ -391,7 +421,7 @@ var Memberships = tableMembership{
 			row.Room = &items[0]
 		}
 	}),
-	User: record.NewAssociation("Membership.User", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser), []string{"id"}, func(row *Membership) []arel.Argument {
+	User: record.NewAssociation("Membership.User", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser), []string{"id"}, func(row *Membership) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.UserID)}
 	}, func(row *Membership, items []User) {
 		row.User = nil
@@ -399,7 +429,7 @@ var Memberships = tableMembership{
 			row.User = &items[0]
 		}
 	}),
-	RoomConnections: record.NewAssociation("Membership.RoomConnections", record.ProjectRecord(record.From[RoomConnection]("public", "room_connections"), columnsRoomConnection).WithBatchSchema(&batchesRoomConnection), []string{"membership_id"}, func(row *Membership) []arel.Argument {
+	RoomConnections: record.NewAssociation("Membership.RoomConnections", record.ProjectRecord(record.From[RoomConnection]("public", "room_connections"), columnsRoomConnection).WithBatchSchema(&batchesRoomConnection).WithSnapshot(snapshotRoomConnection), []string{"membership_id"}, func(row *Membership) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *Membership, items []RoomConnection) {
 		if items == nil {
@@ -424,7 +454,7 @@ func (opsMembership) New() Membership {
 	return Membership{Involvement: "mentions"}
 }
 
-var storeMembership = record.NewStore[Membership]("public", "memberships", []string{"id"}, []string{"room_id", "user_id", "involvement", "created_at", "updated_at", "unread_at"}, []string(nil), columnsMembership...).WithUniqueIndexes(
+var storeMembership = record.NewStore[Membership]("public", "memberships", []string{"id"}, []string{"room_id", "user_id", "involvement", "created_at", "updated_at", "unread_at"}, []string(nil), columnsMembership...).WithSnapshot(snapshotMembership).WithUniqueIndexes(
 	record.UniqueIndex{Name: "memberships_pkey", Columns: []string{"id"}, Constraint: "memberships_pkey"},
 	record.UniqueIndex{Name: "memberships_room_id_user_id_key", Columns: []string{"room_id", "user_id"}, Constraint: "memberships_room_id_user_id_key"},
 ).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at", "unread_at"}...)
@@ -486,10 +516,22 @@ func (opsMembership) Touch(ctx context.Context, db record.DB, keyID int64, opts 
 }
 
 type MessageFile struct {
-	MessageID int64    `db:"message_id"`
-	Original  []byte   `db:"original"`
-	Preview   *[]byte  `db:"preview"`
-	Message   *Message `db:"-" json:"-"`
+	revision  *MessageFile `db:"-" json:"-"`
+	MessageID int64        `db:"message_id"`
+	Original  []byte       `db:"original"`
+	Preview   *[]byte      `db:"preview"`
+	Message   *Message     `db:"-" json:"-"`
+}
+
+func snapshotMessageFile(row *MessageFile) {
+	original := *row
+	original.Original = slices.Clone(original.Original)
+	if original.Preview != nil {
+		v := *original.Preview
+		original.Preview = &v
+		v = slices.Clone(v)
+	}
+	row.revision = &original
 }
 
 type opsMessageFile struct{}
@@ -512,11 +554,11 @@ type tableMessageFile struct {
 }
 
 var MessageFiles = tableMessageFile{
-	Relation:  record.ProjectRecord(record.From[MessageFile]("public", "message_files"), columnsMessageFile).WithBatchSchema(&batchesMessageFile),
+	Relation:  record.ProjectRecord(record.From[MessageFile]("public", "message_files"), columnsMessageFile).WithBatchSchema(&batchesMessageFile).WithSnapshot(snapshotMessageFile),
 	MessageID: arel.NumericColumn[MessageFile, int64, pgtype.Numeric, pgtype.Numeric]("message_id"),
 	Original:  "original",
 	Preview:   "preview",
-	Message: record.NewAssociation("MessageFile.Message", record.ProjectRecord(record.From[Message]("public", "messages"), columnsMessage).WithBatchSchema(&batchesMessage), []string{"id"}, func(row *MessageFile) []arel.Argument {
+	Message: record.NewAssociation("MessageFile.Message", record.ProjectRecord(record.From[Message]("public", "messages"), columnsMessage).WithBatchSchema(&batchesMessage).WithSnapshot(snapshotMessage), []string{"id"}, func(row *MessageFile) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.MessageID)}
 	}, func(row *MessageFile, items []Message) {
 		row.Message = nil
@@ -537,7 +579,7 @@ func (opsMessageFile) New() MessageFile {
 	return MessageFile{}
 }
 
-var storeMessageFile = record.NewStore[MessageFile]("public", "message_files", []string{"message_id"}, []string{"message_id", "original", "preview"}, []string(nil), columnsMessageFile...).WithUniqueIndexes(
+var storeMessageFile = record.NewStore[MessageFile]("public", "message_files", []string{"message_id"}, []string{"message_id", "original", "preview"}, []string(nil), columnsMessageFile...).WithSnapshot(snapshotMessageFile).WithUniqueIndexes(
 	record.UniqueIndex{Name: "message_files_pkey", Columns: []string{"message_id"}, Constraint: "message_files_pkey"},
 )
 
@@ -586,6 +628,7 @@ func (opsMessageFile) Destroy(ctx context.Context, db record.DB, keyMessageID in
 }
 
 type Message struct {
+	revision        *Message         `db:"-" json:"-"`
 	ID              int64            `db:"id"`
 	RoomID          int64            `db:"room_id"`
 	CreatorID       int64            `db:"creator_id"`
@@ -601,6 +644,16 @@ type Message struct {
 	MessageFile     *MessageFile     `db:"-" json:"-"`
 	Creator         *User            `db:"-" json:"-"`
 	Room            *Room            `db:"-" json:"-"`
+}
+
+func snapshotMessage(row *Message) {
+	original := *row
+	if original.SearchDocument != nil {
+		v := *original.SearchDocument
+		original.SearchDocument = &v
+		v.Lexemes = cloneLexemes(v.Lexemes)
+	}
+	row.revision = &original
 }
 
 type opsMessage struct{}
@@ -643,7 +696,7 @@ type tableMessage struct {
 }
 
 var Messages = tableMessage{
-	Relation:        record.ProjectRecord(record.From[Message]("public", "messages"), columnsMessage).WithBatchSchema(&batchesMessage),
+	Relation:        record.ProjectRecord(record.From[Message]("public", "messages"), columnsMessage).WithBatchSchema(&batchesMessage).WithSnapshot(snapshotMessage),
 	ID:              arel.NumericColumn[Message, int64, pgtype.Numeric, pgtype.Numeric]("id"),
 	RoomID:          arel.NumericColumn[Message, int64, pgtype.Numeric, pgtype.Numeric]("room_id"),
 	CreatorID:       arel.NumericColumn[Message, int64, pgtype.Numeric, pgtype.Numeric]("creator_id"),
@@ -656,7 +709,7 @@ var Messages = tableMessage{
 	ByteSize:        arel.NumericColumn[Message, int64, pgtype.Numeric, pgtype.Numeric]("byte_size"),
 	HasPreview:      "has_preview",
 	SearchDocument:  arel.TSVector[Message, pgtype.TSVector]{Column: "search_document"},
-	MessageFile: record.NewAssociation("Message.MessageFile", record.ProjectRecord(record.From[MessageFile]("public", "message_files"), columnsMessageFile).WithBatchSchema(&batchesMessageFile), []string{"message_id"}, func(row *Message) []arel.Argument {
+	MessageFile: record.NewAssociation("Message.MessageFile", record.ProjectRecord(record.From[MessageFile]("public", "message_files"), columnsMessageFile).WithBatchSchema(&batchesMessageFile).WithSnapshot(snapshotMessageFile), []string{"message_id"}, func(row *Message) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *Message, items []MessageFile) {
 		row.MessageFile = nil
@@ -664,7 +717,7 @@ var Messages = tableMessage{
 			row.MessageFile = &items[0]
 		}
 	}).WithParentKeys([]string{"id"}).WithInverse("MessageFile.Message", func(child *MessageFile, owner *Message) { child.Message = owner }),
-	Creator: record.NewAssociation("Message.Creator", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser), []string{"id"}, func(row *Message) []arel.Argument {
+	Creator: record.NewAssociation("Message.Creator", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser), []string{"id"}, func(row *Message) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.CreatorID)}
 	}, func(row *Message, items []User) {
 		row.Creator = nil
@@ -672,7 +725,7 @@ var Messages = tableMessage{
 			row.Creator = &items[0]
 		}
 	}),
-	Room: record.NewAssociation("Message.Room", record.ProjectRecord(record.From[Room]("public", "rooms"), columnsRoom).WithBatchSchema(&batchesRoom), []string{"id"}, func(row *Message) []arel.Argument {
+	Room: record.NewAssociation("Message.Room", record.ProjectRecord(record.From[Room]("public", "rooms"), columnsRoom).WithBatchSchema(&batchesRoom).WithSnapshot(snapshotRoom), []string{"id"}, func(row *Message) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.RoomID)}
 	}, func(row *Message, items []Room) {
 		row.Room = nil
@@ -702,7 +755,7 @@ func (opsMessage) New() Message {
 	return Message{BodyHtml: "", Filename: "", ByteSize: 0, HasPreview: false}
 }
 
-var storeMessage = record.NewStore[Message]("public", "messages", []string{"id"}, []string{"room_id", "creator_id", "body", "client_message_id", "created_at", "updated_at", "body_html", "filename", "byte_size", "has_preview"}, []string(nil), columnsMessage...).WithUniqueIndexes(
+var storeMessage = record.NewStore[Message]("public", "messages", []string{"id"}, []string{"room_id", "creator_id", "body", "client_message_id", "created_at", "updated_at", "body_html", "filename", "byte_size", "has_preview"}, []string(nil), columnsMessage...).WithSnapshot(snapshotMessage).WithUniqueIndexes(
 	record.UniqueIndex{Name: "messages_pkey", Columns: []string{"id"}, Constraint: "messages_pkey"},
 ).WithCounterColumns([]string{"byte_size"}...).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
 
@@ -771,13 +824,19 @@ func (opsMessage) Touch(ctx context.Context, db record.DB, keyID int64, opts ...
 }
 
 type RoomConnection struct {
-	ID           string      `db:"id"`
-	MembershipID int64       `db:"membership_id"`
-	SessionID    int64       `db:"session_id"`
-	Activity     string      `db:"activity"`
-	ExpiresAt    time.Time   `db:"expires_at"`
-	Membership   *Membership `db:"-" json:"-"`
-	Session      *Session    `db:"-" json:"-"`
+	revision     *RoomConnection `db:"-" json:"-"`
+	ID           string          `db:"id"`
+	MembershipID int64           `db:"membership_id"`
+	SessionID    int64           `db:"session_id"`
+	Activity     string          `db:"activity"`
+	ExpiresAt    time.Time       `db:"expires_at"`
+	Membership   *Membership     `db:"-" json:"-"`
+	Session      *Session        `db:"-" json:"-"`
+}
+
+func snapshotRoomConnection(row *RoomConnection) {
+	original := *row
+	row.revision = &original
 }
 
 type opsRoomConnection struct{}
@@ -806,13 +865,13 @@ type tableRoomConnection struct {
 }
 
 var RoomConnections = tableRoomConnection{
-	Relation:     record.ProjectRecord(record.From[RoomConnection]("public", "room_connections"), columnsRoomConnection).WithBatchSchema(&batchesRoomConnection),
+	Relation:     record.ProjectRecord(record.From[RoomConnection]("public", "room_connections"), columnsRoomConnection).WithBatchSchema(&batchesRoomConnection).WithSnapshot(snapshotRoomConnection),
 	ID:           arel.TextColumn[RoomConnection]("id"),
 	MembershipID: arel.NumericColumn[RoomConnection, int64, pgtype.Numeric, pgtype.Numeric]("membership_id"),
 	SessionID:    arel.NumericColumn[RoomConnection, int64, pgtype.Numeric, pgtype.Numeric]("session_id"),
 	Activity:     arel.TextColumn[RoomConnection]("activity"),
 	ExpiresAt:    arel.Ordered[RoomConnection, time.Time]{Column: "expires_at"},
-	Membership: record.NewAssociation("RoomConnection.Membership", record.ProjectRecord(record.From[Membership]("public", "memberships"), columnsMembership).WithBatchSchema(&batchesMembership), []string{"id"}, func(row *RoomConnection) []arel.Argument {
+	Membership: record.NewAssociation("RoomConnection.Membership", record.ProjectRecord(record.From[Membership]("public", "memberships"), columnsMembership).WithBatchSchema(&batchesMembership).WithSnapshot(snapshotMembership), []string{"id"}, func(row *RoomConnection) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.MembershipID)}
 	}, func(row *RoomConnection, items []Membership) {
 		row.Membership = nil
@@ -820,7 +879,7 @@ var RoomConnections = tableRoomConnection{
 			row.Membership = &items[0]
 		}
 	}),
-	Session: record.NewAssociation("RoomConnection.Session", record.ProjectRecord(record.From[Session]("public", "sessions"), columnsSession).WithBatchSchema(&batchesSession), []string{"id"}, func(row *RoomConnection) []arel.Argument {
+	Session: record.NewAssociation("RoomConnection.Session", record.ProjectRecord(record.From[Session]("public", "sessions"), columnsSession).WithBatchSchema(&batchesSession).WithSnapshot(snapshotSession), []string{"id"}, func(row *RoomConnection) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.SessionID)}
 	}, func(row *RoomConnection, items []Session) {
 		row.Session = nil
@@ -843,7 +902,7 @@ func (opsRoomConnection) New() RoomConnection {
 	return RoomConnection{}
 }
 
-var storeRoomConnection = record.NewStore[RoomConnection]("public", "room_connections", []string{"id"}, []string{"id", "membership_id", "session_id", "activity", "expires_at"}, []string(nil), columnsRoomConnection...).WithUniqueIndexes(
+var storeRoomConnection = record.NewStore[RoomConnection]("public", "room_connections", []string{"id"}, []string{"id", "membership_id", "session_id", "activity", "expires_at"}, []string(nil), columnsRoomConnection...).WithSnapshot(snapshotRoomConnection).WithUniqueIndexes(
 	record.UniqueIndex{Name: "room_connections_pkey", Columns: []string{"id"}, Constraint: "room_connections_pkey"},
 ).WithTouchColumns([]string{"expires_at"}...)
 
@@ -904,6 +963,7 @@ func (opsRoomConnection) Touch(ctx context.Context, db record.DB, keyID string, 
 }
 
 type Room struct {
+	revision                *Room        `db:"-" json:"-"`
 	ID                      int64        `db:"id"`
 	CreatorID               int64        `db:"creator_id"`
 	Name                    string       `db:"name"`
@@ -915,6 +975,11 @@ type Room struct {
 	Messages                []Message    `db:"-" json:"-"`
 	Creator                 *User        `db:"-" json:"-"`
 	UsersThroughMemberships []User       `db:"-" json:"-"`
+}
+
+func snapshotRoom(row *Room) {
+	original := *row
+	row.revision = &original
 }
 
 type opsRoom struct{}
@@ -949,7 +1014,7 @@ type tableRoom struct {
 }
 
 var Rooms = tableRoom{
-	Relation:      record.ProjectRecord(record.From[Room]("public", "rooms"), columnsRoom).WithBatchSchema(&batchesRoom),
+	Relation:      record.ProjectRecord(record.From[Room]("public", "rooms"), columnsRoom).WithBatchSchema(&batchesRoom).WithSnapshot(snapshotRoom),
 	ID:            arel.NumericColumn[Room, int64, pgtype.Numeric, pgtype.Numeric]("id"),
 	CreatorID:     arel.NumericColumn[Room, int64, pgtype.Numeric, pgtype.Numeric]("creator_id"),
 	Name:          arel.TextColumn[Room]("name"),
@@ -957,7 +1022,7 @@ var Rooms = tableRoom{
 	CreatedAt:     arel.Ordered[Room, time.Time]{Column: "created_at"},
 	UpdatedAt:     arel.Ordered[Room, time.Time]{Column: "updated_at"},
 	MessagesCount: arel.NumericColumn[Room, int64, pgtype.Numeric, pgtype.Numeric]("messages_count"),
-	Memberships: record.NewAssociation("Room.Memberships", record.ProjectRecord(record.From[Membership]("public", "memberships"), columnsMembership).WithBatchSchema(&batchesMembership), []string{"room_id"}, func(row *Room) []arel.Argument {
+	Memberships: record.NewAssociation("Room.Memberships", record.ProjectRecord(record.From[Membership]("public", "memberships"), columnsMembership).WithBatchSchema(&batchesMembership).WithSnapshot(snapshotMembership), []string{"room_id"}, func(row *Room) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *Room, items []Membership) {
 		if items == nil {
@@ -965,7 +1030,7 @@ var Rooms = tableRoom{
 		}
 		row.Memberships = items
 	}).WithParentKeys([]string{"id"}).WithInverse("Membership.Room", func(child *Membership, owner *Room) { child.Room = owner }),
-	Messages: record.NewAssociation("Room.Messages", record.ProjectRecord(record.From[Message]("public", "messages"), columnsMessage).WithBatchSchema(&batchesMessage), []string{"room_id"}, func(row *Room) []arel.Argument {
+	Messages: record.NewAssociation("Room.Messages", record.ProjectRecord(record.From[Message]("public", "messages"), columnsMessage).WithBatchSchema(&batchesMessage).WithSnapshot(snapshotMessage), []string{"room_id"}, func(row *Room) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *Room, items []Message) {
 		if items == nil {
@@ -973,7 +1038,7 @@ var Rooms = tableRoom{
 		}
 		row.Messages = items
 	}).WithParentKeys([]string{"id"}).WithInverse("Message.Room", func(child *Message, owner *Room) { child.Room = owner }),
-	Creator: record.NewAssociation("Room.Creator", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser), []string{"id"}, func(row *Room) []arel.Argument {
+	Creator: record.NewAssociation("Room.Creator", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser), []string{"id"}, func(row *Room) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.CreatorID)}
 	}, func(row *Room, items []User) {
 		row.Creator = nil
@@ -981,14 +1046,14 @@ var Rooms = tableRoom{
 			row.Creator = &items[0]
 		}
 	}),
-	UsersThroughMemberships: record.NewThrough(record.NewAssociation("Room.UsersThroughMemberships", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser), []string{"room_id"}, func(row *Room) []arel.Argument {
+	UsersThroughMemberships: record.NewThrough(record.NewAssociation("Room.UsersThroughMemberships", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser), []string{"room_id"}, func(row *Room) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *Room, items []User) {
 		if items == nil {
 			items = []User{}
 		}
 		row.UsersThroughMemberships = items
-	}), record.ProjectRecord(record.From[Membership]("public", "memberships"), columnsMembership).WithBatchSchema(&batchesMembership), "_grail_link", []string{"id"}, []string{"user_id"}, []string{"id"}),
+	}), record.ProjectRecord(record.From[Membership]("public", "memberships"), columnsMembership).WithBatchSchema(&batchesMembership).WithSnapshot(snapshotMembership), "_grail_link", []string{"id"}, []string{"user_id"}, []string{"id"}),
 }
 
 func (opsRoom) Diff(before, after *Room) record.Diff[Room] {
@@ -1006,7 +1071,7 @@ func (opsRoom) New() Room {
 	return Room{MessagesCount: 0}
 }
 
-var storeRoom = record.NewStore[Room]("public", "rooms", []string{"id"}, []string{"creator_id", "name", "kind", "created_at", "updated_at", "messages_count"}, []string(nil), columnsRoom...).WithUniqueIndexes(
+var storeRoom = record.NewStore[Room]("public", "rooms", []string{"id"}, []string{"creator_id", "name", "kind", "created_at", "updated_at", "messages_count"}, []string(nil), columnsRoom...).WithSnapshot(snapshotRoom).WithUniqueIndexes(
 	record.UniqueIndex{Name: "rooms_pkey", Columns: []string{"id"}, Constraint: "rooms_pkey"},
 ).WithCounterColumns([]string{"messages_count"}...).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
 
@@ -1075,12 +1140,18 @@ func (opsRoom) Touch(ctx context.Context, db record.DB, keyID int64, opts ...rec
 }
 
 type Search struct {
+	revision  *Search   `db:"-" json:"-"`
 	ID        int64     `db:"id"`
 	UserID    int64     `db:"user_id"`
 	Query     string    `db:"query"`
 	CreatedAt time.Time `db:"created_at"`
 	UpdatedAt time.Time `db:"updated_at"`
 	User      *User     `db:"-" json:"-"`
+}
+
+func snapshotSearch(row *Search) {
+	original := *row
+	row.revision = &original
 }
 
 type opsSearch struct{}
@@ -1109,13 +1180,13 @@ type tableSearch struct {
 }
 
 var Searches = tableSearch{
-	Relation:    record.ProjectRecord(record.From[Search]("public", "searches"), columnsSearch).WithBatchSchema(&batchesSearch),
+	Relation:    record.ProjectRecord(record.From[Search]("public", "searches"), columnsSearch).WithBatchSchema(&batchesSearch).WithSnapshot(snapshotSearch),
 	ID:          arel.NumericColumn[Search, int64, pgtype.Numeric, pgtype.Numeric]("id"),
 	UserID:      arel.NumericColumn[Search, int64, pgtype.Numeric, pgtype.Numeric]("user_id"),
 	QueryColumn: arel.TextColumn[Search]("query"),
 	CreatedAt:   arel.Ordered[Search, time.Time]{Column: "created_at"},
 	UpdatedAt:   arel.Ordered[Search, time.Time]{Column: "updated_at"},
-	User: record.NewAssociation("Search.User", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser), []string{"id"}, func(row *Search) []arel.Argument {
+	User: record.NewAssociation("Search.User", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser), []string{"id"}, func(row *Search) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.UserID)}
 	}, func(row *Search, items []User) {
 		row.User = nil
@@ -1138,7 +1209,7 @@ func (opsSearch) New() Search {
 	return Search{}
 }
 
-var storeSearch = record.NewStore[Search]("public", "searches", []string{"id"}, []string{"user_id", "query", "created_at", "updated_at"}, []string(nil), columnsSearch...).WithUniqueIndexes(
+var storeSearch = record.NewStore[Search]("public", "searches", []string{"id"}, []string{"user_id", "query", "created_at", "updated_at"}, []string(nil), columnsSearch...).WithSnapshot(snapshotSearch).WithUniqueIndexes(
 	record.UniqueIndex{Name: "searches_pkey", Columns: []string{"id"}, Constraint: "searches_pkey"},
 	record.UniqueIndex{Name: "searches_user_id_query_key", Columns: []string{"user_id", "query"}, Constraint: "searches_user_id_query_key"},
 ).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
@@ -1200,6 +1271,7 @@ func (opsSearch) Touch(ctx context.Context, db record.DB, keyID int64, opts ...r
 }
 
 type Session struct {
+	revision        *Session         `db:"-" json:"-"`
 	ID              int64            `db:"id"`
 	UserID          int64            `db:"user_id"`
 	TokenDigest     string           `db:"token_digest"`
@@ -1210,6 +1282,11 @@ type Session struct {
 	UpdatedAt       time.Time        `db:"updated_at"`
 	RoomConnections []RoomConnection `db:"-" json:"-"`
 	User            *User            `db:"-" json:"-"`
+}
+
+func snapshotSession(row *Session) {
+	original := *row
+	row.revision = &original
 }
 
 type opsSession struct{}
@@ -1245,7 +1322,7 @@ type tableSession struct {
 }
 
 var Sessions = tableSession{
-	Relation:     record.ProjectRecord(record.From[Session]("public", "sessions"), columnsSession).WithBatchSchema(&batchesSession),
+	Relation:     record.ProjectRecord(record.From[Session]("public", "sessions"), columnsSession).WithBatchSchema(&batchesSession).WithSnapshot(snapshotSession),
 	ID:           arel.NumericColumn[Session, int64, pgtype.Numeric, pgtype.Numeric]("id"),
 	UserID:       arel.NumericColumn[Session, int64, pgtype.Numeric, pgtype.Numeric]("user_id"),
 	TokenDigest:  arel.TextColumn[Session]("token_digest"),
@@ -1254,7 +1331,7 @@ var Sessions = tableSession{
 	LastActiveAt: arel.Ordered[Session, time.Time]{Column: "last_active_at"},
 	CreatedAt:    arel.Ordered[Session, time.Time]{Column: "created_at"},
 	UpdatedAt:    arel.Ordered[Session, time.Time]{Column: "updated_at"},
-	RoomConnections: record.NewAssociation("Session.RoomConnections", record.ProjectRecord(record.From[RoomConnection]("public", "room_connections"), columnsRoomConnection).WithBatchSchema(&batchesRoomConnection), []string{"session_id"}, func(row *Session) []arel.Argument {
+	RoomConnections: record.NewAssociation("Session.RoomConnections", record.ProjectRecord(record.From[RoomConnection]("public", "room_connections"), columnsRoomConnection).WithBatchSchema(&batchesRoomConnection).WithSnapshot(snapshotRoomConnection), []string{"session_id"}, func(row *Session) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *Session, items []RoomConnection) {
 		if items == nil {
@@ -1262,7 +1339,7 @@ var Sessions = tableSession{
 		}
 		row.RoomConnections = items
 	}).WithParentKeys([]string{"id"}).WithInverse("RoomConnection.Session", func(child *RoomConnection, owner *Session) { child.Session = owner }),
-	User: record.NewAssociation("Session.User", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser), []string{"id"}, func(row *Session) []arel.Argument {
+	User: record.NewAssociation("Session.User", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser), []string{"id"}, func(row *Session) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.UserID)}
 	}, func(row *Session, items []User) {
 		row.User = nil
@@ -1288,7 +1365,7 @@ func (opsSession) New() Session {
 	return Session{}
 }
 
-var storeSession = record.NewStore[Session]("public", "sessions", []string{"id"}, []string{"user_id", "token_digest", "user_agent", "ip_address", "last_active_at", "created_at", "updated_at"}, []string(nil), columnsSession...).WithUniqueIndexes(
+var storeSession = record.NewStore[Session]("public", "sessions", []string{"id"}, []string{"user_id", "token_digest", "user_agent", "ip_address", "last_active_at", "created_at", "updated_at"}, []string(nil), columnsSession...).WithSnapshot(snapshotSession).WithUniqueIndexes(
 	record.UniqueIndex{Name: "sessions_pkey", Columns: []string{"id"}, Constraint: "sessions_pkey"},
 	record.UniqueIndex{Name: "sessions_token_digest_key", Columns: []string{"token_digest"}, Constraint: "sessions_token_digest_key"},
 ).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"last_active_at", "created_at", "updated_at"}...)
@@ -1350,6 +1427,7 @@ func (opsSession) Touch(ctx context.Context, db record.DB, keyID int64, opts ...
 }
 
 type User struct {
+	revision                *User        `db:"-" json:"-"`
 	ID                      int64        `db:"id"`
 	Name                    string       `db:"name"`
 	EmailAddress            string       `db:"email_address"`
@@ -1365,6 +1443,11 @@ type User struct {
 	Searches                []Search     `db:"-" json:"-"`
 	Sessions                []Session    `db:"-" json:"-"`
 	RoomsThroughMemberships []Room       `db:"-" json:"-"`
+}
+
+func snapshotUser(row *User) {
+	original := *row
+	row.revision = &original
 }
 
 type opsUser struct{}
@@ -1405,7 +1488,7 @@ type tableUser struct {
 }
 
 var Users = tableUser{
-	Relation:       record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser),
+	Relation:       record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser),
 	ID:             arel.NumericColumn[User, int64, pgtype.Numeric, pgtype.Numeric]("id"),
 	Name:           arel.TextColumn[User]("name"),
 	EmailAddress:   arel.TextColumn[User]("email_address"),
@@ -1414,7 +1497,7 @@ var Users = tableUser{
 	Status:         arel.TextColumn[User]("status"),
 	CreatedAt:      arel.Ordered[User, time.Time]{Column: "created_at"},
 	UpdatedAt:      arel.Ordered[User, time.Time]{Column: "updated_at"},
-	Avatar: record.NewAssociation("User.Avatar", record.ProjectRecord(record.From[Avatar]("public", "avatars"), columnsAvatar).WithBatchSchema(&batchesAvatar), []string{"user_id"}, func(row *User) []arel.Argument {
+	Avatar: record.NewAssociation("User.Avatar", record.ProjectRecord(record.From[Avatar]("public", "avatars"), columnsAvatar).WithBatchSchema(&batchesAvatar).WithSnapshot(snapshotAvatar), []string{"user_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *User, items []Avatar) {
 		row.Avatar = nil
@@ -1422,7 +1505,7 @@ var Users = tableUser{
 			row.Avatar = &items[0]
 		}
 	}).WithParentKeys([]string{"id"}).WithInverse("Avatar.User", func(child *Avatar, owner *User) { child.User = owner }),
-	Memberships: record.NewAssociation("User.Memberships", record.ProjectRecord(record.From[Membership]("public", "memberships"), columnsMembership).WithBatchSchema(&batchesMembership), []string{"user_id"}, func(row *User) []arel.Argument {
+	Memberships: record.NewAssociation("User.Memberships", record.ProjectRecord(record.From[Membership]("public", "memberships"), columnsMembership).WithBatchSchema(&batchesMembership).WithSnapshot(snapshotMembership), []string{"user_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *User, items []Membership) {
 		if items == nil {
@@ -1430,7 +1513,7 @@ var Users = tableUser{
 		}
 		row.Memberships = items
 	}).WithParentKeys([]string{"id"}).WithInverse("Membership.User", func(child *Membership, owner *User) { child.User = owner }),
-	Messages: record.NewAssociation("User.Messages", record.ProjectRecord(record.From[Message]("public", "messages"), columnsMessage).WithBatchSchema(&batchesMessage), []string{"creator_id"}, func(row *User) []arel.Argument {
+	Messages: record.NewAssociation("User.Messages", record.ProjectRecord(record.From[Message]("public", "messages"), columnsMessage).WithBatchSchema(&batchesMessage).WithSnapshot(snapshotMessage), []string{"creator_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *User, items []Message) {
 		if items == nil {
@@ -1438,7 +1521,7 @@ var Users = tableUser{
 		}
 		row.Messages = items
 	}).WithParentKeys([]string{"id"}).WithInverse("Message.Creator", func(child *Message, owner *User) { child.Creator = owner }),
-	Rooms: record.NewAssociation("User.Rooms", record.ProjectRecord(record.From[Room]("public", "rooms"), columnsRoom).WithBatchSchema(&batchesRoom), []string{"creator_id"}, func(row *User) []arel.Argument {
+	Rooms: record.NewAssociation("User.Rooms", record.ProjectRecord(record.From[Room]("public", "rooms"), columnsRoom).WithBatchSchema(&batchesRoom).WithSnapshot(snapshotRoom), []string{"creator_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *User, items []Room) {
 		if items == nil {
@@ -1446,7 +1529,7 @@ var Users = tableUser{
 		}
 		row.Rooms = items
 	}).WithParentKeys([]string{"id"}).WithInverse("Room.Creator", func(child *Room, owner *User) { child.Creator = owner }),
-	Searches: record.NewAssociation("User.Searches", record.ProjectRecord(record.From[Search]("public", "searches"), columnsSearch).WithBatchSchema(&batchesSearch), []string{"user_id"}, func(row *User) []arel.Argument {
+	Searches: record.NewAssociation("User.Searches", record.ProjectRecord(record.From[Search]("public", "searches"), columnsSearch).WithBatchSchema(&batchesSearch).WithSnapshot(snapshotSearch), []string{"user_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *User, items []Search) {
 		if items == nil {
@@ -1454,7 +1537,7 @@ var Users = tableUser{
 		}
 		row.Searches = items
 	}).WithParentKeys([]string{"id"}).WithInverse("Search.User", func(child *Search, owner *User) { child.User = owner }),
-	Sessions: record.NewAssociation("User.Sessions", record.ProjectRecord(record.From[Session]("public", "sessions"), columnsSession).WithBatchSchema(&batchesSession), []string{"user_id"}, func(row *User) []arel.Argument {
+	Sessions: record.NewAssociation("User.Sessions", record.ProjectRecord(record.From[Session]("public", "sessions"), columnsSession).WithBatchSchema(&batchesSession).WithSnapshot(snapshotSession), []string{"user_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *User, items []Session) {
 		if items == nil {
@@ -1462,14 +1545,14 @@ var Users = tableUser{
 		}
 		row.Sessions = items
 	}).WithParentKeys([]string{"id"}).WithInverse("Session.User", func(child *Session, owner *User) { child.User = owner }),
-	RoomsThroughMemberships: record.NewThrough(record.NewAssociation("User.RoomsThroughMemberships", record.ProjectRecord(record.From[Room]("public", "rooms"), columnsRoom).WithBatchSchema(&batchesRoom), []string{"user_id"}, func(row *User) []arel.Argument {
+	RoomsThroughMemberships: record.NewThrough(record.NewAssociation("User.RoomsThroughMemberships", record.ProjectRecord(record.From[Room]("public", "rooms"), columnsRoom).WithBatchSchema(&batchesRoom).WithSnapshot(snapshotRoom), []string{"user_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *User, items []Room) {
 		if items == nil {
 			items = []Room{}
 		}
 		row.RoomsThroughMemberships = items
-	}), record.ProjectRecord(record.From[Membership]("public", "memberships"), columnsMembership).WithBatchSchema(&batchesMembership), "_grail_link", []string{"id"}, []string{"room_id"}, []string{"id"}),
+	}), record.ProjectRecord(record.From[Membership]("public", "memberships"), columnsMembership).WithBatchSchema(&batchesMembership).WithSnapshot(snapshotMembership), "_grail_link", []string{"id"}, []string{"room_id"}, []string{"id"}),
 }
 
 func (opsUser) Diff(before, after *User) record.Diff[User] {
@@ -1488,7 +1571,7 @@ func (opsUser) New() User {
 	return User{Role: "member", Status: "active"}
 }
 
-var storeUser = record.NewStore[User]("public", "users", []string{"id"}, []string{"name", "email_address", "password_digest", "role", "status", "created_at", "updated_at"}, []string(nil), columnsUser...).WithUniqueIndexes(
+var storeUser = record.NewStore[User]("public", "users", []string{"id"}, []string{"name", "email_address", "password_digest", "role", "status", "created_at", "updated_at"}, []string(nil), columnsUser...).WithSnapshot(snapshotUser).WithUniqueIndexes(
 	record.UniqueIndex{Name: "users_email_address_key", Columns: []string{"email_address"}, Constraint: "users_email_address_key"},
 	record.UniqueIndex{Name: "users_pkey", Columns: []string{"id"}, Constraint: "users_pkey"},
 ).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
@@ -1547,4 +1630,22 @@ func (opsUser) TouchLater(ctx context.Context, db record.DB, keyID int64, opts .
 
 func (opsUser) Touch(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[User]) (User, error) {
 	return storeUser.TouchFields(ctx, db, []any{keyID}, opts...)
+}
+
+func cloneLexemes(src []pgtype.TSVectorLexeme) []pgtype.TSVectorLexeme {
+	out := slices.Clone(src)
+	total := 0
+	for _, term := range src {
+		total += len(term.Positions)
+	}
+	pool := make([]pgtype.TSVectorPosition, total)
+	for i, term := range src {
+		if term.Positions == nil {
+			continue
+		}
+		n := copy(pool, term.Positions)
+		out[i].Positions = pool[:n:n]
+		pool = pool[n:]
+	}
+	return out
 }

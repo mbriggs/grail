@@ -2,7 +2,9 @@ package chat
 
 import (
 	"context"
+	"fmt"
 	"reflect"
+	"runtime"
 	"testing"
 	"time"
 
@@ -108,4 +110,48 @@ func BenchmarkRetainedFinder(b *testing.B) {
 			finder = Messages.Find
 		}
 	})
+}
+
+// Isolate the additional memory per timeline page once rows have been
+// decoded. Real searches can return vectors of very different sizes.
+func BenchmarkTimelineRevisions(b *testing.B) {
+	for _, n := range []int{0, 8, 64} {
+		b.Run(fmt.Sprintf("%d-lexemes", n), func(b *testing.B) {
+			var seed Message
+			if n > 0 {
+				seed.SearchDocument = &pgtype.TSVector{Valid: true, Lexemes: make([]pgtype.TSVectorLexeme, n)}
+				for i := range seed.SearchDocument.Lexemes {
+					seed.SearchDocument.Lexemes[i].Positions = make([]pgtype.TSVectorPosition, 1)
+				}
+			}
+			page := make([]Message, 50)
+			b.ReportAllocs()
+			for b.Loop() {
+				for i := range page {
+					page[i] = seed
+					snapshotMessage(&page[i])
+				}
+			}
+			runtime.KeepAlive(page)
+		})
+	}
+}
+
+func TestMessageRevision(t *testing.T) {
+	m := Message{SearchDocument: &pgtype.TSVector{Valid: true, Lexemes: []pgtype.TSVectorLexeme{
+		{Word: "one", Positions: []pgtype.TSVectorPosition{{Position: 1}}},
+		{Word: "two", Positions: []pgtype.TSVectorPosition{{Position: 2}}},
+		{Word: "three", Positions: []pgtype.TSVectorPosition{}},
+		{Word: "four"},
+	}}}
+	snapshotMessage(&m)
+	if Messages.Diff(m.revision, &m).Any() {
+		t.Fatal("snapshot changed nil or empty positions")
+	}
+	m.SearchDocument.Lexemes[0].Positions[0].Position = 7
+	m.SearchDocument.Lexemes[1].Word = "edit"
+	terms := m.revision.SearchDocument.Lexemes
+	if terms[0].Positions[0].Position != 1 || terms[1].Word != "two" || cap(terms[0].Positions) != 1 {
+		t.Fatal(terms)
+	}
 }

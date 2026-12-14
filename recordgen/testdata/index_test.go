@@ -26,6 +26,9 @@ func testNamedIndexes(t *testing.T, db indexDB) {
 	if err != nil || len(first) != 1 {
 		t.Fatal(first, err)
 	}
+	if first[0].revision == nil || first[0].revision.Note != "first" {
+		t.Fatal("bulk revision", first)
+	}
 	skipped, err := Titles.InsertAll(ctx, db, rows("paper", "live", "skip"), record.InsertOptions[Title]{UniqueIndex: name})
 	if err != nil || len(skipped) != 0 {
 		t.Fatal(skipped, err)
@@ -116,6 +119,15 @@ func testCounterWrites(t *testing.T, db indexDB) {
 func testRecounts(t *testing.T, db indexDB) {
 	ctx := t.Context()
 	p, events := Tallies, TallyEvents
+	parent, err := p.Where(p.Tenant.Eq("a"), p.Slot.Eq(1)).Preload(p.TallyEvents).First(ctx, db)
+	if err != nil || parent.revision == nil || parent.revision.TallyEvents != nil || len(parent.TallyEvents) != 3 {
+		t.Fatal(parent, err)
+	}
+	for _, child := range parent.TallyEvents {
+		if child.revision == nil || child.revision.ID != child.ID {
+			t.Fatal("preload revision", child)
+		}
+	}
 	stamp := time.Unix(1700000000, 0).UTC()
 	replies := p.TallyEvents.Where(events.Kind.Eq("reply")).Order(events.ID.Desc())
 	rows, err := Tallies.UpdateCountersWhere(ctx, db, p.Where(p.Tenant.Eq("a")),
@@ -235,6 +247,10 @@ func testDraftDefaults(t *testing.T, db indexDB) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if draft.revision != nil || stored.revision == nil || stored.revision.revision != nil {
+		t.Fatal("unexpected revision state", draft, stored)
+	}
+	testRevisions(t, db, stored)
 	if stored.Computed != 9 || draft.Computed != 0 || draft.ID != 0 || draft.Amount == nil || draft.Note == nil {
 		t.Fatal(stored, draft)
 	}
@@ -247,5 +263,49 @@ func testDraftDefaults(t *testing.T, db indexDB) {
 	fresh := Preferences.New()
 	if *fresh.Amount != 7 || *fresh.Note != "first\nsecond" || fresh.Label != "O'Connor" || !fresh.Enabled || fresh.Delta != -5 {
 		t.Fatal(fresh)
+	}
+}
+
+func testRevisions(t *testing.T, db indexDB, stored Preference) {
+	ctx := t.Context()
+	p := Preferences
+	check := func(row Preference) {
+		t.Helper()
+		if row.revision == nil || row.revision.revision != nil || p.Diff(row.revision, &row).Any() {
+			t.Fatal("missing or inaccurate revision", row)
+		}
+		copy := row
+		*copy.Note = "edited"
+		if *row.revision.Note != "first\nsecond" || !p.Diff(row.revision, &copy).Changed(p.Note) {
+			t.Fatal("revision changed with proposal")
+		}
+	}
+	first, err := p.First(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(first)
+	last, err := p.Last(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(last)
+	found, err := p.FindMany(ctx, db, p.Key(stored.ID))
+	if err != nil || len(found) != 1 {
+		t.Fatal(found, err)
+	}
+	check(found[0])
+	count := 0
+	err = p.FindEach(ctx, db, record.BatchOptions[Preference]{Size: 1}, func(row *Preference) error { count++; check(*row); return nil })
+	if err != nil || count != 1 {
+		t.Fatal(count, err)
+	}
+	updated, err := p.Update(ctx, db, stored.ID, p.Label.Set("changed"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(updated)
+	if stored.revision.Label == updated.revision.Label {
+		t.Fatal("write replaced old revision")
 	}
 }

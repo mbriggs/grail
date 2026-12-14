@@ -23,7 +23,8 @@ type StoreFor[T, D any] struct {
 	binarySend   map[string]string
 	touchKey     func(*T) []any
 	lockConflict func(D) bool
-	scan         func(context.Context, D, arel.Statement) (T, error)
+	snapshot     func(*T)
+	decode       func(context.Context, D, arel.Statement) (T, error)
 	touch        arel.Expr[T, time.Time]
 	collect      func(context.Context, D, arel.Mutation[T]) ([]T, error)
 
@@ -53,7 +54,21 @@ func NewStore[T any](schema, name string, keys, writable, timestamps []string, c
 }
 
 func NewStoreFor[T, D any](schema, name string, keys, writable, timestamps []string, scan func(context.Context, D, arel.Statement) (T, error), touch arel.Expr[T, time.Time]) StoreFor[T, D] {
-	return StoreFor[T, D]{scan: scan, touch: touch, schema: schema, table: name, keys: slices.Clone(keys), writable: slices.Clone(writable), timestamps: slices.Clone(timestamps)}
+	return StoreFor[T, D]{decode: scan, touch: touch, schema: schema, table: name, keys: slices.Clone(keys), writable: slices.Clone(writable), timestamps: slices.Clone(timestamps)}
+}
+
+// WithSnapshot installs revision capture on single and bulk store results.
+func (s StoreFor[T, D]) WithSnapshot(capture func(*T)) StoreFor[T, D] {
+	s.snapshot = capture
+	return s
+}
+
+func (s StoreFor[T, D]) scan(ctx context.Context, db D, stmt arel.Statement) (T, error) {
+	row, err := s.decode(ctx, db, stmt)
+	if err == nil && s.snapshot != nil {
+		s.snapshot(&row)
+	}
+	return row, err
 }
 
 // Table returns the unfiltered table for building explicit association writes.
