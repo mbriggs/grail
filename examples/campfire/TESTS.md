@@ -128,7 +128,7 @@ The [port ledger](PORT.md) tracks the smaller set of behaviors exercised in Go. 
 | `models/webhook_test.rb` | 12 |  |
 | `script/admin/reset_password_test.rb` | 1 |  |
 | `system/boosting_messages_test.rb` | 4 | [Yes](PORT.md#message-boosts) |
-| `system/catching_up_after_a_dropped_connection_test.rb` | 3 |  |
+| `system/catching_up_after_a_dropped_connection_test.rb` | 3 | [Yes](PORT.md#reconnecting-to-a-busy-room) |
 | `system/catching_up_test.rb` | 4 |  |
 | `system/choosing_a_color_scheme_test.rb` | 2 |  |
 | `system/closing_notifications_test.rb` | 3 |  |
@@ -152,4 +152,4 @@ The [port ledger](PORT.md) tracks the smaller set of behaviors exercised in Go. 
 | `system/unread_rooms_test.rb` | 4 | [Yes](PORT.md#signed-streams-and-unread-events) |
 | `system/uploading_files_test.rb` | 5 | [Yes](PORT.md#file-uploads) |
 | `system/using_custom_emoji_test.rb` | 6 | [Yes](PORT.md#custom-emoji) |
-| **Total** | **994** | **60 files** |
+| **Total** | **994** | **61 files** |

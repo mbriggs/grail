@@ -104,9 +104,54 @@ function keepBoostForms(root, replace) {
   }))
   replace()
   for (const {form, id, focus} of drafts) {
+    if (form.isConnected) continue
     conversation.querySelector("#" + id)?.append(form)
     if (focus) form.querySelector("input").focus({preventScroll: true})
   }
+}
+
+// Compare the original markup, before audio controls, menus and boost
+// forms change the DOM. A message timestamp alone misses changes to its
+// author, boosts and the viewer's edit privileges.
+const rendered = new WeakMap()
+function remember(card) {
+  rendered.set(card, card.innerHTML)
+}
+conversation.querySelectorAll("#timeline > article").forEach(remember)
+
+function refreshTimeline(timeline, doc) {
+  conversation.querySelector(".room-title").replaceWith(doc.querySelector(".room-title"))
+  conversation.dataset.admin = doc.querySelector("#conversation").dataset.admin
+  const next = doc.querySelector("#timeline")
+  timeline.dataset.last = next.dataset.last
+  timeline.dataset.unread = next.dataset.unread
+  // Both windows are in creation order. Leave unchanged cards connected
+  // so a refresh can't interrupt playback, focus or an open picture.
+  let cursor = timeline.firstChild
+  function discardUntil(stop) {
+    while (cursor !== stop) {
+      const removed = cursor
+      cursor = cursor.nextSibling
+      removed.remove()
+    }
+  }
+  for (const node of Array.from(next.children)) {
+    if (node.matches("article")) {
+      remember(node)
+      const old = document.getElementById(node.id)
+      if (old && old.dataset.creator === node.dataset.creator &&
+          old.dataset.clientMessageId === node.dataset.clientMessageId &&
+          old.dataset.created === node.dataset.created && rendered.get(old) === rendered.get(node)) {
+        discardUntil(old)
+        // The reading position belongs to the window, not the message.
+        old.classList.toggle("anchor", node.classList.contains("anchor"))
+        cursor = old.nextSibling
+        continue
+      }
+    }
+    timeline.insertBefore(node, cursor)
+  }
+  discardUntil(null)
 }
 
 async function refresh() {
@@ -144,14 +189,13 @@ async function refresh() {
       for (const [id, notice] of latestNotice) {
         if (notice.revision > started) renderBadge(id, notice.unread)
       }
-      keepBoostForms(conversation, () => conversation.replaceChildren(...doc.querySelector("#conversation").childNodes))
-      const updated = document.querySelector("#timeline")
-      if (outbox.childElementCount) updated.querySelectorAll(":scope > article").forEach(reconcile)
-      const card = position && updated.querySelector("#" + position.id)
+      keepBoostForms(conversation, () => refreshTimeline(timeline, doc))
+      if (outbox.childElementCount) timeline.querySelectorAll(":scope > article").forEach(reconcile)
+      const card = position && timeline.querySelector("#" + position.id)
       if (card) {
-        updated.scrollTop += card.getBoundingClientRect().top - updated.getBoundingClientRect().top - position.offset
+        timeline.scrollTop += card.getBoundingClientRect().top - timeline.getBoundingClientRect().top - position.offset
       } else {
-        updated.scrollTop = latest ? updated.scrollHeight : offset
+        timeline.scrollTop = latest ? timeline.scrollHeight : offset
       }
       jumpToLatest = false
       await read()
@@ -217,6 +261,7 @@ function patchTimeline(html) {
       edit.textContent = "Edit"
       card.firstElementChild.append(edit)
     }
+    remember(card)
     if (action === "replace") {
       if (previous) keepBoostForms(previous, () => previous.replaceWith(card))
     } else {

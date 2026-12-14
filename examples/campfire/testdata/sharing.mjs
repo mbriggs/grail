@@ -43,6 +43,8 @@ try {
   assert.equal(await bea.locator("#message-3 campfire-picture").count(), 0)
 
   await open("moon.png")
+  await bea.evaluate(() => refresh())
+  assert.equal(await viewer.isVisible(), true)
   await bea.evaluate(() => window.hold = true)
   await share.click()
   await bea.waitForFunction(() => window.finish !== undefined)

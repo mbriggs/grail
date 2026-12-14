@@ -424,6 +424,8 @@ func TestBrowserPresence(t *testing.T) {
 
 func TestBrowserReconnect(t *testing.T) { runBrowser(t, "reconnect") }
 
+func TestBrowserCatchUp(t *testing.T) { runBrowser(t, "catchup") }
+
 func TestBrowserReconciliation(t *testing.T) { runBrowser(t, "reconcile") }
 
 func TestBrowserPasswordReset(t *testing.T) {

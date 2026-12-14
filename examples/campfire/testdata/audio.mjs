@@ -24,6 +24,8 @@ try {
   await player.getByRole("button", {name: "Pause tone.mp3"}).click()
   await play.waitFor()
   assert.equal(await audio.evaluate(node => node.paused), true)
+  await bea.evaluate(() => refresh())
+  assert.ok(await audio.evaluate(node => node.currentTime >= 1))
   await bea.reload()
   await player.getByText("0:02").waitFor()
   // A misleading extension must still leave a working download.

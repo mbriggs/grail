@@ -94,7 +94,7 @@ try {
   await bea.bringToFront()
   await bea.context().setOffline(true)
   await bea.evaluate(() => {
-    window.oldTimeline = document.querySelector("#timeline")
+    window.oldTitle = document.querySelector(".room-title")
     window.roomSocket.close()
   })
   await change("PATCH", "/20", "Edited while away")
@@ -113,7 +113,7 @@ try {
   await bea.context().setOffline(false)
   await bea.locator("#offline").waitFor({state: "hidden"})
   await bea.waitForFunction(() => window.readyCount > 2 && !running &&
-    window.oldTimeline !== document.querySelector("#timeline"))
+    window.oldTitle !== document.querySelector(".room-title"))
   const resumed = await bea.evaluate(() => {
     const article = document.querySelector("#message-20")
     return [article?.getBoundingClientRect().top, article?.innerText]
@@ -122,9 +122,9 @@ try {
   assert.match(resumed[1], /Edited while away/)
   assert.equal(await bea.locator("#message-18").count(), 0)
   assert.equal(await bea.locator(".compose .editable").innerText(), "unsent draft")
-  await bea.evaluate(() => { window.oldTimeline = document.querySelector("#timeline") })
+  await bea.evaluate(() => { window.oldTitle = document.querySelector(".room-title") })
   await change("POST", "", "Still reading")
-  await bea.waitForFunction(() => !running && window.oldTimeline !== document.querySelector("#timeline"))
+  await bea.waitForFunction(() => !running && window.oldTitle !== document.querySelector(".room-title"))
   assert.equal(await bea.locator("#message-89").count(), 0)
   assert.ok(Math.abs(current - await bea.locator("#message-20").evaluate(node => node.getBoundingClientRect().top)) < 2)
   // Removing the first visible card during a disconnect must leave its
@@ -133,7 +133,7 @@ try {
     const list = document.querySelector("#timeline")
     const top = list.getBoundingClientRect().top
     const card = [...list.querySelectorAll("article")].find(node => node.getBoundingClientRect().bottom > top)
-    window.oldTimeline = list
+    window.oldTitle = document.querySelector(".room-title")
     return {id: card.id.slice(8), next: card.nextElementSibling.id, y: card.nextElementSibling.getBoundingClientRect().top, count: window.readyCount}
   })
   await bea.context().setOffline(true)
@@ -141,7 +141,7 @@ try {
   await change("DELETE", "/" + neighbor.id, "")
   await bea.context().setOffline(false)
   await bea.waitForFunction(n => window.readyCount > n.count && !running &&
-    window.oldTimeline !== document.querySelector("#timeline"), neighbor)
+    window.oldTitle !== document.querySelector(".room-title"), neighbor)
   assert.equal(await bea.locator("#message-" + neighbor.id).count(), 0)
   assert.ok(Math.abs(neighbor.y - await bea.locator("#" + neighbor.next).evaluate(node => node.getBoundingClientRect().top)) < 2)
   assert.equal(await bea.locator(".compose").evaluate(form => form.inert), false)
@@ -157,7 +157,7 @@ try {
   async function hideFor(ms) {
     await bea.waitForFunction(() => !running)
     await bea.evaluate(ms => {
-      window.oldTimeline = document.querySelector("#timeline")
+      window.oldTitle = document.querySelector(".room-title")
       Object.defineProperty(document, "hidden", {configurable: true, value: true})
       const now = Date.now
       const start = now() - ms
@@ -177,7 +177,7 @@ try {
   assert.equal(await show(), false)
   await hideFor(61000)
   assert.equal(await show(), true)
-  await bea.waitForFunction(() => !running && window.oldTimeline !== document.querySelector("#timeline"))
+  await bea.waitForFunction(() => !running && window.oldTitle !== document.querySelector(".room-title"))
   await hideFor(1000)
   await change("PATCH", "/90", "Updated while hidden")
   await bea.waitForFunction(() => pending && !running)
