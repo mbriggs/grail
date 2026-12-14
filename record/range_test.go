@@ -3,6 +3,7 @@ package record_test
 import (
 	"math/big"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -15,10 +16,7 @@ import (
 // compares proposals before PostgreSQL canonicalizes degenerate intervals.
 func TestDecimalRangeChanges(t *testing.T) {
 	t.Parallel()
-	db := testdb.Postgres(t)
 	type interval = pgtype.Range[pgtype.Numeric]
-	type rate struct{}
-	field := arel.Column[rate, interval]("band")
 	values := []interval{{}, {Valid: true, LowerType: pgtype.Empty, UpperType: pgtype.Empty}}
 	bounds := []pgtype.BoundType{pgtype.Exclusive, pgtype.Inclusive, pgtype.Unbounded}
 	for _, lower := range bounds {
@@ -37,8 +35,59 @@ func TestDecimalRangeChanges(t *testing.T) {
 			})
 		}
 	}
+	checkRanges(t, "numrange", values)
+}
+
+func TestIntegerRangeChanges(t *testing.T) {
+	t.Parallel()
+	var small []pgtype.Range[pgtype.Int4]
+	var large []pgtype.Range[pgtype.Int8]
+	for _, n := range []int32{-1, 0, 1} {
+		x := startingAt(pgtype.Int4{Int32: n, Valid: true})
+		y := startingAt(pgtype.Int8{Int64: int64(n), Valid: true})
+		// pgx ignores these payloads because the upper end is unbounded.
+		x.Upper, y.Upper = x.Lower, y.Lower
+		small = append(small, x, startingAt(x.Lower))
+		large = append(large, y, startingAt(y.Lower))
+	}
+	checkRanges(t, "int4range", small)
+	checkRanges(t, "int8range", large)
+}
+
+func TestTemporalRangeChanges(t *testing.T) {
+	t.Parallel()
+	// A leap-day midnight crossing, a DST fold, and a microsecond change.
+	east := time.FixedZone("east", 2*3600)
+	at := time.Date(2024, 2, 29, 23, 30, 0, 132451000, time.UTC)
+	fold := time.Date(2024, 11, 3, 1, 30, 0, 0, time.FixedZone("EDT", -4*3600))
+	var dates []pgtype.Range[pgtype.Date]
+	var clocks []pgtype.Range[pgtype.Timestamp]
+	var instants []pgtype.Range[pgtype.Timestamptz]
+	for _, v := range []time.Time{at, at.In(east), at.Add(-2 * time.Hour).In(east), at.Add(time.Microsecond),
+		fold, fold.Add(time.Hour).In(time.FixedZone("EST", -5*3600))} {
+		for _, modifier := range []pgtype.InfinityModifier{pgtype.Finite, pgtype.NegativeInfinity, pgtype.Infinity} {
+			d := pgtype.Date{Time: v, Valid: true, InfinityModifier: modifier}
+			dates = append(dates, startingAt(d))
+			clocks = append(clocks, startingAt(pgtype.Timestamp(d)))
+			instants = append(instants, startingAt(pgtype.Timestamptz(d)))
+		}
+	}
+	t.Run("date", func(t *testing.T) { checkRanges(t, "daterange", dates) })
+	t.Run("wall", func(t *testing.T) { checkRanges(t, "tsrange", clocks) })
+	t.Run("instant", func(t *testing.T) { checkRanges(t, "tstzrange", instants) })
+}
+
+func startingAt[T any](v T) pgtype.Range[T] {
+	return pgtype.Range[T]{Valid: true, Lower: v, LowerType: pgtype.Inclusive, UpperType: pgtype.Unbounded}
+}
+
+func checkRanges[T any](t *testing.T, typ string, values []pgtype.Range[T]) {
+	t.Helper()
+	db := testdb.Postgres(t)
+	type rate struct{}
+	field := arel.Column[rate, pgtype.Range[T]]("band")
 	rows, err := db.Query(t.Context(), `
-		WITH samples AS (SELECT * FROM unnest($1::numrange[]) WITH ORDINALITY AS x(v,i))
+		WITH samples AS (SELECT * FROM unnest($1::`+typ+`[]) WITH ORDINALITY AS x(v,i))
 		SELECT a.i-1, b.i-1, a.v IS DISTINCT FROM b.v
 		FROM samples a CROSS JOIN samples b`, values)
 	if err != nil {

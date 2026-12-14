@@ -28,6 +28,9 @@ func TestAssociations(t *testing.T) {
  CREATE TABLE appointments(day date, starts timestamp, booked timestamptz, slots timestamp[],
    updated_at timestamptz, lock_version bigint NOT NULL DEFAULT 0,
    PRIMARY KEY(day, starts, booked, slots));
+ ALTER TABLE appointments ADD days daterange NOT NULL DEFAULT '[2024-02-29,)',
+   ADD windows tsrange[] NOT NULL DEFAULT ARRAY['[2024-02-29 23:00,)'::tsrange],
+   ADD reservations tstzmultirange NOT NULL DEFAULT '{[2024-02-29 23:00Z,)}';
  INSERT INTO appointments VALUES('2024-02-29', '2024-02-29 23:00', '2024-02-29 23:00Z', ARRAY[timestamp '2024-02-29 23:00']);
  CREATE TABLE rates(amount numeric(12,3) PRIMARY KEY, spread numeric(12,3) NOT NULL DEFAULT 1.25, offers numeric[] NOT NULL DEFAULT ARRAY[1.250], updated_at timestamptz, lock_version bigint NOT NULL DEFAULT 0);
  ALTER TABLE rates ADD band numrange NOT NULL DEFAULT '[1.250,2.5)',

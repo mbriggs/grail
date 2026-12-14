@@ -623,6 +623,27 @@ func TestTemporalKeys(t *testing.T) {
 	if err != nil || row.LockVersion != 1 || row.UpdatedAt == nil {
 		t.Fatal(row, err)
 	}
+
+	// Change each representation without changing its stored endpoint.
+	row.Days.Lower.Time = clock
+	row.Windows[0].Lower.Time = clock
+	row.Reservations[0].Lower.Time = instant
+	if delta := a.Diff(row.revision, &row); delta.Any() {
+		t.Fatal(delta.Names())
+	}
+	saved, err := a.Save(ctx, conn, row)
+	if err != nil || saved.LockVersion != 1 || !saved.UpdatedAt.Equal(*row.UpdatedAt) {
+		t.Fatal("equivalent endpoints wrote the row", saved, err)
+	}
+	// Swapping the same two inputs now changes all three SQL values.
+	saved.Days.Lower.Time = instant
+	saved.Windows[0].Lower.Time = instant
+	saved.Reservations[0].Lower.Time = clock
+	changed, err := a.Save(ctx, conn, saved)
+	if err != nil || changed.LockVersion != 2 || changed.Days.Lower.Time.Day() != 1 ||
+		changed.Windows[0].Lower.Time.Hour() != 1 || !changed.Reservations[0].Lower.Time.Equal(clock) {
+		t.Fatal(changed, err)
+	}
 }
 
 func TestFloatKeyPage(t *testing.T) {

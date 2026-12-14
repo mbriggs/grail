@@ -190,10 +190,24 @@ func sameNative(a, b any) bool {
 	switch a.(type) {
 	case pgtype.Numeric, []pgtype.Numeric:
 		return sameColumn(a, b, sameDecimal)
-	case decimalRange, []decimalRange:
-		return sameColumn(a, b, sameDecimalRange)
-	case decimalMultirange, []decimalMultirange:
-		return sameColumn(a, b, sameDecimalMultirange)
+	case pgtype.Range[pgtype.Numeric], []pgtype.Range[pgtype.Numeric],
+		multiRange[pgtype.Numeric], []multiRange[pgtype.Numeric]:
+		return sameRangeColumn(a, b, sameDecimal)
+	case pgtype.Range[pgtype.Date], []pgtype.Range[pgtype.Date],
+		multiRange[pgtype.Date], []multiRange[pgtype.Date]:
+		return sameRangeColumn(a, b, temporalBound[pgtype.Date](sameDay))
+	case pgtype.Range[pgtype.Timestamp], []pgtype.Range[pgtype.Timestamp],
+		multiRange[pgtype.Timestamp], []multiRange[pgtype.Timestamp]:
+		return sameRangeColumn(a, b, temporalBound[pgtype.Timestamp](sameWallTime))
+	case pgtype.Range[pgtype.Timestamptz], []pgtype.Range[pgtype.Timestamptz],
+		multiRange[pgtype.Timestamptz], []multiRange[pgtype.Timestamptz]:
+		return sameRangeColumn(a, b, temporalBound[pgtype.Timestamptz](time.Time.Equal))
+	case pgtype.Range[pgtype.Int4], []pgtype.Range[pgtype.Int4],
+		multiRange[pgtype.Int4], []multiRange[pgtype.Int4]:
+		return sameRangeColumn(a, b, equalInt[pgtype.Int4])
+	case pgtype.Range[pgtype.Int8], []pgtype.Range[pgtype.Int8],
+		multiRange[pgtype.Int8], []multiRange[pgtype.Int8]:
+		return sameRangeColumn(a, b, equalInt[pgtype.Int8])
 	case pgtype.Point, []pgtype.Point:
 		return sameColumn(a, b, func(x, y pgtype.Point) bool {
 			return x.Valid == y.Valid && sameVector(x.P, y.P)
