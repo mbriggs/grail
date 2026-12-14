@@ -378,7 +378,7 @@ func parseClock(s string) (int, int, bool) {
 // Evaluate wall time within one constant-offset interval at a time. Stepping
 // by whole hours across a 30-minute DST change can skip a valid occurrence.
 // The first second of a new interval is eligible, including on a repeated hour.
-func nextInstant(schedule cron.Schedule, relative []int, after time.Time) time.Time {
+func nextInstant(schedule cron.Schedule, relative []monthDay, after time.Time) time.Time {
 	spec, ok := schedule.(*cron.SpecSchedule)
 	if !ok {
 		return schedule.Next(after)
@@ -391,6 +391,11 @@ func nextInstant(schedule cron.Schedule, relative []int, after time.Time) time.T
 	wall.Location = time.UTC
 	// February 29 can be eight years away across a non-leap century.
 	horizon := after.AddDate(9, 0, 0)
+	// A fifth weekday in February can be decades away. All Gregorian
+	// month and weekday combinations repeat over a 400-year cycle.
+	if slices.ContainsFunc(relative, func(d monthDay) bool { return d.weekday >= 0 }) {
+		horizon = after.AddDate(401, 0, 0)
+	}
 	for start := after.Truncate(time.Second).Add(time.Second); start.Before(horizon); {
 		local := start.In(zone)
 		_, seconds := local.Zone()
@@ -417,9 +422,52 @@ func nextInstant(schedule cron.Schedule, relative []int, after time.Time) time.T
 	return time.Time{}
 }
 
-// Fugit counts negative days from the end of each month. Let the cron
-// parser validate the fixed days and all other fields, including the zone.
-func parseCron(spec string) (cron.Schedule, []int, error) {
+// Fugit counts days from the end of a month and weekdays from either end.
+type monthDay struct {
+	weekday int // -1 counts every day
+	ordinal int
+}
+
+func (d monthDay) date(last time.Time) int {
+	day := last.Day() + 1 + d.ordinal
+	if d.weekday >= 0 {
+		if d.ordinal < 0 {
+			day = last.Day() - (int(last.Weekday())-d.weekday+7)%7 + 7*(d.ordinal+1)
+		} else {
+			first := last.AddDate(0, 0, 1-last.Day())
+			day = 1 + (d.weekday-int(first.Weekday())+7)%7 + 7*(d.ordinal-1)
+		}
+	}
+	if day < 1 || day > last.Day() {
+		return 0
+	}
+	return day
+}
+
+func lastDay(s string) bool { return strings.EqualFold(s, "L") || strings.EqualFold(s, "last") }
+
+func nthWeekday(s string) (monthDay, error) {
+	name, order, _ := strings.Cut(s, "#")
+	day := -1
+	if len(name) == 1 && name[0] >= '0' && name[0] <= '7' {
+		day = int(name[0]-'0') % 7
+	} else if len(name) == 3 {
+		day = weekdayNumber(strings.ToLower(name))
+	}
+	if lastDay(order) {
+		order = "-1"
+	}
+	digits := strings.TrimPrefix(order, "-")
+	if day < 0 || len(digits) != 1 || digits[0] < '1' || digits[0] > '5' {
+		return monthDay{}, fmt.Errorf("invalid monthly weekday %q", s)
+	}
+	n, _ := strconv.Atoi(order)
+	return monthDay{day, n}, nil
+}
+
+// Keep ordinary schedules on the native parser. For extended calendars,
+// remove just the relative entries and let cron validate all other fields.
+func parseCron(spec string) (cron.Schedule, []monthDay, error) {
 	ordinary, err := cronParser.Parse(spec)
 	if err == nil {
 		return ordinary, nil, nil
@@ -432,47 +480,65 @@ func parseCron(spec string) (cron.Schedule, []int, error) {
 	if n != 5 && n != 6 {
 		return nil, nil, err
 	}
-	i := len(fields) - 3
-	var fixed []string
-	var relative []int
-	for _, part := range strings.Split(fields[i], ",") {
-		switch {
-		case part == "":
-			return nil, nil, err
-		case strings.EqualFold(part, "L"), strings.EqualFold(part, "last"):
-			relative = append(relative, 1)
-		case strings.HasPrefix(part, "-"):
-			d := numberedDay(part[1:])
-			if d < 1 {
-				return nil, nil, fmt.Errorf("invalid relative day %q", part)
+	dom, dow := len(fields)-3, len(fields)-1
+	var relative []monthDay
+	for _, i := range []int{dom, dow} {
+		var fixed []string
+		for _, part := range strings.Split(fields[i], ",") {
+			switch {
+			case part == "":
+				return nil, nil, err
+			case part == "*" || part == "?":
+				continue
+			case i == dow && strings.Contains(part, "#"):
+				wd, e := nthWeekday(part)
+				if e != nil {
+					return nil, nil, e
+				}
+				relative = append(relative, wd)
+			case i == dom && lastDay(part):
+				relative = append(relative, monthDay{-1, -1})
+			case i == dom && strings.HasPrefix(part, "-"):
+				d := numberedDay(part[1:])
+				if d < 1 {
+					return nil, nil, fmt.Errorf("invalid relative day %q", part)
+				}
+				relative = append(relative, monthDay{-1, -d})
+			default:
+				fixed = append(fixed, part)
 			}
-			relative = append(relative, d)
-		default:
-			fixed = append(fixed, part)
+		}
+		fields[i] = strings.Join(fixed, ",")
+		if len(fixed) == 0 {
+			fields[i] = "*"
 		}
 	}
 	if len(relative) == 0 {
 		return nil, nil, err
 	}
-	fields[i] = strings.Join(fixed, ",")
-	if len(fixed) == 0 {
-		fields[i] = "1"
-	}
 	s, err := cronParser.Parse(strings.Join(fields, " "))
 	if err != nil {
 		return nil, nil, err
 	}
-	if len(fixed) == 0 {
-		// Remove the placeholder day, preserving cron's restricted-day semantics.
-		s.(*cron.SpecSchedule).Dom = 0
+	// Both fixed masks and relative dates contribute to one union.
+	wall := s.(*cron.SpecSchedule)
+	// Fugit collapses a list covering all 31 dates to an unrestricted
+	// month day. An explicit range of all seven weekdays stays a range.
+	const allDates = (1 << 32) - 2
+	if wall.Dom&allDates == allDates {
+		wall.Dom = 0
 	}
-	return s, relative, nil
+	if fields[dow] == "*" {
+		wall.Dow = 0
+	}
+	wall.Dow &= (1 << 7) - 1
+	return wall, relative, nil
 }
 
 // Resolve each month in the synthetic UTC wall clock used by nextInstant.
 // Rebuild the day mask when crossing a month, leaving cron in charge of
 // the day-of-week union and the remaining fields.
-func nextWall(wall cron.SpecSchedule, relative []int, cursor time.Time) time.Time {
+func nextWall(wall cron.SpecSchedule, relative []monthDay, cursor time.Time) time.Time {
 	if len(relative) == 0 {
 		return wall.Next(cursor)
 	}
@@ -483,11 +549,15 @@ func nextWall(wall cron.SpecSchedule, relative []int, cursor time.Time) time.Tim
 		next := time.Date(start.Year(), start.Month()+1, 1, 0, 0, 0, 0, time.UTC)
 		if wall.Month&(1<<start.Month()) != 0 {
 			wall.Dom = fixed
-			last := next.AddDate(0, 0, -1).Day()
-			for _, n := range relative {
-				if n <= last {
-					wall.Dom |= 1 << (last + 1 - n)
+			last := next.AddDate(0, 0, -1)
+			for _, rule := range relative {
+				if day := rule.date(last); day != 0 {
+					wall.Dom |= 1 << day
 				}
+			}
+			if wall.Dom == 0 && wall.Dow == 0 {
+				start = next
+				continue
 			}
 			if at := wall.Next(start.Add(-time.Second)); !at.IsZero() && at.Before(next) {
 				return at
