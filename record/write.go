@@ -21,6 +21,7 @@ type Store[T any] = StoreFor[T, DB]
 // The adapter owns statement execution and result decoding.
 type StoreFor[T, D any] struct {
 	dialect      arel.Dialect
+	batches      *BatchSchema[T]
 	binarySend   map[string]string
 	touchKey     func(*T) []any
 	lockConflict func(D) bool
@@ -62,6 +63,13 @@ func NewStoreFor[T, D any](schema, name string, keys, writable, timestamps []str
 // the adapter's scanner. The default is PostgreSQL.
 func (s StoreFor[T, D]) WithDialect(d arel.Dialect) StoreFor[T, D] {
 	s.dialect = d
+	return s
+}
+
+// WithBatchSchema shares the relation's primary key metadata for grouped
+// writes. Never substitute an alternate unique key for the store's identity.
+func (s StoreFor[T, D]) WithBatchSchema(schema *BatchSchema[T]) StoreFor[T, D] {
+	s.batches = schema
 	return s
 }
 
@@ -225,7 +233,14 @@ func (s StoreFor[T, D]) Destroy(ctx context.Context, db D, keys ...any) (T, erro
 
 // Validate the table and scope even when no rows can match.
 func (s StoreFor[T, D]) updateWhere(ctx context.Context, db D, query arel.Select[T], fields []Assignment[T]) ([]T, error) {
-	m, err := query.Project().FilteredUpdateFor(s.schema, s.table, fields...)
+	if query.Grouped() && !slices.Equal(s.keys, s.batches.Primary().Columns) {
+		return nil, fmt.Errorf("%s: grouped write requires the store primary key", s.table)
+	}
+	scope, err := s.batches.WriteScope(query)
+	if err != nil {
+		return nil, err
+	}
+	m, err := scope.FilteredUpdateFor(s.schema, s.table, fields...)
 	if err != nil {
 		return nil, err
 	}

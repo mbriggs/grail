@@ -80,7 +80,7 @@ func defaultsAccount() Account {
 	return Account{ID: 1, VerifyEmailAddresses: false, RestrictRoomCreationToAdministrators: false}
 }
 
-var storeAccount = record.NewStore[Account]("public", "accounts", []string{"id"}, []string{"id", "name", "join_code", "created_at", "updated_at", "verify_email_addresses", "restrict_room_creation_to_administrators"}, []string(nil), columnsAccount...).WithSnapshot(snapshotAccount).WithUniqueIndexes(
+var storeAccount = record.NewStore[Account]("public", "accounts", []string{"id"}, []string{"id", "name", "join_code", "created_at", "updated_at", "verify_email_addresses", "restrict_room_creation_to_administrators"}, []string(nil), columnsAccount...).WithBatchSchema(&batchesAccount).WithSnapshot(snapshotAccount).WithUniqueIndexes(
 	record.UniqueIndex{Name: "accounts_pkey", Columns: []string{"id"}, Constraint: "accounts_pkey"},
 ).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
 
@@ -225,7 +225,7 @@ func defaultsAvatar() Avatar {
 	return Avatar{}
 }
 
-var storeAvatar = record.NewStore[Avatar]("public", "avatars", []string{"user_id"}, []string{"user_id", "data"}, []string(nil), columnsAvatar...).WithSnapshot(snapshotAvatar).WithUniqueIndexes(
+var storeAvatar = record.NewStore[Avatar]("public", "avatars", []string{"user_id"}, []string{"user_id", "data"}, []string(nil), columnsAvatar...).WithBatchSchema(&batchesAvatar).WithSnapshot(snapshotAvatar).WithUniqueIndexes(
 	record.UniqueIndex{Name: "avatars_pkey", Columns: []string{"user_id"}, Constraint: "avatars_pkey"},
 )
 
@@ -347,7 +347,7 @@ func defaultsEmailVerification() EmailVerification {
 	return EmailVerification{}
 }
 
-var storeEmailVerification = record.NewStore[EmailVerification]("public", "email_verifications", []string{"token_digest"}, []string{"token_digest", "email_address", "expires_at"}, []string(nil), columnsEmailVerification...).WithSnapshot(snapshotEmailVerification).WithUniqueIndexes(
+var storeEmailVerification = record.NewStore[EmailVerification]("public", "email_verifications", []string{"token_digest"}, []string{"token_digest", "email_address", "expires_at"}, []string(nil), columnsEmailVerification...).WithBatchSchema(&batchesEmailVerification).WithSnapshot(snapshotEmailVerification).WithUniqueIndexes(
 	record.UniqueIndex{Name: "email_verifications_pkey", Columns: []string{"token_digest"}, Constraint: "email_verifications_pkey"},
 ).WithTouchColumns([]string{"expires_at"}...)
 
@@ -536,7 +536,7 @@ func defaultsMembership() Membership {
 	return Membership{Involvement: "mentions"}
 }
 
-var storeMembership = record.NewStore[Membership]("public", "memberships", []string{"id"}, []string{"room_id", "user_id", "involvement", "created_at", "updated_at", "unread_at"}, []string(nil), columnsMembership...).WithSnapshot(snapshotMembership).WithUniqueIndexes(
+var storeMembership = record.NewStore[Membership]("public", "memberships", []string{"id"}, []string{"room_id", "user_id", "involvement", "created_at", "updated_at", "unread_at"}, []string(nil), columnsMembership...).WithBatchSchema(&batchesMembership).WithSnapshot(snapshotMembership).WithUniqueIndexes(
 	record.UniqueIndex{Name: "memberships_pkey", Columns: []string{"id"}, Constraint: "memberships_pkey"},
 	record.UniqueIndex{Name: "memberships_room_id_user_id_key", Columns: []string{"room_id", "user_id"}, Constraint: "memberships_room_id_user_id_key"},
 ).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at", "unread_at"}...)
@@ -688,7 +688,7 @@ func defaultsMessageFile() MessageFile {
 	return MessageFile{}
 }
 
-var storeMessageFile = record.NewStore[MessageFile]("public", "message_files", []string{"message_id"}, []string{"message_id", "original", "preview"}, []string(nil), columnsMessageFile...).WithSnapshot(snapshotMessageFile).WithUniqueIndexes(
+var storeMessageFile = record.NewStore[MessageFile]("public", "message_files", []string{"message_id"}, []string{"message_id", "original", "preview"}, []string(nil), columnsMessageFile...).WithBatchSchema(&batchesMessageFile).WithSnapshot(snapshotMessageFile).WithUniqueIndexes(
 	record.UniqueIndex{Name: "message_files_pkey", Columns: []string{"message_id"}, Constraint: "message_files_pkey"},
 )
 
@@ -890,7 +890,7 @@ func defaultsMessage() Message {
 	return Message{BodyHtml: "", Filename: "", ByteSize: 0, HasPreview: false}
 }
 
-var storeMessage = record.NewStore[Message]("public", "messages", []string{"id"}, []string{"room_id", "creator_id", "body", "client_message_id", "created_at", "updated_at", "body_html", "filename", "byte_size", "has_preview"}, []string(nil), columnsMessage...).WithSnapshot(snapshotMessage).WithUniqueIndexes(
+var storeMessage = record.NewStore[Message]("public", "messages", []string{"id"}, []string{"room_id", "creator_id", "body", "client_message_id", "created_at", "updated_at", "body_html", "filename", "byte_size", "has_preview"}, []string(nil), columnsMessage...).WithBatchSchema(&batchesMessage).WithSnapshot(snapshotMessage).WithUniqueIndexes(
 	record.UniqueIndex{Name: "messages_pkey", Columns: []string{"id"}, Constraint: "messages_pkey"},
 ).WithCounterColumns([]string{"byte_size"}...).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
 
@@ -1048,7 +1048,7 @@ func defaultsPasswordReset() PasswordReset {
 	return PasswordReset{}
 }
 
-var storePasswordReset = record.NewStore[PasswordReset]("public", "password_resets", []string{"token_digest"}, []string{"token_digest", "user_id", "expires_at"}, []string(nil), columnsPasswordReset...).WithSnapshot(snapshotPasswordReset).WithUniqueIndexes(
+var storePasswordReset = record.NewStore[PasswordReset]("public", "password_resets", []string{"token_digest"}, []string{"token_digest", "user_id", "expires_at"}, []string(nil), columnsPasswordReset...).WithBatchSchema(&batchesPasswordReset).WithSnapshot(snapshotPasswordReset).WithUniqueIndexes(
 	record.UniqueIndex{Name: "password_resets_pkey", Columns: []string{"token_digest"}, Constraint: "password_resets_pkey"},
 ).WithTouchColumns([]string{"expires_at"}...)
 
@@ -1213,7 +1213,7 @@ func defaultsRoomConnection() RoomConnection {
 	return RoomConnection{}
 }
 
-var storeRoomConnection = record.NewStore[RoomConnection]("public", "room_connections", []string{"id"}, []string{"id", "membership_id", "session_id", "activity", "expires_at"}, []string(nil), columnsRoomConnection...).WithSnapshot(snapshotRoomConnection).WithUniqueIndexes(
+var storeRoomConnection = record.NewStore[RoomConnection]("public", "room_connections", []string{"id"}, []string{"id", "membership_id", "session_id", "activity", "expires_at"}, []string(nil), columnsRoomConnection...).WithBatchSchema(&batchesRoomConnection).WithSnapshot(snapshotRoomConnection).WithUniqueIndexes(
 	record.UniqueIndex{Name: "room_connections_pkey", Columns: []string{"id"}, Constraint: "room_connections_pkey"},
 ).WithTouchColumns([]string{"expires_at"}...)
 
@@ -1410,7 +1410,7 @@ func defaultsRoom() Room {
 	return Room{MessagesCount: 0}
 }
 
-var storeRoom = record.NewStore[Room]("public", "rooms", []string{"id"}, []string{"creator_id", "name", "kind", "created_at", "updated_at", "messages_count"}, []string(nil), columnsRoom...).WithSnapshot(snapshotRoom).WithUniqueIndexes(
+var storeRoom = record.NewStore[Room]("public", "rooms", []string{"id"}, []string{"creator_id", "name", "kind", "created_at", "updated_at", "messages_count"}, []string(nil), columnsRoom...).WithBatchSchema(&batchesRoom).WithSnapshot(snapshotRoom).WithUniqueIndexes(
 	record.UniqueIndex{Name: "rooms_pkey", Columns: []string{"id"}, Constraint: "rooms_pkey"},
 ).WithCounterColumns([]string{"messages_count"}...).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
 
@@ -1575,7 +1575,7 @@ func defaultsSearch() Search {
 	return Search{}
 }
 
-var storeSearch = record.NewStore[Search]("public", "searches", []string{"id"}, []string{"user_id", "query", "created_at", "updated_at"}, []string(nil), columnsSearch...).WithSnapshot(snapshotSearch).WithUniqueIndexes(
+var storeSearch = record.NewStore[Search]("public", "searches", []string{"id"}, []string{"user_id", "query", "created_at", "updated_at"}, []string(nil), columnsSearch...).WithBatchSchema(&batchesSearch).WithSnapshot(snapshotSearch).WithUniqueIndexes(
 	record.UniqueIndex{Name: "searches_pkey", Columns: []string{"id"}, Constraint: "searches_pkey"},
 	record.UniqueIndex{Name: "searches_user_id_query_key", Columns: []string{"user_id", "query"}, Constraint: "searches_user_id_query_key"},
 ).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
@@ -1756,7 +1756,7 @@ func defaultsSession() Session {
 	return Session{}
 }
 
-var storeSession = record.NewStore[Session]("public", "sessions", []string{"id"}, []string{"user_id", "token_digest", "user_agent", "ip_address", "last_active_at", "created_at", "updated_at"}, []string(nil), columnsSession...).WithSnapshot(snapshotSession).WithUniqueIndexes(
+var storeSession = record.NewStore[Session]("public", "sessions", []string{"id"}, []string{"user_id", "token_digest", "user_agent", "ip_address", "last_active_at", "created_at", "updated_at"}, []string(nil), columnsSession...).WithBatchSchema(&batchesSession).WithSnapshot(snapshotSession).WithUniqueIndexes(
 	record.UniqueIndex{Name: "sessions_pkey", Columns: []string{"id"}, Constraint: "sessions_pkey"},
 	record.UniqueIndex{Name: "sessions_token_digest_key", Columns: []string{"token_digest"}, Constraint: "sessions_token_digest_key"},
 ).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"last_active_at", "created_at", "updated_at"}...)
@@ -2005,7 +2005,7 @@ func defaultsUser() User {
 	return User{Role: "member", Status: "active", Bio: ""}
 }
 
-var storeUser = record.NewStore[User]("public", "users", []string{"id"}, []string{"name", "email_address", "password_digest", "role", "status", "created_at", "updated_at", "bio"}, []string(nil), columnsUser...).WithSnapshot(snapshotUser).WithUniqueIndexes(
+var storeUser = record.NewStore[User]("public", "users", []string{"id"}, []string{"name", "email_address", "password_digest", "role", "status", "created_at", "updated_at", "bio"}, []string(nil), columnsUser...).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser).WithUniqueIndexes(
 	record.UniqueIndex{Name: "users_email_address_key", Columns: []string{"email_address"}, Constraint: "users_email_address_key"},
 	record.UniqueIndex{Name: "users_pkey", Columns: []string{"id"}, Constraint: "users_pkey"},
 ).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)

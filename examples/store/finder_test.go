@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"grail/arel"
@@ -214,6 +215,20 @@ func TestGroupedProducts(t *testing.T) {
 	if n != 1 || len(all) != 3 || all[0].InventoryCount != 1 || all[1].InventoryCount != 10 || all[2].InventoryCount != 1 {
 		t.Fatal(n, all)
 	}
+
+	probe := &finderProbe{DB: db}
+	rows, err = p.UpdateCountersWhere(ctx, probe, page, record.Add(p.InventoryCount, 2))
+	check(t, err)
+	if len(rows) != 1 || rows[0].ID != products[1].ID || rows[0].LockVersion != 1 || rows[0].InventoryCount != 12 {
+		t.Fatal(rows)
+	}
+	stamp := time.Unix(1700000000, 0).UTC()
+	rows, err = p.TouchWhere(ctx, probe, page.Offset(1), record.TouchOptions[inv.Product]{Time: &stamp})
+	check(t, err)
+	if probe.calls != 2 || len(rows) != 1 || rows[0].ID != products[2].ID || rows[0].LockVersion != 1 || !rows[0].UpdatedAt.Equal(stamp) {
+		t.Fatal(probe.calls, rows)
+	}
+
 }
 
 func BenchmarkProductFinder(b *testing.B) {

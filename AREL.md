@@ -78,7 +78,7 @@ When an association has a `None()` scope or all owners lack a complete key, prel
 
 Relation finders, `UpdateAll` and `DeleteAll` still compile the empty select in the adapter's dialect. Negative bounds and unsupported predicates return errors without a database call. `UpdateAll` also checks the assignments. An empty list, duplicate columns or a per-column `DEFAULT` on SQLite returns an error. A valid paginated empty relation still affects zero rows.
 
-Store-level `TouchWhere` and `UpdateCountersWhere` require a matching table with only WHERE filters even when empty. They compile the update in the adapter's dialect before returning. These checks cannot catch errors that require database execution.
+Store-level `TouchWhere` and `UpdateCountersWhere` require a matching table and a valid filtered or [grouped write](#grouped-writes) scope even when empty. They compile the update in the adapter's dialect before returning. These checks cannot catch errors that require database execution.
 
 On PostgreSQL and SQLite, relation reads, typed projections, batch iteration, `UpdateAll` and `DeleteAll` on this scope require no database calls. `All` returns an empty slice. Single-row finders return the driver's no-row error. `Pluck` returns no rows for ordinary fields and grouped results. Use the [calculation helpers](#calculations) for scalar results. Count and sum yield zero, while average and extrema yield nil. Low-level `Scan` and direct SQL still execute the supplied statement. Creation APIs can insert records even when a scope has no matches.
 
@@ -466,8 +466,8 @@ foreign key according to the association's dependency policy.
 Stockroom can restock the first 50 products with at least two subscribers in one statement.
 
 ```go
-p, s := inventory.Products, inventory.Subscribers
-popular := p.Join(arel.On(p.ID, s, s.ProductID)).
+p := inventory.Products
+popular := p.Join(p.Subscribers.Join("readers")).
     GroupBy(p.ID).
     Having(arel.Count[inventory.Product]().Gte(2)).
     Order(p.ID.Asc()).Limit(50)
@@ -475,6 +475,8 @@ n, err := popular.UpdateAll(ctx, tx, p.InventoryCount.Set(10))
 ```
 
 `UpdateAll` and `DeleteAll` select the owner keys in a subquery that retains the joins, filters, grouping, order, limit and offset. A WHERE or HAVING predicate is required. Group by every primary key column directly. Expressions alone, partial or unreadable keys, aliased or derived sources, locks, CTEs and distinct scopes are rejected.
+
+Regenerate records to use the same grouped scopes with `TouchWhere` and `UpdateCountersWhere`. For example, `p.UpdateCountersWhere(ctx, tx, popular, record.Add(p.InventoryCount, 2))` adds two units per selected product, regardless of the number of matching subscribers. The statement returns the changed rows and advances each managed lock version once. The page order determines membership. The database chooses the order of returned rows.
 
 On SQLite a group with a NULL key component matches no row for a grouped write. A column can group values together that its primary index treats as different. Such a group occupies its place in the page but matches no owner for the write. For example, a NOCASE column may group both `A` and `a` when a BINARY primary key permits both rows.
 

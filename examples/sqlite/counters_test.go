@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"grail/arel"
 	"grail/cable"
 	inv "grail/examples/sqlite/inventory"
 	"grail/record"
@@ -57,5 +58,28 @@ func TestAdjustStock(t *testing.T) {
 	rows, err := inv.Products.UpdateCountersWhere(ctx, db, p.Where(p.LockVersion.Eq(2)), record.Add(p.InventoryCount, -1), record.TouchAt(p.UpdatedAt, stamp))
 	if err != nil || len(rows) != 1 || rows[0].InventoryCount != 4 || !rows[0].UpdatedAt.Equal(stamp) || rows[0].LockVersion != 3 {
 		t.Fatal(rows, err)
+	}
+}
+
+func TestGroupedStockChanges(t *testing.T) {
+	t.Parallel()
+	ctx, db := catalog(t)
+	p := inv.Products
+	page := p.Join(p.Placements.Join("places")).GroupBy(p.ID).Having(arel.Count[inv.Product]().Gt(0)).Order(p.ID.Asc()).Limit(1)
+	rows, err := p.UpdateCountersWhere(ctx, db, page, record.Add(p.InventoryCount, 2))
+	if err != nil || len(rows) != 1 || rows[0].ID != 1 || rows[0].InventoryCount != 6 || rows[0].LockVersion != 1 {
+		t.Fatal(rows, err)
+	}
+	stamp := time.Unix(1700000000, 0).UTC()
+	rows, err = p.TouchWhere(ctx, db, page.Offset(1), record.TouchOptions[inv.Product]{Time: &stamp})
+	if err != nil || len(rows) != 1 || rows[0].ID != 2 || !rows[0].UpdatedAt.Equal(stamp) || rows[0].LockVersion != 1 {
+		t.Fatal(rows, err)
+	}
+	rows, err = p.TouchWhere(ctx, nil, page.None())
+	if err != nil || len(rows) != 0 || len(db.binds) != 2 {
+		t.Fatal(rows, err, db.binds)
+	}
+	if _, err := p.UpdateCountersWhere(ctx, nil, p.GroupBy(p.CategoryID).Where(p.ID.Eq(1)), record.Add(p.InventoryCount, 1)); err == nil {
+		t.Fatal("accepted a non-key group")
 	}
 }

@@ -84,7 +84,7 @@ func defaultsProduct() Product {
 	return Product{InventoryCount: 0, LockVersion: 0}
 }
 
-var storeProduct = record.NewStore[Product]("public", "products", []string{"id"}, []string{"name", "inventory_count", "created_at", "updated_at"}, []string{"created_at", "updated_at"}, columnsProduct...).WithSnapshot(snapshotProduct).WithUniqueIndexes(
+var storeProduct = record.NewStore[Product]("public", "products", []string{"id"}, []string{"name", "inventory_count", "created_at", "updated_at"}, []string{"created_at", "updated_at"}, columnsProduct...).WithBatchSchema(&batchesProduct).WithSnapshot(snapshotProduct).WithUniqueIndexes(
 	record.UniqueIndex{Name: "products_pkey", Columns: []string{"id"}, Constraint: "products_pkey"},
 ).WithCounterColumns([]string{"inventory_count"}...).WithLockVersion().WithTouchKey(func(row *Product) []any {
 	return []any{row.ID}
@@ -250,7 +250,7 @@ func defaultsSubscriber() Subscriber {
 	return Subscriber{}
 }
 
-var storeSubscriber = record.NewStore[Subscriber]("public", "subscribers", []string{"id"}, []string{"product_id", "email", "token", "created_at"}, []string{"created_at"}, columnsSubscriber...).WithSnapshot(snapshotSubscriber).WithUniqueIndexes(
+var storeSubscriber = record.NewStore[Subscriber]("public", "subscribers", []string{"id"}, []string{"product_id", "email", "token", "created_at"}, []string{"created_at"}, columnsSubscriber...).WithBatchSchema(&batchesSubscriber).WithSnapshot(snapshotSubscriber).WithUniqueIndexes(
 	record.UniqueIndex{Name: "subscribers_pkey", Columns: []string{"id"}, Constraint: "subscribers_pkey"},
 	record.UniqueIndex{Name: "subscribers_product_id_email_key", Columns: []string{"product_id", "email"}, Constraint: "subscribers_product_id_email_key"},
 	record.UniqueIndex{Name: "subscribers_token_key", Columns: []string{"token"}, Constraint: "subscribers_token_key"},

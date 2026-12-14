@@ -318,6 +318,7 @@ func (g *generator) writes(t schema.Table, model string) error {
 	runtime, extra := g.backend.runtime(), g.backend.storeArgs(t)
 	fmt.Fprintf(&g.body, "var %s=%s.NewStore[%s](%q,%q,%#v,%#v,%#v%s)", store, runtime, model, t.Schema, t.Name, t.PrimaryKey, policy.writable, policy.stamps, extra)
 	if runtime == "record" {
+		fmt.Fprintf(&g.body, ".WithBatchSchema(&batches%s)", model)
 		g.body.WriteString(snapshotOption(t))
 	}
 	g.uniqueIndexes(t)

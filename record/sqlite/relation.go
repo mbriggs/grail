@@ -228,7 +228,7 @@ func (q Relation[T]) limitedCount(ctx context.Context, db DB) (int64, error) {
 
 func NewStore[T any](schema, table string, keys, writable, timestamps []string, q Relation[T]) record.StoreFor[T, DB] {
 	store := record.NewStoreFor(schema, table, keys, writable, timestamps, q.one, arel.CurrentTimestamp[T, time.Time]())
-	return store.WithDialect(arel.SQLite).WithBulkScanner(func(ctx context.Context, db DB, m arel.Mutation[T]) ([]T, error) {
+	return store.WithDialect(arel.SQLite).WithBatchSchema(q.batches).WithBulkScanner(func(ctx context.Context, db DB, m arel.Mutation[T]) ([]T, error) {
 		return q.collect(ctx, db, m.Returning(q.columns...), nil)
 	})
 }

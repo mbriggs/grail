@@ -16,7 +16,7 @@ import (
 )
 
 // Each client owns a session-local table. Compare the rows after a
-// keyed update, a filtered touch, a scoped recount and an empty recount.
+// keyed update, a filtered touch, recounts and grouped adjustments.
 func TestRailsCounterUpdates(t *testing.T) {
 	ctx := t.Context()
 	db, want := railsComparison(t, `
@@ -40,6 +40,11 @@ snapshot
 db.execute("CREATE TEMPORARY TABLE notes (id bigint PRIMARY KEY, tally_id bigint, visible boolean)")
 db.execute("INSERT INTO notes VALUES(1,1,true),(2,1,true),(3,1,false),(4,NULL,true)")
 Tally.reset_counters(1, :notes)
+snapshot
+popular = Tally.joins(:notes).group(:id).having("COUNT(*) > 1").order(:id).limit(1)
+popular.update_counters(likes: 7)
+snapshot
+popular.touch_all(time: Time.utc(2023, 1, 1))
 snapshot
 db.execute("DELETE FROM notes")
 Tally.reset_counters(1, :notes, touch: true)
@@ -82,6 +87,21 @@ snapshot
 	if err != nil {
 		t.Fatal(err)
 	}
+	store = store.WithBatchSchema(&record.BatchSchema[tally]{
+		Keys:    []record.BatchKey{{Columns: []string{"id"}, Primary: true}},
+		Columns: map[string]func(*tally) any{"id": func(r *tally) any { return r.ID }},
+	})
+	id := arel.Column[tally, int64]("id")
+	popular := store.Table().Join(notes.Join("visible_notes")).GroupBy(id).Having(arel.Count[tally]().Gt(1)).Order(id.Asc()).Limit(1)
+	adjusted, err := store.UpdateCountersWhere(ctx, db, popular, record.Add(likes, 7))
+	if err != nil || len(adjusted) != 1 {
+		t.Fatal(adjusted, err)
+	}
+	at := time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC)
+	touched, err := store.TouchWhere(ctx, db, popular, record.TouchOptions[tally]{Time: &at})
+	if err != nil || len(touched) != 1 || touched[0].UpdatedAt == nil || !touched[0].UpdatedAt.Equal(at) {
+		t.Fatal(touched, err)
+	}
 	if _, err := db.Exec(ctx, "DELETE FROM notes"); err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +110,7 @@ snapshot
 		t.Fatal(err)
 	}
 	var got bytes.Buffer
-	for _, r := range []tally{first, rows[0], third, fourth} {
+	for _, r := range []tally{first, rows[0], third, adjusted[0], touched[0], fourth} {
 		if err := json.NewEncoder(&got).Encode([]any{r.Likes, r.Replies, r.LockVersion, r.UpdatedAt != nil}); err != nil {
 			t.Fatal(err)
 		}
