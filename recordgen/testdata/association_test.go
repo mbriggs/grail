@@ -781,6 +781,10 @@ func TestDecimalSave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	draft := r.New()
+	if d := r.Diff(&draft, &row); d.Changed(r.Band) || d.Changed(r.Bands) || d.Changed(r.Tiers) || d.Changed(r.Plans) {
+		t.Fatal("decimal range defaults", d.Names())
+	}
 	row.Spread = pgtype.Numeric{Int: big.NewInt(125), Exp: -2, Valid: true}
 	row.Offers[0] = pgtype.Numeric{Int: big.NewInt(12500), Exp: -4, Valid: true}
 	row.Band.Lower = row.Spread
@@ -816,6 +820,54 @@ func TestDecimalSave(t *testing.T) {
 	}
 	if saved.Band.LowerType != pgtype.Exclusive || saved.Bands[0].Lower.Int.Int64() != 1260 || saved.Tiers[1].Upper.Int.Int64() != 5 || saved.Plans[0][0].Upper.Int.Int64() != 6 {
 		t.Fatal(saved.Band, saved.Bands, saved.Tiers, saved.Plans)
+	}
+}
+
+func TestRangeDefaults(t *testing.T) {
+	ctx := t.Context()
+	conn, err := pgx.Connect(ctx, os.Getenv("GRAIL_TEST_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	q := Openings
+	row := q.New()
+	stored, err := q.Find(ctx, conn, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row.Upcoming != nil || stored.Upcoming == nil {
+		t.Fatal("computed range evaluated in draft")
+	}
+	var matches bool
+	err = conn.QueryRow(ctx, `SELECT ROW(day,hours,available,seats,blocks,gaps,windows,fee)
+		IS NOT DISTINCT FROM ROW($1,$2,$3,$4,$5,$6,$7,$8) FROM assoc.openings WHERE id=1`,
+		row.Day, row.Hours, row.Available, row.Seats, row.Blocks, row.Gaps, row.Windows, row.Fee).Scan(&matches)
+	if err != nil || !matches {
+		t.Fatalf("database rejected draft defaults: %v", err)
+	}
+	stored.Upcoming = nil
+	row.ID = stored.ID
+	if d := q.Diff(&stored, &row); d.Any() {
+		t.Fatalf("draft differs from database: %v", d.Names())
+	}
+
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	row.ID = 3
+	row.Seats = nil
+	row.Fee.Lower.Int.SetInt64(2)
+	row.Windows[1] = row.Windows[0]
+	fresh := q.New()
+	if d := q.Diff(&stored, &fresh); d.Changed(q.Fee) || d.Changed(q.Windows) {
+		t.Fatal("shared draft storage")
+	}
+	saved, err := q.Save(ctx, tx, row)
+	if err != nil || saved.Seats != nil || saved.Upcoming == nil || saved.Fee.Lower.Int.Int64() != 2 || saved.Windows[1].LowerType != pgtype.Empty {
+		t.Fatal(saved, err)
 	}
 }
 

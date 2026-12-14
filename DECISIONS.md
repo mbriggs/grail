@@ -169,6 +169,39 @@ continues to accept a Query-only adapter. See the [native handle tests](record/t
 
 ## Pending
 
+### D14. How should nullable PostgreSQL multiranges scan?
+
+With pgx v5.13.0 a nullable `int8multirange` on a generated model can
+panic on Find before decoding any data. To reproduce, remove `NOT NULL`
+from `openings.blocks` in [TestAssociations](recordgen/association_test.go).
+The generated field is a pointer to a slice-like pgx multirange. While
+planning a scan into its address, pgx calls the value method
+`ScanIndexType` on a nil pointer. Even a populated column triggers it.
+
+I recommend using the pgx multirange directly for both nullable and
+required scalar multiranges. The driver already distinguishes a nil
+slice from a non-nil empty slice. Keep the column nullable for filters,
+SQL writes and permitting input. Leave arrays of multiranges alone.
+
+```go
+row, err := Openings.Find(ctx, db, id)
+if err != nil { return err }
+row.Blocks = nil // SQL NULL
+// To store an empty set instead
+row.Blocks = pgtype.Multirange[pgtype.Range[pgtype.Int8]]{}
+_, err = Openings.Save(ctx, db, row)
+return err
+```
+
+This changes generated Go fields and breaks callers that dereference
+them. Keeping the pointer convention would require an upstream pgx fix
+or a connection-specific scan workaround for a built-in type. The former
+preserves API consistency if it lands soon. Verify both text and binary
+reads, empty and NULL round trips, defaults, Save and Pluck before
+settling this. A required multirange is safe for applications whose
+schema already rules out NULL.
+
+
 ### D13. How should rich text retain inline record references?
 
 Campfire needs to distinguish a selected user from typed `@Ada`, including

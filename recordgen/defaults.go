@@ -62,8 +62,11 @@ func (g *generator) newRecord(t schema.Table, model string) {
 		if typ == "pgtype.Hstore" {
 			g.helpers["hstoreValue"] = "func hstoreValue(s string)*string{return &s}\n"
 		}
-		if typ == "pgtype.Numeric" && strings.Contains(value, "big.") {
+		if strings.Contains(typ, "pgtype.Numeric") && strings.Contains(value, "big.") {
 			g.imports["math/big"] = true
+		}
+		if strings.Contains(typ, "pgtype.Range[") && strings.Contains(value, "time.Date(") {
+			g.imports["time"] = true
 		}
 		if (typ == "float32" || typ == "float64") && strings.Contains(value, "math.") {
 			g.imports["math"] = true
@@ -103,6 +106,9 @@ func scalarDefault(c schema.Column, typ, decl, sql string) (string, bool) {
 		return typedDefault(c, decl, sql)
 	}
 	if c.TypeSchema == "pg_catalog" {
+		if rangeTypes[rangeName(c.Type)].wrapper != "" {
+			return typedDefault(c, decl, sql)
+		}
 		// pg_get_expr can include the result type even for a literal.
 		switch c.Type {
 		case "interval", "bit", "varbit", "bytea", "uuid", "json", "jsonb", "inet", "cidr", "macaddr", "macaddr8":
@@ -208,6 +214,9 @@ func postgresLiteral(c schema.Column, decl, value string) (string, bool) {
 	}
 	if c.TypeSchema != "pg_catalog" {
 		return "", false
+	}
+	if rangeTypes[rangeName(c.Type)].wrapper != "" {
+		return rangeLiteral(c, value)
 	}
 	switch c.Type {
 	case "text", "varchar":

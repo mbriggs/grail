@@ -343,3 +343,20 @@ func TestClockDefaults(t *testing.T) {
 		}
 	}
 }
+
+func TestDeferredRangeDefaults(t *testing.T) {
+	for _, tc := range []struct{ typ, sql string }{
+		{"daterange", "daterange(CURRENT_DATE, NULL)"},
+		{"daterange", "'[2024-02-29,10000-01-01)'::daterange"},
+		{"int4range", "'[1,3)'::int4range + '[2,5)'::int4range"},
+		{"int4range", "'[1,2147483648)'::int4range"},
+		{"int8range", "'bad'::int8range"},
+		{"nummultirange", "'{[1,2),[3,Infinity)}'::nummultirange"},
+		{"datemultirange", "'bad'::datemultirange"},
+	} {
+		c := schema.Column{TypeSchema: "pg_catalog", SQLType: tc.typ, Type: tc.typ, Default: tc.sql}
+		if got, ok := literalDefault(c, scalar(c)); ok || got != "" {
+			t.Errorf("generated %s from %s", got, tc.sql)
+		}
+	}
+}

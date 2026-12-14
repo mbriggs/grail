@@ -30,6 +30,16 @@ func TestAssociations(t *testing.T) {
  INSERT INTO openings VALUES(1, '[2024-02-29,2024-03-01)', '[2024-02-29 23:00,2024-03-01 02:00)',
    '{[2024-02-29 23:00Z,2024-03-01 00:00Z),[2024-03-01 01:00Z,2024-03-01 02:00Z)}'),
    (2,'empty','empty','{}');
+ ALTER TABLE openings
+   ALTER day SET DEFAULT '[2024-02-29,2024-02-29]',
+   ALTER hours SET DEFAULT '[2024-02-29 23:00,2024-03-01 02:00)',
+   ALTER available SET DEFAULT '{[2024-03-01 03:00+02,2024-03-01 03:30+02),[2024-03-01 03:30+02,2024-03-01 04:00+02),[2024-02-29 23:00Z,2024-03-01 00:00Z)}',
+   ADD seats int4range DEFAULT '(0,10]',
+   ADD blocks int8multirange NOT NULL DEFAULT '{(,-9223372036854775807),[9223372036854775806,)}',
+   ADD gaps int4multirange NOT NULL DEFAULT '{}',
+   ADD windows daterange[] NOT NULL DEFAULT '{"empty","(,)", "[-infinity,infinity]"}',
+   ADD fee numrange NOT NULL DEFAULT '(0.001,123456789123456789123456789.0001]',
+   ADD upcoming daterange DEFAULT daterange(current_date, NULL);
  CREATE TABLE appointments(day date, starts timestamp, booked timestamptz, slots timestamp[],
    updated_at timestamptz, lock_version bigint NOT NULL DEFAULT 0,
    PRIMARY KEY(day, starts, booked, slots));

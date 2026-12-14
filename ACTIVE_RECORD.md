@@ -286,6 +286,15 @@ precede server normalization of degenerate intervals and merging of
 overlapping intervals. See the [PostgreSQL comparison](record/range_test.go)
 and [generated Save test](recordgen/testdata/association_test.go).
 
+For literal range defaults, `New()` uses the bounds PostgreSQL recorded
+in the catalog. Thus `int4range DEFAULT '(0,10]'` starts at 1 and ends
+before 11. The [generated draft test](recordgen/testdata/association_test.go)
+compares these values in SQL, then saves an explicit NULL over the default.
+The same decoder handles arrays and multiranges. Computed defaults and
+unsupported bounds, such as dates beyond four digits, stay in PostgreSQL.
+Nullable scalar multiranges have an open pgx scan issue. See
+[D14](DECISIONS.md#d14-how-should-nullable-postgresql-multiranges-scan).
+
 Two NaNs of the same float type are equal, including in `[]float32`
 and `[]float64`. PostgreSQL geometric values and their arrays compare each
 coordinate and coefficient by the same NaN rule. Order matters. A nil slice and an empty slice differ.
