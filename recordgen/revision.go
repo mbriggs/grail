@@ -74,6 +74,9 @@ func (g *generator) cloneField(out *strings.Builder, field, typ string, depth in
 		clone(field + ".Bytes")
 	case "pgtype.Polygon", "pgtype.Path":
 		clone(field + ".P")
+	case "pgtype.Hstore":
+		g.helpers["cloneHstore"] = hstoreClone
+		fmt.Fprintf(out, "%[1]s=cloneHstore(%[1]s)\n", field)
 	case "pgtype.TSVector":
 		g.helpers["cloneLexemes"] = lexemeClone
 		g.imports["slices"] = true
@@ -113,5 +116,20 @@ func cloneLexemes(src []pgtype.TSVectorLexeme) []pgtype.TSVectorLexeme {
  pool=pool[n:]
  }
  return out
+}
+`
+
+// Both the map and its non-NULL values can be edited in place. Like pgx,
+// allocate the copied string headers together, once per document.
+const hstoreClone = `
+func cloneHstore(src pgtype.Hstore) pgtype.Hstore {
+ if src==nil{return nil}
+ dst:=make(pgtype.Hstore,len(src))
+ values:=make([]string,0,len(src))
+ for k,v:=range src {
+ if v!=nil {values=append(values,*v); v=&values[len(values)-1]}
+ dst[k]=v
+ }
+ return dst
 }
 `

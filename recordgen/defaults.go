@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -55,6 +56,9 @@ func (g *generator) newRecord(t schema.Table, model string) {
 		if !ok {
 			continue
 		}
+		if typ == "pgtype.Hstore" {
+			g.helpers["hstoreValue"] = "func hstoreValue(s string)*string{return &s}\n"
+		}
 		if typ == "pgtype.Numeric" && strings.Contains(value, "big.") {
 			g.imports["math/big"] = true
 		}
@@ -92,7 +96,7 @@ func scalarDefault(c schema.Column, typ, decl, sql string) (string, bool) {
 	case "time.Time":
 		return calendarDefault(c, decl, sql)
 	}
-	if c.EnumValues != nil {
+	if c.EnumValues != nil || typ == "pgtype.Hstore" {
 		return typedDefault(c, decl, sql)
 	}
 	if c.TypeSchema == "pg_catalog" {
@@ -177,6 +181,9 @@ func typedDefault(c schema.Column, decl, sql string) (string, bool) {
 func postgresLiteral(c schema.Column, decl, value string) (string, bool) {
 	if c.EnumValues != nil {
 		return strconv.Quote(value), slices.Contains(c.EnumValues, value)
+	}
+	if c.Type == "hstore" {
+		return hstoreDefault(value)
 	}
 	if c.TypeSchema != "pg_catalog" {
 		return "", false
@@ -299,4 +306,20 @@ func quotedLiteral(sql string) (string, bool) {
 	value := strings.ReplaceAll(content, "''", "'")
 	// A single quote in the interior could delimit another SQL expression.
 	return value, strings.ReplaceAll(value, "'", "''") == content
+}
+
+func hstoreDefault(value string) (string, bool) {
+	var h pgtype.Hstore
+	if err := h.Scan(value); err != nil {
+		return "", false
+	}
+	var pairs []string
+	for _, key := range slices.Sorted(maps.Keys(h)) {
+		v := "nil"
+		if h[key] != nil {
+			v = "hstoreValue(" + strconv.Quote(*h[key]) + ")"
+		}
+		pairs = append(pairs, strconv.Quote(key)+":"+v)
+	}
+	return "pgtype.Hstore{" + strings.Join(pairs, ",") + "}", true
 }

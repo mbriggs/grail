@@ -40,6 +40,10 @@ func TestRecordScan(t *testing.T) {
  CREATE TYPE "order" AS ENUM ('first'); CREATE TYPE "MixedCase" AS ENUM ('hello','O''Connor');
  CREATE SCHEMA "NativeText";
  CREATE EXTENSION citext WITH SCHEMA "NativeText";
+ CREATE EXTENSION hstore WITH SCHEMA "NativeText";
+ CREATE DOMAIN attributes AS "NativeText".hstore;
+ CREATE TABLE profiles(id bigserial PRIMARY KEY, settings "NativeText".hstore NOT NULL DEFAULT '"language"=>"en", "tz"=>NULL',
+   tags attributes, payload "NativeText".hstore[] DEFAULT ARRAY['"key"=>"NULL"'::"NativeText".hstore]);
  CREATE DOMAIN email AS "NativeText".citext CONSTRAINT email_format CHECK (position('@' in VALUE::text)>1);
  CREATE TYPE records.int4 AS ENUM ('draft','active');
  CREATE TABLE subscribers(id bigserial PRIMARY KEY, address email NOT NULL, aliases "NativeText".citext[] NOT NULL,
@@ -134,7 +138,7 @@ second', enabled boolean NOT NULL DEFAULT true,
  AND current_setting('TimeZone')='Asia/Kathmandu'`).Scan(&restored); err != nil || !restored {
 		t.Fatal("inspection changed session settings", err)
 	}
-	if len(tables) != 12 || tables[3].Name != "products" || tables[3].Columns[0].Sequence == "" {
+	if len(tables) != 13 || tables[3].Name != "products" || tables[3].Columns[0].Sequence == "" {
 		t.Fatalf("serial sequence missing: %+v", tables)
 	}
 	if _, err := recordgen.SQLite.Source("models", tables); err == nil {
@@ -253,6 +257,7 @@ func TestScan(t *testing.T) {
  testArrayDefaults(t,conn)
  testJSONDefaults(t,conn)
  testCitext(t,conn)
+ testHstore(t,conn)
  testProductDiff(t,conn)
  opts:=record.BatchOptions[Rank]{Size:1}
  seen:=0

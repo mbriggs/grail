@@ -234,3 +234,20 @@ func TestUUIDDefaults(t *testing.T) {
 		}
 	}
 }
+
+func TestHstoreDefaults(t *testing.T) {
+	c := schema.Column{Type: "hstore", TypeSchema: "app", SQLType: "app.hstore"}
+	for _, tc := range []struct{ sql, want string }{
+		{`''::app.hstore`, `pgtype.Hstore{}`},
+		{`'"z"=>NULL, "a"=>"NULL", "i"=>"can''t"'::app.hstore`, `pgtype.Hstore{"a":hstoreValue("NULL"),"i":hstoreValue("can't"),"z":nil}`},
+		{`'"a"=>"b"'::other.hstore`, ""},
+		{`'bad'::app.hstore`, ""},
+		{`app.hstore('key','value')`, ""},
+	} {
+		c.Default = tc.sql
+		got, ok := literalDefault(c, scalar(c))
+		if ok != (tc.want != "") || got != tc.want {
+			t.Errorf("%s got %q, %t, want %q", tc.sql, got, ok, tc.want)
+		}
+	}
+}

@@ -510,3 +510,61 @@ func checkTimestampChanges(t *testing.T, tx pgx.Tx) {
 		}
 	}
 }
+
+// Exercise the mutable values, quoted keys and NULL distinctions in
+// Active Record's PostgreSQL hstore_test.rb through a generated table.
+func testHstore(t *testing.T, conn *pgx.Conn) {
+	ctx := t.Context()
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SET LOCAL search_path = "NativeText", public`); err != nil {
+		t.Fatal(err)
+	}
+	p := Profiles
+	draft := p.New()
+	if draft.Settings["language"] == nil || *draft.Settings["language"] != "en" || draft.Payload == nil || len(*draft.Payload) != 1 || *(*draft.Payload)[0]["key"] != "NULL" {
+		t.Fatal("missing defaults", draft)
+	}
+	row, err := p.Save(ctx, tx, draft)
+	draft.ID = row.ID
+	if err != nil || row.Tags != nil || p.Diff(&draft, &row).Any() {
+		t.Fatal(row, err)
+	}
+	if v, ok := row.Settings["tz"]; !ok || v != nil {
+		t.Fatal(row.Settings)
+	}
+	*row.Settings["language"] = "fr"
+	delete(row.Settings, "tz")
+	*(*row.Payload)[0]["key"] = "edited"
+	key, value := "a, \"b\" => \\", "c\n{d}"
+	row.Tags = &pgtype.Hstore{key: &value, "empty": nil, "other": &value}
+	if got := p.Diff(row.revision, &row).Names(); !slices.Equal(got, []string{"settings", "tags", "payload"}) || *row.revision.Settings["language"] != "en" || *p.New().Settings["language"] != "en" {
+		t.Fatal(got, row.revision)
+	}
+	saved, err := p.Save(ctx, tx, row)
+	if err != nil || p.Diff(&row, &saved).Any() {
+		t.Fatal(saved, err)
+	}
+	found, err := p.Where(p.Tags.Eq(*row.Tags)).Sole(ctx, tx)
+	if err != nil || found.ID != row.ID || *(*found.Tags)[key] != value || *(*found.Payload)[0]["key"] != "edited" {
+		t.Fatal(found, err)
+	}
+	*(*found.Tags)["other"] = "changed"
+	original := *found.revision.Tags
+	if *original["other"] != value || original["other"] == original[key] || *(*found.Tags)[key] != value || !p.Diff(found.revision, &found).Any() {
+		t.Fatal("aliased map values", found.Tags, original)
+	}
+	found.Tags = &pgtype.Hstore{}
+	saved, err = p.Save(ctx, tx, found)
+	if err != nil || saved.Tags == nil || *saved.Tags == nil || len(*saved.Tags) != 0 {
+		t.Fatal(saved, err)
+	}
+	saved.Tags = nil
+	cleared, err := p.Save(ctx, tx, saved)
+	if err != nil || cleared.Tags != nil {
+		t.Fatal(cleared, err)
+	}
+}

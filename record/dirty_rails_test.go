@@ -168,3 +168,63 @@ puts JSON.generate(item.changes)
 		t.Fatalf("Rails %sGrail %s", want, got.String())
 	}
 }
+
+// Read real Active Record writes through pgx, including NULL map entries,
+// SQL NULL, and literal "NULL". Compare dirty fields before and after reload.
+func TestRailsHstoreChanges(t *testing.T) {
+	db, want := railsComparison(t, `
+db = ActiveRecord::Base.connection
+db.enable_extension("hstore")
+db.create_table(:profiles) do |t|
+  t.hstore :settings, default: ""
+  t.hstore :tags
+  t.hstore :payload, array: true
+end
+class Profile < ActiveRecord::Base; end
+Profile.create!(payload: [{"status" => "NULL"}])
+p = Profile.create!(payload: [{"status" => "NULL"}]).reload
+before = p.changed
+p.settings["language"] = "fr"
+p.tags = {"a,b" => nil, "line" => "one\ntwo"}
+p.payload.first["status"] = nil
+changed = p.changed
+p.save!
+puts JSON.generate([before, changed, p.reload.changed])
+`)
+	ctx := t.Context()
+	var oid uint32
+	if err := db.QueryRow(ctx, "SELECT 'hstore'::regtype::oid").Scan(&oid); err != nil {
+		t.Fatal(err)
+	}
+	db.TypeMap().RegisterType(&pgtype.Type{Name: "hstore", OID: oid, Codec: pgtype.HstoreCodec{}})
+	array, err := db.LoadType(ctx, "_hstore")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.TypeMap().RegisterType(array)
+	type profile struct {
+		ID       int64
+		Settings pgtype.Hstore
+		Tags     *pgtype.Hstore
+		Payload  []pgtype.Hstore
+	}
+	id := arel.Column[profile, int64]("id")
+	rows, err := record.From[profile]("public", "profiles").Order(id.Asc()).All(ctx, db)
+	if err != nil || len(rows) != 2 {
+		t.Fatal(rows, err)
+	}
+	diff := func(a, b profile) []string {
+		var d record.Diff[profile]
+		record.Compare(&d, arel.Column[profile, pgtype.Hstore]("settings"), a.Settings, b.Settings)
+		record.CompareNullable(&d, arel.Column[profile, pgtype.Hstore]("tags"), a.Tags, b.Tags)
+		record.Compare(&d, arel.Column[profile, []pgtype.Hstore]("payload"), a.Payload, b.Payload)
+		return append([]string{}, d.Names()...)
+	}
+	fr, line, status := "fr", "one\ntwo", "NULL"
+	a := profile{Settings: pgtype.Hstore{}, Payload: []pgtype.Hstore{{"status": &status}}}
+	b := profile{Settings: pgtype.Hstore{"language": &fr}, Tags: &pgtype.Hstore{"a,b": nil, "line": &line}, Payload: []pgtype.Hstore{{"status": nil}}}
+	got, err := json.Marshal([][]string{diff(a, rows[0]), diff(rows[0], rows[1]), diff(b, rows[1])})
+	if err != nil || !bytes.Equal(got, bytes.TrimSpace(want)) {
+		t.Fatalf("Grail %s, Rails %s, %v", got, want, err)
+	}
+}
