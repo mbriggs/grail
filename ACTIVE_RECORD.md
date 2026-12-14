@@ -177,7 +177,7 @@ and JSON array elements retain the four bytes of `null`.
 For PostgreSQL arrays, Rails' `adapters/postgresql/array_test.rb` checks
 `[4, 4, 2]`, string arrays and empty arrays. Live Rails and Grail drafts
 matched those values. Grail uses pgx during generation to decode quoted
-one-dimensional array literals of integers, floats, booleans, text, varchar,
+one-dimensional array literals of integers, floats, booleans, text, varchar, char,
 enums, UUIDs, bytea, JSON, JSONB, dates, timestamps and finite decimals. Empty arrays stay distinct from SQL NULL.
 The [generated application](recordgen/testdata/native_upsert_test.go)
 edits slices and decimal coefficients in place, checks the original and
@@ -198,6 +198,12 @@ In a live Rails comparison, `varchar(2) DEFAULT 'xy '` retained the space
 until reload. Grail drafts start with `"xy"` to match the stored value.
 If non-space characters exceed the width, PostgreSQL handles the default
 at insert time.
+
+For `char(4) DEFAULT 'é'`, a live Rails draft started with `"é"` and
+reloaded as `"é   "`. Grail starts with the padded value, including in
+arrays. Assigning `""` before `Save` writes a blank that reads back as
+four spaces. A nullable field can likewise override its default with
+SQL NULL. PostgreSQL's unbounded `bpchar` keeps its original length.
 
 For PostgreSQL enums, `New` recognizes a quoted label cast to the resolved
 type and checks membership in the catalog. In a live comparison with

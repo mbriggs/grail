@@ -20,6 +20,8 @@ func arrayDefault(c schema.Column, typ, sql string) (string, bool) {
 	if c.TypeSchema == "pg_catalog" {
 		cast = typeModifier.ReplaceAllString(cast, "")
 		switch c.Type {
+		case "bpchar":
+			cast = "bpchar[]"
 		case "bit":
 			cast = `"bit"[]`
 		case "interval":

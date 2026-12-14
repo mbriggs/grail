@@ -330,6 +330,12 @@ func testArrayDefaults(t *testing.T, conn *pgx.Conn) {
 	if diff.Changed(p.ShortLabel) || diff.Changed(p.ShortLabels) || diff.Changed(p.ShortCodes) {
 		t.Fatal("varchar defaults differ from PostgreSQL", diff.Names())
 	}
+	if draft.Badge != "é   " || diff.Changed(p.Badge) || diff.Changed(p.Code) || diff.Changed(p.Zones) || diff.Changed(p.Marks) || diff.Changed(p.Banner) {
+		t.Fatal("bpchar defaults differ from PostgreSQL", diff.Names())
+	}
+	draft.Badge = ""
+	draft.Code = nil
+	draft.Zones = nil
 	if draft.Schedules != nil || stored.Schedules == nil {
 		t.Fatal("computed array must come from the database")
 	}
@@ -351,6 +357,9 @@ func testArrayDefaults(t *testing.T, conn *pgx.Conn) {
 	}
 	if saved.Rankings != nil || (*saved.Labels)[2] != "revised" || (*draft.revision.Labels)[2] != "x,y" {
 		t.Fatal("array constructor edits")
+	}
+	if saved.Badge != "    " || saved.Code != nil || saved.Zones != nil {
+		t.Fatal("lost explicit blank or NULL over bpchar defaults")
 	}
 }
 

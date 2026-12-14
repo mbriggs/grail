@@ -117,6 +117,7 @@ func TestLiteralDefaults(t *testing.T) {
 		{"int8", "'1'::integer + 2", ""}, {"int8", "1::numeric", ""}, {"int8", "nextval('items_id_seq')", ""},
 		{"text", "'O''Connor'::text", `"O'Connor"`}, {"text", "''::text", `""`}, {"text", "'a' || 'b'::text", ""},
 		{"varchar", "'word'::character varying", `"word"`}, {"text", "NULL::text", ""},
+		{"bpchar", "'word'::bpchar", `"word"`}, {"bpchar", "upper('a')::bpchar", ""},
 		{"bool", "false", "false"}, {"bool", "true", "true"}, {"bool", "now() is null", ""},
 		{"timestamptz", "now()", ""}, {"numeric", "2.78", ""},
 	} {
@@ -190,6 +191,10 @@ func TestArrayDefaults(t *testing.T) {
 		{"text", "text[]", "ARRAY['a'::text, current_user]", ""},
 		{"varchar", "character varying(2)[]", "ARRAY['ßé   '::text,'X '::text]", `[]string{"ßé","X "}`},
 		{"varchar", "character varying(2)[]", "ARRAY['XYZ'::text]", ""},
+		{"bpchar", "character(2)[]", "'{a,雪}'::bpchar[]", `[]string{"a ","雪 "}`},
+		{"bpchar", "character(2)[]", "ARRAY['雪é  '::text,''::text]", `[]string{"雪é","  "}`},
+		{"bpchar", "character(2)[]", "ARRAY['雪éX'::text]", ""},
+		{"bpchar", "character(1000000)[]", "'{X}'::bpchar[]", `[]string{"X"+strings.Repeat(" ",999999)}`},
 		{"bool", "boolean[]", "'{t,f,t}'::boolean[]", "[]bool{true,false,true}"},
 		{"text", "text[]", `'{"NULL","a,b","",it''s}'::text[]`, `[]string{"NULL","a,b","","it's"}`},
 		{"numeric", "numeric(10,2)[]", "'{}'::numeric[]", "[]pgtype.Numeric{}"},

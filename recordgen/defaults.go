@@ -73,6 +73,9 @@ func (g *generator) newRecord(t schema.Table, model string) {
 		if typ == "pgtype.Hstore" {
 			g.helpers["hstoreValue"] = "func hstoreValue(s string)*string{return &s}\n"
 		}
+		if c.Type == "bpchar" && strings.Contains(value, `strings.Repeat(" ",`) {
+			g.imports["strings"] = true
+		}
 		if strings.Contains(typ, "pgtype.Numeric") && strings.Contains(value, "big.") {
 			g.imports["math/big"] = true
 		}
@@ -128,7 +131,10 @@ func scalarDefault(c schema.Column, typ, decl, sql string) (string, bool) {
 			return numericLiteral(decl, sql)
 		case "int2", "int4", "int8":
 			return integerDefault(typ, numberText(sql, "smallint", "integer", "bigint"))
-		case "text", "varchar":
+		case "text", "varchar", "bpchar":
+			if c.Type == "bpchar" {
+				sql = strings.TrimSuffix(sql, "::bpchar")
+			}
 			sql = strings.TrimSuffix(strings.TrimSuffix(sql, "::character varying"), "::text")
 			value, ok := quotedLiteral(sql)
 			if !ok {
@@ -232,7 +238,7 @@ func postgresLiteral(c schema.Column, decl, value string) (string, bool) {
 		return rangeLiteral(c, value)
 	}
 	switch c.Type {
-	case "text", "varchar":
+	case "text", "varchar", "bpchar":
 		return postgresText(decl, value)
 	case "int2", "int4", "int8":
 		return integerDefault(scalar(c), value)
@@ -268,20 +274,29 @@ func postgresLiteral(c schema.Column, decl, value string) (string, bool) {
 	return "", false
 }
 
-// varchar(n) counts characters. PostgreSQL assignment discards only
-// excess ASCII spaces, preserving spaces within the limit.
+// Both widths count characters. Assignment discards only excess ASCII
+// spaces. Fixed-width character also pads shorter values on the right.
 func postgresText(decl, value string) (string, bool) {
-	if size, ok := strings.CutPrefix(decl, "character varying("); ok {
-		width, err := strconv.Atoi(strings.TrimSuffix(size, ")"))
-		if err != nil || width < 1 {
+	kind, size, sized := strings.Cut(decl, "(")
+	if !sized || kind != "character" && kind != "character varying" {
+		return strconv.Quote(value), true
+	}
+	width, err := strconv.Atoi(strings.TrimSuffix(size, ")"))
+	if err != nil || width < 1 {
+		return "", false
+	}
+	extra := utf8.RuneCountInString(value) - width
+	if extra > 0 {
+		if extra > len(value)-len(strings.TrimRight(value, " ")) {
 			return "", false
 		}
-		if extra := utf8.RuneCountInString(value) - width; extra > 0 {
-			if len(value)-len(strings.TrimRight(value, " ")) < extra {
-				return "", false
-			}
-			value = value[:len(value)-extra]
+		value = value[:len(value)-extra]
+	} else if extra < 0 && kind == "character" {
+		// Fold common widths into a constant. Keep wide defaults compact.
+		if -extra > 32 {
+			return fmt.Sprintf(`%s+strings.Repeat(" ",%d)`, strconv.Quote(value), -extra), true
 		}
+		value += strings.Repeat(" ", -extra)
 	}
 	return strconv.Quote(value), true
 }

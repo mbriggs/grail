@@ -69,6 +69,8 @@ func TestRecordScan(t *testing.T) {
  rankings integer[] DEFAULT ARRAY[4,4,2], labels text[] DEFAULT ARRAY['foo','bar','x,y','O''Connor'],
  short_label varchar(2) DEFAULT 'xy ', short_labels varchar(2)[] DEFAULT ARRAY['ßé   ', 'Z'],
  short_codes varchar(2)[] DEFAULT '{"ab   ","a "}',
+ badge char(4) NOT NULL DEFAULT 'é', code bpchar DEFAULT 'O''Connor',
+ zones char(2)[] DEFAULT '{"a","ßé  "}', marks char(3)[] DEFAULT ARRAY['Z','雪'], banner char(80) DEFAULT '雪',
  choices boolean[] DEFAULT ARRAY[true,false], costs numeric(6,2)[] DEFAULT ARRAY[2.785::numeric(6,2),12.345::numeric(6,2)],
  schedules timestamptz[] DEFAULT ARRAY[now()],
  snippets text[] DEFAULT '{}', decimals numeric(10,2)[] DEFAULT '{}', rates numeric(6,2)[] DEFAULT '{2.785,-12.345}',
