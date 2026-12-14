@@ -12,6 +12,19 @@ handler, err := web.TrustProxies(root, os.Getenv("GRAIL_TRUSTED_PROXIES"))
 
 Check the configuration error before serving requests. For an app without sessions, `web.Forms(browser)` uses a 64 KiB body limit. `web.FormsWithLimit` changes that limit. Both leave session binding disabled.
 
+## Scalar form fields
+
+Bind fields from `r.PostForm` and check `form.Valid(input.Validate())`
+before saving. A nil submission displays initial values. A submission
+with a missing text field displays an empty string. For partial edits
+use `params.Permit` on the loaded value to retain omitted fields.
+
+Scalar helpers reject repeated values, malformed UTF-8 and NUL. A repeated
+field displays its first value with an error. Read intentional lists such
+as `r.PostForm["room[user_ids][]"]` separately. Rails takes the last
+repeated scalar, so a hidden fallback and checkbox sharing the same name
+need explicit handling when porting a form.
+
 ## Resource routes
 
 A resource groups HTTP operations at a path. A controller groups handlers that share request preparation. The handlers in one resource can come from different controllers. Keep typed request preparation in the application. See [Resources and controllers](../DESIGN.md#resources-and-controllers) for the extraction rule and a Campfire example.

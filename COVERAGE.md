@@ -24,6 +24,13 @@ negative fixture triggered SA4006, bodyclose and durationcheck.
 
 ## Scaffold onboarding
 
+[Form tests](web/form_test.go) reject repeated scalars where Rails
+`action_dispatch/http/param_builder.rb` overwrites the previous value.
+[Stockroom requests](examples/store/product_input_test.go) exercise
+duplicate names and counts before checking the stored revision and queued
+restock jobs. [Selection histories](params/params_test.go) cover partial
+edits, including malformed values and explicit JSON null.
+
 At `c2003d3` two fresh modules outside the checkout followed the
 [public guide](README.md#scaffold-a-web-app). Both used the installed CLI,
 then the generated launcher. Go 1.27.3 on macOS arm64, warm Go caches,

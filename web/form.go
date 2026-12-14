@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"grail/model"
 )
@@ -16,6 +17,7 @@ type Field struct {
 
 // Form retains raw values independently of the model's parsed input.
 // A nil submission displays defaults. Only explicitly bound fields are read.
+// Valid rejects repeated scalars, invalid UTF-8 and NUL in those fields.
 type Form[T any] struct {
 	ID        int64
 	Action    string
@@ -38,6 +40,13 @@ func (f *Form[T]) add(col model.Attribute[T], label, kind, initial string) *Fiel
 	field := Field{column: name, Name: f.scope + "[" + name + "]", ID: f.scope + "-" + name, Label: label, Kind: kind, Value: initial}
 	if f.submitted != nil {
 		field.Value = f.submitted.Get(field.Name)
+		switch {
+		case len(f.submitted[field.Name]) > 1:
+			field.parseError = "Submit only one value."
+		case !utf8.ValidString(field.Value) || strings.ContainsRune(field.Value, 0):
+			field.parseError = "Enter a valid value."
+		}
+		field.Error = field.parseError
 	}
 	f.Fields = append(f.Fields, field)
 	return &f.Fields[len(f.Fields)-1]
@@ -62,6 +71,9 @@ func Int64[T any](f *Form[T], col model.TypedField[T, int64], label string, init
 
 func bindInteger[T any](f *Form[T], col model.Attribute[T], label string, initial int64, bits int) int64 {
 	field := f.add(col, label, "integer", strconv.FormatInt(initial, 10))
+	if field.parseError != "" {
+		return 0
+	}
 	n, err := strconv.ParseInt(strings.TrimSpace(field.Value), 10, bits)
 	if err != nil {
 		field.parseError = "Enter a whole number."

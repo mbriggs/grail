@@ -23,6 +23,14 @@ func TestProductInputPaths(t *testing.T) {
 		check(t, inventory.Subscribe(ctx, db, p.ID, "buyer@example.org"))
 	}
 	b.request(t, "GET", "/products/1/edit", nil, 200)
+	for _, key := range []string{"product[name]", "product[inventory_count]"} {
+		form := url.Values{
+			"_method": {"PATCH"}, "version": {"0"},
+			"product[name]": {"Coffee"}, "product[inventory_count]": {"5"},
+		}
+		form.Add(key, "2")
+		b.request(t, "POST", "/products/1", form, 422)
+	}
 	for _, step := range []struct {
 		name   string
 		status int

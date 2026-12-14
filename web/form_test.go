@@ -24,6 +24,41 @@ func TestFields(t *testing.T) {
 	}
 }
 
+func TestScalarFormInput(t *testing.T) {
+	type item struct{}
+	title := model.Field[item, string]("title")
+	count := model.Field[item, int64]("count")
+	for _, test := range []struct {
+		values []string
+		valid  bool
+	}{
+		{[]string{"0"}, true},
+		{[]string{"0", "0"}, false},
+		{[]string{"1", "bad"}, false},
+		{[]string{"bad", "1"}, false},
+		{[]string{"\xff"}, false},
+		{[]string{"1\x00"}, false},
+	} {
+		for _, key := range []string{"item[title]", "item[count]"} {
+			v := url.Values{"item[title]": {"Tea"}, "item[count]": {"2"}, "item[ids][]": {"1", "2"}}
+			v[key] = test.values
+			f := web.NewForm[item]("item", "/items", 0, v)
+			web.Text(&f, title, "Title", "")
+			web.Int64(&f, count, "Count", 5)
+			for range 2 {
+				if f.Valid(model.Errors[item]{}) != test.valid {
+					t.Fatalf("%s = %q: %+v", key, test.values, f.Fields)
+				}
+				for _, field := range f.Fields {
+					if (field.Error != "") != (field.Name == key && !test.valid) || field.Value != v.Get(field.Name) {
+						t.Fatalf("%s = %q: %+v", key, test.values, field)
+					}
+				}
+			}
+		}
+	}
+}
+
 func TestValidationSummary(t *testing.T) {
 	type item struct{}
 	name := model.Field[item, string]("name")
