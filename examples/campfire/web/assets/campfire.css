@@ -123,3 +123,6 @@ textarea, .search input { min-width: 0; flex: 1; font: inherit; resize: vertical
 .profile input { width: 100%; min-width: 0; padding: .55rem; border: 1px solid #c5c4c1; border-radius: .6rem }
 .profile nav { overflow-wrap: anywhere }
 .profile h2 { margin: 0; font-size: 1.1rem }
+campfire-audio:not([hidden]) { display: flex; gap: .65rem; align-items: center; margin-block: .5rem; font-variant-numeric: tabular-nums }
+campfire-audio button { font-size: .9rem; min-width: 5rem }
+campfire-audio input { flex: 1; min-width: 0; max-width: 22rem }

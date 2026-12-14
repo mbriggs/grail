@@ -3,9 +3,11 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/jpeg"
 	"image/png"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"strings"
@@ -190,4 +192,51 @@ func TestIdenticalAttachmentDoesNotRewriteFile(t *testing.T) {
 	if revision() == original {
 		t.Fatal("changed bytes skipped")
 	}
+}
+
+func TestAudioRanges(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	admin, join := installed(t, db)
+	member := newBrowser(web.Routes(db))
+	expect(t, member.request(join, nil, nil), 200, "")
+	data := signup()
+	data.Set("user[email_address]", "listener@example.org")
+	expect(t, member.request(join, data, nil), 302, "/")
+	tone, err := os.ReadFile("testdata/tone.mp3")
+	check(t, err)
+	expect(t, admin.requestFile("/rooms/1/messages", url.Values{}, attachmentField, "tone.mp3", tone), 302, "/rooms/1")
+	get := func(span string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", "/rooms/1/messages/1/attachment?v=1", nil)
+		r.Header.Set("Range", span)
+		for _, c := range member.cookies {
+			r.AddCookie(c)
+		}
+		w := httptest.NewRecorder()
+		member.handler.ServeHTTP(w, r)
+		return w
+	}
+	for _, tc := range []struct {
+		span       string
+		start, end int
+	}{
+		{"bytes=5-9", 5, 10},
+		{"bytes=-32", len(tone) - 32, len(tone)},
+		{"bytes=512-", 512, len(tone)},
+	} {
+		w := get(tc.span)
+		expect(t, w, 206, "")
+		want := fmt.Sprintf("bytes %d-%d/%d", tc.start, tc.end-1, len(tone))
+		h := w.Header()
+		if h.Get("Content-Range") != want || h.Get("Accept-Ranges") != "bytes" || !bytes.Equal(w.Body.Bytes(), tone[tc.start:tc.end]) {
+			t.Fatal(tc.span, h)
+		}
+		if h.Get("Content-Type") != "application/octet-stream" || h.Get("X-Content-Type-Options") != "nosniff" || !strings.HasPrefix(h.Get("Content-Disposition"), "attachment;") || h.Get("Cache-Control") != "no-store" {
+			t.Fatal(h)
+		}
+	}
+	expect(t, get("bytes=999999-"), 416, "")
+	edit := url.Values{"_method": {"PATCH"}, "room[name]": {"Secret"}, "user_ids[]": {"1"}}
+	expect(t, admin.request("/rooms/closeds/1", edit, nil), 302, "/rooms/1")
+	expect(t, get("bytes=5-9"), 404, "")
 }

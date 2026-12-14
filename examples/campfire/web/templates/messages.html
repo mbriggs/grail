@@ -30,7 +30,12 @@
 {{end}}</main></body></html>{{end}}
 
 {{define "file"}}{{if .Filename}}
-<a class="attachment" href="/rooms/{{.RoomID}}/messages/{{.ID}}/attachment" download>
+{{if audioFile .Filename}}
+<campfire-audio data-name="{{.Filename}}">
+<audio controls preload="none" src="/rooms/{{.RoomID}}/messages/{{.ID}}/attachment?v={{.UpdatedAt.UnixMicro}}"></audio>
+</campfire-audio>
+{{end}}
+<a class="attachment" href="/rooms/{{.RoomID}}/messages/{{.ID}}/attachment" download aria-label="Download {{.Filename}}">
 {{if .HasPreview}}<img loading="lazy" alt="" src="/rooms/{{.RoomID}}/messages/{{.ID}}/preview?v={{.UpdatedAt.UnixMicro}}">{{end}}
 <span>↓ {{.Filename}} · {{.ByteSize}} bytes</span></a>
 {{end}}{{end}}

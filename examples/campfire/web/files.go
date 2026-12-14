@@ -5,6 +5,8 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"path"
+	"strings"
 	"time"
 
 	"grail/examples/campfire/chat"
@@ -57,4 +59,14 @@ func (a *app) file(preview bool) func(http.ResponseWriter, *http.Request, messag
 		http.ServeContent(w, r, f.Filename, time.Time{}, bytes.NewReader(f.Data))
 		return nil
 	}
+}
+
+// A filename only hints that the browser should offer playback. The file
+// endpoint keeps its binary download headers regardless of the extension.
+func audioFile(name string) bool {
+	switch strings.ToLower(path.Ext(name)) {
+	case ".mp3", ".wav", ".ogg", ".oga", ".opus", ".m4a", ".aac", ".flac", ".weba":
+		return true
+	}
+	return false
 }
