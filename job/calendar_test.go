@@ -22,7 +22,7 @@ func TestRecurringFugit(t *testing.T) {
 		Runs map[string]time.Time
 	}
 	check(t, json.Unmarshal(data, &cases))
-	if len(cases) < 131 {
+	if len(cases) < 144 {
 		t.Fatal("missing schedule fixtures")
 	}
 	for _, tc := range cases {
@@ -265,7 +265,7 @@ func TestRecurringRepeatedHour(t *testing.T) {
 }
 
 func FuzzRecurring(f *testing.F) {
-	for _, s := range []string{"", "0 9 31 APR,MAY MON#1", "0 9 31 JAN-DEC MON", "CRON_TZ=", "TZ=UTC", "every week on Tuesday", "every Fri through Mon", "every 29th of the month", "every month on the last", "0 0 1,L * SUN", "0 9 * * MON#1,FRI#L", "0 9 L * MON-FRI&", "0 9 15 * MON#3&", "0 9 * * SUN%2,TUE%3+2", "every month on days 1, 15 and 31", "every Mon, Wed, or Sat", "every day at 5:00 and 6:00", "every 3 minutes", "* * * * *", "0 3 * * * Australia/Lord_Howe", "@every 1s"} {
+	for _, s := range []string{"", "0 9 -5-L/2 * *", "0 9 28-last * MON", "0 9 31 APR,MAY MON#1", "0 9 31 JAN-DEC MON", "CRON_TZ=", "TZ=UTC", "every week on Tuesday", "every Fri through Mon", "every 29th of the month", "every month on the last", "0 0 1,L * SUN", "0 9 * * MON#1,FRI#L", "0 9 L * MON-FRI&", "0 9 15 * MON#3&", "0 9 * * SUN%2,TUE%3+2", "every month on days 1, 15 and 31", "every Mon, Wed, or Sat", "every day at 5:00 and 6:00", "every 3 minutes", "* * * * *", "0 3 * * * Australia/Lord_Howe", "@every 1s"} {
 		f.Add(s)
 	}
 	f.Add("0 9 * * MON%2 +05:45")
@@ -425,6 +425,58 @@ func TestRecurringRelativeDays(t *testing.T) {
 					t.Fatalf("day -%d after %v got %v (%v), want %v", n, after, got, err, day)
 				}
 				after = got
+			}
+		}
+	}
+}
+
+// Count forward from each starting date, even if it falls before the
+// first of a short month. Clipping before stepping would shift the phase.
+func TestRecurringMonthEndRanges(t *testing.T) {
+	t.Parallel()
+	for _, spec := range []string{
+		"0 9 L-3 * *", "0 9 -32-last * *", "0 9 0-L * *", "0 9 32-L * *",
+		"0 9 L--32 * *", "0 9 -5-L/0 * *", "0 9 1--32 * *",
+		"0 9 * JAN-L *", "0 9 * * MON-last", "0 1-L * * *",
+	} {
+		if _, err := Recurring("reports", spec, Queue[int]("reports"), 1, Options{}); err == nil {
+			t.Error("accepted", spec)
+		}
+	}
+	for start := -31; start <= 31; start++ {
+		if start == 0 {
+			continue
+		}
+		for _, step := range []int{1, 2, 7} {
+			spec := fmt.Sprintf("0 9 %d-L/%d * *", start, step)
+			task, err := Recurring("reports", spec, Queue[int]("reports"), 1, Options{})
+			check(t, err)
+			for _, month := range []time.Time{
+				time.Date(2100, 2, 1, 0, 0, 0, 0, time.UTC),
+				time.Date(2024, 2, 1, 0, 0, 0, 0, time.UTC),
+				time.Date(2024, 4, 1, 0, 0, 0, 0, time.UTC),
+				time.Date(2024, 5, 1, 0, 0, 0, 0, time.UTC),
+			} {
+				end := month.AddDate(0, 1, 0)
+				first := month.AddDate(0, 0, start-1)
+				if start < 0 {
+					first = end.AddDate(0, 0, start)
+				}
+				got, err := task.Next(month)
+				check(t, err)
+				for want := first.Add(9 * time.Hour); want.Before(end); want = want.AddDate(0, 0, step) {
+					if want.Before(month) {
+						continue
+					}
+					if !got.Equal(want) {
+						t.Fatalf("%s in %v got %v, want %v", spec, month, got, want)
+					}
+					got, err = task.Next(got)
+					check(t, err)
+				}
+				if got.Before(end) {
+					t.Fatalf("%s in %v extra run at %v", spec, month, got)
+				}
 			}
 		}
 	}

@@ -147,7 +147,7 @@ var (
 	monthlyPhrase  = regexp.MustCompile(`^(?:([1-9][0-9]*) )?months? on (days?|the) (.+)$`)
 	fullMonthRange = regexp.MustCompile(`(?i)^(?:\*|(?:0?1|jan)-(?:12|dec)(?:/0?1)?|(?:0?1|jan|\*)/0?1)$`)
 	fullDateRange  = regexp.MustCompile(`^(?:\*|0?1-31(?:/0?1)?|(?:0?1|\*)/0?1)$`)
-	cronRange      = regexp.MustCompile(`(?i)^(?:([a-z]{3}|-?[0-9]{1,2})-([a-z]{3}|-?[0-9]{1,2})|7)(?:/([0-9]{1,2}))?$`)
+	cronRange      = regexp.MustCompile(`(?i)^(?:([a-z]{3}|l(?:ast)?|-?[0-9]{1,2})-([a-z]{3}|l(?:ast)?|-?[0-9]{1,2})|7)(?:/([0-9]{1,2}))?$`)
 	weekdayRange   = regexp.MustCompile(`^([a-z]+)(?: *- *| to | through )([a-z]+)$`)
 	calendarSep    = regexp.MustCompile(` *, *(?:(?:and|or) )?| (?:and|or) `)
 )
@@ -326,6 +326,35 @@ func (b cronBounds) endpoint(s string) (int, bool) {
 	return n, err == nil && n >= b.min && n <= b.max
 }
 
+func relativeDay(s string) int {
+	if lastDay(s) {
+		return 1
+	}
+	if digits, ok := strings.CutPrefix(s, "-"); ok {
+		return numberedDay(digits)
+	}
+	return -1
+}
+
+// Fugit counts a range from the end only if it starts there. With a
+// positive start, any negative endpoint means the end of the field (31).
+func expandMonthEnd(part, start string, offset, step int) string {
+	if first := relativeDay(start); first > 0 {
+		return (cronBounds{-31, -1}).span(-first, -offset, step)
+	}
+	first := numberedDay(start)
+	if first < 1 {
+		return part
+	}
+	if first == 1 && step == 1 {
+		return "*"
+	}
+	if step == 1 {
+		return start + "-31"
+	}
+	return start + "-31/" + strconv.Itoa(step)
+}
+
 func (b cronBounds) expand(part string) string {
 	// Fugit treats a single range spanning the month as unrestricted.
 	// A list or wrapping range covering the same dates stays explicit.
@@ -349,12 +378,14 @@ func (b cronBounds) expand(part string) string {
 		}
 		return part
 	}
-	if b == monthDates && strings.HasPrefix(match[1], "-") {
-		b = cronBounds{-31, -1}
+	if b == monthDates {
+		if offset := relativeDay(match[2]); offset > 0 {
+			return expandMonthEnd(part, match[1], offset, step)
+		}
 	}
 	first, ok := b.endpoint(match[1])
 	last, valid := b.endpoint(match[2])
-	if !ok || !valid || first <= last && last <= b.max && b.min >= 0 {
+	if !ok || !valid || first <= last && last <= b.max {
 		return part
 	}
 	return b.span(first, last, step)
@@ -703,10 +734,8 @@ func (m *monthRules) dayField(field string, weekday bool) (string, error) {
 				return "", err
 			}
 			m.weekdays = append(m.weekdays, wd)
-		case !weekday && lastDay(part):
-			m.offsets = append(m.offsets, 1)
-		case !weekday && strings.HasPrefix(part, "-"):
-			d := numberedDay(part[1:])
+		case !weekday && (lastDay(part) || strings.HasPrefix(part, "-")):
+			d := relativeDay(part)
 			if d < 1 {
 				return "", fmt.Errorf("invalid relative day %q", part)
 			}
