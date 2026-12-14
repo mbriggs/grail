@@ -192,9 +192,12 @@ scenarios. A working library integration can satisfy one.
   reduced sweep time but missed targets in both directions.
   [Lagging readers](../cable/README.md#fan-out-with-lagging-readers)
   needed more cursor reads while fast readers finished independently.
-- [ ] **Advanced persistence.** Exercise encryption, custom types and
-  multiple databases with upstream scenarios beyond Campfire. Track
-  [remaining gaps](../COVERAGE.md#work-remaining).
+- [x] **Advanced persistence scenarios.** Compare [private URLs and a
+  custom attribute type](../ACTIVE_RECORD.md#private-values-and-custom-types)
+  with Active Record on both Go adapters. Check [independent database
+  commits](../record/multidb_test.go) against Rails. Existing ciphertext
+  migration is open under [D27](../DECISIONS.md#d27-how-should-an-application-port-encrypted-columns).
+  Track [remaining gaps](../COVERAGE.md#work-remaining).
 
 Use [Campfire](../examples/campfire/PORT.md) when a feature exposes a
 missing reusable behavior. Stop once that behavior has a regression and

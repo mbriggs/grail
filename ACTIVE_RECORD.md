@@ -320,6 +320,44 @@ before constructing an assignment. Keep slices, pointers and other
 referenced values immutable while using assignments or a diff. Copy mutable
 data before editing in place. Save uses the private revision. Diff uses the two rows you pass in.
 
+## Private values and custom types
+
+[The link shortener trial](record/encrypted_attribute_test.go) exercises
+a nullable URL stored in a text column. Ecto's `Ecto.Type` URI example
+separates input casting, the application value and the database value.
+Rails `EncryptedAttributeType` serializes with its underlying type
+before encryption and compares decrypted values for in-place changes.
+
+The Go operation parses an HTTPS destination, lowercases its host and
+preserves the escaped path and query. It compares that value with the
+decrypted original. Only a real change produces a column assignment.
+This matters because encrypting the same value twice produces different
+ciphertexts. The operation decides that empty input clears the field.
+
+| Edit | Changed | Lock version |
+| --- | --- | ---: |
+| Set an initial private URL | Yes | 1 |
+| Change only the host's case | No | 1 |
+| Change the query | Yes | 2 |
+| Clear the URL to SQL NULL | Yes | 3 |
+| Restore the first URL | Yes | 4 |
+
+A live Active Record model with a custom attribute type and `encrypts`
+matches both Go adapters on this history. PostgreSQL and SQLite use the
+same explicit key dependency. They also test a previous key and reject
+a tampered value before clearing it. No new record API, generator output
+or production dependency is required. Each edit in the test loads a row,
+calls `Update` and reloads for verification. An empty assignment list
+executes a version-checked read. Build and allocation costs of generating
+custom types remain unmeasured.
+
+**Existing Rails data needs a migration plan.** The trial uses
+[MessageEncryptor](signed/encryptor.go) envelopes. Active Record uses
+a different message serializer and key derivation. The test compares
+application results only. It does not read Rails ciphertext, implement
+deterministic search, or make a URL's components queryable as Ecto's
+unencrypted map example does. See [D27](DECISIONS.md#d27-how-should-an-application-port-encrypted-columns).
+
 ## Deferred touches
 
 Regenerate models and use the handle from a Grail transaction. Call the generated `Products.TouchLater` to refresh a parent after editing related rows. The call registers work without a database query and returns an error for an unmanaged handle. An explicit call keeps the parent choice in the application.
@@ -389,6 +427,15 @@ return record.AfterAllTransactionsCommit(refreshDisplay,
 A call with no transactions or only idle pools runs immediately. An invalid or finalized handle rejects the whole registration. A released savepoint counts when its parent commits. Rolling back any participating scope suppresses the refresh. Finish registration before letting independent connections commit concurrently. The callback runs synchronously on the last committing goroutine.
 
 **Each database commits independently.** [Stockroom’s two-store test](examples/sqlite/stock_test.go) commits the second store, then cancels the first. The second edit persists and the combined display stays unchanged. When both commit, the display reads the new counts once. Use this for local coordination only. A process exit or an earlier callback panic can still prevent delivery.
+
+[Two PostgreSQL databases](record/multidb_test.go) exercise the nested
+multi-database scenario in Rails `transactions_test.rb`. Both the Ruby
+and Go checks insert the same key into separate databases and compare
+durable rows after all four commit and rollback combinations. Each
+database retains exactly its committed writes. The combined notification
+fires once when both commit and never after a partial commit. This covers
+independent pools and explicit handles. Replica lag, automatic role
+selection and distributed atomic commit remain outside the check.
 
 ## Database-specific APIs
 

@@ -591,3 +591,29 @@ remaining repository caller is a proxy test. Keep FlashStore for encrypted
 messages. If another app needs editable codes, compare sharing a named
 cookie helper with keeping the short policy in the app. Neither approach
 guarantees exactly-once delivery between tabs viewing the same screen.
+
+### D27. How should an application port encrypted columns?
+
+The [private URL trial](ACTIVE_RECORD.md#private-values-and-custom-types)
+matches a Rails model's edit behavior using existing APIs. The application
+owns the key ring, the meaning of a blank value and the plaintext comparison.
+
+```go
+fields, err := link.editTarget(keys, input)
+if err != nil {
+    return err
+}
+_, err = links.Update(ctx, tx, []any{link.ID, link.LockVersion}, fields...)
+return err
+```
+
+I recommend keeping the operation explicit and testing a migration reader
+against Rails-produced rows before adding generator options. A separate
+import step can use Rails to read existing rows and write a new column
+under Grail's keys. It requires a cutover plan for concurrent writes.
+A native Active Record codec would allow a rolling migration with both
+applications sharing the column. That commits Grail to supporting Rails
+message formats, compression, key providers and key rotation. Determine
+whether simultaneous writers and deterministic lookups are required
+before choosing a storage contract. Never treat a decryption failure as
+a plaintext fallback.

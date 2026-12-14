@@ -120,7 +120,7 @@ snapshot
 	}
 }
 
-func railsComparison(t *testing.T, script string) (*pgx.Conn, []byte) {
+func railsComparison(t *testing.T, script string, env ...string) (*pgx.Conn, []byte) {
 	t.Helper()
 	ctx := t.Context()
 	root, raw := os.Getenv("GRAIL_RAILS_ROOT"), os.Getenv("GRAIL_TEST_URL")
@@ -137,6 +137,7 @@ options = PG::Connection.conninfo_parse(ENV.fetch("GRAIL_TEST_URL")).to_h { |o| 
 ActiveRecord::Base.establish_connection(options.merge(adapter: "postgresql"))
 `+script)
 	cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+connURL)
+	cmd.Env = append(cmd.Env, env...)
 	want, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatal(err, string(want))
