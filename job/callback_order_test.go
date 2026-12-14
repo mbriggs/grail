@@ -94,9 +94,9 @@ func TestCallbackRecoveryPlans(t *testing.T) {
  FROM generate_series(1,5000) n;
  ANALYZE grail_jobs.batches;
  SET LOCAL plan_cache_mode=force_generic_plan;
- PREPARE sweep(int) AS `+sweepPage)
+ PREPARE sweep(int,timestamptz) AS `+sweepPage)
 	check(t, err)
-	for _, query := range []string{producerPage, "EXECUTE sweep(1)"} {
+	for _, query := range []string{producerPage, "EXECUTE sweep(1,NULL)", "EXECUTE sweep(1,now())"} {
 		rows, err := tx.Query(ctx, "EXPLAIN (COSTS OFF) "+query)
 		check(t, err)
 		plan, err := pgx.CollectRows(rows, pgx.RowTo[string])

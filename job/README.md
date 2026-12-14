@@ -346,7 +346,7 @@ opts := job.BatchOptions{OnFailure: callback}
 
 The handler receives the snapshot plus `Arguments` containing the account ID. Arguments are serialized at configuration time. Custom arguments and concurrency controls require job migration 14. Finish batches using those options before downgrading. Callbacks support regular admission limits, scheduling and discard rules. Only the key digest is stored. A busy admission lock defers the callback pair for maintenance with SQLSTATE `55P03`. Callbacks cannot join another batch.
 
-If a callback insert fails, the callback pair rolls back together. The resolved members stay resolved. The batch records the SQLSTATE in `CallbackError` and remains unfinished. A deadlock during callback insertion leaves the member acknowledgement intact. Serialization failures abort the poll transaction. For application producers, SQLSTATE 40001 leaves the callback immediately eligible for another poll with a fresh snapshot. If you passed an open transaction, retry the outer transaction. Include `job.BatchMaintenance(pool)` alongside the worker's regular pollers to retry stalled completion on startup and once a minute. `grail jobs:sweep-batches` attempts up to 500 and prints the number finished. After a callback is enqueued, its own delivery failures use regular queue recovery.
+If a callback insert fails, the callback pair rolls back together. The resolved members stay resolved. The batch records the SQLSTATE in `CallbackError` and remains unfinished. A deadlock during callback insertion leaves the member acknowledgement intact. Serialization failures abort the poll transaction. For application producers, SQLSTATE 40001 leaves the callback immediately eligible for another poll with a fresh snapshot. If you passed an open transaction, retry the outer transaction. Include `job.BatchMaintenance(pool)` alongside the worker's regular pollers to retry one page of stalled callbacks on startup and once a minute. `grail jobs:sweep-batches` attempts up to 500 and prints the number finished. After a callback is enqueued, its own delivery failures use regular queue recovery.
 
 Both the SQL sweeper and the application callback poller take the oldest eligible batch in their own group. The first attempt uses the batch start time. A retry uses the most recent failed attempt time. Batch ID breaks ties. Each poll skips locked batches, so concurrent workers may finish in a different order. The application poller also skips failures during their one-minute cooldown.
 
@@ -610,7 +610,16 @@ the running service. The global `DispatchScheduled` event has an empty queue.
 `Dispatcher.Run` also starts a maintenance goroutine. It checks blocked jobs
 and retries stalled batch callbacks immediately and then every
 `MaintenanceInterval` (ten minutes by default). Both sweeps use the dispatch
-batch size. Set `DisableConcurrencyMaintenance` or `DisableBatchMaintenance`
+batch size. Blocked job recovery attempts one page per cycle. Batch recovery
+continues after each full page of attempts, even if all callbacks failed.
+Each page commits separately. After the first page the dispatcher skips
+batches started or retried since that page began, using PostgreSQL time.
+This keeps a failing callback from repeatedly filling the next page.
+Another dispatcher can still retry it independently. Locked rows can wait
+until the next cycle. Observers receive one `SweepStalledBatches` per page,
+including the final empty check after an exact multiple of the page size.
+
+Set `DisableConcurrencyMaintenance` or `DisableBatchMaintenance`
 to skip either sweep. Disabling both removes the maintenance goroutine.
 Allow pool capacity for admission, maintenance and supervisor heartbeats.
 Error handlers and observers can run concurrently. Stop hooks run after

@@ -185,6 +185,10 @@ scenarios. A working library integration can satisfy one.
   backlog of 20,000 future jobs. [Migration 27](../job/migrations/027_job_poll_due.sql)
   reduced [candidate buffer accesses](../job/dispatch_plan_test.go) from
   408 to three without an additional index or client statement.
+  [Dispatcher recovery](../job/dispatcher_test.go) now drains stalled
+  callbacks across pages. With a page size of two, two rejected callbacks
+  previously delayed three healthy ones until later cycles. One pass now
+  reaches all five in three page queries without retrying either failure.
   [Fresh installation and upgrade tests](../job/install_test.go) cover
   locked work and retry with the current sequence. Stockroom and Campfire
   both copy it. Confirm external upgrade needs before choosing a

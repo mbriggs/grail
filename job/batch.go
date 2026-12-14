@@ -306,7 +306,8 @@ const needsProducer = `(coalesce(on_finish ? 'RequireProducer',false)
 // Migration 25 indexes this order for both locking queries.
 const drainedBatches = ` FROM grail_jobs.batches WHERE pending=0 AND started_at IS NOT NULL AND finished_at IS NULL`
 const callbackOrder = ` ORDER BY coalesce(callback_attempt,started_at),id`
-const sweepPage = `SELECT id,total,failed` + drainedBatches + ` AND NOT ` + needsProducer + callbackOrder + ` LIMIT $1 FOR UPDATE SKIP LOCKED`
+const sweepPage = `SELECT id,total,failed` + drainedBatches + ` AND NOT ` + needsProducer + `
+ AND coalesce(callback_attempt,started_at) < coalesce($2::timestamptz,'infinity')` + callbackOrder + ` LIMIT $1 FOR UPDATE SKIP LOCKED`
 
 const awaitingProducer = `EXISTS(SELECT FROM grail_jobs.batches b WHERE b.id=s.id
  AND b.pending=0 AND b.started_at IS NOT NULL AND b.finished_at IS NULL AND ` + needsProducer + `)`
@@ -320,22 +321,36 @@ func (id BatchID) Status(ctx context.Context, db queryRow) (BatchStatus, error) 
 }
 
 // SweepBatches retries stalled completion callbacks without rerunning members.
-func SweepBatches(ctx context.Context, db queryRow, size int) (n int64, err error) {
-	var attempted int
+func SweepBatches(ctx context.Context, db queryRow, size int) (int64, error) {
+	var sweep batchSweep
+	return sweep.page(ctx, db, size)
+}
+
+// Keep the first statement's database time across pages. finish_batch
+// timestamps failed attempts with clock_timestamp(), moving those rows
+// beyond this pass even if every callback on the page failed.
+type batchSweep struct {
+	before    *time.Time
+	attempted int
+}
+
+func (s *batchSweep) page(ctx context.Context, db queryRow, size int) (n int64, err error) {
+	s.attempted = 0
 	if o := observer(ctx); o != nil {
 		start := time.Now()
 		_, nested := db.(pgx.Tx)
 		defer func() {
-			o.emit(ctx, Event{Kind: SweepStalledBatches, Count: attempted, Affected: n, Duration: time.Since(start), Err: err, InTransaction: nested})
+			o.emit(ctx, Event{Kind: SweepStalledBatches, Count: s.attempted, Affected: n, Duration: time.Since(start), Err: err, InTransaction: nested})
 		}()
 	}
 	if size <= 0 {
 		return 0, errors.New("job: expected a positive batch size")
 	}
 	const stalled = ` FROM (` + sweepPage + `) s`
+	const counts = `SELECT coalesce($2::timestamptz,statement_timestamp()),count(*),`
 	o := observer(ctx)
 	if o == nil {
-		err = db.QueryRow(ctx, `SELECT count(*),count(*) FILTER (WHERE grail_jobs.finish_batch(id))`+stalled, size).Scan(&attempted, &n)
+		err = db.QueryRow(ctx, counts+`count(*) FILTER (WHERE grail_jobs.finish_batch(id))`+stalled, size, s.before).Scan(&s.before, &s.attempted, &n)
 		return n, err
 	}
 	// Capture successful finishes in the same statement as the retry. Only
@@ -345,8 +360,8 @@ func SweepBatches(ctx context.Context, db queryRow, size int) (n int64, err erro
 		Total, Failed int64
 	}
 	err = promotionQuery(ctx, db, func(db queryRow) error {
-		return db.QueryRow(ctx, `SELECT count(*),jsonb_agg(jsonb_build_object('ID',id,'Total',total,'Failed',failed))
- FILTER (WHERE grail_jobs.finish_batch(id))`+stalled, size).Scan(&attempted, &finished)
+		return db.QueryRow(ctx, counts+`jsonb_agg(jsonb_build_object('ID',id,'Total',total,'Failed',failed))
+ FILTER (WHERE grail_jobs.finish_batch(id))`+stalled, size, s.before).Scan(&s.before, &s.attempted, &finished)
 	})
 	if err != nil {
 		return 0, err

@@ -138,9 +138,14 @@ func (d Dispatcher) sweep(ctx context.Context, db *pgxpool.Pool, s DispatcherSta
 			d.failure(ctx, "sweep_blocked", err)
 		}
 	}
-	if s.BatchMaintenance && ctx.Err() == nil {
-		if _, err := SweepBatches(ctx, db, s.BatchSize); err != nil && ctx.Err() == nil {
+	var batches batchSweep
+	for s.BatchMaintenance && ctx.Err() == nil {
+		_, err := batches.page(ctx, db, s.BatchSize)
+		if err != nil && ctx.Err() == nil {
 			d.failure(ctx, "sweep_batches", err)
+		}
+		if err != nil || batches.attempted < s.BatchSize {
+			return
 		}
 	}
 }

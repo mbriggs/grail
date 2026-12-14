@@ -336,3 +336,66 @@ func TestDispatcherMaintenanceDoesNotBlockAdmission(t *testing.T) {
 		t.Fatal("admission waited for maintenance")
 	}
 }
+
+// Solid Queue walks stalled batches in pages. A full page of rejected
+// callbacks must neither end the sweep nor be retried in a tight loop.
+func TestDispatcherBatchPages(t *testing.T) {
+	for _, observed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("observed=%t", observed), func(t *testing.T) {
+			t.Parallel()
+			db := testdb.Postgres(t, Migrations())
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			// A sequence counts attempts even when finish_batch rolls back
+			// the failed insert and records the check violation.
+			_, err := db.Exec(ctx, `
+CREATE SEQUENCE attempts;
+ALTER TABLE grail_jobs.pending ADD CONSTRAINT reject_broken
+ CHECK (CASE WHEN queue='broken' THEN nextval('attempts') < 0 ELSE true END);
+INSERT INTO grail_jobs.batches(description,metadata,started_at,on_finish)
+ SELECT 'stalled','{}',now()-interval '1 day',
+ jsonb_build_object('Queue', CASE WHEN n<=2 THEN 'broken' ELSE 'finish' END,'Priority',0,'Discard',false)
+ FROM generate_series(1,5) n ORDER BY n`)
+			check(t, err)
+			var pages []int
+			if observed {
+				ctx = WithObserver(ctx, func(_ context.Context, e Event) {
+					if e.Kind == SweepStalledBatches {
+						pages = append(pages, e.Count)
+					}
+				})
+			}
+			d := Dispatcher{BatchSize: 2, DisableConcurrencyMaintenance: true, OnError: func(err error) { t.Error(err) }}
+			d.sweep(ctx, db, d.settings())
+			var attempts, failed, ready int
+			check(t, db.QueryRow(ctx, `SELECT (SELECT last_value FROM attempts),
+ (SELECT count(*) FROM grail_jobs.batches WHERE callback_error='23514'),
+ (SELECT count(*) FROM grail_jobs.pending WHERE queue='finish')`).Scan(&attempts, &failed, &ready))
+			if attempts != 2 || failed != 2 || ready != 3 || observed && !slices.Equal(pages, []int{2, 2, 1}) {
+				t.Fatalf("attempts=%d stalled=%d ready=%d pages=%v", attempts, failed, ready, pages)
+			}
+
+			// A new cycle can retry both failures. Cancel after its first
+			// commit, then resume without enqueuing the first callback twice.
+			_, err = db.Exec(ctx, "ALTER TABLE grail_jobs.pending DROP CONSTRAINT reject_broken")
+			check(t, err)
+			once, stop := context.WithCancel(ctx)
+			defer stop()
+			d.BatchSize = 1
+			d.sweep(WithObserver(once, func(_ context.Context, e Event) {
+				if e.Kind == SweepStalledBatches {
+					stop()
+				}
+			}), db, d.settings())
+			for _, want := range []int{1, 2} {
+				if want == 2 {
+					d.sweep(ctx, db, d.settings())
+				}
+				check(t, db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.pending WHERE queue='broken'").Scan(&ready))
+				if ready != want {
+					t.Fatalf("got %d recovered callbacks, want %d", ready, want)
+				}
+			}
+		})
+	}
+}
