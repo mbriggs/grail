@@ -81,7 +81,7 @@ func (g *generator) cloneField(out *strings.Builder, field, typ string, depth in
 		g.helpers["cloneLexemes"] = lexemeClone
 		g.imports["slices"] = true
 		fmt.Fprintf(out, "%[1]s.Lexemes=cloneLexemes(%[1]s.Lexemes)\n", field)
-	case "json.RawMessage", "[]byte":
+	case "json.RawMessage", "[]byte", "net.HardwareAddr":
 		clone(field)
 	default:
 		element, array := strings.CutPrefix(typ, "[]")

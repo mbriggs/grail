@@ -251,3 +251,22 @@ func TestHstoreDefaults(t *testing.T) {
 		}
 	}
 }
+
+func TestNetworkDefaults(t *testing.T) {
+	for _, tc := range []struct {
+		typ, value string
+		ok         bool
+	}{
+		{"inet", "192.168.1.1", true}, {"inet", "2001:db8::abcd/64", true},
+		{"cidr", "192.168.1.0/25", true}, {"cidr", "192.168.1.1/25", false},
+		{"inet", "::1/129", false}, {"inet", "fe80::1%eth0", false}, {"inet", "invalid", false},
+		{"macaddr", "01:23:45:67:89:0a", true}, {"macaddr", "ff:ff", false},
+		{"macaddr8", "01:23:45:67:89:0a", false}, {"macaddr", "00:11:22:33:44:55:66:77", false},
+		{"macaddr8", "00:11:22:33:44:55:66:77", true},
+	} {
+		c := schema.Column{TypeSchema: "pg_catalog", SQLType: tc.typ, Type: tc.typ, Default: "'" + tc.value + "'::" + tc.typ}
+		if got, ok := literalDefault(c, scalar(c)); ok != tc.ok {
+			t.Errorf("%s got %q, %v", c.Default, got, ok)
+		}
+	}
+}

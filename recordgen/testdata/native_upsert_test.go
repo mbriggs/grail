@@ -3,6 +3,8 @@ package models
 import (
 	"encoding/json"
 	"math"
+	"net"
+	"net/netip"
 	"slices"
 	"testing"
 	"time"
@@ -566,5 +568,76 @@ func testHstore(t *testing.T, conn *pgx.Conn) {
 	cleared, err := p.Save(ctx, tx, saved)
 	if err != nil || cleared.Tags != nil {
 		t.Fatal(cleared, err)
+	}
+}
+
+// Rails network_test.rb covers prefix-only changes and MAC case folding.
+// PostgreSQL also retains host bits in inet and expands EUI-48 to EUI-64.
+func testNetworks(t *testing.T, conn *pgx.Conn) {
+	ctx := t.Context()
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	p := Workstations
+	draft := p.New()
+	if draft.Host == nil || draft.Host.String() != "192.168.1.1/32" || draft.Network == nil || draft.Network.String() != "192.168.1.0/24" ||
+		draft.Hardware == nil || draft.Hardware.String() != "ff:ff:ff:ff:ff:ff" || draft.Peer.String() != "00:01:02:ff:fe:03:04:05" ||
+		len(draft.Hosts) != 2 || draft.Hosts[0].String() != "2001:db8::1234/64" || draft.Hosts[1].String() != "::ffff:192.0.2.1/128" {
+		t.Fatal("defaults", draft)
+	}
+	row, err := p.Save(ctx, tx, draft)
+	draft.ID = row.ID
+	if err != nil || p.Diff(&draft, &row).Any() {
+		t.Fatal("defaults differ", p.Diff(&draft, &row).Names(), err)
+	}
+	upper, err := net.ParseMAC("FF:FF:FF:FF:FF:FF")
+	if err != nil {
+		t.Fatal(err)
+	}
+	copy(*row.Hardware, upper)
+	if p.Diff(row.revision, &row).Any() {
+		t.Fatal("case changed address")
+	}
+	*row.Network = netip.MustParsePrefix("192.168.1.0/25")
+	if got := p.Diff(row.revision, &row).Names(); !slices.Equal(got, []string{"network"}) {
+		t.Fatal(got)
+	}
+	(*row.Hardware)[0] = 0xab
+	row.Peer[7]++
+	row.Cards[0][2]++
+	row.Peers[0][5]++
+	*row.Host = netip.MustParsePrefix("172.16.1.254/24")
+	if got := p.Diff(row.revision, &row).Names(); !slices.Equal(got, []string{"host", "network", "hardware", "peer", "cards", "peers"}) {
+		t.Fatal(got)
+	}
+	if _, err = p.Save(ctx, tx, row); err != nil {
+		t.Fatal(err)
+	}
+	found, err := p.Where(p.Host.Eq(*row.Host), p.Hardware.Eq(*row.Hardware), p.Peers.Contains(row.Peers[0])).Sole(ctx, tx)
+	if err != nil || p.Diff(&row, &found).Any() {
+		t.Fatal(found, err)
+	}
+	found.Hardware = nil
+	found.Host = nil
+	saved, err := p.Save(ctx, tx, found)
+	if err != nil || saved.Host != nil || saved.Hardware != nil {
+		t.Fatal(saved, err)
+	}
+	// A visitor owns its row. Mutating the last address on each page
+	// must not change the cursor the next query uses.
+	if _, err := p.Save(ctx, tx, p.New()); err != nil {
+		t.Fatal(err)
+	}
+	opts := record.BatchOptions[Workstation]{Size: 1, Order: []record.Order[Workstation]{p.Peer.Asc(), p.ID.Asc()}}
+	var seen []byte
+	err = p.FindEach(ctx, tx, opts, func(r *Workstation) error {
+		seen = append(seen, r.Peer[7])
+		r.Peer[7] = 255
+		return nil
+	})
+	if err != nil || !slices.Equal(seen, []byte{5, 6}) {
+		t.Fatal("address cursor", seen, err)
 	}
 }

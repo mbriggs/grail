@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"math"
 	"math/big"
+	"net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -226,5 +228,65 @@ puts JSON.generate([before, changed, p.reload.changed])
 	got, err := json.Marshal([][]string{diff(a, rows[0]), diff(rows[0], rows[1]), diff(b, rows[1])})
 	if err != nil || !bytes.Equal(got, bytes.TrimSpace(want)) {
 		t.Fatalf("Grail %s, Rails %s, %v", got, want, err)
+	}
+}
+
+// Compare every possible change of prefix width on an otherwise identical
+// network. Ruby IPAddr equality alone ignores the mask.
+func TestRailsNetworkChanges(t *testing.T) {
+	_, want := railsComparison(t, `
+ActiveRecord::Base.connection.create_table(:workstations) do |t|
+  t.cidr :network
+  t.macaddr :hardware
+end
+class Workstation < ActiveRecord::Base; end
+w = Workstation.new(hardware: "ab:cd:ef:01:02:03")
+w.clear_changes_information
+w.hardware = w.hardware.swapcase
+out = [w.hardware_changed?]
+[["0.0.0.0", 32], ["::", 128]].each do |addr, bits|
+  (0..bits).each do |old|
+    w.network = "#{addr}/#{old}"
+    w.clear_changes_information
+    (0..bits).each do |width|
+      w.network = "#{addr}/#{width}"
+      out << w.network_changed?
+    end
+  end
+end
+puts JSON.generate(out)
+`)
+	type workstation struct{}
+	network := arel.Column[workstation, netip.Prefix]("network")
+	hardware := arel.Column[workstation, net.HardwareAddr]("hardware")
+	lower, err := net.ParseMAC("ab:cd:ef:01:02:03")
+	if err != nil {
+		t.Fatal(err)
+	}
+	upper, err := net.ParseMAC("AB:CD:EF:01:02:03")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rails []bool
+	if err := json.Unmarshal(want, &rails); err != nil || len(rails) != 1+33*33+129*129 {
+		t.Fatal(err, len(rails))
+	}
+	var mac record.Diff[workstation]
+	record.Compare(&mac, hardware, lower, upper)
+	if mac.Any() || rails[0] {
+		t.Fatal("MAC address case marked dirty")
+	}
+	i := 1
+	for _, addr := range []netip.Addr{netip.IPv4Unspecified(), netip.IPv6Unspecified()} {
+		for old := 0; old <= addr.BitLen(); old++ {
+			for width := 0; width <= addr.BitLen(); width++ {
+				var change record.Diff[workstation]
+				record.Compare(&change, network, netip.PrefixFrom(addr, old), netip.PrefixFrom(addr, width))
+				if change.Any() != (old != width) || change.Any() != rails[i] {
+					t.Fatalf("%s /%d to /%d: Rails changed=%v, Grail changed=%v", addr, old, width, rails[i], change.Any())
+				}
+				i++
+			}
+		}
 	}
 }

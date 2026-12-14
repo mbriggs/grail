@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net"
+	"net/netip"
 	"regexp"
 	"slices"
 	"strconv"
@@ -102,7 +104,7 @@ func scalarDefault(c schema.Column, typ, decl, sql string) (string, bool) {
 	if c.TypeSchema == "pg_catalog" {
 		// pg_get_expr can include the result type even for a literal.
 		switch c.Type {
-		case "bytea", "uuid", "json", "jsonb":
+		case "bytea", "uuid", "json", "jsonb", "inet", "cidr", "macaddr", "macaddr8":
 			return typedDefault(c, decl, sql)
 		case "numeric":
 			return numericLiteral(decl, sql)
@@ -203,6 +205,8 @@ func postgresLiteral(c schema.Column, decl, value string) (string, bool) {
 		return numericLiteral(decl, value)
 	case "bytea":
 		return byteaDefault(value)
+	case "inet", "cidr", "macaddr", "macaddr8":
+		return networkDefault(c.Type, value)
 	case "uuid":
 		var id pgtype.UUID
 		if err := id.Scan(value); err != nil || id.String() != value {
@@ -322,4 +326,35 @@ func hstoreDefault(value string) (string, bool) {
 		pairs = append(pairs, strconv.Quote(key)+":"+v)
 	}
 	return "pgtype.Hstore{" + strings.Join(pairs, ",") + "}", true
+}
+
+// PostgreSQL omits a full-width mask on inet hosts. Preserve the host
+// bits of shorter prefixes, including IPv4-mapped IPv6 addresses.
+func networkDefault(typ, value string) (string, bool) {
+	if typ == "macaddr" || typ == "macaddr8" {
+		addr, err := net.ParseMAC(value)
+		if err != nil || typ == "macaddr" && len(addr) != 6 || typ == "macaddr8" && len(addr) != 8 {
+			return "", false
+		}
+		return fmt.Sprintf("%#v", addr), true
+	}
+	var prefix netip.Prefix
+	if strings.Contains(value, "/") {
+		var err error
+		prefix, err = netip.ParsePrefix(value)
+		if err != nil || typ == "cidr" && prefix != prefix.Masked() {
+			return "", false
+		}
+	} else {
+		addr, err := netip.ParseAddr(value)
+		if err != nil || addr.Zone() != "" {
+			return "", false
+		}
+		prefix = netip.PrefixFrom(addr, addr.BitLen())
+	}
+	// Emit bytes so New neither reparses input nor needs a panic path.
+	if prefix.Addr().Is4() {
+		return fmt.Sprintf("netip.PrefixFrom(netip.AddrFrom4(%#v),%d)", prefix.Addr().As4(), prefix.Bits()), true
+	}
+	return fmt.Sprintf("netip.PrefixFrom(netip.AddrFrom16(%#v),%d)", prefix.Addr().As16(), prefix.Bits()), true
 }

@@ -104,6 +104,10 @@ second', enabled boolean NOT NULL DEFAULT true,
   reference uuid DEFAULT 'A0EEBC999C0B4EF8BB6D6BB9BD380A11',
   owner uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000',
   related uuid[] DEFAULT '{A0EEBC999C0B4EF8BB6D6BB9BD380A11}', others uuid[] DEFAULT '{}');
+ CREATE TABLE workstations(id bigserial PRIMARY KEY, host inet DEFAULT '192.168.1.1', network cidr DEFAULT '192.168.1.0/24',
+  hardware macaddr DEFAULT 'ff:ff:ff:ff:ff:ff', peer macaddr8 NOT NULL DEFAULT '00:01:02:03:04:05',
+  cards macaddr[] NOT NULL DEFAULT '{"01:23:45:67:89:0a"}', peers macaddr8[] NOT NULL DEFAULT '{"00:11:22:33:44:55:66:77"}',
+  hosts inet[] NOT NULL DEFAULT '{"2001:db8::1234/64","::ffff:192.0.2.1"}', subnets cidr[] NOT NULL DEFAULT '{"2001:db8::/32","0.0.0.0/0"}');
  CREATE TABLE ranks(score numeric PRIMARY KEY, label text NOT NULL);
  CREATE UNIQUE INDEX rank_label_pattern ON ranks(label text_pattern_ops);
  INSERT INTO ranks VALUES (3,'c'),(1,'a'),(2,'b');
@@ -138,7 +142,7 @@ second', enabled boolean NOT NULL DEFAULT true,
  AND current_setting('TimeZone')='Asia/Kathmandu'`).Scan(&restored); err != nil || !restored {
 		t.Fatal("inspection changed session settings", err)
 	}
-	if len(tables) != 13 || tables[3].Name != "products" || tables[3].Columns[0].Sequence == "" {
+	if len(tables) != 14 || tables[3].Name != "products" || tables[3].Columns[0].Sequence == "" {
 		t.Fatalf("serial sequence missing: %+v", tables)
 	}
 	if _, err := recordgen.SQLite.Source("models", tables); err == nil {
@@ -258,6 +262,7 @@ func TestScan(t *testing.T) {
  testJSONDefaults(t,conn)
  testCitext(t,conn)
  testHstore(t,conn)
+ testNetworks(t,conn)
  testProductDiff(t,conn)
  opts:=record.BatchOptions[Rank]{Size:1}
  seen:=0
@@ -346,6 +351,8 @@ func TestQueryTypeErrors(t *testing.T) {
 		{Schema: "public", Name: "users", Columns: []schema.Column{{Name: "id", TypeSchema: "pg_catalog", Type: "int8"}}},
 	}
 	tables[0].Columns = append(tables[0].Columns,
+		schema.Column{Name: "host", TypeSchema: "pg_catalog", Type: "inet"},
+		schema.Column{Name: "hardware", TypeSchema: "pg_catalog", Type: "macaddr"},
 		schema.Column{Name: "period", TypeSchema: "pg_catalog", Type: "int4range"},
 		schema.Column{Name: "periods", TypeSchema: "pg_catalog", Type: "int4multirange"})
 	tables[0].ForeignKeys = []schema.ForeignKey{{Name: "author_fk", Columns: []string{"author_id"}, ReferencedSchema: "public", ReferencedTable: "users", ReferencedColumns: []string{"id"}}}
@@ -365,6 +372,8 @@ var _ model.TypedField[Post, bool] = Posts.AuthorID
 var _ model.TypedField[Post, int64] = Users.ID
 var _ record.Assignment[Post] = Users.ID.Set(1)
 var _ = Posts.Published.Set("false")
+var _ = Posts.Hardware.Eq("01:23:45:67:89:0a")
+var _ = Posts.Host.Set(Post{}.Hardware)
 var _ = Posts.AuthorID.SetPtr(new(bool))
 var _ = Posts.Where(Posts.AuthorID.Eq("wrong"))
 var _ = Posts.Where(Users.ID.Eq(1))

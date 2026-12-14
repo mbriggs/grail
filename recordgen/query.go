@@ -75,7 +75,7 @@ func ordered(c schema.Column) bool {
 		return true
 	}
 	switch c.Type {
-	case "int2", "int4", "int8", "float4", "float8", "numeric", "date", "time", "timestamp", "timestamptz", "interval", "varchar", "bpchar", "text", "citext", "uuid":
+	case "int2", "int4", "int8", "float4", "float8", "numeric", "date", "time", "timestamp", "timestamptz", "interval", "varchar", "bpchar", "text", "citext", "uuid", "inet", "cidr", "macaddr", "macaddr8":
 		return true
 	}
 	return false
