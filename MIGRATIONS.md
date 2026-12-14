@@ -18,6 +18,14 @@ Both adapters require positive, numerically distinct recorded versions. PostgreS
 
 Migration names and versions are unique across all scopes, as in Rails' `Migrator#validate`. A scope selects migrations to run. Copying an already installed name from another scope reports the conflict so the caller can resolve it before running SQL.
 
+Like Rails `Migration.copy`, Grail scans the destination once per package
+and skips names already installed in that scope. The application owns
+those copies. An unscoped migration can stand in for one from a package
+only if the SQL matches exactly. Grail checks all name conflicts in that
+package before writing files. Run one generator at a time. A later I/O
+error can still leave earlier files in place, and each package in a
+multi-package install is independent.
+
 ### Execution directives
 
 Put `---- tern: disable-tx ----` in the leading comments of each direction that requires nontransactional execution, such as PostgreSQL concurrent index creation or SQLite VACUUM. Blank lines, line comments and ordinary block comments may precede it. Put the directive before any nested block comments since PostgreSQL and SQLite disagree about where they end. Grail preserves the comments when copying or reversing SQL. A marker inside a block comment or after the first SQL token cannot disable the transaction.

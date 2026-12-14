@@ -19,7 +19,10 @@ type Version int64
 
 const timestampLayout = "20060102150405"
 
-var filename = regexp.MustCompile(`^([0-9]+)_([a-z0-9_]+)(?:\.([a-z0-9_]+))?\.sql$`)
+const partPattern = `[a-z0-9_]+`
+
+var migrationPart = regexp.MustCompile("^" + partPattern + "$")
+var filename = regexp.MustCompile(`^([0-9]+)_(` + partPattern + `)(?:\.(` + partPattern + `))?\.sql$`)
 
 // ParseVersion accepts a filename or an integer with optional digit separators.
 func ParseVersion(s string) (Version, error) {

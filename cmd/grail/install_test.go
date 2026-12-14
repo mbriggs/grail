@@ -119,3 +119,32 @@ func TestSQLiteStoreRecords(t *testing.T) {
 		}
 	}
 }
+
+func TestJobReinstall(t *testing.T) {
+	for _, app := range []string{"store", "campfire"} {
+		t.Run(app, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			if err := os.CopyFS(dir, os.DirFS("../../examples/"+app+"/db/migrate")); err != nil {
+				t.Fatal(err)
+			}
+			if paths, err := migrate.Copy(dir, "job", job.Migrations()); err != nil || len(paths) != 0 {
+				t.Fatal(paths, err)
+			}
+		})
+	}
+}
+
+func BenchmarkJobReinstall(b *testing.B) {
+	dir := b.TempDir()
+	if err := os.CopyFS(dir, os.DirFS("../../examples/campfire/db/migrate")); err != nil {
+		b.Fatal(err)
+	}
+	src := job.Migrations()
+	b.ReportAllocs()
+	for b.Loop() {
+		if paths, err := migrate.Copy(dir, "job", src); err != nil || len(paths) != 0 {
+			b.Fatal(paths, err)
+		}
+	}
+}

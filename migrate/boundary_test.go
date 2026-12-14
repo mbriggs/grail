@@ -120,3 +120,68 @@ func TestCopiedMigrationHeaders(t *testing.T) {
 		})
 	}
 }
+
+func TestCopyLateConflict(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	const original = "SELECT 'local'"
+	must(t, os.WriteFile(filepath.Join(dir, "1_callbacks.sql"), []byte(original), 0644))
+	src := fstest.MapFS{
+		"1_jobs.sql":      sql("SELECT 1"),
+		"2_callbacks.sql": sql("SELECT 2"),
+	}
+	paths, err := migrate.Copy(dir, "queue", src)
+	if err == nil {
+		t.Fatal("accepted a conflicting unscoped migration")
+	}
+	entries, err := os.ReadDir(dir)
+	must(t, err)
+	if len(paths) != 0 || len(entries) != 1 {
+		t.Fatalf("partial install: %v, %v", paths, entries)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "1_callbacks.sql"))
+	must(t, err)
+	if string(data) != original {
+		t.Fatal("overwrote local SQL")
+	}
+}
+
+func TestCopyScopedHistory(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	src := fstest.MapFS{"1_posts.sql": sql("SELECT 1")}
+	for _, invalid := range []string{"", "../other", "blog.posts", "Bad"} {
+		if _, err := migrate.Copy(dir, invalid, src); err == nil {
+			t.Errorf("accepted scope %q", invalid)
+		}
+		if _, err := migrate.Create(dir, invalid, "SELECT 1", ""); err == nil {
+			t.Errorf("accepted name %q", invalid)
+		}
+	}
+	paths, err := migrate.Copy(dir, "blog", src)
+	must(t, err)
+	if len(paths) != 1 {
+		t.Fatal(paths)
+	}
+	if _, err := migrate.Copy(dir, "other", src); err == nil {
+		t.Fatal("another scope claimed posts")
+	}
+	if _, err := migrate.Create(dir, "posts", "SELECT 1", ""); err == nil {
+		t.Fatal("local migration claimed posts")
+	}
+	src["1_posts.sql"] = sql("SELECT 2")
+	src["2_notes.sql"] = sql("SELECT 3")
+	src["3_comments.sql"] = sql("SELECT 4")
+	newPaths, err := migrate.Copy(dir, "blog", src)
+	must(t, err)
+	if len(newPaths) != 2 || paths[0] >= newPaths[0] || newPaths[0] >= newPaths[1] {
+		t.Fatal(paths, newPaths)
+	}
+	for i, path := range append(paths, newPaths...) {
+		data, err := os.ReadFile(path)
+		must(t, err)
+		if string(data) != fmt.Sprintf("-- From blog (%d)\nSELECT %d", i+1, []int{1, 3, 4}[i]) {
+			t.Fatalf("%s: %q", path, data)
+		}
+	}
+}

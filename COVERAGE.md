@@ -192,9 +192,27 @@ The dump also removed comments and blank lines.
   restore tests and six Campfire verification delivery, scheduling and
   recovery tests. Application code and generated records were unchanged.
 
-Only the Stockroom restore regression is permanent. The trial did not
-exercise reinstalling into an existing application's migration ledger.
-That compatibility decision remains [open](DECISIONS.md#d22-how-should-new-installs-acquire-the-job-schema).
+### Reinstalling into an existing application
+
+A follow-up trial migrated copies of Stockroom, Campfire and a clean
+scoped install through all 27 job scripts, then enqueued a job in each.
+Reusing `create_jobs` for different SQL failed the examples' unscoped
+content check. The scoped install skipped it by name. Calling the new
+script `job_baseline` copied it into all three histories. Each migration
+then failed with PostgreSQL 42P06 because the schema already existed.
+Only the baseline stayed pending. Each worker processed the original
+payload once and the next poll found no work. The overlay was temporary.
+[Upgrade support](DECISIONS.md#d22-how-should-new-installs-acquire-the-job-schema)
+still requires a decision.
+
+Permanent regressions cover Stockroom restore, [repeat installs on both
+applications](cmd/grail/install_test.go) and [name conflicts late in a
+package](migrate/boundary_test.go). Before the copy fix, a conflict on
+the second file left the first installed. Scanning the destination once
+per package reduced the median Campfire job reinstall from 2.116 ms to
+0.100 ms and 13,019 to 591 allocations (three 400 ms runs, Go 1.27.3,
+darwin/arm64, fixture setup excluded). No SQL runs during copy. The
+change adds no generated code or public API.
 
 ## Generated edits
 

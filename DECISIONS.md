@@ -476,8 +476,12 @@ The [single-script trial](COVERAGE.md#job-schema-baseline-trial) passed
 fresh installation, a locked upgrade with queued work, and both example
 apps. Keep the implementation of `finish_batch_v14` under a descriptive
 name. Removing every versioned function broke Stockroom delivery.
-If deployed copies must survive, the outstanding test is reinstalling
-against their existing version ledgers without replaying the baseline.
+[Reinstall trials](COVERAGE.md#reinstalling-into-an-existing-application)
+showed that neither reusing the initial name nor choosing a new one
+handles all three histories. If upgrades matter, keep existing app files
+and have the job installer recognize the complete legacy sequence before
+copying later upgrades. A partial history would need an explicit upgrade
+path. A single matching filename cannot establish schema compatibility.
 
 ### D23. When should build cost block an abstraction?
 
