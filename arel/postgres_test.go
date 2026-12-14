@@ -125,7 +125,7 @@ func TestReports(t *testing.T) {
 }
 
 func TestRelationalQueries(t *testing.T) {
-	db, _, q := fixture(t)
+	db, ns, q := fixture(t)
 	small := q.Where(id.Lte(2))
 	big := q.Where(id.Gte(2))
 	ids(t, db, small.Union(big), 1, 2, 3)
@@ -147,7 +147,16 @@ func TestRelationalQueries(t *testing.T) {
 	ids(t, db, outer.Join(j.Left()).Where(arel.Ref[item]("b", id).IsNull()), 1)
 	ids(t, db, outer.Join(j.Right()), 2, 3)
 	ids(t, db, outer.Join(j.Full()), 1, 2, 3)
-	ids(t, db, outer.Join(arel.Cross[item](right)), 1, 1, 2, 2, 3, 3)
+	cross := arel.Cross[item](right)
+	paired := outer.Join(cross.And(id.Expr().EqExpr(arel.Ref[item]("b", id))).And(id.Eq(2)))
+	ids(t, db, paired, 2)
+	ids(t, db, outer.Join(cross), 1, 1, 2, 2, 3, 3)
+	limited := arel.Cross[item](higher).Lateral().And(id.Eq(3))
+	ids(t, db, outer.Join(limited))
+	stmt := arel.Update[item](ns, "items").Set(score.Set(42)).Where(id.InQuery(id.SelectFrom(paired)))
+	_, err := record.Exec(t.Context(), db, stmt)
+	must(t, err)
+	ids(t, db, q.Where(score.Eq(42)), 2)
 }
 
 func TestLocks(t *testing.T) {
@@ -180,7 +189,7 @@ func TestCardinalityLockOrder(t *testing.T) {
 	defer other.Close(ctx)
 	ordered := q.Order(id.Desc()).Limit(1).ForUpdate()
 	for name, build := range map[string]func() (string, []any, error){
-		"count": ordered.BuildCount,
+		"count":  ordered.BuildCount,
 		"exists": ordered.BuildExists,
 	} {
 		t.Run(name, func(t *testing.T) {

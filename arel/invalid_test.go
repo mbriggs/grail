@@ -29,6 +29,7 @@ func TestMissingOperands(t *testing.T) {
 		"or":               func() statement { return base.Where(p.Or(ok)) },
 		"not":              func() statement { return base.Where(p.Not()) },
 		"order":            func() statement { return base.Order(order) },
+		"cross condition":  func() statement { return base.Join(arel.Cross[post](base.As("other")).And(p)) },
 		"joined order":     func() statement { return base.Order(arel.OrderFrom[post]("other", order)) },
 		"count distinct":   func() statement { return base.Project(e.CountDistinct()) },
 		"filter":           func() statement { return base.Project(id.Count().Filter(p)) },

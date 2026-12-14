@@ -3,6 +3,7 @@ package arel_test
 import (
 	"database/sql"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,12 +28,19 @@ func TestSQLiteExecution(t *testing.T) {
 	title := arel.SQLiteTextColumn[post]("title")
 	a, b := q.Where(id.In(1, 2)), q.Where(id.In(2, 3))
 	walk := arel.From[post]("", "walk")
+	cross := arel.Cross[post](b.As("other"))
+	paired := q.Join(cross.And(id.Expr().EqExpr(arel.Ref[post]("other", id))).And(id.Eq(2)))
 	step := walk.Project(id.Expr().Add(1).As("id")).Where(id.In(1, 2))
+	if sql, _, err := paired.BuildFor(arel.SQLite); err != nil || !strings.Contains(sql, " CROSS JOIN ") {
+		t.Fatal("lost SQLite join order constraint", sql, err)
+	}
 	for _, tc := range []struct {
 		name string
 		q    arel.Select[post]
 		want []int
 	}{
+		{"cross_with_predicates", paired, []int{2}},
+		{"cross_original", q.Join(cross), []int{1, 1, 2, 2, 3, 3}},
 		{"union", a.Union(b), []int{1, 2, 3}},
 		{"union_all", a.UnionAll(b), []int{1, 2, 2, 3}},
 		{"intersect", a.Intersect(b), []int{2}},

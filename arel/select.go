@@ -206,7 +206,6 @@ func (q selectCore) appendSQL(c *compiler) {
 		c.ident(q.alias)
 	}
 	for _, j := range q.joins {
-		c.WriteString(j.kind)
 		j.write(c, s)
 	}
 	conditions(c, s, " WHERE ", q.filters)

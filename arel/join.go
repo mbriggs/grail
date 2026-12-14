@@ -38,12 +38,18 @@ func (q selectCore) freeAlias(d Dialect, base, reserved string) string {
 
 //go:noinline
 func (j joinCore) write(c *compiler, s string) {
+	// PostgreSQL requires an inner join for ON. SQLite accepts ON with
+	// CROSS JOIN and uses the explicit CROSS to constrain join order.
+	if j.kind == " CROSS JOIN " && len(j.conditions) > 0 && c.dialect == PostgreSQL {
+		j.kind = " JOIN "
+	}
+	c.WriteString(j.kind)
 	if j.lateral {
 		c.postgresOnly("LATERAL")
 		c.WriteString("LATERAL ")
 	}
 	j.source.render(c, j.alias)
-	if j.kind == " CROSS JOIN " {
+	if j.kind == " CROSS JOIN " && len(j.conditions) == 0 {
 		return
 	}
 	if len(j.conditions) == 0 {
