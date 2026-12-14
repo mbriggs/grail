@@ -52,14 +52,9 @@ func TestFloatDefaults(t *testing.T) {
 		{"float64", "abs(-1.5)", ""},
 		{"float32", "1e39", ""},
 	} {
-		got, ok := floatDefault(tc.typ, tc.sql, true)
+		got, ok := floatDefault(tc.typ, tc.sql)
 		if ok != (tc.want != "") || got != tc.want {
 			t.Errorf("%s %s: got %q, %t, want %q", tc.typ, tc.sql, got, ok, tc.want)
-		}
-	}
-	for _, sql := range []string{"'NaN'", "'Infinity'", "0x1p3", "1e999", "2 + 3", "1::real"} {
-		if got, ok := floatDefault("float64", sql, false); ok {
-			t.Errorf("unexpected SQLite default %q: %s", sql, got)
 		}
 	}
 }

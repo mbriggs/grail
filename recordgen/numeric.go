@@ -97,24 +97,20 @@ func roundDecimal(sql string, scale int) string {
 // hexadecimal integer syntax has different semantics from Go hex floats.
 var floatText = regexp.MustCompile(`^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?$`)
 
-func floatDefault(typ, sql string, postgres bool) (string, bool) {
+func floatDefault(typ, sql string) (string, bool) {
 	bits := 64
 	native := "double precision"
 	if typ == "float32" {
 		bits, native = 32, "real"
 	}
-	if postgres {
-		sql = numberText(sql, native, "numeric", "integer", "bigint", "smallint")
-		switch sql {
-		case "NaN":
-			return typ + "(math.NaN())", true
-		case "Infinity":
-			return typ + "(math.Inf(1))", true
-		case "-Infinity":
-			return typ + "(math.Inf(-1))", true
-		}
-	} else {
-		sql = numberText(sql)
+	sql = numberText(sql, native, "numeric", "integer", "bigint", "smallint")
+	switch sql {
+	case "NaN":
+		return typ + "(math.NaN())", true
+	case "Infinity":
+		return typ + "(math.Inf(1))", true
+	case "-Infinity":
+		return typ + "(math.Inf(-1))", true
 	}
 	if !floatText.MatchString(sql) {
 		return "", false
@@ -123,7 +119,7 @@ func floatDefault(typ, sql string, postgres bool) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	if v == 0 && postgres && strings.HasPrefix(sql, "-") {
+	if v == 0 && strings.HasPrefix(sql, "-") {
 		return typ + "(math.Copysign(0,-1))", true
 	}
 	return strconv.FormatFloat(v, 'g', -1, bits), true

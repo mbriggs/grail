@@ -110,10 +110,7 @@ func literalDefault(c schema.Column, typ string) (string, bool) {
 }
 
 func scalarDefault(c schema.Column, typ, decl, sql string) (string, bool) {
-	switch typ {
-	case "float32", "float64":
-		return floatDefault(typ, sql, c.TypeSchema == "pg_catalog")
-	case "time.Time", "pgtype.Time":
+	if typ == "time.Time" || typ == "pgtype.Time" {
 		return calendarDefault(c, decl, sql)
 	}
 	if c.EnumValues != nil || extensionCodecs[c.Type] != "" {
@@ -129,6 +126,8 @@ func scalarDefault(c schema.Column, typ, decl, sql string) (string, bool) {
 			return typedDefault(c, decl, sql)
 		case "numeric":
 			return numericLiteral(decl, sql)
+		case "float4", "float8":
+			return floatDefault(typ, sql)
 		case "int2", "int4", "int8":
 			return integerDefault(typ, numberText(sql, "smallint", "integer", "bigint"))
 		case "text", "varchar", "bpchar":
@@ -147,8 +146,8 @@ func scalarDefault(c schema.Column, typ, decl, sql string) (string, bool) {
 		}
 	}
 	switch typ {
-	case "any":
-		return sqliteDynamicDefault(sql, c.Type != "")
+	case "any", "int64", "float64":
+		return sqliteValueDefault(sql, typ, c.Type != "")
 	case "[]byte":
 		return blobDefault(sql)
 	case "string":
@@ -164,8 +163,6 @@ func scalarDefault(c schema.Column, typ, decl, sql string) (string, bool) {
 		case "false", "0":
 			return "false", true
 		}
-	case "int16", "int32", "int64":
-		return integerDefault(typ, numberText(sql))
 	}
 	return "", false
 }
@@ -245,7 +242,7 @@ func postgresLiteral(c schema.Column, decl, value string) (string, bool) {
 	case "bool":
 		return strconv.FormatBool(value == "t"), value == "t" || value == "f"
 	case "float4", "float8":
-		return floatDefault(scalar(c), value, true)
+		return floatDefault(scalar(c), value)
 	case "interval":
 		return intervalLiteral(decl, value)
 	case "bit", "varbit":

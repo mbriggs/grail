@@ -59,36 +59,55 @@ func sqliteTextDefault(sql string) (string, bool) {
 
 // Dynamic fields must hold database/sql's concrete types. In particular,
 // a bare integer in an interface initializer would become a Go int.
-func sqliteDynamicDefault(sql string, numeric bool) (string, bool) {
-	if value, ok := blobDefault(sql); ok {
+func sqliteValueDefault(sql, typ string, numeric bool) (string, bool) {
+	value, kind := sqliteLiteral(sql, numeric)
+	switch {
+	case kind == "":
+		return "", false
+	case typ == "any":
+		if kind == "int64" || kind == "float64" {
+			value = kind + "(" + value + ")"
+		}
 		return value, true
+	case typ == kind || typ == "float64" && kind == "int64":
+		return value, true
+	default:
+		return "", false
+	}
+}
+
+// Return the Go expression and storage class after SQLite applies affinity.
+// A fractional REAL in an INTEGER column cannot initialize an int64 field.
+func sqliteLiteral(sql string, numeric bool) (string, string) {
+	if value, ok := blobDefault(sql); ok {
+		return value, "[]byte"
 	}
 	if strings.HasPrefix(sql, "'") || strings.HasPrefix(sql, `"`) {
 		value, ok := sqliteTextDefault(sql)
 		if !ok {
-			return "", false
+			return "", ""
 		}
 		sql = strings.Trim(value, " \t\n\v\f\r")
 		if !numeric || !floatText.MatchString(sql) {
-			return strconv.Quote(value), true
+			return strconv.Quote(value), "string"
 		}
 	}
 	if n, ok := sqliteTextDefault(sql); ok {
-		return "int64(" + n + ")", true
+		return n, "int64"
 	}
 	if !floatText.MatchString(sql) {
-		return "", false
+		return "", ""
 	}
 	f, err := strconv.ParseFloat(sql, 64)
 	if err != nil {
-		return "", false
+		return "", ""
 	}
 	// NUMERIC affinity stores integral reals as integers, except at the
 	// signed bounds where a rounded float cannot identify the exact integer.
 	if numeric && f > math.MinInt64 && f < math.MaxInt64 && math.Trunc(f) == f {
-		return "int64(" + strconv.FormatInt(int64(f), 10) + ")", true
+		return strconv.FormatInt(int64(f), 10), "int64"
 	}
-	return "float64(" + strconv.FormatFloat(f, 'g', -1, 64) + ")", true
+	return strconv.FormatFloat(f, 'g', -1, 64), "float64"
 }
 
 type sqliteBackend struct{}

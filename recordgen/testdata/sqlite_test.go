@@ -55,6 +55,25 @@ func TestTextDefaultOverrides(t *testing.T) {
 	}
 }
 
+func TestNumericDefaultOverrides(t *testing.T) {
+	ctx := t.Context()
+	tx := catalogTx(t)
+	p := Preferences
+	draft := p.New()
+	draft.ID = 778
+	draft.Quantity, draft.Points, draft.Price, draft.Active, draft.Weight = 0, nil, nil, nil, 0
+	if names := p.Changes(draft).Names(); !slices.Equal(names, []string{"id", "quantity", "points", "price", "active", "weight"}) {
+		t.Errorf("pending changes %v", names)
+	}
+	saved, err := p.Save(ctx, tx, draft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.Quantity != 0 || saved.Points != nil || saved.Price != nil || saved.Active != nil || saved.Weight != 0 {
+		t.Errorf("stored quantity %d, points %v, price %v, active %v, weight %v", saved.Quantity, saved.Points, saved.Price, saved.Active, saved.Weight)
+	}
+}
+
 func TestTemporalTouchKeys(t *testing.T) {
 	ctx := t.Context()
 	db := openCatalog(t)

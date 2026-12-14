@@ -70,6 +70,25 @@ func TestEnumDefaults(t *testing.T) {
 	}
 }
 
+func TestSQLiteNumericDefaults(t *testing.T) {
+	for _, tc := range []struct{ sql, integer, real string }{
+		{"3e2", "300", "300"}, {"' 7.5e1 '", "75", "75"}, {`"2.75"`, "", "2.75"},
+		{"TRUE", "1", "1"}, {"FALSE", "0", "0"}, {"'true'", "", ""},
+		{"'9007199254740993'", "9007199254740993", "9007199254740993"},
+		{"9223372036854775808", "", "9.223372036854776e+18"},
+		{"'NaN'", "", ""}, {"'Infinity'", "", ""}, {"0x1p3", "", ""},
+		{"1e999", "", ""}, {"2 + 3", "", ""}, {"1::real", "", ""}, {"X'31'", "", ""},
+	} {
+		for _, c := range []struct{ typ, want string }{{"INTEGER", tc.integer}, {"REAL", tc.real}} {
+			col := schema.Column{Type: c.typ, Default: tc.sql}
+			got, ok := literalDefault(col, sqliteType(col))
+			if ok != (c.want != "") || got != c.want {
+				t.Errorf("%s default %s got %q, %t, want %q", c.typ, tc.sql, got, ok, c.want)
+			}
+		}
+	}
+}
+
 func TestSQLiteDynamicDefaults(t *testing.T) {
 	for _, tc := range []struct{ sql, untyped, numeric string }{
 		{"'007'", `"007"`, "int64(7)"},

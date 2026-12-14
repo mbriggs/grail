@@ -111,6 +111,15 @@ Rails' `defaults_test.rb` value of 2.78 and the 21-digit decimal from
 with 145 for `numeric(4,-1) DEFAULT 145` and reloaded 150. Grail starts
 with 150 to match the [database coercion](recordgen/numeric_test.go).
 
+For SQLite `INTEGER` and `REAL` fields, regenerate to pick up numeric
+defaults in quotes, exponent notation and unquoted `TRUE` or `FALSE`.
+In a live Active Record comparison, `INTEGER DEFAULT 3e2` and
+`INTEGER DEFAULT ' 7.5e1 '` started as nil and 7, then reloaded as
+300 and 75. Grail starts with 300 and 75. [Saving zero or NULL](recordgen/testdata/sqlite_test.go)
+over those defaults now records the edit. A fractional default such as
+2.75 requires a field capable of holding it. Grail leaves it to SQLite
+on an integer column, where scanning the stored fraction into int64 fails.
+
 For SQLite columns generated as `any` or `*any`, regenerate to use
 [dynamic literal defaults](recordgen/testdata/sqlite_test.go). Ordinary
 `ANY` and `NUMERIC` apply numeric affinity, so `DEFAULT '007'` starts

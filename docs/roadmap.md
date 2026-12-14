@@ -61,7 +61,9 @@ unless a reproduced crash, silent write or data loss warrants interruption.
 - [ ] **Generated record integrity.** [SQLite generated records](../recordgen/testdata/sqlite_test.go)
   preserve temporal keys through deferred touches and savepoint destruction.
   Copying a nullable dynamic field now preserves an empty BLOB through
-  projection and save. [PostgreSQL character defaults](../recordgen/testdata/native_upsert_test.go)
+  projection and save. SQLite numeric drafts preserve zero and NULL edits
+  over exponent, quoted and boolean defaults.
+  [PostgreSQL character defaults](../recordgen/testdata/native_upsert_test.go)
   preserve explicit blank and NULL edits across fixed-width scalar and array fields.
   [Campfire trials](record.md#reading-typed-changes)
   exposed a bypass in inferred field types. [Names-only diffs](record.md#keeping-only-changed-names)
