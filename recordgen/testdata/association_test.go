@@ -70,14 +70,20 @@ func TestRetainedArrayKeys(t *testing.T) {
 	defer conn.Close(ctx)
 	parts := [][]byte{[]byte("abc"), []byte("def")}
 	segment := Segments.Key(parts)
+	others := Segments.Excluding(Segment{Parts: parts})
 	parts[0][0] = 'x'
 	parts[1] = nil
 	if found, err := Segments.FindMany(ctx, conn, segment); err != nil || len(found) != 1 {
 		t.Fatal("retained bytea array", found, err)
 	}
 
+	if n, err := others.Count(ctx, conn); err != nil || n != 0 {
+		t.Errorf("retained bytea array exclusion: %d, %v", n, err)
+	}
+
 	path := []int32{1, 2}
 	key := Routes.Key(path)
+	otherRoutes := Routes.Excluding(Route{Path: path})
 	stops := Routes.Stops.For(Route{Path: path})
 	err = record.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
 		if err := Routes.TouchLater(ctx, tx, path); err != nil {
@@ -100,6 +106,18 @@ func TestRetainedArrayKeys(t *testing.T) {
 	touched, err := Routes.Where(Routes.UpdatedAt.IsNotNull()).All(ctx, conn)
 	if err != nil || len(touched) != 1 || touched[0].Contains != "north" {
 		t.Errorf("deferred touch: %v, %v", touched, err)
+	}
+
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if n, err := otherRoutes.UpdateAll(ctx, tx, Routes.ContainsColumn.Set("changed")); err != nil || n != 1 {
+		t.Fatal("excluded write", n, err)
+	}
+	if changed, err := Routes.Where(Routes.ContainsColumn.Eq("changed")).Sole(ctx, tx); err != nil || len(changed.Path) != 2 || changed.Path[0] != 3 {
+		t.Errorf("exclusion changed the wrong route: %v, %v", changed, err)
 	}
 }
 

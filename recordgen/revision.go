@@ -25,46 +25,59 @@ func (g *generator) snapshot(t schema.Table, model string) {
 	for _, c := range t.Columns {
 		field := "original." + GoName(c.Name)
 		typ := g.backend.column(c).scalar
-		if typ == "pgtype.TSVector" {
-			g.cloneLexemes = true
-		}
 		if c.Array {
 			typ = "[]" + typ
 		}
 		if c.Nullable {
 			fmt.Fprintf(&g.body, "if %s!=nil { v:=*%s\n%s=&v\n", field, field, field)
-			g.cloneField("v", typ, 0)
+			g.cloneField(&g.body, "v", typ, 0)
 			g.body.WriteString("}\n")
 		} else {
-			g.cloneField(field, typ, 0)
+			g.cloneField(&g.body, field, typ, 0)
 		}
 	}
 	g.body.WriteString("row.revision=&original\n}\n")
 }
 
+// Keys can outlive their input rows in scopes, cursors and deferred writes.
+// Reuse the revision copier for mutable fields.
+func (g *generator) snapshotKey(c schema.Column, field string) string {
+	typ := g.backend.column(c).scalar
+	if c.Array {
+		typ = "[]" + typ
+	} else if typ == "[]byte" || typ == "any" {
+		// Arg, TouchLater and batch.snapshot already copy binary values.
+		return ""
+	}
+	var out strings.Builder
+	g.cloneField(&out, field, typ, 0)
+	return out.String()
+}
+
 // Recurse at generation time so ordinary records pay no reflection cost.
-func (g *generator) cloneField(field, typ string, depth int) {
+func (g *generator) cloneField(out *strings.Builder, field, typ string, depth int) {
 	clone := func(path string) {
 		g.imports["slices"] = true
-		fmt.Fprintf(&g.body, "%s=slices.Clone(%s)\n", path, path)
+		fmt.Fprintf(out, "%s=slices.Clone(%s)\n", path, path)
 	}
 	switch typ {
 	case "any":
 		g.imports["slices"] = true
-		fmt.Fprintf(&g.body, "if b,ok:=%s.([]byte);ok{%s=slices.Clone(b)}\n", field, field)
+		fmt.Fprintf(out, "if b,ok:=%s.([]byte);ok{%s=slices.Clone(b)}\n", field, field)
 	case "pgtype.Numeric":
 		g.imports["math/big"] = true
-		fmt.Fprintf(&g.body, "if %[1]s.Int!=nil{ %[1]s.Int=new(big.Int).Set(%[1]s.Int) }\n", field)
+		fmt.Fprintf(out, "if %[1]s.Int!=nil{ %[1]s.Int=new(big.Int).Set(%[1]s.Int) }\n", field)
 	case "pgtype.Range[pgtype.Numeric]":
-		g.cloneField(field+".Lower", "pgtype.Numeric", depth)
-		g.cloneField(field+".Upper", "pgtype.Numeric", depth)
+		g.cloneField(out, field+".Lower", "pgtype.Numeric", depth)
+		g.cloneField(out, field+".Upper", "pgtype.Numeric", depth)
 	case "pgtype.Bits":
 		clone(field + ".Bytes")
 	case "pgtype.Polygon", "pgtype.Path":
 		clone(field + ".P")
 	case "pgtype.TSVector":
+		g.cloneLexemes = true
 		g.imports["slices"] = true
-		fmt.Fprintf(&g.body, "%[1]s.Lexemes=cloneLexemes(%[1]s.Lexemes)\n", field)
+		fmt.Fprintf(out, "%[1]s.Lexemes=cloneLexemes(%[1]s.Lexemes)\n", field)
 	case "json.RawMessage", "[]byte":
 		clone(field)
 	default:
@@ -77,10 +90,10 @@ func (g *generator) cloneField(field, typ string, depth int) {
 		}
 		clone(field)
 		index := fmt.Sprintf("i%d", depth)
-		nested := generator{imports: g.imports}
-		nested.cloneField(field+"["+index+"]", element, depth+1)
-		if nested.body.Len() > 0 {
-			fmt.Fprintf(&g.body, "for %s:=range %s{\n%s}\n", index, field, nested.body.String())
+		var nested strings.Builder
+		g.cloneField(&nested, field+"["+index+"]", element, depth+1)
+		if nested.Len() > 0 {
+			fmt.Fprintf(out, "for %s:=range %s{\n%s}\n", index, field, nested.String())
 		}
 	}
 }

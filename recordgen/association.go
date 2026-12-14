@@ -176,24 +176,6 @@ func keyArg(c schema.Column, value string) string {
 	return fmt.Sprintf("arel.Arg(%q,%q,%s)", ns, typ, keyValue(c, value))
 }
 
-// Keys can outlive their input rows in association scopes, FindMany and
-// deferred touches. Reuse the revision copier for mutable fields.
-func (g *generator) snapshotKey(c schema.Column, field string) string {
-	typ := g.backend.column(c).scalar
-	if c.Array {
-		typ = "[]" + typ
-	} else if typ == "[]byte" || typ == "any" {
-		// Arg and TouchLater already snapshot binary values.
-		return ""
-	}
-	if typ == "pgtype.TSVector" || typ == "[]pgtype.TSVector" {
-		g.cloneLexemes = true
-	}
-	copy := generator{imports: g.imports}
-	copy.cloneField(field, typ, 0)
-	return copy.body.String()
-}
-
 func (g *generator) keyReader(owner schema.Table, cols []string, element string, encode func(schema.Column, string) string) (string, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "func(row *%s) []%s{\n", singular(owner), element)
