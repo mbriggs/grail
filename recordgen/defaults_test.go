@@ -324,8 +324,8 @@ func TestBinaryDefaults(t *testing.T) {
 		{`'\x00275cff'::bytea`, "(x'00275CFF')", `[]byte("\x00'\\\xff")`},
 		{`'\x0'::bytea`, "x'0'", ""},
 		{`'\xZZ'::bytea`, "X'ZZ'", ""},
-		{`'\x42'::text`, "'0x42'", ""},
-		{`'42'::bytea`, "42", ""},
+		{`'\x42'::text`, "'0x42' || '0x43'", ""},
+		{`'42'::bytea`, "42 + 1", ""},
 		{`decode('42','hex')`, "zeroblob(1)", ""},
 	} {
 		for _, c := range []schema.Column{

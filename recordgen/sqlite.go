@@ -1,7 +1,7 @@
 package recordgen
 
 import (
-	"database/sql/driver"
+	"database/sql"
 	"encoding/hex"
 	"fmt"
 	"math"
@@ -42,19 +42,28 @@ func sqliteType(c schema.Column) string {
 	return "any"
 }
 
-// Apply the same boolean conversion as database/sql. Dynamic fields
+// Match database/sql scans for typed fields. Dynamic fields
 // must keep the driver's concrete type, including int64 rather than int.
-func sqliteValueDefault(sql, typ string, numeric bool) (string, bool) {
-	value := sqliteLiteral(sql, numeric)
+func sqliteValueDefault(literal, typ string, numeric bool) (string, bool) {
+	value := sqliteLiteral(literal, numeric)
 	if value == nil {
 		return "", false
 	}
-	if typ == "bool" {
-		b, err := driver.Bool.ConvertValue(value)
-		if err != nil {
+	// BLOB affinity leaves text and numbers untouched. Match the byte
+	// representation database/sql supplies when the row is scanned.
+	switch typ {
+	case "[]byte":
+		var b sql.Null[[]byte]
+		if err := b.Scan(value); err != nil {
 			return "", false
 		}
-		return strconv.FormatBool(b == true), true
+		value = b.V
+	case "bool":
+		var b sql.Null[bool]
+		if err := b.Scan(value); err != nil {
+			return "", false
+		}
+		return strconv.FormatBool(b.V), true
 	}
 	switch v := value.(type) {
 	case string:

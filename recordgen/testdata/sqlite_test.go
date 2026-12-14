@@ -55,6 +55,26 @@ func TestTextDefaultOverrides(t *testing.T) {
 	}
 }
 
+func TestBlobDefaultOverrides(t *testing.T) {
+	tx := catalogTx(t)
+	p := Preferences
+	draft := p.New()
+	draft.ID = 779
+	draft.RawLabel, draft.RawCount, draft.RawRate, draft.RawEmpty = nil, nil, nil, nil
+	draft.RawName = []byte{}
+	want := []string{"id", "raw_label", "raw_count", "raw_rate", "raw_empty", "raw_name"}
+	if names := p.Changes(draft).Names(); !slices.Equal(names, want) {
+		t.Errorf("pending changes %v", names)
+	}
+	saved, err := p.Save(t.Context(), tx, draft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.RawLabel != nil || saved.RawCount != nil || saved.RawRate != nil || saved.RawEmpty != nil || saved.RawName == nil || len(saved.RawName) != 0 {
+		t.Error("BLOB defaults replaced explicit NULL or empty bytes")
+	}
+}
+
 func TestNumericDefaultOverrides(t *testing.T) {
 	ctx := t.Context()
 	tx := catalogTx(t)

@@ -169,6 +169,14 @@ and [nullable dynamic fields](recordgen/testdata/sqlite_test.go). A loaded
 `*any` is nil for SQL NULL. For an empty BLOB it points to a non-nil
 `[]byte{}`, so copying the value into another row preserves its storage class.
 
+SQLite BLOB columns can also have text or numeric defaults. For example,
+`BLOB DEFAULT '0xDEADBEEF'` supplies the literal characters. In a live
+Active Record comparison, `BLOB DEFAULT 007` gave the draft "007" and
+reloaded as the integer 7. Grail initializes the byte slice with "7",
+matching a Go scan of that row. Both implementations preserve an explicit
+NULL or empty byte string on insert. Regenerate models to pick up the
+[SQLite draft fix](recordgen/testdata/sqlite_test.go).
+
 For PostgreSQL JSON and JSONB, `New` gives each draft its own
 `json.RawMessage` bytes. The [compiled test](recordgen/testdata/native_upsert_test.go)
 uses the permissions and nested list defaults from Rails'
