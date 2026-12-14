@@ -180,8 +180,8 @@ func TestImportedLabel(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// ActiveSupport::Cache::Coder.dump of the trusted rendered label at revision "0".
-	data, err := hex.DecodeString("001102000000000000f0bf01000000303c7374726f6e673e5465613c2f7374726f6e673e20283320696e2073746f636b29")
+	// ActiveSupport::Cache::Coder.dump of the trusted label with version: 0.to_s (US-ASCII).
+	data, err := hex.DecodeString("001102000000000000f0bf0b000000040849220630063a0645463c7374726f6e673e5465613c2f7374726f6e673e20283320696e2073746f636b29")
 	if err != nil {
 		t.Fatal(err)
 	}

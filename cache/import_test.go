@@ -3,6 +3,7 @@ package cache_test
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"os"
@@ -68,6 +69,21 @@ func exerciseImport(t *testing.T, raw cache.Local) {
 	raw.Reset()
 	if got, hit, err := binary.Get(ctx, "binary"); !hit || err != nil || !bytes.Equal(got, bytes.Repeat([]byte{255, 0}, 100)) {
 		t.Fatal(got, hit, err)
+	}
+	// Binary versions must survive storage and encryption, including NUL.
+	exported, err := hex.DecodeString(binaryRevision)
+	check(t, err)
+	imported, err := cache.DecodeRailsString(exported, 64)
+	check(t, err)
+	if ok, err := v.Import(ctx, "revision", imported, cache.Text[string]{}); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	raw.Reset()
+	for _, revision := range []string{"\xff\x00", "\xff", ""} {
+		got, hit, err := v.WithVersion(revision).Get(ctx, "revision")
+		if err != nil || hit != (revision == "\xff\x00") || hit && got != "x" {
+			t.Fatal(revision, got, hit, err)
+		}
 	}
 	entry = cache.ImportEntry{Payload: []byte("legacy"), Version: entry.Version}
 	source := cache.Text[string]{}
@@ -150,11 +166,74 @@ func TestRailsStrings(t *testing.T) {
 	if _, err := cache.DecodeRailsString(append(data, 0), 300); !errors.Is(err, cache.ErrCorrupt) {
 		t.Fatal(err)
 	}
-	for _, object := range []string{"001101000000000000f0bfffffffff0408692f", "001102000000000000f0bf05000000040822067678"} {
+	for _, object := range []string{"001101000000000000f0bfffffffff0408692f", "001102000000000000f0bf1d000000040849220676063a0d656e636f64696e67220f49534f2d383835392d3178"} {
 		b, err := hex.DecodeString(object)
 		check(t, err)
 		if _, err := cache.DecodeRailsString(b, 300); !errors.Is(err, cache.ErrUnknownFormat) {
 			t.Fatal(err)
+		}
+	}
+}
+
+// Cache::Coder.dump with a binary, empty binary, US-ASCII or
+// Marshal-prefixed UTF-8 revision. The last byte is the value.
+const binaryRevision = "001102000000000000f0bf0600000004082207ff0078"
+
+var railsRevisions = map[string]string{
+	binaryRevision: "\xff\x00",
+	"001102000000000000f0bf040000000408220078":                       "",
+	"001102000000000000f0bf0b000000040849220676063a06454678":         "v",
+	"001102000000000000f0bf0f000000040849220a0408e88cb6063a06455478": "\x04\x08茶",
+}
+
+func TestRailsRevisions(t *testing.T) {
+	for encoded, want := range railsRevisions {
+		data, err := hex.DecodeString(encoded)
+		check(t, err)
+		n := len(data) - 16
+		got, err := cache.DecodeRailsString(data, n)
+		if err != nil || got.Version == nil || *got.Version != want || string(got.Payload) != "x" {
+			t.Fatalf("%q: %+v %v", want, got, err)
+		}
+		if _, err := cache.DecodeRailsString(data, n-1); !errors.Is(err, cache.ErrTooLarge) {
+			t.Fatal(err)
+		}
+		// Moving the payload boundary cannot turn a partial string into
+		// a version or hide bytes after a complete string.
+		for size := 2; size <= n+1; size++ {
+			if size == n {
+				continue
+			}
+			binary.LittleEndian.PutUint32(data[11:], uint32(size))
+			if _, err := cache.DecodeRailsString(data, 64); err == nil {
+				t.Fatalf("%q accepted length %d", want, size)
+			}
+		}
+	}
+}
+
+func TestRailsRevisionLengths(t *testing.T) {
+	frame, err := hex.DecodeString(binaryRevision)
+	check(t, err)
+	decode := func(revision string) (cache.ImportEntry, error) {
+		data := append(frame[:15:15], revision...)
+		binary.LittleEndian.PutUint32(data[11:], uint32(len(revision)))
+		return cache.DecodeRailsString(data, 512)
+	}
+	const literal = "\x04\x08\""
+	value := strings.Repeat("a", 123)
+	got, err := decode(literal + "\x01\x7b" + value)
+	if err != nil || got.Version == nil || *got.Version != value {
+		t.Fatal(got, err)
+	}
+	for _, raw := range []string{"\x05", "\xff", "\x01\x01x", "\x02\x7b\x00" + value, "\x04\xff\xff\xff\xff"} {
+		if _, err := decode(literal + raw); !errors.Is(err, cache.ErrCorrupt) {
+			t.Fatalf("length %x: %v", raw, err)
+		}
+	}
+	for _, raw := range []string{"i/", "@\x00", "I\"\x06v\x06:\x06EX"} {
+		if _, err := decode("\x04\x08" + raw); !errors.Is(err, cache.ErrUnknownFormat) {
+			t.Fatalf("unsupported %x: %v", raw, err)
 		}
 	}
 }
@@ -169,13 +248,18 @@ func TestLiveRailsStrings(t *testing.T) {
 	coder=ActiveSupport::Cache::Coder.new(Marshal,Zlib)
 	["茶"*100,"\xff".b,"".encode("US-ASCII")].each do |value|
 		puts coder.dump_compressed(ActiveSupport::Cache::Entry.new(value, version: "v1"),16).unpack1("H*")
+	end
+	[122,123,255,256,65535,65536].each do |size|
+		[("a"*size).b, ("a"*size).encode("US-ASCII"), "\x04\x08"+"a"*(size-2)].each do |v|
+			puts coder.dump_compressed(ActiveSupport::Cache::Entry.new("茶"*100,version:v),16).unpack1("H*")
+		end
 	end`).CombinedOutput()
 	if err != nil {
 		t.Fatal(err, string(out))
 	}
 	lines := strings.Fields(string(out))
-	if len(lines) != 3 {
-		t.Fatal(lines)
+	if len(lines) != 21 {
+		t.Fatal(len(lines))
 	}
 	for i, want := range []string{strings.Repeat("茶", 100), "\xff", ""} {
 		data, err := hex.DecodeString(lines[i])
@@ -186,6 +270,17 @@ func TestLiveRailsStrings(t *testing.T) {
 			t.Fatal(got)
 		}
 	}
+	for i, n := range []int{122, 123, 255, 256, 65535, 65536} {
+		plain := strings.Repeat("a", n)
+		for j, want := range []string{plain, plain, "\x04\x08" + plain[2:]} {
+			data, err := hex.DecodeString(lines[3+i*3+j])
+			check(t, err)
+			got, err := cache.DecodeRailsString(data, 128<<10)
+			if err != nil || got.Version == nil || *got.Version != want || string(got.Payload) != strings.Repeat("茶", 100) {
+				t.Fatalf("size %d encoding %d: %v", n, j, err)
+			}
+		}
+	}
 }
 
 func FuzzRailsString(f *testing.F) {
@@ -193,6 +288,10 @@ func FuzzRailsString(f *testing.F) {
 	f.Add(data)
 	binary, _ := hex.DecodeString(binaryRails)
 	f.Add(binary)
+	for encoded := range railsRevisions {
+		b, _ := hex.DecodeString(encoded)
+		f.Add(b)
+	}
 	f.Add([]byte{})
 	f.Fuzz(func(t *testing.T, b []byte) {
 		got, err := cache.DecodeRailsString(b, 512)
