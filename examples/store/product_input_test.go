@@ -2,11 +2,15 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"net/url"
+	"os"
+	"strings"
 	"testing"
 
 	"grail/examples/store/inventory"
 	"grail/examples/store/web"
+	"grail/internal/testdb"
 	"grail/model"
 )
 
@@ -74,6 +78,84 @@ func TestProductInputPaths(t *testing.T) {
 			} else if p.Name != "茶" || p.InventoryCount != 1 || p.LockVersion != 1 || jobs != 1 {
 				t.Fatal(step, p, jobs)
 			}
+		}
+	}
+}
+
+// Share the routes, template and database pool, but keep each browser's
+// cookies, submitted text and optimistic lock version independent.
+func TestProductFormRedisplay(t *testing.T) {
+	t.Parallel()
+	db := testdb.Postgres(t, os.DirFS("db/migrate"))
+	handler := web.Routes(db)
+	for i := range 8 {
+		t.Run(fmt.Sprint(i), func(t *testing.T) {
+			t.Parallel()
+			ctx := t.Context()
+			input := inventory.ProductInput{Name: fmt.Sprintf("Tea & %d", i), InventoryCount: int32(20 + i)}
+			row, err := input.Save(ctx, db, 0)
+			check(t, err)
+			path := fmt.Sprintf("/products/%d", row.ID)
+			b := browser{handler: handler}
+			initial := b.request(t, "GET", path+"/edit", nil, 200).Body.String()
+			if !strings.Contains(initial, fmt.Sprintf(`value="%d"`, 20+i)) || strings.Contains(initial, `aria-invalid="true"`) {
+				t.Fatal(initial)
+			}
+			raw := fmt.Sprintf("<bad-%d>", i)
+			form := url.Values{
+				"_method": {"PATCH"}, "version": {"0"},
+				"product[name]": {fmt.Sprintf("Mint & %d", i)}, "product[inventory_count]": {raw},
+				"product[lock_version]": {"forged-version"}, "password": {"hidden-secret"},
+			}
+			body := b.request(t, "POST", path, form, 422).Body.String()
+			for _, part := range []string{`action="` + path + `"`, fmt.Sprintf(`value="Mint &amp; %d"`, i), fmt.Sprintf(`value="&lt;bad-%d&gt;"`, i), `aria-invalid="true"`, `name="_method" value="PATCH"`, `name="version" value="0"`} {
+				if !strings.Contains(body, part) {
+					t.Fatalf("missing %q in %s", part, body)
+				}
+			}
+			if strings.Contains(body, raw) || strings.Contains(body, "forged-version") || strings.Contains(body, "hidden-secret") {
+				t.Fatal(body)
+			}
+			current, err := inventory.Products.Find(ctx, db, row.ID)
+			check(t, err)
+			if inventory.Products.Diff(&row, &current).Any() {
+				t.Fatal("invalid submission changed product", current)
+			}
+		})
+	}
+}
+
+func TestStaleRestockForm(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), storeDB(t)
+	p := inventory.Products
+	old, err := (inventory.ProductInput{Name: "Tea"}).Save(ctx, db, 0)
+	check(t, err)
+	check(t, inventory.Subscribe(ctx, db, old.ID, "tea@example.org"))
+	path := fmt.Sprintf("/products/%d", old.ID)
+	b := browser{handler: web.Routes(db)}
+	b.request(t, "GET", path+"/edit", nil, 200)
+	_, err = p.Update(ctx, db, old.ID, old.LockVersion, p.Name.Set("Green Tea"))
+	check(t, err)
+	form := url.Values{"_method": {"PATCH"}, "version": {"0"}, "product[name]": {"Green Tea"}}
+	for _, n := range []string{"0", "5"} {
+		form.Set("product[inventory_count]", n)
+		b.request(t, "POST", path, form, 409)
+	}
+	if worked, err := inventory.DeliverRestock(ctx, db); err != nil || worked {
+		t.Fatal(worked, err)
+	}
+	form.Set("version", "1")
+	b.request(t, "POST", path, form, 303)
+	b.request(t, "POST", path, form, 409)
+	saved, err := p.Find(ctx, db, old.ID)
+	check(t, err)
+	if saved.Name != "Green Tea" || saved.InventoryCount != 5 || saved.LockVersion != 2 {
+		t.Fatal(saved)
+	}
+	for _, want := range []bool{true, false} {
+		if worked, err := inventory.DeliverRestock(ctx, db); err != nil || worked != want {
+			t.Fatal(worked, err)
 		}
 	}
 }

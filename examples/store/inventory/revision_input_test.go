@@ -74,13 +74,15 @@ func TestRevisionInputPolicy(t *testing.T) {
 		}
 	}
 	raw := url.Values{"product[inventory_count]": {"<bad>"}, "product[name]": {"Coffee"}}
-	mixed := cast(old, raw, productFields)
-	if mixed.issues.Len() != 1 || mixed.row.Name != old.Name || mixed.row.InventoryCount != old.InventoryCount || len(mixed.values) != 0 {
-		t.Fatal("partial edit escaped a failed cast", mixed)
+	mixed, err := params.Permit(Products.Name, Products.InventoryCount).Apply(old, raw)
+	if err == nil || Products.Diff(&old, &mixed).Any() {
+		t.Fatal("partial edit escaped a failed cast", mixed, err)
 	}
-	view, _ := formDefinition{stock}.bind(old, "/products", old.ID, raw)
-	if len(view.Fields) != 1 || view.Fields[0].Value != "<bad>" || view.Fields[0].Error == "" {
-		t.Fatal(view)
+	raw.Set("restock[inventory_count]", "0")
+	restock := stock.WithRoot("restock")
+	edited, err := restock.Apply(old, raw)
+	if err != nil || edited.InventoryCount != 0 || edited.Name != old.Name || restock.Supplied(raw, Products.Name) {
+		t.Fatal(edited, err)
 	}
 }
 

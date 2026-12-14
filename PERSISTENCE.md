@@ -627,84 +627,23 @@ can give earlier feedback for a known rule.
 
 ### Matching forms
 
-[The private Stockroom trial](examples/store/inventory/matching_form_test.go)
-accepts `bind(product, form)` with existing generated column types. Two
-handwritten methods simulate generation of the model parameter key and a
-switch mapping each recognized column to a typed reader and parser. A third
-method declares the default permitted fields in application code. It can be
-scaffolded once. Schema regeneration must leave that policy alone.
-[Rails naming](../rails/activemodel/lib/active_model/naming.rb) likewise
-derives a parameter key. [Strong parameters](../rails/actionpack/lib/action_controller/metal/strong_parameters.rb)
-and [Ecto cast](../ecto/lib/ecto/changeset.ex) keep external write authority
-explicit.
+[Stockroom](examples/store/web/products.go) binds two scalar controls to
+ProductInput. The browser sends its version separately. The operation
+checks it under lock even when the submitted values equal the current row.
+[HTTP tests](examples/store/product_input_test.go) exercise escaped
+redisplay and stale submissions through the real routes. SQLite inventory
+uses a [typed edit](examples/sqlite/products_test.go) without an HTTP form.
 
-The test uses parsed POST values only. An explicit scope can read
-`restock[inventory_count]` without falling back to unscoped or product fields.
-An empty explicit permission slice selects nothing. PostgreSQL inserts
-distinguish omitted stock from zero even when the Go model starts at zero.
-Updates carry the original version, skip equal values and reject stale writes.
-For the versioned Stockroom update, the application passes the version
-seen by the browser separately from the permitted columns.
+[Campfire profiles](examples/campfire/web/profile.go) allow partial edits.
+Omission preserves a field, session identity determines the account, and
+credentials stay out of redisplay. [Room forms](examples/campfire/web/administration.go)
+combine a scalar name with a separately parsed list of members. Repeating
+a member control is legitimate. Repeating a scalar name is ambiguous.
 
-```go
-input := bind(current, form)
-saved, err := updateCast(ctx, db, current, input, expected)
-```
-
-[Rails recommends a hidden lock version](../rails/activerecord/lib/active_record/locking/optimistic.rb)
-across requests. [Ecto optimistic_lock](../ecto/lib/ecto/changeset.ex)
-uses the changeset's current field as an update filter. Reading a fresh
-record on submission and relying only on its version misses changes made
-since the form was displayed. Stockroom requires one nonnegative version
-on edits and deletes. The experiment rejects a mismatch with the row used
-for casting, then checks the version again against the locked row inside
-Stockroom's transaction. Even an unchanged submission must be current.
-A stale restock and a replay produce no job. A valid transition from zero
-to five delivers one notification. This assumes writers advance the version
-and casting starts from a complete, unmodified snapshot.
-
-A temporary compiler overlay rejected a subscriber column on a product and
-a string decoder for integer stock. A same-row field with a forged value type
-can still enter the heterogeneous list. The generated switch rejects it at
-runtime. These package-private methods would need a different visibility
-contract across packages. The form experiment introduces no public API.
-
-See [the assignment comparison](#removing-the-mutable-patch) for measurements.
-
-### Reusing a named selection in the view
-
-[The private view trial](examples/store/inventory/form_view_test.go) uses
-Stockroom's existing [product template](examples/store/web/templates/products/form.html)
-and the same dispatch method as the matching form. The selection owns the
-permitted list. An individual bind produces two results.
-
-```go
-stock := formFor(Products.InventoryCount)
-view, input := stock.bind(product, "/products", product.ID, r.PostForm)
-```
-
-Only the view needs the display text. A missing count shows the original
-value and produces no assignment. A malformed count retains its submitted
-text for HTML escaping and blocks the write. The view never receives a
-reference to the submitted map. It renders the standard fields partial or
-allows a hand-written template to select a field by its database name.
-
-```html
-{{with .Form.Field "inventory_count"}}
-  <output id="{{.ID}}">{{.Value}}</output>
-{{end}}
-```
-
-This avoids a second generated type. The tradeoff is that an unknown field
-fails at template execution. Eight parallel renders share one definition
-and template and check per-request text, errors and action paths. The
-prototype covers text and integer controls. It still passes the route and
-ID explicitly. Passwords and uploads would need separate redisplay rules.
-
-Adding the optional display callback raised the binding-only benchmark to
-832 bytes and 18 allocations per operation on the same host. This excludes
-template execution. Keep the named selection private while comparing that
-cost with a transport-independent field list and a separate renderer.
+These cases share a rule about which inputs the controller accepts. They
+need different presentation and persistence behavior. We retired the
+private binder and renderer. Stockroom still supplies labels alongside
+field declarations, so separating labels from binding remains a view concern.
 
 ### Permitted input on a record
 

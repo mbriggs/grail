@@ -41,6 +41,14 @@ a stock edit from Tea to Coffee by changing the public ID. The operation now
 uses generated Save and checks for a clean baseline before comparing stock.
 Its draft check relies on private generated fields within the inventory package.
 
+[Eight parallel Stockroom requests](examples/store/product_input_test.go)
+check escaped redisplay, protected fields and unchanged rows. Stale edits
+return 409 even for unchanged values. A refreshed restock followed by
+a replay produces one delivery. [Campfire profile edits](examples/campfire/profile_test.go)
+preserve omitted fields during concurrent updates.
+[Room requests](examples/campfire/room_form_test.go) distinguish repeated
+scalars from member lists and check redisplay after validation.
+
 ## Scaffold onboarding
 
 [Form tests](web/form_test.go) reject repeated scalars where Rails

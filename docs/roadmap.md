@@ -132,15 +132,10 @@ unless a reproduced crash, silent write or data loss warrants interruption.
 Use [the record audit](record.md) as the baseline. Keep simple writes
 direct and pass context and the database explicitly.
 
-- [ ] **Edits and forms (D12).** Permitted selections currently appear in
-  [Stockroom tests](../examples/store/inventory/revision_input_test.go).
-  Compare them with [production form binding](../examples/store/web/products.go),
-  SQLite inventory and [Campfire profile parsing](../examples/campfire/web/profile.go).
-  Test untracked input, concurrent
-  edits, missing versus null versus zero, duplicate scalars, lists and
-  invalid redisplay. The controller owns the permitted shape. The view
-  owns presentation. Retire competing binding prototypes once production
-  tests cover their useful properties.
+- [x] **Edits and forms (D12).** [Application checks](../COVERAGE.md#stockroom-edits)
+  cover partial and full edits, stale versions, repeated scalars, lists
+  and redisplay. [Compared request shapes](../PERSISTENCE.md#matching-forms)
+  and retired the private Stockroom binder and renderer.
 - [x] **Generated CRUD (principles 3–5).** The [scaffold](../cmd/grail/scaffold/model.tmpl)
   saves a loaded revision. [Two-engine checks and costs](../COVERAGE.md#generated-edits)
   cover direct and browser validation, unchanged input and a private
