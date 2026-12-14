@@ -52,6 +52,9 @@ second', enabled boolean NOT NULL DEFAULT '1',
  INSERT INTO tally_events(id,tenant,slot,kind,parent_id) VALUES(1,'A',1,'post',NULL),(2,'A',1,'reply',1),(3,'A',1,'reply',1),(4,'b',1,'reply',NULL),(5,NULL,1,'reply',NULL);
  CREATE TABLE readings(id INTEGER PRIMARY KEY, person_id INTEGER REFERENCES people,
    created_at datetime(6) NOT NULL, updated_at datetime(6) NOT NULL, seen_at datetime(3));
+ CREATE TABLE appointments(starts_at DATETIME NOT NULL, ends_at TIMESTAMP(6) NOT NULL,
+   label TEXT NOT NULL, updated_at DATETIME NOT NULL, lock_version INTEGER NOT NULL DEFAULT 0,
+   PRIMARY KEY(starts_at,ends_at));
  CREATE TABLE labels(code TEXT PRIMARY KEY, name TEXT);
  INSERT INTO labels(code) VALUES ('a'),('b'),(NULL),(NULL);
  CREATE TABLE holidays(day DATE NOT NULL PRIMARY KEY, name TEXT NOT NULL);

@@ -16,6 +16,53 @@ import (
 
 var filename = os.Getenv("TEST_SQLITE_PATH")
 
+func TestTemporalTouchKeys(t *testing.T) {
+	ctx := t.Context()
+	db, err := sql.Open("sqlite", filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	a := Appointments
+	start := time.Now()
+	end := start.Add(time.Hour).In(time.FixedZone("east", 20700))
+	stamp := time.Date(2002, 3, 4, 5, 6, 7, 123456789, time.UTC)
+	row, err := a.Create(ctx, db, a.StartsAt.Set(start), a.EndsAt.Set(end), a.Label.Set("first"))
+	if err != nil || !start.Equal(row.StartsAt) || !end.Equal(row.EndsAt) {
+		t.Fatal(row, err)
+	}
+	_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (Appointment, error) {
+		if err := a.TouchLater(ctx, tx, start, end, 0); err != nil {
+			return Appointment{}, err
+		}
+		if err := a.TouchLater(ctx, tx, row.StartsAt, row.EndsAt, 0, record.TouchOptions[Appointment]{Time: &stamp}); err != nil {
+			return Appointment{}, err
+		}
+		return a.Update(ctx, tx, row.StartsAt, row.EndsAt, 0, a.Label.Set("second"))
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := a.Find(ctx, db, start, end)
+	if err != nil || got.Label != "second" || got.LockVersion != 2 || !got.UpdatedAt.Equal(stamp) {
+		t.Fatal(got, err)
+	}
+	_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (Appointment, error) {
+		if err := a.TouchLater(ctx, tx, start, end, 2); err != nil {
+			return Appointment{}, err
+		}
+		return sqlite.Savepoint(ctx, tx, func(child *sqlite.Tx) (Appointment, error) {
+			return a.Destroy(ctx, child, got.StartsAt, got.EndsAt, 2)
+		})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Find(ctx, db, start, end); err != sql.ErrNoRows {
+		t.Fatalf("destroyed row: %v", err)
+	}
+}
+
 func TestGraph(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()

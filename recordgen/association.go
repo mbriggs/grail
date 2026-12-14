@@ -162,11 +162,17 @@ func (a association) fieldType(model, runtime string) string {
 	return fmt.Sprintf("%s.%s[%s,%s,%s]", runtime, kind, model, singular(a.via.middle), a.model())
 }
 
-// SQLite DATE keys have the same calendar representation in keyed
-// writes and in the argument tuples used for association lookups.
+// Match SQLite's bound key representation in pending touches too. Dates
+// retain the local day. UTC strips monotonic readings without rounding.
 func keyValue(c schema.Column, value string) string {
-	if c.TypeSchema == "" && c.Type == "DATE" {
+	if c.TypeSchema != "" {
+		return value
+	}
+	if c.Type == "DATE" {
 		return "(" + value + ").Format(time.DateOnly)"
+	}
+	if sqliteType(c) == "time.Time" {
+		return "(" + value + ").UTC()"
 	}
 	return value
 }
