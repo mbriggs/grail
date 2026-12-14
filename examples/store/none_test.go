@@ -52,6 +52,40 @@ func TestEmptySubscriberPreload(t *testing.T) {
 	}
 }
 
+func TestSubscriberInverseScopeOrder(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), storeDB(t)
+	p, s := inv.Products, inv.Subscribers
+	product, err := p.Create(ctx, db, p.Name.Set("Tea"), p.InventoryCount.Set(1))
+	check(t, err)
+	_, err = s.Create(ctx, db, s.ProductID.Set(product.ID), s.Email.Set("reader@example.org"))
+	check(t, err)
+	probe := &finderProbe{DB: db}
+	// Repeated inverse paths must resolve against the original collection.
+	for _, tc := range []struct {
+		name    string
+		path    record.Preloader[inv.Subscriber]
+		restore bool
+	}{
+		{"restore", s.Product.Preload(p.Subscribers.Preload(s.Product.None(), s.Product)), true},
+		{"clear", s.Product.Preload(p.Subscribers.Preload(s.Product, s.Product.None())), false},
+	} {
+		probe.calls = 0
+		owner, err := p.Preload(p.Subscribers.Preload(tc.path)).FirstPtr(ctx, probe)
+		check(t, err)
+		if probe.calls != 2 || len(owner.Subscribers) != 1 {
+			t.Fatal(tc.name, probe.calls, owner)
+		}
+		var want *inv.Product
+		if tc.restore {
+			want = owner
+		}
+		if got := owner.Subscribers[0].Product; got != want {
+			t.Fatalf("%s got %p, want %p", tc.name, got, want)
+		}
+	}
+}
+
 func TestZeroStockPage(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

@@ -91,6 +91,57 @@ func TestSQLiteDuplicateOwners(t *testing.T) {
 	}
 }
 
+// The final scope chooses the visible inverse. Reusing the owner after
+// a filtered load must restore its exact address without another query.
+func TestInverseScopeHistories(t *testing.T) {
+	t.Parallel()
+	ctx, db := catalog(t)
+	p, c := inv.Products, inv.Categories
+	paths := []orm.Preloader[inv.Product]{p.Category, p.Category.None(), p.Category.Where(c.ID.Eq(2))}
+	for trace := range 27 {
+		var steps []orm.Preloader[inv.Product]
+		last, queries := -1, 1
+		for n := trace; len(steps) < 3; n /= 3 {
+			op := n % 3
+			if op == 2 && last != op {
+				queries++
+			}
+			steps = append(steps, paths[op])
+			last = op
+		}
+		for _, direct := range []bool{false, true} {
+			db.binds = nil
+			owners := []inv.Category{{ID: 2}, {ID: 2}}
+			edge := c.Products.Preload(steps...)
+			if direct {
+				rows, err := edge.ForPtr(&owners[0]).All(ctx, db)
+				if err != nil {
+					t.Fatal(err)
+				}
+				owners[0].Products = rows
+				owners = owners[:1]
+			} else if err := orm.Preload(ctx, db, owners, edge); err != nil {
+				t.Fatal(err)
+			}
+			if len(db.binds) != queries {
+				t.Fatalf("trace %03d direct %t got %v, want %d queries", trace, direct, db.binds, queries)
+			}
+			for _, owner := range owners {
+				if len(owner.Products) != 2 {
+					t.Fatal(owner)
+				}
+				for _, product := range owner.Products {
+					got := product.Category
+					if last == 0 && got != &owners[0] || last == 1 && got != nil || last == 2 && (got == nil || got == &owners[0] || got.Name != "Tea") {
+						t.Errorf("trace %d direct %t final scope %d got %p, owner %p", trace, direct, last, got, &owners[0])
+						break
+					}
+				}
+			}
+		}
+	}
+}
+
 func TestSQLitePreload(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)

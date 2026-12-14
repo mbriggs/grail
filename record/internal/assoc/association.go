@@ -270,13 +270,16 @@ func (a Association[T, R, D, Q]) ForPtr(owner *T) Q {
 	}
 	if a.attach != nil {
 		q.Loading.inverse = func(ctx context.Context, db D, children []*R, nested []Preloader[R, D]) error {
-			for _, child := range children {
-				a.attach(child, owner)
-			}
 			// A direct query can return only part of the collection.
 			// Reuse the owner, but never treat these rows as its full edge.
-			if err := loadNested(ctx, db, loaded[R]{rows: children}, loaded[T]{a.inverse, []*T{owner}}, nested); err != nil {
+			back := loaded[T]{name: a.inverse, rows: []*T{owner}}
+			if err := loadNested(ctx, db, &loaded[R]{rows: children}, &back, nested); err != nil {
 				return fmt.Errorf("%s: %w", a.name, err)
+			}
+			if !back.replaced {
+				for _, child := range children {
+					a.attach(child, owner)
+				}
 			}
 			return nil
 		}
@@ -363,9 +366,6 @@ func (a Association[T, R, D, Q]) load(ctx context.Context, db D, owners []*T) er
 				capture(child)
 			}
 
-			if a.attach != nil {
-				a.attach(child, owners[i])
-			}
 			if len(a.target.Loading.loaders) > 0 {
 				children = append(children, child)
 			}
@@ -375,11 +375,19 @@ func (a Association[T, R, D, Q]) load(ctx context.Context, db D, owners []*T) er
 	if a.attach != nil {
 		back.name = a.inverse
 	}
-	if err := loadNested(ctx, db, loaded[R]{a.name, children}, back, a.target.Loading.loaders); err != nil {
+	if err := loadNested(ctx, db, &loaded[R]{name: a.name, rows: children}, &back, a.target.Loading.loaders); err != nil {
 		return fmt.Errorf("%s: %w", a.name, err)
 	}
 	for i, owner := range owners {
-		a.assign(owner, matches[slots[i]])
+		slot := slots[i]
+		// Consume each populated slot once, at its first owner.
+		if a.attach != nil && !back.replaced && visited[slot] {
+			visited[slot] = false
+			for j := range matches[slot] {
+				a.attach(&matches[slot][j], owner)
+			}
+		}
+		a.assign(owner, matches[slot])
 	}
 	return nil
 }
@@ -406,8 +414,12 @@ func (a Association[T, R, D, Q]) matches(ctx context.Context, db D, keys [][]are
 
 // Back references have a different target relation type. Only an unfiltered
 // direct edge can reuse the already loaded owner.
-func (a Association[T, R, D, Q]) backref(name string) ([]Preloader[R, D], bool) {
-	return a.target.Loading.loaders, !a.scoped && a.name == name
+func (a Association[T, R, D, Q]) backref(back *loaded[R]) ([]Preloader[R, D], bool) {
+	if a.name != back.name {
+		return nil, false
+	}
+	back.replaced = a.scoped
+	return a.target.Loading.loaders, !a.scoped
 }
 
 // A name identifies the association that can reach these exact rows.
@@ -416,17 +428,20 @@ func (a Association[T, R, D, Q]) backref(name string) ([]Preloader[R, D], bool) 
 type loaded[T any] struct {
 	name string
 	rows []*T
+	// A scoped load supplies its own inverse. Attach the original owners
+	// only if the last request along this path leaves them in effect.
+	replaced bool
 }
 
-func loadNested[T, R, D any](ctx context.Context, db D, current loaded[T], back loaded[R], loaders []Preloader[T, D]) error {
+func loadNested[T, R, D any](ctx context.Context, db D, current *loaded[T], back *loaded[R], loaders []Preloader[T, D]) error {
 	if len(current.rows) == 0 {
 		return nil
 	}
 	for _, next := range branches(loaders) {
 		if edge, ok := next.(interface {
-			backref(string) ([]Preloader[R, D], bool)
+			backref(*loaded[R]) ([]Preloader[R, D], bool)
 		}); ok && back.name != "" {
-			if more, reuse := edge.backref(back.name); reuse {
+			if more, reuse := edge.backref(back); reuse {
 				if err := loadNested(ctx, db, back, current, more); err != nil {
 					return err
 				}
