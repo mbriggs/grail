@@ -679,6 +679,30 @@ can call `c.Title(product.Name)` or a view can set it directly. The
 layout owns the default, branding and escaping. Template syntax remains
 open.
 
+### D34. Validate reloadable views before serving them
+
+Allow dynamic template evaluation. Validate supported fields, helper
+signatures and types against the action's declared data at startup and
+on reload. Reject invalid views before publishing them. A failed edit
+should identify the template location and leave the last good version
+available. Changing markup or calling an existing helper should avoid
+rebuilding the application. Changing Go helper code requires a rebuild.
+
+Applications need the same extension mechanisms Grail uses. For example,
+a Stockroom helper could supply a local form builder. Illustrative syntax:
+
+```jinja
+{% ProductForm(product) as form %}
+    {{ form.Text("name") }}
+{% end %}
+```
+
+Dynamic evaluation trades Go compiler checks for view validation and
+can add work per render. Measure helper calls inside collections against
+direct Go and compiled templates, including allocations and concurrent
+HTTP throughput. The [view study](docs/view-study.md) informs this
+choice. Engine, syntax and helper signatures remain open.
+
 ## Pending
 
 ### D29. Where should explicit response formats live?
@@ -690,23 +714,3 @@ choice. For example, `GET /people.json` would select JSON even with
 `Accept: text/html`, while `GET /people` would negotiate. This leaves dots
 in identifiers and filenames alone. Inferring suffixes globally saves
 route declarations but can reinterpret application data.
-
-### D34. Which view operations require recompiling the application?
-
-An application should be able to define a block helper that supplies a
-local value, for example a Stockroom field builder. Illustrative syntax:
-
-```jinja
-{% ProductForm(product) as form %}
-    {{ form.Text("name") }}
-{% end %}
-```
-
-I recommend testing a reloadable template with helpers compiled into
-the application. Editing markup or calling an existing helper should
-reload the view. Editing the Go implementation of ProductForm rebuilds
-the application. Compiling every expression into Go buys earlier type
-errors but can impose a full rebuild for a field edit. Compare both on
-the [application trials](docs/view-study.md) before choosing an engine.
-Require application authors to have access to the same helper and
-extension mechanisms that Grail uses.

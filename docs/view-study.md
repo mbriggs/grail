@@ -91,3 +91,36 @@ Next compare a literal change, a field change and recovery from a typo
 in the actual applications. Require identical escaping and diagnostics
 across development and production. Keep fragment hits cheap by skipping
 the helper body and avoid retaining unusually large pooled buffers.
+
+## Can a reloadable view approach direct Go performance?
+
+A [D34](../DECISIONS.md#d34-validate-reloadable-views-before-serving-them)
+experiment added a whitespace-trimming display helper to each of the
+50 articles above. A small parser resolved exported string fields,
+slice iteration and registered string-to-string helpers once at load
+time. It rejected unknown fields and helpers, bad argument types and
+unclosed loops. Rendering walked immutable instructions, indexed fields
+with reflect.Value.Field and called a typed function. No generated Go
+or per-row variable map was needed.
+
+Five interleaved single-worker passes compared identical bytes and
+reused a buffer. All three paths used the same fixture encoder.
+
+| Render path | Median µs/page (range) | Allocations/page |
+|---|---:|---:|
+| Handwritten Go | 5.94 (5.69–5.95) | 0 |
+| Loaded plan with typed helper | 6.44 (6.17–6.52) | 0 |
+| Same plan with reflect.Value.Call | 11.04 (10.79–11.36) | 150 |
+
+A separate CPU profile attributed 63% of samples directly to escaping
+and 4.5% to field access. In the eight-client loopback test with the
+helper, the plan took 13.12 µs/op (12.89–13.59), handwritten Go 12.87
+(12.75–13.43) and Quicktemplate 13.16 (12.99–13.53). The ranges overlap.
+The parallel rendering smoke test passed under the race detector.
+
+This establishes feasibility for the inner loop only. The encoder
+handled HTML text and quoted ordinary attributes in this fixture.
+The trial omits contextual analysis, nested helpers, error locations,
+layout capture and cold buffers. Repeat with those costs before picking
+an engine. Prefer resolving helper signatures at load time where that
+avoids reflective calls without burdening application authors.
