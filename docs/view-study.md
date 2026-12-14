@@ -229,3 +229,17 @@ source mapping for downstream errors, fragment storage, named capture or
 reload. Before expanding fields generally, test ambiguity, inaccessible
 embeddings, method resolution and nil embedded pointers. Keep the
 existing path whenever equivalence is uncertain.
+
+## Boolean conditions
+
+The [D37 trial](../DECISIONS.md#d37-require-boolean-conditions-in-views)
+checked 11 invalid expressions in both `if` and `else if` before
+execution. Rendering tests checked named booleans, short-circuiting,
+a non-nil pointer to zero and slice length. The trial implements the
+comparisons needed by the fixtures, not a full Go expression checker.
+
+Stockroom used explicit ID and string comparisons. Campfire moved
+navigation decisions into `ShowLatestLink()` and `Paging()`. The race
+run matched the original HTML in 32 form cases and 512 timeline cases,
+including independent before and after cursors. Earlier timings cover
+the original templates and exclude these changes.

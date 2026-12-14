@@ -105,6 +105,8 @@ A single record can stand alone. Group several view variables in a
 purpose-specific struct. A view reads its input as
 [`data`](DECISIONS.md#d36-reserve-data-for-the-current-view-input).
 Loops preserve that value. A partial receives its own input.
+[Conditions follow Go's boolean rules](DECISIONS.md#d37-require-boolean-conditions-in-views).
+Put complex predicates in Go functions or methods.
 Keep explicit responses and plain handlers available.
 
 ### Inputs and validation

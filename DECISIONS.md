@@ -724,6 +724,20 @@ helpers by name and methods through their receiver. Reject bare field
 names at load time. The extra prefix makes the source of a value clear
 even when a helper and a field share a name.
 
+### D37. Require boolean conditions in views
+
+Check `if` and `else if` at load time using Go's boolean rules, including
+short-circuit evaluation of `&&` and `||` when rendering. Use explicit
+checks such as `data.Discount != nil` and `len(data.Subscribers) > 0`.
+An empty collection can still take the `else` branch of a loop.
+
+Give complex predicates names in Go. A Campfire view can use
+`{% if data.ShowLatestLink() %}` to combine anchor, search and pagination
+state. Keep presentation choices on the view data and domain predicates
+such as Stockroom's `Product.InStock()` with the domain. This costs a few
+extra characters for simple checks and prevents implicit tests of prices,
+optional booleans and always-true struct values.
+
 ## Pending
 
 ### D29. Where should explicit response formats live?
@@ -755,9 +769,7 @@ A simplified Campfire timeline would read like this:
 
 Use [the reserved input name](#d36-reserve-data-for-the-current-view-input)
 and ordinary Go call syntax for helpers. Keep Go code, imports and arbitrary
-statements in Go files. The trial uses template truthiness in conditions,
-so an empty slice or zero ID is false. Requiring explicit boolean
-expressions would catch some mistakes at the cost of longer forms.
+statements in Go files. [Conditions require booleans](#d37-require-boolean-conditions-in-views).
 
 For markup around caller content, try a single block convention. An
 application can supply the builder and surrounding markup.
