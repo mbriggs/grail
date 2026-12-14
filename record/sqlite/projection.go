@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"regexp"
+	"strings"
 	"time"
 
 	"grail/arel"
@@ -101,14 +103,7 @@ func (d *timestamp) Scan(src any) error {
 		t = v
 	case string:
 		var err error
-		for _, layout := range []string{time.DateTime, time.DateOnly, time.RFC3339Nano,
-			"2006-01-02 15:04:05Z07:00", "2006-01-02T15:04:05", "2006-01-02 15:04", "2006-01-02T15:04",
-			"2006-01-02 15:04:05 -0700 MST"} {
-			t, err = time.Parse(layout, v)
-			if err == nil {
-				break
-			}
-		}
+		t, err = parseTimestamp(v)
 		if err != nil {
 			return fmt.Errorf("sqlite: invalid date or timestamp %q", v)
 		}
@@ -117,4 +112,26 @@ func (d *timestamp) Scan(src any) error {
 	}
 	*d = timestamp(t)
 	return nil
+}
+
+// modernc's default binding is time.Time.String. Its optional monotonic
+// reading has meaning only in the original process. Accept that suffix
+// solely on Go's zoned format, never on ordinary SQL dates or timestamps.
+var monotonicReading = regexp.MustCompile(`^[+-][0-9]{1,10}\.[0-9]{9}$`)
+
+func parseTimestamp(value string) (time.Time, error) {
+	for _, layout := range []string{time.DateTime, time.DateOnly, time.RFC3339Nano,
+		"2006-01-02 15:04:05Z07:00", "2006-01-02T15:04:05", "2006-01-02 15:04", "2006-01-02T15:04"} {
+		if t, err := time.Parse(layout, value); err == nil {
+			return t, nil
+		}
+	}
+	if wall, reading, ok := strings.Cut(value, " m="); ok && monotonicReading.MatchString(reading) {
+		value = wall
+	}
+	// Go repeats the offset when the zone has no name.
+	if i := strings.LastIndexByte(value, ' '); i >= 0 && strings.HasSuffix(value[:i], value[i:]) {
+		return time.Parse("2006-01-02 15:04:05 -0700", value[:i])
+	}
+	return time.Parse("2006-01-02 15:04:05 -0700 MST", value)
 }

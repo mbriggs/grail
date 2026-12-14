@@ -261,3 +261,31 @@ func TestRailsTimestampColumns(t *testing.T) {
 		t.Fatal("accepted malformed timestamp")
 	}
 }
+
+// A legacy application binding time.Now directly through database/sql gets
+// modernc's default time.Time.String representation, including m=.
+func TestDriverTimestampColumns(t *testing.T) {
+	ctx := t.Context()
+	db, err := sql.Open("sqlite", filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	at := time.Now()
+	if _, err = tx.ExecContext(ctx, "INSERT INTO readings VALUES (1,1,?,?,?)", at, at, at); err != nil {
+		t.Fatal(err)
+	}
+	row, err := Readings.Find(ctx, tx, 1)
+	if err != nil || !row.CreatedAt.Equal(at) || row.SeenAt == nil || !row.SeenAt.Equal(at) {
+		t.Fatal(row, err)
+	}
+	stamp, err := sqlite.Pick(ctx, tx, Readings.UpdatedAt.Max().SelectFrom(Readings))
+	if err != nil || !stamp.Equal(at) {
+		t.Fatal(stamp, err)
+	}
+}
