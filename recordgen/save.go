@@ -36,7 +36,7 @@ func (table ops%[1]s) Save(ctx context.Context, db %[2]s.DB, row %[1]s) (%[1]s,e
 		method, required := "AppendChange", ",false"
 		if c.Nullable {
 			method, required = "AppendNullableChange", ""
-		} else if c.Default == "" && c.Identity == "" && c.Sequence == "" && !slices.Contains(policy.stamps, name) {
+		} else if !hasValueDefault(c) && c.Identity == "" && c.Sequence == "" && !slices.Contains(policy.stamps, name) {
 			required = ",insert"
 		}
 		fmt.Fprintf(&g.body, "record.%s(&fields,&%s.%s,before.%s,row.%s%s)\n", method, RelationName(t.Name), QueryField(name), GoName(name), GoName(name), required)

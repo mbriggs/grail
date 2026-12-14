@@ -60,7 +60,7 @@ second', enabled boolean NOT NULL DEFAULT true,
  CREATE TABLE tally_events(id bigint PRIMARY KEY NOT NULL, tenant TEXT, slot bigint, kind TEXT NOT NULL, parent_id bigint REFERENCES tally_events(id), children bigint, FOREIGN KEY(tenant,slot) REFERENCES tallies(tenant,slot));
  INSERT INTO tally_events(id,tenant,slot,kind,parent_id) VALUES(1,'a',1,'post',NULL),(2,'a',1,'reply',1),(3,'a',1,'reply',1),(4,'b',1,'reply',NULL),(5,NULL,1,'reply',NULL);
  CREATE TABLE visits(id bigint NOT NULL PRIMARY KEY, name TEXT NOT NULL, created_on DATE NOT NULL, updated_on DATE NOT NULL DEFAULT '2001-01-01', updated_at timestamptz NOT NULL, seen_at timestamptz, lock_version bigint NOT NULL DEFAULT 0);
- CREATE TABLE titles(id bigserial PRIMARY KEY, tenant bigint NOT NULL, title text NOT NULL, state text NOT NULL, note text NOT NULL, created_at timestamptz, updated_at timestamptz NOT NULL DEFAULT '2000-01-01 00:00:00+00:00', CONSTRAINT catalog_deferred UNIQUE(note) DEFERRABLE);
+ CREATE TABLE titles(id bigserial PRIMARY KEY, tenant bigint NOT NULL DEFAULT NULL, title text NOT NULL, state text NOT NULL, note text NOT NULL, created_at timestamptz DEFAULT NULL::timestamptz(3), updated_on date DEFAULT NULL, updated_at timestamptz NOT NULL DEFAULT '2000-01-01 00:00:00+00:00', CONSTRAINT catalog_deferred UNIQUE(note) DEFERRABLE);
  CREATE UNIQUE INDEX "catalog (folded)" ON titles(tenant,lower(title) COLLATE "C" text_pattern_ops DESC NULLS LAST) INCLUDE(note) WHERE state='live' AND title <> 'x,) --';
  CREATE INDEX catalog_nonunique ON titles(title);
  CREATE TABLE ranks(score numeric PRIMARY KEY, label text NOT NULL);

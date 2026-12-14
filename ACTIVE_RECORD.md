@@ -82,6 +82,16 @@ managed version or generated column cannot redirect a write or set its
 version. Keep the returned value. The original draft still represents an
 insert, and the proposal keeps its previous revision.
 
+Regenerate models if a required field or an automatic timestamp declares
+`DEFAULT NULL`. Grail treats that literal as an absent default. Save sends
+required zero values and the store fills omitted timestamps. A live check
+of Rails' `timestamp.rb` on PostgreSQL and SQLite filled `created_at` and
+`updated_on` while preserving a fixed `updated_at` default. The
+[generated model tests](recordgen/testdata/index_test.go) exercise this
+case on both engines. Grail also honors an explicit `CreatedAt.Null()`
+assignment on Create. It leaves computed SQL defaults to the database,
+even when the expression could evaluate to NULL.
+
 An unchanged proposal performs a keyed read. This detects stale versions
 even when Rails would skip the write and its lock check. An update with
 no lock column merges disjoint edits and returns the current database

@@ -277,7 +277,7 @@ func (g *generator) writePolicy(t schema.Table) writePolicy {
 		}
 		switch c.Name {
 		case "created_at", "created_on", "updated_at", "updated_on":
-			if c.Default == "" {
+			if !hasValueDefault(c) {
 				policy.stamps = append(policy.stamps, c.Name)
 			} else if c.Name == "updated_at" || c.Name == "updated_on" {
 				policy.updateOnly = append(policy.updateOnly, c.Name)

@@ -2,11 +2,29 @@ package recordgen
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 
 	"grail/schema"
 )
+
+// pg_get_expr retains some typed NULLs, for example when the precision
+// of a timestamp literal differs from that of its column.
+var nullTimeDefault = regexp.MustCompile(`^NULL::(date|timestamp(\([0-6]\))? (with|without) time zone)$`)
+
+// A literal NULL supplies neither a timestamp nor a required field's
+// zero value. Leave computed defaults and quoted strings to the database.
+func hasValueDefault(c schema.Column) bool {
+	sql := strings.TrimSpace(c.Default)
+	for strings.HasPrefix(sql, "(") && strings.HasSuffix(sql, ")") {
+		sql = strings.TrimSpace(sql[1 : len(sql)-1])
+	}
+	if sql == "" || strings.EqualFold(sql, "NULL") {
+		return false
+	}
+	return c.TypeSchema != "pg_catalog" || !nullTimeDefault.MatchString(sql)
+}
 
 // A draft can start with a value only if the catalog describes it exactly.
 // Never execute a default during generation or splice SQL into Go source.

@@ -50,7 +50,7 @@ second', enabled boolean NOT NULL DEFAULT true,
    created_at datetime(6) NOT NULL, updated_at datetime(6) NOT NULL, seen_at datetime(3));
  CREATE TABLE holidays(day DATE NOT NULL PRIMARY KEY, name TEXT NOT NULL);
  CREATE TABLE visits(id bigint NOT NULL PRIMARY KEY, name TEXT NOT NULL, created_on DATE NOT NULL, updated_on DATE NOT NULL DEFAULT '2001-01-01', updated_at DATETIME(6) NOT NULL, seen_at TIMESTAMP(3), lock_version bigint NOT NULL DEFAULT 0);
- CREATE TABLE titles(id INTEGER PRIMARY KEY, tenant INTEGER NOT NULL, title TEXT NOT NULL, state TEXT NOT NULL, note TEXT NOT NULL, created_at DATETIME, updated_at DATETIME NOT NULL DEFAULT '2000-01-01 00:00:00+00:00');
+ CREATE TABLE titles(id INTEGER PRIMARY KEY, tenant INTEGER NOT NULL DEFAULT NULL, title TEXT NOT NULL, state TEXT NOT NULL, note TEXT NOT NULL, created_at DATETIME(6) DEFAULT ((null)), updated_on DATE DEFAULT NULL, updated_at DATETIME NOT NULL DEFAULT '2000-01-01 00:00:00+00:00');
  CREATE UNIQUE INDEX "catalog (folded)" ON titles /* (quoted) */ (tenant, lower(replace(title, '),', '),')) COLLATE NOCASE DESC) WHERE state='live' AND title <> 'x,) --';
  CREATE INDEX catalog_nonunique ON titles(title);
  CREATE TABLE accounts(id TEXT PRIMARY KEY NOT NULL);

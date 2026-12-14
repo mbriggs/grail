@@ -14,6 +14,7 @@ func testNamedIndexes(t *testing.T, db indexDB) {
 	t.Run("new", func(t *testing.T) { testDraftDefaults(t, db) })
 	t.Run("counters", func(t *testing.T) { testCounterWrites(t, db) })
 	t.Run("touch", func(t *testing.T) { testTouch(t, db) })
+	t.Run("null defaults", func(t *testing.T) { testNullDefaults(t, db) })
 	t.Run("bulk timestamps", func(t *testing.T) { testBulkTimestamps(t, db) })
 	t.Run("save", func(t *testing.T) { testSave(t, db) })
 	t.Run("locked save", func(t *testing.T) { testLockedSave(t, db) })
@@ -54,6 +55,21 @@ func testNamedIndexes(t *testing.T, db indexDB) {
 	}
 }
 
+func testNullDefaults(t *testing.T, db indexDB) {
+	ctx := t.Context()
+	p := Titles
+	draft := p.New()
+	draft.Title, draft.State = "zero tenant", "draft"
+	row, err := p.Save(ctx, db, draft)
+	if err != nil || row.Tenant != 0 || row.CreatedAt == nil || row.UpdatedOn == nil || row.UpdatedAt.UTC().Year() != 2000 {
+		t.Fatal(row, err)
+	}
+	explicit, err := p.Create(ctx, db, p.Tenant.Set(0), p.Title.Set("explicit null"), p.State.Set("draft"), p.Note.Set("null defaults"), p.CreatedAt.Null(), p.UpdatedOn.Null())
+	if err != nil || explicit.CreatedAt != nil || explicit.UpdatedOn != nil {
+		t.Fatal(explicit, err)
+	}
+}
+
 func testBulkTimestamps(t *testing.T, db indexDB) {
 	ctx := t.Context()
 	p := Titles
@@ -63,7 +79,7 @@ func testBulkTimestamps(t *testing.T, db indexDB) {
 	}
 	defaultTime := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 	inserted, err := Titles.InsertAll(ctx, db, row("import", "inserted"), record.InsertOptions[Title]{UniqueIndex: index, SkipTimestamps: true})
-	if err != nil || len(inserted) != 1 || inserted[0].CreatedAt != nil || !inserted[0].UpdatedAt.Equal(defaultTime) {
+	if err != nil || len(inserted) != 1 || inserted[0].CreatedAt != nil || inserted[0].UpdatedOn != nil || !inserted[0].UpdatedAt.Equal(defaultTime) {
 		t.Fatal(inserted, err)
 	}
 	opts := record.UpsertOptions[Title]{UniqueIndex: index, SkipTimestamps: true}
@@ -86,7 +102,7 @@ func testBulkTimestamps(t *testing.T, db indexDB) {
 		t.Fatal(out, err)
 	}
 	out, err = Titles.UpsertAll(ctx, db, row("normal", "fresh"), opts)
-	if err != nil || len(out) != 1 || out[0].CreatedAt == nil {
+	if err != nil || len(out) != 1 || out[0].CreatedAt == nil || out[0].UpdatedOn == nil {
 		t.Fatal(out, err)
 	}
 }

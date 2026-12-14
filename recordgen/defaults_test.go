@@ -8,6 +8,23 @@ import (
 	"grail/schema"
 )
 
+func TestValueDefaults(t *testing.T) {
+	for _, tc := range []struct {
+		sql  string
+		want bool
+	}{
+		{"", false}, {"NULL", false}, {"( ( NuLl ) )", false},
+		{"NULL::date", false}, {"NULL::timestamp without time zone", false},
+		{"NULL::timestamp(3) with time zone", false},
+		{"'NULL'", true}, {"'NULL'::text", true}, {"NULL::date IS NULL", true},
+		{"CURRENT_TIMESTAMP", true}, {"coalesce(NULL, now())", true}, {"NULL::custom", true},
+	} {
+		if got := hasValueDefault(schema.Column{TypeSchema: "pg_catalog", Default: tc.sql}); got != tc.want {
+			t.Errorf("default %q: got %t, want %t", tc.sql, got, tc.want)
+		}
+	}
+}
+
 func TestLiteralDefaults(t *testing.T) {
 	for _, tc := range []struct{ column, value, want string }{
 		{"int2", "'-5'::integer", "-5"}, {"int2", "32768", ""}, {"int4", "'0'::smallint", "0"},
