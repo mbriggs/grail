@@ -32,6 +32,7 @@ func testProductDiff(t *testing.T, conn *pgx.Conn) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkCalendarArrays(t, tx, b)
 	draft := p.New()
 	if draft.BeforeEpoch == nil || draft.AfterEpoch == nil || b.BeforeEpoch == nil || b.AfterEpoch == nil ||
 		!draft.BeforeEpoch.Equal(*b.BeforeEpoch) || !draft.AfterEpoch.Equal(*b.AfterEpoch) || draft.CreatedAt != nil {
@@ -405,5 +406,29 @@ func testUUIDDefaults(t *testing.T, conn *pgx.Conn) {
 	reloaded, err := Tokens.Find(ctx, tx, second.ID)
 	if err != nil || reloaded.Owner != first.ID || reloaded.Reference != nil {
 		t.Fatal(reloaded, err)
+	}
+}
+
+// Compare New with the server's own DEFAULT values, including both
+// occurrences of the same local hour and precision ties around 2000.
+func checkCalendarArrays(t *testing.T, tx pgx.Tx, stored Product) {
+	t.Helper()
+	draft := Products.New()
+	if stored.Days == nil || stored.Starts == nil || stored.Moments == nil ||
+		draft.Days == nil || draft.Starts == nil || draft.Moments == nil ||
+		!slices.EqualFunc(*draft.Days, *stored.Days, time.Time.Equal) ||
+		!slices.EqualFunc(*draft.Starts, *stored.Starts, time.Time.Equal) ||
+		!slices.EqualFunc(*draft.Moments, *stored.Moments, time.Time.Equal) {
+		t.Fatal("calendar array defaults differ from PostgreSQL")
+	}
+	if (*draft.Moments)[1].Sub((*draft.Moments)[0]) != time.Hour {
+		t.Fatal("lost offset in repeated hour")
+	}
+	draft.ID = 8023
+	draft.Days = nil
+	(*draft.Starts)[0] = (*draft.Starts)[1]
+	saved, err := Products.Save(t.Context(), tx, draft)
+	if err != nil || saved.Days != nil || saved.Starts == nil || !(*saved.Starts)[0].Equal((*stored.Starts)[1]) {
+		t.Fatal("calendar array draft changes", err)
 	}
 }

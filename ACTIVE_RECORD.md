@@ -144,7 +144,7 @@ For PostgreSQL arrays, Rails' `adapters/postgresql/array_test.rb` checks
 `[4, 4, 2]`, string arrays and empty arrays. Live Rails and Grail drafts
 matched those values. Grail uses pgx during generation to decode quoted
 one-dimensional array literals of integers, floats, booleans, text, varchar,
-enums, UUIDs, bytea, JSON, JSONB and finite decimals. Empty arrays stay distinct from SQL NULL.
+enums, UUIDs, bytea, JSON, JSONB, dates, timestamps and finite decimals. Empty arrays stay distinct from SQL NULL.
 The [generated application](recordgen/testdata/native_upsert_test.go)
 edits slices and decimal coefficients in place, checks the original and
 a fresh draft, and saves an explicit NULL over an empty array default.
@@ -166,8 +166,15 @@ and an offset timestamp were present before insert. Clearing the timestamp
 persisted NULL. A separate `CURRENT_TIMESTAMP` default first appeared after
 insert. The [shared tests](recordgen/testdata/index_test.go) compare drafts
 to stored values. [PostgreSQL tests](recordgen/testdata/native_upsert_test.go)
-check rounding on both sides of the PostgreSQL epoch. SQLite retains the
-stored precision. Cross-type casts, non-ISO formats and infinite timestamps
+check rounding on both sides of the PostgreSQL epoch. Arrays use the same
+rule as scalar columns. Live Rails preserved half-millisecond ties in
+a `timestamp(3)[]` draft until reload. Grail initializes the draft with
+PostgreSQL’s rounded values so clearing the array or editing one element
+compares against the stored default. The tests also cover a leap date
+and two instants in the repeated local hour of a `timestamptz[]` default.
+PostgreSQL inspection uses ISO dates and UTC within its own transaction,
+leaving the caller’s session settings intact. SQLite retains the stored
+precision. Cross-type casts, non-ISO formats and infinite timestamps
 stay with the database. Regenerate after changing defaults.
 
 On SQLite, Rails and Grail both read a quoted `'1'` boolean default as

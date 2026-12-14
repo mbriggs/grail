@@ -181,6 +181,8 @@ func postgresLiteral(c schema.Column, decl, value string) (string, bool) {
 		return strconv.FormatBool(value == "t"), value == "t" || value == "f"
 	case "float4", "float8":
 		return floatDefault(scalar(c), value, true)
+	case "date", "timestamp", "timestamptz":
+		return calendarLiteral(c, decl, value)
 	case "numeric":
 		return numericLiteral(decl, value)
 	case "bytea":
@@ -211,15 +213,29 @@ func jsonDefault(value string) (string, bool) {
 	return "json.RawMessage(" + strconv.Quote(string(raw)) + ")", true
 }
 
-var timestampType = regexp.MustCompile(`^timestamp(?:\(([0-6])\))? (with|without) time zone$`)
+var timestampType = regexp.MustCompile(`^timestamp(?:\(([0-6])\))? (?:with|without) time zone$`)
 
 // Only same-type casts are independent of the inserting session's timezone.
 // SQLite preserves fractional seconds regardless of declared precision.
 func calendarDefault(c schema.Column, cast, sql string) (string, bool) {
+	if c.TypeSchema == "pg_catalog" {
+		var ok bool
+		sql, ok = strings.CutSuffix(sql, "::"+typeModifier.ReplaceAllString(cast, ""))
+		if !ok {
+			return "", false
+		}
+	}
+	value, ok := quotedLiteral(sql)
+	if !ok {
+		return "", false
+	}
+	return calendarLiteral(c, cast, value)
+}
+
+func calendarLiteral(c schema.Column, cast, value string) (string, bool) {
 	unit := time.Nanosecond
 	if c.TypeSchema == "pg_catalog" {
 		if parts := timestampType.FindStringSubmatch(cast); parts != nil {
-			cast = "timestamp " + parts[2] + " time zone"
 			if parts[1] != "" {
 				unit = time.Second
 				for range int(parts[1][0] - '0') {
@@ -229,13 +245,8 @@ func calendarDefault(c schema.Column, cast, sql string) (string, bool) {
 		} else if cast != "date" {
 			return "", false
 		}
-		var ok bool
-		if sql, ok = strings.CutSuffix(sql, "::"+cast); !ok {
-			return "", false
-		}
 	}
-	value, ok := quotedLiteral(sql)
-	if !ok || strings.EqualFold(c.Type, "date") && len(value) != len(time.DateOnly) {
+	if strings.EqualFold(c.Type, "date") && len(value) != len(time.DateOnly) {
 		return "", false
 	}
 	for _, layout := range []string{time.DateOnly, time.DateTime, time.RFC3339Nano,

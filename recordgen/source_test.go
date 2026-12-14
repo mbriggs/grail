@@ -65,6 +65,9 @@ func TestRecordScan(t *testing.T) {
  doc json, markup xml, location point, outline polygon, samples json[],
  positive double precision DEFAULT 'Infinity', missing real NOT NULL DEFAULT 'NaN',
  samples_float real[] DEFAULT '{NaN,Infinity,-Infinity,1.23456789}', negative_zero double precision DEFAULT '-0',
+ days date[] DEFAULT '{2024-02-29,2000-01-01}',
+ starts timestamp(3)[] DEFAULT '{"1999-12-31 23:59:59.9995","2000-01-01 00:00:00.0005"}',
+ moments timestamptz[] DEFAULT '{"2025-11-02 01:30:00.000123-04","2025-11-02 01:30:00.000123-05"}',
  quality real, measurements double precision[], observed_at timestamptz[],
  before_epoch timestamp(3) DEFAULT '1999-12-31 23:59:59.999500',
  after_epoch timestamp(3) DEFAULT '2000-01-01 00:00:00.000500',
@@ -107,7 +110,11 @@ second', enabled boolean NOT NULL DEFAULT true,
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := conn.Exec(ctx, "SET extra_float_digits = -5; SET bytea_output = 'escape'; SET standard_conforming_strings = off"); err != nil {
+	if _, err := conn.Exec(ctx, `SET extra_float_digits = -5;
+ SET bytea_output = 'escape';
+ SET standard_conforming_strings = off;
+ SET DateStyle = 'German, DMY';
+ SET TIME ZONE 'Asia/Kathmandu'`); err != nil {
 		t.Fatal(err)
 	}
 	tables, err := schema.Inspect(ctx, conn.Conn(), ns)
@@ -115,7 +122,11 @@ second', enabled boolean NOT NULL DEFAULT true,
 		t.Fatal(err)
 	}
 	var restored bool
-	if err := conn.QueryRow(ctx, "SELECT current_setting('extra_float_digits')='-5' AND current_setting('bytea_output')='escape' AND current_setting('standard_conforming_strings')='off'").Scan(&restored); err != nil || !restored {
+	if err := conn.QueryRow(ctx, `SELECT current_setting('extra_float_digits')='-5'
+ AND current_setting('bytea_output')='escape'
+ AND current_setting('standard_conforming_strings')='off'
+ AND current_setting('DateStyle')='German, DMY'
+ AND current_setting('TimeZone')='Asia/Kathmandu'`).Scan(&restored); err != nil || !restored {
 		t.Fatal("inspection changed session settings", err)
 	}
 	if len(tables) != 12 || tables[3].Name != "products" || tables[3].Columns[0].Sequence == "" {

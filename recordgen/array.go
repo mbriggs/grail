@@ -8,8 +8,8 @@ import (
 	"grail/schema"
 )
 
-// pg_get_expr omits column modifiers from the array cast.
-var arrayModifier = regexp.MustCompile(`\([0-9]+(,-?[0-9]+)?\)`)
+// pg_get_expr omits column modifiers from timestamp and array casts.
+var typeModifier = regexp.MustCompile(`\([0-9]+(,-?[0-9]+)?\)`)
 
 func arrayDefault(c schema.Column, typ, sql string) (string, bool) {
 	decl, ok := strings.CutSuffix(c.SQLType, "[]")
@@ -18,7 +18,7 @@ func arrayDefault(c schema.Column, typ, sql string) (string, bool) {
 	}
 	cast := c.SQLType
 	if c.TypeSchema == "pg_catalog" {
-		cast = arrayModifier.ReplaceAllString(cast, "")
+		cast = typeModifier.ReplaceAllString(cast, "")
 	}
 	literal, ok := strings.CutSuffix(sql, "::"+cast)
 	if !ok {
