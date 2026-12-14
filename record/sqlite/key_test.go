@@ -1,6 +1,7 @@
 package sqlite_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -43,6 +44,36 @@ func TestSQLiteKeyBoundaries(t *testing.T) {
 	must(t, err)
 	if len(rows) != 1 || string(rows[0].Key) != "\x02" {
 		t.Fatal(rows)
+	}
+	_, err = db.ExecContext(ctx, "DELETE FROM blobs WHERE k IS NULL; INSERT INTO blobs VALUES(x'')")
+	must(t, err)
+	var got []string
+	collect := func(rows []row) error {
+		for _, r := range rows {
+			if r.Key == nil {
+				t.Fatal("empty BLOB became NULL")
+			}
+			got = append(got, string(r.Key))
+		}
+		return nil
+	}
+	check := func(err error) {
+		t.Helper()
+		must(t, err)
+		if !slices.Equal(got, []string{"", "\x01", "\x02"}) {
+			t.Fatal(got)
+		}
+		got = nil
+	}
+	check(q.FindInBatches(ctx, db, record.BatchOptions[row]{Size: 1}, collect))
+	for _, ranges := range []bool{false, true} {
+		check(q.InBatches(ctx, db, record.BatchOptions[row]{Size: 1, UseRanges: ranges}, func(page sqlite.Relation[row]) error {
+			rows, err := page.All(ctx, db)
+			if err != nil {
+				return err
+			}
+			return collect(rows)
+		}))
 	}
 }
 

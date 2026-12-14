@@ -63,6 +63,12 @@ func PickNull[V any](ctx context.Context, db DB, p arel.Projection[V]) (*V, erro
 func scanDestinations(dest []any) []any {
 	for i, d := range dest {
 		switch v := d.(type) {
+		case *[]byte:
+			dest[i] = blobScan[[]byte]{v}
+		case **[]byte:
+			dest[i] = blobScan[*[]byte]{v}
+		case *any:
+			dest[i] = blobScan[any]{v}
 		case *time.Time:
 			if v != nil {
 				dest[i] = (*timestamp)(v)
@@ -74,6 +80,26 @@ func scanDestinations(dest []any) []any {
 		}
 	}
 	return dest
+}
+
+// Some drivers report an empty BLOB as []byte(nil). Only an untyped nil
+// represents SQL NULL. Normalize before database/sql copies the bytes so
+// binding the result again preserves the original storage class.
+type blobScan[T any] struct{ dst *T }
+
+func (d blobScan[T]) Scan(src any) error {
+	if d.dst == nil {
+		return fmt.Errorf("sqlite: nil scan destination")
+	}
+	if b, ok := src.([]byte); ok && b == nil {
+		src = []byte{}
+	}
+	var dest sql.Null[T]
+	if err := dest.Scan(src); err != nil {
+		return err
+	}
+	*d.dst = dest.V
+	return nil
 }
 
 type optionalTimestamp struct{ dst **time.Time }

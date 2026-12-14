@@ -25,7 +25,7 @@ func (q Relation[T]) FindInBatches(ctx context.Context, db DB, opts record.Batch
 		for i := range last {
 			dest[i] = &last[i]
 		}
-		rows, err := part.collect(ctx, db, part.query, dest)
+		rows, err := part.collect(ctx, db, part.query, scanDestinations(dest))
 		return rows, last, err
 	}, visit)
 }
@@ -59,7 +59,7 @@ func (q Relation[T]) InBatches(ctx context.Context, db DB, opts record.BatchOpti
 			for i := range key {
 				dest[i] = &key[i]
 			}
-			if err := rows.Scan(dest...); err != nil {
+			if err := rows.Scan(scanDestinations(dest)...); err != nil {
 				return nil, err
 			}
 			tuples = append(tuples, key)
