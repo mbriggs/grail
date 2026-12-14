@@ -373,3 +373,37 @@ func testFloatDefaults(t *testing.T, conn *pgx.Conn) {
 		t.Fatal(saved, err)
 	}
 }
+
+func testUUIDDefaults(t *testing.T, conn *pgx.Conn) {
+	ctx := t.Context()
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	draft := Tokens.New()
+	first, err := Tokens.Save(ctx, tx, draft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if draft.ID.Valid || !first.ID.Valid || first.Owner != (pgtype.UUID{Valid: true}) || first.Reference == nil || first.Reference.String() != "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11" {
+		t.Fatal("UUID generation", draft, first)
+	}
+	if names := Tokens.Diff(&draft, &first).Names(); !slices.Equal(names, []string{"id"}) {
+		t.Fatal("unexpected default changes", names)
+	}
+	draft.Reference = nil
+	(*draft.Related)[0] = first.ID
+	second, err := Tokens.Save(ctx, tx, draft)
+	if err != nil || !second.ID.Valid || second.ID == first.ID || second.Reference != nil || (*second.Related)[0] != first.ID || (*Tokens.New().Related)[0] != *first.Reference {
+		t.Fatal("UUID draft edits", second, err)
+	}
+	second.Owner = first.ID
+	if _, err := Tokens.Save(ctx, tx, second); err != nil {
+		t.Fatal(err)
+	}
+	reloaded, err := Tokens.Find(ctx, tx, second.ID)
+	if err != nil || reloaded.Owner != first.ID || reloaded.Reference != nil {
+		t.Fatal(reloaded, err)
+	}
+}

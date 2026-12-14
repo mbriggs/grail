@@ -88,6 +88,10 @@ second', enabled boolean NOT NULL DEFAULT true,
    computed_at timestamptz DEFAULT CURRENT_TIMESTAMP, created_at timestamptz DEFAULT NULL::timestamptz(3), updated_on date DEFAULT NULL, updated_at timestamptz NOT NULL DEFAULT '2000-01-01 00:00:00+00:00', CONSTRAINT catalog_deferred UNIQUE(note) DEFERRABLE);
  CREATE UNIQUE INDEX "catalog (folded)" ON titles(tenant,lower(title) COLLATE "C" text_pattern_ops DESC NULLS LAST) INCLUDE(note) WHERE state='live' AND title <> 'x,) --';
  CREATE INDEX catalog_nonunique ON titles(title);
+ CREATE TABLE tokens(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  reference uuid DEFAULT 'A0EEBC999C0B4EF8BB6D6BB9BD380A11',
+  owner uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000',
+  related uuid[] DEFAULT '{A0EEBC999C0B4EF8BB6D6BB9BD380A11}', others uuid[] DEFAULT '{}');
  CREATE TABLE ranks(score numeric PRIMARY KEY, label text NOT NULL);
  CREATE UNIQUE INDEX rank_label_pattern ON ranks(label text_pattern_ops);
  INSERT INTO ranks VALUES (3,'c'),(1,'a'),(2,'b');
@@ -114,7 +118,7 @@ second', enabled boolean NOT NULL DEFAULT true,
 	if err := conn.QueryRow(ctx, "SELECT current_setting('extra_float_digits')='-5' AND current_setting('bytea_output')='escape' AND current_setting('standard_conforming_strings')='off'").Scan(&restored); err != nil || !restored {
 		t.Fatal("inspection changed session settings", err)
 	}
-	if len(tables) != 11 || tables[3].Name != "products" || tables[3].Columns[0].Sequence == "" {
+	if len(tables) != 12 || tables[3].Name != "products" || tables[3].Columns[0].Sequence == "" {
 		t.Fatalf("serial sequence missing: %+v", tables)
 	}
 	if _, err := recordgen.SQLite.Source("models", tables); err == nil {
@@ -227,6 +231,7 @@ func TestScan(t *testing.T) {
  testNativeUpserts(t,conn)
  testXML(t,conn)
  testEnumDefaults(t,conn)
+ testUUIDDefaults(t,conn)
  testFloatDefaults(t,conn)
  testDecimalDefaults(t,conn)
  testArrayDefaults(t,conn)

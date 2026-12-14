@@ -199,3 +199,19 @@ func TestBinaryDefaults(t *testing.T) {
 		}
 	}
 }
+
+func TestUUIDDefaults(t *testing.T) {
+	c := schema.Column{TypeSchema: "pg_catalog", Type: "uuid", SQLType: "uuid"}
+	for _, sql := range []string{
+		"gen_random_uuid()", "NULL::uuid",
+		"'00000000-0000-0000-0000-000000000000'::text",
+		"'00000000-0000-0000-0000-000000000000'::text::uuid",
+		"'00000000_0000_0000_0000_000000000000'::uuid",
+		"'not a uuid'::uuid",
+	} {
+		c.Default = sql
+		if got, ok := literalDefault(c, scalar(c)); ok {
+			t.Errorf("unexpected UUID default %q: %s", sql, got)
+		}
+	}
+}

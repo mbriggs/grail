@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"grail/schema"
 )
 
@@ -87,13 +88,13 @@ func literalDefault(c schema.Column, typ string) (string, bool) {
 	case "time.Time":
 		return calendarDefault(c, decl, sql)
 	}
-	if c.EnumValues != nil || typ == "json.RawMessage" {
+	if c.EnumValues != nil {
 		return typedDefault(c, decl, sql)
 	}
 	if c.TypeSchema == "pg_catalog" {
 		// pg_get_expr can include the result type even for a literal.
 		switch c.Type {
-		case "bytea":
+		case "bytea", "uuid", "json", "jsonb":
 			return typedDefault(c, decl, sql)
 		case "numeric":
 			return numericLiteral(decl, sql)
@@ -159,18 +160,45 @@ func typedDefault(c schema.Column, decl, sql string) (string, bool) {
 	if !cast || !ok {
 		return "", false
 	}
+	return postgresLiteral(c, decl, value)
+}
+
+// PostgreSQL outputs the same value inside a typed literal and an array
+// element once the enclosing SQL and array quotes have been removed.
+func postgresLiteral(c schema.Column, decl, value string) (string, bool) {
 	if c.EnumValues != nil {
 		return strconv.Quote(value), slices.Contains(c.EnumValues, value)
 	}
-	if c.Type == "bytea" {
-		return byteaDefault(value)
-	}
-	// pgx scans the literal null into a nil *json.RawMessage. A non-nullable
-	// column or an array element instead receives the four JSON bytes.
-	if c.Nullable && value == "null" {
+	if c.TypeSchema != "pg_catalog" {
 		return "", false
 	}
-	return jsonDefault(value)
+	switch c.Type {
+	case "text", "varchar":
+		return strconv.Quote(value), true
+	case "int2", "int4", "int8":
+		return integerDefault(scalar(c), value)
+	case "bool":
+		return strconv.FormatBool(value == "t"), value == "t" || value == "f"
+	case "float4", "float8":
+		return floatDefault(scalar(c), value, true)
+	case "numeric":
+		return numericLiteral(decl, value)
+	case "bytea":
+		return byteaDefault(value)
+	case "uuid":
+		var id pgtype.UUID
+		if err := id.Scan(value); err != nil || id.String() != value {
+			return "", false
+		}
+		return fmt.Sprintf("%#v", id), true
+	case "json", "jsonb":
+		// pgx reads JSON null into a nil pointer only for nullable scalars.
+		if !c.Array && c.Nullable && value == "null" {
+			return "", false
+		}
+		return jsonDefault(value)
+	}
+	return "", false
 }
 
 func jsonDefault(value string) (string, bool) {

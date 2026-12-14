@@ -99,6 +99,13 @@ started with nil and reloaded 2.79. Grail starts with 2.79. The compiled
 tests also compare column overrides, timestamp precision and enum labels
 against rows inserted with the fields omitted.
 
+For PostgreSQL UUIDs, the [compiled model](recordgen/testdata/native_upsert_test.go)
+and live Rails both started with a fixed reference and an unset primary key.
+The all-zero UUID is a valid value. PostgreSQL supplies `gen_random_uuid()`
+on each insert, as in Rails' `adapters/postgresql/uuid_test.rb`. The Grail
+test saves the same draft twice, clears its reference, edits a UUID array
+and uses the second returned key to update and reload that record.
+
 Floating-point drafts use the width of the generated field. On PostgreSQL
 the [compiled tests](recordgen/testdata/native_upsert_test.go) include
 NaN and infinity from Rails' `schema_dumper_test.rb`, negative zero and
@@ -137,7 +144,7 @@ For PostgreSQL arrays, Rails' `adapters/postgresql/array_test.rb` checks
 `[4, 4, 2]`, string arrays and empty arrays. Live Rails and Grail drafts
 matched those values. Grail uses pgx during generation to decode quoted
 one-dimensional array literals of integers, floats, booleans, text, varchar,
-enums, bytea, JSON, JSONB and finite decimals. Empty arrays stay distinct from SQL NULL.
+enums, UUIDs, bytea, JSON, JSONB and finite decimals. Empty arrays stay distinct from SQL NULL.
 The [generated application](recordgen/testdata/native_upsert_test.go)
 edits slices and decimal coefficients in place, checks the original and
 a fresh draft, and saves an explicit NULL over an empty array default.
