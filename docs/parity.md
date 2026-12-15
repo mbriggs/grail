@@ -142,6 +142,15 @@ also exposes asset invalidation, browser behavior and JavaScript dependencies.
 compatible changes with an older open tab. Keep asset retention, bundler
 and provider selection with applications.
 
+Rails' `ActionDispatch::Integration::Session` and the independent users
+in `actionpack/test/controller/integration_test.rb` guide
+[webtest](../web/webtest/README.md). Each session owns a cookie jar and
+sends requests directly to the application's handler. Tests submit rendered
+tokens explicitly through real form protection. The session has one origin.
+Use a separate session for a second user and Chromium for browser policies.
+[Request verification](../COVERAGE.md#request-sessions) includes uploads
+and password delivery on both engines.
+
 [Fresh shop tests](../cmd/grail/new_test.go) exercise checkout development
 and edited files. The [distribution rehearsal](../COVERAGE.md#public-imports)
 installs versioned tools and runs public application tests on both engines

@@ -1,0 +1,43 @@
+# Test an application through its routes
+
+Import `github.com/mbriggs/grail/web/webtest` in your application's
+`web_test` package. Use the database setup from a generated request test.
+For a shop with [authentication](../../README.md#generate-session-authentication)
+and a user you created in that database, exercise the whole sign-in flow.
+
+```go
+handler := web.Routes(db)
+customer := webtest.New(t, handler, "https://shop.example")
+guest := webtest.New(t, handler, "https://shop.example")
+form := customer.Get("/session/new", 200)
+login := customer.Post("/session", url.Values{
+    "email_address":      {"customer@example.org"},
+    "password":           {"test password"},
+    "authenticity_token": {webtest.Token(t, form)},
+}, 303)
+if login.Header().Get("Location") != "/session" {
+    t.Fatal("unexpected destination")
+}
+customer.Get("/session", 200)
+guest.Get("/session", 302)
+```
+
+Each session has its own Go cookie jar. Use paths starting with a slash.
+The status argument checks the immediate response. Inspect the returned
+`*httptest.ResponseRecorder` for the body, headers or cookie attributes.
+To exercise other methods, headers or multipart uploads, pass an
+`httptest.NewRequestWithContext` request with a relative path to
+`customer.Do(req, status)`. The session supplies the host and TLS state.
+Use `SetCookie` to replay a saved cookie in a test.
+
+`Token` reads hidden inputs inside forms, ignoring disabled inputs and
+inert template content. It fails the test on missing, empty or conflicting
+tokens. A new login can invalidate an older form. Fetch the next form
+before submitting it. Pass empty or repeated fields explicitly to test
+rejections. Status failures omit URLs and bodies to keep private inputs
+out of logs.
+
+The handler runs in process, with no listener or redirect following.
+The helper reads Grail's token markup and sends exactly your form values.
+Use a browser to check native form submission, JavaScript, SameSite
+behavior and cross-origin policies.

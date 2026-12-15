@@ -1,73 +1,52 @@
 package web_test
 
 import (
- "net/http"
  "net/http/httptest"
  "net/url"
  "os"
- "regexp"
  "strings"
  "testing"
 
  <%template "testImports" .%>
+ "github.com/mbriggs/grail/web/webtest"
  "<%.Module%>/web"
 )
 
 func Test<%.Controller%>(t *testing.T){
  ctx:=t.Context()
  <%template "testDB" .%>
- var session *http.Cookie
+ handler:=web.Routes(db)
+ client:=webtest.New(t,handler,"http://shop.example")
  if resourceSession!=nil{
  <%if not .SQLite%>if db==nil{t.Skip("set GRAIL_APP_TEST_URL to sign in for resource tests")}<%end%>
- session=resourceSession(t,db)
- }
- handler:=web.Routes(db)
- var cookie *http.Cookie
- var token string
- request:=func(path string,values url.Values,status int)*httptest.ResponseRecorder{
- t.Helper()
- method:="GET"
- if values!=nil{
- method="POST"
- values.Set("authenticity_token",token)
- }
- req:=httptest.NewRequestWithContext(ctx,method,path,strings.NewReader(values.Encode()))
- req.Header.Set("Content-Type","application/x-www-form-urlencoded")
- if session!=nil{req.AddCookie(session)}
- if cookie!=nil{req.AddCookie(cookie)}
- w:=httptest.NewRecorder()
- handler.ServeHTTP(w,req)
- if w.Code!=status{t.Fatalf("%s %s returned %d, want %d: %s",method,path,w.Code,status,w.Body)}
- return w
+ client.SetCookie(resourceSession(t,db))
  }
  const base="/<%.Table%>"
- form:=request(base+"/new",nil,200)
- for _,c:=range form.Result().Cookies(){
- if c.Name=="grail_csrf"{cookie=c;break}
+ token:=webtest.Token(t,client.Get(base+"/new",200))
+ post:=func(path string,values url.Values,status int)*httptest.ResponseRecorder{
+ t.Helper()
+ values.Set("authenticity_token",token)
+ return client.Post(path,values,status)
  }
- if cookie==nil{t.Fatal("missing CSRF cookie")}
- match:=regexp.MustCompile(`name="authenticity_token" value="([^"]+)"`).FindStringSubmatch(form.Body.String())
- if match==nil{t.Fatal("missing form token")}
- token=match[1]
- request(base,url.Values{},422)
+ post(base,url.Values{},422)
  <%if not .SQLite%>if db==nil{t.Skip("set GRAIL_APP_TEST_URL to run the database requests")}<%end%>
- request(base+"/9223372036854775807",url.Values{"_method":{"PUT"}},404)
+ post(base+"/9223372036854775807",url.Values{"_method":{"PUT"}},404)
  values:=url.Values{
  <%range .Fields%>"<%$.Scope%>[<%.Column%>]":<%if eq .Type "bool"%>{"0","1"}<%else%>{"<%.Example%>"}<%end%>,
  <%end%>}
- <%if .References%>rejected:=request(base,values,422)
+ <%if .References%>rejected:=post(base,values,422)
  <%range .References%>if !strings.Contains(rejected.Body.String(),"<%$.Scope%>-<%.Column%>-error"){t.Fatal("missing <%.Column%> error")}
  <%end%>// Create parent records here and submit their IDs to exercise a successful write.
- <%else%>path:=request(base,values,303).Header().Get("Location")
- request(base,nil,200)
- request(path,nil,200)
- request(path+"/edit",nil,200)
+ <%else%>path:=post(base,values,303).Header().Get("Location")
+ client.Get(base,200)
+ client.Get(path,200)
+ client.Get(path+"/edit",200)
  values.Set("_method","PATCH")
  <%with index .Fields 0%>values.Set("<%$.Scope%>[<%.Column%>]","<%if eq .Type "bool"%>0<%else if eq .Binder "Date"%>2025-03-01<%else%>42<%end%>")
- request(path,values,303)
- if !strings.Contains(request(path,nil,200).Body.String(),"<dd><%if eq .Type "bool"%>false<%else if eq .Binder "Date"%>2025-03-01<%else%>42<%end%></dd>"){ t.Fatal("update did not persist") }
- <%end%>request(path,url.Values{"_method":{"DELETE"}},303)
- request(path,nil,404)
+ post(path,values,303)
+ if !strings.Contains(client.Get(path,200).Body.String(),"<dd><%if eq .Type "bool"%>false<%else if eq .Binder "Date"%>2025-03-01<%else%>42<%end%></dd>"){ t.Fatal("update did not persist") }
+ <%end%>post(path,url.Values{"_method":{"DELETE"}},303)
+ client.Get(path,404)
  <%end%>
 }
 

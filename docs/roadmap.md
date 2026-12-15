@@ -41,9 +41,11 @@ handlers for streaming and other paths where they are simpler.
   [Search and single messages](view-study.md#campfire-search-and-single-messages)
   use the same layout as rooms. Keep the [view checks](#evidence-required-for-the-view-layer)
   for subsequent changes.
-- [ ] **Public testing and development.** Build an external app from public
-  docs alone. Isolate databases, submit authenticated forms and assert job
-  and mail effects without private imports. Edit a template under
+- [ ] **Public testing and development.** Generated shops use
+  [request sessions](../web/webtest/README.md) for authenticated forms and
+  [password reset checks](../COVERAGE.md#request-sessions). Document database
+  isolation, job and mail assertions and repeat in an external app from
+  public docs alone, without private imports. Edit a template under
   `grail server`, introduce a syntax error and recover without rebuilding
   Go. Check asset invalidation with an older tab still open.
 - [ ] **Observability.** Follow a request through SQL, enqueue, retry and

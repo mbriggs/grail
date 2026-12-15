@@ -1,0 +1,142 @@
+// Package webtest exercises an application's HTTP handler in process.
+package webtest
+
+import (
+	"bytes"
+	"crypto/tls"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
+)
+
+// Session sends requests to one handler and keeps cookies between requests.
+// Redirects are returned to the test. Use a separate session for each user.
+type Session struct {
+	t       testing.TB
+	handler http.Handler
+	jar     *cookiejar.Jar
+	origin  *url.URL
+}
+
+// New starts an independent session at an origin such as https://shop.example.
+func New(t testing.TB, handler http.Handler, origin string) *Session {
+	t.Helper()
+	u, err := url.Parse(origin)
+	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.RequestURI() != "/" || u.Fragment != "" {
+		t.Fatal("webtest: expected HTTP or HTTPS origin")
+	}
+	jar, _ := cookiejar.New(nil)
+	return &Session{t, handler, jar, u}
+}
+
+// SetCookie installs a cookie as if received at the root of the application.
+func (s *Session) SetCookie(c *http.Cookie) {
+	s.jar.SetCookies(s.origin, []*http.Cookie{c})
+}
+
+// Get requests a path, including any query string, and checks the response status.
+func (s *Session) Get(path string, status int) *httptest.ResponseRecorder {
+	s.t.Helper()
+	return s.Do(httptest.NewRequestWithContext(s.t.Context(), "GET", path, nil), status)
+}
+
+// Post submits exactly the supplied form fields, including any authenticity_token.
+func (s *Session) Post(path string, fields url.Values, status int) *httptest.ResponseRecorder {
+	s.t.Helper()
+	r := httptest.NewRequestWithContext(s.t.Context(), "POST", path, strings.NewReader(fields.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	return s.Do(r, status)
+}
+
+// Do sends a server request made with httptest.NewRequest and an origin-relative
+// path. It sets the session's host, TLS state and cookies on the request.
+func (s *Session) Do(r *http.Request, status int) *httptest.ResponseRecorder {
+	s.t.Helper()
+	if r.URL.IsAbs() || r.URL.Host != "" || !strings.HasPrefix(r.RequestURI, "/") {
+		s.t.Fatal("webtest: expected request path")
+	}
+	target := *s.origin
+	target.Path = r.URL.Path
+	r.Host = target.Host
+	r.TLS = nil
+	if target.Scheme == "https" {
+		r.TLS = &tls.ConnectionState{HandshakeComplete: true, Version: tls.VersionTLS12, ServerName: target.Hostname()}
+	}
+	for _, c := range s.jar.Cookies(&target) {
+		r.AddCookie(c)
+	}
+	w := httptest.NewRecorder()
+	s.handler.ServeHTTP(w, r)
+	if w.Code != status {
+		s.t.Fatalf("%s returned %d, want %d", r.Method, w.Code, status)
+	}
+	s.jar.SetCookies(&target, w.Result().Cookies())
+	return w
+}
+
+// Token returns the hidden authenticity_token rendered by Grail. Multiple
+// forms may share the same masked value. The response body remains readable.
+func Token(t testing.TB, w *httptest.ResponseRecorder) string {
+	t.Helper()
+	doc, err := html.Parse(bytes.NewReader(w.Body.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := formToken(doc)
+	if token == "" {
+		t.Fatal("webtest: missing, empty or conflicting form tokens")
+	}
+	return token
+}
+
+func formToken(doc *html.Node) string {
+	var token string
+	for n := range doc.Descendants() {
+		if n.Type != html.ElementNode || n.DataAtom != atom.Input || !formInput(n) {
+			continue
+		}
+		var name, kind, value string
+		for _, a := range n.Attr {
+			switch a.Key {
+			case "name":
+				name = a.Val
+			case "type":
+				kind = a.Val
+			case "value":
+				value = a.Val
+			}
+		}
+		if name != "authenticity_token" || !strings.EqualFold(kind, "hidden") {
+			continue
+		}
+		if value == "" || token != "" && value != token {
+			return ""
+		}
+		token = value
+	}
+	return token
+}
+
+func formInput(input *html.Node) bool {
+	for _, a := range input.Attr {
+		if a.Key == "disabled" {
+			return false
+		}
+	}
+	form := false
+	for n := range input.Ancestors() {
+		switch n.DataAtom {
+		case atom.Template:
+			return false
+		case atom.Form:
+			form = true
+		}
+	}
+	return form
+}

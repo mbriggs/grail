@@ -149,14 +149,14 @@ func TestNewApp(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			edit("web/products_test.go", `path := request(base, values, 303)`, `if !strings.Contains(request(base,url.Values{"product[name]":{"Cup"},"product[inventory_count]":{"-1"}},422).Body.String(),"Cannot have negative stock.") { t.Fatal("custom validation missing") }
+			edit("web/products_test.go", `path := post(base, values, 303)`, `if !strings.Contains(post(base,url.Values{"product[name]":{"Cup"},"product[inventory_count]":{"-1"}},422).Body.String(),"Cannot have negative stock.") { t.Fatal("custom validation missing") }
  for _, raw := range [][]string{{"2","3"},{"7<bad>"},{}} {
-    rejected:=request(base,url.Values{"product[name]":{"Cup"},"product[inventory_count]":raw},422).Body.String()
+    rejected:=post(base,url.Values{"product[name]":{"Cup"},"product[inventory_count]":raw},422).Body.String()
     if !strings.Contains(rejected,"value=\"Cup\"") {t.Fatal("lost valid name",rejected)}
     if len(raw)==1 && !strings.Contains(rejected,"7&lt;bad&gt;"){t.Fatal("lost rejected count",rejected)}
     if len(raw)==2 && !strings.Contains(rejected,"Submit only one value."){t.Fatal("missing duplicate error",rejected)}
  }
- path := request(base, values, 303)`)
+ path := post(base, values, 303)`)
 			inApp("generate", "scaffold", "Person", "active:boolean", "email:string", "delivery_on:date", "bio:text")
 			inApp("generate", "scaffold", "Review", "product:references", "body:text")
 			checkReviewEdits(backend, edit)
@@ -177,34 +177,40 @@ func TestNewApp(t *testing.T) {
 			}
 			if browser {
 				copySource("browser", "browser_test.go")
-				edit("web/people_test.go", `handler := web.Routes(db)`, `handler := web.Routes(db)
- t.Run("Browser", func(t *testing.T) { checkBrowser(t,handler,"scaffold.mjs") })`)
+				edit("web/people_test.go", `const base =`, `t.Run("Browser", func(t *testing.T) { checkBrowser(t,handler,"scaffold.mjs") })
+ const base =`)
 			}
 			// A middleware cookie can precede the form protection cookie.
-			edit("web/people_test.go", "handler.ServeHTTP(w, req)", `http.SetCookie(w,&http.Cookie{Name:"theme",Value:"dark"})
- handler.ServeHTTP(w,req)`)
-			edit("web/people_test.go", `path := request(base, values, 303).Header().Get("Location")`, `
+			edit("web/people_test.go", "client := webtest.New", `app:=handler
+ handler=http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+ http.SetCookie(w,&http.Cookie{Name:"theme",Value:"dark"})
+ app.ServeHTTP(w,r)
+ })
+ client := webtest.New`)
+			edit("web/people_test.go", `"net/url"`, `"net/url"
+ "net/http"`)
+			edit("web/people_test.go", `path := post(base, values, 303).Header().Get("Location")`, `
  for _,raw:=range [][]string{nil,{"1"},{"1","0"},{"0","0"},{"0","1","1"}} {
-    rejected:=request(base,url.Values{"person[email]":{"a@example.org"},"person[bio]":{"Hi"},"person[active]":raw},422)
+    rejected:=post(base,url.Values{"person[email]":{"a@example.org"},"person[bio]":{"Hi"},"person[active]":raw},422)
     if !strings.Contains(rejected.Body.String(),"person-active-error"){t.Fatal("missing checkbox error",rejected.Body)}
  }
  const key="person[delivery_on]"
  for _,raw:=range [][]string{{""},{"2023-02-29"},{"2024-02-29","2024-02-29"}}{
     values[key]=raw
-    rejected:=request(base,values,422)
+    rejected:=post(base,values,422)
     if !strings.Contains(rejected.Body.String(),"person-delivery_on-error"){t.Fatal(rejected.Body)}
  }
- if !strings.Contains(request(base,nil,200).Body.String(),"No records yet."){t.Fatal("invalid create persisted")}
+ if !strings.Contains(client.Get(base,200).Body.String(),"No records yet."){t.Fatal("invalid create persisted")}
  values.Set(key,"2024-02-29")
  const bio="\nTea & <coffee>\n"
  values.Set("person[bio]",bio)
- path := request(base, values, 303).Header().Get("Location")
+ path := post(base, values, 303).Header().Get("Location")
  values.Set("_method","PATCH")
  values.Set(key,"2025-02-29")
- request(path,values,422)
+ post(path,values,422)
  values.Set(key,"2024-02-29")
- if !strings.Contains(request(path,nil,200).Body.String(),"<dd>2024-02-29</dd>"){t.Fatal("invalid edit persisted")}
- editor:=request(path+"/edit",nil,200).Body.String()
+ if !strings.Contains(client.Get(path,200).Body.String(),"<dd>2024-02-29</dd>"){t.Fatal("invalid edit persisted")}
+ editor:=client.Get(path+"/edit",200).Body.String()
  if !strings.Contains(editor,"<textarea id=\"person-bio\" name=\"person[bio]\">\n\nTea &amp; &lt;coffee&gt;\n</textarea>"){t.Fatal("lost textarea",editor)}`)
 			if backend == "sqlite" {
 				// Force a replacement connection before exercising the generated handlers.
@@ -243,6 +249,8 @@ func TestNewApp(t *testing.T) {
 			copySource("reset_lock", "../domain/reset_lock_test.go")
 			checkResetWait(backend, edit)
 			if browser {
+				edit("web/passwords_test.go", `"net/url"`, `"net/url"
+ "net/http"`)
 				edit("web/passwords_test.go", "// browser reset", `t.Run("Browser",func(t *testing.T){
  mux:=http.NewServeMux()
  mux.Handle("/",web.Routes(db))
@@ -283,9 +291,9 @@ func TestNewApp(t *testing.T) {
 			if backend == "postgres" {
 				stop = "db.(pgx.Tx).Rollback(ctx)"
 			}
-			edit("web/sessions_test.go", `request("/session", values, 429)`, `request("/session", values, 429)
+			edit("web/sessions_test.go", `client.Post("/session", values, 429)`, `client.Post("/session", values, 429)
  if err:=`+stop+`;err!=nil{t.Fatal(err)}
- if w:=request("/orders?token=private-request-secret",nil,500);w.Header().Get("Location")!=""{t.Fatal(w.Header())}`)
+ if w:=client.Get("/orders?token=private-request-secret",500);w.Header().Get("Location")!=""{t.Fatal(w.Header())}`)
 			out := testShop()
 			if !bytes.Contains(out, []byte("source=application.action_dispatch")) || bytes.Contains(out, []byte("private-request-secret")) {
 				t.Fatal("missing or unredacted request failure report")
@@ -364,13 +372,13 @@ func checkReviewLocks(backend string, edit func(string, string, string)) {
     if review!=""{target=review;form.Set("_method","PATCH")}
     original:=ctx
     ctx=context.WithValue(ctx,web.BeforeReviewWrite{},before)
-    w:=request(target,form,303)
+    w:=post(target,form,303)
     ctx=original
     if submissions!=1{t.Fatal("missed write",submissions)}
     review=w.Header().Get("Location")
-    if !strings.Contains(request(review,nil,200).Body.String(),"<dd>"+name+"</dd>"){t.Fatal("lost review")}
+    if !strings.Contains(client.Get(review,200).Body.String(),"<dd>"+name+"</dd>"){t.Fatal("lost review")}
  }
- request(review,url.Values{"_method":{"DELETE"}},303)`)
+ post(review,url.Values{"_method":{"DELETE"}},303)`)
 }
 
 // The application knows the required parent fields. Use its public request
@@ -382,48 +390,52 @@ func checkReviewEdits(backend string, edit func(string, string, string)) {
 		constraint = `native,ok:=errors.AsType[interface{error; Code() int}](failure)
  if !ok || native.Code()!=787{t.Fatal("missing SQLITE_CONSTRAINT_FOREIGNKEY",failure)}`
 	}
+	edit("web/reviews_test.go", "client := webtest.New", `app:=handler
+ handler=http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){app.ServeHTTP(w,r.WithContext(ctx))})
+ client := webtest.New`)
 	edit("web/reviews_test.go", `"example.com/shop/web"`, `"example.com/shop/web"
+ "net/http"
  "example.com/shop/domain"
  "strconv"
  "errors"`)
 	edit("web/reviews_test.go", "// Create parent records here and submit their IDs to exercise a successful write.", `
  product := func(name string) string {
-     path:=request("/products",url.Values{"product[name]":{name},"product[inventory_count]":{"1"}},303).Header().Get("Location")
+     path:=post("/products",url.Values{"product[name]":{name},"product[inventory_count]":{"1"}},303).Header().Get("Location")
      return strings.TrimPrefix(path,"/products/")
  }
  first,second:=product("Tea"),product("Coffee")
  fields:=map[string]string{"review[product_id]":first,"review[body]":"","import_key":"wrong-import-key"}
- postFiles(t,handler,cookie,session,token,base,fields,[]string{"draft"},422)
+ postFiles(t,client,token,base,fields,[]string{"draft"},422)
  fields["import_key"]="demo-import-key"
  for _,files:=range [][]string{{"draft","draft"},{"draft","import_key"},{"draft","review[body]"}}{
-    postFiles(t,handler,cookie,session,token,base,fields,files,422)
+    postFiles(t,client,token,base,fields,files,422)
  }
  fields["draft"]=""
- postFiles(t,handler,cookie,session,token,base,fields,[]string{"draft"},422)
+ postFiles(t,client,token,base,fields,[]string{"draft"},422)
  delete(fields,"draft")
  if found,err:=domain.Reviews.Exists(ctx,db);err!=nil || found {t.Fatal("rejected upload persisted",found,err)}
- imported:=postFiles(t,handler,cookie,session,token,base,fields,[]string{"draft"},303).Header().Get("Location")
- if !strings.Contains(request(imported,nil,200).Body.String(),"A private &lt;draft&gt;"){t.Fatal("missing imported review")}
- request(imported,url.Values{"_method":{"DELETE"}},303)
+ imported:=postFiles(t,client,token,base,fields,[]string{"draft"},303).Header().Get("Location")
+ if !strings.Contains(client.Get(imported,200).Body.String(),"A private &lt;draft&gt;"){t.Fatal("missing imported review")}
+ post(imported,url.Values{"_method":{"DELETE"}},303)
  values.Set("review[product_id]",first)
- path:=request(base,values,303).Header().Get("Location")
+ path:=post(base,values,303).Header().Get("Location")
  check:=func(want string){
      t.Helper()
-     if !strings.Contains(request(path,nil,200).Body.String(),"<dd>"+want+"</dd>"){t.Fatal("wrong parent",want)}
+     if !strings.Contains(client.Get(path,200).Body.String(),"<dd>"+want+"</dd>"){t.Fatal("wrong parent",want)}
  }
  check(first)
  values.Set("_method","PATCH")
  for _,raw:=range [][]string{{first,second},{"9223372036854775807"},{"9223372036854775808"}}{
     values["review[product_id]"]=raw
-    w:=request(path,values,422)
+    w:=post(path,values,422)
     if !strings.Contains(w.Body.String(),"review-product_id-error"){t.Fatal(w.Body)}
     check(first)
  }
  values.Set("review[product_id]",second)
- request(path,values,303)
+ post(path,values,303)
  check(second)
- request(path,url.Values{"_method":{"DELETE"}},303)
- request(path,nil,404)
+ post(path,url.Values{"_method":{"DELETE"}},303)
+ client.Get(path,404)
  // competing deletion
  // Bypass controller validation. The database still enforces the relationship.
  _,failure:=(domain.ReviewInput{ProductID:9223372036854775807,Body:"Missing"}).Save(ctx,db,0)
@@ -452,35 +464,41 @@ BEGIN SELECT RAISE(ABORT, 'unexpected update'); END;`
 	const file = "web/products_test.go"
 	edit(file, `"example.com/shop/web"`, `"example.com/shop/web"
  "example.com/shop/domain"`)
-	edit(file, "var token string", "var token, accept string")
-	edit(file, `handler.ServeHTTP(w, req)`, `
+	edit(file, `"net/url"`, `"net/url"
+ "net/http"`)
+	edit(file, "client := webtest.New", `
+ var accept string
+ app:=handler
+ handler=http.HandlerFunc(func(w http.ResponseWriter,req *http.Request){
  if accept!=""{req.Header.Set("Accept",accept)}
- handler.ServeHTTP(w,req)
- if w.Header().Get("Vary")!="Accept"{t.Fatalf("missing Vary on %s %s: %v",method,path,w.Header())}`)
+ app.ServeHTTP(w,req)
+ if w.Header().Get("Vary")!="Accept"{t.Fatalf("missing Vary on %s %s: %v",req.Method,req.URL.Path,w.Header())}
+ })
+ client := webtest.New`)
 	edit(file, `values.Set("product[name]", "42")`, `
  if _, err := (domain.ProductInput{Name:"Cup", InventoryCount:-1}).Save(ctx,db,0); err == nil || !strings.Contains(err.Error(),"Cannot have negative stock.") {
     t.Fatal("direct validation",err)
  }
  values.Set("product[private_note]", "submitted")
- request(path,values,303)
+ post(path,values,303)
  values.Set("product[name]", "42")`)
-	edit(file, `request(path, url.Values{"_method": {"DELETE"}}, 303)`, `
+	edit(file, `post(path, url.Values{"_method": {"DELETE"}}, 303)`, `
  product, err := domain.Products.Where(domain.Products.Name.Eq("42")).First(ctx,db)
  if err != nil || product.PrivateNote != "internal" { t.Fatal(product,err) }
- postFiles(t,handler,cookie,session,token,base,map[string]string{"product[name]":"Unwanted","product[inventory_count]":"1"},[]string{"product[name]"},422)
+ postFiles(t,client,token,base,map[string]string{"product[name]":"Unwanted","product[inventory_count]":"1"},[]string{"product[name]"},422)
  accept="application/json"
- request(base,nil,406)
- request(path,nil,406)
- request(path+"/edit",nil,406)
- request(base+"/new",nil,406)
- request(base,url.Values{"product[name]":{"Unwanted"},"product[inventory_count]":{"1"}},406)
+ client.Get(base,406)
+ client.Get(path,406)
+ client.Get(path+"/edit",406)
+ client.Get(base+"/new",406)
+ post(base,url.Values{"product[name]":{"Unwanted"},"product[inventory_count]":{"1"}},406)
  if found,err:=domain.Products.Where(domain.Products.Name.Eq("Unwanted")).Exists(ctx,db);err!=nil||found{t.Fatal(found,err)}
  accept="text/html;q=0, */*"
- request(path,url.Values{"_method":{"PATCH"},"product[name]":{"Changed"},"product[inventory_count]":{"1"}},406)
- request(path,url.Values{"_method":{"DELETE"}},406)
+ post(path,url.Values{"_method":{"PATCH"},"product[name]":{"Changed"},"product[inventory_count]":{"1"}},406)
+ post(path,url.Values{"_method":{"DELETE"}},406)
  accept="application/json, text/*;q=0.5"
- if !strings.Contains(request(path,nil,200).Body.String(),"<dd>42</dd>"){t.Fatal("rejected write changed product")}
- request(path,url.Values{"_method":{"DELETE"}},303)`)
+ if !strings.Contains(client.Get(path,200).Body.String(),"<dd>42</dd>"){t.Fatal("rejected write changed product")}
+ post(path,url.Values{"_method":{"DELETE"}},303)`)
 }
 
 func TestNewAppRejectsInvalidTargets(t *testing.T) {
@@ -519,13 +537,13 @@ func StockCard(p domain.Product)(string,error){
 		t.Fatal(err)
 	}
 	edit("web/templates/products/show.html.grail", "<dl>", `{% render "card", data %}<dl>`)
-	edit("web/products_test.go", `request(path, nil, 200)`, `body := request(path, nil, 200).Body.String()
+	edit("web/products_test.go", `client.Get(path, 200)`, `body := client.Get(path, 200).Body.String()
  row,err:=domain.Products.Where(domain.Products.Name.Eq("A & <B>")).First(ctx,db)
  if err!=nil{t.Fatal(err)}
  html,err:=web.StockCard(row)
  if err!=nil||!strings.HasPrefix(html,"<strong>A &amp; &lt;B&gt; · ")||!strings.HasSuffix(html," left</strong>")||strings.Count(body,html)!=1{t.Fatal(html,err,body)}`)
-	edit("web/products_test.go", `path := request(base, values, 303)`, `values.Set("product[name]","A & <B>")
- path := request(base, values, 303)`)
+	edit("web/products_test.go", `path := post(base, values, 303)`, `values.Set("product[name]","A & <B>")
+ path := post(base, values, 303)`)
 }
 
 // PostgreSQL blocks the second write. An immediate SQLite transaction
@@ -591,21 +609,16 @@ type Products struct`)
  products:=`+webName+`.NewRoutes(mux).Resources(pathProducts,"id",catalog)
  products.Collection("GET","export",catalog.Custom("Export"))
  mux.HandleFunc("GET /export",catalog.Custom("Export"))`)
-	edit("web/products_test.go", "var cookie *http.Cookie", `
- guest:=func(path string,status int) {
-   t.Helper()
-   w:=httptest.NewRecorder()
-   handler.ServeHTTP(w, httptest.NewRequest("GET",path,nil))
-   if w.Code!=status{t.Fatalf("guest %s got %d, want %d", path,w.Code,status)}
- }
+	edit("web/products_test.go", "const base =", `
+ guest:=webtest.New(t,handler,"http://shop.example").Get
  guest("/products",200)
  guest("/products/export",302)
  guest("/export",302)
  guest("/orders",302)
  guest("/products/invalid/edit",302)
- var cookie *http.Cookie`)
-	edit("web/products_test.go", "request(base, nil, 200)", `guest(path,200)
- request("/products/export",nil,204)
- request("/export",nil,204)
- request(base, nil, 200)`)
+ const base =`)
+	edit("web/products_test.go", "client.Get(base, 200)", `guest(path,200)
+ client.Get("/products/export",204)
+ client.Get("/export",204)
+ client.Get(base, 200)`)
 }

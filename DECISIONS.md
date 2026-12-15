@@ -1804,3 +1804,34 @@ Go owns precondition order, HEAD and range handling. This also keeps a
 failed render from committing a validator. The [measured cost](docs/view-study.md#timeline-revalidation)
 is extra work on a miss in exchange for avoiding both template executions
 on a hit. The validator skips no authorization or database reads.
+
+### D61. What belongs in a request test session?
+
+Use [webtest](web/webtest/README.md) for the mechanics that repeat
+across generated tests. Like Action Dispatch's `open_session`, each
+client keeps cookies independently. Set its origin once, dispatch to
+the application's handler and return the original response recorder.
+
+```go
+client := webtest.New(t, web.Routes(db), "https://shop.example")
+form := client.Get("/products/new", 200)
+client.Post("/products", url.Values{
+    "authenticity_token": {webtest.Token(t, form)},
+    "product[name]":      {"Tea"},
+}, 303)
+```
+
+Keep the database, expected status and submitted fields visible in Go.
+In particular, silently supplying a fresh token would hide stale forms
+after a session change. Following redirects automatically would hide
+the 303 and its cookies. Use `Do` with a standard server request for
+multipart fields, headers or a custom context. Use Chromium when the
+question is which fields the browser actually submits.
+
+The shared package costs 142 Go lines. The resource test template loses
+21 lines per scaffold and the session test loses 12. The password and
+upload acceptance fixtures lose another 36 together. A single small
+shop saves less code than the library costs. The additional benefit is
+one tested implementation of cookie scope and HTML parsing across
+applications. These dependencies stay in test binaries. The helper
+does not own database setup, assertions on domain state or job draining.

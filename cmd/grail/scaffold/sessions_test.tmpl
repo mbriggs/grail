@@ -5,11 +5,11 @@ import(
  "net/http/httptest"
  "net/url"
  "os"
- "regexp"
  "strings"
  "testing"
 
  <%template "testImports" .%>
+ "github.com/mbriggs/grail/web/webtest"
  "golang.org/x/crypto/bcrypt"
  domain "<%.Module%>/<%.Domain%>"
  "<%.Module%>/web"
@@ -39,63 +39,51 @@ func TestSessions(t *testing.T){
  if err!=nil{t.Fatal(err)}
 
  handler:=web.Routes(db)
- jar:=map[string]*http.Cookie{}
- request:=func(path string,values url.Values,status int)*httptest.ResponseRecorder{
+ client:=webtest.New(t,handler,"https://shop.example")
+ cookie:=func(w *httptest.ResponseRecorder,name string)*http.Cookie{
  t.Helper()
- method:="GET"
- if values!=nil{method="POST"}
- r:=httptest.NewRequestWithContext(ctx,method,"https://shop.example"+path,strings.NewReader(values.Encode()))
- r.Header.Set("Content-Type","application/x-www-form-urlencoded")
- for _,cookie:=range jar{r.AddCookie(cookie)}
- w:=httptest.NewRecorder()
- handler.ServeHTTP(w,r)
- if w.Code!=status{t.Fatalf("%s %s returned %d, want %d: %s",method,path,w.Code,status,w.Body)}
- for _,cookie:=range w.Result().Cookies(){
- if cookie.MaxAge<0{delete(jar,cookie.Name)}else{jar[cookie.Name]=cookie}
+ for _,c:=range w.Result().Cookies(){if c.Name==name{return c}}
+ t.Fatalf("missing cookie %s",name)
+ return nil
  }
- return w
- }
- csrf:=func()string{
- t.Helper()
- form:=request("/session/new",nil,200)
- match:=regexp.MustCompile(`name="authenticity_token" value="([^"]+)"`).FindStringSubmatch(form.Body.String())
- if match==nil{t.Fatal("missing token")}
- return match[1]
- }
- request("/session",nil,302)
- pre:=csrf()
- previousSecret:=jar["__Host-grail_csrf"]
+ csrf:=func()string{return webtest.Token(t,client.Get("/session/new",200))}
+ guest:=webtest.New(t,handler,"https://shop.example")
+ guest.Get("/session",302)
+ form:=client.Get("/session/new",200)
+ pre:=webtest.Token(t,form)
+ previousSecret:=cookie(form,"__Host-grail_csrf")
  values:=url.Values{"email_address":{" ADA@Example.org "},"password":{"do not redisplay"},"authenticity_token":{pre},"return_to":{"//other.example"}}
- if strings.Contains(request("/session",values,401).Body.String(),"do not redisplay"){t.Fatal("password redisplayed")}
+ if strings.Contains(client.Post("/session",values,401).Body.String(),"do not redisplay"){t.Fatal("password redisplayed")}
  values.Set("password","secret phrase")
- if path:=request("/session",values,303).Header().Get("Location");path!="/session"{t.Fatal(path)}
+ login:=client.Post("/session",values,303)
+ if path:=login.Header().Get("Location");path!="/session"{t.Fatal(path)}
  const name="__Host-session_token"
- first:=jar[name]
- if first==nil||!first.HttpOnly||!first.Secure||first.SameSite!=http.SameSiteLaxMode||first.Path!="/"{t.Fatal("bad cookie")}
- if !strings.Contains(request("/session",nil,200).Body.String(),"ada@example.org"){t.Fatal("missing account")}
+ first:=cookie(login,name)
+ if !first.HttpOnly||!first.Secure||first.SameSite!=http.SameSiteLaxMode||first.Path!="/"{t.Fatal("bad cookie")}
+ if !strings.Contains(client.Get("/session",200).Body.String(),"ada@example.org"){t.Fatal("missing account")}
  logout:=url.Values{"_method":{"DELETE"},"authenticity_token":{pre}}
  // Even a restored pre-login secret cannot authenticate this session.
- jar["__Host-grail_csrf"]=previousSecret
- request("/session",logout,403)
+ client.SetCookie(previousSecret)
+ client.Post("/session",logout,403)
  values.Set("authenticity_token",csrf())
  values.Set("return_to","/session?tab=security")
- if path:=request("/session",values,303).Header().Get("Location");path!="/session?tab=security"{t.Fatal(path)}
- current:=jar[name]
- if current==nil||current.Value==first.Value{t.Fatal("no rotation")}
- jar[name]=first
- request("/session",nil,302)
- jar[name]=current
+ login=client.Post("/session",values,303)
+ if path:=login.Header().Get("Location");path!="/session?tab=security"{t.Fatal(path)}
+ current:=cookie(login,name)
+ if current.Value==first.Value{t.Fatal("no rotation")}
+ client.SetCookie(first)
+ client.Get("/session",302)
+ client.SetCookie(current)
  logout.Set("authenticity_token",csrf())
- request("/session",logout,303)
- if jar[name]!=nil{t.Fatal("session cookie survived sign out")}
- jar[name]=current
- request("/session",nil,302)
+ if cookie(client.Post("/session",logout,303),name).MaxAge>=0{t.Fatal("session cookie survived sign out")}
+ client.SetCookie(current)
+ client.Get("/session",302)
  values.Set("authenticity_token",csrf())
- request("/session",values,303)
+ client.Post("/session",values,303)
  if _,err:=domain.Sessions.Where(domain.Sessions.UserID.Eq(user.ID)).UpdateAll(ctx,db,domain.Sessions.ExpiresAt.Set(0));err!=nil{t.Fatal(err)}
- request("/session",nil,302)
+ client.Get("/session",302)
  values.Set("authenticity_token",csrf())
  values.Add("password","ambiguous")
- for range 6{request("/session",values,400)}
- request("/session",values,429)
+ for range 6{client.Post("/session",values,400)}
+ client.Post("/session",values,429)
 }

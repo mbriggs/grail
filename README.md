@@ -83,6 +83,10 @@ If a scaffold write fails, Grail attempts to remove the files it created and rep
 
 SQLite request tests migrate a temporary file and exercise full CRUD. PostgreSQL tests exercise form rendering and failed submissions offline. Set `GRAIL_APP_TEST_URL` to a dedicated, migrated application test database for full CRUD. The test rolls back its transaction. PostgreSQL sequences still advance.
 
+Use [webtest](web/webtest/README.md) to keep cookies across requests,
+submit the rendered form token and check redirects with the same handler
+as the server. The generated resource and authentication tests use it.
+
 ## Generate session authentication
 
 In a fresh `grail new` app on either engine, run
