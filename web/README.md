@@ -282,6 +282,29 @@ Dispatch pins the current snapshot before the action starts.
 `views.Reload(files)` publishes a complete replacement only on success.
 The generated app embeds files at build time and has no file watcher.
 
+### Localized pages
+
+When only labels differ, use one template and pass translated values.
+[Stockroom](../examples/store/web/product_page.go) chooses the language
+for each edit and keeps it on the form action and conflict reload link.
+
+When markup differs, supply an `fs.FS` that tries configured locales in
+order. The [working example](../examples/store/web/locale_test.go) uses
+`localizedHTML`, an application type. It tries `form.fr-CA.html.grail`,
+`form.fr.html.grail`, `form.en.html.grail` and finally `form.html.grail`.
+Each partial and layout uses the same search order independently.
+
+```go
+source := localizedHTML{files, []string{"fr-CA", "fr", "en"}}
+views, err := web.LoadViews(source, web.WithLayout(editor, "layouts/application"))
+```
+
+Build a set per supported locale at startup. Select a configured set before
+dispatch pins the snapshot. Keep request strings out of file paths and
+pass the same lookup policy to Reload. Only a missing file allows fallback.
+Each set reloads independently. Include the locale in shared cache keys
+when translated data affects output.
+
 ### Standalone layouts and shared fragments
 
 Embed `web.ViewContent` on a fresh page receiver. A body can call

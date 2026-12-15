@@ -9,15 +9,14 @@ A checked item moves to the [coverage ledger](../COVERAGE.md) with its
 regression and limits. Earlier trials remain in the [view study](view-study.md),
 [record study](record.md) and [formal investigation](formal.md).
 
-## Now · Resolve localized views and their partials
+## Now · Recheck replay after a message changes
 
-- [ ] **Regional editor.** Compare Rails Action View lookup with
-  [Stockroom](../COVERAGE.md#regional-editor) and the existing
-  [resolver](../internal/view/resolver_test.go). Test regional, language
-  and default fallback for a page, partial and layout. Keep request
-  locales isolated through concurrent reloads, validation failures and
-  stale edits. Compare explicit application selection with framework
-  lookup before extending the public view API.
+- [ ] **Retained room events.** Exercise [Campfire delivery](../examples/campfire/web/message_stream.go)
+  when the original article is cached and the message is later edited
+  or deleted. Compare a replay on a warm replica with a cold one and
+  the current timeline. Check attachment access after revocation and
+  keep [signed mention checks](../examples/campfire/PORT.md#replaying-a-mention)
+  intact. Measure fan-out and queries before changing cache policy.
 
 ## Before release · Operate a port
 

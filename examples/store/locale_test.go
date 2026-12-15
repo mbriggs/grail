@@ -41,6 +41,10 @@ func TestRegionalEditor(t *testing.T) {
 			t.Fatal(want, failed)
 		}
 	}
+	plain := b.request(t, "POST", "/products/1", fields, 422).Body.String()
+	if !strings.Contains(plain, "Enter a whole number") || !strings.Contains(plain, `value="douze"`) || strings.Contains(plain, "Entrez un nombre") {
+		t.Fatal(plain)
+	}
 	fields = editFields(t, failed, path)
 	fields.Set("product[name]", "Thé")
 	fields.Set("product[inventory_count]", "12")
@@ -48,6 +52,10 @@ func TestRegionalEditor(t *testing.T) {
 	stale := b.request(t, "POST", path, fields, 409).Body.String()
 	if !strings.Contains(stale, edit) || !strings.Contains(stale, "Ce produit a changé") {
 		t.Fatal(stale)
+	}
+	plain = b.request(t, "POST", "/products/1", fields, 409).Body.String()
+	if !strings.Contains(plain, `href="/products/1/edit"`) || !strings.Contains(plain, "This product changed") || strings.Contains(plain, "Ce produit a changé") {
+		t.Fatal(plain)
 	}
 	if english := b.request(t, "GET", "/products/1/edit", nil, 200).Body.String(); !strings.Contains(english, "Edit product") || !strings.Contains(english, `<html lang="en">`) {
 		t.Fatal(english)

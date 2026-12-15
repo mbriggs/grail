@@ -103,6 +103,8 @@ github.com/mbriggs/grail/examples/store.TestScopedDeferredTouch
 github.com/mbriggs/grail/examples/store.TestSubscriberTransfer
 github.com/mbriggs/grail/examples/store/inventory.TestProductEditInputHistories
 github.com/mbriggs/grail/examples/store/web.TestEditorBlock
+github.com/mbriggs/grail/examples/store/web.TestRegionalPages
+github.com/mbriggs/grail/examples/store/web.TestRegionalReload
 github.com/mbriggs/grail/internal/dispatch.TestContentHistories
 github.com/mbriggs/grail/internal/dispatch.TestLayoutPriority
 github.com/mbriggs/grail/internal/keycmp.TestFloatKeys

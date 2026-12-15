@@ -139,6 +139,28 @@ raw value and accessible error. The locale belongs to this edit. A later
 request without it gets English. This example covers two fields and one
 staff report, without a framework translation catalog.
 
+[Localized sources](examples/store/web/locale_test.go) compare the public
+view API with Action View using I18n backend fallbacks and English as
+the default. Six locales cover independent page, partial and layout
+selection. Canadian French picks a regional page, a French partial and
+an English layout. An overlay trying only the first candidate rendered
+the wrong partial and layout. A barrier pauses the French reload at
+the layout read. English stays unchanged and a pinned French snapshot
+keeps the old tree. Unknown fields and unreadable translations keep the
+last good snapshot. This checks separate view sets, without atomic
+publication across locales. The HTTP editor itself keeps explicit copy
+and tests both 422 and 409 in both languages in one session.
+
+`BenchmarkEditorLookup` loads the real Stockroom form and partials.
+Three 250 ms runs on Go 1.27.3 darwin/arm64 gave median 59.5 µs,
+92,686 bytes and 1,477 allocations for direct lookup. Trying three
+localized names before the unsuffixed files took 62.2 µs, 94,137 bytes
+and 1,507 allocations **per set**. The filesystem adapter is 17 lines in
+the comparison. It would duplicate compilation across languages without
+removing Stockroom's field translations. Keep selection in the application.
+No production, framework or generated code, public concepts or queries
+changed. Build time and archive size were unmeasured.
+
 Rails Active Job captures the zone at construction and locale at serialization.
 Grail [captures both at enqueue](job/environment_test.go). With a worker set
 to Japanese and Tokyo time, both failed delivery attempts see Canadian French

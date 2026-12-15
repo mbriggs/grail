@@ -506,7 +506,7 @@ The original visit gets no HTML during rendering or on replay. A temporary
 overlay that checked only before rendering delivered the article to the
 old visit in all three runs. The test seeds a slot directly and checks
 that neither its token nor its untrusted caption reaches the peer.
-Displaying freshly authorized labels on the live stream remains open.
+The [signed mention replay](#replaying-a-mention) checks valid slots separately.
 
 With `GRAIL_TEST_URL` set, run `go test ./examples/campfire/web -run '^$' -bench BenchmarkMessageDelivery -benchtime=100x` to measure rendering and authorization for 1, 32 and 128 distinct viewers. The query count varies with scheduling. Log polling and WebSocket writes are outside the measurement.
 
