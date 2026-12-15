@@ -772,6 +772,11 @@ before adding a second resource and regenerating records on both engines.
 [Split record packages](cmd/grail/scaffold_test.go) compile and run CRUD
 with a records package named `params`. Generated controllers and pages
 refer to their records as `domain` to avoid import and local name conflicts.
+Before writing a migration the scaffold parses Go comments to locate a
+standalone route marker. Tests cover misleading strings, duplicate and
+trailing comments, aliased imports and both directions of a PostgreSQL
+and SQLite mismatch. This checks the generated `db record.DB` and
+`db *sql.DB` signatures. Custom handle types still need a build check.
 
 [Form tests](web/form_test.go) reject repeated scalars where Rails
 `action_dispatch/http/param_builder.rb` overwrites the previous value.

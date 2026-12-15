@@ -126,7 +126,9 @@ unless a reproduced crash, silent write or data loss warrants interruption.
 - [x] **Cold start.** [Standalone PostgreSQL and SQLite trials](../COVERAGE.md#scaffold-onboarding)
   exercised two resources, invalid and valid submissions and a validation
   edit. [Scaffold tests](../cmd/grail/scaffold_test.go) reproduce the partial
-  write and check that repairing the directory permits a retry.
+  write and check that repairing the directory permits a retry. Reject
+  ambiguous route markers and mismatched generated database handles
+  before creating the migration.
 - [x] **SQLite module boundary.** [One module](../DECISIONS.md#d21-use-one-go-module-for-grail-and-its-examples)
   keeps the SQLite example checks in the root gate.
   [The example and standalone apps](../COVERAGE.md#sqlite-module-trial)

@@ -246,3 +246,80 @@ func TestOwnership(t *testing.T) {
  if err!=nil||got.Email!="dev@example.org"{t.Fatal(got,err)}
 }
 `
+
+func TestScaffoldRoutePreflight(t *testing.T) {
+	for _, tc := range []struct {
+		name                       string
+		sqliteApp, sqliteGenerator bool
+		marker                     string
+		want                       string
+	}{
+		{"SQLite routes", true, false, "// grail:resources", "SQLite"},
+		{"PostgreSQL routes", false, true, "// grail:resources", "PostgreSQL"},
+		{"string literal", false, false, "`// grail:resources`", "marker"},
+		{"trailing comment", false, false, "_ = mux // grail:resources", "marker"},
+		{"longer comment", false, false, "// grail:resources elsewhere", "marker"},
+		{"duplicate", false, false, "// grail:resources\n // grail:resources", "marker"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			app := cli{dir: t.TempDir(), env: map[string]string{"GRAIL_SQLITE_PATH": ""}}
+			if err := os.WriteFile(app.path("go.mod"), []byte("module example.com/shop\n"), 0644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(app.path("web"), 0755); err != nil {
+				t.Fatal(err)
+			}
+			routes, err := (resource{SQLite: tc.sqliteApp}).render("routes")
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := strings.Replace(string(routes), "// grail:resources", tc.marker, 1)
+			if err := os.WriteFile(app.path("web/routes.go"), []byte(before), 0644); err != nil {
+				t.Fatal(err)
+			}
+			if tc.sqliteGenerator {
+				app.env["GRAIL_SQLITE_PATH"] = "db/dev.sqlite3"
+			}
+			err = app.run(t.Context(), []string{"g", "scaffold", "Vendor", "name"})
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("want %s error, got %v", tc.want, err)
+			}
+			if after, err := os.ReadFile(app.path("web/routes.go")); err != nil || string(after) != before {
+				t.Fatal("routes changed", err)
+			}
+			for _, path := range []string{"db", "domain", "web/vendors.go", "web/templates"} {
+				if _, err := os.Stat(app.path(path)); !os.IsNotExist(err) {
+					t.Fatalf("unexpected %s: %v", path, err)
+				}
+			}
+		})
+	}
+}
+
+func TestEditedScaffoldRoutes(t *testing.T) {
+	const src = `package web
+ import local "database/sql"
+
+ func Routes(db *local.DB) {
+  mux := newMux()
+  _ = "// grail:resources"
+  // grail:resources
+  serve(mux)
+ }
+`
+	r := resource{Controller: "Vendors", Table: "vendors"}
+	if _, err := r.addRoute([]byte(src)); err == nil || !strings.Contains(err.Error(), "SQLite") {
+		t.Fatal(err)
+	}
+	r.SQLite = true
+	for _, param := range []string{"*local.DB", "CustomDB"} {
+		routes, err := r.addRoute([]byte(strings.Replace(src, "*local.DB", param, 1)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(routes), `_ = "// grail:resources"`) || !strings.Contains(string(routes), "web.Resources(mux, Vendors{DB: db, Paths: \"/vendors\"})\n\t// grail:resources") {
+			t.Fatalf("wrong insertion point:\n%s", routes)
+		}
+	}
+}

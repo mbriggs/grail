@@ -5,11 +5,15 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"go/ast"
 	"go/format"
+	"go/parser"
+	"go/token"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"text/template"
 
@@ -139,13 +143,7 @@ func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 	if err != nil {
 		return err
 	}
-	const marker = "// grail:resources"
-	if bytes.Count(routes, []byte(marker)) != 1 {
-		return fmt.Errorf("%s needs one %s marker", "web/routes.go", marker)
-	}
-	line := fmt.Sprintf("web.Resources(mux, %s{DB: db, Paths: %q})\n\t", r.Controller, "/"+table)
-	routes = bytes.Replace(routes, []byte(marker), []byte(line+marker), 1)
-	routes, err = format.Source(routes)
+	routes, err = r.addRoute(routes)
 	if err != nil {
 		return err
 	}
@@ -176,6 +174,72 @@ func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 		return err
 	}
 	return writeScaffold(path, files, routesPath, routes)
+}
+
+// Inspect the source before generating a migration. The application's
+// record package may not exist yet, so this cannot require a build.
+func (r resource) addRoute(src []byte) ([]byte, error) {
+	files := token.NewFileSet()
+	file, err := parser.ParseFile(files, "web/routes.go", src, parser.ParseComments|parser.SkipObjectResolution)
+	if err != nil {
+		return nil, err
+	}
+	var marker token.Pos
+	for _, group := range file.Comments {
+		for _, c := range group.List {
+			if strings.TrimSpace(c.Text) != "// grail:resources" {
+				continue
+			}
+			pos := files.PositionFor(c.Pos(), false)
+			if len(bytes.TrimSpace(src[pos.Offset-pos.Column+1:pos.Offset])) != 0 {
+				continue
+			}
+			if marker.IsValid() {
+				return nil, errors.New("web/routes.go needs only one // grail:resources marker")
+			}
+			marker = c.Pos()
+		}
+	}
+	for _, decl := range file.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Body == nil || marker <= fn.Body.Pos() || marker >= fn.Body.End() {
+			continue
+		}
+		if err := r.checkRouteDB(file, fn); err != nil {
+			return nil, err
+		}
+		offset := files.PositionFor(marker, false).Offset
+		line := fmt.Sprintf("web.Resources(mux, %s{DB: db, Paths: %q})\n\t", r.Controller, "/"+r.Table)
+		return format.Source(slices.Insert(src, offset, []byte(line)...))
+	}
+	return nil, errors.New("web/routes.go needs a standalone // grail:resources marker inside the route function")
+}
+
+// Only diagnose known database handles. Applications can supply their own.
+func (r resource) checkRouteDB(file *ast.File, fn *ast.FuncDecl) error {
+	for _, field := range fn.Type.Params.List {
+		if !slices.ContainsFunc(field.Names, func(name *ast.Ident) bool { return name.Name == "db" }) {
+			continue
+		}
+		var typ bytes.Buffer
+		if err := format.Node(&typ, token.NewFileSet(), ast.Unparen(field.Type)); err != nil {
+			return err
+		}
+		for _, imp := range file.Imports {
+			path, _ := strconv.Unquote(imp.Path.Value)
+			name := filepath.Base(path)
+			if imp.Name != nil {
+				name = imp.Name.Name
+			}
+			switch {
+			case path == "database/sql" && typ.String() == "*"+name+".DB" && !r.SQLite:
+				return errors.New("web/routes.go uses SQLite: run grail generate scaffold --sqlite or set GRAIL_SQLITE_PATH")
+			case path == "grail/record" && typ.String() == name+".DB" && r.SQLite:
+				return errors.New("web/routes.go uses PostgreSQL: omit --sqlite and unset GRAIL_SQLITE_PATH")
+			}
+		}
+	}
+	return nil
 }
 
 // Publish the routes last. Only remove files this invocation created.
