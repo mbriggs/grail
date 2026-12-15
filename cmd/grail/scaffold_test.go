@@ -12,8 +12,30 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/migrate"
 )
+
+func TestRailsRequiredParent(t *testing.T) {
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+	db := testdb.Postgres(t)
+	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/activemodel/lib", "-I"+root+"/activerecord/lib", "-I"+root+"/activesupport/lib", "testdata/review.rb")
+	cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+db.Config().ConnString())
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+}
+
+func TestScaffoldReferenceFields(t *testing.T) {
+	cfg := packages{owners: map[string]int{"": 0}, Records: []recordPackage{{Output: "domain/records.gen.go"}}}
+	for _, args := range [][]string{{"save_tx", "product:references"}, {"product:belongs_to", "save_tx"}} {
+		var r resource
+		if err := r.bindFields(args, cfg); err == nil || !strings.Contains(err.Error(), "save_tx") {
+			t.Fatalf("%v: %v", args, err)
+		}
+	}
+}
 
 func TestScaffoldPreflight(t *testing.T) {
 	t.Parallel()

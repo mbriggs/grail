@@ -1537,17 +1537,32 @@ routes select their own formats.
 The [fresh review form](cmd/grail/new_test.go) posts two products and uses
 their assigned IDs to create and reassign a review. Duplicate, nonexistent
 and overflowing parent IDs return 422 without changing the saved parent.
-Bypassing the controller yields PostgreSQL 23503 or SQLite 787. The
-controller adds one typed existence query per reference after scalar and
-domain validation. A concurrent deletion between lookup and write can still
-surface a native error. The lookup alone grants no authorization.
-The [split shop](cmd/grail/scaffold_test.go) also compiles a controller
-with one parent in each records package. This checks scalar ID fields,
-not cross-package association generation. Compared with a hand-written
-integer field, the generator adds the parent lookup and a field error.
-It reuses the existing binder and migration SQL. No new framework type
-is required. The generator grew by 32 Go lines. Application and generated
-line deltas, compile costs and allocations were not measured separately.
+Bypassing the controller yields PostgreSQL 23503 or SQLite 787.
+The [Rails comparison](cmd/grail/testdata/review.rb) rejects an absent
+required parent during validation. Deleting that parent on a second
+connection in `before_save` raises `ActiveRecord::InvalidForeignKey` on
+both insert and reassignment. The original review survives.
+
+Grail holds the parent through the write. The generated controller checks
+each reference inside the transaction passed to `SaveTx`. Immediately
+before the write, a second connection tries to delete the selected product.
+PostgreSQL's `FOR KEY SHARE` blocks the competitor's `FOR UPDATE NOWAIT`
+(55P03). SQLite's immediate transaction excludes the competing writer
+(SQLITE_BUSY). Both requests redirect and the saved reviews can be read.
+This covers the generated connection settings and ordinary deletes.
+The lookup grants no authorization. Trigger and commit failures still
+propagate. The [split shop](cmd/grail/scaffold_test.go) compiles a controller
+with parents in two records packages using scalar IDs.
+
+The lock change adds 15 generated lines (434 bytes) on PostgreSQL and
+14 (408 bytes) on SQLite for Review with a product and body. Model and
+controller output stayed byte-identical for the same scaffold with an
+integer field instead. Three Go generator lines reject a conflicting
+`save_tx` field. No handwritten application changes or framework exports
+are required. The controller still issues one query per reference.
+Creation and missing-parent checks now pay for BEGIN and COMMIT. Updates
+reuse their existing transaction. Invalid scalar inputs skip the checks.
+Build time, archive size and allocations were not measured separately.
 
 With `GRAIL_PLAYWRIGHT` set, the same shops run a [Chromium flow](cmd/grail/testdata/scaffold.mjs)
 against the generated People, Products and Reviews routes after

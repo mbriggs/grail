@@ -260,7 +260,7 @@ func TestNewApp(t *testing.T) {
 			if !bytes.Contains(out, []byte("--- PASS: TestPreview (")) {
 				t.Fatalf("standalone preview did not run:\n%s", out)
 			}
-			if !bytes.Contains(out, []byte("--- PASS: TestOrders (")) || !bytes.Contains(out, []byte("--- PASS: TestCatalogAccess (")) || !bytes.Contains(out, []byte("--- PASS: TestRouteTree (")) {
+			if !bytes.Contains(out, []byte("--- PASS: TestReviews (")) || !bytes.Contains(out, []byte("--- PASS: TestOrders (")) || !bytes.Contains(out, []byte("--- PASS: TestCatalogAccess (")) || !bytes.Contains(out, []byte("--- PASS: TestRouteTree (")) {
 				t.Fatalf("edited routes did not run:\n%s", out)
 			}
 			if !bytes.Contains(out, []byte("--- PASS: TestResetWait (")) || !bytes.Contains(out, []byte("--- PASS: TestPasswordReset (")) || !bytes.Contains(out, []byte("--- PASS: TestSessions (")) {
@@ -276,6 +276,54 @@ func TestNewApp(t *testing.T) {
 	}
 }
 
+// Submit a create and a reassignment through the generated controller.
+// Try deleting the selected product on another connection precisely
+// between the last existence check and the write.
+func checkReviewLocks(backend string, edit func(string, string, string)) {
+	open := `other,err:=pgx.Connect(ctx,os.Getenv("GRAIL_APP_TEST_URL"))
+ if err!=nil{t.Fatal(err)}
+ defer other.Close(ctx)`
+	remove := `_,err:=other.Exec(ctx,"DELETE FROM products WHERE id IN (SELECT id FROM products WHERE id=$1 FOR UPDATE NOWAIT)",parent.ID)
+ native,ok:=errors.AsType[interface{error; SQLState() string}](err)
+ if !ok || native.SQLState()!="55P03"{t.Errorf("expected product lock, got %v",err)}`
+	if backend == "sqlite" {
+		edit("web/reviews_test.go", `"database/sql"`, `"context"; "database/sql"`)
+		open = `other,err:=sql.Open("sqlite",uri.String())
+ if err!=nil{t.Fatal(err)}
+ defer other.Close()
+ other.SetMaxOpenConns(1)
+ if _,err:=other.ExecContext(ctx,"PRAGMA busy_timeout=0");err!=nil{t.Fatal(err)}`
+		remove = `_,err:=other.ExecContext(ctx,"DELETE FROM products WHERE id=?",parent.ID)
+ native,ok:=errors.AsType[interface{error; Code() int}](err)
+ if !ok || native.Code()!=5{t.Errorf("expected SQLite writer lock, got %v",err)}`
+	}
+	edit("web/reviews.go", "type Reviews struct", "type BeforeReviewWrite struct{}\ntype Reviews struct")
+	edit("web/reviews.go", "return in.SaveTx(ctx, tx, id)", `if before,ok:=ctx.Value(BeforeReviewWrite{}).(func());ok{before()}
+ return in.SaveTx(ctx, tx, id)`)
+	edit("web/reviews_test.go", "// competing deletion", open+`
+ var review string
+ for _,name:=range []string{"Race create","Race update"}{
+    parent,err:=(domain.ProductInput{Name:name}).Save(ctx,other,0)
+    if err!=nil{t.Fatal(err)}
+    submissions:=0
+    before:=func(){
+        submissions++
+        `+remove+`
+    }
+    form:=url.Values{"review[product_id]":{strconv.FormatInt(parent.ID,10)},"review[body]":{name}}
+    target:=base
+    if review!=""{target=review;form.Set("_method","PATCH")}
+    original:=ctx
+    ctx=context.WithValue(ctx,web.BeforeReviewWrite{},before)
+    w:=request(target,form,303)
+    ctx=original
+    if submissions!=1{t.Fatal("missed write",submissions)}
+    review=w.Header().Get("Location")
+    if !strings.Contains(request(review,nil,200).Body.String(),"<dd>"+name+"</dd>"){t.Fatal("lost review")}
+ }
+ request(review,url.Values{"_method":{"DELETE"}},303)`)
+}
+
 // The application knows the required parent fields. Use its public request
 // path and the assigned IDs, including when the sequence has advanced.
 func checkReviewEdits(backend string, edit func(string, string, string)) {
@@ -287,6 +335,7 @@ func checkReviewEdits(backend string, edit func(string, string, string)) {
 	}
 	edit("web/reviews_test.go", `"example.com/shop/web"`, `"example.com/shop/web"
  "example.com/shop/domain"
+ "strconv"
  "errors"`)
 	edit("web/reviews_test.go", "// Create parent records here and submit their IDs to exercise a successful write.", `
  product := func(name string) string {
@@ -326,9 +375,11 @@ func checkReviewEdits(backend string, edit func(string, string, string)) {
  check(second)
  request(path,url.Values{"_method":{"DELETE"}},303)
  request(path,nil,404)
+ // competing deletion
  // Bypass controller validation. The database still enforces the relationship.
  _,failure:=(domain.ReviewInput{ProductID:9223372036854775807,Body:"Missing"}).Save(ctx,db,0)
  `+constraint)
+	checkReviewLocks(backend, edit)
 }
 
 // Add a column after scaffolding. Reject redundant writes even if the

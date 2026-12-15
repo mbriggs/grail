@@ -9,15 +9,16 @@ A checked item moves to the [coverage ledger](../COVERAGE.md) with its
 regression and limits. Earlier trials remain in the [view study](view-study.md),
 [record study](record.md) and [formal investigation](formal.md).
 
-## Now · Keep scaffold reference checks valid through a save
+## Now · Select a page variant without changing the response format
 
-- [ ] **Parent deletion during submission.** Exercise a generated shop
-  creating or editing a review while another connection deletes its
-  product. Compare Rails' required association and foreign key behavior.
-  Test PostgreSQL key locks and SQLite immediate transactions. Preserve
-  422 redisplay for an absent parent and [native failures](../DECISIONS.md#d53-where-should-sql-failures-become-input-errors)
-  for ambiguous writes. Check the cost in generated code and statements
-  before adopting the pattern. Keep unrelated scaffolds simple.
+- [ ] **Action View variants.** Extend the [regional shop comparison](../examples/store/web/locale_test.go)
+  to ordered variants. Check localized defaults against variant matches,
+  independent partial and layout fallback, and reload failures. Compare
+  with Rails' resolver. Use [Campfire's edit frame](../examples/campfire/web/messages.go)
+  to check whether lookup simplifies an existing explicit choice. Preserve
+  frame ID checks, layout selection and `Vary`. Keep request values out
+  of filesystem paths. Prefer a working application example if a shared
+  abstraction saves no code.
 
 ## Before release · Operate a port
 

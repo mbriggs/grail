@@ -10,6 +10,8 @@ import (
  <%end%>
  "github.com/mbriggs/grail/web"
  "github.com/mbriggs/grail/params"
+ <%if .References%><%if .SQLite%>"github.com/mbriggs/grail/record/sqlite"<%else%>"github.com/jackc/pgx/v5"
+ "github.com/mbriggs/grail/record"<%end%><%end%>
 )
 
 type <%.Controller%> struct {
@@ -81,24 +83,29 @@ func(c *<%.Controller%>) save(ctx context.Context,id int64)(web.Response,error){
  f.CheckMultipart(c.Request.MultipartForm)
  <%if .References%>errs:=in.Validate()
  if f.Valid(errs){
-  <%range .References%>if exists,err:=<%.Parent%>.Where(<%.Parent%>.ID.Eq(in.<%.Name%>)).Exists(ctx,c.DB);err!=nil{
-   return nil,err
+ row,err:=<%if .SQLite%>sqlite<%else%>record<%end%>.Transaction(ctx,c.DB,func(tx <%template "inputTx" .%>)(domain.<%.Model%>,error){
+  <%range .References%>if exists,err:=<%.Parent%>.Where(<%.Parent%>.ID.Eq(in.<%.Name%>)).<%if not $.SQLite%>ForKeyShare().<%end%>Exists(ctx,tx);err!=nil{
+   return domain.<%$.Model%>{},err
   }else if !exists{
    errs.Add(domain.<%$.Relation%>.<%.Query%>,"<%.Label%> does not exist.")
   }
-  <%end%>
+  <%end%>if errs.Len()!=0{return domain.<%.Model%>{},nil}
+  return in.SaveTx(ctx,tx,id)
+ })
+ if err!=nil{return nil,err}
+ if f.Valid(errs){return c.Redirect(c.Paths.Show(row.ID)),nil}
  }
- <%end%>if !f.Valid(<%if .References%>errs<%else%>in.Validate()<%end%>){
+ <%else%>if !f.Valid(in.Validate()){<%end%>
  target:="<%.Table%>/new"
  if id!=0{
  if _,err:=domain.<%.Relation%>.Find(ctx,c.DB,id);err!=nil{return nil,err}
  target="<%.Table%>/edit"
  }
  return web.Render(c,target,f,http.StatusUnprocessableEntity),nil
- }
+ <%if not .References%>}
  row,err:=in.Save(ctx,c.DB,id)
  if err!=nil{return nil,err}
- return c.Redirect(c.Paths.Show(row.ID)),nil
+ return c.Redirect(c.Paths.Show(row.ID)),nil<%end%>
 }
 
 func(c *<%.Controller%>) Destroy(ctx context.Context)(web.Response,error){

@@ -371,6 +371,9 @@ func (r *resource) bindFields(args []string, cfg packages) error {
 		}
 		r.Fields = append(r.Fields, f)
 	}
+	if len(r.References) != 0 && fields["SaveTx"] {
+		return fmt.Errorf("field save_tx conflicts with reference writes")
+	}
 	return nil
 }
 
