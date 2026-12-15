@@ -17,8 +17,9 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
   download. Inspect the MIME tree, content IDs, dispositions and bytes
   seen by an independent reader. Check malformed and duplicate IDs
   before sending, retries and compatibility with existing messages.
-  Resolve [D59](../DECISIONS.md#d59-how-should-a-mailer-refer-to-an-inline-attachment)
-  before changing the attachment type.
+  Exercise [D59](../DECISIONS.md#d59-how-should-a-mailer-refer-to-an-inline-attachment)
+  with generated IDs, explicit overrides, same-name images and a
+  rendered URL that resolves to the same part after delivery.
 
 ## Before release · Operate a port
 

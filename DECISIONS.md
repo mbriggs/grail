@@ -1702,30 +1702,34 @@ where the controller already supplies `products.actions()`. The [shared fixture]
 checks all seven actions, including PATCH and PUT, against Rails.
 Campfire's overlapping route precedence stays unchanged.
 
-## Pending
-
 ### D59. How should a mailer refer to an inline attachment?
 
-**Recommend one optional ContentID on mailer.Attachment.** An empty ID
-keeps the existing download behavior. The application chooses a stable
-ID per image and delivery, using the same ID on retry. The template
-supplies the literal scheme. No trusted HTML or URL conversion is needed.
+Keep one `mailer.Attachment` type and one ordered `Message.Attachments`
+collection. An empty `ContentID` means an ordinary download.
+`mailer.Inline` returns an attachment with an ID generated immediately,
+so the application can use it in the view before encoding.
 
 ```go
-badge := mailer.Attachment{
-    Name: "badge.png", Type: "image/png", Data: png,
-    ContentID: fmt.Sprintf("badge-%d@store.example.org", deliveryID),
-}
+badge := mailer.Inline("badge.png", "image/png", png)
 msg.Attachments = []mailer.Attachment{badge, invoice}
 return views.Render(m, badge, msg)
 ```
 
 ```html
-<img src="cid:{{ data.ContentID }}" alt="In stock">
+<img src="{{ data.URL() }}" alt="In stock">
 ```
 
-The [public renderer](mailer/views_test.go) already preserves the ID
-and escapes attribute input. Restrict IDs to a URL-safe ASCII subset of
+`Attachment.URL()` supplies a validated `cid:` URL. Rendering and encoding
+must use the same ID. Callers can also set `ContentID` directly. For a
+stable ID when rebuilding a message on retry, assign it before copying
+the attachment into the message or view data.
+
+```go
+badge.ContentID = fmt.Sprintf("badge-%d@store.example.org", deliveryID)
+```
+
+The [public renderer](mailer/views_test.go) also supports a literal
+`cid:{{ data.ContentID }}` and escapes attribute input. Restrict IDs to a URL-safe ASCII subset of
 local@domain, without angle brackets. Reject duplicate IDs, malformed
 IDs and inline parts without HTML before encoding or capture. The
 application owns matching its references to parts. Avoid parsing HTML
@@ -1740,6 +1744,9 @@ in caller order using the existing JSON attachments column.
 Adding a field breaks unkeyed attachment literals. A separate
 `msg.Inline = []mailer.Image{{ID: id, File: badge}}` preserves those
 literals but adds a second collection and capture representation.
-Rails' generated IDs and filename lookup save naming work but require
-assigning identity before rendering, disambiguating filenames and
-retaining IDs across retries. Prefer the explicit field for D50.
+Passing the attachment to the view avoids lookup by filename and lets
+two images share a filename while keeping distinct IDs.
+
+## Pending
+
+None.
