@@ -89,7 +89,9 @@ independent of the renderer's measured value.
   30.46 to 4.43 seconds and peak memory from 14.84 to 9.31 GB. Total
   archives grew. All associations stayed within groups. Splitting connected
   Campfire models slowed the first build and saved only 1.06 seconds on
-  the domain edit. Test connected schemas before recommending a split.
+  the domain edit. A [three-table cycle](record.md#connected-package-comparison)
+  saved time on user edits but required explicit tenant scoping. Large
+  connected workloads and batched traversal remain open.
 
 ## Work outside the request
 

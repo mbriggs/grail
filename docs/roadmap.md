@@ -18,12 +18,12 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
 
 ## Before 1.0 · Reduce persistence build costs
 
-- [ ] **Connected packages.** Repeat the [package comparison](record.md#package-boundary-trial)
-  with foreign keys crossing groups on PostgreSQL and SQLite. Include a
-  cyclic schema, composite keys, inverse preloads and a through path.
-  Compare explicit application joins with generation. Check wrong-owner
-  compile failures, diagnostic quality, query count, regenerated code,
-  peak memory and edit-to-test time. Keep the single-package control.
+- [ ] **Connected packages at scale.** Extend the [three-table cycle](record.md#connected-package-comparison)
+  to the [100-table groups](record.md#package-boundary-trial). Compare
+  a single package and split ownership when foreign keys cross groups.
+  Check batched rosters for repeated local IDs across tenants, inverse
+  identity, query count, edit-to-test time and peak memory. Separate
+  savings from archive reuse and omitted associations where possible.
 - [ ] **Large applications.** Run the fixed Campfire and 100-table workloads
   before expanding generated APIs. Keep [typed queries](record.md#pointer-tag-baseline)
   unless an alternative preserves their negative compile tests and meaningfully

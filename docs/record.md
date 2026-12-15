@@ -1277,6 +1277,71 @@ and generates associations only within a package. A through path crossing
 that boundary fails generation. Independent groups are a poor predictor
 of the savings for a connected schema.
 
+### Connected package comparison
+
+Splitting a three-table roster reduced the time from a regenerated user
+column to a passing test on both engines. It also moved part of the
+tenant isolation rule into the application. Prefer a local association
+when callers need the same traversal often.
+
+[The CLI test](../cmd/grail/connected_test.go) creates two tenants that reuse
+room and user IDs. Rooms reference their hosts and users reference their
+home rooms. Memberships have composite foreign keys to both. A second room
+and nonmembers distinguish the wrong joins. Rails exercises explicit keys
+in `belongs_to_associations_test.rb` and composite sources in
+`has_many_through_disable_joins_associations_test.rb`. The independent
+oracle here is the roster of names and the address of each inverse owner.
+
+In [one package](../cmd/grail/testdata/connected/roster.tmpl), the generator
+knows both foreign keys.
+
+```go
+members := rooms.Rooms.UsersThroughMemberships.For(*room)
+```
+
+In two packages the application joins through a typed subquery.
+
+```go
+u := people.Users
+links := rooms.Rooms.Memberships.For(*room)
+members := u.Where(u.TenantID.Eq(room.TenantID),
+    u.ID.InQuery(rooms.Memberships.UserID.SelectFrom(links)))
+```
+
+The owner scope constrains the link tenant and room. The outer tenant
+predicate prevents returning another tenant's user with the same ID.
+The primary key makes each membership unique. An IN subquery would lose
+multiplicity for a model allowing repeated memberships. Both versions
+reject a User as the owner of Rooms.Memberships at compile time. Neither
+can detect an omitted outer predicate in application code.
+
+The two extra application statements and one import add no framework code
+or public concepts. Loading two rooms and their memberships with inverse
+identity takes two SQL statements. Looking up each roster separately adds
+two more in either layout. This is a single-owner comparison. A page of
+owners needs a batched strategy. Runtime allocations were unmeasured.
+
+| Engine and layout | Edit to test, median s (range) | Sampled peak RSS, median MB (range) | Initial generated lines | Initial archives MB |
+| --- | ---: | ---: | ---: | ---: |
+| PostgreSQL together | 2.100 (2.068–2.187) | 634 (612–639) | 628 | 44.14 |
+| PostgreSQL split | 1.308 (1.292–1.441) | 403 (380–410) | 565 | 38.66 |
+| SQLite together | 2.083 (2.060–2.462) | 614 (591–626) | 637 | 42.58 |
+| SQLite split | 1.288 (1.269–1.299) | 385 (372–391) | 574 | 37.14 |
+
+Go 1.27.3 darwin/arm64, GOMAXPROCS=6, 18 cores, initial load 2.15.
+A timing overlay warmed each generated application, then added nullable
+text columns nickname0 through nickname4 cumulatively. Regenerate both
+layouts after each edit and alternate which runs first. Time
+`go test -trimpath -count=1 -v .` through a passing TestRoster, including
+linking and database reads. Exclude DDL, generation, race instrumentation
+and archive inspection. Each timed run sampled the compiler and linker.
+Summing process group RSS about every 50 ms can miss peaks and double
+count shared pages. Timings include polling delay. Archive sizes sum
+generated packages from `go list -trimpath -export`. The rooms archive
+was reused across all five split edits. The combined package recompiled
+all three tables each time. The split also generates fewer associations,
+so this comparison cannot isolate the benefit of reuse alone.
+
 ### Concrete columns and checked SQL
 
 At `a3d9530` we tested two ways to reduce the amount of generic code
