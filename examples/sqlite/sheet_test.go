@@ -4,14 +4,18 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"database/sql"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"grail/cache"
 	"grail/examples/sqlite/inventory"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 func TestLabelSheet(t *testing.T) {
@@ -23,7 +27,8 @@ func TestLabelSheet(t *testing.T) {
 func exerciseSheet(t *testing.T, sharded bool) {
 	ctx := t.Context()
 	dir := t.TempDir()
-	shop, err := Open(ctx, filepath.Join(dir, "shop.db"))
+	path := filepath.Join(dir, "shop.db")
+	shop, err := Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,8 +59,35 @@ func exerciseSheet(t *testing.T, sharded bool) {
 	if _, err := (inventory.ProductInput{Name: "Coffee"}).Create(ctx, shop); err != nil {
 		t.Fatal(err)
 	}
+	// The printer reads the WAL while the shop edits products. Its cache
+	// has a separate writer, even on a cold request.
+	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path), RawQuery: "mode=ro"}
+	reader, err := sql.Open("sqlite", u.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	p := inventory.Products
+	item, err := p.Find(ctx, reader, tea.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	item.Name = "Coffee"
+	readOnly := func(err error) {
+		t.Helper()
+		var code interface{ Code() int }
+		if !errors.As(err, &code) || code.Code()&0xff != sqlite3.SQLITE_READONLY {
+			t.Fatalf("expected read-only database, got %v", err)
+		}
+	}
+	_, err = p.Save(ctx, reader, item)
+	readOnly(err)
+	_, err = p.Destroy(ctx, reader, item.ID, item.LockVersion)
+	readOnly(err)
+	_, err = p.Where(p.ID.Eq(item.ID)).UpdateAll(ctx, reader, p.Name.Set(item.Name))
+	readOnly(err)
 	mux := http.NewServeMux()
-	mux.Handle("GET /labels", LabelSheet(shop, backend))
+	mux.Handle("GET /labels", LabelSheet(reader, backend))
 	var generated, localHits, batchHits int
 	observed := cache.WithObserver(ctx, func(_ context.Context, event cache.Event) {
 		switch event.Kind {

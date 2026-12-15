@@ -514,6 +514,19 @@ return record.TransactionFunc(ctx, pool, func(tx pgx.Tx) error {
 - **PostgreSQL** supports `record.Transaction` for a typed result, `record.TransactionFunc` for an error alone and `record.TransactionTx` for explicit pgx options. Start with a pgx pool or idle connection. Nest with `record.Transaction` or `pgx.BeginFunc` on the supplied transaction. Passing an already active raw connection is an error. Pass its transaction handle to nest work.
 - **SQLite** uses `sqlite.Transaction(ctx, db, run)` with a `*sql.DB` or `sqlite.TransactionTx(ctx, db, opts, run)` with `*sql.TxOptions`. The supplied `*sqlite.Tx` supports generated reads and writes. Its `QueryRowContext` returns a `sqlite.Row` with `Err` and `Scan`. Both report `sql.ErrTxDone` for a completed scope. The shared `sqlite.DB` interface requires only `QueryContext`. Use `sqlite.Savepoint(ctx, tx, run)` for nested work and `sqlite.AfterCommit` or `sqlite.AfterRollback` to register callbacks. The outer transaction returns its reserved connection before invoking callbacks. [Stockroom](examples/sqlite/stock.go) can refresh a display through a pool with a single connection.
 
+For a read-only operation, pass the same reader through every query and
+preload. [Stockroom](examples/store/readonly_test.go) uses
+`pgx.TxOptions{AccessMode: pgx.ReadOnly}` with `record.TransactionTx`.
+Nested savepoints inherit that restriction. PostgreSQL still permits
+writes to temporary tables. The [SQLite label printer](examples/sqlite/sheet_test.go)
+opens the existing inventory file with `mode=ro` and keeps its cache on a
+separate writable file.
+
+A full record keeps its revision after the read ends. Passing it to
+`Save` with a writer can persist edits. For a result that should never
+reach `Save`, project into a dedicated type as the
+[product index](examples/store/web/products.go) does.
+
 A successful savepoint transfers both kinds of callback to its parent in registration order. A rolled-back savepoint runs its rollback callbacks immediately and drops its commit callbacks. The parent can continue. Registration on a finalized handle returns `pgx.ErrTxClosed` or `sql.ErrTxDone`. An unmanaged transaction or opaque wrapper returns `record.ErrUnmanagedTransaction` at registration. Passing a pool registers outside any transaction, so AfterCommit runs immediately and AfterRollback does nothing.
 
 Keep each transaction on one goroutine. Let the helper own its commit, rollback and savepoints. Callbacks run synchronously. Use a fresh handle to query after outer commit. A panic stops the remaining callbacks and propagates to the caller. A committed write survives a callback panic. A failed commit never runs commit callbacks. PostgreSQL can report a definite rollback, for example when a deferred constraint rejects the commit. When the outcome is uncertain, including a driver error on SQLite commit, Grail drops both callback lists.

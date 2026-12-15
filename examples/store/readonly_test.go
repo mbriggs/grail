@@ -1,0 +1,68 @@
+package main
+
+import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"grail/examples/store/inventory"
+	"grail/examples/store/web"
+	"grail/record"
+)
+
+func TestReadOnlyCatalog(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), storeDB(t)
+	p := inventory.Products
+	tea, err := p.Create(ctx, db, p.Name.Set("Tea"))
+	check(t, err)
+
+	// A failed statement aborts its PostgreSQL transaction. Give each
+	// write a savepoint and check the outer reader remains usable.
+	opts := pgx.TxOptions{AccessMode: pgx.ReadOnly}
+	row, err := record.TransactionTx(ctx, db, opts, func(tx pgx.Tx) (inventory.Product, error) {
+		item, err := p.Preload(p.Subscribers).Sole(ctx, tx)
+		if err != nil || item.Subscribers == nil || item.ID != tea.ID {
+			t.Fatal(item, err)
+		}
+		item.Name = "Coffee"
+		for name, write := range map[string]func(pgx.Tx) error{
+			"save": func(child pgx.Tx) error {
+				_, err := p.Save(ctx, child, item)
+				return err
+			},
+			"destroy": func(child pgx.Tx) error {
+				_, err := p.Destroy(ctx, child, item.ID, item.LockVersion)
+				return err
+			},
+			"bulk": func(child pgx.Tx) error {
+				_, err := p.Where(p.ID.Eq(item.ID)).UpdateAll(ctx, child, p.Name.Set(item.Name))
+				return err
+			},
+		} {
+			err := record.TransactionFunc(ctx, tx, write)
+			var pg *pgconn.PgError
+			if !errors.As(err, &pg) || pg.Code != "25006" {
+				t.Fatalf("%s: %v", name, err)
+			}
+		}
+		w := httptest.NewRecorder()
+		web.Routes(tx).ServeHTTP(w, httptest.NewRequestWithContext(ctx, http.MethodGet, "/products", nil))
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), ">Tea</a>") {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		return item, nil
+	})
+	check(t, err)
+	// The transaction owns the restriction. The returned revision still
+	// permits an explicit write on a different handle.
+	saved, err := p.Save(ctx, db, row)
+	check(t, err)
+	if saved.Name != "Coffee" || saved.LockVersion != tea.LockVersion+1 {
+		t.Fatal(saved)
+	}
+}
