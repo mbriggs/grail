@@ -174,6 +174,9 @@ func releasedShop(t *testing.T, backend string, env []string) {
 	run("bin/grail", "db:generate", "--check")
 	if backend == "sqlite" {
 		run("bin/grail", "jobs:pause", "shop.print")
+		if n := run("bin/grail", "jobs:clear-ready", "shop.print", "1"); n != "0" {
+			t.Fatal(n)
+		}
 		page := run("bin/grail", "jobs:failures", "shop.print")
 		var row struct{ ID, LastError string }
 		if err := json.Unmarshal([]byte(page), &row); err != nil || row.LastError != "printer offline" || row.ID == "" || strings.Contains(page, "Tea") {

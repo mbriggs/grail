@@ -216,7 +216,7 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 	if err := queue.Pause(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	if err := migrations.Rollback(ctx, 1); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
+	if err := migrations.Rollback(ctx, 2); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
 		t.Fatal("rollback resumed queue", err)
 	}
 	if err := queue.Resume(ctx, db); err != nil {
@@ -238,7 +238,7 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 	if worked, err := queue.Poll(db, func(context.Context, int64, int) error { return nil })(ctx); !worked || err != nil {
 		t.Fatal(worked, err)
 	}
-	if err := migrations.Rollback(ctx, 2); err != nil {
+	if err := migrations.Rollback(ctx, 3); err != nil {
 		t.Fatal(err)
 	}
 	if err := migrations.Migrate(ctx); err != nil {

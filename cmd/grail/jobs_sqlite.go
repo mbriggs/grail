@@ -15,6 +15,7 @@ import (
 const sqliteJobsUsage = `SQLite jobs (GRAIL_SQLITE_PATH)
 grail jobs:queues
 grail jobs:status|jobs:pause|jobs:resume QUEUE
+grail jobs:clear-ready QUEUE [BATCH_SIZE]
 grail jobs:failures QUEUE [failure-JOB-GENERATION]
 grail jobs:retry|jobs:discard QUEUE failure-JOB-GENERATION [...]`
 
@@ -44,6 +45,18 @@ func sqliteJobs(ctx context.Context, path string, args []string, out io.Writer) 
 	}
 	q := sqlitejob.Queue[any](args[1])
 	switch op {
+	case "jobs:clear-ready":
+		opts, err := parseJobOptions(args)
+		if err != nil {
+			return err
+		}
+		db, err := sqlitefile.OpenExisting(path)
+		if err != nil {
+			return err
+		}
+		defer db.Close()
+		n, err := q.ClearReadyInBatches(ctx, db, opts.size)
+		return clearedCount(enc, n, err)
 	case "jobs:status", "jobs:pause", "jobs:resume":
 		if len(args) != 2 {
 			return errors.New(sqliteJobsUsage)

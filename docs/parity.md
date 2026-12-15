@@ -171,6 +171,15 @@ into ready executions, which can occur later during dispatch.
 [Claim tests](../COVERAGE.md#sqlite-queue-controls) cover both sides
 of a pause. SQLite currently selects one explicit queue per poll.
 
+Solid Queue's [batched discard](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/app/models/solid_queue/execution.rb)
+keeps newly unblocked work outside a clear. [PostgreSQL](../job/dispatch.go)
+uses admission IDs. [SQLite](../examples/sqlite/README.md#clear-ready-labels)
+protects jobs released or retried between pages under
+[D66](../DECISIONS.md#d66-which-sqlite-jobs-can-a-batched-clear-remove).
+The [regressions](../COVERAGE.md#clearing-ready-jobs) cover partial failure,
+leased work and new admissions. SQLite cannot yet exercise the upstream
+case where deleting a predecessor unblocks a concurrency key.
+
 ## Supporting application behavior
 
 [signed](../signed/README.md), [calendar](../calendar/README.md) and

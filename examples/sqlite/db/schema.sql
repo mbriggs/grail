@@ -55,7 +55,7 @@ CREATE TABLE grail_jobs_pending (
  failures INTEGER NOT NULL DEFAULT 0,
  last_error TEXT,
  token TEXT
-) STRICT
+, readmitted INTEGER NOT NULL DEFAULT 0) STRICT
 ;
 CREATE TABLE product_photos (
     product_id INTEGER PRIMARY KEY REFERENCES products ON DELETE CASCADE,
@@ -66,6 +66,11 @@ CREATE TABLE product_photos (
 CREATE TABLE grail_jobs_pauses (
  queue TEXT PRIMARY KEY
 ) STRICT, WITHOUT ROWID
+;
+CREATE TABLE grail_jobs_clears (
+ singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+ generation INTEGER NOT NULL
+) STRICT
 ;
 CREATE INDEX products_by_category ON products(category_id)
 ;
@@ -87,9 +92,19 @@ BEGIN
     ON CONFLICT(topic) DO UPDATE SET position=excluded.position;
 END
 ;
+CREATE TRIGGER grail_jobs_readmit AFTER UPDATE OF token, failed_at ON grail_jobs_pending
+ WHEN (old.token IS NOT NULL OR old.failed_at IS NOT NULL)
+ AND new.token IS NULL AND new.failed_at IS NULL
+ BEGIN
+  UPDATE grail_jobs_pending SET readmitted=coalesce(
+    (SELECT generation FROM grail_jobs_clears WHERE singleton=1),0)
+  WHERE id=new.id;
+ END
+;
 INSERT INTO schema_migrations(version) VALUES (1);
 INSERT INTO schema_migrations(version) VALUES (2);
 INSERT INTO schema_migrations(version) VALUES (20261213052433);
 INSERT INTO schema_migrations(version) VALUES (20261215134542);
 INSERT INTO schema_migrations(version) VALUES (20261215150000);
 INSERT INTO schema_migrations(version) VALUES (20261215232014);
+INSERT INTO schema_migrations(version) VALUES (20261215232507);

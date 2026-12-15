@@ -573,6 +573,25 @@ For negative controls, remove the decoded double-slash check in
 `LocalPath` or accept any two checkbox values in `params.Checkbox`.
 The seeds reject both mutations (`/%2Fhost` and reversed controls).
 
+## Clearing ready jobs
+
+The [upstream trace](job/testdata/process_loss.rb) clears five ready jobs
+from a second queue, preserves the future job and continues claiming
+from the original queue. [TestClearAdmissions](job/sqlite/clear_test.go)
+forces a claim and release, operator retry and backdated enqueue during
+the first one-row page. A job ID ceiling and due-time cutoff alone
+removed four jobs instead of two. The generation check preserves all
+three new admissions. A subsequent atomic clear deletes them while
+leaving the scheduled job, live and expired leases, parked failure and
+unrelated queue intact.
+
+[TestSQLiteJobRecovery](cmd/grail/jobs_test.go) aborts the second
+two-row page and checks both the reported count and the remaining
+work. [TestReleasedShop](cmd/grail/release_test.go) clears a paused
+queue before retrying its parked job. The tests force transitions
+with triggers and real SQLite files. They do not measure fairness
+under sustained contention or cover concurrent schema downgrades.
+
 ## SQLite queue controls
 
 Before the claim predicate changed, [TestPausedClaims](job/sqlite/admin_test.go)

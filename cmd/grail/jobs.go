@@ -223,10 +223,7 @@ func (o jobOptions) forQueue(ctx context.Context, db *pgx.Conn, enc *json.Encode
 		return enc.Encode(n)
 	case "jobs:clear-ready":
 		n, err := q.ClearReadyInBatches(ctx, db, size)
-		if err != nil {
-			return fmt.Errorf("cleared %d jobs before failure: %w", n, err)
-		}
-		return enc.Encode(n)
+		return clearedCount(enc, n, err)
 	case "jobs:pause":
 		return q.Pause(ctx, db)
 	case "jobs:resume":
@@ -271,4 +268,11 @@ func encodeStats(enc *json.Encoder, stats job.Stats) error {
 		job.Stats
 		HumanLatency string
 	}{stats, stats.HumanLatency()})
+}
+
+func clearedCount(enc *json.Encoder, n int64, err error) error {
+	if err != nil {
+		return fmt.Errorf("cleared %d jobs before failure: %w", n, err)
+	}
+	return enc.Encode(n)
 }

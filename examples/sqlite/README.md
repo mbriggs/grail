@@ -107,9 +107,11 @@ The application owns retention. Use [bounded trimming](../../cable/README.md#bat
 Install the queue in an existing SQLite application with
 `grail generate install --sqlite job` and `grail db:migrate --sqlite FILE`.
 Repeat both commands for an existing installation to add
-[queue pauses](db/migrate/20261215232014_pause_sqlite_jobs.job.sql).
+[queue pauses](db/migrate/20261215232014_pause_sqlite_jobs.job.sql) and
+[batched clearing](db/migrate/20261215232507_clear_sqlite_jobs.job.sql).
 Upgrade all workers before relying on pauses. Older workers ignore them.
-The example includes both migrations. Resume all paused queues before
+The example includes all three migrations. Finish any batched clears
+before a schema downgrade. Resume all paused queues before
 rolling back the pause table. Dropping the original queue table also
 requires an empty queue, including scheduled and failed jobs.
 
@@ -193,6 +195,22 @@ resume. Latency measures the oldest ready job's time since eligibility,
 including time paused. Legacy immediate jobs stored zero for their due
 time. They count as ready but contribute no age. SQLite has no blocked
 state, so `Blocked` is always zero.
+
+### Clear ready labels
+
+**This permanently deletes work, even on a paused queue.** For example,
+after a warehouse reprints its labels from a new inventory snapshot,
+`grail jobs:clear-ready inventory.labels 100` deletes due, unclaimed labels
+in groups of at most 100. Omitting the size uses 500. Check the database
+path and queue name first. The operation preserves future work, parked
+failures and all leases, including expired ones.
+
+`Labels.ClearReadyInBatches(ctx, db, 100)` fixes the eligible set when
+it starts. A new label or a job released or retried between pages
+survives. Each page commits independently. On error the count includes
+completed pages. Running the command again selects a fresh set.
+For one atomic delete, use `Labels.ClearReady(ctx, tx)` inside a
+transaction. This holds SQLite's writer until commit or rollback.
 
 ### Recover failed labels
 

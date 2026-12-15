@@ -286,4 +286,22 @@ func TestSQLiteJobRecovery(t *testing.T) {
 	if err := db.QueryRowContext(ctx, "SELECT id FROM grail_jobs_pending").Scan(&remaining); err != nil || remaining != 1 {
 		t.Fatal(remaining, err)
 	}
+
+	exec(`INSERT INTO grail_jobs_pending(queue,payload) VALUES ('labels',X'01'),('labels',X'02'),('labels',X'03');
+ CREATE TRIGGER keep_last BEFORE DELETE ON grail_jobs_pending WHEN old.id=5 BEGIN SELECT RAISE(ABORT,'printer busy'); END`)
+	for _, args := range []string{"jobs:clear-ready", "jobs:clear-ready labels 0", "jobs:clear-ready labels 2 extra"} {
+		if err := app.run(ctx, strings.Fields(args)); err == nil {
+			t.Fatal(args)
+		}
+	}
+	if err := app.run(ctx, strings.Fields("jobs:clear-ready labels 2")); err == nil || !strings.Contains(err.Error(), "cleared 2 jobs before failure") {
+		t.Fatal(err)
+	}
+	exec("DROP TRIGGER keep_last")
+	if got := run("jobs:clear-ready labels"); got != "2" {
+		t.Fatal(got)
+	}
+	if got := run("jobs:queues"); got != "[]" {
+		t.Fatal(got)
+	}
 }

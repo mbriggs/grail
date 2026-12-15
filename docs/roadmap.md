@@ -83,9 +83,9 @@ handlers for streaming and other paths where they are simpler.
   and dependency. Ship and verify each port. Keep open engine differences
   explicit and link closed items to evidence. A completed inventory alone
   does not establish parity.
-  After [SQLite queue controls](parity.md#queue-controls), compare
-  clearing ready jobs and selecting by priority across queues. Preserve
-  scheduled jobs and leases during clears. Measure the writer cost of
+  After [SQLite queue controls](parity.md#queue-controls) and
+  [batched clears](../COVERAGE.md#clearing-ready-jobs), compare explicit
+  queue order with global priority. Measure the writer cost of
   priority selection against the oldest-eligible queue before proceeding
   to concurrency limits.
 

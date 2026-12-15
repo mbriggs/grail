@@ -1925,6 +1925,25 @@ with attachment. Putting those operations behind one provider interface
 would conceal which writes can roll back. Revisit the boundary with a
 remote service where publication and cleanup fail independently.
 
+### D66. Which SQLite jobs can a batched clear remove?
+
+Keep the original job ID for external deduplication. Limit each clear to
+the jobs ready at its start. If a printer takes label 42 and releases it
+between pages, the next page must leave 42 alone. Even a timestamp plus
+the job ID cannot distinguish two admissions in one millisecond. The
+[regression](job/sqlite/clear_test.go) deleted both a released job and
+a retried one with that strategy.
+
+Solid Queue bounds the operation by execution ID. PostgreSQL uses
+admission IDs. SQLite increments a single generation at the start of
+each batched clear and captures the highest job ID and clock in the
+same statement. A [trigger](job/sqlite/migrations/003_clear_sqlite_jobs.sql)
+records the current generation when a lease or failure returns to waiting.
+Earlier clears skip those rows. A later clear can select them again.
+This costs a column, a counter and an extra update on readmission.
+It avoids copying a backlog into memory or holding the writer between
+pages. Use `Labels.ClearReady(ctx, tx)` for all-or-nothing deletion.
+
 ## Pending
 
 None.

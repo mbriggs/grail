@@ -35,6 +35,13 @@ if ARGV.fetch(0) == "claim"
   raise unless queue.paused? && queue.size == 63
   raise unless SolidQueue::ReadyExecution.claim(["delivery"], 64, worker.id).empty?
   raise unless worker.claimed_executions.count == 1
+  cleanup = SolidQueue::Queue.find_by_name("cleanup")
+  5.times { SolidQueue::Job.create!(queue_name: "cleanup", class_name: "Label", arguments: {}, scheduled_at: Time.current) }
+  future = SolidQueue::Job.create!(queue_name: "cleanup", class_name: "Label", arguments: {}, scheduled_at: 1.hour.from_now)
+  raise unless cleanup.size == 5
+  cleanup.clear
+  raise unless SolidQueue::Job.where(queue_name: "cleanup").pluck(:id) == [future.id]
+  future.destroy!
   2.times { queue.resume }
   raise if queue.paused?
   raise unless SolidQueue::ReadyExecution.claim(["delivery"], 64, worker.id).size == 63
