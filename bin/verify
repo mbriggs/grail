@@ -132,6 +132,11 @@ if [ "$mode" = fuzz ]; then
     exit 0
 fi
 
+# Populate the file proxy used by the isolated shop with verified dependencies.
+if [ "$mode" != fast ]; then
+    go mod tidy -diff
+fi
+
 # Start static vet checks before initializing PostgreSQL so they finish during cluster boot.
 if [ "$mode" = full ]; then
     go vet ./... >"$tmp/vet.log" 2>&1 &

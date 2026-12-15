@@ -9,12 +9,26 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strconv"
+	"runtime/debug"
 	"strings"
 )
 
-// This checkout's module path is grail. Resolve a local replacement until
-// the framework has a published module path and version.
+const frameworkModule = "github.com/mbriggs/grail"
+
+// A checkout build can carry a VCS-derived pseudo-version even when it
+// has never been published. Only pin the version of a module installation.
+func installedVersion(info *debug.BuildInfo) string {
+	if info == nil || info.Main.Path != frameworkModule || info.Main.Replace != nil || info.Main.Version == "(devel)" {
+		return ""
+	}
+	for _, setting := range info.Settings {
+		if setting.Key == "vcs" {
+			return ""
+		}
+	}
+	return info.Main.Version
+}
+
 func sourceDirectory(path string) (string, error) {
 	if path == "" {
 		_, file, _, ok := runtime.Caller(0)
@@ -22,13 +36,17 @@ func sourceDirectory(path string) (string, error) {
 			path = filepath.Join(filepath.Dir(file), "../..")
 		}
 	}
+	const missing = "set GRAIL_ROOT or pass --source pointing to a Grail checkout"
+	if path == "" {
+		return "", errors.New(missing)
+	}
 	root, err := filepath.Abs(path)
 	if err != nil {
 		return "", err
 	}
 	data, err := os.ReadFile(filepath.Join(root, "go.mod"))
-	if err != nil || !strings.HasPrefix(string(data), "module github.com/mbriggs/grail\n") {
-		return "", errors.New("set GRAIL_ROOT or pass --source pointing to a Grail checkout")
+	if err != nil || !strings.HasPrefix(string(data), "module "+frameworkModule+"\n") {
+		return "", errors.New(missing)
 	}
 	return root, nil
 }
@@ -61,10 +79,7 @@ func (c cli) newApp(ctx context.Context, args []string) error {
 	if !validAppModule(*module) {
 		return fmt.Errorf("invalid application module %q", *module)
 	}
-	root, err := sourceDirectory(*source)
-	if err != nil {
-		return err
-	}
+
 	parent := filepath.Dir(target)
 	if err := os.MkdirAll(parent, 0755); err != nil {
 		return err
@@ -74,7 +89,7 @@ func (c cli) newApp(ctx context.Context, args []string) error {
 		return err
 	}
 	defer os.RemoveAll(stage)
-	if err := writeGoMod(stage, *module, root); err != nil {
+	if err := writeGoMod(stage, *module, *source); err != nil {
 		return err
 	}
 	if err := writeSkeleton(stage, resource{Module: *module, SQLite: *sqlite}); err != nil {
@@ -101,7 +116,7 @@ func (c cli) newApp(ctx context.Context, args []string) error {
 }
 
 func validAppModule(module string) bool {
-	return !strings.HasPrefix(module, "-") && module != "github.com/mbriggs/grail" && !strings.HasPrefix(module, "github.com/mbriggs/grail/") && !strings.ContainsAny(module, " \t\r\n")
+	return !strings.HasPrefix(module, "-") && module != frameworkModule && !strings.HasPrefix(module, frameworkModule+"/") && !strings.ContainsAny(module, " \t\r\n")
 }
 
 func tidyModule(ctx context.Context, dir string) error {
@@ -114,11 +129,19 @@ func tidyModule(ctx context.Context, dir string) error {
 	return nil
 }
 
-func writeGoMod(stage, module, root string) error {
-	if strings.ContainsAny(root, " \t\"") {
-		root = strconv.Quote(root)
+func writeGoMod(stage, module, source string) error {
+	info, _ := debug.ReadBuildInfo()
+	version := installedVersion(info)
+	var replace string
+	if source != "" || version == "" {
+		root, err := sourceDirectory(source)
+		if err != nil {
+			return err
+		}
+		version = "v0.0.0"
+		replace = fmt.Sprintf("\nreplace %s => %q\n", frameworkModule, root)
 	}
-	body := fmt.Sprintf("module %s\n\ngo 1.27.0\n\nrequire github.com/mbriggs/grail v0.0.0\n\nreplace github.com/mbriggs/grail => %s\n\ntool github.com/mbriggs/grail/cmd/grail\n", module, root)
+	body := fmt.Sprintf("module %s\n\ngo 1.27.0\n\nrequire %s %s\n%s\ntool %s/cmd/grail\n", module, frameworkModule, version, replace, frameworkModule)
 	return os.WriteFile(filepath.Join(stage, "go.mod"), []byte(body), 0644)
 }
 

@@ -125,11 +125,11 @@ also exposes asset invalidation, browser behavior and JavaScript dependencies.
 compatible changes with an older open tab. Keep asset retention, bundler
 and provider selection with applications.
 
-[Railties equivalents](../cmd/grail/new.go) still use a checkout-local
-module replacement. [Fresh shop tests](../cmd/grail/new_test.go) cover
-edited files and both database engines. They do not demonstrate installing
-a released module or authoring request tests without Grail's internal
-database utilities. These are separate release checks.
+[Fresh shop tests](../cmd/grail/new_test.go) exercise checkout development
+and edited files. The [distribution rehearsal](../COVERAGE.md#public-imports)
+installs versioned tools and runs public application tests on both engines
+without a checkout replacement. A published tag and an upgrade between
+different framework revisions remain separate release checks.
 
 ## Review findings checked against the implementation
 

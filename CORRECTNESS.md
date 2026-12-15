@@ -218,6 +218,15 @@ CI runs
 [golangci-lint](.golangci.yml) for staticcheck SA diagnostics,
 HTTP response body leaks and duration multiplication.
 
+Full and external verification run `go mod tidy -diff` to check the module
+and populate the download cache. [TestReleasedShop](cmd/grail/release_test.go)
+requires a Git checkout and PostgreSQL. It packages working files selected by
+`git ls-files`, so stage new files before testing. Child Go commands use
+`-trimpath`, a private module cache and file proxies for synthetic releases
+and cached dependencies. Checksum database lookup is disabled only in those
+offline children. With `GRAIL_TEST_URL` set, replay with
+`go test ./cmd/grail -run '^TestReleasedShop$'`. See [limits](COVERAGE.md#public-imports).
+
 `bin/verify fuzz` [lists compiled targets](tools/testlog/fuzz.go)
 using `go test -json -list '^Fuzz'` and fuzzes each for five seconds by
 default. It requires a minimum count and positive executions in the Go

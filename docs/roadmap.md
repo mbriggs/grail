@@ -18,11 +18,10 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
 
 ## Before release · Operate a port
 
-- [ ] **Distribution (D57).** Install `github.com/mbriggs/grail` at a fixed
-  version outside the checkout.
-  Generate, test and upgrade a shop using the public guide without local
-  replacement paths or private test utilities. Verify both clean install
-  and migration with queued work.
+- [ ] **Public distribution (D57).** When a release is authorized, repeat
+  the [offline rehearsal](../COVERAGE.md#public-imports) against a published
+  tag with normal checksum verification. On the next release, upgrade from
+  the previous tag with real queued work on both engines.
 
 ## Completion standard
 

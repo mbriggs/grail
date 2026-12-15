@@ -1,0 +1,171 @@
+package main
+
+import (
+	"archive/zip"
+	"fmt"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime/debug"
+	"strings"
+	"testing"
+
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testdb"
+)
+
+func TestInstalledVersion(t *testing.T) {
+	version := "v0.0.0-20261215173336-aaf3bfd8fee3"
+	info := debug.BuildInfo{Main: debug.Module{Path: frameworkModule, Version: version}}
+	if installedVersion(&info) != version {
+		t.Fatal("lost installed pseudo-version")
+	}
+	info.Settings = []debug.BuildSetting{{Key: "vcs", Value: "git"}}
+	if installedVersion(&info) != "" {
+		t.Fatal("pinned checkout revision")
+	}
+	info.Settings = nil
+	info.Main.Replace = &debug.Module{Path: "../grail"}
+	if installedVersion(&info) != "" {
+		t.Fatal("pinned replaced dependency")
+	}
+	info.Main.Replace = nil
+	info.Main.Version = "(devel)"
+	if installedVersion(&info) != "" {
+		t.Fatal("pinned development build")
+	}
+}
+
+// Serve two synthetic releases from a file proxy. Keep the module cache
+// private so these versions can never mask a real release on the host.
+func releaseProxy(t *testing.T, root string, versions ...string) string {
+	t.Helper()
+	dir := filepath.Join(root, "proxy", frameworkModule, "@v")
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(os.MkdirAll(dir, 0755))
+	write := func(name string, b []byte) {
+		t.Helper()
+		must(os.WriteFile(filepath.Join(dir, name), b, 0644))
+	}
+	list := exec.CommandContext(t.Context(), "git", "ls-files", "-z")
+	list.Dir = "../.."
+	paths, err := list.Output()
+	must(err)
+	mod, err := os.ReadFile("../../go.mod")
+	must(err)
+	write("list", []byte(strings.Join(versions, "\n")+"\n"))
+	for _, v := range versions {
+		write(v+".mod", mod)
+		write(v+".info", fmt.Appendf(nil, `{"Version":%q,"Time":"2026-01-01T00:00:00Z"}`, v))
+		f, err := os.Create(filepath.Join(dir, v+".zip"))
+		must(err)
+		z := zip.NewWriter(f)
+		for name := range strings.SplitSeq(strings.TrimSuffix(string(paths), "\x00"), "\x00") {
+			data, err := os.ReadFile(filepath.Join("../..", name))
+			must(err)
+			w, err := z.Create(frameworkModule + "@" + v + "/" + name)
+			must(err)
+			_, err = w.Write(data)
+			must(err)
+		}
+		must(z.Close())
+		must(f.Close())
+	}
+	cache, err := exec.CommandContext(t.Context(), "go", "env", "GOMODCACHE").Output()
+	must(err)
+	fileURL := func(path string) string { return (&url.URL{Scheme: "file", Path: filepath.ToSlash(path)}).String() }
+	return fileURL(filepath.Join(root, "proxy")) + "," + fileURL(filepath.Join(strings.TrimSpace(string(cache)), "cache/download"))
+}
+
+func TestReleasedShop(t *testing.T) {
+	root := t.TempDir()
+	proxy := releaseProxy(t, root, firstRelease, secondRelease)
+	env := append(os.Environ(),
+		"GOWORK=off", "GRAIL_ROOT=", "GRAIL_ENV=development", "GRAIL_SQLITE_PATH=",
+		"GOPROXY="+proxy, "GOSUMDB=off", "GONOPROXY=none",
+		"GOMODCACHE="+filepath.Join(root, "modules"), "GOFLAGS=-trimpath -modcacherw")
+	run := testcases.Expect(t, 2)
+	for _, backend := range []string{"sqlite", "postgres"} {
+		run(backend, func(t *testing.T) {
+			releasedShop(t, backend, env)
+		})
+	}
+}
+
+const firstRelease, secondRelease = "v0.0.0-rc.1", "v0.0.0-rc.2"
+
+func releasedShop(t *testing.T, backend string, env []string) {
+	root := t.TempDir()
+	args := []string{"go", "run", frameworkModule + "/cmd/grail@" + firstRelease, "new"}
+	if backend == "sqlite" {
+		args = append(args, "--sqlite")
+		env = append(env, "DATABASE_URL=invalid")
+	} else {
+		db := testdb.Postgres(t)
+		conn := db.Config().ConnString()
+		env = append(env, "DATABASE_URL="+conn, "GRAIL_APP_TEST_URL="+conn)
+	}
+	dir := root
+	run := func(args ...string) string {
+		t.Helper()
+		cmd := exec.CommandContext(t.Context(), args[0], args[1:]...)
+		cmd.Dir, cmd.Env = dir, env
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	run(append(args, "shop")...)
+	dir = filepath.Join(root, "shop")
+	checkVersion := func(v string) {
+		t.Helper()
+		if got := run("go", "list", "-m", "-f", "{{.Version}} {{if .Replace}}replaced{{end}}", frameworkModule); got != v {
+			t.Fatalf("module %q, want %s", got, v)
+		}
+		if got := run("go", "list", "-f", "{{.Module.Version}}", frameworkModule+"/cmd/grail"); got != v {
+			t.Fatalf("CLI version %q, want %s", got, v)
+		}
+	}
+	checkVersion(firstRelease)
+	run("bin/grail", "g", "scaffold", "Product", "name:string", "inventory_count:integer")
+	run("bin/grail", "g", "install", "job")
+	run("bin/grail", "db:prepare")
+	probe, err := os.ReadFile("testdata/release_" + backend + ".go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "release_test.go"), probe, 0644); err != nil {
+		t.Fatal(err)
+	}
+	exercise := func(stage string) {
+		t.Helper()
+		if got := run("go", "list", "-f", "{{.Imports}} {{.TestImports}} {{.XTestImports}}", "./..."); strings.Contains(got, frameworkModule+"/internal/") {
+			t.Fatal(got)
+		}
+		env = append(env, "SHOP_STAGE="+stage)
+		out := run("go", "test", "-count=1", "-v", "./...")
+		tests := []string{"TestProducts", "TestUpgrade"}
+		if stage == "deliver" {
+			tests = append(tests, "TestReviews")
+		}
+		for _, test := range tests {
+			if !strings.Contains(out, "--- PASS: "+test+" (") || strings.Contains(out, "--- SKIP:") {
+				t.Fatal(out)
+			}
+		}
+	}
+	exercise("enqueue")
+	run("go", "get", frameworkModule+"@"+secondRelease)
+	checkVersion(secondRelease)
+	run("bin/grail", "g", "scaffold", "Review", "product:references", "body:text")
+	run("bin/grail", "db:migrate")
+	run("bin/grail", "db:generate", "--check")
+	exercise("deliver")
+}

@@ -66,7 +66,23 @@ D57 moves production imports, generators, scaffold templates, required
 tests and the example import audit to `github.com/mbriggs/grail`.
 [Archive measurements](docs/record.md#public-module-path) record the cost.
 The module rename leaves encryption associated data and fragment protocol
-labels untouched. The existing local scaffold check still uses a checkout.
+labels untouched. [TestNewApp](cmd/grail/new_test.go) exercises local development.
+
+[TestReleasedShop](cmd/grail/release_test.go) builds two synthetic versions
+from the same tracked source. Both PostgreSQL and SQLite shops pin the
+tool and library, scaffold products, install jobs and enqueue work.
+After `go get` they add reviews with a foreign key, migrate, check generation
+and run generated request tests. A transactional worker creates one product
+from the old job and finds no work on its next poll. Child skips, private
+imports and module replacements fail the check. Removing version detection
+made creation fail under `-trimpath`.
+
+The CLI adds 23 net production lines and removes a checkout replacement
+from versioned manifests. No new public type, application edit or database
+statement is required for version selection. Clean build time and CLI
+allocations were unmeasured. This exercises an application schema change.
+It leaves public distribution, historical framework compatibility and
+browser upgrades to separate checks.
 
 ## Replica lag and rollback
 

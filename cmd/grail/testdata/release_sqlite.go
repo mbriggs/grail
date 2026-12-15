@@ -1,0 +1,43 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"os"
+	"testing"
+
+	"shop/domain"
+
+	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/record/sqlite"
+	_ "modernc.org/sqlite"
+)
+
+func TestUpgrade(t *testing.T) {
+	ctx := t.Context()
+	db, err := sql.Open("sqlite", "db/development.sqlite3?_txlock=immediate")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	const q sqlitejob.Queue[string] = "shop.print"
+	if os.Getenv("SHOP_STAGE") == "enqueue" {
+		if err := q.Enqueue(ctx, db, "Tea"); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	poll := q.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, _ int64, name string) error {
+		_, err := domain.Products.Create(ctx, tx, domain.Products.Name.Set(name), domain.Products.InventoryCount.Set(1))
+		return err
+	})
+	for _, want := range []bool{true, false} {
+		if worked, err := poll(ctx); err != nil || worked != want {
+			t.Fatal(worked, err)
+		}
+	}
+	var n int
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM products WHERE name='Tea'").Scan(&n); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+}

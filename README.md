@@ -42,7 +42,27 @@ bin/grail server
 
 For SQLite, start with `grail new --sqlite shop` and omit the DATABASE_URL export. The app and its `bin/grail` launcher default to `db/development.sqlite3`. Set `GRAIL_SQLITE_PATH` to select another file. SQLite uses 64-bit integer fields and immediate write transactions. PostgreSQL uses 32-bit integer fields and locks the row during edits.
 
-The directory must be new. The Go module path defaults to the directory name. Until Grail has a published module, the generated `go.mod` points at this checkout with an absolute `replace`. Update that path if you move the checkout. Use `grail new --source /path/to/grail shop` if the installer cannot locate the source. Inside the app use `bin/grail` for the local Go tool and database defaults.
+The directory must be new. The Go module path defaults to the directory name. Inside the app use `bin/grail` for the local Go tool and database defaults.
+
+A CLI built from source writes an absolute `replace` in the shop's `go.mod`. Update it if you move the checkout. For a local build with `-trimpath`, pass `--source /path/to/grail` or set `GRAIL_ROOT`. Either override also selects checkout development for a versioned CLI.
+
+Once your Go proxy serves Grail, you can create a shop without a checkout. Set `VERSION` to an available module version and leave `GRAIL_ROOT` unset. The generated shop pins both the library and `go tool grail` to that version. We have [tested this with a local proxy](COVERAGE.md#public-imports). A public release is still pending.
+
+```sh
+go run github.com/mbriggs/grail/cmd/grail@"$VERSION" new --module example.com/shop shop
+cd shop
+```
+
+To upgrade a versioned shop, set `NEXT_VERSION` to the desired version. Review its release notes for any required migrations. With the app's database configured, run
+
+```sh
+go get github.com/mbriggs/grail@"$NEXT_VERSION"
+bin/grail db:migrate
+bin/grail db:generate --check
+go test ./...
+```
+
+For an older checkout-based app using the short module path `grail`, change that prefix to `github.com/mbriggs/grail` in imports and the `require`, `replace` and `tool` directives. Run `go mod tidy`, regenerate records with `bin/grail db:generate` and run the app tests.
 
 The server checks database connectivity and pending migrations at startup. Use `bin/grail server -b 127.0.0.1 -p 4000` to change the listener. Interrupt or SIGTERM allows up to ten seconds for active requests to finish. The [health endpoint](http://127.0.0.1:3000/up) and `/up.json` report process liveness without querying the database.
 
