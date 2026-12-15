@@ -1564,76 +1564,52 @@ API ships. The [explicit trial](PERSISTENCE.md#constraint-attribution-costs)
 added 210 generated lines without removing a production check. The
 counterexamples now exercise shipped operations directly.
 
-## Pending
-
 ### D55. What should installing authentication do to existing routes?
 
-Rails includes Authentication in ApplicationController and requires a
-session by default. Controllers opt out with allow_unauthenticated_access.
-Grail applications can already have public product pages, checkout,
-webhooks and third-party handlers on the same mux. A generator cannot
-infer their intended audience. The first generated slice protects the
-session page and leaves those mount points alone.
+Installing authentication makes sign-in the default for every existing
+and new action that inherits ApplicationController. This follows Rails'
+generated Authentication concern. The generator must tell the developer
+which controllers this affects. Preserve ordinary HTTP handlers and
+existing route declarations. A webhook registered directly with the mux
+keeps its own authentication policy.
 
-**Recommendation.** Follow Rails for controllers. Install the session
-requirement on ApplicationController so that new actions inherit it.
-Keep ordinary HTTP handlers independent. A shop might opt out for two
-catalog actions and inherit the default for every mutation. This sketch
-uses illustrative names, with the exception scoped to session enforcement.
+The application controller declares the session requirement. Controllers
+declare narrow exceptions. For a shop, the catalog can be public while
+edits and every new action require a session. The following sketches
+describe the convention. Exact Go spellings are illustrative.
 
 ```go
-type ProductsController struct {
-    ApplicationController
+func (c *ApplicationController) Filters() {
+    c.Before(c.RequireAuthentication)
 }
 
-func (*ProductsController) AllowUnauthenticated(action string) bool {
-    return action == "Index" || action == "Show"
+func (c *ProductsController) Filters() {
+    c.Skip(c.RequireAuthentication, web.Only("Index", "Show"))
+    c.Before(c.LoadProduct, web.Only("Show", "Edit", "Update", "Destroy"))
 }
 ```
 
-The controller owns both the default and the exceptions. Routes stay
-unchanged. Identify the actual controller action even when a page wraps
-it or two routes share it. A URL, HTTP verb or template name cannot
-identify that action reliably. The sketch leaves the representation of
-action identity open. Unknown actions must require a session.
+Allow login and password recovery explicitly. A skip removes only the
+named check on the selected actions. Keep rate limits, CSRF protection
+and independent authorization. Run authentication before private lookups.
+Missing credentials can lead to login with a safe local return. An error
+reading the session must reach error handling.
 
-Make login and recovery reachable without a session. Preserve unrelated
-preparation, form protection and authorization when skipping sign-in.
-Test a controller with its own preparation method. Go method promotion
-allows that method to shadow one on an embedded controller. Authentication
-must still run before loading private data. A failed lookup must halt
-the action, and a database error must remain distinguishable from a
-missing session.
-
-This changes the audience of existing controllers on installation.
-Warn the developer and exercise the transition on an existing shop.
-The alternative is additive installation with explicit route groups.
-
-```go
-public.Handle("GET /catalog", catalog)
-private.Handle("GET /orders", orders)
-public.Handle("/", requireSession(db, private))
-```
-
-Grouping can protect ordinary HTTP handlers too, but splitting public and
-private actions within one resource gets awkward. An existing application
-can also forget to protect a new resource. Decide the default and the
-scope of exceptions before changing generator behavior.
+This deliberately changes the audience of existing controller actions.
+The current [generator](cmd/grail/authentication.go) still protects only
+the session page. Preserving that behavior would leave new resources
+public by omission. Splitting the router into public and private groups
+would also make a reader inspect the router to know a controller's policy.
 
 ### D56. How should routes and controller filters compose?
 
-The scaffold lists resources in `web/routes.go` but each controller also
-[registers routes](cmd/grail/scaffold/controller.tmpl). Campfire's Rails
-`config/routes.rb` shows the whole resource tree together. Its messages
-controller separately scopes room lookup, message lookup, administration
-and a read cache around index. A public catalog with private mutations
-needs the same separation on a smaller scale.
-
-**Recommendation for a trial.** Keep one editable routes file by default.
-Let it choose the resource, nesting and exposed actions. Keep dependencies
-explicit. Try a generated binding that returns today's `web.Actions`.
-It can bind typed pages and method expressions without taking a mux.
-Keep ordinary handlers available. Illustrative application code follows.
+**One route tree by default.** Keep paths, nesting, resource selection,
+verbs and exposed actions in the application's editable `web/routes.go`.
+Developers may extract groups when useful. Controllers own request
+preparation and action behavior. They should have no need to accept a
+mux or register routes. Keep explicit dependencies, ordinary handlers
+and the existing resource vocabulary. For example, a typed binding could
+return `web.Actions` for the existing router.
 
 ```go
 routes := web.NewRoutes(mux)
@@ -1641,22 +1617,31 @@ rooms := routes.Resources("rooms", "room", Rooms{DB: db}.Actions())
 rooms.Resources("messages", "message", Messages{DB: db}.Actions())
 ```
 
-Declare filters on controllers. Start with the inherited session
-requirement in D55 and one local record lookup. Compare typed action
-identifiers emitted with the bindings against names checked at startup.
-PageAction.Run wraps many different action methods. A function address
-cannot reliably identify the underlying action. Avoid capturing a
-receiver from startup when composing per-request callbacks. Compare the
-generated glue and stale binding errors with startup discovery before
-choosing either. Test ordinary actions and typed pages on two routes
-with different paths to the same action.
+Conventional resource binding may select only the standard actions.
+Additional endpoints require an explicit route. Adding an exported helper
+must never publish it. Preserve the action's identity through typed page
+wrappers and route aliases. A URL, template name or function address is
+insufficient. Prefer typed references where practical. Validate any names
+at startup and reject unknown actions or skip targets.
 
-Use Action Pack's `test/controller/filters_test.rb` as the reference
-for conditional skips, halting at each position, nested around callbacks
-and exception paths. Trace the order of session check, lookup, action,
-rendering and response commit. Grail's [Send](web/controller.go) renders
-after the action returns. An around filter intended to cache rendered
-content must observe render failures before it publishes. Compare this
-with ordinary HTTP middleware before adding more callback kinds. A
-controller can already use Go defer for local cleanup. Keep this pending
-until both the shop and Campfire demonstrate simpler application code.
+**Controller filters.** Compose inherited and local declarations in order,
+base first. A Go method shadowing a promoted method must never suppress
+the parent chain. Bind callbacks to the current request's controller.
+Support before, after and around behavior, action selection with only and
+except, and explicit inherited skips. A before filter can continue,
+return a response or fail. Halting skips subsequent preparation, the action
+and success callbacks. Entered around filters unwind in reverse order.
+Keep cleanup safe on errors and panics. Pass context explicitly.
+
+Verify ordering against Action Pack's `test/controller/filters_test.rb`.
+Campfire's MessagesController scopes room lookup, message lookup and
+administration differently and wraps index in a read cache. Grail's
+[Send](web/controller.go) renders after the method returns. Include
+buffered rendering in the success boundary so a failed render cannot
+publish cached content or leak a staged response. Keep transport concerns
+and streaming in HTTP handlers. Authorization that depends on mutable
+membership still belongs in the write transaction.
+
+## Pending
+
+None.

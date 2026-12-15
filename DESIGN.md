@@ -89,7 +89,13 @@ keeps verification together. Driver isolation depends on package imports.
 
 ### Resources and controllers
 
-Group [routes](web/README.md#resource-routes) by capability and handlers by shared request preparation.
+Keep the [route tree](web/README.md#resource-routes) in one editable
+`web/routes.go` by default. Group routes by capability and handlers by
+shared request preparation. [Controller filters](DECISIONS.md#d56-how-should-routes-and-controller-filters-compose)
+own inherited preparation and action exceptions. Installing
+[authentication](DECISIONS.md#d55-what-should-installing-authentication-do-to-existing-routes)
+makes sign-in the controller default. Direct HTTP handlers keep their own
+access rules.
 A controller can serve several resources. Regenerating a join code needs
 only a create handler for `POST /account/join_code`. In [Campfire](examples/campfire/web/messages.go),
 listing and posting share a signed-in user and room ID. Editing and

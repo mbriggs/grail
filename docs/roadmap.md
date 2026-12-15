@@ -1,21 +1,40 @@
 # Grail roadmap
 
 **Deliver complete workflows that applications can use outside this
-repository.** Build on [mail delivery](../COVERAGE.md#mail-boundaries) to
-exercise workers, credentials and attachments through the public APIs.
+repository.** Start with a shop where a developer can read the URL tree
+in one file and understand access rules from the controllers.
 The [parity audit](parity.md) explains the order. [Design](../DESIGN.md)
 governs scope and [decisions](../DECISIONS.md) record the contracts.
 A checked item moves to the [coverage ledger](../COVERAGE.md) with its
 regression and limits. Earlier trials remain in the [view study](view-study.md),
 [record study](record.md) and [formal investigation](formal.md).
 
-## Now · Generated authentication
+## Now · Application routes, controller filters and authentication
 
-- [ ] **Route protection.** [Generated sessions and resets](../COVERAGE.md#editable-session-handlers)
-  preserve existing access rules. Resolve [D55](../DECISIONS.md#d55-what-should-installing-authentication-do-to-existing-routes)
-  and compare [controller filters and route bindings](../DECISIONS.md#d56-how-should-routes-and-controller-filters-compose)
-  before changing how the generator mounts existing resources. Exercise a
-  public catalog, private orders and login recovery on both engines.
+- [ ] **One application route tree.** Follow [D56](../DECISIONS.md#d56-how-should-routes-and-controller-filters-compose)
+  in a new shop and an edited scaffold. Move registration out of controller
+  methods into `web/routes.go`. Show nested resources, selected actions,
+  a custom endpoint and a plain handler together. Preserve path parameters,
+  URL helpers, HEAD, 404 and 405 with Allow. Check that a helper never
+  becomes an endpoint and generation preserves developer edits.
+- [ ] **Inherited filters.** Exercise a typed page, an explicit response
+  and an aliased action through the same request-scoped chain. Compare
+  Rails traces for only, except, skips, halts at each position, after
+  ordering and nested around cleanup. Fail startup on invalid selectors.
+  Prove a child declaration cannot shadow a parent check. Inject lookup,
+  action and render failures and panics. Check isolation under concurrent
+  requests and zero publication of failed responses.
+- [ ] **Authentication by default.** Apply [D55](../DECISIONS.md#d55-what-should-installing-authentication-do-to-existing-routes)
+  to [existing shops](../COVERAGE.md#editable-session-handlers) on both
+  engines. Demonstrate the access change on installation, then opt out
+  catalog reads in the controller. Verify private orders, a newly added
+  action, independent webhooks, login, safe return, logout and password
+  recovery in Chromium. Keep CSRF and rate limits on public actions.
+- [ ] **Application cutover.** Compare Stockroom products and Campfire
+  messages with the existing handlers. Trace room access, ownership,
+  conditional reads, Turbo responses and cache publication through
+  rendering. Keep membership checks at the write boundary. Remove
+  superseded registration and guards where the public path covers them.
 
 ## Before 1.0 · Reduce persistence build costs
 
