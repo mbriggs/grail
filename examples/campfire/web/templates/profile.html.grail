@@ -1,5 +1,5 @@
 {{ view.Title("Profile") }}<form class="panel" method="post" enctype="multipart/form-data" action="/users/me/profile">
-<input type="hidden" name="authenticity_token" value="{{ view.Token() }}"><input type="hidden" name="_method" value="PATCH">
+{% render "csrf", view.Forms().Token %}<input type="hidden" name="_method" value="PATCH">
 <h1>Profile</h1>
 {% if view.Alert != "" %}<p role="alert">{{ view.Alert }}</p>{% end %}
 <label>Name <input name="user[name]" autocomplete="name" required value="{{data.Viewer.Name}}"></label>
@@ -12,7 +12,7 @@
 <button class="submit">Save</button><a href="/">Back to rooms</a>
 </form>
 <form class="panel" method="post" action="/users/me/avatar">
-<input type="hidden" name="authenticity_token" value="{{ view.Token() }}"><input type="hidden" name="_method" value="DELETE">
+{% render "csrf", view.Forms().Token %}<input type="hidden" name="_method" value="DELETE">
 <img src="/users/me/avatar" alt="Current avatar" width="64"><button type="submit">Remove avatar</button>
 </form>
 <fieldset class="panel" id="appearance" hidden>

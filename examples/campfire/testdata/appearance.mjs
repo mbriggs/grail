@@ -6,6 +6,13 @@ try {
   await page.emulateMedia({colorScheme: "light"})
   const profile = base + "/users/me/profile"
   await page.goto(profile)
+  assert.equal(await page.title(), "Profile · Campfire")
+  const param = await page.locator('head meta[name="csrf-param"]').getAttribute("content")
+  const token = await page.locator('head meta[name="csrf-token"]').getAttribute("content")
+  assert.equal(param, "authenticity_token")
+  assert.ok(token)
+  const forms = await page.evaluate(name => Array.from(document.forms, form => new FormData(form).getAll(name)), param)
+  assert.deepEqual(forms, [[token], [token]])
   const group = page.getByRole("group", {name: "Appearance"})
   async function verify(choice, effective) {
     const result = await group.evaluate(group => {

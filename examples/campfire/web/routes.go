@@ -47,7 +47,8 @@ func formatted(message chat.Message) template.HTML {
 	return html
 }
 
-var pages = template.Must(web.Templates().ParseFS(files, "templates/*.html"))
+// The legacy pages and typed layouts share one static set of asset tags.
+var pages = template.Must(web.Templates().ParseFS(files, "templates/*.html", "templates/layouts/_assets.html.grail"))
 
 type app struct {
 	shutdown    <-chan struct{}

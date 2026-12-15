@@ -4,23 +4,13 @@ import (
 	"html/template"
 	"io"
 	"net/http"
-	"strings"
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/web"
 )
 
-type document struct{ web.ViewContent }
-
-// The remaining html/template pages use the same head.
-func (d *document) Head(token string) (template.HTML, error) {
-	var out strings.Builder
-	err := pages.ExecuteTemplate(&out, "documentHead", struct{ Title, Token string }{d.PageTitle(), token})
-	return template.HTML(out.String()), err
-}
-
 type messageDocument struct {
-	document
+	web.ViewContent
 	ApplicationHelper
 	web.FormHelpers
 	BodyClass string

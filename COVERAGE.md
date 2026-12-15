@@ -369,6 +369,18 @@ standalone card still render the previous revision. This checks the
 declared receiver contracts. Dynamic targets need their own registrations.
 See [the rendering comparison](docs/view-study.md#stockroom-field-rendering).
 
+[Campfire's head](examples/campfire/web/document_test.go) matches
+html/template for a title containing a closing tag, with an empty or
+hostile token. After reloading changed stylesheet markup, both the pinned
+and current snapshots must reference their own stylesheet. Static tags
+shared by the engines cannot contain template actions. Room and editor
+comparisons cover 64 and 16 documents respectively, including frames.
+[Chromium](examples/campfire/testdata/appearance.mjs) checks the profile
+title, both forms' token values against the head and theme changes across
+tabs. [Action View](web/meta_test.go) supplies the token emission matrix.
+The app embeds files at build time. The reload test uses an in-memory
+filesystem. See [costs](docs/view-study.md#campfire-document-head).
+
 ## Regional editor
 
 [Stockroom](examples/store/locale_test.go) submits a Canadian French edit,

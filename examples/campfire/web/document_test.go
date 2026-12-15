@@ -5,13 +5,14 @@ import (
 	"html/template"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web"
 )
 
-// The old room and editor share the same timeline and head as the new
+// The old room and editor share the same timeline and static assets as the new
 // documents. Allow the moved scripts and the leading newline consumed by textarea.
 var oldDocuments = template.Must(template.Must(web.Templates().Funcs(template.FuncMap{
 	"file": func(m chat.Message) (template.HTML, error) {
@@ -21,7 +22,7 @@ var oldDocuments = template.Must(template.Must(web.Templates().Funcs(template.Fu
 	},
 	"pageSize":  func() int { return chat.PageSize },
 	"formatted": formatted,
-}).ParseFS(files, "templates/session.html", "templates/messages.html")).ParseFiles("testdata/room_editor.html"))
+}).ParseFS(files, "templates/session.html", "templates/messages.html", "templates/layouts/_assets.html.grail")).ParseFiles("testdata/room_editor.html"))
 
 func priorDocument(t testing.TB, name string, p *page) string {
 	t.Helper()
@@ -74,6 +75,57 @@ func roomFixture(n int) *page {
 	p.Cursor.Search = "a <b>"
 	p.Stream = "stream&"
 	return p
+}
+
+// The legacy templates and typed layouts read the same static asset tags.
+// A change to the typed set must never pick up a different revision via pages.
+func TestDocumentHead(t *testing.T) {
+	const head web.View[*messageDocument, string] = "templates/layouts/_head.html.grail"
+	const assets = "templates/layouts/_assets.html.grail"
+	source := fstest.MapFS{}
+	for _, path := range []string{string(head), assets} {
+		data, err := files.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		source[path] = &fstest.MapFile{Data: data}
+	}
+	tags := string(source[assets].Data)
+	if strings.Contains(tags, "{{") || strings.Contains(tags, "{%") {
+		t.Fatal("shared asset tags must remain static")
+	}
+	views, err := web.LoadViews(source, head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const title = `</title><script>alert("x")</script>&`
+	var legacy strings.Builder
+	if err := pages.ExecuteTemplate(&legacy, "head", title); err != nil {
+		t.Fatal(err)
+	}
+	first := views.Snapshot()
+	source[assets].Data = []byte(strings.Replace(tags, "/assets/campfire.css", "/assets/next.css", 1))
+	if err := views.Reload(source); err != nil {
+		t.Fatal(err)
+	}
+	for _, token := range []string{"", `"><script>bad()</script>&`} {
+		var meta strings.Builder
+		if err := pages.ExecuteTemplate(&meta, "csrf_meta", token); err != nil {
+			t.Fatal(err)
+		}
+		want := strings.Replace(legacy.String(), "</head>", meta.String()+"</head>", 1)
+		for _, snapshot := range []*web.ViewSnapshot{first, views.Snapshot()} {
+			d := new(messageDocument)
+			d.Title(title)
+			if snapshot != first {
+				want = strings.Replace(want, "/assets/campfire.css", "/assets/next.css", 1)
+			}
+			got, err := head.Render(snapshot, d, token)
+			if err != nil || string(got) != want {
+				t.Fatalf("head %q, want %q: %v", got, want, err)
+			}
+		}
+	}
 }
 
 func TestRoomDocument(t *testing.T) {

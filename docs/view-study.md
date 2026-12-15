@@ -1248,8 +1248,7 @@ missing-layout handling into shared rendering.
 
 [Campfire's profile](../examples/campfire/web/templates/profile.html.grail)
 sets a title before its [layout](../examples/campfire/web/templates/layouts/profile.html.grail)
-runs. Both use one receiver per render. The head still comes from the
-shared html/template helper, so it changes only on rebuild. The typed
+runs. Both use one receiver per render. The [document head](#campfire-document-head) now uses a typed partial. The typed
 page, its partials and the chosen layout compile into one snapshot.
 Missing convention candidates can fall back. A read error, broken
 template or incompatible receiver prevents publication.
@@ -1290,9 +1289,8 @@ the median of three runs changed as follows.
 | 50 | 48.80 µs, 1,128 allocs | 51.08 µs, 1,155 allocs | 54.30 µs, 1,199 allocs |
 
 Navigation immediately follows the form, so the example keeps it inline.
-Use sections when the layout needs the content elsewhere. The typed
-path still adds a second capture and a bridge to the shared head. Keep
-this internal while assessing rendering costs. Three alternating warm
+Use sections when the layout needs the content elsewhere. At the time, the typed
+path added a second capture and a bridge to the shared head. Three alternating warm
 builds took 2.636 and 2.637 s median and the web archive grew from
 130,133,526 to 130,227,920 bytes. The change adds 120 net framework
 lines and six application Go lines, with no new grammar, public API,
@@ -1615,3 +1613,40 @@ Keep the wrapper here. It already has its title and can stream into the
 response buffer. A layout that needs sections contributed by the body
 has a reason to capture the body first. These runs did not measure
 compiler memory or rebuild latency.
+
+## Campfire document head
+
+The [message](../examples/campfire/web/templates/layouts/messages.html.grail)
+and [profile](../examples/campfire/web/templates/layouts/profile.html.grail)
+layouts render the same [head](../examples/campfire/web/templates/layouts/_head.html.grail).
+As in Action View's `TemplateRenderer#render_with_layout`, the page
+runs first so the layout sees the title and deferred scripts. Each
+layout passes its token to the head. The profile uses the same request
+helper for its two forms. A Turbo Frame still bypasses the layout.
+
+Previously, the layouts called a Go helper that rendered the head through
+a separate html/template set and returned trusted HTML. The typed layout
+now captures the head and its asset references in its own snapshot.
+Older pages still use html/template. Both engines read one
+[static asset list](../examples/campfire/web/templates/layouts/_assets.html.grail).
+Keep it free of expressions. Each engine owns its own document opening,
+title escaping and metadata. This repeats three lines of boilerplate
+and keeps script order identical. The legacy templates change on rebuild.
+
+Medians of five 300 ms runs on Go 1.27.3 darwin/arm64, Apple M5 Pro,
+against 2a721bd. Run `BenchmarkProfileResponse` and the typed cases of
+`BenchmarkRoomDocument` in `examples/campfire/web` with `-benchmem`.
+The profile fixture has no request token. The room fixture includes a
+token and renders editable messages outside the fragment cache.
+
+| Render | µs/op | B/op | Allocations/op |
+| --- | ---: | ---: | ---: |
+| Profile, no rooms | 9.58 → 9.09 | 17,240 → 16,115 | 145 → 136 |
+| Profile, 50 rooms | 57.35 → 57.15 | 56,398 → 55,040 | 1,207 → 1,198 |
+| Room, no selection | 13.70 → 12.94 | 15,600 → 13,659 | 240 → 225 |
+| Room, 40 messages | 439 → 443 | 411,033 → 407,942 | 7,480 → 7,460 |
+
+The populated timings are close. The change saves 11 net production Go
+lines and adds four template lines. Campfire web has 3,464 production Go
+lines at this point. Framework code, generated code, public API and SQL
+are unchanged. These runs exclude rebuilds and database work.

@@ -17,7 +17,7 @@ const profilePath = "/users/me/profile"
 
 type profileController struct {
 	web.Controller
-	document
+	web.ViewContent
 	app   *app
 	user  *chat.User
 	Alert string
@@ -41,8 +41,6 @@ func (c *profileController) Profile(ctx context.Context) (profileData, error) {
 func profileRooms(viewer chat.User, rooms []chat.Room) profileData {
 	return profileData{viewer, groupRooms(rooms, 0, nil)}
 }
-
-func (c *profileController) Token() string { return web.Token(c.Request) }
 
 var profileAction = web.Page("profile", (*profileController).Profile)
 var profileViews = mustViews(web.LoadViews(profileTemplates(), profileAction))

@@ -37,8 +37,9 @@ handlers for streaming and other paths where they are simpler.
   omission rules and reject file collisions. Retired `Selection.Columns` (D12).
 - [ ] **Views and helpers.** [Stockroom](view-study.md#stockroom-field-rendering)
   shares a typed fields partial and keeps its measured page wrapper.
-  Compare Campfire's document layout and shared helpers on the same
-  screens. Remove unnecessary rendering bridges and measure remaining code.
+  [Campfire's layouts](view-study.md#campfire-document-head) share one head.
+  Evaluate the remaining timeline and search rendering bridges and measure
+  the application code.
   Apply the [view checks](#evidence-required-for-the-view-layer).
 - [ ] **Public testing and development.** Build an external app from public
   docs alone. Isolate databases, submit authenticated forms and assert job
