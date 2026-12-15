@@ -19,7 +19,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"grail/examples/campfire/chat"
 	"grail/examples/campfire/web"
-	"grail/internal/outbound"
 	"grail/job"
 	"grail/mailer"
 )
@@ -193,7 +192,8 @@ func TestVerificationRecipient(t *testing.T) {
 // Quoted-printable wrapping must preserve long URLs and token boundaries.
 func decodedMail(t *testing.T, letter mailer.Message) string {
 	t.Helper()
-	wire, err := (outbound.Letter{Message: letter, From: "invite@example.org", ID: "join@example.org"}).Encode(time.Now())
+	letter.From, letter.ID = "invite@example.org", "join@example.org"
+	wire, err := letter.Encode(time.Now())
 	check(t, err)
 	msg, err := mail.ReadMessage(bytes.NewReader(wire))
 	check(t, err)
@@ -477,10 +477,12 @@ func TestSelectedWorker(t *testing.T) {
 		t.Fatal("mailbox output differs from captured verification mail")
 	}
 	// A newer writer can capture a rich delivery alongside the old invitation.
-	_, err = db.Exec(ctx, `ALTER TABLE grail_jobs.deliveries ADD COLUMN html text, ADD COLUMN files jsonb;
- INSERT INTO grail_jobs.deliveries(job_id,recipient,subject,body,html,files)
- VALUES(-1,'other@example.org','Notes','Text only','<p>Notes</p>','[{"name":"notes.txt","data":"SGk="}]')`)
-	check(t, err)
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		return mailer.Capture(ctx, tx, -1, mailer.Message{
+			Recipient: "other@example.org", Subject: "Notes", Body: "Text only", HTML: "<p>Notes</p>",
+			Attachments: []mailer.Attachment{{Name: "notes.txt", Type: "text/plain", Data: []byte("Hi")}},
+		})
+	}))
 	plain := out.String()
 	out.Reset()
 	check(t, runWith([]string{"mailbox"}))

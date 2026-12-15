@@ -6,14 +6,14 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
-	"grail/internal/outbound"
+	"grail/mailer"
 	"grail/model"
 	"grail/record"
 )
 
 func Subscribe(ctx context.Context, db record.DB, productID int64, email string) error {
 	normalized := strings.ToLower(strings.TrimSpace(email))
-	if !utf8.ValidString(email) || !outbound.ValidAddress(normalized) {
+	if !utf8.ValidString(email) || !mailer.ValidAddress(normalized) {
 		var errs model.Errors[Subscriber]
 		errs.Add(Subscribers.Email, "Enter a valid email address.")
 		return errs.Err()

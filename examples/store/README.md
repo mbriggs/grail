@@ -109,17 +109,17 @@ transport receives two messages with the same Message-ID. Use a provider
 that deduplicates on a stable key if duplicates are unacceptable.
 
 [The Rails comparison](inventory/testdata/preview.rb) decodes both previews
-through Ruby Mail and checks the addresses, subject, alternatives in order
+through Ruby Mail and checks the addresses, display names, Reply-To, subject, alternatives in order
 and three ordered attachments including an empty file and a Unicode CSV
 filename. It also checks that a subject containing literal MIME syntax
 survives decoding. Filenames can differ across readers. Go preserves
 `=?UTF-8?B?VGVh?=` literally while Ruby Mail reads it as `Tea` even with
 a percent-encoded filename parameter. The comparison ignores dates, generated IDs,
-boundaries and choice of transfer encoding. [The internal encoder](../../internal/outbound/letter.go)
+boundaries and choice of transfer encoding. [The public encoder](../../mailer/README.md)
 accepts one bare recipient. Stockroom checks that the normalized address
 fits the encoder's 980-byte header value limit before subscribing.
 The encoder buffers the message. Inline images, SMTP
-and multiple recipients remain outside the trial.
+and multiple recipients remain outside this example.
 
 The [reply trial](inventory/mail_test.go) mounts a password-protected
 [relay](../../internal/mailbox/inbound.go) on a local TLS test server.

@@ -9,7 +9,7 @@ that weights a working lease protocol against a missing mailer.
 **The main gap is delivery to application developers.** A new shop can
 save a typed record, detect a stale edit and enqueue a PostgreSQL job. It
 can now use public controller actions, typed HTML pages and rollback-safe
-error matching. Stockroom still needs private rendering and mail code. A second gap is composition. Testing an upload, a signed
+error matching. Stockroom still needs private rendering and inbound mail code. A second gap is composition. Testing an upload, a signed
 reference and a broadcast separately does not prove a former member
 cannot see an attachment on replay.
 
@@ -33,13 +33,12 @@ go list -f '{{range .Imports}}{{$.ImportPath}} {{.}}{{"\\n"}}{{end}}' ./examples
 | Direct application dependency | Why a separate module cannot copy the example yet |
 | --- | --- |
 | `dispatch`, `view` | Both web packages still use private rendering adapters. The [scaffold](../cmd/grail/scaffold/views.tmpl) uses public bindings. |
-| `outbound` | Both main packages read captured text. Their domain packages also rely on recipient validation or MIME composition. |
 | `mailbox` | Stockroom's [unsubscribe handler](../examples/store/inventory/inbound.go) uses an internal rejection sentinel. Its relay runs in tests. |
 
 SQLite inventory has no direct production import of these packages.
 Its [worker](../examples/sqlite/queue_test.go) runs in tests. Likewise
 `richbody` powers public Parse but its signed document is a trial.
-`jobrun` belongs behind the worker API. Moving all eight packages to
+`jobrun` belongs behind the worker API. Moving these packages to
 the root would expose implementation details and leave the application
 design unfinished. Check direct imports in shipped examples separately
 from dependencies of Grail itself.
@@ -104,7 +103,7 @@ independent of the renderer's measured value.
 | Active Job and Solid Queue | [PostgreSQL jobs](../job/README.md) have durable claims, retries, concurrency limits, continuations, batches and scheduling. [Recovery](../COVERAGE.md#job-savepoint-failures) includes lost replies. | SQLite has a tested internal lease worker. Typed callers cannot configure retry policy yet. Claiming one job differs from Solid Queue's batched claim. Compare eligibility order and writer hold time under backlog. |
 | Solid Cache | [FetchMulti and failure policy](../cache/README.md#when-the-database-is-unavailable) distinguish missing values, read failure and uncertain publication. Solid Cache rescues selected transient database exceptions. | Keep the application fallback explicit. Measure outage behavior under simultaneous misses. Sampled pruning can miss exact targets. A failed counter operation cannot silently become zero. |
 | Solid Cable and Action Cable | [Retained replay](../cable/shared_test.go) covers two engines. [Campfire](../examples/campfire/web/cable.go) authenticates each socket, registers disconnects and rechecks sessions. | A retained cursor does not guarantee browser catch-up. Compare upstream batched writes, trim races and reconnect under membership change. D54 must simplify the application without sharing mutable room state. |
-| Action Mailer | [Capture](../mailer/capture.go) stores one plain message per PostgreSQL job. [Stockroom](../examples/store/inventory/mailer.go) composes rich MIME privately. | D50 needs public composition, preview and delivery of the same message. A provider can accept a send before acknowledgement is lost. Stable IDs help deduplication but cannot guarantee exactly-once delivery. |
+| Action Mailer | [Message](../mailer/README.md) supports rich capture and MIME delivery. [Stockroom](../examples/store/inventory/mailer.go) uses it for preview and external delivery. | D50 still needs shared text and HTML templates. A provider can accept a send before acknowledgement is lost. Stable IDs help deduplication but cannot guarantee exactly-once delivery. |
 | Action Mailbox | Rails stores source via Active Storage and schedules after commit. [The relay trial](../internal/mailbox/inbound.go) commits source and job together. | D51 needs installation, first-match routing, MIME access, failure inspection and retry after exhaustion. A parked job with a pending receipt and a failed receipt with no job need different recovery paths. |
 | Active Storage | [Campfire files](../COVERAGE.md#attachment-downloads) cover authorization, rollback, byte ranges and deletion. [Storage](../storage/file.go) exposes filenames, image decoding and thumbnails. | Rails permits several attachments to one blob. Prove last-reference purge, checksums, direct-upload cleanup, variants, signed access and service failure beyond Campfire's database rows. |
 | Action Text | [Parse](../richtext/content.go) returns sanitized display and plain text. The [document trial](../examples/campfire/PORT.md#signed-document-trial) keeps verified references separate from visibility. | Exercise D49 in real compose, edit, indexing, replay and notification flows. Rails attachment attributes are not authorization. Test stale, missing and revoked targets across rooms. |
@@ -140,7 +139,7 @@ and template measurements above are from the linked experiments.
 | --- | --- |
 | Response staging contradicts middleware | Reproduced on both 200 and 304. [Dispatch](../web/controller.go) now clones initial headers, freezes on first write and publishes only on success. This also preserves Del and repeated cookies without maintaining a header allowlist. |
 | Return path loses an encoded backslash in search data | Reproduced and [fixed](../internal/dispatch/redirect_test.go). Keep path checks separate from query and fragment. Literal backslashes and control characters remain invalid. |
-| Relay rejects a trusted HTTPS proxy and mail permits invalid UTF-8 bodies | Both reproduced and [fixed](../COVERAGE.md#mail-boundaries). The public mail interfaces still need the same tests. |
+| Relay rejects a trusted HTTPS proxy and mail permits invalid UTF-8 bodies | Both reproduced and [fixed](../COVERAGE.md#mail-boundaries). The public encoder retains the UTF-8 checks. Repeat proxy tests on the public relay. |
 | Fragment keys are portable after encoding the template digest | Incomplete. [Campfire](../examples/campfire/web/message_view.go) also passes a binary digest. The current memory store accepts both. A stable cross-process namespace must distinguish [same-named Go types](../internal/view/fragment_test.go), deployments and helper changes. No persistent fragment store ships. |
 | Earliest due time can replace the oldest eligible ID | Different ordering. If job 1 was scheduled for noon and job 2 was immediately due, both are eligible at 13:00. With no intervening poll, ID order picks 1 and due order picks 2. Measure the [fallback query](../internal/sqlitejob/queue.go) before trading away that behavior. |
 | Two unwrap helpers are interchangeable | [Single](../internal/errtree/single.go) checks the whole chain. [Attempt](../internal/jobrun/attempt.go) must stop at the first matching wrapper, even when it contains multiple causes. Sharing traversal requires preserving both stopping rules. |

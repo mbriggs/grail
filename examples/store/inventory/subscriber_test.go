@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"grail/internal/outbound"
 	"grail/internal/testdb"
+	"grail/mailer"
 	"grail/model"
 	"grail/record"
 )
@@ -35,7 +35,7 @@ func TestSubscriptionRecipient(t *testing.T) {
 	if err != nil || sub.Email != address {
 		t.Fatal("expected a single normalized recipient", err)
 	}
-	letter := outbound.Letter{From: "alerts@example.org", ID: "restock@example.org"}
+	letter := mailer.Message{From: "alerts@example.org", ID: "restock@example.org"}
 	letter.Recipient = sub.Email
 	if _, err := letter.Encode(sub.CreatedAt); err != nil {
 		t.Fatal(err)

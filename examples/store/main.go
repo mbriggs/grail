@@ -14,8 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"grail/examples/store/inventory"
 	"grail/examples/store/web"
-	"grail/internal/outbound"
 	"grail/job"
+	"grail/mailer"
 	"grail/record"
 	"grail/signed"
 	platform "grail/web"
@@ -68,7 +68,7 @@ func run(args []string, out io.Writer) error {
 			defer stop()
 			return (job.Supervisor{}).Run(ctx, db, worker.Process("store"))
 		case "mailbox":
-			return outbound.WriteMailbox(ctx, db, out)
+			return mailer.WriteMailbox(ctx, db, out)
 		default:
 			return errors.New("usage: store [work|worker|workers|mailbox|preview]")
 		}

@@ -7,7 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/crypto/bcrypt"
-	"grail/internal/outbound"
+	"grail/mailer"
 	"grail/model"
 )
 
@@ -20,7 +20,7 @@ func Recipient(raw string) (string, bool) {
 		return "", false
 	}
 	email := normalize(raw)
-	return email, outbound.ValidAddress(email)
+	return email, mailer.ValidAddress(email)
 }
 
 type Registration struct {

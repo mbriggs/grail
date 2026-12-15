@@ -23,7 +23,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"grail/internal/mailbox"
-	"grail/internal/outbound"
 	"grail/internal/testdb"
 	"grail/job"
 	"grail/mailer"
@@ -475,6 +474,10 @@ func TestRailsRestockPreview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	preview.FromName = "Tea, Inc."
+	preview.RecipientName = "Renée"
+	preview.ReplyTo = "returns@example.org"
+	preview.ReplyToName = "Returns"
 	plain, err := preview.Encode(time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -483,7 +486,7 @@ func TestRailsRestockPreview(t *testing.T) {
 	for i := range data {
 		data[i] = byte(i)
 	}
-	preview.Files = []outbound.File{
+	preview.Attachments = []mailer.Attachment{
 		{Name: "stock.bin", Type: "application/octet-stream", Data: data},
 		{Name: "empty.bin", Type: "application/octet-stream"},
 		{Name: "résumé + 茶.csv", Type: "text/csv", Data: []byte("Tea,3\r\n")},

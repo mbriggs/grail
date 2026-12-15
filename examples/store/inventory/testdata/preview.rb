@@ -9,7 +9,9 @@ class StockroomMailer < ActionMailer::Base
       attachments["empty.bin"] = { mime_type: "application/octet-stream", content: "" }
       attachments["résumé + 茶.csv"] = { mime_type: "text/csv", content: "Tea,3\r\n" }
     end
-    mail(from: "alerts@example.org", to: "reader@example.org", subject: "Tea & coffee is back in stock") do |format|
+    mail(from: email_address_with_name("alerts@example.org", "Tea, Inc."),
+         to: email_address_with_name("reader@example.org", "Renée"),
+         reply_to: email_address_with_name("returns@example.org", "Returns"), subject: "Tea & coffee is back in stock") do |format|
       format.text { render plain: "View product: https://store.example.org/products/1\nUnsubscribe: https://store.example.org/unsubscribe/preview" }
       format.html do
         render html: %q{<p><a href="https://store.example.org/products/1">Tea &amp; coffee</a> is back in stock.</p><p><a href="https://store.example.org/unsubscribe/preview">Unsubscribe</a></p>}.html_safe
@@ -30,7 +32,10 @@ end
 
 def inspect_message(wire)
   message = Mail.read_from_string(wire)
-  [message.from, message.to, message.subject, tree(message)]
+  addresses = %i[from to reply_to].map do |field|
+    message[field].addrs.map { |a| [a.address, a.display_name] }
+  end
+  [addresses, message.subject, tree(message)]
 end
 
 # Decode both wires through Mail so randomly chosen boundaries, dates,

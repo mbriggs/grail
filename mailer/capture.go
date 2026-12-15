@@ -1,27 +1,41 @@
-// Package mailer captures messages locally for development and request tests.
+// Package mailer composes MIME messages and captures local deliveries.
 package mailer
 
 import (
 	"context"
+	"errors"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"grail/record"
 )
 
-type Message struct{ Recipient, Subject, Body string }
-
 // Capture records at most one message per job in the PostgreSQL job schema.
 // A retry keeps the first committed message. Use a separate job per recipient.
 func Capture(ctx context.Context, tx pgx.Tx, jobID int64, m Message) error {
-	_, err := tx.Exec(ctx, `INSERT INTO grail_jobs.deliveries(job_id,recipient,subject,body)
- VALUES ($1,$2,$3,$4) ON CONFLICT(job_id) DO NOTHING`, jobID, m.Recipient, m.Subject, m.Body)
+	// JSON would silently replace invalid UTF-8 in attachment metadata.
+	for _, a := range m.Attachments {
+		if !utf8.ValidString(a.Name) || !utf8.ValidString(a.Type) {
+			return errors.New("invalid UTF-8 in attachment metadata")
+		}
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO grail_jobs.deliveries(
+ job_id,recipient,subject,body,recipient_name,from_name,reply_to,reply_to_name,sender,message_id,html,attachments)
+ VALUES ($1,$2,$3,$4,nullif($5,''),nullif($6,''),nullif($7,''),nullif($8,''),
+ nullif($9,''),nullif($10,''),nullif($11,''),$12)
+ ON CONFLICT(job_id) DO NOTHING`, jobID, m.Recipient, m.Subject, m.Body,
+		m.RecipientName, m.FromName, m.ReplyTo, m.ReplyToName, m.From, m.ID, string(m.HTML), m.Attachments)
 	return err
 }
 
+// All reads captured parts in job order, including attachment bytes.
 func All(ctx context.Context, db record.DB) ([]Message, error) {
-	rows, err := db.Query(ctx, "SELECT recipient,subject,body FROM grail_jobs.deliveries ORDER BY job_id")
+	rows, err := db.Query(ctx, `SELECT recipient,subject,body,
+ coalesce(recipient_name,''),coalesce(from_name,''),coalesce(reply_to,''),coalesce(reply_to_name,''),
+ coalesce(sender,''),coalesce(message_id,''),coalesce(html,''),attachments
+ FROM grail_jobs.deliveries ORDER BY job_id`)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, pgx.RowToStructByName[Message])
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[Message])
 }

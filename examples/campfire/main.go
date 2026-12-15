@@ -20,8 +20,8 @@ import (
 	"grail/cable"
 	"grail/examples/campfire/chat"
 	"grail/examples/campfire/web"
-	"grail/internal/outbound"
 	"grail/job"
+	"grail/mailer"
 	"grail/signed"
 	platform "grail/web"
 )
@@ -148,7 +148,7 @@ func command(ctx context.Context, db *pgxpool.Pool, config web.Config, args []st
 	case "rooms:recount":
 		return recountRooms(ctx, db, args[1:], out)
 	case "mailbox":
-		return outbound.WriteMailbox(ctx, db, out)
+		return mailer.WriteMailbox(ctx, db, out)
 	default:
 		return errors.New("usage: campfire [work|worker|scheduler|dispatcher|mailbox|rooms:recount [ROOM_ID]]")
 	}

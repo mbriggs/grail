@@ -436,9 +436,8 @@ func TestRestock(t *testing.T) {
 	if len(letters) != 2 {
 		t.Fatal("mailed deleted subscription")
 	}
-	// Simulate adding rich parts while the text-only command is deployed.
-	_, err = db.Exec(ctx, `ALTER TABLE grail_jobs.deliveries ADD COLUMN html text, ADD COLUMN files jsonb;
- UPDATE grail_jobs.deliveries SET html='<p>Tea</p>', files='[{"name":"stock.csv","data":"VGVh"}]'
+	// The mailbox command prints the plain part even on rich rows.
+	_, err = db.Exec(ctx, `UPDATE grail_jobs.deliveries SET html='<p>Tea</p>', attachments='[{"name":"stock.csv","data":"VGVh"}]'
  WHERE job_id=(SELECT max(job_id) FROM grail_jobs.deliveries)`)
 	check(t, err)
 	var out bytes.Buffer

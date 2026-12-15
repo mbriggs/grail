@@ -1,4 +1,4 @@
-package outbound
+package mailer
 
 import (
 	"bytes"
@@ -11,16 +11,14 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"grail/mailer"
 )
 
-func example() Letter {
-	return Letter{Message: mailer.Message{Recipient: "ada@example.org", Subject: "Café 茶", Body: "First\n" + strings.Repeat("茶 ", 100)}, From: "alerts@example.org", ID: "restock-23@example.org"}
+func example() Message {
+	return Message{Recipient: "ada@example.org", Subject: "Café 茶", Body: "First\n" + strings.Repeat("茶 ", 100), From: "alerts@example.org", ID: "restock-23@example.org"}
 }
 
 // Inspect decoded parts, independent of random MIME boundaries.
-func TestLetter(t *testing.T) {
+func TestMessage(t *testing.T) {
 	for _, variant := range []string{"plain", "alternative", "file", "both"} {
 		t.Run(variant, func(t *testing.T) {
 			l := example()
@@ -28,7 +26,7 @@ func TestLetter(t *testing.T) {
 				l.HTML = "<p>Tea &amp; cake</p>"
 			}
 			if variant == "file" || variant == "both" {
-				l.Files = []File{
+				l.Attachments = []Attachment{
 					{"stock.bin", "application/octet-stream", bytes.Repeat([]byte{0, 1, 2, 255}, 128)},
 					{"empty.bin", "application/octet-stream", nil},
 					{"résumé + 茶.csv", "text/csv", []byte("Tea,3\r\n")},
@@ -56,11 +54,11 @@ func TestLetter(t *testing.T) {
 				t.Fatal(msg.Header, err)
 			}
 			body := readPart(t, msg.Header.Get("Content-Type"), msg.Header.Get("Content-Transfer-Encoding"), msg.Body)
-			if len(l.Files) > 0 {
-				if body.kind != "multipart/mixed" || len(body.parts) != 1+len(l.Files) {
+			if len(l.Attachments) > 0 {
+				if body.kind != "multipart/mixed" || len(body.parts) != 1+len(l.Attachments) {
 					t.Fatal(body)
 				}
-				for i, f := range l.Files {
+				for i, f := range l.Attachments {
 					part := body.parts[i+1]
 					if part.kind != f.Type || part.filename != f.Name || !bytes.Equal(part.data, f.Data) {
 						t.Fatal(part)
@@ -136,23 +134,29 @@ func readPart(t *testing.T, contentType, encoding string, r io.Reader) decoded {
 
 func TestInvalidHeaders(t *testing.T) {
 	const extra = "\r\nBcc: other@example.org"
-	for _, change := range []func(*Letter){
-		func(l *Letter) { l.Body += "\xff" },
-		func(l *Letter) { l.HTML += "\xff" },
-		func(l *Letter) { l.Subject += extra },
-		func(l *Letter) { l.Recipient += extra },
-		func(l *Letter) { l.From += extra },
-		func(l *Letter) { l.ID += "> <new@example.org" },
-		func(l *Letter) { l.Recipient = "a@example.org, b@example.org" },
-		func(l *Letter) { l.Subject = strings.Repeat("s", 1000) },
-		func(l *Letter) { l.Files[0].Name = "../secret" },
-		func(l *Letter) { l.Files[0].Name += extra },
-		func(l *Letter) { l.Files[0].Type += extra },
-		func(l *Letter) { l.Files[0].Type = "multipart/mixed" },
-		func(l *Letter) { l.Files[0].Name = strings.Repeat("a", 1000) },
+	for _, change := range []func(*Message){
+		func(l *Message) { l.Body += "\xff" },
+		func(l *Message) { l.HTML += "\xff" },
+		func(l *Message) { l.Subject += extra },
+		func(l *Message) { l.Recipient += extra },
+		func(l *Message) { l.From += extra },
+		func(l *Message) { l.FromName = extra },
+		func(l *Message) { l.RecipientName = "\xff" },
+		func(l *Message) { l.ReplyTo = "a@example.org" + extra },
+		func(l *Message) { l.ReplyToName = "No address" },
+		func(l *Message) { l.ReplyTo = "a@example.org"; l.ReplyToName = extra },
+		func(l *Message) { l.RecipientName = strings.Repeat("茶", 300) },
+		func(l *Message) { l.ID += "> <new@example.org" },
+		func(l *Message) { l.Recipient = "a@example.org, b@example.org" },
+		func(l *Message) { l.Subject = strings.Repeat("s", 1000) },
+		func(l *Message) { l.Attachments[0].Name = "../secret" },
+		func(l *Message) { l.Attachments[0].Name += extra },
+		func(l *Message) { l.Attachments[0].Type += extra },
+		func(l *Message) { l.Attachments[0].Type = "multipart/mixed" },
+		func(l *Message) { l.Attachments[0].Name = strings.Repeat("a", 1000) },
 	} {
 		l := example()
-		l.Files = []File{{Name: "note.txt", Type: "text/plain"}}
+		l.Attachments = []Attachment{{Name: "note.txt", Type: "text/plain"}}
 		change(&l)
 		if data, err := l.Encode(time.Now()); err == nil || data != nil {
 			t.Errorf("accepted %+v", l)
@@ -186,4 +190,48 @@ func FuzzSubject(f *testing.F) {
 			t.Fatalf("decoded %q instead of %q: %v", got, subject, err)
 		}
 	})
+}
+
+func TestAddresses(t *testing.T) {
+	m := example()
+	m.FromName = "Tea, Inc."
+	m.RecipientName = "Renée"
+	m.ReplyTo = "returns@example.org"
+	m.ReplyToName = "Returns"
+	wire, err := m.Encode(time.Unix(0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg, err := mail.ReadMessage(bytes.NewReader(wire))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for header, want := range map[string]mail.Address{
+		"From":     {Name: m.FromName, Address: m.From},
+		"To":       {Name: m.RecipientName, Address: m.Recipient},
+		"Reply-To": {Name: m.ReplyToName, Address: m.ReplyTo},
+	} {
+		got, err := msg.Header.AddressList(header)
+		if err != nil || len(got) != 1 || *got[0] != want {
+			t.Errorf("%s: %v, %v", header, got, err)
+		}
+	}
+}
+
+func BenchmarkEncode(b *testing.B) {
+	for _, kind := range []string{"plain", "rich"} {
+		b.Run(kind, func(b *testing.B) {
+			m := example()
+			if kind == "rich" {
+				m.HTML = "<p>Tea</p>"
+				m.Attachments = []Attachment{{Name: "stock.bin", Type: "application/octet-stream", Data: make([]byte, 65536)}}
+			}
+			at := time.Unix(0, 0)
+			for b.Loop() {
+				if _, err := m.Encode(at); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
 }

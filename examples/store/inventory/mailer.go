@@ -12,7 +12,7 @@ import (
 	"unicode"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"grail/internal/outbound"
+
 	"grail/job"
 	"grail/mailer"
 )
@@ -55,18 +55,21 @@ func (e restock) message(base string) (mailer.Message, restockPage) {
 	}, page
 }
 
-func (m RestockMailer) compose(id int64, event restock) (outbound.Letter, error) {
+func (m RestockMailer) compose(id int64, event restock) (mailer.Message, error) {
 	origin, err := url.Parse(m.Origin)
 	if err != nil || origin.Scheme != "https" || origin.Hostname() == "" || origin.User != nil || origin.RequestURI() != "/" || origin.Fragment != "" {
-		return outbound.Letter{}, errors.New("expected an HTTPS store origin")
+		return mailer.Message{}, errors.New("expected an HTTPS store origin")
 	}
 	msg, page := event.message("https://" + origin.Host)
 	var html bytes.Buffer
 	if err := restockHTML.Execute(&html, page); err != nil {
-		return outbound.Letter{}, err
+		return mailer.Message{}, err
 	}
 	_, domain, _ := strings.Cut(m.From, "@")
-	return outbound.Letter{Message: msg, From: m.From, ID: fmt.Sprintf("restock-%d@%s", id, domain), HTML: template.HTML(html.String())}, nil
+	msg.From = m.From
+	msg.ID = fmt.Sprintf("restock-%d@%s", id, domain)
+	msg.HTML = template.HTML(html.String())
+	return msg, nil
 }
 
 // Preview uses synthetic subscription data and never calls the provider.
@@ -78,7 +81,7 @@ func (m RestockMailer) Preview() ([]byte, error) {
 	return letter.Encode(time.Now())
 }
 
-func (m RestockMailer) preview() (outbound.Letter, error) {
+func (m RestockMailer) preview() (mailer.Message, error) {
 	e := restock{ProductID: 1, Name: "Tea & coffee"}
 	e.Subscriber.Record = &Subscriber{Email: "reader@example.org", Token: "preview"}
 	return m.compose(0, e)

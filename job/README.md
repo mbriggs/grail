@@ -1,8 +1,12 @@
 # PostgreSQL jobs
 
 Run `grail generate install job` and `grail db:migrate` on a fresh database.
-Commit the [job baseline](migrations/001_job_baseline.sql) copied into
-`db/migrate`. Reinstalling preserves local edits to scoped migrations.
+Commit the [job baseline](migrations/001_job_baseline.sql) and
+[delivery parts](migrations/002_delivery_parts.sql) copied into
+`db/migrate`. Applications on the baseline can repeat both commands
+before deploying the [new mailer](../mailer/README.md). The second
+migration accepts existing text rows. Its rollback refuses to discard
+rich deliveries. Reinstalling preserves local edits to scoped migrations.
 Add `cache` to the install command for the shared counter table.
 
 **Pre-release cutover.** Applications using the earlier 27 scripts need

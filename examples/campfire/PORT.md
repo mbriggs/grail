@@ -140,7 +140,7 @@ Upstream `Users::EmailVerificationsController` strips and lowercases a
 single address before checking Ruby's mailto pattern and rate limits.
 [Campfire](chat/registration.go) rejects malformed UTF-8 before Go can
 replace it during lowercasing, then checks the normalized address with
-the [outbound encoder](../../internal/outbound/letter.go). This preserves
+the [outbound encoder](../../mailer/message.go). This preserves
 Campfire's support for Unicode addresses within the encoder's byte limit.
 Registration, profile changes and the reset form use the same check.
 Malformed addresses receive a bad request on the reset form. Valid

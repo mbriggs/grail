@@ -1242,11 +1242,9 @@ to send and look up current recipients and permissions on each external
 attempt. Keep local transactional capture separate. Never send externally
 inside a transaction that can roll back.
 
-The [Stockroom trial](examples/store/README.md#preview-and-delivery)
-wraps Message in a second type. That preserves today's comparable record
-and the capture table, but makes the caller choose a type by destination.
-A file slice on Message breaks struct equality. The current capture schema
-also stores only text. Keep recipient selection, provider credentials and
+[Stockroom](examples/store/README.md#preview-and-delivery) now uses the
+same message for capture and MIME. Adding ordered attachments breaks
+struct equality. Keep recipient selection, provider credentials and
 attachment size policy in the application.
 
 Capture explicit parts for local tests. This lets an assertion read
@@ -1277,11 +1275,17 @@ the mixed rows through a typed projection with `coalesce(html, '')` and
 nullable attachments. The old All projection returned only plain text in
 both layouts. The [Stockroom](examples/store/store_test.go) and
 [Campfire](examples/campfire/invitation_test.go) commands now share a
-[text reader](internal/outbound/mailbox.go). Both print the plain alternative
-in job order when test SQL adds nullable HTML and files. Campfire inserts
-a newer delivery with a lower job ID to distinguish job order from capture
-order. Repeat with the installed migration and public reader before enabling
-rich writes. Neither the schema nor a rich reader shipped with this trial.
+[text reader](mailer/mailbox.go) streams plain alternatives without loading
+attachment data. The [installed migration](job/migrations/002_delivery_parts.sql)
+adds nullable fields. [Upgrade tests](mailer/capture_test.go) keep old and new
+plain rows through rollback and reject downgrade with rich data. The public
+message and attachment replace the trial wrapper. Capture still uses one
+INSERT. Production Go grew by 49 framework lines and three application
+lines. The migration adds 30 SQL lines. Generated Go is unchanged.
+Build cost was unmeasured.
+On Go 1.27.3, M5 Pro, three 250 ms runs of `BenchmarkEncode` gave medians
+of 2.29 µs and 37 allocations for plain MIME, 45.9 µs and 132 allocations
+with HTML and a 64 KiB file. These measure encoding alone.
 
 Relative to a411423 the trial added 104 net application Go lines and 157
 internal lines, with no new generated code or public framework types.
