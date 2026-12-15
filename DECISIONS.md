@@ -1676,4 +1676,33 @@ publishing a tag.
 
 ## Pending
 
-None.
+### D58. Retire controller-owned resource registration?
+
+**Recommendation.** Remove the package function `web.Resources`, the
+`web.Resource` interface and `Paths.ResourcePath`. Keep the link builders
+on `web.Paths` and the plural and singular methods on `web.Routes`.
+The only remaining Go caller of the package function in this repository
+is a [test fixture](web/routes_test.go).
+
+An existing seven-handler controller can move its path into the route
+file without changing any handlers.
+
+```go
+// Before
+web.Resources(mux, c)
+
+// After
+web.NewRoutes(mux).Resources("products", "id", web.Actions{
+    Index: c.Index, New: c.New, Create: c.Create, Show: c.Show,
+    Edit: c.Edit, Update: c.Update, Destroy: c.Destroy,
+})
+```
+
+The old interface checks that all seven methods exist. Explicit selection
+can omit a route accidentally and costs more lines for a complete resource.
+It also makes the exposed endpoints visible alongside nested routes and
+uses the same registration as [Stockroom](examples/store/web/routes.go),
+where the controller already supplies `products.actions()`. Keep the
+seven-action Rails comparison and both update verbs if we retire the
+shortcut. Both APIs use the same registration code, so this choice leaves
+Campfire's overlapping route precedence unchanged.
