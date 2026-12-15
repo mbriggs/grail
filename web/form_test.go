@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"grail/model"
+	"grail/params"
 	"grail/web"
 )
 
@@ -44,7 +45,7 @@ func TestScalarFormInput(t *testing.T) {
 			v[key] = test.values
 			f := web.NewForm[item]("item", "/items", 0, v)
 			web.Text(&f, title, "Title", "")
-			web.Int64(&f, count, "Count", 5)
+			web.Integer(&f, count, "Count", 5)
 			for range 2 {
 				if f.Valid(model.Errors[item]{}) != test.valid {
 					t.Fatalf("%s = %q: %+v", key, test.values, f.Fields)
@@ -101,11 +102,53 @@ func TestInt64Form(t *testing.T) {
 	count := model.Field[item, int64]("count")
 	for _, raw := range []string{"9223372036854775807", "9223372036854775808"} {
 		f := web.NewForm[item]("item", "/items", 0, url.Values{"item[count]": {raw}})
-		n := web.Int64(&f, count, "Count", 0)
+		n := web.Integer(&f, count, "Count", 0)
 		var errs model.Errors[item]
 		valid := f.Valid(errs)
 		if f.Fields[0].Value != raw || valid != (raw == "9223372036854775807") || valid && n != 9223372036854775807 {
 			t.Fatal(raw, n, f)
 		}
+	}
+}
+
+func TestBoundForm(t *testing.T) {
+	type item struct {
+		Title  string `db:"title"`
+		Count  int32  `db:"count"`
+		Secret string `db:"secret"`
+	}
+	title := model.Field[item, string]("title")
+	count := model.Field[item, int32]("count")
+	secret := model.Field[item, string]("secret")
+	edit := params.Permit(title, count).WithRoot("edit")
+	old := item{"Tea", 8, "stored secret"}
+	for _, titles := range [][]string{nil, {""}, {"<Coffee>"}, {"a", "b"}, {"a\x00"}, {"\xff"}} {
+		for _, counts := range [][]string{nil, {"0"}, {" -3 "}, {"2147483647"}, {"2147483648"}, {"2x"}, {"1", "2"}} {
+			values := url.Values{"edit[title]": titles, "edit[count]": counts, "edit[secret]": {"submitted secret"}}
+			row, err := edit.Apply(old, values)
+			f := web.Bind(edit, "/items", 7, values)
+			got := web.Text(&f, title, "Title", old.Title)
+			n := web.Integer(&f, count, "Count", old.Count)
+			valid := f.Valid(model.Errors[item]{})
+			if (err != nil && row != old) || row.Secret != old.Secret || valid != (err == nil && counts != nil) {
+				t.Fatalf("%q %q: row=%+v err=%v form=%+v", titles, counts, row, err, f)
+			}
+			if valid && (n != row.Count || titles != nil && got != row.Title || titles == nil && (got != "" || row.Title != old.Title)) {
+				t.Fatalf("%q %q: %q %d %+v", titles, counts, got, n, row)
+			}
+			if f.Fields[0].Name != "edit[title]" || f.Fields[0].ID != "edit-title" || f.Fields[1].Value != values.Get("edit[count]") {
+				t.Fatal(f.Fields)
+			}
+		}
+	}
+	for _, values := range []url.Values{nil, {"edit[secret]": {"submitted secret"}}} {
+		f := web.Bind(edit, "/items", 7, values)
+		if web.Text(&f, secret, "Secret", old.Secret) != "" || len(f.Fields) != 0 || f.Valid(model.Errors[item]{}) || len(f.Summary) != 1 {
+			t.Fatal("unselected control disclosed data or passed validation")
+		}
+	}
+	broken := web.Bind(params.Permit(title, title), "/items", 0, nil)
+	if web.Text(&broken, title, "Title", old.Title) != "" || broken.Valid(model.Errors[item]{}) {
+		t.Fatal("invalid selection exposed an earlier field")
 	}
 }

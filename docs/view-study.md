@@ -860,3 +860,37 @@ and explicit entry bindings. It removes three template function
 registrations. Framework code, public concepts, generated code and SQL
 are unchanged. Check how much page preparation survives the controller
 conversion before recommending this pattern for ordinary pages.
+
+## Scalar form binding
+
+[Stockroom](../examples/store/web/products.go) binds the selected columns
+into a narrow ProductInput. The alternative, applying a selection to a
+loaded Product, suits partial edits. It preserves missing attributes and
+returns the original record on conversion failure. Running validation
+on that original would check yesterday's name when today's count is
+malformed. The form instead validates the submitted name alongside the
+count error. A failed form must never reach Save.
+
+Both paths use [the same keys and parser](../params/params.go). Rails'
+`actionpack/test/controller/parameters/parameters_permit_test.rb` covers
+the permitted shape. Grail additionally checks target widths and rejects
+duplicate scalar values. [The HTML tests](../web/form_test.go) compare
+both paths and check controls outside the selection. [Generated app
+tests](../cmd/grail/new_test.go) add an unselected column after scaffolding
+and exercise edited validation rules on both engines.
+
+Against e06ef4e, Go 1.27.3 on M5 Pro, three alternating warm edits to
+Stockroom's products.go took 565 → 588 ms median. The web archive grew
+from 26,887,150 to 27,618,528 bytes. Three 400 ms runs of
+`go test ./examples/store/web -run '^$' -bench BenchmarkCreateRejected -benchmem`
+gave 14.88 → 14.91 µs, 19,344 → 19,400 bytes and 312 → 311 allocations.
+That path renders an HTTP rejection with no database. Successful saves
+have unchanged SQL.
+
+The framework adds 38 lines across params and web. Stockroom adds six.
+The scaffold adds a params import and a selection with one entry per
+field. Record generation is unchanged. Bind accepts a Selection, Key
+resolves permitted names and Scalar replaces the separate web parser.
+Integer now covers both widths, replacing Int64. The selection repeats
+column names beside the typed input assignments. This buys an independent
+check on which controls may read input, at the cost of another declaration.

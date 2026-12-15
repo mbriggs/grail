@@ -966,26 +966,39 @@ type check alone loses diagnostics on uncommon branches.
 
 ### D44. How should HTML share the controller's permitted fields?
 
-Use one conversion path in params. Keep display policy in
-web, including safe raw values for rejected input. For example, try this
-against Stockroom's current productForm and a generated app:
+[Stockroom and generated controllers](docs/view-study.md#scalar-form-binding)
+use the same selection for permitted field names and the same scalar
+conversion as a partial edit. Choose the target according to the request.
 
 ```go
-var edit = params.Permit(Products.Name, Products.InventoryCount).WithRoot("product")
-form := web.Bind(edit, r.PostForm)
-product, err := form.Apply(original)
+var edit = params.Permit(Products.Name, Products.InventoryCount)
+
+// Complete HTML input
+form := web.Bind(edit, paths, product.ID, r.PostForm)
+in := ProductInput{
+    Name: web.Text(&form, Products.Name, "Product name", product.Name),
+    InventoryCount: web.Integer(&form, Products.InventoryCount, "Inventory count", product.InventoryCount),
+}
+if !form.Valid(in.Validate()) {
+    // Redisplay form with status 422. Discard in.
+    return
+}
+
+// Separate partial edit
+edited, err := edit.Apply(product, r.PostForm)
 ```
 
-A bad count should preserve the original record and redisplay the text.
-A password never echoes. Compare binding to the record with binding to a
-narrow operation input. Neither the view nor a newly generated column can
-expand the selection. Remove duplicate parsers when migrating callers.
+A missing count rejects the complete form and leaves a partial edit
+untouched for that field. A malformed count rejects either request.
+The form preserves submitted text and can still validate the other
+fields. Apply returns the original on failure. Keep passwords outside
+echoing fields. A new column cannot expand a selection.
 
-For a declared checkbox only, accept exactly the hidden fallback
-alone or that fallback followed by the checked value. Reject extra values,
-reversed pairs and repeated ordinary scalars. Compare a presence marker
-instead for list items where Rails' hidden fallback can create an extra
-element. Verify actual submissions before changing Campfire's field order.
+[Invitation checkboxes](examples/campfire/PORT.md#account-settings)
+accept the hidden fallback alone or followed by the checked value.
+Reject extra values, reversed pairs and repeated ordinary scalars.
+Compare a presence marker for lists where hidden fallbacks can add
+an extra element.
 
 ### D45. What should redirects and frame responses guarantee?
 

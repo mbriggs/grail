@@ -337,6 +337,14 @@ scalars from member lists and check redisplay after validation.
 duplicate names and counts before checking the stored revision and queued
 restock jobs. [Selection histories](params/params_test.go) cover partial
 edits, including malformed values and explicit JSON null.
+`go test ./web -run TestBoundForm` compares complete operation inputs
+with atomic record edits across 42 combinations. Missing fields retain
+their values on partial edits. Missing counts fail on full forms. A
+control outside the selection cannot render an initial or submitted value.
+[Fresh apps](cmd/grail/new_test.go) submit missing, duplicate and malformed
+counts through PostgreSQL and SQLite scaffolds under `bin/verify full`.
+The [measurements](docs/view-study.md#scalar-form-binding) exclude uploads
+and list controls.
 
 At `c2003d3` two fresh modules outside the checkout followed the
 [public guide](README.md#scaffold-a-web-app). Both used the installed CLI,

@@ -245,10 +245,12 @@ application before promoting shared controller and form conventions.
 - [x] **Invitation checkboxes (D44).** [Campfire settings](../examples/campfire/PORT.md#account-settings)
   use hidden-first pairs. Confirm all combinations in Chromium and reject
   malformed pairs before writing any settings.
-- [ ] **Form binding (D5, D12, D44).** Reconcile params.Selection and
-  web.Form in Stockroom and a scaffold. Preserve safe rejected input and
-  delete duplicate conversion. Exercise repeated scalars, list fields,
-  textareas, selects, radios and multipart uploads. Keep file limits and password handling explicit.
+- [x] **Scalar form binding (D5, D12, D44).** [Stockroom and scaffolds](view-study.md#scalar-form-binding)
+  share conversion and permitted keys with partial edits. Verify rejected
+  input and protected fields on PostgreSQL and SQLite.
+- [ ] **Other controls (D44).** Exercise list fields, textareas, selects,
+  radios and multipart uploads. Keep file limits and password handling
+  explicit. Compare a list presence marker with hidden scalar fallbacks.
 - [ ] **Form helpers (D41).** Compare the [helper inventory](view-study.md#action-view-helper-inventory)
   against Stockroom edits, Campfire sign out and a custom boost button.
   Submit actual markup through FormProtection. Check accessible labels,

@@ -13,6 +13,7 @@ import (
 	"grail/examples/store/inventory"
 	"grail/internal/dispatch"
 	"grail/internal/view"
+	"grail/params"
 	"grail/record"
 	"grail/web"
 )
@@ -114,8 +115,10 @@ func (c Products) Index(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+var productFields = params.Permit(inventory.Products.Name, inventory.Products.InventoryCount)
+
 func productForm(paths web.Paths, p inventory.Product, values url.Values) (web.Form[inventory.Product], inventory.ProductInput) {
-	f := web.NewForm[inventory.Product]("product", paths, p.ID, values)
+	f := web.Bind(productFields, paths, p.ID, values)
 	input := inventory.ProductInput{
 		Name:           web.Text(&f, inventory.Products.Name, "Product name", p.Name),
 		InventoryCount: web.Integer(&f, inventory.Products.InventoryCount, "Inventory count", p.InventoryCount),

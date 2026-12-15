@@ -145,15 +145,23 @@ func (s Selection[T]) Columns() []model.Attribute[T] {
 	return columns
 }
 
-// Supplied reports presence within a validated submission. Inspecting
-// the raw map alone would also count fields outside the selection.
-func (s Selection[T]) Supplied(values url.Values, column model.Attribute[T]) bool {
-	for _, f := range s.fields {
-		if f.column == column {
-			return len(values[f.key]) == 1
+// Key returns the form name for a selected column. An invalid selection
+// grants access to no fields, even ones preceding the definition error.
+func (s Selection[T]) Key(column model.Attribute[T]) (string, bool) {
+	if s.policy.Len() == 0 {
+		for _, f := range s.fields {
+			if f.column == column {
+				return f.key, true
+			}
 		}
 	}
-	return false
+	return "", false
+}
+
+// Supplied reports presence within a validated submission.
+func (s Selection[T]) Supplied(values url.Values, column model.Attribute[T]) bool {
+	key, ok := s.Key(column)
+	return ok && len(values[key]) == 1
 }
 
 // ApplyJSON accepts a previously decoded object at the operation's root.
@@ -224,24 +232,33 @@ func setNullable[V scalar](dst **V, v value) error {
 }
 
 func set[V scalar](dst *V, v value) error {
+	if !v.json {
+		next, err := Scalar[V](v.form)
+		if err == nil {
+			*dst = next
+		}
+		return err
+	}
 	var next V
-	if v.json {
-		if bytes.Equal(bytes.TrimSpace(v.raw), []byte("null")) || !utf8.Valid(v.raw) || json.Unmarshal(v.raw, &next) != nil {
-			return invalid
-		}
-	} else {
-		if len(v.form) != 1 || !utf8.ValidString(v.form[0]) {
-			return invalid
-		}
-		if err := parse(&next, v.form[0]); err != nil {
-			return err
-		}
+	if bytes.Equal(bytes.TrimSpace(v.raw), []byte("null")) || !utf8.Valid(v.raw) || json.Unmarshal(v.raw, &next) != nil {
+		return invalid
 	}
 	if text, ok := any(next).(string); ok && strings.ContainsRune(text, 0) {
 		return invalid
 	}
 	*dst = next
 	return nil
+}
+
+// Scalar parses one explicitly selected form field for a typed operation
+// input. Callers decide how to handle omission before conversion.
+func Scalar[V scalar](values []string) (V, error) {
+	var next V
+	if len(values) != 1 || !utf8.ValidString(values[0]) || strings.ContainsRune(values[0], 0) {
+		return next, invalid
+	}
+	err := parse(&next, values[0])
+	return next, err
 }
 
 func parse[V scalar](dst *V, text string) error {
@@ -269,8 +286,10 @@ func parse[V scalar](dst *V, text string) error {
 
 func integer[V int16 | int32 | int64](dst *V, text string, bits int) error {
 	n, err := strconv.ParseInt(strings.TrimSpace(text), 10, bits)
-	if err == nil {
-		*dst = V(n)
+	if err != nil {
+		// Keep submitted text out of errors returned by Scalar.
+		return errors.Unwrap(err)
 	}
-	return err
+	*dst = V(n)
+	return nil
 }

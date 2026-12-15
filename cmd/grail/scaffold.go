@@ -240,7 +240,6 @@ func (r *resource) bindFields(args []string) error {
 			f.Type, f.Binder, f.Example = "int32", "Integer", "7"
 			if r.SQLite {
 				f.Type = "int64"
-				f.Binder = "Int64"
 				f.Example = "4294967296"
 			}
 		default:

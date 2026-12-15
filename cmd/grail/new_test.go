@@ -92,6 +92,12 @@ func TestNewApp(t *testing.T) {
 			edit("domain/product.go", "return errs", `if in.InventoryCount < 0 { errs.Add(Products.InventoryCount, "Cannot have negative stock.") }
  return errs`)
 			edit("web/products_test.go", `path := request(base, values, 303)`, `if !strings.Contains(request(base,url.Values{"product[name]":{"Cup"},"product[inventory_count]":{"-1"}},422).Body.String(),"Cannot have negative stock.") { t.Fatal("custom validation missing") }
+ for _, raw := range [][]string{{"2","3"},{"7<bad>"},{}} {
+    rejected:=request(base,url.Values{"product[name]":{"Cup"},"product[inventory_count]":raw},422).Body.String()
+    if !strings.Contains(rejected,"value=\"Cup\"") {t.Fatal("lost valid name",rejected)}
+    if len(raw)==1 && !strings.Contains(rejected,"7&lt;bad&gt;"){t.Fatal("lost rejected count",rejected)}
+    if len(raw)==2 && !strings.Contains(rejected,"Submit only one value."){t.Fatal("missing duplicate error",rejected)}
+ }
  path := request(base, values, 303)`)
 			inApp("generate", "scaffold", "Person", "email:string")
 			checkProductEdits(t, app, backend, edit)

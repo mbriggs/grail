@@ -1,13 +1,13 @@
 package web
 
 import (
+	"errors"
 	"html/template"
 	"net/url"
 	"strconv"
-	"strings"
-	"unicode/utf8"
 
 	"grail/model"
+	"grail/params"
 )
 
 type Field struct {
@@ -24,6 +24,8 @@ type Form[T any] struct {
 	Fields    []Field
 	Summary   []string
 	scope     string
+	key       func(model.Attribute[T]) (string, bool)
+	denied    bool
 	submitted url.Values
 }
 
@@ -35,58 +37,75 @@ func NewForm[T any](scope string, paths Paths, id int64, values url.Values) Form
 	return Form[T]{ID: id, Action: action, scope: scope, submitted: values}
 }
 
-func (f *Form[T]) add(col model.Attribute[T], label, kind, initial string) *Field {
+// Bind restricts form controls to the controller's selection. Use NewForm
+// for standalone inputs without a tagged record.
+func Bind[T any](selection params.Selection[T], paths Paths, id int64, values url.Values) Form[T] {
+	f := NewForm[T](selection.Root(), paths, id, values)
+	f.key = selection.Key
+	return f
+}
+
+func bindField[T any, V string | int32 | int64](f *Form[T], col model.TypedField[T, V], label, kind, display string, initial V) V {
 	name := col.FieldName(nil)
-	field := Field{column: name, Name: f.scope + "[" + name + "]", ID: f.scope + "-" + name, Label: label, Kind: kind, Value: initial}
-	if f.submitted != nil {
-		field.Value = f.submitted.Get(field.Name)
-		switch {
-		case len(f.submitted[field.Name]) > 1:
-			field.parseError = "Submit only one value."
-		case !utf8.ValidString(field.Value) || strings.ContainsRune(field.Value, 0):
-			field.parseError = "Enter a valid value."
+	var key string
+	if f.key != nil {
+		var ok bool
+		key, ok = f.key(col)
+		if !ok {
+			f.denied = true
+			var zero V
+			return zero
 		}
-		field.Error = field.parseError
+	} else {
+		key = f.scope + "[" + name + "]"
+	}
+	field := Field{column: name, Name: key, ID: f.scope + "-" + name, Label: label, Kind: kind, Value: display}
+	value := initial
+	if f.submitted != nil {
+		raw := f.submitted[key]
+		if len(raw) == 0 {
+			raw = []string{""}
+		}
+		field.Value = raw[0]
+		var err error
+		value, err = params.Scalar[V](raw)
+		if err != nil {
+			switch {
+			case len(raw) > 1:
+				field.parseError = "Submit only one value."
+			case errors.Is(err, strconv.ErrRange) || errors.Is(err, strconv.ErrSyntax):
+				field.parseError = "Enter a whole number."
+			default:
+				field.parseError = "Enter a valid value."
+			}
+			field.Error = field.parseError
+		}
 	}
 	f.Fields = append(f.Fields, field)
-	return &f.Fields[len(f.Fields)-1]
+	return value
 }
 
 func Text[T any](f *Form[T], col model.TypedField[T, string], label, initial string) string {
-	return f.add(col, label, "text", initial).Value
+	return bindField(f, col, label, "text", initial, initial)
 }
 
 func Email[T any](f *Form[T], col model.TypedField[T, string], label, initial string) string {
-	return f.add(col, label, "email", initial).Value
+	return bindField(f, col, label, "email", initial, initial)
 }
 
-func Integer[T any](f *Form[T], col model.TypedField[T, int32], label string, initial int32) int32 {
-	return int32(bindInteger(f, col, label, int64(initial), 32))
-}
-
-// Int64 binds a signed 64-bit field, including SQLite INTEGER and PostgreSQL bigint.
-func Int64[T any](f *Form[T], col model.TypedField[T, int64], label string, initial int64) int64 {
-	return bindInteger(f, col, label, initial, 64)
-}
-
-func bindInteger[T any](f *Form[T], col model.Attribute[T], label string, initial int64, bits int) int64 {
-	field := f.add(col, label, "integer", strconv.FormatInt(initial, 10))
-	if field.parseError != "" {
-		return 0
-	}
-	n, err := strconv.ParseInt(strings.TrimSpace(field.Value), 10, bits)
-	if err != nil {
-		field.parseError = "Enter a whole number."
-		field.Error = field.parseError
-		return 0
-	}
-	return n
+// Integer binds PostgreSQL integer, bigint and SQLite INTEGER fields.
+func Integer[T any, V int32 | int64](f *Form[T], col model.TypedField[T, V], label string, initial V) V {
+	return bindField(f, col, label, "integer", strconv.FormatInt(int64(initial), 10), initial)
 }
 
 // Valid merges model errors while preserving more specific parsing failures.
 func (f *Form[T]) Valid(errs model.Errors[T]) bool {
 	valid := errs.Len() == 0
 	f.Summary = nil
+	if f.denied {
+		valid = false
+		f.Summary = append(f.Summary, "Field is not permitted.")
+	}
 	for i := range f.Fields {
 		field := &f.Fields[i]
 		field.Error = field.parseError

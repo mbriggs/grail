@@ -8,11 +8,14 @@ import (
 	"grail/examples/store/inventory"
 	"grail/internal/dispatch"
 	"grail/model"
+	"grail/params"
 	"grail/web"
 )
 
+var subscriptionFields = params.Permit(inventory.Subscribers.Email)
+
 func subscriptionForm(paths web.Paths, id int64, values url.Values) (web.Form[inventory.Subscriber], string) {
-	f := web.NewForm[inventory.Subscriber]("subscriber", web.Paths(paths.Show(id)+"/subscribers"), 0, values)
+	f := web.Bind(subscriptionFields, web.Paths(paths.Show(id)+"/subscribers"), 0, values)
 	email := web.Email(&f, inventory.Subscribers.Email, "Email address", "")
 	return f, email
 }

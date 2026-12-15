@@ -7,6 +7,7 @@ import (
  <%if ne .Qualifier .Package%><%.Qualifier%> <%end%>"<%.Module%>/<%.Domain%>"
  <%if .SQLite%>"database/sql"<%else%>"grail/record"<%end%>
  "grail/web"
+ "grail/params"
 )
 
 type <%.Controller%> struct {
@@ -20,8 +21,12 @@ func(c <%.Controller%>) Index(w http.ResponseWriter,r *http.Request){
  <%.Scope%>Page{Paths:c.Paths,Screen:"index",Rows:rows}.Render(w,r,http.StatusOK)
 }
 
+var <%.Scope%>Fields = params.Permit(
+ <%range .Fields%><%$.Qualifier%>.<%$.Relation%>.<%.Query%>,
+ <%end%>).WithRoot("<%.Scope%>")
+
 func(c <%.Controller%>) form(row <%$.Qualifier%>.<%.Model%>,values url.Values)(web.Form[<%$.Qualifier%>.<%.Model%>],<%$.Qualifier%>.<%.Model%>Input){
- f:=web.NewForm[<%$.Qualifier%>.<%.Model%>]("<%.Scope%>",c.Paths,row.ID,values)
+ f:=web.Bind(<%.Scope%>Fields,c.Paths,row.ID,values)
  in:=<%$.Qualifier%>.<%.Model%>Input{
  <%range .Fields%><%.Name%>:web.<%.Binder%>(&f,<%$.Qualifier%>.<%$.Relation%>.<%.Query%>,"<%.Label%>",row.<%.Name%>),
  <%end%>}

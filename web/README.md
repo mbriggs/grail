@@ -14,16 +14,38 @@ Check the configuration error before serving requests. For an app without sessio
 
 ## Scalar form fields
 
-Bind fields from `r.PostForm` and check `form.Valid(input.Validate())`
-before saving. A nil submission displays initial values. A submission
-with a missing text field displays an empty string. For partial edits
-use `params.Permit` on the loaded value to retain omitted fields.
+Declare the permitted fields once in the controller. Bind a complete HTML
+submission into the operation input and check both conversion and domain
+errors before saving. For example, [Stockroom](../examples/store/web/products.go)
+uses the following shape.
 
-Scalar helpers reject repeated values, malformed UTF-8 and NUL. A repeated
-field displays its first value with an error. Read intentional lists such
-as `r.PostForm["room[user_ids][]"]` separately. Rails takes the last
-repeated scalar, so a hidden fallback and checkbox sharing the same name
-need explicit handling when porting a form.
+```go
+var productFields = params.Permit(inventory.Products.Name, inventory.Products.InventoryCount)
+
+func productForm(paths web.Paths, p inventory.Product, values url.Values) (web.Form[inventory.Product], inventory.ProductInput) {
+    f := web.Bind(productFields, paths, p.ID, values)
+    input := inventory.ProductInput{
+        Name: web.Text(&f, inventory.Products.Name, "Product name", p.Name),
+        InventoryCount: web.Integer(&f, inventory.Products.InventoryCount, "Inventory count", p.InventoryCount),
+    }
+    return f, input
+}
+```
+
+Pass nil for display and `r.PostForm` for a submission. On submission,
+a missing text field is empty and a missing integer is invalid. Check
+`form.Valid(input.Validate())` before using the input. A control outside
+the selection returns zero, renders nothing and invalidates the form.
+`web.Integer` infers int32 or int64 from the column. Use `web.NewForm`
+for standalone fields without a tagged record.
+
+For a partial edit, `productFields.Apply(original, r.PostForm)` retains
+omitted values and returns the original on any error. Both paths use
+`params.Scalar`. They reject repeated scalars, malformed UTF-8 and NUL.
+HTML preserves the first submitted value for correction. Keep passwords
+out of echoing controls. Read lists such as `r.PostForm["user_ids[]"]`
+separately. [Campfire settings](../examples/campfire/PORT.md#account-settings)
+accept only a hidden zero or that zero followed by a checked one.
 
 ## Resource routes
 
