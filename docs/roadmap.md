@@ -9,22 +9,12 @@ A checked item moves to the [coverage ledger](../COVERAGE.md) with its
 regression and limits. Earlier trials remain in the [view study](view-study.md),
 [record study](record.md) and [formal investigation](formal.md).
 
-## Now · Native worker and persistence boundaries
+## Now · Generated authentication
 
 - [ ] **Route protection.** [Generated sessions and resets](../COVERAGE.md#editable-session-handlers)
   preserve existing access rules. Resolve [D55](../DECISIONS.md#d55-what-should-installing-authentication-do-to-existing-routes)
   before changing how the generator mounts existing resources. Exercise a
   public catalog, private orders and login recovery on both engines.
-- [ ] **Reliable SQL messages ([D53](../DECISIONS.md#d53-where-should-sql-failures-become-input-errors)).**
-  Build an engine-by-engine matrix of proven field, record and native errors.
-  Run [trigger counterexamples](../PERSISTENCE.md#constraint-attribution-costs)
-  under old binaries with new schemas, concurrent writers, deferred checks
-  and failed rollback. Prove message precedence only for eligible classes.
-  Move the [prototype assertions](../examples/store/inventory/constraint_experiment_test.go)
-  to production paths and delete the prototype. A demonstrated impossibility
-  is a valid result for a class of errors. Stop at an indistinguishable
-  counterexample and preserve the native error. Do not add catalog queries
-  per save or infer ownership from diagnostic text.
 
 ## Then · Complete the Campfire workflow
 

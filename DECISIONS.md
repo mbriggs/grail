@@ -104,9 +104,9 @@ expand the allowed input. Keep the submitted version separate.
 
 Require checks the resulting value. Expect checks submission, including
 unchanged zero. Preserve missing, null and malformed states separately.
-Model invariants belong in SQL. Prefer operation messages over model
-messages over generated defaults. See the [constraint trials](PERSISTENCE.md#inheriting-sql-constraints)
-for ambiguous SQLite failures that must retain their native error.
+Model invariants belong in SQL. Operations supply user-facing validation
+messages. See [D53](#d53-where-should-sql-failures-become-input-errors)
+for the limits of inferring messages from database errors.
 
 ### D3. Generated operations live on named table variables
 
@@ -1621,10 +1621,12 @@ A joined rollback failure must reach reporting even if errors.As still
 finds a validation issue. Check this through a fresh external application
 and [Stockroom](examples/store/web/rollback_test.go).
 
-The [explicit attribution trial](PERSISTENCE.md#constraint-attribution-costs)
-added 210 generated lines without removing a production check. Retain its
-counterexamples when retiring the prototype. This decision sets the
-contract. The automatic classifier has yet to be demonstrated.
+**Result.** The [engine comparisons](COVERAGE.md#sql-failure-attribution)
+disqualify automatic attribution for every tested class under the current
+contract. Preserve native errors on both engines. No message precedence
+API ships. The [explicit trial](PERSISTENCE.md#constraint-attribution-costs)
+added 210 generated lines without removing a production check. The
+counterexamples now exercise shipped operations directly.
 
 ## Pending
 

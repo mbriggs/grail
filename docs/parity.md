@@ -78,8 +78,7 @@ independent of the renderer's measured value.
   lifecycle machinery.
 * **Attribution.** Rails' uniqueness validator can race a concurrent write.
   Ecto SQL's PostgreSQL adapter extracts constraint names and Ecto Repo
-  matches declared constraints. D53 demands stronger evidence before
-  automatic attribution. [PostgreSQL rewrites](../PERSISTENCE.md#constraint-attribution-costs)
+  matches declared constraints. No tested class passed [D53](../COVERAGE.md#sql-failure-attribution). [PostgreSQL rewrites](../PERSISTENCE.md#constraint-attribution-costs)
   and [SQLite audit triggers](../examples/sqlite/constraint_test.go)
   defeat matching by diagnostics alone. Keep native failures on ambiguous
   writes. No new changeset or SQL catalog query per save is justified.

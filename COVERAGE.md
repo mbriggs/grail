@@ -557,14 +557,33 @@ formerly produced those same responses. Both routes now return 500,
 report the rejection and cleanup error together and set neither a session
 nor a reset notice.
 
-The [constraint trial](examples/store/inventory/constraint_experiment_test.go)
-maps a failed CHECK before rollback. A clean rollback leaves a single
-failure with both typed issues and a native cause. Closing the connection
-before rollback adds an independent failure and prevents classification
-as ordinary input. The trial does not generate message mappings.
-The [PostgreSQL rewrite comparison](PERSISTENCE.md#constraint-attribution-costs)
-shows why a server context check catches a nested statement but misses
-a BEFORE trigger changing a valid submitted value.
+### SQL failure attribution
+
+[D53](DECISIONS.md#d53-where-should-sql-failures-become-input-errors) found
+no safe automatic field or record messages among the tested SQL failures.
+For example, [Stockroom](examples/store/inventory/product.go) rejects
+negative stock before SQL. A valid submission that fails the same rule
+after a trigger runs retains its native cause.
+
+| Failure | [PostgreSQL shop](examples/store/inventory/constraint_test.go) | [SQLite inventory](examples/sqlite/constraint_test.go) |
+| --- | --- | --- |
+| NOT NULL | A BEFORE trigger clears a supplied name. The column matches the omitted-name failure. | A nested insert omits a required value. The outer name is valid. |
+| CHECK | A BEFORE rewrite leaves no statement context. Reusing one rule name for a field and then a pair defeats a generation-time snapshot. | An audit table with the same expression gives the same error as blank input. |
+| UNIQUE | A confirmed two-connection conflict on product and email matches a later rewrite of the same request. An expression index remains native too. | Two connections race to insert one name. A nested insert can also report a duplicate on the same table. |
+| Foreign key | Repeating an insert after creating the parent still fails when a trigger changes the reference. | A nested insert references another missing parent after the original parent exists. |
+| Deferred | [Two released savepoints](examples/store/inventory/subscriber_test.go) precede a commit failure on the earlier row. | Two references can be repaired after savepoint release. Only unrepaired transactions fail. |
+| Rollback | Closing the connection before rollback preserves the CHECK and cleanup errors. | A nested INSERT OR ROLLBACK ends the native transaction. Managed cleanup adds a second cause. |
+
+The comparisons use structured PostgreSQL diagnostics and SQLite extended
+codes. Tests compare SQLite message equality to demonstrate ambiguity.
+Applications never need to parse database prose. A matching name or
+code alone grants no authority to render a message. The [external shop](cmd/grail/testdata/failures.go)
+uses `report.Single` before handling known failures. A joined rollback
+failure goes to reporting. The counterexamples concern databases with
+mutable schemas and triggers. They do not rule out stronger evidence from
+a particular application. Removing the trial changed only tests and docs,
+with no additional public API, generated code, SQL or runtime allocations.
+Build time and test archive deltas were unmeasured.
 
 [Campfire signup](examples/campfire/registration_transaction_test.go)
 hits the same unique constraint name on public.users and audit.users.

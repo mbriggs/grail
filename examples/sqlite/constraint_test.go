@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"testing"
@@ -9,6 +10,8 @@ import (
 	"grail/internal/testcases"
 	"grail/model"
 	"grail/record/sqlite"
+	"grail/report"
+	driver "modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
 
@@ -135,5 +138,105 @@ func checkDeferredCategories(t *testing.T, missing, repair int) {
 		if !errors.As(err, &native) || native.Code() != sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY || row.ID != 0 || n != 0 || committed != [2]int{} || rolledBack != [2]int{1, 1} {
 			t.Fatal(err, row.ID, n, committed, rolledBack)
 		}
+	}
+}
+
+// Replay the same generated call after making its inputs valid. An AFTER
+// trigger now causes the violation on a different row of the same table.
+func TestSQLiteNestedConstraint(t *testing.T) {
+	ctx, db := catalog(t)
+	c := inv.Categories
+	reject := func(name string, parent int64, code int) string {
+		t.Helper()
+		row, err := c.Create(ctx, db, c.Name.Set(name), c.ParentID.Set(parent))
+		native, ok := errors.AsType[*driver.Error](err)
+		_, input := errors.AsType[model.Errors[inv.Category]](err)
+		if !ok || native.Code() != code || input || row.ID != 0 {
+			t.Fatal(name, err)
+		}
+		return err.Error()
+	}
+	unique := reject("Tea", 1, sqlite3.SQLITE_CONSTRAINT_UNIQUE)
+	_, absent := c.Create(ctx, db, c.ParentID.Set(1))
+	native, ok := errors.AsType[*driver.Error](absent)
+	if !ok || native.Code() != sqlite3.SQLITE_CONSTRAINT_NOTNULL {
+		t.Fatal(absent)
+	}
+	fk := reject("Gift", 10, sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY)
+	_, err := db.ExecContext(ctx, `
+ UPDATE categories SET name='Coffee' WHERE name='Tea';
+ INSERT INTO categories(id,name) VALUES (10,'Parent');
+ CREATE TRIGGER add_related AFTER INSERT ON categories WHEN NEW.name IN ('Tea','Gift','Missing')
+ BEGIN
+  INSERT INTO categories(name,parent_id)
+  VALUES (CASE NEW.name WHEN 'Tea' THEN 'Coffee' WHEN 'Missing' THEN NULL ELSE 'Accessory' END,
+          CASE NEW.name WHEN 'Tea' THEN 1 ELSE 99 END);
+ END;`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := reject("Tea", 1, sqlite3.SQLITE_CONSTRAINT_UNIQUE); got != unique {
+		t.Fatal(got, unique)
+	}
+	if got := reject("Gift", 10, sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY); got != fk {
+		t.Fatal(got, fk)
+	}
+	if got := reject("Missing", 1, sqlite3.SQLITE_CONSTRAINT_NOTNULL); got != absent.Error() {
+		t.Fatal(got, absent)
+	}
+	if n, err := c.Count(ctx, db); err != nil || n != 4 {
+		t.Fatal(n, err)
+	}
+}
+
+func TestSQLiteContendedConstraint(t *testing.T) {
+	ctx, db := catalog(t)
+	db.SetMaxOpenConns(2)
+	c := inv.Categories
+	results := make(chan error, 2)
+	start := make(chan struct{})
+	for range 2 {
+		conn, err := db.Conn(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		go func(conn *sql.Conn) {
+			defer conn.Close()
+			select {
+			case <-start:
+			case <-ctx.Done():
+				return
+			}
+			_, err := c.Create(ctx, conn, c.Name.Set("Coffee"))
+			results <- err
+		}(conn)
+	}
+	close(start)
+	winner, conflict := <-results, <-results
+	if winner != nil {
+		winner, conflict = conflict, winner
+	}
+	native, ok := errors.AsType[*driver.Error](conflict)
+	if winner != nil || !ok || native.Code() != sqlite3.SQLITE_CONSTRAINT_UNIQUE || !report.Single(conflict) {
+		t.Fatal(winner, conflict)
+	}
+	// A nested INSERT OR ROLLBACK ends the transaction before the managed
+	// rollback. Even a familiar first cause must not hide the second error.
+	_, err := db.ExecContext(ctx, `
+ CREATE TRIGGER audit_category AFTER INSERT ON categories WHEN NEW.name='Order'
+ BEGIN INSERT OR ROLLBACK INTO categories(name) VALUES('Coffee'); END;`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, err := sqlite.Transaction(ctx, db.DB, func(tx *sqlite.Tx) (inv.Category, error) {
+		return c.Create(ctx, tx, c.Name.Set("Order"))
+	})
+	cause, ok := errors.AsType[*driver.Error](err)
+	_, input := errors.AsType[model.Errors[inv.Category]](err)
+	if !ok || cause.Code() != native.Code() || input || report.Single(err) || row.ID != 0 {
+		t.Fatal("lost rollback failure", err)
+	}
+	if n, err := c.Count(ctx, db); err != nil || n != 4 {
+		t.Fatal(n, err)
 	}
 }

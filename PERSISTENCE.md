@@ -566,44 +566,26 @@ Keep the submitted fields until the write.
 
 ### Inheriting SQL constraints
 
-The [Stockroom trial](examples/store/inventory/constraint_experiment_test.go)
-uses the product form's permitted fields and a snapshot of the actual
-PostgreSQL catalog. The test reads that snapshot once to stand in for
-generation. No per-request catalog query or SQL expression interpreter is
-needed. [Ecto SQL](../ecto_sql/lib/ecto/adapters/postgres/connection.ex)
-recognizes the violation kind and name. [Ecto.Repo](../ecto/lib/ecto/repo/schema.ex)
-then matches a changeset declaration. Grail can infer some of those declarations.
+**No tested SQL violation qualifies for automatic input messages.**
+Keep field validation in the operation and let the database enforce
+invariants across all writers. A domain operation that knows what a
+specific conflict means can handle it explicitly. For example, Stockroom
+[subscriptions](examples/store/inventory/subscriber.go) treat a repeated
+subscription as success. A collision on the generated token has a
+different meaning.
 
-| Input or database event | Observed result in the trial |
-|---|---|
-| Omitted name | The NOT NULL violation identifies the required field. |
-| Spaces in the name or negative stock | A CHECK violation identifies the rule. The catalog gives the field even after the rule is renamed. |
-| A restricted name and stock combination | The issue belongs to the whole product. Even a NOT VALID check applies to new rows. |
-| Omitted stock on a valid product | The database supplies zero. |
-| Same rule name in another schema, unknown rule, managed lock column, or joined rollback error | The original failure propagates. |
+Rails translates adapter diagnostics into exception classes.
+[Ecto SQL](../ecto_sql/lib/ecto/adapters/postgres/connection.ex) identifies
+a violation kind and name for [Ecto.Repo](../ecto/lib/ecto/repo/schema.ex)
+to match against a declared constraint. Neither establishes which submitted
+field caused an arbitrary database failure. The [Grail contract](DECISIONS.md#d53-where-should-sql-failures-become-input-errors)
+requires that additional evidence for an automatic message.
 
-The test rolls back each failed savepoint before retrying in the same
-transaction. The returned validation error exposes both the issues and the
-native cause through Go error traversal. The trial assumes a current schema
-snapshot and ordinary database diagnostics. It cannot detect a changed rule
-that reuses an old name or distinguish a trigger writing the same table.
-Whole-row references and rules without identifiable columns need an explicit
-policy.
-
-The private Stockroom model supplies an optional constraint message.
-The experiment branches one failed change into two operations with different
-messages. Each overrides the model for the named rule only. An override
-cannot attach an unpermitted field. The [presence test](examples/store/inventory/product_edit_test.go)
-checks that an omitted name can meet a required-value rule and that an
-explicit zero can count as supplied without changing the record.
-
-The subscription experiment exercises two policies on the same table.
-Stockroom's public Subscribe operation accepts email and succeeds on a
-repeat subscription. A strict import supplies both product ID and email.
-It can report a missing product on the ID and a duplicate pair on the
-record. The same errors cannot safely be assigned to the email field alone.
-A single-column unique index on product name maps to that field. Token
-collisions and expression indexes stay native errors.
+The retired prototype matched a schema snapshot and permitted columns.
+It could rank operation, model and default text while preserving the native
+cause. It also assigned blame incorrectly after server-side changes.
+See the [engine comparisons](COVERAGE.md#sql-failure-attribution) and
+[trial costs](#constraint-attribution-costs).
 
 [Ecto's deferred constraint caveat](../ecto/lib/ecto/changeset.ex) also
 applies to [Stockroom subscriptions](examples/store/inventory/subscriber_test.go).
@@ -629,7 +611,7 @@ blank name before SQL and propagates the trigger failure on valid input.
 
 ### Constraint attribution costs
 
-[Stockroom's PostgreSQL counterexample](examples/store/inventory/constraint_experiment_test.go)
+[Stockroom's PostgreSQL counterexample](examples/store/inventory/constraint_test.go)
 submits positive inventory through ProductInput.Save. An AFTER trigger
 inserts a second row with negative stock. PostgreSQL reports the nested
 statement in Where. A BEFORE trigger instead overwrites the submitted
@@ -639,7 +621,7 @@ Neither valid submission leaves a row. Exclude trigger-owned fields from
 attribution even if the operation accepts those fields for writing.
 
 A temporary Go overlay at 9fa8ad3 tested the earlier explicit [D53](DECISIONS.md#d53-where-should-sql-failures-become-input-errors)
-InputError method to each generated ops type. It passed a literal list of
+InputError method on each generated ops type. It passed a literal list of
 violation kinds, rule names and columns to 81 lines of shared record code.
 The lists came from schema.Inspect on the migrated application databases,
 including NOT NULL, CHECK, foreign keys and valid non-primary unique
