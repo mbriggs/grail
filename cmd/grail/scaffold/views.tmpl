@@ -1,31 +1,28 @@
 package web
 
 import (
- _ "embed"
- "html/template"
- "net/http"
+ "embed"
+ "io/fs"
 
- <%if ne .Package "domain"%>domain <%end%>"<%.Module%>/<%.Domain%>"
  "grail/web"
 )
 
-//go:embed templates/<%.Table%>/page.html
-var <%.Scope%>Source string
-var <%.Scope%>Template=template.Must(web.Templates().Parse(<%.Scope%>Source))
+type ApplicationHelper struct{}
 
-type <%.Scope%>Page struct{
- Paths web.Paths
- Screen,Token string
- Rows []domain.<%.Model%>
- Row domain.<%.Model%>
- Form web.Form[domain.<%.Model%>]
+type ApplicationController struct {
+ web.Controller
+ ApplicationHelper
+ web.Paths
+ Heading string
 }
 
-func(p <%.Scope%>Page) Render(r *http.Request,status int) web.Response{
- return func(w http.ResponseWriter)error{
- p.Token=web.Token(r)
- w.Header().Set("Content-Type","text/html; charset=utf-8")
- w.WriteHeader(status)
- return <%.Scope%>Template.Execute(w,p)
- }
+//go:embed templates/*/*.html.grail
+var files embed.FS
+
+func loadViews(entries ...web.ViewBinding) *web.ViewSet{
+ root,err:=fs.Sub(files,"templates")
+ if err!=nil{panic(err)}
+ views,err:=web.LoadViews(root,entries...)
+ if err!=nil{panic(err)}
+ return views
 }

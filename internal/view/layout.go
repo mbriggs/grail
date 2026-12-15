@@ -4,17 +4,17 @@ import "path"
 
 // Resolve the wrapper alongside its page on every reload. Candidate names
 // are logical paths. A failed read must reach the selection policy.
-type page struct {
+type Page struct {
 	Binding
 	root       string
 	selectName func(func(string) error) (string, error)
 }
 
-func WithLayout(entry Binding, root string, selectName func(func(string) error) (string, error)) Binding {
-	return page{entry, root, selectName}
+func WithLayout(entry Binding, root string, selectName func(func(string) error) (string, error)) Page {
+	return Page{entry, root, selectName}
 }
 
-func (p page) layout(read func(string) (string, error)) (string, error) {
+func (p Page) layout(read func(string) (string, error)) (string, error) {
 	file := func(name string) string { return path.Join(p.root, name+htmlSuffix) }
 	name, err := p.selectName(func(candidate string) error {
 		_, err := read(file(candidate))
@@ -25,3 +25,7 @@ func (p page) layout(read func(string) (string, error)) (string, error) {
 	}
 	return file(name), nil
 }
+
+// HTMLName resolves a logical name without cleaning it. Invalid filesystem
+// paths must fail validation instead of aliasing a different entry.
+func HTMLName(name string) string { return name + htmlSuffix }

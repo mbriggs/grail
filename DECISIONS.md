@@ -621,8 +621,8 @@ price and edit permission. This avoids accumulating unrelated fields
 across actions. Return an error
 to skip implicit rendering. [Public dispatch](web/controller.go) uses
 `web.Action(base, (*Products).Create)` at registration or `web.Dispatch`
-with an already prepared controller. Typed Show still has an explicit
-adapter until D48.
+with an already prepared controller. Use `web.Page("products/show", (*Products).Show)`
+and bind its Run method for typed HTML (D48).
 
 ### D31. Return explicit responses for dispatch after the action
 
@@ -636,7 +636,7 @@ Illustrative syntax for a Stockroom create action:
 func (c *ProductsController) Create(ctx context.Context) (web.Response, error) {
     form, input := c.ProductForm()
     if !form.Valid(input.Validate()) {
-        return web.Render("new", form).Status(http.StatusUnprocessableEntity), nil
+        return web.Render(c, "products/new", form, http.StatusUnprocessableEntity), nil
     }
     product, err := input.Save(ctx, c.DB, 0)
     if err != nil {
@@ -652,7 +652,7 @@ headers so a render failure can still produce an error response. This adds
 one response concept and gives implicit and explicit views a shared place
 to handle cookies, flash and headers. A `web.Response` writes to a staged
 writer and returns an error. Stockroom commits its typed flash there.
-The named render in this sketch remains part of D48.
+D48 supplies the named render with an explicit request receiver.
 
 ### D32. Select HTML layouts by convention
 
@@ -1064,8 +1064,8 @@ to zero. The test still imports pgx to detect changes to its error chain.
 
 ### D48. Infer scaffold views and let responses choose a body
 
-Replace the generated page struct and renderer together when dispatch
-ships. Scaffold ApplicationHelper once. Infer ordinary action entries
+The [generated pages](docs/view-study.md#generated-typed-pages) replace
+the page struct and screen switch together. Scaffold ApplicationHelper once. Infer ordinary action entries
 and layouts through D30–D32. Keep direct HTTP handlers available.
 
 Use `products/show.html.grail`. The controller selects a logical view,
@@ -1076,10 +1076,10 @@ Keep handler extensions out of action code.
 A response can render a body, redirect or return a status alone.
 An ordinary typed result implies a render. When New already returns
 ProductForm, Create can reuse that view on rejection without calling
-New or registering another entry. Proposed Go:
+New or registering another entry.
 
 ```go
-return web.Render("new", form).Status(http.StatusUnprocessableEntity), nil
+return web.Render(c, "products/new", form, http.StatusUnprocessableEntity), nil
 ```
 
 Validate the template against New at startup and reload. Check the

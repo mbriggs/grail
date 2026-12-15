@@ -15,6 +15,9 @@ type Field struct {
 	column, parseError                  string
 }
 
+// Is reports whether the field uses the named control kind.
+func (f Field) Is(kind string) bool { return f.Kind == kind }
+
 // Form retains raw values independently of the model's parsed input.
 // A nil submission displays defaults. Only explicitly bound fields are read.
 // Valid rejects repeated scalars, invalid UTF-8 and NUL in those fields.
@@ -27,6 +30,14 @@ type Form[T any] struct {
 	key       func(model.Attribute[T]) (string, bool)
 	denied    bool
 	submitted url.Values
+}
+
+// Method is the intended submission method before HTML method override.
+func (f Form[T]) Method() string {
+	if f.ID != 0 {
+		return "PATCH"
+	}
+	return "POST"
 }
 
 func NewForm[T any](scope string, paths Paths, id int64, values url.Values) Form[T] {

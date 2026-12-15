@@ -2,6 +2,8 @@ package web_test
 
 import (
 	"bytes"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -18,6 +20,9 @@ func TestFields(t *testing.T) {
 	f := web.NewForm[item]("item", "/items", 7, url.Values{"item[count]": {"7x"}, "item[admin]": {"yes"}})
 	web.Integer(&f, count, "Count", 2)
 	web.Text(&f, title, "Title", "old")
+	if !f.Fields[0].Is("integer") || f.Fields[1].Is("integer") {
+		t.Fatal(f.Fields)
+	}
 	var e model.Errors[item]
 	e.Require(title, "", "name required")
 	if f.Valid(e) || len(f.Fields) != 2 || f.Fields[0].Value != "7x" || f.Fields[0].Error == "" || f.Fields[1].Error != "name required" || f.Action != "/items/7" {
@@ -150,5 +155,28 @@ func TestBoundForm(t *testing.T) {
 	broken := web.Bind(params.Permit(title, title), "/items", 0, nil)
 	if web.Text(&broken, title, "Title", old.Title) != "" || broken.Valid(model.Errors[item]{}) {
 		t.Fatal("invalid selection exposed an earlier field")
+	}
+}
+
+func TestControllerSubmissions(t *testing.T) {
+	h := web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c := web.Controller{Request: r}
+		for _, id := range []int64{0, 7} {
+			f := web.NewForm[struct{}]("item", "/items", id, nil)
+			submission, err := c.Forms().Submission(f.Action, f.Method())
+			if err != nil {
+				t.Fatal(err)
+			}
+			hidden := string(submission.Hidden)
+			if submission.Method != "post" || !strings.Contains(hidden, "authenticity_token") || strings.Contains(hidden, `name="_method"`) != (id != 0) || strings.Contains(hidden, `value="PATCH"`) != (id != 0) {
+				t.Fatal(submission)
+			}
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/items", nil))
+	if w.Code != http.StatusNoContent {
+		t.Fatal(w.Code)
 	}
 }

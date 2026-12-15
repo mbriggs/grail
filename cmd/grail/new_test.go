@@ -92,6 +92,7 @@ func TestNewApp(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			addStockCard(t, app, edit)
 			edit("domain/product.go", "return errs", `if in.InventoryCount < 0 { errs.Add(Products.InventoryCount, "Cannot have negative stock.") }
  return errs`)
 			edit("web/products.go", "return c.save(ctx, 0)", `response, err := c.save(ctx, 0)
@@ -213,4 +214,36 @@ func TestNewAppRejectsInvalidTargets(t *testing.T) {
 	if files, err := os.ReadDir(dir); err != nil || len(files) != 0 {
 		t.Fatal(files, err)
 	}
+}
+
+// Add the same helper and standalone rendering path as the original shop
+// comparison before generating a second resource. Both edits must survive.
+func addStockCard(t *testing.T, app string, edit func(string, string, string)) {
+	t.Helper()
+	edit("web/application_controller.go", `"embed"`, `"embed"
+ "fmt"
+ "example.com/shop/domain"`)
+	edit("web/application_controller.go", "type ApplicationHelper struct{}", `type ApplicationHelper struct{}
+
+func (ApplicationHelper) Stock(p domain.Product) string {
+ return fmt.Sprintf("%s · %d left",p.Name,p.InventoryCount)
+}
+
+const card web.View[ApplicationHelper,domain.Product]="products/_card.html.grail"
+var cards=loadViews(card)
+func StockCard(p domain.Product)(string,error){
+ html,err:=card.Render(cards.Snapshot(),ApplicationHelper{},p)
+ return string(html),err
+}`)
+	if err := os.WriteFile(filepath.Join(app, "web/templates/products/_card.html.grail"), []byte(`<strong>{{ view.Stock(data) }}</strong>`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	edit("web/templates/products/show.html.grail", "<dl>", `{% render "card", data %}<dl>`)
+	edit("web/products_test.go", `request(path, nil, 200)`, `body := request(path, nil, 200).Body.String()
+ row,err:=domain.Products.Where(domain.Products.Name.Eq("A & <B>")).First(ctx,db)
+ if err!=nil{t.Fatal(err)}
+ html,err:=web.StockCard(row)
+ if err!=nil||!strings.HasPrefix(html,"<strong>A &amp; &lt;B&gt; · ")||!strings.HasSuffix(html," left</strong>")||strings.Count(body,html)!=1{t.Fatal(html,err,body)}`)
+	edit("web/products_test.go", `path := request(base, values, 303)`, `values.Set("product[name]","A & <B>")
+ path := request(base, values, 303)`)
 }

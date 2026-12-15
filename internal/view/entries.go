@@ -111,7 +111,9 @@ func (s *Set) Reload(files fs.FS) error {
 			return err
 		}
 		tree.body = body
-		if p, ok := entry.(page); ok {
+		if p, ok := entry.(interface {
+			layout(func(string) (string, error)) (string, error)
+		}); ok {
 			name, err := p.layout(read)
 			if err != nil {
 				return err
@@ -140,7 +142,16 @@ func (e Entry[C, D]) Render(s *Snapshot, c C, data D) (template.HTML, error) {
 // Execute writes to a caller-owned buffer. Discard it on error.
 // Only the inner page must finish before the layout can read named content.
 func (e Entry[C, D]) Execute(w io.Writer, s *Snapshot, c C, data D) error {
-	k := e.key()
+	return s.execute(w, e.key(), c, data)
+}
+
+// Execute resolves a dynamic render against a previously compiled binding.
+// Include both types so a name alone can never select a different contract.
+func (s *Snapshot) Execute(w io.Writer, name string, c, data any) error {
+	return s.execute(w, key{name, reflect.TypeOf(c), reflect.TypeOf(data)}, c, data)
+}
+
+func (s *Snapshot) execute(w io.Writer, k key, c, data any) error {
 	t, ok := s.templates[k]
 	if !ok {
 		return fmt.Errorf("unregistered view %s (view %v, data %v)", k.name, k.receiver, k.data)

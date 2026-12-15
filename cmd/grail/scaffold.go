@@ -41,7 +41,7 @@ func (r resource) render(name string) ([]byte, error) {
 	if err := templates.ExecuteTemplate(&b, name+".tmpl", r); err != nil {
 		return nil, err
 	}
-	if name == "page" {
+	if strings.HasSuffix(name, ".html") {
 		return b.Bytes(), nil
 	}
 	return format.Source(b.Bytes())
@@ -148,11 +148,24 @@ func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 		return err
 	}
 	plans := map[string]string{
-		filepath.Join(domain, scope+".go"):      "model",
-		"web/" + table + ".go":                  "controller",
-		"web/" + scope + "_page.go":             "views",
-		"web/templates/" + table + "/page.html": "page",
-		"web/" + table + "_test.go":             "test",
+		filepath.Join(domain, scope+".go"): "model",
+		"web/" + table + ".go":             "controller",
+		"web/" + table + "_test.go":        "test",
+	}
+	for _, page := range []string{"index", "show", "new", "edit"} {
+		plans["web/templates/"+table+"/"+page+".html.grail"] = page + ".html"
+	}
+	for file, key := range map[string]string{
+		"web/application_controller.go":                "views",
+		"web/templates/layouts/application.html.grail": "layout.html",
+		"web/templates/shared/_form.html.grail":        "form.html",
+		"web/templates/shared/_fields.html.grail":      "fields.html",
+	} {
+		if _, err := os.Lstat(c.path(file)); os.IsNotExist(err) {
+			plans[file] = key
+		} else if err != nil {
+			return err
+		}
 	}
 	if fresh {
 		plans["main.go"] = "main"

@@ -14,12 +14,11 @@ import (
 	"testing/fstest"
 	"time"
 
-	"grail/internal/dispatch"
 	"grail/internal/view"
 	"grail/web"
 )
 
-const boostList view.Entry[dispatch.Forms, []string] = "boosts.html.grail"
+const boostList view.Entry[web.FormHelpers, []string] = "boosts.html.grail"
 
 func boostViews(t testing.TB, custom bool) *view.Snapshot {
 	t.Helper()
@@ -41,7 +40,7 @@ func boostViews(t testing.TB, custom bool) *view.Snapshot {
 func TestBoostButtons(t *testing.T) {
 	for _, custom := range []bool{false, true} {
 		snapshot := boostViews(t, custom)
-		forms := dispatch.Forms{Token: `x"><img src=x>`}
+		forms := web.FormHelpers{Token: `x"><img src=x>`}
 		body, err := boostList.Render(snapshot, forms, []string{"/boosts/1", "/boosts/2"})
 		if err != nil || strings.Contains(string(body), "<img") || strings.Count(string(body), "Delete this boost") != 2 {
 			t.Fatal(body, err)
@@ -60,7 +59,7 @@ func BenchmarkBoostButtons(b *testing.B) {
 	for i := range paths {
 		paths[i] = fmt.Sprintf("/rooms/1/messages/2/boosts/%d", i+1)
 	}
-	forms := dispatch.Forms{Token: strings.Repeat("x", 86)}
+	forms := web.FormHelpers{Token: strings.Repeat("x", 86)}
 	for _, custom := range []bool{false, true} {
 		snapshot := boostViews(b, custom)
 		for _, n := range []int{1, len(paths)} {
@@ -87,7 +86,7 @@ func FuzzButtonEscaping(f *testing.F) {
 		if token == "" || !web.LocalPath(target) {
 			return
 		}
-		got, err := (dispatch.Forms{Token: token}).ButtonTo(text, target, "DELETE")
+		got, err := (web.FormHelpers{Token: token}).ButtonTo(text, target, "DELETE")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -115,7 +114,7 @@ func TestBrowserBoostButton(t *testing.T) {
 			fmt.Fprint(w, r.RequestURI)
 			return
 		}
-		forms := dispatch.Forms{Token: web.Token(r)}
+		forms := web.FormHelpers{Token: web.Token(r)}
 		body, err := boostList.Render(snapshot, forms, r.URL.Query()["to"])
 		if err != nil {
 			http.Error(w, "invalid action", 400)

@@ -144,6 +144,45 @@ calls `web.Failure`. A panic propagates. Neither can reverse a database
 commit. Use `web.Send` to stage a response without a controller. Keep
 streams, downloads and upgrades on ordinary handlers.
 
+## HTML pages
+
+For an HTML Show action, return a concrete value such as
+`(domain.Product, error)`. Register its method expression once.
+The scaffold's `loadViews` calls `web.LoadViews` on the embedded
+templates directory and stops startup if validation fails.
+
+```go
+show := web.Page("products/show", (*Products).Show)
+newPage := web.Page("products/new", (*Products).New)
+c.Views = loadViews(show, newPage)
+mux.HandleFunc("GET /products/{id}", web.Action(c, show.Run))
+```
+
+In `products/show.html.grail`, `{{ data.Name }}` reads the product.
+Use `view` for the controller and its embedded helpers. A rejected Create
+can render New's form without running New or replacing submitted values.
+
+```go
+return web.Render(c, "products/new", form, http.StatusUnprocessableEntity), nil
+```
+
+The name, controller and concrete data type must match a registered entry.
+Dispatch checks this explicit render at response time. A mismatch discards
+the staged response. For a standalone card, include the following constant
+in `loadViews` and call `card.Render(c.ViewSnapshot(), c.ApplicationHelper, product)`
+from a helper, or pass `views.Snapshot()` and an independent helper outside
+a request.
+
+```go
+const card web.View[ApplicationHelper, domain.Product] = "products/_card.html.grail"
+```
+
+Inside Show, `{% render "card", data %}` uses the same file with the
+controller as receiver. Include underscore files in embed patterns.
+Dispatch pins the current snapshot before the action starts.
+`views.Reload(files)` publishes a complete replacement only on success.
+The generated app embeds files at build time and has no file watcher.
+
 ## Response formats
 
 Offer bare media types in default order. The selector reads Accept only.

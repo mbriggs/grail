@@ -1,35 +1,33 @@
-package dispatch
+package web
 
 import (
 	"errors"
 	"html/template"
 	"strings"
-
-	"grail/web"
 )
 
-// Forms belongs to one render. Standalone views without a request token
+// FormHelpers belongs to one render. Standalone views without a request token
 // can submit GET forms. Local writes require FormProtection.
-type Forms struct{ Token string }
+type FormHelpers struct{ Token string }
 
 type Submission struct {
 	Action, Method string
 	Hidden         template.HTML
 }
 
-func (f Forms) Submission(action, method string) (Submission, error) {
-	if !web.LocalPath(action) {
-		return Submission{}, errors.New("dispatch: expected a local form action")
+func (f FormHelpers) Submission(action, method string) (Submission, error) {
+	if !LocalPath(action) {
+		return Submission{}, errors.New("web: expected a local form action")
 	}
 	switch method {
 	case "GET":
 		return Submission{Action: action, Method: "get"}, nil
 	case "POST", "PUT", "PATCH", "DELETE":
 	default:
-		return Submission{}, errors.New("dispatch: unsupported form method")
+		return Submission{}, errors.New("web: unsupported form method")
 	}
 	if f.Token == "" {
-		return Submission{}, errors.New("dispatch: missing form token")
+		return Submission{}, errors.New("web: missing form token")
 	}
 	// Only the token varies in this fixed, quoted attribute. Match
 	// html/template's additional escaping of '+' in attribute values.
@@ -44,7 +42,7 @@ func (f Forms) Submission(action, method string) (Submission, error) {
 
 var button = template.Must(template.New("button").Parse(`<form action="{{.Action}}" method="{{.Method}}">{{.Hidden}}<button>{{.Label}}</button></form>`))
 
-func (f Forms) ButtonTo(label, action, method string) (template.HTML, error) {
+func (f FormHelpers) ButtonTo(label, action, method string) (template.HTML, error) {
 	submit, err := f.Submission(action, method)
 	if err != nil {
 		return "", err
@@ -59,3 +57,6 @@ func (f Forms) ButtonTo(label, action, method string) (template.HTML, error) {
 	}
 	return template.HTML(out.String()), nil
 }
+
+// Forms supplies local form helpers with the current request's token.
+func (c *Controller) Forms() FormHelpers { return FormHelpers{Token: Token(c.Request)} }

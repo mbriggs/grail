@@ -68,12 +68,12 @@ func page[D any](c *productsController, entry view.Entry[*productsController, D]
 
 func stylesheet(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "store.css") }
 
-func (c *productsController) Submission(p *productEditor) (dispatch.Submission, error) {
+func (c *productsController) Submission(p *productEditor) (web.Submission, error) {
 	method := http.MethodPost
 	if p.Form.ID != 0 {
 		method = http.MethodPatch
 	}
-	return (dispatch.Forms{Token: c.Token}).Submission(p.Form.Action, method)
+	return (web.FormHelpers{Token: c.Token}).Submission(p.Form.Action, method)
 }
 
 func (c *productsController) Controls(f web.Form[inventory.Product]) (template.HTML, error) {

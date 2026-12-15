@@ -1,0 +1,118 @@
+package web_test
+
+import (
+	"context"
+	"errors"
+	"html/template"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"grail/web"
+)
+
+type catalogHelper struct{}
+type catalogController struct {
+	web.Controller
+	catalogHelper
+	wait func()
+}
+
+const itemCard web.View[catalogHelper, string] = "catalog/_card.html.grail"
+
+func (c *catalogController) Card(data string) (template.HTML, error) {
+	return itemCard.Render(c.ViewSnapshot(), c.catalogHelper, data)
+}
+func (c *catalogController) Show(ctx context.Context) (string, error) {
+	c.wait()
+	return "A&B", ctx.Err()
+}
+func (c *catalogController) New(context.Context) (string, error) {
+	return "", errors.New("must not run New on rejection")
+}
+func catalogFiles(v string) fstest.MapFS {
+	return fstest.MapFS{
+		"catalog/show.html.grail":        {Data: []byte(v + `{% render "card", data %}{{ view.Card(data) }}`)},
+		"catalog/new.html.grail":         {Data: []byte(`<form>{{ data }}</form>`)},
+		"catalog/_card.html.grail":       {Data: []byte(v + `<b>{{ data }}</b>`)},
+		"layouts/application.html.grail": {Data: []byte(v + `<main>{{ data }}</main>`)},
+	}
+}
+func TestPageSnapshot(t *testing.T) {
+	show := web.Page("catalog/show", (*catalogController).Show)
+	views, err := web.LoadViews(catalogFiles("a"), show, itemCard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entered, resume := make(chan struct{}), make(chan struct{})
+	var c catalogController
+	c.Views = views
+	c.wait = func() { close(entered); <-resume }
+	handler := web.Action(c, show.Run)
+	serve := func(h http.Handler) string {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+		return w.Body.String()
+	}
+	result := make(chan string, 1)
+	go func() { result <- serve(handler) }()
+	select {
+	case <-entered:
+	case body := <-result:
+		t.Fatalf("missed action: %s", body)
+	}
+	err = views.Reload(catalogFiles("b"))
+	close(resume)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.wait = func() {}
+	for _, tc := range []struct{ version, got string }{{"a", <-result}, {"b", serve(web.Action(c, show.Run))}} {
+		v := tc.version
+		want := v + "<main>" + v + strings.Repeat(v+"<b>A&amp;B</b>", 2) + "</main>"
+		if tc.got != want {
+			t.Fatalf("got %s want %s", tc.got, want)
+		}
+	}
+}
+func TestRenderContract(t *testing.T) {
+	newPage := web.Page("catalog/new", (*catalogController).New)
+	var c catalogController
+	views, err := web.LoadViews(catalogFiles("a"), newPage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Views = views
+	for _, tc := range []struct {
+		name  string
+		data  any
+		valid bool
+	}{
+		{"catalog/new", "<bad>", true}, {"catalog/missing", "a", false}, {"catalog/new", 42, false}, {"catalog/new", nil, false},
+	} {
+		w := httptest.NewRecorder()
+		w.Header().Set("Set-Cookie", "outer=1")
+		err := web.Dispatch(w, httptest.NewRequest("POST", "/", nil), c, func(c *catalogController, _ context.Context) (web.Response, error) {
+			return func(w http.ResponseWriter) error {
+				w.Header().Add("Set-Cookie", "notice=1")
+				w.Header().Set("Location", "/private")
+				return web.Render(c, tc.name, tc.data, 422)(w)
+			}, nil
+		})
+		if tc.valid {
+			if err != nil || w.Code != 422 || w.Body.String() != "a<main><form>&lt;bad&gt;</form></main>" {
+				t.Fatal(err, w)
+			}
+		} else {
+			w.WriteHeader(500)
+			if err == nil || w.Code != 500 || len(w.Header()) != 1 || strings.Join(w.Header().Values("Set-Cookie"), ",") != "outer=1" || w.Body.Len() != 0 {
+				t.Fatal(err, w)
+			}
+		}
+	}
+	if err := web.Send(t.Context(), httptest.NewRecorder(), web.Render(&c, "catalog/new", "", 422)); err == nil {
+		t.Fatal("rendered outside dispatch")
+	}
+}

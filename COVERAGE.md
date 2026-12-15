@@ -176,9 +176,11 @@ versions (400) and stale versions (409) before a current delete succeeds (303).
 [Campfire profiles](examples/campfire/profile_test.go)
 load the authenticated viewer and their rooms. Both use the [public dispatcher](web/controller.go).
 The [fresh shops](cmd/grail/new_test.go) on PostgreSQL and SQLite call a
-typed Show through an explicit adapter. Create returns a response directly.
-The scaffold still uses html/template. Automatic page binding remains
-[internal](docs/view-study.md#request-dispatch-trial).
+typed Show through `web.Page`. Create renders New on rejection.
+[Public view tests](web/views_test.go) cover reload during an action and
+discard staged responses on unknown names or mismatched data.
+The [shop comparison](docs/view-study.md#generated-typed-pages) records
+the rendered screens and allocation cost.
 A [loopback server](web/controller_test.go) follows a halted request,
 a write redirect, one-shot flash, private revalidation and a 204.
 The client checks that the private policy replaced middleware no-store.
@@ -203,12 +205,11 @@ literal partial stay on one revision. The next page and standalone badge
 see the new templates. [Passing the live set](docs/view-study.md#passing-a-live-template-set)
 instead reproduced a mixed page.
 [Application measurements](docs/view-study.md#typed-view-entries) cover
-the mixed rendering path. File watching and automatic snapshot propagation
-remain open.
+the mixed rendering path. Public page actions pin their snapshot. File watching remains open.
 
 The [fresh SQLite scaffold trial](docs/view-study.md#fresh-scaffold-helper-trial)
 compared a shared stock label on Show and in a request-free card across
-three overlays. The shipped generator still uses html/template.
+three overlays. The generator now emits shared helpers and HTML pages.
 
 [Loop tests](internal/view/loop_test.go) compare nested collections and
 conditional helpers with a Go traversal. They cover array and slice
@@ -845,7 +846,7 @@ the count and leave the original values visible in a second tab. Correct
 the count to zero and verify both edits on the redirected page.
 The [test server](cmd/grail/testdata/browser.go) uses the generated test's
 PostgreSQL transaction or temporary SQLite file. It bypasses application
-startup and exercises the current html/template scaffold.
+startup and exercises the generated HTML pages.
 
 At `c2003d3` two fresh modules outside the checkout followed the
 [public guide](README.md#scaffold-a-web-app). Both used the installed CLI,

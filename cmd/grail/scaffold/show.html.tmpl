@@ -1,0 +1,5 @@
+<dl>
+<%range .Fields%>  <dt><%.Label%></dt><dd>{{ data.<%.Name%> }}</dd>
+<%end%></dl>
+<a href="{{ view.Paths.Edit(data.ID) }}">Edit <%.Model%></a>
+{{ view.Forms().ButtonTo("Delete <%.Model%>", view.Paths.Show(data.ID), "DELETE") }}

@@ -1,6 +1,6 @@
 # Rails application parity audit
 
-Snapshot at `850c6af`, Go 1.27.3 on darwin/arm64. The unit of comparison
+Initial comparison at `850c6af`, Go 1.27.3 on darwin/arm64. The unit of comparison
 is a behavior an application can keep when ported. A green test for an
 internal package proves a mechanism. A generated app must also be able
 to use it, observe failures and recover. There is no meaningful percentage
@@ -8,8 +8,8 @@ that weights a working lease protocol against a missing mailer.
 
 **The main gap is delivery to application developers.** A new shop can
 save a typed record, detect a stale edit and enqueue a PostgreSQL job. It
-cannot use the same controller, view, MIME and error handling paths as
-Stockroom. A second gap is composition. Testing an upload, a signed
+can now use public controller actions, typed HTML pages and rollback-safe
+error matching. Stockroom still needs private rendering and mail code. A second gap is composition. Testing an upload, a signed
 reference and a broadcast separately does not prove a former member
 cannot see an attachment on replay.
 
@@ -32,8 +32,7 @@ go list -f '{{range .Imports}}{{$.ImportPath}} {{.}}{{"\\n"}}{{end}}' ./examples
 
 | Direct application dependency | Why a separate module cannot copy the example yet |
 | --- | --- |
-| `dispatch`, `view` | Both web packages bind typed pages and stage responses. The [scaffold](../cmd/grail/scaffold/views.tmpl) still creates a screen switch and a shared page struct. |
-| `errtree` | Campfire domain and web code and Stockroom web code guard expected failures against a second rollback error. Plain errors.Is accepts either branch. |
+| `dispatch`, `view` | Both web packages still use private rendering adapters. The [scaffold](../cmd/grail/scaffold/views.tmpl) uses public bindings. |
 | `outbound` | Both main packages read captured text. Their domain packages also rely on recipient validation or MIME composition. |
 | `mailbox` | Stockroom's [unsubscribe handler](../examples/store/inventory/inbound.go) uses an internal rejection sentinel. Its relay runs in tests. |
 
@@ -51,7 +50,7 @@ from dependencies of Grail itself.
 | --- | --- | --- |
 | Action Dispatch routes and controller preparation | [Resources](../web/routes.go) handle nested and singular paths. [Room guards](../examples/campfire/web/routes.go) and [preparation tests](../COVERAGE.md#routing-and-request-preparation) exercise redirects, halting and method selection. | A generated handler still owns HTTP execution. Compare overlapping room routes and Allow headers when consolidating the two resource entry points. Preserve direct streams and range responses. |
 | Action Controller implicit render, redirect, conditional GET and flash | [Stockroom](../examples/store/web/products.go) and [Campfire](../examples/campfire/web/messages.go) exercise staged and direct calls. [Header tests](../internal/dispatch/response_test.go) cover cookies, validators and bodyless statuses. | Ship a single buffered path for ordinary responses. A failed layout must not publish a redirect, cookie or partial body. An error response must retain middleware defaults. |
-| Action View resolver, capture, partials, helpers and cache digest | Rails' `template/resolver.rb` separates locale, format, variant and handler. [Typed entries](view-study.md#fresh-scaffold-helper-trial) use explicit paths. [Reload tests](view-study.md#named-content) exercise one snapshot per render. | D48 selects format and handler separately. The trial does not establish locale or variant lookup, IDE rename support or an external extension contract. Measure the complete form and layout path before replacing the scaffold. |
+| Action View resolver, capture, partials, helpers and cache digest | Rails' `template/resolver.rb` separates locale, format, variant and handler. [Typed entries](view-study.md#fresh-scaffold-helper-trial) use explicit paths. [Reload tests](view-study.md#named-content) exercise one snapshot per render. | D48 selects format and handler separately. The trial does not establish locale or variant lookup, IDE rename support or an external extension contract. The [complete shop comparison](view-study.md#generated-typed-pages) covers forms and layouts. |
 | Strong parameters, Active Model errors and form helpers | [Permit](../params/params.go) and [Bind](../web/form.go) share fields. [Multipart controls](../COVERAGE.md#multipart-controls) and [radio groups](../COVERAGE.md#radio-groups) exercise real browsers. | Binding text and integers does not supply a reusable collection editor, file lifecycle or every control. Never let hidden checkbox defaults weaken ordinary scalar rejection. Keep passwords out of redisplay. |
 | Rails authentication generator, sessions and request protection | [Edited handlers](../COVERAGE.md#editable-session-handlers) were hand supplied. [Campfire reset](../examples/campfire/password_reset_test.go) tests throttling and session rotation. | No authentication branch in [generate](../cmd/grail/generate.go). Prove generated login, return path, email, reset and revocation together, on both engines. |
 

@@ -1,0 +1,5 @@
+<h2>Edit <%.Model%></h2>
+{% render "shared/form", view.Forms().Submission(data.Action, data.Method()) do %}
+  {% render "shared/fields", data %}
+  <button>Save <%.Model%></button>
+{% end %}

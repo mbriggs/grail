@@ -12,28 +12,31 @@ import (
 )
 
 type <%.Controller%> struct {
- web.Controller
+ ApplicationController
  DB <%if .SQLite%>*sql.DB<%else%>record.DB<%end%>
- web.Paths
 }
 
 func(c <%.Controller%>) routes(mux *http.ServeMux, collection string) {
  c.Paths=web.Paths("/"+collection)
+ c.Heading="<%.Controller%>"
+ index:=web.Page("<%.Table%>/index",(*<%.Controller%>).Index)
+ show:=web.Page("<%.Table%>/show",(*<%.Controller%>).Show)
+ newPage:=web.Page("<%.Table%>/new",(*<%.Controller%>).New)
+ edit:=web.Page("<%.Table%>/edit",(*<%.Controller%>).Edit)
+ c.Views=loadViews(index,show,newPage,edit)
  web.NewRoutes(mux).Resources(collection,"id",web.Actions{
-  Index:web.Action(c,(*<%.Controller%>).Index),
-  New:web.Action(c,(*<%.Controller%>).New),
-  Show:web.Action(c,(*<%.Controller%>).show),
-  Edit:web.Action(c,(*<%.Controller%>).Edit),
+  Index:web.Action(c,index.Run),
+  New:web.Action(c,newPage.Run),
+  Show:web.Action(c,show.Run),
+  Edit:web.Action(c,edit.Run),
   Create:web.Action(c,(*<%.Controller%>).Create),
   Update:web.Action(c,(*<%.Controller%>).Update),
   Destroy:web.Action(c,(*<%.Controller%>).Destroy),
  })
 }
 
-func(c *<%.Controller%>) Index(ctx context.Context)(web.Response,error){
- rows,err:=domain.<%.Relation%>.Order(domain.<%.Relation%>.ID.Asc()).All(ctx,c.DB)
- if err!=nil{return nil,err}
- return <%.Scope%>Page{Paths:c.Paths,Screen:"index",Rows:rows}.Render(c.Request,http.StatusOK),nil
+func(c *<%.Controller%>) Index(ctx context.Context)([]domain.<%.Model%>,error){
+ return domain.<%.Relation%>.Order(domain.<%.Relation%>.ID.Asc()).All(ctx,c.DB)
 }
 
 var <%.Scope%>Fields = params.Permit(
@@ -48,9 +51,9 @@ func(c <%.Controller%>) form(row domain.<%.Model%>,values url.Values)(web.Form[d
  return f,in
 }
 
-func(c *<%.Controller%>) New(ctx context.Context)(web.Response,error){
+func(c *<%.Controller%>) New(ctx context.Context)(web.Form[domain.<%.Model%>],error){
  f,_:=c.form(domain.<%.Model%>{},nil)
- return <%.Scope%>Page{Paths:c.Paths,Screen:"form",Form:f}.Render(c.Request,http.StatusOK),nil
+ return f,nil
 }
 
 func(c *<%.Controller%>) Show(ctx context.Context)(domain.<%.Model%>,error){
@@ -59,17 +62,11 @@ func(c *<%.Controller%>) Show(ctx context.Context)(domain.<%.Model%>,error){
  return domain.<%.Relation%>.Find(ctx,c.DB,id)
 }
 
-func(c *<%.Controller%>) show(ctx context.Context)(web.Response,error){
+func(c *<%.Controller%>) Edit(ctx context.Context)(web.Form[domain.<%.Model%>],error){
  row,err:=c.Show(ctx)
- if err!=nil{return nil,err}
- return <%.Scope%>Page{Paths:c.Paths,Screen:"show",Row:row}.Render(c.Request,http.StatusOK),nil
-}
-
-func(c *<%.Controller%>) Edit(ctx context.Context)(web.Response,error){
- row,err:=c.Show(ctx)
- if err!=nil{return nil,err}
+ if err!=nil{return web.Form[domain.<%.Model%>]{},err}
  f,_:=c.form(row,nil)
- return <%.Scope%>Page{Paths:c.Paths,Screen:"form",Row:row,Form:f}.Render(c.Request,http.StatusOK),nil
+ return f,nil
 }
 
 func(c *<%.Controller%>) Create(ctx context.Context)(web.Response,error){return c.save(ctx,0)}
@@ -82,10 +79,12 @@ func(c *<%.Controller%>) Update(ctx context.Context)(web.Response,error){
 func(c *<%.Controller%>) save(ctx context.Context,id int64)(web.Response,error){
  f,in:=c.form(domain.<%.Model%>{ID:id},c.Request.PostForm)
  if !f.Valid(in.Validate()){
+ target:="<%.Table%>/new"
  if id!=0{
  if _,err:=domain.<%.Relation%>.Find(ctx,c.DB,id);err!=nil{return nil,err}
+ target="<%.Table%>/edit"
  }
- return <%.Scope%>Page{Paths:c.Paths,Screen:"form",Form:f}.Render(c.Request,http.StatusUnprocessableEntity),nil
+ return web.Render(c,target,f,http.StatusUnprocessableEntity),nil
  }
  row,err:=in.Save(ctx,c.DB,id)
  if err!=nil{return nil,err}

@@ -281,6 +281,45 @@ boosts were absent. Test explicit paths with those cases before changing
 the application. Profile allocation pressure and latency under actual
 traffic before revisiting another executor.
 
+## Generated typed pages
+
+Compared with `00218aa`, the [scaffold](../cmd/grail/scaffold/controller.tmpl)
+replaces the screen switch and per-resource renderer with four typed page
+bindings and one shared application controller. A rejected write selects
+a registered view by name. [TestNewApp](../cmd/grail/new_test.go) edits a
+helper, renders a card inside and outside Show and adds a second resource
+on PostgreSQL and SQLite. Embedding a bare directory omitted underscore
+partials, so the scaffold uses an explicit HTML glob.
+
+For a SQLite Product with name and inventory count, controller and rendering
+Go fell from 151 lines to 147, including 32 shared lines. Template source
+grew from 41 lines in one file to 52 in seven, three shared. Each further
+resource reuses the layout, form, field markup and helper. Record generation
+and database operations stayed the same. Framework and generator Go grew
+by 127 lines excluding template source, tests and examples. Keep the bindings for reuse and
+startup validation. The first resource alone saves no total source lines.
+
+A local overlay replayed 12 HTTP results including empty index, rejected
+writes, escaped names and a count above 32 bits. Status, Location and parsed
+HTML matched after normalizing whitespace-only nodes, attribute order and
+masked tokens. The old shop served as the regression reference.
+
+Go 1.27.3 on an Apple M5 Pro, darwin/arm64. Median of five alternating
+warm main-file edits and links, with dependencies cached.
+
+| Program | Previous bytes | Current bytes | Previous build | Current build |
+| --- | ---: | ---: | ---: | ---: |
+| JSON action | 9,872,914 | 10,198,002 | 211 ms | 216 ms |
+| SQLite shop | 27,757,458 | 28,372,594 | 404 ms | 413 ms |
+
+Keep the entry points in web given these warm costs. This comparison
+doesn't measure cold dependency builds. Three 300 ms samples of a
+GET /products/new through Routes including request and recorder creation
+gave medians of 16.4 to 17.9 µs, 18,580 to 22,561 bytes and 206 to 281
+allocations per request. The new path pays more even without database
+work. Reloading all four pages from disk took a median 363 µs, excluding
+file watching. The generated binary embeds its templates.
+
 ## HTML lookup and HTTP build cost
 
 Rails' Action View resolver separates format and handler and also accepts
@@ -576,7 +615,7 @@ ID while Campfire wrote overrides by hand.
 [Sign out](../examples/campfire/web/templates/room.html.grail) uses
 `{{ view.ButtonTo("Sign out", "/session", "DELETE") }}`. The
 [Stockroom editor](../examples/store/web/templates/products/_editor.html.grail)
-passes the destination and method through the same [submission policy](../internal/dispatch/forms.go)
+passes the destination and method through the same [submission policy](../web/submission.go)
 and keeps the version and layout in its own partial. The controls
 template renders fields and validation errors. Existing callers of
 `fields` still get their PATCH override. No application needs to pass

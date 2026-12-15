@@ -12,16 +12,26 @@ import (
 // Controller holds the current request. Embed it by value and initialize
 // only dependencies and immutable defaults on the value passed to Action.
 type Controller struct {
-	Request *http.Request
+	Request  *http.Request
+	Views    *ViewSet
+	snapshot *ViewSnapshot
 }
 
-func (c *Controller) setRequest(r *http.Request) { c.Request = r }
+func (c *Controller) setRequest(r *http.Request) {
+	c.Request = r
+	if c.Views != nil {
+		c.snapshot = c.Views.Snapshot()
+	}
+}
 
 // Response writes a buffered HTTP result. Return an error to discard it.
 // Use a direct handler for streaming, upgrades and large downloads.
 type Response func(http.ResponseWriter) error
 
-type controller interface{ setRequest(*http.Request) }
+type controller interface {
+	setRequest(*http.Request)
+	ViewSnapshot() *ViewSnapshot
+}
 type controllerPointer[C any] interface {
 	*C
 	controller

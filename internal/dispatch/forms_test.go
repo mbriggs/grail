@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"golang.org/x/net/html"
-	"grail/internal/dispatch"
 	"grail/web"
 )
 
@@ -73,7 +72,7 @@ func TestButtonTo(t *testing.T) {
 		t.Run(method, func(t *testing.T) {
 			handler := web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path == "/" {
-					form, err := (dispatch.Forms{Token: web.Token(r)}).ButtonTo(label, action, method)
+					form, err := (web.FormHelpers{Token: web.Token(r)}).ButtonTo(label, action, method)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -117,14 +116,14 @@ func TestButtonTo(t *testing.T) {
 }
 
 func TestStandaloneForms(t *testing.T) {
-	var standalone dispatch.Forms
+	var standalone web.FormHelpers
 	for _, method := range verbs {
 		body, err := standalone.ButtonTo(label, action, method)
 		if (err == nil) != (method == "GET") || err != nil && body != "" {
 			t.Fatal(method, body, err)
 		}
 	}
-	forms := dispatch.Forms{Token: "private"}
+	forms := web.FormHelpers{Token: "private"}
 	for _, target := range rejected {
 		if body, err := forms.ButtonTo(label, target, "POST"); err == nil || body != "" {
 			t.Fatal(target, body)
@@ -164,7 +163,7 @@ print methods.map { |method| view.button_to(label, action, method: method) }.joi
 		t.Fatal(string(out))
 	}
 	for i, method := range verbs {
-		body, err := (dispatch.Forms{Token: "masked"}).ButtonTo(label, action, method)
+		body, err := (web.FormHelpers{Token: "masked"}).ButtonTo(label, action, method)
 		if err != nil {
 			t.Fatal(err)
 		}

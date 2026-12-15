@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"grail/examples/campfire/chat"
-	"grail/internal/dispatch"
 	"grail/internal/view"
 	"grail/web"
 )
@@ -24,7 +23,7 @@ func (d *document) Head(token string) (template.HTML, error) {
 type messageDocument struct {
 	document
 	ApplicationHelper
-	dispatch.Forms
+	web.FormHelpers
 	BodyClass string
 	Frame     bool
 }
@@ -96,7 +95,7 @@ func (p *page) roomHTML(token string) (template.HTML, error) {
 		}
 		data.Timeline = list
 	}
-	return roomView.Render(s, &messageDocument{Forms: dispatch.Forms{Token: token}, BodyClass: "rooms"}, &data)
+	return roomView.Render(s, &messageDocument{FormHelpers: web.FormHelpers{Token: token}, BodyClass: "rooms"}, &data)
 }
 
 func editHTML(m chat.Message, token, alert string, frame bool) (template.HTML, error) {
@@ -104,7 +103,7 @@ func editHTML(m chat.Message, token, alert string, frame bool) (template.HTML, e
 	if frame {
 		entry = frameView
 	}
-	d := &messageDocument{Forms: dispatch.Forms{Token: token}, BodyClass: "settings", Frame: frame}
+	d := &messageDocument{FormHelpers: web.FormHelpers{Token: token}, BodyClass: "settings", Frame: frame}
 	return entry.Render(messageViews.Snapshot(), d, editorData{messageFile(m), alert, m.Body, formatted(m)})
 }
 

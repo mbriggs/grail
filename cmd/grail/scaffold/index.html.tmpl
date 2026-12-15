@@ -1,0 +1,5 @@
+<a href="{{ view.Paths.New() }}">New <%.Model%></a>
+<ul>
+{% for row in data %}<li><a href="{{ view.Paths.Show(row.ID) }}">{{ row.<%(index .Fields 0).Name%> }}</a></li>
+{% else %}<li>No records yet.</li>{% end %}
+</ul>
