@@ -591,7 +591,18 @@ content and URLs. A forged token or unavailable target becomes plain
 `[unavailable]`. A remaining viewer sees the fallback after deletion of
 the emoji and removal of the mentioned member. A viewer removed from the
 room cannot reload or search for the message. The same signed references
-in two rooms produce different visible labels and notification recipients.
+in two rooms produce different visible labels and mentioned member IDs.
+
+Upstream `Message::Mentionee` identifies members named in the message.
+`Room::MessagePusher` separately filters device subscriptions. Following
+`test/models/room/push_test.rb`, the trial rechecks candidate users for
+one message in one query using the [unread scope](chat/message.go).
+The author and a member of another room stay excluded even when supplied
+as candidates. All four notification settings are exercised with and
+without a mention. A ban, an active presence lease or membership removal
+suppresses delivery eligibility even with the original mention list.
+Unbanning and leaving the active visit restore eligibility. This checks
+user selection only. Device subscriptions and delivery remain open.
 
 With resolved text stored in the body column, PostgreSQL search still
 finds the message by the departed member's name and deleted emoji.
@@ -602,7 +613,7 @@ choose one. See [D49](../../DECISIONS.md#d49-how-should-applications-resolve-inl
 
 Plain messages and invalid references need zero attachment queries.
 Forty copies of the three-slot paragraph take one lookup and produce
-one eligible recipient. The trial shares the sanitizer with richtext
+one distinct mentioned member. The original trial shared the sanitizer with richtext
 through an internal package, adding 50 net framework Go lines. No public
 API, generated code or production application code changed. The two Go
 archives together grew from 107,644 to 135,250 bytes compared with the

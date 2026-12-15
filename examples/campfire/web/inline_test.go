@@ -19,13 +19,14 @@ import (
 	"grail/examples/campfire/chat"
 	"grail/internal/richbody"
 	"grail/internal/testdb"
+	"grail/record"
 	"grail/signed"
 )
 
 type inlineResult struct {
-	Labels     []string
-	Recipients []int64
-	visible    map[string]string
+	Labels   []string
+	Mentions []int64
+	visible  map[string]string
 }
 
 // D13 trial. Compare raw lookup to Rails, then apply Campfire's policy
@@ -72,8 +73,8 @@ func inlineLookup(t *testing.T, db *countedQueries, v *signed.Verifier[string], 
 	}
 	defer rows.Close()
 	labels := map[ref]string{}
-	notify := map[ref]bool{}
-	notified := map[ref]bool{}
+	members := map[ref]bool{}
+	mentioned := map[ref]bool{}
 	for rows.Next() {
 		var key ref
 		var label string
@@ -82,20 +83,20 @@ func inlineLookup(t *testing.T, db *countedQueries, v *signed.Verifier[string], 
 			t.Fatal(err)
 		}
 		labels[key] = label
-		notify[key] = member
+		members[key] = member
 	}
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
 	for i, token := range slots {
 		key := keys[token]
-		if key.kind == "CustomEmoji" || notify[key] {
+		if key.kind == "CustomEmoji" || members[key] {
 			result.visible[token] = labels[key]
 		}
 		result.Labels[i] = labels[key]
-		if notify[key] && !notified[key] {
-			result.Recipients = append(result.Recipients, key.id)
-			notified[key] = true
+		if members[key] && !mentioned[key] {
+			result.Mentions = append(result.Mentions, key.id)
+			mentioned[key] = true
 		}
 	}
 	return result
@@ -151,18 +152,18 @@ func compareInline(t *testing.T, root string, browser bool) {
 	invalid := tag(ada+"x") + tag(sign(other, "User/1"))
 	for _, body := range []string{"plain", invalid, tag(sign(v, "Room/1")), tag(sign(v, "User/01")), "<template>" + tag(ada) + "</template>", "<svg>" + tag(ada) + "</svg>"} {
 		got := inlineLookup(t, db, v, 1, body)
-		if db.calls.Load() != 0 || len(got.Recipients) != 0 || strings.Join(got.Labels, "") != "" {
+		if db.calls.Load() != 0 || len(got.Mentions) != 0 || strings.Join(got.Labels, "") != "" {
 			t.Fatalf("unexpected lookup %+v", got)
 		}
 	}
 	body := tag(ada) + tag(sign(v, "User/404")) + tag(sign(v, "CustomEmoji/1")) + tag(ada) + tag(sign(v, "User/2")) + invalid
 	got := inlineLookup(t, db, v, 1, body)
-	if db.calls.Load() != 1 || !slices.Equal(got.Labels, []string{"@Ada <&>", "", ":wave:", "@Ada <&>", "@Bea", "", ""}) || !slices.Equal(got.Recipients, []int64{1}) {
+	if db.calls.Load() != 1 || !slices.Equal(got.Labels, []string{"@Ada <&>", "", ":wave:", "@Ada <&>", "@Bea", "", ""}) || !slices.Equal(got.Mentions, []int64{1}) {
 		t.Fatalf("results %+v queries %d", got, db.calls.Load())
 	}
 	otherRoom := inlineLookup(t, db, v, 2, body)
-	if !slices.Equal(otherRoom.Recipients, []int64{2}) || otherRoom.visible[ada] != "" || otherRoom.visible[sign(v, "User/2")] != "@Bea" {
-		t.Fatal("room-specific visibility or recipients", otherRoom)
+	if !slices.Equal(otherRoom.Mentions, []int64{2}) || otherRoom.visible[ada] != "" || otherRoom.visible[sign(v, "User/2")] != "@Bea" {
+		t.Fatal("room-specific visibility or mentions", otherRoom)
 	}
 	if root == "" {
 		exerciseInline(t, db, v, ada, sign(v, "CustomEmoji/1"), sign(v, "User/2"), invalid, browser)
@@ -189,7 +190,7 @@ func compareInline(t *testing.T, root string, browser bool) {
 		inlineResult
 		Stored, Text string
 	}
-	if err := json.Unmarshal(out, &rails); err != nil || !slices.Equal(got.Labels, rails.Labels) || !slices.Equal(got.Recipients, rails.Recipients) ||
+	if err := json.Unmarshal(out, &rails); err != nil || !slices.Equal(got.Labels, rails.Labels) || !slices.Equal(got.Mentions, rails.Mentions) ||
 		rails.Stored != string(got.render(t, source, "store").HTML) || rails.Text != editor.Text {
 		t.Fatalf("Go %+v Rails %s (%v)", got, out, err)
 	}
@@ -219,6 +220,69 @@ func (r inlineResult) render(t *testing.T, source, mode string) richbody.Content
 		t.Fatal(err)
 	}
 	return doc
+}
+
+// Room::MessagePusher checks delivery eligibility separately from
+// Message::Mentionee. Resolve a single message against current membership.
+func checkPushCandidates(t *testing.T, db *countedQueries, msg chat.Message, mentions []int64, want ...int64) {
+	t.Helper()
+	m, u := chat.Memberships, chat.Users
+	active := u.Where(u.Status.Eq("active"))
+	interested := m.Involvement.Eq("everything").Or(m.Involvement.Eq("mentions").And(m.UserID.In(mentions...)))
+	q := chat.DisconnectedPeers(msg.RoomID, msg.CreatorID).Where(m.UserID.InQuery(u.ID.SelectFrom(active)), interested).Order(m.UserID.Asc())
+	db.calls.Store(0)
+	got, err := record.Pluck(t.Context(), db, m.UserID.SelectFrom(q))
+	if err != nil || db.calls.Load() != 1 || !slices.Equal(got, want) {
+		t.Fatalf("push candidates %v, want %v, queries %d: %v", got, want, db.calls.Load(), err)
+	}
+}
+
+func exercisePushCandidates(t *testing.T, db *countedQueries, msg chat.Message, mentions []int64) {
+	t.Helper()
+	ctx := t.Context()
+	ada := chat.User{ID: 1}
+	for _, tc := range []struct {
+		setting       string
+		plain, tagged []int64
+	}{
+		{"nothing", nil, nil},
+		{"invisible", nil, nil},
+		{"everything", []int64{1}, []int64{1}},
+		{"mentions", nil, []int64{1}},
+	} {
+		if err := ada.SetInvolvement(ctx, db, msg.RoomID, tc.setting); err != nil {
+			t.Fatal(err)
+		}
+		checkPushCandidates(t, db, msg, nil, tc.plain...)
+		checkPushCandidates(t, db, msg, mentions, tc.tagged...)
+	}
+	status := func(value string) {
+		t.Helper()
+		if _, err := chat.Users.Update(ctx, db, ada.ID, chat.Users.Status.Set(value)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	status("banned")
+	checkPushCandidates(t, db, msg, mentions)
+	status("active")
+	checkPushCandidates(t, db, msg, mentions, 1)
+	s := chat.Sessions
+	session, err := s.Create(ctx, db, s.UserID.Set(1), s.TokenDigest.Set("session"), s.UserAgent.Set("test"), s.IPAddress.Set("127.0.0.1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	visit, err := session.Visit(ctx, db, msg.RoomID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := visit.Present(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	checkPushCandidates(t, db, msg, mentions)
+	if err := visit.Leave(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	checkPushCandidates(t, db, msg, mentions, 1)
 }
 
 func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string], ada, wave, bea, invalid string, browser bool) {
@@ -300,9 +364,12 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 	for i := range page {
 		page[i] = row.BodyHtml
 	}
-	if got := inlineLookup(t, db, v, 1, page...); db.calls.Load() != 1 || len(got.Labels) != 3*chat.PageSize || !slices.Equal(got.Recipients, []int64{1}) {
+	if got := inlineLookup(t, db, v, 1, page...); db.calls.Load() != 1 || len(got.Labels) != 3*chat.PageSize || !slices.Equal(got.Mentions, []int64{1}) {
 		t.Fatalf("page: %+v", got)
 	}
+	// Include the author and a member of another room. Neither qualifies.
+	mentions := append(slices.Clone(r.Mentions), row.CreatorID, 2)
+	exercisePushCandidates(t, db, row, mentions)
 	// Resolve before consulting the shared article cache. Membership
 	// changes leave the stored message and its timestamp untouched.
 	cacheStore := cache.NewMemory[template.HTML](1 << 20)
@@ -328,9 +395,10 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 		t.Fatal(err)
 	}
 	row = load()
+	checkPushCandidates(t, db, row, mentions)
 	r = lookup(row.BodyHtml)
-	if len(r.Recipients) != 0 {
-		t.Fatal(r.Recipients)
+	if len(r.Mentions) != 0 {
+		t.Fatal(r.Mentions)
 	}
 	if after := article(r); strings.Contains(after, "@Ada") || strings.Contains(after, ":wave:") || strings.Count(after, "[unavailable]") != 6 {
 		t.Fatal(after)

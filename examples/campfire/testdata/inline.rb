@@ -43,4 +43,4 @@ plain = stored.replace("action-text-attachment") do |node|
   node
 end
 puts JSON.generate(labels: records.map { |r| r&.attachable_plain_text_representation(nil).to_s },
-  recipients: records.grep(User).uniq.map(&:id) & members, stored: stored.to_html, text: plain.to_plain_text)
+  mentions: records.grep(User).uniq.map(&:id) & members, stored: stored.to_html, text: plain.to_plain_text)

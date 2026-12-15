@@ -158,13 +158,21 @@ func (u User) Post(ctx context.Context, db record.DB, roomID int64, p Post) (Mes
 			return msg, err
 		}
 		direct := Rooms.Where(Rooms.ID.Eq(roomID), Rooms.Kind.Eq("direct"))
-		recipients := Memberships.Where(Memberships.RoomID.Eq(roomID), Memberships.UserID.Ne(u.ID), Memberships.Involvement.Ne("invisible"), disconnected(), Memberships.UnreadAt.IsNull().Or(arel.Exists[*Membership](direct)))
+		recipients := DisconnectedPeers(roomID, u.ID).Where(Memberships.UnreadAt.IsNull().Or(arel.Exists[*Membership](direct)))
 		_, err = recipients.UpdateAll(ctx, tx, Memberships.UnreadAt.Set(msg.CreatedAt), Memberships.UpdatedAt.SetExpr(arel.ClockTimestamp[*Membership]()))
 		if err != nil {
 			return Message{}, err
 		}
 		return msg, unreadJobs.Enqueue(ctx, tx, unreadPage{Message: job.Ref[Message](msg.ID)})
 	})
+}
+
+// DisconnectedPeers scopes unread updates to other visible members away
+// from this room. Notification delivery also requires an active account
+// and a matching notification preference.
+func DisconnectedPeers(roomID, creatorID int64) record.Relation[Membership] {
+	return Memberships.Where(Memberships.RoomID.Eq(roomID), Memberships.UserID.Ne(creatorID),
+		Memberships.Involvement.Ne("invisible"), disconnected())
 }
 
 func (m Message) ManagedBy(u User) bool { return u.Administrator() || m.CreatorID == u.ID }

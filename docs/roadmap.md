@@ -358,6 +358,9 @@ can involve a package, editable generated code or a library integration.
   compares retaining parsed nodes with reparsing the source.
   [Reader trial](../examples/campfire/PORT.md#inline-readers) compares
   a callback, independent documents and a batch scan in two rooms.
+- [x] **Notification eligibility trial.** [Campfire](../examples/campfire/PORT.md#inline-reference-trial)
+  distinguishes mentioned members from push candidates. Recheck account
+  status, presence, room membership and preferences after lookup.
 - [ ] **Inline integration.** Resolve [D49](../DECISIONS.md#d49-how-should-applications-resolve-inline-references).
   Exercise compose and edit through authorized message operations, search,
   notifications and broadcasts. Check cache isolation across membership
