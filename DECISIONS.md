@@ -1059,18 +1059,35 @@ would avoid SQL vocabulary for routing but add another error to map.
 The production dependency graph of web drops from eleven pgx packages
 to zero. The test still imports pgx to detect changes to its error chain.
 
-## Pending
+### D48. Infer scaffold views and let responses choose a body
 
-### D48. How much view setup should a scaffold expose?
+Replace the generated page struct and renderer together when dispatch
+ships. Scaffold ApplicationHelper once. Infer ordinary action entries
+and layouts through D30–D32. Keep direct HTTP handlers available.
 
-Recommend replacing the entire generated page when dispatch ships. Infer
-ordinary action entries and the default layout through D30–D32. Keep
-explicit typed entries for standalone calls and branches hidden from
-dispatch (D43). For example, register this card once during setup and
-use the same file from Show via `{% render "card", data %}`.
+Use `products/show.html.grail`. The controller selects a logical view,
+the negotiated or routed format selects HTML and the final extension
+selects the registered handler. Reserve `.jinja` for a compatible engine.
+Keep handler extensions out of action code.
+
+A response can render a body, redirect or return a status alone.
+An ordinary typed result implies a render. When New already returns
+ProductForm, Create can reuse that view on rejection without calling
+New or registering another entry. Proposed Go:
 
 ```go
-const card web.View[ApplicationHelper, domain.Product] = "products/_card.view"
+return web.Render("new", form).Status(http.StatusUnprocessableEntity), nil
+```
+
+Validate the template against New at startup and reload. Check the
+supplied value before committing any response headers. A string target
+trades compile-time checking of this call for one fewer declaration.
+Keep typed entries for standalone calls and targets without an inferred
+entry (D43). Register this card once and use the same file from Show
+via `{% render "card", data %}`.
+
+```go
+const card web.View[ApplicationHelper, domain.Product] = "products/_card.html.grail"
 
 func StockCard(product domain.Product) (string, error) {
     html, err := card.Render(views.Snapshot(), ApplicationHelper{}, product)
@@ -1095,6 +1112,8 @@ Keep the explicit snapshot for standalone Go calls. The [live set trial](docs/vi
 mixed revisions when a helper entered another template during reload.
 Dispatch can supply the snapshot to the controller. Keep today's scaffold
 until dispatch and the generator tests exercise the chosen API.
+
+## Pending
 
 ### D49. How should applications resolve inline references?
 

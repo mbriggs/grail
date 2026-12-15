@@ -4,8 +4,8 @@ The [design principles](../DESIGN.md#governing-principles) govern this
 roadmap. Reviews suggest work. Prioritize it by the application behavior
 at risk, the evidence we can establish and the complexity we can remove.
 
-The verification and build baselines are in place. The scaffold, inline
-reference, mail and SQLite worker trials await D48–D52. SQL input errors
+The verification and build baselines are in place. The scaffold needs its
+public rendering path. Inline references, mail and SQLite workers await D49–D52. SQL input errors
 await [D53](../DECISIONS.md#d53-where-should-sql-failures-become-input-errors).
 Use the [fixed workloads](record.md#pointer-tag-baseline)
 to assess the cost of new public APIs.
@@ -237,9 +237,11 @@ application before promoting shared controller and form conventions.
   engines. Keep this flow when replacing the generated page.
 - [ ] **Scaffold helpers (D39–40).** The [fresh shop trial](view-study.md#fresh-scaffold-helper-trial)
   compared three render paths. [Reload across Go calls](view-study.md#passing-a-live-template-set)
-  requires one shared snapshot. Resolve [D48](../DECISIONS.md#d48-how-much-view-setup-should-a-scaffold-expose),
-  embed ApplicationHelper in generated code and repeat the page and
-  standalone checks through the shipped API.
+  requires one shared snapshot. Apply [D48](../DECISIONS.md#d48-infer-scaffold-views-and-let-responses-choose-a-body)
+  in a fresh app without internal imports. Replace the page struct with
+  `.html.grail` views and ApplicationHelper. Exercise implicit Show,
+  Create rendering New on rejection, and a standalone partial. Compare
+  the complete scaffold with the existing renderer before promotion.
 - [x] **Layout selection (D32).** [Campfire and Rails comparisons](view-study.md#controller-layout-selection)
   cover controller ancestry, application fallback, explicit overrides and
   layout suppression. Message fragments skip lookup.
