@@ -257,6 +257,23 @@ tests cover these observable results and job eligibility. They make no
 claim of equal response time. HTML mail, SMTP delivery, push subscription
 revocation and compatibility with existing Rails tokens remain open.
 
+### Reset delivery order
+
+Upstream `PasswordsMailer#reset` reads the user's address when the job
+runs. Grail also requires that address to match the original request.
+[TestPasswordResetDeliveryRace](password_reset_test.go) holds a change
+to the email address or account status open until PostgreSQL confirms
+that delivery is waiting. Once the change commits the worker consumes
+the job without issuing a link.
+
+For the reverse order, block capture after the token insert. Verify
+with `pg_blocking_pids` that the worker is waiting for the capture table
+and the user update is waiting for the worker. Release capture. The mail
+survives, but the waiting update revokes the newly committed token.
+Replacing `FOR SHARE` with `FOR KEY SHARE` in a temporary Go overlay
+passed both email cases and failed both bans. The unique email address
+is a key. A status update can proceed under a key-share lock.
+
 ## Room administration
 
 Only members can reach a room. Creators and administrators can edit shared rooms they belong to. Direct conversations always include the sender. The direct deletion endpoint permits any participant to remove the conversation for everyone. A PostgreSQL trigger also blocks changing a direct room’s kind. The Go forms require a nonblank shared name and at least one active member for a closed room. Shared edit forms are restricted to managers.

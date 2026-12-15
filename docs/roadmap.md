@@ -411,7 +411,8 @@ can involve a package, editable generated code or a library integration.
   rotation. [Chromium](../examples/campfire/testdata/password_reset.mjs)
   follows the link back to the requested profile and checks cookie cleanup.
   [Concurrent email changes](../examples/campfire/credential_rollback_test.go)
-  invalidate sign-in and reset attempts. Distinguish failed rollback
+  invalidate sign-in and reset attempts. [Delivery races](../examples/campfire/PORT.md#reset-delivery-order)
+  cover email changes and bans before and during capture. Distinguish failed rollback
   from ordinary rejection on both routes.
 - [x] **Editable sessions trial.** [Two fresh apps](../COVERAGE.md#editable-session-handlers)
   exercised login, session binding, revocation, expiry and throttling.

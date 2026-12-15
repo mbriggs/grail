@@ -12,6 +12,7 @@ import (
 
 	"grail/examples/campfire/chat"
 	"grail/examples/campfire/web"
+	"grail/internal/testdb"
 	"grail/mailer"
 	"grail/record"
 )
@@ -130,6 +131,78 @@ func TestPasswordResetPolicy(t *testing.T) {
 	deliverResets(t, db, 0)
 }
 
+func checkResetState(t *testing.T, db *pgxpool.Pool, wantTokens, wantLetters, wantPending int) {
+	t.Helper()
+	var tokens, letters, pending int
+	check(t, db.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM password_resets),
+		(SELECT count(*) FROM grail_jobs.deliveries),
+		(SELECT count(*) FROM grail_jobs.pending WHERE queue='campfire.password_reset')`).Scan(&tokens, &letters, &pending))
+	if tokens != wantTokens || letters != wantLetters || pending != wantPending {
+		t.Fatalf("tokens=%d letters=%d pending=%d, want %d %d %d", tokens, letters, pending, wantTokens, wantLetters, wantPending)
+	}
+}
+
+// Exercise both lock orders. When delivery wins, the change begins
+// before the token commits and must still revoke it after waiting.
+func TestPasswordResetDeliveryRace(t *testing.T) {
+	t.Parallel()
+	for _, change := range []string{"email_address='new@example.org'", "status='banned'"} {
+		for _, first := range []string{"change", "delivery"} {
+			t.Run(change+"/"+first, func(t *testing.T) {
+				t.Parallel()
+				ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+				defer cancel()
+				db := database(t)
+				installed(t, db)
+				check(t, chat.RequestPasswordReset(ctx, db, "ada@example.org"))
+				cfg := db.Config()
+				cfg.MaxConns = 1
+				pool, err := pgxpool.NewWithConfig(ctx, cfg)
+				check(t, err)
+				defer pool.Close()
+				var workerPID int32
+				check(t, pool.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&workerPID))
+				worker, err := buildWorker(pool, web.Config{Origin: resetOrigin}, []string{"campfire.password_reset"})
+				check(t, err)
+				gate, err := db.Begin(ctx)
+				check(t, err)
+				defer gate.Rollback(ctx)
+				update := "UPDATE users SET " + change + " WHERE id=1"
+				if first == "change" {
+					_, err = gate.Exec(ctx, update)
+				} else {
+					// Stop capture after the token insert, before acknowledgement.
+					_, err = gate.Exec(ctx, "LOCK TABLE grail_jobs.deliveries IN SHARE MODE")
+				}
+				check(t, err)
+				done := make(chan error, 1)
+				go func() { done <- worker.Drain(ctx) }()
+				testdb.WaitForBlock(t, ctx, gate, workerPID, done)
+				want := 0
+				if first == "delivery" {
+					want = 1
+					conn, err := db.Acquire(ctx)
+					check(t, err)
+					pid := int32(conn.Conn().PgConn().PID())
+					changed := make(chan error, 1)
+					go func() {
+						defer conn.Release()
+						_, err := conn.Exec(ctx, update)
+						changed <- err
+					}()
+					testdb.WaitForBlockBy(t, ctx, gate, workerPID, pid, changed)
+					check(t, gate.Commit(ctx))
+					check(t, <-changed)
+				} else {
+					check(t, gate.Commit(ctx))
+				}
+				check(t, <-done)
+				checkResetState(t, db, 0, want, 0)
+			})
+		}
+	}
+}
+
 func TestPasswordResetDeliveryRetry(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -143,17 +216,7 @@ func TestPasswordResetDeliveryRetry(t *testing.T) {
 	if err := w.Drain(ctx); !record.Constraint(err, record.CheckViolation, "reject_mail") {
 		t.Fatalf("capture failure = %v", err)
 	}
-	assertState := func(want int) {
-		t.Helper()
-		var tokens, letters, pending int
-		check(t, db.QueryRow(ctx, `SELECT (SELECT count(*) FROM password_resets),
-			(SELECT count(*) FROM grail_jobs.deliveries),
-			(SELECT count(*) FROM grail_jobs.pending WHERE queue='campfire.password_reset')`).Scan(&tokens, &letters, &pending))
-		if tokens != want || letters != want || pending != 1-want {
-			t.Fatalf("tokens=%d letters=%d pending=%d", tokens, letters, pending)
-		}
-	}
-	assertState(0)
+	checkResetState(t, db, 0, 0, 1)
 	tag, err := db.Exec(ctx, `ALTER TABLE grail_jobs.deliveries DROP CONSTRAINT reject_mail;
 		UPDATE grail_jobs.pending SET available_at=clock_timestamp()
 		WHERE queue='campfire.password_reset' AND attempts=1 AND failed_at IS NULL AND claim_token IS NULL`)
@@ -162,7 +225,7 @@ func TestPasswordResetDeliveryRetry(t *testing.T) {
 		t.Fatal("missing reset retry")
 	}
 	token := strings.TrimPrefix(deliverResets(t, db, 1)[0], resets+"/")
-	assertState(1)
+	checkResetState(t, db, 1, 1, 0)
 	_, err = chat.PasswordResetOwner(ctx, db, token)
 	check(t, err)
 }

@@ -427,6 +427,8 @@ the HTTP handler also left the user unchanged.
 [Reset delivery](examples/campfire/password_reset_test.go) forces PostgreSQL
 to reject the local mail insert after token creation. No digest or message
 survives. Retrying the same job commits one usable link and removes the job.
+[Competing changes](examples/campfire/PORT.md#reset-delivery-order) to
+the address or account status leave no usable link in either lock order.
 This covers transactional capture only. External mail delivery can still
 succeed before a worker loses its acknowledgement.
 
