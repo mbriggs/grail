@@ -14,7 +14,7 @@ func (r Runner) PerformOneTx(ctx context.Context, db *sql.DB, handle func(contex
 		return false, ErrSchedule
 	}
 	return r.perform(ctx, db, func(r Runner, c Claim, _ time.Time) error {
-		work := jobrun.AttemptContext(ctx, r.Queue, c.ID, c.Attempt)
+		work := jobrun.AttemptContext(ctx, r.Queue, c.ID, c.Attempt, "")
 		return r.transaction(work, db, c, func(tx *sqlite.Tx) error { return handle(work, tx, c.ID, c.Payload) })
 	})
 }

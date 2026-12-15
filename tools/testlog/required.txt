@@ -4,6 +4,7 @@ github.com/mbriggs/grail/web.TestPageSnapshot
 github.com/mbriggs/grail/web.TestAssetSnapshot
 github.com/mbriggs/grail/web.TestSharedViewContracts
 github.com/mbriggs/grail/web.TestRenderContract
+github.com/mbriggs/grail/web.TestRequestIDs
 github.com/mbriggs/grail/web.TestDirectReport
 github.com/mbriggs/grail/web.TestDeliveryFailure
 github.com/mbriggs/grail/web.TestPrivateRendering
@@ -57,6 +58,7 @@ github.com/mbriggs/grail/migrate.TestMigrationBoundaries
 github.com/mbriggs/grail/migrate.TestRestoreBookkeeping
 github.com/mbriggs/grail/migrate.TestSQLiteRestoreBookkeeping
 github.com/mbriggs/grail/migrate.TestCopiedSQLiteRebuild
+github.com/mbriggs/grail/job.TestNestedRequestIDs
 github.com/mbriggs/grail/job.TestClaimHistories
 github.com/mbriggs/grail/job.TestExternalClaimReadFailure
 github.com/mbriggs/grail/job.TestLeaseHistories
@@ -152,6 +154,7 @@ github.com/mbriggs/grail/examples/campfire/web.TestRoomPatterns
 github.com/mbriggs/grail/examples/store.TestStockroomReplicaLag
 github.com/mbriggs/grail/examples/sqlite.TestStockSnapshotLag
 github.com/mbriggs/grail/examples/store.TestRegionalEditor
+github.com/mbriggs/grail/examples/store.TestRestockTrace
 github.com/mbriggs/grail/examples/store.TestProductPatch
 github.com/mbriggs/grail/examples/store.TestUnsubscribeErrorReporting
 github.com/mbriggs/grail/examples/store/inventory.TestRestockReporting

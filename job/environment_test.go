@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,7 +19,7 @@ var eastern = Environment{Locale: "fr", TimeZone: "Eastern Time (US & Canada)"}
 func TestEnvironment(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	for _, bad := range []Environment{{Locale: "fr\x00"}, {Locale: "\xff"}, {TimeZone: "Local"}, {TimeZone: "bogus"}} {
+	for _, bad := range []Environment{{RequestID: "x\n"}, {RequestID: strings.Repeat("a", 129)}, {Locale: "fr\x00"}, {Locale: "\xff"}, {TimeZone: "Local"}, {TimeZone: "bogus"}} {
 		if _, err := WithEnvironment(ctx, bad); err == nil {
 			t.Fatal(bad)
 		}

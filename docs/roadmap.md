@@ -51,9 +51,9 @@ handlers for streaming and other paths where they are simpler.
 - [x] **Assets.** [Campfire](../COVERAGE.md#message-views-and-assets)
   revalidates scripts and CSS, reuses fingerprinted images and completes
   signup from an older tab during a rolling deployment.
-- [ ] **Observability.** Follow a request through SQL, enqueue, retry and
-  delivery. Verify correlation, redaction and cancellation without
-  weakening transaction ownership or requiring a global subscriber.
+- [x] **Observability.** [Stockroom](../COVERAGE.md#request-correlation)
+  correlates HTTP, SQL, enqueue, retry and delivery. Tests check redaction,
+  cancellation and nested attempts using pgx and scoped subscribers.
 - [ ] **Storage.** Compare Campfire downloads and SQLite direct uploads
   with Active Storage. Exercise authorization, range handling, signed
   access, interrupted publication, variants and purge. Extract shared

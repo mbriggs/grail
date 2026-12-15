@@ -151,6 +151,10 @@ func LogEvents(logger *slog.Logger) Observer {
 			return
 		}
 		attrs := []slog.Attr{slog.String("event", string(e.Kind))}
+		// Claim precedes decoding and may still have the polling caller’s environment.
+		if id := CurrentEnvironment(ctx).RequestID; id != "" && e.Kind != Claim {
+			attrs = append(attrs, slog.String("request_id", id))
+		}
 		if e.Operation != "" {
 			attrs = append(attrs, slog.String("operation", e.Operation))
 		}
@@ -313,7 +317,7 @@ func beginAttempt(ctx context.Context, queue string, c claim) attemptResult {
 	}
 	execution := c.execution(queue)
 	ctx = context.WithValue(ctx, executionKey{}, execution)
-	ctx = jobrun.AttemptContext(ctx, queue, c.id, c.attempt)
+	ctx = jobrun.AttemptContext(ctx, queue, c.id, c.attempt, CurrentEnvironment(ctx).RequestID)
 	observer(ctx).emit(ctx, Event{Kind: Started, Execution: execution})
 	return attemptResult{ctx: ctx, environmentErr: err, start: time.Now()}
 }

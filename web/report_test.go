@@ -296,8 +296,10 @@ func TestDirectReport(t *testing.T) {
 		report.Send(r.Context(), errors.New("private failure"), report.Options{Source: "app.download", Fields: report.Fields{"route": r.URL.String()}})
 	}))
 	r := httptest.NewRequest("GET", "/private?token=private", nil)
-	handler.ServeHTTP(httptest.NewRecorder(), r)
-	if !strings.Contains(logs.String(), "source=app.download") || strings.Contains(logs.String(), "private") {
+	w := httptest.NewRecorder()
+	RequestIDs(handler).ServeHTTP(w, r)
+	id := w.Header().Get("X-Request-ID")
+	if id == "" || !strings.Contains(logs.String(), "request_id="+id) || !strings.Contains(logs.String(), "source=app.download") || strings.Contains(logs.String(), "private") {
 		t.Fatalf("unexpected fallback log %q", logs.String())
 	}
 	logs.Reset()

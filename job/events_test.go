@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/report"
 )
 
 func captureEvents(t *testing.T) (context.Context, *[]Event) {
@@ -365,5 +366,28 @@ func TestWorkerPollingEvents(t *testing.T) {
 	log(ctx, e)
 	if !strings.Contains(buf.String(), `"level":"ERROR"`) || strings.Contains(buf.String(), "private") {
 		t.Fatal(buf.String())
+	}
+}
+
+func TestNestedRequestIDs(t *testing.T) {
+	t.Parallel()
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	ctx := WithObserver(t.Context(), LogEvents(logger))
+	ctx = report.WithSubscriber(ctx, "test", report.Log(logger, "request_id"))
+	outer := beginAttempt(ctx, "outer", claim{id: 1, attempt: 1, environment: []byte(`{"request_id":"origin"}`)})
+	logs.Reset()
+	child := claim{id: 2, attempt: 1, environment: []byte("{}")}
+	observeClaim(outer.ctx)("inner", child, true, nil)
+	inner := beginAttempt(outer.ctx, "inner", child)
+	report.Send(inner.ctx, errors.New("inner error"), report.Options{})
+	check(t, inner.finish(nil))
+	if strings.Contains(logs.String(), "origin") {
+		t.Errorf("unrelated claim or report inherited request ID: %s", logs.String())
+	}
+	logs.Reset()
+	check(t, outer.finish(nil))
+	if !strings.Contains(logs.String(), `"request_id":"origin"`) {
+		t.Fatal("outer request ID was lost")
 	}
 }

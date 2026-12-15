@@ -56,7 +56,7 @@ func (r Runner) perform(ctx context.Context, db *sql.DB, run func(Runner, Claim,
 }
 
 func (r Runner) execute(ctx context.Context, db *sql.DB, c Claim, polled time.Time, handle func(context.Context, int64, []byte) error) error {
-	ctx = jobrun.AttemptContext(ctx, r.Queue, c.ID, c.Attempt)
+	ctx = jobrun.AttemptContext(ctx, r.Queue, c.ID, c.Attempt, "")
 	var failure error
 	err := jobrun.Guard(ctx, polled, func(tick context.Context) error { return c.Renew(tick, db) }, func(work context.Context) {
 		failure = r.invoke(c, func() error { return handle(work, c.ID, c.Payload) })

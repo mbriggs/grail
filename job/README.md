@@ -135,6 +135,33 @@ Grail captures both values on submission. A COPY shares one environment across t
 
 Batch callbacks capture settings at `StartBatch`. Recurring jobs capture them when the scheduler enqueues each occurrence. [Retries](environment_test.go) keep that environment and decode the original arguments again. Scheduler calendar zones control when a task runs independently of the job's display zone. An enqueue hook can override the settings by passing a derived context to `next`.
 
+## Request correlation
+
+When a job originates in a browser request, opt in before enqueueing.
+
+```go
+env := job.CurrentEnvironment(ctx)
+env.RequestID = web.RequestID(ctx)
+ctx, err := job.WithEnvironment(ctx, env)
+if err != nil {
+    return err
+}
+return reports.Enqueue(ctx, tx, reportID)
+```
+
+Use a server-generated identifier. The optional field accepts up to
+128 ASCII letters, digits, underscores or hyphens. It is stored with
+the locale and time zone in PostgreSQL and appears in `job.LogEvents`
+and attempt error reports. Copy the current environment when changing
+one field. Replacing it with a literal drops omitted fields.
+
+An enqueue inside a transaction is provisional. A worker claim precedes
+environment decoding and logs the job ID alone for correlation. From
+`Started` onward use `request_id`, `job_id` and `attempt` together.
+[Stockroom](../examples/store/README.md#follow-a-request) shows a
+single edit fanning out to several deliveries. SQLite jobs do not yet
+persist an execution environment.
+
 ## Choose the execution boundary
 
 Enqueue through a pgx transaction. A rollback cancels the enqueue. Use EnqueueAt for scheduled work and EnqueueAll for COPY. Give each queue name a single compatible payload type.

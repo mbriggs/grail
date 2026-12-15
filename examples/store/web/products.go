@@ -222,7 +222,9 @@ func (c *productsController) save(ctx context.Context, version int64) (web.Respo
 	if c.French {
 		// Staff reports follow the submitting editor. Customer mail has
 		// its own audience and does not inherit the editor's copy.
-		scoped, err := job.WithEnvironment(ctx, job.Environment{Locale: "fr-CA", TimeZone: "America/Toronto"})
+		env := job.CurrentEnvironment(ctx)
+		env.Locale, env.TimeZone = "fr-CA", "America/Toronto"
+		scoped, err := job.WithEnvironment(ctx, env)
 		if err != nil {
 			return nil, err
 		}

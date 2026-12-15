@@ -542,6 +542,20 @@ formats. Offer aliases explicitly when the application supports them.
 See [HTTP Accept](https://www.rfc-editor.org/rfc/rfc9110.html#section-12.5.1)
 for the media range precedence rules.
 
+## Request IDs
+
+Wrap browser routes with `web.RequestIDs(web.ReportErrors(mux))` to
+return an opaque `X-Request-ID` and include `request_id` in error reports.
+Use `web.RequestID(r.Context())` in a handler. It returns an empty string
+outside this middleware. Incoming IDs are ignored so callers cannot
+choose a log key. Mount public cacheable files separately so a shared
+response cannot replay a previous request's ID.
+
+To correlate background work, copy the identifier into the
+[enqueue environment](../job/README.md#request-correlation).
+[Stockroom](../examples/store/observe.go) attaches its own logger
+and times queries through pgx.
+
 ## Request failures
 
 Wrap the mux directly with `web.ReportErrors` so [subscribers](../report/README.md)

@@ -29,6 +29,9 @@ as seen in the scope. A later wrapper around the reported error is suppressed. J
 no stable identity and can be delivered repeatedly. Outside a scope every
 call is independent.
 
+Use `ctx = report.WithoutField(ctx, "request_id")` when unrelated work
+inherits a subscriber from another request. This removes the field
+from the child context and keeps the parent's fields intact.
 Event fields override inherited fields. `WithMiddleware` can filter or add
 fields before delivery. If a filter panics or returns nil, the next filter
 receives an empty map so partially redacted fields cannot escape. A panic

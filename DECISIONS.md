@@ -1883,6 +1883,26 @@ removes file reads and digest computation from every request, including
 304s. Both policies use Go's range and precondition handling. D20 leaves
 dependency rewriting, bundling and hosting to applications.
 
+### D64. What crosses the request and job boundary?
+
+`web.RequestIDs` issues a random ID for each request. Rails accepts
+sanitized caller IDs. A customer could deliberately reuse someone
+else's correlation key, so Grail generates its own even behind a proxy.
+A trusted ingress can keep its own identifier separately.
+
+Stockroom copies `web.RequestID(ctx)` into `job.Environment.RequestID`
+before dispatch. This adds a small JSON field per PostgreSQL job. The
+worker restores it alongside locale and time zone. A job ID identifies
+one subscriber's delivery, while the request ID groups every delivery
+from the edit. Store neither the request context nor its cancellation,
+headers or arbitrary report fields. An unrelated nested attempt clears
+the outer request field.
+
+Use pgx's tracer on the existing pool and context-scoped job observers.
+This preserves transaction identity and leaves timing, output and
+redaction policy visible in the application. It costs some setup per app
+and does not provide a universal SQL hook across drivers.
+
 ## Pending
 
 None.

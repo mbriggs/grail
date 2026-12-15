@@ -350,6 +350,38 @@ The change adds 22 net production lines in the application, no framework
 or generated code, no public concept and no SQL. Build and allocation
 costs were unmeasured.
 
+## Request correlation
+
+[Stockroom](examples/store/observe_test.go) submits a French restock
+edit through the HTTP handler and cancels its context after the 303.
+A separate worker resolves the recipient twice on PostgreSQL. Its test
+transport echoes a private error on the first delivery and accepts the
+second. Parse structured logs for the request, pgx queries in each phase,
+bulk enqueue, both starts, retry report, retry schedule and completion.
+Check one server-generated ID across them, one delivery job and distinct
+attempts. Search for leaked query, product, buyer, CSRF, client ID and
+provider data. The transport is local. This does not prove external
+provider acceptance or trace every SQL protocol operation.
+
+[Request ID tests](web/request_id_test.go) run Action Dispatch and
+pin Grail's stricter incoming-header policy. Canceled handlers retain
+cancellation while the failure subscriber gets a live reporting context.
+[An unrelated nested job](job/events_test.go) reproduced an inherited ID
+in the claim log and error report before the attempt reset was fixed.
+[Batch rollback](examples/store/batches_test.go) separately demonstrates
+that observed enqueue events can roll back.
+
+Replacing the environment with a fresh locale-only value via
+`go test -overlay` lost both delivery IDs and failed the enqueue check.
+[Retry policy](examples/store/store_test.go) also caught an empty ID
+being reported on jobs with no originating request.
+
+Stockroom adds 59 net production lines, the framework 63. Tests add 208
+net lines. The public additions are optional middleware, a context
+accessor, removal of an inherited report field and an environment field. Generated code and statement counts
+are unchanged by construction. Build time, binary size and allocation
+costs were unmeasured. SQLite jobs lack this metadata.
+
 ## Development reloads
 
 [Generated shops](cmd/grail/boot_test.go) start the actual CLI on a

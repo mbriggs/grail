@@ -4,19 +4,24 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
 )
 
-// Environment is the application locale and named time zone captured at enqueue.
+// Environment carries application settings and an optional request identifier across enqueue.
 // An empty Locale leaves translation defaults to the application. An empty
 // TimeZone uses UTC. Rails display names are preserved on the wire.
 type Environment struct {
-	Locale   string `json:"locale,omitempty"`
-	TimeZone string `json:"timezone,omitempty"`
+	// RequestID is written to operational logs. Supply only a server-generated ID.
+	RequestID string `json:"request_id,omitempty"`
+	Locale    string `json:"locale,omitempty"`
+	TimeZone  string `json:"timezone,omitempty"`
 }
+
+var requestIDPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,128}$`)
 
 type environmentKey struct{}
 
@@ -27,6 +32,9 @@ type environmentState struct {
 
 // WithEnvironment scopes future submissions to env, including nested jobs.
 func WithEnvironment(ctx context.Context, env Environment) (context.Context, error) {
+	if env.RequestID != "" && !requestIDPattern.MatchString(env.RequestID) {
+		return ctx, errors.New("job: invalid request ID")
+	}
 	if !utf8.ValidString(env.Locale) || strings.IndexFunc(env.Locale, unicode.IsControl) >= 0 {
 		return ctx, errors.New("job: invalid locale")
 	}

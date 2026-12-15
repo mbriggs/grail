@@ -38,11 +38,14 @@ func ReportErrors(next http.Handler) http.Handler {
 // Only the dispatcher supplies a matched route pattern. Other sources may
 // use a field called "route" for a concrete URL containing private tokens.
 func logRequest(ctx context.Context, e report.Event) {
+	var fields []string
 	if e.Source == requestSource {
-		report.Log(nil, "route")(ctx, e)
-		return
+		fields = append(fields, "route")
 	}
-	report.Log(nil)(ctx, e)
+	if id := RequestID(ctx); id != "" && e.Fields["request_id"] == id {
+		fields = append(fields, "request_id")
+	}
+	report.Log(nil, fields...)(ctx, e)
 }
 
 func requestReports(ctx context.Context) context.Context {

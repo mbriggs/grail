@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -42,7 +43,14 @@ func run(args []string, out io.Writer) error {
 	if raw == "" {
 		return errors.New("Set DATABASE_URL to the store database and run db:prepare first.")
 	}
-	db, err := pgxpool.New(context.Background(), raw)
+	cfg, err := pgxpool.ParseConfig(raw)
+	if err != nil {
+		return err
+	}
+	if os.Getenv("STORE_LOG_SQL") == "1" {
+		cfg.ConnConfig.Tracer = queryLog{slog.Default()}
+	}
+	db, err := pgxpool.NewWithConfig(context.Background(), cfg)
 	if err != nil {
 		return err
 	}
@@ -69,7 +77,7 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	server := http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
+	server := http.Server{Addr: addr, Handler: observeRequests(handler, slog.Default()), ReadHeaderTimeout: 5 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return platform.Serve(ctx, &server)
@@ -108,7 +116,7 @@ func storeRoutes(db record.DB, current, fallback string) (http.Handler, error) {
 }
 
 func runWorker(ctx context.Context, db *pgxpool.Pool, command string, transport http.RoundTripper) error {
-	ctx = report.WithSubscriber(ctx, "log", report.Log(nil, "queue", "attempt", "job_id", "operation", "receipt_id"))
+	ctx = report.WithSubscriber(ctx, "log", report.Log(nil, "queue", "attempt", "job_id", "operation", "receipt_id", "request_id"))
 	m, err := restockMailer(transport)
 	if err != nil {
 		return err

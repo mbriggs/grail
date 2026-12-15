@@ -114,6 +114,18 @@ func WithFields(ctx context.Context, fields Fields) context.Context {
 	return context.WithValue(ctx, configKey{}, cfg)
 }
 
+// WithoutField removes an inherited field when starting unrelated work.
+// It leaves subscribers and redaction middleware in place.
+func WithoutField(ctx context.Context, key string) context.Context {
+	cfg := config(ctx)
+	if _, ok := cfg.fields[key]; !ok {
+		return ctx
+	}
+	cfg.fields = maps.Clone(cfg.fields)
+	delete(cfg.fields, key)
+	return context.WithValue(ctx, configKey{}, cfg)
+}
+
 func merge(base, additional Fields) Fields {
 	result := make(Fields, len(base)+len(additional))
 	maps.Copy(result, base)

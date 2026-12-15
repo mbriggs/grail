@@ -9,13 +9,19 @@ import (
 	"github.com/mbriggs/grail/report"
 )
 
-func AttemptContext(ctx context.Context, queue string, id int64, attempt int) context.Context {
+func AttemptContext(ctx context.Context, queue string, id int64, attempt int, requestID string) context.Context {
 	if !report.Enabled(ctx) {
 		return ctx
 	}
-	return report.WithFields(report.Scope(ctx), report.Fields{
+	fields := report.Fields{
 		"queue": queue, "job_id": strconv.FormatInt(id, 10), "attempt": strconv.Itoa(attempt),
-	})
+	}
+	if requestID == "" {
+		ctx = report.WithoutField(ctx, "request_id")
+	} else {
+		fields["request_id"] = requestID
+	}
+	return report.WithFields(report.Scope(ctx), fields)
 }
 
 // An attempt owns its reporting policy, including intentionally quiet

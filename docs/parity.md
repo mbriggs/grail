@@ -153,6 +153,14 @@ resolves local files through `Assets.Path` and serves stable URLs directly.
 It limits lookup to one public directory. Nested trees, host selection,
 dependency rewriting and old revision retention remain application work.
 
+Action Dispatch's `middleware/request_id.rb` echoes sanitized incoming
+IDs. [Grail generates its own](../web/README.md#request-ids). Active Job
+serializes job identity and emits enqueue and perform notifications.
+Solid Queue records provider IDs for bulk enqueues. [Stockroom](../COVERAGE.md#request-correlation)
+groups the batch by request, then distinguishes deliveries by job ID
+and attempt. Bulk COPY reports a count without returning each inserted
+ID. PostgreSQL carries the correlation field, SQLite jobs do not yet.
+
 Rails' `ActionDispatch::Integration::Session` and the independent users
 in `actionpack/test/controller/integration_test.rb` guide
 [webtest](../web/webtest/README.md). Each session owns a cookie jar and

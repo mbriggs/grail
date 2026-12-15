@@ -248,6 +248,19 @@ captures have a separate lifetime.
 
 ## Follow a request
 
+Set `STORE_LOG_SQL=1` on both the server and worker to include pgx
+query durations. Edit a sold-out product with subscribers and increase
+its stock. Find the POST response's `X-Request-ID` in the browser
+network panel. Look up that value under `request_id` in both logs.
+[Observation](observe.go) records request time, query durations and
+enqueue events. Each subscriber gets a separate job ID. Follow the
+same job ID through its attempts until completion or failure.
+
+The pgx tracer covers Query, QueryRow and Exec, including the subscription
+lookup during delivery. The enqueue event covers the bulk COPY. Logging
+omits SQL text, arguments and provider diagnostics. The request ID
+identifies related work and grants no access.
+
 | File | Responsibility |
 | --- | --- |
 | [web/routes.go](web/routes.go) | The seven product actions and root redirect |
