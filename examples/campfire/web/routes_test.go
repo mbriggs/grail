@@ -34,6 +34,9 @@ func TestRoomMethods(t *testing.T) {
 		{"OPTIONS", "/rooms/opens", "DELETE, GET, HEAD, POST"},
 		{"OPTIONS", "/rooms/opens/1", "GET, HEAD, PATCH, PUT"},
 		{"OPTIONS", "/rooms/1/@43", "GET, HEAD"},
+		{"OPTIONS", "/rooms/opens/@43", "GET, HEAD, PATCH, PUT"},
+		{"OPTIONS", "/rooms/1/not%2F@43", ""},
+		{"GET", "/rooms/1/@", ""},
 		{"GET", "/rooms/1/unknown", ""},
 	} {
 		r := httptest.NewRequest(tc.method, tc.path, nil)

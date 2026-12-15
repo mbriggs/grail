@@ -9,13 +9,14 @@ A checked item moves to the [coverage ledger](../COVERAGE.md) with its
 regression and limits. Earlier trials remain in the [view study](view-study.md),
 [record study](record.md) and [formal investigation](formal.md).
 
-## Now · Compare overlapping resource routes with Journey
+## Now · Edit a variable number of child records
 
-- [ ] **Campfire routing.** Replay nested message, anchor and room
-  administration paths against Rails and [Campfire](../examples/campfire/web/routes.go).
-  Check encoded segments, precedence, HEAD, missing routes and the exact
-  Allow header on method failures. Preserve stream and file handlers.
-  Use the results to assess the two resource registration paths.
+- [ ] **Indexed submissions.** Extend the [nested write comparison](../COVERAGE.md#nested-writes)
+  beyond fixed warehouse positions. Compare Action View and Active Record
+  with a caller adding and removing rows in the browser. Exercise sparse
+  indices, repeated scalars, foreign and duplicate IDs, blank rows, stale
+  submissions and rollback. Preserve raw input and per-row errors on 422.
+  Measure the application code needed before introducing a shared binder.
 
 ## Before release · Operate a port
 

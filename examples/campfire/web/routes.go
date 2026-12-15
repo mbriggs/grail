@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"mime"
 	"net/http"
+	"net/url"
 	"path"
 	"strconv"
 	"strings"
@@ -150,6 +151,27 @@ func (c Config) Routes(db *pgxpool.Pool) *Handler {
 		Index: a.authenticated(a.searches), Create: a.authenticated(a.saveSearch),
 	})
 	searches.Collection("DELETE", "clear", a.authenticated(a.clearSearches))
+	if a.cable != nil {
+		streams, stop := context.WithCancel(context.Background())
+		handler.stopStreams = stop
+		a.shutdown = streams.Done()
+		a.changes = &messageRenderer{db: db, links: a.links, cache: cache.NewMemory[string](16 << 20)}
+		a.remote = cable.Stream{Source: cable.Postgres{DB: db}, Hub: a.cable, PollInterval: 5 * time.Second}.Shared()
+		handler.sockets = &actioncable.Server{Origin: a.origin, Connect: a.connectCable}
+		root.Handle("GET /cable", handler.sockets)
+	}
+	routes.Scope("users/{user}").Resource("profile", web.Actions{
+		Show: a.authenticated(a.profile), Update: a.authenticated(a.updateProfile),
+	})
+	mux.HandleFunc("GET /users/{user}/avatar", a.authenticated(a.avatar))
+	mux.HandleFunc("DELETE /users/me/avatar", a.authenticated(a.removeAvatar))
+	forms := web.FormProtection{MaxBytes: maxFormBytes, SessionCookie: "session_token"}
+	root.Handle("/", forms.Handler(limitUploads(web.ReportErrors(a.withRooms(mux)))))
+	return handler
+}
+
+func (a *app) withRooms(mux *http.ServeMux) http.Handler {
+	routes := web.NewRoutes(mux)
 	rooms := routes.Resources("rooms", "id", web.Actions{
 		Index: a.authenticated(a.roomIndex), Show: a.authenticated(a.room),
 		Destroy: a.authenticated(a.removeRoom(false)),
@@ -165,31 +187,38 @@ func (c Config) Routes(db *pgxpool.Pool) *Handler {
 	messages.Resource("attachment", web.Actions{Show: a.onMessage(a.file(false))})
 	messages.Resource("preview", web.Actions{Show: a.onMessage(a.file(true))})
 	rooms.Member("POST", "read", a.inRoom(a.read))
+	rooms.Member("GET", "{anchor}", a.authenticated(a.atMessage))
 	rooms.Resource("involvement", web.Actions{
 		Show: a.inRoom(a.showInvolvement), Update: a.inRoom(a.updateInvolvement),
 	})
 	if a.cable != nil {
-		streams, stop := context.WithCancel(context.Background())
-		handler.stopStreams = stop
-		a.shutdown = streams.Done()
-		a.changes = &messageRenderer{db: db, links: a.links, cache: cache.NewMemory[string](16 << 20)}
-		a.remote = cable.Stream{Source: cable.Postgres{DB: db}, Hub: a.cable, PollInterval: 5 * time.Second}.Shared()
-		handler.sockets = &actioncable.Server{Origin: a.origin, Connect: a.connectCable}
-		root.Handle("GET /cable", handler.sockets)
 		rooms.Member("GET", "events", a.authenticated(a.events))
 	}
 	// Journey gives nested messages precedence over room namespaces at
 	// /rooms/opens/messages. Go rejects the two patterns on one mux.
 	fallback := http.NewServeMux()
-	a.roomRoutes(web.NewRoutes(fallback).Scope("rooms"))
-	routes.Scope("users/{user}").Resource("profile", web.Actions{
-		Show: a.authenticated(a.profile), Update: a.authenticated(a.updateProfile),
-	})
-	mux.HandleFunc("GET /users/{user}/avatar", a.authenticated(a.avatar))
-	mux.HandleFunc("DELETE /users/me/avatar", a.authenticated(a.removeAvatar))
-	forms := web.FormProtection{MaxBytes: maxFormBytes, SessionCookie: "session_token"}
-	root.Handle("/", forms.Handler(limitUploads(web.ReportErrors(withRoomRoutes(mux, fallback)))))
-	return handler
+	admin := web.NewRoutes(fallback).Scope("rooms")
+	for _, kind := range []string{"open", "closed", "direct"} {
+		form := a.authenticated(a.roomForm(kind))
+		actions := web.Actions{New: form, Create: form, Edit: form}
+		if kind == "direct" {
+			actions.Destroy = a.authenticated(a.removeRoom(true))
+		} else {
+			actions.Show = a.authenticated(a.sharedRoom)
+			actions.Update = form
+		}
+		admin.Resources(kind+"s", "id", actions)
+	}
+
+	return withRoomRoutes(mux, fallback)
+}
+
+// ServeMux splits the path before unescaping each wildcard. Use the
+// same segment boundary here so an encoded slash cannot start an anchor.
+func messageAnchor(u *url.URL) bool {
+	path := u.EscapedPath()
+	last, err := url.PathUnescape(path[strings.LastIndexByte(path, '/')+1:])
+	return err == nil && len(last) > 1 && last[0] == '@'
 }
 
 // A methodless /rooms/ catch-all masks ServeMux's method checks. Match
@@ -197,17 +226,12 @@ func (c Config) Routes(db *pgxpool.Pool) *Handler {
 func withRoomRoutes(primary, admin *http.ServeMux) http.Handler {
 	match := func(r *http.Request) *http.ServeMux {
 		if _, pattern := primary.Handler(r); pattern != "" {
-			return primary
-		}
-		_, pattern := admin.Handler(r)
-		if pattern == "" {
-			return nil
-		}
-		if strings.HasSuffix(pattern, "/{anchor}") {
-			last := r.URL.Path[strings.LastIndexByte(r.URL.Path, '/')+1:]
-			if !strings.HasPrefix(last, "@") {
-				return nil
+			if !strings.HasSuffix(pattern, "/{anchor}") || messageAnchor(r.URL) {
+				return primary
 			}
+		}
+		if _, pattern := admin.Handler(r); pattern == "" {
+			return nil
 		}
 		return admin
 	}

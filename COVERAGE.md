@@ -686,6 +686,23 @@ without identifying the goroutine that invoked the callback.
 
 ## Routing and request preparation
 
+[Room recognition](examples/campfire/web/room_routes_test.go) sends the
+same paths and verbs to Campfire's production muxes and a live Journey
+route set limited to the relevant resources. Each case names the expected
+Go pattern and Rails action. Previously the administration mux won GET
+and HEAD for `/rooms/opens/@43` and `/rooms/closeds/@43`. It also accepted
+an empty anchor and treated an encoded slash as a path separator.
+[HTTP checks](examples/campfire/web/routes_test.go) distinguish missing
+paths from 405 responses with Allow across both muxes. Journey reports
+no action for either. [Authenticated requests](examples/campfire/messages_test.go)
+check actual timeline and edit behavior. Route recognition alone says
+nothing about membership or whether an ID is valid.
+
+The fix adds nine net production Go lines in Campfire. Framework code,
+public concepts, generated files and database statements for unchanged
+routes stay the same. Compile time, archive size and allocations were
+not measured for this routing change.
+
 [Route sets in Go and Action Dispatch](web/negotiate_rails_test.go) select
 JSON on `/up.json` even when the client requests HTML. Both keep dotted
 parameters intact with the Rails suffix disabled. Without Accept, Rails

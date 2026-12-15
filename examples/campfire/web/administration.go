@@ -16,21 +16,6 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-func (a *app) roomRoutes(rooms web.Routes) {
-	for _, kind := range []string{"open", "closed", "direct"} {
-		form := a.authenticated(a.roomForm(kind))
-		actions := web.Actions{New: form, Create: form, Edit: form}
-		if kind == "direct" {
-			actions.Destroy = a.authenticated(a.removeRoom(true))
-		} else {
-			actions.Show = a.authenticated(a.sharedRoom)
-			actions.Update = form
-		}
-		rooms.Resources(kind+"s", "id", actions)
-	}
-	rooms.Member("GET", "{id}/{anchor}", a.authenticated(a.atMessage))
-}
-
 func (a *app) roomIndex(w http.ResponseWriter, r *http.Request, s chat.Session) {
 	room, err := s.User.AccessibleRooms().Last(r.Context(), a.db)
 	roomResult(w, r, room.ID, err)
