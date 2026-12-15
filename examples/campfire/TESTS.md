@@ -53,7 +53,7 @@ The [port ledger](PORT.md) tracks the smaller set of behaviors exercised in Go. 
 | `controllers/users/email_verifications_controller_test.rb` | 9 | Yes |
 | `controllers/users/profiles_controller_test.rb` | 24 | Yes |
 | `controllers/users/push_subscriptions_controller_test.rb` | 12 |  |
-| `controllers/users/sidebars_controller_test.rb` | 6 |  |
+| `controllers/users/sidebars_controller_test.rb` | 6 | [Yes](PORT.md) |
 | `controllers/users_controller_test.rb` | 13 | Yes |
 | `controllers/video_playback_test.rb` | 1 |  |
 | `controllers/welcome_controller_test.rb` | 2 | Yes |
@@ -152,4 +152,4 @@ The [port ledger](PORT.md) tracks the smaller set of behaviors exercised in Go. 
 | `system/unread_rooms_test.rb` | 4 | [Yes](PORT.md#signed-streams-and-unread-events) |
 | `system/uploading_files_test.rb` | 5 | [Yes](PORT.md#file-uploads) |
 | `system/using_custom_emoji_test.rb` | 6 | [Yes](PORT.md#custom-emoji) |
-| **Total** | **994** | **61 files** |
+| **Total** | **994** | **62 files** |

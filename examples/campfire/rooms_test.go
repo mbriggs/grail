@@ -366,3 +366,41 @@ func TestRoomCleanupDependentFailure(t *testing.T) {
 	}
 	assertState(0, 0, 0, 0)
 }
+
+func TestSidebarOrdering(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	admin, _ := installed(t, db)
+	ctx := t.Context()
+	_, err := db.Exec(ctx, `
+		INSERT INTO users(name,email_address,password_digest) VALUES
+			('Bea','bea@example.org','unused'),('Cal','cal@example.org','unused');
+		INSERT INTO rooms(name,kind,creator_id,updated_at) VALUES
+			('','direct',1,'2001-01-01'),('','direct',1,'2002-01-01'),
+			('alpha','closed',1,'2003-01-01'),('Archive','open',1,'2004-01-01'),
+			('','direct',2,'2005-01-01');
+		INSERT INTO memberships(room_id,user_id) VALUES
+			(2,1),(2,2),(3,1),(3,3),(4,1),(5,1),(6,2),(6,3);
+		UPDATE memberships SET unread_at='2001-01-01' WHERE room_id=2 AND user_id=1`)
+	check(t, err)
+	links := regexp.MustCompile(`href="/rooms/([0-9]+)"`)
+	assertSidebar := func(want string) {
+		t.Helper()
+		response := admin.request("/rooms/1", nil, nil)
+		expect(t, response, 200, "")
+		_, nav, _ := strings.Cut(response.Body.String(), `<nav aria-label="Rooms">`)
+		nav, _, _ = strings.Cut(nav, "</nav>")
+		var ids []string
+		for _, link := range links.FindAllStringSubmatch(nav, -1) {
+			ids = append(ids, link[1])
+		}
+		if strings.Join(ids, ",") != want || strings.Count(nav, `class="unread"`) != 1 {
+			t.Fatalf("want room order %s with one unread conversation, got %s", want, nav)
+		}
+	}
+	assertSidebar("1,4,5,3,2")
+	// An already unread conversation moves to the top on its next message.
+	_, err = (chat.User{ID: 2}).Post(ctx, db, 2, chat.Post{Body: "again"})
+	check(t, err)
+	assertSidebar("1,4,5,2,3")
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 
 	"grail/arel"
 	"grail/record"
@@ -24,7 +25,10 @@ func (u User) LandingRoom(ctx context.Context, db record.DB, last int64) (Room, 
 // RoomList gets participant names only for directs. Loading every open
 // room's users would multiply the size of the sidebar by the account size.
 func (u User) RoomList(ctx context.Context, db record.DB) ([]Room, error) {
-	rooms, err := u.AccessibleRooms().Order(Rooms.Name.Lower().Asc(), Rooms.ID.Asc()).All(ctx, db)
+	// Keep a single membership query for both sidebar sections. Shared
+	// rooms have no activity sort key, so their names determine the order.
+	activity := arel.Cases[*Room, time.Time]{}.WhenExpr(Rooms.Kind.Eq("direct"), Rooms.UpdatedAt).End()
+	rooms, err := u.AccessibleRooms().Order(activity.Desc().NullsLast(), Rooms.Name.Lower().Asc(), Rooms.ID.Asc()).All(ctx, db)
 	if err != nil {
 		return nil, err
 	}

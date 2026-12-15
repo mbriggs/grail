@@ -248,6 +248,15 @@ transaction per empty room. Upstream Campfire destroys messages one at
 a time, so any future per-message cleanup needs separate consideration.
 
 The sidebar uses a batched association preload for direct participants.
+[Sidebar ordering](rooms_test.go) exercises the two sections through
+`GET /rooms/1`. Upstream `Users::SidebarsController` merges room filters
+into two membership queries. Grail uses one authorized room query with a
+conditional sort key. Direct conversations sort by descending room update
+time, shared rooms by lowercased name, with ID as a final tiebreaker.
+A new message moves an already unread direct up on the next render.
+The six upstream sidebar tests passed with 19 assertions and no skips
+on seed 49112. This comparison covers rendered order. Reordering an open
+sidebar from a delayed socket notice is a separate browser behavior.
 
 ## Filtering closed-room members
 

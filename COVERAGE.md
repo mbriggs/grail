@@ -30,6 +30,11 @@ IDs. Five controls show how Rails can drop or replace a room constraint.
 connected sender while a user connected only in another room receives no
 entry in the retained log.
 
+[Campfire sidebar ordering](examples/campfire/rooms_test.go) keeps shared
+rooms alphabetical and direct conversations in activity order on each
+render. A new message in an unread direct changes its position without
+changing the unread count. A more recent private room stays out of view.
+
 [Room directory pages](examples/campfire/directory_test.go) compare
 equal-name ordering and active membership across SQL pagination and Go
 Unicode filtering. A revoked viewer must get no rows. The
