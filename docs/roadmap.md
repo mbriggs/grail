@@ -9,11 +9,14 @@ A checked item moves to the [coverage ledger](../COVERAGE.md) with its
 regression and limits. Earlier trials remain in the [view study](view-study.md),
 [record study](record.md) and [formal investigation](formal.md).
 
-## Now · Simplify resource routing
+## Now · Recover interrupted file publication
 
-- [ ] **Resource registration (D58).** Retire controller-owned registration
-  and keep link builders. Exercise all seven actions, both update verbs
-  and nested path bindings through the shared Rails fixture.
+- [ ] **Shared originals.** Exercise [SQLite photo uploads](../examples/sqlite/photos.go)
+  when the process dies after publishing an original or a thumbnail but
+  before removing its staging file. Check what survives cleanup while a
+  second product still references the original. Compare the local disk
+  lifecycle with Active Storage. Preserve valid readers and concurrent
+  uploads during cleanup and verify final reclamation after detach.
 
 ## Before release · Operate a port
 

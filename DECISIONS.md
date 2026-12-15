@@ -1674,18 +1674,14 @@ upgrade using a local module proxy, an empty application directory and
 queued work before any public release. Choosing a path does not authorize
 publishing a tag.
 
-## Pending
+### D58. Keep resource registration in the route tree
 
-### D58. Retire controller-owned resource registration?
+Remove the package function `web.Resources`, the `web.Resource` interface
+and `Paths.ResourcePath`. Keep `web.Paths` for links. Use `Routes.Resource`
+for singletons and `Routes.Resources` for collections.
 
-**Recommendation.** Remove the package function `web.Resources`, the
-`web.Resource` interface and `Paths.ResourcePath`. Keep the link builders
-on `web.Paths` and the plural and singular methods on `web.Routes`.
-The only remaining Go caller of the package function in this repository
-is a [test fixture](web/routes_test.go).
-
-An existing seven-handler controller can move its path into the route
-file without changing any handlers.
+Move a seven-handler controller's path into the route file without
+changing its handlers.
 
 ```go
 // Before
@@ -1698,11 +1694,14 @@ web.NewRoutes(mux).Resources("products", "id", web.Actions{
 })
 ```
 
-The old interface checks that all seven methods exist. Explicit selection
+The old interface checked that all seven methods exist. Explicit selection
 can omit a route accidentally and costs more lines for a complete resource.
 It also makes the exposed endpoints visible alongside nested routes and
 uses the same registration as [Stockroom](examples/store/web/routes.go),
-where the controller already supplies `products.actions()`. Keep the
-seven-action Rails comparison and both update verbs if we retire the
-shortcut. Both APIs use the same registration code, so this choice leaves
-Campfire's overlapping route precedence unchanged.
+where the controller already supplies `products.actions()`. The [shared fixture](web/routes_test.go)
+checks all seven actions, including PATCH and PUT, against Rails.
+Campfire's overlapping route precedence stays unchanged.
+
+## Pending
+
+None.

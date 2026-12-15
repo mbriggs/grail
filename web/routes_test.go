@@ -83,7 +83,19 @@ func TestResourceRoutes(t *testing.T) {
 	for _, tc := range requests {
 		runCase(tc.method+strings.ReplaceAll(tc.path, "/", "_"), func(t *testing.T) {
 			w := httptest.NewRecorder()
-			mux.ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, nil))
+			r := httptest.NewRequest(tc.method, tc.path, nil)
+			mux.ServeHTTP(w, r)
+			if strings.HasPrefix(tc.action, "messages#") {
+				room, _, _ := strings.Cut(strings.TrimPrefix(tc.path, "/rooms/"), "/")
+				id := ""
+				switch tc.action {
+				case "messages#show", "messages#edit", "messages#update", "messages#destroy":
+					id = "4"
+				}
+				if r.PathValue("room_id") != room || r.PathValue("id") != id {
+					t.Errorf("%s: room_id=%q id=%q", tc.path, r.PathValue("room_id"), r.PathValue("id"))
+				}
+			}
 			if w.Code != 200 || w.Body.String() != tc.action {
 				t.Fatalf("got %d %s want %s", w.Code, w.Body, tc.action)
 			}
@@ -99,6 +111,10 @@ func TestResourceRoutes(t *testing.T) {
 }
 
 func TestResourcePaths(t *testing.T) {
+	links := web.Paths("/products")
+	if links.New() != "/products/new" || links.Show(42) != "/products/42" || links.Edit(42) != "/products/42/edit" {
+		t.Fatal("unexpected product links")
+	}
 	mux := http.NewServeMux()
 	rooms := web.NewRoutes(mux).Resources("rooms", "room", web.Actions{})
 	bot := rooms.Scope("{key}")
@@ -250,45 +266,6 @@ end)
 	for i, tc := range requests {
 		if actions[i] != tc.action {
 			t.Errorf("%s %s: Rails got %s want %s", tc.method, tc.path, actions[i], tc.action)
-		}
-	}
-}
-
-// Scaffolded controllers implement the full resource interface. Reuse the
-// Rails fixture to check all seven actions, including both update verbs.
-type messagesResource struct{ web.Paths }
-
-func (messagesResource) Index(w http.ResponseWriter, _ *http.Request) {
-	fmt.Fprint(w, "messages#index")
-}
-func (messagesResource) New(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "messages#new") }
-func (messagesResource) Create(w http.ResponseWriter, _ *http.Request) {
-	fmt.Fprint(w, "messages#create")
-}
-func (messagesResource) Show(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "messages#show") }
-func (messagesResource) Edit(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "messages#edit") }
-func (messagesResource) Update(w http.ResponseWriter, _ *http.Request) {
-	fmt.Fprint(w, "messages#update")
-}
-func (messagesResource) Destroy(w http.ResponseWriter, _ *http.Request) {
-	fmt.Fprint(w, "messages#destroy")
-}
-
-func TestResourceController(t *testing.T) {
-	mux := http.NewServeMux()
-	web.Resources(mux, messagesResource{Paths: "/rooms/{room_id}/messages"})
-	for _, tc := range requests {
-		if !strings.HasPrefix(tc.action, "messages#") {
-			continue
-		}
-		w := httptest.NewRecorder()
-		r := httptest.NewRequest(tc.method, tc.path, nil)
-		mux.ServeHTTP(w, r)
-		if w.Code != http.StatusOK || w.Body.String() != tc.action {
-			t.Errorf("%s %s: got %d %q, want %s", tc.method, tc.path, w.Code, w.Body.String(), tc.action)
-		}
-		if r.PathValue("room_id") == "" || (strings.Contains(tc.path, "/messages/4") && r.PathValue("id") != "4") {
-			t.Errorf("%s: room_id=%q id=%q", tc.path, r.PathValue("room_id"), r.PathValue("id"))
 		}
 	}
 }

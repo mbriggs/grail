@@ -11,33 +11,12 @@ import (
 	"github.com/mbriggs/grail/report"
 )
 
+// Paths builds links from a collection path and a numeric member ID.
 type Paths string
 
-func (p Paths) ResourcePath() Paths  { return p }
 func (p Paths) New() string          { return string(p) + "/new" }
 func (p Paths) Show(id int64) string { return string(p) + "/" + strconv.FormatInt(id, 10) }
 func (p Paths) Edit(id int64) string { return p.Show(id) + "/edit" }
-
-type Resource interface {
-	ResourcePath() Paths
-	Index(http.ResponseWriter, *http.Request)
-	New(http.ResponseWriter, *http.Request)
-	Create(http.ResponseWriter, *http.Request)
-	Show(http.ResponseWriter, *http.Request)
-	Edit(http.ResponseWriter, *http.Request)
-	Update(http.ResponseWriter, *http.Request)
-	Destroy(http.ResponseWriter, *http.Request)
-}
-
-// Resources registers all seven actions using the controller’s own paths.
-func Resources(mux *http.ServeMux, c Resource) {
-	base := string(c.ResourcePath())
-	routes := Routes{mux: mux, collection: base, member: base + "/{id}"}
-	routes.register(Actions{
-		Index: c.Index, New: c.New, Create: c.Create, Show: c.Show,
-		Edit: c.Edit, Update: c.Update, Destroy: c.Destroy,
-	})
-}
 
 // ID reads a positive int64 from the id route parameter. Missing or invalid
 // IDs return sql.ErrNoRows so Failure can respond with 404.

@@ -148,7 +148,7 @@ rooms.Scope("bot").Resources("messages", "message", web.Actions{Create: botPost}
 
 Use `messages.CollectionPath("42")`, `messages.NewPath("42")`, `messages.Path("42", "7")` and `messages.EditPath("42", "7")` to build paths from raw segments. Each returns `(string, error)`. Empty values, dot segments and wrong argument counts fail. Helpers build paths independently of which actions are registered. Reserve literal names such as `new` when choosing slugs.
 
-Declare relative paths using literal segments and named single-segment wildcards. Invalid declarations panic during setup. ServeMux supplies HEAD fallback, specificity and conflict checks. For crossing patterns use explicit mux boundaries, as in [Campfire](../examples/campfire/web/routes.go). [Campfire messages](../examples/campfire/web/messages.go) show how app-owned adapters prepare a room or message request. Existing seven-handler resources can still use `web.Resources(mux, controller)`.
+Declare relative paths using literal segments and named single-segment wildcards. Invalid declarations panic during setup. ServeMux supplies HEAD fallback, specificity and conflict checks. For crossing patterns use explicit mux boundaries, as in [Campfire](../examples/campfire/web/routes.go). [Campfire messages](../examples/campfire/web/messages.go) show how app-owned adapters prepare a room or message request. Use [explicit action selection](../DECISIONS.md#d58-keep-resource-registration-in-the-route-tree) to migrate a seven-handler controller. For numeric IDs, `web.Paths("/products").Edit(42)` still builds `/products/42/edit`.
 
 ## Controller actions
 

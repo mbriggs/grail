@@ -708,6 +708,16 @@ without identifying the goroutine that invoked the callback.
 
 ## Routing and request preparation
 
+[Resource routes](web/routes_test.go) run the same requests against
+ServeMux and Rails Journey. The local test checks both nested IDs, all
+seven actions and PUT and PATCH for updates. It checks numeric links
+separately. [D58](DECISIONS.md#d58-keep-resource-registration-in-the-route-tree)
+removed 21 net framework lines and a duplicate test controller. Existing
+applications here and generated shops already used explicit actions.
+The change removes one interface, a function and a method. It changes
+no generated files or database work. Build and allocation costs were
+unmeasured.
+
 [Room recognition](examples/campfire/web/room_routes_test.go) sends the
 same paths and verbs to Campfire's production muxes and a live Journey
 route set limited to the relevant resources. Each case names the expected
