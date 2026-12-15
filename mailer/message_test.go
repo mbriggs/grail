@@ -79,6 +79,24 @@ func TestMessage(t *testing.T) {
 	}
 }
 
+func TestEncodedLineBreaks(t *testing.T) {
+	m := example()
+	m.Body = "first\r茶\nlast"
+	m.HTML = "<p>\r=\n</p>"
+	wire, err := m.Encode(time.Unix(0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg, err := mail.ReadMessage(bytes.NewReader(wire))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := readPart(t, msg.Header.Get("Content-Type"), "", msg.Body)
+	if len(body.parts) != 2 || string(body.parts[0].data) != "first\r\n茶\r\nlast" || string(body.parts[1].data) != "<p>\r\n=\r\n</p>" {
+		t.Fatalf("decoded parts: %+v", body.parts)
+	}
+}
+
 type decoded struct {
 	kind, filename string
 	data           []byte

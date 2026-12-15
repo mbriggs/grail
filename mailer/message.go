@@ -181,6 +181,12 @@ func text(out io.Writer, parent *multipart.Writer, kind, body string) error {
 	if err != nil {
 		return err
 	}
+	// The quoted-printable writer remembers a bare CR across encoded
+	// bytes (such as 茶) and can swallow the LF in "\r茶\n".
+	// Feed it LF-only breaks so it emits each one as CRLF.
+	if strings.ContainsRune(body, '\r') {
+		body = strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\r", "\n")
+	}
 	enc := quotedprintable.NewWriter(dst)
 	if _, err := io.WriteString(enc, body); err != nil {
 		return err
