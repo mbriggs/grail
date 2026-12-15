@@ -313,3 +313,33 @@ screen-reader text. Compare a single call for [sign out](../examples/campfire/we
 with a form wrapper around an ordinary button for the boost case.
 Keep the submit method in one place. Today Stockroom's shared fields
 infer PATCH from the record ID while Campfire writes overrides by hand.
+
+## Typed block callbacks
+
+Rails' FormHelper captures the body with a builder argument in
+`form_with` and `fields_for`. A Stockroom test overlay at `edafadb`
+tried a final Go callback returning `(template.HTML, error)`. The test
+bound methods as template functions, constructed callbacks with
+`reflect.MakeFunc` and rendered each body into a fresh buffer using
+html/template. The templates were translated by hand. This isolates
+execution cost and leaves syntax, source mapping and static checks open.
+
+Under the race detector, all 32 form layouts matched the existing bytes.
+A zero-argument guard wrapped a repeated two-argument callback. The tests
+checked skipped execution, outer data, URL filtering, escaped text and
+a failure on the second row reaching the caller without partial output.
+
+Go 1.27.3, Apple M5 Pro, darwin/arm64. Medians of five 200 ms runs with
+one CPU, no race instrumentation and a reused outer output buffer.
+
+| Workload | ns/op | B/op | allocs/op |
+|---|---:|---:|---:|
+| Existing Stockroom layout, invalid edit with alert | 15,123 | 6,776 | 276 |
+| Same page, captured editor and wrapper | 19,262 | 13,169 | 327 |
+| 50 links, slice range | 85,900 | 36,323 | 1,745 |
+| 50 links, iter.Seq2 range | 89,121 | 39,747 | 1,853 |
+| 50 links, repeated callback capture | 137,198 | 107,871 | 3,313 |
+
+The link comparison includes argument unpacking and joining captured
+HTML. Keep ordinary iteration on the existing range path. Measure again
+with the actual loader before optimizing the callback implementation.
