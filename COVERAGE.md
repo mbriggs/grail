@@ -105,6 +105,14 @@ and becomes GET after Stockroom's default 303. Run `bin/verify external`
 with Playwright configured. Existing direct handlers still own their
 destinations. The local helper stays internal.
 
+[Buffered responses](internal/dispatch/response_test.go) match a direct
+Go server when a renderer changes a cookie slice and adds a second cookie
+after WriteHeader or the first Write. Middleware cookies survive. Following
+Action Controller's `metal/head.rb`, 204, 205 and 304 reject nonempty
+bodies before the outer writer receives any headers. This includes 205
+even though Go's HTTP writer permits a body there. Use direct handlers
+for informational responses and trailers.
+
 [Revalidation](internal/dispatch/response_test.go) covers a changed
 template, an encrypted notice appearing and disappearing, and deleting
 the notice cookie even on 304. [Message edits](examples/campfire/messages_test.go)

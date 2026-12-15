@@ -68,10 +68,14 @@ func Send(ctx context.Context, w http.ResponseWriter, response Response) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	for key, values := range out.header {
-		for _, value := range values {
-			w.Header().Add(key, value)
-		}
+	if out.err != nil {
+		return out.err
+	}
+	if out.status == 0 {
+		out.freeze()
+	}
+	for _, field := range out.frozen {
+		w.Header().Add(field.name, field.value)
 	}
 	if out.status != 0 {
 		w.WriteHeader(out.status)
@@ -80,8 +84,12 @@ func Send(ctx context.Context, w http.ResponseWriter, response Response) error {
 	return err
 }
 
+type field struct{ name, value string }
+
 type buffer struct {
 	header http.Header
+	frozen []field
+	err    error
 	body   bytes.Buffer
 	status int
 }
@@ -89,13 +97,37 @@ type buffer struct {
 func (b *buffer) Header() http.Header { return b.header }
 
 func (b *buffer) WriteHeader(status int) {
-	if b.status == 0 {
-		b.status = status
+	if b.status != 0 || b.err != nil {
+		return
+	}
+	// Informational responses require direct access to the connection.
+	if status < 200 || status > 599 {
+		b.err = fmt.Errorf("dispatch: expected a final HTTP status, got %d", status)
+		return
+	}
+	b.status = status
+	b.freeze()
+}
+
+// The renderer may retain the map or one of its value slices. We only
+// need the ordered values for each name when publishing the response.
+func (b *buffer) freeze() {
+	b.frozen = make([]field, 0, len(b.header))
+	for name, values := range b.header {
+		for _, value := range values {
+			b.frozen = append(b.frozen, field{name, value})
+		}
 	}
 }
 
 func (b *buffer) Write(data []byte) (int, error) {
 	b.WriteHeader(http.StatusOK)
+	if len(data) > 0 && (b.status == http.StatusNoContent || b.status == http.StatusResetContent || b.status == http.StatusNotModified) {
+		b.err = http.ErrBodyNotAllowed
+	}
+	if b.err != nil {
+		return 0, b.err
+	}
 	return b.body.Write(data)
 }
 

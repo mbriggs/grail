@@ -196,7 +196,9 @@ application before promoting shared controller and form conventions.
   the adapter overhead before promoting these conventions.
 - [x] **Response boundaries (D45).** [HTTP and Chromium](../COVERAGE.md#response-boundaries)
   cover redirect methods, local destinations, frame variation, notices
-  and conditional responses. Streaming and range handlers remain direct.
+  and conditional responses. Compare staged headers with a live Go
+  server and reject bodies on 204, 205 and 304 before sending cookies.
+  Streaming and range handlers remain direct.
 - [x] **Entry points (D43).** [Typed registrations](view-study.md#typed-view-entries)
   cover implicit actions, explicit errors and helper calls. Shared layouts
   and standalone partials have separate receiver checks. Keep the trial

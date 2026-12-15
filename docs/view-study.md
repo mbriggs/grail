@@ -692,6 +692,26 @@ This moves notice consumption and alert deletion behind the same error
 boundary as rendering. It cannot undo a database commit or a failed
 network write. Direct handlers still own streaming and range responses.
 
+### Freezing response headers
+
+At a80a697 the [Stockroom rejection benchmark](../examples/store/web/dispatch_test.go)
+returned 500 because its request lacked a token. Provide a masked token
+through FormProtection before timing Create. Keep parsing and middleware
+outside the loop. Compare the working 422 path before and after freezing
+headers at the first write. Five 400 ms samples per version on Go 1.27.3,
+M5 Pro, gave these medians.
+
+| Header handling | Time | Bytes | Allocations |
+| --- | ---: | ---: | ---: |
+| Read the mutable map after rendering | 15.96 µs | 20,693 | 310 |
+| Clone the map and value slices | 16.00 µs | 21,126 | 313 |
+| Copy name and value pairs | 16.00 µs | 20,759 | 311 |
+
+The timing ranges overlap. Use name and value pairs because the outer
+writer only needs to append them. Reading the mutable map published late
+cookies in the [loopback comparison](../internal/dispatch/response_test.go).
+There are no database calls, generated changes or new public types.
+
 ### Cost against 8400583
 
 Go 1.27.3 on Apple M5 Pro, using in-place overlays of the previous

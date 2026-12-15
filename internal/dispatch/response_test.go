@@ -3,6 +3,7 @@ package dispatch_test
 import (
 	"bytes"
 	"html/template"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -68,4 +69,100 @@ func TestPrivateResponse(t *testing.T) {
 	serve(first, withNotice, true, 304, "")
 	serve(first, withNotice, false, 200, "Item ")
 	serve("Product {{.}}", base, false, 200, "Product ")
+}
+
+// Compare what the browser receives. Recorder.Header still exposes the
+// mutable map even after the response has started.
+func TestBufferedHeaders(t *testing.T) {
+	for _, explicit := range []bool{false, true} {
+		render := func(w http.ResponseWriter) error {
+			h := w.Header()
+			h.Add("Set-Cookie", "first=1")
+			if explicit {
+				w.WriteHeader(201)
+			}
+			if _, err := io.WriteString(w, "ok"); err != nil {
+				return err
+			}
+			h["Set-Cookie"][0] = "changed=2"
+			w.Header().Add("Set-Cookie", "late=3")
+			return nil
+		}
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Add("Set-Cookie", "outer=0")
+			if r.URL.Path == "/direct" {
+				if err := render(w); err != nil {
+					t.Error(err)
+				}
+				return
+			}
+			if err := dispatch.Send(r.Context(), w, render); err != nil {
+				t.Error(err)
+			}
+		}))
+		t.Cleanup(server.Close)
+		for _, path := range []string{"/direct", "/staged"} {
+			res, err := server.Client().Get(server.URL + path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body, err := io.ReadAll(res.Body)
+			res.Body.Close()
+			want := 200
+			if explicit {
+				want = 201
+			}
+			if err != nil || res.StatusCode != want || string(body) != "ok" || !slices.Equal(res.Header.Values("Set-Cookie"), []string{"outer=0", "first=1"}) {
+				t.Errorf("%s explicit=%v: %d %s %v %v", path, explicit, res.StatusCode, body, res.Header, err)
+			}
+		}
+	}
+}
+
+func TestBodylessResponse(t *testing.T) {
+	for _, status := range []int{204, 205, 304} {
+		w := httptest.NewRecorder()
+		err := dispatch.Send(t.Context(), w, func(out http.ResponseWriter) error {
+			out.Header().Add("Set-Cookie", "notice=sent")
+			out.WriteHeader(status)
+			if n, err := out.Write(nil); n != 0 || err != nil {
+				t.Fatal(n, err)
+			}
+			// Even a helper that ignores its write error cannot publish the cookie.
+			if n, err := io.WriteString(out, "unexpected"); n != 0 || err != http.ErrBodyNotAllowed {
+				t.Errorf("%d write: %d %v", status, n, err)
+			}
+			return nil
+		})
+		w.WriteHeader(500)
+		if err != http.ErrBodyNotAllowed || w.Code != 500 || w.Body.Len() != 0 || len(w.Result().Cookies()) != 0 {
+			t.Errorf("%d leaked response: %v %v", status, w, err)
+		}
+	}
+}
+
+func TestBufferedStatus(t *testing.T) {
+	for _, status := range []int{0, 103, 204, 205, 304, 1000} {
+		w := httptest.NewRecorder()
+		err := dispatch.Send(t.Context(), w, func(out http.ResponseWriter) error {
+			out.Header().Set("X-Test", "staged")
+			if status != 0 {
+				out.WriteHeader(status)
+			}
+			return nil
+		})
+		if status == 103 || status == 1000 {
+			w.WriteHeader(500)
+			if err == nil || w.Code != 500 || w.Header().Get("X-Test") != "" {
+				t.Errorf("published status %d: %v", status, err)
+			}
+			continue
+		}
+		if status == 0 {
+			status = 200
+		}
+		if err != nil || w.Code != status || w.Header().Get("X-Test") != "staged" {
+			t.Errorf("status %d: %v %v", status, w, err)
+		}
+	}
 }
