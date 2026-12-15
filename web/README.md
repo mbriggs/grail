@@ -53,7 +53,7 @@ without changing issues or submitted values. See [Stockroom](../examples/store/w
 Check `selection.Err()` at startup to catch invalid field definitions.
 Anonymous and generic record types require a root, for example
 `params.Permit(title, active).WithRoot("product")`. Invalid selections
-expose no columns or form keys.
+expose no form keys and reject assignment.
 
 Use `web.TextArea(&f, Notes.Body, "Body", note.Body)` for multiline text.
 The binder preserves the submitted string. Browsers display line breaks

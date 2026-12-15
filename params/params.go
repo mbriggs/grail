@@ -169,18 +169,6 @@ func (s Selection[T]) Err() error {
 
 func (s Selection[T]) Root() string { return s.root }
 
-// Columns returns an independent list for a renderer.
-func (s Selection[T]) Columns() []model.Attribute[T] {
-	if s.Err() != nil {
-		return nil
-	}
-	columns := make([]model.Attribute[T], len(s.fields))
-	for i, f := range s.fields {
-		columns[i] = f.column
-	}
-	return columns
-}
-
 // Key returns the form name for a selected column. An invalid selection
 // grants access to no fields, even ones preceding the definition error.
 func (s Selection[T]) Key(column model.Attribute[T]) (string, bool) {

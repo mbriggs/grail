@@ -33,7 +33,6 @@ func TestPolicy(t *testing.T) {
 	cols := []model.Attribute[request]{name, count}
 	selection := Permit(cols...)
 	cols[0] = active
-	selection.Columns()[0] = active
 	got, err := selection.Apply(request{Active: true}, values)
 	if err != nil || !got.Active || got.Name != "body" || got.Count == nil || *got.Count != 32767 || !selection.Supplied(values, count) || selection.Supplied(values, active) {
 		t.Fatal(got, err)
@@ -220,10 +219,10 @@ func TestSelectionBoundary(t *testing.T) {
 	anon := model.Field[unnamed, string]("value")
 	generic := model.Field[inputBox[string], string]("value")
 	a, b := Permit(anon), Permit(generic)
-	if _, ok := a.Key(anon); a.Err() == nil || ok || len(a.Columns()) > 0 {
+	if _, ok := a.Key(anon); a.Err() == nil || ok {
 		t.Error("exposed anonymous root")
 	}
-	if _, ok := b.Key(generic); b.Err() == nil || ok || len(b.Columns()) > 0 {
+	if _, ok := b.Key(generic); b.Err() == nil || ok {
 		t.Error("exposed generic root")
 	}
 	if _, err := b.ApplyJSON(inputBox[string]{}, map[string]json.RawMessage{"value": []byte(`"new"`)}); err == nil {
@@ -233,8 +232,12 @@ func TestSelectionBoundary(t *testing.T) {
 		t.Fatal(key, ok)
 	}
 	for _, s := range []Selection[request]{Permit(name, name), Permit(name, nil), Permit(name).WithRoot("x[y]")} {
-		if len(s.Columns()) != 0 {
-			t.Errorf("invalid selection exposed %v", s.Columns())
+		if key, ok := s.Key(name); ok || key != "" || s.Err() == nil {
+			t.Errorf("invalid selection exposed %q", key)
+		}
+		old := request{Name: "old"}
+		if got, err := s.Apply(old, url.Values{"request[name]": {"new"}}); err == nil || got != old {
+			t.Errorf("invalid selection applied: %+v, %v", got, err)
 		}
 	}
 }

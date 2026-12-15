@@ -267,6 +267,10 @@ supports strings, booleans, int16, int32, int64, calendar dates (`time.Time`) an
 
 ### Upgrading earlier applications
 
+`params.Selection.Columns` has been removed. Keep the ordered fields in
+the caller if you need to enumerate them. Use `selection.Key(column)` to
+resolve a permitted form name.
+
 `model.Errors[T]` now retains multiple messages in insertion order. Replace map indexing with `Message(field)` or `First(name)`, `len(errs)` with `errs.Len()`, and map iteration with `for issue := range errs.All()`.
 
 Generated names have changed. For example, `ProductRecord` becomes `Product`. Set the output path in `grail.json` if you want to retain an existing package. Run `grail db:generate`, update type references and move hand-written methods alongside their types. The CLI leaves old output paths untouched when you switch directories. Review obsolete generated files before removing them. Existing HTTP code can keep its layout. New scaffolds expect `web/routes.go` with the resource marker.

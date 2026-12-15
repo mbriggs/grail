@@ -313,6 +313,12 @@ transaction. This holds the lock during scalar conversion but avoids a
 second product read. A complete input would normalize an omitted name.
 The HTML editor still needs raw strings for redisplay and uses D44.
 
+Retire `Selection.Columns`. Stockroom and generated editors declare
+controls in display order with their own labels and control types.
+They use `selection.Key(column)` to check permission. Returning a second
+list of untyped attributes served no renderer. A caller building controls
+from a list can retain the slice passed to `Permit`.
+
 ### D4. Separate partial edits from complete replacement
 
 An edit leaves omitted children alone. Deletion requires explicit IDs.
