@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strconv"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/internal/txhooks"
 )
@@ -149,11 +150,11 @@ func TransactionTx[T any](ctx context.Context, db *sql.DB, opts *sql.TxOptions, 
 	tx.closed = true
 	conn.Close()
 	if err != nil {
-		// The SQLite driver rolls back a deferred FK rejection. Other
-		// commit errors may have an unknown outcome.
+		// A joined failure can carry a foreign-key code from an unrelated
+		// statement. Only a single rejection identifies the commit outcome.
 		const foreignKeyConstraint = 787 // SQLITE_CONSTRAINT_FOREIGNKEY
 		var sqliteError interface{ Code() int }
-		if errors.As(err, &sqliteError) && sqliteError.Code() == foreignKeyConstraint {
+		if errtree.Single(err, nil) && errors.As(err, &sqliteError) && sqliteError.Code() == foreignKeyConstraint {
 			tx.hooks.Rollback()
 		} else {
 			tx.hooks.Close()

@@ -60,6 +60,19 @@ source changes. Explicit low-level callers require migration.
 [PostgreSQL link deletion](record/through_test.go) checks absent and single
 links, cardinality errors on duplicates and preservation of other edges.
 
+## Deferred foreign key outcomes
+
+[Stockroom](examples/store/batches_test.go) verifies that PostgreSQL
+rejects the outer commit after a successful savepoint release. The
+rollback callback observes the original inventory and job counts.
+[SQLite](record/sqlite/transaction_test.go) checks a real deferred
+rejection with modernc. A [driver wrapper](record/sqlite/commit_test.go)
+changes only the commit reply. Before the fix, a lost acknowledgment
+joined with an unrelated foreign key error ran a rollback callback
+even when the row survived. Both callback lists now stay silent for
+that reply, a joined rejection and an opaque error. A wrapped rejection
+still invokes rollback once. Other SQLite drivers remain unverified.
+
 ## PostgreSQL NULL payloads
 
 [Generated product saves](recordgen/testdata/native_upsert_test.go)
