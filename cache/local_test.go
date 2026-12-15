@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -140,12 +141,33 @@ func exerciseLocal(t *testing.T, scope, other func() cache.Local) {
 	_, err = local.Fetch(ctx, "late", cache.FetchOptions{Force: true, SkipNil: true}, func(context.Context) ([]byte, error) { return nil, nil })
 	check(t, err)
 	expect(local, "late", "late")
-	check(t, other().Set(ctx, "ttl", []byte("short"), 150*time.Millisecond))
-	expect(local, "ttl", "short")
-	check(t, local.Set(ctx, "short", nil, time.Millisecond))
-	time.Sleep(160 * time.Millisecond)
-	miss(local, "ttl")
-	miss(local, "short")
+	synctest.Test(t, func(t *testing.T) {
+		// Replace one backend value and delete the other. Both local
+		// copies must stay visible until their own deadlines.
+		const ttl = time.Hour
+		ctx := t.Context()
+		view, writer := scope(), other()
+		want := func(key, value string, hit bool) {
+			t.Helper()
+			v, ok, err := view.Get(ctx, key)
+			if err != nil || ok != hit || string(v) != value {
+				t.Fatalf("%s: %q hit=%v err=%v", key, v, ok, err)
+			}
+		}
+		check(t, writer.Set(ctx, "loaded", []byte("old"), ttl))
+		want("loaded", "old", true)
+		check(t, view.Set(ctx, "written", nil, ttl))
+		check(t, writer.Set(ctx, "loaded", []byte("new"), 0))
+		if deleted, err := writer.Delete(ctx, "written"); err != nil || !deleted {
+			t.Fatal(deleted, err)
+		}
+		time.Sleep(ttl / 2)
+		want("loaded", "old", true)
+		want("written", "", true)
+		time.Sleep(ttl / 2)
+		want("loaded", "new", true)
+		want("written", "", false)
+	})
 	if _, err := local.Prune(ctx, cache.Limits{}, 100); err != nil {
 		t.Fatal(err)
 	}

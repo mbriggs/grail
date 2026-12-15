@@ -74,6 +74,22 @@ race detector on macOS. All Linux 386 packages and Windows amd64
 applications and test binaries cross-compiled locally. These checks
 leave runtime file locking and process behavior on Windows untested.
 
+## Cache expiration and listener probes
+
+[Local cache tests](cache/local_test.go) replace a loaded backend entry
+and delete a locally written one. Virtual time advances to half the TTL
+and then to the deadline. PostgreSQL supplies remaining lifetime using
+its own clock. SQLite and the local cache use the virtual Go clock.
+[The PostgreSQL listener](cable/listener_test.go) observes two writes
+after the transaction barriers and checks that the backend PID has not
+changed. The context deadline bounds a missing probe.
+
+All three tests passed 20 shuffled race repetitions. A Go overlay
+disabling local expiry returned the old value at the deadline on both
+engines. Replacing the idle ping with a successful no-op timed out
+waiting for the first write. These checks observe cache visibility
+and transport progress, without asserting an exact network latency.
+
 ## PostgreSQL test isolation
 
 [Pool regressions](internal/testdb/postgres_test.go) reproduced two

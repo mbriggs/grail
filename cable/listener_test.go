@@ -31,6 +31,23 @@ func TestTopicValidation(t *testing.T) {
 	}
 }
 
+type observedConn struct {
+	net.Conn
+	probes chan struct{}
+	armed  *atomic.Bool
+}
+
+func (c *observedConn) Write(data []byte) (int, error) {
+	n, err := c.Conn.Write(data)
+	if err == nil && c.armed.Load() {
+		select {
+		case c.probes <- struct{}{}:
+		default:
+		}
+	}
+	return n, err
+}
+
 func TestListener(t *testing.T) {
 	db := testdb.Postgres(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
@@ -39,10 +56,13 @@ func TestListener(t *testing.T) {
 	// Inspect the transports only after Listen returns.
 	dial := config.DialFunc
 	var conns []net.Conn
+	probes := make(chan struct{}, 2)
+	var idle atomic.Bool
 	config.DialFunc = func(ctx context.Context, network, addr string) (net.Conn, error) {
 		c, err := dial(ctx, network, addr)
 		if err == nil {
 			conns = append(conns, c)
+			c = &observedConn{c, probes, &idle}
 		}
 		return c, err
 	}
@@ -109,7 +129,13 @@ func TestListener(t *testing.T) {
 	if len(notices) > 0 {
 		t.Fatal("delivered rollback")
 	}
-	time.Sleep(80 * time.Millisecond)
+	// No SQL runs on this dedicated connection after LISTEN. Two
+	// successful writes on the same backend show the first idle ping
+	// completed and the notification loop resumed.
+	idle.Store(true)
+	wait(probes)
+	wait(probes)
+	idle.Store(false)
 	if pid() != before || len(notices) > 0 {
 		t.Fatal("idle probe caused reconnect")
 	}
