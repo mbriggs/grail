@@ -4,7 +4,25 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/mbriggs/grail/schema"
 )
+
+func TestIndexTargetMismatch(t *testing.T) {
+	for ddl, partial := range map[string]bool{
+		"CREATE UNIQUE INDEX idx ON items(a, b) WHERE a > 0": true,  // extra key
+		"CREATE UNIQUE INDEX idx ON items(a) WHERE a > 0":    false, // unexpected predicate
+	} {
+		idx := schema.Index{
+			Definition: ddl, Unique: true, Partial: partial,
+			Columns: []string{"a"}, Collations: []string{"BINARY"}, Keys: []string{"a"},
+		}
+		indexTarget(&idx)
+		if idx.Predicate != "" || idx.ConflictTarget != "" || !slices.Equal(idx.Keys, idx.Columns) {
+			t.Errorf("inconsistent index published parsed metadata: %+v", idx)
+		}
+	}
+}
 
 func TestIndexTerms(t *testing.T) {
 	for _, tc := range []struct {

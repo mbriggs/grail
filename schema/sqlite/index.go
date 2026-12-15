@@ -14,11 +14,12 @@ func indexTarget(idx *schema.Index) {
 	}
 	var terms []string
 	if idx.Definition != "" {
-		terms, idx.Predicate = indexTerms(idx.Definition)
-		if len(terms) != len(idx.Columns) || idx.Partial != (idx.Predicate != "") {
+		var predicate string
+		terms, predicate = indexTerms(idx.Definition)
+		if len(terms) != len(idx.Columns) || idx.Partial != (predicate != "") {
 			return
 		}
-		idx.Keys = terms
+		idx.Keys, idx.Predicate = terms, predicate
 	}
 	if !idx.Unique {
 		return

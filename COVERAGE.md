@@ -60,6 +60,25 @@ source changes. Explicit low-level callers require migration.
 [PostgreSQL link deletion](record/through_test.go) checks absent and single
 links, cardinality errors on duplicates and preservation of other edges.
 
+## Catalog inspection
+
+[PostgreSQL inspection](schema/schema_test.go) compares the complete
+catalog from fresh connections under all five pgx execution modes.
+The fixture includes an enum array, a domain, a dropped column and a
+composite foreign key. The no-argument settings batch worked in every
+mode with pgx v5.13.0.
+
+[SQLite inspection](schema/sqlite/inspect_test.go) checks declaration
+order, index columns paired with their collations, and explicit and
+implicit composite references with reverse_unordered_selects off and on.
+Rails groups foreign keys by id and sorts each group by seq in
+`sqlite3_adapter.rb`. Grail orders the rows before JSON aggregation.
+A Go overlay reversing seq in [catalog.sql](schema/sqlite/catalog.sql)
+failed the test. This checks the bundled SQLite planner only.
+[Inconsistent index metadata](schema/sqlite/index_test.go) previously
+published a parsed predicate despite a mismatched key count or partial
+flag. The regression supplies those mismatches directly to the decoder.
+
 ## Missing operands, casts and date expressions
 
 [Missing operands](arel/invalid_test.go) exercises construction and

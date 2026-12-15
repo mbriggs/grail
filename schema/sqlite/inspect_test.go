@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -108,6 +109,57 @@ func TestSQLiteConflictIdentity(t *testing.T) {
 					t.Fatal(label, err)
 				}
 			})
+		}
+	}
+}
+
+func TestCatalogOrder(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	ctx := t.Context()
+	_, err = db.ExecContext(ctx, `
+CREATE TABLE parents(a TEXT, b TEXT, PRIMARY KEY(b, a)) WITHOUT ROWID;
+CREATE TABLE children(z TEXT, y TEXT, x TEXT,
+  FOREIGN KEY(y, z) REFERENCES parents,
+  FOREIGN KEY(x, y) REFERENCES parents(a, b));
+CREATE UNIQUE INDEX z_key ON children(y COLLATE NOCASE, x COLLATE RTRIM);
+CREATE INDEX a_key ON children(z);`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, reverse := range []string{"OFF", "ON"} {
+		if _, err := db.ExecContext(ctx, "PRAGMA reverse_unordered_selects="+reverse); err != nil {
+			t.Fatal(err)
+		}
+		tables, err := catalog.Inspect(ctx, db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(tables) != 2 || tables[0].Name != "children" || !slices.Equal(tables[1].PrimaryKey, []string{"b", "a"}) {
+			t.Fatalf("reverse %s: tables %+v", reverse, tables)
+		}
+		c := tables[0]
+		if len(c.Columns) != 3 || c.Columns[0].Name != "z" || c.Columns[1].Name != "y" || c.Columns[2].Name != "x" {
+			t.Fatalf("reverse %s: columns %+v", reverse, c.Columns)
+		}
+		if len(c.Indexes) != 2 || c.Indexes[0].Name != "a_key" || c.Indexes[1].Name != "z_key" ||
+			!slices.Equal(c.Indexes[1].Columns, []string{"y", "x"}) || !slices.Equal(c.Indexes[1].Collations, []string{"NOCASE", "RTRIM"}) {
+			t.Fatalf("reverse %s: indexes %+v", reverse, c.Indexes)
+		}
+		want := map[string]string{"y,z": "b,a", "x,y": "a,b"}
+		for _, fk := range c.ForeignKeys {
+			key := strings.Join(fk.Columns, ",")
+			if expected, ok := want[key]; !ok || strings.Join(fk.ReferencedColumns, ",") != expected {
+				t.Fatalf("reverse %s: foreign key %+v", reverse, fk)
+			}
+			delete(want, key)
+		}
+		if len(want) != 0 {
+			t.Fatalf("reverse %s: missing %v", reverse, want)
 		}
 	}
 }

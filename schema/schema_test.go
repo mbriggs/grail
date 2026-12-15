@@ -1,9 +1,12 @@
 package schema_test
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/schema"
@@ -80,5 +83,29 @@ func TestInspect(t *testing.T) {
 	}
 	if len(p.Indexes) != 2 || !p.Indexes[0].Unique || p.Indexes[0].Predicate == "" || len(p.Indexes[0].Keys) != 1 || !strings.Contains(p.Indexes[0].Keys[0], "lower") {
 		t.Fatalf("constraints: %+v", p)
+	}
+
+	// The initial SET LOCAL batch has no bind arguments. Exercise the
+	// parameterized catalog reads too, including their array codecs.
+	for _, mode := range []pgx.QueryExecMode{
+		pgx.QueryExecModeCacheStatement, pgx.QueryExecModeCacheDescribe,
+		pgx.QueryExecModeDescribeExec, pgx.QueryExecModeExec, pgx.QueryExecModeSimpleProtocol,
+	} {
+		t.Run(mode.String(), func(t *testing.T) {
+			cfg := conn.Config()
+			cfg.DefaultQueryExecMode = mode
+			c, err := pgx.ConnectConfig(ctx, cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer c.Close(ctx)
+			got, err := schema.Inspect(ctx, c, ns)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, tables) {
+				t.Fatalf("catalog differs from default connection: %+v", got)
+			}
+		})
 	}
 }

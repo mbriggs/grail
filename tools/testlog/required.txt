@@ -164,6 +164,8 @@ github.com/mbriggs/grail/report.TestSafeLogging
 github.com/mbriggs/grail/richtext.TestContent
 github.com/mbriggs/grail/richtext.TestPlainText
 github.com/mbriggs/grail/schema.TestInspect
+github.com/mbriggs/grail/schema/sqlite.TestCatalogOrder
+github.com/mbriggs/grail/schema/sqlite.TestIndexTargetMismatch
 github.com/mbriggs/grail/schema/sqlite.TestSQLiteConflictIdentity
 github.com/mbriggs/grail/signed.TestRotation
 github.com/mbriggs/grail/storage.TestImageLimits
