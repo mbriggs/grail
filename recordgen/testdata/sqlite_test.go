@@ -22,17 +22,28 @@ func openCatalog(t *testing.T) *sql.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	return db
 }
 
 func catalogTx(t *testing.T) *sql.Tx {
 	t.Helper()
-	tx, err := openCatalog(t).BeginTx(t.Context(), nil)
+	// testing cancels t.Context before cleanup. Let this cleanup own
+	// rollback so database/sql cannot release the writer asynchronously
+	// after the next test has already opened the same catalog.
+	tx, err := openCatalog(t).BeginTx(context.WithoutCancel(t.Context()), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { tx.Rollback() })
+	t.Cleanup(func() {
+		if err := tx.Rollback(); err != nil {
+			t.Error(err)
+		}
+	})
 	return tx
 }
 
