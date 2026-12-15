@@ -449,7 +449,15 @@ func TestMessageEditFrame(t *testing.T) {
 		}
 	}
 	checkVary(part)
-	normalize := func(s string) string { return csrf.ReplaceAllString(s, "TOKEN") }
+	normalize := func(s string) string {
+		t.Helper()
+		token := csrf.FindStringSubmatch(s)
+		if token == nil {
+			t.Fatal("missing editor token")
+		}
+		// The full layout also embeds this request's masked token in the head.
+		return strings.ReplaceAll(s, token[1], "TOKEN")
+	}
 	html := part.Body.String()
 	if !strings.HasPrefix(html, `<turbo-frame id="edit_message_1"`) || !csrf.MatchString(html) ||
 		strings.Contains(html, "<script") || !strings.Contains(html, "Original") {
@@ -457,6 +465,15 @@ func TestMessageEditFrame(t *testing.T) {
 	}
 	if !strings.Contains(normalize(full.Body.String()), normalize(html)) || !strings.HasPrefix(full.Body.String(), "<!doctype html>") {
 		t.Fatal("full page did not include the same editor")
+	}
+	for _, requested := range []string{"edit_message_2", "edit_message_01", "../_edit_frame.html.grail"} {
+		frame = requested
+		page := b.request(path+"/edit", nil, nil)
+		expect(t, page, 200, "")
+		checkVary(page)
+		if normalize(page.Body.String()) != normalize(full.Body.String()) {
+			t.Fatalf("%q selected a different editor", requested)
+		}
 	}
 	const raw = "</textarea><script>alert(1)</script>"
 	for _, requested := range []string{"edit_message_1", "edit_message_2"} {

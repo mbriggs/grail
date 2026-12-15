@@ -290,19 +290,25 @@ for each edit and keeps it on the form action and conflict reload link.
 
 When markup differs, supply an `fs.FS` that tries configured locales in
 order. The [working example](../examples/store/web/locale_test.go) uses
-`localizedHTML`, an application type. It tries `form.fr-CA.html.grail`,
+`localizedHTML`, an application function. It tries `form.fr-CA.html.grail`,
 `form.fr.html.grail`, `form.en.html.grail` and finally `form.html.grail`.
 Each partial and layout uses the same search order independently.
 
 ```go
-source := localizedHTML{files, []string{"fr-CA", "fr", "en"}}
+source := localizedHTML(files, []string{"fr-CA", "fr", "en"})
 views, err := web.LoadViews(source, web.WithLayout(editor, "layouts/application"))
 ```
 
-Build a set per supported locale at startup. Select a configured set before
+For variants, pass configured names in priority order. For example,
+`localizedHTML(files, []string{"fr", "en"}, "phone", "tablet")` tries
+`form.fr.html+phone.grail`, `form.fr.html+tablet.grail` and
+`form.fr.html.grail` before any English file. The last fallback is
+the unlocalized set. A broken template stops lookup.
+
+Build a set per supported combination at startup. Select a configured set before
 dispatch pins the snapshot. Keep request strings out of file paths and
 pass the same lookup policy to Reload. Only a missing file allows fallback.
-Each set reloads independently. Include the locale in shared cache keys
+Each set reloads independently. Include the locale and variant in shared cache keys
 when translated data affects output.
 
 ### Standalone layouts and shared fragments

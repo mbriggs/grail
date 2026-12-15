@@ -143,23 +143,37 @@ staff report, without a framework translation catalog.
 view API with Action View using I18n backend fallbacks and English as
 the default. Six locales cover independent page, partial and layout
 selection. Canadian French picks a regional page, a French partial and
-an English layout. An overlay trying only the first candidate rendered
-the wrong partial and layout. A barrier pauses the French reload at
-the layout read. English stays unchanged and a pinned French snapshot
-keeps the old tree. Unknown fields and unreadable translations keep the
-last good snapshot. This checks separate view sets, without atomic
-publication across locales. The HTTP editor itself keeps explicit copy
-and tests both 422 and 409 in both languages in one session.
+an English layout. Five more cases exercise ordered variants. With phone
+then tablet, the same page keeps the Canadian default, picks a French
+phone partial and falls back to the English tablet layout. Reversing
+the order in a fault overlay selected the tablet partial and failed the
+comparison. A barrier pauses reload at the layout read. English stays
+unchanged and a pinned French snapshot keeps the old tree. Broken
+regional and phone files retain the last good snapshot. Each view set
+reloads independently.
 
-`BenchmarkEditorLookup` loads the real Stockroom form and partials.
-Three 250 ms runs on Go 1.27.3 darwin/arm64 gave median 59.5 µs,
-92,686 bytes and 1,477 allocations for direct lookup. Trying three
-localized names before the unsuffixed files took 62.2 µs, 94,137 bytes
-and 1,507 allocations **per set**. The filesystem adapter is 17 lines in
-the comparison. It would duplicate compilation across languages without
-removing Stockroom's field translations. Keep selection in the application.
-No production, framework or generated code, public concepts or queries
-changed. Build time and archive size were unmeasured.
+[Campfire](examples/campfire/messages_test.go) chooses between two typed
+entries in one snapshot. Only an exact frame ID omits the layout. A
+different ID, a leading zero or a path-like value yields the full GET
+document, identical after normalizing the masked token. Both 200 and
+422 preserve the existing Vary header and append Turbo-Frame. Variant
+lookup would still require the ID check and a choice of layouts.
+
+`BenchmarkEditorLookup` loads the real form and partials after constructing
+the filesystem. Three 250 ms runs on Go 1.27.3 darwin/arm64 with one Go
+processor gave these medians per set.
+
+| Lookup | Time | Bytes | Allocations |
+| --- | ---: | ---: | ---: |
+| Explicit | 75.9 µs | 92,557 | 1,477 |
+| Three locales then default | 77.0 µs | 93,997 | 1,507 |
+| Same locales with two variants then default | 81.6 µs | 97,917 | 1,587 |
+
+Keep the adapter in the example test. Stockroom's HTTP editor shares
+markup and translates fields. Campfire already selects a frame in four
+lines. No production application, framework or generated code, public
+concepts or database statements changed. Build time and archive size
+were unmeasured.
 
 Rails Active Job captures the zone at construction and locale at serialization.
 Grail [captures both at enqueue](job/environment_test.go). With a worker set

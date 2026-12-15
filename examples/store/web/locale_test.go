@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -12,21 +13,38 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-// Locale candidates come from shop configuration. Only a missing source
-// allows fallback. Keep the format and handler fixed on every lookup.
-type localizedHTML struct {
-	files   fs.FS
-	locales []string
+// Build the suffixes once from shop configuration. Within each locale,
+// exhaust the requested variants and then the ordinary HTML template.
+func localizedHTML(files fs.FS, locales []string, variants ...string) fs.FS {
+	source := htmlSource{files: files}
+	for _, locale := range append(slices.Clone(locales), "") {
+		if locale != "" {
+			locale = "." + locale
+		}
+		for _, variant := range variants {
+			source.suffixes = append(source.suffixes, locale+".html+"+variant+".grail")
+		}
+		if locale != "" {
+			source.suffixes = append(source.suffixes, locale+".html.grail")
+		}
+	}
+	return source
 }
 
-func (f localizedHTML) Open(name string) (fs.File, error) {
-	const suffix = ".html.grail"
-	if base, ok := strings.CutSuffix(name, suffix); ok && fs.ValidPath(name) {
-		for _, locale := range f.locales {
-			file, err := f.files.Open(base + "." + locale + suffix)
-			if !errors.Is(err, fs.ErrNotExist) {
-				return file, err
-			}
+type htmlSource struct {
+	files    fs.FS
+	suffixes []string
+}
+
+func (f htmlSource) Open(name string) (fs.File, error) {
+	base, ok := strings.CutSuffix(name, ".html.grail")
+	if !ok || !fs.ValidPath(name) {
+		return f.files.Open(name)
+	}
+	for _, suffix := range f.suffixes {
+		file, err := f.files.Open(base + suffix)
+		if !errors.Is(err, fs.ErrNotExist) {
+			return file, err
 		}
 	}
 	return f.files.Open(name)
@@ -34,19 +52,25 @@ func (f localizedHTML) Open(name string) (fs.File, error) {
 
 func regionalSource() fstest.MapFS {
 	return fstest.MapFS{
-		"templates/products/form.fr-CA.html.grail":   {Data: []byte(`CA{% render "label", data.Version %}`)},
-		"templates/products/form.fr.html.grail":      {Data: []byte(`FR{% render "label", data.Version %}`)},
-		"templates/products/form.html.grail":         {Data: []byte(`base{% render "label", data.Version %}`)},
-		"templates/products/_label.fr-CA.text.grail": {Data: []byte("wrong format")},
-		"templates/products/_label.fr.html.grail":    {Data: []byte(`fr:{{ data }}`)},
-		"templates/products/_label.en.html.grail":    {Data: []byte(`en:{{ data }}`)},
-		"templates/products/_label.html.grail":       {Data: []byte("wrong default")},
-		"templates/products/_label.de-AT.html.grail": {Data: []byte(`at:{{ data }}`)},
-		"layouts/application.de-AT.html.grail":       {Data: []byte(`AT[{{ data }}]`)},
-		"layouts/application.de.html.grail":          {Data: []byte(`DE[{{ data }}]`)},
-		"layouts/application.fr-CA.html.jinja":       {Data: []byte("wrong handler")},
-		"layouts/application.en.html.grail":          {Data: []byte(`en[{{ data }}]`)},
-		"layouts/application.html.grail":             {Data: []byte(`base[{{ data }}]`)},
+		"templates/products/form.fr.html+phone.grail":      {Data: []byte(`phone{% render "label", data.Version %}`)},
+		"templates/products/form.html+phone.grail":         {Data: []byte(`small{% render "label", data.Version %}`)},
+		"templates/products/_label.fr.html+phone.grail":    {Data: []byte(`mobile:{{ data }}`)},
+		"templates/products/_label.fr.html+tablet.grail":   {Data: []byte(`pad:{{ data }}`)},
+		"templates/products/_label.fr-CA.text+phone.grail": {Data: []byte("wrong format")},
+		"layouts/application.en.html+tablet.grail":         {Data: []byte(`wide[{{ data }}]`)},
+		"templates/products/form.fr-CA.html.grail":         {Data: []byte(`CA{% render "label", data.Version %}`)},
+		"templates/products/form.fr.html.grail":            {Data: []byte(`FR{% render "label", data.Version %}`)},
+		"templates/products/form.html.grail":               {Data: []byte(`base{% render "label", data.Version %}`)},
+		"templates/products/_label.fr-CA.text.grail":       {Data: []byte("wrong format")},
+		"templates/products/_label.fr.html.grail":          {Data: []byte(`fr:{{ data }}`)},
+		"templates/products/_label.en.html.grail":          {Data: []byte(`en:{{ data }}`)},
+		"templates/products/_label.html.grail":             {Data: []byte("wrong default")},
+		"templates/products/_label.de-AT.html.grail":       {Data: []byte(`at:{{ data }}`)},
+		"layouts/application.de-AT.html.grail":             {Data: []byte(`AT[{{ data }}]`)},
+		"layouts/application.de.html.grail":                {Data: []byte(`DE[{{ data }}]`)},
+		"layouts/application.fr-CA.html.jinja":             {Data: []byte("wrong handler")},
+		"layouts/application.en.html.grail":                {Data: []byte(`en[{{ data }}]`)},
+		"layouts/application.html.grail":                   {Data: []byte(`base[{{ data }}]`)},
 	}
 }
 
@@ -54,25 +78,29 @@ func regionalPages(t *testing.T) string {
 	t.Helper()
 	var out strings.Builder
 	for _, tc := range []struct {
-		locales []string
-		want    string
+		locales, variants []string
+		want              string
 	}{
-		{[]string{"fr-CA", "fr", "en"}, "en[CAfr:A&amp;B]"},
-		{[]string{"fr-FR", "fr", "en"}, "en[FRfr:A&amp;B]"},
-		{[]string{"de-AT", "de", "en"}, "AT[baseat:A&amp;B]"},
-		{[]string{"de-CH", "de", "en"}, "DE[baseen:A&amp;B]"},
-		{[]string{"es", "en"}, "en[baseen:A&amp;B]"},
-		{[]string{"en"}, "en[baseen:A&amp;B]"},
+		{[]string{"fr-CA", "fr", "en"}, nil, "en[CAfr:A&amp;B]"},
+		{[]string{"fr-FR", "fr", "en"}, nil, "en[FRfr:A&amp;B]"},
+		{[]string{"de-AT", "de", "en"}, nil, "AT[baseat:A&amp;B]"},
+		{[]string{"de-CH", "de", "en"}, nil, "DE[baseen:A&amp;B]"},
+		{[]string{"es", "en"}, nil, "en[baseen:A&amp;B]"},
+		{[]string{"en"}, nil, "en[baseen:A&amp;B]"},
+		{[]string{"fr-CA", "fr", "en"}, []string{"phone", "tablet"}, "wide[CAmobile:A&amp;B]"},
+		{[]string{"fr-CA", "fr", "en"}, []string{"tablet", "phone"}, "wide[CApad:A&amp;B]"},
+		{[]string{"fr", "en"}, []string{"tablet", "phone"}, "wide[phonepad:A&amp;B]"},
+		{[]string{"de-AT", "de", "en"}, []string{"tablet", "phone"}, "AT[smallat:A&amp;B]"},
+		{[]string{"fr", "en"}, []string{"watch"}, "en[FRfr:A&amp;B]"},
 	} {
-		files := regionalSource()
-		source := localizedHTML{files, tc.locales}
+		source := localizedHTML(regionalSource(), tc.locales, tc.variants...)
 		views, err := web.LoadViews(source, web.WithLayout(editor, "layouts/application"))
 		if err != nil {
 			t.Fatal(err)
 		}
 		got, err := editor.Render(views.Snapshot(), &productsController{}, &productEditor{Version: "A&B"})
 		if err != nil || string(got) != tc.want {
-			t.Fatalf("%v: %q %v", tc.locales, got, err)
+			t.Fatalf("%v %v: %q %v", tc.locales, tc.variants, got, err)
 		}
 		out.WriteString(string(got) + "\n")
 	}
@@ -91,6 +119,12 @@ I18n.available_locales = %i[en fr fr-CA fr-FR de de-AT de-CH es]
 I18n.default_locale = :en
 I18n.backend.class.include(I18n::Backend::Fallbacks)
 fixtures = ActionView::FixtureResolver.new(
+ "products/form.fr.html+phone.erb" => 'phone<%= render partial: "products/label", locals: { value: value } %>',
+ "products/form.html+phone.erb" => 'small<%= render partial: "products/label", locals: { value: value } %>',
+ "products/_label.fr.html+phone.erb" => 'mobile:<%= value %>',
+ "products/_label.fr.html+tablet.erb" => 'pad:<%= value %>',
+ "products/_label.fr-CA.text+phone.erb" => "wrong format",
+ "layouts/application.en.html+tablet.erb" => 'wide[<%= yield %>]',
  "products/form.fr-CA.html.erb" => 'CA<%= render partial: "products/label", locals: { value: value } %>',
  "products/form.fr.html.erb" => 'FR<%= render partial: "products/label", locals: { value: value } %>',
  "products/form.html.erb" => 'base<%= render partial: "products/label", locals: { value: value } %>',
@@ -105,9 +139,13 @@ fixtures = ActionView::FixtureResolver.new(
  "layouts/application.html.erb" => 'base[<%= yield %>]'
 )
 klass = ActionView::Base.with_empty_template_cache
-%i[fr-CA fr-FR de-AT de-CH es en].each do |locale|
+cases = %i[fr-CA fr-FR de-AT de-CH es en].map { |locale| [locale, []] }
+cases.concat([[:"fr-CA", %i[phone tablet]], [:"fr-CA", %i[tablet phone]],
+              [:fr, %i[tablet phone]], [:"de-AT", %i[tablet phone]], [:fr, [:watch]]])
+cases.each do |locale, variants|
  I18n.with_locale(locale) do
   view = klass.with_view_paths([fixtures])
+  view.lookup_context.variants = variants
   puts view.render(template: "products/form", layout: "layouts/application", formats: [:html], locals: {value: "A&B"})
  end
 end
@@ -137,11 +175,11 @@ func (p pausedLayout) Open(name string) (fs.File, error) {
 func TestRegionalReload(t *testing.T) {
 	binding := web.WithLayout(editor, "layouts/application")
 	fr := []string{"fr-CA", "fr", "en"}
-	french, err := web.LoadViews(localizedHTML{regionalSource(), fr}, binding)
+	french, err := web.LoadViews(localizedHTML(regionalSource(), fr, "phone"), binding)
 	if err != nil {
 		t.Fatal(err)
 	}
-	english, err := web.LoadViews(localizedHTML{regionalSource(), []string{"en"}}, binding)
+	english, err := web.LoadViews(localizedHTML(regionalSource(), []string{"en"}), binding)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,32 +193,36 @@ func TestRegionalReload(t *testing.T) {
 	before := french.Snapshot()
 	next := regionalSource()
 	delete(next, "templates/products/form.fr-CA.html.grail")
-	next["templates/products/_label.fr.html.grail"].Data = []byte(`new:{{ data }}`)
+	delete(next, "templates/products/form.fr.html+phone.grail")
+	next["templates/products/_label.fr.html+phone.grail"].Data = []byte(`new:{{ data }}`)
 	next["layouts/application.en.html.grail"].Data = []byte(`changed[{{ data }}]`)
 	pause := pausedLayout{next, make(chan struct{}), make(chan struct{})}
 	done := make(chan error, 1)
-	go func() { done <- french.Reload(localizedHTML{pause, fr}) }()
+	go func() { done <- french.Reload(localizedHTML(pause, fr, "phone")) }()
 	select {
 	case <-pause.entered:
 	case err := <-done:
 		t.Fatal("skipped layout", err)
 	}
-	check(french.Snapshot(), "en[CAfr:A&amp;B]")
+	check(french.Snapshot(), "en[CAmobile:A&amp;B]")
 	check(english.Snapshot(), "en[baseen:A&amp;B]")
 	close(pause.resume)
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	check(before, "en[CAfr:A&amp;B]")
+	check(before, "en[CAmobile:A&amp;B]")
 	check(english.Snapshot(), "en[baseen:A&amp;B]")
 	current := french.Snapshot()
 	check(current, "changed[FRnew:A&amp;B]")
-	// A broken regional file must not silently select the language default.
-	for _, bad := range []*fstest.MapFile{{Data: []byte("{{ data.Missing }}")}, {Mode: fs.ModeDir}} {
-		next["templates/products/form.fr-CA.html.grail"] = bad
-		if err := french.Reload(localizedHTML{next, fr}); err == nil || french.Snapshot() != current {
-			t.Fatalf("bad translation replaced the last good revision: %v", err)
+	// Only absence allows fallback at either level.
+	for _, name := range []string{"templates/products/form.fr-CA.html.grail", "templates/products/form.fr.html+phone.grail"} {
+		for _, bad := range []*fstest.MapFile{{Data: []byte("{{ data.Missing }}")}, {Mode: fs.ModeDir}} {
+			next[name] = bad
+			if err := french.Reload(localizedHTML(next, fr, "phone")); err == nil || french.Snapshot() != current {
+				t.Fatalf("bad translation replaced the last good revision: %v", err)
+			}
 		}
+		delete(next, name)
 	}
 }
 
@@ -189,7 +231,8 @@ func BenchmarkEditorLookup(b *testing.B) {
 		name  string
 		files fs.FS
 	}{
-		{"explicit", files}, {"regional", localizedHTML{files, []string{"fr-CA", "fr", "en"}}},
+		{"explicit", files}, {"regional", localizedHTML(files, []string{"fr-CA", "fr", "en"})},
+		{"variants", localizedHTML(files, []string{"fr-CA", "fr", "en"}, "phone", "tablet")},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			b.ReportAllocs()

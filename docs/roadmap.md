@@ -9,16 +9,16 @@ A checked item moves to the [coverage ledger](../COVERAGE.md) with its
 regression and limits. Earlier trials remain in the [view study](view-study.md),
 [record study](record.md) and [formal investigation](formal.md).
 
-## Now · Select a page variant without changing the response format
+## Now · Route an inbound message with attachments
 
-- [ ] **Action View variants.** Extend the [regional shop comparison](../examples/store/web/locale_test.go)
-  to ordered variants. Check localized defaults against variant matches,
-  independent partial and layout fallback, and reload failures. Compare
-  with Rails' resolver. Use [Campfire's edit frame](../examples/campfire/web/messages.go)
-  to check whether lookup simplifies an existing explicit choice. Preserve
-  frame ID checks, layout selection and `Vary`. Keep request values out
-  of filesystem paths. Prefer a working application example if a shared
-  abstraction saves no code.
+- [ ] **Action Mailbox and MIME.** Follow a [multipart delivery](../mailer/README.md)
+  through the [relay and routing worker](../mailbox/README.md) into a
+  ticket handler. Compare plain text, alternatives and file bytes with
+  Rails. Bound decoded input and part count. Verify that truncation
+  after an accepted part leaves no partial ticket and that retry cannot
+  duplicate attachments. Keep [Stockroom's unsubscribe](../examples/store/inventory/inbound.go)
+  independent of body decoding. Check what Go's standard library already
+  covers before proposing a public helper.
 
 ## Before release · Operate a port
 
