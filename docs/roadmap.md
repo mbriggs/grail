@@ -480,9 +480,13 @@ changes. Reject missing behavior. Record public tradeoffs before adoption.
   and [SQLite inventory](../examples/sqlite/sheet_test.go) render through
   native readers. Check instance and bulk writes, savepoint recovery and
   the difference from [Rails object guards](../record/readonly_rails_test.go).
+- [x] **Filtered association pages.** [Compare Rails](../record/association_join_rails_test.go)
+  and [SQLite inventory](../examples/sqlite/associations_test.go) with
+  duplicate owner matches, limited pages and full or filtered children.
+  Campfire selects rooms by membership and preloads the other participants.
 - [ ] **Record behavior.** Continue the [record audit](record.md#what-belongs-where)
-  with join filtering versus hydration, heterogeneous preloads, longer
-  through chains and revision capture from native SQL.
+  with heterogeneous preloads, longer through chains and revision capture
+  from native SQL.
   Verify application equivalents before adding APIs.
 - [ ] **SQL messages and defaults (D5).** Exercise constraint precedence,
   ambiguous SQLite errors and explicit zero versus omission through

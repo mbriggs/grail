@@ -365,6 +365,27 @@ missing := p.Join(p.Subscribers.Join("reader").Left()).
 
 Each matching subscriber produces one joined row. Leave off Distinct to preserve that multiplicity. A filter such as `p.Subscribers.Where(s.Email.Eq(email)).Join("reader").Left()` stays inside the joined query, so the NULL test finds products without that particular subscriber. Add Preload separately to populate the records. Joined scopes use all declared key pairs, with the referenced column controlling SQLite collation and affinity.
 
+For example, list categories with stock. Decide separately whether the
+page should show every product in each category or only stocked products.
+
+```go
+c, p := inventory.Categories, inventory.Products
+stocked := c.Products.Where(p.InventoryCount.Gt(0))
+page := c.Join(stocked.Join("stocked")).Distinct().Order(c.ID.Asc()).Limit(2)
+
+// Rails joins + distinct + preload
+all := page.Preload(c.Products.Order(p.ID.Asc()))
+
+// Rails includes with a condition on the associated table
+available := page.Preload(stocked.Order(p.ID.Asc()))
+```
+
+`Distinct` keeps two stocked products in one category from consuming
+both slots. Call `All(ctx, db)` on either relation to load the page and
+its products separately. If the page
+and its children must reflect one snapshot, use a transaction with
+appropriate isolation, such as repeatable read on PostgreSQL.
+
 ### Inverse identity
 
 The generator pairs the two ends of each foreign key after resolving field names. Loading People.Posts fills Post.Person. Loading People.PostsByEditor fills Post.Editor. A one-to-one reference works in both directions. Loading a single author from one post cannot establish that author's complete collection. Through paths have no automatic inverse.

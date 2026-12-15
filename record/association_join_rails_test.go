@@ -75,3 +75,71 @@ func TestAssociationJoinMetadata(t *testing.T) {
 		}
 	}
 }
+
+// Two matches for the first owner must not consume both slots in the page.
+// Loading all children and loading just the matches are separate decisions.
+func TestRailsFilteredPreload(t *testing.T) {
+	const setup = `CREATE TEMP TABLE sections(id int PRIMARY KEY);
+ CREATE TEMP TABLE articles(id int PRIMARY KEY,section_id int,visible boolean);
+ INSERT INTO sections VALUES (1),(2),(3),(4);
+ INSERT INTO articles VALUES (1,1,true),(2,1,false),(3,1,true),(4,2,false),(5,3,true),(6,4,true)`
+	db, want := railsComparison(t, `
+ActiveRecord::Base.connection.execute("`+setup+`")
+class Article < ActiveRecord::Base; end
+class Section < ActiveRecord::Base
+  has_many :articles
+end
+page = Section.order(:id).limit(2)
+scopes = [
+  page.joins(:articles).where(articles: {visible: true}).distinct.preload(:articles),
+  page.includes(:articles).where(articles: {visible: true}),
+  page.eager_load(:articles).where(articles: {visible: true}),
+  page.includes(:articles).references(:articles).where("articles.visible")
+]
+results = scopes.map { |q| q.map { |s|
+  raise unless s.association(:articles).loaded?
+  [s.id, *s.articles.map(&:id).sort]
+} }
+raise unless results.drop(1).uniq.size == 1
+puts JSON.generate(results.take(2))
+`)
+	ctx := t.Context()
+	if _, err := db.Exec(ctx, setup); err != nil {
+		t.Fatal(err)
+	}
+	type article struct {
+		ID        int32
+		SectionID int32 `db:"section_id"`
+		Visible   bool
+	}
+	type section struct {
+		ID       int32
+		Articles []article `db:"-"`
+	}
+	articles := record.NewAssociation("Articles", record.From[article]("", "articles"), []string{"section_id"},
+		func(s *section) []arel.Argument { return []arel.Argument{arel.Arg("pg_catalog", "int4", s.ID)} },
+		func(s *section, rows []article) { s.Articles = rows }).WithParentKeys([]string{"id"})
+	visible := articles.Where(arel.Column[*article, bool]("visible").Eq(true))
+	page := record.From[section]("", "sections").Join(visible.Join("matching")).Distinct().
+		Order(arel.Column[*section, int32]("id").Asc()).Limit(2)
+	var results [][][]int32
+	for _, load := range []record.Association[section, article]{articles, visible} {
+		rows, err := page.Preload(load.Order(arel.Column[*article, int32]("id").Asc())).All(ctx, db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var owners [][]int32
+		for _, row := range rows {
+			ids := []int32{row.ID}
+			for _, a := range row.Articles {
+				ids = append(ids, a.ID)
+			}
+			owners = append(owners, ids)
+		}
+		results = append(results, owners)
+	}
+	got, err := json.Marshal(results)
+	if err != nil || !bytes.Equal(got, bytes.TrimSpace(want)) {
+		t.Fatalf("Rails %s Grail %s (%v)", want, got, err)
+	}
+}

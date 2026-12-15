@@ -383,7 +383,8 @@ func TestSidebarOrdering(t *testing.T) {
 			(2,1),(2,2),(3,1),(3,3),(4,1),(5,1),(6,2),(6,3);
 		UPDATE memberships SET unread_at='2001-01-01' WHERE room_id=2 AND user_id=1`)
 	check(t, err)
-	links := regexp.MustCompile(`href="/rooms/([0-9]+)"`)
+	links := regexp.MustCompile(`(?s)href="/rooms/([0-9]+)"(.*?)</a>`)
+	peers := map[string]string{"2": "Bea", "3": "Cal"}
 	assertSidebar := func(want string) {
 		t.Helper()
 		response := admin.request("/rooms/1", nil, nil)
@@ -393,6 +394,11 @@ func TestSidebarOrdering(t *testing.T) {
 		var ids []string
 		for _, link := range links.FindAllStringSubmatch(nav, -1) {
 			ids = append(ids, link[1])
+			// The membership filter selects the viewer's rooms. The
+			// participant preload selects the other people in those rooms.
+			if name := peers[link[1]]; name != "" && !strings.HasSuffix(link[2], name) {
+				t.Fatalf("want %s in %s", name, link[0])
+			}
 		}
 		if strings.Join(ids, ",") != want || strings.Count(nav, `class="unread"`) != 1 {
 			t.Fatalf("want room order %s with one unread conversation, got %s", want, nav)

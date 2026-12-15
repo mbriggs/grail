@@ -546,3 +546,39 @@ func TestParentEdits(t *testing.T) {
 		}
 	}
 }
+
+func TestFilteredCategoryPage(t *testing.T) {
+	t.Parallel()
+	ctx, db := catalog(t)
+	_, err := db.ExecContext(ctx, `
+ INSERT INTO products(name, inventory_count, created_at, updated_at, category_id)
+ VALUES ('Empty',0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,2),
+ ('Novel',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,3)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, p := inv.Categories, inv.Products
+	stocked := c.Products.Where(p.InventoryCount.Gt(0))
+	page := c.Join(stocked.Join("stocked")).Distinct().Order(c.ID.Asc()).Limit(2)
+	for _, tc := range []struct {
+		load orm.Association[inv.Category, inv.Product]
+		want []string
+	}{
+		{c.Products.Order(p.ID.Asc()), []string{"Green", "Black", "Empty"}},
+		{stocked.Order(p.ID.Asc()), []string{"Green", "Black"}},
+	} {
+		db.binds = nil
+		rows, err := page.Preload(tc.load).All(ctx, db)
+		if err != nil || len(db.binds) != 2 || len(rows) != 2 || rows[0].Name != "Tea" || rows[1].Name != "Books" ||
+			len(rows[1].Products) != 1 || rows[1].Products[0].Name != "Novel" {
+			t.Fatal(rows, db.binds, err)
+		}
+		var got []string
+		for _, item := range rows[0].Products {
+			got = append(got, item.Name)
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Fatalf("got %v, want %v", got, tc.want)
+		}
+	}
+}
