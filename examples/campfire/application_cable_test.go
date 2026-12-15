@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"grail/examples/campfire/chat"
 	"grail/examples/campfire/web"
+	"grail/internal/testcases"
 )
 
 func twoRooms(t *testing.T, db *pgxpool.Pool) (*browser, []string) {
@@ -100,10 +101,7 @@ func TestTwoRoomSubscriptions(t *testing.T) {
 }
 
 func TestRailsRoomSubscriptions(t *testing.T) {
-	root := os.Getenv("GRAIL_RAILS_ROOT")
-	if root == "" {
-		t.Skip("set GRAIL_RAILS_ROOT for the Rails client bundle")
-	}
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	db := database(t)
 	ada, tokens := twoRooms(t, db)
 	endpoint := "ws" + strings.TrimPrefix(liveServer(t, db, web.Origin), "http") + "/cable"

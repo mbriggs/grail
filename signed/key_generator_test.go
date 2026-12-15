@@ -5,12 +5,13 @@ import (
 	"crypto"
 	"encoding/hex"
 	"fmt"
-	"os"
 	"os/exec"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"grail/internal/testcases"
 )
 
 // Active Support's key_generator_test.rb vectors, including standalone defaults.
@@ -91,10 +92,7 @@ func TestInvalidKeyGenerator(t *testing.T) {
 }
 
 func TestLiveRailsDigestRotation(t *testing.T) {
-	lib := os.Getenv("GRAIL_ACTIVE_SUPPORT_LIB")
-	if lib == "" {
-		t.Skip("set GRAIL_ACTIVE_SUPPORT_LIB to rails/activesupport/lib")
-	}
+	lib := testcases.Reference(t, "GRAIL_ACTIVE_SUPPORT_LIB")
 	secret := bytes.Repeat([]byte("x"), 64)
 	old, err := NewKeyGenerator(secret, KeyOptions{Digest: crypto.SHA1})
 	if err != nil {

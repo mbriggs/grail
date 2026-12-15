@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"grail/internal/testcases"
 	"grail/internal/testdb"
 )
 
@@ -115,10 +115,7 @@ func TestContinuationSequence(t *testing.T) {
 
 func TestRailsContinuationSequence(t *testing.T) {
 	t.Parallel()
-	root := os.Getenv("GRAIL_RAILS_ROOT")
-	if root == "" {
-		t.Skip("set GRAIL_RAILS_ROOT to run the live comparison")
-	}
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	base, events := runContinuationSequence(t)
 	var out strings.Builder
 	out.WriteString(base)

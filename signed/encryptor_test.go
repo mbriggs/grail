@@ -7,12 +7,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"grail/internal/testcases"
 )
 
 // ../rails/activesupport MessageEncryptor with JSON, aes-256-gcm,
@@ -108,10 +109,7 @@ func TestEncryption(t *testing.T) {
 }
 
 func TestRailsReadsGoEncryption(t *testing.T) {
-	lib := os.Getenv("GRAIL_ACTIVE_SUPPORT_LIB")
-	if lib == "" {
-		t.Skip("set GRAIL_ACTIVE_SUPPORT_LIB to rails/activesupport/lib")
-	}
+	lib := testcases.Reference(t, "GRAIL_ACTIVE_SUPPORT_LIB")
 	e, _ := NewEncryptor[string]("stream", bytes.Repeat([]byte("x"), 32))
 	var input strings.Builder
 	for _, write := range []func(string, time.Time) (string, error){e.Encrypt, e.EncryptURL, e.EncryptLegacy} {

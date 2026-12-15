@@ -4,10 +4,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"os"
 	"os/exec"
 	"strings"
 	"testing"
+
+	"grail/internal/testcases"
 )
 
 // Include a following sibling so trimming the entire document cannot hide
@@ -42,10 +43,7 @@ func TestPlainText(t *testing.T) {
 // uses for text without attachments. Grail gives table cells, pre and hr
 // extra separators. Structural wrappers contribute their children only.
 func TestRailsPlainText(t *testing.T) {
-	root := os.Getenv("GRAIL_RAILS_ROOT")
-	if root == "" {
-		t.Skip("set GRAIL_RAILS_ROOT for the Action Text comparison")
-	}
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	var inputs []string
 	for _, tag := range strings.Fields("div p h1 h2 h3 h4 h5 h6 blockquote cite figcaption strong code") {
 		for _, body := range []string{"", " ", "&nbsp;", "&nbsp;Hi&nbsp;", " 一<b>two</b> ", "a\n\n", "a<br><br>", "a&#13;&#10;<em>b<br></em>"} {

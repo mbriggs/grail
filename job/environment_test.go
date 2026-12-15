@@ -3,13 +3,13 @@ package job
 import (
 	"context"
 	"errors"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"grail/internal/testcases"
 	"grail/internal/testdb"
 )
 
@@ -38,10 +38,7 @@ func TestEnvironment(t *testing.T) {
 
 func TestRailsEnvironment(t *testing.T) {
 	t.Parallel()
-	root := os.Getenv("GRAIL_RAILS_ROOT")
-	if root == "" {
-		t.Skip("set GRAIL_RAILS_ROOT for live Active Job comparison")
-	}
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activejob/lib"), "-e", `
 require "active_job"
 require "globalid"

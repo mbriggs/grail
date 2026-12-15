@@ -6,7 +6,6 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
-	"os"
 	"os/exec"
 	"reflect"
 	"strings"
@@ -14,6 +13,7 @@ import (
 	"time"
 
 	"grail/cache"
+	"grail/internal/testcases"
 	"grail/internal/testdb"
 )
 
@@ -321,10 +321,7 @@ func TestRailsRevisionLengths(t *testing.T) {
 
 func TestLiveRailsStrings(t *testing.T) {
 	t.Parallel()
-	lib := os.Getenv("GRAIL_ACTIVE_SUPPORT_LIB")
-	if lib == "" {
-		t.Skip("set GRAIL_ACTIVE_SUPPORT_LIB to rails/activesupport/lib")
-	}
+	lib := testcases.Reference(t, "GRAIL_ACTIVE_SUPPORT_LIB")
 	out, err := exec.CommandContext(t.Context(), "ruby", "-I"+lib, "-ractive_support", "-ractive_support/cache/coder", "-ractive_support/cache/serializer_with_fallback", "-e", `
 	coder=ActiveSupport::Cache::Coder.new(Marshal,Zlib)
 	["茶"*100,"\xff".b,"".encode("US-ASCII")].each do |value|

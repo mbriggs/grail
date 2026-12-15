@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -22,6 +21,7 @@ import (
 	"grail/cable"
 	"grail/examples/campfire/chat"
 	"grail/examples/campfire/web"
+	"grail/internal/testcases"
 	"grail/record"
 )
 
@@ -323,9 +323,7 @@ func TestPresenceAndTyping(t *testing.T) {
 
 func TestLiveBrowsers(t *testing.T) {
 	t.Parallel()
-	if os.Getenv("GRAIL_PLAYWRIGHT") == "" {
-		t.Skip("set GRAIL_PLAYWRIGHT to an absolute playwright-core package path with Chrome installed")
-	}
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db := database(t)
 	url := liveServer(t, db, "")
 	worker, err := buildWorker(db, web.Config{}, []string{"campfire.broadcast_unread"})
@@ -447,9 +445,7 @@ func runBrowser(t *testing.T, scenario string) {
 
 func browserDatabase(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	if os.Getenv("GRAIL_PLAYWRIGHT") == "" {
-		t.Skip("set GRAIL_PLAYWRIGHT to an absolute playwright-core package path with Chrome installed")
-	}
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	return database(t)
 }
 

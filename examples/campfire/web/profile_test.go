@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -12,6 +11,7 @@ import (
 
 	"golang.org/x/net/html"
 	"grail/examples/campfire/chat"
+	"grail/internal/testcases"
 	"grail/web"
 )
 
@@ -59,10 +59,7 @@ func radioOptions(t *testing.T, body string) []radioOption {
 }
 
 func TestRailsAppearance(t *testing.T) {
-	root := os.Getenv("GRAIL_RAILS_ROOT")
-	if root == "" {
-		t.Skip("set GRAIL_RAILS_ROOT for Action View radio buttons")
-	}
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	const ruby = `
 require "action_view"
 view = ActionView::Base.empty

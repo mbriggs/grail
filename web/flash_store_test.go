@@ -8,12 +8,13 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
-	"os"
 	"os/exec"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"grail/internal/testcases"
 )
 
 func TestFlashMessages(t *testing.T) {
@@ -141,10 +142,7 @@ func TestFlashFromRailsSessionValue(t *testing.T) {
 
 // Compare the same sequence of controller actions against the sibling Rails checkout.
 func TestRailsFlashLifecycle(t *testing.T) {
-	root := os.Getenv("GRAIL_RAILS_ROOT")
-	if root == "" {
-		t.Skip("set GRAIL_RAILS_ROOT to the Rails checkout")
-	}
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	cmd := exec.Command("ruby", "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-ractive_support", "-raction_dispatch/middleware/flash", "-rjson", "-e", `
 klass = ActionDispatch::Flash::FlashHash
 flash = klass.new

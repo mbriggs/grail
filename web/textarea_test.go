@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/url"
-	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -12,6 +11,7 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
+	"grail/internal/testcases"
 	"grail/model"
 	"grail/params"
 	"grail/web"
@@ -83,10 +83,7 @@ func TestTextArea(t *testing.T) {
 }
 
 func TestRailsTextArea(t *testing.T) {
-	root := os.Getenv("GRAIL_RAILS_ROOT")
-	if root == "" {
-		t.Skip("set GRAIL_RAILS_ROOT for Action View textareas")
-	}
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	const ruby = `
 require "action_view"
 require "json"

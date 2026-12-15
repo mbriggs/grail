@@ -22,6 +22,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"grail/internal/testcases"
 	"grail/internal/testdb"
 	"grail/job"
 	"grail/mailbox"
@@ -458,10 +459,7 @@ func sendRestock(ctx context.Context, provider *httptest.Server, wire []byte) er
 }
 
 func TestRailsRestockPreview(t *testing.T) {
-	root := os.Getenv("GRAIL_RAILS_ROOT")
-	if root == "" {
-		t.Skip("set GRAIL_RAILS_ROOT for the Action Mailer comparison")
-	}
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	m := RestockMailer{From: "alerts@example.org", Origin: "https://store.example.org"}
 	preview, err := m.preview()
 	if err != nil {

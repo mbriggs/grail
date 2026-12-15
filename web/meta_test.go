@@ -7,7 +7,6 @@ import (
 	"html/template"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	"time"
 
 	"golang.org/x/net/html"
+	"grail/internal/testcases"
 	"grail/web"
 )
 
@@ -85,10 +85,7 @@ func TestDocumentMetadata(t *testing.T) {
 }
 
 func TestRailsDocumentMetadata(t *testing.T) {
-	root := os.Getenv("GRAIL_RAILS_ROOT")
-	if root == "" {
-		t.Skip("set GRAIL_RAILS_ROOT for Action View metadata")
-	}
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	const ruby = `
 require "action_view"
 require "json"
@@ -130,9 +127,7 @@ end)
 }
 
 func TestBrowserDocumentMetadata(t *testing.T) {
-	if os.Getenv("GRAIL_PLAYWRIGHT") == "" {
-		t.Skip("set GRAIL_PLAYWRIGHT for document metadata")
-	}
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	app := httptest.NewServer(web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "POST" {
 			w.WriteHeader(http.StatusNoContent)

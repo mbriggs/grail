@@ -5,11 +5,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"os/exec"
 	"strings"
 	"testing"
 	"time"
+
+	"grail/internal/testcases"
 )
 
 func TestEncryptedCookie(t *testing.T) {
@@ -84,10 +85,7 @@ func TestRailsCookie(t *testing.T) {
 }
 
 func TestRailsReadsGoCookie(t *testing.T) {
-	lib := os.Getenv("GRAIL_ACTIVE_SUPPORT_LIB")
-	if lib == "" {
-		t.Skip("set GRAIL_ACTIVE_SUPPORT_LIB to rails/activesupport/lib")
-	}
+	lib := testcases.Reference(t, "GRAIL_ACTIVE_SUPPORT_LIB")
 	c, err := NewEncryptedCookie[string]("notice", bytes.Repeat([]byte("x"), 32))
 	if err != nil {
 		t.Fatal(err)

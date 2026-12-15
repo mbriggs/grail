@@ -3,19 +3,17 @@ package calendar
 import (
 	"bytes"
 	"encoding/json"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"grail/internal/testcases"
 )
 
 func railsResults(t *testing.T, input []byte, script string) []byte {
 	t.Helper()
-	root := os.Getenv("GRAIL_RAILS_ROOT")
-	if root == "" {
-		t.Skip("set GRAIL_RAILS_ROOT for the live Active Job comparison")
-	}
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activejob/lib"), "-e", `
 require "active_job"
 require "active_job/arguments"

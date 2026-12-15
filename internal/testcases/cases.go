@@ -1,4 +1,4 @@
-// Package testcases checks finite scenario sets in Grail's tests.
+// Package testcases tracks finite scenarios and live references in Grail tests.
 package testcases
 
 import "testing"

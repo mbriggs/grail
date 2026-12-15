@@ -3,7 +3,6 @@ package cache_test
 import (
 	"context"
 	"errors"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -13,15 +12,13 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"grail/cache"
+	"grail/internal/testcases"
 	"grail/internal/testdb"
 )
 
 func TestSolidCacheFailsafe(t *testing.T) {
 	t.Parallel()
-	solid, rails := os.Getenv("GRAIL_SOLID_CACHE_ROOT"), os.Getenv("GRAIL_RAILS_ROOT")
-	if solid == "" || rails == "" {
-		t.Skip("set GRAIL_SOLID_CACHE_ROOT and GRAIL_RAILS_ROOT for live Solid Cache")
-	}
+	solid, rails := testcases.Reference(t, "GRAIL_SOLID_CACHE_ROOT"), testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	out, err := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(solid, "lib"), "-I"+filepath.Join(rails, "activesupport/lib"), "-I"+filepath.Join(rails, "activemodel/lib"), "-I"+filepath.Join(rails, "activerecord/lib"), "testdata/failsafe.rb").CombinedOutput()
 	if err != nil || strings.TrimSpace(string(out)) != "checked 9 calls across 6 failures" {
 		t.Fatalf("Solid Cache: %v %s", err, out)

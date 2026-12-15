@@ -7,28 +7,33 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"strings"
 )
 
 type requirements struct {
-	required map[testKey]bool
-	repeat   int
-	noSkips  bool
+	required   map[testKey]bool
+	repeat     int
+	noSkips    bool
+	references map[string]int
 }
 
 type testKey struct{ Package, Test string }
 
 type testEvent struct {
 	testKey
-	Action, Output string
+	Action, Output, Key, Value string
 }
 
 type checker struct {
-	out     io.Writer
-	getenv  func(string) string
-	req     requirements
-	noFiles map[string]bool
+	out         io.Writer
+	getenv      func(string) string
+	req         requirements
+	noFiles     map[string]bool
+	missing     map[testKey]string
+	live        map[testKey]map[string]bool
+	comparisons map[referenceUse]int
 
 	buffered   map[testKey][]string
 	running    map[testKey]bool
@@ -40,32 +45,52 @@ type checker struct {
 }
 
 func main() {
+	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+}
+
+func run(args []string, in io.Reader, out, diagnostics io.Writer) int {
+	flags := flag.NewFlagSet("testlog", flag.ContinueOnError)
+	flags.SetOutput(diagnostics)
 	var requireFlag string
 	var repeat int
-	var noSkips, fuzz bool
-	flag.StringVar(&requireFlag, "require", "", "space-separated package.TestName requirements")
-	flag.IntVar(&repeat, "repeat", 1, "expected passing runs per required test")
-	flag.BoolVar(&noSkips, "no-skips", false, "treat every skipped test as unexpected")
-	flag.BoolVar(&fuzz, "list-fuzz", false, "extract targets from go test -json -list '^Fuzz'")
-	flag.Parse()
+	var noSkips, fuzz, external bool
+	flags.StringVar(&requireFlag, "require", "", "space-separated package.TestName requirements")
+	flags.IntVar(&repeat, "repeat", 1, "expected passing runs per required test")
+	flags.BoolVar(&noSkips, "no-skips", false, "treat every skipped test as unexpected")
+	flags.BoolVar(&fuzz, "list-fuzz", false, "extract targets from go test -json -list '^Fuzz'")
+	flags.BoolVar(&external, "external", false, "require live reference comparisons and reject every skip")
+	if err := flags.Parse(args); err != nil {
+		return 2
+	}
+	if flags.NArg() > 0 || fuzz && flags.NFlag() != 1 {
+		flags.Usage()
+		return 2
+	}
 	if fuzz {
-		if err := listFuzz(os.Stdin, os.Stdout); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
+		if err := listFuzz(in, out); err != nil {
+			fmt.Fprintln(diagnostics, err)
+			return 1
 		}
-		return
+		return 0
 	}
 
 	req, err := parseRequirements(requireFlag, repeat)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(2)
+		fmt.Fprintln(diagnostics, err)
+		return 2
 	}
-	req.noSkips = noSkips
-	if err := checkWith(os.Stdin, os.Stderr, os.Getenv, req); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+	req.noSkips = noSkips || external
+	if external {
+		req.references = maps.Clone(referenceMinimum)
+		if os.Getenv("GRAIL_PLAYWRIGHT") == "" {
+			delete(req.references, "GRAIL_PLAYWRIGHT")
+		}
 	}
+	if err := checkWith(in, diagnostics, os.Getenv, req); err != nil {
+		fmt.Fprintln(diagnostics, err)
+		return 1
+	}
+	return 0
 }
 
 func parseRequirements(spec string, repeat int) (requirements, error) {
@@ -87,29 +112,23 @@ func parseRequirements(spec string, repeat int) (requirements, error) {
 	return req, nil
 }
 
-func optional(output string, getenv func(string) string) bool {
-	for _, key := range []string{"GRAIL_ACTIVE_SUPPORT_LIB", "GRAIL_RAILS_ROOT", "GRAIL_SOLID_QUEUE_ROOT", "GRAIL_SOLID_CACHE_ROOT", "GRAIL_PLAYWRIGHT"} {
-		if strings.Contains(output, key+" ") && getenv(key) == "" {
-			return true
-		}
-	}
-	return strings.Contains(output, "requires Node with WebSocket") && getenv("GRAIL_RAILS_ROOT") == ""
-}
-
 func check(in io.Reader, out io.Writer, getenv func(string) string) error {
 	return checkWith(in, out, getenv, requirements{repeat: 1})
 }
 
 func checkWith(in io.Reader, out io.Writer, getenv func(string) string, req requirements) error {
 	c := &checker{
-		out:      out,
-		getenv:   getenv,
-		req:      req,
-		noFiles:  map[string]bool{},
-		buffered: map[testKey][]string{},
-		running:  map[testKey]bool{},
-		seeds:    map[string]string{},
-		seen:     map[testKey]int{},
+		out:         out,
+		getenv:      getenv,
+		req:         req,
+		noFiles:     map[string]bool{},
+		missing:     map[testKey]string{},
+		live:        map[testKey]map[string]bool{},
+		comparisons: map[referenceUse]int{},
+		buffered:    map[testKey][]string{},
+		running:     map[testKey]bool{},
+		seeds:       map[string]string{},
+		seen:        map[testKey]int{},
 	}
 	dec := json.NewDecoder(in)
 	for {
@@ -132,6 +151,9 @@ func checkWith(in io.Reader, out io.Writer, getenv func(string) string, req requ
 	if c.passed == 0 || c.unexpected != 0 {
 		return fmt.Errorf("testlog: %d packages passed, %d unexpected skips", c.passed, c.unexpected)
 	}
+	if err := c.checkReferences(); err != nil {
+		return err
+	}
 	return verifyRequirements(out, req, c.seen)
 }
 
@@ -140,6 +162,8 @@ func (c *checker) handle(e testEvent) {
 	case "start", "run":
 		c.running[e.testKey] = true
 	case "pass", "skip", "fail":
+		defer delete(c.missing, e.testKey)
+		defer delete(c.live, e.testKey)
 		delete(c.running, e.testKey)
 		// A process can die without reporting individual test failures.
 		if e.Test == "" {
@@ -151,6 +175,8 @@ func (c *checker) handle(e testEvent) {
 		}
 	}
 	switch e.Action {
+	case "attr":
+		c.attribute(e)
 	case "build-output":
 		fmt.Fprint(c.out, e.Output)
 	case "build-fail":
@@ -159,6 +185,9 @@ func (c *checker) handle(e testEvent) {
 		c.handleOutput(e)
 	case "pass":
 		delete(c.buffered, e.testKey)
+		for variable := range c.live[e.testKey] {
+			c.comparisons[referenceUse{e.testKey, variable}]++
+		}
 		if e.Test == "" {
 			c.passed++
 			return
@@ -220,18 +249,15 @@ func (c *checker) handleSkip(e testEvent) {
 	}
 	lines := c.buffered[e.testKey]
 	delete(c.buffered, e.testKey)
-	// Keep the first diagnostic. Cleanup logging can follow t.Skip.
-	reason := ""
-	for _, line := range lines {
-		line = strings.TrimSpace(line)
-		if line != "" && !strings.HasPrefix(line, "===") && !strings.HasPrefix(line, "---") {
-			reason = line
-			break
-		}
+	name := c.missing[e.testKey]
+	if !c.req.noSkips && !c.req.required[e.root()] && referenceMinimum[name] > 0 && c.getenv(name) == "" {
+		fmt.Fprintf(c.out, "SKIP %s.%s missing %s\n", e.Package, e.Test, name)
+		return
 	}
-	fmt.Fprintf(c.out, "SKIP %s.%s %s\n", e.Package, e.Test, reason)
-	if c.req.noSkips || c.req.required[e.root()] || !optional(reason, c.getenv) {
-		c.unexpected++
+	c.unexpected++
+	fmt.Fprintf(c.out, "UNEXPECTED SKIP %s.%s\n", e.Package, e.Test)
+	for _, line := range lines {
+		fmt.Fprint(c.out, line)
 	}
 }
 

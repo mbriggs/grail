@@ -9,13 +9,12 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"grail/internal/testcases"
 )
 
 func TestRailsRelay(t *testing.T) {
-	root := os.Getenv("GRAIL_RAILS_ROOT")
-	if root == "" {
-		t.Skip("set GRAIL_RAILS_ROOT for the Action Mailbox relay comparison")
-	}
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	ctx, db := t.Context(), database(t)
 	files := filepath.Join(root, "actionmailbox/test/fixtures/files")
 	fixture := func(name string) []byte {

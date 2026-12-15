@@ -170,10 +170,7 @@ func TestResourceHelpers(t *testing.T) {
 }
 
 func TestRailsResourceRoutes(t *testing.T) {
-	root := os.Getenv("GRAIL_RAILS_ROOT")
-	if root == "" {
-		t.Skip("set GRAIL_RAILS_ROOT for live Action Dispatch comparison")
-	}
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	if _, err := os.Stat(filepath.Join(root, "actionpack/lib/action_dispatch.rb")); err != nil {
 		t.Fatal(err)
 	}

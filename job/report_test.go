@@ -5,13 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"grail/internal/testcases"
 	"grail/internal/testdb"
 	"grail/report"
 )
@@ -62,10 +62,7 @@ func TestWorkerReports(t *testing.T) {
 
 func TestSolidQueueThreadError(t *testing.T) {
 	t.Parallel()
-	root := os.Getenv("GRAIL_SOLID_QUEUE_ROOT")
-	if root == "" {
-		t.Skip("set GRAIL_SOLID_QUEUE_ROOT for live AppExecutor comparison")
-	}
+	root := testcases.Reference(t, "GRAIL_SOLID_QUEUE_ROOT")
 	out, err := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(root, "lib"), "-e", `
 require "solid_queue/app_executor"
 module SolidQueue

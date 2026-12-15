@@ -9,13 +9,12 @@ import (
 	"time"
 
 	"grail/examples/store/web"
+	"grail/internal/testcases"
 	"grail/internal/testdb"
 )
 
 func TestBrowserStockroom(t *testing.T) {
-	if os.Getenv("GRAIL_PLAYWRIGHT") == "" {
-		t.Skip("set GRAIL_PLAYWRIGHT for Stockroom forms")
-	}
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db := testdb.Postgres(t, os.DirFS("db/migrate"))
 	server := httptest.NewServer(web.Routes(db))
 	defer server.Close()

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"grail/internal/testcases"
 	"grail/internal/testdb"
 	"grail/params"
 	"grail/record"
@@ -89,10 +90,7 @@ func TestRevisionInputPolicy(t *testing.T) {
 // Compare filtering and root presence before domain validation. Rails
 // leaves the scalar text untouched. Grail additionally checks its Go type.
 func TestRailsRevisionInput(t *testing.T) {
-	root := os.Getenv("GRAIL_RAILS_ROOT")
-	if root == "" {
-		t.Skip("set GRAIL_RAILS_ROOT for the Action Controller comparison")
-	}
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	requests := []map[string]string{
 		{}, {"id": "9"}, {"lock_version": "4"}, {"name": ""},
 		{"name": "Tea", "id": "9"}, {"inventory_count": "0"},

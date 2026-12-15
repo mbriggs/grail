@@ -200,10 +200,10 @@ if [ "$mode" = external ]; then
         set -- -skip '^Test(Browser|LiveBrowsers)'
     fi
     if ! go test -json -race -shuffle=on -parallel=6 -count="$repeat" "$@" ./... >"$tmp/ext.events"; then
-        "$tmp/testlog" -no-skips <"$tmp/ext.events" || true
+        "$tmp/testlog" -external -repeat "$repeat" <"$tmp/ext.events" || true
         exit 1
     fi
-    "$tmp/testlog" -no-skips <"$tmp/ext.events"
+    "$tmp/testlog" -external -repeat "$repeat" <"$tmp/ext.events"
     exit 0
 fi
 

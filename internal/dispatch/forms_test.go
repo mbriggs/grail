@@ -4,13 +4,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"os/exec"
 	"reflect"
 	"strings"
 	"testing"
 
 	"golang.org/x/net/html"
+	"grail/internal/testcases"
 	"grail/web"
 )
 
@@ -137,10 +137,7 @@ func TestStandaloneForms(t *testing.T) {
 }
 
 func TestRailsButtonTo(t *testing.T) {
-	root := os.Getenv("GRAIL_RAILS_ROOT")
-	if root == "" {
-		t.Skip("set GRAIL_RAILS_ROOT for Action View buttons")
-	}
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	const ruby = `
 require "action_view"
 ActionView::Helpers::NavigationHelper.button_to_generates_button_tag = true

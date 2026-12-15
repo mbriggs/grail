@@ -3,11 +3,11 @@ package record_test
 import (
 	"encoding/json"
 	"errors"
-	"os"
 	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"grail/internal/testcases"
 	"grail/internal/testdb"
 	"grail/record"
 )
@@ -83,9 +83,7 @@ func TestDatabaseCommitOutcomes(t *testing.T) {
 }
 
 func TestRailsDatabaseCommitOutcomes(t *testing.T) {
-	if os.Getenv("GRAIL_RAILS_ROOT") == "" {
-		t.Skip("set GRAIL_RAILS_ROOT for live Active Record comparison")
-	}
+	testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	audit := testdb.Postgres(t)
 	_, out := railsComparison(t, `
 class Audit < ActiveRecord::Base

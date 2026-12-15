@@ -4,11 +4,12 @@ import (
 	"bytes"
 	"crypto"
 	"fmt"
-	"os"
 	"os/exec"
 	"strings"
 	"testing"
 	"time"
+
+	"grail/internal/testcases"
 )
 
 func TestVerifierDigestRotation(t *testing.T) {
@@ -92,10 +93,7 @@ func TestVerifierPairBoundaries(t *testing.T) {
 }
 
 func TestRailsVerifierRotation(t *testing.T) {
-	lib := os.Getenv("GRAIL_ACTIVE_SUPPORT_LIB")
-	if lib == "" {
-		t.Skip("set GRAIL_ACTIVE_SUPPORT_LIB to rails/activesupport/lib")
-	}
+	lib := testcases.Reference(t, "GRAIL_ACTIVE_SUPPORT_LIB")
 	a := SigningKey{Secret: bytes.Repeat([]byte("x"), 32), Digest: crypto.SHA1}
 	b := SigningKey{Secret: bytes.Repeat([]byte("y"), 32), Digest: crypto.SHA512}
 	v, err := NewVerifier[string]("room", a, b)

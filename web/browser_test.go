@@ -5,19 +5,17 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"os/exec"
 	"testing"
 	"time"
 
+	"grail/internal/testcases"
 	"grail/model"
 	"grail/web"
 )
 
 func TestBrowserFormAcrossTabs(t *testing.T) {
-	if os.Getenv("GRAIL_PLAYWRIGHT") == "" {
-		t.Skip("set GRAIL_PLAYWRIGHT to run the cross-site form check")
-	}
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	app := httptest.NewServer(web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
 			w.WriteHeader(http.StatusCreated)
@@ -36,9 +34,7 @@ func TestBrowserFormAcrossTabs(t *testing.T) {
 }
 
 func TestBrowserTextArea(t *testing.T) {
-	if os.Getenv("GRAIL_PLAYWRIGHT") == "" {
-		t.Skip("set GRAIL_PLAYWRIGHT for the multiline editor")
-	}
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	pages := web.Templates()
 	app := httptest.NewServer(web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f, body := noteForm("\noriginal", r.PostForm)

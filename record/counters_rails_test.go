@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"grail/arel"
+	"grail/internal/testcases"
 	"grail/internal/testdb"
 	"grail/record"
 )
@@ -123,10 +124,10 @@ snapshot
 func railsComparison(t *testing.T, script string, env ...string) (*pgx.Conn, []byte) {
 	t.Helper()
 	ctx := t.Context()
-	root, raw := os.Getenv("GRAIL_RAILS_ROOT"), os.Getenv("GRAIL_TEST_URL")
-	if root == "" || raw == "" {
-		t.Skip("set GRAIL_RAILS_ROOT and GRAIL_TEST_URL for live Active Record comparison")
+	if os.Getenv("GRAIL_TEST_URL") == "" {
+		t.Skip("set GRAIL_TEST_URL for live Active Record comparison")
 	}
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	pool := testdb.Postgres(t)
 	connURL := pool.Config().ConnString()
 	cmd := exec.CommandContext(ctx, "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activemodel/lib"), "-I"+filepath.Join(root, "activerecord/lib"), "-e", `

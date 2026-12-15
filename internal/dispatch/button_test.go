@@ -7,13 +7,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"os/exec"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
 
+	"grail/internal/testcases"
 	"grail/internal/view"
 	"grail/web"
 )
@@ -101,9 +101,7 @@ func FuzzButtonEscaping(f *testing.F) {
 }
 
 func TestBrowserBoostButton(t *testing.T) {
-	if os.Getenv("GRAIL_PLAYWRIGHT") == "" {
-		t.Skip("set GRAIL_PLAYWRIGHT for browser form submissions")
-	}
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	snapshot := boostViews(t, true)
 	handler, err := web.TrustProxies(web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !web.IsHTTPS(r) || web.RemoteIP(r) != "192.0.2.10" {

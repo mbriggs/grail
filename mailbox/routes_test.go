@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io"
 	"net/mail"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -15,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"grail/internal/testcases"
 	"grail/job"
 )
 
@@ -120,10 +120,7 @@ func TestMailboxHandlers(t *testing.T) {
 }
 
 func TestRailsMailboxRoutes(t *testing.T) {
-	root := os.Getenv("GRAIL_RAILS_ROOT")
-	if root == "" {
-		t.Skip("set GRAIL_RAILS_ROOT for Action Mailbox routes")
-	}
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(root, "actionmailbox/lib"), "-I"+filepath.Join(root, "activesupport/lib"), "testdata/routes.rb")
 	input, err := json.Marshal(headers)
 	if err != nil {

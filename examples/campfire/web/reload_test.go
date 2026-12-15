@@ -13,14 +13,13 @@ import (
 	"time"
 
 	"grail/examples/campfire/chat"
+	"grail/internal/testcases"
 )
 
 // Measure explicit reload on navigation. Only the templates are editable.
 // No file watcher, asset requests or database setup on the timed path.
 func TestBrowserRoomReload(t *testing.T) {
-	if os.Getenv("GRAIL_PLAYWRIGHT") == "" {
-		t.Skip("set GRAIL_PLAYWRIGHT for room template reloads")
-	}
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	root := t.TempDir()
 	src, err := fs.Sub(files, "templates")
 	if err != nil {

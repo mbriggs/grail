@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -13,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"grail/internal/testcases"
 	"grail/internal/testdb"
 	"grail/report"
 )
@@ -219,10 +219,7 @@ func TestDispatcherDowngrade(t *testing.T) {
 
 func TestSolidQueueDispatcherDefaults(t *testing.T) {
 	t.Parallel()
-	rails, queue := os.Getenv("GRAIL_RAILS_ROOT"), os.Getenv("GRAIL_SOLID_QUEUE_ROOT")
-	if rails == "" || queue == "" {
-		t.Skip("set GRAIL_RAILS_ROOT and GRAIL_SOLID_QUEUE_ROOT for live configuration comparison")
-	}
+	rails, queue := testcases.Reference(t, "GRAIL_RAILS_ROOT"), testcases.Reference(t, "GRAIL_SOLID_QUEUE_ROOT")
 	out, err := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(rails, "activesupport/lib"), "-I"+filepath.Join(rails, "activemodel/lib"), "-I"+filepath.Join(queue, "lib"), "-e", `
 require "active_model"
 require "solid_queue/configuration"

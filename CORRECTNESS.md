@@ -205,17 +205,21 @@ without the race detector. Full mode runs seeds under the race detector.
 Full mode lists skipped tests and fails on unexpected skips. Only missing external
 reference dependencies are optional, and the required histories always fail on skips.
 All modes using testlog reject package skips except Go’s no-test-files
-diagnostic. For optional references, make the first diagnostic name the
-missing environment variable followed by a space, as in
-`t.Skip("set GRAIL_RAILS_ROOT for the comparison")`. See the
-[recognized dependencies](tools/testlog/main.go) and Node exception.
+diagnostic. Use [testcases.Reference](internal/testcases/reference.go)
+to get a live checkout or browser path. The helper emits a test attribute
+when a dependency is missing. The verifier checks the exact variable
+against its environment. An earlier log message, cleanup output or a
+configured checkout with a broken runtime cannot excuse a skip.
 
 [Reference CI](.github/workflows/reference.yml) runs `bin/verify external` on a
 nightly schedule and manual dispatch. It runs all packages with the race
 detector and rejects skipped tests and skipped packages. Go also emits a
 package skip for directories with no test files. The checker distinguishes
-these by Go's `[no test files]` diagnostic. There is no separate list of
-external tests. Locally, set `GRAIL_PLAYWRIGHT` to the playwright-core
+these by Go's `[no test files]` diagnostic. The runner requires
+[minimum counts](tools/testlog/reference.go) of distinct passing tests
+that reported each live dependency. Repeated lookups, nested checks and
+repeat runs cannot inflate a count. A replacement comparison may still
+hide a deleted one. Locally, set `GRAIL_PLAYWRIGHT` to the playwright-core
 package directory to include Chrome. Without it, the command excludes
 `TestBrowser*` and `TestLiveBrowsers`. [TestNewApp](cmd/grail/new_test.go)
 also runs a browser subtest inside each generated shop when Playwright

@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"grail/internal/testcases"
 	"grail/internal/testdb"
 	"grail/report"
 )
@@ -95,10 +95,7 @@ func TestRuleHandlers(t *testing.T) {
 
 func TestRailsRuleHandlers(t *testing.T) {
 	t.Parallel()
-	root := os.Getenv("GRAIL_RAILS_ROOT")
-	if root == "" {
-		t.Skip("set GRAIL_RAILS_ROOT to run the live comparison")
-	}
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	trace := runRuleHandlers(t)
 	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activejob/lib"), "-e", `
 require "active_job"

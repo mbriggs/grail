@@ -5,21 +5,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"grail/internal/testcases"
 	"grail/record"
 )
 
 func railsArguments(t *testing.T, input []byte, script string) []byte {
 	t.Helper()
-	root := os.Getenv("GRAIL_RAILS_ROOT")
-	if root == "" {
-		t.Skip("set GRAIL_RAILS_ROOT for the live Active Job comparison")
-	}
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	ctx := t.Context()
 	cmd := exec.CommandContext(ctx, "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activejob/lib"), "-e", `
 require "active_job"

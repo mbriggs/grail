@@ -3,7 +3,6 @@ package view_test
 import (
 	"errors"
 	"html/template"
-	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -12,6 +11,7 @@ import (
 	"time"
 
 	"grail/cache"
+	"grail/internal/testcases"
 	"grail/internal/view"
 )
 
@@ -144,10 +144,7 @@ func TestFragmentBoundary(t *testing.T) {
 }
 
 func TestRailsFragmentDependencies(t *testing.T) {
-	root := os.Getenv("GRAIL_RAILS_ROOT")
-	if root == "" {
-		t.Skip("set GRAIL_RAILS_ROOT for Action View template digests")
-	}
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	const ruby = `
 require "action_view"
 require "action_view/testing/resolvers"

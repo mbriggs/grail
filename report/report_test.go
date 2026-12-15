@@ -6,13 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"grail/internal/testcases"
 )
 
 func TestSubscribers(t *testing.T) {
@@ -104,10 +105,7 @@ func TestSafeLogging(t *testing.T) {
 }
 
 func TestRailsReporter(t *testing.T) {
-	root := os.Getenv("GRAIL_RAILS_ROOT")
-	if root == "" {
-		t.Skip("set GRAIL_RAILS_ROOT for live Active Support comparison")
-	}
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	ctx := t.Context()
 	out, err := exec.CommandContext(ctx, "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-e", `
 require "active_support"

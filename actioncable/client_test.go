@@ -13,23 +13,18 @@ import (
 	"time"
 
 	"grail/actioncable"
+	"grail/internal/testcases"
 )
 
 func railsBundle(t *testing.T) string {
 	t.Helper()
-	root := os.Getenv("GRAIL_RAILS_ROOT")
-	if root == "" {
-		t.Skip("set GRAIL_RAILS_ROOT for the Rails client bundle")
-	}
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	bundle := filepath.Join(root, "actioncable", "app", "assets", "javascripts", "actioncable.esm.js")
 	if _, err := os.Stat(bundle); err != nil {
 		t.Fatalf("Rails client bundle missing at %s: %v", bundle, err)
 	}
-	if _, err := exec.LookPath("node"); err != nil {
-		t.Skip("requires Node with WebSocket")
-	}
 	if err := exec.CommandContext(t.Context(), "node", "-e", "process.exit(typeof WebSocket === 'function' ? 0 : 1)").Run(); err != nil {
-		t.Skip("requires Node with WebSocket")
+		t.Fatalf("Rails client requires Node with WebSocket: %v", err)
 	}
 	return bundle
 }

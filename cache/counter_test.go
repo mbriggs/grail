@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -16,6 +15,7 @@ import (
 	"time"
 
 	"grail/cache"
+	"grail/internal/testcases"
 	"grail/internal/testdb"
 )
 
@@ -156,10 +156,7 @@ func TestCounterEvents(t *testing.T) {
 
 func TestLiveRailsCounters(t *testing.T) {
 	t.Parallel()
-	lib := os.Getenv("GRAIL_ACTIVE_SUPPORT_LIB")
-	if lib == "" {
-		t.Skip("set GRAIL_ACTIVE_SUPPORT_LIB to rails/activesupport/lib")
-	}
+	lib := testcases.Reference(t, "GRAIL_ACTIVE_SUPPORT_LIB")
 	out, err := exec.CommandContext(t.Context(), "ruby", "-I"+lib, "-e", `
 require "active_support"
 require "active_support/cache"
@@ -210,11 +207,7 @@ puts JSON.generate(results)
 
 func TestSolidCacheCounterExpiry(t *testing.T) {
 	t.Parallel()
-	root := os.Getenv("GRAIL_SOLID_CACHE_ROOT")
-	lib := os.Getenv("GRAIL_ACTIVE_SUPPORT_LIB")
-	if root == "" || lib == "" {
-		t.Skip("set GRAIL_SOLID_CACHE_ROOT and GRAIL_ACTIVE_SUPPORT_LIB for live Solid Cache")
-	}
+	root, lib := testcases.Reference(t, "GRAIL_SOLID_CACHE_ROOT"), testcases.Reference(t, "GRAIL_ACTIVE_SUPPORT_LIB")
 	out, err := exec.CommandContext(t.Context(), "ruby", "-I"+lib, "-I"+filepath.Join(root, "lib"), "-e", `
 require "active_support"
 require "active_support/cache"

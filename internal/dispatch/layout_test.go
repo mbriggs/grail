@@ -3,7 +3,6 @@ package dispatch
 import (
 	"fmt"
 	"io/fs"
-	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -101,10 +100,7 @@ func TestLayoutFallback(t *testing.T) {
 // Use ActionController's renderer to observe the chosen wrapper, including
 // the no-layout case. Each availability mask gets a fresh view resolver.
 func TestRailsLayoutSelection(t *testing.T) {
-	root := os.Getenv("GRAIL_RAILS_ROOT")
-	if root == "" {
-		t.Skip("set GRAIL_RAILS_ROOT for Action View layout selection")
-	}
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	const ruby = `
 require "action_controller"
 require "action_view"

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -13,16 +12,14 @@ import (
 	"testing"
 	"time"
 
+	"grail/internal/testcases"
 	"grail/internal/testdb"
 	"grail/report"
 )
 
 func TestSolidQueueLifecycle(t *testing.T) {
 	t.Parallel()
-	root, support := os.Getenv("GRAIL_SOLID_QUEUE_ROOT"), os.Getenv("GRAIL_ACTIVE_SUPPORT_LIB")
-	if root == "" || support == "" {
-		t.Skip("set GRAIL_SOLID_QUEUE_ROOT and GRAIL_ACTIVE_SUPPORT_LIB for live lifecycle comparison")
-	}
+	root, support := testcases.Reference(t, "GRAIL_SOLID_QUEUE_ROOT"), testcases.Reference(t, "GRAIL_ACTIVE_SUPPORT_LIB")
 	out, err := exec.CommandContext(t.Context(), "ruby", "-I"+support, "-I"+filepath.Join(root, "lib"), "-e", `
 require "active_support"
 require "active_support/core_ext/module/attribute_accessors"

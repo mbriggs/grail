@@ -1344,6 +1344,15 @@ pgx and pgxpool. This counts compiler dependencies, not linked bytes.
 
 ## Verification boundaries
 
+[Reference accounting](tools/testlog/reference.go) uses structured test
+attributes. Removing one Chromium, Rails, Solid Cache or Solid Queue
+comparison from a passing live JSON stream failed each replay. The same
+tests without their checkouts produce attributed skips in full mode.
+[Skip regressions](tools/testlog/main_test.go) include misleading log
+lines, cleanup output, a different test's dependency and a configured
+checkout whose runtime is missing. [Action Cable](actioncable/client_test.go)
+requires a working Node WebSocket implementation once Rails is configured.
+
 [Discovery](tools/testlog/fuzz.go) uses the compiled test binaries. A
 nonexistent fuzz target returned success on Go 1.27.3. With
 `GRAIL_FUZZTIME=1x`, every target in the trial reported baseline progress

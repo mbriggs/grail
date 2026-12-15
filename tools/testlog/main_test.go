@@ -9,28 +9,55 @@ import (
 
 func TestSkipPolicy(t *testing.T) {
 	for _, tc := range []struct {
-		reason, root string
-		noSkips      bool
-		allowed      bool
+		key, variable, root string
+		noSkips, allowed    bool
 	}{
-		{"set GRAIL_RAILS_ROOT for live comparison", "", false, true},
-		{"set GRAIL_RAILS_ROOT for live comparison", "/configured", false, false},
-		{"set GRAIL_RAILS_ROOT for live comparison", "", true, false},
-		{"requires Node with WebSocket", "", false, true},
-		{"requires Node with WebSocket", "/configured", false, false},
-		{"set GRAIL_TEST_URL", "", false, false},
-		{"temporarily disabled", "", false, false},
+		{"grail.missing", "GRAIL_RAILS_ROOT", "", false, true},
+		{"grail.missing", "GRAIL_RAILS_ROOT", "/configured", false, false},
+		{"grail.missing", "GRAIL_RAILS_ROOT", "", true, false},
+		{"grail.reference", "GRAIL_RAILS_ROOT", "", false, false},
+		{"grail.missing", "GRAIL_TEST_URL", "", false, false},
+		{"grail.missing", "GRAIL_RAILS_ROOT and GRAIL_TEST_URL", "", false, false},
+		{"", "", "", false, false},
 	} {
-		events := fmt.Sprintf(`{"Action":"output","Package":"p","Test":"TestA","Output":%q}
-{"Action":"output","Package":"p","Test":"TestB","Output":"unrelated"}
+		events := fmt.Sprintf(`{"Action":"output","Package":"p","Test":"TestA","Output":"set GRAIL_RAILS_ROOT for an earlier run"}
+{"Action":"attr","Package":"p","Test":"TestB","Key":"grail.missing","Value":"GRAIL_RAILS_ROOT"}
+{"Action":"attr","Package":"p","Test":"TestA","Key":%q,"Value":%q}
+{"Action":"output","Package":"p","Test":"TestA","Output":"requires Node with WebSocket"}
 {"Action":"output","Package":"p","Test":"TestA","Output":"cleanup ran"}
-{"Action":"output","Package":"p","Test":"TestA","Output":"--- SKIP: TestA"}
 {"Action":"skip","Package":"p","Test":"TestA"}
-{"Action":"pass","Package":"p"}`, tc.reason)
+{"Action":"pass","Package":"p"}`, tc.key, tc.variable)
 		var log bytes.Buffer
 		err := checkWith(strings.NewReader(events), &log, func(string) string { return tc.root }, requirements{repeat: 1, noSkips: tc.noSkips})
-		if (err == nil) != tc.allowed || !strings.Contains(log.String(), tc.reason) {
+		if (err == nil) != tc.allowed || !strings.Contains(log.String(), "SKIP p.TestA") || !tc.allowed && !strings.Contains(log.String(), "cleanup ran") {
 			t.Fatal(tc, log.String(), err)
+		}
+	}
+}
+
+func TestReferenceCounts(t *testing.T) {
+	const run = `{"Action":"attr","Package":"p","Test":"TestA/sub","Key":"grail.reference","Value":"GRAIL_RAILS_ROOT"}
+{"Action":"attr","Package":"p","Test":"TestA","Key":"grail.reference","Value":"GRAIL_RAILS_ROOT"}
+{"Action":"pass","Package":"p","Test":"TestA/sub"}
+{"Action":"pass","Package":"p","Test":"TestA"}
+{"Action":"pass","Package":"p"}
+`
+	other := strings.ReplaceAll(run, `"Package":"p"`, `"Package":"q"`)
+	req := requirements{repeat: 2, references: map[string]int{"GRAIL_RAILS_ROOT": 2}}
+	for _, tc := range []struct {
+		stream string
+		ok     bool
+	}{
+		{run + run + other + other, true},
+		{run + run, false},
+		{run + run + other, false},
+		{run + run + other + strings.ReplaceAll(other, "grail.reference", "unrelated"), false},
+		{run + run + other + strings.ReplaceAll(other, "GRAIL_RAILS_ROOT", "GRAIL_PLAYWRIGHT"), false},
+	} {
+		var log bytes.Buffer
+		err := checkWith(strings.NewReader(tc.stream), &log, func(string) string { return "/installed" }, req)
+		if (err == nil) != tc.ok {
+			t.Fatal(log.String(), err)
 		}
 	}
 }
@@ -86,7 +113,7 @@ func TestRequirements(t *testing.T) {
 	}
 
 	// Skipping a required test fails even with an optional skip message.
-	skippedRequired := `{"Action":"output","Package":"p","Test":"TestBeta/sub","Output":"set GRAIL_RAILS_ROOT for live comparison"}
+	skippedRequired := `{"Action":"attr","Package":"p","Test":"TestBeta/sub","Key":"grail.missing","Value":"GRAIL_RAILS_ROOT"}
 {"Action":"skip","Package":"p","Test":"TestBeta/sub"}
 {"Action":"pass","Package":"p","Test":"TestAlpha/one"}
 {"Action":"pass","Package":"p","Test":"TestAlpha/two"}
@@ -239,5 +266,31 @@ func TestFuzzDiscovery(t *testing.T) {
 	}
 	if err := listFuzz(strings.NewReader(in+"{"), &out); err == nil {
 		t.Fatal("accepted malformed listing")
+	}
+}
+
+func TestCommandModes(t *testing.T) {
+	t.Setenv("GRAIL_PLAYWRIGHT", "")
+	const ok = `{"Action":"pass","Package":"p"}`
+	const targets = `{"Action":"output","Package":"p","Output":"FuzzA"}`
+	for _, tc := range []struct {
+		args, input string
+		code        int
+		want        string
+	}{
+		{"", ok, 0, ""},
+		{"-external", ok, 1, "missing live comparisons"},
+		{"-repeat 0", ok, 2, "positive"},
+		{"-require p.TestA", ok, 1, "p.TestA passed 0 times"},
+		{"-list-fuzz", targets, 0, "p\tFuzzA"},
+		{"-list-fuzz", "{", 1, "EOF"},
+		{"-list-fuzz -external", ok, 2, "Usage"},
+		{"-unknown", ok, 2, "flag provided"},
+	} {
+		var out, log bytes.Buffer
+		code := run(strings.Fields(tc.args), strings.NewReader(tc.input), &out, &log)
+		if code != tc.code || !strings.Contains(out.String()+log.String(), tc.want) {
+			t.Errorf("%q: %d %s %s", tc.args, code, out.String(), log.String())
+		}
 	}
 }

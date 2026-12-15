@@ -7,7 +7,6 @@ import (
 	"math/big"
 	"net"
 	"net/netip"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -17,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"grail/arel"
+	"grail/internal/testcases"
 	"grail/record"
 )
 
@@ -91,10 +91,7 @@ puts JSON.generate([same, r.changed])
 }
 
 func TestRailsDirty(t *testing.T) {
-	root := os.Getenv("GRAIL_RAILS_ROOT")
-	if root == "" {
-		t.Skip("set GRAIL_RAILS_ROOT to a Rails checkout")
-	}
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activemodel/lib"), "-ractive_model", "-rjson", "-e", `
 class Item
   include ActiveModel::Dirty

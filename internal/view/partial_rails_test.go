@@ -2,20 +2,18 @@ package view
 
 import (
 	"errors"
-	"os"
 	"os/exec"
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"grail/internal/testcases"
 )
 
 // Keep the Go fixture runnable even without the Rails checkout.
 func actionView(t *testing.T, ruby string) string {
 	t.Helper()
-	root := os.Getenv("GRAIL_RAILS_ROOT")
-	if root == "" {
-		t.Skip("set GRAIL_RAILS_ROOT for the Action View comparison")
-	}
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-e", ruby)
 	out, err := cmd.CombinedOutput()
 	if err != nil {

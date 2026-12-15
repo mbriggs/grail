@@ -6,12 +6,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"os/exec"
 	"strings"
 	"testing"
 	"time"
 
+	"grail/internal/testcases"
 	"grail/web"
 )
 
@@ -56,9 +56,7 @@ func TestRedirect(t *testing.T) {
 }
 
 func TestBrowserRedirect(t *testing.T) {
-	if os.Getenv("GRAIL_PLAYWRIGHT") == "" {
-		t.Skip("set GRAIL_PLAYWRIGHT for browser redirects")
-	}
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	handler, err := web.TrustProxies(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !web.IsHTTPS(r) {
 			http.Error(w, "proxy missing", 500)

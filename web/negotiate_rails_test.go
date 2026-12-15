@@ -5,9 +5,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"os/exec"
 	"testing"
+
+	"grail/internal/testcases"
 )
 
 // Compare both Action Dispatch profiles. Each column pins its own behavior,
@@ -69,10 +70,7 @@ func TestRoutedFormats(t *testing.T) {
 }
 
 func TestRailsNegotiatedFormats(t *testing.T) {
-	root := os.Getenv("GRAIL_RAILS_ROOT")
-	if root == "" {
-		t.Skip("set GRAIL_RAILS_ROOT for live Action Dispatch negotiation")
-	}
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	const ruby = `
 require "active_support"
 require "action_dispatch"

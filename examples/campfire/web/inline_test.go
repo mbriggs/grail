@@ -16,6 +16,7 @@ import (
 	"grail/cable"
 	"grail/cache"
 	"grail/examples/campfire/chat"
+	"grail/internal/testcases"
 	"grail/internal/testdb"
 	"grail/richtext"
 	"grail/signed"
@@ -53,17 +54,12 @@ func inlineLookup(t *testing.T, db *countedQueries, v *signed.Verifier[string], 
 
 func TestInlineReferences(t *testing.T) { compareInline(t, "", false) }
 func TestRailsInlineReferences(t *testing.T) {
-	root := os.Getenv("GRAIL_RAILS_ROOT")
-	if root == "" {
-		t.Skip("set GRAIL_RAILS_ROOT for the Action Text comparison")
-	}
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	compareInline(t, root, false)
 }
 
 func TestBrowserInlineEditor(t *testing.T) {
-	if os.Getenv("GRAIL_PLAYWRIGHT") == "" {
-		t.Skip("set GRAIL_PLAYWRIGHT for the inline editor trial")
-	}
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	compareInline(t, "", true)
 }
 

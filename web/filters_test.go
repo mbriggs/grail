@@ -7,13 +7,14 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"os/exec"
 	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"testing/synctest"
+
+	"grail/internal/testcases"
 )
 
 type filterController struct {
@@ -138,10 +139,7 @@ func TestFilterTraces(t *testing.T) {
 }
 
 func TestRailsFilterTraces(t *testing.T) {
-	root := os.Getenv("GRAIL_RAILS_ROOT")
-	if root == "" {
-		t.Skip("set GRAIL_RAILS_ROOT for Action Pack filters")
-	}
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	var input [][2]string
 	for _, tc := range filterTraces {
 		input = append(input, [2]string{tc.action, tc.stop})
