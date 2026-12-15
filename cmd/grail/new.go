@@ -95,7 +95,7 @@ func (c cli) newApp(ctx context.Context, args []string) error {
 	if err := writeSkeleton(stage, resource{Module: *module, SQLite: *sqlite}); err != nil {
 		return err
 	}
-	if err := tidyModule(ctx, stage); err != nil {
+	if err := c.tidyModule(ctx, stage); err != nil {
 		return err
 	}
 	if err := ctx.Err(); err != nil {
@@ -119,10 +119,10 @@ func validAppModule(module string) bool {
 	return !strings.HasPrefix(module, "-") && module != frameworkModule && !strings.HasPrefix(module, frameworkModule+"/") && !strings.ContainsAny(module, " \t\r\n")
 }
 
-func tidyModule(ctx context.Context, dir string) error {
+func (c cli) tidyModule(ctx context.Context, dir string) error {
 	cmd := exec.CommandContext(ctx, "go", "mod", "tidy")
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GOWORK=off")
+	cmd.Env = append(c.environ(), "GOWORK=off")
 	if output, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("go mod tidy: %w\n%s", err, output)
 	}

@@ -180,6 +180,9 @@ func TestNewApp(t *testing.T) {
 				edit("web/people_test.go", `handler := web.Routes(db)`, `handler := web.Routes(db)
  t.Run("Browser", func(t *testing.T) { checkBrowser(t,handler,"scaffold.mjs") })`)
 			}
+			// A middleware cookie can precede the form protection cookie.
+			edit("web/people_test.go", "handler.ServeHTTP(w, req)", `http.SetCookie(w,&http.Cookie{Name:"theme",Value:"dark"})
+ handler.ServeHTTP(w,req)`)
 			edit("web/people_test.go", `path := request(base, values, 303).Header().Get("Location")`, `
  for _,raw:=range [][]string{nil,{"1"},{"1","0"},{"0","0"},{"0","1","1"}} {
     rejected:=request(base,url.Values{"person[email]":{"a@example.org"},"person[bio]":{"Hi"},"person[active]":raw},422)

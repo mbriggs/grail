@@ -27,14 +27,21 @@ func (c cli) server(ctx context.Context, args []string) error {
 		}
 		host = h
 	}
-	flags.StringVar(&host, "binding", host, "listen address")
-	flags.StringVar(&host, "b", host, "listen address")
+	bind := func(value string) error {
+		if value == "" {
+			return errors.New("empty binding")
+		}
+		host = value
+		return nil
+	}
+	flags.Func("binding", "listen address", bind)
+	flags.Func("b", "listen address", bind)
 	flags.IntVar(&port, "port", port, "listen port")
 	flags.IntVar(&port, "p", port, "listen port")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
-	if flags.NArg() != 0 || port < 0 || port > 65535 || host == "" {
+	if flags.NArg() != 0 || port < 0 || port > 65535 {
 		return errors.New("usage: grail server [-b HOST] [-p PORT]")
 	}
 	return c.runServer(ctx, net.JoinHostPort(host, strconv.Itoa(port)))

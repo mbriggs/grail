@@ -93,6 +93,9 @@ github.com/mbriggs/grail/cmd/grail.TestSQLiteAddReference
 github.com/mbriggs/grail/cmd/grail.TestSQLitePackageBoundary
 github.com/mbriggs/grail/cmd/grail.TestDropRetry
 github.com/mbriggs/grail/cmd/grail.TestSeed
+github.com/mbriggs/grail/cmd/grail.TestServerAddress
+github.com/mbriggs/grail/cmd/grail.TestCopyUsage
+github.com/mbriggs/grail/cmd/grail.TestNewAppTidyEnvironment
 github.com/mbriggs/grail/cmd/grail.TestNewApp
 github.com/mbriggs/grail/cmd/grail.TestReleasedShop
 github.com/mbriggs/grail/examples/campfire.TestInvolvementCommit

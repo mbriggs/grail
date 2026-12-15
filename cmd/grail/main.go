@@ -18,16 +18,16 @@ const usage = `grail new [--sqlite] [--module PATH] [--source CHECKOUT] DIRECTOR
 grail server [-b HOST] [-p PORT]
 grail generate migration [--sqlite] NAME [field:type[:index|uniq] ...]
 grail generate authentication [--sqlite]
-grail generate scaffold [--sqlite] NAME field[:string|text|integer] ...
+grail generate scaffold [--sqlite] NAME field[:string|text|integer|boolean|date|references|belongs_to] ...
 grail generate model [--sqlite] NAME [field:type ...]
 grail generate copy SCOPE SOURCE
-grail generate install [job] [cache] [cable]
+grail generate install [job] [cache] [cable] [mailbox]
 grail generate install --sqlite job cache cable
 grail generate revert VERSION [VERSION ...]
 grail db:migrate [--version VERSION] [--scope SCOPE]
 grail db:migrate:up|db:migrate:down --version VERSION
 grail db:rollback|db:forward|db:migrate:redo [--step N]
-grail db:migrate:status|db:version|db:abort_if_pending_migrations
+grail db:migrate:status|db:version|db:check|db:abort_if_pending_migrations
 grail db:create|db:drop|db:setup|db:prepare|db:reset|db:migrate:reset|db:seed
 grail db:schema:dump|db:schema:load
 grail db:generate [--sqlite FILE] [--check]

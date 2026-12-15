@@ -40,6 +40,16 @@ func (c cli) generate(dir string, args []string) error {
 	if len(args) > 0 && args[0] == "authentication" {
 		return c.authentication(dir, args[1:])
 	}
+	if len(args) > 0 && args[0] == "copy" {
+		if len(args) != 3 {
+			return fmt.Errorf("usage: grail generate copy SCOPE SOURCE")
+		}
+		paths, err := migrate.Copy(dir, args[1], os.DirFS(c.path(args[2])))
+		for _, p := range paths {
+			fmt.Println(p)
+		}
+		return err
+	}
 	if len(args) < 2 {
 		return fmt.Errorf("usage: grail generate migration NAME [field:type[:index|uniq] ...]")
 	}
@@ -58,13 +68,6 @@ func (c cli) generate(dir string, args []string) error {
 		path, err := migrate.Revert(dir, versions...)
 		if err == nil {
 			fmt.Println(path)
-		}
-		return err
-	}
-	if args[0] == "copy" && len(args) == 3 {
-		paths, err := migrate.Copy(dir, args[1], os.DirFS(c.path(args[2])))
-		for _, p := range paths {
-			fmt.Println(p)
 		}
 		return err
 	}

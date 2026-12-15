@@ -60,6 +60,19 @@ source changes. Explicit low-level callers require migration.
 [PostgreSQL link deletion](record/through_test.go) checks absent and single
 links, cardinality errors on duplicates and preservation of other edges.
 
+## CLI configuration and generated form tests
+
+[CLI tests](cmd/grail/safety_test.go) run a compiled application that
+records its listen address. They check loopback by default, explicit
+`:3000`, IPv6 and flag overrides. They do not bind a socket. A bad
+GOFLAGS passed through the CLI makes go mod tidy fail and leaves no
+staged shop. Missing or extra copy arguments identify the copy command.
+
+[Fresh PostgreSQL and SQLite shops](cmd/grail/new_test.go) set a theme
+cookie before form protection. Selecting the first cookie produced a
+403 on the invalid submission. Selecting grail_csrf restores the expected
+422 and the subsequent create and edit flow on both engines.
+
 ## PostgreSQL database drop retries
 
 [Drop retry](cmd/grail/drop_test.go) keeps a competing client connected

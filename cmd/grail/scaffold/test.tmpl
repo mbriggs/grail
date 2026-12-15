@@ -42,7 +42,10 @@ func Test<%.Controller%>(t *testing.T){
  }
  const base="/<%.Table%>"
  form:=request(base+"/new",nil,200)
- cookie=form.Result().Cookies()[0]
+ for _,c:=range form.Result().Cookies(){
+ if c.Name=="grail_csrf"{cookie=c;break}
+ }
+ if cookie==nil{t.Fatal("missing CSRF cookie")}
  match:=regexp.MustCompile(`name="authenticity_token" value="([^"]+)"`).FindStringSubmatch(form.Body.String())
  if match==nil{t.Fatal("missing form token")}
  token=match[1]

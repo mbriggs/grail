@@ -21,7 +21,7 @@ func TestJobHelpNeverConnects(t *testing.T) {
 func TestServerAddress(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	app := cli{dir: dir, env: map[string]string{"GOWORK": "off", "GRAIL_ADDR": "localhost:4567"}}
+	app := cli{dir: dir, env: map[string]string{"GOWORK": "off"}}
 	for name, data := range map[string]string{"go.mod": "module testapp\n", "main.go": `package main
 import "os"
 func main(){if err:=os.WriteFile("listen",[]byte(os.Getenv("GRAIL_ADDR")),0600);err!=nil{panic(err)}}`} {
@@ -30,9 +30,18 @@ func main(){if err:=os.WriteFile("listen",[]byte(os.Getenv("GRAIL_ADDR")),0600);
 		}
 	}
 	for _, tc := range []struct {
+		addr string
 		args []string
 		want string
-	}{{nil, "localhost:4567"}, {[]string{"-p", "8000"}, "localhost:8000"}, {[]string{"-b", "::1"}, "[::1]:4567"}} {
+	}{
+		{"", nil, "127.0.0.1:3000"},
+		{"localhost:4567", nil, "localhost:4567"},
+		{"localhost:4567", []string{"-p", "8000"}, "localhost:8000"},
+		{"localhost:4567", []string{"-b", "::1"}, "[::1]:4567"},
+		{":3000", nil, ":3000"},
+		{":3000", []string{"-b", "127.0.0.1"}, "127.0.0.1:3000"},
+	} {
+		app.env["GRAIL_ADDR"] = tc.addr
 		if err := app.run(t.Context(), append([]string{"s"}, tc.args...)); err != nil {
 			t.Fatal(err)
 		}
@@ -40,5 +49,34 @@ func main(){if err:=os.WriteFile("listen",[]byte(os.Getenv("GRAIL_ADDR")),0600);
 		if err != nil || string(got) != tc.want {
 			t.Errorf("%v: %q, %v", tc.args, got, err)
 		}
+	}
+	for _, args := range [][]string{{"-b", ""}, {"--binding="}, {"-p", "65536"}, {"-p", "-1"}} {
+		if err := app.run(t.Context(), append([]string{"server"}, args...)); err == nil {
+			t.Errorf("accepted %q", args)
+		}
+	}
+}
+
+func TestCopyUsage(t *testing.T) {
+	app := cli{dir: t.TempDir()}
+	for _, args := range [][]string{{"g", "copy"}, {"g", "copy", "audit"}, {"generate", "copy", "audit", "db", "extra"}} {
+		if err := app.run(t.Context(), args); err == nil || !strings.Contains(err.Error(), "grail generate copy SCOPE SOURCE") {
+			t.Errorf("%q: %v", args, err)
+		}
+	}
+}
+
+func TestNewAppTidyEnvironment(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := cli{dir: t.TempDir(), env: map[string]string{"GOFLAGS": "-grail-invalid-tidy-option", "GRAIL_ROOT": root}}
+	err = app.run(t.Context(), []string{"new", "shop"})
+	if err == nil || !strings.Contains(err.Error(), "grail-invalid-tidy-option") {
+		t.Fatalf("tidy ignored GOFLAGS: %v", err)
+	}
+	if files, err := os.ReadDir(app.dir); err != nil || len(files) != 0 {
+		t.Fatalf("failed generation left %v: %v", files, err)
 	}
 }
