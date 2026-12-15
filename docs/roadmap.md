@@ -9,7 +9,7 @@ about PostgreSQL. Keep the [parity audit](parity.md) current throughout.
 
 ## 1. Now · Correctness and reliability
 
-Start with the wrong-database write. The external review at `c98b242`
+The external review at `c98b242`
 and `1cc7c4e` describes risks on an older checkout. For each finding,
 record a reproduction and fix, a counterexample, or the precise condition
 still untested. Link the regression in [coverage](../COVERAGE.md) or
@@ -17,12 +17,9 @@ still untested. Link the regression in [coverage](../COVERAGE.md) or
 Move capability requests to the relevant workflow below. A proposed patch
 in the review is a hypothesis.
 
-- [ ] **Seed and restore the intended database.** Run PostgreSQL `db:seed`
-  separately against a mismatched environment and a held migration lock.
-  Assert no writes in either case.
-  Exercise empty and comment-only seeds on both engines without accepting
-  empty migrations. Interrupt schema load between restore and bookkeeping.
-  Verify recovery, version rows and useful diagnostics without credentials.
+- [ ] **Restore the intended database.** Interrupt schema load between
+  restore and bookkeeping. Verify recovery, version rows and useful
+  diagnostics without credentials.
 - [ ] **Preserve the requested records.** Retrace a filtered or reordered
   association through its inverse on both engines. Compare membership,
   order, identity and query counts against independent reads and Rails.

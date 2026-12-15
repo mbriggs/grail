@@ -270,16 +270,23 @@ func (r Runner) sqliteApply(ctx context.Context, c *sql.Conn, step change) error
 	return nil
 }
 
-// SeedSQLite runs trusted application SQL in a single immediate transaction.
-func (r Runner) SeedSQLite(ctx context.Context, body string) error {
-	if r.SQLitePath == "" {
-		return errors.New("missing SQLitePath")
+func (r Runner) sqliteSeed(ctx context.Context, body string) error {
+	if err := validateSQLiteScript(body, nil); err != nil {
+		return err
 	}
-	if err := (change{script: script{sql: body}}).validateSQLite(); err != nil {
+	files, err := discover(r.Sources)
+	if err != nil {
 		return err
 	}
 	return r.sqliteWrite(ctx, sqliteImmediate, func(ctx context.Context, c *sql.Conn) error {
-		_, err := c.ExecContext(ctx, body)
+		versions, err := sqliteVersions(ctx, c)
+		if err != nil {
+			return err
+		}
+		if err := checkPending(r.merge(files, versions), nil); err != nil {
+			return err
+		}
+		_, err = c.ExecContext(ctx, body)
 		return err
 	})
 }

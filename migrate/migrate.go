@@ -83,7 +83,10 @@ func (r Runner) Status(ctx context.Context) ([]Status, error) {
 
 // Check returns an error wrapping ErrPending with the pending paths.
 func (r Runner) Check(ctx context.Context) error {
-	files, err := r.Status(ctx)
+	return checkPending(r.Status(ctx))
+}
+
+func checkPending(files []Status, err error) error {
 	if err != nil {
 		return err
 	}
@@ -97,6 +100,30 @@ func (r Runner) Check(ctx context.Context) error {
 		return fmt.Errorf("%w: %v; run grail db:migrate", ErrPending, pending)
 	}
 	return nil
+}
+
+// Seed executes trusted application SQL in one transaction under the
+// migration lock. Empty scripts are allowed. As with migrations, the
+// script must leave transaction control to the runner.
+func (r Runner) Seed(ctx context.Context, body string) error {
+	if r.SQLitePath != "" {
+		return r.sqliteSeed(ctx, body)
+	}
+	if r.URL == "" {
+		return errors.New("missing database URL or SQLitePath")
+	}
+	conn, err := r.acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer releaseLock(conn)
+	if err := checkPending(r.status(ctx, conn)); err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, body)
+		return err
+	})
 }
 
 func (r Runner) status(ctx context.Context, conn *pgx.Conn) ([]Status, error) {

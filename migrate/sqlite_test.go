@@ -60,7 +60,7 @@ func TestSQLiteHistory(t *testing.T) {
 	scoped.Scope = "search"
 	must(t, scoped.Rollback(ctx, 1))
 	must(t, r.Redo(ctx, 1))
-	must(t, r.SeedSQLite(ctx, "INSERT INTO items DEFAULT VALUES"))
+	must(t, r.Seed(ctx, "INSERT INTO items DEFAULT VALUES"))
 	if sqliteInt(t, r, "SELECT count(*) FROM items WHERE title=';COMMIT; --'") != 1 {
 		t.Fatal("trigger lost")
 	}
@@ -76,7 +76,7 @@ func TestSQLiteHistory(t *testing.T) {
 	if sqliteInt(t, copy, "SELECT count(*) FROM items") != 0 {
 		t.Fatal("dump included application rows")
 	}
-	must(t, copy.SeedSQLite(ctx, "INSERT INTO items DEFAULT VALUES"))
+	must(t, copy.Seed(ctx, "INSERT INTO items DEFAULT VALUES"))
 	if sqliteInt(t, copy, "SELECT count(*) FROM items WHERE title IS NOT NULL") != 1 {
 		t.Fatal("missing trigger after load")
 	}

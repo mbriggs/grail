@@ -283,9 +283,6 @@ func (o dbOptions) execute(ctx context.Context) error {
 			err = o.prepare(ctx, r, schema)
 		}
 	case "db:seed":
-		if r.SQLitePath != "" {
-			return o.seedSQLite(ctx, r)
-		}
 		return o.seed(ctx, r)
 	case "db:inspect":
 		return printSchema(ctx, r.URL, namespace)

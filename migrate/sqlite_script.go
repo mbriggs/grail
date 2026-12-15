@@ -45,12 +45,20 @@ func (step change) validateSQLite() error {
 	if step.rebuild && step.outsideTx {
 		return errors.New("sqlite-rebuild requires a transaction")
 	}
-	if strings.ContainsRune(step.sql, 0) {
+	empty := errors.New("empty up migration")
+	if step.down {
+		empty = ErrIrreversible
+	}
+	return validateSQLiteScript(step.sql, empty)
+}
+
+func validateSQLiteScript(rest string, empty error) error {
+	if strings.ContainsRune(rest, 0) {
 		return errors.New("NUL in SQLite script")
 	}
 	var seen, trigger bool
 	var prefix string
-	rest := step.sql
+
 	for word := sqliteWord(&rest); word != ""; word = sqliteWord(&rest) {
 		if word == ";" {
 			prefix = ""
@@ -78,10 +86,7 @@ func (step change) validateSQLite() error {
 		}
 	}
 	if !seen {
-		if step.down {
-			return ErrIrreversible
-		}
-		return errors.New("empty up migration")
+		return empty
 	}
 	return nil
 }

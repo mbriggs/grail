@@ -164,7 +164,7 @@ Track reproductions and counterexamples here as the
 
 | Finding | Evidence and next check |
 | --- | --- |
-| PostgreSQL seed may bypass environment protection | [The CLI](../cmd/grail/database.go) opens its own connection for seeding. Exercise the command against a database marked for a different environment and verify the rows stay unchanged. |
+| PostgreSQL seed bypasses environment protection | [Reproduced and fixed on PostgreSQL](../COVERAGE.md#seeding-under-the-migration-lock). Both engines now check pending migrations under the lock, following the pending check in Rails’ `activerecord/lib/active_record/railties/databases.rake`. Grail also checks the stored environment on ordinary seed. |
 | Schema inspection fails in extended protocol modes | [Inspection](../schema/schema.go) passes no arguments to the settings batch. In pgx v5.13.0, `Conn.exec` selects simple protocol in that case regardless of the configured default. Test the modes on PostgreSQL before changing the query. |
 | Invalid SQLite polling configuration fails silently | [Poll and PollTx](../job/sqlite/queue.go) return nil, which [Worker](../job/worker.go) rejects during validation. Check direct invocation separately. |
 | Missing date controls and count-only fuzz verification | [Date controls](../COVERAGE.md#calendar-date-controls) now have application coverage. [The runner](../bin/verify) also checks for positive fuzz executions. Neither needs a second implementation. |

@@ -177,10 +177,5 @@ func (c cli) seed(ctx context.Context, r migrate.Runner) error {
 	if err != nil {
 		return err
 	}
-	conn, err := pgx.Connect(ctx, r.URL)
-	if err != nil {
-		return err
-	}
-	defer conn.Close(context.Background())
-	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error { _, err := tx.Exec(ctx, string(data)); return err })
+	return r.Seed(ctx, string(data))
 }

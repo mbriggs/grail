@@ -60,6 +60,18 @@ source changes. Explicit low-level callers require migration.
 [PostgreSQL link deletion](record/through_test.go) checks absent and single
 links, cardinality errors on duplicates and preservation of other edges.
 
+## Seeding under the migration lock
+
+[The CLI regression](cmd/grail/seed_test.go) reproduced three PostgreSQL
+writes before the fix. A development seed reached a database marked
+production, a second seed bypassed the migration lock and a third ran
+with a pending migration. SQLite also accepted the pending migration
+and rejected empty and comment-only seeds. The test holds a competing
+lock on each engine, checks each refusal, fails the second statement of
+a seed and counts rows before and after a successful retry. This covers
+trusted scripts that leave transaction control to Grail. The environment
+check requires an existing environment marker.
+
 ## Public imports
 
 D57 moves production imports, generators, scaffold templates, required
