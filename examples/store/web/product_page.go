@@ -7,8 +7,6 @@ import (
 	"strings"
 
 	"grail/examples/store/inventory"
-	"grail/internal/dispatch"
-	"grail/internal/view"
 	"grail/web"
 )
 
@@ -37,18 +35,23 @@ type productEditor struct {
 }
 
 const (
-	index       view.Entry[*productsController, *productIndex]  = "templates/products/index.html.grail"
-	editor      view.Entry[*productsController, *productEditor] = "templates/products/form.html.grail"
-	unsubscribe view.Entry[*productsController, string]         = "templates/products/unsubscribe.html.grail"
+	showProduct web.View[*productsController, inventory.Product] = "templates/products/show.html.grail"
+	index       web.View[*productsController, *productIndex]     = "templates/products/index.html.grail"
+	editor      web.View[*productsController, *productEditor]    = "templates/products/form.html.grail"
+	unsubscribe web.View[*productsController, string]            = "templates/products/unsubscribe.html.grail"
 )
 
-var productViews *view.Set
+var productViews = loadViews(showProduct, index, editor, unsubscribe)
 
-func init() {
-	productViews = dispatch.Must(view.Load(files, showProduct, index, editor, unsubscribe))
+func loadViews(entries ...web.ViewBinding) *web.ViewSet {
+	views, err := web.LoadViews(files, entries...)
+	if err != nil {
+		panic(err)
+	}
+	return views
 }
 
-func page[D any](c *productsController, entry view.Entry[*productsController, D], data D, status int) web.Response {
+func page[D any](c *productsController, entry web.View[*productsController, D], data D, status int) web.Response {
 	return func(w http.ResponseWriter) error {
 		if status == http.StatusOK && c.Request.Method == http.MethodGet {
 			flash := c.notices.Load(c.Request)
@@ -62,7 +65,7 @@ func page[D any](c *productsController, entry view.Entry[*productsController, D]
 		c.Token = web.Token(c.Request)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(status)
-		return entry.Execute(w, productViews.Snapshot(), c, data)
+		return entry.Execute(w, c.ViewSnapshot(), c, data)
 	}
 }
 

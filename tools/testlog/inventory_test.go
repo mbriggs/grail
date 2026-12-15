@@ -90,7 +90,7 @@ func checkExampleImports(t *testing.T, pkg listedPackage) {
 			continue
 		}
 		// Remove each remaining adapter exception when its app switches.
-		if (pkg.ImportPath == "grail/examples/campfire/web" || pkg.ImportPath == "grail/examples/store/web") &&
+		if pkg.ImportPath == "grail/examples/campfire/web" &&
 			(dep == "grail/internal/view" || dep == "grail/internal/dispatch") {
 			continue
 		}

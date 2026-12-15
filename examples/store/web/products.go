@@ -11,8 +11,6 @@ import (
 
 	"grail/arel"
 	"grail/examples/store/inventory"
-	"grail/internal/dispatch"
-	"grail/internal/view"
 	"grail/params"
 	"grail/record"
 	"grail/report"
@@ -113,7 +111,7 @@ func (c *productsController) editPage(p *productEditor, status int) web.Response
 	return page(c, editor, p, status)
 }
 
-func (c *productsController) Show(ctx context.Context) (inventory.Product, error) {
+func (c *productsController) findProduct(ctx context.Context) (inventory.Product, error) {
 	return inventory.Products.Find(ctx, c.DB, c.ID)
 }
 
@@ -122,19 +120,21 @@ func (c *productsController) Fields() (template.HTML, error) {
 	return fragment(pages, "fields", c.Subscription)
 }
 
-func (c *productsController) showPage(w http.ResponseWriter, entry view.Entry[*productsController, inventory.Product], product inventory.Product) error {
+func (c *productsController) Show(ctx context.Context) (web.Response, error) {
+	product, err := c.findProduct(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if !product.InStock() {
 		c.Subscription, _ = subscriptionForm(c.Paths, product.ID, nil)
 	}
-	return c.detail(entry, product, http.StatusOK)(w)
+	return c.detail(product, http.StatusOK), nil
 }
 
-func (c *productsController) detail(entry view.Entry[*productsController, inventory.Product], product inventory.Product, status int) web.Response {
+func (c *productsController) detail(product inventory.Product, status int) web.Response {
 	c.Title = product.Name
-	return page(c, entry, product, status)
+	return page(c, showProduct, product, status)
 }
-
-var showProduct = dispatch.Implicit("templates/products/show.html.grail", (*productsController).Show, (*productsController).showPage)
 
 func (*productsController) Filters() web.Filters[*productsController] {
 	return web.Filters[*productsController]{{
@@ -150,11 +150,12 @@ func (c *productsController) identify(context.Context) (web.Response, error) {
 }
 
 func (c productsController) actions() web.Actions {
+	c.Views = productViews
 	return web.BindActions(c, web.Methods[*productsController]{
 		Index:   (*productsController).Index,
 		New:     (*productsController).New,
 		Create:  (*productsController).Create,
-		Show:    showProduct.Run,
+		Show:    (*productsController).Show,
 		Edit:    (*productsController).Edit,
 		Update:  (*productsController).Update,
 		Destroy: (*productsController).Destroy,
@@ -166,7 +167,7 @@ func (c productsController) actions() web.Actions {
 }
 
 func (c *productsController) Edit(ctx context.Context) (web.Response, error) {
-	product, err := c.Show(ctx)
+	product, err := c.findProduct(ctx)
 	if err != nil {
 		return nil, err
 	}

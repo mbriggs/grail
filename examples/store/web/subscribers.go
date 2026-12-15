@@ -42,7 +42,7 @@ func (c *productsController) Subscribe(ctx context.Context) (web.Response, error
 		}
 		form.Valid(invalid)
 	}
-	product, err := c.Show(ctx)
+	product, err := c.findProduct(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -51,7 +51,7 @@ func (c *productsController) Subscribe(ctx context.Context) (web.Response, error
 		return restocked, nil
 	}
 	c.Subscription = form
-	return c.detail(showProduct.Entry, product, http.StatusUnprocessableEntity), nil
+	return c.detail(product, http.StatusUnprocessableEntity), nil
 }
 
 func (c *productsController) Unsubscribe(ctx context.Context) (web.Response, error) {

@@ -8,15 +8,13 @@ import (
 	"testing"
 
 	"grail/examples/store/inventory"
-	"grail/internal/dispatch"
 	"grail/internal/testcases"
-	"grail/internal/view"
 	"grail/web"
 )
 
-const editorBody view.Entry[*productsController, *productEditor] = "templates/products/_editor.html.grail"
+const editorBody web.View[*productsController, *productEditor] = "templates/products/_editor.html.grail"
 
-var editorViews = dispatch.Must(view.Load(files, editorBody))
+var editorViews = loadViews(editorBody)
 
 // The pre-migration template remains a test-only differential oracle.
 var original = template.Must(web.Templates().ParseFiles("testdata/form.html"))
@@ -116,7 +114,7 @@ func TestStockStatusAcrossPages(t *testing.T) {
 		list.Products = append(list.Products, productSummary{ID: id, InventoryCount: tc.count})
 		label := ">" + tc.label + "</span>"
 		labels = append(labels, label)
-		body, err := showProduct.Entry.Render(snapshot, c, inventory.Product{ID: id, InventoryCount: tc.count})
+		body, err := showProduct.Render(snapshot, c, inventory.Product{ID: id, InventoryCount: tc.count})
 		if err != nil || !strings.Contains(string(body), label) {
 			t.Fatal(tc, err, body)
 		}

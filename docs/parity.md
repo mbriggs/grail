@@ -9,7 +9,7 @@ that weights a working lease protocol against a missing mailer.
 **The main gap is delivery to application developers.** A new shop can
 save a typed record, detect a stale edit and enqueue a PostgreSQL or SQLite job. It
 can now use public controller actions, typed HTML pages and rollback-safe
-error matching. Stockroom still needs private rendering code. A second gap is composition. Testing an upload, a signed
+error matching. Campfire still uses private rendering code. A second gap is composition. Testing an upload, a signed
 reference and a broadcast separately does not prove a former member
 cannot see an attachment on replay.
 
@@ -33,7 +33,7 @@ go list -f '{{range .Imports}}{{$.ImportPath}} {{.}}{{"\\n"}}{{end}}' ./examples
 
 | Direct application dependency | Why a separate module cannot copy the example yet |
 | --- | --- |
-| `dispatch`, `view` | Both web packages still use private rendering adapters. The [scaffold](../cmd/grail/scaffold/views.tmpl) uses public bindings. |
+| `dispatch`, `view` | Campfire uses private rendering adapters. [Stockroom](../examples/store/web/product_page.go) and the [scaffold](../cmd/grail/scaffold/views.tmpl) use public bindings. |
 
 SQLite inventory has no direct production import of these packages.
 Its [stock edits](../examples/sqlite/stock.go) can schedule labels through the public queue. The [tests](../examples/sqlite/queue_test.go) exercise worker shutdown and crash recovery.

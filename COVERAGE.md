@@ -209,6 +209,21 @@ outside the buffered action boundary.
 
 ## Controller dispatch
 
+[Stockroom](examples/store/web/product_page.go) binds four typed entries
+with `web.LoadViews` and renders against the snapshot pinned at dispatch.
+Show prepares the subscription form only on a successful out-of-stock
+lookup. A rejected subscription keeps its submitted fields. The
+[import check](tools/testlog/inventory_test.go) now rejects all direct
+production imports from Grail's internal packages in Stockroom.
+The race suite and Chromium product flow passed on PostgreSQL.
+
+The switch from the private adapter added three production Go lines
+and removed the implicit action wrapper. Framework code, generated code
+and queries stayed unchanged. Three short runs of BenchmarkCreateRejected
+on Go 1.27.3 darwin/arm64 measured 281 allocations and about 17 KB per
+request both ways. The web archive fell from 28,433,014 to 28,297,216 bytes.
+Compile time was not isolated.
+
 [HTML resolution](internal/view/resolver_test.go) compares an escaped
 page, partial and layout with Rails. Both examples use `.html.grail`.
 Missing HTML sources cannot fall back to a text or foreign handler.

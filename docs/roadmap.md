@@ -11,8 +11,8 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
 
 ## Now · Apply the public controller conventions in both examples
 
-- [ ] **Application cutover.** Compare Stockroom products and Campfire
-  messages with the existing handlers. Trace room access, ownership,
+- [ ] **Application cutover.** Move Campfire messages and profiles to public
+  APIs as in [Stockroom](../COVERAGE.md#controller-dispatch). Trace room access, ownership,
   conditional reads, Turbo responses and cache publication through
   rendering. Keep membership checks at the write boundary. Remove
   superseded registration and guards where the public path covers them.
