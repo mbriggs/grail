@@ -364,7 +364,8 @@ can involve a package, editable generated code or a library integration.
 - [x] **Inbound trial.** [Stockroom](../examples/store/inventory/mail_test.go)
   routes duplicate replies through a local TLS relay. [PostgreSQL checks](../internal/mailbox/inbound_test.go)
   cover authentication, size limits, enqueue failure, processing, retries,
-  bounce, exhaustion and retention.
+  bounce, exhaustion and retention. [Action Mailbox replay](../internal/mailbox/relay_rails_test.go)
+  compares 11 HTTP responses, four stored messages and their routing jobs.
 - [x] **Inbound recovery trial.** [Terminal faults](../internal/mailbox/inbound_test.go)
   park the job while preserving the pending receipt. Retry by failure ID
   after repair. [Stockroom](../examples/store/inventory/mail_test.go)
