@@ -1575,17 +1575,21 @@ keeps its own authentication policy.
 
 The application controller declares the session requirement. Controllers
 declare narrow exceptions. For a shop, the catalog can be public while
-edits and every new action require a session. The following sketches
-describe the convention. Exact Go spellings are illustrative.
+edits and every new action require a session. Use method
+expressions so the checks run on the current request's controller.
 
 ```go
-func (c *ApplicationController) Filters() {
-    c.Before(c.RequireAuthentication)
+func (*ApplicationController) Filters() web.Filters[*ApplicationController] {
+    return web.Filters[*ApplicationController]{
+        {Name: "session", Before: (*ApplicationController).requireAuthentication},
+    }
 }
 
-func (c *ProductsController) Filters() {
-    c.Skip(c.RequireAuthentication, web.Only("Index", "Show"))
-    c.Before(c.LoadProduct, web.Only("Show", "Edit", "Update", "Destroy"))
+func (*Products) Filters() web.Filters[*Products] {
+    return web.Filters[*Products]{
+        {Skip: "session", Only: []string{"Index", "Show"}},
+        {Before: (*Products).loadProduct, Only: []string{"Show", "Edit", "Update", "Destroy"}},
+    }
 }
 ```
 

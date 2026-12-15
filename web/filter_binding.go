@@ -1,0 +1,118 @@
+package web
+
+import (
+	"context"
+	"fmt"
+	"reflect"
+
+	"grail/internal/view"
+)
+
+// Filters lists controller callbacks in declaration order. Declare
+// func (*Products) Filters() web.Filters[*Products] to configure BindActions.
+// It runs on a zero controller at startup. Pass request dependencies through
+// the controller used to bind actions, never through the declaration receiver.
+type Filters[P any] []Filter[P]
+
+type filterSource interface {
+	owner() reflect.Type
+	bind([]int) []Filter[any]
+}
+
+func (Filters[P]) owner() reflect.Type { return reflect.TypeFor[P]() }
+
+func (set Filters[P]) bind(path []int) []Filter[any] {
+	receiver := func(controller any) P {
+		if len(path) == 0 {
+			return controller.(P)
+		}
+		return reflect.ValueOf(controller).Elem().FieldByIndex(path).Addr().Interface().(P)
+	}
+	out := make([]Filter[any], len(set))
+	for i, f := range set {
+		b := Filter[any]{Name: f.Name, Only: f.Only, Except: f.Except, Skip: f.Skip}
+		if f.Before != nil {
+			b.Before = func(c any, ctx context.Context) (Response, error) { return f.Before(receiver(c), ctx) }
+		}
+		if f.After != nil {
+			b.After = func(c any, ctx context.Context) error { return f.After(receiver(c), ctx) }
+		}
+		if f.Around != nil {
+			b.Around = func(c any, ctx context.Context, next func() error) error { return f.Around(receiver(c), ctx, next) }
+		}
+		out[i] = b
+	}
+	return out
+}
+
+// Use the same single value-embedded lineage as layout lookup. Collect
+// declarations at startup without binding any method to a shared instance.
+func controllerFilters[C any](actions []string) (map[string][]Filter[any], error) {
+	chain, err := view.ControllerChain(reflect.TypeFor[C](), reflect.TypeFor[Controller]())
+	if err != nil {
+		return nil, err
+	}
+	if chain == nil {
+		return nil, fmt.Errorf("web: %v must embed Controller by value", reflect.TypeFor[C]())
+	}
+	groups := make([][]Filter[any], len(chain))
+	var inherited reflect.Type
+	for i := len(chain) - 1; i >= 0; i-- {
+		ptr := reflect.PointerTo(chain[i])
+		m, ok := ptr.MethodByName("Filters")
+		if !ok {
+			continue
+		}
+		// Go promotes methods. An inherited declaration has its original
+		// result type, and has already been collected on that ancestor.
+		if m.Type.NumIn() != 1 || m.Type.NumOut() != 1 || m.Type.Out(0).Kind() != reflect.Slice || !m.Type.Out(0).Implements(reflect.TypeFor[filterSource]()) {
+			return nil, fmt.Errorf("web: invalid Filters declaration on %v", ptr)
+		}
+		owner := reflect.Zero(m.Type.Out(0)).Interface().(filterSource).owner()
+		if owner == inherited {
+			continue
+		}
+		if owner != ptr {
+			return nil, fmt.Errorf("web: invalid Filters owner %v on %v", owner, ptr)
+		}
+		inherited = ptr
+		path, err := filterPath(chain[:i+1])
+		if err != nil {
+			return nil, err
+		}
+		set := m.Func.Call([]reflect.Value{reflect.New(chain[i])})[0].Interface().(filterSource)
+		groups[len(chain)-1-i] = set.bind(path)
+	}
+	return compileFilters(actions, groups...)
+}
+
+// An alias can give the embedded field a different name from its type.
+// A named dependency of that same type must never receive the request.
+func filterPath(chain []reflect.Type) ([]int, error) {
+	var path []int
+	for i, parent := range chain[1:] {
+		for field := range chain[i].Fields() {
+			if field.Anonymous && field.Type == parent {
+				if !field.IsExported() {
+					return nil, fmt.Errorf("web: inaccessible filter parent %v", parent)
+				}
+				path = append(path, field.Index...)
+				break
+			}
+		}
+	}
+	return path, nil
+}
+
+// Reject a binding typo even if every filter happens to exclude that action.
+func bindFiltered[P any](chains map[string][]Filter[any], name string, action controllerAction[P]) controllerAction[P] {
+	chain, ok := chains[name]
+	if !ok || action == nil {
+		panic("web: invalid filter binding for " + name)
+	}
+	if len(chain) == 0 {
+		return action
+	}
+	run := filtered(chain, func(c any, ctx context.Context) (Response, error) { return action(c.(P), ctx) })
+	return func(c P, ctx context.Context) (Response, error) { return run(c, ctx) }
+}

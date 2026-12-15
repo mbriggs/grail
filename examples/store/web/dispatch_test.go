@@ -1,7 +1,6 @@
 package web
 
 import (
-	"context"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -30,7 +29,7 @@ func TestEditorFailureKeepsNotice(t *testing.T) {
 		r.AddCookie(cookie)
 	}
 	products := productsController{Paths: "/products", notices: notices}
-	newProduct := web.Action(products, (*productsController).New)
+	newProduct := products.actions().New
 
 	// Without form middleware the nested editor fails after the wrapper
 	// writes the notice and the response stages its deletion cookie.
@@ -57,7 +56,7 @@ func BenchmarkCreateRejected(b *testing.B) {
 	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/products/new", nil))
 	r.PostForm = url.Values{"product[name]": {" "}, "product[inventory_count]": {"twelve"}}
 	products := productsController{Paths: "/products"}
-	create := web.Action(products, (*productsController).Create)
+	create := products.actions().Create
 	b.ReportAllocs()
 	for b.Loop() {
 		w := httptest.NewRecorder()
@@ -69,12 +68,14 @@ func BenchmarkCreateRejected(b *testing.B) {
 }
 
 func TestVersionCannotBeAFile(t *testing.T) {
-	for _, action := range []func(*productsController, context.Context) (web.Response, error){(*productsController).Update, (*productsController).Destroy} {
+	actions := (productsController{}).actions()
+	for _, action := range []http.HandlerFunc{actions.Update, actions.Destroy} {
 		r := httptest.NewRequest("POST", "/products/1", nil)
 		r.PostForm = url.Values{"version": {"0"}}
 		r.MultipartForm = &multipart.Form{File: map[string][]*multipart.FileHeader{"version": {{Filename: "version.txt"}}}}
 		w := httptest.NewRecorder()
-		web.Action(productsController{ID: 1}, action)(w, r)
+		r.SetPathValue("id", "1")
+		action(w, r)
 		if w.Code != http.StatusBadRequest {
 			t.Fatal(w.Code)
 		}

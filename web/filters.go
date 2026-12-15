@@ -1,0 +1,205 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"sync/atomic"
+)
+
+// Filter declares one Before, After or Around callback, or a Skip of a
+// previously named callback. Use method expressions on the request controller.
+// Only and Except select action names at registration. Omit both for all.
+//
+// Before returns (nil, nil) to continue, a response to halt, or an error.
+// After runs on successful action and render, before HTTP publication.
+// Around calls next exactly once, synchronously, and can return an error.
+// Ordinary Go defers unwind on halts, errors and panics.
+type Filter[P any] struct {
+	Name         string
+	Only, Except []string
+	Before       func(P, context.Context) (Response, error)
+	After        func(P, context.Context) error
+	Around       func(P, context.Context, func() error) error
+	Skip         string
+}
+
+// Bind selectors once, in declaration order, before serving any requests.
+// Child declarations append to the inherited chain. A skip can only remove
+// a previously registered check, never replace one by naming it again.
+func compileFilters[P any](actions []string, groups ...[]Filter[P]) (map[string][]Filter[P], error) {
+	chains := make(map[string][]Filter[P], len(actions))
+	for _, name := range actions {
+		if _, exists := chains[name]; exists || name == "" {
+			return nil, fmt.Errorf("web: invalid or duplicate action %q", name)
+		}
+		chains[name] = nil
+	}
+	seen := make(map[string]bool)
+	for _, group := range groups {
+		for _, f := range group {
+			if err := f.validate(actions, seen); err != nil {
+				return nil, err
+			}
+			if f.Name != "" {
+				seen[f.Name] = true
+			}
+			for name, chain := range chains {
+				if f.Only != nil && !slices.Contains(f.Only, name) || slices.Contains(f.Except, name) {
+					continue
+				}
+				if f.Skip != "" {
+					chains[name] = slices.DeleteFunc(chain, func(old Filter[P]) bool { return old.Name == f.Skip })
+				} else {
+					chains[name] = append(chain, f)
+				}
+			}
+		}
+	}
+	return chains, nil
+}
+
+func (f Filter[P]) validate(actions []string, seen map[string]bool) error {
+	n := 0
+	for _, set := range []bool{f.Before != nil, f.After != nil, f.Around != nil, f.Skip != ""} {
+		if set {
+			n++
+		}
+	}
+	if n != 1 || seen[f.Name] || f.Skip != "" && (f.Name != "" || !seen[f.Skip]) {
+		return fmt.Errorf("web: invalid filter name %q or skip %q", f.Name, f.Skip)
+	}
+	if f.Only != nil && f.Except != nil {
+		return fmt.Errorf("web: conflicting selectors for %q", f.Name)
+	}
+	for _, names := range [][]string{f.Only, f.Except} {
+		if names != nil && len(names) == 0 {
+			return fmt.Errorf("web: empty selector for %q", f.Name)
+		}
+		for _, name := range names {
+			if !slices.Contains(actions, name) {
+				return fmt.Errorf("web: filter %q selects unknown action %q", f.Name, name)
+			}
+		}
+	}
+	return nil
+}
+
+type controllerAction[P any] func(P, context.Context) (Response, error)
+
+// Leading before filters can return the action's original Response.
+// Allocate request-local state only for callbacks that span rendering.
+func filtered[P any](chain []Filter[P], action controllerAction[P]) controllerAction[P] {
+	if len(chain) == 0 {
+		return action
+	}
+	if before := chain[0].Before; before != nil {
+		next := filtered(chain[1:], action)
+		return func(c P, ctx context.Context) (Response, error) {
+			response, err := before(c, ctx)
+			if err != nil || response != nil {
+				return response, err
+			}
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			return next(c, ctx)
+		}
+	}
+	return func(c P, ctx context.Context) (Response, error) {
+		return func(w http.ResponseWriter) error {
+			call := filterCall[P]{ctx: ctx, controller: c, w: w, chain: chain, action: action}
+			return call.run()
+		}, nil
+	}
+}
+
+type filterCall[P any] struct {
+	ctx        context.Context
+	controller P
+	w          http.ResponseWriter
+	chain      []Filter[P]
+	action     controllerAction[P]
+	completed  bool
+}
+
+func (call *filterCall[P]) run() error {
+	c, ctx := call.controller, call.ctx
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if len(call.chain) == 0 {
+		response, err := call.action(c, ctx)
+		if err != nil {
+			return err
+		}
+		err = stage(ctx, call.w, response)
+		call.completed = err == nil
+		return err
+	}
+	f := call.chain[0]
+	call.chain = call.chain[1:]
+	switch {
+	case f.Before != nil:
+		response, err := f.Before(c, ctx)
+		if err != nil {
+			return err
+		}
+		if response != nil {
+			return stage(ctx, call.w, response)
+		}
+		return call.run()
+	case f.After != nil:
+		// A before filter can successfully render without running the action.
+		if err := call.run(); err != nil || !call.completed {
+			return err
+		}
+		return f.After(c, ctx)
+	default:
+		return runAround(func(next func() error) error { return f.Around(c, ctx, next) }, call.run)
+	}
+}
+
+var errFilterNext = errors.New("web: around filter must call next once before returning")
+
+// A hook cannot accidentally commit after swallowing a failure, recovering
+// a panic, or returning while another goroutine is still rendering.
+func runAround(around func(func() error) error, next func() error) (err error) {
+	var used, repeated atomic.Bool
+	done := make(chan struct{})
+	var failure error
+	defer func() {
+		if used.Swap(true) {
+			select {
+			case <-done:
+			default:
+				repeated.Store(true)
+				<-done
+			}
+		} else {
+			repeated.Store(true)
+		}
+		if repeated.Load() {
+			err = errors.Join(errFilterNext, err)
+		}
+		if failure != nil && !errors.Is(err, failure) {
+			if err == nil {
+				err = failure
+			} else {
+				err = errors.Join(failure, err)
+			}
+		}
+	}()
+	return around(func() error {
+		if !used.CompareAndSwap(false, true) {
+			repeated.Store(true)
+			return errFilterNext
+		}
+		defer close(done)
+		failure = errFilterNext
+		failure = next()
+		return failure
+	})
+}

@@ -197,6 +197,52 @@ calls `web.Failure`. A panic propagates. Neither can reverse a database
 commit. Use `web.Send` to stage a response without a controller. Keep
 streams, downloads and upgrades on ordinary handlers.
 
+### Controller filters
+
+Bind a controller's actions together when they share preparation or
+access rules. For example, an application controller can require a
+session while Products permits public reads.
+
+```go
+func (*ApplicationController) Filters() web.Filters[*ApplicationController] {
+    return web.Filters[*ApplicationController]{
+        {Name: "session", Before: (*ApplicationController).requireAuthentication},
+    }
+}
+
+func (*Products) Filters() web.Filters[*Products] {
+    return web.Filters[*Products]{
+        {Skip: "session", Only: []string{"Show"}},
+        {Before: (*Products).loadProduct, Only: []string{"Show", "Update"}},
+    }
+}
+
+func (c Products) actions() web.Actions {
+    return web.BindActions(c, web.Methods[*Products]{
+        Show: (*Products).Show,
+        Update: (*Products).Update,
+    })
+}
+```
+
+Embed the exported parent by value. Grail reads each declaration once
+on a zero value at registration, parent first. Use method expressions
+to work on the request copy. A before method takes a context and returns
+`(nil, nil)` to continue, a response to halt or an error to fail.
+After methods run in reverse order on successful action and rendering,
+before publication. Around methods wrap later declarations, call
+`next()` once synchronously and can defer cleanup even on a halt or
+panic. Returning an error discards the buffered result.
+
+`Only` and `Except` select action names, including pages bound with
+`show.Run`. Unknown names, duplicate filter names and skipping an
+undeclared check fail at registration. A route alias reuses the same
+bound handler. For a custom action use `Methods.Custom` and route
+`actions.Custom("Subscribe")` explicitly, as in
+[Stockroom](../examples/store/web/products.go). Controllers declaring
+or inheriting filters must use `BindActions`. Standalone HTTP handlers
+keep their own access policy.
+
 ## HTML pages
 
 For an HTML Show action, return a concrete value such as

@@ -1479,3 +1479,25 @@ three 400 ms runs on Go 1.27.3, M5 Pro. Three alternating warm edits
 to products.go took 587 versus 584 ms median. The Stockroom web archive
 grew by 40 bytes. These measure overhead on an existing single-line
 form. They exclude browser time and storage of long text.
+
+## Controller filter costs
+
+Stockroom moved the member ID check from a wrapper on individual handlers
+to one declaration selecting five actions. The controller gained 18 Go
+lines and route setup lost nine. Scaffolded CRUD registration stayed the
+same length. The framework added 456 net Go lines for named action binding,
+filter declarations, selector checks, inheritance and safe callback
+execution. The ordinary single-action path still takes a method directly.
+
+On Go 1.27.3 darwin/arm64, five 300 ms runs of
+`BenchmarkProductShow` took 47.8–49.8 µs before and 43.7–44.9 µs
+after, with one SQL statement and 341 allocations in both. The first
+version allocated twice more per request. Binding leading before filters
+separately at startup removed that cost. Rejected creation remained at
+281 allocations, no SQL, with median times 17.2 and 17.1 µs. These
+sequential samples establish no speedup. With a source overlay for the
+previous bindings, `go list -export` measured the web archive growing
+from 1,546,154 to 2,292,926 bytes and Stockroom web from 28,107,868 to
+28,433,170. Compile time and inherited around-filter cost remain
+unmeasured. [Ordering and failure checks](../COVERAGE.md#controller-filters)
+cover the extra behavior.

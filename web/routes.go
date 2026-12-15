@@ -12,6 +12,7 @@ import (
 // Update accepts PATCH and PUT. Index belongs to plural resources only.
 type Actions struct {
 	Index, New, Create, Show, Edit, Update, Destroy http.HandlerFunc
+	custom                                          map[string]http.HandlerFunc
 }
 
 // Routes registers ordinary ServeMux patterns. Nesting starts at the

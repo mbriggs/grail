@@ -187,6 +187,27 @@ and 429. [Turbo Streams](examples/campfire/notices_test.go),
 [SSE](examples/campfire/events_test.go) and
 [audio ranges](examples/campfire/media_test.go) still use direct handlers.
 
+## Controller filters
+
+[Trace comparisons](web/filters_test.go) run a typed page, an explicit
+response and an alias against [Action Pack](web/testdata/filters.rb).
+They cover inherited skips, selectors, three halt points and interleaved
+before, after and around methods. Injected lookup, action, render and
+callback faults leave the outer writer untouched. A barrier holds a
+misused continuation open while the wrapper returns. Failed, repeated
+and retained continuations cannot publish a failed action.
+
+[Binding checks](web/filter_binding_test.go) overlap requests, reject
+unknown selectors and prevent direct dispatch from bypassing an inherited
+check. An embedded type alias beside a named field of the same type
+exposed a lookup panic. The binding now follows the anonymous field. A controller that
+shadowed ViewSnapshot could also conceal a shared pointer. Registration
+now checks the request setter itself.
+[Stockroom](examples/store/web/products.go) uses the same check on
+resource and custom actions. See [costs](docs/view-study.md#controller-filter-costs).
+Direct HTTP routes, streaming and application database commits stay
+outside the buffered action boundary.
+
 ## Controller dispatch
 
 [HTML resolution](internal/view/resolver_test.go) compares an escaped

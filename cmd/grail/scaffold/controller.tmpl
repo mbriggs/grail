@@ -25,15 +25,15 @@ func(c <%.Controller%>) actions(collection string) web.Actions {
  newPage:=web.Page("<%.Table%>/new",(*<%.Controller%>).New)
  edit:=web.Page("<%.Table%>/edit",(*<%.Controller%>).Edit)
  c.Views=loadViews(index,show,newPage,edit)
- return web.Actions{
-  Index:htmlOnly(web.Action(c,index.Run)),
-  New:htmlOnly(web.Action(c,newPage.Run)),
-  Show:htmlOnly(web.Action(c,show.Run)),
-  Edit:htmlOnly(web.Action(c,edit.Run)),
-  Create:htmlOnly(web.Action(c,(*<%.Controller%>).Create)),
-  Update:htmlOnly(web.Action(c,(*<%.Controller%>).Update)),
-  Destroy:htmlOnly(web.Action(c,(*<%.Controller%>).Destroy)),
- }
+ return web.BindActions(c,web.Methods[*<%.Controller%>]{
+  Index:index.Run,
+  New:newPage.Run,
+  Show:show.Run,
+  Edit:edit.Run,
+  Create:(*<%.Controller%>).Create,
+  Update:(*<%.Controller%>).Update,
+  Destroy:(*<%.Controller%>).Destroy,
+ },htmlOnly)
 }
 
 func(c *<%.Controller%>) Index(ctx context.Context)([]domain.<%.Model%>,error){

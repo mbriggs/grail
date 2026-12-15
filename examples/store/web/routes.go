@@ -31,19 +31,10 @@ func RoutesWithKeys(db record.DB, keys ...[]byte) (http.Handler, error) {
 	const collection = "products"
 	products := productsController{DB: db, notices: notices, Paths: "/" + collection}
 	mux.Handle("GET /{$}", http.RedirectHandler(string(products.Paths), http.StatusSeeOther))
-	product := web.NewRoutes(mux).Resources(collection, "id", web.Actions{
-		Index:   web.Action(products, (*productsController).Index),
-		New:     web.Action(products, (*productsController).New),
-		Create:  web.Action(products, (*productsController).Create),
-		Show:    products.member(showProduct.Run),
-		Edit:    products.member((*productsController).Edit),
-		Update:  products.member((*productsController).Update),
-		Destroy: products.member((*productsController).Destroy),
-	})
-	product.Resources("subscribers", "subscriber", web.Actions{
-		Create: products.member((*productsController).Subscribe),
-	})
-	handleUnsubscribe := web.Action(products, (*productsController).Unsubscribe)
+	actions := products.actions()
+	product := web.NewRoutes(mux).Resources(collection, "id", actions)
+	product.Resources("subscribers", "subscriber", web.Actions{Create: actions.Custom("Subscribe")})
+	handleUnsubscribe := actions.Custom("Unsubscribe")
 	mux.HandleFunc("GET /unsubscribe/{token}", handleUnsubscribe)
 	mux.HandleFunc("POST /unsubscribe/{token}", handleUnsubscribe)
 	// grail:resources

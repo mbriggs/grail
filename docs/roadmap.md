@@ -11,15 +11,6 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
 
 ## Now · Application routes, controller filters and authentication
 
-- [ ] **Inherited filters.** Build [D56](../DECISIONS.md#d56-how-should-routes-and-controller-filters-compose)
-  on the [generated route tree](../COVERAGE.md#scaffold-onboarding).
-  Exercise a typed page, an explicit response
-  and an aliased action through the same request-scoped chain. Compare
-  Rails traces for only, except, skips, halts at each position, after
-  ordering and nested around cleanup. Fail startup on invalid selectors.
-  Prove a child declaration cannot shadow a parent check. Inject lookup,
-  action and render failures and panics. Check isolation under concurrent
-  requests and zero publication of failed responses.
 - [ ] **Authentication by default.** Apply [D55](../DECISIONS.md#d55-what-should-installing-authentication-do-to-existing-routes)
   to [existing shops](../COVERAGE.md#editable-session-handlers) on both
   engines. Demonstrate the access change on installation, then opt out

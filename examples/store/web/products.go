@@ -136,14 +136,32 @@ func (c *productsController) detail(entry view.Entry[*productsController, invent
 
 var showProduct = dispatch.Implicit("templates/products/show.html.grail", (*productsController).Show, (*productsController).showPage)
 
-func (c productsController) member(action func(*productsController, context.Context) (web.Response, error)) http.HandlerFunc {
-	return web.Action(c, func(controller *productsController, ctx context.Context) (web.Response, error) {
-		id, err := web.ID(controller.Request)
-		if err != nil {
-			return nil, err
-		}
-		controller.ID = id
-		return action(controller, ctx)
+func (*productsController) Filters() web.Filters[*productsController] {
+	return web.Filters[*productsController]{{
+		Before: (*productsController).identify,
+		Only:   []string{"Show", "Edit", "Update", "Destroy", "Subscribe"},
+	}}
+}
+
+func (c *productsController) identify(context.Context) (web.Response, error) {
+	id, err := web.ID(c.Request)
+	c.ID = id
+	return nil, err
+}
+
+func (c productsController) actions() web.Actions {
+	return web.BindActions(c, web.Methods[*productsController]{
+		Index:   (*productsController).Index,
+		New:     (*productsController).New,
+		Create:  (*productsController).Create,
+		Show:    showProduct.Run,
+		Edit:    (*productsController).Edit,
+		Update:  (*productsController).Update,
+		Destroy: (*productsController).Destroy,
+		Custom: map[string]func(*productsController, context.Context) (web.Response, error){
+			"Subscribe":   (*productsController).Subscribe,
+			"Unsubscribe": (*productsController).Unsubscribe,
+		},
 	})
 }
 

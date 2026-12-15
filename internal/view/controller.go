@@ -15,7 +15,7 @@ const NoLayout = "-"
 // Empty choices inherit. A named choice must exist. Only a missing
 // conventional layout allows us to try the next controller.
 func ControllerLayout[C, Base any](lookup func(string) error, defaultName, override string) (string, error) {
-	chain, err := controllers(reflect.TypeFor[C](), reflect.TypeFor[Base]())
+	chain, err := ControllerChain(reflect.TypeFor[C](), reflect.TypeFor[Base]())
 	if err != nil {
 		return "", err
 	}
@@ -50,9 +50,9 @@ func ControllerLayout[C, Base any](lookup func(string) error, defaultName, overr
 	return "", nil
 }
 
-// Layout inheritance follows only value embeddings that lead to web.Controller.
+// ControllerChain follows only value embeddings that lead to web.Controller.
 // Ignore anonymous helper types and never follow a pointer into shared state.
-func controllers(t, base reflect.Type) ([]reflect.Type, error) {
+func ControllerChain(t, base reflect.Type) ([]reflect.Type, error) {
 	if t == base {
 		return []reflect.Type{}, nil
 	}
@@ -62,7 +62,7 @@ func controllers(t, base reflect.Type) ([]reflect.Type, error) {
 			if !field.Anonymous || field.Type.Kind() != reflect.Struct {
 				continue
 			}
-			parents, err := controllers(field.Type, base)
+			parents, err := ControllerChain(field.Type, base)
 			if err != nil {
 				return nil, err
 			}

@@ -1,0 +1,356 @@
+package web
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"testing/synctest"
+)
+
+type filterController struct {
+	Controller
+	stop  string
+	trace *[]string
+}
+
+func (c *filterController) log(s string) { *c.trace = append(*c.trace, s) }
+
+func (c *filteredCatalog) page(context.Context) (string, error) {
+	c.log("action")
+	return c.Request.PathValue("value"), nil
+}
+
+func (c *filteredCatalog) update(context.Context) (Response, error) {
+	c.log("action")
+	return func(w http.ResponseWriter) error { _, err := w.Write([]byte("ok")); return err }, nil
+}
+
+type testFilter = Filter[*filterController]
+
+func beforeStep(name string) testFilter {
+	return testFilter{Name: name, Before: func(c *filterController, _ context.Context) (Response, error) {
+		c.log(name)
+		if c.stop == name {
+			return func(w http.ResponseWriter) error { w.WriteHeader(403); return nil }, nil
+		}
+		return nil, nil
+	}}
+}
+
+func aroundStep(name string) testFilter {
+	return testFilter{Name: name, Around: func(c *filterController, _ context.Context, next func() error) error {
+		c.log("+" + name)
+		defer c.log("-" + name)
+		return next()
+	}}
+}
+
+var filterTraces = []struct {
+	action, stop string
+	status       int
+	trace        string
+}{
+	{"index", "", 200, "+outer +inner action observe -inner audit -outer"},
+	{"show", "", 200, "+outer authenticate +inner load action observe -inner audit -outer"},
+	{"update", "", 200, "+outer authenticate +inner load authorize action observe -inner audit -outer"},
+	{"update", "authenticate", 403, "+outer authenticate -outer"},
+	{"update", "load", 403, "+outer authenticate +inner load -inner -outer"},
+	{"update", "authorize", 403, "+outer authenticate +inner load authorize -inner -outer"},
+}
+
+type FilterParent struct {
+	Controller
+	stop  string
+	trace *[]string
+}
+
+func (c *FilterParent) log(s string) { *c.trace = append(*c.trace, s) }
+func (*FilterParent) Filters() Filters[*FilterParent] {
+	return Filters[*FilterParent]{
+		{Around: func(c *FilterParent, _ context.Context, next func() error) error {
+			c.log("+outer")
+			defer c.log("-outer")
+			return next()
+		}},
+		{Name: "authenticate", Before: func(c *FilterParent, _ context.Context) (Response, error) { return c.check("authenticate") }},
+		{After: func(c *FilterParent, _ context.Context) error { c.log("audit"); return nil }},
+	}
+}
+func (c *FilterParent) check(s string) (Response, error) {
+	c.log(s)
+	if c.stop == s {
+		return func(w http.ResponseWriter) error { w.WriteHeader(http.StatusForbidden); return nil }, nil
+	}
+	return nil, nil
+}
+
+type filteredCatalog struct{ FilterParent }
+
+func (*filteredCatalog) Filters() Filters[*filteredCatalog] {
+	return Filters[*filteredCatalog]{
+		{Skip: "authenticate", Only: []string{"Index"}},
+		{Around: func(c *filteredCatalog, _ context.Context, next func() error) error {
+			c.log("+inner")
+			defer c.log("-inner")
+			return next()
+		}},
+		{Before: func(c *filteredCatalog, _ context.Context) (Response, error) { return c.check("load") }, Except: []string{"Index"}},
+		{Before: func(c *filteredCatalog, _ context.Context) (Response, error) { return c.check("authorize") }, Only: []string{"Update"}},
+		{After: func(c *filteredCatalog, _ context.Context) error { c.log("observe"); return nil }},
+	}
+}
+
+func TestFilterTraces(t *testing.T) {
+	page := Page("catalog/show", (*filteredCatalog).page)
+	views, err := LoadViews(fstest.MapFS{"catalog/show.html.grail": {Data: []byte("{{ data }}")}}, page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range filterTraces {
+		t.Run(tc.action+"/"+tc.stop, func(t *testing.T) {
+			t.Parallel()
+			var trace []string
+			base := filteredCatalog{FilterParent{Controller: Controller{Views: views}, stop: tc.stop, trace: &trace}}
+			actions := BindActions(base, Methods[*filteredCatalog]{Index: page.Run, Show: page.Run, Update: (*filteredCatalog).update})
+			handler := map[string]http.HandlerFunc{"index": actions.Index, "show": actions.Show, "update": actions.Update}[tc.action]
+			mux := http.NewServeMux()
+			mux.HandleFunc("/products/{value}", handler)
+			mux.HandleFunc("/alias/{value}", handler)
+			for _, path := range []string{"/products/ok", "/alias/ok"} {
+				trace = nil
+				w := httptest.NewRecorder()
+				mux.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+				if w.Code != tc.status || strings.Join(trace, " ") != tc.trace || (w.Body.String() == "ok") != (tc.status == 200) {
+					t.Fatal(path, w.Code, trace, w.Body)
+				}
+			}
+		})
+	}
+}
+
+func TestRailsFilterTraces(t *testing.T) {
+	root := os.Getenv("GRAIL_RAILS_ROOT")
+	if root == "" {
+		t.Skip("set GRAIL_RAILS_ROOT for Action Pack filters")
+	}
+	var input [][2]string
+	for _, tc := range filterTraces {
+		input = append(input, [2]string{tc.action, tc.stop})
+	}
+	var data bytes.Buffer
+	if err := json.NewEncoder(&data).Encode(input); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/actionpack/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionview/lib", "testdata/filters.rb")
+	cmd.Stdin = &data
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatal(err, string(out))
+	}
+	var traces []struct {
+		Status int
+		Trace  []string
+	}
+	if err := json.Unmarshal(out, &traces); err != nil || len(traces) != len(filterTraces) {
+		t.Fatal(err, string(out))
+	}
+	for i, tc := range filterTraces {
+		if traces[i].Status != tc.status || strings.Join(traces[i].Trace, " ") != tc.trace {
+			t.Fatal(tc, traces[i])
+		}
+	}
+}
+
+func TestFilterSelectors(t *testing.T) {
+	for _, entry := range []testFilter{
+		{}, {Skip: "missing"}, beforeStep("parent"), {Skip: "parent", Only: []string{"typo"}},
+		{Skip: "parent", Except: []string{}}, {Skip: "parent", Only: []string{"show"}, Except: []string{"show"}},
+	} {
+		if _, err := compileFilters([]string{"show"}, []testFilter{beforeStep("parent")}, []testFilter{entry}); err == nil {
+			t.Fatal(entry.Name)
+		}
+	}
+	if _, err := compileFilters[*filterController]([]string{"show", "show"}); err == nil {
+		t.Fatal("duplicate action")
+	}
+}
+
+func TestFilterPrefix(t *testing.T) {
+	for _, stop := range []string{"auth", "cancel", "failure", ""} {
+		t.Run(stop, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			fault := errors.New("session store")
+			var trace []string
+			chain := []testFilter{beforeStep("auth"), {Before: func(c *filterController, _ context.Context) (Response, error) {
+				c.log("load")
+				switch stop {
+				case "cancel":
+					cancel()
+				case "failure":
+					return nil, fault
+				}
+				return nil, nil
+			}}, aroundStep("outer")}
+			act := filtered(chain, func(c *filterController, _ context.Context) (Response, error) {
+				c.log("action")
+				return func(w http.ResponseWriter) error { w.WriteHeader(204); return nil }, nil
+			})
+			w := httptest.NewRecorder()
+			r := httptest.NewRequestWithContext(ctx, "GET", "/", nil)
+			err := Dispatch(w, r, filterController{trace: &trace, stop: stop}, act)
+			status, want := 200, "auth load"
+			var wantErr error
+			switch stop {
+			case "auth":
+				status, want = 403, "auth"
+			case "cancel":
+				wantErr = context.Canceled
+			case "failure":
+				wantErr = fault
+			default:
+				status, want = 204, "auth load +outer action -outer"
+			}
+			if err != wantErr || w.Code != status || strings.Join(trace, " ") != want {
+				t.Fatal(err, w, trace)
+			}
+		})
+	}
+}
+
+func TestFilterFailures(t *testing.T) {
+	fault := errors.New("broken")
+	for _, at := range []string{"lookup", "action", "render", "after", "status", "nil"} {
+		for _, panics := range []bool{false, true} {
+			if panics && (at == "status" || at == "nil") {
+				continue
+			}
+			t.Run(at, func(t *testing.T) {
+				var trace []string
+				base := filterController{trace: &trace}
+				fail := func(where string) error {
+					if where != at {
+						return nil
+					}
+					if panics {
+						panic(fault)
+					}
+					return fault
+				}
+				chain := []testFilter{
+					aroundStep("outer"),
+					{Before: func(*filterController, context.Context) (Response, error) { return nil, fail("lookup") }},
+					aroundStep("inner"),
+					{After: func(*filterController, context.Context) error { return fail("after") }},
+				}
+				act := filtered(chain, func(c *filterController, ctx context.Context) (Response, error) {
+					if at == "nil" {
+						return nil, nil
+					}
+					return func(w http.ResponseWriter) error {
+						w.Header().Set("Set-Cookie", "private=1")
+						w.Header().Set("Location", "/secret")
+						if at == "status" {
+							w.WriteHeader(101)
+						}
+						_, _ = w.Write([]byte("partial"))
+						return fail("render")
+					}, fail("action")
+				})
+				w := httptest.NewRecorder()
+				w.Header().Set("X-Outer", "kept")
+				var err error
+				var caught bool
+				func() {
+					defer func() {
+						if got := recover(); got != nil {
+							if !panics || got != fault {
+								t.Fatal(got)
+							}
+							caught = true
+							err = fault
+						}
+					}()
+					err = Dispatch(w, httptest.NewRequest("GET", "/", nil), base, act)
+				}()
+				want := []string{"+outer", "+inner", "-inner", "-outer"}
+				if at == "lookup" {
+					want = []string{"+outer", "-outer"}
+				}
+				if caught != panics || err == nil || at != "status" && at != "nil" && err != fault || !slices.Equal(trace, want) || w.Body.Len() != 0 || len(w.Header()) != 1 || w.Header().Get("X-Outer") != "kept" {
+					t.Fatal(err, trace, w)
+				}
+			})
+		}
+	}
+}
+
+func TestFilterContinuation(t *testing.T) {
+	failure := errors.New("render")
+	cleanup := errors.New("cleanup")
+	inner := func() error { return failure }
+	if err := runAround(func(next func() error) error { _ = next(); return nil }, inner); err != failure {
+		t.Fatal(err)
+	}
+	if err := runAround(func(next func() error) error { _ = next(); return cleanup }, inner); !errors.Is(err, failure) || !errors.Is(err, cleanup) {
+		t.Fatal(err)
+	}
+	if err := runAround(func(next func() error) error { defer func() { recover() }(); return next() }, func() error { panic("render") }); !errors.Is(err, errFilterNext) {
+		t.Fatal(err)
+	}
+
+	var retained func() error
+	calls := 0
+	run := func() error { calls++; return nil }
+	err := runAround(func(next func() error) error { retained = next; return next() }, run)
+	if err != nil || !errors.Is(retained(), errFilterNext) || calls != 1 {
+		t.Fatal(err, calls)
+	}
+	err = runAround(func(next func() error) error { _ = next(); _ = next(); return nil }, run)
+	if !errors.Is(err, errFilterNext) || calls != 2 {
+		t.Fatal(err, calls)
+	}
+	err = runAround(func(next func() error) error { return nil }, run)
+	if !errors.Is(err, errFilterNext) || calls != 2 {
+		t.Fatal(err, calls)
+	}
+}
+
+func TestFilterEarlyReturn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := httptest.NewRecorder()
+		started, release := make(chan struct{}), make(chan struct{})
+		out := make(chan error, 1)
+		act := filtered([]testFilter{{Around: func(_ *filterController, _ context.Context, next func() error) error {
+			go next()
+			<-started
+			return nil
+		}}}, func(*filterController, context.Context) (Response, error) {
+			return func(w http.ResponseWriter) error {
+				w.Header().Set("Set-Cookie", "private=1")
+				close(started)
+				<-release
+				_, err := w.Write([]byte("private"))
+				return err
+			}, nil
+		})
+		go func() { out <- Dispatch(w, httptest.NewRequest("GET", "/", nil), filterController{}, act) }()
+		synctest.Wait()
+		if len(out) != 0 {
+			t.Fatal("dispatch returned while rendering")
+		}
+		close(release)
+		if err := <-out; !errors.Is(err, errFilterNext) || len(w.Header()) != 0 || w.Body.Len() != 0 {
+			t.Fatal(err, w)
+		}
+	})
+}

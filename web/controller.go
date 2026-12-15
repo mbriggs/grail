@@ -7,6 +7,9 @@ import (
 	"maps"
 	"net/http"
 	"reflect"
+	"sync"
+
+	"grail/internal/view"
 )
 
 // Controller holds the current request. Embed it by value and initialize
@@ -37,35 +40,71 @@ type controllerPointer[C any] interface {
 	controller
 }
 
-// setRequest has a pointer receiver. If the value type already implements
-// controller, a promoted method reaches through a pointer (or interface)
-// that copying the controller would leave shared between requests.
+// A value with setRequest promotes it through a shared pointer or interface.
+// Check this method alone since the value can shadow ViewSnapshot.
 func checkController[C any]() error {
 	t := reflect.TypeFor[C]()
-	if t.Implements(reflect.TypeFor[controller]()) {
+	if t.Implements(reflect.TypeFor[interface{ setRequest(*http.Request) }]()) {
 		return fmt.Errorf("web: %v must embed its controller by value", t)
 	}
 	return nil
 }
 
-// Action binds a method expression to a handler. Each request gets a
-// shallow copy of base. Failure handles action and rendering errors.
+// Unnamed handlers must never bypass an inherited filter, even when
+// another embedded type hides the promoted Filters method. Dispatch can
+// run directly on every request, so cache the check by concrete type.
+var plainControllers sync.Map
+
+func plainController[C any]() error {
+	t := reflect.TypeFor[C]()
+	if _, ok := plainControllers.Load(t); ok {
+		return nil
+	}
+	if err := checkController[C](); err != nil {
+		return err
+	}
+	chain, err := view.ControllerChain(t, reflect.TypeFor[Controller]())
+	if err != nil {
+		return err
+	}
+	for _, parent := range chain {
+		if _, ok := reflect.PointerTo(parent).MethodByName("Filters"); ok {
+			return fmt.Errorf("web: %v declares filters, use BindActions", parent)
+		}
+	}
+	plainControllers.Store(t, true)
+	return nil
+}
+
+// Action binds a single method on a controller without filters. For
+// controllers with filters, use BindActions to name the action at startup.
 func Action[C any, P controllerPointer[C]](base C, action func(P, context.Context) (Response, error)) http.HandlerFunc {
+	if err := plainController[C](); err != nil {
+		panic(err)
+	}
+	return handler(base, action)
+}
+
+func handler[C any, P controllerPointer[C]](base C, action func(P, context.Context) (Response, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if err := Dispatch(w, r, base, action); err != nil {
+		if err := dispatch(w, r, base, action); err != nil {
 			Failure(w, r, err)
 		}
 	}
 }
 
-// Dispatch takes a fresh controller value. Shared dependencies are shallow copies.
-// Middleware owns the outer writer and all headers it set before dispatch.
+// Dispatch takes a fresh controller value without filters. Middleware
+// owns the outer writer and all headers it set before dispatch.
 func Dispatch[C any, P controllerPointer[C]](w http.ResponseWriter, r *http.Request, c C, action func(P, context.Context) (Response, error)) error {
-	ctx := r.Context()
-	if err := ctx.Err(); err != nil {
+	if err := plainController[C](); err != nil {
 		return err
 	}
-	if err := checkController[C](); err != nil {
+	return dispatch(w, r, c, action)
+}
+
+func dispatch[C any, P controllerPointer[C]](w http.ResponseWriter, r *http.Request, c C, action func(P, context.Context) (Response, error)) error {
+	ctx := r.Context()
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	controller := P(&c)
@@ -80,24 +119,12 @@ func Dispatch[C any, P controllerPointer[C]](w http.ResponseWriter, r *http.Requ
 // Send stages headers and body until response succeeds. An error while
 // writing the completed body to the client cannot undo committed headers.
 func Send(ctx context.Context, w http.ResponseWriter, response Response) error {
-	if response == nil {
-		return fmt.Errorf("web: missing response")
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
 	// Stage middleware defaults too, so Set, Add and Del behave as they
 	// would on the original writer without leaking failed edits.
 	headers := w.Header()
 	out := &buffer{header: headers.Clone()}
-	if err := response(out); err != nil {
+	if err := stage(ctx, out, response); err != nil {
 		return err
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if out.err != nil {
-		return out.err
 	}
 	if out.status == 0 {
 		out.frozen = out.header.Clone()
@@ -109,6 +136,26 @@ func Send(ctx context.Context, w http.ResponseWriter, response Response) error {
 	}
 	_, err := out.body.WriteTo(w)
 	return err
+}
+
+// Check rendering failures before any success callbacks can run.
+func stage(ctx context.Context, w http.ResponseWriter, response Response) error {
+	if response == nil {
+		return fmt.Errorf("web: missing response")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := response(w); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if out, ok := w.(*buffer); ok {
+		return out.err
+	}
+	return nil
 }
 
 type buffer struct {
