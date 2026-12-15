@@ -1243,6 +1243,13 @@ mux.Handle("/inbound", mailbox.Relay{DB: pool, Password: password, MaxBytes: 1 <
 worked, err := mailbox.ProcessOne(ctx, pool, routeStop)
 ```
 
+Require a pool for the HTTP relay. With a caller-owned transaction the
+trial returned 204 after savepoint release and the caller then rolled
+back both writes. Keep transaction support in `Receive` for callers that
+own acknowledgement. If the [commit reply is lost](internal/mailbox/inbound_test.go),
+return 500. A sender retry before purge either finds the committed pair
+or creates it after the failed transaction.
+
 A synchronous handler would avoid a queue but make the provider wait for
 application work and own its retries. Rails enqueues routing after commit
 and stores raw mail through Active Storage. Keeping bytes and jobs in

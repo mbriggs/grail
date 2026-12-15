@@ -373,9 +373,11 @@ can involve a package, editable generated code or a library integration.
   after repair. [Stockroom](../examples/store/inventory/mail_test.go)
   replays an old unsubscribe after purge against a replacement subscription.
   A concurrent duplicate waits for the purge to commit or roll back.
+  After a lost commit reply, sender retry leaves one receipt and one
+  routing job whether PostgreSQL committed or rejected the first attempt.
 - [ ] **Inbound integration.** Resolve [D51](../DECISIONS.md#d51-where-does-inbound-delivery-commit).
   Exercise the installed schema, public relay, worker and cleanup together.
-  Repeat both recovery cases through the public path.
+  Repeat the recovery cases through the public path.
 - [x] **Return after sign-in (D45).** [Campfire](../examples/campfire/PORT.md#returning-after-sign-in)
   checks local return paths through Chromium and a trusted proxy, including
   failed sign-in, background requests, invalid signatures and expiry.

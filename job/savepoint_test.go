@@ -3,8 +3,6 @@ package job
 import (
 	"context"
 	"errors"
-	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -13,50 +11,6 @@ import (
 	"grail/internal/testdb"
 	"grail/record"
 )
-
-// Either cancel before transmission, leaving PostgreSQL ready to commit
-// the failed work, or consume the reply and lose the connection.
-type commandFault struct {
-	command string
-	skip    bool
-	drop    *atomic.Bool
-	conn    *pgx.Conn
-}
-
-func (f *commandFault) TraceQueryStart(ctx context.Context, conn *pgx.Conn, q pgx.TraceQueryStartData) context.Context {
-	if f.command != "" && strings.HasPrefix(strings.ToLower(q.SQL), f.command) {
-		if f.skip {
-			f.skip = false
-			return ctx
-		}
-		f.command = ""
-		f.conn = conn
-		if f.drop != nil {
-			f.drop.Store(true)
-			return ctx
-		}
-		ctx, cancel := context.WithCancel(ctx)
-		cancel()
-		return ctx
-	}
-	return ctx
-}
-
-func (*commandFault) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
-
-func (f *commandFault) check(t *testing.T, err error) {
-	t.Helper()
-	if f.conn == nil || err == nil {
-		t.Fatalf("command=%q err=%v", f.command, err)
-	}
-	if f.drop == nil {
-		if !errors.Is(err, context.Canceled) {
-			t.Fatal(err)
-		}
-	} else if f.drop.Load() || !f.conn.IsClosed() {
-		t.Fatalf("reply pending=%v closed=%v err=%v", f.drop.Load(), f.conn.IsClosed(), err)
-	}
-}
 
 func TestSavepointFailure(t *testing.T) {
 	t.Parallel()
@@ -74,12 +28,12 @@ func testSavepointFailure(t *testing.T, stage, cmd, fault string) {
 	ctx, events := captureEvents(t)
 	db := testdb.Postgres(t, Migrations())
 	cfg := db.Config()
-	f := &commandFault{}
+	f := &testdb.CommandFault{}
 	cfg.ConnConfig.Tracer = f
 
 	if fault == "lost" {
 		cfg.MaxConns = 1
-		f.drop = testdb.DropNextReply(cfg.ConnConfig)
+		f.Drop = testdb.DropNextReply(cfg.ConnConfig)
 
 	}
 	worker, err := pgxpool.NewWithConfig(ctx, cfg)
@@ -89,7 +43,7 @@ func testSavepointFailure(t *testing.T, stage, cmd, fault string) {
 	rejected := errors.New("application failure")
 	write := func(tx pgx.Tx) error {
 		check(t, Queue[int]("effect").Enqueue(t.Context(), tx, 2))
-		f.command = cmd + " savepoint "
+		f.Prefix = cmd + " savepoint "
 		if cmd == "rollback to" {
 			return rejected
 		}
@@ -103,7 +57,7 @@ func testSavepointFailure(t *testing.T, stage, cmd, fault string) {
 				return err
 			}
 			// Finish the individual producer savepoint first. Fail the pair.
-			f.skip = true
+			f.SkipFirst = true
 			return write(tx)
 		}}
 		_, err = BatchCallbacks(worker, ForCallbacks(p))(ctx)
@@ -147,7 +101,10 @@ func testSavepointFailure(t *testing.T, stage, cmd, fault string) {
 	}
 	var effects int
 	check(t, db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.pending WHERE queue<>'work'").Scan(&effects))
-	f.check(t, err)
+	f.Check(t)
+	if err == nil || fault == "cancel" && !errors.Is(err, context.Canceled) {
+		t.Fatal("unexpected savepoint result", err)
+	}
 	if effects != 0 || cmd == "rollback to" && !errors.Is(err, rejected) {
 		t.Fatalf("effects=%d err=%v", effects, err)
 	}
@@ -166,7 +123,7 @@ func TestJobCommitReply(t *testing.T) {
 			const q Queue[int] = "commit"
 			check(t, (Producer[int]{Queue: q}).Enqueue(ctx, db, 1))
 			cfg := db.Config().ConnConfig
-			f := &commandFault{drop: testdb.DropNextReply(cfg)}
+			f := &testdb.CommandFault{Drop: testdb.DropNextReply(cfg)}
 			cfg.Tracer = f
 			conn, err := pgx.ConnectConfig(ctx, cfg)
 			check(t, err)
@@ -183,12 +140,15 @@ func TestJobCommitReply(t *testing.T) {
 						_, err = tx.Exec(ctx, "INSERT INTO effects VALUES($1)", id)
 						check(t, err)
 					}
-					f.command = "commit"
+					f.Prefix = "commit"
 				}
 				return nil
 			}
 			_, err = q.WorkOneTx(ctx, conn, handle)
-			f.check(t, err)
+			f.Check(t)
+			if err == nil {
+				t.Fatal("missing commit error")
+			}
 			checkKinds(t, *events, Enqueue, Claim, Started, Interrupted)
 			if commits != 0 || rollbacks != 0 {
 				t.Fatal("unconfirmed transaction ran callbacks")

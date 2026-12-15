@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"grail/internal/jobrun"
 	"grail/job"
 	"grail/record"
@@ -30,14 +31,16 @@ const Schema = `CREATE TABLE inbound_emails (
 
 const route job.Queue[int64] = "grail.mailbox.route"
 
+// Relay must own the commit. Releasing a caller’s savepoint cannot
+// acknowledge delivery to an external sender.
 type Relay struct {
-	DB       record.DB
+	DB       *pgxpool.Pool
 	Password string
 	MaxBytes int64
 }
 
 func (relay Relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if relay.Password == "" || relay.MaxBytes <= 0 || r.TLS == nil {
+	if relay.DB == nil || relay.Password == "" || relay.MaxBytes <= 0 || r.TLS == nil {
 		http.NotFound(w, r)
 		return
 	}

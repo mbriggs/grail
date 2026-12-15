@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"grail/internal/testdb"
 	"grail/job"
 	"grail/record"
@@ -43,6 +44,7 @@ func TestRelay(t *testing.T) {
 	}
 	const kind = "message/rfc822"
 	send(Relay{}, "", kind, source, 404, nil)
+	send(Relay{Password: "secret", MaxBytes: 256}, "secret", kind, source, 404, nil)
 	send(relay, "secret", kind, source, 404, func(r *http.Request) { r.TLS = nil })
 	send(relay, "secret", kind, source, 405, func(r *http.Request) { r.Method = "GET" })
 	send(relay, "wrong", kind, source, 401, nil)
@@ -72,6 +74,65 @@ func TestRelay(t *testing.T) {
 	var count int
 	if err := db.QueryRow(ctx, `SELECT count(*) FROM grail_jobs.pending`).Scan(&count); err != nil || count != 1 {
 		t.Fatal(count, err)
+	}
+}
+
+// The sender retries the same source after an ambiguous HTTP failure.
+// Only the database knows whether the first COMMIT succeeded.
+func TestRelayCommitReply(t *testing.T) {
+	t.Parallel()
+	for _, outcome := range []string{"accepted", "rejected"} {
+		t.Run(outcome, func(t *testing.T) {
+			ctx, db := t.Context(), testdb.Postgres(t, job.Migrations())
+			if _, err := db.Exec(ctx, Schema); err != nil {
+				t.Fatal(err)
+			}
+			if outcome == "rejected" {
+				if _, err := db.Exec(ctx, `CREATE TABLE allowed(id bigint PRIMARY KEY);
+ ALTER TABLE inbound_emails ADD CONSTRAINT reject_receipt FOREIGN KEY(id)
+ REFERENCES allowed DEFERRABLE INITIALLY DEFERRED`); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cfg := db.Config()
+			cfg.MaxConns = 1
+			fault := &testdb.CommandFault{Prefix: "commit", Drop: testdb.DropNextReply(cfg.ConnConfig)}
+			cfg.ConnConfig.Tracer = fault
+			pool, err := pgxpool.NewWithConfig(ctx, cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer pool.Close()
+			const source = "To: ada@example.org\r\n\r\nhello"
+			relay := Relay{DB: pool, Password: "secret", MaxBytes: 256}
+			post := func(status, want int) {
+				t.Helper()
+				r := httptest.NewRequestWithContext(ctx, "POST", "https://example.org/", strings.NewReader(source))
+				r.SetBasicAuth("actionmailbox", "secret")
+				r.Header.Set("Content-Type", "message/rfc822")
+				w := httptest.NewRecorder()
+				relay.ServeHTTP(w, r)
+				if w.Code != status {
+					t.Fatalf("got HTTP %d, want %d", w.Code, status)
+				}
+				var receipts, jobs, matched int
+				err := db.QueryRow(ctx, `SELECT count(r.id),count(j.id),count(*) FILTER(WHERE r.source=$1 AND j.queue=$2)
+ FROM inbound_emails r FULL JOIN grail_jobs.pending j ON j.payload=to_jsonb(r.id)`, []byte(source), string(route)).Scan(&receipts, &jobs, &matched)
+				if err != nil || receipts != want || jobs != want || matched != want {
+					t.Fatalf("receipts=%d jobs=%d matched=%d want=%d err=%v", receipts, jobs, matched, want, err)
+				}
+			}
+			if outcome == "rejected" {
+				post(500, 0)
+				if _, err := db.Exec(ctx, "ALTER TABLE inbound_emails DROP CONSTRAINT reject_receipt"); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				post(500, 1)
+			}
+			fault.Check(t)
+			post(204, 1)
+		})
 	}
 }
 
