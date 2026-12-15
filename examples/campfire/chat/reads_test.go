@@ -79,7 +79,7 @@ INSERT INTO messages(room_id,creator_id,body)
 			f.Original[0] = 'x'
 			var retained uintptr
 			if mode == "tracked" {
-				if f.revision == nil || f.revision.Original[0] != 'a' || !MessageFiles.Changes(f).Changed(MessageFiles.Original) {
+				if f.revision == nil || f.revision.Original[0] != 'a' || !MessageFiles.Changes(f).Changed(MessageFiles.OriginalColumn) {
 					b.Fatal("lost in-place edit")
 				}
 				retained = reflect.TypeFor[MessageFile]().Size() + uintptr(cap(f.revision.Original))
@@ -196,9 +196,27 @@ func BenchmarkPendingEdits(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
 			d := MessageFiles.Changes(file)
-			if !d.Changed(&MessageFiles.Preview) || d.Changed(&MessageFiles.Original) {
+			if !d.Changed(&MessageFiles.Preview) || d.Changed(&MessageFiles.OriginalColumn) {
 				b.Fatal(d.Names())
 			}
 		}
 	})
+}
+
+func TestFileOriginal(t *testing.T) {
+	preview := []byte("small")
+	f := MessageFile{MessageID: 1, Original: []byte("large"), Preview: &preview}
+	snapshotMessageFile(&f)
+	f.Message = &Message{ID: 1}
+	f.Original[0] = 'L'
+	original, ok := MessageFiles.Original(f)
+	if !ok || original.Message != nil || original.revision != nil || string(original.Original) != "large" || string(*original.Preview) != "small" {
+		t.Fatal(original)
+	}
+	original.Original[0] = 'L'
+	(*original.Preview)[0] = 'S'
+	d := MessageFiles.Changes(f)
+	if !d.Changed(MessageFiles.OriginalColumn) || d.Changed(MessageFiles.Preview) || string(*f.Preview) != "small" {
+		t.Fatal("aliased file", d.Names())
+	}
 }

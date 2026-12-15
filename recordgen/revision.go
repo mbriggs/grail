@@ -43,7 +43,18 @@ func (g *generator) snapshot(t schema.Table, model string) {
 			g.cloneField(&g.body, field, typ, 0)
 		}
 	}
-	g.body.WriteString("row.revision=&original\n}\n")
+	g.body.WriteString("row.revision=&original\n}\n\n")
+	fmt.Fprintf(&g.body, `// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (ops%[1]s) Original(row %[1]s) (%[1]s, bool) {
+ if row.revision == nil {
+ return %[1]s{}, false
+ }
+ baseline := *row.revision
+ snapshot%[1]s(&baseline)
+ return *baseline.revision, true
+}
+
+`, model)
 }
 
 // Keys can outlive their input rows in scopes, cursors and deferred writes.

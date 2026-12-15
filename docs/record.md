@@ -1141,6 +1141,28 @@ the Rails revision input comparison and checks that mutating a returned
 pointer or image leaves the private baseline intact. [D24](../DECISIONS.md#d24-keep-changed-names-and-copy-the-original-on-demand)
 selects the copy variant and names the method `Original`.
 
+### Generated originals
+
+The generator now emits `Original` on tracked tables. An application
+that already has two rows reads their fields directly. A pending diff
+retains only names. In Campfire, the `original` column remains
+`file.Original` on a row and becomes `MessageFiles.OriginalColumn` on
+the table to leave room for `MessageFiles.Original(file)`.
+
+The [pending edit benchmark](../examples/campfire/chat/reads_test.go)
+used 64 bytes and three allocations per operation in both cases.
+Medians over three 500 ms runs with six processors were 3.16 µs for
+the emoji and 170 µs for the file during concurrent verification.
+Compare allocation counts with the earlier trial. Host load differed.
+Neither case issues SQL or requests a copy of the original.
+
+The implementation removes about 30 net framework and generator lines,
+adds 180 generated lines across 20 models and changes two lines in
+Campfire's attachment writer. The chat archive was 263,108,014 bytes
+with 515,078 symbols. Three warm-export compiles on Go 1.27.3 darwin/arm64
+took 9.33–9.55 s with a 9.47 s median during verification. This run
+does not establish an isolated build baseline.
+
 ## Audit sequence
 
 1. **Records and persistence.** Follow New, Find, edit, Save, conflict,

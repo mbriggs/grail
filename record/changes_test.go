@@ -82,16 +82,17 @@ func TestDiffColumnValues(t *testing.T) {
 	record.Compare(&diff, arel.Column[item, []byte]("empty"), nil, []byte{})
 	value := arel.Column[item, any]("value")
 	record.Compare(&diff, value, any([]byte("a")), any([]byte("a")))
-	if diff.Changed(value) {
+	if diff.Changed(value) || diff.Names() == nil {
 		t.Fatal("dynamic blobs differ")
 	}
 	record.Compare(&diff, value, any([]byte("a")), any("a"))
 	record.Compare(&diff, arel.Column[item, []int]("ids"), []int{1}, []int{1, 2})
-	if !slices.Equal(diff.Names(), []string{"empty", "value", "ids"}) || record.ChangeFor(diff, data).Changed() {
+	if !slices.Equal(diff.Names(), []string{"empty", "value", "ids"}) || diff.Changed(data) {
 		t.Fatal(diff.Names())
 	}
-	if got := record.ChangeFor(diff, value); !got.Changed() || got.After != "a" {
-		t.Fatal(got)
+	diff.Names()[1] = "changed"
+	if !diff.Changed(value) {
+		t.Fatal("Names exposed mutable column list")
 	}
 }
 
@@ -108,9 +109,8 @@ func TestCompareNullable(t *testing.T) {
 		if (len(fields) > 0) != tc.changed || tc.changed && (fields[0].Value() == nil) != (tc.after == nil) {
 			t.Fatal(tc, fields)
 		}
-		got := record.NullableChangeFor(d, col)
-		if got.Changed() != tc.changed || d.Any() != tc.changed || tc.changed && (got.Before != tc.before || got.After != tc.after) {
-			t.Fatal(tc, got)
+		if d.Changed(col) != tc.changed || d.Any() != tc.changed {
+			t.Fatal(tc, d.Names())
 		}
 	}
 }

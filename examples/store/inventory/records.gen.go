@@ -26,6 +26,16 @@ func snapshotProduct(row *Product) {
 	row.revision = &original
 }
 
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsProduct) Original(row Product) (Product, bool) {
+	if row.revision == nil {
+		return Product{}, false
+	}
+	baseline := *row.revision
+	snapshotProduct(&baseline)
+	return *baseline.revision, true
+}
+
 type opsProduct struct{}
 
 var batchesProduct = record.BatchSchema[Product]{Keys: []record.BatchKey{
@@ -168,11 +178,10 @@ func (table opsProduct) Changes(row Product) record.Diff[Product] {
 	if row.revision == nil {
 		return record.Diff[Product]{}
 	}
-	before := *row.revision
-	snapshotProduct(&before)
+	before := row.revision
 	row.ID = before.ID
 	row.LockVersion = before.LockVersion
-	return table.Diff(before.revision, &row)
+	return table.Diff(before, &row)
 }
 
 func (table opsProduct) Save(ctx context.Context, db record.DB, row Product) (Product, error) {
@@ -218,6 +227,16 @@ type Subscriber struct {
 func snapshotSubscriber(row *Subscriber) {
 	original := *row
 	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsSubscriber) Original(row Subscriber) (Subscriber, bool) {
+	if row.revision == nil {
+		return Subscriber{}, false
+	}
+	baseline := *row.revision
+	snapshotSubscriber(&baseline)
+	return *baseline.revision, true
 }
 
 type opsSubscriber struct{}
@@ -352,10 +371,9 @@ func (table opsSubscriber) Changes(row Subscriber) record.Diff[Subscriber] {
 	if row.revision == nil {
 		return record.Diff[Subscriber]{}
 	}
-	before := *row.revision
-	snapshotSubscriber(&before)
+	before := row.revision
 	row.ID = before.ID
-	return table.Diff(before.revision, &row)
+	return table.Diff(before, &row)
 }
 
 func (table opsSubscriber) Save(ctx context.Context, db record.DB, row Subscriber) (Subscriber, error) {

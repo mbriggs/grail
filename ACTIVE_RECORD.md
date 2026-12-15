@@ -310,9 +310,25 @@ and changes to a persisted primary key. An untracked value has no baseline,
 so Changes returns an empty diff and Save rejects the value. A successful
 Save returns a clean record. See the [two-writer example](examples/campfire/profile_test.go).
 
-Changes performs no SQL. It copies mutable baseline values to protect the
-revision. The proposed values can still share storage with your input.
-Keep those values stable while using the diff.
+Changes performs no SQL and retains only changed names. For an in-place
+edit, request an independent copy of the tracked columns when you need
+their previous values.
+
+```go
+if Products.Changes(product).Changed(Products.Name) {
+    original, ok := Products.Original(product)
+    if ok {
+        log.Printf("renamed %q to %q", original.Name, product.Name)
+    }
+}
+```
+
+Original copies all tracked fields, including large files. It returns the
+initial defaults for a draft and the last loaded or saved revision for a
+persisted row. The copy is untracked and omits associations and non-key
+computed fields. Untracked input returns the zero row and false. Regenerate
+records when upgrading. A column named `original` now uses `OriginalColumn`
+on the table handle and keeps `Original` on the row.
 
 Apply permitted input only. A Go copy shares public slices and pointers.
 The private revision owns independent mutable storage, but a shallow copy
@@ -329,19 +345,17 @@ if err != nil {
     return err
 }
 actual := Products.Diff(&old, &saved)
-stock := record.ChangeFor(actual, Products.InventoryCount)
-if stock.Changed() && stock.Before == 0 && stock.After > 0 {
+if actual.Changed(Products.InventoryCount) && old.InventoryCount == 0 && saved.InventoryCount > 0 {
     return saved.enqueueRestocks(ctx, tx)
 }
 ```
 
 Inspect `actual.Names()` for the changed columns in schema order. The generated method compares the two supplied non-nil rows in memory, including generated columns, timestamps and lock versions. It skips associations. The caller supplies the same record at two points in time. Use loaded rows with all columns present. The result reflects exactly what the database returned. Reload if a later statement or trigger can change it again. The outer transaction can still roll back.
 
-Use `record.ChangeFor` for value fields and `record.NullableChangeFor` for pointer fields. Check `Changed()` before reading Before and After. An absent change or a mismatched accessor returns the zero Change. Nullable changes retain nil for SQL NULL. `diff.Changed(column)` checks either shape.
-
-Regenerate models to use [column comparisons](record/changes_test.go) in
-`Diff` and `Save`. Each comparison preserves the original Go values in the
-change. The same rules apply element by element to PostgreSQL arrays.
+Read before and after values directly from the two rows. This replaces
+`record.ChangeFor` and `record.NullableChangeFor`. The same [comparison
+rules](record/changes_test.go) apply to Diff, Save and the individual
+elements of PostgreSQL arrays.
 
 | SQL type | What counts as equal |
 | --- | --- |
@@ -384,7 +398,7 @@ compares these values in SQL, then saves an explicit NULL over the default.
 The same decoder handles arrays and multiranges. Computed defaults and
 unsupported bounds, such as dates beyond four digits, stay in PostgreSQL.
 For [nullable scalar multiranges](DECISIONS.md#d14-nullable-postgresql-multiranges-use-nil-slices),
-use `record.ChangeFor` and `record.Pluck`. A nil slice means SQL NULL
+read the field directly or use `record.Pluck`. A nil slice means SQL NULL
 and an empty non-nil slice means an empty set.
 
 Two NaNs of the same float type are equal, including in `[]float32`
@@ -395,7 +409,7 @@ rows](recordgen/testdata/native_upsert_test.go) exercise these cases.
 Other values use Go deep equality, so byte content matters and text
 comparisons ignore database collations. Choose application-specific equality
 before constructing an assignment. Keep slices, pointers and other
-referenced values immutable while using assignments or a diff. Copy mutable
+referenced values immutable while using assignments. Copy mutable
 data before editing in place. Save uses the private revision. Diff uses the two rows you pass in.
 
 ## Private values and custom types

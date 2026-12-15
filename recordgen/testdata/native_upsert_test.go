@@ -72,9 +72,16 @@ func testProductDiff(t *testing.T, conn *pgx.Conn) {
 	if saved.Outline.P[0].Y != 3 || (*saved.Stops)[0].P.Y != 5 || !math.IsNaN(saved.Location.P.X) {
 		t.Fatal("lost geometry changes")
 	}
-	delta := record.NullableChangeFor(d, p.Measurements)
-	if !delta.Changed() || (*delta.Before)[0] != 1 || (*delta.After)[0] != 2 {
-		t.Fatal(delta)
+	original, ok := p.Original(b)
+	if !ok || original.revision != nil || !d.Changed(p.Measurements) || (*original.Measurements)[0] != 1 || (*b.Measurements)[0] != 2 {
+		t.Fatal(original, ok)
+	}
+	(*original.Measurements)[0] = 9
+	original.Outline.P[0].Y = 8
+	again, ok := p.Original(b)
+	// Only the non-key computed column is absent from the revision.
+	if names := p.Diff(&a, &again).Names(); !ok || again.Doubled != nil || !slices.Equal(names, []string{"doubled"}) {
+		t.Fatal("unexpected original differences", names)
 	}
 }
 

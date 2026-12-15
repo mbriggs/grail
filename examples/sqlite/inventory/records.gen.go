@@ -29,6 +29,16 @@ func snapshotCategory(row *Category) {
 	row.revision = &original
 }
 
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsCategory) Original(row Category) (Category, bool) {
+	if row.revision == nil {
+		return Category{}, false
+	}
+	baseline := *row.revision
+	snapshotCategory(&baseline)
+	return *baseline.revision, true
+}
+
 type opsCategory struct{}
 
 var batchesCategory = record.BatchSchema[Category]{Keys: []record.BatchKey{
@@ -161,12 +171,11 @@ func (table opsCategory) Changes(row Category) record.Diff[Category] {
 	if row.revision == nil {
 		return record.Diff[Category]{}
 	}
-	before := *row.revision
-	snapshotCategory(&before)
+	before := row.revision
 	if row.revision != &draftCategory {
 		row.ID = before.ID
 	}
-	return table.Diff(before.revision, &row)
+	return table.Diff(before, &row)
 }
 
 func (table opsCategory) Save(ctx context.Context, db sqlite.DB, row Category) (Category, error) {
@@ -214,6 +223,16 @@ type Placement struct {
 func snapshotPlacement(row *Placement) {
 	original := *row
 	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsPlacement) Original(row Placement) (Placement, bool) {
+	if row.revision == nil {
+		return Placement{}, false
+	}
+	baseline := *row.revision
+	snapshotPlacement(&baseline)
+	return *baseline.revision, true
 }
 
 type opsPlacement struct{}
@@ -347,12 +366,11 @@ func (table opsPlacement) Changes(row Placement) record.Diff[Placement] {
 	if row.revision == nil {
 		return record.Diff[Placement]{}
 	}
-	before := *row.revision
-	snapshotPlacement(&before)
+	before := row.revision
 	if row.revision != &draftPlacement {
 		row.ID = before.ID
 	}
-	return table.Diff(before.revision, &row)
+	return table.Diff(before, &row)
 }
 
 func (table opsPlacement) Save(ctx context.Context, db sqlite.DB, row Placement) (Placement, error) {
@@ -409,6 +427,16 @@ func snapshotProduct(row *Product) {
 		original.CategoryID = &v
 	}
 	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsProduct) Original(row Product) (Product, bool) {
+	if row.revision == nil {
+		return Product{}, false
+	}
+	baseline := *row.revision
+	snapshotProduct(&baseline)
+	return *baseline.revision, true
 }
 
 type opsProduct struct{}
@@ -580,13 +608,12 @@ func (table opsProduct) Changes(row Product) record.Diff[Product] {
 	if row.revision == nil {
 		return record.Diff[Product]{}
 	}
-	before := *row.revision
-	snapshotProduct(&before)
+	before := row.revision
 	if row.revision != &draftProduct {
 		row.ID = before.ID
 	}
 	row.LockVersion = before.LockVersion
-	return table.Diff(before.revision, &row)
+	return table.Diff(before, &row)
 }
 
 func (table opsProduct) Save(ctx context.Context, db sqlite.DB, row Product) (Product, error) {
@@ -634,6 +661,16 @@ type Warehouse struct {
 func snapshotWarehouse(row *Warehouse) {
 	original := *row
 	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsWarehouse) Original(row Warehouse) (Warehouse, bool) {
+	if row.revision == nil {
+		return Warehouse{}, false
+	}
+	baseline := *row.revision
+	snapshotWarehouse(&baseline)
+	return *baseline.revision, true
 }
 
 type opsWarehouse struct{}
@@ -752,15 +789,14 @@ func (table opsWarehouse) Changes(row Warehouse) record.Diff[Warehouse] {
 	if row.revision == nil {
 		return record.Diff[Warehouse]{}
 	}
-	before := *row.revision
-	snapshotWarehouse(&before)
+	before := row.revision
 	if row.revision != &draftWarehouse {
 		row.Region = before.Region
 	}
 	if row.revision != &draftWarehouse {
 		row.Code = before.Code
 	}
-	return table.Diff(before.revision, &row)
+	return table.Diff(before, &row)
 }
 
 func (table opsWarehouse) Save(ctx context.Context, db sqlite.DB, row Warehouse) (Warehouse, error) {

@@ -84,9 +84,9 @@ func (p preparedPost) saveFile(ctx context.Context, tx pgx.Tx, id int64) error {
 		return nil
 	}
 	// Skip writing another copy of the bytes on an identical re-upload.
-	changed := f.Original.Expr().IsDistinctFromExpr(f.Original.Excluded()).Or(
+	changed := f.OriginalColumn.Expr().IsDistinctFromExpr(f.OriginalColumn.Excluded()).Or(
 		f.Preview.Expr().IsDistinctFromExpr(f.Preview.Excluded()))
-	rows := []record.Row[MessageFile]{{f.MessageID.Set(id), f.Original.Set(p.original), f.Preview.Set(p.preview)}}
+	rows := []record.Row[MessageFile]{{f.MessageID.Set(id), f.OriginalColumn.Set(p.original), f.Preview.Set(p.preview)}}
 	stmt, err := MessageFiles.BuildUpsert(rows, record.UpsertOptions[MessageFile]{
 		UpdateWhere: []record.Predicate[MessageFile]{changed},
 	})

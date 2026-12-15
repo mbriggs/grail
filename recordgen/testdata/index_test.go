@@ -80,8 +80,8 @@ func testDateChanges(t *testing.T, db indexDB) {
 		t.Errorf("same day rewrote record: %v, %v", saved, err)
 	}
 	row.PublishedOn = &previous
-	delta := record.NullableChangeFor(p.Diff(&original, &row), p.PublishedOn)
-	if !delta.Changed() || delta.After == nil || *delta.After != previous {
+	delta := p.Diff(&original, &row)
+	if !delta.Changed(p.PublishedOn) || row.PublishedOn == nil || *row.PublishedOn != previous {
 		t.Error("lost change to previous calendar day", delta)
 	}
 	saved, err = p.Save(ctx, db, row)
@@ -365,11 +365,14 @@ func testRevisions(t *testing.T, db indexDB, stored Preference) {
 		t.Fatal("unexpected initial changes")
 	}
 	draft.Note = nil
-	note := record.NullableChangeFor(p.Changes(draft), p.Note)
-	if !note.Changed() || note.Before == nil || note.After != nil {
-		t.Fatal(note)
+	if _, ok := p.Original(Preference{}); ok {
+		t.Fatal("untracked original")
 	}
-	*note.Before = "tampered"
+	baseline, ok := p.Original(draft)
+	if !ok || !p.Changes(draft).Changed(p.Note) || baseline.Note == nil || baseline.revision != nil {
+		t.Fatal(baseline)
+	}
+	*baseline.Note = "tampered"
 	if *p.New().Note != "first\nsecond" || *draft.revision.Note != "first\nsecond" {
 		t.Fatal("exposed draft defaults")
 	}
@@ -531,6 +534,13 @@ func testBinaryDefaults(t *testing.T, db indexDB) {
 	draft.Literal[0] = 'V'
 	(*draft.Arbitrary)[1] = 0
 	draft.EmptyBytes = nil
+	original, ok := p.Original(draft)
+	if !ok {
+		t.Fatal("no draft original")
+	}
+	check(original)
+	original.Literal[0] = 'X'
+	(*original.Arbitrary)[1] = 'X'
 	check(*draft.revision)
 	check(p.New())
 	saved, err := p.Save(t.Context(), db, draft)
@@ -554,6 +564,10 @@ func testComputedRevision(t *testing.T, db indexDB) {
 	edit.Folded = "ignored"
 	edit.Title = "Mint"
 	edit.ID++
+	original, ok := p.Original(edit)
+	if !ok || original.revision != nil || original.ID != row.ID || original.Title != "Tea" || original.Folded != "" {
+		t.Fatal("unexpected original", original)
+	}
 	if d := p.Changes(edit); !d.Changed(p.Title) || len(d.Names()) != 1 {
 		t.Fatal(d.Names())
 	}

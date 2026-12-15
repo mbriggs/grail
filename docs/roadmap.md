@@ -58,7 +58,7 @@ unless a reproduced crash, silent write or data loss warrants interruption.
 - [x] **PostgreSQL draft defaults.** [Save a required empty string](../recordgen/testdata/index_test.go)
   under a typed NULL default and [compare numeric array casts](../recordgen/testdata/native_upsert_test.go)
   with a database insert.
-- [ ] **Generated record integrity.** [SQLite generated records](../recordgen/testdata/sqlite_test.go)
+- [x] **Generated record integrity.** [SQLite generated records](../recordgen/testdata/sqlite_test.go)
   preserve temporal keys through deferred touches and savepoint destruction.
   Minute-precision timestamp defaults now survive draft comparison so
   clearing them saves NULL.
@@ -73,10 +73,11 @@ unless a reproduced crash, silent write or data loss warrants interruption.
   comparison, including bigint ties beyond float64 precision.
   [Campfire trials](record.md#reading-typed-changes)
   exposed a bypass in inferred field types. [Names-only diffs](record.md#keeping-only-changed-names)
-  avoided copying untouched attachments. [Replace typed readers with Original](../DECISIONS.md#d24-keep-changed-names-and-copy-the-original-on-demand).
-  Verify draft defaults, untracked inputs and mutation isolation on both engines.
-  Require correct round trips or explicit rejection, including negative
-  compiler tests where the types can enforce the rule.
+  avoided copying untouched attachments. [Generated originals](record.md#generated-originals)
+  replace the typed readers. [Both engines](../recordgen/testdata/index_test.go)
+  exercise drafts, untracked inputs, computed columns and mutation isolation.
+  [Compiler checks](../recordgen/association_test.go) reject foreign rows
+  and columns in Original and Changed.
 - [x] **Consistent query failures (principles 6–8).** [Both adapters](../record/empty_scope_test.go)
   already compiled empty reads. Grouped writes with a zero limit now
   validate without execution. [PostgreSQL statement triggers](../examples/store/none_test.go)

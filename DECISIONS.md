@@ -237,7 +237,7 @@ return err
 ```
 
 Run `grail db:generate` and remove dereferences of nullable scalar
-multirange fields. Use record.ChangeFor and record.Pluck for these values.
+multirange fields. Read these fields directly or use record.Pluck.
 The [generated PostgreSQL tests](recordgen/testdata/association_test.go)
 cover defaults, dirty tracking and round trips in text and binary formats.
 

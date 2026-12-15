@@ -24,11 +24,9 @@ func (ops%[1]s) New() %[1]s {
 // Untracked values have no baseline and Save rejects them.
 func (table ops%[1]s) Changes(row %[1]s) record.Diff[%[1]s] {
  if row.revision==nil {return record.Diff[%[1]s]{}}
- before:=*row.revision
- snapshot%[1]s(&before)
+ before:=row.revision
 `, model)
-	// Never expose the private revision (including shared draft defaults)
-	// through Change.Before. Ignore edits that Save cannot submit.
+	// Ignore edits that Save cannot submit. Diff only retains column names.
 	for _, c := range t.Columns {
 		if !slices.Contains(policy.writable, c.Name) {
 			fmt.Fprintf(&g.body, "row.%[1]s=before.%[1]s\n", GoName(c.Name))
@@ -36,7 +34,7 @@ func (table ops%[1]s) Changes(row %[1]s) record.Diff[%[1]s] {
 			fmt.Fprintf(&g.body, "if row.revision!=&draft%[1]s {row.%[2]s=before.%[2]s}\n", model, GoName(c.Name))
 		}
 	}
-	fmt.Fprintf(&g.body, `return table.Diff(before.revision,&row)
+	fmt.Fprintf(&g.body, `return table.Diff(before,&row)
 }
 
 func (table ops%[1]s) Save(ctx context.Context, db %[2]s.DB, row %[1]s) (%[1]s,error) {

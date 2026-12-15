@@ -28,6 +28,16 @@ func snapshotAccount(row *Account) {
 	row.revision = &original
 }
 
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsAccount) Original(row Account) (Account, bool) {
+	if row.revision == nil {
+		return Account{}, false
+	}
+	baseline := *row.revision
+	snapshotAccount(&baseline)
+	return *baseline.revision, true
+}
+
 type opsAccount struct{}
 
 var batchesAccount = record.BatchSchema[Account]{Keys: []record.BatchKey{
@@ -159,12 +169,11 @@ func (table opsAccount) Changes(row Account) record.Diff[Account] {
 	if row.revision == nil {
 		return record.Diff[Account]{}
 	}
-	before := *row.revision
-	snapshotAccount(&before)
+	before := row.revision
 	if row.revision != &draftAccount {
 		row.ID = before.ID
 	}
-	return table.Diff(before.revision, &row)
+	return table.Diff(before, &row)
 }
 
 func (table opsAccount) Save(ctx context.Context, db record.DB, row Account) (Account, error) {
@@ -214,6 +223,16 @@ func snapshotAvatar(row *Avatar) {
 	original := *row
 	original.Data = slices.Clone(original.Data)
 	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsAvatar) Original(row Avatar) (Avatar, bool) {
+	if row.revision == nil {
+		return Avatar{}, false
+	}
+	baseline := *row.revision
+	snapshotAvatar(&baseline)
+	return *baseline.revision, true
 }
 
 type opsAvatar struct{}
@@ -320,12 +339,11 @@ func (table opsAvatar) Changes(row Avatar) record.Diff[Avatar] {
 	if row.revision == nil {
 		return record.Diff[Avatar]{}
 	}
-	before := *row.revision
-	snapshotAvatar(&before)
+	before := row.revision
 	if row.revision != &draftAvatar {
 		row.UserID = before.UserID
 	}
-	return table.Diff(before.revision, &row)
+	return table.Diff(before, &row)
 }
 
 func (table opsAvatar) Save(ctx context.Context, db record.DB, row Avatar) (Avatar, error) {
@@ -372,6 +390,16 @@ type Boost struct {
 func snapshotBoost(row *Boost) {
 	original := *row
 	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsBoost) Original(row Boost) (Boost, bool) {
+	if row.revision == nil {
+		return Boost{}, false
+	}
+	baseline := *row.revision
+	snapshotBoost(&baseline)
+	return *baseline.revision, true
 }
 
 type opsBoost struct{}
@@ -511,10 +539,9 @@ func (table opsBoost) Changes(row Boost) record.Diff[Boost] {
 	if row.revision == nil {
 		return record.Diff[Boost]{}
 	}
-	before := *row.revision
-	snapshotBoost(&before)
+	before := row.revision
 	row.ID = before.ID
-	return table.Diff(before.revision, &row)
+	return table.Diff(before, &row)
 }
 
 func (table opsBoost) Save(ctx context.Context, db record.DB, row Boost) (Boost, error) {
@@ -567,6 +594,16 @@ func snapshotCustomEmoji(row *CustomEmoji) {
 	}
 	original.Image = slices.Clone(original.Image)
 	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsCustomEmoji) Original(row CustomEmoji) (CustomEmoji, bool) {
+	if row.revision == nil {
+		return CustomEmoji{}, false
+	}
+	baseline := *row.revision
+	snapshotCustomEmoji(&baseline)
+	return *baseline.revision, true
 }
 
 type opsCustomEmoji struct{}
@@ -709,10 +746,9 @@ func (table opsCustomEmoji) Changes(row CustomEmoji) record.Diff[CustomEmoji] {
 	if row.revision == nil {
 		return record.Diff[CustomEmoji]{}
 	}
-	before := *row.revision
-	snapshotCustomEmoji(&before)
+	before := row.revision
 	row.ID = before.ID
-	return table.Diff(before.revision, &row)
+	return table.Diff(before, &row)
 }
 
 func (table opsCustomEmoji) Save(ctx context.Context, db record.DB, row CustomEmoji) (CustomEmoji, error) {
@@ -757,6 +793,16 @@ type EmailVerification struct {
 func snapshotEmailVerification(row *EmailVerification) {
 	original := *row
 	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsEmailVerification) Original(row EmailVerification) (EmailVerification, bool) {
+	if row.revision == nil {
+		return EmailVerification{}, false
+	}
+	baseline := *row.revision
+	snapshotEmailVerification(&baseline)
+	return *baseline.revision, true
 }
 
 type opsEmailVerification struct{}
@@ -870,12 +916,11 @@ func (table opsEmailVerification) Changes(row EmailVerification) record.Diff[Ema
 	if row.revision == nil {
 		return record.Diff[EmailVerification]{}
 	}
-	before := *row.revision
-	snapshotEmailVerification(&before)
+	before := row.revision
 	if row.revision != &draftEmailVerification {
 		row.TokenDigest = before.TokenDigest
 	}
-	return table.Diff(before.revision, &row)
+	return table.Diff(before, &row)
 }
 
 func (table opsEmailVerification) Save(ctx context.Context, db record.DB, row EmailVerification) (EmailVerification, error) {
@@ -930,6 +975,16 @@ func snapshotMembership(row *Membership) {
 		original.UnreadAt = &v
 	}
 	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsMembership) Original(row Membership) (Membership, bool) {
+	if row.revision == nil {
+		return Membership{}, false
+	}
+	baseline := *row.revision
+	snapshotMembership(&baseline)
+	return *baseline.revision, true
 }
 
 type opsMembership struct{}
@@ -1087,10 +1142,9 @@ func (table opsMembership) Changes(row Membership) record.Diff[Membership] {
 	if row.revision == nil {
 		return record.Diff[Membership]{}
 	}
-	before := *row.revision
-	snapshotMembership(&before)
+	before := row.revision
 	row.ID = before.ID
-	return table.Diff(before.revision, &row)
+	return table.Diff(before, &row)
 }
 
 func (table opsMembership) Save(ctx context.Context, db record.DB, row Membership) (Membership, error) {
@@ -1144,6 +1198,16 @@ func snapshotMessageFile(row *MessageFile) {
 	row.revision = &original
 }
 
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsMessageFile) Original(row MessageFile) (MessageFile, bool) {
+	if row.revision == nil {
+		return MessageFile{}, false
+	}
+	baseline := *row.revision
+	snapshotMessageFile(&baseline)
+	return *baseline.revision, true
+}
+
 type opsMessageFile struct{}
 
 var batchesMessageFile = record.BatchSchema[MessageFile]{Keys: []record.BatchKey{
@@ -1157,17 +1221,17 @@ var columnsMessageFile = record.Columns[MessageFile]("message_id", "original", "
 type tableMessageFile struct {
 	record.Relation[MessageFile]
 	opsMessageFile
-	MessageID arel.Number[MessageFile, int64, pgtype.Numeric, pgtype.Numeric]
-	Original  arel.Column[MessageFile, []byte]
-	Preview   arel.Column[MessageFile, []byte]
-	Message   record.Association[MessageFile, Message]
+	MessageID      arel.Number[MessageFile, int64, pgtype.Numeric, pgtype.Numeric]
+	OriginalColumn arel.Column[MessageFile, []byte]
+	Preview        arel.Column[MessageFile, []byte]
+	Message        record.Association[MessageFile, Message]
 }
 
 var MessageFiles = tableMessageFile{
-	Relation:  record.ProjectRecord(record.From[MessageFile]("public", "message_files"), columnsMessageFile).WithBatchSchema(&batchesMessageFile).WithSnapshot(snapshotMessageFile),
-	MessageID: arel.NumericColumn[MessageFile, int64, pgtype.Numeric, pgtype.Numeric]("message_id"),
-	Original:  "original",
-	Preview:   "preview",
+	Relation:       record.ProjectRecord(record.From[MessageFile]("public", "message_files"), columnsMessageFile).WithBatchSchema(&batchesMessageFile).WithSnapshot(snapshotMessageFile),
+	MessageID:      arel.NumericColumn[MessageFile, int64, pgtype.Numeric, pgtype.Numeric]("message_id"),
+	OriginalColumn: "original",
+	Preview:        "preview",
 	Message: record.NewAssociation("MessageFile.Message", record.ProjectRecord(record.From[Message]("public", "messages"), columnsMessage).WithBatchSchema(&batchesMessage).WithSnapshot(snapshotMessage), []string{"id"}, func(row *MessageFile) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.MessageID)}
 	}, func(row *MessageFile, items []Message) {
@@ -1181,7 +1245,7 @@ var MessageFiles = tableMessageFile{
 func (opsMessageFile) Diff(before, after *MessageFile) record.Diff[MessageFile] {
 	var d record.Diff[MessageFile]
 	record.Compare(&d, &MessageFiles.MessageID, before.MessageID, after.MessageID)
-	record.Compare(&d, &MessageFiles.Original, before.Original, after.Original)
+	record.Compare(&d, &MessageFiles.OriginalColumn, before.Original, after.Original)
 	record.CompareNullable(&d, &MessageFiles.Preview, before.Preview, after.Preview)
 	return d
 }
@@ -1251,12 +1315,11 @@ func (table opsMessageFile) Changes(row MessageFile) record.Diff[MessageFile] {
 	if row.revision == nil {
 		return record.Diff[MessageFile]{}
 	}
-	before := *row.revision
-	snapshotMessageFile(&before)
+	before := row.revision
 	if row.revision != &draftMessageFile {
 		row.MessageID = before.MessageID
 	}
-	return table.Diff(before.revision, &row)
+	return table.Diff(before, &row)
 }
 
 func (table opsMessageFile) Save(ctx context.Context, db record.DB, row MessageFile) (MessageFile, error) {
@@ -1281,7 +1344,7 @@ func (opsMessageFile) writePlan(row MessageFile, collect bool) ([]any, record.Ro
 		if insert {
 			record.AppendChange(&fields, &MessageFiles.MessageID, before.MessageID, row.MessageID, insert)
 		}
-		record.AppendChange(&fields, &MessageFiles.Original, before.Original, row.Original, insert)
+		record.AppendChange(&fields, &MessageFiles.OriginalColumn, before.Original, row.Original, insert)
 		record.AppendNullableChange(&fields, &MessageFiles.Preview, before.Preview, row.Preview)
 	}
 	if insert {
@@ -1314,6 +1377,16 @@ func snapshotMessage(row *Message) {
 	original := *row
 	original.SearchDocument = Message{}.SearchDocument
 	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsMessage) Original(row Message) (Message, bool) {
+	if row.revision == nil {
+		return Message{}, false
+	}
+	baseline := *row.revision
+	snapshotMessage(&baseline)
+	return *baseline.revision, true
 }
 
 type opsMessage struct{}
@@ -1506,11 +1579,10 @@ func (table opsMessage) Changes(row Message) record.Diff[Message] {
 	if row.revision == nil {
 		return record.Diff[Message]{}
 	}
-	before := *row.revision
-	snapshotMessage(&before)
+	before := row.revision
 	row.ID = before.ID
 	row.SearchDocument = before.SearchDocument
-	return table.Diff(before.revision, &row)
+	return table.Diff(before, &row)
 }
 
 func (table opsMessage) Save(ctx context.Context, db record.DB, row Message) (Message, error) {
@@ -1560,6 +1632,16 @@ type PasswordReset struct {
 func snapshotPasswordReset(row *PasswordReset) {
 	original := *row
 	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsPasswordReset) Original(row PasswordReset) (PasswordReset, bool) {
+	if row.revision == nil {
+		return PasswordReset{}, false
+	}
+	baseline := *row.revision
+	snapshotPasswordReset(&baseline)
+	return *baseline.revision, true
 }
 
 type opsPasswordReset struct{}
@@ -1682,12 +1764,11 @@ func (table opsPasswordReset) Changes(row PasswordReset) record.Diff[PasswordRes
 	if row.revision == nil {
 		return record.Diff[PasswordReset]{}
 	}
-	before := *row.revision
-	snapshotPasswordReset(&before)
+	before := row.revision
 	if row.revision != &draftPasswordReset {
 		row.TokenDigest = before.TokenDigest
 	}
-	return table.Diff(before.revision, &row)
+	return table.Diff(before, &row)
 }
 
 func (table opsPasswordReset) Save(ctx context.Context, db record.DB, row PasswordReset) (PasswordReset, error) {
@@ -1735,6 +1816,16 @@ type RoomConnection struct {
 func snapshotRoomConnection(row *RoomConnection) {
 	original := *row
 	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsRoomConnection) Original(row RoomConnection) (RoomConnection, bool) {
+	if row.revision == nil {
+		return RoomConnection{}, false
+	}
+	baseline := *row.revision
+	snapshotRoomConnection(&baseline)
+	return *baseline.revision, true
 }
 
 type opsRoomConnection struct{}
@@ -1874,12 +1965,11 @@ func (table opsRoomConnection) Changes(row RoomConnection) record.Diff[RoomConne
 	if row.revision == nil {
 		return record.Diff[RoomConnection]{}
 	}
-	before := *row.revision
-	snapshotRoomConnection(&before)
+	before := row.revision
 	if row.revision != &draftRoomConnection {
 		row.ID = before.ID
 	}
-	return table.Diff(before.revision, &row)
+	return table.Diff(before, &row)
 }
 
 func (table opsRoomConnection) Save(ctx context.Context, db record.DB, row RoomConnection) (RoomConnection, error) {
@@ -1933,6 +2023,16 @@ type Room struct {
 func snapshotRoom(row *Room) {
 	original := *row
 	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsRoom) Original(row Room) (Room, bool) {
+	if row.revision == nil {
+		return Room{}, false
+	}
+	baseline := *row.revision
+	snapshotRoom(&baseline)
+	return *baseline.revision, true
 }
 
 type opsRoom struct{}
@@ -2106,10 +2206,9 @@ func (table opsRoom) Changes(row Room) record.Diff[Room] {
 	if row.revision == nil {
 		return record.Diff[Room]{}
 	}
-	before := *row.revision
-	snapshotRoom(&before)
+	before := row.revision
 	row.ID = before.ID
-	return table.Diff(before.revision, &row)
+	return table.Diff(before, &row)
 }
 
 func (table opsRoom) Save(ctx context.Context, db record.DB, row Room) (Room, error) {
@@ -2157,6 +2256,16 @@ type Search struct {
 func snapshotSearch(row *Search) {
 	original := *row
 	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsSearch) Original(row Search) (Search, bool) {
+	if row.revision == nil {
+		return Search{}, false
+	}
+	baseline := *row.revision
+	snapshotSearch(&baseline)
+	return *baseline.revision, true
 }
 
 type opsSearch struct{}
@@ -2289,10 +2398,9 @@ func (table opsSearch) Changes(row Search) record.Diff[Search] {
 	if row.revision == nil {
 		return record.Diff[Search]{}
 	}
-	before := *row.revision
-	snapshotSearch(&before)
+	before := row.revision
 	row.ID = before.ID
-	return table.Diff(before.revision, &row)
+	return table.Diff(before, &row)
 }
 
 func (table opsSearch) Save(ctx context.Context, db record.DB, row Search) (Search, error) {
@@ -2342,6 +2450,16 @@ type Session struct {
 func snapshotSession(row *Session) {
 	original := *row
 	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsSession) Original(row Session) (Session, bool) {
+	if row.revision == nil {
+		return Session{}, false
+	}
+	baseline := *row.revision
+	snapshotSession(&baseline)
+	return *baseline.revision, true
 }
 
 type opsSession struct{}
@@ -2495,10 +2613,9 @@ func (table opsSession) Changes(row Session) record.Diff[Session] {
 	if row.revision == nil {
 		return record.Diff[Session]{}
 	}
-	before := *row.revision
-	snapshotSession(&before)
+	before := row.revision
 	row.ID = before.ID
-	return table.Diff(before.revision, &row)
+	return table.Diff(before, &row)
 }
 
 func (table opsSession) Save(ctx context.Context, db record.DB, row Session) (Session, error) {
@@ -2560,6 +2677,16 @@ type User struct {
 func snapshotUser(row *User) {
 	original := *row
 	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsUser) Original(row User) (User, bool) {
+	if row.revision == nil {
+		return User{}, false
+	}
+	baseline := *row.revision
+	snapshotUser(&baseline)
+	return *baseline.revision, true
 }
 
 type opsUser struct{}
@@ -2789,10 +2916,9 @@ func (table opsUser) Changes(row User) record.Diff[User] {
 	if row.revision == nil {
 		return record.Diff[User]{}
 	}
-	before := *row.revision
-	snapshotUser(&before)
+	before := row.revision
 	row.ID = before.ID
-	return table.Diff(before.revision, &row)
+	return table.Diff(before, &row)
 }
 
 func (table opsUser) Save(ctx context.Context, db record.DB, row User) (User, error) {

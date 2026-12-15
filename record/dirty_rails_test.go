@@ -131,19 +131,6 @@ puts JSON.generate(item.changes)
 	name := arel.Column[item, string]("name")
 	stock := arel.Column[item, int]("stock")
 	var got bytes.Buffer
-	write := func(d record.Diff[item]) {
-		t.Helper()
-		row := map[string][2]any{}
-		if delta := record.NullableChangeFor(d, name); delta.Changed() {
-			row["name"] = [2]any{delta.Before, delta.After}
-		}
-		if delta := record.ChangeFor(d, stock); delta.Changed() {
-			row["stock"] = [2]any{delta.Before, delta.After}
-		}
-		if err := json.NewEncoder(&got).Encode(row); err != nil {
-			t.Fatal(err)
-		}
-	}
 	type row struct {
 		name  *string
 		stock int
@@ -151,6 +138,19 @@ puts JSON.generate(item.changes)
 	tea := "tea"
 	original := row{name: &tea}
 	current := original
+	write := func(d record.Diff[item], before, after row) {
+		t.Helper()
+		row := map[string][2]any{}
+		if d.Changed(name) {
+			row["name"] = [2]any{before.name, after.name}
+		}
+		if d.Changed(stock) {
+			row["stock"] = [2]any{before.stock, after.stock}
+		}
+		if err := json.NewEncoder(&got).Encode(row); err != nil {
+			t.Fatal(err)
+		}
+	}
 	diff := func() record.Diff[item] {
 		var d record.Diff[item]
 		record.CompareNullable(&d, name, original.name, current.name)
@@ -160,13 +160,13 @@ puts JSON.generate(item.changes)
 	current.name = nil
 	current.stock = 1
 	current.stock = 3
-	write(diff())
+	write(diff(), original, current)
 	current.name = original.name
-	write(diff())
-	previous := diff()
+	write(diff(), original, current)
+	previous, before := diff(), original
 	original = current
-	write(previous)
-	write(diff())
+	write(previous, before, current)
+	write(diff(), original, current)
 	if !bytes.Equal(got.Bytes(), want) {
 		t.Fatalf("Rails %sGrail %s", want, got.String())
 	}

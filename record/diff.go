@@ -17,13 +17,6 @@ type Writable[T, V any] interface {
 	Set(V) arel.Assignment[T]
 }
 
-type Change[V any] struct {
-	Before, After V
-	changed       bool
-}
-
-func (c Change[V]) Changed() bool { return c.changed }
-
 type Nullable[T, V any] interface {
 	Writable[T, V]
 	Null() arel.Assignment[T]
@@ -31,51 +24,18 @@ type Nullable[T, V any] interface {
 
 // Diff describes differences between two row values. It includes
 // database-owned columns and cannot be submitted as an update.
-// Keep reference-backed column values immutable while using the result.
+// Only the changed names are retained, in schema order.
 type Diff[T any] struct {
-	fields []difference
-}
-
-type difference struct {
-	name   string
-	change any // Change[V] or Change[*V] for the generated column
+	fields []string
 }
 
 func (d Diff[T]) Any() bool { return len(d.fields) > 0 }
 
-// Names returns changed column names in comparison order.
-func (d Diff[T]) Names() []string {
-	names := make([]string, len(d.fields))
-	for i, f := range d.fields {
-		names[i] = f.name
-	}
-	return names
-}
+// Names returns an independent list in schema order, including an empty list for an unchanged row.
+func (d Diff[T]) Names() []string { return append([]string{}, d.fields...) }
 
-func (d Diff[T]) Changed(column arel.Target[T]) bool { return d.lookup(column) != nil }
-
-func (d Diff[T]) lookup(column arel.Target[T]) any {
-	name := arel.Name(column)
-	for _, f := range d.fields {
-		if f.name == name {
-			return f.change
-		}
-	}
-	return nil
-}
-
-// ChangeFor retrieves a value field's before and after values, including
-// nullable PostgreSQL multiranges.
-// An unchanged column returns the zero Change.
-func ChangeFor[T, V any](d Diff[T], field Writable[T, V]) Change[V] {
-	change, _ := d.lookup(field).(Change[V])
-	return change
-}
-
-// NullableChangeFor retrieves a pointer field's before and after values.
-func NullableChangeFor[T, V any](d Diff[T], field Nullable[T, V]) Change[*V] {
-	change, _ := d.lookup(field).(Change[*V])
-	return change
+func (d Diff[T]) Changed(column arel.Target[T]) bool {
+	return slices.Contains(d.fields, arel.Name(column))
 }
 
 type timeField[T, V any] struct {
@@ -95,8 +55,7 @@ func timeComparison(field any) func(time.Time, time.Time) bool {
 }
 
 // DateField marks a generated DATE or DATE[] comparison. Only the calendar
-// day in each value's own location participates in equality. The change
-// still retains the caller's original time values.
+// day in each value's own location participates in equality.
 func DateField[T any, V time.Time | []time.Time](field Nullable[T, V]) Nullable[T, V] {
 	return timeField[T, V]{field, sameDay}
 }
@@ -123,14 +82,14 @@ func sameDay(a, b time.Time) bool {
 // Compare each column once, in schema order.
 func Compare[T, V any](d *Diff[T], field Writable[T, V], before, after V) {
 	if !sameValue(field, before, after) {
-		d.fields = append(d.fields, difference{arel.Name(field), Change[V]{before, after, true}})
+		d.fields = append(d.fields, arel.Name(field))
 	}
 }
 
 // CompareNullable compares the values behind nullable column pointers.
 func CompareNullable[T, V any](d *Diff[T], field Nullable[T, V], before, after *V) {
 	if !sameNullable(field, before, after) {
-		d.fields = append(d.fields, difference{arel.Name(field), Change[*V]{before, after, true}})
+		d.fields = append(d.fields, arel.Name(field))
 	}
 }
 

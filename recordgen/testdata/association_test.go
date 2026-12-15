@@ -902,7 +902,7 @@ func TestNullableMultirange(t *testing.T) {
 	}
 	for i, want := range []blocks{nil, {}, q.New().Blocks, nil} {
 		row.Blocks = want
-		if !record.ChangeFor(q.Diff(row.revision, &row), q.Blocks).Changed() {
+		if !q.Diff(row.revision, &row).Changed(q.Blocks) {
 			t.Fatal("missed edit", i)
 		}
 		row, err = q.Save(ctx, tx, row)

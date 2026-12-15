@@ -521,6 +521,16 @@ func TestParentEdits(t *testing.T) {
 			} else {
 				*row.ParentID = to.Int64
 			}
+			original, ok := c.Original(row)
+			if !ok || (original.ParentID != nil) != from.Valid || from.Valid && *original.ParentID != from.Int64 {
+				t.Fatalf("original for %v to %v: %v", from, to, original)
+			}
+			if _, tracked := c.Original(original); tracked {
+				t.Fatal("tracked copy")
+			}
+			if original.ParentID != nil {
+				*original.ParentID = 99
+			}
 			changes := c.Changes(row)
 			if changes.Any() != (from != to) || changes.Changed(c.ParentID) != (from != to) {
 				t.Fatalf("%v to %v: %v", from, to, changes.Names())

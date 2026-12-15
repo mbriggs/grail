@@ -275,8 +275,7 @@ func TestStockIgnoresNameOnlyEdit(t *testing.T) {
 		t.Fatal(err)
 	}
 	diff := inventory.Products.Diff(&old, &saved)
-	name := record.ChangeFor(diff, p.Name)
-	if !name.Changed() || name.Before != " Tea " || name.After != "Tea" || !diff.Changed(p.LockVersion) || diff.Changed(p.InventoryCount) {
+	if !diff.Changed(p.Name) || old.Name != " Tea " || saved.Name != "Tea" || !diff.Changed(p.LockVersion) || diff.Changed(p.InventoryCount) {
 		t.Fatal(diff.Names())
 	}
 	var n int
@@ -295,8 +294,8 @@ func TestCategoryDiffIgnoresAssociations(t *testing.T) {
 		t.Fatal("association change marked a column")
 	}
 	after.ParentID = &before.ID
-	got := record.NullableChangeFor(inventory.Categories.Diff(&before, &after), inventory.Categories.ParentID)
-	if !got.Changed() || got.Before != nil || got.After == nil || *got.After != 1 {
+	got := inventory.Categories.Diff(&before, &after)
+	if !got.Changed(inventory.Categories.ParentID) || before.ParentID != nil || *after.ParentID != 1 {
 		t.Fatal(got)
 	}
 }

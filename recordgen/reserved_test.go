@@ -33,14 +33,14 @@ func TestTableOperationNames(t *testing.T) {
 				return schema.Column{Name: name, TypeSchema: "pg_catalog", Type: "int8"}
 			}
 			items := schema.Table{Name: "items", PrimaryKey: []string{"id"},
-				Columns:     []schema.Column{col("id"), col("find"), col("key"), col("update_id"), col("save")},
+				Columns:     []schema.Column{col("id"), col("find"), col("key"), col("update_id"), col("save"), col("original")},
 				ForeignKeys: []schema.ForeignKey{{Columns: []string{"update_id"}, ReferencedTable: "users", ReferencedColumns: []string{"id"}}}}
 			users := schema.Table{Name: "users", Columns: []schema.Column{col("id")}}
 			src, err := target.Source("models", []schema.Table{items, users})
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, part := range []string{"FindColumn:", "KeyColumn:", "SaveColumn:", "UpdateAssociation:", "func (opsItem) Find(", "func (opsItem) Update("} {
+			for _, part := range []string{"FindColumn:", "KeyColumn:", "SaveColumn:", "OriginalColumn:", "func (opsItem) Original(", "UpdateAssociation:", "func (opsItem) Find(", "func (opsItem) Update("} {
 				if !strings.Contains(string(src), part) {
 					t.Errorf("missing %q", part)
 				}
