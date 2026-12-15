@@ -156,6 +156,10 @@ Streaming handlers and database writes have separate commit boundaries.
 
 [Typed entry tests](internal/view/entries_test.go) validate a shared layout
 for two controllers and a badge for HTTP and standalone rendering.
+When a method hides a promoted field, `{{ view.Brand }}` used to invoke
+the method implicitly. Reload now rejects that selector on controllers
+and loop elements. The previous template can still use `view.Brand()`
+and `view.ApplicationHelper.Brand` to select the two values explicitly.
 An invalid edit template or request-only dependency in the shared badge
 leaves the previous snapshot installed. A barrier forces a successful
 reload between page and badge rendering. Layout, page, Go helper and

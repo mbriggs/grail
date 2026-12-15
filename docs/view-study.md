@@ -449,6 +449,18 @@ reload. Before expanding fields generally, test ambiguity, inaccessible
 embeddings, method resolution and nil embedded pointers. Keep the
 existing path whenever equivalence is uncertain.
 
+The loader checks for a method hiding a promoted field. Go's
+`reflect.Type.FieldByName` searches fields alone, while
+`text/template` tries methods first and takes the address of a slice
+element when available. Require explicit qualification even for a value
+that happens to be unaddressable in one render. This keeps the same
+selector meaningful when a partial moves into a loop.
+
+Four interleaved 300 ms runs of `BenchmarkMessageViewLoad` on macOS
+arm64 with Go 1.27.3 took 651–690 µs before the check at 1f64349 and
+657–689 µs with it. Both used 12,101–12,102 allocations per load.
+The check adds no work during rendering.
+
 ## Boolean conditions
 
 The [D37 trial](../DECISIONS.md#d37-require-boolean-conditions-in-views)

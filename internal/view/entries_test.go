@@ -19,6 +19,39 @@ type products struct {
 }
 type subscriptions struct{ helper }
 
+type ApplicationHelper struct{ Brand string }
+type shop struct{ ApplicationHelper }
+
+func (*shop) Brand() string { return "method" }
+
+func TestHiddenViewField(t *testing.T) {
+	const page view.Entry[*shop, []shop] = "shop.view"
+	files := func(src string) fstest.MapFS {
+		return fstest.MapFS{"shop.view": {Data: []byte(src)}}
+	}
+	set, err := view.Load(files(`{{ view.Brand() }} {{ view.ApplicationHelper.Brand }}`), page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := set.Snapshot()
+	rows := []shop{{ApplicationHelper{"field"}}}
+	for _, src := range []string{
+		`{{ view.Brand }}`,
+		`{% for row in data %}{{ row.Brand }}{% end %}`,
+	} {
+		err := set.Reload(files("prefix\n" + src))
+		if err == nil || !strings.Contains(err.Error(), "shop.view:2:") || !strings.Contains(err.Error(), "Brand") {
+			t.Fatal(src, err)
+		}
+		if set.Snapshot() != original {
+			t.Fatal("failed reload replaced the working view")
+		}
+	}
+	if got, err := page.Render(set.Snapshot(), &rows[0], rows); err != nil || got != "method field" {
+		t.Fatal(got, err)
+	}
+}
+
 const (
 	productLayout      view.Entry[*products, string]      = "layout"
 	subscriptionLayout view.Entry[*subscriptions, string] = "layout"

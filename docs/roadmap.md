@@ -201,7 +201,9 @@ application before promoting shared controller and form conventions.
   Streaming and range handlers remain direct.
 - [x] **Entry points (D43).** [Typed registrations](view-study.md#typed-view-entries)
   cover implicit actions, explicit errors and helper calls. Shared layouts
-  and standalone partials have separate receiver checks. Keep the trial
+  and standalone partials have separate receiver checks. Reject
+  [implicit calls through hidden fields](../internal/view/entries_test.go)
+  during reload. Keep the trial
   internal while measuring the extra rendering and adapter costs.
 - [x] **Loop scope (D36–38).** [Campfire profile links](view-study.md#room-list-loops)
   retain the action input and controller. Nested blocks capture iteration

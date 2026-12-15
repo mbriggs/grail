@@ -37,6 +37,13 @@ func (s scope) expr(x ast.Expr) value {
 		}
 		if t.Kind() == reflect.Struct {
 			if f, ok := t.FieldByName(n.Sel.Name); ok && f.IsExported() {
+				// FieldByName ignores methods. Templates try methods first,
+				// including pointer methods on addressable slice elements.
+				if len(f.Index) > 1 {
+					if _, hidden := reflect.PointerTo(t).MethodByName(f.Name); hidden {
+						reject("method %s hides a promoted field on %v", f.Name, v.typ)
+					}
+				}
 				return value{v.code + "." + f.Name, f.Type}
 			}
 		}
