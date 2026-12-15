@@ -81,6 +81,12 @@ func TestMaskedSessionToken(t *testing.T) {
 	if len(preflight.Result().Cookies()) > 0 {
 		t.Fatal("preflight received cookie")
 	}
+	for _, values := range [][]string{{"DELETE", "PATCH"}, {"PUT", "PUT"}, {"", "DELETE"}} {
+		form := url.Values{"_method": values, "authenticity_token": {token}}
+		r := httptest.NewRequest("POST", "/", strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		send(r, cookie, "a", 400)
+	}
 	for _, method := range []string{"PUT", "PATCH", "DELETE", "GET", "OPTIONS"} {
 		form := url.Values{"_method": {method}, "authenticity_token": {token}}
 		r := httptest.NewRequest("POST", "/", strings.NewReader(form.Encode()))
@@ -125,6 +131,7 @@ func FuzzFormProtection(f *testing.F) {
 	mac.Write([]byte("grail.csrf.v1\x00"))
 	token := base64.RawURLEncoding.EncodeToString(mac.Sum(make([]byte, sha256.Size)))
 	f.Add(token, "_method=DELETE")
+	f.Add(token, "_method=PATCH&_method=DELETE")
 	f.Add("", "authenticity_token="+token)
 	f.Add(token, "bad=%ZZ")
 	f.Add("bad", "_method=PATCH")
@@ -154,7 +161,7 @@ func FuzzFormProtection(f *testing.F) {
 			return hmac.Equal(b[:32], mac.Sum(nil))
 		}
 		want := form.Get("_method")
-		if err != nil || len(body) > 1024 || !valid(header) && !valid(form.Get("authenticity_token")) {
+		if err != nil || len(body) > 1024 || len(form["_method"]) > 1 || !valid(header) && !valid(form.Get("authenticity_token")) {
 			want = ""
 		} else {
 			switch want {
