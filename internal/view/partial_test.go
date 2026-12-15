@@ -123,3 +123,19 @@ func FuzzPartialEscaping(f *testing.F) {
 		}
 	})
 }
+
+func TestPartialEscapeLocations(t *testing.T) {
+	const page Entry[*helper, bool] = "items/show.view"
+	const use = `{% render "row", data %}`
+	const branch = `{% if data %}<a href="{% end %}`
+	for _, tc := range []struct{ caller, row, location string }{
+		{use, "row\nπ " + branch, "items/_row.view:2:3"},
+		{"line\n" + `{% render "row", data do %}` + "\n  " + branch + `{% end %}`, "row\n{% yield %}", "items/show.view:3:3"},
+		{use, "{% view.Guard(data) do %}\n " + branch + "{% end %}", "items/_row.view:2:2"},
+		{use, "row\n<script>{% view.Guard(data) do %}x{% end %}</script>", "items/_row.view:2:9"},
+	} {
+		if _, err := Load(partialFiles(tc.caller, tc.row), page); err == nil || !strings.Contains(err.Error(), tc.location+":") {
+			t.Errorf("want %s for %q, got %v", tc.location, tc.row, err)
+		}
+	}
+}

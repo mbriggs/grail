@@ -1,6 +1,7 @@
 package view
 
 import (
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -43,7 +44,11 @@ func (c *compiler) compile(data, receiver reflect.Type) (*Template, error) {
 }
 
 func (c *compiler) location() string {
-	prefix := c.src[:c.start]
+	return c.locationAt(c.start)
+}
+
+func (c *compiler) locationAt(start int) string {
+	prefix := c.src[:start]
 	return fmt.Sprintf("%s:%d:%d", c.name, strings.Count(prefix, "\n")+1, utf8.RuneCountInString(prefix[strings.LastIndexByte(prefix, '\n')+1:])+1)
 }
 
@@ -114,6 +119,18 @@ type program struct {
 	strings.Builder
 	funcs  template.FuncMap
 	blocks map[string]string
+	tags   []sourceTag
+}
+
+// Contextual escaping sees one expanded template. Keep tag offsets only
+// during compilation so errors can follow a partial or yield back to its file.
+type sourceTag struct {
+	generated, original int
+	file                *compiler
+}
+
+func (p *program) mark(c *compiler) {
+	p.tags = append(p.tags, sourceTag{p.Len(), c.start, c})
 }
 
 func (c *compiler) body(name string, s scope, depth int, nested bool) (*template.Template, error) {
@@ -121,7 +138,16 @@ func (c *compiler) body(name string, s scope, depth int, nested bool) (*template
 	if err := c.emit(out, s, depth, nested); err != nil {
 		return nil, err
 	}
-	return prepare(name, out.String(), out.funcs, out.blocks)
+	t, err := prepare(name, out.String(), out.funcs, out.blocks)
+	if problem, ok := errors.AsType[*template.Error](err); ok && problem.Node != nil {
+		pos := int(problem.Node.Position()) - len(validationPrefix)
+		for _, tag := range slices.Backward(out.tags) {
+			if tag.generated <= pos {
+				return nil, fmt.Errorf("%s: %w", tag.file.locationAt(tag.original), err)
+			}
+		}
+	}
+	return t, err
 }
 
 func (c *compiler) emit(out *program, s scope, depth int, nested bool) (err error) {
@@ -139,9 +165,11 @@ func (c *compiler) emit(out *program, s scope, depth int, nested bool) (err erro
 		c.start = c.pos
 		switch {
 		case strings.HasPrefix(c.src[c.pos:], "{{"):
+			out.mark(c)
 			v := s.expr(expression(c.tag("}}")))
 			out.WriteString("{{" + v.code + "}}")
 		case strings.HasPrefix(c.src[c.pos:], "{%"):
+			out.mark(c)
 			tag := c.tag("%}")
 			switch {
 			case strings.HasPrefix(tag, "if "):

@@ -23,7 +23,11 @@ const (
 )
 
 var articleView = view.Fragment[ApplicationHelper, messageCard]{Entry: "templates/_article.view", Revision: "campfire/article/v1"}
-var messageViews = dispatch.Must(view.Load(files, timelineView, resultsView, changeView, articleView, messageLayout(roomView), messageLayout(editView), frameView))
+var messageViews = dispatch.Must(loadMessageViews())
+
+func loadMessageViews() (*view.Set, error) {
+	return view.Load(files, timelineView, resultsView, changeView, articleView, messageLayout(roomView), messageLayout(editView), frameView)
+}
 
 type messageList struct {
 	Articles                   []template.HTML

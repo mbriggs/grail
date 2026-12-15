@@ -153,11 +153,13 @@ func bind(body *template.Template, method reflect.Method, captures int) any {
 
 var stop = errors.New("view validation")
 
+const validationPrefix = "{{if .Probe}}{{stop}}{{end}}"
+
 // Execute triggers html/template's contextual escape pass before any
 // application code runs. The probe aborts at the start of the template.
 func prepare(name, src string, funcs template.FuncMap, blocks map[string]string) (*template.Template, error) {
 	funcs["stop"] = func() (string, error) { return "", stop }
-	t, err := template.New(name).Funcs(funcs).Parse("{{if .Probe}}{{stop}}{{end}}" + src)
+	t, err := template.New(name).Funcs(funcs).Parse(validationPrefix + src)
 	if err != nil {
 		return nil, err
 	}

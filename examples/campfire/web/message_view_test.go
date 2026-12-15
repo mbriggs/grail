@@ -25,6 +25,17 @@ func timelineFixture(n int) *page {
 	return p
 }
 
+// Rebuild every room binding from the embedded files. The process and
+// reflection caches are warm, the template set is new each iteration.
+func BenchmarkMessageViewLoad(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := loadMessageViews(); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
 func BenchmarkMessageViews(b *testing.B) {
 	for _, kind := range []string{"editable", "shared", "miss"} {
 		b.Run(kind, func(b *testing.B) {

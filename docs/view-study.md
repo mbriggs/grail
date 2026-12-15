@@ -674,6 +674,21 @@ helper callback because that body has its own escaping pass.
 Recursive file references fail at load time. Repeated uses add compiled
 markup at each site. Measure that tradeoff on a larger template tree.
 
+When the Go escaper identifies a node, Grail uses the preceding tag
+offset in the expanded program to report the [original file and tag](../internal/view/partial_test.go).
+This follows the caller across yield and restarts inside helper bodies.
+The original error remains wrapped. A template ending in a non-text
+context can lack a node, in which case only the enclosing template is
+known. Runtime errors still use the expanded program's positions.
+
+`go test ./examples/campfire/web -run '^$' -bench '^BenchmarkMessageViewLoad$' -benchmem`
+loads a fresh set of room templates with warm process caches. On Go 1.27.3
+darwin/arm64, three alternating 400 ms runs with the compiler from
+`e9efdfe` overlaid gave median 665 → 667 µs, 798,096 → 819,101 bytes and
+12,051 → 12,104 allocations per load. The offset table dies after
+validation. Rendering, generated code, public API and database calls
+are unchanged. This excludes file watching, rebuilds and browser time.
+
 Upstream Campfire passes two collections to its membership partial.
 The [Grail profile](../examples/campfire/web/templates/profile.view)
 uses two loops with one [link partial](../examples/campfire/web/templates/_membership.view).
