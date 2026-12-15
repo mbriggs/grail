@@ -23,7 +23,7 @@ import (
 	"grail/examples/store/web"
 	"grail/internal/testdb"
 	"grail/job"
-	"grail/mailbox"
+	"grail/mailer"
 	"grail/migrate"
 	"grail/recordgen"
 	"grail/report"
@@ -388,7 +388,7 @@ func TestRestock(t *testing.T) {
 	if batch.Completed != 2 || batch.FinishedAt == nil || batch.Progress() != 100 {
 		t.Fatal(batch)
 	}
-	letters, err := mailbox.All(ctx, db)
+	letters, err := mailer.All(ctx, db)
 	check(t, err)
 	if len(letters) != 2 || !strings.Contains(letters[0].Subject, "Tea") || letters[0].Recipient == letters[1].Recipient {
 		t.Fatal(letters)
@@ -408,7 +408,7 @@ func TestRestock(t *testing.T) {
 	t.Setenv("DATABASE_URL", db.Config().ConnString())
 	check(t, run([]string{"work"}))
 	pending(0)
-	letters, err = mailbox.All(ctx, db)
+	letters, err = mailer.All(ctx, db)
 	check(t, err)
 	if len(letters) != 2 {
 		t.Fatal("mailed deleted subscription")
@@ -436,7 +436,7 @@ func TestRetry(t *testing.T) {
 	check(t, q.Enqueue(ctx, tx, "retry"))
 	check(t, tx.Commit(ctx))
 	run := func(ctx context.Context, tx pgx.Tx, id int64, payload string) error {
-		if err := mailbox.Capture(ctx, tx, id, mailbox.Message{Recipient: "demo@example.org", Subject: payload}); err != nil {
+		if err := mailer.Capture(ctx, tx, id, mailer.Message{Recipient: "demo@example.org", Subject: payload}); err != nil {
 			return err
 		}
 		return errors.New("temporary failure")
@@ -444,7 +444,7 @@ func TestRetry(t *testing.T) {
 	if _, err := q.WorkOne(ctx, db, run); err == nil {
 		t.Fatal("worker swallowed error")
 	}
-	letters, err := mailbox.All(ctx, db)
+	letters, err := mailer.All(ctx, db)
 	check(t, err)
 	if len(letters) != 0 {
 		t.Fatal("partial delivery committed")
@@ -455,13 +455,13 @@ func TestRetry(t *testing.T) {
 		t.Fatal(attempts)
 	}
 	worked, err := q.WorkOne(ctx, db, func(ctx context.Context, tx pgx.Tx, id int64, payload string) error {
-		return mailbox.Capture(ctx, tx, id, mailbox.Message{Recipient: "demo@example.org", Subject: payload})
+		return mailer.Capture(ctx, tx, id, mailer.Message{Recipient: "demo@example.org", Subject: payload})
 	})
 	check(t, err)
 	if !worked {
 		t.Fatal("retry lost")
 	}
-	letters, err = mailbox.All(ctx, db)
+	letters, err = mailer.All(ctx, db)
 	check(t, err)
 	if len(letters) != 1 {
 		t.Fatal(letters)
@@ -637,7 +637,7 @@ func TestRestockRetryPolicy(t *testing.T) {
 			t.Fatal(e.Fields, e.Handled)
 		}
 	}
-	letters, err := mailbox.All(ctx, db)
+	letters, err := mailer.All(ctx, db)
 	check(t, err)
 	if len(letters) != 0 {
 		t.Fatal("failed attempts committed mail")
@@ -658,7 +658,7 @@ func TestRestockRetryPolicy(t *testing.T) {
 	if !worked || err != nil {
 		t.Fatal(worked, err)
 	}
-	letters, err = mailbox.All(ctx, db)
+	letters, err = mailer.All(ctx, db)
 	check(t, err)
 	if len(letters) != 1 || letters[0].Recipient != "customer@example.org" {
 		t.Fatal(letters)
@@ -711,7 +711,7 @@ func TestRestockRetryPolicy(t *testing.T) {
 	}
 	worked, err = inventory.DeliverRestockFailure(t.Context(), db)
 	check(t, err)
-	letters, err = mailbox.All(ctx, db)
+	letters, err = mailer.All(ctx, db)
 	check(t, err)
 	if !worked || len(letters) != 2 || letters[1].Recipient != "inventory@example.invalid" || letters[1].Subject != "Restock delivery failures for Tea" || !strings.Contains(letters[1].Body, "failed to deliver 1 of 1 notifications") {
 		t.Fatal(worked, letters)
@@ -869,7 +869,7 @@ func TestSchemaSnapshotRoundTrip(t *testing.T) {
 	check(t, err)
 	worked, err := inventory.DeliverRestock(ctx, db)
 	check(t, err)
-	letters, err := mailbox.All(ctx, db)
+	letters, err := mailer.All(ctx, db)
 	check(t, err)
 	batches, err := job.Batches(ctx, db, 0, 2)
 	check(t, err)

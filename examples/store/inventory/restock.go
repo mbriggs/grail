@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"grail/job"
-	"grail/mailbox"
+	"grail/mailer"
 	"grail/record"
 )
 
@@ -26,9 +26,9 @@ func (e *restock) resolve(ctx context.Context, db record.DB) error {
 	})
 }
 
-func (e restock) message() mailbox.Message {
+func (e restock) message() mailer.Message {
 	s := e.Subscriber.Record
-	return mailbox.Message{
+	return mailer.Message{
 		Recipient: s.Email,
 		Subject:   e.Name + " is back in stock",
 		Body:      fmt.Sprintf("View product: /products/%d\nUnsubscribe: /unsubscribe/%s", e.ProductID, s.Token),
@@ -51,7 +51,7 @@ func DeliverRestock(ctx context.Context, db record.DB) (bool, error) {
 		},
 	}
 	return runner.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, id int64, event restock) error {
-		return mailbox.Capture(ctx, tx, id, event.message())
+		return mailer.Capture(ctx, tx, id, event.message())
 	})
 }
 
@@ -79,7 +79,7 @@ func RestockCallbacks(db record.DB) job.Poll {
 // DeliverRestockFailure captures the original batch outcome even after manual retries.
 func DeliverRestockFailure(ctx context.Context, db record.DB) (bool, error) {
 	return failures.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, id int64, b job.BatchNotification[restockFailure]) error {
-		return mailbox.Capture(ctx, tx, id, mailbox.Message{
+		return mailer.Capture(ctx, tx, id, mailer.Message{
 			Recipient: "inventory@example.invalid",
 			Subject:   "Restock delivery failures for " + b.Arguments.Name,
 			Body:      fmt.Sprintf("Batch %d failed to deliver %d of %d notifications for /products/%d", b.ID, b.Failed, b.Total, b.Arguments.ProductID),

@@ -15,7 +15,7 @@ import (
 	"grail/examples/store/inventory"
 	"grail/examples/store/web"
 	"grail/job"
-	"grail/mailbox"
+	"grail/mailer"
 	"grail/record"
 	"grail/signed"
 	platform "grail/web"
@@ -60,7 +60,7 @@ func run(args []string) error {
 			defer stop()
 			return (job.Supervisor{}).Run(ctx, db, worker.Process("store"))
 		case "mailbox":
-			messages, err := mailbox.All(ctx, db)
+			messages, err := mailer.All(ctx, db)
 			if err != nil {
 				return err
 			}

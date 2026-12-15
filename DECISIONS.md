@@ -394,9 +394,9 @@ shared cookie and request protection. The application owns those files
 after generation. Keep schema-derived records separately regenerable.
 
 Reserve `mailer` for outbound delivery and capture, `mailbox` for inbound
-mail and `storage` for attachments. The [current mailbox](mailbox/mailbox.go)
-still captures outbound deliveries in PostgreSQL. Migrate that caller
-when implementing outbound delivery.
+mail and `storage` for attachments. [Local capture](mailer/capture.go)
+stores one outbound message per PostgreSQL job. Both examples retain
+their `mailbox` command to inspect those deliveries.
 
 For example, a registration operation should be able to enqueue through the
 same transaction on either engine. The application decides who gets mail.

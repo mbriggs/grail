@@ -19,7 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"grail/internal/testdb"
 	"grail/job"
-	"grail/mailbox"
+	"grail/mailer"
 	"grail/record"
 )
 
@@ -190,7 +190,7 @@ func routeStop(ctx context.Context, db record.DB, raw string) (bool, error) {
 
 var errMailUnavailable = errors.New("provider unavailable")
 
-func sendRestock(ctx context.Context, provider *httptest.Server, id int64, m mailbox.Message) error {
+func sendRestock(ctx context.Context, provider *httptest.Server, id int64, m mailer.Message) error {
 	var wire strings.Builder
 	fmt.Fprintf(&wire, "From: alerts@example.org\r\nTo: %s\r\nSubject: %s\r\n"+
 		"Message-ID: <restock-%d@example.org>\r\nMIME-Version: 1.0\r\n"+

@@ -1,5 +1,5 @@
-// Package mailbox captures messages locally for development and request tests.
-package mailbox
+// Package mailer captures messages locally for development and request tests.
+package mailer
 
 import (
 	"context"
@@ -10,6 +10,8 @@ import (
 
 type Message struct{ Recipient, Subject, Body string }
 
+// Capture records at most one message per job in the PostgreSQL job schema.
+// A retry keeps the first committed message. Use a separate job per recipient.
 func Capture(ctx context.Context, tx pgx.Tx, jobID int64, m Message) error {
 	_, err := tx.Exec(ctx, `INSERT INTO grail_jobs.deliveries(job_id,recipient,subject,body)
  VALUES ($1,$2,$3,$4) ON CONFLICT(job_id) DO NOTHING`, jobID, m.Recipient, m.Subject, m.Body)

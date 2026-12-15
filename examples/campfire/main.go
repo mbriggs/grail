@@ -20,7 +20,7 @@ import (
 	"grail/examples/campfire/chat"
 	"grail/examples/campfire/web"
 	"grail/job"
-	"grail/mailbox"
+	"grail/mailer"
 	"grail/signed"
 	platform "grail/web"
 )
@@ -147,7 +147,7 @@ func command(ctx context.Context, db *pgxpool.Pool, config web.Config, args []st
 	case "rooms:recount":
 		return recountRooms(ctx, db, args[1:])
 	case "mailbox":
-		messages, err := mailbox.All(ctx, db)
+		messages, err := mailer.All(ctx, db)
 		if err != nil {
 			return err
 		}

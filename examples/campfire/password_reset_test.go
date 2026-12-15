@@ -12,7 +12,7 @@ import (
 
 	"grail/examples/campfire/chat"
 	"grail/examples/campfire/web"
-	"grail/mailbox"
+	"grail/mailer"
 	"grail/record"
 )
 
@@ -24,7 +24,7 @@ func deliverResets(t *testing.T, db *pgxpool.Pool, want int) []string {
 	w, err := buildWorker(db, web.Config{Origin: resetOrigin}, []string{"campfire.password_reset"})
 	check(t, err)
 	check(t, w.Drain(t.Context()))
-	letters, err := mailbox.All(t.Context(), db)
+	letters, err := mailer.All(t.Context(), db)
 	check(t, err)
 	if len(letters) != want {
 		t.Fatalf("got %d reset messages, want %d", len(letters), want)

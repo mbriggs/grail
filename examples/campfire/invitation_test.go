@@ -16,7 +16,7 @@ import (
 	"grail/examples/campfire/chat"
 	"grail/examples/campfire/web"
 	"grail/job"
-	"grail/mailbox"
+	"grail/mailer"
 )
 
 func installed(t *testing.T, db *pgxpool.Pool) (*browser, string) {
@@ -151,7 +151,7 @@ func TestVerification(t *testing.T) {
 		}
 		drain(true)
 	}
-	letters, err := mailbox.All(ctx, db)
+	letters, err := mailer.All(ctx, db)
 	check(t, err)
 	if len(letters) != 2 || letters[0].Subject != "You already have an account on Campfire" || !strings.Contains(letters[0].Body, "/session/new?email_address=ada%40example.org") || letters[1].Recipient != "bea@example.org" || letters[1].Subject != "Finish joining Campfire" {
 		t.Fatal("incorrect invitation delivery")
@@ -190,7 +190,7 @@ func TestVerification(t *testing.T) {
 	drain(true)
 	_, err = db.Exec(ctx, "UPDATE email_verifications SET expires_at=now() - interval '1 second'")
 	check(t, err)
-	letters, err = mailbox.All(ctx, db)
+	letters, err = mailer.All(ctx, db)
 	check(t, err)
 	expired, err := url.Parse(strings.Fields(letters[2].Body)[0])
 	check(t, err)
@@ -216,7 +216,7 @@ func TestVerification(t *testing.T) {
 		drain(true)
 	}
 	drain(false)
-	after, err := mailbox.All(ctx, db)
+	after, err := mailer.All(ctx, db)
 	check(t, err)
 	if !reflect.DeepEqual(after, letters) {
 		t.Fatal("mailed revoked invitation")
@@ -335,7 +335,7 @@ func TestVerificationConcurrency(t *testing.T) {
 	if len(promoted) != 1 || promoted[0].JobID != waiting || promoted[0].Queue != string(q) || !promoted[0].Released || promoted[0].InTransaction {
 		t.Fatal(promoted)
 	}
-	letters, err := mailbox.All(ctx, db)
+	letters, err := mailer.All(ctx, db)
 	check(t, err)
 	if len(letters) != 3 || letters[0].Recipient != "bea@example.org" || letters[1].Recipient != "bea@example.org" || letters[2].Recipient != "cal@example.org" {
 		t.Fatal(letters)
@@ -366,7 +366,7 @@ func TestSelectedWorker(t *testing.T) {
 	if _, err := chat.Rooms.Where(chat.Rooms.ID.Eq(room.ID)).First(ctx, db); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatal(err)
 	}
-	messages, err := mailbox.All(ctx, db)
+	messages, err := mailer.All(ctx, db)
 	check(t, err)
 	if len(messages) != 0 {
 		t.Fatal(messages)
@@ -374,7 +374,7 @@ func TestSelectedWorker(t *testing.T) {
 	env["CAMPFIRE_MAIL"] = "on"
 	check(t, runWith([]string{"work", "campfire.ver*"}))
 	check(t, runWith([]string{"mailbox"}))
-	messages, err = mailbox.All(ctx, db)
+	messages, err = mailer.All(ctx, db)
 	check(t, err)
 	if len(messages) != 1 || messages[0].Recipient != "guest@example.com" {
 		t.Fatal(messages)
@@ -462,7 +462,7 @@ func recoverVerification(t *testing.T, dispatcher bool) {
 	if dispatcher {
 		check(t, runDispatcher(observed, db))
 		// Promotion must leave the second message for the worker.
-		letters, err := mailbox.All(ctx, db)
+		letters, err := mailer.All(ctx, db)
 		check(t, err)
 		if len(letters) != 1 || len(released) != 1 {
 			t.Fatal(len(letters), released)
@@ -471,7 +471,7 @@ func recoverVerification(t *testing.T, dispatcher bool) {
 	} else {
 		check(t, w.Drain(observed))
 	}
-	messages, err := mailbox.All(ctx, db)
+	messages, err := mailer.All(ctx, db)
 	check(t, err)
 	if len(released) != 1 || released[0] != id || len(messages) != 2 {
 		t.Fatal(released, len(messages))

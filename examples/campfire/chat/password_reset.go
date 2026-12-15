@@ -10,7 +10,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"grail/job"
-	"grail/mailbox"
+	"grail/mailer"
 	"grail/record"
 )
 
@@ -58,7 +58,7 @@ func PasswordResetHandler(origin string) job.Handler {
 		if err != nil {
 			return err
 		}
-		return mailbox.Capture(ctx, tx, id, mailbox.Message{
+		return mailer.Capture(ctx, tx, id, mailer.Message{
 			Recipient: req.Email, Subject: "Reset your password",
 			Body: origin + "/session/password_resets/" + token + "\n\nThis link will work for 15 minutes.",
 		})

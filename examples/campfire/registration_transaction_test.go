@@ -14,7 +14,7 @@ import (
 
 	"grail/examples/campfire/chat"
 	"grail/examples/campfire/web"
-	"grail/mailbox"
+	"grail/mailer"
 	"grail/record"
 )
 
@@ -61,7 +61,7 @@ func TestRegistrationCommitBoundary(t *testing.T) {
 			t.Fatal("missing verification delivery")
 		}
 	}
-	letters, err := mailbox.All(ctx, db)
+	letters, err := mailer.All(ctx, db)
 	check(t, err)
 	if len(letters) != 2 {
 		t.Fatal("expected two invitations")

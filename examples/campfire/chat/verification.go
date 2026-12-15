@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"grail/job"
-	"grail/mailbox"
+	"grail/mailer"
 )
 
 type verificationRequest struct{ Code, Email string }
@@ -69,7 +69,7 @@ func (i Invitations) delivery(origin string) func(context.Context, pgx.Tx, int64
 			return err
 		}
 		if err == nil && user.Role != "bot" {
-			return mailbox.Capture(ctx, tx, id, mailbox.Message{
+			return mailer.Capture(ctx, tx, id, mailer.Message{
 				Recipient: req.Email, Subject: "You already have an account on " + a.Name,
 				Body: "Sign in: " + origin + "/session/new?email_address=" + url.QueryEscape(req.Email),
 			})
@@ -78,7 +78,7 @@ func (i Invitations) delivery(origin string) func(context.Context, pgx.Tx, int64
 		if _, err := EmailVerifications.Create(ctx, tx, EmailVerifications.TokenDigest.Set(verificationKey(req.Code, token)), EmailVerifications.EmailAddress.Set(req.Email)); err != nil {
 			return err
 		}
-		return mailbox.Capture(ctx, tx, id, mailbox.Message{
+		return mailer.Capture(ctx, tx, id, mailer.Message{
 			Recipient: req.Email, Subject: "Finish joining " + a.Name,
 			Body: fmt.Sprintf("%s/join/%s?verification_token=%s\n\nThis link will work for 1 day.", origin, req.Code, token),
 		})

@@ -342,7 +342,9 @@ can involve a package, editable generated code or a library integration.
   sends MIME to a local HTTP provider, unsubscribes after a 503 and
   suppresses the retry. Concurrent duplicate inbound deliveries commit
   one unsubscribe.
-- [ ] **Mail integration.** Move outbound capture to `mailer`, exercise
+- [x] **Local delivery (D20).** [Outbound capture](../mailer/capture.go)
+  moved to `mailer`. Both application commands still read the same deliveries.
+- [ ] **Mail integration.** Exercise
   preview, delivery and retry through a configured transport, and route
   inbound mail through `mailbox` to an application handler. Repeat the
   unsubscribe and duplicate delivery checks. Cover multipart alternatives,
