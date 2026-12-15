@@ -107,6 +107,12 @@ already updates inventory and publishes a stock change. A second connection
 cannot see the label job until commit. The trial uses an internal table
 created only by the test. The shipped shop schema stays unchanged.
 
+The trial declares `const labelsQueue sqlitejob.Queue[StockChange] =
+"inventory.labels"`. The stock transaction calls
+`labelsQueue.Enqueue(ctx, tx, change)`. The worker uses
+`labelsQueue.Poll(db, printLabel)` with a handler receiving the job ID
+and a decoded StockChange. The queue type is internal while D52 is open.
+
 An atomic `UPDATE … RETURNING` takes the oldest eligible job on one queue
 and assigns a random token and a one-minute lease. SQLite serializes writers.
 The worker releases the writer before processing. To commit a label record,
@@ -122,7 +128,8 @@ how the handler responds to cancellation.
 
 A malformed label exercises the worker's error paths. The first failure
 reaches OnError and schedules a retry. The next ready job runs immediately.
-Exhaustion reports the JSON error once with the queue, job ID and attempt.
+The handler never receives malformed JSON. The fifth failure reports
+the JSON error once with the queue, job ID and attempt.
 The test corrects the parked payload with SQL and retries by ID. Failure
 to record an outcome instead reports a storage error and keeps the idle
 delay, so an unavailable database cannot drive a tight retry loop.

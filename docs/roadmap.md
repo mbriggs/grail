@@ -384,6 +384,10 @@ can involve a package, editable generated code or a library integration.
   runs a valid label immediately after scheduling a malformed one for retry.
   Check exhaustion, correction and retry by ID. A stale worker reports
   the lost claim and gets no credit for progress.
+- [x] **Typed SQLite trial.** [Inventory](../examples/sqlite/queue_test.go)
+  uses typed enqueue and polling through the existing runner. Check
+  malformed payloads across five attempts, shutdown on the last attempt
+  and [redelivery with the same ID](../internal/sqlitejob/typed_test.go).
 - [ ] **SQLite worker API.** Resolve D52. Repeat the inventory checks
   through a typed public worker, including redelivery after expiry,
   malformed input, failure reporting and the [lease histories](formal.md#sqlite-lease-ownership).

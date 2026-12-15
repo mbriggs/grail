@@ -20,7 +20,7 @@ import (
 	"grail/report"
 )
 
-const labelsQueue = "inventory.labels"
+const labelsQueue sqlitejob.Queue[StockChange] = "inventory.labels"
 
 func TestStockJobs(t *testing.T) {
 	if path := os.Getenv("GRAIL_TEST_CRASH_SHOP"); path != "" {
@@ -28,7 +28,7 @@ func TestStockJobs(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := sqlitejob.Take(t.Context(), db, labelsQueue); err != nil {
+		if _, err := sqlitejob.Take(t.Context(), db, string(labelsQueue)); err != nil {
 			t.Fatal(err)
 		}
 		os.Exit(23) // Lose the worker without closing the connection or acknowledging.
@@ -62,11 +62,8 @@ func TestStockJobs(t *testing.T) {
 			if err != nil {
 				return struct{}{}, err
 			}
-			payload, err := json.Marshal(StockChange{updated.ID, updated.InventoryCount, updated.LockVersion})
-			if err != nil {
-				return struct{}{}, err
-			}
-			if err := sqlitejob.Enqueue(ctx, tx, labelsQueue, payload); err != nil {
+			change := StockChange{updated.ID, updated.InventoryCount, updated.LockVersion}
+			if err := labelsQueue.Enqueue(ctx, tx, change); err != nil {
 				return struct{}{}, err
 			}
 			var visible int
@@ -90,7 +87,7 @@ func TestStockJobs(t *testing.T) {
 			t.Fatal(c, err)
 		}
 	}
-	idle(labelsQueue)
+	idle(string(labelsQueue))
 	if err := submit(nil); err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +99,7 @@ func TestStockJobs(t *testing.T) {
 	if !errors.As(err, &exit) || exit.ExitCode() != 23 {
 		t.Fatalf("worker: %v %s", err, out)
 	}
-	idle(labelsQueue)
+	idle(string(labelsQueue))
 	expire := func() {
 		t.Helper()
 		if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0"); err != nil {
@@ -148,7 +145,7 @@ func TestStockJobs(t *testing.T) {
 	if err := printLabel(replacement, nil); !errors.Is(err, sqlitejob.ErrLost) {
 		t.Fatalf("repeated completion: %v", err)
 	}
-	idle(labelsQueue)
+	idle(string(labelsQueue))
 	var labels int
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM printed").Scan(&labels); err != nil || labels != 1 {
 		t.Fatal(labels, err)
@@ -166,7 +163,7 @@ func raceForStockJob(t *testing.T, workers []*sql.DB) sqlitejob.Claim {
 	for _, db := range workers {
 		go func() {
 			<-start
-			c, err := sqlitejob.Take(t.Context(), db, labelsQueue)
+			c, err := sqlitejob.Take(t.Context(), db, string(labelsQueue))
 			results <- result{c, err}
 		}()
 	}
@@ -201,35 +198,32 @@ func TestLabelWorkerShutdown(t *testing.T) {
 				t.Fatal(err)
 			}
 			change := StockChange{ProductID: 7, Count: 9, Revision: 2}
-			payload, err := json.Marshal(change)
-			if err != nil {
+			if err := labelsQueue.Enqueue(ctx, db, change); err != nil {
 				t.Fatal(err)
 			}
-			if err := sqlitejob.Enqueue(ctx, db, labelsQueue, payload); err != nil {
+			// Interrupt the last allowed attempt. Only a clean release
+			// should make another handler invocation possible.
+			if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET attempts=4"); err != nil {
 				t.Fatal(err)
 			}
-			r := sqlitejob.Runner{Queue: labelsQueue, Attempts: 1}
 			run, stop := context.WithCancel(ctx)
 			defer stop()
 			failure := errors.New("printer unavailable")
 			var reported error
-			poll := func(work context.Context) (bool, error) {
-				return r.PerformOne(work, db, func(handler context.Context, _ int64, payload []byte) error {
-					var got StockChange
-					if err := json.Unmarshal(payload, &got); err != nil || got != change {
-						return errors.New("invalid stock change")
-					}
-					stop()
-					if mode == "finish" {
-						return nil
-					}
-					<-handler.Done()
-					if mode == "mixed" {
-						return errors.Join(handler.Err(), failure)
-					}
-					return fmt.Errorf("interrupted: %w", handler.Err())
-				})
-			}
+			poll := labelsQueue.Poll(db, func(handler context.Context, _ int64, got StockChange) error {
+				if got != change {
+					return errors.New("invalid stock change")
+				}
+				stop()
+				if mode == "finish" {
+					return nil
+				}
+				<-handler.Done()
+				if mode == "mixed" {
+					return errors.Join(handler.Err(), failure)
+				}
+				return fmt.Errorf("interrupted: %w", handler.Err())
+			})
 			worker := job.Worker{Queues: []job.Poll{poll}, Grace: time.Millisecond, OnError: func(err error) { reported = err }}
 			if err := worker.Run(run); err != nil || ctx.Err() != nil {
 				t.Fatal(err, ctx.Err())
@@ -248,15 +242,13 @@ func TestLabelWorkerShutdown(t *testing.T) {
 				t.Fatal(reported)
 			}
 			printed := 0
-			worker.Queues = []job.Poll{func(ctx context.Context) (bool, error) {
-				return r.PerformOne(ctx, db, func(_ context.Context, _ int64, data []byte) error {
-					if !bytes.Equal(data, payload) {
-						return errors.New("changed payload")
-					}
-					printed++
-					return nil
-				})
-			}}
+			worker.Queues = []job.Poll{labelsQueue.Poll(db, func(_ context.Context, _ int64, got StockChange) error {
+				if got != change {
+					return errors.New("changed payload")
+				}
+				printed++
+				return nil
+			})}
 			if err := worker.Drain(ctx); err != nil || (mode == "release") != (printed == 1) {
 				t.Fatal(err, printed)
 			}
@@ -278,31 +270,25 @@ func TestLabelWorkerFailures(t *testing.T) {
 	if _, err := db.ExecContext(ctx, sqlitejob.Schema); err != nil {
 		t.Fatal(err)
 	}
-	for _, raw := range []string{`{"product_id":`, `{"product_id":7,"count":9,"revision":2}`} {
-		if err := sqlitejob.Enqueue(ctx, db, labelsQueue, []byte(raw)); err != nil {
-			t.Fatal(err)
-		}
+	var invalidID int64
+	if err := db.QueryRowContext(ctx, "INSERT INTO grail_jobs_pending(queue,payload) VALUES(?,?) RETURNING id", string(labelsQueue), []byte(`{"product_id":`)).Scan(&invalidID); err != nil {
+		t.Fatal(err)
+	}
+	if err := labelsQueue.Enqueue(ctx, db, StockChange{7, 9, 2}); err != nil {
+		t.Fatal(err)
 	}
 	var events []report.Event
 	ctx = report.WithSubscriber(ctx, "labels", func(_ context.Context, e report.Event) { events = append(events, e) })
-	r := sqlitejob.Runner{Queue: labelsQueue, Attempts: 2, Wait: time.Hour}
 	run, stop := context.WithCancel(ctx)
 	defer stop()
 	var printed []StockChange
-	var invalidID, printedID int64
-	poll := func(ctx context.Context) (bool, error) {
-		return r.PerformOne(ctx, db, func(_ context.Context, id int64, payload []byte) error {
-			var label StockChange
-			if err := json.Unmarshal(payload, &label); err != nil {
-				invalidID = id
-				return err
-			}
-			printedID = id
-			printed = append(printed, label)
-			stop()
-			return nil
-		})
-	}
+	var printedID int64
+	poll := labelsQueue.Poll(db, func(_ context.Context, id int64, label StockChange) error {
+		printedID = id
+		printed = append(printed, label)
+		stop()
+		return nil
+	})
 	var failure error
 	worker := job.Worker{Queues: []job.Poll{poll}, Interval: time.Hour, OnError: func(err error) { failure = err }}
 	if err := worker.Run(run); err != nil {
@@ -311,14 +297,19 @@ func TestLabelWorkerFailures(t *testing.T) {
 	if _, ok := errors.AsType[*json.SyntaxError](failure); !ok || len(events) != 0 || len(printed) != 1 || printed[0] != (StockChange{7, 9, 2}) {
 		t.Fatal(failure, len(events), printed)
 	}
-	if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0 WHERE id=?", invalidID); err != nil {
-		t.Fatal(err)
+	for attempt := 2; attempt <= 5; attempt++ {
+		if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0 WHERE id=?", invalidID); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := errors.AsType[*json.SyntaxError](worker.Drain(ctx)); !ok || (attempt < 5 && len(events) != 0) || len(printed) != 1 {
+			t.Fatalf("attempt %d: reports %d printed %v", attempt, len(events), printed)
+		}
 	}
-	if _, ok := errors.AsType[*json.SyntaxError](worker.Drain(ctx)); !ok || len(events) != 1 {
+	if len(events) != 1 {
 		t.Fatal("expected one failure report", len(events))
 	}
 	e := events[0]
-	if _, ok := errors.AsType[*json.SyntaxError](e.Err); !ok || e.Source != "application.active_job" || e.Handled || e.Fields["job_id"] != fmt.Sprint(invalidID) || e.Fields["queue"] != labelsQueue || e.Fields["attempt"] != "2" {
+	if _, ok := errors.AsType[*json.SyntaxError](e.Err); !ok || e.Source != "application.active_job" || e.Handled || e.Fields["job_id"] != fmt.Sprint(invalidID) || e.Fields["queue"] != string(labelsQueue) || e.Fields["attempt"] != "5" {
 		t.Fatal(e)
 	}
 	// Simulate an operator correcting the parked payload before retry.

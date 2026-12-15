@@ -1281,15 +1281,36 @@ during an external call. A single queue type accepting either engine
 would defer a wrong transaction choice until runtime. Separate types cost
 an import and a declaration when one application runs on both engines.
 
-The [internal runner](internal/sqlitejob/worker.go) takes bytes and a
-fixed retry policy. The [inventory trial](examples/sqlite/queue_test.go)
-still supplies its own poll closure and JSON decoding. Compare that
-code with the typed proposal before exposing the API. A malformed label
+The [typed trial](internal/sqlitejob/typed.go) wraps the byte runner.
+The [inventory example](examples/sqlite/queue_test.go) now passes a
+StockChange directly to Enqueue and receives one in its handler. The
+runner still owns retries and reporting. A malformed label
 used to report a poll outage and leave a valid label waiting for the
 idle interval. Both engines now share [attempt reporting](internal/jobrun/attempt.go).
 The trial checks a quiet retry, one terminal report, operator correction
 of the payload by SQL and another attempt under the original job ID.
 It does not define a public payload editing or failure inspection API.
+
+The trial adds 38 internal lines and removes nine net lines from the
+inventory test while extending it to all five attempts. No shipped
+application, generated code or public package changed. A compile probe
+rejected a string payload, a pgx transaction and a string handler for
+the stock queue. The type checks each call. Two programs can still give
+the same name to incompatible payloads. SQLite stores JSON bytes and can
+round-trip an embedded NUL. PostgreSQL JSONB cannot. A malformed SQLite
+payload consumes the ordinary retry budget. PostgreSQL parks invalid
+payloads by default. Recommend the PostgreSQL default for typed SQLite
+queues. Repeating the same decode cannot repair malformed JSON. Keep
+ordinary retries for handler failures and test both paths before publishing.
+
+An overlay compared manual JSON with Queue on a serial WAL connection
+at 48fda13 plus the trial. Both encoded and decoded the same three
+integer fields and ran three statements per delivery. Five 500 ms
+samples per variant with one Go processor on M5 Pro measured medians
+of 428 and 385 µs respectively, both 84 allocations. Ranges overlapped
+(304–780 and 283–654 µs). Five warm Go 1.27.3 compiles with six Go
+processors took median 21.4 and 21.7 ms for the internal package,
+368,520 and 371,046 archive bytes. These exclude caller instantiation.
 
 Use five attempts by default, including crashed claims. Expiry after the
 last permitted attempt parks the row on the next claim without calling
