@@ -29,9 +29,7 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
 
 - [ ] **Production failures.** Compare PostgreSQL worker recovery and admin
   actions with Solid Queue under process loss and sustained contention.
-  Exercise cache outage fallback with simultaneous misses, cancellation
-  and uncertain writes. Keep [failure policy](../cache/README.md#when-the-database-is-unavailable)
-  explicit. Test Solid Cable batching, shutdown and lagging readers against
+  Test Solid Cable batching, shutdown and lagging readers against
   a pinned upstream run.
 - [ ] **Application conventions.** Port a localized form, a job carrying
   locale and time zone, redacted request and job reports, and a rolling

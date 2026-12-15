@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"grail/cache"
 	"grail/internal/testdb"
@@ -159,4 +160,33 @@ func cacheFailure(t *testing.T, ctx context.Context, p cache.Postgres, kind cach
 	}
 	t.Fatal(kind)
 	return nil
+}
+
+// A failed increment does not tell the caller whether a retry would double count.
+func TestLostCounterReply(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db := testdb.Postgres(t, cache.Migrations())
+	cfg := db.Config().ConnConfig
+	// Send the statement and parameters together. Dropping a separate
+	// prepare reply would prevent the write from reaching the server.
+	cfg.DefaultQueryExecMode = pgx.QueryExecModeExec
+	drop := testdb.DropNextReply(cfg)
+	conn, err := pgx.ConnectConfig(ctx, cfg)
+	check(t, err)
+	defer conn.Close(ctx)
+	var events []cache.Event
+	work := cache.WithObserver(ctx, func(_ context.Context, e cache.Event) { events = append(events, e) })
+	drop.Store(true)
+	n, err := (cache.Postgres{DB: conn}).Increment(work, "hits", time.Hour)
+	if drop.Load() || err == nil || n != 0 || !conn.IsClosed() {
+		t.Fatal("lost reply", n, err)
+	}
+	if len(events) != 1 || events[0].Kind != cache.Increment || !events[0].Failed || events[0].Affected != 0 {
+		t.Fatal(events)
+	}
+	value, hit, err := (cache.Postgres{DB: db}).ReadCounter(ctx, "hits")
+	if err != nil || !hit || value != 1 {
+		t.Fatal("committed counter", value, hit, err)
+	}
 }

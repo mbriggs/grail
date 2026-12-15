@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -288,5 +289,80 @@ func TestBusyProductLabel(t *testing.T) {
 	}
 	if _, hit, err := labels.WithVersion("1").Get(ctx, "7"); err != nil || !hit {
 		t.Fatal(hit, err)
+	}
+}
+
+func TestConcurrentBusyLabels(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "labels.db")
+	writer, err := OpenLabels(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.DB.Close()
+	var stores [3]cache.SQLite
+	for i := range stores {
+		stores[i], err = OpenLabels(ctx, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer stores[i].DB.Close()
+		if _, err := stores[i].DB.ExecContext(ctx, "PRAGMA busy_timeout=0"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tx, err := writer.DB.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	product := inventory.Product{ID: 7, Name: "Tea & biscuits", InventoryCount: 2}
+	var misses, requests sync.WaitGroup
+	misses.Add(len(stores))
+	for i, store := range stores {
+		requests.Go(func() {
+			work, cancel := context.WithCancel(ctx)
+			defer cancel()
+			warnings := 0
+			work = report.WithSubscriber(work, "labels", func(_ context.Context, event report.Event) {
+				warnings++
+				if busy, ok := errors.AsType[*sqlite.Error](event.Err); !ok || busy.Code() != sqlite3.SQLITE_BUSY {
+					t.Error("unexpected warning", event.Err)
+				}
+			})
+			// Hold every miss before any request tries to acquire a lease.
+			ready := sync.OnceFunc(misses.Done)
+			defer ready()
+			var missed bool
+			work = cache.WithObserver(work, func(_ context.Context, e cache.Event) {
+				if e.Kind == cache.Read {
+					missed = !e.Failed && e.Hits == 0
+					ready()
+					misses.Wait()
+					if i == 0 {
+						cancel() // After the shared miss, before claiming.
+					}
+				}
+			})
+			got, err := ProductLabel(work, store, product)
+			if !missed {
+				t.Errorf("request %d did not miss", i)
+			}
+			if i == 0 {
+				if !errors.Is(err, context.Canceled) || got != nil || warnings != 0 {
+					t.Error("canceled", string(got), err, warnings)
+				}
+			} else if err != nil || string(got) != "<strong>Tea &amp; biscuits</strong> (2 in stock)" || warnings != 1 {
+				t.Error("fallback", string(got), err, warnings)
+			}
+		})
+	}
+	requests.Wait()
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if _, hit, err := writer.WithVersion("0").Get(ctx, "7"); err != nil || hit {
+		t.Fatal("published during outage", hit, err)
 	}
 }

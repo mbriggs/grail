@@ -296,10 +296,15 @@ at connection checkout on a single shard. Solid Cache reports each as a
 handled warning and calls its error handler. The [PostgreSQL tests](failure_test.go)
 terminate a backend, block reads and writes through lock and statement
 timeouts, and cancel the caller. The original entry survives these failures.
-A disconnect after a write reaches the server can still leave its outcome unknown.
+A separate test drops the server reply to a counter increment. The
+caller sees an error and the observer records zero confirmed changes.
+A second connection reads one. Retrying could increment the counter twice.
 
 Choose fallback at the application boundary. [SQLite labels](../examples/sqlite/labels.go)
 can render the current product after a busy cache reports a warning.
+[Three simultaneous misses](../examples/sqlite/labels_test.go) meet
+behind a WAL writer. One request cancels before claiming. The other two
+each report a busy database and render independently without publishing.
 A failed invalidation or counter change still reaches its caller.
 
 ## Events and statistics
