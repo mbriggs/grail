@@ -176,6 +176,7 @@ func (c Config) Routes(db *pgxpool.Pool) *Handler {
 		Show: a.authenticated(a.profile), Update: a.authenticated(a.updateProfile),
 	})
 	mux.HandleFunc("GET /users/{user}/avatar", a.authenticated(a.avatar))
+	mux.HandleFunc("DELETE /users/me/avatar", a.authenticated(a.removeAvatar))
 	forms := web.FormProtection{MaxBytes: maxFormBytes, SessionCookie: "session_token"}
 	root.Handle("/", forms.Handler(limitUploads(web.ReportErrors(withRoomRoutes(mux, fallback)))))
 	return handler

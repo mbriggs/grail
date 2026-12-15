@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket/wsjson"
+	"github.com/jackc/pgx/v5"
 	"grail/examples/campfire/chat"
 	"grail/record"
 	"grail/report"
@@ -364,5 +365,76 @@ func TestProfileAcrossTabs(t *testing.T) {
 	check(t, err)
 	if user.Name != "Ada" {
 		t.Fatal(user.Name)
+	}
+}
+
+func TestAvatarLifecycle(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db := database(t)
+	b, _ := installed(t, db)
+	const path = "/users/me/avatar"
+	photo := func(width int) []byte {
+		var data bytes.Buffer
+		check(t, png.Encode(&data, image.NewRGBA(image.Rect(0, 0, width, 1))))
+		return data.Bytes()
+	}
+	width := func(want int) {
+		t.Helper()
+		res := b.request(path, nil, nil)
+		expect(t, res, 200, "")
+		cfg, err := png.DecodeConfig(res.Body)
+		check(t, err)
+		if cfg.Width != want {
+			t.Fatalf("avatar width %d, want %d", cfg.Width, want)
+		}
+	}
+	upload := func(data []byte) {
+		t.Helper()
+		expect(t, b.request(profilePath, url.Values{"_method": {"PATCH"}}, data), 302, profilePath)
+	}
+	upload(photo(2))
+	upload([]byte("incomplete"))
+	width(2)
+
+	s, err := chat.Resume(ctx, db, b.cookies["session_token"].Value, chat.Device{})
+	check(t, err)
+	abort := errors.New("abort after replacement")
+	err = record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+		change := chat.Profile{Avatar: photo(3)}
+		if _, err := change.Save(ctx, tx, s, chat.Device{}); err != nil {
+			return err
+		}
+		staged, err := chat.Avatars.Find(ctx, tx, s.UserID)
+		check(t, err)
+		cfg, err := png.DecodeConfig(bytes.NewReader(staged.Data))
+		check(t, err)
+		if cfg.Width != 3 {
+			t.Fatal("replacement missing inside transaction")
+		}
+		width(2)
+		return abort
+	})
+	if !errors.Is(err, abort) {
+		t.Fatal(err)
+	}
+	width(2)
+	upload(photo(4))
+	width(4)
+	token, err := chat.SignIn(ctx, db, "ada@example.org", "secret123456", chat.Device{})
+	check(t, err)
+	revoked, err := chat.Resume(ctx, db, token, chat.Device{})
+	check(t, err)
+	_, err = chat.Sessions.Where(chat.Sessions.ID.Eq(revoked.ID)).DeleteAll(ctx, db)
+	check(t, err)
+	if err := revoked.RemoveAvatar(ctx, db); !errors.Is(err, chat.ErrUnauthorized) {
+		t.Fatal("revoked session could remove avatar", err)
+	}
+	remove := url.Values{"_method": {"DELETE"}}
+	expect(t, b.request("/users/99/avatar", remove, nil), 405, "")
+	width(4)
+	for range 2 {
+		expect(t, b.request(path, remove, nil), 302, profilePath)
+		expect(t, b.request(path, nil, nil), 302, "/assets/default-avatar.svg")
 	}
 }

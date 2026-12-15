@@ -70,6 +70,17 @@ negative fixture triggered SA4006, bodyclose and durationcheck.
 
 ## Attachment downloads
 
+[Avatar replacement](examples/campfire/profile_test.go) checks the staged
+PNG inside a savepoint and the previous image over HTTP on a separate
+connection before and after outer rollback. A malformed upload leaves
+the old image intact. A revoked session cannot remove it. A successful
+replacement survives an attempt to delete by another URL. Removing twice
+returns to the profile and restores the default image.
+[Chromium](examples/campfire/testdata/password_reset.mjs) submits the
+multipart form, decodes the PNG and removes it without saving an unrelated
+bio edit. Each user owns one PostgreSQL row. This does not exercise
+shared blobs or asynchronous purge.
+
 [Campfire PostgreSQL and HTTP tests](examples/campfire/media_test.go)
 verify full and partial reads, revocation, replacement and deletion.
 A response writer commits a change after receiving the first 512 bytes.

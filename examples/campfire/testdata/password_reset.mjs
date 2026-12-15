@@ -32,9 +32,19 @@ try {
     assert.equal(await input.inputValue(), "")
   }
   assert.doesNotMatch(await page.content(), /discard this|private[.]png/)
+  const png = await page.evaluate(() => document.createElement("canvas").toDataURL().split(",")[1])
+  await avatar.setInputFiles({name: "new.png", mimeType: "image/png", buffer: Buffer.from(png, "base64")})
   await page.getByLabel("Bio").fill("Research & design")
   await page.getByRole("button", {name: "Save"}).click()
   await page.getByText("Settings saved.").waitFor()
+  assert.equal(await page.getByLabel("Bio").inputValue(), "Research & design")
+
+  const image = page.getByRole("img", {name: "Current avatar"})
+  assert.equal(await image.evaluate(async img => { await img.decode(); return img.naturalWidth }), 300)
+  await page.getByLabel("Bio").fill("Unsaved edit")
+  const fallback = page.waitForResponse(base + "/assets/default-avatar.svg")
+  await page.getByRole("button", {name: "Remove avatar"}).click()
+  await fallback
   assert.equal(await page.getByLabel("Bio").inputValue(), "Research & design")
 
   const context = await browser.newContext()

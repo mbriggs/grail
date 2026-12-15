@@ -217,6 +217,18 @@ Allocations changed from 121 to 120 (+1,679 bytes) and 1,185 to 1,183
 (+169 bytes) respectively. The web archive grew by 3,404 bytes.
 Rebuild time and browser paint latency remain unmeasured.
 
+The profile shows the current avatar. Like upstream Users::AvatarsController,
+removal acts only on the signed-in user. Only DELETE /users/me/avatar is
+mounted for removal. A separate form keeps unsaved profile fields out of
+that request. The application locks the active user and session in profile
+edit order and deletes the avatar row in one transaction. The image adds
+one authenticated GET with one projection query. The delete adds two
+locking reads and one DELETE inside the transaction after authentication.
+The [lifecycle test](profile_test.go) also checks replacement visibility.
+This adds 41 application lines including markup, with no framework,
+generated code or public Grail API changes. Build and allocation changes
+are unmeasured.
+
 Rails uses a password digest callback to revoke sessions and starts another
 session after saving. Campfire in Go commits the edit, avatar, revocations
 and replacement session together. Failure of that last insert preserves

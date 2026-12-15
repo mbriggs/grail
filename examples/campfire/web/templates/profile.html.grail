@@ -11,6 +11,10 @@
 <label>Current password to change credentials <input type="password" name="user[password_challenge]" autocomplete="current-password"></label>
 <button class="submit">Save</button><a href="/">Back to rooms</a>
 </form>
+<form class="panel" method="post" action="/users/me/avatar">
+<input type="hidden" name="authenticity_token" value="{{ view.Token() }}"><input type="hidden" name="_method" value="DELETE">
+<img src="/users/me/avatar" alt="Current avatar" width="64"><button type="submit">Remove avatar</button>
+</form>
 <fieldset class="panel" id="appearance" hidden>
 <legend>Appearance</legend>
 <label><input type="radio" name="color_scheme" value="light"> Always light</label>

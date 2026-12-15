@@ -141,3 +141,16 @@ func (a *app) updateProfile(w http.ResponseWriter, r *http.Request, s chat.Sessi
 	}
 	http.Redirect(w, r, profilePath, http.StatusFound)
 }
+
+func (a *app) removeAvatar(w http.ResponseWriter, r *http.Request, s chat.Session) {
+	err := s.RemoveAvatar(r.Context(), a.db)
+	if report.Single(err) && errors.Is(err, chat.ErrUnauthorized) {
+		http.Redirect(w, r, "/session/new", http.StatusFound)
+		return
+	}
+	if err != nil {
+		web.Failure(w, r, err)
+		return
+	}
+	http.Redirect(w, r, profilePath, http.StatusFound)
+}

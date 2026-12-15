@@ -89,20 +89,7 @@ func (p Profile) Save(ctx context.Context, db record.DB, s Session, d Device) (S
 		return SessionRotation{}, err
 	}
 	return record.Transaction(ctx, db, func(tx pgx.Tx) (SessionRotation, error) {
-		current, err := Users.Where(Users.ID.Eq(s.UserID), Users.Status.Eq("active")).ForUpdate().First(ctx, tx)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return SessionRotation{}, ErrUnauthorized
-		}
-		if err != nil {
-			return SessionRotation{}, err
-		}
-		if current.PasswordDigest != s.User.PasswordDigest || current.EmailAddress != s.User.EmailAddress {
-			return SessionRotation{}, ErrUnauthorized
-		}
-		_, err = Sessions.Where(Sessions.ID.Eq(s.ID), Sessions.UserID.Eq(current.ID), Sessions.TokenDigest.Eq(s.TokenDigest)).ForUpdate().First(ctx, tx)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return SessionRotation{}, ErrUnauthorized
-		}
+		current, err := s.lockProfile(ctx, tx)
 		if err != nil {
 			return SessionRotation{}, err
 		}
@@ -134,6 +121,42 @@ func (p Profile) Save(ctx context.Context, db record.DB, s Session, d Device) (S
 			return SessionRotation{}, nil
 		}
 		return rotateSessions(ctx, tx, saved, d)
+	})
+}
+
+// Lock in the same order for profile updates and avatar removal.
+func (s Session) lockProfile(ctx context.Context, tx pgx.Tx) (User, error) {
+	current, err := Users.Where(Users.ID.Eq(s.UserID), Users.Status.Eq("active")).ForUpdate().First(ctx, tx)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return User{}, ErrUnauthorized
+	}
+	if err != nil {
+		return User{}, err
+	}
+	if current.PasswordDigest != s.User.PasswordDigest || current.EmailAddress != s.User.EmailAddress {
+		return User{}, ErrUnauthorized
+	}
+	_, err = Sessions.Where(Sessions.ID.Eq(s.ID), Sessions.UserID.Eq(current.ID), Sessions.TokenDigest.Eq(s.TokenDigest)).ForUpdate().First(ctx, tx)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return User{}, ErrUnauthorized
+	}
+	if err != nil {
+		return User{}, err
+	}
+	return current, nil
+}
+
+func (s Session) RemoveAvatar(ctx context.Context, db record.DB) error {
+	if s.User == nil || s.User.ID != s.UserID {
+		return ErrUnauthorized
+	}
+	return record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+		user, err := s.lockProfile(ctx, tx)
+		if err != nil {
+			return err
+		}
+		_, err = Avatars.Where(Avatars.UserID.Eq(user.ID)).DeleteAll(ctx, tx)
+		return err
 	})
 }
 

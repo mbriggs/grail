@@ -18,12 +18,12 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
 
 ## Then · Complete the Campfire workflow
 
-- [ ] **Attachment lifecycle.** Start with an authorized download and an
-  avatar replacement. Share one blob across owners. Verify checksum failure,
-  partial upload, rollback, abandoned uploads, concurrent variant generation,
-  signed access after revocation and purge after the last reference. Compare
-  native database rows with a service-backed application before extracting
-  helpers. Keep provider choice in the application.
+- [ ] **Attachment lifecycle.** Compare the [PostgreSQL download and avatar
+  replacement](../COVERAGE.md#attachment-downloads) with a service-backed
+  application before extracting helpers. Share one blob across owners.
+  Verify checksum failure, partial upload, rollback, abandoned uploads,
+  concurrent variant generation, signed access after revocation and purge
+  after the last reference. Keep provider choice in the application.
 - [ ] **Inline references ([D49](../DECISIONS.md#d49-how-should-applications-resolve-inline-references)).**
   Replace the lookup trial with compose, edit, index, notify and replay.
   Test escaped labels and trusted fragments for the same slot. Reject
