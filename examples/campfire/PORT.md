@@ -30,7 +30,11 @@ Twenty-nine upstream files covering setup, sessions, welcome, invitations, mail,
 
 The four upstream room controller files (open, closed, direct and involvement) passed 29 tests with 136 assertions and no skips in a separate run. [Room form tests](room_form_test.go) check an intentional Go behavior. Invalid submissions render an editable 422 response with the submitted name and selections among freshly authorized candidates. Malformed member IDs return 400. The domain checks permissions before validation.
 
-[Involvement tests](involvement_test.go) exercise all 16 shared and four direct preference transitions. The Go UI offers the choices in the order of Rails’ `Rooms::InvolvementsHelper` in a select instead of a cycling bell. The write rejects values outside that room type’s choices. A change across the invisible boundary publishes a user-specific refresh inside the transaction. Clients fetch the authorized sidebar instead of applying a Turbo prepend or removal. Hiding a room leaves membership and permalink access intact. External push delivery remains separate.
+[Involvement tests](involvement_test.go) exercise all 16 shared and four direct preference transitions. The Go UI offers the choices in the order of Rails’ `Rooms::InvolvementsHelper` in a select instead of a cycling bell. The [controller](web/involvement.go) requires exactly one well-formed body value.
+Missing, repeated or malformed fields return 400. The write checks membership
+and rejects values outside the room type’s choices with 422.
+[Chromium](testdata/directs.mjs) submits every shared and direct choice
+without JavaScript. A change across the invisible boundary publishes a user-specific refresh inside the transaction. Clients fetch the authorized sidebar instead of applying a Turbo prepend or removal. Hiding a room leaves membership and permalink access intact. External push delivery remains separate.
 
 [TestMessageTrace](messages_test.go) compares [message lifecycle results](testdata/messages.json) for an empty timeline, a denied edit and deletion, an authorized edit and read, unread state, room counts and indexed text. The trace uses ordinary HTML redirects. [Stream tests](notices_test.go) request Turbo responses for create and delete and compare them with the live broadcasts.
 
@@ -213,6 +217,14 @@ Room deletion closes open rooms, revokes all memberships and enqueues cleanup in
 Upstream `test/system/filtering_people_test.rb` and `test/controllers/rooms/closeds_controller_test.rb` passed 12 tests with 60 assertions and no skips. See `app/views/rooms/closeds/{_form,_user}.html.erb`, `Rooms::ClosedsController` and `filter_controller.js`.
 
 On creation the form includes the creator as a hidden member. On edit, current members come first and the creator can remove themselves. This is a form convention. As in the upstream controller, a direct POST uses the submitted member IDs. The Go operation requires at least one active member.
+
+The [browser comparison](testdata/filter_people.mjs) checks an empty
+selection and a two-person selection. Rails' multiple select helper
+prepends a blank value by default. That produces an invalid member ID
+here. A separate presence marker preserves the IDs but adds no information
+this operation needs. Like upstream's `check_box_tag` list, Grail submits
+only selected IDs. Clearing every checkbox returns 422 with no boxes
+selected. Reopening the editor shows the unchanged membership.
 
 With more than 20 active candidates, the [filter](web/assets/filter-people.js) hides unmatched names while leaving their checkboxes enabled. It matches literal, case-insensitive substrings on the page without a database round trip. [Chrome](testdata/filter_people.mjs) checks all six upstream searches, punctuation, no matches, pressing Enter without submitting, and membership after creating and editing under a filter. [Form tests](room_form_test.go) cover the visibility threshold and rejected submissions.
 

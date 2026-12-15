@@ -44,6 +44,30 @@ try {
   await page.waitForURL(base + "/rooms/2")
   await page.getByText("Edit room").click()
   assert.deepEqual(await page.locator("fieldset :checked").evaluateAll(items => items.map(i => i.labels[0].textContent.trim())), ["Ada", "Mary Ann Lee"])
+
+  // Compare Rails' blank multiple-select fallback with a separate presence
+  // marker on a copy. Neither should be added to the actual membership form.
+  const form = page.locator("form").filter({has: page.locator("fieldset")})
+  const entries = () => form.evaluate(node => {
+    const copy = node.cloneNode(true)
+    const marker = document.createElement("input")
+    marker.type = "hidden"
+    marker.name = "user_ids_present"
+    marker.value = "1"
+    copy.prepend(marker)
+    const marked = new FormData(copy)
+    marker.name = "user_ids[]"
+    marker.value = ""
+    return [new FormData(node).getAll("user_ids[]"), marked.getAll("user_ids[]"), marked.get("user_ids_present"), new FormData(copy).getAll("user_ids[]")]
+  })
+  assert.deepEqual(await entries(), [["1", "2"], ["1", "2"], "1", ["", "1", "2"]])
+  for (const name of ["Ada", "Mary Ann Lee"]) await form.getByRole("checkbox", {name, exact: true}).uncheck()
+  assert.deepEqual(await entries(), [[], [], "1", [""]])
+  const [rejected] = await Promise.all([page.waitForNavigation(), form.getByRole("button", {name: "Save changes"}).click()])
+  assert.equal(rejected.status(), 422)
+  assert.equal(await form.locator(":checked").count(), 0)
+  await page.goto(base + "/rooms/closeds/2/edit")
+  assert.deepEqual((await entries())[0], ["1", "2"])
 } finally {
   await browser.close()
 }

@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/jackc/pgx/v5"
+	"grail/params"
 )
 
 func (a *app) showInvolvement(w http.ResponseWriter, r *http.Request, q roomRequest) error {
@@ -19,7 +20,12 @@ func (a *app) showInvolvement(w http.ResponseWriter, r *http.Request, q roomRequ
 }
 
 func (a *app) updateInvolvement(w http.ResponseWriter, r *http.Request, q roomRequest) error {
-	if err := q.user.SetInvolvement(r.Context(), a.db, q.roomID, r.PostForm.Get("involvement")); err != nil {
+	value, err := params.Scalar[string](r.PostForm["involvement"])
+	if err != nil {
+		http.Error(w, "Invalid notification setting.", http.StatusBadRequest)
+		return nil
+	}
+	if err := q.user.SetInvolvement(r.Context(), a.db, q.roomID, value); err != nil {
 		return err
 	}
 	http.Redirect(w, r, r.URL.Path, http.StatusFound)

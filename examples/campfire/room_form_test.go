@@ -85,8 +85,10 @@ func TestRoomFormSubmissions(t *testing.T) {
 	}
 	invalid := url.Values{"_method": {"PATCH"}, "room[name]": {" "}}
 	expect(t, member.request("/rooms/closeds/1", invalid, nil), 403, "")
-	invalid.Set("user_ids[]", "bad")
-	expect(t, admin.request("/rooms/closeds/1", invalid, nil), 400, "")
+	for _, ids := range [][]string{{"bad"}, {""}, {"", "1", "2"}, {"1", "0"}, {"1", "9223372036854775808"}} {
+		invalid["user_ids[]"] = ids
+		expect(t, admin.request("/rooms/closeds/1", invalid, nil), 400, "")
+	}
 	for _, tc := range []struct {
 		names  []string
 		status int

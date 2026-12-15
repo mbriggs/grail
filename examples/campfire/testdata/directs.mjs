@@ -66,6 +66,21 @@ try {
   await plain.getByLabel("Jason & Co").check()
   await plain.getByText("Start conversation").click()
   await plain.waitForURL(base + "/rooms/2")
+  // Room notification forms work without JavaScript. Shared and direct
+  // rooms expose different sets of options, in Campfire's cycling order.
+  for (const [id, choices] of [[1, ["mentions", "everything", "nothing", "invisible"]], [2, ["everything", "nothing"]]]) {
+    const path = base + "/rooms/" + id + "/involvement"
+    await plain.goto(path)
+    const select = plain.getByRole("combobox", {name: "Notify me"})
+    assert.deepEqual(await select.evaluate(el => Array.from(el.options, o => o.value)), choices)
+    for (const value of choices) {
+      await select.selectOption(value)
+      const [response] = await Promise.all([plain.waitForNavigation(), plain.getByRole("button", {name: "Save changes"}).click()])
+      assert.equal(response.status(), 200)
+      assert.equal(response.url(), path)
+      assert.equal(await select.inputValue(), value)
+    }
+  }
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

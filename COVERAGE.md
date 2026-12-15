@@ -329,6 +329,24 @@ preserve omitted fields during concurrent updates.
 [Room requests](examples/campfire/room_form_test.go) distinguish repeated
 scalars from member lists and check redisplay after validation.
 
+## Room selections
+
+[Notification requests](examples/campfire/involvement_test.go) cover
+all 20 shared and direct transitions. Repeating a scalar previously
+accepted the first choice and redirected. Missing, repeated, invalid
+UTF-8 and NUL inputs now return 400 for both form encodings. PostgreSQL
+checks the original membership and a notification barrier detects
+unexpected sidebar changes. [Chromium](examples/campfire/testdata/directs.mjs)
+checks the two option orders from Campfire's `Rooms::InvolvementsHelper`
+and submits each choice without JavaScript. Upstream uses a cycling bell.
+
+[Member lists](examples/campfire/testdata/filter_people.mjs) compare
+browser form entries with a separate marker and with the hidden blank
+from Rails' `test_select_with_multiple_to_add_hidden_input`. Only the
+actual Campfire checkbox form is submitted. [HTTP tests](examples/campfire/room_form_test.go)
+reject blank IDs even alongside valid IDs. See [the port](examples/campfire/PORT.md#filtering-closed-room-members)
+for the empty-list policy. Run `bin/verify external` with `GRAIL_PLAYWRIGHT`.
+
 ## Multiline text
 
 [Textarea tests](web/textarea_test.go) parse the rendered HTML for

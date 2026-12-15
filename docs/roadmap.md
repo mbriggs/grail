@@ -252,9 +252,11 @@ application before promoting shared controller and form conventions.
   preserve initial blank lines and escape rejected input. Compare Rails,
   submit in Chromium and edit a generated record on both databases.
   [Measure the shared template](view-study.md#multiline-fields) on Stockroom.
-- [ ] **Other controls (D44).** Exercise list fields, selects,
-  radios and multipart uploads. Keep file limits and password handling
-  explicit. Compare a list presence marker with hidden scalar fallbacks.
+- [x] **Lists and selects (D44).** [Campfire room selections](../COVERAGE.md#room-selections)
+  compare a list presence marker with a hidden fallback, reject malformed
+  values and exercise every notification choice in Chromium.
+- [ ] **Other controls (D44).** Exercise radio groups and multipart
+  uploads. Keep file limits and password handling explicit.
 - [ ] **Form helpers (D41).** Compare the [helper inventory](view-study.md#action-view-helper-inventory)
   against Stockroom edits, Campfire sign out and a custom boost button.
   Submit actual markup through FormProtection. Check accessible labels,

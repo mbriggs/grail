@@ -72,6 +72,16 @@ func TestRoomInvolvement(t *testing.T) {
 	expect(t, member.request("/rooms/3/involvement", change("nothing"), nil), 404, "")
 	expect(t, member.request("/rooms/2/involvement", change("invisible"), nil), 422, "")
 	expect(t, member.request("/rooms/1/involvement", change("bogus"), nil), 422, "")
+	for _, values := range [][]string{{"invisible", "mentions"}, nil, {"mentions", "invisible"}, {"nothing", "nothing"}, {"bad\x00"}, {"bad\xff"}} {
+		form := url.Values{"_method": {"PUT"}, "involvement": values}
+		expect(t, member.request("/rooms/1/involvement?involvement=nothing", form, nil), 400, "")
+		expect(t, member.request("/rooms/1/involvement", form, []byte("unused")), 400, "")
+	}
+	initial, err := (chat.User{ID: 2}).RoomInvolvement(t.Context(), db, 1)
+	check(t, err)
+	if initial.Involvement != "mentions" {
+		t.Fatal("invalid choice changed notification preference", initial.Involvement)
+	}
 	notifications(t)
 	for _, tc := range []struct {
 		id     int64
