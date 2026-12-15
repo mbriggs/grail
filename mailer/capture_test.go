@@ -87,3 +87,35 @@ func TestCaptureUpgrade(t *testing.T) {
 		t.Fatalf("unexpected deliveries: %#v", got)
 	}
 }
+
+func TestInlineCapture(t *testing.T) {
+	db := testdb.Postgres(t, job.Migrations())
+	ctx := t.Context()
+	image := mailer.Inline("badge.png", "image/png", []byte{0, 255})
+	file := mailer.Attachment{Name: "badge.png", Type: "application/octet-stream", Data: []byte("original")}
+	m := mailer.Message{Recipient: "reader@example.org", Body: "Tea", Subject: "Tea", HTML: "<p>Tea</p>", Attachments: []mailer.Attachment{file, image}}
+	capture := func(msg mailer.Message) error {
+		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return mailer.Capture(ctx, tx, 1, msg) })
+	}
+	for _, bad := range []mailer.Message{
+		{Attachments: []mailer.Attachment{image}},
+		{HTML: m.HTML, Attachments: []mailer.Attachment{image, image}},
+		{HTML: m.HTML, Attachments: []mailer.Attachment{{ContentID: "bad"}}},
+	} {
+		if err := capture(bad); err == nil {
+			t.Fatal("accepted invalid inline message")
+		}
+	}
+	if err := capture(m); err != nil {
+		t.Fatal(err)
+	}
+	retry := m
+	retry.Attachments = []mailer.Attachment{mailer.Inline("badge.png", "image/png", nil)}
+	if err := capture(retry); err != nil {
+		t.Fatal(err)
+	}
+	got, err := mailer.All(ctx, db)
+	if err != nil || !reflect.DeepEqual(got, []mailer.Message{m}) {
+		t.Fatal(got, err)
+	}
+}

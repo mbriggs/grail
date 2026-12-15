@@ -13,6 +13,9 @@ import (
 // Capture records at most one message per job in the PostgreSQL job schema.
 // A retry keeps the first committed message. Use a separate job per recipient.
 func Capture(ctx context.Context, tx pgx.Tx, jobID int64, m Message) error {
+	if _, err := m.inlineCount(); err != nil {
+		return err
+	}
 	// An empty JSON array would prevent rollback of the parts migration.
 	if len(m.Attachments) == 0 {
 		m.Attachments = nil

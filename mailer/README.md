@@ -49,6 +49,37 @@ Ruby Mail reads them without extra backslashes. The encoded disposition
 must fit 970 bytes. A name that looks like a MIME encoded word can still
 [display differently across readers](../examples/store/README.md#preview-and-delivery).
 
+## Inline images
+
+Create the attachment before rendering. Pass that same value to the HTML
+view and include it in the message.
+
+```go
+badge := mailer.Inline("badge.png", "image/png", pngBytes)
+msg.Attachments = []mailer.Attachment{badge, invoice}
+views, err := mailer.LoadViews[UserMailer, mailer.Attachment](files, "user_mailer/badge")
+if err != nil {
+    return mailer.Message{}, err
+}
+return views.Render(UserMailer{}, badge, msg)
+```
+
+Use `<img src="{{ data.URL() }}" alt="In stock">` in
+`user_mailer/badge.html.grail`. Include the same information as plain
+text in `user_mailer/badge.text.grail`.
+
+The generated Content-ID stays with the attachment. If rebuilding on
+retry, assign a stable ID such as `badge-42@shop.example` before copying
+the attachment into the message or template data. Use ASCII letters,
+digits, underscores or hyphens in dot-separated local segments and a
+hostname after `@`. Omit brackets and the `cid:` prefix. An empty ID
+marks a download. Use keyed attachment literals when upgrading.
+
+Encode and Capture reject duplicate or malformed IDs and inline parts
+without HTML. The caller must include the referenced parts. Files can
+share names. The wire groups inline files with the body before downloads,
+preserving order within each group. Capture keeps the original order.
+
 ## Paired templates
 
 For multipart mail, load the action once from an embedded directory or
@@ -90,7 +121,7 @@ committed capture wins. Empty attachment lists read back as nil. Old text-only r
 `mailer.All(ctx, db)` to inspect complete messages in job order or
 `mailer.WriteMailbox(ctx, db, out)` to stream their text alternatives.
 
-Local capture does not run transport validation. Call `Encode` in delivery
+Beyond the inline ID checks, capture leaves transport validation to Encode. Call `Encode` in delivery
 tests to check headers, attachment metadata and MIME structure. Re-encoding
 can choose new boundaries and dates. Intercept the wire at the transport
 to compare exact bytes. Treat captured reset links and attachments as

@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -478,8 +479,30 @@ func TestRailsRestockPreview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	wires := [][]byte{plain, mixed, literal}
+	files := fstest.MapFS{"notice.text.grail": {Data: []byte("Tea")}, "notice.html.grail": {Data: []byte(`<img src="{{ data.URL() }}">`)}}
+	views, err := mailer.LoadViews[struct{}, mailer.Attachment](files, "notice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	image := mailer.Inline("badge.png", "image/png", []byte{0, 1, 255})
+	for _, download := range []bool{false, true} {
+		preview.Attachments = []mailer.Attachment{image}
+		if download {
+			preview.Attachments = append(preview.Attachments, mailer.Attachment{Name: "stock.bin", Type: "application/octet-stream", Data: data})
+		}
+		msg, err := views.Render(struct{}{}, image, preview)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wire, err := msg.Encode(time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		wires = append(wires, wire)
+	}
 	var input bytes.Buffer
-	if err := json.NewEncoder(&input).Encode([][]byte{plain, mixed, literal}); err != nil {
+	if err := json.NewEncoder(&input).Encode(wires); err != nil {
 		t.Fatal(err)
 	}
 	var args []string

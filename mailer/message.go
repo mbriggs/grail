@@ -2,6 +2,7 @@ package mailer
 
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -33,6 +34,7 @@ type Message struct {
 type Attachment struct {
 	Name, Type string
 	Data       []byte
+	ContentID  string `json:",omitempty"` // Empty for a download.
 }
 
 // ValidAddress checks whether Encode can write a single bare address.
@@ -93,26 +95,41 @@ func (l Message) Encode(at time.Time) ([]byte, error) {
 	}
 	var out bytes.Buffer
 	fmt.Fprintf(&out, "From: %s\r\nTo: %s\r\n%sSubject: %s\r\nDate: %s\r\nMessage-ID: <%s>\r\nMIME-Version: 1.0\r\n", from, to, reply, subject, at.Format(time.RFC1123Z), l.ID)
-	if len(l.Attachments) == 0 {
-		if err := l.body(&out, nil); err != nil {
-			return nil, err
-		}
-	} else {
-		mixed := multipart.NewWriter(&out)
-		fmt.Fprintf(&out, "Content-Type: multipart/mixed; boundary=%s\r\n\r\n", mixed.Boundary())
-		if err := l.body(&out, mixed); err != nil {
-			return nil, err
-		}
-		for _, f := range l.Attachments {
-			if err := f.add(mixed); err != nil {
-				return nil, err
-			}
-		}
-		if err := mixed.Close(); err != nil {
-			return nil, err
-		}
+	if err := l.writeParts(&out); err != nil {
+		return nil, err
 	}
 	return out.Bytes(), nil
+}
+
+// Downloads wrap the related body and inline files. Each group retains
+// the application's order without sorting the caller's slice.
+func (l Message) writeParts(out io.Writer) error {
+	inline, err := l.inlineCount()
+	if err != nil {
+		return err
+	}
+	var mixed, related *multipart.Writer
+	if inline < len(l.Attachments) {
+		mixed, err = container(out, nil, "mixed")
+		if err != nil {
+			return err
+		}
+	}
+	parent := mixed
+	if inline > 0 {
+		related, err = container(out, mixed, "related")
+		if err != nil {
+			return err
+		}
+		parent = related
+	}
+	if err := l.body(out, parent); err != nil {
+		return err
+	}
+	if err := l.files(related, true); err != nil {
+		return err
+	}
+	return l.files(mixed, false)
 }
 
 // WordEncoder leaves printable ASCII alone. A reader would then trim
@@ -153,28 +170,50 @@ func part(out io.Writer, parent *multipart.Writer, kind, encoding string) (io.Wr
 	return out, nil
 }
 
+// Choose the boundary before opening a nested part. Write directly into
+// its parent so inline files do not require a second message buffer.
+func container(out io.Writer, parent *multipart.Writer, kind string) (*multipart.Writer, error) {
+	boundary := rand.Text()
+	dst, err := part(out, parent, "multipart/"+kind+"; boundary="+boundary, "")
+	if err != nil {
+		return nil, err
+	}
+	w := multipart.NewWriter(dst)
+	if err := w.SetBoundary(boundary); err != nil {
+		return nil, err
+	}
+	return w, nil
+}
+
+func (l Message) files(group *multipart.Writer, inline bool) error {
+	if group == nil {
+		return nil
+	}
+	for _, f := range l.Attachments {
+		if (f.ContentID != "") == inline {
+			if err := f.add(group); err != nil {
+				return err
+			}
+		}
+	}
+	return group.Close()
+}
+
 func (l Message) body(out io.Writer, parent *multipart.Writer) error {
 	if l.HTML == "" {
 		return text(out, parent, "plain", l.Body)
 	}
-	// Choose the boundary before opening the container part.
-	var alternatives bytes.Buffer
-	alt := multipart.NewWriter(&alternatives)
-	if err := text(&alternatives, alt, "plain", l.Body); err != nil {
-		return err
-	}
-	if err := text(&alternatives, alt, "html", string(l.HTML)); err != nil {
-		return err
-	}
-	if err := alt.Close(); err != nil {
-		return err
-	}
-	dst, err := part(out, parent, "multipart/alternative; boundary="+alt.Boundary(), "")
+	alt, err := container(out, parent, "alternative")
 	if err != nil {
 		return err
 	}
-	_, err = alternatives.WriteTo(dst)
-	return err
+	if err := text(out, alt, "plain", l.Body); err != nil {
+		return err
+	}
+	if err := text(out, alt, "html", string(l.HTML)); err != nil {
+		return err
+	}
+	return alt.Close()
 }
 
 func text(out io.Writer, parent *multipart.Writer, kind, body string) error {
@@ -225,18 +264,25 @@ func (f Attachment) add(mixed *multipart.Writer) error {
 	if !printable(f.Name) || f.Name == "" || f.Name == "." || f.Name == ".." || strings.ContainsAny(f.Name, `/\`) {
 		return errors.New("invalid attachment name")
 	}
+	header := textproto.MIMEHeader{"Content-Type": {kind}, "Content-Transfer-Encoding": {"base64"}}
+	mode := "attachment"
+	if f.ContentID != "" {
+		mode = "inline"
+		header["Content-ID"] = []string{"<" + f.ContentID + ">"}
+	}
 	var disposition string
 	// Ruby Mail retains the backslashes in quoted-pairs. Use an
 	// extended filename parameter so both readers recover literal quotes.
 	if strings.ContainsRune(f.Name, '"') {
-		disposition = "attachment; filename*=utf-8''" + strings.ReplaceAll(url.QueryEscape(f.Name), "+", "%20")
+		disposition = mode + "; filename*=utf-8''" + strings.ReplaceAll(url.QueryEscape(f.Name), "+", "%20")
 	} else {
-		disposition = mime.FormatMediaType("attachment", map[string]string{"filename": f.Name})
+		disposition = mime.FormatMediaType(mode, map[string]string{"filename": f.Name})
 	}
 	if len(disposition) > 970 {
 		return errors.New("attachment header too long")
 	}
-	dst, err := mixed.CreatePart(textproto.MIMEHeader{"Content-Type": {kind}, "Content-Disposition": {disposition}, "Content-Transfer-Encoding": {"base64"}})
+	header.Set("Content-Disposition", disposition)
+	dst, err := mixed.CreatePart(header)
 	if err != nil {
 		return err
 	}

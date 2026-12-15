@@ -2598,6 +2598,23 @@ CRLF bytes from Grail. [PostgreSQL capture](mailer/capture_test.go)
 previously stored an empty attachment slice as a non-null array, blocking
 rollback. Plain captures now allow rollback while a real file still blocks it.
 
+### Inline outbound mail
+
+[Stockroom](examples/store/inventory/mail_test.go) renders an attachment
+URL in a typed HTML view. [Ruby Mail](examples/store/inventory/testdata/preview.rb)
+resolves the image URL before normalizing generated IDs. It compares both
+trees to Action Mailer, including bytes, filenames and dispositions. An
+ordinary download wraps the related group in multipart/mixed. Without a
+download, multipart/related is the root.
+
+[Go readback](mailer/inline_test.go) checks repeated encoding, same-name
+images with distinct IDs, explicit overrides, invalid URLs and missing
+HTML. [Capture](mailer/capture_test.go) checks validation before insert,
+caller order and first committed contents after retry. Existing attachment
+JSON needs no migration. Clients' image display policies, transport rewriting
+and application errors such as omitting the referenced part remain outside
+the comparison.
+
 ### Attachment filenames
 
 [Stockroom](examples/store/inventory/testdata/preview.rb) sent

@@ -10,6 +10,15 @@ class StockroomMailer < ActionMailer::Base
     "stockroom_mailer/preview.html.erb" => '<p><a href="<%= @product %>"><%= @name %></a> is back in stock.</p><p><a href="<%= @stop %>">Unsubscribe</a></p>'
   )]
 
+  def badges(download)
+    attachments.inline["badge.png"] = { mime_type: "image/png", content: [0, 1, 255].pack("C*") }
+    attachments["stock.bin"] = { mime_type: "application/octet-stream", content: (0..255).to_a.pack("C*") } if download
+    mail(from: "alerts@example.org", to: "reader@example.org", subject: "Tea") do |format|
+      format.text { render plain: "Tea" }
+      format.html { render html: %(<img src="#{attachments["badge.png"].url}">).html_safe }
+    end
+  end
+
   def preview(with_files)
     if with_files
       attachments["stock.bin"] = { mime_type: "application/octet-stream", content: (0..255).to_a.pack("C*") }
@@ -26,15 +35,17 @@ class StockroomMailer < ActionMailer::Base
   end
 end
 
-def tree(part)
+def tree(part, image_url = nil)
   if part.multipart?
-    [part.mime_type, part.parts.map { |child| tree(child) }]
+    [part.mime_type, part.parts.map { |child| tree(child, image_url) }]
   elsif part.attachment?
     data = part.decoded.b
     data = data.gsub("\r\n", "\n") if part.mime_type == "text/calendar"
-    [part.mime_type, part.filename, part.content_type_parameters["method"], data]
+    [part.mime_type, part.filename, part.inline?, part.content_type_parameters["method"], data]
   else
-    [part.mime_type, part.decoded.gsub("\r\n", "\n")]
+    text = part.decoded.gsub("\r\n", "\n")
+    text = text.sub(image_url, "cid:badge") if image_url && part.mime_type == "text/html"
+    [part.mime_type, text]
   end
 end
 
@@ -48,7 +59,7 @@ end
 
 # Decode both wires through Mail so randomly chosen boundaries, dates,
 # message IDs and transfer encodings do not affect the comparison.
-plain, mixed, literal = JSON.parse(STDIN.read).map { |wire| Base64.strict_decode64(wire) }
+plain, mixed, literal, *badges = JSON.parse(STDIN.read).map { |wire| Base64.strict_decode64(wire) }
 [plain, mixed].each_with_index do |wire, i|
   actual = inspect_message(wire)
   expected = inspect_message(StockroomMailer.preview(i == 1).encoded)
@@ -97,3 +108,20 @@ abort "preview sent mail" unless outbox.empty?
 StockroomMailer.preview(false).deliver_now
 abort "delivery method leaked" unless StockroomMailer.deliveries.size == 1 && outbox.size == 1
 abort "delivery changed content" unless inspect_message(captured.encoded) == inspect_message(outbox.first)
+
+# Resolve each reference before normalizing the independently generated IDs.
+def badge_tree(wire)
+  message = Mail.read_from_string(wire)
+  image = message.attachments["badge.png"]
+  abort "missing inline ID" unless image.inline? && image.content_id.present?
+  html = message.html_part.decoded
+  abort "unresolved inline reference" unless html == %(<img src="#{image.url}">)
+  tree(message, image.url)
+end
+
+abort "missing inline examples" unless badges.size == 2
+badges.each_with_index do |wire, index|
+  actual = badge_tree(wire)
+  expected = badge_tree(StockroomMailer.badges(index == 1).encoded)
+  abort "Grail #{actual.inspect} Rails #{expected.inspect}" unless actual == expected
+end

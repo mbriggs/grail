@@ -27,10 +27,10 @@ func TestMessage(t *testing.T) {
 			}
 			if variant == "file" || variant == "both" {
 				l.Attachments = []Attachment{
-					{"stock.bin", "application/octet-stream", bytes.Repeat([]byte{0, 1, 2, 255}, 128)},
-					{"empty.bin", "application/octet-stream", nil},
-					{"résumé + 茶.csv", "text/csv", []byte("Tea,3\r\n")},
-					{"=?UTF-8?B?VGVh?=", "text/plain", []byte("literal filename")},
+					{Name: "stock.bin", Type: "application/octet-stream", Data: bytes.Repeat([]byte{0, 1, 2, 255}, 128)},
+					{Name: "empty.bin", Type: "application/octet-stream", Data: nil},
+					{Name: "résumé + 茶.csv", Type: "text/csv", Data: []byte("Tea,3\r\n")},
+					{Name: "=?UTF-8?B?VGVh?=", Type: "text/plain", Data: []byte("literal filename")},
 				}
 			}
 			at := time.Unix(0, 0).UTC()
@@ -98,10 +98,11 @@ func TestEncodedLineBreaks(t *testing.T) {
 }
 
 type decoded struct {
-	params         map[string]string
-	kind, filename string
-	data           []byte
-	parts          []decoded
+	id, disposition string
+	params          map[string]string
+	kind, filename  string
+	data            []byte
+	parts           []decoded
 }
 
 func readPart(t *testing.T, contentType, encoding string, r io.Reader) decoded {
@@ -123,6 +124,13 @@ func readPart(t *testing.T, contentType, encoding string, r io.Reader) decoded {
 			}
 			child := readPart(t, p.Header.Get("Content-Type"), p.Header.Get("Content-Transfer-Encoding"), p)
 			child.filename = p.FileName()
+			child.id = p.Header.Get("Content-ID")
+			if raw := p.Header.Get("Content-Disposition"); raw != "" {
+				child.disposition, _, err = mime.ParseMediaType(raw)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
 			result.parts = append(result.parts, child)
 		}
 		return result

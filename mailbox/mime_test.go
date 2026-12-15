@@ -58,7 +58,7 @@ func FuzzIncomingMIME(f *testing.F) {
 // Exercise the encoder and the receiving application together. Parameter
 // decoding must preserve names even when the payload looks like MIME.
 func FuzzAttachment(f *testing.F) {
-	for _, name := range []string{`Tea "large" + 50%.bin`, `茶 "50%" +.csv`, "=?UTF-8?B?VGVh?=", "a;b.txt", "a%20b", "a\\b", "a/b", "", "x\r\nHeader: value"} {
+	for _, name := range []string{`Tea "large" + 50%.bin`, `茶 "50%" +.csv`, "=?UTF-8?B?VGVh?=", "a;b.txt", "a%20b", "a\\b", "a/b", "", ".", "..", "x\r\nHeader: value"} {
 		f.Add(name, []byte{0, 255, 13, 10})
 	}
 	f.Fuzz(func(t *testing.T, name string, data []byte) {
@@ -68,7 +68,7 @@ func FuzzAttachment(f *testing.F) {
 		m := receiptMessage("", data)
 		m.Attachments[0].Name = name
 		raw, err := m.Encode(time.Unix(0, 0))
-		invalid := name == "" || !utf8.ValidString(name) || strings.ContainsAny(name, `/\`) || strings.ContainsFunc(name, func(r rune) bool { return r < 32 || r == 127 })
+		invalid := name == "" || name == "." || name == ".." || !utf8.ValidString(name) || strings.ContainsAny(name, `/\`) || strings.ContainsFunc(name, func(r rune) bool { return r < 32 || r == 127 })
 		if invalid {
 			if err == nil {
 				t.Fatal("accepted invalid attachment name")

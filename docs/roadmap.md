@@ -22,18 +22,6 @@ each confirmed defect has a failing-before, passing-after regression.
 Keep unresolved risks visible. Run the full, external and fuzz checks
 described in [CORRECTNESS.md](../CORRECTNESS.md) before closing the phase.
 
-### Independent work · Inline mail
-
-- [ ] **Follow an inline image through delivery.** Compare Action Mailer
-  and Mail with [Grail attachments](../mailer/README.md) for a text
-  alternative, HTML referencing a small embedded image and an ordinary
-  download. Inspect the MIME tree, content IDs, dispositions and bytes
-  seen by an independent reader. Check malformed and duplicate IDs
-  before sending, retries and compatibility with existing messages.
-  Exercise [D59](../DECISIONS.md#d59-how-should-a-mailer-refer-to-an-inline-attachment)
-  with generated IDs, explicit overrides, same-name images and a
-  rendered URL that resolves to the same part after delivery.
-
 ## 2. Next · Application cohesion
 
 Work through these choices one at a time. Compare current application code

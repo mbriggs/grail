@@ -178,6 +178,9 @@ github.com/mbriggs/grail/mailbox.TestTicketDelivery
 github.com/mbriggs/grail/mailer.TestCaptureUpgrade
 github.com/mbriggs/grail/mailer.TestAttachmentHeaders
 github.com/mbriggs/grail/mailer.TestCalendarAttachment
+github.com/mbriggs/grail/mailer.TestInlineDelivery
+github.com/mbriggs/grail/mailer.TestInvalidInline
+github.com/mbriggs/grail/mailer.TestInlineCapture
 github.com/mbriggs/grail/model.TestValidationResult
 github.com/mbriggs/grail/params.TestSelectionBoundary
 github.com/mbriggs/grail/params.TestCheckboxEdit
