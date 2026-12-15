@@ -9,15 +9,15 @@ A checked item moves to the [coverage ledger](../COVERAGE.md) with its
 regression and limits. Earlier trials remain in the [view study](view-study.md),
 [record study](record.md) and [formal investigation](formal.md).
 
-## Now · Operate inbound mail
+## Now · Deliver a restock message through a configured worker
 
-- [ ] **Stockroom retention.** Connect [receipt cleanup](../mailbox/README.md#recovery-and-retention)
-  to a real maintenance schedule with an explicit application retention
-  policy. Compare Action Mailbox incineration after processing with Grail's
-  strict cutoff. Verify disabled cleanup, overdue work after a restart,
-  terminal status, failed receipt recovery and a duplicate after removal.
-  Prove pending mail survives and cleanup never repeats a subscription
-  change. Keep destructive cleanup opt-in for existing installations.
+- [ ] **Stockroom delivery.** Connect the [external delivery path](../examples/store/README.md#preview-and-delivery)
+  to worker startup. Keep local capture as the default. Reject partial
+  configuration before claiming work. Compare Rails delivery method
+  selection and exercise the existing MIME provider contract against a
+  local TLS server. Check redirect refusal, cancellation, retry identity,
+  unsubscribe before retry and diagnostic redaction. Keep provider choice
+  in the application and remove superseded test-only transport code.
 
 ## Before release · Operate a port
 

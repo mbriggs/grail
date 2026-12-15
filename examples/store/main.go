@@ -59,6 +59,13 @@ func run(args []string, out io.Writer) error {
 				func(ctx context.Context) (bool, error) { return inventory.DeliverRestockFailure(ctx, db) },
 			}
 			maintenance := []job.Poll{job.BatchMaintenance(db), job.ConcurrencyMaintenance(db)}
+			cleanup, err := replyMaintenance(db, os.Getenv("STORE_INBOUND_RETENTION_DAYS"), time.Now)
+			if err != nil {
+				return err
+			}
+			if cleanup != nil {
+				maintenance = append(maintenance, cleanup)
+			}
 			if args[0] == "workers" {
 				return (job.ExecSupervisor{}).Run(ctx, db,
 					job.Worker{Queues: delivery}.Process("delivery"),

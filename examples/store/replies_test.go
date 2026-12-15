@@ -17,6 +17,7 @@ func TestReplyWorker(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.Postgres(t, os.DirFS("db/migrate"))
 	t.Setenv("DATABASE_URL", db.Config().ConnString())
+	t.Setenv("STORE_INBOUND_RETENTION_DAYS", "")
 	t.Setenv("STORE_SECRET_KEY_BASE", "")
 	t.Setenv("STORE_FALLBACK_SECRET_KEY_BASE", "")
 	t.Setenv("GRAIL_TRUSTED_PROXIES", "192.0.2.1/32")
@@ -72,4 +73,22 @@ func TestReplyWorker(t *testing.T) {
 	verify("pending", 1)
 	check(t, run([]string{"work"}, io.Discard))
 	verify("delivered", 0)
+
+	// A new subscription has a new token. Even after the deduplication
+	// marker expires, redelivery must not cancel the replacement.
+	input.InventoryCount = 0
+	_, err = input.Save(ctx, db, item.ID)
+	check(t, err)
+	check(t, inventory.Subscribe(ctx, db, item.ID, "ada@example.org"))
+	_, err = db.Exec(ctx, "UPDATE grail_mailbox.inbound_emails SET processed_at=clock_timestamp()-interval '31 days'")
+	check(t, err)
+	check(t, run([]string{"work"}, io.Discard))
+	post(handler, direct, "192.0.2.2:443", 204)
+	verify("delivered", 1)
+	t.Setenv("STORE_INBOUND_RETENTION_DAYS", "30")
+	check(t, run([]string{"work"}, io.Discard))
+	post(handler, direct, "192.0.2.2:443", 204)
+	verify("pending", 1)
+	check(t, run([]string{"work"}, io.Discard))
+	verify("bounced", 1)
 }

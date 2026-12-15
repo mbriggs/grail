@@ -179,8 +179,30 @@ both cases. After a successful commit the subscription and job are gone
 and the receipt is delivered. After a rejected commit the subscription
 remains and the pending receipt survives cleanup. A duplicate submission
 creates no extra job in either case. Once the database fault clears,
-the next poll performs only the outstanding unsubscribe. Stockroom's
-normal server mounts no relay and starts no inbound worker.
+the next poll performs only the outstanding unsubscribe. The server serves
+the relay only when configured. Run the worker separately.
+
+### Inbound retention
+
+Stockroom retains inbound mail indefinitely by default. Set
+`STORE_INBOUND_RETENTION_DAYS=30` on the worker to delete terminal
+receipts older than thirty 24-hour periods. Choose a whole number from
+1 to 65535. Invalid values stop worker startup. Leave it empty to disable
+cleanup. Apply the same setting to every worker and restart them together.
+
+**This also deletes failed receipts and duplicate markers.** Inspect and
+[retry failures](../../mailbox/README.md#recovery-and-retention) first.
+The first sweep includes mail processed before the setting was enabled.
+A replay after purge can run the handler again. Stockroom checks the
+subscription token so an old reply cannot cancel a new subscription.
+
+The [maintenance poll](retention.go) runs at the first opportunity in
+`work`, `worker` and the maintenance process of `workers`. It uses
+PostgreSQL time and checks hourly while running. A failed sweep surfaces
+a worker error and becomes eligible for retry after one minute. A one-shot
+drain stops on error. Restarting checks immediately. Pending and processing
+receipts survive. The policy applies only to inbound mail. Outbound
+captures have a separate lifetime.
 
 ## Follow a request
 

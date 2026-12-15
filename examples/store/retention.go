@@ -1,0 +1,43 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"time"
+
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/mailbox"
+	"github.com/mbriggs/grail/record"
+)
+
+// Stockroom's maintenance worker polls serially. Each start catches up
+// immediately. Only the polling cadence depends on the worker clock.
+func replyMaintenance(db record.DB, days string, now func() time.Time) (job.Poll, error) {
+	if days == "" {
+		return nil, nil
+	}
+	n, err := strconv.ParseUint(days, 10, 16)
+	if err != nil || n == 0 {
+		return nil, errors.New("STORE_INBOUND_RETENTION_DAYS must be 1 to 65535 or empty")
+	}
+	keep := time.Duration(n) * 24 * time.Hour
+	var next time.Time
+	return func(ctx context.Context) (bool, error) {
+		start := now()
+		if start.Before(next) {
+			return false, nil
+		}
+		next = start.Add(time.Minute)
+		var timestamp time.Time
+		if err := db.QueryRow(ctx, "SELECT statement_timestamp()").Scan(&timestamp); err != nil {
+			return false, err
+		}
+		removed, err := mailbox.Purge(ctx, db, timestamp.Add(-keep))
+		if err != nil {
+			return false, err
+		}
+		next = start.Add(time.Hour)
+		return removed > 0, nil
+	}, nil
+}

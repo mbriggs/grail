@@ -1912,7 +1912,7 @@ The benchmark excludes network framing and live delivery.
 | Message revalidation | once-campfire messages_controller.rb and fragment_cache.rb, Rails conditional_get.rb | [Validator tests](web/content_test.go) and [Campfire membership and viewer tests](examples/campfire/messages_test.go) |
 | Campfire recipients | once-campfire users/email_verifications_controller.rb and users_mailer.rb | [Registration and verification lifetime](examples/campfire/invitation_test.go), [profile changes](examples/campfire/profile_test.go), [recovery links after MIME decoding](examples/campfire/password_reset_test.go) and [recipient encoding limits and clock skew](examples/campfire/PORT.md#invitation-recipients) |
 | Stockroom mail | rails/actionmailer MailDeliveryJob, actionmailbox Router::Route and InboundEmail::MessageId | [UTF-8 MIME, stable retry IDs, HTTP 503, subscription recheck, concurrent duplicate routing and rollback](examples/store/inventory/mail_test.go). TestUnsubscribeCommitReply drops the worker's COMMIT response after success or deferred constraint failure. A separate connection checks the subscription, routing job, receipt and eligibility for purge. [Live Action Mailer preview](examples/store/inventory/testdata/preview.rb) compares sender, recipient, Reply-To, display names, decoded alternatives, attachment order, Unicode names and bytes including an empty file. [Reader limits](examples/store/README.md#preview-and-delivery) cover literal MIME syntax in filenames. [Subject fuzzing](mailer/message_test.go) checks text survives Go decoding. Ruby Mail also reads a literal encoded word. Local capture and MIME delivery agree on fallback subjects for multiline and long Unicode names. A recording transport accepts a message before the worker deletes the job. A lost DELETE reply leaves the queue empty. Cancellation before DELETE leads to a second send with the same ID after forced lease expiry, unless the subscriber was replaced. Provider deduplication remains unverified. Stockroom enables the relay when configured. |
-| Inbound mail | rails/actionmailbox relay, InboundEmail::MessageId, Router and Incineration | [Authenticated bounded POST, atomic receipt and enqueue, handler rollback, mixed failures, operator retry and strict purge cutoff](mailbox/inbound_test.go). A CHECK fault blocks both bounce and exhaustion bookkeeping. The receipt survives purge and suppresses repeats until the operator retries the parked job. The HTTP relay owns the transaction. Dropping the COMMIT reply yields 500 for both success and deferred constraint failure. Retrying after repair leaves one receipt and its routing job. A duplicate blocked behind deletion of a delivered receipt routes again only if deletion commits. [Stockroom replay](examples/store/inventory/mail_test.go) checks rollback during an hour-long retry delay by advancing the routing deadline, then checks that two copies after purge produce one bounce against a replaced subscription. [Live Action Mailbox comparison](mailbox/relay_rails_test.go) checks relay statuses, exact source bytes and routing job targets for repeated deliveries, invalid UTF-8, missing IDs and changed bodies sharing an ID. Rails uses a fixed password, PostgreSQL byte storage and the test queue. Credential lookup, Active Storage, routing execution in Rails, SMTP bounce and scheduled purge remain outside the comparison. |
+| Inbound mail | rails/actionmailbox relay, InboundEmail::MessageId, Router and Incineration | [Authenticated bounded POST, atomic receipt and enqueue, handler rollback, mixed failures, operator retry and strict purge cutoff](mailbox/inbound_test.go). A CHECK fault blocks both bounce and exhaustion bookkeeping. The receipt survives purge and suppresses repeats until the operator retries the parked job. The HTTP relay owns the transaction. Dropping the COMMIT reply yields 500 for both success and deferred constraint failure. Retrying after repair leaves one receipt and its routing job. A duplicate blocked behind deletion of a delivered receipt routes again only if deletion commits. [Stockroom replay](examples/store/inventory/mail_test.go) checks rollback during an hour-long retry delay by advancing the routing deadline, then checks that two copies after purge produce one bounce against a replaced subscription. [Live Action Mailbox comparison](mailbox/relay_rails_test.go) checks relay statuses, exact source bytes and routing job targets for repeated deliveries, invalid UTF-8, missing IDs and changed bodies sharing an ID. Rails uses a fixed password, PostgreSQL byte storage and the test queue. Credential lookup, Active Storage, routing execution in Rails, SMTP bounce and physical attachment removal remain outside the comparison. |
 | Local delivery and counters | rails/actionmailer test helper and solid_cache store/api.rb | [Plain-row migration, rich rollback refusal and first committed parts on retry](mailer/capture_test.go), ordered text output across plain and rich test rows and closed pipes in [Stockroom](examples/store/store_test.go) and [Campfire](examples/campfire/invitation_test.go), [counter concurrency and expiry](cache/postgres_test.go) |
 | Submitted defaults | [Rails and Ecto observations](PERSISTENCE.md#defaults-and-explicit-null) | [Generated restock rules](recordgen/testdata/rules_test.go) combine 12 JSON submissions at insert and edit on each engine. Omitting explicit null on insert in an overlay failed all 36 affected histories per engine. | Empty patches are permitted by this operation. The framework cannot infer presence from a draft. |
 | PostgreSQL integer defaults | rails/activerecord/test/cases/defaults_test.rb and [live draft comparison](ACTIVE_RECORD.md) | [Drafts versus stored defaults on all three integer widths, zero and NULL edits](recordgen/testdata/native_upsert_test.go), [rounding, overflow and unsupported casts](recordgen/defaults_test.go) |
@@ -1944,6 +1944,32 @@ The benchmark excludes network framing and live delivery.
 | Request and application flows | rails/guides and once-campfire | [Stockroom](examples/store/README.md) and [Campfire port ledger](examples/campfire/PORT.md) |
 
 ## Mail boundaries
+
+[Stockroom retention](examples/store/README.md#inbound-retention) uses
+the existing maintenance worker. Before wiring it in, the [worker
+test](examples/store/replies_test.go) found the 31-day-old receipt still
+delivered after restarting with a 30-day limit. Now redelivery after cleanup
+creates a pending receipt and bounces against the new subscription.
+[Schedule tests](examples/store/retention_test.go) advance only the worker
+clock, force a DELETE failure, recover on the next minute and keep a retried
+receipt through its new processing window. PostgreSQL supplies the cutoff.
+The [strict comparison](mailbox/inbound_test.go) retains a receipt exactly
+at the cutoff and removes it one microsecond later.
+
+[Live Rails](mailbox/testdata/relay.rb) uses the actual InboundEmail enum,
+callbacks, test job adapter and IncinerationJob with a frozen UTC clock.
+It checks 30-day scheduling after delivery, bounce and exhaustion, disabled
+scheduling, and skipping a receipt returned to pending. A manually invoked
+job can delete at 01:00 on the date of a noon deadline because Rails checks
+the end of that day. Grail waits for the elapsed interval and the next
+sweep. The fixture substitutes a byte column for Active Storage and invokes
+jobs directly to test the eligibility check.
+
+The change adds 50 application lines and one worker setting. Framework
+and generated code are unchanged. Disabled and idle polls add no SQL.
+Each due sweep reads the database clock and issues one indexed-range
+DELETE. Large backlog cost, build time, archive size and allocations were
+unmeasured. Independent processes can run overlapping sweeps.
 
 [Paired views](mailer/views_test.go) pin both formats during reload,
 retain the last valid partials and layouts, and return no message when
@@ -1980,7 +2006,7 @@ orders the next acceptance tests.
 | solid_cable and rails/actioncable | Per-viewer authorization cost, delivery guarantees and broader client interoperability. [Retained streams](cable/shared_test.go) resume from saved positions on both engines. [Campfire](examples/campfire/testdata/live.mjs) reloads the visible window after missed edits, deletion and 45 new posts. |
 | rails/activerecord and rails/activemodel | Continue the [Active Record ledger](ACTIVE_RECORD.md), native SQL support, transactions, associations, validations, errors and dirty tracking |
 | rails/actionpack and rails/actionview | Routing, controllers, middleware, cookies, sessions, forms, rendering, helpers, streaming and request tests |
-| rails/actionmailer and rails/actionmailbox | Transport integration, MIME part handling and retention scheduling |
+| rails/actionmailer and rails/actionmailbox | Transport integration, MIME part handling and large retention backlogs |
 | rails/activestorage and rails/actiontext | Blob lifecycle, services, transformations, inline attachments and rich text beyond [Action Text fragment conversion](richtext/plain_text_test.go), [wrapper removal and edit stability](richtext/content_test.go) and [Campfire media](examples/campfire/media_test.go) |
 | rails/railties and rails/guides | Application lifecycle, configuration, generators, commands, testing support and documentation |
 
