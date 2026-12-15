@@ -15,6 +15,7 @@ class StockroomMailer < ActionMailer::Base
       attachments["stock.bin"] = { mime_type: "application/octet-stream", content: (0..255).to_a.pack("C*") }
       attachments["empty.bin"] = { mime_type: "application/octet-stream", content: "" }
       attachments["résumé + 茶.csv"] = { mime_type: "text/csv", content: "Tea,3\r\n" }
+      attachments["meeting.ics"] = { mime_type: "text/calendar; method=REQUEST", content: "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n" }
     end
     @name = "Tea & coffee"
     @product = "https://store.example.org/products/1"
@@ -29,7 +30,9 @@ def tree(part)
   if part.multipart?
     [part.mime_type, part.parts.map { |child| tree(child) }]
   elsif part.attachment?
-    [part.mime_type, part.filename, part.decoded.b]
+    data = part.decoded.b
+    data = data.gsub("\r\n", "\n") if part.mime_type == "text/calendar"
+    [part.mime_type, part.filename, part.content_type_parameters["method"], data]
   else
     [part.mime_type, part.decoded.gsub("\r\n", "\n")]
   end
@@ -51,8 +54,14 @@ plain, mixed, literal = JSON.parse(STDIN.read).map { |wire| Base64.strict_decode
   expected = inspect_message(StockroomMailer.preview(i == 1).encoded)
   abort "Grail #{actual.inspect} Rails #{expected.inspect}" unless actual == expected
   if i == 1
-    names = Mail.read_from_string(wire).attachments.map(&:filename)
-    abort "changed attachment names: #{names.inspect}" unless names == ["stock.bin", "empty.bin", "résumé + 茶.csv"]
+    files = Mail.read_from_string(wire).attachments
+    names = files.map(&:filename)
+    # Mail normalizes calendar text in its own writer. Check Grail's
+    # exact bytes as well as the comparison after newline normalization.
+    calendar = files["meeting.ics"]
+    abort "changed method" unless calendar.content_type_parameters["method"] == "REQUEST"
+    abort "changed calendar bytes" unless calendar.decoded.b == "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n"
+    abort "changed attachment names: #{names.inspect}" unless names == ["stock.bin", "empty.bin", "résumé + 茶.csv", "meeting.ics"]
   end
 end
 

@@ -13,6 +13,10 @@ import (
 // Capture records at most one message per job in the PostgreSQL job schema.
 // A retry keeps the first committed message. Use a separate job per recipient.
 func Capture(ctx context.Context, tx pgx.Tx, jobID int64, m Message) error {
+	// An empty JSON array would prevent rollback of the parts migration.
+	if len(m.Attachments) == 0 {
+		m.Attachments = nil
+	}
 	// JSON would silently replace invalid UTF-8 in attachment metadata.
 	for _, a := range m.Attachments {
 		if !utf8.ValidString(a.Name) || !utf8.ValidString(a.Type) {
@@ -37,5 +41,10 @@ func All(ctx context.Context, db record.DB) ([]Message, error) {
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[Message])
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Message, error) {
+		var m Message
+		err := row.Scan(&m.Recipient, &m.Subject, &m.Body, &m.RecipientName, &m.FromName,
+			&m.ReplyTo, &m.ReplyToName, &m.From, &m.ID, &m.HTML, &m.Attachments)
+		return m, err
+	})
 }

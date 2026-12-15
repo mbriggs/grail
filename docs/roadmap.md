@@ -17,10 +17,6 @@ still untested. Link the regression in [coverage](../COVERAGE.md) or
 Move capability requests to the relevant workflow below. A proposed patch
 in the review is a hypothesis.
 
-- [ ] **Protect content across transformations.** Round-trip MIME
-  IDs, media types, filenames and empty attachment lists through encoding,
-  capture and rollback.
-
 Close this phase when every high-impact finding has a disposition and
 each confirmed defect has a failing-before, passing-after regression.
 Keep unresolved risks visible. Run the full, external and fuzz checks

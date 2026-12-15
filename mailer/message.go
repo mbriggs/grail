@@ -65,7 +65,7 @@ func (l Message) Encode(at time.Time) ([]byte, error) {
 	if !utf8.ValidString(l.Body) || !utf8.ValidString(string(l.HTML)) {
 		return nil, errors.New("invalid UTF-8 in mail body")
 	}
-	if !ValidAddress(l.ID) {
+	if !ValidAddress(l.ID) || strings.ContainsFunc(l.ID, func(r rune) bool { return r >= utf8.RuneSelf }) {
 		return nil, errors.New("invalid message ID")
 	}
 	from, err := address(l.From, l.FromName)
@@ -195,10 +195,35 @@ func text(out io.Writer, parent *multipart.Writer, kind, body string) error {
 	return enc.Close()
 }
 
+// Base64 leaf parts only. Keep the filename in one place so readers
+// cannot disagree about it based on Content-Type and Content-Disposition.
+func attachmentType(raw string) (string, error) {
+	if !printable(raw) {
+		return "", errors.New("invalid attachment type")
+	}
+	kind, params, err := mime.ParseMediaType(raw)
+	if err != nil || !strings.Contains(kind, "/") || strings.HasPrefix(kind, "multipart/") || strings.HasPrefix(kind, "message/") {
+		return "", errors.New("invalid attachment type")
+	}
+	for key, value := range params {
+		if key == "name" || key == "filename" || key == "boundary" || !printable(value) {
+			return "", errors.New("invalid attachment parameter")
+		}
+	}
+	formatted := mime.FormatMediaType(kind, params)
+	if formatted == "" || len(formatted) > 980 {
+		return "", errors.New("invalid attachment header")
+	}
+	return formatted, nil
+}
+
 func (f Attachment) add(mixed *multipart.Writer) error {
-	kind, params, err := mime.ParseMediaType(f.Type)
-	if err != nil || !strings.Contains(kind, "/") || len(params) != 0 || strings.HasPrefix(kind, "multipart/") || !printable(f.Name) || f.Name == "" || strings.ContainsAny(f.Name, `/\`) {
-		return errors.New("invalid attachment")
+	kind, err := attachmentType(f.Type)
+	if err != nil {
+		return err
+	}
+	if !printable(f.Name) || f.Name == "" || f.Name == "." || f.Name == ".." || strings.ContainsAny(f.Name, `/\`) {
+		return errors.New("invalid attachment name")
 	}
 	var disposition string
 	// Ruby Mail retains the backslashes in quoted-pairs. Use an
@@ -208,7 +233,7 @@ func (f Attachment) add(mixed *multipart.Writer) error {
 	} else {
 		disposition = mime.FormatMediaType("attachment", map[string]string{"filename": f.Name})
 	}
-	if len(disposition) > 970 || len(kind) > 980 {
+	if len(disposition) > 970 {
 		return errors.New("attachment header too long")
 	}
 	dst, err := mixed.CreatePart(textproto.MIMEHeader{"Content-Type": {kind}, "Content-Disposition": {disposition}, "Content-Transfer-Encoding": {"base64"}})

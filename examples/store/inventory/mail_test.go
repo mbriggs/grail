@@ -464,6 +464,7 @@ func TestRailsRestockPreview(t *testing.T) {
 		{Name: "stock.bin", Type: "application/octet-stream", Data: data},
 		{Name: "empty.bin", Type: "application/octet-stream"},
 		{Name: "résumé + 茶.csv", Type: "text/csv", Data: []byte("Tea,3\r\n")},
+		{Name: "meeting.ics", Type: "text/calendar; method=REQUEST", Data: []byte("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n")},
 	}
 	mixed, err := preview.Encode(time.Now())
 	if err != nil {

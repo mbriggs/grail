@@ -12,7 +12,7 @@ msg := mailer.Message{
 return mailer.Capture(ctx, tx, jobID, msg)
 ```
 
-For a transport, supply a sender and a stable ID. Keep the same ID when
+For a transport, supply a sender and a stable ASCII ID in `local@domain` form. Keep the same ID when
 retrying the same job. Give the provider the bare envelope addresses and
 the encoded bytes. The provider decides whether to deduplicate.
 
@@ -39,6 +39,11 @@ whole message. Bound attachments in the application. `Message` now
 contains a slice, so compare fields or use `reflect.DeepEqual` in tests.
 
 Use a filename without directory separators or control characters.
+The names `.` and `..` are reserved. A leaf media type can include
+parameters such as `text/calendar; method=REQUEST`. Supply the filename
+only in `Name`. The encoder rejects conflicting `name`, `filename` and
+`boundary` parameters. It uses Base64 for file bytes and does not accept
+nested `message/*` or `multipart/*` parts.
 The encoder uses an extended filename parameter for literal quotes so
 Ruby Mail reads them without extra backslashes. The encoded disposition
 must fit 970 bytes. A name that looks like a MIME encoded word can still
@@ -81,7 +86,7 @@ finish on their original templates.
 Run `grail generate install job` and `grail db:migrate` before deploying
 the new reader or writer. See the [job upgrade notes](../job/README.md).
 Capture stores the supplied parts in the job transaction. The first
-committed capture wins. Old text-only rows remain readable. Use
+committed capture wins. Empty attachment lists read back as nil. Old text-only rows remain readable. Use
 `mailer.All(ctx, db)` to inspect complete messages in job order or
 `mailer.WriteMailbox(ctx, db, out)` to stream their text alternatives.
 

@@ -98,6 +98,7 @@ func TestEncodedLineBreaks(t *testing.T) {
 }
 
 type decoded struct {
+	params         map[string]string
 	kind, filename string
 	data           []byte
 	parts          []decoded
@@ -109,7 +110,7 @@ func readPart(t *testing.T, contentType, encoding string, r io.Reader) decoded {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result := decoded{kind: kind}
+	result := decoded{kind: kind, params: params}
 	if strings.HasPrefix(kind, "multipart/") {
 		parts := multipart.NewReader(r, params["boundary"])
 		for {
@@ -255,5 +256,49 @@ func BenchmarkEncode(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+func TestAttachmentHeaders(t *testing.T) {
+	for _, tc := range []struct{ id, name, kind string }{
+		{"茶@example.org", "file", "text/plain"},
+		{"id@例.org", "file", "text/plain"},
+		{"id@example.org", ".", "image/png"},
+		{"id@example.org", "..", "image/png"},
+		{"id@example.org", "mail.eml", "message/rfc822"},
+		{"id@example.org", "report", "Message/delivery-status"},
+		{"id@example.org", "file", "text/plain; name=other"},
+		{"id@example.org", "file", "text/plain; filename=other"},
+		{"id@example.org", "file", "text/plain; charset=\"a\x00b\""},
+		{"id@example.org", "file", "text/plain; charset=utf-8\r\n"},
+	} {
+		m := example()
+		m.ID = tc.id
+		m.Attachments = []Attachment{{Name: tc.name, Type: tc.kind}}
+		if wire, err := m.Encode(time.Time{}); err == nil || wire != nil {
+			t.Errorf("accepted %q", tc)
+		}
+	}
+}
+
+func TestCalendarAttachment(t *testing.T) {
+	m := example()
+	a := Attachment{Name: `meeting "茶".ics`, Type: `text/calendar; method=REQUEST; charset="UTF-8"`, Data: []byte("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n")}
+	m.Attachments = []Attachment{a}
+	wire, err := m.Encode(time.Unix(0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg, err := mail.ReadMessage(bytes.NewReader(wire))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := readPart(t, msg.Header.Get("Content-Type"), "", msg.Body)
+	if len(body.parts) != 2 {
+		t.Fatal(body)
+	}
+	file := body.parts[1]
+	if file.kind != "text/calendar" || file.params["method"] != "REQUEST" || file.params["charset"] != "UTF-8" || file.filename != a.Name || !bytes.Equal(file.data, a.Data) {
+		t.Fatal(file)
 	}
 }

@@ -2590,6 +2590,14 @@ rollback. [Routes](mailbox/routes_test.go) compare a first-match Go switch
 with Action Mailbox for To, Cc, Bcc and two forwarding headers. The
 worker validates the top-level MIME declaration. Handlers own body decoding.
 
+[Calendar attachments](mailer/message_test.go) preserve the method, charset,
+quoted Unicode filename and original bytes. The [Ruby reader](examples/store/inventory/testdata/preview.rb)
+compares the method and text with Action Mailer, normalizing calendar line
+endings because Mail wrote LF. A separate assertion requires the original
+CRLF bytes from Grail. [PostgreSQL capture](mailer/capture_test.go)
+previously stored an empty attachment slice as a non-null array, blocking
+rollback. Plain captures now allow rollback while a real file still blocks it.
+
 ### Attachment filenames
 
 [Stockroom](examples/store/inventory/testdata/preview.rb) sent

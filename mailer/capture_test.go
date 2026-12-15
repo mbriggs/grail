@@ -63,12 +63,14 @@ func TestCaptureUpgrade(t *testing.T) {
 	plain := mailer.Message{Recipient: "old@example.org", Subject: "Tea", Body: "Ready"}
 	rich := mailer.Message{Recipient: "ada@example.org", RecipientName: "Ada", Subject: "Café", Body: "3 < 4", HTML: "<p>3 &lt; 4</p>", From: "tea@example.org", FromName: "Tea Co", ReplyTo: "shop@example.org", ReplyToName: "Shop", ID: "a@example.org", Attachments: []mailer.Attachment{
 		{Name: "茶.bin", Type: "application/octet-stream", Data: []byte{0, 255, 0}},
-		{Name: "empty.txt", Type: "text/plain", Data: []byte{}},
+		{Name: "empty.txt", Type: "text/plain; charset=utf-8", Data: []byte{}},
 	}}
 	capture := func(id int64, msg mailer.Message) error {
 		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return mailer.Capture(ctx, tx, id, msg) })
 	}
-	check(capture(3, plain))
+	empty := plain
+	empty.Attachments = []mailer.Attachment{}
+	check(capture(3, empty))
 	check(r.Rollback(ctx, 1))
 	check(r.Migrate(ctx))
 	if err := capture(1, mailer.Message{Attachments: []mailer.Attachment{{Name: "bad\xff"}}}); err == nil {
