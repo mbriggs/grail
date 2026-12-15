@@ -70,3 +70,111 @@ writer and starts the producer after a successful write. Its model needs
 to distinguish two lifetimes of the same identifier and account for
 cleanup while producers are sending. The Rails replay establishes no
 Grail guarantee.
+
+## One Grail socket
+
+**Recommendation.** Keep this model for changes to delivery and cleanup
+ordering. Use the Go regression on every normal test run. Revisit TLC
+if a design adds buffering, concurrent writers or asynchronous removal.
+This trial found no new implementation defect and gives little reason to
+install Java in CI or require models for ordinary handlers.
+
+[Socket.tla](../actioncable/testdata/formal/Socket.tla) describes the
+[session loop](../actioncable/server.go) and [subscriptions](../actioncable/channel.go)
+at 559efec, starting after welcome. Lifetimes 1 and 3 reuse identifier A.
+Lifetime 2 uses B. Each accepted handler starts one producer after a
+successful confirmation. Each can send at most one payload and optionally
+reject. Duplicate subscribes and absent unsubscribes have no effect.
+
+| Action | Go boundary |
+| --- | --- |
+| Subscribe, Accept | execute installs a subscription and calls its handler. The writer stays occupied until the handler returns and confirmation succeeds or fails. |
+| Receive, Producer | run offers a payload or an error on the unbuffered events channel. A payload handoff releases the producer before the socket write finishes. A waiting error can rendezvous via Remove or exit on cancellation. |
+| Remove, Close | Unsubscribe, rejection and deferred teardown delete the entry and cancel it. The serial writer waits for done before calling Close and can then send a rejection. |
+| Write, Shutdown | Cancellation can interrupt a handler or overlap a write. A write already started may succeed. Failure stops command processing and initiates teardown. |
+
+The model combines handoff, identity check and start of a message write.
+Cancellation before the write can be represented by stopping before
+handoff for these wire and cleanup properties. It does not check what a
+sender observes between those steps. A failed write means the server did
+not finish it successfully. The peer may already have received bytes.
+There is no buffered event to outlive an entry. The model cannot assess
+a queue redesign without adding that state.
+
+### Replay
+
+Use the jar from the calibration. Run from Grail in a scratch directory
+so TLC's generated traces stay outside the checkout.
+
+```sh
+results=$(mktemp -d)
+cp actioncable/testdata/formal/* "$results/"
+(
+  cd "$results" || exit 1
+  for name in NoReuse NoRejection NoWriteFailure NoOverlap NoDrainAfterFailure; do
+    sed "s/^INVARIANTS.*/INVARIANT $name/; /^PROPERTY/d" Socket.cfg > "$name.cfg"
+  done
+  for name in Socket EarlyClose NoReuse NoRejection NoWriteFailure NoOverlap NoDrainAfterFailure; do
+    code=0
+    java -XX:+UseParallelGC -Xmx1g -cp "$jar" tlc2.TLC -workers 1 -seed 1 \
+      -config "$name.cfg" Socket.tla > "$name.log" 2>&1 || code=$?
+    echo "$name $code"
+    grep -E 'Error:|distinct states found|Finished in' "$name.log"
+  done
+)
+```
+
+The normal run exited 0 at depth 27 with 13,565 generated and 4,871
+distinct states. Each run took under one second by TLC's timer.
+ConfirmedOnce counts successful confirmations per lifetime. Ordered
+requires confirmation by delivery and remembers a write after removal.
+Joined checks every closed lifetime. The five deliberately false probes
+each exited 12 on the named invariant. They witnessed payloads from all
+three lifetimes, a rejection write, a failed write, shutdown overlapping
+a message write and complete drain after both delivery and failure.
+
+ShutdownCompletes requires an idle writer and no outstanding lifetimes
+after stopping. Finite commands and producer steps make weak fairness of
+Next sufficient. Removing `WF_vars(Next)` in a scratch copy produced exit
+13 and a stuttering trace. Progress assumes handlers, writes and Close
+return and producers honor cancellation. This supplies no time bound.
+The check excludes broker recovery, multi-source streams, read-loop
+termination, disconnect reasons, transport deadlines and callback panics.
+
+### Comparing the fault with Go
+
+EarlyClose relaxes the producer wait. TLC exited 12 after 60 distinct
+states. The six states were initial, subscribe A, accept, write the
+confirmation, remove A and close A while its producer was ready.
+[The WebSocket regression](../actioncable/lifetime_test.go) holds A's
+stream until cancellation, checks a late send with an uncanceled caller,
+and observes stream exit at Close. It also delivers B and reuses A.
+The test passed 25 race-enabled runs. To reproduce the injected fault,
+use a Go overlay moving the done wait after Close in session.remove.
+
+```sh
+python3 - "$results" <<'PY'
+import json, sys
+from pathlib import Path
+out = Path(sys.argv[1])
+source = Path("actioncable/channel.go").resolve()
+text = source.read_text()
+start = text.index("if sub.done != nil", text.index("func (c *session) remove"))
+end = text.index("if sub.channel.Close", start)
+pos = text.index("\n}", end)
+overlay = out / "early.go"
+overlay.write_text(text[:start] + text[end:pos] + "\n\t" + text[start:end] + text[pos:])
+(out / "early.json").write_text(json.dumps({"Replace": {str(source): str(overlay)}}))
+PY
+go test -race -count=25 -run '^TestSubscriptionLifetimes$' ./actioncable
+go test -race -overlay "$results/early.json" -count=1 -run '^TestSubscriptionLifetimes$' ./actioncable
+```
+
+The overlay failed with “Close preceded stream exit”. The model finds an
+allowed ordering deterministically. A Go scheduler could instead let the
+producer finish first. The [interruption tests](../actioncable/interruption_test.go)
+also exercise real callback and transport barriers. The [revocation
+tests](../actioncable/disconnect_test.go) cover blocked sibling producers
+outside this bound. Maintaining the 108-line model and two five-line
+configurations requires revisiting the mapping whenever those ordering
+assumptions change.

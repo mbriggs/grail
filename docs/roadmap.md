@@ -312,26 +312,13 @@ to verify.
 
 - [x] **Calibrate.** [Pinned TLC and Ruby replays](formal.md#rails-calibration)
   reproduced duplicate confirmation and isolated the atomic claim fix.
-- [ ] **Model one Grail socket.** Map each step to [session commands and
-  cleanup](../actioncable/channel.go) and the [writer loop](../actioncable/server.go).
-  Start with two subscriptions, one producer each and a single reuse of
-  an identifier. Preserve serialized command handling, unbuffered events
-  and cleanup waits. Interleave rejection, delivery, unsubscribe, a failed
-  write and shutdown. Exclude broker recovery from this first model.
-- [ ] **Check the contract.** Confirm at most once per subscription lifetime
-  and before delivery. Exclude stale delivery after removal. Check cleanup
-  after producers exit. Separate safety from eventual shutdown, stating
-  fairness, cancellation and I/O assumptions. Introduce a known ordering
-  fault and require a failing trace. Check that success and failure states
-  are reachable so properties cannot pass vacuously.
-- [ ] **Compare with Go.** Reproduce each suspected defect on the pinned
-  implementation with controlled barriers and a real WebSocket. Resolve
-  traces that the Go implementation cannot execute. Keep a failing
-  configuration and a passing repair for confirmed defects. Record exact
-  commands, bounds, state counts, runtime, maintenance cost and omissions.
-  Compare with [existing interruption](../actioncable/interruption_test.go)
-  and [shutdown tests](../actioncable/disconnect_test.go). Recommend
-  adoption, selective use or retirement before adding dependencies or CI.
+- [x] **Model one Grail socket.** [Lifecycle mapping](formal.md#one-grail-socket)
+  covers two identifiers, one reuse, unbuffered events and serial cleanup.
+- [x] **Check the contract.** [Replay and limits](formal.md#replay)
+  separate safety, shutdown progress and five reachability checks.
+- [x] **Compare with Go.** [Early cleanup](formal.md#comparing-the-fault-with-go)
+  failed in TLC and a WebSocket overlay. No new defect surfaced. Keep
+  the Go regression and use TLC selectively for protocol redesigns.
 
 ## Then · Verify remaining Rails application capabilities
 
