@@ -152,3 +152,31 @@ func TestInvalidHeaders(t *testing.T) {
 		}
 	}
 }
+
+func FuzzSubject(f *testing.F) {
+	for _, subject := range []string{
+		"Tea", "Café 茶", " =?UTF-8?Q?Tea?= ", "=?UTF-8?B?VGVh?= is back in stock",
+		strings.Repeat("a", 44) + "=?UTF-8?Q?Tea?=", " x ", "a\r\nb",
+	} {
+		f.Add(subject)
+	}
+	f.Fuzz(func(t *testing.T, subject string) {
+		l := example()
+		l.Subject = subject
+		wire, err := l.Encode(time.Unix(0, 0))
+		if err != nil {
+			if len(subject) <= 128 && printable(subject) {
+				t.Fatalf("short subject rejected: %v", err)
+			}
+			return
+		}
+		msg, err := mail.ReadMessage(bytes.NewReader(wire))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject"))
+		if err != nil || got != subject {
+			t.Fatalf("decoded %q instead of %q: %v", got, subject, err)
+		}
+	})
+}

@@ -97,7 +97,8 @@ a request. An ambiguous response can still lead to duplicate delivery.
 
 [The Rails comparison](inventory/testdata/preview.rb) decodes both previews
 through Ruby Mail and checks the addresses, subject, alternatives in order
-and an optional binary attachment. It ignores dates, generated IDs,
+and an optional binary attachment. It also checks that a subject containing
+literal MIME syntax survives decoding. It ignores dates, generated IDs,
 boundaries and choice of transfer encoding. [The internal encoder](../../internal/outbound/letter.go)
 accepts one bare recipient. It buffers the message. Inline images, SMTP
 and multiple recipients remain outside the trial.

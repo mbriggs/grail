@@ -41,8 +41,11 @@ func (l Letter) Encode(at time.Time) ([]byte, error) {
 			return nil, errors.New("invalid mailbox or message ID")
 		}
 	}
-	subject := mime.QEncoding.Encode("UTF-8", l.Subject)
-	if !printable(l.Subject) || len(subject) > 980 {
+	if len(l.Subject) > 980 || !printable(l.Subject) {
+		return nil, errors.New("invalid subject")
+	}
+	subject := encodeSubject(l.Subject)
+	if len(subject) > 980 {
 		return nil, errors.New("invalid subject")
 	}
 	var out bytes.Buffer
@@ -67,6 +70,23 @@ func (l Letter) Encode(at time.Time) ([]byte, error) {
 		}
 	}
 	return out.Bytes(), nil
+}
+
+// WordEncoder leaves printable ASCII alone. A reader would then trim
+// outer spaces and interpret a literal encoded word as header syntax.
+func encodeSubject(s string) string {
+	encoded := mime.QEncoding.Encode("UTF-8", s)
+	if encoded != s || (!strings.Contains(s, "=?") && strings.Trim(s, " ") == s) {
+		return encoded
+	}
+	// Only ASCII reaches here. 45 bytes plus framing fit one 75-byte word.
+	var words []string
+	for len(s) > 0 {
+		n := min(len(s), 45)
+		words = append(words, "=?UTF-8?B?"+base64.StdEncoding.EncodeToString([]byte(s[:n]))+"?=")
+		s = s[n:]
+	}
+	return strings.Join(words, " ")
 }
 
 func printable(s string) bool {

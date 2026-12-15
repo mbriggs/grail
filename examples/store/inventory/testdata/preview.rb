@@ -31,9 +31,14 @@ end
 
 # Decode both wires through Mail so randomly chosen boundaries, dates,
 # message IDs and transfer encodings do not affect the comparison.
-plain, mixed = JSON.parse(STDIN.read).map { |wire| Base64.strict_decode64(wire) }
+plain, mixed, literal = JSON.parse(STDIN.read).map { |wire| Base64.strict_decode64(wire) }
 [plain, mixed].each_with_index do |wire, i|
   actual = inspect_message(wire)
   expected = inspect_message(StockroomMailer.preview(i == 1).encoded)
   abort "Grail #{actual.inspect} Rails #{expected.inspect}" unless actual == expected
 end
+
+# The application supplied text that happens to look like an encoded word.
+# Compare against the original string because Mail accepts pre-encoded headers.
+subject = Mail.read_from_string(literal).subject
+abort "changed literal subject: #{subject.inspect}" unless subject == "=?UTF-8?B?VGVh?= is back in stock"

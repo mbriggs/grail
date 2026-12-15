@@ -312,8 +312,13 @@ func TestRailsRestockPreview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	preview.Subject = "=?UTF-8?B?VGVh?= is back in stock"
+	literal, err := preview.Encode(time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
 	var input bytes.Buffer
-	if err := json.NewEncoder(&input).Encode([][]byte{plain, mixed}); err != nil {
+	if err := json.NewEncoder(&input).Encode([][]byte{plain, mixed, literal}); err != nil {
 		t.Fatal(err)
 	}
 	var args []string
