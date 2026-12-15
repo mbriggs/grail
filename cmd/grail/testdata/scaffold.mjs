@@ -12,11 +12,21 @@ try {
   const bio = page.getByLabel("Bio")
   const text = '\nTea & </textarea><i>coffee</i>\n'
   async function submit(button, status, method) {
+    const submitter = page.getByRole("button", {name: button})
+    if (button === "Save Review" && !method) {
+      const names = await submitter.evaluate(el => [...new FormData(el.form).keys()])
+      assert.equal(names.filter(k => k === "authenticity_token").length, 1)
+      assert.ok(!names.includes("_method"))
+    }
     const [response] = await Promise.all([
       page.waitForResponse(r => r.request().isNavigationRequest() && r.request().method() === "POST"),
-      page.getByRole("button", {name: button}).click()
+      submitter.click()
     ])
     assert.equal(response.status(), status)
+    if (button === "Save Review" && !method) {
+      assert.match(response.request().headers()["content-type"], /^multipart\/form-data;/)
+      return response
+    }
     const fields = new URLSearchParams(response.request().postData())
     assert.equal(fields.getAll("authenticity_token").length, 1)
     assert.ok(fields.get("authenticity_token"))
@@ -88,8 +98,25 @@ try {
   const productID = product.split("/").at(-1)
   await page.goto(process.argv[2] + "/reviews/new")
   const parent = page.getByLabel("Product ID")
+  const draft = page.getByLabel("Review file")
+  const key = page.getByLabel("Import key")
+  const file = {name: "private-notes.txt", mimeType: "text/plain", buffer: Buffer.from("Excellent")}
+  for (const [id, credential] of [[productID, "wrong-import-key"], ["9223372036854775807", "demo-import-key"]]) {
+    await parent.fill(id)
+    await draft.setInputFiles(file)
+    await key.fill(credential)
+    const rejection = await submit("Save Review", 422)
+    const html = await rejection.text()
+    assert.ok(!html.includes(credential) && !html.includes(file.name) && !html.includes("Excellent"))
+    assert.equal(await parent.inputValue(), id)
+    for (const control of [draft, key]) {
+      assert.equal(await control.getAttribute("value"), null)
+      assert.equal(await control.inputValue(), "")
+    }
+  }
   await parent.fill(productID)
-  await page.getByLabel("Body").fill("Excellent")
+  await draft.setInputFiles(file)
+  await key.fill("demo-import-key")
   await submit("Save Review", 303)
   const review = page.url()
   assert.deepEqual(await page.locator("dd").allTextContents(), [productID, "Excellent"])

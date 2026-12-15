@@ -26,6 +26,7 @@ func (c *productsController) Subscribe(ctx context.Context) (web.Response, error
 	path := c.Paths.Show(c.ID)
 	restocked := c.Redirect(path)
 	form, email := subscriptionForm(c.Paths, c.ID, c.Request.PostForm)
+	form.CheckMultipart(c.Request.MultipartForm)
 	var invalid model.Errors[inventory.Subscriber]
 	if form.Valid(invalid) {
 		err := inventory.Subscribe(ctx, c.DB, c.ID, email)

@@ -5,8 +5,10 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 
+	"grail/model"
 	"grail/web"
 )
 
@@ -61,6 +63,33 @@ func TestMultipartForms(t *testing.T) {
 		handler.ServeHTTP(w, r)
 		if w.Code != tc.status {
 			t.Errorf("got %d, want %d", w.Code, tc.status)
+		}
+	}
+}
+
+func TestMultipartControls(t *testing.T) {
+	type product struct{}
+	const active = model.Field[product, bool]("active")
+	const name = model.Field[product, string]("name")
+	submitted := url.Values{"product[active]": {"0", "1"}, "product[name]": {"Tea"}}
+	for _, key := range []string{"", "product[active]", "product[name]", "photo"} {
+		f := web.NewForm[product]("product", "/products", 0, submitted)
+		web.Checkbox(&f, active, "Active", false)
+		web.Text(&f, name, "Name", "")
+		var parts *multipart.Form
+		if key != "" {
+			parts = &multipart.Form{File: map[string][]*multipart.FileHeader{key: {{Filename: "notes"}}}}
+		}
+		f.CheckMultipart(parts)
+		for range 2 {
+			if f.Valid(model.Errors[product]{}) != (key == "" || key == "photo") {
+				t.Fatal(key, f)
+			}
+			for _, field := range f.Fields {
+				if (field.Error != "") != (field.Name == key) {
+					t.Fatal(key, field)
+				}
+			}
 		}
 	}
 }

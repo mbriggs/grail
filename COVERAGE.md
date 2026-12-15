@@ -728,6 +728,25 @@ the device scheme.
 
 ## Multipart controls
 
+[Fresh PostgreSQL and SQLite shops](cmd/grail/new_test.go) reproduced a
+303 insert when a file and text shared the product name. The scaffold
+now calls [CheckMultipart](web/upload.go) before validation. Both shops
+require 422 and check the database for an unintended product. Stockroom
+checks product and subscriber controls and rejects a file alongside an
+edit or deletion version. Campfire shares SingleFile with the shop.
+
+The acceptance app extends the generated review form with a
+[credential-protected text import](cmd/grail/testdata/review_import.go).
+[Request tests](cmd/grail/testdata/upload.go) submit mixed and repeated
+parts, verify no saved reviews after rejection, then read the escaped
+imported text. [Chromium](cmd/grail/testdata/scaffold.mjs) rejects a
+wrong key and a valid upload for a nonexistent product. Both responses
+keep the product ID and omit the key, filename and file content. The
+browser checks empty file and password inputs without value attributes,
+then resubmits successfully. This covers a custom import using public
+APIs. It does not generate credentials, authentication or durable uploads.
+See the [shop edit measurements](docs/view-study.md#shop-edit-latency).
+
 Rails Action View's `FormHelperTest#test_text_field` omits a password
 value by default. Campfire's profile controller permits an avatar and
 checks a separate current password. [Chromium](examples/campfire/testdata/password_reset.mjs)

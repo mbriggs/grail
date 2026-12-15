@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"grail/examples/campfire/chat"
 	"grail/report"
+	"grail/web"
 )
 
 const maxFormBytes = 6 << 20
@@ -64,21 +65,15 @@ func postParams(r *http.Request) (chat.Post, error) {
 	return p, err
 }
 
-// An unselected browser file input arrives as one empty text part.
-// Count text and file parts together even though Go parses them separately.
 func singleUpload(r *http.Request, key string, limit int64, invalid error) (*chat.Upload, error) {
-	values := r.PostForm[key]
-	if len(values) > 1 || len(values) == 1 && values[0] != "" {
+	header, ok := web.SingleFile(r, key, limit)
+	if !ok {
 		return nil, invalid
 	}
-	if r.MultipartForm == nil || len(r.MultipartForm.File[key]) == 0 {
+	if header == nil {
 		return nil, nil
 	}
-	files := r.MultipartForm.File[key]
-	if len(values) != 0 || len(files) != 1 || files[0].Size > limit {
-		return nil, invalid
-	}
-	file, err := files[0].Open()
+	file, err := header.Open()
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +85,7 @@ func singleUpload(r *http.Request, key string, limit int64, invalid error) (*cha
 	if int64(len(data)) > limit {
 		return nil, invalid
 	}
-	return &chat.Upload{Filename: files[0].Filename, Data: data}, nil
+	return &chat.Upload{Filename: header.Filename, Data: data}, nil
 }
 
 func (a *app) file(preview bool) func(http.ResponseWriter, *http.Request, messageRequest) error {

@@ -23,7 +23,7 @@ func TestNewApp(t *testing.T) {
 			t.Parallel()
 			app := filepath.Join(t.TempDir(), "my shop")
 			args := []string{"new", "--source", root, "--module", "example.com/shop"}
-			env := append(os.Environ(), "GRAIL_ROOT="+root, "GOWORK=off", "GRAIL_ENV=development")
+			env := append(os.Environ(), "GRAIL_ROOT="+root, "GOWORK=off", "GRAIL_ENV=development", "SHOP_IMPORT_KEY=demo-import-key")
 			if backend == "sqlite" {
 				args = append(args, "--sqlite")
 				env = append(env, "GRAIL_SQLITE_PATH=", "DATABASE_URL=invalid")
@@ -118,21 +118,30 @@ func TestNewApp(t *testing.T) {
 			inApp("generate", "scaffold", "Review", "product:references", "body:text")
 			checkReviewEdits(backend, edit)
 			browser := os.Getenv("GRAIL_PLAYWRIGHT") != ""
-			addTest := func(name string) {
+			copySource := func(name, dest string) {
 				t.Helper()
 				probe, err := os.ReadFile("testdata/" + name + ".go")
 				if err != nil {
 					t.Fatal(err)
 				}
-				if err := os.WriteFile(filepath.Join(app, "web", name+"_test.go"), probe, 0644); err != nil {
+				if err := os.WriteFile(filepath.Join(app, "web", dest), probe, 0644); err != nil {
 					t.Fatal(err)
 				}
 			}
+			copySource("upload", "upload_test.go")
+			copySource("review_import", "review_import.go")
+			edit("web/templates/reviews/new.html.grail", "<button>Save Review</button>", `<label>Review file <input type="file" name="draft"></label>
+ <label>Import key <input type="password" name="import_key"></label>
+ <button formenctype="multipart/form-data">Save Review</button>`)
+			edit("web/reviews.go", "errs := in.Validate()", `ok,err:=importDraft(c.Request,&in.Body)
+ if err!=nil{return nil,err}
+ errs:=in.Validate()
+ if !ok {errs.Add(domain.Reviews.Body,"Check the review file and import key.")}`)
 			if backend == "postgres" {
-				addTest("failures")
+				copySource("failures", "failures_test.go")
 			}
 			if browser {
-				addTest("browser")
+				copySource("browser", "browser_test.go")
 				edit("web/people_test.go", `handler := web.Routes(db)`, `handler := web.Routes(db)
  t.Run("Browser", func(t *testing.T) { checkBrowser(t,handler) })`)
 			}
@@ -193,6 +202,19 @@ func checkReviewEdits(backend string, edit func(string, string, string)) {
      return strings.TrimPrefix(path,"/products/")
  }
  first,second:=product("Tea"),product("Coffee")
+ fields:=map[string]string{"review[product_id]":first,"review[body]":"","import_key":"wrong-import-key"}
+ postFiles(t,handler,cookie,token,base,fields,[]string{"draft"},422)
+ fields["import_key"]="demo-import-key"
+ for _,files:=range [][]string{{"draft","draft"},{"draft","import_key"},{"draft","review[body]"}}{
+    postFiles(t,handler,cookie,token,base,fields,files,422)
+ }
+ fields["draft"]=""
+ postFiles(t,handler,cookie,token,base,fields,[]string{"draft"},422)
+ delete(fields,"draft")
+ if found,err:=domain.Reviews.Exists(ctx,db);err!=nil || found {t.Fatal("rejected upload persisted",found,err)}
+ imported:=postFiles(t,handler,cookie,token,base,fields,[]string{"draft"},303).Header().Get("Location")
+ if !strings.Contains(request(imported,nil,200).Body.String(),"A private &lt;draft&gt;"){t.Fatal("missing imported review")}
+ request(imported,url.Values{"_method":{"DELETE"}},303)
  values.Set("review[product_id]",first)
  path:=request(base,values,303).Header().Get("Location")
  check:=func(want string){
@@ -253,6 +275,7 @@ BEGIN SELECT RAISE(ABORT, 'unexpected update'); END;`
 	edit(file, `request(path, url.Values{"_method": {"DELETE"}}, 303)`, `
  product, err := domain.Products.Where(domain.Products.Name.Eq("42")).First(ctx,db)
  if err != nil || product.PrivateNote != "internal" { t.Fatal(product,err) }
+ postFiles(t,handler,cookie,token,base,map[string]string{"product[name]":"Unwanted","product[inventory_count]":"1"},[]string{"product[name]"},422)
  accept="application/json"
  request(base,nil,406)
  request(path,nil,406)

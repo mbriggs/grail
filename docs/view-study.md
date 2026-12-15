@@ -320,6 +320,45 @@ allocations per request. The new path pays more even without database
 work. Reloading all four pages from disk took a median 363 µs, excluding
 file watching. The generated binary embeds its templates.
 
+## Shop edit latency
+
+A separate SQLite shop used the current public generator with Product
+(name and inventory count), Person (active, email and bio) and Review
+(product reference and body). Its request tests and generation check
+passed with a local module replacement and no direct Grail internal
+imports. The unstripped binary was 32,078,434 bytes.
+
+On Go 1.27.3, darwin/arm64, Apple M5 Pro, alternate a heading edit in
+`web/templates/products/new.html.grail` with a heading edit in
+`web/products.go`. Use a fresh string for every edit and time
+`go build -o ../shop-preview .` after saving. Discard the first pair.
+Five warm builds per file gave median 1,118 ms for embedded markup
+(1,114–1,121) and 1,147 ms for Go (1,114–1,218), excluding restart.
+An earlier run overlapping external tests gave 1,156 and 1,194 ms.
+
+In the same app, pass `os.DirFS("templates")` to `web.LoadViews` from
+the web package with the four Product pages. Alternate two headings on
+disk, time `views.Reload(files)` and serve GET /products/new through the
+form and HTML middleware. Check the new heading in each recorder. Five
+300 ms samples gave these medians, excluding the file write and any watcher.
+
+| Path | Time | Allocations | Bytes |
+| --- | ---: | ---: | ---: |
+| Already loaded | 15.9 µs | 304 | 23,581 |
+| Reload and first render | 326 µs | 5,586 | 379,149 |
+
+The generated app still embeds templates. The reload measurement uses
+an explicit disk-backed registry for one resource. It includes no database
+queries or network. Rebuilding embedded markup costs about as much as a
+Go edit. Reload on change is worth keeping separate from steady requests.
+
+The multipart change adds one generated check per controller and 41
+framework lines for checking file parts and selecting an optional file.
+Campfire's upload code shrank by five lines. Stockroom added five.
+The acceptance app adds an application-owned import function and two
+controls. The checks themselves add no database statements. The timings
+above do not isolate multipart parsing or upload allocations.
+
 ## HTML lookup and HTTP build cost
 
 Rails' Action View resolver separates format and handler and also accepts

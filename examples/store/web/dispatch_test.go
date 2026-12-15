@@ -1,6 +1,8 @@
 package web
 
 import (
+	"context"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -62,6 +64,19 @@ func BenchmarkCreateRejected(b *testing.B) {
 		create(w, r)
 		if w.Code != http.StatusUnprocessableEntity {
 			b.Fatal(w.Code)
+		}
+	}
+}
+
+func TestVersionCannotBeAFile(t *testing.T) {
+	for _, action := range []func(*productsController, context.Context) (web.Response, error){(*productsController).Update, (*productsController).Destroy} {
+		r := httptest.NewRequest("POST", "/products/1", nil)
+		r.PostForm = url.Values{"version": {"0"}}
+		r.MultipartForm = &multipart.Form{File: map[string][]*multipart.FileHeader{"version": {{Filename: "version.txt"}}}}
+		w := httptest.NewRecorder()
+		web.Action(productsController{ID: 1}, action)(w, r)
+		if w.Code != http.StatusBadRequest {
+			t.Fatal(w.Code)
 		}
 	}
 }

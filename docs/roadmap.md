@@ -1,21 +1,19 @@
 # Grail roadmap
 
-**First deliver a shop that can use the same controller and rendering
-conventions as Stockroom from outside this repository.** Then follow
-real messages, credentials and attachments through those public paths.
+**Deliver complete workflows that applications can use outside this
+repository.** Protect shared rendering, then follow real messages,
+credentials and attachments through the public APIs.
 The [parity audit](parity.md) explains the order. [Design](../DESIGN.md)
 governs scope and [decisions](../DECISIONS.md) record the contracts.
 A checked item moves to the [coverage ledger](../COVERAGE.md) with its
 regression and limits. Earlier trials remain in the [view study](view-study.md),
 [record study](record.md) and [formal investigation](formal.md).
 
-## Now · Ship one request end to end
+## Now · Isolate cached views
 
-- [ ] **Generated app acceptance.** Run [TestNewApp](../cmd/grail/new_test.go)
-   for PostgreSQL and SQLite. Extend the [fresh shops](../COVERAGE.md#scaffold-onboarding)
-   with file inputs and secret redisplay checks. Use only public docs and
-   imports, including in request tests. Leave nested attributes out of this
-   test. Compare markup edit latency and Go rebuilds.
+Use the [generated shops](../COVERAGE.md#scaffold-onboarding) and
+[upload flow](../COVERAGE.md#multipart-controls) as public application
+checks alongside Stockroom and Campfire.
 
 ### Evidence required for the view layer
 

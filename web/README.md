@@ -60,6 +60,35 @@ out of echoing controls. Read lists such as `r.PostForm["user_ids[]"]`
 separately. [Campfire settings](../examples/campfire/PORT.md#account-settings)
 accept only a hidden zero or that zero followed by a checked one.
 
+### Files and secrets
+
+For a form that can post files, use `enctype="multipart/form-data"` on
+the form or `formenctype="multipart/form-data"` on the submit button.
+Use plain controls for a password and an optional file. Omit their
+`value` attributes on every render, including a 422.
+
+```html
+<label>Import key <input type="password" name="import_key"></label>
+<label>Review file <input type="file" name="draft"></label>
+```
+
+Go separates text and file parts. After binding the scalar controls,
+call `f.CheckMultipart(r.MultipartForm)` before `f.Valid(errs)`. The
+scaffold includes this check. A file colliding with a bound field
+invalidates it even when the field also contains valid text.
+
+Inside `web.Forms`, `header, ok := web.SingleFile(r, "draft", 4096)`
+accepts at most one file up to 4096 bytes. Check `ok` first. A nil
+header with `ok == true` means omitted or unselected. A named empty
+file has a header. Open and close it during the request. The full
+request limit also includes multipart framing and the other fields.
+
+Keep credentials and imported data separate from the values used to
+rebuild the form. The [shop import](../cmd/grail/testdata/review_import.go)
+rejects a file under the credential name, uses `params.Scalar` for a
+single text key and reads the file into the operation input only.
+The application's authorization and content checks still apply.
+
 ## Resource routes
 
 A resource groups HTTP operations at a path. A controller groups handlers that share request preparation. The handlers in one resource can come from different controllers. Keep typed request preparation in the application. See [Resources and controllers](../DESIGN.md#resources-and-controllers) for the extraction rule and a Campfire example.
