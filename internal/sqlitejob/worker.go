@@ -25,7 +25,16 @@ type Runner struct {
 }
 
 func (r Runner) PerformOne(ctx context.Context, db *sql.DB, handle func(context.Context, int64, []byte) error) (bool, error) {
-	if r.Queue == "" || r.Attempts < 0 || r.Wait < 0 || handle == nil {
+	if handle == nil {
+		return false, errSchedule
+	}
+	return r.perform(ctx, db, func(r Runner, c Claim, polled time.Time) error {
+		return r.execute(ctx, db, c, polled, handle)
+	})
+}
+
+func (r Runner) perform(ctx context.Context, db *sql.DB, run func(Runner, Claim, time.Time) error) (bool, error) {
+	if r.Queue == "" || r.Attempts < 0 || r.Wait < 0 {
 		return false, errSchedule
 	}
 	if r.Attempts == 0 {
@@ -42,27 +51,35 @@ func (r Runner) PerformOne(ctx context.Context, db *sql.DB, handle func(context.
 	if err != nil {
 		return false, err
 	}
-	return true, r.execute(ctx, db, c, polled, handle)
+	return true, run(r, c, polled)
 }
 
 func (r Runner) execute(ctx context.Context, db *sql.DB, c Claim, polled time.Time, handle func(context.Context, int64, []byte) error) error {
 	ctx = jobrun.AttemptContext(ctx, r.Queue, c.ID, c.Attempt)
 	var failure error
 	err := jobrun.Guard(ctx, polled, func(tick context.Context) error { return c.Renew(tick, db) }, func(work context.Context) {
-		if c.Attempt > r.Attempts {
-			failure = errExpired
-			return
-		}
-		defer func() {
-			if v := recover(); v != nil {
-				failure = fmt.Errorf("sqlitejob: handler panic: %v", v)
-			}
-		}()
-		failure = handle(work, c.ID, c.Payload)
+		failure = r.invoke(c, func() error { return handle(work, c.ID, c.Payload) })
 	})
 	if err != nil {
 		return jobrun.Finish(context.WithoutCancel(ctx), failure, err, false)
 	}
+	return r.resolve(ctx, db, c, failure)
+}
+
+func (r Runner) invoke(c Claim, handle func() error) (failure error) {
+	if c.Attempt > r.Attempts {
+		return errExpired
+	}
+	defer func() {
+		if v := recover(); v != nil {
+			failure = fmt.Errorf("sqlitejob: handler panic: %v", v)
+		}
+	}()
+	return handle()
+}
+
+func (r Runner) resolve(ctx context.Context, db *sql.DB, c Claim, failure error) error {
+	var err error
 	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	park := c.Attempt >= r.Attempts || errors.Is(failure, jobrun.ErrInvalidPayload)

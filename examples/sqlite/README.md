@@ -118,10 +118,12 @@ and a decoded StockChange. The queue type is internal while D52 is open.
 
 An atomic `UPDATE … RETURNING` takes the oldest eligible job on one queue
 and assigns a random token and a one-minute lease. SQLite serializes writers.
-The worker releases the writer before processing. To commit a label record,
-the worker inserts it and deletes the job in one transaction. A missing,
-expired or replaced token rolls both writes back. An external printer could
-still print twice after a crash.
+Use `Poll` for an external printer. It releases the writer before processing
+and can print twice after a crash. For a short database effect, the internal
+`labelsQueue.PollTx(db, recordLabel)` passes a transaction to
+`recordLabel(ctx, tx, id, change)`. It checks ownership after acquiring
+the writer, then commits the label and the job deletion together. The
+handler must finish within the renewed lease. Expiry rolls both writes back.
 
 Run `go test -race -run 'TestStockJob|TestLabelWorker' .` here.
 A subprocess exits after a durable claim. The test moves the deadline

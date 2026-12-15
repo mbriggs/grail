@@ -89,10 +89,10 @@ func BenchmarkClaimBacklog(b *testing.B) {
 func TestDelayedWrite(t *testing.T) {
 	for _, op := range []struct {
 		name string
-		run  func(Claim, context.Context, *sql.DB) error
+		run  func(Claim, context.Context, writer) error
 	}{
 		{"renew", Claim.Renew},
-		{"finish", func(c Claim, ctx context.Context, db *sql.DB) error { return c.Finish(ctx, db) }},
+		{"finish", Claim.Finish},
 		{"release", Claim.Release},
 	} {
 		for _, history := range []string{"live", "expired", "reclaimed", "drained"} {

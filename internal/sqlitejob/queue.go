@@ -1,5 +1,5 @@
 // Package sqlitejob exercises the SQLite worker storage contract.
-// Workers run outside the writer transaction. An expired claim can run again.
+// External handlers run outside the writer transaction. An expired claim can run again.
 package sqlitejob
 
 import (
@@ -87,13 +87,13 @@ func Take(ctx context.Context, db *sql.DB, queue string) (Claim, error) {
 var ErrLost = jobrun.ErrClaimLost
 
 // Renew must acquire the writer before sampling the database clock.
-func (c Claim) Renew(ctx context.Context, db *sql.DB) error {
+func (c Claim) Renew(ctx context.Context, db writer) error {
 	return c.apply(ctx, db, "UPDATE grail_jobs_pending SET available_at="+deadline, jobrun.Lease.Milliseconds())
 }
 
 // Release returns interrupted work after the handler has stopped. Reuse
 // the attempt budget, never the claim token.
-func (c Claim) Release(ctx context.Context, db *sql.DB) error {
+func (c Claim) Release(ctx context.Context, db writer) error {
 	return c.apply(ctx, db, "UPDATE grail_jobs_pending SET available_at=0, token=NULL, attempts=attempts-1")
 }
 

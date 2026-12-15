@@ -455,6 +455,8 @@ can involve a package, editable generated code or a library integration.
   and [redelivery with the same ID](../internal/sqlitejob/typed_test.go).
   [Process exits around commit](formal.md#sqlite-lease-ownership) verify
   that a label row and its acknowledgement survive together.
+  [Transactional polling](../internal/sqlitejob/transaction_test.go) checks
+  ownership before dispatch and distinguishes handler retries from failed rollback.
 - [ ] **SQLite worker API.** Resolve D52. Repeat the inventory checks
   through a typed public worker, including redelivery after expiry,
   malformed input, failure reporting and the [lease histories](formal.md#sqlite-lease-ownership).

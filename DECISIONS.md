@@ -1359,6 +1359,20 @@ The trial checks quiet handler retries, one terminal report, operator correction
 of the payload by SQL and another attempt under the original job ID.
 It does not define a public payload editing or failure inspection API.
 
+For short local writes, `labels.PollTx(db, recordLabel)` gives the handler
+a `*sqlite.Tx` after renewing the claim under the writer lock. Completion
+checks the deadline again. A clean rollback permits retry. A failed
+rollback leaves recovery to lease expiry. [Process exits](docs/formal.md#sqlite-lease-ownership)
+still consume attempts because the claim commits separately.
+
+This adds 63 internal lines net with no public or generated changes.
+[BenchmarkLabelTransaction](examples/sqlite/queue_test.go) includes enqueue,
+claim, label insert and deletion. Typed delivery adds a fifth statement
+for renewal. On M5 Pro, five 350 ms WAL runs gave medians of 93 allocations
+and 4,122 bytes manually versus 110 and 4,915 with PollTx. Times overlapped
+(151–511 versus 158–548 µs). The manual path omits the pre-handler check
+and failure policy. These runs give no reliable throughput ranking.
+
 The initial trial at 90d9b24 added 38 internal lines and removed nine net lines from the
 inventory test while extending it to all five attempts. No shipped
 application, generated code or public package changed. A compile probe

@@ -29,15 +29,17 @@ func TestStockJobCrash(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		claim, err := sqlitejob.Take(ctx, db, string(labelsQueue))
-		if err != nil {
-			t.Fatal(err)
-		}
 		crash := func() { os.Exit(23) }
-		switch os.Getenv("GRAIL_TEST_CRASH_POINT") {
-		case "claimed":
-			crash()
-		case "before commit", "after commit":
+		point := os.Getenv("GRAIL_TEST_CRASH_POINT")
+		switch point {
+		case "claimed", "before commit":
+			claim, err := sqlitejob.Take(ctx, db, string(labelsQueue))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if point == "claimed" {
+				crash()
+			}
 			var change StockChange
 			if err := json.Unmarshal(claim.Payload, &change); err != nil {
 				t.Fatal(err)
@@ -46,11 +48,21 @@ func TestStockJobCrash(t *testing.T) {
 				if err := writeLabel(ctx, tx, claim, change.Revision); err != nil {
 					return struct{}{}, err
 				}
-				if os.Getenv("GRAIL_TEST_CRASH_POINT") == "before commit" {
+				crash()
+				return struct{}{}, nil
+			})
+			t.Fatalf("manual worker did not exit: %v", err)
+		case "during handler", "after commit":
+			poll := labelsQueue.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, _ int64, change StockChange) error {
+				if _, err := tx.ExecContext(ctx, "INSERT INTO printed VALUES(?)", change.Revision); err != nil {
+					return err
+				}
+				if point == "during handler" {
 					crash()
 				}
-				return struct{}{}, sqlite.AfterCommit(tx, crash)
+				return sqlite.AfterCommit(tx, crash)
 			})
+			_, err = poll(ctx)
 		}
 		t.Fatalf("worker did not exit at crash point: %v", err)
 	}
@@ -69,15 +81,17 @@ func TestStockJobCrash(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	crashStockWorker(t, path, "before commit")
 	var attempts, printed int
-	err = db.QueryRowContext(ctx, `SELECT attempts, (SELECT count(*) FROM printed)
-		FROM grail_jobs_pending WHERE token IS NOT NULL`).Scan(&attempts, &printed)
-	if err != nil || attempts != 1 || printed != 0 {
-		t.Fatalf("before commit: attempts=%d printed=%d err=%v", attempts, printed, err)
-	}
-	if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0"); err != nil {
-		t.Fatal(err)
+	for i, point := range []string{"during handler", "before commit"} {
+		crashStockWorker(t, path, point)
+		err = db.QueryRowContext(ctx, `SELECT attempts, (SELECT count(*) FROM printed)
+        FROM grail_jobs_pending WHERE token IS NOT NULL`).Scan(&attempts, &printed)
+		if err != nil || attempts != i+1 || printed != 0 {
+			t.Fatalf("%s: attempts=%d printed=%d err=%v", point, attempts, printed, err)
+		}
+		if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0"); err != nil {
+			t.Fatal(err)
+		}
 	}
 	crashStockWorker(t, path, "after commit")
 	var pending, revision int
@@ -386,5 +400,47 @@ func TestLabelWorkerFailures(t *testing.T) {
 	}
 	if err := worker.Drain(ctx); err != nil || len(events) != 1 || printedID != invalidID || len(printed) != 2 || printed[1] != (StockChange{8, 1, 3}) {
 		t.Fatal(err, len(events), printed)
+	}
+}
+
+func BenchmarkLabelTransaction(b *testing.B) {
+	for _, name := range []string{"manual", "typed"} {
+		b.Run(name, func(b *testing.B) {
+			ctx := b.Context()
+			db, err := Open(ctx, filepath.Join(b.TempDir(), "shop.db"))
+			if err != nil {
+				b.Fatal(err)
+			}
+			defer db.Close()
+			if _, err := db.ExecContext(ctx, sqlitejob.Schema+"CREATE TABLE printed(revision INTEGER NOT NULL)"); err != nil {
+				b.Fatal(err)
+			}
+			poll := labelsQueue.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, _ int64, change StockChange) error {
+				_, err := tx.ExecContext(ctx, "INSERT INTO printed VALUES(?)", change.Revision)
+				return err
+			})
+			for b.Loop() {
+				if err := labelsQueue.Enqueue(ctx, db, StockChange{1, 5, 2}); err != nil {
+					b.Fatal(err)
+				}
+				if name == "typed" {
+					if worked, err := poll(ctx); !worked || err != nil {
+						b.Fatal(worked, err)
+					}
+					continue
+				}
+				c, err := sqlitejob.Take(ctx, db, string(labelsQueue))
+				if err != nil {
+					b.Fatal(err)
+				}
+				var change StockChange
+				if err := json.Unmarshal(c.Payload, &change); err != nil {
+					b.Fatal(err)
+				}
+				if _, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) { return struct{}{}, writeLabel(ctx, tx, c, change.Revision) }); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }
