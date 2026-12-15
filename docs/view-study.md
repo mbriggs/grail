@@ -1333,10 +1333,23 @@ At `6428c89`, data from `*html/template.Template` and
 `*text/template.Template` shared a cache entry. Both pointers have an
 empty package path and print as `*template.Template`. The [regression](../internal/view/fragment_test.go)
 renders the same file and key under both bindings twice and expects two
-distinct results and exactly two writes. A process-wide table now assigns
-one random namespace to each pair of Go types seen at load time. Reloading
-the same binding preserves hits. Restarting or switching replicas gives
-a cold cache. Cross-process reuse would require a stable binding identity.
+distinct results and exactly two writes. The first fix assigned a random namespace per
+process. That lost hits on restart, and SQLite rejected the raw key in a
+column restricted to printable text.
+
+The [replica test](../internal/view/replica_test.go) writes two keys with
+a long binary prefix and requires a second process to hit both SQLite rows.
+The binding includes pointer depth, import path and type name. Use
+package-level types and wrap anonymous or generic roots in named types.
+Change the application revision when Go output changes. Hashing the fixed
+tree digest with the entire caller key gives a 43-character base64url key.
+
+Compared with `2167d5d`, three runs of `BenchmarkRoomLoad` at 1,024
+iterations on Go 1.27.3, M5 Pro gave warm median request p50 of 481 → 482 µs
+and cold 896 → 922 µs. Allocations per room were 1,300 → 1,299 warm and
+6,506 → 6,505 cold. These runs overlap in timing. The change adds 30 net
+internal production lines, no application or generated lines, public API
+or database statements. Build cost was unmeasured.
 
 Rails' ActionView::Digestor tracks child templates. A live comparison
 changes the root, direct child, grandchild and an unrelated view in turn.

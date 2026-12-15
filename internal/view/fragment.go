@@ -1,19 +1,20 @@
 package view
 
 import (
-	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/binary"
 	"fmt"
 	"hash"
 	"html/template"
 	"reflect"
-	"sync"
+	"strings"
 	"time"
 )
 
 // Fragment registers a standalone template. Revision names the application
-// and helper contract. Change it when Go code changes the output.
+// and helper/data contract. Change it when Go code changes the output.
+// Use package-level types so every replica can identify the binding.
 type Fragment[C, D any] struct {
 	Entry[C, D]
 	Revision string
@@ -35,7 +36,7 @@ func (f Fragment[C, D]) Cached(s *Snapshot, store Store, key string, data D) (te
 	if t.digest == "" || t.revision != f.Revision {
 		return "", fmt.Errorf("unregistered shared fragment %s", f.Entry)
 	}
-	key = t.digest + key
+	key = fragmentKey(t.digest, key)
 	if html, ok := store.Get(key); ok {
 		return html, nil
 	}
@@ -47,10 +48,29 @@ func (f Fragment[C, D]) Cached(s *Snapshot, store Store, key string, data D) (te
 	return html, err
 }
 
-// Type.String can shorten different import paths to the same package name.
-// Assign one process-local namespace per registered type pair, shared across
-// reloads and independent sets. Never retain a template or request here.
-var fragmentTypes sync.Map // [2]reflect.Type -> string
+// The first part has fixed width. Keep a pair of SHA-256 digests on the
+// stack for Campfire. Longer caller keys grow the buffer without truncation.
+func fragmentKey(digest, key string) string {
+	var pair [2 * sha256.Size]byte
+	input := append(pair[:0], digest...)
+	sum := sha256.Sum256(append(input, key...))
+	return string(base64.RawURLEncoding.AppendEncode(pair[:0], sum[:]))
+}
+
+// A pointer has no package path and Type.String can abbreviate unrelated
+// types identically. Use import paths and require a named wrapper when
+// reflection cannot describe the defining package of every type argument.
+func fragmentType(t reflect.Type) string {
+	depth := 0
+	for t.Kind() == reflect.Pointer && t.Name() == "" {
+		depth++
+		t = t.Elem()
+	}
+	if t.Name() == "" || strings.Contains(t.Name(), "[") {
+		return ""
+	}
+	return strings.Repeat("*", depth) + t.PkgPath() + "." + t.Name()
+}
 
 // Frame names and sources separately. The compiler visits every literal
 // partial in source order, including those in untaken branches.
@@ -61,11 +81,17 @@ func digestField(h hash.Hash, field string) {
 	h.Write([]byte(field))
 }
 
-func (t *renderTree) dependencies(k key, revision string, read func(string) (string, error)) func(string) (string, error) {
+func (t *renderTree) dependencies(k key, revision string, read func(string) (string, error)) (func(string) (string, error), error) {
 	h := sha256.New()
+	digestField(h, "grail/view/fragment/v1")
 	digestField(h, revision)
-	namespace, _ := fragmentTypes.LoadOrStore([2]reflect.Type{k.receiver, k.data}, rand.Text())
-	digestField(h, namespace.(string))
+	for _, typ := range []reflect.Type{k.receiver, k.data} {
+		name := fragmentType(typ)
+		if name == "" {
+			return nil, fmt.Errorf("%s: shared fragment needs a named non-generic type for %v", k.name, typ)
+		}
+		digestField(h, name)
+	}
 	t.revision = revision
 	return func(name string) (string, error) {
 		src, err := read(name)
@@ -73,5 +99,5 @@ func (t *renderTree) dependencies(k key, revision string, read func(string) (str
 		digestField(h, src)
 		t.digest = string(h.Sum(nil))
 		return src, err
-	}
+	}, nil
 }

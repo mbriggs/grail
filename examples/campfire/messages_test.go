@@ -334,7 +334,11 @@ func TestTimelineRevalidation(t *testing.T) {
 	}
 	_, err = db.Exec(ctx, "DELETE FROM memberships WHERE room_id=1 AND user_id=2")
 	check(t, err)
-	get(member, changed.Header().Get("ETag"), 404)
+	for _, validator := range []string{changed.Header().Get("ETag"), ""} {
+		if w := get(member, validator, 404); strings.Contains(w.Body.String(), "Hello") || strings.Contains(w.Body.String(), "Renamed") {
+			t.Fatal("revoked viewer received cached article")
+		}
+	}
 }
 
 func TestMessageCorrelation(t *testing.T) {

@@ -104,7 +104,11 @@ func (s *Set) Reload(files fs.FS) error {
 			if f.revision() == "" || k.receiver.Kind() != reflect.Struct || k.receiver.Size() != 0 {
 				return fmt.Errorf("%s: shared fragments need a stateless helper and explicit revision", k.name)
 			}
-			sourceFor = tree.dependencies(k, f.revision(), read)
+			var err error
+			sourceFor, err = tree.dependencies(k, f.revision(), read)
+			if err != nil {
+				return err
+			}
 		}
 		body, err := compile(k, sourceFor)
 		if err != nil {

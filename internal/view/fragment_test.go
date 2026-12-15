@@ -16,6 +16,7 @@ import (
 )
 
 type sharedHelper struct{}
+type genericLabel[T any] struct{ Value T }
 
 func (sharedHelper) Fail() (string, error) { return "", errors.New("no fragment") }
 
@@ -110,15 +111,19 @@ func TestFragmentReload(t *testing.T) {
 
 func TestFragmentBoundary(t *testing.T) {
 	files := labelFiles()
+	files["items/show.html.grail"].Data = []byte("constant")
 	for _, binding := range []view.Binding{
 		view.Fragment[view.Content, string]{Entry: "items/show.html.grail", Revision: "sections"},
 		view.Fragment[*sharedHelper, string]{Entry: "items/show.html.grail", Revision: "pointer"},
 		view.Fragment[sharedHelper, string]{Entry: "items/show.html.grail"},
+		view.Fragment[sharedHelper, []string]{Entry: "items/show.html.grail", Revision: "unnamed"},
+		view.Fragment[sharedHelper, genericLabel[string]]{Entry: "items/show.html.grail", Revision: "generic"},
 	} {
 		if _, err := view.Load(files, binding); err == nil {
 			t.Fatalf("accepted %#v", binding)
 		}
 	}
+	files = labelFiles()
 	set, err := view.Load(files, label)
 	if err != nil {
 		t.Fatal(err)

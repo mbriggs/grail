@@ -9,28 +9,7 @@ A checked item moves to the [coverage ledger](../COVERAGE.md) with its
 regression and limits. Earlier trials remain in the [view study](view-study.md),
 [record study](record.md) and [formal investigation](formal.md).
 
-## Now · Isolate cached views
-
-Use the [generated shops](../COVERAGE.md#scaffold-onboarding) and
-[upload flow](../COVERAGE.md#multipart-controls) as public application
-checks alongside Stockroom and Campfire.
-
-### Evidence required for the view layer
-
-Apply [the view checks](../CORRECTNESS.md#verifying-views) to the shipped
-paths. Keep the Rails fixtures, contextual escaping fuzzers, Chromium
-form and Turbo round trips, reload barriers and query counts. Inject a
-failure after staging cookies and a partial. The next request must see
-neither stale content nor a consumed notice. Compare a shared layout with
-two controller types and a standalone partial without request access.
-
-- [ ] **Fragment identity.** Cover two processes, colliding Go type names,
-  template and helper revisions, binary caller keys and changed membership.
-  The [current cache](view-study.md#shared-message-fragments) is process-local.
-  Establish a stable explicit identity before promising replica reuse.
-  A text-backed key must encode the entire key, including Campfire's digest.
-
-## Next · Deliver and receive mail
+## Now · Deliver and receive mail
 
 - [ ] **Outbound ([D50](../DECISIONS.md#d50-what-should-an-outbound-message-own)).**
   Send a plain reset and a templated Stockroom restock from one message type.
@@ -145,3 +124,16 @@ Compile changed examples, remove superseded code and update evidence and links i
 Keep test counts in the runner. Reuse [formal models](formal.md) where
 they can expose a schedule missing from Go tests. Escalate consequential
 choices in the decision log and continue independent work.
+
+### Evidence required for the view layer
+
+Use the [generated shops](../COVERAGE.md#scaffold-onboarding) and
+[upload flow](../COVERAGE.md#multipart-controls) as public application
+checks alongside Stockroom and Campfire.
+
+Apply [the view checks](../CORRECTNESS.md#verifying-views) to the shipped
+paths. Keep the Rails fixtures, contextual escaping fuzzers, Chromium
+form and Turbo round trips, reload barriers and query counts. Inject a
+failure after staging cookies and a partial. The next request must see
+neither stale content nor a consumed notice. Compare a shared layout with
+two controller types and a standalone partial without request access.

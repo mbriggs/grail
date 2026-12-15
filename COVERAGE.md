@@ -371,6 +371,10 @@ Run `go test -v ./examples/campfire -run '^TestTimelineQueries$'` with
 with Action View for direct, nested and unrelated dependencies. Grail also
 tracks an untaken branch. Bindings whose pointer types have identical
 display names in different packages keep separate entries in the same LRU.
+[Two processes](internal/view/replica_test.go) reuse the same SQLite text
+keys for binary inputs. [Membership revocation](examples/campfire/messages_test.go)
+blocks cached articles with and without a validator. Campfire still uses
+an in-memory store per process.
 Two viewers alternate through one cached fragment while the layout emits
 their own controls, tokens and title. [Campfire tests](examples/campfire/web/fragments_test.go)
 change display values without bumping the message timestamp and compare
