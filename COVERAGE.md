@@ -115,8 +115,13 @@ ancestry, explicit choices and suppression with Rails. Campfire now binds
 its [profile layout](examples/campfire/web/templates/layouts/profile.view)
 and page together. [Named content tests](internal/dispatch/content_test.go)
 check nested capture against Action View, compare four-write histories
-with a backwards scan, and pause a render across layout replacement.
-An invalid layout leaves the previous snapshot live. A layout execution
+with a backwards scan, and pause a render after it captures its head slot.
+A layout read failure leaves the snapshot in place. After correction,
+the next request finishes on the new page, slot and layout before the
+first resumes on its original versions. Parse and type errors also leave
+the previous snapshot live. Run
+`go test -race -count=50 -run 'Reload|LayoutFailure|PinnedEntryTree' ./internal/view ./internal/dispatch`.
+A layout execution
 failure discards staged headers and bytes. [Costs and limits](docs/view-study.md#named-content)
 include the direct-string title difference and the legacy head helper.
 The example embeds files. Reload tests use a mutable fixture filesystem.
@@ -145,7 +150,16 @@ literal path, a single typed input and one yield site for a wrapper.
 [Partial tests](internal/view/partial_test.go) reject references to caller
 locals, recursion, missing or duplicate yields and invalid nested reloads.
 A fuzzer compares nested URL, attribute, script, textarea and text contexts
-with handwritten html/template. [Dispatch tests](internal/dispatch/dispatch_test.go)
+with handwritten html/template. [Source and block fuzzers](internal/view/escape_test.go)
+mutate both page and partial source, then check repeatable output and
+helper counts for accepted inputs. A second generator keeps the grammar
+valid and compares yielded strings in varying sequences of text,
+attribute, URL, JavaScript, CSS, textarea and template contexts with
+plain html/template. These checks cover translation and repeatability.
+They cannot detect a browser parsing difference shared by both renderers.
+Run `bin/verify fuzz` or focus on `FuzzViewSource` and `FuzzBlockEscaping`.
+
+[Dispatch tests](internal/dispatch/dispatch_test.go)
 reuse a request-aware badge from a page, Go helper and action. The
 [application trials](docs/view-study.md#partial-scope) share a form
 wrapper and room links. These results apply to templates compiled together.

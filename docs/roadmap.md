@@ -286,7 +286,7 @@ coverage ledger. Keep a local regression for each external comparison.
   attributes, URLs, scripts and styles. Check rendered DOM in Chromium,
   including cached fragments and Turbo replacements. Reject unsafe
   context transitions and verify diagnostics point into the source file.
-- [ ] **Reload and isolation.** Under the race detector, pause concurrent
+- [x] **Reload and isolation.** Under the race detector, pause concurrent
   renders at barriers, change a shared partial and inject parse, type,
   read and execution failures. Reject invalid startup, retain the last
   valid set on failed reload and recover on correction. Each render sees

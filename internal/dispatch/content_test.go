@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 
@@ -140,6 +141,8 @@ func TestLayoutReload(t *testing.T) {
 		t.Fatal(err)
 	}
 	entered, resume := make(chan struct{}), make(chan struct{})
+	release := sync.OnceFunc(func() { close(resume) })
+	defer release()
 	result := make(chan string, 1)
 	go func() {
 		c := &storiesController{wait: func() { close(entered); <-resume }}
@@ -159,11 +162,20 @@ func TestLayoutReload(t *testing.T) {
 	files["views/_slot.view"].Data = []byte(`{% view.Append("head") do %}new{% end %}`)
 	const path = "views/layouts/stories.view"
 	files[path] = &fstest.MapFile{Data: []byte(`{{ view.Section("head") }}:{{ data }}`)}
-	err = set.Reload(files)
-	close(resume)
-	if err != nil {
+	// A failed read during replacement must leave the whole tree intact.
+	old := set.Snapshot()
+	if err := set.Reload(faultyLayout{files}); !errors.Is(err, fs.ErrPermission) || set.Snapshot() != old {
+		t.Fatalf("failed layout read published a replacement or lost the cause: %v", err)
+	}
+	if err := set.Reload(files); err != nil {
 		t.Fatal(err)
 	}
+	// Complete a new request while the old request still owns its head slot.
+	body, err := story.Render(set.Snapshot(), &storiesController{}, nil)
+	if err != nil || body != "new:new" {
+		t.Fatal(body, err)
+	}
+	release()
 	if got := <-result; got != "<title>App</title>oldold" {
 		t.Fatal(got)
 	}
@@ -174,7 +186,7 @@ func TestLayoutReload(t *testing.T) {
 			t.Fatalf("accepted %q", broken)
 		}
 	}
-	body, err := story.Render(set.Snapshot(), &storiesController{}, nil)
+	body, err = story.Render(set.Snapshot(), &storiesController{}, nil)
 	if err != nil || body != "new:new" {
 		t.Fatal(body, err)
 	}
