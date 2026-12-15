@@ -573,6 +573,21 @@ For negative controls, remove the decoded double-slash check in
 `LocalPath` or accept any two checkbox values in `params.Checkbox`.
 The seeds reject both mutations (`/%2Fhost` and reversed controls).
 
+## SQLite priority
+
+The [Solid Queue trace](job/testdata/process_loss.rb) and
+[SQLite claims](internal/sqlitejob/priority_test.go) take six jobs one
+at a time, including tied priorities and both signed 32-bit extremes.
+The original worker claimed ID 1 instead of 5. SQLite repeats with
+127, 128 and 20,000 higher-priority future rows ahead of the work.
+[Typed retry](job/sqlite/typed_test.go) preserves priority after a
+terminal failure. The [released shop](cmd/grail/release_test.go) checks
+the parked priority through its upgraded CLI. [Rollback](job/sqlite/transaction_test.go)
+refuses to erase a pending nonzero priority.
+[Writer timings](examples/sqlite/README.md#claiming-from-a-backlog)
+cover the indexed prefix and the fallback. The single queue check does
+not cover selection across queues.
+
 ## Clearing ready jobs
 
 The [upstream trace](job/testdata/process_loss.rb) clears five ready jobs
@@ -2768,7 +2783,7 @@ separate overlapping work from later replays.
 | Job lifecycle hooks | rails/activejob callbacks.rb, enqueuing.rb, execution.rb, callbacks_test.rb and active_job_basics.md | [Typed hooks, aborts, rollback, panic and retry behavior](job/hooks_test.go), [Campfire verification policy](examples/campfire/invitation_test.go), [execution boundaries](job/README.md#enqueue-and-perform-hooks) |
 | Job retry and discard policies | rails/activejob exceptions.rb and exceptions_test.rb, solid_queue job/retryable.rb | [Live Rails polynomial delays through saturation, independent budgets, routing, jitter and lease expiry](job/policy_test.go), [PostgreSQL retry and continuation precision](job/timestamps_test.go), [live Rails callback order, rollback and fencing](job/terminal_test.go), [Stockroom serialization recovery](examples/store/store_test.go), [policy differences](job/README.md#retry-and-discard-rules) |
 | Administrative batch progress | solid_queue batch_execution.rb, failed_execution/batchable.rb, batch/sweepable.rb and batch_test.rb | [Grouped clears, concurrent completion, deferred commit errors, retry and discard invariants](job/clear_test.go), [1,003 Stockroom deliveries](examples/store/batches_test.go), [event ordering](job/README.md#job-events) |
-| SQLite claims | solid_queue ready_execution.rb, claimed_execution.rb and fork_supervisor_test.rb | [Stock update and label job on WAL](examples/sqlite/queue_test.go). Grail retries expired claims where Solid Queue can fail orphaned work. [Exits around commit](docs/formal.md#sqlite-lease-ownership) check atomic acknowledgement with a local label row. [Renewal, completion and interrupted release](internal/sqlitejob/queue_test.go) replay [TLC histories](docs/formal.md#sqlite-lease-ownership) after writer contention. [Backlog checks](examples/sqlite/README.md#claiming-from-a-backlog) preserve oldest-eligible order across the 128-ID probe boundary and measure competing writer wait. The fallback can scan all due jobs. |
+| SQLite claims | solid_queue ready_execution.rb, claimed_execution.rb and fork_supervisor_test.rb | [Stock update and label job on WAL](examples/sqlite/queue_test.go). Grail retries expired claims where Solid Queue can fail orphaned work. [Exits around commit](docs/formal.md#sqlite-lease-ownership) check atomic acknowledgement with a local label row. [Renewal, completion and interrupted release](internal/sqlitejob/queue_test.go) replay [TLC histories](docs/formal.md#sqlite-lease-ownership) after writer contention. [Backlog checks](examples/sqlite/README.md#claiming-from-a-backlog) preserve priority and ID order across the 128-row probe boundary and measure competing writer wait. The fallback can scan all due jobs. |
 | SQLite worker | activejob exceptions.rb, solid_queue scheduled_execution.rb and failed_execution.rb | [Scheduling, panic, exhaustion, generation-checked retry and bounded diagnostics](job/sqlite/typed_test.go), [cancellation before invocation](internal/sqlitejob/cancel_test.go) with a real busy writer and injected retry, [busy writer and stale failure](internal/sqlitejob/worker_test.go), [typed inventory scheduling, grace, drain, malformed labels and operator retry](examples/sqlite/queue_test.go), [immediate parking on decode failure, handler retries and typed redelivery](job/sqlite/typed_test.go), [transactional delivery, failed rollback and redelivery after deferred foreign key rejection](job/sqlite/transaction_test.go), [shared heartbeat histories](job/heartbeat_test.go). [Held renewal replies](internal/sqlitejob/heartbeat_test.go) delay a real SQLITE_BUSY or a successful second renewal. Only Go time advances. The handler loses its grant at 60 or 80 seconds respectively. The driver delay is injected after SQLite returns. Both engines share [JSON decoding](internal/jobrun/decode.go) and [attempt reporting](internal/jobrun/attempt.go). The [virtual clock](job/heartbeat_test.go) checks idle delays after storage failures. External handlers must tolerate repeated effects. The consumer chooses one attempt budget and fixed delay. [Installation](cmd/grail/install_test.go) excludes queue storage from default generation. Rollback refuses pending work. |
 | PostgreSQL queue installation | [Single embedded job baseline](#shipped-job-baseline) | [Fresh installation and locked upgrade](cmd/grail/job_install_test.go) preserve the version ledger on lock timeout and process old and new payloads after retry. |
 | PostgreSQL idle polling | grail_jobs.poll and promotion capture | [Real pool with empty and scheduled queues](job/poll_bench_test.go), measuring pgx statements, allocations and elapsed time separately. [Future-only candidate plan](job/dispatch_plan_test.go) and [locked priority selection across upgrades](job/install_test.go). Timings exclude concurrent workers and remote database latency. |

@@ -55,7 +55,8 @@ CREATE TABLE grail_jobs_pending (
  failures INTEGER NOT NULL DEFAULT 0,
  last_error TEXT,
  token TEXT
-, readmitted INTEGER NOT NULL DEFAULT 0) STRICT
+, readmitted INTEGER NOT NULL DEFAULT 0, priority INTEGER NOT NULL DEFAULT 0
+ CHECK(priority BETWEEN -2147483648 AND 2147483647)) STRICT
 ;
 CREATE TABLE product_photos (
     product_id INTEGER PRIMARY KEY REFERENCES products ON DELETE CASCADE,
@@ -80,11 +81,15 @@ CREATE INDEX placements_by_warehouse ON placements(region, warehouse_code)
 ;
 CREATE INDEX grail_cable_expiry ON grail_cable_messages(created_at)
 ;
-CREATE INDEX grail_jobs_ready ON grail_jobs_pending(queue, available_at, id) WHERE failed_at IS NULL
-;
 CREATE INDEX grail_jobs_oldest ON grail_jobs_pending(queue, id) WHERE failed_at IS NULL
 ;
 CREATE INDEX photos_by_blob ON product_photos(blob_key)
+;
+CREATE INDEX grail_jobs_priority ON grail_jobs_pending(queue,priority,id,available_at)
+ WHERE failed_at IS NULL
+;
+CREATE INDEX grail_jobs_ready ON grail_jobs_pending(queue,available_at,priority,id)
+ WHERE failed_at IS NULL
 ;
 CREATE TRIGGER grail_cable_advance AFTER INSERT ON grail_cable_messages
 BEGIN
@@ -108,3 +113,4 @@ INSERT INTO schema_migrations(version) VALUES (20261215134542);
 INSERT INTO schema_migrations(version) VALUES (20261215150000);
 INSERT INTO schema_migrations(version) VALUES (20261215232014);
 INSERT INTO schema_migrations(version) VALUES (20261215232507);
+INSERT INTO schema_migrations(version) VALUES (20261215232925);

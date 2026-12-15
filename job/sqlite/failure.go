@@ -18,6 +18,7 @@ type FailureID struct {
 
 type Failure struct {
 	FailureID
+	Priority  int32
 	Attempts  int
 	FailedAt  time.Time
 	LastError string
@@ -30,7 +31,7 @@ func (q Queue[T]) Failures(ctx context.Context, db *sql.DB, afterJobID int64, li
 	if q == "" || afterJobID < 0 || limit < 1 {
 		return nil, errors.New("sqlitejob: expected a queue, nonnegative cursor and positive limit")
 	}
-	rows, err := db.QueryContext(ctx, `SELECT id,failures,attempts,failed_at,last_error FROM grail_jobs_pending
+	rows, err := db.QueryContext(ctx, `SELECT id,failures,priority,attempts,failed_at,last_error FROM grail_jobs_pending
  WHERE queue=? AND id>? AND failed_at IS NOT NULL ORDER BY id LIMIT ?`, string(q), afterJobID, limit)
 	if err != nil {
 		return nil, err
@@ -40,7 +41,7 @@ func (q Queue[T]) Failures(ctx context.Context, db *sql.DB, afterJobID int64, li
 	for rows.Next() {
 		var f Failure
 		var ms int64
-		if err := rows.Scan(&f.JobID, &f.Generation, &f.Attempts, &ms, &f.LastError); err != nil {
+		if err := rows.Scan(&f.JobID, &f.Generation, &f.Priority, &f.Attempts, &ms, &f.LastError); err != nil {
 			return nil, err
 		}
 		f.FailedAt = time.UnixMilli(ms).UTC()

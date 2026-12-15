@@ -16,10 +16,10 @@ type writer interface {
 }
 
 func Enqueue(ctx context.Context, tx writer, queue string, payload []byte) error {
-	return EnqueueAt(ctx, tx, queue, payload, time.Time{})
+	return EnqueueWith(ctx, tx, queue, payload, time.Time{}, 0)
 }
 
-func EnqueueAt(ctx context.Context, tx writer, queue string, payload []byte, at time.Time) error {
+func EnqueueWith(ctx context.Context, tx writer, queue string, payload []byte, at time.Time, priority int32) error {
 	// Round up so millisecond storage cannot make a future job eligible early.
 	var due any
 	if !at.IsZero() {
@@ -32,7 +32,7 @@ func EnqueueAt(ctx context.Context, tx writer, queue string, payload []byte, at 
 		}
 		due = ms
 	}
-	_, err := tx.ExecContext(ctx, "INSERT INTO grail_jobs_pending(queue,payload,available_at) VALUES(?,?,coalesce(?,"+now+"))", queue, payload, due)
+	_, err := tx.ExecContext(ctx, "INSERT INTO grail_jobs_pending(queue,payload,available_at,priority) VALUES(?,?,coalesce(?,"+now+"),?)", queue, payload, due, priority)
 	return err
 }
 
@@ -56,18 +56,24 @@ const claimSQL = `UPDATE grail_jobs_pending
    SELECT 1 FROM grail_jobs_pending INDEXED BY grail_jobs_ready
    WHERE queue=?3 AND failed_at IS NULL AND available_at<=` + now + `)
  THEN coalesce(
-   (SELECT min(id) FROM (SELECT id, available_at FROM grail_jobs_pending INDEXED BY grail_jobs_oldest
-     WHERE queue=?3 AND failed_at IS NULL ORDER BY id LIMIT 128)
-    WHERE available_at<=` + now + `),
-   (SELECT min(id) FROM grail_jobs_pending INDEXED BY grail_jobs_ready
-    WHERE queue=?3 AND failed_at IS NULL AND available_at<=` + now + `)) END
+   (SELECT id FROM (SELECT id,priority,available_at FROM grail_jobs_pending INDEXED BY grail_jobs_priority
+     WHERE queue=?3 AND failed_at IS NULL ORDER BY priority,id LIMIT 128)
+    WHERE available_at<=` + now + ` ORDER BY priority,id LIMIT 1),
+   CASE WHEN
+     (SELECT priority FROM grail_jobs_pending INDEXED BY grail_jobs_priority
+      WHERE queue=?3 AND failed_at IS NULL ORDER BY priority LIMIT 1) =
+     (SELECT priority FROM grail_jobs_pending INDEXED BY grail_jobs_priority
+      WHERE queue=?3 AND failed_at IS NULL ORDER BY priority DESC LIMIT 1)
+   THEN (SELECT min(id) FROM grail_jobs_pending INDEXED BY grail_jobs_ready
+     WHERE queue=?3 AND failed_at IS NULL AND available_at<=` + now + `)
+   ELSE (SELECT id FROM grail_jobs_pending INDEXED BY grail_jobs_ready
+    WHERE queue=?3 AND failed_at IS NULL AND available_at<=` + now + `
+    ORDER BY priority,id LIMIT 1) END) END
  RETURNING id,attempts,payload`
 
-// Take starts with a write so selection never upgrades a stale read
-// snapshot. Skip the ID probe on idle queues. Otherwise check the first
-// 128 nonfailed IDs. If all are leased or scheduled, the time
-// index finds the oldest eligible ID anywhere in the queue. SQLite
-// evaluates 'now' once within the statement.
+// Take checks eligibility and updates the lease in one writer turn.
+// A due job among the first 128 in priority order beats every later
+// candidate. Otherwise select the best due job from the time index.
 func Take(ctx context.Context, db *sql.DB, queue string) (Claim, error) {
 	c := Claim{token: rand.Text()}
 	err := db.QueryRowContext(ctx, claimSQL, c.token, jobrun.Lease.Milliseconds(), queue).Scan(&c.ID, &c.Attempt, &c.Payload)

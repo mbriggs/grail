@@ -84,10 +84,12 @@ handlers for streaming and other paths where they are simpler.
   explicit and link closed items to evidence. A completed inventory alone
   does not establish parity.
   After [SQLite queue controls](parity.md#queue-controls) and
-  [batched clears](../COVERAGE.md#clearing-ready-jobs), compare explicit
-  queue order with global priority. Measure the writer cost of
-  priority selection against the oldest-eligible queue before proceeding
-  to concurrency limits.
+  [batched clears](../COVERAGE.md#clearing-ready-jobs), extend
+  [per-queue priority](parity.md#job-priority) to typed handlers across
+  queues. Compare explicit queue order, prefixes and global priority,
+  including pauses and unregistered queues. Recheck writer wait against
+  the [single-queue measurements](../examples/sqlite/README.md#claiming-from-a-backlog)
+  before proceeding to concurrency limits.
 
 ## 4. Release readiness
 

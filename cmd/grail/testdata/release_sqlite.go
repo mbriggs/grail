@@ -23,7 +23,7 @@ func TestUpgrade(t *testing.T) {
 	defer db.Close()
 	const q sqlitejob.Queue[string] = "shop.print"
 	if os.Getenv("SHOP_STAGE") == "enqueue" {
-		if err := q.Enqueue(ctx, db, "Tea"); err != nil {
+		if err := q.EnqueueWith(ctx, db, "Tea", sqlitejob.Options{Priority: -5}); err != nil {
 			t.Fatal(err)
 		}
 		offline := errors.New("printer offline")

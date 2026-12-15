@@ -107,10 +107,12 @@ The application owns retention. Use [bounded trimming](../../cable/README.md#bat
 Install the queue in an existing SQLite application with
 `grail generate install --sqlite job` and `grail db:migrate --sqlite FILE`.
 Repeat both commands for an existing installation to add
-[queue pauses](db/migrate/20261215232014_pause_sqlite_jobs.job.sql) and
-[batched clearing](db/migrate/20261215232507_clear_sqlite_jobs.job.sql).
+[queue pauses](db/migrate/20261215232014_pause_sqlite_jobs.job.sql),
+[batched clearing](db/migrate/20261215232507_clear_sqlite_jobs.job.sql) and
+[priority](db/migrate/20261215232925_prioritize_sqlite_jobs.job.sql).
 Upgrade all workers before relying on pauses. Older workers ignore them.
-The example includes all three migrations. Finish any batched clears
+Upgrade before submitting priority jobs too. Existing jobs start at zero.
+Rollback refuses to erase nonzero priorities. Finish any batched clears
 before a schema downgrade. Resume all paused queues before
 rolling back the pause table. Dropping the original queue table also
 requires an empty queue, including scheduled and failed jobs.
@@ -143,7 +145,13 @@ override retries only on this consumer, pass `runner.Poll(db, printLabel)`
 instead, with `runner := sqlitejob.Runner[StockChange]{Queue: Labels, Attempts: 3, Wait: time.Minute}`.
 Use `worker.Drain(ctx)` to process available work until idle or the first error.
 
-An atomic `UPDATE … RETURNING` takes the oldest eligible job on one queue
+Use `Labels.EnqueueWith(ctx, tx, change, sqlitejob.Options{Priority: -5})`
+for urgent work. Set `At` in the same options for delayed printing.
+Lower numbers run first among due jobs on that queue. Equal priorities
+use ascending job ID. Retries retain both priority and ID. An ongoing
+stream of urgent work can starve ordinary jobs.
+
+An atomic `UPDATE … RETURNING` takes the first eligible job on one queue
 and assigns a random token and a one-minute lease. SQLite serializes writers.
 Use `Poll` for an external printer. It releases the writer before processing
 and can print twice after a crash. For a short database effect,
@@ -235,7 +243,7 @@ Failure to record an outcome instead reports a storage error and keeps the idle
 delay, so an unavailable database cannot drive a tight retry loop.
 
 The [worker](../../internal/sqlitejob/worker.go) rounds
-scheduled times up to milliseconds, chooses due rows by ID and renews
+scheduled times up to milliseconds, orders due rows by priority and ID and renews
 every 20 seconds. A busy claim or acknowledgement returns an error to
 the poller. A busy renewal retries within the last confirmed lease.
 A failed acknowledgement can leave work for redelivery on expiry.
@@ -251,45 +259,46 @@ discusses the public API.
 Solid Queue selects ordered candidates from a separate ready table.
 The SQLite queue keeps scheduled and leased jobs alongside ready jobs.
 The time index first checks for any due work. If there is work, check
-the first 128 nonfailed IDs on the requested queue. The smallest due
-ID in that prefix must win globally. If none are due, take the minimum
-ID across all due rows using the time index. One UPDATE samples the
-clock after obtaining the writer. Ordering by due time would let newer
-jobs jump the queue.
+the first 128 nonfailed rows in priority and ID order. A due row in
+this prefix outranks every later row. Otherwise, check the lowest and
+highest priorities in the queue. When equal, take the minimum due ID.
+Mixed queues use a top-one sort of the due rows. Both fallbacks can
+scan every due row while holding the writer.
 
-[Two WAL connections](../../internal/sqlitejob/backlog_test.go) take turns
-claiming jobs with due times running opposite to ID order. The plan check
-requires both queue indexes and rejects temporary sorting. To measure the
-writer cost separately from handler time, run
+[Two WAL connections](../../internal/sqlitejob/backlog_test.go) contend
+for the writer. One claims and rolls back while the other retries an
+immediate transaction after observing SQLITE_BUSY. The wait includes
+scheduling and polling. The separate [label benchmark](queue_test.go)
+times enqueue, typed claim, transactional printing and acknowledgement
+on an otherwise empty queue. It checks the printed revisions and queue
+after the loop.
 
 ```sh
-go test -run '^$' -bench 'BenchmarkClaim(Backlog|WriterWait)' -benchtime=150ms -count=3 -cpu=2 ./internal/sqlitejob
+go test -run '^$' -bench '^BenchmarkClaimWriterWait$' -benchtime=150ms -count=5 -cpu=2 ./internal/sqlitejob
+go test -run '^$' -bench '^BenchmarkLabelTransaction$/typed' -benchtime=200ms -count=5 -cpu=2 ./examples/sqlite
 ```
 
-Median microseconds on an M5 Pro with Go 1.27.3. The competing writer
-first observes SQLITE_BUSY. Timing then covers a claim and rollback
-until the contender acquires an immediate transaction, including polling
-and scheduling. Both transactions roll back to repeat the same queue.
+Median microseconds (range), Go 1.27.3 on an M5 Pro. Five alternating
+runs after one warmup per side. The baseline used `bbb87b6` with the
+first three queue migrations. Equal priorities in the first five rows.
 
-| Future IDs first | Due tail | Writer wait at 6eae58f | With idle check and 128-ID probe |
+| Future rows first | Due tail | Baseline wait | With priority |
 | ---: | ---: | ---: | ---: |
-| 32 | 1 | 48 | 58 |
-| 32 | 128 | 59 | 72 |
-| 32 | 20,000 | 1,649 | 73 |
-| 32 | 100,000 | 8,686 | 73 |
-| 20,000 | 33 | 78 | 98 |
-| 20,000 | 20,000 | 1,633 | 1,673 |
+| 32 | 128 | 89 (89–90) | 96 (95–96) |
+| 32 | 100,000 | 99 (98–100) | 98 (98–99) |
+| 20,000 | 33 | 92 (91–92) | 113 (112–114) |
+| 128 | 20,000 | 1,694 (1,687–1,729) | 1,702 (1,701–1,719) |
+| 20,000 | 20,000 | 1,691 (1,684–1,708) | 1,705 (1,693–1,726) |
+| 32 | 20,000 mixed | — | 98 (98–99) |
+| 20,000 | 20,000 mixed | — | 2,558 (2,543–2,595) |
 
-The wider probe trades some common-case work for shorter waits behind
-leased or scheduled jobs. It moves the scan boundary. With 128 future
-IDs and 20,000 due, the writer still waited 1,685 µs. Switching to an
-unbounded ID walk after finding 256 due rows instead made a 20,000-job
-future prefix followed by only 256 due jobs take 1,667 µs.
-
-Without contention, claiming and restoring a job among 20,000 ready
-rows rose from 109 to 127 µs (51 allocations and 2,184 bytes in both).
-Polling 20,000 future jobs took 28 µs in both runs. No schema change,
-new application code or extra database statement is required.
+Sorting all fallback candidates even at equal priority took 4,387 µs
+(4,348–4,413) behind 128 future jobs. The index endpoints recover
+the earlier cost there. Sparse wait increased by 21 µs. A separate
+profile was dominated by system calls and scheduler waits, so the
+source of that increase remains uncertain. End-to-end label times
+overlapped at 185 µs (180–206) and 206 µs (203–235). These runs
+cannot establish sustained throughput or fairness.
 
 ## Cache product labels
 

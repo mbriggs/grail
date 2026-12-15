@@ -436,6 +436,10 @@ func BenchmarkLabelTransaction(b *testing.B) {
 					b.Fatal(err)
 				}
 			}
+			var printed, pending int
+			if err := db.QueryRowContext(ctx, "SELECT count(*),(SELECT count(*) FROM grail_jobs_pending) FROM printed WHERE revision=2").Scan(&printed, &pending); err != nil || printed != b.N || pending != 0 {
+				b.Fatal(printed, pending, err)
+			}
 		})
 	}
 }

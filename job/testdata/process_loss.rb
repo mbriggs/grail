@@ -25,6 +25,16 @@ if ARGV.fetch(0) == "claim"
   ActiveRecord::Migration.verbose = false
   load File.join(root, "lib/generators/solid_queue/install/templates/db/queue_schema.rb")
   worker = SolidQueue::Process.register(kind: "Worker", pid: Process.pid, name: "delivery")
+  # The same signed priorities and ties as the SQLite worker trace.
+  ordered = [2147483647, -2, 0, -2, -2147483648, 0].map do |priority|
+    SolidQueue::Job.create!(queue_name: "labels", class_name: "Label", priority: priority,
+      arguments: {}, scheduled_at: Time.current)
+  end
+  [5, 2, 4, 3, 6, 1].each do |offset|
+    claimed = SolidQueue::ReadyExecution.claim(["labels"], 1, worker.id)
+    raise unless claimed.sole.job_id == ordered.fetch(offset - 1).id
+  end
+  SolidQueue::Job.where(queue_name: "labels").delete_all
   64.times do
     SolidQueue::Job.create!(queue_name: "delivery", class_name: "Label", scheduled_at: Time.current,
       arguments: { "executions" => 3, "exception_executions" => { "Error" => 1 } })

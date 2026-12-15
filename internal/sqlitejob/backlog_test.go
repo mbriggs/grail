@@ -31,8 +31,8 @@ func TestClaimPlan(t *testing.T) {
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	for _, index := range []string{"grail_jobs_oldest", "grail_jobs_ready"} {
-		if !strings.Contains(plan.String(), index+" (queue=?") || strings.Contains(plan.String(), "TEMP B-TREE") {
+	for _, index := range []string{"grail_jobs_priority", "grail_jobs_ready"} {
+		if !strings.Contains(plan.String(), index+" (queue=?") || strings.Count(plan.String(), "TEMP B-TREE") > 1 {
 			t.Fatal(plan.String())
 		}
 	}
@@ -84,10 +84,19 @@ func BenchmarkClaimWriterWait(b *testing.B) {
 		{"sparse", 20000, 33},
 		{"fallback", 128, 20000},
 		{"deep", 20000, 20000},
+		{"mixed", 20000, 20000},
+		{"urgent", 32, 20000},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			db, other := backlog(b, tc.ahead, tc.due)
 			ctx := b.Context()
+			want := int64(tc.ahead + 1)
+			if tc.name == "mixed" || tc.name == "urgent" {
+				want = int64(tc.ahead + tc.due)
+				if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET priority=CASE WHEN id<=? THEN -10 WHEN id=? THEN -5 ELSE id%4 END", tc.ahead, want); err != nil {
+					b.Fatal(err)
+				}
+			}
 			var total time.Duration
 			for b.Loop() {
 				tx, err := db.BeginTx(ctx, nil)
@@ -105,7 +114,7 @@ func BenchmarkClaimWriterWait(b *testing.B) {
 				go func() {
 					var c Claim
 					err := tx.QueryRowContext(ctx, claimSQL, "token", 60000, "labels").Scan(&c.ID, &c.Attempt, &c.Payload)
-					if c.ID != int64(tc.ahead+1) {
+					if c.ID != want || c.Attempt != 1 || len(c.Payload) != 1 || c.Payload[0] != 1 {
 						err = errors.Join(err, errors.New("wrong claim"))
 					}
 					done <- errors.Join(err, tx.Rollback())

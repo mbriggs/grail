@@ -36,6 +36,18 @@ func (q Queue[T]) Enqueue(ctx context.Context, tx sqlite.Execer, value T) error 
 
 // EnqueueAt uses the caller's transaction. Zero means immediate.
 func (q Queue[T]) EnqueueAt(ctx context.Context, tx sqlite.Execer, value T, at time.Time) error {
+	return q.EnqueueWith(ctx, tx, value, Options{At: at})
+}
+
+// Options schedules work. Lower numbers run first among eligible jobs.
+// Equal priorities use ascending job ID.
+type Options struct {
+	At       time.Time
+	Priority int32
+}
+
+// EnqueueWith stores scheduling and priority in the caller's transaction.
+func (q Queue[T]) EnqueueWith(ctx context.Context, tx sqlite.Execer, value T, opts Options) error {
 	if q == "" {
 		return engine.ErrSchedule
 	}
@@ -43,7 +55,7 @@ func (q Queue[T]) EnqueueAt(ctx context.Context, tx sqlite.Execer, value T, at t
 	if err != nil {
 		return err
 	}
-	return engine.EnqueueAt(ctx, tx, string(q), payload, at)
+	return engine.EnqueueWith(ctx, tx, string(q), payload, opts.At, opts.Priority)
 }
 
 // Runner sets the retry policy at the consumer. Zero selects five attempts

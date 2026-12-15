@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -304,5 +305,50 @@ func TestFailureGeneration(t *testing.T) {
 	}
 	if rows, err := queue.Failures(ctx, other, 0, 2); err != nil || len(rows) != 1 || rows[0] != first {
 		t.Fatal(len(rows), err)
+	}
+}
+
+func TestPriorityRetry(t *testing.T) {
+	ctx := t.Context()
+	db, other := openQueue(t)
+	const q Queue[int] = "labels"
+	for value, opts := range []Options{{}, {Priority: -2}, {Priority: -2}, {Priority: -5, At: time.Now().Add(time.Hour)}, {Priority: 3}} {
+		if err := q.EnqueueWith(ctx, db, value, opts); err != nil {
+			t.Fatal(err)
+		}
+	}
+	offline := errors.New("offline")
+	runner := Runner[int]{Queue: q, Attempts: 1}
+	if worked, err := runner.Poll(other, func(_ context.Context, _ int64, value int) error {
+		if value != 1 {
+			t.Errorf("first job %d", value)
+		}
+		return offline
+	})(ctx); !worked || !errors.Is(err, offline) {
+		t.Fatal(worked, err)
+	}
+	failed, err := q.Failures(ctx, db, 0, 1)
+	if err != nil || len(failed) != 1 || failed[0].Priority != -2 {
+		t.Fatal(failed, err)
+	}
+	if ok, err := q.Retry(ctx, db, failed[0].FailureID); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	var values []int
+	poll := q.Poll(other, func(_ context.Context, _ int64, value int) error {
+		values = append(values, value)
+		return nil
+	})
+	for {
+		ok, err := poll(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ok {
+			break
+		}
+	}
+	if !slices.Equal(values, []int{1, 2, 0, 4}) {
+		t.Fatal(values)
 	}
 }
