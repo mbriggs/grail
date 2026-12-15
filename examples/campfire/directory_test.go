@@ -2,13 +2,61 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+	"grail/examples/campfire/chat"
 	"grail/examples/campfire/web"
 )
+
+// Page active members only. Equal names must keep the same order whether
+// PostgreSQL pages the rows or Go pages the Unicode matches.
+func TestRoomDirectoryPages(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), database(t)
+	_, err := db.Exec(ctx, `
+INSERT INTO users(name,email_address,password_digest,status)
+ SELECT CASE WHEN i=1 THEN 'Zoe' ELSE 'Straße' END, i||'@example.org','secret',
+        CASE WHEN i%3=0 THEN 'banned' ELSE 'active' END
+ FROM generate_series(1,66) i ORDER BY i;
+INSERT INTO rooms(creator_id,name,kind) VALUES(1,'Private','closed');
+INSERT INTO memberships(room_id,user_id) SELECT 1,id FROM users WHERE id=1 OR id%2=0`)
+	check(t, err)
+	viewer := chat.User{ID: 1}
+	for _, tc := range []struct {
+		filter string
+		last   int
+	}{{"", 3}, {"STRASSE", 2}} {
+		var ids []int64
+		for page, size := range []int{20, tc.last, 0} {
+			people, err := viewer.SuggestPeople(ctx, db, 1, tc.filter, page+1)
+			check(t, err)
+			if len(people) != size {
+				t.Fatalf("filter %q page %d: got %d people, want %d", tc.filter, page+1, len(people), size)
+			}
+			for _, p := range people {
+				ids = append(ids, p.ID)
+			}
+		}
+		want := []int64{2, 4, 8, 10, 14, 16, 20, 22, 26, 28, 32, 34, 38, 40, 44, 46, 50, 52, 56, 58, 62, 64}
+		if tc.filter == "" {
+			want = append(want, viewer.ID)
+		}
+		if !slices.Equal(ids, want) {
+			t.Fatalf("filter %q: got %v, want %v", tc.filter, ids, want)
+		}
+	}
+	_, err = db.Exec(ctx, "DELETE FROM memberships WHERE user_id=1")
+	check(t, err)
+	if rows, err := viewer.SuggestPeople(ctx, db, 1, "", 1); len(rows) != 0 || !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("revoked viewer: %v, %v", rows, err)
+	}
+}
 
 func TestPeopleDirectory(t *testing.T) {
 	t.Parallel()

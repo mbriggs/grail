@@ -13,6 +13,14 @@ measure the separate cost of copying a revision during comparison.
 nine transitions among NULL, zero and one. The avatar projection preserves the
 [profile image](examples/campfire/profile_test.go) and [fallback](examples/campfire/directory_test.go).
 
+[Room directory pages](examples/campfire/directory_test.go) compare
+equal-name ordering and active membership across SQL pagination and Go
+Unicode filtering. A revoked viewer must get no rows. The
+[checked SQL trial](docs/record.md#concrete-columns-and-checked-sql)
+showed that even the correct result column origins and parameter types
+can hide a missing viewer check. These cases use a fixed directory
+between page reads.
+
 The [compilation workloads](docs/record.md#fixed-compile-workloads) cover
 Campfire and 100 synthetic tables. The [adopted baseline](docs/record.md#pointer-tag-baseline) compares SQL
 and arguments for one room query and SQL and IDs for 100 generated queries.

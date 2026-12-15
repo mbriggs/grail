@@ -1226,6 +1226,78 @@ and generates associations only within a package. A through path crossing
 that boundary fails generation. Independent groups are a poor predictor
 of the savings for a connected schema.
 
+### Concrete columns and checked SQL
+
+At `a3d9530` we tested two ways to reduce the amount of generic code
+that an application compiles. Both were temporary overlays. The
+[shared execution trial](#shared-execution-trial) gives the control and
+compiler settings. The intervening changes affected tests and docs.
+
+**Concrete columns.** Generate one named struct per distinct column
+kind and value signature on each row. Generate its methods directly.
+For example, the same concrete type served both Name and JoinCode on
+Account. Each method forwarded to a typed package function over a thin
+generic field carrying the name, row and value types. This removed the
+Number, Ordered and Text embedding chains. Expressions and relations
+remained typed, and specialized columns such as tsvector kept their
+existing implementations.
+
+The trial added 318 framework and generator lines, including the
+forwarding targets. Counter helpers accepted a typed numeric interface.
+Production callers kept their syntax. A test that assigns an arbitrary
+text column to a copied table had to change the underlying field instead.
+
+| Generated Go lines | Shipped | Concrete |
+| --- | ---: | ---: |
+| Stockroom | 426 | 1,426 |
+| Campfire | 2,975 | 8,500 |
+| SQLite inventory | 851 | 3,165 |
+| 100 tables including query harness | 23,339 | 66,039 |
+
+| Workload | Archive MB | nm entries | Linked MB | Compiler peak GB | Compile s | Edit to test s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Chat, shipped | 190.69 | 379,767 | 50.51 | 2.57 | 4.73 | 6.41 |
+| Chat, concrete | 184.45 | 364,455 | 48.82 | 2.48 | 5.17 | 5.40 |
+| 100 tables, shipped | 1,110.48 | 2,265,673 | 30.71 | 14.32 | 32.07 | 38.96 |
+| 100 tables, concrete | 1,069.40 | 2,153,766 | 29.58 | 13.39 | 33.74 | 32.59 |
+
+One warm-up preceded each cursor edit. The SQL and three arguments
+matched, as did every scale query and ID. Concurrent work and single
+timings limit speed conclusions. The [negative suite](../recordgen/source_test.go)
+kept all 42 diagnostic lines, including the same eight unavailable
+operations. Shuffled race checks passed on Arel, record, Stockroom,
+Campfire with browsers and SQLite inventory. SQLite needed a separate
+rerun after the trial initially omitted the configured through paths.
+Keep the shipped generator. A 3–4% archive saving leaves most of the
+cost in place and more than doubles generated volume.
+
+**Checked SQL.** Replace the candidate query in
+[SuggestPeople](../examples/campfire/chat/directory.go) with one static
+PostgreSQL statement. Require active users and, for a room, use EXISTS
+over both memberships. Keep the typed Go input and Person result, the
+empty-page authorization check and the Unicode folding loop. Bind the
+viewer and room IDs, optional limit and offset. The application grew
+by one line. No generator or framework changes were needed.
+
+An additional 42-line test prepared the statement against the migrated
+database. It checked the parameter OIDs, result types, table and source
+column numbers. It rejected a missing column, reordered output, changed
+types and email aliased to name. Replacing the viewer check with a
+second check of the candidate's membership still passed preparation.
+The [HTTP and paging tests](../examples/campfire/directory_test.go)
+both caught the revoked viewer receiving results.
+
+For page two of 100 equal names, all versions issued one statement and
+returned IDs 21–40. Across three 250 ms runs, shipped and concrete used
+144 allocations unfiltered and 284 for `STRASSE`. Static SQL used 72
+and 212 respectively. It changed both the query plan available to
+PostgreSQL and the amount of Go query construction. The chat archive
+fell by only 18,280 bytes with the same 379,767 entries. A single fixed
+query can justify application SQL on runtime grounds. Its database check
+cannot enforce the meaning of two bigint IDs or replace caller type checks
+across changing scopes. Keep the composable directory query and the new
+application regression.
+
 ### Sharing generated operations
 
 Three separate overlays compiled all production chat sources. All kept

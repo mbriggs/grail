@@ -443,10 +443,9 @@ Savings overlap. Treat a tenfold reduction as a hypothesis.
   generated subpackage saved about a second per domain edit and grew
   archives 39%. Keep methods local. [SQLite regeneration](../cmd/grail/sqlite_test.go)
   checks package ownership and rejects a through path across packages.
-- [ ] **Alternative representation.** If shared execution and smaller method
-  sets leave the main cost intact, compare concrete generated columns and
-  checked SQL for complex queries. Include generated source growth and the
-  developer cost of switching query forms. Preserve row and value typing.
+- [x] **Alternative representation.** [Concrete columns and checked SQL](record.md#concrete-columns-and-checked-sql)
+  left most of the archive cost intact. Keep the typed generator and the
+  [directory paging regression](../examples/campfire/directory_test.go).
 
 For each viable variant run both real applications, SQLite inventory and
 the 100-table fixture. Compare SQL, arguments and results, negative compile
