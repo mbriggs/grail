@@ -2295,6 +2295,25 @@ rollback. [Routes](mailbox/routes_test.go) compare a first-match Go switch
 with Action Mailbox for To, Cc, Bcc and two forwarding headers. The
 worker validates the top-level MIME declaration. Handlers own body decoding.
 
+### Attachment filenames
+
+[Stockroom](examples/store/inventory/testdata/preview.rb) sent
+`Tea "large" + 50%.bin` and Ruby Mail kept the backslashes that Go
+used to quote the name. The [encoder](mailer/message.go) now writes
+an extended filename parameter for quoted names. Ruby Mail recovers
+the name and all 256 byte values. [FuzzAttachment](mailbox/mime_test.go)
+checks accepted names and bytes through the receiving ticket parser,
+including empty files and names resembling encoded words. The latter
+can still display differently in Ruby. Inputs stop at 1,024 name bytes
+and 64 KiB of data. The encoder can reject long encoded headers.
+
+Eight net production lines in the encoder. No caller, API, generated
+code or SQL changes. On Go 1.27.3 darwin/arm64, three 250 ms runs of
+[BenchmarkEncode](mailer/message_test.go) with HTML and a 64 KiB
+attachment gave medians of 48.08 µs and 132 allocations for `stock.bin`,
+48.34 µs and 129 allocations for the quoted name. Both used about
+272 kB per message. Build cost was unmeasured.
+
 ### Ticket attachments
 
 [Ticket delivery](mailbox/mime_test.go) sends a Grail message through the

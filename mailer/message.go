@@ -12,6 +12,7 @@ import (
 	"mime/quotedprintable"
 	"net/mail"
 	"net/textproto"
+	"net/url"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -199,7 +200,14 @@ func (f Attachment) add(mixed *multipart.Writer) error {
 	if err != nil || !strings.Contains(kind, "/") || len(params) != 0 || strings.HasPrefix(kind, "multipart/") || !printable(f.Name) || f.Name == "" || strings.ContainsAny(f.Name, `/\`) {
 		return errors.New("invalid attachment")
 	}
-	disposition := mime.FormatMediaType("attachment", map[string]string{"filename": f.Name})
+	var disposition string
+	// Ruby Mail retains the backslashes in quoted-pairs. Use an
+	// extended filename parameter so both readers recover literal quotes.
+	if strings.ContainsRune(f.Name, '"') {
+		disposition = "attachment; filename*=utf-8''" + strings.ReplaceAll(url.QueryEscape(f.Name), "+", "%20")
+	} else {
+		disposition = mime.FormatMediaType("attachment", map[string]string{"filename": f.Name})
+	}
 	if len(disposition) > 970 || len(kind) > 980 {
 		return errors.New("attachment header too long")
 	}

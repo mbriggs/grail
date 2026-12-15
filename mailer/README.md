@@ -38,6 +38,12 @@ in `Name`, a media type in `Type` and binary `Data`. Encoding buffers the
 whole message. Bound attachments in the application. `Message` now
 contains a slice, so compare fields or use `reflect.DeepEqual` in tests.
 
+Use a filename without directory separators or control characters.
+The encoder uses an extended filename parameter for literal quotes so
+Ruby Mail reads them without extra backslashes. The encoded disposition
+must fit 970 bytes. A name that looks like a MIME encoded word can still
+[display differently across readers](../examples/store/README.md#preview-and-delivery).
+
 ## Paired templates
 
 For multipart mail, load the action once from an embedded directory or

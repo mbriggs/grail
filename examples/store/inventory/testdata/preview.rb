@@ -58,7 +58,11 @@ end
 
 # The application supplied text that happens to look like an encoded word.
 # Compare against the original string because Mail accepts pre-encoded headers.
-subject = Mail.read_from_string(literal).subject
+decoded = Mail.read_from_string(literal)
+file = decoded.attachments.fetch(0)
+abort "changed quoted filename: #{file.filename.inspect}" unless file.filename == 'Tea "large" + 50%.bin'
+abort "changed file bytes" unless file.decoded.b == (0..255).to_a.pack("C*")
+subject = decoded.subject
 abort "changed literal subject: #{subject.inspect}" unless subject == "=?UTF-8?B?VGVh?= is back in stock"
 
 # Changing the mailer's transport leaves composition alone. Neither

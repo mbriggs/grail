@@ -55,6 +55,40 @@ func FuzzIncomingMIME(f *testing.F) {
 	})
 }
 
+// Exercise the encoder and the receiving application together. Parameter
+// decoding must preserve names even when the payload looks like MIME.
+func FuzzAttachment(f *testing.F) {
+	for _, name := range []string{`Tea "large" + 50%.bin`, `茶 "50%" +.csv`, "=?UTF-8?B?VGVh?=", "a;b.txt", "a%20b", "a\\b", "a/b", "", "x\r\nHeader: value"} {
+		f.Add(name, []byte{0, 255, 13, 10})
+	}
+	f.Fuzz(func(t *testing.T, name string, data []byte) {
+		if len(data) > ticketLimit || len(name) > 1024 {
+			return
+		}
+		m := receiptMessage("", data)
+		m.Attachments[0].Name = name
+		raw, err := m.Encode(time.Unix(0, 0))
+		invalid := name == "" || !utf8.ValidString(name) || strings.ContainsAny(name, `/\`) || strings.ContainsFunc(name, func(r rune) bool { return r < 32 || r == 127 })
+		if invalid {
+			if err == nil {
+				t.Fatal("accepted invalid attachment name")
+			}
+			return
+		}
+		if err != nil {
+			// Even fully escaped, 300 bytes fit the disposition header.
+			if len(name) <= 300 {
+				t.Fatal(name, err)
+			}
+			return
+		}
+		parts, err := readTicket(raw)
+		if err != nil || len(parts) != 2 || parts[1].Name != name || !bytes.Equal(parts[1].Data, data) {
+			t.Fatalf("attachment %q did not round trip: %v", name, err)
+		}
+	})
+}
+
 func receiptMessage(body string, data []byte) mailer.Message {
 	return mailer.Message{ID: "order@shop.test", From: "store@shop.test", Recipient: "ada@shop.test", Subject: "Order", Body: body,
 		Attachments: []mailer.Attachment{{Name: "receipt.bin", Type: "application/octet-stream", Data: data}},

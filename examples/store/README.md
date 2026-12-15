@@ -157,8 +157,8 @@ that deduplicates on a stable key if duplicates are unacceptable.
 [The Rails comparison](inventory/testdata/preview.rb) decodes both previews
 through Ruby Mail and checks the addresses, display names, Reply-To, subject, alternatives in order
 and three ordered attachments including an empty file and a Unicode CSV
-filename. It also checks that a subject containing literal MIME syntax
-survives decoding. Filenames can differ across readers. Go preserves
+filename. A second message verifies a quoted filename with a plus sign
+and a percent sign, all 256 byte values and a literal encoded-word subject. Filenames can differ across readers. Go preserves
 `=?UTF-8?B?VGVh?=` literally while Ruby Mail reads it as `Tea` even with
 a percent-encoded filename parameter. The comparison ignores dates, generated IDs,
 boundaries and choice of transfer encoding. [The public encoder](../../mailer/README.md)

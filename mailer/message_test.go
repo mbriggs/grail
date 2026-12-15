@@ -237,13 +237,17 @@ func TestAddresses(t *testing.T) {
 }
 
 func BenchmarkEncode(b *testing.B) {
-	for _, kind := range []string{"plain", "rich"} {
+	for _, kind := range []string{"plain", "rich", "quoted"} {
 		b.Run(kind, func(b *testing.B) {
 			m := example()
-			if kind == "rich" {
+			if kind != "plain" {
 				m.HTML = "<p>Tea</p>"
 				m.Attachments = []Attachment{{Name: "stock.bin", Type: "application/octet-stream", Data: make([]byte, 65536)}}
 			}
+			if kind == "quoted" {
+				m.Attachments[0].Name = `Tea "large" + 50%.bin`
+			}
+			b.ReportAllocs()
 			at := time.Unix(0, 0)
 			for b.Loop() {
 				if _, err := m.Encode(at); err != nil {

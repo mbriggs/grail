@@ -470,6 +470,9 @@ func TestRailsRestockPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	preview.Subject = "=?UTF-8?B?VGVh?= is back in stock"
+	preview.Attachments = []mailer.Attachment{
+		{Name: `Tea "large" + 50%.bin`, Type: "application/octet-stream", Data: data},
+	}
 	literal, err := preview.Encode(time.Now())
 	if err != nil {
 		t.Fatal(err)
