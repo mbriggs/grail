@@ -60,6 +60,16 @@ source changes. Explicit low-level callers require migration.
 [PostgreSQL link deletion](record/through_test.go) checks absent and single
 links, cardinality errors on duplicates and preservation of other edges.
 
+## Optimistic locking diagnostics
+
+[Generator tests](recordgen/source_test.go) compare the catalog diagnostic
+with both the generated store option and expected-version argument for
+PostgreSQL and SQLite. A nullable integer with DEFAULT 0 generated an
+unversioned update silently. A local SQLite CLI probe with nullable and
+required columns now warns only for the nullable one on both generation
+and `--check`. This checks generation. Existing NULL rows still require
+a migration before using versioned writes.
+
 ## Typed NULL defaults
 
 [Generated PostgreSQL inserts](recordgen/source_test.go) reproduced

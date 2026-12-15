@@ -34,6 +34,13 @@ A keyed `Products.Destroy` takes no scope.
 
 1. Review each two-hop association before regenerating. Declare the paths in [grail.json](examples/campfire/grail.json). Each direction defaults to read-only. [Link writes](AREL.md#through-associations) require a separate opt-in and a database key. Campfire keeps just two membership paths. Deleting a user’s messages as a side effect of unlinking a room is no longer an inferred operation.
 2. Migrate Stockroom before regenerating. For a regular non-null integer or bigint lock_version outside the primary key on a keyed table, generated writes own the column. Create starts at zero. Pass the loaded version after the complete key to Update, Touch and Destroy. A zero-row result means the version changed or the row disappeared. Handle record.ErrStale. An empty update checks the version and returns the current row without writing.
+   Both `db:generate` and `db:generate --check` warn if a table has a
+   `lock_version` column that cannot protect writes. A nullable column
+   with `DEFAULT 0` still permits NULL. When porting a Rails counter,
+   backfill existing NULLs, enforce `NOT NULL` and regenerate before
+   relying on stale-write detection. An unrelated field with that name
+   keeps its ordinary behavior. Tools can call `recordgen.CheckLockVersion`
+   on each inspected table.
 3. Review any bulk operations on versioned tables. Raw SQL, Arel mutations and relation bulk writes bypass the generated store. Include version predicates and increments when appropriate. No automatic callback runs.
 
 Regenerate keyed tables for typed constructors such as `Products.Key` and `Warehouses.Key`. Regenerate PostgreSQL function scopes and tables whose primary keys fall outside the cursor types to add their membership readers. Function scopes now use the result model’s primary key order for `First`. Supply an explicit order or use `Take` to leave the query order untouched.

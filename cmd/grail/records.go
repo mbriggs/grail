@@ -77,6 +77,9 @@ func (c cli) generateRecords(engine recordgen.Target, tables []schema.Table, che
 		if err != nil {
 			return err
 		}
+		if err := recordgen.CheckLockVersion(table); err != nil {
+			fmt.Fprintln(os.Stderr, "warning:", err)
+		}
 		groups[i] = append(groups[i], table)
 	}
 	// Validate every destination and render every package before replacing any files.

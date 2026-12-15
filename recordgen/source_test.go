@@ -585,3 +585,54 @@ func TestExtensionIdentity(t *testing.T) {
 		})
 	}
 }
+
+func TestLockVersionDiagnostic(t *testing.T) {
+	for _, target := range []recordgen.Target{recordgen.PostgreSQL, recordgen.SQLite} {
+		for _, tc := range []struct {
+			name   string
+			change func(*schema.Table, *schema.Column)
+			reason string
+			locked bool
+		}{
+			{"ordinary", nil, "", true},
+			{"absent", func(_ *schema.Table, c *schema.Column) { c.Name = "revision_number" }, "", false},
+			{"nullable", func(_ *schema.Table, c *schema.Column) { c.Nullable = true; c.Default = "0" }, "NOT NULL", false},
+			{"generated", func(_ *schema.Table, c *schema.Column) { c.Generated = "stored" }, "generated", false},
+			{"identity", func(_ *schema.Table, c *schema.Column) { c.Identity = "by default" }, "generated", false},
+			{"key", func(t *schema.Table, _ *schema.Column) { t.PrimaryKey = []string{"id", "lock_version"} }, "primary key", false},
+			{"unkeyed", func(t *schema.Table, _ *schema.Column) { t.PrimaryKey = nil }, "primary key", false},
+			{"view", func(t *schema.Table, _ *schema.Column) { t.Kind = "view"; t.PrimaryKey = nil }, "", false},
+			{"text", func(_ *schema.Table, c *schema.Column) {
+				c.Type = "text"
+				if target == recordgen.SQLite {
+					c.Type = "TEXT"
+				}
+			}, "integer", false},
+		} {
+			t.Run(string(target)+"/"+tc.name, func(t *testing.T) {
+				id := schema.Column{Name: "id", Type: "int8", TypeSchema: "pg_catalog"}
+				if target == recordgen.SQLite {
+					id.Type = "INTEGER"
+					id.TypeSchema = ""
+				}
+				table := schema.Table{Engine: schema.Engine(target), Name: "items", PrimaryKey: []string{"id"}, Columns: []schema.Column{id, id}}
+				col := &table.Columns[1]
+				col.Name = "lock_version"
+				if tc.change != nil {
+					tc.change(&table, col)
+				}
+				err := recordgen.CheckLockVersion(table)
+				if (err != nil) != (tc.reason != "") || err != nil && (!strings.Contains(err.Error(), "items.lock_version") || !strings.Contains(err.Error(), tc.reason)) {
+					t.Fatalf("diagnostic %v, want %q", err, tc.reason)
+				}
+				src, err := target.Source("models", []schema.Table{table})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if strings.Contains(string(src), ".WithLockVersion()") != tc.locked || strings.Contains(string(src), "expectedVersion ") != tc.locked {
+					t.Fatalf("expected locked=%v", tc.locked)
+				}
+			})
+		}
+	}
+}

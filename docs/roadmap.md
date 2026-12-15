@@ -18,9 +18,9 @@ Move capability requests to the relevant workflow below. A proposed patch
 in the review is a hypothesis.
 
 - [ ] **Generate correct SQL and records.** Reject invalid writes before
-  execution. Test incompatible lock columns and generated name
-  collisions. Exercise SQLite reference additions on empty and
-  populated tables and authentication generation with aliased imports.
+  execution. Test generated name collisions, SQLite reference additions
+  on empty and populated tables and authentication generation with
+  aliased imports.
 - [ ] **Exercise CLI failure paths.** Check database drop retries with
   competing connections and confirm environment protection on each retry.
   Exercise generator usage errors, module setup with a custom environment,

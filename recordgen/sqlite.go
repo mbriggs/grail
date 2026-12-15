@@ -178,7 +178,7 @@ type sqliteBackend struct{}
 
 func (sqliteBackend) column(c schema.Column) columnType {
 	field := sqliteType(c)
-	typ := columnType{scalar: field, version: field == "int64", date: c.Type == "DATE", timestamp: field == "time.Time" && c.Type != "DATE", ordered: field == "time.Time"}
+	typ := columnType{scalar: field, date: c.Type == "DATE", timestamp: field == "time.Time" && c.Type != "DATE", ordered: field == "time.Time"}
 	if field == "string" {
 		typ.textColumn = "SQLiteText"
 	}

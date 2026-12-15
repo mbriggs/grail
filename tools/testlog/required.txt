@@ -156,6 +156,7 @@ github.com/mbriggs/grail/record/internal/batch.TestCursorErrorsAndBlobSnapshot
 github.com/mbriggs/grail/record/internal/finder.TestTailKeepsOriginalScan
 github.com/mbriggs/grail/record/internal/txhooks.TestPendingOrderAndSavepoints
 github.com/mbriggs/grail/recordgen.TestAssociations
+github.com/mbriggs/grail/recordgen.TestLockVersionDiagnostic
 github.com/mbriggs/grail/recordgen.TestValueDefaults
 github.com/mbriggs/grail/recordgen.TestCustomNullDefaults
 github.com/mbriggs/grail/recordgen.TestRecordScan
