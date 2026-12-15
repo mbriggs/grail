@@ -89,6 +89,8 @@ grail/examples/campfire/web.TestHistoryRefresh
 grail/examples/campfire/web.TestMessageViewParity
 grail/examples/campfire/web.TestTimelineDuringReload
 grail/examples/campfire/web.TestRoomDocument
+grail/examples/store.TestStockroomReplicaLag
+grail/examples/sqlite.TestStockSnapshotLag
 grail/examples/store.TestRegionalEditor
 grail/examples/store.TestUnsubscribeErrorReporting
 grail/examples/store/inventory.TestRestockReporting

@@ -187,6 +187,14 @@ cluster configuration changes.
 To reuse an existing disposable server instead, set `GRAIL_TEST_URL` to
 a PostgreSQL URL with permission to create test databases.
 
+[Stockroom's lag test](examples/store/replica_test.go) always starts its
+own primary and physical standby on private Unix sockets, even with a
+supplied URL. Full and external checks require matching `initdb`, `pg_ctl`
+and `pg_basebackup` on PATH. Run as a non-root user. Only the private
+standby pauses replay. The test waits for a WAL position on receipt
+and replay separately. Elapsed time cannot establish that a reader
+has caught up.
+
 ```sh
 bin/verify
 GRAIL_REPEAT=10 bin/verify

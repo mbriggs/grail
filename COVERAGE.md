@@ -60,6 +60,33 @@ source changes. Explicit low-level callers require migration.
 [PostgreSQL link deletion](record/through_test.go) checks absent and single
 links, cardinality errors on duplicates and preservation of other edges.
 
+## Replica lag and rollback
+
+Rails' optional Active Record database selector defaults to a two-second
+writer preference after a write. Grail lets the caller choose the handle.
+Use the writer for reads that must include a commit. A standby can receive
+the commit record before applying it.
+
+[Stockroom](examples/store/replica_test.go) creates a PostgreSQL streaming
+standby from a base backup. A direct update there fails with SQLSTATE
+`25006`. With replay paused, a restock and its job roll back together.
+The next edit commits. After the standby receives that WAL position, its
+edit page still submits version zero. The writer returns 409 with the
+proposed quantity and reloads version one. Resuming replay exposes the
+committed count and one job on the standby.
+
+[SQLite inventory](examples/sqlite/snapshot_test.go) takes a read-only
+`VACUUM INTO` copy from a second connection during a pending edit. The
+first copy excludes the aborted stock change, label job and broadcast.
+After a successful edit, a stale write from that copy fails. A new copy
+contains exactly one job and one broadcast. The old file stays unchanged.
+
+Go overlays dropping the submitted version changed Stockroom's 409 to
+303 and let SQLite accept the stale write. No production code, generated
+output, query count or public API changed. Build time and allocations
+were unmeasured. These checks cover explicit routing and snapshot reads.
+They do not establish failover, automatic routing or distributed commit.
+
 ## Stockroom reporting
 
 Rails' Action Dispatch filters selected request parameters. Active Job

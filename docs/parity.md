@@ -82,7 +82,9 @@ independent of the renderer's measured value.
   writes. No new changeset or SQL catalog query per save is justified.
 * **Schema and operations.** [SQL migrations](../MIGRATIONS.md#verification-map)
   and pinned projections support rolling schema changes. [Multiple databases](../record/multidb_test.go)
-  have independent commits. [Encrypted cutover](../record/encrypted_cutover_test.go)
+  have independent commits. [Stockroom and SQLite inventory](../COVERAGE.md#replica-lag-and-rollback)
+  reject edits from a lagging standby or stale file copy on the writer.
+  [Encrypted cutover](../record/encrypted_cutover_test.go)
   checks an offline migration. These do not supply automatic replica
   routing, distributed commit or transparent online re-encryption.
 * **Scaling.** The [100-table comparison](record.md#package-boundary-trial)

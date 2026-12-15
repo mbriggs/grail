@@ -33,6 +33,8 @@ the original count available for stock notifications. The operation rejects
 drafts, untracked values and rows with pending edits. Generated Save matches
 the original key and lock version even if a caller changes either public field.
 A successful change increments the version. Stale writes return `record.ErrStale`.
+Keep the row's original version when editing from a [printer snapshot](snapshot_test.go).
+Re-reading the current row before applying an old edit loses that protection.
 
 [File tests](products_test.go) exercise two independent handles, stale writes, rollback and reopening. [Catalog tests](catalog_test.go) also exercise STRICT tables, WITHOUT ROWID, generated columns, ordered composite keys, partial expression indexes, views and schema drift.
 

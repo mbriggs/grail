@@ -49,6 +49,14 @@ delivery fails, the staff report uses the submitting editor's language
 and the store's Toronto time zone. The buyer's email is independent of
 the staff language.
 
+## Reading from a standby
+
+Stockroom uses one writer by default. When routing reads separately,
+keep the submitted version and send the edit and conflict reload to
+the writer. A [standby test](replica_test.go) fetches an edit page after
+a committed restock while replay is paused. The writer rejects the old
+version even though the page was just opened.
+
 ## Reserving stock
 
 [ReserveStock](inventory/product.go) applies a positive reservation quantity to a single product with a conditional decrement. It returns the updated product and true on success. A missing product or insufficient stock returns false without an error. The [concurrent reservation test](counters_test.go) starts two clients requesting seven units each from ten available units. One succeeds, leaving three. Inventory forms still use version-checked replacement edits.

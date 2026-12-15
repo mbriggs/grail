@@ -1,0 +1,94 @@
+package sqlite
+
+import (
+	"database/sql"
+	"errors"
+	"net/url"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"grail/examples/sqlite/inventory"
+	"grail/record"
+	"grail/record/sqlite"
+)
+
+// A printer can work from a read-only copy while the shop keeps selling.
+// Take the first copy from another connection inside a pending stock edit.
+func TestStockSnapshotLag(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "shop.db")
+	writer, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	exporter, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer exporter.Close()
+	snapshot := func() *sql.DB {
+		t.Helper()
+		file := filepath.Join(t.TempDir(), "printer.db")
+		if _, err := exporter.ExecContext(ctx, "VACUUM INTO ?", file); err != nil {
+			t.Fatal(err)
+		}
+		u := url.URL{Scheme: "file", Path: filepath.ToSlash(file), RawQuery: "mode=ro"}
+		db, err := sql.Open("sqlite", u.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := db.Close(); err != nil {
+				t.Error(err)
+			}
+		})
+		return db
+	}
+	original, err := (inventory.ProductInput{Name: "Tea"}).Create(ctx, writer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func(db *sql.DB, count, revision int64) inventory.Product {
+		t.Helper()
+		row, err := inventory.Products.Find(ctx, db, original.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var jobs, messages int64
+		err = db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM grail_jobs_pending),
+ (SELECT count(*) FROM grail_cable_messages)`).Scan(&jobs, &messages)
+		if err != nil || row.InventoryCount != count || row.LockVersion != revision || jobs != revision || messages != revision {
+			t.Fatalf("stock %d revision %d jobs %d messages %d: %v", row.InventoryCount, row.LockVersion, jobs, messages, err)
+		}
+		return row
+	}
+	var old *sql.DB
+	stock := Stock{DB: writer, LabelAt: &time.Time{}}
+	abort := errors.New("cancel shipment")
+	_, err = sqlite.Transaction(ctx, writer, func(tx *sqlite.Tx) (inventory.Product, error) {
+		row, err := stock.UpdateIn(ctx, tx, original, 7)
+		if err != nil {
+			return row, err
+		}
+		old = snapshot()
+		read(old, 0, 0)
+		return row, abort
+	})
+	if !errors.Is(err, abort) {
+		t.Fatal(err)
+	}
+	read(writer, 0, 0)
+	if _, err := stock.Update(ctx, original, 4); err != nil {
+		t.Fatal(err)
+	}
+	stale := read(old, 0, 0)
+	if _, err := stock.Update(ctx, stale, 9); !errors.Is(err, record.ErrStale) {
+		t.Fatalf("stale edit: %v", err)
+	}
+	read(writer, 4, 1)
+	read(snapshot(), 4, 1)
+	read(old, 0, 0)
+}
