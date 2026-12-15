@@ -106,11 +106,20 @@ func BenchmarkClaimWriterWait(b *testing.B) {
 		{"urgent", 32, 20000},
 		{"global", 32, 20000},
 		{"ordered", 32, 20000},
+		{"key20", 0, 20},
+		{"key20000", 0, 20000},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			db, other := backlog(b, tc.ahead, tc.due)
 			ctx := b.Context()
 			want := int64(tc.ahead + 1)
+			keyed := strings.HasPrefix(tc.name, "key")
+			if keyed {
+				if _, err := db.ExecContext(ctx, `UPDATE grail_jobs_pending SET key_digest=zeroblob(32),capacity=1,duration_ms=180000,
+     reserved_until=CASE WHEN id=1 THEN 4102444800000 END,admission=CASE WHEN id=1 THEN 'ready' ELSE 'blocked' END`); err != nil {
+					b.Fatal(err)
+				}
+			}
 			multi := tc.name == "global" || tc.name == "ordered"
 			if tc.name == "mixed" || tc.name == "urgent" || multi {
 				want = int64(tc.ahead + tc.due)
@@ -155,6 +164,17 @@ func BenchmarkClaimWriterWait(b *testing.B) {
 					}
 					if c.ID != want || c.Attempt != 1 || len(c.Payload) != 1 || c.Payload[0] != 1 {
 						err = errors.Join(err, errors.New("wrong claim"))
+					}
+					if keyed && err == nil {
+						c.token = "token"
+						err = c.Finish(ctx, tx)
+						var id int64
+						if err == nil {
+							err = tx.QueryRowContext(ctx, "SELECT id FROM grail_jobs_pending INDEXED BY grail_jobs_ready WHERE failed_at IS NULL AND admission='ready' AND queue='labels'").Scan(&id)
+						}
+						if id != 2 {
+							err = errors.Join(err, errors.New("wrong promotion"))
+						}
 					}
 					done <- errors.Join(err, tx.Rollback())
 				}()

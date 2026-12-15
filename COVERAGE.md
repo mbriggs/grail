@@ -573,6 +573,29 @@ For negative controls, remove the decoded double-slash check in
 `LocalPath` or accept any two checkbox values in `params.Checkbox`.
 The seeds reject both mutations (`/%2Fhost` and reversed controls).
 
+## SQLite concurrency limits
+
+[SQLite](job/sqlite/concurrency_test.go) and [PostgreSQL](job/concurrency_test.go)
+agree on a two-slot admission trace with priority, blocking and discard,
+scheduled priority, the five deliveries around a delayed retry and
+terminal failure, and takeover from a paused or expired holder.
+The former token cannot renew, release or finish. While a real SQLite
+handler holds a slot, a second WAL connection can deliver another key
+but cannot deliver that printer's next job. A page of 500 scheduled
+discards cannot hide the 501st job on a free printer. Atomic and one-row
+clears preserve newly promoted jobs. Rollback restores the original
+holder and waiters. The [live Solid Queue trace](job/testdata/process_loss.rb)
+checks cross-queue blocking, discard, promotion during clear and release
+on destruction. The [shop upgrade](cmd/grail/testdata/release_sqlite.go)
+blocks an urgent check until a retried print commits on another queue.
+
+[BenchmarkClaimWriterWait](internal/sqlitejob/backlog_test.go) on Apple M5 Pro
+with two Go processors timed a competing WAL writer through claim, finish,
+promotion check and rollback. Five paired 300 ms runs after warmup measured
+a median 286 µs (285–287) for 20 jobs sharing one slot and 287 µs (285–294)
+for 20,000. This excludes enqueue, dispatch, handler work and durable
+commit. It does not bound many expired keys or high slot counts.
+
 ## SQLite queue selection
 
 [Both engines](internal/jobrun/selection.go) validate the same names,
@@ -586,7 +609,7 @@ job parks under its own attempt budget. An external handler uses the
 same one-connection pool after claim.
 
 The [upgraded shop](cmd/grail/testdata/release_sqlite.go) retries a
-high-priority print job before a second handler checks the committed
+print job before a higher-priority waiter checks the committed
 product count. [Plan checks](internal/sqlitejob/backlog_test.go) require
 both queue indexes and a primary-key lookup for selected jobs.
 [Writer measurements](examples/sqlite/README.md#writer-cost-across-queues)

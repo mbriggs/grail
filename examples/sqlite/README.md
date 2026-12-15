@@ -206,6 +206,33 @@ of other priorities. Prefix matches expand in lexical order. Each queue
 appears once, at its first match. A pattern matching no registered queue
 returns an error. Unregistered jobs stay in the database.
 
+### Limit work per printer
+
+Use the same `job.Concurrency` on every queue sharing a printer.
+
+```go
+limit := job.Concurrency{Group: "printers", Key: printerID}
+return Labels.EnqueueWith(ctx, tx, change, sqlitejob.Options{Concurrency: limit})
+```
+
+This reserves one slot per printer as soon as a label becomes ready.
+Omit `Group` to scope keys to one queue. Set `Limit` for more slots.
+All outstanding jobs sharing a key must agree on the limit, including
+parked failures. A full printer blocks later jobs. Use
+`DiscardOnConflict: true` only for redundant work that can disappear
+on successful enqueue or when a scheduled job becomes due.
+
+The next waiter wins by priority then job ID. A paused queue can hold a
+slot. After `Duration` (default three minutes), a waiter can replace a
+ready holder. Once claimed, the renewable lease takes precedence. SQLite
+rounds reservation durations up to milliseconds. A retry competes for a
+slot again. Polling advances keyed schedules across the database, including
+paused queues, in pages of 500. Only registered, unpaused queues can run.
+
+Drain old workers before installing the limit migration. Older readers
+cannot distinguish blocked jobs. Run `grail g install --sqlite job` and
+migrate before restarting workers. Rollback refuses outstanding keyed work.
+
 ### Inspect and pause labels
 
 Set `GRAIL_SQLITE_PATH` to the inventory database file. A generated
@@ -224,12 +251,12 @@ scheduled labels and operator retries still enter the queue. Call
 `Labels.Resume(ctx, db)` to allow new claims. Both operations are
 idempotent. Even empty paused queues appear in `sqlitejob.Queues(ctx, db)`.
 
-`Labels.Stats(ctx, db)` counts ready, scheduled, claimed, expired and
+`Labels.Stats(ctx, db)` counts ready, scheduled, blocked, claimed, expired and
 failed jobs in one snapshot. Expired leases can be reclaimed after
 resume. Latency measures the oldest ready job's time since eligibility,
 including time paused. Legacy immediate jobs stored zero for their due
-time. They count as ready but contribute no age. SQLite has no blocked
-state, so `Blocked` is always zero.
+time. They count as ready but contribute no age. A keyed schedule stays scheduled
+until dispatch. Blocked jobs wait for capacity.
 
 ### Clear ready labels
 
@@ -241,7 +268,7 @@ path and queue name first. The operation preserves future work, parked
 failures and all leases, including expired ones.
 
 `Labels.ClearReadyInBatches(ctx, db, 100)` fixes the eligible set when
-it starts. A new label or a job released or retried between pages
+it starts. A new label or a job promoted, released or retried between pages
 survives. Each page commits independently. On error the count includes
 completed pages. Running the command again selects a fresh set.
 For one atomic delete, use `Labels.ClearReady(ctx, tx)` inside a

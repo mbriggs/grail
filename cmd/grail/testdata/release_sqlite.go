@@ -9,6 +9,7 @@ import (
 
 	"example.com/shop/domain"
 
+	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/record/sqlite"
 	_ "modernc.org/sqlite"
@@ -22,8 +23,9 @@ func TestUpgrade(t *testing.T) {
 	}
 	defer db.Close()
 	const q sqlitejob.Queue[string] = "shop.print"
+	limit := job.Concurrency{Group: "products", Key: "Tea"}
 	if os.Getenv("SHOP_STAGE") == "enqueue" {
-		if err := q.EnqueueWith(ctx, db, "Tea", sqlitejob.Options{Priority: -5}); err != nil {
+		if err := q.EnqueueWith(ctx, db, "Tea", sqlitejob.Options{Priority: -5, Concurrency: limit}); err != nil {
 			t.Fatal(err)
 		}
 		offline := errors.New("printer offline")
@@ -36,8 +38,11 @@ func TestUpgrade(t *testing.T) {
 		return
 	}
 	const check sqlitejob.Queue[int] = "shop.check"
-	if err := check.Enqueue(ctx, db, 1); err != nil {
+	if err := check.EnqueueWith(ctx, db, 1, sqlitejob.Options{Priority: -10, Concurrency: limit}); err != nil {
 		t.Fatal(err)
+	}
+	if stats, err := check.Stats(ctx, db); err != nil || stats.Blocked != 1 {
+		t.Fatal(stats, err)
 	}
 	checked := false
 	poll, err := sqlitejob.Select(db, nil,

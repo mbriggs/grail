@@ -344,6 +344,8 @@ opts := job.Options{
 return reports.EnqueueWith(ctx, tx, report, opts)
 ```
 
+Use the same `job.Concurrency` in [SQLite options](../examples/sqlite/README.md#limit-work-per-printer).
+
 Omit `Concurrency` for unrestricted work. A nonempty key defaults to one slot and uses the enqueue queue as its group. Supply the same group on different queues to share capacity. A retry keeps the original key and group even if routed elsewhere. All outstanding jobs for one group and key must agree on the limit. PostgreSQL stores a SHA-256 digest of the length-prefixed group and key. The payload still contains the data you submit.
 
 - **Admission.** A due job reserves a slot in its enqueue transaction. A future job waits until dispatch. A full key blocks new jobs by default. With `DiscardOnConflict: true`, the database deletes the conflicting job during admission. Enqueue still succeeds and the handler and stop callback never run for that job.

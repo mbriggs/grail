@@ -59,15 +59,16 @@ func (q Queue[T]) Stats(ctx context.Context, db *sql.DB) (job.Stats, error) {
 	var oldest sql.NullInt64
 	err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM grail_jobs_pauses WHERE queue=?1),
  count(*) FILTER (WHERE waiting AND due),
- count(*) FILTER (WHERE waiting AND NOT due),
+ count(*) FILTER (WHERE (waiting AND NOT due) OR admission='scheduled'),
+ count(*) FILTER (WHERE admission='blocked'),
  count(*) FILTER (WHERE claimed AND NOT due),
  count(*) FILTER (WHERE claimed AND due),
  count(*) FILTER (WHERE failed),
  `+engine.NowSQL+`, min(nullif(available_at,0)) FILTER (WHERE waiting AND due)
- FROM (SELECT failed_at IS NULL AND token IS NULL AS waiting,
+ FROM (SELECT admission, admission='ready' AND failed_at IS NULL AND token IS NULL AS waiting,
  failed_at IS NULL AND token IS NOT NULL AS claimed, failed_at IS NOT NULL AS failed,
  available_at, available_at<=`+engine.NowSQL+` AS due
- FROM grail_jobs_pending WHERE queue=?1)`, string(q)).Scan(&s.Paused, &s.Ready, &s.Scheduled, &s.Claimed, &s.Expired, &s.Failed, &now, &oldest)
+ FROM grail_jobs_pending WHERE queue=?1)`, string(q)).Scan(&s.Paused, &s.Ready, &s.Scheduled, &s.Blocked, &s.Claimed, &s.Expired, &s.Failed, &now, &oldest)
 	if err != nil {
 		return job.Stats{}, err
 	}

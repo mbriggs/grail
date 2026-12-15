@@ -18,10 +18,10 @@ type writer interface {
 }
 
 func Enqueue(ctx context.Context, tx writer, queue string, payload []byte) error {
-	return EnqueueWith(ctx, tx, queue, payload, time.Time{}, 0)
+	return EnqueueWith(ctx, tx, queue, payload, time.Time{}, 0, jobrun.Concurrency{})
 }
 
-func EnqueueWith(ctx context.Context, tx writer, queue string, payload []byte, at time.Time, priority int32) error {
+func EnqueueWith(ctx context.Context, tx writer, queue string, payload []byte, at time.Time, priority int32, limit jobrun.Concurrency) error {
 	// Round up so millisecond storage cannot make a future job eligible early.
 	var due any
 	if !at.IsZero() {
@@ -33,6 +33,18 @@ func EnqueueWith(ctx context.Context, tx writer, queue string, payload []byte, a
 			ms++
 		}
 		due = ms
+	}
+	if limit != (jobrun.Concurrency{}) {
+		c, err := limit.Normalize()
+		if err != nil {
+			return err
+		}
+		ms := c.Duration.Milliseconds()
+		if c.Duration%time.Millisecond != 0 {
+			ms++
+		}
+		_, err = tx.ExecContext(ctx, "INSERT INTO grail_jobs_pending(queue,payload,available_at,priority,key_digest,capacity,duration_ms,discard_conflict) VALUES(?,?,coalesce(?,"+now+"),?,?,?,?,?)", queue, payload, due, priority, c.Digest(queue), c.Limit, ms, c.DiscardOnConflict)
+		return err
 	}
 	_, err := tx.ExecContext(ctx, "INSERT INTO grail_jobs_pending(queue,payload,available_at,priority) VALUES(?,?,coalesce(?,"+now+"),?)", queue, payload, due, priority)
 	return err
@@ -58,20 +70,20 @@ const claimUpdate = `UPDATE grail_jobs_pending
 
 const candidate = `CASE WHEN NOT EXISTS (SELECT 1 FROM grail_jobs_pauses WHERE queue=?3) AND EXISTS(
    SELECT 1 FROM grail_jobs_pending INDEXED BY grail_jobs_ready
-   WHERE queue=?3 AND failed_at IS NULL AND available_at<=` + now + `)
+   WHERE queue=?3 AND failed_at IS NULL AND admission='ready' AND available_at<=` + now + `)
  THEN coalesce(
    (SELECT id FROM (SELECT id,priority,available_at FROM grail_jobs_pending INDEXED BY grail_jobs_priority
-     WHERE queue=?3 AND failed_at IS NULL ORDER BY priority,id LIMIT 128)
+     WHERE queue=?3 AND failed_at IS NULL AND admission='ready' ORDER BY priority,id LIMIT 128)
     WHERE available_at<=` + now + ` ORDER BY priority,id LIMIT 1),
    CASE WHEN
      (SELECT priority FROM grail_jobs_pending INDEXED BY grail_jobs_priority
-      WHERE queue=?3 AND failed_at IS NULL ORDER BY priority LIMIT 1) =
+      WHERE queue=?3 AND failed_at IS NULL AND admission='ready' ORDER BY priority LIMIT 1) =
      (SELECT priority FROM grail_jobs_pending INDEXED BY grail_jobs_priority
-      WHERE queue=?3 AND failed_at IS NULL ORDER BY priority DESC LIMIT 1)
+      WHERE queue=?3 AND failed_at IS NULL AND admission='ready' ORDER BY priority DESC LIMIT 1)
    THEN (SELECT min(id) FROM grail_jobs_pending INDEXED BY grail_jobs_ready
-     WHERE queue=?3 AND failed_at IS NULL AND available_at<=` + now + `)
+     WHERE queue=?3 AND failed_at IS NULL AND admission='ready' AND available_at<=` + now + `)
    ELSE (SELECT id FROM grail_jobs_pending INDEXED BY grail_jobs_ready
-    WHERE queue=?3 AND failed_at IS NULL AND available_at<=` + now + `
+    WHERE queue=?3 AND failed_at IS NULL AND admission='ready' AND available_at<=` + now + `
     ORDER BY priority,id LIMIT 1) END) END`
 
 const claimSQL = claimUpdate + candidate + " RETURNING id,attempts,payload"
@@ -80,6 +92,9 @@ const claimSQL = claimUpdate + candidate + " RETURNING id,attempts,payload"
 // A due job among the first 128 in priority order beats every later
 // candidate. Otherwise select the best due job from the time index.
 func Take(ctx context.Context, db *sql.DB, queue string) (Claim, error) {
+	if err := dispatch(ctx, db); err != nil {
+		return Claim{}, err
+	}
 	c := Claim{token: rand.Text()}
 	err := db.QueryRowContext(ctx, claimSQL, c.token, jobrun.Lease.Milliseconds(), queue).Scan(&c.ID, &c.Attempt, &c.Payload)
 	if err != nil {
@@ -98,7 +113,7 @@ func (c Claim) Renew(ctx context.Context, db writer) error {
 // Release returns interrupted work after the handler has stopped. Reuse
 // the attempt budget, never the claim token.
 func (c Claim) Release(ctx context.Context, db writer) error {
-	return c.apply(ctx, db, "UPDATE grail_jobs_pending SET available_at="+now+", token=NULL, attempts=attempts-1")
+	return c.apply(ctx, db, "UPDATE grail_jobs_pending SET available_at="+now+", token=NULL, attempts=attempts-1, reserved_until="+now+"+duration_ms")
 }
 
 // Finish can share a transaction with the handler's database effects.
@@ -142,6 +157,9 @@ func NewSelector(names []string, global bool) (Selector, error) {
 }
 
 func (s Selector) Take(ctx context.Context, db *sql.DB) (Claim, string, error) {
+	if err := dispatch(ctx, db); err != nil {
+		return Claim{}, "", err
+	}
 	c := Claim{token: rand.Text()}
 	var name string
 	err := db.QueryRowContext(ctx, s.query, c.token, jobrun.Lease.Milliseconds(), s.names).Scan(&c.ID, &c.Attempt, &c.Payload, &name)

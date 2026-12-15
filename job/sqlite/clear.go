@@ -10,7 +10,7 @@ import (
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
-const ready = " FROM grail_jobs_pending WHERE queue=?1 AND token IS NULL AND failed_at IS NULL AND available_at<="
+const ready = " FROM grail_jobs_pending WHERE queue=?1 AND admission='ready' AND token IS NULL AND failed_at IS NULL AND available_at<="
 
 // ClearReady permanently deletes due, unclaimed work in one statement.
 // Failed jobs and all leases, including expired ones, survive.

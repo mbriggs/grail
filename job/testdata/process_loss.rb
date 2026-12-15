@@ -25,6 +25,30 @@ if ARGV.fetch(0) == "claim"
   ActiveRecord::Migration.verbose = false
   load File.join(root, "lib/generators/solid_queue/install/templates/db/queue_schema.rb")
   worker = SolidQueue::Process.register(kind: "Worker", pid: Process.pid, name: "delivery")
+  # A shared key blocks across queues. Clearing its holder admits the
+  # highest-priority waiter, even if it belongs to the queue being cleared.
+  class LimitedLabel
+    def self.concurrency_limit = 1
+    def self.concurrency_duration = 3.minutes
+    def self.concurrency_on_conflict = :block
+  end
+  class RedundantLabel < LimitedLabel
+    def self.concurrency_on_conflict = :discard
+  end
+  create = ->(name, priority, klass = LimitedLabel) {
+    SolidQueue::Job.create!(queue_name: name, class_name: klass.name, priority: priority,
+      concurrency_key: "printer", arguments: {}, scheduled_at: Time.current)
+  }
+  holder = create.call("print", 0)
+  cross = create.call("check", 0)
+  urgent = create.call("print", -1)
+  raise unless create.call("check", -10, RedundantLabel).destroyed?
+  raise unless holder.ready? && cross.blocked? && urgent.blocked?
+  SolidQueue::Queue.find_by_name("print").clear
+  raise unless urgent.reload.ready? && cross.reload.blocked?
+  urgent.destroy!
+  raise unless cross.reload.ready?
+  cross.destroy!
   # The same signed priorities and ties as the SQLite worker trace.
   ordered = [2147483647, -2, 0, -2, -2147483648, 0].map do |priority|
     SolidQueue::Job.create!(queue_name: "labels", class_name: "Label", priority: priority,

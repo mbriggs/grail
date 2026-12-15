@@ -213,11 +213,27 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 			expire(t, db)
 		}
 	}
-	if err := queue.EnqueueWith(ctx, db, 20, Options{Priority: -1}); err != nil {
+	if err := queue.EnqueueWith(ctx, db, 19, Options{Concurrency: job.Concurrency{Key: "sku"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := migrations.Rollback(ctx, 1); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
+		t.Fatal("rollback dropped concurrency", err)
+	}
+	if n, err := queue.ClearReady(ctx, db); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if err := queue.EnqueueWith(ctx, db, 20, Options{Priority: -1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrations.Rollback(ctx, 2); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
 		t.Fatal("rollback dropped priority", err)
+	}
+	var priority int
+	if err := db.QueryRowContext(ctx, "SELECT priority FROM grail_jobs_pending WHERE failed_at IS NULL").Scan(&priority); err != nil || priority != -1 {
+		t.Fatal(priority, err)
+	}
+	if err := migrations.Migrate(ctx); err != nil {
+		t.Fatal(err)
 	}
 	if n, err := queue.ClearReady(ctx, db); err != nil || n != 1 {
 		t.Fatal(n, err)
@@ -225,7 +241,7 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 	if err := queue.Pause(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	if err := migrations.Rollback(ctx, 3); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
+	if err := migrations.Rollback(ctx, 4); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
 		t.Fatal("rollback resumed queue", err)
 	}
 	if err := queue.Resume(ctx, db); err != nil {
@@ -247,7 +263,7 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 	if worked, err := queue.Poll(db, func(context.Context, int64, int) error { return nil })(ctx); !worked || err != nil {
 		t.Fatal(worked, err)
 	}
-	if err := migrations.Rollback(ctx, 4); err != nil {
+	if err := migrations.Rollback(ctx, 5); err != nil {
 		t.Fatal(err)
 	}
 	if err := migrations.Migrate(ctx); err != nil {

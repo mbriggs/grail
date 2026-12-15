@@ -105,13 +105,13 @@ func (r Runner) resolve(ctx context.Context, db *sql.DB, c Claim, failure error)
 		failure = nil
 		err = c.Release(finish, db)
 	case park:
-		err = c.apply(finish, db, "UPDATE grail_jobs_pending SET token=NULL, failures=failures+1, failed_at="+now+", last_error=?", diagnostic(failure))
+		err = c.apply(finish, db, "UPDATE grail_jobs_pending SET token=NULL, reserved_until=NULL, failures=failures+1, failed_at="+now+", last_error=?", diagnostic(failure))
 	default:
 		delay := r.Wait.Milliseconds()
 		if r.Wait%time.Millisecond != 0 {
 			delay++
 		}
-		err = c.apply(finish, db, "UPDATE grail_jobs_pending SET token=NULL, available_at="+now+"+?, last_error=?", delay, diagnostic(failure))
+		err = c.apply(finish, db, "UPDATE grail_jobs_pending SET token=NULL, reserved_until=NULL, admission=CASE WHEN key_digest IS NULL THEN 'ready' ELSE 'scheduled' END, available_at="+now+"+?, last_error=?", delay, diagnostic(failure))
 	}
 	return jobrun.Finish(finish, failure, err, park)
 }

@@ -56,7 +56,8 @@ CREATE TABLE grail_jobs_pending (
  last_error TEXT,
  token TEXT
 , readmitted INTEGER NOT NULL DEFAULT 0, priority INTEGER NOT NULL DEFAULT 0
- CHECK(priority BETWEEN -2147483648 AND 2147483647)) STRICT
+ CHECK(priority BETWEEN -2147483648 AND 2147483647), key_digest BLOB, capacity INTEGER, duration_ms INTEGER, discard_conflict INTEGER, reserved_until INTEGER, admission TEXT NOT NULL DEFAULT 'ready'
+ CHECK (admission IN ('ready','scheduled','blocked','admit'))) STRICT
 ;
 CREATE TABLE product_photos (
     product_id INTEGER PRIMARY KEY REFERENCES products ON DELETE CASCADE,
@@ -85,11 +86,23 @@ CREATE INDEX grail_jobs_oldest ON grail_jobs_pending(queue, id) WHERE failed_at 
 ;
 CREATE INDEX photos_by_blob ON product_photos(blob_key)
 ;
+CREATE INDEX grail_jobs_keys ON grail_jobs_pending(key_digest,capacity) WHERE key_digest IS NOT NULL
+;
+CREATE INDEX grail_jobs_holders ON grail_jobs_pending(key_digest,reserved_until)
+ WHERE reserved_until IS NOT NULL
+;
+CREATE INDEX grail_jobs_waiters ON grail_jobs_pending(key_digest,priority,id) WHERE admission='blocked'
+;
+CREATE INDEX grail_jobs_schedules ON grail_jobs_pending(available_at,priority,id) WHERE admission='scheduled'
+;
+CREATE INDEX grail_jobs_expiry ON grail_jobs_pending(CASE WHEN token IS NULL THEN reserved_until ELSE available_at END)
+ WHERE reserved_until IS NOT NULL
+;
 CREATE INDEX grail_jobs_priority ON grail_jobs_pending(queue,priority,id,available_at)
- WHERE failed_at IS NULL
+ WHERE failed_at IS NULL AND admission='ready'
 ;
 CREATE INDEX grail_jobs_ready ON grail_jobs_pending(queue,available_at,priority,id)
- WHERE failed_at IS NULL
+ WHERE failed_at IS NULL AND admission='ready'
 ;
 CREATE TRIGGER grail_cable_advance AFTER INSERT ON grail_cable_messages
 BEGIN
@@ -106,6 +119,51 @@ CREATE TRIGGER grail_jobs_readmit AFTER UPDATE OF token, failed_at ON grail_jobs
   WHERE id=new.id;
  END
 ;
+CREATE TRIGGER grail_jobs_register AFTER INSERT ON grail_jobs_pending
+ WHEN new.key_digest IS NOT NULL
+ BEGIN
+  SELECT RAISE(ABORT,'inconsistent concurrency limit')
+   WHERE (SELECT capacity FROM grail_jobs_pending WHERE key_digest=new.key_digest AND id<>new.id LIMIT 1)<>new.capacity;
+  UPDATE grail_jobs_pending SET admission=CASE WHEN new.available_at<=CAST(unixepoch('subsec')*1000 AS INTEGER)
+   THEN 'admit' ELSE 'scheduled' END WHERE id=new.id;
+ END
+;
+CREATE TRIGGER grail_jobs_admit AFTER UPDATE OF admission ON grail_jobs_pending
+ WHEN new.admission='admit'
+ BEGIN
+  UPDATE grail_jobs_pending SET admission='ready',reserved_until=CAST(unixepoch('subsec')*1000 AS INTEGER)+duration_ms,
+   readmitted=coalesce((SELECT generation FROM grail_jobs_clears),0)
+   WHERE id=new.id AND (SELECT count(*) FROM grail_jobs_pending
+    WHERE key_digest=new.key_digest AND reserved_until IS NOT NULL)<new.capacity;
+  UPDATE grail_jobs_pending SET admission='blocked' WHERE id=new.id AND admission='admit';
+  UPDATE grail_jobs_pending SET admission='blocked',token=NULL,reserved_until=NULL
+   WHERE id=(SELECT id FROM grail_jobs_pending WHERE key_digest=new.key_digest AND reserved_until IS NOT NULL
+    AND CASE WHEN token IS NULL THEN reserved_until ELSE available_at END<=CAST(unixepoch('subsec')*1000 AS INTEGER)
+    ORDER BY reserved_until LIMIT 1)
+   AND EXISTS(SELECT 1 FROM grail_jobs_pending WHERE id=new.id AND admission='blocked');
+  DELETE FROM grail_jobs_pending WHERE id=new.id AND admission='blocked' AND discard_conflict=1;
+ END
+;
+CREATE TRIGGER grail_jobs_release AFTER UPDATE OF reserved_until ON grail_jobs_pending
+ WHEN old.reserved_until IS NOT NULL AND new.reserved_until IS NULL
+ BEGIN
+  UPDATE grail_jobs_pending SET admission='ready',available_at=CAST(unixepoch('subsec')*1000 AS INTEGER),
+   reserved_until=CAST(unixepoch('subsec')*1000 AS INTEGER)+duration_ms,
+   readmitted=coalesce((SELECT generation FROM grail_jobs_clears),0)
+   WHERE id=(SELECT id FROM grail_jobs_pending WHERE key_digest=old.key_digest AND admission='blocked'
+    AND id<>old.id ORDER BY priority,id LIMIT 1);
+ END
+;
+CREATE TRIGGER grail_jobs_finish AFTER DELETE ON grail_jobs_pending
+ WHEN old.reserved_until IS NOT NULL
+ BEGIN
+  UPDATE grail_jobs_pending SET admission='ready',available_at=CAST(unixepoch('subsec')*1000 AS INTEGER),
+   reserved_until=CAST(unixepoch('subsec')*1000 AS INTEGER)+duration_ms,
+   readmitted=coalesce((SELECT generation FROM grail_jobs_clears),0)
+   WHERE id=(SELECT id FROM grail_jobs_pending WHERE key_digest=old.key_digest AND admission='blocked'
+    ORDER BY priority,id LIMIT 1);
+ END
+;
 INSERT INTO schema_migrations(version) VALUES (1);
 INSERT INTO schema_migrations(version) VALUES (2);
 INSERT INTO schema_migrations(version) VALUES (20261213052433);
@@ -114,3 +172,4 @@ INSERT INTO schema_migrations(version) VALUES (20261215150000);
 INSERT INTO schema_migrations(version) VALUES (20261215232014);
 INSERT INTO schema_migrations(version) VALUES (20261215232507);
 INSERT INTO schema_migrations(version) VALUES (20261215232925);
+INSERT INTO schema_migrations(version) VALUES (20261215234258);

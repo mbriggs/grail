@@ -135,7 +135,7 @@ independent of the renderer's measured value.
 
 | Reference | What a port can rely on | What remains |
 | --- | --- | --- |
-| Active Job and Solid Queue | [PostgreSQL jobs](../job/README.md) have durable claims, retries, concurrency limits, continuations, batches and scheduling. [Recovery](../COVERAGE.md#job-savepoint-failures) includes lost replies. [Worker loss](../COVERAGE.md#worker-loss-and-administration) leaves claims eligible for lease recovery where Solid Queue parks them on pruning. | [SQLite jobs](../examples/sqlite/README.md#queue-a-label-after-a-stock-edit) claim one eligible ID per writer turn. PostgreSQL batches and concurrency limits have no SQLite equivalent. |
+| Active Job and Solid Queue | [PostgreSQL jobs](../job/README.md) have durable claims, retries, concurrency limits, continuations, batches and scheduling. [Recovery](../COVERAGE.md#job-savepoint-failures) includes lost replies. [Worker loss](../COVERAGE.md#worker-loss-and-administration) leaves claims eligible for lease recovery where Solid Queue parks them on pruning. | [SQLite jobs](../examples/sqlite/README.md#queue-a-label-after-a-stock-edit) claim one eligible ID per writer turn. SQLite supports [shared limits](../COVERAGE.md#sqlite-concurrency-limits). Batches remain PostgreSQL-only. |
 | Solid Cache | [FetchMulti and failure policy](../cache/README.md#when-the-database-is-unavailable) distinguish missing values, read failure and uncertain publication. Solid Cache rescues selected transient database exceptions. | [Concurrent misses](../examples/sqlite/labels_test.go) and [100 copies](../examples/sqlite/sheet_test.go) bound fallback per sheet. Independent requests can each wait on the writer. Sampled pruning can miss exact targets. A failed counter operation cannot silently become zero. |
 | Solid Cable and Action Cable | [Two rooms and retained replay](../COVERAGE.md#application-cable) exercise the Rails client, isolation after revocation, reconnect and a trim gap on both log engines. | [Solid Cable](../COVERAGE.md#solid-cable-drain) agrees on accepted batches, shutdown and lagging readers. A retained position alone cannot restore browser state. |
 | Action Mailer | [Message](../mailer/README.md) supports rich capture, MIME delivery and [inline images](../mailer/README.md#inline-images) using the same grouping as Action Mailer. [Stockroom workers](../examples/store/README.md#preview-and-delivery) select local capture or HTTPS delivery and accept replies at the sender domain. | [Paired views](../mailer/README.md#paired-templates) require both formats. A provider can accept a send before acknowledgement is lost. Stable IDs help deduplication but cannot guarantee exactly-once delivery. |
@@ -154,8 +154,8 @@ PostgreSQL names a failed execution. SQLite keeps one row per job, so
 [the operator selects a job and generation](../examples/sqlite/README.md#recover-failed-labels).
 This preserves the worker's deduplication key without letting a stale
 command affect a later failure. The [shop upgrade](../COVERAGE.md#sqlite-failure-recovery)
-exercises a printer outage. SQLite still lacks concurrency
-controls, recurring tasks and batches.
+exercises a printer outage. SQLite still lacks per-error retry rules,
+recurring tasks and batches.
 
 ### Queue controls
 
@@ -177,8 +177,18 @@ uses admission IDs. [SQLite](../examples/sqlite/README.md#clear-ready-labels)
 protects jobs released or retried between pages under
 [D66](../DECISIONS.md#d66-which-sqlite-jobs-can-a-batched-clear-remove).
 The [regressions](../COVERAGE.md#clearing-ready-jobs) cover partial failure,
-leased work and new admissions. SQLite cannot yet exercise the upstream
-case where deleting a predecessor unblocks a concurrency key.
+leased work and new admissions. Both engines preserve the waiter
+promoted by deleting its predecessor.
+
+### Shared concurrency keys
+
+Solid Queue [records the semaphore each job acquired](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/app/models/solid_queue/job/concurrency_controls.rb).
+Grail uses per-job reservations. [SQLite](../DECISIONS.md#d67-how-do-sqlite-jobs-share-capacity)
+counts indexed holders under its writer lock. Both engines use renewable
+leases to protect running jobs and fence stale completions. Solid Queue
+dispatches a scheduled group by job ID. Grail gives priority precedence
+within each due page. SQLite polls perform global dispatch. Dedicated
+dispatch, manual release and per-promotion events remain PostgreSQL-only.
 
 ### Job priority
 

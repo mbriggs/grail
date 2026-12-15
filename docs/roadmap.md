@@ -83,11 +83,11 @@ handlers for streaming and other paths where they are simpler.
   and dependency. Ship and verify each port. Keep open engine differences
   explicit and link closed items to evidence. A completed inventory alone
   does not establish parity.
-  After [SQLite queue selection](../COVERAGE.md#sqlite-queue-selection),
-  compare concurrency limits against Solid Queue and PostgreSQL. Exercise
-  keys shared across typed queues, blocked and discarded work, expiry,
-  retry, pause and rollback. Verify that [clearing ready jobs](../COVERAGE.md#clearing-ready-jobs)
-  preserves newly unblocked work. Measure contention on a hot key.
+  After [SQLite concurrency limits](../COVERAGE.md#sqlite-concurrency-limits),
+  compare retry and discard rules with Active Job and PostgreSQL. Exercise
+  selective retries, exhausted handlers, transactional rollback, reporting
+  and attempts shared across errors. Verify callbacks with a shared key,
+  then address recurring schedules and batches on SQLite.
 
 ## 4. Release readiness
 

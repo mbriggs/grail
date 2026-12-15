@@ -1,11 +1,9 @@
 package job
 
 import (
-	"crypto/sha256"
-	"encoding/binary"
-	"errors"
-	"math"
 	"time"
+
+	"github.com/mbriggs/grail/internal/jobrun"
 )
 
 // Concurrency reserves capacity as a job becomes ready. The zero value
@@ -20,19 +18,12 @@ type Concurrency struct {
 }
 
 func (c Concurrency) normalized() (Concurrency, error) {
-	if c == (Concurrency{}) {
-		return c, nil
-	}
-	if c.Key == "" || c.Limit < 0 || c.Limit == math.MaxInt32 || c.Duration < 0 || c.Duration > 0 && c.Duration < time.Microsecond {
-		return c, errors.New("job: invalid concurrency key, limit or duration")
-	}
-	if c.Limit == 0 {
-		c.Limit = 1
-	}
-	if c.Duration == 0 {
-		c.Duration = 3 * time.Minute
-	}
-	return c, nil
+	n, err := jobrun.Concurrency(c).Normalize()
+	return Concurrency(n), err
+}
+
+func (c Concurrency) digest(queue string) []byte {
+	return jobrun.Concurrency(c).Digest(queue)
 }
 
 func (c Concurrency) columns(queue string) ([]any, error) {
@@ -41,16 +32,4 @@ func (c Concurrency) columns(queue string) ([]any, error) {
 		return nil, err
 	}
 	return []any{c.digest(queue), c.Limit, waitInterval(c.Duration), c.DiscardOnConflict}, nil
-}
-
-func (c Concurrency) digest(queue string) []byte {
-	if c.Group == "" {
-		c.Group = queue
-	}
-	// Length-prefix the group to keep arbitrary keys and group names distinct.
-	h := sha256.New()
-	h.Write(binary.BigEndian.AppendUint64(nil, uint64(len(c.Group))))
-	h.Write([]byte(c.Group))
-	h.Write([]byte(c.Key))
-	return h.Sum(nil)
 }

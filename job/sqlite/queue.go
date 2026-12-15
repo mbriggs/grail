@@ -9,7 +9,9 @@ import (
 	"io/fs"
 	"time"
 
+	"github.com/mbriggs/grail/internal/jobrun"
 	engine "github.com/mbriggs/grail/internal/sqlitejob"
+	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -39,10 +41,12 @@ func (q Queue[T]) EnqueueAt(ctx context.Context, tx sqlite.Execer, value T, at t
 }
 
 // Options schedules work. Lower numbers run first among eligible jobs.
-// Equal priorities use ascending job ID.
+// Equal priorities use ascending job ID. Concurrency reserves capacity
+// when work becomes ready. A full key blocks or discards the job.
 type Options struct {
-	At       time.Time
-	Priority int32
+	At          time.Time
+	Priority    int32
+	Concurrency job.Concurrency
 }
 
 // EnqueueWith stores scheduling and priority in the caller's transaction.
@@ -54,7 +58,7 @@ func (q Queue[T]) EnqueueWith(ctx context.Context, tx sqlite.Execer, value T, op
 	if err != nil {
 		return err
 	}
-	return engine.EnqueueWith(ctx, tx, string(q), payload, opts.At, opts.Priority)
+	return engine.EnqueueWith(ctx, tx, string(q), payload, opts.At, opts.Priority, jobrun.Concurrency(opts.Concurrency))
 }
 
 // Runner sets the retry policy at the consumer. Zero selects five attempts

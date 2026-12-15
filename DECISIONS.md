@@ -1944,6 +1944,29 @@ This costs a column, a counter and an extra update on readmission.
 It avoids copying a backlog into memory or holding the writer between
 pages. Use `Labels.ClearReady(ctx, tx)` for all-or-nothing deletion.
 
+### D67. How do SQLite jobs share capacity?
+
+Use the [same group and key](examples/sqlite/README.md#limit-work-per-printer)
+on both engines. A print job and a stock check can share one printer
+even though their payloads differ. Count indexed holders inside SQLite's
+single writer transaction. A separate semaphore would need another
+lifecycle for creation, expiry and cleanup. Counting costs grow with
+the configured capacity. Use small limits and measure large ones.
+
+[Triggers](job/sqlite/migrations/005_limit_sqlite_jobs.sql) reserve a slot
+on immediate enqueue and promote a waiter on success, failure, reschedule
+or clear. Promotions record the current [clear generation](#d66-which-sqlite-jobs-can-a-batched-clear-remove).
+An expired holder rejoins the queue when a waiter takes its place.
+A live token's deadline supersedes the ready timeout.
+
+Pollers probe for due schedules and expired holders before claiming.
+Dispatch takes separate writer turns, so a competing worker can claim
+the promoted job. Each admission rechecks eligibility. Select up to 500
+due IDs by time and admit them by priority then ID in one transaction.
+An ordered subquery in a bulk update admitted ID 1 before urgent ID 3
+on SQLite. The [same regression](job/sqlite/concurrency_test.go) now
+agrees with [PostgreSQL](job/concurrency_test.go).
+
 ## Pending
 
 None.

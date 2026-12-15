@@ -390,3 +390,29 @@ func TestMixedKeyBatches(t *testing.T) {
 		t.Fatal(stats)
 	}
 }
+
+func TestConcurrencyScheduledPriority(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	ctx := t.Context()
+	const q Queue[int] = "print"
+	opts := Options{Concurrency: Concurrency{Key: "printer"}, At: time.Now().Add(time.Hour)}
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		for _, n := range []int{1, 2, 3} {
+			opts.Priority = int32(-n)
+			check(t, q.EnqueueWith(ctx, tx, n, opts))
+		}
+		_, err := tx.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
+		return err
+	}))
+	var got []int
+	for {
+		worked, err := q.PerformOne(ctx, db, func(_ context.Context, _ int64, v int) error { got = append(got, v); return nil })
+		check(t, err)
+		if !worked {
+			break
+		}
+	}
+	if !slices.Equal(got, []int{3, 2, 1}) {
+		t.Fatal(got)
+	}
+}
