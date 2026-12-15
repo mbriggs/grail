@@ -18,7 +18,7 @@ func TestClaimOrder(t *testing.T) {
 	// claimed, every subsequent claim has to look beyond that prefix.
 	_, err := db.ExecContext(ctx, `INSERT INTO grail_jobs_pending(queue,payload,failed_at)
 		VALUES ('other',x'00',NULL), ('labels',x'00',1);
-		WITH RECURSIVE jobs(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM jobs WHERE i<31)
+		WITH RECURSIVE jobs(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM jobs WHERE i<127)
 		INSERT INTO grail_jobs_pending(queue,payload,available_at)
 		SELECT 'labels',x'00',4102444800000 FROM jobs;
 		INSERT INTO grail_jobs_pending(queue,payload,available_at,token,attempts)
@@ -29,7 +29,7 @@ func TestClaimOrder(t *testing.T) {
 	}
 	for i, attempt := range []int{1, 2, 1, 1} {
 		c, err := Take(ctx, other, "labels")
-		if err != nil || c.ID != int64(34+i) || c.Attempt != attempt {
+		if err != nil || c.ID != int64(130+i) || c.Attempt != attempt {
 			t.Fatal(i, c, err)
 		}
 	}

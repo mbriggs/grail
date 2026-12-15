@@ -62,22 +62,27 @@ const (
 	owned    = " WHERE id=? AND token=? AND available_at>" + now
 )
 
+const claimSQL = `UPDATE grail_jobs_pending
+ SET token=?, attempts=attempts+1, available_at=` + deadline + `
+ WHERE id=CASE WHEN EXISTS(
+   SELECT 1 FROM grail_jobs_pending INDEXED BY grail_jobs_ready
+   WHERE queue=?3 AND failed_at IS NULL AND available_at<=` + now + `)
+ THEN coalesce(
+   (SELECT min(id) FROM (SELECT id, available_at FROM grail_jobs_pending INDEXED BY grail_jobs_oldest
+     WHERE queue=?3 AND failed_at IS NULL ORDER BY id LIMIT 128)
+    WHERE available_at<=` + now + `),
+   (SELECT min(id) FROM grail_jobs_pending INDEXED BY grail_jobs_ready
+    WHERE queue=?3 AND failed_at IS NULL AND available_at<=` + now + `)) END
+ RETURNING id,attempts,payload`
+
 // Take starts with a write so selection never upgrades a stale read
-// snapshot. Probe the first 32 nonfailed IDs to avoid scanning every due
-// row under the writer lock. If all are leased or scheduled, the time
+// snapshot. Skip the ID probe on idle queues. Otherwise check the first
+// 128 nonfailed IDs. If all are leased or scheduled, the time
 // index finds the oldest eligible ID anywhere in the queue. SQLite
 // evaluates 'now' once within the statement.
 func Take(ctx context.Context, db *sql.DB, queue string) (Claim, error) {
 	c := Claim{token: rand.Text()}
-	err := db.QueryRowContext(ctx, `UPDATE grail_jobs_pending
- SET token=?, attempts=attempts+1, available_at=`+deadline+`
- WHERE id=coalesce(
-   (SELECT min(id) FROM (SELECT id, available_at FROM grail_jobs_pending INDEXED BY grail_jobs_oldest
-     WHERE queue=?3 AND failed_at IS NULL ORDER BY id LIMIT 32)
-    WHERE available_at<=`+now+`),
-   (SELECT min(id) FROM grail_jobs_pending INDEXED BY grail_jobs_ready
-    WHERE queue=?3 AND failed_at IS NULL AND available_at<=`+now+`))
- RETURNING id,attempts,payload`, c.token, jobrun.Lease.Milliseconds(), queue).Scan(&c.ID, &c.Attempt, &c.Payload)
+	err := db.QueryRowContext(ctx, claimSQL, c.token, jobrun.Lease.Milliseconds(), queue).Scan(&c.ID, &c.Attempt, &c.Payload)
 	if err != nil {
 		return Claim{}, err
 	}

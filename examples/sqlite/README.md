@@ -155,33 +155,46 @@ discusses the public API.
 
 Solid Queue selects ordered candidates from a separate ready table.
 The SQLite trial keeps scheduled and leased jobs alongside ready jobs.
-The claim checks the first 32 nonfailed IDs on the requested queue.
-If any are due, the smallest due ID in that prefix must win globally.
-Otherwise the time index finds the smallest ID among all due rows.
-Both steps share one SQLite statement and clock sample.
+The time index first checks for any due work. If there is work, check
+the first 128 nonfailed IDs on the requested queue. The smallest due
+ID in that prefix must win globally. If none are due, take the minimum
+ID across all due rows using the time index. One UPDATE samples the
+clock after obtaining the writer. Ordering by due time would let newer
+jobs jump the queue.
 
-Run `go test -run '^$' -bench BenchmarkClaimBacklog -benchtime=300ms -count=3 -cpu=1 ./internal/sqlitejob`
-from the repository root. These are median microseconds on an M5 Pro
-running Go 1.27.3, using the same benchmark overlaid on f20c81b.
-Each iteration claims a job and restores its eligibility in a second
-write. The future-only case makes one unsuccessful poll.
+[Two WAL connections](../../internal/sqlitejob/backlog_test.go) take turns
+claiming jobs with due times running opposite to ID order. The plan check
+requires both queue indexes and rejects temporary sorting. To measure the
+writer cost separately from handler time, run
 
-| WAL queue | Time index alone | With ID probe |
-| --- | ---: | ---: |
-| One ready job | 82 | 88 |
-| 20,000 ready | 2,028 | 118 |
-| 20,000 past due | 2,013 | 97 |
-| First 8 of 20,000 unavailable | 2,038 | 98 |
-| First 32 unavailable | 2,039 | 1,572 |
-| Only the last job ready | 82 | 92 |
-| All 20,000 scheduled for the future | 14 | 24 |
+```sh
+go test -run '^$' -bench 'BenchmarkClaim(Backlog|WriterWait)' -benchtime=150ms -count=3 -cpu=2 ./internal/sqlitejob
+```
 
-The extra index costs space and maintenance on insert and removal.
-The fallback still scans all due rows. The ready case added one Go
-allocation per iteration. Separate enqueue, claim and delete timings
-varied from 128 to 544 µs before and 146 to 419 µs after, too noisy
-to establish the change in write cost. These measurements exclude
-competing writers and handler execution.
+Median microseconds on an M5 Pro with Go 1.27.3. The competing writer
+first observes SQLITE_BUSY. Timing then covers a claim and rollback
+until the contender acquires an immediate transaction, including polling
+and scheduling. Both transactions roll back to repeat the same queue.
+
+| Future IDs first | Due tail | Writer wait at 6eae58f | With idle check and 128-ID probe |
+| ---: | ---: | ---: | ---: |
+| 32 | 1 | 48 | 58 |
+| 32 | 128 | 59 | 72 |
+| 32 | 20,000 | 1,649 | 73 |
+| 32 | 100,000 | 8,686 | 73 |
+| 20,000 | 33 | 78 | 98 |
+| 20,000 | 20,000 | 1,633 | 1,673 |
+
+The wider probe trades some common-case work for shorter waits behind
+leased or scheduled jobs. It moves the scan boundary. With 128 future
+IDs and 20,000 due, the writer still waited 1,685 µs. Switching to an
+unbounded ID walk after finding 256 due rows instead made a 20,000-job
+future prefix followed by only 256 due jobs take 1,667 µs.
+
+Without contention, claiming and restoring a job among 20,000 ready
+rows rose from 109 to 127 µs (51 allocations and 2,184 bytes in both).
+Polling 20,000 future jobs took 28 µs in both runs. No schema change,
+new application code or extra database statement is required.
 
 ## Cache product labels
 

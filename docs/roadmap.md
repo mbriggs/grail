@@ -19,10 +19,6 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
   Keep external effects outside the writer. Test deferred commit rejection
   and redelivery in the transactional path. Compare ApplicationJob with
   ordinary functions before adding shared policy.
-- [ ] **Backlog fairness.** Hold the oldest 32 IDs in the future and vary the
-  due tail. Measure writer wait, query plans and ordering on two connections.
-  A change to earliest-due order would alter which job executes. Require an
-  explicit decision before changing oldest-eligible semantics.
 - [ ] **Generated authentication.** Generate editable handlers and deliver a reset
   through the public mailer on PostgreSQL and SQLite.
   Reuse [Campfire's browser flow](../examples/campfire/testdata/password_reset.mjs)
