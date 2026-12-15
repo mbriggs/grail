@@ -459,8 +459,11 @@ changes. Reject missing behavior. Record public tradeoffs before adoption.
   preserves the room and its messages when a concurrent rejoin commits
   and cascades deletion when it rolls back. A blocked grandchild deletion
   rolls back the cascade and leaves a retry without restoring access.
+- [x] **Dependent lifecycle trial.** [Five ordered traces](../record/dependent_test.go)
+  compare Rails with explicit child operations on both engines. Keep the
+  transaction and callback APIs unchanged.
 - [ ] **Record behavior.** Continue the [record audit](record.md#what-belongs-where)
-  with dependent lifecycle ordering and cancellation, scope transformation, strict and read-only
+  with collection deletion failure policy, scope transformation, strict and read-only
   loading, heterogeneous preloads, longer through chains and revision
   capture from native SQL. Verify application equivalents before adding APIs.
 - [ ] **SQL messages and defaults (D5).** Exercise constraint precedence,

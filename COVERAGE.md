@@ -390,8 +390,18 @@ Destroying the member removes its sponsor and logs that removal, preserving
 the team and all clubs. Rollback undoes both effects. Rails uses autosave,
 dependent destruction and an after-destroy callback. Grail updates by
 type and ID and explicitly performs cleanup inside the transaction.
-This covers the durable effects for a unique link. It leaves automatic
-graph traversal and callback ordering across siblings open.
+This covers the durable effects for a unique link.
+
+The [dependent order trial](record/dependent_test.go) compares live
+Active Record on PostgreSQL with an explicit Go transaction on PostgreSQL
+and SQLite. Both use the same expected traces for a veto by either child,
+a late parent veto, a stale parent and success. Children run in ID order.
+Each refusal identifies the failing record. A failed parent write restores
+both children and discards their commit callbacks. Only success runs the
+callbacks, in registration order, and a second order survives every case.
+The Go cases run without Ruby. This exercises a fixed set of children,
+leaving concurrent changes to the collection and automatic graph traversal
+outside the trial.
 
 ## Stockroom edits
 

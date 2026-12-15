@@ -35,7 +35,7 @@ A row here makes no claim that the whole family ships.
 | `first_or_create!`, `find_or_create_by!`, `create_or_find_by!` | Omit exception variants. Preserve constraint errors. |
 | `insert`, `insert_all`, `insert!`, `insert_all!`, `upsert`, `upsert_all` | Primitive insert and conflict policy. Keep skip, fail and update distinct even where Rails encodes policy in punctuation. |
 | `delete`, `delete_all`, `delete_by`, `update_all`, `touch_all` | Composition of scope and direct mutations. Check ownership in the statement. |
-| `destroy`, `destroy_all`, `destroy_by` | [Campfire room cleanup](../examples/campfire/rooms_test.go) verifies cancellation on rejoin, atomic cascade failure and retry. Per-child lifecycle ordering and cancellation remain open. |
+| `destroy`, `destroy_all`, `destroy_by` | [Campfire room cleanup](../examples/campfire/rooms_test.go) verifies cancellation on rejoin, atomic cascade failure and retry. [Ordered child trial](../record/dependent_test.go) covers per-child vetoes and commit effects. Collection-wide failure policy remains open. |
 | `find_each`, `find_in_batches`, `in_batches` | Primitive row and relation batches. Composition for iteration if early stop and errors survive. |
 | `where`, `having`, `group`, `order`, `limit`, `offset`, `distinct`, `none`, `in_order_of` | Primitive typed query construction. |
 | `and`, `or`, `invert_where`, `excluding`, `without` | Composition for predicates and key exclusion. Open for combining entire relations or negating inherited filters. |
@@ -468,7 +468,7 @@ establish a shared snapshot across statements during a concurrent revoke.
 | Add or remove a link | Keep both endpoints. [Link writes](../AREL.md#link-writes) require a unique pair and an unscoped path. Rails `through_association.rb` also restricts writes through nested paths. |
 | Edit a child through its parent | Enforce ownership at write time. [D6](../DECISIONS.md#d6-enforce-ownership-in-the-write) sets the policy. [Direct associations](../DECISIONS.md#d19-keep-single-record-writes-on-direct-associations) expose Create, Update and Save on both engines. |
 | Apply nested input | Rails `nested_attributes.rb` supports explicit destruction and rejection. Ecto `cast_assoc` can interpret omission as replacement. [Nested histories](../record/nested_history_test.go) exercise a private editor. [D4](../DECISIONS.md#d4-separate-partial-edits-from-complete-replacement) requires explicit removal IDs for patches and a separate operation for replacement. |
-| Delete a parent | Campfire User deletes memberships, nullifies emoji attribution and destroys authored messages. Rails `has_many_association.rb` also distinguishes restriction and deferred destruction. A foreign key can enforce deletion or nullification. [Nested write checks](../COVERAGE.md#nested-writes) exercise explicit child cleanup and transactional jobs. General dependent destruction and autosave remain open. |
+| Delete a parent | Upstream Campfire User deletes memberships, nullifies emoji attribution and destroys authored messages. Use foreign keys for unconditional deletion or nullification. When a child can refuse, [the order trial](../COVERAGE.md#nested-writes) runs each child operation inside the parent transaction. Place a cheap parent guard before the loop when it should prevent all child work. Register external effects only on commit or enqueue transactionally. General autosave remains open. |
 
 ## Transaction outcomes
 

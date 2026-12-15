@@ -243,7 +243,7 @@ func TestNestedHistories(t *testing.T) {
 			e.checkTransfer(t, db, editLine{1, 1, 2, 20}, 5)
 		})
 		edge := record.NewAssociation("order.lines", record.From[editLine]("", "lines"), []string{"order_id"}, key, attach).Where(assigned)
-		nestedHistories[record.DB](t, e, db, exec, func(forms []orderForm) error { return record.Preload(ctx, db, forms, edge) })
+		nestedHistories[record.DB](t, e, db, exec, record.Callbacks, func(forms []orderForm) error { return record.Preload(ctx, db, forms, edge) })
 	})
 	t.Run("sqlite", func(t *testing.T) {
 		path := "file:" + filepath.Join(t.TempDir(), "orders.db") + "?_pragma=foreign_keys(1)"
@@ -306,11 +306,11 @@ func TestNestedHistories(t *testing.T) {
 			e.checkTransfer(t, db, editLine{1, 1, 8, 10}, 11)
 		})
 		edge := sqlite.NewAssociation("order.lines", lines, []string{"order_id"}, key, attach).Where(assigned)
-		nestedHistories[sqlite.DB](t, e, db, exec, func(forms []orderForm) error { return sqlite.Preload(ctx, db, forms, edge) })
+		nestedHistories[sqlite.DB](t, e, db, exec, sqlite.Callbacks, func(forms []orderForm) error { return sqlite.Preload(ctx, db, forms, edge) })
 	})
 }
 
-func nestedHistories[D any](t *testing.T, e orderEditor[D], db D, exec func(string), preload func([]orderForm) error) {
+func nestedHistories[D any](t *testing.T, e orderEditor[D], db D, exec func(string), callbacks func(D) record.TransactionCallbacks, preload func([]orderForm) error) {
 	ctx := t.Context()
 	reset := func() { exec(resetOrders) }
 	checkVersion := func(version int64, want [2]int64, added ...lineInput) {
@@ -359,6 +359,7 @@ func nestedHistories[D any](t *testing.T, e orderEditor[D], db D, exec func(stri
 		}
 		checkVersion(version, want, added...)
 	}
+	destroyHistories(t, e, db, exec, callbacks, func(version int64) { checkVersion(version, [2]int64{2, 3}) })
 	// The same order appears twice in a joined form. Its filtered collection
 	// can be used for display but neither copy determines write authority.
 	reset()
