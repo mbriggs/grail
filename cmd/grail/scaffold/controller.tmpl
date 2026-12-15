@@ -7,14 +7,13 @@ import (
 
  <%if ne .Package "domain"%>domain <%end%>"<%.Module%>/<%.Domain%>"
  <%range $alias,$dir:=.Parents%><%$alias%> "<%$.Module%>/<%$dir%>"
- <%end%><%if .SQLite%>"database/sql"<%else%>"grail/record"<%end%>
+ <%end%>
  "grail/web"
  "grail/params"
 )
 
 type <%.Controller%> struct {
  ApplicationController
- DB <%if .SQLite%>*sql.DB<%else%>record.DB<%end%>
 }
 
 func(c <%.Controller%>) actions(collection string) web.Actions {

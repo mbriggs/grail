@@ -16,6 +16,11 @@ import (
 func Test<%.Controller%>(t *testing.T){
  ctx:=t.Context()
  <%template "testDB" .%>
+ var session *http.Cookie
+ if resourceSession!=nil{
+ <%if not .SQLite%>if db==nil{t.Skip("set GRAIL_APP_TEST_URL to sign in for resource tests")}<%end%>
+ session=resourceSession(t,db)
+ }
  handler:=web.Routes(db)
  var cookie *http.Cookie
  var token string
@@ -28,6 +33,7 @@ func Test<%.Controller%>(t *testing.T){
  }
  req:=httptest.NewRequestWithContext(ctx,method,path,strings.NewReader(values.Encode()))
  req.Header.Set("Content-Type","application/x-www-form-urlencoded")
+ if session!=nil{req.AddCookie(session)}
  if cookie!=nil{req.AddCookie(cookie)}
  w:=httptest.NewRecorder()
  handler.ServeHTTP(w,req)

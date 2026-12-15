@@ -38,6 +38,20 @@ func TestAuthenticationPreflight(t *testing.T) {
 			t.Fatal(files, err)
 		}
 	}
+	for _, src := range []string{
+		"type ApplicationController struct { DB any }",
+		"func (*ApplicationController) Filters() {}",
+		"func (ApplicationController) requireAuthentication() {}",
+	} {
+		path := app.path("web/guards.go")
+		if err := os.WriteFile(path, []byte("package web\n"+src), 0644); err != nil {
+			t.Fatal(err)
+		}
+		reject()
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
 	reject("--sqlite")
 	reject("unknown")
 	edited := strings.Replace(string(original), "return web.Forms(", "// return web.Forms(mux)\n return customForms(", 1)

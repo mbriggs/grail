@@ -15,6 +15,20 @@ import(
  "<%.Module%>/web"
 )
 
+func init(){resourceSession=signInForTest}
+
+func signInForTest(t *testing.T,db <%template "authDB" .%>) *http.Cookie{
+ t.Helper()
+ ctx:=t.Context()
+ const email="customer@example.org"
+ hash,err:=bcrypt.GenerateFromPassword([]byte("test password"),bcrypt.MinCost)
+ if err!=nil{t.Fatal(err)}
+ if _,err=domain.Users.Create(ctx,db,domain.Users.EmailAddress.Set(email),domain.Users.PasswordDigest.Set(string(hash)));err!=nil{t.Fatal(err)}
+ token,err:=domain.SignIn(ctx,db,email,"test password","")
+ if err!=nil{t.Fatal(err)}
+ return &http.Cookie{Name:"session_token",Value:token}
+}
+
 func TestSessions(t *testing.T){
  ctx:=t.Context()
  <%template "testDB" .%>

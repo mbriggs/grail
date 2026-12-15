@@ -36,7 +36,13 @@ try {
     assert.deepEqual(fields.getAll("_method"), method ? [method] : [])
   }
 
-  await page.goto(process.argv[2] + "/people")
+  const base = process.argv[2]
+  await page.goto(base + "/people")
+  assert.equal(page.url(), base + "/session/new?return_to=%2Fpeople")
+  await page.getByLabel("Email address").fill("customer@example.org")
+  await page.getByLabel("Password").fill("test password")
+  await page.getByRole("button", {name: "Sign in"}).click()
+  await page.waitForURL(base + "/people")
   await page.getByRole("link", {name: "New Person"}).click()
   assert.equal(await active.isChecked(), false)
   await active.check()

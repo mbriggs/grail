@@ -71,9 +71,28 @@ go test ./...
 ```
 
 The generator adds users, sessions, a sign-in page at `/session/new` and
-an account page at `/session`. **Existing routes retain their access rules.**
-Check `domain.Resume` before granting access to private data and authorize
-each operation for that user. The app owns registration. Use HTTPS in deployment and configure trusted proxies.
+an account page at `/session`. **Installing authentication requires sign-in
+for existing and new actions that inherit ApplicationController.** To keep
+the catalog public, add this method to the products controller.
+
+```go
+func (*Products) Filters() web.Filters[*Products] {
+    return web.Filters[*Products]{{Skip: "session", Only: []string{"Index", "Show"}}}
+}
+```
+
+Edits and future actions still require sign-in. The session filter sets
+`c.UserID` on protected requests. Skipping it leaves that field unset, even
+for a signed-in visitor. Authorize each operation separately. Direct HTTP
+handlers such as webhooks keep their own access rules. Login can return
+to a local GET path with its query. The app owns registration. Use HTTPS
+in deployment and configure trusted proxies.
+
+For older scaffolds, move the DB field to `ApplicationController`, add
+`UserID int64` there and initialize the embedded controller with the DB in
+`web/routes.go`. Bind actions with `web.BindActions` so they inherit filters.
+If the base already declares `Filters`, move that method aside before
+generation and merge its checks into the generated declaration before serving.
 
 Use a new schema without existing users or sessions tables. Both belong
 in one records package. The generator expects the `// grail:resources`

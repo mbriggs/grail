@@ -11,7 +11,7 @@ import (
 )
 
 // Send a real multipart submission through the shop's CSRF and routing stack.
-func postFiles(t *testing.T, handler http.Handler, cookie *http.Cookie, token, path string, fields map[string]string, files []string, status int) *httptest.ResponseRecorder {
+func postFiles(t *testing.T, handler http.Handler, cookie, session *http.Cookie, token, path string, fields map[string]string, files []string, status int) *httptest.ResponseRecorder {
 	t.Helper()
 	var b bytes.Buffer
 	parts := multipart.NewWriter(&b)
@@ -38,6 +38,9 @@ func postFiles(t *testing.T, handler http.Handler, cookie *http.Cookie, token, p
 	r := httptest.NewRequestWithContext(t.Context(), "POST", path, &b)
 	r.Header.Set("Content-Type", parts.FormDataContentType())
 	r.AddCookie(cookie)
+	if session != nil {
+		r.AddCookie(session)
+	}
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, r)
 	if w.Code != status {

@@ -1600,10 +1600,12 @@ Missing credentials can lead to login with a safe local return. An error
 reading the session must reach error handling.
 
 This deliberately changes the audience of existing controller actions.
-The current [generator](cmd/grail/authentication.go) still protects only
-the session page. Preserving that behavior would leave new resources
-public by omission. Splitting the router into public and private groups
-would also make a reader inspect the router to know a controller's policy.
+The [generator](cmd/grail/authentication.go) installs the filter on the
+base without rewriting each controller. Like Rails' authentication
+generator it exempts session New and Create. It names the four public
+password actions individually so a new password action starts private.
+Grail carries a local GET destination through login in a query parameter.
+Rails stores the request URL in the session.
 
 ### D56. How should routes and controller filters compose?
 

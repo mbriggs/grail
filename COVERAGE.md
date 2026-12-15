@@ -903,7 +903,24 @@ the same protective newline.
 through each shop's launcher. It edits a session handler, attempts to
 generate again and checks the edit after record regeneration. [Preflight](cmd/grail/authentication_test.go)
 rejects split user/session packages, an engine mismatch and an edited
-form wrapper before publishing routes or migrations.
+form wrapper before publishing routes or migrations. It also rejects
+conflicting base filters and legacy controller structs missing session fields.
+
+The [catalog check](cmd/grail/testdata/access.go) requests the same new
+product page before installation (200) and after (302). Opening Index
+and Show leaves edits, an export action and later orders private. A guest
+redirects before record lookup. A failed session lookup returns 500.
+[Chromium](cmd/grail/testdata/session.mjs) follows the original order
+query through login and checks that a direct webhook still requires its
+own credentials.
+
+The filter adds one session read for a protected request with a token,
+none for a missing token or a skipped action. It reuses the account
+page's existing session lookup. There is no new framework API. The
+generator adds a preflight and shares the DB and user ID on the base.
+Production template sources grew by 30 lines across the shared base,
+sessions, password resets and one resource. Rendered line counts vary
+with formatting. Build cost and allocations were not isolated for this change.
 
 The Rails authentication generator signs a session ID. Grail follows
 Campfire and stores a digest of a random token. The [generated test](cmd/grail/scaffold/sessions_test.tmpl)
@@ -970,9 +987,8 @@ nested captures, a show-only resource, a custom member action, a direct
 handler, HEAD, 404 and method lists on both databases. Session routes
 use a singleton. Password reset retains PATCH without adding PUT.
 Controllers return explicit [action bindings](cmd/grail/scaffold/controller.tmpl)
-and receive no mux. Existing generated controllers are application code
-and keep their original wiring. This covers routing independently of
-the planned inherited filters.
+and receive no mux. Installing the inherited session filter leaves
+existing controller source and its route registrations in place.
 
 Each generated CRUD registration grows from one line to two to share
 the path with form helpers. Authentication adds an explicit block in

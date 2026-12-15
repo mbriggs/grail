@@ -170,6 +170,7 @@ func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 
 func (c cli) publishResource(r resource, plans map[string]string, dir, migration, up, down, routesPath string, routes []byte) error {
 	for file, key := range map[string]string{
+		"web/application_test.go":                      "application_test",
 		"web/application_controller.go":                "views",
 		"web/templates/layouts/application.html.grail": "layout.html",
 		"web/templates/shared/_form.html.grail":        "form.html",
@@ -201,7 +202,7 @@ func (c cli) publishResource(r resource, plans map[string]string, dir, migration
 
 func (r resource) addRoute(src []byte) ([]byte, error) {
 	line := fmt.Sprintf(`const path%[1]s = %[2]q
-	web.NewRoutes(mux).Resources(path%[1]s,"id",%[1]s{DB: db}.actions(path%[1]s))`, r.Controller, r.Table)
+	web.NewRoutes(mux).Resources(path%[1]s,"id",%[1]s{ApplicationController: ApplicationController{DB: db}}.actions(path%[1]s))`, r.Controller, r.Table)
 	return r.insertRoutes(src, line)
 }
 

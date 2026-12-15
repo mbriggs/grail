@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 )
 
 func (c cli) authentication(dir string, args []string) error {
@@ -54,6 +55,9 @@ func (c cli) authentication(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := c.checkSessionController(); err != nil {
+		return err
+	}
 	routes, err = bindSession(routes)
 	if err != nil {
 		return err
@@ -92,7 +96,7 @@ CREATE INDEX sessions_user ON sessions(user_id);`, dialect.id, dialect.reference
 	if err := c.publishResource(r, plans, dir, "create_authentication", up, "DROP TABLE sessions;\nDROP TABLE users;", path, routes); err != nil {
 		return err
 	}
-	fmt.Println("Run bin/grail g install job, bin/grail db:prepare and go mod tidy. Set RESET_KEY to enable password resets. Only /session requires sign-in. Existing routes keep their access rules.")
+	fmt.Println("Run bin/grail g install job, bin/grail db:prepare and go mod tidy. Set RESET_KEY to enable password resets. Sign-in is now required on existing and new controllers embedding ApplicationController. Use controller Filters to exempt public actions. Direct HTTP handlers keep their own policy.")
 	return nil
 }
 
@@ -124,4 +128,68 @@ func bindSession(src []byte) ([]byte, error) {
 		return format.Source(slices.Replace(src, start, end, []byte("web.FormProtection{SessionCookie:sessionCookie}.Handler")...))
 	}
 	return nil, errors.New("authentication needs Routes to return web.Forms(...) in web/routes.go")
+}
+
+// The session declaration lives in a new file. Catch conflicts with
+// edited controllers before creating any migrations or changing routes.
+func (c cli) checkSessionController() error {
+	files, err := os.ReadDir(c.path("web"))
+	if err != nil {
+		return err
+	}
+	for _, file := range files {
+		name := file.Name()
+		if file.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		src, err := parser.ParseFile(token.NewFileSet(), c.path(filepath.Join("web", name)), nil, parser.SkipObjectResolution)
+		if err != nil {
+			return err
+		}
+		if err := sessionConflicts(src); err != nil {
+			return fmt.Errorf("web/%s: %w", name, err)
+		}
+	}
+	return nil
+}
+
+func sessionConflicts(src *ast.File) error {
+	for _, decl := range src.Decls {
+		switch d := decl.(type) {
+		case *ast.FuncDecl:
+			if d.Recv == nil || d.Name.Name != "Filters" && d.Name.Name != "requireAuthentication" {
+				continue
+			}
+			receiver := ast.Unparen(d.Recv.List[0].Type)
+			if ptr, ok := receiver.(*ast.StarExpr); ok {
+				receiver = ast.Unparen(ptr.X)
+			}
+			if id, ok := receiver.(*ast.Ident); ok && id.Name == "ApplicationController" {
+				return fmt.Errorf("ApplicationController already declares %s, merge the session check with your existing filters", d.Name.Name)
+			}
+		case *ast.GenDecl:
+			for _, spec := range d.Specs {
+				t, ok := spec.(*ast.TypeSpec)
+				if !ok || t.Name.Name != "ApplicationController" {
+					continue
+				}
+				fields, ok := t.Type.(*ast.StructType)
+				if !ok || !hasSessionFields(fields) {
+					return errors.New("authentication needs DB and UserID fields on ApplicationController, initialize the embedded controller with DB in routes")
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func hasSessionFields(controller *ast.StructType) bool {
+	var db, user bool
+	for _, field := range controller.Fields.List {
+		for _, name := range field.Names {
+			db = db || name.Name == "DB"
+			user = user || name.Name == "UserID"
+		}
+	}
+	return db && user
 }

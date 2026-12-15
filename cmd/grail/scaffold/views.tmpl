@@ -5,6 +5,7 @@ import (
  "io/fs"
  "net/http"
 
+ <%if .SQLite%>"database/sql"<%else%>"grail/record"<%end%>
  "grail/web"
 )
 
@@ -14,6 +15,8 @@ type ApplicationController struct {
  web.Controller
  ApplicationHelper
  web.Paths
+ DB <%template "authDB" .%>
+ UserID int64
  Heading string
 }
 

@@ -9,14 +9,8 @@ A checked item moves to the [coverage ledger](../COVERAGE.md) with its
 regression and limits. Earlier trials remain in the [view study](view-study.md),
 [record study](record.md) and [formal investigation](formal.md).
 
-## Now · Application routes, controller filters and authentication
+## Now · Apply the public controller conventions in both examples
 
-- [ ] **Authentication by default.** Apply [D55](../DECISIONS.md#d55-what-should-installing-authentication-do-to-existing-routes)
-  to [existing shops](../COVERAGE.md#editable-session-handlers) on both
-  engines. Demonstrate the access change on installation, then opt out
-  catalog reads in the controller. Verify private orders, a newly added
-  action, independent webhooks, login, safe return, logout and password
-  recovery in Chromium. Keep CSRF and rate limits on public actions.
 - [ ] **Application cutover.** Compare Stockroom products and Campfire
   messages with the existing handlers. Trace room access, ownership,
   conditional reads, Turbo responses and cache publication through

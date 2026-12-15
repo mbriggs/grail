@@ -100,6 +100,26 @@ func TestNewApp(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			copySource := func(name, dest string) {
+				t.Helper()
+				probe, err := os.ReadFile("testdata/" + name + ".go")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(app, "web", dest), probe, 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			copySource("access", "access_test.go")
+			checkGuest := func() {
+				t.Helper()
+				args := append([]string{}, subTest[:len(subTest)-1]...)
+				out := command("go", append(args, "-run", "^TestCatalogAccess$", "./web")...)
+				if !bytes.Contains(out, []byte("--- PASS: TestCatalogAccess (")) {
+					t.Fatalf("guest check missing: %s", out)
+				}
+			}
+			checkGuest()
 			// Extend the existing resource before later generators edit this file.
 			edit("web/routes.go", "web.NewRoutes(mux).Resources(pathProducts", "products := web.NewRoutes(mux).Resources(pathProducts")
 			edit("web/routes.go", "// grail:resources", `
@@ -108,6 +128,10 @@ func TestNewApp(t *testing.T) {
  }})
  products.Member("GET","stock",func(w http.ResponseWriter,r *http.Request){
     w.Write([]byte(r.PathValue("id")))
+ })
+ mux.HandleFunc("GET /webhook",func(w http.ResponseWriter,r *http.Request){
+    if r.Header.Get("Authorization")!="Bearer shop-hook"{ w.WriteHeader(401);return }
+    w.WriteHeader(204)
  })
  mux.HandleFunc("GET /ready",func(w http.ResponseWriter,r *http.Request){w.WriteHeader(204)})
  // grail:resources`)
@@ -137,16 +161,6 @@ func TestNewApp(t *testing.T) {
 			inApp("generate", "scaffold", "Review", "product:references", "body:text")
 			checkReviewEdits(backend, edit)
 			browser := os.Getenv("GRAIL_PLAYWRIGHT") != ""
-			copySource := func(name, dest string) {
-				t.Helper()
-				probe, err := os.ReadFile("testdata/" + name + ".go")
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(filepath.Join(app, "web", dest), probe, 0644); err != nil {
-					t.Fatal(err)
-				}
-			}
 			copySource("route_tree", "route_tree_test.go")
 			copySource("upload", "upload_test.go")
 			copySource("review_import", "review_import.go")
@@ -188,8 +202,12 @@ func TestNewApp(t *testing.T) {
  handler := web.Routes(db)`)
 			}
 			checkProductEdits(t, app, backend, edit)
-			command(bin, "g", "authentication")
+			notice := command(bin, "g", "authentication")
+			if !bytes.Contains(notice, []byte("existing and new controllers embedding ApplicationController")) {
+				t.Fatal("missing access change warning", string(notice))
+			}
 			command(bin, "g", "install", "job")
+			inApp("g", "scaffold", "Order", "number:string")
 			copySource("passwords", "passwords_test.go")
 			copySource("reset_lock", "../domain/reset_lock_test.go")
 			checkResetWait(backend, edit)
@@ -225,8 +243,20 @@ func TestNewApp(t *testing.T) {
 			if data, err := os.ReadFile(filepath.Join(app, "domain/password_mailer/reset.text.grail")); err != nil || !bytes.Contains(data, []byte("Shop support:")) {
 				t.Fatal("lost edited reset mail", err)
 			}
+			edit("web/access_test.go", "const want = 200", "const want = 302")
+			checkGuest()
+			openCatalog(edit)
+			// Force a failed lookup with a non-empty session. A database
+			// failure must never look like a guest login redirect.
+			stop := "db.Close()"
+			if backend == "postgres" {
+				stop = "db.(pgx.Tx).Rollback(ctx)"
+			}
+			edit("web/sessions_test.go", `request("/session", values, 429)`, `request("/session", values, 429)
+ if err:=`+stop+`;err!=nil{t.Fatal(err)}
+ if w:=request("/orders",nil,500);w.Header().Get("Location")!=""{t.Fatal(w.Header())}`)
 			out := testShop()
-			if !bytes.Contains(out, []byte("--- PASS: TestRouteTree (")) {
+			if !bytes.Contains(out, []byte("--- PASS: TestOrders (")) || !bytes.Contains(out, []byte("--- PASS: TestCatalogAccess (")) || !bytes.Contains(out, []byte("--- PASS: TestRouteTree (")) {
 				t.Fatalf("edited routes did not run:\n%s", out)
 			}
 			if !bytes.Contains(out, []byte("--- PASS: TestResetWait (")) || !bytes.Contains(out, []byte("--- PASS: TestPasswordReset (")) || !bytes.Contains(out, []byte("--- PASS: TestSessions (")) {
@@ -261,16 +291,16 @@ func checkReviewEdits(backend string, edit func(string, string, string)) {
  }
  first,second:=product("Tea"),product("Coffee")
  fields:=map[string]string{"review[product_id]":first,"review[body]":"","import_key":"wrong-import-key"}
- postFiles(t,handler,cookie,token,base,fields,[]string{"draft"},422)
+ postFiles(t,handler,cookie,session,token,base,fields,[]string{"draft"},422)
  fields["import_key"]="demo-import-key"
  for _,files:=range [][]string{{"draft","draft"},{"draft","import_key"},{"draft","review[body]"}}{
-    postFiles(t,handler,cookie,token,base,fields,files,422)
+    postFiles(t,handler,cookie,session,token,base,fields,files,422)
  }
  fields["draft"]=""
- postFiles(t,handler,cookie,token,base,fields,[]string{"draft"},422)
+ postFiles(t,handler,cookie,session,token,base,fields,[]string{"draft"},422)
  delete(fields,"draft")
  if found,err:=domain.Reviews.Exists(ctx,db);err!=nil || found {t.Fatal("rejected upload persisted",found,err)}
- imported:=postFiles(t,handler,cookie,token,base,fields,[]string{"draft"},303).Header().Get("Location")
+ imported:=postFiles(t,handler,cookie,session,token,base,fields,[]string{"draft"},303).Header().Get("Location")
  if !strings.Contains(request(imported,nil,200).Body.String(),"A private &lt;draft&gt;"){t.Fatal("missing imported review")}
  request(imported,url.Values{"_method":{"DELETE"}},303)
  values.Set("review[product_id]",first)
@@ -333,7 +363,7 @@ BEGIN SELECT RAISE(ABORT, 'unexpected update'); END;`
 	edit(file, `request(path, url.Values{"_method": {"DELETE"}}, 303)`, `
  product, err := domain.Products.Where(domain.Products.Name.Eq("42")).First(ctx,db)
  if err != nil || product.PrivateNote != "internal" { t.Fatal(product,err) }
- postFiles(t,handler,cookie,token,base,map[string]string{"product[name]":"Unwanted","product[inventory_count]":"1"},[]string{"product[name]"},422)
+ postFiles(t,handler,cookie,session,token,base,map[string]string{"product[name]":"Unwanted","product[inventory_count]":"1"},[]string{"product[name]"},422)
  accept="application/json"
  request(base,nil,406)
  request(path,nil,406)
@@ -435,4 +465,43 @@ func checkResetWait(backend string, edit func(string, string, string)) {
 	edit("domain/reset_lock_test.go", "// database import", imports)
 	edit("domain/reset_lock_test.go", "// open shop", open)
 	edit("domain/reset_lock_test.go", "// hold writer", hold)
+}
+
+// Allow only catalog reads after checking the inherited default. A new
+// collection action still needs a session, including through an alias.
+func openCatalog(edit func(string, string, string)) {
+	edit("web/products.go", "type Products struct", `func (*Products) Filters() web.Filters[*Products] {
+ return web.Filters[*Products]{{Skip:"session",Only:[]string{"Index","Show"}}}
+}
+func (c *Products) Export(context.Context)(web.Response,error){
+ return func(w http.ResponseWriter)error{
+    if c.UserID==0 {w.WriteHeader(500)} else {w.WriteHeader(204)}
+    return nil
+ },nil
+}
+type Products struct`)
+	edit("web/products.go", "web.Methods[*Products]{", `web.Methods[*Products]{
+ Custom:map[string]func(*Products,context.Context)(web.Response,error){"Export":(*Products).Export},`)
+	edit("web/routes.go", `products := web.NewRoutes(mux).Resources(pathProducts, "id", Products{ApplicationController: ApplicationController{DB: db}}.actions(pathProducts))`, `
+ catalog:=Products{ApplicationController: ApplicationController{DB: db}}.actions(pathProducts)
+ products:=web.NewRoutes(mux).Resources(pathProducts,"id",catalog)
+ products.Collection("GET","export",catalog.Custom("Export"))
+ mux.HandleFunc("GET /export",catalog.Custom("Export"))`)
+	edit("web/products_test.go", "var cookie *http.Cookie", `
+ guest:=func(path string,status int) {
+   t.Helper()
+   w:=httptest.NewRecorder()
+   handler.ServeHTTP(w, httptest.NewRequest("GET",path,nil))
+   if w.Code!=status{t.Fatalf("guest %s got %d, want %d", path,w.Code,status)}
+ }
+ guest("/products",200)
+ guest("/products/export",302)
+ guest("/export",302)
+ guest("/orders",302)
+ guest("/products/invalid/edit",302)
+ var cookie *http.Cookie`)
+	edit("web/products_test.go", "request(base, nil, 200)", `guest(path,200)
+ request("/products/export",nil,204)
+ request("/export",nil,204)
+ request(base, nil, 200)`)
 }
