@@ -1270,3 +1270,53 @@ paths. Five runs on an M5 Pro measured median 311 µs and 62 allocations
 for storage alone and 399 µs and 80 allocations through the empty handler
 (about 3,200 and 2,500 jobs/s). Timing ranges overlapped. This excludes
 JSON decoding, polling sleeps, competing writers and periodic renewals.
+
+### D53. Where should SQL failures become input errors?
+
+[D5](#d5-share-a-permitted-request-shape-with-the-view) settles message
+precedence. The remaining choice is who can attribute a failed statement
+to an input. I recommend an explicit operation call at the failed write.
+Keep ordinary Save and bulk writes unchanged. Proposed Stockroom code:
+
+```go
+func saveProduct(ctx context.Context, db record.DB, p Product) (Product, error) {
+    saved, err := Products.Save(ctx, db, p)
+    if err != nil {
+        fields := []model.Attribute[Product]{Products.Name, Products.InventoryCount}
+        return Product{}, Products.InputError(err, fields, stockMessage)
+    }
+    return saved, nil
+}
+
+func stockMessage(rule string) string {
+    if rule == "products_inventory_count_check" {
+        return "Enter zero or more units."
+    }
+    return ""
+}
+```
+
+The operation names the fields it can blame. A controller can narrow
+that set for a partial edit. The field list grants no write access.
+Try ordinary optional message functions in order, e.g.
+`Products.InputError(err, fields, restockMessage, stockMessage)`.
+An empty result falls through to the next function and finally to the
+generated default. Keep the common call at two arguments. Compare a
+generated table method backed by shared lookup code with hand-written
+mapping on Stockroom and Campfire before paying the cost on every table.
+
+Use generated PostgreSQL metadata without a catalog round trip. Require
+a matching violation kind, schema, table, rule and all affected fields.
+Put a composite issue on the record. Preserve the native cause and keep
+database details out of the rendered message. Leave unknown rules,
+nested statements with server context and ambiguous SQLite diagnostics
+alone. A trigger without context or a reused constraint name can defeat
+inference. Keep an explicit domain check for those cases.
+
+Automatic conversion inside Save loses the operation's permitted fields.
+Conversion after a whole transaction can blame the wrong write, as
+[deferred subscriptions](examples/store/inventory/subscriber_test.go)
+demonstrate. Test both sides of rollback. Reject a joined failure on
+entry and ensure a later cleanup error joined to an input error still
+reaches reporting instead of a 422. [The private trial](PERSISTENCE.md#inheriting-sql-constraints)
+only covers the first ordering.

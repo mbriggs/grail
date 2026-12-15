@@ -5,8 +5,9 @@ roadmap. Reviews suggest work. Prioritize it by the application behavior
 at risk, the evidence we can establish and the complexity we can remove.
 
 The verification and build baselines are in place. The scaffold, inline
-reference, mail and SQLite worker trials await D48–D52. Continue the
-record behavior audit. Use the [fixed workloads](record.md#pointer-tag-baseline)
+reference, mail and SQLite worker trials await D48–D52. SQL input errors
+await [D53](../DECISIONS.md#d53-where-should-sql-failures-become-input-errors).
+Use the [fixed workloads](record.md#pointer-tag-baseline)
 to assess the cost of new public APIs.
 Fix reproduced correctness defects as they surface. Close items with
 evidence in the [coverage ledger](../COVERAGE.md), [record specification](record.md)
@@ -504,7 +505,7 @@ changes. Reject missing behavior. Record public tradeoffs before adoption.
 - [x] **Unattributed failures.** [Deferred subscription errors](../examples/store/inventory/subscriber_test.go)
   remain transaction failures. [SQLite product input](../examples/sqlite/constraint_test.go)
   keeps ambiguous trigger diagnostics separate from validation.
-- [ ] **SQL messages (D5).** Exercise constraint precedence through
+- [ ] **SQL messages (D5, D53).** Exercise constraint precedence through
   production writes. Transfer the useful
   [constraint assertions](../examples/store/inventory/constraint_experiment_test.go)
   before removing the private prototype.
