@@ -115,6 +115,9 @@ func TestReceiptLifecycle(t *testing.T) {
 			}
 			future := time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)
 			receive(true)
+			if worked, err := ProcessOne(ctx, db, nil); worked || err == nil {
+				t.Fatal("missing handler", worked, err)
+			}
 			for i, cause := range tc.results {
 				receive(false)
 				purge(future, 0)
@@ -145,7 +148,10 @@ func TestReceiptLifecycle(t *testing.T) {
 					t.Fatal(worked, err, called)
 				}
 			}
-			if worked, err := ProcessOne(ctx, db, nil); worked || err != nil {
+			if worked, err := ProcessOne(ctx, db, func(context.Context, pgx.Tx, *mail.Message) error {
+				t.Fatal("unexpected redelivery")
+				return nil
+			}); worked || err != nil {
 				t.Fatal(worked, err)
 			}
 			var status string

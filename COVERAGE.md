@@ -733,6 +733,13 @@ Both issue one statement with the existing indexes.
 | All expired | 2,000 → 2 | 10,952 → 1,436 | 4.04 → 2.78 ms |
 | All live | 2,000 → 2,000 | 9,588 → 9,588 | 3.84 → 3.99 ms |
 
+## Job handler configuration
+
+[Both PostgreSQL execution modes](job/execution_test.go) reject a missing
+handler before claiming work. The queued row keeps its attempt count at
+zero. The [inbound trial](internal/mailbox/inbound_test.go) checks the
+application handler before wrapping it in a transactional job.
+
 ## Job schema baseline trial
 
 At `0d66db3`, PostgreSQL 18.7 installed 54 job functions, including

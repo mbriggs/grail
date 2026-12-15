@@ -310,6 +310,9 @@ func (r Runner[T]) WorkOneTx(ctx context.Context, db record.DB, handle func(cont
 	if err := r.validate(); err != nil {
 		return false, err
 	}
+	if handle == nil {
+		return false, errors.New("job: missing transactional handler")
+	}
 	report := observeClaim(ctx)
 	var attempt attemptResult
 	defer attempt.unwind()
@@ -383,6 +386,9 @@ func (q Queue[T]) PerformOne(ctx context.Context, pool *pgxpool.Pool, handle fun
 func (r Runner[T]) PerformOne(ctx context.Context, pool *pgxpool.Pool, handle func(context.Context, int64, T) error) (bool, error) {
 	if err := r.validate(); err != nil {
 		return false, err
+	}
+	if handle == nil {
+		return false, errors.New("job: missing external handler")
 	}
 	report := observeClaim(ctx)
 	var c claim

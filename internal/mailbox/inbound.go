@@ -119,6 +119,9 @@ func bounceOnly(err error) bool {
 }
 
 func ProcessOne(ctx context.Context, db record.DB, handle func(context.Context, pgx.Tx, *mail.Message) error) (bool, error) {
+	if handle == nil {
+		return false, errors.New("mailbox: missing inbound handler")
+	}
 	runner := job.Runner[int64]{Queue: route, Rules: []job.Rule[int64]{
 		{Match: bounceOnly, Discard: true, Handle: terminal("bounced")},
 		{Name: "delivery", Match: func(error) bool { return true }, Attempts: 2, Wait: job.Fixed(0, 0), Handle: terminal("failed")},

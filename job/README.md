@@ -142,6 +142,8 @@ PerformOne claims one eligible job with SKIP LOCKED. The claim commits before th
 
 Use WorkOneTx for short PostgreSQL-only operations such as [local mail capture](../examples/store/inventory/restock.go). Handler writes and acknowledgement commit together. A failed handler rolls back its savepoint before scheduling a retry. This mode holds a connection and row lock throughout the handler.
 
+Both execution modes reject a nil handler before polling, even on an empty queue. No attempt is charged. A panic inside a configured handler still follows the job's failure policy.
+
 ## Job arguments and record references
 
 A queue name identifies one Go payload type. Grail stores JSON in PostgreSQL and uses Go's `encoding/json` conventions, including `MarshalJSON` and `UnmarshalJSON` for custom values. A normal field captures a snapshot. Use `job.Reference[Model, Key]` when the worker needs the current record. It serializes just the key, even after the record has been loaded. Choose a stable JSON field name for queued jobs that must survive deployments.

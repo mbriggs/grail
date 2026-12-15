@@ -19,6 +19,29 @@ func check(t *testing.T, err error) {
 	}
 }
 
+func TestMissingHandlerDoesNotClaim(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), testdb.Postgres(t, Migrations())
+	for _, q := range []Queue[int]{"external", "transactional"} {
+		check(t, (Producer[int]{Queue: q}).Enqueue(ctx, db, 1))
+		var worked bool
+		var err error
+		if q == "external" {
+			worked, err = q.PerformOne(ctx, db, nil)
+		} else {
+			worked, err = q.WorkOneTx(ctx, db, nil)
+		}
+		if worked || err == nil {
+			t.Errorf("%s: worked=%v err=%v", q, worked, err)
+		}
+		var attempts int
+		check(t, db.QueryRow(ctx, "SELECT attempts FROM grail_jobs.pending WHERE queue=$1", string(q)).Scan(&attempts))
+		if attempts != 0 {
+			t.Errorf("%s: consumed %d attempts", q, attempts)
+		}
+	}
+}
+
 func TestLeasedExecution(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
