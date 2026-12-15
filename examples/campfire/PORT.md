@@ -230,6 +230,17 @@ the edit and revocations committed. The periodic session check remains the
 fallback. Closing a socket cannot guarantee that a browser has received
 the replacement cookie yet.
 
+## Session activity
+
+Upstream `Session#resume` checks a one-hour interval before recording the
+device. Two Grail requests could both pass that check and the waiting
+request would overwrite the first update. [Resume](chat/session.go)
+now matches the observed activity timestamp in the write. It reloads the
+session and owner after the write attempt, including when another request
+won. That adds two reads only when a refresh is due. The [concurrency
+test](session_activity_test.go) checks the stored device and the session
+returned across refresh, rollback, sign-out and ban.
+
 ## Returning after sign-in
 
 The Rails authentication generator and upstream Campfire's Authentication

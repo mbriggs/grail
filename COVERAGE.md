@@ -416,6 +416,14 @@ covers scalar checkboxes with a hidden fallback. Lists use separate names.
 
 ## Sessions across tabs
 
+[Concurrent activity refresh](examples/campfire/session_activity_test.go)
+blocks a second Campfire request behind an uncommitted session update.
+At PostgreSQL Read Committed the first committed refresh keeps its timestamp
+and device. Rollback lets the waiter refresh. Sign-out or a ban committed
+while it waits makes the waiter return unauthorized. The test observes
+the lock through `pg_blocking_pids`. It does not cover revocation after
+the request's final read.
+
 [Campfire credential forms](examples/campfire/campfire_test.go) reject
 repeated registration fields, sign-in credentials, verification addresses
 and tokens with HTTP 400. Before this check, conflicting names could

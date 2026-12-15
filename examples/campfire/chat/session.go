@@ -79,7 +79,26 @@ func Resume(ctx context.Context, db record.DB, token string, d Device) (Session,
 	if token == "" {
 		return Session{}, ErrUnauthorized
 	}
-	s, err := Sessions.Where(Sessions.TokenDigest.Eq(tokenDigest(token))).Preload(Sessions.User).First(ctx, db)
+	digest := tokenDigest(token)
+	s, err := activeSession(ctx, db, digest)
+	if err != nil || time.Since(s.LastActiveAt) <= time.Hour {
+		return s, err
+	}
+	// Competing requests may all see the old activity. Only the first
+	// refresh can still match it after waiting for the row lock.
+	now := time.Now()
+	_, err = Sessions.Where(Sessions.ID.Eq(s.ID), Sessions.LastActiveAt.Eq(s.LastActiveAt)).UpdateAll(ctx, db,
+		Sessions.LastActiveAt.Set(now), Sessions.UpdatedAt.Set(now),
+		Sessions.IPAddress.Set(d.IP), Sessions.UserAgent.Set(d.UserAgent))
+	if err != nil {
+		return Session{}, err
+	}
+	// A lost race can mean either another refresh or session revocation.
+	return activeSession(ctx, db, digest)
+}
+
+func activeSession(ctx context.Context, db record.DB, digest string) (Session, error) {
+	s, err := Sessions.Where(Sessions.TokenDigest.Eq(digest)).Preload(Sessions.User).First(ctx, db)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Session{}, ErrUnauthorized
 	}
@@ -88,17 +107,6 @@ func Resume(ctx context.Context, db record.DB, token string, d Device) (Session,
 	}
 	if s.User == nil || s.User.Status != "active" {
 		return Session{}, ErrUnauthorized
-	}
-	if time.Since(s.LastActiveAt) > time.Hour {
-		updated, err := Sessions.Update(ctx, db, s.ID, Sessions.LastActiveAt.Set(time.Now()), Sessions.IPAddress.Set(d.IP), Sessions.UserAgent.Set(d.UserAgent))
-		if errors.Is(err, pgx.ErrNoRows) {
-			return Session{}, ErrUnauthorized
-		}
-		if err != nil {
-			return Session{}, err
-		}
-		updated.User = s.User
-		s = updated
 	}
 	return s, nil
 }
