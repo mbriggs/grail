@@ -170,15 +170,17 @@ func (r *messageRenderer) delivery(ctx context.Context, room int64, event cable.
 	return html, nil
 }
 
-func (a *app) messageChannel(ctx context.Context, s chat.Session, visit chat.Visit, room int64) (actioncable.Channel, error) {
-	roster, stop := a.cable.Subscribe(fmt.Sprintf("rooms:%d", s.UserID))
-	sub, err := a.remote.Subscribe(ctx, fmt.Sprintf("messages:%d", room))
+func (ch *roomChannel) messages(ctx context.Context) (actioncable.Channel, error) {
+	room, visit := ch.room, ch.visit
+	roster, stop := ch.cable.Subscribe(fmt.Sprintf("rooms:%d", ch.session.UserID))
+	sub, err := ch.remote.Subscribe(ctx, fmt.Sprintf("messages:%d", room))
 	if err != nil {
 		stop()
 		return actioncable.Channel{}, err
 	}
 	channel := actioncable.Channel{Close: func() { stop(); sub.Close() }}
-	if err := a.changes.check(ctx, visit); err != nil {
+	check := func(ctx context.Context) error { return ch.changes.check(ctx, visit) }
+	if err := check(ctx); err != nil {
 		return channel, err
 	}
 	messages := func(ctx context.Context, send actioncable.Transmit) error {
@@ -191,7 +193,7 @@ func (a *app) messageChannel(ctx context.Context, s chat.Session, visit chat.Vis
 			if err != nil {
 				return err
 			}
-			html, err := a.changes.delivery(ctx, room, event, visit)
+			html, err := ch.changes.delivery(ctx, room, event, visit)
 			if err != nil {
 				return err
 			}
@@ -200,29 +202,7 @@ func (a *app) messageChannel(ctx context.Context, s chat.Session, visit chat.Vis
 			}
 		}
 	}
-	memberships := func(ctx context.Context, send actioncable.Transmit) error {
-		tick := time.NewTicker(20 * time.Second)
-		defer tick.Stop()
-		for {
-			changed := false
-			select {
-			case <-ctx.Done():
-				return nil
-			case <-roster:
-				changed = true
-			case <-tick.C:
-			}
-			if err := a.changes.check(ctx, visit); err != nil {
-				return err
-			}
-			if !changed {
-				continue
-			}
-			if err := send(ctx, refreshStream); err != nil {
-				return err
-			}
-		}
-	}
-	channel.Stream = actioncable.Streams(messages, memberships)
+	refresh := func(ctx context.Context, send actioncable.Transmit) error { return send(ctx, refreshStream) }
+	channel.Stream = actioncable.Streams(messages, watchVisit(roster, check, refresh, nil))
 	return channel, nil
 }

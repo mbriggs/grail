@@ -1436,10 +1436,11 @@ reconnect. A signed stream name identifies the room but grants no access.
 Rejecting a room leaves other subscriptions live. Revoking the session
 ends the socket.
 
-Use the existing [connection](actioncable/server.go) and
-[channel](actioncable/channel.go) callbacks as the baseline. Compare
-the application convention with [Campfire’s closures](examples/campfire/web/cable.go)
-before adding framework types. Keep ordinary callbacks available.
+[Campfire](examples/campfire/web/cable.go) implements both lifetimes with
+private structs and ordinary [connection](actioncable/server.go) and
+[channel](actioncable/channel.go) callbacks. The [comparison](COVERAGE.md#application-cable)
+supports sharing the authorization loop while keeping the framework API
+unchanged.
 
 ### D52. How should a SQLite queue fit into a worker?
 

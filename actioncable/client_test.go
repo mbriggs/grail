@@ -15,7 +15,8 @@ import (
 	"grail/actioncable"
 )
 
-func TestRailsClient(t *testing.T) {
+func railsBundle(t *testing.T) string {
+	t.Helper()
 	root := os.Getenv("GRAIL_RAILS_ROOT")
 	if root == "" {
 		t.Skip("set GRAIL_RAILS_ROOT for the Rails client bundle")
@@ -30,6 +31,11 @@ func TestRailsClient(t *testing.T) {
 	if err := exec.CommandContext(t.Context(), "node", "-e", "process.exit(typeof WebSocket === 'function' ? 0 : 1)").Run(); err != nil {
 		t.Skip("requires Node with WebSocket")
 	}
+	return bundle
+}
+
+func TestRailsClient(t *testing.T) {
+	bundle := railsBundle(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	closed := make(chan struct{})

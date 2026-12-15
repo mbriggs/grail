@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"grail/actioncable"
-	"grail/examples/campfire/chat"
 )
 
 const refreshStream = `<turbo-stream action="refresh"></turbo-stream>`
@@ -67,27 +66,25 @@ func (a *app) roomNumber(kind string, params json.RawMessage) (int64, error) {
 
 // Only sidebar streams belong on Turbo's general channel. Every notification
 // is scoped to the authenticated viewer, even for the shared "rooms" name.
-func (a *app) sidebar(s chat.Session, active func(context.Context) error) actioncable.Subscribe {
-	return func(ctx context.Context, params json.RawMessage) (actioncable.Channel, error) {
-		name, err := a.verifiedStream(params)
-		if err != nil || (name != "rooms" && name != streamName("User", s.UserID, "rooms")) {
-			return actioncable.Channel{}, actioncable.ErrReject
-		}
-		changes, stop := a.cable.Subscribe(fmt.Sprintf("user:%d", s.UserID), fmt.Sprintf("rooms:%d", s.UserID))
-		return actioncable.Channel{Close: stop, Stream: func(ctx context.Context, send actioncable.Transmit) error {
-			for {
-				select {
-				case <-ctx.Done():
-					return nil
-				case <-changes:
-					if err := active(ctx); err != nil {
-						return err
-					}
-					if err := send(ctx, refreshStream); err != nil {
-						return err
-					}
+func (c *applicationConnection) sidebar(ctx context.Context, params json.RawMessage) (actioncable.Channel, error) {
+	name, err := c.verifiedStream(params)
+	if err != nil || (name != "rooms" && name != streamName("User", c.session.UserID, "rooms")) {
+		return actioncable.Channel{}, actioncable.ErrReject
+	}
+	changes, stop := c.cable.Subscribe(fmt.Sprintf("user:%d", c.session.UserID), fmt.Sprintf("rooms:%d", c.session.UserID))
+	return actioncable.Channel{Close: stop, Stream: func(ctx context.Context, send actioncable.Transmit) error {
+		for {
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-changes:
+				if err := c.activeSession(ctx); err != nil {
+					return err
+				}
+				if err := send(ctx, refreshStream); err != nil {
+					return err
 				}
 			}
-		}}, nil
-	}
+		}
+	}}, nil
 }

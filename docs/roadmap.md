@@ -18,10 +18,6 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
 
 ## Then · Complete the Campfire workflow
 
-- [ ] **Application Cable ([D54](../DECISIONS.md#d54-give-application-cable-a-connection-and-a-channel)).**
-  Compare application bases with today's callbacks. Share one socket between
-  two rooms, revoke one membership, reconnect and then revoke the session.
-  Exercise the Rails JS client and retained replay during trim on both engines.
 - [ ] **Attachment lifecycle.** Start with an authorized download and an
   avatar replacement. Share one blob across owners. Verify checksum failure,
   partial upload, rollback, abandoned uploads, concurrent variant generation,

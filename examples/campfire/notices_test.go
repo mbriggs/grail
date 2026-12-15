@@ -26,22 +26,28 @@ type roomSocket struct {
 	ws  *websocket.Conn
 }
 
-func (s roomSocket) expect(kind, id string) json.RawMessage {
+type roomFrame struct {
+	Type, Identifier string
+	Message          json.RawMessage
+}
+
+func (s roomSocket) next() roomFrame {
 	s.t.Helper()
 	for {
-		var frame struct {
-			Type, Identifier string
-			Message          json.RawMessage
-		}
+		var frame roomFrame
 		check(s.t, wsjson.Read(s.ctx, s.ws, &frame))
-		if frame.Type == "ping" {
-			continue
+		if frame.Type != "ping" {
+			return frame
 		}
-		if frame.Type != kind || frame.Identifier != id {
-			s.t.Fatalf("want %s %s, got %+v", kind, id, frame)
-		}
-		return frame.Message
 	}
+}
+func (s roomSocket) expect(kind, id string) json.RawMessage {
+	s.t.Helper()
+	frame := s.next()
+	if frame.Type != kind || frame.Identifier != id {
+		s.t.Fatalf("want %s %s, got %+v", kind, id, frame)
+	}
+	return frame.Message
 }
 func (s roomSocket) subscribe(id, want string) {
 	s.t.Helper()

@@ -20,6 +20,14 @@ func sessionID(id int64) actioncable.RemoteID {
 	return actioncable.RemoteID(fmt.Sprintf("campfire/session/%d", id))
 }
 
+// One per authenticated socket. Only the serial heartbeat updates checked.
+// Subscription producers can recheck the immutable identity concurrently.
+type applicationConnection struct {
+	*app
+	session chat.Session
+	checked time.Time
+}
+
 func (a *app) connectCable(r *http.Request) (actioncable.Connection, error) {
 	cookie, err := r.Cookie(web.HostCookieName(r, "session_token"))
 	if err != nil {
@@ -36,51 +44,57 @@ func (a *app) connectCable(r *http.Request) (actioncable.Connection, error) {
 	if err != nil {
 		return actioncable.Connection{}, err
 	}
-	activeSession := func(ctx context.Context) error {
-		active := chat.Users.Where(chat.Users.Status.Eq("active"))
-		exists, err := chat.Sessions.Where(chat.Sessions.ID.Eq(session.ID), chat.Sessions.UserID.Eq(session.UserID), chat.Sessions.UserID.InQuery(chat.Users.ID.SelectFrom(active))).Exists(ctx, a.db)
-		if err != nil {
-			return err
-		}
-		if !exists {
-			return actioncable.ErrUnauthorized
-		}
-		return nil
-	}
+	c := &applicationConnection{app: a, session: session}
 	// Cover a sign-out between authenticating the cookie and capturing the stream head.
-	if err := activeSession(r.Context()); err != nil {
+	if err := c.activeSession(r.Context()); err != nil {
 		remote.Close()
 		return actioncable.Connection{}, err
 	}
-	checked := time.Now()
+	c.checked = time.Now()
 	return actioncable.Connection{
 		Remote: remote,
 		Channels: map[string]actioncable.Subscribe{
-			"RoomMessagesChannel":        a.roomSubscription(session, "messages"),
-			"Turbo::StreamsChannel":      a.sidebar(session, activeSession),
-			"RoomChannel":                a.roomSubscription(session, "room"),
-			"PresenceChannel":            a.roomSubscription(session, "presence"),
-			"TypingNotificationsChannel": a.roomSubscription(session, "typing"),
-			"ReadRoomsChannel":           a.roomNotices(session, false),
-			"UnreadRoomsChannel":         a.roomNotices(session, true),
+			"RoomMessagesChannel":        c.roomSubscription("messages"),
+			"Turbo::StreamsChannel":      c.sidebar,
+			"RoomChannel":                c.roomSubscription("room"),
+			"PresenceChannel":            c.roomSubscription("presence"),
+			"TypingNotificationsChannel": c.roomSubscription("typing"),
+			"ReadRoomsChannel":           c.roomNotices(false),
+			"UnreadRoomsChannel":         c.roomNotices(true),
 		},
-		Check: func(ctx context.Context) error {
-			if time.Since(checked) < time.Minute {
-				return nil
-			}
-			checked = time.Now()
-			return activeSession(ctx)
-		},
+		Check: c.check,
 	}, nil
 }
 
-func (a *app) roomNotices(s chat.Session, unread bool) actioncable.Subscribe {
+func (c *applicationConnection) check(ctx context.Context) error {
+	if time.Since(c.checked) < time.Minute {
+		return nil
+	}
+	c.checked = time.Now()
+	return c.activeSession(ctx)
+}
+
+func (c *applicationConnection) activeSession(ctx context.Context) error {
+	session := c.session
+	active := chat.Users.Where(chat.Users.Status.Eq("active"))
+	exists, err := chat.Sessions.Where(chat.Sessions.ID.Eq(session.ID), chat.Sessions.UserID.Eq(session.UserID), chat.Sessions.UserID.InQuery(chat.Users.ID.SelectFrom(active))).Exists(ctx, c.db)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return actioncable.ErrUnauthorized
+	}
+	return nil
+}
+
+func (c *applicationConnection) roomNotices(unread bool) actioncable.Subscribe {
 	return func(ctx context.Context, _ json.RawMessage) (actioncable.Channel, error) {
+		s := c.session
 		topic, key := chat.ReadTopic(s.UserID), "room_id"
 		if unread {
 			topic, key = chat.UnreadTopic(s.UserID), "roomId"
 		}
-		sub, err := a.remote.Subscribe(ctx, topic)
+		sub, err := c.remote.Subscribe(ctx, topic)
 		if err != nil {
 			return actioncable.Channel{}, err
 		}
@@ -94,7 +108,7 @@ func (a *app) roomNotices(s chat.Session, unread bool) actioncable.Subscribe {
 				if err := json.Unmarshal(msg.Payload, &notice); err != nil {
 					return err
 				}
-				visible, err := notice.Visible(ctx, a.db, s, unread)
+				visible, err := notice.Visible(ctx, c.db, s, unread)
 				if err != nil {
 					return err
 				}
@@ -116,101 +130,125 @@ func roomError(err error) error {
 	return err
 }
 
-func (a *app) roomSubscription(s chat.Session, kind string) actioncable.Subscribe {
+// Each identifier gets its own visit, including subscriptions on one socket.
+type roomChannel struct {
+	*applicationConnection
+	room  int64
+	visit chat.Visit
+}
+
+func (c *applicationConnection) roomSubscription(kind string) actioncable.Subscribe {
 	return func(ctx context.Context, params json.RawMessage) (actioncable.Channel, error) {
-		room, err := a.roomNumber(kind, params)
+		room, err := c.roomNumber(kind, params)
 		if err != nil {
 			return actioncable.Channel{}, err
 		}
-		visit, err := s.Visit(ctx, a.db, room)
+		visit, err := c.session.Visit(ctx, c.db, room)
 		if err != nil {
 			return actioncable.Channel{}, roomError(err)
 		}
+		ch := &roomChannel{c, room, visit}
 		if kind == "messages" {
-			return a.messageChannel(ctx, s, visit, room)
+			return ch.messages(ctx)
 		}
-		topics := []string{fmt.Sprintf("user:%d", s.UserID)}
-		var update func(context.Context, actioncable.Transmit) error
-		var actions map[string]actioncable.Action
-		action := func(fn func(context.Context, record.DB) error) actioncable.Action {
-			return func(ctx context.Context, _ json.RawMessage) (any, error) { return nil, roomError(fn(ctx, a.db)) }
+		return ch.watch(ctx, kind)
+	}
+}
+
+func (ch *roomChannel) checkVisit(ctx context.Context) error {
+	allowed, err := ch.visit.Allowed(ctx, ch.db)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return actioncable.ErrReject
+	}
+	return nil
+}
+
+func (ch *roomChannel) watch(ctx context.Context, kind string) (actioncable.Channel, error) {
+	visit := ch.visit
+	topics := []string{fmt.Sprintf("user:%d", ch.session.UserID)}
+	var update, periodic actioncable.Stream
+	var actions map[string]actioncable.Action
+	action := func(fn func(context.Context, record.DB) error) actioncable.Action {
+		return func(ctx context.Context, _ json.RawMessage) (any, error) { return nil, roomError(fn(ctx, ch.db)) }
+	}
+	switch kind {
+	case "room":
+		topics = append(topics, fmt.Sprintf("room:%d", ch.room), fmt.Sprintf("rooms:%d", ch.session.UserID))
+		update = func(ctx context.Context, send actioncable.Transmit) error { return send(ctx, "refresh") }
+	case "presence":
+		actions = map[string]actioncable.Action{"present": action(visit.Present), "absent": action(visit.Leave), "refresh": action(visit.Refresh)}
+	case "typing":
+		topics = append(topics, visit.TypingTopic())
+		actions = map[string]actioncable.Action{"start": action(visit.Typing), "stop": action(visit.Leave)}
+		update = ch.typingChanges()
+		periodic = update
+	}
+	changes, stop := ch.cable.Subscribe(topics...)
+	channel := actioncable.Channel{Actions: actions, Close: func() {
+		stop()
+		if actions == nil {
+			return
 		}
-		switch kind {
-		case "room":
-			topics = append(topics, fmt.Sprintf("room:%d", room), fmt.Sprintf("rooms:%d", s.UserID))
-			update = func(ctx context.Context, send actioncable.Transmit) error { return send(ctx, "refresh") }
-		case "presence":
-			actions = map[string]actioncable.Action{"present": action(visit.Present), "absent": action(visit.Leave), "refresh": action(visit.Refresh)}
-		case "typing":
-			topics = append(topics, visit.TypingTopic())
-			actions = map[string]actioncable.Action{"start": action(visit.Typing), "stop": action(visit.Leave)}
-			update = a.typingChanges(visit)
+		cleanup, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if err := visit.Leave(cleanup, ch.db); err != nil {
+			slog.Warn("room connection cleanup failed", "error", err)
 		}
-		changes, stop := a.cable.Subscribe(topics...)
-		channel := actioncable.Channel{Actions: actions, Close: func() {
-			stop()
-			if actions == nil {
-				return
-			}
-			cleanup, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			defer cancel()
-			if err := visit.Leave(cleanup, a.db); err != nil {
-				slog.Warn("room connection cleanup failed", "error", err)
-			}
-		}}
-		check := func(ctx context.Context) error {
-			allowed, err := visit.Allowed(ctx, a.db)
-			if err != nil {
+	}}
+	if kind == "presence" {
+		if err := visit.Present(ctx, ch.db); err != nil {
+			return channel, roomError(err)
+		}
+	} else if err := ch.checkVisit(ctx); err != nil {
+		return channel, err
+	}
+	listen := watchVisit(changes, ch.checkVisit, update, periodic)
+	channel.Stream = func(ctx context.Context, send actioncable.Transmit) error {
+		if update != nil {
+			if err := update(ctx, send); err != nil {
 				return err
 			}
-			if !allowed {
-				return actioncable.ErrReject
-			}
-			return nil
 		}
-		if kind == "presence" {
-			if err := visit.Present(ctx, a.db); err != nil {
-				return channel, roomError(err)
+		return listen(ctx, send)
+	}
+	return channel, nil
+}
+
+// Check membership even when the listener misses a notification. Only
+// typing needs an update on quiet ticks to expire inactive typists.
+func watchVisit(changes <-chan struct{}, check func(context.Context) error, onChange, onTick actioncable.Stream) actioncable.Stream {
+	return func(ctx context.Context, send actioncable.Transmit) error {
+		tick := time.NewTicker(20 * time.Second)
+		defer tick.Stop()
+		for {
+			var update actioncable.Stream
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-tick.C:
+				update = onTick
+			case <-changes:
+				update = onChange
 			}
-		} else if err := check(ctx); err != nil {
-			return channel, err
-		}
-		channel.Stream = func(ctx context.Context, send actioncable.Transmit) error {
-			tick := time.NewTicker(20 * time.Second)
-			defer tick.Stop()
+			if err := check(ctx); err != nil {
+				return err
+			}
 			if update != nil {
 				if err := update(ctx, send); err != nil {
 					return err
 				}
 			}
-			for {
-				changed := false
-				select {
-				case <-ctx.Done():
-					return nil
-				case <-tick.C:
-				case <-changes:
-					changed = true
-				}
-				if err := check(ctx); err != nil {
-					return err
-				}
-				if update == nil || (!changed && kind != "typing") {
-					continue
-				}
-				if err := update(ctx, send); err != nil {
-					return err
-				}
-			}
 		}
-		return channel, nil
 	}
 }
 
-func (a *app) typingChanges(visit chat.Visit) func(context.Context, actioncable.Transmit) error {
+func (ch *roomChannel) typingChanges() actioncable.Stream {
 	var previous map[int64]chat.Typist
 	return func(ctx context.Context, send actioncable.Transmit) error {
-		users, err := visit.Typists(ctx, a.db)
+		users, err := ch.visit.Typists(ctx, ch.db)
 		if err != nil {
 			return err
 		}

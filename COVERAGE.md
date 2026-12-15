@@ -1275,6 +1275,39 @@ Five race-enabled PostgreSQL and SQLite runs synchronized 12 callers after
 their initial miss in [typed repairs](cache/values_test.go) and
 [shard fetches](cache/sharded_test.go). Each required one loader call.
 
+## Application Cable
+
+[Campfire](examples/campfire/web/cable.go) keeps session identity on one
+connection and the original membership on each room channel. The
+[two-room test](examples/campfire/application_cable_test.go) accepts either
+order for the surviving refresh and the rejection. It checks continued
+delivery, reconnect, refusal of a previously signed stream and refusal
+of a logged-out session cookie. The [Rails consumer](examples/campfire/testdata/rooms_client.mjs)
+uses the same server, forgets the rejected subscription, reconnects the
+survivor and stops reconnecting after logout. A [virtual clock](examples/campfire/web/cable_test.go)
+checks silent intervals and typing expiry. A separate PostgreSQL check
+ages the heartbeat after a missed session or account revocation.
+
+[Retained replay](actioncable/replay_test.go) uses the Rails JavaScript
+client with both PostgreSQL and SQLite. A one-message page forces another
+read after trim removes an unread position. The fixture maps the gap to
+one rejection. The sibling still delivers and a fresh cursor can resume.
+This tests a known recovery position. It does not reconstruct application
+state, run the Solid Cable adapter or prove that an in-flight frame can
+be recalled. The Campfire timeline uses its own [HTTP reconciliation](examples/campfire/PORT.md#signed-streams-and-unread-events).
+
+Compared with the closures at ca6150b, the three Campfire files grew from
+559 to 574 lines. One membership loop now serves all room channels.
+Framework production code, public concepts, generated code and SQL are
+unchanged. Three alternating warm-dependency compiles per version on
+Go 1.27.3, M5 Pro, six Go processors gave median web compile times of
+3.172 and 3.197 seconds and archives of 132.15 and 133.06 MB.
+[BenchmarkCableSetup](examples/campfire/web/cable_test.go) measured
+authentication, two RoomChannel subscriptions and teardown with real
+PostgreSQL. Three runs of 200 iterations gave medians of 201 and 199 µs,
+44,266 and 42,981 bytes, 545 and 540 allocations. Timing ranges overlap.
+The benchmark excludes network framing and live delivery.
+
 ## Verified slices
 
 | Area | Reference | Evidence |

@@ -41,6 +41,46 @@ const echo = consumer.subscriptions.create({channel: "Echo", room_id: 7}, {
 
 The [client integration test](client_test.go) runs the sibling Rails checkout’s JavaScript bundle under Node with a real WebSocket. It skips when the bundle or Node WebSocket is unavailable. The [socket tests](server_test.go) run with Go alone.
 
+## Application connections and channels
+
+For an authenticated application, keep identity on one object per socket.
+Allocate state for each room inside the subscription callback. For example,
+[Campfire](../examples/campfire/web/cable.go) uses these private types.
+
+```go
+type applicationConnection struct {
+    *app
+    session chat.Session
+    checked time.Time
+}
+
+type roomChannel struct {
+    *applicationConnection
+    room  int64
+    visit chat.Visit
+}
+```
+
+Connect authenticates the cookie and subscribes to remote disconnects.
+It checks the session again before welcome to cover a logout during setup.
+The heartbeat owns `checked`. Channel producers can read the session
+concurrently. Each room gets a fresh visit tied to its original membership.
+[Messages](../examples/campfire/web/message_stream.go) check that visit
+again after rendering, including when another viewer populated the cache.
+
+Return `ErrReject` when a room loses access. The Rails client forgets the
+rejected identifier and keeps the other rooms. A reconnect reloads the
+remaining subscriptions. Always reauthorize, even if the caller presents
+a previously signed room name. Return `ErrUnauthorized` for session loss
+to stop reconnection across the entire socket.
+
+For retained streams, decide how the client learns that it needs a new
+snapshot. The [replay test](replay_test.go) rejects one stale cursor,
+serves the other and lets the client resume with a known fresh position.
+Campfire instead reconnects and reconciles its visible page with an
+authorized HTTP read. Never advance past a gap without recovering the
+missing application state.
+
 ## Lifecycle and access control
 
 - A single Origin header must match the HTTP or HTTPS origin of the request. Set Server.Origin to the exact public origin behind a TLS terminator. Requests without a browser origin and clients without the JSON subprotocol are refused.

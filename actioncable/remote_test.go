@@ -23,6 +23,11 @@ func TestRemotePostgres(t *testing.T) {
 }
 
 func TestRemoteSQLite(t *testing.T) {
+	exerciseRemote(t, sqliteLog(t))
+}
+
+func sqliteLog(t *testing.T) cable.SQLite {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "control.sqlite3")
 	runner := migrate.Runner{SQLitePath: path, Sources: []fs.FS{cable.SQLiteMigrations()}}
 	if err := runner.Migrate(t.Context()); err != nil {
@@ -34,7 +39,7 @@ func TestRemoteSQLite(t *testing.T) {
 	}
 	t.Cleanup(func() { db.Close() })
 	db.SetMaxOpenConns(1)
-	exerciseRemote(t, cable.SQLite{DB: db})
+	return cable.SQLite{DB: db}
 }
 
 func exerciseRemote(t *testing.T, log interface {
