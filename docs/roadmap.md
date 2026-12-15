@@ -4,8 +4,9 @@ The [design principles](../DESIGN.md#governing-principles) govern this
 roadmap. Reviews suggest work. Prioritize it by the application behavior
 at risk, the evidence we can establish and the complexity we can remove.
 
-The verification and build baselines are in place. The scaffold and inline references need
-public integration. Mail and SQLite workers await D50–D52. SQL input errors
+The verification and build baselines are in place. The scaffold, inline references
+and outbound mail need public integration. Inbound mail and SQLite workers
+await D51–D52. SQL input errors
 await [D53](../DECISIONS.md#d53-where-should-sql-failures-become-input-errors).
 Use the [fixed workloads](record.md#pointer-tag-baseline)
 to assess the cost of new public APIs.
@@ -397,8 +398,10 @@ can involve a package, editable generated code or a library integration.
   checks legacy rows, rich parts, rollback and first-commit semantics.
   Both [text commands](../internal/outbound/mailbox.go) preserve job order
   and plain bodies with optional HTML and files in a test schema.
-- [ ] **Outbound API.** Resolve [D50](../DECISIONS.md#d50-what-should-an-outbound-message-own).
-  Exercise the public encoder and capture through Stockroom and Campfire.
+- [ ] **Outbound API.** Apply [D50](../DECISIONS.md#d50-what-should-an-outbound-message-own).
+  Exercise plain messages and conventional text and HTML views through
+  Stockroom and Campfire. Verify Reply-To, display names, attachment
+  capture and rejection of invalid UTF-8 before delivery.
   Check both mailbox commands and read legacy and rich deliveries together.
 - [x] **Inbound trial.** [Stockroom](../examples/store/inventory/mail_test.go)
   routes duplicate replies through a local TLS relay. [PostgreSQL checks](../internal/mailbox/inbound_test.go)

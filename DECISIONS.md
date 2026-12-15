@@ -1214,27 +1214,30 @@ the subscriber can remain authorized while a mentioned member leaves.
 Resolve slots outside the shared event cache and in-flight render.
 Keep the existing fast path for ordinary messages.
 
-## Pending
-
 ### D50. What should an outbound message own?
 
-Keep the simple `mailer.Message{Recipient, Subject, Body}` for capture.
-Recommend adding optional HTML and attachments to the same message and
-supplying sender, stable ID and date at encoding time. For example:
+Use one `mailer.Message` for composition, preview, local capture and
+delivery. Plain text needs only a recipient, subject and body. Support
+HTML, ordered attachments, Reply-To and display names. Keep MIME encoding
+separate from delivery. Field and helper names below are illustrative.
+
+Mailers follow controller conventions for view lookup. Share the renderer,
+helpers, layouts and partials. A mailer action returns a message and needs
+no HTTP request. For example, `UserMailer.Welcome` can supply data to
+`user_mailer/welcome.text.grail` and `user_mailer/welcome.html.grail`:
 
 ```go
-msg := mailer.Message{Recipient: subscriber.Email, Subject: subject, Body: text, HTML: html}
-wire, err := msg.Encode(mailer.Headers{From: sender, ID: id, Date: now})
-if err != nil {
-    return err
+func (m *UserMailer) Welcome(user User) mailer.Message {
+    return mailer.To(user.Email).Subject("Welcome!").Render(user)
 }
-return send(ctx, wire)
 ```
 
-An ordinary Go function can deliver bytes or save a preview. The
-application selects a transport and retry policy. Keep the fresh lookup
-on each external attempt and the local transactional worker separate.
-Do not send from inside a transaction that can roll back.
+A plain message needs no templates. Surface rendering and encoding
+failures before delivery. Supply a stable message ID across retries.
+The application selects a transport and retry policy. Enqueue the intent
+to send and look up current recipients and permissions on each external
+attempt. Keep local transactional capture separate. Never send externally
+inside a transaction that can roll back.
 
 The [Stockroom trial](examples/store/README.md#preview-and-delivery)
 wraps Message in a second type. That preserves today's comparable record
@@ -1243,8 +1246,8 @@ A file slice on Message breaks struct equality. The current capture schema
 also stores only text. Keep recipient selection, provider credentials and
 attachment size policy in the application.
 
-Recommend capturing explicit parts for local tests. This lets an assertion
-read `messages[0].Files[0].Data` directly. Exact delivery bytes belong at
+Capture explicit parts for local tests. This lets an assertion read
+`messages[0].Attachments[0].Data` directly. Exact delivery bytes belong at
 the transport boundary, where tests can already intercept them. Revisit
 raw MIME if replaying the original wire becomes a requirement.
 
@@ -1284,6 +1287,8 @@ archive by 120,026. Three 300 ms BenchmarkRestockPreview runs used 132
 allocations and about 9 KB per preview. Preview issues no SQL. Each send
 attempt uses one subscriber read in addition to the job protocol.
 Recheck these costs when removing the trial wrapper.
+
+## Pending
 
 ### D51. Where does inbound delivery commit?
 
