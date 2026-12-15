@@ -344,6 +344,8 @@ can involve a package, editable generated code or a library integration.
 - [x] **Rich text.** [Compare user mentions and emoji](../examples/campfire/web/inline_test.go)
   with Action Text batch lookup. [Clipboard and edit checks](../examples/campfire/PORT.md#clipboard-and-edit-round-trips)
   preserve leading blank lines in code blocks across repeated saves.
+  [Search](../examples/campfire/searches_test.go) uses the saved fragment
+  so filtering markup keeps word boundaries stable across edits.
 - [x] **Inline editing trial (D13).** [Campfire](../examples/campfire/PORT.md#inline-reference-trial)
   checks PostgreSQL, Chromium and Action Text, including repeated slots,
   forged references, canonical storage, per-room visibility, cached

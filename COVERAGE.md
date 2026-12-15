@@ -373,6 +373,9 @@ with zero through three initial line feeds, including after a discarded
 image or comment. Chromium checks a leading blank line through
 [send and reload](examples/campfire/testdata/composer.mjs) and
 [paste, edit and save again](examples/campfire/testdata/paste.mjs).
+[Campfire search](examples/campfire/searches_test.go) checks that a word
+between a discarded comment and an unverified attachment matches in
+PostgreSQL both on first save and after resubmitting the stored markup.
 
 [Asset revalidation](examples/campfire/web/assets_test.go) serves two
 equal-length stylesheets at one URL in successive deployments. A current

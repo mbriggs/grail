@@ -42,8 +42,16 @@ func (p Post) prepare() (preparedPost, error) {
 		if err != nil {
 			return result, ErrBody
 		}
-		result.text = doc.Text
 		result.markup = string(doc.HTML)
+		// Filtering can join text nodes. Derive search terms from the
+		// saved fragment so an unchanged edit keeps the same word breaks.
+		if result.markup != p.Body {
+			doc, err = richtext.Parse(result.markup)
+			if err != nil {
+				return result, ErrBody
+			}
+		}
+		result.text = doc.Text
 	}
 	if strings.TrimSpace(result.text) == "" {
 		result.text = ""

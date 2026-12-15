@@ -15,6 +15,28 @@ import (
 	"grail/migrate"
 )
 
+func TestSearchFilteredMarkup(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), database(t)
+	installed(t, db)
+	u := chat.User{ID: 1}
+	post := chat.Post{Rich: true, Body: "<pre>alpha\n<!-- cut -->beta\n<action-text-attachment></action-text-attachment>gamma</pre>"}
+	m, err := u.Post(ctx, db, 1, post)
+	check(t, err)
+	assertSearch := func(stage string) {
+		t.Helper()
+		rows, err := u.SearchMessages(ctx, db, "beta")
+		check(t, err)
+		if len(rows) != 1 || rows[0].ID != m.ID || rows[0].Body != "alpha\nbeta\ngamma" || rows[0].BodyHtml != "<pre>alpha\nbeta\ngamma</pre>" {
+			t.Errorf("%s: search returned %+v", stage, rows)
+		}
+	}
+	assertSearch("post")
+	post.Body = m.BodyHtml
+	check(t, u.ReviseMessage(ctx, db, 1, m.ID, post))
+	assertSearch("unchanged edit")
+}
+
 func TestSearches(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), database(t)
