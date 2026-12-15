@@ -152,6 +152,7 @@ github.com/mbriggs/grail/web.TestMaskedSessionToken
 github.com/mbriggs/grail/examples/sqlite.TestDirectPhoto
 github.com/mbriggs/grail/examples/sqlite.TestAbandonedPhoto
 github.com/mbriggs/grail/examples/sqlite.TestLocationEdits
+github.com/mbriggs/grail/examples/sqlite.TestSparseLocations
 github.com/mbriggs/grail/examples/store.TestReplyWorker
 github.com/mbriggs/grail/examples/store.TestReplyMaintenance
 github.com/mbriggs/grail/examples/store.TestDeliveryWorker

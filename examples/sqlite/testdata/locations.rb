@@ -23,8 +23,9 @@ end
 product = Product.find(1)
 first, last = product.placements.order(:id)
 view = ActionView::Base.empty
+indices = [0, 73, 11].each
 fields = view.fields_for(:product, product) do |form|
-  form.fields_for(:placements, [first, Placement.new, last]) do |row|
+  form.fields_for(:placements, [first, Placement.new, last], child_index: -> { indices.next }) do |row|
     row.text_field(:aisle) + (row.object.persisted? ? row.check_box(:_destroy) : "")
   end
 end

@@ -977,12 +977,27 @@ A trigger aborts the last delete after the stock update, job, broadcast,
 placement update and insert. None survive and the callback stays silent.
 Retry after removing the trigger commits once.
 
-This adds 270 application lines including the view. No framework API or
-generated code changed. Each page load reads the product and the warehouse
-list. Each changed child takes one scoped write. A child-only edit also
-touches the parent. Build time, artifact size and allocations are unmeasured.
-This covers one level with a fixed warehouse list. It leaves arbitrary
-client-added rows, reordering and collection replacement separate.
+Action View supplies child indices 0, 73 and 11 via `child_index`.
+The old handler rejected the same submission with 409. The new one
+matches current warehouse snapshots independently of index and verifies
+each saved ID. `TestSparseLocations` adds a warehouse between display and
+submission, checks the new field order after 422 and rejects duplicate
+slots, malformed indices and stale replay. Chromium adds, cancels and
+re-adds a row before the error and saves another with scripting disabled.
+This covers one level, with one placement per authorized warehouse.
+The browser cannot create warehouses or replace the whole collection.
+
+The editor grew from 270 to 317 application lines including markup and
+script. Framework code, public concepts and generated sources stayed
+unchanged. The page still reads the product and the warehouse list.
+Each changed child takes one scoped write. A child-only edit also touches
+the parent. [BenchmarkLocationBinding](examples/sqlite/locations_test.go)
+measures three submitted slots including the row slice copy and excluding
+SQL and rendering. Median of three 250 ms runs on Go 1.27.3 darwin/arm64
+moved from 1.65 to 2.20 µs, 3,664 to 4,597 bytes and 43 to 56 allocations.
+Build time and archive size were unmeasured. Warehouse identity and
+omission rules belong to the shop. A shared nested binder needs another
+caller with matching semantics.
 
 [PostgreSQL and SQLite order histories](record/nested_history_test.go)
 cover 16 patches and nine replacements of two lines per engine.

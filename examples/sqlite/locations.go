@@ -10,6 +10,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
@@ -44,6 +45,7 @@ type locationRow struct {
 	ID                                   int64
 	Form                                 web.Form[inventory.Placement]
 	remove, change                       bool
+	Added                                bool
 }
 
 var locationsPage = template.Must(web.Templates().Parse(`{{define "locations"}}<!doctype html>
@@ -54,13 +56,40 @@ var locationsPage = template.Must(web.Templates().Parse(`{{define "locations"}}<
 <input type="hidden" name="product[lock_version]" value="{{.Version}}">
 {{template "controls" .Form}}
 {{range .Rows}}
-<fieldset><legend>{{.Region}} / {{.Code}}</legend>
+{{if not .Existing}}<button type="button" hidden data-add>Add {{.Region}} / {{.Code}}</button>{{end}}
+<fieldset{{if .Added}} data-added{{end}}><legend>{{.Region}} / {{.Code}}</legend>
 <input type="hidden" name="{{.Scope}}[original]" value="{{.Original}}">
 {{if .Existing}}<input type="hidden" name="{{.Scope}}[id]" value="{{.ID}}">{{end}}
 {{template "controls" .Form}}
+{{if not .Existing}}<button type="button" hidden data-cancel>Cancel addition</button>{{end}}
 </fieldset>
 {{end}}
-<button>Save</button></form>{{end}}`))
+<button>Save</button></form>
+<script>
+let next = document.querySelectorAll("fieldset").length
+for (const add of document.querySelectorAll("[data-add]")) {
+  const row = add.nextElementSibling
+  const cancel = row.querySelector("[data-cancel]")
+  cancel.hidden = false
+  function discard() {
+    row.remove()
+    add.hidden = false
+  }
+  cancel.onclick = () => { discard(); add.focus() }
+  add.onclick = () => {
+    const index = "[" + next++ + "]"
+    for (const input of row.querySelectorAll("input")) {
+      input.name = input.name.replace(/\[\d+\]/, index)
+    }
+    const aisle = row.querySelector('input:not([type=hidden])')
+    aisle.value = ""
+    add.hidden = true
+    add.after(row)
+    aisle.focus()
+  }
+  if (!row.hasAttribute("data-added")) discard()
+}
+</script>{{end}}`))
 
 var stockFields = params.Permit(inventory.Products.InventoryCount)
 
@@ -163,38 +192,15 @@ func (page *locationPage) bind(product inventory.Product, values url.Values) err
 			return record.ErrStale
 		}
 	}
-	// Each submitted row must belong to one of the displayed warehouses.
-	// A whole row may be omitted. A stray ID without its row is a conflict.
-	pending := make(map[string]bool)
-	for key := range values {
-		if strings.HasPrefix(key, "product[placements_attributes]") {
-			pending[key] = true
-		}
+	submitted, err := page.placements(values)
+	if err != nil {
+		return err
 	}
 	for i := range page.Rows {
 		row := &page.Rows[i]
-		var submitted url.Values
-		if values.Has(row.Scope + "[original]") {
-			if !row.matches(values) {
-				return record.ErrStale
-			}
-			submitted = values
-			delete(pending, row.Scope+"[original]")
-			if row.Existing {
-				delete(pending, row.Scope+"[id]")
-			}
-		}
 		if !row.bind(submitted) {
 			valid = false
 		}
-		for _, field := range row.Form.Fields {
-			if submitted != nil {
-				delete(pending, field.Name)
-			}
-		}
-	}
-	if len(pending) != 0 {
-		return record.ErrStale
 	}
 	if !valid {
 		return errLocationInput
@@ -202,20 +208,61 @@ func (page *locationPage) bind(product inventory.Product, values url.Values) err
 	return nil
 }
 
-func (row locationRow) matches(values url.Values) bool {
-	original, err := params.Scalar[string](values[row.Scope+"[original]"])
-	if err != nil || original != row.Original {
-		return false
+var placementScope = regexp.MustCompile(`^product\[placements_attributes\]\[(0|[1-9][0-9]*)\]$`)
+
+// An index groups controls. It never selects a warehouse or sizes a slice.
+// Match the original slot against the current catalog, then re-key its
+// controls for redisplay in the current warehouse order.
+func (page *locationPage) placements(values url.Values) (url.Values, error) {
+	if values == nil {
+		return nil, nil
 	}
-	ids := values[row.Scope+"[id]"]
-	if !row.Existing {
-		return len(ids) == 0
+	scopes := map[string]string{}
+	pending := map[string]bool{}
+	for key, raw := range values {
+		if !strings.HasPrefix(key, "product[placements_attributes]") {
+			continue
+		}
+		pending[key] = true
+		if scope, ok := strings.CutSuffix(key, "[original]"); ok {
+			original, err := params.Scalar[string](raw)
+			if err != nil || scopes[original] != "" || !placementScope.MatchString(scope) {
+				return nil, record.ErrStale
+			}
+			scopes[original] = scope
+		}
 	}
-	id, err := params.Scalar[int64](ids)
-	return err == nil && id == row.ID
+	submitted := make(url.Values, len(scopes)*2)
+	for i := range page.Rows {
+		row := &page.Rows[i]
+		scope, ok := scopes[row.Original]
+		if !ok {
+			continue
+		}
+		delete(pending, scope+"[original]")
+		submitted[row.Scope+"[aisle]"] = values[scope+"[aisle]"]
+		delete(pending, scope+"[aisle]")
+		if row.Existing {
+			id, err := params.Scalar[int64](values[scope+"[id]"])
+			if err != nil || id != row.ID {
+				return nil, record.ErrStale
+			}
+			delete(pending, scope+"[id]")
+			submitted[row.Scope+"[_destroy]"] = values[scope+"[_destroy]"]
+			delete(pending, scope+"[_destroy]")
+		}
+	}
+	if len(pending) != 0 {
+		return nil, record.ErrStale
+	}
+	return submitted, nil
 }
 
 func (row *locationRow) bind(values url.Values) bool {
+	if !values.Has(row.Scope + "[aisle]") {
+		values = nil
+	}
+	row.Added = values != nil && !row.Existing
 	row.Form = web.NewForm[inventory.Placement](row.Scope, "", 0, values)
 	aisle := strings.TrimSpace(web.Text(&row.Form, inventory.Placements.Aisle, "Aisle", row.Aisle))
 	var issues model.Errors[inventory.Placement]

@@ -76,6 +76,67 @@ func placementKey(index int, col string) string {
 	return fmt.Sprintf("product[placements_attributes][%d][%s]", index, col)
 }
 
+func movePlacement(v url.Values, from, to int) {
+	for _, field := range []string{"original", "id", "aisle", "_destroy"} {
+		key := placementKey(from, field)
+		if v.Has(key) {
+			v[placementKey(to, field)] = v[key]
+			v.Del(key)
+		}
+	}
+}
+
+func TestSparseLocations(t *testing.T) {
+	t.Parallel()
+	ctx, db := catalog(t)
+	c := locationsClient{t: t, h: Stock{DB: db.DB}.Locations()}
+	for _, index := range []string{"", "00", "-1", "0][id", "1.5"} {
+		v := c.get()
+		for key, values := range v {
+			if strings.HasPrefix(key, "product[placements_attributes][0]") {
+				v[strings.Replace(key, "[0]", "["+index+"]", 1)] = values
+				v.Del(key)
+			}
+		}
+		c.post(v, 409)
+	}
+	for _, i := range []int{0, 1} {
+		v := c.get()
+		v.Set(placementKey(50, "original"), v.Get(placementKey(i, "original")))
+		v.Set(placementKey(50, "aisle"), "other")
+		if i == 0 {
+			v.Set(placementKey(50, "id"), "1")
+		}
+		c.post(v, 409)
+	}
+	v := c.get()
+	// Warehouse order can change without touching this product.
+	if _, err := db.ExecContext(ctx, "INSERT INTO warehouses VALUES ('AU','D')"); err != nil {
+		t.Fatal(err)
+	}
+	movePlacement(v, 0, 700000000)
+	movePlacement(v, 1, 0)
+	v.Set(placementKey(700000000, "aisle"), "new")
+	v.Set(placementKey(0, "aisle"), "  ")
+	v.Add(placementKey(2, "aisle"), "repeated")
+	body := c.post(v, 422)
+	if !strings.Contains(body, "Submit only one value.") {
+		t.Fatal(body)
+	}
+	redisplayed := locationValues(t, body)
+	if redisplayed.Get(placementKey(1, "aisle")) != "new" || redisplayed.Get(placementKey(2, "aisle")) != "  " || redisplayed.Get(placementKey(3, "id")) != "2" {
+		t.Fatal(redisplayed)
+	}
+	v.Set(placementKey(2, "aisle"), "1")
+	c.post(v, 303)
+	c.post(v, 409)
+	var state string
+	err := db.QueryRowContext(ctx, `SELECT group_concat(region||warehouse_code||':'||aisle,',' ORDER BY id) FROM placements`).Scan(&state)
+	if err != nil || state != "caA:new,USB:1,CAA:2" {
+		t.Fatal(state, err)
+	}
+}
+
 func TestLocationEdits(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
@@ -108,6 +169,7 @@ func TestLocationEdits(t *testing.T) {
 	v.Set(count, "7")
 	v.Set(placementKey(0, "aisle"), "9")
 	v.Set(placementKey(1, "aisle"), "6")
+	movePlacement(v, 1, 73)
 	v.Add(placementKey(2, "_destroy"), "1")
 	// The last write can fail after the stock, broadcast, label and two child writes.
 	_, err := db.ExecContext(ctx, `CREATE TRIGGER keep_placement BEFORE DELETE ON placements
@@ -182,10 +244,14 @@ func TestRailsLocations(t *testing.T) {
 			submitted[key] = values
 		}
 	}
+	movePlacement(submitted, 1, 73)
+	movePlacement(submitted, 2, 11)
 	v.Set("product[inventory_count]", "9")
 	v.Set(placementKey(0, "aisle"), "Upper")
 	v.Set(placementKey(1, "aisle"), "Lower")
+	movePlacement(v, 1, 73)
 	v.Add(placementKey(2, "_destroy"), "1")
+	movePlacement(v, 2, 11)
 	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/activemodel/lib", "-I"+root+"/activerecord/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionview/lib", "-I"+root+"/actionpack/lib", "testdata/locations.rb")
 	cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+pg.Config().ConnString())
 	cmd.Stdin = strings.NewReader(v.Encode())
@@ -218,5 +284,30 @@ func TestRailsLocations(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, pairs) {
 		t.Fatal(got, pairs)
+	}
+}
+
+func BenchmarkLocationBinding(b *testing.B) {
+	ctx, db := catalog(b)
+	var initial locationPage
+	product, err := initial.load(ctx, db, 1)
+	if err != nil {
+		b.Fatal(err)
+	}
+	v := url.Values{"product[inventory_count]": {"7"}, "product[lock_version]": {"0"}}
+	for i, row := range initial.Rows {
+		v.Set(placementKey(i, "original"), row.Original)
+		v.Set(placementKey(i, "aisle"), "B")
+		if row.Existing {
+			v.Set(placementKey(i, "id"), fmt.Sprint(row.ID))
+			v.Set(placementKey(i, "_destroy"), "0")
+		}
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		page := locationPage{Rows: append([]locationRow(nil), initial.Rows...)}
+		if err := page.bind(product, v); err != nil || page.count != 7 || !page.Rows[1].change {
+			b.Fatal(err)
+		}
 	}
 }

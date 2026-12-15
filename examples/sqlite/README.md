@@ -410,8 +410,10 @@ mux.Handle("/products/{id}/locations", staffOnly(stock.Locations()))
 ```
 
 Open `/products/1/locations` with products and warehouses in the shop.
-Each warehouse has an aisle field. Fill an empty slot to create a placement,
-edit the aisle to move it, or check Remove to delete it. Clearing an
+Choose Add beside an available warehouse, enter an aisle or cancel the
+addition. Without JavaScript all available aisles appear immediately.
+A blank new aisle leaves the warehouse unassigned. Edit a saved aisle to
+move it or check Remove to delete the placement. Clearing an
 existing aisle asks for a correction. Omitting the whole row keeps it.
 Stock changes schedule a label and publish a display update in the same
 transaction. An aisle-only edit advances the product version without
@@ -419,8 +421,12 @@ printing another label.
 
 The parent uses `web.Bind` for the count. Each child uses `web.NewForm`
 with an indexed scope such as `product[placements_attributes][2]`. The
-handler reads the submitted version separately. It checks the current
-warehouse, aisle and child ID before writing under the product. The
+handler reads the submitted version separately. An index groups the fields
+of one row. It can skip numbers and carries no warehouse identity. The
+handler matches each original digest once against the current product's
+warehouse list and checks the placement ID. New warehouses can change the
+display order without redirecting an edit. On redisplay the form uses
+the current order and assigns fresh indices. The
 original-value digest detects changes by importers that bypass the parent
 version. It is visible to the client and provides no authorization.
 A stale form returns 409. Reload before retrying. A 422 preserves the
