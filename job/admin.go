@@ -92,19 +92,14 @@ func (q Admin) Stats(ctx context.Context, db queryRow) (Stats, error) {
 // Blocked, scheduled, leased (including expired leases) and failed jobs survive.
 func (q Admin) ClearReady(ctx context.Context, db record.Execer) (affected int64, err error) {
 	defer observeChange(ctx, db, q, ClearReady, 0)(&affected, &err)
-	// Migration 5 needs ClearReady during downgrade. The inner table's
-	// admission_id shadows the fallback once migration 6 is installed.
 	// Match only the row version visible at statement start so a new
 	// admission of the same job during a lock wait survives.
 	const remove = `DELETE FROM grail_jobs.pending p
- USING (SELECT NULL::bigint AS admission_id) legacy CROSS JOIN LATERAL (
+ USING (
  SELECT id,ctid` + readyRows + ` AND available_at<=statement_timestamp()
  ORDER BY admission_id,id FOR UPDATE
  ) s WHERE p.id=s.id AND p.ctid=s.ctid`
-	observed, err := clearObserver(ctx, db)
-	if err != nil {
-		return 0, err
-	}
+	observed := clearObserver(ctx, db)
 	if observed != nil {
 		result, err := q.observedClear(ctx, observed, remove, string(q))
 		return result.count, err
@@ -134,10 +129,8 @@ func (q Admin) Failures(ctx context.Context, db record.DB, after FailureID, limi
 	if after < 0 || limit < 1 {
 		return nil, errors.New("job: expected a nonnegative cursor and positive limit")
 	}
-	rows, err := db.Query(ctx, `SELECT page.* FROM `+submissionDefaults+` CROSS JOIN LATERAL (
- SELECT failure_id,id,attempts,priority,failed_at,coalesce(last_error,''),enqueued_at,scheduled_at
- FROM grail_jobs.pending WHERE queue=$1 AND failure_id>$2 ORDER BY failure_id LIMIT $3) AS page
- ORDER BY page.failure_id`, string(q), after, limit)
+	rows, err := db.Query(ctx, `SELECT failure_id,id,attempts,priority,failed_at,coalesce(last_error,''),enqueued_at,scheduled_at
+ FROM grail_jobs.pending WHERE queue=$1 AND failure_id>$2 ORDER BY failure_id LIMIT $3`, string(q), after, limit)
 	if err != nil {
 		return nil, err
 	}

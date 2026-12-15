@@ -48,9 +48,6 @@ type continuation struct {
 }
 
 func loadContinuation(data []byte) (*continuation, error) {
-	if data == nil {
-		return nil, fmt.Errorf("%w: install job migration 18 before enabling resumptions", ErrInvalidStep)
-	}
 	c := &continuation{seen: make(map[string]bool)}
 	if err := unmarshalPayload(data, &c.progress); err != nil {
 		return nil, err

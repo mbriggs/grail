@@ -21,6 +21,13 @@ func (s *pollStatements) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx
 
 func (*pollStatements) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 
+func (s *pollStatements) TraceCopyFromStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceCopyFromStartData) context.Context {
+	s.Add(1)
+	return ctx
+}
+
+func (*pollStatements) TraceCopyFromEnd(context.Context, *pgx.Conn, pgx.TraceCopyFromEndData) {}
+
 func BenchmarkIdlePoll(b *testing.B) {
 	db := testdb.Postgres(b, Migrations())
 	const q Queue[int] = "mail"
@@ -71,4 +78,56 @@ func BenchmarkIdlePoll(b *testing.B) {
 			}
 		})
 	}
+}
+
+func TestJobStatementBudgets(t *testing.T) {
+	db := testdb.Postgres(t, Migrations())
+	cfg := db.Config()
+	var count pollStatements
+	cfg.ConnConfig.Tracer = &count
+	ctx, err := WithEnvironment(t.Context(), Environment{Locale: "fr"})
+	check(t, err)
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	check(t, err)
+	defer pool.Close()
+	check(t, pool.Ping(ctx))
+	budget := func(op string, limit int64) {
+		t.Helper()
+		if n := count.Swap(0); n > limit {
+			t.Errorf("%s used %d statements, budget %d", op, n, limit)
+		}
+	}
+
+	const q Queue[int] = "mail"
+	cb, err := Callback(Queue[BatchNotification[string]]("done"), "notify", Options{})
+	check(t, err)
+	cb.RequireProducer = true
+	count.Store(0)
+	_, err = StartBatch(ctx, pool, BatchOptions{OnFinish: cb}, func(tx pgx.Tx, id BatchID) error {
+		return q.EnqueueWith(ctx, tx, 1, Options{Batch: id})
+	})
+	check(t, err)
+	budget("start batch", 5) // BEGIN, batch, member, start, COMMIT
+
+	ctx = WithObserver(ctx, func(context.Context, Event) {})
+	worked, err := q.PerformOne(ctx, pool, func(context.Context, int64, int) error { return nil })
+	check(t, err)
+	if !worked {
+		t.Fatal("missed batch member")
+	}
+	budget("observed member", 14)
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 2) }))
+	n, err := Admin(q).ClearReady(ctx, pool)
+	check(t, err)
+	if n != 1 {
+		t.Fatal(n)
+	}
+	budget("observed clear", 5)
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 3) }))
+	n, err = Admin(q).ClearReadyInBatches(ctx, pool, 1)
+	check(t, err)
+	if n != 1 {
+		t.Fatal(n)
+	}
+	budget("observed paged clear", 6)
 }

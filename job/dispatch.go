@@ -56,10 +56,7 @@ func (q Admin) ClearReadyInBatches(ctx context.Context, db queryRow, size int) (
 	if err != nil || end == 0 {
 		return 0, err
 	}
-	observed, err := clearObserver(ctx, db)
-	if err != nil {
-		return 0, err
-	}
+	observed := clearObserver(ctx, db)
 	const remove = `WITH selected AS (
  SELECT id,admission_id` + readyRows + `
  AND admission_id>$2 AND admission_id<=$3 AND available_at<=$4

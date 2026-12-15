@@ -28,8 +28,7 @@ func capturePromotions(ctx context.Context, tx pgx.Tx, work func(pgx.Tx) error) 
 	}
 	var started bool
 	err := tx.QueryRow(ctx, `SELECT CASE WHEN
- to_regprocedure('grail_jobs.drain_promotions()') IS NOT NULL
- AND has_database_privilege(current_database(),'TEMP')
+ has_database_privilege(current_database(),'TEMP')
  AND current_setting('grail_jobs.capture_promotions',true) IS DISTINCT FROM 'on'
  THEN set_config('grail_jobs.capture_promotions','on',true)='on'
  ELSE false END`).Scan(&started)

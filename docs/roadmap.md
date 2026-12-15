@@ -5,8 +5,8 @@ roadmap. Reviews suggest work. Prioritize it by the application behavior
 at risk, the evidence we can establish and the complexity we can remove.
 
 The verification and build baselines are in place. The scaffold, inline
-reference, mail and SQLite worker trials await D48–D52. Remove obsolete
-job schema probes after D22, then measure shared persistence execution. Use the [fixed workloads](record.md#pointer-tag-baseline)
+reference, mail and SQLite worker trials await D48–D52. Measure shared
+persistence execution next. Use the [fixed workloads](record.md#pointer-tag-baseline)
 to assess the cost of new public APIs.
 Fix reproduced correctness defects as they surface. Close items with
 evidence in the [coverage ledger](../COVERAGE.md), [record specification](record.md)
@@ -401,9 +401,9 @@ can involve a package, editable generated code or a library integration.
   replaces all 27 scripts in the package and both examples. The installer
   preserves scoped edits. All 22 excluded trial cases now exercise the
   shipped schema, including a reversible upgrade with queued work.
-- [ ] **Remove pre-release compatibility probes.** Use the installed
-  columns and functions directly. Check observer events, callbacks,
-  clearing, retries and statement counts against the baseline.
+- [x] **Remove pre-release compatibility probes.** [Statement budgets](../COVERAGE.md#shipped-job-baseline)
+  cover a producer callback, observed worker and both clear paths. The
+  worker still checks the lease token after polling to handle late retries.
 - [x] **Cache failures.** [Compare Solid Cache Failsafe returns and reports](../cache/README.md#when-the-database-is-unavailable)
   with connection loss, timeouts and caller cancellation. SQLite labels can
   regenerate under contention. Failed invalidations remain observable.

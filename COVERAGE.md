@@ -657,6 +657,19 @@ status view after the cycle, and [release](job/release_test.go) injects a
 missing function inside a transaction. Old consumer compatibility and
 backfills from pre-release schemas are outside the contract.
 
+[Statement budgets](job/poll_bench_test.go) count pgx queries, COPY and
+transaction control. Removing checks for retired schemas reduced starting
+a one-member batch with a locale and required callback producer from seven
+statements to five. Observed clearing of one independent job fell from
+six to five statements and from seven to six with paging. Processing the
+observed batch member stayed at 14. The [late retry](job/environment_test.go)
+still needs a second read under the claim token.
+
+Three 300 ms runs of BenchmarkIdlePoll on the empty queue kept plain and
+observed polls at three and five statements respectively. Observed polls
+fell from 54 to 52 allocations. These counts exclude work inside PostgreSQL.
+The observer still checks TEMP privilege and nested capture state.
+
 Three 400 ms runs of BenchmarkJobReinstall on the new Campfire fixture
 measured median 43 µs and 223 allocations per reinstall. Copy issues no
 SQL. Neither application changed its Go code or generated records.

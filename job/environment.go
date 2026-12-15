@@ -85,7 +85,7 @@ func applyEnvironment(ctx context.Context, data []byte) (context.Context, error)
 	return WithEnvironment(ctx, env)
 }
 
-// Leave plain inserts compatible with queues installed before migration 16.
+// Skip JSON encoding for jobs without an environment.
 func environmentColumn(ctx context.Context, args []any) (string, string, []any) {
 	env := CurrentEnvironment(ctx)
 	if env == (Environment{}) {

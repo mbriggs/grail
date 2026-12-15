@@ -24,14 +24,14 @@ const maxAttempts = 5
 const lease = jobrun.Lease
 
 type claim struct {
-	polled              time.Time
-	id                  int64
-	token               string
-	attempt             int
-	payload             []byte
-	more                bool
-	counts              map[string]int
-	observeBatch        bool
+	polled  time.Time
+	id      int64
+	token   string
+	attempt int
+	payload []byte
+	more    bool
+	counts  map[string]int
+
 	environment         []byte
 	progress            []byte
 	priority            int32
@@ -47,20 +47,10 @@ func (c claim) execution(queue string) Execution {
 		EnqueuedAt: c.enqueued.Time.UTC(), ScheduledAt: c.scheduled.Time.UTC()}
 }
 
-// The outer defaults resolve only if the inner table lacks a column. This
-// keeps older installations readable without fetching or re-encoding payloads.
-const submissionDefaults = `(SELECT NULL::jsonb AS environment, NULL::jsonb AS continuation,
- NULL::timestamptz AS enqueued_at, NULL::timestamptz AS scheduled_at) AS defaults`
-
 func (c *claim) poll(ctx context.Context, tx pgx.Tx, source string, args []any, dest ...any) error {
-	query := "SELECT claimed.*"
+	query := "SELECT * FROM " + source
 	var id *int64
 	dest = append(dest, &id, &c.attempt, &c.payload, &c.counts)
-	if observer(ctx) != nil {
-		query += ", to_regclass('grail_jobs.batch_counts') IS NOT NULL"
-		dest = append(dest, &c.observeBatch)
-	}
-	query += " FROM " + source + " AS claimed"
 	c.polled = time.Now()
 	if err := tx.QueryRow(ctx, query, args...).Scan(dest...); err != nil {
 		return err
@@ -73,9 +63,8 @@ func (c *claim) poll(ctx context.Context, tx pgx.Tx, source string, args []any, 
 	// A volatile poll can see a retry newer than the calling statement's
 	// snapshot. Read our own locked row in a second statement. A manual
 	// retry can reset attempts, so only the lease token proves ownership.
-	query = "SELECT meta.* FROM " + submissionDefaults + ` CROSS JOIN LATERAL (
- SELECT coalesce(environment,'{}'::jsonb),continuation,priority,enqueued_at,scheduled_at
- FROM grail_jobs.pending WHERE id=$1 AND claim_token=$2) AS meta`
+	query = `SELECT coalesce(environment,'{}'::jsonb),continuation,priority,enqueued_at,scheduled_at
+ FROM grail_jobs.pending WHERE id=$1 AND claim_token=$2`
 	err := tx.QueryRow(ctx, query, c.id, c.token).Scan(&c.environment, &c.progress, &c.priority, &c.enqueued, &c.scheduled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrClaimLost
@@ -227,7 +216,7 @@ func (a *attemptResult) acknowledge(ctx context.Context, db record.DB, c claim) 
 		return c.apply(ctx, db, a.result)
 	}
 	apply := func(tx pgx.Tx) error {
-		if !c.observeBatch || a.result.action == reschedule {
+		if a.result.action == reschedule {
 			return c.apply(ctx, tx, a.result)
 		}
 		query, args := c.transition(a.result)
@@ -438,8 +427,7 @@ func (r Runner[T]) execute(ctx context.Context, pool *pgxpool.Pool, c claim, han
 	return attempt.finish(err)
 }
 
-// Keep the original slot for its configured reservation window. Older
-// schemas without continuations can still release ordinary jobs.
+// Keep the original slot for its configured reservation window.
 func (c claim) releaseInterrupted(ctx context.Context, pool *pgxpool.Pool, progress []byte) error {
 	query := `UPDATE grail_jobs.pending SET claim_token=NULL, attempts=attempts-1,
  available_at=clock_timestamp(), reserved_until=CASE WHEN slot IS NOT NULL

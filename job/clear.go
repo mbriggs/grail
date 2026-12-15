@@ -15,20 +15,12 @@ const readyRows = ` FROM grail_jobs.pending
 
 // A narrow Exec-only or QueryRow-only adapter can report the clear count.
 // A native handle can also read trigger results before releasing the locks.
-func clearObserver(ctx context.Context, db any) (record.DB, error) {
+func clearObserver(ctx context.Context, db any) record.DB {
 	if observer(ctx) == nil {
-		return nil, nil
+		return nil
 	}
-	conn, ok := db.(record.DB)
-	if !ok {
-		return nil, nil
-	}
-	var installed bool
-	err := conn.QueryRow(ctx, "SELECT to_regclass('grail_jobs.batch_counts') IS NOT NULL").Scan(&installed)
-	if err != nil || !installed {
-		return nil, err
-	}
-	return conn, nil
+	conn, _ := db.(record.DB)
+	return conn
 }
 
 type clearedPage struct {

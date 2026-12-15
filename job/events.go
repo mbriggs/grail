@@ -61,7 +61,7 @@ type Execution struct {
 	Attempt     int
 	Resumptions int
 	Priority    int32
-	// UTC submission and due times. Zero means the submission predates migration 17.
+	// UTC submission and due times. Zero means unknown.
 	EnqueuedAt, ScheduledAt time.Time
 }
 
