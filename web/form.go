@@ -54,6 +54,7 @@ func NewForm[T any](scope string, paths Paths, id int64, values url.Values) Form
 // for standalone inputs without a tagged record.
 func Bind[T any](selection params.Selection[T], paths Paths, id int64, values url.Values) Form[T] {
 	f := NewForm[T](selection.Root(), paths, id, values)
+	f.denied = selection.Err() != nil
 	f.key = selection.Key
 	return f
 }

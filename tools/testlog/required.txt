@@ -171,6 +171,10 @@ github.com/mbriggs/grail/mailbox.TestRelayCommitReply
 github.com/mbriggs/grail/mailbox.TestTicketDelivery
 github.com/mbriggs/grail/mailer.TestCaptureUpgrade
 github.com/mbriggs/grail/model.TestValidationResult
+github.com/mbriggs/grail/params.TestSelectionBoundary
+github.com/mbriggs/grail/params.TestCheckboxEdit
+github.com/mbriggs/grail/params.TestNullableCheckbox
+github.com/mbriggs/grail/web.TestMultipartEdit
 github.com/mbriggs/grail/params.TestRepeatedAndMalformedScalars
 github.com/mbriggs/grail/record.TestSavepointCleanup
 github.com/mbriggs/grail/record.TestTransactionReply

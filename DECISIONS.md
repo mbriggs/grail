@@ -1002,6 +1002,11 @@ echoing fields. A new column cannot expand a selection.
 [Invitation checkboxes](examples/campfire/PORT.md#account-settings)
 accept the hidden fallback alone or followed by the checked value.
 Reject extra values, reversed pairs and repeated ordinary scalars.
+For a partial edit, `Apply` also accepts a single boolean scalar. Only
+a boolean field can consume the hidden and checked pair. `ApplyMultipart`
+reads both maps of a parsed body because text values alone cannot expose
+file collisions. A collision rejects the entire edit. Keep JSON null
+distinct from omission for nullable fields.
 Compare a presence marker for lists where hidden fallbacks can add
 an extra element.
 

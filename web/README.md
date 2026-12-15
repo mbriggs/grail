@@ -39,6 +39,11 @@ the selection returns zero, renders nothing and invalidates the form.
 `web.Integer` infers int32 or int64 from the column. Use `web.NewForm`
 for standalone fields without a tagged record.
 
+Check `selection.Err()` at startup to catch invalid field definitions.
+Anonymous and generic record types require a root, for example
+`params.Permit(title, active).WithRoot("product")`. Invalid selections
+expose no columns or form keys.
+
 Use `web.TextArea(&f, Notes.Body, "Body", note.Body)` for multiline text.
 The binder preserves the submitted string. Browsers display line breaks
 as LF and normally submit CRLF. The fields template adds one newline
@@ -65,7 +70,10 @@ settings handler, check for the key first and call `params.Checkbox(values)`
 only when present. This preserves omitted settings.
 
 For a partial edit, `productFields.Apply(original, r.PostForm)` retains
-omitted values and returns the original on any error. For ordinary scalar controls both paths use
+omitted values and returns the original on any error. A boolean accepts
+one scalar (`0`, `1`, `false`, `true`) or the checked pair `0`, `1`.
+After validation, `Supplied` counts the pair as one field. For ordinary
+scalar controls both paths use
 `params.Scalar`. They reject repeated scalars, malformed UTF-8 and NUL.
 HTML preserves the first submitted value for correction. Keep passwords
 out of echoing controls. Read lists such as `r.PostForm["user_ids[]"]`
@@ -87,7 +95,9 @@ Use plain controls for a password and an optional file. Omit their
 Go separates text and file parts. After binding the scalar controls,
 call `f.CheckMultipart(r.MultipartForm)` before `f.Valid(errs)`. The
 scaffold includes this check. A file colliding with a bound field
-invalidates it even when the field also contains valid text.
+invalidates it even when the field also contains valid text. For a
+partial multipart edit, use `productFields.ApplyMultipart(original, r.MultipartForm)`
+after parsing the body. Passing only `r.PostForm` loses all file information.
 
 Inside `web.Forms`, `header, ok := web.SingleFile(r, "draft", 4096)`
 accepts at most one file up to 4096 bytes. Check `ok` first. A nil

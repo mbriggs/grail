@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"mime/multipart"
 	"net/url"
 	"reflect"
 	"regexp"
@@ -38,6 +39,10 @@ var acronym = regexp.MustCompile(`([A-Z]+)([A-Z][a-z])`)
 func Permit[T any](columns ...model.Attribute[T]) Selection[T] {
 	t := reflect.TypeFor[T]()
 	root := strings.ToLower(word.ReplaceAllString(acronym.ReplaceAllString(t.Name(), "${1}_$2"), "${1}_$2"))
+	// Anonymous and instantiated generic names need an explicit form root.
+	if strings.Contains(root, "[") {
+		root = ""
+	}
 	selection := Selection[T]{root: root}
 	if t.Kind() != reflect.Struct || len(columns) == 0 {
 		selection.policy.AddBase("unsupported", "Invalid input definition.")
@@ -137,10 +142,38 @@ func (s Selection[T]) Apply(old T, values url.Values) (T, error) {
 	return s.cast(old, func(f field[T]) value { return value{form: values[f.key]} })
 }
 
+// ApplyMultipart reads a parsed multipart body. A file under any permitted
+// scalar key invalidates the whole edit, even if the text part is missing.
+func (s Selection[T]) ApplyMultipart(old T, form *multipart.Form) (T, error) {
+	if form == nil {
+		return s.Apply(old, nil)
+	}
+	return s.cast(old, func(f field[T]) value {
+		return value{form: form.Value[f.key], file: len(form.File[f.key]) != 0}
+	})
+}
+
+// Err reports a definition error before a selection is used. Anonymous
+// and generic structs require WithRoot to supply the form name.
+func (s Selection[T]) Err() error {
+	if s.policy.Len() != 0 {
+		return s.policy
+	}
+	if s.root == "" || len(s.fields) == 0 {
+		var issues model.Errors[T]
+		issues.AddBase("unsupported", "Invalid input definition.")
+		return issues
+	}
+	return nil
+}
+
 func (s Selection[T]) Root() string { return s.root }
 
 // Columns returns an independent list for a renderer.
 func (s Selection[T]) Columns() []model.Attribute[T] {
+	if s.Err() != nil {
+		return nil
+	}
 	columns := make([]model.Attribute[T], len(s.fields))
 	for i, f := range s.fields {
 		columns[i] = f.column
@@ -151,7 +184,7 @@ func (s Selection[T]) Columns() []model.Attribute[T] {
 // Key returns the form name for a selected column. An invalid selection
 // grants access to no fields, even ones preceding the definition error.
 func (s Selection[T]) Key(column model.Attribute[T]) (string, bool) {
-	if s.policy.Len() == 0 {
+	if s.Err() == nil {
 		for _, f := range s.fields {
 			if f.column == column {
 				return f.key, true
@@ -164,7 +197,15 @@ func (s Selection[T]) Key(column model.Attribute[T]) (string, bool) {
 // Supplied reports presence within a validated submission.
 func (s Selection[T]) Supplied(values url.Values, column model.Attribute[T]) bool {
 	key, ok := s.Key(column)
-	return ok && len(values[key]) == 1
+	if !ok {
+		return false
+	}
+	raw := values[key]
+	if len(raw) == 1 {
+		return true
+	}
+	_, boolean := column.(model.TypedField[T, bool])
+	return boolean && checkedPair(raw)
 }
 
 // ApplyJSON accepts a previously decoded object at the operation's root.
@@ -177,14 +218,10 @@ func (s Selection[T]) ApplyJSON(old T, object map[string]json.RawMessage) (T, er
 }
 
 func (s Selection[T]) cast(old T, read func(field[T]) value) (T, error) {
-	issues := s.policy
-	if issues.Len() != 0 {
-		return old, issues
+	if err := s.Err(); err != nil {
+		return old, err
 	}
-	if s.root == "" || len(s.fields) == 0 {
-		issues.AddBase("unsupported", "Invalid input definition.")
-		return old, issues
-	}
+	var issues model.Errors[T]
 	next := old
 	row := reflect.ValueOf(&next).Elem()
 	var submitted bool
@@ -194,7 +231,7 @@ func (s Selection[T]) cast(old T, read func(field[T]) value) (T, error) {
 			continue
 		}
 		submitted = true
-		if err := f.assign(row.Field(f.index).Addr().Interface(), v); err != nil {
+		if v.file || f.assign(row.Field(f.index).Addr().Interface(), v) != nil {
 			issues.AddCode(f.column, "cast", "Invalid value.")
 		}
 	}
@@ -210,12 +247,13 @@ func (s Selection[T]) cast(old T, read func(field[T]) value) (T, error) {
 var invalid = errors.New("invalid scalar")
 
 type value struct {
+	file bool
 	form []string
 	raw  json.RawMessage
 	json bool
 }
 
-func (v value) present() bool { return v.json || len(v.form) > 0 }
+func (v value) present() bool { return v.file || v.json || len(v.form) > 0 }
 
 type scalar interface {
 	string | int16 | int32 | int64 | bool | time.Time
@@ -236,6 +274,10 @@ func setNullable[V scalar](dst **V, v value) error {
 
 func set[V scalar](dst *V, v value) error {
 	if !v.json {
+		if flag, ok := any(dst).(*bool); ok && checkedPair(v.form) {
+			*flag = true
+			return nil
+		}
 		next, err := Scalar[V](v.form)
 		if err == nil {
 			*dst = next
@@ -261,13 +303,17 @@ func set[V scalar](dst *V, v value) error {
 	return nil
 }
 
+func checkedPair(values []string) bool {
+	return len(values) == 2 && values[0] == "0" && values[1] == "1"
+}
+
 // Checkbox parses the hidden fallback followed by an optional checked control.
 // Callers handling partial edits must check for omission before calling it.
 func Checkbox(values []string) (bool, error) {
 	if len(values) == 1 && values[0] == "0" {
 		return false, nil
 	}
-	if len(values) == 2 && values[0] == "0" && values[1] == "1" {
+	if checkedPair(values) {
 		return true, nil
 	}
 	return false, invalid

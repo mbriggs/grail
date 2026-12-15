@@ -105,7 +105,7 @@ func TestScalarHistories(t *testing.T) {
 
 func TestRepeatedAndMalformedScalars(t *testing.T) {
 	selection := Permit(name, count, active)
-	for _, body := range []string{"request[name]=x&request[name]=y", "request[count]=32768", "request[name]=%ff", "request[name]=%00", "request[active]=0&request[active]=1", "request[active]=no", "request[count]=", "request[count][]=2"} {
+	for _, body := range []string{"request[name]=x&request[name]=y", "request[count]=32768", "request[name]=%ff", "request[name]=%00", "request[active]=1&request[active]=0", "request[count]=0&request[count]=1", "request[active]=no", "request[count]=", "request[count][]=2"} {
 		values, err := url.ParseQuery(body)
 		if err != nil {
 			t.Fatal(err)
@@ -206,5 +206,81 @@ func TestCalendarInput(t *testing.T) {
 		if got, err := s.ApplyJSON(old, map[string]json.RawMessage{"day": []byte(raw)}); err == nil || got != old {
 			t.Fatal(got, err)
 		}
+	}
+}
+
+type inputBox[T any] struct {
+	Value T `db:"value"`
+}
+
+func TestSelectionBoundary(t *testing.T) {
+	type unnamed = struct {
+		Value string `db:"value"`
+	}
+	anon := model.Field[unnamed, string]("value")
+	generic := model.Field[inputBox[string], string]("value")
+	a, b := Permit(anon), Permit(generic)
+	if _, ok := a.Key(anon); a.Err() == nil || ok || len(a.Columns()) > 0 {
+		t.Error("exposed anonymous root")
+	}
+	if _, ok := b.Key(generic); b.Err() == nil || ok || len(b.Columns()) > 0 {
+		t.Error("exposed generic root")
+	}
+	if _, err := b.ApplyJSON(inputBox[string]{}, map[string]json.RawMessage{"value": []byte(`"new"`)}); err == nil {
+		t.Error("JSON bypassed invalid definition")
+	}
+	if key, ok := b.WithRoot("box").Key(generic); !ok || key != "box[value]" {
+		t.Fatal(key, ok)
+	}
+	for _, s := range []Selection[request]{Permit(name, name), Permit(name, nil), Permit(name).WithRoot("x[y]")} {
+		if len(s.Columns()) != 0 {
+			t.Errorf("invalid selection exposed %v", s.Columns())
+		}
+	}
+}
+
+func TestCheckboxEdit(t *testing.T) {
+	edit := Permit(name, active)
+	old := request{Name: "old"}
+	for _, tc := range []struct {
+		raw            []string
+		valid, checked bool
+	}{
+		{nil, true, false}, {[]string{"0"}, true, false}, {[]string{"0", "1"}, true, true},
+		{[]string{"1", "0"}, false, false}, {[]string{"1", "1"}, false, false}, {[]string{"0", "1", "1"}, false, false},
+	} {
+		values := url.Values{"request[name]": {"new"}, "request[active]": tc.raw}
+		got, err := edit.Apply(old, values)
+		want := old
+		if tc.valid {
+			want.Name = "new"
+			want.Active = tc.checked
+		}
+		if (err == nil) != tc.valid || got != want || edit.Supplied(values, active) != (tc.valid && len(tc.raw) > 0) {
+			t.Errorf("%v: %+v, %v, supplied %v", tc.raw, got, err, edit.Supplied(values, active))
+		}
+	}
+}
+
+func TestNullableCheckbox(t *testing.T) {
+	type settings struct {
+		Label   string `db:"label"`
+		Enabled *bool  `db:"enabled"`
+	}
+	enabled := model.Field[settings, bool]("enabled")
+	edit := Permit(model.Field[settings, string]("label"), enabled)
+	before := false
+	old := settings{Enabled: &before}
+	kept, err := edit.Apply(old, url.Values{"settings[label]": {"new"}})
+	if err != nil || kept.Enabled != old.Enabled {
+		t.Fatal(kept, err)
+	}
+	checked, err := edit.Apply(old, url.Values{"settings[enabled]": {"0", "1"}})
+	if err != nil || checked.Enabled == nil || !*checked.Enabled || before {
+		t.Fatal(checked, err)
+	}
+	cleared, err := edit.ApplyJSON(checked, map[string]json.RawMessage{"enabled": []byte("null")})
+	if err != nil || cleared.Enabled != nil || !*checked.Enabled {
+		t.Fatal(cleared, err)
 	}
 }

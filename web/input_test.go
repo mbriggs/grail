@@ -75,6 +75,29 @@ func FuzzFormControls(f *testing.F) {
 		names, flags := r.PostForm["item[name]"], r.PostForm["item[active]"]
 		raw := r.PostForm.Get("item[name]")
 		on := slices.Equal(flags, []string{"0", "1"})
+		// Partial edits preserve omission and accept single boolean scalars.
+		old := item{Name: "old", Active: true}
+		want := old
+		partial := (len(names) > 0 || len(flags) > 0) && len(names) <= 1 && utf8.ValidString(raw) && !strings.ContainsRune(raw, 0)
+		if len(names) > 0 {
+			want.Name = raw
+		}
+		switch {
+		case len(flags) == 0:
+		case on, slices.Equal(flags, []string{"1"}), slices.Equal(flags, []string{"true"}):
+			want.Active = true
+		case slices.Equal(flags, []string{"0"}), slices.Equal(flags, []string{"false"}):
+			want.Active = false
+		default:
+			partial = false
+		}
+		if !partial {
+			want = old
+		}
+		got, err := edit.Apply(old, r.PostForm)
+		if (err == nil) != partial || got != want || partial && edit.Supplied(r.PostForm, active) != (len(flags) != 0) {
+			t.Fatalf("partial edit %q: %+v, %v", body, got, err)
+		}
 		valid := (on || slices.Equal(flags, []string{"0"})) && len(names) <= 1 && utf8.ValidString(raw) && !strings.ContainsRune(raw, 0)
 		if form.Valid(model.Errors[item]{}) != valid || checked != on || valid && title != raw || len(form.Fields) != 2 || form.Fields[0].Value != raw {
 			t.Fatalf("body %q: fields %+v", body, form.Fields)

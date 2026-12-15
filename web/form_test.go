@@ -189,6 +189,10 @@ func TestCheckbox(t *testing.T) {
 		Active bool `db:"active"`
 	}
 	const active = model.Field[item, bool]("active")
+	invalid := web.Bind(params.Permit(active, active), "/items", 7, nil)
+	if invalid.Valid(model.Errors[item]{}) {
+		t.Fatal("invalid selection passed without rendering a control")
+	}
 	selection := params.Permit(active).WithRoot("item")
 	for _, test := range []struct {
 		raw            url.Values

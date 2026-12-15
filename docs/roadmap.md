@@ -17,14 +17,10 @@ still untested. Link the regression in [coverage](../COVERAGE.md) or
 Move capability requests to the relevant workflow below. A proposed patch
 in the review is a hypothesis.
 
-- [ ] **Validate rendering and binding.** Check derived parameter roots
-  and invalid selections. Compare checked, omitted, repeated, null
-  and file-colliding fields across supported request shapes.
 - [ ] **Make failures visible.** Drive a relay database failure, a bounce,
   exhausted retries and a panic through real workers. Observe the final
   receipt, retry eligibility and redacted reports in generated apps and
-  Campfire. Keep
-  secrets, raw mail and job arguments out of logs.
+  Campfire. Keep secrets, raw mail and job arguments out of logs.
 - [ ] **Protect content across transformations.** Check thumbnail dimensions
   against integer ratios, concurrent uploads against memory limits and
   rich-text edits against reparsed HTML and visible text. Round-trip MIME

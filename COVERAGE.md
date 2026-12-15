@@ -1848,7 +1848,12 @@ and SQLite mismatch. This checks the generated `db record.DB` and
 [Stockroom requests](examples/store/product_input_test.go) exercise
 duplicate names and counts before checking the stored revision and queued
 restock jobs. [Selection histories](params/params_test.go) cover partial
-edits, including malformed values and explicit JSON null.
+edits, including malformed values and explicit JSON null. Anonymous and
+generic structs require a root before exposing fields. [Multipart edits](web/upload_test.go)
+compare complete forms with partial edits on parsed bodies, including files
+with and without text under the same key. [Form fuzzing](web/input_test.go)
+checks the exact checked pair, omitted fields, scalar alternatives, query
+isolation and all-or-nothing rejection against independent expectations.
 `go test ./web -run TestBoundForm` compares complete operation inputs
 with atomic record edits across 42 combinations. Missing fields retain
 their values on partial edits. Missing counts fail on full forms. A

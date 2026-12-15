@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -90,6 +91,67 @@ func TestMultipartControls(t *testing.T) {
 					t.Fatal(key, field)
 				}
 			}
+		}
+	}
+}
+
+func TestMultipartEdit(t *testing.T) {
+	type item struct {
+		Name   string `db:"name"`
+		Active bool   `db:"active"`
+	}
+	const name = model.Field[item, string]("name")
+	const active = model.Field[item, bool]("active")
+	selection := params.Permit(name, active)
+	old := item{Name: "old", Active: true}
+	for _, tc := range []struct {
+		flags             []string
+		file              string
+		full, partial, on bool
+	}{
+		{[]string{"0", "1"}, "photo", true, true, true},
+		{[]string{"0"}, "", true, true, false},
+		{nil, "", false, true, true},
+		{[]string{"1", "0"}, "", false, false, false},
+		{[]string{"0", "1"}, "item[name]", false, false, false},
+		{[]string{"0"}, "item[active]", false, false, false},
+		{nil, "item[active]", false, false, false},
+	} {
+		var body bytes.Buffer
+		parts := multipart.NewWriter(&body)
+		if err := parts.WriteField("item[name]", "new"); err != nil {
+			t.Fatal(err)
+		}
+		for _, v := range tc.flags {
+			if err := parts.WriteField("item[active]", v); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if tc.file != "" {
+			if _, err := parts.CreateFormFile(tc.file, "ignored"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := parts.Close(); err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest("POST", "/?item[active]=0", &body)
+		r.Header.Set("Content-Type", parts.FormDataContentType())
+		if err := r.ParseMultipartForm(1024); err != nil {
+			t.Fatal(err)
+		}
+		defer r.MultipartForm.RemoveAll()
+		f := web.Bind(selection, "/items", 1, r.PostForm)
+		title := web.Text(&f, name, "Name", old.Name)
+		flag := web.Checkbox(&f, active, "Active", old.Active)
+		f.CheckMultipart(r.MultipartForm)
+		got, err := selection.ApplyMultipart(old, r.MultipartForm)
+		want := old
+		if tc.partial {
+			want = item{"new", tc.on}
+		}
+		if f.Valid(model.Errors[item]{}) != tc.full || tc.full && (flag != tc.on || title != "new") || (err == nil) != tc.partial || got != want {
+			t.Fatalf("%+v: full %+v, edit %+v, %v", tc, f.Fields, got, err)
 		}
 	}
 }
