@@ -741,6 +741,17 @@ validator yields 304. The previous validator retrieves the changed bytes.
 [Proxied requests](examples/campfire/proxy_test.go) fetch embedded CSS
 without creating a session or CSRF cookie.
 
+[Chromium](examples/campfire/web/testdata/assets.mjs) keeps two tabs in
+one cache on a single origin. Test-only markers on the real avatar script
+and CSS identify execution and computed style across both mixed pairs
+and the fully updated page. The server observes conditional requests for
+both. The first tab retains the old pair and its form, previews and clears
+an avatar, then submits to a second handler. PostgreSQL and a session cookie
+confirm signup. A temporary one-hour freshness lifetime reproduced stale
+script reuse on the first switch. This verifies compatible edits only.
+There are no changes to application, framework, generated code, public
+concepts or production queries. Build and allocation costs were unmeasured.
+
 [Generated shops](cmd/grail/new_test.go) on both databases scaffold
 `active:boolean` as the first field. [Chromium](cmd/grail/testdata/scaffold.mjs)
 checks the actual ordered POST values, retained check on a rejected form,

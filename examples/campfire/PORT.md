@@ -124,6 +124,14 @@ Browsers can retain bytes but must check before reuse. This trades a
 request per asset for simpler deployment. A rolling deployment can
 still serve different revisions from different instances.
 
+The [rollout test](web/testdata/assets.mjs) keeps a partly filled setup
+form open while a second tab loads each combination of old and new
+avatar script and stylesheet. The old tab can finish signup against
+the replacement handler. Keep adjacent releases compatible with the
+same markup and form fields. An incompatible change needs a staged
+transition or versioned URLs with older bytes retained during rollout.
+Revalidation cannot upgrade code already running in a tab.
+
 ## Account settings
 
 Upstream `accounts/_setting.html.erb` submits one inverted hidden value

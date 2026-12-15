@@ -18,10 +18,9 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
 
 ## Before release · Operate a port
 
-- [ ] **Application conventions.** Verify a rolling asset update with an old tab.
-  Check conventional behavior before adding
-  helper families. Check native reads across independent databases under
-  replica lag and rollback.
+- [ ] **Application conventions.** Check native reads across independent
+  databases under replica lag and rollback. Verify conventional behavior
+  before adding helper families.
 - [ ] **Distribution (D57).** Install `github.com/mbriggs/grail` at a fixed
   version outside the checkout.
   Generate, test and upgrade a shop using the public guide without local

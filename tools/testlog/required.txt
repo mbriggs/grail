@@ -83,6 +83,7 @@ grail/examples/campfire.TestRichMessageText
 grail/examples/campfire.TestRoomFormSubmissions
 grail/examples/campfire.TestRoomInvolvement
 grail/examples/campfire/chat.TestMessageRevision
+grail/examples/campfire/web.TestAssetDeployment
 grail/examples/campfire/web.TestEditDocument
 grail/examples/campfire/web.TestHistoryRefresh
 grail/examples/campfire/web.TestMessageViewParity

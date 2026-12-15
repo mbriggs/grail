@@ -1,11 +1,19 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
+	"time"
+
+	"grail/internal/testcases"
+	"grail/internal/testdb"
 )
 
 func TestAssetDeployment(t *testing.T) {
@@ -46,5 +54,77 @@ func TestAssetDeployment(t *testing.T) {
 	}
 	for _, name := range []string{"%2e", "%2e%2e%2ftemplates%2fprivate.html", "sub%2ffile.css", "absent.css"} {
 		fetch(next, "/assets/"+name, old, 404, "404 page not found\n")
+	}
+}
+
+// Keep a single origin and a real HTTP cache while changing the instance
+// serving each resource. The rollout control exists only on this test mux.
+func TestBrowserAssetDeployment(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db := testdb.Postgres(t, os.DirFS("../db/migrate"))
+	current := Routes(db)
+	next := Routes(db)
+	changed := fstest.MapFS{}
+	for name, marker := range map[string]string{
+		"avatar.js":    "\ndocument.documentElement.dataset.avatarRevision='next'",
+		"campfire.css": "\n:root { --style-revision: next }",
+	} {
+		key := "assets/" + name
+		body, err := files.ReadFile(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		changed[key] = &fstest.MapFile{Data: append(body, marker...)}
+	}
+	serveNext := assets(changed)
+	// The two low bits independently switch the script and stylesheet.
+	const (
+		script uint32 = 1 << iota
+		style
+	)
+	var stage, revalidated atomic.Uint32
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /deploy", func(w http.ResponseWriter, r *http.Request) {
+		stage.Add(1)
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("GET /assets/{name}", func(w http.ResponseWriter, r *http.Request) {
+		var bit uint32
+		switch r.PathValue("name") {
+		case "avatar.js":
+			bit = script
+		case "campfire.css":
+			bit = style
+		}
+		if stage.Load()&bit == 0 {
+			current.ServeHTTP(w, r)
+			return
+		}
+		if r.Header.Get("If-None-Match") != "" {
+			revalidated.Or(bit)
+		}
+		serveNext(w, r)
+	})
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if stage.Load() == 0 {
+			current.ServeHTTP(w, r)
+		} else {
+			next.ServeHTTP(w, r)
+		}
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "node", "testdata/assets.mjs", server.URL)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("deployment: %v\n%s", err, out)
+	}
+	if got := revalidated.Load(); got != script|style {
+		t.Fatalf("browser revalidated %02b, want 11", got)
+	}
+	var count int
+	if err := db.QueryRow(ctx, "SELECT count(*) FROM users WHERE name='Ada'").Scan(&count); err != nil || count != 1 {
+		t.Fatal(count, err)
 	}
 }

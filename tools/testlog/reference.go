@@ -14,7 +14,7 @@ var referenceMinimum = map[string]int{
 	"GRAIL_SOLID_CABLE_ROOT":   1,
 	"GRAIL_SOLID_CACHE_ROOT":   2,
 	"GRAIL_SOLID_QUEUE_ROOT":   5,
-	"GRAIL_PLAYWRIGHT":         29,
+	"GRAIL_PLAYWRIGHT":         30,
 }
 
 type referenceUse struct {

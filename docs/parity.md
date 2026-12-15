@@ -119,8 +119,9 @@ chooses the translations, number format and reporting zone. [Failure reports](..
 exercise route and job metadata and provider errors persisted for retry.
 The [Campfire source map](../examples/campfire/PORT.md#source-map)
 also exposes asset invalidation, browser behavior and JavaScript dependencies.
-Compare a real asset upgrade and an older open tab before adopting asset
-helpers. Leave bundler and provider selection to applications.
+[Rolling upgrades](../examples/campfire/PORT.md#embedded-assets) exercise
+compatible changes with an older open tab. Keep asset retention, bundler
+and provider selection with applications.
 
 [Railties equivalents](../cmd/grail/new.go) still use a checkout-local
 module replacement. [Fresh shop tests](../cmd/grail/new_test.go) cover
