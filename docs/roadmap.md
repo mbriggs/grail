@@ -9,15 +9,16 @@ A checked item moves to the [coverage ledger](../COVERAGE.md) with its
 regression and limits. Earlier trials remain in the [view study](view-study.md),
 [record study](record.md) and [formal investigation](formal.md).
 
-## Now · Display phone photos in their intended orientation
+## Now · Keep bulk imports within their owner
 
-- [ ] **Active Storage image orientation.** Compare rotated and mirrored
-  JPEGs with Rails' image analyzer fixtures. Verify all eight orientations
-  by dimensions and pixel positions, including non-square thumbnail
-  bounds. Exercise malformed metadata and the existing image limits.
-  Check [SQLite photos](../examples/sqlite/photos.go) and Campfire
-  attachments for stale derivatives. Preserve original downloads and
-  measure the cost on ordinary images before changing the shared path.
+- [ ] **Conflicts after ownership changes.** Compare Rails association
+  upserts with Grail's [creation scopes](../AREL.md#creation-attributes-from-a-scope)
+  when another connection transfers a child before an import. Exercise
+  Stockroom subscribers and SQLite warehouse placements. Contrast a
+  global conflict key with an owner-qualified one. Verify conditional
+  updates, returned rows and rollback of a mixed batch when the caller
+  requires all rows. Check the existing [aisle import](../examples/sqlite/aisles.go)
+  before introducing any new API.
 
 ## Before release · Operate a port
 

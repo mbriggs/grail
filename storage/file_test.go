@@ -2,6 +2,7 @@ package storage
 
 import (
 	"bytes"
+	"encoding/binary"
 	"image"
 	"image/color"
 	"image/gif"
@@ -76,10 +77,16 @@ func FuzzPreview(f *testing.F) {
 	}
 	f.Add(buf.Bytes())
 	f.Add([]byte("GIF89a"))
+	f.Add(phoneJPEG(f, binary.LittleEndian, 6))
 	f.Add([]byte{})
 	f.Fuzz(func(t *testing.T, data []byte) {
 		if len(data) > 1<<20 {
 			return
+		}
+		// Exercise metadata even for mutations rejected by the JPEG decoder.
+		orientation := jpegOrientation(data)
+		if orientation < 1 || orientation > 8 {
+			t.Fatal(orientation)
 		}
 		img, err := DecodeImage(data)
 		raw := Thumbnail(data, 13, 7)
@@ -98,7 +105,11 @@ func FuzzPreview(f *testing.F) {
 			t.Fatal(err)
 		}
 		p := preview.Bounds()
-		if p.Empty() || p.Dx() > min(b.Dx(), 13) || p.Dy() > min(b.Dy(), 7) {
+		w, h := b.Dx(), b.Dy()
+		if orientation >= 5 {
+			w, h = h, w
+		}
+		if p.Empty() || p.Dx() > min(w, 13) || p.Dy() > min(h, 7) {
 			t.Fatal(b, p)
 		}
 	})

@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 const attachmentField = "message[attachment]"
@@ -47,6 +48,36 @@ func TestRichMessageText(t *testing.T) {
 	}
 	expect(t, b.request(path+"?q=plan+ship", nil, nil), 204, "")
 	expect(t, b.request(path+"?q=delivered", nil, nil), 200, "")
+}
+
+func TestRailsAttachmentOrientation(t *testing.T) {
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+	db := database(t)
+	b, _ := installed(t, db)
+	const path = "/rooms/1/messages"
+	raw, err := os.ReadFile(root + "/activestorage/test/fixtures/files/racecar_rotated.jpg")
+	check(t, err)
+	expect(t, b.requestFile(path, url.Values{}, attachmentField, "phone.jpg", raw), 302, "/rooms/1")
+	verify := func() {
+		t.Helper()
+		thumb := b.request(path+"/1/preview", nil, nil)
+		expect(t, thumb, 200, "")
+		cfg, err := png.DecodeConfig(thumb.Body)
+		if err != nil || cfg.Width != 533 || cfg.Height != 800 {
+			t.Fatalf("preview %v %v", cfg, err)
+		}
+		original := b.request(path+"/1/attachment", nil, nil)
+		expect(t, original, 200, "")
+		if !bytes.Equal(raw, original.Body.Bytes()) {
+			t.Fatal("changed original")
+		}
+	}
+	verify()
+	// Re-uploading the same original must replace a stale stored preview.
+	_, err = db.Exec(t.Context(), "UPDATE message_files SET preview='old' WHERE message_id=1")
+	check(t, err)
+	expect(t, b.requestFile(path+"/1", url.Values{"_method": {"PATCH"}}, attachmentField, "phone.jpg", raw), 302, path+"/1")
+	verify()
 }
 
 func TestMediaTrace(t *testing.T) {

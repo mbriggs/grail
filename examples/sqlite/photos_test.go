@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/signed"
 	driver "modernc.org/sqlite"
@@ -87,6 +88,47 @@ func (p Photos) attach(t testing.TB, id int64, photo Photo) string {
 	return "/photos/" + link
 }
 
+func TestRailsPhotoOrientation(t *testing.T) {
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+	a, b := photoShop(t)
+	raw, err := os.ReadFile(filepath.Join(root, "activestorage/test/fixtures/files/racecar_mirrored_rotated.jpg"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	photo, err := a.Upload(bytes.NewReader(raw), sha256.Sum256(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	url := a.attach(t, 1, photo)
+	// Simulate a derivative created before orientation handling.
+	if err := a.Files.WriteFile(photo.key+"/256.png", samplePNG(t, 256), 0600); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.Handle("GET /photos/{token}", b)
+	for range 2 {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest("GET", url, nil))
+		cfg, err := png.DecodeConfig(w.Body)
+		if err != nil || w.Code != 200 || cfg.Width != 170 || cfg.Height != 256 {
+			t.Fatalf("thumbnail %d: %v %v", w.Code, cfg, err)
+		}
+	}
+	if err := b.Sweep(t.Context(), time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Files.Stat(photo.key + "/256.png"); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("legacy preview remains", err)
+	}
+	if _, err := a.Files.Stat(photo.key + "/" + photoThumbnail); err != nil {
+		t.Fatal(err)
+	}
+	original, err := b.Files.ReadFile(photo.key + "/original")
+	if err != nil || !bytes.Equal(original, raw) {
+		t.Fatal("changed original", err)
+	}
+}
+
 func TestSharedProductPhoto(t *testing.T) {
 	t.Parallel()
 	a, b := photoShop(t)
@@ -123,7 +165,7 @@ func TestSharedProductPhoto(t *testing.T) {
 	close(start)
 	readers.Wait()
 	files, err := fs.ReadDir(a.Files.FS(), shared.key)
-	if err != nil || len(files) != 2 || files[0].Name() != "256.png" || files[1].Name() != "original" {
+	if err != nil || len(files) != 2 || files[0].Name() != photoThumbnail || files[1].Name() != "original" {
 		t.Fatal(files, err)
 	}
 	sweep := func() {
@@ -174,7 +216,7 @@ func TestPhotoStagingRecovery(t *testing.T) {
 	dir := photo.key + "/"
 	before := time.Now().Add(-time.Hour)
 	old := before.Add(-time.Hour)
-	for _, name := range []string{"original", "256.png", ""} {
+	for _, name := range []string{"original", photoThumbnail, ""} {
 		tmp := dir + rand.Text()
 		if name == "" {
 			err = a.Files.WriteFile(tmp, []byte("partial"), 0600)
@@ -216,7 +258,7 @@ func TestPhotoStagingRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	files, err := fs.ReadDir(b.Files.FS(), photo.key)
-	if err != nil || len(files) != 2 || files[0].Name() != "256.png" || files[1].Name() != "original" {
+	if err != nil || len(files) != 2 || files[0].Name() != photoThumbnail || files[1].Name() != "original" {
 		t.Fatal(files, err)
 	}
 	if got, err := b.thumbnail(photo.key); err != nil || !bytes.Equal(got, thumb) {
@@ -347,7 +389,7 @@ func BenchmarkProductPhoto(b *testing.B) {
 	})
 	b.Run("Generate", func(b *testing.B) {
 		for b.Loop() {
-			if err := a.Files.Remove(photo.key + "/256.png"); err != nil {
+			if err := a.Files.Remove(photo.key + "/" + photoThumbnail); err != nil {
 				b.Fatal(err)
 			}
 			serve(b)

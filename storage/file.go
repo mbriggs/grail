@@ -26,6 +26,7 @@ func Filename(raw string) string {
 	}, strings.TrimSpace(raw))
 }
 
+// DecodeImage preserves stored pixel order. Thumbnail applies JPEG orientation.
 // DecodeImage accepts up to 16 million pixels and 16,384 per axis.
 // A 16-bit PNG may use eight bytes per pixel, so allow half as many.
 // These limits do not include decoder scratch space or concurrent requests.
@@ -61,7 +62,8 @@ func validDimensions(c image.Config, format string) bool {
 	return c.Width*c.Height <= pixels
 }
 
-// Thumbnail returns a re-encoded PNG or nil for a download-only file.
+// Thumbnail applies JPEG Exif orientation before fitting the bounds.
+// It returns a re-encoded PNG or nil for a download-only file.
 func Thumbnail(data []byte, width, height int) []byte {
 	if width < 1 || height < 1 {
 		return nil
@@ -71,9 +73,17 @@ func Thumbnail(data []byte, width, height int) []byte {
 		return nil
 	}
 	b := img.Bounds()
-	scale := min(float64(width)/float64(b.Dx()), float64(height)/float64(b.Dy()))
-	if scale < 1 {
-		dst := image.NewRGBA(image.Rect(0, 0, max(1, int(float64(b.Dx())*scale)), max(1, int(float64(b.Dy())*scale))))
+	orientation := jpegOrientation(data)
+	w, h := b.Dx(), b.Dy()
+	if orientation >= 5 {
+		w, h = h, w
+	}
+	scale := min(1, float64(width)/float64(w), float64(height)/float64(h))
+	w, h = max(1, int(float64(w)*scale)), max(1, int(float64(h)*scale))
+	if orientation != 1 {
+		img = orientedThumbnail(img, orientation, w, h)
+	} else if scale < 1 {
+		dst := image.NewRGBA(image.Rect(0, 0, w, h))
 		draw.ApproxBiLinear.Scale(dst, dst.Bounds(), img, b, draw.Src, nil)
 		img = dst
 	}

@@ -49,6 +49,9 @@ func (p Photos) Upload(src io.Reader, digest [32]byte) (Photo, error) {
 
 const photoLimit = 5 << 20
 
+// Legacy 256.png files used the stored pixel order for camera JPEGs.
+const photoThumbnail = "256-v2.png"
+
 var errInvalidPhoto = errors.New("invalid photo")
 
 func (p Photos) reserve() (Photo, error) {
@@ -170,7 +173,7 @@ func (p Photos) sweepStaging(key string, before time.Time) error {
 		return err
 	}
 	for _, file := range files {
-		if !file.Type().IsRegular() || !stagedPhoto.MatchString(file.Name()) {
+		if !file.Type().IsRegular() || (file.Name() != "256.png" && !stagedPhoto.MatchString(file.Name())) {
 			continue
 		}
 		old, err := olderThan(file, before)
@@ -222,7 +225,7 @@ func (p Photos) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // Competing readers may resize twice. A hard link publishes a complete PNG
 // exactly once. A stale reader cannot recreate a purged directory.
 func (p Photos) thumbnail(key string) ([]byte, error) {
-	dst := key + "/256.png"
+	dst := key + "/" + photoThumbnail
 	if data, err := p.Files.ReadFile(dst); !errors.Is(err, fs.ErrNotExist) {
 		return data, err
 	}

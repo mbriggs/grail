@@ -121,6 +121,8 @@ To exercise failed edits, clear the selection in a closed room and submit. The f
 7. Open a picture in the room. **Download** saves the original. **Share** appears when the browser supports sharing that file type. If the download outlasts the browser’s permission to open the share sheet, tap again. Escape closes the preview and drops any pending retry.
 8. Send an MP3 to a room. Use **Play**, drag the position slider and pause. The filename link always downloads the original, including when the browser cannot decode the file.
 
+New JPEG previews honor Exif rotation and reflection. Downloads retain the original bytes. Upgrading leaves existing PostgreSQL previews unchanged. Edit the message and attach the same original again to replace an old preview.
+
 The demo stores files in PostgreSQL. It prepares a PNG preview for decodable JPEG, PNG, GIF and WebP images within the avatar dimension limits. Other files remain downloadable. Video posters, transcoding, inline embeds and mentions are still ahead. The message body limit is 32 KiB including markup. The total request limit is 6 MiB. No background worker is needed to post files.
 
 ## Repair room counts

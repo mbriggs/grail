@@ -150,6 +150,7 @@ github.com/mbriggs/grail/schema.TestInspect
 github.com/mbriggs/grail/schema/sqlite.TestSQLiteConflictIdentity
 github.com/mbriggs/grail/signed.TestRotation
 github.com/mbriggs/grail/storage.TestImageLimits
+github.com/mbriggs/grail/storage.TestPhoneOrientation
 github.com/mbriggs/grail/tools/crap.TestClosureAttribution
 github.com/mbriggs/grail/tools/testlog.TestFuzzDiscovery
 github.com/mbriggs/grail/tools/testlog.TestIncompleteStreams

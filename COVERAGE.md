@@ -470,6 +470,41 @@ size by 21%. The generated product also gains an association. This changes
 the application schema, leaving fixed-schema D25 comparisons separate.
 Host load during compilation and full edit-to-test time were unmeasured.
 
+### JPEG orientation
+
+[Thumbnail](storage/file.go) fits the display dimensions and applies
+the transform while scaling. DecodeImage still returns stored pixel
+order and checks the original dimensions before decoding. The
+[reader](storage/jpeg.go) looks for orientation in the first Exif APP1
+segment before the scan, in the primary TIFF directory only. Missing,
+invalid or unsupported orientation leaves the pixel order unchanged.
+TIFF files, HEIF, XMP and orientation in other image formats remain outside
+this check.
+
+[Six labeled cells](storage/jpeg_test.go) check positions at two sizes,
+for both byte orders and all eight orientations. Before the change the
+mirror test found A where C belonged. Truncated directories, offsets
+outside the segment, unrelated APP markers and corrupt fields exercise
+fallback. [FuzzPreview](storage/file_test.go) also probes the header walker
+when the full decode fails.
+
+Rails' Active Storage Vips analyzer tests swap axes for orientations
+5–8. At a 1200×800 limit, all four racecar JPEG fixtures used to produce
+1200×800. The rotated and mirrored-rotated files now yield 533×800.
+[Campfire](examples/campfire/media_test.go) verifies the download bytes
+and repairs a stale preview on identical re-upload. There is no automatic
+backfill. [SQLite](examples/sqlite/photos_test.go) previously served the
+old cached PNG. It now returns 170×256 on the first and subsequent reads
+and sweeps the obsolete file. These tests use upstream images and
+expected geometry. They do not run libvips or compare PNG encoders.
+
+Three samples of three operations on the ordinary racecar JPEG on Go
+1.27.3 darwin/arm64 with one processor gave medians of 137.6 ms before
+and 134.5 ms after, both 41,294,136 bytes and 496 allocations per preview.
+Treat the timing difference as noise. The change adds 112 net framework
+lines and three SQLite application lines. It adds no dependencies, public
+types, generated code or SQL. Compile time and archive size were unmeasured.
+
 ## Internal view compiler
 
 [Block tests](internal/view/view_test.go) cover typed bindings, nested and
