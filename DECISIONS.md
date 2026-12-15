@@ -1158,6 +1158,12 @@ errors on the second parse. Use the simpler display signature above only
 if successful scanning guarantees that rendering cannot fail.
 Remove the internal trial bridge when integrating the chosen approach.
 
+For writes, scan before acquiring locks but resolve visibility on the
+writing transaction after authorizing the operation. The [Campfire write
+trial](examples/campfire/PORT.md#inline-write-timing) retained revoked
+mentions when it resolved before locking the room. Never reuse a display
+lookup from an earlier request to authorize a write.
+
 Campfire must also decide what search remembers. The trial's body column
 retains the original plain-text label after a member leaves. Recommend
 indexing neutral placeholders for membership-sensitive slots and resolving

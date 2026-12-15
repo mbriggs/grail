@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -10,10 +11,12 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"grail/examples/campfire/chat"
 	"grail/examples/campfire/web"
+	"grail/internal/testdb"
 )
 
 func TestMessages(t *testing.T) {
@@ -162,6 +165,73 @@ func TestMessageTransaction(t *testing.T) {
 	check(t, err)
 	_, err = u.Post(ctx, db, 1, chat.Post{Body: "invisible"})
 	check(t, err)
+}
+
+func TestMessageMembershipDuringWrite(t *testing.T) {
+	t.Parallel()
+	for _, op := range []string{"post", "edit"} {
+		for _, outcome := range []string{"commit", "rollback"} {
+			t.Run(op+"/"+outcome, func(t *testing.T) {
+				t.Parallel()
+				ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+				defer cancel()
+				db := database(t)
+				installed(t, db)
+				_, err := db.Exec(ctx, `INSERT INTO users(name,email_address,password_digest) VALUES ('Bea','bea@example.org','unused');
+ INSERT INTO memberships(room_id,user_id) VALUES (1,2)`)
+				check(t, err)
+				author := chat.User{ID: 2}
+				original, err := author.Post(ctx, db, 1, chat.Post{Body: "before", Imported: true})
+				check(t, err)
+				tx, err := db.Begin(ctx)
+				check(t, err)
+				defer tx.Rollback(ctx)
+				_, err = tx.Exec(ctx, `SELECT id FROM rooms WHERE id=1 FOR UPDATE;
+ DELETE FROM memberships WHERE room_id=1 AND user_id=2`)
+				check(t, err)
+
+				conn, err := db.Acquire(ctx)
+				check(t, err)
+				pid := int32(conn.Conn().PgConn().PID())
+				done := make(chan error, 1)
+				go func() {
+					defer conn.Release()
+					input := chat.Post{Rich: true, Body: "<p>changed</p>"}
+					if op == "post" {
+						_, err := author.Post(ctx, conn, 1, input)
+						done <- err
+					} else {
+						done <- author.ReviseMessage(ctx, conn, 1, original.ID, input)
+					}
+				}()
+				testdb.WaitForBlock(t, ctx, tx, pid, done)
+				wantBody, wantRows, wantEffects := "before", 1, 0
+				if outcome == "commit" {
+					check(t, tx.Commit(ctx))
+					if err := <-done; !errors.Is(err, pgx.ErrNoRows) {
+						t.Fatalf("revoked author: %v", err)
+					}
+				} else {
+					check(t, tx.Rollback(ctx))
+					check(t, <-done)
+					if op == "post" {
+						wantRows, wantEffects = 2, 1
+					} else {
+						wantBody = "changed"
+					}
+				}
+				var body string
+				var rows, unread, jobs int
+				check(t, db.QueryRow(ctx, `SELECT body, (SELECT count(*) FROM messages),
+ (SELECT count(*) FROM memberships WHERE unread_at IS NOT NULL),
+ (SELECT count(*) FROM grail_jobs.pending WHERE queue='campfire.broadcast_unread')
+ FROM messages WHERE id=$1`, original.ID).Scan(&body, &rows, &unread, &jobs))
+				if body != wantBody || rows != wantRows || unread != wantEffects || jobs != wantEffects {
+					t.Fatal(body, rows, unread, jobs)
+				}
+			})
+		}
+	}
 }
 
 func TestMessageTrace(t *testing.T) {

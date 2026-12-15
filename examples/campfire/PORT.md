@@ -622,6 +622,35 @@ Three 200 ms BenchmarkParse runs on Apple M5 Pro retained 35 allocations
 for replies and quotes and 2,181 for the list. These measure ordinary
 rich text.
 
+### Inline write timing
+
+A temporary Go overlay at 3714289 passed a verifier into Post and
+ReviseMessage. It scanned a signed mention before the transaction and
+queried visible identifiers in the writing transaction. The message
+contained only one slot with a forged caption. A visible slot stored
+the signed ID without a label and indexed U+FFFC. A missing member
+produced plain `[unavailable]` for both columns.
+
+For each operation, lock the room and remove the mentioned member on
+another connection. Wait for PostgreSQL to confirm the writer is blocked,
+then commit or roll back. Also try removing the author, breaking the
+lookup table, denying the writer permission with the table still broken,
+and failing a later statement (unread enqueue or replacement file insert).
+Check the original message, both body columns, file metadata, unread
+markers and job count after each outcome.
+
+Looking up IDs before taking the room lock failed four of twelve cases.
+Both writes kept a revoked reference and both unauthorized attempts
+reported the lookup error. All twelve passed with lookup after the
+room lock and author checks, including message ownership for edits.
+This assumes Read Committed and a roster change that locks the same
+room. It says nothing about concurrent emoji deletion. The trial
+used a single visibility query without measuring its plan.
+
+The [permanent regression](messages_test.go) exercises ordinary rich
+messages on the shipped paths. Each case uses one waiting writer so
+the roster transaction is its direct blocker.
+
 ### Inline lookup memory
 
 An in-place Go 1.27.3 overlay at 6ff7465 split richbody.Parse just after

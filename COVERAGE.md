@@ -372,6 +372,14 @@ viewer-independent replacement after an ordinary HTML edit redirects.
 cancellation on the full page. The frame check uses the HTTP protocol
 directly. Campfire does not ship a Turbo client.
 
+[Campfire message writes](examples/campfire/messages_test.go) wait for a
+room lock during author removal. Commit rejects both creation and edit.
+Rollback allows both. The test checks stored content, message count,
+unread state and queued broadcasts. Moving the membership read ahead
+of the lock in an overlay failed both commit cases. [Inline write
+timing](examples/campfire/PORT.md#inline-write-timing) separately tests
+a mentioned member leaving in a temporary overlay.
+
 [Preformatted text](richtext/content_test.go) survives a second parse
 with zero through three initial line feeds, including after a discarded
 image or comment. Chromium checks a leading blank line through
