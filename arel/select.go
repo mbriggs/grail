@@ -8,6 +8,15 @@ import (
 // Source lets query consumers project and join a Select without executing it.
 type Source[T any] interface{ Query() Select[T] }
 
+func requiredSource[T any](src Source[T]) Select[T] {
+	if src == nil {
+		return Select[T]{core: selectCore{derived: missingSource}}
+	}
+	return src.Query()
+}
+
+func missingSource(c *compiler) { missingOperand(c, "") }
+
 type selectCore struct {
 	from                 source
 	derived              func(*compiler)

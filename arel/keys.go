@@ -368,5 +368,5 @@ func InKeyQuery[T any](fields []Expr[T, any], src Source[T]) Predicate[T] {
 	for i, field := range fields {
 		cols[i] = field.write
 	}
-	return Predicate[T]{core: inKeyQueryPred(cols, src.Query().core)}
+	return Predicate[T]{core: inKeyQueryPred(cols, requiredSource(src).core)}
 }

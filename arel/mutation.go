@@ -142,14 +142,16 @@ func (m Mutation[T]) DefaultValues() Mutation[T] { m.core.defaults = true; retur
 func targetNames[T any](cols []Target[T]) []string {
 	names := make([]string, len(cols))
 	for i, col := range cols {
-		names[i] = col.target(nil)
+		if col != nil {
+			names[i] = col.target(nil)
+		}
 	}
 	return names
 }
 
 // InsertFrom accepts a typed source, including a generated relation.
 func InsertFrom[T, R any](m Mutation[T], src Source[R], cols ...Target[T]) Mutation[T] {
-	return m.FromSelect(src.Query(), cols...)
+	return m.FromSelect(requiredSource(src), cols...)
 }
 
 // SelectStatement is a SELECT that can share the enclosing bind sequence.
@@ -157,7 +159,10 @@ type SelectStatement interface{ appendSQL(*compiler) }
 
 // FromSelect uses a SELECT as the inserted rows, ordered like the supplied columns.
 func (m Mutation[T]) FromSelect(q SelectStatement, cols ...Target[T]) Mutation[T] {
-	m.core.source = &CTE{write: q.appendSQL}
+	m.core.source = &CTE{write: missingSource}
+	if q != nil {
+		m.core.source.write = q.appendSQL
+	}
 	m.core.columns = targetNames(cols)
 	return m
 }
@@ -370,8 +375,8 @@ func (m mutationCore) modify(c *compiler) error {
 	return nil
 }
 
-func (m Mutation[T]) Build() (string, []any, error)              { return m.core.buildFor(PostgreSQL) }
-func (m Mutation[T]) BuildFor(d Dialect) (string, []any, error)  { return m.core.buildFor(d) }
+func (m Mutation[T]) Build() (string, []any, error)             { return m.core.buildFor(PostgreSQL) }
+func (m Mutation[T]) BuildFor(d Dialect) (string, []any, error) { return m.core.buildFor(d) }
 
 func (m mutationCore) buildFor(d Dialect) (string, []any, error) {
 	c := compiler{dialect: d}

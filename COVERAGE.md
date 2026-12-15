@@ -60,7 +60,14 @@ source changes. Explicit low-level callers require migration.
 [PostgreSQL link deletion](record/through_test.go) checks absent and single
 links, cardinality errors on duplicates and preservation of other edges.
 
-## Casts and date expressions
+## Missing operands, casts and date expressions
+
+[Missing operands](arel/invalid_test.go) exercises construction and
+compilation in both dialects. A zero fallback passed to `ColumnSetWhen`
+previously omitted `ELSE`, assigning SQL NULL when the condition failed.
+Nil interfaces and a zero CTE also caused panics during construction or
+rendering. These regressions require a build error with no SQL or binds.
+They do not cover typed nil pointers inside interfaces.
 
 [Invalid identifiers](arel/invalid_test.go) reproduced an empty
 PostgreSQL type name compiling to a quoted empty identifier and an

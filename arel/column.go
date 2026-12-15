@@ -116,6 +116,9 @@ func columnNode(name string) node {
 }
 
 func field[T, V any](f Field[T, V]) node {
+	if f == nil {
+		return missingOperand
+	}
 	return columnNode(string(f.column()))
 }
 
@@ -404,7 +407,7 @@ func ColumnAsc[T any](name string) Order[T] {
 func ColumnSet[T any](name string, v any) Assignment[T] {
 	return Assignment[T]{core: assignCore{name: name, value: v}}
 }
-func ColumnSetTerm[T any](name string, v Term[T]) Assignment[T] {
+func assignmentTerm[T any](v Term[T]) node {
 	var write node
 	if v != nil {
 		write = v.term(nil)
@@ -412,7 +415,10 @@ func ColumnSetTerm[T any](name string, v Term[T]) Assignment[T] {
 	if write == nil {
 		write = missingAssignNode
 	}
-	return Assignment[T]{core: assignCore{name: name, expression: write}}
+	return write
+}
+func ColumnSetTerm[T any](name string, v Term[T]) Assignment[T] {
+	return Assignment[T]{core: assignCore{name: name, expression: assignmentTerm(v)}}
 }
 func ColumnSetExcluded[T any](name string) Assignment[T] {
 	return Assignment[T]{core: assignCore{name: name, expression: refNode("excluded", name)}}
@@ -424,7 +430,7 @@ func ColumnIncrement[T any](name string, delta int64) Assignment[T] {
 	return Assignment[T]{core: assignCore{name: name, expression: binaryExpression(columnNode(name), " + ", value(delta))}}
 }
 func ColumnSetWhen[T any](name string, unchanged Predicate[T], fallback Term[T]) Assignment[T] {
-	return Assignment[T]{core: assignCore{name: name, expression: caseFinishNode([]node{caseWhen(unchanged.core.write, columnNode(name))}, fallback.term(nil))}}
+	return Assignment[T]{core: assignCore{name: name, expression: caseFinishNode([]node{caseWhen(unchanged.core.write, columnNode(name))}, assignmentTerm(fallback))}}
 }
 func ColumnSetKey[T any](name string, arg Argument) Assignment[T] {
 	return Assignment[T]{core: assignCore{name: name, expression: keyValueNode(arg)}}

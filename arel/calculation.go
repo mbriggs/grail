@@ -15,7 +15,7 @@ func limitedCountCore(q selectCore, maxRows int) projectedQuery {
 // LimitedCount counts at most maxRows results from the existing page.
 // Counting outside the select keeps DISTINCT and grouped results intact.
 func LimitedCount[T any](src Source[T], maxRows int) Projection[int64] {
-	pq := limitedCountCore(src.Query().core, maxRows)
+	pq := limitedCountCore(requiredSource(src).core, maxRows)
 	return calculation[int64](pq, "0")
 }
 
@@ -47,7 +47,7 @@ func countOfCore(q selectCore, write node) projectedQuery {
 // except with HAVING, where the page applies to the single aggregate row.
 // With Distinct the page consists of distinct values, including a possible NULL.
 func CountOf[T, V any](src Source[T], value Value[T, V]) Projection[int64] {
-	pq := countOfCore(src.Query().core, value.Expr().write)
+	pq := countOfCore(requiredSource(src).core, operand(value))
 	return calculation[int64](pq, "0")
 }
 
@@ -64,7 +64,7 @@ func (n Number[T, V, S, A]) sumZero() (node, string) { return zeroNode, "0" }
 
 // Sum returns zero for empty or all-NULL input. For SQL NULL use n.Sum().
 func Sum[T, V, S, A any, N aggregateColumn[T, V, S, A]](src Source[T], n N) Projection[S] {
-	q := src.Query().core
+	q := requiredSource(src).core
 	sum := n.Sum
 	if q.distinct {
 		sum = n.SumDistinct
@@ -75,7 +75,7 @@ func Sum[T, V, S, A any, N aggregateColumn[T, V, S, A]](src Source[T], n N) Proj
 
 // Average keeps the database's native average type and returns nil for NULL.
 func Average[T, V, S, A any, N aggregateColumn[T, V, S, A]](src Source[T], n N) Projection[*A] {
-	q := src.Query().core
+	q := requiredSource(src).core
 	avg := n.Avg
 	if q.distinct {
 		avg = n.AvgDistinct
@@ -85,14 +85,20 @@ func Average[T, V, S, A any, N aggregateColumn[T, V, S, A]](src Source[T], n N) 
 
 // Minimum and Maximum ignore NULLs and return nil if no values remain.
 func Minimum[T, V any](src Source[T], v interface{ Min() Expr[T, V] }) Projection[*V] {
+	if v == nil {
+		return Projection[*V]{}
+	}
 	return extremum(src, v.Min())
 }
 func Maximum[T, V any](src Source[T], v interface{ Max() Expr[T, V] }) Projection[*V] {
+	if v == nil {
+		return Projection[*V]{}
+	}
 	return extremum(src, v.Max())
 }
 
 func extremum[T, V any](src Source[T], e Expr[T, V]) Projection[*V] {
-	p := calculation[*V](calculationCore(src.Query().core, e.write, nil), "")
+	p := calculation[*V](calculationCore(requiredSource(src).core, e.write, nil), "")
 	p.literal = nullableLiteral(e.literal)
 	return p
 }

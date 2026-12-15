@@ -52,7 +52,7 @@ type Priorities[T, V any] struct {
 
 // Values starts a priority list with one rank per value, highest first.
 func Values[T, V any](field Value[T, V], values ...V) Priorities[T, V] {
-	return Priorities[T, V]{expr: field.Expr()}.Then(values...)
+	return Priorities[T, V]{expr: requiredExpr(field)}.Then(values...)
 }
 
 // Then gives each additional value its own rank.

@@ -7,12 +7,17 @@ type CTE struct {
 	write func(*compiler)
 }
 
-func Named[T any](name string, src Source[T]) CTE { return CTE{name, src.Query().core.appendSQL} }
+func Named[T any](name string, src Source[T]) CTE {
+	return CTE{name, requiredSource(src).core.appendSQL}
+}
 func (q Select[T]) With(ctes ...CTE) Select[T] {
 	q.core.ctes = append(slices.Clip(q.core.ctes), ctes...)
 	return q
 }
-func (q Select[T]) WithRecursive(ctes ...CTE) Select[T] { q.core.recursive = true; return q.With(ctes...) }
+func (q Select[T]) WithRecursive(ctes ...CTE) Select[T] {
+	q.core.recursive = true
+	return q.With(ctes...)
+}
 func (c *compiler) with(items []CTE, recursive bool) {
 	if len(items) == 0 {
 		return
@@ -25,6 +30,10 @@ func (c *compiler) with(items []CTE, recursive bool) {
 		if i > 0 {
 			c.WriteString(", ")
 		}
+		if item.write == nil {
+			missingSource(c)
+			return
+		}
 		c.ident(item.name)
 		c.WriteString(" AS (")
 		item.write(c)
@@ -34,7 +43,7 @@ func (c *compiler) with(items []CTE, recursive bool) {
 }
 
 func Derived[T any](src Source[T], alias string) Select[T] {
-	return Select[T]{core: selectCore{alias: alias, derived: src.Query().core.appendSQL}}
+	return Select[T]{core: selectCore{alias: alias, derived: requiredSource(src).core.appendSQL}}
 }
 
 // SQLite compound operands are simple SELECTs. Keep branch-local clauses
@@ -66,7 +75,7 @@ func setSelectCore(left selectCore, op string, right selectCore) selectCore {
 
 // Set operations produce a derived source. Later clauses apply to the whole set.
 func (q Select[T]) set(op string, other Source[T]) Select[T] {
-	return Select[T]{core: setSelectCore(q.core, op, other.Query().core)}
+	return Select[T]{core: setSelectCore(q.core, op, requiredSource(other).core)}
 }
 func (q Select[T]) Union(other Source[T]) Select[T]        { return q.set("UNION", other) }
 func (q Select[T]) UnionAll(other Source[T]) Select[T]     { return q.set("UNION ALL", other) }
@@ -86,7 +95,9 @@ func (q selectCore) appendExists(c *compiler) {
 	c.WriteByte(')')
 }
 
-func Exists[T, R any](src Source[R]) Predicate[T]    { return Predicate[T]{core: existsPred(src.Query().core)} }
+func Exists[T, R any](src Source[R]) Predicate[T] {
+	return Predicate[T]{core: existsPred(requiredSource(src).core)}
+}
 func NotExists[T, R any](src Source[R]) Predicate[T] { return Exists[T](src).Not() }
 
 //go:noinline
@@ -118,5 +129,5 @@ func recursiveCTE(name string, a, b selectCore) CTE {
 
 // Recursive keeps UNION ALL at the root of the CTE as required by PostgreSQL.
 func Recursive[T any](name string, seed, step Source[T]) CTE {
-	return recursiveCTE(name, seed.Query().core, step.Query().core)
+	return recursiveCTE(name, requiredSource(seed).core, requiredSource(step).core)
 }

@@ -93,10 +93,10 @@ func selectColumnFrom(q selectCore, write node) projectedQuery {
 }
 
 func (col Column[T, V]) SelectFrom(src Source[T]) Projection[V] {
-	return Projection[V]{projectedQuery: selectColumnFrom(src.Query().core, columnNode(string(col)))}
+	return Projection[V]{projectedQuery: selectColumnFrom(requiredSource(src).core, columnNode(string(col)))}
 }
 func (e Expr[T, V]) SelectFrom(src Source[T]) Projection[V] {
-	return Projection[V]{projectedQuery: selectColumnFrom(src.Query().core, e.write), literal: e.literal}
+	return Projection[V]{projectedQuery: selectColumnFrom(requiredSource(src).core, e.write), literal: e.literal}
 }
 func (p Projection[V]) Destinations(v *V) []any { return []any{v} }
 
@@ -179,7 +179,7 @@ func SelectInto[T, R any](src Source[T], first Output[T, R], rest ...Output[T, R
 			return RowProjection[R]{}
 		}
 	}
-	q := src.Query().core
+	q := requiredSource(src).core
 	q.projects = nodes(terms)
 	return RowProjection[R]{projectedCore(q), fields}
 }

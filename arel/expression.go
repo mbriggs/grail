@@ -90,6 +90,9 @@ func refNode(alias, name string) node {
 // Ref makes an explicitly qualified reference in another row scope, for
 // example a joined column or the outer column of a correlated subquery.
 func Ref[T, R, V any](alias string, f Field[R, V]) Expr[T, V] {
+	if f == nil {
+		return Expr[T, V]{write: missingOperand}
+	}
 	return Expr[T, V]{literal: f.Expr().literal, write: refNode(alias, string(f.column()))}
 }
 
