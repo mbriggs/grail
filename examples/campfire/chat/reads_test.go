@@ -241,3 +241,22 @@ func BenchmarkResume(b *testing.B) {
 		}
 	}
 }
+
+func BenchmarkRoomInvolvement(b *testing.B) {
+	ctx := b.Context()
+	db := testdb.Postgres(b, os.DirFS("../db/migrate"))
+	_, err := db.Exec(ctx, `INSERT INTO users(name,email_address,password_digest) VALUES ('Ada','ada@example.org','unused');
+ INSERT INTO rooms(creator_id,name,kind) VALUES (1,'Tea','open');
+ INSERT INTO memberships(user_id,room_id) VALUES (1,1)`)
+	if err != nil {
+		b.Fatal(err)
+	}
+	u := User{ID: 1}
+	b.ReportAllocs()
+	for b.Loop() {
+		m, err := u.RoomInvolvement(ctx, db, 1)
+		if err != nil || m.Involvement != "mentions" {
+			b.Fatal(err)
+		}
+	}
+}

@@ -31,6 +31,9 @@ Twenty-nine upstream files covering setup, sessions, welcome, invitations, mail,
 The four upstream room controller files (open, closed, direct and involvement) passed 29 tests with 136 assertions and no skips in a separate run. [Room form tests](room_form_test.go) check an intentional Go behavior. Invalid submissions render an editable 422 response with the submitted name and selections among freshly authorized candidates. Malformed member IDs return 400. The domain checks permissions before validation.
 
 [Involvement tests](involvement_test.go) exercise all 16 shared and four direct preference transitions. The Go UI offers the choices in the order of Rails’ `Rooms::InvolvementsHelper` in a select instead of a cycling bell. The [controller](web/involvement.go) requires exactly one well-formed body value.
+Upstream `RoomScoped` loads the membership and room. The [Go lookup](chat/involvement.go)
+selects the room ID, kind and preference together so a concurrent change
+cannot mix choices from different snapshots.
 Missing, repeated or malformed fields return 400. The write checks membership
 and rejects values outside the room type’s choices with 422.
 [Chromium](testdata/directs.mjs) submits every shared and direct choice

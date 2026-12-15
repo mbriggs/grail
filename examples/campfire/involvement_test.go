@@ -159,3 +159,36 @@ func TestInvolvementCommit(t *testing.T) {
 	}
 	notifications(t, "rooms:1")
 }
+
+func TestInvolvementSnapshot(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), database(t)
+	member, _ := installed(t, db)
+	notifications := roomNotifications(t, db)
+	// A synthetic change from shared to direct makes the second snapshot
+	// observable in the choice list. The app never converts a room this way.
+	var changed int64
+	q := traceRequest(t, db, member, 2, func() {
+		tag, err := db.Exec(ctx, `WITH removed AS (
+ DELETE FROM memberships WHERE room_id=1 AND user_id=1 RETURNING room_id)
+ UPDATE rooms SET kind='direct' WHERE id IN(SELECT room_id FROM removed)`)
+		check(t, err)
+		changed = tag.RowsAffected()
+	})
+	const path = "/rooms/1/involvement"
+	response := member.request(path, nil, nil)
+	expect(t, response, 200, "")
+	if changed != 1 {
+		t.Fatal("missed membership removal")
+	}
+	if !strings.Contains(response.Body.String(), `value="mentions" selected`) || !strings.Contains(response.Body.String(), `value="invisible"`) {
+		t.Fatalf("old membership displayed with later room choices after %d statements", q.count)
+	}
+	if q.count != 2 {
+		t.Fatalf("authentication and settings used %d statements", q.count)
+	}
+	notifications(t, "rooms:1")
+	expect(t, member.request(path, url.Values{"_method": {"PUT"}, "involvement": {"nothing"}}, nil), 404, "")
+	expect(t, member.request(path, nil, nil), 404, "")
+	notifications(t)
+}

@@ -1266,6 +1266,21 @@ unexpected sidebar changes. [Chromium](examples/campfire/testdata/directs.mjs)
 checks the two option orders from Campfire's `Rooms::InvolvementsHelper`
 and submits each choice without JavaScript. Upstream uses a cycling bell.
 
+`TestInvolvementSnapshot` removes membership and changes room kind in
+one commit after the first settings query. This synthetic change exposed
+a preload combining an earlier membership with later choices. A typed join
+returns one coherent form in two statements including authentication,
+down from three. A subsequent GET and stale PUT both return 404 without
+another sidebar event. Access can still change after the read.
+
+[BenchmarkRoomInvolvement](examples/campfire/chat/reads_test.go) measured
+40.1 → 20.5 µs, 8,011 → 5,015 bytes and 107 → 65 allocations per lookup
+(local PostgreSQL, median of three 2,000-iteration runs). The projection
+adds nine net application Go lines and leaves framework code, generated
+code and public framework concepts unchanged. On Go 1.27.3, Campfire chat
+grew from 207,665,718 to 207,891,394 archive bytes. Median compilation
+moved from 4.64 to 4.73 seconds over three runs each.
+
 [Member lists](examples/campfire/testdata/filter_people.mjs) compare
 browser form entries with a separate marker and with the hidden blank
 from Rails' `test_select_with_multiple_to_add_hidden_input`. Only the

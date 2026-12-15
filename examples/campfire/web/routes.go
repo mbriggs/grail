@@ -243,7 +243,7 @@ type page struct {
 	RestrictEmoji bool
 	Emojis        []chat.Emoji
 	EmojiTokens   map[int64]string
-	Involvement   string
+	Notifications chat.RoomNotifications
 	RoomForm      web.Form[chat.Room]
 	Recent        []chat.Search
 	Stream        string

@@ -161,3 +161,4 @@ github.com/mbriggs/grail/examples/store.TestReplyBacklog
 github.com/mbriggs/grail/examples/campfire.TestSessionSnapshot
 github.com/mbriggs/grail/examples/campfire.TestSessionActivity
 github.com/mbriggs/grail/examples/campfire.TestSessionRevisions
+github.com/mbriggs/grail/examples/campfire.TestInvolvementSnapshot

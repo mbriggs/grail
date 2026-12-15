@@ -7,16 +7,24 @@ import (
 	"slices"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/record"
 )
 
 var ErrInvolvement = errors.New("choose a notification setting for this room")
 
-// Involvements is the order of the notification settings in Campfire.
+type RoomNotifications struct {
+	RoomID            int64
+	Kind, Involvement string
+}
+
+func (n RoomNotifications) Choices() []string { return involvements(n.Kind) }
+
+// Keep the order of Campfire's notification bell.
 // A direct conversation always remains in the sidebar.
-func (r Room) Involvements() []string {
-	if r.Kind == "direct" {
+func involvements(kind string) []string {
+	if kind == "direct" {
 		return []string{"everything", "nothing"}
 	}
 	return []string{"mentions", "everything", "nothing", "invisible"}
@@ -26,8 +34,13 @@ func (u User) membership(room int64) record.Relation[Membership] {
 	return Memberships.Where(Memberships.RoomID.Eq(room), Memberships.UserID.Eq(u.ID))
 }
 
-func (u User) RoomInvolvement(ctx context.Context, db record.DB, roomID int64) (Membership, error) {
-	return u.membership(roomID).Preload(Memberships.Room).First(ctx, db)
+func (u User) RoomInvolvement(ctx context.Context, db record.DB, roomID int64) (RoomNotifications, error) {
+	q := u.membership(roomID).Join(Memberships.Room.Join("room"))
+	return record.Pick(ctx, db, arel.SelectInto(q,
+		arel.Into(Memberships.RoomID, func(n *RoomNotifications) *int64 { return &n.RoomID }),
+		arel.Into(arel.Ref[*Membership]("room", Rooms.Kind), func(n *RoomNotifications) *string { return &n.Kind }),
+		arel.Into(Memberships.Involvement, func(n *RoomNotifications) *string { return &n.Involvement }),
+	))
 }
 
 // SetInvolvement serializes transitions on this membership. Shared room
@@ -45,7 +58,7 @@ func (u User) SetInvolvement(ctx context.Context, db record.DB, roomID int64, va
 		if err != nil {
 			return err
 		}
-		if !slices.Contains(room.Involvements(), value) {
+		if !slices.Contains(involvements(room.Kind), value) {
 			return ErrInvolvement
 		}
 		if m.Involvement == value {

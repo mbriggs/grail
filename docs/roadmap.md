@@ -9,15 +9,13 @@ A checked item moves to the [coverage ledger](../COVERAGE.md) with its
 regression and limits. Earlier trials remain in the [view study](view-study.md),
 [record study](record.md) and [formal investigation](formal.md).
 
-## Now · Load room notification settings without a second snapshot
+## Now · Compare overlapping resource routes with Journey
 
-- [ ] **Campfire room preferences.** Compare [membership loading](../examples/campfire/chat/involvement.go)
-  with upstream RoomScoped and the [session join](../examples/campfire/PORT.md#session-activity).
-  Force membership removal and a room change between reads. Test an
-  existing typed projection of just the fields the form needs. Verify
-  direct and shared room choices, missing access, submission after
-  removal, rollback and broadcast counts. Count HTTP statements. Use the
-  result to judge whether a second workflow needs joined tracked rows.
+- [ ] **Campfire routing.** Replay nested message, anchor and room
+  administration paths against Rails and [Campfire](../examples/campfire/web/routes.go).
+  Check encoded segments, precedence, HEAD, missing routes and the exact
+  Allow header on method failures. Preserve stream and file handlers.
+  Use the results to assess the two resource registration paths.
 
 ## Before release · Operate a port
 

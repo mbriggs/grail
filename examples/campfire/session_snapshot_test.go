@@ -18,20 +18,33 @@ import (
 )
 
 // The request uses this pool alone. Commit on another connection after
-// the first query has returned its rows, before any preload can begin.
-type sessionQueries struct {
-	count int
-	after func()
+// the selected query has returned its rows, before a preload can begin.
+type requestQueries struct {
+	count, after int
+	commit       func()
 }
 
-func (q *sessionQueries) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
+func (q *requestQueries) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
 	q.count++
 	return ctx
 }
-func (q *sessionQueries) TraceQueryEnd(_ context.Context, _ *pgx.Conn, _ pgx.TraceQueryEndData) {
-	if q.count == 1 && q.after != nil {
-		q.after()
+func (q *requestQueries) TraceQueryEnd(_ context.Context, _ *pgx.Conn, _ pgx.TraceQueryEndData) {
+	if q.count == q.after && q.commit != nil {
+		q.commit()
 	}
+}
+
+func traceRequest(t *testing.T, db *pgxpool.Pool, b *browser, after int, commit func()) *requestQueries {
+	t.Helper()
+	q := &requestQueries{}
+	cfg := db.Config()
+	cfg.ConnConfig.Tracer = q
+	app, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	check(t, err)
+	t.Cleanup(app.Close)
+	b.handler = web.Routes(app)
+	*q = requestQueries{after: after, commit: commit}
+	return q
 }
 
 func TestSessionSnapshot(t *testing.T) {
@@ -46,21 +59,13 @@ func TestSessionSnapshot(t *testing.T) {
 			check(t, err)
 			_, err = db.Exec(ctx, "UPDATE users SET role='member', status=$1", status)
 			check(t, err)
-			var q sessionQueries
-			cfg := db.Config()
-			cfg.ConnConfig.Tracer = &q
-			app, err := pgxpool.NewWithConfig(ctx, cfg)
-			check(t, err)
-			defer app.Close()
-			browser.handler = web.Routes(app)
 			var changed int64
-			q.count = 0
-			q.after = func() {
+			q := traceRequest(t, db, browser, 1, func() {
 				tag, e := db.Exec(ctx, `WITH revoked AS (DELETE FROM sessions RETURNING user_id)
  UPDATE users SET role='administrator',status='active' WHERE id IN(SELECT user_id FROM revoked)`)
 				check(t, e)
 				changed = tag.RowsAffected()
-			}
+			})
 			w := browser.request("/account/edit", nil, nil)
 			if changed != 1 {
 				t.Fatal("missed revocation")
