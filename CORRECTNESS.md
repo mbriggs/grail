@@ -29,7 +29,8 @@ When a concurrent protocol needs formal verification, specify its state,
 allowed transitions, safety properties and progress assumptions. Check
 bounded interleavings and replay counterexamples in the implementation.
 Document which real operations correspond to each transition and which
-failures the model omits.
+failures the model omits. The [protocol studies](docs/formal.md) include
+replay commands and examples of what the Go tests caught independently.
 
 ## Verifying views
 

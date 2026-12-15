@@ -309,7 +309,9 @@ Use [rails-formal](https://github.com/rafaelfranca/rails-formal)
 and its [Action Cable study](https://github.com/rafaelfranca/rails-formal/tree/main/action_cable/pubsub)
 as references. The question is whether TLA+ and TLC can expose a reachable
 interleaving that our existing Go tests miss or make a redesign easier
-to verify.
+to verify. Map each model action to code and reproduce a counterexample
+against that code before calling it a Grail defect. Keep the smallest
+regression that catches it. Record the bounds of every successful check.
 
 - [x] **Calibrate.** [Pinned TLC and Ruby replays](formal.md#rails-calibration)
   reproduced duplicate confirmation and isolated the atomic claim fix.
