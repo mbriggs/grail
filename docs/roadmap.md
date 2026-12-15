@@ -17,10 +17,8 @@ still untested. Link the regression in [coverage](../COVERAGE.md) or
 Move capability requests to the relevant workflow below. A proposed patch
 in the review is a hypothesis.
 
-- [ ] **Preserve the requested records.** Retrace a filtered or reordered
-  association through its inverse on both engines. Compare membership,
-  order, identity and query counts against independent reads and Rails.
-  Check NULL payloads in dirty comparisons, draft foreign keys and
+- [ ] **Preserve the requested records.** Check NULL payloads in dirty
+  comparisons, draft foreign keys and
   deferred constraint failures with commit and rollback hooks.
 - [ ] **Generate correct SQL and records.** Execute empty casts, custom
   ranges and mixed SQLite date expressions. Reject invalid writes before

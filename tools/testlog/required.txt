@@ -65,6 +65,7 @@ github.com/mbriggs/grail/cache.TestMaintainSQLite
 github.com/mbriggs/grail/cable.TestSharedFanout
 github.com/mbriggs/grail/cable.TestSharedCancelRetry
 github.com/mbriggs/grail/web.TestShutdownDrainsActiveRequest
+github.com/mbriggs/grail/examples/sqlite.TestInverseTraversal
 github.com/mbriggs/grail/examples/sqlite.TestSQLiteDuplicateOwners
 github.com/mbriggs/grail/examples/sqlite.TestSQLiteLinkCardinality
 github.com/mbriggs/grail/examples/sqlite.TestRepeatedProductConflict

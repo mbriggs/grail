@@ -532,6 +532,36 @@ func TestInverse(t *testing.T) {
 			}
 		}
 	}
+	for _, outer := range []record.Association[Person, Post]{People.Posts.Where(Posts.ID.Eq(11)), People.Posts.Order(Posts.ID.Desc())} {
+		want, err := outer.For(owners[0]).All(ctx, tx)
+		if err != nil || len(want) == 0 {
+			t.Fatal(want, err)
+		}
+		for _, inner := range []record.Preloader[Person]{People.Posts, outer} {
+			db.n = 0
+			if err := record.Preload(ctx, db, owners, outer.Preload(Posts.Person.Preload(inner))); err != nil {
+				t.Fatal(err)
+			}
+			if db.n != 1 || len(owners[0].Posts) != len(want) || len(owners[1].Posts) != len(want) {
+				t.Errorf("retraced posts: %d queries, want %d posts per person", db.n, len(want))
+				continue
+			}
+			for i, row := range want {
+				post := &owners[0].Posts[i]
+				if post.ID != row.ID || post.Person != &owners[0] || post != &owners[1].Posts[i] {
+					t.Fatalf("lost inverse for post %d", row.ID)
+				}
+			}
+		}
+		for _, inner := range []record.Preloader[Person]{People.Posts.Where(Posts.ID.Eq(12)), People.Posts.None(), People.Posts.Order(Posts.ID.Asc())} {
+			db.n = 0
+			first := &owners[0].Posts[0]
+			err := record.Preload(ctx, db, owners, outer.Preload(Posts.Person.Preload(inner)))
+			if err == nil || db.n != 1 || len(owners[0].Posts) == 0 || first != &owners[0].Posts[0] {
+				t.Errorf("conflicting scope: %v, %d queries", err, db.n)
+			}
+		}
+	}
 	db.n, db.binds = 0, 0
 	path := People.Posts
 	if err := record.Preload(ctx, db, owners, path.Preload(Posts.Comments), People.Profile, path.Preload(Posts.Editor), path); err != nil {

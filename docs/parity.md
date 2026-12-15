@@ -164,6 +164,7 @@ Track reproductions and counterexamples here as the
 
 | Finding | Evidence and next check |
 | --- | --- |
+| Retracing an inverse should always fetch an unfiltered collection | [Live Rails comparison](../COVERAGE.md#retracing-an-inverse) retained filtered membership and descending order. A different explicit inner scope really was lost in Grail. Grail now rejects that ambiguous request. |
 | Schema restore commits before bookkeeping | [Reproduced and fixed](../COVERAGE.md#atomic-schema-restore). Rails’ `postgresql_database_tasks.rb` and `postgresql_rake_test.rb` specify psql with ON_ERROR_STOP. Grail also groups the dump and target bookkeeping in one transaction. |
 | PostgreSQL seed bypasses environment protection | [Reproduced and fixed on PostgreSQL](../COVERAGE.md#seeding-under-the-migration-lock). Both engines now check pending migrations under the lock, following the pending check in Rails’ `activerecord/lib/active_record/railties/databases.rake`. Grail also checks the stored environment on ordinary seed. |
 | Schema inspection fails in extended protocol modes | [Inspection](../schema/schema.go) passes no arguments to the settings batch. In pgx v5.13.0, `Conn.exec` selects simple protocol in that case regardless of the configured default. Test the modes on PostgreSQL before changing the query. |

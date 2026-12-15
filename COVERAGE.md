@@ -60,6 +60,22 @@ source changes. Explicit low-level callers require migration.
 [PostgreSQL link deletion](record/through_test.go) checks absent and single
 links, cardinality errors on duplicates and preservation of other edges.
 
+## Retracing an inverse
+
+[Active Record on PostgreSQL](examples/sqlite/testdata/inverse.rb)
+kept the original objects and issued one query for both a filtered
+collection and a descending collection followed by a plain inverse
+round trip. [SQLite inventory](examples/sqlite/inverse_test.go) compares
+the query counts and IDs with Rails. Both inventory and the
+[generated PostgreSQL test](recordgen/testdata/association_test.go)
+also compare with independent reads and check duplicate owner identity.
+
+Before the fix, repeating the same filtered association ran a redundant
+query. A different nested filter or order could silently disappear on
+assignment. Grail rejects conflicting scopes when traversal reaches the
+pending field, before replacing it. Empty paths never reach that check.
+Separate top-level loads retain their existing overwrite order.
+
 ## Atomic schema restore
 
 [Restore regressions](migrate/restore_test.go) reproduced a PostgreSQL

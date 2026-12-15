@@ -375,7 +375,7 @@ func (a Association[T, R, D, Q]) load(ctx context.Context, db D, owners []*T) er
 	if a.attach != nil {
 		back.name = a.inverse
 	}
-	if err := loadNested(ctx, db, &loaded[R]{name: a.name, rows: children}, &back, a.target.Loading.loaders); err != nil {
+	if err := loadNested(ctx, db, &loaded[R]{name: a.name, rows: children, forward: a.scope}, &back, a.target.Loading.loaders); err != nil {
 		return fmt.Errorf("%s: %w", a.name, err)
 	}
 	for i, owner := range owners {
@@ -418,6 +418,14 @@ func (a Association[T, R, D, Q]) backref(back *loaded[R]) ([]Preloader[R, D], bo
 	if a.name != back.name {
 		return nil, false, nil
 	}
+	// After two hops we are back at the field still being assembled.
+	// A second load here would be overwritten by the pending assignment.
+	if back.forward != nil {
+		if a.scope != back.forward && (a.scoped || a.target.Query.Ordered()) {
+			return nil, false, fmt.Errorf("%s: specify filters and order on the first occurrence or reuse the same association", a.name)
+		}
+		return a.target.Loading.loaders, true, nil
+	}
 	back.replaced = a.scoped
 	if a.scoped {
 		return nil, false, nil
@@ -435,8 +443,9 @@ func (a Association[T, R, D, Q]) backref(back *loaded[R]) ([]Preloader[R, D], bo
 // Walking an inverse swaps the two sides and consumes one preload level.
 // Re-querying the forward edge would populate copies discarded on assignment.
 type loaded[T any] struct {
-	name string
-	rows []*T
+	name    string
+	rows    []*T
+	forward *scopeID
 	// A scoped load supplies its own inverse. Attach the original owners
 	// only if the last request along this path leaves them in effect.
 	replaced bool
