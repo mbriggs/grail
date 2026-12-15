@@ -20,7 +20,9 @@ mux.Handle("/inbound", mailbox.Relay{
 Submit the raw message over HTTPS with POST, content type
 `message/rfc822` and Basic credentials using the username
 `actionmailbox`. Missing configuration or an insecure connection gives
-404. A 204 acknowledges a new receipt and routing job committed together,
+404. Send exactly one Authorization header and one Content-Type header.
+Repeated values, even identical ones, return 401 and 415 respectively
+before the relay reads the body. A 204 acknowledges a new receipt and routing job committed together,
 or a duplicate already retained. Retry the same bytes after an uncertain
 commit. Changing any byte, even with the same Message-ID, creates a new
 receipt. The size limit bounds each request. Choose it with concurrent

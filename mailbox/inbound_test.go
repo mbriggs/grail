@@ -62,6 +62,8 @@ func TestRelay(t *testing.T) {
 	send(relay, "wrong", kind, source, 401, nil)
 	send(relay, "secret", kind, source, 401, func(r *http.Request) { r.SetBasicAuth("other", "secret") })
 	send(relay, "secret", "text/plain", source, 415, nil)
+	send(relay, "secret", kind, source, 415, func(r *http.Request) { r.Header.Add("Content-Type", "text/plain") })
+	send(relay, "secret", kind, source, 401, func(r *http.Request) { r.Header.Add("Authorization", "Basic invalid") })
 	send(relay, "secret", kind, "", 400, nil)
 	send(relay, "secret", kind, source+"!", 413, nil)
 	// Fail inside enqueue after inserting the receipt.
@@ -96,6 +98,42 @@ func TestRelay(t *testing.T) {
 	var count int
 	if err := db.QueryRow(ctx, `SELECT count(*) FROM grail_jobs.pending`).Scan(&count); err != nil || count != 1 {
 		t.Fatal(count, err)
+	}
+}
+
+func TestRelayHeaderMultiplicity(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), database(t)
+	server := httptest.NewTLSServer(Relay{DB: db, Password: "secret", MaxBytes: 256})
+	defer server.Close()
+	for _, tc := range []struct {
+		header, extra string
+		status        int
+	}{
+		{"Authorization", "Basic invalid", 401},
+		{"Content-Type", "text/plain", 415},
+		{"Content-Type", "message/rfc822", 415},
+	} {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, server.URL, strings.NewReader("To: a@example.org\r\n\r\n"+tc.header))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.SetBasicAuth("actionmailbox", "secret")
+		req.Header.Set("Content-Type", "message/rfc822")
+		req.Header.Add(tc.header, tc.extra)
+		resp, err := server.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != tc.status {
+			t.Errorf("%s: got %d, want %d", tc.header, resp.StatusCode, tc.status)
+		}
+	}
+	var receipts, jobs int
+	err := db.QueryRow(ctx, "SELECT (SELECT count(*) FROM grail_mailbox.inbound_emails),count(*) FROM grail_jobs.pending").Scan(&receipts, &jobs)
+	if err != nil || receipts != 0 || jobs != 0 {
+		t.Fatal(receipts, jobs, err)
 	}
 }
 

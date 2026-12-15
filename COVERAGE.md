@@ -2244,6 +2244,16 @@ receipt through its new processing window. PostgreSQL supplies the cutoff.
 The [strict comparison](mailbox/inbound_test.go) retains a receipt exactly
 at the cutoff and removes it one microsecond later.
 
+[Relay tests](mailbox/inbound_test.go) send repeated Authorization and
+Content-Type headers over loopback TLS. Taking the first value returned
+204 and left two distinct receipts and two routing jobs. Checking the
+header count returns 401 or 415 before reading the body and leaves both
+tables empty. This checks the values reaching Go. A proxy can discard
+duplicates before forwarding. The Rails fixture supplies one value per
+Rack key. Duplicate rejection is a Grail policy. Two conditions changed,
+with no new API, generated code, caller changes or SQL on valid requests.
+Build and allocation costs were unmeasured.
+
 [Live Rails](mailbox/testdata/relay.rb) uses the actual InboundEmail enum,
 callbacks, test job adapter and IncinerationJob with a frozen UTC clock.
 It checks 30-day scheduling after delivery, bounce and exhaustion, disabled

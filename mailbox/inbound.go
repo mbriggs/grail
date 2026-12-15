@@ -43,13 +43,13 @@ func (relay Relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, password, ok := r.BasicAuth()
-	if !ok || user != "actionmailbox" || subtle.ConstantTimeCompare([]byte(password), []byte(relay.Password)) != 1 {
+	if len(r.Header.Values("Authorization")) != 1 || !ok || user != "actionmailbox" || subtle.ConstantTimeCompare([]byte(password), []byte(relay.Password)) != 1 {
 		w.Header().Set("WWW-Authenticate", `Basic realm="Action Mailbox"`)
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
 	kind, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || kind != "message/rfc822" {
+	if len(r.Header.Values("Content-Type")) != 1 || err != nil || kind != "message/rfc822" {
 		w.WriteHeader(http.StatusUnsupportedMediaType)
 		return
 	}
