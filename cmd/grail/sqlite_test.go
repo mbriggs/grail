@@ -114,11 +114,46 @@ CREATE TABLE memberships(id INTEGER PRIMARY KEY,
 		t.Fatal("partial regeneration after a broken path")
 	}
 	config("")
+	// Even unchanged output can conflict with a new declaration. Check
+	// the second package before publishing changes to the first.
+	code := func(source string) {
+		t.Helper()
+		if err := os.WriteFile(app.path("people/local.go"), []byte("package people\n"+source), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, decl := range map[string]string{
+		"snapshotUser": "func snapshotUser() {}",
+		"opsUser":      "type opsUser struct{}",
+		"draftUser":    "var first, draftUser int",
+		"User":         "const User = 1",
+	} {
+		code(decl)
+		if err := app.run(t.Context(), args); err == nil || !strings.Contains(err.Error(), name) || !strings.Contains(err.Error(), "local.go") {
+			t.Fatalf("expected collision for %s, got %v", name, err)
+		}
+		if !bytes.Equal(rooms, read("rooms")) || !bytes.Equal(people, read("people")) {
+			t.Fatal("partial regeneration after a name conflict")
+		}
+	}
+	for name, src := range map[string]string{
+		"other_test.go": "package people_test\ntype User int",
+		"inactive.go":   "//go:build grail_unused && !grail_unused\n\npackage people\ntype User int",
+	} {
+		if err := os.WriteFile(app.path("people/"+name), []byte(src), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code("func (User) snapshotUser() { var draftUser int; _ = draftUser }")
 	if err := app.run(t.Context(), args); err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Contains(read("rooms"), []byte("Rating")) || !bytes.Equal(people, read("people")) {
 		t.Fatal("expected only rooms to change")
+	}
+	code("type User int")
+	if err := app.run(t.Context(), append(args, "--check")); err == nil || !strings.Contains(err.Error(), "User") {
+		t.Fatalf("check missed name conflict on unchanged output: %v", err)
 	}
 }
 

@@ -5,6 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"go/ast"
+	"go/build"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"strings"
@@ -90,6 +94,9 @@ func (c cli) generateRecords(engine recordgen.Target, tables []schema.Table, che
 			return fmt.Errorf("%s: %w", target.Output, err)
 		}
 		outPath := c.path(target.Output)
+		if err := checkRecordNames(outPath, data); err != nil {
+			return fmt.Errorf("%s: %w", target.Output, err)
+		}
 		old, err := os.ReadFile(outPath)
 		if bytes.Equal(old, data) {
 			continue
@@ -138,4 +145,74 @@ func writeSource(path string, data []byte) error {
 		return err
 	}
 	return os.Rename(f.Name(), path)
+}
+
+// Check the actual output, including helpers whose names depend on the
+// schema. No type loading is needed while records are being regenerated.
+func checkRecordNames(path string, data []byte) error {
+	dir := filepath.Dir(path)
+	files, err := os.ReadDir(dir)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	fset := token.NewFileSet()
+	generated, err := parser.ParseFile(fset, path, data, parser.SkipObjectResolution)
+	if err != nil {
+		return err
+	}
+	names := make(map[string]bool)
+	for _, id := range packageNames(generated) {
+		names[id.Name] = true
+	}
+	for _, entry := range files {
+		name := entry.Name()
+		if entry.IsDir() || name == filepath.Base(path) || !strings.HasSuffix(name, ".go") {
+			continue
+		}
+		match, err := build.Default.MatchFile(dir, name)
+		if err != nil {
+			return err
+		}
+		if !match {
+			continue
+		}
+		f, err := parser.ParseFile(fset, filepath.Join(dir, name), nil, parser.SkipObjectResolution)
+		if err != nil {
+			return err
+		}
+		if f.Name.Name != generated.Name.Name {
+			continue
+		}
+		for _, id := range packageNames(f) {
+			if id.Name != "_" && names[id.Name] {
+				return fmt.Errorf("generated name %s already declared at %s", id.Name, fset.PositionFor(id.Pos(), false))
+			}
+		}
+	}
+	return nil
+}
+
+func packageNames(f *ast.File) []*ast.Ident {
+	var names []*ast.Ident
+	for _, decl := range f.Decls {
+		switch d := decl.(type) {
+		case *ast.FuncDecl:
+			if d.Recv == nil {
+				names = append(names, d.Name)
+			}
+		case *ast.GenDecl:
+			for _, spec := range d.Specs {
+				switch s := spec.(type) {
+				case *ast.TypeSpec:
+					names = append(names, s.Name)
+				case *ast.ValueSpec:
+					names = append(names, s.Names...)
+				}
+			}
+		}
+	}
+	return names
 }

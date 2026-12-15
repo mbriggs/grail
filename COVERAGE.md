@@ -60,6 +60,17 @@ source changes. Explicit low-level callers require migration.
 [PostgreSQL link deletion](record/through_test.go) checks absent and single
 links, cardinality errors on duplicates and preservation of other edges.
 
+## Record package declarations
+
+[SQLite package generation](cmd/grail/sqlite_test.go) previously accepted an
+application function named `snapshotUser` alongside the generated helper.
+Generation now checks package functions, types, variables and constants
+against the proposed output before replacing any file. A conflict in the
+unchanged second package must preserve both outputs. The check includes
+same-package tests and skips methods, locals, external tests and files
+excluded by the local build constraints. Import names and other build
+configurations still require compilation.
+
 ## Optimistic locking diagnostics
 
 [Generator tests](recordgen/source_test.go) compare the catalog diagnostic
