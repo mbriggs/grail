@@ -154,3 +154,17 @@ and template measurements above are from the linked experiments.
 | Two unwrap helpers are interchangeable | [Single](../internal/errtree/single.go) checks the whole chain. [Attempt](../internal/jobrun/attempt.go) must stop at the first matching wrapper, even when it contains multiple causes. Sharing traversal requires preserving both stopping rules. |
 | Empty Accept behavior needs documenting | The [public guide](../web/README.md#response-formats) already distinguishes absent and empty fields. Keep this explicit contract in negotiation and route tests. |
 | A green internal test means a workflow ships | The initial audit found checkboxes only in Campfire. The [generated shop](../cmd/grail/new_test.go) now exercises boolean submissions on both engines. |
+
+## External review triage
+
+These source checks compare the review of `c98b242` and `1cc7c4e` with
+`cf7e11e`. The verification runs above belong to the earlier audit.
+Track reproductions and counterexamples here as the
+[correctness pass](roadmap.md#1-now--correctness-and-reliability) proceeds.
+
+| Finding | Evidence and next check |
+| --- | --- |
+| PostgreSQL seed may bypass environment protection | [The CLI](../cmd/grail/database.go) opens its own connection for seeding. Exercise the command against a database marked for a different environment and verify the rows stay unchanged. |
+| Schema inspection fails in extended protocol modes | [Inspection](../schema/schema.go) passes no arguments to the settings batch. In pgx v5.13.0, `Conn.exec` selects simple protocol in that case regardless of the configured default. Test the modes on PostgreSQL before changing the query. |
+| Invalid SQLite polling configuration fails silently | [Poll and PollTx](../job/sqlite/queue.go) return nil, which [Worker](../job/worker.go) rejects during validation. Check direct invocation separately. |
+| Missing date controls and count-only fuzz verification | [Date controls](../COVERAGE.md#calendar-date-controls) now have application coverage. [The runner](../bin/verify) also checks for positive fuzz executions. Neither needs a second implementation. |
