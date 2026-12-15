@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -11,6 +12,7 @@ import (
 
 	"golang.org/x/net/html"
 	"grail/examples/campfire/chat"
+	"grail/internal/dispatch"
 )
 
 func profileFixture(n int) (*profileController, []chat.Room) {
@@ -123,6 +125,28 @@ func BenchmarkProfileRender(b *testing.B) {
 				if err := c.render(httptest.NewRecorder(), profileAction.Entry, profileRooms(*c.user, rooms)); err != nil {
 					b.Fatal(err)
 				}
+			}
+		})
+	}
+}
+
+func BenchmarkProfileResponse(b *testing.B) {
+	for _, n := range []int{0, 50} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			c, rooms := profileFixture(n)
+			b.ReportAllocs()
+			var w *httptest.ResponseRecorder
+			for b.Loop() {
+				w = httptest.NewRecorder()
+				err := dispatch.Send(c.Request.Context(), w, func(out http.ResponseWriter) error {
+					return c.render(out, profileAction.Entry, profileRooms(*c.user, rooms))
+				})
+				if err != nil {
+					b.Fatal(err)
+				}
+			}
+			if w.Code != http.StatusOK || !strings.HasSuffix(w.Body.String(), "</html>") {
+				b.Fatal(w.Code, w.Body.String())
 			}
 		})
 	}

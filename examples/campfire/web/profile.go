@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"errors"
-	"io"
 	"net/http"
 	"time"
 
@@ -47,13 +46,8 @@ func (c *profileController) Token() string { return web.Token(c.Request) }
 
 func (c profileController) render(w http.ResponseWriter, entry view.Entry[*profileController, profileData], data profileData) error {
 	c.Alert = profileAlert.take(w, c.Request)
-	body, err := entry.Render(profileViews.Snapshot(), &c, data)
-	if err != nil {
-		return err
-	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, err = io.WriteString(w, string(body))
-	return err
+	return entry.Execute(w, profileViews.Snapshot(), &c, data)
 }
 
 var profileAction = dispatch.Implicit("templates/profile.view", (*profileController).Profile, (*profileController).render)

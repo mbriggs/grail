@@ -202,8 +202,9 @@ the next request finishes on the new page, slot and layout before the
 first resumes on its original versions. Parse and type errors also leave
 the previous snapshot live. Run
 `go test -race -count=50 -run 'Reload|LayoutFailure|PinnedEntryTree' ./internal/view ./internal/dispatch`.
-A layout execution
-failure discards staged headers and bytes. [Costs and limits](docs/view-study.md#named-content)
+A layout execution failure discards the redirect, cookie and body both
+when returning a string and when [writing directly into dispatch](docs/view-study.md#writing-the-profile-layout-into-dispatch).
+[Costs and limits](docs/view-study.md#named-content)
 include the direct-string title difference and the legacy head helper.
 The example embeds files. Reload tests use a mutable fixture filesystem.
 

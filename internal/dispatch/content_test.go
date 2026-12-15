@@ -222,36 +222,43 @@ func TestLayoutFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, fail := range []bool{true, false} {
-		w := httptest.NewRecorder()
-		req := httptest.NewRequest("GET", "/", nil)
-		err := Run(w, req, storiesController{}, func(c *storiesController, _ context.Context) (Response, error) {
-			var input []contribution
-			if fail {
-				c.Title("private")
-				input = []contribution{{Text: "private", Name: "head"}}
-			}
-			return func(w http.ResponseWriter) error {
+	for _, direct := range []bool{false, true} {
+		t.Run(fmt.Sprintf("direct=%t", direct), func(t *testing.T) {
+			for _, fail := range []bool{true, false} {
+				w := httptest.NewRecorder()
+				req := httptest.NewRequest("GET", "/", nil)
+				err := Run(w, req, storiesController{}, func(c *storiesController, _ context.Context) (Response, error) {
+					var input []contribution
+					if fail {
+						c.Title("private")
+						input = []contribution{{Text: "private", Name: "head"}}
+					}
+					return func(w http.ResponseWriter) error {
+						if fail {
+							w.Header().Set("Set-Cookie", "flash=x")
+							w.Header().Set("Location", "/next")
+							w.WriteHeader(303)
+						}
+						if direct {
+							return story.Execute(w, set.Snapshot(), c, input)
+						}
+						body, err := story.Render(set.Snapshot(), c, input)
+						if err != nil && body != "" {
+							t.Error("partial body", body)
+						}
+						_, _ = w.Write([]byte(body))
+						return err
+					}, nil
+				})
 				if fail {
-					w.Header().Set("Set-Cookie", "flash=x")
-					w.Header().Set("Location", "/next")
-					w.WriteHeader(303)
+					if err == nil || !strings.Contains(err.Error(), "layout failed") || w.Body.Len() != 0 || w.Flushed || w.Code == 303 || len(w.Header()) != 0 {
+						t.Fatalf("%v %#v", err, w)
+					}
+				} else if err != nil || w.Body.String() != "<p><main>story</main></p>" {
+					t.Fatal(err, w.Body)
 				}
-				body, err := story.Render(set.Snapshot(), c, input)
-				if err != nil && body != "" {
-					t.Error("partial body", body)
-				}
-				_, _ = w.Write([]byte(body))
-				return err
-			}, nil
-		})
-		if fail {
-			if err == nil || !strings.Contains(err.Error(), "layout failed") || w.Body.Len() != 0 || w.Flushed || w.Code == 303 || len(w.Header()) != 0 {
-				t.Fatalf("%v %#v", err, w)
 			}
-		} else if err != nil || w.Body.String() != "<p><main>story</main></p>" {
-			t.Fatal(err, w.Body)
-		}
+		})
 	}
 }
 

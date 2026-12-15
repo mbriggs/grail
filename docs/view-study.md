@@ -1169,6 +1169,25 @@ lines and six application Go lines, with no new grammar, public API,
 generated code or database statements. Shared cache behavior and
 automatic file watching remain open.
 
+### Writing the profile layout into dispatch
+
+Campfire needs the completed body before the layout reads the page title.
+It can write the layout directly to the response buffer that dispatch
+already owns. A failed layout may leave bytes in that buffer. Dispatch
+discards them together with the staged status, redirect and cookie.
+Handlers that write directly to the network still need a complete render
+before committing headers.
+
+Against `296e6aa`, [BenchmarkProfileResponse](../examples/campfire/web/profile_test.go)
+includes grouping rooms, composing the layout and sending the staged
+response to an HTTP recorder. It excludes middleware and SQL. Median
+bytes per request fell from 17,785 to 13,643 with zero rooms and from
+65,215 to 55,377 with 50. Both saved three allocations. Median times
+were 9.14 → 8.44 µs and 59.40 → 56.77 µs respectively (five 350 ms
+samples, Go 1.27.3, Apple M5 Pro). The application dropped six lines
+and its web archive shrank by 1,078 bytes. Compile latency was unmeasured.
+Framework code, public concepts, generated code and queries stayed fixed.
+
 ## Shared message fragments
 
 The [internal fragment trial](../internal/view/fragment.go) registers
