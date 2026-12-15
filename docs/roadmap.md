@@ -2,27 +2,20 @@
 
 **Make a Rails application straightforward to port and operate in Go.**
 Follow [DESIGN.md](../DESIGN.md) and the [settled decisions](../DECISIONS.md).
-Start with correctness. Then make a generated shop, Stockroom and Campfire
+Make a generated shop, Stockroom and Campfire
 teach the same conventions as application requirements grow. Use
 [SQLite inventory](../examples/sqlite/README.md) to challenge assumptions
 about PostgreSQL. Keep the [parity audit](parity.md) current throughout.
 
-## 1. Now · Correctness and reliability
+## 1. Correctness and reliability
 
-The external review at `c98b242`
-and `1cc7c4e` describes risks on an older checkout. For each finding,
-record a reproduction and fix, a counterexample, or the precise condition
-still untested. Link the regression in [coverage](../COVERAGE.md) or
-[explain the disposition](parity.md#external-review-triage).
-Move capability requests to the relevant workflow below. A proposed patch
-in the review is a hypothesis.
+The [review findings](parity.md#external-review-triage) have reproductions,
+counterexamples and remaining limits. The [verification pass](../COVERAGE.md#correctness-pass)
+covered both databases, upstream comparisons, browser workflows and fuzzing.
+Keep this standard for each application change. Add a regression before
+fixing a confirmed defect and record the boundary of the evidence.
 
-Close this phase when every high-impact finding has a disposition and
-each confirmed defect has a failing-before, passing-after regression.
-Keep unresolved risks visible. Run the full, external and fuzz checks
-described in [CORRECTNESS.md](../CORRECTNESS.md) before closing the phase.
-
-## 2. Next · Application cohesion
+## 2. Now · Application cohesion
 
 Work through these choices one at a time. Compare current application code
 with the proposed port before expanding public APIs. Keep ordinary HTTP
@@ -89,8 +82,8 @@ repeat the affected steps.
 - [ ] **Measure scale and packaging.** Compare tool dependencies, compiled
   imports and linked binaries for single-engine apps. Repeat the
   [connected schema trial](record.md#connected-roster-at-scale) with
-  cross-package keys and query counts. Measure mixed-TTL pruning,
-  idle worker statements and shutdown under backlog before changing
+  cross-package keys and query counts. Resolve the [sparse expiry scan](../COVERAGE.md#cache-expiration-and-listener-probes)
+  while preserving FIFO and lease checks. Measure idle worker statements and shutdown under backlog before changing
   eviction or polling semantics.
 - [ ] **Release checks.** Confirm the first native Windows CI result
   for the non-Unix supervisor and SQLite transactions on the latest Go

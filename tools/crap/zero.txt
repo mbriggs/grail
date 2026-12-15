@@ -33,7 +33,6 @@ arel/expression.go:(Predicate).term
 arel/expression.go:(Text).Concat
 arel/expression.go:(Text).Matches
 arel/expression.go:(Text).Upper
-arel/keys.go:(Select).MatchKeys
 arel/keys.go:(selectCore).whereAssociationKey.func1@570819fc61646dbb
 arel/mutation.go:InsertFrom
 arel/postgres.go:(Array).ContainedBy
@@ -54,13 +53,10 @@ cache/shard_batch.go:(Sharded).Maintain
 cache/sharded.go:(*ShardError).Error
 cache/sharded.go:(*ShardError).Unwrap
 cache/values.go:(Values).Delete
-cmd/grail/database.go:(cli).seed
-cmd/grail/database.go:(cli).seed.func1@d194aab595c1d4c2
 cmd/grail/main.go:main
 cmd/grail/records.go:outputSchema
 cmd/grail/records.go:printSchema
 cmd/grail/server.go:(cli).runServer.func1@c1a8c885a72ab0c2
-examples/campfire/chat/message.go:(User).EditMessage
 examples/campfire/main.go:main
 examples/campfire/web/administration.go:(*app).roomIndex
 examples/store/main.go:main
@@ -69,7 +65,6 @@ job/hooks.go:(Producer).EnqueueAt
 record/finder.go:(Relation).LastPtr
 record/internal/assoc/association.go:(Association).ExcludingQuery
 record/internal/assoc/through.go:(Through).ExcludingQuery
-record/internal/assoc/through.go:(Through).Order
 record/relation.go:(Relation).ForKeyShare
 record/sqlite/relation.go:(Relation).Reorder
 record/touch.go:(StoreFor).Touch

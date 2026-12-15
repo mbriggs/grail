@@ -33,8 +33,9 @@ type commitConn struct {
 	reply func(error) error
 }
 
-func (c commitConn) Begin() (driver.Tx, error) {
-	tx, err := c.Conn.Begin()
+func (c commitConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
+	conn := c.Conn.(driver.ConnBeginTx)
+	tx, err := conn.BeginTx(ctx, opts)
 	if err != nil {
 		return nil, err
 	}

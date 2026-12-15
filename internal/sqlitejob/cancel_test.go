@@ -34,14 +34,15 @@ type busyConn struct {
 	busy func()
 }
 
-func (c busyConn) Begin() (driver.Tx, error) {
-	tx, err := c.Conn.Begin()
+func (c busyConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
+	conn := c.Conn.(driver.ConnBeginTx)
+	tx, err := conn.BeginTx(ctx, opts)
 	var code interface{ Code() int }
 	if !errors.As(err, &code) || code.Code() != sqlite3.SQLITE_BUSY {
 		return tx, err
 	}
 	c.busy()
-	return c.Conn.Begin()
+	return conn.BeginTx(ctx, opts)
 }
 
 func TestCanceledWriter(t *testing.T) {

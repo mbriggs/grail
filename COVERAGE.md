@@ -397,6 +397,19 @@ The shop executable grew from 26.39 to 26.76 MB. Both package archives
 grew by less than 0.1%. Compile time was unmeasured. Keep this policy
 local until a second application can justify shared helpers.
 
+## Correctness pass
+
+At `2f9b515` on Go 1.27.3 darwin/arm64, the [full and external
+checks](CORRECTNESS.md) each observed all 248 required tests. The external
+run permitted no skips. It recorded 85 Rails, nine Active Support, five
+Solid Queue, two Solid Cache, one Solid Cable and 32 Playwright test
+references against the [pinned checkouts](docs/parity.md#what-was-compared).
+These categories overlap. All 42 fuzz targets executed mutations. Two
+full runs found no functions over the CRAP threshold and 76 functions
+with zero coverage. A separate lint pass caught deprecated Begin calls
+in two SQLite fault injectors. Both tests passed 20 shuffled race runs
+after forwarding BeginTx, and golangci-lint 2.16.0 reported no issues.
+
 ## Release checks
 
 The [build matrix](.github/workflows/verify.yml) was exercised locally on
@@ -566,6 +579,17 @@ disabling local expiry returned the old value at the deadline on both
 engines. Replacing the idle ping with a successful no-op timed out
 waiting for the first write. These checks observe cache visibility
 and transport progress, without asserting an exact network latency.
+
+A temporary overlay extended [the warm cache plan](cache/expiry_plan_test.go)
+with a single expired entry at the largest ID, then an expired entry
+protected by a live lease at the smallest ID. PostgreSQL's forced generic
+plan for a batch of 100 removed 19,999 rows by filter in both cases.
+SQLite's plan searched the age and expiry indexes. The latter is plan
+evidence only. Taking the first batch by each deadline can lose the
+[oldest eligible IDs](cache/lifetime_test.go) when age order and insertion
+order differ. Solid Cache samples from an ID prefix. Grail promises FIFO
+among eligible rows, including when a sweeper skips locked rows. The
+PostgreSQL scan remains open for the scale pass.
 
 ## PostgreSQL test isolation
 

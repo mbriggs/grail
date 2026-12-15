@@ -159,11 +159,14 @@ and template measurements above are from the linked experiments.
 
 These source checks compare the review of `c98b242` and `1cc7c4e` with
 `cf7e11e`. The verification runs above belong to the earlier audit.
-Track reproductions and counterexamples here as the
-[correctness pass](roadmap.md#1-now--correctness-and-reliability) proceeds.
+The [correctness pass](../COVERAGE.md#correctness-pass) rechecked the
+review against real applications and the current upstream checkouts.
 
 | Finding | Evidence and next check |
 | --- | --- |
+| SQL builders accept invalid casts, lose date semantics or panic on missing operands | [Reproduced and fixed](../COVERAGE.md#missing-operands-casts-and-date-expressions). Custom range subtypes retain schema identity. Typed nil pointers inside interfaces remain untested. |
+| Stale payloads change a NULL field | [Reproduced for points and bit strings](../COVERAGE.md#postgresql-null-payloads). Range comparisons already treat NULL correctly. |
+| Sparse expiry walks live entries | [Confirmed on PostgreSQL](../COVERAGE.md#cache-expiration-and-listener-probes). SQLite used both deadline indexes. Preserve FIFO when evaluating a replacement in the scale pass. |
 | Saving a draft ignores its owner field | [Confirmed by design](../COVERAGE.md#draft-ownership). The association supplies the key on insert under D6, as Rails does. Explicit assignment and persisted transfers fail. |
 | SQLite should infer rollback from any deferred foreign key error | [Commit reply injection](../COVERAGE.md#deferred-foreign-key-outcomes) showed a joined failure can carry code 787 after a successful commit. Require a single cause. Drivers without that code contract remain outside the proven rollback case. |
 | Retracing an inverse should always fetch an unfiltered collection | [Live Rails comparison](../COVERAGE.md#retracing-an-inverse) retained filtered membership and descending order. A different explicit inner scope really was lost in Grail. Grail now rejects that ambiguous request. |
