@@ -22,21 +22,17 @@ func (j JSONB[T, V]) TextAt(keys ...string) Expr[T, string] {
 type Range[T, V, B any] struct {
 	Column[T, V]
 	Subtype string
-}
-
-//go:noinline
-func rangeContainsNode(subtype string, v any) node {
-	param := value(v)
-	return func(c *compiler, s string) {
-		// Disambiguate element containment from range containment.
-		param(c, s)
-		c.WriteString("::")
-		c.qualified("pg_catalog", subtype)
-	}
+	// SubtypeSchema defaults to pg_catalog for built-in ranges.
+	SubtypeSchema string
 }
 
 func (r Range[T, V, B]) Contains(v B) Predicate[T] {
-	return r.compare(" @> ", rangeContainsNode(r.Subtype, v))
+	// Disambiguate element containment from range containment.
+	schema := r.SubtypeSchema
+	if schema == "" {
+		schema = "pg_catalog"
+	}
+	return r.compare(" @> ", bindAsNode(schema, r.Subtype, v))
 }
 func (r Range[T, V, B]) Overlaps(v V) Predicate[T]      { return r.compare(" && ", value(v)) }
 func (r Range[T, V, B]) ContainsRange(v V) Predicate[T] { return r.compare(" @> ", value(v)) }

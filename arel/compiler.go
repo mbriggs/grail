@@ -67,6 +67,12 @@ func (c *compiler) bind(value any) {
 }
 
 func (c *compiler) ident(name string) {
+	// SQLite permits a quoted empty name. Neither engine can send NUL
+	// inside a SQL identifier, even when quoted.
+	if c.err == nil && (name == "" && c.dialect == PostgreSQL || strings.IndexByte(name, 0) >= 0) {
+		c.err = fmt.Errorf("arel: invalid SQL identifier %q", name)
+		return
+	}
 	c.WriteByte('"')
 	c.WriteString(strings.ReplaceAll(name, `"`, `""`))
 	c.WriteByte('"')

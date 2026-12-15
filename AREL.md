@@ -297,6 +297,12 @@ Reuse the same expression for grouping and ordering. The compiler assigns a scal
 
 Use `arel.Case(condition, value).End()` to omit ELSE. Bind casts strings to text and time.Time to timestamptz. For types with no unambiguous built-in mapping, supply the SQL type with `arel.BindAs[*Post]("pg_catalog", "uuid", value)`. This also works for numeric and application enums.
 
+For a PostgreSQL range with a custom element type, set `SubtypeSchema`
+and `Subtype` separately on `arel.Range`. For example, a range over
+`catalog.size` uses `SubtypeSchema: "catalog", Subtype: "size"`. The
+default schema is `pg_catalog`. Grail quotes each name independently.
+Empty PostgreSQL type names fail during compilation.
+
 Use `Posts.Title.Coalesce(arel.Bind[*Post]("untitled"))` for a fallback. Numeric fields support arithmetic and generated Sum and Avg result types. For example, SUM(integer) yields int64 and AVG(integer) yields pgtype.Numeric. Add Filter before Over to count matching rows within a window.
 
 ```go
@@ -683,7 +689,7 @@ Existing rows are unchanged. Before using equality, ranges or pagination on a co
 
 Regenerate SQLite models to use `arel.SQLiteDate` for declared `DATE` columns. The model field remains `time.Time`. A direct column assignment or comparison such as `Visits.CreatedOn.Eq(at)` uses the calendar day in the supplied location. At 00:30 on January 1 in UTC+9, the date is January 1 and the UTC timestamp falls on December 31. Generated keyed writes and finds, touches and `arel.Values(Visits.CreatedOn, at)` use the same calendar convention. For a `DATE` primary key, `Contains` and `Excluding` also bind the calendar day. Store these keys as `YYYY-MM-DD`. SQLite permits other representations that can decode to the same day, so a date column cannot serve as a batch cursor.
 
-`Visits.CreatedOn.Expr()`, qualified references and date-preserving operations such as `Min`, `Max`, `Lag`, `Lead` and `Coalesce` keep the date binding for comparison literals. Use `arel.CalendarDate(expr)` to explicitly extract a day in SQL. Arbitrary SQL functions and standalone binds have no inferred date type. In raw SQL bind `at.Format(time.DateOnly)` explicitly.
+`Visits.CreatedOn.Expr()`, qualified references and date-preserving operations such as `Min`, `Max`, `Lag`, `Lead` and `Coalesce` keep the date binding for comparison literals. As with `CASE`, both arguments to `Coalesce` must be date expressions for this to hold. A timestamp fallback keeps timestamp comparison semantics. Use `arel.CalendarDate(expr)` to explicitly extract a day in SQL. Arbitrary SQL functions and standalone binds have no inferred date type. In raw SQL bind `at.Format(time.DateOnly)` explicitly.
 
 A `CASE` preserves the date binding when every result is a date expression. For example, `arel.Cases[*Visit, time.Time]{}.WhenExpr(active, Visits.CreatedOn).ElseExpr(Visits.UpdatedOn).Eq(at)` compares calendar days. Omitting `ELSE` keeps this behavior and yields NULL for unmatched rows. A plain `time.Time` branch such as `.Else(at)` binds a timestamp and makes comparison literals timestamps too. A case without a `WHEN` fails at build time.
 

@@ -23,6 +23,8 @@ github.com/mbriggs/grail/record.TestAssociationWrites
 github.com/mbriggs/grail/record.TestRevisionWrites
 github.com/mbriggs/grail/record.TestCreationDefaults
 github.com/mbriggs/grail/cable.TestEncryptedLog
+github.com/mbriggs/grail/arel.TestInvalidCast
+github.com/mbriggs/grail/arel.TestRangeSubtype
 github.com/mbriggs/grail/arel.TestSQLiteExecution
 github.com/mbriggs/grail/arel.TestSQLiteCalendarDate
 github.com/mbriggs/grail/arel.TestSQLiteTimestampBoundary

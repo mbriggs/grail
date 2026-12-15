@@ -329,3 +329,17 @@ func TestNullableResults(t *testing.T) {
 	}
 	ids(t, db, q.Where(title.Lower().Like("blue%")), 1)
 }
+
+func TestRangeSubtype(t *testing.T) {
+	db, _, q := fixture(t)
+	_, err := db.Exec(t.Context(), `
+ CREATE SCHEMA "Size""s";
+ CREATE TYPE "Size""s"."rank.label" AS ENUM ('small','medium','large');
+ CREATE TYPE sizes AS RANGE (subtype = "Size""s"."rank.label");
+ ALTER TABLE items ADD COLUMN sizes sizes;
+ UPDATE items SET sizes = '[small,large)' WHERE id=1;`)
+	must(t, err)
+	sizes := arel.Range[item, string, string]{Column: "sizes", Subtype: "rank.label", SubtypeSchema: `Size"s`}
+	ids(t, db, q.Where(sizes.Contains("medium")), 1)
+	ids(t, db, q.Where(sizes.Contains("large")))
+}

@@ -253,6 +253,9 @@ func TestSQLiteCalendarDate(t *testing.T) {
 		day := arel.Cases[post, time.Time]{}.WhenExpr(id.Eq(2), d)
 		conditional := q.Where(day.End().Eq(at), day.WhenExpr(id.Eq(3), e).ElseExpr(arel.CalendarDate(e)).Eq(at))
 		mixed := q.Where(day.Else(at).Eq(at))
+		fallback := arel.Bind[post](at)
+		mixedFallback := q.Where(day.End().Coalesce(fallback).Eq(at))
+		dateFallback := q.Where(day.End().Coalesce(d).Eq(at))
 		middle := day.When(id.Eq(1), at).WhenExpr(id.Eq(3), d).End()
 		first := arel.Case(id.Eq(1), at).WhenExpr(id.Eq(2), d).ElseExpr(d)
 		one := q.Where(id.Eq(2))
@@ -269,6 +272,7 @@ func TestSQLiteCalendarDate(t *testing.T) {
 		}{
 			{match, "2"}, {expr, "2"}, {qualified, "2"}, {grouped, "2"}, {order, "3,2,1"}, {q.InOrderOf(arel.Values(e, prev, at, next)), "1,2,3"},
 			{conditional, "2"}, {mixed.Order(id.Asc()), "1,3"},
+			{mixedFallback.Order(id.Asc()), "1,3"}, {dateFallback, "2"},
 			{q.Where(first.Eq(at), middle.Eq(at)), "1"},
 			{scalar, "2"},
 		} {

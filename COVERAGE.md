@@ -60,6 +60,21 @@ source changes. Explicit low-level callers require migration.
 [PostgreSQL link deletion](record/through_test.go) checks absent and single
 links, cardinality errors on duplicates and preservation of other edges.
 
+## Casts and date expressions
+
+[Invalid identifiers](arel/invalid_test.go) reproduced an empty
+PostgreSQL type name compiling to a quoted empty identifier and an
+empty exclusion on that expression producing an unconditional delete.
+The compiler rejects the statement without returning SQL or binds.
+[PostgreSQL range containment](arel/postgres_test.go) exercises a
+custom enum subtype with a quote in the schema and a dot in the type
+name. Automatic generation of custom ranges remains outside this test.
+
+[SQLite calendar dates](arel/sqlite_execution_test.go) compare
+`COALESCE` with equivalent `CASE` expressions across both directions
+of a UTC day boundary. A timestamp fallback previously matched the
+date branch instead of the timestamp rows.
+
 ## Draft ownership
 
 [Live Active Record](record/association_writes_test.go) assigns a new

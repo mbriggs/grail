@@ -86,3 +86,25 @@ func TestInspectionRejectsPartialSQL(t *testing.T) {
 		}
 	}
 }
+
+func TestInvalidCast(t *testing.T) {
+	q := arel.From[item]("", "items")
+	for _, name := range []string{"", "int4\x00rest"} {
+		arg := arel.Arg("pg_catalog", name, int32(1))
+		bad := arel.BindAs[item]("pg_catalog", name, int32(1))
+		r := span
+		r.Subtype = name
+		for path, build := range map[string]func() (string, []any, error){
+			"bind":   q.Project(bad).Build,
+			"range":  q.Where(r.Contains(2)).Build,
+			"key":    q.WhereKey([]string{"id"}, []arel.Argument{arg}).Build,
+			"batch":  func() (string, []any, error) { return q.MatchKeys([]string{"id"}, [][]arel.Argument{{arg}}) },
+			"column": arel.Delete[item]("", "items").Where(arel.Column[item, int32](name).NotIn()).Build,
+			"delete": arel.Delete[item]("", "items").Where(bad.NotIn()).Build,
+		} {
+			if sql, args, err := build(); err == nil || sql != "" || args != nil {
+				t.Errorf("%s: invalid type %q compiled as %q %v: %v", path, name, sql, args, err)
+			}
+		}
+	}
+}

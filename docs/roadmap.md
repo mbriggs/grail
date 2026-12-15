@@ -17,8 +17,7 @@ still untested. Link the regression in [coverage](../COVERAGE.md) or
 Move capability requests to the relevant workflow below. A proposed patch
 in the review is a hypothesis.
 
-- [ ] **Generate correct SQL and records.** Execute empty casts, custom
-  ranges and mixed SQLite date expressions. Reject invalid writes before
+- [ ] **Generate correct SQL and records.** Reject invalid writes before
   execution. Test catalog ordering with composite keys, pgx execution
   modes, typed NULL defaults, incompatible lock columns and generated
   name collisions. Exercise SQLite reference additions on empty and

@@ -313,7 +313,12 @@ func coalesceNode(left, right node) node {
 }
 
 func (e Expr[T, V]) Coalesce(v Value[T, V]) Expr[T, V] {
-	return Expr[T, V]{literal: e.literal, write: coalesceNode(e.write, operand(v))}
+	other := requiredExpr(v)
+	// As with CASE, a timestamp fallback makes the result a mixed type.
+	if other.literal == nil {
+		e.literal = nil
+	}
+	return Expr[T, V]{literal: e.literal, write: coalesceNode(e.write, other.write)}
 }
 func (col Column[T, V]) Coalesce(v Value[T, V]) Expr[T, V] {
 	return Expr[T, V]{write: coalesceNode(columnNode(string(col)), operand(v))}
