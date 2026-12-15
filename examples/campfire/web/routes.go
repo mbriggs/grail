@@ -54,7 +54,7 @@ type app struct {
 	cable       *cable.Hub
 	remote      *cable.Listener
 	streams     *signed.Verifier[string]
-	mentions    *signed.Verifier[string]
+	links       *signed.Verifier[string]
 	changes     *messageRenderer
 	db          *pgxpool.Pool
 	invitations chat.Invitations
@@ -114,7 +114,7 @@ func (c Config) Routes(db *pgxpool.Pool) *Handler {
 	if c.Origin == "" {
 		c.Origin = Origin
 	}
-	a := app{streams: c.Streams, mentions: mentionVerifier(c.Streams), origin: c.Origin, cable: c.Cable, db: db, invitations: chat.Invitations{DB: db, MailDisabled: c.MailDisabled}, counts: cache.Postgres{DB: db}}
+	a := app{streams: c.Streams, links: linkVerifier(c.Streams), origin: c.Origin, cable: c.Cable, db: db, invitations: chat.Invitations{DB: db, MailDisabled: c.MailDisabled}, counts: cache.Postgres{DB: db}}
 	mux := http.NewServeMux()
 	root := http.NewServeMux()
 	handler := &Handler{Handler: root}

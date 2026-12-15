@@ -10,6 +10,7 @@ import (
 
 	"grail/cable"
 	"grail/examples/campfire/chat"
+	"grail/internal/dispatch"
 	"grail/web"
 )
 
@@ -21,14 +22,14 @@ func (a *app) authenticated(next func(http.ResponseWriter, *http.Request, chat.S
 	return func(w http.ResponseWriter, r *http.Request) {
 		c, err := r.Cookie(web.HostCookieName(r, "session_token"))
 		if err != nil {
-			http.Redirect(w, r, "/session/new", 302)
+			a.requestLogin(w, r)
 			return
 		}
 		s, err := chat.Resume(r.Context(), a.db, c.Value, device(r))
 		if errors.Is(err, chat.ErrUnauthorized) {
 			web.ResetCSRF(w, r)
 			cookie(w, r, "session_token", "", -1)
-			http.Redirect(w, r, "/session/new", 302)
+			a.requestLogin(w, r)
 			return
 		}
 		if err != nil {
@@ -37,6 +38,42 @@ func (a *app) authenticated(next func(http.ResponseWriter, *http.Request, chat.S
 		}
 		next(w, r, s)
 	}
+}
+
+// Only a top-level navigation can replace the pending destination.
+// The signed path conveys no authority. The destination checks access again.
+func (a *app) requestLogin(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet && r.Header.Get("Sec-Fetch-Dest") == "document" && r.Header.Get("Turbo-Frame") == "" {
+		target := r.URL.RequestURI()
+		const lifetime = 15 * time.Minute
+		var token string
+		var err error
+		if target != "/" && len(target) <= 2048 && dispatch.LocalPath(target) {
+			token, err = a.links.SignURL("return:"+target, time.Now().Add(lifetime))
+		}
+		if err == nil && token != "" && len(token) <= 3800 {
+			cookie(w, r, "return_to", token, int(lifetime/time.Second))
+		} else {
+			clearReturn(w, r)
+		}
+	}
+	http.Redirect(w, r, "/session/new", http.StatusFound)
+}
+
+func clearReturn(w http.ResponseWriter, r *http.Request) {
+	if _, err := r.Cookie(web.HostCookieName(r, "return_to")); err == nil {
+		cookie(w, r, "return_to", "", -1)
+	}
+}
+
+func (a *app) returnPath(r *http.Request) string {
+	if c, err := r.Cookie(web.HostCookieName(r, "return_to")); err == nil && len(c.Value) <= 3800 {
+		value, err := a.links.Verify(c.Value)
+		if path, ok := strings.CutPrefix(value, "return:"); err == nil && ok && dispatch.LocalPath(path) {
+			return path
+		}
+	}
+	return "/"
 }
 
 func (a *app) newSession(w http.ResponseWriter, r *http.Request) {
@@ -58,6 +95,7 @@ func signedIn(w http.ResponseWriter, r *http.Request, token string) {
 }
 
 func setSession(w http.ResponseWriter, r *http.Request, token string) {
+	clearReturn(w, r)
 	web.ResetCSRF(w, r)
 	cookie(w, r, "session_token", token, 20*365*24*3600)
 }
@@ -68,6 +106,7 @@ func (a *app) signOut(w http.ResponseWriter, r *http.Request, s chat.Session) {
 		return
 	}
 	a.disconnectSessions(r.Context(), []int64{s.ID}, false)
+	clearReturn(w, r)
 	web.ResetCSRF(w, r)
 	cookie(w, r, "session_token", "", -1)
 	http.Redirect(w, r, "/", 302)
@@ -100,7 +139,10 @@ func (a *app) signIn(w http.ResponseWriter, r *http.Request) {
 		web.Failure(w, r, err)
 		return
 	}
-	signedIn(w, r, token)
+	setSession(w, r, token)
+	if err := dispatch.Redirect(w, r, a.returnPath(r), http.StatusFound); err != nil {
+		web.Failure(w, r, err)
+	}
 }
 
 // A cable outage must never roll back session revocation. Share a single

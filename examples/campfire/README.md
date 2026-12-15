@@ -25,6 +25,13 @@ When email verification is disabled, invitation signup allows ten submissions pe
 
 The development server generates a new stream signing key on each start. Set `CAMPFIRE_STREAM_KEY` to the same dedicated secret on every server to keep stream names valid across restarts and replicas. Use a randomly generated value of at least 32 bytes. The environment value is used verbatim.
 
+Opening a protected page while signed out returns you there after a
+successful sign-in. The same rotating key signs a separate, short-lived
+`return_to` cookie. It contains the local path and query in readable
+form. Keep secrets out of those URLs. Only GET requests marked as
+document navigations can set the destination. The last such page wins
+across tabs. Without a valid destination, sign-in goes to the home page.
+
 To rotate keys across replicas, first deploy the new secret as `CAMPFIRE_FALLBACK_STREAM_KEY` everywhere. Swap the two values to switch signing to the new secret. Both phases accept subscriptions from pages rendered with either key. Remove the fallback when older pages can be required to reload. Stream tokens have no time-based expiry. Retirement affects new subscriptions, including reconnects. Session and membership checks still run independently. A fallback requires a distinct current key. Both use Turbo’s JSON and SHA256 settings. See the [WebSocket rotation test](notices_test.go).
 
 For a reverse proxy, set `CAMPFIRE_ORIGIN` to the public origin (for example `https://chat.example.org`) on both server and worker. Invite pages and mail use this setting and default to the loopback address above. Configure `GRAIL_TRUSTED_PROXIES` on the server using the [forwarding and cookie rules](../../web/README.md#reverse-proxies). HTTPS sessions now use host-prefixed cookies. Sign in again and reload old forms after upgrading.

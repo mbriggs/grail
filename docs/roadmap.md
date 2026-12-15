@@ -370,6 +370,9 @@ can involve a package, editable generated code or a library integration.
 - [ ] **Inbound integration.** Resolve [D51](../DECISIONS.md#d51-where-does-inbound-delivery-commit).
   Exercise the installed schema, public relay, worker and cleanup together.
   Repeat both recovery cases through the public path.
+- [x] **Return after sign-in (D45).** [Campfire](../examples/campfire/PORT.md#returning-after-sign-in)
+  checks local return paths through Chromium and a trusted proxy, including
+  failed sign-in, background requests, invalid signatures and expiry.
 - [ ] **Generated authentication.** Use the mail integration to deliver
   password resets. Exercise throttling, return paths, rotation, revocation
   and expiry. Regenerate records without overwriting editable handlers.

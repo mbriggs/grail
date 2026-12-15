@@ -23,18 +23,18 @@ type personOption struct {
 
 // Deployments reuse the configured rotating verifier with distinct message
 // prefixes. Standalone HTTP handlers get a private key for their lifetime.
-func mentionVerifier(streams *signed.Verifier[string]) *signed.Verifier[string] {
+func linkVerifier(streams *signed.Verifier[string]) *signed.Verifier[string] {
 	if streams != nil {
 		return streams
 	}
 	key := make([]byte, 32)
 	rand.Read(key)
-	verifier, _ := signed.New[string]("mention", key)
+	verifier, _ := signed.New[string]("link", key)
 	return verifier
 }
 
 func (a *app) mentionID(token string) (int64, bool) {
-	payload, err := a.mentions.Verify(token)
+	payload, err := a.links.Verify(token)
 	if err != nil {
 		return 0, false
 	}
@@ -77,7 +77,7 @@ func (a *app) suggestPeople(w http.ResponseWriter, r *http.Request, s chat.Sessi
 	}
 	options := make([]personOption, len(people))
 	for i, person := range people {
-		token, err := a.mentions.SignURL("mention:"+strconv.FormatInt(person.ID, 10), time.Time{})
+		token, err := a.links.SignURL("mention:"+strconv.FormatInt(person.ID, 10), time.Time{})
 		if err != nil {
 			web.Failure(w, r, err)
 			return

@@ -21,6 +21,7 @@ func TestProxiedSession(t *testing.T) {
 		r.RemoteAddr = "10.20.1.1:4500"
 		r.Header.Set("X-Forwarded-Proto", "https")
 		r.Header.Set("X-Forwarded-For", "198.51.100.100, 192.0.2.9, 10.1.2.3")
+		r.Header.Set("Sec-Fetch-Dest", "document")
 		h.ServeHTTP(w, r)
 	}))
 	css := browser.request("/assets/campfire.css", nil, nil)
@@ -28,12 +29,21 @@ func TestProxiedSession(t *testing.T) {
 	if len(browser.cookies) != 0 || css.Header().Get("Cache-Control") == "no-store" {
 		t.Fatal("asset went through form protection")
 	}
+	const destination = "/rooms/1?q=tea%20time"
+	expect(t, browser.request(destination, nil, nil), 302, "/session/new")
+	back := browser.cookies["__Host-return_to"]
+	if back == nil || !back.Secure || !back.HttpOnly || back.Domain != "" || back.Path != "/" || back.MaxAge != 900 {
+		t.Fatal("missing secure return path")
+	}
 	expect(t, browser.request("/session/new", nil, nil), 200, "")
 	before := browser.cookies["__Host-grail_csrf"]
 	if before == nil || !before.Secure || !before.HttpOnly {
 		t.Fatal("missing secure CSRF cookie")
 	}
-	expect(t, browser.request("/session", url.Values{"email_address": {"ada@example.org"}, "password": {"secret123456"}}, nil), 302, "/")
+	expect(t, browser.request("/session", url.Values{"email_address": {"ada@example.org"}, "password": {"secret123456"}}, nil), 302, destination)
+	if browser.cookies["__Host-return_to"] != nil {
+		t.Fatal("return path survived login")
+	}
 	session := browser.cookies["__Host-session_token"]
 	if session == nil || !session.Secure || !session.HttpOnly || session.Domain != "" || session.Path != "/" {
 		t.Fatal("missing secure session cookie")
@@ -78,4 +88,10 @@ func TestPublicOrigin(t *testing.T) {
 			t.Errorf("accepted %q", raw)
 		}
 	}
+}
+
+func TestBrowserReturnAfterLogin(t *testing.T) {
+	db := browserDatabase(t)
+	installed(t, db)
+	browserScenario(t, db, "return_after_login", "")
 }

@@ -258,9 +258,11 @@ return without calling the next function. A Go overlay replaced onMessage's
 inRoom wrapper with explicit setup after authentication. Both passed the
 edit, attachment and reachability tests. Keep inRoom because explicit
 setup repeated ID parsing and error handling. Keep scoped reads and edit
-permission in the operation. Unlike upstream Campfire's Authentication
-concern, the port redirects to sign-in without storing a return URL.
-Safe return destinations remain part of D45.
+permission in the operation. [Campfire sign-in](examples/campfire/PORT.md#returning-after-sign-in)
+retains a signed local path for document navigations. Chromium follows
+the original query after an unsuccessful login and an intervening fetch.
+Rails stores the full request URL. The generated authentication workflow
+remains open.
 
 [Invalid IDs and wrapped missing rows](web/report_test.go) map to 404.
 A second cause overrides the usual missing row, request size and canceled

@@ -201,6 +201,25 @@ the edit and revocations committed. The periodic session check remains the
 fallback. Closing a socket cannot guarantee that a browser has received
 the replacement cookie yet.
 
+## Returning after sign-in
+
+The Rails authentication generator and upstream Campfire's Authentication
+concern store request.url in the session and delete it on successful
+sign-in. [Campfire](web/sessions.go) signs a root-relative path and query
+for 15 minutes. It ignores Host, forwarded hosts and submitted return
+parameters. A top-level GET with `Sec-Fetch-Dest: document` can set the
+cookie. Turbo frames, background fetches and writes leave it alone.
+A root visit or invalid or oversized destination clears it. Local paths
+must fit 2,048 bytes and the signed value must fit 3,800 bytes.
+
+Failed login keeps the destination. Establishing a session or signing
+out clears it. As with other signed cookies, a copied value can be
+replayed until expiry. The destination authorizes the new session
+independently. [Chromium](testdata/return_after_login.mjs) exercises
+the failed login, background request and successful return. [HTTP
+checks](web/return_path_test.go) cover token purpose, expiry and path
+validation. [Proxy checks](proxy_test.go) cover the host-only TLS cookie.
+
 ## Password resets
 
 The upstream session password reset controller, user password reset and
