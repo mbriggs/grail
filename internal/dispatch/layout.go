@@ -23,6 +23,9 @@ type controllerPointer[C any] interface {
 // Empty choices inherit. A named choice must exist. Only a missing
 // conventional layout allows us to try the next controller.
 func layout[C any, P controllerPointer[C]](lookup func(string) error, defaultName, override string) (string, error) {
+	if err := checkController[C](); err != nil {
+		return "", err
+	}
 	if override == "" {
 		override = defaultName
 	}

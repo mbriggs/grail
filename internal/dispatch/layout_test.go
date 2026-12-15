@@ -16,7 +16,7 @@ type catalogController struct{ applicationController }
 type layoutHelper struct{}
 type APIItemsController struct {
 	layoutHelper
-	*catalogController
+	catalogController
 }
 type settingsController struct{ Controller }
 
@@ -68,10 +68,17 @@ func TestLayoutPriority(t *testing.T) {
 	}
 }
 
+func TestSharedLayoutParent(t *testing.T) {
+	type shared struct{ *catalogController }
+	if _, err := layout[shared](available(7), "", NoLayout); err == nil {
+		t.Fatal("accepted shared request state during binding")
+	}
+}
+
 func TestAmbiguousLayout(t *testing.T) {
 	type ambiguousController struct {
 		Controller
-		*catalogController
+		catalogController
 	}
 	if _, err := layout[ambiguousController](available(7), "", ""); err == nil {
 		t.Fatal("layout selected by field order")

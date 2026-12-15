@@ -87,6 +87,50 @@ func TestDispatchImplicit(t *testing.T) {
 	}
 }
 
+func TestDispatchEmbedding(t *testing.T) {
+	type app struct{ Controller }
+	type products struct{ *app }
+	type nested struct{ products }
+	r := httptest.NewRequest(http.MethodGet, "/products", nil)
+	t.Run("shared parent", func(t *testing.T) {
+		base := nested{products{new(app)}}
+		called := false
+		err := Run(httptest.NewRecorder(), r, base, func(*nested, context.Context) (Response, error) {
+			called = true
+			return nil, nil
+		})
+		if err == nil || called || base.Request != nil {
+			t.Fatal("wrote through shared controller", err, called, base.Request)
+		}
+	})
+	t.Run("nil parent", func(t *testing.T) {
+		err := Run(httptest.NewRecorder(), r, products{}, func(*products, context.Context) (Response, error) {
+			t.Fatal("reached action")
+			return nil, nil
+		})
+		if err == nil {
+			t.Fatal("accepted nil controller")
+		}
+	})
+	t.Run("shared dependency", func(t *testing.T) {
+		type service struct{}
+		type orders struct {
+			app
+			*service
+		}
+		base := orders{service: new(service)}
+		err := Run(httptest.NewRecorder(), r, base, func(c *orders, _ context.Context) (Response, error) {
+			if c.Request != r || c.service != base.service {
+				t.Fatal("wrong request or dependency")
+			}
+			return func(http.ResponseWriter) error { return nil }, nil
+		})
+		if err != nil || base.Request != nil {
+			t.Fatal(err, base.Request)
+		}
+	})
+}
+
 func TestDispatchFailure(t *testing.T) {
 	failure := errors.New("stop")
 	nested := template.Must(template.New("page").Funcs(template.FuncMap{"fail": func() (string, error) { return "", failure }}).Parse(

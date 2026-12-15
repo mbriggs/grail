@@ -192,7 +192,8 @@ application before promoting shared controller and form conventions.
   Invalid route IDs now return sql.ErrNoRows.
 - [x] **Internal dispatch (D30–31).** [Stockroom and Campfire](view-study.md#request-dispatch-trial)
   exercise typed actions and staged responses. [Fault tests](../internal/dispatch/dispatch_test.go)
-  check cancellation, overlapping requests and nested failure. Remove
+  check cancellation, overlapping requests, embedded controller isolation
+  and nested failure. Remove
   the adapter overhead before promoting these conventions.
 - [x] **Response boundaries (D45).** [HTTP and Chromium](../COVERAGE.md#response-boundaries)
   cover redirect methods, local destinations, frame variation, notices

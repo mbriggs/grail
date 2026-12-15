@@ -689,6 +689,21 @@ context. The profile template no longer needs Campfire's shared page.
 Stockroom Create and Update return a response for rejected input, stale
 edits or a redirect with a notice.
 
+Rails' `actionpack/lib/action_controller/metal.rb` calls `new.dispatch`
+for each request. Grail copies a controller value. Embed every controller
+in the chain by value so that installing Request writes to the copy.
+An embedded `*ApplicationController` shared the request slot across
+copies and panicked when nil. [The regression](../internal/dispatch/dispatch_test.go)
+checks both cases and allows unrelated pointer dependencies. Layout
+registration and direct dispatch check whether the value already has
+the pointer receiver's request setter. Go promotes that method to the
+value when the chain crosses a pointer.
+
+Five 300 ms runs of `BenchmarkCreateRejected` on macOS arm64 measured
+median 16.69 µs before the check and 16.04 µs after it. Both used 311
+allocations per response. The small timing difference is inconclusive.
+No generated or application changes were needed.
+
 Rails Action Controller's `metal/implicit_render.rb` looks up a template
 after an action and sometimes responds with 204 when none exists.
 [Dispatch](../internal/dispatch/dispatch.go) binds a named method to a typed

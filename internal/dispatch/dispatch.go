@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"reflect"
 
 	"grail/internal/view"
 )
@@ -38,11 +39,25 @@ func (p Page[C, D]) Run(c *C, ctx context.Context) (Response, error) {
 	return func(w http.ResponseWriter) error { return p.render(c, w, p.Entry, data) }, nil
 }
 
+// setRequest has a pointer receiver. If the value type already implements
+// controller, a promoted method reaches through a pointer (or interface)
+// that copying the controller would leave shared between requests.
+func checkController[C any]() error {
+	t := reflect.TypeFor[C]()
+	if t.Implements(reflect.TypeFor[controller]()) {
+		return fmt.Errorf("dispatch: %v must embed its controller by value", t)
+	}
+	return nil
+}
+
 // Run takes a fresh controller value. Shared dependencies are shallow copies.
 // Middleware owns the outer writer and all headers it set before dispatch.
 func Run[C any, P controllerPointer[C]](w http.ResponseWriter, r *http.Request, c C, action func(P, context.Context) (Response, error)) error {
 	ctx := r.Context()
 	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := checkController[C](); err != nil {
 		return err
 	}
 	controller := P(&c)

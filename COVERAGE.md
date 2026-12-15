@@ -150,6 +150,8 @@ load the authenticated viewer and their rooms. Both run through the
 [internal trial](docs/view-study.md#request-dispatch-trial).
 [Dispatcher tests](internal/dispatch/dispatch_test.go) overlap requests,
 cancel at three points and inject action and nested render failures.
+They reject nil and shared controller parents before assigning Request.
+Applications remain responsible for synchronizing shared dependencies.
 A panic propagates without publishing the staged response. Middleware
 cookies survive. This covers buffered dispatch with existing templates.
 Streaming handlers and database writes have separate commit boundaries.

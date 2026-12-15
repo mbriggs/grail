@@ -595,7 +595,9 @@ the empty string. It does not infer a routed format.
 
 Keep HTTP handlers as the server and middleware boundary. A conventional
 controller gets a fresh instance per request and embeds `web.Controller`,
-directly or through an application controller. Pass context explicitly.
+by value, directly or through a value-embedded application controller.
+[Copying a pointer parent](docs/view-study.md#request-dispatch-trial)
+would share the request between instances. Pass context explicitly.
 An action can return typed data for its implicit view. That value becomes
 `data`. The [controller is available as view](#d38-expose-the-request-controller-as-view).
 Keep direct HTTP handlers available.
