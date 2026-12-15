@@ -60,6 +60,16 @@ source changes. Explicit low-level callers require migration.
 [PostgreSQL link deletion](record/through_test.go) checks absent and single
 links, cardinality errors on duplicates and preservation of other edges.
 
+## Draft ownership
+
+[Live Active Record](record/association_writes_test.go) assigns a new
+note to its collection owner even when the note names another folder.
+[Stockroom](examples/store/lookup_test.go) checks the stored subscriber
+key and rejects a subsequent transfer. [SQLite inventory](examples/sqlite/lookup_test.go)
+supplies blank and conflicting composite keys, then changes the owner
+variable after building the scope. Both apps preserve the caller’s draft.
+[Explicit assignments](record/owner_test.go) still reject a second owner.
+
 ## Deferred foreign key outcomes
 
 [Stockroom](examples/store/batches_test.go) verifies that PostgreSQL

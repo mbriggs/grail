@@ -42,7 +42,8 @@ func (w ChildWrites[T, D]) Update(ctx context.Context, db D, current T, fields .
 	return w.write(ctx, db, keys, fields, false)
 }
 
-// Save inserts drafts under this owner or updates changed writable columns.
+// Save inserts drafts using this owner's key in place of any draft foreign
+// key. For persisted records it rejects edits to the owner key.
 func (w ChildWrites[T, D]) Save(ctx context.Context, db D, row T) (T, error) {
 	var zero T
 	if w.plan == nil {

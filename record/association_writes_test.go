@@ -93,7 +93,11 @@ class Note < ActiveRecord::Base; end
 notes = Folder.find(1).notes
 raise unless notes.where.not(id: 5).update_all(title: "edited") == 1
 raise unless notes.where.not(id: 1).delete_all == 1
-puts Note.order(:id).pluck(:title).to_json
+survivors = Note.order(:id).pluck(:title)
+draft = Note.new(id: 6, folder_id: 2, visible: true)
+notes << draft
+raise "wrong owner" unless draft.reload.folder_id == 1
+puts survivors.to_json
 `)
 	var got []string
 	if err := json.Unmarshal(result, &got); err != nil || !slices.Equal(got, associationWriteSurvivors) {

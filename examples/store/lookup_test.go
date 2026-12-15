@@ -283,6 +283,22 @@ func TestScopedSubscriberSave(t *testing.T) {
 	b, err := p.Create(ctx, db, p.Name.Set("Coffee"))
 	check(t, err)
 	subscribers := p.Subscribers.For(a)
+	draft := s.New()
+	draft.ProductID, draft.Email = b.ID, "draft@example.org"
+	child, err := subscribers.Save(ctx, db, draft)
+	check(t, err)
+	if child.ProductID != a.ID || draft.ProductID != b.ID {
+		t.Fatal("owner must supply the stored key without mutating the draft")
+	}
+	child.ProductID = b.ID
+	if _, err := subscribers.Save(ctx, db, child); err == nil {
+		t.Fatal("accepted a transfer on an existing record")
+	}
+	stored, err := s.Find(ctx, db, child.ID)
+	check(t, err)
+	if stored.ProductID != a.ID {
+		t.Fatal("lost owner", stored.ProductID)
+	}
 	row, err := subscribers.Create(ctx, db, s.Email.Set("before@example.org"))
 	check(t, err)
 	if row.ProductID != a.ID {

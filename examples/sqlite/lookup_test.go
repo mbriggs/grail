@@ -79,6 +79,12 @@ func TestConcurrentFindOrCreate(t *testing.T) {
 
 func TestWarehouseWrites(t *testing.T) {
 	t.Parallel()
+	for _, key := range []inv.Warehouse{{}, {Region: "US", Code: "B"}} {
+		t.Run("draft"+key.Region, func(t *testing.T) { checkWarehouseWrites(t, key) })
+	}
+}
+
+func checkWarehouseWrites(t *testing.T, key inv.Warehouse) {
 	ctx, db := catalog(t)
 	p := inv.Placements
 	wh := inv.Warehouse{Region: "ca", Code: "A"}
@@ -92,8 +98,10 @@ func TestWarehouseWrites(t *testing.T) {
 	if _, err := placements.Save(ctx, db, inv.Placement{}); err == nil {
 		t.Fatal("saved an untracked value")
 	}
+	// Either leave the draft keys blank or supply another valid parent.
+	draft.Region, draft.WarehouseCode = key.Region, key.Code
 	saved, err := placements.Save(ctx, db, draft)
-	if err != nil || saved.Region != "ca" || saved.WarehouseCode != "A" || draft.Region != "" {
+	if err != nil || saved.Region != "ca" || saved.WarehouseCode != "A" || draft.Region != key.Region || draft.WarehouseCode != key.Code {
 		t.Fatal(saved, err)
 	}
 	// Parent NOCASE collation must hold for the write, including the

@@ -164,6 +164,7 @@ Track reproductions and counterexamples here as the
 
 | Finding | Evidence and next check |
 | --- | --- |
+| Saving a draft ignores its owner field | [Confirmed by design](../COVERAGE.md#draft-ownership). The association supplies the key on insert under D6, as Rails does. Explicit assignment and persisted transfers fail. |
 | SQLite should infer rollback from any deferred foreign key error | [Commit reply injection](../COVERAGE.md#deferred-foreign-key-outcomes) showed a joined failure can carry code 787 after a successful commit. Require a single cause. Drivers without that code contract remain outside the proven rollback case. |
 | Retracing an inverse should always fetch an unfiltered collection | [Live Rails comparison](../COVERAGE.md#retracing-an-inverse) retained filtered membership and descending order. A different explicit inner scope really was lost in Grail. Grail now rejects that ambiguous request. |
 | Schema restore commits before bookkeeping | [Reproduced and fixed](../COVERAGE.md#atomic-schema-restore). Rails’ `postgresql_database_tasks.rb` and `postgresql_rake_test.rb` specify psql with ON_ERROR_STOP. Grail also groups the dump and target bookkeeping in one transaction. |

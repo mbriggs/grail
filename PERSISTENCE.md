@@ -39,7 +39,7 @@ an application-level comparison. A binary key is copied when bound.
 | SQLite inventory build | Three in-place compiles with three compiler workers. Median 2.71 to 3.05 seconds. Other workloads were running. Archives 84,324,694 to 84,587,586 bytes. |
 | [Placement benchmark](examples/sqlite/associations_test.go) | Constructing the scope and reading two children took 95 allocations and about 5,565 bytes before, 71 and about 5,052 after. The first attempt with a nested select builder took 102 and 7,027. This is a small fixture. |
 | Statements | One per read or write. The previous SQLite write was rejected before execution. |
-| Evidence | [Direct association filters against Rails and both databases](record/association_writes_test.go), [PostgreSQL transfer](examples/store/lookup_test.go), [SQLite transfer](examples/sqlite/bulk_test.go), [generated key comparisons](recordgen/testdata/sqlite_test.go). Single-record scoped writes remain [open](DECISIONS.md). |
+| Evidence | [Direct association filters against Rails and both databases](record/association_writes_test.go), [PostgreSQL transfer](examples/store/lookup_test.go), [SQLite transfer](examples/sqlite/bulk_test.go), [generated key comparisons](recordgen/testdata/sqlite_test.go). [Single-record writes](AREL.md#scoped-execution) also enforce ownership on creation and update. |
 
 ## Compare returned values consistently
 

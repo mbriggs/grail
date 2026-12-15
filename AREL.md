@@ -601,6 +601,12 @@ Run `go test -race -count=1 ./...` with GRAIL_TEST_URL pointing to a disposable 
 
 `relation.Where(...).UpdateAll(ctx, db, assignments...)` and `DeleteAll(ctx, db)` return the affected row count. Ungrouped writes require a plain table with WHERE filters. They reject joins, limits and orderings. The caller owns timestamps, lock versions and validation.
 
+On a direct association, `For(owner).Save` inserts a draft under the
+captured owner even if the draft holds a different foreign key. The
+returned record carries the stored key. The draft stays unchanged.
+`Create` rejects an explicit assignment to an owner column, and `Save`
+rejects a change to that key on a persisted row.
+
 A direct association keeps its owner check in the write. To change the
 email for a particular product subscription, use the same scope for the
 read and the update.
