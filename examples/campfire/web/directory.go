@@ -38,7 +38,10 @@ func (a *app) mentionID(token string) (int64, bool) {
 	if err != nil {
 		return 0, false
 	}
-	raw, ok := strings.CutPrefix(payload, "mention:")
+	raw, ok := strings.CutPrefix(payload, "gid://campfire/User/")
+	if !ok {
+		raw, ok = strings.CutPrefix(payload, "mention:")
+	} // Existing avatar links.
 	id, err := strconv.ParseInt(raw, 10, 64)
 	return id, ok && err == nil && id > 0 && raw == strconv.FormatInt(id, 10)
 }
@@ -77,7 +80,7 @@ func (a *app) suggestPeople(w http.ResponseWriter, r *http.Request, s chat.Sessi
 	}
 	options := make([]personOption, len(people))
 	for i, person := range people {
-		token, err := a.links.SignURL("mention:"+strconv.FormatInt(person.ID, 10), time.Time{})
+		token, err := a.links.SignURL("gid://campfire/User/"+strconv.FormatInt(person.ID, 10), time.Time{})
 		if err != nil {
 			web.Failure(w, r, err)
 			return

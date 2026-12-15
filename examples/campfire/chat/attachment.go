@@ -24,6 +24,7 @@ type Upload struct {
 }
 
 type preparedPost struct {
+	doc               *richtext.Document
 	text, markup      string
 	filename          string
 	original, preview []byte
@@ -37,7 +38,13 @@ func (p Post) prepare() (preparedPost, error) {
 		return result, ErrBody
 	}
 	result.text = p.Body
-	if p.Rich {
+	if p.Rich && p.Attachables != nil && strings.Contains(strings.ToLower(p.Body), "<action-text-attachment") {
+		doc, err := richtext.Scan(p.Body, p.Attachables.Verify)
+		if err != nil {
+			return result, ErrBody
+		}
+		result.doc = &doc
+	} else if p.Rich {
 		doc, err := richtext.Parse(p.Body)
 		if err != nil {
 			return result, ErrBody
@@ -70,7 +77,20 @@ func (p Post) prepare() (preparedPost, error) {
 	return result, nil
 }
 
-func (p preparedPost) fields(current Message) ([]record.Assignment[Message], error) {
+func (p preparedPost) fields(ctx context.Context, tx pgx.Tx, room int64, current Message) ([]record.Assignment[Message], error) {
+	if p.doc != nil {
+		resolved, err := resolveInline(ctx, tx, map[int64][]string{room: p.doc.References()}, true)
+		if err != nil {
+			return nil, err
+		}
+		p.markup, p.text, err = p.doc.Stored(resolved[room].Labels, Unavailable, "#")
+		if err != nil || len(p.markup) > 32768 || !validText(p.text) {
+			return nil, ErrBody
+		}
+		if strings.TrimSpace(p.text) == "" {
+			p.text, p.markup = "", ""
+		}
+	}
 	keep := current.Filename != "" && !p.remove
 	if p.text == "" && p.filename == "" && !keep {
 		return nil, ErrBody

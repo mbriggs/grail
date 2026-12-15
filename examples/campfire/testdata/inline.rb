@@ -42,5 +42,6 @@ plain = stored.replace("action-text-attachment") do |node|
   node.replace(Nokogiri::XML::Text.new(label, node.document))
   node
 end
-puts JSON.generate(labels: records.map { |r| r&.attachable_plain_text_representation(nil).to_s },
+visible = records.map { |r| r unless r.is_a?(User) && !members.include?(r.id) }
+puts JSON.generate(labels: visible.map { |r| r&.attachable_plain_text_representation(nil).to_s },
   mentions: records.grep(User).uniq.map(&:id) & members, stored: stored.to_html, text: plain.to_plain_text)

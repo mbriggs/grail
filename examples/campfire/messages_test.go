@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -14,11 +15,13 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"grail/examples/campfire/chat"
 	"grail/examples/campfire/web"
 	"grail/internal/testdb"
 	"grail/report"
+	"grail/signed"
 )
 
 func TestMessages(t *testing.T) {
@@ -475,4 +478,136 @@ func TestMessageEditFrame(t *testing.T) {
 		t.Fatal(stored)
 	}
 	expect(t, b.request(path, url.Values{"_method": {"PATCH"}, "message[body]": {"Edited"}}, nil), 302, path)
+}
+
+func TestInlineMessage(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), database(t)
+	ada, _ := installed(t, db)
+	_, err := db.Exec(ctx, `INSERT INTO users(name,email_address,password_digest) VALUES ('Bea <&>','bea@example.org','unused');
+ INSERT INTO memberships(room_id,user_id) VALUES (1,2)`)
+	check(t, err)
+	directory := ada.request("/autocompletable/users.json?room_id=1&filter=Bea", nil, nil)
+	expect(t, directory, 200, "")
+	var options []struct{ SGID string }
+	check(t, json.Unmarshal(directory.Body.Bytes(), &options))
+	if len(options) != 1 || options[0].SGID == "" {
+		t.Fatal("missing signed user")
+	}
+	token := options[0].SGID
+	slot := `<action-text-attachment sgid="` + token + `"></action-text-attachment>`
+	source := `<p>left<action-text-attachment sgid="` + token + `" caption="spoof">fake</action-text-attachment>right</p>`
+	const path = "/rooms/1/messages"
+	write := url.Values{"message[body]": {source, source}, "message[format]": {"html"}}
+	expect(t, ada.request(path, write, nil), 400, "")
+	write.Set("message[body]", source)
+	expect(t, ada.request(path, write, nil), 302, "/rooms/1")
+	row, err := chat.Messages.Find(ctx, db, 1)
+	check(t, err)
+	if row.Body != "left#right" || row.BodyHtml != "<p>left"+slot+"right</p>" {
+		t.Fatal("stored presentation data")
+	}
+	for _, term := range []string{"Bea", "leftright"} {
+		hits, err := (chat.User{ID: 1}).SearchMessages(ctx, db, term)
+		check(t, err)
+		if len(hits) != 0 {
+			t.Fatal("indexed private label or joined words", term)
+		}
+	}
+	view := func(revoked bool) {
+		t.Helper()
+		for _, url := range []string{path, path + "/1", path + "/1/edit", "/searches?q=left"} {
+			w := ada.request(url, nil, nil)
+			expect(t, w, 200, "")
+			body := w.Body.String()
+			if strings.Contains(body, token) != (!revoked && strings.HasSuffix(url, "/edit")) || strings.Contains(body, "@Bea &lt;&amp;&gt;") == revoked || strings.Contains(body, "[unavailable]") != revoked || strings.Contains(body, "spoof") {
+				t.Fatalf("wrong reference visibility at %s revoked=%v", url, revoked)
+			}
+		}
+	}
+	view(false)
+	_, err = db.Exec(ctx, "DELETE FROM memberships WHERE user_id=2")
+	check(t, err)
+	view(true)
+	write.Set("_method", "PATCH")
+	expect(t, ada.request(path+"/1", write, nil), 302, path+"/1")
+	row, err = chat.Messages.Find(ctx, db, 1)
+	check(t, err)
+	if row.Body != "left[unavailable]right" || row.BodyHtml != "<p>"+row.Body+"</p>" {
+		t.Fatal("stale editor retained revoked slot")
+	}
+}
+
+func TestInlineWriteLocks(t *testing.T) {
+	t.Parallel()
+	for _, op := range []string{"post", "edit"} {
+		for _, commit := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/remove=%t", op, commit), func(t *testing.T) {
+				t.Parallel()
+				ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+				defer cancel()
+				db := database(t)
+				installed(t, db)
+				_, err := db.Exec(ctx, `INSERT INTO users(name,email_address,password_digest) VALUES ('Bea','bea@example.org','unused');
+ INSERT INTO memberships(room_id,user_id) VALUES (1,2);
+ INSERT INTO custom_emojis(name,image,content_type) VALUES('wave','x','image/png')`)
+				check(t, err)
+				viewer := chat.User{ID: 1}
+				if op == "edit" {
+					_, err = viewer.Post(ctx, db, 1, chat.Post{Body: "before"})
+					check(t, err)
+				}
+				v, err := signed.New[string]("attachable", make([]byte, 32))
+				check(t, err)
+				tag := func(id string) string {
+					token, err := v.SignURL("gid://campfire/"+id, time.Time{})
+					check(t, err)
+					return `<action-text-attachment sgid="` + token + `"></action-text-attachment>`
+				}
+				mention, icon := tag("User/2"), tag("CustomEmoji/1")
+				post := chat.Post{Body: mention + icon, Rich: true, Attachables: v}
+				roster, err := db.Begin(ctx)
+				check(t, err)
+				defer roster.Rollback(ctx)
+				_, err = roster.Exec(ctx, `SELECT id FROM rooms WHERE id=1 FOR UPDATE;
+ DELETE FROM memberships WHERE room_id=1 AND user_id=2`)
+				check(t, err)
+				writer, err := db.Begin(ctx)
+				check(t, err)
+				defer writer.Rollback(ctx)
+				pid := int32(writer.Conn().PgConn().PID())
+				done := make(chan error, 1)
+				go func() {
+					if op == "edit" {
+						done <- viewer.ReviseMessage(ctx, writer, 1, 1, post)
+						return
+					}
+					_, err := viewer.Post(ctx, writer, 1, post)
+					done <- err
+				}()
+				testdb.WaitForBlock(t, ctx, roster, pid, done)
+				want := mention + icon
+				if commit {
+					check(t, roster.Commit(ctx))
+					want = chat.Unavailable + icon
+				} else {
+					check(t, roster.Rollback(ctx))
+				}
+				check(t, <-done)
+				// The room lock cannot prevent deletion of a global emoji.
+				_, err = db.Exec(ctx, "SELECT id FROM custom_emojis WHERE id=1 FOR UPDATE NOWAIT")
+				if pg, ok := errors.AsType[*pgconn.PgError](err); !ok || pg.Code != "55P03" {
+					t.Fatalf("unprotected emoji: %v", err)
+				}
+				check(t, writer.Commit(ctx))
+				saved, err := chat.Messages.Find(ctx, db, 1)
+				check(t, err)
+				if saved.BodyHtml != want {
+					t.Fatal("wrong membership snapshot")
+				}
+				_, err = db.Exec(ctx, "DELETE FROM custom_emojis WHERE id=1")
+				check(t, err)
+			})
+		}
+	}
 }

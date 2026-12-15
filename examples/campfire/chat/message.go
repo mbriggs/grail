@@ -10,6 +10,7 @@ import (
 	"grail/arel"
 	"grail/job"
 	"grail/record"
+	"grail/signed"
 )
 
 const PageSize = 40
@@ -120,6 +121,7 @@ func (u User) lockConversation(ctx context.Context, tx pgx.Tx, id int64) (User, 
 }
 
 type Post struct {
+	Attachables    *signed.Verifier[string]
 	Body, ClientID string
 	Imported, Rich bool
 	File           *Upload
@@ -137,12 +139,12 @@ func (u User) Post(ctx context.Context, db record.DB, roomID int64, p Post) (Mes
 	if p.RemoveFile {
 		return Message{}, ErrFile
 	}
-	fields, err := prepared.fields(Message{})
-	if err != nil {
-		return Message{}, err
-	}
 	return record.Transaction(ctx, db, func(tx pgx.Tx) (Message, error) {
 		if _, err := u.lockConversation(ctx, tx, roomID); err != nil {
+			return Message{}, err
+		}
+		fields, err := prepared.fields(ctx, tx, roomID, Message{})
+		if err != nil {
 			return Message{}, err
 		}
 		messages := Rooms.Messages.For(Room{ID: roomID})
@@ -211,7 +213,7 @@ func (u User) changeMessage(ctx context.Context, db record.DB, roomID, id int64,
 			_, err = Messages.Destroy(ctx, tx, id)
 			return err
 		}
-		fields, err := edit.fields(msg)
+		fields, err := edit.fields(ctx, tx, roomID, msg)
 		if err != nil {
 			return err
 		}

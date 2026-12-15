@@ -35,11 +35,8 @@ go list -f '{{range .Imports}}{{$.ImportPath}} {{.}}{{"\\n"}}{{end}}' ./examples
 | `dispatch`, `view` | Both web packages still use private rendering adapters. The [scaffold](../cmd/grail/scaffold/views.tmpl) uses public bindings. |
 
 SQLite inventory has no direct production import of these packages.
-Its [stock edits](../examples/sqlite/stock.go) can schedule labels through the public queue. The [tests](../examples/sqlite/queue_test.go) exercise worker shutdown and crash recovery. Likewise
-`richbody` powers public Parse but its signed document is a trial.
-`jobrun` belongs behind the worker API. Moving these packages to
-the root would expose implementation details and leave the application
-design unfinished. Check direct imports in shipped examples separately
+Its [stock edits](../examples/sqlite/stock.go) can schedule labels through the public queue. The [tests](../examples/sqlite/queue_test.go) exercise worker shutdown and crash recovery.
+`jobrun` belongs behind the worker API. Check direct imports in shipped examples separately
 from dependencies of Grail itself.
 
 ## Request to response
@@ -104,7 +101,7 @@ independent of the renderer's measured value.
 | Action Mailer | [Message](../mailer/README.md) supports rich capture and MIME delivery. [Stockroom](../examples/store/inventory/mailer.go) uses it for preview and external delivery. | [Paired views](../mailer/README.md#paired-templates) require both formats. A provider can accept a send before acknowledgement is lost. Stable IDs help deduplication but cannot guarantee exactly-once delivery. |
 | Action Mailbox | Rails stores source via Active Storage and schedules after commit. The [public relay](../mailbox/README.md) commits source and job together. [Stockroom](../examples/store/replies_test.go) consumes token-authorized replies. | Applications own MIME part decoding, routing and purge scheduling. Failed receipts and parked jobs use separate retries. |
 | Active Storage | [Campfire files](../COVERAGE.md#attachment-downloads) cover authorization, rollback, byte ranges and deletion. [Storage](../storage/file.go) exposes filenames, image decoding and thumbnails. | [SQLite product photos](../examples/sqlite/README.md#shared-product-photos) share local originals, issue revocable thumbnail links and sweep abandoned files. Remote services, browser direct uploads and provider retries remain open. |
-| Action Text | [Parse](../richtext/content.go) returns sanitized display and plain text. The [document trial](../examples/campfire/PORT.md#signed-document-trial) keeps verified references separate from visibility. | Exercise D49 in real compose, edit, indexing, replay and notification flows. Rails attachment attributes are not authorization. Test stale, missing and revoked targets across rooms. |
+| Action Text | [Parse](../richtext/content.go) returns sanitized display and plain text. The [document API](../richtext/document.go) separates verification from visibility across posting, editing, indexing and replay. | Finish the browser picker and notification delivery. Test revocation between scheduling and delivery. |
 
 ## Supporting application behavior
 

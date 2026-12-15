@@ -63,7 +63,7 @@ func BenchmarkMessageViews(b *testing.B) {
 	p := timelineFixture(1)
 	b.Run("broadcast", func(b *testing.B) {
 		for b.Loop() {
-			if _, err := renderChange(context.Background(), nil, "append", 1, p.Messages[0]); err != nil {
+			if _, err := renderChange(context.Background(), nil, nil, "append", 1, p.Messages[0]); err != nil {
 				b.Fatal(err)
 			}
 		}
@@ -178,7 +178,7 @@ func TestMessageViewIsolation(t *testing.T) {
 				}{action, m.ID, priorCard{Message: m}}); err != nil {
 					t.Fatal(err)
 				}
-				got, err := renderChange(t.Context(), nil, action, m.ID, m)
+				got, err := renderChange(t.Context(), nil, nil, action, m.ID, m)
 				if err != nil || got != want.String() {
 					t.Fatalf("%s want %q got %q %v", action, want.String(), got, err)
 				}
@@ -223,7 +223,7 @@ func TestMessageMissingPreload(t *testing.T) {
 		{Creator: &chat.User{}},
 		{Creator: &chat.User{}, Boosts: []chat.Boost{{}}},
 	} {
-		body, err := renderChange(t.Context(), nil, "append", 1, m)
+		body, err := renderChange(t.Context(), nil, nil, "append", 1, m)
 		if err == nil || body != "" {
 			t.Fatalf("%q %v", body, err)
 		}

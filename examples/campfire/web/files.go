@@ -50,15 +50,16 @@ func invalidScalars(r *http.Request, fields ...string) bool {
 	return false
 }
 
-func postParams(r *http.Request) (chat.Post, error) {
+func (a *app) postParams(r *http.Request) (chat.Post, error) {
 	if invalidScalars(r, "message[body]", "message[format]", "message[client_message_id]", "message[remove_attachment]") {
 		return chat.Post{}, errMessageFields
 	}
 	p := chat.Post{
-		Body:       r.PostForm.Get("message[body]"),
-		Rich:       r.PostForm.Get("message[format]") == "html",
-		ClientID:   r.PostForm.Get("message[client_message_id]"),
-		RemoveFile: r.PostForm.Get("message[remove_attachment]") == "1",
+		Attachables: a.links,
+		Body:        r.PostForm.Get("message[body]"),
+		Rich:        r.PostForm.Get("message[format]") == "html",
+		ClientID:    r.PostForm.Get("message[client_message_id]"),
+		RemoveFile:  r.PostForm.Get("message[remove_attachment]") == "1",
 	}
 	var err error
 	p.File, err = singleUpload(r, "message[attachment]", chat.MaxFileSize, chat.ErrFile)

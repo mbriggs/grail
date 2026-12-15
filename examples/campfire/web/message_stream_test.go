@@ -189,7 +189,7 @@ func TestRevocationDuringMessageRender(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Seed a stored slot directly while the signed writer is experimental.
+	// Simulate an imported slot with an invalid signature.
 	_, err = db.Exec(ctx, `UPDATE messages SET body='edited',
  body_html='<p>edited <action-text-attachment sgid="private-token">forged</action-text-attachment></p>' WHERE id=1`)
 	if err != nil {
@@ -205,7 +205,7 @@ func TestRevocationDuringMessageRender(t *testing.T) {
 		t.Fatal("expected only the change reference", err)
 	}
 	q := &heldQuery{DB: db, started: make(chan struct{}), release: make(chan struct{})}
-	r := messageRenderer{db: q, cache: cache.NewMemory[string](1 << 20)}
+	r := messageRenderer{db: q, links: linkVerifier(nil), cache: cache.NewMemory[string](1 << 20)}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)

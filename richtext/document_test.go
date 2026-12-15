@@ -1,8 +1,9 @@
-package richbody
+package richtext
 
 import (
 	"errors"
 	"fmt"
+	"html/template"
 	"maps"
 	"slices"
 	"strings"
@@ -105,5 +106,72 @@ func TestStoredIndexRoundTrip(t *testing.T) {
 			}
 			input = markup
 		}
+	}
+}
+
+// The HTML tokenizer keeps the first attribute, even when empty.
+// Never try a second signature after the browser discarded it.
+func TestDuplicateSignature(t *testing.T) {
+	for _, first := range []string{"", "bad", "good"} {
+		source := `<action-text-attachment sgid="` + first + `" SGID="good"></action-text-attachment>`
+		docs, err := ScanMany([]string{source}, func(token string) (string, error) {
+			if token != first {
+				t.Fatal("retried with discarded attribute")
+			}
+			if token != "good" {
+				return "", errors.New("bad signature")
+			}
+			return "member", nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := docs[0].References(); len(got) != 1 || (got[0] == "member") != (first == "good") {
+			t.Fatal(first, got)
+		}
+	}
+}
+
+func TestDisplayWith(t *testing.T) {
+	const ref = `<action-text-attachment sgid="x" content="spoof">fake</action-text-attachment>`
+	docs, err := ScanMany([]string{ref + ref}, func(string) (string, error) { return "member", nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := docs[0]
+	labels := map[string]string{"member": "<&>"}
+	calls := 0
+	render := func(id, label string) (template.HTML, error) {
+		if id != "member" || label != "<&>" {
+			t.Fatal(id, label)
+		}
+		calls++
+		if calls == 1 {
+			return "<b>trusted</b>", nil
+		}
+		return "", nil
+	}
+	out, err := doc.DisplayWith(labels, "?", render)
+	if err != nil || out.HTML != "<b>trusted</b>&lt;&amp;&gt;" || out.Text != "<&><&>" {
+		t.Fatal(out, err)
+	}
+	hidden, err := doc.DisplayWith(nil, "<gone>", render)
+	if err != nil || calls != 2 || hidden.HTML != "&lt;gone&gt;&lt;gone&gt;" {
+		t.Fatal(hidden, calls, err)
+	}
+	fail := errors.New("render failed")
+	out, err = doc.DisplayWith(labels, "?", func(id, label string) (template.HTML, error) {
+		calls++
+		if calls == 3 {
+			return "partial", nil
+		}
+		return "failed", fail
+	})
+	if !errors.Is(err, fail) || out != (Content{}) {
+		t.Fatal("partial output", out, err)
+	}
+	markup, text, err := doc.Stored(labels, "?", "#")
+	if err != nil || text != "##" || strings.Contains(markup, "trusted") {
+		t.Fatal(markup, text, err)
 	}
 }

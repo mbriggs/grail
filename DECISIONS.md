@@ -1118,12 +1118,13 @@ until dispatch and the generator tests exercise the chosen API.
 
 ### D49. How should applications resolve inline references?
 
-Keep `richtext.Parse(source)` for ordinary content. For signed references,
-use a document that collects verified identifiers in source order
-and renders only from application decisions. Proposed single-room display:
+Keep `richtext.Parse(source)` for ordinary markup. The [document API](richtext/document.go)
+verifies each signature once per scan. The application supplies only the
+labels it authorizes. A rejected signature has an empty identifier and
+can never select a label. Missing labels use the escaped fallback.
 
 ```go
-doc, err := richtext.Scan(source, attachables)
+doc, err := richtext.Scan(source, attachables.Verify)
 if err != nil {
     return err
 }
@@ -1131,91 +1132,25 @@ labels, err := room.VisibleLabels(ctx, db, doc.References())
 if err != nil {
     return err
 }
-display := doc.Display(labels, "[unavailable]")
+display, err := doc.Display(labels, "[unavailable]")
 ```
 
-Scan takes a purpose-bound verifier. Keep the signed tokens private to
-the document. The application can combine identifiers across a page
-before querying, authorize each kind and supply plain labels. A lookup
-error aborts the operation. A missing label gets an application fallback
-with no token exposed. Persist authorized tokens without presentation
-attributes. Supply fresh labels on edit and display. Keep notification
-eligibility separate from display permission.
+For a page, ScanMany shares verification. Keep authorization separate for
+each room. DisplayWith accepts a helper returning trusted template.HTML
+and an error. Returning empty HTML keeps the escaped label. A helper error
+discards the whole render. Editor includes authorized tokens. Stored returns
+canonical markup and search text derived from that markup, using a caller
+supplied placeholder to separate words. Keep errors on all three outputs
+because the [reader](examples/campfire/PORT.md#inline-readers) reparses
+the source. Retaining parsed nodes [cost more memory](examples/campfire/PORT.md#inline-lookup-memory).
 
-Escape plain labels by default. For richer display, allow the application
-to supply an explicitly trusted HTML fragment from a helper or partial
-for an authorized slot. A user mention can link to a profile while its
-plain text remains `@Alice`. Never treat submitted markup as trusted.
-Keep display fragments out of stored markup, editor input and search
-text. A rendering error must reach the caller before output is published.
-Exercise the exact signature in Campfire before promotion.
-
-The original callback required applications to verify tokens themselves,
-repeat parsing for collection and output, and remember which output may
-retain a token. The [private document trial](examples/campfire/PORT.md#signed-document-trial)
-now exercises all three outputs in Campfire. It accepts the verifier's
-method value and an explicit fallback, and returns errors on reparse.
-The application can change visibility between renders without pairing
-verified IDs with a different source. These remain trial signatures. Keep the document's
-representation private. Start by retaining source and verified references,
-then reparse for output. Reuse the initial output for messages without
-slots. [Holding parsed nodes](examples/campfire/PORT.md#inline-lookup-memory)
-saved 13 µs on a mixed page but retained an extra 1.24 MB during lookup
-on the heavily formatted page.
-
-The [reader comparison](examples/campfire/PORT.md#inline-readers) favors
-a batch entry point for timelines alongside the simple single read.
-The callback used fewer allocations but left token handling in each
-application. Scanning independently repeated signature work even with
-one SQL lookup. For a page from one room, use the same resolver as above.
-
-```go
-docs, err := richtext.ScanMany(bodies, attachables)
-if err != nil {
-    return err
-}
-var ids []string
-for _, doc := range docs {
-    ids = append(ids, doc.References()...)
-}
-labels, err := room.VisibleLabels(ctx, db, ids)
-if err != nil {
-    return err
-}
-for i, doc := range docs {
-    cards[i].Body = doc.Display(labels, "[unavailable]").HTML
-}
-```
-
-Keep verification local to this scan. Resolve visibility separately per
-room even when two rooms contain the same signed ID. The trial returned
-errors on the second parse. Use the simpler display signature above only
-if successful scanning guarantees that rendering cannot fail.
-Remove the internal trial bridge when integrating the chosen approach.
-
-For writes, scan before acquiring locks but resolve visibility on the
-writing transaction after authorizing the operation. The [Campfire write
-trial](examples/campfire/PORT.md#inline-write-timing) retained revoked
-mentions when it resolved before locking the room. For emoji, recommend
-[locking visible rows](examples/campfire/PORT.md#concurrent-emoji-removal)
-in ID order with `FOR KEY SHARE` if references must survive through commit.
-The room lock alone cannot enforce that guarantee. Never reuse a display
-lookup from an earlier request to authorize a write.
-
-Campfire must also decide what search remembers. The trial's body column
-retains the original plain-text label after a member leaves. Recommend
-indexing neutral placeholders for membership-sensitive slots and resolving
-labels for authorized readers. Derive the index from [saved markup](examples/campfire/PORT.md#search-text-after-filtering)
-so filtering cannot change word boundaries on the next edit.
-For Campfire I recommend `#`. Its search column treats that as a separator.
-U+FFFC joined adjacent words under PostgreSQL's C locale. A space alone
-fails the body constraint for a standalone mention.
-This policy sacrifices name searches but avoids stale disclosures through
-search and cached snippets. Do not share resolved
-markup across permission boundaries. On [broadcast replay](examples/campfire/PORT.md#replaying-a-mention),
-the subscriber can remain authorized while a mentioned member leaves.
-Resolve slots outside the shared event cache and in-flight render.
-Keep the existing fast path for ordinary messages.
+[Campfire](examples/campfire/PORT.md#signed-message-workflow) authorizes
+again inside the write transaction. Its index uses # because a space
+fails the standalone message constraint and U+FFFC joined adjacent words
+under PostgreSQL's C locale. This sacrifices name searches to avoid
+stale labels in snippets. [Replay](examples/campfire/PORT.md#replaying-a-mention)
+shares the raw message load and checks visibility after leaving the shared
+render. Notification eligibility remains a separate application decision.
 
 ### D50. What should an outbound message own?
 

@@ -628,7 +628,11 @@ The Rails autocomplete controller and mentionee suites plus three composer scena
 
 [Directory tests](directory_test.go) exercise HTML and JSON suggestions, signing, avatar retrieval, filtering and membership revocation. The candidate query includes active users and checks both memberships in the same statement when scoped to a room. Unfiltered pages use SQL limit and offset. For filtered pages, Go folds Unicode names while streaming IDs and names in database order. A sparse match can scan the entire eligible directory. Unlike the upstream SQL LIKE filter, percent and underscore are ordinary search characters.
 
-The `sgid` field carries a Grail signature over a purpose-prefixed user ID. The [inline reference trial](#inline-reference-trial) uses a separate Rails-compatible verifier. The live editor still submits ordinary rich text and emoji shortcodes.
+The `sgid` field signs a Campfire user GlobalID with the configured link
+verifier. Existing avatar links with the mention prefix remain readable.
+Use the same persistent key on every replica. A standalone handler's random
+key lasts only for its lifetime. The [Rails comparison](#inline-reference-trial)
+uses the Rails attachable purpose explicitly.
 
 ## Campfire product backlog
 
@@ -663,6 +667,34 @@ include both cold and warm costs.
 
 The messages index authorizes the room and renders the current timeline before calculating an ETag over its bytes. Revalidation can save network traffic. It still runs the presentation queries and template. TestTimelineRevalidation covers a warm fragment across viewers, a creator rename and revoked membership. Full response caching and collection preloading on cache misses remain open.
 
+## Signed message workflow
+
+[Posting a reference](messages_test.go) starts with the directory's signed
+user ID. The HTTP handler rejects repeated body fields. Post and ReviseMessage
+verify the document before locking, then check the actor and room before
+[resolving references](chat/inline.go) inside the write transaction.
+A user must be active and belong to that room. Custom emoji are shared
+across the account. The writer takes key-share locks in emoji ID order.
+The saved markup preserves visible signatures without submitted labels
+or presentation attributes. The search column uses # to separate words.
+A stale edit replaces an unavailable reference with plain fallback text.
+
+[Reading](web/inline.go) shares signature verification across a page and
+queries all requested room and target pairs in one statement. The same
+user can be visible in one hit and unavailable in another. The editor
+receives fresh labels and authorized tokens. Readers receive escaped
+names and trusted emoji images without signatures. Signed articles skip
+the shared caches. Ordinary messages keep the existing cached path.
+The browser picker and live notification delivery remain open.
+
+The change adds 248 net production Go lines in Campfire, 22 net
+in Grail and no generated code. The public Document separates scanning,
+reference collection, storage, display and editing. On Go 1.27.3 darwin/arm64,
+three 100-iteration runs of BenchmarkMessageViews measured a median
+807 allocations for a shared 40-message ordinary timeline and 46 for
+an ordinary broadcast. These measure rendering only. Signed page allocations,
+compile time and package size changes remain unmeasured.
+
 ## Inline reference trial
 
 Rails checks noneditable Trix figures in
@@ -674,20 +706,15 @@ copy. Adding the attribute to the server's editor output instead caused
 Action Text to preserve it in storage during the live comparison.
 
 [The test](web/inline_test.go) stores a paragraph with two mentions of
-the same member and one custom emoji through the generated Messages
-handle. [Chromium](testdata/inline.mjs) edits the surrounding text in
+the same member and one custom emoji through User.Post. [Chromium](testdata/inline.mjs) edits the surrounding text in
 the actual edit frame using editor.js. Backspace removes a repeated
 mention as one unit and undo restores the signed IDs in order. A lone
 mention survives submission without acquiring a block wrapper.
-The test saves the submitted
-markup, reloads through User.MessageIn and compares both body columns.
-A second edit without changes preserves canonical markup. The trial
-bypasses the HTTP write handlers, Post and ReviseMessage. It does not
-send notifications. The test renders the same loaded message as a Turbo
-replacement before and after revocation. Only a copy with fresh labels
-reaches the shared body and article caches. The second replacement
-shows fallbacks. The [event cache](#replaying-a-mention) sits outside
-this test.
+The test saves through User.ReviseMessage, reloads through User.MessageIn
+and compares both body columns. The socket renderer replays one event
+before and after revocation and verifies four queries each time, excluding
+subscriber checks. The [HTTP test](messages_test.go) also posts a directory
+token and resubmits a stale edit after membership removal.
 
 [Action Text](testdata/inline.rb) resolves the same signed GlobalIDs,
 strips editor children and converts a quotation with repeated slots
@@ -715,8 +742,7 @@ With resolved text stored in the body column, PostgreSQL search still
 finds the message by the departed member's name and deleted emoji.
 Replacing each signed slot with `#` in that column removes both
 matches while preserving authored words and the signed HTML. This
-compares two indexing policies in the trial. The application has yet to
-choose one. See [D49](../../DECISIONS.md#d49-how-should-applications-resolve-inline-references).
+was the original trial. The shipped writer uses the neutral index. See [D49](../../DECISIONS.md#d49-how-should-applications-resolve-inline-references).
 
 Plain messages and invalid references need zero attachment queries.
 Forty copies of the three-slot paragraph take one lookup and produce
@@ -754,9 +780,11 @@ This assumes Read Committed and a roster change that locks the same
 room. It says nothing about concurrent emoji deletion. The trial
 used a single visibility query without measuring its plan.
 
-The [permanent regression](messages_test.go) exercises ordinary rich
-messages on the shipped paths. Each case uses one waiting writer so
-the roster transaction is its direct blocker.
+The [permanent regressions](messages_test.go) check revocation of the
+author and the mentioned member separately. TestInlineWriteLocks also
+probes the referenced emoji with FOR UPDATE NOWAIT before the outer
+transaction commits. Both create and edit exclude the competing lock
+and allow removal after commit.
 
 ### Concurrent emoji removal
 
@@ -847,7 +875,7 @@ would remove the opportunity to share verification across messages.
 ### Signed document trial
 
 [Campfire's comparison](web/inline_test.go) now passes the attachable
-verifier's Verify method to [ScanMany](../../internal/richbody/document.go).
+verifier's Verify method to [ScanMany](../../richtext/document.go).
 Campfire resolves GlobalIDs in one query and supplies visible labels by
 ID. The document keeps the original source and slot order together.
 A repeated signature, valid or invalid, is checked once per scan.
@@ -888,7 +916,7 @@ a script element and `lo` before a signed slot. Action Text trims trailing
 newlines on each text node. Removing the script joins the two nodes, so
 reopening the saved HTML produced two words. The private writer now
 derives text from the saved markup, as ordinary [rich posts](chat/attachment.go)
-already do. The [round trip](../../internal/richbody/document_test.go)
+already do. The [round trip](../../richtext/document_test.go)
 also covers a revoked slot whose replacement needs escaping. This tests specific
 word boundaries. It does not establish stability for arbitrary HTML.
 
@@ -900,7 +928,7 @@ because the [search column](db/migrate/20261213172000_search_message_words.sql)
 splits ASCII punctuation before tokenization. After membership removal,
 both words still match together and `Editedtoday` does not. A standalone
 mention satisfies the nonblank body constraint and yields zero lexemes.
-This choice affects only the trial's search text. Display and editor
+This choice affects the saved search column. Display and editor
 labels still come from the current room lookup.
 
 The original and revised writers both parse twice after lookup. A Go 1.27.3
@@ -935,8 +963,7 @@ rendered the article and checked the subscriber. This adds per-viewer
 work. The trial did not measure concurrent fan-out, serialization cost
 or changes between lookup and transmission.
 
-The shipped renderer strips slots. Caching resolved labels by event
-would introduce this failure when inline support lands. For the first
-integration, share the message load and resolve slots per delivery.
+The shipped renderer shares the in-flight message load and resolves
+slots separately for each delivery.
 Consider retaining the unresolved card only if repeated reads justify
 the extra cache representation.

@@ -10,12 +10,14 @@ import (
 	"grail/examples/campfire/chat"
 
 	"grail/record"
+	"grail/richtext"
 	"grail/web"
 )
 
 type conversation struct {
 	ApplicationHelper
 	Images                     emojiImages
+	inline                     map[int64]richtext.Content
 	Viewer                     chat.User
 	Messages                   []chat.Message
 	Cursor                     chat.Cursor
@@ -126,7 +128,7 @@ func (p *page) loadAnchored(r *http.Request, db record.DB, raw string) (bool, er
 }
 
 func (a *app) writeChange(w http.ResponseWriter, r *http.Request, action string, id int64, msg chat.Message) {
-	html, err := renderChange(r.Context(), a.db, action, id, msg)
+	html, err := renderChange(r.Context(), a.db, a.links, action, id, msg)
 	if err != nil {
 		web.Failure(w, r, err)
 		return
@@ -152,7 +154,7 @@ func (a *app) timeline(w http.ResponseWriter, r *http.Request, q roomRequest) er
 }
 
 func (a *app) createMessage(w http.ResponseWriter, r *http.Request, q roomRequest) error {
-	post, err := postParams(r)
+	post, err := a.postParams(r)
 	if err != nil {
 		return err
 	}
@@ -171,7 +173,7 @@ func (a *app) createMessage(w http.ResponseWriter, r *http.Request, q roomReques
 }
 
 func (a *app) updateMessage(w http.ResponseWriter, r *http.Request, q messageRequest) error {
-	post, err := postParams(r)
+	post, err := a.postParams(r)
 	if err == nil {
 		err = q.user.ReviseMessage(r.Context(), a.db, q.roomID, q.messageID, post)
 	}
@@ -225,7 +227,17 @@ func (a *app) renderEdit(w http.ResponseWriter, r *http.Request, q messageReques
 		msg.BodyHtml = ""
 	}
 	frame := r.Header.Get("Turbo-Frame") == "edit_message_"+strconv.FormatInt(msg.ID, 10)
-	body, err := editHTML(msg, web.Token(r), alert, frame)
+	bodies, err := inlineBodies(r.Context(), a.db, a.links, []chat.Message{msg}, true)
+	if err != nil {
+		return err
+	}
+	rich, ok := bodies[msg.ID]
+	if !ok {
+		rich.HTML = formatted(msg)
+	} else {
+		msg.Body = rich.Text
+	}
+	body, err := editHTML(msg, rich.HTML, web.Token(r), alert, frame)
 	if err != nil {
 		return err
 	}

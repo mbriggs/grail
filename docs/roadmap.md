@@ -19,11 +19,11 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
 ## Then · Complete the Campfire workflow
 
 - [ ] **Inline references ([D49](../DECISIONS.md#d49-how-should-applications-resolve-inline-references)).**
-  Replace the lookup trial with compose, edit, index, notify and replay.
-  Test escaped labels and trusted fragments for the same slot. Reject
-  ambiguous fields before lookup. Reauthorize at write time and after
-  membership change. Compare revoked and missing targets, query counts,
-  editor round trips and search word boundaries. Remove the trial bridge.
+  Use the [signed message path](../examples/campfire/PORT.md#signed-message-workflow)
+  in the live composer. Select a person and a custom emoji in Chromium,
+  submit, edit and replay across two sessions. Take mention candidates
+  through notification delivery, including removal before a retry.
+  Keep unread updates independent of push preferences.
 
 Stop porting a product feature once its reusable behavior has a regression
 and a real caller. Keep [product integrations](../examples/campfire/PORT.md#campfire-product-backlog)

@@ -8,16 +8,17 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"grail/cable"
+	"grail/cache"
 	"grail/examples/campfire/chat"
-	"grail/internal/richbody"
 	"grail/internal/testdb"
 	"grail/record"
+	"grail/richtext"
 	"grail/signed"
 )
 
@@ -25,76 +26,27 @@ type inlineResult struct {
 	Labels   []string
 	Mentions []int64
 	visible  map[string]string
-	docs     []richbody.Document
+	docs     []richtext.Document
 }
 
-// D13 trial. Compare raw lookup to Rails, then apply Campfire's policy
-// separately. A page shares one query, including across repeated tokens.
 func inlineLookup(t *testing.T, db *countedQueries, v *signed.Verifier[string], roomID int64, bodies ...string) inlineResult {
 	t.Helper()
-	type ref struct {
-		kind string
-		id   int64
-	}
-	docs, err := richbody.ScanMany(bodies, v.Verify)
+	docs, err := richtext.ScanMany(bodies, v.Verify)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var slots []string
+	var ids []string
 	for _, doc := range docs {
-		slots = append(slots, doc.References()...)
+		ids = append(ids, doc.References()...)
 	}
-	keys := map[string]ref{}
-	ids := map[string][]int64{}
-	for _, gid := range slots {
-		if _, ok := keys[gid]; ok {
-			continue
-		}
-		path, local := strings.CutPrefix(gid, "gid://campfire/")
-		kind, raw, _ := strings.Cut(path, "/")
-		id, parseErr := strconv.ParseInt(raw, 10, 64)
-		if local && (kind == "User" || kind == "CustomEmoji") && parseErr == nil && id > 0 && strconv.FormatInt(id, 10) == raw {
-			keys[gid] = ref{kind, id}
-			ids[kind] = append(ids[kind], id)
-		}
-	}
-	result := inlineResult{Labels: make([]string, len(slots)), visible: map[string]string{}, docs: docs}
-	if len(ids) == 0 {
-		return result
-	}
-	rows, err := db.Query(t.Context(), `SELECT 'User',id,'@'||name,
- EXISTS (SELECT FROM memberships WHERE room_id=$3 AND user_id=users.id)
- FROM users WHERE id=ANY($1)
- UNION ALL SELECT 'CustomEmoji',id,':'||name||':',false FROM custom_emojis WHERE id=ANY($2)`, ids["User"], ids["CustomEmoji"], roomID)
+	resolved, err := chat.ResolveInline(t.Context(), db, map[int64][]string{roomID: ids})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rows.Close()
-	labels := map[ref]string{}
-	members := map[ref]bool{}
-	mentioned := map[ref]bool{}
-	for rows.Next() {
-		var key ref
-		var label string
-		var member bool
-		if err := rows.Scan(&key.kind, &key.id, &label, &member); err != nil {
-			t.Fatal(err)
-		}
-		labels[key] = label
-		members[key] = member
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	for i, gid := range slots {
-		key := keys[gid]
-		if key.kind == "CustomEmoji" || members[key] {
-			result.visible[gid] = labels[key]
-		}
-		result.Labels[i] = labels[key]
-		if members[key] && !mentioned[key] {
-			result.Mentions = append(result.Mentions, key.id)
-			mentioned[key] = true
+	result := inlineResult{docs: docs, visible: resolved[roomID].Labels, Mentions: resolved[roomID].Mentions}
+	for _, doc := range docs {
+		for _, id := range doc.References() {
+			result.Labels = append(result.Labels, result.visible[id])
 		}
 	}
 	return result
@@ -156,8 +108,15 @@ func compareInline(t *testing.T, root string, browser bool) {
 	}
 	body := tag(ada) + tag(sign(v, "User/404")) + tag(sign(v, "CustomEmoji/1")) + tag(ada) + tag(sign(v, "User/2")) + invalid
 	got := inlineLookup(t, db, v, 1, body)
-	if db.calls.Load() != 1 || !slices.Equal(got.Labels, []string{"@Ada <&>", "", ":wave:", "@Ada <&>", "@Bea", "", ""}) || !slices.Equal(got.Mentions, []int64{1}) {
+	if db.calls.Load() != 1 || !slices.Equal(got.Labels, []string{"@Ada <&>", "", ":wave:", "@Ada <&>", "", "", ""}) || !slices.Equal(got.Mentions, []int64{1}) {
 		t.Fatalf("results %+v queries %d", got, db.calls.Load())
+	}
+	db.calls.Store(0)
+	mixed, err := inlineBodies(t.Context(), db, v, []chat.Message{
+		{ID: 1, RoomID: 1, BodyHtml: body}, {ID: 2, RoomID: 2, BodyHtml: body},
+	}, false)
+	if err != nil || db.calls.Load() != 1 || strings.Contains(mixed[1].Text, "@Bea") || !strings.Contains(mixed[1].Text, "@Ada") || strings.Contains(mixed[2].Text, "@Ada") || !strings.Contains(mixed[2].Text, "@Bea") {
+		t.Fatal("mixed-room visibility", err, mixed)
 	}
 	otherRoom := inlineLookup(t, db, v, 2, body)
 	if !slices.Equal(otherRoom.Mentions, []int64{2}) || otherRoom.visible["gid://campfire/User/1"] != "" || otherRoom.visible["gid://campfire/User/2"] != "@Bea" {
@@ -210,7 +169,7 @@ func (r inlineResult) stored(t *testing.T) string {
 	return s
 }
 
-func (r inlineResult) editor(t *testing.T) richbody.Content {
+func (r inlineResult) editor(t *testing.T) richtext.Content {
 	t.Helper()
 	c, err := r.docs[0].Editor(r.visible, unavailable)
 	if err != nil {
@@ -219,7 +178,7 @@ func (r inlineResult) editor(t *testing.T) richbody.Content {
 	return c
 }
 
-func (r inlineResult) display(t *testing.T) richbody.Content {
+func (r inlineResult) display(t *testing.T) richtext.Content {
 	t.Helper()
 	c, err := r.docs[0].Display(r.visible, unavailable)
 	if err != nil {
@@ -317,21 +276,16 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 	if display.Text != "Hello@Ada <&>today :wave: @Ada <&> "+strings.Repeat("[unavailable]", 3) || string(display.HTML) != "<p>Hello@Ada &lt;&amp;&gt;today :wave: @Ada &lt;&amp;&gt; "+strings.Repeat("[unavailable]", 3)+"</p>" {
 		t.Fatal(display)
 	}
-	m := chat.Messages
-	lone := lookup(tag(ada))
-	html, text, err := lone.docs[0].Stored(lone.visible, unavailable, slotPlaceholder)
-	if err != nil || html != tag(ada) {
-		t.Fatal("lost standalone mention", err)
-	}
-	only, err := m.Create(ctx, db, m.CreatorID.Set(3), m.RoomID.Set(1), m.Body.Set(text), m.BodyHtml.Set(html))
+	viewer := chat.User{ID: 3}
+	post := func(body string) chat.Post { return chat.Post{Body: body, Rich: true, Attachables: v} }
+	only, err := viewer.Post(ctx, db, 1, post(tag(ada)))
 	if err != nil || only.SearchDocument == nil || !only.SearchDocument.Valid || len(only.SearchDocument.Lexemes) != 0 {
 		t.Fatal("expected a storable mention with no search terms", err)
 	}
-	saved, err := m.Create(ctx, db, m.CreatorID.Set(3), m.RoomID.Set(1), m.Body.Set(display.Text), m.BodyHtml.Set(canonical))
+	saved, err := viewer.Post(ctx, db, 1, post(source))
 	if err != nil {
 		t.Fatal(err)
 	}
-	viewer := chat.User{ID: 3}
 	load := func() chat.Message {
 		t.Helper()
 		row, err := viewer.MessageIn(ctx, db, 1, saved.ID)
@@ -341,7 +295,7 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 		return row
 	}
 	row := load()
-	if row.Body != display.Text || row.BodyHtml != canonical {
+	if row.Body != "Hello#today # # "+strings.Repeat("[unavailable]", 3) || row.BodyHtml != canonical {
 		t.Fatal(row.Body, row.BodyHtml)
 	}
 	r = lookup(row.BodyHtml)
@@ -369,13 +323,12 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 	if err != nil || index != "Edited#today # # "+strings.Repeat("[unavailable]", 3) {
 		t.Fatal(index, err)
 	}
-	editedText := r.display(t).Text
-	if _, err = m.Update(ctx, db, row.ID, m.Body.Set(editedText), m.BodyHtml.Set(editedHTML)); err != nil {
+	if err := viewer.ReviseMessage(ctx, db, 1, row.ID, post(edited)); err != nil {
 		t.Fatal(err)
 	}
 	row = load()
-	if row.BodyHtml != strings.Replace(canonical, "Hello", "Edited", 1) || row.Body != strings.Replace(display.Text, "Hello", "Edited", 1) {
-		t.Fatal(row.BodyHtml, row.Body)
+	if row.BodyHtml != editedHTML || row.Body != index {
+		t.Fatal("editor and stored document disagree")
 	}
 	db.calls.Store(0)
 	page := make([]string, chat.PageSize)
@@ -388,13 +341,20 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 	// Include the author and a member of another room. Neither qualifies.
 	mentions := append(slices.Clone(r.Mentions), row.CreatorID, 2)
 	exercisePushCandidates(t, db, row, mentions)
-	// Replay the same message snapshot with fresh visibility. Only the
-	// resolved copy may reach the shared article and body caches.
+	// A replay of the same event must resolve current membership again.
+	renderer := messageRenderer{db: db, links: v, cache: cache.NewMemory[string](1 << 20)}
+	payload, err := json.Marshal(map[string]any{"action": "replace", "id": row.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	event := cable.Message{Position: 1, Payload: payload}
 	replacement := func(message chat.Message) string {
 		t.Helper()
-		body := lookup(message.BodyHtml).display(t)
-		message.Body, message.BodyHtml = body.Text, string(body.HTML)
-		out, err := renderChange(ctx, db, "replace", message.ID, message)
+		db.calls.Store(0)
+		out, err := renderer.render(message.RoomID, event)
+		if got := db.calls.Load(); got != 4 {
+			t.Fatalf("replay queries %d, want three loads and one lookup: %v", got, err)
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -422,24 +382,18 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 	if len(r.Mentions) != 0 {
 		t.Fatal(r.Mentions)
 	}
-	for _, got := range []richbody.Content{r.editor(t), r.display(t)} {
+	for _, got := range []richtext.Content{r.editor(t), r.display(t)} {
 		if got.Text != "Edited[unavailable]today [unavailable] [unavailable] "+strings.Repeat("[unavailable]", 3) || string(got.HTML) != "<p>"+got.Text+"</p>" {
 			t.Fatal(got)
 		}
 	}
-	// The stored labels still match even though the editor and display
-	// both hide them. Compare a neutral index on the same message.
+	// The stored index contains no display labels, even before the next edit.
 	search := func(term string, want int) {
 		t.Helper()
 		rows, err := viewer.SearchMessages(ctx, db, term)
 		if err != nil || len(rows) != want || (want == 1 && rows[0].ID != saved.ID) {
 			t.Fatalf("search %q: %d matches, want %d, err %v", term, len(rows), want, err)
 		}
-	}
-	search("Ada", 1)
-	search("wave", 1)
-	if _, err := m.Update(ctx, db, row.ID, m.Body.Set(index)); err != nil {
-		t.Fatal(err)
 	}
 	search("Ada", 0)
 	search("wave", 0)

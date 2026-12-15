@@ -12,6 +12,7 @@ import (
 	"golang.org/x/net/html"
 	"grail/examples/campfire/chat"
 	"grail/record"
+	"grail/signed"
 	"grail/web"
 )
 
@@ -59,13 +60,21 @@ func imagesFor(ctx context.Context, db record.DB, messages []chat.Message) (emoj
 	return images, err
 }
 
-func (a *app) renderMessages(w http.ResponseWriter, r *http.Request, p page, screen string) {
-	images, err := imagesFor(r.Context(), a.db, p.Messages)
+func (p *conversation) prepareBodies(ctx context.Context, db record.DB, links *signed.Verifier[string]) error {
+	var err error
+	p.inline, err = inlineBodies(ctx, db, links, p.Messages, false)
 	if err != nil {
+		return err
+	}
+	p.Images, err = imagesFor(ctx, db, p.Messages)
+	return err
+}
+
+func (a *app) renderMessages(w http.ResponseWriter, r *http.Request, p page, screen string) {
+	if err := p.prepareBodies(r.Context(), a.db, a.links); err != nil {
 		web.Failure(w, r, err)
 		return
 	}
-	p.Images = images
 	p.render(w, r, screen, http.StatusOK)
 }
 

@@ -16,12 +16,14 @@ import (
 	"grail/cache"
 	"grail/examples/campfire/chat"
 	"grail/record"
+	"grail/signed"
 )
 
 // Message content is shared only within the application that owns this DB.
 // Tokens and per-viewer actions stay out of the broadcast.
 type messageRenderer struct {
 	db      record.DB
+	links   *signed.Verifier[string]
 	cache   *cache.Memory[string]
 	pending singleflight.Group
 	mu      sync.Mutex
@@ -37,19 +39,31 @@ func (r *messageRenderer) render(room int64, event cable.Message) (string, error
 		// One socket leaving cannot cancel a render needed by its peers.
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
-		html, err := r.fragment(ctx, room, event.Payload)
-		if err == nil {
+		out, err := r.fragment(ctx, room, event.Payload)
+		if html, ok := out.(string); ok && err == nil {
 			r.cache.Set(key, html, 5*time.Second)
 		}
-		return html, err
+		return out, err
 	})
 	if err != nil {
 		return "", err
 	}
+	if pending, ok := value.(inlineChange); ok {
+		// Share the raw message load only. Each recipient resolves current
+		// membership after leaving the shared render, including on replay.
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		return renderChange(ctx, r.db, r.links, pending.action, pending.message.ID, pending.message)
+	}
 	return value.(string), nil
 }
 
-func (r *messageRenderer) fragment(ctx context.Context, room int64, payload []byte) (string, error) {
+type inlineChange struct {
+	action  string
+	message chat.Message
+}
+
+func (r *messageRenderer) fragment(ctx context.Context, room int64, payload []byte) (any, error) {
 	var change struct {
 		Action string
 		ID     int64
@@ -75,16 +89,19 @@ func (r *messageRenderer) fragment(ctx context.Context, room int64, payload []by
 		if err != nil {
 			return "", err
 		}
+		if hasSlots(m) {
+			return inlineChange{change.Action, m}, nil
+		}
 		message = m
 	default:
 		return "", errors.New("invalid message action")
 	}
-	return renderChange(ctx, r.db, change.Action, change.ID, message)
+	return renderChange(ctx, r.db, r.links, change.Action, change.ID, message)
 }
 
-func renderChange(ctx context.Context, db record.DB, action string, id int64, message chat.Message) (string, error) {
-	images, err := imagesFor(ctx, db, []chat.Message{message})
-	if err != nil {
+func renderChange(ctx context.Context, db record.DB, links *signed.Verifier[string], action string, id int64, message chat.Message) (string, error) {
+	p := conversation{Messages: []chat.Message{message}}
+	if err := p.prepareBodies(ctx, db, links); err != nil {
 		return "", err
 	}
 	snapshot := messageViews.Snapshot()
@@ -93,11 +110,8 @@ func renderChange(ctx context.Context, db record.DB, action string, id int64, me
 		change.Target = "timeline"
 	}
 	if action != "remove" {
-		card, err := images.card(message)
-		if err != nil {
-			return "", err
-		}
-		change.Article, err = card.render(snapshot, fragments)
+		var err error
+		change.Article, err = p.article(snapshot, message, false, false)
 		if err != nil {
 			return "", err
 		}

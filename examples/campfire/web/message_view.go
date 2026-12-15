@@ -51,13 +51,8 @@ func (p *page) renderList(entry view.Entry[ApplicationHelper, messageList]) (tem
 func (p *page) messageList(s *view.Snapshot) (messageList, error) {
 	items := make([]template.HTML, len(p.Messages))
 	for i, m := range p.Messages {
-		card, err := p.Images.card(m)
-		if err != nil {
-			return messageList{}, err
-		}
-		card.Anchor = m.ID == p.Anchor
-		card.Editable = m.ManagedBy(p.Viewer)
-		items[i], err = card.render(s, fragments)
+		var err error
+		items[i], err = p.article(s, m, m.ID == p.Anchor, m.ManagedBy(p.Viewer))
 		if err != nil {
 			return messageList{}, err
 		}
@@ -68,6 +63,24 @@ func (p *page) messageList(s *view.Snapshot) (messageList, error) {
 		Unread: p.Unread[p.Room.ID], Paging: paging, Search: p.Cursor.Search,
 		ShowLatest: p.Anchor != 0 || p.Cursor.Search != "" || paging,
 	}, nil
+}
+
+func (p *conversation) article(s *view.Snapshot, m chat.Message, anchor, editable bool) (template.HTML, error) {
+	body, inline := p.inline[m.ID]
+	if inline {
+		m.Body, m.BodyHtml = "", ""
+	}
+	card, err := p.Images.card(m)
+	if err != nil {
+		return "", err
+	}
+	card.Anchor, card.Editable = anchor, editable
+	if inline {
+		card.Body = p.Images.rich(body.HTML)
+		card.OnlyEmoji = p.Images.OnlyEmoji(body.Text)
+		return articleView.Render(s, ApplicationHelper{}, card)
+	}
+	return card.render(s, fragments)
 }
 
 type fileCard struct {
