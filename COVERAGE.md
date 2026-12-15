@@ -48,8 +48,8 @@ cover buffered and chunked reads. External blob services remain open.
 skipped bodies, contextual escaping, ignored callback errors and shared
 template execution across 50 concurrent cases. [Stockroom](examples/store/web/view_test.go)
 compares 32 rendered forms byte for byte. The application still serves
-its existing templates. Public rendering, reload and layout integration
-remain open.
+its existing templates. The [view verification plan](docs/roadmap.md#evidence-required-for-the-view-layer)
+tracks the remaining browser, reference, reload and layout checks.
 
 ## Message views and assets
 

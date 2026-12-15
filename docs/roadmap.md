@@ -4,11 +4,12 @@ The [design principles](../DESIGN.md#governing-principles) govern this
 roadmap. Reviews suggest work. Prioritize it by the application behavior
 at risk, the evidence we can establish and the complexity we can remove.
 
-Start with the test runner. Work through both **Now** tracks before
-expanding persistence APIs. Fix reproduced correctness defects as they
-surface. Run the structural compile experiment before adding more generated
-operations. Close items with evidence in the [coverage ledger](../COVERAGE.md)
-or [record specification](record.md). Keep choices in the
+Both **Now** tracks are complete. Finish the typed query baseline (D25)
+and SQLite module merge (D21) before expanding public APIs. Then follow
+Stockroom and Campfire requests through controllers, views and forms.
+Fix reproduced correctness defects as they surface. Close items with
+evidence in the [coverage ledger](../COVERAGE.md), [record specification](record.md)
+or [view study](view-study.md). Keep choices in the
 [decision log](../DECISIONS.md). Retire review claims that fail reproduction
 and record the contrary evidence.
 
@@ -173,42 +174,94 @@ direct and pass context and the database explicitly.
   reads, overlapping owner IDs and explicit equivalents of autosave and
   dependent destruction.
 
-## Then · Verify Rails application capabilities
+## Then · Follow a request through controllers and views
+
+Use Action Dispatch, Action Controller and Action View as the references.
+Keep the trial internal until the public conventions work in both apps.
+The open choices are [explicit formats, template syntax and one-button forms](../DECISIONS.md#pending).
+Test the behaviors below independently of their spelling.
+
+- [x] **Sessions and controllers.** [HTTP and Chromium checks](../COVERAGE.md#sessions-across-tabs)
+  cover ambiguous credentials, rotation, revocation, protected retries,
+  CSRF, destination notices and overlapping routes.
+- [x] **Views, Turbo and assets.** [Campfire message checks](../COVERAGE.md#message-views-and-assets)
+  cover a full page and frame, escaped redisplay, HTML redirects, live
+  replacements and asset invalidation across deployments.
+- [x] **Typed block callbacks.** [D42](../DECISIONS.md#d42-pass-typed-blocks-as-synchronous-go-callbacks)
+  passes the [Stockroom form comparison](../examples/store/web/view_test.go)
+  in the internal compiler. [Measure the overhead](view-study.md#compiled-stockroom-form)
+  again as shared partials replace the test helpers.
+- [ ] **Dispatch (D30–31).** Start with [Stockroom show](../examples/store/web/products.go)
+  returning a product and Campfire returning several page values. Check
+  implicit view lookup, explicit context cancellation and fresh controllers
+  under parallel requests. Keep direct HTTP handlers usable. Through
+  Stockroom create, verify 422 redisplay without a write and redirect with
+  a notice. Inject load, action and nested render errors. No proposed
+  redirect, success headers, flash or partial body may escape on failure.
+- [ ] **Formats (D28, D29 open).** Replace the private comparison in Health
+  and Campfire. Enumerate offers, missing and repeated Accept headers,
+  weights, exclusions, wildcards, custom media, 406 and Vary. Compare
+  routed formats with Rails under conflicting headers and dotted IDs.
+- [ ] **View inputs and validation (D34–38).** Verify that loops retain
+  `data`, partials receive their own input and `view` stays the controller.
+  Reject shadowing, non-boolean conditions, bad fields, arguments and
+  block types before publication. Test application extensions through
+  the same mechanism as built-ins. Use source diagnostics, named capture
+  and cached blocks to evaluate D35 against plain Go templates.
+- [ ] **Partials and helpers (D39–40, D42).** Render the same named partial
+  from a page, helper and action. Check isolated locals, caller scope on
+  yield, skipped and repeated callbacks, typed parameters and errors.
+  Scaffold an embedded ApplicationHelper. Render Campfire messages outside
+  HTTP with that receiver. Reject nested viewer dependencies and test
+  shared output across users with different permissions.
+- [ ] **Layouts and named content (D32–33).** Exercise controller ancestry,
+  application fallback, explicit overrides and layout-free message pages.
+  Model nested contributions to the head, title and footer. Check append
+  order, replacement, title escaping and default branding on cache hits
+  and misses. Verify that a failed render cannot affect the next request.
+- [ ] **Forms (D12, D41 open).** Compare the [helper inventory](view-study.md#action-view-helper-inventory)
+  against Stockroom edits, Campfire sign out and a custom boost button.
+  Submit actual markup through FormProtection. Check accessible labels,
+  escaped invalid input, method override exactly once, token-free GETs,
+  protected writes and no local token on external actions. Remove duplicate
+  hidden fields as callers move.
+
+### Evidence required for the view layer
+
+Apply these checks as each behavior lands. Record the upstream test,
+Grail contract, intentional differences and repeatable command in the
+coverage ledger. Keep a local regression for each external comparison.
+
+- [ ] **Reference and model tests.** Run matched Rails and Grail fixtures
+  for lookup, capture, yield, forms and rendering errors. Compare parsed
+  DOM, response metadata and submitted values. Exhaust small layout trees,
+  capture sequences and nested scopes against independent Go models.
+- [ ] **Escaping and parser tests.** Fuzz raw templates and valid nested
+  templates with mutated data, helper results and block bodies. Compare
+  escaping with equivalent hand-written html/template fixtures in text,
+  attributes, URLs, scripts and styles. Check rendered DOM in Chromium,
+  including cached fragments and Turbo replacements. Reject unsafe
+  context transitions and verify diagnostics point into the source file.
+- [ ] **Reload and isolation.** Under the race detector, pause concurrent
+  renders at barriers, change a shared partial and inject parse, type,
+  read and execution failures. Reject invalid startup, retain the last
+  valid set on failed reload and recover on correction. Each render sees
+  one version throughout, with its own receiver, buffers and named content.
+- [ ] **Application and cost checks.** Exercise Stockroom create and edit
+  and the full Campfire room, frame and stream in a browser. Extend the
+  [rendering measurements](view-study.md#rendering-costs) to direct Go,
+  standard templates and the candidate on identical output. Record cold
+  validation, markup-save to browser time, Go rebuild time, generated code,
+  archive size, allocations, retained memory, concurrent throughput and
+  tail latency for warm and cold caches. Count queries as the timeline grows.
+
+## Then · Verify remaining Rails application capabilities
 
 [D20](../DECISIONS.md#d20-grail-owns-conventions-and-lifecycle) assigns
 each lifecycle to Grail and leaves application policy with the caller.
 A completed trial demonstrates the scenario. Shipping the convention
 can involve a package, editable generated code or a library integration.
 
-- [x] **Sessions and controllers.** [HTTP and Chromium checks](../COVERAGE.md#sessions-across-tabs)
-  cover ambiguous credentials, rotation, revocation, protected retries,
-  CSRF, destination notices and overlapping routes.
-- [ ] **Controller and view trial.** Compare [typed action results](../DECISIONS.md#d30-return-typed-view-data-from-request-scoped-controllers)
-  with Stockroom product display and a multi-value Campfire page. Check
-  concurrent request isolation and failed loads. Exercise [returned responses](../DECISIONS.md#d31-return-explicit-responses-for-dispatch-after-the-action)
-  through Stockroom create. Verify 422 redisplay without a write, redirect
-  with a notice, and no partial success on action or template failure.
-  Check [layout lookup](../DECISIONS.md#d32-select-html-layouts-by-convention),
-  controller fallback, overrides and layout-free message fragments.
-  Extend the [form and timeline trial](view-study.md#can-the-view-language-use-one-executor)
-  to the full room page alongside Go components. Check source locations after translation and
-  compare cache hits and misses, tail latency and retained memory under
-  concurrent traffic.
-  Verify [named content](../DECISIONS.md#d33-let-pages-and-partials-contribute-named-content-to-layouts)
-  from nested partials, append order, replacement, title escaping and
-  equivalent output on fragment cache hits and misses.
-  Measure registration and generated code costs. Compare time from saving
-  a template to seeing the change in the browser, including recovery from
-  an error reported at the original template line.
-- [x] **Typed block callbacks.** [D42](../DECISIONS.md#d42-pass-typed-blocks-as-synchronous-go-callbacks)
-  passes the [Stockroom form comparison](../examples/store/web/view_test.go)
-  in the internal compiler. [Measure the overhead](view-study.md#compiled-stockroom-form)
-  again as shared partials replace the test helpers.
-- [ ] **View helpers.** Use the [Action View inventory](view-study.md#action-view-helper-inventory)
-  to compare Stockroom edits, Campfire sign out and a custom boost button.
-  Submit rendered forms through FormProtection and check method, destination,
-  token handling, accessibility and escaped redisplay. Remove duplicated
-  hidden fields as each caller moves.
 - [ ] **Retire legacy flash.** [Remove web.Flash](../DECISIONS.md#d26-retire-the-fixed-name-webflash-map)
   and migrate the [proxy test](../web/proxy_test.go) to FlashStore.
   Preserve cookie security and consumption checks behind trusted proxies.
@@ -216,13 +269,6 @@ can involve a package, editable generated code or a library integration.
 - [ ] **Generated authentication.** Build a fresh app with editable sign-in
   and password reset handlers. Verify rotation, revocation and expired
   links, then regenerate records and check that handler edits survive.
-- [ ] **Response negotiation.** [Select among controller offers](../DECISIONS.md#d28-negotiate-among-the-formats-a-controller-offers)
-  in Health and Campfire. Check absent and repeated Accept headers, quality
-  weights, exclusions, wildcards, custom types, no match and Vary. Compare
-  explicit format precedence with Rails and retire the private comparison.
-- [x] **Views, Turbo and assets.** [Campfire message checks](../COVERAGE.md#message-views-and-assets)
-  cover a full page and frame, escaped redisplay, HTML redirects, live
-  replacements and asset invalidation across deployments.
 - [x] **Storage.** [Campfire attachment checks](../COVERAGE.md#attachment-downloads)
   cover upload, authorization, streaming, purge, revocation and rollback.
 - [x] **Rich text.** [Compare user mentions and emoji](../examples/campfire/web/inline_test.go)

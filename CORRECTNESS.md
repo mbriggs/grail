@@ -31,6 +31,22 @@ bounded interleavings and replay counterexamples in the implementation.
 Document which real operations correspond to each transition and which
 failures the model omits.
 
+## Verifying views
+
+Test what the browser receives and what the application does with it.
+For example, a rendered edit form should preserve invalid input as text,
+submit only the intended fields and leave the database unchanged on
+rejection. Compare source bytes where escaping matters, inspect the DOM
+after parsing and submit it through the real middleware. Verify the
+resulting writes, redirects and cookies.
+
+For shared output, vary the viewer, permissions and render order. Compare
+each cache hit to an uncached render for that viewer. Deliberately break
+isolation or escaping and show that the check catches it. Keep the
+smallest failing fixture alongside the renderer. Follow the
+[view verification plan](docs/roadmap.md#evidence-required-for-the-view-layer)
+for reference comparisons, fault injection, fuzzing and cost checks.
+
 ## Examples and limits
 
 | Contract | Executable evidence | Remaining boundary |
