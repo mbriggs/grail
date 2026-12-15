@@ -1,0 +1,52 @@
+package jobrun
+
+import (
+	"context"
+	"errors"
+	"strconv"
+
+	"grail/report"
+)
+
+func AttemptContext(ctx context.Context, queue string, id int64, attempt int) context.Context {
+	if !report.Enabled(ctx) {
+		return ctx
+	}
+	return report.WithFields(report.Scope(ctx), report.Fields{
+		"queue": queue, "job_id": strconv.FormatInt(id, 10), "attempt": strconv.Itoa(attempt),
+	})
+}
+
+// An attempt owns its reporting policy, including intentionally quiet
+// retries. The worker still calls OnError for every failure.
+type AttemptError struct {
+	error
+	Recorded bool
+}
+
+func (e *AttemptError) Unwrap() error { return e.error }
+
+// Attempt stops at the outer attempt. Its storage failure takes precedence
+// over a nested handler that already recorded its own retry.
+func Attempt(err error) *AttemptError {
+	var attempt *AttemptError
+	SingleCause(err, func(e error) bool {
+		attempt, _ = e.(*AttemptError)
+		return attempt != nil
+	})
+	return attempt
+}
+
+// Finish reports only durable terminal failures and failed acknowledgements.
+// A recorded retry or parked job allows the worker to poll again immediately.
+func Finish(ctx context.Context, cause, storage error, parked bool) error {
+	if cause == nil && storage == nil {
+		return nil
+	}
+	if storage != nil {
+		report.Send(ctx, storage, report.Options{Unhandled: true, Source: "grail.job"})
+	} else if parked {
+		report.Send(ctx, cause, report.Options{Unhandled: true, Source: "application.active_job"})
+	}
+	return &AttemptError{error: errors.Join(cause, storage), Recorded: storage == nil}
+}

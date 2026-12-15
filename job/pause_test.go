@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"grail/internal/jobrun"
 	"grail/internal/testcases"
 	"grail/internal/testdb"
 )
@@ -93,7 +94,7 @@ func (e *cyclicJobError) Unwrap() error { return e }
 func TestJobErrorBoundaries(t *testing.T) {
 	t.Parallel()
 	cycle := new(cyclicJobError)
-	if wrappedOnly(cycle, errYield) || isAttemptError(cycle) {
+	if wrappedOnly(cycle, errYield) || jobrun.Attempt(cycle) != nil {
 		t.Error("cycle classified")
 	}
 	ctx, cancel := context.WithCancelCause(t.Context())
@@ -102,11 +103,11 @@ func TestJobErrorBoundaries(t *testing.T) {
 	if !graceInterrupted(ctx, single(context.Canceled)) {
 		t.Error("shutdown counted as failure")
 	}
-	cause := &attemptError{error: errors.New("handled")}
-	if !isAttemptError(single(cause)) {
+	cause := jobrun.Finish(ctx, errors.New("handled"), nil, false)
+	if jobrun.Attempt(single(cause)) == nil {
 		t.Error("attempt reported twice")
 	}
-	if isAttemptError(errors.Join(cause, errors.New("additional failure"))) {
+	if jobrun.Attempt(errors.Join(cause, errors.New("additional failure"))) != nil {
 		t.Error("independent error suppressed")
 	}
 }

@@ -17,6 +17,7 @@ import (
 	"grail/internal/sqlitejob"
 	"grail/job"
 	"grail/record/sqlite"
+	"grail/report"
 )
 
 const labelsQueue = "inventory.labels"
@@ -260,5 +261,74 @@ func TestLabelWorkerShutdown(t *testing.T) {
 				t.Fatal(err, printed)
 			}
 		})
+	}
+}
+
+// A malformed label must not delay the next valid one or report a transient
+// retry as a poll outage. Force the retry due instead of sleeping.
+func TestLabelWorkerFailures(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "shop.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.ExecContext(ctx, sqlitejob.Schema); err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range []string{`{"product_id":`, `{"product_id":7,"count":9,"revision":2}`} {
+		if err := sqlitejob.Enqueue(ctx, db, labelsQueue, []byte(raw)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var events []report.Event
+	ctx = report.WithSubscriber(ctx, "labels", func(_ context.Context, e report.Event) { events = append(events, e) })
+	r := sqlitejob.Runner{Queue: labelsQueue, Attempts: 2, Wait: time.Hour}
+	run, stop := context.WithCancel(ctx)
+	defer stop()
+	var printed []StockChange
+	var invalidID, printedID int64
+	poll := func(ctx context.Context) (bool, error) {
+		return r.PerformOne(ctx, db, func(_ context.Context, id int64, payload []byte) error {
+			var label StockChange
+			if err := json.Unmarshal(payload, &label); err != nil {
+				invalidID = id
+				return err
+			}
+			printedID = id
+			printed = append(printed, label)
+			stop()
+			return nil
+		})
+	}
+	var failure error
+	worker := job.Worker{Queues: []job.Poll{poll}, Interval: time.Hour, OnError: func(err error) { failure = err }}
+	if err := worker.Run(run); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := errors.AsType[*json.SyntaxError](failure); !ok || len(events) != 0 || len(printed) != 1 || printed[0] != (StockChange{7, 9, 2}) {
+		t.Fatal(failure, len(events), printed)
+	}
+	if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0 WHERE id=?", invalidID); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := errors.AsType[*json.SyntaxError](worker.Drain(ctx)); !ok || len(events) != 1 {
+		t.Fatal("expected one failure report", len(events))
+	}
+	e := events[0]
+	if _, ok := errors.AsType[*json.SyntaxError](e.Err); !ok || e.Source != "application.active_job" || e.Handled || e.Fields["job_id"] != fmt.Sprint(invalidID) || e.Fields["queue"] != labelsQueue || e.Fields["attempt"] != "2" {
+		t.Fatal(e)
+	}
+	// Simulate an operator correcting the parked payload before retry.
+	if _, err := db.ExecContext(ctx, `UPDATE grail_jobs_pending SET payload=? WHERE id=? AND failed_at IS NOT NULL`, []byte(`{"product_id":8,"count":1,"revision":3}`), invalidID); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := sqlitejob.Retry(ctx, db, invalidID); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if err := worker.Drain(ctx); err != nil || len(events) != 1 || printedID != invalidID || len(printed) != 2 || printed[1] != (StockChange{8, 1, 3}) {
+		t.Fatal(err, len(events), printed)
 	}
 }

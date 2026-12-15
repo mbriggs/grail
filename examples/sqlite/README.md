@@ -114,11 +114,18 @@ the worker inserts it and deletes the job in one transaction. A missing,
 expired or replaced token rolls both writes back. An external printer could
 still print twice after a crash.
 
-Run `go test -race -run 'TestStockJobs|TestLabelWorkerShutdown' .` here.
+Run `go test -race -run 'TestStockJobs|TestLabelWorker' .` here.
 A subprocess exits after a durable claim. The test moves the deadline
 into the past and races four connections for the same row. The shutdown
 test uses `job.Worker` to finish, release or park a label depending on
 how the handler responds to cancellation.
+
+A malformed label exercises the worker's error paths. The first failure
+reaches OnError and schedules a retry. The next ready job runs immediately.
+Exhaustion reports the JSON error once with the queue, job ID and attempt.
+The test corrects the parked payload with SQL and retries by ID. Failure
+to record an outcome instead reports a storage error and keeps the idle
+delay, so an unavailable database cannot drive a tight retry loop.
 
 The [external worker trial](../../internal/sqlitejob/worker.go) rounds
 scheduled times up to milliseconds, chooses due rows by ID and renews

@@ -46,6 +46,7 @@ func (r Runner) PerformOne(ctx context.Context, db *sql.DB, handle func(context.
 }
 
 func (r Runner) execute(ctx context.Context, db *sql.DB, c Claim, polled time.Time, handle func(context.Context, int64, []byte) error) error {
+	ctx = jobrun.AttemptContext(ctx, r.Queue, c.ID, c.Attempt)
 	var failure error
 	err := jobrun.Guard(ctx, polled, func(tick context.Context) error { return c.Renew(tick, db) }, func(work context.Context) {
 		if c.Attempt > r.Attempts {
@@ -60,15 +61,16 @@ func (r Runner) execute(ctx context.Context, db *sql.DB, c Claim, polled time.Ti
 		failure = handle(work, c.ID, c.Payload)
 	})
 	if err != nil {
-		return errors.Join(err, failure)
+		return jobrun.Finish(context.WithoutCancel(ctx), failure, err, false)
 	}
 	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	switch {
 	case failure == nil:
-		return c.Finish(finish, db)
+		err = c.Finish(finish, db)
 	case jobrun.Interrupted(ctx, failure):
-		return c.Release(finish, db)
+		failure = nil
+		err = c.Release(finish, db)
 	case c.Attempt >= r.Attempts:
 		err = c.apply(finish, db, "UPDATE grail_jobs_pending SET token=NULL, failed_at="+now+", last_error=?", failure.Error())
 	default:
@@ -78,7 +80,7 @@ func (r Runner) execute(ctx context.Context, db *sql.DB, c Claim, polled time.Ti
 		}
 		err = c.apply(finish, db, "UPDATE grail_jobs_pending SET token=NULL, available_at="+now+"+?, last_error=?", delay, failure.Error())
 	}
-	return errors.Join(failure, err)
+	return jobrun.Finish(finish, failure, err, c.Attempt >= r.Attempts)
 }
 
 // Retry resets the failed job's budget. Concurrent retries cannot reset

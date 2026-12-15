@@ -1251,11 +1251,13 @@ an import and a declaration when one application runs on both engines.
 
 The [internal runner](internal/sqlitejob/worker.go) takes bytes and a
 fixed retry policy. The [inventory trial](examples/sqlite/queue_test.go)
-still supplies its own poll closure and JSON decoding. Before exposing
-the typed API, compare that code with the proposal, exercise malformed
-payloads and operator retries, and integrate recorded failures with
-worker reporting. Today the shared worker sees a SQLite handler error
-as a poll error and uses its idle delay even after a committed retry.
+still supplies its own poll closure and JSON decoding. Compare that
+code with the typed proposal before exposing the API. A malformed label
+used to report a poll outage and leave a valid label waiting for the
+idle interval. Both engines now share [attempt reporting](internal/jobrun/attempt.go).
+The trial checks a quiet retry, one terminal report, operator correction
+of the payload by SQL and another attempt under the original job ID.
+It does not define a public payload editing or failure inspection API.
 
 Use five attempts by default, including crashed claims. Expiry after the
 last permitted attempt parks the row on the next claim without calling
@@ -1279,6 +1281,18 @@ paths. Five runs on an M5 Pro measured median 311 µs and 62 allocations
 for storage alone and 399 µs and 80 allocations through the empty handler
 (about 3,200 and 2,500 jobs/s). Timing ranges overlapped. This excludes
 JSON decoding, polling sleeps, competing writers and periodic renewals.
+
+Compared with 4d095c7, sharing attempt reporting added 26 net implementation
+lines across the two runners and jobrun. Application, generated code and
+SQL counts stayed fixed. A Go test overlay ran the previous and revised
+SQLite runners on one WAL connection without subscribers. Six 500 ms
+samples each with one Go processor and an empty handler gave medians
+of 300 and 405 µs, both 3,736 bytes and 80 allocations per delivery.
+In five runs of 2,000 pairs with randomized execution order, the revised
+runner was slower twice and faster three times. With synchronous writes
+disabled only for diagnosis, six 300 ms samples gave 46.6 and 46.4 µs.
+The durable latency difference remains inconclusive. This comparison
+excludes the cost of a subscriber and did not measure compilation.
 
 ### D53. Where should SQL failures become input errors?
 

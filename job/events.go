@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -264,7 +263,7 @@ func runPoll(ctx context.Context, poll Poll) (worked bool, err error) {
 			panic(v)
 		}
 		o.emit(ctx, e)
-		if err != nil && !isAttemptError(err) {
+		if err != nil && jobrun.Attempt(err) == nil {
 			threadError(ctx, "poll", e)
 		}
 	}()
@@ -314,9 +313,7 @@ func beginAttempt(ctx context.Context, queue string, c claim) attemptResult {
 	}
 	execution := c.execution(queue)
 	ctx = context.WithValue(ctx, executionKey{}, execution)
-	if report.Enabled(ctx) {
-		ctx = report.WithFields(report.Scope(ctx), report.Fields{"queue": queue, "job_id": strconv.FormatInt(c.id, 10), "attempt": strconv.Itoa(c.attempt)})
-	}
+	ctx = jobrun.AttemptContext(ctx, queue, c.id, c.attempt)
 	observer(ctx).emit(ctx, Event{Kind: Started, Execution: execution})
 	return attemptResult{ctx: ctx, environmentErr: err, start: time.Now()}
 }
@@ -371,13 +368,9 @@ func (a *attemptResult) finish(storage error) error {
 		e.Kind = Completed
 	}
 	ctx := context.WithoutCancel(a.ctx)
-	switch e.Kind {
-	case Failed:
-		report.Send(ctx, e.Cause, report.Options{Unhandled: true, Source: "application.active_job"})
-	case Interrupted:
-		if storage != nil {
-			report.Send(ctx, e.Err, report.Options{Unhandled: true, Source: "grail.job"})
-		}
+	var err error
+	if e.Kind != Discarded && e.Kind != ResumeScheduled {
+		err = jobrun.Finish(ctx, r.cause, storage, e.Kind == Failed)
 	}
 	o := observer(ctx)
 	if storage == nil && a.progress != nil {
@@ -389,26 +382,7 @@ func (a *attemptResult) finish(storage error) error {
 		progress.Execution, progress.InTransaction = execution, a.nested
 		o.emit(ctx, progress)
 	}
-	if e.Kind == Discarded || e.Kind == ResumeScheduled {
-		return nil
-	}
-	if err := errors.Join(r.cause, storage); err != nil {
-		return &attemptError{error: err, recorded: e.Kind == RetryScheduled || e.Kind == Failed}
-	}
-	return nil
-}
-
-// The attempt owns its reporting policy, including intentionally quiet retries.
-// Workers also handle plain pollers and failures before a claim is acquired.
-type attemptError struct {
-	error
-	recorded bool
-}
-
-func (e *attemptError) Unwrap() error { return e.error }
-
-func isAttemptError(err error) bool {
-	return jobrun.SingleCause(err, func(e error) bool { _, ok := e.(*attemptError); return ok })
+	return err
 }
 
 func (e Event) logLevel() slog.Level {

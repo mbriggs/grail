@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"grail/internal/jobrun"
+	"grail/report"
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
@@ -117,7 +118,8 @@ func TestLostFailure(t *testing.T) {
 		t.Run([]string{"", "park", "retry"}[limit], func(t *testing.T) {
 			t.Parallel()
 			db, other := openQueue(t)
-			ctx := t.Context()
+			var events []report.Event
+			ctx := report.WithSubscriber(t.Context(), "queue", func(_ context.Context, e report.Event) { events = append(events, e) })
 			if err := Enqueue(ctx, db, "q", []byte("tea")); err != nil {
 				t.Fatal(err)
 			}
@@ -135,6 +137,12 @@ func TestLostFailure(t *testing.T) {
 			})
 			if !worked || !errors.Is(err, ErrLost) || !errors.Is(err, failure) {
 				t.Fatal(worked, err)
+			}
+			if attempt := jobrun.Attempt(err); attempt == nil || attempt.Recorded {
+				t.Fatal("stale failure counted as progress", err)
+			}
+			if len(events) != 1 || events[0].Source != "grail.job" || !errors.Is(events[0].Err, ErrLost) {
+				t.Fatal("expected one lost claim report", len(events))
 			}
 			if err := replacement.Finish(ctx, other); err != nil {
 				t.Fatal(err)

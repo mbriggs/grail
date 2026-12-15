@@ -315,6 +315,7 @@ func TestWorkerIdleAfterPollErrors(t *testing.T) {
 			{fmt.Errorf("poll: %w", errors.Join(recorded, nil)), 0},
 			{errors.Join(recorded, outage), time.Minute},
 			{finish(outage), time.Minute},
+			{finish(recorded), time.Minute},
 			{outage, time.Minute},
 			{new(cyclicJobError), time.Minute},
 		} {

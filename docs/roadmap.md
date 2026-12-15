@@ -373,6 +373,10 @@ can involve a package, editable generated code or a library integration.
   and [WAL checks](../internal/sqlitejob/worker_test.go) exercise scheduling,
   contention, retries, exhaustion, renewal and drain. [D52](../DECISIONS.md#d52-how-should-a-sqlite-queue-fit-into-a-worker)
   compares storage and worker costs.
+- [x] **SQLite attempt reporting trial.** [Inventory](../examples/sqlite/queue_test.go)
+  runs a valid label immediately after scheduling a malformed one for retry.
+  Check exhaustion, correction and retry by ID. A stale worker reports
+  the lost claim and gets no credit for progress.
 - [ ] **SQLite worker API.** Resolve D52. Repeat the inventory checks
   through a typed public worker, including redelivery after expiry,
   malformed input, failure reporting and the [lease histories](formal.md#sqlite-lease-ownership).
