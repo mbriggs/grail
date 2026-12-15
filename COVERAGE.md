@@ -412,6 +412,16 @@ dependent destruction and an after-destroy callback. Grail updates by
 type and ID and explicitly performs cleanup inside the transaction.
 This covers the durable effects for a unique link.
 
+[Mixed sponsors](record/polymorphic_test.go) reads the other direction
+through the public preloaders. PostgreSQL and SQLite each issue one owner
+query and one query per represented target type, binding three distinct
+member keys and two team keys. Both share repeated pointers, preserve
+ID zero and clear old targets on reassignment. Live Rails returns the
+same labels without SQL during traversal. Its null and blank type rows
+start traversal with the association marked unloaded. Grail has no such
+flag. This fixture exercises explicit mappings, without generated
+polymorphic fields or Campfire import support.
+
 The [dependent order trial](record/dependent_test.go) compares live
 Active Record on PostgreSQL with an explicit Go transaction on PostgreSQL
 and SQLite. Both use the same expected traces for a veto by either child,

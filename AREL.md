@@ -386,6 +386,33 @@ its products separately. If the page
 and its children must reflect one snapshot, use a transaction with
 appropriate isolation, such as repeatable read on PostgreSQL.
 
+### Loading mixed targets
+
+For an existing Rails type/ID pair, declare a typed association for each
+permitted target. [The sponsor example](record/polymorphic_test.go) loads
+a page containing members and teams. Both tables have a row with ID 1.
+
+```go
+members := record.NewAssociation("Member", record.From[sponsorMember]("", "members"),
+    []string{"id"}, sponsorKey("Member"), setMember)
+teams := record.NewAssociation("Team", record.From[sponsorTeam]("", "teams"),
+    []string{"id"}, sponsorKey("Team"), setTeam)
+rows, err := record.From[sponsorship]("", "sponsors").
+    Preload(members, teams).All(ctx, db)
+```
+
+Each key function returns nil for another type or an absent key. Each
+setter owns one pointer and clears it on an empty match, including when
+the whole page skips that type. This keeps a changed type from leaving
+a stale target on reload. A repeated reference shares its target within
+one load. An unrecognized tag resolves to neither target in this example.
+Validate tags separately if the application treats unknown types as errors.
+
+Use these key functions for loading. A SQL join cannot call the Go key
+function, so a join on the ID alone would also match the wrong type.
+For new tables, consider separate nullable foreign keys and a check on
+which one may be present.
+
 ### Inverse identity
 
 The generator pairs the two ends of each foreign key after resolving field names. Loading People.Posts fills Post.Person. Loading People.PostsByEditor fills Post.Editor. A one-to-one reference works in both directions. Loading a single author from one post cannot establish that author's complete collection. Through paths have no automatic inverse.

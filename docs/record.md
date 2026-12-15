@@ -499,7 +499,11 @@ establish a shared snapshot across statements during a concurrent revoke.
   Its `eager_test.rb` covers missing types and preloaded links of other
   types. The sponsor fixture scopes the link by type for both individual
   and preloaded reads. Member 1 and Team 1 reach different clubs.
-  Loading heterogeneous targets from one collection remains open.
+  [The mixed page](../AREL.md#loading-mixed-targets) uses existing typed
+  associations on both engines. Return no key for other tags and assign
+  into separate fields. A nonempty unknown type gets no lookup. Rails
+  instead resolves a class by name. Automatic generation and mixed-type
+  joins remain open.
   For new schemas Ecto.Schema's alternatives include separate foreign keys
   with a database constraint on which is present. That option preserves
   referential integrity but cannot by itself read an existing type/ID pair.

@@ -484,9 +484,12 @@ changes. Reject missing behavior. Record public tradeoffs before adoption.
   and [SQLite inventory](../examples/sqlite/associations_test.go) with
   duplicate owner matches, limited pages and full or filtered children.
   Campfire selects rooms by membership and preloads the other participants.
+- [x] **Mixed preload comparison.** [Rails sponsors](../record/polymorphic_test.go)
+  exercise explicit type dispatch on both engines, duplicate and missing
+  keys and stale pointers after reassignment. Campfire inline integration
+  remains under D49.
 - [ ] **Record behavior.** Continue the [record audit](record.md#what-belongs-where)
-  with heterogeneous preloads, longer through chains and revision capture
-  from native SQL.
+  with longer through chains and revision capture from native SQL.
   Verify application equivalents before adding APIs.
 - [ ] **SQL messages and defaults (D5).** Exercise constraint precedence,
   ambiguous SQLite errors and explicit zero versus omission through
