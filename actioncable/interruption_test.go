@@ -5,10 +5,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/mbriggs/grail/actioncable"
@@ -202,4 +205,141 @@ func TestChannelClosePanic(t *testing.T) {
 	case <-c.ctx.Done():
 		t.Fatal("missed sibling cleanup")
 	}
+}
+
+func TestCallbackPanic(t *testing.T) {
+	runCase := testcases.Expect(t, 6)
+	for _, stage := range []string{"connect", "check", "subscribe", "action", "close", "cleanup"} {
+		runCase(stage, func(t *testing.T) {
+			const id = `{"channel":"Chat"}`
+			closed := make(chan struct{})
+			s := &actioncable.Server{Connect: func(*http.Request) (actioncable.Connection, error) {
+				if stage == "connect" {
+					panic("private")
+				}
+				conn := actioncable.Connection{
+					Close: func() {
+						close(closed)
+						if stage == "close" {
+							panic("private")
+						}
+					},
+					Channels: map[string]actioncable.Subscribe{
+						"Chat": func(context.Context, json.RawMessage) (actioncable.Channel, error) {
+							if stage == "subscribe" {
+								panic("private")
+							}
+							ch := actioncable.Channel{Actions: map[string]actioncable.Action{
+								"receive": func(context.Context, json.RawMessage) (any, error) {
+									if stage == "cleanup" {
+										return nil, errors.New("temporary")
+									}
+									panic("private")
+								},
+							}}
+							if stage == "cleanup" {
+								ch.Close = func() { panic("private") }
+							}
+							return ch, nil
+						},
+					},
+				}
+				if stage == "check" {
+					conn.Check = func(context.Context) error { panic("private") }
+				}
+				return conn, nil
+			}}
+			if stage == "check" {
+				s.Heartbeat = time.Millisecond
+			}
+			c := open(t, s)
+			if stage != "connect" {
+				c.expect("welcome", "")
+			}
+			if stage == "subscribe" || stage == "action" || stage == "cleanup" {
+				c.send("subscribe", id, "")
+			}
+			if stage == "action" || stage == "cleanup" {
+				c.expect("confirm_subscription", id)
+				c.send("message", id, "{}")
+			}
+			if stage == "close" {
+				c.send("unknown", id, "")
+			}
+			f := c.expect("disconnect", "")
+			if f.Reconnect == nil || *f.Reconnect || f.Reason != "remote" {
+				t.Fatal(f)
+			}
+			if stage != "connect" {
+				select {
+				case <-closed:
+				default:
+					t.Fatal("disconnect before connection cleanup")
+				}
+			}
+			c.ws.CloseNow()
+			if err := s.Shutdown(c.ctx); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+type pipeUpgrade struct {
+	*httptest.ResponseRecorder
+	conn net.Conn
+}
+
+func (w pipeUpgrade) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	return w.conn, bufio.NewReadWriter(bufio.NewReader(w.conn), bufio.NewWriter(w.conn)), nil
+}
+
+type blockedSocket struct {
+	net.Conn
+	reading, writing, readExit chan struct{}
+}
+
+func (c *blockedSocket) Read(p []byte) (int, error) {
+	close(c.reading)
+	defer close(c.readExit)
+	return c.Conn.Read(p)
+}
+
+func (c *blockedSocket) Write(p []byte) (int, error) {
+	close(c.writing)
+	return c.Conn.Write(p)
+}
+
+// A peer that never consumes even the welcome frame must not hold shutdown
+// until the normal five-second write timeout. No wall-clock sleeps or TCP buffers.
+func TestShutdownBlockedSocket(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		server, peer := net.Pipe()
+		defer peer.Close()
+		conn := &blockedSocket{server, make(chan struct{}), make(chan struct{}), make(chan struct{})}
+		req := httptest.NewRequest("GET", "http://example.org/cable", nil)
+		req.Header.Set("Origin", "http://example.org")
+		req.Header.Set("Upgrade", "websocket")
+		req.Header.Set("Connection", "Upgrade")
+		req.Header.Set("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==")
+		req.Header.Set("Sec-WebSocket-Version", "13")
+		req.Header.Set("Sec-WebSocket-Protocol", actioncable.Protocol)
+		s := &actioncable.Server{Connect: func(*http.Request) (actioncable.Connection, error) { return actioncable.Connection{}, nil }}
+		go s.ServeHTTP(pipeUpgrade{httptest.NewRecorder(), conn}, req)
+		<-conn.reading
+		<-conn.writing
+		synctest.Wait()
+		start := time.Now()
+		if err := s.Shutdown(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if elapsed := time.Since(start); elapsed != 250*time.Millisecond {
+			t.Fatalf("stalled write shutdown took %v", elapsed)
+		}
+		select {
+		case <-conn.readExit:
+		default:
+			t.Fatal("shutdown returned with a blocked reader")
+		}
+	})
 }

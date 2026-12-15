@@ -109,6 +109,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
+	// Keep the reader alive for the disconnect handshake. Close the
+	// transport before joining it, and unregister only after it exits.
+	var reader sync.WaitGroup
+	defer reader.Wait()
 	defer ws.CloseNow()
 	if ws.Subprotocol() != Protocol {
 		if err := up.conn.SetDeadline(time.Now().Add(closeGrace)); err == nil {
@@ -135,7 +139,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if period == 0 {
 		period = 3 * time.Second
 	}
-	err = c.serve(r.WithContext(ctx), s.Connect, period)
+	commands := make(chan command)
+	reader.Go(func() { c.read(commands) })
+	err = c.serve(r.WithContext(ctx), s.Connect, period, commands)
 	if err == nil || c.writeFailed || websocket.CloseStatus(err) != -1 {
 		return
 	}
@@ -147,7 +153,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func disconnectCause(err, cause error) error {
 	// A concurrent monitor failure cannot turn a terminal rejection into a retry.
 	for _, e := range []error{err, cause} {
-		if errors.Is(e, ErrUnauthorized) || errors.Is(e, errInvalid) || errors.Is(e, errStop) || errors.Is(e, errStreamPanic) {
+		if errors.Is(e, ErrUnauthorized) || errors.Is(e, errInvalid) || errors.Is(e, errStop) || errors.Is(e, errCallbackPanic) {
 			return e
 		}
 	}
@@ -234,7 +240,7 @@ func (c *session) write(v any) error {
 func (c *session) disconnect(err error) {
 	reason, reconnect := "remote", true
 	switch {
-	case errors.Is(err, errStop), errors.Is(err, errStreamPanic):
+	case errors.Is(err, errStop), errors.Is(err, errCallbackPanic):
 		reconnect = false
 	case errors.Is(err, ErrUnauthorized):
 		reason, reconnect = "unauthorized", false
@@ -253,9 +259,15 @@ func (c *session) disconnect(err error) {
 	}
 }
 
-func (c *session) serve(r *http.Request, connect func(*http.Request) (Connection, error), period time.Duration) error {
-	commands := make(chan command)
-	go c.read(commands)
+func (c *session) serve(r *http.Request, connect func(*http.Request) (Connection, error), period time.Duration, commands <-chan command) (err error) {
+	// Include Connect and deferred Connection.Close in the same terminal
+	// policy as channel cleanup and stream callbacks.
+	defer func() {
+		if recover() != nil {
+			err = callbackPanic()
+			c.cancel(err)
+		}
+	}()
 	conn, err := connect(r)
 	if conn.Close != nil {
 		defer conn.Close()
@@ -271,7 +283,9 @@ func (c *session) serve(r *http.Request, connect func(*http.Request) (Connection
 	defer func() {
 		c.cancel(nil)
 		for _, sub := range c.subs {
-			c.remove(sub)
+			if failure := c.remove(sub); failure != nil {
+				err = failure
+			}
 		}
 	}()
 	if err != nil {

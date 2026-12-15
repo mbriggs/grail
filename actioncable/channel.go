@@ -26,12 +26,12 @@ type Transmit func(context.Context, any) error
 // Stream produces messages until the source ends or ctx is canceled.
 type Stream func(context.Context, Transmit) error
 
-var errStreamPanic = errors.New("actioncable: stream panicked")
+var errCallbackPanic = errors.New("actioncable: callback panicked")
 
-func streamPanic() error {
+func callbackPanic() error {
 	// Panic values may contain private application data.
-	slog.Error(errStreamPanic.Error(), "stack", string(debug.Stack()))
-	return errStreamPanic
+	slog.Error(errCallbackPanic.Error(), "stack", string(debug.Stack()))
+	return errCallbackPanic
 }
 
 // Streams runs independent producers on one subscription. Each source keeps
@@ -45,7 +45,7 @@ func Streams(sources ...Stream) Stream {
 			group.Go(func() (err error) {
 				defer func() {
 					if recover() != nil {
-						err = streamPanic()
+						err = callbackPanic()
 					}
 					results[i] = err
 				}()
@@ -56,7 +56,7 @@ func Streams(sources ...Stream) Stream {
 		// The first failure stops producers, but a connection-wide denial
 		// during cleanup takes priority over a single rejected subscription.
 		for _, err := range results {
-			if errors.Is(err, ErrUnauthorized) || errors.Is(err, errStreamPanic) {
+			if errors.Is(err, ErrUnauthorized) || errors.Is(err, errCallbackPanic) {
 				return err
 			}
 		}
@@ -122,7 +122,7 @@ func (c *session) execute(conn Connection, cmd command) error {
 		}
 	case "unsubscribe":
 		if sub != nil {
-			c.remove(sub)
+			return c.remove(sub)
 		}
 	case "message":
 		if sub == nil {
@@ -155,7 +155,7 @@ func (c *session) execute(conn Connection, cmd command) error {
 	return nil
 }
 
-func (c *session) remove(sub *subscription) {
+func (c *session) remove(sub *subscription) (err error) {
 	delete(c.subs, sub.id)
 	sub.cancel()
 	if sub.done != nil {
@@ -164,16 +164,19 @@ func (c *session) remove(sub *subscription) {
 	if sub.channel.Close != nil {
 		defer func() {
 			if recover() != nil {
-				c.cancel(streamPanic())
+				err = callbackPanic()
 			}
 		}()
 		sub.channel.Close()
 	}
+	return nil
 }
 
 func (c *session) failed(sub *subscription, err error) error {
 	if errors.Is(err, ErrReject) && !errors.Is(err, ErrUnauthorized) {
-		c.remove(sub)
+		if failure := c.remove(sub); failure != nil {
+			return failure
+		}
 		return c.reject(sub.id)
 	}
 	return err
@@ -225,7 +228,7 @@ func (s *subscription) run(out chan<- event) {
 	var err error
 	defer func() {
 		if recover() != nil {
-			err = streamPanic()
+			err = callbackPanic()
 		}
 		if err != nil && s.ctx.Err() == nil {
 			select {

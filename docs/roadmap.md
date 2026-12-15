@@ -17,9 +17,6 @@ still untested. Link the regression in [coverage](../COVERAGE.md) or
 Move capability requests to the relevant workflow below. A proposed patch
 in the review is a hypothesis.
 
-- [ ] **Keep realtime delivery bounded.** Stall socket writes during shutdown.
-  Inject callback failures around confirmation and revocation. Assert
-  disconnect policy, reader exit and no delivery after removal.
 - [ ] **Separate rendering from delivery failures.** Fail a response
   writer after headers commit. Assert one status, no appended error page
   and appropriate reporting. Check invalid view inputs, derived parameter

@@ -3,6 +3,8 @@ github.com/mbriggs/grail/web.TestResourcePaths
 github.com/mbriggs/grail/web.TestResourceHelpers
 github.com/mbriggs/grail/web.TestResourceDeclarations
 github.com/mbriggs/grail/actioncable.TestShutdownDuringCallback
+github.com/mbriggs/grail/actioncable.TestCallbackPanic
+github.com/mbriggs/grail/actioncable.TestShutdownBlockedSocket
 github.com/mbriggs/grail/actioncable.TestRevokedStream
 github.com/mbriggs/grail/actioncable.TestBlockedStreamRevocation
 github.com/mbriggs/grail/actioncable.TestStreamTerminationPriority

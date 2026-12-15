@@ -484,6 +484,23 @@ under continuous load. The changes affect verification only. Production
 code, API, generated output and query counts are unchanged. Build and
 allocation costs were not measured.
 
+## Action Cable termination
+
+[Callback faults](actioncable/interruption_test.go) cover connect, heartbeat
+check, subscribe, action, connection close and channel cleanup during a
+retryable error. The first five escaped to the HTTP server and the last
+requested a reconnect. The [Rails client](actioncable/testdata/client.mjs)
+now observes `willAttemptReconnect: false` after an action panic. Rails
+supports application exception handlers in connection/base.rb. Grail
+uses explicit errors for recoverable cases and treats panics as terminal.
+
+An unread net.Pipe stalls both sides of the upgraded socket. Shutdown
+returns after 250 ms of virtual time with the transport read stopped.
+[Revocation](actioncable/disconnect_test.go) cancels a blocked sender and
+[identifier reuse](actioncable/lifetime_test.go) checks for late delivery.
+A broken socket cannot guarantee delivery of a disconnect frame. Application
+callbacks that ignore cancellation can outlive the caller’s shutdown deadline.
+
 ## Solid Cable drain
 
 [SQLite batches](cable/messages_test.go) at 1,024 direct pairs and 1,025

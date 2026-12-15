@@ -17,5 +17,10 @@ const received = new Promise(resolve => consumer.subscriptions.create({channel:"
   }
 }))
 await Promise.all([received, denied])
+const disconnected = await new Promise(resolve => consumer.subscriptions.create("Crash", {
+  connected() { this.perform("fail") },
+  disconnected: resolve
+}))
+assert.equal(disconnected.willAttemptReconnect, false)
 consumer.disconnect()
 clearTimeout(timer)

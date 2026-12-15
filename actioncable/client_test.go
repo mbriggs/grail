@@ -36,6 +36,11 @@ func TestRailsClient(t *testing.T) {
 	closed := make(chan struct{})
 	server := httptest.NewServer(&actioncable.Server{Connect: func(*http.Request) (actioncable.Connection, error) {
 		return actioncable.Connection{Channels: map[string]actioncable.Subscribe{
+			"Crash": func(context.Context, json.RawMessage) (actioncable.Channel, error) {
+				return actioncable.Channel{Actions: map[string]actioncable.Action{
+					"fail": func(context.Context, json.RawMessage) (any, error) { panic("private") },
+				}}, nil
+			},
 			"Echo": func(_ context.Context, raw json.RawMessage) (actioncable.Channel, error) {
 				var id struct {
 					Room int `json:"room_id"`
