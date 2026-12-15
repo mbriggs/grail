@@ -281,6 +281,43 @@ boosts were absent. Test explicit paths with those cases before changing
 the application. Profile allocation pressure and latency under actual
 traffic before revisiting another executor.
 
+## Fresh scaffold helper trial
+
+At e5684aa, generate a SQLite shop with `grail new`, scaffold
+`Product name:string inventory_count:integer` and run `db:prepare`.
+In three temporary Go overlays, add one application helper that formats
+the product name and count as `%s · %d left`. Render a strong element
+around its result on Show and independently through StockCard.
+
+| Variant | Application Go lines | Trial framework Go lines | Templates |
+| --- | ---: | ---: | ---: |
+| Existing page with an html/template card | 162 | 0 | 1 |
+| Typed card passed to the existing page | 185 | 12 | 3 |
+| Typed index, form and show with a shared layout and card | 149 | 37 | 5 |
+
+The original controller and page totaled 142 lines. Counts include
+application setup and the standalone function, excluding tests and the
+unchanged domain, records and routes. The last trial deleted productPage,
+passed rows, a form or a product directly, and embedded ApplicationHelper
+in Products. Its temporary web bridge wrapped the internal renderer,
+layout selection, HTTP output and existing form field template. All three
+still used ordinary handlers. The repeated layout registrations belong in
+the next dispatch comparison.
+
+Run each variant with `go test -overlay ... -race -count=1 ./...`.
+All twelve statuses and response bodies matched after masking the CSRF
+input value. The generated CRUD sequence included an extra empty index,
+invalid submission, missing member, edit, update and deletion. The actual
+form token authorized writes. For name `A & <B>` and count 4294967296,
+require the escaped standalone result exactly once in Show.
+
+Five 300 ms StockCard runs on Apple M5 Pro gave median 723 ns, 1,000 B
+and 22 allocations with html/template and 830 ns, 872 B and 23 allocations
+with the typed entry. Both return a string. This measures a warm card
+without HTTP or SQL. The trial did not measure build cost or a browser
+flow. Retain the CRUD and helper comparisons in the generator tests when
+the scaffold changes. These overlays are research only.
+
 ## Helper validation and renames
 
 Keep the current expression subset. The two applications exercise

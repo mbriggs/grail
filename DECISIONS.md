@@ -1059,4 +1059,31 @@ to zero. The test still imports pgx to detect changes to its error chain.
 
 ## Pending
 
-None.
+### D48. How much view setup should a scaffold expose?
+
+Recommend replacing the entire generated page when dispatch ships. Infer
+ordinary action entries and the default layout through D30–D32. Keep
+explicit typed entries for standalone calls and branches hidden from
+dispatch (D43). For example, register this card once during setup and
+use the same file from Show via `{% render "card", data %}`.
+
+```go
+const card web.View[ApplicationHelper, domain.Product] = "products/_card.view"
+
+func StockCard(product domain.Product) (string, error) {
+    html, err := card.Render(views.Snapshot(), ApplicationHelper{}, product)
+    return string(html), err
+}
+```
+
+The [fresh shop trial](docs/view-study.md#fresh-scaffold-helper-trial)
+saved 13 application lines over extending html/template. It cost 37
+framework lines, four extra files and one more allocation per standalone
+render. Keeping both renderers added the most application code. Staying
+with html/template avoids a public entry API but leaves standalone calls
+dependent on the whole page struct in the tested version.
+
+Before publishing, test whether standalone callers can pass the loaded
+views directly and let Grail pin the snapshot once at entry. Nested calls
+must inherit that snapshot. Keep today's scaffold until dispatch and the
+generator tests exercise the chosen API.

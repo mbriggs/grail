@@ -223,9 +223,10 @@ application before promoting shared controller and form conventions.
 - [x] **Standalone helpers (D39–40).** [Campfire message views](view-study.md#request-free-message-rendering)
   share article and file partials across HTTP and broadcasts. Tests reject
   nested viewer dependencies and compare output across permissions.
-- [ ] **Scaffold helpers (D39–40).** Embed ApplicationHelper in the
-  generated application when the controller and view APIs ship. Exercise
-  the same helper from a page and a standalone render in a new app.
+- [ ] **Scaffold helpers (D39–40).** The [fresh shop trial](view-study.md#fresh-scaffold-helper-trial)
+  compared three render paths. Resolve [D48](../DECISIONS.md#d48-how-much-view-setup-should-a-scaffold-expose),
+  embed ApplicationHelper in generated code and repeat the page and
+  standalone checks through the shipped API.
 - [x] **Layout selection (D32).** [Campfire and Rails comparisons](view-study.md#controller-layout-selection)
   cover controller ancestry, application fallback, explicit overrides and
   layout suppression. Message fragments skip lookup.

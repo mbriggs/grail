@@ -120,6 +120,10 @@ throughout and the standalone render sees the new template.
 the mixed rendering path. File watching and automatic snapshot propagation
 remain open.
 
+The [fresh SQLite scaffold trial](docs/view-study.md#fresh-scaffold-helper-trial)
+compared a shared stock label on Show and in a request-free card across
+three overlays. The shipped generator still uses html/template.
+
 [Loop tests](internal/view/loop_test.go) compare nested collections and
 conditional helpers with a Go traversal. They cover array and slice
 inputs, empty branches, lexical scope across callbacks, URL filtering
