@@ -110,7 +110,10 @@ func TestSupervisorReplacesOnlyLostProcess(t *testing.T) {
 		}
 	})
 	failed := make(chan error, 8)
-	s := Supervisor{Heartbeat: 40 * time.Millisecond, Timeout: 2 * time.Second, RestartDelay: time.Millisecond, OnError: func(err error) {
+	// Heartbeat also sets the SQL timeout for pruning and renewal. Leave
+	// room for both under race and coverage instrumentation. Removing the
+	// registration below drives replacement independently of lease expiry.
+	s := Supervisor{Heartbeat: 500 * time.Millisecond, Timeout: 4 * time.Second, RestartDelay: time.Millisecond, OnError: func(err error) {
 		select {
 		case failed <- err:
 		default:
@@ -149,7 +152,11 @@ func TestSupervisorReplacesOnlyLostProcess(t *testing.T) {
 	cancel()
 	check(t, <-done)
 	if len(reports) != 2 {
-		t.Fatalf("got %d reports after two restarts", len(reports))
+		close(reports)
+		for e := range reports {
+			t.Logf("report %v: %v", e.Fields, e.Err)
+		}
+		t.Fatal("expected exactly two reports after two restarts")
 	}
 	poll, beat := <-reports, <-reports
 	if poll.Fields["operation"] != "poll" || poll.Fields["process"] != "worker" || poll.Fields["process_id"] == "" || poll.Handled || poll.Source != "application.solid_queue" {
