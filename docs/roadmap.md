@@ -355,7 +355,8 @@ can involve a package, editable generated code or a library integration.
 - [x] **Inline editing trial (D13).** [Campfire](../examples/campfire/PORT.md#inline-reference-trial)
   checks PostgreSQL, Chromium and Action Text, including repeated slots,
   forged references, canonical storage, per-room visibility, cached
-  articles and search after revocation. [Lookup memory](../examples/campfire/PORT.md#inline-lookup-memory)
+  articles and search after revocation. Check [deletion and undo](../examples/campfire/testdata/inline.mjs)
+  for one of two mentions of the same person. [Lookup memory](../examples/campfire/PORT.md#inline-lookup-memory)
   compares retaining parsed nodes with reparsing the source.
   [Reader trial](../examples/campfire/PORT.md#inline-readers) compares
   a callback, independent documents and a batch scan in two rooms.

@@ -8,7 +8,7 @@ import (
 // Treat both the identifier and the database label as untrusted data.
 // A retained label is presentation only, even on the next parse.
 func TestSlotRoundTrip(t *testing.T) {
-	const input = `<action-text-attachment sgid="x&quot; onclick=&quot;y" sgid="ignored" content="fake"><action-text-attachment sgid="nested"></action-text-attachment></action-text-attachment>`
+	const input = `<action-text-attachment sgid="x&quot; onclick=&quot;y" sgid="ignored" contenteditable="true" content="fake"><action-text-attachment sgid="nested"></action-text-attachment></action-text-attachment>`
 	var tokens []string
 	editor, err := Parse(input, func(token string) (string, bool) {
 		tokens = append(tokens, token)

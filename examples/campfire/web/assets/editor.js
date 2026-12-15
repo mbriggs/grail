@@ -5,6 +5,9 @@ for (const editor of document.querySelectorAll(".editor")) {
   const tools = editor.querySelector(".tools")
   const formatting = editor.querySelector("details")
   if (!field.isContentEditable || !document.execCommand) continue
+  // A signed reference is one editable unit. Changing its label would
+  // leave the original identity in the submitted message.
+  for (const slot of field.querySelectorAll("action-text-attachment")) slot.contentEditable = "false"
   input.hidden = true
   field.hidden = formatting.hidden = false
 
@@ -110,8 +113,11 @@ for (const editor of document.querySelectorAll(".editor")) {
   // siblings without disturbing the selection or a recoverable draft.
   function messageHTML() {
     const blocks = "div,p,ol,ul,pre,blockquote,h1,h2,h3,h4,h5,h6,table,figure,hr"
-    if (!field.querySelector(`:scope > :is(${blocks}), .emoji-token, pre`)) return field.innerHTML
+    const normalize = field.querySelector(`:scope > :is(${blocks}), .emoji-token, pre`)
+    if (!normalize && !field.querySelector("action-text-attachment")) return field.innerHTML
     const body = field.cloneNode(true)
+    for (const slot of body.querySelectorAll("action-text-attachment")) slot.removeAttribute("contenteditable")
+    if (!normalize) return body.innerHTML
     for (const token of body.querySelectorAll(".emoji-token")) token.replaceWith(token.textContent)
     let line
     for (const node of [...body.childNodes]) {

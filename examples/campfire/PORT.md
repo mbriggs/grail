@@ -569,10 +569,21 @@ The messages index authorizes the room and renders the current timeline before c
 
 ## Inline reference trial
 
+Rails checks noneditable Trix figures in
+`actiontext/test/system/trix_editor_test.rb`. In the Grail trial,
+Backspace after a mention used to change its label while leaving the
+reference in place. The editor sets `contenteditable="false"` on each
+reference at startup and removes that attribute from the submission
+copy. Adding the attribute to the server's editor output instead caused
+Action Text to preserve it in storage during the live comparison.
+
 [The test](web/inline_test.go) stores a paragraph with two mentions of
 the same member and one custom emoji through the generated Messages
 handle. [Chromium](testdata/inline.mjs) edits the surrounding text in
-the actual edit frame using editor.js. The test saves the submitted
+the actual edit frame using editor.js. Backspace removes a repeated
+mention as one unit and undo restores the signed IDs in order. A lone
+mention survives submission without acquiring a block wrapper.
+The test saves the submitted
 markup, reloads through User.MessageIn and compares both body columns.
 A second edit without changes preserves canonical markup. The trial
 bypasses the HTTP write handlers, Post and ReviseMessage. It does not
