@@ -2,6 +2,9 @@ github.com/mbriggs/grail/internal/view.TestMissingRenderInputs
 github.com/mbriggs/grail/web.TestStandaloneControllerForms
 github.com/mbriggs/grail/web.TestDirectReport
 github.com/mbriggs/grail/web.TestDeliveryFailure
+github.com/mbriggs/grail/web.TestPrivateRendering
+github.com/mbriggs/grail/web.TestPrivateFailure
+github.com/mbriggs/grail/web.TestControllerHeaders
 github.com/mbriggs/grail/web.TestWrappedDeliveryFailure
 github.com/mbriggs/grail/report.TestSubscribers
 github.com/mbriggs/grail/web.TestResourceRoutes
@@ -114,6 +117,8 @@ github.com/mbriggs/grail/cmd/grail.TestNewAppTidyEnvironment
 github.com/mbriggs/grail/cmd/grail.TestNewApp
 github.com/mbriggs/grail/cmd/grail.TestReleasedShop
 github.com/mbriggs/grail/examples/campfire.TestWorkerReport
+github.com/mbriggs/grail/examples/campfire.TestTimelineRevalidation
+github.com/mbriggs/grail/examples/campfire.TestMessageEditFrame
 github.com/mbriggs/grail/examples/campfire.TestRequestReport
 github.com/mbriggs/grail/examples/campfire.TestInvolvementCommit
 github.com/mbriggs/grail/examples/campfire.TestRichMessageText
@@ -131,6 +136,7 @@ github.com/mbriggs/grail/examples/campfire/web.TestMessageReplay
 github.com/mbriggs/grail/examples/campfire/web.TestRevocationDuringMessageRender
 github.com/mbriggs/grail/examples/campfire/web.TestMessageViewParity
 github.com/mbriggs/grail/examples/campfire/web.TestTimelineDuringReload
+github.com/mbriggs/grail/examples/campfire/web.TestTimelineTemplateValidators
 github.com/mbriggs/grail/examples/campfire/web.TestRoomDocument
 github.com/mbriggs/grail/examples/campfire/web.TestRoomMethods
 github.com/mbriggs/grail/examples/campfire/web.TestRoomPatterns

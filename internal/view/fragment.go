@@ -29,19 +29,37 @@ type Store interface {
 	Set(string, template.HTML, time.Duration) bool
 }
 
+// Digest identifies the fragment's template tree, types and helper revision
+// in this snapshot. Include it alongside the data in a response validator.
+func (f Fragment[C, D]) Digest(s *Snapshot) (string, error) {
+	t, err := f.tree(s)
+	if err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString([]byte(t.digest)), nil
+}
+
+func (f Fragment[C, D]) tree(s *Snapshot) (renderTree, error) {
+	if s == nil {
+		return renderTree{}, fmt.Errorf("missing snapshot for fragment %s", f.Entry)
+	}
+	t := s.templates[f.key()]
+	if t.digest == "" || t.revision != f.Revision {
+		return renderTree{}, fmt.Errorf("unregistered shared fragment %s", f.Entry)
+	}
+	return t, nil
+}
+
 // Cached supplies the zero helper on misses. The caller's key must cover
 // every input that affects output. The template tree has its own digest.
 func (f Fragment[C, D]) Cached(s *Snapshot, store Store, key string, data D) (template.HTML, error) {
-	if s == nil {
-		return "", fmt.Errorf("missing snapshot for fragment %s", f.Entry)
+	t, err := f.tree(s)
+	if err != nil {
+		return "", err
 	}
 	v := reflect.ValueOf(store)
 	if store == nil || (v.Kind() == reflect.Pointer && v.IsNil()) {
 		return "", fmt.Errorf("missing store for fragment %s", f.Entry)
-	}
-	t := s.templates[f.key()]
-	if t.digest == "" || t.revision != f.Revision {
-		return "", fmt.Errorf("unregistered shared fragment %s", f.Entry)
 	}
 	key = fragmentKey(t.digest, key)
 	if html, ok := store.Get(key); ok {

@@ -21,6 +21,7 @@ const (
 	changeView   web.View[ApplicationHelper, messageChange] = "templates/change.html.grail"
 )
 
+var timelineFragment = web.Fragment[ApplicationHelper, messageList]{Entry: timelineView, Revision: "campfire/timeline/v1"}
 var articleView = web.Fragment[ApplicationHelper, messageCard]{Entry: "templates/_article.html.grail", Revision: "campfire/article/v1"}
 var messageViews = mustViews(loadMessageViews())
 
@@ -32,7 +33,7 @@ func mustViews(views *web.ViewSet, err error) *web.ViewSet {
 }
 
 func loadMessageViews() (*web.ViewSet, error) {
-	return web.LoadViews(files, timelineView, resultsView, changeView, articleView,
+	return web.LoadViews(files, timelineFragment, resultsView, changeView, articleView,
 		web.WithLayout(roomView, "templates/layouts/messages"),
 		web.WithLayout(editView, "templates/layouts/messages"), frameView)
 }
@@ -68,30 +69,44 @@ func (p *page) messageList(s *web.ViewSnapshot) (messageList, error) {
 			return messageList{}, err
 		}
 	}
+	list := p.listMetadata()
+	list.Articles = items
+	return list, nil
+}
+
+func (p *page) listMetadata() messageList {
 	paging := p.Cursor.Before != 0 || p.Cursor.After != 0
 	return messageList{
-		Articles: items, RoomID: p.Room.ID, Older: p.Older, Newer: p.Newer, Last: p.Last,
+		RoomID: p.Room.ID, Older: p.Older, Newer: p.Newer, Last: p.Last,
 		Unread: p.Unread[p.Room.ID], Paging: paging, Search: p.Cursor.Search,
 		ShowLatest: p.Anchor != 0 || p.Cursor.Search != "" || paging,
-	}, nil
+	}
 }
 
 func (p *conversation) article(s *web.ViewSnapshot, m chat.Message, anchor, editable bool) (template.HTML, error) {
+	card, err := p.articleCard(m, anchor, editable)
+	if err != nil {
+		return "", err
+	}
+	return card.render(s, fragments)
+}
+
+func (p *conversation) articleCard(m chat.Message, anchor, editable bool) (messageCard, error) {
 	body, inline := p.inline[m.ID]
 	if inline {
 		m.Body, m.BodyHtml = "", ""
 	}
 	card, err := p.Images.card(m)
 	if err != nil {
-		return "", err
+		return messageCard{}, err
 	}
 	card.Anchor, card.Editable = anchor, editable
 	if inline {
 		card.Body = p.Images.rich(body.HTML)
 		card.OnlyEmoji = p.Images.OnlyEmoji(body.Text)
-		return articleView.Render(s, ApplicationHelper{}, card)
+		card.inline = true
 	}
-	return card.render(s, fragments)
+	return card, nil
 }
 
 type fileCard struct {
@@ -112,6 +127,7 @@ type messageChange struct {
 
 // Keep full message and user records out of the shared render input.
 type messageCard struct {
+	inline bool
 	fileCard
 	CreatorID                    int64
 	CreatorName, ClientMessageID string
@@ -151,7 +167,7 @@ func (images emojiImages) card(m chat.Message) (messageCard, error) {
 }
 
 func (card messageCard) render(s *web.ViewSnapshot, store web.FragmentStore) (template.HTML, error) {
-	if card.Editable || card.Anchor {
+	if card.Editable || card.Anchor || card.inline {
 		return articleView.Render(s, ApplicationHelper{}, card)
 	}
 	// Include all display values. SQL writers can change names, boosts and

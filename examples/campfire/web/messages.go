@@ -1,8 +1,10 @@
 package web
 
 import (
+	"encoding/json"
 	"errors"
 	"html/template"
+	"io"
 	"net/http"
 	"slices"
 	"strconv"
@@ -153,12 +155,56 @@ func (a *app) timeline(w http.ResponseWriter, r *http.Request, q roomRequest) er
 		w.WriteHeader(204)
 		return nil
 	}
-	body, err := a.renderTimeline(r, q, &p)
+	if err := p.prepareBodies(r.Context(), a.db, a.links); err != nil {
+		return err
+	}
+	return p.serveTimeline(w, r, q.views)
+}
+
+// Revalidate only after resolving authorization, visible mentions and emoji.
+// A message timestamp alone misses changes to authors, boosts and controls.
+func (p *page) serveTimeline(w http.ResponseWriter, r *http.Request, s *web.ViewSnapshot) error {
+	timeline, err := timelineFragment.Digest(s)
 	if err != nil {
 		return err
 	}
-	web.ServePrivate(w, r, "text/html; charset=utf-8", []byte(body))
-	return nil
+	article, err := articleView.Digest(s)
+	if err != nil {
+		return err
+	}
+	list := p.listMetadata()
+	cards := make([]messageCard, len(p.Messages))
+	for i, m := range p.Messages {
+		cards[i], err = p.articleCard(m, m.ID == p.Anchor, m.ManagedBy(p.Viewer))
+		if err != nil {
+			return err
+		}
+	}
+	version, err := json.Marshal(struct {
+		Timeline, Article string
+		List              messageList
+		Cards             []messageCard
+	}{timeline, article, list, cards})
+	if err != nil {
+		// PostgreSQL timestamps can exceed JSON's four-digit year limit.
+		body, err := p.renderList(s, timelineView)
+		if err != nil {
+			return err
+		}
+		web.ServePrivate(w, r, "text/html; charset=utf-8", []byte(body))
+		return nil
+	}
+	return web.Send(r.Context(), w, web.Private(r, "text/html; charset=utf-8", version, func(out io.Writer) error {
+		list.Articles = make([]template.HTML, len(cards))
+		for i, card := range cards {
+			item, err := card.render(s, fragments)
+			if err != nil {
+				return err
+			}
+			list.Articles[i] = item
+		}
+		return timelineView.Execute(out, s, ApplicationHelper{}, list)
+	}))
 }
 
 func (a *app) createMessage(w http.ResponseWriter, r *http.Request, q roomRequest) error {

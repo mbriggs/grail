@@ -831,7 +831,7 @@ trusted proxy headers, rejects unsafe inputs and follows POST with GET
 for both 302 and 303. DELETE stays DELETE after Campfire's explicit 302
 and becomes GET after Stockroom's default 303. Run `bin/verify external`
 with Playwright configured. Existing direct handlers still own their
-destinations. The local helper stays internal.
+destinations. The public helper is web.Redirect.
 
 [Buffered responses](internal/dispatch/response_test.go) match a direct
 Go server when a renderer changes a cookie slice and adds a second cookie
@@ -883,6 +883,20 @@ Direct HTTP routes, streaming and application database commits stay
 outside the buffered action boundary.
 
 ## Controller dispatch
+
+[Conditional GET](web/content_test.go) checks status and render counts
+against [Action Pack](web/testdata/conditional.rb) with strict freshness
+and a strong ETag. Each side issues its own opaque tag. First reads,
+exact matches, lists, wildcard and a new revision agree. Go also accepts
+a weak match for If-None-Match where Rails uses literal equality.
+Native tests cover HEAD, ranges, a failing If-Match taking priority and
+discarding partial output when the deferred renderer fails.
+[Timeline cases](examples/campfire/web/message_view_test.go) compare
+the bytes against the original HTML template across 288 combinations.
+No validator can name two different outputs in that set. Independent
+edits to the timeline, article and nested file partial invalidate an old
+tag. Neither this check nor a digest can detect a Go helper edit if the
+application neglects to change its revision.
 
 [Campfire message dispatch](docs/view-study.md#campfire-message-dispatch)
 compares the controller with the shared HTTP guards. The required

@@ -393,6 +393,36 @@ the template and literal partials in its digest. Bump Revision when Go
 helper behavior changes. See the [generated shop preview](../cmd/grail/testdata/preview.go)
 and [Campfire card](../examples/campfire/web/message_view.go).
 
+## Private conditional responses
+
+Authorize the request before testing a validator. If the response bytes
+are already available, `web.ServePrivate(w, r, mediaType, body)` hashes
+them and lets net/http check the request.
+
+For an expensive render, return a `web.Private` response from the action.
+The version must change whenever the bytes could change. For example,
+a page made entirely from one authorized, immutable text revision can use
+
+```go
+return web.Private(c.Request, "text/plain; charset=utf-8", revision, func(out io.Writer) error {
+    return document.WriteText(out)
+}), nil
+```
+
+The callback runs at most once. Matching GET and HEAD requests receive a
+bodyless 304 without calling it. A handler can pass the response to
+`web.Send` for the same buffering and error handling. Both APIs set
+`Cache-Control: private, no-cache`. Keep the default no-store policy on
+pages that clients must never retain.
+
+For HTML, include the pinned template trees, helper revisions, locale,
+permissions, and all other display inputs. `fragment.Digest(snapshot)`
+covers the declared revision and literal partials. Include separately
+rendered fragments explicitly. [Campfire](../examples/campfire/web/messages.go)
+combines the article and timeline digests with the visible cards and
+paging controls. A timestamp on the parent record misses edits to its
+associations.
+
 ## Response formats
 
 The scaffold wraps each resource action with `htmlOnly` from

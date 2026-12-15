@@ -24,10 +24,10 @@ handlers for streaming and other paths where they are simpler.
 - [x] **Boot and configuration.** [Generated shops and workers](parity.md#application-startup)
   share database setup. Both engines exercise startup failures, real
   process readiness and interrupt shutdown.
-- [ ] **Controllers and responses.** Follow a Stockroom edit and a Campfire
-  message through routes, filters, authorization, flash, headers and
-  cookies. Exercise early returns, conditional GET before expensive
-  rendering, Turbo frames, redirects and failed writes.
+- [x] **Controllers and responses.** [Stockroom actions](../COVERAGE.md#controller-filters)
+  stage flash and headers through render failures. [Campfire](../COVERAGE.md#controller-dispatch)
+  keeps shared room guards and checks [private validators](view-study.md#timeline-revalidation)
+  before rendering. Verification covers redirects, frames and failed writes.
 - [ ] **Forms and errors.** Share permitted fields between the controller
   and view. Carry field codes through localized rejection and redisplay.
   Use a real partial edit to evaluate `Apply` and `ApplyJSON`. Compare

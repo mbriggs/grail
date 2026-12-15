@@ -1763,3 +1763,25 @@ two images share a filename while keeping distinct IDs.
 ## Pending
 
 None.
+
+### D60. When can a private response skip rendering?
+
+**Settled.** Authorize first. Use `web.ServePrivate` for existing bytes.
+Use [web.Private](web/README.md#private-conditional-responses) when a
+version can identify every input to expensive rendering. Both allow
+private storage with mandatory revalidation. Keep no-store for pages
+that must never be retained.
+
+For example, [Campfire](examples/campfire/web/messages.go) checks room
+access and builds the visible message cards before checking the ETag.
+Include paging controls, edit permissions, resolved mentions and the
+digests of the pinned timeline and article templates. Changing an author
+name alone changes the result. A message timestamp would miss that.
+Bump the fragment revision for a change in Go helper behavior.
+
+Action Controller's `stale?` guards a render branch. Grail passes a
+deferred reader to `http.ServeContent` inside the buffered response so
+Go owns precondition order, HEAD and range handling. This also keeps a
+failed render from committing a validator. The [measured cost](docs/view-study.md#timeline-revalidation)
+is extra work on a miss in exchange for avoiding both template executions
+on a hit. The validator skips no authorization or database reads.

@@ -1546,3 +1546,29 @@ old tree, then a request with the previous validator gets both markers
 and a new validator. The third request gets an empty 304. A successful
 fragment can be reused independently of the enclosing page. Failure to
 render the HTTP response cannot roll back an already committed message.
+
+## Timeline revalidation
+
+The [timeline](../examples/campfire/web/messages.go) resolves the user,
+room access, message page, visible references and emoji on every read.
+The strong ETag covers the resulting display values, paging and both
+[fragment digests](../internal/view/fragment.go) in the request snapshot.
+An author rename can invalidate the result without touching a message.
+An out-of-range JSON timestamp falls back to hashing the rendered bytes.
+
+[BenchmarkTimelineRequest](../examples/campfire/web/timeline_bench_test.go)
+uses 40 editable messages and PostgreSQL over a Unix socket.
+Three consecutive runs of 200 requests per case on Go 1.27.3 darwin/arm64,
+M5 Pro, before (f66ce41) and after the change, including session lookup.
+
+| Response | Before µs | After µs | Before KB | After KB | Allocations before → after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 200 | 660–699 | 704–713 | 515 | 532–536 | 7,507–7,508 → 7,529–7,531 |
+| 304 | 649–659 | 241–250 | 476–477 | 172–173 | 7,502–7,503 → 960–961 |
+
+The first trial returned rendered bytes and allocated 595–599 KB on a
+200. Writing straight into the deferred buffer removes that conversion.
+Keep the extra version calculation for timeline revalidation. It saves the
+article and enclosing template executions on a hit. It costs memory on
+a miss and saves no database queries. These sequential samples establish
+neither production hit rates nor a precise latency penalty on a miss.

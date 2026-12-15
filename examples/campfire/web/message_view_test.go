@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"html/template"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -88,6 +89,7 @@ func (c priorCard) BodyMarkup() template.HTML { return c.Images.bodyMarkup(c.Mes
 
 func TestMessageViewParity(t *testing.T) {
 	run := testcases.Expect(t, 256+32)
+	representations := map[string]string{}
 	for mask := range 512 {
 		// Empty timelines have no boost, audio or preview variants.
 		if mask&1 == 0 && mask >= 64 {
@@ -141,6 +143,18 @@ func TestMessageViewParity(t *testing.T) {
 			if want.String() != got.String() {
 				t.Fatalf("want %q, got %q", want.String(), got.String())
 			}
+			w := httptest.NewRecorder()
+			if err := p.serveTimeline(w, httptest.NewRequest("GET", "/", nil), messageViews.Snapshot()); err != nil {
+				t.Fatal(err)
+			}
+			tag := w.Header().Get("ETag")
+			if w.Code != 200 || tag == "" || w.Body.String() != want.String() {
+				t.Fatalf("conditional render: %d %q %q", w.Code, tag, w.Body)
+			}
+			if prior, ok := representations[tag]; ok && prior != want.String() {
+				t.Fatalf("validator %s reused for different bytes", tag)
+			}
+			representations[tag] = want.String()
 		})
 	}
 }
@@ -269,4 +283,48 @@ func TestAttachmentHelperDiagnostics(t *testing.T) {
 	if got, err := file.Render(set.Snapshot(), ApplicationHelper{}, card); err != nil || !strings.Contains(string(got), "<audio ") {
 		t.Fatalf("previous template lost: %q, %v", got, err)
 	}
+}
+
+func TestTimelineTemplateValidators(t *testing.T) {
+	p := timelineFixture(1)
+	p.Messages[0].Filename = "a.ogg"
+	serve := func(s *view.Snapshot, tag string, status int) string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", "/", nil)
+		r.Header.Set("If-None-Match", tag)
+		if err := p.serveTimeline(w, r, s); err != nil {
+			t.Fatal(err)
+		}
+		got := w.Header().Get("ETag")
+		if w.Code != status || got == "" || (status == 304) != (got == tag) || (status == 304) != (w.Body.Len() == 0) {
+			t.Fatal(status, w)
+		}
+		return got
+	}
+	original := messageViews.Snapshot()
+	tag := serve(original, "", 200)
+	for _, name := range []string{string(timelineView), string(articleView.Entry), "templates/_file.html.grail"} {
+		source := fstest.MapFS{}
+		for _, path := range []string{string(timelineView), string(articleView.Entry), "templates/_file.html.grail"} {
+			data, err := files.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if path == name {
+				data = append(data, "new"...)
+			}
+			source[path] = &fstest.MapFile{Data: data}
+		}
+		set, err := view.Load(source, timelineFragment, articleView)
+		if err != nil {
+			t.Fatal(err)
+		}
+		changed := serve(set.Snapshot(), tag, 200)
+		serve(set.Snapshot(), changed, 304)
+		serve(original, tag, 304)
+	}
+	p.Messages[0].CreatedAt = time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)
+	changed := serve(original, tag, 200)
+	serve(original, changed, 304)
 }
