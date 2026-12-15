@@ -67,6 +67,8 @@ github.com/mbriggs/grail/examples/sqlite.TestSQLiteDuplicateOwners
 github.com/mbriggs/grail/examples/sqlite.TestSQLiteLinkCardinality
 github.com/mbriggs/grail/examples/sqlite.TestRepeatedProductConflict
 github.com/mbriggs/grail/examples/sqlite.TestPlacementTransfer
+github.com/mbriggs/grail/examples/sqlite.TestAssignAisles
+github.com/mbriggs/grail/examples/sqlite.TestPlacementImportAfterTransfer
 github.com/mbriggs/grail/examples/sqlite.TestDeferredCatalogTouch
 github.com/mbriggs/grail/examples/sqlite.TestCatalogTimestampBoundary
 github.com/mbriggs/grail/examples/sqlite.TestScopedDeferredTouches
@@ -107,6 +109,7 @@ github.com/mbriggs/grail/examples/store.TestBulkPartialIndex
 github.com/mbriggs/grail/examples/store.TestSchemaSnapshotRoundTrip
 github.com/mbriggs/grail/examples/store.TestScopedDeferredTouch
 github.com/mbriggs/grail/examples/store.TestSubscriberTransfer
+github.com/mbriggs/grail/examples/store.TestSubscriberImport
 github.com/mbriggs/grail/examples/store/inventory.TestProductEditInputHistories
 github.com/mbriggs/grail/examples/store/web.TestEditorBlock
 github.com/mbriggs/grail/examples/store/web.TestRegionalPages

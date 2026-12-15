@@ -856,6 +856,29 @@ The store merges each input row, then direct column equalities from the scope, t
 
 **CreateFrom supplies values only.** It does not execute the relation, check authorization or add a WHERE clause to a conflict update. An upsert targeting a global ID can change the owner of an existing row. For tenant-local uniqueness use a database key that includes the tenant and select that key as the conflict target.
 
+When a trusted import uses a global token, restricting updates to email still lets a former owner edit the transferred subscriber. Check the stored product on conflict. Here the caller has authorized the product, accepts new subscriptions and supplies distinct tokens.
+
+```go
+s := inventory.Subscribers
+err := record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+    rows, err := inventory.Subscribers.UpsertAll(ctx, tx, batch, record.UpsertOptions[inventory.Subscriber]{
+        CreateFrom: inventory.Products.Subscribers.For(product),
+        UniqueIndex: "subscribers_token_key",
+        UpdateOnly: record.Targets[inventory.Subscriber]{s.Email},
+        UpdateWhere: []record.Predicate[inventory.Subscriber]{s.ProductID.Eq(product.ID)},
+    })
+    if err != nil {
+        return err
+    }
+    if len(rows) != len(batch) {
+        return record.ErrStale
+    }
+    return nil
+})
+```
+
+A skipped conflict returns no row. The [caller](examples/store/import_test.go) chooses to reject a short result so even fresh inserts roll back. A missing token still inserts a new subscriber. Use a scoped update when prior existence is required.
+
 See [Stockroom subscriber tests](examples/store/bulk_test.go) and the [SQLite warehouse import](examples/sqlite/aisles.go).
 
 ### Choosing bulk results

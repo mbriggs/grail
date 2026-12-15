@@ -1,0 +1,142 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	inv "github.com/mbriggs/grail/examples/store/inventory"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
+)
+
+// A subscriber token stays unique across products. Creation defaults
+// alone do not constrain the row found through that unique index.
+func TestSubscriberImport(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []string{"global", "email-only", "guarded", "owner-key"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx, db := t.Context(), storeDB(t)
+			p, s := inv.Products, inv.Subscribers
+			a, err := inv.Products.Create(ctx, db, p.Name.Set("Tea"))
+			check(t, err)
+			b, err := inv.Products.Create(ctx, db, p.Name.Set("Coffee"))
+			check(t, err)
+			scope := p.Subscribers.For(a)
+			original, err := scope.Create(ctx, db, s.Email.Set("old@example.org"), s.Token.Set("moved"))
+			check(t, err)
+			batch := []record.Row[inv.Subscriber]{
+				{s.Email.Set("new@example.org"), s.Token.Set("fresh")},
+				{s.Email.Set("edit@example.org"), s.Token.Set(original.Token)},
+			}
+			opts := record.UpsertOptions[inv.Subscriber]{CreateFrom: scope, UniqueIndex: "subscribers_token_key"}
+			switch mode {
+			case "guarded":
+				opts.UpdateWhere = []record.Predicate[inv.Subscriber]{s.ProductID.Eq(a.ID)}
+				fallthrough
+			case "email-only":
+				opts.UpdateOnly = record.Targets[inv.Subscriber]{s.Email}
+			case "owner-key":
+				opts.UniqueIndex = "subscribers_product_id_email_key"
+				batch[1] = record.Row[inv.Subscriber]{s.Email.Set(original.Email), s.Token.Set("replacement")}
+			}
+
+			hold, err := db.Begin(ctx)
+			check(t, err)
+			defer hold.Rollback(ctx)
+			_, err = inv.Subscribers.Update(ctx, hold, original.ID, s.ProductID.Set(b.ID))
+			check(t, err)
+			tokens, err := blockedImport(t, hold, batch, opts)
+			want := []string{"fresh", "moved"}
+			if mode == "guarded" {
+				if !errors.Is(err, record.ErrStale) {
+					t.Fatal(err)
+				}
+				want = want[:1]
+			} else {
+				check(t, err)
+				if mode == "owner-key" {
+					want[1] = "replacement"
+				}
+			}
+			if !slices.Equal(tokens, want) {
+				t.Fatalf("returned %v, want %v", tokens, want)
+			}
+			saved, err := inv.Subscribers.Find(ctx, db, original.ID)
+			check(t, err)
+			n, err := scope.Count(ctx, db)
+			check(t, err)
+			wantOwner, wantEmail, wantCount := b.ID, original.Email, int64(2)
+			switch mode {
+			case "global":
+				wantOwner, wantEmail = a.ID, "edit@example.org"
+			case "email-only":
+				wantEmail, wantCount = "edit@example.org", 1
+			case "guarded":
+				wantCount = 0
+			case "owner-key":
+				replacement, err := scope.Where(s.Email.Eq(original.Email)).Sole(ctx, db)
+				check(t, err)
+				if replacement.ID == original.ID || replacement.Token != "replacement" {
+					t.Fatal(replacement)
+				}
+			}
+			if saved.ProductID != wantOwner || saved.Email != wantEmail || n != wantCount {
+				t.Fatal(saved, n)
+			}
+		})
+	}
+}
+
+// Wait until the upsert actually blocks on the transfer before committing
+// it. Keep the statement's RETURNING values for inspection even on rollback.
+func blockedImport(t *testing.T, hold pgx.Tx, batch []record.Row[inv.Subscriber], opts record.UpsertOptions[inv.Subscriber]) ([]string, error) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	other, err := pgx.ConnectConfig(ctx, hold.Conn().Config().Copy())
+	check(t, err)
+	defer other.Close(context.Background())
+	pid := int32(other.PgConn().PID())
+	var workers sync.WaitGroup
+	defer func() { cancel(); workers.Wait() }()
+	done := make(chan error, 1)
+	var tokens []string
+	workers.Go(func() {
+		done <- record.TransactionFunc(ctx, other, func(tx pgx.Tx) error {
+			rows, err := inv.Subscribers.UpsertAll(ctx, tx, batch, opts)
+			if err != nil {
+				return err
+			}
+			for _, row := range rows {
+				tokens = append(tokens, row.Token)
+			}
+			if len(rows) != len(batch) {
+				return record.ErrStale
+			}
+			return nil
+		})
+	})
+	testdb.WaitForBlock(t, ctx, hold, pid, done)
+	check(t, hold.Commit(ctx))
+	err = <-done
+	slices.Sort(tokens)
+	return tokens, err
+}
+
+func TestRailsSubscriberImport(t *testing.T) {
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+	db := storeDB(t)
+	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/activemodel/lib", "-I"+root+"/activerecord/lib", "-I"+root+"/activesupport/lib", "testdata/import.rb")
+	cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+db.Config().ConnString())
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+}

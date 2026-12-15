@@ -9,16 +9,14 @@ A checked item moves to the [coverage ledger](../COVERAGE.md) with its
 regression and limits. Earlier trials remain in the [view study](view-study.md),
 [record study](record.md) and [formal investigation](formal.md).
 
-## Now · Keep bulk imports within their owner
+## Now · Scaffold calendar dates
 
-- [ ] **Conflicts after ownership changes.** Compare Rails association
-  upserts with Grail's [creation scopes](../AREL.md#creation-attributes-from-a-scope)
-  when another connection transfers a child before an import. Exercise
-  Stockroom subscribers and SQLite warehouse placements. Contrast a
-  global conflict key with an owner-qualified one. Verify conditional
-  updates, returned rows and rollback of a mixed batch when the caller
-  requires all rows. Check the existing [aisle import](../examples/sqlite/aisles.go)
-  before introducing any new API.
+- [ ] **Date fields in a generated shop.** Compare Rails scaffold
+  `date_field` with a delivery date in fresh PostgreSQL and SQLite apps.
+  Follow creation, edit and redisplay through the generated form and
+  native DATE column. Check leap days, invalid input, required blanks
+  and round trips across time zones. Verify rejected submissions leave
+  storage unchanged and the browser can correct the field.
 
 ## Before release · Operate a port
 

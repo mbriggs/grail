@@ -46,8 +46,13 @@ func AssignAisles(ctx context.Context, db *sql.DB, warehouse inventory.Warehouse
 		if err != nil {
 			return err
 		}
-		if _, err := sqlite.Exec(ctx, tx, stmt); err != nil {
+		written, err := sqlite.Exec(ctx, tx, stmt)
+		if err != nil {
 			return err
+		}
+		// A trigger can skip a row without failing the statement.
+		if written != int64(len(batch)) {
+			return fmt.Errorf("assigned %d of %d aisles in batch", written, len(batch))
 		}
 	}
 	return tx.Commit()

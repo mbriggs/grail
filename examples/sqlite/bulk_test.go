@@ -42,8 +42,25 @@ func TestAssignAisles(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "INSERT INTO products(id,name,inventory_count) VALUES(450,'tea',0)"); err != nil {
 		t.Fatal(err)
 	}
-	if err := AssignAisles(ctx, db.DB, wh, aisles); err != nil {
-		t.Fatal(err)
+	// RAISE(IGNORE) skips a row without returning a statement error.
+	// Reject a short page even after 449 writes in the preceding page.
+	for _, event := range []string{"INSERT ON placements WHEN NEW.product_id=450", "UPDATE ON placements WHEN NEW.product_id=2"} {
+		if _, err := db.ExecContext(ctx, "CREATE TRIGGER skip BEFORE "+event+" BEGIN SELECT RAISE(IGNORE); END"); err != nil {
+			t.Fatal(err)
+		}
+		if err := AssignAisles(ctx, db.DB, wh, aisles); err == nil {
+			t.Fatal("committed incomplete import", event)
+		}
+		check()
+		if _, err := db.ExecContext(ctx, "DROP TRIGGER skip"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Replaying unchanged assignments also counts all 450 rows.
+	for range 2 {
+		if err := AssignAisles(ctx, db.DB, wh, aisles); err != nil {
+			t.Fatal(err)
+		}
 	}
 	n, err := inv.Warehouses.Placements.For(wh).Where(inv.Placements.Aisle.Eq("10")).Count(ctx, db)
 	if err != nil || n != 450 {
@@ -291,6 +308,71 @@ func TestPlacementTransfer(t *testing.T) {
 	saved, err := inv.Placements.Find(ctx, other, initial.ID)
 	if err != nil || saved.Aisle != "9" || saved.WarehouseCode != "B" {
 		t.Fatal(saved, err)
+	}
+}
+
+// A global ID can still name a placement after it leaves the warehouse.
+// Guard both owner columns, including the region's NOCASE comparison.
+func TestPlacementImportAfterTransfer(t *testing.T) {
+	ctx, db := catalog(t)
+	db.SetMaxOpenConns(2)
+	other, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	p := inv.Placements
+	wh := inv.Warehouse{Region: "ca", Code: "A"}
+	opts := record.UpsertOptions[inv.Placement]{
+		CreateFrom:  inv.Warehouses.Placements.For(wh),
+		UpdateOnly:  record.Targets[inv.Placement]{p.Aisle},
+		UpdateWhere: []record.Predicate[inv.Placement]{p.Region.Eq(wh.Region), p.WarehouseCode.Eq(wh.Code)},
+	}
+	input := []record.Row[inv.Placement]{
+		{p.ID.Set(3), p.ProductID.Set(2), p.Aisle.Set("keep")},
+		{p.ID.Set(1), p.ProductID.Set(1), p.Aisle.Set("moved")},
+		{p.ID.Set(2), p.ProductID.Set(1), p.Aisle.Set("other region")},
+	}
+	// One row now shares the requested region, the other only its code.
+	if _, err := other.ExecContext(ctx, "INSERT INTO warehouses VALUES ('US','A'); UPDATE placements SET warehouse_code='A' WHERE id=2"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := inv.Placements.Update(ctx, other, 1, p.WarehouseCode.Set("B")); err != nil {
+		t.Fatal(err)
+	}
+	// A correct count is required before the transaction can commit.
+	_, err = sqlite.Transaction(ctx, db.DB, func(tx *sqlite.Tx) (int, error) {
+		rows, err := inv.Placements.UpsertAll(ctx, tx, input, opts)
+		if err != nil {
+			return 0, err
+		}
+		if len(rows) != 1 || rows[0].ID != 3 || rows[0].Aisle != "keep" {
+			t.Errorf("unexpected RETURNING: %v", rows)
+		}
+		if len(rows) != len(input) {
+			return 0, record.ErrStale
+		}
+		return len(rows), nil
+	})
+	if !errors.Is(err, record.ErrStale) {
+		t.Fatal("expected transfer rejection", err)
+	}
+	kept, err := inv.Placements.Find(ctx, other, 3)
+	if err != nil || kept.Aisle != "2" {
+		t.Fatal(kept, err)
+	}
+	// Import by (product, region, code) instead. Product 1 now needs a
+	// new placement in A, independent of the transferred row in B.
+	if err := AssignAisles(ctx, db.DB, wh, map[int64]string{1: "new", 2: "changed"}); err != nil {
+		t.Fatal(err)
+	}
+	moved, err := inv.Placements.Find(ctx, other, 1)
+	if err != nil || moved.WarehouseCode != "B" || moved.Aisle != "4" {
+		t.Fatal(moved, err)
+	}
+	got, err := inv.Warehouses.Placements.For(wh).Order(p.ProductID.Asc()).All(ctx, other)
+	if err != nil || len(got) != 2 || got[0].ID == 1 || got[0].Aisle != "new" || got[1].ID != 3 || got[1].Aisle != "changed" {
+		t.Fatal(got, err)
 	}
 }
 

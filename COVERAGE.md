@@ -1065,6 +1065,12 @@ route selection, 404, 405 and Allow across overlapping room paths.
 notices across replicas. Campfire's codes are editable presentation hints.
 Two tabs on the same screen may still see the same notice.
 
+## Imports after ownership changes
+
+[Stockroom](examples/store/import_test.go) waits for PostgreSQL to block a bulk upsert on a concurrent subscriber transfer, then commits the transfer. The [Rails comparison](examples/store/testdata/import.rb) commits the transfer before submitting the batch. Both check returned tokens and stored ownership, email and count. A global token can move the row back. Updating only email can edit another owner's row. A [conflict predicate](AREL.md#creation-attributes-from-a-scope) skips it and lets the caller roll back the mixed batch. A product and email key permits a distinct subscription with a fresh token.
+
+[SQLite](examples/sqlite/bulk_test.go) commits a transfer on another connection before submission and checks both components of the warehouse key, including NOCASE. [AssignAisles](examples/sqlite/aisles.go) now rejects short writes after a trigger silently skipped product 450 and left 449 committed. Five extra application lines check the existing affected count. This detects skipped inputs for distinct products, without checking arbitrary trigger rewrites. A 450-product replay still takes two upserts in one transaction. No framework, generated code or public API changes. Compile costs and allocations were unmeasured.
+
 ## Nested writes
 
 [The SQLite staff editor](examples/sqlite/README.md#edit-stock-and-warehouse-aisles-together)
