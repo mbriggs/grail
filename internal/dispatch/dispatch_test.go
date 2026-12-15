@@ -180,3 +180,49 @@ func TestDispatchFailure(t *testing.T) {
 		})
 	}
 }
+
+type inbox struct {
+	Controller
+	views *view.Snapshot
+}
+
+const badge view.Entry[*inbox, string] = "_badge.view"
+
+func (c *inbox) Badge(label string) (template.HTML, error) {
+	return badge.Render(c.views, c, label)
+}
+
+func (c *inbox) Open(_ context.Context) (Response, error) {
+	page := view.Entry[*inbox, string]("messages.view")
+	if c.Request.URL.Path == "/badge" {
+		page = badge
+	}
+	return func(w http.ResponseWriter) error {
+		body, err := page.Render(c.views, c, "<new>")
+		if err != nil {
+			return err
+		}
+		_, err = io.WriteString(w, string(body))
+		return err
+	}, nil
+}
+
+func TestPartialFromPageHelperAndAction(t *testing.T) {
+	files := fstest.MapFS{
+		"messages.view": {Data: []byte(`{% render "badge", data %}{{ view.Badge(data) }}`)},
+		"_badge.view":   {Data: []byte(`<b>{{ view.Request.Host }} {{ data }}</b>`)},
+	}
+	set := Must(view.Load(files, view.Entry[*inbox, string]("messages.view"), badge))
+	for _, path := range []string{"/badge", "/messages"} {
+		r := httptest.NewRequest("GET", "https://shop.test"+path, nil)
+		w := httptest.NewRecorder()
+		err := Run(w, r, inbox{views: set.Snapshot()}, (*inbox).Open)
+		want := "<b>shop.test &lt;new&gt;</b>"
+		if path == "/messages" {
+			want += want
+		}
+		if err != nil || w.Body.String() != want {
+			t.Fatal(path, w.Body, err)
+		}
+	}
+}

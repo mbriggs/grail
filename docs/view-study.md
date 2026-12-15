@@ -364,11 +364,10 @@ with the actual loader before optimizing the callback implementation.
 
 ## Compiled Stockroom form
 
-[BenchmarkEditorBlock](../examples/store/web/view_test.go) measures the
-form alone. Both arms return buffered HTML. The new arm compiles the
-actual block syntax once and calls the existing CSRF and field templates
-through Go helpers. This adds captures and method calls beyond the cost
-of the callback. The earlier experiment measured the whole layout.
+The initial [BenchmarkEditorBlock](../examples/store/web/view_test.go)
+measured the form alone. Both arms returned buffered HTML. The block
+variant compiled once and called CSRF and field templates through Go
+helpers. The benchmark now measures [partial scope](#partial-scope). The earlier experiment measured the whole layout.
 
 | Invalid edit with alert | ns/op | B/op | allocs/op |
 |---|---:|---:|---:|
@@ -571,3 +570,55 @@ median web archive rebuilds of 3.11 s before and 3.08 s after on three
 warm samples per version. The archive moved from 129,894,854 to
 129,892,626 bytes. One build took 6.54 s during concurrent verification,
 so the small timing difference is inconclusive.
+
+### Partial scope
+
+The [Stockroom editor](../examples/store/web/templates/products/form.view)
+passes an action URL to [its wrapper](../examples/store/web/templates/products/_panel.view).
+The wrapper reads the URL as `data`. Its yield site sees the caller's
+form and token. Both use the original receiver.
+
+```jinja
+{% render "panel", data.Form.Action do %}
+  {% render "csrf", data.Token %}
+  {{ view.Fields(data.Form) }}
+{% end %}
+```
+
+A short name resolves beside the caller. A path with a directory starts
+at the supplied filesystem root. The loader prefixes the filename with
+an underscore and appends `.view`. It checks each use against that
+caller's types, reads each file once per reload and expands nested
+markup into one html/template program. The argument binds once even
+when the partial uses it twice. Earlier loop bindings stay private.
+A wrapper can skip its single yield site. A yield cannot cross a Go
+helper callback because that body has its own escaping pass.
+Recursive file references fail at load time. Repeated uses add compiled
+markup at each site. Measure that tradeoff on a larger template tree.
+
+Upstream Campfire passes two collections to its membership partial.
+The [Grail profile](../examples/campfire/web/templates/profile.view)
+uses two loops with one [link partial](../examples/campfire/web/templates/_membership.view).
+Only link presentation is covered here. The Rails involvement controls
+are separate work. [Live Action View](../internal/view/partial_rails_test.go)
+checks the nested rendering and conditional yield behavior against the
+same fixture as the local scope tests.
+
+| Workload | Before at ae253de | With partials |
+| --- | --- | --- |
+| Stockroom editor | 13.22 µs, 13,525 B, 282 allocations | 9.99 µs, 8,251 B, 210 allocations |
+| Stockroom rejected create | 17.93 µs, 23,840 B, 372 allocations | 15.01 µs, 19,343 B, 312 allocations |
+| Campfire profile, 50 rooms | 46.70 µs, 46,549 B, 1,127 allocations | 48.00 µs, 46,710 B, 1,128 allocations |
+
+Medians of three 400 ms runs on the M5 Pro. Run
+`go test -run '^$' -bench 'EditorBlock|CreateRejected|ProfileRender' -benchmem -benchtime=400ms -count=3 ./examples/store/web ./examples/campfire/web`.
+Stockroom's original handwritten template still took 8.29 µs and 189
+allocations. The main saving came from deleting the Go panel callback
+and intermediate buffers. The two applications lost 16 Go lines and
+gained three one-line partials. The internal compiler and loader grew
+by 99 lines. No public Go API, generated code or queries changed.
+
+Three alternating warm rebuilds of Campfire web after unique comment
+edits took a median 3.60 s before and 3.66 s after. The package archive
+grew from 129,892,626 to 129,892,962 bytes. Concurrent verification and
+a 6.68 s outlier limit the timing comparison.

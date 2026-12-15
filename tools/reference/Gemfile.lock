@@ -26,6 +26,7 @@ GEM
     crass (1.0.9)
     date (3.7.0)
     drb (2.3.0)
+    erubi (1.13.1)
     et-orbi (1.4.2)
       tzinfo
     fugit (1.14.0)
@@ -122,6 +123,7 @@ DEPENDENCIES
   activesupport!
   connection_pool
   date
+  erubi
   fugit
   globalid
   pg
@@ -142,6 +144,7 @@ CHECKSUMS
   crass (1.0.9) sha256=5d39d4246b0b2d42abf3af08dde783c0d1015d3e7dbec0e764bbf0c61baa215c
   date (3.7.0) sha256=8676f1f164308c4c8f93d7123559f3b7ac05663e91d19787b1b511d7fa78cbd0
   drb (2.3.0) sha256=f9565086a6f73af41499c3ccc051dc5211a8e085816eaae61802105cb42e6118
+  erubi (1.13.1) sha256=a082103b0885dbc5ecf1172fede897f9ebdb745a4b97a5e8dc63953db1ee4ad9
   et-orbi (1.4.2) sha256=bb555dae668419cb24caa2a293a170e58be6d4df1e017c51f5030bdc133cd20c
   fugit (1.14.0) sha256=e311a9cc85a54bb67649df45060e721282a1e2c8ebad40e41874a3a7d576f37e
   globalid (1.5.0) sha256=2b38ddb12f0765feba4a38b71032d8917ee341aaec0931f5d362eb5b192de4a3

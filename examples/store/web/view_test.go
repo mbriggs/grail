@@ -27,7 +27,7 @@ func TestEditorBlock(t *testing.T) {
 						if err != nil {
 							t.Fatal(err)
 						}
-						got, err := editor.Render(tpl, editorView{&p}, &p)
+						got, err := editor.Render(tpl, editorView{}, &p)
 						if err != nil || got != want {
 							t.Fatalf("id=%d invalid=%t stale=%t name=%q: %v\ngot %s\nwant %s", id, invalid, stale, name, err, got, want)
 						}
@@ -70,10 +70,10 @@ func BenchmarkEditorBlock(b *testing.B) {
 			}
 		}
 	})
-	b.Run("block", func(b *testing.B) {
+	b.Run("partial", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
-			if _, err := editor.Render(tpl, editorView{&p}, &p); err != nil {
+			if _, err := editor.Render(tpl, editorView{}, &p); err != nil {
 				b.Fatal(err)
 			}
 		}

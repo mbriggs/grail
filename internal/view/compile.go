@@ -16,28 +16,26 @@ import (
 type compiler struct {
 	name, src  string
 	pos, start int
+	read       func(string) (string, error)
+	parent     *compiler
+	yield      func(*program) error
 }
 
 // Compile checks a view against concrete types without calling any helpers.
-func Compile(name, src string, data, receiver reflect.Type) (result *Template, err error) {
+func Compile(name, src string, data, receiver reflect.Type) (*Template, error) {
 	c := compiler{name: name, src: src}
-	defer func() {
-		if p := recover(); p != nil {
-			if d, ok := p.(diagnostic); ok {
-				err = fmt.Errorf("%s: %s", c.location(), d)
-				return
-			}
-			panic(p)
-		}
-	}()
+	return c.compile(data, receiver)
+}
+
+func (c *compiler) compile(data, receiver reflect.Type) (*Template, error) {
 	if data == nil {
-		return nil, fmt.Errorf("%s: missing data type", name)
+		return nil, fmt.Errorf("%s: missing data type", c.name)
 	}
 	s := scope{"data": {"$.Data", data}}
 	if receiver != nil {
 		s["view"] = value{"$.View", receiver}
 	}
-	t, e := c.body(name, s, 0, false)
+	t, e := c.body(c.name, s, 0, false)
 	if e != nil {
 		return nil, e
 	}
@@ -106,15 +104,36 @@ func (s scope) loop(tag string, pos int) (scope, string) {
 		reject("loop requires slice or array, got %v", v.typ)
 	}
 	inner := maps.Clone(s)
-	local := fmt.Sprintf("$row%d", pos)
+	local := fmt.Sprintf("$local%d", pos)
 	inner.declare(strings.TrimSpace(name), value{local, v.typ.Elem()})
 	return inner, "{{range " + local + " := " + v.code + "}}"
 }
 
+// A page and its partials share a single contextual escaping pass.
+type program struct {
+	strings.Builder
+	funcs  template.FuncMap
+	blocks map[string]string
+}
+
 func (c *compiler) body(name string, s scope, depth int, nested bool) (*template.Template, error) {
-	funcs := template.FuncMap{}
-	blocks := map[string]string{}
-	var out strings.Builder
+	out := &program{funcs: template.FuncMap{}, blocks: map[string]string{}}
+	if err := c.emit(out, s, depth, nested); err != nil {
+		return nil, err
+	}
+	return prepare(name, out.String(), out.funcs, out.blocks)
+}
+
+func (c *compiler) emit(out *program, s scope, depth int, nested bool) (err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			if d, ok := p.(diagnostic); ok {
+				err = fmt.Errorf("%s: %s", c.location(), d)
+				return
+			}
+			panic(p)
+		}
+	}()
 	var branches []branch
 	for c.pos < len(c.src) {
 		c.start = c.pos
@@ -136,7 +155,7 @@ func (c *compiler) body(name string, s scope, depth int, nested bool) (*template
 			case strings.HasPrefix(tag, "for "):
 				branches = append(branches, branch{outer: s, loop: true})
 				var code string
-				s, code = s.loop(tag[4:], c.start)
+				s, code = s.loop(tag[4:], out.Len())
 				out.WriteString(code)
 			case tag == "else":
 				if len(branches) == 0 || branches[len(branches)-1].otherwise {
@@ -150,17 +169,30 @@ func (c *compiler) body(name string, s scope, depth int, nested bool) (*template
 					if !nested {
 						reject("unexpected end")
 					}
-					return prepare(name, out.String(), funcs, blocks)
+					return nil
 				}
 				s = branches[len(branches)-1].outer
 				branches = branches[:len(branches)-1]
 				out.WriteString("{{end}}")
+			case strings.HasPrefix(tag, "render "):
+				if err := c.partial(out, s, depth, tag[7:]); err != nil {
+					return err
+				}
+			case tag == "yield":
+				if c.yield == nil {
+					reject("unexpected yield")
+				}
+				yield := c.yield
+				c.yield = nil
+				if err := yield(out); err != nil {
+					return err
+				}
 			default:
-				id := fmt.Sprintf("block%d", c.start)
-				blocks[id] = c.location()
-				code, err := c.block(s, depth, tag, id, funcs)
+				id := fmt.Sprintf("block%d", out.Len())
+				out.blocks[id] = c.location()
+				code, err := c.block(s, depth, tag, id, out.funcs)
 				if err != nil {
-					return nil, err
+					return err
 				}
 				out.WriteString(code)
 			}
@@ -172,16 +204,16 @@ func (c *compiler) body(name string, s scope, depth int, nested bool) (*template
 	if nested || len(branches) > 0 {
 		reject("missing end")
 	}
-	return prepare(name, out.String(), funcs, blocks)
+	return nil
 }
 
-// A block executes as its own template. Pass live range variables alongside
+// A block executes as its own template. Pass live range and partial variables alongside
 // the helper's arguments so its body sees the same lexical environment.
 func (s scope) capture(depth int) (scope, []string) {
 	inner := maps.Clone(s)
 	var locals []string
 	for name, v := range s {
-		if strings.HasPrefix(v.code, "$row") {
+		if strings.HasPrefix(v.code, "$local") {
 			locals = append(locals, name)
 		}
 	}

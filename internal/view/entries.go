@@ -55,20 +55,27 @@ func (s *Set) Reload(files fs.FS) error {
 	defer s.mu.Unlock()
 	next := &Snapshot{templates: make(map[key]*Template, len(s.entries))}
 	sources := make(map[string]string)
+	read := func(name string) (string, error) {
+		if src, ok := sources[name]; ok {
+			return src, nil
+		}
+		b, err := fs.ReadFile(files, name)
+		if err != nil {
+			return "", err
+		}
+		sources[name] = string(b)
+		return sources[name], nil
+	}
 	for _, k := range s.entries {
 		if next.templates[k] != nil {
 			continue
 		}
-		src, ok := sources[k.name]
-		if !ok {
-			b, err := fs.ReadFile(files, k.name)
-			if err != nil {
-				return err
-			}
-			src = string(b)
-			sources[k.name] = src
+		src, err := read(k.name)
+		if err != nil {
+			return err
 		}
-		t, err := Compile(k.name, src, k.data, k.receiver)
+		c := compiler{name: k.name, src: src, read: read}
+		t, err := c.compile(k.data, k.receiver)
 		if err != nil {
 			return fmt.Errorf("%w (view %v, data %v)", err, k.receiver, k.data)
 		}

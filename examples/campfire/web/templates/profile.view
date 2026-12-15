@@ -11,7 +11,7 @@
 <button class="submit">Save</button><a href="/">Back to rooms</a>
 </form>
 <nav class="panel" aria-label="Your rooms">{% if len(data.Rooms) > 0 %}<h2>Rooms</h2>{% end %}
-{% for room in data.Rooms %}<a href="/rooms/{{ room.ID }}">{{ room.Name }}</a>{% end %}
+{% for room in data.Rooms %}{% render "membership", room %}{% end %}
 {% if len(data.Rooms) > 0 && len(data.Directs) > 0 %}<hr>{% end %}
 {% if len(data.Directs) > 0 %}<h2>Direct conversations</h2>{% end %}
-{% for room in data.Directs %}<a href="/rooms/{{ room.ID }}">{{ room.Name }}</a>{% end %}</nav>
+{% for room in data.Directs %}{% render "membership", room %}{% end %}</nav>

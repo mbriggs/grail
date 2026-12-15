@@ -174,9 +174,9 @@ application before promoting shared controller and form conventions.
   cover a full page and frame, escaped redisplay, HTML redirects, live
   replacements and asset invalidation across deployments.
 - [x] **Typed block callbacks.** [D42](../DECISIONS.md#d42-pass-typed-blocks-as-synchronous-go-callbacks)
-  passes the [Stockroom form comparison](../examples/store/web/view_test.go)
-  in the internal compiler. [Measure the overhead](view-study.md#compiled-stockroom-form)
-  again as shared partials replace the test helpers.
+  passed the original Stockroom comparison. [Typed helper tests](../internal/view/view_test.go)
+  retain the contract. [Shared partials](view-study.md#partial-scope)
+  removed the callback from the Stockroom editor.
 - [x] **Retire legacy flash (D26).** Removed the user-editable code map.
   The [proxy boundary](../web/proxy_test.go) now exercises FlashStore
   through an encrypted round trip and checks cookie scope on deletion.
@@ -206,18 +206,19 @@ application before promoting shared controller and form conventions.
 - [x] **Boolean conditions (D37).** [Go comparisons](view-study.md#checked-conditions)
   cover branch selection, lazy calls, explicit presence tests and invalid
   reloads. Keep domain predicates in Go.
-- [ ] **View inputs and validation (D34–38).** Verify that partials
-  receive their own input and `view` stays the controller.
-  Reject shadowing, bad fields, arguments and
-  block types before publication. Keep complex predicates in Go. Compare
-  source errors and rename support with ordinary Go helpers before
+- [x] **Partial scope (D36, D38–39).** [Stockroom and Campfire](view-study.md#partial-scope)
+  use isolated inputs, a shared receiver and caller scope on yield.
+  Check page, helper and action calls against the same partial and
+  compare contextual escaping with handwritten templates.
+- [ ] **View inputs and validation (D34–38).** Reject shadowing, bad fields,
+  arguments and block types before publication. Keep complex predicates
+  in Go. Compare source errors and rename support with Go helpers before
   growing the expression grammar. Test application extensions through
   the same mechanism as built-ins. Use source diagnostics, named capture
   and cached blocks to evaluate D35 against plain Go templates.
   Run actual Campfire templates to choose essential expressions.
-- [ ] **Partials and helpers (D39–40, D42).** Render the same named partial
-  from a page, helper and action. Check isolated locals, caller scope on
-  yield, skipped and repeated callbacks, typed parameters and errors.
+- [ ] **Helpers and callbacks (D39–40, D42).** Check skipped and repeated
+  callbacks, typed parameters, retained calls, concurrency and errors.
   Scaffold an embedded ApplicationHelper. Render Campfire messages outside
   HTTP with that receiver. Reject nested viewer dependencies and test
   shared output across users with different permissions.

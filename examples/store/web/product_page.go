@@ -46,7 +46,7 @@ func (p productPage) response(status int) dispatch.Response {
 
 func (p productPage) write(w http.ResponseWriter, status int) error {
 	if p.Screen == "form" {
-		body, err := editor.Render(productViews.Snapshot(), editorView{&p}, &p)
+		body, err := editor.Render(productViews.Snapshot(), editorView{}, &p)
 		if err != nil {
 			return err
 		}
@@ -67,25 +67,9 @@ func init() {
 	productViews = dispatch.Must(view.Load(files, showProduct, editor))
 }
 
-type editorView struct{ page *productPage }
-type productEditor = web.Form[inventory.Product]
+type editorView struct{}
 
-var panel = template.Must(template.New("panel").Parse(`<form class="panel" action="{{.Action}}" method="post" novalidate>{{.Body}}</form>`))
-
-func (v editorView) Editor(f productEditor, yield func(productEditor) (template.HTML, error)) (template.HTML, error) {
-	body, err := yield(f)
-	if err != nil {
-		return "", err
-	}
-	return fragment(panel, "panel", struct {
-		Action string
-		Body   template.HTML
-	}{f.Action, body})
-}
-
-func (v editorView) CSRF() (template.HTML, error) { return fragment(pages, "csrf", v.page) }
-
-func (v editorView) Fields(f productEditor) (template.HTML, error) {
+func (v editorView) Fields(f web.Form[inventory.Product]) (template.HTML, error) {
 	return fragment(pages, "fields", f)
 }
 

@@ -120,6 +120,22 @@ pointer to false. [Campfire profiles](examples/campfire/web/profile_test.go)
 show a separator only when both room groups are present. The supported
 [condition grammar](docs/view-study.md#checked-conditions) is deliberately small.
 
+[Action View](internal/view/partial_rails_test.go) and Grail render the
+same nested labels and skip the same conditional body. Run
+`GRAIL_RAILS_ROOT="$PWD/../rails" bundle exec go test -count=1 -run PartialScope ./internal/view`
+from the repository root with `BUNDLE_GEMFILE` pointing to
+[the reference bundle](tools/reference/Gemfile). Grail requires a
+literal path, a single typed input and one yield site for a wrapper.
+
+[Partial tests](internal/view/partial_test.go) reject references to caller
+locals, recursion, missing or duplicate yields and invalid nested reloads.
+A fuzzer compares nested URL, attribute, script, textarea and text contexts
+with handwritten html/template. [Dispatch tests](internal/dispatch/dispatch_test.go)
+reuse a request-aware badge from a page, Go helper and action. The
+[application trials](docs/view-study.md#partial-scope) share a form
+wrapper and room links. These results apply to templates compiled together.
+A Go helper returning trusted HTML still owns its markup boundary.
+
 ## Routing and request preparation
 
 [Route sets in Go and Action Dispatch](web/negotiate_rails_test.go) select
