@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"path/filepath"
 	"testing"
 
 	"modernc.org/sqlite"
@@ -26,21 +25,7 @@ func TestDelayedWrite(t *testing.T) {
 			t.Run(op.name+"/"+history, func(t *testing.T) {
 				t.Parallel()
 				ctx := t.Context()
-				path := filepath.Join(t.TempDir(), "jobs.db")
-				open := func() *sql.DB {
-					t.Helper()
-					db, err := sql.Open("sqlite", path+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(0)&_txlock=immediate")
-					if err != nil {
-						t.Fatal(err)
-					}
-					db.SetMaxOpenConns(1)
-					t.Cleanup(func() { db.Close() })
-					return db
-				}
-				a, b := open(), open()
-				if _, err := a.ExecContext(ctx, Schema); err != nil {
-					t.Fatal(err)
-				}
+				a, b := openQueue(t)
 				if err := Enqueue(ctx, a, "labels", []byte("tea")); err != nil {
 					t.Fatal(err)
 				}

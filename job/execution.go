@@ -12,15 +12,16 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"grail/internal/jobrun"
 	"grail/record"
 	"grail/report"
 )
 
 // ErrClaimLost means another worker may now own the job.
-var ErrClaimLost = errors.New("job: claim lost")
+var ErrClaimLost = jobrun.ErrClaimLost
 
 const maxAttempts = 5
-const lease = time.Minute
+const lease = jobrun.Lease
 
 type claim struct {
 	polled              time.Time
@@ -456,71 +457,11 @@ func (c claim) releaseInterrupted(ctx context.Context, pool *pgxpool.Pool, progr
 }
 
 func graceInterrupted(ctx context.Context, err error) bool {
-	return context.Cause(ctx) == errGraceExpired && wrappedOnly(err, context.Canceled)
+	return jobrun.Interrupted(ctx, err)
 }
 
-// Cancellation asks the handler to unwind. Keep renewing until it actually
-// returns, even if the worker's grace period has already elapsed.
 func (c claim) guard(ctx context.Context, db record.Execer, run func(context.Context)) error {
-	if time.Since(c.polled) >= lease {
-		return ErrClaimLost
-	}
-	work, cancel := context.WithCancel(ctx)
-	defer cancel()
-	beats, stop := context.WithCancel(context.WithoutCancel(ctx))
-	defer stop()
-	done := make(chan error, 1)
-	go func() {
-		err := c.heartbeat(beats, db)
-		cancel()
-		done <- err
-	}()
-	run(work)
-	stop()
-	return <-done
-}
-
-func (c claim) heartbeat(ctx context.Context, db record.Execer) error {
-	// Request start is a conservative lower bound on the database grant.
-	start := c.polled
-	deadline := start.Add(lease)
-	next := start.Add(lease / 3)
-	var last error
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-time.After(time.Until(next)):
-		}
-		started := time.Now()
-		if !started.Before(deadline) {
-			return errors.Join(ErrClaimLost, last)
-		}
-		tick, cancel := context.WithDeadline(ctx, minTime(deadline, started.Add(lease/3)))
-		err := c.renew(tick, db)
-		cancel()
-		if errors.Is(err, ErrClaimLost) {
-			return err
-		}
-		if ctx.Err() != nil {
-			return nil
-		}
-		if err != nil {
-			last = err
-			next = minTime(deadline, time.Now().Add(time.Second))
-			continue
-		}
-		last = nil
-		deadline = started.Add(lease)
-		next = started.Add(lease / 3)
-	}
-}
-
-func minTime(a, b time.Time) time.Time {
-	if a.Before(b) {
-		return a
-	}
-	return b
+	return jobrun.Guard(ctx, c.polled, func(tick context.Context) error { return c.renew(tick, db) }, run)
 }
 
 func (c claim) renew(ctx context.Context, db record.Execer) error {

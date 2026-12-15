@@ -1,0 +1,93 @@
+package sqlitejob
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"grail/internal/jobrun"
+)
+
+var (
+	errSchedule = errors.New("sqlitejob: invalid schedule")
+	errExpired  = errors.New("sqlitejob: final attempt expired")
+)
+
+// Runner performs external work. The handler must tolerate redelivery.
+// Busy database errors return to the caller for the next poll. Finalization
+// failures leave the lease for expiry rather than repeating the handler here.
+type Runner struct {
+	Queue    string
+	Attempts int
+	Wait     time.Duration
+}
+
+func (r Runner) PerformOne(ctx context.Context, db *sql.DB, handle func(context.Context, int64, []byte) error) (bool, error) {
+	if r.Queue == "" || r.Attempts < 0 || r.Wait < 0 || handle == nil {
+		return false, errSchedule
+	}
+	if r.Attempts == 0 {
+		r.Attempts = 5
+	}
+	if r.Wait == 0 {
+		r.Wait = 3 * time.Second
+	}
+	polled := time.Now()
+	c, err := Take(ctx, db, r.Queue)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, r.execute(ctx, db, c, polled, handle)
+}
+
+func (r Runner) execute(ctx context.Context, db *sql.DB, c Claim, polled time.Time, handle func(context.Context, int64, []byte) error) error {
+	var failure error
+	err := jobrun.Guard(ctx, polled, func(tick context.Context) error { return c.Renew(tick, db) }, func(work context.Context) {
+		if c.Attempt > r.Attempts {
+			failure = errExpired
+			return
+		}
+		defer func() {
+			if v := recover(); v != nil {
+				failure = fmt.Errorf("sqlitejob: handler panic: %v", v)
+			}
+		}()
+		failure = handle(work, c.ID, c.Payload)
+	})
+	if err != nil {
+		return errors.Join(err, failure)
+	}
+	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	switch {
+	case failure == nil:
+		return c.Finish(finish, db)
+	case jobrun.Interrupted(ctx, failure):
+		return c.Release(finish, db)
+	case c.Attempt >= r.Attempts:
+		err = c.apply(finish, db, "UPDATE grail_jobs_pending SET token=NULL, failed_at="+now+", last_error=?", failure.Error())
+	default:
+		delay := r.Wait.Milliseconds()
+		if r.Wait%time.Millisecond != 0 {
+			delay++
+		}
+		err = c.apply(finish, db, "UPDATE grail_jobs_pending SET token=NULL, available_at="+now+"+?, last_error=?", delay, failure.Error())
+	}
+	return errors.Join(failure, err)
+}
+
+// Retry resets the failed job's budget. Concurrent retries cannot reset
+// a live claim or schedule a second copy.
+func Retry(ctx context.Context, db *sql.DB, id int64) (bool, error) {
+	result, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET failed_at=NULL,last_error=NULL,attempts=0,available_at=0 WHERE id=? AND failed_at IS NOT NULL", id)
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n == 1, err
+}

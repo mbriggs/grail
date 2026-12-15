@@ -97,10 +97,23 @@ the worker inserts it and deletes the job in one transaction. A missing,
 expired or replaced token rolls both writes back. An external printer could
 still print twice after a crash.
 
-Run `go test -race -run '^TestStockJobs$' .` from this directory. A subprocess
-exits after a durable claim. The test moves the deadline into the past and
-races four connections for the same row. It does not wait a minute, test
-power loss or implement a supervisor, lease renewal or retry limits.
+Run `go test -race -run 'TestStockJobs|TestLabelWorkerShutdown' .` here.
+A subprocess exits after a durable claim. The test moves the deadline
+into the past and races four connections for the same row. The shutdown
+test uses `job.Worker` to finish, release or park a label depending on
+how the handler responds to cancellation.
+
+The [external worker trial](../../internal/sqlitejob/worker.go) rounds
+scheduled times up to milliseconds, chooses due rows by ID and renews
+every 20 seconds. A busy claim or acknowledgement returns an error to
+the poller. A busy renewal retries within the last confirmed lease.
+A failed acknowledgement can leave work for redelivery on expiry.
+A handler failure waits three seconds by default. Five unsuccessful
+attempts exhaust the default budget, including crashes. Failed jobs stay
+available for explicit retry with the same ID. These checks exercise
+process exit and WAL contention. Power loss and sustained fairness
+remain untested. [D52](../../DECISIONS.md#d52-how-should-a-sqlite-queue-fit-into-a-worker)
+discusses the public API.
 
 ## Cache product labels
 

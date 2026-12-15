@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"grail/internal/jobrun"
 )
 
 var (
@@ -241,27 +243,7 @@ func RunCursor[V any](ctx context.Context, s Step, start V, fn func(*Cursor[V]) 
 // Only a single chain of wrappers around a pause commits a page.
 // errors.Is alone would also accept a pause joined with a write failure.
 func wrappedOnly(err, target error) bool {
-	return singleCause(err, func(e error) bool { return e == target })
-}
-
-// A singleton Join is a wrapper. At a fork we cannot classify the
-// entire error by one branch. Bound malformed or cyclic unwrap chains.
-func singleCause(err error, match func(error) bool) bool {
-	for depth := 0; depth < 64 && err != nil; depth++ {
-		if match(err) {
-			return true
-		}
-		if joined, ok := err.(interface{ Unwrap() []error }); ok {
-			children := joined.Unwrap()
-			if len(children) != 1 {
-				return false
-			}
-			err = children[0]
-		} else {
-			err = errors.Unwrap(err)
-		}
-	}
-	return false
+	return jobrun.SingleCause(err, func(e error) bool { return e == target })
 }
 
 func (p *ResumePolicy[T]) finish(a *attemptResult, c *continuation, tx bool, err error) error {

@@ -414,7 +414,7 @@ transactional enqueue contract. Keep the worker implementation native.
 Solid Queue's supervisor can fail orphaned executions. The trial instead
 uses Grail's PostgreSQL redelivery rule for expired leases. This can repeat
 external effects. The [storage code](internal/sqlitejob/queue.go) costs
-90 lines including renewal and release, with no new public or generated code. Each enqueue, claim and
+90 lines at 9aad7be including renewal and release, with no new public or generated code. Each enqueue, claim and
 acknowledgement takes one SQL statement. The test adds a domain write and
 transaction control at completion. This establishes semantics only.
 Measure throughput, allocations and build impact before exposing a worker.
@@ -1211,3 +1211,62 @@ a new delivery inserts one receipt and updates it twice on success. Three
 300 ms local PostgreSQL runs accepting distinct short messages and routing
 each to an empty handler used 174 allocations and about 13.5 KB per pair.
 That excludes HTTP, TLS and application SQL.
+
+### D52. How should a SQLite queue fit into a worker?
+
+Recommend a typed queue in `grail/job/sqlite` with native transaction
+arguments. Reuse `job.Worker` for polling, grace and lifecycle. The
+following is proposed application code.
+
+```go
+const labels sqlitejob.Queue[StockChange] = "inventory.labels"
+
+// In the transaction that edits stock
+if err := labels.Enqueue(ctx, tx, change); err != nil {
+    return err
+}
+
+// In the worker process
+worker := job.Worker{Queues: []job.Poll{
+    labels.Poll(db, printLabel),
+}}
+return worker.Run(ctx)
+```
+
+Here `printLabel(ctx, id, change)` returns an error and uses the stable
+job ID to deduplicate external sends. Offer a transactional completion
+path separately for short database effects. Never hold the SQLite writer
+during an external call. A single queue type accepting either engine
+would defer a wrong transaction choice until runtime. Separate types cost
+an import and a declaration when one application runs on both engines.
+
+The [internal runner](internal/sqlitejob/worker.go) takes bytes and a
+fixed retry policy. The [inventory trial](examples/sqlite/queue_test.go)
+still supplies its own poll closure and JSON decoding. Before exposing
+the typed API, compare that code with the proposal, exercise malformed
+payloads and operator retries, and integrate recorded failures with
+worker reporting. Today the shared worker sees a SQLite handler error
+as a poll error and uses its idle delay even after a committed retry.
+
+Use five attempts by default, including crashed claims. Expiry after the
+last permitted attempt parks the row on the next claim without calling
+the handler. Retry resets the budget. A clean interruption during worker
+shutdown restores one attempt. The [lease investigation](docs/formal.md#sqlite-lease-ownership)
+shows why that restoration requires a new token. Active Job counts the
+original execution in retry_on. Solid Queue can fail an orphan immediately.
+Here an external effect may occur more than once before exhaustion.
+
+Compared with 9aad7be, the trial adds 112 SQLite implementation lines.
+The shared timing and error code moves 74 net lines out of job into 103
+internal lines. No public or generated API changes. Five warm dependency
+compiles on macOS arm64 measured median 22 ms and 299,858 archive bytes
+for the previous SQLite package, 24 ms and 370,804 bytes for the trial
+and 17 ms and 77,136 bytes for the shared package. These are isolated
+Go compiler invocations, excluding linking and the PostgreSQL package.
+
+Run `go test -run '^$' -bench BenchmarkDelivery -benchmem -benchtime=500ms -count=5 ./internal/sqlitejob`.
+A serial WAL enqueue, claim and delete used three statements in both
+paths. Five runs on an M5 Pro measured median 311 µs and 62 allocations
+for storage alone and 399 µs and 80 allocations through the empty handler
+(about 3,200 and 2,500 jobs/s). Timing ranges overlapped. This excludes
+JSON decoding, polling sleeps, competing writers and periodic renewals.

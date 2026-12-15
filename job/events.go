@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"grail/internal/jobrun"
 	"grail/report"
 )
 
@@ -407,7 +408,7 @@ type attemptError struct {
 func (e *attemptError) Unwrap() error { return e.error }
 
 func isAttemptError(err error) bool {
-	return singleCause(err, func(e error) bool { _, ok := e.(*attemptError); return ok })
+	return jobrun.SingleCause(err, func(e error) bool { _, ok := e.(*attemptError); return ok })
 }
 
 func (e Event) logLevel() slog.Level {

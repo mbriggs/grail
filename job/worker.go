@@ -7,6 +7,8 @@ import (
 	"runtime/debug"
 	"sync"
 	"time"
+
+	"grail/internal/jobrun"
 )
 
 // Poll attempts one job and reports whether it found work. A worker with
@@ -63,7 +65,7 @@ func (w Worker) Drain(ctx context.Context) error {
 	return nil
 }
 
-var errGraceExpired = errors.New("job: worker grace expired")
+var errGraceExpired = jobrun.ErrGraceExpired
 
 // Run stops accepting work on cancellation. It lets active polls finish
 // during Grace, then cancels their contexts and waits for them to return.
@@ -130,7 +132,7 @@ func (w Worker) Run(ctx context.Context) error {
 // A retry or a parked job made progress. An interrupted acknowledgement
 // or an independent poll error still needs the idle delay to avoid spinning.
 func recordedFailure(err error) bool {
-	return singleCause(err, func(e error) bool {
+	return jobrun.SingleCause(err, func(e error) bool {
 		attempt, ok := e.(*attemptError)
 		return ok && attempt.recorded
 	})

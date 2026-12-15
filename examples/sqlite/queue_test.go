@@ -2,16 +2,20 @@ package sqlite
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"grail/examples/sqlite/inventory"
 	"grail/internal/sqlitejob"
+	"grail/job"
 	"grail/record/sqlite"
 )
 
@@ -179,4 +183,82 @@ func raceForStockJob(t *testing.T, workers []*sql.DB) sqlitejob.Claim {
 		t.Fatalf("got %d claims", len(winners))
 	}
 	return winners[0]
+}
+
+func TestLabelWorkerShutdown(t *testing.T) {
+	for _, mode := range []string{"finish", "release", "mixed"} {
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			db, err := Open(ctx, filepath.Join(t.TempDir(), "shop.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			if _, err := db.ExecContext(ctx, sqlitejob.Schema); err != nil {
+				t.Fatal(err)
+			}
+			change := StockChange{ProductID: 7, Count: 9, Revision: 2}
+			payload, err := json.Marshal(change)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := sqlitejob.Enqueue(ctx, db, labelsQueue, payload); err != nil {
+				t.Fatal(err)
+			}
+			r := sqlitejob.Runner{Queue: labelsQueue, Attempts: 1}
+			run, stop := context.WithCancel(ctx)
+			defer stop()
+			failure := errors.New("printer unavailable")
+			var reported error
+			poll := func(work context.Context) (bool, error) {
+				return r.PerformOne(work, db, func(handler context.Context, _ int64, payload []byte) error {
+					var got StockChange
+					if err := json.Unmarshal(payload, &got); err != nil || got != change {
+						return errors.New("invalid stock change")
+					}
+					stop()
+					if mode == "finish" {
+						return nil
+					}
+					<-handler.Done()
+					if mode == "mixed" {
+						return errors.Join(handler.Err(), failure)
+					}
+					return fmt.Errorf("interrupted: %w", handler.Err())
+				})
+			}
+			worker := job.Worker{Queues: []job.Poll{poll}, Grace: time.Millisecond, OnError: func(err error) { reported = err }}
+			if err := worker.Run(run); err != nil || ctx.Err() != nil {
+				t.Fatal(err, ctx.Err())
+			}
+			if mode == "mixed" {
+				if !errors.Is(reported, failure) {
+					t.Fatal(reported)
+				}
+				var n int
+				if err := db.QueryRowContext(ctx, "SELECT count(*) FROM grail_jobs_pending WHERE failed_at IS NOT NULL").Scan(&n); err != nil || n != 1 {
+					t.Fatal(n, err)
+				}
+				return
+			}
+			if reported != nil {
+				t.Fatal(reported)
+			}
+			printed := 0
+			worker.Queues = []job.Poll{func(ctx context.Context) (bool, error) {
+				return r.PerformOne(ctx, db, func(_ context.Context, _ int64, data []byte) error {
+					if !bytes.Equal(data, payload) {
+						return errors.New("changed payload")
+					}
+					printed++
+					return nil
+				})
+			}}
+			if err := worker.Drain(ctx); err != nil || (mode == "release") != (printed == 1) {
+				t.Fatal(err, printed)
+			}
+		})
+	}
 }

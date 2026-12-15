@@ -6,7 +6,9 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
-	"errors"
+	"time"
+
+	"grail/internal/jobrun"
 )
 
 const Schema = `
@@ -16,16 +18,33 @@ CREATE TABLE grail_jobs_pending (
  payload BLOB NOT NULL,
  available_at INTEGER NOT NULL DEFAULT 0,
  attempts INTEGER NOT NULL DEFAULT 0,
+ failed_at INTEGER,
+ last_error TEXT,
  token TEXT
 ) STRICT;
-CREATE INDEX grail_jobs_ready ON grail_jobs_pending(queue, available_at, id);`
+CREATE INDEX grail_jobs_ready ON grail_jobs_pending(queue, available_at, id) WHERE failed_at IS NULL;`
 
 type writer interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
 }
 
 func Enqueue(ctx context.Context, tx writer, queue string, payload []byte) error {
-	_, err := tx.ExecContext(ctx, "INSERT INTO grail_jobs_pending(queue,payload) VALUES(?,?)", queue, payload)
+	return EnqueueAt(ctx, tx, queue, payload, time.Time{})
+}
+
+func EnqueueAt(ctx context.Context, tx writer, queue string, payload []byte, at time.Time) error {
+	// Round up so millisecond storage cannot make a future job eligible early.
+	var due int64
+	if !at.IsZero() {
+		if at.Year() < 1 || at.Year() > 9999 {
+			return errSchedule
+		}
+		due = at.UnixMilli()
+		if at.Nanosecond()%1_000_000 != 0 {
+			due++
+		}
+	}
+	_, err := tx.ExecContext(ctx, "INSERT INTO grail_jobs_pending(queue,payload,available_at) VALUES(?,?,?)", queue, payload, due)
 	return err
 }
 
@@ -38,7 +57,7 @@ type Claim struct {
 
 const (
 	now      = "CAST(unixepoch('subsec') * 1000 AS INTEGER)"
-	deadline = now + "+60000"
+	deadline = now + "+?"
 	owned    = " WHERE id=? AND token=? AND available_at>" + now
 )
 
@@ -49,20 +68,20 @@ func Take(ctx context.Context, db *sql.DB, queue string) (Claim, error) {
 	err := db.QueryRowContext(ctx, `UPDATE grail_jobs_pending
  SET token=?, attempts=attempts+1, available_at=`+deadline+`
  WHERE id=(SELECT id FROM grail_jobs_pending
- WHERE queue=? AND available_at<=`+now+`
+ WHERE queue=? AND failed_at IS NULL AND available_at<=`+now+`
  ORDER BY id LIMIT 1)
- RETURNING id,attempts,payload`, c.token, queue).Scan(&c.ID, &c.Attempt, &c.Payload)
+ RETURNING id,attempts,payload`, c.token, jobrun.Lease.Milliseconds(), queue).Scan(&c.ID, &c.Attempt, &c.Payload)
 	if err != nil {
 		return Claim{}, err
 	}
 	return c, nil
 }
 
-var ErrLost = errors.New("sqlitejob: claim lost")
+var ErrLost = jobrun.ErrClaimLost
 
 // Renew must acquire the writer before sampling the database clock.
 func (c Claim) Renew(ctx context.Context, db *sql.DB) error {
-	return c.apply(ctx, db, "UPDATE grail_jobs_pending SET available_at="+deadline)
+	return c.apply(ctx, db, "UPDATE grail_jobs_pending SET available_at="+deadline, jobrun.Lease.Milliseconds())
 }
 
 // Release returns interrupted work after the handler has stopped. Reuse
@@ -77,8 +96,8 @@ func (c Claim) Finish(ctx context.Context, tx writer) error {
 	return c.apply(ctx, tx, "DELETE FROM grail_jobs_pending")
 }
 
-func (c Claim) apply(ctx context.Context, tx writer, statement string) error {
-	result, err := tx.ExecContext(ctx, statement+owned, c.ID, c.token)
+func (c Claim) apply(ctx context.Context, tx writer, statement string, args ...any) error {
+	result, err := tx.ExecContext(ctx, statement+owned, append(args, c.ID, c.token)...)
 	if err != nil {
 		return err
 	}

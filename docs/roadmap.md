@@ -5,8 +5,8 @@ roadmap. Reviews suggest work. Prioritize it by the application behavior
 at risk, the evidence we can establish and the complexity we can remove.
 
 The verification and build baselines are in place. The scaffold, inline
-reference and mail trials await D48–D51. Continue independent work on
-SQLite worker semantics. Use the [fixed workloads](record.md#pointer-tag-baseline)
+reference, mail and SQLite worker trials await D48–D52. Continue with
+the job installation baseline (D22). Use the [fixed workloads](record.md#pointer-tag-baseline)
 to assess the cost of new public APIs.
 Fix reproduced correctness defects as they surface. Close items with
 evidence in the [coverage ledger](../COVERAGE.md), [record specification](record.md)
@@ -360,12 +360,13 @@ can involve a package, editable generated code or a library integration.
 - [x] **SQLite queue trial.** [Inventory label jobs](../examples/sqlite/queue_test.go)
   exercise transactional enqueue, rollback, process exit, concurrent
   claims and stale completion under native writer serialization.
-- [ ] **SQLite worker.** Specify scheduling, busy handling, retries,
-  exhaustion, renewal and drain before exposing a public worker.
-  Verify the worker against the [lease histories](formal.md#sqlite-lease-ownership).
-  Measure throughput, allocations and build cost
-  against the trial. Repeat the inventory checks through a public worker
-  and verify redelivery after a lease expires.
+- [x] **SQLite worker trial.** [Inventory shutdown](../examples/sqlite/README.md#queue-a-label-after-a-stock-edit)
+  and [WAL checks](../internal/sqlitejob/worker_test.go) exercise scheduling,
+  contention, retries, exhaustion, renewal and drain. [D52](../DECISIONS.md#d52-how-should-a-sqlite-queue-fit-into-a-worker)
+  compares storage and worker costs.
+- [ ] **SQLite worker API.** Resolve D52. Repeat the inventory checks
+  through a typed public worker, including redelivery after expiry,
+  malformed input, failure reporting and the [lease histories](formal.md#sqlite-lease-ownership).
 - [x] **Solid Queue polling and recovery.**
   [PostgreSQL polling](../job/poll_bench_test.go) measured three client
   statements without an observer and five with one, including under a
