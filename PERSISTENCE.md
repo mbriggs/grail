@@ -732,10 +732,13 @@ need distinct evidence before claiming input parity.
 
 ### Defaults and explicit null
 
-The [second private experiment](examples/store/inventory/defaults_experiment_test.go)
-adds a test-only restock rule. The database supplies seven units and enables
-the rule by default. An explicit null disables the threshold and zero means
-empty stock. The same typed input supports insert and edit.
+The [generated restock rule](recordgen/testdata/rules_test.go) uses
+`params.Permit` for both operations. The database computes seven units
+with `abs(-7)` and enables the rule by default. A new draft starts with
+a nil threshold. On insert, the operation checks which keys were present
+and passes those assignments to `Create`. An explicit null disables the
+threshold and zero means empty stock. On edit, apply the input to the
+loaded record and pass the result to `Save`.
 
 | Submitted units | Insert | Edit |
 |---|---|---|

@@ -102,6 +102,11 @@ A quoted `'007'` stays `"007"`. In a live Active Record comparison,
 Grail uses those stored values from the start so [clearing the fields](recordgen/testdata/sqlite_test.go)
 to an empty string or SQL NULL counts as an edit. For real numbers and
 computed defaults, use explicit assignments to override the database.
+For [JSON input](recordgen/testdata/rules_test.go), keep the submitted
+keys until insertion. If a nullable threshold defaults to a SQL expression,
+an absent key and an explicit null can both leave the draft field nil.
+Omit the assignment for an absent key. For a submitted value, pass
+`RestockRules.Units.SetPtr(row.Units)` to `Create` so nil writes SQL NULL.
 
 For PostgreSQL numeric columns, `New` preserves finite decimal literals
 without a floating-point conversion. Each draft owns its coefficient.

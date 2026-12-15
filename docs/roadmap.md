@@ -494,11 +494,13 @@ changes. Reject missing behavior. Record public tradeoffs before adoption.
 - [x] **Native SQL reads.** [Editable rows](../AREL.md#editing-rows-selected-by-native-sql)
   keep generated projections for native filters and PostgreSQL table
   functions. Verify stale writes and reject custom scans before saving.
-- [ ] **SQL messages and defaults (D5).** Exercise constraint precedence,
-  ambiguous SQLite errors and explicit zero versus omission through
-  production writes. Transfer the useful [constraint](../examples/store/inventory/constraint_experiment_test.go)
-  and [default](../examples/store/inventory/defaults_experiment_test.go)
-  assertions before removing the two private prototypes.
+- [x] **Submitted defaults (D5).** [Generated rule histories](../recordgen/testdata/rules_test.go)
+  replace the private store with permitted JSON, explicit insert assignments
+  and revision-checked edits on both engines.
+- [ ] **SQL messages (D5).** Exercise constraint precedence and ambiguous
+  SQLite errors through production writes. Transfer the useful
+  [constraint assertions](../examples/store/inventory/constraint_experiment_test.go)
+  before removing the private prototype.
 
 ## Completion standard
 

@@ -104,6 +104,8 @@ func TestRecordScan(t *testing.T) {
   note text DEFAULT 'first
 second', enabled boolean NOT NULL DEFAULT true,
   delta bigint NOT NULL DEFAULT -5, amount bigint DEFAULT 7, computed bigint NOT NULL DEFAULT (abs(-9)));
+ CREATE TABLE restock_rules(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, units bigint DEFAULT (abs(-7)),
+   enabled boolean NOT NULL DEFAULT TRUE, lock_version bigint NOT NULL DEFAULT 0);
  CREATE TABLE tallies(tenant TEXT NOT NULL, slot bigint NOT NULL, likes bigint, replies bigint, lock_version bigint NOT NULL DEFAULT 0, counted_at timestamptz, PRIMARY KEY(tenant,slot));
  INSERT INTO tallies(tenant,slot) VALUES('a',1),('a',2),('b',1);
  CREATE TABLE tally_events(id bigint PRIMARY KEY NOT NULL, tenant TEXT, slot bigint, kind TEXT NOT NULL, parent_id bigint REFERENCES tally_events(id), children bigint, FOREIGN KEY(tenant,slot) REFERENCES tallies(tenant,slot));
@@ -181,7 +183,7 @@ second', enabled boolean NOT NULL DEFAULT true,
  AND current_setting('TimeZone')='Asia/Kathmandu'`).Scan(&restored); err != nil || !restored {
 		t.Fatal("inspection changed session settings", err)
 	}
-	if len(tables) != 19 || tables[3].Name != "products" || tables[3].Columns[0].Sequence == "" {
+	if len(tables) != 20 || tables[3].Name != "products" || tables[3].Columns[0].Sequence == "" {
 		t.Fatalf("serial sequence missing: %+v", tables)
 	}
 	if _, err := recordgen.SQLite.Source("models", tables); err == nil {
@@ -200,8 +202,8 @@ second', enabled boolean NOT NULL DEFAULT true,
 	if err := os.WriteFile(test, []byte(scanTest), 0600); err != nil {
 		t.Fatal(err)
 	}
-	indexes := filepath.Join(dir, "index_test.go")
-	copyModelTest(t, indexes)
+	copyModelTest(t, filepath.Join(dir, "index_test.go"))
+	copyModelTest(t, filepath.Join(dir, "rules_test.go"))
 	native := filepath.Join(dir, "native_upsert_test.go")
 	copyModelTest(t, native)
 	runGeneratedTest(t, "grail.test/recordscan", dir, "GRAIL_TEST_URL="+db.Config().ConnString(), "TEST_NAMESPACE="+ns)

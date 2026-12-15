@@ -58,6 +58,8 @@ func TestSQLiteAssociations(t *testing.T) {
   note text DEFAULT 'first
 second', enabled boolean NOT NULL DEFAULT '1',
   delta bigint NOT NULL DEFAULT ((-5)), amount bigint DEFAULT ((7)), computed bigint NOT NULL DEFAULT (abs(-9)));
+ CREATE TABLE restock_rules(id INTEGER PRIMARY KEY, units bigint DEFAULT (abs(-7)),
+   enabled boolean NOT NULL DEFAULT TRUE, lock_version bigint NOT NULL DEFAULT 0);
  CREATE TABLE tallies(tenant TEXT COLLATE NOCASE NOT NULL, slot INTEGER NOT NULL, likes INTEGER, replies INTEGER, lock_version INTEGER NOT NULL DEFAULT 0, counted_at DATETIME, PRIMARY KEY(tenant,slot));
  INSERT INTO tallies(tenant,slot) VALUES('a',1),('a',2),('b',1);
  CREATE TABLE tally_events(id INTEGER PRIMARY KEY NOT NULL, tenant TEXT, slot INTEGER, kind TEXT NOT NULL, parent_id INTEGER REFERENCES tally_events(id), children INTEGER, FOREIGN KEY(tenant,slot) REFERENCES tallies(tenant,slot));
@@ -148,7 +150,7 @@ second', enabled boolean NOT NULL DEFAULT '1',
 	if err := os.WriteFile(test, cases, 0600); err != nil {
 		t.Fatal(err)
 	}
-	indexes := filepath.Join(dir, "index_test.go")
-	copyModelTest(t, indexes)
+	copyModelTest(t, filepath.Join(dir, "index_test.go"))
+	copyModelTest(t, filepath.Join(dir, "rules_test.go"))
 	runGeneratedTest(t, "grail.test/sqliteassoc", dir, "TEST_SQLITE_PATH="+path)
 }

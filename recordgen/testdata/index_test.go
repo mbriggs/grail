@@ -11,6 +11,7 @@ import (
 // Both engines run this test against compiled generated models. The indexes
 // have the same intent, expressed using each engine's own syntax.
 func testNamedIndexes(t *testing.T, db indexDB) {
+	t.Run("rule defaults", func(t *testing.T) { testRuleDefaultHistories(t, db) })
 	t.Run("computed revision", func(t *testing.T) { testComputedRevision(t, db) })
 	t.Run("new", func(t *testing.T) { testDraftDefaults(t, db) })
 	t.Run("binary defaults", func(t *testing.T) { testBinaryDefaults(t, db) })
