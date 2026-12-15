@@ -321,6 +321,15 @@ to verify.
 - [x] **SQLite worker leases.** [TLC and two WAL connections](formal.md#sqlite-lease-ownership)
   caught all three weakened ownership checks, including a delayed renewal
   when graceful release lets the next claimant reuse the attempt number.
+- [ ] **Interrupted PostgreSQL commits.** Adapt the [Rails interruption study](https://github.com/rafaelfranca/rails-formal/tree/6020ad7f882d822a78a9116cdc14613440e2e0c6/active_record/interrupt)
+  to [Grail transaction callbacks](../record/transaction.go). Model one
+  transaction and one savepoint. Separate sending COMMIT, the server's
+  decision and receipt of the reply. Check that callbacks fire at most
+  once, only for a confirmed outcome, and neither fires for an ambiguous
+  commit. Replay cancellation and lost replies against real PostgreSQL,
+  checking durable rows from a second connection. Compare with a direct
+  Go fault test and keep the model only if it adds coverage or clarifies
+  a protocol change.
 
 ## Then · Verify remaining Rails application capabilities
 
