@@ -1324,8 +1324,10 @@ and denied fields. The parser matches Rails' hidden-first markup and rejects
 additional pairs even when the final value looks valid.
 
 [Campfire settings](examples/campfire/invitation_test.go) check malformed
-checkbox pairs over URL-encoded and multipart requests. A bad pair leaves
-the whole PostgreSQL account unchanged, even alongside a valid change.
+checkbox pairs over URL-encoded and multipart requests. A bad pair or a file under a
+setting key leaves the whole PostgreSQL account unchanged, even alongside
+a valid change. The file cases include absent, unchecked and checked text
+controls under the same key.
 [Chromium](examples/campfire/testdata/settings.mjs) checks the ordered
 form entries and saves all eight combinations of three settings. This
 covers scalar checkboxes with a hidden fallback. Lists use separate names.

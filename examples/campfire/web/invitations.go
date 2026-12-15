@@ -62,8 +62,12 @@ func (a *app) resetCode(w http.ResponseWriter, r *http.Request, s chat.Session) 
 
 // Only a checked box can follow its hidden fallback. Omission leaves the
 // setting unchanged, including when mail delivery is disabled.
-func setting(form url.Values, key string) (*bool, bool) {
-	values, present := form["account[settings]["+key+"]"]
+func setting(r *http.Request, key string) (*bool, bool) {
+	name := "account[settings][" + key + "]"
+	if r.MultipartForm != nil && len(r.MultipartForm.File[name]) != 0 {
+		return nil, false
+	}
+	values, present := r.PostForm[name]
 	if !present {
 		return nil, true
 	}
@@ -75,9 +79,9 @@ func setting(form url.Values, key string) (*bool, bool) {
 }
 
 func (a *app) settings(w http.ResponseWriter, r *http.Request, s chat.Session) {
-	verify, okVerify := setting(r.PostForm, "verify_email_addresses")
-	emoji, okEmoji := setting(r.PostForm, "restrict_custom_emoji_to_administrators")
-	rooms, okRooms := setting(r.PostForm, "restrict_room_creation_to_administrators")
+	verify, okVerify := setting(r, "verify_email_addresses")
+	emoji, okEmoji := setting(r, "restrict_custom_emoji_to_administrators")
+	rooms, okRooms := setting(r, "restrict_room_creation_to_administrators")
 	if !okVerify || !okEmoji || !okRooms {
 		http.Error(w, "Invalid setting.", http.StatusBadRequest)
 		return

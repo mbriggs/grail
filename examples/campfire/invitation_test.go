@@ -657,6 +657,14 @@ func TestSettingPairs(t *testing.T) {
 			t.Fatalf("invalid pair %q changed account", bad)
 		}
 	}
+	for _, pair := range [][]string{nil, {"0"}, {"0", "1"}} {
+		v := verifySetting(!before.VerifyEmailAddresses)
+		v[room] = pair
+		expect(t, admin.requestFile("/account", v, room, "setting.txt", []byte("1")), 400, "")
+		if !reflect.DeepEqual(read(), before) {
+			t.Fatalf("file with values %q changed account", pair)
+		}
+	}
 	v := verifySetting(!before.VerifyEmailAddresses)
 	v.Set("account[settings][join_code]", "ignored")
 	expect(t, admin.request("/account", v, nil), 302, "/account/edit")

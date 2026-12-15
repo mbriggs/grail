@@ -118,6 +118,7 @@ github.com/mbriggs/grail/cmd/grail.TestNewAppTidyEnvironment
 github.com/mbriggs/grail/cmd/grail.TestNewApp
 github.com/mbriggs/grail/cmd/grail.TestReleasedShop
 github.com/mbriggs/grail/examples/campfire.TestWorkerReport
+github.com/mbriggs/grail/examples/campfire.TestSettingPairs
 github.com/mbriggs/grail/examples/campfire.TestTimelineRevalidation
 github.com/mbriggs/grail/examples/campfire.TestMessageEditFrame
 github.com/mbriggs/grail/examples/campfire.TestRequestReport
