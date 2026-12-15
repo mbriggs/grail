@@ -4,10 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+
+	"grail/internal/jobrun"
 )
 
 // Queue is the typed inventory trial. Encoding happens before insertion.
-// A decoding error belongs to the attempt, just like a handler failure.
+// A decoding error parks the claim before the handler runs.
 type Queue[T any] string
 
 func (q Queue[T]) Enqueue(ctx context.Context, tx writer, value T) error {
@@ -29,7 +31,7 @@ func (q Queue[T]) Poll(db *sql.DB, handle func(context.Context, int64, T) error)
 	return func(ctx context.Context) (bool, error) {
 		return r.PerformOne(ctx, db, func(work context.Context, id int64, payload []byte) error {
 			var value T
-			if err := json.Unmarshal(payload, &value); err != nil {
+			if err := jobrun.Decode(payload, &value); err != nil {
 				return err
 			}
 			return handle(work, id, value)

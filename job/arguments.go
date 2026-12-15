@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"grail/internal/jobrun"
 	"grail/record"
 )
 
@@ -17,9 +18,9 @@ var (
 	// ErrSerialization marks arguments that could not be encoded for storage.
 	ErrSerialization = errors.New("job: cannot serialize arguments")
 	// ErrDeserialization includes invalid JSON values and failed record lookups.
-	ErrDeserialization = errors.New("job: cannot deserialize arguments")
+	ErrDeserialization = jobrun.ErrDeserialization
 	// ErrInvalidPayload parks a malformed payload unless a rule handles it.
-	ErrInvalidPayload = errors.New("job: invalid payload")
+	ErrInvalidPayload = jobrun.ErrInvalidPayload
 	// ErrRecordNotFound distinguishes a deleted reference from a transient error.
 	ErrRecordNotFound = errors.New("job: referenced record not found")
 )
@@ -66,16 +67,8 @@ func hasJSONNUL(data []byte) bool {
 	}
 }
 
-func unmarshalPayload(data []byte, dest any) (err error) {
-	defer func() {
-		if recover() != nil {
-			err = fmt.Errorf("%w: %w: JSON unmarshaler panicked", ErrDeserialization, ErrInvalidPayload)
-		}
-	}()
-	if err := json.Unmarshal(data, dest); err != nil {
-		return fmt.Errorf("%w: %w: %w", ErrDeserialization, ErrInvalidPayload, err)
-	}
-	return nil
+func unmarshalPayload(data []byte, dest any) error {
+	return jobrun.Decode(data, dest)
 }
 
 // Reference persists only a key. Load the current row inside Runner.Resolve.

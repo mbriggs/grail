@@ -1287,21 +1287,28 @@ StockChange directly to Enqueue and receives one in its handler. The
 runner still owns retries and reporting. A malformed label
 used to report a poll outage and leave a valid label waiting for the
 idle interval. Both engines now share [attempt reporting](internal/jobrun/attempt.go).
-The trial checks a quiet retry, one terminal report, operator correction
+The trial checks quiet handler retries, one terminal report, operator correction
 of the payload by SQL and another attempt under the original job ID.
 It does not define a public payload editing or failure inspection API.
 
-The trial adds 38 internal lines and removes nine net lines from the
+The initial trial at 90d9b24 added 38 internal lines and removed nine net lines from the
 inventory test while extending it to all five attempts. No shipped
 application, generated code or public package changed. A compile probe
 rejected a string payload, a pgx transaction and a string handler for
 the stock queue. The type checks each call. Two programs can still give
 the same name to incompatible payloads. SQLite stores JSON bytes and can
-round-trip an embedded NUL. PostgreSQL JSONB cannot. A malformed SQLite
-payload consumes the ordinary retry budget. PostgreSQL parks invalid
-payloads by default. Recommend the PostgreSQL default for typed SQLite
-queues. Repeating the same decode cannot repair malformed JSON. Keep
-ordinary retries for handler failures and test both paths before publishing.
+round-trip an embedded NUL. PostgreSQL JSONB cannot.
+
+Recommend parking malformed arguments on the first attempt. Active Job
+deserializes before perform and allows explicit exception rules. Solid
+Queue records an unhandled failure. The [shared decoder](internal/jobrun/decode.go)
+now gives the SQLite trial the same default as PostgreSQL. Bad JSON,
+a wrong value type and a panicking unmarshaler all bypass the handler.
+An ordinary JSON error from a handler still gets five attempts. The
+[WAL comparison](internal/sqlitejob/typed_test.go) checks the durable row
+and report count after each attempt. Moving from five attempts to one
+saves four claims and four outcome updates per invalid job. It cannot
+correct an incompatible deployment. Retry by ID after repair.
 
 An overlay compared manual JSON with Queue on a serial WAL connection
 at 48fda13 plus the trial. Both encoded and decoded the same three

@@ -114,8 +114,8 @@ func TestScheduledAttempts(t *testing.T) {
 }
 
 func TestLostFailure(t *testing.T) {
-	for _, limit := range []int{1, 2} {
-		t.Run([]string{"", "park", "retry"}[limit], func(t *testing.T) {
+	for _, mode := range []string{"park", "retry", "invalid"} {
+		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
 			db, other := openQueue(t)
 			var events []report.Event
@@ -125,7 +125,13 @@ func TestLostFailure(t *testing.T) {
 			}
 			var replacement Claim
 			failure := errors.New("offline")
-			r := Runner{Queue: "q", Attempts: limit}
+			r := Runner{Queue: "q"}
+			switch mode {
+			case "park":
+				r.Attempts = 1
+			case "invalid":
+				failure = jobrun.ErrInvalidPayload
+			}
 			worked, err := r.PerformOne(ctx, db, func(ctx context.Context, _ int64, _ []byte) error {
 				expire(t, other)
 				var err error

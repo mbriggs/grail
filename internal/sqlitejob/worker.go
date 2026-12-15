@@ -65,13 +65,14 @@ func (r Runner) execute(ctx context.Context, db *sql.DB, c Claim, polled time.Ti
 	}
 	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
+	park := c.Attempt >= r.Attempts || errors.Is(failure, jobrun.ErrInvalidPayload)
 	switch {
 	case failure == nil:
 		err = c.Finish(finish, db)
 	case jobrun.Interrupted(ctx, failure):
 		failure = nil
 		err = c.Release(finish, db)
-	case c.Attempt >= r.Attempts:
+	case park:
 		err = c.apply(finish, db, "UPDATE grail_jobs_pending SET token=NULL, failed_at="+now+", last_error=?", failure.Error())
 	default:
 		delay := r.Wait.Milliseconds()
@@ -80,7 +81,7 @@ func (r Runner) execute(ctx context.Context, db *sql.DB, c Claim, polled time.Ti
 		}
 		err = c.apply(finish, db, "UPDATE grail_jobs_pending SET token=NULL, available_at="+now+"+?, last_error=?", delay, failure.Error())
 	}
-	return jobrun.Finish(finish, failure, err, c.Attempt >= r.Attempts)
+	return jobrun.Finish(finish, failure, err, park)
 }
 
 // Retry resets the failed job's budget. Concurrent retries cannot reset

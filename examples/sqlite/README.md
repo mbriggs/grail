@@ -126,10 +126,10 @@ into the past and races four connections for the same row. The shutdown
 test uses `job.Worker` to finish, release or park a label depending on
 how the handler responds to cancellation.
 
-A malformed label exercises the worker's error paths. The first failure
-reaches OnError and schedules a retry. The next ready job runs immediately.
-The handler never receives malformed JSON. The fifth failure reports
-the JSON error once with the queue, job ID and attempt.
+A malformed label parks on the first attempt. The worker reports the
+decode failure once with the queue, job ID and attempt, then immediately
+runs the next ready job. The printer never receives malformed arguments.
+A JSON error while processing a printer response gets ordinary retries.
 The test corrects the parked payload with SQL and retries by ID. Failure
 to record an outcome instead reports a storage error and keeps the idle
 delay, so an unavailable database cannot drive a tight retry loop.

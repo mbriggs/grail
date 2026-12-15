@@ -256,8 +256,7 @@ func TestLabelWorkerShutdown(t *testing.T) {
 	}
 }
 
-// A malformed label must not delay the next valid one or report a transient
-// retry as a poll outage. Force the retry due instead of sleeping.
+// A malformed label must park without delaying the next valid one.
 func TestLabelWorkerFailures(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
@@ -294,22 +293,14 @@ func TestLabelWorkerFailures(t *testing.T) {
 	if err := worker.Run(run); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := errors.AsType[*json.SyntaxError](failure); !ok || len(events) != 0 || len(printed) != 1 || printed[0] != (StockChange{7, 9, 2}) {
-		t.Fatal(failure, len(events), printed)
+	if _, ok := errors.AsType[*json.SyntaxError](failure); !ok || !errors.Is(failure, job.ErrInvalidPayload) || !errors.Is(failure, job.ErrDeserialization) || len(events) != 1 {
+		t.Fatal(failure, len(events))
 	}
-	for attempt := 2; attempt <= 5; attempt++ {
-		if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0 WHERE id=?", invalidID); err != nil {
-			t.Fatal(err)
-		}
-		if _, ok := errors.AsType[*json.SyntaxError](worker.Drain(ctx)); !ok || (attempt < 5 && len(events) != 0) || len(printed) != 1 {
-			t.Fatalf("attempt %d: reports %d printed %v", attempt, len(events), printed)
-		}
-	}
-	if len(events) != 1 {
-		t.Fatal("expected one failure report", len(events))
+	if len(printed) != 1 || printed[0] != (StockChange{7, 9, 2}) {
+		t.Fatal(printed)
 	}
 	e := events[0]
-	if _, ok := errors.AsType[*json.SyntaxError](e.Err); !ok || e.Source != "application.active_job" || e.Handled || e.Fields["job_id"] != fmt.Sprint(invalidID) || e.Fields["queue"] != string(labelsQueue) || e.Fields["attempt"] != "5" {
+	if _, ok := errors.AsType[*json.SyntaxError](e.Err); !ok || e.Source != "application.active_job" || e.Handled || e.Fields["job_id"] != fmt.Sprint(invalidID) || e.Fields["queue"] != string(labelsQueue) || e.Fields["attempt"] != "1" {
 		t.Fatal(e)
 	}
 	// Simulate an operator correcting the parked payload before retry.
