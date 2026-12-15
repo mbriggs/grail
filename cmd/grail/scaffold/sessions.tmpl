@@ -4,6 +4,7 @@ import(
  "context"
  "errors"
  "net/http"
+ "os"
  "time"
 
  domain "<%.Module%>/<%.Domain%>"
@@ -20,6 +21,7 @@ type Sessions struct{
  ApplicationController
  DB <%template "authDB" .%>
  Limits web.Counter
+ ResetEnabled bool
  userID int64
 }
 
@@ -27,6 +29,12 @@ func(c Sessions) routes(mux *http.ServeMux, resource string){
  c.Heading="Account"
  c.Paths=web.Paths("/"+resource)
  c.Limits=cache.NewMemoryCounters(1<<20)
+ if key:=os.Getenv("RESET_KEY");key!=""{
+ passwords,err:=domain.NewPasswords(key)
+ if err!=nil{panic("RESET_KEY must be a hex-encoded 32-byte key")}
+ c.ResetEnabled=true
+ PasswordResets{DB:c.DB,Links:passwords,Limits:c.Limits}.routes(mux)
+ }
  login:=web.Page("session/new",(*Sessions).New)
  account:=web.Page("session/show",(*Sessions).Show)
  c.Views=loadViews(login,account)
@@ -48,9 +56,8 @@ func sessionToken(r *http.Request)string{
  return cookie.Value
 }
 
-func(c *Sessions) transition(token,target string)web.Response{
+func transition(r *http.Request,token,target string)web.Response{
  return func(w http.ResponseWriter)error{
- r:=c.Request
  cookie:=&http.Cookie{Name:web.HostCookieName(r,sessionCookie),Value:token,Path:"/",HttpOnly:true,Secure:web.IsHTTPS(r),SameSite:http.SameSiteLaxMode}
  if token==""{cookie.MaxAge=-1}
  http.SetCookie(w,cookie)
@@ -87,10 +94,10 @@ func(c *Sessions) Create(ctx context.Context)(web.Response,error){
  token,err:=domain.SignIn(ctx,c.DB,email,password,sessionToken(r))
  if report.Single(err)&&errors.Is(err,domain.ErrUnauthorized){return web.Render(c,"session/new",form,http.StatusUnauthorized),nil}
  if err!=nil{return nil,err}
- return c.transition(token,target),nil
+ return transition(c.Request,token,target),nil
 }
 
 func(c *Sessions) Destroy(ctx context.Context)(web.Response,error){
  if err:=domain.SignOut(ctx,c.DB,sessionToken(c.Request));err!=nil{return nil,err}
- return c.transition("","/session/new"),nil
+ return transition(c.Request,"","/session/new"),nil
 }

@@ -312,7 +312,7 @@ permission in the operation. [Campfire sign-in](examples/campfire/PORT.md#return
 retains a signed local path for document navigations. Chromium follows
 the original query after an unsuccessful login and an intervening fetch.
 Rails stores the full request URL. A [fresh app trial](#editable-session-handlers)
-checks the session path separately. The authentication generator remains open.
+checks the session path separately. See [generated authentication](#editable-session-handlers) for the separate scaffold.
 
 [Invalid IDs and wrapped missing rows](web/report_test.go) map to 404.
 A second cause overrides the usual missing row, request size and canceled
@@ -827,13 +827,13 @@ return, session rotation, expiry, logout, replay, a restored pre-login
 CSRF secret and the eleventh attempt in a three-minute IP window.
 [Chromium](cmd/grail/testdata/session.mjs) checks password redisplay and
 revocation in a second browser context on both engines. The limit is
-process-local. The generated flow has no reset mail yet.
+process-local. The browser runner now uses the selected script for each
+flow. Earlier runs always launched the CRUD script.
 
 Login reads the user before bcrypt. One INSERT SELECT rechecks ID,
 email and digest under PostgreSQL FOR SHARE or the SQLite writer.
 Rotation adds a DELETE in the transaction. The account page reads the
-session and user separately. These tests do not race a password change
-against the insert or revoke an already authorized in-flight action.
+session and user separately. An already authorized in-flight action can still finish.
 
 In a separate Go 1.27.3 SQLite shop without CRUD, generation wrote
 90 lines of domain logic, a 120-line controller, 141 lines of tests,
@@ -842,6 +842,39 @@ No handwritten handler or new framework runtime type was required.
 One warm-cache `go test -count=1 ./...` took 1.95 seconds on M5 Pro.
 Domain and web archives were 26.7 and 20.0 MB. Runtime allocations and
 the PostgreSQL compile delta were unmeasured.
+
+### Password reset mail
+
+The [fresh shops](cmd/grail/testdata/passwords.go) install job migrations
+and run real workers with an in-process delivery callback. A reset request
+reads the account and enqueues its ID and a digest of its email and password
+hash. Unknown addresses get the same redirect. The tests check response
+shape, not timing equivalence. A worker rereads the account, drops stale
+requests and issues an encrypted 15-minute link in both MIME alternatives
+using a configured HTTPS origin. The deadline starts on each attempt.
+Delivery can repeat. A provider must handle deduplication and the address
+can still change after the worker's check.
+
+Like the Rails authentication generator, a password change invalidates
+outstanding links. Grail also checks the email and digest in the UPDATE,
+deletes sessions in the same transaction and checks expiry after both
+writes. The [contention test](cmd/grail/testdata/reset_lock.go) identifies
+the blocked PostgreSQL writer by PID during the DELETE. SQLite holds the
+immediate writer and observes a second connection in use. It does not
+observe the driver's precise lock state. A late reset rolls both effects
+back. Two previously verified writers produce one winner and a login
+with the stale credentials cannot create a session. [Chromium](cmd/grail/testdata/passwords.mjs)
+requests a link, corrects a mismatch without password redisplay, verifies
+revocation in another context, signs in again and checks replay.
+
+The [setup guide](README.md#enable-password-resets) uses editable application
+code and existing public APIs. A fresh SQLite shop on Go 1.27.3 added 388
+generated Go lines across the controller, password operation, mailer and
+local worker. No framework runtime type or handwritten handler was added.
+A warm `go test -count=1 ./...` took 1.48 seconds on M5 Pro. The domain
+and web archives measured 27.2 and 20.3 MB. A separate worker run wrote
+a mode 0600 multipart file and exited on SIGTERM. Allocations, provider
+delivery and PostgreSQL build costs remain unmeasured.
 
 ## Scaffold onboarding
 

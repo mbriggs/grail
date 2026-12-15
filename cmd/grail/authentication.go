@@ -68,16 +68,24 @@ CREATE TABLE sessions (
 );
 CREATE INDEX sessions_user ON sessions(user_id);`, dialect.id, dialect.reference)
 	plans := map[string]string{
-		"web/sessions_test.go":                       "sessions_test",
-		filepath.Join(r.Domain, "authentication.go"): "authentication",
-		"web/sessions.go":                            "sessions",
-		"web/templates/session/new.html.grail":       "sign_in.html",
-		"web/templates/session/show.html.grail":      "account.html",
+		filepath.Join(r.Domain, "passwords.go"):                     "passwords",
+		filepath.Join(r.Domain, "password_mailer.go"):               "password_mailer",
+		filepath.Join(r.Domain, "password_mailer/reset.html.grail"): "reset_mail.html",
+		filepath.Join(r.Domain, "password_mailer/reset.text.grail"): "reset_mail.text",
+		"cmd/passwords/main.go":                                     "password_worker",
+		"web/passwords.go":                                          "password_controller",
+		"web/templates/passwords/new.html.grail":                    "password_new.html",
+		"web/templates/passwords/edit.html.grail":                   "password_edit.html",
+		"web/sessions_test.go":                                      "sessions_test",
+		filepath.Join(r.Domain, "authentication.go"):                "authentication",
+		"web/sessions.go":                                           "sessions",
+		"web/templates/session/new.html.grail":                      "sign_in.html",
+		"web/templates/session/show.html.grail":                     "account.html",
 	}
 	if err := c.publishResource(r, plans, dir, "create_authentication", up, "DROP TABLE sessions;\nDROP TABLE users;", path, routes); err != nil {
 		return err
 	}
-	fmt.Println("Run bin/grail db:prepare and go mod tidy. Only /session requires sign-in. Existing routes keep their access rules.")
+	fmt.Println("Run bin/grail g install job, bin/grail db:prepare and go mod tidy. Set RESET_KEY to enable password resets. Only /session requires sign-in. Existing routes keep their access rules.")
 	return nil
 }
 

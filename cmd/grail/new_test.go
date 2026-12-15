@@ -169,11 +169,27 @@ func TestNewApp(t *testing.T) {
 			}
 			checkProductEdits(t, app, backend, edit)
 			command(bin, "g", "authentication")
+			command(bin, "g", "install", "job")
+			copySource("passwords", "passwords_test.go")
+			copySource("reset_lock", "../domain/reset_lock_test.go")
+			checkResetWait(backend, edit)
 			if browser {
+				edit("web/passwords_test.go", "// browser reset", `t.Run("Browser",func(t *testing.T){
+ mux:=http.NewServeMux()
+ mux.Handle("/",web.Routes(db))
+ mux.HandleFunc("GET /test-inbox",func(w http.ResponseWriter,r *http.Request){
+ if err:=worker.Drain(r.Context());err!=nil||len(messages)!=1{t.Error("missing mail",err);w.WriteHeader(500);return}
+ link:=regexp.MustCompile("https://shop[.]example/passwords/[A-Za-z0-9_-]+/edit").FindString(messages[0].Body)
+ w.Write([]byte(strings.TrimPrefix(link,"https://shop.example")))
+ })
+ messages=nil
+ checkBrowser(t,mux,"passwords.mjs")
+ })`)
 				edit("web/sessions_test.go", "handler := web.Routes(db)", `handler := web.Routes(db)
  t.Run("Browser",func(t *testing.T){checkBrowser(t,web.Routes(db),"session.mjs")})`)
 			}
 			edit("web/sessions.go", "Check your email address and password.", "Check your shop credentials.")
+			edit("domain/password_mailer/reset.text.grail", "If you did not request", "Shop support: If you did not request")
 			if err := appCLI.run(t.Context(), []string{"g", "authentication"}); err == nil {
 				t.Fatal("regenerated authentication")
 			}
@@ -186,14 +202,17 @@ func TestNewApp(t *testing.T) {
 			if data, err := os.ReadFile(filepath.Join(app, "web/sessions.go")); err != nil || !bytes.Contains(data, []byte("Check your shop credentials.")) {
 				t.Fatal("lost edited session action", err)
 			}
+			if data, err := os.ReadFile(filepath.Join(app, "domain/password_mailer/reset.text.grail")); err != nil || !bytes.Contains(data, []byte("Shop support:")) {
+				t.Fatal("lost edited reset mail", err)
+			}
 			out := command("go", subTest...)
-			if !bytes.Contains(out, []byte("--- PASS: TestSessions (")) {
+			if !bytes.Contains(out, []byte("--- PASS: TestResetWait (")) || !bytes.Contains(out, []byte("--- PASS: TestPasswordReset (")) || !bytes.Contains(out, []byte("--- PASS: TestSessions (")) {
 				t.Fatalf("session flow did not run:\n%s", out)
 			}
 			if backend == "postgres" && !bytes.Contains(out, []byte("--- PASS: TestShopRejection (")) {
 				t.Fatalf("generated failure checks did not run:\n%s", out)
 			}
-			if browser && (!bytes.Contains(out, []byte("--- PASS: TestPeople/Browser (")) || !bytes.Contains(out, []byte("--- PASS: TestSessions/Browser ("))) {
+			if browser && (!bytes.Contains(out, []byte("--- PASS: TestPasswordReset/Browser (")) || !bytes.Contains(out, []byte("--- PASS: TestPeople/Browser (")) || !bytes.Contains(out, []byte("--- PASS: TestSessions/Browser ("))) {
 				t.Fatalf("generated browser flow did not run:\n%s", out)
 			}
 		})
@@ -350,4 +369,47 @@ func StockCard(p domain.Product)(string,error){
  if err!=nil||!strings.HasPrefix(html,"<strong>A &amp; &lt;B&gt; · ")||!strings.HasSuffix(html," left</strong>")||strings.Count(body,html)!=1{t.Fatal(html,err,body)}`)
 	edit("web/products_test.go", `path := request(base, values, 303)`, `values.Set("product[name]","A & <B>")
  path := request(base, values, 303)`)
+}
+
+// PostgreSQL blocks the second write. An immediate SQLite transaction
+// must acquire the writer before its first statement.
+func checkResetWait(backend string, edit func(string, string, string)) {
+	imports := `"github.com/jackc/pgx/v5/pgxpool"`
+	open := `db,err:=pgxpool.New(ctx,os.Getenv("GRAIL_APP_TEST_URL"))`
+	hold := `
+ writer,err:=db.Acquire(ctx)
+ if err!=nil{t.Fatal(err)}
+ defer writer.Release()
+ tx,err:=db.Begin(ctx)
+ if err!=nil{t.Fatal(err)}
+ release:=func()error{return tx.Rollback(ctx)}
+ defer release()
+ if _,err:=tx.Exec(ctx,"SELECT id FROM sessions WHERE user_id=$1 FOR UPDATE",user.ID);err!=nil{t.Fatal(err)}
+ waiting:=func()bool{
+ var blocked bool
+ err:=tx.QueryRow(ctx,"SELECT pg_backend_pid() = ANY(pg_blocking_pids($1))",int32(writer.Conn().PgConn().PID())).Scan(&blocked)
+ if err!=nil{t.Fatal(err)}
+ return blocked
+ }`
+	if backend == "sqlite" {
+		imports = `"database/sql"
+ _ "modernc.org/sqlite"`
+		open = `db,err:=sql.Open("sqlite","file:../db/development.sqlite3?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_txlock=immediate")`
+		hold = `
+ writer:=db
+ tx,err:=db.BeginTx(ctx,nil)
+ if err!=nil{t.Fatal(err)}
+ release:=tx.Rollback
+ defer release()
+ waiting:=func()bool{return db.Stats().InUse==2}`
+	}
+	edit("web/passwords_test.go", "// database import", imports)
+	edit("web/passwords_test.go", "// open shop", open)
+	if backend == "postgres" {
+		imports += `
+ "os"`
+	}
+	edit("domain/reset_lock_test.go", "// database import", imports)
+	edit("domain/reset_lock_test.go", "// open shop", open)
+	edit("domain/reset_lock_test.go", "// hold writer", hold)
 }

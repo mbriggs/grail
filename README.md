@@ -64,6 +64,7 @@ In a fresh `grail new` app on either engine, run
 
 ```sh
 bin/grail generate authentication
+bin/grail generate install job
 bin/grail db:prepare
 go mod tidy
 go test ./...
@@ -72,8 +73,7 @@ go test ./...
 The generator adds users, sessions, a sign-in page at `/session/new` and
 an account page at `/session`. **Existing routes retain their access rules.**
 Check `domain.Resume` before granting access to private data and authorize
-each operation for that user. Password resets and registration are still
-application work. Use HTTPS in deployment and configure trusted proxies.
+each operation for that user. The app owns registration. Use HTTPS in deployment and configure trusted proxies.
 
 Use a new schema without existing users or sessions tables. Both belong
 in one records package. The generator expects the `// grail:resources`
@@ -102,6 +102,36 @@ Sessions expire after 24 hours on the server. The cookie lasts for the
 browser session. The example limits sign-in to ten attempts per IP per
 three minutes in one process. Use a shared counter for multiple replicas.
 See the [session checks](COVERAGE.md#editable-session-handlers) for coverage.
+
+### Enable password resets
+
+Install the job migrations once, as above. With no `RESET_KEY` the shop
+omits the reset routes and link. To try local mail capture, run these
+commands from the app root. Replace the origin with your HTTPS endpoint.
+
+```sh
+export RESET_KEY="$(openssl rand -hex 32)"
+export RESET_ORIGIN=https://shop.example.org
+export RESET_FROM=support@example.org
+export RESET_OUTBOX="$(mktemp -d)"
+go run ./cmd/passwords &
+bin/grail server
+```
+
+Share the same dedicated key and database between the server and workers.
+Keep the key stable across restarts. Replacing it invalidates outstanding
+links. The worker uses the configured origin even when a request supplies
+a different Host. Visit `/passwords/new` and enter the first account's
+email. Read the resulting multipart `.eml` in the private outbox. Keep
+that directory outside the web root and remove test messages after use.
+
+For production replace the local file callback in `cmd/passwords/main.go`
+with your mail provider. Use `message.ID` for retry deduplication. Keep
+reset URLs out of access logs. Edit the two templates in
+`domain/password_mailer/` for the default domain package. Links expire
+15 minutes after the delivery attempt. A successful password change
+invalidates the other links and revokes all sessions for that account.
+The user then signs in again.
 
 ## Try the persistence layer
 

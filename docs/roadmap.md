@@ -11,13 +11,10 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
 
 ## Now · Native worker and persistence boundaries
 
-- [ ] **Generated authentication.** Extend [generated sessions](../COVERAGE.md#editable-session-handlers)
-  with editable password resets through the public mailer on both engines.
-  Resolve [route protection](../DECISIONS.md#d55-what-should-installing-authentication-do-to-existing-routes)
-  before changing access to existing resources.
-  Reuse [Campfire's browser flow](../examples/campfire/testdata/password_reset.mjs)
-  for throttling, safe return, expiry during lock waits, single use, rotation
-  and revocation. Preserve edited files across regeneration.
+- [ ] **Route protection.** [Generated sessions and resets](../COVERAGE.md#editable-session-handlers)
+  preserve existing access rules. Resolve [D55](../DECISIONS.md#d55-what-should-installing-authentication-do-to-existing-routes)
+  before changing how the generator mounts existing resources. Exercise a
+  public catalog, private orders and login recovery on both engines.
 - [ ] **Reliable SQL messages ([D53](../DECISIONS.md#d53-where-should-sql-failures-become-input-errors)).**
   Build an engine-by-engine matrix of proven field, record and native errors.
   Run [trigger counterexamples](../PERSISTENCE.md#constraint-attribution-costs)
