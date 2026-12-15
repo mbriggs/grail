@@ -9,14 +9,32 @@ A checked item moves to the [coverage ledger](../COVERAGE.md) with its
 regression and limits. Earlier trials remain in the [view study](view-study.md),
 [record study](record.md) and [formal investigation](formal.md).
 
-## Now · Verification for the next application workflows
+## Now · Attach an upload from a browser
+
+- [ ] **Direct product photos.** Exercise Rails' Active Storage
+  `DirectUpload` client with SHA-256 against the [SQLite shop](../examples/sqlite/README.md#shared-product-photos).
+  Follow the metadata POST, signed PUT and separate product edit through
+  Chromium. Compare Rails' direct upload and disk controller tests. Check
+  length, type and checksum before publication. A download link cannot
+  authorize a write. Bind attachment to the authorized edit and test
+  expiry, replay, concurrent retries, stale edits and cleanup of abandoned
+  uploads. Keep provider credentials and backend choice with the app (D20).
+
+## Next · Edit a collection in one submission
+
+- [ ] **Related records.** Bring the [nested write histories](../COVERAGE.md#nested-writes)
+  to a real parent and child form. Compare Action View indexed fields and
+  Active Record nested attributes. Exercise adding, changing, omitting and
+  explicitly removing children. Reject duplicate and foreign IDs, preserve
+  rejected input at the right row, and prove rollback includes jobs.
+  Test the browser payload against the public binder before adding helpers.
+
+## Before release · Operate a port
 
 - [ ] **Release checks.** Confirm the first native Windows CI result
   for the non-Unix supervisor and SQLite transactions on the latest Go
   1.27 patch. Check hosted cost of the new pull request comparisons
   against the [local run](../COVERAGE.md#release-checks).
-
-## Before release · Operate a port
 
 - [ ] **Public distribution (D57).** When a release is authorized, repeat
   the [offline rehearsal](../COVERAGE.md#public-imports) against a published
