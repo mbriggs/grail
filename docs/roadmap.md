@@ -376,7 +376,8 @@ can involve a package, editable generated code or a library integration.
   when a mentioned member leaves and the subscriber keeps access.
 - [ ] **Inline integration.** Resolve [D49](../DECISIONS.md#d49-how-should-applications-resolve-inline-references).
   Exercise compose and edit through authorized message operations, search,
-  notifications and broadcasts. Check cache isolation across membership
+  notifications and broadcasts. Preserve [message input checks](../examples/campfire/media_test.go)
+  before resolving slots. Check cache isolation across membership
   changes and replace the test-only lookup path.
 - [x] **Local delivery (D20).** [Outbound capture](../mailer/capture.go)
   moved to `mailer`. Both mailbox commands read captured text and report

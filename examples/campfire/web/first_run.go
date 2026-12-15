@@ -3,7 +3,6 @@ package web
 import (
 	"errors"
 	"net/http"
-	"net/url"
 
 	"grail/examples/campfire/chat"
 	"grail/internal/errtree"
@@ -109,18 +108,9 @@ func rejected(w http.ResponseWriter, r *http.Request, err error, destination ale
 	return false
 }
 
-func repeated(values url.Values, fields ...string) bool {
-	for _, field := range fields {
-		if len(values[field]) > 1 {
-			return true
-		}
-	}
-	return false
-}
-
 func registration(r *http.Request) (chat.Registration, error) {
-	if repeated(r.PostForm, "user[name]", "user[email_address]", "user[password]") {
-		return chat.Registration{}, errors.New("repeated registration field")
+	if invalidScalars(r, "user[name]", "user[email_address]", "user[password]") {
+		return chat.Registration{}, errors.New("invalid registration field")
 	}
 	input := chat.Registration{
 		Name:         r.PostForm.Get("user[name]"),

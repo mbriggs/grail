@@ -705,6 +705,13 @@ checks PostgreSQL for both message and attachment rows. Run
 `bin/verify full` for these cases and `bin/verify external` with
 Playwright for the browser flow.
 
+[Message fields](examples/campfire/media_test.go) exercise create and edit
+with repeated text, a file alongside text and a file alone under each
+scalar name. The first two cases previously redirected and wrote messages.
+Campfire rejects these shapes with 400 before selecting a body or format.
+The test compares the saved message and file with their original values
+and checks job and broadcast counts.
+
 ## Room selections
 
 [Notification requests](examples/campfire/involvement_test.go) cover

@@ -64,8 +64,8 @@ func (a *app) profile(w http.ResponseWriter, r *http.Request, s chat.Session) {
 }
 
 func profileInput(r *http.Request) (chat.Profile, error) {
-	if repeated(r.PostForm, "user[name]", "user[bio]", "user[email_address]", "user[password]", "user[password_challenge]") {
-		return chat.Profile{}, errors.New("repeated profile field")
+	if invalidScalars(r, "user[name]", "user[bio]", "user[email_address]", "user[password]", "user[password_challenge]") {
+		return chat.Profile{}, errors.New("invalid profile field")
 	}
 	optional := func(key string) *string {
 		if values := r.PostForm[key]; len(values) != 0 {

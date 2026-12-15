@@ -114,7 +114,7 @@ func (a *app) signOut(w http.ResponseWriter, r *http.Request, s chat.Session) {
 }
 
 func (a *app) signIn(w http.ResponseWriter, r *http.Request) {
-	if repeated(r.PostForm, "email_address", "password") {
+	if invalidScalars(r, "email_address", "password") {
 		http.Error(w, "Invalid sign-in.", http.StatusBadRequest)
 		return
 	}

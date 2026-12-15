@@ -105,10 +105,12 @@ func accountResult(w http.ResponseWriter, r *http.Request, err error, notice str
 func (a *app) join(w http.ResponseWriter, r *http.Request, account chat.Account) {
 	path := "/join/" + account.JoinCode
 	values := r.URL.Query()
+	invalid := len(values["verification_token"]) > 1
 	if r.Method == "POST" {
 		values = r.PostForm
+		invalid = invalidScalars(r, "verification_token")
 	}
-	if repeated(values, "verification_token") {
+	if invalid {
 		http.Error(w, "Invalid verification token.", http.StatusBadRequest)
 		return
 	}
@@ -184,7 +186,7 @@ func (a *app) verify(w http.ResponseWriter, r *http.Request, account chat.Accoun
 		page{Name: account.Name, JoinPath: path, Alert: verifyAlert.take(w, r)}.render(w, r, "verify", 200)
 		return
 	}
-	if repeated(r.PostForm, "email_address") {
+	if invalidScalars(r, "email_address") {
 		http.Error(w, "Invalid email address.", http.StatusBadRequest)
 		return
 	}

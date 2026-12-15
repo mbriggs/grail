@@ -49,6 +49,8 @@ func inputMessage(err error, allowed ...error) string {
 func roomActionFailure(w http.ResponseWriter, r *http.Request, err error) {
 	message := inputMessage(err, chat.ErrBoost, chat.ErrBody, chat.ErrFile, chat.ErrInvolvement, chat.ErrSearch)
 	switch {
+	case errtree.Single(err) && errors.Is(err, errMessageFields):
+		http.Error(w, errMessageFields.Error(), http.StatusBadRequest)
 	case errtree.Single(err) && errors.Is(err, chat.ErrForbidden):
 		http.Error(w, "Forbidden", 403)
 	case message != "":

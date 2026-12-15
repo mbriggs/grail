@@ -497,6 +497,16 @@ inside a code block. HTML parsing consumes the first newline after
 when needed. The server does the same after filtering so a second parse
 on display preserves the author's text.
 
+### Message input
+
+The upstream MessagesController permits a body, attachment and client
+message ID. Rails' ActionDispatch::ParamBuilder keeps the last repeated
+scalar. Grail also accepts a format and a removal checkbox. Each scalar
+can occur at most once in the submitted form and cannot be a file.
+Go parses files and text into separate maps, so [binding](web/files.go)
+checks both. Ambiguous fields return 400 on create and edit. An ordinary
+invalid body still gets 422 with the submitted text on edit.
+
 ### File uploads
 
 [Single-file fields](web/files.go) count both multipart text and file

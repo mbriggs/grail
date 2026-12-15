@@ -392,3 +392,49 @@ func TestAttachmentAbandonedUpload(t *testing.T) {
 		t.Fatal(messages, files, pending)
 	}
 }
+
+func TestMessageScalarFields(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), database(t)
+	b, _ := installed(t, db)
+	const path = "/rooms/1/messages"
+	expect(t, b.requestFile(path, url.Values{"message[body]": {"original"}}, attachmentField, "note.txt", []byte("old")), 302, "/rooms/1")
+	snapshot := func() [5]int64 {
+		var state [5]int64
+		check(t, db.QueryRow(ctx, `SELECT
+ (SELECT count(*) FROM messages),
+ (SELECT count(*) FROM messages WHERE body='original' AND filename='note.txt'),
+ (SELECT count(*) FROM message_files WHERE original='old'::bytea),
+ (SELECT count(*) FROM grail_jobs.pending),
+ (SELECT count(*) FROM grail_cable.messages)`).Scan(&state[0], &state[1], &state[2], &state[3], &state[4]))
+		return state
+	}
+	before := snapshot()
+	for _, target := range []string{path, path + "/1"} {
+		for _, field := range []string{"message[body]", "message[format]", "message[client_message_id]", "message[remove_attachment]"} {
+			values := url.Values{
+				"message[body]":              {"<b>changed</b>"},
+				"message[format]":            {"html"},
+				"message[client_message_id]": {"first"},
+				"message[remove_attachment]": {"0"},
+			}
+			if target != path {
+				values.Set("_method", "PATCH")
+				values.Set("message[remove_attachment]", "1")
+			}
+			reject := func(kind string, res *httptest.ResponseRecorder) {
+				if res.Code != 400 || res.Header().Get("Location") != "" || strings.Contains(res.Body.String(), "changed") {
+					t.Errorf("%s %s %s: got %d %q", target, field, kind, res.Code, res.Body)
+				}
+			}
+			reject("file", b.requestFile(target, values, field, "extra.txt", []byte("extra")))
+			values.Add(field, "0")
+			reject("repeated", b.request(target, values, nil))
+			values.Del(field)
+			reject("file only", b.requestFile(target, values, field, "extra.txt", []byte("extra")))
+		}
+	}
+	if after := snapshot(); after != before {
+		t.Fatalf("ambiguous messages changed state from %v to %v", before, after)
+	}
+}

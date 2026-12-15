@@ -36,7 +36,23 @@ func limitUploads(next http.Handler) http.Handler {
 	})
 }
 
+var errMessageFields = errors.New("Invalid message fields.")
+
+// Go separates files from text. A file cannot supply a scalar, even
+// when the same form also contains one ordinary value for that field.
+func invalidScalars(r *http.Request, fields ...string) bool {
+	for _, field := range fields {
+		if len(r.PostForm[field]) > 1 || r.MultipartForm != nil && len(r.MultipartForm.File[field]) != 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func postParams(r *http.Request) (chat.Post, error) {
+	if invalidScalars(r, "message[body]", "message[format]", "message[client_message_id]", "message[remove_attachment]") {
+		return chat.Post{}, errMessageFields
+	}
 	p := chat.Post{
 		Body:       r.PostForm.Get("message[body]"),
 		Rich:       r.PostForm.Get("message[format]") == "html",
