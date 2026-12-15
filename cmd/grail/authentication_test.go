@@ -67,3 +67,34 @@ func TestAuthenticationPreflight(t *testing.T) {
 	}
 	reject()
 }
+
+func TestAuthenticationWebAlias(t *testing.T) {
+	const src = `package web
+import httpweb "github.com/mbriggs/grail/web"
+func Routes(db DB) Handler {
+	// grail:resources
+	return httpweb.Forms(httpweb.ReportErrors(mux))
+}`
+	r := resource{}
+	routes, err := r.insertRoutes([]byte(src), "web.NewRoutes(mux).Resource(\"session\", sessions)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bound, err := bindSession(routes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"httpweb.NewRoutes(mux)", "httpweb.FormProtection{SessionCookie: sessionCookie}.Handler(httpweb.ReportErrors(mux))"} {
+		if !bytes.Contains(bound, []byte(want)) {
+			t.Fatalf("missing %s in %s", want, bound)
+		}
+	}
+	for _, other := range []string{
+		strings.Replace(src, "httpweb.Forms", "web.Forms", 1),
+		strings.ReplaceAll(strings.Replace(src, "github.com/mbriggs/grail/web", "example.org/other", 1), "httpweb", "web"),
+	} {
+		if _, err := bindSession([]byte(other)); err == nil {
+			t.Fatalf("rewrote unrelated Forms call in %s", other)
+		}
+	}
+}

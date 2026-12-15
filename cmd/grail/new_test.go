@@ -216,6 +216,20 @@ func TestNewApp(t *testing.T) {
  handler := web.Routes(db)`)
 			}
 			checkProductEdits(t, app, backend, edit)
+			webName := "web"
+			if backend == "sqlite" {
+				webName = "httpweb"
+				path := filepath.Join(app, "web/routes.go")
+				src, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				src = bytes.ReplaceAll(src, []byte("web."), []byte(webName+"."))
+				src = bytes.Replace(src, []byte(`"github.com/mbriggs/grail/web"`), []byte(webName+` "github.com/mbriggs/grail/web"`), 1)
+				if err := os.WriteFile(path, src, 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
 			notice := command(bin, "g", "authentication")
 			if !bytes.Contains(notice, []byte("existing and new controllers embedding ApplicationController")) {
 				t.Fatal("missing access change warning", string(notice))
@@ -259,7 +273,7 @@ func TestNewApp(t *testing.T) {
 			}
 			edit("web/access_test.go", "const want = 200", "const want = 302")
 			checkGuest()
-			openCatalog(edit)
+			openCatalog(edit, webName)
 			// Force a failed lookup with a non-empty session. A database
 			// failure must never look like a guest login redirect.
 			stop := "db.Close()"
@@ -537,7 +551,7 @@ func checkResetWait(backend string, edit func(string, string, string)) {
 
 // Allow only catalog reads after checking the inherited default. A new
 // collection action still needs a session, including through an alias.
-func openCatalog(edit func(string, string, string)) {
+func openCatalog(edit func(string, string, string), webName string) {
 	edit("web/products.go", "type Products struct", `func (*Products) Filters() web.Filters[*Products] {
  return web.Filters[*Products]{{Skip:"session",Only:[]string{"Index","Show"}}}
 }
@@ -550,9 +564,9 @@ func (c *Products) Export(context.Context)(web.Response,error){
 type Products struct`)
 	edit("web/products.go", "web.Methods[*Products]{", `web.Methods[*Products]{
  Custom:map[string]func(*Products,context.Context)(web.Response,error){"Export":(*Products).Export},`)
-	edit("web/routes.go", `products := web.NewRoutes(mux).Resources(pathProducts, "id", Products{ApplicationController: ApplicationController{DB: db}}.actions(pathProducts))`, `
+	edit("web/routes.go", `products := `+webName+`.NewRoutes(mux).Resources(pathProducts, "id", Products{ApplicationController: ApplicationController{DB: db}}.actions(pathProducts))`, `
  catalog:=Products{ApplicationController: ApplicationController{DB: db}}.actions(pathProducts)
- products:=web.NewRoutes(mux).Resources(pathProducts,"id",catalog)
+ products:=`+webName+`.NewRoutes(mux).Resources(pathProducts,"id",catalog)
  products.Collection("GET","export",catalog.Custom("Export"))
  mux.HandleFunc("GET /export",catalog.Custom("Export"))`)
 	edit("web/products_test.go", "var cookie *http.Cookie", `

@@ -248,6 +248,20 @@ func (r resource) insertRoutes(src []byte, registration string) ([]byte, error) 
 // An edited routes file can use a different name for web or contain
 // only standard library handlers. Only qualify the generated declaration.
 func registerRoutes(files *token.FileSet, file *ast.File, src []byte, offset int, line string) ([]byte, error) {
+	name, err := webImport(file)
+	if err != nil {
+		return nil, err
+	}
+	if name != "" {
+		line = strings.Replace(line, "web.NewRoutes", name+".NewRoutes", 1)
+		return format.Source(slices.Insert(src, offset, []byte(line)...))
+	}
+	src = slices.Insert(src, offset, []byte(line)...)
+	afterPackage := files.PositionFor(file.Name.End(), false).Offset
+	return format.Source(slices.Insert(src, afterPackage, []byte("\nimport \"github.com/mbriggs/grail/web\"\n")...))
+}
+
+func webImport(file *ast.File) (string, error) {
 	name := "web"
 	for _, imp := range file.Imports {
 		path, _ := strconv.Unquote(imp.Path.Value)
@@ -257,15 +271,12 @@ func registerRoutes(files *token.FileSet, file *ast.File, src []byte, offset int
 		if imp.Name != nil {
 			name = imp.Name.Name
 			if name == "_" || name == "." {
-				return nil, errors.New("web/routes.go needs a named github.com/mbriggs/grail/web import")
+				return "", errors.New("web/routes.go needs a named github.com/mbriggs/grail/web import")
 			}
 		}
-		line = strings.Replace(line, "web.NewRoutes", name+".NewRoutes", 1)
-		return format.Source(slices.Insert(src, offset, []byte(line)...))
+		return name, nil
 	}
-	src = slices.Insert(src, offset, []byte(line)...)
-	afterPackage := files.PositionFor(file.Name.End(), false).Offset
-	return format.Source(slices.Insert(src, afterPackage, []byte("\nimport \"github.com/mbriggs/grail/web\"\n")...))
+	return "", nil
 }
 
 // Only diagnose known database handles. Applications can supply their own.

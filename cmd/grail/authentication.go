@@ -108,6 +108,10 @@ func bindSession(src []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	name, err := webImport(f)
+	if err != nil {
+		return nil, err
+	}
 	for _, decl := range f.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
 		if !ok || fn.Recv != nil || fn.Name.Name != "Routes" || fn.Body == nil || len(fn.Body.List) == 0 {
@@ -121,11 +125,16 @@ func bindSession(src []byte) ([]byte, error) {
 		if !ok {
 			break
 		}
-		start, end := fset.PositionFor(call.Fun.Pos(), false).Offset, fset.PositionFor(call.Fun.End(), false).Offset
-		if string(src[start:end]) != "web.Forms" {
+		selector, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok || selector.Sel.Name != "Forms" {
 			break
 		}
-		return format.Source(slices.Replace(src, start, end, []byte("web.FormProtection{SessionCookie:sessionCookie}.Handler")...))
+		pkg, ok := selector.X.(*ast.Ident)
+		if !ok || pkg.Name != name {
+			break
+		}
+		start, end := fset.PositionFor(selector.Sel.Pos(), false).Offset, fset.PositionFor(selector.Sel.End(), false).Offset
+		return format.Source(slices.Replace(src, start, end, []byte("FormProtection{SessionCookie:sessionCookie}.Handler")...))
 	}
 	return nil, errors.New("authentication needs Routes to return web.Forms(...) in web/routes.go")
 }

@@ -60,6 +60,16 @@ source changes. Explicit low-level callers require migration.
 [PostgreSQL link deletion](record/through_test.go) checks absent and single
 links, cardinality errors on duplicates and preservation of other edges.
 
+## Authentication route imports
+
+[Route editing](cmd/grail/authentication_test.go) reproduced a rejected
+`httpweb.Forms` call after the scaffold generator had already accepted
+that import. Both edits now use the same Grail import path and qualifier.
+An unrelated package named web and an unmatched selector both fail.
+[Fresh shops](cmd/grail/new_test.go) compile and exercise the authenticated
+routes with an explicit alias on SQLite and the default on PostgreSQL.
+The editor checks syntax and import paths without resolving local shadowing.
+
 ## Adding required SQLite references
 
 [CLI migration tests](cmd/grail/reference_test.go) apply both
