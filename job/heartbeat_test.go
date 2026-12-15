@@ -48,7 +48,7 @@ func TestHeartbeatHistories(t *testing.T) {
 					deadline = time.Now().Add(lease)
 					return pgconn.NewCommandTag("UPDATE 1"), nil
 				})
-				err := jobrun.Heartbeat(t.Context(), time.Now(), func(ctx context.Context) error { return (claim{}).renew(ctx, db) })
+				err := jobrun.Heartbeat(t.Context(), time.Now(), func() {}, func(ctx context.Context) error { return (claim{}).renew(ctx, db) })
 				if n != 5 || !errors.Is(err, ErrClaimLost) {
 					t.Fatalf("calls=%d err=%v", n, err)
 				}
@@ -72,7 +72,7 @@ func TestHeartbeatOutage(t *testing.T) {
 			}
 			return pgconn.CommandTag{}, outage
 		})
-		err := jobrun.Heartbeat(t.Context(), time.Now(), func(ctx context.Context) error { return (claim{}).renew(ctx, db) })
+		err := jobrun.Heartbeat(t.Context(), time.Now(), func() {}, func(ctx context.Context) error { return (claim{}).renew(ctx, db) })
 		if time.Since(start) != lease || !errors.Is(err, ErrClaimLost) || !errors.Is(err, outage) {
 			t.Fatal(time.Since(start), err)
 		}

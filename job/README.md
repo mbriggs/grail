@@ -33,9 +33,16 @@ queues even when this queue has no work.
 
 External jobs renew a one-minute lease every twenty seconds. A transient
 failure triggers a retry after one second, within the last confirmed lease.
-A missing token or an exhausted renewal window cancels the handler. PostgreSQL checks the deadline after taking the row lock. A renewal that waits past expiry fails even before another worker claims the job. The
-worker keeps renewing while a canceled handler unwinds. Handlers must
-honor cancellation and make external effects idempotent.
+A missing token or an exhausted renewal window cancels the handler.
+PostgreSQL checks the deadline after taking the row lock. A renewal that
+waits past expiry fails even before another worker claims the job.
+
+While a renewal is in flight, a separate timer cancels the handler at
+the last confirmed deadline. The worker waits for the call to return.
+Even a late success leaves the job for recovery, so a renewed database
+lease can delay redelivery. During shutdown the worker keeps renewing
+while a canceled handler unwinds. Handlers must honor cancellation
+and make external effects idempotent.
 
 When Worker.Run exhausts its grace period and an external handler returns
 context.Canceled (possibly wrapped), the worker releases the claim without

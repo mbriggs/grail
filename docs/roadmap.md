@@ -404,7 +404,9 @@ can involve a package, editable generated code or a library integration.
   compare oldest-first selection across ready and scheduled queues.
 - [x] **SQLite worker trial.** [Inventory shutdown](../examples/sqlite/README.md#queue-a-label-after-a-stock-edit)
   and [WAL checks](../internal/sqlitejob/worker_test.go) exercise scheduling,
-  contention, retries, exhaustion, renewal and drain. [D52](../DECISIONS.md#d52-how-should-a-sqlite-queue-fit-into-a-worker)
+  contention, retries, exhaustion, renewal and drain. [Delay a renewal reply](../internal/sqlitejob/heartbeat_test.go)
+  past the last confirmed deadline and verify handler cancellation
+  before releasing the reply. [D52](../DECISIONS.md#d52-how-should-a-sqlite-queue-fit-into-a-worker)
   compares storage and worker costs.
 - [x] **SQLite attempt reporting trial.** [Inventory](../examples/sqlite/queue_test.go)
   runs a valid label immediately after parking a malformed one.

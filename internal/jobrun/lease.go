@@ -50,7 +50,7 @@ func Guard(ctx context.Context, polled time.Time, renew func(context.Context) er
 	defer stop()
 	done := make(chan error, 1)
 	go func() {
-		err := Heartbeat(beats, polled, renew)
+		err := Heartbeat(beats, polled, cancel, renew)
 		cancel()
 		done <- err
 	}()
@@ -59,7 +59,7 @@ func Guard(ctx context.Context, polled time.Time, renew func(context.Context) er
 	return <-done
 }
 
-func Heartbeat(ctx context.Context, polled time.Time, renew func(context.Context) error) error {
+func Heartbeat(ctx context.Context, polled time.Time, cancelWork context.CancelFunc, renew func(context.Context) error) error {
 	// Request start is a conservative lower bound on the database grant.
 	start := polled
 	deadline := start.Add(Lease)
@@ -76,8 +76,14 @@ func Heartbeat(ctx context.Context, polled time.Time, renew func(context.Context
 			return errors.Join(ErrClaimLost, last)
 		}
 		tick, cancel := context.WithDeadline(ctx, minTime(deadline, started.Add(Lease/3)))
+		// A driver can outlive the tick deadline. Cancel work independently
+		// but wait for the in-flight call before returning the connection.
+		expiry := time.AfterFunc(time.Until(deadline), cancelWork)
 		err := renew(tick)
 		cancel()
+		if !expiry.Stop() || !time.Now().Before(deadline) {
+			return errors.Join(ErrClaimLost, err)
+		}
 		if errors.Is(err, ErrClaimLost) {
 			return err
 		}
