@@ -145,6 +145,7 @@ github.com/mbriggs/grail/examples/campfire/web.TestRoomPatterns
 github.com/mbriggs/grail/examples/store.TestStockroomReplicaLag
 github.com/mbriggs/grail/examples/sqlite.TestStockSnapshotLag
 github.com/mbriggs/grail/examples/store.TestRegionalEditor
+github.com/mbriggs/grail/examples/store.TestProductPatch
 github.com/mbriggs/grail/examples/store.TestUnsubscribeErrorReporting
 github.com/mbriggs/grail/examples/store/inventory.TestRestockReporting
 github.com/mbriggs/grail/examples/store.TestBulkPartialIndex

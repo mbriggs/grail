@@ -549,10 +549,13 @@ for upstream checks, differences and boundaries.
 ### Stockroom experiment
 
 The [48 edit histories](examples/store/inventory/product_edit_test.go)
-run through params.ApplyJSON, ProductInput.SaveIfCurrent and PostgreSQL.
+run through `PatchProduct`, `Selection.ApplyJSON` and PostgreSQL. The
+[partial update action](examples/store/web/patch.go) reads the bounded
+body before taking the lock. The domain operation checks the version
+under lock and gives the parsed edit the current row.
 An object without a permitted field fails. JSON null on either required
 field fails casting. Cast errors return the original row. After a successful
-cast the operation validates the resulting values. Each stage reports
+cast the operation validates the count and any changed name. Each stage reports
 issues in field order. The [browser form](examples/store/store_test.go)
 can display a blank name and an unparseable count together because it
 keeps the submitted text separately.

@@ -1933,7 +1933,17 @@ and SQLite mismatch. This checks the generated `db record.DB` and
 `action_dispatch/http/param_builder.rb` overwrites the previous value.
 [Stockroom requests](examples/store/product_input_test.go) exercise
 duplicate names and counts before checking the stored revision and queued
-restock jobs. [Selection histories](params/params_test.go) cover partial
+restock jobs. [Partial updates](examples/store/patch_test.go) check the same
+effects after CSRF rejection, escaped duplicate JSON keys, a chunked
+oversized body, stale versions and invalid fields. A count-only edit
+preserves a padded name. Query parameters cannot supply omitted fields.
+[Chromium](examples/store/testdata/products.mjs) mixes JSON and multipart
+edits from two tabs, including file collisions with a field or version.
+[PostgreSQL histories](examples/store/inventory/product_edit_test.go)
+exercise the locked operation for all 48 name and count combinations.
+This covers a flat two-field edit with one version per product.
+
+[Selection histories](params/params_test.go) cover partial
 edits, including malformed values and explicit JSON null. Anonymous and
 generic structs require a root before exposing fields. [Multipart edits](web/upload_test.go)
 compare complete forms with partial edits on parsed bodies, including files

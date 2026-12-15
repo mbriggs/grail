@@ -28,7 +28,7 @@ func TestBrowserStockroom(t *testing.T) {
 	// One accepted restock, despite a rejected create and competing edits.
 	var total, saved, jobs int
 	check(t, db.QueryRow(t.Context(), `
-		SELECT count(*), count(*) FILTER (WHERE name='Coffee' AND inventory_count=3 AND lock_version=1),
+		SELECT count(*), count(*) FILTER (WHERE name='Espresso' AND inventory_count=5 AND lock_version=3),
 		       (SELECT count(*) FROM grail_jobs.pending WHERE payload->>'ProductID'='1')
 		FROM products`).Scan(&total, &saved, &jobs))
 	if total != 1 || saved != 1 || jobs != 1 {

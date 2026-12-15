@@ -91,6 +91,33 @@ try {
     assert.equal(await stock.evaluate(field =>
       document.getElementById(field.getAttribute("aria-describedby"))?.textContent), message)
   }
+
+  // Correct a count independently of the full editor, then submit an
+  // outdated name change from the other tab.
+  const patch = (tab, version, values, fileKey) => tab.evaluate(async ({version, values, fileKey}) => {
+    const token = document.querySelector('[name="authenticity_token"]').value
+    const headers = {"X-CSRF-Token": token}
+    let body
+    if (fileKey !== undefined) {
+      body = new FormData()
+      body.append("version", version)
+      for (const [key, value] of Object.entries(values)) body.append(`product[${key}]`, value)
+      if (fileKey) body.append(fileKey, new File(["5"], "quantity.txt"))
+    } else {
+      headers["Content-Type"] = "application/json"
+      body = JSON.stringify({version, ...values})
+    }
+    return (await fetch("/api/products/1", {method: "PATCH", headers, body})).status
+  }, {version, values, fileKey})
+  assert.equal(await patch(page, 1, {name: "Rejected"}, "product[inventory_count]"), 422)
+  assert.equal(await patch(page, 1, {inventory_count: 5}, "product[inventory_count]"), 422)
+  assert.equal(await patch(page, 1, {inventory_count: 5}, "version"), 400)
+  assert.equal(await patch(page, 1, {inventory_count: 5}), 204)
+  assert.equal(await patch(other, 1, {name: "Stale"}), 409)
+  assert.equal(await patch(page, 2, {name: "Espresso"}, ""), 204)
+  await page.reload()
+  assert.equal(await page.getByRole("heading", {level: 1}).textContent(), "Espresso")
+  assert.equal(await page.locator(".facts dd").first().textContent(), "5")
 } finally {
   await browser.close()
 }

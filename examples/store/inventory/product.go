@@ -62,12 +62,33 @@ func (p ProductInput) save(ctx context.Context, db record.DB, id int64, version 
 	if id == 0 {
 		return Products.Save(ctx, db, p.apply(Products.New()))
 	}
-	return saveProductEdit(ctx, db, id, version, p.apply)
+	return saveProductEdit(ctx, db, id, version, func(row Product) (Product, error) {
+		return p.apply(row), nil
+	})
+}
+
+// PatchProduct applies a parsed edit to the current version under lock.
+// The edit must do no I/O. Only changed product fields can reach Save.
+func PatchProduct(ctx context.Context, db record.DB, id, version int64, edit func(Product) (Product, error)) (Product, error) {
+	return saveProductEdit(ctx, db, id, &version, func(row Product) (Product, error) {
+		next, err := edit(row)
+		if err != nil {
+			return Product{}, err
+		}
+		var issues model.Errors[Product]
+		if next.Name != row.Name {
+			validateName(&issues, next.Name)
+			row.Name = strings.TrimSpace(next.Name)
+		}
+		validateStock(&issues, next.InventoryCount)
+		row.InventoryCount = next.InventoryCount
+		return row, issues.Err()
+	})
 }
 
 // Apply permitted input to the locked row. Derive notifications from the
 // returned row so a database trigger can still change the outcome.
-func saveProductEdit(ctx context.Context, db record.DB, id int64, version *int64, propose func(Product) Product) (Product, error) {
+func saveProductEdit(ctx context.Context, db record.DB, id int64, version *int64, propose func(Product) (Product, error)) (Product, error) {
 	return record.Transaction(ctx, db, func(tx pgx.Tx) (Product, error) {
 		old, err := Products.Where(Products.ID.Eq(id)).ForUpdate().First(ctx, tx)
 		if err != nil {
@@ -76,7 +97,10 @@ func saveProductEdit(ctx context.Context, db record.DB, id int64, version *int64
 		if version != nil && *version != old.LockVersion {
 			return Product{}, ErrStale
 		}
-		proposal := propose(old)
+		proposal, err := propose(old)
+		if err != nil {
+			return Product{}, err
+		}
 		if proposal.Name == old.Name && proposal.InventoryCount == old.InventoryCount {
 			return old, nil
 		}

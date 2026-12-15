@@ -57,6 +57,29 @@ the writer. A [standby test](replica_test.go) fetches an edit page after
 a committed restock while replay is paused. The writer rejects the old
 version even though the page was just opened.
 
+## Partial product edits
+
+Use `PATCH /api/products/{id}` for a stock count or a rename. For example,
+open a product in the browser and run this in the console to mark it sold out.
+
+```js
+const version = Number(document.querySelector('[name="version"]').value)
+const token = document.querySelector('[name="authenticity_token"]').value
+await fetch("/api" + location.pathname, {
+  method: "PATCH",
+  headers: {"Content-Type": "application/json", "X-CSRF-Token": token},
+  body: JSON.stringify({version, inventory_count: 0})
+})
+```
+
+Reload after success (204) or a version conflict (409). JSON uses a flat
+object with an integer `version` and one or both of `name` and
+`inventory_count`. URL-encoded and multipart bodies use `version`,
+`product[name]` and `product[inventory_count]`. A missing version or
+malformed JSON returns 400. Invalid fields or no permitted changes in the
+request return 422. An unchanged value succeeds without a version bump.
+The full HTML editor still requires both fields.
+
 ## Reserving stock
 
 [ReserveStock](inventory/product.go) applies a positive reservation quantity to a single product with a conditional decrement. It returns the updated product and true on success. A missing product or insufficient stock returns false without an error. The [concurrent reservation test](counters_test.go) starts two clients requesting seven units each from ten available units. One succeeds, leaving three. Inventory forms still use version-checked replacement edits.

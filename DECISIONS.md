@@ -305,6 +305,14 @@ keep the submitted version separate and check presence for explicit zero
 over a computed insert default. A failed Apply returns the original value.
 Check the error before saving.
 
+[Stockroom](examples/store/web/patch.go) keeps `Apply`, `ApplyMultipart`
+and `ApplyJSON` for a partial update. Each uses the same permitted fields.
+Read the bounded body and reject duplicate JSON keys before taking the
+lock. Apply the parsed values to the version-checked row inside the
+transaction. This holds the lock during scalar conversion but avoids a
+second product read. A complete input would normalize an omitted name.
+The HTML editor still needs raw strings for redisplay and uses D44.
+
 ### D4. Separate partial edits from complete replacement
 
 An edit leaves omitted children alone. Deletion requires explicit IDs.

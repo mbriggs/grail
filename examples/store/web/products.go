@@ -138,7 +138,7 @@ func (c *productsController) detail(product inventory.Product, status int) web.R
 func (*productsController) Filters() web.Filters[*productsController] {
 	return web.Filters[*productsController]{{
 		Before: (*productsController).identify,
-		Only:   []string{"Show", "Edit", "Update", "Destroy", "Subscribe"},
+		Only:   []string{"Show", "Edit", "Update", "Patch", "Destroy", "Subscribe"},
 	}, {
 		Only: []string{"New", "Create", "Edit", "Update"},
 		Before: func(c *productsController, ctx context.Context) (web.Response, error) {
@@ -165,6 +165,7 @@ func (c productsController) actions() web.Actions {
 		Update:  (*productsController).Update,
 		Destroy: (*productsController).Destroy,
 		Custom: map[string]func(*productsController, context.Context) (web.Response, error){
+			"Patch":       (*productsController).Patch,
 			"Subscribe":   (*productsController).Subscribe,
 			"Unsubscribe": (*productsController).Unsubscribe,
 		},

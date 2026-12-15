@@ -32,6 +32,7 @@ func RoutesWithKeys(db record.DB, keys ...[]byte) (http.Handler, error) {
 	products := productsController{DB: db, notices: notices, Paths: "/" + collection}
 	mux.Handle("GET /{$}", http.RedirectHandler(string(products.Paths), http.StatusSeeOther))
 	actions := products.actions()
+	mux.HandleFunc("PATCH /api/products/{id}", actions.Custom("Patch"))
 	product := web.NewRoutes(mux).Resources(collection, "id", actions)
 	product.Resources("subscribers", "subscriber", web.Actions{Create: actions.Custom("Subscribe")})
 	handleUnsubscribe := actions.Custom("Unsubscribe")

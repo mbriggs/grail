@@ -57,7 +57,7 @@ func TestProductEditInputHistories(t *testing.T) {
 				}
 				var in ProductInput
 				if len(want) > 0 {
-					if row.ID != old.ID || row.revision != old.revision || Products.Diff(&old, &row).Any() {
+					if err == nil || row.ID != old.ID || row.revision != old.revision || Products.Diff(&old, &row).Any() {
 						t.Fatal("partial assignment", row)
 					}
 				} else {
@@ -71,8 +71,10 @@ func TestProductEditInputHistories(t *testing.T) {
 						want = append(want, "inventory_count:"+count.code)
 					}
 					in = ProductInput{Name: row.Name, InventoryCount: row.InventoryCount}
-					_, err = in.SaveIfCurrent(ctx, db, old.ID, old.LockVersion)
 				}
+				_, err = PatchProduct(ctx, db, old.ID, old.LockVersion, func(locked Product) (Product, error) {
+					return selection.ApplyJSON(locked, object)
+				})
 				var got []string
 				if err != nil {
 					var issues model.Errors[Product]
@@ -147,9 +149,8 @@ func TestProductEditCommit(t *testing.T) {
 	}
 	// Partial edits preserve the locked name verbatim. A full ProductInput
 	// would normalize it even though the request did not supply it.
-	saved, err := saveProductEdit(ctx, db, old.ID, &old.LockVersion, func(row Product) Product {
-		row.InventoryCount = html.InventoryCount
-		return row
+	saved, err := PatchProduct(ctx, db, old.ID, old.LockVersion, func(row Product) (Product, error) {
+		return stock.ApplyJSON(row, map[string]json.RawMessage{"inventory_count": []byte("4")})
 	})
 	if err != nil || saved.Name != " Tea " || saved.InventoryCount != 4 || saved.LockVersion != 1 || old.InventoryCount != 0 {
 		t.Fatal(saved, old, err)

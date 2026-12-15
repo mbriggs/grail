@@ -30,8 +30,9 @@ handlers for streaming and other paths where they are simpler.
   before rendering. Verification covers redirects, frames and failed writes.
 - [ ] **Forms and errors.** Stockroom shares permitted fields between the
   controller and view and [retains codes through localized rejection](../COVERAGE.md#regional-editor).
-  Use a real partial edit to evaluate `Apply` and `ApplyJSON`. Compare
-  list, checkbox, multipart and nested collection handling. Retire
+  [Product patches](../examples/store/README.md#partial-product-edits) use
+  the same selection on locked rows across JSON and both form encodings.
+  Compare list and nested collection handling with scalar controls. Retire
   duplicate binding paths and unused surface where evidence supports it.
 - [ ] **Views and helpers.** Compare layout selection, partials and helpers
   on the same screens. Remove unnecessary rendering bridges and measure
