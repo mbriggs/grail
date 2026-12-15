@@ -100,6 +100,10 @@ func TestRoomFormSubmissions(t *testing.T) {
 		values := url.Values{"_method": {"PATCH"}, "room[name]": tc.names, "user_ids[]": {"1", "2"}}
 		expect(t, admin.request("/rooms/closeds/1", values, nil), tc.status, "")
 	}
+	for _, key := range []string{"room[name]", "user_ids[]"} {
+		values := url.Values{"_method": {"PATCH"}, "room[name]": {"Team"}, "user_ids[]": {"1", "2"}}
+		expect(t, admin.requestFile("/rooms/closeds/1", values, key, "field.txt", []byte("3")), 400, "")
+	}
 	rooms, err := chat.Rooms.All(t.Context(), db)
 	check(t, err)
 	if len(rooms) != 1 || rooms[0].Name != "All Talk" || rooms[0].Kind != "open" {

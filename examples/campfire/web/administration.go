@@ -71,7 +71,7 @@ func (a *app) roomForm(kind string) func(http.ResponseWriter, *http.Request, cha
 			a.renderRoomForm(w, r, *s.User, id, kind, nil, nil)
 			return
 		}
-		input, err := bindRoom(r.PostForm, kind)
+		input, err := bindRoom(r, kind)
 		if err != nil {
 			http.Error(w, "Invalid room parameters.", http.StatusBadRequest)
 			return
@@ -91,15 +91,19 @@ func (a *app) roomForm(kind string) func(http.ResponseWriter, *http.Request, cha
 	}
 }
 
-func bindRoom(values url.Values, kind string) (chat.SharedRoom, error) {
+func bindRoom(r *http.Request, kind string) (chat.SharedRoom, error) {
+	values := r.PostForm
 	input := chat.SharedRoom{Kind: kind}
 	if kind != "direct" {
-		if len(values["room[name]"]) > 1 {
-			return input, errors.New("repeated room name")
+		if invalidScalars(r, "room[name]") {
+			return input, errors.New("invalid room name")
 		}
 		input.Name = values.Get("room[name]")
 	}
 	if kind != "open" {
+		if r.MultipartForm != nil && len(r.MultipartForm.File["user_ids[]"]) != 0 {
+			return input, errors.New("unexpected member file")
+		}
 		for _, raw := range values["user_ids[]"] {
 			n, err := strconv.ParseInt(raw, 10, 64)
 			if err != nil || n < 1 {

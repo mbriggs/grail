@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -134,6 +135,47 @@ func TestSparseLocations(t *testing.T) {
 	err := db.QueryRowContext(ctx, `SELECT group_concat(region||warehouse_code||':'||aisle,',' ORDER BY id) FROM placements`).Scan(&state)
 	if err != nil || state != "caA:new,USB:1,CAA:2" {
 		t.Fatal(state, err)
+	}
+}
+
+func TestLocationFileCollisions(t *testing.T) {
+	t.Parallel()
+	_, db := catalog(t)
+	c := locationsClient{t: t, h: Stock{DB: db.DB}.Locations()}
+	before := c.get()
+	for _, key := range []string{"product[inventory_count]", "product[lock_version]", placementKey(0, "original"), placementKey(0, "id"), placementKey(0, "aisle"), placementKey(0, "_destroy"), placementKey(99, "aisle")} {
+		v := c.get()
+		v.Set("product[inventory_count]", "10")
+		v.Set(placementKey(0, "aisle"), "new")
+		var body strings.Builder
+		form := multipart.NewWriter(&body)
+		for name, values := range v {
+			for _, value := range values {
+				if err := form.WriteField(name, value); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		if _, err := form.CreateFormFile(key, "other.txt"); err != nil {
+			t.Fatal(err)
+		}
+		if err := form.Close(); err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequestWithContext(t.Context(), "POST", locationPath, strings.NewReader(body.String()))
+		r.Header.Set("Content-Type", form.FormDataContentType())
+		r.AddCookie(c.cookie)
+		w := httptest.NewRecorder()
+		c.h.ServeHTTP(w, r)
+		if w.Code != 400 {
+			t.Fatalf("file under %s: got %d", key, w.Code)
+		}
+	}
+	after := c.get()
+	before.Del("authenticity_token")
+	after.Del("authenticity_token")
+	if !reflect.DeepEqual(before, after) {
+		t.Fatal("rejected files changed location form", before, after)
 	}
 }
 

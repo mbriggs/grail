@@ -103,6 +103,16 @@ func (s Stock) locations(w http.ResponseWriter, r *http.Request) {
 	var page locationPage
 	status := 200
 	if r.Method == http.MethodPost {
+		// Reject files before grouping sparse controls. A file-only key
+		// disappears from PostForm and could otherwise look like omission.
+		if r.MultipartForm != nil {
+			for key := range r.MultipartForm.File {
+				if key == "product[inventory_count]" || key == "product[lock_version]" || strings.HasPrefix(key, "product[placements_attributes]") {
+					http.Error(w, "Unexpected file in location edit.", http.StatusBadRequest)
+					return
+				}
+			}
+		}
 		_, err = sqlite.Transaction(ctx, s.DB, func(tx *sqlite.Tx) (bool, error) {
 			product, err := page.load(ctx, tx, id)
 			if err != nil {

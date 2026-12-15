@@ -1021,8 +1021,13 @@ a boolean field can consume the hidden and checked pair. `ApplyMultipart`
 reads both maps of a parsed body because text values alone cannot expose
 file collisions. A collision rejects the entire edit. Keep JSON null
 distinct from omission for nullable fields.
-Compare a presence marker for lists where hidden fallbacks can add
-an extra element.
+[Campfire member lists](examples/campfire/PORT.md#filtering-closed-room-members)
+accept repeated IDs and require at least one member. Rails' hidden blank
+adds an invalid ID. A separate presence marker avoids that extra element
+but serves no purpose when both absence and an empty list fail.
+[SQLite placements](examples/sqlite/locations.go) preserve omitted children
+and use explicit removal. Keep these policies with the operation. Reject
+file collisions before interpreting omission in either case.
 
 ### D45. What should redirects and frame responses guarantee?
 

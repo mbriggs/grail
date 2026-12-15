@@ -1439,7 +1439,10 @@ The old handler rejected the same submission with 409. The new one
 matches current warehouse snapshots independently of index and verifies
 each saved ID. `TestSparseLocations` adds a warehouse between display and
 submission, checks the new field order after 422 and rejects duplicate
-slots, malformed indices and stale replay. Chromium adds, cancels and
+slots, malformed indices and stale replay. `TestLocationFileCollisions`
+rejects multipart files under stock, version, child identity, aisle and
+removal fields, including a file-only sparse slot. A new GET checks every
+rendered control except the masked token. Chromium adds, cancels and
 re-adds a row before the error and saves another with scripting disabled.
 This covers one level, with one placement per authorized warehouse.
 The browser cannot create warehouses or replace the whole collection.
@@ -1774,7 +1777,9 @@ moved from 4.64 to 4.73 seconds over three runs each.
 browser form entries with a separate marker and with the hidden blank
 from Rails' `test_select_with_multiple_to_add_hidden_input`. Only the
 actual Campfire checkbox form is submitted. [HTTP tests](examples/campfire/room_form_test.go)
-reject blank IDs even alongside valid IDs. See [the port](examples/campfire/PORT.md#filtering-closed-room-members)
+reject blank IDs even alongside valid IDs. A multipart file mixed into
+the name or member list used to save the room. Both now return 400
+and leave the PostgreSQL room and memberships unchanged. See [the port](examples/campfire/PORT.md#filtering-closed-room-members)
 for the empty-list policy. Run `bin/verify external` with `GRAIL_PLAYWRIGHT`.
 
 ## Multiline text
