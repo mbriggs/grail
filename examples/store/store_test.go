@@ -276,6 +276,7 @@ func TestRestock(t *testing.T) {
 		b.request(t, "POST", "/products/1/subscribers", url.Values{"subscriber[email]": {email}}, status)
 	}
 	subscribe("bad", 422)
+	subscribe(strings.Repeat("a", 981-len("@example.org"))+"@example.org", 422)
 	for _, emails := range [][]string{{"first@example.org", "second@example.org"}, {"second@example.org", "first@example.org"}} {
 		w := b.request(t, "POST", "/products/1/subscribers", url.Values{"subscriber[email]": emails}, 422)
 		if !strings.Contains(w.Body.String(), "Submit only one value.") || !strings.Contains(w.Body.String(), `value="`+emails[0]+`"`) {

@@ -115,7 +115,9 @@ survives decoding. Filenames can differ across readers. Go preserves
 `=?UTF-8?B?VGVh?=` literally while Ruby Mail reads it as `Tea` even with
 a percent-encoded filename parameter. The comparison ignores dates, generated IDs,
 boundaries and choice of transfer encoding. [The internal encoder](../../internal/outbound/letter.go)
-accepts one bare recipient. It buffers the message. Inline images, SMTP
+accepts one bare recipient. Stockroom checks that the normalized address
+fits the encoder's 980-byte header value limit before subscribing.
+The encoder buffers the message. Inline images, SMTP
 and multiple recipients remain outside the trial.
 
 The [reply trial](inventory/mail_test.go) mounts a password-protected

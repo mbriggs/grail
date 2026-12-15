@@ -538,6 +538,12 @@ and association cache contents.
 redirected after accepting the first of two valid email addresses.
 The handler now checks form errors before subscribing. Both orders
 return 422, display the first address and leave the subscriber table empty.
+The [subscription operation](examples/store/inventory/subscriber_test.go)
+rejects malformed UTF-8 and checks the normalized address against the
+outbound encoder before any SQL. Lowercasing can expand the byte count.
+The HTTP test rejects 981 bytes and the encoder accepts the stored
+980-byte boundary case. This checks header encoding only. Delivery
+providers can impose tighter limits.
 
 [48 JSON pairs](examples/store/inventory/product_edit_test.go) check
 permitted input, validation order, the saved product and version on

@@ -32,12 +32,20 @@ type File struct {
 	Data       []byte
 }
 
+// ValidAddress checks whether Encode can write a single bare address.
+func ValidAddress(raw string) bool {
+	if len(raw) > 980 || !printable(raw) || strings.ContainsAny(raw, "<>") {
+		return false
+	}
+	addr, err := mail.ParseAddress(raw)
+	return err == nil && addr.Address == raw
+}
+
 // Encode accepts one bare address per header and a bare message ID.
 // The application selects a stable ID before handing bytes to a transport.
 func (l Letter) Encode(at time.Time) ([]byte, error) {
 	for _, raw := range []string{l.From, l.Recipient, l.ID} {
-		addr, err := mail.ParseAddress(raw)
-		if err != nil || addr.Address != raw || !printable(raw) || len(raw) > 980 || strings.ContainsAny(raw, "<>") {
+		if !ValidAddress(raw) {
 			return nil, errors.New("invalid mailbox or message ID")
 		}
 	}

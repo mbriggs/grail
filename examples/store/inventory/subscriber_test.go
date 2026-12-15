@@ -3,13 +3,44 @@ package inventory
 import (
 	"errors"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"grail/internal/outbound"
 	"grail/internal/testdb"
 	"grail/model"
 	"grail/record"
 )
+
+func TestSubscriptionRecipient(t *testing.T) {
+	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
+	item, err := Products.Create(ctx, db, Products.Name.Set("Tea"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// U+023A expands from two to three UTF-8 bytes when lowercased.
+	for _, raw := range []string{"bad\xff@example.org", strings.Repeat("Ⱥ", 323) + "@example.org"} {
+		err := Subscribe(ctx, db, item.ID, raw)
+		if issues, ok := errors.AsType[model.Errors[Subscriber]](err); !ok || issues.First("email") == "" {
+			t.Errorf("expected email rejection, got %v", err)
+		}
+	}
+	const domain = "@example.org"
+	address := strings.Repeat("a", 980-len(domain)) + domain
+	if err := Subscribe(ctx, db, item.ID, " "+strings.ToUpper(address)+" "); err != nil {
+		t.Fatal(err)
+	}
+	sub, err := Subscribers.Sole(ctx, db)
+	if err != nil || sub.Email != address {
+		t.Fatal("expected a single normalized recipient", err)
+	}
+	letter := outbound.Letter{From: "alerts@example.org", ID: "restock@example.org"}
+	letter.Recipient = sub.Email
+	if _, err := letter.Encode(sub.CreatedAt); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // The first insert can fail at commit even though the final insert and both
 // savepoints succeed. Neither submission owns the transaction error.
