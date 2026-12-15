@@ -16,8 +16,8 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
    schema change and preserve edited handlers. Use only public docs and
    imports for a new app, including its request tests. Exercise unsupported
    formats, malformed values, file inputs and secret redisplay.
-   Scaffold a scalar foreign key on both
-   engines. Leave nested attributes out of this test. Verify partial-write
+   Use the [review form](../COVERAGE.md#scaffold-onboarding) for scalar
+   references. Leave nested attributes out of this test. Verify partial-write
    recovery. Compare markup edit latency and Go rebuilds.
 
 ### Evidence required for the view layer

@@ -167,9 +167,14 @@ func runScaffoldCase(t *testing.T, root string, split bool) {
 	if string(b) != edited {
 		t.Fatal("overwrote product")
 	}
+	wantMigrations := 2
+	if split {
+		wantMigrations++
+		check(app.run(ctx, []string{"g", "scaffold", "Review", "product:belongs_to", "person:references"}))
+	}
 	paths, err := filepath.Glob(filepath.Join(appDir, "db/migrate/*.sql"))
 	check(err)
-	if len(paths) != 2 {
+	if len(paths) != wantMigrations {
 		t.Fatal(paths)
 	}
 	raw := os.Getenv("GRAIL_TEST_URL")

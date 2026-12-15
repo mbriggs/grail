@@ -27,13 +27,15 @@ import (
 var scaffoldFiles embed.FS
 var templates = template.Must(template.New("scaffold").Delims("<%", "%>").ParseFS(scaffoldFiles, "scaffold/*.tmpl"))
 
-type resourceField struct{ Column, Name, Query, Label, Type, Binder, Example string }
+type resourceField struct{ Column, Name, Query, Label, Type, Binder, Example, Parent string }
 type resource struct {
 	SQLite                      bool
 	Module, Package, Domain     string
 	Scope, Table                string
 	Model, Controller, Relation string
 	Fields                      []resourceField
+	Parents                     map[string]string
+	References                  []resourceField
 }
 
 func (r resource) render(name string) ([]byte, error) {
@@ -127,7 +129,7 @@ func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 		Scope: scope, Table: table, Model: recordgen.GoName(scope),
 		Controller: recordgen.GoName(table), Relation: recordgen.RelationName(table),
 	}
-	if err := r.bindFields(args); err != nil {
+	if err := r.bindFields(args, cfg); err != nil {
 		return err
 	}
 	r.Module, err = c.applicationModule()
@@ -288,11 +290,14 @@ func writeScaffold(migration string, files map[string][]byte, routesPath string,
 	return nil
 }
 
-func (r *resource) bindFields(args []string) error {
+func (r *resource) bindFields(args []string, cfg packages) error {
 	fields := map[string]bool{"Save": true, "Validate": true, "ID": true, "CreatedAt": true, "UpdatedAt": true, "LockVersion": true}
 	queries := map[string]bool{}
 	for _, arg := range args {
 		col, kind, typed := strings.Cut(arg, ":")
+		if kind == "references" || kind == "belongs_to" {
+			col += "_id"
+		}
 		f := resourceField{Column: col, Name: recordgen.GoName(col), Query: recordgen.QueryField(col), Label: strings.ToUpper(col[:1]) + strings.ReplaceAll(col[1:], "_", " ")}
 		if col[0] == '_' || fields[f.Name] || queries[f.Query] {
 			return fmt.Errorf("invalid or conflicting field %q", col)
@@ -302,6 +307,15 @@ func (r *resource) bindFields(args []string) error {
 			kind = "string"
 		}
 		switch kind {
+		case "references", "belongs_to":
+			parent := strings.TrimSuffix(col, "_id")
+			relation, err := r.parentRelation(cfg, inflection.Plural(parent))
+			if err != nil {
+				return err
+			}
+			f.Type, f.Binder, f.Parent, f.Example = "int64", "Integer", relation, "invalid"
+			f.Label = strings.TrimSuffix(f.Label, " id") + " ID"
+			r.References = append(r.References, f)
 		case "text":
 			f.Type, f.Binder, f.Example = "string", "TextArea", "Example"
 		case "string":
@@ -315,9 +329,27 @@ func (r *resource) bindFields(args []string) error {
 				f.Example = "4294967296"
 			}
 		default:
-			return fmt.Errorf("unsupported scaffold field %q, use string, text, integer or boolean", arg)
+			return fmt.Errorf("unsupported scaffold field %q, use string, text, integer, boolean or references", arg)
 		}
 		r.Fields = append(r.Fields, f)
 	}
 	return nil
+}
+
+// Resolve the parent in the controller so domain packages remain independent.
+func (r *resource) parentRelation(cfg packages, table string) (string, error) {
+	i, err := cfg.owner(table)
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.ToSlash(filepath.Dir(cfg.Records[i].Output))
+	alias := "domain"
+	if dir != r.Domain {
+		if r.Parents == nil {
+			r.Parents = make(map[string]string)
+		}
+		alias = fmt.Sprintf("parent%d", i)
+		r.Parents[alias] = dir
+	}
+	return alias + "." + recordgen.RelationName(table), nil
 }

@@ -842,9 +842,25 @@ replacing the connection, then runs CRUD.
 The [measurements](docs/view-study.md#scalar-form-binding) exclude uploads
 and list controls.
 
+The [fresh review form](cmd/grail/new_test.go) posts two products and uses
+their assigned IDs to create and reassign a review. Duplicate, nonexistent
+and overflowing parent IDs return 422 without changing the saved parent.
+Bypassing the controller yields PostgreSQL 23503 or SQLite 787. The
+controller adds one typed existence query per reference after scalar and
+domain validation. A concurrent deletion between lookup and write can still
+surface a native error. The lookup alone grants no authorization.
+The [split shop](cmd/grail/scaffold_test.go) also compiles a controller
+with one parent in each records package. This checks scalar ID fields,
+not cross-package association generation. Compared with a hand-written
+integer field, the generator adds the parent lookup and a field error.
+It reuses the existing binder and migration SQL. No new framework type
+is required. The generator grew by 32 Go lines. Application and generated
+line deltas, compile costs and allocations were not measured separately.
+
 With `GRAIL_PLAYWRIGHT` set, the same shops run a [Chromium flow](cmd/grail/testdata/scaffold.mjs)
-against the generated People and Products routes after adding a second resource and
-regenerating records. Reject a blank email, keep the leading blank line
+against the generated People, Products and Reviews routes after
+regenerating records. Create a review, reject a missing parent, check the
+saved ID in a second tab, correct the form and delete the review. Reject a blank email, keep the leading blank line
 and literal closing textarea tag in the bio, correct the email, then
 edit and delete. Check the POST status, one CSRF token and the expected
 method override on every submission. Reload the deleted member for a 404.

@@ -115,6 +115,8 @@ func TestNewApp(t *testing.T) {
  }
  path := request(base, values, 303)`)
 			inApp("generate", "scaffold", "Person", "active:boolean", "email:string", "bio:text")
+			inApp("generate", "scaffold", "Review", "product:references", "body:text")
+			checkReviewEdits(backend, edit)
 			browser := os.Getenv("GRAIL_PLAYWRIGHT") != ""
 			addTest := func(name string) {
 				t.Helper()
@@ -171,6 +173,48 @@ func TestNewApp(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The application knows the required parent fields. Use its public request
+// path and the assigned IDs, including when the sequence has advanced.
+func checkReviewEdits(backend string, edit func(string, string, string)) {
+	constraint := `native,ok:=errors.AsType[interface{error; SQLState() string}](failure)
+ if !ok || native.SQLState()!="23503"{t.Fatal("missing PostgreSQL foreign key",failure)}`
+	if backend == "sqlite" {
+		constraint = `native,ok:=errors.AsType[interface{error; Code() int}](failure)
+ if !ok || native.Code()!=787{t.Fatal("missing SQLITE_CONSTRAINT_FOREIGNKEY",failure)}`
+	}
+	edit("web/reviews_test.go", `"example.com/shop/web"`, `"example.com/shop/web"
+ "example.com/shop/domain"
+ "errors"`)
+	edit("web/reviews_test.go", "// Create parent records here and submit their IDs to exercise a successful write.", `
+ product := func(name string) string {
+     path:=request("/products",url.Values{"product[name]":{name},"product[inventory_count]":{"1"}},303).Header().Get("Location")
+     return strings.TrimPrefix(path,"/products/")
+ }
+ first,second:=product("Tea"),product("Coffee")
+ values.Set("review[product_id]",first)
+ path:=request(base,values,303).Header().Get("Location")
+ check:=func(want string){
+     t.Helper()
+     if !strings.Contains(request(path,nil,200).Body.String(),"<dd>"+want+"</dd>"){t.Fatal("wrong parent",want)}
+ }
+ check(first)
+ values.Set("_method","PATCH")
+ for _,raw:=range [][]string{{first,second},{"9223372036854775807"},{"9223372036854775808"}}{
+    values["review[product_id]"]=raw
+    w:=request(path,values,422)
+    if !strings.Contains(w.Body.String(),"review-product_id-error"){t.Fatal(w.Body)}
+    check(first)
+ }
+ values.Set("review[product_id]",second)
+ request(path,values,303)
+ check(second)
+ request(path,url.Values{"_method":{"DELETE"}},303)
+ request(path,nil,404)
+ // Bypass controller validation. The database still enforces the relationship.
+ _,failure:=(domain.ReviewInput{ProductID:9223372036854775807,Body:"Missing"}).Save(ctx,db,0)
+ `+constraint)
 }
 
 // Add a column after scaffolding. Reject redundant writes even if the

@@ -75,7 +75,10 @@ func Test<%.Controller%>(t *testing.T){
  values:=url.Values{
  <%range .Fields%>"<%$.Scope%>[<%.Column%>]":<%if eq .Type "bool"%>{"0","1"}<%else%>{"<%.Example%>"}<%end%>,
  <%end%>}
- path:=request(base,values,303).Header().Get("Location")
+ <%if .References%>rejected:=request(base,values,422)
+ <%range .References%>if !strings.Contains(rejected.Body.String(),"<%$.Scope%>-<%.Column%>-error"){t.Fatal("missing <%.Column%> error")}
+ <%end%>// Create parent records here and submit their IDs to exercise a successful write.
+ <%else%>path:=request(base,values,303).Header().Get("Location")
  request(base,nil,200)
  request(path,nil,200)
  request(path+"/edit",nil,200)
@@ -85,4 +88,5 @@ func Test<%.Controller%>(t *testing.T){
  if !strings.Contains(request(path,nil,200).Body.String(),"<dd><%if eq .Type "bool"%>false<%else%>42<%end%></dd>"){ t.Fatal("update did not persist") }
  <%end%>request(path,url.Values{"_method":{"DELETE"}},303)
  request(path,nil,404)
+ <%end%>
 }

@@ -6,7 +6,8 @@ import (
  "net/url"
 
  <%if ne .Package "domain"%>domain <%end%>"<%.Module%>/<%.Domain%>"
- <%if .SQLite%>"database/sql"<%else%>"grail/record"<%end%>
+ <%range $alias,$dir:=.Parents%><%$alias%> "<%$.Module%>/<%$dir%>"
+ <%end%><%if .SQLite%>"database/sql"<%else%>"grail/record"<%end%>
  "grail/web"
  "grail/params"
 )
@@ -78,7 +79,16 @@ func(c *<%.Controller%>) Update(ctx context.Context)(web.Response,error){
 
 func(c *<%.Controller%>) save(ctx context.Context,id int64)(web.Response,error){
  f,in:=c.form(domain.<%.Model%>{ID:id},c.Request.PostForm)
- if !f.Valid(in.Validate()){
+ <%if .References%>errs:=in.Validate()
+ if f.Valid(errs){
+  <%range .References%>if exists,err:=<%.Parent%>.Where(<%.Parent%>.ID.Eq(in.<%.Name%>)).Exists(ctx,c.DB);err!=nil{
+   return nil,err
+  }else if !exists{
+   errs.Add(domain.<%$.Relation%>.<%.Query%>,"<%.Label%> does not exist.")
+  }
+  <%end%>
+ }
+ <%end%>if !f.Valid(<%if .References%>errs<%else%>in.Validate()<%end%>){
  target:="<%.Table%>/new"
  if id!=0{
  if _,err:=domain.<%.Relation%>.Find(ctx,c.DB,id);err!=nil{return nil,err}
