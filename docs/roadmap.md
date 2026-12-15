@@ -280,7 +280,7 @@ coverage ledger. Keep a local regression for each external comparison.
   for lookup, capture, yield, forms and rendering errors. Compare parsed
   DOM, response metadata and submitted values. Exhaust small layout trees,
   capture sequences and nested scopes against independent Go models.
-- [ ] **Escaping and parser tests.** Fuzz raw templates and valid nested
+- [x] **Escaping and parser tests.** Fuzz raw templates and valid nested
   templates with mutated data, helper results and block bodies. Compare
   escaping with equivalent hand-written html/template fixtures in text,
   attributes, URLs, scripts and styles. Check rendered DOM in Chromium,

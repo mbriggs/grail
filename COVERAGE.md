@@ -157,6 +157,9 @@ valid and compares yielded strings in varying sequences of text,
 attribute, URL, JavaScript, CSS, textarea and template contexts with
 plain html/template. These checks cover translation and repeatability.
 They cannot detect a browser parsing difference shared by both renderers.
+`TestPartialEscapeLocations` checks that an unmatched URL context in
+one branch rejects the template and names the original tag across
+partial, yield and helper boundaries. See [diagnostic limits](docs/view-study.md#partial-scope).
 Run `bin/verify fuzz` or focus on `FuzzViewSource` and `FuzzBlockEscaping`.
 
 [Dispatch tests](internal/dispatch/dispatch_test.go)
@@ -242,6 +245,17 @@ change display values without bumping the message timestamp and compare
 each result to uncached HTML. [Warm and cold measurements](docs/view-study.md#shared-message-fragments)
 cover the process-local LRU. Applications still own helper revisions
 and the choice of data safe to share.
+
+Upstream Campfire caches `app/views/messages/_message.html.erb` and
+uses collection caching in `messages/index.html.erb`. Grail shares
+cards without viewer controls. [Two Chrome sessions](examples/campfire/testdata/message_escaping.mjs)
+exercise an append and replacement over Action Cable. The second
+member applies the captured stream through the real timeline patcher
+and compares the DOM with two full room responses. A quoted client
+identifier stays one attribute, literal template delimiters stay text,
+and edited rich text retains only the expected elements. This checks
+the cacheable path without counting cache hits. Run
+`TestBrowserMessageEscaping` with the same environment as `bin/verify external`.
 
 [Room and edit documents](examples/campfire/web/document_test.go)
 compare the former templates across 64 room and 16 edit cases, allowing

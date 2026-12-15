@@ -391,6 +391,8 @@ func TestBrowserSending(t *testing.T) { runBrowser(t, "sending") }
 
 func TestBrowserComposer(t *testing.T) { runBrowser(t, "composer") }
 
+func TestBrowserMessageEscaping(t *testing.T) { runBrowser(t, "message_escaping") }
+
 func TestBrowserBoosts(t *testing.T) { runBrowser(t, "boosts") }
 
 func TestBrowserReply(t *testing.T) { runBrowser(t, "reply") }
