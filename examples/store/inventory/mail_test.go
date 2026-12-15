@@ -391,7 +391,11 @@ func TestRailsRestockPreview(t *testing.T) {
 	for i := range data {
 		data[i] = byte(i)
 	}
-	preview.Files = []outbound.File{{Name: "stock.bin", Type: "application/octet-stream", Data: data}}
+	preview.Files = []outbound.File{
+		{Name: "stock.bin", Type: "application/octet-stream", Data: data},
+		{Name: "empty.bin", Type: "application/octet-stream"},
+		{Name: "résumé + 茶.csv", Type: "text/csv", Data: []byte("Tea,3\r\n")},
+	}
 	mixed, err := preview.Encode(time.Now())
 	if err != nil {
 		t.Fatal(err)

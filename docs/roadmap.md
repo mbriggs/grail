@@ -361,8 +361,9 @@ can involve a package, editable generated code or a library integration.
   moved to `mailer`. Both mailbox commands read captured text and report
   failures when the output pipe closes.
 - [x] **Outbound mail trial.** [Stockroom](../examples/store/README.md#preview-and-delivery)
-  compares a database-free preview and multipart attachments with Action
-  Mailer. A local HTTP transport exercises retries and unsubscribe.
+  compares a database-free preview with Action Mailer, including ordered
+  binary, empty and Unicode-named attachments. A local HTTP transport
+  exercises retries and unsubscribe.
   Interrupt queue acknowledgement after a successful send and compare
   redelivery for an unchanged subscription and a replacement.
 - [x] **Capture storage trial.** [PostgreSQL comparison](../DECISIONS.md#d50-what-should-an-outbound-message-own)

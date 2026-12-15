@@ -109,8 +109,11 @@ that deduplicates on a stable key if duplicates are unacceptable.
 
 [The Rails comparison](inventory/testdata/preview.rb) decodes both previews
 through Ruby Mail and checks the addresses, subject, alternatives in order
-and an optional binary attachment. It also checks that a subject containing
-literal MIME syntax survives decoding. It ignores dates, generated IDs,
+and three ordered attachments including an empty file and a Unicode CSV
+filename. It also checks that a subject containing literal MIME syntax
+survives decoding. Filenames can differ across readers. Go preserves
+`=?UTF-8?B?VGVh?=` literally while Ruby Mail reads it as `Tea` even with
+a percent-encoded filename parameter. The comparison ignores dates, generated IDs,
 boundaries and choice of transfer encoding. [The internal encoder](../../internal/outbound/letter.go)
 accepts one bare recipient. It buffers the message. Inline images, SMTP
 and multiple recipients remain outside the trial.

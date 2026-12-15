@@ -28,7 +28,12 @@ func TestLetter(t *testing.T) {
 				l.HTML = "<p>Tea &amp; cake</p>"
 			}
 			if variant == "file" || variant == "both" {
-				l.Files = []File{{"résumé.txt", "text/plain", []byte("hello")}, {"empty", "application/octet-stream", nil}, {"data.bin", "application/octet-stream", bytes.Repeat([]byte{0, 1, 2, 255}, 128)}}
+				l.Files = []File{
+					{"stock.bin", "application/octet-stream", bytes.Repeat([]byte{0, 1, 2, 255}, 128)},
+					{"empty.bin", "application/octet-stream", nil},
+					{"résumé + 茶.csv", "text/csv", []byte("Tea,3\r\n")},
+					{"=?UTF-8?B?VGVh?=", "text/plain", []byte("literal filename")},
+				}
 			}
 			at := time.Unix(0, 0).UTC()
 			wire, err := l.Encode(at)
