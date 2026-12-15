@@ -1095,6 +1095,78 @@ Keep the public API for now. Flat saved 10.4% on chat and 12.0% at scale,
 with most of that saving already present in Isolated. Carry Isolated into
 the combined trial to see how much survives changes to relations.
 
+### Query execution trial
+
+Active Record puts `update_all` on the relation. Ecto's `Repo.update_all`
+accepts a queryable and resolves the repository at execution. We varied
+where callers find the operation and kept Grail's explicit database
+argument and existing scoped write checks in every variant.
+
+At `d39854f`, four PostgreSQL overlays used the [same control and compiler
+settings](#shared-execution-trial). All preserved checked `q.SQL()`, typed
+value rows and the generated sources. Go type information selected calls
+by their original receiver, including methods promoted onto tables and
+child collections. SQLite retained its native relation.
+
+- **Small** kept fluent filtering, ordering, paging, preloading and the
+  common reads. Less common operations became functions. Campfire wrote
+  `record.UpdateAll(recipients, ctx, tx, fields...)`. Stockroom batched
+  with `record.FindInBatches(subscribers, ctx, work, opts, visit)`.
+- **Split** kept query composition on a pointer-tagged query and moved
+  execution to typed functions. The Stockroom finder became
+  `record.FirstPtr(record.WithPreloads(q, p.Subscribers), ctx, db)`.
+  The query carried typed batch and preload metadata. A private method
+  recovered the relation from embedded tables without type assertions.
+- **Indirect** also passed preload metadata by pointer, copying on change.
+- **Combined** used Small, [Isolated columns](#smaller-column-method-sets)
+  and Shared execution together.
+
+| Workload | Variant | Archive MB | nm entries | Linked MB | Compiler peak GB | Compile s |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Chat | Small | 169.85 | 343,973 | 48.71 | 2.30 | 4.21 |
+| Chat | Split | 182.89 | 355,564 | 50.12 | 2.33 | 5.68 |
+| Chat | Indirect | 177.02 | 347,568 | 49.84 | 2.23 | 5.25 |
+| Chat | Combined | 148.18 | 296,801 | 45.29 | 1.94 | 3.95 |
+| 100 tables | Small | 966.83 | 2,034,365 | 29.84 | 12.03 | 28.75 |
+| 100 tables | Split | 1,026.87 | 2,106,369 | 29.51 | 13.18 | 29.84 |
+| 100 tables | Indirect | 986.98 | 2,047,273 | 29.07 | 11.81 | 38.24 |
+| 100 tables | Combined | 826.64 | 1,711,489 | 29.46 | 11.12 | 23.85 |
+
+| Variant | Framework lines added | Production calls changed | App files | App lines added | Exported methods on Products / after Where |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Control | 0 | 0 | 0 | 0 | 72 / 51 |
+| Small | 77 | 42 | 21 | 4 | 35 / 14 |
+| Split | 52 | 70 | 30 | 10 | 45 / 24 |
+| Indirect | 63 | 70 | 30 | 10 | 45 / 24 |
+| Combined | 104 | 66 | 24 | 21 | 35 / 14 |
+
+`go/types` found `Preload`, `First` and `All` on both Small receivers.
+Split and Indirect required discovering all three through the package.
+The [negative query suite](../recordgen/source_test.go) produced the same
+42 diagnostic lines with the same eight unavailable operations after
+migrating calls. All scale binaries emitted identical SQL and IDs.
+Shuffled race tests passed on Arel, both record engines and all three
+apps. The first Combined and Indirect runs missed relation calls in
+Arel tests. We migrated those tests and reran Arel and SQLite separately.
+
+After warming each package, editing a cursor ID and running a single
+uncached test took 7.06 s on chat and 32.28 s at scale. Combined took
+5.03 s and 24.63 s respectively. Both SQL and all three arguments
+matched. Only the control and Combined ran this edit test. Single timings
+with concurrent work give a direction, not a reliable speedup estimate.
+
+Across three 250 ms runs, [plain and preloaded finds](../examples/store/finder_test.go)
+kept one and two statements and 34 and 87 allocations respectively.
+[Tracked timelines](../examples/campfire/chat/reads_test.go) kept 1,063
+allocations per 50 rows. Indirect added one allocation and 48 bytes to
+each [subscriber scope](../examples/store/inventory/product_test.go).
+
+Combined cut archive bytes by 22% on chat and 26% at scale. The latter
+still needed 11 GB to compile. Keep the fluent API while testing package
+boundaries and concrete generated columns. Moving locking, batching and
+writes out of method completion would affect real workflows and still
+leave most of the build cost.
+
 ### Sharing generated operations
 
 Three separate overlays compiled all production chat sources. All kept

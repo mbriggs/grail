@@ -432,10 +432,10 @@ Savings overlap. Treat a tenfold reduction as a hypothesis.
 - [x] **Smaller column method sets.** [Flat columns](record.md#smaller-column-method-sets)
   saved 10–12% but added 233 framework lines. Keep the public API and
   combine the smaller Isolated variant with shared planning and query changes.
-- [ ] **Query execution.** Compare a small fluent Relation with a pointer-tagged
-  query executed by a table or typed function. Port real scoped writes,
-  preloads and batching. Count changed callers and check discovery in Go
-  tooling. Retain checked SQL inspection on relations.
+- [x] **Query execution.** [Small fluent relations](record.md#query-execution-trial)
+  beat both pointer-tagged variants on archive size. Combined with column
+  and planning changes they saved 22–26%, still using 11 GB to compile
+  100 tables. Keep the API while testing package and representation changes.
 - [x] **Partition control.** [Ten independent packages](record.md#splitting-the-100-table-workload)
   lowered peak memory per compiler but increased total archive bytes.
 - [ ] **Package boundaries.** Measure wall time and aggregate memory under
