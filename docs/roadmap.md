@@ -4,9 +4,9 @@ The [design principles](../DESIGN.md#governing-principles) govern this
 roadmap. Reviews suggest work. Prioritize it by the application behavior
 at risk, the evidence we can establish and the complexity we can remove.
 
-The verification and build baselines are in place. Follow Stockroom and
-Campfire requests through controllers, views and forms, continuing with
-the scaffold helper trial. Use the [fixed workloads](record.md#pointer-tag-baseline)
+The verification and build baselines are in place. The scaffold and inline
+reference trials await D48 and D49. Continue independent work with mail
+integration. Use the [fixed workloads](record.md#pointer-tag-baseline)
 to assess the cost of new public APIs.
 Fix reproduced correctness defects as they surface. Close items with
 evidence in the [coverage ledger](../COVERAGE.md), [record specification](record.md)
@@ -331,12 +331,13 @@ can involve a package, editable generated code or a library integration.
   cover upload, authorization, streaming, purge, revocation and rollback.
 - [x] **Rich text.** [Compare user mentions and emoji](../examples/campfire/web/inline_test.go)
   with Action Text batch lookup.
-- [ ] **Inline editing and rendering.** Follow [D13](../DECISIONS.md#d13-preserve-rich-text-references-and-let-applications-resolve-them)
-  through a Campfire compose, save, edit and redisplay cycle. Check HTML
-  and plain text, repeated slots, forged references and revoked access.
-  Keep lookups bounded and skip them for plain messages. Use the trial
-  to choose the public API. Compare editor and display round trips,
-  deleted and unauthorized targets and untrusted attachment attributes.
+- [x] **Inline editing trial (D13).** [Campfire](../examples/campfire/PORT.md#inline-reference-trial)
+  checks PostgreSQL, Chromium and Action Text, including repeated slots,
+  forged references, canonical storage, deletion and revocation.
+- [ ] **Inline integration.** Resolve [D49](../DECISIONS.md#d49-how-should-applications-resolve-inline-references).
+  Exercise compose and edit through authorized message operations, search,
+  notifications and broadcasts. Check cache isolation across membership
+  changes and replace the test-only lookup path.
 - [x] **Outbound and inbound mail.** [Stockroom trial](../examples/store/inventory/mail_test.go)
   sends MIME to a local HTTP provider, unsubscribes after a 503 and
   suppresses the retry. Concurrent duplicate inbound deliveries commit

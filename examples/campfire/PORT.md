@@ -489,7 +489,7 @@ The Rails autocomplete controller and mentionee suites plus three composer scena
 
 [Directory tests](directory_test.go) exercise HTML and JSON suggestions, signing, avatar retrieval, filtering and membership revocation. The candidate query includes active users and checks both memberships in the same statement when scoped to a room. Unfiltered pages use SQL limit and offset. For filtered pages, Go folds Unicode names while streaming IDs and names in database order. A sparse match can scan the entire eligible directory. Unlike the upstream SQL LIKE filter, percent and underscore are ordinary search characters.
 
-The `sgid` field carries a Grail signature over a purpose-prefixed user ID. The [separate lookup trial](web/inline_test.go) exercises Rails-compatible signed GlobalIDs for users and emoji. [D13](../../DECISIONS.md#d13-preserve-rich-text-references-and-let-applications-resolve-them) leaves membership and recipient selection to Campfire. Persisting and editing inline mentions remains open.
+The `sgid` field carries a Grail signature over a purpose-prefixed user ID. The [inline reference trial](#inline-reference-trial) uses a separate Rails-compatible verifier. The live editor still submits ordinary rich text and emoji shortcodes.
 
 ## Campfire product backlog
 
@@ -523,3 +523,36 @@ the cached template. The [measurements](../../docs/view-study.md#shared-message-
 include both cold and warm costs.
 
 The messages index authorizes the room and renders the current timeline before calculating an ETag over its bytes. Revalidation can save network traffic. It still runs the presentation queries and template. TestTimelineRevalidation covers a warm fragment across viewers, a creator rename and revoked membership. Full response caching and collection preloading on cache misses remain open.
+
+## Inline reference trial
+
+[The test](web/inline_test.go) stores a paragraph with two mentions of
+the same member and one custom emoji through the generated Messages
+handle. [Chromium](testdata/inline.mjs) edits the surrounding text in
+the actual edit frame using editor.js. The test saves the submitted
+markup, reloads through User.MessageIn and compares both body columns.
+A second edit without changes preserves canonical markup. The trial
+bypasses the HTTP write handlers, Post and ReviseMessage. It does not
+send notifications or populate the fragment cache.
+
+[Action Text](testdata/inline.rb) resolves the same signed GlobalIDs,
+strips editor children and converts a quotation with repeated slots
+to plain text using Campfire's user and emoji labels. The comparison
+covers Action Text minification and fragment conversion, excluding Trix
+and Rails view partials. Grail additionally discards supplied captions,
+content and URLs. A forged token or unavailable target becomes plain
+`[unavailable]`. A remaining viewer sees the fallback after deletion of
+the emoji and removal of the mentioned member. A viewer removed from the
+room cannot reload the message. Search still holds the old label in the
+trial. See [D49](../../DECISIONS.md#d49-how-should-applications-resolve-inline-references).
+
+Plain messages and invalid references need zero attachment queries.
+Forty copies of the three-slot paragraph take one lookup and produce
+one eligible recipient. The trial shares the sanitizer with richtext
+through an internal package, adding 50 net framework Go lines. No public
+API, generated code or production application code changed. The two Go
+archives together grew from 107,644 to 135,250 bytes compared with the
+original single package at 02e9706. The Campfire binary grew by 192 bytes.
+Three 200 ms BenchmarkParse runs on Apple M5 Pro retained 35 allocations
+for replies and quotes and 2,181 for the list. These measure ordinary
+rich text. The repeated parsing cost of the inline trial is still open.

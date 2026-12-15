@@ -1087,3 +1087,48 @@ Before publishing, test whether standalone callers can pass the loaded
 views directly and let Grail pin the snapshot once at entry. Nested calls
 must inherit that snapshot. Keep today's scaffold until dispatch and the
 generator tests exercise the chosen API.
+
+### D49. How should applications resolve inline references?
+
+Keep `richtext.Parse(source)` for ordinary content. For signed references,
+recommend a document that collects verified identifiers in source order
+and renders only from application decisions. Example proposal for one
+room, with errors omitted here after scanning:
+
+```go
+doc, err := richtext.Scan(source, attachables)
+if err != nil {
+    return err
+}
+labels, err := room.VisibleLabels(ctx, db, doc.References())
+if err != nil {
+    return err
+}
+stored := doc.Stored(labels)
+editor := doc.Editor(labels)
+display := doc.Display(labels)
+```
+
+Scan takes a purpose-bound verifier. Keep the signed tokens private to
+the document. The application can combine identifiers across a page
+before querying, authorize each kind and supply plain labels. A lookup
+error aborts the operation. A missing label gets an application fallback
+with no token exposed. Persist authorized tokens without presentation
+attributes. Supply fresh labels on edit and display. The framework owns
+escaping. Leave rich per-type markup open until an application exercises
+it. Keep notification eligibility separate from display permission.
+
+The [trial](examples/campfire/web/inline_test.go) uses a smaller callback
+inside the sanitizer. Publishing that callback would require applications
+to verify tokens themselves, repeat parsing for collection and output,
+and remember which output may retain a token. The document would keep a
+parsed tree alive through lookup. Measure its memory on a full timeline
+and compare code for single-message and page reads before choosing.
+Remove the internal trial bridge when integrating the chosen approach.
+
+Campfire must also decide what search remembers. The trial's body column
+retains the original plain-text label after a member leaves. Recommend
+indexing neutral placeholders for membership-sensitive slots and resolving
+labels for authorized readers. That sacrifices name searches but avoids
+stale disclosures through search and cached snippets. Do not share resolved
+markup across permission boundaries.

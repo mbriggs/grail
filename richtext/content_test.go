@@ -24,6 +24,13 @@ func TestContent(t *testing.T) {
 	}
 }
 
+func TestAttachmentsRequireResolution(t *testing.T) {
+	doc, err := Parse(`before<action-text-attachment sgid="opaque" caption="fake"><b>fake</b></action-text-attachment>after`)
+	if err != nil || doc.HTML != "beforeafter" || doc.Text != "beforeafter" {
+		t.Fatal(doc, err)
+	}
+}
+
 func TestLinksAndFormatting(t *testing.T) {
 	input := `<p id=x style="display:none" onclick="oops()"><img src=x>Hi<script>hidden</script><a href="java&#x73;cript:alert(1)">click</a><a href="data:text/html,hello">data</a><a href="https://example.org/" onmouseover=x>ok</a></p><svg><a href="https://example.org">x</a></svg>`
 	doc, err := Parse(input)
