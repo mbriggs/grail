@@ -41,7 +41,7 @@ func (f Fragment[C, D]) Cached(s *Snapshot, store Store, key string, data D) (te
 		return html, nil
 	}
 	var helper C
-	html, err := t.body.Render(data, helper)
+	html, err := capture(t.body, frame{Data: data, View: helper})
 	if err == nil {
 		store.Set(key, html, 0)
 	}

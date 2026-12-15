@@ -169,3 +169,24 @@ func TestPinnedEntryTree(t *testing.T) {
 		t.Fatal(got, err)
 	}
 }
+
+func TestPlainTextNeverBecomesHTML(t *testing.T) {
+	const name = "welcome.text.grail"
+	plain := view.Text[helper, string](name)
+	s, err := view.Load(fstest.MapFS{name: {Data: []byte("{{ data }}")}}, plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const data = "<script>bad()</script>"
+	snapshot := s.Snapshot()
+	if got, err := plain.Render(snapshot, helper{}, data); err != nil || got != data {
+		t.Fatal(got, err)
+	}
+	if got, err := view.Entry[helper, string](name).Render(snapshot, helper{}, data); err == nil || got != "" {
+		t.Fatal(got, err)
+	}
+	var out strings.Builder
+	if err := snapshot.Execute(&out, name, helper{}, data); err == nil || out.Len() != 0 {
+		t.Fatal(out.String(), err)
+	}
+}

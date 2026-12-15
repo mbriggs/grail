@@ -31,7 +31,9 @@ func (t *Template) Render(data, receiver any) (template.HTML, error) {
 	return capture(t.html, frame{Data: data, View: receiver})
 }
 
-func capture(t *template.Template, f frame) (template.HTML, error) {
+type executable interface{ Execute(io.Writer, any) error }
+
+func capture(t executable, f frame) (template.HTML, error) {
 	var b strings.Builder
 	if err := t.Execute(&b, f); err != nil {
 		return "", err

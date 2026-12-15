@@ -11,11 +11,13 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	text "text/template"
 	"unicode/utf8"
 )
 
 type compiler struct {
 	name, src  string
+	plain      bool
 	pos, start int
 	read       func(string) (string, error)
 	parent     *compiler
@@ -32,15 +34,28 @@ func (c *compiler) compile(data, receiver reflect.Type) (*Template, error) {
 	if data == nil {
 		return nil, fmt.Errorf("%s: missing data type", c.name)
 	}
-	s := scope{"data": {"$.Data", data}}
-	if receiver != nil {
-		s["view"] = value{"$.View", receiver}
-	}
-	t, e := c.body(c.name, s, 0, false)
+	t, e := c.body(c.name, rootScope(data, receiver), 0, false)
 	if e != nil {
 		return nil, e
 	}
 	return &Template{data, receiver, t}, nil
+}
+
+func rootScope(data, receiver reflect.Type) scope {
+	s := scope{"data": {"$.Data", data}}
+	if receiver != nil {
+		s["view"] = value{"$.View", receiver}
+	}
+	return s
+}
+
+func (c *compiler) compileText(data, receiver reflect.Type) (*text.Template, error) {
+	c.plain = true
+	var out program
+	if err := c.emit(&out, rootScope(data, receiver), 0, false); err != nil {
+		return nil, err
+	}
+	return text.New(c.name).Parse(out.String())
 }
 
 func (c *compiler) location() string {
@@ -216,6 +231,9 @@ func (c *compiler) emit(out *program, s scope, depth int, nested bool) (err erro
 					return err
 				}
 			default:
+				if c.plain {
+					reject("HTML block helpers cannot render plain text")
+				}
 				id := fmt.Sprintf("block%d", out.Len())
 				out.blocks[id] = c.location()
 				code, err := c.block(s, depth, tag, id, out.funcs)

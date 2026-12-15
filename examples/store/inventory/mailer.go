@@ -1,13 +1,13 @@
 package inventory
 
 import (
-	"bytes"
 	"context"
+	"embed"
 	"errors"
 	"fmt"
-	"html/template"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -26,8 +26,12 @@ type RestockMailer struct {
 
 var ErrMailUnavailable = errors.New("provider unavailable")
 
-var restockHTML = template.Must(template.New("restock").Parse(
-	`<p><a href="{{.Product}}">{{.Name}}</a> is back in stock.</p><p><a href="{{.Stop}}">Unsubscribe</a></p>`))
+//go:embed restock_mailer
+var templates embed.FS
+
+var restockViews = sync.OnceValues(func() (*mailer.Views[RestockMailer, restockPage], error) {
+	return mailer.LoadViews[RestockMailer, restockPage](templates, "restock_mailer/available")
+})
 
 type restockPage struct{ Product, Stop, Name string }
 
@@ -41,18 +45,21 @@ func subjectName(id int64, name string) string {
 }
 
 // Local capture keeps the example's paths. Mail clients need absolute links.
-func (e restock) message(base string) (mailer.Message, restockPage) {
+func (m RestockMailer) message(e restock, base string) (mailer.Message, error) {
+	views, err := restockViews()
+	if err != nil {
+		return mailer.Message{}, err
+	}
 	s := e.Subscriber.Record
 	page := restockPage{
 		Name:    e.Name,
 		Product: fmt.Sprintf("%s/products/%d", base, e.ProductID),
 		Stop:    base + "/unsubscribe/" + url.PathEscape(s.Token),
 	}
-	return mailer.Message{
+	return views.Render(m, page, mailer.Message{
 		Recipient: s.Email,
 		Subject:   subjectName(e.ProductID, e.Name) + " is back in stock",
-		Body:      "View product: " + page.Product + "\nUnsubscribe: " + page.Stop,
-	}, page
+	})
 }
 
 func (m RestockMailer) compose(id int64, event restock) (mailer.Message, error) {
@@ -60,15 +67,13 @@ func (m RestockMailer) compose(id int64, event restock) (mailer.Message, error) 
 	if err != nil || origin.Scheme != "https" || origin.Hostname() == "" || origin.User != nil || origin.RequestURI() != "/" || origin.Fragment != "" {
 		return mailer.Message{}, errors.New("expected an HTTPS store origin")
 	}
-	msg, page := event.message("https://" + origin.Host)
-	var html bytes.Buffer
-	if err := restockHTML.Execute(&html, page); err != nil {
+	msg, err := m.message(event, "https://"+origin.Host)
+	if err != nil {
 		return mailer.Message{}, err
 	}
 	_, domain, _ := strings.Cut(m.From, "@")
 	msg.From = m.From
 	msg.ID = fmt.Sprintf("restock-%d@%s", id, domain)
-	msg.HTML = template.HTML(html.String())
 	return msg, nil
 }
 

@@ -1226,14 +1226,13 @@ separate from delivery. Field and helper names below are illustrative.
 
 Mailers follow controller conventions for view lookup. Share the renderer,
 helpers, layouts and partials. A mailer action returns a message and needs
-no HTTP request. For example, `UserMailer.Welcome` can supply data to
-`user_mailer/welcome.text.grail` and `user_mailer/welcome.html.grail`:
-
-```go
-func (m *UserMailer) Welcome(user User) mailer.Message {
-    return mailer.To(user.Email).Subject("Welcome!").Render(user)
-}
-```
+no HTTP request. [Stockroom](examples/store/inventory/mailer.go) uses
+`mailer.LoadViews[RestockMailer, restockPage](templates, "restock_mailer/available")`
+once for capture, preview and delivery. The action supplies the receiver,
+data and envelope to `views.Render`. Both formats must compile. Rails
+discovers whichever formats exist. Grail treats a missing alternative as
+a broken binding, so an accidental file deletion cannot change a delivery
+into plain mail on reload.
 
 A plain message needs no templates. Surface rendering and encoding
 failures before delivery. Supply a stable message ID across retries.
@@ -1286,6 +1285,17 @@ Build cost was unmeasured.
 On Go 1.27.3, M5 Pro, three 250 ms runs of `BenchmarkEncode` gave medians
 of 2.29 µs and 37 allocations for plain MIME, 45.9 µs and 132 allocations
 with HTML and a 64 KiB file. These measure encoding alone.
+
+Paired rendering added 110 framework Go lines, eight application Go
+lines and four template lines against `eb9ac47`. The new public concept
+is a typed pair of views. Generated Go and statement counts stayed
+unchanged. The same three-run preview benchmark on Go 1.27.3, M5 Pro
+(`BenchmarkRestockPreview`, 400 ms) went from 5.14 to 5.71 µs, 8,978
+to 9,395 bytes and 132 to 143 allocations. The plain body now includes
+the name. Mailer and inventory archives grew from 520,722 to 539,132
+and 35,360,574 to 35,583,864 bytes. Compile time was unmeasured.
+[Reload and format checks](mailer/views_test.go) cover independent
+escaping, helper failure and publication of both alternatives together.
 
 Relative to a411423 the trial added 104 net application Go lines and 157
 internal lines, with no new generated code or public framework types.

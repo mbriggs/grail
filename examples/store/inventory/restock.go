@@ -42,7 +42,10 @@ func DeliverRestock(ctx context.Context, db record.DB) (bool, error) {
 		},
 	}
 	return runner.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, id int64, event restock) error {
-		msg, _ := event.message("")
+		msg, err := (RestockMailer{}).message(event, "")
+		if err != nil {
+			return err
+		}
 		return mailer.Capture(ctx, tx, id, msg)
 	})
 }

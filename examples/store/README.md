@@ -78,8 +78,11 @@ Edit and delete forms submit the integer lock_version. A stale version returns 4
 
 From this directory run `go run . preview > restock.eml` to inspect a
 synthetic message without a database or a transport. The normal worker
-continues to [capture](../../mailer/capture.go) one plain message per
-job in PostgreSQL.
+[captures](../../mailer/capture.go) both alternatives per job in PostgreSQL.
+The mailbox command prints the plain part. Local capture, preview and
+delivery render the same [paired templates](inventory/restock_mailer)
+through [mailer.LoadViews](../../mailer/README.md#paired-templates).
+Local links remain relative. External links include the store origin.
 
 [RestockMailer](inventory/mailer.go) exercises a separate external worker
 path. Supply an HTTPS store origin, sender address and a Go function

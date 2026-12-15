@@ -59,7 +59,7 @@ func TestRestockMail(t *testing.T) {
 		t.Fatal(err)
 	}
 	const recipient = "ada@example.org"
-	const name = "Café 茶 <Tea>"
+	const name = "Café 茶 & O'Brien <Tea>"
 	var attempts atomic.Int32
 	type delivery struct{ id, plain, html string }
 	bodies := make(chan delivery, 3)
@@ -117,7 +117,7 @@ func TestRestockMail(t *testing.T) {
 		select {
 		case body := <-bodies:
 			stop := m.Origin + "/unsubscribe/" + token
-			if body.id == "" || !strings.HasSuffix(body.plain, "\r\nUnsubscribe: "+stop) || !strings.Contains(body.html, `href="`+stop+`"`) || !strings.Contains(body.html, "Café 茶 &lt;Tea&gt;") {
+			if body.id == "" || !strings.HasPrefix(body.plain, name+" is back in stock.\r\n") || !strings.HasSuffix(body.plain, "\r\nUnsubscribe: "+stop) || !strings.Contains(body.html, `href="`+stop+`"`) || !strings.Contains(body.html, "Café 茶 &amp; O&#39;Brien &lt;Tea&gt;") {
 				t.Fatal(body)
 			}
 			return body

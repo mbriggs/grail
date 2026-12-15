@@ -436,10 +436,11 @@ func TestRestock(t *testing.T) {
 	if len(letters) != 2 {
 		t.Fatal("mailed deleted subscription")
 	}
-	// The mailbox command prints the plain part even on rich rows.
-	_, err = db.Exec(ctx, `UPDATE grail_jobs.deliveries SET html='<p>Tea</p>', attachments='[{"name":"stock.csv","data":"VGVh"}]'
- WHERE job_id=(SELECT max(job_id) FROM grail_jobs.deliveries)`)
-	check(t, err)
+	for _, m := range letters {
+		if !strings.Contains(string(m.HTML), "Unsubscribe</a>") || !strings.Contains(m.Body, "Unsubscribe: /unsubscribe/") {
+			t.Fatal("missing captured alternative")
+		}
+	}
 	var out bytes.Buffer
 	check(t, run([]string{"mailbox"}, &out))
 	reader, writer := io.Pipe()

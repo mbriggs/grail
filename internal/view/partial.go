@@ -20,7 +20,7 @@ func (c *compiler) partial(out *program, caller scope, depth int, tag string) er
 	if dir == "" {
 		dir = path.Dir(c.name)
 	}
-	name = path.Join(dir, "_"+file+htmlSuffix)
+	name = path.Join(dir, "_"+file+suffix(c.plain))
 	for parent := c; parent != nil; parent = parent.parent {
 		if parent.name == name {
 			reject("recursive partial %s", name)
@@ -34,7 +34,7 @@ func (c *compiler) partial(out *program, caller scope, depth int, tag string) er
 	if err != nil {
 		return fmt.Errorf("%s: %w", c.location(), err)
 	}
-	child := compiler{name: name, src: src, read: c.read, parent: c}
+	child := compiler{name: name, src: src, read: c.read, parent: c, plain: c.plain}
 	// Bind once even for zero values. The partial cannot name caller locals.
 	local := fmt.Sprintf("$local%d", out.Len())
 	out.WriteString("{{" + local + " := " + v.code + "}}")

@@ -1,0 +1,3 @@
+{{ data.Name }} is back in stock.
+View product: {{ data.Product }}
+Unsubscribe: {{ data.Stop }}

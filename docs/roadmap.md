@@ -11,14 +11,6 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
 
 ## Now · Deliver and receive mail
 
-- [ ] **Outbound ([D50](../DECISIONS.md#d50-what-should-an-outbound-message-own)).**
-  Render a Stockroom restock with the [public message](../mailer/README.md).
-  Share lookup, layouts and previews with web. Render `.text.grail` with
-  `text/template` and `.html.grail` with contextual HTML escaping. Decode
-  both MIME parts and check the same name containing `&`, `'` and `<`.
-  Compare the rendered preview with Action Mailer. Preserve plain reset
-  delivery, attachment order and retry behavior after lost acknowledgement
-  and unsubscribe. Remove the hand-built HTML and plain body strings.
 - [ ] **Inbound ([D51](../DECISIONS.md#d51-where-does-inbound-delivery-commit)).**
   Install the schema and replay Stockroom replies through direct TLS and
   trusted proxies. Compare functions and embedded mailboxes, first-match

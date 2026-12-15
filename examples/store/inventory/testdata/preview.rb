@@ -1,22 +1,27 @@
 require "action_mailer"
+require "action_view"
+require "action_view/testing/resolvers"
 require "json"
 require "base64"
 
 class StockroomMailer < ActionMailer::Base
+  self.view_paths = [ActionView::FixtureResolver.new(
+    "stockroom_mailer/preview.text.erb" => "<%= @name %> is back in stock.\nView product: <%= @product %>\nUnsubscribe: <%= @stop %>",
+    "stockroom_mailer/preview.html.erb" => '<p><a href="<%= @product %>"><%= @name %></a> is back in stock.</p><p><a href="<%= @stop %>">Unsubscribe</a></p>'
+  )]
+
   def preview(with_files)
     if with_files
       attachments["stock.bin"] = { mime_type: "application/octet-stream", content: (0..255).to_a.pack("C*") }
       attachments["empty.bin"] = { mime_type: "application/octet-stream", content: "" }
       attachments["résumé + 茶.csv"] = { mime_type: "text/csv", content: "Tea,3\r\n" }
     end
+    @name = "Tea & coffee"
+    @product = "https://store.example.org/products/1"
+    @stop = "https://store.example.org/unsubscribe/preview"
     mail(from: email_address_with_name("alerts@example.org", "Tea, Inc."),
          to: email_address_with_name("reader@example.org", "Renée"),
-         reply_to: email_address_with_name("returns@example.org", "Returns"), subject: "Tea & coffee is back in stock") do |format|
-      format.text { render plain: "View product: https://store.example.org/products/1\nUnsubscribe: https://store.example.org/unsubscribe/preview" }
-      format.html do
-        render html: %q{<p><a href="https://store.example.org/products/1">Tea &amp; coffee</a> is back in stock.</p><p><a href="https://store.example.org/unsubscribe/preview">Unsubscribe</a></p>}.html_safe
-      end
-    end
+         reply_to: email_address_with_name("returns@example.org", "Returns"), subject: "#{@name} is back in stock")
   end
 end
 

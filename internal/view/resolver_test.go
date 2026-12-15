@@ -72,7 +72,7 @@ print view.render(template: "products/show", layout: "layouts/application", form
 func TestHTMLBindingRejectsOtherHandlers(t *testing.T) {
 	for _, name := range []string{"products/show.view", "products/show.html.jinja", "products/show.text.grail", "products/show.grail", "../show.html.grail"} {
 		files := fstest.MapFS{name: {Data: []byte("wrong format")}}
-		if _, err := Load(files, Entry[struct{}, string](name)); err == nil || !strings.Contains(err.Error(), "expected an HTML view path") {
+		if _, err := Load(files, Entry[struct{}, string](name)); err == nil || !strings.Contains(err.Error(), "expected a view path ending in .html.grail") {
 			t.Errorf("%q: %v", name, err)
 		}
 	}

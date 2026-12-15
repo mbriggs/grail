@@ -38,6 +38,38 @@ in `Name`, a media type in `Type` and binary `Data`. Encoding buffers the
 whole message. Bound attachments in the application. `Message` now
 contains a slice, so compare fields or use `reflect.DeepEqual` in tests.
 
+## Paired templates
+
+For multipart mail, load the action once from an embedded directory or
+an `fs.FS` rooted at the views directory.
+
+```go
+views, err := mailer.LoadViews[UserMailer, User](files, "user_mailer/welcome")
+if err != nil {
+    return mailer.Message{}, err
+}
+return views.Render(UserMailer{}, user, mailer.Message{
+    Recipient: user.Email,
+    Subject:   "Welcome",
+})
+```
+
+Put `Welcome {{ data.Name }}` in `user_mailer/welcome.text.grail` and
+`<p>Welcome {{ data.Name }}</p>` in `user_mailer/welcome.html.grail`.
+Both files are required. Plain messages can set `Body` directly.
+The helper receiver is `view`. A literal partial such as
+`{% render "name", data %}` resolves to a sibling `_name` in the same
+format. Optional `layouts/mailer.text.grail` and
+`layouts/mailer.html.grail` each receive the rendered body as `data`.
+Use `all:` in Go embed patterns to include files beginning with underscores.
+
+Text uses Go's text/template. HTML uses html/template contextual escaping.
+HTML block helpers are unavailable in text. Render returns a copy with
+both bodies replaced or a zero message on error. Preview and delivery
+can call the same action without an HTTP request. `views.Reload(files)`
+publishes both formats together after validation. In-flight messages
+finish on their original templates.
+
 ## Local PostgreSQL capture
 
 Run `grail generate install job` and `grail db:migrate` before deploying

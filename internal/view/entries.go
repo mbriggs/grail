@@ -11,9 +11,17 @@ import (
 	"sync/atomic"
 )
 
-// HTML entries, literal partials and conventional layouts use the same
+// Entries, literal partials and conventional layouts use the same
 // format and handler. Never interpret another handler's source as Grail.
 const htmlSuffix = ".html.grail"
+const textSuffix = ".text.grail"
+
+func suffix(plain bool) string {
+	if plain {
+		return textSuffix
+	}
+	return htmlSuffix
+}
 
 // Entry declares one way Go can enter a template. The same file can be
 // validated for several controllers, or for a standalone helper receiver.
@@ -22,10 +30,26 @@ type Entry[C, D any] string
 type key struct {
 	name           string
 	receiver, data reflect.Type
+	plain          bool
 }
 
 func (e Entry[C, D]) key() key {
-	return key{string(e), reflect.TypeFor[C](), reflect.TypeFor[D]()}
+	return key{string(e), reflect.TypeFor[C](), reflect.TypeFor[D](), false}
+}
+
+// Text has a distinct key so HTML callers cannot retrieve unescaped text.
+type Text[C, D any] string
+
+func (e Text[C, D]) key() key {
+	return key{string(e), reflect.TypeFor[C](), reflect.TypeFor[D](), true}
+}
+
+func (e Text[C, D]) Render(s *Snapshot, c C, data D) (string, error) {
+	var b strings.Builder
+	if err := s.execute(&b, e.key(), c, data); err != nil {
+		return "", err
+	}
+	return b.String(), nil
 }
 
 type Binding interface{ key() key }
@@ -39,7 +63,7 @@ type Set struct {
 
 type Snapshot struct{ templates map[key]renderTree }
 type renderTree struct {
-	body, layout     *Template
+	body, layout     executable
 	revision, digest string
 }
 
@@ -47,8 +71,8 @@ func Load(files fs.FS, entries ...Binding) (*Set, error) {
 	s := new(Set)
 	for _, entry := range entries {
 		k := entry.key()
-		if !fs.ValidPath(k.name) || !strings.HasSuffix(k.name, htmlSuffix) {
-			return nil, fmt.Errorf("%q: expected an HTML view path ending in %s", k.name, htmlSuffix)
+		if !fs.ValidPath(k.name) || !strings.HasSuffix(k.name, suffix(k.plain)) {
+			return nil, fmt.Errorf("%q: expected a view path ending in %s", k.name, suffix(k.plain))
 		}
 		if k.receiver.Kind() == reflect.Interface || k.data.Kind() == reflect.Interface {
 			return nil, fmt.Errorf("%s: views require concrete receiver and data types", k.name)
@@ -81,17 +105,20 @@ func (s *Set) Reload(files fs.FS) error {
 		sources[name] = src
 		return src.text, src.err
 	}
-	compile := func(k key, read func(string) (string, error)) (*Template, error) {
+	compile := func(k key, read func(string) (string, error)) (executable, error) {
 		src, err := read(k.name)
 		if err != nil {
 			return nil, err
 		}
 		c := compiler{name: k.name, src: src, read: read}
+		if k.plain {
+			return c.compileText(k.data, k.receiver)
+		}
 		t, err := c.compile(k.data, k.receiver)
 		if err != nil {
 			return nil, fmt.Errorf("%w (view %v, data %v)", err, k.receiver, k.data)
 		}
-		return t, nil
+		return t.html, nil
 	}
 	for _, entry := range s.entries {
 		k := entry.key()
@@ -123,7 +150,11 @@ func (s *Set) Reload(files fs.FS) error {
 				return err
 			}
 			if name != "" {
-				tree.layout, err = compile(key{name, k.receiver, htmlType}, read)
+				typ := htmlType
+				if k.plain {
+					typ = reflect.TypeFor[string]()
+				}
+				tree.layout, err = compile(key{name, k.receiver, typ, k.plain}, read)
 				if err != nil {
 					return err
 				}
@@ -152,7 +183,7 @@ func (e Entry[C, D]) Execute(w io.Writer, s *Snapshot, c C, data D) error {
 // Execute resolves a dynamic render against a previously compiled binding.
 // Include both types so a name alone can never select a different contract.
 func (s *Snapshot) Execute(w io.Writer, name string, c, data any) error {
-	return s.execute(w, key{name, reflect.TypeOf(c), reflect.TypeOf(data)}, c, data)
+	return s.execute(w, key{name, reflect.TypeOf(c), reflect.TypeOf(data), false}, c, data)
 }
 
 func (s *Snapshot) execute(w io.Writer, k key, c, data any) error {
@@ -162,12 +193,17 @@ func (s *Snapshot) execute(w io.Writer, k key, c, data any) error {
 	}
 	f := frame{Data: data, View: c}
 	if t.layout == nil {
-		return t.body.html.Execute(w, f)
+		return t.body.Execute(w, f)
 	}
-	body, err := capture(t.body.html, f)
+	var body strings.Builder
+	err := t.body.Execute(&body, f)
 	if err != nil {
 		return err
 	}
-	f.Data = body
-	return t.layout.html.Execute(w, f)
+	if k.plain {
+		f.Data = body.String()
+	} else {
+		f.Data = template.HTML(body.String())
+	}
+	return t.layout.Execute(w, f)
 }
