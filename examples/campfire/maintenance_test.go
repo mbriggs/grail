@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"grail/job"
-	"grail/report"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/report"
 )
 
 // Replacing the original cron expressions with phrases must preserve

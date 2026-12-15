@@ -4,8 +4,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
-	"grail/arel"
-	"grail/record"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestBitChanges(t *testing.T) {

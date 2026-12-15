@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"grail/cache"
-	"grail/internal/testdb"
+	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/internal/testdb"
 )
 
 func randomKey() []byte {

@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"slices"
 
-	"grail/arel"
-	"grail/internal/keycmp"
-	"grail/record/internal/batch"
-	"grail/record/internal/identity"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/keycmp"
+	"github.com/mbriggs/grail/record/internal/batch"
+	"github.com/mbriggs/grail/record/internal/identity"
 )
 
 // Preloader ties each association to the row type it can populate.

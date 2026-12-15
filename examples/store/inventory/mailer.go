@@ -13,8 +13,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"grail/job"
-	"grail/mailer"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/mailer"
 )
 
 // RestockMailer sends outside the database transaction. The example

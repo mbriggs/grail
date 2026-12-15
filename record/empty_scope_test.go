@@ -4,9 +4,9 @@ import (
 	"errors"
 	"testing"
 
-	"grail/arel"
-	"grail/record"
-	"grail/record/sqlite"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 // A nil database makes even a statement that would affect zero rows fail.

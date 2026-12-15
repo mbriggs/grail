@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/web"
 	"golang.org/x/net/html"
-	"grail/internal/testcases"
-	"grail/web"
 )
 
 const label = `Save <img src=x> & "close"`

@@ -11,9 +11,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"grail/cache"
-	"grail/internal/testcases"
-	"grail/internal/testdb"
+	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testdb"
 )
 
 func TestSolidCacheFailsafe(t *testing.T) {

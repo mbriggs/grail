@@ -14,8 +14,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"grail/internal/testcases"
-	"grail/job"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/job"
 )
 
 type applicationMailbox struct {

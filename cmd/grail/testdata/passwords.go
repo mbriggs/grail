@@ -14,9 +14,9 @@ import (
 
 	"example.com/shop/domain"
 	"example.com/shop/web"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/mailer"
 	"golang.org/x/crypto/bcrypt"
-	"grail/job"
-	"grail/mailer"
 	// database import
 )
 

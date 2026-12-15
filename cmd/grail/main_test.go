@@ -82,7 +82,12 @@ func TestStore(t *testing.T) {
 			t.Errorf("%s mode %o", path, info.Mode().Perm())
 		}
 	}
-	read := func(p string) []byte { t.Helper(); b, err := os.ReadFile(filepath.Join(appDir, p)); check(err); return b }
+	read := func(p string) []byte {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join(appDir, p))
+		check(err)
+		return b
+	}
 	records := read("domain/records.gen.go")
 	for _, s := range []string{"type Person struct", "PersonID", "db:\"person_id\"", "*bool"} {
 		if !strings.Contains(string(records), s) {
@@ -197,8 +202,8 @@ func writeTestModule(t *testing.T, dir, modPath, root string) {
 	if strings.ContainsAny(replaceTarget, " \t\"") {
 		replaceTarget = strconv.Quote(replaceTarget)
 	}
-	body := strings.Replace(string(rawMod), "module grail\n", "module "+modPath+"\n", 1) +
-		"\nrequire grail v0.0.0\n\nreplace grail => " + replaceTarget + "\n"
+	body := strings.Replace(string(rawMod), "module github.com/mbriggs/grail\n", "module "+modPath+"\n", 1) +
+		"\nrequire github.com/mbriggs/grail v0.0.0\n\nreplace github.com/mbriggs/grail => " + replaceTarget + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(body), 0644); err != nil {
 		t.Fatal(err)
 	}

@@ -6,7 +6,7 @@ import (
 	"slices"
 
 	"github.com/jackc/pgx/v5"
-	"grail/record"
+	"github.com/mbriggs/grail/record"
 )
 
 // Direct includes the sender even when no other participants were selected.

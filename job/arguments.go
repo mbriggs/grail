@@ -10,8 +10,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"grail/internal/jobrun"
-	"grail/record"
+	"github.com/mbriggs/grail/internal/jobrun"
+	"github.com/mbriggs/grail/record"
 )
 
 var (

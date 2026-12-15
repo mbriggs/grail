@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"grail/recordgen"
-	"grail/schema"
-	"grail/schema/sqlite"
+	"github.com/mbriggs/grail/recordgen"
+	"github.com/mbriggs/grail/schema"
+	"github.com/mbriggs/grail/schema/sqlite"
 )
 
 func TestSQLiteIndexUsesGenerationTarget(t *testing.T) {

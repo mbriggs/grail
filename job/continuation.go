@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"grail/internal/errtree"
+	"github.com/mbriggs/grail/internal/errtree"
 )
 
 var (

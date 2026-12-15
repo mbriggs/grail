@@ -4,7 +4,7 @@ import (
 	"net/url"
 	"testing"
 
-	"grail/params"
+	"github.com/mbriggs/grail/params"
 )
 
 func TestPermitProduct(t *testing.T) {

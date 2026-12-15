@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"grail/internal/jobrun"
+	"github.com/mbriggs/grail/internal/jobrun"
 )
 
 // Poll attempts one job and reports whether it found work. A worker with

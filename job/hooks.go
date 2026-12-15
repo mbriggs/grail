@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"grail/record"
+	"github.com/mbriggs/grail/record"
 )
 
 // ErrAborted reports a hook that returned nil without invoking next.

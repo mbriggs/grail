@@ -8,8 +8,8 @@ import (
 	"testing/fstest"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"grail/internal/testdb"
-	"grail/migrate"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/migrate"
 )
 
 // The earliest timestamp only proves that a queue might have work.

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"grail/arel"
-	"grail/internal/sqlrow"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/sqlrow"
 )
 
 // Pluck reads only the selected expressions, without loading associations.

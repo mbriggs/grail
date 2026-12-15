@@ -27,7 +27,7 @@ func sourceDirectory(path string) (string, error) {
 		return "", err
 	}
 	data, err := os.ReadFile(filepath.Join(root, "go.mod"))
-	if err != nil || !strings.HasPrefix(string(data), "module grail\n") {
+	if err != nil || !strings.HasPrefix(string(data), "module github.com/mbriggs/grail\n") {
 		return "", errors.New("set GRAIL_ROOT or pass --source pointing to a Grail checkout")
 	}
 	return root, nil
@@ -101,7 +101,7 @@ func (c cli) newApp(ctx context.Context, args []string) error {
 }
 
 func validAppModule(module string) bool {
-	return !strings.HasPrefix(module, "-") && module != "grail" && !strings.HasPrefix(module, "grail/") && !strings.ContainsAny(module, " \t\r\n")
+	return !strings.HasPrefix(module, "-") && module != "github.com/mbriggs/grail" && !strings.HasPrefix(module, "github.com/mbriggs/grail/") && !strings.ContainsAny(module, " \t\r\n")
 }
 
 func tidyModule(ctx context.Context, dir string) error {
@@ -118,7 +118,7 @@ func writeGoMod(stage, module, root string) error {
 	if strings.ContainsAny(root, " \t\"") {
 		root = strconv.Quote(root)
 	}
-	body := fmt.Sprintf("module %s\n\ngo 1.27.0\n\nrequire grail v0.0.0\n\nreplace grail => %s\n\ntool grail/cmd/grail\n", module, root)
+	body := fmt.Sprintf("module %s\n\ngo 1.27.0\n\nrequire github.com/mbriggs/grail v0.0.0\n\nreplace github.com/mbriggs/grail => %s\n\ntool github.com/mbriggs/grail/cmd/grail\n", module, root)
 	return os.WriteFile(filepath.Join(stage, "go.mod"), []byte(body), 0644)
 }
 

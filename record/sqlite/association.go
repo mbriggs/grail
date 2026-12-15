@@ -4,11 +4,11 @@ import (
 	"context"
 	"database/sql"
 
-	"grail/arel"
-	"grail/internal/sqlrow"
-	"grail/record"
-	"grail/record/internal/assoc"
-	"grail/record/internal/identity"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/sqlrow"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/internal/assoc"
+	"github.com/mbriggs/grail/record/internal/identity"
 )
 
 type Preloader[T any] = assoc.Preloader[T, DB]

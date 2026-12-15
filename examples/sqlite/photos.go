@@ -13,12 +13,12 @@ import (
 	"regexp"
 	"time"
 
-	"grail/examples/sqlite/inventory"
-	"grail/record"
-	"grail/record/sqlite"
-	"grail/signed"
-	"grail/storage"
-	"grail/web"
+	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/signed"
+	"github.com/mbriggs/grail/storage"
+	"github.com/mbriggs/grail/web"
 )
 
 // Photos owns a private local directory shared by all handles to one shop.

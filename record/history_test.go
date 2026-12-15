@@ -8,10 +8,10 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"grail/internal/testcases"
-	"grail/internal/testdb"
-	"grail/record"
-	"grail/record/sqlite"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
 	_ "modernc.org/sqlite"
 )
 

@@ -7,10 +7,10 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"grail/cable"
-	"grail/examples/campfire/chat"
-	"grail/examples/campfire/web"
-	"grail/record"
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestBoosts(t *testing.T) {

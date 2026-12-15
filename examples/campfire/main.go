@@ -17,13 +17,13 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"grail/cable"
-	"grail/examples/campfire/chat"
-	"grail/examples/campfire/web"
-	"grail/job"
-	"grail/mailer"
-	"grail/signed"
-	platform "grail/web"
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/signed"
+	platform "github.com/mbriggs/grail/web"
 )
 
 func main() {

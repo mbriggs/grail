@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"grail/arel"
+	"github.com/mbriggs/grail/arel"
 )
 
 // Lookup matches a nonempty set of column equalities. Use CreateWith on

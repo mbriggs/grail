@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"strconv"
 
-	"grail/cache"
-	"grail/examples/sqlite/inventory"
-	"grail/record"
+	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/record"
 )
 
 // LabelSheet prints labels in the requested order. Repeat a product ID for

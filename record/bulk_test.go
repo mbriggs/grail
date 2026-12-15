@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"grail/arel"
-	"grail/record"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/record"
 )
 
 type book struct{}

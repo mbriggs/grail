@@ -6,10 +6,10 @@ import (
 	"slices"
 	"testing"
 
-	"grail/arel"
-	inv "grail/examples/sqlite/inventory"
-	"grail/record"
-	"grail/record/sqlite"
+	"github.com/mbriggs/grail/arel"
+	inv "github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestWarehouseCursor(t *testing.T) {

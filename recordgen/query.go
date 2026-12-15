@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/jinzhu/inflection"
-	"grail/schema"
+	"github.com/mbriggs/grail/schema"
 )
 
 // The catalog keeps native SQL declarations. Each backend owns their Go
@@ -110,7 +110,7 @@ func reserved(field string) bool {
 func (g *generator) queries(t schema.Table, model string, overloads map[string]int) error {
 
 	if len(t.Columns) > 0 {
-		g.imports["grail/arel"] = true
+		g.imports["github.com/mbriggs/grail/arel"] = true
 	}
 	name := RelationName(t.Name)
 	if err := g.declare(name, t.Schema+"."+t.Name); err != nil {
@@ -319,7 +319,7 @@ func binaryEquality(t schema.Table) map[string]string {
 func (g *generator) writes(t schema.Table, model string) error {
 	store := "store" + model
 	g.imports["context"] = true
-	g.imports["grail/record"] = true
+	g.imports["github.com/mbriggs/grail/record"] = true
 	g.newRecord(t, model)
 	policy := g.writePolicy(t)
 	runtime, extra := g.backend.runtime(), g.backend.storeArgs(t)
@@ -356,7 +356,7 @@ func (g *generator) writes(t schema.Table, model string) error {
 	}
 	g.body.WriteString("\n\n")
 	for _, op := range []string{"Insert", "Upsert"} {
-		g.imports["grail/arel"] = true
+		g.imports["github.com/mbriggs/grail/arel"] = true
 		fmt.Fprintf(&g.body, "func (ops%s) Build%s(rows []record.Row[%s],opts record.%sOptions[%s])(arel.Mutation[*%s],error){return %s.Build%s(rows,opts)}\n\n", model, op, model, op, model, model, store, op)
 		fmt.Fprintf(&g.body, "func (ops%s) %sAll(ctx context.Context,db %s.DB,rows []record.Row[%s],opts record.%sOptions[%s])([]%s,error){\nreturn %s.%sAll(ctx,db,rows,opts)\n}\n\n", model, op, runtime, model, op, model, model, store, op)
 	}
@@ -461,7 +461,7 @@ func RelationName(table string) string {
 }
 
 func (b postgresBackend) relation(g *generator, t schema.Table, model, name, fields, values string) {
-	g.imports["grail/record"] = true
+	g.imports["github.com/mbriggs/grail/record"] = true
 	fmt.Fprintf(&g.body, "var columns%s=record.Columns[%s](", model, model)
 	for _, c := range t.Columns {
 		fmt.Fprintf(&g.body, "%q,", c.Name)

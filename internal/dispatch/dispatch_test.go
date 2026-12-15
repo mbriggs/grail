@@ -12,8 +12,8 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"grail/internal/view"
-	"grail/web"
+	"github.com/mbriggs/grail/internal/view"
+	"github.com/mbriggs/grail/web"
 )
 
 type example struct {

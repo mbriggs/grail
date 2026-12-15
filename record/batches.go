@@ -6,8 +6,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"grail/arel"
-	"grail/record/internal/batch"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/record/internal/batch"
 )
 
 // BatchOptions defaults to 1000 rows ordered by ascending primary key.

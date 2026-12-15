@@ -11,9 +11,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"grail/internal/jobrun"
-	"grail/internal/testcases"
-	"grail/internal/testdb"
+	"github.com/mbriggs/grail/internal/jobrun"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testdb"
 )
 
 type renewFunc func(context.Context) (pgconn.CommandTag, error)

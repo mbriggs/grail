@@ -20,14 +20,14 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/recordgen"
+	"github.com/mbriggs/grail/schema"
 	"golang.org/x/crypto/bcrypt"
-	"grail/examples/campfire/chat"
-	"grail/examples/campfire/web"
-	"grail/internal/testdb"
-	"grail/model"
-	"grail/record"
-	"grail/recordgen"
-	"grail/schema"
 )
 
 func TestMain(m *testing.M) {

@@ -22,12 +22,12 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"grail/internal/testcases"
-	"grail/internal/testdb"
-	"grail/job"
-	"grail/mailbox"
-	"grail/mailer"
-	"grail/record"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/mailbox"
+	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/record"
 )
 
 func enqueueRestockMail(t *testing.T, db *pgxpool.Pool, name, recipient string) Subscriber {

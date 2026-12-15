@@ -10,10 +10,10 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"grail/examples/campfire/chat"
-	"grail/examples/campfire/web"
-	"grail/internal/testdb"
-	"grail/report"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/report"
 )
 
 // The initial credential check sees the old address. The locked recheck

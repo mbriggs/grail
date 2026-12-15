@@ -3,8 +3,8 @@ package sqlite
 import (
 	"testing"
 
-	inv "grail/examples/sqlite/inventory"
-	orm "grail/record/sqlite"
+	inv "github.com/mbriggs/grail/examples/sqlite/inventory"
+	orm "github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestWarehouseExclusions(t *testing.T) {

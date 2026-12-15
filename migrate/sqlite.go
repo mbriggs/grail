@@ -9,7 +9,7 @@ import (
 	"os"
 	"time"
 
-	"grail/internal/sqlitefile"
+	"github.com/mbriggs/grail/internal/sqlitefile"
 )
 
 // Each migration gets its own physical connection. Closing it releases all

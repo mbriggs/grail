@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5"
-	"grail/arel"
+	"github.com/mbriggs/grail/arel"
 )
 
 func scanSelection[R any](p arel.Selection[R]) pgx.RowToFunc[R] {

@@ -11,7 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"grail/record"
+	"github.com/mbriggs/grail/record"
 )
 
 // BatchID identifies a group of logical jobs. Zero selects independent work.

@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"grail/examples/campfire/chat"
-	app "grail/examples/campfire/web"
-	"grail/web"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	app "github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/web"
 )
 
 func TestProxiedSession(t *testing.T) {

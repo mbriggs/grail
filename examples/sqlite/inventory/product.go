@@ -5,8 +5,8 @@ import (
 	"errors"
 	"strings"
 
-	"grail/model"
-	"grail/record/sqlite"
+	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 type ProductInput struct {

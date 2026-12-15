@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"grail/migrate"
+	"github.com/mbriggs/grail/migrate"
 )
 
 func (c cli) database(ctx context.Context, r migrate.Runner, op string) error {

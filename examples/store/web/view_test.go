@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"grail/examples/store/inventory"
-	"grail/internal/testcases"
-	"grail/web"
+	"github.com/mbriggs/grail/examples/store/inventory"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/web"
 )
 
 const editorBody web.View[*productsController, *productEditor] = "templates/products/_editor.html.grail"

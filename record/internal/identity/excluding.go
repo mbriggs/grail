@@ -4,8 +4,8 @@ package identity
 import (
 	"errors"
 
-	"grail/arel"
-	"grail/record/internal/batch"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/record/internal/batch"
 )
 
 func fields[T any](key batch.Key) []arel.Expr[*T, any] {

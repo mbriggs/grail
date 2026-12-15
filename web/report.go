@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"grail/report"
+	"github.com/mbriggs/grail/report"
 )
 
 const requestSource = "application.action_dispatch"

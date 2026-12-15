@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"grail/arel"
-	"grail/cable"
-	"grail/record"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/record"
 )
 
 // A Visit belongs to one subscription and the membership it authorized.

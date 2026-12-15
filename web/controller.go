@@ -9,7 +9,7 @@ import (
 	"reflect"
 	"sync"
 
-	"grail/internal/view"
+	"github.com/mbriggs/grail/internal/view"
 )
 
 // Controller holds the current request. Embed it by value and initialize

@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"grail/record"
-	"grail/web"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/web"
 )
 
 func Routes(db record.DB) http.Handler {

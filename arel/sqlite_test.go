@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"grail/arel"
+	"github.com/mbriggs/grail/arel"
 )
 
 func TestDialectTraversal(t *testing.T) {

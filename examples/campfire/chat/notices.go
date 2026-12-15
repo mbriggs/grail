@@ -9,12 +9,12 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"grail/arel"
-	"grail/cable"
-	"grail/job"
-	"grail/record"
-	"grail/richtext"
-	"grail/signed"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/richtext"
+	"github.com/mbriggs/grail/signed"
 )
 
 type unreadPage struct {

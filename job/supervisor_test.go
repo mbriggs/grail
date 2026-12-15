@@ -13,8 +13,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"grail/internal/testdb"
-	"grail/report"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/report"
 )
 
 func waitProcesses(t *testing.T, db *pgxpool.Pool, match func([]ProcessStatus) bool) []ProcessStatus {

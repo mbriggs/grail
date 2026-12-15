@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"grail/examples/campfire/chat"
-	"grail/internal/testdb"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/internal/testdb"
 )
 
 // Exercise the same request boundary when moving actions to controllers.

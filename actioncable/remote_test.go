@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"grail/actioncable"
-	"grail/cable"
-	"grail/internal/testdb"
-	"grail/migrate"
+	"github.com/mbriggs/grail/actioncable"
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/migrate"
 	_ "modernc.org/sqlite"
 )
 

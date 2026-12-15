@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"grail/examples/campfire/chat"
-	"grail/internal/testdb"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/internal/testdb"
 )
 
 // The second request sees the old activity through MVCC, then waits on

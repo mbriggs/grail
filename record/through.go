@@ -3,8 +3,8 @@ package record
 import (
 	"context"
 
-	"grail/arel"
-	"grail/record/internal/assoc"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/record/internal/assoc"
 )
 
 type Through[T, M, R any] = assoc.Through[T, M, R, DB, Relation[R]]

@@ -12,15 +12,15 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"grail/examples/store/inventory"
-	"grail/examples/store/web"
-	"grail/job"
-	"grail/mailbox"
-	"grail/mailer"
-	"grail/record"
-	"grail/report"
-	"grail/signed"
-	platform "grail/web"
+	"github.com/mbriggs/grail/examples/store/inventory"
+	"github.com/mbriggs/grail/examples/store/web"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/mailbox"
+	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/report"
+	"github.com/mbriggs/grail/signed"
+	platform "github.com/mbriggs/grail/web"
 )
 
 func main() {

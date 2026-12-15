@@ -10,8 +10,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"grail/internal/testcases"
-	"grail/migrate"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/migrate"
 )
 
 func TestMigrationBoundaries(t *testing.T) {

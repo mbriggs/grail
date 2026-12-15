@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"grail/record"
+	"github.com/mbriggs/grail/record"
 )
 
 // Both engines run this test against compiled generated models. The indexes

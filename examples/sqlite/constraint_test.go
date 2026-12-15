@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"testing"
 
-	inv "grail/examples/sqlite/inventory"
-	"grail/internal/testcases"
-	"grail/model"
-	"grail/record/sqlite"
-	"grail/report"
+	inv "github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/report"
 	driver "modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )

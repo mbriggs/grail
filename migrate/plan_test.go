@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 // A bit set denotes an applied version. Use sparse version numbers so

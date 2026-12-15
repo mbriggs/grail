@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"grail/web"
+	"github.com/mbriggs/grail/web"
 )
 
 func TestMaskedSessionToken(t *testing.T) {

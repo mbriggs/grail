@@ -9,9 +9,9 @@ import (
 	"sync"
 	"testing"
 
-	"grail/internal/testdb"
-	"grail/recordgen"
-	"grail/schema"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/recordgen"
+	"github.com/mbriggs/grail/schema"
 )
 
 func TestCollisions(t *testing.T) {
@@ -238,8 +238,8 @@ func runGeneratedTest(t *testing.T, moduleName, dir string, extraEnv ...string) 
 	if genModErr != nil {
 		t.Fatal(genModErr)
 	}
-	goMod := strings.Replace(genModBody, "module grail", "module "+moduleName, 1) +
-		"\nrequire grail v0.0.0\nreplace grail => " + genModRoot + "\n"
+	goMod := strings.Replace(genModBody, "module github.com/mbriggs/grail", "module "+moduleName, 1) +
+		"\nrequire github.com/mbriggs/grail v0.0.0\nreplace github.com/mbriggs/grail => " + genModRoot + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(goMod), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -276,8 +276,8 @@ import (
  "testing"
  "os"
  "errors"
- "grail/arel"
- "grail/record"
+ "github.com/mbriggs/grail/arel"
+ "github.com/mbriggs/grail/record"
  "github.com/jackc/pgx/v5"
 )
 
@@ -440,7 +440,7 @@ func TestQueryTypeErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	const invalid = `package models
-import ("grail/arel"; "grail/record"; "grail/model")
+import ("github.com/mbriggs/grail/arel"; "github.com/mbriggs/grail/record"; "github.com/mbriggs/grail/model")
 var _ model.TypedField[Post, bool] = Posts.AuthorID
 var _ model.TypedField[Post, int64] = Users.ID
 var _ record.Assignment[Post] = Users.ID.Set(1)

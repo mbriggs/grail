@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"grail/calendar"
-	inv "grail/examples/store/inventory"
-	"grail/job"
+	"github.com/mbriggs/grail/calendar"
+	inv "github.com/mbriggs/grail/examples/store/inventory"
+	"github.com/mbriggs/grail/job"
 )
 
 // The store's reporting zone travels with the job even when the worker

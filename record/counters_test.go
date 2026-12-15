@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"grail/arel"
-	"grail/record"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestCounterValidation(t *testing.T) {

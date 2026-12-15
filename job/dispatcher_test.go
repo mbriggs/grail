@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"grail/internal/testcases"
-	"grail/internal/testdb"
-	"grail/report"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/report"
 )
 
 func TestDispatcherGlobalOrder(t *testing.T) {

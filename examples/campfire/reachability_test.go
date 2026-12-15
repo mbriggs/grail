@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/chat"
 )
 
 // A previously loaded graph is a snapshot. Each new query must enforce the

@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func TestSubscribers(t *testing.T) {

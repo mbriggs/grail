@@ -10,10 +10,10 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"grail/arel"
-	"grail/internal/testcases"
-	"grail/internal/testdb"
-	"grail/record"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
 )
 
 // Each client owns a session-local table. Compare the rows after a

@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
-	"grail/job"
+	"github.com/mbriggs/grail/job"
 )
 
 const jobsUsage = `grail jobs:queues|jobs:recurring|jobs:sweep-batches

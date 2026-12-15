@@ -6,11 +6,11 @@ import (
 	"slices"
 	"testing"
 
-	"grail/arel"
-	"grail/internal/testcases"
-	"grail/internal/testdb"
-	"grail/record"
-	"grail/record/sqlite"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 const associationWriteSetup = `CREATE TEMPORARY TABLE folders(id bigint PRIMARY KEY);

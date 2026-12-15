@@ -7,8 +7,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"grail/internal/testcases"
-	"grail/internal/testdb"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testdb"
 )
 
 // Include unrelated jobs so a scan over all queues costs more than a

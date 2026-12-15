@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"grail/arel"
-	"grail/record/internal/txhooks"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/record/internal/txhooks"
 )
 
 // Store holds the write policy derived from a single table. Generated wrappers

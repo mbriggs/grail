@@ -8,9 +8,9 @@ import (
 	"math"
 	"slices"
 
-	"grail/arel"
-	"grail/record/internal/assoc"
-	"grail/record/internal/batch"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/record/internal/assoc"
+	"github.com/mbriggs/grail/record/internal/batch"
 )
 
 // Ordered respects explicit ordering, including expressions and joined fields.

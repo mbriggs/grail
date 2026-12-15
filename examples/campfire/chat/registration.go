@@ -6,9 +6,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/model"
 	"golang.org/x/crypto/bcrypt"
-	"grail/mailer"
-	"grail/model"
 )
 
 func validText(s string) bool { return utf8.ValidString(s) && !strings.ContainsRune(s, 0) }

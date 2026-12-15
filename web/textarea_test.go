@@ -11,10 +11,10 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
-	"grail/internal/testcases"
-	"grail/model"
-	"grail/params"
-	"grail/web"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/params"
+	"github.com/mbriggs/grail/web"
 )
 
 type note struct {

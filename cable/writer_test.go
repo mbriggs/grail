@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"grail/cable"
+	"github.com/mbriggs/grail/cable"
 )
 
 type recorder struct {

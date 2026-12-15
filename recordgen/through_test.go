@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"grail/record"
-	"grail/record/sqlite"
-	"grail/recordgen"
-	"grail/schema"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/recordgen"
+	"github.com/mbriggs/grail/schema"
 )
 
 func TestThroughPolicy(t *testing.T) {

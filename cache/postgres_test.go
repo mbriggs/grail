@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"grail/cache"
-	"grail/internal/testdb"
+	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/internal/testdb"
 )
 
 // Move the deadline past the waiting statement's start but before unlock.

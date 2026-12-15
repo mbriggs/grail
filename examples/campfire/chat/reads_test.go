@@ -7,8 +7,8 @@ import (
 	"reflect"
 	"testing"
 
-	"grail/internal/testdb"
-	"grail/record"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
 )
 
 // Both paths compile the same projection and use pgx.RowToStructByName.

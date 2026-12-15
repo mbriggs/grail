@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"strings"
 
-	"grail/examples/campfire/chat"
-	"grail/web"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/web"
 )
 
 type document struct{ web.ViewContent }

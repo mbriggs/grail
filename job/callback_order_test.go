@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"grail/internal/testdb"
+	"github.com/mbriggs/grail/internal/testdb"
 )
 
 // Neither an endless supply of retries nor new arrivals may keep an

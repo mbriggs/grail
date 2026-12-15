@@ -16,10 +16,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"grail/internal/errtree"
-	"grail/job"
-	"grail/record"
-	"grail/web"
+	"github.com/mbriggs/grail/internal/errtree"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/web"
 )
 
 const route job.Queue[int64] = "grail.mailbox.route"

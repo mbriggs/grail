@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"grail/examples/campfire/chat"
-	"grail/params"
-	"grail/report"
-	"grail/web"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/params"
+	"github.com/mbriggs/grail/report"
+	"github.com/mbriggs/grail/web"
 )
 
 func (a *app) guest(next func(http.ResponseWriter, *http.Request, chat.Account)) http.HandlerFunc {

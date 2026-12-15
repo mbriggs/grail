@@ -7,8 +7,8 @@ import (
 	"html/template"
 	"time"
 
-	"grail/examples/campfire/chat"
-	"grail/web"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/web"
 )
 
 // ApplicationHelper has no request state. Broadcasts render with this

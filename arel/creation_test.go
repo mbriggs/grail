@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"grail/arel"
+	"github.com/mbriggs/grail/arel"
 )
 
 func TestCreationScope(t *testing.T) {

@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"grail/schema"
+	"github.com/mbriggs/grail/schema"
 )
 
 // A reverse association needs a unique subset of the foreign key. Link

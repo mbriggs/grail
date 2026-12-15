@@ -9,8 +9,8 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"grail/internal/sqlitefile"
-	"grail/migrate"
+	"github.com/mbriggs/grail/internal/sqlitefile"
+	"github.com/mbriggs/grail/migrate"
 	_ "modernc.org/sqlite"
 )
 

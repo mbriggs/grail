@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"grail/arel"
+	"github.com/mbriggs/grail/arel"
 )
 
 // CounterUpdate is a delta, an association recount or a timestamp touch.

@@ -13,10 +13,10 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"grail/examples/campfire/chat"
-	"grail/examples/campfire/web"
-	"grail/mailer"
-	"grail/record"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/record"
 )
 
 // Release both signups only once two PostgreSQL transactions exist. This

@@ -7,7 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
-	"grail/record"
+	"github.com/mbriggs/grail/record"
 )
 
 var ErrBoost = errors.New("Enter a boost of up to 16 characters.")

@@ -85,6 +85,6 @@ jobs:
         shell: bash
         run: |
           go test -json -shuffle=on ./record/sqlite ./schema/sqlite ./job/sqlite |
-            go run ./tools/testlog -no-skips -require grail/job/sqlite.TestTransactionalDelivery
+            go run ./tools/testlog -no-skips -require github.com/mbriggs/grail/job/sqlite.TestTransactionalDelivery
           go test -json -run '^TestExecSupervisorUnsupported$' ./job |
-            go run ./tools/testlog -no-skips -require grail/job.TestExecSupervisorUnsupported
+            go run ./tools/testlog -no-skips -require github.com/mbriggs/grail/job.TestExecSupervisorUnsupported

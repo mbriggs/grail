@@ -16,9 +16,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"grail/examples/campfire/chat"
-	"grail/examples/campfire/web"
-	"grail/internal/testcases"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func twoRooms(t *testing.T, db *pgxpool.Pool) (*browser, []string) {

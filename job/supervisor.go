@@ -14,7 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"grail/record"
+	"github.com/mbriggs/grail/record"
 )
 
 // ErrRegistrationLost marks an expired heartbeat or a missing registration.

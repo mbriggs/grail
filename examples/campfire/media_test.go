@@ -17,8 +17,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"grail/examples/campfire/chat"
-	"grail/examples/campfire/web"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/web"
 )
 
 const attachmentField = "message[attachment]"

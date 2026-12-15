@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"grail/internal/testdb"
-	"grail/job"
-	"grail/report"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/report"
 )
 
 func TestRestockReporting(t *testing.T) {

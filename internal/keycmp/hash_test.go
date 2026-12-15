@@ -4,8 +4,8 @@ import (
 	"math"
 	"testing"
 
-	"grail/internal/keycmp"
-	"grail/internal/testdb"
+	"github.com/mbriggs/grail/internal/keycmp"
+	"github.com/mbriggs/grail/internal/testdb"
 )
 
 // PostgreSQL decides which values share a row. Check both scalar and

@@ -645,6 +645,29 @@ The profile adds a batched participant load when direct rooms exist.
 No new public concepts. Compile time, archive size and allocations were
 not measured for these application fixes.
 
+## Public module path
+
+D57 changes the module name from `grail` to `github.com/mbriggs/grail`.
+The [compile benchmark](../bin/bench-compile) used Go 1.27.3 on darwin/arm64
+with six compiler workers, before and after changing imports at `aaf3bfd`.
+
+| Workload | Archive bytes before → after | Symbol lines on both | Compile seconds before → after |
+| --- | ---: | ---: | ---: |
+| Campfire chat | 192,822,466 → 206,984,884 | 384,314 | 6.014 → 4.813 |
+| 100 tables | 1,079,919,104 → 1,166,066,862 | 2,288,849 | 30.989 → 30.451 |
+
+Chat times are medians of three runs. Scale used one run per side.
+A separate scale run overlapping lint took 101.569 seconds with identical
+output size. These timings cannot establish a speedup.
+
+Archive growth of 7.3% and 8.0% triggered D23 review. The chat archive
+from `go list -export` alone contains 831,012 copies of the new module
+path. Its extra 19-byte prefix occupies 15.8 MB before accounting for
+other changes in encoding. Keep the canonical path for Go distribution.
+No new methods, queries or public concepts were needed. The three checked-in
+record files gained 133 bytes across seven imports and no lines.
+Runtime allocations were unmeasured.
+
 ## Cost of shrinking the surface
 
 Two independent experiments compiled the production Campfire chat package
@@ -881,7 +904,7 @@ to 257 MB. That saving was too small to justify the extra annotations.
 
 Keep the 60 directives on helpers eligible for inlining. Go 1.27.3
 already rejected the other 42 with costs of 90–1,859 against a budget
-of 80. Recheck with `go build -gcflags='grail/arel=-m=2' ./arel` when
+of 80. Recheck with `go build -gcflags='github.com/mbriggs/grail/arel=-m=2' ./arel` when
 changing compiler versions or simplifying a large helper.
 
 | Directives | Chat bytes | Chat symbols | 100-table bytes | 100-table symbols |

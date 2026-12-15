@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"grail/internal/testcases"
-	"grail/internal/testdb"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testdb"
 )
 
 // A volatile function lets us place complete claim/park/retry cycles between

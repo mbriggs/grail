@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"grail/examples/store/web"
-	"grail/internal/testcases"
-	"grail/internal/testdb"
+	"github.com/mbriggs/grail/examples/store/web"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testdb"
 )
 
 func TestBrowserStockroom(t *testing.T) {

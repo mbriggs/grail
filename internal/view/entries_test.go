@@ -8,7 +8,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"grail/internal/view"
+	"github.com/mbriggs/grail/internal/view"
 )
 
 type helper struct{ Brand string }

@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"grail/internal/testcases"
-	"grail/internal/testdb"
-	"grail/migrate"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/migrate"
 	_ "modernc.org/sqlite"
 )
 

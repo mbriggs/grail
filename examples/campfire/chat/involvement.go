@@ -7,8 +7,8 @@ import (
 	"slices"
 
 	"github.com/jackc/pgx/v5"
-	"grail/cable"
-	"grail/record"
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/record"
 )
 
 var ErrInvolvement = errors.New("choose a notification setting for this room")

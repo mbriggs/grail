@@ -7,9 +7,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"grail/job"
-	"grail/mailbox"
-	"grail/record"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/mailbox"
+	"github.com/mbriggs/grail/record"
 )
 
 func ProcessReply(ctx context.Context, db record.DB) (bool, error) {

@@ -6,7 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"grail/record"
+	"github.com/mbriggs/grail/record"
 )
 
 // A PostgreSQL read-only transaction must cover writes that bypass

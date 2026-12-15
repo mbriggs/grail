@@ -7,7 +7,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"grail/migrate"
+	"github.com/mbriggs/grail/migrate"
 )
 
 func TestEnvironmentPreflight(t *testing.T) {

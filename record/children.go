@@ -5,7 +5,7 @@ import (
 	"errors"
 	"slices"
 
-	"grail/arel"
+	"github.com/mbriggs/grail/arel"
 )
 
 // ChildWrites supplies single-record writes on a generated direct association.

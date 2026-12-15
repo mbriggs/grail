@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"grail/cache"
-	"grail/examples/sqlite/inventory"
-	"grail/report"
+	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/report"
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )

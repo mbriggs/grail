@@ -72,7 +72,7 @@ unique destinations of one category, [the delivery report query](associations_te
 joins the path to the category's products and selects distinct region
 and code pairs in a single statement.
 
-For an existing slice, call `sqlite.Preload(ctx, db, products, p.Placements)` from `grail/record/sqlite`. Loading placements attaches each placement's Product pointer. Use `FirstPtr` and `ForPtr` to keep the same root address. Use a transaction for a consistent snapshot across queries.
+For an existing slice, call `sqlite.Preload(ctx, db, products, p.Placements)` from `github.com/mbriggs/grail/record/sqlite`. Loading placements attaches each placement's Product pointer. Use `FirstPtr` and `ForPtr` to keep the same root address. Use a transaction for a consistent snapshot across queries.
 
 ```go
 link, err := p.WarehousesThroughPlacements.CreateLink(
@@ -110,7 +110,7 @@ The [inventory migration](db/migrate/20261215134542_create_sqlite_jobs.job.sql)
 already does this for the example. Rollback requires an empty queue,
 including scheduled and failed jobs.
 
-Import `"grail/job/sqlite"` as its declared package name `sqlitejob`.
+Import `"github.com/mbriggs/grail/job/sqlite"` as its declared package name `sqlitejob`.
 The [shop](stock.go) declares one queue for the producer and consumer.
 
 ```go
@@ -336,7 +336,7 @@ if err != nil {
 path := "/photos/" + token
 ```
 
-Here sqlite refers to grail/record/sqlite. Issue the link after commit.
+Here sqlite refers to github.com/mbriggs/grail/record/sqlite. Issue the link after commit.
 Anyone holding it can retrieve the thumbnail until expiry or revocation.
 Replace the attachment or call inventory.ProductPhotos.Destroy with the
 product ID to revoke it. An already authorized response can finish.

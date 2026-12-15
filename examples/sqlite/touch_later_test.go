@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	inv "grail/examples/sqlite/inventory"
-	"grail/record"
-	"grail/record/sqlite"
+	inv "github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestDeferredCatalogTouch(t *testing.T) {

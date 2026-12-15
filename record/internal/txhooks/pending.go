@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"slices"
 
-	"grail/internal/keycmp"
+	"github.com/mbriggs/grail/internal/keycmp"
 )
 
 // Key identifies one row across savepoints. Values follow the store's key order.

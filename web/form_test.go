@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"grail/model"
-	"grail/params"
-	"grail/web"
+	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/params"
+	"github.com/mbriggs/grail/web"
 )
 
 func TestFields(t *testing.T) {

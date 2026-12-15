@@ -7,10 +7,10 @@ import (
 	"strconv"
 	"testing"
 
-	"grail/arel"
-	inv "grail/examples/sqlite/inventory"
-	"grail/record"
-	orm "grail/record/sqlite"
+	"github.com/mbriggs/grail/arel"
+	inv "github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/record"
+	orm "github.com/mbriggs/grail/record/sqlite"
 )
 
 // Use the fixture order directly so a mistake shared by All and the finders

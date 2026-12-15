@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	inv "grail/examples/store/inventory"
-	"grail/record"
+	inv "github.com/mbriggs/grail/examples/store/inventory"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestProductCounters(t *testing.T) {

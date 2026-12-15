@@ -7,11 +7,11 @@ import (
 	"errors"
 	"time"
 
-	"grail/cable"
-	"grail/examples/sqlite/inventory"
-	"grail/job/sqlite"
-	"grail/record"
-	"grail/record/sqlite"
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 const Labels sqlitejob.Queue[StockChange] = "inventory.labels"

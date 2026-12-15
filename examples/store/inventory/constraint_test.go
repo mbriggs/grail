@@ -9,10 +9,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"grail/internal/testdb"
-	"grail/model"
-	"grail/record"
-	"grail/report"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/report"
 )
 
 type diagnostic struct{ code, schema, table, column, rule string }

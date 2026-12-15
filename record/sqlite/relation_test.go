@@ -4,8 +4,8 @@ import (
 	"reflect"
 	"testing"
 
-	"grail/arel"
-	"grail/record/sqlite"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestRelationSQL(t *testing.T) {

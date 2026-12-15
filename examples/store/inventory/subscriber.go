@@ -6,9 +6,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
-	"grail/mailer"
-	"grail/model"
-	"grail/record"
+	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/record"
 )
 
 func Subscribe(ctx context.Context, db record.DB, productID int64, email string) error {

@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"strings"
 
-	"grail/internal/naming"
+	"github.com/mbriggs/grail/internal/naming"
 )
 
 const NoLayout = "-"

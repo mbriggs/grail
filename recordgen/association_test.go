@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"grail/internal/testcases"
-	"grail/internal/testdb"
-	"grail/recordgen"
-	"grail/schema"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/recordgen"
+	"github.com/mbriggs/grail/schema"
 )
 
 func TestAssociations(t *testing.T) {
@@ -180,7 +180,7 @@ func checkThroughTypeErrors(t *testing.T, target recordgen.Target) {
 		t.Fatal(err)
 	}
 	invalid := `package models
-import ("grail/record"; "grail/arel")
+import ("github.com/mbriggs/grail/record"; "github.com/mbriggs/grail/arel")
 var _ arel.Predicate[Post] = Posts.ID.Eq(1)
 var _ = Posts.Where(arel.Column[*Comment, int64]("id").Eq(1))
 var _, _ = Posts.Find(nil, nil, "wrong key")

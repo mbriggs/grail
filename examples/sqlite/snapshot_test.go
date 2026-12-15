@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"grail/examples/sqlite/inventory"
-	"grail/record"
-	"grail/record/sqlite"
+	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 // A printer can work from a read-only copy while the shop keeps selling.

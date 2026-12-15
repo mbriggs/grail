@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"grail/arel"
-	"grail/internal/testcases"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/testcases"
 	_ "modernc.org/sqlite"
 )
 

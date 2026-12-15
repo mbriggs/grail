@@ -6,8 +6,8 @@ import (
 	"errors"
 	"strconv"
 
-	"grail/record"
-	"grail/record/internal/txhooks"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/internal/txhooks"
 )
 
 // Tx is a SQLite transaction or savepoint. Use it synchronously inside

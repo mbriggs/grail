@@ -5,7 +5,7 @@ import (
 	"errors"
 	"math"
 
-	"grail/arel"
+	"github.com/mbriggs/grail/arel"
 )
 
 // ReadKeys returns cursor tuples in the adapter's native parameter types.

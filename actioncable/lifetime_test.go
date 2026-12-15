@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"testing"
 
-	"grail/actioncable"
+	"github.com/mbriggs/grail/actioncable"
 )
 
 // Keep the first stream alive through unsubscribe, then reuse its identifier

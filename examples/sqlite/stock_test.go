@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"grail/cable"
-	"grail/examples/sqlite/inventory"
-	"grail/record"
-	"grail/record/sqlite"
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestStockDisplays(t *testing.T) {

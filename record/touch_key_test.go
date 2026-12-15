@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
-	"grail/internal/testdb"
+	"github.com/mbriggs/grail/internal/testdb"
 )
 
 func TestDecimalTouchIdentity(t *testing.T) {

@@ -9,8 +9,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"grail/cache"
-	"grail/internal/testdb"
+	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/internal/testdb"
 )
 
 // Hold the only connection between generating a value and publishing it.

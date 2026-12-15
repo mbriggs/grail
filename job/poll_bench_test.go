@@ -7,7 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"grail/internal/testdb"
+	"github.com/mbriggs/grail/internal/testdb"
 )
 
 // Count client statements including transaction control. A PL/pgSQL call

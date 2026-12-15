@@ -1,8 +1,8 @@
 package dispatch
 
 import (
-	"grail/internal/view"
-	"grail/web"
+	"github.com/mbriggs/grail/internal/view"
+	"github.com/mbriggs/grail/web"
 )
 
 const NoLayout = view.NoLayout

@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"grail/record/sqlite"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 // FailureID distinguishes successive failures of the same durable job.

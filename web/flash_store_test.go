@@ -14,7 +14,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func TestFlashMessages(t *testing.T) {

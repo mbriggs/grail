@@ -11,7 +11,7 @@ import (
 	"unicode"
 
 	"github.com/jackc/pgx/v5"
-	"grail/schema"
+	"github.com/mbriggs/grail/schema"
 )
 
 // Header marks files owned by the generator.

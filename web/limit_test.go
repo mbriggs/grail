@@ -5,8 +5,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"grail/cache"
-	"grail/web"
+	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/web"
 )
 
 func TestLocalRateLimit(t *testing.T) {

@@ -12,7 +12,7 @@ import (
 	"slices"
 	"sync"
 
-	"grail/internal/errtree"
+	"github.com/mbriggs/grail/internal/errtree"
 )
 
 // Single reports whether err has one unbranched chain of at most 64 errors.

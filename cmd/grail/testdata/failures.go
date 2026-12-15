@@ -12,9 +12,9 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"grail/record"
-	"grail/report"
-	"grail/web"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/report"
+	"github.com/mbriggs/grail/web"
 )
 
 type cancelRollback struct{}

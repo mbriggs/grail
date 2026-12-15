@@ -16,12 +16,12 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"grail/actioncable"
-	"grail/cable"
-	"grail/cache"
-	"grail/examples/campfire/chat"
-	"grail/signed"
-	"grail/web"
+	"github.com/mbriggs/grail/actioncable"
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/signed"
+	"github.com/mbriggs/grail/web"
 )
 
 //go:embed assets/* templates/*.html templates/*.html.grail templates/layouts/*.html.grail

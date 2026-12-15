@@ -10,10 +10,10 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"grail/actioncable"
-	"grail/examples/campfire/chat"
-	"grail/record"
-	"grail/web"
+	"github.com/mbriggs/grail/actioncable"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/web"
 )
 
 func sessionID(id int64) actioncable.RemoteID {

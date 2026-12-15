@@ -9,9 +9,9 @@ import (
 	"testing/fstest"
 	"time"
 
-	"grail/examples/campfire/chat"
-	"grail/internal/testcases"
-	"grail/internal/view"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/view"
 )
 
 func timelineFixture(n int) *page {

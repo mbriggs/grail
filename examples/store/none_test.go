@@ -5,9 +5,9 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"grail/arel"
-	inv "grail/examples/store/inventory"
-	"grail/record"
+	"github.com/mbriggs/grail/arel"
+	inv "github.com/mbriggs/grail/examples/store/inventory"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestEmptyStockScope(t *testing.T) {

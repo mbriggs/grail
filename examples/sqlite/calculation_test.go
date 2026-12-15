@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"grail/arel"
-	inv "grail/examples/sqlite/inventory"
-	orm "grail/record/sqlite"
+	"github.com/mbriggs/grail/arel"
+	inv "github.com/mbriggs/grail/examples/sqlite/inventory"
+	orm "github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestInventoryCalculations(t *testing.T) {

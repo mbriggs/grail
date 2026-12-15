@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 	"testing"
 
-	"grail/arel"
-	"grail/internal/testcases"
-	"grail/internal/testdb"
-	"grail/record"
-	"grail/record/sqlite"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 // Private prototype of generated New and the insert half of Save. Only

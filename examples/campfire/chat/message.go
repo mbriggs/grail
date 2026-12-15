@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"grail/arel"
-	"grail/job"
-	"grail/record"
-	"grail/signed"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/signed"
 )
 
 const PageSize = 40

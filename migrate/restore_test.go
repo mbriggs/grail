@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"grail/migrate"
+	"github.com/mbriggs/grail/migrate"
 )
 
 func TestRestorePreflight(t *testing.T) {

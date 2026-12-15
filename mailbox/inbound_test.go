@@ -14,11 +14,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"grail/internal/testdb"
-	"grail/job"
-	"grail/migrate"
-	"grail/record"
-	"grail/web"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/web"
 )
 
 func database(t *testing.T) *pgxpool.Pool {

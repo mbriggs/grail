@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/web"
 	"golang.org/x/net/html"
-	"grail/examples/campfire/chat"
-	"grail/examples/campfire/web"
 )
 
 // Read controls as the browser sees them, including decoded attribute values.

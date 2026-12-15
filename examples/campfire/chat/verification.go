@@ -10,8 +10,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"grail/job"
-	"grail/mailer"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/mailer"
 )
 
 type verificationRequest struct{ Code, Email string }

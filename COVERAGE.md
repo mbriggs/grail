@@ -60,6 +60,14 @@ source changes. Explicit low-level callers require migration.
 [PostgreSQL link deletion](record/through_test.go) checks absent and single
 links, cardinality errors on duplicates and preservation of other edges.
 
+## Public imports
+
+D57 moves production imports, generators, scaffold templates, required
+tests and the example import audit to `github.com/mbriggs/grail`.
+[Archive measurements](docs/record.md#public-module-path) record the cost.
+The module rename leaves encryption associated data and fragment protocol
+labels untouched. The existing local scaffold check still uses a checkout.
+
 ## Replica lag and rollback
 
 Rails' optional Active Record database selector defaults to a two-second
@@ -439,7 +447,7 @@ footer, invalid paths and retention after a failed reload.
 HTML, including bypass for viewer controls. [Both fresh shops](cmd/grail/testdata/preview.go)
 exercise the same layout and fragment API outside Grail's module. The
 [import check](tools/testlog/inventory_test.go) has no exceptions for
-direct production imports under `grail/internal/`. This says nothing
+direct production imports under `github.com/mbriggs/grail/internal/`. This says nothing
 about private test infrastructure or transitive imports.
 
 Against 2b7673f the public layout function and three type aliases added

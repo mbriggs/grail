@@ -4,13 +4,13 @@ import (
 	"fmt"
 	"slices"
 
-	"grail/schema"
+	"github.com/mbriggs/grail/schema"
 )
 
 // Batch readers are separate from the row so no cursor state is carried in
 // each scanned record. A unique index must prove uniqueness for every page.
 func (g *generator) batchSchema(t schema.Table, model string) {
-	g.imports["grail/record"] = true
+	g.imports["github.com/mbriggs/grail/record"] = true
 	fmt.Fprintf(&g.body, "var batches%s = record.BatchSchema[%s]{Keys:[]record.BatchKey{\n", model, model)
 	primaryIndex := false
 	for _, idx := range t.Indexes {

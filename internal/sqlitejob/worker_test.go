@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"grail/internal/jobrun"
-	"grail/migrate"
-	"grail/record/sqlite"
-	"grail/report"
+	"github.com/mbriggs/grail/internal/jobrun"
+	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/report"
 	driver "modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )

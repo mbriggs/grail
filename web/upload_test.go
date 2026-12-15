@@ -8,8 +8,8 @@ import (
 	"net/url"
 	"testing"
 
-	"grail/model"
-	"grail/web"
+	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/web"
 )
 
 func TestMultipartForms(t *testing.T) {

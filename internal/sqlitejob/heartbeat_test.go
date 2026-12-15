@@ -7,7 +7,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"grail/internal/jobrun"
+	"github.com/mbriggs/grail/internal/jobrun"
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )

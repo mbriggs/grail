@@ -10,13 +10,13 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jinzhu/inflection"
-	"grail/cable"
-	"grail/cache"
-	"grail/internal/naming"
-	"grail/job"
-	"grail/job/sqlite"
-	"grail/mailbox"
-	"grail/migrate"
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/internal/naming"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/mailbox"
+	"github.com/mbriggs/grail/migrate"
 )
 
 var (

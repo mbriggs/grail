@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"grail/internal/testdb"
-	"grail/migrate"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/migrate"
 )
 
 // Each topic encodes a different set of retained positions. PostgreSQL skips

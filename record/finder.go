@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5"
-	"grail/arel"
-	"grail/record/internal/finder"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/record/internal/finder"
 )
 
 // Contains checks the record's primary key within the current page.

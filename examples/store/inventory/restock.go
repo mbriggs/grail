@@ -7,11 +7,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/record"
 	"golang.org/x/text/language"
 	"golang.org/x/text/message"
-	"grail/job"
-	"grail/mailer"
-	"grail/record"
 )
 
 type restock struct {

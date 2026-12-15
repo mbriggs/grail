@@ -14,10 +14,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"grail/examples/store/inventory"
-	"grail/examples/store/web"
-	"grail/migrate"
-	"grail/record"
+	"github.com/mbriggs/grail/examples/store/inventory"
+	"github.com/mbriggs/grail/examples/store/web"
+	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record"
 )
 
 // Never pause replay on a supplied cluster. Both servers and their Unix

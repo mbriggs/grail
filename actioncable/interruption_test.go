@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"grail/actioncable"
-	"grail/internal/testcases"
+	"github.com/mbriggs/grail/actioncable"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 // Hold the welcome write after it reaches the peer. The client can respond

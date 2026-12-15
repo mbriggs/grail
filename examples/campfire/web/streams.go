@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"grail/actioncable"
+	"github.com/mbriggs/grail/actioncable"
 )
 
 const refreshStream = `<turbo-stream action="refresh"></turbo-stream>`

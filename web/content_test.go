@@ -4,7 +4,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"grail/web"
+	"github.com/mbriggs/grail/web"
 )
 
 func TestPrivateValidator(t *testing.T) {

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"strconv"
 
-	"grail/internal/errtree"
-	"grail/report"
+	"github.com/mbriggs/grail/internal/errtree"
+	"github.com/mbriggs/grail/report"
 )
 
 func AttemptContext(ctx context.Context, queue string, id int64, attempt int) context.Context {

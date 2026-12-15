@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"grail/signed"
+	"github.com/mbriggs/grail/signed"
 	// database import
 )
 

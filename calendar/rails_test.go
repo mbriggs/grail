@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func railsResults(t *testing.T, input []byte, script string) []byte {

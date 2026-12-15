@@ -9,11 +9,11 @@ import(
  "time"
 
  domain "<%.Module%>/<%.Domain%>"
- <%if .SQLite%>"database/sql"<%else%>"grail/record"<%end%>
- "grail/cache"
- "grail/params"
- "grail/report"
- "grail/web"
+ <%if .SQLite%>"database/sql"<%else%>"github.com/mbriggs/grail/record"<%end%>
+ "github.com/mbriggs/grail/cache"
+ "github.com/mbriggs/grail/params"
+ "github.com/mbriggs/grail/report"
+ "github.com/mbriggs/grail/web"
 )
 
 const sessionCookie="session_token"

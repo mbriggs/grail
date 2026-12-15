@@ -4,9 +4,9 @@ import (
 	"context"
 	"database/sql"
 
-	"grail/arel"
-	"grail/record"
-	"grail/record/internal/finder"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/internal/finder"
 )
 
 // Contains checks the record's primary key within the current page.

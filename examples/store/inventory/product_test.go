@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"grail/model"
-	"grail/record"
+	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestSaveRejectsInvalidInputBeforeSQL(t *testing.T) {

@@ -11,10 +11,10 @@ import (
 	"testing/synctest"
 	"time"
 
-	"grail/actioncable"
-	"grail/cable"
-	"grail/examples/campfire/chat"
-	"grail/internal/testdb"
+	"github.com/mbriggs/grail/actioncable"
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/internal/testdb"
 )
 
 // Measure authentication, registration, two independent visits and teardown.

@@ -10,7 +10,7 @@ import (
 	"slices"
 	"testing"
 
-	"grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func TestRailsRelay(t *testing.T) {

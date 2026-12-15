@@ -4,7 +4,7 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	"grail/record/internal/finder"
+	"github.com/mbriggs/grail/record/internal/finder"
 )
 
 // ErrTooManyRows indicates a second row in Sole or an ambiguous SQLite link deletion.

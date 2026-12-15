@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"grail/examples/sqlite/inventory"
-	"grail/internal/sqlitejob"
-	"grail/job"
-	"grail/record/sqlite"
-	"grail/report"
+	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/internal/sqlitejob"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/report"
 )
 
 func TestStockJobCrash(t *testing.T) {

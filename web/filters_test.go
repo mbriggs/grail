@@ -14,7 +14,7 @@ import (
 	"testing/fstest"
 	"testing/synctest"
 
-	"grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 type filterController struct {

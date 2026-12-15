@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	inv "grail/examples/sqlite/inventory"
-	"grail/record"
+	inv "github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestPlacementLookup(t *testing.T) {

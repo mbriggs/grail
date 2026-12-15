@@ -9,13 +9,13 @@ import (
 	"strconv"
 	"strings"
 
-	"grail/arel"
-	"grail/examples/store/inventory"
-	"grail/job"
-	"grail/params"
-	"grail/record"
-	"grail/report"
-	"grail/web"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/examples/store/inventory"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/params"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/report"
+	"github.com/mbriggs/grail/web"
 )
 
 type productsController struct {

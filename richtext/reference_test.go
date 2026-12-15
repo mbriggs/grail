@@ -7,7 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"grail/signed"
+	"github.com/mbriggs/grail/signed"
 )
 
 func FuzzReferenceVisibility(f *testing.F) {

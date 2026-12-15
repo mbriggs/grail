@@ -12,9 +12,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"grail/internal/jobrun"
-	"grail/record"
-	"grail/report"
+	"github.com/mbriggs/grail/internal/jobrun"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/report"
 )
 
 // ErrClaimLost means another worker may now own the job.

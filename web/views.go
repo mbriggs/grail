@@ -6,7 +6,7 @@ import (
 	"io/fs"
 	"net/http"
 
-	"grail/internal/view"
+	"github.com/mbriggs/grail/internal/view"
 )
 
 // View is a typed entry for a standalone render or a helper called from Go.

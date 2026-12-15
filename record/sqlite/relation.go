@@ -8,12 +8,12 @@ import (
 	"fmt"
 	"time"
 
-	"grail/arel"
-	"grail/internal/sqlrow"
-	"grail/record"
-	"grail/record/internal/assoc"
-	"grail/record/internal/batch"
-	"grail/record/internal/finder"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/sqlrow"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/internal/assoc"
+	"github.com/mbriggs/grail/record/internal/batch"
+	"github.com/mbriggs/grail/record/internal/finder"
 )
 
 type DB interface {

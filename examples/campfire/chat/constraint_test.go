@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	"grail/record"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestUniqueConflict(t *testing.T) {

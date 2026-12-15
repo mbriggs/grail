@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"grail/examples/store/inventory"
-	"grail/internal/testdb"
-	"grail/mailer"
+	"github.com/mbriggs/grail/examples/store/inventory"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/mailer"
 )
 
 func TestReplyWorker(t *testing.T) {

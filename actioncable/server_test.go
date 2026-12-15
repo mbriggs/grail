@@ -12,7 +12,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
-	"grail/actioncable"
+	"github.com/mbriggs/grail/actioncable"
 )
 
 type client struct {

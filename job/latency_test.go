@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 // Supply the memoized whole-second age so the reference uses the real

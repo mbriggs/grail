@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/chat"
 )
 
 // Only the plain, editable timeline fixture. This baseline omits the

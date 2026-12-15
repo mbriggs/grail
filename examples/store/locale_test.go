@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"grail/examples/store/inventory"
-	"grail/examples/store/web"
-	"grail/internal/testdb"
-	"grail/job"
-	"grail/mailer"
+	"github.com/mbriggs/grail/examples/store/inventory"
+	"github.com/mbriggs/grail/examples/store/web"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/mailer"
 )
 
 func TestRegionalEditor(t *testing.T) {

@@ -15,8 +15,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"grail/cache"
-	"grail/migrate"
+	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/migrate"
 	_ "modernc.org/sqlite"
 )
 

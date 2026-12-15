@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"grail/internal/testcases"
-	"grail/internal/testdb"
-	"grail/report"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/report"
 )
 
 func TestWorkerReports(t *testing.T) {

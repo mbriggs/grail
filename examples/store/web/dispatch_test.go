@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"grail/web"
+	"github.com/mbriggs/grail/web"
 )
 
 func TestEditorFailureKeepsNotice(t *testing.T) {

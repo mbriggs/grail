@@ -11,7 +11,7 @@ import (
 	"reflect"
 	"slices"
 
-	"grail/arel"
+	"github.com/mbriggs/grail/arel"
 )
 
 const defaultSize = 1000

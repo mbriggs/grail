@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"grail/internal/testcases"
-	"grail/web"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/web"
 )
 
 var rejected = []string{

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"grail/arel"
+	"github.com/mbriggs/grail/arel"
 )
 
 func TestGroupedParameterIdentity(t *testing.T) {

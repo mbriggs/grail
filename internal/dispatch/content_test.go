@@ -13,9 +13,9 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"grail/internal/testcases"
-	"grail/internal/view"
-	"grail/web"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/view"
+	"github.com/mbriggs/grail/web"
 )
 
 type storiesController struct {

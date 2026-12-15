@@ -7,8 +7,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/stdlib"
-	"grail/arel"
-	"grail/internal/testdb"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/testdb"
 )
 
 var escapeCases = []string{"", "tea", `a_b%`, `a\b`, `"Tea's_%"\`, "茶_%", "a\nb"}

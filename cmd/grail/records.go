@@ -10,9 +10,9 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
-	"grail/recordgen"
-	"grail/schema"
-	"grail/schema/sqlite"
+	"github.com/mbriggs/grail/recordgen"
+	"github.com/mbriggs/grail/schema"
+	"github.com/mbriggs/grail/schema/sqlite"
 )
 
 func inspect(ctx context.Context, raw, namespace string) ([]schema.Table, error) {

@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"grail/cache"
-	"grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	sqlite3 "modernc.org/sqlite/lib"
 )
 

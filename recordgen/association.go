@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/jinzhu/inflection"
-	"grail/schema"
+	"github.com/mbriggs/grail/schema"
 )
 
 type tableID struct{ schema, name string }

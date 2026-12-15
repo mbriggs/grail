@@ -1,4 +1,4 @@
-module grail
+module github.com/mbriggs/grail
 
 go 1.27.0
 

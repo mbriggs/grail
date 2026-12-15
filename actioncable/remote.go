@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"grail/cable"
+	"github.com/mbriggs/grail/cable"
 )
 
 // RemoteID is an application-defined, stable identity shared by all sockets

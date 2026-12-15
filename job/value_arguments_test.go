@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"grail/internal/testdb"
+	"github.com/mbriggs/grail/internal/testdb"
 )
 
 func TestZonedTime(t *testing.T) {

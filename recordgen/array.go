@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgtype"
-	"grail/schema"
+	"github.com/mbriggs/grail/schema"
 )
 
 // pg_get_expr omits column modifiers from timestamp and array casts.

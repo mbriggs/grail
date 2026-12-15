@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"grail/examples/store/web"
-	"grail/internal/testdb"
+	"github.com/mbriggs/grail/examples/store/web"
+	"github.com/mbriggs/grail/internal/testdb"
 )
 
 func TestProductIndexCounts(t *testing.T) {

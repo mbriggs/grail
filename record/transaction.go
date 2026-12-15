@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"grail/record/internal/txhooks"
+	"github.com/mbriggs/grail/record/internal/txhooks"
 )
 
 // ErrUnmanagedTransaction means the caller owns a transaction whose

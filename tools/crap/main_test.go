@@ -100,7 +100,7 @@ func TestClosureAttribution(t *testing.T) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
-	blocks, err := parseCoverProfile(profile, "grail/tools/crap/"+dir)
+	blocks, err := parseCoverProfile(profile, "github.com/mbriggs/grail/tools/crap/"+dir)
 	if err != nil {
 		t.Fatal(err)
 	}

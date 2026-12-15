@@ -6,8 +6,8 @@ import (
 	"net/url"
 	"strconv"
 
-	"grail/model"
-	"grail/params"
+	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/params"
 )
 
 type Field struct {

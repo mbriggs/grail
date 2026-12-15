@@ -10,10 +10,10 @@ import (
  "strings"
  "time"
 
- <%if .SQLite%>"grail/record/sqlite"<%else%>"github.com/jackc/pgx/v5"
- "grail/record"<%end%>
+ <%if .SQLite%>"github.com/mbriggs/grail/record/sqlite"<%else%>"github.com/jackc/pgx/v5"
+ "github.com/mbriggs/grail/record"<%end%>
  "golang.org/x/crypto/bcrypt"
- "grail/report"
+ "github.com/mbriggs/grail/report"
 )
 
 var ErrUnauthorized=errors.New("invalid credentials")

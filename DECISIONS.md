@@ -1379,7 +1379,7 @@ unchanged.
 
 ### D52. How should a SQLite queue fit into a worker?
 
-Use `job.Queue[T]` for PostgreSQL and a typed queue in `grail/job/sqlite`
+Use `job.Queue[T]` for PostgreSQL and a typed queue in `github.com/mbriggs/grail/job/sqlite`
 for SQLite. Keep native transaction arguments. Reuse `job.Worker` for polling,
 grace and lifecycle. The inventory worker uses this pattern.
 

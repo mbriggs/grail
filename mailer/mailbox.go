@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"io"
 
-	"grail/record"
+	"github.com/mbriggs/grail/record"
 )
 
 // WriteMailbox prints the text alternative of each local delivery in job order.

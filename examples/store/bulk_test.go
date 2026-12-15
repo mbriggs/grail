@@ -8,8 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	inv "grail/examples/store/inventory"
-	"grail/record"
+	inv "github.com/mbriggs/grail/examples/store/inventory"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestBulkSubscribers(t *testing.T) {

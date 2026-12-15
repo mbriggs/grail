@@ -4,10 +4,10 @@ package record
 import (
 	"context"
 
-	"grail/arel"
-	"grail/record/internal/assoc"
-	"grail/record/internal/batch"
-	"grail/record/internal/finder"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/record/internal/assoc"
+	"github.com/mbriggs/grail/record/internal/batch"
+	"github.com/mbriggs/grail/record/internal/finder"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"

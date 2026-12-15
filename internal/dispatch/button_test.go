@@ -13,9 +13,9 @@ import (
 	"testing/fstest"
 	"time"
 
-	"grail/internal/testcases"
-	"grail/internal/view"
-	"grail/web"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/view"
+	"github.com/mbriggs/grail/web"
 )
 
 const boostList view.Entry[web.FormHelpers, []string] = "boosts.html.grail"

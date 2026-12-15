@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"grail/internal/testcases"
-	"grail/record"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record"
 )
 
 func railsArguments(t *testing.T, input []byte, script string) []byte {

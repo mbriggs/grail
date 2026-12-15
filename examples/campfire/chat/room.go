@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"grail/arel"
-	"grail/record"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/record"
 )
 
 // AccessibleRooms includes rooms reached through membership, even if the

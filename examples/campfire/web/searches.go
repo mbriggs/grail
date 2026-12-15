@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"net/url"
 
-	"grail/examples/campfire/chat"
-	"grail/web"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/web"
 )
 
 func (a *app) searches(w http.ResponseWriter, r *http.Request, s chat.Session) {

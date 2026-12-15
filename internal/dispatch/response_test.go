@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"grail/web"
+	"github.com/mbriggs/grail/web"
 )
 
 func TestPrivateFormResponse(t *testing.T) {

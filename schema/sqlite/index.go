@@ -3,7 +3,7 @@ package sqlite
 import (
 	"strings"
 
-	"grail/schema"
+	"github.com/mbriggs/grail/schema"
 )
 
 // index_xinfo identifies columns and their collations. SQLite only retains

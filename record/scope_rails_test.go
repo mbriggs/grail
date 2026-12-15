@@ -6,10 +6,10 @@ import (
 	"slices"
 	"testing"
 
-	"grail/arel"
-	"grail/internal/testdb"
-	"grail/record"
-	"grail/record/sqlite"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 // Each room has every combination of unread and connected. The final

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"grail/record/sqlite"
-	catalog "grail/schema/sqlite"
+	"github.com/mbriggs/grail/record/sqlite"
+	catalog "github.com/mbriggs/grail/schema/sqlite"
 )
 
 func TestInspectManagedSavepoint(t *testing.T) {

@@ -7,10 +7,10 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"grail/internal/testdb"
-	"grail/mailer"
-	"grail/model"
-	"grail/record"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestSubscriptionRecipient(t *testing.T) {

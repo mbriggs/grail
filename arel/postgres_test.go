@@ -8,9 +8,9 @@ import (
 	"slices"
 	"testing"
 
-	"grail/arel"
-	"grail/internal/testdb"
-	"grail/record"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"

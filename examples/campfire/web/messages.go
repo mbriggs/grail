@@ -8,11 +8,11 @@ import (
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
-	"grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/chat"
 
-	"grail/record"
-	"grail/richtext"
-	"grail/web"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/richtext"
+	"github.com/mbriggs/grail/web"
 )
 
 type conversation struct {

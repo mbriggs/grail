@@ -8,8 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"grail/calendar"
-	"grail/record"
+	"github.com/mbriggs/grail/calendar"
+	"github.com/mbriggs/grail/record"
 )
 
 // Admin names a queue without requiring its payload type. Administrative

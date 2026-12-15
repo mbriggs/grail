@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"grail/schema"
+	"github.com/mbriggs/grail/schema"
 )
 
 func tracks(t schema.Table) bool {

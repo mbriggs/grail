@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 type group struct {

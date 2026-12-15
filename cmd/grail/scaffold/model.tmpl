@@ -4,9 +4,9 @@ import (
  "context"
 
  <%if .SQLite%>"database/sql"
- "grail/record/sqlite"<%else%>"github.com/jackc/pgx/v5"
- "grail/record"<%end%>
- "grail/model"
+ "github.com/mbriggs/grail/record/sqlite"<%else%>"github.com/jackc/pgx/v5"
+ "github.com/mbriggs/grail/record"<%end%>
+ "github.com/mbriggs/grail/model"
 )
 
 type <%.Model%>Input struct {

@@ -10,9 +10,9 @@ import (
 	text "text/template"
 	"time"
 
-	"grail/cache"
-	"grail/internal/testcases"
-	"grail/internal/view"
+	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/view"
 )
 
 type sharedHelper struct{}

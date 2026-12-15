@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"path/filepath"
 
-	"grail/migrate"
+	"github.com/mbriggs/grail/migrate"
 	_ "modernc.org/sqlite"
 )
 

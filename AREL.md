@@ -1,6 +1,6 @@
 # PostgreSQL and SQLite queries with Arel
 
-Run `grail db:generate` after migrating. The examples use the generated names from the [store example](README.md#typed-queries) inside the domain package. Import `grail/arel` for SQL and `grail/record` for pgx execution. The [SQLite example](examples/sqlite/README.md) uses `grail/record/sqlite` with `database/sql`. Pass a connection, pool or transaction as db.
+Run `grail db:generate` after migrating. The examples use the generated names from the [store example](README.md#typed-queries) inside the domain package. Import `github.com/mbriggs/grail/arel` for SQL and `github.com/mbriggs/grail/record` for pgx execution. The [SQLite example](examples/sqlite/README.md) uses `github.com/mbriggs/grail/record/sqlite` with `database/sql`. Pass a connection, pool or transaction as db.
 
 Generated queries use a pointer as a type tag. For example, a filter on
 `Posts` has type `record.Predicate[Post]`, an alias for
@@ -56,7 +56,7 @@ key and lock version.
 
 ## Picking and plucking values
 
-Use `Pick` for one result and `Pluck` for all results. The PostgreSQL functions live in `grail/record` and the SQLite functions in `grail/record/sqlite`. Both replace the select list, skip preloads and preserve filters, ordering, distinctness, locks where supported, and pagination. Specify the order when it matters. Pick caps the query at one row and preserves an existing zero limit.
+Use `Pick` for one result and `Pluck` for all results. The PostgreSQL functions live in `github.com/mbriggs/grail/record` and the SQLite functions in `github.com/mbriggs/grail/record/sqlite`. Both replace the select list, skip preloads and preserve filters, ordering, distinctness, locks where supported, and pagination. Specify the order when it matters. Pick caps the query at one row and preserves an existing zero limit.
 
 ```go
 recent := Posts.Order(Posts.CreatedAt.Desc(), Posts.ID.Desc())
@@ -946,7 +946,7 @@ err := s.Where(s.ProductID.Eq(productID)).InBatches(ctx, tx, opts,
     })
 ```
 
-SQLite uses the same options and a callback taking `sqlite.Relation[T]` from `grail/record/sqlite`. Supply the same transaction for the walk and the writes if the whole operation must be atomic. With PostgreSQL row locks, keep that transaction open through each write. The key query acquires the locks. The yielded relation carries no lock, order, offset or limit.
+SQLite uses the same options and a callback taking `sqlite.Relation[T]` from `github.com/mbriggs/grail/record/sqlite`. Supply the same transaction for the walk and the writes if the whole operation must be atomic. With PostgreSQL row locks, keep that transaction open through each write. The key query acquires the locks. The yielded relation carries no lock, order, offset or limit.
 
 Before the first read, Grail checks that the original scope leaves enough parameters for the cursor, including the initial offset, range endpoints and any continuation allowed by the total limit. This applies to `FindEach`, `FindInBatches` and `InBatches`. An unbounded walk reserves room for a second page even if the table turns out to be empty. The check assumes 65,535 parameters on PostgreSQL and 32,766 on SQLite.
 

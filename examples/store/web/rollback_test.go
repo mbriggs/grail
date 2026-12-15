@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	"grail/examples/store/inventory"
-	"grail/internal/testdb"
-	"grail/record"
-	"grail/report"
+	"github.com/mbriggs/grail/examples/store/inventory"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/report"
 )
 
 func TestStaleRollbackFailure(t *testing.T) {

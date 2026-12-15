@@ -4,7 +4,7 @@ import (
 	"net/http"
 
 	"github.com/jackc/pgx/v5"
-	"grail/params"
+	"github.com/mbriggs/grail/params"
 )
 
 func (a *app) showInvolvement(w http.ResponseWriter, r *http.Request, q roomRequest) error {

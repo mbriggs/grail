@@ -12,10 +12,10 @@ import (
 	"strings"
 	"testing"
 
-	"grail/examples/sqlite/inventory"
-	"grail/migrate"
-	"grail/recordgen"
-	"grail/schema/sqlite"
+	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/recordgen"
+	"github.com/mbriggs/grail/schema/sqlite"
 )
 
 func TestNativeCatalog(t *testing.T) {

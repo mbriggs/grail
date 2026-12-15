@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"strings"
 
-	"grail/examples/store/inventory"
-	"grail/web"
+	"github.com/mbriggs/grail/examples/store/inventory"
+	"github.com/mbriggs/grail/web"
 )
 
 //go:embed store.css templates/products/*.html.grail

@@ -3,7 +3,7 @@ package web_test
 import(
  "net/http"
  "testing"
- <%if .SQLite%>"database/sql"<%else%>"grail/record"<%end%>
+ <%if .SQLite%>"database/sql"<%else%>"github.com/mbriggs/grail/record"<%end%>
 )
 
 // The authentication generator supplies a real session for resource tests.

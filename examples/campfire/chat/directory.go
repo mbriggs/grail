@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/record"
 	"golang.org/x/text/cases"
-	"grail/record"
 )
 
 const directoryPageSize = 20

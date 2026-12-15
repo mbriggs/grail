@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"grail/arel"
+	"github.com/mbriggs/grail/arel"
 )
 
 // Through loads R for each T via intermediate rows M. Both scopes stay

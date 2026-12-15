@@ -10,7 +10,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"grail/web"
+	"github.com/mbriggs/grail/web"
 )
 
 type catalogHelper struct{}

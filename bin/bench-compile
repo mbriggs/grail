@@ -12,7 +12,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 case "$#:${1-}" in
     0:|1:chat)
-        pkg=grail/examples/campfire/chat
+        pkg=github.com/mbriggs/grail/examples/campfire/chat
         imports=$(go list -f '{{join .Imports " "}}' "$pkg")
         files=$(go list -f '{{join .GoFiles " "}}' "$pkg")
         set --
@@ -21,7 +21,7 @@ case "$#:${1-}" in
         done
         ;;
     1:scale)
-        pkg=grail/recordgen/testdata/scale
+        pkg=github.com/mbriggs/grail/recordgen/testdata/scale
         go run ./recordgen/testdata/benchschema >"$tmp/scale.go"
         imports=$(go list -f '{{join .Imports " "}}' "$tmp/scale.go")
         set -- "$tmp/scale.go"

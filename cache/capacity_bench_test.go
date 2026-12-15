@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"grail/internal/testdb"
+	"github.com/mbriggs/grail/internal/testdb"
 )
 
 // Test-only comparison with Solid Cache Entry::Size::Estimate. With 60k

@@ -5,8 +5,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	campfire "grail/examples/campfire/web"
-	"grail/web"
+	campfire "github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/web"
 )
 
 func TestRoomMethods(t *testing.T) {

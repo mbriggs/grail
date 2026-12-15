@@ -12,8 +12,8 @@ import (
 	"testing/fstest"
 	"time"
 
-	"grail/internal/testcases"
-	"grail/internal/testdb"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testdb"
 )
 
 func TestAssetDeployment(t *testing.T) {

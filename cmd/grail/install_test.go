@@ -9,9 +9,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	"grail/cache"
-	"grail/job"
-	"grail/migrate"
+	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/migrate"
 )
 
 func TestInstall(t *testing.T) {

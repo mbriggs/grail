@@ -12,11 +12,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"grail/cable"
-	"grail/examples/campfire/chat"
-	"grail/examples/campfire/web"
-	"grail/internal/testcases"
-	"grail/record"
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record"
 )
 
 // PostgreSQL orders committed notifications. A marker after each operation

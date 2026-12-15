@@ -16,8 +16,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
-	"grail/internal/sqlrow"
-	"grail/schema"
+	"github.com/mbriggs/grail/internal/sqlrow"
+	"github.com/mbriggs/grail/schema"
 )
 
 // SQLite retains extra parentheses around literals in pragma_table_xinfo.

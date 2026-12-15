@@ -6,8 +6,8 @@ import (
 	"slices"
 	"time"
 
-	"grail/arel"
-	"grail/record/internal/txhooks"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/record/internal/txhooks"
 )
 
 // Timestamps lists additional timestamp or date columns on a single model.

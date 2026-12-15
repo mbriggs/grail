@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"grail/schema"
+	"github.com/mbriggs/grail/schema"
 )
 
 // Rails emits datetime(6) for t.timestamps. Keep the original SQL
@@ -198,7 +198,7 @@ func (sqliteBackend) runtime() string                   { return "sqlite" }
 func (b sqliteBackend) storeArgs(t schema.Table) string { return "," + b.source(t) }
 
 func (sqliteBackend) relation(g *generator, t schema.Table, model, name, fields, values string) {
-	g.imports["grail/record/sqlite"] = true
+	g.imports["github.com/mbriggs/grail/record/sqlite"] = true
 	var names, dest []string
 	for _, c := range t.Columns {
 		names = append(names, c.Name)

@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"grail/internal/jobrun"
-	"grail/report"
+	"github.com/mbriggs/grail/internal/jobrun"
+	"github.com/mbriggs/grail/report"
 )
 
 // EventKind identifies a queue operation or a phase of one execution attempt.

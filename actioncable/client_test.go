@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"grail/actioncable"
-	"grail/internal/testcases"
+	"github.com/mbriggs/grail/actioncable"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func railsBundle(t *testing.T) string {

@@ -6,10 +6,10 @@ import (
 	"strconv"
 	"strings"
 
-	"grail/examples/campfire/chat"
-	"grail/record"
-	"grail/richtext"
-	"grail/signed"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/richtext"
+	"github.com/mbriggs/grail/signed"
 )
 
 // Saved attachments use canonical lower-case tags.

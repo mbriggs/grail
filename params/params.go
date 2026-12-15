@@ -12,7 +12,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"grail/model"
+	"github.com/mbriggs/grail/model"
 )
 
 // Selection is an ordered allowlist shared by input handlers and renderers.

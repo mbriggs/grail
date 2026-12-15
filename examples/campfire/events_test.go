@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"grail/cable"
-	"grail/examples/campfire/chat"
-	"grail/examples/campfire/web"
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/web"
 )
 
 func TestLiveMessages(t *testing.T) {

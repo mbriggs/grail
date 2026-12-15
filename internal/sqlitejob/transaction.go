@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"time"
 
-	"grail/internal/jobrun"
-	"grail/record/sqlite"
+	"github.com/mbriggs/grail/internal/jobrun"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func (r Runner) PerformOneTx(ctx context.Context, db *sql.DB, handle func(context.Context, *sqlite.Tx, int64, []byte) error) (bool, error) {

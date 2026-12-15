@@ -13,7 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 // ../rails/activesupport MessageEncryptor with JSON, aes-256-gcm,

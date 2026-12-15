@@ -1,6 +1,6 @@
 # PostgreSQL jobs
 
-For [SQLite queues](../examples/sqlite/README.md#queue-a-label-after-a-stock-edit), use `grail/job/sqlite` with the same `job.Worker`.
+For [SQLite queues](../examples/sqlite/README.md#queue-a-label-after-a-stock-edit), use `github.com/mbriggs/grail/job/sqlite` with the same `job.Worker`.
 
 Run `grail generate install job` and `grail db:migrate` on a fresh database.
 Commit the [job baseline](migrations/001_job_baseline.sql) and

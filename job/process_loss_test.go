@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"grail/internal/testcases"
-	"grail/internal/testdb"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testdb"
 )
 
 // Solid Queue parks claims when pruning a dead process. Grail fences

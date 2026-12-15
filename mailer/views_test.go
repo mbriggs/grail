@@ -8,7 +8,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"grail/mailer"
+	"github.com/mbriggs/grail/mailer"
 )
 
 type greeting struct {

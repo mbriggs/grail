@@ -18,9 +18,9 @@ import (
 	"text/template"
 
 	"github.com/jinzhu/inflection"
-	"grail/internal/naming"
-	"grail/migrate"
-	"grail/recordgen"
+	"github.com/mbriggs/grail/internal/naming"
+	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/recordgen"
 )
 
 //go:embed scaffold/*.tmpl
@@ -251,13 +251,13 @@ func registerRoutes(files *token.FileSet, file *ast.File, src []byte, offset int
 	name := "web"
 	for _, imp := range file.Imports {
 		path, _ := strconv.Unquote(imp.Path.Value)
-		if path != "grail/web" {
+		if path != "github.com/mbriggs/grail/web" {
 			continue
 		}
 		if imp.Name != nil {
 			name = imp.Name.Name
 			if name == "_" || name == "." {
-				return nil, errors.New("web/routes.go needs a named grail/web import")
+				return nil, errors.New("web/routes.go needs a named github.com/mbriggs/grail/web import")
 			}
 		}
 		line = strings.Replace(line, "web.NewRoutes", name+".NewRoutes", 1)
@@ -265,7 +265,7 @@ func registerRoutes(files *token.FileSet, file *ast.File, src []byte, offset int
 	}
 	src = slices.Insert(src, offset, []byte(line)...)
 	afterPackage := files.PositionFor(file.Name.End(), false).Offset
-	return format.Source(slices.Insert(src, afterPackage, []byte("\nimport \"grail/web\"\n")...))
+	return format.Source(slices.Insert(src, afterPackage, []byte("\nimport \"github.com/mbriggs/grail/web\"\n")...))
 }
 
 // Only diagnose known database handles. Applications can supply their own.
@@ -287,7 +287,7 @@ func (r resource) checkRouteDB(file *ast.File, fn *ast.FuncDecl) error {
 			switch {
 			case path == "database/sql" && typ.String() == "*"+name+".DB" && !r.SQLite:
 				return errors.New("web/routes.go uses SQLite: run grail generate scaffold --sqlite or set GRAIL_SQLITE_PATH")
-			case path == "grail/record" && typ.String() == name+".DB" && r.SQLite:
+			case path == "github.com/mbriggs/grail/record" && typ.String() == name+".DB" && r.SQLite:
 				return errors.New("web/routes.go uses PostgreSQL: omit --sqlite and unset GRAIL_SQLITE_PATH")
 			}
 		}

@@ -14,7 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/coder/websocket"
-	"grail/cable"
+	"github.com/mbriggs/grail/cable"
 )
 
 const Protocol = "actioncable-v1-json"

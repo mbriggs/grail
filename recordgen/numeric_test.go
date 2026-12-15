@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"grail/internal/testdb"
+	"github.com/mbriggs/grail/internal/testdb"
 )
 
 func TestNumericScales(t *testing.T) {

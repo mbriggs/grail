@@ -6,7 +6,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
-	"grail/record"
+	"github.com/mbriggs/grail/record"
 	"math"
 	"math/big"
 	"os"

@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"grail/record"
-	"grail/record/sqlite"
-	"grail/schema"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/schema"
 )
 
 // A generated field must never hide a promoted relation method. Check both

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"grail/arel"
+	"github.com/mbriggs/grail/arel"
 )
 
 // A missing operand must never disappear, become SQL NULL, or let an

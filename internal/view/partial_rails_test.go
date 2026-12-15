@@ -7,7 +7,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 // Keep the Go fixture runnable even without the Rails checkout.

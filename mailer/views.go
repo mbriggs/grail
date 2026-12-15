@@ -4,7 +4,7 @@ import (
 	"errors"
 	"io/fs"
 
-	"grail/internal/view"
+	"github.com/mbriggs/grail/internal/view"
 )
 
 // Views binds the two alternatives of a mailer action to one helper and data type.

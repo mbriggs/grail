@@ -14,7 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
-	"grail/mailer"
+	"github.com/mbriggs/grail/mailer"
 )
 
 func FuzzIncomingMIME(f *testing.F) {

@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"grail/arel"
+	"github.com/mbriggs/grail/arel"
 )
 
 // Compare with the ordered and unordered limit/offset cases in

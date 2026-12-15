@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"grail/record"
-	"grail/signed"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/signed"
 )
 
 // This bounded import assumes Rails writers are drained before the final

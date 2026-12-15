@@ -28,7 +28,7 @@ suite does not rerun the upstream Campfire suite. See the separate
 production imports. Repeat it from the root with
 
 ```sh
-go list -f '{{range .Imports}}{{$.ImportPath}} {{.}}{{"\\n"}}{{end}}' ./examples/... | grep ' grail/internal/' | sort
+go list -f '{{range .Imports}}{{$.ImportPath}} {{.}}{{"\\n"}}{{end}}' ./examples/... | grep ' github.com/mbriggs/grail/internal/' | sort
 ```
 
 The query currently prints no dependencies. [Stockroom](../examples/store/web/product_page.go),

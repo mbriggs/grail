@@ -8,11 +8,11 @@ import (
 	"slices"
 	"testing"
 
-	"grail/internal/testcases"
-	"grail/internal/testdb"
-	"grail/model"
-	"grail/params"
-	"grail/record"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/params"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestProductEditInputHistories(t *testing.T) {

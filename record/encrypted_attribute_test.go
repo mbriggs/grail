@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"grail/arel"
-	"grail/internal/testdb"
-	"grail/record"
-	"grail/record/sqlite"
-	"grail/signed"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/signed"
 )
 
 // A link shortener stores a nullable, private URL. Parse once at the input

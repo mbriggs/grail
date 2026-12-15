@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"time"
 
-	"grail/examples/campfire/chat"
-	"grail/web"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/web"
 )
 
 const emojiPath = "/account/custom_emojis"

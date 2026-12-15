@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"grail/cache"
-	"grail/internal/testcases"
-	"grail/internal/testdb"
+	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testdb"
 )
 
 func TestCacheLifetime(t *testing.T) {

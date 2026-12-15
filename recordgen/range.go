@@ -4,7 +4,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgtype"
-	"grail/schema"
+	"github.com/mbriggs/grail/schema"
 )
 
 // pg_get_expr emits canonical ranges, including merged multirange members.

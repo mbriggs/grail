@@ -10,10 +10,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"grail/internal/testcases"
-	"grail/internal/testdb"
-	"grail/params"
-	"grail/record"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/params"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestRevisionInput(t *testing.T) {

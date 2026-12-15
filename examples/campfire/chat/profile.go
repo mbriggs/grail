@@ -8,8 +8,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/crypto/bcrypt"
 
-	"grail/model"
-	"grail/record"
+	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/record"
 )
 
 // Profile fields are optional. Empty bio clears it, empty password leaves it alone.

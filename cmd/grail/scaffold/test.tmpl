@@ -73,12 +73,12 @@ func Test<%.Controller%>(t *testing.T){
  "database/sql"
  "path/filepath"
  "io/fs"
- "grail/migrate"
+ "github.com/mbriggs/grail/migrate"
  _ "modernc.org/sqlite"
  <%else%>
  "context"
  "github.com/jackc/pgx/v5"
- "grail/record"
+ "github.com/mbriggs/grail/record"
  <%end%>
 <%end%>
 <%define "testDB"%>

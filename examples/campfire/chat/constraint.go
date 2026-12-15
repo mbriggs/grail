@@ -4,8 +4,8 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	"grail/record"
-	"grail/report"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/report"
 )
 
 // Only translate the interrupted write's own constraint. A trigger can

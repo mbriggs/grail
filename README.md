@@ -161,7 +161,7 @@ GRAIL_ROOT="$PWD"
 go install ./cmd/grail
 mkdir store && cd store
 go mod init example.com/store
-go mod edit -replace="grail=$GRAIL_ROOT" -require=grail@v0.0.0
+go mod edit -replace="github.com/mbriggs/grail=$GRAIL_ROOT" -require=github.com/mbriggs/grail@v0.0.0
 export DATABASE_URL=postgres:///store_development
 
 grail generate model Person email:string:uniq
@@ -176,7 +176,7 @@ grail db:rollback
 grail db:forward
 ```
 
-The model generator writes a migration. After migrating, inspect `db/schema.sql` and `domain/records.gen.go`. The latter contains Person and Post. Write application behavior in separate Go files. Nullable columns in this example produce pointers. The generated file imports `grail/record` and `grail/arel`. The replace directive points Go at this checkout until Grail is published. Run `go mod tidy` after the first generation.
+The model generator writes a migration. After migrating, inspect `db/schema.sql` and `domain/records.gen.go`. The latter contains Person and Post. Write application behavior in separate Go files. Nullable columns in this example produce pointers. The generated file imports `github.com/mbriggs/grail/record` and `github.com/mbriggs/grail/arel`. The replace directive points Go at this checkout until Grail is published. Run `go mod tidy` after the first generation.
 
 ## Choose the domain packages
 
@@ -211,7 +211,7 @@ func (m Metadata) Validate() model.Errors[Metadata] {
 }
 ```
 
-The same field works with `web.Text`. Validation only needs `grail/model`. [Pending and saved changes](ACTIVE_RECORD.md#pending-and-saved-changes) use explicit column assignments and generated row comparisons.
+The same field works with `web.Text`. Validation only needs `github.com/mbriggs/grail/model`. [Pending and saved changes](ACTIVE_RECORD.md#pending-and-saved-changes) use explicit column assignments and generated row comparisons.
 
 Use `if err := m.Validate().Err(); err != nil { return err }` at a save boundary. The zero value of `model.Errors[T]` is ready for use. Its `Err()` returns nil on success. Returning the collection directly as an `error` would always produce a non-nil interface. Use `errors.As` with a `model.Errors[T]` target to recover validation failures.
 
@@ -219,7 +219,7 @@ Use `if err := m.Validate().Err(); err != nil { return err }` at a save boundary
 
 ### Permitted input
 
-Declare the editable fields in the controller using `grail/params`.
+Declare the editable fields in the controller using `github.com/mbriggs/grail/params`.
 After parsing the request, pass the body values and a starting record.
 
 ```go
@@ -318,7 +318,7 @@ if err := r.Migrate(ctx); err != nil {
 }
 ```
 
-The local import path is `grail/migrate`. Sources can include embed.FS or fs.Sub. Use `r.Check(ctx)` during application startup and `migrate.MigrateAll(ctx, primary, archive)` for separate databases. Order is by version across databases, with ties in argument order. Each migration commits independently.
+The local import path is `github.com/mbriggs/grail/migrate`. Sources can include embed.FS or fs.Sub. Use `r.Check(ctx)` during application startup and `migrate.MigrateAll(ctx, primary, archive)` for separate databases. Order is by version across databases, with ties in argument order. Each migration commits independently.
 
 ## Schema inspection and generated records
 
@@ -335,7 +335,7 @@ if err != nil {
 }
 ```
 
-The local packages are `grail/schema` and `grail/recordgen`. The CLI handles file ownership and atomic replacement. The generator only returns formatted source. For CI, run `grail db:check` and `grail db:generate --check` against a migrated database. The latter compares Go output, so changes to indexes or defaults that leave the Go fields unchanged pass.
+The local packages are `github.com/mbriggs/grail/schema` and `github.com/mbriggs/grail/recordgen`. The CLI handles file ownership and atomic replacement. The generator only returns formatted source. For CI, run `grail db:check` and `grail db:generate --check` against a migrated database. The latter compares Go output, so changes to indexes or defaults that leave the Go fields unchanged pass.
 
 - Primary and foreign keys preserve declared column order. Foreign keys carry the referenced namespace, referenced columns, update and delete actions, validation status and deferral settings. A keyless table has an empty primary key.
 - A column's SQLType preserves its SQL declaration including type modifiers. DeclaredType identifies the catalog type. Type identifies the scalar after resolving arrays and domains. Default and Expression are SQL text. PostgreSQL evaluates them. Identity and Sequence describe server-supplied values.
@@ -475,7 +475,7 @@ Read `person.TeamsThroughMemberships` on each result. Use `active.For(person)` f
 
 ## Composing queries
 
-After upgrading, run `grail db:generate` to get specialized numeric, text, array, JSONB, range and text search columns. Generated tsvector fields use pgtype.TSVector from pgx v5.13.0. The following examples use the store tables above. Import `grail/arel` for joins and `grail/record` for reusable model scopes.
+After upgrading, run `grail db:generate` to get specialized numeric, text, array, JSONB, range and text search columns. Generated tsvector fields use pgtype.TSVector from pgx v5.13.0. The following examples use the store tables above. Import `github.com/mbriggs/grail/arel` for joins and `github.com/mbriggs/grail/record` for reusable model scopes.
 
 ```go
 authors := People.Where(People.Email.ILike("%@example.org"))
@@ -541,7 +541,7 @@ Use `record.Pluck(ctx, db, Posts.ID.SelectFrom(recent))` for a slice of IDs. [Pi
 
 ### Using arel directly
 
-The `grail/arel` package only imports the Go standard library. Its row type can be an empty marker. The builder has no model registration or connection state.
+The `github.com/mbriggs/grail/arel` package only imports the Go standard library. Its row type can be an empty marker. The builder has no model registration or connection state.
 
 ```go
 type post struct{}

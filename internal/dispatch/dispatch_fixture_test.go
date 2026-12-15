@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/http"
 
-	"grail/internal/view"
-	"grail/web"
+	"github.com/mbriggs/grail/internal/view"
+	"github.com/mbriggs/grail/web"
 )
 
 // Page infers a view binding from a method expression. Only the template

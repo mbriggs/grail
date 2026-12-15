@@ -8,7 +8,7 @@ import (
 	"database/sql"
 	"time"
 
-	"grail/internal/jobrun"
+	"github.com/mbriggs/grail/internal/jobrun"
 )
 
 type writer interface {

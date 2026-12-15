@@ -9,9 +9,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"grail/record"
-	"grail/richtext"
-	"grail/storage"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/richtext"
+	"github.com/mbriggs/grail/storage"
 )
 
 const MaxFileSize = 5 << 20

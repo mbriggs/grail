@@ -13,8 +13,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"grail/internal/testdb"
-	"grail/migrate"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/migrate"
 	_ "modernc.org/sqlite"
 )
 

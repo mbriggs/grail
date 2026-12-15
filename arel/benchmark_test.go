@@ -3,7 +3,7 @@ package arel_test
 import (
 	"testing"
 
-	"grail/arel"
+	"github.com/mbriggs/grail/arel"
 )
 
 // Keep database latency out of measurements of the typed builder and renderer.

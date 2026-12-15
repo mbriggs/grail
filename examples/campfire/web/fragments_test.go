@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"grail/cache"
-	"grail/examples/campfire/chat"
-	"grail/web"
+	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/web"
 )
 
 func TestEditedMessageFragments(t *testing.T) {

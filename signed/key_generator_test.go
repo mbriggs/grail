@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 // Active Support's key_generator_test.rb vectors, including standalone defaults.

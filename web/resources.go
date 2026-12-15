@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"grail/report"
+	"github.com/mbriggs/grail/report"
 )
 
 type Paths string

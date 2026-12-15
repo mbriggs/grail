@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"grail/job"
+	"github.com/mbriggs/grail/job"
 )
 
 func TestFailureNotice(t *testing.T) {

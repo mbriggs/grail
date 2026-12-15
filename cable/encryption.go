@@ -9,7 +9,7 @@ import (
 	"maps"
 	"time"
 
-	"grail/internal/keyring"
+	"github.com/mbriggs/grail/internal/keyring"
 )
 
 var (

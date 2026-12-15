@@ -4,9 +4,9 @@ import (
 	"math"
 	"testing"
 
-	"grail/arel"
-	inv "grail/examples/store/inventory"
-	"grail/record"
+	"github.com/mbriggs/grail/arel"
+	inv "github.com/mbriggs/grail/examples/store/inventory"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestStockCalculations(t *testing.T) {

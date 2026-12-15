@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"grail/report"
+	"github.com/mbriggs/grail/report"
 )
 
 func TestReportErrors(t *testing.T) {

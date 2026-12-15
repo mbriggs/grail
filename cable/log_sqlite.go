@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"grail/internal/sqlrow"
+	"github.com/mbriggs/grail/internal/sqlrow"
 )
 
 // SQLite accepts a database/sql connection, transaction or pool.

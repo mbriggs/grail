@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"grail/examples/campfire/chat"
-	"grail/internal/testdb"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/internal/testdb"
 )
 
 // Include session, membership, preloads, conditional rendering and publication.

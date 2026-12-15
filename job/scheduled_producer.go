@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"grail/record"
+	"github.com/mbriggs/grail/record"
 )
 
 // Occurrence identifies the schedule being submitted. ScheduledAt is

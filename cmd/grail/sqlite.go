@@ -4,8 +4,8 @@ import (
 	"context"
 	"os"
 
-	"grail/internal/sqlitefile"
-	"grail/migrate"
+	"github.com/mbriggs/grail/internal/sqlitefile"
+	"github.com/mbriggs/grail/migrate"
 )
 
 func (c cli) prepareSQLite(ctx context.Context, r migrate.Runner, snapshot string) error {

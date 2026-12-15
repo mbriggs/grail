@@ -5,9 +5,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"grail/cable"
-	"grail/examples/campfire/chat"
-	"grail/job"
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/job"
 )
 
 const trimCable job.Queue[struct{}] = "campfire.trim_cable"

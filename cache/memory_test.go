@@ -9,7 +9,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"grail/cache"
+	"github.com/mbriggs/grail/cache"
 )
 
 func TestMemory(t *testing.T) {

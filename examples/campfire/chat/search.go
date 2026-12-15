@@ -9,7 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
-	"grail/record"
+	"github.com/mbriggs/grail/record"
 )
 
 const historySize = 10

@@ -17,9 +17,9 @@ import (
 	"testing/iotest"
 	"time"
 
-	"grail/examples/sqlite/inventory"
-	"grail/record/sqlite"
-	"grail/signed"
+	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/signed"
 	driver "modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )

@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"grail/cache"
-	"grail/internal/testdb"
-	"grail/record"
+	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestPostgresLocal(t *testing.T) {

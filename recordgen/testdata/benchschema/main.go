@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"os"
 
-	"grail/recordgen"
-	"grail/schema"
+	"github.com/mbriggs/grail/recordgen"
+	"github.com/mbriggs/grail/schema"
 )
 
 func column(name, typ string) schema.Column {

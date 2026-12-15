@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"grail/record"
+	"github.com/mbriggs/grail/record"
 )
 
 type destroyVeto string

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 type decisions struct {

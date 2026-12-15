@@ -14,9 +14,9 @@ import (
 
 	"github.com/coder/websocket/wsjson"
 	"github.com/jackc/pgx/v5"
-	"grail/examples/campfire/chat"
-	"grail/record"
-	"grail/report"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/report"
 )
 
 const profilePath = "/users/me/profile"

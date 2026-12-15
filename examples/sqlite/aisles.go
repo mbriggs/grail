@@ -8,9 +8,9 @@ import (
 	"slices"
 	"strings"
 
-	"grail/examples/sqlite/inventory"
-	"grail/record"
-	"grail/record/sqlite"
+	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 // AssignAisles imports a warehouse's product-to-aisle assignments atomically.

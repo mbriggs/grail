@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"grail/internal/testcases"
-	"grail/web"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/web"
 )
 
 // The same requests run offline against ServeMux and against Journey when

@@ -10,8 +10,8 @@ import (
 	"testing/fstest"
 
 	"github.com/jackc/pgx/v5"
-	"grail/internal/testdb"
-	"grail/migrate"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/migrate"
 )
 
 func must(t *testing.T, err error) {

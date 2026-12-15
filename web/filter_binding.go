@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"reflect"
 
-	"grail/internal/view"
+	"github.com/mbriggs/grail/internal/view"
 )
 
 // Filters lists controller callbacks in declaration order. Declare

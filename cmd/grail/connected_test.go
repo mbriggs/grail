@@ -10,8 +10,8 @@ import (
 	"testing"
 	"text/template"
 
-	"grail/internal/sqlitefile"
-	"grail/internal/testdb"
+	"github.com/mbriggs/grail/internal/sqlitefile"
+	"github.com/mbriggs/grail/internal/testdb"
 )
 
 // Both engines see the same cycle and two tenants sharing room and user

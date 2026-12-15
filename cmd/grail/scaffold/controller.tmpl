@@ -8,8 +8,8 @@ import (
  <%if ne .Package "domain"%>domain <%end%>"<%.Module%>/<%.Domain%>"
  <%range $alias,$dir:=.Parents%><%$alias%> "<%$.Module%>/<%$dir%>"
  <%end%>
- "grail/web"
- "grail/params"
+ "github.com/mbriggs/grail/web"
+ "github.com/mbriggs/grail/params"
 )
 
 type <%.Controller%> struct {

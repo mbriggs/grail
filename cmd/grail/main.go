@@ -11,7 +11,7 @@ import (
 	"strings"
 	"syscall"
 
-	"grail/migrate"
+	"github.com/mbriggs/grail/migrate"
 )
 
 const usage = `grail new [--sqlite] [--module PATH] [--source CHECKOUT] DIRECTORY

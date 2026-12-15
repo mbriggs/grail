@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"grail/internal/jobrun"
-	engine "grail/internal/sqlitejob"
-	"grail/migrate"
-	"grail/report"
+	"github.com/mbriggs/grail/internal/jobrun"
+	engine "github.com/mbriggs/grail/internal/sqlitejob"
+	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/report"
 	_ "modernc.org/sqlite"
 )
 

@@ -8,7 +8,7 @@ import (
 	"os/exec"
 	"testing"
 
-	"grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 // Compare both Action Dispatch profiles. Each column pins its own behavior,

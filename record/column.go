@@ -1,6 +1,6 @@
 package record
 
-import "grail/arel"
+import "github.com/mbriggs/grail/arel"
 
 // Record APIs name the value type. The underlying arel row tag is *T.
 // No row pointer is required to compose or execute a query.

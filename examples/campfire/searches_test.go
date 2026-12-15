@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"grail/examples/campfire/chat"
-	"grail/examples/campfire/web"
-	"grail/migrate"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/migrate"
 )
 
 func TestSearchFilteredMarkup(t *testing.T) {

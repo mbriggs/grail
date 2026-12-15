@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"grail/record"
-	"grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestDeferredCompositeKey(t *testing.T) {

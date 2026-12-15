@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"grail/cable"
-	"grail/internal/testcases"
-	"grail/internal/testdb"
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testdb"
 )
 
 type gatedBatch struct {

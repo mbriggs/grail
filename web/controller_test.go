@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"grail/web"
+	"github.com/mbriggs/grail/web"
 )
 
 type roomController struct {

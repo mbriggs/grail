@@ -9,9 +9,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"grail/examples/store/inventory"
-	"grail/examples/store/web"
-	"grail/record"
+	"github.com/mbriggs/grail/examples/store/inventory"
+	"github.com/mbriggs/grail/examples/store/web"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestReadOnlyCatalog(t *testing.T) {

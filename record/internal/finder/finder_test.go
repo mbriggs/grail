@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"grail/arel"
+	"github.com/mbriggs/grail/arel"
 )
 
 func TestPageTails(t *testing.T) {

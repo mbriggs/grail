@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"grail/examples/campfire/chat"
-	"grail/internal/testcases"
-	"grail/web"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/web"
 )
 
 // The old room and editor share the same timeline and head as the new

@@ -10,8 +10,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/mbriggs/grail/record"
 	"github.com/robfig/cron/v3"
-	"grail/record"
 )
 
 // Task holds an immutable snapshot of the schedule and typed job arguments.

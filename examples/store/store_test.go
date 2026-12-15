@@ -21,16 +21,16 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/examples/store/inventory"
+	"github.com/mbriggs/grail/examples/store/web"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/recordgen"
+	"github.com/mbriggs/grail/report"
+	"github.com/mbriggs/grail/schema"
 	"golang.org/x/net/html"
-	"grail/examples/store/inventory"
-	"grail/examples/store/web"
-	"grail/internal/testdb"
-	"grail/job"
-	"grail/mailer"
-	"grail/migrate"
-	"grail/recordgen"
-	"grail/report"
-	"grail/schema"
 )
 
 func check(t *testing.T, err error) {

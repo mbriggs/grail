@@ -7,9 +7,9 @@ import (
 	"reflect"
 	"testing"
 
-	"grail/model"
-	"grail/params"
-	"grail/record"
+	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/params"
+	"github.com/mbriggs/grail/record"
 )
 
 type ruleInput map[string]json.RawMessage

@@ -6,10 +6,10 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
-	"grail/arel"
-	"grail/job"
-	"grail/model"
-	"grail/record"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/record"
 )
 
 var ErrRoom = errors.New("enter a room name and select valid members")

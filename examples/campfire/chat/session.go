@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/record"
 	"golang.org/x/crypto/bcrypt"
-	"grail/record"
 )
 
 type Device struct{ UserAgent, IP string }

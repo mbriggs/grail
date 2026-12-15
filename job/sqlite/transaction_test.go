@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"grail/internal/jobrun"
-	"grail/migrate"
-	"grail/record/sqlite"
+	"github.com/mbriggs/grail/internal/jobrun"
+	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestTransactionalDelivery(t *testing.T) {

@@ -11,10 +11,10 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"grail/examples/campfire/chat"
-	"grail/record"
-	"grail/report"
-	"grail/web"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/report"
+	"github.com/mbriggs/grail/web"
 )
 
 type roomRequest struct {

@@ -15,9 +15,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"grail/arel"
-	"grail/internal/testcases"
-	"grail/record"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestRailsDirtyNumbersAndArrays(t *testing.T) {

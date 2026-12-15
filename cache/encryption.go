@@ -6,7 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 
-	"grail/internal/keyring"
+	"github.com/mbriggs/grail/internal/keyring"
 )
 
 // Keyring holds AES-256 keys for cached values. Copies share immutable state.

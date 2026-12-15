@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func TestVerifierDigestRotation(t *testing.T) {

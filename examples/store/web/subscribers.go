@@ -6,12 +6,12 @@ import (
 	"net/http"
 	"net/url"
 
-	"grail/examples/store/inventory"
+	"github.com/mbriggs/grail/examples/store/inventory"
 
-	"grail/model"
-	"grail/params"
-	"grail/report"
-	"grail/web"
+	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/params"
+	"github.com/mbriggs/grail/report"
+	"github.com/mbriggs/grail/web"
 )
 
 var subscriptionFields = params.Permit(inventory.Subscribers.Email)

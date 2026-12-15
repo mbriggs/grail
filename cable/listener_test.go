@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	"grail/cable"
-	"grail/internal/testdb"
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/internal/testdb"
 )
 
 func check(t *testing.T, err error) {

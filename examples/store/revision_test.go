@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"grail/examples/store/inventory"
-	"grail/record"
+	"github.com/mbriggs/grail/examples/store/inventory"
+	"github.com/mbriggs/grail/record"
 )
 
 // Two readers load the same version before either saves. The first real

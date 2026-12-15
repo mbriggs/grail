@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"strconv"
 
-	"grail/report"
+	"github.com/mbriggs/grail/report"
 )
 
 // Each infrastructure operation owns one report scope. Two failed heartbeats

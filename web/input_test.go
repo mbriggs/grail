@@ -10,9 +10,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"grail/model"
-	"grail/params"
-	"grail/web"
+	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/params"
+	"github.com/mbriggs/grail/web"
 )
 
 func FuzzLocalPath(f *testing.F) {

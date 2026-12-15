@@ -13,13 +13,13 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"grail/cable"
-	"grail/cache"
-	"grail/examples/campfire/chat"
-	"grail/internal/testcases"
-	"grail/internal/testdb"
-	"grail/richtext"
-	"grail/signed"
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/richtext"
+	"github.com/mbriggs/grail/signed"
 )
 
 type inlineResult struct {

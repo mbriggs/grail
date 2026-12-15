@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"grail/examples/sqlite/inventory"
-	"grail/record"
+	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestProductEditIdentity(t *testing.T) {

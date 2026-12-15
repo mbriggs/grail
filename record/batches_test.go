@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"grail/arel"
-	"grail/internal/testdb"
-	"grail/record"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
 )
 
 // Model a stale schema where a formerly non-null cursor now permits NULL.

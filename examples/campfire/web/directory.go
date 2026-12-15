@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"grail/examples/campfire/chat"
-	"grail/signed"
-	"grail/web"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/signed"
+	"github.com/mbriggs/grail/web"
 )
 
 type personOption struct {

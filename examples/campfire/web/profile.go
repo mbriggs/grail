@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"time"
 
-	"grail/examples/campfire/chat"
-	"grail/model"
-	"grail/report"
-	"grail/web"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/report"
+	"github.com/mbriggs/grail/web"
 )
 
 const profilePath = "/users/me/profile"

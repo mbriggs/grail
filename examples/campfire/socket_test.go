@@ -17,12 +17,12 @@ import (
 	"github.com/coder/websocket/wsjson"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"grail/actioncable"
-	"grail/cable"
-	"grail/examples/campfire/chat"
-	"grail/examples/campfire/web"
-	"grail/internal/testcases"
-	"grail/record"
+	"github.com/mbriggs/grail/actioncable"
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record"
 )
 
 const testStreamKey = "0123456789abcdef0123456789abcdef"

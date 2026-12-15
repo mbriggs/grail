@@ -7,8 +7,8 @@ import (
 
 	"example.com/shop/domain"
 	shop "example.com/shop/web"
-	"grail/cache"
-	"grail/web"
+	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/web"
 )
 
 type preview struct{ web.ViewContent }

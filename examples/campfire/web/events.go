@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"time"
 
-	"grail/examples/campfire/chat"
-	"grail/web"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/web"
 )
 
 func (a *app) roomAccess(ctx context.Context, s chat.Session, room int64) (bool, error) {

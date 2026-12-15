@@ -8,10 +8,10 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/signed"
 	"golang.org/x/net/html"
-	"grail/examples/campfire/chat"
-	"grail/record"
-	"grail/signed"
 )
 
 var shortcode = regexp.MustCompile(`:[a-z0-9_+-]+:`)

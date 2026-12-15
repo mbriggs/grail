@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"grail/internal/testcases"
-	"grail/web"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/web"
 )
 
 type applicationController struct{ web.Controller }

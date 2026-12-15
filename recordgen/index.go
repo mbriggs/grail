@@ -3,7 +3,7 @@ package recordgen
 import (
 	"fmt"
 
-	"grail/schema"
+	"github.com/mbriggs/grail/schema"
 )
 
 // Keep lookup data on the store so records and relation copies stay small.
@@ -21,7 +21,7 @@ func (g *generator) uniqueIndexes(t schema.Table) {
 		if idx.Constraint != "" {
 			fmt.Fprintf(&g.body, "Constraint:%q", idx.Constraint)
 		} else {
-			g.imports["grail/arel"] = true
+			g.imports["github.com/mbriggs/grail/arel"] = true
 			dialect := "PostgreSQL"
 			if t.Engine == schema.SQLite {
 				dialect = "SQLite"

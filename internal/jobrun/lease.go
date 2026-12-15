@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"grail/internal/errtree"
+	"github.com/mbriggs/grail/internal/errtree"
 )
 
 const Lease = time.Minute

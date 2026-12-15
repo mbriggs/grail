@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"grail/schema"
+	"github.com/mbriggs/grail/schema"
 )
 
 // The shared draft baseline is private. New builds independent nullable

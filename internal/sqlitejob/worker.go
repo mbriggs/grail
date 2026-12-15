@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"grail/internal/jobrun"
+	"github.com/mbriggs/grail/internal/jobrun"
 )
 
 var (

@@ -7,10 +7,10 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"grail/internal/testdb"
-	"grail/job"
-	"grail/mailer"
-	"grail/migrate"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/migrate"
 )
 
 func TestCapture(t *testing.T) {

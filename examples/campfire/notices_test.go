@@ -14,11 +14,11 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
-	"grail/cable"
-	"grail/examples/campfire/chat"
-	"grail/examples/campfire/web"
-	"grail/job"
-	"grail/record"
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record"
 )
 
 type roomSocket struct {

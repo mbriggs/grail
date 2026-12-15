@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/stdlib"
-	"grail/arel"
-	"grail/internal/testdb"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/testdb"
 )
 
 // Each row is a three-bit number. Reversing an order component flips

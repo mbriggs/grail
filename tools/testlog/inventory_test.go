@@ -82,11 +82,11 @@ func checkHistories(t *testing.T, req requirements, pkg, path string) {
 
 func checkExampleImports(t *testing.T, pkg listedPackage) {
 	t.Helper()
-	if !strings.HasPrefix(pkg.ImportPath, "grail/examples/") {
+	if !strings.HasPrefix(pkg.ImportPath, "github.com/mbriggs/grail/examples/") {
 		return
 	}
 	for _, dep := range pkg.Imports {
-		if !strings.HasPrefix(dep, "grail/internal/") {
+		if !strings.HasPrefix(dep, "github.com/mbriggs/grail/internal/") {
 			continue
 		}
 		t.Errorf("%s imports %s directly, which external applications cannot use", pkg.ImportPath, dep)

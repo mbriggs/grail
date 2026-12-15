@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"grail/internal/testdb"
-	"grail/migrate"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/migrate"
 )
 
 func TestNewApp(t *testing.T) {
@@ -386,7 +386,7 @@ BEGIN SELECT RAISE(ABORT, 'unexpected update'); END;`
 func TestNewAppRejectsInvalidTargets(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	for _, args := range [][]string{{dir}, {"--module", "grail", filepath.Join(dir, "shop")}, {"--module", "bad module", filepath.Join(dir, "bad")}} {
+	for _, args := range [][]string{{dir}, {"--module", "github.com/mbriggs/grail", filepath.Join(dir, "shop")}, {"--module", "bad module", filepath.Join(dir, "bad")}} {
 		if err := newApp(t.Context(), args); err == nil {
 			t.Fatalf("accepted %v", args)
 		}

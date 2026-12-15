@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"grail/internal/testdb"
-	"grail/schema"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/schema"
 )
 
 func TestInspect(t *testing.T) {

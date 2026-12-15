@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"grail/model"
+	"github.com/mbriggs/grail/model"
 )
 
 type item struct{}

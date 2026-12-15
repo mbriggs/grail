@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"grail/internal/view"
+	"github.com/mbriggs/grail/internal/view"
 	_ "modernc.org/sqlite"
 )
 

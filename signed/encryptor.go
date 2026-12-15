@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"grail/internal/keyring"
+	"github.com/mbriggs/grail/internal/keyring"
 )
 
 var ErrEncryptionKey = keyring.ErrKeys

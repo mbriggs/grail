@@ -6,7 +6,7 @@ import (
 	"maps"
 	"slices"
 
-	"grail/arel"
+	"github.com/mbriggs/grail/arel"
 )
 
 // Row holds assignments for one input row. The column order may vary across rows.

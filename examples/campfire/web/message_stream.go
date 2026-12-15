@@ -10,14 +10,14 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/actioncable"
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/signed"
+	"github.com/mbriggs/grail/web"
 	"golang.org/x/sync/singleflight"
-	"grail/actioncable"
-	"grail/cable"
-	"grail/cache"
-	"grail/examples/campfire/chat"
-	"grail/record"
-	"grail/signed"
-	"grail/web"
 )
 
 // Message content is shared only within the application that owns this DB.

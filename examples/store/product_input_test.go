@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"grail/examples/store/inventory"
-	"grail/examples/store/web"
-	"grail/internal/testdb"
-	"grail/model"
+	"github.com/mbriggs/grail/examples/store/inventory"
+	"github.com/mbriggs/grail/examples/store/web"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/model"
 )
 
 // Drive the same edits through the browser and the Go operation. Each product

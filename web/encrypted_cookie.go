@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"grail/signed"
+	"github.com/mbriggs/grail/signed"
 )
 
 var ErrCookieOverflow = errors.New("web: encrypted cookie exceeds 4096 bytes")

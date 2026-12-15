@@ -9,8 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"grail/internal/testdb"
-	"grail/job"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/job"
 )
 
 func TestDrain(t *testing.T) {

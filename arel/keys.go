@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strconv"
 
-	"grail/internal/keycmp"
+	"github.com/mbriggs/grail/internal/keycmp"
 )
 
 // Equal compares the declared SQL type and the supplied Go value for

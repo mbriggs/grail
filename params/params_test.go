@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"grail/model"
+	"github.com/mbriggs/grail/model"
 )
 
 type request struct {

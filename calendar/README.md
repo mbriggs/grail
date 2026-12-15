@@ -1,6 +1,6 @@
 # Calendar durations
 
-Use `grail/calendar` when the answer depends on the starting date or time zone. For a timeout or a fixed delay, use Go's `time.Duration`.
+Use `github.com/mbriggs/grail/calendar` when the answer depends on the starting date or time zone. For a timeout or a fixed delay, use Go's `time.Duration`.
 
 ```go
 zone, err := time.LoadLocation("America/Toronto")

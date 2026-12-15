@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/internal/testdb"
 	"golang.org/x/crypto/bcrypt"
-	"grail/examples/campfire/chat"
-	"grail/internal/testdb"
 )
 
 func TestMain(m *testing.M) {

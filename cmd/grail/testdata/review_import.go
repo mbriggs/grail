@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"os"
 
-	"grail/params"
-	"grail/web"
+	"github.com/mbriggs/grail/params"
+	"github.com/mbriggs/grail/web"
 )
 
 func importDraft(r *http.Request, body *string) (bool, error) {

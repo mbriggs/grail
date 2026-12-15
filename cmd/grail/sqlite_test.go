@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"grail/internal/sqlitefile"
+	"github.com/mbriggs/grail/internal/sqlitefile"
 )
 
 func TestSQLiteGeneration(t *testing.T) {

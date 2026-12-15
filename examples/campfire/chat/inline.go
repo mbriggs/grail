@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"grail/record"
+	"github.com/mbriggs/grail/record"
 )
 
 const Unavailable = "[unavailable]"

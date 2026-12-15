@@ -18,10 +18,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"grail/internal/testdb"
-	"grail/job"
-	"grail/mailbox"
-	"grail/migrate"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/mailbox"
+	"github.com/mbriggs/grail/migrate"
 )
 
 // Start with a genuinely fresh database in both cases. Rolling back the

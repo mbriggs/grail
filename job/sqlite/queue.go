@@ -9,9 +9,9 @@ import (
 	"io/fs"
 	"time"
 
-	"grail/internal/jobrun"
-	engine "grail/internal/sqlitejob"
-	"grail/record/sqlite"
+	"github.com/mbriggs/grail/internal/jobrun"
+	engine "github.com/mbriggs/grail/internal/sqlitejob"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 //go:embed migrations/*.sql

@@ -9,9 +9,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/crypto/bcrypt"
 
-	"grail/job"
-	"grail/mailer"
-	"grail/record"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/record"
 )
 
 var ErrReset = errors.New("invalid or expired password reset")

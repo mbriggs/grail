@@ -5,9 +5,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"grail/arel"
-	"grail/record/internal/assoc"
-	"grail/record/internal/identity"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/record/internal/assoc"
+	"github.com/mbriggs/grail/record/internal/identity"
 )
 
 type Preloader[T any] = assoc.Preloader[T, DB]

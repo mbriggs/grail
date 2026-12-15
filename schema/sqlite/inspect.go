@@ -10,9 +10,9 @@ import (
 	"slices"
 	"strings"
 
-	"grail/internal/sqlitefile"
-	"grail/internal/sqlrow"
-	"grail/schema"
+	"github.com/mbriggs/grail/internal/sqlitefile"
+	"github.com/mbriggs/grail/internal/sqlrow"
+	"github.com/mbriggs/grail/schema"
 	_ "modernc.org/sqlite"
 )
 

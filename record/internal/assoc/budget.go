@@ -3,8 +3,8 @@ package assoc
 import (
 	"fmt"
 
-	"grail/arel"
-	"grail/record/internal/batch"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/record/internal/batch"
 )
 
 // KeyBatchSize counts parameters after compilation. A predicate can share a

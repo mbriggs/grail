@@ -8,9 +8,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"grail/examples/store/inventory"
-	"grail/job"
-	"grail/record"
+	"github.com/mbriggs/grail/examples/store/inventory"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestBatchedRestock(t *testing.T) {

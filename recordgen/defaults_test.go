@@ -10,8 +10,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"grail/internal/testdb"
-	"grail/schema"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/schema"
 )
 
 func TestValueDefaults(t *testing.T) {

@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"grail/internal/testcases"
-	"grail/model"
-	"grail/web"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/web"
 )
 
 func TestBrowserFormAcrossTabs(t *testing.T) {

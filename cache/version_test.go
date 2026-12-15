@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"grail/cache"
-	"grail/internal/testdb"
-	"grail/migrate"
+	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/migrate"
 )
 
 func TestMemoryVersions(t *testing.T) {

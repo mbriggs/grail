@@ -6,8 +6,8 @@ import (
 	"slices"
 	"time"
 
-	"grail/arel"
-	"grail/record/internal/txhooks"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/record/internal/txhooks"
 )
 
 type deferredTouch[T, D any] struct {

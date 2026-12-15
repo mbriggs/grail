@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/web"
 	"golang.org/x/net/html"
-	"grail/internal/testcases"
-	"grail/web"
 )
 
 type documentTokens struct{ Token, Nonce string }

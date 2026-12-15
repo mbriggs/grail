@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"grail/actioncable"
-	"grail/cable"
-	"grail/internal/testdb"
+	"github.com/mbriggs/grail/actioncable"
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/internal/testdb"
 )
 
 func TestRailsReplay(t *testing.T) {

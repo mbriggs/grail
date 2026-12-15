@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"grail/arel"
-	"grail/cable"
-	inv "grail/examples/sqlite/inventory"
-	"grail/record"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/cable"
+	inv "github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestAdjustStock(t *testing.T) {

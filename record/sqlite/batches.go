@@ -5,9 +5,9 @@ import (
 	"errors"
 	"slices"
 
-	"grail/arel"
-	"grail/record"
-	"grail/record/internal/batch"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/internal/batch"
 )
 
 // WithBatchSchema attaches immutable cursor metadata supplied by recordgen.

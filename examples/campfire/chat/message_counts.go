@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"grail/record"
+	"github.com/mbriggs/grail/record"
 )
 
 // EnsureMessageCounts repairs a missing or disabled message counter trigger.

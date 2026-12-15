@@ -5,8 +5,8 @@ import (
  "io/fs"
  "net/http"
 
- <%if .SQLite%>"database/sql"<%else%>"grail/record"<%end%>
- "grail/web"
+ <%if .SQLite%>"database/sql"<%else%>"github.com/mbriggs/grail/record"<%end%>
+ "github.com/mbriggs/grail/web"
 )
 
 type ApplicationHelper struct{}
