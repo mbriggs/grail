@@ -158,6 +158,7 @@ exclude = ["vendor"]
 		{"gate", "", []string{"-fail-above"}, true, "42.0", "Tested"},
 		{"override", "", []string{"-threshold", "42", "-fail-above"}, false, "0 over 42.0", "Risky"},
 		{"same count different functions", "", []string{"-zero-cov", "-zero-baseline", "known"}, false, "newly uncovered sample.go:NewGap", "newly uncovered sample.go:Risky"},
+		{"missing identity", "", []string{"-zero-baseline", "known"}, false, "stale zero-baseline entry sample.go:Removed", "stale zero-baseline entry sample.go:Risky"},
 		{"known gap still fails", "", []string{"-zero-baseline", "known", "-fail-above"}, true, "1 over 30.0", "Tested"},
 		{"allowed", "allow = [\n\"sample.go:Risky\"\n]", []string{"-strict-allow", "-fail-above"}, false, "1 allowlisted", "stale"},
 		{"stale", "allow = [\"Tested\"]", []string{"-strict-allow"}, true, "stale allowlist", "missing profile"},
@@ -244,6 +245,18 @@ func TestReusedClosureOrdinal(t *testing.T) {
 	}
 	old := scan("_=func(){println(1)};_=func(){println(2)}")
 	next := scan("_=func(){println(2)}")
+	for _, prefix := range []string{old.symbol, old.file + ":" + old.shortName} {
+		if _, ok := matchAllow(old, []string{prefix}); ok {
+			t.Fatal("accepted ordinal without identity", prefix)
+		}
+		allow := []string{prefix + old.literalID}
+		if _, ok := matchAllow(old, allow); !ok {
+			t.Fatal("lost original closure", allow)
+		}
+		if _, ok := matchAllow(next, allow); ok {
+			t.Fatal("transferred allowance", allow)
+		}
+	}
 	baseline := filepath.Join(root, "known")
 	if err := os.WriteFile(baseline, []byte("p.go:Build.func1"+old.literalID), 0600); err != nil {
 		t.Fatal(err)
@@ -251,5 +264,19 @@ func TestReusedClosureOrdinal(t *testing.T) {
 	var out bytes.Buffer
 	if err := compareUncovered(&out, baseline, []funcScore{next}); err != nil || !strings.Contains(out.String(), "newly uncovered p.go:Build.func1") {
 		t.Fatal(err, out.String())
+	}
+}
+
+func TestBaselineCoverageVariation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "known")
+	if err := os.WriteFile(path, []byte("p.go:Sometimes\np.go:Removed\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := compareUncovered(&out, path, []funcScore{{file: "p.go", shortName: "Sometimes", cov: 0.1}}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "covered this run p.go:Sometimes") || strings.Contains(out.String(), "stale zero-baseline entry p.go:Sometimes") || !strings.Contains(out.String(), "stale zero-baseline entry p.go:Removed") {
+		t.Fatal(out.String())
 	}
 }

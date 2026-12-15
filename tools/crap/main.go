@@ -23,11 +23,13 @@ import (
 	"go/token"
 	"io"
 	"io/fs"
+	"maps"
 	"math"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -236,7 +238,7 @@ func report(out io.Writer, funcs []funcScore, cfg config, opts reportOptions) er
 	}
 
 	if opts.baseline != "" {
-		if err := compareUncovered(out, opts.baseline, zeroCov); err != nil {
+		if err := compareUncovered(out, opts.baseline, funcs); err != nil {
 			return err
 		}
 	}
@@ -289,7 +291,7 @@ func printRows(out io.Writer, cfg config, rowsToPrint []funcScore) {
 
 // Compare uncovered functions by identity. Removing an unrelated untested function
 // cannot conceal a new gap, even when the number of uncovered functions falls.
-func compareUncovered(out io.Writer, baseline string, zero []funcScore) error {
+func compareUncovered(out io.Writer, baseline string, funcs []funcScore) error {
 	data, err := os.ReadFile(baseline)
 	if err != nil {
 		return err
@@ -298,13 +300,21 @@ func compareUncovered(out io.Writer, baseline string, zero []funcScore) error {
 	for _, name := range strings.Fields(string(data)) {
 		known[name]++
 	}
-	for _, fn := range zero {
+	for _, fn := range funcs {
 		key := fn.file + ":" + fn.shortName + fn.literalID
 		if known[key] > 0 {
 			known[key]--
-			continue
+			if fn.cov > 0 {
+				fmt.Fprintf(out, "go-crap: covered this run %s\n", key)
+			}
+		} else if fn.cov == 0 {
+			fmt.Fprintf(out, "go-crap: newly uncovered %s (%s:%d)\n", key, fn.file, fn.startLine)
 		}
-		fmt.Fprintf(out, "go-crap: newly uncovered %s (%s:%d)\n", key, fn.file, fn.startLine)
+	}
+	for _, key := range slices.Sorted(maps.Keys(known)) {
+		if known[key] > 0 {
+			fmt.Fprintf(out, "go-crap: stale zero-baseline entry %s (missing from this build)\n", key)
+		}
 	}
 	return nil
 }
@@ -657,7 +667,7 @@ func posInSpan(line, col, sLine, sCol, eLine, eCol int) bool {
 
 func matchAllow(fn funcScore, allow []string) (string, bool) {
 	for _, entry := range allow {
-		if entry == fn.symbol || entry == fn.file+":"+fn.shortName {
+		if entry == fn.symbol+fn.literalID || entry == fn.file+":"+fn.shortName+fn.literalID {
 			return entry, true
 		}
 	}

@@ -25,11 +25,6 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
 
 ## Verification work alongside each workflow
 
-- [ ] **Evidence of execution.** Tie optional skips to explicit test
-  dependencies. Check that live reference and browser suites actually ran.
-  Cover finite histories, formal replays, the harness itself and generated
-  shops in the required set. Report stale coverage entries separately
-  from intermittent coverage. Check examples for new private imports.
 - [ ] **Database isolation.** Reproduce cross-test leaks from sequence
   resets, catalog changes and planner statistics on reused PostgreSQL
   databases. Check capacity under concurrent suites. Replace fragile

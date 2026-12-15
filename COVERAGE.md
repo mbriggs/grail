@@ -1343,6 +1343,12 @@ pgx and pgxpool. This counts compiler dependencies, not linked bytes.
 
 ## Verification boundaries
 
+[Coverage identity tests](tools/crap/main_test.go) distinguish a deleted
+closure from a covered function and reject an allowlist entry that
+would transfer to the next sibling. An empty profile exposed one removed
+Campfire connection callback independently of which tests ran.
+
+
 [The inventory](tools/testlog/required.txt) includes the Go replays of
 the [formal studies](docs/formal.md), the fresh application test on both
 engines, the verification tools and database isolation. The

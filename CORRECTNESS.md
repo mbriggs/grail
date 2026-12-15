@@ -259,13 +259,16 @@ body counts toward the callback. Generated files and test files are excluded.
 Full runs flag newly uncovered functions against the [reviewed inventory](tools/crap/zero.txt).
 Use `bin/verify report --zero-cov` to inspect all zero-coverage functions.
 The inventory is advisory. A new gap prints a diagnostic even if another
-gap disappears. Neither new nor stale entries fail CI. The checker does
-not report stale entries. Compare the report before updating it. Entries
+gap disappears. The checker distinguishes entries missing from this build
+from functions covered in this run. Neither fails CI. Check platform
+differences and repeat the run before removing intermittent entries. Entries
 never exempt code from the CRAP gate. Remove entries as tests land. Review
 new gaps individually before adding their reported keys. Keys include the
 file and function name. Literals also carry a source hash because another
 closure can take a deleted sibling's position. Reformatting one can therefore
-prompt review. A matching name cannot establish behavioral coverage.
+prompt review. Closure allowlist entries require the same hash so an
+ordinal alone cannot transfer an exemption. A matching name cannot
+establish behavioral coverage.
 
 ### Measuring generic query builders
 
