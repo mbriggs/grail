@@ -244,3 +244,40 @@ TLC isolated the equal-attempt sequence in five states. The Go tests also
 cover a still-live claim, real contention and the replacement's ability
 to finish. Keep the small model for changes to retry or drain ordering.
 The Go tests run in regular verification.
+
+## Interrupted PostgreSQL commits
+
+The [Rails interruption model](https://github.com/rafaelfranca/rails-formal/tree/6020ad7f882d822a78a9116cdc14613440e2e0c6/active_record/interrupt)
+separates sending a command from receiving its reply. In Grail that
+distinction matters even when a callback belongs to a released savepoint.
+[Transaction](../record/transaction.go) transfers its callbacks to the
+parent. Only the outer transaction can confirm the final outcome.
+
+A temporary TLC model started with one commit and one rollback callback
+registered in a savepoint. Release made the parent ready. Cancellation
+before COMMIT led to a cleanup ROLLBACK. Otherwise the client sent COMMIT
+and the server accepted it or rejected a deferred constraint. Each of
+the three outcomes could reach the client or lose its reply. The two
+callback counts must stay zero until confirmation, then exactly the
+matching count must be one. TLC explored 12 distinct states. Treating
+every missing reply as a rollback first failed after cancellation.
+
+[TestTransactionReply](../record/commit_reply_test.go) exercises all six
+paths. After RELEASE, the test connection can consume the next nonempty
+read and return an error without delivering those bytes to pgx. A second
+connection checks the stored rows even when the first one closed.
+
+| Server outcome | Rows | Callback with reply | Callback without reply |
+| --- | ---: | --- | --- |
+| COMMIT accepted | 1 | Commit | None |
+| Deferred unique violation | 0 | Rollback | None |
+| Cancellation followed by cleanup ROLLBACK | 0 | Rollback | None |
+
+Run with a test database using
+`go test -race -count=5 -shuffle=on -run '^TestTransactionReply$' ./record`.
+In separate Go overlays, replacing the unknown-outcome call to
+`hooks.Close()` with `hooks.Rollback()` in Commit failed the first two
+lost replies. The same fault in Rollback failed the third. The direct
+test covers every modeled path, so we kept it and retired the model.
+This leaves partial writes, mid-command cancellation, server crashes
+and reconnects outside the experiment.
