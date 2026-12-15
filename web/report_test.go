@@ -107,3 +107,29 @@ func TestFailureBoundaries(t *testing.T) {
 		t.Error(w.Code, reports)
 	}
 }
+
+func TestRouteID(t *testing.T) {
+	r := httptest.NewRequest("GET", "/", nil)
+	for _, raw := range []string{"", "0", "-1", "1.2", "9223372036854775808"} {
+		r.SetPathValue("id", raw)
+		id, err := ID(r)
+		if id != 0 || !errors.Is(err, sql.ErrNoRows) {
+			t.Fatalf("ID(%q) = %d, %v", raw, id, err)
+		}
+	}
+	r.SetPathValue("id", "9223372036854775807")
+	if id, err := ID(r); id != 9223372036854775807 || err != nil {
+		t.Fatal(id, err)
+	}
+	for _, cause := range []error{sql.ErrNoRows, pgx.ErrNoRows} {
+		err := fmt.Errorf("lookup: %w", cause)
+		if !errors.Is(err, sql.ErrNoRows) {
+			t.Errorf("%T no longer wraps sql.ErrNoRows", cause)
+		}
+		w := httptest.NewRecorder()
+		Failure(w, r, err)
+		if w.Code != http.StatusNotFound {
+			t.Errorf("wrapped %T: %d", cause, w.Code)
+		}
+	}
+}

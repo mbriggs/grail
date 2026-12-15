@@ -110,7 +110,9 @@ on the request context see the matched route pattern. Reports use source
 `application.action_dispatch` and omit concrete URLs and query strings.
 Without a subscriber, the fallback logger includes the route and error type.
 `web.Failure` returns a generic 500 and reports the error. Missing rows from
-pgx and database/sql return 404 without reporting. Body limit errors return
+pgx and database/sql return 404 without reporting. `web.ID` accepts
+positive int64 IDs. For missing or invalid IDs, callers should now
+check `errors.Is(err, sql.ErrNoRows)` instead of matching pgx.ErrNoRows. Body limit errors return
 413 without reporting. When both the request and the failed operation are
 canceled, the handler skips the response and report. Cancellation of a
 sub-operation on a live request still reports a failure.

@@ -176,7 +176,7 @@ traffic before revisiting another executor.
 
 ## Can the view language use one executor?
 
-The [D35 proposal](../DECISIONS.md#d35-how-much-syntax-should-a-view-need)
+The [D35 decision](../DECISIONS.md#d35-how-much-syntax-should-a-view-need)
 worked for three real templates. A 294-line test translator parsed a
 subset of Go expressions with go/parser, checked fields and calls against
 declared types and emitted html/template input before serving requests.

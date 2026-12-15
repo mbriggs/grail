@@ -160,7 +160,7 @@ direct and pass context and the database explicitly.
 
 Use Action Dispatch, Action Controller and Action View as the references.
 Keep the trial internal until the public conventions work in both apps.
-See the [pending decisions](../DECISIONS.md#pending) for the proposed contracts.
+The [decision log](../DECISIONS.md) records the agreed contracts. Examples there illustrate the direction until the applications exercise them.
 Test each slice as it lands. Follow Stockroom Products through dispatch, then
 Campfire Messages. Require a browser pass on both and a fresh generated
 application before promoting shared controller and form conventions.
@@ -184,7 +184,7 @@ application before promoting shared controller and form conventions.
 - [ ] **Explicit formats (D29).** Retain the current JSON routes while
   comparing routed formats with dotted IDs and filenames. Decide where
   selection belongs before generalizing suffix handling.
-- [ ] **Request preparation (D30, D47 open).** Compare ordinary middleware
+- [ ] **Request preparation (D30, D47).** Compare ordinary middleware
   and explicit action setup for Campfire authentication, room and message
   access and upload limits. Trace order and field initialization. A halt
   must skip later guards and the action. Check denial statuses, return
@@ -197,12 +197,12 @@ application before promoting shared controller and form conventions.
   Stockroom create, verify 422 redisplay without a write and redirect with
   a notice. Inject load, action and nested render errors. No proposed
   redirect, success headers, flash or partial body may escape on failure.
-- [ ] **Response boundaries (D45 open).** Compare 302 and 303 after writes,
+- [ ] **Response boundaries (D45).** Compare 302 and 303 after writes,
   unsafe destinations and header injection. Exercise 204, 401, 409 and
   429 responses, layout-free frames, streams, conditional GETs across
   flash and template changes, and combined Vary fields. Keep SSE and
   range downloads working through direct handlers.
-- [ ] **Entry points (D43 open).** Compare implicit, explicit error-page
+- [ ] **Entry points (D43).** Compare implicit, explicit error-page
   and helper renders before the first request. Reject mismatched data
   and receiver types on startup and reload. Exercise a common layout
   across two controllers and the same partial inside and outside HTTP.
@@ -227,12 +227,12 @@ application before promoting shared controller and form conventions.
   and misses under the policy selected in D46. Test private controls,
   token isolation and nested digest invalidation. Verify that a failed
   render cannot affect the next request.
-- [ ] **Form binding (D5, D12, D44 open).** Reconcile params.Selection and
+- [ ] **Form binding (D5, D12, D44).** Reconcile params.Selection and
   web.Form in Stockroom and a scaffold. Preserve safe rejected input and
   delete duplicate conversion. Exercise Campfire invitation checkboxes,
   repeated scalars, list fields, textareas, selects, radios and multipart
   uploads. Keep file limits and password handling explicit.
-- [ ] **Form helpers (D41 open).** Compare the [helper inventory](view-study.md#action-view-helper-inventory)
+- [ ] **Form helpers (D41).** Compare the [helper inventory](view-study.md#action-view-helper-inventory)
   against Stockroom edits, Campfire sign out and a custom boost button.
   Submit actual markup through FormProtection. Check accessible labels,
   escaped invalid input, method override exactly once, token-free GETs,

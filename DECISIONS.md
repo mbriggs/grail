@@ -881,21 +881,19 @@ handling. Go iterators work well for loops and cannot directly return
 rendered content to a wrapper. The [callback trial](docs/view-study.md#typed-block-callbacks)
 supports keeping ordinary loops on the existing range path.
 
-## Pending
-
 ### D29. Where should explicit response formats live?
 
 Rails gives a routed format priority over Accept. Campfire already
-registers `/autocompletable/users.json` explicitly. I recommend letting
-a route select JSON and reserving negotiation for routes offering a
-choice. For example, `GET /people.json` would select JSON even with
-`Accept: text/html`, while `GET /people` would negotiate. This leaves dots
+registers `/autocompletable/users.json` explicitly. Let the route
+select JSON. Reserve negotiation for routes offering a
+choice. For example, `GET /people.json` selects JSON even with
+`Accept: text/html`, while `GET /people` negotiates. This leaves dots
 in identifiers and filenames alone. Inferring suffixes globally saves
 route declarations but can reinterpret application data.
 
 ### D35. How much syntax should a view need?
 
-I recommend trying HTML with escaped expressions, a small set of
+Use HTML with escaped expressions, a small set of
 directives and application-defined helpers. Translate at load time to
 Go's html/template. Keep one executor and let it see the surrounding
 HTML, including wrapper markup, for contextual escaping.
@@ -918,13 +916,12 @@ The alternative is to expose standard Go template syntax directly.
 It avoids maintaining a translator, but callers must manage changes to
 dot, helper pipelines and variable scope themselves. The [language
 trial](docs/view-study.md#can-the-view-language-use-one-executor)
-covers the two applications. Keep syntax and extension interfaces open
-until we can explain source errors, named capture and cached blocks
+covers the two applications. Verify source errors, named capture and cached blocks
 without exposing the translation machinery.
 
 ### D41. How should a one-button form share submission behavior?
 
-I recommend a short helper for the common case and a form partial for
+Use a short helper for the common case and a form partial for
 custom button markup. Both use one implementation of method override,
 action validation and CSRF protection. Keep ordinary anchors in HTML.
 
@@ -949,7 +946,7 @@ overrides occur once, and external actions never receive a local token.
 
 Implicit actions supply a result type. A dispatcher inspecting an action
 that returns a response interface cannot infer every render from that
-interface. I recommend inferring implicit entries and trying a typed
+interface. Infer implicit entries. Require a typed
 declaration only for entry points hidden inside Go code. Illustrative Go:
 
 ```go
@@ -969,7 +966,7 @@ type check alone loses diagnostics on uncommon branches.
 
 ### D44. How should HTML share the controller's permitted fields?
 
-I recommend trying one conversion path in params. Keep display policy in
+Use one conversion path in params. Keep display policy in
 web, including safe raw values for rejected input. For example, try this
 against Stockroom's current productForm and a generated app:
 
@@ -982,9 +979,9 @@ product, err := form.Apply(original)
 A bad count should preserve the original record and redisplay the text.
 A password never echoes. Compare binding to the record with binding to a
 narrow operation input. Neither the view nor a newly generated column can
-expand the selection. Remove duplicate parsers if the trial works.
+expand the selection. Remove duplicate parsers when migrating callers.
 
-For a declared checkbox only, try accepting exactly the hidden fallback
+For a declared checkbox only, accept exactly the hidden fallback
 alone or that fallback followed by the checked value. Reject extra values,
 reversed pairs and repeated ordinary scalars. Compare a presence marker
 instead for list items where Rails' hidden fallback can create an extra
@@ -992,8 +989,8 @@ element. Verify actual submissions before changing Campfire's field order.
 
 ### D45. What should redirects and frame responses guarantee?
 
-I recommend a local absolute path for ordinary redirects, with a separate
-explicit choice for external destinations. Try a 303 following a successful
+Require a local absolute path for ordinary redirects, with a separate
+explicit choice for external destinations. Default to 303 following a successful
 write, preserving explicit status overrides for existing ports.
 
 ```go
@@ -1012,7 +1009,7 @@ when negotiation also matters.
 ### D46. Can shared fragments contribute layout content?
 
 Rails CaptureHelper warns that content_for is ignored on cache hits.
-I recommend allowing shared caching only for self-contained output.
+Cache only self-contained output in shared fragments.
 For example, place a title contribution outside a cached message card.
 
 ```go
@@ -1020,18 +1017,17 @@ c.Title(room.Name)
 card, err := views.With(ApplicationHelper{}).Partial("messages/message", message)
 ```
 
-Try validating shared entries against data and a receiver without
+Validate shared entries against data and a receiver without
 request-specific helpers. Reject named contributions inside them. Include
 nested template revisions in the cache key and test helper changes across
 deployments. Check for private data in inputs too. Capturing and replaying
 named contributions would allow more reuse but adds ordering and
-invalidation rules. Compare both against uncached renders for two viewers.
+invalidation rules. Compare cache hits and misses against uncached renders for two viewers.
 
-### D47. Should invalid route IDs keep a driver-specific error?
+### D47. Return sql.ErrNoRows for invalid route IDs
 
-`web.ID` currently returns pgx.ErrNoRows. I recommend returning
-sql.ErrNoRows and matching it with errors.Is in web.Failure, provided
-the pinned pgx error still matches it. For example:
+Use `sql.ErrNoRows` for invalid route IDs and match it with `errors.Is`
+in `web.Failure`. The pinned pgx error wraps the same sentinel.
 
 ```go
 id, err := web.ID(r)
@@ -1042,7 +1038,12 @@ if errors.Is(err, sql.ErrNoRows) {
 ```
 
 This removes a driver import without adding a sentinel. Code explicitly
-matching pgx.ErrNoRows on bad IDs would need to change. A web.ErrNotFound
+matching pgx.ErrNoRows on bad IDs must migrate. A web.ErrNotFound
 would avoid SQL vocabulary for routing but add another error to map.
-Verify wrapped errors and the import graph separately from the SQLite
-module merge.
+[Route tests](web/report_test.go) exercise both wrapped errors.
+The production dependency graph of web drops from eleven pgx packages
+to zero. The test still imports pgx to detect changes to its error chain.
+
+## Pending
+
+None.

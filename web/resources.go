@@ -7,8 +7,6 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
-
-	"github.com/jackc/pgx/v5"
 )
 
 type Paths string
@@ -39,10 +37,12 @@ func Resources(mux *http.ServeMux, c Resource) {
 	})
 }
 
+// ID reads a positive int64 from the id route parameter. Missing or invalid
+// IDs return sql.ErrNoRows so Failure can respond with 404.
 func ID(r *http.Request) (int64, error) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id < 1 {
-		return 0, pgx.ErrNoRows
+		return 0, sql.ErrNoRows
 	}
 	return id, nil
 }
@@ -56,7 +56,7 @@ func Failure(w http.ResponseWriter, r *http.Request, err error) {
 		http.Error(w, "Request too large.", http.StatusRequestEntityTooLarge)
 		return
 	}
-	if errors.Is(err, sql.ErrNoRows) || errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, sql.ErrNoRows) {
 		http.NotFound(w, r)
 		return
 	}
