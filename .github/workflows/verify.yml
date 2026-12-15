@@ -39,11 +39,28 @@ jobs:
         run: echo "$(pg_config --bindir)" >> "$GITHUB_PATH"
       - name: Run histories, vet, race tests and CRAP on the minimum Go version
         run: bin/verify minimum
-      - name: Cross-build Grail and its examples for Windows
+      - name: Fuzz all parser and codec targets
+        run: bin/verify fuzz
+
+  cross-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build Grail and its examples for Linux 386
+        run: GOOS=linux GOARCH=386 go build ./...
+      - name: Cross-build Windows amd64 applications and test binaries
         env:
           GOOS: windows
           GOARCH: amd64
-          CGO_ENABLED: '0'
-        run: go build ./...
-      - name: Fuzz all parser and codec targets
-        run: bin/verify fuzz
+        run: |
+          go build ./...
+          go test -exec=true ./...

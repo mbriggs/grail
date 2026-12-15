@@ -160,7 +160,7 @@ func recordedVersions(rows interface {
 	return versions, rows.Err()
 }
 
-const migrationLockID = 715230441995
+const migrationLockID int64 = 715230441995
 
 // PostgreSQL scopes advisory locks to a database. Explicitly unlocking before
 // closing guarantees the lock is released before the caller retries, while

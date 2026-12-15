@@ -193,7 +193,8 @@ bin/verify report --zero-cov
 on pushes and pull requests. Minimum mode runs the full check
 with the exact Go version in [go.mod](go.mod). Use `bin/verify full`
 to run the same checks with your current Go toolchain. CI cross-builds all
-packages for Windows amd64 without running the binaries. It also runs
+packages for Linux 386 and Windows amd64. It also compiles Windows test
+binaries. Neither target runs in this cross-build job. CI runs
 [golangci-lint](.golangci.yml) for staticcheck SA diagnostics,
 HTTP response body leaks and duration multiplication.
 

@@ -67,6 +67,13 @@ Grail and its examples cross-built for Windows amd64 and passed golangci-lint
 v2.16.0. A temporary
 negative fixture triggered SA4006, bodyclose and durationcheck.
 
+The Linux 386 build caught the migration lock ID overflowing the native
+int passed to pgx. Both lock and unlock now pass the same int64.
+[TestLock](migrate/migrate_test.go) passed against PostgreSQL under the
+race detector on macOS. All Linux 386 packages and Windows amd64
+applications and test binaries cross-compiled locally. These checks
+leave runtime file locking and process behavior on Windows untested.
+
 ## Attachment downloads
 
 [Avatar replacement](examples/campfire/profile_test.go) checks the staged

@@ -23,8 +23,8 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
   resets, catalog changes and planner statistics on reused PostgreSQL
   databases. Check capacity under concurrent suites. Replace fragile
   wall-clock assumptions with barriers and bounded waits.
-- [ ] **Release checks.** Compile test binaries on Windows and check
-  32-bit builds. Exercise host-specific code and the current Go patch
+- [ ] **Release checks.** Exercise Windows-specific behavior on a native
+  runner and check the current Go patch
   alongside the minimum. Measure the cost and signal of earlier live
   comparisons, targeted static checks and benchmark smoke runs.
 - [ ] **Input boundaries.** Fuzz local redirects and form controls with
