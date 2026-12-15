@@ -398,7 +398,7 @@ func TestStreamResponse(t *testing.T) {
 		expect(t, w, 200, "")
 		var html string
 		check(t, json.Unmarshal(socket.expect("", id), &html))
-		if w.Header().Get("Content-Type") != "text/vnd.turbo-stream.html; charset=utf-8" || w.Body.String() != html {
+		if w.Header().Get("Vary") != "Accept" || w.Header().Get("Content-Type") != "text/vnd.turbo-stream.html; charset=utf-8" || w.Body.String() != html {
 			t.Fatalf("POST %s, broadcast %s", w.Body.String(), html)
 		}
 	}

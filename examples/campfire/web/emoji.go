@@ -8,7 +8,6 @@ import (
 	"net/http"
 
 	"grail/examples/campfire/chat"
-	"grail/internal/accept"
 	"grail/web"
 )
 
@@ -49,8 +48,9 @@ func (a *app) emojiIndex(w http.ResponseWriter, r *http.Request, s chat.Session)
 			roomActionFailure(w, r, err)
 			return
 		}
-		if accept.Prefers(r.Header, streamType) {
-			w.Header().Set("Content-Type", streamType+"; charset=utf-8")
+		w.Header().Add("Vary", "Accept")
+		if web.Negotiate(r, web.HTML, web.TurboStream) == web.TurboStream {
+			w.Header().Set("Content-Type", web.TurboStream+"; charset=utf-8")
 			w.WriteHeader(status)
 			io.WriteString(w, `<turbo-stream action="replace" target="custom_emoji_errors"><template><div id="custom_emoji_errors"><p role="alert">`+html.EscapeString(p.Alert)+`</p></div></template></turbo-stream>`)
 			return

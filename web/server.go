@@ -10,8 +10,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-
-	"grail/internal/accept"
 )
 
 // Serve listens on server.Addr. Cancellation stops accepting requests,
@@ -77,8 +75,12 @@ func serve(ctx context.Context, server *http.Server, ln net.Listener, shutdown f
 // Health reports process liveness without querying external dependencies.
 func Health(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Add("Vary", "Accept")
-	if strings.HasSuffix(r.URL.Path, ".json") || accept.Prefers(r.Header, "application/json") {
+	asJSON := strings.HasSuffix(r.URL.Path, ".json")
+	if !asJSON {
+		w.Header().Add("Vary", "Accept")
+		asJSON = Negotiate(r, HTML, JSON) == JSON
+	}
+	if asJSON {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]string{"status": "up", "timestamp": time.Now().UTC().Format(time.RFC3339)})
 		return

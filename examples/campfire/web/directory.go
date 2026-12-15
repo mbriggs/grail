@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"grail/examples/campfire/chat"
-	"grail/internal/accept"
 	"grail/signed"
 	"grail/web"
 )
@@ -71,8 +70,11 @@ func (a *app) suggestPeople(w http.ResponseWriter, r *http.Request, s chat.Sessi
 		roomActionFailure(w, r, err)
 		return
 	}
-	w.Header().Add("Vary", "Accept")
-	asJSON := strings.HasSuffix(r.URL.Path, ".json") || accept.Prefers(r.Header, "application/json")
+	asJSON := strings.HasSuffix(r.URL.Path, ".json")
+	if !asJSON {
+		w.Header().Add("Vary", "Accept")
+		asJSON = web.Negotiate(r, web.HTML, web.JSON) == web.JSON
+	}
 	options := make([]personOption, len(people))
 	for i, person := range people {
 		token, err := a.mentions.SignURL("mention:"+strconv.FormatInt(person.ID, 10), time.Time{})

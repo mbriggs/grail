@@ -8,7 +8,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"grail/examples/campfire/chat"
-	"grail/internal/accept"
 	"grail/record"
 	"grail/web"
 )
@@ -124,15 +123,13 @@ func (p *page) loadAnchored(r *http.Request, db record.DB, raw string) (bool, er
 	return true, nil
 }
 
-const streamType = "text/vnd.turbo-stream.html"
-
 func (a *app) writeChange(w http.ResponseWriter, r *http.Request, action string, id int64, msg chat.Message) {
 	html, err := renderChange(r.Context(), a.db, action, id, msg)
 	if err != nil {
 		web.Failure(w, r, err)
 		return
 	}
-	w.Header().Set("Content-Type", streamType+"; charset=utf-8")
+	w.Header().Set("Content-Type", web.TurboStream+"; charset=utf-8")
 	w.Write([]byte(html))
 }
 
@@ -161,7 +158,8 @@ func (a *app) createMessage(w http.ResponseWriter, r *http.Request, q roomReques
 	if err != nil {
 		return err
 	}
-	if accept.Prefers(r.Header, streamType) {
+	w.Header().Add("Vary", "Accept")
+	if web.Negotiate(r, web.HTML, web.TurboStream) == web.TurboStream {
 		created.Creator = q.user
 		a.writeChange(w, r, "append", created.ID, created)
 	} else {
@@ -189,7 +187,8 @@ func (a *app) destroyMessage(w http.ResponseWriter, r *http.Request, q messageRe
 	if err := q.user.DeleteMessage(r.Context(), a.db, q.roomID, q.messageID); err != nil {
 		return err
 	}
-	if accept.Prefers(r.Header, streamType) {
+	w.Header().Add("Vary", "Accept")
+	if web.Negotiate(r, web.HTML, web.TurboStream) == web.TurboStream {
 		a.writeChange(w, r, "remove", q.messageID, chat.Message{})
 	} else {
 		http.Redirect(w, r, web.Paths("/rooms").Show(q.roomID), 302)

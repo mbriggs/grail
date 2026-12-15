@@ -60,6 +60,8 @@ func TestPeopleDirectory(t *testing.T) {
 		{"", []string{"text/html;q=0.3", "application/json; charset=utf-8"}, true},
 		{"", []string{"application/json;q=0.3", "text/html"}, false},
 		{"", []string{"application/json;q=0"}, false},
+		{"", []string{"text/html;q=0, */*"}, true},
+		{"", []string{"application/*"}, true},
 		{".json", []string{"text/html"}, true},
 	} {
 		ada.handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -68,7 +70,8 @@ func TestPeopleDirectory(t *testing.T) {
 		})
 		response := ada.request(path+tc.suffix+"?"+query, nil, nil)
 		expect(t, response, 200, "")
-		if json.Valid(response.Body.Bytes()) != tc.json || !strings.Contains(strings.Join(response.Header().Values("Vary"), ","), "Accept") {
+		varies := strings.Contains(strings.Join(response.Header().Values("Vary"), ","), "Accept")
+		if json.Valid(response.Body.Bytes()) != tc.json || varies != (tc.suffix == "") {
 			t.Errorf("%q: type %q, vary %q", tc.accept, response.Header().Get("Content-Type"), response.Header().Values("Vary"))
 		}
 	}

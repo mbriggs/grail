@@ -6,7 +6,7 @@ at risk, the evidence we can establish and the complexity we can remove.
 
 The verification and build baselines are in place. Follow Stockroom and
 Campfire requests through controllers, views and forms, starting with
-response negotiation. Use the [fixed workloads](record.md#pointer-tag-baseline)
+request preparation. Use the [fixed workloads](record.md#pointer-tag-baseline)
 to assess the cost of new public APIs.
 Fix reproduced correctness defects as they surface. Close items with
 evidence in the [coverage ledger](../COVERAGE.md), [record specification](record.md)
@@ -161,8 +161,7 @@ direct and pass context and the database explicitly.
 Use Action Dispatch, Action Controller and Action View as the references.
 Keep the trial internal until the public conventions work in both apps.
 See the [pending decisions](../DECISIONS.md#pending) for the proposed contracts.
-Test each slice as it lands. Start with Health and Campfire's directory
-and message formats. Follow Stockroom Products through dispatch, then
+Test each slice as it lands. Follow Stockroom Products through dispatch, then
 Campfire Messages. Require a browser pass on both and a fresh generated
 application before promoting shared controller and form conventions.
 
@@ -179,14 +178,12 @@ application before promoting shared controller and form conventions.
 - [x] **Retire legacy flash (D26).** Removed the user-editable code map.
   The [proxy boundary](../web/proxy_test.go) now exercises FlashStore
   through an encrypted round trip and checks cookie scope on deletion.
-- [ ] **Formats (D28, D29 open).** Replace the private comparison in Health
-  and Campfire. Enumerate offers, missing and repeated Accept headers,
-  weights, exclusions, wildcards, custom media, 406 and Vary. Compare
-  routed formats with Rails under conflicting headers and dotted IDs.
-  Include malformed and empty fields, XML aliases, three-digit qualities
-  and browser lists under both Rails profiles. An exact exclusion such as
-  `text/html;q=0, */*;q=1` must win for HTML. Check routed responses
-  independently of Accept negotiation.
+- [x] **Response negotiation (D28).** [Health and Campfire](../COVERAGE.md#message-views-and-assets)
+  use the same selector. Compare both Action Dispatch profiles, explicit
+  exclusions, wildcards, precision, aliases and Vary.
+- [ ] **Explicit formats (D29).** Retain the current JSON routes while
+  comparing routed formats with dotted IDs and filenames. Decide where
+  selection belongs before generalizing suffix handling.
 - [ ] **Request preparation (D30, D47 open).** Compare ordinary middleware
   and explicit action setup for Campfire authentication, room and message
   access and upload limits. Trace order and field initialization. A halt

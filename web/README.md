@@ -69,6 +69,40 @@ Use `messages.CollectionPath("42")`, `messages.NewPath("42")`, `messages.Path("4
 
 Declare relative paths using literal segments and named single-segment wildcards. Invalid declarations panic during setup. ServeMux supplies HEAD fallback, specificity and conflict checks. For crossing patterns use explicit mux boundaries, as in [Campfire](../examples/campfire/web/routes.go). [Campfire messages](../examples/campfire/web/messages.go) show how app-owned adapters prepare a room or message request. See [Store](../examples/store/web/routes.go) for the existing `web.Resources(mux, controller)` shortcut for all seven actions.
 
+## Response formats
+
+Offer bare media types in default order. The selector reads Accept only.
+A route that fixes a format can skip negotiation and its Vary entry.
+
+```go
+w.Header().Add("Vary", "Accept")
+switch web.Negotiate(r, web.HTML, web.JSON, "text/csv") {
+case web.HTML:
+    showPage(w, r)
+case web.JSON:
+    showJSON(w, r)
+case "text/csv":
+    download(w, r)
+default:
+    w.WriteHeader(http.StatusNotAcceptable)
+}
+```
+
+An absent header selects the first offer. An empty header, no offers
+or no acceptable match returns the empty string. Health keeps its HTML
+fallback for liveness checks. Campfire offers `web.TurboStream` alongside
+HTML for message changes.
+
+For each offer, exact types take priority over type wildcards and then
+`*/*`. With `text/html;q=0, */*;q=1`, only JSON and CSV remain eligible
+above. Among equally specific ranges for one offer, the highest quality
+wins. Compare eligible offers by quality, specificity, request order
+and finally offer order. Quality accepts up to three decimal places.
+Invalid weights discard that range. Other parameters do not distinguish
+formats. Offer aliases explicitly when the application supports them.
+See [HTTP Accept](https://www.rfc-editor.org/rfc/rfc9110.html#section-12.5.1)
+for the media range precedence rules.
+
 ## Request failures
 
 Wrap the mux directly with `web.ReportErrors` so [subscribers](../report/README.md)

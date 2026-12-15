@@ -573,7 +573,7 @@ Respect Accept quality weights, exclusions and wildcards. Preserve a
 distinct no-match result so the controller can return 406. Rendering and
 fallback policy belong to the controller.
 
-Illustrative API for a route with no explicit format:
+For a route with no explicit format:
 
 ```go
 w.Header().Add("Vary", "Accept")
@@ -583,13 +583,13 @@ case web.HTML:
 case web.JSON:
     return renderJSON(w, people)
 default:
-    return web.NotAcceptable(w)
+    w.WriteHeader(http.StatusNotAcceptable)
 }
 ```
 
-The [private comparison](internal/accept/accept.go) assumes HTML as the
-fallback and cannot express no match. Replace it when the selector is
-verified against Health and Campfire.
+[Negotiate](web/README.md#response-formats) replaces the private HTML
+comparison in Health and Campfire. It returns an offered media type or
+the empty string. It does not infer a routed format.
 
 ### D30. Return typed view data from request-scoped controllers
 

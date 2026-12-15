@@ -77,6 +77,9 @@ func TestHealthPreferences(t *testing.T) {
 		json   bool
 	}{
 		{[]string{"*/*, application/json"}, true},
+		{[]string{"text/html;q=0, */*"}, true},
+		{[]string{"application/*"}, true},
+		{[]string{"application/json;q=0.2, */*;q=1"}, false},
 		{[]string{"text/html;q=0.2", "application/json;q=0.8"}, true},
 		{[]string{"application/json;q=0.2", "text/html;q=0.8"}, false},
 		{[]string{"application/json", "text/html"}, true},

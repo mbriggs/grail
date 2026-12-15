@@ -1,0 +1,139 @@
+package web
+
+import (
+	"mime"
+	"net/http"
+	"strings"
+)
+
+const (
+	HTML        = "text/html"
+	JSON        = "application/json"
+	TurboStream = "text/vnd.turbo-stream.html"
+)
+
+// Negotiate selects one of the offered bare media types from Accept.
+// The first offer is the default when Accept is absent. An empty result
+// means no match. The caller owns fallback, status and Vary headers.
+// Parameters other than q do not distinguish formats.
+func Negotiate(r *http.Request, offers ...string) string {
+	lines := r.Header.Values("Accept")
+	if len(offers) == 0 {
+		return ""
+	}
+	if len(lines) == 0 {
+		return offers[0]
+	}
+	// A specific exclusion overrides a broader positive wildcard. Resolve
+	// the governing range for each offer before comparing their weights.
+	var common [4]preference
+	matches := common[:]
+	if len(offers) > len(common) {
+		matches = make([]preference, len(offers))
+	}
+	position := 0
+	for _, line := range lines {
+		for line != "" {
+			var part string
+			part, line = cutAccept(line)
+			position++
+			media, q := parseRange(part)
+			if q < 0 {
+				continue
+			}
+			for i, offer := range offers {
+				rank := specificity(media, offer)
+				if rank > matches[i].rank || rank == matches[i].rank && q > matches[i].q {
+					matches[i] = preference{rank, q, position}
+				}
+			}
+		}
+	}
+	var best preference
+	var selected string
+	for i, match := range matches[:len(offers)] {
+		if match.rank > 0 && match.q > 0 && match.precedes(best) {
+			best, selected = match, offers[i]
+		}
+	}
+	return selected
+}
+
+type preference struct{ rank, q, position int }
+
+func (p preference) precedes(other preference) bool {
+	if p.q != other.q {
+		return p.q > other.q
+	}
+	if p.rank != other.rank {
+		return p.rank > other.rank
+	}
+	return p.position < other.position
+}
+
+func specificity(media, offer string) int {
+	switch {
+	case media == "*/*":
+		return 1
+	case strings.EqualFold(media, offer):
+		return 3
+	case strings.HasSuffix(media, "/*"):
+		group, _, _ := strings.Cut(offer, "/")
+		if strings.EqualFold(group, strings.TrimSuffix(media, "/*")) {
+			return 2
+		}
+	}
+	return 0
+}
+
+func parseRange(part string) (string, int) {
+	if !strings.Contains(part, ";") {
+		return strings.Trim(part, " \t"), 1000
+	}
+	media, params, err := mime.ParseMediaType(part)
+	if err != nil {
+		return "", -1
+	}
+	if q, ok := params["q"]; ok {
+		return media, quality(q)
+	}
+	return media, 1000
+}
+
+// RFC 9110 §12.4.2 permits up to three decimal places.
+func quality(raw string) int {
+	whole, fraction, _ := strings.Cut(raw, ".")
+	if (whole != "0" && whole != "1") || len(fraction) > 3 {
+		return -1
+	}
+	q := int(whole[0]-'0') * 1000
+	place := 100
+	for _, digit := range fraction {
+		if digit < '0' || digit > '9' || whole == "1" && digit != '0' {
+			return -1
+		}
+		q += int(digit-'0') * place
+		place /= 10
+	}
+	return q
+}
+
+// Commas inside quoted parameter values belong to the same media range.
+func cutAccept(line string) (string, string) {
+	quoted := false
+	for i := 0; i < len(line); i++ {
+		switch line[i] {
+		case '"':
+			quoted = !quoted
+		case '\\':
+			if quoted {
+				i++
+			}
+		case ',':
+			if !quoted {
+				return line[:i], line[i+1:]
+			}
+		}
+	}
+	return line, ""
+}

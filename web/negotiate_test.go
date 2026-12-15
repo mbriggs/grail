@@ -1,0 +1,156 @@
+package web
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func FuzzQuotedParameter(f *testing.F) {
+	f.Add("x,application/json,z")
+	f.Add(`a\",application/json,x`)
+	f.Fuzz(func(t *testing.T, value string) {
+		escaped := strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(value)
+		html := `text/html;profile="` + escaped + `"`
+		r := &http.Request{Header: http.Header{"Accept": {html}}}
+		if Negotiate(r, HTML, JSON) == JSON {
+			t.Fatal("quoted text selected JSON")
+		}
+		r.Header.Set("Accept", html+";q=0.2, application/json;q=0.8")
+		if Negotiate(r, HTML, JSON) != JSON {
+			t.Fatal("quoted text hid JSON")
+		}
+	})
+}
+
+func TestNegotiate(t *testing.T) {
+	const csv = "text/csv"
+	for _, tc := range []struct {
+		header []string
+		want   string
+	}{
+		{nil, HTML},
+		{[]string{""}, ""},
+		{[]string{"invalid, , /, */json, image/png"}, ""},
+		{[]string{"text/*;q=0", "*/*;q=0"}, ""},
+		{[]string{"text/*;q=0", "*/*"}, JSON},
+		{[]string{"text/*;q=0, text/csv;q=0.1"}, csv},
+		{[]string{"TEXT/*;Q=0.99, */*;q=0.9"}, HTML},
+		{[]string{"text/html;q=0.501, application/json;q=0.509"}, JSON},
+		{[]string{"text/html;q=1.000, application/json;q=0.999"}, HTML},
+		{[]string{"text/csv;q=0.001"}, csv},
+		{[]string{"application/json;q=0.1234, text/html;q=1.01"}, ""},
+		{[]string{"application/json;q=+1, text/html;q=1e0, text/csv;q=NaN"}, ""},
+		{[]string{"application/json;q=0.3, text/*;q=0.5", "text/csv;q=0.4"}, HTML},
+		{[]string{"application/json;q=0.5, text/*;q=0.5"}, JSON},
+		{[]string{"*/*, text/*, text/csv"}, csv},
+		{[]string{"text/csv", "text/html"}, csv},
+		{[]string{"text/csv;q=0.3, text/html;q=0.4, text/csv;q=0.5"}, csv},
+		{[]string{"application/json;q=0, application/*;q=1"}, ""},
+		{[]string{"application/json;q=0.8, */*;q=1"}, HTML},
+		{[]string{"text/html;q=0.1, */*;q=0.9"}, JSON},
+		{[]string{"text/html;q=0.1, text/*;q=0.9, */*;q=0.8"}, csv},
+	} {
+		r := &http.Request{Header: http.Header{"Accept": tc.header}}
+		if got := Negotiate(r, HTML, JSON, csv); got != tc.want {
+			t.Errorf("%q got %q want %q", tc.header, got, tc.want)
+		}
+	}
+	r := &http.Request{}
+	if Negotiate(r) != "" || Negotiate(r, csv, HTML) != csv {
+		t.Fatal("missing Accept must follow the offered order")
+	}
+}
+
+func TestHealthExplicitJSON(t *testing.T) {
+	r := httptest.NewRequest("GET", "/up.json", nil)
+	r.Header.Set("Accept", "text/html")
+	w := httptest.NewRecorder()
+	w.Header().Set("Vary", "Origin")
+	Health(w, r)
+	if w.Header().Get("Content-Type") != JSON || strings.Join(w.Header().Values("Vary"), ",") != "Origin" {
+		t.Fatal(w.Header())
+	}
+}
+
+func FuzzNegotiate(f *testing.F) {
+	f.Add("text/html;q=0, */*")
+	f.Add("application/json;profile=\"a,b\"")
+	f.Add("text/*;q=0.15")
+	f.Fuzz(func(t *testing.T, raw string) {
+		r := &http.Request{Header: http.Header{"Accept": {raw}}}
+		got := Negotiate(r, HTML, JSON)
+		if got != "" && got != HTML && got != JSON {
+			t.Fatal(got)
+		}
+		// A separate header line can't be swallowed by an unfinished quote.
+		r.Header.Add("Accept", JSON)
+		if Negotiate(r, JSON) != JSON {
+			t.Fatal("explicit JSON lost")
+		}
+	})
+}
+
+// An exact range gives each offer its own weight, independent of where
+// the wildcard appears. A tie goes to the earlier exact range.
+func TestAcceptWeights(t *testing.T) {
+	weights := []string{"0", "0.001", "0.009", "0.5", "1"}
+	for h, html := range weights {
+		for j, json := range weights {
+			for _, any := range weights {
+				parts := []string{"text/html;q=" + html, "application/json;q=" + json, "*/*;q=" + any}
+				for _, order := range [][3]int{{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}} {
+					header := []string{parts[order[0]], parts[order[1]], parts[order[2]]}
+					r := &http.Request{Header: http.Header{"Accept": header}}
+					want := HTML
+					switch {
+					case h == 0 && j == 0:
+						want = ""
+					case j > h || j == h && (order[0] == 1 || order[2] == 0):
+						want = JSON
+					}
+					if got := Negotiate(r, HTML, JSON); got != want {
+						t.Fatalf("%v got %q, want %q", header, got, want)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestCustomFormats(t *testing.T) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Add("Vary", "Accept")
+		format := Negotiate(r, HTML, JSON, TurboStream, "text/csv", "image/avif")
+		if format == "" {
+			w.WriteHeader(http.StatusNotAcceptable)
+			return
+		}
+		w.Header().Set("Content-Type", format)
+	})
+	for accept, status := range map[string]int{"image/avif": http.StatusOK, "image/png": http.StatusNotAcceptable} {
+		r := httptest.NewRequest(http.MethodGet, "/file.json", nil)
+		r.Header.Set("Accept", accept)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if w.Code != status || w.Header().Get("Vary") != "Accept" || status == http.StatusOK && w.Header().Get("Content-Type") != accept {
+			t.Fatal(w.Code, w.Header())
+		}
+	}
+}
+
+func BenchmarkNegotiate(b *testing.B) {
+	for _, tc := range []struct{ name, accept string }{
+		{"json", "application/json"},
+		{"browser", "text/html, application/xhtml+xml, application/xml;q=0.9, */*;q=0.8"},
+		{"weighted", "application/json;q=0.9, text/html;q=0.5"},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			r := &http.Request{Header: http.Header{"Accept": {tc.accept}}}
+			for b.Loop() {
+				Negotiate(r, HTML, JSON)
+			}
+		})
+	}
+}

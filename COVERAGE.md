@@ -56,13 +56,22 @@ tracks the remaining browser, reference, reload and layout checks.
 ## Message views and assets
 
 [Health](web/server_test.go), [autocomplete](examples/campfire/directory_test.go)
-and [message streams](examples/campfire/notices_test.go) compare explicit
-formats with HTML across multiple Accept lines. As in Action Dispatch's
-strict mode, a bare wildcard yields to an explicit format and equal weights
-follow request order. Grail declines a lone JSON request with zero weight
-and serves the default HTML where Rails selects JSON. An explicit .json
-path takes precedence. [Quoted parameter fuzzing](internal/accept/accept_test.go)
-checks that embedded commas neither select nor hide a format.
+and [message streams](examples/campfire/notices_test.go) use the same
+[selector](web/README.md#response-formats). Existing explicit JSON paths
+ignore Accept and omit its Vary entry. The [live Rails comparison](web/negotiate_rails_test.go)
+pins both strict and legacy Action Dispatch behavior. Grail honors
+zero-weight exclusions and thousandths, treats XML aliases separately
+and matches application/* against application types only. The caller
+chooses a fallback or 406. [Weight permutations and fuzz tests](web/negotiate_test.go)
+exercise repeated fields, quoted commas and raw headers.
+
+On Go 1.27.3 darwin/arm64, an in-place comparison to the old Prefers
+helper used the three BenchmarkNegotiate headers, three 300 ms samples
+each. Median JSON selection fell from 63 to 42 ns and one allocation to
+zero. Browser selection fell from 344 to 321 ns and six allocations to
+four. The weighted pair rose from 268 to 282 ns at four allocations.
+These are selector costs only. The change adds no queries or generated
+code. The private two-format helper is gone.
 
 [Campfire edit requests](examples/campfire/messages_test.go) compare the
 standalone page and the matching Turbo Frame after masking only CSRF
@@ -363,7 +372,7 @@ pgx and pgxpool. This counts compiler dependencies, not linked bytes.
 
 ## Verification boundaries
 
-All 30 fuzz targets passed a five-second smoke run per target. The new
+The runner exercises each discovered fuzz target for five seconds by default. The new
 [image](storage/file_test.go) checks decode the resulting PNG and bound its
 dimensions. [WebSocket](actioncable/command_test.go) tests feed raw frames
 and wrap mutated action data in valid commands. [CSRF](web/csrf_test.go)
