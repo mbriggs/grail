@@ -1409,13 +1409,11 @@ Use the existing [connection](actioncable/server.go) and
 the application convention with [Campfire’s closures](examples/campfire/web/cable.go)
 before adding framework types. Keep ordinary callbacks available.
 
-## Pending
-
 ### D52. How should a SQLite queue fit into a worker?
 
-Recommend a typed queue in `grail/job/sqlite` with native transaction
-arguments. Reuse `job.Worker` for polling, grace and lifecycle. The
-following is proposed application code.
+Use `job.Queue[T]` for PostgreSQL and a typed queue in `grail/job/sqlite`
+for SQLite. Keep native transaction arguments. Reuse `job.Worker` for polling,
+grace and lifecycle. The following is proposed application code.
 
 ```go
 const labels sqlitejob.Queue[StockChange] = "inventory.labels"
@@ -1439,6 +1437,12 @@ during an external call. A single queue type accepting either engine
 would defer a wrong transaction choice until runtime. Separate types cost
 an import and a declaration when one application runs on both engines.
 
+Both engines should support scheduling, configurable attempts and delay,
+failure inspection, operator retry, renewal and graceful shutdown. Keep
+SQLite's single writer and PostgreSQL's concurrent claims visible.
+The typed SQLite trial still uses fixed defaults. Let the worker choose
+the retry policy without requiring producers to configure it.
+
 The [typed trial](internal/sqlitejob/typed.go) wraps the byte runner.
 The [inventory example](examples/sqlite/queue_test.go) now passes a
 StockChange directly to Enqueue and receives one in its handler. The
@@ -1447,7 +1451,7 @@ used to report a poll outage and leave a valid label waiting for the
 idle interval. Both engines now share [attempt reporting](internal/jobrun/attempt.go).
 The trial checks quiet handler retries, one terminal report, operator correction
 of the payload by SQL and another attempt under the original job ID.
-It does not define a public payload editing or failure inspection API.
+The trial leaves payload editing and failure inspection outside its API.
 
 For short local writes, `labels.PollTx(db, recordLabel)` gives the handler
 a `*sqlite.Tx` after renewing the claim under the writer lock. Completion
@@ -1471,7 +1475,7 @@ the stock queue. The type checks each call. Two programs can still give
 the same name to incompatible payloads. SQLite stores JSON bytes and can
 round-trip an embedded NUL. PostgreSQL JSONB cannot.
 
-Recommend parking malformed arguments on the first attempt. Active Job
+Park malformed arguments on the first attempt. Active Job
 deserializes before perform and allows explicit exception rules. Solid
 Queue records an unhandled failure. The [shared decoder](internal/jobrun/decode.go)
 now gives the SQLite trial the same default as PostgreSQL. Bad JSON,
@@ -1525,6 +1529,8 @@ runner was slower twice and faster three times. With synchronous writes
 disabled only for diagnosis, six 300 ms samples gave 46.6 and 46.4 µs.
 The durable latency difference remains inconclusive. This comparison
 excludes the cost of a subscriber and did not measure compilation.
+
+## Pending
 
 ### D53. Where should SQL failures become input errors?
 

@@ -4,8 +4,8 @@ The [design principles](../DESIGN.md#governing-principles) govern this
 roadmap. Reviews suggest work. Prioritize it by the application behavior
 at risk, the evidence we can establish and the complexity we can remove.
 
-The verification and build baselines are in place. The scaffold, inline references
-and both mail directions need public integration. SQLite workers await D52.
+The verification and build baselines are in place. The scaffold, inline references,
+both mail directions and the SQLite worker need public integration.
 SQL input errors await [D53](../DECISIONS.md#d53-where-should-sql-failures-become-input-errors).
 Use the [fixed workloads](record.md#pointer-tag-baseline)
 to assess the cost of new public APIs.
@@ -480,9 +480,12 @@ can involve a package, editable generated code or a library integration.
   ownership before dispatch and distinguishes handler retries from failed rollback.
   A deferred foreign key rejection leaves the claim leased until expiry,
   then the same job can commit its label once.
-- [ ] **SQLite worker API.** Resolve D52. Repeat the inventory checks
-  through a typed public worker, including redelivery after expiry,
-  malformed input, failure reporting and the [lease histories](formal.md#sqlite-lease-ownership).
+- [ ] **SQLite worker API.** Apply [D52](../DECISIONS.md#d52-how-should-a-sqlite-queue-fit-into-a-worker).
+  Repeat the inventory checks through a typed public worker. Exercise
+  configurable retries, failure inspection, operator retry, expiry,
+  malformed input and the [lease histories](formal.md#sqlite-lease-ownership).
+  Compare an application-owned `ApplicationJob` with ordinary shared
+  functions for retry policy, logging and dependencies on both engines.
 - [x] **Solid Queue polling and recovery.**
   [PostgreSQL polling](../job/poll_bench_test.go) measured three client
   statements without an observer and five with one, including under a
