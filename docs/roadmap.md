@@ -9,10 +9,8 @@ A checked item moves to the [coverage ledger](../COVERAGE.md) with its
 regression and limits. Earlier trials remain in the [view study](view-study.md),
 [record study](record.md) and [formal investigation](formal.md).
 
-## Now · Keep SQLite verification independent and simplify routing
+## Now · Simplify resource routing
 
-- [ ] **SQLite checks.** Run the Windows workflow's no-skips command without
-  PostgreSQL. Keep cross-engine report comparisons in the Stockroom suite.
 - [ ] **Resource registration (D58).** Retire controller-owned registration
   and keep link builders. Exercise all seven actions, both update verbs
   and nested path bindings through the shared Rails fixture.

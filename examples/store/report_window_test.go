@@ -1,14 +1,16 @@
-package sqlitejob
+package main
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/calendar"
-	"github.com/mbriggs/grail/internal/testdb"
+	shop "github.com/mbriggs/grail/examples/sqlite"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/job/sqlite"
 )
 
 // Stockroom's report uses Duration.Since. Pin both local fields and the
@@ -63,17 +65,27 @@ func TestReportWindows(t *testing.T) {
 			var enqueue func(report) error
 			var poll func(context.Context) (bool, error)
 			if engine == "SQLite" {
-				writer, reader := openQueue(t)
-				const q Queue[report] = "stockroom.daily_products"
+				path := filepath.Join(t.TempDir(), "shop.db")
+				writer, err := shop.Open(ctx, path)
+				check(t, err)
+				defer writer.Close()
+				reader, err := shop.Open(ctx, path)
+				check(t, err)
+				defer reader.Close()
+				const q sqlitejob.Queue[report] = "stockroom.daily_products"
 				enqueue = func(r report) error { return q.Enqueue(ctx, writer, r) }
 				poll = q.Poll(reader, handle)
 			} else {
-				db := testdb.Postgres(t, job.Migrations())
+				db := storeDB(t)
 				const q job.Queue[report] = "stockroom.daily_products"
 				enqueue = func(r report) error {
 					return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, r) })
 				}
-				poll = func(ctx context.Context) (bool, error) { return q.PerformOne(ctx, db, handle) }
+				poll = func(ctx context.Context) (bool, error) {
+					return q.WorkOneTx(ctx, db, func(ctx context.Context, _ pgx.Tx, id int64, r report) error {
+						return handle(ctx, id, r)
+					})
+				}
 			}
 			for i, c := range cases {
 				if err := enqueue(report{c.start, c.period}); err != nil {
