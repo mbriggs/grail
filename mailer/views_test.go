@@ -110,3 +110,24 @@ func TestMailFormatBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A template can own the scheme while a mailer supplies just the content
+// ID. Keep dynamic schemes filtered even for mail rendered outside HTTP.
+func TestMailImageSource(t *testing.T) {
+	files := fstest.MapFS{
+		"notice.text.grail": {Data: []byte("In stock")},
+		"notice.html.grail": {Data: []byte(`<img src="cid:{{ data }}"><img src="{{ data }}">`)},
+	}
+	views, err := mailer.LoadViews[greeting, string](files, "notice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg, err := views.Render(greeting{}, "badge-1@example.org", mailer.Message{})
+	if err != nil || !strings.HasPrefix(string(msg.HTML), `<img src="cid:badge-1@example.org">`) {
+		t.Fatal(msg.HTML, err)
+	}
+	msg, err = views.Render(greeting{}, `javascript:alert(1)" onerror="bad`, mailer.Message{})
+	if err != nil || strings.Contains(string(msg.HTML), `" onerror=`) || !strings.HasSuffix(string(msg.HTML), `<img src="#ZgotmplZ">`) {
+		t.Fatal(msg.HTML, err)
+	}
+}

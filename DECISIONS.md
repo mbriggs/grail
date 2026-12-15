@@ -1704,4 +1704,42 @@ Campfire's overlapping route precedence stays unchanged.
 
 ## Pending
 
-None.
+### D59. How should a mailer refer to an inline attachment?
+
+**Recommend one optional ContentID on mailer.Attachment.** An empty ID
+keeps the existing download behavior. The application chooses a stable
+ID per image and delivery, using the same ID on retry. The template
+supplies the literal scheme. No trusted HTML or URL conversion is needed.
+
+```go
+badge := mailer.Attachment{
+    Name: "badge.png", Type: "image/png", Data: png,
+    ContentID: fmt.Sprintf("badge-%d@store.example.org", deliveryID),
+}
+msg.Attachments = []mailer.Attachment{badge, invoice}
+return views.Render(m, badge, msg)
+```
+
+```html
+<img src="cid:{{ data.ContentID }}" alt="In stock">
+```
+
+The [public renderer](mailer/views_test.go) already preserves the ID
+and escapes attribute input. Restrict IDs to a URL-safe ASCII subset of
+local@domain, without angle brackets. Reject duplicate IDs, malformed
+IDs and inline parts without HTML before encoding or capture. The
+application owns matching its references to parts. Avoid parsing HTML
+to infer intent.
+
+Action Mailer's BaseTest covers inline alone and with downloads. A live
+Mail readback of both shapes put text and HTML alternatives first in
+multipart/related, followed by the image. A download wraps that group in
+multipart/mixed. Preserve order within each group. Keep local capture
+in caller order using the existing JSON attachments column.
+
+Adding a field breaks unkeyed attachment literals. A separate
+`msg.Inline = []mailer.Image{{ID: id, File: badge}}` preserves those
+literals but adds a second collection and capture representation.
+Rails' generated IDs and filename lookup save naming work but require
+assigning identity before rendering, disambiguating filenames and
+retaining IDs across retries. Prefer the explicit field for D50.
