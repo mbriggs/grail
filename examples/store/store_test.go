@@ -244,6 +244,17 @@ func TestRestock(t *testing.T) {
 		b.request(t, "POST", "/products/1/subscribers", url.Values{"subscriber[email]": {email}}, status)
 	}
 	subscribe("bad", 422)
+	for _, emails := range [][]string{{"first@example.org", "second@example.org"}, {"second@example.org", "first@example.org"}} {
+		w := b.request(t, "POST", "/products/1/subscribers", url.Values{"subscriber[email]": emails}, 422)
+		if !strings.Contains(w.Body.String(), "Submit only one value.") || !strings.Contains(w.Body.String(), `value="`+emails[0]+`"`) {
+			t.Fatal(w.Body)
+		}
+	}
+	count, err := inventory.Subscribers.Count(ctx, db)
+	check(t, err)
+	if count != 0 {
+		t.Fatalf("rejected submissions created %d subscribers", count)
+	}
 	const notice = "You’ll get an email"
 	if strings.Contains(b.request(t, "GET", "/products/1?subscribed=1", nil, 200).Body.String(), notice) {
 		t.Fatal("query parameter forged confirmation")

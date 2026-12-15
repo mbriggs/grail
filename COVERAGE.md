@@ -302,6 +302,11 @@ graph traversal and callback ordering across siblings open.
 
 ## Stockroom edits
 
+[Stockroom subscriptions](examples/store/store_test.go) previously
+redirected after accepting the first of two valid email addresses.
+The handler now checks form errors before subscribing. Both orders
+return 422, display the first address and leave the subscriber table empty.
+
 [48 JSON pairs](examples/store/inventory/product_edit_test.go) check
 permitted input, validation order, the saved product and version on
 PostgreSQL. Stock-only edits preserve an unsubmitted name, including its

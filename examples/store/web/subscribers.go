@@ -24,19 +24,22 @@ func (c Products) Subscribe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	form, email := subscriptionForm(c.Paths, id, r.PostForm)
-	err = inventory.Subscribe(r.Context(), c.DB, id, email)
-	if err == nil {
-		c.redirect(w, r, c.Paths.Show(id), "You’ll get an email when this product is back in stock.")
-		return
-	}
-	if errors.Is(err, inventory.ErrStale) {
-		http.Redirect(w, r, c.Paths.Show(id), 303)
-		return
-	}
 	var invalid model.Errors[inventory.Subscriber]
-	if !errors.As(err, &invalid) {
-		web.Failure(w, r, err)
-		return
+	if form.Valid(invalid) {
+		err = inventory.Subscribe(r.Context(), c.DB, id, email)
+		if err == nil {
+			c.redirect(w, r, c.Paths.Show(id), "You’ll get an email when this product is back in stock.")
+			return
+		}
+		if errors.Is(err, inventory.ErrStale) {
+			http.Redirect(w, r, c.Paths.Show(id), 303)
+			return
+		}
+		if !errors.As(err, &invalid) {
+			web.Failure(w, r, err)
+			return
+		}
+		form.Valid(invalid)
 	}
 	product, err := c.find(r)
 	if err != nil {
@@ -44,7 +47,6 @@ func (c Products) Subscribe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := c.page(r, "show")
-	form.Valid(invalid)
 	p.Product = product
 	controller := productsController{Controller: dispatch.Controller{Request: r}, Products: c, ID: id, Subscription: form}
 	p.Body, err = showProduct.Render(productViews.Snapshot(), &controller, product)
