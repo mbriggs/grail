@@ -1,0 +1,83 @@
+package web_test
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"slices"
+	"strings"
+	"testing"
+	"unicode"
+	"unicode/utf8"
+
+	"grail/model"
+	"grail/params"
+	"grail/web"
+)
+
+func FuzzLocalPath(f *testing.F) {
+	for _, target := range []string{"/", "/rooms?q=a%5Cb#end", "/%2Fhost", "/%5chost", "/a/%2e./b", "//other", "/x%00", "/%ff", "/%"} {
+		f.Add(target)
+	}
+	base := &url.URL{Scheme: "https", Host: "shop.test", Path: "/sign-in"}
+	f.Fuzz(func(t *testing.T, target string) {
+		r := httptest.NewRequest("POST", base.String(), nil)
+		w := httptest.NewRecorder()
+		err := web.Redirect(w, r, target, 0)
+		if !web.LocalPath(target) {
+			w.WriteHeader(http.StatusBadRequest)
+			if err == nil || w.Code != 400 || len(w.Header()) != 0 || w.Body.Len() != 0 {
+				t.Fatal("rejected target committed a response")
+			}
+			return
+		}
+		location := w.Header().Get("Location")
+		if err != nil || w.Code != 303 || location != target {
+			t.Fatal(w.Code, location, err)
+		}
+		ref, err := url.Parse(location)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dest := base.ResolveReference(ref)
+		decoded, err := url.PathUnescape(location)
+		parts := strings.Split(ref.Path, "/")
+		if err != nil || !utf8.ValidString(decoded) || strings.IndexFunc(decoded, unicode.IsControl) >= 0 ||
+			dest.Scheme != base.Scheme || dest.Host != base.Host || dest.User != nil || ref.IsAbs() ||
+			!strings.HasPrefix(ref.Path, "/") || strings.HasPrefix(ref.Path, "//") || strings.Contains(ref.Path, `\`) ||
+			slices.Contains(parts, ".") || slices.Contains(parts, "..") {
+			t.Fatalf("invalid local destination %q resolved to %q", location, dest)
+		}
+	})
+}
+
+func FuzzFormControls(f *testing.F) {
+	type item struct {
+		Name   string `db:"name"`
+		Active bool   `db:"active"`
+		Admin  bool   `db:"admin"`
+	}
+	const name = model.Field[item, string]("name")
+	const active = model.Field[item, bool]("active")
+	edit := params.Permit(name, active).WithRoot("item")
+	for _, body := range []string{"", "item[active]=0", "item[active]=0&item[active]=1&item[name]=Tea&item[admin]=1", "item[active]=1&item[active]=0", "item[active]=0&item[name]=a&item[name]=a", "item[name]=%00&item[active]=0", "item[name]=%FF&item[active]=0"} {
+		f.Add(body)
+	}
+	f.Fuzz(func(t *testing.T, body string) {
+		r := httptest.NewRequest("POST", "/items/7?item[active]=1&item[name]=query", strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if r.ParseForm() != nil {
+			return
+		}
+		form := web.Bind(edit, "/items", 7, r.PostForm)
+		title := web.Text(&form, name, "Name", "old")
+		checked := web.Checkbox(&form, active, "Active", true)
+		names, flags := r.PostForm["item[name]"], r.PostForm["item[active]"]
+		raw := r.PostForm.Get("item[name]")
+		on := slices.Equal(flags, []string{"0", "1"})
+		valid := (on || slices.Equal(flags, []string{"0"})) && len(names) <= 1 && utf8.ValidString(raw) && !strings.ContainsRune(raw, 0)
+		if form.Valid(model.Errors[item]{}) != valid || checked != on || valid && title != raw || len(form.Fields) != 2 || form.Fields[0].Value != raw {
+			t.Fatalf("body %q: fields %+v", body, form.Fields)
+		}
+	})
+}

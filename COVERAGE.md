@@ -87,6 +87,18 @@ lifetime warnings and thirteen error handling warnings. In particular,
 matching wrapped errors indiscriminately could suppress a rollback failure
 joined with a rejected enqueue. The extra profiles remain exploratory.
 
+## Redirect and form inputs
+
+[Web input fuzzing](web/input_test.go) resolves the emitted Location
+against a fixed shop origin and checks the decoded path separately.
+A rejected redirect must leave headers, status and body untouched.
+The form property parses URL-encoded POST bodies and checks the exact
+hidden-first checkbox sequence, scalar multiplicity, UTF-8, NUL and
+raw redisplay. It covers neither multipart files nor browser URL parsing.
+For negative controls, remove the decoded double-slash check in
+`LocalPath` or accept any two checkbox values in `params.Checkbox`.
+The seeds reject both mutations (`/%2Fhost` and reversed controls).
+
 ## Cache expiration and listener probes
 
 [Local cache tests](cache/local_test.go) replace a loaded backend entry
