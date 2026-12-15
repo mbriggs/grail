@@ -35,14 +35,16 @@ func TestNewApp(t *testing.T) {
 			if err := run(t.Context(), append(args, app)); err != nil {
 				t.Fatal(err)
 			}
-			command := func(name string, args ...string) {
+			command := func(name string, args ...string) []byte {
 				t.Helper()
 				cmd := exec.CommandContext(t.Context(), name, args...)
 				cmd.Dir = app
 				cmd.Env = env
-				if out, err := cmd.CombinedOutput(); err != nil {
+				out, err := cmd.CombinedOutput()
+				if err != nil {
 					t.Fatalf("%s %v: %v\n%s", name, args, err, out)
 				}
+				return out
 			}
 			bin := filepath.Join(app, "bin/grail")
 			appEnv := map[string]string{
@@ -68,7 +70,7 @@ func TestNewApp(t *testing.T) {
 					t.Fatalf("grail %v: %v", args, err)
 				}
 			}
-			subTest := []string{"test", "-trimpath", "-count=1", "-shuffle=on"}
+			subTest := []string{"test", "-v", "-trimpath", "-count=1", "-shuffle=on"}
 			if raceEnabled {
 				subTest = append(subTest, "-race")
 			}
@@ -108,6 +110,20 @@ func TestNewApp(t *testing.T) {
  }
  path := request(base, values, 303)`)
 			inApp("generate", "scaffold", "Person", "email:string", "bio:text")
+			browser := os.Getenv("GRAIL_PLAYWRIGHT") != ""
+			if browser {
+				// Exercise the generated routes with the same isolated database
+				// as the generated test. The shop needs no browser dependency.
+				probe, err := os.ReadFile("testdata/browser.go")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(app, "web/browser_test.go"), probe, 0644); err != nil {
+					t.Fatal(err)
+				}
+				edit("web/people_test.go", `handler := web.Routes(db)`, `handler := web.Routes(db)
+ t.Run("Browser", func(t *testing.T) { checkBrowser(t,handler) })`)
+			}
 			edit("web/people_test.go", `path := request(base, values, 303).Header().Get("Location")`, `
  const bio="\nTea & <coffee>\n"
  values.Set("person[bio]",bio)
@@ -120,7 +136,10 @@ func TestNewApp(t *testing.T) {
 			if got, err := os.ReadFile(controller); err != nil || !bytes.Equal(got, edited) {
 				t.Fatalf("scaffolding or record regeneration changed the edited controller: %v", err)
 			}
-			command("go", subTest...)
+			out := command("go", subTest...)
+			if browser && !bytes.Contains(out, []byte("--- PASS: TestPeople/Browser (")) {
+				t.Fatalf("generated browser flow did not run:\n%s", out)
+			}
 		})
 	}
 }

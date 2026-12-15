@@ -214,7 +214,10 @@ package skip for directories with no test files. The checker distinguishes
 these by Go's `[no test files]` diagnostic. There is no separate list of
 external tests. Locally, set `GRAIL_PLAYWRIGHT` to the playwright-core
 package directory to include Chrome. Without it, the command excludes
-`TestBrowser*` and `TestLiveBrowsers`. CI sets `GRAIL_VERIFY_ALL_EXTERNAL=1`
+`TestBrowser*` and `TestLiveBrowsers`. [TestNewApp](cmd/grail/new_test.go)
+also runs a browser subtest inside each generated shop when Playwright
+is configured and checks its pass line in the child test output.
+CI sets `GRAIL_VERIFY_ALL_EXTERNAL=1`
 to require that dependency. CI uses the [locked gems](tools/reference/Gemfile.lock)
 and sets `GRAIL_BROWSER_CHANNEL=chromium` for Playwright’s matching Chrome
 for Testing. The default local channel uses installed Chrome. The command auto-discovers sibling `../rails`, `../solid_queue` and

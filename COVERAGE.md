@@ -727,6 +727,16 @@ counts through PostgreSQL and SQLite scaffolds under `bin/verify full`.
 The [measurements](docs/view-study.md#scalar-form-binding) exclude uploads
 and list controls.
 
+With `GRAIL_PLAYWRIGHT` set, the same shops run a [Chromium flow](cmd/grail/testdata/scaffold.mjs)
+against the generated People routes after adding a second resource and
+regenerating records. Reject a blank email, keep the leading blank line
+and literal closing textarea tag in the bio, correct the email, then
+edit and delete. Check the POST status, one CSRF token and the expected
+method override on every submission. Reload the deleted member for a 404.
+The [test server](cmd/grail/testdata/browser.go) uses the generated test's
+PostgreSQL transaction or temporary SQLite file. It bypasses application
+startup and exercises the current html/template scaffold.
+
 At `c2003d3` two fresh modules outside the checkout followed the
 [public guide](README.md#scaffold-a-web-app). Both used the installed CLI,
 then the generated launcher. Go 1.27.3 on macOS arm64, warm Go caches,

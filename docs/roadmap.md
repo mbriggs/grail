@@ -226,6 +226,9 @@ application before promoting shared controller and form conventions.
 - [x] **Standalone helpers (D39–40).** [Campfire message views](view-study.md#request-free-message-rendering)
   share article and file partials across HTTP and broadcasts. Tests reject
   nested viewer dependencies and compare output across permissions.
+- [x] **Scaffold browser baseline.** [Fresh shops](../COVERAGE.md#scaffold-onboarding)
+  exercise rejection, correction, edit and deletion in Chromium on both
+  engines. Keep this flow when replacing the generated page.
 - [ ] **Scaffold helpers (D39–40).** The [fresh shop trial](view-study.md#fresh-scaffold-helper-trial)
   compared three render paths. [Reload across Go calls](view-study.md#passing-a-live-template-set)
   requires one shared snapshot. Resolve [D48](../DECISIONS.md#d48-how-much-view-setup-should-a-scaffold-expose),
