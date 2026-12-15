@@ -198,12 +198,16 @@ application before promoting shared controller and form conventions.
   and conditional responses. Streaming and range handlers remain direct.
 - [ ] **Entry points (D43).** Compare implicit, explicit error-page
   and helper renders before the first request. Reject mismatched data
-  and receiver types on startup and reload. Exercise a common layout
+  and receiver types on startup and reload. Compare [typed action
+  registration](view-study.md#action-registration-and-go-tooling) with
+  startup lookup. Exercise a common layout
   across two controllers and the same partial inside and outside HTTP.
 - [ ] **View inputs and validation (D34–38).** Verify that loops retain
   `data`, partials receive their own input and `view` stays the controller.
   Reject shadowing, non-boolean conditions, bad fields, arguments and
-  block types before publication. Test application extensions through
+  block types before publication. Keep complex predicates in Go. Compare
+  source errors and rename support with ordinary Go helpers before
+  growing the expression grammar. Test application extensions through
   the same mechanism as built-ins. Use source diagnostics, named capture
   and cached blocks to evaluate D35 against plain Go templates.
   Run actual Campfire templates to choose essential expressions. When

@@ -79,6 +79,24 @@ took 6.18 s median for templ (5.90–7.49) and 5.97 s for Quicktemplate
 One instrumented build spent 3.34 s compiling web, 1.51 s compiling main
 and 0.52 s linking. Optimizing the generator alone cannot fix this loop.
 
+After [D25](record.md#pointer-tag-baseline), repeat the generated-file
+experiment at `0e8ee7f` with the original trial module and generators.
+Add a third overlay editing the actual embedded Campfire profile heading
+with the project module. Verify the unique heading in each binary.
+Five alternating edits per path after warmup on Go 1.27.3, Apple M5 Pro:
+
+| Edit | Median build including generation | Range |
+| --- | ---: | ---: |
+| templ | 4.757 s | 4.691–4.792 s |
+| Quicktemplate | 4.733 s | 4.616–4.782 s |
+| Embedded HTML | 4.658 s | 4.587–4.691 s |
+
+This supports reloading markup. It does not settle template syntax.
+Reloading ordinary html/template can avoid the same rebuild. Compare
+source diagnostics and safe extension costs before expanding the language.
+Keep business logic and complex predicates in Go, where editors can
+follow references and check renames.
+
 A separate tiny templ watch server served changed literal text in 204 ms
 median (104–207 ms, six edits, polling HTTP every 5 ms). The local
 `-trimpath` default broke source lookup. The dev build needed
@@ -426,3 +444,23 @@ adapter, controller, action and view adapter. Keep it internal.
 Before promotion, use resource registration and the typed view loader
 to remove the forwarding methods and manual screen adapters. Measure
 the result again with the scaffold and browser flows.
+
+
+### Action registration and Go tooling
+
+An overlay at `0e8ee7f` replaced startup method lookup with a method
+expression. Screen selection still happens outside the action.
+
+```go
+dispatch.Implicit("Profile", pages, (*profileController).Profile, (*profileController).render)
+```
+
+This removed ten implementation lines and added a reference at each
+registration. The Go compiler checks the selected method and its result,
+and a rename can follow the reference. The screen name remains a
+separate string. Both variants use typed calls once registered.
+Stockroom product and flash requests and Campfire profile, rotation and
+cross-tab tests passed under the race detector. Ordinary linked builds
+changed from 25,438,962 to 25,438,706 bytes for Stockroom and 49,905,890
+to 49,888,946 for Campfire. The main gain is compiler and editor feedback.
+Test this binding alongside D43's typed entries before promoting dispatch.
