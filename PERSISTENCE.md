@@ -606,7 +606,8 @@ A single-column unique index on product name maps to that field. Token
 collisions and expression indexes stay native errors.
 
 [Ecto's deferred constraint caveat](../ecto/lib/ecto/changeset.ex) also
-applies here. Both subscription inserts and savepoint releases can succeed
+applies to [Stockroom subscriptions](examples/store/inventory/subscriber_test.go).
+Both subscription inserts and savepoint releases can succeed
 before a deferred foreign key or unique constraint rejects the first row at
 commit. The outer transaction returns a zero result and the native error.
 Each rollback callback runs once. Assigning that failure to the last form
@@ -623,7 +624,8 @@ blank product name, then a valid product whose audit trigger inserts a blank
 audit name. The driver returns identical extended codes and messages for
 both. Matching the expression text would blame a valid product field.
 Preserve the native failure when ownership is ambiguous. A domain operation
-can give earlier feedback for a known rule.
+can give earlier feedback for a known rule. ProductInput.Create rejects a
+blank name before SQL and propagates the trigger failure on valid input.
 
 ### Matching forms
 

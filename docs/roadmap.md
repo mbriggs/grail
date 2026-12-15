@@ -499,9 +499,13 @@ changes. Reject missing behavior. Record public tradeoffs before adoption.
   and revision-checked edits on both engines.
 - [x] **Constraint ownership.** [Campfire signup](../examples/campfire/registration_transaction_test.go)
   distinguishes the public account rule from an identically named constraint
-  in an audit schema. Both failures roll back token consumption.
-- [ ] **SQL messages (D5).** Exercise constraint precedence and ambiguous
-  SQLite errors through production writes. Transfer the useful
+  in an audit schema and a nested update on the same table. All failures
+  roll back token consumption.
+- [x] **Unattributed failures.** [Deferred subscription errors](../examples/store/inventory/subscriber_test.go)
+  remain transaction failures. [SQLite product input](../examples/sqlite/constraint_test.go)
+  keeps ambiguous trigger diagnostics separate from validation.
+- [ ] **SQL messages (D5).** Exercise constraint precedence through
+  production writes. Transfer the useful
   [constraint assertions](../examples/store/inventory/constraint_experiment_test.go)
   before removing the private prototype.
 

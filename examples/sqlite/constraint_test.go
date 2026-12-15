@@ -7,6 +7,7 @@ import (
 
 	inv "grail/examples/sqlite/inventory"
 	"grail/internal/testcases"
+	"grail/model"
 	"grail/record/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
@@ -42,6 +43,19 @@ func TestSQLiteConstraintAttribution(t *testing.T) {
 	trigger := reject("Valid", 0)
 	if direct != trigger {
 		t.Fatalf("driver now distinguishes direct and trigger failures: %q vs %q", direct, trigger)
+	}
+	// The operation can diagnose blank input before SQL. The identical
+	// diagnostic on valid input must stay a database failure.
+	_, err = (inv.ProductInput{Name: " "}).Create(ctx, db)
+	issues, invalid := errors.AsType[model.Errors[inv.Product]](err)
+	var native interface{ Code() int }
+	if !invalid || issues.Message(p.Name) == "" || errors.As(err, &native) {
+		t.Fatal("expected name validation before SQL", err)
+	}
+	row, err := (inv.ProductInput{Name: "Valid"}).Create(ctx, db)
+	_, invalid = errors.AsType[model.Errors[inv.Product]](err)
+	if row.ID != 0 || invalid || !errors.As(err, &native) || native.Code() != sqlite3.SQLITE_CONSTRAINT_CHECK || err.Error() != trigger {
+		t.Fatal("expected native trigger failure", row.ID, err)
 	}
 	reject("Stock", -1)
 	if n, err := p.Count(ctx, db); err != nil || n != before {

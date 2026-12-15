@@ -403,6 +403,14 @@ transaction after savepoint release. Both fire one rollback callback and
 leave no work to deliver. Commit fires one commit callback and delivers
 to both current subscribers.
 
+[Stockroom subscriptions](examples/store/inventory/subscriber_test.go)
+release two savepoints before PostgreSQL rejects a deferred foreign key
+or duplicate email at commit. Neither submission receives a field error.
+[SQLite inventory](examples/sqlite/constraint_test.go) checks every pair of
+missing and repaired references. Its ProductInput.Create rejects a blank
+name before SQL and preserves an identical CHECK failure from an audit
+trigger on valid input. Message inheritance remains a private trial.
+
 [Campfire signup](examples/campfire/registration_transaction_test.go)
 hits the same unique constraint name on public.users and audit.users.
 Only a direct conflict on public.users signals an existing account. A trigger failure preserves
