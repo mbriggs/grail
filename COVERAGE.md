@@ -119,6 +119,27 @@ For negative controls, remove the decoded double-slash check in
 `LocalPath` or accept any two checkbox values in `params.Checkbox`.
 The seeds reject both mutations (`/%2Fhost` and reversed controls).
 
+## Solid Cable drain
+
+[The PostgreSQL comparison](cable/solid_test.go) runs the pinned Solid
+Cable writer, message model and two [listener threads](cable/testdata/solid_cable.rb)
+alongside Grail's writer and shared stream. Both start with existing
+messages. A barrier holds the second batch before insertion. One reader
+consumes the first batch while the other waits and adds a second topic.
+Shutdown starts with the final message still queued. Both writers reject
+a later submission and flush batches of two, two and one. Each room
+reader gets A, B, C and E. Only the new topic subscription gets D.
+An overlay dropping partial batches failed on room position four instead
+of five. Eight isolated database runs passed under the race detector.
+
+Solid Cable closes the queue with `shutdown(wait: false)`. Grail cancels
+the wait on `Close`. Both allow a later wait for completion. The Ruby
+fixture steps listener sleeps explicitly, runs callbacks immediately and
+disables trimming and encryption. It compares per-topic delivery, leaving
+database failure, process death and subscriber executor scheduling outside
+this check. Application code, APIs, generated files and production SQL
+are unchanged. Build and allocation costs were not measured.
+
 ## Cache expiration and listener probes
 
 [Local cache tests](cache/local_test.go) replace a loaded backend entry
@@ -1513,9 +1534,9 @@ Campfire connection callback independently of which tests ran.
 [The inventory](tools/testlog/required.txt) includes the Go replays of
 the [formal studies](docs/formal.md), the fresh application test on both
 engines, the verification tools and database isolation. The
-[package check](tools/testlog/inventory_test.go) also restricts direct
-production imports of private framework packages to the existing
-[rendering adapters](docs/parity.md#what-was-compared).
+[package check](tools/testlog/inventory_test.go) also rejects
+[direct production imports](docs/parity.md#what-was-compared) of private
+framework packages in examples.
 
 [Reference accounting](tools/testlog/reference.go) uses structured test
 attributes. Removing one Chromium, Rails, Solid Cache or Solid Queue

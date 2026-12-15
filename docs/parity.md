@@ -16,9 +16,9 @@ cannot see an attachment on replay.
 ## What was compared
 
 The sibling checkouts were clean. Rails `72fd525d9c01`, Solid Queue
-`b9c646a8486e` and Solid Cache `da70ef4f8f9c` match [reference CI](../.github/workflows/reference.yml).
-Solid Cable `bba76c2f4377`, Ecto `fdf5a7cc3aa7` and Ecto SQL `e131b2c3de02`
-inform the source comparison. They are not live oracles in that job.
+`b9c646a8486e`, Solid Cache `da70ef4f8f9c` and Solid Cable `bba76c2f4377`
+match [reference CI](../.github/workflows/reference.yml). Ecto
+`fdf5a7cc3aa7` and Ecto SQL `e131b2c3de02` inform the source comparison only.
 Campfire `8a58768a38d3` supplies [application scenarios](../examples/campfire/TESTS.md).
 A recorded trace only compares the fields it records. Running the Go
 suite does not rerun the upstream Campfire suite. See the separate
@@ -103,7 +103,7 @@ independent of the renderer's measured value.
 | --- | --- | --- |
 | Active Job and Solid Queue | [PostgreSQL jobs](../job/README.md) have durable claims, retries, concurrency limits, continuations, batches and scheduling. [Recovery](../COVERAGE.md#job-savepoint-failures) includes lost replies. | [SQLite jobs](../examples/sqlite/README.md#queue-a-label-after-a-stock-edit) claim one eligible ID per writer turn. PostgreSQL batches, priorities and concurrency limits have no SQLite equivalent. |
 | Solid Cache | [FetchMulti and failure policy](../cache/README.md#when-the-database-is-unavailable) distinguish missing values, read failure and uncertain publication. Solid Cache rescues selected transient database exceptions. | Keep the application fallback explicit. Measure outage behavior under simultaneous misses. Sampled pruning can miss exact targets. A failed counter operation cannot silently become zero. |
-| Solid Cable and Action Cable | [Two rooms and retained replay](../COVERAGE.md#application-cable) exercise the Rails client, isolation after revocation, reconnect and a trim gap on both log engines. | Compare batching, shutdown and lagging readers with a pinned Solid Cable run. A retained position alone cannot restore browser state. |
+| Solid Cable and Action Cable | [Two rooms and retained replay](../COVERAGE.md#application-cable) exercise the Rails client, isolation after revocation, reconnect and a trim gap on both log engines. | [Solid Cable](../COVERAGE.md#solid-cable-drain) agrees on accepted batches, shutdown and lagging readers. A retained position alone cannot restore browser state. |
 | Action Mailer | [Message](../mailer/README.md) supports rich capture and MIME delivery. [Stockroom](../examples/store/inventory/mailer.go) uses it for preview and external delivery. | [Paired views](../mailer/README.md#paired-templates) require both formats. A provider can accept a send before acknowledgement is lost. Stable IDs help deduplication but cannot guarantee exactly-once delivery. |
 | Action Mailbox | Rails stores source via Active Storage and schedules after commit. The [public relay](../mailbox/README.md) commits source and job together. [Stockroom](../examples/store/replies_test.go) consumes token-authorized replies. | Applications own MIME part decoding, routing and purge scheduling. Failed receipts and parked jobs use separate retries. |
 | Active Storage | [Campfire files](../COVERAGE.md#attachment-downloads) cover authorization, rollback, byte ranges and deletion. [Storage](../storage/file.go) exposes filenames, image decoding and thumbnails. | [SQLite product photos](../examples/sqlite/README.md#shared-product-photos) share local originals, issue revocable thumbnail links and sweep abandoned files. Remote services, browser direct uploads and provider retries remain open. |

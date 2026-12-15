@@ -23,6 +23,7 @@ jobs:
       RAILS_SHA: 72fd525d9c012ecfe8177eeeb7988000a7cd873b
       SOLID_QUEUE_SHA: b9c646a8486ef3e76f70919568cac070276da0e1
       SOLID_CACHE_SHA: da70ef4f8f9c5ad6490b3994cd4d67dcf5e3659a
+      SOLID_CABLE_SHA: bba76c2f4377faad994338aed457c88d8588a3d0
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,6 +46,12 @@ jobs:
           repository: rails/solid_cache
           ref: ${{ env.SOLID_CACHE_SHA }}
           path: solid_cache
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: rails/solid_cable
+          ref: ${{ env.SOLID_CABLE_SHA }}
+          path: solid_cable
           persist-credentials: false
       - uses: actions/setup-go@v5
         with:
@@ -79,6 +86,7 @@ jobs:
           GRAIL_ACTIVE_SUPPORT_LIB: ${{ github.workspace }}/rails/activesupport/lib
           GRAIL_SOLID_QUEUE_ROOT: ${{ github.workspace }}/solid_queue
           GRAIL_SOLID_CACHE_ROOT: ${{ github.workspace }}/solid_cache
+          GRAIL_SOLID_CABLE_ROOT: ${{ github.workspace }}/solid_cable
           GRAIL_PLAYWRIGHT: ${{ runner.temp }}/pw/node_modules/playwright-core
           GRAIL_VERIFY_ALL_EXTERNAL: '1'
         run: bundle exec bin/verify external

@@ -244,8 +244,8 @@ and edited shop's child test output.
 CI sets `GRAIL_VERIFY_ALL_EXTERNAL=1`
 to require that dependency. CI uses the [locked gems](tools/reference/Gemfile.lock)
 and sets `GRAIL_BROWSER_CHANNEL=chromium` for Playwright’s matching Chrome
-for Testing. The default local channel uses installed Chrome. The command auto-discovers sibling `../rails`, `../solid_queue` and
-`../solid_cache` checkouts when the corresponding environment variables are unset. `bin/verify report` and
+for Testing. The default local channel uses installed Chrome. The command auto-discovers sibling `../rails`, `../solid_queue`,
+`../solid_cache` and `../solid_cable` checkouts when the corresponding environment variables are unset. `bin/verify report` and
 `bin/verify report --zero-cov` use the same PostgreSQL setup and skip checks when
 collecting profiles. See [coverage](COVERAGE.md) for reference checkouts.
 

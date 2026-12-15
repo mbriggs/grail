@@ -185,9 +185,12 @@ if [ "$mode" = external ]; then
     if [ -z "${GRAIL_SOLID_CACHE_ROOT:-}" ] && [ -d ../solid_cache ]; then
         export GRAIL_SOLID_CACHE_ROOT="$(cd ../solid_cache && pwd)"
     fi
+    if [ -z "${GRAIL_SOLID_CABLE_ROOT:-}" ] && [ -d ../solid_cable ]; then
+        export GRAIL_SOLID_CABLE_ROOT="$(cd ../solid_cable && pwd)"
+    fi
 
     missing=''
-    for var in GRAIL_RAILS_ROOT GRAIL_ACTIVE_SUPPORT_LIB GRAIL_SOLID_QUEUE_ROOT GRAIL_SOLID_CACHE_ROOT; do
+    for var in GRAIL_RAILS_ROOT GRAIL_ACTIVE_SUPPORT_LIB GRAIL_SOLID_QUEUE_ROOT GRAIL_SOLID_CACHE_ROOT GRAIL_SOLID_CABLE_ROOT; do
         eval "val=\${$var:-}"
         if [ -z "$val" ]; then
             missing="$missing $var"
