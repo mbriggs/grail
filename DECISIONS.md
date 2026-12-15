@@ -1619,3 +1619,44 @@ Grouping can protect ordinary HTTP handlers too, but splitting public and
 private actions within one resource gets awkward. An existing application
 can also forget to protect a new resource. Decide the default and the
 scope of exceptions before changing generator behavior.
+
+### D56. How should routes and controller filters compose?
+
+The scaffold lists resources in `web/routes.go` but each controller also
+[registers routes](cmd/grail/scaffold/controller.tmpl). Campfire's Rails
+`config/routes.rb` shows the whole resource tree together. Its messages
+controller separately scopes room lookup, message lookup, administration
+and a read cache around index. A public catalog with private mutations
+needs the same separation on a smaller scale.
+
+**Recommendation for a trial.** Keep one editable routes file by default.
+Let it choose the resource, nesting and exposed actions. Keep dependencies
+explicit. Try a generated binding that returns today's `web.Actions`.
+It can bind typed pages and method expressions without taking a mux.
+Keep ordinary handlers available. Illustrative application code follows.
+
+```go
+routes := web.NewRoutes(mux)
+rooms := routes.Resources("rooms", "room", Rooms{DB: db}.Actions())
+rooms.Resources("messages", "message", Messages{DB: db}.Actions())
+```
+
+Declare filters on controllers. Start with the inherited session
+requirement in D55 and one local record lookup. Compare typed action
+identifiers emitted with the bindings against names checked at startup.
+PageAction.Run wraps many different action methods. A function address
+cannot reliably identify the underlying action. Avoid capturing a
+receiver from startup when composing per-request callbacks. Compare the
+generated glue and stale binding errors with startup discovery before
+choosing either. Test ordinary actions and typed pages on two routes
+with different paths to the same action.
+
+Use Action Pack's `test/controller/filters_test.rb` as the reference
+for conditional skips, halting at each position, nested around callbacks
+and exception paths. Trace the order of session check, lookup, action,
+rendering and response commit. Grail's [Send](web/controller.go) renders
+after the action returns. An around filter intended to cache rendered
+content must observe render failures before it publishes. Compare this
+with ordinary HTTP middleware before adding more callback kinds. A
+controller can already use Go defer for local cleanup. Keep this pending
+until both the shop and Campfire demonstrate simpler application code.

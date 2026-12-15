@@ -13,6 +13,7 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
 
 - [ ] **Route protection.** [Generated sessions and resets](../COVERAGE.md#editable-session-handlers)
   preserve existing access rules. Resolve [D55](../DECISIONS.md#d55-what-should-installing-authentication-do-to-existing-routes)
+  and compare [controller filters and route bindings](../DECISIONS.md#d56-how-should-routes-and-controller-filters-compose)
   before changing how the generator mounts existing resources. Exercise a
   public catalog, private orders and login recovery on both engines.
 
