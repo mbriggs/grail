@@ -236,6 +236,28 @@ func (a *attemptResult) acknowledge(ctx context.Context, db record.DB, c claim) 
 	return ObservePromotions(ctx, db, apply)
 }
 
+// Only a clean savepoint rollback lets the caller record an application
+// failure and commit the surrounding transaction. A failed RELEASE or
+// ROLLBACK TO can leave PostgreSQL ready to commit the work we meant to undo.
+func workSavepoint(ctx context.Context, tx pgx.Tx, run func(pgx.Tx) error) (failure, storage error) {
+	err := record.TransactionFunc(ctx, tx, func(work pgx.Tx) error {
+		if err := run(work); err != nil {
+			return &workFailure{err}
+		}
+		return nil
+	})
+	// Match only the direct return. TransactionFunc joins any cleanup
+	// error to it, and the application error itself may already be a join.
+	if failed, ok := err.(*workFailure); ok {
+		return failed.error, nil
+	}
+	return nil, err
+}
+
+type workFailure struct{ error }
+
+func (e *workFailure) Unwrap() error { return e.error }
+
 func (r Runner[T]) finalize(ctx context.Context, db record.DB, c claim, value *T, failure error, attempt *attemptResult) error {
 	if failure != nil || attempt.result.progress == nil {
 		attempt.result = r.resolve(c, value, failure)
@@ -266,7 +288,7 @@ func (r Runner[T]) finalize(ctx context.Context, db record.DB, c claim, value *T
 			return err
 		}
 		event := Stop{JobID: c.id, Attempts: c.attempt, Rule: result.rule, Cause: result.cause, Discarded: result.action == discard}
-		err = pgx.BeginFunc(ctx, tx, func(work pgx.Tx) (err error) {
+		callbackErr, storage := workSavepoint(ctx, tx, func(work pgx.Tx) (err error) {
 			defer func() {
 				if v := recover(); v != nil {
 					err = fmt.Errorf("job stop callback panic: %v\n%s", v, debug.Stack())
@@ -282,9 +304,12 @@ func (r Runner[T]) finalize(ctx context.Context, db record.DB, c claim, value *T
 			}
 			return nil
 		})
-		if err != nil {
+		if storage != nil {
+			return storage
+		}
+		if callbackErr != nil {
 			result.action = park
-			result.cause = errors.Join(result.cause, err)
+			result.cause = errors.Join(result.cause, callbackErr)
 		}
 		return attempt.acknowledge(ctx, tx, c)
 	})
@@ -358,14 +383,17 @@ func (r Runner[T]) executeTx(attempt *attemptResult, tx pgx.Tx, c claim, handle 
 	var decoded *T
 	// The transaction helper rolls back with its own bounded cleanup
 	// context, even when grace expired inside the handler.
-	failure := record.TransactionFunc(ctx, tx, func(work pgx.Tx) error {
+	failure, storage := workSavepoint(ctx, tx, func(work pgx.Tx) error {
 		var err error
 		decoded, err = r.perform(attempt, work, c, func(ctx context.Context, value T) error { return handle(ctx, work, c.id, value) })
 		return err
 	})
-	if graceInterrupted(ctx, failure) {
+	if graceInterrupted(ctx, failure) || graceInterrupted(ctx, storage) {
 		// Abort the entire claim, including its attempt increment.
 		return errGraceExpired
+	}
+	if storage != nil {
+		return storage
 	}
 	return r.finalize(ctx, tx, c, decoded, failure, attempt)
 }

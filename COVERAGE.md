@@ -764,6 +764,24 @@ Both issue one statement with the existing indexes.
 | All expired | 2,000 → 2 | 10,952 → 1,436 | 4.04 → 2.78 ms |
 | All live | 2,000 → 2,000 | 9,588 → 9,588 | 3.84 → 3.99 ms |
 
+## Job savepoint failures
+
+[Eight PostgreSQL cases](job/savepoint_test.go) cancel RELEASE or ROLLBACK TO
+before transmission. The server still accepts COMMIT. Before the fix, a
+catch-all discard rule could delete the job and commit the failed handler's
+enqueue. A batch could finish with only its first callback.
+
+Only a clean rollback passes an application error to the policy. The
+tests check durable rows from another connection, both error causes on
+rollback failure and Interrupted events. Transactional claims revert.
+An external worker's stop callback rolls back while its original claim
+stays leased. A batch stays unfinished without a callback cooldown.
+The cases cover the pair's savepoint after the individual producer's
+savepoint closes. They exclude connection loss after transmission and
+external side effects. Active Record's `within_new_transaction` also
+propagates rollback failure before `after_failure_actions`. Grail keeps
+both causes available through Go error unwrapping.
+
 ## Job handler configuration
 
 [Both PostgreSQL execution modes](job/execution_test.go) reject a missing

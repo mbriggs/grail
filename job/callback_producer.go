@@ -99,9 +99,12 @@ func BatchCallbacks(db record.DB, producers ...CallbackProducer) Poll {
 					return err
 				}
 			}
-			failure = record.TransactionFunc(ctx, tx, func(work pgx.Tx) error {
+			failure, err = workSavepoint(ctx, tx, func(work pgx.Tx) error {
 				return finishWithProducers(ctx, work, id, registered)
 			})
+			if err != nil {
+				return err
+			}
 			if failure != nil {
 				code := "GB002"
 				var pg *pgconn.PgError

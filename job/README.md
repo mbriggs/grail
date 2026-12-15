@@ -142,6 +142,8 @@ PerformOne claims one eligible job with SKIP LOCKED. The claim commits before th
 
 Use WorkOneTx for short PostgreSQL-only operations such as [local mail capture](../examples/store/inventory/restock.go). Handler writes and acknowledgement commit together. A failed handler rolls back its savepoint before scheduling a retry. This mode holds a connection and row lock throughout the handler.
 
+If PostgreSQL cannot confirm the handler or stop callback savepoint, Grail returns a storage error and reports `Interrupted`. Retry and discard rules only handle application errors after a successful rollback. For `WorkOneTx` the enclosing transaction rolls back the claim. For `PerformOne` the earlier claim remains leased until recovery. A [batch callback pair](savepoint_test.go) also rolls back as a unit if its savepoint fails, leaving the batch eligible for another poll.
+
 Both execution modes reject a nil handler before polling, even on an empty queue. No attempt is charged. A panic inside a configured handler still follows the job's failure policy.
 
 ## Job arguments and record references
