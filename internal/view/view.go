@@ -8,6 +8,7 @@ import (
 	"io"
 	"reflect"
 	"strings"
+	"sync"
 	"text/template/parse"
 )
 
@@ -45,27 +46,92 @@ func returnsHTML(t reflect.Type) bool {
 	return t.NumOut() == 2 && t.Out(0) == htmlType && t.Out(1) == errorType
 }
 
-// The body is a synchronous lexical closure. Save its first failure even
-// if the helper ignores the error or tries to yield again.
+var errLifetime = errors.New("view: yield must run synchronously during its helper")
+
+// One callback belongs to one helper invocation. Never hold the lock while
+// running template code. A recursive yield must fail instead of deadlocking.
+type callback struct {
+	mu      sync.Mutex
+	body    *template.Template
+	outer   frame
+	locals  []any
+	running bool
+	failure error
+	drained chan struct{}
+}
+
+func (b *callback) call(values []reflect.Value) (html template.HTML, err error) {
+	b.mu.Lock()
+	if b.running {
+		b.failure = errLifetime
+	}
+	if b.failure != nil {
+		err = b.failure
+		b.mu.Unlock()
+		return "", err
+	}
+	b.running = true
+	body, f, locals := b.body, b.outer, b.locals
+	b.mu.Unlock()
+
+	defer func() {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		b.running = false
+		if b.failure == nil {
+			b.failure = err
+		}
+		if b.failure != nil {
+			html, err = "", b.failure
+		}
+		if b.drained != nil {
+			close(b.drained)
+		}
+	}()
+	args := make([]any, len(f.Args)+len(locals)+len(values))
+	n := copy(args, f.Args)
+	n += copy(args[n:], locals)
+	for i, v := range values {
+		args[n+i] = v.Interface()
+	}
+	f.Args = args
+	return capture(body, f)
+}
+
+// Detach the request even when a helper panics. If it returned during
+// a yield, keep the request alive until that body stops using it.
+func (b *callback) finish() error {
+	b.mu.Lock()
+	b.body, b.outer, b.locals = nil, frame{}, nil
+	if b.running {
+		b.failure = errLifetime
+		b.drained = make(chan struct{})
+	}
+	failure, drained := b.failure, b.drained
+	b.failure = errLifetime // All later calls fail without accessing the request.
+	b.mu.Unlock()
+	if drained != nil {
+		<-drained
+	}
+	return failure
+}
+
 func bind(body *template.Template, method reflect.Method, captures int) any {
 	sig := method.Type.In(method.Type.NumIn() - 1)
-	return func(outer frame, receiver any, args ...any) (template.HTML, error) {
-		locals := args[:captures]
+	return func(outer frame, receiver any, args ...any) (html template.HTML, err error) {
+		b := callback{body: body, outer: outer, locals: args[:captures]}
 		args = args[captures:]
-		var failure error
-		yield := reflect.MakeFunc(sig, func(values []reflect.Value) []reflect.Value {
-			var result template.HTML
-			if failure == nil {
-				f := outer
-				f.Args = make([]any, len(outer.Args)+captures+len(values))
-				n := copy(f.Args, outer.Args)
-				n += copy(f.Args[n:], locals)
-				for i, v := range values {
-					f.Args[n+i] = v.Interface()
-				}
-				result, failure = capture(body, f)
+		defer func() {
+			if failure := b.finish(); failure != nil {
+				html, err = "", failure
 			}
-			return []reflect.Value{reflect.ValueOf(result), reflect.ValueOf(&failure).Elem()}
+		}()
+		yield := reflect.MakeFunc(sig, func(values []reflect.Value) []reflect.Value {
+			result, failure := b.call(values)
+			if failure != nil {
+				return []reflect.Value{reflect.ValueOf(result), reflect.ValueOf(failure)}
+			}
+			return []reflect.Value{reflect.ValueOf(result), reflect.Zero(errorType)}
 		})
 		in := make([]reflect.Value, len(args)+2)
 		in[0] = reflect.ValueOf(receiver)
@@ -78,9 +144,6 @@ func bind(body *template.Template, method reflect.Method, captures int) any {
 		}
 		in[len(in)-1] = yield
 		result := method.Func.Call(in)
-		if failure != nil {
-			return "", failure
-		}
 		if !result[1].IsNil() {
 			return "", result[1].Interface().(error)
 		}

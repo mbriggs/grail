@@ -217,9 +217,12 @@ application before promoting shared controller and form conventions.
   the same mechanism as built-ins. Use source diagnostics, named capture
   and cached blocks to evaluate D35 against plain Go templates.
   Run actual Campfire templates to choose essential expressions.
-- [ ] **Helpers and callbacks (D39–40, D42).** Check skipped and repeated
-  callbacks, typed parameters, retained calls, concurrency and errors.
-  Scaffold an embedded ApplicationHelper. Render Campfire messages outside
+- [x] **Callback lifetime (D42).** [Barrier tests](../internal/view/callback_test.go)
+  cover overlapping calls, reentry, helper exit during a call and late
+  invocation after success, error or panic. [Costs and limits](view-study.md#callback-lifetime)
+  include the requirement that a running body eventually returns.
+- [ ] **Application helpers (D39–40).** Scaffold an embedded
+  ApplicationHelper. Render Campfire messages outside
   HTTP with that receiver. Reject nested viewer dependencies and test
   shared output across users with different permissions.
 - [ ] **Layouts and named content (D32–33).** Exercise controller ancestry,

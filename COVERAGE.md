@@ -136,6 +136,13 @@ reuse a request-aware badge from a page, Go helper and action. The
 wrapper and room links. These results apply to templates compiled together.
 A Go helper returning trusted HTML still owns its markup boundary.
 
+[Callback tests](internal/view/callback_test.go) use `testing/synctest`
+and channels to hold a body open during a second call or helper exit.
+Overlapping calls invalidate the render, a late call cannot run the
+body and ignored failures survive a retry. The renderer waits for the
+active body even on panic. These checks establish [callback lifetime](docs/view-study.md#callback-lifetime)
+without identifying the goroutine that invoked the callback.
+
 ## Routing and request preparation
 
 [Route sets in Go and Action Dispatch](web/negotiate_rails_test.go) select

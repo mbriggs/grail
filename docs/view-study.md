@@ -385,8 +385,8 @@ archive. This excludes application compilation and linking.
 The loader checks block output contexts against the escape pipeline
 inserted by html/template. This currently depends on Go's internal
 escaper name and rejects blocks if it changes. Check that assumption
-on toolchain upgrades. Template authors supply balanced HTML and must
-call the yielded function synchronously. This slice checks interpolation
+on toolchain upgrades. Template authors supply balanced HTML. Helpers must
+respect the [synchronous callback lifetime](#callback-lifetime). This slice checks interpolation
 context. General HTML validity remains the author’s responsibility.
 
 ## Request dispatch trial
@@ -622,3 +622,33 @@ Three alternating warm rebuilds of Campfire web after unique comment
 edits took a median 3.60 s before and 3.66 s after. The package archive
 grew from 129,892,626 to 129,892,962 bytes. Concurrent verification and
 a 6.68 s outlier limit the timing comparison.
+
+### Callback lifetime
+
+Rails Action View's `OutputBuffer#capture` restores its old buffer in
+an ensure clause. Grail captures into a separate buffer. A Go helper
+can retain the function that opens that buffer. At `e79e4a3` calling
+the saved function after the helper returned still executed the body,
+even after an error or panic.
+
+The [internal renderer](../internal/view/view.go) now releases its
+references to the request, captured locals and template when the helper
+exits. A late call returns an error and empty HTML. A recursive or
+overlapping call fails the entire render. An ignored body error stops
+later calls from retrying it. Nothing runs under the callback lock
+except state transitions.
+
+A helper must still call synchronously. The guard cannot distinguish a
+sequential call made by a different goroutine. If the helper exits
+while a body is active, rendering waits for the body before handing
+the request back. A body that waits for the request to finish can
+therefore deadlock. The guard cannot undo effects of code already run.
+
+Run `go test -race -shuffle=on -count=50 -run TestCallback ./internal/view`
+and `go test -run '^$' -bench '^BenchmarkCallback$' -benchmem -benchtime=350ms -count=3 ./internal/view`.
+One yield took 1.624 µs before and 1.646 µs after on an M5 Pro
+(medians). Allocations stayed at 44 and bytes rose from 1,529 to 1,545.
+Five alternating warm builds of the internal view package took 79.3 ms
+and 79.9 ms median, with archives of 852,124 and 875,012 bytes. The
+guard adds 63 net implementation lines. No application code, public
+types, generated code or database statements changed.
