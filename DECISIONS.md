@@ -1157,10 +1157,38 @@ The [Stockroom trial](examples/store/README.md#preview-and-delivery)
 wraps Message in a second type. That preserves today's comparable record
 and the capture table, but makes the caller choose a type by destination.
 A file slice on Message breaks struct equality. The current capture schema
-also stores only text. Before promotion, compare capturing full MIME with
-storing explicit parts, verify legacy rows and ensure rich content cannot
-silently disappear. Keep recipient selection, provider credentials and
+also stores only text. Keep recipient selection, provider credentials and
 attachment size policy in the application.
+
+Recommend capturing explicit parts for local tests. This lets an assertion
+read `messages[0].Files[0].Data` directly. Exact delivery bytes belong at
+the transport boundary, where tests can already intercept them. Revisit
+raw MIME if replaying the original wire becomes a requirement.
+
+A temporary Stockroom overlay at 172fc2a ran each storage layout against
+a fresh PostgreSQL job schema. Add nullable columns to grail_jobs.deliveries
+for either the wire as bytea or HTML, sender, message ID, date and ordered
+attachments as JSONB with base64 data. Both kept the existing text fields.
+Each write used one INSERT with the existing conflict rule. These are
+`pg_column_size(d)` bytes per delivery row, excluding indexes and table
+overhead. The file contained successive SHA-256 hashes of decimal byte
+offsets starting at zero, with the filename résumé.bin.
+
+| Stockroom preview | Explicit parts | Full MIME |
+| --- | ---: | ---: |
+| HTML and text | 432 | 1,162 |
+| Plus a 256-byte file | 864 | 1,965 |
+| Plus a 64 KiB file | 87,904 | 91,295 |
+
+Both retained a plain row from before migration, accepted a plain insert
+after migration and kept the first committed rich delivery through rollback
+and conflicting retries. Only bytea reproduced the exact wire. Re-encoding
+identical parts picked new MIME boundaries. Three shuffled race runs read
+the mixed rows through a typed projection with `coalesce(html, '')` and
+nullable attachments. The old All projection returned only plain text in
+both layouts. Upgrade readers and the two mailbox commands before enabling
+rich writes. Repeat this check with the installed migration and public
+reader. Neither the schema nor a rich reader shipped with this trial.
 
 Relative to a411423 the trial added 104 net application Go lines and 157
 internal lines, with no new generated code or public framework types.

@@ -350,8 +350,11 @@ can involve a package, editable generated code or a library integration.
 - [x] **Outbound mail trial.** [Stockroom](../examples/store/README.md#preview-and-delivery)
   compares a database-free preview and multipart attachments with Action
   Mailer. A local HTTP transport exercises retries and unsubscribe.
+- [x] **Capture storage trial.** [PostgreSQL comparison](../DECISIONS.md#d50-what-should-an-outbound-message-own)
+  checks legacy rows, rich parts, rollback and first-commit semantics.
 - [ ] **Outbound API.** Resolve [D50](../DECISIONS.md#d50-what-should-an-outbound-message-own).
   Exercise the public encoder and capture through Stockroom and Campfire.
+  Check both mailbox commands and read legacy and rich deliveries together.
 - [x] **Inbound trial.** [Stockroom](../examples/store/inventory/mail_test.go)
   routes duplicate replies through a local TLS relay. [PostgreSQL checks](../internal/mailbox/inbound_test.go)
   cover authentication, size limits, enqueue failure, processing, retries,
