@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"html/template"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"grail/cache"
 	"grail/examples/campfire/chat"
 	"grail/internal/richbody"
 	"grail/internal/testdb"
@@ -301,6 +303,24 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 	if got := inlineLookup(t, db, v, 1, page...); db.calls.Load() != 1 || len(got.Labels) != 3*chat.PageSize || !slices.Equal(got.Recipients, []int64{1}) {
 		t.Fatalf("page: %+v", got)
 	}
+	// Resolve before consulting the shared article cache. Membership
+	// changes leave the stored message and its timestamp untouched.
+	cacheStore := cache.NewMemory[template.HTML](1 << 20)
+	snapshot := messageViews.Snapshot()
+	card := messageCard{fileCard: messageFile(row), CreatorID: row.CreatorID, CreatorName: row.Creator.Name, CreatedAt: row.CreatedAt}
+	article := func(labels inlineResult) string {
+		t.Helper()
+		card.Body = labels.render(t, row.BodyHtml, "display").HTML
+		out, err := card.render(snapshot, cacheStore)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(out)
+	}
+	before := article(r)
+	if strings.Count(before, "@Ada") != 2 || !strings.Contains(before, ":wave:") {
+		t.Fatal(before)
+	}
 	if _, err := chat.CustomEmojis.Destroy(ctx, db, 1); err != nil {
 		t.Fatal(err)
 	}
@@ -311,6 +331,9 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 	r = lookup(row.BodyHtml)
 	if len(r.Recipients) != 0 {
 		t.Fatal(r.Recipients)
+	}
+	if after := article(r); strings.Contains(after, "@Ada") || strings.Contains(after, ":wave:") || strings.Count(after, "[unavailable]") != 6 {
+		t.Fatal(after)
 	}
 	for _, mode := range []string{"editor", "display"} {
 		got := r.render(t, row.BodyHtml, mode)

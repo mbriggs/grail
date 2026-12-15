@@ -549,7 +549,11 @@ the actual edit frame using editor.js. The test saves the submitted
 markup, reloads through User.MessageIn and compares both body columns.
 A second edit without changes preserves canonical markup. The trial
 bypasses the HTTP write handlers, Post and ReviseMessage. It does not
-send notifications or populate the fragment cache.
+send notifications. The test warms the shared article renderer's cache
+with resolved labels, then renders again after revocation with the same
+message metadata. The second article contains only fallbacks. This
+requires resolving labels before the cache lookup. The separate body
+cache keyed by stored HTML cannot detect membership changes.
 
 [Action Text](testdata/inline.rb) resolves the same signed GlobalIDs,
 strips editor children and converts a quotation with repeated slots
@@ -578,4 +582,30 @@ archives together grew from 107,644 to 135,250 bytes compared with the
 original single package at 02e9706. The Campfire binary grew by 192 bytes.
 Three 200 ms BenchmarkParse runs on Apple M5 Pro retained 35 allocations
 for replies and quotes and 2,181 for the list. These measure ordinary
-rich text. The repeated parsing cost of the inline trial is still open.
+rich text.
+
+### Inline lookup memory
+
+An in-place Go 1.27.3 overlay at 6ff7465 split richbody.Parse just after
+html.ParseFragment. Both variants walked the same sanitizer twice for
+messages containing slots, verified each distinct token once per page
+and reused the first output for ordinary messages. One reparsed the
+source after lookup. The other held the parsed nodes for the second walk.
+Slot order, HTML and plain text matched. Times include collection and
+display, excluding SQL, article rendering and cache access.
+
+| Page | Reparse / keep, µs | Allocated bytes | Allocations | Live bytes during lookup |
+| --- | ---: | ---: | ---: | ---: |
+| One paragraph | 9.0 / 5.9 | 21,902 / 14,363 | 174 / 118 | 910 / 2,013 |
+| Four paragraphs and 36 ordinary messages | 65.7 / 52.9 | 280,264 / 251,050 | 1,490 / 1,263 | 5,595 / 11,015 |
+| Forty paragraphs | 267 / 150 | 739,852 / 438,373 | 5,095 / 2,815 | 23,196 / 67,262 |
+| Forty heavily formatted paragraphs | 2,051 / 1,366 | 3,556,913 / 1,942,797 | 46,463 / 23,504 | 22,848 / 1,260,066 |
+
+Each paragraph contains Hello, a signed user, an emoji and the same user
+again. The last workload appends 128 copies of `<b>x</b>` per message.
+Each column gives medians of five runs in reparse / keep order. Timings
+use 300 ms benchmarks. Live bytes estimate the post-GC heap increase
+per page after collection, holding 4,000 messages across pages (800
+for the formatted case) with the source strings already live. This
+isolates additional retention during a wait. The formatted workload
+is a sensitivity check, not an estimate of typical conversation traffic.

@@ -1121,9 +1121,13 @@ it. Keep notification eligibility separate from display permission.
 The [trial](examples/campfire/web/inline_test.go) uses a smaller callback
 inside the sanitizer. Publishing that callback would require applications
 to verify tokens themselves, repeat parsing for collection and output,
-and remember which output may retain a token. The document would keep a
-parsed tree alive through lookup. Measure its memory on a full timeline
-and compare code for single-message and page reads before choosing.
+and remember which output may retain a token. Keep the document's
+representation private. Start by retaining source and verified references,
+then reparse for output. Reuse the initial output for messages without
+slots. [Holding parsed nodes](examples/campfire/PORT.md#inline-lookup-memory)
+saved 13 µs on a mixed page but retained an extra 1.24 MB during lookup
+on the heavily formatted page. Compare application code for single-message
+and page reads before choosing.
 Remove the internal trial bridge when integrating the chosen approach.
 
 Campfire must also decide what search remembers. The trial's body column
