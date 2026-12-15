@@ -473,6 +473,15 @@ keep those statuses. Failed rollbacks return 500 and report both causes
 once. The tracer cancels before sending the statement. [Lost server replies](docs/formal.md#interrupted-postgresql-commits)
 are a separate check.
 
+[Campfire message edits](examples/campfire/messages_test.go) reject a blank
+body after locking a message without an attachment. The Turbo Frame
+formerly rendered the entire error as an alert even when rollback failed.
+Only a clean rejection redisplays the editor with the application's own
+message and a 422. Cancelling ROLLBACK yields a generic 500 and one
+report with both causes. The original message survives both requests.
+[Unique conflicts](examples/campfire/chat/constraint_test.go) also use
+the single-cause check, including a join with only one non-nil error.
+
 [Campfire credential races](examples/campfire/credential_rollback_test.go)
 hold an email change open until PostgreSQL confirms that sign-in or reset
 is waiting on the user row. After the change commits, a clean rejection

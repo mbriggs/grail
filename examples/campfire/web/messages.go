@@ -175,8 +175,8 @@ func (a *app) updateMessage(w http.ResponseWriter, r *http.Request, q messageReq
 	if err == nil {
 		err = q.user.ReviseMessage(r.Context(), a.db, q.roomID, q.messageID, post)
 	}
-	if errors.Is(err, chat.ErrBody) || errors.Is(err, chat.ErrFile) {
-		return a.renderEdit(w, r, q, err)
+	if alert := inputMessage(err, chat.ErrBody, chat.ErrFile); alert != "" {
+		return a.renderEdit(w, r, q, alert)
 	}
 	if err != nil {
 		return err
@@ -206,10 +206,10 @@ func (a *app) showMessage(w http.ResponseWriter, r *http.Request, q messageReque
 }
 
 func (a *app) editMessage(w http.ResponseWriter, r *http.Request, q messageRequest) error {
-	return a.renderEdit(w, r, q, nil)
+	return a.renderEdit(w, r, q, "")
 }
 
-func (a *app) renderEdit(w http.ResponseWriter, r *http.Request, q messageRequest, invalid error) error {
+func (a *app) renderEdit(w http.ResponseWriter, r *http.Request, q messageRequest, alert string) error {
 	msg, err := q.user.MessageIn(r.Context(), a.db, q.roomID, q.messageID)
 	if err != nil {
 		return err
@@ -217,11 +217,9 @@ func (a *app) renderEdit(w http.ResponseWriter, r *http.Request, q messageReques
 	if !msg.ManagedBy(*q.user) {
 		return chat.ErrForbidden
 	}
-	var alert string
 	status := http.StatusOK
-	if invalid != nil {
+	if alert != "" {
 		status = http.StatusUnprocessableEntity
-		alert = invalid.Error()
 		// Rejected input is plain text. Do not reuse the saved rich body.
 		msg.Body = r.PostForm.Get("message[body]")
 		msg.BodyHtml = ""

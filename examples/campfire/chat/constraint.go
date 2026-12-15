@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"grail/internal/errtree"
 	"grail/record"
 )
 
@@ -11,9 +12,10 @@ import (
 // hit a namesake or even write the same table. Leave errors with server
 // context native without interpreting PostgreSQL's localized text.
 func uniqueConflict(err error, table, name string) bool {
+	if !errtree.Single(err) {
+		return false
+	}
 	pg, ok := errors.AsType[*pgconn.PgError](err)
-	var joined interface{ Unwrap() []error }
 	return ok && pg.Code == record.UniqueViolation && pg.Where == "" &&
-		pg.SchemaName == "public" && pg.TableName == table && pg.ConstraintName == name &&
-		!errors.As(err, &joined)
+		pg.SchemaName == "public" && pg.TableName == table && pg.ConstraintName == name
 }

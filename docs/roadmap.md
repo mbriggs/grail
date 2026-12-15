@@ -589,8 +589,9 @@ changes. Reject missing behavior. Record public tradeoffs before adoption.
   in [Stockroom](../examples/store/web/rollback_test.go) and
   [Campfire](../examples/campfire/web/failure_test.go). Verify clean
   responses separately and [report both causes](../web/report_test.go)
-  on cancellation. Exercise SQL input attribution both before and after
-  a cleanup failure in the private trial.
+  on cancellation. [Message edits](../examples/campfire/messages_test.go)
+  keep rollback diagnostics out of the Turbo Frame. Exercise SQL input
+  attribution both before and after a cleanup failure in the private trial.
 - [x] **SQL attribution trial.** [Compare generated and direct checks](../PERSISTENCE.md#constraint-attribution-costs)
   in both PostgreSQL applications. Distinguish nested writes from
   BEFORE triggers that rewrite valid input without server context.

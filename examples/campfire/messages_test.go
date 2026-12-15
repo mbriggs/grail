@@ -14,9 +14,11 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"grail/examples/campfire/chat"
 	"grail/examples/campfire/web"
 	"grail/internal/testdb"
+	"grail/report"
 )
 
 func TestMessages(t *testing.T) {
@@ -364,6 +366,52 @@ func TestMessageCorrelation(t *testing.T) {
 	}
 	if rows[2].ClientMessageID == "" || rows[3].ClientMessageID == "" || rows[2].ClientMessageID == rows[3].ClientMessageID {
 		t.Fatal("missing IDs should receive independent database defaults")
+	}
+}
+
+// A blank edit is rejected after locking the message and checking for
+// a retained attachment. Only a clean rollback can redisplay the editor.
+func TestMessageEditRollback(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), database(t)
+	b, _ := installed(t, db)
+	expect(t, b.request("/rooms/1/messages", url.Values{"message[body]": {"Original"}}, nil), 302, "/rooms/1")
+	cfg := db.Config()
+	cfg.MaxConns = 1
+	fault := &testdb.CommandFault{}
+	cfg.ConnConfig.Tracer = fault
+	requests, err := pgxpool.NewWithConfig(ctx, cfg)
+	check(t, err)
+	defer requests.Close()
+	var events []report.Event
+	ctx = report.WithSubscriber(ctx, "test", func(_ context.Context, e report.Event) { events = append(events, e) })
+	routes := web.Routes(requests)
+	b.handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Set("Turbo-Frame", "edit_message_1")
+		routes.ServeHTTP(w, r.WithContext(ctx))
+	})
+	reject := func() *httptest.ResponseRecorder {
+		return b.request("/rooms/1/messages/1", url.Values{"_method": {"PATCH"}, "message[body]": {" "}}, nil)
+	}
+	clean := reject()
+	expect(t, clean, 422, "")
+	if !strings.Contains(clean.Body.String(), chat.ErrBody.Error()) || len(events) != 0 {
+		t.Fatal("missing validation or unexpected report", clean.Body, events)
+	}
+	fault.Prefix = "rollback"
+	failed := reject()
+	fault.Check(t)
+	expect(t, failed, 500, "")
+	if strings.Contains(failed.Body.String(), context.Canceled.Error()) || strings.Contains(failed.Body.String(), chat.ErrBody.Error()) {
+		t.Fatal("rendered failed rollback", failed.Body)
+	}
+	if len(events) != 1 || events[0].Handled || !errors.Is(events[0].Err, chat.ErrBody) || !errors.Is(events[0].Err, context.Canceled) {
+		t.Fatal("expected both causes in one report", events)
+	}
+	msg, err := chat.Messages.Find(ctx, db, 1)
+	check(t, err)
+	if msg.Body != "Original" {
+		t.Fatal(msg.Body)
 	}
 }
 
