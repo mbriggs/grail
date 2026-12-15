@@ -99,8 +99,12 @@ func TestScheduledAttempts(t *testing.T) {
 	if err := db.QueryRowContext(ctx, "SELECT attempts,last_error FROM grail_jobs_pending WHERE failed_at IS NOT NULL AND token IS NULL").Scan(&attempts, &last); err != nil || attempts != 2 || !strings.Contains(last, "offline again") {
 		t.Fatal(attempts, last, err)
 	}
+	failures, err := queue.Failures(ctx, db, 0, 1)
+	if err != nil || len(failures) != 1 || failures[0].JobID != id {
+		t.Fatal(failures, err)
+	}
 	for _, want := range []bool{true, false} {
-		if ok, err := Retry(ctx, other, id); err != nil || ok != want {
+		if ok, err := queue.Retry(ctx, other, failures[0].FailureID); err != nil || ok != want {
 			t.Fatal(ok, err)
 		}
 	}
@@ -256,5 +260,69 @@ func BenchmarkDelivery(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+func TestFailureGeneration(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, other := openQueue(t)
+	const queue Queue[int] = "labels"
+	const wrong Queue[int] = "other"
+	failure := errors.New("a\x00\xff" + strings.Repeat("🍵", 10000))
+	want := "a��" + strings.Repeat("🍵", 8189)
+	r := Runner{Queue: string(queue), Attempts: 2}
+	park := func() {
+		t.Helper()
+		for i := 1; i <= 2; i++ {
+			worked, err := r.PerformOne(ctx, db, func(context.Context, int64, []byte) error { return failure })
+			if !worked || !errors.Is(err, failure) {
+				t.Fatal(worked, err)
+			}
+			var last string
+			if err := other.QueryRowContext(ctx, "SELECT last_error FROM grail_jobs_pending WHERE queue='labels' ORDER BY id DESC LIMIT 1").Scan(&last); err != nil || last != want {
+				t.Fatal(err, len(last))
+			}
+			expire(t, other)
+		}
+	}
+	for i := range 2 {
+		if err := queue.Enqueue(ctx, db, i); err != nil {
+			t.Fatal(err)
+		}
+		park()
+	}
+	page := func(after int64) Failure {
+		t.Helper()
+		a, err := queue.Failures(ctx, other, after, 1)
+		if err != nil || len(a) != 1 || a[0].Attempts != 2 || a[0].LastError != want || a[0].FailedAt.IsZero() {
+			t.Fatal(err, len(a))
+		}
+		return a[0]
+	}
+	if _, err := queue.Failures(ctx, db, 0, 0); err == nil {
+		t.Fatal("accepted empty page")
+	}
+	if _, err := queue.Retry(ctx, db, FailureID{}); err == nil {
+		t.Fatal("accepted empty failure ID")
+	}
+	if rows, err := wrong.Failures(ctx, db, 0, 1); err != nil || len(rows) != 0 {
+		t.Fatal(err, len(rows))
+	}
+	first := page(0)
+	second := page(first.JobID)
+	if ok, err := wrong.Retry(ctx, other, second.FailureID); ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if ok, err := queue.Retry(ctx, other, second.FailureID); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	park()
+	if ok, err := queue.Retry(ctx, db, second.FailureID); ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	latest := page(first.JobID)
+	if latest.JobID != second.JobID || latest.Generation != second.Generation+1 {
+		t.Fatal(latest.FailureID)
 	}
 }

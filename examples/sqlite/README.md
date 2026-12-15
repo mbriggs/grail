@@ -135,7 +135,12 @@ A malformed label parks on the first attempt. The worker reports the
 decode failure once with the queue, job ID and attempt, then immediately
 runs the next ready job. The printer never receives malformed arguments.
 A JSON error while processing a printer response gets ordinary retries.
-The test corrects the parked payload with SQL and retries by ID. Failure
+The test corrects the parked payload with SQL and retries the selected
+failure. Each terminal failure increments a generation on the job. An
+old retry cannot restart a newer failure, even in the same millisecond.
+Stored diagnostics retain the first 8,192 Unicode characters, replacing
+invalid UTF-8 and NUL with U+FFFD. Callers receive the original error.
+Failure
 to record an outcome instead reports a storage error and keeps the idle
 delay, so an unavailable database cannot drive a tight retry loop.
 

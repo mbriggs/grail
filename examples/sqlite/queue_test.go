@@ -395,7 +395,11 @@ func TestLabelWorkerFailures(t *testing.T) {
 	if _, err := db.ExecContext(ctx, `UPDATE grail_jobs_pending SET payload=? WHERE id=? AND failed_at IS NOT NULL`, []byte(`{"product_id":8,"count":1,"revision":3}`), invalidID); err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := sqlitejob.Retry(ctx, db, invalidID); err != nil || !ok {
+	failures, err := labelsQueue.Failures(ctx, db, 0, 1)
+	if err != nil || len(failures) != 1 || failures[0].JobID != invalidID {
+		t.Fatal(failures, err)
+	}
+	if ok, err := labelsQueue.Retry(ctx, db, failures[0].FailureID); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
 	if err := worker.Drain(ctx); err != nil || len(events) != 1 || printedID != invalidID || len(printed) != 2 || printed[1] != (StockChange{8, 1, 3}) {

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"grail/internal/jobrun"
@@ -90,24 +91,31 @@ func (r Runner) resolve(ctx context.Context, db *sql.DB, c Claim, failure error)
 		failure = nil
 		err = c.Release(finish, db)
 	case park:
-		err = c.apply(finish, db, "UPDATE grail_jobs_pending SET token=NULL, failed_at="+now+", last_error=?", failure.Error())
+		err = c.apply(finish, db, "UPDATE grail_jobs_pending SET token=NULL, failures=failures+1, failed_at="+now+", last_error=?", diagnostic(failure))
 	default:
 		delay := r.Wait.Milliseconds()
 		if r.Wait%time.Millisecond != 0 {
 			delay++
 		}
-		err = c.apply(finish, db, "UPDATE grail_jobs_pending SET token=NULL, available_at="+now+"+?, last_error=?", delay, failure.Error())
+		err = c.apply(finish, db, "UPDATE grail_jobs_pending SET token=NULL, available_at="+now+"+?, last_error=?", delay, diagnostic(failure))
 	}
 	return jobrun.Finish(finish, failure, err, park)
 }
 
-// Retry resets the failed job's budget. Concurrent retries cannot reset
-// a live claim or schedule a second copy.
-func Retry(ctx context.Context, db *sql.DB, id int64) (bool, error) {
-	result, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET failed_at=NULL,last_error=NULL,attempts=0,available_at=0 WHERE id=? AND failed_at IS NOT NULL", id)
-	if err != nil {
-		return false, err
+// Match the PostgreSQL character budget without binding unbounded strings
+// to SQLite. Keep the original error for errors.Is, reporting and the caller.
+func diagnostic(err error) string {
+	var out strings.Builder
+	left := 8192
+	for _, r := range err.Error() {
+		if r == 0 {
+			r = '�'
+		}
+		out.WriteRune(r)
+		left--
+		if left == 0 {
+			break
+		}
 	}
-	n, err := result.RowsAffected()
-	return n == 1, err
+	return out.String()
 }

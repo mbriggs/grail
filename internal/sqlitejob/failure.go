@@ -1,0 +1,64 @@
+package sqlitejob
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+
+	"grail/record/sqlite"
+)
+
+// FailureID distinguishes successive failures of the same durable job.
+type FailureID struct {
+	JobID      int64
+	Generation int64
+}
+
+type Failure struct {
+	FailureID
+	Attempts  int
+	FailedAt  time.Time
+	LastError string
+}
+
+// Failures lists parked jobs without decoding their payloads. Start at zero
+// and pass the last JobID for the next page. Restart to see older jobs
+// that failed after their page was read.
+func (q Queue[T]) Failures(ctx context.Context, db *sql.DB, afterJobID int64, limit int) ([]Failure, error) {
+	if q == "" || afterJobID < 0 || limit < 1 {
+		return nil, errors.New("sqlitejob: expected a queue, nonnegative cursor and positive limit")
+	}
+	rows, err := db.QueryContext(ctx, `SELECT id,failures,attempts,failed_at,last_error FROM grail_jobs_pending
+ WHERE queue=? AND id>? AND failed_at IS NOT NULL ORDER BY id LIMIT ?`, string(q), afterJobID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Failure
+	for rows.Next() {
+		var f Failure
+		var ms int64
+		if err := rows.Scan(&f.JobID, &f.Generation, &f.Attempts, &ms, &f.LastError); err != nil {
+			return nil, err
+		}
+		f.FailedAt = time.UnixMilli(ms).UTC()
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+// Retry resets the attempt budget only for this queue and failure.
+// A stale selection returns false even if the job has already failed again.
+func (q Queue[T]) Retry(ctx context.Context, db sqlite.Execer, id FailureID) (bool, error) {
+	if q == "" || id.JobID <= 0 || id.Generation <= 0 {
+		return false, errors.New("sqlitejob: expected a queue and valid failure ID")
+	}
+	result, err := db.ExecContext(ctx, `UPDATE grail_jobs_pending SET failed_at=NULL,last_error=NULL,attempts=0,available_at=0
+ WHERE queue=? AND id=? AND failures=? AND failed_at IS NOT NULL`, string(q), id.JobID, id.Generation)
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n == 1, err
+}

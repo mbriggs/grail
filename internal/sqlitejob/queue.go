@@ -19,6 +19,7 @@ CREATE TABLE grail_jobs_pending (
  available_at INTEGER NOT NULL DEFAULT 0,
  attempts INTEGER NOT NULL DEFAULT 0,
  failed_at INTEGER,
+ failures INTEGER NOT NULL DEFAULT 0,
  last_error TEXT,
  token TEXT
 ) STRICT;
