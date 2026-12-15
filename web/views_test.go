@@ -157,3 +157,57 @@ func TestStandaloneControllerForms(t *testing.T) {
 		t.Fatal(sub, err)
 	}
 }
+
+type ordersController struct{ web.Controller }
+
+func (*ordersController) Receipt(context.Context) (int, error) { return 7, nil }
+
+func TestSharedViewContracts(t *testing.T) {
+	files := catalogFiles("")
+	files["orders/receipt.html.grail"] = &fstest.MapFile{Data: []byte(`{% render "catalog/card", data %}`)}
+	show := web.Page("catalog/show", (*catalogController).Show)
+	receipt := web.Page("orders/receipt", (*ordersController).Receipt)
+	set, err := web.LoadViews(files, show, receipt, itemCard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var catalog catalogController
+	catalog.Views, catalog.wait = set, func() {}
+	var orders ordersController
+	orders.Views = set
+	check := func() {
+		t.Helper()
+		for _, tc := range []struct {
+			handler http.HandlerFunc
+			want    string
+		}{
+			{web.Action(catalog, show.Run), "<main><b>A&amp;B</b><b>A&amp;B</b></main>"},
+			{web.Action(orders, receipt.Run), "<main><b>7</b></main>"},
+		} {
+			w := httptest.NewRecorder()
+			tc.handler(w, httptest.NewRequest("GET", "/", nil))
+			if w.Code != 200 || w.Body.String() != tc.want {
+				t.Fatalf("got %d %q, want %q", w.Code, w.Body, tc.want)
+			}
+		}
+		got, err := itemCard.Render(set.Snapshot(), catalogHelper{}, "<guest>")
+		if err != nil || got != "<b>&lt;guest&gt;</b>" {
+			t.Fatalf("standalone card: %q, %v", got, err)
+		}
+	}
+	check()
+	// Each change works for the first controller. The other consumers
+	// must still be checked before a new snapshot becomes visible.
+	for path, source := range map[string]string{
+		"layouts/application.html.grail": `{{ view.Card("sale") }}{{ data }}`,
+		"catalog/_card.html.grail":       `{{ view.Request.Method }}{{ data }}`,
+	} {
+		original := files[path].Data
+		files[path].Data = []byte(source)
+		if err := set.Reload(files); err == nil || !strings.Contains(err.Error(), path) {
+			t.Fatalf("%s: %v", path, err)
+		}
+		files[path].Data = original
+		check()
+	}
+}

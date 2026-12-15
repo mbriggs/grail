@@ -35,9 +35,11 @@ handlers for streaming and other paths where they are simpler.
   [Member lists](../COVERAGE.md#room-selections) and
   [indexed placements](../COVERAGE.md#nested-writes) preserve distinct
   omission rules and reject file collisions. Retired `Selection.Columns` (D12).
-- [ ] **Views and helpers.** Compare layout selection, partials and helpers
-  on the same screens. Remove unnecessary rendering bridges and measure
-  the remaining application code. Apply the [view checks](#evidence-required-for-the-view-layer).
+- [ ] **Views and helpers.** [Stockroom](view-study.md#stockroom-field-rendering)
+  shares a typed fields partial and keeps its measured page wrapper.
+  Compare Campfire's document layout and shared helpers on the same
+  screens. Remove unnecessary rendering bridges and measure remaining code.
+  Apply the [view checks](#evidence-required-for-the-view-layer).
 - [ ] **Public testing and development.** Build an external app from public
   docs alone. Isolate databases, submit authenticated forms and assert job
   and mail effects without private imports. Edit a template under

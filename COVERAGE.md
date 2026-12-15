@@ -350,6 +350,25 @@ The change adds 22 net production lines in the application, no framework
 or generated code, no public concept and no SQL. Build and allocation
 costs were unmeasured.
 
+## Shared view contracts
+
+[Stockroom](examples/store/web/view_test.go) compares 32 editor renders
+with the earlier html/template form, accounting for the method override
+moving next to the token. It also renders the shared fields partial with
+a standalone receiver for subscriber input and compares the escaped
+email, summary and inline error. [A failed editor](examples/store/web/dispatch_test.go)
+discards its staged notice deletion. Retrying with form protection
+renders the original notice. [Chromium](examples/store/testdata/products.mjs)
+submits product and subscription forms through the real middleware.
+
+[Two controllers](web/views_test.go) share a layout and a card with
+different data types. The same card also runs without a request.
+A layout edit requiring a method only the first controller has and a
+partial edit requiring a request each fail reload. Both actions and the
+standalone card still render the previous revision. This checks the
+declared receiver contracts. Dynamic targets need their own registrations.
+See [the rendering comparison](docs/view-study.md#stockroom-field-rendering).
+
 ## Regional editor
 
 [Stockroom](examples/store/locale_test.go) submits a Canadian French edit,
@@ -1623,7 +1642,8 @@ permitted input, validation order, the saved product and version on
 PostgreSQL. Stock-only edits preserve an unsubmitted name, including its
 whitespace. The [live Rails comparison](examples/store/inventory/revision_input_test.go)
 compares seven filtered submissions and root presence before validation.
-Stockroom still uses full HTML product forms. The tests do not add an API endpoint.
+The full HTML editor and [partial API](examples/store/web/patch.go) use
+the same permitted fields.
 
 [Untracked input](examples/store/inventory/params_test.go) cannot become a
 draft or a loaded row through casting. [SQLite edits](examples/sqlite/products_test.go)

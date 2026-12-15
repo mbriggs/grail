@@ -2,9 +2,7 @@ package web
 
 import (
 	"embed"
-	"html/template"
 	"net/http"
-	"strings"
 
 	"github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/model"
@@ -13,7 +11,6 @@ import (
 
 //go:embed store.css templates/products/*.html.grail
 var files embed.FS
-var pages = web.Templates()
 
 type productSummary struct {
 	ShowPath, EditPath string
@@ -64,7 +61,6 @@ func page[D any](c *productsController, entry web.View[*productsController, D], 
 				}
 			}
 		}
-		c.Token = web.Token(c.Request)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(status)
 		return entry.Execute(w, c.ViewSnapshot(), c, data)
@@ -72,24 +68,6 @@ func page[D any](c *productsController, entry web.View[*productsController, D], 
 }
 
 func stylesheet(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "store.css") }
-
-func (c *productsController) Submission(p *productEditor) (web.Submission, error) {
-	method := http.MethodPost
-	if p.Form.ID != 0 {
-		method = http.MethodPatch
-	}
-	return (web.FormHelpers{Token: c.Token}).Submission(p.Form.Action, method)
-}
-
-func (c *productsController) Controls(f web.Form[inventory.Product]) (template.HTML, error) {
-	return fragment(pages, "controls", f)
-}
-
-func fragment(t *template.Template, name string, data any) (template.HTML, error) {
-	var b strings.Builder
-	err := t.ExecuteTemplate(&b, name, data)
-	return template.HTML(b.String()), err
-}
 
 func (c *productsController) prepareEditor(p *productEditor) {
 	c.Title, c.Submit = "New product", "Create product"

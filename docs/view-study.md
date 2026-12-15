@@ -1572,3 +1572,46 @@ Keep the extra version calculation for timeline revalidation. It saves the
 article and enclosing template executions on a hit. It costs memory on
 a miss and saves no database queries. These sequential samples establish
 neither production hit rates nor a precise latency penalty on a miss.
+
+## Stockroom field rendering
+
+Stockroom's [editor](../examples/store/web/templates/products/_editor.html.grail)
+and subscription form now render [one partial](../examples/store/web/templates/products/_fields.html.grail)
+against two concrete form types. The application owns three control
+kinds. The generated shop's editable partial also handles checkboxes,
+dates and multiline text. Both use the request's form helpers and
+`Form.Method()` for the editor. The submission wrapper owns the token
+and method override. The application no longer turns an intermediate
+string into trusted HTML.
+
+Against 117ee93 this removes 27 net production Go lines and adds nine
+template lines. The remaining Stockroom web package has 608 production
+Go lines including the API and routes. No framework API, generated code,
+SQL or database round trips changed. Editing a control now changes the
+embedded template, which still requires a rebuild in Stockroom.
+
+Five 300 ms runs of `BenchmarkCreateRejected` in `examples/store/web`
+on Go 1.27.3, darwin/arm64, Apple M5 Pro, measured these medians.
+The action binds bad input and renders a 422 to a recorder. Form parsing
+and middleware are outside the timer. Runs were sequential, so treat
+elapsed times as indicative. The editor-only fixture also switched from a
+short constant token to a real masked token. Compare the HTTP benchmark
+for equivalent input.
+
+| Rejected create | µs | B/op | Allocations |
+| --- | ---: | ---: | ---: |
+| Go helpers invoking html/template | 16.93 | 18,086 | 308 |
+| Typed fields partial, original submission helper | 14.80 | 15,443 | 265 |
+| Typed fields partial, scaffold submission expression | 15.44 | 15,812 | 277 |
+
+A test overlay rendered the same invalid edit with a French header,
+escaped notice and reload link. It moved the outer page wrapper from a
+literal partial around the detail block to `web.WithLayout`, replacing
+the title argument with `view.Title` and yield with the captured body.
+The outputs matched after trimming outer whitespace. Over five 300 ms
+runs, the wrapper used 14.69 µs, 12,488 bytes and 261 allocations.
+The registered layout used 15.33 µs, 13,604 bytes and 275 allocations.
+Keep the wrapper here. It already has its title and can stream into the
+response buffer. A layout that needs sections contributed by the body
+has a reason to capture the body first. These runs did not measure
+compiler memory or rebuild latency.

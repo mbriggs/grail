@@ -3,6 +3,8 @@ package web
 import (
 	"fmt"
 	"html/template"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -18,6 +20,12 @@ var editorViews = loadViews(editorBody)
 
 // The pre-migration template remains a test-only differential oracle.
 var original = template.Must(web.Templates().ParseFiles("testdata/form.html"))
+
+func fragment(t *template.Template, name string, data any) (template.HTML, error) {
+	var b strings.Builder
+	err := t.ExecuteTemplate(&b, name, data)
+	return template.HTML(b.String()), err
+}
 
 func TestEditorBlock(t *testing.T) {
 	tpl := editorViews.Snapshot()
@@ -52,16 +60,21 @@ func TestEditorBlock(t *testing.T) {
 type editorFixture struct {
 	productEditor
 	Paths        web.Paths
+	Request      *http.Request
 	Token, Alert string
 }
 
 func (p editorFixture) controller() *productsController {
-	c := &productsController{Paths: p.Paths, Token: p.Token, Alert: p.Alert}
+	c := &productsController{Paths: p.Paths, Alert: p.Alert}
+	c.Request = p.Request
 	c.prepareEditor(&p.productEditor)
 	return c
 }
 func editFixture(id int64, invalid, stale bool, name string) editorFixture {
-	p := editorFixture{Paths: "/products", Token: "X+&"}
+	p := editorFixture{Paths: "/products"}
+	web.Forms(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		p.Request, p.Token = r, web.Token(r)
+	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/products/new", nil))
 	if id != 0 {
 		p.Version = "23"
 	}
@@ -132,6 +145,24 @@ func TestStockStatusAcrossPages(t *testing.T) {
 	for i, label := range labels {
 		if !strings.Contains(rows[i+2], label) {
 			t.Fatal(label, rows[i+2])
+		}
+	}
+}
+
+func TestSubscriptionControls(t *testing.T) {
+	const fields web.View[struct{}, web.Form[inventory.Subscriber]] = "templates/products/_fields.html.grail"
+	snapshot := loadViews(fields).Snapshot()
+	for _, email := range []string{"a@example.org", `"><script>alert(1)</script>`} {
+		form, _ := subscriptionForm("/products", 7, url.Values{"subscriber[email]": {email}})
+		form.Fields[0].Error = "Invalid <address> & retry"
+		form.Summary = []string{"No <script> allowed"}
+		want, err := fragment(original, "controls", form)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := fields.Render(snapshot, struct{}{}, form)
+		if err != nil || got != want || !strings.Contains(string(got), template.HTMLEscapeString(email)) {
+			t.Fatalf("subscriber fields: %v\ngot %s\nwant %s", err, got, want)
 		}
 	}
 }

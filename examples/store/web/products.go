@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"errors"
-	"html/template"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -26,7 +25,7 @@ type productsController struct {
 	ID                                 int64
 	French                             bool
 	Submit, Cancel, Reload, ReloadPath string
-	Title, Notice, Alert, Token        string
+	Title, Notice, Alert               string
 	Subscription                       web.Form[inventory.Subscriber]
 }
 
@@ -115,10 +114,6 @@ func (c *productsController) findProduct(ctx context.Context) (inventory.Product
 }
 
 func (c *productsController) Low(n int32) bool { return n < 5 }
-func (c *productsController) Fields() (template.HTML, error) {
-	return fragment(pages, "fields", c.Subscription)
-}
-
 func (c *productsController) Show(ctx context.Context) (web.Response, error) {
 	product, err := c.findProduct(ctx)
 	if err != nil {
