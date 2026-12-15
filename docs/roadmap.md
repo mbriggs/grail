@@ -276,7 +276,7 @@ Apply these checks as each behavior lands. Record the upstream test,
 Grail contract, intentional differences and repeatable command in the
 coverage ledger. Keep a local regression for each external comparison.
 
-- [ ] **Reference and model tests.** Run matched Rails and Grail fixtures
+- [x] **Reference and model tests.** Run matched Rails and Grail fixtures
   for lookup, capture, yield, forms and rendering errors. Compare parsed
   DOM, response metadata and submitted values. Exhaust small layout trees,
   capture sequences and nested scopes against independent Go models.

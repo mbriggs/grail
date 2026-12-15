@@ -130,8 +130,14 @@ show a separator only when both room groups are present. The supported
 [condition grammar](docs/view-study.md#checked-conditions) is deliberately small.
 
 [Action View](internal/view/partial_rails_test.go) and Grail render the
-same nested labels and skip the same conditional body. Run
-`GRAIL_RAILS_ROOT="$PWD/../rails" bundle exec go test -count=1 -run PartialScope ./internal/view`
+same nested labels and skip the same conditional body. Following
+Action View’s `test/template/render_test.rb` runtime error cases, fail
+before yield, inside a nested partial and after yield. Both preserve the
+cause, stop at the failing call and render cleanly on reuse. Grail also
+returns no partial bytes. The comparison excludes exception formatting
+and runtime source positions. [Nested loops](internal/view/loop_test.go)
+check captured names and skipped bodies against ordinary Go loops. Run
+`GRAIL_RAILS_ROOT="$PWD/../rails" bundle exec go test -count=1 -run 'Partial|LoopScope' ./internal/view`
 from the repository root with `BUNDLE_GEMFILE` pointing to
 [the reference bundle](tools/reference/Gemfile). Grail requires a
 literal path, a single typed input and one yield site for a wrapper.
