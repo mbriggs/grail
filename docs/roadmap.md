@@ -9,15 +9,16 @@ A checked item moves to the [coverage ledger](../COVERAGE.md) with its
 regression and limits. Earlier trials remain in the [view study](view-study.md),
 [record study](record.md) and [formal investigation](formal.md).
 
-## Now · Bound mailbox cleanup after downtime
+## Now · Read a session and its user from one snapshot
 
-- [ ] **Inbound backlog.** [Stockroom retention](../examples/store/README.md#inbound-retention)
-  currently deletes every expired receipt in one statement. Compare Rails'
-  per-receipt incineration. Limit the work per worker turn, let delivery
-  proceed between pages and preserve the strict cutoff. Exercise multiple
-  workers, a concurrent operator retry, failed cleanup and restart against
-  PostgreSQL. Check the plan and statement count on a large backlog.
-  Keep explicit whole-range cleanup available to callers.
+- [ ] **Campfire session lookup.** [Resume](../examples/campfire/chat/session.go)
+  currently reads the session and user separately. Force a revocation
+  and account change between reads. Compare Campfire's SessionLookup and
+  Rails singular eager loading. Test a single joined read using public Go
+  APIs. Preserve tracked rows, active-user checks, hourly activity refresh
+  and revocation during refresh. Count statements on the HTTP path and
+  measure application and build costs before generalizing the approach.
+  State what can still change after the lookup.
 
 ## Before release · Operate a port
 

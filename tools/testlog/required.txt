@@ -155,3 +155,6 @@ github.com/mbriggs/grail/examples/store.TestReplyMaintenance
 github.com/mbriggs/grail/examples/store.TestDeliveryWorker
 github.com/mbriggs/grail/examples/store/inventory.TestRestockMail
 github.com/mbriggs/grail/examples/store/inventory.TestMailProvider
+github.com/mbriggs/grail/mailbox.TestPurgeBatchPlan
+github.com/mbriggs/grail/mailbox.TestPurgeBatchContention
+github.com/mbriggs/grail/examples/store.TestReplyBacklog

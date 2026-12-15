@@ -1989,11 +1989,25 @@ the end of that day. Grail waits for the elapsed interval and the next
 sweep. The fixture substitutes a byte column for Active Storage and invokes
 jobs directly to test the eligibility check.
 
-The change adds 50 application lines and one worker setting. Framework
-and generated code are unchanged. Disabled and idle polls add no SQL.
-Each due sweep reads the database clock and issues one indexed-range
-DELETE. Large backlog cost, build time, archive size and allocations were
-unmeasured. Independent processes can run overlapping sweeps.
+The initial retention change added 50 application lines and one worker
+setting. A single poll deleted all 1,001 expired receipts in the first
+backlog test. [Bounded cleanup](mailbox/README.md#recovery-and-retention)
+adds eight net application lines and 17 framework lines. It adds one
+operation, `PurgeBatch`, and leaves generated code unchanged. Rails schedules
+a job per processed receipt. Stockroom uses the existing worker rotation.
+
+[Backlog replay](examples/store/retention_test.go) starts with 20,001
+expired receipts and restarts after one page. Delivery runs with 19,001
+expired receipts still present. The cleanup connection traces 43 statements,
+two clock reads across the restart and 41 deletes. Idle polls add no SQL.
+[Three PostgreSQL sessions](mailbox/purge_test.go) hold an operator retry
+and two disjoint cleanup pages open in turn. The retry commits, one page
+rolls back and a later pass recovers just those rows. The test retains a
+receipt exactly at the cutoff. A forced generic plan over 20,000 expired
+rows uses the processing-time index and primary key without a sort or
+sequential scan. Locked rows can increase scan cost or defer deletion
+until the next sweep. Build time, archive size, allocations and sustained
+contention remain unmeasured.
 
 [Paired views](mailer/views_test.go) pin both formats during reload,
 retain the last valid partials and layouts, and return no message when
@@ -2030,7 +2044,7 @@ orders the next acceptance tests.
 | solid_cable and rails/actioncable | Per-viewer authorization cost, delivery guarantees and broader client interoperability. [Retained streams](cable/shared_test.go) resume from saved positions on both engines. [Campfire](examples/campfire/testdata/live.mjs) reloads the visible window after missed edits, deletion and 45 new posts. |
 | rails/activerecord and rails/activemodel | Continue the [Active Record ledger](ACTIVE_RECORD.md), native SQL support, transactions, associations, validations, errors and dirty tracking |
 | rails/actionpack and rails/actionview | Routing, controllers, middleware, cookies, sessions, forms, rendering, helpers, streaming and request tests |
-| rails/actionmailer and rails/actionmailbox | Provider-specific acknowledgements, MIME part handling and large retention backlogs |
+| rails/actionmailer and rails/actionmailbox | Provider-specific acknowledgements, MIME part handling and sustained cleanup contention |
 | rails/activestorage and rails/actiontext | Blob lifecycle, services, transformations, inline attachments and rich text beyond [Action Text fragment conversion](richtext/plain_text_test.go), [wrapper removal and edit stability](richtext/content_test.go) and [Campfire media](examples/campfire/media_test.go) |
 | rails/railties and rails/guides | Application lifecycle, configuration, generators, commands, testing support and documentation |
 

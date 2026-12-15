@@ -177,3 +177,20 @@ func Purge(ctx context.Context, db record.Execer, before time.Time) (int64, erro
 	tag, err := db.Exec(ctx, `DELETE FROM grail_mailbox.inbound_emails WHERE processed_at < $1`, before)
 	return tag.RowsAffected(), err
 }
+
+// PurgeBatch deletes at most limit terminal receipts strictly before the
+// cutoff, oldest first. Locked rows are skipped. A short page can leave
+// work for a later sweep.
+func PurgeBatch(ctx context.Context, db record.Execer, before time.Time, limit int) (int64, error) {
+	if limit < 1 {
+		return 0, errors.New("mailbox: purge limit must be positive")
+	}
+	tag, err := db.Exec(ctx, purgeBatchSQL, before, limit)
+	return tag.RowsAffected(), err
+}
+
+// Collect a bounded array of locked keys so a generic plan can use the
+// primary key for deletion even when most of the table is expired.
+const purgeBatchSQL = `DELETE FROM grail_mailbox.inbound_emails WHERE id = ANY(ARRAY(
+ SELECT id FROM grail_mailbox.inbound_emails WHERE processed_at < $1
+ ORDER BY processed_at LIMIT $2 FOR UPDATE SKIP LOCKED))`

@@ -213,7 +213,11 @@ subscription token so an old reply cannot cancel a new subscription.
 
 The [maintenance poll](retention.go) runs at the first opportunity in
 `work`, `worker` and the maintenance process of `workers`. It uses
-PostgreSQL time and checks hourly while running. A failed sweep surfaces
+one PostgreSQL timestamp per sweep. Each turn deletes up to 500 receipts
+and yields to the other queues. A full page keeps cleanup eligible on
+the next turn. A short page schedules the next sweep an hour later,
+including any rows skipped because another transaction held a lock.
+A failed page surfaces
 a worker error and becomes eligible for retry after one minute. A one-shot
 drain stops on error. Restarting checks immediately. Pending and processing
 receipts survive. The policy applies only to inbound mail. Outbound

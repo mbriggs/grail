@@ -72,8 +72,16 @@ If recording a terminal status itself failed, the receipt remains pending.
 Use the [job failure tools](../job/README.md) on queue `grail.mailbox.route`
 and retry by job failure ID instead.
 
-Schedule `mailbox.Purge(ctx, pool, cutoff)` according to your retention
-policy. It deletes delivered, bounced and failed receipts processed
+Use `mailbox.Purge(ctx, pool, cutoff)` for a whole range or
+`mailbox.PurgeBatch(ctx, pool, cutoff, 500)` for one bounded worker turn.
+Both delete delivered, bounced and failed receipts processed
 strictly before the cutoff, including their raw sources and duplicate
 markers. Recover failures first. An identical message received after
 purge can run again. Schema rollback refuses to drop retained receipts.
+
+[Stockroom](../examples/store/README.md#inbound-retention) keeps the same
+cutoff across pages. Give each page its own transaction so other workers
+can proceed. A positive batch size limits deletions. The query takes
+the oldest available receipts first and skips rows locked by another
+cleanup or operator retry. A short page ends this pass. Schedule another
+pass to catch skipped rows after the locks release.
