@@ -7,6 +7,7 @@ import (
 
 	"grail/examples/store/inventory"
 	"grail/internal/dispatch"
+	"grail/internal/errtree"
 	"grail/model"
 	"grail/params"
 	"grail/web"
@@ -32,6 +33,10 @@ func (c Products) Subscribe(w http.ResponseWriter, r *http.Request) {
 		err = inventory.Subscribe(r.Context(), c.DB, id, email)
 		if err == nil {
 			c.redirect(w, r, c.Paths.Show(id), "You’ll get an email when this product is back in stock.")
+			return
+		}
+		if !errtree.Single(err) {
+			web.Failure(w, r, err)
 			return
 		}
 		if errors.Is(err, inventory.ErrStale) {

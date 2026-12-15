@@ -1399,7 +1399,11 @@ inference. Keep an explicit domain check for those cases.
 Automatic conversion inside Save loses the operation's permitted fields.
 Conversion after a whole transaction can blame the wrong write, as
 [deferred subscriptions](examples/store/inventory/subscriber_test.go)
-demonstrate. Test both sides of rollback. Reject a joined failure on
-entry and ensure a later cleanup error joined to an input error still
-reaches reporting instead of a 422. [The private trial](PERSISTENCE.md#inheriting-sql-constraints)
-only covers the first ordering.
+demonstrate. [The private trial](examples/store/inventory/constraint_experiment_test.go)
+rejects a joined failure on entry and checks a lost connection after
+translation. Expose the issues with As and the native cause with a single
+Unwrap. Joining issues and cause makes a normal rejection indistinguishable
+from a failed rollback. Even after a cleanup failure, errors.As can still
+find the issues. Check for a single cause before rendering a 422.
+[Stockroom](examples/store/web/rollback_test.go) applies that guard to
+stale edits and reports both causes when rollback fails.

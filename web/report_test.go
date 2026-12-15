@@ -133,3 +133,41 @@ func TestRouteID(t *testing.T) {
 		}
 	}
 }
+
+func TestFailureAfterRollback(t *testing.T) {
+	cleanup := errors.New("private rollback failure")
+	for _, tc := range []struct {
+		err    error
+		status int
+	}{
+		{pgx.ErrNoRows, 404},
+		{&http.MaxBytesError{Limit: 1}, 413},
+		{context.Canceled, 0},
+	} {
+		for _, joined := range []error{
+			errors.Join(tc.err, nil),
+			errors.Join(tc.err, cleanup),
+			errors.Join(cleanup, tc.err),
+			errors.Join(fmt.Errorf("nested: %w", errors.Join(tc.err, cleanup))),
+		} {
+			var reports []error
+			ctx := report.WithSubscriber(t.Context(), "test", func(_ context.Context, e report.Event) { reports = append(reports, e.Err) })
+			if tc.err == context.Canceled {
+				canceled, cancel := context.WithCancel(ctx)
+				cancel()
+				ctx = canceled
+			}
+			w := httptest.NewRecorder()
+			r := httptest.NewRequestWithContext(ctx, "POST", "/", nil)
+			err := fmt.Errorf("save: %w", joined)
+			Failure(w, r, err)
+			if errors.Is(err, cleanup) {
+				if w.Code != 500 || len(reports) != 1 || reports[0] != err || strings.Contains(w.Body.String(), "private") {
+					t.Errorf("%v: status %d, reports %v, body %q", err, w.Code, reports, w.Body)
+				}
+			} else if len(reports) != 0 || tc.status == 0 && w.Body.Len() != 0 || tc.status != 0 && w.Code != tc.status {
+				t.Errorf("%v: status %d, reports %v", err, w.Code, reports)
+			}
+		}
+	}
+}

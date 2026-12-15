@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"grail/examples/campfire/chat"
+	"grail/internal/errtree"
 	"grail/record"
 	"grail/web"
 )
@@ -33,19 +34,9 @@ func (a *app) inRoom(next func(http.ResponseWriter, *http.Request, roomRequest) 
 	})
 }
 
-// A joined rollback failure must still reach the reporter, even when
-// the original error would normally lead to a redirect or form response.
-func multipleFailures(err error) bool {
-	_, joined := errors.AsType[interface {
-		error
-		Unwrap() []error
-	}](err)
-	return joined
-}
-
 // Show only the application's own text, never a wrapper's diagnostics.
 func inputMessage(err error, allowed ...error) string {
-	if err != nil && !multipleFailures(err) {
+	if errtree.Single(err) {
 		for _, problem := range allowed {
 			if errors.Is(err, problem) {
 				return problem.Error()
@@ -58,7 +49,7 @@ func inputMessage(err error, allowed ...error) string {
 func roomActionFailure(w http.ResponseWriter, r *http.Request, err error) {
 	message := inputMessage(err, chat.ErrBoost, chat.ErrBody, chat.ErrFile, chat.ErrInvolvement, chat.ErrSearch)
 	switch {
-	case !multipleFailures(err) && errors.Is(err, chat.ErrForbidden):
+	case errtree.Single(err) && errors.Is(err, chat.ErrForbidden):
 		http.Error(w, "Forbidden", 403)
 	case message != "":
 		http.Error(w, message, 422)

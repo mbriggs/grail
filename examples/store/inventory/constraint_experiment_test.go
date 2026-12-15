@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"grail/internal/errtree"
 	"grail/internal/testdb"
 	"grail/model"
 	"grail/params"
@@ -24,8 +25,18 @@ type rejectedInsert[T any] struct {
 	cause  error
 }
 
-func (e *rejectedInsert[T]) Error() string   { return e.issues.Error() }
-func (e *rejectedInsert[T]) Unwrap() []error { return []error{e.issues, e.cause} }
+func (e *rejectedInsert[T]) Error() string { return e.issues.Error() }
+func (e *rejectedInsert[T]) Unwrap() error { return e.cause }
+
+// The issues describe the same failure as the native cause. A second
+// branch is reserved for an independent error such as a failed rollback.
+func (e *rejectedInsert[T]) As(target any) bool {
+	issues, ok := target.(*model.Errors[T])
+	if ok {
+		*issues = e.issues
+	}
+	return ok
+}
 
 // Optional model hook. A scaffold could supply this in an application file.
 func (Product) constraintMessage(name string) string {
@@ -70,9 +81,8 @@ func (input constraintPolicy[T]) constraintMessage(name, fallback string) string
 func (input constraintPolicy[T]) insertFailure(table schema.Table, err error) error {
 	fields := input.fields
 	// A joined cleanup error must not become a validation response.
-	var joined interface{ Unwrap() []error }
 	var pg *pgconn.PgError
-	if errors.As(err, &joined) || !errors.As(err, &pg) || pg.SchemaName != table.Schema || pg.TableName != table.Name {
+	if !errtree.Single(err) || !errors.As(err, &pg) || pg.Where != "" || pg.SchemaName != table.Schema || pg.TableName != table.Name {
 		return err
 	}
 	var columns []string
@@ -335,5 +345,35 @@ func TestConstraintMessagePrecedence(t *testing.T) {
 	unrelated := message(constraintPolicy[Product]{fields: params.Permit(Products.Name).Columns()}, rule, "Wrong field")
 	if unrelated.insertFailure(table, err) != err {
 		t.Fatal("override widened permitted fields")
+	}
+}
+
+func TestConstraintBeforeRollback(t *testing.T) {
+	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
+	for _, drop := range []bool{false, true} {
+		conn, err := db.Acquire(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		table := inspectedTable(t, conn.Conn(), "products")
+		input := constraintPolicy[Product]{fields: params.Permit(Products.InventoryCount).Columns()}
+		err = record.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
+			_, err := Products.Create(ctx, tx, Products.Name.Set("Tea"), Products.InventoryCount.Set(-1))
+			rejected := input.insertFailure(table, err)
+			if drop {
+				if err := tx.Conn().Close(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			return rejected
+		})
+		conn.Release()
+		issues, ok := errors.AsType[model.Errors[Product]](err)
+		if !ok || issues.Message(Products.InventoryCount) != "Stock cannot be negative." || !record.Constraint(err, record.CheckViolation, "products_inventory_count_check") {
+			t.Fatal(err)
+		}
+		if errtree.Single(err) == drop {
+			t.Fatalf("connection lost %t, wrong failure attribution: %v", drop, err)
+		}
 	}
 }

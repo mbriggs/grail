@@ -147,7 +147,11 @@ positive int64 IDs. For missing or invalid IDs, callers should now
 check `errors.Is(err, sql.ErrNoRows)` instead of matching pgx.ErrNoRows. Body limit errors return
 413 without reporting. When both the request and the failed operation are
 canceled, the handler skips the response and report. Cancellation of a
-sub-operation on a live request still reports a failure.
+sub-operation on a live request still reports a failure. These exceptions
+apply to a single cause, including ordinary wrappers and `errors.Join(err, nil)`.
+If rollback fails too, `Failure` reports the combined error and returns
+a generic 500. An application that handles validation or stale edits
+before calling `Failure` must also check for independent failures.
 
 The middleware reports panics except `http.ErrAbortHandler` and rethrows
 the original value. The server retains control of connection handling and

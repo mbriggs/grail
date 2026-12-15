@@ -12,6 +12,7 @@ import (
 	"grail/arel"
 	"grail/examples/store/inventory"
 	"grail/internal/dispatch"
+	"grail/internal/errtree"
 	"grail/internal/view"
 	"grail/params"
 	"grail/record"
@@ -249,7 +250,7 @@ func (c *productsController) save(ctx context.Context, version int64) (dispatch.
 		return p.response(http.StatusUnprocessableEntity), nil
 	}
 	product, err := input.SaveIfCurrent(ctx, c.DB, c.ID, version)
-	if errors.Is(err, inventory.ErrStale) {
+	if errtree.Single(err) && errors.Is(err, inventory.ErrStale) {
 		p.Form = form
 		p.Alert = "This product changed. Reload the latest version before saving."
 		return p.response(http.StatusConflict), nil
@@ -276,7 +277,7 @@ func (c Products) Destroy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	product, err := inventory.Products.Destroy(r.Context(), c.DB, id, version)
-	if errors.Is(err, inventory.ErrStale) {
+	if errtree.Single(err) && errors.Is(err, inventory.ErrStale) {
 		http.Error(w, "This product changed. Reload before deleting.", http.StatusConflict)
 		return
 	}

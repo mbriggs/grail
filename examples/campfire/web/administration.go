@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"grail/examples/campfire/chat"
+	"grail/internal/errtree"
 	"grail/model"
 	"grail/record"
 	"grail/web"
@@ -45,7 +46,7 @@ func (a *app) sharedRoom(w http.ResponseWriter, r *http.Request, s chat.Session)
 
 func roomResult(w http.ResponseWriter, r *http.Request, id int64, err error) {
 	switch {
-	case multipleFailures(err):
+	case err != nil && !errtree.Single(err):
 		web.Failure(w, r, err)
 	case errors.Is(err, chat.ErrForbidden):
 		http.Error(w, "Forbidden", 403)
@@ -97,7 +98,7 @@ func (a *app) roomForm(kind string) func(http.ResponseWriter, *http.Request, cha
 			room, err = input.Save(r.Context(), a.db, *s.User, id)
 		}
 		var issues model.Errors[chat.Room]
-		if !multipleFailures(err) && (errors.Is(err, chat.ErrRoom) || errors.As(err, &issues)) {
+		if errtree.Single(err) && (errors.Is(err, chat.ErrRoom) || errors.As(err, &issues)) {
 			a.renderRoomForm(w, r, *s.User, id, kind, input.Members, err)
 			return
 		}

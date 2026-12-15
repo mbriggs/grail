@@ -262,7 +262,9 @@ permission in the operation. Unlike upstream Campfire's Authentication
 concern, the port redirects to sign-in without storing a return URL.
 Safe return destinations remain part of D45.
 
-[Invalid IDs and wrapped database errors](web/report_test.go) map to 404.
+[Invalid IDs and wrapped missing rows](web/report_test.go) map to 404.
+A second cause overrides the usual missing row, request size and canceled
+request handling. The reporter receives both causes in one error.
 `go list -deps ./web` no longer includes pgx. The tests keep a direct
 check that pgx.ErrNoRows wraps sql.ErrNoRows.
 
@@ -418,6 +420,15 @@ show only the known validation message on a wrapped failure. Joining a
 rollback diagnostic changes a 422 or 403 into a generic 500 and delivers
 the cleanup error once to the reporter. The test injects errors at the
 HTTP boundary and does not interrupt a live rollback.
+
+[Stockroom's edit handler](examples/store/web/rollback_test.go) cancels
+the PostgreSQL rollback after a stale version check under a row lock.
+The response changes from 409 to 500 and the report retains both causes.
+The [constraint trial](examples/store/inventory/constraint_experiment_test.go)
+maps a failed CHECK before rollback. A clean rollback leaves a single
+failure with both typed issues and a native cause. Closing the connection
+before rollback adds an independent failure and prevents classification
+as ordinary input. The trial does not generate message mappings.
 
 [Campfire signup](examples/campfire/registration_transaction_test.go)
 hits the same unique constraint name on public.users and audit.users.

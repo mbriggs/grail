@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"grail/examples/campfire/chat"
+	"grail/internal/errtree"
 	"grail/web"
 )
 
@@ -142,7 +143,7 @@ func (a *app) join(w http.ResponseWriter, r *http.Request, account chat.Account)
 	}
 	session, err := a.invitations.Join(r.Context(), account.JoinCode, token, input, d)
 	switch {
-	case multipleFailures(err):
+	case err != nil && !errtree.Single(err):
 		web.Failure(w, r, err)
 		return
 	case err == nil:

@@ -526,6 +526,10 @@ changes. Reject missing behavior. Record public tradeoffs before adoption.
 - [x] **Unattributed failures.** [Deferred subscription errors](../examples/store/inventory/subscriber_test.go)
   remain transaction failures. [SQLite product input](../examples/sqlite/constraint_test.go)
   keeps ambiguous trigger diagnostics separate from validation.
+- [x] **Rollback diagnostics.** [Cancel a real rollback](../examples/store/web/rollback_test.go)
+  after a stale Stockroom edit. Check that [request error handling](../web/report_test.go)
+  preserves both causes even on cancellation. Exercise SQL input
+  attribution both before and after a cleanup failure in the private trial.
 - [ ] **SQL messages (D5, D53).** Exercise constraint precedence through
   production writes. Transfer the useful
   [constraint assertions](../examples/store/inventory/constraint_experiment_test.go)
