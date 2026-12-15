@@ -1046,6 +1046,55 @@ grew both archives and needs projection invalidation. Revisit positional
 scanning if application profiling justifies it. Use Shared as the comparison
 when combining smaller column and query method sets.
 
+### Smaller column method sets
+
+The [field probe](#what-a-field-signature-pulls-in) measured the first
+reference to a type. A real application already reaches many of those
+types through other signatures. Three overlays at `46cce5c` used the
+[shared execution control](#shared-execution-trial) and the same compile
+and link procedure. The intervening commit changed only tests and docs.
+
+1. **Scalar** gave `Value[T,V]` a private representation without expression
+   methods. Projection, arithmetic, aggregate and window operations on
+   ordinary columns moved to typed functions. Numeric columns retained
+   distinct sum and average result types. Expressions kept their methods.
+2. **Isolated** also removed trips through `Expr` inside membership,
+   assignment and projection. SQLite date literals kept their encoder.
+3. **Flat** then replaced the embedding chains for `Number` and `Text`
+   with named strings and direct methods. It retained the numeric type
+   parameters and left specialized fields such as SQLite text alone.
+
+| Workload | Variant | Archive MB | nm entries | Linked MB | Compiler peak GB | Compile s |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Chat | Scalar | 181.05 | 354,702 | 48.71 | 2.42 | 4.28 |
+| Chat | Isolated | 175.67 | 340,013 | 48.04 | 2.40 | 4.31 |
+| Chat | Flat | 170.81 | 325,232 | 47.57 | 2.18 | 4.07 |
+| 100 tables | Scalar | 1,045.63 | 2,085,544 | 30.57 | 13.61 | 26.27 |
+| 100 tables | Isolated | 1,011.62 | 1,984,971 | 30.29 | 13.07 | 24.95 |
+| 100 tables | Flat | 977.02 | 1,873,066 | 30.14 | 12.12 | 30.96 |
+
+Chat's defined text symbols for value and pointer methods on `arel.Expr`
+fell from 10,340 to 9,120, then 7,280 in both remaining variants.
+`arel.Select` stayed at 2,041 throughout. Removing `SelectFrom` from
+columns alone cannot eliminate the queries that relations already use.
+Single compile times include concurrent work.
+
+All three overlays changed 24 production calls across 12 Campfire files
+(+17 lines including imports), with no generated changes. For example,
+`Users.Name.Lower().Asc()` became `arel.Lower(Users.Name).Asc()` and
+`Rooms.ID.SelectFrom(rooms)` became `arel.SelectFrom(Rooms.ID, rooms)`.
+Comparisons, ordering and ordinary assignments stayed fluent. The framework
+grew by 12, 19 and 233 lines respectively. The 100-table programs emitted
+identical SQL and IDs. Across three 250 ms [builder runs](../arel/benchmark_test.go),
+Flat saved one allocation and 16 bytes for composition and for composition
+with SQL rendering. Grouped writes stayed at 37 allocations and 2,632 bytes.
+Flat passed the adapted [negative query checks](../recordgen/source_test.go)
+and shuffled race tests for Arel, both record engines and all three apps.
+
+Keep the public API for now. Flat saved 10.4% on chat and 12.0% at scale,
+with most of that saving already present in Isolated. Carry Isolated into
+the combined trial to see how much survives changes to relations.
+
 ### Sharing generated operations
 
 Three separate overlays compiled all production chat sources. All kept

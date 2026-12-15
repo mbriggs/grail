@@ -429,11 +429,9 @@ Savings overlap. Treat a tenfold reduction as a hypothesis.
   saved under 4% on both archives. Generated readers grew both. Keep the shipped code
   and the [projection-order regression](../examples/store/finder_test.go).
   Include shared planning in the combined trial.
-- [ ] **Smaller column method sets.** Preserve everyday comparisons, writes
-  and ordering. Trace every [signature reaching Expr or Select](record.md#what-a-field-signature-pulls-in).
-  Try flat scalar columns with typed free functions for projections,
-  aggregates and windows. Keep native result types. Reject an API that
-  exposes embedded implementation fields as the [88-method trial](record.md#moving-methods-in-real-queries) did.
+- [x] **Smaller column method sets.** [Flat columns](record.md#smaller-column-method-sets)
+  saved 10–12% but added 233 framework lines. Keep the public API and
+  combine the smaller Isolated variant with shared planning and query changes.
 - [ ] **Query execution.** Compare a small fluent Relation with a pointer-tagged
   query executed by a table or typed function. Port real scoped writes,
   preloads and batching. Count changed callers and check discovery in Go
