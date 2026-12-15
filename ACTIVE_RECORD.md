@@ -534,6 +534,12 @@ reach `Save`, project into a dedicated type as the
 
 A successful savepoint transfers both kinds of callback to its parent in registration order. A rolled-back savepoint runs its rollback callbacks immediately and drops its commit callbacks. The parent can continue. Registration on a finalized handle returns `pgx.ErrTxClosed` or `sql.ErrTxDone`. An unmanaged transaction or opaque wrapper returns `record.ErrUnmanagedTransaction` at registration. Passing a pool registers outside any transaction, so AfterCommit runs immediately and AfterRollback does nothing.
 
+If PostgreSQL savepoint release or rollback fails, the immediate managed
+parent must roll back. Catching the child error cannot restore permission
+to commit. If the parent is itself a savepoint and its rollback succeeds,
+the outer transaction can continue. When you supply an unmanaged
+`pgx.Tx`, you must roll it back yourself on cleanup failure.
+
 Keep each transaction on one goroutine. Let the helper own its commit, rollback and savepoints. Callbacks run synchronously. Use a fresh handle to query after outer commit. A panic stops the remaining callbacks and propagates to the caller. A committed write survives a callback panic. A failed commit never runs commit callbacks. PostgreSQL can report a definite rollback, for example when a deferred constraint rejects the commit. When the outcome is uncertain, including a driver error on SQLite commit, Grail drops both callback lists.
 
 Use callbacks for local effects that can be missed if the process exits. Keep durable [job enqueues](examples/store/inventory/restock.go) and [retained broadcasts](examples/sqlite/stock.go) inside the transaction.

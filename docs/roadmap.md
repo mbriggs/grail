@@ -434,6 +434,9 @@ can involve a package, editable generated code or a library integration.
   [CLI installation and upgrade tests](../cmd/grail/job_install_test.go)
   cover a fresh app, a locked upgrade, rollback, reapplication and
   reinstall with local edits while work is queued.
+- [x] **Managed savepoint recovery.** [Cancel cleanup before transmission](../COVERAGE.md#managed-postgresql-savepoint-failures).
+  Catch the child error and check that the parent rolls back. Preserve
+  earlier writes when rollback to an enclosing savepoint succeeds.
 - [x] **Job savepoint failures.** [Cancel release and rollback](../COVERAGE.md#job-savepoint-failures)
   after writes in handlers, stop callbacks and batch callback pairs.
   Repeat with lost replies. Check durable effects, claim state and

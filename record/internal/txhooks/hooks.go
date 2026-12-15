@@ -13,6 +13,7 @@ type Hooks struct {
 	pending          pending
 	commit, rollback []func()
 	closed           bool
+	rollbackOnly     error
 }
 
 func (h *Hooks) Nested() bool { return h.parent != nil }
@@ -42,6 +43,15 @@ func (h *Hooks) Rollback() {
 	for _, f := range callbacks {
 		f()
 	}
+}
+
+// Fail drops unconfirmed callbacks and leaves any parent responsible for undo.
+// A successful rollback there also recovers any enclosing transaction.
+func (h *Hooks) Fail(err error) {
+	if h.parent != nil && h.parent.rollbackOnly == nil {
+		h.parent.rollbackOnly = err
+	}
+	h.Close()
 }
 
 // Close drops callbacks when the database outcome cannot be confirmed.

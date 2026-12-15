@@ -108,8 +108,9 @@ func (tx *transaction) Commit(ctx context.Context) error {
 	case err == nil:
 		tx.hooks.Commit()
 	case nested:
-		// A failed release alone does not confirm rollback.
-		tx.hooks.Close()
+		// pgx has closed the savepoint even if RELEASE never reached
+		// the server. Its writes could still commit with the parent.
+		tx.hooks.Fail(err)
 	case errors.Is(err, pgx.ErrTxCommitRollback) || errors.As(err, &server) && server.SeverityUnlocalized == "ERROR" && server.Code != "40003":
 		tx.hooks.Rollback()
 	default:
@@ -123,13 +124,15 @@ func (tx *transaction) Rollback(ctx context.Context) error {
 	if err == nil {
 		tx.hooks.Rollback()
 	} else {
-		tx.hooks.Close()
+		tx.hooks.Fail(err)
 	}
 	return err
 }
 
 // Transaction returns the result only after commit or savepoint release.
-// Native pgx transactions can be nested, but their callbacks cannot be tracked.
+// A failed savepoint release or rollback prevents the immediate managed
+// parent from committing, even if run handles the error. With a native pgx
+// transaction the caller owns that rollback and callbacks cannot be tracked.
 func Transaction[T any](ctx context.Context, db DB, run func(pgx.Tx) (T, error)) (T, error) {
 	return runTransaction(ctx, db, db.Begin, run)
 }

@@ -764,6 +764,16 @@ Both issue one statement with the existing indexes.
 | All expired | 2,000 → 2 | 10,952 → 1,436 | 4.04 → 2.78 ms |
 | All live | 2,000 → 2,000 | 9,588 → 9,588 | 3.84 → 3.99 ms |
 
+## Managed PostgreSQL savepoint failures
+
+[Cancel RELEASE or ROLLBACK TO before transmission](record/commit_reply_test.go)
+and let the parent handle the error. Previously all four cases committed
+the child insert and fired the parent's commit callback. Now the managed
+parent rejects commit before flushing deferred touches. Its confirmed
+rollback fires the rollback callback. An independent reader sees no
+rows for a root parent and only the earlier insert when the parent was
+a savepoint. The caller still controls a native outer `pgx.Tx`.
+
 ## Job savepoint failures
 
 [PostgreSQL fault tests](job/savepoint_test.go) cancel RELEASE or ROLLBACK TO

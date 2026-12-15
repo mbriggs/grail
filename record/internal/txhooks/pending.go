@@ -92,6 +92,9 @@ func Set(scope Scope, key Key, work Pending) error {
 }
 
 func (h *Hooks) Flush(ctx context.Context, root any) error {
+	if h.rollbackOnly != nil {
+		return h.rollbackOnly
+	}
 	if h.parent != nil {
 		return nil
 	}
