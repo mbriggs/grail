@@ -3,7 +3,6 @@ package chat
 import (
 	"context"
 	"errors"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"grail/arel"
@@ -81,23 +80,21 @@ func verificationKey(code, token string) string {
 	return tokenDigest("join:" + code + ":" + token)
 }
 
-func verified(ctx context.Context, db record.DB, code, token string) (EmailVerification, error) {
-	if token == "" {
-		return EmailVerification{}, ErrVerify
-	}
-	v, err := EmailVerifications.Find(ctx, db, verificationKey(code, token))
-	if errors.Is(err, pgx.ErrNoRows) || err == nil && !v.ExpiresAt.After(time.Now()) {
-		return EmailVerification{}, ErrVerify
-	}
-	return v, err
-}
-
 func (i Invitations) Address(ctx context.Context, a Account, token string) (string, error) {
 	if !i.RequiresEmail(a) {
 		return "", nil
 	}
-	v, err := verified(ctx, i.DB, a.JoinCode, token)
-	return v.EmailAddress, err
+	if token == "" {
+		return "", ErrVerify
+	}
+	v := EmailVerifications
+	q := v.Where(v.TokenDigest.Eq(verificationKey(a.JoinCode, token)),
+		v.ExpiresAt.Expr().GtExpr(arel.ClockTimestamp[*EmailVerification]()))
+	email, err := record.Pick(ctx, i.DB, v.EmailAddress.SelectFrom(q))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrVerify
+	}
+	return email, err
 }
 
 // Join resolves the verified address before validation. During the write
@@ -126,16 +123,16 @@ func (i Invitations) Join(ctx context.Context, code, token string, r Registratio
 			if token == "" {
 				return "", ErrVerify
 			}
-			// DELETE RETURNING consumes exactly once. A rejected signup rolls it back.
-			v, err := EmailVerifications.Destroy(ctx, tx, verificationKey(code, token))
-			if errors.Is(err, pgx.ErrNoRows) {
+			// RETURNING checks expiry after any row lock wait. Rejecting the signup rolls back the deletion.
+			var live bool
+			err := tx.QueryRow(ctx, `DELETE FROM email_verifications
+ WHERE token_digest=$1 AND email_address=$2 RETURNING expires_at>clock_timestamp()`,
+				verificationKey(code, token), p.email).Scan(&live)
+			if errors.Is(err, pgx.ErrNoRows) || err == nil && !live {
 				return "", ErrVerify
 			}
 			if err != nil {
 				return "", err
-			}
-			if !v.ExpiresAt.After(time.Now()) || v.EmailAddress != p.email {
-				return "", ErrVerify
 			}
 		}
 		user, err := p.create(ctx, tx, "member")

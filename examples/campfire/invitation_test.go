@@ -119,6 +119,37 @@ func TestInvitationTrace(t *testing.T) {
 	}
 }
 
+func TestVerificationLifetime(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	ctx := t.Context()
+	admin, path := installed(t, db)
+	expect(t, admin.request("/account", verifySetting(true), nil), 302, "/account/edit")
+	invites := chat.Invitations{DB: db}
+	code := strings.TrimPrefix(path, "/join/")
+	check(t, invites.Request(ctx, code, "bea@example.org"))
+
+	// A worker can spend time waiting on locks before creating the token.
+	// Bound issuance by two database clock samples inside one transaction.
+	tx, err := db.Begin(ctx)
+	check(t, err)
+	defer tx.Rollback(ctx)
+	var earliest time.Time
+	check(t, tx.QueryRow(ctx, "SELECT clock_timestamp()+interval '24 hours'").Scan(&earliest))
+	invites.DB = tx
+	worked, err := invites.DeliverOne(ctx, web.Origin)
+	check(t, err)
+	if !worked {
+		t.Fatal("missing verification delivery")
+	}
+	var fullDay bool
+	check(t, tx.QueryRow(ctx, `SELECT expires_at BETWEEN $1 AND clock_timestamp()+interval '24 hours'
+ FROM email_verifications`, earliest).Scan(&fullDay))
+	if !fullDay {
+		t.Fatal("verification deadline outside the issuance window")
+	}
+}
+
 func TestVerificationRecipient(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), database(t)

@@ -146,6 +146,13 @@ Registration, profile changes and the reset form use the same check.
 Malformed addresses receive a bad request on the reset form. Valid
 addresses get the same notice regardless of account existence.
 
+[TestVerificationLifetime](invitation_test.go) bounds the 24-hour window
+by PostgreSQL clock samples around token creation inside a worker transaction.
+Preview and signup use the same database clock. Signup checks expiry after
+waiting for the token row and rolls back consumption on rejection. Before
+this change, setting the application clock one hour behind PostgreSQL in
+a test overlay let an expired link open the signup form.
+
 [TestVerificationRecipient](invitation_test.go) checks that invalid
 input reaches neither a verification worker nor a new registration.
 Following upstream `UsersMailerTest`, the existing-account message
