@@ -316,12 +316,19 @@ photos := Photos{DB: db, Files: root, Links: links}
 mux.Handle("GET /photos/{token}", photos)
 ```
 
+All handles in this process share two image decode slots. Uploads stream
+to disk before waiting. Cached thumbnails need no slot. Canceling the
+context stops a queued decode. A running decoder finishes normally.
+Size each process for decoder scratch space as well as pixels. A single
+[Campfire JPEG preview](../campfire/PORT.md) allocated 244 MB in total.
+Peak memory depends on the image, live requests and garbage collection.
+
 An authorized catalog import can supply a reader and the expected SHA-256
 from its manifest. Upload checks the bytes and image before publishing a
 file. Reuse the returned Photo to attach the same original to other products.
 
 ```go
-photo, err := photos.Upload(src, digest)
+photo, err := photos.Upload(ctx, src, digest)
 if err != nil {
     return err
 }
@@ -397,7 +404,7 @@ returns two different signed values.
 * The PUT URL authorizes only the specified bytes for five minutes.
   Anyone holding it can retry the upload until it expires. Each attempt
   validates its own bytes before linking a complete file. Keep these URLs
-  out of logs and limit concurrent uploads and image decoding.
+  out of logs. Limit inbound connections and staging disk space separately.
 * The hidden photo field authorizes attachment for thirty minutes by the
   same editor, on that product and revision. The final form needs CSRF
   protection too. It updates the name and attaches the photo atomically.

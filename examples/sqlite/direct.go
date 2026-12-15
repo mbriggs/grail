@@ -175,7 +175,7 @@ func (e photoEditor) put(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(422)
 		return
 	}
-	err = e.publish(r.Body, grant)
+	err = e.publish(r.Context(), r.Body, grant)
 	switch {
 	case err == nil:
 		w.WriteHeader(204)

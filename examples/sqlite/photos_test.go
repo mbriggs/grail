@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"errors"
@@ -13,9 +14,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"testing/iotest"
+	"testing/synctest"
 	"time"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
@@ -66,7 +69,7 @@ func samplePNG(t testing.TB, width int) []byte {
 func (p Photos) upload(t testing.TB, width int) Photo {
 	t.Helper()
 	data := samplePNG(t, width)
-	photo, err := p.Upload(bytes.NewReader(data), sha256.Sum256(data))
+	photo, err := p.Upload(t.Context(), bytes.NewReader(data), sha256.Sum256(data))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +98,7 @@ func TestRailsPhotoOrientation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	photo, err := a.Upload(bytes.NewReader(raw), sha256.Sum256(raw))
+	photo, err := a.Upload(t.Context(), bytes.NewReader(raw), sha256.Sum256(raw))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +216,7 @@ func TestPhotoStagingRecovery(t *testing.T) {
 	photo := a.upload(t, 512)
 	a.attach(t, 1, photo)
 	a.attach(t, 2, photo)
-	thumb, err := a.thumbnail(photo.key)
+	thumb, err := a.thumbnail(t.Context(), photo.key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +249,7 @@ func TestPhotoStagingRecovery(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		defer reader.Close()
-		done <- a.publish(reader, photoUpload{Key: photo.key, Digest: sha256.Sum256(data)})
+		done <- a.publish(t.Context(), reader, photoUpload{Key: photo.key, Digest: sha256.Sum256(data)})
 	}()
 	if _, err := writer.Write(data); err != nil {
 		t.Fatal(err)
@@ -265,7 +268,7 @@ func TestPhotoStagingRecovery(t *testing.T) {
 	if err != nil || len(files) != 2 || files[0].Name() != photoThumbnail || files[1].Name() != "original" {
 		t.Fatal(files, err)
 	}
-	if got, err := b.thumbnail(photo.key); err != nil || !bytes.Equal(got, thumb) {
+	if got, err := b.thumbnail(t.Context(), photo.key); err != nil || !bytes.Equal(got, thumb) {
 		t.Fatal("thumbnail lost", err)
 	}
 	if _, err := inventory.ProductPhotos.Destroy(ctx, b.DB, 2); err != nil {
@@ -284,14 +287,14 @@ func TestPhotoCleanup(t *testing.T) {
 	a, b := photoShop(t)
 	ctx := t.Context()
 	data := samplePNG(t, 64)
-	if _, err := a.Upload(bytes.NewReader(data), [32]byte{}); err == nil {
+	if _, err := a.Upload(t.Context(), bytes.NewReader(data), [32]byte{}); err == nil {
 		t.Fatal("accepted checksum mismatch")
 	}
 	truncated := io.MultiReader(bytes.NewReader(data[:16]), iotest.ErrReader(io.ErrUnexpectedEOF))
-	if _, err := a.Upload(truncated, sha256.Sum256(data)); !errors.Is(err, io.ErrUnexpectedEOF) {
+	if _, err := a.Upload(t.Context(), truncated, sha256.Sum256(data)); !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Fatal(err)
 	}
-	if _, err := a.Upload(bytes.NewReader(data[:16]), sha256.Sum256(data[:16])); err == nil {
+	if _, err := a.Upload(t.Context(), bytes.NewReader(data[:16]), sha256.Sum256(data[:16])); err == nil {
 		t.Fatal("published corrupt image with a valid checksum")
 	}
 	entries, err := fs.ReadDir(a.Files.FS(), ".")
@@ -366,7 +369,7 @@ func TestPhotoPurgeDuringAttach(t *testing.T) {
 	if err := sweep(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.thumbnail(photo.key); err != nil {
+	if _, err := b.thumbnail(t.Context(), photo.key); err != nil {
 		t.Fatal("lost committed photo", err)
 	}
 }
@@ -399,4 +402,84 @@ func BenchmarkProductPhoto(b *testing.B) {
 			serve(b)
 		}
 	})
+}
+
+// Hold two uploads inside the image decoder. A third
+// request must wait before reading the staged file back into memory.
+func TestPhotoDecodeBudget(t *testing.T) {
+	a, b := photoShop(t)
+	client := newPhotoClient(t, b)
+	data := samplePNG(t, 64)
+	ticket := client.reserve(photoInfo(data), 200)
+	cached := a.upload(t, 64)
+	if _, err := a.thumbnail(t.Context(), cached.key); err != nil {
+		t.Fatal(err)
+	}
+	original, err := a.reserve()
+	if err != nil {
+		t.Fatal(err)
+	}
+	magic := rand.Text()
+	if err := a.Files.WriteFile(original.key+"/original", []byte(magic), 0600); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		entered := make(chan struct{}, 3)
+		release := make(chan struct{})
+		var decodes sync.WaitGroup
+		defer decodes.Wait()
+		defer close(release)
+		image.RegisterFormat("budget", magic, func(io.Reader) (image.Image, error) {
+			entered <- struct{}{}
+			<-release
+			return image.NewRGBA(image.Rect(0, 0, 1, 1)), nil
+		}, func(io.Reader) (image.Config, error) { return image.Config{Width: 1, Height: 1}, nil })
+		for range 2 {
+			decodes.Go(func() {
+				if _, err := a.Upload(t.Context(), strings.NewReader(magic), sha256.Sum256([]byte(magic))); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		synctest.Wait()
+		if len(entered) != 2 {
+			t.Fatalf("expected two active decodes, got %d", len(entered))
+		}
+		decodes.Go(func() {
+			if _, err := b.thumbnail(t.Context(), original.key); err != nil {
+				t.Error(err)
+			}
+		})
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		req := httptest.NewRequestWithContext(ctx, "PUT", ticket.Direct.URL, bytes.NewReader(data))
+		req.Header.Set("Content-Type", "image/png")
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			client.handler.ServeHTTP(httptest.NewRecorder(), req)
+		}()
+		synctest.Wait()
+		if len(entered) != 2 {
+			t.Errorf("%d simultaneous image decodes", len(entered))
+		}
+		select {
+		case <-done:
+			t.Error("direct PUT bypassed busy decoders")
+		default:
+		}
+		cancel()
+		synctest.Wait()
+		select {
+		case <-done:
+		default:
+			t.Error("canceled PUT still waiting")
+		}
+		if _, err := b.thumbnail(t.Context(), cached.key); err != nil {
+			t.Fatal(err)
+		}
+	})
+	client.save("staff", "1", ticket.ID, 422)
+	client.request("PUT", ticket.Direct.URL, "", "image/png", data, 204)
+	client.save("staff", "1", ticket.ID, 303)
 }

@@ -17,9 +17,8 @@ still untested. Link the regression in [coverage](../COVERAGE.md) or
 Move capability requests to the relevant workflow below. A proposed patch
 in the review is a hypothesis.
 
-- [ ] **Protect content across transformations.** Check concurrent uploads
-  against memory limits and
-  rich-text edits against reparsed HTML and visible text. Round-trip MIME
+- [ ] **Protect content across transformations.** Check rich-text edits
+  against reparsed HTML and visible text. Round-trip MIME
   IDs, media types, filenames and empty attachment lists through encoding,
   capture and rollback.
 

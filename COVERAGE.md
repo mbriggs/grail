@@ -695,7 +695,15 @@ power-loss durability or remote provider recovery.
 Keep the locking and cleanup policy in the application. Neither storage
 strategy needs a common provider interface to exercise these behaviors.
 
-The shop adds 188 application Go lines, one table and 195 net generated
+[TestPhotoDecodeBudget](examples/sqlite/photos_test.go) pauses two
+imports inside a registered image decoder. A thumbnail on another handle
+used to enter a third decoder and a direct PUT published concurrently.
+Both now wait. Canceling the PUT leaves nothing attachable and the signed
+retry succeeds. A cached thumbnail remains readable throughout. This
+bounds simultaneous decodes per process. Peak RSS, the number of queued
+requests and disk usage remain outside the test.
+
+The original shop trial added 188 application Go lines, one table and 195 net generated
 lines. Grail adds no framework code or public concepts. Attachment costs
 one upsert. Each valid thumbnail request uses one lookup, including cache
 hits. Three runs of BenchmarkProductPhoto at 200 requests each on Go

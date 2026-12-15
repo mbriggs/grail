@@ -19,6 +19,7 @@ import (
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
+	"golang.org/x/sync/semaphore"
 )
 
 // Photos owns a private local directory shared by all handles to one shop.
@@ -36,18 +37,22 @@ var stagedPhoto = regexp.MustCompile(`^[A-Z2-7]{26,}$`)
 
 // Upload publishes immutable bytes only after checking the caller's digest.
 // Interrupted writes and unclaimed uploads are eligible for Sweep.
-func (p Photos) Upload(src io.Reader, digest [32]byte) (Photo, error) {
+func (p Photos) Upload(ctx context.Context, src io.Reader, digest [32]byte) (Photo, error) {
 	photo, err := p.reserve()
 	if err != nil {
 		return Photo{}, err
 	}
-	if err := p.publish(src, photoUpload{Key: photo.key, Digest: digest}); err != nil {
+	if err := p.publish(ctx, src, photoUpload{Key: photo.key, Digest: digest}); err != nil {
 		return Photo{}, err
 	}
 	return photo, nil
 }
 
 const photoLimit = 5 << 20
+
+// All shop handles in this process share the decoder budget. Stream the
+// incoming body to disk first so a slow client cannot hold a slot.
+var photoDecoders = semaphore.NewWeighted(2)
 
 // The original format ignored orientation. Version 2 truncated dimensions.
 const photoThumbnail = "256-v3.png"
@@ -70,7 +75,7 @@ type photoUpload struct {
 
 // Retries share a signed digest and key. Each writer stages separately.
 // Link cannot overwrite a completed upload or recreate a swept directory.
-func (p Photos) publish(src io.Reader, grant photoUpload) error {
+func (p Photos) publish(ctx context.Context, src io.Reader, grant photoUpload) error {
 	tmp := grant.Key + "/" + rand.Text()
 	f, err := p.Files.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
@@ -84,6 +89,10 @@ func (p Photos) publish(src io.Reader, grant photoUpload) error {
 	if n == 0 || n > photoLimit || grant.Size != 0 && n != grant.Size {
 		return errInvalidPhoto
 	}
+	if err := photoDecoders.Acquire(ctx, 1); err != nil {
+		return err
+	}
+	defer photoDecoders.Release(1)
 	data, err := p.Files.ReadFile(tmp)
 	if err != nil {
 		return err
@@ -208,7 +217,7 @@ func (p Photos) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	data, err := p.thumbnail(key)
+	data, err := p.thumbnail(r.Context(), key)
 	if errors.Is(err, fs.ErrNotExist) {
 		http.NotFound(w, r)
 		return
@@ -224,8 +233,16 @@ func (p Photos) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // Competing readers may resize twice. A hard link publishes a complete PNG
 // exactly once. A stale reader cannot recreate a purged directory.
-func (p Photos) thumbnail(key string) ([]byte, error) {
+func (p Photos) thumbnail(ctx context.Context, key string) ([]byte, error) {
 	dst := key + "/" + photoThumbnail
+	if data, err := p.Files.ReadFile(dst); !errors.Is(err, fs.ErrNotExist) {
+		return data, err
+	}
+	if err := photoDecoders.Acquire(ctx, 1); err != nil {
+		return nil, err
+	}
+	defer photoDecoders.Release(1)
+	// A competing reader may have published while we waited.
 	if data, err := p.Files.ReadFile(dst); !errors.Is(err, fs.ErrNotExist) {
 		return data, err
 	}
