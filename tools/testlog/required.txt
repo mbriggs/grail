@@ -91,6 +91,7 @@ github.com/mbriggs/grail/calendar.TestCalendarArithmetic
 github.com/mbriggs/grail/cmd/grail.TestAuthenticationWebAlias
 github.com/mbriggs/grail/cmd/grail.TestSQLiteAddReference
 github.com/mbriggs/grail/cmd/grail.TestSQLitePackageBoundary
+github.com/mbriggs/grail/cmd/grail.TestDropRetry
 github.com/mbriggs/grail/cmd/grail.TestSeed
 github.com/mbriggs/grail/cmd/grail.TestNewApp
 github.com/mbriggs/grail/cmd/grail.TestReleasedShop

@@ -60,6 +60,17 @@ source changes. Explicit low-level callers require migration.
 [PostgreSQL link deletion](record/through_test.go) checks absent and single
 links, cardinality errors on duplicates and preservation of other edges.
 
+## PostgreSQL database drop retries
+
+[Drop retry](cmd/grail/drop_test.go) keeps a competing client connected
+until the server returns SQLSTATE 55006. A pgx trace hook then updates
+the environment through that client and disconnects it. Development
+permits one retry. A change to production prevents a second DROP and
+the database survives. An overlay ignoring the retry check failed the
+production case after two DROP statements. This covers changes between
+attempts. Checking the target and dropping it from the maintenance
+connection are still separate operations.
+
 ## Authentication route imports
 
 [Route editing](cmd/grail/authentication_test.go) reproduced a rejected

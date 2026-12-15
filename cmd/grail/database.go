@@ -31,9 +31,6 @@ func (c cli) database(ctx context.Context, r migrate.Runner, op string) error {
 		if r.Environment == "production" || c.getenv("GRAIL_CONFIRM_DROP") != name {
 			return fmt.Errorf("drop blocked for %q (requires non-production and GRAIL_CONFIRM_DROP matching database name)", name)
 		}
-		if err := checkDrop(ctx, r); err != nil {
-			return err
-		}
 		if err := dropDatabase(ctx, admin, name, r); err != nil {
 			return err
 		}
@@ -52,6 +49,9 @@ func (c cli) database(ctx context.Context, r migrate.Runner, op string) error {
 func dropDatabase(ctx context.Context, admin *pgx.Conn, name string, r migrate.Runner) error {
 	// Give the check connection a moment to exit. Never terminate other clients.
 	for attempt := 0; ; attempt++ {
+		if err := checkDrop(ctx, r); err != nil {
+			return err
+		}
 		_, err := admin.Exec(ctx, "DROP DATABASE IF EXISTS "+quote(name))
 		if err == nil {
 			return nil
@@ -64,9 +64,6 @@ func dropDatabase(ctx context.Context, admin *pgx.Conn, name string, r migrate.R
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-time.After(100 * time.Millisecond):
-		}
-		if err := checkDrop(ctx, r); err != nil {
-			return err
 		}
 	}
 }
