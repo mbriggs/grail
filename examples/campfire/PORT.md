@@ -620,7 +620,7 @@ Messages and boosts enlarge emoji using the same plain text test as Campfire. Kn
 
 [Concurrent rendering](web/message_stream_test.go) checks one catalog query across 32 simultaneous subscribers, independent of boost count. Messages with no shortcode pay no catalog query. [Two browsers](testdata/emoji.mjs) check the author’s boost control, the other member’s live update and quoting.
 
-[Autocomplete](web/assets/emoji-prompt.js) follows the upstream text prompt controller and the system tests for Lexxy. A single listbox serves the active composer, edit field or boost. The query escapes literal wildcards and ranks prefixes before substrings, then sorts by name and limits results to 20. The browser aborts stale queries and checks the selection again before insertion. The rich editor displays an image and submits its shortcode. Boosts insert the shortcode directly. Grail stores no signed attachment reference, so reusing a deleted name can change how older messages look.
+[Autocomplete](web/assets/emoji-prompt.js) follows the upstream text prompt controller and the system tests for Lexxy. A single listbox serves the active composer, edit field or boost. The query escapes literal wildcards and ranks prefixes before substrings, then sorts by name and limits results to 20. The browser aborts stale queries and checks the selection again before insertion. A rich editor selection binds the [signed emoji ID](#signed-message-workflow). Boosts and manually typed shortcodes still follow the current name, so reusing a deleted name can change how those look.
 
 ## People and mentions
 
@@ -685,9 +685,20 @@ user can be visible in one hit and unavailable in another. The editor
 receives fresh labels and authorized tokens. Readers receive escaped
 names and trusted emoji images without signatures. Signed articles skip
 the shared caches. Ordinary messages keep the existing cached path.
-The browser picker and live notification delivery remain open.
 
-The change adds 248 net production Go lines in Campfire, 22 net
+[Chromium](testdata/emoji.mjs) picks a room member with @ and an emoji
+with a colon, then checks the two signed IDs on the edit page. The caret
+must leave the non-editable mention so typing can continue. A second
+session sees both the post and the edit, then reloads the saved message.
+Quoting and tab drafts keep plain text. Notification delivery remains open.
+
+The picker adds 39 net application lines across Go, JavaScript and
+templates. It reuses the two suggestion endpoints and adds no framework
+or generated code. A selected emoji supplies its own ID for sizing,
+without another catalog query. Picker build time, artifact size and
+runtime allocations were not measured.
+
+The earlier server integration added 248 net production Go lines in Campfire, 22 net
 in Grail and no generated code. The public Document separates scanning,
 reference collection, storage, display and editing. On Go 1.27.3 darwin/arm64,
 three 100-iteration runs of BenchmarkMessageViews measured a median

@@ -62,11 +62,11 @@ func imagesFor(ctx context.Context, db record.DB, messages []chat.Message) (emoj
 
 func (p *conversation) prepareBodies(ctx context.Context, db record.DB, links *signed.Verifier[string]) error {
 	var err error
-	p.inline, err = inlineBodies(ctx, db, links, p.Messages, false)
+	p.Images, err = imagesFor(ctx, db, p.Messages)
 	if err != nil {
 		return err
 	}
-	p.Images, err = imagesFor(ctx, db, p.Messages)
+	p.inline, err = inlineBodies(ctx, db, links, p.Messages, &p.Images)
 	return err
 }
 

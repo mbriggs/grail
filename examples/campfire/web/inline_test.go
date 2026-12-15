@@ -114,7 +114,7 @@ func compareInline(t *testing.T, root string, browser bool) {
 	db.calls.Store(0)
 	mixed, err := inlineBodies(t.Context(), db, v, []chat.Message{
 		{ID: 1, RoomID: 1, BodyHtml: body}, {ID: 2, RoomID: 2, BodyHtml: body},
-	}, false)
+	}, &emojiImages{})
 	if err != nil || db.calls.Load() != 1 || strings.Contains(mixed[1].Text, "@Bea") || !strings.Contains(mixed[1].Text, "@Ada") || strings.Contains(mixed[2].Text, "@Ada") || !strings.Contains(mixed[2].Text, "@Bea") {
 		t.Fatal("mixed-room visibility", err, mixed)
 	}

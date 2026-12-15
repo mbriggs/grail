@@ -118,7 +118,10 @@ for (const editor of document.querySelectorAll(".editor")) {
     const body = field.cloneNode(true)
     for (const slot of body.querySelectorAll("action-text-attachment")) slot.removeAttribute("contenteditable")
     if (!normalize) return body.innerHTML
-    for (const token of body.querySelectorAll(".emoji-token")) token.replaceWith(token.textContent)
+    for (const token of body.querySelectorAll(".emoji-token")) {
+      token.removeAttribute("class")
+      token.replaceChildren(token.textContent)
+    }
     let line
     for (const node of [...body.childNodes]) {
       if (node.matches?.(blocks)) {

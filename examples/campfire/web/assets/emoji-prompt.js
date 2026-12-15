@@ -3,7 +3,6 @@
   const menu = document.createElement("ul")
   menu.id = "emoji-options"
   menu.role = "listbox"
-  menu.ariaLabel = "Custom emoji"
   menu.hidden = true
   document.body.append(menu)
   let active
@@ -24,7 +23,7 @@
       const selection = getSelection()
       node = selection.anchorNode
       if (!selection.isCollapsed || node?.nodeType !== Node.TEXT_NODE || !field.contains(node)) return
-      if (node.parentElement.closest("code, pre, .emoji-token")) return
+      if (node.parentElement.closest("code, pre, action-text-attachment")) return
       text = node.data
       end = selection.anchorOffset
     } else {
@@ -34,6 +33,10 @@
     }
     const query = text.slice(0, end).match(/(?:^|\s):([a-zA-Z0-9_+-]{0,14})$/)
     if (query) return {node, end, filter: query[1]}
+    if (!node) return
+    const mention = text.slice(0, end).match(/(?:^|\s)@([^\s@]*)$/u)
+    const room = field.closest(".editor").dataset.room
+    if (mention && room) return {node, end, filter: mention[1], room}
   }
 
   function select(item) {
@@ -45,21 +48,32 @@
   }
 
   function pick(item) {
-    const {field, node, end, filter} = active
+    const {field, node, end, filter, room} = active
     const current = trigger(field)
-    if (!current || current.node !== node || current.end !== end || current.filter !== filter) return close()
+    if (!current || current.node !== node || current.end !== end || current.filter !== filter || current.room !== room) return close()
     const start = end - filter.length - 1
     const code = item.textContent
     close()
     if (node) {
       // Keep actual text for plain drafts, quoting and validation. Only
       // the editor shows a thumbnail in place of the typed shortcode.
-      const token = document.createElement("span")
+      const token = document.createElement("action-text-attachment")
+      const id = room ? item.dataset.mention : item.dataset.sgid
+      if (!id) return
+      token.setAttribute("sgid", id)
       token.contentEditable = "false"
-      token.className = "emoji-token"
-      token.append(item.querySelector("img"), code)
+      if (room) {
+        token.textContent = "@" + code
+      } else {
+        token.className = "emoji-token"
+        token.append(item.querySelector("img"), code)
+      }
       getSelection().setBaseAndExtent(node, start, node, end)
       document.execCommand("insertHTML", false, token.outerHTML)
+      // Chromium can leave the caret inside the non-editable label.
+      const selection = getSelection()
+      const slot = selection.anchorNode?.parentElement?.closest("action-text-attachment")
+      if (slot) selection.getRangeAt(0).setStartAfter(slot)
     } else {
       field.setRangeText(code, start, end, "end")
       field.dispatchEvent(new Event("input", {bubbles: true}))
@@ -75,7 +89,9 @@
     const request = new AbortController()
     active = {...match, field, request}
     try {
-      const url = "/autocompletable/custom_emojis?filter=" + encodeURIComponent(match.filter)
+      const url = new URL(match.room ? "/autocompletable/users" : "/autocompletable/custom_emojis", location.origin)
+      if (match.room) url.searchParams.set("room_id", match.room)
+      url.searchParams.set("filter", match.filter)
       const response = await fetch(url, {signal: request.signal})
       if (!response.ok || response.redirected) throw new Error()
       const fragment = document.createElement("template")
@@ -83,6 +99,7 @@
       if (request.signal.aborted) return
       const items = fragment.content.querySelectorAll("li[role=option]")
       if (!items.length || field !== document.activeElement) return close()
+      menu.ariaLabel = match.room ? "People" : "Custom emoji"
       menu.replaceChildren(...items)
       field.setAttribute("aria-controls", menu.id)
       field.ariaExpanded = "true"

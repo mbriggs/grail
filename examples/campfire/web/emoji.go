@@ -5,6 +5,8 @@ import (
 	"html"
 	"io"
 	"net/http"
+	"strconv"
+	"time"
 
 	"grail/examples/campfire/chat"
 	"grail/web"
@@ -18,7 +20,16 @@ func (a *app) suggestEmoji(w http.ResponseWriter, r *http.Request, _ chat.Sessio
 		web.Failure(w, r, err)
 		return
 	}
-	page{Emojis: entries}.render(w, r, "emojiOptions", http.StatusOK)
+	tokens := make(map[int64]string, len(entries))
+	for _, e := range entries {
+		token, err := a.links.SignURL("gid://campfire/CustomEmoji/"+strconv.FormatInt(e.ID, 10), time.Time{})
+		if err != nil {
+			web.Failure(w, r, err)
+			return
+		}
+		tokens[e.ID] = token
+	}
+	page{Emojis: entries, EmojiTokens: tokens}.render(w, r, "emojiOptions", http.StatusOK)
 }
 
 func (a *app) emojiIndex(w http.ResponseWriter, r *http.Request, s chat.Session) {

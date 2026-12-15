@@ -1,7 +1,7 @@
 {% if !view.Frame %}{% view.Append("scripts") do %}<script defer src="/assets/emoji-prompt.js"></script>
 <script defer src="/assets/editor.js"></script>
 {% end %}{% end %}
-<div class="editor">
+<div class="editor" data-room="{{ data.RoomID }}">
 <p role="alert" hidden></p>
 <details hidden{% if data.ID != 0 %} open{% end %}>
 <summary>Rich text</summary>

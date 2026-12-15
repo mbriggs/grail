@@ -89,6 +89,7 @@ func (p *page) roomHTML(token string) (template.HTML, error) {
 		Manage: p.Manage, CanCreate: p.CanCreate, Live: p.Live, Administrator: p.Viewer.Administrator(), ViewerID: p.Viewer.ID,
 	}
 	if p.Room.ID != 0 {
+		data.Editor.RoomID = p.Room.ID
 		list, err := p.messageList(s)
 		if err != nil {
 			return "", err

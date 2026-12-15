@@ -19,9 +19,7 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
 ## Then · Complete the Campfire workflow
 
 - [ ] **Inline references ([D49](../DECISIONS.md#d49-how-should-applications-resolve-inline-references)).**
-  Use the [signed message path](../examples/campfire/PORT.md#signed-message-workflow)
-  in the live composer. Select a person and a custom emoji in Chromium,
-  submit, edit and replay across two sessions. Take mention candidates
+  Take mention candidates from the [live composer](../examples/campfire/PORT.md#signed-message-workflow)
   through notification delivery, including removal before a retry.
   Keep unread updates independent of push preferences.
 

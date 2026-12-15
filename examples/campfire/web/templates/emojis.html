@@ -28,5 +28,5 @@
 </section></main><script src="/assets/emojis.js"></script></body></html>{{end}}
 
 {{define "emojiOptions"}}{{range .Emojis}}
-<li id="emoji-option-{{.ID}}" role="option"><img class="custom-emoji" src="/account/custom_emojis/{{.ID}}" alt=":{{.Name}}:">:{{.Name}}:</li>
+<li id="emoji-option-{{.ID}}" role="option" data-sgid="{{index $.EmojiTokens .ID}}"><img class="custom-emoji" src="/account/custom_emojis/{{.ID}}" alt=":{{.Name}}:">:{{.Name}}:</li>
 {{end}}{{end}}

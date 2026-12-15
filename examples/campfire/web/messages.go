@@ -227,7 +227,7 @@ func (a *app) renderEdit(w http.ResponseWriter, r *http.Request, q messageReques
 		msg.BodyHtml = ""
 	}
 	frame := r.Header.Get("Turbo-Frame") == "edit_message_"+strconv.FormatInt(msg.ID, 10)
-	bodies, err := inlineBodies(r.Context(), a.db, a.links, []chat.Message{msg}, true)
+	bodies, err := inlineBodies(r.Context(), a.db, a.links, []chat.Message{msg}, nil)
 	if err != nil {
 		return err
 	}

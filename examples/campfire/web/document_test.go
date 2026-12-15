@@ -29,7 +29,12 @@ func priorDocument(t testing.TB, name string, p *page) string {
 	if err := oldDocuments.ExecuteTemplate(&b, name, p); err != nil {
 		t.Fatal(err)
 	}
-	return b.String()
+	// The picker must scope both new and edited mentions to the form's room.
+	room := p.Room.ID
+	if name == "editMessage" || name == "editFrame" {
+		room = p.Messages[0].RoomID
+	}
+	return strings.Replace(b.String(), `<div class="editor">`, fmt.Sprintf(`<div class="editor" data-room="%d">`, room), 1)
 }
 
 func checkDocument(t *testing.T, got template.HTML, want string, assets string) {
