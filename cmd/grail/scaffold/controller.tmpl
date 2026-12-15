@@ -26,13 +26,13 @@ func(c <%.Controller%>) routes(mux *http.ServeMux, collection string) {
  edit:=web.Page("<%.Table%>/edit",(*<%.Controller%>).Edit)
  c.Views=loadViews(index,show,newPage,edit)
  web.NewRoutes(mux).Resources(collection,"id",web.Actions{
-  Index:web.Action(c,index.Run),
-  New:web.Action(c,newPage.Run),
-  Show:web.Action(c,show.Run),
-  Edit:web.Action(c,edit.Run),
-  Create:web.Action(c,(*<%.Controller%>).Create),
-  Update:web.Action(c,(*<%.Controller%>).Update),
-  Destroy:web.Action(c,(*<%.Controller%>).Destroy),
+  Index:htmlOnly(web.Action(c,index.Run)),
+  New:htmlOnly(web.Action(c,newPage.Run)),
+  Show:htmlOnly(web.Action(c,show.Run)),
+  Edit:htmlOnly(web.Action(c,edit.Run)),
+  Create:htmlOnly(web.Action(c,(*<%.Controller%>).Create)),
+  Update:htmlOnly(web.Action(c,(*<%.Controller%>).Update)),
+  Destroy:htmlOnly(web.Action(c,(*<%.Controller%>).Destroy)),
  })
 }
 

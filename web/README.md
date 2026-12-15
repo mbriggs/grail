@@ -192,6 +192,14 @@ The generated app embeds files at build time and has no file watcher.
 
 ## Response formats
 
+The scaffold wraps each resource action with `htmlOnly` from
+`web/application_controller.go`. It adds `Vary: Accept` and returns 406
+before dispatch when the request excludes HTML. For an endpoint that
+also serves JSON, replace that wrapper with a selector for both formats.
+The generator preserves existing application controllers. If yours
+predates this wrapper, copy [htmlOnly](../cmd/grail/scaffold/views.tmpl)
+into it before adding another resource.
+
 Offer bare media types in default order. The selector reads Accept only.
 A route that fixes a format can skip negotiation and its Vary entry.
 

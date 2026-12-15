@@ -12,13 +12,10 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
 ## Now · Ship one request end to end
 
 - [ ] **Generated app acceptance.** Run [TestNewApp](../cmd/grail/new_test.go)
-   for PostgreSQL and SQLite. Add a second resource, regenerate after a
-   schema change and preserve edited handlers. Use only public docs and
-   imports for a new app, including its request tests. Exercise unsupported
-   formats, malformed values, file inputs and secret redisplay.
-   Use the [review form](../COVERAGE.md#scaffold-onboarding) for scalar
-   references. Leave nested attributes out of this test. Verify partial-write
-   recovery. Compare markup edit latency and Go rebuilds.
+   for PostgreSQL and SQLite. Extend the [fresh shops](../COVERAGE.md#scaffold-onboarding)
+   with file inputs and secret redisplay checks. Use only public docs and
+   imports, including in request tests. Leave nested attributes out of this
+   test. Compare markup edit latency and Go rebuilds.
 
 ### Evidence required for the view layer
 

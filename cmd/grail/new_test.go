@@ -238,6 +238,11 @@ BEGIN SELECT RAISE(ABORT, 'unexpected update'); END;`
 	const file = "web/products_test.go"
 	edit(file, `"example.com/shop/web"`, `"example.com/shop/web"
  "example.com/shop/domain"`)
+	edit(file, "var token string", "var token, accept string")
+	edit(file, `handler.ServeHTTP(w, req)`, `
+ if accept!=""{req.Header.Set("Accept",accept)}
+ handler.ServeHTTP(w,req)
+ if w.Header().Get("Vary")!="Accept"{t.Fatalf("missing Vary on %s %s: %v",method,path,w.Header())}`)
 	edit(file, `values.Set("product[name]", "42")`, `
  if _, err := (domain.ProductInput{Name:"Cup", InventoryCount:-1}).Save(ctx,db,0); err == nil || !strings.Contains(err.Error(),"Cannot have negative stock.") {
     t.Fatal("direct validation",err)
@@ -248,7 +253,19 @@ BEGIN SELECT RAISE(ABORT, 'unexpected update'); END;`
 	edit(file, `request(path, url.Values{"_method": {"DELETE"}}, 303)`, `
  product, err := domain.Products.Where(domain.Products.Name.Eq("42")).First(ctx,db)
  if err != nil || product.PrivateNote != "internal" { t.Fatal(product,err) }
- request(path, url.Values{"_method": {"DELETE"}}, 303)`)
+ accept="application/json"
+ request(base,nil,406)
+ request(path,nil,406)
+ request(path+"/edit",nil,406)
+ request(base+"/new",nil,406)
+ request(base,url.Values{"product[name]":{"Unwanted"},"product[inventory_count]":{"1"}},406)
+ if found,err:=domain.Products.Where(domain.Products.Name.Eq("Unwanted")).Exists(ctx,db);err!=nil||found{t.Fatal(found,err)}
+ accept="text/html;q=0, */*"
+ request(path,url.Values{"_method":{"PATCH"},"product[name]":{"Changed"},"product[inventory_count]":{"1"}},406)
+ request(path,url.Values{"_method":{"DELETE"}},406)
+ accept="application/json, text/*;q=0.5"
+ if !strings.Contains(request(path,nil,200).Body.String(),"<dd>42</dd>"){t.Fatal("rejected write changed product")}
+ request(path,url.Values{"_method":{"DELETE"}},303)`)
 }
 
 func TestNewAppRejectsInvalidTargets(t *testing.T) {

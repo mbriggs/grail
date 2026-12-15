@@ -842,6 +842,14 @@ replacing the connection, then runs CRUD.
 The [measurements](docs/view-study.md#scalar-form-binding) exclude uploads
 and list controls.
 
+The generated `htmlOnly` middleware negotiates once before dispatch on
+each resource route. [Both shops](cmd/grail/new_test.go) check `Vary:
+Accept`, JSON-only requests, an explicit HTML exclusion alongside a
+wildcard and a permitted text wildcard. A 406 leaves no new product
+and preserves the original after update and delete attempts. This
+policy applies to the generated actions. Health and application-defined
+routes select their own formats.
+
 The [fresh review form](cmd/grail/new_test.go) posts two products and uses
 their assigned IDs to create and reassign a review. Duplicate, nonexistent
 and overflowing parent IDs return 422 without changing the saved parent.
