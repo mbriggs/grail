@@ -108,6 +108,9 @@ func (images emojiImages) card(m chat.Message) (messageCard, error) {
 	if m.Creator == nil {
 		return messageCard{}, errors.New("message creator was not loaded")
 	}
+	if m.Boosts == nil {
+		return messageCard{}, errors.New("message boosts were not loaded")
+	}
 	card := messageCard{fileCard: messageFile(m), CreatorID: m.CreatorID, CreatorName: m.Creator.Name, ClientMessageID: m.ClientMessageID, CreatedAt: m.CreatedAt}
 	if m.Body != "" {
 		card.Body = images.bodyMarkup(m)

@@ -19,7 +19,7 @@ func timelineFixture(n int) *page {
 	p.Viewer = chat.User{ID: 7, Name: "A <B>", PasswordDigest: "PRIVATE", EmailAddress: "private@example.org"}
 	p.Images = emojiImages{":wave:": 42}
 	for i := range n {
-		m := chat.Message{ID: int64(i + 1), RoomID: 3, CreatorID: 7, Creator: &p.Viewer, Body: "hello <all>", CreatedAt: time.Unix(100, 0).UTC()}
+		m := chat.Message{ID: int64(i + 1), RoomID: 3, CreatorID: 7, Creator: &p.Viewer, Boosts: []chat.Boost{}, Body: "hello <all>", CreatedAt: time.Unix(100, 0).UTC()}
 		p.Messages = append(p.Messages, m)
 	}
 	return p
@@ -218,10 +218,21 @@ func TestMessageViewDependencies(t *testing.T) {
 }
 
 func TestMessageMissingPreload(t *testing.T) {
-	for _, m := range []chat.Message{{}, {Creator: &chat.User{}, Boosts: []chat.Boost{{}}}} {
+	for _, m := range []chat.Message{
+		{Boosts: []chat.Boost{}},
+		{Creator: &chat.User{}},
+		{Creator: &chat.User{}, Boosts: []chat.Boost{{}}},
+	} {
 		body, err := renderChange(t.Context(), nil, "append", 1, m)
 		if err == nil || body != "" {
 			t.Fatalf("%q %v", body, err)
+		}
+		p := timelineFixture(2)
+		p.Messages[1] = m
+		for _, render := range []func() (template.HTML, error){p.Timeline, p.SearchResults} {
+			if html, err := render(); err == nil || html != "" {
+				t.Fatalf("incomplete list rendered %q, error %v", html, err)
+			}
 		}
 	}
 }

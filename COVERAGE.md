@@ -294,6 +294,8 @@ code. The private two-format helper is gone.
 compares timeline markup and append, replace and remove streams with the
 previous Go templates. Concurrent owner, member and administrator renders
 check edit controls on pages and their absence from shared streams.
+Timeline, search and append reject a missing creator, boost collection or
+booster without emitting partial HTML. An empty loaded collection renders.
 Nested viewer references fail at load time for the standalone receiver.
 The [cost comparison](docs/view-study.md#request-free-message-rendering)
 excludes database and socket I/O.

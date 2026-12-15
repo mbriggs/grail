@@ -473,9 +473,11 @@ changes. Reject missing behavior. Record public tradeoffs before adoption.
 - [x] **Joined scopes and ordering.** [Membership queries](../record/scope_rails_test.go)
   cover merge, regroup and fallback order. [Campfire](../examples/campfire/rooms_test.go)
   renders direct conversations by activity and shared rooms by name.
+- [x] **Required message preloads.** [Campfire](../examples/campfire/web/message_view_test.go)
+  distinguishes an unloaded collection from zero boosts before rendering
+  a timeline, search result or stream. Reading a Go field never issues SQL.
 - [ ] **Record behavior.** Continue the [record audit](record.md#what-belongs-where)
-  with strict and read-only
-  loading, heterogeneous preloads, longer through chains and revision
+  with read-only loading, heterogeneous preloads, longer through chains and revision
   capture from native SQL. Verify application equivalents before adding APIs.
 - [ ] **SQL messages and defaults (D5).** Exercise constraint precedence,
   ambiguous SQLite errors and explicit zero versus omission through

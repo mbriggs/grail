@@ -163,6 +163,7 @@ func (a *app) createMessage(w http.ResponseWriter, r *http.Request, q roomReques
 	w.Header().Add("Vary", "Accept")
 	if web.Negotiate(r, web.HTML, web.TurboStream) == web.TurboStream {
 		created.Creator = q.user
+		created.Boosts = []chat.Boost{}
 		a.writeChange(w, r, "append", created.ID, created)
 		return nil
 	}

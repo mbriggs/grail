@@ -43,7 +43,8 @@ A row here makes no claim that the whole family ships.
 | `from`, `joins`, `left_outer_joins`, `with`, `with_recursive` | Primitive sources, joins and common table expressions. Generated association keys. |
 | `left_joins` | Omit duplicate spelling. |
 | `preload`, `extract_associated` | Primitive separate loading. Composition for extraction, retaining owner order. |
-| `includes`, `eager_load`, `references`, `strict_loading`, `readonly` | Open. Distinguish filtering owners, hydrating children, missing loads and write prohibition. |
+| `strict_loading` | Rails guards lazy reads. Grail field access never queries. [Campfire](../examples/campfire/web/message_view_test.go) checks the required graph before rendering. A nil collection signals a missing preload. Unlike Ecto's `NotLoaded`, a nil singular pointer cannot distinguish absent from unloaded. |
+| `includes`, `eager_load`, `references`, `readonly` | Open. Distinguish filtering owners, hydrating children and write prohibition. |
 | `lock`, `optimizer_hints`, `annotate` | Native lock and statement facilities. Require an explicit transaction for a lock spanning calls. |
 | `extending` | Application functions over typed relations. |
 | `select`, `pluck`, `pick`, `ids` | Primitive typed projections. Composition for key projection. Keep partial results separate from tracked rows. |
