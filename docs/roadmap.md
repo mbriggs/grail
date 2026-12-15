@@ -373,6 +373,10 @@ can involve a package, editable generated code or a library integration.
 - [x] **Return after sign-in (D45).** [Campfire](../examples/campfire/PORT.md#returning-after-sign-in)
   checks local return paths through Chromium and a trusted proxy, including
   failed sign-in, background requests, invalid signatures and expiry.
+- [x] **Campfire password resets.** [Request and worker tests](../examples/campfire/password_reset_test.go)
+  cover throttling, capture rollback and retry, single use and session
+  rotation. [Chromium](../examples/campfire/testdata/password_reset.mjs)
+  follows the link back to the requested profile and checks cookie cleanup.
 - [ ] **Generated authentication.** Use the mail integration to deliver
   password resets. Exercise throttling, return paths, rotation, revocation
   and expiry. Regenerate records without overwriting editable handlers.

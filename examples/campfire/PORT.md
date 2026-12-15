@@ -212,8 +212,10 @@ cookie. Turbo frames, background fetches and writes leave it alone.
 A root visit or invalid or oversized destination clears it. Local paths
 must fit 2,048 bytes and the signed value must fit 3,800 bytes.
 
-Failed login keeps the destination. Establishing a session or signing
-out clears it. As with other signed cookies, a copied value can be
+Failed login keeps the destination. Both ordinary login and a successful
+[password reset](testdata/password_reset.mjs) return there when completed
+in the same browser. First run and invitation signup go home. Establishing
+a session or signing out clears the cookie. A copied value can be
 replayed until expiry. The destination authorizes the new session
 independently. [Chromium](testdata/return_after_login.mjs) exercises
 the failed login, background request and successful return. [HTTP

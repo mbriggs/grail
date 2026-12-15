@@ -139,8 +139,13 @@ func (a *app) signIn(w http.ResponseWriter, r *http.Request) {
 		web.Failure(w, r, err)
 		return
 	}
+	a.finishLogin(w, r, token)
+}
+
+func (a *app) finishLogin(w http.ResponseWriter, r *http.Request, token string) {
+	target := a.returnPath(r)
 	setSession(w, r, token)
-	if err := dispatch.Redirect(w, r, a.returnPath(r), http.StatusFound); err != nil {
+	if err := dispatch.Redirect(w, r, target, http.StatusFound); err != nil {
 		web.Failure(w, r, err)
 	}
 }

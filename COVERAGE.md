@@ -385,7 +385,9 @@ email and leaves the password blank, as in Campfire's Rails sign-in view.
 sign-in, credential rotation and logout with a shared cookie jar. A
 profile notice previously appeared on account settings when another tab
 opened it first. Each screen now consumes its own fixed code on GET.
-[Chromium](examples/campfire/testdata/password_reset.mjs) submitted an
+[Chromium](examples/campfire/testdata/password_reset.mjs) returned to
+the requested profile after password reset, checked that the browser
+discarded the return cookie, then submitted an
 open editor after logout in another tab, received 403 and followed a fresh
 GET to sign-in. Replaying a complete revoked cookie and token pair through
 the HTTP handler also left the user unchanged.

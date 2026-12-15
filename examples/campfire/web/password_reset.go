@@ -96,6 +96,6 @@ func (a *app) resetPassword(w http.ResponseWriter, r *http.Request) {
 		web.Failure(w, r, err)
 	default:
 		a.disconnectSessions(r.Context(), rotation.Revoked, true)
-		signedIn(w, r, rotation.Token)
+		a.finishLogin(w, r, rotation.Token)
 	}
 }

@@ -26,7 +26,8 @@ When email verification is disabled, invitation signup allows ten submissions pe
 The development server generates a new stream signing key on each start. Set `CAMPFIRE_STREAM_KEY` to the same dedicated secret on every server to keep stream names valid across restarts and replicas. Use a randomly generated value of at least 32 bytes. The environment value is used verbatim.
 
 Opening a protected page while signed out returns you there after a
-successful sign-in. The same rotating key signs a separate, short-lived
+successful sign-in or password reset in the same browser.
+The same rotating key signs a separate, short-lived
 `return_to` cookie. It contains the local path and query in readable
 form. Keep secrets out of those URLs. Only GET requests marked as
 document navigations can set the destination. The last such page wins
