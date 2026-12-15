@@ -263,6 +263,23 @@ database failure, process death and subscriber executor scheduling outside
 this check. Application code, APIs, generated files and production SQL
 are unchanged. Build and allocation costs were not measured.
 
+## Repeated labels under contention
+
+[SQLite label sheets](examples/sqlite/sheet_test.go) request 100 alternating
+copies of two products while another connection owns the WAL writer.
+With a zero busy timeout, the old handler made 100 fetch reads and reported
+100 warnings. It now makes one fetch read and reports one warning after
+the batch lookup. The first request after rollback makes two fetch reads,
+then the warm sheet needs only the batch. All three responses match.
+A missing label followed by an unreadable encrypted hit leaves the miss
+unpublished. The [Solid Cache comparison](cache/testdata/failsafe.rb)
+covers transient failures per call. The sheet owns the fallback policy.
+
+This adds 21 net application lines, one private printer and no framework,
+generated code or public surface. Cache events count operations. SQL
+statements, allocations, compile time and archive size were unmeasured.
+There is no cross-request suppression or wall-clock bound.
+
 ## Cache expiration and listener probes
 
 [Local cache tests](cache/local_test.go) replace a loaded backend entry

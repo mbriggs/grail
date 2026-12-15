@@ -15,6 +15,7 @@ import (
 
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/report"
 	sqlite3 "modernc.org/sqlite/lib"
 )
 
@@ -88,7 +89,7 @@ func exerciseSheet(t *testing.T, sharded bool) {
 	readOnly(err)
 	mux := http.NewServeMux()
 	mux.Handle("GET /labels", LabelSheet(reader, backend))
-	var generated, localHits, batchHits int
+	var generated, reads, batchHits int
 	observed := cache.WithObserver(ctx, func(_ context.Context, event cache.Event) {
 		switch event.Kind {
 		case cache.Generate:
@@ -96,11 +97,11 @@ func exerciseSheet(t *testing.T, sharded bool) {
 		case cache.ReadMulti:
 			batchHits += event.Hits
 		case cache.Read:
-			localHits += event.LocalHits
+			reads++
 		}
 	})
 	request := func(query string, want int) string {
-		generated, localHits, batchHits = 0, 0, 0
+		generated, reads, batchHits = 0, 0, 0
 		t.Helper()
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, httptest.NewRequestWithContext(observed, "GET", "/labels?"+query, nil))
@@ -114,8 +115,8 @@ func exerciseSheet(t *testing.T, sharded bool) {
 	request(strings.Repeat("id=1&", 101), 400)
 	const query = "id=1&id=2&id=1"
 	first := request(query, 200)
-	if generated != 2 || localHits != 1 || batchHits != 0 {
-		t.Fatal("cold sheet", generated, localHits, batchHits)
+	if generated != 2 || reads != 2 || batchHits != 0 {
+		t.Fatal("cold sheet", generated, reads, batchHits)
 	}
 	if strings.Count(first, "&lt;Tea&gt;") != 2 || strings.Count(first, "Coffee") != 1 || strings.Index(first, "Coffee") < strings.Index(first, "&lt;Tea&gt;") || strings.LastIndex(first, "&lt;Tea&gt;") < strings.Index(first, "Coffee") {
 		t.Fatal(first)
@@ -143,8 +144,8 @@ func exerciseSheet(t *testing.T, sharded bool) {
 	if warm := request(query, 200); warm != first {
 		t.Fatal(warm)
 	}
-	if generated != 0 || localHits != 3 || batchHits != 2 {
-		t.Fatal("warm sheet", generated, localHits, batchHits)
+	if generated != 0 || reads != 0 || batchHits != 2 {
+		t.Fatal("warm sheet", generated, reads, batchHits)
 	}
 	if err := sweep.Rollback(); err != nil {
 		t.Fatal(err)
@@ -156,8 +157,8 @@ func exerciseSheet(t *testing.T, sharded bool) {
 	if next := request(query, 200); strings.Count(next, "7 in stock") != 2 {
 		t.Fatal(next)
 	}
-	if generated != 1 || localHits != 2 || batchHits != 1 {
-		t.Fatal("edited sheet", generated, localHits, batchHits)
+	if generated != 1 || reads != 1 || batchHits != 1 {
+		t.Fatal("edited sheet", generated, reads, batchHits)
 	}
 }
 
@@ -184,6 +185,7 @@ func TestEncryptedLabelRotation(t *testing.T) {
 	old, next := make([]byte, 32), make([]byte, 32)
 	rand.Read(old)
 	rand.Read(next)
+	query := "/labels?id=1&id=1"
 	request := func(status int, keys ...[]byte) string {
 		t.Helper()
 		ring, err := cache.NewKeyring(keys...)
@@ -191,7 +193,7 @@ func TestEncryptedLabelRotation(t *testing.T) {
 			t.Fatal(err)
 		}
 		w := httptest.NewRecorder()
-		EncryptedLabelSheet(shop, labels, ring).ServeHTTP(w, httptest.NewRequestWithContext(ctx, "GET", "/labels?id=1&id=1", nil))
+		EncryptedLabelSheet(shop, labels, ring).ServeHTTP(w, httptest.NewRequestWithContext(ctx, "GET", query, nil))
 		if w.Code != status {
 			t.Fatalf("expected %d, got %d", status, w.Code)
 		}
@@ -220,4 +222,91 @@ func TestEncryptedLabelRotation(t *testing.T) {
 		t.Fatal(updated)
 	}
 	request(500, old)
+
+	// A miss before an unreadable hit must not publish under the wrong key.
+	if _, err := (inventory.ProductInput{Name: "Second"}).Create(ctx, shop); err != nil {
+		t.Fatal(err)
+	}
+	query = "/labels?id=2&id=1"
+	if failed := request(500, old); strings.Contains(failed, "Second") {
+		t.Fatal("partial response")
+	}
+	if _, hit, err := labels.Get(ctx, "2"); err != nil || hit {
+		t.Fatal("wrote during failed rotation", hit, err)
+	}
+	if ok := request(200, next); !strings.Contains(ok, "Second") {
+		t.Fatal(ok)
+	}
+}
+
+func TestBusyLabelSheet(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	dir := t.TempDir()
+	shop, err := Open(ctx, filepath.Join(dir, "shop.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer shop.Close()
+	for _, name := range []string{"Tea & biscuits", "Coffee"} {
+		if _, err := (inventory.ProductInput{Name: name}).Create(ctx, shop); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := filepath.Join(dir, "labels.db")
+	labels, err := OpenLabels(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer labels.DB.Close()
+	writer, err := OpenLabels(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.DB.Close()
+	if _, err := labels.DB.ExecContext(ctx, "PRAGMA busy_timeout=0"); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := writer.DB.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	var warnings, reads int
+	ctx = report.WithSubscriber(ctx, "labels", func(_ context.Context, e report.Event) {
+		if e.Source != "inventory.labels" || !e.Handled {
+			t.Error(e)
+		}
+		warnings++
+	})
+	ctx = cache.WithObserver(ctx, func(_ context.Context, e cache.Event) {
+		if e.Kind == cache.Read && e.During == cache.Fetch {
+			reads++
+		}
+	})
+	request := func() string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(ctx, "GET", "/labels?"+strings.Repeat("id=01&id=2&", 50), nil)
+		LabelSheet(shop, labels).ServeHTTP(w, req)
+		if w.Code != 200 || strings.Count(w.Body.String(), "Tea &amp; biscuits") != 50 || strings.Count(w.Body.String(), "Coffee") != 50 {
+			t.Fatal(w.Code, w.Body)
+		}
+		return w.Body.String()
+	}
+	first := request()
+	if warnings != 1 || reads != 1 {
+		t.Fatalf("one busy writer caused %d warnings and %d fetch reads", warnings, reads)
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	reads = 0
+	if request() != first || reads != 2 || warnings != 1 {
+		t.Fatal("recovery", reads, warnings)
+	}
+	reads = 0
+	if request() != first || reads != 0 || warnings != 1 {
+		t.Fatal("warm", reads, warnings)
+	}
 }

@@ -36,10 +36,24 @@ var label = template.Must(template.New("label").Parse(`<strong>{{.Name}}</strong
 // ProductLabel renders a committed product snapshot. The namespace tracks
 // template changes and the lock version tracks changes to product data.
 func ProductLabel(ctx context.Context, store LabelCache, product inventory.Product) ([]byte, error) {
-	return productLabel(ctx, cache.Typed(store.Local(), cache.Text[string]{}), product)
+	printer := labelPrinter{store: cache.Typed(store.Local(), cache.Text[string]{})}
+	html, err := printer.print(ctx, product)
+	if err != nil {
+		return nil, err
+	}
+	return []byte(html), nil
 }
 
-func productLabel(ctx context.Context, store cache.Values[string], product inventory.Product) ([]byte, error) {
+// One busy cache writer should cost at most one failed fetch per sheet.
+type labelPrinter struct {
+	store cache.Values[string]
+	busy  bool
+}
+
+func (p *labelPrinter) print(ctx context.Context, product inventory.Product) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	key := strconv.FormatInt(product.ID, 10)
 	revision := strconv.FormatInt(product.LockVersion, 10)
 	render := func(context.Context) (string, error) {
@@ -49,18 +63,19 @@ func productLabel(ctx context.Context, store cache.Values[string], product inven
 		}
 		return buf.String(), nil
 	}
-	html, err := store.WithVersion(revision).Fetch(ctx, key, cache.FetchOptions{TTL: time.Hour}, render)
+	if p.busy {
+		return render(ctx)
+	}
+	html, err := p.store.WithVersion(revision).Fetch(ctx, key, cache.FetchOptions{TTL: time.Hour}, render)
 	// This renderer is pure and the product is already loaded. A failed
 	// cache write may follow a successful render, so only repeat safe work.
-	if dbErr, ok := errors.AsType[*sqlite.Error](err); ok && dbErr.Code()&255 == sqlite3.SQLITE_BUSY {
+	if dbErr, ok := errors.AsType[*sqlite.Error](err); ok && report.Single(err) && dbErr.Code()&255 == sqlite3.SQLITE_BUSY {
 		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			return "", ctx.Err()
 		}
 		report.Send(ctx, err, report.Options{Source: "inventory.labels"})
-		html, err = render(ctx)
+		p.busy = true
+		return render(ctx)
 	}
-	if err != nil {
-		return nil, err
-	}
-	return []byte(html), nil
+	return html, err
 }

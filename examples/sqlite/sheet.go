@@ -32,7 +32,7 @@ func labelSheet(shop *sql.DB, labels LabelCache, keys *cache.Keyring) http.Handl
 			http.Error(w, "Choose between 1 and 100 labels.", http.StatusBadRequest)
 			return
 		}
-		ids := make([]int64, len(raw))
+		order := make([]string, len(raw))
 		requested := make([]record.Key[inventory.Product], len(raw))
 		for i, s := range raw {
 			id, err := strconv.ParseInt(s, 10, 64)
@@ -40,7 +40,7 @@ func labelSheet(shop *sql.DB, labels LabelCache, keys *cache.Keyring) http.Handl
 				http.Error(w, "Invalid product ID.", http.StatusBadRequest)
 				return
 			}
-			ids[i] = id
+			order[i] = strconv.FormatInt(id, 10)
 			requested[i] = inventory.Products.Key(id)
 		}
 		products, err := inventory.Products.FindMany(ctx, shop, requested...)
@@ -52,33 +52,39 @@ func labelSheet(shop *sql.DB, labels LabelCache, keys *cache.Keyring) http.Handl
 			http.Error(w, "Unable to read products.", http.StatusInternalServerError)
 			return
 		}
-		byID := make(map[int64]inventory.Product, len(products))
+		byID := make(map[string]inventory.Product, len(products))
 		versions := make(map[string]string, len(products))
 		for _, product := range products {
-			byID[product.ID] = product
-			versions[strconv.FormatInt(product.ID, 10)] = strconv.FormatInt(product.LockVersion, 10)
+			key := strconv.FormatInt(product.ID, 10)
+			byID[key] = product
+			versions[key] = strconv.FormatInt(product.LockVersion, 10)
 		}
-		// Warm the request once. Repeated products share hits and newly rendered
-		// labels, while each render still checks the product's revision.
-		local := labels.Local()
-		if _, err := local.GetVersions(ctx, versions); err != nil {
-			http.Error(w, "Unable to load labels.", http.StatusInternalServerError)
-			return
-		}
-		values := cache.Typed(local, cache.Text[string]{})
+		values := cache.Typed(labels.Local(), cache.Text[string]{})
 		if keys != nil {
 			values = values.Encrypted(*keys)
 		}
+		// Decode every hit before rendering any misses. A busy writer must
+		// never mask an unreadable encrypted label elsewhere on the sheet.
+		rendered, err := values.GetVersions(ctx, versions)
+		if err != nil {
+			http.Error(w, "Unable to load labels.", http.StatusInternalServerError)
+			return
+		}
+		printer := labelPrinter{store: values}
 		var page bytes.Buffer
 		page.WriteString(`<!doctype html><meta charset="utf-8"><title>Inventory labels</title><ol>`)
-		for _, id := range ids {
-			data, err := productLabel(ctx, values, byID[id])
-			if err != nil {
-				http.Error(w, "Unable to render labels.", http.StatusInternalServerError)
-				return
+		for _, key := range order {
+			data, ok := rendered[key]
+			if !ok {
+				data, err = printer.print(ctx, byID[key])
+				if err != nil {
+					http.Error(w, "Unable to render labels.", http.StatusInternalServerError)
+					return
+				}
+				rendered[key] = data
 			}
 			page.WriteString("<li>")
-			page.Write(data)
+			page.WriteString(data)
 			page.WriteString("</li>")
 		}
 		page.WriteString("</ol>")

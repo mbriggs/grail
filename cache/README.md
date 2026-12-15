@@ -305,6 +305,8 @@ can render the current product after a busy cache reports a warning.
 [Three simultaneous misses](../examples/sqlite/labels_test.go) meet
 behind a WAL writer. One request cancels before claiming. The other two
 each report a busy database and render independently without publishing.
+[A label sheet](../examples/sqlite/sheet.go) stops trying to fill misses
+after one busy fetch and reuses each rendered label for repeated copies.
 A failed invalidation or counter change still reaches its caller.
 
 ## Events and statistics

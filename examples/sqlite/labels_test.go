@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -120,19 +121,21 @@ func TestLabelFormatUpgrade(t *testing.T) {
 			generated++
 		}
 	})
-	got, err := productLabel(ctx, current, product)
-	if err != nil || !bytes.Equal(first, got) || generated != 0 {
-		t.Fatal(string(got), generated, err)
+	printer := labelPrinter{store: current}
+	got, err := printer.print(ctx, product)
+	if err != nil || string(first) != got || generated != 0 {
+		t.Fatal(got, generated, err)
 	}
 	product.LockVersion++
 	product.InventoryCount++
-	next, err := productLabel(ctx, current, product)
-	if err != nil || generated != 1 || !bytes.Contains(next, []byte("3 in stock")) {
-		t.Fatal(string(next), generated, err)
+	next, err := printer.print(ctx, product)
+	if err != nil || generated != 1 || !strings.Contains(next, "3 in stock") {
+		t.Fatal(next, generated, err)
 	}
-	rolledBack, err := productLabel(ctx, previous, product)
-	if err != nil || generated != 1 || !bytes.Equal(next, rolledBack) {
-		t.Fatal(string(rolledBack), generated, err)
+	printer.store = previous
+	rolledBack, err := printer.print(ctx, product)
+	if err != nil || generated != 1 || next != rolledBack {
+		t.Fatal(rolledBack, generated, err)
 	}
 }
 
