@@ -573,6 +573,25 @@ For negative controls, remove the decoded double-slash check in
 `LocalPath` or accept any two checkbox values in `params.Checkbox`.
 The seeds reject both mutations (`/%2Fhost` and reversed controls).
 
+## SQLite failure recovery
+
+[TestSQLiteJobRecovery](cmd/grail/jobs_test.go) initially failed with
+`jobs require PostgreSQL`. The command now opens an existing SQLite file,
+lists failures without decoding payloads and acts on a reviewed selection
+in one transaction. A trigger aborts the second deletion. The first job
+must still be available to retry. Wrong queues, duplicate IDs, malformed
+IDs and stale generations cannot remove unrelated work.
+[TestFailureGeneration](job/sqlite/typed_test.go) parks the same job twice
+through a real worker and attempts discard with both generations.
+
+The [release rehearsal](cmd/grail/release_test.go) parks a print job in
+the first SQLite shop. After upgrade, the operator lists it, retries it
+and attempts a stale discard through the generated launcher. The
+[transactional consumer](cmd/grail/testdata/release_sqlite.go) delivers
+once and then finds the queue empty. The [live Solid Queue comparison](#worker-loss-and-administration)
+exercises retry and discard on PostgreSQL. SQLite's writer serialization
+and generation check are verified locally.
+
 ## Worker loss and administration
 
 [The live Solid Queue test](job/process_loss_test.go) starts a Ruby

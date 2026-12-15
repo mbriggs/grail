@@ -163,6 +163,27 @@ since the last pass. After repairing the cause, call
 `Labels.Retry(ctx, db, failure.FailureID)`. Check both the error and the
 returned boolean. A stale selection returns false. Each terminal failure increments a generation on the job. An
 old retry cannot restart a newer failure, even in the same millisecond.
+Use `Labels.Discard(ctx, db, failure.FailureID)` to delete a parked job
+permanently with the same checks.
+
+### Recover failed labels
+
+Set `GRAIL_SQLITE_PATH` to the inventory database file. A generated
+SQLite shop's `bin/grail` sets this automatically for its own database.
+
+```sh
+grail jobs:failures inventory.labels
+```
+
+Each line is a JSON object. Treat the error message as sensitive.
+Pass the last printed ID after the queue name for the next 100 rows.
+For example, if the reviewed ID is `failure-42-3`, retry the third
+failure of job 42 after fixing the printer with
+`grail jobs:retry inventory.labels failure-42-3`. To permanently remove
+a failed label instead, use `jobs:discard`. Both commands accept multiple
+IDs in one transaction and print the number changed. Duplicates, resolved
+failures and selections from another queue count as zero.
+
 Stored diagnostics retain the first 8,192 Unicode characters, replacing
 invalid UTF-8 and NUL with U+FFFD. Callers receive the original error.
 Failure to record an outcome instead reports a storage error and keeps the idle

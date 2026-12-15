@@ -1,6 +1,8 @@
 # PostgreSQL jobs
 
 For [SQLite queues](../examples/sqlite/README.md#queue-a-label-after-a-stock-edit), use `github.com/mbriggs/grail/job/sqlite` with the same `job.Worker`.
+See [SQLite failure recovery](../examples/sqlite/README.md#recover-failed-labels)
+for the CLI commands and two-part failure IDs.
 
 Run `grail generate install job` and `grail db:migrate` on a fresh database.
 Commit the [job baseline](migrations/001_job_baseline.sql) and

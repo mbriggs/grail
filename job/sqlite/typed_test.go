@@ -296,4 +296,13 @@ func TestFailureGeneration(t *testing.T) {
 	if latest.JobID != second.JobID || latest.Generation != second.Generation+1 {
 		t.Fatal(latest.FailureID)
 	}
+	if ok, err := queue.Discard(ctx, other, second.FailureID); err != nil || ok {
+		t.Fatal(ok, err)
+	}
+	if ok, err := queue.Discard(ctx, db, latest.FailureID); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if rows, err := queue.Failures(ctx, other, 0, 2); err != nil || len(rows) != 1 || rows[0] != first {
+		t.Fatal(len(rows), err)
+	}
 }

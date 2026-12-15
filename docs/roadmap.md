@@ -76,13 +76,16 @@ handlers for streaming and other paths where they are simpler.
 - [ ] **Exercise missing workflows.** Reconcile the [remaining scope](../COVERAGE.md#work-remaining)
   and [Active Record ledger](../ACTIVE_RECORD.md). Include advanced
   associations and lifecycle behavior, native SQL, SQLite job operations
-  and CLI recovery, cache expiry, realtime clients, internationalization,
+  beyond [failure recovery](parity.md#failed-job-recovery), cache expiry, realtime clients, internationalization,
   mail, rich text and attachments. Include upstream scenarios beyond
   Campfire. Preserve the behavior even when the Go implementation differs.
 - [ ] **Turn gaps into work.** Order the next application tests by impact
   and dependency. Ship and verify each port. Keep open engine differences
   explicit and link closed items to evidence. A completed inventory alone
   does not establish parity.
+  For SQLite queues, follow recovery with queue status and pause/resume.
+  Test a paused queue with a live claim, scheduled work and a retried job
+  before adding priorities or concurrency limits.
 
 ## 4. Release readiness
 

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"testing"
 
@@ -24,6 +25,13 @@ func TestUpgrade(t *testing.T) {
 	if os.Getenv("SHOP_STAGE") == "enqueue" {
 		if err := q.Enqueue(ctx, db, "Tea"); err != nil {
 			t.Fatal(err)
+		}
+		offline := errors.New("printer offline")
+		runner := sqlitejob.Runner[string]{Queue: q, Attempts: 1}
+		if worked, err := runner.Poll(db, func(context.Context, int64, string) error {
+			return offline
+		})(ctx); !worked || !errors.Is(err, offline) {
+			t.Fatal(worked, err)
 		}
 		return
 	}

@@ -143,6 +143,20 @@ independent of the renderer's measured value.
 | Active Storage | [Campfire files](../COVERAGE.md#attachment-downloads) cover authorization, rollback, byte ranges and deletion. [Storage](../storage/README.md) serves binary originals and inline PNGs with one byte range. Rails allows additional configured ranges and inline types. | [SQLite product photos](../examples/sqlite/README.md#shared-product-photos) share local originals, issue revocable thumbnail links and sweep abandoned files. [Rails browser uploads](../COVERAGE.md#direct-browser-uploads) use the [public metadata and PUT checks](../storage/README.md#direct-browser-uploads) for SHA-256 and retries on local disk. Applications sign separate upload, edit and read grants. [JPEG previews](../COVERAGE.md#jpeg-orientation) honor all eight Exif orientations. Remote services and provider recovery remain open. |
 | Action Text | [Parse](../richtext/content.go) returns sanitized display and plain text. The [document API](../richtext/document.go) separates verification from visibility across posting, editing, indexing and replay. | [Live alerts](../examples/campfire/PORT.md#live-alerts) cover revocation between attempts. Offline Web Push remains open. |
 
+### Failed job recovery
+
+Solid Queue [resets execution counters before retry](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/app/models/solid_queue/failed_execution.rb)
+and [deletes selected jobs on discard](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/app/models/solid_queue/execution.rb).
+Compare the [retry tests](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/test/models/solid_queue/failed_execution_test.rb)
+and [bulk discard tests](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/test/models/solid_queue/job_test.rb).
+Both Grail engines expose inspection, retry and discard through the CLI.
+PostgreSQL names a failed execution. SQLite keeps one row per job, so
+[the operator selects a job and generation](../examples/sqlite/README.md#recover-failed-labels).
+This preserves the worker's deduplication key without letting a stale
+command affect a later failure. The [shop upgrade](../COVERAGE.md#sqlite-failure-recovery)
+exercises a printer outage. SQLite still lacks queue statistics, pause,
+priority, concurrency controls, recurring tasks and batches.
+
 ## Supporting application behavior
 
 [signed](../signed/README.md), [calendar](../calendar/README.md) and

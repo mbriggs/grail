@@ -51,11 +51,20 @@ func (q Queue[T]) Failures(ctx context.Context, db *sql.DB, afterJobID int64, li
 // Retry resets the attempt budget only for this queue and failure.
 // A stale selection returns false even if the job has already failed again.
 func (q Queue[T]) Retry(ctx context.Context, db sqlite.Execer, id FailureID) (bool, error) {
-	if q == "" || id.JobID <= 0 || id.Generation <= 0 {
+	return resolve(ctx, db, string(q), id, `UPDATE grail_jobs_pending SET failed_at=NULL,last_error=NULL,attempts=0,available_at=0`)
+}
+
+// Discard permanently removes this parked failure. Stale selections,
+// including a retried job that has since failed again, return false.
+func (q Queue[T]) Discard(ctx context.Context, db sqlite.Execer, id FailureID) (bool, error) {
+	return resolve(ctx, db, string(q), id, "DELETE FROM grail_jobs_pending")
+}
+
+func resolve(ctx context.Context, db sqlite.Execer, queue string, id FailureID, statement string) (bool, error) {
+	if queue == "" || id.JobID <= 0 || id.Generation <= 0 {
 		return false, errors.New("sqlitejob: expected a queue and valid failure ID")
 	}
-	result, err := db.ExecContext(ctx, `UPDATE grail_jobs_pending SET failed_at=NULL,last_error=NULL,attempts=0,available_at=0
- WHERE queue=? AND id=? AND failures=? AND failed_at IS NOT NULL`, string(q), id.JobID, id.Generation)
+	result, err := db.ExecContext(ctx, statement+" WHERE queue=? AND id=? AND failures=? AND failed_at IS NOT NULL", queue, id.JobID, id.Generation)
 	if err != nil {
 		return false, err
 	}

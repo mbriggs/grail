@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/zip"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"os"
@@ -171,6 +172,19 @@ func releasedShop(t *testing.T, backend string, env []string) {
 	run("bin/grail", "g", "scaffold", "Review", "product:references", "body:text")
 	run("bin/grail", "db:migrate")
 	run("bin/grail", "db:generate", "--check")
+	if backend == "sqlite" {
+		page := run("bin/grail", "jobs:failures", "shop.print")
+		var row struct{ ID, LastError string }
+		if err := json.Unmarshal([]byte(page), &row); err != nil || row.LastError != "printer offline" || row.ID == "" || strings.Contains(page, "Tea") {
+			t.Fatal(page, err)
+		}
+		if n := run("bin/grail", "jobs:retry", "shop.print", row.ID); n != "1" {
+			t.Fatal(n)
+		}
+		if n := run("bin/grail", "jobs:discard", "shop.print", row.ID); n != "0" {
+			t.Fatal(n)
+		}
+	}
 	exercise("deliver")
 
 	// Repeat the public guide on the upgraded shop, which already has jobs.

@@ -4,12 +4,17 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"io/fs"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/internal/sqlitefile"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/migrate"
 )
 
 func TestJobsUsage(t *testing.T) {
@@ -183,5 +188,84 @@ func TestJobsStatusLatency(t *testing.T) {
 	}
 	if status.Ready != 1 || status.Scheduled != 1 || status.Latency < 61*time.Minute || status.Latency >= 62*time.Minute || status.HumanLatency != status.Stats.HumanLatency() || !strings.Contains(status.HumanLatency, "1 minute") {
 		t.Fatal(buf.String())
+	}
+}
+
+func TestSQLiteJobRecovery(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	dir := t.TempDir()
+	file := "labels ?#.db"
+	app := cli{dir: dir, env: map[string]string{"GRAIL_SQLITE_PATH": file, "DATABASE_URL": "invalid"}}
+	path := app.path(file)
+	if err := app.run(ctx, []string{"jobs:discard", "labels", "failure-1-1"}); err == nil {
+		t.Fatal("missing database")
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("created missing database")
+	}
+	runner := migrate.Runner{SQLitePath: path, Sources: []fs.FS{sqlitejob.Migrations()}}
+	if err := runner.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sqlitefile.Open(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO grail_jobs_pending(queue,payload,failed_at,failures,attempts,last_error)
+	VALUES ('labels',cast('sensitive' as blob),1000,1,5,'broken'),('labels',X'00',2000,2,7,'second')`)
+	run := func(args string) string {
+		t.Helper()
+		var out bytes.Buffer
+		if err := sqliteJobs(ctx, path, strings.Fields(args), &out); err != nil {
+			t.Fatal(args, err)
+		}
+		return strings.TrimSpace(out.String())
+	}
+	if got := run("jobs:failures labels"); strings.Contains(got, "sensitive") || !strings.Contains(got, `"ID":"failure-1-1"`) || len(strings.Split(got, "\n")) != 2 {
+		t.Fatal(got)
+	}
+	if got := run("jobs:failures labels failure-1-1"); strings.Contains(got, "broken") || !strings.Contains(got, `"ID":"failure-2-2"`) {
+		t.Fatal(got)
+	}
+	for _, s := range []string{"1", "failure-1", "failure-1-0", "failure-01-1", "failure-1-1 extra", "failure-1-1 failure-2--2"} {
+		if err := app.run(ctx, strings.Fields("jobs:discard labels "+s)); err == nil {
+			t.Fatal(s)
+		}
+	}
+	exec("CREATE TRIGGER refuse BEFORE DELETE ON grail_jobs_pending WHEN old.id=2 BEGIN SELECT RAISE(ABORT,'busy'); END")
+	if err := app.run(ctx, strings.Fields("jobs:discard labels failure-1-1 failure-2-2")); err == nil {
+		t.Fatal("ignored second failure")
+	}
+	exec("DROP TRIGGER refuse")
+	if err := app.run(ctx, strings.Fields("jobs:retry labels failure-1-1")); err != nil {
+		t.Fatal(err)
+	}
+	var attempts int
+	if err := db.QueryRowContext(ctx, "SELECT attempts FROM grail_jobs_pending WHERE id=1 AND failed_at IS NULL AND available_at=0").Scan(&attempts); err != nil || attempts != 0 {
+		t.Fatal(attempts, err)
+	}
+
+	for _, op := range []string{"jobs:discard labels failure-1-1 failure-2-1", "jobs:discard mail failure-2-2", "jobs:retry labels failure-1-1"} {
+		if got := run(op); got != "0" {
+			t.Fatal(op, got)
+		}
+	}
+	if got := run("jobs:discard labels failure-2-2 failure-2-2"); got != "1" {
+		t.Fatal(got)
+	}
+	if got := run("jobs:failures labels"); got != "" {
+		t.Fatal(got)
+	}
+	var remaining int
+	if err := db.QueryRowContext(ctx, "SELECT id FROM grail_jobs_pending").Scan(&remaining); err != nil || remaining != 1 {
+		t.Fatal(remaining, err)
 	}
 }

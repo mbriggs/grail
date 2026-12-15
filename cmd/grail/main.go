@@ -33,7 +33,8 @@ grail db:schema:dump|db:schema:load
 grail db:generate [--sqlite FILE] [--check]
 grail db:inspect [--namespace public | --sqlite FILE]
 
-` + jobsUsage + `
+PostgreSQL jobs
+` + jobsUsage + "\n\n" + sqliteJobsUsage + `
 
 Use --sqlite FILE for migrations, status, prepare, setup, seed, snapshots and records.
 Otherwise set DATABASE_URL to a PostgreSQL URL. GRAIL_ENV defaults to development.
@@ -106,7 +107,7 @@ func (c cli) run(ctx context.Context, args []string) error {
 	}
 	if strings.HasPrefix(args[0], "jobs:") {
 		if sqliteDefault != "" {
-			return errors.New("jobs require PostgreSQL")
+			return sqliteJobs(ctx, c.path(sqliteDefault), args, os.Stdout)
 		}
 		return jobs(ctx, c.getenv("DATABASE_URL"), args, os.Stdout)
 	}
