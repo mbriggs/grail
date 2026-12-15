@@ -42,11 +42,19 @@ type checker struct {
 func main() {
 	var requireFlag string
 	var repeat int
-	var noSkips bool
+	var noSkips, fuzz bool
 	flag.StringVar(&requireFlag, "require", "", "space-separated package.TestName requirements")
 	flag.IntVar(&repeat, "repeat", 1, "expected passing runs per required test")
 	flag.BoolVar(&noSkips, "no-skips", false, "treat every skipped test as unexpected")
+	flag.BoolVar(&fuzz, "list-fuzz", false, "extract targets from go test -json -list '^Fuzz'")
 	flag.Parse()
+	if fuzz {
+		if err := listFuzz(os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	req, err := parseRequirements(requireFlag, repeat)
 	if err != nil {

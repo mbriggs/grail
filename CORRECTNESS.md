@@ -194,11 +194,14 @@ packages for Windows amd64 without running the binaries. It also runs
 [golangci-lint](.golangci.yml) for staticcheck SA diagnostics,
 HTTP response body leaks and duration multiplication.
 
-`bin/verify fuzz` discovers every `Fuzz*` target
-in the module and fuzzes each one for five seconds by default. The runner
-checks a discovery floor. A count cannot detect one target replacing another.
-Fuzz workers run outside testlog without the race detector. Full mode
-runs the seed corpus under the race detector.
+`bin/verify fuzz` [lists compiled targets](tools/testlog/fuzz.go)
+using `go test -json -list '^Fuzz'` and fuzzes each for five seconds by
+default. It requires a minimum count and positive executions in the Go
+fuzzer's progress report. An unmatched name or a run that only gathers
+baseline coverage fails even when Go exits successfully. Increase
+`GRAIL_FUZZTIME` if the existing corpus takes longer. A count cannot
+detect one target replacing another. Mutation runs use Go's text log
+without the race detector. Full mode runs seeds under the race detector.
 Full mode lists skipped tests and fails on unexpected skips. Only missing external
 reference dependencies are optional, and the required histories always fail on skips.
 All modes using testlog reject package skips except Go’s no-test-files
@@ -216,7 +219,8 @@ external tests. Locally, set `GRAIL_PLAYWRIGHT` to the playwright-core
 package directory to include Chrome. Without it, the command excludes
 `TestBrowser*` and `TestLiveBrowsers`. [TestNewApp](cmd/grail/new_test.go)
 also runs a browser subtest inside each generated shop when Playwright
-is configured and checks its pass line in the child test output.
+is configured, checks its pass line and rejects skips in both the initial
+and edited shop's child test output.
 CI sets `GRAIL_VERIFY_ALL_EXTERNAL=1`
 to require that dependency. CI uses the [locked gems](tools/reference/Gemfile.lock)
 and sets `GRAIL_BROWSER_CHANNEL=chromium` for Playwright’s matching Chrome

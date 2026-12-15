@@ -23,6 +23,27 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
   rendering. Keep membership checks at the write boundary. Remove
   superseded registration and guards where the public path covers them.
 
+## Verification work alongside each workflow
+
+- [ ] **Evidence of execution.** Tie optional skips to explicit test
+  dependencies. Check that live reference and browser suites actually ran.
+  Cover finite histories, formal replays, the harness itself and generated
+  shops in the required set. Report stale coverage entries separately
+  from intermittent coverage. Check examples for new private imports.
+- [ ] **Database isolation.** Reproduce cross-test leaks from sequence
+  resets, catalog changes and planner statistics on reused PostgreSQL
+  databases. Check capacity under concurrent suites. Replace fragile
+  wall-clock assumptions with barriers and bounded waits.
+- [ ] **Release checks.** Compile test binaries on Windows and check
+  32-bit builds. Exercise host-specific code and the current Go patch
+  alongside the minimum. Measure the cost and signal of earlier live
+  comparisons, targeted static checks and benchmark smoke runs.
+- [ ] **Input boundaries.** Fuzz local redirects and form controls with
+  real submission invariants. Follow MIME through encoded mail and
+  ingestion, signed references through visibility checks, and SQL escaping
+  through native execution. Keep a reproducible negative control for each
+  new verification technique.
+
 ## Before release · Operate a port
 
 - [ ] **Production failures.** Compare PostgreSQL worker recovery and admin

@@ -323,9 +323,11 @@ func FuzzArrayDefault(f *testing.F) {
 	for _, s := range []string{"", "NULL", "it's", "{a,b}", `a\"b`, "a\nb", "💬"} {
 		f.Add(s)
 	}
+	f.Add("a\x00b")
+	f.Add("\xff")
 	f.Fuzz(func(t *testing.T, value string) {
 		if len(value) > 4096 || !utf8.ValidString(value) || strings.ContainsRune(value, 0) {
-			t.Skip()
+			return
 		}
 		raw, err := pgtype.NewMap().Encode(pgtype.TextArrayOID, pgtype.TextFormatCode, []string{value}, nil)
 		if err != nil {

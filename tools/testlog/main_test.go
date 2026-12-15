@@ -223,3 +223,21 @@ func TestPackageSkips(t *testing.T) {
 		}
 	}
 }
+
+func TestFuzzDiscovery(t *testing.T) {
+	in := `{"Action":"start","Package":"grail/a"}
+{"Action":"output","Package":"grail/b","Output":"FuzzΔ_1\n"}
+{"Action":"output","Package":"grail/a","Output":"Fuzz is disabled\n"}
+{"Action":"output","Package":"grail/a","Output":"FuzzAlpha\n"}
+{"Action":"output","Package":"grail/a","Test":"TestA","Output":"FuzzLie\n"}
+{"Action":"output","Package":"grail/b","Output":"FuzzAlpha\n"}
+{"Action":"output","Package":"grail/a","Output":"ok grail/a"}`
+	var out bytes.Buffer
+	err := listFuzz(strings.NewReader(in), &out)
+	if err != nil || out.String() != "grail/b\tFuzzΔ_1\ngrail/a\tFuzzAlpha\ngrail/b\tFuzzAlpha\n" {
+		t.Fatalf("targets %q, %v", out.String(), err)
+	}
+	if err := listFuzz(strings.NewReader(in+"{"), &out); err == nil {
+		t.Fatal("accepted malformed listing")
+	}
+}

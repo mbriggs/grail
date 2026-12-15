@@ -75,7 +75,15 @@ func TestNewApp(t *testing.T) {
 				subTest = append(subTest, "-race")
 			}
 			subTest = append(subTest, "-gcflags=-N -l -dwarf=false", "-ldflags=-s -w", "./...")
-			command("go", subTest...)
+			testShop := func() []byte {
+				t.Helper()
+				out := command("go", subTest...)
+				if bytes.Contains(out, []byte("--- SKIP:")) {
+					t.Fatalf("generated shop skipped a test:\n%s", out)
+				}
+				return out
+			}
+			testShop()
 			inApp("g", "scaffold", "Product", "name:string", "inventory_count:integer")
 			command(bin, "db:prepare")
 			edit := func(file, from, to string) {
@@ -217,7 +225,7 @@ func TestNewApp(t *testing.T) {
 			if data, err := os.ReadFile(filepath.Join(app, "domain/password_mailer/reset.text.grail")); err != nil || !bytes.Contains(data, []byte("Shop support:")) {
 				t.Fatal("lost edited reset mail", err)
 			}
-			out := command("go", subTest...)
+			out := testShop()
 			if !bytes.Contains(out, []byte("--- PASS: TestRouteTree (")) {
 				t.Fatalf("edited routes did not run:\n%s", out)
 			}

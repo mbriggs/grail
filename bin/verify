@@ -41,11 +41,16 @@ esac
 
 # A short private path fits the Unix socket limit and needs no URI escaping.
 tmp=$(mktemp -d /tmp/grail-check.XXXXXXXX)
+pid_vet=
 cleanup() {
-    stop_failed=0
+    exit_code=$?
+    trap - EXIT
+    if [ -n "${pid_vet:-}" ]; then
+        wait "$pid_vet" || exit_code=1
+    fi
     if [ -f "$tmp/data/postmaster.pid" ]; then
         if ! pg_ctl -D "$tmp/data" -m immediate -w stop >/dev/null; then
-            stop_failed=1
+            exit_code=1
         fi
     fi
     # Unlink database subdirectories in parallel before removing the cluster root.
@@ -53,7 +58,7 @@ cleanup() {
         find "$tmp/data/base" -mindepth 1 -maxdepth 1 -print0 2>/dev/null | xargs -0 -n 4 -P 8 rm -rf 2>/dev/null || true
     fi
     rm -rf "$tmp"
-    return "$stop_failed"
+    exit "$exit_code"
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
@@ -67,19 +72,12 @@ if [ "$mode" = fuzz ]; then
     esac
 
     targets="$tmp/fuzz-targets"
-    go list -f '{{.ImportPath}} {{.Dir}}' ./... >"$tmp/packages"
-    while read -r pkg dir; do
-        for f in "$dir"/*_test.go; do
-            [ -f "$f" ] || continue
-            awk -v pkg="$pkg" '
-                /^func Fuzz[A-Za-z0-9_]+\(/ {
-                    name=$2
-                    sub(/\(.*/, "", name)
-                    print pkg "\t" name
-                }
-            ' "$f"
-        done
-    done <"$tmp/packages" >"$targets"
+    go build -o "$tmp/testlog" ./tools/testlog
+    if ! go test -vet=off -json -list '^Fuzz' ./... >"$tmp/list.events"; then
+        "$tmp/testlog" <"$tmp/list.events" || true
+        exit 1
+    fi
+    "$tmp/testlog" -list-fuzz <"$tmp/list.events" >"$targets"
     sort -u "$targets" -o "$targets"
     count=$(wc -l <"$targets" | tr -d ' ')
     if [ "$count" -lt 36 ]; then
@@ -97,10 +95,12 @@ if [ "$mode" = fuzz ]; then
         for pid in $pids; do
             label=$(printf '%s\n' "$names" | sed -n "${i}p")
             log="$tmp/fuzz-${i}.log"
-            if wait "$pid"; then
+            # An unmatched -fuzz regexp and a seed-only run can both exit 0.
+            if wait "$pid" && ! grep -q 'no tests to fuzz' "$log" &&
+                grep -Eq '^fuzz: elapsed: .*execs: [1-9][0-9]* ' "$log"; then
                 echo "ok   $label"
             else
-                echo "FAIL $label" >&2
+                echo "FAIL $label (failed or no mutations executed)" >&2
                 cat "$log" >&2
                 failed=1
             fi
@@ -199,7 +199,7 @@ if [ "$mode" = external ]; then
         echo "note: GRAIL_PLAYWRIGHT unset; excluding browser tests" >&2
         set -- -skip '^Test(Browser|LiveBrowsers)'
     fi
-    if ! go test -json -race -shuffle=on -count="$repeat" "$@" ./... >"$tmp/ext.events"; then
+    if ! go test -json -race -shuffle=on -parallel=6 -count="$repeat" "$@" ./... >"$tmp/ext.events"; then
         "$tmp/testlog" -no-skips <"$tmp/ext.events" || true
         exit 1
     fi
@@ -339,4 +339,5 @@ if ! wait "$pid_vet"; then
     cat "$tmp/vet.log" >&2
     failed=1
 fi
+pid_vet=
 exit "$failed"

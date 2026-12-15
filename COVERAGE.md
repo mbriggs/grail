@@ -1344,7 +1344,15 @@ pgx and pgxpool. This counts compiler dependencies, not linked bytes.
 
 ## Verification boundaries
 
-The runner exercises each discovered fuzz target for five seconds by default. The new
+[Discovery](tools/testlog/fuzz.go) uses the compiled test binaries. A
+nonexistent fuzz target returned success on Go 1.27.3. With
+`GRAIL_FUZZTIME=1x`, every target in the trial reported baseline progress
+only and [the runner](bin/verify) rejected the run. At the default five
+seconds, each reported executions. An extra skipped test in an otherwise
+passing generated SQLite shop also failed [the parent test](cmd/grail/new_test.go).
+These checks establish execution. They say nothing about branch coverage.
+
+The
 [image](storage/file_test.go) checks decode the resulting PNG and bound its
 dimensions. [WebSocket](actioncable/command_test.go) tests feed raw frames
 and wrap mutated action data in valid commands. [CSRF](web/csrf_test.go)
