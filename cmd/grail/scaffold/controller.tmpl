@@ -1,6 +1,7 @@
 package web
 
 import (
+ "context"
  "net/http"
  "net/url"
 
@@ -11,14 +12,28 @@ import (
 )
 
 type <%.Controller%> struct {
+ web.Controller
  DB <%if .SQLite%>*sql.DB<%else%>record.DB<%end%>
  web.Paths
 }
 
-func(c <%.Controller%>) Index(w http.ResponseWriter,r *http.Request){
- rows,err:=domain.<%.Relation%>.Order(domain.<%.Relation%>.ID.Asc()).All(r.Context(),c.DB)
- if err!=nil{web.Failure(w,r,err);return}
- <%.Scope%>Page{Paths:c.Paths,Screen:"index",Rows:rows}.Render(w,r,http.StatusOK)
+func(c <%.Controller%>) routes(mux *http.ServeMux, collection string) {
+ c.Paths=web.Paths("/"+collection)
+ web.NewRoutes(mux).Resources(collection,"id",web.Actions{
+  Index:web.Action(c,(*<%.Controller%>).Index),
+  New:web.Action(c,(*<%.Controller%>).New),
+  Show:web.Action(c,(*<%.Controller%>).show),
+  Edit:web.Action(c,(*<%.Controller%>).Edit),
+  Create:web.Action(c,(*<%.Controller%>).Create),
+  Update:web.Action(c,(*<%.Controller%>).Update),
+  Destroy:web.Action(c,(*<%.Controller%>).Destroy),
+ })
+}
+
+func(c *<%.Controller%>) Index(ctx context.Context)(web.Response,error){
+ rows,err:=domain.<%.Relation%>.Order(domain.<%.Relation%>.ID.Asc()).All(ctx,c.DB)
+ if err!=nil{return nil,err}
+ return <%.Scope%>Page{Paths:c.Paths,Screen:"index",Rows:rows}.Render(c.Request,http.StatusOK),nil
 }
 
 var <%.Scope%>Fields = params.Permit(
@@ -33,48 +48,53 @@ func(c <%.Controller%>) form(row domain.<%.Model%>,values url.Values)(web.Form[d
  return f,in
 }
 
-func(c <%.Controller%>) New(w http.ResponseWriter,r *http.Request){
+func(c *<%.Controller%>) New(ctx context.Context)(web.Response,error){
  f,_:=c.form(domain.<%.Model%>{},nil)
- <%.Scope%>Page{Paths:c.Paths,Screen:"form",Form:f}.Render(w,r,http.StatusOK)
+ return <%.Scope%>Page{Paths:c.Paths,Screen:"form",Form:f}.Render(c.Request,http.StatusOK),nil
 }
 
-func(c <%.Controller%>) Show(w http.ResponseWriter,r *http.Request){c.member(w,r,"show")}
-func(c <%.Controller%>) Edit(w http.ResponseWriter,r *http.Request){c.member(w,r,"form")}
-
-func(c <%.Controller%>) member(w http.ResponseWriter,r *http.Request,screen string){
- id,err:=web.ID(r)
- if err!=nil{web.Failure(w,r,err);return}
- row,err:=domain.<%.Relation%>.Find(r.Context(),c.DB,id)
- if err!=nil{web.Failure(w,r,err);return}
- p:=<%.Scope%>Page{Paths:c.Paths,Screen:screen,Row:row}
- if screen=="form"{p.Form,_=c.form(row,nil)}
- p.Render(w,r,http.StatusOK)
+func(c *<%.Controller%>) Show(ctx context.Context)(domain.<%.Model%>,error){
+ id,err:=web.ID(c.Request)
+ if err!=nil{return domain.<%.Model%>{},err}
+ return domain.<%.Relation%>.Find(ctx,c.DB,id)
 }
 
-func(c <%.Controller%>) Create(w http.ResponseWriter,r *http.Request){c.save(w,r,0)}
-func(c <%.Controller%>) Update(w http.ResponseWriter,r *http.Request){
- id,err:=web.ID(r)
- if err!=nil{web.Failure(w,r,err);return}
- c.save(w,r,id)
+func(c *<%.Controller%>) show(ctx context.Context)(web.Response,error){
+ row,err:=c.Show(ctx)
+ if err!=nil{return nil,err}
+ return <%.Scope%>Page{Paths:c.Paths,Screen:"show",Row:row}.Render(c.Request,http.StatusOK),nil
 }
 
-func(c <%.Controller%>) save(w http.ResponseWriter,r *http.Request,id int64){
- f,in:=c.form(domain.<%.Model%>{ID:id},r.PostForm)
+func(c *<%.Controller%>) Edit(ctx context.Context)(web.Response,error){
+ row,err:=c.Show(ctx)
+ if err!=nil{return nil,err}
+ f,_:=c.form(row,nil)
+ return <%.Scope%>Page{Paths:c.Paths,Screen:"form",Row:row,Form:f}.Render(c.Request,http.StatusOK),nil
+}
+
+func(c *<%.Controller%>) Create(ctx context.Context)(web.Response,error){return c.save(ctx,0)}
+func(c *<%.Controller%>) Update(ctx context.Context)(web.Response,error){
+ id,err:=web.ID(c.Request)
+ if err!=nil{return nil,err}
+ return c.save(ctx,id)
+}
+
+func(c *<%.Controller%>) save(ctx context.Context,id int64)(web.Response,error){
+ f,in:=c.form(domain.<%.Model%>{ID:id},c.Request.PostForm)
  if !f.Valid(in.Validate()){
  if id!=0{
- if _,err:=domain.<%.Relation%>.Find(r.Context(),c.DB,id);err!=nil{web.Failure(w,r,err);return}
+ if _,err:=domain.<%.Relation%>.Find(ctx,c.DB,id);err!=nil{return nil,err}
  }
- <%.Scope%>Page{Paths:c.Paths,Screen:"form",Form:f}.Render(w,r,http.StatusUnprocessableEntity)
- return
+ return <%.Scope%>Page{Paths:c.Paths,Screen:"form",Form:f}.Render(c.Request,http.StatusUnprocessableEntity),nil
  }
- row,err:=in.Save(r.Context(),c.DB,id)
- if err!=nil{web.Failure(w,r,err);return}
- http.Redirect(w,r,c.Paths.Show(row.ID),http.StatusSeeOther)
+ row,err:=in.Save(ctx,c.DB,id)
+ if err!=nil{return nil,err}
+ return c.Redirect(c.Paths.Show(row.ID)),nil
 }
 
-func(c <%.Controller%>) Destroy(w http.ResponseWriter,r *http.Request){
- id,err:=web.ID(r)
- if err==nil{_,err=domain.<%.Relation%>.Destroy(r.Context(),c.DB,id)}
- if err!=nil{web.Failure(w,r,err);return}
- http.Redirect(w,r,string(c.Paths),http.StatusSeeOther)
+func(c *<%.Controller%>) Destroy(ctx context.Context)(web.Response,error){
+ id,err:=web.ID(c.Request)
+ if err==nil{_,err=domain.<%.Relation%>.Destroy(ctx,c.DB,id)}
+ if err!=nil{return nil,err}
+ return c.Redirect(string(c.Paths)),nil
 }

@@ -84,7 +84,7 @@ func FuzzButtonEscaping(f *testing.F) {
 	f.Add("x+\x00&'\"", "/a?b=1&c=2", "</button>")
 	f.Add("ok", "/a b", "Tea & toast")
 	f.Fuzz(func(t *testing.T, token, target, text string) {
-		if token == "" || !dispatch.LocalPath(target) {
+		if token == "" || !web.LocalPath(target) {
 			return
 		}
 		got, err := (dispatch.Forms{Token: token}).ButtonTo(text, target, "DELETE")

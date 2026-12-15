@@ -4,6 +4,8 @@ import (
 	"errors"
 	"html/template"
 	"strings"
+
+	"grail/web"
 )
 
 // Forms belongs to one render. Standalone views without a request token
@@ -16,7 +18,7 @@ type Submission struct {
 }
 
 func (f Forms) Submission(action, method string) (Submission, error) {
-	if !LocalPath(action) {
+	if !web.LocalPath(action) {
 		return Submission{}, errors.New("dispatch: expected a local form action")
 	}
 	switch method {

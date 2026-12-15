@@ -209,7 +209,7 @@ func (r resource) addRoute(src []byte) ([]byte, error) {
 			return nil, err
 		}
 		offset := files.PositionFor(marker, false).Offset
-		line := fmt.Sprintf("web.Resources(mux, %s{DB: db, Paths: %q})\n\t", r.Controller, "/"+r.Table)
+		line := fmt.Sprintf("%s{DB: db}.routes(mux, %q)\n\t", r.Controller, r.Table)
 		return format.Source(slices.Insert(src, offset, []byte(line)...))
 	}
 	return nil, errors.New("web/routes.go needs a standalone // grail:resources marker inside the route function")

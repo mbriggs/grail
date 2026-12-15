@@ -139,7 +139,7 @@ and template measurements above are from the linked experiments.
 
 | Claim | Result and consequence |
 | --- | --- |
-| Response staging contradicts middleware | Reproduced on both 200 and 304. [Dispatch](../internal/dispatch/dispatch.go) now clones initial headers, freezes on first write and publishes only on success. This also preserves Del and repeated cookies without maintaining a header allowlist. |
+| Response staging contradicts middleware | Reproduced on both 200 and 304. [Dispatch](../web/controller.go) now clones initial headers, freezes on first write and publishes only on success. This also preserves Del and repeated cookies without maintaining a header allowlist. |
 | Return path loses an encoded backslash in search data | Reproduced and [fixed](../internal/dispatch/redirect_test.go). Keep path checks separate from query and fragment. Literal backslashes and control characters remain invalid. |
 | Relay rejects a trusted HTTPS proxy and mail permits invalid UTF-8 bodies | Both reproduced and [fixed](../COVERAGE.md#mail-boundaries). The public mail interfaces still need the same tests. |
 | Fragment keys are portable after encoding the template digest | Incomplete. [Campfire](../examples/campfire/web/message_view.go) also passes a binary digest. The current memory store accepts both. A stable cross-process namespace must distinguish [same-named Go types](../internal/view/fragment_test.go), deployments and helper changes. No persistent fragment store ships. |

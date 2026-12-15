@@ -680,6 +680,32 @@ on toolchain upgrades. Template authors supply balanced HTML. Helpers must
 respect the [synchronous callback lifetime](#callback-lifetime). This slice checks interpolation
 context. General HTML validity remains the author’s responsibility.
 
+## Public action dispatch
+
+[Stockroom](../examples/store/web/routes.go) binds action methods directly
+and keeps its ID guard. [Campfire](../examples/campfire/web/profile.go)
+prepares the viewer before dispatch. Both use the public controller and
+response types. A generated controller uses the same path, with a small
+adapter from Show to its existing page template. Template execution now
+writes straight into the staged response. The page switch remains for D48.
+
+Compared with 9d3019b, application Go fell by 12 lines in Stockroom and
+was flat in Campfire. Framework Go grew by 36 lines including comments.
+The scaffold controller and view templates grew by 19 source lines
+combined. Formatted output size, compiler time and archive size were
+unmeasured. No SQL was added. The [loopback test](../web/controller_test.go)
+and [failure checks](../internal/dispatch/dispatch_test.go) cover
+publication and cancellation. See [web](../web/README.md#controller-actions)
+for the action, response and direct handler choices.
+
+With public dispatch in place, removing the separate Stockroom Products
+wrapper reduced rejected creates from 286 allocations and 17,486 bytes
+to 265 allocations and about 16,589 bytes. Three 300 ms runs of
+`BenchmarkCreateRejected` on Go 1.27.3 darwin/arm64 took 16.7–18.2 µs
+before and 15.0–15.5 µs after. This excludes middleware and database
+access. The comparison isolates the application simplification within
+this change and says little about successful writes.
+
 ## Request dispatch trial
 
 [Stockroom Show](../examples/store/web/products.go) returns one product.

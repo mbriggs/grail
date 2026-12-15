@@ -1,4 +1,4 @@
-package dispatch
+package web
 
 import (
 	"errors"
@@ -30,11 +30,17 @@ func LocalPath(target string) bool {
 	return !strings.HasPrefix(path, "//") && !strings.Contains(path, `\`)
 }
 
-// Redirect uses 303 after writes unless the application explicitly requests
+// Redirect returns a local redirect with the default status for this request.
+func (c *Controller) Redirect(target string) Response {
+	return func(w http.ResponseWriter) error { return Redirect(w, c.Request, target, 0) }
+}
+
+// Redirect writes a local redirect. Status zero selects 302 for GET and HEAD
+// and 303 for other methods. An application may explicitly request
 // another redirect status. External links require a separate caller policy.
 func Redirect(w http.ResponseWriter, r *http.Request, target string, status int) error {
 	if !LocalPath(target) {
-		return errors.New("dispatch: invalid local redirect")
+		return errors.New("web: invalid local redirect")
 	}
 	switch status {
 	case 0:
@@ -44,7 +50,7 @@ func Redirect(w http.ResponseWriter, r *http.Request, target string, status int)
 		}
 	case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther, http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
 	default:
-		return errors.New("dispatch: invalid redirect status")
+		return errors.New("web: invalid redirect status")
 	}
 	// http.Redirect cleans fragment segments as if they belonged to the
 	// path. Preserve the validated path, query and fragment exactly.

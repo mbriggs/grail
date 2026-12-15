@@ -619,8 +619,10 @@ A view with several variables can receive an action-specific struct.
 For example, `ProductShow` can carry the product, categories, suppliers,
 price and edit permission. This avoids accumulating unrelated fields
 across actions. Return an error
-to skip implicit rendering. Verify the design against Stockroom and
-Campfire before fixing the registration and response signatures.
+to skip implicit rendering. [Public dispatch](web/controller.go) uses
+`web.Action(base, (*Products).Create)` at registration or `web.Dispatch`
+with an already prepared controller. Typed Show still has an explicit
+adapter until D48.
 
 ### D31. Return explicit responses for dispatch after the action
 
@@ -640,7 +642,7 @@ func (c *ProductsController) Create(ctx context.Context) (web.Response, error) {
     if err != nil {
         return nil, err
     }
-    return web.Redirect(c.Paths.Show(product.ID)).Notice("Product created."), nil
+    return c.Redirect(c.Paths.Show(product.ID)), nil
 }
 ```
 
@@ -648,8 +650,9 @@ The dispatcher executes the response once the action succeeds. An action
 error skips the proposed response. Prepare buffered views before committing
 headers so a render failure can still produce an error response. This adds
 one response concept and gives implicit and explicit views a shared place
-to handle cookies, flash and headers. Test the behavior before settling
-the helper syntax.
+to handle cookies, flash and headers. A `web.Response` writes to a staged
+writer and returns an error. Stockroom commits its typed flash there.
+The named render in this sketch remains part of D48.
 
 ### D32. Select HTML layouts by convention
 
@@ -1009,7 +1012,7 @@ explicit choice for external destinations. Default to 303 following a successful
 write, preserving explicit status overrides for existing ports.
 
 ```go
-return web.Redirect(c.Paths.Show(product.ID)).Notice("Product created."), nil
+return c.Redirect(c.Paths.Show(product.ID)), nil
 ```
 
 Test path-relative, network-path, backslash, control and encoded inputs

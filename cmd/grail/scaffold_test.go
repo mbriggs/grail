@@ -318,7 +318,7 @@ func TestEditedScaffoldRoutes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(string(routes), `_ = "// grail:resources"`) || !strings.Contains(string(routes), "web.Resources(mux, Vendors{DB: db, Paths: \"/vendors\"})\n\t// grail:resources") {
+		if !strings.Contains(string(routes), `_ = "// grail:resources"`) || !strings.Contains(string(routes), "Vendors{DB: db}.routes(mux, \"vendors\")\n\t// grail:resources") {
 			t.Fatalf("wrong insertion point:\n%s", routes)
 		}
 	}

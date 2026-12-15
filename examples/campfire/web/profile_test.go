@@ -12,7 +12,7 @@ import (
 
 	"golang.org/x/net/html"
 	"grail/examples/campfire/chat"
-	"grail/internal/dispatch"
+	"grail/web"
 )
 
 func profileFixture(n int) (*profileController, []chat.Room) {
@@ -138,7 +138,7 @@ func BenchmarkProfileResponse(b *testing.B) {
 			var w *httptest.ResponseRecorder
 			for b.Loop() {
 				w = httptest.NewRecorder()
-				err := dispatch.Send(c.Request.Context(), w, func(out http.ResponseWriter) error {
+				err := web.Send(c.Request.Context(), w, func(out http.ResponseWriter) error {
 					return c.render(out, profileAction.Entry, profileRooms(*c.user, rooms))
 				})
 				if err != nil {

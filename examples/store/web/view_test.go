@@ -58,7 +58,7 @@ type editorFixture struct {
 }
 
 func (p editorFixture) controller() *productsController {
-	return &productsController{Products: Products{Paths: p.Paths}, Token: p.Token, Alert: p.Alert}
+	return &productsController{Paths: p.Paths, Token: p.Token, Alert: p.Alert}
 }
 func editFixture(id int64, invalid, stale bool, name string) editorFixture {
 	p := editorFixture{Paths: "/products", Token: "X+&"}
@@ -105,7 +105,7 @@ func BenchmarkEditorBlock(b *testing.B) {
 func TestStockStatusAcrossPages(t *testing.T) {
 	// The same partial receives a loop variable on Index and a record on Show.
 	snapshot := productViews.Snapshot()
-	c := &productsController{Products: Products{Paths: "/products"}}
+	c := &productsController{Paths: "/products"}
 	var list productIndex
 	var labels []string
 	for i, tc := range []struct {

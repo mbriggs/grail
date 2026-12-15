@@ -1,0 +1,106 @@
+package web_test
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"slices"
+	"testing"
+	"time"
+
+	"grail/web"
+)
+
+type roomController struct {
+	web.Controller
+	notices *web.FlashStore[string]
+}
+
+func (c *roomController) Open(ctx context.Context) (web.Response, error) {
+	r := c.Request
+	if r.Context() != ctx {
+		return nil, errors.New("wrong context")
+	}
+	if r.PathValue("room") != "7" {
+		return c.Redirect("/login"), nil
+	}
+	return func(w http.ResponseWriter) error {
+		flash := c.notices.Load(r)
+		if r.Method == "POST" {
+			flash.Set("notice", "joined")
+			if err := c.notices.Commit(w, r, flash); err != nil {
+				return err
+			}
+			return c.Redirect("/rooms/7")(w)
+		}
+		notice, _ := flash.Get("notice")
+		if err := c.notices.Commit(w, r, flash); err != nil {
+			return err
+		}
+		web.ServePrivate(w, r, web.HTML, []byte("room:"+notice))
+		return nil
+	}, nil
+}
+
+func TestActionServer(t *testing.T) {
+	notices, err := web.NewFlashStore[string]("notice", time.Minute, make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := roomController{notices: notices}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/rooms/{room}", web.Action(base, (*roomController).Open))
+	mux.HandleFunc("/empty", web.Action(base, func(*roomController, context.Context) (web.Response, error) {
+		return func(w http.ResponseWriter) error { w.WriteHeader(204); return nil }, nil
+	}))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		mux.ServeHTTP(w, r)
+	}))
+	defer server.Close()
+	client := server.Client()
+	client.Jar, err = cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	var tag string
+	for _, step := range []struct {
+		method, path   string
+		status         int
+		location, body string
+	}{
+		{"GET", "/rooms/8", 302, "/login", ""},
+		{"POST", "/rooms/7", 303, "/rooms/7", ""},
+		{"GET", "/rooms/7", 200, "", "room:joined"},
+		{"GET", "/rooms/7", 200, "", "room:"},
+		{"GET", "/rooms/7", 304, "", ""},
+		{"GET", "/empty", 204, "", ""},
+	} {
+		r, err := http.NewRequestWithContext(t.Context(), step.method, server.URL+step.path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tag != "" {
+			r.Header.Set("If-None-Match", tag)
+		}
+		res, err := client.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := io.ReadAll(res.Body)
+		res.Body.Close()
+		if err != nil || res.StatusCode != step.status || res.Header.Get("Location") != step.location || string(b) != step.body {
+			t.Fatalf("%+v got %d %v %q %v", step, res.StatusCode, res.Header, b, err)
+		}
+		if step.status == 200 || step.status == 304 {
+			tag = res.Header.Get("ETag")
+			if tag == "" || !slices.Equal(res.Header.Values("Cache-Control"), []string{"private, no-cache"}) {
+				t.Fatal(res.Header)
+			}
+		}
+	}
+}

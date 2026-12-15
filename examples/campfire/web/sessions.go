@@ -10,7 +10,7 @@ import (
 
 	"grail/cable"
 	"grail/examples/campfire/chat"
-	"grail/internal/dispatch"
+
 	"grail/report"
 	"grail/web"
 )
@@ -49,7 +49,7 @@ func (a *app) requestLogin(w http.ResponseWriter, r *http.Request) {
 		const lifetime = 15 * time.Minute
 		var token string
 		var err error
-		if target != "/" && len(target) <= 2048 && dispatch.LocalPath(target) {
+		if target != "/" && len(target) <= 2048 && web.LocalPath(target) {
 			token, err = a.links.SignURL("return:"+target, time.Now().Add(lifetime))
 		}
 		if err == nil && token != "" && len(token) <= 3800 {
@@ -70,7 +70,7 @@ func clearReturn(w http.ResponseWriter, r *http.Request) {
 func (a *app) returnPath(r *http.Request) string {
 	if c, err := r.Cookie(web.HostCookieName(r, "return_to")); err == nil && len(c.Value) <= 3800 {
 		value, err := a.links.Verify(c.Value)
-		if path, ok := strings.CutPrefix(value, "return:"); err == nil && ok && dispatch.LocalPath(path) {
+		if path, ok := strings.CutPrefix(value, "return:"); err == nil && ok && web.LocalPath(path) {
 			return path
 		}
 	}
@@ -146,7 +146,7 @@ func (a *app) signIn(w http.ResponseWriter, r *http.Request) {
 func (a *app) finishLogin(w http.ResponseWriter, r *http.Request, token string) {
 	target := a.returnPath(r)
 	setSession(w, r, token)
-	if err := dispatch.Redirect(w, r, target, http.StatusFound); err != nil {
+	if err := web.Redirect(w, r, target, http.StatusFound); err != nil {
 		web.Failure(w, r, err)
 	}
 }

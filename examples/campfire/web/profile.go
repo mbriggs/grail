@@ -17,7 +17,7 @@ import (
 const profilePath = "/users/me/profile"
 
 type profileController struct {
-	dispatch.Controller
+	web.Controller
 	document
 	app   *app
 	user  *chat.User
@@ -58,7 +58,7 @@ func init() {
 }
 
 func (a *app) profile(w http.ResponseWriter, r *http.Request, s chat.Session) {
-	if err := dispatch.Run(w, r, profileController{app: a, user: s.User}, profileAction.Run); err != nil {
+	if err := web.Dispatch(w, r, profileController{app: a, user: s.User}, profileAction.Run); err != nil {
 		web.Failure(w, r, err)
 	}
 }

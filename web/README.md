@@ -95,7 +95,54 @@ rooms.Scope("bot").Resources("messages", "message", web.Actions{Create: botPost}
 
 Use `messages.CollectionPath("42")`, `messages.NewPath("42")`, `messages.Path("42", "7")` and `messages.EditPath("42", "7")` to build paths from raw segments. Each returns `(string, error)`. Empty values, dot segments and wrong argument counts fail. Helpers build paths independently of which actions are registered. Reserve literal names such as `new` when choosing slugs.
 
-Declare relative paths using literal segments and named single-segment wildcards. Invalid declarations panic during setup. ServeMux supplies HEAD fallback, specificity and conflict checks. For crossing patterns use explicit mux boundaries, as in [Campfire](../examples/campfire/web/routes.go). [Campfire messages](../examples/campfire/web/messages.go) show how app-owned adapters prepare a room or message request. See [Store](../examples/store/web/routes.go) for the existing `web.Resources(mux, controller)` shortcut for all seven actions.
+Declare relative paths using literal segments and named single-segment wildcards. Invalid declarations panic during setup. ServeMux supplies HEAD fallback, specificity and conflict checks. For crossing patterns use explicit mux boundaries, as in [Campfire](../examples/campfire/web/routes.go). [Campfire messages](../examples/campfire/web/messages.go) show how app-owned adapters prepare a room or message request. Existing seven-handler resources can still use `web.Resources(mux, controller)`.
+
+## Controller actions
+
+Use a method expression to bind a route. Embed `web.Controller` by value,
+including any intermediate application controller.
+
+```go
+type Products struct {
+    web.Controller
+    DB record.DB
+}
+
+func (c *Products) Show(ctx context.Context) (web.Response, error) {
+    id, err := web.ID(c.Request)
+    if err != nil {
+        return nil, err
+    }
+    product, err := inventory.Products.Find(ctx, c.DB, id)
+    if err != nil {
+        return nil, err
+    }
+    return func(w http.ResponseWriter) error {
+        w.Header().Set("Content-Type", "application/json")
+        return json.NewEncoder(w).Encode(product)
+    }, nil
+}
+
+// Inside Routes
+mux.HandleFunc("GET /products/{id}", web.Action(Products{DB: db}, (*Products).Show))
+```
+
+Each request gets a shallow copy. Keep mutable request state off the
+prototype. Pointers, slices and maps still share their backing data.
+[Stockroom](../examples/store/web/routes.go) prepares member IDs before
+calling an action. [Campfire](../examples/campfire/web/profile.go) uses
+`web.Dispatch` after authentication to supply a viewer and handle the
+returned error itself. Either guard can return early.
+
+Return `c.Redirect("/products"), nil` for a local redirect. The default
+is 302 for GET and HEAD and 303 otherwise. Direct handlers can call
+`web.Redirect(w, r, path, status)`. Only root-relative paths are accepted.
+
+An action error skips its response. The response stages cookies, status,
+headers and body together. A render error discards them and `web.Action`
+calls `web.Failure`. A panic propagates. Neither can reverse a database
+commit. Use `web.Send` to stage a response without a controller. Keep
+streams, downloads and upgrades on ordinary handlers.
 
 ## Response formats
 

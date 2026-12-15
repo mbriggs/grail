@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"grail/examples/campfire/chat"
-	"grail/internal/dispatch"
+
 	"grail/record"
 	"grail/web"
 )
@@ -167,7 +167,7 @@ func (a *app) createMessage(w http.ResponseWriter, r *http.Request, q roomReques
 		a.writeChange(w, r, "append", created.ID, created)
 		return nil
 	}
-	return dispatch.Redirect(w, r, web.Paths("/rooms").Show(q.roomID), http.StatusFound)
+	return web.Redirect(w, r, web.Paths("/rooms").Show(q.roomID), http.StatusFound)
 }
 
 func (a *app) updateMessage(w http.ResponseWriter, r *http.Request, q messageRequest) error {
@@ -181,7 +181,7 @@ func (a *app) updateMessage(w http.ResponseWriter, r *http.Request, q messageReq
 	if err != nil {
 		return err
 	}
-	return dispatch.Redirect(w, r, r.URL.EscapedPath(), http.StatusFound)
+	return web.Redirect(w, r, r.URL.EscapedPath(), http.StatusFound)
 }
 
 func (a *app) destroyMessage(w http.ResponseWriter, r *http.Request, q messageRequest) error {
@@ -193,7 +193,7 @@ func (a *app) destroyMessage(w http.ResponseWriter, r *http.Request, q messageRe
 		a.writeChange(w, r, "remove", q.messageID, chat.Message{})
 		return nil
 	}
-	return dispatch.Redirect(w, r, web.Paths("/rooms").Show(q.roomID), http.StatusFound)
+	return web.Redirect(w, r, web.Paths("/rooms").Show(q.roomID), http.StatusFound)
 }
 
 func (a *app) showMessage(w http.ResponseWriter, r *http.Request, q messageRequest) error {

@@ -102,7 +102,7 @@ Rails rescue handlers follow a single exception cause. Go joins can branch,
 so the application leaves the whole failure intact at a fork. This check
 does not establish which statement caused a constraint violation.
 
-[Local redirects](internal/dispatch/redirect.go) accept root-relative paths.
+[Local redirects](web/redirect.go) accept root-relative paths.
 They reject absolute URLs even with a matching host. Rails
 `ActionController::Redirecting#url_from` also permits matching hosts.
 Validate percent escapes once. Reject controls and literal backslashes
@@ -168,8 +168,14 @@ destination notices across replicas. Deleting through the same
 [member handler](examples/store/web/routes.go) rejects missing or repeated
 versions (400) and stale versions (409) before a current delete succeeds (303).
 [Campfire profiles](examples/campfire/profile_test.go)
-load the authenticated viewer and their rooms. Both run through the
-[internal trial](docs/view-study.md#request-dispatch-trial).
+load the authenticated viewer and their rooms. Both use the [public dispatcher](web/controller.go).
+The [fresh shops](cmd/grail/new_test.go) on PostgreSQL and SQLite call a
+typed Show through an explicit adapter. Create returns a response directly.
+The scaffold still uses html/template. Automatic page binding remains
+[internal](docs/view-study.md#request-dispatch-trial).
+A [loopback server](web/controller_test.go) follows a halted request,
+a write redirect, one-shot flash, private revalidation and a 204.
+The client checks that the private policy replaced middleware no-store.
 [Dispatcher tests](internal/dispatch/dispatch_test.go) overlap requests,
 cancel at three points and inject action and nested render failures.
 They reject nil and shared controller parents before assigning Request.

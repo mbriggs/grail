@@ -1,7 +1,6 @@
 package web
 
 import (
- "bytes"
  _ "embed"
  "html/template"
  "net/http"
@@ -22,11 +21,11 @@ type <%.Scope%>Page struct{
  Form web.Form[domain.<%.Model%>]
 }
 
-func(p <%.Scope%>Page) Render(w http.ResponseWriter,r *http.Request,status int){
+func(p <%.Scope%>Page) Render(r *http.Request,status int) web.Response{
+ return func(w http.ResponseWriter)error{
  p.Token=web.Token(r)
- var body bytes.Buffer
- if err:=<%.Scope%>Template.Execute(&body,p);err!=nil{web.Failure(w,r,err);return}
  w.Header().Set("Content-Type","text/html; charset=utf-8")
  w.WriteHeader(status)
- body.WriteTo(w)
+ return <%.Scope%>Template.Execute(w,p)
+ }
 }

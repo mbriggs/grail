@@ -48,7 +48,7 @@ func init() {
 	productViews = dispatch.Must(view.Load(files, showProduct, index, editor, unsubscribe))
 }
 
-func page[D any](c *productsController, entry view.Entry[*productsController, D], data D, status int) dispatch.Response {
+func page[D any](c *productsController, entry view.Entry[*productsController, D], data D, status int) web.Response {
 	return func(w http.ResponseWriter) error {
 		if status == http.StatusOK && c.Request.Method == http.MethodGet {
 			flash := c.notices.Load(c.Request)

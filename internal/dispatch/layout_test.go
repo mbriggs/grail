@@ -9,16 +9,17 @@ import (
 	"testing"
 
 	"grail/internal/testcases"
+	"grail/web"
 )
 
-type applicationController struct{ Controller }
+type applicationController struct{ web.Controller }
 type catalogController struct{ applicationController }
 type layoutHelper struct{}
 type APIItemsController struct {
 	layoutHelper
 	catalogController
 }
-type settingsController struct{ Controller }
+type settingsController struct{ web.Controller }
 
 func available(mask int) func(string) error {
 	return func(name string) error {
@@ -77,7 +78,7 @@ func TestSharedLayoutParent(t *testing.T) {
 
 func TestAmbiguousLayout(t *testing.T) {
 	type ambiguousController struct {
-		Controller
+		web.Controller
 		catalogController
 	}
 	if _, err := layout[ambiguousController](available(7), "", ""); err == nil {

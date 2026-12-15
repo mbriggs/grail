@@ -19,15 +19,11 @@ import (
 	"grail/web"
 )
 
-type Products struct {
+type productsController struct {
+	web.Controller
 	DB      record.DB
 	notices *web.FlashStore[notice]
 	web.Paths
-}
-
-type productsController struct {
-	dispatch.Controller
-	Products
 	ID                          int64
 	Title, Notice, Alert, Token string
 	Subscription                web.Form[inventory.Subscriber]
@@ -40,14 +36,14 @@ type notice struct {
 
 // A redirect can race a request from another tab. Only the destination
 // consumes the notice, and a new successful write supersedes an older one.
-func (c Products) redirectTo(r *http.Request, path, text string) dispatch.Response {
+func (c *productsController) redirectTo(path, text string) web.Response {
 	return func(w http.ResponseWriter) error {
 		var flash web.FlashMessages[notice]
 		flash.Set("notice", notice{Path: path, Text: text})
-		if err := c.notices.Commit(w, r, &flash); err != nil {
+		if err := c.notices.Commit(w, c.Request, &flash); err != nil {
 			return err
 		}
-		return dispatch.Redirect(w, r, path, 0)
+		return web.Redirect(w, c.Request, path, 0)
 	}
 }
 
@@ -59,7 +55,7 @@ func productNotice(verb string, product inventory.Product) string {
 	return verb + " " + product.Name + "."
 }
 
-func (c *productsController) Index(ctx context.Context) (dispatch.Response, error) {
+func (c *productsController) Index(ctx context.Context) (web.Response, error) {
 	c.Title = "Inventory"
 	p := productIndex{Search: strings.TrimSpace(c.Request.URL.Query().Get("q"))}
 	products := inventory.Products
@@ -104,12 +100,12 @@ func productForm(paths web.Paths, p inventory.Product, values url.Values) (web.F
 	return f, input
 }
 
-func (c *productsController) New(ctx context.Context) (dispatch.Response, error) {
+func (c *productsController) New(ctx context.Context) (web.Response, error) {
 	form, _ := productForm(c.Paths, inventory.Product{}, nil)
 	return c.editPage(&productEditor{Form: form}, http.StatusOK), nil
 }
 
-func (c *productsController) editPage(p *productEditor, status int) dispatch.Response {
+func (c *productsController) editPage(p *productEditor, status int) web.Response {
 	c.Title = "New product"
 	if p.Form.ID != 0 {
 		c.Title = "Edit product"
@@ -133,23 +129,15 @@ func (c *productsController) showPage(w http.ResponseWriter, entry view.Entry[*p
 	return c.detail(entry, product, http.StatusOK)(w)
 }
 
-func (c *productsController) detail(entry view.Entry[*productsController, inventory.Product], product inventory.Product, status int) dispatch.Response {
+func (c *productsController) detail(entry view.Entry[*productsController, inventory.Product], product inventory.Product, status int) web.Response {
 	c.Title = product.Name
 	return page(c, entry, product, status)
 }
 
 var showProduct = dispatch.Implicit("templates/products/show.view", (*productsController).Show, (*productsController).showPage)
 
-func (c Products) action(action func(*productsController, context.Context) (dispatch.Response, error)) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if err := dispatch.Run(w, r, productsController{Products: c}, action); err != nil {
-			web.Failure(w, r, err)
-		}
-	}
-}
-
-func (c Products) member(action func(*productsController, context.Context) (dispatch.Response, error)) http.HandlerFunc {
-	return c.action(func(controller *productsController, ctx context.Context) (dispatch.Response, error) {
+func (c productsController) member(action func(*productsController, context.Context) (web.Response, error)) http.HandlerFunc {
+	return web.Action(c, func(controller *productsController, ctx context.Context) (web.Response, error) {
 		id, err := web.ID(controller.Request)
 		if err != nil {
 			return nil, err
@@ -159,7 +147,7 @@ func (c Products) member(action func(*productsController, context.Context) (disp
 	})
 }
 
-func (c *productsController) Edit(ctx context.Context) (dispatch.Response, error) {
+func (c *productsController) Edit(ctx context.Context) (web.Response, error) {
 	product, err := c.Show(ctx)
 	if err != nil {
 		return nil, err
@@ -177,11 +165,11 @@ func editVersion(form url.Values) (int64, bool) {
 	return v, err == nil && v >= 0
 }
 
-func (c *productsController) Create(ctx context.Context) (dispatch.Response, error) {
+func (c *productsController) Create(ctx context.Context) (web.Response, error) {
 	return c.save(ctx, 0)
 }
 
-func (c *productsController) Update(ctx context.Context) (dispatch.Response, error) {
+func (c *productsController) Update(ctx context.Context) (web.Response, error) {
 	version, ok := editVersion(c.Request.PostForm)
 	if !ok {
 		return reject(http.StatusBadRequest, "Invalid edit version."), nil
@@ -189,7 +177,7 @@ func (c *productsController) Update(ctx context.Context) (dispatch.Response, err
 	return c.save(ctx, version)
 }
 
-func (c *productsController) save(ctx context.Context, version int64) (dispatch.Response, error) {
+func (c *productsController) save(ctx context.Context, version int64) (web.Response, error) {
 	p := productEditor{}
 	form, input := productForm(c.Paths, inventory.Product{ID: c.ID}, c.Request.PostForm)
 	if c.ID != 0 {
@@ -217,17 +205,17 @@ func (c *productsController) save(ctx context.Context, version int64) (dispatch.
 	if c.ID == 0 {
 		verb = "Created"
 	}
-	return c.redirectTo(c.Request, c.Paths.Show(product.ID), productNotice(verb, product)), nil
+	return c.redirectTo(c.Paths.Show(product.ID), productNotice(verb, product)), nil
 }
 
-func reject(status int, message string) dispatch.Response {
+func reject(status int, message string) web.Response {
 	return func(w http.ResponseWriter) error {
 		http.Error(w, message, status)
 		return nil
 	}
 }
 
-func (c *productsController) Destroy(ctx context.Context) (dispatch.Response, error) {
+func (c *productsController) Destroy(ctx context.Context) (web.Response, error) {
 	version, ok := editVersion(c.Request.PostForm)
 	if !ok {
 		return reject(http.StatusBadRequest, "Invalid edit version."), nil
@@ -239,5 +227,5 @@ func (c *productsController) Destroy(ctx context.Context) (dispatch.Response, er
 	if err != nil {
 		return nil, err
 	}
-	return c.redirectTo(c.Request, string(c.Paths), productNotice("Deleted", product)), nil
+	return c.redirectTo(string(c.Paths), productNotice("Deleted", product)), nil
 }

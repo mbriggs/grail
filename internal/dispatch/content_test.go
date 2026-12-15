@@ -16,10 +16,11 @@ import (
 
 	"grail/internal/testcases"
 	"grail/internal/view"
+	"grail/web"
 )
 
 type storiesController struct {
-	Controller
+	web.Controller
 	view.Content
 	wait func()
 }
@@ -227,7 +228,7 @@ func TestLayoutFailure(t *testing.T) {
 			for _, fail := range []bool{true, false} {
 				w := httptest.NewRecorder()
 				req := httptest.NewRequest("GET", "/", nil)
-				err := Run(w, req, storiesController{}, func(c *storiesController, _ context.Context) (Response, error) {
+				err := web.Dispatch(w, req, storiesController{}, func(c *storiesController, _ context.Context) (web.Response, error) {
 					var input []contribution
 					if fail {
 						c.Title("private")

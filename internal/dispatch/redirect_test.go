@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"grail/internal/dispatch"
 	"grail/web"
 )
 
@@ -26,9 +25,9 @@ func TestRedirect(t *testing.T) {
 	for _, target := range rejected {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("POST", "https://shop.test/", nil)
-		err := dispatch.Send(r.Context(), w, func(out http.ResponseWriter) error {
+		err := web.Send(r.Context(), w, func(out http.ResponseWriter) error {
 			out.Header().Add("Set-Cookie", "notice=created")
-			return dispatch.Redirect(out, r, target, 0)
+			return web.Redirect(out, r, target, 0)
 		})
 		w.WriteHeader(http.StatusBadRequest)
 		if err == nil || w.Code != 400 || len(w.Header()) != 0 || w.Body.Len() != 0 {
@@ -44,7 +43,7 @@ func TestRedirect(t *testing.T) {
 		for _, target := range []string{"/", "/products/3?from=%2Ffoo#details", "/a%20b", "/search?q=https%3A%2F%2Fother.test", "/items#part/../section", "/rooms/1?q=a%5Cb", "/items#a%5Cb"} {
 			w := httptest.NewRecorder()
 			r := httptest.NewRequest(tc.method, "/", nil)
-			err := dispatch.Redirect(w, r, target, tc.status)
+			err := web.Redirect(w, r, target, tc.status)
 			if tc.want == 0 {
 				if err == nil || w.Header().Get("Location") != "" {
 					t.Error("accepted non-redirect status")
@@ -76,7 +75,7 @@ func TestBrowserRedirect(t *testing.T) {
 			if r.URL.Query().Has("legacy") {
 				status = http.StatusFound
 			}
-			if err := dispatch.Redirect(w, r, r.URL.Query().Get("to"), status); err != nil {
+			if err := web.Redirect(w, r, r.URL.Query().Get("to"), status); err != nil {
 				http.Error(w, "invalid", 400)
 			}
 		default:

@@ -27,8 +27,8 @@ func TestEditorFailureKeepsNotice(t *testing.T) {
 	for _, cookie := range seed.Result().Cookies() {
 		r.AddCookie(cookie)
 	}
-	products := Products{Paths: "/products", notices: notices}
-	newProduct := products.action((*productsController).New)
+	products := productsController{Paths: "/products", notices: notices}
+	newProduct := web.Action(products, (*productsController).New)
 
 	// Without form middleware the nested editor fails after the wrapper
 	// writes the notice and the response stages its deletion cookie.
@@ -54,8 +54,8 @@ func BenchmarkCreateRejected(b *testing.B) {
 		r = r.WithContext(form.Context())
 	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/products/new", nil))
 	r.PostForm = url.Values{"product[name]": {" "}, "product[inventory_count]": {"twelve"}}
-	products := Products{Paths: "/products"}
-	create := products.action((*productsController).Create)
+	products := productsController{Paths: "/products"}
+	create := web.Action(products, (*productsController).Create)
 	b.ReportAllocs()
 	for b.Loop() {
 		w := httptest.NewRecorder()

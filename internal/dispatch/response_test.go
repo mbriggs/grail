@@ -10,13 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"grail/internal/dispatch"
 	"grail/web"
 )
 
 func TestPrivateFormResponse(t *testing.T) {
 	handler := web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		err := dispatch.Send(r.Context(), w, func(out http.ResponseWriter) error {
+		err := web.Send(r.Context(), w, func(out http.ResponseWriter) error {
 			web.ServePrivate(out, r, web.HTML, []byte("item"))
 			return nil
 		})
@@ -64,7 +63,7 @@ func TestPrivateResponse(t *testing.T) {
 		page := template.Must(template.New("show").Parse(source))
 		w := httptest.NewRecorder()
 		w.Header().Add("Vary", "Accept")
-		err := dispatch.Send(r.Context(), w, func(out http.ResponseWriter) error {
+		err := web.Send(r.Context(), w, func(out http.ResponseWriter) error {
 			messages := store.Load(r)
 			value, _ := messages.Get("notice")
 			if err := store.Commit(out, r, messages); err != nil {
@@ -124,7 +123,7 @@ func TestBufferedHeaders(t *testing.T) {
 				}
 				return
 			}
-			if err := dispatch.Send(r.Context(), w, render); err != nil {
+			if err := web.Send(r.Context(), w, render); err != nil {
 				t.Error(err)
 			}
 		}))
@@ -150,7 +149,7 @@ func TestBufferedHeaders(t *testing.T) {
 func TestBodylessResponse(t *testing.T) {
 	for _, status := range []int{204, 205, 304} {
 		w := httptest.NewRecorder()
-		err := dispatch.Send(t.Context(), w, func(out http.ResponseWriter) error {
+		err := web.Send(t.Context(), w, func(out http.ResponseWriter) error {
 			out.Header().Add("Set-Cookie", "notice=sent")
 			out.WriteHeader(status)
 			if n, err := out.Write(nil); n != 0 || err != nil {
@@ -172,7 +171,7 @@ func TestBodylessResponse(t *testing.T) {
 func TestBufferedStatus(t *testing.T) {
 	for _, status := range []int{0, 103, 204, 205, 304, 1000} {
 		w := httptest.NewRecorder()
-		err := dispatch.Send(t.Context(), w, func(out http.ResponseWriter) error {
+		err := web.Send(t.Context(), w, func(out http.ResponseWriter) error {
 			out.Header().Set("X-Test", "staged")
 			if status != 0 {
 				out.WriteHeader(status)

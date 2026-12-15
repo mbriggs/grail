@@ -13,10 +13,11 @@ import (
 	"testing/fstest"
 
 	"grail/internal/view"
+	"grail/web"
 )
 
 type example struct {
-	Controller
+	web.Controller
 	entered string
 	ready   chan *example
 	release chan struct{}
@@ -54,7 +55,7 @@ func TestDispatchImplicit(t *testing.T) {
 		r := httptest.NewRequestWithContext(t.Context(), "GET", path, nil)
 		go func() {
 			w := httptest.NewRecorder()
-			err := Run(w, r, base, action)
+			err := web.Dispatch(w, r, base, action)
 			if err == nil && w.Body.String() != "<b>"+path+"</b>" {
 				err = fmt.Errorf("wrong body %q", w.Body)
 			}
@@ -88,14 +89,14 @@ func TestDispatchImplicit(t *testing.T) {
 }
 
 func TestDispatchEmbedding(t *testing.T) {
-	type app struct{ Controller }
+	type app struct{ web.Controller }
 	type products struct{ *app }
 	type nested struct{ products }
 	r := httptest.NewRequest(http.MethodGet, "/products", nil)
 	t.Run("shared parent", func(t *testing.T) {
 		base := nested{products{new(app)}}
 		called := false
-		err := Run(httptest.NewRecorder(), r, base, func(*nested, context.Context) (Response, error) {
+		err := web.Dispatch(httptest.NewRecorder(), r, base, func(*nested, context.Context) (web.Response, error) {
 			called = true
 			return nil, nil
 		})
@@ -104,7 +105,7 @@ func TestDispatchEmbedding(t *testing.T) {
 		}
 	})
 	t.Run("nil parent", func(t *testing.T) {
-		err := Run(httptest.NewRecorder(), r, products{}, func(*products, context.Context) (Response, error) {
+		err := web.Dispatch(httptest.NewRecorder(), r, products{}, func(*products, context.Context) (web.Response, error) {
 			t.Fatal("reached action")
 			return nil, nil
 		})
@@ -119,7 +120,7 @@ func TestDispatchEmbedding(t *testing.T) {
 			*service
 		}
 		base := orders{service: new(service)}
-		err := Run(httptest.NewRecorder(), r, base, func(c *orders, _ context.Context) (Response, error) {
+		err := web.Dispatch(httptest.NewRecorder(), r, base, func(c *orders, _ context.Context) (web.Response, error) {
 			if c.Request != r || c.service != base.service {
 				t.Fatal("wrong request or dependency")
 			}
@@ -164,7 +165,7 @@ func TestDispatchFailure(t *testing.T) {
 				}
 				return nil
 			}
-			action := func(*example, context.Context) (Response, error) {
+			action := func(*example, context.Context) (web.Response, error) {
 				trace += "A"
 				switch step {
 				case "action":
@@ -180,7 +181,7 @@ func TestDispatchFailure(t *testing.T) {
 			var caught any
 			func() {
 				defer func() { caught = recover() }()
-				err = Run(w, r, example{}, action)
+				err = web.Dispatch(w, r, example{}, action)
 			}()
 			if step == "success" {
 				if err != nil || caught != nil || trace != "AR" || w.Code != 303 || w.Body.String() != "body" || w.Header().Get("Location") != "/secret" || strings.Join(w.Header().Values("Set-Cookie"), ",") != "middleware=kept,flash=ok" {
@@ -226,7 +227,7 @@ func TestDispatchFailure(t *testing.T) {
 }
 
 type inbox struct {
-	Controller
+	web.Controller
 	views *view.Snapshot
 }
 
@@ -236,7 +237,7 @@ func (c *inbox) Badge(label string) (template.HTML, error) {
 	return badge.Render(c.views, c, label)
 }
 
-func (c *inbox) Open(_ context.Context) (Response, error) {
+func (c *inbox) Open(_ context.Context) (web.Response, error) {
 	page := view.Entry[*inbox, string]("messages.view")
 	if c.Request.URL.Path == "/badge" {
 		page = badge
@@ -260,7 +261,7 @@ func TestPartialFromPageHelperAndAction(t *testing.T) {
 	for _, path := range []string{"/badge", "/messages"} {
 		r := httptest.NewRequest("GET", "https://shop.test"+path, nil)
 		w := httptest.NewRecorder()
-		err := Run(w, r, inbox{views: set.Snapshot()}, (*inbox).Open)
+		err := web.Dispatch(w, r, inbox{views: set.Snapshot()}, (*inbox).Open)
 		want := "<b>shop.test &lt;new&gt;</b>"
 		if path == "/messages" {
 			want += want

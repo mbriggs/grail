@@ -7,7 +7,7 @@ import (
 	"net/url"
 
 	"grail/examples/store/inventory"
-	"grail/internal/dispatch"
+
 	"grail/model"
 	"grail/params"
 	"grail/report"
@@ -22,16 +22,16 @@ func subscriptionForm(paths web.Paths, id int64, values url.Values) (web.Form[in
 	return f, email
 }
 
-func (c *productsController) Subscribe(ctx context.Context) (dispatch.Response, error) {
+func (c *productsController) Subscribe(ctx context.Context) (web.Response, error) {
 	path := c.Paths.Show(c.ID)
-	restocked := func(w http.ResponseWriter) error { return dispatch.Redirect(w, c.Request, path, 0) }
+	restocked := c.Redirect(path)
 	form, email := subscriptionForm(c.Paths, c.ID, c.Request.PostForm)
 	var invalid model.Errors[inventory.Subscriber]
 	if form.Valid(invalid) {
 		err := inventory.Subscribe(ctx, c.DB, c.ID, email)
 		switch {
 		case err == nil:
-			return c.redirectTo(c.Request, path, "You’ll get an email when this product is back in stock."), nil
+			return c.redirectTo(path, "You’ll get an email when this product is back in stock."), nil
 		case !report.Single(err):
 			return nil, err
 		case errors.Is(err, inventory.ErrStale):
@@ -53,7 +53,7 @@ func (c *productsController) Subscribe(ctx context.Context) (dispatch.Response, 
 	return c.detail(showProduct.Entry, product, http.StatusUnprocessableEntity), nil
 }
 
-func (c *productsController) Unsubscribe(ctx context.Context) (dispatch.Response, error) {
+func (c *productsController) Unsubscribe(ctx context.Context) (web.Response, error) {
 	r := c.Request
 	s, err := inventory.Subscribers.Where(inventory.Subscribers.Token.Eq(r.PathValue("token"))).First(ctx, c.DB)
 	if err != nil {
@@ -63,7 +63,7 @@ func (c *productsController) Unsubscribe(ctx context.Context) (dispatch.Response
 		if _, err := inventory.Subscribers.Destroy(ctx, c.DB, s.ID); err != nil {
 			return nil, err
 		}
-		return func(w http.ResponseWriter) error { return dispatch.Redirect(w, r, c.Paths.Show(s.ProductID), 0) }, nil
+		return c.Redirect(c.Paths.Show(s.ProductID)), nil
 	}
 	c.Title = "Inventory"
 	return page(c, unsubscribe, r.URL.Path, http.StatusOK), nil

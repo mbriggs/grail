@@ -1,0 +1,136 @@
+package web
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"maps"
+	"net/http"
+	"reflect"
+)
+
+// Controller holds the current request. Embed it by value and initialize
+// only dependencies and immutable defaults on the value passed to Action.
+type Controller struct {
+	Request *http.Request
+}
+
+func (c *Controller) setRequest(r *http.Request) { c.Request = r }
+
+// Response writes a buffered HTTP result. Return an error to discard it.
+// Use a direct handler for streaming, upgrades and large downloads.
+type Response func(http.ResponseWriter) error
+
+type controller interface{ setRequest(*http.Request) }
+type controllerPointer[C any] interface {
+	*C
+	controller
+}
+
+// setRequest has a pointer receiver. If the value type already implements
+// controller, a promoted method reaches through a pointer (or interface)
+// that copying the controller would leave shared between requests.
+func checkController[C any]() error {
+	t := reflect.TypeFor[C]()
+	if t.Implements(reflect.TypeFor[controller]()) {
+		return fmt.Errorf("web: %v must embed its controller by value", t)
+	}
+	return nil
+}
+
+// Action binds a method expression to a handler. Each request gets a
+// shallow copy of base. Failure handles action and rendering errors.
+func Action[C any, P controllerPointer[C]](base C, action func(P, context.Context) (Response, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := Dispatch(w, r, base, action); err != nil {
+			Failure(w, r, err)
+		}
+	}
+}
+
+// Dispatch takes a fresh controller value. Shared dependencies are shallow copies.
+// Middleware owns the outer writer and all headers it set before dispatch.
+func Dispatch[C any, P controllerPointer[C]](w http.ResponseWriter, r *http.Request, c C, action func(P, context.Context) (Response, error)) error {
+	ctx := r.Context()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := checkController[C](); err != nil {
+		return err
+	}
+	controller := P(&c)
+	controller.setRequest(r)
+	response, err := action(controller, ctx)
+	if err != nil {
+		return err
+	}
+	return Send(ctx, w, response)
+}
+
+// Send stages headers and body until response succeeds. An error while
+// writing the completed body to the client cannot undo committed headers.
+func Send(ctx context.Context, w http.ResponseWriter, response Response) error {
+	if response == nil {
+		return fmt.Errorf("web: missing response")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	// Stage middleware defaults too, so Set, Add and Del behave as they
+	// would on the original writer without leaking failed edits.
+	headers := w.Header()
+	out := &buffer{header: headers.Clone()}
+	if err := response(out); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if out.err != nil {
+		return out.err
+	}
+	if out.status == 0 {
+		out.frozen = out.header.Clone()
+	}
+	clear(headers)
+	maps.Copy(headers, out.frozen)
+	if out.status != 0 {
+		w.WriteHeader(out.status)
+	}
+	_, err := out.body.WriteTo(w)
+	return err
+}
+
+type buffer struct {
+	header http.Header
+	frozen http.Header
+	err    error
+	body   bytes.Buffer
+	status int
+}
+
+func (b *buffer) Header() http.Header { return b.header }
+
+func (b *buffer) WriteHeader(status int) {
+	if b.status != 0 || b.err != nil {
+		return
+	}
+	// Informational responses require direct access to the connection.
+	if status < 200 || status > 599 {
+		b.err = fmt.Errorf("web: expected a final HTTP status, got %d", status)
+		return
+	}
+	b.status = status
+	b.frozen = b.header.Clone()
+}
+
+func (b *buffer) Write(data []byte) (int, error) {
+	b.WriteHeader(http.StatusOK)
+	if len(data) > 0 && (b.status == http.StatusNoContent || b.status == http.StatusResetContent || b.status == http.StatusNotModified) {
+		b.err = http.ErrBodyNotAllowed
+	}
+	if b.err != nil {
+		return 0, b.err
+	}
+	return b.body.Write(data)
+}

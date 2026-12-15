@@ -94,8 +94,12 @@ func TestNewApp(t *testing.T) {
 			}
 			edit("domain/product.go", "return errs", `if in.InventoryCount < 0 { errs.Add(Products.InventoryCount, "Cannot have negative stock.") }
  return errs`)
-			edit("web/products.go", "c.save(w, r, 0)", `w.Header().Set("Cache-Control", "private, no-store")
- c.save(w, r, 0)`)
+			edit("web/products.go", "return c.save(ctx, 0)", `response, err := c.save(ctx, 0)
+ if err != nil { return nil, err }
+ return func(w http.ResponseWriter) error {
+    w.Header().Set("Cache-Control", "private, no-store")
+    return response(w)
+ }, nil`)
 			controller := filepath.Join(app, "web/products.go")
 			edited, err := os.ReadFile(controller)
 			if err != nil {
