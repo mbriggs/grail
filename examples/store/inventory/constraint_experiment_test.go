@@ -377,3 +377,72 @@ func TestConstraintBeforeRollback(t *testing.T) {
 		}
 	}
 }
+
+// An AFTER trigger's nested write has server context. A BEFORE trigger can
+// change the proposed row and return before PostgreSQL checks the constraint.
+// Neither the rule name nor an empty Where establishes who supplied the value.
+func TestConstraintRewrite(t *testing.T) {
+	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
+	conn, err := db.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	table := inspectedTable(t, conn.Conn(), "products")
+	_, err = conn.Exec(ctx, `
+ CREATE FUNCTION rewrite_stock() RETURNS trigger LANGUAGE plpgsql AS $$
+ BEGIN
+   IF NEW.name = 'Rewrite' THEN NEW.inventory_count := -1; END IF;
+   RETURN NEW;
+ END $$;
+ CREATE TRIGGER rewrite_stock BEFORE INSERT ON products
+ FOR EACH ROW EXECUTE FUNCTION rewrite_stock();
+ CREATE FUNCTION copy_stock() RETURNS trigger LANGUAGE plpgsql AS $$
+ BEGIN
+   INSERT INTO products(name,inventory_count,created_at,updated_at) VALUES('Copy',-1,now(),now());
+   RETURN NEW;
+ END $$;
+ CREATE TRIGGER copy_stock AFTER INSERT ON products
+ FOR EACH ROW WHEN (NEW.name = 'Nested') EXECUTE FUNCTION copy_stock();`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type diagnostic struct{ code, schema, table, column, rule string }
+	insert := func(name string, count int32) (diagnostic, error) {
+		t.Helper()
+		var err error
+		if count < 0 {
+			// Bypass input validation to obtain a real direct violation.
+			_, err = Products.Create(ctx, conn, Products.Name.Set(name), Products.InventoryCount.Set(count))
+		} else {
+			_, err = (ProductInput{Name: name, InventoryCount: count}).Save(ctx, conn, 0)
+			if _, invalid := errors.AsType[model.Errors[Product]](err); invalid {
+				t.Fatal("valid input blamed for trigger failure", err)
+			}
+		}
+		pg, ok := errors.AsType[*pgconn.PgError](err)
+		if !ok || pg.Code != record.CheckViolation || pg.ConstraintName != "products_inventory_count_check" || (pg.Where != "") != (name == "Nested") {
+			t.Fatal(name, err)
+		}
+		return diagnostic{pg.Code, pg.SchemaName, pg.TableName, pg.ColumnName, pg.ConstraintName}, err
+	}
+	direct, _ := insert("Direct", -1)
+	rewritten, err := insert("Rewrite", 1)
+	nested, nestedErr := insert("Nested", 1)
+	if direct != rewritten || direct != nested {
+		t.Fatal(direct, rewritten, nested)
+	}
+	input := constraintPolicy[Product]{fields: params.Permit(Products.Name, Products.InventoryCount).Columns()}
+	if input.insertFailure(table, nestedErr) != nestedErr {
+		t.Fatal("blamed the outer insert for a nested write")
+	}
+	// Excluding a trigger-owned column from attribution must still permit
+	// the application to submit it through the generated write API.
+	nameOnly := constraintPolicy[Product]{fields: params.Permit(Products.Name).Columns()}
+	if nameOnly.insertFailure(table, err) != err {
+		t.Fatal("blamed name for a rewritten count")
+	}
+	if n, err := Products.Count(ctx, conn); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+}

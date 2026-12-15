@@ -530,6 +530,9 @@ changes. Reject missing behavior. Record public tradeoffs before adoption.
   after a stale Stockroom edit. Check that [request error handling](../web/report_test.go)
   preserves both causes even on cancellation. Exercise SQL input
   attribution both before and after a cleanup failure in the private trial.
+- [x] **SQL attribution trial.** [Compare generated and direct checks](../PERSISTENCE.md#constraint-attribution-costs)
+  in both PostgreSQL applications. Distinguish nested writes from
+  BEFORE triggers that rewrite valid input without server context.
 - [ ] **SQL messages (D5, D53).** Exercise constraint precedence through
   production writes. Transfer the useful
   [constraint assertions](../examples/store/inventory/constraint_experiment_test.go)

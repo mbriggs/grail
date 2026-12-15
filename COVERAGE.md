@@ -429,6 +429,9 @@ maps a failed CHECK before rollback. A clean rollback leaves a single
 failure with both typed issues and a native cause. Closing the connection
 before rollback adds an independent failure and prevents classification
 as ordinary input. The trial does not generate message mappings.
+The [PostgreSQL rewrite comparison](PERSISTENCE.md#constraint-attribution-costs)
+shows why a server context check catches a nested statement but misses
+a BEFORE trigger changing a valid submitted value.
 
 [Campfire signup](examples/campfire/registration_transaction_test.go)
 hits the same unique constraint name on public.users and audit.users.

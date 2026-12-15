@@ -1384,17 +1384,21 @@ that set for a partial edit. The field list grants no write access.
 Try ordinary optional message functions in order, e.g.
 `Products.InputError(err, fields, restockMessage, stockMessage)`.
 An empty result falls through to the next function and finally to the
-generated default. Keep the common call at two arguments. Compare a
-generated table method backed by shared lookup code with hand-written
-mapping on Stockroom and Campfire before paying the cost on every table.
+generated default. Keep the common call at two arguments. The
+[two-application comparison](PERSISTENCE.md#constraint-attribution-costs)
+added 210 generated lines without removing a production check. I recommend
+keeping generation opt-in until a real operation can replace its mapping.
+Keep Campfire's ErrRegistered where a User issue would still need
+translation for Registration.
 
 Use generated PostgreSQL metadata without a catalog round trip. Require
 a matching violation kind, schema, table, rule and all affected fields.
 Put a composite issue on the record. Preserve the native cause and keep
 database details out of the rendered message. Leave unknown rules,
 nested statements with server context and ambiguous SQLite diagnostics
-alone. A trigger without context or a reused constraint name can defeat
-inference. Keep an explicit domain check for those cases.
+alone. A BEFORE trigger can rewrite a valid value without leaving server
+context. In that case omit the field from the attribution list, even on
+a full edit. A reused constraint name can also defeat inference.
 
 Automatic conversion inside Save loses the operation's permitted fields.
 Conversion after a whole transaction can blame the wrong write, as

@@ -627,6 +627,53 @@ Preserve the native failure when ownership is ambiguous. A domain operation
 can give earlier feedback for a known rule. ProductInput.Create rejects a
 blank name before SQL and propagates the trigger failure on valid input.
 
+### Constraint attribution costs
+
+[Stockroom's PostgreSQL counterexample](examples/store/inventory/constraint_experiment_test.go)
+submits positive inventory through ProductInput.Save. An AFTER trigger
+inserts a second row with negative stock. PostgreSQL reports the nested
+statement in Where. A BEFORE trigger instead overwrites the submitted
+count and returns. The subsequent CHECK failure has empty Where and the
+same SQLSTATE, schema, table, column and rule as a direct negative insert.
+Neither valid submission leaves a row. Exclude trigger-owned fields from
+attribution even if the operation accepts those fields for writing.
+
+A temporary Go overlay at 9fa8ad3 added the proposed [D53](DECISIONS.md#d53-where-should-sql-failures-become-input-errors)
+InputError method to each generated ops type. It passed a literal list of
+violation kinds, rule names and columns to 81 lines of shared record code.
+The lists came from schema.Inspect on the migrated application databases,
+including NOT NULL, CHECK, foreign keys and valid non-primary unique
+indexes on plain columns without predicates. No extra SQL ran at error
+handling time. The experiment excluded the generator implementation.
+
+| Application | Added generated lines | Package archive bytes, before → trial | Compile median, before → trial |
+| --- | ---: | ---: | ---: |
+| Stockroom inventory | 33 | 35,344,770 → 35,549,434 | 789 → 791 ms |
+| Campfire chat | 177 | 192,520,360 → 195,692,906 | 4,656 → 4,642 ms |
+
+Five alternating warm dependency compiles per variant with Go 1.27.3,
+six Go processors and the bin/bench-compile flags on M5 Pro. These
+measure the application packages. Timing ranges overlap. No production
+caller changed. The tests exercised these paths separately.
+
+* Stockroom's failed Products.Save retained the native error. The
+  operation message won over the model message and the generated default.
+  Excluding inventory_count returned the original failure. Mapping a
+  captured CHECK error took 60 ns versus 30 ns with a direct rule check,
+  both 104 bytes and three allocations. The existing form already checks
+  negative stock before writing, so this would remove no validation.
+* Campfire's duplicate Users.Create produced model.Errors[User].
+  Registration validates a different type, and the existing operation
+  returns ErrRegistered. Converting the field issue back to that sentinel
+  for this duplicate took 95 ns, 128 bytes and five allocations versus
+  29 ns, 16 bytes and one allocation for uniqueConflict. A general
+  replacement must also distinguish a duplicate from other email issues.
+  The installation race on accounts_pkey still needs a domain decision.
+
+These are medians of five 250 ms samples of error handling alone. The
+larger cost is teaching callers two representations of the same failure.
+Keep the existing domain errors where the operation owns the outcome.
+
 ### Matching forms
 
 [Stockroom](examples/store/web/products.go) binds two scalar controls to
