@@ -69,6 +69,95 @@ took 45–535 ns across engines before HTTP. Prioritize collection costs.
 Repeat on real pages with cache hits, misses, mixed audiences and large
 responses. Measure tail latency and retained memory under load.
 
+## Campfire render measurements
+
+Keep the typed renderer internal. On the editable timeline it beat the
+previous template by 54 µs at the median. A specialized Go loop cost
+about one twelfth as much as the typed path. That loop only handles
+this one shape. It gives a reason to investigate repeated formatting
+and reflection if a real request profile calls for it. It supplies no
+evidence for generating every page.
+
+[Benchmarks](../examples/campfire/web/render_cost_test.go) on Go 1.27.3,
+darwin/arm64, 18-core M5 Pro, load average 1.18–2.13 at the endpoints.
+Run each pass in a fresh process so clearing the LRU between runs does
+not preserve the previous map capacity. Numbers below are medians and
+ranges across five passes. No race instrumentation during timing.
+
+```sh
+for pass in 1 2 3 4 5; do
+  go test ./examples/campfire/web -run '^$' -bench '^Benchmark(TimelineRender|RoomLoad|MessageViewLoad)$' -benchmem -benchtime=2048x
+done
+```
+
+Each single-worker iteration checks all 18,229 bytes against the previous
+html/template. All 40 messages require edit links, escaped author names,
+quoted client IDs and formatted bodies. Edit controls bypass shared
+article caching. The direct loop preallocates its buffer and omits
+support for paging, boosts and attachments.
+
+| Timeline | µs/render (range) | Bytes | Allocations |
+| --- | ---: | ---: | ---: |
+| Direct Go | 32.8 (32.6–33.4) | 42,678 | 1,042 |
+| Prior html/template | 460.6 (457.8–482.3) | 404,399 | 8,911 |
+| Typed views | 406.1 (401.3–425.2) | 360,622 | 7,052 |
+
+A separate two-second typed CPU profile attributed 0.59 of the 0.71
+sampled seconds under renderList to rendering individual cards. Template
+execution included 0.30 s under reflect.Value.Call. These cumulative
+costs overlap. At 18 KB per render even the fastest loop produced only
+about 555 MB/s, entirely in memory.
+
+### Concurrent room documents
+
+Eight clients continuously render whole rooms with one shared article
+LRU. The warm case primes 40 cacheable cards. The cold case starts empty
+and changes every card's UpdatedAt on every request. This participates
+in the key while leaving the attachment-free markup identical. Each
+worker checks every document against the priming render. Throughput
+includes fixture updates and output comparison. Latency brackets only
+roomHTML. Neither includes SQL, HTTP, socket traffic or queueing before
+a worker becomes free.
+
+| Cache | Rooms/s (range) | p50 µs (range) | p99 µs (range) | Bytes / allocations per room |
+| --- | ---: | ---: | ---: | ---: |
+| Warm | 15,513 (15,177–16,989) | 479 (424–507) | 1,096 (1,050–1,197) | 205,204 / 1,299 |
+| Cold | 7,973 (7,778–8,145) | 842 (835–898) | 2,233 (2,140–2,258) | 404,201 / 6,505 |
+
+Eight clients at the median throughput imply about 516 µs and 1,003 µs
+per client cycle respectively. Warm hits skip card execution but still
+build keys, prepare display data and render the enclosing document.
+Process-wide live Go heap change after forced GC was inconclusive on
+warm repeats (+0.11 MiB, −0.03 to +0.31) and +52.34 MiB (52.22–52.42)
+after 81,920 cold card insertions. The warm baseline already contains
+the primed cards. These are heap deltas, not RSS or a bound on retention.
+
+### Editing a room
+
+Loading all room bindings from scratch in a warm process took 667 µs
+(662–670), 819,175 bytes and 12,105 allocations. The views generate
+zero Go lines. Normal build archives from `go list -export` measured
+1,062,238 bytes for internal/view and 130,500,036 for Campfire web.
+The latter includes the rest of the application web package.
+
+[The Chrome test](../examples/campfire/web/reload_test.go) writes a
+temporary editable template, navigates to a local server that explicitly
+reloads the room set, waits for DOMContentLoaded and reads the heading.
+Run `go test -v -count=1 ./examples/campfire/web -run '^TestBrowserRoomReload$'`
+with GRAIL_PLAYWRIGHT set. Five interleaved edits per kind after warmup
+took 17.14 ms (16.81–19.07) for a literal, 17.16 (17.01–17.43) for a
+field, 15.84 (14.68–17.29) for a rejected typo and 16.66 (14.61–17.74)
+for recovery. Differences overlap. The fixture returns 422 with the
+previous valid document on rejection. Each check requires 40 messages
+and the expected heading without injected elements. Assets are blocked.
+This excludes a file watcher, browser paint and application startup.
+
+The shipped app embeds its views. Five unique heading edits to room.view
+via `go build -overlay` on ./examples/campfire after one warmup took
+4.578 s (4.484–4.606), with the marker verified in each binary. This
+measures a build through link only. The explicit reload experiment
+demonstrates the potential feedback loop without promising it in the CLI.
+
 ## Feedback loop
 
 A Go overlay added a small generated file to Campfire's web package.
@@ -105,8 +194,8 @@ An html/template trial reloaded a file, smoke-rendered it and atomically
 swapped templates. A malformed edit retained the previous page and
 reported the source file. Neither test measured browser repaint.
 
-Next compare a literal change, a field change and recovery from a typo
-in the actual applications. Require identical escaping and diagnostics
+See the [Campfire edit trial](#editing-a-room) for literal and field changes
+and recovery from a typo. Require identical escaping and diagnostics
 across development and production. Keep fragment hits cheap by skipping
 the helper body and avoid retaining unusually large pooled buffers.
 

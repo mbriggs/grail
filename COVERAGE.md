@@ -219,6 +219,12 @@ check that pgx.ErrNoRows wraps sql.ErrNoRows.
 
 ## Message views and assets
 
+[Room benchmarks and Chrome reloads](docs/view-study.md#campfire-render-measurements)
+check byte equality across three timeline renderers and whole-room
+output under concurrent hits and misses. The editable fixture exercises
+literal, field, invalid and corrected headings. The application still
+embeds templates. No timing threshold runs in CI.
+
 [Health](web/server_test.go), [autocomplete](examples/campfire/directory_test.go)
 and [message streams](examples/campfire/notices_test.go) use the same
 [selector](web/README.md#response-formats). Existing explicit JSON paths
