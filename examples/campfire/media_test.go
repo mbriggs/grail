@@ -156,6 +156,10 @@ func TestFileLimitAndRollback(t *testing.T) {
 	const path = "/rooms/1/messages"
 	blob := make([]byte, chat.MaxFileSize+1)
 	expect(t, admin.requestFile(path, url.Values{}, attachmentField, "big.bin", blob), 422, "")
+	for _, values := range [][]string{{""}, {"text"}} {
+		form := url.Values{attachmentField: values, "message[body]": {"must not persist"}}
+		expect(t, admin.requestFile(path, form, attachmentField, "mixed.bin", []byte("file")), 422, "")
+	}
 	for _, body := range []string{strings.Repeat("x", 32769), strings.Repeat("<section>", 101) + "deep"} {
 		form := url.Values{"message[format]": {"html"}, "message[body]": {body}}
 		expect(t, admin.requestFile(path, form, attachmentField, "rejected.bin", []byte("file")), 422, "")

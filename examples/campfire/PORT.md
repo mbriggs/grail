@@ -352,6 +352,13 @@ The [editor](web/assets/editor.js) parses pasted HTML in an inert template and r
 
 ### File uploads
 
+[Single-file fields](web/files.go) count both multipart text and file
+parts under the submitted name. An unselected control sends one blank
+text part. A named file can contain zero bytes. Reject repeated or mixed
+parts before saving. Avatars share the 6 MiB request ceiling, emoji have
+a 128 KiB file limit and message attachments have a 5 MiB file limit.
+The profile form never fills password or file fields on redisplay.
+
 Campfire’s `composer_controller.js`, `drop_target_controller.js` and `models/file_uploader.js` collect selected files, sort by name and send each with its own client ID. All five upstream `test/system/uploading_files_test.rb` cases passed in Chrome with 31 assertions and no skips. Grail uses the existing live outbox and one authorized multipart POST per message. Each successful file has its own transaction, with no schema change. A single file retains Grail’s caption support. Multiple files leave text for a separate message. The plain form, edit screen and historical timelines still submit one file at a time.
 
 After form parsing and CSRF validation each handler instance admits two simultaneous requests containing files. Avatars, emoji and message uploads share these slots. A third receives 503 with Retry-After before reaching the controller. Text-only multipart posts can still proceed. The 6 MiB request limit applies before admission. Message bodies have a separate 32 KiB limit before HTML parsing and files have a 5 MiB limit. Downloads and direct Go callers bypass upload admission.

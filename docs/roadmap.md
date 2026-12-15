@@ -255,8 +255,11 @@ application before promoting shared controller and form conventions.
 - [x] **Lists and selects (D44).** [Campfire room selections](../COVERAGE.md#room-selections)
   compare a list presence marker with a hidden fallback, reject malformed
   values and exercise every notification choice in Chromium.
-- [ ] **Other controls (D44).** Exercise radio groups and multipart
-  uploads. Keep file limits and password handling explicit.
+- [x] **Files and passwords (D44).** [Campfire multipart controls](../COVERAGE.md#multipart-controls)
+  enforce distinct upload limits and clear sensitive fields after rejection.
+- [ ] **Radio groups (D44).** Compare Rails markup and browser submission
+  for a default, an explicit choice and no selection. Reject ambiguous
+  scalar values where the server consumes the choice.
 - [ ] **Form helpers (D41).** Compare the [helper inventory](view-study.md#action-view-helper-inventory)
   against Stockroom edits, Campfire sign out and a custom boost button.
   Submit actual markup through FormProtection. Check accessible labels,

@@ -15,6 +15,8 @@ import (
 	"grail/report"
 )
 
+const maxFormBytes = 6 << 20
+
 // After form parsing and CSRF validation, bound concurrent file handlers
 // across avatars, emoji and messages. Plain multipart posts need no slot.
 func limitUploads(next http.Handler) http.Handler {
@@ -41,27 +43,38 @@ func postParams(r *http.Request) (chat.Post, error) {
 		ClientID:   r.PostForm.Get("message[client_message_id]"),
 		RemoveFile: r.PostForm.Get("message[remove_attachment]") == "1",
 	}
-	if r.MultipartForm == nil {
-		return p, nil
+	var err error
+	p.File, err = singleUpload(r, "message[attachment]", chat.MaxFileSize, chat.ErrFile)
+	return p, err
+}
+
+// An unselected browser file input arrives as one empty text part.
+// Count text and file parts together even though Go parses them separately.
+func singleUpload(r *http.Request, key string, limit int64, invalid error) (*chat.Upload, error) {
+	values := r.PostForm[key]
+	if len(values) > 1 || len(values) == 1 && values[0] != "" {
+		return nil, invalid
 	}
-	files := r.MultipartForm.File["message[attachment]"]
-	if len(files) == 0 {
-		return p, nil
+	if r.MultipartForm == nil || len(r.MultipartForm.File[key]) == 0 {
+		return nil, nil
 	}
-	if len(files) != 1 || files[0].Size > chat.MaxFileSize {
-		return p, chat.ErrFile
+	files := r.MultipartForm.File[key]
+	if len(values) != 0 || len(files) != 1 || files[0].Size > limit {
+		return nil, invalid
 	}
 	file, err := files[0].Open()
 	if err != nil {
-		return p, err
+		return nil, err
 	}
 	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, chat.MaxFileSize+1))
+	data, err := io.ReadAll(io.LimitReader(file, limit+1))
 	if err != nil {
-		return p, err
+		return nil, err
 	}
-	p.File = &chat.Upload{Filename: files[0].Filename, Data: data}
-	return p, nil
+	if int64(len(data)) > limit {
+		return nil, invalid
+	}
+	return &chat.Upload{Filename: files[0].Filename, Data: data}, nil
 }
 
 func (a *app) file(preview bool) func(http.ResponseWriter, *http.Request, messageRequest) error {

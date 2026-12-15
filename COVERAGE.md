@@ -329,6 +329,24 @@ preserve omitted fields during concurrent updates.
 [Room requests](examples/campfire/room_form_test.go) distinguish repeated
 scalars from member lists and check redisplay after validation.
 
+## Multipart controls
+
+Rails Action View's `FormHelperTest#test_text_field` omits a password
+value by default. Campfire's profile controller permits an avatar and
+checks a separate current password. [Chromium](examples/campfire/testdata/password_reset.mjs)
+submits an invalid image and credentials together, follows the redirect
+and checks that neither password, the filename nor the proposed bio
+survives. The next edit succeeds with no file selected. This checks
+application redisplay in a fresh browser context, excluding autofill.
+
+[Single uploads](examples/campfire/web/uploads_test.go) cover empty
+controls, named empty files, exact and excessive sizes, repeated parts
+and collisions between text and file parts. [TestFileLimitAndRollback](examples/campfire/media_test.go)
+reproduced a mixed submission saving with 302. It now requires 422 and
+checks PostgreSQL for both message and attachment rows. Run
+`bin/verify full` for these cases and `bin/verify external` with
+Playwright for the browser flow.
+
 ## Room selections
 
 [Notification requests](examples/campfire/involvement_test.go) cover

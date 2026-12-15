@@ -2,7 +2,6 @@ package web
 
 import (
 	"errors"
-	"io"
 	"net/http"
 	"net/url"
 
@@ -130,19 +129,11 @@ func registration(r *http.Request) (chat.Registration, error) {
 }
 
 func uploadedAvatar(r *http.Request) ([]byte, error) {
-	if r.MultipartForm == nil {
-		return nil, nil
-	}
-	if len(r.MultipartForm.File["user[avatar]"]) > 1 {
-		return nil, errors.New("repeated avatar")
-	}
-	f, _, err := r.FormFile("user[avatar]")
-	if errors.Is(err, http.ErrMissingFile) {
-		return nil, nil
-	}
-	if err != nil {
+	avatar, err := singleUpload(r, "user[avatar]", maxFormBytes, errInvalidAvatar)
+	if avatar == nil {
 		return nil, err
 	}
-	defer f.Close()
-	return io.ReadAll(f)
+	return avatar.Data, nil
 }
+
+var errInvalidAvatar = errors.New("invalid avatar field")

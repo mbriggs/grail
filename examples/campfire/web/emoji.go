@@ -65,23 +65,14 @@ func (a *app) emojiIndex(w http.ResponseWriter, r *http.Request, s chat.Session)
 }
 
 func (a *app) addEmoji(r *http.Request, u chat.User, name string) error {
-	if r.MultipartForm == nil {
-		return chat.ErrEmojiImage
-	}
-	images := r.MultipartForm.File["custom_emoji[image]"]
-	if len(images) != 1 || images[0].Size > chat.MaxEmojiSize {
-		return chat.ErrEmojiImage
-	}
-	file, err := images[0].Open()
+	image, err := singleUpload(r, "custom_emoji[image]", chat.MaxEmojiSize, chat.ErrEmojiImage)
 	if err != nil {
 		return err
 	}
-	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, chat.MaxEmojiSize+1))
-	if err != nil {
-		return err
+	if image == nil {
+		return chat.ErrEmojiImage
 	}
-	return u.AddEmoji(r.Context(), a.db, name, data)
+	return u.AddEmoji(r.Context(), a.db, name, image.Data)
 }
 
 func (a *app) emojiImage(w http.ResponseWriter, r *http.Request, _ chat.Session) {
