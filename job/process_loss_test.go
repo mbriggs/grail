@@ -1,0 +1,42 @@
+package job
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"grail/internal/testcases"
+	"grail/internal/testdb"
+)
+
+// Solid Queue parks claims when pruning a dead process. Grail fences
+// execution by an independent lease (see TestExecSupervisor).
+func TestSolidQueueProcessLoss(t *testing.T) {
+	t.Parallel()
+	queue := testcases.Reference(t, "GRAIL_SOLID_QUEUE_ROOT")
+	rails := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+	db := testdb.Postgres(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	run := func(mode string) ([]byte, error) {
+		cmd := exec.CommandContext(ctx, "ruby", "-I"+filepath.Join(queue, "lib"),
+			"-I"+filepath.Join(rails, "activesupport/lib"), "-I"+filepath.Join(rails, "activemodel/lib"),
+			"-I"+filepath.Join(rails, "activerecord/lib"), "testdata/process_loss.rb", mode)
+		cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+db.Config().ConnString())
+		return cmd.CombinedOutput()
+	}
+	out, err := run("claim")
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 23 {
+		t.Fatalf("claim: %v %s", err, out)
+	}
+	out, err = run("recover")
+	if err != nil || strings.TrimSpace(string(out)) != "claimed 64, pruned 64, retried 32, discarded 32" {
+		t.Fatalf("recover: %v %s", err, out)
+	}
+}

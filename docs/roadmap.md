@@ -18,8 +18,6 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
 
 ## Before release · Operate a port
 
-- [ ] **Production failures.** Compare PostgreSQL worker recovery and admin
-  actions with Solid Queue under process loss and sustained contention.
 - [ ] **Application conventions.** Port a localized form, a job carrying
   locale and time zone, redacted request and job reports, and a rolling
   asset update with an old tab. Verify conventional behavior before adding

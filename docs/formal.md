@@ -247,10 +247,11 @@ The Go tests run in regular verification.
 
 The model treats completion as one step. [TestStockJobCrash](../examples/sqlite/queue_test.go)
 checks that assumption on SQLite WAL. Each process first commits a claim.
-The typed handler exits after inserting the label. A second process exits
-after the fenced delete, before commit, using the underlying claim directly.
-Only the leased job survives each exit, with one more attempt charged.
-The parent forces expiry between attempts. The third process exits from
+The first exits immediately after claiming. The second exits after the
+typed handler inserts the label. The third exits after the fenced delete,
+before commit, using the underlying claim directly. Only the leased job
+survives each exit, with one more attempt charged. The parent forces
+expiry between attempts. The fourth process exits from
 the typed handler's first after-commit callback. The parent sees one label for the expected revision
 and no job. This covers process exit on either side of commit. It says
 nothing about power loss, an exit during commit or a physical printer.

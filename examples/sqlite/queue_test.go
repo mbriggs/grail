@@ -81,7 +81,7 @@ func TestStockJobCrash(t *testing.T) {
 	}
 
 	var attempts, printed int
-	for i, point := range []string{"during handler", "before commit"} {
+	for i, point := range []string{"claimed", "during handler", "before commit"} {
 		crashStockWorker(t, path, point)
 		err = db.QueryRowContext(ctx, `SELECT attempts, (SELECT count(*) FROM printed)
         FROM grail_jobs_pending WHERE token IS NOT NULL`).Scan(&attempts, &printed)

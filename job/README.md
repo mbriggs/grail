@@ -31,7 +31,16 @@ progress saved before a manual retry reset the attempt count. A failed read
 rolls back the claim. External handlers run after commit and release the pool
 connection before doing work. Use the job ID for idempotency across retries.
 
-This adds a metadata query per claimed job. Single-queue external polls also
+A worker can die after committing an effect and before acknowledging the
+job. Its replacement can repeat that effect under the same job ID after
+lease expiry. For a database-only effect, use `WorkOneTx` with the
+supplied transaction. For an external service, send a stable idempotency
+key that the service enforces. Solid Queue operators should note that
+[pruning a process](../COVERAGE.md#worker-loss-and-administration) in
+Grail leaves its job leases intact. A dead worker alone does not put
+those jobs on the failures list.
+
+Claim consistency adds a metadata query per claimed job. Single-queue external polls also
 open and close a transaction when idle because dispatch can change other
 queues even when this queue has no work.
 

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"grail/internal/testdb"
 )
 
@@ -255,5 +256,96 @@ func TestLatencyBounds(t *testing.T) {
 			_, err = q.ClearReady(ctx, db)
 			check(t, err)
 		})
+	}
+}
+
+// Replay the two bulk actions from testdata/process_loss.rb after failure.
+// Grail addresses a particular failure generation, Solid Queue the job.
+func TestFailureLockHandoff(t *testing.T) {
+	t.Parallel()
+	db := testdb.Postgres(t, Migrations())
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	const admin Admin = "delivery"
+	_, err := db.Exec(ctx, `INSERT INTO grail_jobs.pending(queue,payload,attempts,failed_at)
+ SELECT 'delivery','{}',3,now() FROM generate_series(1,64)`)
+	check(t, err)
+	failures, err := admin.Failures(ctx, db, 0, 64)
+	check(t, err)
+	if len(failures) != 64 {
+		t.Fatal(len(failures))
+	}
+	var ready []int64
+	for i := range 16 {
+		batch := failures[4*i : 4*i+4]
+		ids := make([]FailureID, len(batch))
+		for j, f := range batch {
+			ids[j] = f.ID
+		}
+		commit := i%4 < 2
+		retryFirst := i%2 == 0
+		failureLockHandoff(t, ctx, db, admin, ids, retryFirst, commit)
+		if retryFirst == commit {
+			for _, f := range batch {
+				ready = append(ready, f.JobID)
+			}
+		}
+	}
+	rows, err := db.Query(ctx, "SELECT id FROM grail_jobs.pending ORDER BY id")
+	check(t, err)
+	got, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	check(t, err)
+	stats, err := admin.Stats(ctx, db)
+	check(t, err)
+	if !slices.Equal(got, ready) || stats.Ready != 32 {
+		t.Fatal(got, stats)
+	}
+	var dirty bool
+	check(t, db.QueryRow(ctx, "SELECT EXISTS(SELECT FROM grail_jobs.pending WHERE attempts<>0 OR failure_id IS NOT NULL)").Scan(&dirty))
+	if dirty {
+		t.Fatal("retry kept a previous failure or attempt count")
+	}
+}
+
+func failureLockHandoff(t *testing.T, ctx context.Context, db *pgxpool.Pool, admin Admin, ids []FailureID, retryFirst, commit bool) {
+	t.Helper()
+	first, second := admin.Retry, admin.Discard
+	if !retryFirst {
+		first, second = second, first
+	}
+	tx, err := db.Begin(ctx)
+	check(t, err)
+	defer tx.Rollback(context.Background())
+	n, err := first(ctx, tx, ids...)
+	check(t, err)
+	if n != int64(len(ids)) {
+		t.Fatalf("first changed %d rows", n)
+	}
+	conn, err := db.Acquire(ctx)
+	check(t, err)
+	pid := int32(conn.Conn().PgConn().PID())
+	slices.Reverse(ids)
+	type result struct {
+		n   int64
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		defer conn.Release()
+		n, err := second(ctx, conn, ids...)
+		done <- result{n, err}
+	}()
+	testdb.WaitForBlock(t, ctx, tx, pid, done)
+	var want int64
+	if commit {
+		check(t, tx.Commit(ctx))
+	} else {
+		check(t, tx.Rollback(ctx))
+		want = int64(len(ids))
+	}
+	r := <-done
+	check(t, r.err)
+	if r.n != want {
+		t.Fatalf("second changed %d rows, want %d", r.n, want)
 	}
 }

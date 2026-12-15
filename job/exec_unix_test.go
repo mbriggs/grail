@@ -55,11 +55,20 @@ func TestExecHelper(t *testing.T) {
 		s.BootTimeout = 300 * time.Millisecond
 	}
 	worker := Worker{Interval: 10 * time.Millisecond, Queues: []Poll{func(ctx context.Context) (bool, error) {
-		return processQueue.PerformOne(ctx, db, func(ctx context.Context, _ int64, _ int) error {
+		return processQueue.PerformOne(ctx, db, func(ctx context.Context, id int64, _ int) error {
 			marker("running")
 			switch mode {
 			case "crash":
-				os.Exit(23)
+				// Commit a separate effect before acknowledgement. Only the
+				// first delivery exits. The replacement can finish normally.
+				var delivery int
+				err := db.QueryRow(ctx, "INSERT INTO effects(job_id,pid) VALUES($1,$2) RETURNING delivery", id, os.Getpid()).Scan(&delivery)
+				if err != nil {
+					panic(err)
+				}
+				if delivery == 1 {
+					os.Exit(23)
+				}
 			case "quit", "timeout":
 				time.Sleep(15 * time.Second)
 			default:
@@ -209,17 +218,44 @@ func TestExecSupervisor(t *testing.T) {
 		if old.PID == sibling.PID || old.PID == f.cmd.Process.Pid || old.Supervisor != sibling.Supervisor {
 			t.Fatal(rows)
 		}
+		ctx := t.Context()
+		_, err := f.db.Exec(ctx, "CREATE TABLE effects(delivery serial PRIMARY KEY, job_id bigint, pid int)")
+		check(t, err)
 		f.enqueue()
 		f.wait("exit-error")
-		waitProcesses(t, f.db, func(rows []ProcessStatus) bool {
+		restarted := waitProcesses(t, f.db, func(rows []ProcessStatus) bool {
 			return len(rows) == 2 && rows[0].ID == sibling.ID && rows[1].Name == "delivery" && rows[1].PID != old.PID && rows[1].Supervisor == old.Supervisor
 		})
+		admin := processQueue.Admin()
+		check(t, admin.Pause(ctx, f.db))
+		stats, err := admin.Stats(ctx, f.db)
+		check(t, err)
+		if stats.Claimed != 1 || stats.Failed != 0 {
+			t.Fatal("crash revoked an independent lease", stats)
+		}
+		_, err = f.db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now() WHERE queue=$1", string(processQueue))
+		check(t, err)
+		stats, err = admin.Stats(ctx, f.db)
+		check(t, err)
+		if !stats.Paused || stats.Expired != 1 {
+			t.Fatal(stats)
+		}
+		cleared, err := admin.ClearReady(ctx, f.db)
+		check(t, err)
+		if cleared != 0 {
+			t.Fatal("cleared a leased job", cleared)
+		}
+		check(t, admin.Resume(ctx, f.db))
+		f.wait("finished")
 		f.signal(syscall.SIGTERM)
 		f.finish(false)
-		stats, err := processQueue.Admin().Stats(t.Context(), f.db)
+		stats, err = admin.Stats(ctx, f.db)
 		check(t, err)
-		if stats.Claimed != 1 {
-			t.Fatal("crash revoked an independent lease", stats)
+		var jobs int
+		var pids []int32
+		check(t, f.db.QueryRow(ctx, "SELECT count(DISTINCT job_id), array_agg(pid ORDER BY delivery) FROM effects").Scan(&jobs, &pids))
+		if stats != (Stats{}) || jobs != 1 || len(pids) != 2 || int(pids[0]) != old.PID || int(pids[1]) != restarted[1].PID {
+			t.Fatal(stats, jobs, pids, old, restarted)
 		}
 	})
 	for _, mode := range []string{"early", "boot"} {

@@ -1,0 +1,83 @@
+# Each invocation connects to a single fresh test database.
+require "active_record"
+require "active_support/core_ext/string/starts_ends_with"
+require "zeitwerk"
+require "pg"
+require "solid_queue/processes/unrecoverable_error"
+require "solid_queue/processes/process_pruned_error"
+
+module SolidQueue
+  def self.table_name_prefix = "solid_queue_"
+  def self.connects_to = nil
+  def self.use_skip_locked = true
+  def self.process_alive_threshold = 1.minute
+  def self.instrument(event, **payload) = yield(payload)
+end
+
+root = ENV.fetch("GRAIL_SOLID_QUEUE_ROOT")
+loader = Zeitwerk::Loader.new
+loader.push_dir(File.join(root, "app/models"))
+loader.setup
+options = PG::Connection.conninfo_parse(ENV.fetch("GRAIL_TEST_URL")).to_h { |o| [o[:keyword].to_sym, o[:val]] }.compact
+ActiveRecord::Base.establish_connection(options.merge(adapter: "postgresql"))
+
+if ARGV.fetch(0) == "claim"
+  ActiveRecord::Migration.verbose = false
+  load File.join(root, "lib/generators/solid_queue/install/templates/db/queue_schema.rb")
+  worker = SolidQueue::Process.register(kind: "Worker", pid: Process.pid, name: "delivery")
+  64.times do
+    SolidQueue::Job.create!(queue_name: "delivery", class_name: "Label", scheduled_at: Time.current,
+      arguments: { "executions" => 3, "exception_executions" => { "Error" => 1 } })
+  end
+  claims = SolidQueue::ReadyExecution.claim(["delivery"], 64, worker.id)
+  raise unless claims.size == 64
+  exit! 23
+end
+
+worker = SolidQueue::Process.sole
+raise unless worker.claimed_executions.count == 64
+raise unless SolidQueue::ReadyExecution.count.zero?
+worker.update!(last_heartbeat_at: 1.hour.ago)
+SolidQueue::Process.prune
+raise if SolidQueue::Process.exists? || SolidQueue::ClaimedExecution.exists?
+failed = SolidQueue::FailedExecution.order(:job_id).to_a
+raise unless failed.size == 64 && failed.all? { |f| f.exception_class == "SolidQueue::Processes::ProcessPrunedError" }
+# Submit the inverse bulk action from another backend while the first
+# still owns the failed rows. Check the actual lock edge before resolving.
+def contend(jobs, first, second, commit)
+  failures = SolidQueue::FailedExecution
+  contender = nil
+  failures.transaction do
+    failures.public_send(first, jobs)
+    backend = Queue.new
+    contender = Thread.new do
+      ActiveRecord::Base.connection_pool.with_connection do |conn|
+        backend << conn.raw_connection.backend_pid
+        failures.public_send(second, jobs.reverse)
+      end
+    end
+    pid = Integer(backend.pop)
+    conn = ActiveRecord::Base.connection
+    until conn.select_value("SELECT pg_backend_pid() = ANY(pg_blocking_pids(#{pid}))")
+      raise "missing contention" unless contender.alive?
+      Thread.pass
+    end
+    raise ActiveRecord::Rollback unless commit
+  end
+  contender.value
+end
+
+ready = []
+failed.each_slice(4).with_index do |group, i|
+  jobs = group.map(&:job)
+  first, second = :retry_all, :discard_all_from_jobs
+  first, second = second, first if i.odd?
+  commit = i % 4 < 2
+  contend(jobs, first, second, commit)
+  ready.concat(jobs.map(&:id)) if (commit ? first : second) == :retry_all
+end
+raise if SolidQueue::FailedExecution.exists?
+raise unless SolidQueue::ReadyExecution.order(:job_id).pluck(:job_id) == ready
+raise unless SolidQueue::Job.order(:id).pluck(:id) == ready
+raise unless SolidQueue::Job.all.all? { |j| j.arguments == { "executions" => 0, "exception_executions" => {} } }
+puts "claimed 64, pruned 64, retried #{ready.size}, discarded #{failed.size - ready.size}"

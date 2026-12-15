@@ -71,6 +71,7 @@ grail/examples/sqlite.TestDeferredCatalogTouch
 grail/examples/sqlite.TestCatalogTimestampBoundary
 grail/examples/sqlite.TestScopedDeferredTouches
 grail/examples/sqlite.TestDeferredCategoryHistories
+grail/examples/sqlite.TestStockJobCrash
 grail/examples/sqlite.TestGeneratedProduct
 grail/examples/sqlite.TestSQLiteSchemaSnapshot
 
@@ -104,6 +105,7 @@ grail/internal/view.TestBlockContext
 grail/internal/view.TestConditionalEvaluation
 grail/internal/view.TestLoopScope
 grail/job.TestExecSupervisor
+grail/job.TestFailureLockHandoff
 grail/job.TestSavepointFailure
 grail/job/sqlite.TestTransactionalDelivery
 grail/mailbox.TestMIMEDelivery

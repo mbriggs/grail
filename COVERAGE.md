@@ -119,6 +119,34 @@ For negative controls, remove the decoded double-slash check in
 `LocalPath` or accept any two checkbox values in `params.Checkbox`.
 The seeds reject both mutations (`/%2Fhost` and reversed controls).
 
+## Worker loss and administration
+
+[The live Solid Queue test](job/process_loss_test.go) starts a Ruby
+process that installs the pinned queue schema, registers a worker, claims
+64 jobs and exits without cleanup. A [second process](job/testdata/process_loss.rb)
+ages the heartbeat and runs upstream pruning. All 64 jobs enter the
+failures list with `ProcessPrunedError`.
+
+[Grail's Unix supervisor](job/exec_unix_test.go) replaces a worker that
+exits after a separately committed insert. The dispatcher survives.
+The claim survives too. While paused, forced expiry changes the job's
+status and `ClearReady` leaves it intact. On resume the replacement
+commits a second insert with the same job ID and its own PID, then
+acknowledges the job. Compare the [SQLite transactional label](docs/formal.md)
+which survives four exits with one committed effect.
+
+Starting from failed jobs, both the upstream probe and [Grail](job/admin_test.go)
+run sixteen groups of four through opposing bulk retry and discard calls.
+Each pair waits for a PostgreSQL blocking edge before the first operator
+commits or rolls back. Both orders leave the expected 32 jobs ready with
+reset counters and remove the other 32. Retaining the old attempt count
+in a Go overlay failed the check. Grail identifies a failure generation
+where Solid Queue selects jobs. These runs bound contention to two
+operators and advance expiry explicitly. They cannot establish fairness
+under continuous load. The changes affect verification only. Production
+code, API, generated output and query counts are unchanged. Build and
+allocation costs were not measured.
+
 ## Solid Cable drain
 
 [The PostgreSQL comparison](cable/solid_test.go) runs the pinned Solid
