@@ -140,7 +140,7 @@ func (i Invitations) Join(ctx context.Context, code, token string, r Registratio
 		}
 		user, err := p.create(ctx, tx, "member")
 		if err != nil {
-			if record.Constraint(err, record.UniqueViolation, "users_email_address_key") {
+			if uniqueConflict(err, "users", "users_email_address_key") {
 				return "", ErrRegistered
 			}
 			return "", err

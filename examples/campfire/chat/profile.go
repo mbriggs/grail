@@ -113,7 +113,7 @@ func (p Profile) Save(ctx context.Context, db record.DB, s Session, d Device) (S
 		}
 		current.EmailAddress, current.PasswordDigest = edited.EmailAddress, edited.PasswordDigest
 		saved, err := Users.Save(ctx, tx, current)
-		if record.Constraint(err, record.UniqueViolation, "users_email_address_key") {
+		if uniqueConflict(err, "users", "users_email_address_key") {
 			return SessionRotation{}, ErrRegistered
 		}
 		if err != nil {

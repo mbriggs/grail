@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"grail/examples/campfire/chat"
@@ -95,6 +96,30 @@ func TestRegistrationCommitBoundary(t *testing.T) {
 		t.Fatalf("expected final session write to fail: %v", err)
 	}
 	assertState(0)
+
+	// The same unique constraint name in a trigger's table must not
+	// turn an unrelated failure into "email already registered".
+	_, err = db.Exec(ctx, `
+		CREATE SCHEMA audit;
+		CREATE TABLE audit.users(email_address text UNIQUE);
+		INSERT INTO audit.users VALUES ('bea@example.org');
+		CREATE FUNCTION audit.register() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			INSERT INTO audit.users VALUES (NEW.email_address);
+			RETURN NEW;
+		END $$;
+		CREATE TRIGGER audit_signup AFTER INSERT ON users
+			FOR EACH ROW EXECUTE FUNCTION audit.register()`)
+	check(t, err)
+	session, err = invites.Join(ctx, code, tokens[0], registration, chat.Device{})
+	var pg *pgconn.PgError
+	if session != "" || errors.Is(err, chat.ErrRegistered) || !errors.As(err, &pg) ||
+		pg.SchemaName != "audit" || pg.ConstraintName != "users_email_address_key" {
+		t.Fatalf("expected native audit failure: %v", err)
+	}
+	assertState(0)
+	_, err = db.Exec(ctx, "DROP TRIGGER audit_signup ON users")
+	check(t, err)
 
 	type result struct {
 		index   int

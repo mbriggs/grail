@@ -101,7 +101,7 @@ func (u User) AddEmoji(ctx context.Context, db record.DB, name string, data []by
 		}
 		e := &CustomEmojis
 		_, err = e.Create(ctx, tx, e.CreatorID.Set(actor.ID), e.Name.Set(name), e.Image.Set(data), e.ContentType.Set(kind))
-		if record.Constraint(err, record.UniqueViolation, "custom_emojis_name_key") {
+		if uniqueConflict(err, "custom_emojis", "custom_emojis_name_key") {
 			return ErrEmojiTaken
 		}
 		return err

@@ -49,7 +49,7 @@ func FirstRun(ctx context.Context, db record.DB, r Registration, device Device) 
 	return record.Transaction(ctx, db, func(tx pgx.Tx) (string, error) {
 		_, err := Accounts.Create(ctx, tx, Accounts.Name.Set("Campfire"), Accounts.JoinCode.Set(code))
 		if err != nil {
-			if record.Constraint(err, record.UniqueViolation, "accounts_pkey") {
+			if uniqueConflict(err, "accounts", "accounts_pkey") {
 				return "", ErrConfigured
 			}
 			return "", err

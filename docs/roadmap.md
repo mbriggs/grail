@@ -497,6 +497,9 @@ changes. Reject missing behavior. Record public tradeoffs before adoption.
 - [x] **Submitted defaults (D5).** [Generated rule histories](../recordgen/testdata/rules_test.go)
   replace the private store with permitted JSON, explicit insert assignments
   and revision-checked edits on both engines.
+- [x] **Constraint ownership.** [Campfire signup](../examples/campfire/registration_transaction_test.go)
+  distinguishes the public account rule from an identically named constraint
+  in an audit schema. Both failures roll back token consumption.
 - [ ] **SQL messages (D5).** Exercise constraint precedence and ambiguous
   SQLite errors through production writes. Transfer the useful
   [constraint assertions](../examples/store/inventory/constraint_experiment_test.go)

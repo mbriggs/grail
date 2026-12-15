@@ -403,6 +403,13 @@ transaction after savepoint release. Both fire one rollback callback and
 leave no work to deliver. Commit fires one commit callback and delivers
 to both current subscribers.
 
+[Campfire signup](examples/campfire/registration_transaction_test.go)
+hits the same unique constraint name on public.users and audit.users.
+Only the former signals an existing account. A trigger failure preserves
+the native error and both verification tokens. [The application matcher](examples/campfire/chat/constraint_test.go)
+also rejects wrong tables and joined cleanup failures. PostgreSQL cannot
+distinguish another write to the same constraint in a trigger by name alone.
+
 [The sponsor fixture](record/sponsor_test.go) compares four PostgreSQL
 states with [Rails singular through associations](../rails/activerecord/test/cases/associations/has_one_through_associations_test.rb).
 A member and a team share ID 1. Only the member's sponsor changes.

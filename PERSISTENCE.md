@@ -775,7 +775,9 @@ The [registration test](examples/campfire/registration_transaction_test.go)
 delivers two verified links to the same address through the job queue. An
 injected check constraint rejects session creation after token consumption,
 user creation and membership grants. The transaction must preserve both
-tokens and leave no new member, session or grant. Two independent PostgreSQL
+tokens and leave no new member, session or grant. An audit trigger then
+hits the same unique constraint name in a different schema. Campfire
+preserves the database error and both tokens. Two independent PostgreSQL
 transactions then start with different tokens and the same verified identity.
 A barrier holds both after Begin until both have passed preparation. The
 database unique constraint decides the winner. Exactly one token remains
