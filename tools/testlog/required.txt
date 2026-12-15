@@ -59,6 +59,7 @@ github.com/mbriggs/grail/job.TestClearContention
 github.com/mbriggs/grail/job.TestCallbackUsesReleasedSlot
 github.com/mbriggs/grail/job.TestCallbackSerialization
 github.com/mbriggs/grail/job.TestBatchCallbackDeadlockReleasesNextMember
+github.com/mbriggs/grail/job.TestBatchMemberSerialization
 github.com/mbriggs/grail/job.TestLeaseHandoff
 github.com/mbriggs/grail/job.TestHeartbeatLossDuringStop
 github.com/mbriggs/grail/job.TestGraceTransactionalRollback

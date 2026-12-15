@@ -214,10 +214,12 @@ Active Job can serialize a string containing NUL. PostgreSQL JSONB cannot
 store that character, even in an object key. Grail rejects it during
 serialization. Use `[]byte` for binary data. Literal text such as `\u0000`
 round-trips unchanged. Grail checks the payload before sending an INSERT.
-A streaming COPY can already be underway when encoding fails, so
-roll back the transaction on a batch error.
+`EnqueueWith` also encodes a single batch member before COPY starts.
+If payload encoding fails, the caller can submit a replacement in the same
+transaction. For bulk submissions, roll back on error. Streaming COPY
+may already be underway when a later payload fails.
 
-A custom JSON marshaler should return an error for unsupported values. A panic propagates on the calling goroutine during a direct insert. The COPY encoder runs on a pgx goroutine and converts a marshaler panic to an encoding error.
+A custom JSON marshaler should return an error for unsupported values. A panic propagates on the calling goroutine during a direct insert. COPY converts a marshaler panic to an encoding error because streaming runs on a pgx goroutine.
 
 A transient lookup failure retains its cause and follows normal retries. Keep errors free of secrets because the worker stores failure text. [Stockroom](../examples/store/inventory/restock.go) checks product ownership under a shared lock. [Campfire](../examples/campfire/chat/notices.go) resolves the message again when a page resumes from its saved cursor.
 

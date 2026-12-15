@@ -127,7 +127,7 @@ func (q Queue[T]) copyAll(ctx context.Context, tx pgx.Tx, values []T, opts Optio
 	if !at.IsZero() {
 		columns = append(columns, "available_at")
 	}
-	rows := pgx.CopyFromSlice(len(values), func(i int) ([]any, error) {
+	rowAt := func(i int) ([]any, error) {
 		payload, err := marshalCopyPayload(values[i])
 		if err != nil {
 			return nil, err
@@ -140,8 +140,17 @@ func (q Queue[T]) copyAll(ctx context.Context, tx pgx.Tx, values []T, opts Optio
 			row = append(row, at)
 		}
 		return row, nil
-	})
-	return copyPending(ctx, tx, columns, rows)
+	}
+	// EnqueueWith also uses COPY for one batch member. Encode it before
+	// starting COPY so a rejected payload leaves the transaction usable.
+	if len(values) == 1 {
+		row, err := rowAt(0)
+		if err != nil {
+			return err
+		}
+		return copyPending(ctx, tx, columns, pgx.CopyFromRows([][]any{row}))
+	}
+	return copyPending(ctx, tx, columns, pgx.CopyFromSlice(len(values), rowAt))
 }
 
 // Entry specifies the payload and scheduling options for one job in a batch.

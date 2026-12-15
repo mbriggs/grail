@@ -440,3 +440,37 @@ func TestBatchSerialization(t *testing.T) {
 		t.Fatal(worked, err)
 	}
 }
+
+func TestBatchMemberSerialization(t *testing.T) {
+	t.Parallel()
+	db := testdb.Postgres(t, Migrations())
+	ctx := t.Context()
+	const q Queue[string] = "names"
+	id, err := StartBatch(ctx, db, BatchOptions{}, func(tx pgx.Tx, id BatchID) error {
+		opts := Options{Batch: id}
+		if err := q.EnqueueWith(ctx, tx, "bad\x00name", opts); !errors.Is(err, ErrSerialization) {
+			t.Errorf("encoding: %v", err)
+		}
+		return q.EnqueueWith(ctx, tx, "tea", opts)
+	})
+	check(t, err)
+	b, err := id.Status(ctx, db)
+	check(t, err)
+	if b.Pending != 1 || b.Total != 1 {
+		t.Fatal(b)
+	}
+	worked, err := q.WorkOneTx(ctx, db, func(_ context.Context, _ pgx.Tx, _ int64, name string) error {
+		if name != "tea" {
+			t.Errorf("delivered %q", name)
+		}
+		return nil
+	})
+	if !worked || err != nil {
+		t.Fatal(worked, err)
+	}
+	b, err = id.Status(ctx, db)
+	check(t, err)
+	if b.Completed != 1 || b.Total != 1 || b.FinishedAt == nil {
+		t.Fatal(b)
+	}
+}
