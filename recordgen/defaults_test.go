@@ -28,6 +28,7 @@ func TestValueDefaults(t *testing.T) {
 	for _, pair := range [][2]string{
 		{"character varying(100)", "character varying"}, {"character varying(5)", "character varying(3)"},
 		{"character(4)", "bpchar"}, {"bit(8)", `"bit"`}, {"numeric(10,2)", "numeric"},
+		{"interval(3)", "interval(2)"}, {"interval day to second(2)", "interval"},
 		{"numeric(10,2)[]", "numeric[]"}, {"bigint", "integer"},
 	} {
 		c := schema.Column{TypeSchema: "pg_catalog", SQLType: pair[0], Default: "NULL::" + pair[1]}
@@ -47,6 +48,22 @@ func TestValueDefaults(t *testing.T) {
 	} {
 		if got := hasValueDefault(schema.Column{TypeSchema: "pg_catalog", Default: tc.sql}); got != tc.want {
 			t.Errorf("default %q: got %t, want %t", tc.sql, got, tc.want)
+		}
+	}
+}
+
+func TestCustomNullDefaults(t *testing.T) {
+	for _, c := range []schema.Column{
+		{TypeSchema: "app", SQLType: `app."Mood"`, Default: `NULL::app."Mood"`},
+		{TypeSchema: "ext", SQLType: "app.label", DomainBase: "ext.citext", Default: "NULL::ext.citext"},
+		{TypeSchema: "ext", TypeExtension: "citext", SQLType: "ext.citext", Default: "NULL::text"},
+	} {
+		if hasValueDefault(c) {
+			t.Errorf("unexpected value for %s", c.Default)
+		}
+		c.Default += " IS NULL"
+		if !hasValueDefault(c) {
+			t.Errorf("lost expression %s", c.Default)
 		}
 	}
 }

@@ -42,14 +42,20 @@ func hasValueDefault(c schema.Column) bool {
 	if sql == "" || strings.EqualFold(sql, "NULL") {
 		return false
 	}
-	if cast, ok := strings.CutPrefix(sql, "NULL::"); ok && c.TypeSchema == "pg_catalog" {
-		if cast != "" && (cast == c.SQLType || nullSourceType.MatchString(cast)) {
-			return false
-		}
-		kind, _ := temporalUnit(cast)
-		return kind == ""
+	cast, ok := strings.CutPrefix(sql, "NULL::")
+	if !ok || cast == "" || c.TypeSchema == "" {
+		return true
 	}
-	return true
+	// A column default can override a domain default with a typed NULL
+	// of the base type. citext also accepts an implicit cast from text.
+	if cast == c.SQLType || cast == c.DomainBase || c.TypeExtension == "citext" && cast == "text" {
+		return false
+	}
+	if c.TypeSchema != "pg_catalog" {
+		return true
+	}
+	kind, _ := temporalUnit(cast)
+	return kind == "" && !intervalType.MatchString(cast) && !nullSourceType.MatchString(cast)
 }
 
 // A draft can start with a value only if the catalog describes it exactly.

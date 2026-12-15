@@ -60,6 +60,17 @@ source changes. Explicit low-level callers require migration.
 [PostgreSQL link deletion](record/through_test.go) checks absent and single
 links, cardinality errors on duplicates and preservation of other edges.
 
+## Typed NULL defaults
+
+[Generated PostgreSQL inserts](recordgen/source_test.go) reproduced
+SQLSTATE 23502 when a required citext domain overrode its nonempty
+default with a typed NULL. Saving a fresh draft now stores empty strings
+for both that domain and a citext column with a text cast. PostgreSQL
+still evaluates the separate `NULL::text IS NULL` default to true.
+[Generator cases](recordgen/defaults_test.go) cover quoted enum types
+and differing interval precisions. PostgreSQL discarded simple same-type
+NULL defaults in the probe, so the enum case exercises supplied metadata.
+
 ## Catalog inspection
 
 [PostgreSQL inspection](schema/schema_test.go) compares the complete
