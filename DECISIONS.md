@@ -1085,6 +1085,12 @@ render. Keeping both renderers added the most application code. Staying
 with html/template avoids a public entry API but leaves standalone calls
 dependent on the whole page struct in the tested version.
 
+[Stockroom's four pages](docs/view-study.md#stockroom-page-rendering)
+now share a wrapper with a single yield. It fits pages where the action
+already knows the title. The 100-row index avoided a second buffer for
+the rendered table. A scaffold can start with this pattern, leaving
+layout selection available when the body contributes named content.
+
 Keep the explicit snapshot for standalone Go calls. The [live set trial](docs/view-study.md#passing-a-live-template-set)
 mixed revisions when a helper entered another template during reload.
 Dispatch can supply the snapshot to the controller. Keep today's scaffold

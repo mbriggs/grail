@@ -7,7 +7,7 @@ alone settles the choice.
 
 ## Application requirements
 
-[Stockroom's form](../examples/store/web/templates/products/form.view)
+[Stockroom's form](../examples/store/web/templates/products/_editor.view)
 needs a builder scoped to its children, escaped submitted values and
 errors. [Campfire's timeline](../examples/campfire/web/templates/_timeline.view)
 needs cheap repetition, fragment reuse and correct URL construction.
@@ -549,7 +549,7 @@ ID while Campfire wrote overrides by hand.
 
 [Sign out](../examples/campfire/web/templates/room.view) uses
 `{{ view.ButtonTo("Sign out", "/session", "DELETE") }}`. The
-[Stockroom editor](../examples/store/web/templates/products/form.view)
+[Stockroom editor](../examples/store/web/templates/products/_editor.view)
 passes the destination and method through the same [submission policy](../internal/dispatch/forms.go)
 and keeps the version and layout in its own partial. The controls
 template renders fields and validation errors. Existing callers of
@@ -787,6 +787,43 @@ stayed near 16.1 µs and 311 allocations (five 350 ms samples each, Go
 1.27.3, Apple M5 Pro). The web archive grew by 3,420 bytes to 28,005,068.
 Keep this for simpler request handling. These timings establish no speedup.
 
+### Stockroom page rendering
+
+Stockroom knows the title and notices before the first byte of HTML.
+Its [detail wrapper](../examples/store/web/templates/products/_detail.view)
+yields inside the [shared page](../examples/store/web/templates/products/_page.view).
+The compiler expands both into one template. The index, product, editor
+and unsubscribe entries each take their own data type. The screen switch
+and combined page struct are gone. Campfire still needs a second pass
+where the body contributes named content to a layout.
+
+The first trial buffered the body, rendered a layout and copied the result
+into dispatch. The 100-product index with no subscribers rose from 277 to
+417 KB per request. Writing the layout into dispatch's staging buffer
+brought this to 375 KB. Expanding the page wrapper inline reached 303 KB.
+Preparing both links per row in Go during the existing totals loop avoided
+two reflected calls per product and brought the result to 232 KB.
+
+Medians against `5f1498c` on Go 1.27.3, Apple M5 Pro, five 350 ms samples
+of `BenchmarkProductIndex`, `BenchmarkProductShow` and `BenchmarkCreateRejected`.
+The first three rows each issue one PostgreSQL query. Rejected create
+exercises the action without middleware or a database.
+
+| Request | µs before → after | Bytes before → after | Allocations before → after |
+| --- | ---: | ---: | ---: |
+| Index, no subscribers | 424 → 357 | 276,723 → 231,885 | 7,638 → 6,042 |
+| Index, 10,000 subscribers | 1,443 → 1,343 | 336,998 → 292,656 | 8,340 → 6,743 |
+| Show | 52.5 → 48.1 | 32,976 → 26,700 | 415 → 359 |
+| Rejected create | 16.2 → 14.9 | 20,759 → 17,133 | 311 → 285 |
+
+Application Go fell by 35 lines, templates grew by four and the internal
+renderer grew by 17. Generated code and public framework concepts stayed
+unchanged. The web archive grew from 28.01 to 28.23 MB. Compile latency
+was not measured. The writer path requires a discardable buffer. A failed
+nested form can leave bytes in it after staging a flash deletion. The
+[HTTP regression](../examples/store/web/dispatch_test.go) checks that
+the response publishes neither and a retry can still show the notice.
+
 ### Action registration and Go tooling
 
 An overlay at `0e8ee7f` replaced startup method lookup with a method
@@ -915,15 +952,14 @@ so the small timing difference is inconclusive.
 
 ### Partial scope
 
-The [Stockroom editor](../examples/store/web/templates/products/form.view)
-passes an action URL to [its wrapper](../examples/store/web/templates/products/_panel.view).
-The wrapper reads the URL as `data`. Its yield site sees the caller's
-form and token. Both use the original receiver.
+The [Stockroom editor](../examples/store/web/templates/products/_editor.view)
+passes a submission to [its wrapper](../examples/store/web/templates/products/_panel.view).
+The wrapper reads the action, method and hidden inputs from `data`.
+Its yield site sees the caller's form. Both use the original receiver.
 
 ```jinja
-{% render "panel", data.Form.Action do %}
-  {% render "csrf", data.Token %}
-  {{ view.Fields(data.Form) }}
+{% render "panel", view.Submission(data) do %}
+  {{ view.Controls(data.Form) }}
 {% end %}
 ```
 

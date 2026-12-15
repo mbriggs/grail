@@ -12,72 +12,71 @@ import (
 	"grail/web"
 )
 
-//go:embed store.css templates/*.html templates/products/*.html templates/products/*.view
+//go:embed store.css templates/products/*.view
 var files embed.FS
-var pages = template.Must(web.Templates().ParseFS(files, "templates/*.html", "templates/products/*.html"))
+var pages = web.Templates()
 
 type productSummary struct {
-	ID              int64
-	Name            string
-	InventoryCount  int32
-	SubscriberCount int64
+	ShowPath, EditPath string
+	ID                 int64
+	Name               string
+	InventoryCount     int32
+	SubscriberCount    int64
 }
 
-type productPage struct {
-	Paths       web.Paths
-	Token       string
-	Screen      string
-	Product     inventory.Product
-	Form        web.Form[inventory.Product]
-	Version     string
-	Body        template.HTML
-	Unsubscribe string
-	Notice      string
-	Alert       string
-	Products    []productSummary
-	Search      string
-	Units       int64
-	Empty       int
+type productIndex struct {
+	Products []productSummary
+	Search   string
+	Units    int64
+	Empty    int
 }
 
-func (p productPage) response(status int) dispatch.Response {
-	return func(w http.ResponseWriter) error { return p.write(w, status) }
+type productEditor struct {
+	Form    web.Form[inventory.Product]
+	Version string
 }
 
-func (p productPage) write(w http.ResponseWriter, status int) error {
-	if p.Screen == "form" {
-		body, err := editor.Render(productViews.Snapshot(), editorView{}, &p)
-		if err != nil {
-			return err
-		}
-		p.Body = body
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	return pages.ExecuteTemplate(w, "layout", p)
-}
-
-func stylesheet(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "store.css") }
-
-const editor view.Entry[editorView, *productPage] = "templates/products/form.view"
+const (
+	index       view.Entry[*productsController, *productIndex]  = "templates/products/index.view"
+	editor      view.Entry[*productsController, *productEditor] = "templates/products/form.view"
+	unsubscribe view.Entry[*productsController, string]         = "templates/products/unsubscribe.view"
+)
 
 var productViews *view.Set
 
 func init() {
-	productViews = dispatch.Must(view.Load(files, showProduct, editor))
+	productViews = dispatch.Must(view.Load(files, showProduct, index, editor, unsubscribe))
 }
 
-type editorView struct{}
+func page[D any](c *productsController, entry view.Entry[*productsController, D], data D, status int) dispatch.Response {
+	return func(w http.ResponseWriter) error {
+		if status == http.StatusOK && c.Request.Method == http.MethodGet {
+			flash := c.notices.Load(c.Request)
+			if n, ok := flash.Get("notice"); ok && n.Path == c.Request.URL.Path {
+				c.Notice = n.Text
+				if err := c.notices.Commit(w, c.Request, flash); err != nil {
+					return err
+				}
+			}
+		}
+		c.Token = web.Token(c.Request)
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(status)
+		return entry.Execute(w, productViews.Snapshot(), c, data)
+	}
+}
 
-func (editorView) Submission(p *productPage) (dispatch.Submission, error) {
+func stylesheet(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "store.css") }
+
+func (c *productsController) Submission(p *productEditor) (dispatch.Submission, error) {
 	method := http.MethodPost
 	if p.Form.ID != 0 {
 		method = http.MethodPatch
 	}
-	return (dispatch.Forms{Token: p.Token}).Submission(p.Form.Action, method)
+	return (dispatch.Forms{Token: c.Token}).Submission(p.Form.Action, method)
 }
 
-func (v editorView) Fields(f web.Form[inventory.Product]) (template.HTML, error) {
+func (c *productsController) Controls(f web.Form[inventory.Product]) (template.HTML, error) {
 	return fragment(pages, "controls", f)
 }
 

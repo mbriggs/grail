@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{data}} · Stockroom</title>
+<link rel="stylesheet" href="/store.css"></head>
+<body><header><div>
+<a class="brand" href="{{view.Paths}}"><svg width="30" height="32" viewBox="0 0 30 32" fill="none" stroke="#cce88f" stroke-width="2" stroke-linejoin="round"><path d="M15 2 28 9v14l-13 7-13-7V9zM2 9l13 7 13-7M15 16v14M9 5l13 7v6"/></svg>Stockroom</a>
+<span class="tag">Grail store</span></div></header>
+<main>
+{% if view.Notice != "" %}<p class="notice" role="status">{{view.Notice}}</p>{% end %}
+{% yield %}</main>
+</body></html>

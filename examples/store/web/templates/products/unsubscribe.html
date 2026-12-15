@@ -1,7 +1,0 @@
-{{define "unsubscribe"}}
-<h1>Stop stock alerts?</h1>
-<form class="panel" method="post" action="{{.Unsubscribe}}">
-{{template "csrf" .}}
-<p>Unsubscribe from future alerts for this product.</p>
-<button>Unsubscribe</button>
-</form>{{end}}

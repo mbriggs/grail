@@ -3,8 +3,10 @@ package view
 import (
 	"fmt"
 	"html/template"
+	"io"
 	"io/fs"
 	"reflect"
+	"strings"
 	"sync"
 	"sync/atomic"
 )
@@ -121,14 +123,29 @@ func (s *Set) Reload(files fs.FS) error {
 }
 
 func (e Entry[C, D]) Render(s *Snapshot, c C, data D) (template.HTML, error) {
+	var b strings.Builder
+	if err := e.Execute(&b, s, c, data); err != nil {
+		return "", err
+	}
+	return template.HTML(b.String()), nil
+}
+
+// Execute writes to a caller-owned buffer. Discard it on error.
+// Only the inner page must finish before the layout can read named content.
+func (e Entry[C, D]) Execute(w io.Writer, s *Snapshot, c C, data D) error {
 	k := e.key()
 	t, ok := s.templates[k]
 	if !ok {
-		return "", fmt.Errorf("unregistered view %s (view %v, data %v)", k.name, k.receiver, k.data)
+		return fmt.Errorf("unregistered view %s (view %v, data %v)", k.name, k.receiver, k.data)
 	}
-	body, err := t.body.Render(data, c)
-	if err != nil || t.layout == nil {
-		return body, err
+	f := frame{Data: data, View: c}
+	if t.layout == nil {
+		return t.body.html.Execute(w, f)
 	}
-	return t.layout.Render(body, c)
+	body, err := capture(t.body.html, f)
+	if err != nil {
+		return err
+	}
+	f.Data = body
+	return t.layout.html.Execute(w, f)
 }

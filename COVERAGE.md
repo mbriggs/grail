@@ -85,8 +85,11 @@ cover buffered and chunked reads. External blob services remain open.
 [Block tests](internal/view/view_test.go) cover typed bindings, nested and
 skipped bodies, contextual escaping, ignored callback errors and shared
 template execution across 50 concurrent cases. [Stockroom](examples/store/web/view_test.go)
-compares 32 rendered forms byte for byte. The application still serves
-its existing templates. The [view verification plan](docs/roadmap.md#evidence-required-for-the-view-layer)
+compares 32 rendered forms against the previous template after normalizing
+the position and markup of the PATCH override. All four [Stockroom pages](docs/view-study.md#stockroom-page-rendering)
+use typed entries. [A missing token](examples/store/web/dispatch_test.go)
+fails inside the editor after staging a notice and cookie deletion.
+The retry receives the notice. The [view verification plan](docs/roadmap.md#evidence-required-for-the-view-layer)
 tracks the remaining browser, reference, reload and layout checks.
 
 ## Response boundaries

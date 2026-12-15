@@ -25,6 +25,14 @@ type Products struct {
 	web.Paths
 }
 
+type productsController struct {
+	dispatch.Controller
+	Products
+	ID                          int64
+	Title, Notice, Alert, Token string
+	Subscription                web.Form[inventory.Subscriber]
+}
+
 type notice struct {
 	Path string
 	Text string
@@ -43,21 +51,6 @@ func (c Products) redirectTo(r *http.Request, path, text string) dispatch.Respon
 	}
 }
 
-func (c Products) destination(r *http.Request, p productPage) dispatch.Response {
-	return func(w http.ResponseWriter) error {
-		if r.Method == http.MethodGet {
-			flash := c.notices.Load(r)
-			if n, ok := flash.Get("notice"); ok && n.Path == r.URL.Path {
-				p.Notice = n.Text
-				if err := c.notices.Commit(w, r, flash); err != nil {
-					return err
-				}
-			}
-		}
-		return p.write(w, http.StatusOK)
-	}
-}
-
 // Names are unbounded text. Keep the cookie small even for heavily escaped JSON.
 func productNotice(verb string, product inventory.Product) string {
 	if len(product.Name) > 96 {
@@ -66,19 +59,9 @@ func productNotice(verb string, product inventory.Product) string {
 	return verb + " " + product.Name + "."
 }
 
-func (c Products) page(r *http.Request, screen string) productPage {
-	return productPage{Paths: c.Paths, Screen: screen, Token: web.Token(r)}
-}
-
-func render(w http.ResponseWriter, r *http.Request, page productPage, status int) {
-	if err := dispatch.Send(r.Context(), w, page.response(status)); err != nil {
-		web.Failure(w, r, err)
-	}
-}
-
-func (c Products) Index(w http.ResponseWriter, r *http.Request) {
-	p := c.page(r, "index")
-	p.Search = strings.TrimSpace(r.URL.Query().Get("q"))
+func (c *productsController) Index(ctx context.Context) (dispatch.Response, error) {
+	c.Title = "Inventory"
+	p := productIndex{Search: strings.TrimSpace(c.Request.URL.Query().Get("q"))}
 	products := inventory.Products
 	q := products.Order(products.Name.Asc(), products.ID.Asc())
 	if p.Search != "" {
@@ -88,26 +71,26 @@ func (c Products) Index(w http.ResponseWriter, r *http.Request) {
 	// Count the child key so a product without subscribers contributes zero.
 	q = q.Join(products.Subscribers.Join("s").Left()).GroupBy(products.ID)
 	count := arel.Ref[*inventory.Product]("s", inventory.Subscribers.ID).Count()
-	rows, err := record.Pluck(r.Context(), c.DB, arel.SelectInto(q,
+	rows, err := record.Pluck(ctx, c.DB, arel.SelectInto(q,
 		arel.Into(products.ID, func(p *productSummary) *int64 { return &p.ID }),
 		arel.Into(products.Name, func(p *productSummary) *string { return &p.Name }),
 		arel.Into(products.InventoryCount, func(p *productSummary) *int32 { return &p.InventoryCount }),
 		arel.Into(count, func(p *productSummary) *int64 { return &p.SubscriberCount }),
 	))
 	if err != nil {
-		web.Failure(w, r, err)
-		return
+		return nil, err
 	}
 	p.Products = rows
-	for _, product := range rows {
+	for i := range rows {
+		product := &rows[i]
+		product.ShowPath = c.Paths.Show(product.ID)
+		product.EditPath = c.Paths.Edit(product.ID)
 		p.Units += int64(product.InventoryCount)
 		if product.InventoryCount == 0 {
 			p.Empty++
 		}
 	}
-	if err := dispatch.Send(r.Context(), w, c.destination(r, p)); err != nil {
-		web.Failure(w, r, err)
-	}
+	return page(c, index, &p, http.StatusOK), nil
 }
 
 var productFields = params.Permit(inventory.Products.Name, inventory.Products.InventoryCount)
@@ -121,27 +104,24 @@ func productForm(paths web.Paths, p inventory.Product, values url.Values) (web.F
 	return f, input
 }
 
-func (c Products) New(w http.ResponseWriter, r *http.Request) {
-	p := c.page(r, "form")
-	p.Form, _ = productForm(c.Paths, inventory.Product{}, nil)
-	render(w, r, p, http.StatusOK)
+func (c *productsController) New(ctx context.Context) (dispatch.Response, error) {
+	form, _ := productForm(c.Paths, inventory.Product{}, nil)
+	return c.editPage(&productEditor{Form: form}, http.StatusOK), nil
 }
 
-type productsController struct {
-	dispatch.Controller
-	Products
-	ID           int64
-	Subscription web.Form[inventory.Subscriber]
+func (c *productsController) editPage(p *productEditor, status int) dispatch.Response {
+	c.Title = "New product"
+	if p.Form.ID != 0 {
+		c.Title = "Edit product"
+	}
+	return page(c, editor, p, status)
 }
 
 func (c *productsController) Show(ctx context.Context) (inventory.Product, error) {
 	return inventory.Products.Find(ctx, c.DB, c.ID)
 }
 
-func (c *productsController) Token() string { return web.Token(c.Request) }
-func (c *productsController) Stock(n int32) (template.HTML, error) {
-	return fragment(pages, "stock", n)
-}
+func (c *productsController) Low(n int32) bool { return n < 5 }
 func (c *productsController) Fields() (template.HTML, error) {
 	return fragment(pages, "fields", c.Subscription)
 }
@@ -150,33 +130,33 @@ func (c *productsController) showPage(w http.ResponseWriter, entry view.Entry[*p
 	if !product.InStock() {
 		c.Subscription, _ = subscriptionForm(c.Paths, product.ID, nil)
 	}
-	p, err := c.detail(entry, product)
-	if err != nil {
-		return err
-	}
-	return c.destination(c.Request, p)(w)
+	return c.detail(entry, product, http.StatusOK)(w)
 }
 
-func (c *productsController) detail(entry view.Entry[*productsController, inventory.Product], product inventory.Product) (productPage, error) {
-	p := c.page(c.Request, "show")
-	p.Product = product
-	var err error
-	p.Body, err = entry.Render(productViews.Snapshot(), c, product)
-	return p, err
+func (c *productsController) detail(entry view.Entry[*productsController, inventory.Product], product inventory.Product, status int) dispatch.Response {
+	c.Title = product.Name
+	return page(c, entry, product, status)
 }
 
 var showProduct = dispatch.Implicit("templates/products/show.view", (*productsController).Show, (*productsController).showPage)
 
-func (c Products) member(action func(*productsController, context.Context) (dispatch.Response, error)) http.HandlerFunc {
+func (c Products) action(action func(*productsController, context.Context) (dispatch.Response, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, err := web.ID(r)
-		if err == nil {
-			err = dispatch.Run(w, r, productsController{Products: c, ID: id}, action)
-		}
-		if err != nil {
+		if err := dispatch.Run(w, r, productsController{Products: c}, action); err != nil {
 			web.Failure(w, r, err)
 		}
 	}
+}
+
+func (c Products) member(action func(*productsController, context.Context) (dispatch.Response, error)) http.HandlerFunc {
+	return c.action(func(controller *productsController, ctx context.Context) (dispatch.Response, error) {
+		id, err := web.ID(controller.Request)
+		if err != nil {
+			return nil, err
+		}
+		controller.ID = id
+		return action(controller, ctx)
+	})
 }
 
 func (c *productsController) Edit(ctx context.Context) (dispatch.Response, error) {
@@ -184,16 +164,8 @@ func (c *productsController) Edit(ctx context.Context) (dispatch.Response, error
 	if err != nil {
 		return nil, err
 	}
-	p := c.page(c.Request, "form")
-	p.Form, _ = productForm(c.Paths, product, nil)
-	p.Version = strconv.FormatInt(product.LockVersion, 10)
-	return p.response(http.StatusOK), nil
-}
-
-func (c Products) Create(w http.ResponseWriter, r *http.Request) {
-	if err := dispatch.Run(w, r, productsController{Products: c}, (*productsController).Create); err != nil {
-		web.Failure(w, r, err)
-	}
+	form, _ := productForm(c.Paths, product, nil)
+	return c.editPage(&productEditor{Form: form, Version: strconv.FormatInt(product.LockVersion, 10)}, http.StatusOK), nil
 }
 
 func editVersion(form url.Values) (int64, bool) {
@@ -218,7 +190,7 @@ func (c *productsController) Update(ctx context.Context) (dispatch.Response, err
 }
 
 func (c *productsController) save(ctx context.Context, version int64) (dispatch.Response, error) {
-	p := c.page(c.Request, "form")
+	p := productEditor{}
 	form, input := productForm(c.Paths, inventory.Product{ID: c.ID}, c.Request.PostForm)
 	if c.ID != 0 {
 		p.Version = strconv.FormatInt(version, 10)
@@ -230,13 +202,13 @@ func (c *productsController) save(ctx context.Context, version int64) (dispatch.
 			}
 		}
 		p.Form = form
-		return p.response(http.StatusUnprocessableEntity), nil
+		return c.editPage(&p, http.StatusUnprocessableEntity), nil
 	}
 	product, err := input.SaveIfCurrent(ctx, c.DB, c.ID, version)
 	if errtree.Single(err) && errors.Is(err, inventory.ErrStale) {
 		p.Form = form
-		p.Alert = "This product changed. Reload the latest version before saving."
-		return p.response(http.StatusConflict), nil
+		c.Alert = "This product changed. Reload the latest version before saving."
+		return c.editPage(&p, http.StatusConflict), nil
 	}
 	if err != nil {
 		return nil, err

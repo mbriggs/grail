@@ -4,10 +4,45 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
+	"time"
 
 	"grail/web"
 )
+
+func TestEditorFailureKeepsNotice(t *testing.T) {
+	notices, err := web.NewFlashStore[notice]("store_flash", time.Minute, make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const path = "/products/new"
+	r := httptest.NewRequest(http.MethodGet, path, nil)
+	var flash web.FlashMessages[notice]
+	flash.Set("notice", notice{Path: path, Text: "Try again"})
+	seed := httptest.NewRecorder()
+	if err := notices.Commit(seed, r, &flash); err != nil {
+		t.Fatal(err)
+	}
+	for _, cookie := range seed.Result().Cookies() {
+		r.AddCookie(cookie)
+	}
+	products := Products{Paths: "/products", notices: notices}
+	newProduct := products.action((*productsController).New)
+
+	// Without form middleware the nested editor fails after the wrapper
+	// writes the notice and the response stages its deletion cookie.
+	w := httptest.NewRecorder()
+	newProduct(w, r)
+	if w.Code != http.StatusInternalServerError || w.Header().Get("Set-Cookie") != "" || strings.Contains(w.Body.String(), "Try again") || strings.Contains(w.Body.String(), "<html") {
+		t.Fatal(w.Code, w.Header(), w.Body.String())
+	}
+	w = httptest.NewRecorder()
+	web.Forms(newProduct).ServeHTTP(w, r)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `role="status">Try again</p>`) || !strings.Contains(w.Body.String(), "<title>New product · Stockroom</title>") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+}
 
 // Include invalid input conversion and rendering through the HTTP entry point.
 // A nil database makes an accidental write fail the benchmark.
@@ -20,10 +55,11 @@ func BenchmarkCreateRejected(b *testing.B) {
 	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/products/new", nil))
 	r.PostForm = url.Values{"product[name]": {" "}, "product[inventory_count]": {"twelve"}}
 	products := Products{Paths: "/products"}
+	create := products.action((*productsController).Create)
 	b.ReportAllocs()
 	for b.Loop() {
 		w := httptest.NewRecorder()
-		products.Create(w, r)
+		create(w, r)
 		if w.Code != http.StatusUnprocessableEntity {
 			b.Fatal(w.Code)
 		}

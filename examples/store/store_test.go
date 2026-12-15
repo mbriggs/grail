@@ -202,6 +202,13 @@ func TestProductRequests(t *testing.T) {
 	b.request(t, "HEAD", path, nil, 200)
 	for i, p := range []string{path, path, "/products", "/products?q=Black"} {
 		w = b.request(t, "GET", p, nil, 200)
+		title := "Inventory"
+		if p == path {
+			title = "&lt;b&gt;Black tea&lt;/b&gt;"
+		}
+		if !strings.Contains(w.Body.String(), "<title>"+title+" · Stockroom</title>") {
+			t.Fatal("wrong title", p, w.Body.String())
+		}
 		if strings.Contains(w.Body.String(), "Created "+escaped) != (i == 0) || strings.Contains(w.Body.String(), "<b>Black tea</b>") {
 			t.Fatal("incorrect create notice", i, w.Body.String())
 		}

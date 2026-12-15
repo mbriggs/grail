@@ -50,28 +50,21 @@ func (c *productsController) Subscribe(ctx context.Context) (dispatch.Response, 
 		return restocked, nil
 	}
 	c.Subscription = form
-	p, err := c.detail(showProduct.Entry, product)
+	return c.detail(showProduct.Entry, product, http.StatusUnprocessableEntity), nil
+}
+
+func (c *productsController) Unsubscribe(ctx context.Context) (dispatch.Response, error) {
+	r := c.Request
+	s, err := inventory.Subscribers.Where(inventory.Subscribers.Token.Eq(r.PathValue("token"))).First(ctx, c.DB)
 	if err != nil {
 		return nil, err
 	}
-	return p.response(http.StatusUnprocessableEntity), nil
-}
-
-func (c Products) Unsubscribe(w http.ResponseWriter, r *http.Request) {
-	s, err := inventory.Subscribers.Where(inventory.Subscribers.Token.Eq(r.PathValue("token"))).First(r.Context(), c.DB)
-	if err != nil {
-		web.Failure(w, r, err)
-		return
-	}
 	if r.Method == http.MethodPost {
-		if _, err := inventory.Subscribers.Destroy(r.Context(), c.DB, s.ID); err != nil {
-			web.Failure(w, r, err)
-			return
+		if _, err := inventory.Subscribers.Destroy(ctx, c.DB, s.ID); err != nil {
+			return nil, err
 		}
-		http.Redirect(w, r, c.Paths.Show(s.ProductID), 303)
-		return
+		return func(w http.ResponseWriter) error { return dispatch.Redirect(w, r, c.Paths.Show(s.ProductID), 0) }, nil
 	}
-	p := c.page(r, "unsubscribe")
-	p.Unsubscribe = r.URL.Path
-	render(w, r, p, 200)
+	c.Title = "Inventory"
+	return page(c, unsubscribe, r.URL.Path, http.StatusOK), nil
 }

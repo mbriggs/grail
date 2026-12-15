@@ -1,0 +1,24 @@
+{% render "page", view.Title do %}
+<div class="row"><h1>Inventory</h1><a class="button" href="{{view.Paths.New()}}">＋ New product</a></div>
+<dl class="stats">
+<div><dt>{% if data.Search != "" %}Matches{% else %}Products{% end %}</dt><dd>{{len(data.Products)}}</dd></div>
+<div><dt>Total units</dt><dd>{{data.Units}}</dd></div>
+<div><dt>Out of stock</dt><dd>{{data.Empty}}</dd></div>
+</dl>
+<section class="panel">
+<div class="row tools"><h2>{% if data.Search != "" %}Search results{% else %}All products{% end %}</h2>
+<form class="search" action="{{view.Paths}}" method="get" role="search">
+<input type="search" name="q" aria-label="Product name" placeholder="Find a product" value="{{data.Search}}">
+<button class="secondary">Search</button>{% if data.Search != "" %}<a href="{{view.Paths}}">Clear</a>{% end %}
+</form></div>
+{% if len(data.Products) > 0 %}
+<table><thead><tr><th>Product</th><th>Units</th><th>Status</th><th></th></tr></thead><tbody>
+{% for item in data.Products %}<tr>
+<td><a href="{{item.ShowPath}}">{{item.Name}}</a>{% if item.SubscriberCount != 0 %}<small class="watchers">{{item.SubscriberCount}} subscribed</small>{% end %}</td>
+<td>{{item.InventoryCount}}</td><td>{% render "stock", item.InventoryCount %}</td>
+<td><a aria-label="Edit {{item.Name}}" href="{{item.EditPath}}">Edit</a></td>
+</tr>{% end %}
+</tbody></table>
+{% else %}<div class="empty">{% if data.Search != "" %}<h2>No products found</h2><p>Try a different name or <a href="{{view.Paths}}">clear your search</a>.</p>{% else %}<h2>No products yet</h2><p>Add your first product to start tracking inventory.</p>{% end %}</div>{% end %}
+</section>
+{% end %}
