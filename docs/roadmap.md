@@ -239,7 +239,8 @@ application before promoting shared controller and form conventions.
 - [x] **Shared message fragments (D46).** [Campfire article rendering](view-study.md#shared-message-fragments)
   bypasses private controls. Compare section order, replacement, title
   escaping, branding and token isolation on misses and hits. Check nested
-  edits against Rails and invalidate on helper version changes.
+  edits against Rails and invalidate on helper version changes. Keep
+  [same-named Go types](../internal/view/fragment_test.go) isolated in one store.
 - [x] **Application sections (D33).** [Campfire's room and editor](view-study.md#room-and-editor-sections)
   contribute ordered scripts to the layout. Frames omit both layout and
   scripts. Compare output with the previous pages and check the browser's

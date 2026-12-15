@@ -1076,9 +1076,19 @@ The [internal fragment trial](../internal/view/fragment.go) registers
 an entry with an explicit application and helper revision. Its receiver
 must be a zero-size struct. The compiler follows literal partial calls in
 source order, including branches a particular request skips. It hashes
-length-prefixed paths and sources with the revision and type names.
+length-prefixed paths and sources with the revision and a namespace for
+the exact receiver and data types.
 The caller supplies the remaining key and a trusted HTML store.
 A failed render never writes. An oversized entry still renders.
+
+At `6428c89`, data from `*html/template.Template` and
+`*text/template.Template` shared a cache entry. Both pointers have an
+empty package path and print as `*template.Template`. The [regression](../internal/view/fragment_test.go)
+renders the same file and key under both bindings twice and expects two
+distinct results and exactly two writes. A process-wide table now assigns
+one random namespace to each pair of Go types seen at load time. Reloading
+the same binding preserves hits. Restarting or switching replicas gives
+a cold cache. Cross-process reuse would require a stable binding identity.
 
 Rails' ActionView::Digestor tracks child templates. A live comparison
 changes the root, direct child, grandchild and an unrelated view in turn.

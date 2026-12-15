@@ -319,7 +319,8 @@ Run `go test -v ./examples/campfire -run '^TestTimelineQueries$'` with
 
 [Shared fragments](internal/view/fragment_test.go) compare invalidation
 with Action View for direct, nested and unrelated dependencies. Grail also
-tracks an untaken branch.
+tracks an untaken branch. Bindings whose pointer types have identical
+display names in different packages keep separate entries in the same LRU.
 Two viewers alternate through one cached fragment while the layout emits
 their own controls, tokens and title. [Campfire tests](examples/campfire/web/fragments_test.go)
 change display values without bumping the message timestamp and compare

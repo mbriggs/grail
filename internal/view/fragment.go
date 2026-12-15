@@ -1,12 +1,14 @@
 package view
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
 	"hash"
 	"html/template"
 	"reflect"
+	"sync"
 	"time"
 )
 
@@ -45,6 +47,11 @@ func (f Fragment[C, D]) Cached(s *Snapshot, store Store, key string, data D) (te
 	return html, err
 }
 
+// Type.String can shorten different import paths to the same package name.
+// Assign one process-local namespace per registered type pair, shared across
+// reloads and independent sets. Never retain a template or request here.
+var fragmentTypes sync.Map // [2]reflect.Type -> string
+
 // Frame names and sources separately. The compiler visits every literal
 // partial in source order, including those in untaken branches.
 func digestField(h hash.Hash, field string) {
@@ -57,10 +64,8 @@ func digestField(h hash.Hash, field string) {
 func (t *renderTree) dependencies(k key, revision string, read func(string) (string, error)) func(string) (string, error) {
 	h := sha256.New()
 	digestField(h, revision)
-	for _, typ := range []reflect.Type{k.receiver, k.data} {
-		digestField(h, typ.PkgPath())
-		digestField(h, typ.String())
-	}
+	namespace, _ := fragmentTypes.LoadOrStore([2]reflect.Type{k.receiver, k.data}, rand.Text())
+	digestField(h, namespace.(string))
 	t.revision = revision
 	return func(name string) (string, error) {
 		src, err := read(name)

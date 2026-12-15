@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	text "text/template"
 	"time"
 
 	"grail/cache"
@@ -36,6 +37,28 @@ func labelFiles() fstest.MapFS {
 		"items/_row.view":      {Data: []byte(`{% if data != "" %}{% render "text", data %}{% end %}`)},
 		"items/_text.view":     {Data: []byte(`<b>{{ data }}</b>`)},
 		"items/unrelated.view": {Data: []byte("unused")},
+	}
+}
+
+func TestFragmentDataTypes(t *testing.T) {
+	// Both pointer types print as *template.Template and have no package path.
+	a := view.Fragment[sharedHelper, *template.Template]{Entry: "name", Revision: "v1"}
+	b := view.Fragment[sharedHelper, *text.Template]{Entry: "name", Revision: "v1"}
+	set, err := view.Load(fstest.MapFS{"name": {Data: []byte("{{ data.Name() }}")}}, a, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &countedStore{Memory: cache.NewMemory[template.HTML](4096)}
+	for range 2 {
+		if got, err := a.Cached(set.Snapshot(), store, "1", template.New("html")); err != nil || got != "html" {
+			t.Fatal(got, err)
+		}
+		if got, err := b.Cached(set.Snapshot(), store, "1", text.New("text")); err != nil || got != "text" {
+			t.Fatal(got, err)
+		}
+	}
+	if store.writes != 2 {
+		t.Fatalf("got %d cache writes, want one per binding", store.writes)
 	}
 }
 
