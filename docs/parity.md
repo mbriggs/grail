@@ -90,8 +90,11 @@ independent of the renderer's measured value.
   archives grew. All associations stayed within groups. Splitting connected
   Campfire models slowed the first build and saved only 1.06 seconds on
   the domain edit. A [three-table cycle](record.md#connected-package-comparison)
-  saved time on user edits but required explicit tenant scoping. Large
-  connected workloads and batched traversal remain open.
+  saved time on user edits but required explicit tenant scoping. In
+  the [connected 100-table trial](record.md#connected-roster-at-scale)
+  a users-only edit reused nine packages and cut edit-to-test time
+  about sixfold on both engines. The batched roster kept three queries
+  at the cost of an explicit composite-key lookup in application code.
 
 ## Work outside the request
 

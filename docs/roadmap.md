@@ -19,12 +19,6 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
 
 ## Before 1.0 · Reduce persistence build costs
 
-- [ ] **Connected packages at scale.** Extend the [three-table cycle](record.md#connected-package-comparison)
-  to the [100-table groups](record.md#package-boundary-trial). Compare
-  a single package and split ownership when foreign keys cross groups.
-  Check batched rosters for repeated local IDs across tenants, inverse
-  identity, query count, edit-to-test time and peak memory. Separate
-  savings from archive reuse and omitted associations where possible.
 - [ ] **Large applications.** Run the fixed Campfire and 100-table workloads
   before expanding generated APIs. Keep [typed queries](record.md#pointer-tag-baseline)
   unless an alternative preserves their negative compile tests and meaningfully

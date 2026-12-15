@@ -3,10 +3,14 @@ package roster
 import (
 	"context"
 	"os"
+	"slices"
 	"testing"
 
 	"example.com/roster/rooms"
-	{{if .Split}}"example.com/roster/people"{{end}}
+	{{if .Split}}
+	"example.com/roster/people"
+	"grail/record"
+	{{end}}
 	{{if .SQLite}}
 	"database/sql"
 	_ "modernc.org/sqlite"
@@ -79,5 +83,56 @@ func TestRoster(t *testing.T) {
 	}
 	if db.calls != 4 {
 		t.Fatal("statements", db.calls)
+	}
+
+	// Batch all rooms, including an empty roster and a user shared by two rooms.
+	db.calls = 0
+	q := r.Order(r.TenantID.Asc(), r.ID.Asc()).Preload(r.Memberships.Order(m.UserID.Asc()).Preload(m.Room))
+	{{if not .Split}}
+	q = q.Preload(r.UsersThroughMemberships.Order(rooms.Users.ID.Asc()))
+	{{end}}
+	all, err := q.All(ctx, db)
+	if err != nil || len(all) != 5 {
+		t.Fatal("batch", len(all), err)
+	}
+	{{if .Split}}
+	u := people.Users
+	var keys []record.Key[people.User]
+	for _, room := range all {
+		for _, link := range room.Memberships {
+			keys = append(keys, u.Key(link.TenantID, link.UserID))
+		}
+	}
+	found, err := u.FindMany(ctx, db, keys...)
+	if err != nil || len(found) != 3 {
+		t.Fatal("distinct members", len(found), err)
+	}
+	names := map[[2]int64]string{}
+	for _, user := range found {
+		names[[2]int64{user.TenantID, user.ID}] = user.Name
+	}
+	{{end}}
+	want := [][]string{ {"Ada"}, {"Ada", "Cam"}, {"Bea"}, {"Bea"}, {} }
+	for i := range all {
+		var got []string
+		for _, link := range all[i].Memberships {
+			if link.Room != &all[i] || link.TenantID != all[i].TenantID || link.RoomID != all[i].ID {
+				t.Fatal("batched inverse", i)
+			}
+			{{if .Split}}
+			got = append(got, names[[2]int64{link.TenantID, link.UserID}])
+			{{end}}
+		}
+		{{if not .Split}}
+		for _, user := range all[i].UsersThroughMemberships {
+			got = append(got, user.Name)
+		}
+		{{end}}
+		if len(all[i].Memberships) != len(want[i]) || !slices.Equal(got, want[i]) {
+			t.Fatal("batched roster", i, got)
+		}
+	}
+	if db.calls != 3 {
+		t.Fatal("batched statements", db.calls)
 	}
 }

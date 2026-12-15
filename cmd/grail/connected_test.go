@@ -61,9 +61,9 @@ func connectedPackages(t *testing.T, sqlite bool) {
 		execute(schema + "ALTER TABLE users ADD " + home)
 	}
 	execute(`INSERT INTO users VALUES (1,1,'Ada',NULL),(2,1,'Dan',NULL),(1,2,'Cam',NULL),(2,2,'Bea',NULL);
- INSERT INTO rooms VALUES(1,1,2),(2,1,2),(1,2,2);
+ INSERT INTO rooms VALUES(1,1,2),(2,1,2),(1,2,2),(2,2,2),(2,3,2);
  UPDATE users SET home_id=1;
- INSERT INTO memberships VALUES(1,1,1),(2,1,2),(1,2,2);`)
+ INSERT INTO memberships VALUES(1,1,1),(2,1,2),(1,2,2),(1,2,1),(2,2,2);`)
 	fixture, err := template.ParseFiles("testdata/connected/roster.tmpl")
 	must(err)
 	var layouts []cli

@@ -1222,9 +1222,13 @@ the CLI command dispatcher in process with a real PostgreSQL database.
 [Connected packages](cmd/grail/connected_test.go) generate both layouts
 from real PostgreSQL and SQLite catalogs. The external [roster](cmd/grail/testdata/connected/roster.tmpl)
 checks tenant isolation and inverse identity. The compiler rejects wrong
-owners. A users-only edit leaves the split rooms package unchanged.
+owners. A [five-room page](docs/record.md#batched-rosters) checks repeated
+local IDs, shared members and an empty roster in three statements in
+either layout. A users-only edit leaves the split rooms package unchanged.
 [Build measurements](docs/record.md#connected-package-comparison) cover
-single-owner traversal and a three-table cycle.
+single-owner traversal and a three-table cycle. A separate
+[100-table experiment](docs/record.md#connected-roster-at-scale) isolates
+association omission from package reuse on both engines.
 
 [SQLite package ownership](cmd/grail/sqlite_test.go) keeps the local
 membership-to-user association and the foreign room key when rooms move

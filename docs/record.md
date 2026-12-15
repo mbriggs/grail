@@ -1318,8 +1318,8 @@ can detect an omitted outer predicate in application code.
 The two extra application statements and one import add no framework code
 or public concepts. Loading two rooms and their memberships with inverse
 identity takes two SQL statements. Looking up each roster separately adds
-two more in either layout. This is a single-owner comparison. A page of
-owners needs a batched strategy. Runtime allocations were unmeasured.
+two more in either layout. The timings below cover this original single-owner
+comparison. Runtime allocations were unmeasured.
 
 | Engine and layout | Edit to test, median s (range) | Sampled peak RSS, median MB (range) | Initial generated lines | Initial archives MB |
 | --- | ---: | ---: | ---: | ---: |
@@ -1341,6 +1341,82 @@ generated packages from `go list -trimpath -export`. The rooms archive
 was reused across all five split edits. The combined package recompiled
 all three tables each time. The split also generates fewer associations,
 so this comparison cannot isolate the benefit of reuse alone.
+
+### Batched rosters
+
+The same external test now loads five rooms, including one empty room.
+Two users each appear in two rooms. In both layouts three statements
+read rooms, memberships and users. Each membership points back to the
+exact owner in the result slice. The expected names and order come from
+the fixture, independently of either lookup.
+
+Within one package the extra traversal is one preload.
+
+```go
+q = q.Preload(r.UsersThroughMemberships.Order(rooms.Users.ID.Asc()))
+```
+
+Across packages the application collects five composite keys from the
+ordered memberships. One `people.Users.FindMany(ctx, db, keys...)` returns
+three distinct users. Indexing by tenant and local ID reconstructs the
+lists in membership order. This costs a dozen lines of application code
+and one import. It adds no framework code, generated API or SQL round
+trip. The integer key comparison here would need reconsideration for
+a database collation. The test holds the fixture fixed. A missing target
+can fail FindMany, so these strategies need separate review under
+concurrent deletion.
+
+### Connected roster at scale
+
+We added 97 empty tables to the [roster](#batched-rosters) in a temporary
+overlay of TestConnectedPackages. Only the three roster tables contain
+rows. All 100 tables compile and link. This exercises schema size and
+a narrow edit, leaving write throughput and runtime allocations unmeasured.
+
+Divide tables into ten groups of ten. Put rooms and memberships in the
+first group and users in the second. Each extra table has a key, name,
+timestamp, seven text or integer columns selected by the bits of its
+index, and a parent. Twelve of the 101 foreign keys cross a boundary.
+Three connect the roster and nine connect groups of supplemental tables.
+
+* **Full** generates one package including all foreign keys and the
+  through association. The application preloads the roster.
+* **Matched** keeps one package but hides the twelve edges from the
+  generator and omits the through declaration. All constraints remain
+  in the database. The application uses the same explicit batch lookup
+  as the split layout with one package qualifier changed. This control
+  isolates the cost of leaving out associations.
+* **Split** uses ordinary record targets in `grail.json`. Each package
+  generates its local associations. The application imports all ten,
+  including eight for initialization alone.
+
+| Engine and layout | User edit to passing test, median s (range) | Sampled peak RSS, median GB (range) | Initial generated lines | Initial archives MB |
+| --- | ---: | ---: | ---: | ---: |
+| PostgreSQL full | 38.70 (37.71–40.84) | 15.78 (15.36–16.68) | 24,600 | 1,219 |
+| PostgreSQL matched | 37.20 (36.72–37.80) | 15.63 (15.33–15.73) | 24,363 | 1,183 |
+| PostgreSQL split | 6.38 (6.34–6.83) | 1.74 (1.71–1.76) | 24,617 | 1,231 |
+| SQLite full | 40.24 (39.24–41.36) | 15.89 (15.56–16.06) | 24,803 | 1,181 |
+| SQLite matched | 38.92 (37.76–39.74) | 15.16 (15.03–16.03) | 24,566 | 1,146 |
+| SQLite split | 6.53 (6.41–6.70) | 1.72 (1.71–1.82) | 24,820 | 1,190 |
+
+Go 1.27.3 darwin/arm64, 18 cores, GOMAXPROCS=6, initial load 3.17.
+Warm each layout once. Add nullable text columns label0 through label4
+to users cumulatively, regenerating after each edit and rotating which
+layout runs first. Time `go test -trimpath -count=1 -v .` through a
+passing roster test, including compilation, linking and database reads.
+Exclude schema changes, generation, race instrumentation and archive
+inspection. Sample process group RSS every 90 ms plus polling overhead.
+This can miss peaks and double count shared pages. Sum generated package
+archives from `go list -trimpath -export`. MB and GB are decimal.
+
+Only the people archive changed in each split edit. Nine archives were
+reused. The matched and full timing ranges overlap on each engine.
+Dropping associations alone cannot explain the sixfold difference. The
+split still produced slightly larger total archives than full generation.
+On the initial build the split sampled 10.78 GB on PostgreSQL and 10.11 GB
+on SQLite (one observation each). Provision for a fresh build even when
+edits are cheap. Keep frequently traversed associations together and
+split where most edits can reuse the other packages.
 
 ### Concrete columns and checked SQL
 
