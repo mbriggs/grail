@@ -52,7 +52,7 @@ To associate reviews with products, run `bin/grail g scaffold Review product:ref
 
 Edit `web/templates/products/show.html.grail` to change the product page. Shared helpers live in `web/application_controller.go` and the layout in `web/templates/layouts/application.html.grail`. Restart the server to rebuild embedded templates. See [HTML pages](web/README.md#html-pages).
 
-Try `bin/grail g scaffold Person email:string` followed by `bin/grail db:migrate`. This adds `/people` at the `// grail:resources` marker in `web/routes.go`. Keep the marker on its own line inside `Routes`. Grail checks the selected engine against the generated database parameter before writing files and refuses to replace existing resource files. Migration regenerates `domain/records.gen.go` from the database. Keep custom behavior in separate files.
+Try `bin/grail g scaffold Person email:string` followed by `bin/grail db:migrate`. This adds `/people` at the `// grail:resources` marker in `web/routes.go`. Keep the marker on its own line inside `Routes`. [Nest resources and add endpoints](web/README.md#resource-routes) in that file. Grail checks the selected engine against the generated database parameter before writing files and refuses to replace existing resource files. Migration regenerates `domain/records.gen.go` from the database. Keep custom behavior in separate files.
 
 If a scaffold write fails, Grail attempts to remove the files it created and reports cleanup errors. Fix the cause and retry. Empty directories can remain. Avoid concurrent edits to the same files during generation.
 

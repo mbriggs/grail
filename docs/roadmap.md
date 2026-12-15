@@ -11,13 +11,9 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
 
 ## Now · Application routes, controller filters and authentication
 
-- [ ] **One application route tree.** Follow [D56](../DECISIONS.md#d56-how-should-routes-and-controller-filters-compose)
-  in a new shop and an edited scaffold. Move registration out of controller
-  methods into `web/routes.go`. Show nested resources, selected actions,
-  a custom endpoint and a plain handler together. Preserve path parameters,
-  URL helpers, HEAD, 404 and 405 with Allow. Check that a helper never
-  becomes an endpoint and generation preserves developer edits.
-- [ ] **Inherited filters.** Exercise a typed page, an explicit response
+- [ ] **Inherited filters.** Build [D56](../DECISIONS.md#d56-how-should-routes-and-controller-filters-compose)
+  on the [generated route tree](../COVERAGE.md#scaffold-onboarding).
+  Exercise a typed page, an explicit response
   and an aliased action through the same request-scoped chain. Compare
   Rails traces for only, except, skips, halts at each position, after
   ordering and nested around cleanup. Fail startup on invalid selectors.

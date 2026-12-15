@@ -25,29 +25,32 @@ type Sessions struct{
  userID int64
 }
 
-func(c Sessions) routes(mux *http.ServeMux, resource string){
+func authenticationActions(db <%template "authDB" .%>)(web.Actions,*web.Actions){
+ c:=Sessions{DB:db,Limits:cache.NewMemoryCounters(1<<20)}
  c.Heading="Account"
- c.Paths=web.Paths("/"+resource)
- c.Limits=cache.NewMemoryCounters(1<<20)
+ c.Paths=web.Paths("/session")
+ var resets *web.Actions
  if key:=os.Getenv("RESET_KEY");key!=""{
  passwords,err:=domain.NewPasswords(key)
  if err!=nil{panic("RESET_KEY must be a hex-encoded 32-byte key")}
  c.ResetEnabled=true
- PasswordResets{DB:c.DB,Links:passwords,Limits:c.Limits}.routes(mux)
+ resets=PasswordResets{DB:db,Links:passwords,Limits:c.Limits}.actions()
  }
  login:=web.Page("session/new",(*Sessions).New)
  account:=web.Page("session/show",(*Sessions).Show)
  c.Views=loadViews(login,account)
- mux.HandleFunc("GET /session/new",htmlOnly(web.Action(c,login.Run)))
- mux.HandleFunc("POST /session",htmlOnly(web.Action(c,(*Sessions).Create)))
- mux.HandleFunc("DELETE /session",htmlOnly(web.Action(c,(*Sessions).Destroy)))
- mux.HandleFunc("GET /session",htmlOnly(web.Action(c,func(s *Sessions,ctx context.Context)(web.Response,error){
+ return web.Actions{
+ New:htmlOnly(web.Action(c,login.Run)),
+ Create:htmlOnly(web.Action(c,(*Sessions).Create)),
+ Destroy:htmlOnly(web.Action(c,(*Sessions).Destroy)),
+ Show:htmlOnly(web.Action(c,func(s *Sessions,ctx context.Context)(web.Response,error){
  id,err:=domain.Resume(ctx,s.DB,sessionToken(s.Request))
  if report.Single(err)&&errors.Is(err,domain.ErrUnauthorized){return s.Redirect("/session/new"),nil}
  if err!=nil{return nil,err}
  s.userID=id
  return account.Run(s,ctx)
- })))
+ })),
+ },resets
 }
 
 func sessionToken(r *http.Request)string{

@@ -199,9 +199,15 @@ func (c cli) publishResource(r resource, plans map[string]string, dir, migration
 	return writeScaffold(path, files, routesPath, routes)
 }
 
+func (r resource) addRoute(src []byte) ([]byte, error) {
+	line := fmt.Sprintf(`const path%[1]s = %[2]q
+	web.NewRoutes(mux).Resources(path%[1]s,"id",%[1]s{DB: db}.actions(path%[1]s))`, r.Controller, r.Table)
+	return r.insertRoutes(src, line)
+}
+
 // Inspect the source before generating a migration. The application's
 // record package may not exist yet, so this cannot require a build.
-func (r resource) addRoute(src []byte) ([]byte, error) {
+func (r resource) insertRoutes(src []byte, registration string) ([]byte, error) {
 	files := token.NewFileSet()
 	file, err := parser.ParseFile(files, "web/routes.go", src, parser.ParseComments|parser.SkipObjectResolution)
 	if err != nil {
@@ -232,10 +238,33 @@ func (r resource) addRoute(src []byte) ([]byte, error) {
 			return nil, err
 		}
 		offset := files.PositionFor(marker, false).Offset
-		line := fmt.Sprintf("%s{DB: db}.routes(mux, %q)\n\t", r.Controller, r.Table)
-		return format.Source(slices.Insert(src, offset, []byte(line)...))
+		line := registration + "\n\t"
+		return registerRoutes(files, file, src, offset, line)
 	}
 	return nil, errors.New("web/routes.go needs a standalone // grail:resources marker inside the route function")
+}
+
+// An edited routes file can use a different name for web or contain
+// only standard library handlers. Only qualify the generated declaration.
+func registerRoutes(files *token.FileSet, file *ast.File, src []byte, offset int, line string) ([]byte, error) {
+	name := "web"
+	for _, imp := range file.Imports {
+		path, _ := strconv.Unquote(imp.Path.Value)
+		if path != "grail/web" {
+			continue
+		}
+		if imp.Name != nil {
+			name = imp.Name.Name
+			if name == "_" || name == "." {
+				return nil, errors.New("web/routes.go needs a named grail/web import")
+			}
+		}
+		line = strings.Replace(line, "web.NewRoutes", name+".NewRoutes", 1)
+		return format.Source(slices.Insert(src, offset, []byte(line)...))
+	}
+	src = slices.Insert(src, offset, []byte(line)...)
+	afterPackage := files.PositionFor(file.Name.End(), false).Offset
+	return format.Source(slices.Insert(src, afterPackage, []byte("\nimport \"grail/web\"\n")...))
 }
 
 // Only diagnose known database handles. Applications can supply their own.

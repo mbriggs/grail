@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"net/url"
@@ -318,12 +319,21 @@ func TestEditedScaffoldRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.SQLite = true
+	alias := strings.Replace(src, "import local", "import httpweb \"grail/web\"\n import local", 1)
+	if got, err := r.addRoute([]byte(alias)); err != nil || !bytes.Contains(got, []byte("httpweb.NewRoutes(mux)")) {
+		t.Fatalf("aliased router: %v\n%s", err, got)
+	}
+	for _, name := range []string{"_", "."} {
+		if _, err := r.addRoute([]byte(strings.Replace(alias, "httpweb", name, 1))); err == nil {
+			t.Fatal("invalid web import", name)
+		}
+	}
 	for _, param := range []string{"*local.DB", "CustomDB"} {
 		routes, err := r.addRoute([]byte(strings.Replace(src, "*local.DB", param, 1)))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(string(routes), `_ = "// grail:resources"`) || !strings.Contains(string(routes), "Vendors{DB: db}.routes(mux, \"vendors\")\n\t// grail:resources") {
+		if !bytes.Contains(routes, []byte(`"grail/web"`)) || !strings.Contains(string(routes), `_ = "// grail:resources"`) || !strings.Contains(string(routes), "web.NewRoutes(mux).Resources(pathVendors, \"id\", Vendors{DB: db}.actions(pathVendors))\n\t// grail:resources") {
 			t.Fatalf("wrong insertion point:\n%s", routes)
 		}
 	}

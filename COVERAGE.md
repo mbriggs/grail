@@ -943,6 +943,23 @@ delivery and PostgreSQL build costs remain unmeasured.
 
 ## Scaffold onboarding
 
+[Generated shops](cmd/grail/new_test.go) edit the product registration
+in `web/routes.go` before adding people, reviews and authentication.
+The [external route test](cmd/grail/testdata/route_tree.go) checks
+nested captures, a show-only resource, a custom member action, a direct
+handler, HEAD, 404 and method lists on both databases. Session routes
+use a singleton. Password reset retains PATCH without adding PUT.
+Controllers return explicit [action bindings](cmd/grail/scaffold/controller.tmpl)
+and receive no mux. Existing generated controllers are application code
+and keep their original wiring. This covers routing independently of
+the planned inherited filters.
+
+Each generated CRUD registration grows from one line to two to share
+the path with form helpers. Authentication adds an explicit block in
+the route tree. The generator adds 36 net Go lines including import
+handling. No new public type, application edit or database statement is
+required. Compile time, archive size and allocations were unmeasured.
+
 [Split record packages](cmd/grail/scaffold_test.go) compile and run CRUD
 with a records package named `params`. Generated controllers and pages
 refer to their records as `domain` to avoid import and local name conflicts.

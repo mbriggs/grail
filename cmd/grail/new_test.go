@@ -92,6 +92,17 @@ func TestNewApp(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			// Extend the existing resource before later generators edit this file.
+			edit("web/routes.go", "web.NewRoutes(mux).Resources(pathProducts", "products := web.NewRoutes(mux).Resources(pathProducts")
+			edit("web/routes.go", "// grail:resources", `
+ products.Resources("reviews","review",web.Actions{Show:func(w http.ResponseWriter,r *http.Request){
+    w.Write([]byte(r.PathValue("id")+"/"+r.PathValue("review")))
+ }})
+ products.Member("GET","stock",func(w http.ResponseWriter,r *http.Request){
+    w.Write([]byte(r.PathValue("id")))
+ })
+ mux.HandleFunc("GET /ready",func(w http.ResponseWriter,r *http.Request){w.WriteHeader(204)})
+ // grail:resources`)
 			addStockCard(t, app, edit)
 			edit("domain/product.go", "return errs", `if in.InventoryCount < 0 { errs.Add(Products.InventoryCount, "Cannot have negative stock.") }
  return errs`)
@@ -128,6 +139,7 @@ func TestNewApp(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			copySource("route_tree", "route_tree_test.go")
 			copySource("upload", "upload_test.go")
 			copySource("review_import", "review_import.go")
 			edit("web/templates/reviews/new.html.grail", "<button>Save Review</button>", `<label>Review file <input type="file" name="draft"></label>
@@ -206,6 +218,9 @@ func TestNewApp(t *testing.T) {
 				t.Fatal("lost edited reset mail", err)
 			}
 			out := command("go", subTest...)
+			if !bytes.Contains(out, []byte("--- PASS: TestRouteTree (")) {
+				t.Fatalf("edited routes did not run:\n%s", out)
+			}
 			if !bytes.Contains(out, []byte("--- PASS: TestResetWait (")) || !bytes.Contains(out, []byte("--- PASS: TestPasswordReset (")) || !bytes.Contains(out, []byte("--- PASS: TestSessions (")) {
 				t.Fatalf("session flow did not run:\n%s", out)
 			}

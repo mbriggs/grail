@@ -43,7 +43,14 @@ func (c cli) authentication(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	routes, err := r.addRoute(src)
+	routes, err := r.insertRoutes(src, `sessions, resets := authenticationActions(db)
+	web.NewRoutes(mux).Resource("session",sessions)
+	if resets != nil {
+		mux.HandleFunc("GET /passwords/new", resets.New)
+		mux.HandleFunc("POST /passwords", resets.Create)
+		mux.HandleFunc("GET /passwords/{token}/edit", resets.Edit)
+		mux.HandleFunc("PATCH /passwords/{token}", resets.Update)
+	}`)
 	if err != nil {
 		return err
 	}

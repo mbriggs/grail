@@ -17,7 +17,7 @@ type <%.Controller%> struct {
  DB <%if .SQLite%>*sql.DB<%else%>record.DB<%end%>
 }
 
-func(c <%.Controller%>) routes(mux *http.ServeMux, collection string) {
+func(c <%.Controller%>) actions(collection string) web.Actions {
  c.Paths=web.Paths("/"+collection)
  c.Heading="<%.Controller%>"
  index:=web.Page("<%.Table%>/index",(*<%.Controller%>).Index)
@@ -25,7 +25,7 @@ func(c <%.Controller%>) routes(mux *http.ServeMux, collection string) {
  newPage:=web.Page("<%.Table%>/new",(*<%.Controller%>).New)
  edit:=web.Page("<%.Table%>/edit",(*<%.Controller%>).Edit)
  c.Views=loadViews(index,show,newPage,edit)
- web.NewRoutes(mux).Resources(collection,"id",web.Actions{
+ return web.Actions{
   Index:htmlOnly(web.Action(c,index.Run)),
   New:htmlOnly(web.Action(c,newPage.Run)),
   Show:htmlOnly(web.Action(c,show.Run)),
@@ -33,7 +33,7 @@ func(c <%.Controller%>) routes(mux *http.ServeMux, collection string) {
   Create:htmlOnly(web.Action(c,(*<%.Controller%>).Create)),
   Update:htmlOnly(web.Action(c,(*<%.Controller%>).Update)),
   Destroy:htmlOnly(web.Action(c,(*<%.Controller%>).Destroy)),
- })
+ }
 }
 
 func(c *<%.Controller%>) Index(ctx context.Context)([]domain.<%.Model%>,error){

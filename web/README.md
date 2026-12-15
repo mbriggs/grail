@@ -91,6 +91,23 @@ The application's authorization and content checks still apply.
 
 ## Resource routes
 
+In a scaffolded app, open `web/routes.go` to see the application routes.
+The controller supplies handler values. Keep the return value of
+`Resources` to nest another resource or add a member endpoint.
+
+```go
+const pathProducts = "products"
+products := web.NewRoutes(mux).Resources(pathProducts, "id", Products{DB: db}.actions(pathProducts))
+products.Resources("reviews", "review", web.Actions{Show: showReview})
+products.Member("GET", "stock", stock)
+```
+
+In `showReview`, read `r.PathValue("id")` and `r.PathValue("review")`.
+The route identifies both records. The handler must still scope the
+review to the product. The scaffold uses the same path constant for
+registration and form links. To expose fewer actions, select the
+handlers you want in a `web.Actions` value.
+
 A resource groups HTTP operations at a path. A controller groups handlers that share request preparation. The handlers in one resource can come from different controllers. Keep typed request preparation in the application. See [Resources and controllers](../DESIGN.md#resources-and-controllers) for the extraction rule and a Campfire example.
 
 ```go
