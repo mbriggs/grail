@@ -757,6 +757,9 @@ their values on partial edits. Missing counts fail on full forms. A
 control outside the selection cannot render an initial or submitted value.
 [Fresh apps](cmd/grail/new_test.go) submit missing, duplicate and malformed
 counts through PostgreSQL and SQLite scaffolds under `bin/verify full`.
+The generated SQLite tests use the server's connection options. The
+fresh app checks WAL, foreign keys and a five-second busy timeout after
+replacing the connection, then runs CRUD.
 The [measurements](docs/view-study.md#scalar-form-binding) exclude uploads
 and list controls.
 

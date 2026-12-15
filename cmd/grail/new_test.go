@@ -130,6 +130,18 @@ func TestNewApp(t *testing.T) {
  path := request(base, values, 303).Header().Get("Location")
  editor:=request(path+"/edit",nil,200).Body.String()
  if !strings.Contains(editor,"<textarea id=\"person-bio\" name=\"person[bio]\">\n\nTea &amp; &lt;coffee&gt;\n</textarea>"){t.Fatal("lost textarea",editor)}`)
+			if backend == "sqlite" {
+				// Force a replacement connection before exercising the generated handlers.
+				edit("web/products_test.go", "handler := web.Routes(db)", `
+ if err := db.PingContext(ctx); err != nil { t.Fatal(err) }
+ db.SetMaxIdleConns(0)
+ db.SetMaxIdleConns(1)
+ var mode string
+ var foreignKeys, busy int
+ err = db.QueryRowContext(ctx,"SELECT * FROM pragma_journal_mode, pragma_foreign_keys, pragma_busy_timeout").Scan(&mode, &foreignKeys, &busy)
+ if err != nil || mode != "wal" || foreignKeys != 1 || busy != 5000 { t.Fatal(mode, foreignKeys, busy, err) }
+ handler := web.Routes(db)`)
+			}
 			checkProductEdits(t, app, backend, edit)
 			inApp("db:migrate")
 			inApp("db:generate", "--check")

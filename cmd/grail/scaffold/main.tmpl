@@ -36,16 +36,14 @@ func run()error{
  <%if .SQLite%>
  file:=os.Getenv("GRAIL_SQLITE_PATH")
  if file==""{file="db/development.sqlite3"}
- path,err:=filepath.Abs(file)
+ dbPath,err:=filepath.Abs(file)
  if err!=nil{return err}
- options:=url.Values{"_pragma":{"busy_timeout(5000)","foreign_keys(1)","journal_mode(WAL)"},"_txlock":{"immediate"}}
- uri:=url.URL{Scheme:"file",Path:filepath.ToSlash(path),RawQuery:options.Encode()}
- db,err:=sql.Open("sqlite",uri.String())
+ <%template "openSQLite"%>
  if err!=nil{return err}
  defer db.Close()
  db.SetMaxOpenConns(1)
  if err:=db.PingContext(startup);err!=nil{return err}
- runner:=migrate.Runner{SQLitePath:path}
+ runner:=migrate.Runner{SQLitePath:dbPath}
  <%else%>
  dsn:=os.Getenv("DATABASE_URL")
  if dsn==""{return errors.New("set DATABASE_URL and run grail db:prepare")}
@@ -64,3 +62,9 @@ func run()error{
  if addr==""{addr="127.0.0.1:3000"}
  return platform.Serve(ctx,&http.Server{Addr:addr,Handler:handler,ReadHeaderTimeout:5*time.Second,ReadTimeout:30*time.Second,IdleTimeout:60*time.Second})
 }
+
+<%define "openSQLite"%>
+ options:=url.Values{"_pragma":{"busy_timeout(5000)","foreign_keys(1)","journal_mode(WAL)"},"_txlock":{"immediate"}}
+ uri:=url.URL{Scheme:"file",Path:filepath.ToSlash(dbPath),RawQuery:options.Encode()}
+ db,err:=sql.Open("sqlite",uri.String())
+<%end%>
