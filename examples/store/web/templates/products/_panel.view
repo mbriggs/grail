@@ -1,1 +1,2 @@
-<form class="panel" action="{{ data }}" method="post" novalidate>{% yield %}</form>
+<form class="panel" action="{{ data.Action }}" method="{{ data.Method }}" novalidate>
+{{ data.Hidden() }}{% yield %}</form>

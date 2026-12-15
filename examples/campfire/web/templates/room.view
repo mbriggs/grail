@@ -2,7 +2,7 @@
 <a href="/users/me/profile">Profile</a>
 <a href="/account/custom_emojis">Custom emoji</a>
 <a href="/account/edit">Invite people</a>
-<form action="/session" method="post">{% render "csrf", view.Token %}<input name="_method" type="hidden" value="DELETE"><button>Sign out</button></form></header>
+{{ view.ButtonTo("Sign out", "/session", "DELETE") }}</header>
 <div class="workspace">
 <nav aria-label="Rooms">
 <a href="/searches">Search all rooms</a>

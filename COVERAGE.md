@@ -329,6 +329,28 @@ preserve omitted fields during concurrent updates.
 [Room requests](examples/campfire/room_form_test.go) distinguish repeated
 scalars from member lists and check redisplay after validation.
 
+## Local form submissions
+
+[Button tests](internal/dispatch/forms_test.go) parse HTML and submit
+the resulting controls through FormProtection for GET, POST, PATCH, PUT
+and DELETE. GET carries no token. Local writes require a token source.
+The internal helpers reject external and ambiguous destinations using
+the [same cases as redirects](internal/dispatch/redirect_test.go).
+`TestRailsButtonTo` uses Action View with button tags and token embedding
+enabled and the UTF-8 enforcer disabled. Compare action, method, escaped
+label and hidden fields after normalizing override case. Grail's local
+destination restriction goes beyond that comparison.
+
+[Stockroom](examples/store/store_test.go) submits the override from the
+edit form. [Redisplay](examples/store/product_input_test.go) checks a
+single token, version and override after invalid edits. The [room
+comparison](examples/campfire/web/document_test.go) preserves sign-out
+markup. [URL-encoded](web/csrf_test.go) and [multipart](web/upload_test.go)
+POSTs used to dispatch the first override even when a second was present.
+After CSRF verification repeated overrides and file parts named
+`_method` return 400. Run `bin/verify full`, then `bin/verify external`
+with Playwright for Rails and browser flows.
+
 ## Radio groups
 
 [Profile tests](examples/campfire/web/profile_test.go) pin radio names,

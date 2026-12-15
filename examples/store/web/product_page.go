@@ -69,8 +69,16 @@ func init() {
 
 type editorView struct{}
 
+func (editorView) Submission(p *productPage) (dispatch.Submission, error) {
+	method := http.MethodPost
+	if p.Form.ID != 0 {
+		method = http.MethodPatch
+	}
+	return (dispatch.Forms{Token: p.Token}).Submission(p.Form.Action, method)
+}
+
 func (v editorView) Fields(f web.Form[inventory.Product]) (template.HTML, error) {
-	return fragment(pages, "fields", f)
+	return fragment(pages, "controls", f)
 }
 
 func fragment(t *template.Template, name string, data any) (template.HTML, error) {

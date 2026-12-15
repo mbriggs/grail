@@ -143,6 +143,8 @@ func (f *Form[T]) Valid(errs model.Errors[T]) bool {
 }
 
 // Templates supplies shared escaped field, CSRF and method partials.
+// "fields" includes the edit override for standalone callers. Use "controls"
+// when the surrounding form already supplies its method and token.
 // The HTML parser consumes one newline after a textarea start tag. Emit
 // that newline separately so the first line of the value survives.
 func Templates() *template.Template {
@@ -152,9 +154,9 @@ func Templates() *template.Template {
 	})
 	return template.Must(views.Parse(`
 {{define "csrf"}}<input type="hidden" name="authenticity_token" value="{{.Token}}">{{end}}
-{{define "fields"}}
+{{define "fields"}}{{if .ID}}<input type="hidden" name="_method" value="PATCH">{{end}}{{template "controls" .}}{{end}}
+{{define "controls"}}
 {{if .Summary}}<ul class="error" role="alert">{{range .Summary}}<li>{{.}}</li>{{end}}</ul>{{end}}
-{{if .ID}}<input type="hidden" name="_method" value="PATCH">{{end}}
 {{range .Fields}}
 <div class="field">
 <label for="{{.ID}}">{{.Label}}</label>

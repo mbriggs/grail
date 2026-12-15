@@ -1,7 +1,6 @@
 
 <h1>{% if data.Form.ID != 0 %}Edit product{% else %}New product{% end %}</h1>
-{% render "panel", data.Form.Action do %}
-{% render "csrf", data.Token %}
+{% render "panel", view.Submission(data) do %}
 {% if data.Version != "" %}<input type="hidden" name="version" value="{{ data.Version }}">{% end %}
 {{ view.Fields(data.Form) }}
 {% if data.Alert != "" %}<a href="{{ data.Paths.Edit(data.Form.ID) }}">Reload latest version</a>{% else %}

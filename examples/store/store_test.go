@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/net/html"
 	"grail/examples/store/inventory"
 	"grail/examples/store/web"
 	"grail/internal/testdb"
@@ -131,6 +132,40 @@ func TestInvalidProduct(t *testing.T) {
 	b.request(t, "GET", "/products/oops", nil, 404)
 }
 
+func editFields(t *testing.T, body, path string) url.Values {
+	t.Helper()
+	doc, err := html.Parse(strings.NewReader(body))
+	check(t, err)
+	attr := func(n *html.Node, key string) string {
+		for _, a := range n.Attr {
+			if a.Key == key {
+				return a.Val
+			}
+		}
+		return ""
+	}
+	fields := url.Values{}
+	for form := range doc.Descendants() {
+		if form.Type != html.ElementNode || form.Data != "form" || attr(form, "action") != path || attr(form, "method") != "post" {
+			continue
+		}
+		for input := range form.Descendants() {
+			if input.Type == html.ElementNode && input.Data == "input" && attr(input, "type") == "hidden" {
+				fields.Add(attr(input, "name"), attr(input, "value"))
+			}
+		}
+	}
+	for _, name := range []string{"authenticity_token", "_method", "version"} {
+		if len(fields[name]) != 1 || fields.Get(name) == "" {
+			t.Fatalf("expected one nonempty %s", name)
+		}
+	}
+	if fields.Get("_method") != "PATCH" {
+		t.Fatal("missing edit method")
+	}
+	return fields
+}
+
 func TestProductRequests(t *testing.T) {
 	t.Parallel()
 	db := storeDB(t)
@@ -173,20 +208,15 @@ func TestProductRequests(t *testing.T) {
 		}
 	}
 	w = b.request(t, "GET", path+"/edit", nil, 200)
-	if !strings.Contains(w.Body.String(), `name="_method" value="PATCH"`) {
-		t.Fatal("missing edit method")
-	}
-	data.Set("_method", "PATCH")
+	fields := editFields(t, w.Body.String(), path)
+	data["_method"] = fields["_method"]
 	b.request(t, "POST", path, data, 400)
-	match := regexp.MustCompile(`name="version" value="([^"]+)"`).FindStringSubmatch(w.Body.String())
-	if len(match) != 2 {
-		t.Fatal("missing edit version")
-	}
-	for _, version := range [][]string{{match[1], "999"}, {"999", match[1]}, {match[1], match[1]}, {"-1"}, {"9223372036854775808"}} {
+	initialVersion := fields.Get("version")
+	for _, version := range [][]string{{initialVersion, "999"}, {"999", initialVersion}, {initialVersion, initialVersion}, {"-1"}, {"9223372036854775808"}} {
 		data["version"] = version
 		b.request(t, "POST", path, data, 400)
 	}
-	data.Set("version", match[1])
+	data.Set("version", initialVersion)
 	data.Set("product[inventory_count]", "3x")
 	w = b.request(t, "POST", path, data, 422)
 	if !strings.Contains(w.Body.String(), `value="3x"`) {
@@ -218,8 +248,8 @@ func TestProductRequests(t *testing.T) {
 		t.Fatal("stale update overwrote stock")
 	}
 	b.request(t, "POST", path, url.Values{"_method": {"DELETE"}}, 400)
-	b.request(t, "POST", path, url.Values{"_method": {"DELETE"}, "version": {fmt.Sprint(row.LockVersion), match[1]}}, 400)
-	b.request(t, "POST", path, url.Values{"_method": {"DELETE"}, "version": {match[1]}}, 409)
+	b.request(t, "POST", path, url.Values{"_method": {"DELETE"}, "version": {fmt.Sprint(row.LockVersion), initialVersion}}, 400)
+	b.request(t, "POST", path, url.Values{"_method": {"DELETE"}, "version": {initialVersion}}, 409)
 	b.request(t, "POST", path, url.Values{"_method": {"DELETE"}, "version": {fmt.Sprint(row.LockVersion)}}, 303)
 	for _, want := range []bool{true, false} {
 		if strings.Contains(b.request(t, "GET", "/products", nil, 200).Body.String(), "Deleted "+escaped) != want {

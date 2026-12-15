@@ -329,8 +329,41 @@ content, destinations and token behavior. Upstream Campfire's
 `messages/boosts/_boost.html.erb` supplies data attributes, an icon and
 screen-reader text. Compare a single call for [sign out](../examples/campfire/web/templates/room.view)
 with a form wrapper around an ordinary button for the boost case.
-Keep the submit method in one place. Today Stockroom's shared fields
-infer PATCH from the record ID while Campfire writes overrides by hand.
+At that point Stockroom's shared fields inferred PATCH from the record
+ID while Campfire wrote overrides by hand.
+
+### Local submission trial
+
+[Sign out](../examples/campfire/web/templates/room.view) uses
+`{{ view.ButtonTo("Sign out", "/session", "DELETE") }}`. The
+[Stockroom editor](../examples/store/web/templates/products/form.view)
+passes the destination and method through the same [submission policy](../internal/dispatch/forms.go)
+and keeps the version and layout in its own partial. The controls
+template renders fields and validation errors. Existing callers of
+`fields` still get their PATCH override. No application needs to pass
+an attribute map to describe a button.
+
+The first two sites cost 65 net framework lines and 10 net application
+lines. No generated code, public Go types or database statements changed.
+The editor needs an extra Go method to choose POST or PATCH. Keep the
+helpers internal while evaluating reuse. In particular, Campfire's
+[boost controls](../examples/campfire/web/assets/boosts.js) live outside
+cached markup and submit dynamically chosen destinations. A form in each
+shared card would break the viewer isolation contract.
+
+Three alternating 300 ms runs with a Go overlay against 9fcefa4 on Go
+1.27.3 darwin/arm64 measured the following medians. External verification
+overlapped the run, so elapsed times are noisy.
+
+| Workload | Previous | Shared submission |
+| --- | --- | --- |
+| Stockroom invalid edit | 11.73 µs, 7,900 B, 200 allocations | 12.67 µs, 8,846 B, 229 allocations |
+| Campfire room with 40 messages | 546 µs, 404,766 B, 7,367 allocations | 469 µs, 404,828 B, 7,444 allocations |
+
+The web package archives grew by 7,348 and 16,698 bytes respectively.
+Rebuild latency was unmeasured. The extra template executions cost
+allocations even for a single button. Measure a repeated-button list
+before using this implementation per row.
 
 ## Typed block callbacks
 

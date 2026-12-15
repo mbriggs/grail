@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/url"
+	"strings"
 	"testing"
 
 	"grail/examples/store/inventory"
@@ -26,6 +27,12 @@ func TestEditorBlock(t *testing.T) {
 						want, err := fragment(original, "form", p)
 						if err != nil {
 							t.Fatal(err)
+						}
+						// The wrapper now emits PATCH next to the token, ahead of the version.
+						if id != 0 {
+							old := `<input type="hidden" name="version" value="23">` + "\n" + `<input type="hidden" name="_method" value="PATCH">`
+							moved := `<input name="_method" type="hidden" value="PATCH">` + "\n" + `<input type="hidden" name="version" value="23">` + "\n"
+							want = template.HTML(strings.Replace(string(want), "\n"+old, moved, 1))
 						}
 						got, err := editor.Render(tpl, editorView{}, &p)
 						if err != nil || got != want {

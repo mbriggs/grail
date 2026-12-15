@@ -108,7 +108,10 @@ func TestProductFormRedisplay(t *testing.T) {
 				"product[lock_version]": {"forged-version"}, "password": {"hidden-secret"},
 			}
 			body := b.request(t, "POST", path, form, 422).Body.String()
-			for _, part := range []string{`action="` + path + `"`, fmt.Sprintf(`value="Mint &amp; %d"`, i), fmt.Sprintf(`value="&lt;bad-%d&gt;"`, i), `aria-invalid="true"`, `name="_method" value="PATCH"`, `name="version" value="0"`} {
+			if editFields(t, body, path).Get("version") != "0" {
+				t.Fatal("lost edit version")
+			}
+			for _, part := range []string{fmt.Sprintf(`value="Mint &amp; %d"`, i), fmt.Sprintf(`value="&lt;bad-%d&gt;"`, i), `aria-invalid="true"`} {
 				if !strings.Contains(body, part) {
 					t.Fatalf("missing %q in %s", part, body)
 				}
