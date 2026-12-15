@@ -139,7 +139,7 @@ Show the simple case and a demanding case side by side. Record the
 comparison with the change or its design note. For a new convention, have
 a fresh developer or agent build an app using only the README and public
 package docs. Measure edit-to-test time and glue code. Turn each snag
-into a regression or a guide fix. See the [cold start](docs/roadmap.md#next--measure-structural-costs-before-growing-the-api).
+into a regression or a guide fix. See the [cold start](COVERAGE.md#scaffold-onboarding).
 
 | Measure | What to compare |
 |---|---|
@@ -155,8 +155,8 @@ into a regression or a guide fix. See the [cold start](docs/roadmap.md#next--mea
 Reject a lost guarantee, an unexplained extra query per row or a new
 abstraction with no demonstrated simplification. Mark unmeasured costs.
 The [CRAP gate](.crap.toml) caps scores at 30. Before expanding generated
-APIs, [compare structural alternatives](docs/roadmap.md#next--measure-structural-costs-before-growing-the-api)
-against the [D19 baseline](docs/record.md#direct-association-writes).
+APIs, [compare structural alternatives](docs/record.md#package-boundary-trial)
+against the [pointer tag baseline](docs/record.md#pointer-tag-baseline).
 Use [roughly 5% growth](DECISIONS.md#d23-use-build-costs-to-guide-review)
 in archive size or repeatable edit-to-test time as a prompt to investigate.
 Weigh the cost against simpler application code and stronger guarantees.
@@ -167,6 +167,7 @@ Weigh the cost against simpler application code and stronger guarantees.
 |---|---|
 | [README](README.md) | How do I start an application? |
 | [Design](DESIGN.md) | Which principles and conventions guide the framework? |
+| [Parity audit](docs/parity.md) | Which application workflows ship and where do ports still rely on trials? |
 | [Roadmap](docs/roadmap.md) | What should we work on next, and how will we know it is done? |
 | [Decision log](DECISIONS.md) | Which consequential choices are open or settled, and why? |
 | [Correctness](CORRECTNESS.md) | How do we establish, reproduce and maintain evidence? |

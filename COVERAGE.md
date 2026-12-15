@@ -1274,6 +1274,10 @@ bytes. Binary attachments remain byte-preserving. These paths are internal.
 
 ## Work remaining
 
+The [application parity audit](docs/parity.md) distinguishes public paths,
+application-owned solutions and internal trials. The [roadmap](docs/roadmap.md)
+orders the next acceptance tests.
+
 | Local source | Areas requiring implementation or verification |
 | --- | --- |
 | solid_queue and rails/activejob | Process administration and non-Unix service integration, remaining Fugit expressions and zone formats, remaining Active Job serialization semantics, remaining lifecycle semantics |
