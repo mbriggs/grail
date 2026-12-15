@@ -1575,9 +1575,31 @@ webhooks and third-party handlers on the same mux. A generator cannot
 infer their intended audience. The first generated slice protects the
 session page and leaves those mount points alone.
 
-**Recommendation.** Keep installation additive. Make the boundary visible
-in editable application routes. For example, an application could group
-its private handlers on a second mux and give them one session check.
+**Recommendation.** Follow Rails for controllers. Install the session
+requirement on ApplicationController so that new actions inherit it.
+Keep ordinary HTTP handlers independent. A shop might opt out for two
+catalog actions and inherit the default for every mutation. This sketch
+uses illustrative names, with the exception scoped to session enforcement.
+
+```go
+web.Actions{
+    Index:  web.Public(c, index.Run),
+    Show:   web.Public(c, show.Run),
+    Update: web.Action(c, (*ProductsController).Update),
+}
+```
+
+Make login and recovery reachable without a session. Preserve unrelated
+preparation, form protection and authorization when skipping sign-in.
+Test a controller with its own preparation method. Go method promotion
+allows that method to shadow one on an embedded controller. Authentication
+must still run before loading private data. A failed lookup must halt
+the action, and a database error must remain distinguishable from a
+missing session.
+
+This changes the audience of existing controllers on installation.
+Warn the developer and exercise the transition on an existing shop.
+The alternative is additive installation with explicit route groups.
 
 ```go
 public.Handle("GET /catalog", catalog)
@@ -1585,12 +1607,7 @@ private.Handle("GET /orders", orders)
 public.Handle("/", requireSession(db, private))
 ```
 
-These calls illustrate application code. A public catch-all makes new
-routes easy to expose accidentally. A guarded catch-all instead requires
-explicit registration of public exceptions, including reset pages. That
-is my preferred starting point for a fresh private app. An alternative
-is to have the generator move all existing resources behind the guard
-immediately, as Rails does for inheriting controllers. That would change
-the behavior of already deployed apps and break their existing request
-tests. Decide which wiring to generate before routing unrelated resources
-through authentication.
+Grouping can protect ordinary HTTP handlers too, but splitting public and
+private actions within one resource gets awkward. An existing application
+can also forget to protect a new resource. Decide the default and the
+scope of exceptions before changing generator behavior.
