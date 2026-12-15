@@ -442,6 +442,11 @@ open editor after logout in another tab, received 403 and followed a fresh
 GET to sign-in. Replaying a complete revoked cookie and token pair through
 the HTTP handler also left the user unchanged.
 
+[Reset requests](examples/campfire/password_reset_test.go) reject a file
+and text under the same email or password field with HTTP 400. No mail
+job is queued for the mixed address. The mixed password leaves the old
+session and the reset link usable.
+
 [Reset delivery](examples/campfire/password_reset_test.go) forces PostgreSQL
 to reject the local mail insert after token creation. No digest or message
 survives. Retrying the same job commits one usable link and removes the job.

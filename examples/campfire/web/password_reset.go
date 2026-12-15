@@ -52,7 +52,7 @@ func (a *app) allowReset(w http.ResponseWriter, r *http.Request, email string) b
 
 func (a *app) requestPasswordReset(w http.ResponseWriter, r *http.Request) {
 	email, ok := chat.Recipient(r.PostForm.Get("email_address"))
-	if len(r.PostForm["email_address"]) != 1 || !ok {
+	if invalidScalars(r, "email_address") || !ok {
 		http.Error(w, "Expected an email address.", http.StatusBadRequest)
 		return
 	}
@@ -85,7 +85,7 @@ func (a *app) resetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	password := r.PostForm.Get("password")
-	if len(r.PostForm["password"]) != 1 || strings.TrimSpace(password) == "" || len(password) > 72 {
+	if invalidScalars(r, "password") || strings.TrimSpace(password) == "" || len(password) > 72 {
 		http.Error(w, "Expected a nonblank password of at most 72 bytes.", http.StatusBadRequest)
 		return
 	}

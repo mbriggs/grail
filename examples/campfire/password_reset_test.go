@@ -108,6 +108,29 @@ func TestPasswordReset(t *testing.T) {
 
 // Anyone who can register a deliverable address must also be able to
 // request a reset. Follow the two links from the existing-account email.
+func TestPasswordResetMixedFields(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	admin, _ := installed(t, db)
+	b := newBrowser(web.Routes(db))
+	expect(t, b.request(resets+"/new", nil, nil), 200, "")
+	email := url.Values{"email_address": {"ada@example.org"}}
+	if r := b.requestFile(resets, email, "email_address", "extra.txt", []byte("extra")); r.Code != 400 {
+		t.Errorf("mixed email returned %d", r.Code)
+	}
+	checkResetState(t, db, 0, 0, 0)
+	expect(t, b.request(resets, email, nil), 302, resets+"/new")
+	link := deliverResets(t, db, 1)[0]
+	expect(t, b.request(link, nil, nil), 200, "")
+	change := url.Values{"_method": {"PATCH"}, "password": {"new password"}}
+	if r := b.requestFile(link, change, "password", "extra.txt", []byte("extra")); r.Code != 400 {
+		t.Errorf("mixed password returned %d", r.Code)
+	}
+	checkResetState(t, db, 1, 1, 0)
+	expect(t, admin.request(profilePath, nil, nil), 200, "")
+	expect(t, b.request(link, change, nil), 302, "/")
+}
+
 func TestPasswordResetRecipient(t *testing.T) {
 	t.Parallel()
 	db := database(t)
