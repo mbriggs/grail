@@ -87,6 +87,10 @@ Use [webtest](web/webtest/README.md) to keep cookies across requests,
 submit the rendered form token and check redirects with the same handler
 as the server. The generated resource and authentication tests use it.
 
+When a worker needs committed rows, use [testdb](testdb/README.md) for
+a database per test. The guide exercises the generated reset job,
+captures the email and signs in with the new password on either engine.
+
 ## Generate session authentication
 
 In a fresh `grail new` app on either engine, run

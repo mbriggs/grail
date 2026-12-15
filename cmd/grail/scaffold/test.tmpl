@@ -13,7 +13,7 @@ import (
 )
 
 func Test<%.Controller%>(t *testing.T){
- ctx:=t.Context()
+ <%if not .SQLite%>ctx:=t.Context()<%end%>
  <%template "testDB" .%>
  handler:=web.Routes(db)
  client:=webtest.New(t,handler,"http://shop.example")
@@ -52,10 +52,7 @@ func Test<%.Controller%>(t *testing.T){
 
 <%define "testImports"%>
  <%if .SQLite%>
- "database/sql"
- "path/filepath"
- "io/fs"
- "github.com/mbriggs/grail/migrate"
+ "github.com/mbriggs/grail/testdb"
  _ "modernc.org/sqlite"
  <%else%>
  "context"
@@ -65,13 +62,7 @@ func Test<%.Controller%>(t *testing.T){
 <%end%>
 <%define "testDB"%>
  <%if .SQLite%>
- dbPath:=filepath.Join(t.TempDir(),"test.sqlite3")
- runner:=migrate.Runner{SQLitePath:dbPath,Sources:[]fs.FS{os.DirFS("../db/migrate")}}
- if err:=runner.Migrate(ctx);err!=nil{t.Fatal(err)}
- <%template "openSQLite"%>
- if err!=nil{t.Fatal(err)}
- defer db.Close()
- db.SetMaxOpenConns(1)
+ db:=testdb.SQLite(t,os.DirFS("../db/migrate"))
  <%else%>
  var db record.DB
  if dsn:=os.Getenv("GRAIL_APP_TEST_URL");dsn!=""{

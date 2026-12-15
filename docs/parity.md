@@ -151,6 +151,15 @@ Use a separate session for a second user and Chromium for browser policies.
 [Request verification](../COVERAGE.md#request-sessions) includes uploads
 and password delivery on both engines.
 
+Active Record's `test_fixtures.rb` lets a test opt out of wrapping
+transactions. Generated PostgreSQL CRUD tests retain rollback. When a
+worker needs a committed job, [testdb](../testdb/README.md) creates
+a database per test. Action Mailer's `capture_emails` measures the change
+in a shared delivery list. Grail's [delivery test](../COVERAGE.md#committed-application-tests)
+injects a local capture function into the generated mailer and calls its
+poll function explicitly. This covers delivery through the real queue
+on both engines. Provider acceptance remains outside that check.
+
 [Fresh shop tests](../cmd/grail/new_test.go) exercise checkout development
 and edited files. The [distribution rehearsal](../COVERAGE.md#public-imports)
 installs versioned tools and runs public application tests on both engines

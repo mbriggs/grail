@@ -1779,10 +1779,6 @@ literals but adds a second collection and capture representation.
 Passing the attachment to the view avoids lookup by filename and lets
 two images share a filename while keeping distinct IDs.
 
-## Pending
-
-None.
-
 ### D60. When can a private response skip rendering?
 
 **Settled.** Authorize first. Use `web.ServePrivate` for existing bytes.
@@ -1835,3 +1831,33 @@ shop saves less code than the library costs. The additional benefit is
 one tested implementation of cookie scope and HTML parsing across
 applications. These dependencies stay in test binaries. The helper
 does not own database setup, assertions on domain state or job draining.
+
+### D62. How should a test observe committed jobs?
+
+Use a [private database](testdb/README.md) when requests and workers
+need independent transactions. Pass the native handle to both. For
+example, in a PostgreSQL shop's web tests use
+
+```go
+db := testdb.Postgres(t, adminURL, os.DirFS("../db/migrate"))
+client := webtest.New(t, web.Routes(db), "https://shop.example")
+poll, err := delivery.Poll(db)
+```
+
+Use `testdb.SQLite(t, os.DirFS("../db/migrate"))` in a SQLite shop.
+Let the test own the mail capture slice and call the poll function
+synchronously. This keeps commit visibility, scheduling and the actual
+delivery boundary observable. Sharing a rollback transaction with
+the worker would hide whether a separate connection could claim the job.
+
+Creating and migrating a database per test costs extra setup, and the
+PostgreSQL role needs CREATEDB. Keep rollback for ordinary PostgreSQL
+resource tests. SQLite resource tests already used temporary files, so
+they share the new helper. Application tests never opt into the internal
+verification pool, even when launched under Grail's own test environment.
+Cleanup runs after ordinary test failures. A killed process can leave
+a database behind.
+
+## Pending
+
+None.

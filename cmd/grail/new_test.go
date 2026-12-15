@@ -215,12 +215,13 @@ func TestNewApp(t *testing.T) {
 			if backend == "sqlite" {
 				// Force a replacement connection before exercising the generated handlers.
 				edit("web/products_test.go", "handler := web.Routes(db)", `
+ ctx:=t.Context()
  if err := db.PingContext(ctx); err != nil { t.Fatal(err) }
  db.SetMaxIdleConns(0)
  db.SetMaxIdleConns(1)
  var mode string
  var foreignKeys, busy int
- err = db.QueryRowContext(ctx,"SELECT * FROM pragma_journal_mode, pragma_foreign_keys, pragma_busy_timeout").Scan(&mode, &foreignKeys, &busy)
+ err := db.QueryRowContext(ctx,"SELECT * FROM pragma_journal_mode, pragma_foreign_keys, pragma_busy_timeout").Scan(&mode, &foreignKeys, &busy)
  if err != nil || mode != "wal" || foreignKeys != 1 || busy != 5000 { t.Fatal(mode, foreignKeys, busy, err) }
  handler := web.Routes(db)`)
 			}
@@ -344,8 +345,12 @@ func checkReviewLocks(backend string, edit func(string, string, string)) {
  native,ok:=errors.AsType[interface{error; SQLState() string}](err)
  if !ok || native.SQLState()!="55P03"{t.Errorf("expected product lock, got %v",err)}`
 	if backend == "sqlite" {
-		edit("web/reviews_test.go", `"database/sql"`, `"context"; "database/sql"`)
-		open = `other,err:=sql.Open("sqlite",uri.String())
+		edit("web/reviews_test.go", `"net/url"`, `"context"; "database/sql"; "net/url"`)
+		edit("web/reviews_test.go", "app:=handler", "ctx:=t.Context();app:=handler")
+		open = `var file string
+ if err:=db.QueryRowContext(ctx,"SELECT file FROM pragma_database_list WHERE name='main'").Scan(&file);err!=nil{t.Fatal(err)}
+ uri:=url.URL{Scheme:"file",Path:file,RawQuery:"mode=rw&_txlock=immediate&_pragma=foreign_keys(1)"}
+ other,err:=sql.Open("sqlite",uri.String())
  if err!=nil{t.Fatal(err)}
  defer other.Close()
  other.SetMaxOpenConns(1)
@@ -578,8 +583,11 @@ func checkResetWait(backend string, edit func(string, string, string)) {
  defer release()
  waiting:=func()bool{return db.Stats().InUse==2}`
 	}
-	edit("web/passwords_test.go", "// database import", imports)
-	edit("web/passwords_test.go", "// open shop", open)
+	if backend == "sqlite" {
+		edit("web/passwords_test.go", "// open shop", `db:=testdb.SQLite(t,os.DirFS("../db/migrate"))`)
+	} else {
+		edit("web/passwords_test.go", "// open shop", `db:=testdb.Postgres(t,os.Getenv("GRAIL_TEST_URL"),os.DirFS("../db/migrate"))`)
+	}
 	if backend == "postgres" {
 		imports += `
  "os"`

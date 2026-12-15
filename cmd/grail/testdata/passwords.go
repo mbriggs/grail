@@ -14,19 +14,15 @@ import (
 	"example.com/shop/web"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
 	"golang.org/x/crypto/bcrypt"
-	// database import
 )
 
 // Run only in TestNewApp's disposable shop. Drain owns the entire reset queue.
 func TestPasswordReset(t *testing.T) {
 	ctx := t.Context()
 	// open shop
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
 	t.Setenv("RESET_KEY", strings.Repeat("ab", 32))
 	links, err := domain.NewPasswords(os.Getenv("RESET_KEY"))
 	if err != nil {

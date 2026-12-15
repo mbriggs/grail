@@ -1959,9 +1959,28 @@ a cookie set before CSRF, multipart collisions, guest access and session
 rotation. [Password recovery](cmd/grail/testdata/passwords.go) drains a
 real queue, checks delivery contents and submits the form from a different
 host than the configured mail origin. Both databases use public imports.
-The test harness provisions the shop and supplies fixtures. This does not
-prove a developer can set up all those fixtures from the public guide.
 Chromium independently submits [real forms](cmd/grail/testdata/scaffold.mjs).
+
+## Committed application tests
+
+[Two private databases](testdb/testdb_test.go) migrate the same tables,
+commit a row in one, check both contents and the test environment marker,
+then verify file or database removal after cleanup. PostgreSQL exercises
+a URL with a database query parameter. SQLite checks foreign keys after
+reconnect and fails to reopen a missing file. The [generated shop](cmd/grail/new_test.go)
+also checks WAL, busy timeout and competing writes.
+
+[TestReleasedShop](cmd/grail/release_test.go) copies the Go blocks from
+the [public guide](testdb/README.md) into each upgraded shop after
+installing authentication. It checks module versions and direct imports,
+clears the rollback URL, sets an invalid development URL and requires
+two passes without skips. The test creates the same unique email twice,
+checks no immediate work for an unknown account, polls one reset and
+checks both mail parts, link consumption and sign-in. No Grail private
+imports, running worker or provider credentials are required in the app.
+The harness supplies a local module proxy, build tools and PostgreSQL
+administration URL. This is an executable documentation check. Independent
+developer onboarding and recovery after process death remain separate.
 
 ## Scaffold onboarding
 

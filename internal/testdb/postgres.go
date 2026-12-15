@@ -93,7 +93,7 @@ func Postgres(t testing.TB, sources ...fs.FS) *pgxpool.Pool {
 	if ephemeral {
 		return leaseEmpty(t, raw, parsed)
 	}
-	return createFresh(t, raw, parsed, sources, false)
+	return fresh(t, raw, parsed, sources)
 }
 
 func parseBaseURL(raw string) (*url.URL, error) {
@@ -283,28 +283,43 @@ func openPool(t testing.TB, connURL, name string) *pgxpool.Pool {
 	return pool
 }
 
-func createFresh(t testing.TB, raw string, base *url.URL, sources []fs.FS, ephemeral bool) *pgxpool.Pool {
+// Fresh always creates a database. Application tests never participate
+// in the verification harness's shared template or idle database pools.
+func Fresh(t testing.TB, raw string, sources ...fs.FS) *pgxpool.Pool {
+	t.Helper()
+	base, err := parseBaseURL(raw)
+	if err != nil {
+		t.Fatal("testdb: expected a PostgreSQL administration URL")
+	}
+	return fresh(t, raw, base, sources)
+}
+
+func fresh(t testing.TB, raw string, base *url.URL, sources []fs.FS) *pgxpool.Pool {
 	t.Helper()
 	ctx := t.Context()
-	st, err := getAdminState(ctx, raw)
+	name := "grail_test_" + rand.Text()
+	dbURL := databaseURL(base, name)
+	// Check the effective pgx target before even the first migration.
+	cfg, err := pgx.ParseConfig(dbURL)
+	if err != nil || cfg.Database != name {
+		t.Fatal("testdb: could not select private database")
+	}
+	admin, err := pgx.Connect(ctx, raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	name := "grail_test_" + rand.Text()
+	t.Cleanup(func() { admin.Close(context.Background()) })
 	ident := pgx.Identifier{name}.Sanitize()
-	if _, err := st.pool.Exec(ctx, "CREATE DATABASE "+ident+" STRATEGY = FILE_COPY"); err != nil {
+	if _, err := admin.Exec(ctx, "CREATE DATABASE "+ident); err != nil {
 		t.Fatal(err)
 	}
-	if !ephemeral {
-		t.Cleanup(func() {
-			dropCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancel()
-			if _, err := st.pool.Exec(dropCtx, "DROP DATABASE "+ident+" WITH (FORCE)"); err != nil {
-				t.Error(err)
-			}
-		})
-	}
-	dbURL := databaseURL(base, name)
+	t.Cleanup(func() {
+		dropCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if _, err := admin.Exec(dropCtx, "DROP DATABASE "+ident+" WITH (FORCE)"); err != nil {
+			t.Error(err)
+		}
+	})
 	if len(sources) > 0 {
 		runner := migrate.Runner{URL: dbURL, Environment: "test", Sources: sources}
 		if err := runner.Migrate(ctx); err != nil {

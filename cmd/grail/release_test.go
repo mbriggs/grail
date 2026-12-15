@@ -144,11 +144,15 @@ func releasedShop(t *testing.T, backend string, env []string) {
 	if err := os.WriteFile(filepath.Join(dir, "release_test.go"), probe, 0644); err != nil {
 		t.Fatal(err)
 	}
-	exercise := func(stage string) {
+	checkImports := func() {
 		t.Helper()
 		if got := run("go", "list", "-f", "{{.Imports}} {{.TestImports}} {{.XTestImports}}", "./..."); strings.Contains(got, frameworkModule+"/internal/") {
 			t.Fatal(got)
 		}
+	}
+	exercise := func(stage string) {
+		t.Helper()
+		checkImports()
 		env = append(env, "SHOP_STAGE="+stage)
 		out := run("go", "test", "-count=1", "-v", "./...")
 		tests := []string{"TestProducts", "TestUpgrade"}
@@ -168,4 +172,39 @@ func releasedShop(t *testing.T, backend string, env []string) {
 	run("bin/grail", "db:migrate")
 	run("bin/grail", "db:generate", "--check")
 	exercise("deliver")
+
+	// Repeat the public guide on the upgraded shop, which already has jobs.
+	run("bin/grail", "g", "authentication")
+	run("bin/grail", "db:prepare")
+	run("go", "mod", "tidy")
+	installGuide(t, dir, backend)
+	checkVersion(secondRelease)
+	checkImports()
+	env = append(env, "SHOP_TEST_ADMIN_URL="+os.Getenv("GRAIL_TEST_URL"), "GRAIL_APP_TEST_URL=", "DATABASE_URL=invalid")
+	out := run("go", "test", "-v", "-count=2", "-run", "^TestResetDelivery$", "./web")
+	if strings.Count(out, "--- PASS: TestResetDelivery (") != 2 || strings.Contains(out, "--- SKIP:") {
+		t.Fatal(out)
+	}
+}
+
+// Compile the actual code blocks so a stale example fails the rehearsal.
+func installGuide(t *testing.T, dir, backend string) {
+	t.Helper()
+	guide, err := os.ReadFile("../../testdb/README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine := map[string]string{"postgres": "PostgreSQL", "sqlite": "SQLite"}[backend]
+	for file, heading := range map[string]string{"database_test.go": engine, "reset_delivery_test.go": "Delivery and sign-in"} {
+		_, section, ok := strings.Cut(string(guide), "## "+heading+"\n")
+		section, _, _ = strings.Cut(section, "\n## ")
+		_, code, start := strings.Cut(section, "```go\n")
+		code, _, end := strings.Cut(code, "\n```")
+		if !ok || !start || !end {
+			t.Fatalf("missing Go example under %s", heading)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "web", file), []byte(code+"\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
 }

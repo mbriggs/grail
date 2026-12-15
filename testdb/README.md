@@ -1,0 +1,190 @@
+# Test a job that sends mail
+
+Use a private database when a test needs to commit. A worker on a second
+connection cannot see the uncommitted rows of a request wrapped in a
+rollback transaction. Each call below applies the application's SQL
+migrations and registers cleanup with the test. Stop workers and return
+borrowed connections before cleanup.
+
+Start with a [generated shop](../README.md#scaffold-a-web-app) using
+module path `shop` and the default `domain` package. From the shop root,
+install authentication and jobs once. Omit the install step if you have
+already installed the job migrations.
+
+```sh
+bin/grail g authentication
+bin/grail g install job
+bin/grail db:prepare
+go mod tidy
+```
+
+Choose the database file below for your engine and add the same delivery
+test on either engine. The migration path is relative to the test package.
+
+## PostgreSQL
+
+Save as `web/database_test.go`. Set `SHOP_TEST_ADMIN_URL` to a direct
+PostgreSQL URL such as `postgres:///postgres` on a dedicated test server.
+Use a role with CREATEDB and permission to apply your migrations.
+The helper creates a randomly named database, closes its pool and drops
+that database at cleanup. It never uses `DATABASE_URL` as a fallback.
+An interrupted test process can leave a database behind. For ordinary
+generated CRUD tests, `GRAIL_APP_TEST_URL` still selects a pre-migrated
+test database with rollback per test and requires no CREATEDB privilege.
+
+```go
+package web_test
+
+import (
+    "os"
+    "testing"
+
+    "github.com/jackc/pgx/v5/pgxpool"
+    "github.com/mbriggs/grail/testdb"
+)
+
+func privateDB(t *testing.T) *pgxpool.Pool {
+    t.Helper()
+    return testdb.Postgres(t, os.Getenv("SHOP_TEST_ADMIN_URL"), os.DirFS("../db/migrate"))
+}
+```
+
+## SQLite
+
+Save as `web/database_test.go`. The helper uses a temporary file with
+foreign keys, WAL, a five-second busy timeout and immediate transactions.
+It opens one connection at a time by default. Finish the request before
+polling for its jobs. The application registers the SQLite driver.
+
+```go
+package web_test
+
+import (
+    "database/sql"
+    "os"
+    "testing"
+
+    "github.com/mbriggs/grail/testdb"
+    _ "modernc.org/sqlite"
+)
+
+func privateDB(t *testing.T) *sql.DB {
+    t.Helper()
+    return testdb.SQLite(t, os.DirFS("../db/migrate"))
+}
+```
+
+## Delivery and sign-in
+
+Save as `web/reset_delivery_test.go`. Use the generated mailer's delivery
+function to capture messages in this test. Poll synchronously to check
+exactly when work becomes available. The test key and low bcrypt cost
+are local fixtures. Keep `t.Setenv` out of parallel tests.
+
+```go
+package web_test
+
+import (
+    "context"
+    "net/url"
+    "regexp"
+    "strings"
+    "testing"
+
+    "shop/domain"
+    "shop/web"
+
+    "github.com/mbriggs/grail/mailer"
+    "github.com/mbriggs/grail/web/webtest"
+    "golang.org/x/crypto/bcrypt"
+)
+
+func TestResetDelivery(t *testing.T) {
+    db := privateDB(t)
+    ctx := t.Context()
+    const email = "ada@example.org"
+    hash, err := bcrypt.GenerateFromPassword([]byte("old password"), bcrypt.MinCost)
+    if err != nil {
+        t.Fatal(err)
+    }
+    _, err = domain.Users.Create(ctx, db, domain.Users.EmailAddress.Set(email),
+        domain.Users.PasswordDigest.Set(string(hash)))
+    if err != nil {
+        t.Fatal(err)
+    }
+
+    key := strings.Repeat("ab", 32)
+    t.Setenv("RESET_KEY", key)
+    passwords, err := domain.NewPasswords(key)
+    if err != nil {
+        t.Fatal(err)
+    }
+    const origin = "https://shop.example"
+    var inbox []mailer.Message
+    delivery := domain.PasswordMailer{
+        Passwords: passwords, Origin: origin, From: "support@example.org",
+        Deliver: func(_ context.Context, m mailer.Message) error {
+            inbox = append(inbox, m)
+            return nil
+        },
+    }
+    poll, err := delivery.Poll(db)
+    if err != nil {
+        t.Fatal(err)
+    }
+    client := webtest.New(t, web.Routes(db), origin)
+    token := func(path string) string {
+        return webtest.Token(t, client.Get(path, 200))
+    }
+    request := func(address string) {
+        client.Post("/passwords", url.Values{
+            "authenticity_token": {token("/passwords/new")},
+            "email_address":      {address},
+        }, 303)
+    }
+    request("unknown@example.org")
+    if worked, err := poll(ctx); err != nil || worked {
+        t.Fatal("unexpected reset work", err)
+    }
+    request(email)
+    if len(inbox) != 0 {
+        t.Fatal("sent during request")
+    }
+    for _, want := range []bool{true, false} {
+        if worked, err := poll(ctx); err != nil || worked != want {
+            t.Fatal("unexpected poll result", worked, err)
+        }
+    }
+    if len(inbox) != 1 || inbox[0].Recipient != email {
+        t.Fatal("expected one delivery to the account")
+    }
+    link := regexp.MustCompile(`https://shop[.]example/passwords/[A-Za-z0-9_-]+/edit`).FindString(inbox[0].Body)
+    if link == "" || !strings.Contains(string(inbox[0].HTML), link) {
+        t.Fatal("missing or inconsistent reset link")
+    }
+    path := strings.TrimPrefix(link, origin)
+    client.Post(strings.TrimSuffix(path, "/edit"), url.Values{
+        "_method":               {"PATCH"},
+        "authenticity_token":    {token(path)},
+        "password":              {"new password"},
+        "password_confirmation": {"new password"},
+    }, 303)
+    client.Get(path, 302)
+    client.Post("/session", url.Values{
+        "authenticity_token": {token("/session/new")},
+        "email_address":      {email},
+        "password":           {"new password"},
+    }, 303)
+    client.Get("/session", 200)
+}
+```
+
+Run twice to exercise cleanup and reuse the same unique email.
+
+```sh
+go test -count=2 -run '^TestResetDelivery$' ./web
+```
+
+This checks two immediate polls after a successful enqueue. It cannot
+rule out a second job scheduled for later or a transport retry after an
+ambiguous delivery. No provider sees the message.
