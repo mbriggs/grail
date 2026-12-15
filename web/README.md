@@ -45,6 +45,18 @@ as LF and normally submit CRLF. The fields template adds one newline
 immediately after the opening tag because the HTML parser consumes it.
 Do the same in handwritten views to preserve a leading blank line.
 
+Use `web.Date(&f, Orders.DeliveryOn, "Delivery on", order.DeliveryOn)`
+for a required calendar day. A new form with a zero date starts blank.
+An edit displays the stored year, month and day in the value's own
+location. An invalid nonempty submission becomes an editable text
+field because browsers clear malformed values in native date inputs.
+
+When you permit a `time.Time` field, form and JSON inputs must use
+`YYYY-MM-DD` with years 0001 through 9999. Parsing returns midnight UTC.
+Use the date components directly. Converting that instant to a western
+time zone can change the day. Parse timestamps separately. The selection
+cannot distinguish SQL timestamps from dates by Go type.
+
 Use `web.Checkbox(&f, Products.Active, "Active", p.Active)` for a boolean.
 The hidden fallback submits `0`. Checking the box adds a following `1`.
 These are the only two accepted sequences. A missing fallback, reversed

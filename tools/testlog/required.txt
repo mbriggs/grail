@@ -182,3 +182,5 @@ github.com/mbriggs/grail/examples/campfire.TestSessionSnapshot
 github.com/mbriggs/grail/examples/campfire.TestSessionActivity
 github.com/mbriggs/grail/examples/campfire.TestSessionRevisions
 github.com/mbriggs/grail/examples/campfire.TestInvolvementSnapshot
+github.com/mbriggs/grail/params.TestCalendarInput
+github.com/mbriggs/grail/web.TestDateControl

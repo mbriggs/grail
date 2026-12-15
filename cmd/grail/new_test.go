@@ -157,7 +157,7 @@ func TestNewApp(t *testing.T) {
     if len(raw)==2 && !strings.Contains(rejected,"Submit only one value."){t.Fatal("missing duplicate error",rejected)}
  }
  path := request(base, values, 303)`)
-			inApp("generate", "scaffold", "Person", "active:boolean", "email:string", "bio:text")
+			inApp("generate", "scaffold", "Person", "active:boolean", "email:string", "delivery_on:date", "bio:text")
 			inApp("generate", "scaffold", "Review", "product:references", "body:text")
 			checkReviewEdits(backend, edit)
 			browser := os.Getenv("GRAIL_PLAYWRIGHT") != ""
@@ -185,9 +185,22 @@ func TestNewApp(t *testing.T) {
     rejected:=request(base,url.Values{"person[email]":{"a@example.org"},"person[bio]":{"Hi"},"person[active]":raw},422)
     if !strings.Contains(rejected.Body.String(),"person-active-error"){t.Fatal("missing checkbox error",rejected.Body)}
  }
+ const key="person[delivery_on]"
+ for _,raw:=range [][]string{{""},{"2023-02-29"},{"2024-02-29","2024-02-29"}}{
+    values[key]=raw
+    rejected:=request(base,values,422)
+    if !strings.Contains(rejected.Body.String(),"person-delivery_on-error"){t.Fatal(rejected.Body)}
+ }
+ if !strings.Contains(request(base,nil,200).Body.String(),"No records yet."){t.Fatal("invalid create persisted")}
+ values.Set(key,"2024-02-29")
  const bio="\nTea & <coffee>\n"
  values.Set("person[bio]",bio)
  path := request(base, values, 303).Header().Get("Location")
+ values.Set("_method","PATCH")
+ values.Set(key,"2025-02-29")
+ request(path,values,422)
+ values.Set(key,"2024-02-29")
+ if !strings.Contains(request(path,nil,200).Body.String(),"<dd>2024-02-29</dd>"){t.Fatal("invalid edit persisted")}
  editor:=request(path+"/edit",nil,200).Body.String()
  if !strings.Contains(editor,"<textarea id=\"person-bio\" name=\"person[bio]\">\n\nTea &amp; &lt;coffee&gt;\n</textarea>"){t.Fatal("lost textarea",editor)}`)
 			if backend == "sqlite" {

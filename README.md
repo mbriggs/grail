@@ -66,7 +66,7 @@ For an older checkout-based app using the short module path `grail`, change that
 
 The server checks database connectivity and pending migrations at startup. Use `bin/grail server -b 127.0.0.1 -p 4000` to change the listener. Interrupt or SIGTERM allows up to ten seconds for active requests to finish. The [health endpoint](http://127.0.0.1:3000/up) and `/up.json` report process liveness without querying the database.
 
-Visit [products](http://127.0.0.1:3000/products). Edit `domain/product.go` to add rules in `ProductInput.Validate`. Scaffold fields are required. Use `:text` for a multiline textarea, `:integer` for whole numbers, `:boolean` for a checkbox and `:string` (the default) for a single line. It generates a SQL migration, an input model, seven controller actions, embedded templates, routes and a request test. Stockroom adds application-specific behavior such as nonnegative inventory, stale edit detection and restock mail by hand.
+Visit [products](http://127.0.0.1:3000/products). Edit `domain/product.go` to add rules in `ProductInput.Validate`. Scaffold fields are required. Use `:text` for a multiline textarea, `:integer` for whole numbers, `:date` for a calendar day, `:boolean` for a checkbox and `:string` (the default) for a single line. It generates a SQL migration, an input model, seven controller actions, embedded templates, routes and a request test. Stockroom adds application-specific behavior such as nonnegative inventory, stale edit detection and restock mail by hand.
 
 To associate reviews with products, run `bin/grail g scaffold Review product:references body:text` and `bin/grail db:migrate`. The scaffold adds a required, indexed `product_id` pointing to `products.id` and an integer input labeled Product ID. `:belongs_to` is an alias. Use a parent with a generated 64-bit ID. The controller checks existence and calls `in.SaveTx(ctx, tx, id)` in one transaction. PostgreSQL holds a key-share lock on the product. SQLite uses the generated app's immediate write transaction. Scope that lookup to the current user's permitted products when adding authorization. The generated request test rejects malformed IDs. To test a successful submission, create a product in the test and submit its returned ID as `review[product_id]`.
 
@@ -258,7 +258,7 @@ version checks and domain validation in the operation.
 The default keys are `product[name]` and `product[inventory_count]`.
 Use `WithRoot("restock")` to change the prefix. `ApplyJSON` takes an
 already decoded object with unprefixed keys. The [scalar decoder](params/params.go)
-supports strings, booleans, int16, int32, int64 and nullable pointers to them.
+supports strings, booleans, int16, int32, int64, calendar dates (`time.Time`) and nullable pointers to them.
 
 ### Upgrading earlier applications
 

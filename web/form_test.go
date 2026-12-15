@@ -5,9 +5,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/web"
@@ -219,5 +222,67 @@ func TestCheckbox(t *testing.T) {
 	f := web.Bind(selection, "/items", 7, nil)
 	if web.Checkbox(&f, model.Field[item, bool]("other"), "Other", true) || f.Valid(model.Errors[item]{}) || len(f.Fields) != 0 {
 		t.Fatal(f)
+	}
+}
+
+func TestDateControl(t *testing.T) {
+	type delivery struct {
+		Day time.Time `db:"day"`
+	}
+	day := model.Field[delivery, time.Time]("day")
+	selection := params.Permit(day)
+	for _, raw := range [][]string{nil, {""}, {"2023-02-29"}, {"2024-02-29", "2024-02-29"}, {"2024-02-29"}} {
+		f := web.Bind(selection, "/deliveries", 1, url.Values{"delivery[day]": raw})
+		got := web.Date(&f, day, "Day", time.Unix(1, 0))
+		valid := f.Valid(model.Errors[delivery]{})
+		ok := len(raw) == 1 && raw[0] == "2024-02-29"
+		var want time.Time
+		if ok {
+			want = time.Date(2024, 2, 29, 0, 0, 0, 0, time.UTC)
+		}
+		if valid != ok || got != want {
+			t.Fatal(raw, got, f)
+		}
+		field := f.Fields[0]
+		if len(raw) > 0 && field.Value != raw[0] {
+			t.Fatal(field)
+		}
+		if field.Is("date") != (ok || field.Value == "") {
+			t.Fatal(raw, got, f)
+		}
+	}
+}
+
+func TestRailsDateField(t *testing.T) {
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+	const ruby = `
+require "active_support"
+require "action_view"
+view = ActionView::Base.empty
+[DateTime.new(2024,2,29,0,30,0,"+14:00"), DateTime.new(2024,2,29,23,30,0,"-08:00")].each do |day|
+  view.assign("delivery" => Struct.new(:day).new(day))
+  puts view.date_field("delivery", "day")
+end`
+	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/actionpack/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionview/lib", "-e", ruby)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatal(err, string(out))
+	}
+	for _, offset := range []int{14, -8} {
+		f := web.NewForm[struct{}]("delivery", "/deliveries", 1, nil)
+		hour := 0
+		if offset < 0 {
+			hour = 23
+		}
+		web.Date(&f, model.Field[struct{}, time.Time]("day"), "Day", time.Date(2024, 2, 29, hour, 30, 0, 0, time.FixedZone("", offset*3600)))
+		var b bytes.Buffer
+		if err := web.Templates().ExecuteTemplate(&b, "controls", f); err != nil {
+			t.Fatal(err)
+		}
+		for _, attr := range []string{`type="date"`, `name="delivery[day]"`, `value="2024-02-29"`} {
+			if !strings.Contains(b.String(), attr) || bytes.Count(out, []byte(attr)) != 2 {
+				t.Fatal(b.String(), string(out))
+			}
+		}
 	}
 }

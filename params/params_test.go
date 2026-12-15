@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mbriggs/grail/model"
 )
@@ -167,6 +168,43 @@ func TestFieldResolution(t *testing.T) {
 		bad := Permit(field("display_name"), name)
 		if got, err := bad.Apply(before, input); err == nil || got != before {
 			t.Fatal(name, got, err)
+		}
+	}
+}
+
+func TestCalendarInput(t *testing.T) {
+	type delivery struct {
+		Day   time.Time  `db:"day"`
+		Until *time.Time `db:"until"`
+	}
+	s := Permit(model.Field[delivery, time.Time]("day"), model.Field[delivery, time.Time]("until"))
+	leap := time.Date(2024, 2, 29, 0, 0, 0, 0, time.UTC)
+	old := delivery{Day: leap.AddDate(0, 0, 1), Until: &leap}
+	for _, raw := range []string{"", "0000-01-01", "2023-02-29", "2024-2-29", "2024-02-29T00:00:00Z", "2024-02-29 ", "2024-02-29", "0001-01-01", "9999-12-31"} {
+		wantOK := raw == "2024-02-29" || raw == "0001-01-01" || raw == "9999-12-31"
+		encoded, err := json.Marshal(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		form, err := s.Apply(old, url.Values{"delivery[day]": {raw}})
+		obj, other := s.ApplyJSON(old, map[string]json.RawMessage{"day": encoded})
+		if (err == nil) != wantOK || (other == nil) != wantOK || form != obj {
+			t.Fatal(raw, form, err, obj, other)
+		}
+		if !wantOK && form != old {
+			t.Fatal("changed after rejection", raw, form)
+		}
+		if wantOK && (form.Day.Location() != time.UTC || form.Day.Format(time.DateOnly) != raw || form.Until != old.Until) {
+			t.Errorf("%q: %+v %v, %+v %v", raw, form, err, obj, other)
+		}
+	}
+	cleared, err := s.ApplyJSON(old, map[string]json.RawMessage{"until": []byte("null")})
+	if err != nil || cleared.Until != nil || cleared.Day != old.Day {
+		t.Fatal(cleared, err)
+	}
+	for _, raw := range []string{"null", "123", "false"} {
+		if got, err := s.ApplyJSON(old, map[string]json.RawMessage{"day": []byte(raw)}); err == nil || got != old {
+			t.Fatal(got, err)
 		}
 	}
 }

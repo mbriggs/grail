@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/mbriggs/grail/model"
@@ -92,6 +93,8 @@ func resolve[T any](t reflect.Type, column model.Attribute[T], name string) (int
 	switch column.(type) {
 	case model.TypedField[T, string]:
 		return index, bind[string](typ)
+	case model.TypedField[T, time.Time]:
+		return index, bind[time.Time](typ)
 	case model.TypedField[T, bool]:
 		return index, bind[bool](typ)
 	case model.TypedField[T, int16]:
@@ -215,7 +218,7 @@ type value struct {
 func (v value) present() bool { return v.json || len(v.form) > 0 }
 
 type scalar interface {
-	string | int16 | int32 | int64 | bool
+	string | int16 | int32 | int64 | bool | time.Time
 }
 
 func setNullable[V scalar](dst **V, v value) error {
@@ -238,6 +241,14 @@ func set[V scalar](dst *V, v value) error {
 			*dst = next
 		}
 		return err
+	}
+	// Calendar fields accept the same day-only string in both transports.
+	if day, ok := any(dst).(*time.Time); ok {
+		var text string
+		if json.Unmarshal(v.raw, &text) != nil {
+			return invalid
+		}
+		return parse(day, text)
 	}
 	var next V
 	if bytes.Equal(bytes.TrimSpace(v.raw), []byte("null")) || !utf8.Valid(v.raw) || json.Unmarshal(v.raw, &next) != nil {
@@ -263,7 +274,8 @@ func Checkbox(values []string) (bool, error) {
 }
 
 // Scalar parses one explicitly selected form field for a typed operation
-// input. Callers decide how to handle omission before conversion.
+// input. A time.Time denotes a calendar date (YYYY-MM-DD) at midnight UTC.
+// Callers decide how to handle omission before conversion.
 func Scalar[V scalar](values []string) (V, error) {
 	var next V
 	if len(values) != 1 || !utf8.ValidString(values[0]) || strings.ContainsRune(values[0], 0) {
@@ -277,6 +289,12 @@ func parse[V scalar](dst *V, text string) error {
 	switch x := any(dst).(type) {
 	case *string:
 		*x = text
+	case *time.Time:
+		day, err := time.Parse(time.DateOnly, text)
+		if err != nil || day.Year() == 0 {
+			return invalid
+		}
+		*x = day
 	case *bool:
 		switch text {
 		case "true", "1":

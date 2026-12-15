@@ -5,6 +5,7 @@ import (
 	"html/template"
 	"net/url"
 	"strconv"
+	"time"
 
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
@@ -93,7 +94,7 @@ func Checkbox[T any](f *Form[T], col model.TypedField[T, bool], label string, in
 	return field.Checked
 }
 
-func bindField[T any, V string | int32 | int64](f *Form[T], col model.TypedField[T, V], label, kind, display string, initial V) V {
+func bindField[T any, V string | int32 | int64 | time.Time](f *Form[T], col model.TypedField[T, V], label, kind, display string, initial V) V {
 	field := f.field(col, label, kind, display)
 	if field == nil {
 		var zero V
@@ -112,10 +113,16 @@ func bindField[T any, V string | int32 | int64](f *Form[T], col model.TypedField
 			switch {
 			case len(raw) > 1:
 				field.parseError = "Submit only one value."
+			case kind == "date":
+				field.parseError = "Enter a valid date (YYYY-MM-DD)."
 			case errors.Is(err, strconv.ErrRange) || errors.Is(err, strconv.ErrSyntax):
 				field.parseError = "Enter a whole number."
 			default:
 				field.parseError = "Enter a valid value."
+			}
+			// Browsers erase malformed dates from native date inputs.
+			if kind == "date" && field.Value != "" {
+				field.Kind = "text"
 			}
 			field.Error = field.parseError
 		}
@@ -134,6 +141,16 @@ func TextArea[T any](f *Form[T], col model.TypedField[T, string], label, initial
 
 func Email[T any](f *Form[T], col model.TypedField[T, string], label, initial string) string {
 	return bindField(f, col, label, "email", initial, initial)
+}
+
+// Date displays the initial calendar day in its own location and parses
+// a required YYYY-MM-DD as midnight UTC. New forms start blank for zero.
+func Date[T any](f *Form[T], col model.TypedField[T, time.Time], label string, initial time.Time) time.Time {
+	display := ""
+	if f.ID != 0 || !initial.IsZero() {
+		display = initial.Format(time.DateOnly)
+	}
+	return bindField(f, col, label, "date", display, initial)
 }
 
 // Integer binds PostgreSQL integer, bigint and SQLite INTEGER fields.
@@ -203,7 +220,7 @@ func Templates() *template.Template {
 <label for="{{.ID}}">{{.Label}}</label>
 {{if fieldIs . "textarea"}}<textarea id="{{.ID}}" name="{{.Name}}"{{if .Error}} aria-invalid="true" aria-describedby="{{.ID}}-error"{{end}}>
 {{.Value}}</textarea>
-{{else}}{{if fieldIs . "checkbox"}}<input type="hidden" name="{{.Name}}" value="0" autocomplete="off">{{end}}<input id="{{.ID}}" name="{{.Name}}" value="{{.Value}}" {{if fieldIs . "checkbox"}}type="checkbox"{{if .Checked}} checked{{end}}{{else if fieldIs . "integer"}}inputmode="numeric"{{else if fieldIs . "email"}}type="email"{{end}} {{if .Error}}aria-invalid="true" aria-describedby="{{.ID}}-error"{{end}}>{{end}}
+{{else}}{{if fieldIs . "checkbox"}}<input type="hidden" name="{{.Name}}" value="0" autocomplete="off">{{end}}<input id="{{.ID}}" name="{{.Name}}" value="{{.Value}}" {{if fieldIs . "checkbox"}}type="checkbox"{{if .Checked}} checked{{end}}{{else if fieldIs . "integer"}}inputmode="numeric"{{else if fieldIs . "date"}}type="date"{{else if fieldIs . "email"}}type="email"{{end}} {{if .Error}}aria-invalid="true" aria-describedby="{{.ID}}-error"{{end}}>{{end}}
 {{if .Error}}<p class="error" id="{{.ID}}-error" role="alert">{{.Error}}</p>{{end}}
 </div>
 {{end}}{{end}}`))

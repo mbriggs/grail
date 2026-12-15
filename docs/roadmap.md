@@ -9,14 +9,15 @@ A checked item moves to the [coverage ledger](../COVERAGE.md) with its
 regression and limits. Earlier trials remain in the [view study](view-study.md),
 [record study](record.md) and [formal investigation](formal.md).
 
-## Now · Scaffold calendar dates
+## Now · Inline images in multipart mail
 
-- [ ] **Date fields in a generated shop.** Compare Rails scaffold
-  `date_field` with a delivery date in fresh PostgreSQL and SQLite apps.
-  Follow creation, edit and redisplay through the generated form and
-  native DATE column. Check leap days, invalid input, required blanks
-  and round trips across time zones. Verify rejected submissions leave
-  storage unchanged and the browser can correct the field.
+- [ ] **Follow an inline image through delivery.** Compare Action Mailer
+  and Mail with [Grail attachments](../mailer/README.md) for a text
+  alternative, HTML referencing a small embedded image and an ordinary
+  download. Inspect the MIME tree, content IDs, dispositions and bytes
+  seen by an independent reader. Check malformed and duplicate IDs
+  before sending, retries and compatibility with existing messages.
+  Record any public attachment API choice before changing it.
 
 ## Before release · Operate a port
 

@@ -2,6 +2,7 @@ package <%.Package%>
 
 import (
  "context"
+ <%if .Dates%>"time"<%end%>
 
  <%if .SQLite%>"database/sql"
  "github.com/mbriggs/grail/record/sqlite"<%else%>"github.com/jackc/pgx/v5"

@@ -4,7 +4,7 @@
 <label for="{{ field.ID }}">{{ field.Label }}</label>
 {% if field.Is("textarea") %}<textarea id="{{ field.ID }}" name="{{ field.Name }}"{% if field.Error != "" %} aria-invalid="true" aria-describedby="{{ field.ID }}-error"{% end %}>
 {{ field.Value }}</textarea>
-{% else %}{% if field.Is("checkbox") %}<input type="hidden" name="{{ field.Name }}" value="0" autocomplete="off">{% end %}<input id="{{ field.ID }}" name="{{ field.Name }}" value="{{ field.Value }}"{% if field.Is("checkbox") %} type="checkbox"{% if field.Checked %} checked{% end %}{% else if field.Is("integer") %} inputmode="numeric"{% else if field.Is("email") %} type="email"{% end %}{% if field.Error != "" %} aria-invalid="true" aria-describedby="{{ field.ID }}-error"{% end %}>{% end %}
+{% else %}{% if field.Is("checkbox") %}<input type="hidden" name="{{ field.Name }}" value="0" autocomplete="off">{% end %}<input id="{{ field.ID }}" name="{{ field.Name }}" value="{{ field.Value }}"{% if field.Is("checkbox") %} type="checkbox"{% if field.Checked %} checked{% end %}{% else if field.Is("integer") %} inputmode="numeric"{% else if field.Is("date") %} type="date"{% else if field.Is("email") %} type="email"{% end %}{% if field.Error != "" %} aria-invalid="true" aria-describedby="{{ field.ID }}-error"{% end %}>{% end %}
 {% if field.Error != "" %}<p class="error" id="{{ field.ID }}-error" role="alert">{{ field.Error }}</p>{% end %}
 </div>
 {% end %}

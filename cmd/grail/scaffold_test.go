@@ -184,7 +184,7 @@ func runScaffoldCase(t *testing.T, root string, split bool) {
 	if app.run(ctx, args) == nil {
 		t.Fatal("duplicate scaffold succeeded")
 	}
-	check(app.run(ctx, []string{"g", "scaffold", "Person", "email", "count:integer"}))
+	check(app.run(ctx, []string{"g", "scaffold", "Person", "delivery_on:date", "email", "count:integer"}))
 	b, err = os.ReadFile(file)
 	check(err)
 	if string(b) != edited {

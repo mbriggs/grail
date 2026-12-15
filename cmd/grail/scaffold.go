@@ -29,7 +29,7 @@ var templates = template.Must(template.New("scaffold").Delims("<%", "%>").ParseF
 
 type resourceField struct{ Column, Name, Query, Label, Type, Binder, Example, Parent string }
 type resource struct {
-	SQLite                      bool
+	SQLite, Dates               bool
 	Module, Package, Domain     string
 	Scope, Table                string
 	Model, Controller, Relation string
@@ -358,6 +358,9 @@ func (r *resource) bindFields(args []string, cfg packages) error {
 			f.Type, f.Binder, f.Example = "string", "TextArea", "Example"
 		case "string":
 			f.Type, f.Binder, f.Example = "string", "Text", "Example"
+		case "date":
+			r.Dates = true
+			f.Type, f.Binder, f.Example = "time.Time", "Date", "2024-02-29"
 		case "boolean":
 			f.Type, f.Binder = "bool", "Checkbox"
 		case "integer":
@@ -367,7 +370,7 @@ func (r *resource) bindFields(args []string, cfg packages) error {
 				f.Example = "4294967296"
 			}
 		default:
-			return fmt.Errorf("unsupported scaffold field %q, use string, text, integer, boolean or references", arg)
+			return fmt.Errorf("unsupported scaffold field %q, use string, text, integer, date, boolean or references", arg)
 		}
 		r.Fields = append(r.Fields, f)
 	}
