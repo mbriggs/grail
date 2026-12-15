@@ -56,7 +56,7 @@ func TestRoomAdministration(t *testing.T) {
 	if m.UserID != 2 || m.Involvement != "nothing" {
 		t.Fatal("lost membership preferences")
 	}
-	policy := url.Values{"account[settings][restrict_room_creation_to_administrators]": {"1"}}
+	policy := url.Values{"account[settings][restrict_room_creation_to_administrators]": {"0", "1"}}
 	for _, method := range []string{"PATCH", "PUT"} {
 		policy.Set("_method", method)
 		expect(t, member.request("/account", policy, nil), 403, "")

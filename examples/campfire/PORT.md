@@ -120,6 +120,16 @@ Browsers can retain bytes but must check before reuse. This trades a
 request per asset for simpler deployment. A rolling deployment can
 still serve different revisions from different instances.
 
+## Account settings
+
+Upstream `accounts/_setting.html.erb` submits one inverted hidden value
+when a switch changes. Grail saves [three settings](web/templates/invite.html)
+together. Each uses the order from Rails' `Tags::CheckBox` and
+`form_helper_test.rb`. [The controller](web/invitations.go) accepts
+`0` or `0,1` in that order. Omission preserves the setting. A malformed
+pair rejects the entire update before the domain operation. A previously
+open form with the old checked-first order needs a reload.
+
 ## Profile edits and session rotation
 
 [Cross-tab requests](profile_test.go) exercise password rotation, sign-out

@@ -246,6 +246,13 @@ validator yields 304. The previous validator retrieves the changed bytes.
 [Proxied requests](examples/campfire/proxy_test.go) fetch embedded CSS
 without creating a session or CSRF cookie.
 
+[Campfire settings](examples/campfire/invitation_test.go) check malformed
+checkbox pairs over URL-encoded and multipart requests. A bad pair leaves
+the whole PostgreSQL account unchanged, even alongside a valid change.
+[Chromium](examples/campfire/testdata/settings.mjs) checks the ordered
+form entries and saves all eight combinations of three settings. This
+covers scalar checkboxes with a hidden fallback. Lists use separate names.
+
 ## Sessions across tabs
 
 [Campfire credential forms](examples/campfire/campfire_test.go) reject

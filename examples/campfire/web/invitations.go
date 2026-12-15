@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -58,16 +59,31 @@ func (a *app) resetCode(w http.ResponseWriter, r *http.Request, s chat.Session) 
 	accountResult(w, r, err, "changed")
 }
 
-func (a *app) settings(w http.ResponseWriter, r *http.Request, s chat.Session) {
-	setting := func(key string) *bool {
-		name := "account[settings][" + key + "]"
-		if !r.PostForm.Has(name) {
-			return nil
-		}
-		enabled := r.PostForm.Get(name) == "1"
-		return &enabled
+// Only a checked box can follow its hidden fallback. Omission leaves the
+// setting unchanged, including when mail delivery is disabled.
+func setting(form url.Values, key string) (*bool, bool) {
+	values, present := form["account[settings]["+key+"]"]
+	switch {
+	case !present:
+		return nil, true
+	case slices.Equal(values, []string{"0"}):
+		return new(false), true
+	case slices.Equal(values, []string{"0", "1"}):
+		return new(true), true
+	default:
+		return nil, false
 	}
-	settings := chat.Settings{VerifyEmail: setting("verify_email_addresses"), RestrictEmoji: setting("restrict_custom_emoji_to_administrators"), RestrictRooms: setting("restrict_room_creation_to_administrators")}
+}
+
+func (a *app) settings(w http.ResponseWriter, r *http.Request, s chat.Session) {
+	verify, okVerify := setting(r.PostForm, "verify_email_addresses")
+	emoji, okEmoji := setting(r.PostForm, "restrict_custom_emoji_to_administrators")
+	rooms, okRooms := setting(r.PostForm, "restrict_room_creation_to_administrators")
+	if !okVerify || !okEmoji || !okRooms {
+		http.Error(w, "Invalid setting.", http.StatusBadRequest)
+		return
+	}
+	settings := chat.Settings{VerifyEmail: verify, RestrictEmoji: emoji, RestrictRooms: rooms}
 	err := settings.Apply(r.Context(), a.db, *s.User)
 	accountResult(w, r, err, "saved")
 }

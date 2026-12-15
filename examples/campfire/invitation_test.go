@@ -37,10 +37,11 @@ func installed(t *testing.T, db *pgxpool.Pool) (*browser, string) {
 
 func verifySetting(enabled bool) url.Values {
 	v := url.Values{"_method": {"PATCH"}}
+	const key = "account[settings][verify_email_addresses]"
+	v.Set(key, "0")
 	if enabled {
-		v.Set("account[settings][verify_email_addresses]", "1")
+		v.Add(key, "1")
 	}
-	v.Add("account[settings][verify_email_addresses]", "0")
 	return v
 }
 
@@ -474,5 +475,36 @@ func recoverVerification(t *testing.T, dispatcher bool) {
 	check(t, err)
 	if len(released) != 1 || released[0] != id || len(messages) != 2 {
 		t.Fatal(released, len(messages))
+	}
+}
+
+func TestBrowserSettings(t *testing.T) { runBrowser(t, "settings") }
+
+func TestSettingPairs(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	admin, _ := installed(t, db)
+	const room = "account[settings][restrict_room_creation_to_administrators]"
+	read := func() chat.Account {
+		account, err := chat.Accounts.Find(t.Context(), db, 1)
+		check(t, err)
+		return account
+	}
+	before := read()
+	for _, bad := range [][]string{{""}, {"1"}, {"true"}, {"0", "0"}, {"1", "0"}, {"1", "1"}, {"0", "true"}, {"0", "1", "1"}} {
+		v := verifySetting(!before.VerifyEmailAddresses)
+		v[room] = bad
+		expect(t, admin.request("/account", v, nil), 400, "")
+		expect(t, admin.request("/account", v, []byte("unused")), 400, "")
+		if !reflect.DeepEqual(read(), before) {
+			t.Fatalf("invalid pair %q changed account", bad)
+		}
+	}
+	v := verifySetting(!before.VerifyEmailAddresses)
+	v.Set("account[settings][join_code]", "ignored")
+	expect(t, admin.request("/account", v, nil), 302, "/account/edit")
+	after := read()
+	if after.VerifyEmailAddresses == before.VerifyEmailAddresses || after.RestrictRoomCreationToAdministrators != before.RestrictRoomCreationToAdministrators || after.RestrictCustomEmojiToAdministrators != before.RestrictCustomEmojiToAdministrators || after.JoinCode != before.JoinCode {
+		t.Fatal("partial edit changed the wrong settings")
 	}
 }

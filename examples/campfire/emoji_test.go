@@ -55,7 +55,7 @@ func TestCustomEmoji(t *testing.T) {
 	if cfg.Width > 128 || cfg.Height > 128 || res.Header().Get("Content-Type") != "image/png" {
 		t.Fatal(cfg)
 	}
-	policy := url.Values{"_method": {"PATCH"}, "account[settings][restrict_custom_emoji_to_administrators]": {"1"}}
+	policy := url.Values{"_method": {"PATCH"}, "account[settings][restrict_custom_emoji_to_administrators]": {"0", "1"}}
 	expect(t, bea.request("/account", policy, nil), 403, "")
 	expect(t, ada.request("/account", policy, nil), 302, "/account/edit")
 	if strings.Contains(bea.request(path, nil, nil).Body.String(), "add-emoji") {

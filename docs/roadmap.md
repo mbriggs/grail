@@ -242,11 +242,13 @@ application before promoting shared controller and form conventions.
   contribute ordered scripts to the layout. Frames omit both layout and
   scripts. Compare output with the previous pages and check the browser's
   script order and form ownership. Profile navigation stays inline.
+- [x] **Invitation checkboxes (D44).** [Campfire settings](../examples/campfire/PORT.md#account-settings)
+  use hidden-first pairs. Confirm all combinations in Chromium and reject
+  malformed pairs before writing any settings.
 - [ ] **Form binding (D5, D12, D44).** Reconcile params.Selection and
   web.Form in Stockroom and a scaffold. Preserve safe rejected input and
-  delete duplicate conversion. Exercise Campfire invitation checkboxes,
-  repeated scalars, list fields, textareas, selects, radios and multipart
-  uploads. Keep file limits and password handling explicit.
+  delete duplicate conversion. Exercise repeated scalars, list fields,
+  textareas, selects, radios and multipart uploads. Keep file limits and password handling explicit.
 - [ ] **Form helpers (D41).** Compare the [helper inventory](view-study.md#action-view-helper-inventory)
   against Stockroom edits, Campfire sign out and a custom boost button.
   Submit actual markup through FormProtection. Check accessible labels,

@@ -18,14 +18,14 @@
 {{template "csrf" .}}
 <input type="hidden" name="_method" value="PATCH">
 {{if not .MailDisabled}}
+<input type="hidden" name="account[settings][verify_email_addresses]" value="0" autocomplete="off">
 <label><input type="checkbox" name="account[settings][verify_email_addresses]" value="1" {{if .VerifyEmail}}checked{{end}}> Verify email addresses</label>
 <p>New members must follow an email link before they can sign up. This demo delivers mail to the local mailbox.</p>
-<input type="hidden" name="account[settings][verify_email_addresses]" value="0">
 {{end}}
+<input type="hidden" name="account[settings][restrict_room_creation_to_administrators]" value="0" autocomplete="off">
 <label><input type="checkbox" name="account[settings][restrict_room_creation_to_administrators]" value="1" {{if .RestrictRooms}}checked{{end}}> Only administrators can create shared rooms</label>
-<input type="hidden" name="account[settings][restrict_room_creation_to_administrators]" value="0">
+<input type="hidden" name="account[settings][restrict_custom_emoji_to_administrators]" value="0" autocomplete="off">
 <label><input type="checkbox" name="account[settings][restrict_custom_emoji_to_administrators]" value="1" {{if .RestrictEmoji}}checked{{end}}> Only administrators can add custom emoji</label>
-<input type="hidden" name="account[settings][restrict_custom_emoji_to_administrators]" value="0">
 <button>Save settings</button>
 </form>
 {{end}}

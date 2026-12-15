@@ -125,8 +125,10 @@ func (b *browser) requestFile(path string, fields url.Values, field, filename st
 		fields.Set("authenticity_token", b.token)
 		if data != nil {
 			form := multipart.NewWriter(&body)
-			for k := range fields {
-				form.WriteField(k, fields.Get(k))
+			for k, values := range fields {
+				for _, value := range values {
+					form.WriteField(k, value)
+				}
 			}
 			part, _ := form.CreateFormFile(field, filename)
 			part.Write(data)
