@@ -122,7 +122,7 @@ func releasedShop(t *testing.T, backend string, env []string) {
 		}
 		return strings.TrimSpace(string(out))
 	}
-	run(append(args, "shop")...)
+	run(append(args, "--module", "example.com/shop", "shop")...)
 	dir = filepath.Join(root, "shop")
 	checkVersion := func(v string) {
 		t.Helper()

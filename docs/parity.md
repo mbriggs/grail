@@ -43,6 +43,13 @@ from dependencies of Grail itself.
 
 ## Application startup
 
+The [shop walkthrough](../README.md#scaffold-a-web-app) and
+[delivery test](../testdb/README.md) share a module path. The
+[release rehearsal](../cmd/grail/release_test.go) compiles the guide
+in upgraded PostgreSQL and SQLite apps. The [checkout run](../COVERAGE.md#product-to-password-reset)
+also exercises a locally installed CLI with trimmed source paths.
+An independent developer walkthrough remains open.
+
 Rails loads the application environment for both the server and Solid
 Queue's generated `bin/jobs`. Compare railties' `commands/server/server_command.rb`
 and Solid Queue's `install/templates/bin/jobs` and `test/unit/cli_test.rb`.

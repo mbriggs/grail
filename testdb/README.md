@@ -7,7 +7,9 @@ migrations and registers cleanup with the test. Stop workers and return
 borrowed connections before cleanup.
 
 Start with a [generated shop](../README.md#scaffold-a-web-app) using
-module path `shop` and the default `domain` package. From the shop root,
+module path `example.com/shop` and the default `domain` package. If your
+module differs, replace `example.com/shop` in the two application imports
+below with the output of `go list -m`. From the shop root,
 install authentication and jobs once. Omit the install step if you have
 already installed the job migrations.
 
@@ -91,8 +93,8 @@ import (
     "strings"
     "testing"
 
-    "shop/domain"
-    "shop/web"
+    "example.com/shop/domain"
+    "example.com/shop/web"
 
     "github.com/mbriggs/grail/mailer"
     "github.com/mbriggs/grail/web/webtest"

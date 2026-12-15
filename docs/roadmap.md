@@ -59,11 +59,11 @@ handlers for streaming and other paths where they are simpler.
   behavior under [D65](../DECISIONS.md#d65-which-attachment-operations-belong-in-storage).
   Both stores exercise revocation, variants and purge. SQLite also covers
   [interrupted publication](../COVERAGE.md#interrupted-photo-publication).
-
-Close with a fresh developer or agent building a working flow from the
-public guides alone. Record glue code, edit-to-test time and every place
-that required reading framework internals. Fix the guides or APIs and
-repeat the affected steps.
+- [ ] **Independent onboarding.** The [maintainer run](../COVERAGE.md#product-to-password-reset)
+  caught checkout and import issues on the path to a working reset email.
+  Have a fresh developer or agent build a flow from public guides alone.
+  Record glue code, edit-to-test time and every place that required reading
+  internals. Fix the guides or APIs and repeat affected steps.
 
 ## 3. Audit and close functional parity gaps
 

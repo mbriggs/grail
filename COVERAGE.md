@@ -2074,6 +2074,37 @@ developer onboarding and recovery after process death remain separate.
 
 ## Scaffold onboarding
 
+### Product to password reset
+
+A maintainer followed the [shop walkthrough](README.md#scaffold-a-web-app)
+from `f2f5361` with a newly installed checkout CLI. Two independent
+modules outside the repository used `example.com/shop`, a product,
+reviews with a product reference, authentication and the job migrations.
+PostgreSQL used separate development and test databases on a disposable
+server. Each stage ran `go test -count=1 -v ./...` with no skips. Go
+1.27.3 on macOS arm64, three logical processors, warm caches, one run
+each. Times in seconds start at `grail new` and exclude CLI installation
+and database server startup. The last column starts at copying the
+[delivery test](testdb/README.md) and includes all application tests.
+
+| Engine | Product | With reviews | With authentication | Delivery edit to green |
+| --- | ---: | ---: | ---: | ---: |
+| PostgreSQL | 1.86 | 4.73 | 9.89 | 1.58 |
+| SQLite | 1.52 | 4.05 | 8.73 | 1.51 |
+
+No handwritten application setup. The delivery test adds 95 lines and
+the database helper adds 14 on PostgreSQL or 15 on SQLite, all copied
+from the guide. With `GOFLAGS=-trimpath` the original checkout command
+failed to locate the source. Both trials passed with `--source`.
+The [release rehearsal](cmd/grail/release_test.go) initially used
+module `shop`, so it missed a failed `shop/domain` import when following
+the main README. Changing the rehearsal to the documented path reproduced
+the failure. Both engines now run the corrected guide twice on upgrade.
+This measures a scripted maintainer run. Independent onboarding and human
+reading time remain separate.
+
+### Generated resources
+
 [Generated shops](cmd/grail/new_test.go) edit the product registration
 in `web/routes.go` before adding people, reviews and authentication.
 The [external route test](cmd/grail/testdata/route_tree.go) checks

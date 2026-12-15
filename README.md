@@ -29,24 +29,52 @@ Visit [the inventory](http://127.0.0.1:3000/products). Use a dedicated developme
 
 ## Scaffold a web app
 
-Use Go 1.27 or newer and a POSIX shell. Install the CLI from this checkout and put the Go bin directory on PATH. PostgreSQL apps need a dedicated database URL and matching PostgreSQL client tools on PATH.
+Use Go 1.27 or newer and a POSIX shell. Start at the root of the Grail
+checkout with the Go bin directory on PATH. Choose a new directory for
+the app. These commands create a sibling named `shop`.
 
 ```sh
 go install ./cmd/grail
-grail new --module example.com/shop shop
-cd shop
+grail new --source "$PWD" --module example.com/shop ../shop
+cd ../shop
+```
+
+For SQLite, add `--sqlite` before `--source` above and skip the PostgreSQL
+setup below. The generated app and its `bin/grail` launcher default to
+`db/development.sqlite3`. Set `GRAIL_SQLITE_PATH` to select another file.
+Tests create their own temporary databases. SQLite uses 64-bit integer
+fields and immediate write transactions.
+
+For PostgreSQL, put the matching client tools on PATH. Use separate
+development and test databases. Adjust the URLs for your local server.
+PostgreSQL uses 32-bit integer fields and locks the row during edits.
+
+```sh
 export DATABASE_URL=postgres:///shop_development
+export GRAIL_APP_TEST_URL=postgres:///shop_test
+```
+
+On either engine, scaffold a product and run its request test. The
+conditional command prepares the PostgreSQL test database. Repeat that
+command after each migration.
+
+```sh
 bin/grail generate scaffold Product name:string inventory_count:integer
 bin/grail db:prepare
-go test ./...
+if [ -n "${GRAIL_APP_TEST_URL:-}" ]; then
+    DATABASE_URL="$GRAIL_APP_TEST_URL" bin/grail db:prepare
+fi
+go test -count=1 -v ./...
 bin/grail server
 ```
 
-For SQLite, start with `grail new --sqlite shop` and omit the DATABASE_URL export. The app and its `bin/grail` launcher default to `db/development.sqlite3`. Set `GRAIL_SQLITE_PATH` to select another file. SQLite uses 64-bit integer fields and immediate write transactions. PostgreSQL uses 32-bit integer fields and locks the row during edits.
+Use `bin/grail` inside the app for its local Go tool and database defaults.
+The module path defaults to the directory name if you omit `--module`.
+The examples below use `example.com/shop`.
 
-The directory must be new. The Go module path defaults to the directory name. Inside the app use `bin/grail` for the local Go tool and database defaults.
-
-A CLI built from source writes an absolute `replace` in the shop's `go.mod`. Update it if you move the checkout. For a local build with `-trimpath`, pass `--source /path/to/grail` or set `GRAIL_ROOT`. Either override also selects checkout development for a versioned CLI.
+The `--source` option locates the checkout even with `GOFLAGS=-trimpath`.
+It writes an absolute `replace` in the shop's `go.mod`. Update it if you
+move the checkout. Setting `GRAIL_ROOT` has the same effect.
 
 Once your Go proxy serves Grail, you can create a shop without a checkout. Set `VERSION` to an available module version and leave `GRAIL_ROOT` unset. The generated shop pins both the library and `go tool grail` to that version. We have [tested this with a local proxy](COVERAGE.md#public-imports). A public release is still pending.
 

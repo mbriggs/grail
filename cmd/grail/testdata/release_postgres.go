@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"shop/domain"
+	"example.com/shop/domain"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/job"

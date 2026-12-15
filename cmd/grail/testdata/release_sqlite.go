@@ -6,7 +6,7 @@ import (
 	"os"
 	"testing"
 
-	"shop/domain"
+	"example.com/shop/domain"
 
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/record/sqlite"

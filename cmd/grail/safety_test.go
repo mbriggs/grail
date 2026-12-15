@@ -79,4 +79,12 @@ func TestNewAppTidyEnvironment(t *testing.T) {
 	if files, err := os.ReadDir(app.dir); err != nil || len(files) != 0 {
 		t.Fatalf("failed generation left %v: %v", files, err)
 	}
+	delete(app.env, "GOFLAGS")
+	if err := app.run(t.Context(), []string{"new", "shop"}); err != nil {
+		t.Fatal(err)
+	}
+	mod, err := os.ReadFile(app.path("shop/go.mod"))
+	if err != nil || !strings.HasPrefix(string(mod), "module shop\n") {
+		t.Fatalf("retry with default module got %q: %v", mod, err)
+	}
 }
