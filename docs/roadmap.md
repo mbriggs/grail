@@ -17,9 +17,6 @@ still untested. Link the regression in [coverage](../COVERAGE.md) or
 Move capability requests to the relevant workflow below. A proposed patch
 in the review is a hypothesis.
 
-- [ ] **Restore the intended database.** Interrupt schema load between
-  restore and bookkeeping. Verify recovery, version rows and useful
-  diagnostics without credentials.
 - [ ] **Preserve the requested records.** Retrace a filtered or reordered
   association through its inverse on both engines. Compare membership,
   order, identity and query counts against independent reads and Rails.

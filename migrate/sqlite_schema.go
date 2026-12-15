@@ -107,10 +107,8 @@ func (r Runner) sqliteLoad(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	if len(data) > 0 {
-		if err := (change{script: script{sql: string(data)}}).validateSQLite(); err != nil {
-			return err
-		}
+	if err := validateSQLiteScript(string(data), nil); err != nil {
+		return err
 	}
 	return r.sqliteWrite(ctx, sqliteRebuild, func(ctx context.Context, c *sql.Conn) error {
 		var occupied bool

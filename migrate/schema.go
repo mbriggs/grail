@@ -125,11 +125,34 @@ func (r Runner) Load(ctx context.Context, path string) error {
 	if path == "-" {
 		path = "./-" // psql treats a bare dash as stdin.
 	}
-	if err := r.tool(ctx, nil, "psql", "-X", "-q", "--set=ON_ERROR_STOP=1", "--single-transaction", "--file", path); err != nil {
-		return err
-	}
-	return r.initialize(ctx, conn)
+	// psql runs --file and the following --command in the same transaction.
+	// Encode the environment as data even if the dump changed string settings.
+	return r.tool(ctx, nil, "psql", "-X", "-q", "--set=ON_ERROR_STOP=1",
+		"--set=VERBOSITY=sqlstate", "--single-transaction", "--file", path,
+		"--command", fmt.Sprintf(finishRestore, r.Environment))
 }
+
+// Mirror recordedVersions before psql commits. Numeric aliases must collide
+// even when a snapshot stores the primary key as text.
+const finishRestore = `RESET ROLE;
+SET LOCAL search_path = pg_catalog;
+` + bookkeeping + `
+DO $restore$
+DECLARE target text := convert_from(decode('%x', 'hex'), 'UTF8');
+BEGIN
+ IF EXISTS (
+  SELECT FROM public.schema_migrations GROUP BY version::bigint
+  HAVING version::bigint IS NULL OR version::bigint <= 0 OR count(*) > 1
+ ) THEN
+  RAISE EXCEPTION SQLSTATE 'GR001';
+ END IF;
+ IF target <> '' THEN
+  INSERT INTO public.grail_metadata VALUES ('environment', target) ON CONFLICT DO NOTHING;
+  IF (SELECT value FROM public.grail_metadata WHERE key = 'environment') IS DISTINCT FROM target THEN
+   RAISE EXCEPTION SQLSTATE 'GR002';
+  END IF;
+ END IF;
+END $restore$;`
 
 // libpq treats + literally. Preserve the original options and their order
 // instead of round-tripping them through form encoding.
@@ -169,17 +192,42 @@ func (r Runner) tool(ctx context.Context, out *os.File, name string, args ...str
 		return err
 	}
 	cmd := exec.CommandContext(ctx, name, append(args, "--no-password", "--dbname", db)...)
+	cmd.Env = append(os.Environ(), "LC_MESSAGES=C")
 	if set {
-		cmd.Env = append(os.Environ(), "PGPASSWORD="+pw)
+		cmd.Env = append(cmd.Env, "PGPASSWORD="+pw)
 	}
 	if out != nil {
 		cmd.Stdout = out
 	}
-	cmd.Stderr = os.Stderr
+	// Tool output can contain connection options, SQL and application data.
+	var diagnostic bytes.Buffer
+	cmd.Stderr = &diagnostic
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("%s: %w", name, err)
+		return toolError(name, diagnostic.Bytes(), err)
 	}
 	return nil
+}
+
+var restoreState = regexp.MustCompile(`(?m)(?:ERROR|FATAL): +([A-Z0-9]{5})\r?$`)
+
+func toolError(name string, diagnostic []byte, err error) error {
+	if name == "psql" {
+		if match := restoreState.FindSubmatch(diagnostic); match != nil {
+			switch string(match[1]) {
+			case "GR001":
+				return fmt.Errorf("psql: invalid or duplicate migration version: %w", err)
+			case "GR002":
+				return fmt.Errorf("psql: snapshot environment differs from target: %w", err)
+			}
+			return fmt.Errorf("psql SQLSTATE %s: %w", match[1], err)
+		}
+	}
+	for _, reason := range []string{"server version mismatch", "permission denied", "connection to server", "No such file or directory"} {
+		if bytes.Contains(diagnostic, []byte(reason)) {
+			return fmt.Errorf("%s: %s: %w", name, reason, err)
+		}
+	}
+	return fmt.Errorf("%s: %w", name, err)
 }
 
 // pg_dump generates a fresh random key on each invocation. Ignore only

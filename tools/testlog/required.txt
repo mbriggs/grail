@@ -33,6 +33,8 @@ github.com/mbriggs/grail/record.TestPostgresHistories
 github.com/mbriggs/grail/record.TestSQLiteHistories
 github.com/mbriggs/grail/migrate.TestPlanHistories
 github.com/mbriggs/grail/migrate.TestMigrationBoundaries
+github.com/mbriggs/grail/migrate.TestRestoreBookkeeping
+github.com/mbriggs/grail/migrate.TestSQLiteRestoreBookkeeping
 github.com/mbriggs/grail/migrate.TestCopiedSQLiteRebuild
 github.com/mbriggs/grail/job.TestClaimHistories
 github.com/mbriggs/grail/job.TestExternalClaimReadFailure

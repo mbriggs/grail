@@ -60,6 +60,18 @@ source changes. Explicit low-level callers require migration.
 [PostgreSQL link deletion](record/through_test.go) checks absent and single
 links, cardinality errors on duplicates and preservation of other edges.
 
+## Atomic schema restore
+
+[Restore regressions](migrate/restore_test.go) reproduced a PostgreSQL
+schema left behind after an environment conflict or trigger failure.
+The old loader also accepted zero, nonnumeric and numerically duplicate
+versions. The tests now terminate the restoring backend during metadata
+insertion, verify from another session that no tables survived the
+disconnect and retry on the same database. SQLite rolls back on an
+aborting trigger, a version of zero and conflicting metadata. It accepts
+a comment-only snapshot. [Tool diagnostics](migrate/tool_test.go) check
+credential omission. These tests leave a lost reply to COMMIT open.
+
 ## Seeding under the migration lock
 
 [The CLI regression](cmd/grail/seed_test.go) reproduced three PostgreSQL

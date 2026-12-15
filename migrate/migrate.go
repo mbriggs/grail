@@ -339,9 +339,11 @@ func (r Runner) checkEnvironment(ctx context.Context, conn *pgx.Conn) error {
 	return nil
 }
 
+const bookkeeping = `CREATE TABLE IF NOT EXISTS public.schema_migrations(version text PRIMARY KEY);
+ CREATE TABLE IF NOT EXISTS public.grail_metadata(key text PRIMARY KEY, value text NOT NULL);`
+
 func (r Runner) initialize(ctx context.Context, conn *pgx.Conn) error {
-	_, err := conn.Exec(ctx, `CREATE TABLE IF NOT EXISTS public.schema_migrations(version text PRIMARY KEY);
- CREATE TABLE IF NOT EXISTS public.grail_metadata(key text PRIMARY KEY, value text NOT NULL)`)
+	_, err := conn.Exec(ctx, bookkeeping)
 	if err != nil || r.Environment == "" {
 		return err
 	}
