@@ -86,7 +86,7 @@ func TestStructuralWrappers(t *testing.T) {
 
 func TestListsAndTables(t *testing.T) {
 	doc, err := Parse(`<ol><li>one</li><li>two</li></ol><table><tr><td>left</td><td>right</td></tr></table>`)
-	if err != nil || !strings.Contains(doc.Text, "1. one\n2. two") || !strings.Contains(doc.Text, "left\tright") || !strings.Contains(string(doc.HTML), "<table>") {
+	if err != nil || !strings.Contains(doc.Text, "1. one\n2. two") || !strings.HasSuffix(doc.Text, "left\tright") || !strings.Contains(string(doc.HTML), "<table>") {
 		t.Fatal(doc, err)
 	}
 	again, err := Parse(string(doc.HTML))
@@ -96,6 +96,9 @@ func TestListsAndTables(t *testing.T) {
 }
 
 func FuzzDisplayMarkup(f *testing.F) {
+	f.Add("<li><section><li>x</li>y")
+	f.Add("<a><table><a>x</a>y")
+	f.Add("Hel\n<script>ignored</script>lo")
 	f.Add(`<p>hello <b>world</b><br></p>`)
 	f.Add(`<a href="https://example.org" onclick="bad">x</a>`)
 	f.Add(`<table><svg><a>x</a></svg></table>`)
@@ -111,6 +114,10 @@ func FuzzDisplayMarkup(f *testing.F) {
 		doc, err := Parse(source)
 		if err != nil {
 			return
+		}
+		again, err := Parse(string(doc.HTML))
+		if err != nil || again != doc {
+			t.Fatalf("changed on edit: %q then %q: %v", doc, again, err)
 		}
 		check := func(tag string, attrs []html.Attribute) {
 			if !slices.Contains(allowed, tag) || len(attrs) > 1 {
@@ -162,4 +169,18 @@ func FuzzDisplayMarkup(f *testing.F) {
 			check(n.Data, n.Attr)
 		}
 	})
+}
+
+func TestFilteredText(t *testing.T) {
+	for _, gap := range []string{"<script>removed</script>", "<!-- split -->", "<img>", "<aside></aside>", "<action-text-attachment></action-text-attachment>"} {
+		source := "<div>Hel\n" + gap + "lo\n<b>!</b></div>"
+		doc, err := Parse(source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		again, err := Parse(string(doc.HTML))
+		if err != nil || again != doc || doc.Text != "Hel\nlo!" {
+			t.Errorf("%s: %q then %q, %v", gap, doc, again, err)
+		}
+	}
 }

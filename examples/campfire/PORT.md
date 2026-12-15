@@ -1024,9 +1024,9 @@ until the application exercises both display paths in [D49](../../DECISIONS.md#d
 The writer overlay indexed `Hello` for `Hel` followed by a newline,
 a script element and `lo` before a signed slot. Action Text trims trailing
 newlines on each text node. Removing the script joins the two nodes, so
-reopening the saved HTML produced two words. The private writer now
-derives text from the saved markup, as ordinary [rich posts](chat/attachment.go)
-already do. The [round trip](../../richtext/document_test.go)
+reopening the saved HTML produced two words. [Parse and Stored](../../richtext/content.go) now derive text from
+stable markup. [Rich posts](chat/attachment.go) need no extra parse in
+application code. The [round trip](../../richtext/document_test.go)
 also covers a revoked slot whose replacement needs escaping. This tests specific
 word boundaries. It does not establish stability for arbitrary HTML.
 

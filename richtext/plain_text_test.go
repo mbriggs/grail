@@ -26,8 +26,8 @@ func TestPlainText(t *testing.T) {
 		{"<figure><figcaption>Title<br></figcaption></figure>", "[Title]"},
 		{"<li>a</li><li>b</li>", "• a\n• b"},
 		{"<ol><li>one</li><p>aside</p><li>two</li></ol>end", "1. one\naside\n\n3. two\n\nend"},
-		{"<ol>\n<!-- note -->here<li>one</li>\nthen<li>two</li></ol>", "here1. one\n\nthen2. two"},
-		{"<ol>\n<!-- note -->here<li>one</li>\n<!-- split -->then<li>two</li></ol>", "here1. one\nthen2. two"},
+		{"<ol>\n<!-- note -->here<li>one</li>\nthen<li>two</li></ol>", "\nhere1. one\n\nthen2. two"},
+		{"<ol>\n<!-- note -->here<li>one</li>\n<!-- split -->then<li>two</li></ol>", "\nhere1. one\n\nthen2. two"},
 		{"<ol><li>one</li><script>ignored</script><li>two</li></ol>", "1. one\n2. two"},
 		{"<ol><div><span>prefix</span><li>one</li><li>two</li></div></ol>", "prefix2. one\n3. two"},
 		{"<ul><li>A<ol><li>B<ul><li>C</li></ul></li><li>D</li></ol></li><li>E</li></ul>", "• A\n  1. B\n    • C\n  2. D\n• E"},
@@ -68,6 +68,15 @@ func TestRailsPlainText(t *testing.T) {
 		"<blockquote><div>first</div><blockquote> second </blockquote></blockquote>end",
 		"<ol><li>outer</li><div><span>prefix</span><li>one</li><li>two</li></div></ol>",
 		"<p>x</p><script>ignore()</script><style>ignore</style><p>y</p>")
+	// Action Text trims the text nodes it receives. Compare the saved
+	// fragment when filtering joins siblings or exposes nested list items.
+	for _, raw := range []string{"Hel\n<script>removed</script>lo", "<ol>\n<!-- note -->here<li>one</li>\n<!-- split -->then<li>two</li></ol>", "<li><section><li>x</li>y"} {
+		saved, err := Parse(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		inputs = append(inputs, string(saved.HTML))
+	}
 	data, err := json.Marshal(inputs)
 	if err != nil {
 		t.Fatal(err)

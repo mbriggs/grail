@@ -57,6 +57,12 @@ func ScanMany(sources []string, verify func(string) (string, error)) ([]Document
 		}
 		if len(d.ids) == 0 {
 			d.ordinary = out
+			if source != string(out.HTML) {
+				d.ordinary, err = Parse(string(out.HTML))
+				if err != nil {
+					return nil, err
+				}
+			}
 		} else {
 			d.source = source
 		}
@@ -105,13 +111,16 @@ func (d Document) Stored(labels map[string]string, fallback, placeholder string)
 		return "", "", err
 	}
 	markup = string(out.HTML)
-	index, err := parse(markup, func(string) (slot, error) {
-		return slot{label: placeholder}, nil
+	if len(d.ids) == 0 {
+		return markup, out.Text, nil
+	}
+	index, err := canonical(markup, func(string) (slot, error) {
+		return slot{retain: true, index: placeholder}, nil
 	})
 	if err != nil {
 		return "", "", err
 	}
-	return markup, index.Text, nil
+	return string(index.HTML), index.Text, nil
 }
 
 func (d Document) render(labels map[string]string, fallback string, mode presentation, render func(string, string) (template.HTML, error)) (Content, error) {

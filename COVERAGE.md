@@ -1226,6 +1226,18 @@ image or comment. Chromium checks a leading blank line through
 between a discarded comment and an unverified attachment matches in
 PostgreSQL both on first save and after resubmitting the stored markup.
 
+[Edit stability](richtext/edit_test.go) checks three placements of closing
+tags across all triples of 18 tags. Filtering a section used to leave a
+list item inside another, changing the bullets on the next edit. Parse
+accepts a fragment only when the emitted HTML stabilizes within three
+passes. The common unchanged case takes one. [Action Text](richtext/plain_text_test.go)
+compares plain text on the saved fragment when comments or discarded
+elements used to split text nodes. Tables use tabs between cells.
+[FuzzDisplayMarkup](richtext/content_test.go) checks both HTML and text on
+reparse. [Signed references](richtext/slot_test.go) trim trailing label
+newlines. Trusted application fragments and arbitrary labels have their
+own presentation contract and never go through the repair loop.
+
 [Asset revalidation](examples/campfire/web/assets_test.go) serves two
 equal-length stylesheets at one URL in successive deployments. A current
 validator yields 304. The previous validator retrieves the changed bytes.

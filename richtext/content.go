@@ -22,6 +22,7 @@ type Content struct {
 
 type slot struct {
 	label    string
+	index    string
 	retain   bool
 	fragment template.HTML
 }
@@ -29,7 +30,25 @@ type slot struct {
 type resolveSlot func(token string) (slot, error)
 
 // Parse sanitizes ordinary markup, dropping inline attachments and their children.
-func Parse(source string) (Content, error) { return parse(source, nil) }
+// Search text follows the saved HTML, including HTML5 repairs after filtering.
+func Parse(source string) (Content, error) { return canonical(source, nil) }
+
+// Removing a node can join text runs or expose invalid nesting such
+// as a list item directly inside another. Allow one tree repair after
+// filtering and verify it settles. Never replay a user callback here.
+func canonical(source string, attachment resolveSlot) (Content, error) {
+	for range 3 {
+		out, err := parse(source, attachment)
+		if err != nil {
+			return Content{}, err
+		}
+		if source == string(out.HTML) {
+			return out, nil
+		}
+		source = string(out.HTML)
+	}
+	return Content{}, errors.New("rich text changes on reparse")
+}
 
 func parse(source string, attachment resolveSlot) (Content, error) {
 	parent := &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div}
@@ -112,7 +131,9 @@ func (w *writer) write(n *html.Node, parent *position) error {
 		w.text = append(w.text, '[')
 		end = "]"
 	case "td", "th":
-		end = "\t"
+		if parent.sibling > 1 {
+			w.text = append(w.text, '\t')
+		}
 	case "table", "tbody", "thead", "tfoot", "figure":
 	case "ul", "ol":
 		if p.lists > 0 {
@@ -186,7 +207,11 @@ func (w *writer) slot(n *html.Node) error {
 	if value.retain {
 		w.markup.WriteString("</action-text-attachment>")
 	}
-	w.text = append(w.text, value.label...)
+	label := value.label
+	if value.index != "" {
+		label = value.index
+	}
+	w.text = chomp(append(w.text, label...), len(w.text))
 	return nil
 }
 

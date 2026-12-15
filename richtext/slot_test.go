@@ -36,3 +36,21 @@ func TestSlotRoundTrip(t *testing.T) {
 		t.Fatal("missing nesting error")
 	}
 }
+
+func TestSlotText(t *testing.T) {
+	const ref = `<action-text-attachment sgid="v"></action-text-attachment>`
+	doc, err := Scan("a"+ref+"<b>!</b>", func(string) (string, error) { return "v", nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, labels := range []map[string]string{nil, {"v": "Name\n"}} {
+		shown, err := doc.Display(labels, "Name\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		plain, err := Parse(string(shown.HTML))
+		if err != nil || shown != plain || shown.Text != "aName!" {
+			t.Errorf("display %q, parsed %q: %v", shown, plain, err)
+		}
+	}
+}
