@@ -22,17 +22,91 @@ import (
 
 const labelsQueue sqlitejob.Queue[StockChange] = "inventory.labels"
 
-func TestStockJobs(t *testing.T) {
+func TestStockJobCrash(t *testing.T) {
+	ctx := t.Context()
 	if path := os.Getenv("GRAIL_TEST_CRASH_SHOP"); path != "" {
-		db, err := Open(t.Context(), path)
+		db, err := Open(ctx, path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := sqlitejob.Take(t.Context(), db, string(labelsQueue)); err != nil {
+		claim, err := sqlitejob.Take(ctx, db, string(labelsQueue))
+		if err != nil {
 			t.Fatal(err)
 		}
-		os.Exit(23) // Lose the worker without closing the connection or acknowledging.
+		crash := func() { os.Exit(23) }
+		switch os.Getenv("GRAIL_TEST_CRASH_POINT") {
+		case "claimed":
+			crash()
+		case "before commit", "after commit":
+			var change StockChange
+			if err := json.Unmarshal(claim.Payload, &change); err != nil {
+				t.Fatal(err)
+			}
+			_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) {
+				if err := writeLabel(ctx, tx, claim, change.Revision); err != nil {
+					return struct{}{}, err
+				}
+				if os.Getenv("GRAIL_TEST_CRASH_POINT") == "before commit" {
+					crash()
+				}
+				return struct{}{}, sqlite.AfterCommit(tx, crash)
+			})
+		}
+		t.Fatalf("worker did not exit at crash point: %v", err)
 	}
+
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "shop.db")
+	db, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.ExecContext(ctx, sqlitejob.Schema+"CREATE TABLE printed(revision INTEGER NOT NULL)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := labelsQueue.Enqueue(ctx, db, StockChange{1, 5, 2}); err != nil {
+		t.Fatal(err)
+	}
+
+	crashStockWorker(t, path, "before commit")
+	var attempts, printed int
+	err = db.QueryRowContext(ctx, `SELECT attempts, (SELECT count(*) FROM printed)
+		FROM grail_jobs_pending WHERE token IS NOT NULL`).Scan(&attempts, &printed)
+	if err != nil || attempts != 1 || printed != 0 {
+		t.Fatalf("before commit: attempts=%d printed=%d err=%v", attempts, printed, err)
+	}
+	if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0"); err != nil {
+		t.Fatal(err)
+	}
+	crashStockWorker(t, path, "after commit")
+	var pending, revision int
+	err = db.QueryRowContext(ctx, `SELECT count(*), min(revision),
+		(SELECT count(*) FROM grail_jobs_pending) FROM printed`).Scan(&printed, &revision, &pending)
+	if err != nil || printed != 1 || revision != 2 || pending != 0 {
+		t.Fatalf("after commit: printed=%d revision=%d pending=%d err=%v", printed, revision, pending, err)
+	}
+}
+
+func crashStockWorker(t *testing.T, path, point string) {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestStockJobCrash$")
+	cmd.Env = append(os.Environ(), "GRAIL_TEST_CRASH_SHOP="+path, "GRAIL_TEST_CRASH_POINT="+point)
+	out, err := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 23 {
+		t.Fatalf("worker: %v %s", err, out)
+	}
+}
+
+func writeLabel(ctx context.Context, tx *sqlite.Tx, c sqlitejob.Claim, revision int64) error {
+	if _, err := tx.ExecContext(ctx, "INSERT INTO printed VALUES(?)", revision); err != nil {
+		return err
+	}
+	return c.Finish(ctx, tx)
+}
+
+func TestStockJobs(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	path := filepath.Join(t.TempDir(), "shop.db")
@@ -92,13 +166,7 @@ func TestStockJobs(t *testing.T) {
 		t.Fatal(err)
 	}
 	idle("unrelated")
-	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestStockJobs$")
-	cmd.Env = append(os.Environ(), "GRAIL_TEST_CRASH_SHOP="+path)
-	out, err := cmd.CombinedOutput()
-	var exit *exec.ExitError
-	if !errors.As(err, &exit) || exit.ExitCode() != 23 {
-		t.Fatalf("worker: %v %s", err, out)
-	}
+	crashStockWorker(t, path, "claimed")
 	idle(string(labelsQueue))
 	expire := func() {
 		t.Helper()
@@ -115,10 +183,7 @@ func TestStockJobs(t *testing.T) {
 	// Rollback must restore the fenced claim along with the application data.
 	printLabel := func(c sqlitejob.Claim, outcome error) error {
 		_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) {
-			if _, err := tx.ExecContext(ctx, "INSERT INTO printed VALUES(?)", change.Revision); err != nil {
-				return struct{}{}, err
-			}
-			if err := c.Finish(ctx, tx); err != nil {
+			if err := writeLabel(ctx, tx, c, change.Revision); err != nil {
 				return struct{}{}, err
 			}
 			return struct{}{}, outcome

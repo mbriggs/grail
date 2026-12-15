@@ -120,7 +120,7 @@ the worker inserts it and deletes the job in one transaction. A missing,
 expired or replaced token rolls both writes back. An external printer could
 still print twice after a crash.
 
-Run `go test -race -run 'TestStockJobs|TestLabelWorker' .` here.
+Run `go test -race -run 'TestStockJob|TestLabelWorker' .` here.
 A subprocess exits after a durable claim. The test moves the deadline
 into the past and races four connections for the same row. The shutdown
 test uses `job.Worker` to finish, release or park a label depending on

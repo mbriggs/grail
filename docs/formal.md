@@ -245,6 +245,15 @@ cover a still-live claim, real contention and the replacement's ability
 to finish. Keep the small model for changes to retry or drain ordering.
 The Go tests run in regular verification.
 
+The model treats completion as one step. [TestStockJobCrash](../examples/sqlite/queue_test.go)
+checks that assumption on SQLite WAL. A worker commits its claim, writes a
+label row and deletes the job in a second transaction, then exits before
+commit. Only the leased job survives, with one attempt charged. After
+forced expiry a second worker repeats the work and exits in the first
+after-commit callback. The parent sees one label for the expected revision
+and no job. This covers process exit on either side of commit. It says
+nothing about power loss, an exit during commit or a physical printer.
+
 ## Interrupted PostgreSQL commits
 
 The [Rails interruption model](https://github.com/rafaelfranca/rails-formal/tree/6020ad7f882d822a78a9116cdc14613440e2e0c6/active_record/interrupt)
