@@ -1650,4 +1650,34 @@ membership still belongs in the write transaction.
 
 ## Pending
 
-None.
+### D57. Which import path should a released application keep?
+
+**Recommendation.** Use the current repository path `github.com/mbriggs/grail`
+if this is its long-term home. This keeps installation independent of
+a separate domain and redirect service. A generated shop would use the
+same module version for its CLI and library. For example, with an
+illustrative first tag, an application author could run
+
+```sh
+go run github.com/mbriggs/grail/cmd/grail@v0.1.0 new shop
+cd shop
+go tool grail server
+```
+
+```go
+import "github.com/mbriggs/grail/web"
+
+func routes(mux *http.ServeMux, products web.Actions) {
+    web.NewRoutes(mux).Resources("products", "id", products)
+}
+```
+
+If an organization move is planned, choose its path first. A project-owned
+vanity path would also let the repository move independently, at the cost
+of maintaining discovery metadata and domain ownership. Changing paths
+later affects application imports, generated code and type identity.
+
+Keep explicit `--source` for checkout development. Prove install and
+upgrade using a local module proxy, an empty application directory and
+queued work before any public release. Choosing a path does not authorize
+publishing a tag.
