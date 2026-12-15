@@ -1166,7 +1166,10 @@ Remove the internal trial bridge when integrating the chosen approach.
 For writes, scan before acquiring locks but resolve visibility on the
 writing transaction after authorizing the operation. The [Campfire write
 trial](examples/campfire/PORT.md#inline-write-timing) retained revoked
-mentions when it resolved before locking the room. Never reuse a display
+mentions when it resolved before locking the room. For emoji, recommend
+[locking visible rows](examples/campfire/PORT.md#concurrent-emoji-removal)
+in ID order with `FOR KEY SHARE` if references must survive through commit.
+The room lock alone cannot enforce that guarantee. Never reuse a display
 lookup from an earlier request to authorize a write.
 
 Campfire must also decide what search remembers. The trial's body column

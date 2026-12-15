@@ -679,6 +679,32 @@ The [permanent regression](messages_test.go) exercises ordinary rich
 messages on the shipped paths. Each case uses one waiting writer so
 the roster transaction is its direct blocker.
 
+### Concurrent emoji removal
+
+A second overlay at d7163ba used the private signed document in both
+Post and ReviseMessage. A room lock protects membership changes, but
+deleting a custom emoji takes no room lock. To test whether a reference
+remains valid through the write, delete the emoji on a second connection
+and lock the messages table in SHARE mode in that transaction. This lets
+the editor read the message for update but blocks the eventual write.
+Wait for PostgreSQL to report the blocker before committing or rolling
+back the deletion.
+
+With a plain lookup, post and edit both kept the signed slot after the
+deletion committed. Adding `ORDER BY id FOR KEY SHARE` to the emoji
+lookup made each writer wait at lookup. Both stored plain `[unavailable]`
+on commit and retained the slot on rollback. All sixteen histories passed
+three shuffled runs under the race detector. This tests deletion during
+a write. Later removal still requires fresh visibility checks on reads.
+
+The overlay added 68 application lines and one query for a body with
+recognized IDs, combining room members and emoji. The Chromium editor,
+Action Text comparison and local round trip passed three runs with these
+operations replacing direct message writes. Searching for a name or
+shortcode returned no match with U+FFFC in the index. Edited prose still
+matched until viewer removal. The trial bypassed HTTP dispatch and did
+not measure lock contention or prove index stability for arbitrary HTML.
+
 ### Inline lookup memory
 
 An in-place Go 1.27.3 overlay at 6ff7465 split richbody.Parse just after

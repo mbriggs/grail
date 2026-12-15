@@ -366,7 +366,8 @@ can involve a package, editable generated code or a library integration.
   distinguishes mentioned members from push candidates. Recheck account
   status, presence, room membership and preferences after lookup.
 - [x] **Inline write timing trial.** [Compare lookup order](../examples/campfire/PORT.md#inline-write-timing)
-  during membership changes. Keep the [author revocation tests](../examples/campfire/messages_test.go)
+  during membership changes and [emoji deletion](../examples/campfire/PORT.md#concurrent-emoji-removal).
+  Keep the [author revocation tests](../examples/campfire/messages_test.go)
   on the shipped post and edit operations.
 - [ ] **Inline integration.** Resolve [D49](../DECISIONS.md#d49-how-should-applications-resolve-inline-references).
   Exercise compose and edit through authorized message operations, search,
