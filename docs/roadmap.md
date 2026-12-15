@@ -22,7 +22,8 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
   and a rolling asset update with an old tab. Verify conventional behavior before adding
   helper families. Check native reads across independent databases under
   replica lag and rollback.
-- [ ] **Distribution.** Install a versioned module outside the checkout.
+- [ ] **Distribution (D57).** Install `github.com/mbriggs/grail` at a fixed
+  version outside the checkout.
   Generate, test and upgrade a shop using the public guide without local
   replacement paths or private test utilities. Verify both clean install
   and migration with queued work.

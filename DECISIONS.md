@@ -1648,12 +1648,9 @@ publish cached content or leak a staged response. Keep transport concerns
 and streaming in HTTP handlers. Authorization that depends on mutable
 membership still belongs in the write transaction.
 
-## Pending
-
 ### D57. Which import path should a released application keep?
 
-**Recommendation.** Use the current repository path `github.com/mbriggs/grail`
-if this is its long-term home. This keeps installation independent of
+**Settled.** Use the repository path `github.com/mbriggs/grail`. This keeps installation independent of
 a separate domain and redirect service. A generated shop would use the
 same module version for its CLI and library. For example, with an
 illustrative first tag, an application author could run
@@ -1672,12 +1669,11 @@ func routes(mux *http.ServeMux, products web.Actions) {
 }
 ```
 
-If an organization move is planned, choose its path first. A project-owned
-vanity path would also let the repository move independently, at the cost
-of maintaining discovery metadata and domain ownership. Changing paths
-later affects application imports, generated code and type identity.
-
 Keep explicit `--source` for checkout development. Prove install and
 upgrade using a local module proxy, an empty application directory and
 queued work before any public release. Choosing a path does not authorize
 publishing a tag.
+
+## Pending
+
+None.
