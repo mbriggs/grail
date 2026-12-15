@@ -150,12 +150,15 @@ for checks still to implement.
 
 ## Running the checks
 
-Run [bin/verify](bin/verify) from a checkout. The runner owns the
-required test inventory and prints counts for each run. Fast mode runs
-selected regressions under the race detector with shuffled test order.
+Run [bin/verify](bin/verify) from a checkout. The [inventory](tools/testlog/required.txt)
+supplies the package names and tests. Fast mode runs the first section
+under the race detector with shuffled test order. Full and external
+runs require both sections. [An inventory test](tools/testlog/inventory_test.go)
+checks the active build for a required regression in each tested package
+and each test directly using `testcases.Expect`. The source check cannot
+see a helper calling Expect on a test’s behalf.
 Full mode expands the required set and runs `go vet`, the repository-wide
-race suite and the CRAP gate. Fast and full
-modes check package-qualified test names through [testlog](tools/testlog/main.go),
+race suite and the CRAP gate. All three modes check package-qualified test names through [testlog](tools/testlog/main.go),
 attaching each package's `shuffle=SEED` directly to its summary and failure lines.
 A required skip, a missing required test or a smaller history set fails the run.
 [Stream regressions](tools/testlog/main_test.go) require a terminal result

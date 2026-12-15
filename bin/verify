@@ -164,6 +164,14 @@ if [ "$mode" = report ]; then
     exit
 fi
 
+# The first section runs on each edit. The complete file applies to
+# both whole-suite modes. TestVerificationInventory checks its scope.
+if [ "$mode" = fast ]; then
+    required=$(sed '/^$/q' tools/testlog/required.txt)
+else
+    required=$(cat tools/testlog/required.txt)
+fi
+
 if [ "$mode" = external ]; then
     if [ -z "${GRAIL_RAILS_ROOT:-}" ] && [ -d ../rails ]; then
         export GRAIL_RAILS_ROOT="$(cd ../rails && pwd)"
@@ -200,117 +208,18 @@ if [ "$mode" = external ]; then
         set -- -skip '^Test(Browser|LiveBrowsers)'
     fi
     if ! go test -json -race -shuffle=on -parallel=6 -count="$repeat" "$@" ./... >"$tmp/ext.events"; then
-        "$tmp/testlog" -external -repeat "$repeat" <"$tmp/ext.events" || true
+        "$tmp/testlog" -external -repeat "$repeat" -require "$required" <"$tmp/ext.events" || true
         exit 1
     fi
-    "$tmp/testlog" -external -repeat "$repeat" <"$tmp/ext.events"
+    "$tmp/testlog" -external -repeat "$repeat" -require "$required" <"$tmp/ext.events"
     exit 0
 fi
 
-required='grail/web.TestResourceRoutes
-grail/web.TestResourcePaths
-grail/web.TestResourceHelpers
-grail/web.TestResourceDeclarations
-grail/actioncable.TestShutdownDuringCallback
-grail/actioncable.TestRevokedStream
-grail/actioncable.TestBlockedStreamRevocation
-grail/actioncable.TestStreamTerminationPriority
-grail/actioncable.TestChannelClosePanic
-grail/actioncable.TestUnresponsiveShutdown
-grail/actioncable.TestProxyLiteralOrigin
-grail/actioncable.TestTerminalDisconnectWins
-grail/record/sqlite.TestSQLiteKeyBoundaries
-grail/record/sqlite.TestBinaryTouchCancellation
-grail/record/sqlite.TestGroupedKeyCollation
-grail/record/sqlite.TestFailedSavepointCleanup
-grail/record/sqlite.TestSavepointCallbacks
-grail/record.TestCounterHistories
-grail/record.TestUpsertTouchHistories
-grail/record.TestAssociationWrites
-grail/record.TestRevisionWrites
-grail/record.TestCreationDefaults
-grail/cable.TestEncryptedLog
-grail/arel.TestSQLiteExecution
-grail/arel.TestSQLiteCalendarDate
-grail/arel.TestSQLiteTimestampBoundary
-grail/arel.TestSQLiteTimestampBindings
-grail/arel.TestSQLiteUnsupported
-grail/arel.TestSQLiteParentReference
-grail/arel.TestCalendarDateDialect
-grail/record.TestPostgresHistories
-grail/record.TestSQLiteHistories
-grail/migrate.TestPlanHistories
-grail/migrate.TestMigrationBoundaries
-grail/migrate.TestCopiedSQLiteRebuild
-grail/job.TestClaimHistories
-grail/job.TestExternalClaimReadFailure
-grail/job.TestLeaseHistories
-grail/job.TestJobErrorBoundaries
-grail/job.TestPauseVisibility
-grail/job.TestPauseBoundaries
-grail/job.TestHeartbeatHistories
-grail/job.TestHeartbeatOutage
-grail/job.TestHeartbeatDuringUnwind
-grail/job.TestHeartbeatDelayedStart
-grail/job.TestGraceReleasesClaim
-grail/job.TestGraceClassification
-grail/job.TestAdmissionHistories
-grail/job.TestConcurrencyMigration
-grail/job.TestClearContention
-grail/job.TestCallbackUsesReleasedSlot
-grail/job.TestCallbackSerialization
-grail/job.TestBatchCallbackDeadlockReleasesNextMember
-grail/job.TestLeaseHandoff
-grail/job.TestHeartbeatLossDuringStop
-grail/job.TestGraceTransactionalRollback
-grail/job.TestGracePreservesProgressAndReservation
-grail/job.TestDispatchPlans
-grail/job.TestDispatchCapacityUpgrade
-grail/cache.TestCacheLifetime
-grail/cache.TestMaintainSQLite
-grail/cable.TestSharedFanout
-grail/cable.TestSharedCancelRetry
-grail/web.TestShutdownDrainsActiveRequest
-grail/examples/sqlite.TestSQLiteDuplicateOwners
-grail/examples/sqlite.TestSQLiteLinkCardinality
-grail/examples/sqlite.TestRepeatedProductConflict
-grail/examples/sqlite.TestPlacementTransfer
-grail/examples/sqlite.TestDeferredCatalogTouch
-grail/examples/sqlite.TestCatalogTimestampBoundary
-grail/examples/sqlite.TestScopedDeferredTouches
-grail/examples/sqlite.TestDeferredCategoryHistories
-grail/examples/sqlite.TestGeneratedProduct
-grail/examples/sqlite.TestSQLiteSchemaSnapshot'
-set -- ./actioncable ./arel ./record ./record/sqlite ./migrate ./job ./cache ./cable ./web ./examples/sqlite
-if [ "$mode" = full ]; then
-    required="$required
-grail/examples/campfire.TestRoomFormSubmissions
-grail/examples/campfire.TestRoomInvolvement
-grail/examples/campfire.TestInvolvementCommit
-grail/examples/campfire/web.TestHistoryRefresh
-grail/examples/campfire.TestRichMessageText
-grail/examples/store.TestSubscriberTransfer
-grail/examples/store.TestBulkPartialIndex
-grail/examples/store.TestScopedDeferredTouch
-grail/examples/store.TestSchemaSnapshotRoundTrip
-grail/recordgen.TestAssociations
-grail/recordgen.TestThroughTypeErrors
-grail/recordgen.TestSQLiteAssociations
-grail/richtext.TestContent
-grail/richtext.TestPlainText
-grail/signed.TestRotation
-grail/params.TestRepeatedAndMalformedScalars
-grail/web.TestMaskedSessionToken
-grail/web.TestForwardingBoundary
-grail/internal/view.TestBlockContext
-grail/tools/testlog.TestPackageSkips
-grail/tools/testlog.TestIncompleteStreams
-grail/tools/crap.TestClosureAttribution"
-    set -- "$@" ./examples/campfire ./examples/campfire/web ./examples/store ./recordgen ./richtext ./signed ./params ./internal/view ./tools/testlog ./tools/crap
-fi
+# Package arguments come from the same qualified names as the pass checks.
+set -- $(printf '%s\n' "$required" | sed -n 's/\.Test[^.]*$//p' | sort -u)
 
 test_pattern() {
-    printf '%s\n' "$1" | sed 's/.*\.Test//' | paste -sd '|' -
+    printf '%s\n' "$1" | sed -n 's/.*\.Test//p' | paste -sd '|' -
 }
 
 run_required() {

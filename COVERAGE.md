@@ -61,8 +61,7 @@ source changes. Explicit low-level callers require migration.
 links, cardinality errors on duplicates and preservation of other edges.
 
 The [build matrix](.github/workflows/verify.yml) was exercised locally on
-macOS. Go 1.27.0 passed the race suite with 88 required tests,
-including 10 SQLite example tests. Grail and freshly generated
+macOS. Go 1.27.0 passed the race suite including the SQLite example. Grail and freshly generated
 PostgreSQL and SQLite apps rejected a forced Go 1.26.11 toolchain.
 Grail and its examples cross-built for Windows amd64 and passed golangci-lint
 v2.16.0. A temporary
@@ -1343,6 +1342,13 @@ disappeared. Both and the standalone scaffold included 12 pgx packages.
 pgx and pgxpool. This counts compiler dependencies, not linked bytes.
 
 ## Verification boundaries
+
+[The inventory](tools/testlog/required.txt) includes the Go replays of
+the [formal studies](docs/formal.md), the fresh application test on both
+engines, the verification tools and database isolation. The
+[package check](tools/testlog/inventory_test.go) also restricts direct
+production imports of private framework packages to the existing
+[rendering adapters](docs/parity.md#what-was-compared).
 
 [Reference accounting](tools/testlog/reference.go) uses structured test
 attributes. Removing one Chromium, Rails, Solid Cache or Solid Queue

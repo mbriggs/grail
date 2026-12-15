@@ -24,7 +24,8 @@ A recorded trace only compares the fields it records. Running the Go
 suite does not rerun the upstream Campfire suite. See the separate
 [formal study](formal.md) for the bounds of the concurrency models.
 
-To repeat the production import check, run from the root:
+[The inventory test](../tools/testlog/inventory_test.go) checks direct
+production imports. Repeat it from the root with
 
 ```sh
 go list -f '{{range .Imports}}{{$.ImportPath}} {{.}}{{"\\n"}}{{end}}' ./examples/... | grep ' grail/internal/' | sort
