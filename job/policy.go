@@ -10,10 +10,11 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/jobrun"
 )
 
 // Unlimited allows a matching rule to retry until the handler succeeds.
-const Unlimited = -1
+const Unlimited = jobrun.Unlimited
 
 // Delay receives the number of failures for this rule, starting at one.
 type Delay func(failures int, cause error) time.Duration
@@ -105,29 +106,12 @@ func (r Runner[T]) validate() error {
 	if p := r.Resume; p != nil && (p.MaxResumptions < 0 || !validText(string(p.Queue))) {
 		return errors.New("job: invalid resume policy")
 	}
-	for i, rule := range r.Rules {
-		if rule.Match == nil {
-			return fmt.Errorf("job: rule %d requires Match", i)
-		}
-		if rule.Discard {
-			if rule.Name != "" || rule.Attempts != 0 || rule.Wait != nil || rule.Queue != "" || rule.Priority != nil {
-				return fmt.Errorf("job: discard rule %d has retry options", i)
-			}
-			continue
-		}
-		if !validText(string(rule.Queue)) {
-			return fmt.Errorf("job: invalid retry queue for rule %d", i)
-		}
-		if rule.Name == "" || !validText(rule.Name) || rule.Attempts < Unlimited {
-			return fmt.Errorf("job: invalid retry rule %d", i)
-		}
-		for _, prior := range r.Rules[:i] {
-			if prior.Name == rule.Name {
-				return fmt.Errorf("job: duplicate retry rule %q", rule.Name)
-			}
-		}
-	}
-	return nil
+	return jobrun.ValidateRules(r.Rules, Rule[T].policy)
+}
+
+func (r Rule[T]) policy() jobrun.Rule {
+	return jobrun.Rule{Name: r.Name, Queue: string(r.Queue), Match: r.Match, Discard: r.Discard, Report: r.Report,
+		HasHandler: r.Handle != nil, Attempts: r.Attempts, Wait: r.Wait, Priority: r.Priority}
 }
 
 type outcome uint8
@@ -155,11 +139,7 @@ type resolution struct {
 // Named failures consume only their own budget. Claims that crashed before
 // finalizing consume the default budget, even for unlimited retry rules.
 func (c claim) defaultAttempt() int {
-	n := c.attempt
-	for _, v := range c.counts {
-		n -= v
-	}
-	return n
+	return jobrun.DefaultAttempt(c.attempt, c.counts)
 }
 
 func (r Runner[T]) resolve(c claim, value *T, err error) (result resolution) {
@@ -178,39 +158,18 @@ func (r Runner[T]) resolve(c claim, value *T, err error) (result resolution) {
 	if errors.Is(err, errClaimExpired) {
 		return result
 	}
-	for _, rule := range r.Rules {
-		if !rule.Match(err) {
-			continue
-		}
-		n := c.counts[rule.Name] + 1
-		result.rule = rule.Name
-		limit := rule.Attempts
-		if limit == 0 {
-			limit = maxAttempts
-		}
-		if rule.Discard || (limit != Unlimited && n >= limit) {
-			result.reportHandled = rule.Discard && rule.Report
-			if rule.Discard || rule.Handle != nil {
-				result.action = discard
+	if d, ok := jobrun.Decide(r.Rules, Rule[T].policy, c.counts, err); ok {
+		result.cause, result.rule, result.reportHandled = d.Cause, d.Name, d.Report
+		if d.Retry {
+			result.action = reschedule
+			result.wait, result.queue, result.priority = d.Wait, d.Queue, d.Priority
+		} else if d.Discard {
+			result.action = discard
+			if d.Index >= 0 {
+				handle := r.Rules[d.Index].Handle
+				result.handle = func(ctx context.Context, tx pgx.Tx, stop Stop) error { return handle(ctx, tx, value, stop) }
 			}
-			if rule.Handle != nil {
-				result.handle = func(ctx context.Context, tx pgx.Tx, stop Stop) error { return rule.Handle(ctx, tx, value, stop) }
-			}
-			return result
 		}
-		wait := 3 * time.Second
-		if rule.Wait != nil {
-			wait = rule.Wait(n, err)
-		}
-		if wait < 0 {
-			result.cause = errors.Join(err, errors.New("job: invalid retry delay"))
-			return result
-		}
-		result.action = reschedule
-		result.reportHandled = rule.Report
-		result.wait = wait
-		result.queue = string(rule.Queue)
-		result.priority = rule.Priority
 		return result
 	}
 	if errors.Is(err, ErrInvalidStep) || errors.Is(err, ErrResumeLimit) {

@@ -573,6 +573,15 @@ For negative controls, remove the decoded double-slash check in
 `LocalPath` or accept any two checkbox values in `params.Checkbox`.
 The seeds reject both mutations (`/%2Fhost` and reversed controls).
 
+## Retry budgets
+
+The [live Active Job probe](job/policy_test.go) exercises a network
+rule covering two exceptions, an independent unlimited rule, exhaustion,
+queue and priority overrides and explicit discard. Compare the decisions
+and delays with [Grail](internal/jobrun/policy.go). The Ruby probe
+intercepts retry scheduling. Real queue persistence, callback rollback
+and claim fencing have separate PostgreSQL tests.
+
 ## SQLite concurrency limits
 
 [SQLite](job/sqlite/concurrency_test.go) and [PostgreSQL](job/concurrency_test.go)

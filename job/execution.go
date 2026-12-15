@@ -20,7 +20,7 @@ import (
 // ErrClaimLost means another worker may now own the job.
 var ErrClaimLost = jobrun.ErrClaimLost
 
-const maxAttempts = 5
+const maxAttempts = jobrun.DefaultAttempts
 const lease = jobrun.Lease
 
 type claim struct {

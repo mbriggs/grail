@@ -1,0 +1,115 @@
+package jobrun
+
+import (
+	"errors"
+	"fmt"
+	"runtime/debug"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+const Unlimited = -1
+const DefaultAttempts = 5
+
+// Rule contains the parts of a retry rule independent of the payload
+// and transaction types. The caller keeps the typed terminal callback.
+type Rule struct {
+	Name, Queue                 string
+	Match                       func(error) bool
+	Discard, Report, HasHandler bool
+	Attempts                    int
+	Wait                        func(int, error) time.Duration
+	Priority                    *int32
+}
+
+func ValidateRules[R any](rules []R, policy func(R) Rule) error {
+	valid := func(s string) bool { return utf8.ValidString(s) && !strings.ContainsRune(s, 0) }
+	for i, v := range rules {
+		r := policy(v)
+		if r.Match == nil {
+			return fmt.Errorf("job: rule %d requires Match", i)
+		}
+		if r.Discard {
+			if r.Name != "" || r.Attempts != 0 || r.Wait != nil || r.Queue != "" || r.Priority != nil {
+				return fmt.Errorf("job: discard rule %d has retry options", i)
+			}
+			continue
+		}
+		if !valid(r.Queue) {
+			return fmt.Errorf("job: invalid retry queue for rule %d", i)
+		}
+		if r.Name == "" || !valid(r.Name) || r.Attempts < Unlimited {
+			return fmt.Errorf("job: invalid retry rule %d", i)
+		}
+		for _, prior := range rules[:i] {
+			if policy(prior).Name == r.Name {
+				return fmt.Errorf("job: duplicate retry rule %q", r.Name)
+			}
+		}
+	}
+	return nil
+}
+
+func DefaultAttempt(attempt int, counts map[string]int) int {
+	for _, n := range counts {
+		attempt -= n
+	}
+	return attempt
+}
+
+type Decision struct {
+	Cause                  error
+	Name, Queue            string
+	Priority               *int32
+	Wait                   time.Duration
+	Retry, Discard, Report bool
+	Index                  int // -1 unless a terminal handler must run
+}
+
+// Decide returns false for an unmatched error. Each engine supplies its
+// own fallback for unclassified failures and expired claims.
+func Decide[R any](rules []R, policy func(R) Rule, counts map[string]int, cause error) (d Decision, matched bool) {
+	defer func() {
+		if v := recover(); v != nil {
+			d = Decision{Index: -1, Cause: errors.Join(cause, fmt.Errorf("job policy panic: %v\n%s", v, debug.Stack()))}
+			matched = true
+		}
+	}()
+	d = Decision{Index: -1, Cause: cause}
+	for i, v := range rules {
+		rule := policy(v)
+		if !rule.Match(cause) {
+			continue
+		}
+		d.Name = rule.Name
+		n := counts[rule.Name] + 1
+		limit := rule.Attempts
+		if limit == 0 {
+			limit = DefaultAttempts
+		}
+		if rule.Discard || limit != Unlimited && n >= limit {
+			d.Report = rule.Discard && rule.Report
+			d.Discard = rule.Discard || rule.HasHandler
+			if rule.HasHandler {
+				d.Index = i
+			}
+			return d, true
+		}
+		wait := 3 * time.Second
+		if rule.Wait != nil {
+			wait = rule.Wait(n, cause)
+		}
+		if wait < 0 {
+			d.Cause = errors.Join(cause, errors.New("job: invalid retry delay"))
+			return d, true
+		}
+		d.Retry = true
+		d.Report = rule.Report
+		d.Wait = wait
+		d.Queue = rule.Queue
+		d.Priority = rule.Priority
+		return d, true
+	}
+	return d, false
+}

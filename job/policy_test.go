@@ -366,3 +366,76 @@ func TestExplicitPayloadDiscard(t *testing.T) {
 		t.Fatal(s)
 	}
 }
+
+func TestRailsRetryBudgets(t *testing.T) {
+	t.Parallel()
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+	out, err := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activejob/lib"), "-e", `
+require "active_job"
+require "globalid"
+require "json"
+ActiveJob::Base.logger = nil
+class Upload < ActiveJob::Base
+  retry_on IOError, EOFError, attempts: 3, wait: ->(n) { n }, queue: "slow", priority: -2 do |job, _|
+    job.trace << "exhausted"
+  end
+  retry_on RangeError, attempts: :unlimited, wait: ->(n) { n }
+  discard_on ArgumentError do |job, _|
+    job.trace << "discard"
+  end
+  after_discard { |job, _| job.trace << "stop" }
+  def trace = @trace ||= []
+  def retry_job(options)
+    trace << [options[:wait], options[:queue], options[:priority]].compact.join("/")
+  end
+  def perform = raise(failure)
+  attr_accessor :failure
+end
+job = Upload.new
+[IOError, RangeError, RangeError, EOFError, IOError, ArgumentError].each do |cause|
+  job.failure = cause
+  job.perform_now
+end
+print JSON.generate(job.trace)
+`).CombinedOutput()
+	if err != nil {
+		t.Fatal(err, string(out))
+	}
+	var want []string
+	check(t, json.Unmarshal(out, &want))
+	var got []string
+	network, eof, quota, bad := errors.New("network"), errors.New("eof"), errors.New("quota"), errors.New("bad")
+	wait := func(n int, _ error) time.Duration { return time.Duration(n) * time.Second }
+	priority := int32(-2)
+	r := Runner[int]{Rules: []Rule[int]{
+		{Discard: true, Match: func(e error) bool { return e == bad }},
+		{Name: "quota", Attempts: Unlimited, Match: func(e error) bool { return e == quota }, Wait: wait},
+		{Name: "network", Attempts: 3, Match: func(e error) bool { return e == network || e == eof }, Wait: wait, Queue: "slow", Priority: &priority, Handle: func(context.Context, pgx.Tx, *int, Stop) error { got = append(got, "exhausted"); return nil }},
+	}}
+	c := claim{counts: map[string]int{}}
+	for _, cause := range []error{network, quota, quota, eof, network, bad} {
+		c.attempt++
+		d := r.resolve(c, nil, cause)
+		switch d.action {
+		case reschedule:
+			c.counts[d.rule]++
+			entry := fmt.Sprint(int(d.wait / time.Second))
+			if d.priority != nil {
+				entry += fmt.Sprintf("/%s/%d", d.queue, *d.priority)
+			}
+			got = append(got, entry)
+		case discard:
+			if d.handle != nil {
+				check(t, d.handle(t.Context(), nil, Stop{}))
+			} else {
+				got = append(got, "discard")
+			}
+			got = append(got, "stop")
+		default:
+			t.Fatal(d)
+		}
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("Grail %v, Rails %v", got, want)
+	}
+}
