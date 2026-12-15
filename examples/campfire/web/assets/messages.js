@@ -189,6 +189,8 @@ async function refresh() {
       for (const [id, notice] of latestNotice) {
         if (notice.revision > started) renderBadge(id, notice.unread)
       }
+      const notified = announcement.firstChild?.pathname
+      if (notified && !document.querySelector(`nav a[href="${notified}"] .unread`)) announcement.replaceChildren()
       keepBoostForms(conversation, () => refreshTimeline(timeline, doc))
       if (outbox.childElementCount) timeline.querySelectorAll(":scope > article").forEach(reconcile)
       const card = position && timeline.querySelector("#" + position.id)
@@ -374,12 +376,28 @@ function fallback() {
   return events
 }
 
-function notice(id, at, unread) {
+// A single live announcement sits outside the replaceable sidebar.
+// Use only the room name already visible to this session.
+const announcement = document.createElement("div")
+announcement.id = "room-alert"
+announcement.role = "status"
+document.body.append(announcement)
+
+function notice(id, at, unread, alert = false) {
   // Read receipts and message jobs travel on independent streams.
   const previous = latestNotice.get(id)
   if (previous && (at < previous.at || (at === previous.at && unread))) return
   latestNotice.set(id, {at, unread, revision: ++revision})
   renderBadge(id, unread)
+  const path = "/rooms/" + id
+  if (!unread && announcement.firstChild?.pathname === path) announcement.replaceChildren()
+  if (!alert) return
+  const link = document.querySelector(`nav a[href="${path}"]`)
+  if (!link || link.hasAttribute("aria-current")) return
+  const target = document.createElement("a")
+  target.href = path
+  target.textContent = "New message in " + link.textContent.replace(/^● /, "")
+  announcement.replaceChildren(target)
 }
 
 function renderBadge(id, unread) {
@@ -500,7 +518,7 @@ function connectRoom(events, delay = 1000) {
     } else if (identifier === reads && message) {
       notice(message.room_id, message.at, false)
     } else if (identifier === unreads && message) {
-      notice(message.roomId, message.at, true)
+      notice(message.roomId, message.at, true, message.alert)
     } else if (identifier === updates && message) {
       if (patchTimeline(message)) follow()
       else refresh().then(follow)

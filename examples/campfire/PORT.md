@@ -483,6 +483,39 @@ With `GRAIL_TEST_URL` set, run `go test ./examples/campfire/web -run '^$' -bench
 
 Campfire’s `rooms_list_controller.js` reloads the sidebar when the unread channel connects. Grail establishes both notice cursors before subscribing to the room, whose first frame triggers the refresh. This covers changes between page render and subscription with one request. Notices received during the request are replayed over the returned sidebar. [The Chrome test](testdata/live.mjs) holds two real responses while a message arrives and a second tab reads it. It checks both snapshots, the resulting badges and delayed, tied and later notices. The upstream `system/unread_rooms_test.rb` and `channels/unread_rooms_channel_test.rb` passed together in Rails (7 tests, 51 assertions).
 
+## Live alerts
+
+Upstream `Message::Mentionee` identifies signed references and
+`Room::MessagePusher` filters device subscriptions. Campfire uses the
+same preference rules for [live Cable alerts](web/cable.go). Only tabs
+with a live connection receive alerts. Offline Web Push, device registration
+and provider retries remain [product work](#campfire-product-backlog).
+
+The worker adds the message ID to its existing private unread event.
+An old event without that ID can still update a badge. At delivery the
+socket checks the original membership, session, active account, presence,
+preference and current message in one PostgreSQL statement. The sender
+receives no alert. Mentions require a verified slot for the receiving user.
+Plain @names and unsigned labels do not qualify. A later unread cannot
+revive an alert from before the last read. Authorization holds at the
+statement snapshot. It cannot recall a frame already sent.
+
+[Delivery tests](web/inline_test.go) exercise all four preferences,
+a ban, presence and rejoining the conversation after reading.
+[TestAlertRetry](notices_test.go) rejects the Cable insert in PostgreSQL,
+checks rollback and retries the same job. Editing away the mention leaves
+the unread update intact. Removing the membership prevents both.
+[Chromium](testdata/live.mjs) picks a recipient in the composer and checks
+the alert link in another room while a sidebar response is delayed.
+A second tab clears the alert by reading the room. Only the room ID,
+timestamp and optional alert flag reach the browser.
+
+This adds 75 net application lines with no framework, generated or schema
+changes. It reuses the room preference, worker and unread channel.
+The delivery check still takes one statement per receiving socket.
+It can now fetch up to 32 KiB of markup per socket and verify signatures
+for mention alerts. Build time, archive size and allocations are unmeasured.
+
 ## Composing, editing and deleting
 
 Compare Campfire’s `composer_controller.js`, `messages_controller.js` and `form_controller.js` with Grail’s [editor](web/assets/editor.js) and [composer](web/assets/composer.js). The desktop quick reply and expanded editor use the same form validation, upload and delivery path. Up opens the author’s last visible edit link from an empty live composer. The server checks access again. Grail navigates to a separate edit page where upstream edits inline.
@@ -642,7 +675,7 @@ features such as Slack and Discord importers can wait once shared historical
 writes and retries are verified.
 
 1. **Live collaboration.** Compare mentions with the upstream system tests.
-2. **Media and notifications.** Add video posters, voice notes, mentions, boosts, device subscriptions and delivery retries. Keep real outbound delivery disabled in tests.
+2. **Media and notifications.** Add video posters, voice notes, offline device subscriptions and provider delivery retries. Keep real outbound delivery disabled in tests.
 3. **Search and integrations.** Compare stemming and mixed-language tokenization on larger histories. Separate link previews, bots and webhooks from ordinary browser requests.
 4. **Imports and operational parity.** Translate Slack and Discord into shared historical writes. Enforce unique origin keys and safe retries across workers. Revisit caching, PWA behavior and deployment only after correctness comparisons.
 
@@ -690,7 +723,7 @@ the shared caches. Ordinary messages keep the existing cached path.
 with a colon, then checks the two signed IDs on the edit page. The caret
 must leave the non-editable mention so typing can continue. A second
 session sees both the post and the edit, then reloads the saved message.
-Quoting and tab drafts keep plain text. Notification delivery remains open.
+Quoting and tab drafts keep plain text. See [live alerts](#live-alerts) for delivery.
 
 The picker adds 39 net application lines across Go, JavaScript and
 templates. It reuses the two suggestion endpoints and adds no framework
@@ -737,17 +770,6 @@ content and URLs. A forged token or unavailable target becomes plain
 the emoji and removal of the mentioned member. A viewer removed from the
 room cannot reload or search for the message. The same signed references
 in two rooms produce different visible labels and mentioned member IDs.
-
-Upstream `Message::Mentionee` identifies members named in the message.
-`Room::MessagePusher` separately filters device subscriptions. Following
-`test/models/room/push_test.rb`, the trial rechecks candidate users for
-one message in one query using the [unread scope](chat/message.go).
-The author and a member of another room stay excluded even when supplied
-as candidates. All four notification settings are exercised with and
-without a mention. A ban, an active presence lease or membership removal
-suppresses delivery eligibility even with the original mention list.
-Unbanning and leaving the active visit restore eligibility. This checks
-user selection only. Device subscriptions and delivery remain open.
 
 With resolved text stored in the body column, PostgreSQL search still
 finds the message by the departed member's name and deleted emoji.

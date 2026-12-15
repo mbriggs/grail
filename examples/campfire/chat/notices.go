@@ -5,11 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"grail/arel"
 	"grail/cable"
 	"grail/job"
 	"grail/record"
+	"grail/richtext"
+	"grail/signed"
 )
 
 type unreadPage struct {
@@ -31,11 +36,12 @@ func UnreadHandler() job.Handler {
 }
 
 // RoomNotice is internal to the retained log. The socket verifies the original
-// membership and sends only the room and timestamp to the browser.
+// membership before sending activity. The message key stays server-side.
 type RoomNotice struct {
 	MembershipID int64
 	RoomID       int64
 	At           float64
+	MessageID    int64 `json:",omitempty"`
 }
 
 func UnreadTopic(user int64) string { return fmt.Sprintf("user:%d:unreads", user) }
@@ -44,14 +50,60 @@ func noticeRecipients(q record.Relation[Membership]) record.Relation[Membership]
 	return q.Where(Memberships.UnreadAt.IsNotNull().Or(disconnected().Not()))
 }
 
-func (n RoomNotice) Visible(ctx context.Context, db record.DB, s Session, unread bool) (bool, error) {
+// Delivery checks the session, membership lifetime, presence, preference and
+// current message in one snapshot. Read receipts and legacy unread notices
+// without a message key can change the badge but never trigger an alert.
+func (n RoomNotice) Delivery(ctx context.Context, db record.DB, s Session, unread bool, links *signed.Verifier[string]) (visible, alert bool, err error) {
 	q := s.RoomMembership(n.RoomID).Where(Memberships.ID.Eq(n.MembershipID))
-	if unread {
-		q = noticeRecipients(q)
-	} else {
-		q = q.Where(Memberships.UnreadAt.IsNull())
+	if !unread {
+		visible, err = q.Where(Memberships.UnreadAt.IsNull()).Exists(ctx, db)
+		return visible, false, err
 	}
-	return q.Exists(ctx, db)
+	q = noticeRecipients(q)
+	if n.MessageID == 0 {
+		visible, err = q.Exists(ctx, db)
+		return visible, false, err
+	}
+	other := Messages.Where(Messages.ID.Eq(n.MessageID), Messages.RoomID.Eq(n.RoomID), Messages.CreatorID.Ne(s.UserID))
+	body := arel.Scalar[*Membership](Messages.BodyHtml.SelectFrom(other))
+	type recipient struct {
+		Involvement string
+		UnreadAt    *time.Time `db:"unread_at"`
+		Away        bool
+		Markup      *string
+	}
+	rows, err := record.Scan[recipient](ctx, db, q.Query().Project(Memberships.Involvement, Memberships.UnreadAt, disconnected().As("away"), body.As("markup")))
+	if err != nil || len(rows) == 0 {
+		return false, false, err
+	}
+	r := rows[0]
+	// If a read cleared this message, a later unread must not rearm it.
+	if !r.Away || r.Markup == nil || r.UnreadAt == nil || float64(r.UnreadAt.UnixMicro())/1e6 > n.At {
+		return true, false, nil
+	}
+	switch r.Involvement {
+	case "everything":
+		return true, true, nil
+	case "mentions":
+		return true, mentionsUser(*r.Markup, links, s.UserID), nil
+	}
+	return true, false, nil
+}
+
+func mentionsUser(markup string, links *signed.Verifier[string], user int64) bool {
+	if links == nil || !strings.Contains(markup, "<action-text-attachment") {
+		return false
+	}
+	doc, err := richtext.Scan(markup, links.Verify)
+	if err != nil {
+		return false
+	}
+	for _, gid := range doc.References() {
+		if kind, id := inlineKey(gid); kind == "User" && id == user {
+			return true
+		}
+	}
+	return false
 }
 
 // Commit each page and its cursor together, then release the transaction.
@@ -71,7 +123,7 @@ func broadcastPage(ctx context.Context, tx pgx.Tx, msg *Message, cursor *job.Cur
 	}
 	batch := make([]cable.Broadcast, 0, min(size, len(members)))
 	for _, m := range members[:min(size, len(members))] {
-		data, err := json.Marshal(RoomNotice{m.ID, msg.RoomID, float64(msg.CreatedAt.UnixMicro()) / 1e6})
+		data, err := json.Marshal(RoomNotice{MembershipID: m.ID, RoomID: msg.RoomID, At: float64(msg.CreatedAt.UnixMicro()) / 1e6, MessageID: msg.ID})
 		if err != nil {
 			return err
 		}
@@ -92,7 +144,7 @@ func broadcastRead(ctx context.Context, tx pgx.Tx, user, room, member int64) err
 	if err := tx.QueryRow(ctx, "SELECT extract(epoch FROM clock_timestamp())::float8").Scan(&at); err != nil {
 		return err
 	}
-	data, err := json.Marshal(RoomNotice{member, room, at})
+	data, err := json.Marshal(RoomNotice{MembershipID: member, RoomID: room, At: at})
 	if err != nil {
 		return err
 	}

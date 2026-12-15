@@ -16,17 +16,6 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
   before changing how the generator mounts existing resources. Exercise a
   public catalog, private orders and login recovery on both engines.
 
-## Then · Complete the Campfire workflow
-
-- [ ] **Inline references ([D49](../DECISIONS.md#d49-how-should-applications-resolve-inline-references)).**
-  Take mention candidates from the [live composer](../examples/campfire/PORT.md#signed-message-workflow)
-  through notification delivery, including removal before a retry.
-  Keep unread updates independent of push preferences.
-
-Stop porting a product feature once its reusable behavior has a regression
-and a real caller. Keep [product integrations](../examples/campfire/PORT.md#campfire-product-backlog)
-separate.
-
 ## Before 1.0 · Reduce persistence build costs
 
 - [ ] **Connected packages.** Repeat the [package comparison](record.md#package-boundary-trial)
@@ -60,6 +49,10 @@ separate.
   and migration with queued work.
 
 ## Completion standard
+
+Stop porting a product feature once its reusable behavior has a regression
+and a real caller. Keep [product integrations](../examples/campfire/PORT.md#campfire-product-backlog)
+separate.
 
 Use the [eight measures](../DESIGN.md#evaluating-a-change) and
 [verification guide](../CORRECTNESS.md). Show the application before and

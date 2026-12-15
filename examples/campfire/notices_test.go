@@ -18,6 +18,7 @@ import (
 	"grail/examples/campfire/chat"
 	"grail/examples/campfire/web"
 	"grail/job"
+	"grail/record"
 )
 
 type roomSocket struct {
@@ -211,7 +212,7 @@ func TestUnreadChannel(t *testing.T) {
 	check(t, err)
 	check(t, worker.Drain(ctx))
 	head(2, 1)
-	ok, err := notice.Visible(ctx, db, beaSession, true)
+	ok, _, err := notice.Delivery(ctx, db, beaSession, true, nil)
 	check(t, err)
 	if ok {
 		t.Fatal("old notice crossed membership lifetimes")
@@ -426,5 +427,76 @@ func TestCampfireStartupRejectsFallbackAlone(t *testing.T) {
 	t.Setenv("CAMPFIRE_FALLBACK_STREAM_KEY", "retired")
 	if err := run(nil); err == nil || !strings.Contains(err.Error(), "CAMPFIRE_FALLBACK_STREAM_KEY") || strings.Contains(err.Error(), "retired") {
 		t.Fatal(err)
+	}
+}
+
+// No recipient list is frozen in the job. Fail the actual cable append,
+// then let an edit or a membership removal win before the retry.
+func TestAlertRetry(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), database(t)
+	installed(t, db)
+	_, err := db.Exec(ctx, `INSERT INTO users(name,email_address,password_digest) VALUES ('Bea','bea@example.org','unused');
+ INSERT INTO memberships(room_id,user_id) VALUES (1,2)`)
+	check(t, err)
+	s := chat.Sessions
+	session, err := s.Create(ctx, db, s.UserID.Set(2), s.TokenDigest.Set("test"), s.UserAgent.Set("browser"), s.IPAddress.Set("127.0.0.1"))
+	check(t, err)
+	links, err := streamVerifier(testStreamKey, "")
+	check(t, err)
+	token, err := links.SignURL("gid://campfire/User/2", time.Time{})
+	check(t, err)
+	ada := chat.User{ID: 1}
+	worker, err := buildWorker(db, web.Config{}, []string{"campfire.broadcast_unread"})
+	check(t, err)
+	log := cable.Postgres{DB: db}
+	for _, change := range []string{"unchanged", "edit", "leave"} {
+		pos, err := log.Head(ctx, chat.UnreadTopic(2))
+		check(t, err)
+		msg, err := ada.Post(ctx, db, 1, chat.Post{Attachables: links, Rich: true, Body: `Hi <action-text-attachment sgid="` + token + `"></action-text-attachment>`})
+		check(t, err)
+		_, err = db.Exec(ctx, `ALTER TABLE grail_cable.messages ADD CONSTRAINT reject_alert CHECK (topic NOT LIKE '%:unreads') NOT VALID`)
+		check(t, err)
+		if err := worker.Drain(ctx); !record.Constraint(err, record.CheckViolation, "reject_alert") {
+			t.Fatalf("append failure: %v", err)
+		}
+		after, err := log.Head(ctx, chat.UnreadTopic(2))
+		check(t, err)
+		if after != pos {
+			t.Fatal("rolled back event escaped")
+		}
+		switch change {
+		case "edit":
+			check(t, ada.EditMessage(ctx, db, 1, msg.ID, "Hi @Bea"))
+		case "leave":
+			_, err = db.Exec(ctx, "DELETE FROM memberships WHERE user_id=2")
+			check(t, err)
+		}
+		tag, err := db.Exec(ctx, `ALTER TABLE grail_cable.messages DROP CONSTRAINT reject_alert;
+ UPDATE grail_jobs.pending SET available_at=clock_timestamp()
+ WHERE queue='campfire.broadcast_unread' AND attempts=1 AND failed_at IS NULL AND claim_token IS NULL`)
+		check(t, err)
+		if tag.RowsAffected() != 1 {
+			t.Fatal("missing retry")
+		}
+		check(t, worker.Drain(ctx))
+		entries, err := log.Read(ctx, chat.UnreadTopic(2), pos, 2)
+		check(t, err)
+		if change == "leave" {
+			if len(entries) != 0 {
+				t.Fatal("former member received activity")
+			}
+			continue
+		}
+		if len(entries) != 1 {
+			t.Fatalf("%s: %d unread events", change, len(entries))
+		}
+		var notice chat.RoomNotice
+		check(t, json.Unmarshal(entries[0].Payload, &notice))
+		visible, alert, err := notice.Delivery(ctx, db, session, true, links)
+		check(t, err)
+		if !visible || alert != (change == "unchanged") {
+			t.Fatalf("%s: visible=%t alert=%t", change, visible, alert)
+		}
 	}
 }

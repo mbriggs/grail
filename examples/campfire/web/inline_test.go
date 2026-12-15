@@ -17,7 +17,6 @@ import (
 	"grail/cache"
 	"grail/examples/campfire/chat"
 	"grail/internal/testdb"
-	"grail/record"
 	"grail/richtext"
 	"grail/signed"
 )
@@ -187,55 +186,51 @@ func (r inlineResult) display(t *testing.T) richtext.Content {
 	return c
 }
 
-// Room::MessagePusher checks delivery eligibility separately from
-// Message::Mentionee. Resolve a single message against current membership.
-func checkPushCandidates(t *testing.T, db *countedQueries, msg chat.Message, mentions []int64, want ...int64) {
-	t.Helper()
-	m, u := chat.Memberships, chat.Users
-	active := u.Where(u.Status.Eq("active"))
-	interested := m.Involvement.Eq("everything").Or(m.Involvement.Eq("mentions").And(m.UserID.In(mentions...)))
-	q := chat.DisconnectedPeers(msg.RoomID, msg.CreatorID).Where(m.UserID.InQuery(u.ID.SelectFrom(active)), interested).Order(m.UserID.Asc())
-	db.calls.Store(0)
-	got, err := record.Pluck(t.Context(), db, m.UserID.SelectFrom(q))
-	if err != nil || db.calls.Load() != 1 || !slices.Equal(got, want) {
-		t.Fatalf("push candidates %v, want %v, queries %d: %v", got, want, db.calls.Load(), err)
-	}
-}
-
-func exercisePushCandidates(t *testing.T, db *countedQueries, msg chat.Message, mentions []int64) {
-	t.Helper()
+// Exercise the actual socket decision with the same retained event after
+// changes in presence, involvement, account state and membership.
+func exerciseAlerts(t *testing.T, db *countedQueries, msg chat.Message, v *signed.Verifier[string]) func(bool, bool) {
 	ctx := t.Context()
 	ada := chat.User{ID: 1}
-	for _, tc := range []struct {
-		setting       string
-		plain, tagged []int64
-	}{
-		{"nothing", nil, nil},
-		{"invisible", nil, nil},
-		{"everything", []int64{1}, []int64{1}},
-		{"mentions", nil, []int64{1}},
-	} {
-		if err := ada.SetInvolvement(ctx, db, msg.RoomID, tc.setting); err != nil {
-			t.Fatal(err)
-		}
-		checkPushCandidates(t, db, msg, nil, tc.plain...)
-		checkPushCandidates(t, db, msg, mentions, tc.tagged...)
-	}
-	status := func(value string) {
-		t.Helper()
-		if _, err := chat.Users.Update(ctx, db, ada.ID, chat.Users.Status.Set(value)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	status("banned")
-	checkPushCandidates(t, db, msg, mentions)
-	status("active")
-	checkPushCandidates(t, db, msg, mentions, 1)
 	s := chat.Sessions
 	session, err := s.Create(ctx, db, s.UserID.Set(1), s.TokenDigest.Set("session"), s.UserAgent.Set("test"), s.IPAddress.Set("127.0.0.1"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	m, err := session.RoomMembership(msg.RoomID).First(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	event := chat.RoomNotice{MembershipID: m.ID, RoomID: msg.RoomID, MessageID: msg.ID, At: float64(msg.CreatedAt.UnixMicro()) / 1e6}
+	check := func(wantVisible, wantAlert bool) {
+		t.Helper()
+		db.calls.Store(0)
+		visible, alert, err := event.Delivery(ctx, db, session, true, v)
+		if err != nil || db.calls.Load() != 1 || visible != wantVisible || alert != wantAlert {
+			t.Fatalf("visible=%t alert=%t statements=%d err=%v", visible, alert, db.calls.Load(), err)
+		}
+	}
+	plain, err := (chat.User{ID: msg.CreatorID}).Post(ctx, db, msg.RoomID, chat.Post{Body: "@Ada", Imported: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, setting := range []string{"nothing", "invisible", "everything", "mentions"} {
+		if err := ada.SetInvolvement(ctx, db, msg.RoomID, setting); err != nil {
+			t.Fatal(err)
+		}
+		event.MessageID = plain.ID
+		check(true, setting == "everything")
+		event.MessageID = msg.ID
+		check(true, setting == "everything" || setting == "mentions")
+	}
+	status := func(value string) {
+		if _, err := chat.Users.Update(ctx, db, ada.ID, chat.Users.Status.Set(value)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	status("banned")
+	check(false, false)
+	status("active")
+	check(true, true)
 	visit, err := session.Visit(ctx, db, msg.RoomID)
 	if err != nil {
 		t.Fatal(err)
@@ -243,11 +238,28 @@ func exercisePushCandidates(t *testing.T, db *countedQueries, msg chat.Message, 
 	if err := visit.Present(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	checkPushCandidates(t, db, msg, mentions)
+	check(true, false)
 	if err := visit.Leave(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	checkPushCandidates(t, db, msg, mentions, 1)
+	// Present marked the message read. Leaving must not rearm an old alert.
+	check(false, false)
+	next, err := (chat.User{ID: msg.CreatorID}).Post(ctx, db, msg.RoomID, chat.Post{Body: msg.BodyHtml, Rich: true, Attachables: v})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(true, false)
+	event.MessageID = next.ID
+	event.At = float64(next.CreatedAt.UnixMicro()) / 1e6
+	check(true, true)
+	if err := (chat.User{ID: msg.CreatorID}).DeleteMessage(ctx, db, msg.RoomID, plain.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := (chat.User{ID: msg.CreatorID}).DeleteMessage(ctx, db, msg.RoomID, next.ID); err != nil {
+		t.Fatal(err)
+	}
+	check(true, false)
+	return check
 }
 
 func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string], ada, wave, bea, invalid string, browser bool) {
@@ -338,9 +350,7 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 	if got := inlineLookup(t, db, v, 1, page...); db.calls.Load() != 1 || len(got.Labels) != 3*chat.PageSize || !slices.Equal(got.Mentions, []int64{1}) {
 		t.Fatalf("page: %+v", got)
 	}
-	// Include the author and a member of another room. Neither qualifies.
-	mentions := append(slices.Clone(r.Mentions), row.CreatorID, 2)
-	exercisePushCandidates(t, db, row, mentions)
+	checkAlert := exerciseAlerts(t, db, row, v)
 	// A replay of the same event must resolve current membership again.
 	renderer := messageRenderer{db: db, links: v, cache: cache.NewMemory[string](1 << 20)}
 	payload, err := json.Marshal(map[string]any{"action": "replace", "id": row.ID})
@@ -377,7 +387,7 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 		t.Fatal(after)
 	}
 	row = load()
-	checkPushCandidates(t, db, row, mentions)
+	checkAlert(false, false)
 	r = lookup(row.BodyHtml)
 	if len(r.Mentions) != 0 {
 		t.Fatal(r.Mentions)

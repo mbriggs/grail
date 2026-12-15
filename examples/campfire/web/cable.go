@@ -108,14 +108,18 @@ func (c *applicationConnection) roomNotices(unread bool) actioncable.Subscribe {
 				if err := json.Unmarshal(msg.Payload, &notice); err != nil {
 					return err
 				}
-				visible, err := notice.Visible(ctx, c.db, s, unread)
+				visible, alert, err := notice.Delivery(ctx, c.db, s, unread, c.links)
 				if err != nil {
 					return err
 				}
 				if !visible {
 					continue
 				}
-				if err := send(ctx, map[string]any{key: notice.RoomID, "at": notice.At}); err != nil {
+				activity := map[string]any{key: notice.RoomID, "at": notice.At}
+				if alert {
+					activity["alert"] = true
+				}
+				if err := send(ctx, activity); err != nil {
 					return err
 				}
 			}

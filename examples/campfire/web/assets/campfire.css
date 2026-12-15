@@ -85,6 +85,7 @@ header a + form { margin-left: .5rem }
 textarea, .search input { min-width: 0; flex: 1; font: inherit; resize: vertical; border-radius: .8rem; padding: .7rem; border: 1px solid #c5c4c1 }
 .search { margin-top: 1.2rem; font-size: .9rem }
 .search button { background: light-dark(#e4e3df, #34363a); color: light-dark(#212121, #f5f4f1) }
+#room-alert a { position: fixed; inset: 1rem 1rem auto auto; z-index: 5; max-width: min(24rem, 90vw); overflow-wrap: anywhere; padding: .75rem 1rem; border-radius: .6rem; background: light-dark(#24211e, #ffead7); color: light-dark(white, #24211e) }
 .unread { color: light-dark(#b64013, #ffab80); font-size: .8rem }
 #timeline article.anchor { background: light-dark(#fff4df, #483821); border-color: #dda34a }
 .editor { flex: 1; min-width: 0; border: 1px solid #c5c4c1; border-radius: .85rem; background: light-dark(white, #202124); overflow: hidden; text-align: left }
