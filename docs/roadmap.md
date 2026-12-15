@@ -9,15 +9,15 @@ A checked item moves to the [coverage ledger](../COVERAGE.md) with its
 regression and limits. Earlier trials remain in the [view study](view-study.md),
 [record study](record.md) and [formal investigation](formal.md).
 
-## Now · Deliver a restock message through a configured worker
+## Now · Bound mailbox cleanup after downtime
 
-- [ ] **Stockroom delivery.** Connect the [external delivery path](../examples/store/README.md#preview-and-delivery)
-  to worker startup. Keep local capture as the default. Reject partial
-  configuration before claiming work. Compare Rails delivery method
-  selection and exercise the existing MIME provider contract against a
-  local TLS server. Check redirect refusal, cancellation, retry identity,
-  unsubscribe before retry and diagnostic redaction. Keep provider choice
-  in the application and remove superseded test-only transport code.
+- [ ] **Inbound backlog.** [Stockroom retention](../examples/store/README.md#inbound-retention)
+  currently deletes every expired receipt in one statement. Compare Rails'
+  per-receipt incineration. Limit the work per worker turn, let delivery
+  proceed between pages and preserve the strict cutoff. Exercise multiple
+  workers, a concurrent operator retry, failed cleanup and restart against
+  PostgreSQL. Check the plan and statement count on a large backlog.
+  Keep explicit whole-range cleanup available to callers.
 
 ## Before release · Operate a port
 

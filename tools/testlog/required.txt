@@ -152,3 +152,6 @@ github.com/mbriggs/grail/examples/sqlite.TestAbandonedPhoto
 github.com/mbriggs/grail/examples/sqlite.TestLocationEdits
 github.com/mbriggs/grail/examples/store.TestReplyWorker
 github.com/mbriggs/grail/examples/store.TestReplyMaintenance
+github.com/mbriggs/grail/examples/store.TestDeliveryWorker
+github.com/mbriggs/grail/examples/store/inventory.TestRestockMail
+github.com/mbriggs/grail/examples/store/inventory.TestMailProvider

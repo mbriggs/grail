@@ -50,7 +50,7 @@ func enqueueRestockMail(t *testing.T, db *pgxpool.Pool, name, recipient string) 
 	return sub
 }
 
-// D20 trial. A local provider accepts message/rfc822 over HTTP. The
+// A local provider accepts message/rfc822 over HTTPS. The
 // subscription is resolved again on each attempt, before any network I/O.
 func TestRestockMail(t *testing.T) {
 	t.Parallel()
@@ -60,8 +60,8 @@ func TestRestockMail(t *testing.T) {
 	var attempts atomic.Int32
 	type delivery struct{ id, plain, html string }
 	bodies := make(chan delivery, 3)
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != "POST" || r.Header.Get("Content-Type") != "message/rfc822" {
+	provider := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" || r.Header.Get("Authorization") != "Bearer local" || r.Header.Get("Content-Type") != "message/rfc822" {
 			w.WriteHeader(400)
 			return
 		}
@@ -89,7 +89,10 @@ func TestRestockMail(t *testing.T) {
 		w.WriteHeader(http.StatusAccepted)
 	}))
 	defer provider.Close()
-	m := RestockMailer{From: "alerts@example.org", Origin: "https://store.example.org", Send: func(ctx context.Context, wire []byte) error { return sendRestock(ctx, provider, wire) }}
+	m, err := (RestockMailer{From: "alerts@example.org", Origin: "https://store.example.org"}).WithProvider(provider.URL, "local", provider.Client().Transport)
+	if err != nil {
+		t.Fatal(err)
+	}
 	preview, err := m.Preview()
 	if err != nil {
 		t.Fatal(err)
@@ -160,7 +163,7 @@ func TestRestockMail(t *testing.T) {
 	// A handler failure must restore the subscriber, then retry the same receipt.
 	router := mailbox.Router{Attempts: 2, Wait: job.Fixed(time.Hour, 0)}
 	worked, err := router.ProcessOne(ctx, db, func(ctx context.Context, tx pgx.Tx, msg *mail.Message) error {
-		if err := routeStop(ctx, tx, msg); err != nil {
+		if err := m.routeStop(ctx, tx, msg); err != nil {
 			return err
 		}
 		return abort
@@ -168,7 +171,7 @@ func TestRestockMail(t *testing.T) {
 	if !worked || !errors.Is(err, abort) {
 		t.Fatal(worked, err)
 	}
-	if worked, err := router.ProcessOne(ctx, db, routeStop); worked || err != nil {
+	if worked, err := router.ProcessOne(ctx, db, m.routeStop); worked || err != nil {
 		t.Fatal("early delivery", worked, err)
 	}
 	if exists, err := Subscribers.Where(Subscribers.Token.Eq(first)).Exists(ctx, db); err != nil || !exists {
@@ -182,10 +185,10 @@ func TestRestockMail(t *testing.T) {
 	}
 	routeReply := func(delivered, bounced int) {
 		t.Helper()
-		if worked, err := router.ProcessOne(ctx, db, routeStop); !worked || err != nil {
+		if worked, err := router.ProcessOne(ctx, db, m.routeStop); !worked || err != nil {
 			t.Fatal(worked, err)
 		}
-		if worked, err := router.ProcessOne(ctx, db, routeStop); worked || err != nil {
+		if worked, err := router.ProcessOne(ctx, db, m.routeStop); worked || err != nil {
 			t.Fatal(worked, err)
 		}
 		var good, rejected int
@@ -313,7 +316,7 @@ func TestUnsubscribeCommitReply(t *testing.T) {
 			}
 			defer conn.Close(context.Background())
 			router := mailbox.Router{}
-			worked, err := router.ProcessOne(ctx, conn, routeStop)
+			worked, err := router.ProcessOne(ctx, conn, (RestockMailer{}).routeStop)
 			fault.Check(t)
 			if worked || err == nil {
 				t.Fatalf("uncertain commit worked=%t err=%v", worked, err)
@@ -348,7 +351,7 @@ func TestUnsubscribeCommitReply(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if worked, err := router.ProcessOne(ctx, db, routeStop); worked != rejected || err != nil {
+			if worked, err := router.ProcessOne(ctx, db, (RestockMailer{}).routeStop); worked != rejected || err != nil {
 				t.Fatal(worked, err)
 			}
 			checkState(false)
@@ -436,26 +439,6 @@ func TestRestockAcknowledgement(t *testing.T) {
 			}
 		})
 	}
-}
-
-func sendRestock(ctx context.Context, provider *httptest.Server, wire []byte) error {
-	req, err := http.NewRequestWithContext(ctx, "POST", provider.URL, bytes.NewReader(wire))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "message/rfc822")
-	res, err := provider.Client().Do(req)
-	if err != nil {
-		return err
-	}
-	defer res.Body.Close()
-	if res.StatusCode == http.StatusServiceUnavailable {
-		return ErrMailUnavailable
-	}
-	if res.StatusCode != http.StatusAccepted {
-		return errors.New(res.Status)
-	}
-	return nil
 }
 
 func TestRailsRestockPreview(t *testing.T) {
@@ -587,8 +570,59 @@ func TestUnsubscribeAddress(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := routeStop(t.Context(), nil, msg); !errors.Is(err, mailbox.ErrBounce) {
+		if err := (RestockMailer{}).routeStop(t.Context(), nil, msg); !errors.Is(err, mailbox.ErrBounce) {
 			t.Errorf("%s: %v", header, err)
+		}
+	}
+}
+
+func TestMailProvider(t *testing.T) {
+	t.Parallel()
+	m := RestockMailer{Origin: "https://store.example.org", From: "alerts@example.org"}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var followed atomic.Bool
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/cancel":
+			_, _ = io.Copy(io.Discard, r.Body)
+			cancel()
+			select {
+			case <-r.Context().Done():
+			case <-time.After(5 * time.Second):
+				t.Error("provider did not see cancellation")
+			}
+		case "/redirect":
+			http.Redirect(w, r, "/leak", http.StatusTemporaryRedirect)
+		case "/leak":
+			followed.Store(true)
+			w.WriteHeader(http.StatusAccepted)
+		default:
+			http.Error(w, "private diagnostics", http.StatusForbidden)
+		}
+	}))
+	defer server.Close()
+	for _, tc := range []struct{ url, token string }{
+		{"http://example.org", "private"}, {"https://private@example.org", "private"},
+		{server.URL + "#private", "private"}, {server.URL, ""}, {server.URL, "private\r\nheader"},
+	} {
+		if _, err := m.WithProvider(tc.url, tc.token, nil); err == nil || strings.Contains(err.Error(), "private") {
+			t.Fatal("accepted malformed settings or leaked token")
+		}
+	}
+	invalid := m
+	invalid.From = "private"
+	if _, err := invalid.WithProvider(server.URL, "private", nil); err == nil || strings.Contains(err.Error(), "private") {
+		t.Fatal("invalid sender")
+	}
+	for _, path := range []string{"/redirect", "/reject", "/cancel"} {
+		configured, err := m.WithProvider(server.URL+path, "private", server.Client().Transport)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = configured.Send(ctx, []byte("private payload"))
+		if err == nil || strings.Contains(err.Error(), "private") || followed.Load() || errors.Is(err, context.Canceled) != (path == "/cancel") {
+			t.Fatalf("unexpected %s result: %v", path, err)
 		}
 	}
 }

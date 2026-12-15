@@ -85,7 +85,7 @@ go build -o ./stockroom .
 
 Use `grail jobs:processes` in another terminal to see their PIDs and shared supervisor ID. Interrupt the parent to drain both services. Each process opens its own database pool.
 
-The worker checks for [missed concurrency releases](../../job/README.md#recovering-blocked-jobs) alongside batch maintenance. Mail stays in PostgreSQL. Run `go run . work` to drain ready jobs or `go run . worker` to keep polling until SIGTERM or interrupt. Use `grail jobs:processes` to inspect [supervised services](../../job/README.md#supervising-workers-and-schedulers). The one-shot drain runs without registration. Use `grail jobs:status stockroom.restock` to inspect delivery. See [queue administration](../../job/README.md#queue-administration) for pause, resume and failure recovery. A failed attempt rolls back handler writes. Serialization failures and deadlocks share a three-attempt budget with polynomial delays and jitter. Other transient errors use the five-attempt default. Exhausted jobs are parked for inspection. A subscription lasts across restocks until canceled. The [job resolver](../../job/README.md#job-arguments-and-record-references) reloads SubscriberID under a shared lock and verifies ProductID. Cancellation before processing discards the delivery. The job keeps the original product name and uses the current subscriber address. Use test addresses because the mailbox stores addresses and unsubscribe links in plain text.
+The worker checks for [missed concurrency releases](../../job/README.md#recovering-blocked-jobs) alongside batch maintenance. By default mail stays in PostgreSQL. Run `go run . work` to drain ready jobs or `go run . worker` to keep polling until SIGTERM or interrupt. Use `grail jobs:processes` to inspect [supervised services](../../job/README.md#supervising-workers-and-schedulers). The one-shot drain runs without registration. Use `grail jobs:status stockroom.restock` to inspect delivery. See [queue administration](../../job/README.md#queue-administration) for pause, resume and failure recovery. A failed attempt rolls back handler writes. Serialization failures and deadlocks share a three-attempt budget with polynomial delays and jitter. Other transient errors use the five-attempt default. Exhausted jobs are parked for inspection. A subscription lasts across restocks until canceled. The [job resolver](../../job/README.md#job-arguments-and-record-references) reloads SubscriberID under a shared lock and verifies ProductID. Cancellation before processing discards the delivery. The job keeps the original product name and uses the current subscriber address. Use test addresses because the mailbox stores addresses and unsubscribe links in plain text.
 
 Edit and delete forms submit the integer lock_version. A stale version returns 409. A successful update increments the version, and unchanged submissions preserve it. The Product update also locks the row before comparing stock so concurrent restocks enqueue only once. The model writes changed fields and reads subscribers in [pages of 500](inventory/restock.go). Each page uses PostgreSQL COPY to enqueue one job per subscriber in the same transaction. The [rollback test](batches_test.go) forces the third COPY to fail, verifies the original stock and empty queue, then retries all 1,003 subscribers. It also verifies [administrative clear events](../../job/README.md#job-events) at 500, 1,000 and 1,003 completed members when an operator cancels the queued deliveries. Each restock with subscribers creates one [job batch](../../job/README.md#job-batches). Run `grail jobs:batches` before and after draining mail to see pending, completed and failed counts. If any deliveries exhaust retries, the worker captures one summary for `inventory@example.invalid` through `stockroom.restock_failed`. The [callback producer](../../job/README.md#callback-enqueue-hooks) assigns priority -5 when all deliveries failed. Run the worker to finalize these batches. The summary records the original batch outcome even if an operator retries a delivery. A canceled subscription counts as a completed discard. Rolling back the update removes the batch and its jobs. Opening an edit form in two tabs and saving changes in both demonstrates stale edit protection. The second submission returns 409 and offers a reload link.
 
@@ -104,19 +104,35 @@ as private. The queue stores the text of errors returned by handlers.
 ### Preview and delivery
 
 From this directory run `go run . preview > restock.eml` to inspect a
-synthetic message without a database or a transport. The normal worker
+synthetic message without a database or a transport. The default worker
 [captures](../../mailer/capture.go) both alternatives per job in PostgreSQL.
 The mailbox command prints the plain part. Local capture, preview and
 delivery render the same [paired templates](inventory/restock_mailer)
 through [mailer.LoadViews](../../mailer/README.md#paired-templates).
 Local links remain relative. External links include the store origin.
 
-[RestockMailer](inventory/mailer.go) exercises a separate external worker
-path. Supply an HTTPS store origin, sender address and a Go function
-accepting the encoded message. Use DeliverOne in place of DeliverRestock
-for that queue. Running both would let either worker claim the same kind
-of job. [The test](inventory/mail_test.go) configures a local HTTP
-provider. Stockroom never contacts a provider by default.
+To send subscriber mail through a [provider](inventory/provider.go), set
+all four variables on every delivery worker. Use a test account first.
+The next drain can send any queued restock, including earlier retries.
+
+| Variable | Example or requirement |
+| --- | --- |
+| `STORE_MAIL_URL` | HTTPS endpoint accepting a POST of `message/rfc822` |
+| `STORE_MAIL_TOKEN` | Bearer token from the worker's secret environment |
+| `STORE_MAIL_FROM` | Bare address such as `alerts@shop.example.net` |
+| `STORE_MAIL_ORIGIN` | Public HTTPS origin such as `https://shop.example.net` for links |
+
+Leave all four empty for local capture. Partial settings fail startup
+before polling. The worker renders a preview to validate the sender and
+links without contacting the endpoint. It allows 15 seconds per request,
+refuses redirects and expects HTTP 202. A 503 requests a retry. Other
+failures use the queue's ordinary failure policy. The one-shot `work`
+command stops on the first failure, so run it again for the retry.
+Batch failure summaries still go to the local mailbox.
+
+Restart all workers together when changing transport. Local and remote
+workers compete for the same jobs. Keep the sender domain stable because
+it determines the Message-ID and which reply addresses the worker accepts.
 
 Stockroom uses the product ID in mail subjects when the name contains
 control characters or exceeds 128 UTF-8 bytes. This leaves space for MIME
@@ -154,9 +170,8 @@ and multiple recipients remain outside this example.
 Set `STORE_RELAY_PASSWORD` to enable the [inbound relay](../../mailbox/README.md)
 at `POST /inbound` with a 1 MiB limit. Use HTTPS or a TLS terminator
 configured through `GRAIL_TRUSTED_PROXIES`. Run `go run . work` to drain
-replies and notifications. Stockroom's example Reply-To uses
-`example.org`. Replace that domain in both mailer and handler and
-configure forwarding before using a real provider. The
+replies and notifications. Forward replies for `stop+TOKEN` at the sender
+domain to this relay. Local capture uses `example.org`. The
 [application check](replies_test.go) posts the same reply through a
 trusted proxy and direct TLS and runs the actual worker command.
 A 204 means PostgreSQL accepted the source and routing job together or

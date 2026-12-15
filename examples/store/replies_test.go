@@ -14,6 +14,7 @@ import (
 )
 
 func TestReplyWorker(t *testing.T) {
+	localMail(t)
 	ctx := t.Context()
 	db := testdb.Postgres(t, os.DirFS("db/migrate"))
 	t.Setenv("DATABASE_URL", db.Config().ConnString())

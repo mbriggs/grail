@@ -44,6 +44,14 @@ func subjectName(id int64, name string) string {
 	return name
 }
 
+func (m RestockMailer) domain() string {
+	if m.From == "" {
+		return "example.org"
+	}
+	_, domain, _ := strings.Cut(m.From, "@")
+	return domain
+}
+
 // Local capture keeps the example's paths. Mail clients need absolute links.
 func (m RestockMailer) message(e restock, base string) (mailer.Message, error) {
 	views, err := restockViews()
@@ -58,7 +66,7 @@ func (m RestockMailer) message(e restock, base string) (mailer.Message, error) {
 	}
 	return views.Render(m, page, mailer.Message{
 		Recipient: s.Email,
-		ReplyTo:   "stop+" + s.Token + "@example.org",
+		ReplyTo:   "stop+" + s.Token + "@" + m.domain(),
 		Subject:   subjectName(e.ProductID, e.Name) + " is back in stock",
 	})
 }
@@ -72,9 +80,8 @@ func (m RestockMailer) compose(id int64, event restock) (mailer.Message, error) 
 	if err != nil {
 		return mailer.Message{}, err
 	}
-	_, domain, _ := strings.Cut(m.From, "@")
 	msg.From = m.From
-	msg.ID = fmt.Sprintf("restock-%d@%s", id, domain)
+	msg.ID = fmt.Sprintf("restock-%d@%s", id, m.domain())
 	return msg, nil
 }
 

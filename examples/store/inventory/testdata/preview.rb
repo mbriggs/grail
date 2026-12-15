@@ -60,3 +60,27 @@ end
 # Compare against the original string because Mail accepts pre-encoded headers.
 subject = Mail.read_from_string(literal).subject
 abort "changed literal subject: #{subject.inspect}" unless subject == "=?UTF-8?B?VGVh?= is back in stock"
+
+# Changing the mailer's transport leaves composition alone. Neither
+# rendering a preview nor delivering through a custom method adds test mail.
+class Provider
+  def initialize(settings)
+    @outbox = settings.fetch(:outbox)
+  end
+
+  def deliver!(message)
+    @outbox << message.encoded
+  end
+end
+
+outbox = []
+StockroomMailer.add_delivery_method :provider, Provider, outbox: outbox
+StockroomMailer.delivery_method = :test
+StockroomMailer.preview(false).deliver_now
+captured = StockroomMailer.deliveries.fetch(0)
+StockroomMailer.delivery_method = :provider
+StockroomMailer.preview(false).encoded
+abort "preview sent mail" unless outbox.empty?
+StockroomMailer.preview(false).deliver_now
+abort "delivery method leaked" unless StockroomMailer.deliveries.size == 1 && outbox.size == 1
+abort "delivery changed content" unless inspect_message(captured.encoded) == inspect_message(outbox.first)

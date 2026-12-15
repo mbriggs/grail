@@ -1945,6 +1945,30 @@ The benchmark excludes network framing and live delivery.
 
 ## Mail boundaries
 
+[Stockroom delivery](examples/store/README.md#preview-and-delivery)
+selects one transport before polling. Before wiring it in, supplying just
+a token let `work` complete the job through local capture. The first TLS
+send from a different domain still directed replies to `example.org`.
+[Worker tests](examples/store/delivery_test.go) now reject partial settings
+on all three commands, drain that same job into a local TLS server, verify
+an empty local mailbox and process the resulting Reply-To address through
+the inbound queue. Only the test transport trusts the fixture certificate.
+
+[Action Mailer](examples/store/inventory/testdata/preview.rb) switches
+between test delivery and a registered provider while keeping the decoded
+message identical. Stockroom selects a Go sender at startup. [TLS tests](examples/store/inventory/mail_test.go)
+check bearer authorization, 307 refusal, cancellation, 503 retry identity
+and unsubscribe between attempts. [Diagnostic tests](examples/store/inventory/report_test.go)
+exercise an echoing or panicking sender. No external provider or DNS
+forwarding was tested. Cancellation cannot retract an accepted message.
+
+The application adds 85 production Go lines and removes the test-only
+HTTP sender. Four settings opt into the existing external path. No
+framework or generated code changed. Selection adds no SQL. Startup
+encodes one synthetic message in external mode. Each attempted send makes
+one POST after the subscription lookup. Build time, artifact size and
+allocations were unmeasured.
+
 [Stockroom retention](examples/store/README.md#inbound-retention) uses
 the existing maintenance worker. Before wiring it in, the [worker
 test](examples/store/replies_test.go) found the 31-day-old receipt still
@@ -2006,7 +2030,7 @@ orders the next acceptance tests.
 | solid_cable and rails/actioncable | Per-viewer authorization cost, delivery guarantees and broader client interoperability. [Retained streams](cable/shared_test.go) resume from saved positions on both engines. [Campfire](examples/campfire/testdata/live.mjs) reloads the visible window after missed edits, deletion and 45 new posts. |
 | rails/activerecord and rails/activemodel | Continue the [Active Record ledger](ACTIVE_RECORD.md), native SQL support, transactions, associations, validations, errors and dirty tracking |
 | rails/actionpack and rails/actionview | Routing, controllers, middleware, cookies, sessions, forms, rendering, helpers, streaming and request tests |
-| rails/actionmailer and rails/actionmailbox | Transport integration, MIME part handling and large retention backlogs |
+| rails/actionmailer and rails/actionmailbox | Provider-specific acknowledgements, MIME part handling and large retention backlogs |
 | rails/activestorage and rails/actiontext | Blob lifecycle, services, transformations, inline attachments and rich text beyond [Action Text fragment conversion](richtext/plain_text_test.go), [wrapper removal and edit stability](richtext/content_test.go) and [Campfire media](examples/campfire/media_test.go) |
 | rails/railties and rails/guides | Application lifecycle, configuration, generators, commands, testing support and documentation |
 

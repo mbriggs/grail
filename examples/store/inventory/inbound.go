@@ -12,21 +12,21 @@ import (
 	"github.com/mbriggs/grail/record"
 )
 
-func ProcessReply(ctx context.Context, db record.DB) (bool, error) {
+func (m RestockMailer) ProcessReply(ctx context.Context, db record.DB) (bool, error) {
 	router := mailbox.Router{Attempts: 2, Wait: job.Fixed(time.Hour, 0)}
-	return router.ProcessOne(ctx, db, routeStop)
+	return router.ProcessOne(ctx, db, m.routeStop)
 }
 
 // Stockroom accepts one unsubscribe address per reply. The subscription
 // token authorizes the change, independent of the sender's From header.
-func routeStop(ctx context.Context, tx pgx.Tx, msg *mail.Message) error {
+func (m RestockMailer) routeStop(ctx context.Context, tx pgx.Tx, msg *mail.Message) error {
 	to, err := msg.Header.AddressList("To")
 	if err != nil || len(msg.Header["To"]) != 1 || len(to) != 1 {
 		return mailbox.ErrBounce
 	}
 	local, domain, _ := strings.Cut(to[0].Address, "@")
 	token, ok := strings.CutPrefix(local, "stop+")
-	if !ok || !strings.EqualFold(domain, "example.org") || token == "" {
+	if !ok || !strings.EqualFold(domain, m.domain()) || token == "" {
 		return mailbox.ErrBounce
 	}
 	n, err := Subscribers.Where(Subscribers.Token.Eq(token)).DeleteAll(ctx, tx)

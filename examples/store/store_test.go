@@ -429,6 +429,7 @@ func TestRestock(t *testing.T) {
 	pending(1)
 	_, err = inventory.Products.Destroy(ctx, db, p.ID, p.LockVersion)
 	check(t, err)
+	localMail(t)
 	t.Setenv("DATABASE_URL", db.Config().ConnString())
 	check(t, run([]string{"work"}, io.Discard))
 	pending(0)

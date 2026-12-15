@@ -51,33 +51,7 @@ func run(args []string, out io.Writer) error {
 		ctx := job.WithObserver(context.Background(), job.LogEvents(nil))
 		switch args[0] {
 		case "work", "worker", "workers":
-			ctx = report.WithSubscriber(ctx, "log", report.Log(nil, "queue", "attempt", "job_id", "operation"))
-			delivery := []job.Poll{
-				func(ctx context.Context) (bool, error) { return inventory.ProcessReply(ctx, db) },
-				func(ctx context.Context) (bool, error) { return inventory.DeliverRestock(ctx, db) },
-				inventory.RestockCallbacks(db),
-				func(ctx context.Context) (bool, error) { return inventory.DeliverRestockFailure(ctx, db) },
-			}
-			maintenance := []job.Poll{job.BatchMaintenance(db), job.ConcurrencyMaintenance(db)}
-			cleanup, err := replyMaintenance(db, os.Getenv("STORE_INBOUND_RETENTION_DAYS"), time.Now)
-			if err != nil {
-				return err
-			}
-			if cleanup != nil {
-				maintenance = append(maintenance, cleanup)
-			}
-			if args[0] == "workers" {
-				return (job.ExecSupervisor{}).Run(ctx, db,
-					job.Worker{Queues: delivery}.Process("delivery"),
-					job.Worker{Queues: maintenance}.Process("maintenance"))
-			}
-			worker := job.Worker{Queues: append(delivery, maintenance...)}
-			if args[0] == "work" {
-				return worker.Drain(ctx)
-			}
-			ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
-			defer stop()
-			return (job.Supervisor{}).Run(ctx, db, worker.Process("store"))
+			return runWorker(ctx, db, args[0], nil)
 		case "mailbox":
 			return mailer.WriteMailbox(ctx, db, out)
 		default:
@@ -131,4 +105,52 @@ func storeRoutes(db record.DB, current, fallback string) (http.Handler, error) {
 		keys = append(keys, key)
 	}
 	return web.RoutesWithKeys(db, keys...)
+}
+
+func runWorker(ctx context.Context, db *pgxpool.Pool, command string, transport http.RoundTripper) error {
+	ctx = report.WithSubscriber(ctx, "log", report.Log(nil, "queue", "attempt", "job_id", "operation"))
+	m, err := restockMailer(transport)
+	if err != nil {
+		return err
+	}
+	delivery := []job.Poll{
+		func(ctx context.Context) (bool, error) { return m.ProcessReply(ctx, db) },
+		func(ctx context.Context) (bool, error) {
+			if m.Send == nil {
+				return inventory.DeliverRestock(ctx, db)
+			}
+			return m.DeliverOne(ctx, db)
+		},
+		inventory.RestockCallbacks(db),
+		func(ctx context.Context) (bool, error) { return inventory.DeliverRestockFailure(ctx, db) },
+	}
+	maintenance := []job.Poll{job.BatchMaintenance(db), job.ConcurrencyMaintenance(db)}
+	cleanup, err := replyMaintenance(db, os.Getenv("STORE_INBOUND_RETENTION_DAYS"), time.Now)
+	if err != nil {
+		return err
+	}
+	if cleanup != nil {
+		maintenance = append(maintenance, cleanup)
+	}
+	if command == "workers" {
+		return (job.ExecSupervisor{}).Run(ctx, db,
+			job.Worker{Queues: delivery}.Process("delivery"),
+			job.Worker{Queues: maintenance}.Process("maintenance"))
+	}
+	worker := job.Worker{Queues: append(delivery, maintenance...)}
+	if command == "work" {
+		return worker.Drain(ctx)
+	}
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return (job.Supervisor{}).Run(ctx, db, worker.Process("store"))
+}
+
+func restockMailer(transport http.RoundTripper) (inventory.RestockMailer, error) {
+	endpoint, token := os.Getenv("STORE_MAIL_URL"), os.Getenv("STORE_MAIL_TOKEN")
+	m := inventory.RestockMailer{From: os.Getenv("STORE_MAIL_FROM"), Origin: os.Getenv("STORE_MAIL_ORIGIN")}
+	if endpoint == "" && token == "" && m.From == "" && m.Origin == "" {
+		return m, nil
+	}
+	return m.WithProvider(endpoint, token, transport)
 }
