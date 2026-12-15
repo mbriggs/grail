@@ -153,6 +153,6 @@ if err := notices.Commit(w, r, flash); err != nil {
 
 Keep and Discard take optional keys and apply to all messages when called with no keys. Replace clears existing messages and assigns a new set. All returns a shallow copy. New messages supersede earlier values under the same key. Commit renews the lifetime of any retained messages. Reading an empty flash or showing only a current-request alert with no incoming cookie sends no cookie.
 
-The [store](flash_store.go) encrypts the Rails JSON flash value in a dedicated cookie. It has no automatic link to a login session. Clear it at session boundaries if needed. Concurrent requests can see the same messages and the last cookie write wins. Keep permissions, credentials and single-use actions in server-side state. The older web.Flash map accepts user-editable codes for fixed presentation text.
+The [store](flash_store.go) encrypts the Rails JSON flash value in a dedicated cookie. It has no automatic link to a login session. Clear it at session boundaries if needed. Concurrent requests can see the same messages and the last cookie write wins. Keep permissions, credentials and single-use actions in server-side state.
 
 [Stockroom](../examples/store/web/products.go) uses a typed destination and message. Only a GET for that destination consumes the notice. To compare the lifecycle with Action Dispatch directly, set GRAIL_RAILS_ROOT to the absolute Rails checkout path and run `go test -count=1 ./web -run Flash`.

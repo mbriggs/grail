@@ -171,6 +171,9 @@ Test the behaviors below independently of their spelling.
   passes the [Stockroom form comparison](../examples/store/web/view_test.go)
   in the internal compiler. [Measure the overhead](view-study.md#compiled-stockroom-form)
   again as shared partials replace the test helpers.
+- [x] **Retire legacy flash (D26).** Removed the user-editable code map.
+  The [proxy boundary](../web/proxy_test.go) now exercises FlashStore
+  through an encrypted round trip and checks cookie scope on deletion.
 - [ ] **Dispatch (D30–31).** Start with [Stockroom show](../examples/store/web/products.go)
   returning a product and Campfire returning several page values. Check
   implicit view lookup, explicit context cancellation and fresh controllers
@@ -242,10 +245,6 @@ each lifecycle to Grail and leaves application policy with the caller.
 A completed trial demonstrates the scenario. Shipping the convention
 can involve a package, editable generated code or a library integration.
 
-- [ ] **Retire legacy flash.** [Remove web.Flash](../DECISIONS.md#d26-retire-the-fixed-name-webflash-map)
-  and migrate the [proxy test](../web/proxy_test.go) to FlashStore.
-  Preserve cookie security and consumption checks behind trusted proxies.
-  Recheck destination notices in both applications.
 - [ ] **Generated authentication.** Build a fresh app with editable sign-in
   and password reset handlers. Verify rotation, revocation and expired
   links, then regenerate records and check that handler edits survive.

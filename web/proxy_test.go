@@ -1,23 +1,33 @@
 package web_test
 
 import (
+	"bytes"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"strings"
 	"testing"
+	"time"
 
 	"grail/web"
 )
 
 func TestForwardingBoundary(t *testing.T) {
+	store, err := web.NewFlashStore[string]("grail_flash", time.Minute, bytes.Repeat([]byte{1}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
 	inner := web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Client", web.RemoteIP(r))
-		flash := web.Flash{"ok": "Saved"}
+		flash := store.Load(r)
 		if r.URL.Path == "/consume" {
-			w.Header().Set("Notice", flash.Take(w, r))
+			notice, _ := flash.Get("notice")
+			w.Header().Set("Notice", notice)
 		} else {
-			flash.Set(w, r, "ok")
+			flash.Set("notice", "Saved")
+		}
+		if err := store.Commit(w, r, flash); err != nil {
+			t.Fatal(err)
 		}
 		w.WriteHeader(204)
 	}))
@@ -81,7 +91,11 @@ func TestForwardingBoundary(t *testing.T) {
 		w = httptest.NewRecorder()
 		h.ServeHTTP(w, next)
 		cleared := w.Result().Cookies()
-		if w.Header().Get("Notice") != "Saved" || len(cleared) != 1 || cleared[0].MaxAge >= 0 || cleared[0].Secure != tc.secure || strings.HasPrefix(cleared[0].Name, "__Host-") != tc.secure {
+		name := "grail_flash"
+		if tc.secure {
+			name = "__Host-" + name
+		}
+		if w.Header().Get("Notice") != "Saved" || len(cleared) != 1 || cleared[0].Name != name || cleared[0].MaxAge >= 0 || cleared[0].Secure != tc.secure {
 			t.Fatal(tc, w.Header())
 		}
 	}
