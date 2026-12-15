@@ -9,14 +9,15 @@ A checked item moves to the [coverage ledger](../COVERAGE.md) with its
 regression and limits. Earlier trials remain in the [view study](view-study.md),
 [record study](record.md) and [formal investigation](formal.md).
 
-## Now · Edit a collection in one submission
+## Now · Operate inbound mail
 
-- [ ] **Related records.** Bring the [nested write histories](../COVERAGE.md#nested-writes)
-  to a real parent and child form. Compare Action View indexed fields and
-  Active Record nested attributes. Exercise adding, changing, omitting and
-  explicitly removing children. Reject duplicate and foreign IDs, preserve
-  rejected input at the right row, and prove rollback includes jobs.
-  Test the browser payload against the public binder before adding helpers.
+- [ ] **Stockroom retention.** Connect [receipt cleanup](../mailbox/README.md#recovery-and-retention)
+  to a real maintenance schedule with an explicit application retention
+  policy. Compare Action Mailbox incineration after processing with Grail's
+  strict cutoff. Verify disabled cleanup, overdue work after a restart,
+  terminal status, failed receipt recovery and a duplicate after removal.
+  Prove pending mail survives and cleanup never repeats a subscription
+  change. Keep destructive cleanup opt-in for existing installations.
 
 ## Before release · Operate a port
 

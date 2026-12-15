@@ -917,6 +917,32 @@ Two tabs on the same screen may still see the same notice.
 
 ## Nested writes
 
+[The SQLite staff editor](examples/sqlite/README.md#edit-stock-and-warehouse-aisles-together)
+checks a product version and the displayed warehouse slots under the
+immediate writer lock. [The live comparison](examples/sqlite/testdata/locations.rb)
+renders Action View `fields_for` controls and feeds the same encoded edit
+through Rack and Active Record on PostgreSQL. Compare the initial child
+input names and values excluding the shop's original-value digests, then
+the stock count, owner IDs and aisles after adding, updating and removing.
+Rails uses a smaller schema without warehouse keys. The shop also rejects
+duplicate IDs where Rails can apply a later update to the same child.
+
+[Chromium](examples/sqlite/testdata/locations.mjs) corrects a malformed
+count and a blank aisle after a 422, retaining another row's markup as text
+and the checked removal. [Request tests](examples/sqlite/locations_test.go)
+omit one row, replay a stale version and race an intervening aisle import.
+Removing the ID comparison by overlay returned 303 for a foreign ID.
+A trigger aborts the last delete after the stock update, job, broadcast,
+placement update and insert. None survive and the callback stays silent.
+Retry after removing the trigger commits once.
+
+This adds 270 application lines including the view. No framework API or
+generated code changed. Each page load reads the product and the warehouse
+list. Each changed child takes one scoped write. A child-only edit also
+touches the parent. Build time, artifact size and allocations are unmeasured.
+This covers one level with a fixed warehouse list. It leaves arbitrary
+client-added rows, reordering and collection replacement separate.
+
 [PostgreSQL and SQLite order histories](record/nested_history_test.go)
 cover 16 patches and nine replacements of two lines per engine.
 Only explicit removal deletes an omitted line in a patch. The editor is
