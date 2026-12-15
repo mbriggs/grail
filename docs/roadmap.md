@@ -344,12 +344,14 @@ can involve a package, editable generated code or a library integration.
   one unsubscribe.
 - [x] **Local delivery (D20).** [Outbound capture](../mailer/capture.go)
   moved to `mailer`. Both application commands still read the same deliveries.
-- [ ] **Mail integration.** Exercise
-  preview, delivery and retry through a configured transport, and route
-  inbound mail through `mailbox` to an application handler. Repeat the
-  unsubscribe and duplicate delivery checks. Cover multipart alternatives,
-  attachments, authenticated size-limited ingress, status transitions
-  and raw message retention.
+- [x] **Outbound mail trial.** [Stockroom](../examples/store/README.md#preview-and-delivery)
+  compares a database-free preview and multipart attachments with Action
+  Mailer. A local HTTP transport exercises retries and unsubscribe.
+- [ ] **Outbound API.** Resolve [D50](../DECISIONS.md#d50-what-should-an-outbound-message-own).
+  Exercise the public encoder and capture through Stockroom and Campfire.
+- [ ] **Inbound mail.** Route authenticated, size-limited ingress through
+  `mailbox` to a handler. Repeat unsubscribe and duplicate delivery checks.
+  Cover status transitions, retries and raw message retention.
 - [ ] **Generated authentication.** Use the mail integration to deliver
   password resets. Exercise throttling, return paths, rotation, revocation
   and expiry. Regenerate records without overwriting editable handlers.

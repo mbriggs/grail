@@ -5,9 +5,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"net/mail"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -406,14 +408,34 @@ func TestRestock(t *testing.T) {
 	_, err = inventory.Products.Destroy(ctx, db, p.ID, p.LockVersion)
 	check(t, err)
 	t.Setenv("DATABASE_URL", db.Config().ConnString())
-	check(t, run([]string{"work"}))
+	check(t, run([]string{"work"}, io.Discard))
 	pending(0)
 	letters, err = mailer.All(ctx, db)
 	check(t, err)
 	if len(letters) != 2 {
 		t.Fatal("mailed deleted subscription")
 	}
-	check(t, run([]string{"mailbox"}))
+	var out bytes.Buffer
+	check(t, run([]string{"mailbox"}, &out))
+	for _, m := range letters {
+		if !strings.Contains(out.String(), "To: "+m.Recipient+"\nSubject: "+m.Subject+"\n"+m.Body) {
+			t.Fatal("missing captured message")
+		}
+	}
+}
+
+func TestPreviewWithoutDatabase(t *testing.T) {
+	t.Setenv("DATABASE_URL", "")
+	var out bytes.Buffer
+	check(t, run([]string{"preview"}, &out))
+	msg, err := mail.ReadMessage(&out)
+	check(t, err)
+	if msg.Header.Get("To") != "reader@example.org" || msg.Header.Get("Subject") != "Tea & coffee is back in stock" {
+		t.Fatal(msg.Header)
+	}
+	if err := run([]string{"work"}, io.Discard); err == nil || !strings.Contains(err.Error(), "DATABASE_URL") {
+		t.Fatal(err)
+	}
 }
 
 func TestStoreStartup(t *testing.T) {
@@ -421,7 +443,7 @@ func TestStoreStartup(t *testing.T) {
 	t.Setenv("STORE_SECRET_KEY_BASE", "")
 	t.Setenv("STORE_FALLBACK_SECRET_KEY_BASE", "old")
 	t.Setenv("GRAIL_TRUSTED_PROXIES", "invalid")
-	if err := run(nil); err == nil || !strings.Contains(err.Error(), "STORE_FALLBACK") {
+	if err := run(nil, io.Discard); err == nil || !strings.Contains(err.Error(), "STORE_FALLBACK") {
 		t.Fatal(err)
 	}
 }

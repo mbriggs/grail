@@ -1132,3 +1132,40 @@ indexing neutral placeholders for membership-sensitive slots and resolving
 labels for authorized readers. That sacrifices name searches but avoids
 stale disclosures through search and cached snippets. Do not share resolved
 markup across permission boundaries.
+
+### D50. What should an outbound message own?
+
+Keep the simple `mailer.Message{Recipient, Subject, Body}` for capture.
+Recommend adding optional HTML and attachments to the same message and
+supplying sender, stable ID and date at encoding time. For example:
+
+```go
+msg := mailer.Message{Recipient: subscriber.Email, Subject: subject, Body: text, HTML: html}
+wire, err := msg.Encode(mailer.Headers{From: sender, ID: id, Date: now})
+if err != nil {
+    return err
+}
+return send(ctx, wire)
+```
+
+An ordinary Go function can deliver bytes or save a preview. The
+application selects a transport and retry policy. Keep the fresh lookup
+on each external attempt and the local transactional worker separate.
+Do not send from inside a transaction that can roll back.
+
+The [Stockroom trial](examples/store/README.md#preview-and-delivery)
+wraps Message in a second type. That preserves today's comparable record
+and the capture table, but makes the caller choose a type by destination.
+A file slice on Message breaks struct equality. The current capture schema
+also stores only text. Before promotion, compare capturing full MIME with
+storing explicit parts, verify legacy rows and ensure rich content cannot
+silently disappear. Keep recipient selection, provider credentials and
+attachment size policy in the application.
+
+Relative to a411423 the trial added 104 net application Go lines and 157
+internal lines, with no new generated code or public framework types.
+On macOS arm64 the Stockroom binary grew by 34,688 bytes and the inventory
+archive by 120,026. Three 300 ms BenchmarkRestockPreview runs used 132
+allocations and about 9 KB per preview. Preview issues no SQL. Each send
+attempt uses one subscriber read in addition to the job protocol.
+Recheck these costs when removing the trial wrapper.

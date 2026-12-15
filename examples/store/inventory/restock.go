@@ -26,15 +26,6 @@ func (e *restock) resolve(ctx context.Context, db record.DB) error {
 	})
 }
 
-func (e restock) message() mailer.Message {
-	s := e.Subscriber.Record
-	return mailer.Message{
-		Recipient: s.Email,
-		Subject:   e.Name + " is back in stock",
-		Body:      fmt.Sprintf("View product: /products/%d\nUnsubscribe: /unsubscribe/%s", e.ProductID, s.Token),
-	}
-}
-
 // DeliverRestock checks that the subscription still exists before capturing mail.
 func DeliverRestock(ctx context.Context, db record.DB) (bool, error) {
 	runner := job.Runner[restock]{
@@ -51,7 +42,8 @@ func DeliverRestock(ctx context.Context, db record.DB) (bool, error) {
 		},
 	}
 	return runner.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, id int64, event restock) error {
-		return mailer.Capture(ctx, tx, id, event.message())
+		msg, _ := event.message("")
+		return mailer.Capture(ctx, tx, id, msg)
 	})
 }
 

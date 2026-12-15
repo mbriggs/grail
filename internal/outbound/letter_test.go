@@ -1,0 +1,154 @@
+package outbound
+
+import (
+	"bytes"
+	"encoding/base64"
+	"io"
+	"mime"
+	"mime/multipart"
+	"mime/quotedprintable"
+	"net/mail"
+	"strings"
+	"testing"
+	"time"
+
+	"grail/mailer"
+)
+
+func example() Letter {
+	return Letter{Message: mailer.Message{Recipient: "ada@example.org", Subject: "Café 茶", Body: "First\n" + strings.Repeat("茶 ", 100)}, From: "alerts@example.org", ID: "restock-23@example.org"}
+}
+
+// Inspect decoded parts, independent of random MIME boundaries.
+func TestLetter(t *testing.T) {
+	for _, variant := range []string{"plain", "alternative", "file", "both"} {
+		t.Run(variant, func(t *testing.T) {
+			l := example()
+			if variant == "alternative" || variant == "both" {
+				l.HTML = "<p>Tea &amp; cake</p>"
+			}
+			if variant == "file" || variant == "both" {
+				l.Files = []File{{"résumé.txt", "text/plain", []byte("hello")}, {"empty", "application/octet-stream", nil}, {"data.bin", "application/octet-stream", bytes.Repeat([]byte{0, 1, 2, 255}, 128)}}
+			}
+			at := time.Unix(0, 0).UTC()
+			wire, err := l.Encode(at)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if bytes.ContainsAny(bytes.ReplaceAll(wire, []byte("\r\n"), nil), "\r\n") {
+				t.Fatal("bare newline")
+			}
+			msg, err := mail.ReadMessage(bytes.NewReader(wire))
+			if err != nil {
+				t.Fatal(err)
+			}
+			when, err := msg.Header.Date()
+			if err != nil || !when.Equal(at) {
+				t.Fatal(when, err)
+			}
+			subject, err := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject"))
+			if err != nil || subject != l.Subject || msg.Header.Get("Message-ID") != "<"+l.ID+">" || msg.Header.Get("To") != l.Recipient || msg.Header.Get("From") != l.From {
+				t.Fatal(msg.Header, err)
+			}
+			body := readPart(t, msg.Header.Get("Content-Type"), msg.Header.Get("Content-Transfer-Encoding"), msg.Body)
+			if len(l.Files) > 0 {
+				if body.kind != "multipart/mixed" || len(body.parts) != 1+len(l.Files) {
+					t.Fatal(body)
+				}
+				for i, f := range l.Files {
+					part := body.parts[i+1]
+					if part.kind != f.Type || part.filename != f.Name || !bytes.Equal(part.data, f.Data) {
+						t.Fatal(part)
+					}
+				}
+				body = body.parts[0]
+			}
+			if l.HTML != "" {
+				if body.kind != "multipart/alternative" || len(body.parts) != 2 || body.parts[1].kind != "text/html" || string(body.parts[1].data) != string(l.HTML) {
+					t.Fatal(body)
+				}
+				body = body.parts[0]
+			}
+			if body.kind != "text/plain" || string(body.data) != strings.ReplaceAll(l.Body, "\n", "\r\n") {
+				t.Fatal(body)
+			}
+		})
+	}
+}
+
+type decoded struct {
+	kind, filename string
+	data           []byte
+	parts          []decoded
+}
+
+func readPart(t *testing.T, contentType, encoding string, r io.Reader) decoded {
+	t.Helper()
+	kind, params, err := mime.ParseMediaType(contentType)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := decoded{kind: kind}
+	if strings.HasPrefix(kind, "multipart/") {
+		parts := multipart.NewReader(r, params["boundary"])
+		for {
+			p, err := parts.NextRawPart()
+			if err == io.EOF {
+				break
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			child := readPart(t, p.Header.Get("Content-Type"), p.Header.Get("Content-Transfer-Encoding"), p)
+			child.filename = p.FileName()
+			result.parts = append(result.parts, child)
+		}
+		return result
+	}
+	switch encoding {
+	case "quoted-printable":
+		r = quotedprintable.NewReader(r)
+	case "base64":
+		raw, err := io.ReadAll(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range bytes.Split(raw, []byte("\r\n")) {
+			if len(line) > 76 {
+				t.Fatal("long base64 line")
+			}
+		}
+		r = base64.NewDecoder(base64.StdEncoding, bytes.NewReader(raw))
+	default:
+		t.Fatal(encoding)
+	}
+	result.data, err = io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return result
+}
+
+func TestInvalidHeaders(t *testing.T) {
+	const extra = "\r\nBcc: other@example.org"
+	for _, change := range []func(*Letter){
+		func(l *Letter) { l.Subject += extra },
+		func(l *Letter) { l.Recipient += extra },
+		func(l *Letter) { l.From += extra },
+		func(l *Letter) { l.ID += "> <new@example.org" },
+		func(l *Letter) { l.Recipient = "a@example.org, b@example.org" },
+		func(l *Letter) { l.Subject = strings.Repeat("s", 1000) },
+		func(l *Letter) { l.Files[0].Name = "../secret" },
+		func(l *Letter) { l.Files[0].Name += extra },
+		func(l *Letter) { l.Files[0].Type += extra },
+		func(l *Letter) { l.Files[0].Type = "multipart/mixed" },
+		func(l *Letter) { l.Files[0].Name = strings.Repeat("a", 1000) },
+	} {
+		l := example()
+		l.Files = []File{{Name: "note.txt", Type: "text/plain"}}
+		change(&l)
+		if data, err := l.Encode(time.Now()); err == nil || data != nil {
+			t.Errorf("accepted %+v", l)
+		}
+	}
+}

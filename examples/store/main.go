@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -22,12 +23,20 @@ import (
 )
 
 func main() {
-	if err := run(os.Args[1:]); err != nil {
+	if err := run(os.Args[1:], os.Stdout); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func run(args []string) error {
+func run(args []string, out io.Writer) error {
+	if len(args) == 1 && args[0] == "preview" {
+		data, err := (inventory.RestockMailer{Origin: "https://store.example.org", From: "alerts@example.org"}).Preview()
+		if err != nil {
+			return err
+		}
+		_, err = out.Write(data)
+		return err
+	}
 	raw := os.Getenv("DATABASE_URL")
 	if raw == "" {
 		return errors.New("Set DATABASE_URL to the store database and run db:prepare first.")
@@ -65,11 +74,13 @@ func run(args []string) error {
 				return err
 			}
 			for _, m := range messages {
-				fmt.Printf("To: %s\nSubject: %s\n%s\n\n", m.Recipient, m.Subject, m.Body)
+				if _, err := fmt.Fprintf(out, "To: %s\nSubject: %s\n%s\n\n", m.Recipient, m.Subject, m.Body); err != nil {
+					return err
+				}
 			}
 			return nil
 		default:
-			return errors.New("usage: store [work|worker|workers|mailbox]")
+			return errors.New("usage: store [work|worker|workers|mailbox|preview]")
 		}
 	}
 	addr := os.Getenv("STORE_ADDR")

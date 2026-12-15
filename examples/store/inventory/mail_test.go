@@ -1,25 +1,29 @@
 package inventory
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"mime"
-	"mime/quotedprintable"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/mail"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"grail/internal/outbound"
 	"grail/internal/testdb"
-	"grail/job"
-	"grail/mailer"
 	"grail/record"
 )
 
@@ -33,7 +37,7 @@ func TestRestockMail(t *testing.T) {
 		t.Fatal(err)
 	}
 	const recipient = "ada@example.org"
-	const name = "Café 茶"
+	const name = "Café 茶 <Tea>"
 	enqueue := func() string {
 		t.Helper()
 		p, err := (ProductInput{Name: name}).Save(ctx, db, 0)
@@ -53,7 +57,8 @@ func TestRestockMail(t *testing.T) {
 		return sub.Token
 	}
 	var attempts atomic.Int32
-	bodies := make(chan string, 3)
+	type delivery struct{ id, plain, html string }
+	bodies := make(chan delivery, 3)
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "POST" || r.Header.Get("Content-Type") != "message/rfc822" {
 			w.WriteHeader(400)
@@ -66,53 +71,60 @@ func TestRestockMail(t *testing.T) {
 			return
 		}
 		subject, err := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject"))
-		if err != nil || subject != name+" is back in stock" || msg.Header.Get("To") != recipient || msg.Header.Get("Content-Transfer-Encoding") != "quoted-printable" || msg.Header.Get("Content-Type") != "text/plain; charset=utf-8" {
+		if err != nil || subject != name+" is back in stock" || msg.Header.Get("To") != recipient {
 			t.Errorf("unexpected headers %v: %v", msg.Header, err)
 		}
-		body, err := io.ReadAll(quotedprintable.NewReader(msg.Body))
+		plain, html, err := alternatives(msg)
 		if err != nil {
 			t.Error(err)
+			w.WriteHeader(400)
+			return
 		}
-		bodies <- string(body)
-		if attempts.Add(1) == 1 {
+		bodies <- delivery{msg.Header.Get("Message-ID"), plain, html}
+		if attempts.Add(1) <= 2 {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
 		w.WriteHeader(http.StatusAccepted)
 	}))
 	defer provider.Close()
-
-	runner := job.Runner[restock]{Queue: restocks, Rules: []job.Rule[restock]{
-		{Discard: true, Match: func(err error) bool { return errors.Is(err, job.ErrRecordNotFound) }},
-		{Name: "provider", Attempts: 2, Wait: job.Fixed(0, 0), Match: func(err error) bool { return errors.Is(err, errMailUnavailable) }},
-	}}
-	deliver := func(ctx context.Context, id int64, e restock) error {
-		if err := e.resolve(ctx, db); err != nil {
-			return err
-		}
-		return sendRestock(ctx, provider, id, e.message())
+	m := RestockMailer{From: "alerts@example.org", Origin: "https://store.example.org", Send: func(ctx context.Context, wire []byte) error { return sendRestock(ctx, provider, wire) }}
+	preview, err := m.Preview()
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg, err := mail.ReadMessage(bytes.NewReader(preview))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, html, err := alternatives(msg)
+	if err != nil || !strings.Contains(plain, "https://store.example.org/unsubscribe/preview") || !strings.Contains(html, "Tea &amp; coffee") || attempts.Load() != 0 {
+		t.Fatal(plain, html, err)
 	}
 	work := func(want bool, cause error) {
 		t.Helper()
-		worked, err := runner.PerformOne(ctx, db, deliver)
+		worked, err := m.DeliverOne(ctx, db)
 		if worked != want || !errors.Is(err, cause) {
 			t.Fatalf("worked %v error %v", worked, err)
 		}
 	}
-	checkBody := func(token string) {
+	checkBody := func(token string) delivery {
 		t.Helper()
 		select {
 		case body := <-bodies:
-			if !strings.HasSuffix(body, "\r\nUnsubscribe: /unsubscribe/"+token) {
+			stop := m.Origin + "/unsubscribe/" + token
+			if body.id == "" || !strings.HasSuffix(body.plain, "\r\nUnsubscribe: "+stop) || !strings.Contains(body.html, `href="`+stop+`"`) || !strings.Contains(body.html, "Café 茶 &lt;Tea&gt;") {
 				t.Fatal(body)
 			}
+			return body
 		default:
 			t.Fatal("missing MIME delivery")
+			return delivery{}
 		}
 	}
 	first := enqueue()
-	work(true, errMailUnavailable)
-	checkBody(first)
+	work(true, ErrMailUnavailable)
+	initial := checkBody(first)
 	// Same Message-ID with different source bytes is a separate delivery.
 	inbound := func(token string) string {
 		return "Message-ID: <reply@example.org>\r\nTo: stop+" + token + "@example.org\r\n\r\nstop"
@@ -150,9 +162,13 @@ func TestRestockMail(t *testing.T) {
 		t.Fatal("retried delivery after unsubscribe")
 	}
 	second := enqueue()
+	work(true, ErrMailUnavailable)
+	retry := checkBody(second)
 	work(true, nil)
-	checkBody(second)
-	if attempts.Load() != 2 {
+	if got := checkBody(second); got != retry || got.id == initial.id {
+		t.Fatal("unstable delivery identity", got, retry)
+	}
+	if attempts.Load() != 3 {
 		t.Fatal("expected one accepted delivery")
 	}
 	if applied, err := routeStop(ctx, db, inbound(second)); err != nil || !applied {
@@ -188,21 +204,35 @@ func routeStop(ctx context.Context, db record.DB, raw string) (bool, error) {
 	})
 }
 
-var errMailUnavailable = errors.New("provider unavailable")
+func alternatives(msg *mail.Message) (string, string, error) {
+	kind, params, err := mime.ParseMediaType(msg.Header.Get("Content-Type"))
+	if err != nil || kind != "multipart/alternative" {
+		return "", "", errors.New("expected multipart alternatives")
+	}
+	parts := multipart.NewReader(msg.Body, params["boundary"])
+	var bodies []string
+	for _, format := range []string{"text/plain", "text/html"} {
+		p, err := parts.NextPart()
+		if err != nil {
+			return "", "", err
+		}
+		if p.Header.Get("Content-Type") != format+"; charset=utf-8" {
+			return "", "", errors.New("unexpected part type")
+		}
+		b, err := io.ReadAll(p)
+		if err != nil {
+			return "", "", err
+		}
+		bodies = append(bodies, string(b))
+	}
+	if _, err := parts.NextPart(); err != io.EOF {
+		return "", "", errors.New("unexpected extra part")
+	}
+	return bodies[0], bodies[1], nil
+}
 
-func sendRestock(ctx context.Context, provider *httptest.Server, id int64, m mailer.Message) error {
-	var wire strings.Builder
-	fmt.Fprintf(&wire, "From: alerts@example.org\r\nTo: %s\r\nSubject: %s\r\n"+
-		"Message-ID: <restock-%d@example.org>\r\nMIME-Version: 1.0\r\n"+
-		"Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n", m.Recipient, mime.QEncoding.Encode("UTF-8", m.Subject), id)
-	enc := quotedprintable.NewWriter(&wire)
-	if _, err := io.WriteString(enc, m.Body); err != nil {
-		return err
-	}
-	if err := enc.Close(); err != nil {
-		return err
-	}
-	req, err := http.NewRequestWithContext(ctx, "POST", provider.URL, strings.NewReader(wire.String()))
+func sendRestock(ctx context.Context, provider *httptest.Server, wire []byte) error {
+	req, err := http.NewRequestWithContext(ctx, "POST", provider.URL, bytes.NewReader(wire))
 	if err != nil {
 		return err
 	}
@@ -213,10 +243,72 @@ func sendRestock(ctx context.Context, provider *httptest.Server, id int64, m mai
 	}
 	defer res.Body.Close()
 	if res.StatusCode == http.StatusServiceUnavailable {
-		return errMailUnavailable
+		return ErrMailUnavailable
 	}
 	if res.StatusCode != http.StatusAccepted {
 		return errors.New(res.Status)
 	}
 	return nil
+}
+
+func TestRailsRestockPreview(t *testing.T) {
+	root := os.Getenv("GRAIL_RAILS_ROOT")
+	if root == "" {
+		t.Skip("set GRAIL_RAILS_ROOT for the Action Mailer comparison")
+	}
+	m := RestockMailer{From: "alerts@example.org", Origin: "https://store.example.org"}
+	preview, err := m.preview()
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := preview.Encode(time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := make([]byte, 256)
+	for i := range data {
+		data[i] = byte(i)
+	}
+	preview.Files = []outbound.File{{Name: "stock.bin", Type: "application/octet-stream", Data: data}}
+	mixed, err := preview.Encode(time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var input bytes.Buffer
+	if err := json.NewEncoder(&input).Encode([][]byte{plain, mixed}); err != nil {
+		t.Fatal(err)
+	}
+	var args []string
+	for _, pkg := range []string{"actionmailer", "activesupport", "actionview", "actionpack", "activejob", "activemodel"} {
+		args = append(args, "-I"+filepath.Join(root, pkg, "lib"))
+	}
+	cmd := exec.CommandContext(t.Context(), "ruby", append(args, "testdata/preview.rb")...)
+	cmd.Stdin = &input
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+}
+
+func TestMailConfiguration(t *testing.T) {
+	var m RestockMailer
+	if worked, err := m.DeliverOne(t.Context(), nil); worked || err == nil {
+		t.Fatal("missing transport consumed work")
+	}
+	for _, origin := range []string{"", "http://store.example.org", "https://user@store.example.org", "https://store.example.org/shop", "https://store.example.org?test", "https://store.example.org/#test"} {
+		m.Origin = origin
+		m.From = "alerts@example.org"
+		if wire, err := m.Preview(); err == nil || wire != nil {
+			t.Fatalf("accepted origin %q", origin)
+		}
+	}
+}
+
+func BenchmarkRestockPreview(b *testing.B) {
+	m := RestockMailer{From: "alerts@example.org", Origin: "https://store.example.org"}
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := m.Preview(); err != nil {
+			b.Fatal(err)
+		}
+	}
 }

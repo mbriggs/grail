@@ -1,0 +1,157 @@
+// Package outbound exercises MIME composition for the Stockroom mail trial.
+package outbound
+
+import (
+	"bytes"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"html/template"
+	"io"
+	"mime"
+	"mime/multipart"
+	"mime/quotedprintable"
+	"net/mail"
+	"net/textproto"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"grail/mailer"
+)
+
+type Letter struct {
+	mailer.Message
+	From, ID string
+	HTML     template.HTML
+	Files    []File
+}
+
+type File struct {
+	Name, Type string
+	Data       []byte
+}
+
+// Encode accepts one bare address per header and a bare message ID.
+// The application selects a stable ID before handing bytes to a transport.
+func (l Letter) Encode(at time.Time) ([]byte, error) {
+	for _, raw := range []string{l.From, l.Recipient, l.ID} {
+		addr, err := mail.ParseAddress(raw)
+		if err != nil || addr.Address != raw || !printable(raw) || len(raw) > 980 || strings.ContainsAny(raw, "<>") {
+			return nil, errors.New("invalid mailbox or message ID")
+		}
+	}
+	subject := mime.QEncoding.Encode("UTF-8", l.Subject)
+	if !printable(l.Subject) || len(subject) > 980 {
+		return nil, errors.New("invalid subject")
+	}
+	var out bytes.Buffer
+	fmt.Fprintf(&out, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s>\r\nMIME-Version: 1.0\r\n", l.From, l.Recipient, subject, at.Format(time.RFC1123Z), l.ID)
+	if len(l.Files) == 0 {
+		if err := l.body(&out, nil); err != nil {
+			return nil, err
+		}
+	} else {
+		mixed := multipart.NewWriter(&out)
+		fmt.Fprintf(&out, "Content-Type: multipart/mixed; boundary=%s\r\n\r\n", mixed.Boundary())
+		if err := l.body(&out, mixed); err != nil {
+			return nil, err
+		}
+		for _, f := range l.Files {
+			if err := f.add(mixed); err != nil {
+				return nil, err
+			}
+		}
+		if err := mixed.Close(); err != nil {
+			return nil, err
+		}
+	}
+	return out.Bytes(), nil
+}
+
+func printable(s string) bool {
+	return utf8.ValidString(s) && !strings.ContainsFunc(s, func(r rune) bool { return r < 32 || r == 127 })
+}
+
+func part(out io.Writer, parent *multipart.Writer, kind, encoding string) (io.Writer, error) {
+	h := textproto.MIMEHeader{"Content-Type": {kind}}
+	if encoding != "" {
+		h.Set("Content-Transfer-Encoding", encoding)
+	}
+	if parent != nil {
+		return parent.CreatePart(h)
+	}
+	for _, key := range []string{"Content-Type", "Content-Transfer-Encoding"} {
+		if value := h.Get(key); value != "" {
+			fmt.Fprintf(out, "%s: %s\r\n", key, value)
+		}
+	}
+	io.WriteString(out, "\r\n")
+	return out, nil
+}
+
+func (l Letter) body(out io.Writer, parent *multipart.Writer) error {
+	if l.HTML == "" {
+		return text(out, parent, "plain", l.Body)
+	}
+	// Choose the boundary before opening the container part.
+	var alternatives bytes.Buffer
+	alt := multipart.NewWriter(&alternatives)
+	if err := text(&alternatives, alt, "plain", l.Body); err != nil {
+		return err
+	}
+	if err := text(&alternatives, alt, "html", string(l.HTML)); err != nil {
+		return err
+	}
+	if err := alt.Close(); err != nil {
+		return err
+	}
+	dst, err := part(out, parent, "multipart/alternative; boundary="+alt.Boundary(), "")
+	if err != nil {
+		return err
+	}
+	_, err = alternatives.WriteTo(dst)
+	return err
+}
+
+func text(out io.Writer, parent *multipart.Writer, kind, body string) error {
+	dst, err := part(out, parent, "text/"+kind+"; charset=utf-8", "quoted-printable")
+	if err != nil {
+		return err
+	}
+	enc := quotedprintable.NewWriter(dst)
+	if _, err := io.WriteString(enc, body); err != nil {
+		return err
+	}
+	return enc.Close()
+}
+
+func (f File) add(mixed *multipart.Writer) error {
+	kind, params, err := mime.ParseMediaType(f.Type)
+	if err != nil || !strings.Contains(kind, "/") || len(params) != 0 || strings.HasPrefix(kind, "multipart/") || !printable(f.Name) || f.Name == "" || strings.ContainsAny(f.Name, `/\`) {
+		return errors.New("invalid attachment")
+	}
+	disposition := mime.FormatMediaType("attachment", map[string]string{"filename": f.Name})
+	if len(disposition) > 970 || len(kind) > 980 {
+		return errors.New("attachment header too long")
+	}
+	dst, err := mixed.CreatePart(textproto.MIMEHeader{"Content-Type": {kind}, "Content-Disposition": {disposition}, "Content-Transfer-Encoding": {"base64"}})
+	if err != nil {
+		return err
+	}
+	// 57 input bytes expand to a 76-character MIME line.
+	var line [78]byte
+	for len(f.Data) > 0 {
+		n := min(57, len(f.Data))
+		base64.StdEncoding.Encode(line[:], f.Data[:n])
+		width := base64.StdEncoding.EncodedLen(n)
+		f.Data = f.Data[n:]
+		if len(f.Data) > 0 {
+			width += copy(line[width:], "\r\n")
+		}
+		if _, err := dst.Write(line[:width]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
