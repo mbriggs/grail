@@ -124,8 +124,14 @@ fits the encoder's 980-byte header value limit before subscribing.
 The encoder buffers the message. Inline images, SMTP
 and multiple recipients remain outside this example.
 
-The [reply trial](inventory/mail_test.go) mounts a password-protected
-[relay](../../internal/mailbox/inbound.go) on a local TLS test server.
+Set `STORE_RELAY_PASSWORD` to enable the [inbound relay](../../mailbox/README.md)
+at `POST /inbound` with a 1 MiB limit. Use HTTPS or a TLS terminator
+configured through `GRAIL_TRUSTED_PROXIES`. Run `go run . work` to drain
+replies and notifications. Stockroom's example Reply-To uses
+`example.org`. Replace that domain in both mailer and handler and
+configure forwarding before using a real provider. The
+[application check](replies_test.go) posts the same reply through a
+trusted proxy and direct TLS and runs the actual worker command.
 A 204 means PostgreSQL accepted the source and routing job together or
 already has that exact source. A SHA-256 digest covers all bytes, including
 any Message-ID. A missing ID needs no substitute. Changed bytes with the

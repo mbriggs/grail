@@ -58,6 +58,7 @@ func (m RestockMailer) message(e restock, base string) (mailer.Message, error) {
 	}
 	return views.Render(m, page, mailer.Message{
 		Recipient: s.Email,
+		ReplyTo:   "stop+" + s.Token + "@example.org",
 		Subject:   subjectName(e.ProductID, e.Name) + " is back in stock",
 	})
 }

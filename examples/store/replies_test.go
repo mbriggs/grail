@@ -1,0 +1,75 @@
+package main
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"grail/examples/store/inventory"
+	"grail/internal/testdb"
+	"grail/mailer"
+)
+
+func TestReplyWorker(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.Postgres(t, os.DirFS("db/migrate"))
+	t.Setenv("DATABASE_URL", db.Config().ConnString())
+	t.Setenv("STORE_SECRET_KEY_BASE", "")
+	t.Setenv("STORE_FALLBACK_SECRET_KEY_BASE", "")
+	t.Setenv("GRAIL_TRUSTED_PROXIES", "192.0.2.1/32")
+	input := inventory.ProductInput{Name: "Tea"}
+	item, err := input.Save(ctx, db, 0)
+	check(t, err)
+	check(t, inventory.Subscribe(ctx, db, item.ID, "ada@example.org"))
+	input.InventoryCount = 1
+	_, err = input.Save(ctx, db, item.ID)
+	check(t, err)
+	check(t, run([]string{"work"}, io.Discard))
+	messages, err := mailer.All(ctx, db)
+	check(t, err)
+	if len(messages) != 1 || !strings.HasPrefix(messages[0].ReplyTo, "stop+") {
+		t.Fatal("missing reply address")
+	}
+	raw := "To: " + messages[0].ReplyTo + "\r\n\r\nStop"
+	post := func(handler http.Handler, target, remote string, want int) {
+		t.Helper()
+		r := httptest.NewRequest("POST", target, strings.NewReader(raw))
+		r.SetBasicAuth("actionmailbox", "local")
+		r.Header.Set("Content-Type", "message/rfc822")
+		r.RemoteAddr = remote
+		r.Header.Set("X-Forwarded-For", "192.0.2.100")
+		r.Header.Set("X-Forwarded-Proto", "https")
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("status %d want %d", w.Code, want)
+		}
+	}
+	t.Setenv("STORE_RELAY_PASSWORD", "")
+	disabled, err := storeHandler(db)
+	check(t, err)
+	const direct = "https://shop.example.org/inbound"
+	const proxy = "http://shop.example.org/inbound"
+	post(disabled, direct, "192.0.2.2:443", 404)
+	t.Setenv("STORE_RELAY_PASSWORD", "local")
+	handler, err := storeHandler(db)
+	check(t, err)
+	post(handler, proxy, "192.0.2.2:443", 404)
+	post(handler, proxy, "192.0.2.1:443", 204)
+	post(handler, direct, "192.0.2.2:443", 204)
+	verify := func(status string, want int) {
+		t.Helper()
+		var got string
+		var n int
+		check(t, db.QueryRow(ctx, `SELECT (SELECT status FROM grail_mailbox.inbound_emails),count(*) FROM subscribers`).Scan(&got, &n))
+		if got != status || n != want {
+			t.Fatal(got, n)
+		}
+	}
+	verify("pending", 1)
+	check(t, run([]string{"work"}, io.Discard))
+	verify("delivered", 0)
+}

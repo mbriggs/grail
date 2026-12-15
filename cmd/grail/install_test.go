@@ -56,6 +56,7 @@ func TestStoreInstall(t *testing.T) {
 		args []string
 		want []string
 	}{
+		{[]string{"install", "mailbox"}, []string{"CREATE TABLE grail_mailbox.inbound_emails"}},
 		{[]string{"install", "cable"}, []string{"CREATE SCHEMA grail_cable", "CREATE FUNCTION grail_cable.broadcast"}},
 		{[]string{"install", "--sqlite", "cable"}, []string{"CREATE TRIGGER grail_cable_advance"}},
 		{[]string{"install", "cache"}, []string{"CREATE SCHEMA grail_cache", "CREATE TABLE grail_cache.entries", "ADD COLUMN version", "CREATE INDEX entries_age"}},

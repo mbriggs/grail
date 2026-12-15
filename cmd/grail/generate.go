@@ -14,6 +14,7 @@ import (
 	"grail/cache"
 	"grail/internal/naming"
 	"grail/job"
+	"grail/mailbox"
 	"grail/migrate"
 )
 
@@ -95,7 +96,7 @@ func (c cli) generate(dir string, args []string) error {
 }
 
 func installMigrations(dir string, args []string) error {
-	packages := map[string]fs.FS{"job": job.Migrations(), "cache": cache.Migrations(), "cable": cable.Migrations()}
+	packages := map[string]fs.FS{"job": job.Migrations(), "mailbox": mailbox.Migrations(), "cache": cache.Migrations(), "cable": cable.Migrations()}
 	if args[0] == "--sqlite" {
 		if len(args) < 2 {
 			return fmt.Errorf("missing SQLite package")

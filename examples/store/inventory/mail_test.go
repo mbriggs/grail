@@ -22,9 +22,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"grail/internal/mailbox"
 	"grail/internal/testdb"
 	"grail/job"
+	"grail/mailbox"
 	"grail/mailer"
 	"grail/record"
 )
@@ -54,10 +54,6 @@ func enqueueRestockMail(t *testing.T, db *pgxpool.Pool, name, recipient string) 
 func TestRestockMail(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
-	_, err := db.Exec(ctx, mailbox.Schema)
-	if err != nil {
-		t.Fatal(err)
-	}
 	const recipient = "ada@example.org"
 	const name = "Café 茶 & O'Brien <Tea>"
 	var attempts atomic.Int32
@@ -193,7 +189,7 @@ func TestRestockMail(t *testing.T) {
 		}
 		var good, rejected int
 		err := db.QueryRow(ctx, `SELECT count(*) FILTER (WHERE status='delivered'),
-			count(*) FILTER (WHERE status='bounced') FROM inbound_emails`).Scan(&good, &rejected)
+			count(*) FILTER (WHERE status='bounced') FROM grail_mailbox.inbound_emails`).Scan(&good, &rejected)
 		if err != nil || good != delivered || rejected != bounced {
 			t.Fatal(good, rejected, err)
 		}
@@ -295,9 +291,6 @@ func TestUnsubscribeCommitReply(t *testing.T) {
 			t.Parallel()
 			ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
 			sub := enqueueRestockMail(t, db, "Tea", "ada@example.org")
-			if _, err := db.Exec(ctx, mailbox.Schema); err != nil {
-				t.Fatal(err)
-			}
 			raw := []byte("To: stop+" + sub.Token + "@example.org\r\n\r\nstop")
 			if fresh, err := mailbox.Receive(ctx, db, raw); err != nil || !fresh {
 				t.Fatal(fresh, err)
@@ -332,7 +325,7 @@ func TestUnsubscribeCommitReply(t *testing.T) {
 				err := db.QueryRow(ctx, `SELECT status,
  EXISTS(SELECT FROM subscribers WHERE token=$1),
  (SELECT count(*) FROM grail_jobs.pending WHERE queue='grail.mailbox.route' AND payload=to_jsonb(r.id))
- FROM inbound_emails r WHERE source=$2`, sub.Token, raw).Scan(&status, &subscribed, &queued)
+ FROM grail_mailbox.inbound_emails r WHERE source=$2`, sub.Token, raw).Scan(&status, &subscribed, &queued)
 				want, jobs := "delivered", 0
 				if pending {
 					want, jobs = "pending", 1

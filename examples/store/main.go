@@ -15,6 +15,7 @@ import (
 	"grail/examples/store/inventory"
 	"grail/examples/store/web"
 	"grail/job"
+	"grail/mailbox"
 	"grail/mailer"
 	"grail/record"
 	"grail/signed"
@@ -50,6 +51,7 @@ func run(args []string, out io.Writer) error {
 		switch args[0] {
 		case "work", "worker", "workers":
 			delivery := []job.Poll{
+				func(ctx context.Context) (bool, error) { return inventory.ProcessReply(ctx, db) },
 				func(ctx context.Context) (bool, error) { return inventory.DeliverRestock(ctx, db) },
 				inventory.RestockCallbacks(db),
 				func(ctx context.Context) (bool, error) { return inventory.DeliverRestockFailure(ctx, db) },
@@ -80,11 +82,7 @@ func run(args []string, out io.Writer) error {
 	if addr == "" {
 		addr = "127.0.0.1:3000"
 	}
-	routes, err := storeRoutes(db, os.Getenv("STORE_SECRET_KEY_BASE"), os.Getenv("STORE_FALLBACK_SECRET_KEY_BASE"))
-	if err != nil {
-		return err
-	}
-	handler, err := platform.TrustProxies(routes, os.Getenv("GRAIL_TRUSTED_PROXIES"))
+	handler, err := storeHandler(db)
 	if err != nil {
 		return err
 	}
@@ -92,6 +90,17 @@ func run(args []string, out io.Writer) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return platform.Serve(ctx, &server)
+}
+
+func storeHandler(db *pgxpool.Pool) (http.Handler, error) {
+	routes, err := storeRoutes(db, os.Getenv("STORE_SECRET_KEY_BASE"), os.Getenv("STORE_FALLBACK_SECRET_KEY_BASE"))
+	if err != nil {
+		return nil, err
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/inbound", mailbox.Relay{DB: db, Password: os.Getenv("STORE_RELAY_PASSWORD"), MaxBytes: 1 << 20})
+	mux.Handle("/", routes)
+	return platform.TrustProxies(mux, os.Getenv("GRAIL_TRUSTED_PROXIES"))
 }
 
 func storeRoutes(db record.DB, current, fallback string) (http.Handler, error) {

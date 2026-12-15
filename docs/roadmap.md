@@ -1,24 +1,15 @@
 # Grail roadmap
 
 **Deliver complete workflows that applications can use outside this
-repository.** Protect shared rendering, then follow real messages,
-credentials and attachments through the public APIs.
+repository.** Build on [mail delivery](../COVERAGE.md#mail-boundaries) to
+exercise workers, credentials and attachments through the public APIs.
 The [parity audit](parity.md) explains the order. [Design](../DESIGN.md)
 governs scope and [decisions](../DECISIONS.md) record the contracts.
 A checked item moves to the [coverage ledger](../COVERAGE.md) with its
 regression and limits. Earlier trials remain in the [view study](view-study.md),
 [record study](record.md) and [formal investigation](formal.md).
 
-## Now · Deliver and receive mail
-
-- [ ] **Inbound ([D51](../DECISIONS.md#d51-where-does-inbound-delivery-commit)).**
-  Install the schema and replay Stockroom replies through direct TLS and
-  trusted proxies. Compare functions and embedded mailboxes, first-match
-  routes, duplicate ingress, invalid MIME, bounce and transaction loss.
-  Race operator retry with purge for a failed receipt. Recover a parked
-  job separately. Replace the private relay path.
-
-## Next · Native worker and persistence boundaries
+## Now · Native worker and persistence boundaries
 
 - [ ] **SQLite jobs ([D52](../DECISIONS.md#d52-how-should-a-sqlite-queue-fit-into-a-worker)).**
   Move [inventory labels](../examples/sqlite/queue_test.go) onto typed public

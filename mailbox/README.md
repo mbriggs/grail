@@ -1,0 +1,79 @@
+# Inbound mail
+
+Install the job queue and receipt table in the same PostgreSQL database.
+
+```sh
+grail generate install job mailbox
+grail db:migrate
+```
+
+Mount the relay beside browser routes, outside form protection. Wrap the
+mux with [trusted proxy handling](../web/README.md) when TLS terminates
+upstream. Keep the relay password in deployment configuration.
+
+```go
+mux.Handle("/inbound", mailbox.Relay{
+    DB: pool, Password: password, MaxBytes: 1 << 20,
+})
+```
+
+Submit the raw message over HTTPS with POST, content type
+`message/rfc822` and Basic credentials using the username
+`actionmailbox`. Missing configuration or an insecure connection gives
+404. A 204 acknowledges a new receipt and routing job committed together,
+or a duplicate already retained. Retry the same bytes after an uncertain
+commit. Changing any byte, even with the same Message-ID, creates a new
+receipt. The size limit bounds each request. Choose it with concurrent
+uploads in mind.
+
+## Route one message
+
+```go
+router := mailbox.Router{Attempts: 2, Wait: job.Fixed(time.Hour, 0)}
+worked, err := router.ProcessOne(ctx, pool, handleReply)
+```
+
+A handler takes `(context.Context, pgx.Tx, *mail.Message)` and returns
+an error. Use the supplied transaction for database writes and enqueues.
+Keep external effects in separate jobs. For multiple routes, use a Go
+switch and return from the first match. Construct an application mailbox
+inside that branch for a fresh receiver per attempt. See the
+[function and embedded mailbox comparison](routes_test.go).
+
+The worker parses headers with net/mail and rejects malformed top-level
+content types, including multipart without a boundary. The handler owns
+part decoding and any stricter body validation. Treat the sender and
+recipient headers as untrusted. [Stockroom](../examples/store/inventory/inbound.go)
+requires one To address and a live subscription token.
+
+A successful handler commits its changes and marks the receipt delivered.
+Return `mailbox.ErrBounce` for permanent rejection. The worker rolls
+back application changes and records a bounce without sending a message.
+Other errors retry, including a bounce joined with another failure.
+The attempt budget includes the first try. The zero router defaults to
+five attempts with three seconds between them.
+
+## Recovery and retention
+
+Inspect failures without printing the raw mail.
+
+```sql
+SELECT id, processed_at FROM grail_mailbox.inbound_emails
+WHERE status = 'failed' ORDER BY processed_at;
+```
+
+After fixing the cause, call `mailbox.Retry(ctx, pool, id)`. A true result
+with no error means the failed receipt returned to pending with a fresh
+routing job. A simultaneous retry or purge that loses the race changes
+nothing. With a caller-owned transaction, both Retry and Receive still
+depend on the outer commit.
+
+If recording a terminal status itself failed, the receipt remains pending.
+Use the [job failure tools](../job/README.md) on queue `grail.mailbox.route`
+and retry by job failure ID instead.
+
+Schedule `mailbox.Purge(ctx, pool, cutoff)` according to your retention
+policy. It deletes delivered, bounced and failed receipts processed
+strictly before the cutoff, including their raw sources and duplicate
+markers. Recover failures first. An identical message received after
+purge can run again. Schema rollback refuses to drop retained receipts.

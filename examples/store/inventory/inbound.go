@@ -4,10 +4,18 @@ import (
 	"context"
 	"net/mail"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
-	"grail/internal/mailbox"
+	"grail/job"
+	"grail/mailbox"
+	"grail/record"
 )
+
+func ProcessReply(ctx context.Context, db record.DB) (bool, error) {
+	router := mailbox.Router{Attempts: 2, Wait: job.Fixed(time.Hour, 0)}
+	return router.ProcessOne(ctx, db, routeStop)
+}
 
 // Stockroom accepts one unsubscribe address per reply. The subscription
 // token authorizes the change, independent of the sender's From header.

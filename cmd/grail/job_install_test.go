@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"maps"
+	"net/mail"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -12,12 +13,14 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"grail/internal/testdb"
 	"grail/job"
+	"grail/mailbox"
 	"grail/migrate"
 )
 
@@ -150,5 +153,43 @@ func checkLockedUpgrade(t *testing.T, db *pgxpool.Pool, app cli, check func(erro
 	check(tx.Rollback(ctx))
 	if after := versions(); !slices.Equal(before, after) {
 		t.Fatalf("migration state changed after lock timeout: %v -> %v", before, after)
+	}
+}
+
+func TestMailboxInstall(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db := testdb.Postgres(t)
+	app := cli{dir: t.TempDir(), env: map[string]string{"DATABASE_URL": db.Config().ConnString(), "GRAIL_ENV": "test", "GRAIL_SQLITE_PATH": ""}}
+	run := func(args ...string) {
+		t.Helper()
+		if err := app.run(ctx, args); err != nil {
+			t.Fatal(args, err)
+		}
+	}
+	run("g", "install", "job", "mailbox")
+	run("db:migrate")
+	raw := []byte("To: shop@example.org\r\n\r\nHi")
+	if fresh, err := mailbox.Receive(ctx, db, raw); err != nil || !fresh {
+		t.Fatal(fresh, err)
+	}
+	run("g", "install", "job", "mailbox")
+	run("db:check")
+	if err := app.run(ctx, []string{"db:rollback"}); err == nil || !strings.Contains(err.Error(), "purge inbound mail") {
+		t.Fatal(err)
+	}
+	if worked, err := (mailbox.Router{}).ProcessOne(ctx, db, func(context.Context, pgx.Tx, *mail.Message) error { return nil }); err != nil || !worked {
+		t.Fatal(worked, err)
+	}
+	if n, err := mailbox.Purge(ctx, db, time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	run("db:rollback")
+	if fresh, err := mailbox.Receive(ctx, db, raw); err == nil || fresh {
+		t.Fatal("accepted without mailbox schema")
+	}
+	run("db:migrate")
+	if fresh, err := mailbox.Receive(ctx, db, raw); err != nil || !fresh {
+		t.Fatal(fresh, err)
 	}
 }

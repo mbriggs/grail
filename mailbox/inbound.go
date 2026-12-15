@@ -1,4 +1,4 @@
-// Package mailbox trials asynchronous inbound mail using transactional jobs.
+// Package mailbox receives and routes inbound mail using transactional jobs.
 package mailbox
 
 import (
@@ -11,6 +11,7 @@ import (
 	"mime"
 	"net/http"
 	"net/mail"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -20,15 +21,6 @@ import (
 	"grail/record"
 	"grail/web"
 )
-
-const Schema = `CREATE TABLE inbound_emails (
- id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
- digest bytea NOT NULL UNIQUE,
- source bytea NOT NULL,
- status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','processing','delivered','bounced','failed')),
- processed_at timestamptz,
- CHECK ((processed_at IS NULL) = (status IN ('pending','processing')))
-)`
 
 const route job.Queue[int64] = "grail.mailbox.route"
 
@@ -80,9 +72,21 @@ func (relay Relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // Receive claims the exact source, including any Message-ID, until purge.
 func Receive(ctx context.Context, db record.DB, raw []byte) (bool, error) {
 	digest := sha256.Sum256(raw)
+	return enqueue(ctx, db, `INSERT INTO grail_mailbox.inbound_emails(digest,source) VALUES($1,$2)
+ ON CONFLICT (digest) DO NOTHING RETURNING id`, digest[:], raw)
+}
+
+// Retry requeues a failed receipt. A missing, purged or non-failed receipt
+// returns false. A parked job instead needs job.Admin.Retry by failure ID.
+func Retry(ctx context.Context, db record.DB, id int64) (bool, error) {
+	return enqueue(ctx, db, `UPDATE grail_mailbox.inbound_emails SET status='pending',processed_at=NULL
+ WHERE id=$1 AND status='failed' RETURNING id`, id)
+}
+
+func enqueue(ctx context.Context, db record.DB, claim string, args ...any) (bool, error) {
 	return record.Transaction(ctx, db, func(tx pgx.Tx) (bool, error) {
 		var id int64
-		err := tx.QueryRow(ctx, `INSERT INTO inbound_emails(digest,source) VALUES($1,$2) ON CONFLICT (digest) DO NOTHING RETURNING id`, digest[:], raw).Scan(&id)
+		err := tx.QueryRow(ctx, claim, args...).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return false, nil
 		}
@@ -99,7 +103,7 @@ func Receive(ctx context.Context, db record.DB, raw []byte) (bool, error) {
 var ErrBounce = errors.New("mailbox: unroutable message")
 
 func finish(ctx context.Context, tx pgx.Tx, id int64, from, to string) error {
-	tag, err := tx.Exec(ctx, `UPDATE inbound_emails SET status=$3,processed_at=clock_timestamp() WHERE id=$1 AND status=$2`, id, from, to)
+	tag, err := tx.Exec(ctx, `UPDATE grail_mailbox.inbound_emails SET status=$3,processed_at=clock_timestamp() WHERE id=$1 AND status=$2`, id, from, to)
 	if err == nil && tag.RowsAffected() != 1 {
 		return errors.New("mailbox: unexpected receipt state")
 	}
@@ -122,6 +126,20 @@ func bounceOnly(err error) bool {
 	return errtree.Single(err, func(cause error) bool { return cause == ErrBounce })
 }
 
+// Check the top-level MIME declaration before handing the raw body to
+// the application. The handler chooses whether and how to decode parts.
+func validContentType(h mail.Header) bool {
+	types := h["Content-Type"]
+	if len(types) == 0 {
+		return true
+	}
+	kind, params, err := mime.ParseMediaType(types[0])
+	if len(types) != 1 || err != nil || !strings.Contains(kind, "/") {
+		return false
+	}
+	return !strings.HasPrefix(kind, "multipart/") || params["boundary"] != ""
+}
+
 // Router uses job.Rule defaults for attempts and delay. The receipt owns
 // the terminal transitions, including immediate rejection on ErrBounce.
 type Router struct {
@@ -139,11 +157,11 @@ func (r Router) ProcessOne(ctx context.Context, db record.DB, handle func(contex
 	}}
 	return runner.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, _ int64, id int64) error {
 		var raw []byte
-		if err := tx.QueryRow(ctx, `UPDATE inbound_emails SET status='processing' WHERE id=$1 AND status='pending' RETURNING source`, id).Scan(&raw); err != nil {
+		if err := tx.QueryRow(ctx, `UPDATE grail_mailbox.inbound_emails SET status='processing' WHERE id=$1 AND status='pending' RETURNING source`, id).Scan(&raw); err != nil {
 			return err
 		}
 		msg, err := mail.ReadMessage(bytes.NewReader(raw))
-		if err != nil {
+		if err != nil || !validContentType(msg.Header) {
 			return ErrBounce
 		}
 		if err := handle(ctx, tx, msg); err != nil {
@@ -153,7 +171,9 @@ func (r Router) ProcessOne(ctx context.Context, db record.DB, handle func(contex
 	})
 }
 
+// Purge deletes terminal receipts strictly before the cutoff. A later
+// delivery of identical bytes can then create a new receipt.
 func Purge(ctx context.Context, db record.Execer, before time.Time) (int64, error) {
-	tag, err := db.Exec(ctx, `DELETE FROM inbound_emails WHERE processed_at < $1`, before)
+	tag, err := db.Exec(ctx, `DELETE FROM grail_mailbox.inbound_emails WHERE processed_at < $1`, before)
 	return tag.RowsAffected(), err
 }

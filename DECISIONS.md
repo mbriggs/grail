@@ -1309,8 +1309,8 @@ Recheck these costs when removing the trial wrapper.
 
 Acknowledge a relay request after committing the source and
 a routing job together. Let the application route the parsed message in
-a separate transaction. For a database-only handler the proposed call is
-the same as the [internal trial](internal/mailbox/inbound.go).
+a separate transaction. [Public receipt handling](mailbox/README.md) uses a pool at ingress and
+a transactional function in the worker.
 
 ```go
 mux.Handle("/inbound", mailbox.Relay{DB: pool, Password: password, MaxBytes: 1 << 20})
@@ -1340,7 +1340,7 @@ func (m *TicketsMailbox) Process(ctx context.Context) error {
 Require a pool for the HTTP relay. With a caller-owned transaction the
 trial returned 204 after savepoint release and the caller then rolled
 back both writes. Keep transaction support in `Receive` for callers that
-own acknowledgement. If the [commit reply is lost](internal/mailbox/inbound_test.go),
+own acknowledgement. If the [commit reply is lost](mailbox/inbound_test.go),
 return 500. A sender retry before purge either finds the committed pair
 or creates it after the failed transaction.
 
@@ -1354,21 +1354,21 @@ effects still need separate delivery jobs or idempotency.
 The worker sees processing inside the handler transaction. Other sessions
 see pending until success commits or the runner records a bounce or
 exhausted failure after rollback. Bounce records rejection without
-sending mail. The trial passes attempts and delay through to job.Rule.
+sending mail. The router passes attempts and delay through to job.Rule.
 Like Active Job retry_on, the budget includes the first attempt. The
 zero value allows five attempts with a three-second delay. [Stockroom](examples/store/inventory/mail_test.go)
 chooses one retry after an hour. Exposing an entire rule would let the
 caller replace the terminal receipt update or move the job to a queue
 that the router never polls. Keep those responsibilities together.
 
-[Recovery tests](internal/mailbox/inbound_test.go) distinguish a bounce
+[Recovery tests](mailbox/inbound_test.go) distinguish a bounce
 from a bounce joined to another failure. Only the first ends routing
 immediately. If PostgreSQL rejects a terminal status update, the job
 parks and the receipt remains pending. After repair, retry by failure ID
 runs the handler again. It can succeed even after earlier exhaustion.
 [Rails mailbox tests](../rails/actionmailbox/test/unit/mailbox/state_test.rb)
 cover the terminal states. The parked job and pending receipt are Grail's
-recovery contract in this trial.
+recovery contract.
 
 When exhaustion commits a failed receipt, the job is gone. Allow an
 operator to retry that receipt by ID before purge. Reset the failed
@@ -1377,10 +1377,25 @@ retries must not duplicate work. Keep this separate from retrying a
 parked job whose receipt is still pending.
 
 Delete the raw source and duplicate marker together at an
-explicit cutoff, as in the [Stockroom trial](examples/store/README.md#preview-and-delivery).
+explicit cutoff, as in the [Stockroom](examples/store/README.md#preview-and-delivery).
 Late repeats can then run again. Retaining digests longer would need a
 second retention policy. Unlike Rails' end-of-day rounding, equality at
 the cutoff preserves the receipt.
+
+[Stockroom](examples/store/replies_test.go) uses a single function.
+[Overlapping routes](mailbox/routes_test.go) use a Go switch, a fresh
+embedded receiver and an ordinary function. Both Go and Rails select
+the first matching mailbox. That leaves route predicates in application
+code. [Retry](mailbox/retry_test.go) competes with purge or a second
+operator under real PostgreSQL row locks.
+
+Promotion added 39 framework Go lines and 18 application Go lines,
+plus a 24-line installation script replacing inline test DDL. No
+generated Go changed. The inventory archive measured 35,588,958 bytes
+against 35,583,864 at the preceding slice. The mailbox archive measured
+1,579,212 bytes. Compile latency and allocations were not remeasured.
+Retry uses one conditional UPDATE plus enqueue on success. The ordinary
+delivery path retains the trial's statement count.
 
 The original trial replaced a test-only receipt insert and inline delete with 139
 internal Go lines and a 29-line application handler. It adds no public

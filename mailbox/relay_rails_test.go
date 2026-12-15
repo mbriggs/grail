@@ -9,9 +9,6 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
-
-	"grail/internal/testdb"
-	"grail/job"
 )
 
 func TestRailsRelay(t *testing.T) {
@@ -19,10 +16,7 @@ func TestRailsRelay(t *testing.T) {
 	if root == "" {
 		t.Skip("set GRAIL_RAILS_ROOT for the Action Mailbox relay comparison")
 	}
-	ctx, db := t.Context(), testdb.Postgres(t, job.Migrations())
-	if _, err := db.Exec(ctx, Schema); err != nil {
-		t.Fatal(err)
-	}
+	ctx, db := t.Context(), database(t)
 	files := filepath.Join(root, "actionmailbox/test/fixtures/files")
 	fixture := func(name string) []byte {
 		t.Helper()
@@ -92,7 +86,7 @@ func TestRailsRelay(t *testing.T) {
 	var stored [][]byte
 	var jobs int
 	err = db.QueryRow(ctx, `SELECT array_agg(r.source ORDER BY j.id), count(j.id)
-		FROM inbound_emails r FULL JOIN grail_jobs.pending j ON j.payload=to_jsonb(r.id)
+		FROM grail_mailbox.inbound_emails r FULL JOIN grail_jobs.pending j ON j.payload=to_jsonb(r.id)
 		AND j.queue=$1 AND r.status='pending'`, string(route)).Scan(&stored, &jobs)
 	equal := func(a, b [][]byte) bool { return slices.EqualFunc(a, b, bytes.Equal) }
 	if err != nil || !slices.Equal(statuses, rails.Statuses) || !equal(stored, sources) || !equal(stored, rails.Sources) || jobs != len(sources) {

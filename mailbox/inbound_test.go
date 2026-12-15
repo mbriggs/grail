@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/mail"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -15,13 +16,23 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"grail/internal/testdb"
 	"grail/job"
+	"grail/migrate"
 	"grail/record"
 	"grail/web"
 )
 
+func database(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	dir := t.TempDir()
+	if _, err := migrate.Copy(dir, "mailbox", Migrations()); err != nil {
+		t.Fatal(err)
+	}
+	return testdb.Postgres(t, job.Migrations(), os.DirFS(dir))
+}
+
 func TestRelay(t *testing.T) {
 	t.Parallel()
-	ctx, db := t.Context(), testdb.Postgres(t, job.Migrations())
+	ctx, db := t.Context(), database(t)
 	const source = "To: abc@example.org\r\n\r\nbody"
 	relay := Relay{DB: db, Password: "secret", MaxBytes: int64(len(source))}
 	send := func(handler http.Handler, password, kind, body string, want int, change func(*http.Request)) {
@@ -53,10 +64,6 @@ func TestRelay(t *testing.T) {
 	send(relay, "secret", "text/plain", source, 415, nil)
 	send(relay, "secret", kind, "", 400, nil)
 	send(relay, "secret", kind, source+"!", 413, nil)
-	send(relay, "secret", kind, source, 500, nil)
-	if _, err := db.Exec(ctx, Schema); err != nil {
-		t.Fatal(err)
-	}
 	// Fail inside enqueue after inserting the receipt.
 	if _, err := db.Exec(ctx, `ALTER TABLE grail_jobs.pending ADD CONSTRAINT reject_mail CHECK (queue <> 'grail.mailbox.route')`); err != nil {
 		t.Fatal(err)
@@ -83,7 +90,7 @@ func TestRelay(t *testing.T) {
 	send(proxy, "secret", kind, source, 204, forward)
 	send(relay, "secret", kind, source, 204, nil)
 	var raw []byte
-	if err := db.QueryRow(ctx, `SELECT source FROM inbound_emails WHERE status='pending'`).Scan(&raw); err != nil || string(raw) != source {
+	if err := db.QueryRow(ctx, `SELECT source FROM grail_mailbox.inbound_emails WHERE status='pending'`).Scan(&raw); err != nil || string(raw) != source {
 		t.Fatal(raw, err)
 	}
 	var count int
@@ -98,13 +105,10 @@ func TestRelayCommitReply(t *testing.T) {
 	t.Parallel()
 	for _, outcome := range []string{"accepted", "rejected"} {
 		t.Run(outcome, func(t *testing.T) {
-			ctx, db := t.Context(), testdb.Postgres(t, job.Migrations())
-			if _, err := db.Exec(ctx, Schema); err != nil {
-				t.Fatal(err)
-			}
+			ctx, db := t.Context(), database(t)
 			if outcome == "rejected" {
 				if _, err := db.Exec(ctx, `CREATE TABLE allowed(id bigint PRIMARY KEY);
- ALTER TABLE inbound_emails ADD CONSTRAINT reject_receipt FOREIGN KEY(id)
+ ALTER TABLE grail_mailbox.inbound_emails ADD CONSTRAINT reject_receipt FOREIGN KEY(id)
  REFERENCES allowed DEFERRABLE INITIALLY DEFERRED`); err != nil {
 					t.Fatal(err)
 				}
@@ -132,14 +136,14 @@ func TestRelayCommitReply(t *testing.T) {
 				}
 				var receipts, jobs, matched int
 				err := db.QueryRow(ctx, `SELECT count(r.id),count(j.id),count(*) FILTER(WHERE r.source=$1 AND j.queue=$2)
- FROM inbound_emails r FULL JOIN grail_jobs.pending j ON j.payload=to_jsonb(r.id)`, []byte(source), string(route)).Scan(&receipts, &jobs, &matched)
+ FROM grail_mailbox.inbound_emails r FULL JOIN grail_jobs.pending j ON j.payload=to_jsonb(r.id)`, []byte(source), string(route)).Scan(&receipts, &jobs, &matched)
 				if err != nil || receipts != want || jobs != want || matched != want {
 					t.Fatalf("receipts=%d jobs=%d matched=%d want=%d err=%v", receipts, jobs, matched, want, err)
 				}
 			}
 			if outcome == "rejected" {
 				post(500, 0)
-				if _, err := db.Exec(ctx, "ALTER TABLE inbound_emails DROP CONSTRAINT reject_receipt"); err != nil {
+				if _, err := db.Exec(ctx, "ALTER TABLE grail_mailbox.inbound_emails DROP CONSTRAINT reject_receipt"); err != nil {
 					t.Fatal(err)
 				}
 			} else {
@@ -169,16 +173,25 @@ func TestReceiptLifecycle(t *testing.T) {
 		{"third attempt", 3, []error{transient, transient, nil}, "delivered"},
 		{"exhaust", 2, []error{transient, transient}, "failed"},
 		{"malformed", 2, []error{ErrBounce}, "bounced"},
+		{"missing boundary", 2, []error{ErrBounce}, "bounced"},
+		{"duplicate type", 2, []error{ErrBounce}, "bounced"},
+		{"invalid type", 2, []error{ErrBounce}, "bounced"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			ctx, db := t.Context(), testdb.Postgres(t, job.Migrations())
-			if _, err := db.Exec(ctx, Schema+"; CREATE TABLE effects(id int)"); err != nil {
+			ctx, db := t.Context(), database(t)
+			if _, err := db.Exec(ctx, "CREATE TABLE effects(id int)"); err != nil {
 				t.Fatal(err)
 			}
 			raw := []byte("To: ada@example.org\r\n\r\nhello")
-			if tc.name == "malformed" {
-				raw = []byte("broken header\r\n\r\n")
+			bad := map[string]string{
+				"malformed":        "broken header",
+				"missing boundary": "Content-Type: multipart/mixed",
+				"duplicate type":   "Content-Type: text/plain\r\nContent-Type: text/html",
+				"invalid type":     "Content-Type: text/plain; charset",
+			}[tc.name]
+			if bad != "" {
+				raw = []byte(bad + "\r\n\r\nhello")
 			}
 			receive := func(want bool) {
 				t.Helper()
@@ -209,7 +222,7 @@ func TestReceiptLifecycle(t *testing.T) {
 						t.Fatal(string(body), err)
 					}
 					var status string
-					if err := tx.QueryRow(ctx, "SELECT status FROM inbound_emails").Scan(&status); err != nil || status != "processing" {
+					if err := tx.QueryRow(ctx, "SELECT status FROM grail_mailbox.inbound_emails").Scan(&status); err != nil || status != "processing" {
 						t.Fatal(status, err)
 					}
 					// A different session sees only the committed pending receipt.
@@ -224,7 +237,7 @@ func TestReceiptLifecycle(t *testing.T) {
 				if i == len(tc.results)-1 {
 					want = nil
 				}
-				if !worked || !errors.Is(err, want) || called != (tc.name != "malformed") {
+				if !worked || !errors.Is(err, want) || called != (bad == "") {
 					t.Fatal(worked, err, called)
 				}
 			}
@@ -237,7 +250,7 @@ func TestReceiptLifecycle(t *testing.T) {
 			var status string
 			var processed time.Time
 			var effects int
-			if err := db.QueryRow(ctx, "SELECT status,processed_at,(SELECT count(*) FROM effects) FROM inbound_emails").Scan(&status, &processed, &effects); err != nil || status != tc.status {
+			if err := db.QueryRow(ctx, "SELECT status,processed_at,(SELECT count(*) FROM effects) FROM grail_mailbox.inbound_emails").Scan(&status, &processed, &effects); err != nil || status != tc.status {
 				t.Fatal(status, err)
 			}
 			if effects > 1 || (effects == 1) != (status == "delivered") {
@@ -259,10 +272,7 @@ func TestRedeliveryDuringPurge(t *testing.T) {
 			t.Parallel()
 			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 			defer cancel()
-			db := testdb.Postgres(t, job.Migrations())
-			if _, err := db.Exec(ctx, Schema); err != nil {
-				t.Fatal(err)
-			}
+			db := database(t)
 			raw := []byte("Message-ID: <same@example.org>\r\n\r\nhello")
 			if fresh, err := Receive(ctx, db, raw); err != nil || !fresh {
 				t.Fatal(fresh, err)
@@ -312,7 +322,7 @@ func TestRedeliveryDuringPurge(t *testing.T) {
 			}
 			var receipts, jobs int
 			err = db.QueryRow(ctx, `SELECT count(*), (SELECT count(*) FROM grail_jobs.pending)
-				FROM inbound_emails WHERE status='delivered' AND source=$1`, raw).Scan(&receipts, &jobs)
+				FROM grail_mailbox.inbound_emails WHERE status='delivered' AND source=$1`, raw).Scan(&receipts, &jobs)
 			if err != nil || receipts != 1 || jobs != 0 {
 				t.Fatal(receipts, jobs, err)
 			}
@@ -335,10 +345,10 @@ func TestTerminalRecovery(t *testing.T) {
 	} {
 		t.Run(tc.fault, func(t *testing.T) {
 			t.Parallel()
-			ctx, db := t.Context(), testdb.Postgres(t, job.Migrations())
-			if _, err := db.Exec(ctx, Schema+`;
+			ctx, db := t.Context(), database(t)
+			if _, err := db.Exec(ctx, `
 				CREATE TABLE effects(id int);
-				ALTER TABLE inbound_emails ADD CONSTRAINT terminal_fault
+				ALTER TABLE grail_mailbox.inbound_emails ADD CONSTRAINT terminal_fault
 				CHECK (status NOT IN ('bounced', 'failed'))`); err != nil {
 				t.Fatal(err)
 			}
@@ -376,7 +386,7 @@ func TestTerminalRecovery(t *testing.T) {
 			if worked, err := router.ProcessOne(ctx, db, handle); worked || err != nil {
 				t.Fatal(worked, err)
 			}
-			if _, err := db.Exec(ctx, "ALTER TABLE inbound_emails DROP CONSTRAINT terminal_fault"); err != nil {
+			if _, err := db.Exec(ctx, "ALTER TABLE grail_mailbox.inbound_emails DROP CONSTRAINT terminal_fault"); err != nil {
 				t.Fatal(err)
 			}
 			if n, err := admin.Retry(ctx, db, failures[0].ID); n != 1 || err != nil {
@@ -391,7 +401,7 @@ func TestTerminalRecovery(t *testing.T) {
 			var got string
 			var effects, jobs int
 			err = db.QueryRow(ctx, `SELECT status,(SELECT count(*) FROM effects),
-				(SELECT count(*) FROM grail_jobs.pending) FROM inbound_emails WHERE source=$1`, raw).Scan(&got, &effects, &jobs)
+				(SELECT count(*) FROM grail_jobs.pending) FROM grail_mailbox.inbound_emails WHERE source=$1`, raw).Scan(&got, &effects, &jobs)
 			if err != nil || got != tc.final || jobs != 0 || effects != tc.effects {
 				t.Fatal(got, effects, jobs, err)
 			}
