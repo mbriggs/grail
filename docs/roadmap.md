@@ -426,6 +426,8 @@ can involve a package, editable generated code or a library integration.
   rejects a link that expired during a token lock wait. [Delivery races](../examples/campfire/PORT.md#reset-delivery-order)
   cover email changes and bans before and during capture. Distinguish failed rollback
   from ordinary rejection on both routes.
+  [Hourly cleanup](../examples/campfire/invitation_test.go) resumes the
+  same job when expired invitations, resets or schedule history fill a page.
 - [x] **Editable sessions trial.** [Two fresh apps](../COVERAGE.md#editable-session-handlers)
   exercised login, session binding, revocation, expiry and throttling.
   [Scaffold tests](../cmd/grail/new_test.go) preserve controller edits

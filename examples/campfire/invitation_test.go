@@ -484,7 +484,15 @@ func TestSelectedWorker(t *testing.T) {
 }
 
 func TestScheduledVerificationExpiry(t *testing.T) {
-	t.Parallel()
+	for _, backlog := range []string{"email_verifications", "password_resets", "recurring_executions"} {
+		t.Run(backlog, func(t *testing.T) {
+			t.Parallel()
+			scheduledVerificationExpiry(t, backlog)
+		})
+	}
+}
+
+func scheduledVerificationExpiry(t *testing.T, backlog string) {
 	db := database(t)
 	ctx := t.Context()
 	task, err := chat.VerificationCleanupTask()
@@ -499,6 +507,19 @@ func TestScheduledVerificationExpiry(t *testing.T) {
  ('expired',1,now()-interval '1 minute'), ('active',1,now()+interval '1 minute');
  UPDATE grail_jobs.recurring_tasks SET next_at=now()`)
 	check(t, err)
+	// Any one full page must keep the same cleanup job runnable.
+	switch backlog {
+	case "email_verifications":
+		_, err = db.Exec(ctx, `INSERT INTO email_verifications(token_digest,email_address,expires_at)
+ SELECT n::text,'old@example.com',now()-interval '1 hour' FROM generate_series(1,500) n`)
+	case "password_resets":
+		_, err = db.Exec(ctx, `INSERT INTO password_resets(token_digest,user_id,expires_at)
+ SELECT n::text,1,now()-interval '1 hour' FROM generate_series(1,500) n`)
+	case "recurring_executions":
+		_, err = db.Exec(ctx, `INSERT INTO grail_jobs.recurring_executions(task_key,run_at,job_id)
+ SELECT 'old',now()-interval '8 days'-n*interval '1 second',-n FROM generate_series(1,501) n`)
+	}
+	check(t, err)
 	n, err := scheduler.Tick(ctx, db)
 	check(t, err)
 	if n != 1 {
@@ -506,7 +527,27 @@ func TestScheduledVerificationExpiry(t *testing.T) {
 	}
 	worker, err := buildWorker(db, web.Config{MailDisabled: true}, nil)
 	check(t, err)
+	var id int64
+	check(t, db.QueryRow(ctx, "SELECT id FROM grail_jobs.pending").Scan(&id))
+	worked, err := worker.Queues[0](ctx)
+	check(t, err)
+	var remaining int
+	var sameJob bool
+	check(t, db.QueryRow(ctx, `SELECT
+ (SELECT count(*) FROM email_verifications WHERE expires_at<=now())+
+ (SELECT count(*) FROM password_resets WHERE expires_at<=now())+
+ (SELECT count(*) FROM grail_jobs.recurring_executions WHERE task_key='old'),
+ EXISTS(SELECT FROM grail_jobs.pending WHERE id=$1)`, id).Scan(&remaining, &sameJob))
+	if !worked || remaining != 1 || !sameJob {
+		t.Fatalf("first page worked=%t remaining=%d same job=%t", worked, remaining, sameJob)
+	}
 	check(t, worker.Drain(ctx))
+	var markers []int64
+	check(t, db.QueryRow(ctx, `SELECT (SELECT count(*) FROM grail_jobs.pending), array_agg(job_id)
+ FROM grail_jobs.recurring_executions`).Scan(&remaining, &markers))
+	if remaining != 0 || len(markers) != 1 || markers[0] != id {
+		t.Fatalf("pending=%d markers=%v want only job %d", remaining, markers, id)
+	}
 	var tokens []string
 	check(t, db.QueryRow(ctx, "SELECT array_agg(token_digest) FROM email_verifications").Scan(&tokens))
 	if len(tokens) != 1 || tokens[0] != "active" {

@@ -95,20 +95,33 @@ func VerificationCleanupTask() (job.Task, error) {
 }
 
 func VerificationCleanupHandler() job.Handler {
-	return job.Runner[struct{}]{Queue: verificationCleanup}.HandleTx(func(ctx context.Context, tx pgx.Tx, _ int64, _ struct{}) error {
-		_, err := tx.Exec(ctx, `DELETE FROM email_verifications WHERE token_digest IN (
- SELECT token_digest FROM email_verifications WHERE expires_at<=statement_timestamp()
- ORDER BY expires_at LIMIT 500 FOR UPDATE SKIP LOCKED)`)
-		if err != nil {
-			return err
-		}
-		_, err = tx.Exec(ctx, `DELETE FROM password_resets WHERE token_digest IN (
- SELECT token_digest FROM password_resets WHERE expires_at<=statement_timestamp()
- ORDER BY expires_at LIMIT 500 FOR UPDATE SKIP LOCKED)`)
-		if err != nil {
-			return err
-		}
-		_, err = job.ClearRecurring(ctx, tx, time.Now().Add(-7*24*time.Hour), 500)
-		return err
+	return job.Runner[struct{}]{
+		Queue:  verificationCleanup,
+		Resume: &job.ResumePolicy[struct{}]{Wait: job.Fixed(0, 0)},
+	}.HandleTx(func(ctx context.Context, tx pgx.Tx, _ int64, _ struct{}) error {
+		return job.Step{Name: "expire"}.Run(ctx, func() error { return expirePage(ctx, tx) })
 	})
+}
+
+// The deleted rows are the cursor. Resume the same job so its concurrency
+// limit cannot discard the next page while this attempt owns the slot.
+func expirePage(ctx context.Context, tx pgx.Tx) error {
+	const size = 500
+	emails, err := tx.Exec(ctx, `DELETE FROM email_verifications WHERE token_digest IN (
+ SELECT token_digest FROM email_verifications WHERE expires_at<=statement_timestamp()
+ ORDER BY expires_at LIMIT $1 FOR UPDATE SKIP LOCKED)`, size)
+	if err != nil {
+		return err
+	}
+	resets, err := tx.Exec(ctx, `DELETE FROM password_resets WHERE token_digest IN (
+ SELECT token_digest FROM password_resets WHERE expires_at<=statement_timestamp()
+ ORDER BY expires_at LIMIT $1 FOR UPDATE SKIP LOCKED)`, size)
+	if err != nil {
+		return err
+	}
+	history, err := job.ClearRecurring(ctx, tx, time.Now().Add(-7*24*time.Hour), size)
+	if err == nil && (emails.RowsAffected() == size || resets.RowsAffected() == size || history == size) {
+		return job.Pause(ctx)
+	}
+	return err
 }
