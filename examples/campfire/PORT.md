@@ -680,7 +680,7 @@ user selection only. Device subscriptions and delivery remain open.
 
 With resolved text stored in the body column, PostgreSQL search still
 finds the message by the departed member's name and deleted emoji.
-Replacing each signed slot with U+FFFC in that column removes both
+Replacing each signed slot with `#` in that column removes both
 matches while preserving authored words and the signed HTML. This
 compares two indexing policies in the trial. The application has yet to
 choose one. See [D49](../../DECISIONS.md#d49-how-should-applications-resolve-inline-references).
@@ -855,12 +855,22 @@ a script element and `lo` before a signed slot. Action Text trims trailing
 newlines on each text node. Removing the script joins the two nodes, so
 reopening the saved HTML produced two words. The private writer now
 derives text from the saved markup, as ordinary [rich posts](chat/attachment.go)
-already do. Campfire supplies U+FFFC for each retained slot. The
-[round trip](../../internal/richbody/document_test.go) also covers a
-revoked slot whose replacement needs escaping. This tests specific
+already do. The [round trip](../../internal/richbody/document_test.go)
+also covers a revoked slot whose replacement needs escaping. This tests specific
 word boundaries. It does not establish stability for arbitrary HTML.
 
-Both approaches parse twice after verification and lookup. A Go 1.27.3
+The [Campfire trial](web/inline_test.go) originally supplied U+FFFC
+for each retained slot. Under PostgreSQL's C locale, a mention between
+`Edited` and `today` produced a single search term containing U+FFFC.
+Searching for both words missed the message. The trial now uses `#`
+because the [search column](db/migrate/20261213172000_search_message_words.sql)
+splits ASCII punctuation before tokenization. After membership removal,
+both words still match together and `Editedtoday` does not. A standalone
+mention satisfies the nonblank body constraint and yields zero lexemes.
+This choice affects only the trial's search text. Display and editor
+labels still come from the current room lookup.
+
+The original and revised writers both parse twice after lookup. A Go 1.27.3
 overlay measured the two passes over one paragraph with one slot and
 over twenty paragraphs each with a removed script and a slot. Across
 five 300 ms runs, switching the second pass to saved markup took

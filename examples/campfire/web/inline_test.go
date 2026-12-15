@@ -197,9 +197,13 @@ func compareInline(t *testing.T, root string, browser bool) {
 
 const unavailable = "[unavailable]"
 
+// The search column splits ASCII punctuation even in the C locale.
+// A message containing only a slot must also pass the nonblank check.
+const slotPlaceholder = "#"
+
 func (r inlineResult) stored(t *testing.T) string {
 	t.Helper()
-	s, _, err := r.docs[0].Stored(r.visible, unavailable, "\uFFFC")
+	s, _, err := r.docs[0].Stored(r.visible, unavailable, slotPlaceholder)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,7 +297,7 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 	tag := func(token string) string {
 		return `<action-text-attachment sgid="` + token + `"></action-text-attachment>`
 	}
-	source := `<p>Hello <action-text-attachment sgid="` + ada + `" url="spoof" caption="spoof" content="spoof"><b>spoof</b>` + tag(bea) + `</action-text-attachment> ` + tag(wave) + " " + tag(ada) + " " + tag(bea) + invalid + "</p>"
+	source := `<p>Hello<action-text-attachment sgid="` + ada + `" url="spoof" caption="spoof" content="spoof"><b>spoof</b>` + tag(bea) + `</action-text-attachment>today ` + tag(wave) + " " + tag(ada) + " " + tag(bea) + invalid + "</p>"
 	lookup := func(body string) inlineResult {
 		t.Helper()
 		db.calls.Store(0)
@@ -305,15 +309,24 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 	}
 	r := lookup(source)
 	canonical := r.stored(t)
-	want := `<p>Hello ` + tag(ada) + " " + tag(wave) + " " + tag(ada) + " " + strings.Repeat("[unavailable]", 3) + "</p>"
+	want := `<p>Hello` + tag(ada) + "today " + tag(wave) + " " + tag(ada) + " " + strings.Repeat("[unavailable]", 3) + "</p>"
 	if canonical != want {
 		t.Fatalf("stored markup %s", canonical)
 	}
 	display := lookup(canonical).display(t)
-	if display.Text != "Hello @Ada <&> :wave: @Ada <&> "+strings.Repeat("[unavailable]", 3) || string(display.HTML) != "<p>Hello @Ada &lt;&amp;&gt; :wave: @Ada &lt;&amp;&gt; "+strings.Repeat("[unavailable]", 3)+"</p>" {
+	if display.Text != "Hello@Ada <&>today :wave: @Ada <&> "+strings.Repeat("[unavailable]", 3) || string(display.HTML) != "<p>Hello@Ada &lt;&amp;&gt;today :wave: @Ada &lt;&amp;&gt; "+strings.Repeat("[unavailable]", 3)+"</p>" {
 		t.Fatal(display)
 	}
 	m := chat.Messages
+	lone := lookup(tag(ada))
+	html, text, err := lone.docs[0].Stored(lone.visible, unavailable, slotPlaceholder)
+	if err != nil || html != tag(ada) {
+		t.Fatal("lost standalone mention", err)
+	}
+	only, err := m.Create(ctx, db, m.CreatorID.Set(3), m.RoomID.Set(1), m.Body.Set(text), m.BodyHtml.Set(html))
+	if err != nil || only.SearchDocument == nil || !only.SearchDocument.Valid || len(only.SearchDocument.Lexemes) != 0 {
+		t.Fatal("expected a storable mention with no search terms", err)
+	}
 	saved, err := m.Create(ctx, db, m.CreatorID.Set(3), m.RoomID.Set(1), m.Body.Set(display.Text), m.BodyHtml.Set(canonical))
 	if err != nil {
 		t.Fatal(err)
@@ -352,8 +365,8 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 		edited = string(out)
 	}
 	r = lookup(edited)
-	editedHTML, index, err := r.docs[0].Stored(r.visible, unavailable, "\uFFFC")
-	if err != nil || index != "Edited \uFFFC \uFFFC \uFFFC "+strings.Repeat("[unavailable]", 3) {
+	editedHTML, index, err := r.docs[0].Stored(r.visible, unavailable, slotPlaceholder)
+	if err != nil || index != "Edited#today # # "+strings.Repeat("[unavailable]", 3) {
 		t.Fatal(index, err)
 	}
 	editedText := r.display(t).Text
@@ -410,7 +423,7 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 		t.Fatal(r.Mentions)
 	}
 	for _, got := range []richbody.Content{r.editor(t), r.display(t)} {
-		if got.Text != "Edited [unavailable] [unavailable] [unavailable] "+strings.Repeat("[unavailable]", 3) || string(got.HTML) != "<p>"+got.Text+"</p>" {
+		if got.Text != "Edited[unavailable]today [unavailable] [unavailable] "+strings.Repeat("[unavailable]", 3) || string(got.HTML) != "<p>"+got.Text+"</p>" {
 			t.Fatal(got)
 		}
 	}
@@ -430,7 +443,8 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 	}
 	search("Ada", 0)
 	search("wave", 0)
-	search("Edited", 1)
+	search("Edited today", 1)
+	search("Editedtoday", 0)
 	if load().BodyHtml != row.BodyHtml {
 		t.Fatal("index rewrite changed the signed slots")
 	}
@@ -440,5 +454,5 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 	if _, err := viewer.MessageIn(ctx, db, 1, saved.ID); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("revoked viewer: %v", err)
 	}
-	search("Edited", 0)
+	search("Edited today", 0)
 }

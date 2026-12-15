@@ -1177,8 +1177,11 @@ retains the original plain-text label after a member leaves. Recommend
 indexing neutral placeholders for membership-sensitive slots and resolving
 labels for authorized readers. Derive the index from [saved markup](examples/campfire/PORT.md#search-text-after-filtering)
 so filtering cannot change word boundaries on the next edit.
-That sacrifices name searches but avoids
-stale disclosures through search and cached snippets. Do not share resolved
+For Campfire I recommend `#`. Its search column treats that as a separator.
+U+FFFC joined adjacent words under PostgreSQL's C locale. A space alone
+fails the body constraint for a standalone mention.
+This policy sacrifices name searches but avoids stale disclosures through
+search and cached snippets. Do not share resolved
 markup across permission boundaries. On [broadcast replay](examples/campfire/PORT.md#replaying-a-mention),
 the subscriber can remain authorized while a mentioned member leaves.
 Resolve slots outside the shared event cache and in-flight render.
