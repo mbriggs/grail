@@ -114,7 +114,7 @@ func (a *app) file(preview bool) func(http.ResponseWriter, *http.Request, messag
 
 // A filename only hints that the browser should offer playback. The file
 // endpoint keeps its binary download headers regardless of the extension.
-func audioFile(name string) bool {
+func (ApplicationHelper) AudioFile(name string) bool {
 	switch strings.ToLower(path.Ext(name)) {
 	case ".mp3", ".wav", ".ogg", ".oga", ".opus", ".m4a", ".aac", ".flac", ".weba":
 		return true

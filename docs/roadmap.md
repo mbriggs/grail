@@ -221,10 +221,12 @@ application before promoting shared controller and form conventions.
   cover overlapping calls, reentry, helper exit during a call and late
   invocation after success, error or panic. [Costs and limits](view-study.md#callback-lifetime)
   include the requirement that a running body eventually returns.
-- [ ] **Application helpers (D39–40).** Scaffold an embedded
-  ApplicationHelper. Render Campfire messages outside
-  HTTP with that receiver. Reject nested viewer dependencies and test
-  shared output across users with different permissions.
+- [x] **Standalone helpers (D39–40).** [Campfire message views](view-study.md#request-free-message-rendering)
+  share article and file partials across HTTP and broadcasts. Tests reject
+  nested viewer dependencies and compare output across permissions.
+- [ ] **Scaffold helpers (D39–40).** Embed ApplicationHelper in the
+  generated application when the controller and view APIs ship. Exercise
+  the same helper from a page and a standalone render in a new app.
 - [ ] **Layouts and named content (D32–33).** Exercise controller ancestry,
   application fallback, explicit overrides and layout-free message pages.
   Model nested contributions to the head, title and footer. Check append

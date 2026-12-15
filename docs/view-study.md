@@ -652,3 +652,36 @@ Five alternating warm builds of the internal view package took 79.3 ms
 and 79.9 ms median, with archives of 852,124 and 875,012 bytes. The
 guard adds 63 net implementation lines. No application code, public
 types, generated code or database statements changed.
+
+## Request-free message rendering
+
+Campfire renders the same article and attachment in the timeline, search
+results and Turbo Stream updates. Rails' ActionController::Renderer builds
+a request and controller for offline rendering. Here the socket path
+passes an empty ApplicationHelper and a display record. The conversation
+embeds that helper and supplies edit permission and the anchor for HTTP.
+The stream still checks session and room membership before delivery.
+A shared helper could still read globals. The receiver check only limits
+what a template can reach through its inputs.
+
+[The comparison](../examples/campfire/web/message_view_test.go) uses
+the preceding html/template definitions as a byte oracle. Both paths use
+the same emoji formatter. Run
+`go test -run '^$' -bench '^BenchmarkMessageViews$' -benchmem -benchtime=400ms -count=3 ./examples/campfire/web`.
+Medians on Go 1.27.3, M5 Pro, against e86fba7 follow.
+
+| Fixture | Time before → after | Bytes/op | Allocations/op |
+| --- | --- | --- | --- |
+| 40 messages, timeline | 426.5 → 345.3 µs | 388,503 → 314,872 | 8,747 → 6,556 |
+| Single append | 9.95 → 8.19 µs | 8,190 → 6,042 | 216 → 166 |
+
+These fixtures use plain messages with no database access. The existing
+emoji lookup stays upstream of stream rendering. Three alternating warm
+rebuilds per version after an edit to messages.go took 2.664 and 2.646 s
+median. The web archive grew from 129,892,962 to 130,097,870 bytes.
+
+The narrower inputs cost 99 additional application Go lines, with two
+fewer template lines. No framework code, generated code, public framework
+concepts or SQL statements changed. The remaining page and edit templates
+still need bridges to render the typed fragments. Revisit those bridges
+when the enclosing layouts move over.

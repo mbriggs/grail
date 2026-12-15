@@ -196,6 +196,14 @@ four. The weighted pair rose from 268 to 282 ns at four allocations.
 These are selector costs only. The change adds no queries or generated
 code. The private two-format helper is gone.
 
+[Campfire message rendering](examples/campfire/web/message_view_test.go)
+compares timeline markup and append, replace and remove streams with the
+previous Go templates. Concurrent owner, member and administrator renders
+check edit controls on pages and their absence from shared streams.
+Nested viewer references fail at load time for the standalone receiver.
+The [cost comparison](docs/view-study.md#request-free-message-rendering)
+excludes database and socket I/O.
+
 [Campfire edit requests](examples/campfire/messages_test.go) compare the
 standalone page and the matching Turbo Frame after masking only CSRF
 tokens. An invalid file replacement returns 422 with escaped submitted

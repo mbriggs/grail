@@ -46,7 +46,7 @@ func formatted(message chat.Message) template.HTML {
 	return html
 }
 
-var pages = template.Must(web.Templates().Funcs(template.FuncMap{"audioFile": audioFile, "formatted": formatted, "pageSize": func() int { return chat.PageSize }}).ParseFS(files, "templates/*.html"))
+var pages = template.Must(web.Templates().Funcs(template.FuncMap{"file": renderFile, "formatted": formatted, "pageSize": func() int { return chat.PageSize }}).ParseFS(files, "templates/*.html"))
 
 type app struct {
 	shutdown    <-chan struct{}

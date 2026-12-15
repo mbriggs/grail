@@ -108,12 +108,12 @@ func (images emojiImages) replace(escaped string) string {
 	})
 }
 
-func (c messageCard) BodyMarkup() template.HTML {
-	markup := formatted(c.Message)
+func (images emojiImages) bodyMarkup(m chat.Message) template.HTML {
+	markup := formatted(m)
 	if markup == "" {
-		return "<p>" + c.Images.Text(c.Body) + "</p>"
+		return "<p>" + images.Text(m.Body) + "</p>"
 	}
-	return c.Images.rich(markup)
+	return images.rich(markup)
 }
 
 // Preserve the sanitizer's output byte for byte outside replaced text.

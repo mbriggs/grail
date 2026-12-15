@@ -1,0 +1,14 @@
+{% if data.Filename != "" %}
+{% if view.AudioFile(data.Filename) %}
+<campfire-audio data-name="{{data.Filename}}">
+<audio controls preload="none" src="/rooms/{{data.RoomID}}/messages/{{data.ID}}/attachment?v={{data.UpdatedAt.UnixMicro()}}"></audio>
+</campfire-audio>
+{% end %}
+{% if data.HasPreview %}
+<campfire-picture data-file="/rooms/{{data.RoomID}}/messages/{{data.ID}}/attachment?revision={{data.UpdatedAt.UnixMicro()}}">
+<a href="/rooms/{{data.RoomID}}/messages/{{data.ID}}/preview?revision={{data.UpdatedAt.UnixMicro()}}"><img loading="lazy" alt="{{data.Filename}}" src="/rooms/{{data.RoomID}}/messages/{{data.ID}}/preview?revision={{data.UpdatedAt.UnixMicro()}}"></a>
+</campfire-picture>
+{% end %}
+<a class="attachment" href="/rooms/{{data.RoomID}}/messages/{{data.ID}}/attachment" download aria-label="Download {{data.Filename}}">
+<span>↓ {{data.Filename}} · {{data.ByteSize}} bytes</span></a>
+{% end %}

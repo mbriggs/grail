@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
+	"strconv"
 	"sync"
 	"time"
 
@@ -17,16 +17,6 @@ import (
 	"grail/examples/campfire/chat"
 	"grail/record"
 )
-
-type messageCard struct {
-	chat.Message
-	Anchor, Editable bool
-	Images           emojiImages
-}
-
-func (c conversation) Article(m chat.Message) messageCard {
-	return messageCard{Message: m, Anchor: m.ID == c.Anchor, Editable: m.ManagedBy(c.Viewer), Images: c.Images}
-}
 
 // Message content is shared only within the application that owns this DB.
 // Tokens and per-viewer actions stay out of the broadcast.
@@ -97,13 +87,19 @@ func renderChange(ctx context.Context, db record.DB, action string, id int64, me
 	if err != nil {
 		return "", err
 	}
-	var out strings.Builder
-	err = pages.ExecuteTemplate(&out, "messageChange", struct {
-		Action string
-		ID     int64
-		Card   messageCard
-	}{action, id, messageCard{Message: message, Images: images}})
-	return out.String(), err
+	change := messageChange{Action: action, Target: "message-" + strconv.FormatInt(id, 10)}
+	if action == "append" {
+		change.Target = "timeline"
+	}
+	if action != "remove" {
+		card, err := images.card(message)
+		if err != nil {
+			return "", err
+		}
+		change.Card = &card
+	}
+	body, err := changeView.Render(messageViews.Snapshot(), ApplicationHelper{}, change)
+	return string(body), err
 }
 
 type visitBatch struct {

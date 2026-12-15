@@ -14,6 +14,7 @@ import (
 )
 
 type conversation struct {
+	ApplicationHelper
 	Images                     emojiImages
 	Viewer                     chat.User
 	Messages                   []chat.Message

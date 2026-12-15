@@ -17,8 +17,7 @@
 {{if .Cursor.Search}}
 <section class="panel" aria-label="Search results">
 <h2>{{len .Messages}} results for “{{.Cursor.Search}}”</h2>
-{{range .Messages}}{{template "article" ($.Article .)}}
-{{else}}<p>No matching messages.</p>{{end}}
+{{.SearchResults}}
 </section>
 {{end}}
 </main></body></html>{{end}}
