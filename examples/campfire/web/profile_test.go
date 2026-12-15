@@ -3,9 +3,13 @@ package web
 import (
 	"fmt"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 
+	"golang.org/x/net/html"
 	"grail/examples/campfire/chat"
 )
 
@@ -20,6 +24,61 @@ func profileFixture(n int) (*profileController, []chat.Room) {
 		}
 	}
 	return c, rooms
+}
+
+type radioOption struct {
+	name, value string
+	checked     bool
+}
+
+// Compare successful controls, excluding Rails-generated IDs. Labels
+// wrap the controls in Campfire and are exercised by name in Chromium.
+func radioOptions(t *testing.T, body string) []radioOption {
+	t.Helper()
+	doc, err := html.Parse(strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var options []radioOption
+	for n := range doc.Descendants() {
+		if n.Type != html.ElementNode || n.Data != "input" {
+			continue
+		}
+		attrs := make(map[string]string)
+		for _, attr := range n.Attr {
+			attrs[attr.Key] = attr.Val
+		}
+		if attrs["type"] == "radio" {
+			_, checked := attrs["checked"]
+			options = append(options, radioOption{attrs["name"], attrs["value"], checked})
+		}
+	}
+	return options
+}
+
+func TestRailsAppearance(t *testing.T) {
+	root := os.Getenv("GRAIL_RAILS_ROOT")
+	if root == "" {
+		t.Skip("set GRAIL_RAILS_ROOT for Action View radio buttons")
+	}
+	const ruby = `
+require "action_view"
+view = ActionView::Base.empty
+%w[light dark auto].each { |v| puts view.radio_button_tag(:color_scheme, v, v == "auto") }
+`
+	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-e", ruby)
+	body, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatal(err, string(body))
+	}
+	c, rooms := profileFixture(0)
+	w := httptest.NewRecorder()
+	if err := c.render(w, profileAction.Entry, profileRooms(*c.user, rooms)); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := radioOptions(t, w.Body.String()), radioOptions(t, string(body)); !slices.Equal(got, want) {
+		t.Fatalf("got %v, Rails %v", got, want)
+	}
 }
 
 func TestProfileSections(t *testing.T) {
@@ -43,6 +102,10 @@ func TestProfileSections(t *testing.T) {
 		}
 		if !strings.Contains(w.Body.String(), `<textarea name="user[bio]">`+"\n\nFirst</textarea>") {
 			t.Fatal("lost leading bio newline")
+		}
+		want := []radioOption{{"color_scheme", "light", false}, {"color_scheme", "dark", false}, {"color_scheme", "auto", true}}
+		if got := radioOptions(t, w.Body.String()); !slices.Equal(got, want) {
+			t.Fatalf("appearance controls %v", got)
 		}
 		_, nav, ok := strings.Cut(w.Body.String(), `aria-label="Your rooms">`)
 		if !ok || strings.Contains(nav, "<h2>Rooms</h2>") != tc.shared || strings.Contains(nav, "<h2>Direct conversations</h2>") != tc.direct || strings.Contains(nav, "<hr>") != (tc.shared && tc.direct) {

@@ -329,6 +329,20 @@ preserve omitted fields during concurrent updates.
 [Room requests](examples/campfire/room_form_test.go) distinguish repeated
 scalars from member lists and check redisplay after validation.
 
+## Radio groups
+
+[Profile tests](examples/campfire/web/profile_test.go) pin radio names,
+order, values and initial checked state. `TestRailsAppearance` compares
+the rendered DOM with Action View's `radio_button_tag`. Grail wraps
+controls in labels and omits generated IDs. [TestBrowserAppearance](examples/campfire/testdata/appearance.mjs)
+selects by label, checks that a detached form containing the group
+submits exactly the checked value or nothing, and verifies the real
+profile POST fields exclude this browser preference. Run `bin/verify full`
+for the local fixture and `bin/verify external` with Playwright for the
+live comparisons. [Port limits](examples/campfire/PORT.md) include
+full page navigation and the JavaScript requirement for overriding
+the device scheme.
+
 ## Multipart controls
 
 Rails Action View's `FormHelperTest#test_text_field` omits a password

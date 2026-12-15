@@ -11,6 +11,12 @@
 <label>Current password to change credentials <input type="password" name="user[password_challenge]" autocomplete="current-password"></label>
 <button class="submit">Save</button><a href="/">Back to rooms</a>
 </form>
+<fieldset class="panel" id="appearance" hidden>
+<legend>Appearance</legend>
+<label><input type="radio" name="color_scheme" value="light"> Always light</label>
+<label><input type="radio" name="color_scheme" value="dark"> Always dark</label>
+<label><input type="radio" name="color_scheme" value="auto" checked> Same as device</label>
+</fieldset>
 <nav class="panel" aria-label="Your rooms">{% if len(data.Rooms) > 0 %}<h2>Rooms</h2>{% end %}
 {% for room in data.Rooms %}{% render "membership", room %}{% end %}
 {% if len(data.Rooms) > 0 && len(data.Directs) > 0 %}<hr>{% end %}

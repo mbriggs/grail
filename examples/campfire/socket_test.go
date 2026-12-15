@@ -399,6 +399,8 @@ func TestBrowserSharing(t *testing.T) { runBrowser(t, "sharing") }
 
 func TestBrowserAudio(t *testing.T) { runBrowser(t, "audio") }
 
+func TestBrowserAppearance(t *testing.T) { runBrowser(t, "appearance") }
+
 func TestBrowserUploads(t *testing.T) { runBrowser(t, "uploads") }
 
 func TestBrowserPaste(t *testing.T) { runBrowser(t, "paste") }

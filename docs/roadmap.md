@@ -257,9 +257,9 @@ application before promoting shared controller and form conventions.
   values and exercise every notification choice in Chromium.
 - [x] **Files and passwords (D44).** [Campfire multipart controls](../COVERAGE.md#multipart-controls)
   enforce distinct upload limits and clear sensitive fields after rejection.
-- [ ] **Radio groups (D44).** Compare Rails markup and browser submission
-  for a default, an explicit choice and no selection. Reject ambiguous
-  scalar values where the server consumes the choice.
+- [x] **Radio groups (D44).** Compare [Campfire appearance](../COVERAGE.md#radio-groups)
+  with Rails and exercise default, explicit and absent choices in Chromium.
+  The browser owns this preference. Server choices use the scalar rule above.
 - [ ] **Form helpers (D41).** Compare the [helper inventory](view-study.md#action-view-helper-inventory)
   against Stockroom edits, Campfire sign out and a custom boost button.
   Submit actual markup through FormProtection. Check accessible labels,

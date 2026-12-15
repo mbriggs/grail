@@ -158,6 +158,29 @@ the challenge only for a password change or a change to the normalized email.
 It rechecks the credential snapshot and session after locking the user.
 Omitted attributes keep their current database values.
 
+The [appearance controls](web/templates/profile.view) sit outside the
+profile form. Like upstream `ColorSchemeHelper`, the browser accepts
+light and dark overrides and follows the device for any other cookie
+value. The [head script](web/assets/appearance.js) applies the preference
+before the stylesheet loads. This costs one blocking asset request.
+Without JavaScript the controls stay hidden and CSS follows the device.
+The preference never changes the account or enters the profile POST.
+
+[Chromium](testdata/appearance.mjs) exercises the two scenarios from
+`test/system/choosing_a_color_scheme_test.rb` with full page loads and
+a visibility event after a second tab changes the cookie. Upstream
+also checks a Turbo visit that preserves the document. Grail keeps its
+own background palette and uses the upstream theme metadata.
+
+This adds 45 net application lines across templates, CSS and JavaScript.
+Framework code, generated code, public APIs and SQL are unchanged.
+Three alternating `BenchmarkProfileRender` pairs with a Go overlay
+against bd7ae6d on Go 1.27.3 darwin/arm64 measured median render times
+of 7.43 → 7.69 µs with no rooms and 56.33 → 56.38 µs with 50 rooms.
+Allocations changed from 121 to 120 (+1,679 bytes) and 1,185 to 1,183
+(+169 bytes) respectively. The web archive grew by 3,404 bytes.
+Rebuild time and browser paint latency remain unmeasured.
+
 Rails uses a password digest callback to revoke sessions and starts another
 session after saving. Campfire in Go commits the edit, avatar, revocations
 and replacement session together. Failure of that last insert preserves
