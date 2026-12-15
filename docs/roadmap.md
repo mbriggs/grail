@@ -414,7 +414,9 @@ can involve a package, editable generated code or a library integration.
   failed sign-in, background requests, invalid signatures and expiry.
 - [x] **Campfire password resets.** [Request and worker tests](../examples/campfire/password_reset_test.go)
   cover throttling, capture rollback and retry, single use and session
-  rotation. [Chromium](../examples/campfire/testdata/password_reset.mjs)
+  rotation. [Existing-account mail](../examples/campfire/PORT.md#invitation-recipients)
+  includes a recovery link and preserves the sign-in address through MIME wrapping.
+  [Chromium](../examples/campfire/testdata/password_reset.mjs)
   follows the link back to the requested profile and checks cookie cleanup.
   [Concurrent email changes](../examples/campfire/credential_rollback_test.go)
   invalidate sign-in and reset attempts. [Delivery races](../examples/campfire/PORT.md#reset-delivery-order)

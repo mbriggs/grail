@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,13 +21,19 @@ import (
 const resets = "/session/password_resets"
 const resetOrigin = "https://campfire.example.org"
 
-func deliverResets(t *testing.T, db *pgxpool.Pool, want int) []string {
+func drainResetMail(t *testing.T, db *pgxpool.Pool) []mailer.Message {
 	t.Helper()
 	w, err := buildWorker(db, web.Config{Origin: resetOrigin}, []string{"campfire.password_reset"})
 	check(t, err)
 	check(t, w.Drain(t.Context()))
 	letters, err := mailer.All(t.Context(), db)
 	check(t, err)
+	return letters
+}
+
+func deliverResets(t *testing.T, db *pgxpool.Pool, want int) []string {
+	t.Helper()
+	letters := drainResetMail(t, db)
 	if len(letters) != want {
 		t.Fatalf("got %d reset messages, want %d", len(letters), want)
 	}
@@ -97,6 +104,57 @@ func TestPasswordReset(t *testing.T) {
 	}
 	_, err = chat.SignIn(ctx, db, "ada@example.org", "new password", chat.Device{})
 	check(t, err)
+}
+
+// Anyone who can register a deliverable address must also be able to
+// request a reset. Follow the two links from the existing-account email.
+func TestPasswordResetRecipient(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	ctx := t.Context()
+	const domain = "@example.org"
+	address := strings.Repeat("a", 980-len(domain)) + domain
+	admin := newBrowser(web.Routes(db))
+	expect(t, admin.request("/first_run", nil, nil), 200, "")
+	input := signup()
+	input.Set("user[email_address]", address)
+	expect(t, admin.request("/first_run", input, nil), 302, "/")
+	expect(t, admin.request("/account/edit", nil, nil), 200, "")
+	expect(t, admin.request("/account", verifySetting(true), nil), 302, "/account/edit")
+	account, err := chat.Accounts.Find(ctx, db, 1)
+	check(t, err)
+	invites := chat.Invitations{DB: db}
+	check(t, invites.Request(ctx, account.JoinCode, address))
+	worked, err := invites.DeliverOne(ctx, resetOrigin)
+	check(t, err)
+	notes, err := mailer.All(ctx, db)
+	check(t, err)
+	if !worked || len(notes) != 1 || notes[0].Recipient != address {
+		t.Fatal("expected existing-account notification")
+	}
+	login := resetOrigin + "/session/new?email_address=" + url.QueryEscape(address)
+	reset := resetOrigin + resets + "/new"
+	links := strings.Fields(decodedMail(t, notes[0]))
+	if !slices.Contains(links, login) || !slices.Contains(links, reset) {
+		t.Fatal("missing sign-in or password reset link")
+	}
+	b := newBrowser(web.Routes(db))
+	page := b.request(login, nil, nil)
+	expect(t, page, 200, "")
+	if !strings.Contains(page.Body.String(), `value="`+address+`"`) {
+		t.Fatal("sign-in address lost")
+	}
+	expect(t, b.request(reset, nil, nil), 200, "")
+	for _, bad := range [][]string{{address, address}, {"bad\xff@example.org"}, {"x" + address}} {
+		expect(t, b.request(resetOrigin+resets, url.Values{"email_address": bad}, nil), 400, "")
+	}
+	expect(t, b.request(resetOrigin+resets, url.Values{"email_address": {" " + strings.ToUpper(address) + " "}}, nil), 302, resets+"/new")
+	notes = drainResetMail(t, db)
+	if len(notes) != 2 || notes[1].Recipient != address || notes[1].Subject != "Reset your password" {
+		t.Fatal("missing password reset")
+	}
+	link, _, _ := strings.Cut(decodedMail(t, notes[1]), "\n")
+	expect(t, b.request(link, nil, nil), 200, "")
 }
 
 func TestPasswordResetPolicy(t *testing.T) {

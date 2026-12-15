@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"mime/quotedprintable"
+	"net/mail"
 	"net/url"
 	"os"
 	"reflect"
@@ -154,8 +156,22 @@ func TestVerificationRecipient(t *testing.T) {
 	if !worked || len(letters) != 1 || letters[0].Recipient != address {
 		t.Fatal("missing normalized recipient")
 	}
-	_, err = (outbound.Letter{Message: letters[0], From: "invite@example.org", ID: "join@example.org"}).Encode(time.Now())
+	decodedMail(t, letters[0])
+}
+
+// Quoted-printable wrapping must preserve long URLs and token boundaries.
+func decodedMail(t *testing.T, letter mailer.Message) string {
+	t.Helper()
+	wire, err := (outbound.Letter{Message: letter, From: "invite@example.org", ID: "join@example.org"}).Encode(time.Now())
 	check(t, err)
+	msg, err := mail.ReadMessage(bytes.NewReader(wire))
+	check(t, err)
+	if msg.Header.Get("To") != letter.Recipient || msg.Header.Get("Content-Transfer-Encoding") != "quoted-printable" {
+		t.Fatal("incorrect text delivery headers")
+	}
+	body, err := io.ReadAll(quotedprintable.NewReader(msg.Body))
+	check(t, err)
+	return strings.ReplaceAll(string(body), "\r\n", "\n")
 }
 
 func TestVerification(t *testing.T) {

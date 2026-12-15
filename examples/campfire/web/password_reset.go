@@ -51,8 +51,8 @@ func (a *app) allowReset(w http.ResponseWriter, r *http.Request, email string) b
 }
 
 func (a *app) requestPasswordReset(w http.ResponseWriter, r *http.Request) {
-	email := strings.ToLower(strings.TrimSpace(r.PostForm.Get("email_address")))
-	if len(r.PostForm["email_address"]) != 1 || email == "" || len(email) > 320 {
+	email, ok := chat.Recipient(r.PostForm.Get("email_address"))
+	if len(r.PostForm["email_address"]) != 1 || !ok {
 		http.Error(w, "Expected an email address.", http.StatusBadRequest)
 		return
 	}

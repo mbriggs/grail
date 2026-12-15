@@ -142,14 +142,19 @@ single address before checking Ruby's mailto pattern and rate limits.
 replace it during lowercasing, then checks the normalized address with
 the [outbound encoder](../../internal/outbound/letter.go). This preserves
 Campfire's support for Unicode addresses within the encoder's byte limit.
-Registration and profile changes use the same check. Existing accounts
-are unchanged.
+Registration, profile changes and the reset form use the same check.
+Malformed addresses receive a bad request on the reset form. Valid
+addresses get the same notice regardless of account existence.
 
 [TestVerificationRecipient](invitation_test.go) checks that invalid
 input reaches neither a verification worker nor a new registration.
-A captured invitation at the 980-byte boundary encodes successfully.
-The test covers the recipient header only. Provider delivery and
-upgrading existing addresses remain separate concerns.
+Following upstream `UsersMailerTest`, the existing-account message
+offers both sign-in and password recovery. [TestPasswordResetRecipient](password_reset_test.go)
+registers a 980-byte address, decodes both URLs from quoted-printable
+mail and opens the reset link delivered by the worker. This boundary
+belongs to the trial encoder. The tests exercise HTTP handlers and local
+capture. External providers and browser email controls can impose
+additional limits.
 
 ## Profile edits and session rotation
 

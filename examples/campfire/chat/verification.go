@@ -71,7 +71,8 @@ func (i Invitations) delivery(origin string) func(context.Context, pgx.Tx, int64
 		if err == nil && user.Role != "bot" {
 			return mailer.Capture(ctx, tx, id, mailer.Message{
 				Recipient: req.Email, Subject: "You already have an account on " + a.Name,
-				Body: "Sign in: " + origin + "/session/new?email_address=" + url.QueryEscape(req.Email),
+				Body: "Sign in: " + origin + "/session/new?email_address=" + url.QueryEscape(req.Email) +
+					"\n\nForgot your password? " + origin + "/session/password_resets/new",
 			})
 		}
 		token := rand.Text()
