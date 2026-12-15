@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -174,6 +175,63 @@ func TestMessageRevocation(t *testing.T) {
 		if err != nil || got[i] != want {
 			t.Fatalf("visit %d allowed=%v want=%v err=%v", i, got[i], want, err)
 		}
+	}
+}
+
+// A render can outlive the membership that requested it. Only the article
+// is shared between subscribers. Every delivery needs its own final check.
+func TestRevocationDuringMessageRender(t *testing.T) {
+	t.Parallel()
+	db, visits := roomViewers(t, 2)
+	ctx := t.Context()
+	log := cable.Postgres{DB: db}
+	head, err := log.Head(ctx, "messages:1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Seed a stored slot directly while the signed writer is experimental.
+	_, err = db.Exec(ctx, `UPDATE messages SET body='edited',
+ body_html='<p>edited <action-text-attachment sgid="private-token">forged</action-text-attachment></p>' WHERE id=1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	events, err := log.Read(ctx, "messages:1", head, 2)
+	if err != nil || len(events) != 1 {
+		t.Fatal(len(events), err)
+	}
+	event := events[0]
+	var payload map[string]any
+	if err := json.Unmarshal(event.Payload, &payload); err != nil || len(payload) != 2 || payload["id"] != float64(1) || payload["action"] != "replace" {
+		t.Fatal("expected only the change reference", err)
+	}
+	q := &heldQuery{DB: db, started: make(chan struct{}), release: make(chan struct{})}
+	r := messageRenderer{db: q, cache: cache.NewMemory[string](1 << 20)}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		html, err := r.delivery(ctx, 1, event, visits[0])
+		if html != "" || !errors.Is(err, actioncable.ErrReject) {
+			t.Errorf("delivery to revoked visit returned %d bytes, %v", len(html), err)
+		}
+	}()
+	select {
+	case <-q.started:
+	case <-done:
+		t.Fatal("delivery ended before render")
+	}
+	_, err = db.Exec(ctx, `DELETE FROM memberships WHERE user_id=1;
+ INSERT INTO memberships(user_id,room_id) VALUES(1,1)`)
+	close(q.release)
+	<-done
+	if err != nil {
+		t.Fatal(err)
+	}
+	html, err := r.delivery(ctx, 1, event, visits[1])
+	if err != nil || !strings.Contains(html, "edited") || strings.Contains(html, "private-token") || strings.Contains(html, "forged") {
+		t.Fatal("incorrect shared article", err)
+	}
+	if html, err := r.delivery(ctx, 1, event, visits[0]); html != "" || !errors.Is(err, actioncable.ErrReject) {
+		t.Fatal("cached delivery restored revoked visit", err)
 	}
 }
 

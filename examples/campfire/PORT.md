@@ -408,6 +408,15 @@ brief switch must leave the existing subscription intact.
 
 [Message delivery](web/message_stream.go) checks each viewer’s original session and membership after rendering. Concurrent checks share a PostgreSQL query in groups of up to 64. Each group closes before its query starts. A later check always takes a fresh snapshot. Revocation after a check can still race the socket write.
 
+[TestRevocationDuringMessageRender](web/message_stream_test.go) reads a
+real replacement event, pauses the first query, then removes and restores
+a membership on another connection. An authorized peer receives the edit.
+The original visit gets no HTML during rendering or on replay. A temporary
+overlay that checked only before rendering delivered the article to the
+old visit in all three runs. The test seeds a slot directly and checks
+that neither its token nor its untrusted caption reaches the peer.
+Displaying freshly authorized labels on the live stream remains open.
+
 With `GRAIL_TEST_URL` set, run `go test ./examples/campfire/web -run '^$' -bench BenchmarkMessageDelivery -benchtime=100x` to measure rendering and authorization for 1, 32 and 128 distinct viewers. The query count varies with scheduling. Log polling and WebSocket writes are outside the measurement.
 
 [Unread fan-out](chat/notices.go) follows `Message::Broadcasts` and `BroadcastUnreadRoomJob`. Grail enqueues in the message transaction and commits each broadcast batch with its job acknowledgement. A [typed reference](../../job/README.md#job-arguments-and-record-references) reloads the message before every page. A [continuation](../../job/README.md#resumable-jobs) stores the last membership ID separately from the message key and resumes the same job. Existing queued pages still accept After as the starting position. Deleting the message before execution produces a discard event. The socket checks the original membership again before delivery. The browser compares timestamps across the read and unread streams. A read wins a tie. Direct conversation reordering and the full upstream system suite remain open.
