@@ -685,3 +685,40 @@ fewer template lines. No framework code, generated code, public framework
 concepts or SQL statements changed. The remaining page and edit templates
 still need bridges to render the typed fragments. Revisit those bridges
 when the enclosing layouts move over.
+
+## Controller layout selection
+
+Campfire's profile action now gets its surrounding document from
+`layouts/profile` by convention. [Layout lookup](../internal/dispatch/layout.go)
+accepts a template lookup function. The profile registers against the
+existing html/template set once at startup. It still renders its typed
+body first. Fragments such as message streams skip lookup.
+
+Rails' actionview/lib/action_view/layouts.rb implements implicit lookup
+by calling the parent when a controller's template is absent. Grail
+walks embedded controllers, ignoring unrelated helpers, and finally
+tries the application layout even when the controller embeds the
+framework base directly. Generation and lookup share the same naming
+rule for acronyms. The resolver rejects multiple controller parents
+at a lookup step. An explicit response choice wins over a controller
+choice. An absent explicit name fails setup. No conventional match
+leaves the body unwrapped.
+
+[The comparison](../internal/dispatch/layout_test.go) exercises three
+levels of template availability, a controller choice and a response
+choice. It runs a fixed expectation table locally and renders real ERB
+through ActionController with the reference bundle. This covers static
+choices at registration. Rails' dynamic layout callbacks and per-action
+filters are outside this test.
+
+Run `go test -run '^$' -bench '^BenchmarkProfileRender$' -benchmem -benchtime=300ms -count=3 ./examples/campfire/web`.
+Against b169db4 on Go 1.27.3, M5 Pro, median render times moved from
+4.50 to 4.44 µs empty and 48.89 to 48.80 µs with 50 rooms. Allocations
+stayed at 69 and 1,128 respectively. Three alternating warm rebuilds
+per version took 2.676 and 2.637 s median. The web archive grew from
+130,097,870 to 130,133,526 bytes. Treat the timing differences as noise.
+
+The trial adds 85 net framework and generator lines and six application
+lines. No public API, generated output or SQL changed. The page still
+handles a missing layout itself. Move that branch into shared rendering
+when integrating named content and snapshot reloads.

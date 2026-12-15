@@ -110,7 +110,11 @@ inputs, empty branches, lexical scope across callbacks, URL filtering
 and rejection of block calls in attribute and script contexts.
 [Campfire requests](examples/campfire/rooms_test.go) check both sides
 of a direct conversation in the [profile](examples/campfire/web/templates/profile.view).
-The surrounding document still uses the existing HTML layout.
+[Layout selection](internal/dispatch/layout_test.go) compares controller
+ancestry, explicit choices and suppression with Rails. Campfire selects
+its existing [profile layout](examples/campfire/web/templates/profile.html)
+at startup. [Render and build costs](docs/view-study.md#controller-layout-selection)
+cover this static binding. Dynamic reload of the layout remains open.
 
 [Conditional rendering](internal/view/condition_test.go) matches Go's
 branch and exact helper call order over four boolean inputs. Invalid

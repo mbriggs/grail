@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"time"
 
@@ -63,9 +64,14 @@ func (c *profileController) render(w http.ResponseWriter, entry view.Entry[*prof
 		return err
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	return pages.ExecuteTemplate(w, "profile", body)
+	if profileLayout == nil {
+		_, err = io.WriteString(w, string(body))
+		return err
+	}
+	return profileLayout.Execute(w, body)
 }
 
+var profileLayout = dispatch.Must(dispatch.Layout[profileController](pages.Lookup, "", ""))
 var profileAction = dispatch.Implicit("templates/profile.view", (*profileController).Profile, (*profileController).render)
 var profileViews *view.Set
 

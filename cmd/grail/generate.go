@@ -12,20 +12,16 @@ import (
 	"github.com/jinzhu/inflection"
 	"grail/cable"
 	"grail/cache"
+	"grail/internal/naming"
 	"grail/job"
 	"grail/migrate"
 )
 
 var (
-	word       = regexp.MustCompile(`([a-z0-9])([A-Z])`)
-	acronym    = regexp.MustCompile(`([A-Z]+)([A-Z][a-z])`)
 	identifier = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}$`)
 	alter      = regexp.MustCompile(`^(add_.+_to|remove_.+_from)_(.+)$`)
 )
 
-func snake(s string) string {
-	return strings.ToLower(word.ReplaceAllString(acronym.ReplaceAllString(s, "${1}_$2"), "${1}_$2"))
-}
 func quote(name string) string { return pgx.Identifier{name}.Sanitize() }
 
 var columnTypes = map[string]string{
@@ -79,7 +75,7 @@ func (c cli) generate(dir string, args []string) error {
 	if args[0] == "scaffold" {
 		return c.scaffold(dir, args[1], args[2:], sqlite)
 	}
-	name := snake(args[1])
+	name := naming.Snake(args[1])
 	switch args[0] {
 	case "model":
 		name = "create_" + inflection.Plural(name)
@@ -149,7 +145,7 @@ func (d ddl) columns(name string, fields []string, required bool) (string, strin
 		if len(fields) != 2 {
 			return "", "", fmt.Errorf("join tables require two table names")
 		}
-		tables := []string{inflection.Plural(inflection.Singular(snake(fields[0]))), inflection.Plural(inflection.Singular(snake(fields[1])))}
+		tables := []string{inflection.Plural(inflection.Singular(naming.Snake(fields[0]))), inflection.Plural(inflection.Singular(naming.Snake(fields[1])))}
 		slices.Sort(tables)
 		table = strings.Join(tables, "_")
 		fields = []string{inflection.Singular(tables[0]) + ":references", inflection.Singular(tables[1]) + ":references"}

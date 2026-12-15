@@ -14,6 +14,7 @@ import (
 	"text/template"
 
 	"github.com/jinzhu/inflection"
+	"grail/internal/naming"
 	"grail/migrate"
 	"grail/recordgen"
 )
@@ -102,7 +103,7 @@ func parseModulePath(data []byte) string {
 }
 
 func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
-	scope := snake(name)
+	scope := naming.Snake(name)
 	table := inflection.Plural(scope)
 	if len(args) == 0 || !identifier.MatchString(scope) || scope[0] == '_' || inflection.Singular(table) != scope || strings.HasPrefix(table, "join_table_") {
 		return fmt.Errorf("expected a singular resource name and at least one field")

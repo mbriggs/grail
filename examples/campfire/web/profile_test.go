@@ -37,6 +37,9 @@ func TestProfileSections(t *testing.T) {
 		if err := c.render(w, profileAction.Entry, profileRooms(*c.user, tc.rooms)); err != nil {
 			t.Fatal(err)
 		}
+		if body := w.Body.String(); !strings.Contains(body, "<title>Profile · Campfire</title>") || !strings.Contains(body, `<body class="settings profile">`) {
+			t.Fatalf("missing profile layout: %s", body)
+		}
 		_, nav, ok := strings.Cut(w.Body.String(), `aria-label="Your rooms">`)
 		if !ok || strings.Contains(nav, "<h2>Rooms</h2>") != tc.shared || strings.Contains(nav, "<h2>Direct conversations</h2>") != tc.direct || strings.Contains(nav, "<hr>") != (tc.shared && tc.direct) {
 			t.Errorf("shared=%v direct=%v: %s", tc.shared, tc.direct, nav)

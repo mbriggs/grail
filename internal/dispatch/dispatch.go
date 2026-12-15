@@ -40,10 +40,7 @@ func (p Page[C, D]) Run(c *C, ctx context.Context) (Response, error) {
 
 // Run takes a fresh controller value. Shared dependencies are shallow copies.
 // Middleware owns the outer writer and all headers it set before dispatch.
-func Run[C any, P interface {
-	*C
-	setRequest(*http.Request)
-}](w http.ResponseWriter, r *http.Request, c C, action func(P, context.Context) (Response, error)) error {
+func Run[C any, P controllerPointer[C]](w http.ResponseWriter, r *http.Request, c C, action func(P, context.Context) (Response, error)) error {
 	ctx := r.Context()
 	if err := ctx.Err(); err != nil {
 		return err

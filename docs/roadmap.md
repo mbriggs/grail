@@ -227,9 +227,11 @@ application before promoting shared controller and form conventions.
 - [ ] **Scaffold helpers (D39–40).** Embed ApplicationHelper in the
   generated application when the controller and view APIs ship. Exercise
   the same helper from a page and a standalone render in a new app.
-- [ ] **Layouts and named content (D32–33).** Exercise controller ancestry,
-  application fallback, explicit overrides and layout-free message pages.
-  Model nested contributions to the head, title and footer. Check append
+- [x] **Layout selection (D32).** [Campfire and Rails comparisons](view-study.md#controller-layout-selection)
+  cover controller ancestry, application fallback, explicit overrides and
+  layout suppression. Message fragments skip lookup.
+- [ ] **Named content (D33).** Pin the selected layout with the page across
+  reloads. Model nested contributions to the head, title and footer. Check append
   order, replacement, title escaping and default branding on cache hits
   and misses under the policy selected in D46. Test private controls,
   token isolation and nested digest invalidation. Verify that a failed
