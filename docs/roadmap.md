@@ -385,6 +385,8 @@ can involve a package, editable generated code or a library integration.
 - [x] **SQLite queue trial.** [Inventory label jobs](../examples/sqlite/queue_test.go)
   exercise transactional enqueue, rollback, process exit, concurrent
   claims and stale completion under native writer serialization.
+  [Backlog measurements](../examples/sqlite/README.md#claiming-from-a-backlog)
+  compare oldest-first selection across ready and scheduled queues.
 - [x] **SQLite worker trial.** [Inventory shutdown](../examples/sqlite/README.md#queue-a-label-after-a-stock-edit)
   and [WAL checks](../internal/sqlitejob/worker_test.go) exercise scheduling,
   contention, retries, exhaustion, renewal and drain. [D52](../DECISIONS.md#d52-how-should-a-sqlite-queue-fit-into-a-worker)

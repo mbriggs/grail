@@ -10,6 +10,80 @@ import (
 	sqlite3 "modernc.org/sqlite/lib"
 )
 
+func TestClaimOrder(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, other := openQueue(t)
+	// The oldest eligible job is the last row of the ID probe. Once
+	// claimed, every subsequent claim has to look beyond that prefix.
+	_, err := db.ExecContext(ctx, `INSERT INTO grail_jobs_pending(queue,payload,failed_at)
+		VALUES ('other',x'00',NULL), ('labels',x'00',1);
+		WITH RECURSIVE jobs(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM jobs WHERE i<31)
+		INSERT INTO grail_jobs_pending(queue,payload,available_at)
+		SELECT 'labels',x'00',4102444800000 FROM jobs;
+		INSERT INTO grail_jobs_pending(queue,payload,available_at,token,attempts)
+		VALUES ('labels',x'01',20,NULL,0), ('labels',x'02',10,'expired',1),
+		       ('labels',x'03',0,NULL,0), ('labels',x'04',-1,NULL,0)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, attempt := range []int{1, 2, 1, 1} {
+		c, err := Take(ctx, other, "labels")
+		if err != nil || c.ID != int64(34+i) || c.Attempt != attempt {
+			t.Fatal(i, c, err)
+		}
+	}
+	if _, err := Take(ctx, db, "labels"); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal("claimed unavailable work", err)
+	}
+}
+
+// Keep the backlog constant. Include the write that returns the claimed
+// job to its original position, except when there is no eligible job.
+func BenchmarkClaimBacklog(b *testing.B) {
+	for _, tc := range []struct {
+		name        string
+		size, ahead int
+		due         int64
+	}{
+		{"single", 1, 0, 0},
+		{"ready", 20000, 0, 0},
+		{"busy", 20000, 8, 0},
+		{"beyond", 20000, 32, 0},
+		{"sparse", 20000, 19999, 0},
+		{"scheduled", 20000, 0, 1},
+		{"future", 20000, 20000, 0},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			ctx := b.Context()
+			db, _ := openQueue(b)
+			_, err := db.ExecContext(ctx, `WITH RECURSIVE jobs(i) AS (
+				VALUES(1) UNION ALL SELECT i+1 FROM jobs WHERE i<?)
+				INSERT INTO grail_jobs_pending(queue,payload,available_at)
+				SELECT 'labels',x'01',CASE WHEN i<=? THEN 4102444800000 ELSE ? END FROM jobs`, tc.size, tc.ahead, tc.due)
+			if err != nil {
+				b.Fatal(err)
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				c, err := Take(ctx, db, "labels")
+				if tc.ahead == tc.size {
+					if !errors.Is(err, sql.ErrNoRows) {
+						b.Fatal(c, err)
+					}
+					continue
+				}
+				if err != nil || c.ID != int64(tc.ahead+1) {
+					b.Fatal(c, err)
+				}
+				if err := c.apply(ctx, db, "UPDATE grail_jobs_pending SET available_at=?,token=NULL,attempts=0", tc.due); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
 // TestDelayedWrite replays the Lease.tla histories on separate WAL
 // connections. A failed write leaves an old claim available to the caller.
 func TestDelayedWrite(t *testing.T) {

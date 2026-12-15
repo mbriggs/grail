@@ -146,6 +146,38 @@ process exit and WAL contention. Power loss and sustained fairness
 remain untested. [D52](../../DECISIONS.md#d52-how-should-a-sqlite-queue-fit-into-a-worker)
 discusses the public API.
 
+### Claiming from a backlog
+
+Solid Queue selects ordered candidates from a separate ready table.
+The SQLite trial keeps scheduled and leased jobs alongside ready jobs.
+The claim checks the first 32 nonfailed IDs on the requested queue.
+If any are due, the smallest due ID in that prefix must win globally.
+Otherwise the time index finds the smallest ID among all due rows.
+Both steps share one SQLite statement and clock sample.
+
+Run `go test -run '^$' -bench BenchmarkClaimBacklog -benchtime=300ms -count=3 -cpu=1 ./internal/sqlitejob`
+from the repository root. These are median microseconds on an M5 Pro
+running Go 1.27.3, using the same benchmark overlaid on f20c81b.
+Each iteration claims a job and restores its eligibility in a second
+write. The future-only case makes one unsuccessful poll.
+
+| WAL queue | Time index alone | With ID probe |
+| --- | ---: | ---: |
+| One ready job | 82 | 88 |
+| 20,000 ready | 2,028 | 118 |
+| 20,000 past due | 2,013 | 97 |
+| First 8 of 20,000 unavailable | 2,038 | 98 |
+| First 32 unavailable | 2,039 | 1,572 |
+| Only the last job ready | 82 | 92 |
+| All 20,000 scheduled for the future | 14 | 24 |
+
+The extra index costs space and maintenance on insert and removal.
+The fallback still scans all due rows. The ready case added one Go
+allocation per iteration. Separate enqueue, claim and delete timings
+varied from 128 to 544 µs before and 146 to 419 µs after, too noisy
+to establish the change in write cost. These measurements exclude
+competing writers and handler execution.
+
 ## Cache product labels
 
 When another writer holds the cache and SQLite returns `SQLITE_BUSY`,

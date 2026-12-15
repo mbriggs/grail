@@ -22,7 +22,8 @@ CREATE TABLE grail_jobs_pending (
  last_error TEXT,
  token TEXT
 ) STRICT;
-CREATE INDEX grail_jobs_ready ON grail_jobs_pending(queue, available_at, id) WHERE failed_at IS NULL;`
+CREATE INDEX grail_jobs_ready ON grail_jobs_pending(queue, available_at, id) WHERE failed_at IS NULL;
+CREATE INDEX grail_jobs_oldest ON grail_jobs_pending(queue, id) WHERE failed_at IS NULL;`
 
 type writer interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
@@ -62,14 +63,20 @@ const (
 )
 
 // Take starts with a write so selection never upgrades a stale read
-// snapshot. SQLite evaluates 'now' once within the statement.
+// snapshot. Probe the first 32 nonfailed IDs to avoid scanning every due
+// row under the writer lock. If all are leased or scheduled, the time
+// index finds the oldest eligible ID anywhere in the queue. SQLite
+// evaluates 'now' once within the statement.
 func Take(ctx context.Context, db *sql.DB, queue string) (Claim, error) {
 	c := Claim{token: rand.Text()}
 	err := db.QueryRowContext(ctx, `UPDATE grail_jobs_pending
  SET token=?, attempts=attempts+1, available_at=`+deadline+`
- WHERE id=(SELECT id FROM grail_jobs_pending
- WHERE queue=? AND failed_at IS NULL AND available_at<=`+now+`
- ORDER BY id LIMIT 1)
+ WHERE id=coalesce(
+   (SELECT min(id) FROM (SELECT id, available_at FROM grail_jobs_pending INDEXED BY grail_jobs_oldest
+     WHERE queue=?3 AND failed_at IS NULL ORDER BY id LIMIT 32)
+    WHERE available_at<=`+now+`),
+   (SELECT min(id) FROM grail_jobs_pending INDEXED BY grail_jobs_ready
+    WHERE queue=?3 AND failed_at IS NULL AND available_at<=`+now+`))
  RETURNING id,attempts,payload`, c.token, jobrun.Lease.Milliseconds(), queue).Scan(&c.ID, &c.Attempt, &c.Payload)
 	if err != nil {
 		return Claim{}, err
