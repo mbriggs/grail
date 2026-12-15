@@ -844,6 +844,43 @@ Verify shared articles, nested viewer dependencies, failures before
 headers and reload during rendering. Exact signatures and standalone
 input declarations remain open.
 
+### D42. Pass typed blocks as synchronous Go callbacks
+
+Pass the block as the final argument. Infer the block parameters
+from its argument types, including zero or multiple parameters. Keep the
+caller's data, receiver and locals in scope.
+
+```jinja
+{% view.Editor(data.Product) do |form| %}
+  {{ form.Submit() }}
+{% end %}
+```
+
+```go
+func (c *ProductsController) Editor(p inventory.Product,
+    yield func(ProductForm) (template.HTML, error),
+) (template.HTML, error) {
+    form := c.ProductForm(p)
+    body, err := yield(form)
+    if err != nil {
+        return "", err
+    }
+    return c.Partial("products/editor", EditorData{Form: form, Body: body})
+}
+```
+
+Allow skipping or repeating the body during the call. Do not retain the
+callback or run it concurrently. Require complete HTML fragments in
+element content. Reject wrong arity, invalid field access and use inside
+attributes, scripts or styles before serving a template. Propagate body
+errors even if a helper drops one. The [internal renderer](internal/view/view.go) checks the callback contract.
+Synchronous use is the helper author’s responsibility.
+
+A writer callback avoids some copies but complicates capture and error
+handling. Go iterators work well for loops and cannot directly return
+rendered content to a wrapper. The [callback trial](docs/view-study.md#typed-block-callbacks)
+supports keeping ordinary loops on the existing range path.
+
 ## Pending
 
 ### D29. Where should explicit response formats live?
@@ -907,39 +944,3 @@ button. A single helper with attribute maps has to describe two elements
 and arbitrary child content. Compare both with the [application examples](docs/view-study.md#first-comparison)
 before settling names. Verify GET omits tokens, writes require a token,
 overrides occur once, and external actions never receive a local token.
-
-### D42. How should Go helpers receive typed template blocks?
-
-I recommend a final synchronous callback. Infer the block parameters
-from its argument types, including zero or multiple parameters. Keep the
-caller's data, receiver and locals in scope.
-
-```jinja
-{% view.Editor(data.Product) do |form| %}
-  {{ form.Submit() }}
-{% end %}
-```
-
-```go
-func (c *ProductsController) Editor(p inventory.Product,
-    yield func(ProductForm) (template.HTML, error),
-) (template.HTML, error) {
-    form := c.ProductForm(p)
-    body, err := yield(form)
-    if err != nil {
-        return "", err
-    }
-    return c.Partial("products/editor", EditorData{Form: form, Body: body})
-}
-```
-
-Allow skipping or repeating the body during the call. Do not retain the
-callback or run it concurrently. Require complete HTML fragments in
-element content. Reject wrong arity, invalid field access and use inside
-attributes, scripts or styles before serving a template. Propagate body
-errors even if a helper drops one. These checks remain to be implemented.
-
-A writer callback avoids some copies but complicates capture and error
-handling. Go iterators work well for loops and cannot directly return
-rendered content to a wrapper. The [callback trial](docs/view-study.md#typed-block-callbacks)
-supports keeping ordinary loops on the existing range path.

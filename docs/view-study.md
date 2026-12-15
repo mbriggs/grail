@@ -343,3 +343,31 @@ one CPU, no race instrumentation and a reused outer output buffer.
 The link comparison includes argument unpacking and joining captured
 HTML. Keep ordinary iteration on the existing range path. Measure again
 with the actual loader before optimizing the callback implementation.
+
+## Compiled Stockroom form
+
+[BenchmarkEditorBlock](../examples/store/web/view_test.go) measures the
+form alone. Both arms return buffered HTML. The new arm compiles the
+actual block syntax once and calls the existing CSRF and field templates
+through Go helpers. This adds captures and method calls beyond the cost
+of the callback. The earlier experiment measured the whole layout.
+
+| Invalid edit with alert | ns/op | B/op | allocs/op |
+|---|---:|---:|---:|
+| Existing template | 10,417 | 6,712 | 189 |
+| Internal compiler | 16,599 | 15,632 | 298 |
+
+Go 1.27.3 on Apple M5 Pro, medians of five runs using
+`go test -bench EditorBlock -cpu 1 -benchtime=200ms -count=5 ./examples/store/web`.
+No application runtime, generated code or database statements changed.
+The internal compiler adds roughly 400 lines. No public API was added.
+Compiling grail/internal/view with warm dependencies and six compiler
+workers took 35.3 ms median over five runs and produced a 481,514-byte
+archive. This excludes application compilation and linking.
+
+The loader checks block output contexts against the escape pipeline
+inserted by html/template. This currently depends on Go's internal
+escaper name and rejects blocks if it changes. Check that assumption
+on toolchain upgrades. Template authors supply balanced HTML and must
+call the yielded function synchronously. This slice checks interpolation
+context. General HTML validity remains the author’s responsibility.

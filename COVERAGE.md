@@ -42,6 +42,15 @@ is no separate direct-upload staging area to sweep.
 [Transfer costs and limits](examples/campfire/PORT.md#download-cost-and-revocation)
 cover buffered and chunked reads. External blob services remain open.
 
+## Internal view compiler
+
+[Block tests](internal/view/view_test.go) cover typed bindings, nested and
+skipped bodies, contextual escaping, ignored callback errors and shared
+template execution across 50 concurrent cases. [Stockroom](examples/store/web/view_test.go)
+compares 32 rendered forms byte for byte. The application still serves
+its existing templates. Public rendering, reload and layout integration
+remain open.
+
 ## Message views and assets
 
 [Health](web/server_test.go), [autocomplete](examples/campfire/directory_test.go)

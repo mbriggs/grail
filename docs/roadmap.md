@@ -199,6 +199,10 @@ can involve a package, editable generated code or a library integration.
   Measure registration and generated code costs. Compare time from saving
   a template to seeing the change in the browser, including recovery from
   an error reported at the original template line.
+- [x] **Typed block callbacks.** [D42](../DECISIONS.md#d42-pass-typed-blocks-as-synchronous-go-callbacks)
+  passes the [Stockroom form comparison](../examples/store/web/view_test.go)
+  in the internal compiler. [Measure the overhead](view-study.md#compiled-stockroom-form)
+  again as shared partials replace the test helpers.
 - [ ] **View helpers.** Use the [Action View inventory](view-study.md#action-view-helper-inventory)
   to compare Stockroom edits, Campfire sign out and a custom boost button.
   Submit rendered forms through FormProtection and check method, destination,
