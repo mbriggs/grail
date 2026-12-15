@@ -16,6 +16,13 @@ type ViewSet = view.Set
 type ViewSnapshot = view.Snapshot
 type ViewBinding = view.Binding
 
+// LoadDevelopmentViews checks the files used by this set on each Snapshot,
+// including missing layout candidates. A failed edit calls report and keeps
+// the last valid snapshot. Startup errors are returned directly.
+func LoadDevelopmentViews(files fs.FS, report func(error), entries ...ViewBinding) (*ViewSet, error) {
+	return view.LoadDevelopment(files, report, entries...)
+}
+
 // LoadViews validates every entry, its literal partials and its layout.
 // Set Controller.Views on the prototype before registering handlers.
 func LoadViews(files fs.FS, entries ...ViewBinding) (*ViewSet, error) {

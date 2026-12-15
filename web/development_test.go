@@ -1,0 +1,180 @@
+package web_test
+
+import (
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"testing/fstest"
+
+	"github.com/mbriggs/grail/web"
+)
+
+func TestDevelopmentViews(t *testing.T) {
+	files := catalogFiles("a")
+	show := web.Page("catalog/show", (*catalogController).Show)
+	if _, err := web.LoadDevelopmentViews(files, nil, show); err == nil {
+		t.Fatal("missing error reporter")
+	}
+	var reports []string
+	report := func(err error) { reports = append(reports, err.Error()) }
+	if _, err := web.LoadDevelopmentViews(fstest.MapFS{}, report, show); err == nil || len(reports) != 0 {
+		t.Fatal("invalid startup", err, reports)
+	}
+	views, err := web.LoadDevelopmentViews(files, report, show, itemCard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c catalogController
+	c.Views = views
+	c.wait = func() {}
+	render := func() string {
+		w := httptest.NewRecorder()
+		web.Action(c, show.Run).ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+		return w.Body.String()
+	}
+	first := views.Snapshot()
+	files["unrelated.html.grail"] = &fstest.MapFile{Data: []byte("{{ invalid }}")}
+	if views.Snapshot() != first {
+		t.Fatal("recompiled unchanged inputs")
+	}
+	const card = "catalog/_card.html.grail"
+	const layout = "layouts/catalog.html.grail"
+	files[card].Data = []byte("b<b>{{ data }}</b>")
+	assert := func(want string) {
+		t.Helper()
+		if got := render(); got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	}
+	const body = "ab<b>A&amp;B</b>b<b>A&amp;B</b>"
+	assert("a<main>" + body + "</main>")
+	files[layout] = &fstest.MapFile{Data: []byte("<div>{{ data }}</div>")}
+	assert("<div>" + body + "</div>")
+	last := views.Snapshot()
+	files[card].Data = []byte("changed\n{{ data.Missing }}")
+	files[layout].Data = []byte("<section>{{ data }}</section>")
+	for range 2 {
+		assert("<div>" + body + "</div>")
+		if views.Snapshot() != last {
+			t.Fatal("published a partial edit")
+		}
+	}
+	if len(reports) != 1 || !strings.Contains(reports[0], card+":2:") {
+		t.Fatal(reports)
+	}
+	delete(files, card)
+	assert("<div>" + body + "</div>")
+	assert("<div>" + body + "</div>")
+	if len(reports) != 2 || !strings.Contains(reports[1], card) {
+		t.Fatal(reports)
+	}
+	files[card] = &fstest.MapFile{Data: []byte("b<b>{{ data }}</b>")}
+	assert("<section>" + body + "</section>")
+	delete(files, layout)
+	assert("a<main>" + body + "</main>")
+	if len(reports) != 2 {
+		t.Fatal(reports)
+	}
+}
+
+func TestDevelopmentSnapshot(t *testing.T) {
+	files := catalogFiles("a")
+	show := web.Page("catalog/show", (*catalogController).Show)
+	views, err := web.LoadDevelopmentViews(files, func(err error) { t.Error(err) }, show, itemCard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c catalogController
+	c.Views = views
+	entered, resume := make(chan struct{}), make(chan struct{})
+	c.wait = func() { close(entered); <-resume }
+	handler := web.Action(c, show.Run)
+	done := make(chan string, 1)
+	go func() {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+		done <- w.Body.String()
+	}()
+	select {
+	case <-entered:
+	case got := <-done:
+		t.Fatalf("action skipped: %q", got)
+	}
+	for name, file := range catalogFiles("b") {
+		files[name] = file
+	}
+	var wg sync.WaitGroup
+	for range 12 {
+		wg.Go(func() {
+			w := httptest.NewRecorder()
+			next := c
+			next.wait = func() {}
+			web.Action(next, show.Run).ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+			if got := w.Body.String(); got != "b<main>b"+strings.Repeat("b<b>A&amp;B</b>", 2)+"</main>" {
+				t.Error(got)
+			}
+		})
+	}
+	wg.Wait()
+	close(resume)
+	if got := <-done; got != "a<main>a"+strings.Repeat("a<b>A&amp;B</b>", 2)+"</main>" {
+		t.Fatal(got)
+	}
+}
+
+// Include real reads of page, partial, layout and missing layout candidate.
+// The edit case also pays for writing the changed partial.
+func BenchmarkViewSnapshot(b *testing.B) {
+	dir := b.TempDir()
+	for name, file := range catalogFiles("a") {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			b.Fatal(err)
+		}
+		if err := os.WriteFile(path, file.Data, 0644); err != nil {
+			b.Fatal(err)
+		}
+	}
+	show := web.Page("catalog/show", (*catalogController).Show)
+	fixed, err := web.LoadViews(catalogFiles("a"), show, itemCard)
+	if err != nil {
+		b.Fatal(err)
+	}
+	dev, err := web.LoadDevelopmentViews(os.DirFS(dir), func(err error) { b.Fatal(err) }, show, itemCard)
+	if err != nil {
+		b.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name  string
+		views *web.ViewSet
+		edit  bool
+	}{
+		{"fixed", fixed, false}, {"development", dev, false}, {"edit", dev, true},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			path := filepath.Join(dir, "catalog/_card.html.grail")
+			prev := tc.views.Snapshot()
+			data, err := os.ReadFile(path)
+			if err != nil {
+				b.Fatal(err)
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				if tc.edit {
+					data[0] ^= 1
+					if err := os.WriteFile(path, data, 0644); err != nil {
+						b.Fatal(err)
+					}
+				}
+				next := tc.views.Snapshot()
+				if (next != prev) != tc.edit {
+					b.Fatal("unexpected publication")
+				}
+				prev = next
+			}
+		})
+	}
+}

@@ -304,8 +304,8 @@ keep their own access policy.
 
 For an HTML Show action, return a concrete value such as
 `(domain.Product, error)`. Register its method expression once.
-The scaffold's `loadViews` calls `web.LoadViews` on the embedded
-templates directory and stops startup if validation fails.
+The scaffold's `loadViews` validates the registered templates at startup.
+An invalid template stops startup.
 
 ```go
 show := web.Page("products/show", (*Products).Show)
@@ -337,7 +337,39 @@ Inside Show, `{% render "card", data %}` uses the same file with the
 controller as receiver. Include underscore files in embed patterns.
 Dispatch pins the current snapshot before the action starts.
 `views.Reload(files)` publishes a complete replacement only on success.
-The generated app embeds files at build time and has no file watcher.
+
+### Development reloads
+
+From the root of a generated app, run `bin/grail server` with `GRAIL_ENV`
+unset or set to `development`. Edit a page, partial or layout under
+`web/templates` and request the page again. The server checks the files
+read by that view set when it takes a snapshot, including candidates for
+a more specific layout. It recompiles only on change. A broken edit
+logs a diagnostic and leaves the last valid set in service. Fix the file
+and refresh. Each controller's view set reloads independently.
+
+For an existing app, update the CLI along with the library and add this
+branch to the top of `loadViews` in `web/application_controller.go`.
+Import `log` and `os`. Keep the current embedded fallback.
+
+```go
+if os.Getenv("GRAIL_RELOAD_VIEWS") == "1" {
+    views, err := web.LoadDevelopmentViews(os.DirFS("web/templates"), func(err error) {
+        log.Printf("view reload: %v", err)
+    }, entries...)
+    if err != nil {
+        panic(err)
+    }
+    return views
+}
+```
+
+The CLI sets this switch on the development child process and clears it
+for other environments. Leave it unset when running a built binary.
+Production uses embedded templates. Include new files in the embed patterns
+and rebuild before deploying. Go helpers, routes and mail worker templates
+still need a rebuild. The error callback may run on different request
+goroutines and should send diagnostics to developers only.
 
 ### Localized pages
 

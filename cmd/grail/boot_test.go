@@ -18,7 +18,7 @@ import (
 
 func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
 	env = append(env,
 		"RESET_KEY="+strings.Repeat("ab", 32), "RESET_OUTBOX="+t.TempDir(),
@@ -58,6 +58,11 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 			t.Fatal("health check failed", resp.StatusCode, err)
 		}
 	})
+	for _, env := range []string{"development", "production"} {
+		server := command("grail", "GRAIL_ENV="+env, "GRAIL_RELOAD_VIEWS=1")
+		server.Args = append(server.Args, "server")
+		checkServerEdits(t, ctx, server, app, env == "development")
+	}
 	out := runShopProcess(t, command("passwords"), "source=application.active_job", nil)
 	if strings.Contains(out, "private-job-secret") {
 		t.Fatal("logged job contents")
@@ -136,4 +141,62 @@ func runShopProcess(t *testing.T, cmd *exec.Cmd, match string, check func(string
 		}
 	}
 	return log.data.String()
+}
+
+// Use one listener across all edits. Check both the CLI environment
+// and the generated application's template source selection.
+func checkServerEdits(t *testing.T, ctx context.Context, server *exec.Cmd, app string, development bool) {
+	t.Helper()
+	file := filepath.Join(app, "web/templates/shared/_form.html.grail")
+	original, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(data []byte) {
+		t.Helper()
+		if err := os.WriteFile(file, data, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer write(original)
+	log := runShopProcess(t, server, "listening addr=", func(line string) {
+		_, address, _ := strings.Cut(line, "listening addr=")
+		target := "http://" + strings.TrimSpace(address) + "/session/new"
+		check := func(version string) {
+			t.Helper()
+			req, err := http.NewRequestWithContext(ctx, "GET", target, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resp.Body.Close()
+			data, err := io.ReadAll(resp.Body)
+			if !development {
+				version = ""
+			}
+			markers := bytes.Count(data, []byte("revision-"))
+			valid := markers == 0 && version == "" || markers == 1 && version != "" && bytes.Contains(data, []byte(version))
+			if err != nil || resp.StatusCode != 200 || !bytes.Contains(data, []byte("Sign in")) || bytes.Contains(data, []byte("view reload")) || !valid {
+				t.Fatalf("expected form revision %q, status %d, read error %v", version, resp.StatusCode, err)
+			}
+		}
+		check("")
+		write(append([]byte("revision-a\n"), original...))
+		check("revision-a")
+		write([]byte("revision-x\n{{ data. }}"))
+		check("revision-a")
+		check("revision-a")
+		write(append([]byte("revision-b\n"), original...))
+		check("revision-b")
+	})
+	want := 0
+	if development {
+		want = 1
+	}
+	if strings.Count(log, "view reload:") != want || development && !strings.Contains(log, "shared/_form.html.grail:2:") {
+		t.Fatalf("unexpected reload diagnostics: %s", log)
+	}
 }

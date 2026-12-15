@@ -723,6 +723,16 @@ direct Go and compiled templates, including allocations and concurrent
 HTTP throughput. The [view study](docs/view-study.md) informs this
 choice. Engine, syntax and helper signatures remain open.
 
+[Development reloads](web/README.md#development-reloads) use
+`web.LoadDevelopmentViews` in generated shops. Check the bytes of the
+last compilation's dependencies on each snapshot, including absent
+layout candidates. This catches equal-size edits within a filesystem
+timestamp tick. Track rejected inputs so a syntax error reports once
+until a relevant edit. Keep current requests pinned and report errors
+outside the compiler lock. A [small measured cost](docs/view-study.md#development-snapshot-cost)
+on local requests avoids a watcher lifecycle and platform-specific events.
+The regular loader keeps the atomic read path.
+
 ### D36. Reserve data for the current view input
 
 In an implicit view, `data` is the value returned by the action. For an

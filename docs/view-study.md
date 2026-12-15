@@ -1677,3 +1677,24 @@ Keep the shared layout for startup validation and consistent reloads.
 The added cost is visible on the single message. Search timings are close.
 The two pages add 12 net production Go lines and remove four template
 lines. No framework, public API, generated code or SQL changes were needed.
+
+## Development snapshot cost
+
+[BenchmarkViewSnapshot](../web/development_test.go) binds a catalog page
+with one partial also registered as a standalone helper, an application
+layout and a missing controller layout candidate. The fixed set loads
+once. Development checks real local files. The edit case includes writing
+a changed same-size partial and validating the set. Run
+`go test ./web -run '^$' -bench '^BenchmarkViewSnapshot$' -benchtime=250ms -count=5`.
+
+| Snapshot | Median time | B/op | Allocations/op |
+| --- | ---: | ---: | ---: |
+| Fixed | 1.82 ns | 0 | 0 |
+| Development, unchanged | 30.7 µs | 3,448 | 21 |
+| Write and reload | 117 µs | 58,932 | 619 |
+
+Go 1.27.3 darwin/arm64, Apple M5 Pro, warm local filesystem. This excludes
+rendering, network, database and Go compilation. Larger sets and slower
+filesystems will increase the cost. Checks serialize within each development
+set. Other controllers can proceed independently. [Live shop checks](../COVERAGE.md#development-reloads)
+cover edit recovery through the CLI.

@@ -59,6 +59,7 @@ type Set struct {
 	entries []Binding
 	mu      sync.Mutex
 	current atomic.Pointer[Snapshot]
+	watch   *watch
 }
 
 type Snapshot struct{ templates map[key]renderTree }
@@ -68,7 +69,11 @@ type renderTree struct {
 }
 
 func Load(files fs.FS, entries ...Binding) (*Set, error) {
-	s := new(Set)
+	return load(files, nil, entries)
+}
+
+func load(files fs.FS, dev *watch, entries []Binding) (*Set, error) {
+	s := &Set{watch: dev}
 	for _, entry := range entries {
 		k := entry.key()
 		if !fs.ValidPath(k.name) || !strings.HasSuffix(k.name, suffix(k.plain)) {
@@ -85,17 +90,35 @@ func Load(files fs.FS, entries ...Binding) (*Set, error) {
 	return s, nil
 }
 
-func (s *Set) Snapshot() *Snapshot { return s.current.Load() }
+func (s *Set) Snapshot() *Snapshot {
+	if s.watch != nil {
+		if err := s.refresh(); err != nil {
+			s.watch.report(err)
+		}
+	}
+	return s.current.Load()
+}
+
+type source struct {
+	text string
+	err  error
+}
 
 func (s *Set) Reload(files fs.FS) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	next := &Snapshot{templates: make(map[key]renderTree, len(s.entries))}
-	type source struct {
-		text string
-		err  error
-	}
 	sources := make(map[string]source)
+	if err := s.compile(files, sources); err != nil {
+		return err
+	}
+	if s.watch != nil {
+		s.watch.files, s.watch.checked = files, sources
+	}
+	return nil
+}
+
+func (s *Set) compile(files fs.FS, sources map[string]source) error {
+	next := &Snapshot{templates: make(map[key]renderTree, len(s.entries))}
 	read := func(name string) (string, error) {
 		if src, ok := sources[name]; ok {
 			return src.text, src.err

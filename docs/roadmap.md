@@ -45,9 +45,10 @@ handlers for streaming and other paths where they are simpler.
   [request sessions](../web/webtest/README.md) for authenticated forms.
   [External shops](../COVERAGE.md#committed-application-tests) run the
   [delivery guide](../testdb/README.md) twice on each database engine.
-- [ ] **Development.** Edit a template under
-  `grail server`, introduce a syntax error and recover without rebuilding
-  Go. Check asset invalidation with an older tab still open.
+- [x] **Development reloads.** [Running shops](../COVERAGE.md#development-reloads)
+  pick up template edits, keep serving through a syntax error and recover
+  without rebuilding Go. Production uses embedded files.
+- [ ] **Assets.** Check asset invalidation with an older tab still open.
 - [ ] **Observability.** Follow a request through SQL, enqueue, retry and
   delivery. Verify correlation, redaction and cancellation without
   weakening transaction ownership or requiring a global subscriber.

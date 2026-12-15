@@ -63,7 +63,11 @@ func (c cli) runServer(ctx context.Context, addr string) error {
 	}
 	cmd := exec.CommandContext(ctx, path)
 	cmd.Dir = c.dir
-	cmd.Env = append(c.environ(), "GRAIL_ADDR="+addr)
+	reload := ""
+	if env := c.getenv("GRAIL_ENV"); env == "" || env == "development" {
+		reload = "1"
+	}
+	cmd.Env = append(c.environ(), "GRAIL_ADDR="+addr, "GRAIL_RELOAD_VIEWS="+reload)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
 	cmd.WaitDelay = 15 * time.Second

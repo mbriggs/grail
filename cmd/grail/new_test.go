@@ -313,7 +313,7 @@ func TestNewApp(t *testing.T) {
 			if raceEnabled {
 				build = append(build, "-race")
 			}
-			command("go", append(build, ".", "./cmd/passwords")...)
+			command("go", append(build, ".", "./cmd/passwords", frameworkModule+"/cmd/grail")...)
 			checkShopBoot(t, backend, app, executables, env)
 			if !bytes.Contains(out, []byte("--- PASS: TestPreview (")) {
 				t.Fatalf("standalone preview did not run:\n%s", out)

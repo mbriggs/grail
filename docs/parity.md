@@ -54,6 +54,14 @@ shop's routes and HTTP listener. The [process tests](../cmd/grail/boot_test.go)
 exercise both entry points directly. They do not compare Rails process
 supervision or preload behavior.
 
+Action View's `railtie.rb` uses the application reloader and a file watcher
+when template caching is disabled. Railties' `application/configuration_test.rb`
+covers the environment defaults and overrides. The [generated server](../cmd/grail/server.go)
+enables [request-time checks](../web/README.md#development-reloads)
+in development. This avoids a background watcher and checks the specific
+controller's dependencies. Sets publish independently. There is no
+application-wide reload barrier or Go code reloader.
+
 ## Request to response
 
 | Upstream behavior | Grail evidence | Remaining port work |

@@ -350,6 +350,23 @@ The change adds 22 net production lines in the application, no framework
 or generated code, no public concept and no SQL. Build and allocation
 costs were unmeasured.
 
+## Development reloads
+
+[Generated shops](cmd/grail/boot_test.go) start the actual CLI on a
+kernel-assigned port on both engines. Edit the sign-in form partial,
+introduce a syntax error, request the page twice and repair it. The same
+listener must return the last good form and log the failing file and line
+once. The production CLI ignores those edits even with the development
+switch inherited from the parent. Both processes drain on interrupt.
+
+[View checks](web/development_test.go) cover same-size changes, an
+unrelated invalid file, missing and restored partials, controller layout
+creation and deletion, startup errors and failed publication. A request
+paused inside the action keeps the old page, partial, Go helper and layout
+while concurrent requests render the new set. This establishes snapshot
+isolation per set. Several edits on disk can still expose a valid
+intermediate state. See [costs](docs/view-study.md#development-snapshot-cost).
+
 ## Shared view contracts
 
 [Stockroom](examples/store/web/view_test.go) compares 32 editor renders
