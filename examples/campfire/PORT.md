@@ -240,7 +240,14 @@ revocation and compatibility with existing Rails tokens remain open.
 
 Only members can reach a room. Creators and administrators can edit shared rooms they belong to. Direct conversations always include the sender. The direct deletion endpoint permits any participant to remove the conversation for everyone. A PostgreSQL trigger also blocks changing a direct room’s kind. The Go forms require a nonblank shared name and at least one active member for a closed room. Shared edit forms are restricted to managers.
 
-Room deletion closes open rooms, revokes all memberships and enqueues cleanup in one transaction. The worker deletes rooms with no members and PostgreSQL cascades deletion to messages. This currently uses one transaction per room. The sidebar uses a batched association preload for direct participants.
+Room deletion closes open rooms, revokes all memberships and enqueues
+cleanup in one transaction. The worker locks the room before checking for
+members in a separate statement. This lets a recent rejoin become visible
+after the lock wait. PostgreSQL cascades deletion to messages in one
+transaction per empty room. Upstream Campfire destroys messages one at
+a time, so any future per-message cleanup needs separate consideration.
+
+The sidebar uses a batched association preload for direct participants.
 
 ## Filtering closed-room members
 

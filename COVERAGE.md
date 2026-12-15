@@ -13,6 +13,12 @@ measure the separate cost of copying a revision during comparison.
 nine transitions among NULL, zero and one. The avatar projection preserves the
 [profile image](examples/campfire/profile_test.go) and [fallback](examples/campfire/directory_test.go).
 
+[Campfire room cleanup](examples/campfire/rooms_test.go) runs a queued
+delete while a second PostgreSQL transaction restores membership. The
+test observes the lock wait before committing or rolling back the insert.
+Only rollback permits deletion of the room and its message. This covers
+Read Committed and immediate foreign keys.
+
 [Room directory pages](examples/campfire/directory_test.go) compare
 equal-name ordering and active membership across SQL pagination and Go
 Unicode filtering. A revoked viewer must get no rows. The

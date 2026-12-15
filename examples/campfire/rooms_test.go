@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/url"
@@ -8,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"grail/examples/campfire/chat"
@@ -248,4 +250,64 @@ func TestRoomRollback(t *testing.T) {
 		t.Fatal("failed room write leaked")
 	}
 	expect(t, admin.request("/rooms/1", nil, nil), 200, "")
+}
+
+func TestRoomCleanupDuringRejoin(t *testing.T) {
+	t.Parallel()
+	for _, commit := range []bool{false, true} {
+		t.Run(map[bool]string{true: "commit", false: "rollback"}[commit], func(t *testing.T) {
+			db := database(t)
+			installed(t, db)
+			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			defer cancel()
+			_, err := db.Exec(ctx, "INSERT INTO messages(room_id,creator_id,body) VALUES (1,1,'keep me')")
+			check(t, err)
+			check(t, chat.RemoveRoom(ctx, db, chat.User{ID: 1}, 1, false))
+
+			join, err := db.Begin(ctx)
+			check(t, err)
+			defer join.Rollback(ctx)
+			_, err = join.Exec(ctx, "INSERT INTO memberships(room_id,user_id) VALUES (1,1)")
+			check(t, err)
+
+			done := make(chan error, 1)
+			go func() {
+				worked, err := chat.DestroyOneRoom(ctx, db)
+				if err == nil && !worked {
+					err = errors.New("no room cleanup claimed")
+				}
+				done <- err
+			}()
+			// The membership's foreign key holds a key-share lock on the room.
+			// Resolve the writer only once cleanup has reached that lock.
+			for {
+				var waiting bool
+				check(t, join.QueryRow(ctx, `SELECT EXISTS (
+					SELECT FROM pg_locks WHERE NOT granted
+					AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+				)`).Scan(&waiting))
+				if waiting {
+					break
+				}
+				select {
+				case err := <-done:
+					t.Fatalf("cleanup finished before rejoin resolved: %v", err)
+				case <-time.After(10 * time.Millisecond):
+				}
+			}
+			if commit {
+				check(t, join.Commit(ctx))
+			} else {
+				check(t, join.Rollback(ctx))
+			}
+			check(t, <-done)
+			var room, member, message bool
+			check(t, db.QueryRow(ctx, `SELECT EXISTS (SELECT FROM rooms WHERE id=1),
+				EXISTS (SELECT FROM memberships WHERE room_id=1),
+				EXISTS (SELECT FROM messages WHERE room_id=1)`).Scan(&room, &member, &message))
+			if room != commit || member != commit || message != commit {
+				t.Fatalf("room=%t membership=%t message=%t, want all %t", room, member, message, commit)
+			}
+		})
+	}
 }

@@ -5,8 +5,8 @@ roadmap. Reviews suggest work. Prioritize it by the application behavior
 at risk, the evidence we can establish and the complexity we can remove.
 
 The verification and build baselines are in place. The scaffold, inline
-reference, mail and SQLite worker trials await D48–D52. Measure smaller
-column method sets next. Use the [fixed workloads](record.md#pointer-tag-baseline)
+reference, mail and SQLite worker trials await D48–D52. Continue the
+record behavior audit. Use the [fixed workloads](record.md#pointer-tag-baseline)
 to assess the cost of new public APIs.
 Fix reproduced correctness defects as they surface. Close items with
 evidence in the [coverage ledger](../COVERAGE.md), [record specification](record.md)
@@ -455,8 +455,11 @@ changes. Reject missing behavior. Record public tradeoffs before adoption.
 
 ## Deferred until after the view track
 
-- [ ] **Record behavior.** Return to the [record audit](record.md#what-belongs-where)
-  for dependent destruction, scope transformation, strict and read-only
+- [x] **Deferred room destruction.** [Campfire cleanup](../examples/campfire/rooms_test.go)
+  preserves the room and its messages when a concurrent rejoin commits
+  and cascades deletion when it rolls back.
+- [ ] **Record behavior.** Continue the [record audit](record.md#what-belongs-where)
+  with dependent lifecycle ordering and cancellation, scope transformation, strict and read-only
   loading, heterogeneous preloads, longer through chains and revision
   capture from native SQL. Verify application equivalents before adding APIs.
 - [ ] **SQL messages and defaults (D5).** Exercise constraint precedence,

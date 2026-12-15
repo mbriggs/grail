@@ -175,6 +175,15 @@ func RoomCleanupHandler() job.Handler {
 }
 
 func destroyRoom(ctx context.Context, tx pgx.Tx, _ int64, id int64) error {
-	_, err := tx.Exec(ctx, `DELETE FROM rooms WHERE id=$1 AND NOT EXISTS (SELECT FROM memberships WHERE room_id=$1)`, id)
+	// Wait for membership inserts holding a foreign-key share lock. The
+	// DELETE needs a new Read Committed snapshot after that wait.
+	_, err := record.Pick(ctx, tx, Rooms.ID.SelectFrom(Rooms.Where(Rooms.ID.Eq(id)).ForUpdate()))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `DELETE FROM rooms WHERE id=$1 AND NOT EXISTS (SELECT FROM memberships WHERE room_id=$1)`, id)
 	return err
 }
