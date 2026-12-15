@@ -1,9 +1,9 @@
 
-<div id="timeline" data-last="{{ view.Last }}" data-unread="{{ view.UnreadFor(data) }}">
-{% if view.ShowLatestLink() %}<a href="/rooms/{{ data }}">Latest messages</a>{% end %}
-{% if view.Older != 0 %}<a class="older" href="/rooms/{{ data }}?before={{ view.Older }}&amp;q={{ view.Cursor.Search }}">Earlier messages</a>{% end %}
-{% for message in view.Messages %}
-{% render "article", view.Article(message) %}
+<div id="timeline" data-last="{{ view.Last }}" data-unread="{{ view.UnreadFor(data.RoomID) }}">
+{% if view.ShowLatestLink() %}<a href="/rooms/{{ data.RoomID }}">Latest messages</a>{% end %}
+{% if view.Older != 0 %}<a class="older" href="/rooms/{{ data.RoomID }}?before={{ view.Older }}&amp;q={{ view.Cursor.Search }}">Earlier messages</a>{% end %}
+{% for message in data.Articles %}
+{{ message }}
 {% else %}<p class="empty">{% if view.Cursor.Search != "" %}No matches in this room.{% else if view.Paging() %}No more messages.{% else %}There are no messages yet.{% end %}</p>{% end %}
-{% if view.Newer != 0 %}<a href="/rooms/{{ data }}?after={{ view.Newer }}&amp;q={{ view.Cursor.Search }}">Newer messages</a>{% end %}
+{% if view.Newer != 0 %}<a href="/rooms/{{ data.RoomID }}?after={{ view.Newer }}&amp;q={{ view.Cursor.Search }}">Newer messages</a>{% end %}
 </div>

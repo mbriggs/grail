@@ -26,15 +26,30 @@ func timelineFixture(n int) *page {
 }
 
 func BenchmarkMessageViews(b *testing.B) {
-	p := timelineFixture(40)
-	b.Run("timeline", func(b *testing.B) {
-		for b.Loop() {
-			var out strings.Builder
-			if err := pages.ExecuteTemplate(&out, "timeline", p); err != nil {
-				b.Fatal(err)
+	for _, kind := range []string{"editable", "shared", "miss"} {
+		b.Run(kind, func(b *testing.B) {
+			p := timelineFixture(40)
+			if kind != "editable" {
+				author := p.Viewer
+				for i := range p.Messages {
+					p.Messages[i].Creator = &author
+				}
+				p.Viewer = chat.User{ID: 8}
 			}
-		}
-	})
+			for b.Loop() {
+				if kind == "miss" {
+					for i := range p.Messages {
+						p.Messages[i].ID += int64(len(p.Messages))
+					}
+				}
+				var out strings.Builder
+				if err := pages.ExecuteTemplate(&out, "timeline", p); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+	p := timelineFixture(1)
 	b.Run("broadcast", func(b *testing.B) {
 		for b.Loop() {
 			if _, err := renderChange(context.Background(), nil, "append", 1, p.Messages[0]); err != nil {
@@ -178,14 +193,14 @@ func TestMessageViewDependencies(t *testing.T) {
 	}
 	const path = "templates/_file.view"
 	original := string(source[path].Data)
-	for _, expr := range []string{"view.Viewer.Name", "view.Request", "data.Creator.PasswordDigest", "data.Message"} {
+	for _, expr := range []string{"view.Viewer.Name", "view.Request", "data.Creator.PasswordDigest", "data.Message", "view.Token()", "view.Title(\"private\")"} {
 		source[path].Data = []byte(original + "{{ " + expr + " }}")
 		if expr == "view.Viewer.Name" {
-			if _, err := view.Load(source, timelineView); err != nil {
+			if _, err := view.Load(source, view.Entry[*conversation, messageCard](articleView.Entry)); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if _, err := view.Load(source, changeView); err == nil || !strings.Contains(err.Error(), "_file.view") {
+		if _, err := view.Load(source, articleView); err == nil || !strings.Contains(err.Error(), "_file.view") {
 			t.Errorf("%s: %v", expr, err)
 		}
 	}

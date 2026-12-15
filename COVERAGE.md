@@ -213,6 +213,16 @@ Nested viewer references fail at load time for the standalone receiver.
 The [cost comparison](docs/view-study.md#request-free-message-rendering)
 excludes database and socket I/O.
 
+[Shared fragments](internal/view/fragment_test.go) compare invalidation
+with Action View for direct, nested and unrelated dependencies. Grail also
+tracks an untaken branch.
+Two viewers alternate through one cached fragment while the layout emits
+their own controls, tokens and title. [Campfire tests](examples/campfire/web/fragments_test.go)
+change display values without bumping the message timestamp and compare
+each result to uncached HTML. [Warm and cold measurements](docs/view-study.md#shared-message-fragments)
+cover the process-local LRU. Applications still own helper revisions
+and the choice of data safe to share.
+
 [Campfire edit requests](examples/campfire/messages_test.go) compare the
 standalone page and the matching Turbo Frame after masking only CSRF
 tokens. An invalid file replacement returns 422 with escaped submitted

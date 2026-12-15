@@ -32,7 +32,10 @@ type Set struct {
 }
 
 type Snapshot struct{ templates map[key]renderTree }
-type renderTree struct{ body, layout *Template }
+type renderTree struct {
+	body, layout     *Template
+	revision, digest string
+}
 
 func Load(files fs.FS, entries ...Binding) (*Set, error) {
 	s := new(Set)
@@ -69,7 +72,7 @@ func (s *Set) Reload(files fs.FS) error {
 		sources[name] = src
 		return src.text, src.err
 	}
-	compile := func(k key) (*Template, error) {
+	compile := func(k key, read func(string) (string, error)) (*Template, error) {
 		src, err := read(k.name)
 		if err != nil {
 			return nil, err
@@ -86,18 +89,26 @@ func (s *Set) Reload(files fs.FS) error {
 		if _, ok := next.templates[k]; ok {
 			return fmt.Errorf("duplicate binding for %s (view %v, data %v)", k.name, k.receiver, k.data)
 		}
-		body, err := compile(k)
+		var tree renderTree
+		sourceFor := read
+		if f, ok := entry.(interface{ revision() string }); ok {
+			if f.revision() == "" || k.receiver.Kind() != reflect.Struct || k.receiver.Size() != 0 {
+				return fmt.Errorf("%s: shared fragments need a stateless helper and explicit revision", k.name)
+			}
+			sourceFor = tree.dependencies(k, f.revision(), read)
+		}
+		body, err := compile(k, sourceFor)
 		if err != nil {
 			return err
 		}
-		tree := renderTree{body: body}
+		tree.body = body
 		if p, ok := entry.(page); ok {
 			name, err := p.layout(read)
 			if err != nil {
 				return err
 			}
 			if name != "" {
-				tree.layout, err = compile(key{name, k.receiver, htmlType})
+				tree.layout, err = compile(key{name, k.receiver, htmlType}, read)
 				if err != nil {
 					return err
 				}

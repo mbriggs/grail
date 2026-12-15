@@ -234,11 +234,14 @@ application before promoting shared controller and form conventions.
   sets a plain-text title and uses a typed layout. Compare nested captures
   with Rails and a backwards history model. Pin one render across layout
   addition and test failed reloads, removal and response isolation.
-- [ ] **Shared fragments and sections (D33, D46).** Exercise named HTML
-  contributions in an application where the layout moves content. Compare
-  append order, replacement, title escaping and branding on cache hits
-  and misses. Exclude private controls, tokens and section writes from
-  shared fragments. Check invalidation through nested template edits.
+- [x] **Shared message fragments (D46).** [Campfire article rendering](view-study.md#shared-message-fragments)
+  bypasses private controls. Compare section order, replacement, title
+  escaping, branding and token isolation on misses and hits. Check nested
+  edits against Rails and invalidate on helper version changes.
+- [ ] **Application sections (D33).** Exercise named HTML contributions in
+  an application where the layout moves content, such as the room composer
+  supplying scripts to the document footer. Keep the profile navigation
+  inline. Compare output and costs with the current room template.
 - [ ] **Form binding (D5, D12, D44).** Reconcile params.Selection and
   web.Form in Stockroom and a scaffold. Preserve safe rejected input and
   delete duplicate conversion. Exercise Campfire invitation checkboxes,

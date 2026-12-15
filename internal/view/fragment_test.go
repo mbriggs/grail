@@ -1,0 +1,227 @@
+package view_test
+
+import (
+	"errors"
+	"html/template"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"grail/cache"
+	"grail/internal/view"
+)
+
+type sharedHelper struct{}
+
+func (sharedHelper) Fail() (string, error) { return "", errors.New("no fragment") }
+
+type countedStore struct {
+	*cache.Memory[template.HTML]
+	writes int
+}
+
+func (s *countedStore) Set(key string, body template.HTML, ttl time.Duration) bool {
+	s.writes++
+	return s.Memory.Set(key, body, ttl)
+}
+
+var label = view.Fragment[sharedHelper, string]{Entry: "items/show.view", Revision: "label/v1"}
+
+func labelFiles() fstest.MapFS {
+	return fstest.MapFS{
+		"items/show.view":      {Data: []byte(`{% render "row", data %}`)},
+		"items/_row.view":      {Data: []byte(`{% if data != "" %}{% render "text", data %}{% end %}`)},
+		"items/_text.view":     {Data: []byte(`<b>{{ data }}</b>`)},
+		"items/unrelated.view": {Data: []byte("unused")},
+	}
+}
+
+func TestFragmentReload(t *testing.T) {
+	files := labelFiles()
+	set, err := view.Load(files, label)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &countedStore{Memory: cache.NewMemory[template.HTML](4096)}
+	check := func(s *view.Snapshot, f view.Fragment[sharedHelper, string], want template.HTML, writes int) {
+		t.Helper()
+		got, err := f.Cached(s, store, "key", "<&")
+		if err != nil || got != want || store.writes != writes {
+			t.Fatalf("%q, %d writes, %v", got, store.writes, err)
+		}
+	}
+	old := set.Snapshot()
+	check(old, label, "<b>&lt;&amp;</b>", 1)
+	files["items/unrelated.view"].Data = []byte("ignored")
+	if err := set.Reload(files); err != nil {
+		t.Fatal(err)
+	}
+	check(set.Snapshot(), label, "<b>&lt;&amp;</b>", 1)
+	files["items/_text.view"].Data = []byte(`<i>{{ data }}</i>`)
+	if err := set.Reload(files); err != nil {
+		t.Fatal(err)
+	}
+	check(set.Snapshot(), label, "<i>&lt;&amp;</i>", 2)
+	check(old, label, "<b>&lt;&amp;</b>", 2)
+	newer := label
+	newer.Revision = "label/v2"
+	if _, err := newer.Cached(set.Snapshot(), store, "key", "<&"); err == nil {
+		t.Fatal("used undeclared helper revision")
+	}
+	next, err := view.Load(files, newer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(next.Snapshot(), newer, "<i>&lt;&amp;</i>", 3)
+	files["items/_text.view"].Data = []byte(`bad{{ view.Fail() }}`)
+	if err := next.Reload(files); err != nil {
+		t.Fatal(err)
+	}
+	if body, err := newer.Cached(next.Snapshot(), store, "key", "<&"); err == nil || body != "" || store.writes != 3 {
+		t.Fatal(body, err, store.writes)
+	}
+}
+
+func TestFragmentBoundary(t *testing.T) {
+	files := labelFiles()
+	for _, binding := range []view.Binding{
+		view.Fragment[view.Content, string]{Entry: "items/show.view", Revision: "sections"},
+		view.Fragment[*sharedHelper, string]{Entry: "items/show.view", Revision: "pointer"},
+		view.Fragment[sharedHelper, string]{Entry: "items/show.view"},
+	} {
+		if _, err := view.Load(files, binding); err == nil {
+			t.Fatalf("accepted %#v", binding)
+		}
+	}
+	set, err := view.Load(files, label)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, expr := range []string{`{% view.Append("head") do %}private{% end %}`, `{{ view.Token() }}`, `{{ view.Viewer }}`} {
+		files["items/_text.view"].Data = []byte(expr)
+		if err := set.Reload(files); err == nil || !strings.Contains(err.Error(), "_text.view") {
+			t.Fatalf("%s: %v", expr, err)
+		}
+	}
+	// Eviction or an oversized entry cannot alter the response.
+	store := cache.NewMemory[template.HTML](1)
+	for range 2 {
+		if got, err := label.Cached(set.Snapshot(), store, "key", "x"); err != nil || got != "<b>x</b>" {
+			t.Fatal(got, err)
+		}
+	}
+}
+
+func TestRailsFragmentDependencies(t *testing.T) {
+	root := os.Getenv("GRAIL_RAILS_ROOT")
+	if root == "" {
+		t.Skip("set GRAIL_RAILS_ROOT for Action View template digests")
+	}
+	const ruby = `
+require "action_view"
+require "action_view/testing/resolvers"
+require "action_view/dependency_tracker"
+def digest(change)
+  ActionView::LookupContext::DetailsKey.clear
+  paths = {
+    "items/show.html.erb" => '<%= render "items/row" %>',
+    "items/_row.html.erb" => '<%= render "items/text" %>',
+    "items/_text.html.erb" => "label",
+    "items/unrelated.html.erb" => "unused"
+  }
+  paths[change] += "!" if change
+  finder = ActionView::LookupContext.new([ActionView::FixtureResolver.new(paths)])
+  ActionView::Digestor.digest(name: "items/show", format: :html, finder: finder)
+end
+base = digest(nil)
+ARGV.each { |file| print digest(file) == base ? "hit " : "miss " }
+`
+	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-e", ruby)
+	store := &countedStore{Memory: cache.NewMemory[template.HTML](8192)}
+	var want strings.Builder
+	for _, name := range []string{"", "items/show", "items/_row", "items/_text", "items/unrelated"} {
+		files := labelFiles()
+		if name != "" {
+			cmd.Args = append(cmd.Args, name+".html.erb")
+			files[name+".view"].Data = append(files[name+".view"].Data, '!')
+		}
+		set, err := view.Load(files, label)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before := store.writes
+		if _, err := label.Cached(set.Snapshot(), store, "empty", ""); err != nil {
+			t.Fatal(err)
+		}
+		if name != "" {
+			if before == store.writes {
+				want.WriteString("hit ")
+			} else {
+				want.WriteString("miss ")
+			}
+		}
+	}
+	out, err := cmd.CombinedOutput()
+	if err != nil || string(out) != want.String() || want.String() != "miss miss miss hit " {
+		t.Fatalf("Rails %q, Grail %q, %v", out, want.String(), err)
+	}
+}
+
+// The layout reads named content both before and after the shared output.
+// Only a label and stateless helper cross the cache boundary.
+type viewer struct {
+	view.Content
+	snapshot *view.Snapshot
+	store    *countedStore
+	Owner    bool
+	Token    string
+}
+
+func (v *viewer) Label(data string) (template.HTML, error) {
+	if v.store == nil {
+		return label.Render(v.snapshot, sharedHelper{}, data)
+	}
+	return label.Cached(v.snapshot, v.store, data, data)
+}
+
+func TestFragmentViewerIsolation(t *testing.T) {
+	files := labelFiles()
+	files["page.view"] = &fstest.MapFile{Data: []byte(`{% view.Append("head") do %}<meta content="{{ view.Token }}">{% end %}{{ view.Label(data) }}{% if view.Owner %}{% view.Replace("footer") do %}<button>Edit</button>{% end %}{% end %}{% view.Append("footer") do %}end{% end %}`)}
+	files["layout.view"] = &fstest.MapFile{Data: []byte(`<title>{% if view.PageTitle() != "" %}{{ view.PageTitle() }} · {% end %}App</title>{{ view.Section("head") }}{{ data }}{{ view.Section("footer") }}`)}
+	const page view.Entry[*viewer, string] = "page.view"
+	set, err := view.Load(files, label, view.WithLayout(page, "", func(lookup func(string) error) (string, error) { return "layout", lookup("layout") }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, firstOwner := range []bool{true, false} {
+		store := &countedStore{Memory: cache.NewMemory[template.HTML](4096)}
+		for _, owner := range []bool{firstOwner, !firstOwner, firstOwner} {
+			render := func(s *countedStore) template.HTML {
+				v := &viewer{snapshot: set.Snapshot(), Owner: owner, Token: "member", store: s}
+				if owner {
+					v.Token = "private"
+					v.Title("<owner>")
+				}
+				got, err := page.Render(v.snapshot, v, "<&")
+				if err != nil {
+					t.Fatal(err)
+				}
+				return got
+			}
+			cold, warm := render(nil), render(store)
+			if cold != warm || store.writes != 1 {
+				t.Fatal(cold, warm, store.writes)
+			}
+			want := `<title>App</title><meta content="member"><b>&lt;&amp;</b>end`
+			if owner {
+				want = `<title>&lt;owner&gt; · App</title><meta content="private"><b>&lt;&amp;</b><button>Edit</button>end`
+			}
+			if string(warm) != want {
+				t.Fatalf("got %q want %q", warm, want)
+			}
+		}
+	}
+}

@@ -87,6 +87,7 @@ func renderChange(ctx context.Context, db record.DB, action string, id int64, me
 	if err != nil {
 		return "", err
 	}
+	snapshot := messageViews.Snapshot()
 	change := messageChange{Action: action, Target: "message-" + strconv.FormatInt(id, 10)}
 	if action == "append" {
 		change.Target = "timeline"
@@ -96,9 +97,12 @@ func renderChange(ctx context.Context, db record.DB, action string, id int64, me
 		if err != nil {
 			return "", err
 		}
-		change.Card = &card
+		change.Article, err = card.render(snapshot, fragments)
+		if err != nil {
+			return "", err
+		}
 	}
-	body, err := changeView.Render(messageViews.Snapshot(), ApplicationHelper{}, change)
+	body, err := changeView.Render(snapshot, ApplicationHelper{}, change)
 	return string(body), err
 }
 

@@ -1,2 +1,2 @@
-{% for message in data %}{% render "article", view.Article(message) %}
+{% for message in data.Articles %}{{ message }}
 {% else %}<p>No matching messages.</p>{% end %}

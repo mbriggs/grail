@@ -775,3 +775,52 @@ builds took 2.636 and 2.637 s median and the web archive grew from
 lines and six application Go lines, with no new grammar, public API,
 generated code or database statements. Shared cache behavior and
 automatic file watching remain open.
+
+## Shared message fragments
+
+The [internal fragment trial](../internal/view/fragment.go) registers
+an entry with an explicit application and helper revision. Its receiver
+must be a zero-size struct. The compiler follows literal partial calls in
+source order, including branches a particular request skips. It hashes
+length-prefixed paths and sources with the revision and type names.
+The caller supplies the remaining key and a trusted HTML store.
+A failed render never writes. An oversized entry still renders.
+
+Rails' ActionView::Digestor tracks child templates. A live comparison
+changes the root, direct child, grandchild and an unrelated view in turn.
+Both systems miss on the first three edits and hit on the last. Like
+upstream Campfire's presentation version, a Go helper revision must change
+when helper behavior changes. Dynamic Go calls and globals are invisible
+to static dependency tracking. A stateless receiver alone cannot establish
+that input is safe to share.
+
+[Campfire](../examples/campfire/PORT.md#message-caching) hashes the JSON
+encoding of its display projection. This assumes valid UTF-8 from the
+database. The same Go loop prepares articles for search and timelines.
+Broadcasts use the same article renderer. The page pins one snapshot for
+the list and articles. Edit controls and anchored messages bypass the
+article cache. Existing parsed text caching stays in place. Section
+writes, layout selection and token generation belong outside shared work.
+
+Run `go test -run '^$' -bench '^BenchmarkMessageViews$' -benchmem -benchtime=400ms -count=3 ./examples/campfire/web`.
+Medians on Go 1.27.3, M5 Pro, with the same benchmark overlaid on 50e9756.
+The miss workload changes every ID on each iteration. No database or
+socket I/O is included.
+
+| Fixture | Time before → after | Bytes/op | Allocations/op |
+| --- | --- | --- | --- |
+| 40 editable | 358 → 395 µs | 316,250 → 376,103 | 6,556 → 6,995 |
+| 40 shared, warm | 287 → 67 µs | 249,513 → 132,910 | 5,243 → 818 |
+| 40 shared, misses | 288 → 356 µs | 250,698 → 350,770 | 5,261 → 6,056 |
+| Single warm append | 8.40 → 2.62 µs | 6,042 → 3,152 | 166 → 46 |
+
+Separate article buffers cost time on editable pages. Cold misses also
+pay for hashing and storing the result. A separate inline private branch
+measured 378 µs editable and 88 µs shared. It required another partial
+and two rendering paths. Keep one path while measuring realistic mixes
+and memory pressure before offering this as a public API.
+
+Three alternating warm builds took 2.676 and 2.683 s median. The archive
+grew from 130,227,920 to 130,324,808 bytes. The trial adds 83 internal
+framework lines and 32 application Go lines. Public API, generated code
+and SQL are unchanged.

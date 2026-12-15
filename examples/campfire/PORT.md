@@ -445,6 +445,21 @@ writes and retries are verified.
 
 ## Message caching
 
-Compare the sibling Campfire checkout's app/models/fragment_cache.rb, app/controllers/concerns/cached_responses.rb and app/controllers/messages_controller.rb. Campfire for Grail uses a 64 MiB process-local memory budget for sanitized rich text. Each message ID occupies one cache slot. Its version hashes the exact markup passed to the parser, so edits replace the old fragment and concurrent snapshots can only hit matching content. The process can retain sanitized content after a message is removed until eviction or exit. It never caches membership decisions, creator names, edit controls or form tokens.
+The upstream `app/views/messages/_message.html.erb` and
+`app/helpers/messages_helper.rb` include presentation versions and actual
+record values because SQL edits can leave timestamps unchanged.
+[Campfire's renderer](web/message_view.go) shares a 64 MiB process-local
+LRU between sanitized text and rendered articles. Text uses one slot
+per message ID, versioned by exact source markup. Articles use a digest
+of all display values, including creator names, boosts and expanded emoji,
+plus the template tree and an explicit helper revision. Bump that revision
+when changing presentation logic. Old article versions, names and text can
+remain in memory after edits or deletion until eviction or process exit.
+
+Timelines, search results and Turbo Stream changes reuse viewer-independent
+articles. An edit link or anchor bypasses article caching. Room membership,
+edit permissions, CSRF tokens and streamed delivery checks stay outside
+the cached template. The [measurements](../../docs/view-study.md#shared-message-fragments)
+include both cold and warm costs.
 
 The messages index authorizes the room and renders the current timeline before calculating an ETag over its bytes. Revalidation can save network traffic. It still runs the presentation queries and template. TestTimelineRevalidation covers a warm fragment across viewers, a creator rename and revoked membership. Full response caching and collection preloading on cache misses remain open.

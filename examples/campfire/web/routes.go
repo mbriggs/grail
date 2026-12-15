@@ -27,8 +27,8 @@ import (
 //go:embed assets/* templates/*.html templates/*.view templates/layouts/*.view
 var files embed.FS
 
-// Only cache the sanitized result of parsing a specific rich text input.
-// Creator names, controls, membership and CSRF fields stay request-local.
+// Sanitized text and viewer-independent articles share one LRU budget.
+// Text keys are decimal IDs. Article keys contain two SHA-256 digests.
 var fragments = cache.NewMemory[template.HTML](64 << 20)
 
 func formatted(message chat.Message) template.HTML {
