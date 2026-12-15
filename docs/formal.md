@@ -281,3 +281,20 @@ lost replies. The same fault in Rollback failed the third. The direct
 test covers every modeled path, so we kept it and retired the model.
 This leaves partial writes, mid-command cancellation, server crashes
 and reconnects outside the experiment.
+
+[Job recovery](../job/savepoint_test.go) uses the same
+[connection wrapper](../internal/testdb/reply.go) at two different
+boundaries. Losing a savepoint reply closes the connection with the
+outer transaction still open. Losing the final COMMIT reply leaves two
+possibilities. The worker emits Interrupted in both and runs neither
+transaction callback. An independent connection reads the queue and
+handler writes before polling again.
+
+| COMMIT outcome | Pending jobs | Handler rows | Next poll |
+| --- | ---: | ---: | --- |
+| Accepted | 0 | 1 | Idle |
+| Deferred unique violation | 1 | 0 | Runs once, commit callback fires |
+
+Both paths end with one handler row and an empty queue. This exercises
+database-only work in WorkOneTx. It gives no guarantee about an external
+service receiving a request once.

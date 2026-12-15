@@ -434,7 +434,8 @@ can involve a package, editable generated code or a library integration.
   reinstall with local edits while work is queued.
 - [x] **Job savepoint failures.** [Cancel release and rollback](../COVERAGE.md#job-savepoint-failures)
   after writes in handlers, stop callbacks and batch callback pairs.
-  Check durable effects, claim state and observer outcomes.
+  Repeat with lost replies. Check durable effects, claim state and
+  observer outcomes. Poll again after losing the final COMMIT reply.
 - [x] **Job installation (D22).** [One baseline](../COVERAGE.md#shipped-job-baseline)
   replaces all 27 scripts in the package and both examples. The installer
   preserves scoped edits. All 22 excluded trial cases now exercise the

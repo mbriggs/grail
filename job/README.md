@@ -144,6 +144,8 @@ Use WorkOneTx for short PostgreSQL-only operations such as [local mail capture](
 
 If PostgreSQL cannot confirm the handler or stop callback savepoint, Grail returns a storage error and reports `Interrupted`. Retry and discard rules only handle application errors after a successful rollback. For `WorkOneTx` the enclosing transaction rolls back the claim. For `PerformOne` the earlier claim remains leased until recovery. A [batch callback pair](savepoint_test.go) also rolls back as a unit if its savepoint fails, leaving the batch eligible for another poll.
 
+An `Interrupted` event can also mean the worker lost the final COMMIT reply. Let the queue decide whether to run the job again. Enqueuing a replacement can duplicate committed work. In the [lost reply test](savepoint_test.go), PostgreSQL either commits both the handler write and the acknowledgement or rejects both at a deferred constraint. Only the rejected job runs on the next poll.
+
 Both execution modes reject a nil handler before polling, even on an empty queue. No attempt is charged. A panic inside a configured handler still follows the job's failure policy.
 
 ## Job arguments and record references

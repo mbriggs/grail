@@ -766,10 +766,11 @@ Both issue one statement with the existing indexes.
 
 ## Job savepoint failures
 
-[Eight PostgreSQL cases](job/savepoint_test.go) cancel RELEASE or ROLLBACK TO
-before transmission. The server still accepts COMMIT. Before the fix, a
-catch-all discard rule could delete the job and commit the failed handler's
-enqueue. A batch could finish with only its first callback.
+[PostgreSQL fault tests](job/savepoint_test.go) cancel RELEASE or ROLLBACK TO
+before transmission or [withhold the reply](internal/testdb/reply.go)
+after transmission. In the first case the server still accepts COMMIT.
+Before the fix, a catch-all discard rule could delete the job and commit
+the failed handler's enqueue. A batch could finish with only its first callback.
 
 Only a clean rollback passes an application error to the policy. The
 tests check durable rows from another connection, both error causes on
@@ -777,8 +778,9 @@ rollback failure and Interrupted events. Transactional claims revert.
 An external worker's stop callback rolls back while its original claim
 stays leased. A batch stays unfinished without a callback cooldown.
 The cases cover the pair's savepoint after the individual producer's
-savepoint closes. They exclude connection loss after transmission and
-external side effects. Active Record's `within_new_transaction` also
+savepoint closes. [Lost final COMMIT replies](docs/formal.md#interrupted-postgresql-commits)
+exercise the next poll against the durable outcome. External side effects
+remain outside these tests. Active Record's `within_new_transaction` also
 propagates rollback failure before `after_failure_actions`. Grail keeps
 both causes available through Go error unwrapping.
 

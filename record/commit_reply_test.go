@@ -3,10 +3,7 @@ package record_test
 import (
 	"context"
 	"errors"
-	"io"
-	"net"
 	"slices"
-	"sync/atomic"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -14,19 +11,6 @@ import (
 	"grail/internal/testdb"
 	"grail/record"
 )
-
-type replyConn struct {
-	net.Conn
-	drop *atomic.Bool
-}
-
-func (c *replyConn) Read(p []byte) (int, error) {
-	n, err := c.Conn.Read(p)
-	if n > 0 && c.drop.Swap(false) {
-		return 0, io.ErrUnexpectedEOF
-	}
-	return n, err
-}
 
 // Arm the connection after RELEASE. The next read receives a real server
 // reply, which we can withhold from pgx after the outcome is durable.
@@ -54,15 +38,7 @@ func testTransactionReply(t *testing.T, outcome string, lose bool) {
 		t.Fatal(err)
 	}
 	cfg := db.Config().ConnConfig
-	dial := cfg.DialFunc
-	var drop atomic.Bool
-	cfg.DialFunc = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		conn, err := dial(ctx, network, addr)
-		if err != nil {
-			return nil, err
-		}
-		return &replyConn{Conn: conn, drop: &drop}, nil
-	}
+	drop := testdb.DropNextReply(cfg)
 	conn, err := pgx.ConnectConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
