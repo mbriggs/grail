@@ -411,6 +411,12 @@ missing and repaired references. Its ProductInput.Create rejects a blank
 name before SQL and preserves an identical CHECK failure from an audit
 trigger on valid input. Message inheritance remains a private trial.
 
+[Campfire room responses](examples/campfire/web/failure_test.go)
+show only the known validation message on a wrapped failure. Joining a
+rollback diagnostic changes a 422 or 403 into a generic 500 and delivers
+the cleanup error once to the reporter. The test injects errors at the
+HTTP boundary and does not interrupt a live rollback.
+
 [Campfire signup](examples/campfire/registration_transaction_test.go)
 hits the same unique constraint name on public.users and audit.users.
 Only a direct conflict on public.users signals an existing account. A trigger failure preserves

@@ -2,7 +2,6 @@ package web
 
 import (
 	"bytes"
-	"errors"
 	"html"
 	"io"
 	"net/http"
@@ -37,12 +36,12 @@ func (a *app) emojiIndex(w http.ResponseWriter, r *http.Request, s chat.Session)
 		}
 		p.Name = r.PostForm.Get("custom_emoji[name]")
 		err = a.addEmoji(r, p.Viewer, p.Name)
+		p.Alert = inputMessage(err, chat.ErrEmojiName, chat.ErrEmojiTaken, chat.ErrEmojiImage)
 		switch {
 		case err == nil:
 			http.Redirect(w, r, emojiPath, http.StatusFound)
 			return
-		case errors.Is(err, chat.ErrEmojiName), errors.Is(err, chat.ErrEmojiTaken), errors.Is(err, chat.ErrEmojiImage):
-			p.Alert = err.Error()
+		case p.Alert != "":
 			status = http.StatusUnprocessableEntity
 		default:
 			roomActionFailure(w, r, err)

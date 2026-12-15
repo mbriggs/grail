@@ -93,7 +93,7 @@ func (s SharedRoom) Save(ctx context.Context, db record.DB, actor User, id int64
 			}
 		}
 		if err := s.Validate().Err(); err != nil {
-			return Room{}, errors.Join(ErrRoom, err)
+			return Room{}, err
 		}
 		wasOpen := id != 0 && proposal.Kind == "open"
 		proposal.Name, proposal.Kind = strings.TrimSpace(s.Name), s.Kind

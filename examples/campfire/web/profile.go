@@ -114,6 +114,9 @@ func (a *app) updateProfile(w http.ResponseWriter, r *http.Request, s chat.Sessi
 	rotation, err := input.Save(r.Context(), a.db, s, d)
 	var issues model.Errors[chat.User]
 	switch {
+	case multipleFailures(err):
+		web.Failure(w, r, err)
+		return
 	case errors.Is(err, chat.ErrUnauthorized):
 		http.Redirect(w, r, "/session/new", http.StatusFound)
 		return

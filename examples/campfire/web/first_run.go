@@ -34,6 +34,9 @@ func (a *app) setup(w http.ResponseWriter, r *http.Request) {
 	}
 	token, err := chat.FirstRun(r.Context(), a.db, input, device(r))
 	switch {
+	case multipleFailures(err):
+		web.Failure(w, r, err)
+		return
 	case errors.Is(err, chat.ErrConfigured):
 		http.Redirect(w, r, "/", 302)
 	case rejected(w, r, err, setupAlert):

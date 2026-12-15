@@ -33,12 +33,35 @@ func (a *app) inRoom(next func(http.ResponseWriter, *http.Request, roomRequest) 
 	})
 }
 
+// A joined rollback failure must still reach the reporter, even when
+// the original error would normally lead to a redirect or form response.
+func multipleFailures(err error) bool {
+	_, joined := errors.AsType[interface {
+		error
+		Unwrap() []error
+	}](err)
+	return joined
+}
+
+// Show only the application's own text, never a wrapper's diagnostics.
+func inputMessage(err error, allowed ...error) string {
+	if err != nil && !multipleFailures(err) {
+		for _, problem := range allowed {
+			if errors.Is(err, problem) {
+				return problem.Error()
+			}
+		}
+	}
+	return ""
+}
+
 func roomActionFailure(w http.ResponseWriter, r *http.Request, err error) {
+	message := inputMessage(err, chat.ErrBoost, chat.ErrBody, chat.ErrFile, chat.ErrInvolvement, chat.ErrSearch)
 	switch {
-	case errors.Is(err, chat.ErrForbidden):
+	case !multipleFailures(err) && errors.Is(err, chat.ErrForbidden):
 		http.Error(w, "Forbidden", 403)
-	case errors.Is(err, chat.ErrBoost), errors.Is(err, chat.ErrBody), errors.Is(err, chat.ErrFile), errors.Is(err, chat.ErrInvolvement), errors.Is(err, chat.ErrSearch):
-		http.Error(w, err.Error(), 422)
+	case message != "":
+		http.Error(w, message, 422)
 	default:
 		web.Failure(w, r, err)
 	}

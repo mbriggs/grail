@@ -1,7 +1,6 @@
 package web
 
 import (
-	"errors"
 	"net/http"
 	"net/url"
 
@@ -13,7 +12,7 @@ func (a *app) searches(w http.ResponseWriter, r *http.Request, s chat.Session) {
 	ctx := r.Context()
 	term, err := chat.SearchTerm(r.URL.Query().Get("q"))
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+		http.Error(w, chat.ErrSearch.Error(), http.StatusUnprocessableEntity)
 		return
 	}
 	var p page
@@ -34,8 +33,8 @@ func (a *app) searches(w http.ResponseWriter, r *http.Request, s chat.Session) {
 
 func (a *app) saveSearch(w http.ResponseWriter, r *http.Request, s chat.Session) {
 	term, err := s.User.RecordSearch(r.Context(), a.db, r.PostForm.Get("q"))
-	if errors.Is(err, chat.ErrSearch) {
-		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+	if inputMessage(err, chat.ErrSearch) != "" {
+		http.Error(w, chat.ErrSearch.Error(), http.StatusUnprocessableEntity)
 		return
 	}
 	if err != nil {
