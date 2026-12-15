@@ -1,4 +1,4 @@
-// Package sqlitejob exercises the SQLite worker storage contract.
+// Package sqlitejob implements SQLite job claims and lease fencing.
 // External handlers run outside the writer transaction. An expired claim can run again.
 package sqlitejob
 
@@ -11,35 +11,20 @@ import (
 	"grail/internal/jobrun"
 )
 
-const Schema = `
-CREATE TABLE grail_jobs_pending (
- id INTEGER PRIMARY KEY AUTOINCREMENT,
- queue TEXT NOT NULL,
- payload BLOB NOT NULL,
- available_at INTEGER NOT NULL DEFAULT 0,
- attempts INTEGER NOT NULL DEFAULT 0,
- failed_at INTEGER,
- failures INTEGER NOT NULL DEFAULT 0,
- last_error TEXT,
- token TEXT
-) STRICT;
-CREATE INDEX grail_jobs_ready ON grail_jobs_pending(queue, available_at, id) WHERE failed_at IS NULL;
-CREATE INDEX grail_jobs_oldest ON grail_jobs_pending(queue, id) WHERE failed_at IS NULL;`
-
 type writer interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
 }
 
 func Enqueue(ctx context.Context, tx writer, queue string, payload []byte) error {
-	return enqueueAt(ctx, tx, queue, payload, time.Time{})
+	return EnqueueAt(ctx, tx, queue, payload, time.Time{})
 }
 
-func enqueueAt(ctx context.Context, tx writer, queue string, payload []byte, at time.Time) error {
+func EnqueueAt(ctx context.Context, tx writer, queue string, payload []byte, at time.Time) error {
 	// Round up so millisecond storage cannot make a future job eligible early.
 	var due int64
 	if !at.IsZero() {
 		if at.Year() < 1 || at.Year() > 9999 {
-			return errSchedule
+			return ErrSchedule
 		}
 		due = at.UnixMilli()
 		if at.Nanosecond()%1_000_000 != 0 {

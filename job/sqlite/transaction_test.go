@@ -2,10 +2,16 @@ package sqlitejob
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"io/fs"
+	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"grail/internal/jobrun"
+	"grail/migrate"
 	"grail/record/sqlite"
 )
 
@@ -93,35 +99,10 @@ func TestTransactionalDelivery(t *testing.T) {
 			if calls != 1 || (!storage && rollbacks != 1) {
 				t.Fatal(calls, rollbacks)
 			}
-			if mode == "lost" && !errors.Is(err, ErrLost) || (mode == "retry" || mode == "rollback failure") && !errors.Is(err, failure) {
+			if mode == "lost" && !errors.Is(err, jobrun.ErrClaimLost) || (mode == "retry" || mode == "rollback failure") && !errors.Is(err, failure) {
 				t.Fatal(err)
 			}
 		})
-	}
-}
-
-func TestTransactionRechecksClaim(t *testing.T) {
-	ctx := t.Context()
-	db, other := openQueue(t)
-	if err := Enqueue(ctx, db, "labels", []byte("1")); err != nil {
-		t.Fatal(err)
-	}
-	old, err := Take(ctx, db, "labels")
-	if err != nil {
-		t.Fatal(err)
-	}
-	expire(t, other)
-	next, err := Take(ctx, other, "labels")
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := Runner{Queue: "labels", Attempts: 5}
-	err = r.transaction(ctx, db, old, func(*sqlite.Tx) error { t.Error("stale handler ran"); return nil })
-	if !errors.Is(err, ErrLost) {
-		t.Fatal(err)
-	}
-	if err := next.Finish(ctx, other); err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -189,5 +170,61 @@ func TestRejectedLabelCommit(t *testing.T) {
 	}
 	if printed != 1 || pending != 0 || inserts != 2 || commits != 1 || rollbacks != 1 {
 		t.Fatal(printed, pending, inserts, commits, rollbacks)
+	}
+}
+
+func TestWorkerPolicyAndMigration(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "policy.db")
+	migrations := migrate.Runner{SQLitePath: path, Sources: []fs.FS{Migrations()}}
+	if err := migrations.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", path+"?_txlock=immediate")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	const queue Queue[int] = "labels"
+	if err := queue.Enqueue(ctx, db, 1); err != nil {
+		t.Fatal(err)
+	}
+	failure := errors.New("label offline")
+	handle := func(context.Context, *sqlite.Tx, int64, int) error { return failure }
+	runner := Runner[int]{Queue: queue, Attempts: 2, Wait: time.Hour}
+	poll := runner.PollTx(db, handle)
+	for attempt := 1; attempt <= 2; attempt++ {
+		if worked, err := poll(ctx); !worked || !errors.Is(err, failure) {
+			t.Fatal(worked, err)
+		}
+		if attempt == 1 {
+			var wait int64
+			if err := db.QueryRowContext(ctx, "SELECT available_at-CAST(unixepoch('subsec')*1000 AS INTEGER) FROM grail_jobs_pending").Scan(&wait); err != nil || wait <= 0 || wait > 3600000 {
+				t.Fatal(wait, err)
+			}
+			expire(t, db)
+		}
+	}
+	if err := migrations.Rollback(ctx, 1); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
+		t.Fatal("rollback must protect the parked job", err)
+	}
+	failures, err := queue.Failures(ctx, db, 0, 1)
+	if err != nil || len(failures) != 1 || failures[0].Attempts != 2 {
+		t.Fatal(failures, err)
+	}
+	if ok, err := queue.Retry(ctx, db, failures[0].FailureID); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if worked, err := queue.Poll(db, func(context.Context, int64, int) error { return nil })(ctx); !worked || err != nil {
+		t.Fatal(worked, err)
+	}
+	if err := migrations.Rollback(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrations.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := queue.Enqueue(ctx, db, 2); err != nil {
+		t.Fatal(err)
 	}
 }

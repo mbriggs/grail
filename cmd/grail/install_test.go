@@ -58,6 +58,7 @@ func TestStoreInstall(t *testing.T) {
 	}{
 		{[]string{"install", "mailbox"}, []string{"CREATE TABLE grail_mailbox.inbound_emails"}},
 		{[]string{"install", "cable"}, []string{"CREATE SCHEMA grail_cable", "CREATE FUNCTION grail_cable.broadcast"}},
+		{[]string{"install", "--sqlite", "job"}, []string{"CREATE TABLE grail_jobs_pending"}},
 		{[]string{"install", "--sqlite", "cable"}, []string{"CREATE TRIGGER grail_cable_advance"}},
 		{[]string{"install", "cache"}, []string{"CREATE SCHEMA grail_cache", "CREATE TABLE grail_cache.entries", "ADD COLUMN version", "CREATE INDEX entries_age"}},
 		{[]string{"install", "--sqlite", "cache"}, []string{"CREATE TABLE grail_cache_entries", "CREATE INDEX grail_cache_age"}},
@@ -93,7 +94,7 @@ func TestSQLiteStoreRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 {
-		if err := generate(migDir, []string{"install", "--sqlite", "cache", "cable"}); err != nil {
+		if err := generate(migDir, []string{"install", "--sqlite", "cache", "cable", "job"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -117,7 +118,7 @@ func TestSQLiteStoreRecords(t *testing.T) {
 			t.Fatal(err)
 		}
 		s := string(src)
-		if !strings.Contains(s, "type Product struct") || strings.Contains(s, "GrailCable") || strings.Contains(s, "GrailCacheCounter") || strings.Contains(s, "GrailCacheEntry") != explicit {
+		if !strings.Contains(s, "type Product struct") || strings.Contains(s, "GrailJobs") || strings.Contains(s, "GrailCable") || strings.Contains(s, "GrailCacheCounter") || strings.Contains(s, "GrailCacheEntry") != explicit {
 			t.Fatal(s)
 		}
 	}

@@ -7,7 +7,7 @@ to use it, observe failures and recover. There is no meaningful percentage
 that weights a working lease protocol against a missing mailer.
 
 **The main gap is delivery to application developers.** A new shop can
-save a typed record, detect a stale edit and enqueue a PostgreSQL job. It
+save a typed record, detect a stale edit and enqueue a PostgreSQL or SQLite job. It
 can now use public controller actions, typed HTML pages and rollback-safe
 error matching. Stockroom still needs private rendering code. A second gap is composition. Testing an upload, a signed
 reference and a broadcast separately does not prove a former member
@@ -35,7 +35,7 @@ go list -f '{{range .Imports}}{{$.ImportPath}} {{.}}{{"\\n"}}{{end}}' ./examples
 | `dispatch`, `view` | Both web packages still use private rendering adapters. The [scaffold](../cmd/grail/scaffold/views.tmpl) uses public bindings. |
 
 SQLite inventory has no direct production import of these packages.
-Its [worker](../examples/sqlite/queue_test.go) runs in tests. Likewise
+Its [stock edits](../examples/sqlite/stock.go) can schedule labels through the public queue. The [tests](../examples/sqlite/queue_test.go) exercise worker shutdown and crash recovery. Likewise
 `richbody` powers public Parse but its signed document is a trial.
 `jobrun` belongs behind the worker API. Moving these packages to
 the root would expose implementation details and leave the application
@@ -99,7 +99,7 @@ independent of the renderer's measured value.
 
 | Reference | What a port can rely on | What remains |
 | --- | --- | --- |
-| Active Job and Solid Queue | [PostgreSQL jobs](../job/README.md) have durable claims, retries, concurrency limits, continuations, batches and scheduling. [Recovery](../COVERAGE.md#job-savepoint-failures) includes lost replies. | SQLite has a tested internal lease worker. Typed callers cannot configure retry policy yet. Claiming one job differs from Solid Queue's batched claim. Compare eligibility order and writer hold time under backlog. |
+| Active Job and Solid Queue | [PostgreSQL jobs](../job/README.md) have durable claims, retries, concurrency limits, continuations, batches and scheduling. [Recovery](../COVERAGE.md#job-savepoint-failures) includes lost replies. | [SQLite jobs](../examples/sqlite/README.md#queue-a-label-after-a-stock-edit) claim one eligible ID per writer turn. PostgreSQL batches, priorities and concurrency limits have no SQLite equivalent. |
 | Solid Cache | [FetchMulti and failure policy](../cache/README.md#when-the-database-is-unavailable) distinguish missing values, read failure and uncertain publication. Solid Cache rescues selected transient database exceptions. | Keep the application fallback explicit. Measure outage behavior under simultaneous misses. Sampled pruning can miss exact targets. A failed counter operation cannot silently become zero. |
 | Solid Cable and Action Cable | [Retained replay](../cable/shared_test.go) covers two engines. [Campfire](../examples/campfire/web/cable.go) authenticates each socket, registers disconnects and rechecks sessions. | A retained cursor does not guarantee browser catch-up. Compare upstream batched writes, trim races and reconnect under membership change. D54 must simplify the application without sharing mutable room state. |
 | Action Mailer | [Message](../mailer/README.md) supports rich capture and MIME delivery. [Stockroom](../examples/store/inventory/mailer.go) uses it for preview and external delivery. | [Paired views](../mailer/README.md#paired-templates) require both formats. A provider can accept a send before acknowledgement is lost. Stable IDs help deduplication but cannot guarantee exactly-once delivery. |
@@ -140,7 +140,7 @@ and template measurements above are from the linked experiments.
 | Return path loses an encoded backslash in search data | Reproduced and [fixed](../internal/dispatch/redirect_test.go). Keep path checks separate from query and fragment. Literal backslashes and control characters remain invalid. |
 | Relay rejects a trusted HTTPS proxy and mail permits invalid UTF-8 bodies | Both reproduced and [fixed](../COVERAGE.md#mail-boundaries). The public encoder retains the UTF-8 checks. Stockroom exercises the public relay behind a trusted proxy. |
 | Fragment keys are portable after encoding the template digest | Incomplete. [Campfire](../examples/campfire/web/message_view.go) also passes a binary digest. The current memory store accepts both. A stable cross-process namespace must distinguish [same-named Go types](../internal/view/fragment_test.go), deployments and helper changes. No persistent fragment store ships. |
-| Earliest due time can replace the oldest eligible ID | Different ordering. If job 1 was scheduled for noon and job 2 was immediately due, both are eligible at 13:00. With no intervening poll, ID order picks 1 and due order picks 2. Measure the [fallback query](../internal/sqlitejob/queue.go) before trading away that behavior. |
+| Earliest due time can replace the oldest eligible ID | Different ordering. If job 1 was scheduled for noon and job 2 was immediately due, both are eligible at 13:00. With no intervening poll, ID order picks 1 and due order picks 2. The [writer comparison](../examples/sqlite/README.md#claiming-from-a-backlog) retains ID order. |
 | Two unwrap helpers are interchangeable | [Single](../internal/errtree/single.go) checks the whole chain. [Attempt](../internal/jobrun/attempt.go) must stop at the first matching wrapper, even when it contains multiple causes. Sharing traversal requires preserving both stopping rules. |
 | Empty Accept behavior needs documenting | The [public guide](../web/README.md#response-formats) already distinguishes absent and empty fields. Keep this explicit contract in negotiation and route tests. |
 | A green internal test means a workflow ships | The initial audit found checkboxes only in Campfire. The [generated shop](../cmd/grail/new_test.go) now exercises boolean submissions on both engines. |

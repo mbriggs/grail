@@ -1,0 +1,41 @@
+package sqlitejob
+
+import (
+	"context"
+	"database/sql"
+	"time"
+
+	"grail/internal/jobrun"
+	"grail/record/sqlite"
+)
+
+func (r Runner) PerformOneTx(ctx context.Context, db *sql.DB, handle func(context.Context, *sqlite.Tx, int64, []byte) error) (bool, error) {
+	return r.perform(ctx, db, func(r Runner, c Claim, _ time.Time) error {
+		work := jobrun.AttemptContext(ctx, r.Queue, c.ID, c.Attempt)
+		return r.transaction(work, db, c, func(tx *sqlite.Tx) error { return handle(work, tx, c.ID, c.Payload) })
+	})
+}
+
+type workFailure struct{ error }
+
+func (e *workFailure) Unwrap() error { return e.error }
+
+func (r Runner) transaction(ctx context.Context, db *sql.DB, c Claim, handle func(*sqlite.Tx) error) error {
+	_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) {
+		// Recheck ownership after acquiring the writer. No other connection
+		// can renew or reclaim this row until the transaction ends.
+		if err := c.Renew(ctx, tx); err != nil {
+			return struct{}{}, err
+		}
+		if failure := r.invoke(c, func() error { return handle(tx) }); failure != nil {
+			return struct{}{}, &workFailure{failure}
+		}
+		return struct{}{}, c.Finish(ctx, tx)
+	})
+	// Only a clean rollback returns the handler error directly. Never
+	// reschedule a job here after a cleanup or commit failure.
+	if failed, ok := err.(*workFailure); ok {
+		return r.resolve(ctx, db, c, failed.error)
+	}
+	return jobrun.Finish(context.WithoutCancel(ctx), nil, err, false)
+}

@@ -45,6 +45,18 @@ CREATE TABLE grail_cable_messages (
     PRIMARY KEY (topic, position)
 ) STRICT, WITHOUT ROWID
 ;
+CREATE TABLE grail_jobs_pending (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ queue TEXT NOT NULL,
+ payload BLOB NOT NULL,
+ available_at INTEGER NOT NULL DEFAULT 0,
+ attempts INTEGER NOT NULL DEFAULT 0,
+ failed_at INTEGER,
+ failures INTEGER NOT NULL DEFAULT 0,
+ last_error TEXT,
+ token TEXT
+) STRICT
+;
 CREATE INDEX products_by_category ON products(category_id)
 ;
 CREATE UNIQUE INDEX product_at_warehouse ON placements(product_id, region, warehouse_code)
@@ -52,6 +64,10 @@ CREATE UNIQUE INDEX product_at_warehouse ON placements(product_id, region, wareh
 CREATE INDEX placements_by_warehouse ON placements(region, warehouse_code)
 ;
 CREATE INDEX grail_cable_expiry ON grail_cable_messages(created_at)
+;
+CREATE INDEX grail_jobs_ready ON grail_jobs_pending(queue, available_at, id) WHERE failed_at IS NULL
+;
+CREATE INDEX grail_jobs_oldest ON grail_jobs_pending(queue, id) WHERE failed_at IS NULL
 ;
 CREATE TRIGGER grail_cable_advance AFTER INSERT ON grail_cable_messages
 BEGIN
@@ -62,3 +78,4 @@ END
 INSERT INTO schema_migrations(version) VALUES (1);
 INSERT INTO schema_migrations(version) VALUES (2);
 INSERT INTO schema_migrations(version) VALUES (20261213052433);
+INSERT INTO schema_migrations(version) VALUES (20261215134542);

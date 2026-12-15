@@ -12,7 +12,7 @@ import (
 )
 
 var (
-	errSchedule = errors.New("sqlitejob: invalid schedule")
+	ErrSchedule = errors.New("sqlitejob: invalid schedule")
 	errExpired  = errors.New("sqlitejob: final attempt expired")
 )
 
@@ -27,7 +27,7 @@ type Runner struct {
 
 func (r Runner) PerformOne(ctx context.Context, db *sql.DB, handle func(context.Context, int64, []byte) error) (bool, error) {
 	if handle == nil {
-		return false, errSchedule
+		return false, ErrSchedule
 	}
 	return r.perform(ctx, db, func(r Runner, c Claim, polled time.Time) error {
 		return r.execute(ctx, db, c, polled, handle)
@@ -36,7 +36,7 @@ func (r Runner) PerformOne(ctx context.Context, db *sql.DB, handle func(context.
 
 func (r Runner) perform(ctx context.Context, db *sql.DB, run func(Runner, Claim, time.Time) error) (bool, error) {
 	if r.Queue == "" || r.Attempts < 0 || r.Wait < 0 {
-		return false, errSchedule
+		return false, ErrSchedule
 	}
 	if r.Attempts == 0 {
 		r.Attempts = 5

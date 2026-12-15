@@ -11,14 +11,6 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
 
 ## Now · Native worker and persistence boundaries
 
-- [ ] **SQLite jobs ([D52](../DECISIONS.md#d52-how-should-a-sqlite-queue-fit-into-a-worker)).**
-  Move [inventory labels](../examples/sqlite/queue_test.go) onto typed public
-  queues with configurable attempts and delay, failure inspection and retry.
-  Check delayed enqueue, malformed JSON, bounded diagnostics, busy writers,
-  heartbeat, drain, process exit and [lease fencing](formal.md#sqlite-lease-ownership).
-  Keep external effects outside the writer. Test deferred commit rejection
-  and redelivery in the transactional path. Compare ApplicationJob with
-  ordinary functions before adding shared policy.
 - [ ] **Generated authentication.** Generate editable handlers and deliver a reset
   through the public mailer on PostgreSQL and SQLite.
   Reuse [Campfire's browser flow](../examples/campfire/testdata/password_reset.mjs)

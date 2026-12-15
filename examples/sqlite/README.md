@@ -102,25 +102,45 @@ The application owns retention. Use [bounded trimming](../../cable/README.md#bat
 
 ## Queue a label after a stock edit
 
-[The worker trial](queue_test.go) adds one insert to the transaction that
-already updates inventory and publishes a stock change. A second connection
-cannot see the label job until commit. The trial uses an internal table
-created only by the test. The shipped shop schema stays unchanged.
+Install the queue in an existing SQLite application with
+`grail generate install --sqlite job` and `grail db:migrate --sqlite FILE`.
+The [inventory migration](db/migrate/20261215134542_create_sqlite_jobs.job.sql)
+already does this for the example. Rollback requires an empty queue,
+including scheduled and failed jobs.
 
-The trial declares `const labelsQueue sqlitejob.Queue[StockChange] =
-"inventory.labels"`. Use `labelsQueue.Enqueue(ctx, tx, change)` for an
-immediate label. The stock transaction uses
-`labelsQueue.EnqueueAt(ctx, tx, change, due)` for a scheduled label.
-A second connection checks the rounded deadline and the worker skips
-the committed job until it becomes eligible. The worker uses
-`labelsQueue.Poll(db, printLabel)` with a handler receiving the job ID
-and a decoded StockChange. The queue type is internal while D52 is open.
+Import `"grail/job/sqlite"` as its declared package name `sqlitejob`.
+The [shop](stock.go) declares one queue for the producer and consumer.
+
+```go
+const Labels sqlitejob.Queue[StockChange] = "inventory.labels"
+
+// Inside the transaction that updates stock
+if err := Labels.Enqueue(ctx, tx, change); err != nil {
+    return err
+}
+
+// In a worker process
+worker := job.Worker{Queues: []job.Poll{Labels.Poll(db, printLabel)}}
+return worker.Run(ctx)
+```
+
+Set `stock := Stock{DB: db, LabelAt: &due}` to schedule printing on each
+change. Nil disables printing. Zero time means immediate. The shop uses
+`Labels.EnqueueAt(ctx, tx, change, due)` alongside the edit and broadcast.
+A second connection cannot see the job until commit. [A rejected label](queue_test.go)
+rolls both earlier writes back even when the caller commits the outer transaction.
+
+The printer receives `(ctx context.Context, id int64, change StockChange)`
+and returns an error. Use the stable job ID to deduplicate sends. To
+override retries only on this consumer, pass `runner.Poll(db, printLabel)`
+instead, with `runner := sqlitejob.Runner[StockChange]{Queue: Labels, Attempts: 3, Wait: time.Minute}`.
+Use `worker.Drain(ctx)` to process available work until idle or the first error.
 
 An atomic `UPDATE … RETURNING` takes the oldest eligible job on one queue
 and assigns a random token and a one-minute lease. SQLite serializes writers.
 Use `Poll` for an external printer. It releases the writer before processing
-and can print twice after a crash. For a short database effect, the internal
-`labelsQueue.PollTx(db, recordLabel)` passes a transaction to
+and can print twice after a crash. For a short database effect,
+`Labels.PollTx(db, recordLabel)` passes a transaction to
 `recordLabel(ctx, tx, id, change)`. It checks ownership after acquiring
 the writer, then commits the label and the job deletion together. The
 handler must finish within the renewed lease. Expiry rolls both writes back.
@@ -135,16 +155,18 @@ A malformed label parks on the first attempt. The worker reports the
 decode failure once with the queue, job ID and attempt, then immediately
 runs the next ready job. The printer never receives malformed arguments.
 A JSON error while processing a printer response gets ordinary retries.
-The test corrects the parked payload with SQL and retries the selected
-failure. Each terminal failure increments a generation on the job. An
+Inspect failures with `Labels.Failures(ctx, db, 0, 50)`. Pass the last
+JobID as the next cursor. Restart at zero to see older jobs that failed
+since the last pass. After repairing the cause, call
+`Labels.Retry(ctx, db, failure.FailureID)`. Check both the error and the
+returned boolean. A stale selection returns false. Each terminal failure increments a generation on the job. An
 old retry cannot restart a newer failure, even in the same millisecond.
 Stored diagnostics retain the first 8,192 Unicode characters, replacing
 invalid UTF-8 and NUL with U+FFFD. Callers receive the original error.
-Failure
-to record an outcome instead reports a storage error and keeps the idle
+Failure to record an outcome instead reports a storage error and keeps the idle
 delay, so an unavailable database cannot drive a tight retry loop.
 
-The [external worker trial](../../internal/sqlitejob/worker.go) rounds
+The [worker](../../internal/sqlitejob/worker.go) rounds
 scheduled times up to milliseconds, chooses due rows by ID and renews
 every 20 seconds. A busy claim or acknowledgement returns an error to
 the poller. A busy renewal retries within the last confirmed lease.
@@ -159,7 +181,7 @@ discusses the public API.
 ### Claiming from a backlog
 
 Solid Queue selects ordered candidates from a separate ready table.
-The SQLite trial keeps scheduled and leased jobs alongside ready jobs.
+The SQLite queue keeps scheduled and leased jobs alongside ready jobs.
 The time index first checks for any due work. If there is work, check
 the first 128 nonfailed IDs on the requested queue. The smallest due
 ID in that prefix must win globally. If none are due, take the minimum

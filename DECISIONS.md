@@ -408,7 +408,7 @@ if user.ConfirmedAt == nil {
 return nil
 ```
 
-This is illustrative. SQLite jobs and mail transport remain open work.
+See [SQLite queues](job/sqlite/queue.go) and [mail delivery](mailer/README.md) for the shipped boundaries.
 The [inventory trial](examples/sqlite/queue_test.go) supports a shared
 transactional enqueue contract. Keep the worker implementation native.
 Solid Queue's supervisor can fail orphaned executions. The trial instead
@@ -1445,7 +1445,7 @@ before adding framework types. Keep ordinary callbacks available.
 
 Use `job.Queue[T]` for PostgreSQL and a typed queue in `grail/job/sqlite`
 for SQLite. Keep native transaction arguments. Reuse `job.Worker` for polling,
-grace and lifecycle. The following is proposed application code.
+grace and lifecycle. The inventory worker uses this pattern.
 
 ```go
 const labels sqlitejob.Queue[StockChange] = "inventory.labels"
@@ -1472,18 +1472,29 @@ an import and a declaration when one application runs on both engines.
 Both engines should support scheduling, configurable attempts and delay,
 failure inspection, operator retry, renewal and graceful shutdown. Keep
 SQLite's single writer and PostgreSQL's concurrent claims visible.
-The typed SQLite trial still uses fixed defaults. Let the worker choose
-the retry policy without requiring producers to configure it.
+Use `sqlitejob.Runner[StockChange]{Queue: labels, Attempts: 3, Wait: time.Minute}`
+for a consumer override. Rails scaffolds an ApplicationJob base with
+commented retry and discard examples. Ordinary Go handlers and this
+consumer value cover the inventory policy. There is no shared application
+behavior yet that needs a base type.
 
-The [typed trial](internal/sqlitejob/typed.go) wraps the byte runner.
+The [public queue](job/sqlite/queue.go) wraps the byte runner.
 The [inventory example](examples/sqlite/queue_test.go) now passes a
 StockChange directly to Enqueue and receives one in its handler. The
 runner still owns retries and reporting. A malformed label
 used to report a poll outage and leave a valid label waiting for the
 idle interval. Both engines now share [attempt reporting](internal/jobrun/attempt.go).
-The trial checks quiet handler retries, one terminal report, operator correction
+The example checks quiet handler retries, one terminal report, operator correction
 of the payload by SQL and another attempt under the original job ID.
-The trial leaves payload editing and failure inspection outside its API.
+[Failure inspection](job/sqlite/failure.go) skips payload decoding.
+Retry checks queue, job ID and failure generation in one update. Payload
+repair belongs to the application.
+
+In a separate generated shop using the local module replacement, a race
+test rolled back a product with its label, committed a second pair, parked
+the label, retried it and read the product in PollTx. The compiler rejected
+a wrong payload, a pgx transaction and a mismatched handler. No direct
+private imports were needed. This checks local distribution only.
 
 For short local writes, `labels.PollTx(db, recordLabel)` gives the handler
 a `*sqlite.Tx` after renewing the claim under the writer lock. Completion
@@ -1491,7 +1502,16 @@ checks the deadline again. A clean rollback permits retry. A failed
 rollback leaves recovery to lease expiry. [Process exits](docs/formal.md#sqlite-lease-ownership)
 still consume attempts because the claim commits separately.
 
-This adds 63 internal lines net with no public or generated changes.
+Promotion from e4b03eb added 35 net production Go lines across the two
+queue packages and one in the CLI. Inventory added 12 lines for opt-in
+printing. The schema gained one 21-line migration and generated records
+were unchanged. The public package archive measured 111,682 bytes on
+Go 1.27.3 darwin/arm64, excluding caller instantiations. Edit-to-test
+cost was unmeasured. Three 250 ms runs on one Go processor gave medians
+of 109 allocations and 4,783 bytes per typed delivery, 92 and 4,128 for
+manual delivery. PollTx kept the same five statements as the trial.
+
+The original transaction trial added 63 internal lines.
 [BenchmarkLabelTransaction](examples/sqlite/queue_test.go) includes enqueue,
 claim, label insert and deletion. Typed delivery adds a fifth statement
 for renewal. On M5 Pro, five 350 ms WAL runs gave medians of 93 allocations
@@ -1510,13 +1530,13 @@ round-trip an embedded NUL. PostgreSQL JSONB cannot.
 Park malformed arguments on the first attempt. Active Job
 deserializes before perform and allows explicit exception rules. Solid
 Queue records an unhandled failure. The [shared decoder](internal/jobrun/decode.go)
-now gives the SQLite trial the same default as PostgreSQL. Bad JSON,
+now gives SQLite the same default as PostgreSQL. Bad JSON,
 a wrong value type and a panicking unmarshaler all bypass the handler.
 An ordinary JSON error from a handler still gets five attempts. The
-[WAL comparison](internal/sqlitejob/typed_test.go) checks the durable row
+[WAL comparison](job/sqlite/typed_test.go) checks the durable row
 and report count after each attempt. Moving from five attempts to one
 saves four claims and four outcome updates per invalid job. It cannot
-correct an incompatible deployment. Retry by ID after repair.
+correct an incompatible deployment. Retry by failure ID after repair.
 
 An overlay compared manual JSON with Queue on a serial WAL connection
 at 48fda13 plus the trial. Both encoded and decoded the same three

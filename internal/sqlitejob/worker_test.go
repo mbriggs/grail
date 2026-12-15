@@ -4,14 +4,17 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"io/fs"
+	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
 	"grail/internal/jobrun"
+	"grail/migrate"
+	"grail/record/sqlite"
 	"grail/report"
-	"modernc.org/sqlite"
+	driver "modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
 
@@ -28,91 +31,11 @@ func openQueue(t testing.TB) (*sql.DB, *sql.DB) {
 		t.Cleanup(func() { db.Close() })
 		return db
 	}
-	a, b := open(), open()
-	if _, err := a.ExecContext(t.Context(), Schema); err != nil {
+	runner := migrate.Runner{SQLitePath: path, Sources: []fs.FS{os.DirFS("../../job/sqlite/migrations")}}
+	if err := runner.Migrate(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	return a, b
-}
-
-func TestScheduledAttempts(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	db, other := openQueue(t)
-	const queue Queue[string] = "q"
-	due := time.Date(2050, 1, 1, 0, 0, 0, 1, time.UTC)
-	if err := queue.EnqueueAt(ctx, db, "later", due); err != nil {
-		t.Fatal(err)
-	}
-	if err := queue.EnqueueAt(ctx, db, "never", due.AddDate(8000, 0, 0)); !errors.Is(err, errSchedule) {
-		t.Fatal(err)
-	}
-	if err := Enqueue(ctx, db, "q", []byte("now")); err != nil {
-		t.Fatal(err)
-	}
-	r := Runner{Queue: "q", Attempts: 2, Wait: time.Hour + 1}
-	failure := errors.New("offline")
-	var id int64
-	calls := 0
-	run := func(want bool, wantErr error) {
-		t.Helper()
-		worked, err := r.PerformOne(ctx, db, func(ctx context.Context, key int64, payload []byte) error {
-			if id == 0 {
-				id = key
-			}
-			if id != key || string(payload) != "now" {
-				t.Fatal(key, string(payload))
-			}
-			calls++
-			switch calls {
-			case 1:
-				return failure
-			case 2:
-				panic("offline again")
-			}
-			return nil
-		})
-		if worked != want {
-			t.Fatal(worked, err)
-		}
-		if calls == 2 && worked {
-			if err == nil || !strings.Contains(err.Error(), "offline again") {
-				t.Fatal(err)
-			}
-		} else if !errors.Is(err, wantErr) {
-			t.Fatal(err)
-		}
-	}
-	run(true, failure)
-	run(false, nil)
-	var at int64
-	var last string
-	var attempts int
-	if err := db.QueryRowContext(ctx, "SELECT available_at-"+now+",attempts,last_error FROM grail_jobs_pending WHERE id=?", id).Scan(&at, &attempts, &last); err != nil || at <= 0 || at > 3600001 || attempts != 1 || last != "offline" {
-		t.Fatal(at, attempts, last, err)
-	}
-	if _, err := other.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0 WHERE id=?", id); err != nil {
-		t.Fatal(err)
-	}
-	run(true, nil)
-	run(false, nil)
-	if err := db.QueryRowContext(ctx, "SELECT attempts,last_error FROM grail_jobs_pending WHERE failed_at IS NOT NULL AND token IS NULL").Scan(&attempts, &last); err != nil || attempts != 2 || !strings.Contains(last, "offline again") {
-		t.Fatal(attempts, last, err)
-	}
-	failures, err := queue.Failures(ctx, db, 0, 1)
-	if err != nil || len(failures) != 1 || failures[0].JobID != id {
-		t.Fatal(failures, err)
-	}
-	for _, want := range []bool{true, false} {
-		if ok, err := queue.Retry(ctx, other, failures[0].FailureID); err != nil || ok != want {
-			t.Fatal(ok, err)
-		}
-	}
-	run(true, nil)
-	run(false, nil)
-	if calls != 3 {
-		t.Fatal(calls)
-	}
+	return open(), open()
 }
 
 func TestLostFailure(t *testing.T) {
@@ -187,7 +110,7 @@ func TestBusyAcknowledgement(t *testing.T) {
 	}
 	for _, want := range []bool{true, false} {
 		worked, err := r.PerformOne(ctx, db, handle)
-		if busy, ok := errors.AsType[*sqlite.Error](err); !ok || busy.Code() != sqlite3.SQLITE_BUSY || worked != want {
+		if busy, ok := errors.AsType[*driver.Error](err); !ok || busy.Code() != sqlite3.SQLITE_BUSY || worked != want {
 			t.Fatal(worked, err)
 		}
 	}
@@ -263,66 +186,27 @@ func BenchmarkDelivery(b *testing.B) {
 	}
 }
 
-func TestFailureGeneration(t *testing.T) {
-	t.Parallel()
+func TestTransactionRechecksClaim(t *testing.T) {
 	ctx := t.Context()
 	db, other := openQueue(t)
-	const queue Queue[int] = "labels"
-	const wrong Queue[int] = "other"
-	failure := errors.New("a\x00\xff" + strings.Repeat("🍵", 10000))
-	want := "a��" + strings.Repeat("🍵", 8189)
-	r := Runner{Queue: string(queue), Attempts: 2}
-	park := func() {
-		t.Helper()
-		for i := 1; i <= 2; i++ {
-			worked, err := r.PerformOne(ctx, db, func(context.Context, int64, []byte) error { return failure })
-			if !worked || !errors.Is(err, failure) {
-				t.Fatal(worked, err)
-			}
-			var last string
-			if err := other.QueryRowContext(ctx, "SELECT last_error FROM grail_jobs_pending WHERE queue='labels' ORDER BY id DESC LIMIT 1").Scan(&last); err != nil || last != want {
-				t.Fatal(err, len(last))
-			}
-			expire(t, other)
-		}
+	if err := Enqueue(ctx, db, "labels", []byte("1")); err != nil {
+		t.Fatal(err)
 	}
-	for i := range 2 {
-		if err := queue.Enqueue(ctx, db, i); err != nil {
-			t.Fatal(err)
-		}
-		park()
+	old, err := Take(ctx, db, "labels")
+	if err != nil {
+		t.Fatal(err)
 	}
-	page := func(after int64) Failure {
-		t.Helper()
-		a, err := queue.Failures(ctx, other, after, 1)
-		if err != nil || len(a) != 1 || a[0].Attempts != 2 || a[0].LastError != want || a[0].FailedAt.IsZero() {
-			t.Fatal(err, len(a))
-		}
-		return a[0]
+	expire(t, other)
+	next, err := Take(ctx, other, "labels")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := queue.Failures(ctx, db, 0, 0); err == nil {
-		t.Fatal("accepted empty page")
+	r := Runner{Queue: "labels", Attempts: 5}
+	err = r.transaction(ctx, db, old, func(*sqlite.Tx) error { t.Error("stale handler ran"); return nil })
+	if !errors.Is(err, ErrLost) {
+		t.Fatal(err)
 	}
-	if _, err := queue.Retry(ctx, db, FailureID{}); err == nil {
-		t.Fatal("accepted empty failure ID")
-	}
-	if rows, err := wrong.Failures(ctx, db, 0, 1); err != nil || len(rows) != 0 {
-		t.Fatal(err, len(rows))
-	}
-	first := page(0)
-	second := page(first.JobID)
-	if ok, err := wrong.Retry(ctx, other, second.FailureID); ok || err != nil {
-		t.Fatal(ok, err)
-	}
-	if ok, err := queue.Retry(ctx, other, second.FailureID); !ok || err != nil {
-		t.Fatal(ok, err)
-	}
-	park()
-	if ok, err := queue.Retry(ctx, db, second.FailureID); ok || err != nil {
-		t.Fatal(ok, err)
-	}
-	latest := page(first.JobID)
-	if latest.JobID != second.JobID || latest.Generation != second.Generation+1 {
-		t.Fatal(latest.FailureID)
+	if err := next.Finish(ctx, other); err != nil {
+		t.Fatal(err)
 	}
 }

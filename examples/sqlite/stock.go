@@ -5,12 +5,16 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"grail/cable"
 	"grail/examples/sqlite/inventory"
+	"grail/job/sqlite"
 	"grail/record"
 	"grail/record/sqlite"
 )
+
+const Labels sqlitejob.Queue[StockChange] = "inventory.labels"
 
 const StockTopic = "inventory:stock"
 
@@ -27,6 +31,9 @@ type Stock struct {
 	Encryption *cable.Encryption
 	// OnChange refreshes an in-process display after a committed change.
 	OnChange func(StockChange)
+	// LabelAt schedules a label with each change. Nil disables printing.
+	// A pointer to a zero time requests immediate delivery.
+	LabelAt *time.Time
 }
 
 type stockLog interface {
@@ -102,6 +109,11 @@ func (s Stock) publish(ctx context.Context, tx *sqlite.Tx, updated inventory.Pro
 	}
 	if _, err = s.log(cable.SQLite{DB: tx}).Broadcast(ctx, StockTopic, payload); err != nil {
 		return inventory.Product{}, err
+	}
+	if s.LabelAt != nil {
+		if err := Labels.EnqueueAt(ctx, tx, change, *s.LabelAt); err != nil {
+			return inventory.Product{}, err
+		}
 	}
 	if s.OnChange != nil {
 		err = sqlite.AfterCommit(tx, func() { s.OnChange(change) })
