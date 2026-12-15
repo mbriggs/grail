@@ -39,16 +39,13 @@ func TestScheduledAttempts(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
+	const queue Queue[string] = "q"
 	due := time.Date(2050, 1, 1, 0, 0, 0, 1, time.UTC)
-	if err := EnqueueAt(ctx, db, "q", []byte("later"), due); err != nil {
+	if err := queue.EnqueueAt(ctx, db, "later", due); err != nil {
 		t.Fatal(err)
 	}
-	if err := EnqueueAt(ctx, db, "q", []byte("never"), due.AddDate(8000, 0, 0)); !errors.Is(err, errSchedule) {
+	if err := queue.EnqueueAt(ctx, db, "never", due.AddDate(8000, 0, 0)); !errors.Is(err, errSchedule) {
 		t.Fatal(err)
-	}
-	var at int64
-	if err := db.QueryRowContext(ctx, "SELECT available_at FROM grail_jobs_pending").Scan(&at); err != nil || at != due.UnixMilli()+1 {
-		t.Fatal(at, err)
 	}
 	if err := Enqueue(ctx, db, "q", []byte("now")); err != nil {
 		t.Fatal(err)
@@ -88,6 +85,7 @@ func TestScheduledAttempts(t *testing.T) {
 	}
 	run(true, failure)
 	run(false, nil)
+	var at int64
 	var last string
 	var attempts int
 	if err := db.QueryRowContext(ctx, "SELECT available_at-"+now+",attempts,last_error FROM grail_jobs_pending WHERE id=?", id).Scan(&at, &attempts, &last); err != nil || at <= 0 || at > 3600001 || attempts != 1 || last != "offline" {

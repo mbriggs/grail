@@ -30,10 +30,10 @@ type writer interface {
 }
 
 func Enqueue(ctx context.Context, tx writer, queue string, payload []byte) error {
-	return EnqueueAt(ctx, tx, queue, payload, time.Time{})
+	return enqueueAt(ctx, tx, queue, payload, time.Time{})
 }
 
-func EnqueueAt(ctx context.Context, tx writer, queue string, payload []byte, at time.Time) error {
+func enqueueAt(ctx context.Context, tx writer, queue string, payload []byte, at time.Time) error {
 	// Round up so millisecond storage cannot make a future job eligible early.
 	var due int64
 	if !at.IsZero() {

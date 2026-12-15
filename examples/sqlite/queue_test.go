@@ -130,6 +130,7 @@ func TestStockJobs(t *testing.T) {
 		t.Fatal(err)
 	}
 	abort := errors.New("cancelled")
+	due := time.Date(2050, 1, 1, 9, 0, 0, 1, time.FixedZone("shop", -5*3600))
 	submit := func(outcome error) error {
 		_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) {
 			updated, err := (Stock{DB: db}).UpdateIn(ctx, tx, item, 5)
@@ -137,7 +138,7 @@ func TestStockJobs(t *testing.T) {
 				return struct{}{}, err
 			}
 			change := StockChange{updated.ID, updated.InventoryCount, updated.LockVersion}
-			if err := labelsQueue.Enqueue(ctx, tx, change); err != nil {
+			if err := labelsQueue.EnqueueAt(ctx, tx, change, due); err != nil {
 				return struct{}{}, err
 			}
 			var visible int
@@ -165,15 +166,23 @@ func TestStockJobs(t *testing.T) {
 	if err := submit(nil); err != nil {
 		t.Fatal(err)
 	}
-	idle("unrelated")
-	crashStockWorker(t, path, "claimed")
 	idle(string(labelsQueue))
+	var pending, dueMillis int64
+	err = workers[0].QueryRowContext(ctx, "SELECT count(*), min(available_at) FROM grail_jobs_pending").Scan(&pending, &dueMillis)
+	if err != nil || pending != 1 || dueMillis != due.UnixMilli()+1 {
+		t.Fatal(pending, dueMillis, err)
+	}
+	// Advance eligibility, then expire successive leases without wall-clock waits.
 	expire := func() {
 		t.Helper()
 		if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0"); err != nil {
 			t.Fatal(err)
 		}
 	}
+	expire()
+	idle("unrelated")
+	crashStockWorker(t, path, "claimed")
+	idle(string(labelsQueue))
 	expire()
 	stale := raceForStockJob(t, workers)
 	var change StockChange

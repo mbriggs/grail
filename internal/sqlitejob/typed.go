@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"time"
 
 	"grail/internal/jobrun"
 )
@@ -13,6 +14,11 @@ import (
 type Queue[T any] string
 
 func (q Queue[T]) Enqueue(ctx context.Context, tx writer, value T) error {
+	return q.EnqueueAt(ctx, tx, value, time.Time{})
+}
+
+// EnqueueAt uses the caller's transaction. Zero means immediate.
+func (q Queue[T]) EnqueueAt(ctx context.Context, tx writer, value T, at time.Time) error {
 	if q == "" {
 		return errSchedule
 	}
@@ -20,7 +26,7 @@ func (q Queue[T]) Enqueue(ctx context.Context, tx writer, value T) error {
 	if err != nil {
 		return err
 	}
-	return Enqueue(ctx, tx, string(q), payload)
+	return enqueueAt(ctx, tx, string(q), payload, at)
 }
 
 func (q Queue[T]) Poll(db *sql.DB, handle func(context.Context, int64, T) error) func(context.Context) (bool, error) {

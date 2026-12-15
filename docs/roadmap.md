@@ -431,7 +431,7 @@ can involve a package, editable generated code or a library integration.
   password resets. Exercise throttling, return paths, rotation, revocation
   and expiry. Regenerate records without overwriting editable handlers.
 - [x] **SQLite queue trial.** [Inventory label jobs](../examples/sqlite/queue_test.go)
-  exercise transactional enqueue, rollback, process exit, concurrent
+  exercise typed scheduled enqueue, rollback, process exit, concurrent
   claims and stale completion under native writer serialization.
   [Backlog measurements](../examples/sqlite/README.md#claiming-from-a-backlog)
   compare oldest-first selection across ready and scheduled queues.

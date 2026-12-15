@@ -108,8 +108,11 @@ cannot see the label job until commit. The trial uses an internal table
 created only by the test. The shipped shop schema stays unchanged.
 
 The trial declares `const labelsQueue sqlitejob.Queue[StockChange] =
-"inventory.labels"`. The stock transaction calls
-`labelsQueue.Enqueue(ctx, tx, change)`. The worker uses
+"inventory.labels"`. Use `labelsQueue.Enqueue(ctx, tx, change)` for an
+immediate label. The stock transaction uses
+`labelsQueue.EnqueueAt(ctx, tx, change, due)` for a scheduled label.
+A second connection checks the rounded deadline and the worker skips
+the committed job until it becomes eligible. The worker uses
 `labelsQueue.Poll(db, printLabel)` with a handler receiving the job ID
 and a decoded StockChange. The queue type is internal while D52 is open.
 
