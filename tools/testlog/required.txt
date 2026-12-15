@@ -147,3 +147,5 @@ github.com/mbriggs/grail/web.TestFilterBypass
 github.com/mbriggs/grail/web.TestFilterTraces
 github.com/mbriggs/grail/web.TestForwardingBoundary
 github.com/mbriggs/grail/web.TestMaskedSessionToken
+github.com/mbriggs/grail/examples/sqlite.TestDirectPhoto
+github.com/mbriggs/grail/examples/sqlite.TestAbandonedPhoto

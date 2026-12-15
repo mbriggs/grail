@@ -319,6 +319,35 @@ The cluster allows 500 connections. Sampling excludes the observer
 and can miss spikes. Keep six concurrent tests per package in the full
 and external suites. No per-pool cap was added on this evidence.
 
+## Direct browser uploads
+
+[Chromium](examples/sqlite/testdata/photo.mjs) uses the pinned Rails
+`activestorage.js` bundle with the [SQLite editor](examples/sqlite/direct.go).
+It observes SHA-256 metadata POST, PUT 204, a second POST with the
+hidden signed ID, a 303 and the decoded thumbnail. Another connection
+checks the new product name and version. Run `bin/verify external` with
+[Playwright](CORRECTNESS.md#running-the-checks) enabled.
+
+[Direct upload tests](examples/sqlite/direct_test.go) follow Rails'
+`direct_uploads_controller_test.rb` and `disk_controller_test.rb` cases
+for checksum, content length, media type and token validation. The shop
+also inspects decoded images, separates upload, edit and download grants,
+and binds the edit to a principal, product and version. Removing the
+principal check by overlay let another editor obtain a 303 instead of 404.
+Four competing PUTs leave the same original. A premature attachment rolls
+back the name update. After a stale edit the sweep removes the orphan and
+a PUT cannot recreate it. Tests cover expiry at admission. An admitted
+upload may finish after expiry.
+
+The example adds 256 net application lines including the form, one editor
+handler and no generated or framework code. The form and reservation each
+load one product. The PUT uses no database connection. The final transaction
+updates one versioned row and upserts one attachment. Authorization can
+add its own queries. Build costs and allocations were unmeasured.
+The [shop guide](examples/sqlite/README.md#direct-browser-uploads) describes
+the JPEG and PNG policy. The browser case uses PNG on local disk. No remote
+provider, MD5 client or resumable upload was exercised.
+
 ## Attachment downloads
 
 [Avatar replacement](examples/campfire/profile_test.go) checks the staged
@@ -357,7 +386,7 @@ exercise short reads, checksum failure, corrupt images, unclaimed uploads,
 rollback, concurrent thumbnail requests, replacement and last-reference
 purge. Disk writes can outlive rollback, unlike Campfire's row. Only local
 filesystems with hard links were exercised. The tests do not establish
-power-loss durability, remote provider recovery or direct browser uploads.
+power-loss durability or remote provider recovery.
 Keep the locking and cleanup policy in the application. Neither storage
 strategy needs a common provider interface to exercise these behaviors.
 

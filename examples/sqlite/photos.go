@@ -36,37 +36,64 @@ var photoDir = regexp.MustCompile(`^photo-[A-Z2-7]{26,}$`)
 // Upload publishes immutable bytes only after checking the caller's digest.
 // Interrupted writes and unclaimed uploads are eligible for Sweep.
 func (p Photos) Upload(src io.Reader, digest [32]byte) (Photo, error) {
+	photo, err := p.reserve()
+	if err != nil {
+		return Photo{}, err
+	}
+	if err := p.publish(src, photoUpload{Key: photo.key, Digest: digest}); err != nil {
+		return Photo{}, err
+	}
+	return photo, nil
+}
+
+const photoLimit = 5 << 20
+
+var errInvalidPhoto = errors.New("invalid photo")
+
+func (p Photos) reserve() (Photo, error) {
 	key := "photo-" + rand.Text()
 	if err := p.Files.Mkdir(key, 0700); err != nil {
 		return Photo{}, err
 	}
-	tmp := key + "/upload"
+	return Photo{key}, nil
+}
+
+type photoUpload struct {
+	Key, Media string
+	Size       int64
+	Digest     [32]byte
+}
+
+// Retries share a signed digest and key. Each writer stages separately.
+// Link cannot overwrite a completed upload or recreate a swept directory.
+func (p Photos) publish(src io.Reader, grant photoUpload) error {
+	tmp := grant.Key + "/" + rand.Text()
 	f, err := p.Files.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
-		return Photo{}, err
+		return err
 	}
-	const limit = 5 << 20
-	n, copyErr := io.Copy(f, io.LimitReader(src, limit+1))
+	defer p.Files.Remove(tmp)
+	n, copyErr := io.Copy(f, io.LimitReader(src, photoLimit+1))
 	if err := errors.Join(copyErr, f.Close()); err != nil {
-		return Photo{}, err
+		return err
 	}
-	if n == 0 || n > limit {
-		return Photo{}, errors.New("invalid photo size")
+	if n == 0 || n > photoLimit || grant.Size != 0 && n != grant.Size {
+		return errInvalidPhoto
 	}
 	data, err := p.Files.ReadFile(tmp)
 	if err != nil {
-		return Photo{}, err
+		return err
 	}
-	if sha256.Sum256(data) != digest {
-		return Photo{}, errors.New("photo checksum mismatch")
+	if sha256.Sum256(data) != grant.Digest || grant.Media != "" && http.DetectContentType(data) != grant.Media {
+		return errInvalidPhoto
 	}
 	if _, err := storage.DecodeImage(data); err != nil {
-		return Photo{}, err
+		return errInvalidPhoto
 	}
-	if err := p.Files.Rename(tmp, key+"/original"); err != nil {
-		return Photo{}, err
+	if err := p.Files.Link(tmp, grant.Key+"/original"); !errors.Is(err, fs.ErrExist) {
+		return err
 	}
-	return Photo{key}, nil
+	return nil
 }
 
 // Attach replaces the product's link, even when reusing the original.

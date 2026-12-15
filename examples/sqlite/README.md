@@ -357,3 +357,44 @@ The example assumes bounded local import and thumbnail concurrency.
 Concurrent misses can duplicate decoding. Only a complete PNG wins
 publication. Cleanup takes the SQLite writer lock during local removal,
 so this design would stall writes with a slow remote provider.
+
+### Direct browser uploads
+
+[Photos.Editor](direct.go) runs a photo edit with the Rails Active Storage
+JavaScript client. The shop still owns its files and its authorization
+policy. To try it, use the Photos value above and mount the editor on a
+fresh mux. Serve the Active Storage browser bundle from your assets.
+The [Chromium test](direct_test.go) uses the script directly from Rails.
+
+```go
+editor, err := photos.Editor(secret, currentEditor)
+if err != nil {
+    return err
+}
+mux.Handle("GET /assets/activestorage.js", activeStorageScript)
+mux.Handle("/", editor)
+```
+
+Supply `currentEditor(r *http.Request, productID int64) string` from your
+application. Return a stable, nonempty editor ID only when the current
+session may edit that product. The handler checks permission on the form
+GET, reservation POST and final submission. Keep the secret stable across
+requests and dedicated to this shop. Signed payloads are readable.
+
+Open `/products/1/photo` for an existing product. Select a PNG or JPEG up
+to 5 MiB and save. The browser posts the size, media type and SHA-256
+checksum with a CSRF token. The shop reserves a private directory and
+returns two different signed values.
+
+* The PUT URL authorizes only the specified bytes for five minutes.
+  Anyone holding it can retry the upload until it expires. Each attempt
+  validates its own bytes before linking a complete file. Keep these URLs
+  out of logs and limit concurrent uploads and image decoding.
+* The hidden photo field authorizes attachment for thirty minutes by the
+  same editor, on that product and revision. The final form needs CSRF
+  protection too. It updates the name and attaches the photo atomically.
+  The redirect opens a five-minute thumbnail link.
+
+A stale edit returns 409. Reload and choose the file again. If the browser
+stops after reservation or PUT, the ordinary sweep removes abandoned
+directories. Keep the sweep grace period longer than both grants.
