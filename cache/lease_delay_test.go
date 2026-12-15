@@ -234,7 +234,7 @@ func TestPostgresDelayedEntry(t *testing.T) {
 					return []byte("new"), nil
 				})
 			}()
-			waitForBlockedWriter(t, ctx, tx, pid)
+			testdb.WaitForBlock(t, ctx, tx, pid, done)
 			var cutoff time.Time
 			check(t, tx.QueryRow(ctx, "UPDATE grail_cache.entries SET expires_at=clock_timestamp() WHERE namespace=$1 RETURNING expires_at", op).Scan(&cutoff))
 			check(t, tx.Commit(ctx))
@@ -327,7 +327,7 @@ func TestPostgresDelayedLease(t *testing.T) {
 					return []byte("owner"), err
 				})
 			}()
-			waitForBlockedWriter(t, ctx, tx, pid)
+			testdb.WaitForBlock(t, ctx, tx, pid, done)
 			time.Sleep(lease)
 			var release time.Time
 			check(t, tx.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&release))

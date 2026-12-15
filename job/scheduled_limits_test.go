@@ -110,18 +110,7 @@ func TestConcurrentScheduledLimits(t *testing.T) {
 	pid := other.Conn().PgConn().PID()
 	done := make(chan error, 1)
 	go func() { done <- q.EnqueueWith(ctx, other, 2, opts) }()
-	for {
-		var blocked bool
-		check(t, db.QueryRow(ctx, "SELECT cardinality(pg_blocking_pids($1))>0", int32(pid)).Scan(&blocked))
-		if blocked {
-			break
-		}
-		select {
-		case err := <-done:
-			t.Fatalf("insert returned before competing commit: %v", err)
-		case <-time.After(time.Millisecond):
-		}
-	}
+	testdb.WaitForBlock(t, ctx, tx, int32(pid), done)
 	check(t, tx.Commit(ctx))
 	if err := <-done; err == nil || !strings.Contains(err.Error(), "Inconsistent concurrency limits") {
 		t.Fatal(err)

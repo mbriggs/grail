@@ -369,6 +369,7 @@ can involve a package, editable generated code or a library integration.
   park the job while preserving the pending receipt. Retry by failure ID
   after repair. [Stockroom](../examples/store/inventory/mail_test.go)
   replays an old unsubscribe after purge against a replacement subscription.
+  A concurrent duplicate waits for the purge to commit or roll back.
 - [ ] **Inbound integration.** Resolve [D51](../DECISIONS.md#d51-where-does-inbound-delivery-commit).
   Exercise the installed schema, public relay, worker and cleanup together.
   Repeat both recovery cases through the public path.

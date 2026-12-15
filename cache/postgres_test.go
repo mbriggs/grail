@@ -7,23 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"grail/cache"
 	"grail/internal/testdb"
 )
-
-func waitForBlockedWriter(t *testing.T, ctx context.Context, tx pgx.Tx, pid int32) {
-	t.Helper()
-	for {
-		var blocked bool
-		check(t, tx.QueryRow(ctx, "SELECT pg_backend_pid()=ANY(pg_blocking_pids($1))", pid).Scan(&blocked))
-		if blocked {
-			return
-		}
-		time.Sleep(time.Millisecond)
-	}
-}
 
 // Move the deadline past the waiting statement's start but before unlock.
 // The initial writer is invisible to the waiter until commit.
@@ -60,7 +46,7 @@ func TestCounterWindowAfterLock(t *testing.T) {
 					failure = waiter.WriteCounter(ctx, op, 1, ttl)
 				}
 			}()
-			waitForBlockedWriter(t, ctx, tx, pid)
+			testdb.WaitForBlock(t, ctx, tx, pid, done)
 			key := sha256.Sum256([]byte(op))
 			var cutoff time.Time
 			check(t, tx.QueryRow(ctx, "UPDATE grail_cache.counters SET expires_at=clock_timestamp() WHERE key=$1 RETURNING expires_at", key[:]).Scan(&cutoff))

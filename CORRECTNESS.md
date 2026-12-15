@@ -16,7 +16,9 @@ the rule easier to see and test.
 2. Choose an independent way to predict results. Enumerate small state
    spaces, generate histories for larger ones and control competing
    operations with barriers. Run the same histories against real adapters
-   wherever they promise the same behavior.
+   wherever they promise the same behavior. For a PostgreSQL lock race,
+   [WaitForBlock](internal/testdb/block.go) checks that the intended holder
+   blocks the competing backend before the test releases the lock.
 3. Exercise failure paths. Reproduce a defect before fixing it or check that
    a deliberately broken implementation fails the test. Keep the smallest
    reproducer, seed or schedule in the package tests.

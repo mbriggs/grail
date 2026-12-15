@@ -75,18 +75,7 @@ func checkClearContention(t *testing.T, db *pgxpool.Pool, size int, outcome stri
 		})
 	}()
 	defer func() { cancel(); <-done }()
-	for {
-		var waiting bool
-		check(t, worker.QueryRow(ctx, "SELECT pg_backend_pid()=ANY(pg_blocking_pids($1))", pid).Scan(&waiting))
-		if waiting {
-			break
-		}
-		select {
-		case <-done:
-			t.Fatalf("clear did not wait for claim: %v", clearErr)
-		case <-time.After(time.Millisecond):
-		}
-	}
+	testdb.WaitForBlock(t, ctx, worker, pid, done)
 	var unlocked int
 	check(t, worker.QueryRow(ctx, `SELECT count(*) FROM (SELECT id FROM grail_jobs.pending
  WHERE queue=$1 AND id<>$2 FOR UPDATE SKIP LOCKED) available`, string(q), job.id).Scan(&unlocked))

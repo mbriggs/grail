@@ -162,15 +162,7 @@ func TestAdmissionDuringLastRelease(t *testing.T) {
 			go func() {
 				done <- pgx.BeginFunc(ctx, other, func(other pgx.Tx) error { return q.EnqueueWith(ctx, other, 2, opts) })
 			}()
-			var blocked bool
-			for !blocked {
-				check(t, db.QueryRow(ctx, "SELECT cardinality(pg_blocking_pids($1))>0", pid).Scan(&blocked))
-				select {
-				case err := <-done:
-					t.Fatalf("insert completed before release: %v", err)
-				case <-time.After(time.Millisecond):
-				}
-			}
+			testdb.WaitForBlock(t, ctx, tx, pid, done)
 			if commit {
 				check(t, tx.Commit(ctx))
 			} else {

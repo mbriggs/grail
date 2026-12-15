@@ -170,6 +170,75 @@ func TestReceiptLifecycle(t *testing.T) {
 	}
 }
 
+// The digest is both the retention boundary and the duplicate barrier.
+// Wait until PostgreSQL confirms the new insert is behind the delete.
+func TestRedeliveryDuringPurge(t *testing.T) {
+	for _, outcome := range []string{"commit", "rollback"} {
+		t.Run(outcome, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			defer cancel()
+			db := testdb.Postgres(t, job.Migrations())
+			if _, err := db.Exec(ctx, Schema); err != nil {
+				t.Fatal(err)
+			}
+			raw := []byte("Message-ID: <same@example.org>\r\n\r\nhello")
+			if fresh, err := Receive(ctx, db, raw); err != nil || !fresh {
+				t.Fatal(fresh, err)
+			}
+			handle := func(context.Context, pgx.Tx, *mail.Message) error { return nil }
+			if worked, err := ProcessOne(ctx, db, handle); err != nil || !worked {
+				t.Fatal(worked, err)
+			}
+			tx, err := db.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback(context.Background())
+			if n, err := Purge(ctx, tx, time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)); err != nil || n != 1 {
+				t.Fatal(n, err)
+			}
+			conn, err := db.Acquire(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer conn.Release()
+			pid := int32(conn.Conn().PgConn().PID())
+			var fresh bool
+			var receiveErr error
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				fresh, receiveErr = Receive(ctx, conn, raw)
+			}()
+			defer func() { cancel(); <-done }()
+			testdb.WaitForBlock(t, ctx, tx, pid, done)
+			commit := outcome == "commit"
+			if commit {
+				err = tx.Commit(ctx)
+			} else {
+				err = tx.Rollback(ctx)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			<-done
+			if receiveErr != nil || fresh != commit {
+				t.Fatal(fresh, receiveErr)
+			}
+			if worked, err := ProcessOne(ctx, db, handle); err != nil || worked != commit {
+				t.Fatal(worked, err)
+			}
+			var receipts, jobs int
+			err = db.QueryRow(ctx, `SELECT count(*), (SELECT count(*) FROM grail_jobs.pending)
+				FROM inbound_emails WHERE status='delivered' AND source=$1`, raw).Scan(&receipts, &jobs)
+			if err != nil || receipts != 1 || jobs != 0 {
+				t.Fatal(receipts, jobs, err)
+			}
+		})
+	}
+}
+
 // The terminal callback runs after the handler has rolled back. If the
 // callback also fails, only the operator may release the parked job.
 func TestTerminalRecovery(t *testing.T) {

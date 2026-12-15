@@ -557,18 +557,7 @@ func TestPostgresBatchClockAfterLocks(t *testing.T) {
 		defer writer.Release()
 		done <- (cable.Postgres{DB: writer}).BroadcastBatch(ctx, expiryBatch)
 	}()
-	for {
-		var waiting bool
-		check(t, holder.QueryRow(ctx, "SELECT pg_backend_pid()=ANY(pg_blocking_pids($1))", pid).Scan(&waiting))
-		if waiting {
-			break
-		}
-		select {
-		case err := <-done:
-			t.Fatalf("batch finished before lock release: %v", err)
-		case <-time.After(time.Millisecond):
-		}
-	}
+	testdb.WaitForBlock(t, ctx, holder, int32(pid), done)
 	var beforeRelease time.Time
 	check(t, holder.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&beforeRelease))
 	check(t, holder.Rollback(ctx))

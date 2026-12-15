@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"grail/arel"
 	inv "grail/examples/store/inventory"
+	"grail/internal/testdb"
 	"grail/record"
 )
 
@@ -99,7 +100,7 @@ func TestConcurrentFindOrCreate(t *testing.T) {
 	}()
 	// The contender's SELECT missed the uncommitted row. Wait for its INSERT
 	// to reach the database before releasing the unique index conflict.
-	waitForWriter(t, ctx, tx, pid, done)
+	testdb.WaitForBlock(t, ctx, tx, pid, done)
 	check(t, tx.Commit(ctx))
 	got := <-done
 	defer contender.Rollback(ctx)
@@ -113,24 +114,6 @@ func TestConcurrentFindOrCreate(t *testing.T) {
 		t.Fatal("fallback did not hold the row lock", err)
 	}
 	check(t, contender.Commit(ctx))
-}
-
-// Observe the exact conflict before releasing the lock. Starting a goroutine
-// alone doesn't establish which snapshot the other connection has acquired.
-func waitForWriter[T any](t *testing.T, ctx context.Context, tx pgx.Tx, pid int32, done <-chan T) {
-	t.Helper()
-	for {
-		var waiting bool
-		check(t, tx.QueryRow(ctx, "SELECT pg_backend_pid() = ANY(pg_blocking_pids($1))", pid).Scan(&waiting))
-		if waiting {
-			break
-		}
-		select {
-		case early := <-done:
-			t.Fatal("contender returned early", early)
-		case <-time.After(time.Millisecond):
-		}
-	}
 }
 
 // The owner has changed since the edit began. At Read Committed the
@@ -216,7 +199,7 @@ func TestSubscriberTransfer(t *testing.T) {
 				n, e := scoped.UpdateAll(ctx, other, s.Email.Set(after))
 				done <- result{n, e}
 			}()
-			waitForWriter(t, ctx, tx, pid, done)
+			testdb.WaitForBlock(t, ctx, tx, pid, done)
 			owner := a.ID
 			if tc.transfer {
 				check(t, tx.Commit(ctx))
@@ -313,7 +296,7 @@ func TestScopedSubscriberSave(t *testing.T) {
 	row.Email = "after@example.org"
 	done := make(chan error, 1)
 	go func() { _, err := subscribers.Save(ctx, other, row); done <- err }()
-	waitForWriter(t, ctx, tx, int32(other.PgConn().PID()), done)
+	testdb.WaitForBlock(t, ctx, tx, int32(other.PgConn().PID()), done)
 	check(t, tx.Commit(ctx))
 	if err := <-done; !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatal(err)

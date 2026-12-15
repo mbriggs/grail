@@ -512,7 +512,7 @@ func TestConcurrentRestock(t *testing.T) {
 		_, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 2}).Save(ctx, other, p.ID)
 		done <- err
 	}()
-	waitForWriter(t, ctx, tx, pid, done)
+	testdb.WaitForBlock(t, ctx, tx, pid, done)
 	check(t, tx.Commit(ctx))
 	check(t, <-done)
 	var n int
