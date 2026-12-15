@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"grail/internal/jobrun"
 	"grail/job"
 	"grail/record"
 )
@@ -112,9 +113,14 @@ func terminal(status string) func(context.Context, pgx.Tx, *int64, job.Stop) err
 	}
 }
 
+// A bounce only settles a delivery when no other failure needs a retry.
+func bounceOnly(err error) bool {
+	return jobrun.SingleCause(err, func(cause error) bool { return cause == ErrBounce })
+}
+
 func ProcessOne(ctx context.Context, db record.DB, handle func(context.Context, pgx.Tx, *mail.Message) error) (bool, error) {
 	runner := job.Runner[int64]{Queue: route, Rules: []job.Rule[int64]{
-		{Match: func(err error) bool { return errors.Is(err, ErrBounce) }, Discard: true, Handle: terminal("bounced")},
+		{Match: bounceOnly, Discard: true, Handle: terminal("bounced")},
 		{Name: "delivery", Match: func(error) bool { return true }, Attempts: 2, Wait: job.Fixed(0, 0), Handle: terminal("failed")},
 	}}
 	return runner.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, _ int64, id int64) error {

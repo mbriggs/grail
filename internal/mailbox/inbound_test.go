@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"grail/internal/testdb"
 	"grail/job"
+	"grail/record"
 )
 
 func TestRelay(t *testing.T) {
@@ -85,6 +86,8 @@ func TestReceiptLifecycle(t *testing.T) {
 		{"success", []error{nil}, "delivered"},
 		{"retry", []error{transient, nil}, "delivered"},
 		{"reject", []error{ErrBounce}, "bounced"},
+		{"wrapped rejection", []error{errors.Join(ErrBounce, nil)}, "bounced"},
+		{"mixed failure", []error{errors.Join(ErrBounce, transient), nil}, "delivered"},
 		{"exhaust", []error{transient, transient}, "failed"},
 		{"malformed", []error{ErrBounce}, "bounced"},
 	} {
@@ -157,6 +160,84 @@ func TestReceiptLifecycle(t *testing.T) {
 			receive(false)
 			purge(processed, 0)
 			purge(processed.Add(time.Microsecond), 1)
+		})
+	}
+}
+
+// The terminal callback runs after the handler has rolled back. If the
+// callback also fails, only the operator may release the parked job.
+func TestTerminalRecovery(t *testing.T) {
+	for _, tc := range []struct {
+		fault   string
+		cause   error
+		final   string
+		effects int
+	}{
+		{"bounced", ErrBounce, "bounced", 0},
+		{"failed", errors.New("handler unavailable"), "delivered", 1},
+	} {
+		t.Run(tc.fault, func(t *testing.T) {
+			t.Parallel()
+			ctx, db := t.Context(), testdb.Postgres(t, job.Migrations())
+			if _, err := db.Exec(ctx, Schema+`;
+				CREATE TABLE effects(id int);
+				ALTER TABLE inbound_emails ADD CONSTRAINT terminal_fault
+				CHECK (status NOT IN ('bounced', 'failed'))`); err != nil {
+				t.Fatal(err)
+			}
+			raw := []byte("To: ada@example.org\r\n\r\nhello")
+			if fresh, err := Receive(ctx, db, raw); err != nil || !fresh {
+				t.Fatal(fresh, err)
+			}
+			cause := tc.cause
+			handle := func(ctx context.Context, tx pgx.Tx, _ *mail.Message) error {
+				if _, err := tx.Exec(ctx, "INSERT INTO effects VALUES(1)"); err != nil {
+					return err
+				}
+				return cause
+			}
+			if tc.fault == "failed" {
+				if worked, err := ProcessOne(ctx, db, handle); !worked || !errors.Is(err, cause) {
+					t.Fatal(worked, err)
+				}
+			}
+			worked, err := ProcessOne(ctx, db, handle)
+			if !worked || !errors.Is(err, cause) || !record.Constraint(err, record.CheckViolation, "terminal_fault") {
+				t.Fatal(worked, err)
+			}
+			admin := route.Admin()
+			failures, err := admin.Failures(ctx, db, 0, 2)
+			if err != nil || len(failures) != 1 || !strings.Contains(failures[0].LastError, "terminal_fault") {
+				t.Fatal(failures, err)
+			}
+			if n, err := Purge(ctx, db, time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)); err != nil || n != 0 {
+				t.Fatal(n, err)
+			}
+			if fresh, err := Receive(ctx, db, raw); err != nil || fresh {
+				t.Fatal(fresh, err)
+			}
+			if worked, err := ProcessOne(ctx, db, handle); worked || err != nil {
+				t.Fatal(worked, err)
+			}
+			if _, err := db.Exec(ctx, "ALTER TABLE inbound_emails DROP CONSTRAINT terminal_fault"); err != nil {
+				t.Fatal(err)
+			}
+			if n, err := admin.Retry(ctx, db, failures[0].ID); n != 1 || err != nil {
+				t.Fatal(n, err)
+			}
+			if tc.fault == "failed" {
+				cause = nil // the handler has recovered along with the database
+			}
+			if worked, err := ProcessOne(ctx, db, handle); !worked || err != nil {
+				t.Fatal(worked, err)
+			}
+			var got string
+			var effects, jobs int
+			err = db.QueryRow(ctx, `SELECT status,(SELECT count(*) FROM effects),
+				(SELECT count(*) FROM grail_jobs.pending) FROM inbound_emails WHERE source=$1`, raw).Scan(&got, &effects, &jobs)
+			if err != nil || got != tc.final || jobs != 0 || effects != tc.effects {
+				t.Fatal(got, effects, jobs, err)
+			}
 		})
 	}
 }

@@ -355,9 +355,13 @@ can involve a package, editable generated code or a library integration.
   routes duplicate replies through a local TLS relay. [PostgreSQL checks](../internal/mailbox/inbound_test.go)
   cover authentication, size limits, enqueue failure, processing, retries,
   bounce, exhaustion and retention.
+- [x] **Inbound recovery trial.** [Terminal faults](../internal/mailbox/inbound_test.go)
+  park the job while preserving the pending receipt. Retry by failure ID
+  after repair. [Stockroom](../examples/store/inventory/mail_test.go)
+  replays an old unsubscribe after purge against a replacement subscription.
 - [ ] **Inbound integration.** Resolve [D51](../DECISIONS.md#d51-where-does-inbound-delivery-commit).
   Exercise the installed schema, public relay, worker and cleanup together.
-  Verify redelivery after purge and recovery when terminal bookkeeping fails.
+  Repeat both recovery cases through the public path.
 - [ ] **Generated authentication.** Use the mail integration to deliver
   password resets. Exercise throttling, return paths, rotation, revocation
   and expiry. Regenerate records without overwriting editable handlers.

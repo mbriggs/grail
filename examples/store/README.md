@@ -113,8 +113,10 @@ same ID create a separate receipt.
 `stop+<subscription token>@example.org`. If the handler fails, its
 unsubscribe rolls back. The trial retries once. A successful unsubscribe
 suppresses the next outbound retry after a provider failure. Purging a
-terminal receipt also ends duplicate suppression. Stockroom's normal
-server mounts no relay and starts no inbound worker.
+terminal receipt also ends duplicate suppression. If the customer signs
+up again, the old reply then bounces because the replacement subscription
+has a new token. Stockroom's normal server mounts no relay and starts no
+inbound worker.
 
 ## Follow a request
 

@@ -1196,6 +1196,15 @@ exhausted failure after rollback. Bounce records rejection without
 sending mail. The trial retries once immediately. Before shipping, let
 the application select delays and attempts using existing job policy.
 
+[Recovery tests](internal/mailbox/inbound_test.go) distinguish a bounce
+from a bounce joined to another failure. Only the first ends routing
+immediately. If PostgreSQL rejects a terminal status update, the job
+parks and the receipt remains pending. After repair, retry by failure ID
+runs the handler again. It can succeed even after earlier exhaustion.
+[Rails mailbox tests](../rails/actionmailbox/test/unit/mailbox/state_test.rb)
+cover the terminal states. The parked job and pending receipt are Grail's
+recovery contract in this trial.
+
 Recommend deleting the raw source and duplicate marker together at an
 explicit cutoff, as in the [Stockroom trial](examples/store/README.md#preview-and-delivery).
 Late repeats can then run again. Retaining digests longer would need a

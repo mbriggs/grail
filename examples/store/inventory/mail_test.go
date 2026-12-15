@@ -38,7 +38,7 @@ func TestRestockMail(t *testing.T) {
 	}
 	const recipient = "ada@example.org"
 	const name = "Café 茶 <Tea>"
-	enqueue := func() string {
+	enqueue := func() (int64, string) {
 		t.Helper()
 		p, err := (ProductInput{Name: name}).Save(ctx, db, 0)
 		if err != nil {
@@ -54,7 +54,7 @@ func TestRestockMail(t *testing.T) {
 		if _, err := (ProductInput{Name: name, InventoryCount: 1}).Save(ctx, db, p.ID); err != nil {
 			t.Fatal(err)
 		}
-		return sub.Token
+		return p.ID, sub.Token
 	}
 	var attempts atomic.Int32
 	type delivery struct{ id, plain, html string }
@@ -122,7 +122,7 @@ func TestRestockMail(t *testing.T) {
 			return delivery{}
 		}
 	}
-	first := enqueue()
+	_, first := enqueue()
 	work(true, ErrMailUnavailable)
 	initial := checkBody(first)
 	// Same Message-ID with different source bytes is a separate delivery.
@@ -166,7 +166,7 @@ func TestRestockMail(t *testing.T) {
 	if !worked || !errors.Is(err, abort) {
 		t.Fatal(worked, err)
 	}
-	unsubscribe := func(expected int) {
+	routeReply := func(delivered, bounced int) {
 		t.Helper()
 		if worked, err := mailbox.ProcessOne(ctx, db, routeStop); !worked || err != nil {
 			t.Fatal(worked, err)
@@ -174,18 +174,20 @@ func TestRestockMail(t *testing.T) {
 		if worked, err := mailbox.ProcessOne(ctx, db, routeStop); worked || err != nil {
 			t.Fatal(worked, err)
 		}
-		var delivered int
-		if err := db.QueryRow(ctx, "SELECT count(*) FROM inbound_emails WHERE status='delivered'").Scan(&delivered); err != nil || delivered != expected {
-			t.Fatal(delivered, err)
+		var good, rejected int
+		err := db.QueryRow(ctx, `SELECT count(*) FILTER (WHERE status='delivered'),
+			count(*) FILTER (WHERE status='bounced') FROM inbound_emails`).Scan(&good, &rejected)
+		if err != nil || good != delivered || rejected != bounced {
+			t.Fatal(good, rejected, err)
 		}
 	}
-	unsubscribe(1)
+	routeReply(1, 0)
 	work(true, nil)
 	work(false, nil)
 	if attempts.Load() != 1 {
 		t.Fatal("retried delivery after unsubscribe")
 	}
-	second := enqueue()
+	productID, second := enqueue()
 	work(true, ErrMailUnavailable)
 	retry := checkBody(second)
 	work(true, nil)
@@ -197,7 +199,8 @@ func TestRestockMail(t *testing.T) {
 	}
 	relay := httptest.NewTLSServer(mailbox.Relay{DB: db, Password: "local", MaxBytes: 4096})
 	defer relay.Close()
-	for range 2 {
+	postReply := func() {
+		t.Helper()
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, relay.URL, strings.NewReader(inbound(second)))
 		if err != nil {
 			t.Fatal(err)
@@ -213,9 +216,29 @@ func TestRestockMail(t *testing.T) {
 			t.Fatal(resp.Status)
 		}
 	}
-	unsubscribe(2)
+	postReply()
+	postReply()
+	routeReply(2, 0)
 	if exists, err := Subscribers.Where(Subscribers.Token.Eq(second)).Exists(ctx, db); err != nil || exists {
 		t.Fatal(exists, err)
+	}
+
+	// Retention ends deduplication. A late replay must not unsubscribe a
+	// fresh subscription for the same product and address.
+	if _, ok, err := ReserveStock(ctx, db, productID, 1); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if err := Subscribe(ctx, db, productID, recipient); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := mailbox.Purge(ctx, db, time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)); err != nil || n != 2 {
+		t.Fatal(n, err)
+	}
+	postReply()
+	postReply()
+	routeReply(0, 1)
+	if current, err := Subscribers.Sole(ctx, db); err != nil || current.ProductID != productID || current.Email != recipient || current.Token == second {
+		t.Fatal(current.ID, err)
 	}
 }
 
