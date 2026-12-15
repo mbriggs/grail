@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"grail/internal/sqlitefile"
@@ -54,6 +55,70 @@ func TestSQLiteGeneration(t *testing.T) {
 	}
 	if err := app.run(t.Context(), []string{"db:inspect", "--namespace", "public", "--sqlite", path}); err == nil {
 		t.Fatal("accepted conflicting database options")
+	}
+}
+
+func TestSQLitePackageBoundary(t *testing.T) {
+	t.Parallel()
+	app := cli{dir: t.TempDir(), env: map[string]string{"DATABASE_URL": ""}}
+	path := app.path("chat.db")
+	db, err := sqlitefile.Open(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.ExecContext(t.Context(), `
+CREATE TABLE rooms(id INTEGER PRIMARY KEY);
+CREATE TABLE users(id INTEGER PRIMARY KEY);
+CREATE TABLE memberships(id INTEGER PRIMARY KEY,
+  room_id INTEGER NOT NULL REFERENCES rooms(id),
+  user_id INTEGER NOT NULL REFERENCES users(id));`); err != nil {
+		t.Fatal(err)
+	}
+	config := func(extra string) {
+		t.Helper()
+		data := `{"records":[
+			{"package":"rooms","output":"rooms/records.gen.go","tables":["rooms"]},
+			{"package":"people","output":"people/records.gen.go"` + extra + `}]}`
+		if err := os.WriteFile(app.path("grail.json"), []byte(data), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(pkg string) []byte {
+		t.Helper()
+		data, err := os.ReadFile(app.path(pkg + "/records.gen.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	args := []string{"db:generate", "--sqlite", path}
+	config("")
+	if err := app.run(t.Context(), args); err != nil {
+		t.Fatal(err)
+	}
+	rooms, people := read("rooms"), read("people")
+	if !bytes.Contains(people, []byte("Membership.User")) || !bytes.Contains(people, []byte("RoomID")) ||
+		bytes.Contains(people, []byte("Membership.Room")) || bytes.Contains(rooms, []byte("Room.Memberships")) {
+		t.Fatal("expected a local user association and a scalar room key")
+	}
+	if _, err := db.ExecContext(t.Context(), "ALTER TABLE rooms ADD COLUMN rating INTEGER"); err != nil {
+		t.Fatal(err)
+	}
+	// A bad path in the second package must leave the first output untouched.
+	config(`,"through":[{"owner":"users","via":"Memberships","source":"Room"}]`)
+	if err := app.run(t.Context(), args); err == nil || !strings.Contains(err.Error(), "invalid collection path") {
+		t.Fatalf("expected an unresolved through path, got %v", err)
+	}
+	if !bytes.Equal(rooms, read("rooms")) || !bytes.Equal(people, read("people")) {
+		t.Fatal("partial regeneration after a broken path")
+	}
+	config("")
+	if err := app.run(t.Context(), args); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(read("rooms"), []byte("Rating")) || !bytes.Equal(people, read("people")) {
+		t.Fatal("expected only rooms to change")
 	}
 }
 

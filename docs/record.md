@@ -1167,6 +1167,65 @@ boundaries and concrete generated columns. Moving locking, batching and
 writes out of method completion would affect real workflows and still
 leave most of the build cost.
 
+### Package boundary trial
+
+At `4d922af` two experiments separated the effects of **partitioning a
+schema** and **moving all generated code below a domain package**.
+Use Go 1.27.3 on darwin/arm64, `GOMAXPROCS=6` and `go build -p 6 -x`.
+Start with warm dependencies and fresh application packages. Include the
+link in wall time. Every 100 ms sample the sum of RSS in the build's
+process group. This can miss short peaks and count shared pages twice.
+Each cell is one run with other work on the machine.
+
+| Layout | First build | Peak GB | Domain edit | Column edit | Key edit | Archives MB | nm entries | Linked MB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 tables together | 30.70 s | 14.84 | 30.46 s | 31.06 s | 31.59 s | 1,095.71 | 2,265,701 | 28.33 |
+| 10 groups of 10 | 10.93 s | 9.31 | 4.43 s | 4.44 s | 3.91 s | 1,151.06 | 2,416,346 | 26.17 |
+| Campfire together | 10.59 s | 2.72 | 10.50 s | 11.51 s | Rejected | 381.35 | 774,130 | 50.51 |
+| Campfire with chat/tables | 16.09 s | 2.49 | 9.44 s | 14.90 s | Rejected | 529.22 | 1,053,553 | 51.10 |
+
+Archive totals cover the workload packages and main, including web for
+Campfire. The [scale generator](../recordgen/testdata/benchschema/main.go)
+used the [same groups](#splitting-the-100-table-workload) as the serial
+trial. Regenerate each layout from the same inputs. Change a display
+method on the first row, add an integer rating, then narrow the first
+primary key and its referencing column to int4. Each variation starts
+from the original schema. All 100 SQL strings and IDs matched between
+layouts at each step. Every association stayed within a group. The
+compiler ran only for group zero and main on each split edit.
+
+For Campfire, inspect a migrated PostgreSQL database and regenerate both
+configured through paths with package names `chat` and `tables`. The first
+matched the checked-in source byte for byte. Swap the order of the two
+checks in `User.Administrator`, then separately add an integer rating to
+rooms or narrow users.id to integer. Both layouts rejected the latter
+at the comparison with the bigint room creator key.
+
+Go rejected methods on aliases of imported rows. The split used 14 type
+aliases and 14 table variables in 30 lines. Generated volume stayed at
+2,975 lines. Changing 41 methods and 79 calls across 28 Go files added
+one net line before template integration. For example,
+`u.AccessibleRooms()` became `UserAccessibleRooms(u)`. A domain edit reused
+the tables archive but still compiled chat, web and main. Both layouts
+used 1,063 allocations per [tracked timeline](../examples/campfire/chat/reads_test.go)
+in three 250 ms runs.
+
+The build measurements preceded a runtime failure in
+[room notification settings](../examples/campfire/web/templates/involvement.html).
+The template still invoked `.Room.Involvements`. The split required a
+helper there and in the legacy editor comparison. Private revision tests
+needed accessors in the generated package for the trial. The adapted
+Campfire suite passed under the race detector with browsers enabled,
+including [timeline statement counts](../examples/campfire/timeline_queries_test.go).
+
+Prefer colocating behavior with rows. Split independent groups at
+existing application boundaries. A two-package probe with a room holding
+memberships and a membership pointing back to a room failed with an
+import cycle. Grail [keeps the scalar key](../cmd/grail/sqlite_test.go)
+and generates associations only within a package. A through path crossing
+that boundary fails generation. Independent groups are a poor predictor
+of the savings for a connected schema.
+
 ### Sharing generated operations
 
 Three separate overlays compiled all production chat sources. All kept

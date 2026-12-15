@@ -438,11 +438,11 @@ Savings overlap. Treat a tenfold reduction as a hypothesis.
   100 tables. Keep the API while testing package and representation changes.
 - [x] **Partition control.** [Ten independent packages](record.md#splitting-the-100-table-workload)
   lowered peak memory per compiler but increased total archive bytes.
-- [ ] **Package boundaries.** Measure wall time and aggregate memory under
-  parallel builds. Edit a domain method, a generated column and a shared
-  key separately. Compare colocated models with a generated subpackage
-  on Campfire. Include cross-package associations, import cycles and the
-  cost of losing local method receivers. Test actual regeneration.
+- [x] **Package boundaries.** [Parallel builds](record.md#package-boundary-trial)
+  favored independent groups. Moving Campfire's connected models to a
+  generated subpackage saved about a second per domain edit and grew
+  archives 39%. Keep methods local. [SQLite regeneration](../cmd/grail/sqlite_test.go)
+  checks package ownership and rejects a through path across packages.
 - [ ] **Alternative representation.** If shared execution and smaller method
   sets leave the main cost intact, compare concrete generated columns and
   checked SQL for complex queries. Include generated source growth and the

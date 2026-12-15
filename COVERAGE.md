@@ -714,6 +714,13 @@ the CLI command dispatcher in process with a real PostgreSQL database.
 
 ## Generated edits
 
+[SQLite package ownership](cmd/grail/sqlite_test.go) keeps the local
+membership-to-user association and the foreign room key when rooms move
+to a separate package. An invalid through path in the second package
+leaves both outputs untouched. Correcting it regenerates only the changed
+rooms source. This checks validation before writing. A filesystem failure
+during the second replacement can still leave mixed versions.
+
 [Generated PostgreSQL inserts](recordgen/testdata/index_test.go) preserve
 zero and the empty string for required columns with
 [implicit and widthless NULL casts](recordgen/source_test.go).
