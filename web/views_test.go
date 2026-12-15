@@ -116,3 +116,30 @@ func TestRenderContract(t *testing.T) {
 		t.Fatal("rendered outside dispatch")
 	}
 }
+
+type articlePage struct{ web.ViewContent }
+
+func TestStandaloneLayout(t *testing.T) {
+	const page web.View[*articlePage, string] = "post.html.grail"
+	files := fstest.MapFS{
+		"post.html.grail":         {Data: []byte(`{{ view.Title(data) }}{% view.Append("footer") do %}<b>{{ data }}</b>{% end %}<p>{{ data }}</p>`)},
+		"layouts/post.html.grail": {Data: []byte(`<title>{{ view.PageTitle() }}</title>{{ data }}{{ view.Section("footer") }}`)},
+	}
+	for _, name := range []string{"", ".", "layouts/../layouts/post", "layouts/missing"} {
+		if _, err := web.LoadViews(files, web.WithLayout(page, name)); err == nil {
+			t.Fatalf("accepted layout %q", name)
+		}
+	}
+	set, err := web.LoadViews(files, web.WithLayout(page, "layouts/post"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	delete(files, "layouts/post.html.grail")
+	if err := set.Reload(files); err == nil {
+		t.Fatal("published page without required layout")
+	}
+	got, err := page.Render(set.Snapshot(), &articlePage{}, "A & B")
+	if err != nil || got != `<title>A &amp; B</title><p>A &amp; B</p><b>A &amp; B</b>` {
+		t.Fatal(got, err)
+	}
+}

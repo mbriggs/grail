@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"grail/examples/campfire/chat"
-	"grail/internal/view"
 	"grail/web"
 )
 
@@ -22,7 +21,7 @@ const (
 	changeView   web.View[ApplicationHelper, messageChange] = "templates/change.html.grail"
 )
 
-var articleView = view.Fragment[ApplicationHelper, messageCard]{Entry: "templates/_article.html.grail", Revision: "campfire/article/v1"}
+var articleView = web.Fragment[ApplicationHelper, messageCard]{Entry: "templates/_article.html.grail", Revision: "campfire/article/v1"}
 var messageViews = mustViews(loadMessageViews())
 
 func mustViews(views *web.ViewSet, err error) *web.ViewSet {
@@ -33,7 +32,9 @@ func mustViews(views *web.ViewSet, err error) *web.ViewSet {
 }
 
 func loadMessageViews() (*web.ViewSet, error) {
-	return web.LoadViews(files, timelineView, resultsView, changeView, articleView, messageLayout(roomView), messageLayout(editView), frameView)
+	return web.LoadViews(files, timelineView, resultsView, changeView, articleView,
+		web.WithLayout(roomView, "templates/layouts/messages"),
+		web.WithLayout(editView, "templates/layouts/messages"), frameView)
 }
 
 type messageList struct {
@@ -146,7 +147,7 @@ func (images emojiImages) card(m chat.Message) (messageCard, error) {
 	return card, nil
 }
 
-func (card messageCard) render(s *web.ViewSnapshot, store view.Store) (template.HTML, error) {
+func (card messageCard) render(s *web.ViewSnapshot, store web.FragmentStore) (template.HTML, error) {
 	if card.Editable || card.Anchor {
 		return articleView.Render(s, ApplicationHelper{}, card)
 	}

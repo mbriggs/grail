@@ -282,6 +282,42 @@ Dispatch pins the current snapshot before the action starts.
 `views.Reload(files)` publishes a complete replacement only on success.
 The generated app embeds files at build time and has no file watcher.
 
+### Standalone layouts and shared fragments
+
+Embed `web.ViewContent` on a fresh page receiver. A body can call
+`{{ view.Title(data.Name) }}` and append to named sections with
+`{% view.Append("scripts") do %}…{% end %}`. The layout reads
+`{{ view.PageTitle() }}`, `{{ data }}` for the rendered body and
+`{{ view.Section("scripts") }}`. Register a required layout by logical
+path and render through the original typed entry.
+
+```go
+type ProductPage struct{ web.ViewContent }
+
+const product web.View[*ProductPage, domain.Product] = "products/show.html.grail"
+views := loadViews(web.WithLayout(product, "layouts/shop"))
+body, err := product.Render(views.Snapshot(), &ProductPage{}, item)
+```
+
+For shared HTML, register a `web.Fragment` in place of a plain card
+entry. Use a zero-size helper and named, non-generic application types.
+The helper runs only on a miss. Keep title, scripts, tokens and private
+controls outside the card. The application must authorize the read
+before consulting the cache and key every value affecting the output.
+
+```go
+card := web.Fragment[ApplicationHelper, domain.Product]{
+    Entry: "products/_card.html.grail", Revision: "shop/card/v1",
+}
+views := loadViews(card)
+body, err := card.Cached(views.Snapshot(), store, key, item)
+```
+
+Reserve the `web.FragmentStore` for trusted HTML. The renderer includes
+the template and literal partials in its digest. Bump Revision when Go
+helper behavior changes. See the [generated shop preview](../cmd/grail/testdata/preview.go)
+and [Campfire card](../examples/campfire/web/message_view.go).
+
 ## Response formats
 
 The scaffold wraps each resource action with `htmlOnly` from

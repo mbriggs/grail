@@ -7,11 +7,10 @@ import (
 	"strings"
 
 	"grail/examples/campfire/chat"
-	"grail/internal/view"
 	"grail/web"
 )
 
-type document struct{ view.Content }
+type document struct{ web.ViewContent }
 
 // The remaining html/template pages use the same head.
 func (d *document) Head(token string) (template.HTML, error) {
@@ -69,17 +68,10 @@ type roomScreen struct {
 func (r *roomScreen) PageSize() int { return chat.PageSize }
 
 const (
-	roomView  view.Entry[*messageDocument, *roomScreen] = "templates/room.html.grail"
-	editView  view.Entry[*messageDocument, editorData]  = "templates/edit_message.html.grail"
-	frameView view.Entry[*messageDocument, editorData]  = "templates/_edit_frame.html.grail"
+	roomView  web.View[*messageDocument, *roomScreen] = "templates/room.html.grail"
+	editView  web.View[*messageDocument, editorData]  = "templates/edit_message.html.grail"
+	frameView web.View[*messageDocument, editorData]  = "templates/_edit_frame.html.grail"
 )
-
-func messageLayout(entry view.Binding) view.Binding {
-	return view.WithLayout(entry, "templates", func(lookup func(string) error) (string, error) {
-		const name = "layouts/messages"
-		return name, lookup(name)
-	})
-}
 
 func (p *page) roomHTML(token string) (template.HTML, error) {
 	s := messageViews.Snapshot()

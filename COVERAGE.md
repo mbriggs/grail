@@ -216,6 +216,24 @@ outside the buffered action boundary.
 
 ## Controller dispatch
 
+[Campfire documents](examples/campfire/web/document.go) register an
+explicit messages layout. The edit frame uses a bare entry.
+[Layout tests](web/views_test.go) check escaped titles, ordered body and
+footer, invalid paths and retention after a failed reload.
+[Article tests](examples/campfire/web/fragments_test.go) cover shared
+HTML, including bypass for viewer controls. [Both fresh shops](cmd/grail/testdata/preview.go)
+exercise the same layout and fragment API outside Grail's module. The
+[import check](tools/testlog/inventory_test.go) has no exceptions for
+direct production imports under `grail/internal/`. This says nothing
+about private test infrastructure or transitive imports.
+
+Against 2b7673f the public layout function and three type aliases added
+24 framework lines and removed seven net application lines. No queries
+or generated sources changed. Three short BenchmarkRoomDocument runs
+with 40 messages on Go 1.27.3 darwin/arm64 measured 7,480 allocations
+before and 7,479–7,480 after. Campfire web archives were 133,713,368 and
+133,709,260 bytes respectively. Concurrent suites preclude a timing claim.
+
 [Campfire profiles](examples/campfire/web/profile.go) bind a typed
 `web.Page` under the templates root. The response consumes the alert
 inside the buffered write. [Profile tests](examples/campfire/profile_test.go),

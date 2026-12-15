@@ -11,7 +11,7 @@ import (
 
 	"grail/cache"
 	"grail/examples/campfire/chat"
-	"grail/internal/view"
+	"grail/web"
 )
 
 func TestEditedMessageFragments(t *testing.T) {
@@ -60,7 +60,7 @@ func TestArticleInputs(t *testing.T) {
 	}
 	s := messageViews.Snapshot()
 	store := cache.NewMemory[template.HTML](1 << 20)
-	check := func(t *testing.T, m messageCard, cache view.Store) template.HTML {
+	check := func(t *testing.T, m messageCard, cache web.FragmentStore) template.HTML {
 		t.Helper()
 		want, err := articleView.Render(s, ApplicationHelper{}, m)
 		if err != nil {

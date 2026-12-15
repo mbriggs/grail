@@ -9,7 +9,7 @@ that weights a working lease protocol against a missing mailer.
 **The main gap is delivery to application developers.** A new shop can
 save a typed record, detect a stale edit and enqueue a PostgreSQL or SQLite job. It
 can now use public controller actions, typed HTML pages and rollback-safe
-error matching. Campfire still uses private rendering code. A second gap is composition. Testing an upload, a signed
+error matching. All three examples now use public packages in production. A remaining gap is composition. Testing an upload, a signed
 reference and a broadcast separately does not prove a former member
 cannot see an attachment on replay.
 
@@ -31,11 +31,11 @@ production imports. Repeat it from the root with
 go list -f '{{range .Imports}}{{$.ImportPath}} {{.}}{{"\\n"}}{{end}}' ./examples/... | grep ' grail/internal/' | sort
 ```
 
-| Direct application dependency | Why a separate module cannot copy the example yet |
-| --- | --- |
-| `view` | Campfire uses private layout content and article caching. [Stockroom](../examples/store/web/product_page.go) and the [scaffold](../cmd/grail/scaffold/views.tmpl) use public bindings. |
-
-SQLite inventory has no direct production import of these packages.
+The query currently prints no dependencies. [Stockroom](../examples/store/web/product_page.go),
+[Campfire](../examples/campfire/web/message_view.go) and the
+[generated shop](../cmd/grail/testdata/preview.go) use public rendering
+bindings. Tests can still use private verification tools. SQLite inventory
+also passes the import check.
 Its [stock edits](../examples/sqlite/stock.go) can schedule labels through the public queue. The [tests](../examples/sqlite/queue_test.go) exercise worker shutdown and crash recovery.
 `jobrun` belongs behind the worker API. Check direct imports in shipped examples separately
 from dependencies of Grail itself.

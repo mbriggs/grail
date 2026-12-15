@@ -162,6 +162,7 @@ func TestNewApp(t *testing.T) {
 			checkReviewEdits(backend, edit)
 			browser := os.Getenv("GRAIL_PLAYWRIGHT") != ""
 			copySource("route_tree", "route_tree_test.go")
+			copySource("preview", "preview_test.go")
 			copySource("upload", "upload_test.go")
 			copySource("review_import", "review_import.go")
 			edit("web/templates/reviews/new.html.grail", "<button>Save Review</button>", `<label>Review file <input type="file" name="draft"></label>
@@ -256,6 +257,9 @@ func TestNewApp(t *testing.T) {
  if err:=`+stop+`;err!=nil{t.Fatal(err)}
  if w:=request("/orders",nil,500);w.Header().Get("Location")!=""{t.Fatal(w.Header())}`)
 			out := testShop()
+			if !bytes.Contains(out, []byte("--- PASS: TestPreview (")) {
+				t.Fatalf("standalone preview did not run:\n%s", out)
+			}
 			if !bytes.Contains(out, []byte("--- PASS: TestOrders (")) || !bytes.Contains(out, []byte("--- PASS: TestCatalogAccess (")) || !bytes.Contains(out, []byte("--- PASS: TestRouteTree (")) {
 				t.Fatalf("edited routes did not run:\n%s", out)
 			}
