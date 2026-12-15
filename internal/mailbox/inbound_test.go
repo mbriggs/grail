@@ -140,17 +140,20 @@ func TestReceiptLifecycle(t *testing.T) {
 	t.Parallel()
 	transient := errors.New("retry")
 	for _, tc := range []struct {
-		name    string
-		results []error
-		status  string
+		name     string
+		attempts int
+		results  []error
+		status   string
 	}{
-		{"success", []error{nil}, "delivered"},
-		{"retry", []error{transient, nil}, "delivered"},
-		{"reject", []error{ErrBounce}, "bounced"},
-		{"wrapped rejection", []error{errors.Join(ErrBounce, nil)}, "bounced"},
-		{"mixed failure", []error{errors.Join(ErrBounce, transient), nil}, "delivered"},
-		{"exhaust", []error{transient, transient}, "failed"},
-		{"malformed", []error{ErrBounce}, "bounced"},
+		{"success", 2, []error{nil}, "delivered"},
+		{"retry", 2, []error{transient, nil}, "delivered"},
+		{"reject", 2, []error{ErrBounce}, "bounced"},
+		{"wrapped rejection", 2, []error{errors.Join(ErrBounce, nil)}, "bounced"},
+		{"mixed failure", 2, []error{errors.Join(ErrBounce, transient), nil}, "delivered"},
+		{"no retry", 1, []error{transient}, "failed"},
+		{"third attempt", 3, []error{transient, transient, nil}, "delivered"},
+		{"exhaust", 2, []error{transient, transient}, "failed"},
+		{"malformed", 2, []error{ErrBounce}, "bounced"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -176,14 +179,15 @@ func TestReceiptLifecycle(t *testing.T) {
 			}
 			future := time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)
 			receive(true)
-			if worked, err := ProcessOne(ctx, db, nil); worked || err == nil {
+			router := Router{Attempts: tc.attempts, Wait: job.Fixed(0, 0)}
+			if worked, err := router.ProcessOne(ctx, db, nil); worked || err == nil {
 				t.Fatal("missing handler", worked, err)
 			}
 			for i, cause := range tc.results {
 				receive(false)
 				purge(future, 0)
 				called := false
-				worked, err := ProcessOne(ctx, db, func(ctx context.Context, tx pgx.Tx, msg *mail.Message) error {
+				worked, err := router.ProcessOne(ctx, db, func(ctx context.Context, tx pgx.Tx, msg *mail.Message) error {
 					called = true
 					body, err := io.ReadAll(msg.Body)
 					if err != nil || string(body) != "hello" {
@@ -209,7 +213,7 @@ func TestReceiptLifecycle(t *testing.T) {
 					t.Fatal(worked, err, called)
 				}
 			}
-			if worked, err := ProcessOne(ctx, db, func(context.Context, pgx.Tx, *mail.Message) error {
+			if worked, err := router.ProcessOne(ctx, db, func(context.Context, pgx.Tx, *mail.Message) error {
 				t.Fatal("unexpected redelivery")
 				return nil
 			}); worked || err != nil {
@@ -234,6 +238,7 @@ func TestReceiptLifecycle(t *testing.T) {
 // The digest is both the retention boundary and the duplicate barrier.
 // Wait until PostgreSQL confirms the new insert is behind the delete.
 func TestRedeliveryDuringPurge(t *testing.T) {
+	router := Router{}
 	for _, outcome := range []string{"commit", "rollback"} {
 		t.Run(outcome, func(t *testing.T) {
 			t.Parallel()
@@ -248,7 +253,7 @@ func TestRedeliveryDuringPurge(t *testing.T) {
 				t.Fatal(fresh, err)
 			}
 			handle := func(context.Context, pgx.Tx, *mail.Message) error { return nil }
-			if worked, err := ProcessOne(ctx, db, handle); err != nil || !worked {
+			if worked, err := router.ProcessOne(ctx, db, handle); err != nil || !worked {
 				t.Fatal(worked, err)
 			}
 			tx, err := db.Begin(ctx)
@@ -287,7 +292,7 @@ func TestRedeliveryDuringPurge(t *testing.T) {
 			if receiveErr != nil || fresh != commit {
 				t.Fatal(fresh, receiveErr)
 			}
-			if worked, err := ProcessOne(ctx, db, handle); err != nil || worked != commit {
+			if worked, err := router.ProcessOne(ctx, db, handle); err != nil || worked != commit {
 				t.Fatal(worked, err)
 			}
 			var receipts, jobs int
@@ -303,6 +308,7 @@ func TestRedeliveryDuringPurge(t *testing.T) {
 // The terminal callback runs after the handler has rolled back. If the
 // callback also fails, only the operator may release the parked job.
 func TestTerminalRecovery(t *testing.T) {
+	router := Router{Attempts: 2, Wait: job.Fixed(0, 0)}
 	for _, tc := range []struct {
 		fault   string
 		cause   error
@@ -333,11 +339,11 @@ func TestTerminalRecovery(t *testing.T) {
 				return cause
 			}
 			if tc.fault == "failed" {
-				if worked, err := ProcessOne(ctx, db, handle); !worked || !errors.Is(err, cause) {
+				if worked, err := router.ProcessOne(ctx, db, handle); !worked || !errors.Is(err, cause) {
 					t.Fatal(worked, err)
 				}
 			}
-			worked, err := ProcessOne(ctx, db, handle)
+			worked, err := router.ProcessOne(ctx, db, handle)
 			if !worked || !errors.Is(err, cause) || !record.Constraint(err, record.CheckViolation, "terminal_fault") {
 				t.Fatal(worked, err)
 			}
@@ -352,7 +358,7 @@ func TestTerminalRecovery(t *testing.T) {
 			if fresh, err := Receive(ctx, db, raw); err != nil || fresh {
 				t.Fatal(fresh, err)
 			}
-			if worked, err := ProcessOne(ctx, db, handle); worked || err != nil {
+			if worked, err := router.ProcessOne(ctx, db, handle); worked || err != nil {
 				t.Fatal(worked, err)
 			}
 			if _, err := db.Exec(ctx, "ALTER TABLE inbound_emails DROP CONSTRAINT terminal_fault"); err != nil {
@@ -364,7 +370,7 @@ func TestTerminalRecovery(t *testing.T) {
 			if tc.fault == "failed" {
 				cause = nil // the handler has recovered along with the database
 			}
-			if worked, err := ProcessOne(ctx, db, handle); !worked || err != nil {
+			if worked, err := router.ProcessOne(ctx, db, handle); !worked || err != nil {
 				t.Fatal(worked, err)
 			}
 			var got string

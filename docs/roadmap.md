@@ -392,6 +392,9 @@ can involve a package, editable generated code or a library integration.
   park the job while preserving the pending receipt. Retry by failure ID
   after repair. [Stockroom](../examples/store/inventory/mail_test.go)
   replays an old unsubscribe after purge against a replacement subscription.
+  [Stockroom](../examples/store/inventory/mail_test.go) delays a failed
+  unsubscribe while preserving the subscription. Check exhaustion on
+  the first attempt and recovery on the third with the same router.
   A concurrent duplicate waits for the purge to commit or roll back.
   After a lost commit reply, sender retry leaves one receipt and one
   routing job whether PostgreSQL committed or rejected the first attempt.

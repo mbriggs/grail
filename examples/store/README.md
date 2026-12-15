@@ -129,7 +129,9 @@ same ID create a separate receipt.
 
 [Stockroom](inventory/inbound.go) accepts one To address of the form
 `stop+<subscription token>@example.org`. If the handler fails, its
-unsubscribe rolls back. The trial retries once. A successful unsubscribe
+unsubscribe rolls back. Stockroom allows one retry after an hour. The test
+checks the subscription while the reply waits, then advances only the
+routing job to its deadline. A successful unsubscribe
 suppresses the next outbound retry after a provider failure. Purging a
 terminal receipt also ends duplicate suppression. If the customer signs
 up again, the old reply then bounces because the replacement subscription

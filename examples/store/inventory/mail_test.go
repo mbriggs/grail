@@ -25,6 +25,7 @@ import (
 	"grail/internal/mailbox"
 	"grail/internal/outbound"
 	"grail/internal/testdb"
+	"grail/job"
 	"grail/mailer"
 	"grail/record"
 )
@@ -161,7 +162,8 @@ func TestRestockMail(t *testing.T) {
 		t.Fatalf("duplicate results %+v %+v", a, b)
 	}
 	// A handler failure must restore the subscriber, then retry the same receipt.
-	worked, err := mailbox.ProcessOne(ctx, db, func(ctx context.Context, tx pgx.Tx, msg *mail.Message) error {
+	router := mailbox.Router{Attempts: 2, Wait: job.Fixed(time.Hour, 0)}
+	worked, err := router.ProcessOne(ctx, db, func(ctx context.Context, tx pgx.Tx, msg *mail.Message) error {
 		if err := routeStop(ctx, tx, msg); err != nil {
 			return err
 		}
@@ -170,12 +172,24 @@ func TestRestockMail(t *testing.T) {
 	if !worked || !errors.Is(err, abort) {
 		t.Fatal(worked, err)
 	}
+	if worked, err := router.ProcessOne(ctx, db, routeStop); worked || err != nil {
+		t.Fatal("early delivery", worked, err)
+	}
+	if exists, err := Subscribers.Where(Subscribers.Token.Eq(first)).Exists(ctx, db); err != nil || !exists {
+		t.Fatal("subscription lost during retry", exists, err)
+	}
+	// Advance only the delayed reply. The failed outbound delivery is also pending.
+	tag, err := db.Exec(ctx, `UPDATE grail_jobs.pending SET available_at=clock_timestamp()
+ WHERE queue='grail.mailbox.route' AND available_at > clock_timestamp() + interval '59 minutes'`)
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Fatal("missing delayed reply", tag, err)
+	}
 	routeReply := func(delivered, bounced int) {
 		t.Helper()
-		if worked, err := mailbox.ProcessOne(ctx, db, routeStop); !worked || err != nil {
+		if worked, err := router.ProcessOne(ctx, db, routeStop); !worked || err != nil {
 			t.Fatal(worked, err)
 		}
-		if worked, err := mailbox.ProcessOne(ctx, db, routeStop); worked || err != nil {
+		if worked, err := router.ProcessOne(ctx, db, routeStop); worked || err != nil {
 			t.Fatal(worked, err)
 		}
 		var good, rejected int

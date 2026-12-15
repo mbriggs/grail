@@ -1246,7 +1246,8 @@ the same as the [internal trial](internal/mailbox/inbound.go).
 ```go
 mux.Handle("/inbound", mailbox.Relay{DB: pool, Password: password, MaxBytes: 1 << 20})
 // In the worker
-worked, err := mailbox.ProcessOne(ctx, pool, routeStop)
+router := mailbox.Router{Attempts: 2, Wait: job.Fixed(time.Hour, 0)}
+worked, err := router.ProcessOne(ctx, pool, routeStop)
 ```
 
 Require a pool for the HTTP relay. With a caller-owned transaction the
@@ -1266,8 +1267,12 @@ effects still need separate delivery jobs or idempotency.
 The worker sees processing inside the handler transaction. Other sessions
 see pending until success commits or the runner records a bounce or
 exhausted failure after rollback. Bounce records rejection without
-sending mail. The trial retries once immediately. Before shipping, let
-the application select delays and attempts using existing job policy.
+sending mail. The trial passes attempts and delay through to job.Rule.
+Like Active Job retry_on, the budget includes the first attempt. The
+zero value allows five attempts with a three-second delay. [Stockroom](examples/store/inventory/mail_test.go)
+chooses one retry after an hour. Exposing an entire rule would let the
+caller replace the terminal receipt update or move the job to a queue
+that the router never polls. Keep those responsibilities together.
 
 [Recovery tests](internal/mailbox/inbound_test.go) distinguish a bounce
 from a bounce joined to another failure. Only the first ends routing
@@ -1284,7 +1289,7 @@ Late repeats can then run again. Retaining digests longer would need a
 second retention policy. Unlike Rails' end-of-day rounding, equality at
 the cutoff preserves the receipt.
 
-The trial replaces a test-only receipt insert and inline delete with 139
+The original trial replaced a test-only receipt insert and inline delete with 139
 internal Go lines and a 29-line application handler. It adds no public
 framework or generated types. An overlay omitting the handler measured
 16,716 fewer inventory archive bytes and 16,512 fewer Stockroom binary

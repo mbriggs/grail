@@ -121,13 +121,20 @@ func bounceOnly(err error) bool {
 	return jobrun.SingleCause(err, func(cause error) bool { return cause == ErrBounce })
 }
 
-func ProcessOne(ctx context.Context, db record.DB, handle func(context.Context, pgx.Tx, *mail.Message) error) (bool, error) {
+// Router uses job.Rule defaults for attempts and delay. The receipt owns
+// the terminal transitions, including immediate rejection on ErrBounce.
+type Router struct {
+	Attempts int
+	Wait     job.Delay
+}
+
+func (r Router) ProcessOne(ctx context.Context, db record.DB, handle func(context.Context, pgx.Tx, *mail.Message) error) (bool, error) {
 	if handle == nil {
 		return false, errors.New("mailbox: missing inbound handler")
 	}
 	runner := job.Runner[int64]{Queue: route, Rules: []job.Rule[int64]{
 		{Match: bounceOnly, Discard: true, Handle: terminal("bounced")},
-		{Name: "delivery", Match: func(error) bool { return true }, Attempts: 2, Wait: job.Fixed(0, 0), Handle: terminal("failed")},
+		{Name: "delivery", Match: func(error) bool { return true }, Attempts: r.Attempts, Wait: r.Wait, Handle: terminal("failed")},
 	}}
 	return runner.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, _ int64, id int64) error {
 		var raw []byte
