@@ -97,15 +97,17 @@ func ResetPassword(ctx context.Context, db record.DB, token, password string, d 
 		if err != nil {
 			return SessionRotation{}, err
 		}
-		// A competing reset or profile edit can invalidate this link while
-		// we wait. Read Committed gives this statement a fresh snapshot.
-		tag, err := tx.Exec(ctx, `DELETE FROM password_resets
- WHERE user_id=$1 AND token_digest=$2 AND expires_at>clock_timestamp()`, id, tokenDigest(token))
+		// A competing reset or profile edit can invalidate the link. Check
+		// expiry in RETURNING because WHERE can run before a row lock wait.
+		// Rejecting a late deletion rolls it back with the transaction.
+		var live bool
+		err = tx.QueryRow(ctx, `DELETE FROM password_resets
+ WHERE user_id=$1 AND token_digest=$2 RETURNING expires_at>clock_timestamp()`, id, tokenDigest(token)).Scan(&live)
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && !live {
+			return SessionRotation{}, ErrReset
+		}
 		if err != nil {
 			return SessionRotation{}, err
-		}
-		if tag.RowsAffected() != 1 {
-			return SessionRotation{}, ErrReset
 		}
 		user.PasswordDigest = string(digest)
 		saved, err := Users.Save(ctx, tx, user)

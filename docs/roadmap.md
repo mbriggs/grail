@@ -419,7 +419,8 @@ can involve a package, editable generated code or a library integration.
   [Chromium](../examples/campfire/testdata/password_reset.mjs)
   follows the link back to the requested profile and checks cookie cleanup.
   [Concurrent email changes](../examples/campfire/credential_rollback_test.go)
-  invalidate sign-in and reset attempts. [Delivery races](../examples/campfire/PORT.md#reset-delivery-order)
+  invalidate sign-in and reset attempts. [Late redemption](../examples/campfire/PORT.md#password-resets)
+  rejects a link that expired during a token lock wait. [Delivery races](../examples/campfire/PORT.md#reset-delivery-order)
   cover email changes and bans before and during capture. Distinguish failed rollback
   from ordinary rejection on both routes.
 - [x] **Editable sessions trial.** [Two fresh apps](../COVERAGE.md#editable-session-handlers)

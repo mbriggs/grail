@@ -432,6 +432,10 @@ the address or account status leave no usable link in either lock order.
 This covers transactional capture only. External mail delivery can still
 succeed before a worker loses its acknowledgement.
 
+[Reset redemption](examples/campfire/PORT.md#password-resets) checks
+expiry after waiting on an unchanged token row. An expired link leaves
+credentials and sessions intact even if the initial lookup succeeded.
+
 [Room methods](examples/campfire/web/routes_test.go) check authenticated
 route selection, 404, 405 and Allow across overlapping room paths.
 [Stockroom](examples/store/store_test.go) separately checks encrypted

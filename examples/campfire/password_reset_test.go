@@ -330,6 +330,60 @@ func TestPasswordResetRace(t *testing.T) {
 	check(t, err)
 }
 
+func TestPasswordResetExpiryDuringLockWait(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	db := database(t)
+	admin, _ := installed(t, db)
+	check(t, chat.RequestPasswordReset(ctx, db, "ada@example.org"))
+	token := strings.TrimPrefix(deliverResets(t, db, 1)[0], resets+"/")
+	worker, err := db.Acquire(ctx)
+	check(t, err)
+	defer worker.Release()
+	lock, err := db.Begin(ctx)
+	check(t, err)
+	defer lock.Rollback(context.Background())
+
+	// Publish the deadline first. A later UPDATE would cause PostgreSQL
+	// to recheck the DELETE predicate, hiding a wait on an unchanged row.
+	var deadline time.Time
+	check(t, worker.QueryRow(ctx, `UPDATE password_resets SET expires_at=clock_timestamp()+interval '1 second'
+ RETURNING expires_at`).Scan(&deadline))
+	_, err = lock.Exec(ctx, "SELECT FROM password_resets FOR UPDATE")
+	check(t, err)
+	pid := int32(worker.Conn().PgConn().PID())
+	done := make(chan struct{})
+	var rotation chat.SessionRotation
+	var resetErr error
+	go func() {
+		defer close(done)
+		rotation, resetErr = chat.ResetPassword(ctx, worker, token, "new password", chat.Device{})
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+	testdb.WaitForBlock(t, ctx, lock, pid, done)
+	var live bool
+	check(t, lock.QueryRow(ctx, "SELECT clock_timestamp()<$1", deadline).Scan(&live))
+	_, err = lock.Exec(ctx, "SELECT pg_sleep_until($1)", deadline)
+	check(t, err)
+	check(t, lock.Commit(ctx))
+	<-done
+	if !live {
+		t.Fatal("reset was not waiting before expiry")
+	}
+	if !errors.Is(resetErr, chat.ErrReset) || rotation.Token != "" || len(rotation.Revoked) != 0 {
+		t.Fatalf("late redemption: %v", resetErr)
+	}
+	checkResetState(t, db, 1, 1, 0)
+	_, err = chat.Resume(ctx, db, admin.cookies["session_token"].Value, chat.Device{})
+	check(t, err)
+	_, err = chat.SignIn(ctx, db, "ada@example.org", "secret123456", chat.Device{})
+	check(t, err)
+}
+
 func TestPasswordResetInvalidation(t *testing.T) {
 	t.Parallel()
 	db := database(t)

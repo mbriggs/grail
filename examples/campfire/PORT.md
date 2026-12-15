@@ -267,12 +267,20 @@ redact this path too.
 The [migration](db/migrate/20261214001000_create_password_resets.sql)
 revokes all delivered links on credential changes, bans, deactivation
 and bot conversion. A reset checks the digest before hashing a password,
-locks the eligible user and consumes the unexpired link using a fresh
-statement at Read Committed. A second reset must wait and then find its
-link gone. The winning transaction saves the new digest, deletes the
+locks the eligible user and consumes the link using a fresh statement at
+Read Committed. The deadline applies when PostgreSQL deletes the token.
+A second reset must wait and then find its link gone. The winning transaction saves the new digest, deletes the
 old sessions and creates the replacement. A failed final insert restores
 the original state, including the link. Recovery reuses the profile
 flow's post-commit socket disconnects.
+
+[TestPasswordResetExpiryDuringLockWait](password_reset_test.go) holds the
+token row unchanged on a second connection. PostgreSQL confirms that
+redemption is waiting before expiry, then releases the row after the
+deadline. With the clock check in the DELETE predicate both original
+runs changed the password. Checking the database clock in RETURNING
+rejects the late redemption and rolls back the deletion. The original
+password and session still work. A timely deletion can commit later.
 
 Known and unknown addresses receive the same redirect and notice. The
 tests cover these observable results and job eligibility. They make no
