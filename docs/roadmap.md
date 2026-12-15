@@ -83,9 +83,11 @@ handlers for streaming and other paths where they are simpler.
   and dependency. Ship and verify each port. Keep open engine differences
   explicit and link closed items to evidence. A completed inventory alone
   does not establish parity.
-  For SQLite queues, follow recovery with queue status and pause/resume.
-  Test a paused queue with a live claim, scheduled work and a retried job
-  before adding priorities or concurrency limits.
+  After [SQLite queue controls](parity.md#queue-controls), compare
+  clearing ready jobs and selecting by priority across queues. Preserve
+  scheduled jobs and leases during clears. Measure the writer cost of
+  priority selection against the oldest-eligible queue before proceeding
+  to concurrency limits.
 
 ## 4. Release readiness
 

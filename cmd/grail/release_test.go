@@ -173,6 +173,7 @@ func releasedShop(t *testing.T, backend string, env []string) {
 	run("bin/grail", "db:migrate")
 	run("bin/grail", "db:generate", "--check")
 	if backend == "sqlite" {
+		run("bin/grail", "jobs:pause", "shop.print")
 		page := run("bin/grail", "jobs:failures", "shop.print")
 		var row struct{ ID, LastError string }
 		if err := json.Unmarshal([]byte(page), &row); err != nil || row.LastError != "printer offline" || row.ID == "" || strings.Contains(page, "Tea") {
@@ -181,6 +182,10 @@ func releasedShop(t *testing.T, backend string, env []string) {
 		if n := run("bin/grail", "jobs:retry", "shop.print", row.ID); n != "1" {
 			t.Fatal(n)
 		}
+		if status := run("bin/grail", "jobs:status", "shop.print"); !strings.Contains(status, `"Paused":true`) || !strings.Contains(status, `"Ready":1`) {
+			t.Fatal(status)
+		}
+		run("bin/grail", "jobs:resume", "shop.print")
 		if n := run("bin/grail", "jobs:discard", "shop.print", row.ID); n != "0" {
 			t.Fatal(n)
 		}

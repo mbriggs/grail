@@ -229,6 +229,24 @@ func TestSQLiteJobRecovery(t *testing.T) {
 		}
 		return strings.TrimSpace(out.String())
 	}
+	for range 2 {
+		run("jobs:pause mail")
+	}
+	if got := run("jobs:queues"); got != `["labels","mail"]` {
+		t.Fatal(got)
+	}
+	if got := run("jobs:status mail"); !strings.Contains(got, `"Paused":true`) || !strings.Contains(got, `"HumanLatency":"0 seconds"`) {
+		t.Fatal(got)
+	}
+	for range 2 {
+		run("jobs:resume mail")
+	}
+	if got := run("jobs:queues"); got != `["labels"]` {
+		t.Fatal(got)
+	}
+	if got := run("jobs:status labels"); !strings.Contains(got, `"Failed":2`) {
+		t.Fatal(got)
+	}
 	if got := run("jobs:failures labels"); strings.Contains(got, "sensitive") || !strings.Contains(got, `"ID":"failure-1-1"`) || len(strings.Split(got, "\n")) != 2 {
 		t.Fatal(got)
 	}
@@ -249,7 +267,7 @@ func TestSQLiteJobRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	var attempts int
-	if err := db.QueryRowContext(ctx, "SELECT attempts FROM grail_jobs_pending WHERE id=1 AND failed_at IS NULL AND available_at=0").Scan(&attempts); err != nil || attempts != 0 {
+	if err := db.QueryRowContext(ctx, "SELECT attempts FROM grail_jobs_pending WHERE id=1 AND failed_at IS NULL AND available_at BETWEEN 1 AND unixepoch('subsec')*1000").Scan(&attempts); err != nil || attempts != 0 {
 		t.Fatal(attempts, err)
 	}
 

@@ -73,7 +73,7 @@ func (c cli) generateRecords(engine recordgen.Target, tables []schema.Table, che
 		// visible to inspection and allow explicit opt-in via grail.json.
 		if _, explicit := cfg.owners[table.Name]; engine == recordgen.SQLite && !explicit {
 			switch table.Name {
-			case "grail_jobs_pending", "grail_cache_entries", "grail_cache_counters", "grail_cable_messages", "grail_cable_topics":
+			case "grail_jobs_pending", "grail_jobs_pauses", "grail_cache_entries", "grail_cache_counters", "grail_cable_messages", "grail_cable_topics":
 				continue
 			}
 		}

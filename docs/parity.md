@@ -154,8 +154,22 @@ PostgreSQL names a failed execution. SQLite keeps one row per job, so
 [the operator selects a job and generation](../examples/sqlite/README.md#recover-failed-labels).
 This preserves the worker's deduplication key without letting a stale
 command affect a later failure. The [shop upgrade](../COVERAGE.md#sqlite-failure-recovery)
-exercises a printer outage. SQLite still lacks queue statistics, pause,
-priority, concurrency controls, recurring tasks and batches.
+exercises a printer outage. SQLite still lacks priority, concurrency
+controls, recurring tasks and batches.
+
+### Queue controls
+
+Solid Queue [stores pauses](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/app/models/solid_queue/queue.rb)
+and [excludes paused names from claims](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/app/models/solid_queue/queue_selector.rb).
+Its [queue tests](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/test/unit/queue_test.rb)
+cover zero work, pause, resume and ready age. Grail's [SQLite controls](../examples/sqlite/README.md#inspect-and-pause-labels)
+and [PostgreSQL controls](../job/admin.go) keep empty paused queues
+discoverable so operators can resume them. Solid Queue lists names
+from jobs alone. Grail computes fresh counts per call and uses the
+eligibility timestamp for latency. Solid Queue measures from insertion
+into ready executions, which can occur later during dispatch.
+[Claim tests](../COVERAGE.md#sqlite-queue-controls) cover both sides
+of a pause. SQLite currently selects one explicit queue per poll.
 
 ## Supporting application behavior
 

@@ -196,6 +196,8 @@ github.com/mbriggs/grail/job.TestSavepointFailure
 github.com/mbriggs/grail/examples/store.TestDailyProductReport
 github.com/mbriggs/grail/examples/store.TestRetrospectiveReport
 github.com/mbriggs/grail/examples/store.TestReportWindows
+github.com/mbriggs/grail/job/sqlite.TestPausedClaims
+github.com/mbriggs/grail/job/sqlite.TestQueueLatency
 github.com/mbriggs/grail/job/sqlite.TestFailureGeneration
 github.com/mbriggs/grail/job/sqlite.TestInvalidPollers
 github.com/mbriggs/grail/job/sqlite.TestTransactionalDelivery

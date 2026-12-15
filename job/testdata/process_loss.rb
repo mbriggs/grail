@@ -29,8 +29,15 @@ if ARGV.fetch(0) == "claim"
     SolidQueue::Job.create!(queue_name: "delivery", class_name: "Label", scheduled_at: Time.current,
       arguments: { "executions" => 3, "exception_executions" => { "Error" => 1 } })
   end
-  claims = SolidQueue::ReadyExecution.claim(["delivery"], 64, worker.id)
-  raise unless claims.size == 64
+  queue = SolidQueue::Queue.find_by_name("delivery")
+  raise unless SolidQueue::ReadyExecution.claim(["delivery"], 1, worker.id).size == 1
+  2.times { queue.pause }
+  raise unless queue.paused? && queue.size == 63
+  raise unless SolidQueue::ReadyExecution.claim(["delivery"], 64, worker.id).empty?
+  raise unless worker.claimed_executions.count == 1
+  2.times { queue.resume }
+  raise if queue.paused?
+  raise unless SolidQueue::ReadyExecution.claim(["delivery"], 64, worker.id).size == 63
   exit! 23
 end
 

@@ -106,9 +106,12 @@ The application owns retention. Use [bounded trimming](../../cable/README.md#bat
 
 Install the queue in an existing SQLite application with
 `grail generate install --sqlite job` and `grail db:migrate --sqlite FILE`.
-The [inventory migration](db/migrate/20261215134542_create_sqlite_jobs.job.sql)
-already does this for the example. Rollback requires an empty queue,
-including scheduled and failed jobs.
+Repeat both commands for an existing installation to add
+[queue pauses](db/migrate/20261215232014_pause_sqlite_jobs.job.sql).
+Upgrade all workers before relying on pauses. Older workers ignore them.
+The example includes both migrations. Resume all paused queues before
+rolling back the pause table. Dropping the original queue table also
+requires an empty queue, including scheduled and failed jobs.
 
 Import `"github.com/mbriggs/grail/job/sqlite"` as its declared package name `sqlitejob`.
 The [shop](stock.go) declares one queue for the producer and consumer.
@@ -166,10 +169,34 @@ old retry cannot restart a newer failure, even in the same millisecond.
 Use `Labels.Discard(ctx, db, failure.FailureID)` to delete a parked job
 permanently with the same checks.
 
-### Recover failed labels
+### Inspect and pause labels
 
 Set `GRAIL_SQLITE_PATH` to the inventory database file. A generated
 SQLite shop's `bin/grail` sets this automatically for its own database.
+
+```sh
+grail jobs:queues
+grail jobs:pause inventory.labels
+grail jobs:status inventory.labels
+grail jobs:resume inventory.labels
+```
+
+`Labels.Pause(ctx, db)` stops new claims once committed. A printer
+already holding a label can renew and finish it. New stock edits,
+scheduled labels and operator retries still enter the queue. Call
+`Labels.Resume(ctx, db)` to allow new claims. Both operations are
+idempotent. Even empty paused queues appear in `sqlitejob.Queues(ctx, db)`.
+
+`Labels.Stats(ctx, db)` counts ready, scheduled, claimed, expired and
+failed jobs in one snapshot. Expired leases can be reclaimed after
+resume. Latency measures the oldest ready job's time since eligibility,
+including time paused. Legacy immediate jobs stored zero for their due
+time. They count as ready but contribute no age. SQLite has no blocked
+state, so `Blocked` is always zero.
+
+### Recover failed labels
+
+With the same database selected, inspect parked jobs.
 
 ```sh
 grail jobs:failures inventory.labels

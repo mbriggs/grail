@@ -63,6 +63,10 @@ CREATE TABLE product_photos (
     access_token TEXT NOT NULL UNIQUE
 ) STRICT, WITHOUT ROWID
 ;
+CREATE TABLE grail_jobs_pauses (
+ queue TEXT PRIMARY KEY
+) STRICT, WITHOUT ROWID
+;
 CREATE INDEX products_by_category ON products(category_id)
 ;
 CREATE UNIQUE INDEX product_at_warehouse ON placements(product_id, region, warehouse_code)
@@ -88,3 +92,4 @@ INSERT INTO schema_migrations(version) VALUES (2);
 INSERT INTO schema_migrations(version) VALUES (20261213052433);
 INSERT INTO schema_migrations(version) VALUES (20261215134542);
 INSERT INTO schema_migrations(version) VALUES (20261215150000);
+INSERT INTO schema_migrations(version) VALUES (20261215232014);

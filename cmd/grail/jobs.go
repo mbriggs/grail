@@ -236,10 +236,7 @@ func (o jobOptions) forQueue(ctx context.Context, db *pgx.Conn, enc *json.Encode
 		if err != nil {
 			return err
 		}
-		return enc.Encode(struct {
-			job.Stats
-			HumanLatency string
-		}{stats, stats.HumanLatency()})
+		return encodeStats(enc, stats)
 	case "jobs:failures":
 		page, err := q.Failures(ctx, db, after, 100)
 		if err != nil {
@@ -267,4 +264,11 @@ func (o jobOptions) forQueue(ctx context.Context, db *pgx.Conn, enc *json.Encode
 		return enc.Encode(n)
 	}
 	return errors.New(jobsUsage)
+}
+
+func encodeStats(enc *json.Encoder, stats job.Stats) error {
+	return enc.Encode(struct {
+		job.Stats
+		HumanLatency string
+	}{stats, stats.HumanLatency()})
 }

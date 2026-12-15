@@ -21,17 +21,18 @@ func Enqueue(ctx context.Context, tx writer, queue string, payload []byte) error
 
 func EnqueueAt(ctx context.Context, tx writer, queue string, payload []byte, at time.Time) error {
 	// Round up so millisecond storage cannot make a future job eligible early.
-	var due int64
+	var due any
 	if !at.IsZero() {
 		if at.Year() < 1 || at.Year() > 9999 {
 			return ErrSchedule
 		}
-		due = at.UnixMilli()
+		ms := at.UnixMilli()
 		if at.Nanosecond()%1_000_000 != 0 {
-			due++
+			ms++
 		}
+		due = ms
 	}
-	_, err := tx.ExecContext(ctx, "INSERT INTO grail_jobs_pending(queue,payload,available_at) VALUES(?,?,?)", queue, payload, due)
+	_, err := tx.ExecContext(ctx, "INSERT INTO grail_jobs_pending(queue,payload,available_at) VALUES(?,?,coalesce(?,"+now+"))", queue, payload, due)
 	return err
 }
 
@@ -43,14 +44,15 @@ type Claim struct {
 }
 
 const (
-	now      = "CAST(unixepoch('subsec') * 1000 AS INTEGER)"
+	NowSQL   = "CAST(unixepoch('subsec') * 1000 AS INTEGER)"
+	now      = NowSQL
 	deadline = now + "+?"
 	owned    = " WHERE id=? AND token=? AND available_at>" + now
 )
 
 const claimSQL = `UPDATE grail_jobs_pending
  SET token=?, attempts=attempts+1, available_at=` + deadline + `
- WHERE id=CASE WHEN EXISTS(
+ WHERE id=CASE WHEN NOT EXISTS (SELECT 1 FROM grail_jobs_pauses WHERE queue=?3) AND EXISTS(
    SELECT 1 FROM grail_jobs_pending INDEXED BY grail_jobs_ready
    WHERE queue=?3 AND failed_at IS NULL AND available_at<=` + now + `)
  THEN coalesce(
@@ -85,7 +87,7 @@ func (c Claim) Renew(ctx context.Context, db writer) error {
 // Release returns interrupted work after the handler has stopped. Reuse
 // the attempt budget, never the claim token.
 func (c Claim) Release(ctx context.Context, db writer) error {
-	return c.apply(ctx, db, "UPDATE grail_jobs_pending SET available_at=0, token=NULL, attempts=attempts-1")
+	return c.apply(ctx, db, "UPDATE grail_jobs_pending SET available_at="+now+", token=NULL, attempts=attempts-1")
 }
 
 // Finish can share a transaction with the handler's database effects.

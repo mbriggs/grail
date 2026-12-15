@@ -573,6 +573,25 @@ For negative controls, remove the decoded double-slash check in
 `LocalPath` or accept any two checkbox values in `params.Checkbox`.
 The seeds reject both mutations (`/%2Fhost` and reversed controls).
 
+## SQLite queue controls
+
+Before the claim predicate changed, [TestPausedClaims](job/sqlite/admin_test.go)
+took a retried label from a paused queue. Two WAL connections now
+exercise a live claim, retry, new enqueue, future scheduling, renewal,
+completion, unrelated mail delivery and expired lease recovery across
+pause and resume. A separate test reads status before and after the pause
+commits. [Migration tests](job/sqlite/transaction_test.go) reject dropping
+an active pause and reapply the migration over a parked job.
+[The CLI](cmd/grail/jobs_test.go) lists an empty paused queue and checks
+repeated commands. The [upgraded shop](cmd/grail/release_test.go) pauses
+before retry, checks one ready job, resumes and delivers.
+
+The [live Solid Queue trace](job/testdata/process_loss.rb) claims one
+job, pauses twice, observes 63 ready and no new claims, resumes twice
+and claims the other 63 before the worker exits. This runs on PostgreSQL.
+SQLite checks the same pause boundary locally. The tests do not measure
+status query cost on large queues or coordinate a mixed-version rollout.
+
 ## SQLite failure recovery
 
 [TestSQLiteJobRecovery](cmd/grail/jobs_test.go) initially failed with

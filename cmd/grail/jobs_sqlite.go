@@ -13,6 +13,8 @@ import (
 )
 
 const sqliteJobsUsage = `SQLite jobs (GRAIL_SQLITE_PATH)
+grail jobs:queues
+grail jobs:status|jobs:pause|jobs:resume QUEUE
 grail jobs:failures QUEUE [failure-JOB-GENERATION]
 grail jobs:retry|jobs:discard QUEUE failure-JOB-GENERATION [...]`
 
@@ -24,11 +26,29 @@ func sqliteJobs(ctx context.Context, path string, args []string, out io.Writer) 
 		}
 	}
 	op := args[0]
+	enc := json.NewEncoder(out)
+	if op == "jobs:queues" && len(args) == 1 {
+		db, err := sqlitefile.Open(path, true)
+		if err != nil {
+			return err
+		}
+		defer db.Close()
+		names, err := sqlitejob.Queues(ctx, db)
+		if err != nil {
+			return err
+		}
+		return enc.Encode(names)
+	}
 	if len(args) < 2 || strings.TrimSpace(args[1]) == "" || strings.HasPrefix(args[1], "-") {
 		return errors.New(sqliteJobsUsage)
 	}
 	q := sqlitejob.Queue[any](args[1])
 	switch op {
+	case "jobs:status", "jobs:pause", "jobs:resume":
+		if len(args) != 2 {
+			return errors.New(sqliteJobsUsage)
+		}
+		return sqliteQueueCommand(ctx, path, q, op, enc)
 	case "jobs:failures":
 		if len(args) > 3 {
 			return errors.New(sqliteJobsUsage)
@@ -40,15 +60,42 @@ func sqliteJobs(ctx context.Context, path string, args []string, out io.Writer) 
 	default:
 		return errors.New(sqliteJobsUsage)
 	}
+	return sqliteFailureCommand(ctx, path, q, op, args[2:], enc)
+}
+
+func sqliteQueueCommand(ctx context.Context, path string, q sqlitejob.Queue[any], op string, enc *json.Encoder) error {
+	if op == "jobs:status" {
+		db, err := sqlitefile.Open(path, true)
+		if err != nil {
+			return err
+		}
+		defer db.Close()
+		stats, err := q.Stats(ctx, db)
+		if err != nil {
+			return err
+		}
+		return encodeStats(enc, stats)
+	}
+	db, err := sqlitefile.OpenExisting(path)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	if op == "jobs:pause" {
+		return q.Pause(ctx, db)
+	}
+	return q.Resume(ctx, db)
+}
+
+func sqliteFailureCommand(ctx context.Context, path string, q sqlitejob.Queue[any], op string, args []string, enc *json.Encoder) error {
 	var ids []sqlitejob.FailureID
-	for _, raw := range args[2:] {
+	for _, raw := range args {
 		var id sqlitejob.FailureID
 		if _, err := fmt.Sscanf(raw, "failure-%d-%d", &id.JobID, &id.Generation); err != nil || id.JobID <= 0 || id.Generation <= 0 || sqliteFailureID(id) != raw {
 			return fmt.Errorf("invalid SQLite failure ID %q (expected failure-JOB-GENERATION)", raw)
 		}
 		ids = append(ids, id)
 	}
-	enc := json.NewEncoder(out)
 	if op == "jobs:failures" {
 		var after int64
 		if len(ids) > 0 {
