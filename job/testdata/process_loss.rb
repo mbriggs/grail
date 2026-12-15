@@ -35,6 +35,14 @@ if ARGV.fetch(0) == "claim"
     raise unless claimed.sole.job_id == ordered.fetch(offset - 1).id
   end
   SolidQueue::Job.where(queue_name: "labels").delete_all
+  # Global priority, literal prefix ordering, then an explicit queue list.
+  [["print_2", -10], ["print_1", 5], ["print_2", -1], ["printX2", -2]].each do |name, priority|
+    SolidQueue::Job.create!(queue_name: name, priority: priority, class_name: "Label", arguments: {}, scheduled_at: Time.current)
+  end
+  [[["*"], "print_2"], [["print_*"], "print_1"], [%w[print_2 printX2], "print_2"], [["*"], "printX2"]].each do |patterns, name|
+    raise unless SolidQueue::ReadyExecution.claim(patterns, 1, worker.id).sole.job.queue_name == name
+  end
+  SolidQueue::Job.where(queue_name: %w[print_1 print_2 printX2]).delete_all
   64.times do
     SolidQueue::Job.create!(queue_name: "delivery", class_name: "Label", scheduled_at: Time.current,
       arguments: { "executions" => 3, "exception_executions" => { "Error" => 1 } })

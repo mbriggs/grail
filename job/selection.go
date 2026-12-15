@@ -5,11 +5,10 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"slices"
-	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mbriggs/grail/internal/jobrun"
 )
 
 // Handler binds one queue to its decoder, execution mode and retry rules.
@@ -57,54 +56,22 @@ type selection struct {
 }
 
 func selectQueues(patterns []string, handlers []Handler) (selection, error) {
-	s := selection{global: len(patterns) == 0, handlers: make(map[string]Handler)}
+	s := selection{handlers: make(map[string]Handler)}
 	var names []string
 	for _, h := range handlers {
 		if h.err != nil {
 			return selection{}, h.err
 		}
-		if h.name == "" || strings.TrimSpace(h.name) != h.name || strings.Contains(h.name, "*") || !validText(h.name) || h.tx == nil && h.external == nil {
+		if h.tx == nil && h.external == nil {
 			return selection{}, fmt.Errorf("job: invalid handler for %q", h.name)
-		}
-		if _, ok := s.handlers[h.name]; ok {
-			return selection{}, fmt.Errorf("job: duplicate handler for %q", h.name)
 		}
 		s.handlers[h.name] = h
 		names = append(names, h.name)
 	}
-	slices.Sort(names)
-	seen := make(map[string]bool)
-	for _, raw := range patterns {
-		p := strings.TrimSpace(raw)
-		if p == "*" {
-			s.global = true
-			continue
-		}
-		prefix, partial := strings.CutSuffix(p, "*")
-		if p == "" || strings.Contains(prefix, "*") {
-			return selection{}, fmt.Errorf("job: invalid pattern %q", raw)
-		}
-		matched := false
-		for _, name := range names {
-			if name != prefix && (!partial || !strings.HasPrefix(name, prefix)) {
-				continue
-			}
-			matched = true
-			if seen[name] {
-				continue
-			}
-			s.names = append(s.names, name)
-			seen[name] = true
-		}
-		if !matched {
-			return selection{}, fmt.Errorf("job: no registered queue matches %q", raw)
-		}
-	}
-	if s.global {
-		s.names = names
-	}
-	if len(s.names) == 0 {
-		return selection{}, errors.New("job: no registered queues")
+	var err error
+	s.names, s.global, err = jobrun.SelectQueues(patterns, names)
+	if err != nil {
+		return selection{}, err
 	}
 	for _, name := range s.names {
 		s.sizes = append(s.sizes, s.handlers[name].batch)

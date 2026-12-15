@@ -57,7 +57,7 @@ func TestLostFailure(t *testing.T) {
 			case "invalid":
 				failure = jobrun.ErrInvalidPayload
 			}
-			worked, err := r.PerformOne(ctx, db, func(ctx context.Context, _ int64, _ []byte) error {
+			worked, err := r.Handle(func(ctx context.Context, _ int64, _ []byte) error {
 				expire(t, other)
 				var err error
 				replacement, err = Take(ctx, other, "q")
@@ -65,7 +65,7 @@ func TestLostFailure(t *testing.T) {
 					t.Fatal(err)
 				}
 				return failure
-			})
+			}).PerformOne(ctx, db)
 			if !worked || !errors.Is(err, ErrLost) || !errors.Is(err, failure) {
 				t.Fatal(worked, err)
 			}
@@ -109,7 +109,7 @@ func TestBusyAcknowledgement(t *testing.T) {
 		return nil
 	}
 	for _, want := range []bool{true, false} {
-		worked, err := r.PerformOne(ctx, db, handle)
+		worked, err := r.Handle(handle).PerformOne(ctx, db)
 		if busy, ok := errors.AsType[*driver.Error](err); !ok || busy.Code() != sqlite3.SQLITE_BUSY || worked != want {
 			t.Fatal(worked, err)
 		}
@@ -118,11 +118,11 @@ func TestBusyAcknowledgement(t *testing.T) {
 		t.Fatal(err)
 	}
 	expire(t, other)
-	worked, err := r.PerformOne(ctx, db, handle)
+	worked, err := r.Handle(handle).PerformOne(ctx, db)
 	if !worked || !errors.Is(err, errExpired) || calls != 1 {
 		t.Fatal(worked, err, calls)
 	}
-	if worked, err := r.PerformOne(ctx, db, handle); worked || err != nil {
+	if worked, err := r.Handle(handle).PerformOne(ctx, db); worked || err != nil {
 		t.Fatal(worked, err)
 	}
 }
@@ -178,7 +178,7 @@ func BenchmarkDelivery(b *testing.B) {
 					if err := c.Finish(ctx, db); err != nil {
 						b.Fatal(err)
 					}
-				} else if ok, err := r.PerformOne(ctx, db, func(context.Context, int64, []byte) error { return nil }); !ok || err != nil {
+				} else if ok, err := r.Handle(func(context.Context, int64, []byte) error { return nil }).PerformOne(ctx, db); !ok || err != nil {
 					b.Fatal(ok, err)
 				}
 			}

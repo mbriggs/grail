@@ -109,7 +109,7 @@ func TestNilTxHandler(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := Runner{Queue: "q", Attempts: 1}
-	if worked, err := r.PerformOneTx(ctx, db, nil); worked || !errors.Is(err, ErrSchedule) {
+	if worked, err := r.HandleTx(nil).PerformOne(ctx, db); worked || !errors.Is(err, ErrSchedule) {
 		t.Fatalf("worked %v, error %v", worked, err)
 	}
 	if c, err := Take(ctx, db, "q"); err != nil || c.Attempt != 1 {

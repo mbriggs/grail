@@ -17,6 +17,7 @@ import (
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/job"
+	queues "github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 )
@@ -399,7 +400,7 @@ func TestLabelWorkerFailures(t *testing.T) {
 }
 
 func BenchmarkLabelTransaction(b *testing.B) {
-	for _, name := range []string{"manual", "typed"} {
+	for _, name := range []string{"manual", "typed", "global", "ordered"} {
 		b.Run(name, func(b *testing.B) {
 			ctx := b.Context()
 			db, err := Open(ctx, filepath.Join(b.TempDir(), "shop.db"))
@@ -410,15 +411,30 @@ func BenchmarkLabelTransaction(b *testing.B) {
 			if _, err := db.ExecContext(ctx, "CREATE TABLE printed(revision INTEGER NOT NULL)"); err != nil {
 				b.Fatal(err)
 			}
-			poll := Labels.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, _ int64, change StockChange) error {
+			handle := func(ctx context.Context, tx *sqlite.Tx, _ int64, change StockChange) error {
 				_, err := tx.ExecContext(ctx, "INSERT INTO printed VALUES(?)", change.Revision)
 				return err
-			})
+			}
+			poll := Labels.PollTx(db, handle)
+			if name == "global" || name == "ordered" {
+				var patterns []string
+				if name == "ordered" {
+					patterns = []string{"mail", "inventory.*", "reports"}
+				}
+				idle := func(context.Context, int64, int) error { return errors.New("wrong queue") }
+				poll, err = queues.Select(db, patterns,
+					queues.Runner[int]{Queue: "mail"}.Handle(idle),
+					queues.Runner[StockChange]{Queue: Labels}.HandleTx(handle),
+					queues.Runner[int]{Queue: "reports"}.Handle(idle))
+				if err != nil {
+					b.Fatal(err)
+				}
+			}
 			for b.Loop() {
 				if err := Labels.Enqueue(ctx, db, StockChange{1, 5, 2}); err != nil {
 					b.Fatal(err)
 				}
-				if name == "typed" {
+				if name != "manual" {
 					if worked, err := poll(ctx); !worked || err != nil {
 						b.Fatal(worked, err)
 					}

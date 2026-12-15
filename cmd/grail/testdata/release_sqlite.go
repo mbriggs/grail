@@ -35,14 +35,37 @@ func TestUpgrade(t *testing.T) {
 		}
 		return
 	}
-	poll := q.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, _ int64, name string) error {
-		_, err := domain.Products.Create(ctx, tx, domain.Products.Name.Set(name), domain.Products.InventoryCount.Set(1))
-		return err
-	})
-	for _, want := range []bool{true, false} {
+	const check sqlitejob.Queue[int] = "shop.check"
+	if err := check.Enqueue(ctx, db, 1); err != nil {
+		t.Fatal(err)
+	}
+	checked := false
+	poll, err := sqlitejob.Select(db, nil,
+		sqlitejob.Runner[int]{Queue: check}.Handle(func(ctx context.Context, _ int64, want int) error {
+			var n int
+			if err := db.QueryRowContext(ctx, "SELECT count(*) FROM products WHERE name='Tea'").Scan(&n); err != nil {
+				return err
+			}
+			if n != want {
+				return errors.New("check ran before printing")
+			}
+			checked = true
+			return nil
+		}),
+		sqlitejob.Runner[string]{Queue: q}.HandleTx(func(ctx context.Context, tx *sqlite.Tx, _ int64, name string) error {
+			_, err := domain.Products.Create(ctx, tx, domain.Products.Name.Set(name), domain.Products.InventoryCount.Set(1))
+			return err
+		}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []bool{true, true, false} {
 		if worked, err := poll(ctx); err != nil || worked != want {
 			t.Fatal(worked, err)
 		}
+	}
+	if !checked {
+		t.Fatal("check did not run")
 	}
 	var n int
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM products WHERE name='Tea'").Scan(&n); err != nil || n != 1 {

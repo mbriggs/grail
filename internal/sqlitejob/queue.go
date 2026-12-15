@@ -6,6 +6,8 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/mbriggs/grail/internal/jobrun"
@@ -50,9 +52,11 @@ const (
 	owned    = " WHERE id=? AND token=? AND available_at>" + now
 )
 
-const claimSQL = `UPDATE grail_jobs_pending
+const claimUpdate = `UPDATE grail_jobs_pending
  SET token=?, attempts=attempts+1, available_at=` + deadline + `
- WHERE id=CASE WHEN NOT EXISTS (SELECT 1 FROM grail_jobs_pauses WHERE queue=?3) AND EXISTS(
+ WHERE id=`
+
+const candidate = `CASE WHEN NOT EXISTS (SELECT 1 FROM grail_jobs_pauses WHERE queue=?3) AND EXISTS(
    SELECT 1 FROM grail_jobs_pending INDEXED BY grail_jobs_ready
    WHERE queue=?3 AND failed_at IS NULL AND available_at<=` + now + `)
  THEN coalesce(
@@ -68,8 +72,9 @@ const claimSQL = `UPDATE grail_jobs_pending
      WHERE queue=?3 AND failed_at IS NULL AND available_at<=` + now + `)
    ELSE (SELECT id FROM grail_jobs_pending INDEXED BY grail_jobs_ready
     WHERE queue=?3 AND failed_at IS NULL AND available_at<=` + now + `
-    ORDER BY priority,id LIMIT 1) END) END
- RETURNING id,attempts,payload`
+    ORDER BY priority,id LIMIT 1) END) END`
+
+const claimSQL = claimUpdate + candidate + " RETURNING id,attempts,payload"
 
 // Take checks eligibility and updates the lease in one writer turn.
 // A due job among the first 128 in priority order beats every later
@@ -112,4 +117,36 @@ func (c Claim) apply(ctx context.Context, tx writer, statement string, args ...a
 		return ErrLost
 	}
 	return err
+}
+
+// Selector binds the registered queue names once. Each poll compares at
+// most one eligible candidate per name in the same statement as the lease.
+type Selector struct {
+	query string
+	names string
+}
+
+func NewSelector(names []string, global bool) (Selector, error) {
+	encoded, err := json.Marshal(names)
+	if err != nil {
+		return Selector{}, err
+	}
+	order := "selected.key"
+	if global {
+		order = "p.priority,p.id"
+	}
+	query := claimUpdate + `(SELECT p.id FROM json_each(?3) AS selected
+ CROSS JOIN grail_jobs_pending AS p ON p.id=` + strings.ReplaceAll(candidate, "?3", "selected.value") +
+		" ORDER BY " + order + " LIMIT 1) RETURNING id,attempts,payload,queue"
+	return Selector{query, string(encoded)}, nil
+}
+
+func (s Selector) Take(ctx context.Context, db *sql.DB) (Claim, string, error) {
+	c := Claim{token: rand.Text()}
+	var name string
+	err := db.QueryRowContext(ctx, s.query, c.token, jobrun.Lease.Milliseconds(), s.names).Scan(&c.ID, &c.Attempt, &c.Payload, &name)
+	if err != nil {
+		return Claim{}, "", err
+	}
+	return c, name, nil
 }

@@ -183,6 +183,11 @@ github.com/mbriggs/grail/internal/dispatch.TestContentHistories
 github.com/mbriggs/grail/internal/dispatch.TestLayoutPriority
 github.com/mbriggs/grail/internal/keycmp.TestFloatKeys
 github.com/mbriggs/grail/internal/sqlitejob.TestCanceledWriter
+github.com/mbriggs/grail/job.TestSelectionPatterns
+github.com/mbriggs/grail/job.TestSelectedClaims
+github.com/mbriggs/grail/job/sqlite.TestSelectedClaims
+github.com/mbriggs/grail/job/sqlite.TestInvalidSelection
+github.com/mbriggs/grail/internal/sqlitejob.TestClaimPlan
 github.com/mbriggs/grail/internal/sqlitejob.TestClaimPriority
 github.com/mbriggs/grail/job/sqlite.TestPriorityRetry
 github.com/mbriggs/grail/internal/sqlitejob.TestDelayedWrite

@@ -9,11 +9,11 @@ import (
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
-func (r Runner) PerformOneTx(ctx context.Context, db *sql.DB, handle func(context.Context, *sqlite.Tx, int64, []byte) error) (bool, error) {
+func (r Runner) HandleTx(handle func(context.Context, *sqlite.Tx, int64, []byte) error) Handler {
 	if handle == nil {
-		return false, ErrSchedule
+		return Handler{}
 	}
-	return r.perform(ctx, db, func(r Runner, c Claim, _ time.Time) error {
+	return r.bind(func(ctx context.Context, db *sql.DB, r Runner, c Claim, _ time.Time) error {
 		work := jobrun.AttemptContext(ctx, r.Queue, c.ID, c.Attempt, "")
 		return r.transaction(work, db, c, func(tx *sqlite.Tx) error { return handle(work, tx, c.ID, c.Payload) })
 	})

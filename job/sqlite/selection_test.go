@@ -1,0 +1,112 @@
+package sqlitejob
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record/sqlite"
+)
+
+func TestSelectedClaims(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	db, other := openQueue(t)
+	const a Queue[int] = "print_1"
+	const b Queue[string] = "print_2"
+	const c Queue[string] = "printX2"
+	const unknown Queue[string] = "unknown"
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(unknown.EnqueueWith(ctx, db, "leave", Options{Priority: -200}))
+	check(c.EnqueueWith(ctx, db, "wildcard", Options{Priority: -100}))
+	check(c.Pause(ctx, db))
+	check(b.Enqueue(ctx, db, "tie"))
+	check(a.Enqueue(ctx, db, 1))
+	check(b.EnqueueWith(ctx, db, "urgent", Options{Priority: -10}))
+	check(a.EnqueueWith(ctx, db, 2, Options{Priority: 5}))
+	check(b.EnqueueWith(ctx, db, "later", Options{Priority: -150, At: time.Now().Add(time.Hour)}))
+	_, err := db.ExecContext(ctx, "CREATE TABLE printed(value INTEGER)")
+	check(err)
+	var got any
+	offline := errors.New("offline")
+	handlers := []Handler{
+		Runner[string]{Queue: b}.Handle(func(work context.Context, _ int64, v string) error { got = v; return db.PingContext(work) }),
+		Runner[int]{Queue: a, Attempts: 1}.HandleTx(func(work context.Context, tx *sqlite.Tx, _ int64, v int) error {
+			got = v
+			if _, err := tx.ExecContext(work, "INSERT INTO printed VALUES(?)", v); err != nil {
+				return err
+			}
+			if v == 2 {
+				return offline
+			}
+			return nil
+		}),
+		Runner[string]{Queue: c}.Handle(func(_ context.Context, _ int64, v string) error { got = v; return nil }),
+	}
+	build := func(patterns ...string) job.Poll {
+		t.Helper()
+		poll, err := Select(db, patterns, handlers...)
+		check(err)
+		return poll
+	}
+	all, ordered, prefix := build("*"), build("print_1", "print_*"), build("print_*")
+	run := func(poll job.Poll, want any, failure error) {
+		t.Helper()
+		got = nil
+		worked, err := poll(ctx)
+		if worked != (want != nil) || got != want || !errors.Is(err, failure) {
+			t.Fatalf("got %v, %v, %v want %v, %v", worked, got, err, want, failure)
+		}
+	}
+	run(all, "urgent", nil)
+	run(all, "tie", nil)
+	check(b.EnqueueWith(ctx, db, "last", Options{Priority: -10}))
+	check(c.Resume(ctx, other))
+	run(ordered, 1, nil)
+	run(prefix, 2, offline)
+	run(prefix, "last", nil)
+	run(prefix, nil, nil)
+	run(all, "wildcard", nil)
+	run(all, nil, nil)
+	var printed int
+	check(other.QueryRowContext(ctx, "SELECT count(*) FROM printed").Scan(&printed))
+	failed, err := a.Failures(ctx, other, 0, 2)
+	check(err)
+	if printed != 1 || len(failed) != 1 || failed[0].Attempts != 1 {
+		t.Fatal(printed, failed)
+	}
+	s, err := unknown.Stats(ctx, other)
+	check(err)
+	if s.Ready != 1 {
+		t.Fatal(s)
+	}
+}
+
+func TestInvalidSelection(t *testing.T) {
+	db, _ := openQueue(t)
+	fn := func(context.Context, int64, int) error { return nil }
+	h := Runner[int]{Queue: "a"}.Handle(fn)
+	for _, bad := range []Handler{{}, h, Runner[int]{Queue: "b"}.Handle(nil), Runner[int]{Queue: "c", Attempts: -1}.Handle(fn), Runner[int]{Queue: "a*"}.Handle(fn)} {
+		if _, err := Select(db, nil, h, bad); err == nil {
+			t.Fatal("accepted invalid handler")
+		}
+	}
+	for _, p := range []string{"", "missing", "a**", "a*b"} {
+		if _, err := Select(db, []string{p}, h); err == nil {
+			t.Fatal(p)
+		}
+	}
+	if _, err := Select(nil, nil, h); err == nil {
+		t.Fatal("nil database")
+	}
+	if _, err := Select(db, nil); err == nil {
+		t.Fatal("empty registry")
+	}
+}

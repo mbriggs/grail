@@ -14,27 +14,45 @@ import (
 
 func TestClaimPlan(t *testing.T) {
 	db, _ := openQueue(t)
-	rows, err := db.QueryContext(t.Context(), "EXPLAIN QUERY PLAN "+claimSQL, "token", 60000, "labels")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-	var plan strings.Builder
-	for rows.Next() {
-		var id, parent, unused int
-		var detail string
-		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+	check := func(query, arg string, multi bool) {
+		t.Helper()
+		rows, err := db.QueryContext(t.Context(), "EXPLAIN QUERY PLAN "+query, "token", 60000, arg)
+		if err != nil {
 			t.Fatal(err)
 		}
-		plan.WriteString(detail + "\n")
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	for _, index := range []string{"grail_jobs_priority", "grail_jobs_ready"} {
-		if !strings.Contains(plan.String(), index+" (queue=?") || strings.Count(plan.String(), "TEMP B-TREE") > 1 {
-			t.Fatal(plan.String())
+		defer rows.Close()
+		var plan strings.Builder
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+				t.Fatal(err)
+			}
+			plan.WriteString(detail + "\n")
 		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		sorts := 1
+		if multi {
+			sorts++
+			if !strings.Contains(plan.String(), "SEARCH p USING INTEGER PRIMARY KEY") {
+				t.Fatal(plan.String())
+			}
+		}
+		for _, index := range []string{"grail_jobs_priority", "grail_jobs_ready"} {
+			if !strings.Contains(plan.String(), index+" (queue=?") || strings.Count(plan.String(), "TEMP B-TREE") > sorts {
+				t.Fatal(plan.String())
+			}
+		}
+	}
+	check(claimSQL, "labels", false)
+	for _, global := range []bool{true, false} {
+		sel, err := NewSelector([]string{"labels", "mail", "reports"}, global)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(sel.query, sel.names, true)
 	}
 }
 
@@ -86,16 +104,27 @@ func BenchmarkClaimWriterWait(b *testing.B) {
 		{"deep", 20000, 20000},
 		{"mixed", 20000, 20000},
 		{"urgent", 32, 20000},
+		{"global", 32, 20000},
+		{"ordered", 32, 20000},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			db, other := backlog(b, tc.ahead, tc.due)
 			ctx := b.Context()
 			want := int64(tc.ahead + 1)
-			if tc.name == "mixed" || tc.name == "urgent" {
+			multi := tc.name == "global" || tc.name == "ordered"
+			if tc.name == "mixed" || tc.name == "urgent" || multi {
 				want = int64(tc.ahead + tc.due)
 				if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET priority=CASE WHEN id<=? THEN -10 WHEN id=? THEN -5 ELSE id%4 END", tc.ahead, want); err != nil {
 					b.Fatal(err)
 				}
+			}
+			query, arg := claimSQL, "labels"
+			if multi {
+				sel, err := NewSelector([]string{"mail", "labels", "reports"}, tc.name == "global")
+				if err != nil {
+					b.Fatal(err)
+				}
+				query, arg = sel.query, sel.names
 			}
 			var total time.Duration
 			for b.Loop() {
@@ -113,7 +142,17 @@ func BenchmarkClaimWriterWait(b *testing.B) {
 				start := time.Now()
 				go func() {
 					var c Claim
-					err := tx.QueryRowContext(ctx, claimSQL, "token", 60000, "labels").Scan(&c.ID, &c.Attempt, &c.Payload)
+					row := tx.QueryRowContext(ctx, query, "token", 60000, arg)
+					var err error
+					if multi {
+						var name string
+						err = row.Scan(&c.ID, &c.Attempt, &c.Payload, &name)
+						if name != "labels" {
+							err = errors.Join(err, errors.New("wrong queue"))
+						}
+					} else {
+						err = row.Scan(&c.ID, &c.Attempt, &c.Payload)
+					}
 					if c.ID != want || c.Attempt != 1 || len(c.Payload) != 1 || c.Payload[0] != 1 {
 						err = errors.Join(err, errors.New("wrong claim"))
 					}

@@ -573,6 +573,26 @@ For negative controls, remove the decoded double-slash check in
 `LocalPath` or accept any two checkbox values in `params.Checkbox`.
 The seeds reject both mutations (`/%2Fhost` and reversed controls).
 
+## SQLite queue selection
+
+[Both engines](internal/jobrun/selection.go) validate the same names,
+duplicates and prefix patterns at registration. The [live Solid Queue
+trace](job/testdata/process_loss.rb) checks global priority, literal
+underscores in prefixes and explicit queue order. [SQLite](job/sqlite/selection_test.go)
+mixes integer and string handlers, including a paused queue, ties,
+future work and a more urgent unregistered job. A transaction inserts
+a row then fails. Only the earlier successful insert remains, and the
+job parks under its own attempt budget. An external handler uses the
+same one-connection pool after claim.
+
+The [upgraded shop](cmd/grail/testdata/release_sqlite.go) retries a
+high-priority print job before a second handler checks the committed
+product count. [Plan checks](internal/sqlitejob/backlog_test.go) require
+both queue indexes and a primary-key lookup for selected jobs.
+[Writer measurements](examples/sqlite/README.md#writer-cost-across-queues)
+cover two idle queues alongside one busy queue. They do not bound
+writer wait across many deep backlogs.
+
 ## SQLite priority
 
 The [Solid Queue trace](job/testdata/process_loss.rb) and
@@ -2772,7 +2792,7 @@ separate overlapping work from later replays.
 | Recurring scheduler scale | solid_queue recurring_task.rb, scheduler/recurring_schedule.rb, recurring_execution.rb and integration/recurring_tasks_test.rb | [Paged reads, concurrent schedulers, isolated errors, stale selections and cancellation](job/tick_test.go), [atomic enqueue](job/migrations/001_job_baseline.sql), [Campfire maintenance](examples/campfire/socket_test.go), [operating limits](job/README.md#scheduling-a-backlog) |
 | Recurring calendars | solid_queue recurring_task.rb and recurring_task_test.rb, Rails ActiveSupport::TimeZone::MAPPING, Fugit 1.14.0 and EtOrbi 1.4.2 | [1,008 reference instants including weekday windows and all eight recurring aliases](job/testdata/calendar.json), [1,152 Sunday runs with selected seconds across both Toronto clock changes](job/testdata/calendar.rb), [1,250 hourly and quarter-hourly windows including 25 rejected midnight endpoints, all 1,440 named clock minutes, 511 clock lists checked for extra runs, 3,600 minute offsets and steps through hour rollover, 49 daily from/to ranges checked against explicit weekday schedules, 343 weekday transitions at opening and after the final quarter-hour in both clause orders, 3,584 stepped weekday comparisons, 19,248 wrapping clock and calendar field cases, 1,225 stepped ranges starting or ending at hour 24, 961 inclusive date windows in leap and common years, 744 month-end ranges across 28–31 day months, all 48 month and date combinations for days 28–31 with Monday, all forward and backward monthly dates in 2024 and 2100, day unions and intersections, 5,250 week-cycle transitions, weekday positions from either end of each month in 2024–2026, clock changes, all signed quarter-hour offsets through 14 hours, zone precedence, replica handoff and parser fuzzing](job/calendar_test.go), [Stockroom recurring inventory](examples/store/report_test.go), [stored next dates across February](job/recurring_test.go), [Rails name generation](job/testdata/zones.rb), [Campfire schedule upgrade](examples/campfire/maintenance_test.go) |
 | Recurring jobs | solid_queue recurring_task.rb, recurring_execution.rb, scheduler/recurring_schedule.rb and recurring_tasks_test.rb | [Schedules, concurrent claims, isolation, dynamic tasks and rollback](job/recurring_test.go), [typed producer hooks, replay, veto and commit failures](job/scheduled_producer_test.go), [idle trim suppression](examples/campfire/maintenance_test.go), [Campfire expiry across transactions](examples/campfire/invitation_test.go) checks 501 rows in each backlog separately, one job ID, live links and the current schedule marker, [operating differences](job/README.md#recurring-tasks) |
-| Typed multi-queue workers | solid_queue queue_selector.rb, ready_execution.rb and ready_execution_test.rb | [Global and ordered claims, literal prefixes, pause, locks and retry boundaries](job/selection_test.go), [Campfire disabled mail](examples/campfire/invitation_test.go), [selection differences](job/README.md#selecting-queues) |
+| Typed multi-queue workers | solid_queue queue_selector.rb, ready_execution.rb and ready_execution_test.rb | [Global and ordered claims, literal prefixes, pause, locks and retry boundaries](job/selection_test.go), [SQLite typed handlers](#sqlite-queue-selection), [Campfire disabled mail](examples/campfire/invitation_test.go), [selection differences](job/README.md#selecting-queues) |
 | Immediate job admission | solid_queue semaphore.rb and integration/concurrency_controls_test.rb | [Atomic bulk admission and release, contended callbacks, expired capacity transfer across migrations and last-holder races](job/admission_test.go), [Campfire recipient cleanup](examples/campfire/invitation_test.go) |
 | Scheduled job limits | solid_queue scheduled_execution.rb and concurrency controls, PostgreSQL admission | [Future batch advisory lock count, shared limits under concurrent writes, key cleanup, migration and rollback](job/scheduled_limits_test.go) |
 | Dedicated dispatchers | solid_queue dispatcher.rb, dispatcher/maintenance.rb, batch/sweepable.rb, configuration.rb, scheduled_execution.rb and unit/dispatcher_test.rb | [Live defaults, global ordering, competing instances, failed callback pages, cancellation, restart, process metadata, hooks and downgrade](job/dispatcher_test.go), [CLI admission](cmd/grail/jobs_test.go), [Campfire verification recovery](examples/campfire/invitation_test.go) |

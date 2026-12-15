@@ -25,18 +25,23 @@ type Runner struct {
 	Wait     time.Duration
 }
 
-func (r Runner) PerformOne(ctx context.Context, db *sql.DB, handle func(context.Context, int64, []byte) error) (bool, error) {
-	if handle == nil {
-		return false, ErrSchedule
+type Handler struct {
+	Queue string
+	Run   func(context.Context, *sql.DB, Claim, time.Time) error
+}
+
+func (r Runner) Handle(fn func(context.Context, int64, []byte) error) Handler {
+	if fn == nil {
+		return Handler{}
 	}
-	return r.perform(ctx, db, func(r Runner, c Claim, polled time.Time) error {
-		return r.execute(ctx, db, c, polled, handle)
+	return r.bind(func(ctx context.Context, db *sql.DB, r Runner, c Claim, polled time.Time) error {
+		return r.execute(ctx, db, c, polled, fn)
 	})
 }
 
-func (r Runner) perform(ctx context.Context, db *sql.DB, run func(Runner, Claim, time.Time) error) (bool, error) {
-	if db == nil || r.Queue == "" || r.Attempts < 0 || r.Wait < 0 {
-		return false, ErrSchedule
+func (r Runner) bind(run func(context.Context, *sql.DB, Runner, Claim, time.Time) error) Handler {
+	if r.Queue == "" || r.Attempts < 0 || r.Wait < 0 {
+		return Handler{}
 	}
 	if r.Attempts == 0 {
 		r.Attempts = 5
@@ -44,15 +49,24 @@ func (r Runner) perform(ctx context.Context, db *sql.DB, run func(Runner, Claim,
 	if r.Wait == 0 {
 		r.Wait = 3 * time.Second
 	}
+	return Handler{Queue: r.Queue, Run: func(ctx context.Context, db *sql.DB, c Claim, polled time.Time) error {
+		return run(ctx, db, r, c, polled)
+	}}
+}
+
+func (h Handler) PerformOne(ctx context.Context, db *sql.DB) (bool, error) {
+	if db == nil || h.Run == nil {
+		return false, ErrSchedule
+	}
 	polled := time.Now()
-	c, err := Take(ctx, db, r.Queue)
+	c, err := Take(ctx, db, h.Queue)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	return true, run(r, c, polled)
+	return true, h.Run(ctx, db, c, polled)
 }
 
 func (r Runner) execute(ctx context.Context, db *sql.DB, c Claim, polled time.Time, handle func(context.Context, int64, []byte) error) error {

@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"time"
 
-	"github.com/mbriggs/grail/internal/jobrun"
 	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -78,19 +77,7 @@ func (q Queue[T]) Poll(db *sql.DB, handle func(context.Context, int64, T) error)
 
 // Poll uses the configured attempt budget and delay with Queue.Poll.
 func (r Runner[T]) Poll(db *sql.DB, handle func(context.Context, int64, T) error) func(context.Context) (bool, error) {
-	if handle == nil || db == nil || r.Queue == "" || r.Attempts < 0 || r.Wait < 0 {
-		return nil
-	}
-	runner := engine.Runner{Queue: string(r.Queue), Attempts: r.Attempts, Wait: r.Wait}
-	return func(ctx context.Context) (bool, error) {
-		return runner.PerformOne(ctx, db, func(work context.Context, id int64, payload []byte) error {
-			var value T
-			if err := jobrun.Decode(payload, &value); err != nil {
-				return err
-			}
-			return handle(work, id, value)
-		})
-	}
+	return r.Handle(handle).poll(db)
 }
 
 // PollTx runs short database effects and acknowledgement in one SQLite writer transaction.
@@ -103,17 +90,5 @@ func (q Queue[T]) PollTx(db *sql.DB, handle func(context.Context, *sqlite.Tx, in
 
 // PollTx uses the configured attempt budget and delay with Queue.PollTx.
 func (r Runner[T]) PollTx(db *sql.DB, handle func(context.Context, *sqlite.Tx, int64, T) error) func(context.Context) (bool, error) {
-	if handle == nil || db == nil || r.Queue == "" || r.Attempts < 0 || r.Wait < 0 {
-		return nil
-	}
-	runner := engine.Runner{Queue: string(r.Queue), Attempts: r.Attempts, Wait: r.Wait}
-	return func(ctx context.Context) (bool, error) {
-		return runner.PerformOneTx(ctx, db, func(work context.Context, tx *sqlite.Tx, id int64, payload []byte) error {
-			var value T
-			if err := jobrun.Decode(payload, &value); err != nil {
-				return err
-			}
-			return handle(work, tx, id, value)
-		})
-	}
+	return r.HandleTx(handle).poll(db)
 }

@@ -179,6 +179,33 @@ old retry cannot restart a newer failure, even in the same millisecond.
 Use `Labels.Discard(ctx, db, failure.FailureID)` to delete a parked job
 permanently with the same checks.
 
+### Select across queues
+
+Use one poller when the worker should compare jobs across queues.
+For example, an external label printer and a short transactional stock
+check can share one worker. Each handler keeps its own decoder and
+attempt budget.
+
+```go
+poll, err := sqlitejob.Select(db, nil,
+    sqlitejob.Runner[StockChange]{Queue: Labels}.Handle(printLabel),
+    sqlitejob.Runner[int64]{Queue: "inventory.check", Attempts: 2}.HandleTx(checkStock),
+)
+if err != nil {
+    return err
+}
+worker := job.Worker{Queues: []job.Poll{poll}}
+return worker.Run(ctx)
+```
+
+Here `checkStock(ctx, tx, jobID, productID)` receives a `*sqlite.Tx`.
+With nil patterns or `"*"`, the lowest priority number across registered,
+unpaused queues wins, then the lowest job ID. Pass
+`[]string{"inventory.labels", "inventory.*"}` to run labels first regardless
+of other priorities. Prefix matches expand in lexical order. Each queue
+appears once, at its first match. A pattern matching no registered queue
+returns an error. Unregistered jobs stay in the database.
+
 ### Inspect and pause labels
 
 Set `GRAIL_SQLITE_PATH` to the inventory database file. A generated
@@ -299,6 +326,23 @@ profile was dominated by system calls and scheduler waits, so the
 source of that increase remains uncertain. End-to-end label times
 overlapped at 185 µs (180–206) and 206 µs (203–235). These runs
 cannot establish sustained throughput or fairness.
+
+### Writer cost across queues
+
+With two idle queues alongside the 32-future, 20,000-due mixed queue,
+median writer wait rose from 101 µs (100–101) to 125 µs (125–128) for
+global priority and 124 µs (123–125) for explicit order. Both modes
+check eligibility per name and compare up to one candidate per queue.
+Each additional busy queue can incur its own backlog scan.
+The typed label transaction took 203 µs (201–262) on its own, 212 µs
+(208–256) globally and 212 µs (209–215) in explicit order. The ranges
+overlap. This does not establish a difference in full delivery time.
+
+Five interleaved runs after warmup on the same machine, using
+`BenchmarkClaimWriterWait/(urgent|global|ordered)` and
+`BenchmarkLabelTransaction/(typed|global|ordered)` with `-benchtime=200ms -cpu=2`.
+The writer benchmark verifies the queue, ID, attempt and payload.
+These measurements exclude handler registration.
 
 ## Cache product labels
 

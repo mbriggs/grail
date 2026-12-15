@@ -83,13 +83,11 @@ handlers for streaming and other paths where they are simpler.
   and dependency. Ship and verify each port. Keep open engine differences
   explicit and link closed items to evidence. A completed inventory alone
   does not establish parity.
-  After [SQLite queue controls](parity.md#queue-controls) and
-  [batched clears](../COVERAGE.md#clearing-ready-jobs), extend
-  [per-queue priority](parity.md#job-priority) to typed handlers across
-  queues. Compare explicit queue order, prefixes and global priority,
-  including pauses and unregistered queues. Recheck writer wait against
-  the [single-queue measurements](../examples/sqlite/README.md#claiming-from-a-backlog)
-  before proceeding to concurrency limits.
+  After [SQLite queue selection](../COVERAGE.md#sqlite-queue-selection),
+  compare concurrency limits against Solid Queue and PostgreSQL. Exercise
+  keys shared across typed queues, blocked and discarded work, expiry,
+  retry, pause and rollback. Verify that [clearing ready jobs](../COVERAGE.md#clearing-ready-jobs)
+  preserves newly unblocked work. Measure contention on a hot key.
 
 ## 4. Release readiness
 
