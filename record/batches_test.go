@@ -25,7 +25,7 @@ func TestBatchNullBoundary(t *testing.T) {
 		Keys:    []record.BatchKey{{Primary: true, Columns: []string{"id"}}},
 		Columns: map[string]func(*item) any{"id": func(r *item) any { return r.ID }, "code": func(r *item) any { return r.Code }},
 	})
-	order := []arel.Order[item]{arel.ColumnAsc[item]("id"), arel.ColumnAsc[item]("code")}
+	order := []arel.Order[*item]{arel.ColumnAsc[*item]("id"), arel.ColumnAsc[*item]("code")}
 	for _, size := range []int{1, 2, 3, 4} {
 		var seen string
 		err := q.FindInBatches(ctx, db, record.BatchOptions[item]{Size: size, Order: order}, func(rows []item) error {

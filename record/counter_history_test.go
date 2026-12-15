@@ -70,7 +70,7 @@ func withTallies(t *testing.T, postgres tallyHistory[record.DB], embedded tallyH
 func counterHistories[D any](t *testing.T, s record.StoreFor[tally, D], db D, begin func(D, func(D) error) error) {
 	runCase := testcases.Expect(t, 4*(1<<4))
 	ctx := t.Context()
-	add := record.Add(arel.NumericColumn[tally, int64, int64, int64]("hits"), 1)
+	add := record.Add(arel.NumericColumn[*tally, int64, int64, int64]("hits"), 1)
 	// Each scope either performs a version-checked update or increments
 	// the counter atomically. Neither can validate a bad deferred version.
 	for _, delta := range []int64{-1, 0, 1, 2} {
@@ -85,7 +85,7 @@ func counterHistories[D any](t *testing.T, s record.StoreFor[tally, D], db D, be
 				version := before.Version + delta
 				increment := func(tx D, checked bool, prior int64) error {
 					if checked {
-						_, err := s.Update(ctx, tx, []any{1, before.Version + prior}, arel.Column[tally, int64]("hits").Set(before.Hits+prior+1))
+						_, err := s.Update(ctx, tx, []any{1, before.Version + prior}, arel.Column[*tally, int64]("hits").Set(before.Hits+prior+1))
 						return err
 					}
 					_, err := s.UpdateCounters(ctx, tx, []any{1}, add)
@@ -164,7 +164,7 @@ func upsertTouchHistories[D any](t *testing.T, s record.StoreFor[tally, D], db D
 	runCase := testcases.Expect(t, 4*3*2)
 	ctx := t.Context()
 	s = s.WithTouchKey(func(row *tally) []any { return []any{row.ID} })
-	id, hits := arel.Column[tally, int64]("id"), arel.Column[tally, int64]("hits")
+	id, hits := arel.Column[*tally, int64]("id"), arel.Column[*tally, int64]("hits")
 	var nextID int64 = 1
 	for _, tc := range []struct {
 		name            string

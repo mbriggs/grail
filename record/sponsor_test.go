@@ -89,7 +89,7 @@ func TestSponsor(t *testing.T) {
 	type sponsor struct{ ID int32 }
 	members := record.From[member]("", "members")
 	links := record.From[sponsor]("", "sponsors")
-	kind := arel.Column[sponsor, string]("sponsorable_type")
+	kind := arel.Column[*sponsor, string]("sponsorable_type")
 	store := record.NewStore("", "sponsors", []string{"sponsorable_type", "sponsorable_id"}, []string{"club_id"}, nil, record.Columns[sponsor]("id")...)
 	base := record.NewAssociation("Member.SponsorClub", record.From[club]("", "clubs"), []string{"sponsorable_id"},
 		func(m *member) []arel.Argument { return []arel.Argument{arel.Arg("pg_catalog", "int4", m.id)} },
@@ -123,7 +123,7 @@ func TestSponsor(t *testing.T) {
 		states = append(states, []any{ids[0], ids[1], team, count, clubs, removed})
 	}
 	state()
-	if row, err := store.Update(ctx, conn, []any{"Member", int32(1)}, arel.Column[sponsor, int32]("club_id").Set(30)); err != nil || row.ID != 7 {
+	if row, err := store.Update(ctx, conn, []any{"Member", int32(1)}, arel.Column[*sponsor, int32]("club_id").Set(30)); err != nil || row.ID != 7 {
 		t.Fatal(row, err)
 	}
 	state()
@@ -137,7 +137,7 @@ func TestSponsor(t *testing.T) {
 			if _, err := tx.Exec(ctx, "INSERT INTO removals(sponsor_id) VALUES ($1)", row.ID); err != nil {
 				return err
 			}
-			if n, err := members.Where(arel.Column[member, int32]("id").Eq(1)).DeleteAll(ctx, tx); err != nil || n != 1 {
+			if n, err := members.Where(arel.Column[*member, int32]("id").Eq(1)).DeleteAll(ctx, tx); err != nil || n != 1 {
 				t.Fatal(n, err)
 			}
 			if rollback {

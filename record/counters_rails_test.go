@@ -62,21 +62,21 @@ snapshot
 		UpdatedAt      *time.Time `db:"updated_at"`
 	}
 	store := record.NewStore[tally]("", "tallies", []string{"id"}, []string{"likes", "replies", "updated_at"}, []string{"updated_at"}).WithLockVersion()
-	likes := arel.NumericColumn[tally, int64, int64, int64]("likes")
-	replies := arel.NumericColumn[tally, int64, int64, int64]("replies")
-	stamp := arel.Column[tally, time.Time]("updated_at")
+	likes := arel.NumericColumn[*tally, int64, int64, int64]("likes")
+	replies := arel.NumericColumn[*tally, int64, int64, int64]("replies")
+	stamp := arel.Column[*tally, time.Time]("updated_at")
 	first, err := store.UpdateCounters(ctx, db, []any{1}, record.Add(likes, 3), record.Add(replies, -1))
 	if err != nil {
 		t.Fatal(err)
 	}
-	scope := store.Table().Where(arel.Column[tally, int64]("id").Eq(1))
+	scope := store.Table().Where(arel.Column[*tally, int64]("id").Eq(1))
 	rows, err := store.UpdateCountersWhere(ctx, db, scope, record.Add(likes, -2), record.Touch(stamp))
 	if err != nil || len(rows) != 1 {
 		t.Fatal(rows, err)
 	}
 	type note struct{}
 	notes := record.NewAssociation[tally]("Tally.Notes", record.From[note]("", "notes"), []string{"tally_id"}, nil, nil).
-		WithParentKeys([]string{"id"}).Where(arel.Column[note, bool]("visible").Eq(true))
+		WithParentKeys([]string{"id"}).Where(arel.Column[*note, bool]("visible").Eq(true))
 	_, err = db.Exec(ctx, `CREATE TEMPORARY TABLE notes (id bigint PRIMARY KEY, tally_id bigint, visible boolean);
 		INSERT INTO notes VALUES(1,1,true),(2,1,true),(3,1,false),(4,NULL,true)`)
 	if err != nil {
@@ -91,8 +91,8 @@ snapshot
 		Keys:    []record.BatchKey{{Columns: []string{"id"}, Primary: true}},
 		Columns: map[string]func(*tally) any{"id": func(r *tally) any { return r.ID }},
 	})
-	id := arel.Column[tally, int64]("id")
-	popular := store.Table().Join(notes.Join("visible_notes")).GroupBy(id).Having(arel.Count[tally]().Gt(1)).Order(id.Asc()).Limit(1)
+	id := arel.Column[*tally, int64]("id")
+	popular := store.Table().Join(notes.Join("visible_notes")).GroupBy(id).Having(arel.Count[*tally]().Gt(1)).Order(id.Asc()).Limit(1)
 	adjusted, err := store.UpdateCountersWhere(ctx, db, popular, record.Add(likes, 7))
 	if err != nil || len(adjusted) != 1 {
 		t.Fatal(adjusted, err)

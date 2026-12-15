@@ -14,21 +14,21 @@ import (
 )
 
 // Ordered respects explicit ordering, including expressions and joined fields.
-func Ordered[T any](q arel.Select[T], schema *batch.Schema[T]) arel.Select[T] {
+func Ordered[T any](q arel.Select[*T], schema *batch.Schema[T]) arel.Select[*T] {
 	if q.Ordered() || schema == nil {
 		return q
 	}
 	return q.DefaultOrder(primaryOrder(schema)...)
 }
 
-func primaryOrder[T any](schema *batch.Schema[T]) []arel.Order[T] {
+func primaryOrder[T any](schema *batch.Schema[T]) []arel.Order[*T] {
 	key := schema.Primary()
-	var orders []arel.Order[T]
+	var orders []arel.Order[*T]
 	for j := range key.Columns {
 		if j < len(key.Collations) && key.Collations[j] != "" {
 			orders = append(orders, batch.KeyExpr[T](key, j).Asc())
 		} else {
-			orders = append(orders, arel.ColumnAsc[T](key.Columns[j]))
+			orders = append(orders, arel.ColumnAsc[*T](key.Columns[j]))
 		}
 	}
 	return orders
@@ -36,7 +36,7 @@ func primaryOrder[T any](schema *batch.Schema[T]) []arel.Order[T] {
 
 // Member checks identity after pagination, DISTINCT ON and grouping.
 // An earlier predicate could change the surviving rows.
-func Member[T any](q arel.Select[T], schema *batch.Schema[T], row *T) (arel.Select[T], error) {
+func Member[T any](q arel.Select[*T], schema *batch.Schema[T], row *T) (arel.Select[*T], error) {
 	key := schema.Primary()
 	if len(key.Columns) == 0 {
 		return q, errors.New("record: membership requires a primary key")
@@ -94,7 +94,7 @@ func At(index int) Request {
 
 // EmptyError validates a scope before returning a known result without I/O.
 // A compiler error takes precedence over the adapter's no-rows sentinel.
-func EmptyError[T any](q arel.Select[T], d arel.Dialect, fallback error) error {
+func EmptyError[T any](q arel.Select[*T], d arel.Dialect, fallback error) error {
 	if _, _, err := q.BuildFor(d); err != nil {
 		return err
 	}
@@ -104,16 +104,16 @@ func EmptyError[T any](q arel.Select[T], d arel.Dialect, fallback error) error {
 // EmptyUpdate checks the scope and SET list independently. A None relation
 // can include pagination or joins that a live filtered write would reject.
 // The placeholder target is only used to compile the assignments.
-func EmptyUpdate[T any](q arel.Select[T], d arel.Dialect, fields []arel.Assignment[T]) error {
+func EmptyUpdate[T any](q arel.Select[*T], d arel.Dialect, fields []arel.Assignment[*T]) error {
 	if err := EmptyError(q, d, nil); err != nil {
 		return err
 	}
-	_, _, err := arel.Update[T]("", "_").Set(fields...).AllRows().BuildFor(d)
+	_, _, err := arel.Update[*T]("", "_").Set(fields...).AllRows().BuildFor(d)
 	return err
 }
 
 // Fetch closes the adapter's cursor before issuing any preload queries.
-func Fetch[T, D any](ctx context.Context, db D, q arel.Select[T], schema *batch.Schema[T], loading assoc.Loading[T, D], req Request, d arel.Dialect, scan func(arel.Select[T], func(T)) error) ([]T, error) {
+func Fetch[T, D any](ctx context.Context, db D, q arel.Select[*T], schema *batch.Schema[T], loading assoc.Loading[T, D], req Request, d arel.Dialect, scan func(arel.Select[*T], func(T)) error) ([]T, error) {
 	if req.FromEnd {
 		q = q.TailSource(primaryOrder(schema)...)
 	} else if !req.Sole {
@@ -133,7 +133,7 @@ func Fetch[T, D any](ctx context.Context, db D, q arel.Select[T], schema *batch.
 
 // Read streams the existing page when reversing it would change membership.
 // Retain at most the requested suffix and never preallocate from an input size.
-func Read[T any](q arel.Select[T], req Request, d arel.Dialect, scan func(arel.Select[T], func(T)) error) ([]T, error) {
+func Read[T any](q arel.Select[*T], req Request, d arel.Dialect, scan func(arel.Select[*T], func(T)) error) ([]T, error) {
 	if req.Count < 0 || req.Index < 0 || req.Index > math.MaxInt-req.Count {
 		return nil, errors.New("record: invalid finder bounds")
 	}

@@ -10,9 +10,9 @@ import (
 
 // ReadKeys returns cursor tuples in the adapter's native parameter types.
 // The result must be detached from its connection before the callback runs.
-type ReadKeys[T any] func(arel.Select[T], int) ([][]any, error)
+type ReadKeys[T any] func(arel.Select[*T], int) ([][]any, error)
 
-func Relations[T any](ctx context.Context, q arel.Select[T], d arel.Dialect, s *Schema[T], opts Options[T], read ReadKeys[T], visit func(arel.Select[T]) error) error {
+func Relations[T any](ctx context.Context, q arel.Select[*T], d arel.Dialect, s *Schema[T], opts Options[T], read ReadKeys[T], visit func(arel.Select[*T]) error) error {
 	if visit == nil {
 		return errors.New("record: missing batch visitor")
 	}
@@ -24,9 +24,9 @@ func Relations[T any](ctx context.Context, q arel.Select[T], d arel.Dialect, s *
 	if opts.UseRanges {
 		kind = ranges
 	}
-	return walk(ctx, q, d, s, opts, kind, func(page arel.Select[T], parts []part[T], n int) (int, []any, error) {
-		terms := make([]arel.Term[T], len(parts))
-		fields := make([]arel.Expr[T, any], len(parts))
+	return walk(ctx, q, d, s, opts, kind, func(page arel.Select[*T], parts []part[T], n int) (int, []any, error) {
+		terms := make([]arel.Term[*T], len(parts))
+		fields := make([]arel.Expr[*T, any], len(parts))
 		for i, p := range parts {
 			terms[i], fields[i] = p.expr, p.expr
 		}
@@ -61,7 +61,7 @@ func Relations[T any](ctx context.Context, q arel.Select[T], d arel.Dialect, s *
 			}
 		}
 		last := keys[len(keys)-1]
-		var result arel.Select[T]
+		var result arel.Select[*T]
 		if opts.UseRanges {
 			// The page includes the lower bound from the prior iteration.
 			scope, err := page.BatchTarget(true)

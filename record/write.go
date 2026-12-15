@@ -27,8 +27,8 @@ type StoreFor[T, D any] struct {
 	lockConflict func(D) bool
 	snapshot     func(*T)
 	decode       func(context.Context, D, arel.Statement) (T, error)
-	touch        arel.Expr[T, time.Time]
-	collect      func(context.Context, D, arel.Mutation[T]) ([]T, error)
+	touch        arel.Expr[*T, time.Time]
+	collect      func(context.Context, D, arel.Mutation[*T]) ([]T, error)
 
 	counters, touchable, dates             []string
 	indexes                                []UniqueIndex
@@ -37,25 +37,25 @@ type StoreFor[T, D any] struct {
 	keys, writable, timestamps, updateOnly []string
 }
 
-func NewStore[T any](schema, name string, keys, writable, timestamps []string, columns ...arel.Term[T]) Store[T] {
+func NewStore[T any](schema, name string, keys, writable, timestamps []string, columns ...arel.Term[*T]) Store[T] {
 	columns = slices.Clone(columns)
 	scan := func(ctx context.Context, db DB, stmt arel.Statement) (T, error) {
 		switch s := stmt.(type) {
-		case arel.Select[T]:
+		case arel.Select[*T]:
 			stmt = s.Project(columns...)
-		case arel.Mutation[T]:
+		case arel.Mutation[*T]:
 			stmt = s.Returning(columns...)
 		}
 		return scanOne[T](ctx, db, stmt)
 	}
-	store := NewStoreFor(schema, name, keys, writable, timestamps, scan, arel.ClockTimestamp[T]())
+	store := NewStoreFor(schema, name, keys, writable, timestamps, scan, arel.ClockTimestamp[*T]())
 	store.lockConflict = func(db DB) bool { _, ok := db.(pgx.Tx); return ok }
-	return store.WithBulkScanner(func(ctx context.Context, db DB, m arel.Mutation[T]) ([]T, error) {
+	return store.WithBulkScanner(func(ctx context.Context, db DB, m arel.Mutation[*T]) ([]T, error) {
 		return Scan[T](ctx, db, m.Returning(columns...))
 	})
 }
 
-func NewStoreFor[T, D any](schema, name string, keys, writable, timestamps []string, scan func(context.Context, D, arel.Statement) (T, error), touch arel.Expr[T, time.Time]) StoreFor[T, D] {
+func NewStoreFor[T, D any](schema, name string, keys, writable, timestamps []string, scan func(context.Context, D, arel.Statement) (T, error), touch arel.Expr[*T, time.Time]) StoreFor[T, D] {
 	return StoreFor[T, D]{decode: scan, touch: touch, schema: schema, table: name, keys: slices.Clone(keys), writable: slices.Clone(writable), timestamps: slices.Clone(timestamps)}
 }
 
@@ -88,7 +88,7 @@ func (s StoreFor[T, D]) scan(ctx context.Context, db D, stmt arel.Statement) (T,
 }
 
 // Table returns the unfiltered table for building explicit association writes.
-func (s StoreFor[T, D]) Table() arel.Select[T] { return arel.From[T](s.schema, s.table) }
+func (s StoreFor[T, D]) Table() arel.Select[*T] { return arel.From[*T](s.schema, s.table) }
 
 // WithUpdateTimestamps leaves insert defaults to the database.
 func (s StoreFor[T, D]) WithUpdateTimestamps(names ...string) StoreFor[T, D] {
@@ -113,7 +113,7 @@ func (s StoreFor[T, D]) writeKey(keys []any) ([]Predicate[T], error) {
 	if err != nil {
 		return nil, err
 	}
-	return append(filters, arel.ColumnEqual[T]("lock_version", keys[len(s.keys)])), nil
+	return append(filters, arel.ColumnEqual[*T]("lock_version", keys[len(s.keys)])), nil
 }
 
 func (s StoreFor[T, D]) result(row T, err error) (T, error) {
@@ -129,7 +129,7 @@ func (s StoreFor[T, D]) key(values []any) ([]Predicate[T], error) {
 	}
 	filters := make([]Predicate[T], len(values))
 	for i, v := range values {
-		filters[i] = arel.ColumnEqual[T](s.keys[i], v)
+		filters[i] = arel.ColumnEqual[*T](s.keys[i], v)
 	}
 	return filters, nil
 }
@@ -140,7 +140,7 @@ func (s StoreFor[T, D]) Find(ctx context.Context, db D, keys ...any) (T, error) 
 		var zero T
 		return zero, err
 	}
-	return s.scan(ctx, db, arel.From[T](s.schema, s.table).Where(filter...))
+	return s.scan(ctx, db, arel.From[*T](s.schema, s.table).Where(filter...))
 }
 
 func (s StoreFor[T, D]) prepareFields(fields []Assignment[T], update bool) ([]Assignment[T], map[string]bool, error) {
@@ -155,9 +155,9 @@ func (s StoreFor[T, D]) prepareFields(fields []Assignment[T], update bool) ([]As
 	fields = slices.Clip(fields)
 	if s.versioned {
 		if update {
-			fields = append(fields, arel.ColumnIncrement[T]("lock_version", 1))
+			fields = append(fields, arel.ColumnIncrement[*T]("lock_version", 1))
 		} else {
-			fields = append(fields, arel.ColumnSet[T]("lock_version", int64(0)))
+			fields = append(fields, arel.ColumnSet[*T]("lock_version", int64(0)))
 		}
 	}
 	return fields, seen, nil
@@ -176,7 +176,7 @@ func (s StoreFor[T, D]) changes(fields []Assignment[T], update bool) ([]Assignme
 		if seen[name] || update && (creationStamp(name) || slices.Contains(s.keys, name)) {
 			continue
 		}
-		fields = append(fields, arel.ColumnSetTerm[T](name, s.clock(name, arel.CurrentTimestamp[T, time.Time]())))
+		fields = append(fields, arel.ColumnSetTerm[*T](name, s.clock(name, arel.CurrentTimestamp[*T, time.Time]())))
 	}
 	return fields, nil
 }
@@ -187,7 +187,7 @@ func (s StoreFor[T, D]) Create(ctx context.Context, db D, fields ...Assignment[T
 		var zero T
 		return zero, err
 	}
-	m := arel.Insert[T](s.schema, s.table)
+	m := arel.Insert[*T](s.schema, s.table)
 	if len(fields) == 0 {
 		m = m.DefaultValues()
 	} else {
@@ -200,7 +200,7 @@ func (s StoreFor[T, D]) Update(ctx context.Context, db D, keys []any, fields ...
 	return s.update(ctx, db, s.Table(), keys, fields)
 }
 
-func (s StoreFor[T, D]) update(ctx context.Context, db D, q arel.Select[T], keys []any, fields []Assignment[T]) (T, error) {
+func (s StoreFor[T, D]) update(ctx context.Context, db D, q arel.Select[*T], keys []any, fields []Assignment[T]) (T, error) {
 	var zero T
 	filter, err := s.writeKey(keys)
 	if err != nil {
@@ -231,7 +231,7 @@ func (s StoreFor[T, D]) Destroy(ctx context.Context, db D, keys ...any) (T, erro
 		var zero T
 		return zero, err
 	}
-	row, err := s.result(s.scan(ctx, db, arel.Delete[T](s.schema, s.table).Where(filter...).Returning()))
+	row, err := s.result(s.scan(ctx, db, arel.Delete[*T](s.schema, s.table).Where(filter...).Returning()))
 	if err == nil {
 		if scope, key, old := s.pendingTouch(db, keys); old != nil {
 			err = txhooks.Set(scope, key, nil)
@@ -241,7 +241,7 @@ func (s StoreFor[T, D]) Destroy(ctx context.Context, db D, keys ...any) (T, erro
 }
 
 // Validate the table and scope even when no rows can match.
-func (s StoreFor[T, D]) updateWhere(ctx context.Context, db D, query arel.Select[T], fields []Assignment[T]) ([]T, error) {
+func (s StoreFor[T, D]) updateWhere(ctx context.Context, db D, query arel.Select[*T], fields []Assignment[T]) ([]T, error) {
 	if query.Grouped() && !slices.Equal(s.keys, s.batches.Primary().Columns) {
 		return nil, fmt.Errorf("%s: grouped write requires the store primary key", s.table)
 	}

@@ -180,7 +180,9 @@ func checkThroughTypeErrors(t *testing.T, target recordgen.Target) {
 		t.Fatal(err)
 	}
 	invalid := `package models
-import "grail/record"
+import ("grail/record"; "grail/arel")
+var _ arel.Predicate[Post] = Posts.ID.Eq(1)
+var _ = Posts.Where(arel.Column[*Comment, int64]("id").Eq(1))
 var _, _ = Posts.Find(nil, nil, "wrong key")
 var _, _ = Posts.Update(nil, nil, 1, Comments.ID.Set(1))
 var _, _ = Posts.Where(Posts.ID.Eq(1)).Destroy(nil, nil, 1)

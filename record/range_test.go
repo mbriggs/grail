@@ -85,7 +85,7 @@ func checkRanges[T any](t *testing.T, typ string, values []pgtype.Range[T]) {
 	t.Helper()
 	db := testdb.Postgres(t)
 	type rate struct{}
-	field := arel.Column[rate, pgtype.Range[T]]("band")
+	field := arel.Column[*rate, pgtype.Range[T]]("band")
 	rows, err := db.Query(t.Context(), `
 		WITH samples AS (SELECT * FROM unnest($1::`+typ+`[]) WITH ORDINALITY AS x(v,i))
 		SELECT a.i-1, b.i-1, a.v IS DISTINCT FROM b.v
@@ -128,7 +128,7 @@ func TestDecimalMultirangeChanges(t *testing.T) {
 	type interval = pgtype.Range[pgtype.Numeric]
 	type tiers = pgtype.Multirange[interval]
 	type rate struct{}
-	field := arel.Column[rate, []tiers]("bands")
+	field := arel.Column[*rate, []tiers]("bands")
 	var original []tiers
 	if err := db.QueryRow(t.Context(), `SELECT ARRAY['{(,1.250],[2,3)}'::nummultirange, '{}', NULL]`).Scan(&original); err != nil {
 		t.Fatal(err)

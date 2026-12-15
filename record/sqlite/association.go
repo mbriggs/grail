@@ -39,7 +39,7 @@ func (q Relation[T]) Preload(associations ...Preloader[T]) Relation[T] {
 func NewAssociation[T, R any](name string, target Relation[R], columns []string, key func(*T) []arel.Argument, assign func(*T, []R)) Association[T, R] {
 	return assoc.NewAssociation(name, assoc.Target[R, DB, Relation[R]]{
 		Schema: target.batches, Query: target.query, Loading: target.loading, Dialect: arel.SQLite,
-		Build: func(query arel.Select[R], loading assoc.Loading[R, DB]) Relation[R] {
+		Build: func(query arel.Select[*R], loading assoc.Loading[R, DB]) Relation[R] {
 			q := target
 			q.query, q.loading = query, loading
 			return q
@@ -47,7 +47,7 @@ func NewAssociation[T, R any](name string, target Relation[R], columns []string,
 	}, columns, key, assign)
 }
 
-func (q Relation[T]) fetchBatch(ctx context.Context, db DB, query arel.Select[T], source string, columns []string, batch [][]arel.Argument, emit func(int, T)) error {
+func (q Relation[T]) fetchBatch(ctx context.Context, db DB, query arel.Select[*T], source string, columns []string, batch [][]arel.Argument, emit func(int, T)) error {
 	text, args, err := query.MatchKeysFor(arel.SQLite, source, columns, batch)
 	if err != nil {
 		return err
@@ -77,7 +77,7 @@ func NewThrough[T, M, R any](base Association[T, R], middle Relation[M], alias s
 }
 
 func NewLinks[T, M, R any](path Through[T, M, R], store record.StoreFor[M, DB], targetKey func(*R) []arel.Argument) Links[T, M, R] {
-	return assoc.NewLinks(path, targetKey, store.Create, func(ctx context.Context, db LinkWriter, filters []arel.Predicate[M]) (int64, error) {
+	return assoc.NewLinks(path, targetKey, store.Create, func(ctx context.Context, db LinkWriter, filters []arel.Predicate[*M]) (int64, error) {
 		matches := store.Table().Where(filters...)
 		conn, ok := db.(interface {
 			BeginTx(context.Context, *sql.TxOptions) (*sql.Tx, error)
@@ -101,10 +101,10 @@ func NewLinks[T, M, R any](path Through[T, M, R], store record.StoreFor[M, DB], 
 	})
 }
 
-func deleteLink[M any](ctx context.Context, tx LinkWriter, matches arel.Select[M]) (int64, error) {
+func deleteLink[M any](ctx context.Context, tx LinkWriter, matches arel.Select[*M]) (int64, error) {
 	// Write first so SQLite holds the writer lock through the ambiguity
 	// check. The guard protects duplicate rows even with stale metadata.
-	count := arel.Scalar[M](arel.Count[M]().SelectFrom(matches))
+	count := arel.Scalar[*M](arel.Count[*M]().SelectFrom(matches))
 	stmt, err := matches.Where(count.Eq(1)).FilteredDelete()
 	if err != nil {
 		return 0, err
@@ -136,6 +136,6 @@ func (q Relation[T]) Excluding(rows ...T) Relation[T] {
 }
 
 // ExcludingQuery excludes the keys of a scope in the same SQL statement.
-func (q Relation[T]) ExcludingQuery(src arel.Source[T]) Relation[T] {
+func (q Relation[T]) ExcludingQuery(src arel.Source[*T]) Relation[T] {
 	return q.Where(identity.Query(q.batches, src))
 }

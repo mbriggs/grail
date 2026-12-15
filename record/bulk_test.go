@@ -56,7 +56,7 @@ func TestBulkValidation(t *testing.T) {
 func TestBulkDefaults(t *testing.T) {
 	s := record.NewStore[book]("", "books", nil, nil, nil)
 	calls := 0
-	s = s.WithBulkScanner(func(_ context.Context, _ record.DB, m arel.Mutation[book]) ([]book, error) {
+	s = s.WithBulkScanner(func(_ context.Context, _ record.DB, m arel.Mutation[*book]) ([]book, error) {
 		calls++
 		sql, args, err := m.Build()
 		if err != nil || len(args) != 0 || !strings.Contains(sql, "DEFAULT VALUES ON CONFLICT DO NOTHING") {
@@ -102,7 +102,7 @@ func TestNamedConflictValidation(t *testing.T) {
 			t.Fatal(opts)
 		}
 	}
-	store = store.WithBulkScanner(func(_ context.Context, _ record.DB, m arel.Mutation[book]) ([]book, error) {
+	store = store.WithBulkScanner(func(_ context.Context, _ record.DB, m arel.Mutation[*book]) ([]book, error) {
 		sql, _, err := m.Build()
 		if err != nil || !strings.Contains(sql, `ON CONFLICT ON CONSTRAINT "books unique" DO NOTHING`) {
 			t.Fatal(sql, err)
@@ -147,7 +147,7 @@ func TestCreationScopeValidation(t *testing.T) {
 	id := record.Column[book, int]("id")
 	version := record.Column[book, int]("lock_version")
 	base := store.Table()
-	for _, scope := range []arel.Select[book]{base.CreateWith(version.Set(9)), base.Where(version.Eq(9)), base.CreateWith(record.Column[book, string]("missing").Set("bad")), arel.From[book]("other", "books")} {
+	for _, scope := range []arel.Select[*book]{base.CreateWith(version.Set(9)), base.Where(version.Eq(9)), base.CreateWith(record.Column[book, string]("missing").Set("bad")), arel.From[*book]("other", "books")} {
 		if _, err := store.BuildInsert([]record.Row[book]{{title.Set("a")}}, record.InsertOptions[book]{CreateFrom: scope}); err == nil {
 			t.Fatal("accepted invalid creation scope")
 		}
@@ -188,7 +188,7 @@ func TestCustomConflictValidation(t *testing.T) {
 		{UpdateSet: record.Row[book]{title.Set("a")}, UniqueBy: record.Targets[book]{title}},
 		{UpdateSet: record.Row[book]{record.Column[book, string]("created_at").Null()}},
 		{UpdateSet: record.Row[book]{record.Column[book, string]("computed").Null()}},
-		{UpdateSet: record.Row[book]{title.SetExpr(arel.Expr[book, string]{})}},
+		{UpdateSet: record.Row[book]{title.SetExpr(arel.Expr[*book, string]{})}},
 		{UpdateSet: record.Row[book]{title.SetExpr(nil)}},
 		{UpdateWhere: []record.Predicate[book]{}},
 		{UpdateWhere: []record.Predicate[book]{{}}},

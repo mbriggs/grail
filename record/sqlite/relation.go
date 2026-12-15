@@ -22,20 +22,20 @@ type DB interface {
 
 type Relation[T any] struct {
 	batches *batch.Schema[T]
-	query   arel.Select[T]
+	query   arel.Select[*T]
 	loading assoc.Loading[T, DB]
-	columns []arel.Term[T]
+	columns []arel.Term[*T]
 	dest    func(*T) []any
 }
 
 // From pins projection order to the generated scan destinations, including
 // when a database gains a column before the next deployment.
 func From[T any](schema, table string, names []string, dest func(*T) []any) Relation[T] {
-	columns := make([]arel.Term[T], len(names))
+	columns := make([]arel.Term[*T], len(names))
 	for i, name := range names {
-		columns[i] = arel.ColumnTerm[T](name)
+		columns[i] = arel.ColumnTerm[*T](name)
 	}
-	return Relation[T]{query: arel.From[T](schema, table).ProjectRecord(columns), columns: columns, dest: dest}
+	return Relation[T]{query: arel.From[*T](schema, table).ProjectRecord(columns), columns: columns, dest: dest}
 }
 
 // WithSnapshot installs the generated revision capture for full rows.
@@ -44,14 +44,14 @@ func (q Relation[T]) WithSnapshot(capture func(*T)) Relation[T] {
 	return q
 }
 
-func (q Relation[T]) Query() arel.Select[T] { return q.query }
+func (q Relation[T]) Query() arel.Select[*T] { return q.query }
 
 // SQL compiles the main SQLite select without running it or its preloads.
 func (q Relation[T]) SQL() (string, []any, error) { return q.query.BuildFor(arel.SQLite) }
 
 // CreateWith attaches creation attributes without changing the read query.
 // Call with no fields to clear previous CreateWith assignments.
-func (q Relation[T]) CreateWith(fields ...arel.Assignment[T]) Relation[T] {
+func (q Relation[T]) CreateWith(fields ...arel.Assignment[*T]) Relation[T] {
 	q.query = q.query.CreateWith(fields...)
 	return q
 }
@@ -59,32 +59,32 @@ func (q Relation[T]) CreateWith(fields ...arel.Assignment[T]) Relation[T] {
 // None returns a chainable empty scope. Later filters and limits keep it empty.
 func (q Relation[T]) None() Relation[T] { q.query = q.query.None(); return q }
 
-func (q Relation[T]) Where(p ...arel.Predicate[T]) Relation[T] {
+func (q Relation[T]) Where(p ...arel.Predicate[*T]) Relation[T] {
 	q.query = q.query.Where(p...)
 	return q
 }
 
 // GroupBy groups full model rows. Include the primary key when grouping
 // a collection join. Use SelectInto on Query for aggregate projections.
-func (q Relation[T]) GroupBy(terms ...arel.Term[T]) Relation[T] {
+func (q Relation[T]) GroupBy(terms ...arel.Term[*T]) Relation[T] {
 	q.query = q.query.GroupBy(terms...)
 	return q
 }
 
 // Having filters groups after aggregation.
-func (q Relation[T]) Having(predicates ...arel.Predicate[T]) Relation[T] {
+func (q Relation[T]) Having(predicates ...arel.Predicate[*T]) Relation[T] {
 	q.query = q.query.Having(predicates...)
 	return q
 }
 
 // InOrderOf appends a typed value order and its optional filter.
-func (q Relation[T]) InOrderOf(order arel.ValueOrder[T]) Relation[T] {
+func (q Relation[T]) InOrderOf(order arel.ValueOrder[*T]) Relation[T] {
 	q.query = q.query.InOrderOf(order)
 	return q
 }
 
-func (q Relation[T]) Order(o ...arel.Order[T]) Relation[T] { q.query = q.query.Order(o...); return q }
-func (q Relation[T]) Reorder(o ...arel.Order[T]) Relation[T] {
+func (q Relation[T]) Order(o ...arel.Order[*T]) Relation[T] { q.query = q.query.Order(o...); return q }
+func (q Relation[T]) Reorder(o ...arel.Order[*T]) Relation[T] {
 	q.query = q.query.Reorder(o...)
 	return q
 }
@@ -98,9 +98,9 @@ func (q Relation[T]) one(ctx context.Context, db DB, stmt arel.Statement) (T, er
 	var args []any
 	var err error
 	switch s := stmt.(type) {
-	case arel.Select[T]:
+	case arel.Select[*T]:
 		text, args, err = s.Project(q.columns...).BuildFor(arel.SQLite)
-	case arel.Mutation[T]:
+	case arel.Mutation[*T]:
 		text, args, err = s.Returning(q.columns...).BuildFor(arel.SQLite)
 	default:
 		return zero, fmt.Errorf("unsupported SQLite statement %T", stmt)
@@ -217,14 +217,14 @@ func (q Relation[T]) Many(ctx context.Context, db DB) (bool, error) {
 }
 
 func NewStore[T any](schema, table string, keys, writable, timestamps []string, q Relation[T]) record.StoreFor[T, DB] {
-	store := record.NewStoreFor(schema, table, keys, writable, timestamps, q.one, arel.CurrentTimestamp[T, time.Time]())
-	return store.WithDialect(arel.SQLite).WithBatchSchema(q.batches).WithBulkScanner(func(ctx context.Context, db DB, m arel.Mutation[T]) ([]T, error) {
+	store := record.NewStoreFor(schema, table, keys, writable, timestamps, q.one, arel.CurrentTimestamp[*T, time.Time]())
+	return store.WithDialect(arel.SQLite).WithBatchSchema(q.batches).WithBulkScanner(func(ctx context.Context, db DB, m arel.Mutation[*T]) ([]T, error) {
 		return q.collect(ctx, db, m.Returning(q.columns...), nil)
 	})
 }
 
-func (q Relation[T]) Join(j arel.Join[T]) Relation[T] { q.query = q.query.Join(j); return q }
-func (q Relation[T]) As(name string) Relation[T]      { q.query = q.query.As(name); return q }
+func (q Relation[T]) Join(j arel.Join[*T]) Relation[T] { q.query = q.query.Join(j); return q }
+func (q Relation[T]) As(name string) Relation[T]       { q.query = q.query.As(name); return q }
 
 // UpdateAll applies only the supplied assignments to a filtered table.
 func (q Relation[T]) UpdateAll(ctx context.Context, db Execer, fields ...record.Assignment[T]) (int64, error) {
@@ -259,13 +259,13 @@ func (q Relation[T]) DeleteAll(ctx context.Context, db Execer) (int64, error) {
 }
 
 // Exec executes a mutation without RETURNING and reports affected rows.
-func Exec[T any](ctx context.Context, db Execer, stmt arel.Mutation[T]) (int64, error) {
+func Exec[T any](ctx context.Context, db Execer, stmt arel.Mutation[*T]) (int64, error) {
 	return exec(ctx, db, stmt, false)
 }
 
 // A grouped write moves pagination into the key subquery. Validate the
 // complete mutation even when the original page cannot select any rows.
-func exec[T any](ctx context.Context, db Execer, stmt arel.Mutation[T], empty bool) (int64, error) {
+func exec[T any](ctx context.Context, db Execer, stmt arel.Mutation[*T], empty bool) (int64, error) {
 	text, args, err := stmt.BuildFor(arel.SQLite)
 	if err != nil || empty {
 		return 0, err

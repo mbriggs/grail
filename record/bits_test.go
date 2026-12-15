@@ -10,8 +10,8 @@ import (
 
 func TestBitChanges(t *testing.T) {
 	type row struct{}
-	flags := arel.Column[row, pgtype.Bits]("flags")
-	masks := arel.Column[row, []pgtype.Bits]("masks")
+	flags := arel.Column[*row, pgtype.Bits]("flags")
+	masks := arel.Column[*row, []pgtype.Bits]("masks")
 	// Each pair differs at exactly one position, including padding.
 	for n := int32(1); n <= 32; n++ {
 		a := pgtype.Bits{Valid: true, Len: n, Bytes: make([]byte, (n+7)/8)}

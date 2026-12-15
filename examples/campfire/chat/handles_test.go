@@ -14,13 +14,15 @@ import (
 
 // A local edit to the table value must leave the generated handle intact.
 func TestTableCopy(t *testing.T) {
-	q := Rooms.Where(Rooms.Kind.Eq("open")).Order(Rooms.Name.Asc(), Rooms.ID.Asc()).Limit(50)
+	var open record.Predicate[Room] = Rooms.Kind.Eq("open")
+	var filter arel.Predicate[*Room] = open
+	q := Rooms.Where(filter).Order(Rooms.Name.Asc(), Rooms.ID.Asc()).Limit(50)
 	before, args, err := q.SQL()
 	if err != nil {
 		t.Fatal(err)
 	}
 	local := Rooms
-	local.Name = arel.TextColumn[Room]("changed")
+	local.Name = arel.TextColumn[*Room]("changed")
 	local.Relation = local.None()
 	if local.Name == Rooms.Name || !local.Query().IsNone() {
 		t.Fatal("local edits were lost")

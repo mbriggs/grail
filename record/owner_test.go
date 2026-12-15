@@ -64,10 +64,10 @@ func TestOwnedMessage(t *testing.T) {
 	})
 }
 
-func exerciseOwner[D any](t *testing.T, db D, store record.StoreFor[ownedMessage, D], scope arel.Source[ownedMessage], move func(context.Context)) {
+func exerciseOwner[D any](t *testing.T, db D, store record.StoreFor[ownedMessage, D], scope arel.Source[*ownedMessage], move func(context.Context)) {
 	ctx := t.Context()
-	id, room := arel.Column[ownedMessage, int64]("id"), arel.Column[ownedMessage, int64]("room_id")
-	body := arel.Column[ownedMessage, string]("body")
+	id, room := arel.Column[*ownedMessage, int64]("id"), arel.Column[*ownedMessage, int64]("room_id")
+	body := arel.Column[*ownedMessage, string]("body")
 	messages := store.ForOwner(scope.Query(), func(m ownedMessage, _ bool) ([]any, record.Row[ownedMessage], error) {
 		return []any{m.ID, m.LockVersion}, nil, nil
 	})

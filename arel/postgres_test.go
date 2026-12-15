@@ -17,7 +17,9 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-type item struct{}
+// Shared fixtures use the same tag as record.Relation[itemRow].
+type itemRow struct{}
+type item = *itemRow
 
 var (
 	id    = arel.NumericColumn[item, int32, int64, pgtype.Numeric]("id")

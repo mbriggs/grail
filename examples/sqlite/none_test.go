@@ -214,13 +214,13 @@ func TestZeroInventoryPage(t *testing.T) {
 	if n, err := orm.Pick(ctx, nil, count); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
-	if n, err := orm.Pick(ctx, db, arel.Scalar[inv.Product](count).SelectFrom(p)); err != nil || n != 0 {
+	if n, err := orm.Pick(ctx, db, arel.Scalar[*inv.Product](count).SelectFrom(p)); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
 	if n, err := orm.Pick(ctx, db, arel.CountOf(q.Limit(3), p.CategoryID)); err != nil || n != 2 {
 		t.Fatal(n, err)
 	}
-	bad := q.Where(arel.TextColumn[inv.Product]("name").ILike("%"))
+	bad := q.Where(arel.TextColumn[*inv.Product]("name").ILike("%"))
 	if _, err := orm.Pluck(ctx, nil, p.Name.SelectFrom(bad)); err == nil {
 		t.Fatal("accepted PostgreSQL predicate")
 	}

@@ -37,7 +37,7 @@ func TestEmptySubscriberPreload(t *testing.T) {
 	p := inv.Products
 	owners := []inv.Product{{ID: 1, Subscribers: []inv.Subscriber{{ID: 7}}}}
 	invalid := errors.New("invalid subscriber filter")
-	path := p.Subscribers.Where(arel.InvalidPredicate[inv.Subscriber](invalid)).None()
+	path := p.Subscribers.Where(arel.InvalidPredicate[*inv.Subscriber](invalid)).None()
 	if err := record.Preload(ctx, nil, owners, path); !errors.Is(err, invalid) {
 		t.Errorf("lost preload error: %v", err)
 	}

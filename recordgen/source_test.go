@@ -281,7 +281,7 @@ import (
 
 type indexDB=record.DB
 
-func taggedWith(tag State) arel.Predicate[Product] {
+func taggedWith(tag State) arel.Predicate[*Product] {
  return Products.Tags.Contains(tag)
 }
 
@@ -458,7 +458,7 @@ var _ = Posts.Join(arel.On(Posts.Published, Users, Users.ID))
 var _ = Posts.Query().Project(Users.ID)
 var _ = Posts.Published.SetExpr(Posts.AuthorID.Add(1))
 var _ = Posts.Query().GroupBy(Users.ID)
-var _ = arel.Update[Post]("public","posts").Set(Users.ID.Set(1))
+var _ = arel.Update[*Post]("public","posts").Set(Users.ID.Set(1))
 var _ = Users.Preload(Posts.Author)
 var _ = record.Recount(Posts.AuthorID, Users.Posts)
 var _ = arel.Into(Posts.AuthorID, func(*Post) *bool { return nil })

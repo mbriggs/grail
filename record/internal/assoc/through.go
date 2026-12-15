@@ -12,7 +12,7 @@ import (
 // independent until execution so callers can branch a generated path.
 type Through[T, M, R, D, Q any] struct {
 	base                 Association[T, R, D, Q]
-	middle               arel.Select[M]
+	middle               arel.Select[*M]
 	owner, local, remote []string
 	reverse              bool
 	targetTable          string
@@ -20,7 +20,7 @@ type Through[T, M, R, D, Q any] struct {
 
 // NewThrough pairs the middle table's local columns with target columns in
 // foreign key order. The base association matches owners against the middle.
-func NewThrough[T, M, R, D, Q any](base Association[T, R, D, Q], middle arel.Select[M], alias string, owner, local, remote []string) Through[T, M, R, D, Q] {
+func NewThrough[T, M, R, D, Q any](base Association[T, R, D, Q], middle arel.Select[*M], alias string, owner, local, remote []string) Through[T, M, R, D, Q] {
 	if len(owner) == 0 || len(owner) != len(base.columns) || len(local) == 0 || len(local) != len(remote) || alias == "" {
 		panic("record.NewThrough: invalid join metadata")
 	}
@@ -36,7 +36,7 @@ func (p Through[T, M, R, D, Q]) WithSource(table string, reverse bool) Through[T
 	return p
 }
 
-func (p Through[T, M, R, D, Q]) WhereThrough(predicates ...arel.Predicate[M]) Through[T, M, R, D, Q] {
+func (p Through[T, M, R, D, Q]) WhereThrough(predicates ...arel.Predicate[*M]) Through[T, M, R, D, Q] {
 	p.base.scope = new(scopeID)
 	p.middle = p.middle.Where(predicates...)
 	return p
@@ -45,23 +45,23 @@ func (p Through[T, M, R, D, Q]) None() Through[T, M, R, D, Q] {
 	p.base = p.base.None()
 	return p
 }
-func (p Through[T, M, R, D, Q]) Where(predicates ...arel.Predicate[R]) Through[T, M, R, D, Q] {
+func (p Through[T, M, R, D, Q]) Where(predicates ...arel.Predicate[*R]) Through[T, M, R, D, Q] {
 	p.base = p.base.Where(predicates...)
 	return p
 }
-func (p Through[T, M, R, D, Q]) Order(orders ...arel.Order[R]) Through[T, M, R, D, Q] {
+func (p Through[T, M, R, D, Q]) Order(orders ...arel.Order[*R]) Through[T, M, R, D, Q] {
 	p.base = p.base.Order(orders...)
 	return p
 }
 
 // InOrderOf ranks target rows.
-func (p Through[T, M, R, D, Q]) InOrderOf(order arel.ValueOrder[R]) Through[T, M, R, D, Q] {
+func (p Through[T, M, R, D, Q]) InOrderOf(order arel.ValueOrder[*R]) Through[T, M, R, D, Q] {
 	p.base = p.base.InOrderOf(order)
 	return p
 }
 
 // InOrderOfThrough ranks rows by a field on the intermediate record.
-func (p Through[T, M, R, D, Q]) InOrderOfThrough(order arel.ValueOrder[M]) Through[T, M, R, D, Q] {
+func (p Through[T, M, R, D, Q]) InOrderOfThrough(order arel.ValueOrder[*M]) Through[T, M, R, D, Q] {
 	if order != nil && order.ExcludesAll() {
 		return p.None()
 	}
@@ -70,9 +70,9 @@ func (p Through[T, M, R, D, Q]) InOrderOfThrough(order arel.ValueOrder[M]) Throu
 }
 
 // OrderThrough adds a sort key from the middle table in call order.
-func (p Through[T, M, R, D, Q]) OrderThrough(orders ...arel.Order[M]) Through[T, M, R, D, Q] {
+func (p Through[T, M, R, D, Q]) OrderThrough(orders ...arel.Order[*M]) Through[T, M, R, D, Q] {
 	for _, o := range orders {
-		p.base = p.base.Order(arel.OrderFrom[R](p.base.source, o))
+		p.base = p.base.Order(arel.OrderFrom[*R](p.base.source, o))
 	}
 	return p
 }
@@ -104,21 +104,21 @@ func (p Through[T, M, R, D, Q]) joined() Association[T, R, D, Q] {
 }
 
 // CountExpr preserves both scopes and counts repeated links unless Distinct is set.
-func (p Through[T, M, R, D, Q]) CountExpr() arel.Expr[T, int64] {
+func (p Through[T, M, R, D, Q]) CountExpr() arel.Expr[*T, int64] {
 	a := p.joined()
-	return arel.AssociationCount[T](a.target.Query, a.source, p.owner, a.columns)
+	return arel.AssociationCount[*T](a.target.Query, a.source, p.owner, a.columns)
 }
 
 // Join exposes the scoped targets under alias. Include owner keys in the
 // derived table so DISTINCT keeps targets shared by different owners.
-func (p Through[T, M, R, D, Q]) Join(alias string) arel.Join[T] {
+func (p Through[T, M, R, D, Q]) Join(alias string) arel.Join[*T] {
 	q := p.joined().target.Query
-	terms := []arel.Term[R]{arel.AllColumns[R]()}
-	var on []arel.Predicate[T]
+	terms := []arel.Term[*R]{arel.AllColumns[*R]()}
+	var on []arel.Predicate[*T]
 	for i, name := range p.owner {
 		field := fmt.Sprintf("_grail_owner_%d", i)
-		terms = append(terms, arel.RefAliasTerm[R](p.base.source, p.base.columns[i], field))
-		on = append(on, arel.ForeignKeyJoinEqual[T]("", name, alias, field))
+		terms = append(terms, arel.RefAliasTerm[*R](p.base.source, p.base.columns[i], field))
+		on = append(on, arel.ForeignKeyJoinEqual[*T]("", name, alias, field))
 	}
 	return arel.JoinOnAs(q.Project(terms...), alias, on...)
 }
@@ -132,12 +132,12 @@ func (p Through[T, M, R, D, Q]) load(ctx context.Context, db D, owners []*T) err
 // independent foreign keys. Applying a scope returns a read-only Through.
 type Links[T, M, R, D, Q, E any] struct {
 	Through[T, M, R, D, Q]
-	create    func(context.Context, D, ...arel.Assignment[M]) (M, error)
-	remove    func(context.Context, E, []arel.Predicate[M]) (int64, error)
+	create    func(context.Context, D, ...arel.Assignment[*M]) (M, error)
+	remove    func(context.Context, E, []arel.Predicate[*M]) (int64, error)
 	targetKey func(*R) []arel.Argument
 }
 
-func NewLinks[T, M, R, D, Q, E any](path Through[T, M, R, D, Q], targetKey func(*R) []arel.Argument, create func(context.Context, D, ...arel.Assignment[M]) (M, error), remove func(context.Context, E, []arel.Predicate[M]) (int64, error)) Links[T, M, R, D, Q, E] {
+func NewLinks[T, M, R, D, Q, E any](path Through[T, M, R, D, Q], targetKey func(*R) []arel.Argument, create func(context.Context, D, ...arel.Assignment[*M]) (M, error), remove func(context.Context, E, []arel.Predicate[*M]) (int64, error)) Links[T, M, R, D, Q, E] {
 	return Links[T, M, R, D, Q, E]{path, create, remove, targetKey}
 }
 
@@ -151,7 +151,7 @@ func (p Links[T, M, R, D, Q, E]) linkKeys(owner T, target R) ([]arel.Argument, [
 
 // CreateLink inserts a middle record for existing endpoints. The store
 // enforces writable fields, timestamps and duplicate assignment checks.
-func (p Links[T, M, R, D, Q, E]) CreateLink(ctx context.Context, db D, owner T, target R, fields ...arel.Assignment[M]) (M, error) {
+func (p Links[T, M, R, D, Q, E]) CreateLink(ctx context.Context, db D, owner T, target R, fields ...arel.Assignment[*M]) (M, error) {
 	left, right, err := p.linkKeys(owner, target)
 	if err != nil {
 		var zero M
@@ -160,7 +160,7 @@ func (p Links[T, M, R, D, Q, E]) CreateLink(ctx context.Context, db D, owner T, 
 	fields = slices.Clip(fields)
 	add := func(cols []string, key []arel.Argument) {
 		for i, v := range key {
-			fields = append(fields, arel.ColumnSetKey[M](cols[i], v))
+			fields = append(fields, arel.ColumnSetKey[*M](cols[i], v))
 		}
 	}
 	add(p.base.columns, left)
@@ -174,14 +174,14 @@ func (p Links[T, M, R, D, Q, E]) DeleteLinks(ctx context.Context, db E, owner T,
 	if err != nil {
 		return 0, err
 	}
-	var filters []arel.Predicate[M]
+	var filters []arel.Predicate[*M]
 	match := func(table string, keys, cols []string, args []arel.Argument) {
 		if table != "" {
-			filters = append(filters, arel.References[M](table, keys, cols, args))
+			filters = append(filters, arel.References[*M](table, keys, cols, args))
 			return
 		}
 		for i, v := range args {
-			filters = append(filters, arel.ColumnEqualKey[M](cols[i], v))
+			filters = append(filters, arel.ColumnEqualKey[*M](cols[i], v))
 		}
 	}
 	match(p.base.parent, p.owner, p.base.columns, left)
@@ -193,7 +193,7 @@ func (p Through[T, M, R, D, Q]) Excluding(rows ...R) Through[T, M, R, D, Q] {
 	p.base = p.base.Excluding(rows...)
 	return p
 }
-func (p Through[T, M, R, D, Q]) ExcludingQuery(src arel.Source[R]) Through[T, M, R, D, Q] {
+func (p Through[T, M, R, D, Q]) ExcludingQuery(src arel.Source[*R]) Through[T, M, R, D, Q] {
 	p.base = p.base.ExcludingQuery(src)
 	return p
 }

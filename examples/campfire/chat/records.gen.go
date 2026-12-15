@@ -57,23 +57,23 @@ var columnsAccount = record.Columns[Account]("id", "name", "join_code", "created
 type tableAccount struct {
 	record.Relation[Account]
 	opsAccount
-	ID                                   arel.Number[Account, int64, pgtype.Numeric, pgtype.Numeric]
-	Name                                 arel.Text[Account]
-	JoinCode                             arel.Text[Account]
-	CreatedAt                            arel.Ordered[Account, time.Time]
-	UpdatedAt                            arel.Ordered[Account, time.Time]
-	VerifyEmailAddresses                 arel.Column[Account, bool]
-	RestrictRoomCreationToAdministrators arel.Column[Account, bool]
-	RestrictCustomEmojiToAdministrators  arel.Column[Account, bool]
+	ID                                   arel.Number[*Account, int64, pgtype.Numeric, pgtype.Numeric]
+	Name                                 arel.Text[*Account]
+	JoinCode                             arel.Text[*Account]
+	CreatedAt                            arel.Ordered[*Account, time.Time]
+	UpdatedAt                            arel.Ordered[*Account, time.Time]
+	VerifyEmailAddresses                 arel.Column[*Account, bool]
+	RestrictRoomCreationToAdministrators arel.Column[*Account, bool]
+	RestrictCustomEmojiToAdministrators  arel.Column[*Account, bool]
 }
 
 var Accounts = tableAccount{
 	Relation:                             record.ProjectRecord(record.From[Account]("public", "accounts"), columnsAccount).WithBatchSchema(&batchesAccount).WithSnapshot(snapshotAccount),
-	ID:                                   arel.NumericColumn[Account, int64, pgtype.Numeric, pgtype.Numeric]("id"),
-	Name:                                 arel.TextColumn[Account]("name"),
-	JoinCode:                             arel.TextColumn[Account]("join_code"),
-	CreatedAt:                            arel.Ordered[Account, time.Time]{Column: "created_at"},
-	UpdatedAt:                            arel.Ordered[Account, time.Time]{Column: "updated_at"},
+	ID:                                   arel.NumericColumn[*Account, int64, pgtype.Numeric, pgtype.Numeric]("id"),
+	Name:                                 arel.TextColumn[*Account]("name"),
+	JoinCode:                             arel.TextColumn[*Account]("join_code"),
+	CreatedAt:                            arel.Ordered[*Account, time.Time]{Column: "created_at"},
+	UpdatedAt:                            arel.Ordered[*Account, time.Time]{Column: "updated_at"},
 	VerifyEmailAddresses:                 "verify_email_addresses",
 	RestrictRoomCreationToAdministrators: "restrict_room_creation_to_administrators",
 	RestrictCustomEmojiToAdministrators:  "restrict_custom_emoji_to_administrators",
@@ -99,7 +99,7 @@ var storeAccount = record.NewStore[Account]("public", "accounts", []string{"id"}
 	record.UniqueIndex{Name: "accounts_pkey", Columns: []string{"id"}, Constraint: "accounts_pkey"},
 ).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
 
-func (opsAccount) BuildInsert(rows []record.Row[Account], opts record.InsertOptions[Account]) (arel.Mutation[Account], error) {
+func (opsAccount) BuildInsert(rows []record.Row[Account], opts record.InsertOptions[Account]) (arel.Mutation[*Account], error) {
 	return storeAccount.BuildInsert(rows, opts)
 }
 
@@ -107,7 +107,7 @@ func (opsAccount) InsertAll(ctx context.Context, db record.DB, rows []record.Row
 	return storeAccount.InsertAll(ctx, db, rows, opts)
 }
 
-func (opsAccount) BuildUpsert(rows []record.Row[Account], opts record.UpsertOptions[Account]) (arel.Mutation[Account], error) {
+func (opsAccount) BuildUpsert(rows []record.Row[Account], opts record.UpsertOptions[Account]) (arel.Mutation[*Account], error) {
 	return storeAccount.BuildUpsert(rows, opts)
 }
 
@@ -127,7 +127,7 @@ func (opsAccount) Key(keyID int64) record.Key[Account] {
 	return record.NewKey[Account](arel.Arg("pg_catalog", "int8", keyID))
 }
 
-func (opsAccount) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[Account], opts ...record.TouchOptions[Account]) ([]Account, error) {
+func (opsAccount) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[*Account], opts ...record.TouchOptions[Account]) ([]Account, error) {
 	return storeAccount.TouchWhere(ctx, db, scope, opts...)
 }
 
@@ -248,14 +248,14 @@ var columnsAvatar = record.Columns[Avatar]("user_id", "data")
 type tableAvatar struct {
 	record.Relation[Avatar]
 	opsAvatar
-	UserID arel.Number[Avatar, int64, pgtype.Numeric, pgtype.Numeric]
-	Data   arel.Column[Avatar, []byte]
+	UserID arel.Number[*Avatar, int64, pgtype.Numeric, pgtype.Numeric]
+	Data   arel.Column[*Avatar, []byte]
 	User   record.Association[Avatar, User]
 }
 
 var Avatars = tableAvatar{
 	Relation: record.ProjectRecord(record.From[Avatar]("public", "avatars"), columnsAvatar).WithBatchSchema(&batchesAvatar).WithSnapshot(snapshotAvatar),
-	UserID:   arel.NumericColumn[Avatar, int64, pgtype.Numeric, pgtype.Numeric]("user_id"),
+	UserID:   arel.NumericColumn[*Avatar, int64, pgtype.Numeric, pgtype.Numeric]("user_id"),
 	Data:     "data",
 	User: record.NewAssociation("Avatar.User", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser), []string{"id"}, func(row *Avatar) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.UserID)}
@@ -281,7 +281,7 @@ var storeAvatar = record.NewStore[Avatar]("public", "avatars", []string{"user_id
 	record.UniqueIndex{Name: "avatars_pkey", Columns: []string{"user_id"}, Constraint: "avatars_pkey"},
 )
 
-func (opsAvatar) BuildInsert(rows []record.Row[Avatar], opts record.InsertOptions[Avatar]) (arel.Mutation[Avatar], error) {
+func (opsAvatar) BuildInsert(rows []record.Row[Avatar], opts record.InsertOptions[Avatar]) (arel.Mutation[*Avatar], error) {
 	return storeAvatar.BuildInsert(rows, opts)
 }
 
@@ -289,7 +289,7 @@ func (opsAvatar) InsertAll(ctx context.Context, db record.DB, rows []record.Row[
 	return storeAvatar.InsertAll(ctx, db, rows, opts)
 }
 
-func (opsAvatar) BuildUpsert(rows []record.Row[Avatar], opts record.UpsertOptions[Avatar]) (arel.Mutation[Avatar], error) {
+func (opsAvatar) BuildUpsert(rows []record.Row[Avatar], opts record.UpsertOptions[Avatar]) (arel.Mutation[*Avatar], error) {
 	return storeAvatar.BuildUpsert(rows, opts)
 }
 
@@ -418,22 +418,22 @@ var columnsBoost = record.Columns[Boost]("id", "message_id", "booster_id", "cont
 type tableBoost struct {
 	record.Relation[Boost]
 	opsBoost
-	ID        arel.Number[Boost, int64, pgtype.Numeric, pgtype.Numeric]
-	MessageID arel.Number[Boost, int64, pgtype.Numeric, pgtype.Numeric]
-	BoosterID arel.Number[Boost, int64, pgtype.Numeric, pgtype.Numeric]
-	Content   arel.Text[Boost]
-	CreatedAt arel.Ordered[Boost, time.Time]
+	ID        arel.Number[*Boost, int64, pgtype.Numeric, pgtype.Numeric]
+	MessageID arel.Number[*Boost, int64, pgtype.Numeric, pgtype.Numeric]
+	BoosterID arel.Number[*Boost, int64, pgtype.Numeric, pgtype.Numeric]
+	Content   arel.Text[*Boost]
+	CreatedAt arel.Ordered[*Boost, time.Time]
 	Booster   record.Association[Boost, User]
 	Message   record.Association[Boost, Message]
 }
 
 var Boosts = tableBoost{
 	Relation:  record.ProjectRecord(record.From[Boost]("public", "boosts"), columnsBoost).WithBatchSchema(&batchesBoost).WithSnapshot(snapshotBoost),
-	ID:        arel.NumericColumn[Boost, int64, pgtype.Numeric, pgtype.Numeric]("id"),
-	MessageID: arel.NumericColumn[Boost, int64, pgtype.Numeric, pgtype.Numeric]("message_id"),
-	BoosterID: arel.NumericColumn[Boost, int64, pgtype.Numeric, pgtype.Numeric]("booster_id"),
-	Content:   arel.TextColumn[Boost]("content"),
-	CreatedAt: arel.Ordered[Boost, time.Time]{Column: "created_at"},
+	ID:        arel.NumericColumn[*Boost, int64, pgtype.Numeric, pgtype.Numeric]("id"),
+	MessageID: arel.NumericColumn[*Boost, int64, pgtype.Numeric, pgtype.Numeric]("message_id"),
+	BoosterID: arel.NumericColumn[*Boost, int64, pgtype.Numeric, pgtype.Numeric]("booster_id"),
+	Content:   arel.TextColumn[*Boost]("content"),
+	CreatedAt: arel.Ordered[*Boost, time.Time]{Column: "created_at"},
 	Booster: record.NewAssociation("Boost.Booster", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser), []string{"id"}, func(row *Boost) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.BoosterID)}
 	}, func(row *Boost, items []User) {
@@ -469,7 +469,7 @@ var storeBoost = record.NewStore[Boost]("public", "boosts", []string{"id"}, []st
 	record.UniqueIndex{Name: "boosts_pkey", Columns: []string{"id"}, Constraint: "boosts_pkey"},
 ).WithTouchColumns([]string{"created_at"}...)
 
-func (opsBoost) BuildInsert(rows []record.Row[Boost], opts record.InsertOptions[Boost]) (arel.Mutation[Boost], error) {
+func (opsBoost) BuildInsert(rows []record.Row[Boost], opts record.InsertOptions[Boost]) (arel.Mutation[*Boost], error) {
 	return storeBoost.BuildInsert(rows, opts)
 }
 
@@ -477,7 +477,7 @@ func (opsBoost) InsertAll(ctx context.Context, db record.DB, rows []record.Row[B
 	return storeBoost.InsertAll(ctx, db, rows, opts)
 }
 
-func (opsBoost) BuildUpsert(rows []record.Row[Boost], opts record.UpsertOptions[Boost]) (arel.Mutation[Boost], error) {
+func (opsBoost) BuildUpsert(rows []record.Row[Boost], opts record.UpsertOptions[Boost]) (arel.Mutation[*Boost], error) {
 	return storeBoost.BuildUpsert(rows, opts)
 }
 
@@ -497,7 +497,7 @@ func (opsBoost) Key(keyID int64) record.Key[Boost] {
 	return record.NewKey[Boost](arel.Arg("pg_catalog", "int8", keyID))
 }
 
-func (opsBoost) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[Boost], opts ...record.TouchOptions[Boost]) ([]Boost, error) {
+func (opsBoost) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[*Boost], opts ...record.TouchOptions[Boost]) ([]Boost, error) {
 	return storeBoost.TouchWhere(ctx, db, scope, opts...)
 }
 
@@ -624,25 +624,25 @@ var columnsCustomEmoji = record.Columns[CustomEmoji]("id", "creator_id", "name",
 type tableCustomEmoji struct {
 	record.Relation[CustomEmoji]
 	opsCustomEmoji
-	ID          arel.Number[CustomEmoji, int64, pgtype.Numeric, pgtype.Numeric]
-	CreatorID   arel.Number[CustomEmoji, int64, pgtype.Numeric, pgtype.Numeric]
-	Name        arel.Text[CustomEmoji]
-	Image       arel.Column[CustomEmoji, []byte]
-	ContentType arel.Text[CustomEmoji]
-	CreatedAt   arel.Ordered[CustomEmoji, time.Time]
-	UpdatedAt   arel.Ordered[CustomEmoji, time.Time]
+	ID          arel.Number[*CustomEmoji, int64, pgtype.Numeric, pgtype.Numeric]
+	CreatorID   arel.Number[*CustomEmoji, int64, pgtype.Numeric, pgtype.Numeric]
+	Name        arel.Text[*CustomEmoji]
+	Image       arel.Column[*CustomEmoji, []byte]
+	ContentType arel.Text[*CustomEmoji]
+	CreatedAt   arel.Ordered[*CustomEmoji, time.Time]
+	UpdatedAt   arel.Ordered[*CustomEmoji, time.Time]
 	Creator     record.Association[CustomEmoji, User]
 }
 
 var CustomEmojis = tableCustomEmoji{
 	Relation:    record.ProjectRecord(record.From[CustomEmoji]("public", "custom_emojis"), columnsCustomEmoji).WithBatchSchema(&batchesCustomEmoji).WithSnapshot(snapshotCustomEmoji),
-	ID:          arel.NumericColumn[CustomEmoji, int64, pgtype.Numeric, pgtype.Numeric]("id"),
-	CreatorID:   arel.NumericColumn[CustomEmoji, int64, pgtype.Numeric, pgtype.Numeric]("creator_id"),
-	Name:        arel.TextColumn[CustomEmoji]("name"),
+	ID:          arel.NumericColumn[*CustomEmoji, int64, pgtype.Numeric, pgtype.Numeric]("id"),
+	CreatorID:   arel.NumericColumn[*CustomEmoji, int64, pgtype.Numeric, pgtype.Numeric]("creator_id"),
+	Name:        arel.TextColumn[*CustomEmoji]("name"),
 	Image:       "image",
-	ContentType: arel.TextColumn[CustomEmoji]("content_type"),
-	CreatedAt:   arel.Ordered[CustomEmoji, time.Time]{Column: "created_at"},
-	UpdatedAt:   arel.Ordered[CustomEmoji, time.Time]{Column: "updated_at"},
+	ContentType: arel.TextColumn[*CustomEmoji]("content_type"),
+	CreatedAt:   arel.Ordered[*CustomEmoji, time.Time]{Column: "created_at"},
+	UpdatedAt:   arel.Ordered[*CustomEmoji, time.Time]{Column: "updated_at"},
 	Creator: record.NewAssociation("CustomEmoji.Creator", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser), []string{"id"}, func(row *CustomEmoji) []arel.Argument {
 		if row.CreatorID == nil {
 			return nil
@@ -676,7 +676,7 @@ var storeCustomEmoji = record.NewStore[CustomEmoji]("public", "custom_emojis", [
 	record.UniqueIndex{Name: "custom_emojis_pkey", Columns: []string{"id"}, Constraint: "custom_emojis_pkey"},
 ).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
 
-func (opsCustomEmoji) BuildInsert(rows []record.Row[CustomEmoji], opts record.InsertOptions[CustomEmoji]) (arel.Mutation[CustomEmoji], error) {
+func (opsCustomEmoji) BuildInsert(rows []record.Row[CustomEmoji], opts record.InsertOptions[CustomEmoji]) (arel.Mutation[*CustomEmoji], error) {
 	return storeCustomEmoji.BuildInsert(rows, opts)
 }
 
@@ -684,7 +684,7 @@ func (opsCustomEmoji) InsertAll(ctx context.Context, db record.DB, rows []record
 	return storeCustomEmoji.InsertAll(ctx, db, rows, opts)
 }
 
-func (opsCustomEmoji) BuildUpsert(rows []record.Row[CustomEmoji], opts record.UpsertOptions[CustomEmoji]) (arel.Mutation[CustomEmoji], error) {
+func (opsCustomEmoji) BuildUpsert(rows []record.Row[CustomEmoji], opts record.UpsertOptions[CustomEmoji]) (arel.Mutation[*CustomEmoji], error) {
 	return storeCustomEmoji.BuildUpsert(rows, opts)
 }
 
@@ -704,7 +704,7 @@ func (opsCustomEmoji) Key(keyID int64) record.Key[CustomEmoji] {
 	return record.NewKey[CustomEmoji](arel.Arg("pg_catalog", "int8", keyID))
 }
 
-func (opsCustomEmoji) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[CustomEmoji], opts ...record.TouchOptions[CustomEmoji]) ([]CustomEmoji, error) {
+func (opsCustomEmoji) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[*CustomEmoji], opts ...record.TouchOptions[CustomEmoji]) ([]CustomEmoji, error) {
 	return storeCustomEmoji.TouchWhere(ctx, db, scope, opts...)
 }
 
@@ -819,16 +819,16 @@ var columnsEmailVerification = record.Columns[EmailVerification]("token_digest",
 type tableEmailVerification struct {
 	record.Relation[EmailVerification]
 	opsEmailVerification
-	TokenDigest  arel.Text[EmailVerification]
-	EmailAddress arel.Text[EmailVerification]
-	ExpiresAt    arel.Ordered[EmailVerification, time.Time]
+	TokenDigest  arel.Text[*EmailVerification]
+	EmailAddress arel.Text[*EmailVerification]
+	ExpiresAt    arel.Ordered[*EmailVerification, time.Time]
 }
 
 var EmailVerifications = tableEmailVerification{
 	Relation:     record.ProjectRecord(record.From[EmailVerification]("public", "email_verifications"), columnsEmailVerification).WithBatchSchema(&batchesEmailVerification).WithSnapshot(snapshotEmailVerification),
-	TokenDigest:  arel.TextColumn[EmailVerification]("token_digest"),
-	EmailAddress: arel.TextColumn[EmailVerification]("email_address"),
-	ExpiresAt:    arel.Ordered[EmailVerification, time.Time]{Column: "expires_at"},
+	TokenDigest:  arel.TextColumn[*EmailVerification]("token_digest"),
+	EmailAddress: arel.TextColumn[*EmailVerification]("email_address"),
+	ExpiresAt:    arel.Ordered[*EmailVerification, time.Time]{Column: "expires_at"},
 }
 
 func (opsEmailVerification) Diff(before, after *EmailVerification) record.Diff[EmailVerification] {
@@ -846,7 +846,7 @@ var storeEmailVerification = record.NewStore[EmailVerification]("public", "email
 	record.UniqueIndex{Name: "email_verifications_pkey", Columns: []string{"token_digest"}, Constraint: "email_verifications_pkey"},
 ).WithTouchColumns([]string{"expires_at"}...)
 
-func (opsEmailVerification) BuildInsert(rows []record.Row[EmailVerification], opts record.InsertOptions[EmailVerification]) (arel.Mutation[EmailVerification], error) {
+func (opsEmailVerification) BuildInsert(rows []record.Row[EmailVerification], opts record.InsertOptions[EmailVerification]) (arel.Mutation[*EmailVerification], error) {
 	return storeEmailVerification.BuildInsert(rows, opts)
 }
 
@@ -854,7 +854,7 @@ func (opsEmailVerification) InsertAll(ctx context.Context, db record.DB, rows []
 	return storeEmailVerification.InsertAll(ctx, db, rows, opts)
 }
 
-func (opsEmailVerification) BuildUpsert(rows []record.Row[EmailVerification], opts record.UpsertOptions[EmailVerification]) (arel.Mutation[EmailVerification], error) {
+func (opsEmailVerification) BuildUpsert(rows []record.Row[EmailVerification], opts record.UpsertOptions[EmailVerification]) (arel.Mutation[*EmailVerification], error) {
 	return storeEmailVerification.BuildUpsert(rows, opts)
 }
 
@@ -874,7 +874,7 @@ func (opsEmailVerification) Key(keyTokenDigest string) record.Key[EmailVerificat
 	return record.NewKey[EmailVerification](arel.Arg("pg_catalog", "text", keyTokenDigest))
 }
 
-func (opsEmailVerification) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[EmailVerification], opts ...record.TouchOptions[EmailVerification]) ([]EmailVerification, error) {
+func (opsEmailVerification) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[*EmailVerification], opts ...record.TouchOptions[EmailVerification]) ([]EmailVerification, error) {
 	return storeEmailVerification.TouchWhere(ctx, db, scope, opts...)
 }
 
@@ -1005,13 +1005,13 @@ var columnsMembership = record.Columns[Membership]("id", "room_id", "user_id", "
 type tableMembership struct {
 	record.Relation[Membership]
 	opsMembership
-	ID              arel.Number[Membership, int64, pgtype.Numeric, pgtype.Numeric]
-	RoomID          arel.Number[Membership, int64, pgtype.Numeric, pgtype.Numeric]
-	UserID          arel.Number[Membership, int64, pgtype.Numeric, pgtype.Numeric]
-	Involvement     arel.Text[Membership]
-	CreatedAt       arel.Ordered[Membership, time.Time]
-	UpdatedAt       arel.Ordered[Membership, time.Time]
-	UnreadAt        arel.Ordered[Membership, time.Time]
+	ID              arel.Number[*Membership, int64, pgtype.Numeric, pgtype.Numeric]
+	RoomID          arel.Number[*Membership, int64, pgtype.Numeric, pgtype.Numeric]
+	UserID          arel.Number[*Membership, int64, pgtype.Numeric, pgtype.Numeric]
+	Involvement     arel.Text[*Membership]
+	CreatedAt       arel.Ordered[*Membership, time.Time]
+	UpdatedAt       arel.Ordered[*Membership, time.Time]
+	UnreadAt        arel.Ordered[*Membership, time.Time]
 	Room            record.Association[Membership, Room]
 	User            record.Association[Membership, User]
 	RoomConnections childAssociation[Membership, RoomConnection]
@@ -1019,13 +1019,13 @@ type tableMembership struct {
 
 var Memberships = tableMembership{
 	Relation:    record.ProjectRecord(record.From[Membership]("public", "memberships"), columnsMembership).WithBatchSchema(&batchesMembership).WithSnapshot(snapshotMembership),
-	ID:          arel.NumericColumn[Membership, int64, pgtype.Numeric, pgtype.Numeric]("id"),
-	RoomID:      arel.NumericColumn[Membership, int64, pgtype.Numeric, pgtype.Numeric]("room_id"),
-	UserID:      arel.NumericColumn[Membership, int64, pgtype.Numeric, pgtype.Numeric]("user_id"),
-	Involvement: arel.TextColumn[Membership]("involvement"),
-	CreatedAt:   arel.Ordered[Membership, time.Time]{Column: "created_at"},
-	UpdatedAt:   arel.Ordered[Membership, time.Time]{Column: "updated_at"},
-	UnreadAt:    arel.Ordered[Membership, time.Time]{Column: "unread_at"},
+	ID:          arel.NumericColumn[*Membership, int64, pgtype.Numeric, pgtype.Numeric]("id"),
+	RoomID:      arel.NumericColumn[*Membership, int64, pgtype.Numeric, pgtype.Numeric]("room_id"),
+	UserID:      arel.NumericColumn[*Membership, int64, pgtype.Numeric, pgtype.Numeric]("user_id"),
+	Involvement: arel.TextColumn[*Membership]("involvement"),
+	CreatedAt:   arel.Ordered[*Membership, time.Time]{Column: "created_at"},
+	UpdatedAt:   arel.Ordered[*Membership, time.Time]{Column: "updated_at"},
+	UnreadAt:    arel.Ordered[*Membership, time.Time]{Column: "unread_at"},
 	Room: record.NewAssociation("Membership.Room", record.ProjectRecord(record.From[Room]("public", "rooms"), columnsRoom).WithBatchSchema(&batchesRoom).WithSnapshot(snapshotRoom), []string{"id"}, func(row *Membership) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.RoomID)}
 	}, func(row *Membership, items []Room) {
@@ -1072,7 +1072,7 @@ var storeMembership = record.NewStore[Membership]("public", "memberships", []str
 	record.UniqueIndex{Name: "memberships_room_id_user_id_key", Columns: []string{"room_id", "user_id"}, Constraint: "memberships_room_id_user_id_key"},
 ).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at", "unread_at"}...)
 
-func (opsMembership) BuildInsert(rows []record.Row[Membership], opts record.InsertOptions[Membership]) (arel.Mutation[Membership], error) {
+func (opsMembership) BuildInsert(rows []record.Row[Membership], opts record.InsertOptions[Membership]) (arel.Mutation[*Membership], error) {
 	return storeMembership.BuildInsert(rows, opts)
 }
 
@@ -1080,7 +1080,7 @@ func (opsMembership) InsertAll(ctx context.Context, db record.DB, rows []record.
 	return storeMembership.InsertAll(ctx, db, rows, opts)
 }
 
-func (opsMembership) BuildUpsert(rows []record.Row[Membership], opts record.UpsertOptions[Membership]) (arel.Mutation[Membership], error) {
+func (opsMembership) BuildUpsert(rows []record.Row[Membership], opts record.UpsertOptions[Membership]) (arel.Mutation[*Membership], error) {
 	return storeMembership.BuildUpsert(rows, opts)
 }
 
@@ -1100,7 +1100,7 @@ func (opsMembership) Key(keyID int64) record.Key[Membership] {
 	return record.NewKey[Membership](arel.Arg("pg_catalog", "int8", keyID))
 }
 
-func (opsMembership) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[Membership], opts ...record.TouchOptions[Membership]) ([]Membership, error) {
+func (opsMembership) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[*Membership], opts ...record.TouchOptions[Membership]) ([]Membership, error) {
 	return storeMembership.TouchWhere(ctx, db, scope, opts...)
 }
 
@@ -1221,15 +1221,15 @@ var columnsMessageFile = record.Columns[MessageFile]("message_id", "original", "
 type tableMessageFile struct {
 	record.Relation[MessageFile]
 	opsMessageFile
-	MessageID      arel.Number[MessageFile, int64, pgtype.Numeric, pgtype.Numeric]
-	OriginalColumn arel.Column[MessageFile, []byte]
-	Preview        arel.Column[MessageFile, []byte]
+	MessageID      arel.Number[*MessageFile, int64, pgtype.Numeric, pgtype.Numeric]
+	OriginalColumn arel.Column[*MessageFile, []byte]
+	Preview        arel.Column[*MessageFile, []byte]
 	Message        record.Association[MessageFile, Message]
 }
 
 var MessageFiles = tableMessageFile{
 	Relation:       record.ProjectRecord(record.From[MessageFile]("public", "message_files"), columnsMessageFile).WithBatchSchema(&batchesMessageFile).WithSnapshot(snapshotMessageFile),
-	MessageID:      arel.NumericColumn[MessageFile, int64, pgtype.Numeric, pgtype.Numeric]("message_id"),
+	MessageID:      arel.NumericColumn[*MessageFile, int64, pgtype.Numeric, pgtype.Numeric]("message_id"),
 	OriginalColumn: "original",
 	Preview:        "preview",
 	Message: record.NewAssociation("MessageFile.Message", record.ProjectRecord(record.From[Message]("public", "messages"), columnsMessage).WithBatchSchema(&batchesMessage).WithSnapshot(snapshotMessage), []string{"id"}, func(row *MessageFile) []arel.Argument {
@@ -1257,7 +1257,7 @@ var storeMessageFile = record.NewStore[MessageFile]("public", "message_files", [
 	record.UniqueIndex{Name: "message_files_pkey", Columns: []string{"message_id"}, Constraint: "message_files_pkey"},
 )
 
-func (opsMessageFile) BuildInsert(rows []record.Row[MessageFile], opts record.InsertOptions[MessageFile]) (arel.Mutation[MessageFile], error) {
+func (opsMessageFile) BuildInsert(rows []record.Row[MessageFile], opts record.InsertOptions[MessageFile]) (arel.Mutation[*MessageFile], error) {
 	return storeMessageFile.BuildInsert(rows, opts)
 }
 
@@ -1265,7 +1265,7 @@ func (opsMessageFile) InsertAll(ctx context.Context, db record.DB, rows []record
 	return storeMessageFile.InsertAll(ctx, db, rows, opts)
 }
 
-func (opsMessageFile) BuildUpsert(rows []record.Row[MessageFile], opts record.UpsertOptions[MessageFile]) (arel.Mutation[MessageFile], error) {
+func (opsMessageFile) BuildUpsert(rows []record.Row[MessageFile], opts record.UpsertOptions[MessageFile]) (arel.Mutation[*MessageFile], error) {
 	return storeMessageFile.BuildUpsert(rows, opts)
 }
 
@@ -1411,18 +1411,18 @@ var columnsMessage = record.Columns[Message]("id", "room_id", "creator_id", "bod
 type tableMessage struct {
 	record.Relation[Message]
 	opsMessage
-	ID              arel.Number[Message, int64, pgtype.Numeric, pgtype.Numeric]
-	RoomID          arel.Number[Message, int64, pgtype.Numeric, pgtype.Numeric]
-	CreatorID       arel.Number[Message, int64, pgtype.Numeric, pgtype.Numeric]
-	Body            arel.Text[Message]
-	ClientMessageID arel.Text[Message]
-	CreatedAt       arel.Ordered[Message, time.Time]
-	UpdatedAt       arel.Ordered[Message, time.Time]
-	BodyHtml        arel.Text[Message]
-	Filename        arel.Text[Message]
-	ByteSize        arel.Number[Message, int64, pgtype.Numeric, pgtype.Numeric]
-	HasPreview      arel.Column[Message, bool]
-	SearchDocument  arel.TSVector[Message, pgtype.TSVector]
+	ID              arel.Number[*Message, int64, pgtype.Numeric, pgtype.Numeric]
+	RoomID          arel.Number[*Message, int64, pgtype.Numeric, pgtype.Numeric]
+	CreatorID       arel.Number[*Message, int64, pgtype.Numeric, pgtype.Numeric]
+	Body            arel.Text[*Message]
+	ClientMessageID arel.Text[*Message]
+	CreatedAt       arel.Ordered[*Message, time.Time]
+	UpdatedAt       arel.Ordered[*Message, time.Time]
+	BodyHtml        arel.Text[*Message]
+	Filename        arel.Text[*Message]
+	ByteSize        arel.Number[*Message, int64, pgtype.Numeric, pgtype.Numeric]
+	HasPreview      arel.Column[*Message, bool]
+	SearchDocument  arel.TSVector[*Message, pgtype.TSVector]
 	Boosts          childAssociation[Message, Boost]
 	MessageFile     childAssociation[Message, MessageFile]
 	Creator         record.Association[Message, User]
@@ -1431,18 +1431,18 @@ type tableMessage struct {
 
 var Messages = tableMessage{
 	Relation:        record.ProjectRecord(record.From[Message]("public", "messages"), columnsMessage).WithBatchSchema(&batchesMessage).WithSnapshot(snapshotMessage),
-	ID:              arel.NumericColumn[Message, int64, pgtype.Numeric, pgtype.Numeric]("id"),
-	RoomID:          arel.NumericColumn[Message, int64, pgtype.Numeric, pgtype.Numeric]("room_id"),
-	CreatorID:       arel.NumericColumn[Message, int64, pgtype.Numeric, pgtype.Numeric]("creator_id"),
-	Body:            arel.TextColumn[Message]("body"),
-	ClientMessageID: arel.TextColumn[Message]("client_message_id"),
-	CreatedAt:       arel.Ordered[Message, time.Time]{Column: "created_at"},
-	UpdatedAt:       arel.Ordered[Message, time.Time]{Column: "updated_at"},
-	BodyHtml:        arel.TextColumn[Message]("body_html"),
-	Filename:        arel.TextColumn[Message]("filename"),
-	ByteSize:        arel.NumericColumn[Message, int64, pgtype.Numeric, pgtype.Numeric]("byte_size"),
+	ID:              arel.NumericColumn[*Message, int64, pgtype.Numeric, pgtype.Numeric]("id"),
+	RoomID:          arel.NumericColumn[*Message, int64, pgtype.Numeric, pgtype.Numeric]("room_id"),
+	CreatorID:       arel.NumericColumn[*Message, int64, pgtype.Numeric, pgtype.Numeric]("creator_id"),
+	Body:            arel.TextColumn[*Message]("body"),
+	ClientMessageID: arel.TextColumn[*Message]("client_message_id"),
+	CreatedAt:       arel.Ordered[*Message, time.Time]{Column: "created_at"},
+	UpdatedAt:       arel.Ordered[*Message, time.Time]{Column: "updated_at"},
+	BodyHtml:        arel.TextColumn[*Message]("body_html"),
+	Filename:        arel.TextColumn[*Message]("filename"),
+	ByteSize:        arel.NumericColumn[*Message, int64, pgtype.Numeric, pgtype.Numeric]("byte_size"),
 	HasPreview:      "has_preview",
-	SearchDocument:  arel.TSVector[Message, pgtype.TSVector]{Column: "search_document"},
+	SearchDocument:  arel.TSVector[*Message, pgtype.TSVector]{Column: "search_document"},
 	Boosts: childAssociation[Message, Boost]{record.NewAssociation("Message.Boosts", record.ProjectRecord(record.From[Boost]("public", "boosts"), columnsBoost).WithBatchSchema(&batchesBoost).WithSnapshot(snapshotBoost), []string{"message_id"}, func(row *Message) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *Message, items []Boost) {
@@ -1501,7 +1501,7 @@ var storeMessage = record.NewStore[Message]("public", "messages", []string{"id"}
 	record.UniqueIndex{Name: "messages_pkey", Columns: []string{"id"}, Constraint: "messages_pkey"},
 ).WithCounterColumns([]string{"byte_size"}...).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
 
-func (opsMessage) BuildInsert(rows []record.Row[Message], opts record.InsertOptions[Message]) (arel.Mutation[Message], error) {
+func (opsMessage) BuildInsert(rows []record.Row[Message], opts record.InsertOptions[Message]) (arel.Mutation[*Message], error) {
 	return storeMessage.BuildInsert(rows, opts)
 }
 
@@ -1509,7 +1509,7 @@ func (opsMessage) InsertAll(ctx context.Context, db record.DB, rows []record.Row
 	return storeMessage.InsertAll(ctx, db, rows, opts)
 }
 
-func (opsMessage) BuildUpsert(rows []record.Row[Message], opts record.UpsertOptions[Message]) (arel.Mutation[Message], error) {
+func (opsMessage) BuildUpsert(rows []record.Row[Message], opts record.UpsertOptions[Message]) (arel.Mutation[*Message], error) {
 	return storeMessage.BuildUpsert(rows, opts)
 }
 
@@ -1533,11 +1533,11 @@ func (opsMessage) UpdateCounters(ctx context.Context, db record.DB, keyID int64,
 	return storeMessage.UpdateCounters(ctx, db, []any{keyID}, updates...)
 }
 
-func (opsMessage) UpdateCountersWhere(ctx context.Context, db record.DB, scope arel.Source[Message], updates ...record.CounterUpdate[Message]) ([]Message, error) {
+func (opsMessage) UpdateCountersWhere(ctx context.Context, db record.DB, scope arel.Source[*Message], updates ...record.CounterUpdate[Message]) ([]Message, error) {
 	return storeMessage.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
-func (opsMessage) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[Message], opts ...record.TouchOptions[Message]) ([]Message, error) {
+func (opsMessage) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[*Message], opts ...record.TouchOptions[Message]) ([]Message, error) {
 	return storeMessage.TouchWhere(ctx, db, scope, opts...)
 }
 
@@ -1658,17 +1658,17 @@ var columnsPasswordReset = record.Columns[PasswordReset]("token_digest", "user_i
 type tablePasswordReset struct {
 	record.Relation[PasswordReset]
 	opsPasswordReset
-	TokenDigest arel.Text[PasswordReset]
-	UserID      arel.Number[PasswordReset, int64, pgtype.Numeric, pgtype.Numeric]
-	ExpiresAt   arel.Ordered[PasswordReset, time.Time]
+	TokenDigest arel.Text[*PasswordReset]
+	UserID      arel.Number[*PasswordReset, int64, pgtype.Numeric, pgtype.Numeric]
+	ExpiresAt   arel.Ordered[*PasswordReset, time.Time]
 	User        record.Association[PasswordReset, User]
 }
 
 var PasswordResets = tablePasswordReset{
 	Relation:    record.ProjectRecord(record.From[PasswordReset]("public", "password_resets"), columnsPasswordReset).WithBatchSchema(&batchesPasswordReset).WithSnapshot(snapshotPasswordReset),
-	TokenDigest: arel.TextColumn[PasswordReset]("token_digest"),
-	UserID:      arel.NumericColumn[PasswordReset, int64, pgtype.Numeric, pgtype.Numeric]("user_id"),
-	ExpiresAt:   arel.Ordered[PasswordReset, time.Time]{Column: "expires_at"},
+	TokenDigest: arel.TextColumn[*PasswordReset]("token_digest"),
+	UserID:      arel.NumericColumn[*PasswordReset, int64, pgtype.Numeric, pgtype.Numeric]("user_id"),
+	ExpiresAt:   arel.Ordered[*PasswordReset, time.Time]{Column: "expires_at"},
 	User: record.NewAssociation("PasswordReset.User", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser), []string{"id"}, func(row *PasswordReset) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.UserID)}
 	}, func(row *PasswordReset, items []User) {
@@ -1694,7 +1694,7 @@ var storePasswordReset = record.NewStore[PasswordReset]("public", "password_rese
 	record.UniqueIndex{Name: "password_resets_pkey", Columns: []string{"token_digest"}, Constraint: "password_resets_pkey"},
 ).WithTouchColumns([]string{"expires_at"}...)
 
-func (opsPasswordReset) BuildInsert(rows []record.Row[PasswordReset], opts record.InsertOptions[PasswordReset]) (arel.Mutation[PasswordReset], error) {
+func (opsPasswordReset) BuildInsert(rows []record.Row[PasswordReset], opts record.InsertOptions[PasswordReset]) (arel.Mutation[*PasswordReset], error) {
 	return storePasswordReset.BuildInsert(rows, opts)
 }
 
@@ -1702,7 +1702,7 @@ func (opsPasswordReset) InsertAll(ctx context.Context, db record.DB, rows []reco
 	return storePasswordReset.InsertAll(ctx, db, rows, opts)
 }
 
-func (opsPasswordReset) BuildUpsert(rows []record.Row[PasswordReset], opts record.UpsertOptions[PasswordReset]) (arel.Mutation[PasswordReset], error) {
+func (opsPasswordReset) BuildUpsert(rows []record.Row[PasswordReset], opts record.UpsertOptions[PasswordReset]) (arel.Mutation[*PasswordReset], error) {
 	return storePasswordReset.BuildUpsert(rows, opts)
 }
 
@@ -1722,7 +1722,7 @@ func (opsPasswordReset) Key(keyTokenDigest string) record.Key[PasswordReset] {
 	return record.NewKey[PasswordReset](arel.Arg("pg_catalog", "text", keyTokenDigest))
 }
 
-func (opsPasswordReset) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[PasswordReset], opts ...record.TouchOptions[PasswordReset]) ([]PasswordReset, error) {
+func (opsPasswordReset) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[*PasswordReset], opts ...record.TouchOptions[PasswordReset]) ([]PasswordReset, error) {
 	return storePasswordReset.TouchWhere(ctx, db, scope, opts...)
 }
 
@@ -1844,22 +1844,22 @@ var columnsRoomConnection = record.Columns[RoomConnection]("id", "membership_id"
 type tableRoomConnection struct {
 	record.Relation[RoomConnection]
 	opsRoomConnection
-	ID           arel.Text[RoomConnection]
-	MembershipID arel.Number[RoomConnection, int64, pgtype.Numeric, pgtype.Numeric]
-	SessionID    arel.Number[RoomConnection, int64, pgtype.Numeric, pgtype.Numeric]
-	Activity     arel.Text[RoomConnection]
-	ExpiresAt    arel.Ordered[RoomConnection, time.Time]
+	ID           arel.Text[*RoomConnection]
+	MembershipID arel.Number[*RoomConnection, int64, pgtype.Numeric, pgtype.Numeric]
+	SessionID    arel.Number[*RoomConnection, int64, pgtype.Numeric, pgtype.Numeric]
+	Activity     arel.Text[*RoomConnection]
+	ExpiresAt    arel.Ordered[*RoomConnection, time.Time]
 	Membership   record.Association[RoomConnection, Membership]
 	Session      record.Association[RoomConnection, Session]
 }
 
 var RoomConnections = tableRoomConnection{
 	Relation:     record.ProjectRecord(record.From[RoomConnection]("public", "room_connections"), columnsRoomConnection).WithBatchSchema(&batchesRoomConnection).WithSnapshot(snapshotRoomConnection),
-	ID:           arel.TextColumn[RoomConnection]("id"),
-	MembershipID: arel.NumericColumn[RoomConnection, int64, pgtype.Numeric, pgtype.Numeric]("membership_id"),
-	SessionID:    arel.NumericColumn[RoomConnection, int64, pgtype.Numeric, pgtype.Numeric]("session_id"),
-	Activity:     arel.TextColumn[RoomConnection]("activity"),
-	ExpiresAt:    arel.Ordered[RoomConnection, time.Time]{Column: "expires_at"},
+	ID:           arel.TextColumn[*RoomConnection]("id"),
+	MembershipID: arel.NumericColumn[*RoomConnection, int64, pgtype.Numeric, pgtype.Numeric]("membership_id"),
+	SessionID:    arel.NumericColumn[*RoomConnection, int64, pgtype.Numeric, pgtype.Numeric]("session_id"),
+	Activity:     arel.TextColumn[*RoomConnection]("activity"),
+	ExpiresAt:    arel.Ordered[*RoomConnection, time.Time]{Column: "expires_at"},
 	Membership: record.NewAssociation("RoomConnection.Membership", record.ProjectRecord(record.From[Membership]("public", "memberships"), columnsMembership).WithBatchSchema(&batchesMembership).WithSnapshot(snapshotMembership), []string{"id"}, func(row *RoomConnection) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.MembershipID)}
 	}, func(row *RoomConnection, items []Membership) {
@@ -1895,7 +1895,7 @@ var storeRoomConnection = record.NewStore[RoomConnection]("public", "room_connec
 	record.UniqueIndex{Name: "room_connections_pkey", Columns: []string{"id"}, Constraint: "room_connections_pkey"},
 ).WithTouchColumns([]string{"expires_at"}...)
 
-func (opsRoomConnection) BuildInsert(rows []record.Row[RoomConnection], opts record.InsertOptions[RoomConnection]) (arel.Mutation[RoomConnection], error) {
+func (opsRoomConnection) BuildInsert(rows []record.Row[RoomConnection], opts record.InsertOptions[RoomConnection]) (arel.Mutation[*RoomConnection], error) {
 	return storeRoomConnection.BuildInsert(rows, opts)
 }
 
@@ -1903,7 +1903,7 @@ func (opsRoomConnection) InsertAll(ctx context.Context, db record.DB, rows []rec
 	return storeRoomConnection.InsertAll(ctx, db, rows, opts)
 }
 
-func (opsRoomConnection) BuildUpsert(rows []record.Row[RoomConnection], opts record.UpsertOptions[RoomConnection]) (arel.Mutation[RoomConnection], error) {
+func (opsRoomConnection) BuildUpsert(rows []record.Row[RoomConnection], opts record.UpsertOptions[RoomConnection]) (arel.Mutation[*RoomConnection], error) {
 	return storeRoomConnection.BuildUpsert(rows, opts)
 }
 
@@ -1923,7 +1923,7 @@ func (opsRoomConnection) Key(keyID string) record.Key[RoomConnection] {
 	return record.NewKey[RoomConnection](arel.Arg("pg_catalog", "text", keyID))
 }
 
-func (opsRoomConnection) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[RoomConnection], opts ...record.TouchOptions[RoomConnection]) ([]RoomConnection, error) {
+func (opsRoomConnection) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[*RoomConnection], opts ...record.TouchOptions[RoomConnection]) ([]RoomConnection, error) {
 	return storeRoomConnection.TouchWhere(ctx, db, scope, opts...)
 }
 
@@ -2053,13 +2053,13 @@ var columnsRoom = record.Columns[Room]("id", "creator_id", "name", "kind", "crea
 type tableRoom struct {
 	record.Relation[Room]
 	opsRoom
-	ID                      arel.Number[Room, int64, pgtype.Numeric, pgtype.Numeric]
-	CreatorID               arel.Number[Room, int64, pgtype.Numeric, pgtype.Numeric]
-	Name                    arel.Text[Room]
-	Kind                    arel.Text[Room]
-	CreatedAt               arel.Ordered[Room, time.Time]
-	UpdatedAt               arel.Ordered[Room, time.Time]
-	MessagesCount           arel.Number[Room, int64, pgtype.Numeric, pgtype.Numeric]
+	ID                      arel.Number[*Room, int64, pgtype.Numeric, pgtype.Numeric]
+	CreatorID               arel.Number[*Room, int64, pgtype.Numeric, pgtype.Numeric]
+	Name                    arel.Text[*Room]
+	Kind                    arel.Text[*Room]
+	CreatedAt               arel.Ordered[*Room, time.Time]
+	UpdatedAt               arel.Ordered[*Room, time.Time]
+	MessagesCount           arel.Number[*Room, int64, pgtype.Numeric, pgtype.Numeric]
 	Memberships             childAssociation[Room, Membership]
 	Messages                childAssociation[Room, Message]
 	Creator                 record.Association[Room, User]
@@ -2068,13 +2068,13 @@ type tableRoom struct {
 
 var Rooms = tableRoom{
 	Relation:      record.ProjectRecord(record.From[Room]("public", "rooms"), columnsRoom).WithBatchSchema(&batchesRoom).WithSnapshot(snapshotRoom),
-	ID:            arel.NumericColumn[Room, int64, pgtype.Numeric, pgtype.Numeric]("id"),
-	CreatorID:     arel.NumericColumn[Room, int64, pgtype.Numeric, pgtype.Numeric]("creator_id"),
-	Name:          arel.TextColumn[Room]("name"),
-	Kind:          arel.TextColumn[Room]("kind"),
-	CreatedAt:     arel.Ordered[Room, time.Time]{Column: "created_at"},
-	UpdatedAt:     arel.Ordered[Room, time.Time]{Column: "updated_at"},
-	MessagesCount: arel.NumericColumn[Room, int64, pgtype.Numeric, pgtype.Numeric]("messages_count"),
+	ID:            arel.NumericColumn[*Room, int64, pgtype.Numeric, pgtype.Numeric]("id"),
+	CreatorID:     arel.NumericColumn[*Room, int64, pgtype.Numeric, pgtype.Numeric]("creator_id"),
+	Name:          arel.TextColumn[*Room]("name"),
+	Kind:          arel.TextColumn[*Room]("kind"),
+	CreatedAt:     arel.Ordered[*Room, time.Time]{Column: "created_at"},
+	UpdatedAt:     arel.Ordered[*Room, time.Time]{Column: "updated_at"},
+	MessagesCount: arel.NumericColumn[*Room, int64, pgtype.Numeric, pgtype.Numeric]("messages_count"),
 	Memberships: childAssociation[Room, Membership]{record.NewAssociation("Room.Memberships", record.ProjectRecord(record.From[Membership]("public", "memberships"), columnsMembership).WithBatchSchema(&batchesMembership).WithSnapshot(snapshotMembership), []string{"room_id"}, func(row *Room) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *Room, items []Membership) {
@@ -2128,7 +2128,7 @@ var storeRoom = record.NewStore[Room]("public", "rooms", []string{"id"}, []strin
 	record.UniqueIndex{Name: "rooms_pkey", Columns: []string{"id"}, Constraint: "rooms_pkey"},
 ).WithCounterColumns([]string{"messages_count"}...).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
 
-func (opsRoom) BuildInsert(rows []record.Row[Room], opts record.InsertOptions[Room]) (arel.Mutation[Room], error) {
+func (opsRoom) BuildInsert(rows []record.Row[Room], opts record.InsertOptions[Room]) (arel.Mutation[*Room], error) {
 	return storeRoom.BuildInsert(rows, opts)
 }
 
@@ -2136,7 +2136,7 @@ func (opsRoom) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Ro
 	return storeRoom.InsertAll(ctx, db, rows, opts)
 }
 
-func (opsRoom) BuildUpsert(rows []record.Row[Room], opts record.UpsertOptions[Room]) (arel.Mutation[Room], error) {
+func (opsRoom) BuildUpsert(rows []record.Row[Room], opts record.UpsertOptions[Room]) (arel.Mutation[*Room], error) {
 	return storeRoom.BuildUpsert(rows, opts)
 }
 
@@ -2160,11 +2160,11 @@ func (opsRoom) UpdateCounters(ctx context.Context, db record.DB, keyID int64, up
 	return storeRoom.UpdateCounters(ctx, db, []any{keyID}, updates...)
 }
 
-func (opsRoom) UpdateCountersWhere(ctx context.Context, db record.DB, scope arel.Source[Room], updates ...record.CounterUpdate[Room]) ([]Room, error) {
+func (opsRoom) UpdateCountersWhere(ctx context.Context, db record.DB, scope arel.Source[*Room], updates ...record.CounterUpdate[Room]) ([]Room, error) {
 	return storeRoom.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
-func (opsRoom) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[Room], opts ...record.TouchOptions[Room]) ([]Room, error) {
+func (opsRoom) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[*Room], opts ...record.TouchOptions[Room]) ([]Room, error) {
 	return storeRoom.TouchWhere(ctx, db, scope, opts...)
 }
 
@@ -2285,21 +2285,21 @@ var columnsSearch = record.Columns[Search]("id", "user_id", "query", "created_at
 type tableSearch struct {
 	record.Relation[Search]
 	opsSearch
-	ID          arel.Number[Search, int64, pgtype.Numeric, pgtype.Numeric]
-	UserID      arel.Number[Search, int64, pgtype.Numeric, pgtype.Numeric]
-	QueryColumn arel.Text[Search]
-	CreatedAt   arel.Ordered[Search, time.Time]
-	UpdatedAt   arel.Ordered[Search, time.Time]
+	ID          arel.Number[*Search, int64, pgtype.Numeric, pgtype.Numeric]
+	UserID      arel.Number[*Search, int64, pgtype.Numeric, pgtype.Numeric]
+	QueryColumn arel.Text[*Search]
+	CreatedAt   arel.Ordered[*Search, time.Time]
+	UpdatedAt   arel.Ordered[*Search, time.Time]
 	User        record.Association[Search, User]
 }
 
 var Searches = tableSearch{
 	Relation:    record.ProjectRecord(record.From[Search]("public", "searches"), columnsSearch).WithBatchSchema(&batchesSearch).WithSnapshot(snapshotSearch),
-	ID:          arel.NumericColumn[Search, int64, pgtype.Numeric, pgtype.Numeric]("id"),
-	UserID:      arel.NumericColumn[Search, int64, pgtype.Numeric, pgtype.Numeric]("user_id"),
-	QueryColumn: arel.TextColumn[Search]("query"),
-	CreatedAt:   arel.Ordered[Search, time.Time]{Column: "created_at"},
-	UpdatedAt:   arel.Ordered[Search, time.Time]{Column: "updated_at"},
+	ID:          arel.NumericColumn[*Search, int64, pgtype.Numeric, pgtype.Numeric]("id"),
+	UserID:      arel.NumericColumn[*Search, int64, pgtype.Numeric, pgtype.Numeric]("user_id"),
+	QueryColumn: arel.TextColumn[*Search]("query"),
+	CreatedAt:   arel.Ordered[*Search, time.Time]{Column: "created_at"},
+	UpdatedAt:   arel.Ordered[*Search, time.Time]{Column: "updated_at"},
 	User: record.NewAssociation("Search.User", record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser), []string{"id"}, func(row *Search) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.UserID)}
 	}, func(row *Search, items []User) {
@@ -2328,7 +2328,7 @@ var storeSearch = record.NewStore[Search]("public", "searches", []string{"id"}, 
 	record.UniqueIndex{Name: "searches_user_id_query_key", Columns: []string{"user_id", "query"}, Constraint: "searches_user_id_query_key"},
 ).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
 
-func (opsSearch) BuildInsert(rows []record.Row[Search], opts record.InsertOptions[Search]) (arel.Mutation[Search], error) {
+func (opsSearch) BuildInsert(rows []record.Row[Search], opts record.InsertOptions[Search]) (arel.Mutation[*Search], error) {
 	return storeSearch.BuildInsert(rows, opts)
 }
 
@@ -2336,7 +2336,7 @@ func (opsSearch) InsertAll(ctx context.Context, db record.DB, rows []record.Row[
 	return storeSearch.InsertAll(ctx, db, rows, opts)
 }
 
-func (opsSearch) BuildUpsert(rows []record.Row[Search], opts record.UpsertOptions[Search]) (arel.Mutation[Search], error) {
+func (opsSearch) BuildUpsert(rows []record.Row[Search], opts record.UpsertOptions[Search]) (arel.Mutation[*Search], error) {
 	return storeSearch.BuildUpsert(rows, opts)
 }
 
@@ -2356,7 +2356,7 @@ func (opsSearch) Key(keyID int64) record.Key[Search] {
 	return record.NewKey[Search](arel.Arg("pg_catalog", "int8", keyID))
 }
 
-func (opsSearch) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[Search], opts ...record.TouchOptions[Search]) ([]Search, error) {
+func (opsSearch) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[*Search], opts ...record.TouchOptions[Search]) ([]Search, error) {
 	return storeSearch.TouchWhere(ctx, db, scope, opts...)
 }
 
@@ -2482,28 +2482,28 @@ var columnsSession = record.Columns[Session]("id", "user_id", "token_digest", "u
 type tableSession struct {
 	record.Relation[Session]
 	opsSession
-	ID              arel.Number[Session, int64, pgtype.Numeric, pgtype.Numeric]
-	UserID          arel.Number[Session, int64, pgtype.Numeric, pgtype.Numeric]
-	TokenDigest     arel.Text[Session]
-	UserAgent       arel.Text[Session]
-	IPAddress       arel.Text[Session]
-	LastActiveAt    arel.Ordered[Session, time.Time]
-	CreatedAt       arel.Ordered[Session, time.Time]
-	UpdatedAt       arel.Ordered[Session, time.Time]
+	ID              arel.Number[*Session, int64, pgtype.Numeric, pgtype.Numeric]
+	UserID          arel.Number[*Session, int64, pgtype.Numeric, pgtype.Numeric]
+	TokenDigest     arel.Text[*Session]
+	UserAgent       arel.Text[*Session]
+	IPAddress       arel.Text[*Session]
+	LastActiveAt    arel.Ordered[*Session, time.Time]
+	CreatedAt       arel.Ordered[*Session, time.Time]
+	UpdatedAt       arel.Ordered[*Session, time.Time]
 	RoomConnections childAssociation[Session, RoomConnection]
 	User            record.Association[Session, User]
 }
 
 var Sessions = tableSession{
 	Relation:     record.ProjectRecord(record.From[Session]("public", "sessions"), columnsSession).WithBatchSchema(&batchesSession).WithSnapshot(snapshotSession),
-	ID:           arel.NumericColumn[Session, int64, pgtype.Numeric, pgtype.Numeric]("id"),
-	UserID:       arel.NumericColumn[Session, int64, pgtype.Numeric, pgtype.Numeric]("user_id"),
-	TokenDigest:  arel.TextColumn[Session]("token_digest"),
-	UserAgent:    arel.TextColumn[Session]("user_agent"),
-	IPAddress:    arel.TextColumn[Session]("ip_address"),
-	LastActiveAt: arel.Ordered[Session, time.Time]{Column: "last_active_at"},
-	CreatedAt:    arel.Ordered[Session, time.Time]{Column: "created_at"},
-	UpdatedAt:    arel.Ordered[Session, time.Time]{Column: "updated_at"},
+	ID:           arel.NumericColumn[*Session, int64, pgtype.Numeric, pgtype.Numeric]("id"),
+	UserID:       arel.NumericColumn[*Session, int64, pgtype.Numeric, pgtype.Numeric]("user_id"),
+	TokenDigest:  arel.TextColumn[*Session]("token_digest"),
+	UserAgent:    arel.TextColumn[*Session]("user_agent"),
+	IPAddress:    arel.TextColumn[*Session]("ip_address"),
+	LastActiveAt: arel.Ordered[*Session, time.Time]{Column: "last_active_at"},
+	CreatedAt:    arel.Ordered[*Session, time.Time]{Column: "created_at"},
+	UpdatedAt:    arel.Ordered[*Session, time.Time]{Column: "updated_at"},
 	RoomConnections: childAssociation[Session, RoomConnection]{record.NewAssociation("Session.RoomConnections", record.ProjectRecord(record.From[RoomConnection]("public", "room_connections"), columnsRoomConnection).WithBatchSchema(&batchesRoomConnection).WithSnapshot(snapshotRoomConnection), []string{"session_id"}, func(row *Session) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *Session, items []RoomConnection) {
@@ -2543,7 +2543,7 @@ var storeSession = record.NewStore[Session]("public", "sessions", []string{"id"}
 	record.UniqueIndex{Name: "sessions_token_digest_key", Columns: []string{"token_digest"}, Constraint: "sessions_token_digest_key"},
 ).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"last_active_at", "created_at", "updated_at"}...)
 
-func (opsSession) BuildInsert(rows []record.Row[Session], opts record.InsertOptions[Session]) (arel.Mutation[Session], error) {
+func (opsSession) BuildInsert(rows []record.Row[Session], opts record.InsertOptions[Session]) (arel.Mutation[*Session], error) {
 	return storeSession.BuildInsert(rows, opts)
 }
 
@@ -2551,7 +2551,7 @@ func (opsSession) InsertAll(ctx context.Context, db record.DB, rows []record.Row
 	return storeSession.InsertAll(ctx, db, rows, opts)
 }
 
-func (opsSession) BuildUpsert(rows []record.Row[Session], opts record.UpsertOptions[Session]) (arel.Mutation[Session], error) {
+func (opsSession) BuildUpsert(rows []record.Row[Session], opts record.UpsertOptions[Session]) (arel.Mutation[*Session], error) {
 	return storeSession.BuildUpsert(rows, opts)
 }
 
@@ -2571,7 +2571,7 @@ func (opsSession) Key(keyID int64) record.Key[Session] {
 	return record.NewKey[Session](arel.Arg("pg_catalog", "int8", keyID))
 }
 
-func (opsSession) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[Session], opts ...record.TouchOptions[Session]) ([]Session, error) {
+func (opsSession) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[*Session], opts ...record.TouchOptions[Session]) ([]Session, error) {
 	return storeSession.TouchWhere(ctx, db, scope, opts...)
 }
 
@@ -2710,15 +2710,15 @@ var columnsUser = record.Columns[User]("id", "name", "email_address", "password_
 type tableUser struct {
 	record.Relation[User]
 	opsUser
-	ID                      arel.Number[User, int64, pgtype.Numeric, pgtype.Numeric]
-	Name                    arel.Text[User]
-	EmailAddress            arel.Text[User]
-	PasswordDigest          arel.Text[User]
-	Role                    arel.Text[User]
-	Status                  arel.Text[User]
-	CreatedAt               arel.Ordered[User, time.Time]
-	UpdatedAt               arel.Ordered[User, time.Time]
-	Bio                     arel.Text[User]
+	ID                      arel.Number[*User, int64, pgtype.Numeric, pgtype.Numeric]
+	Name                    arel.Text[*User]
+	EmailAddress            arel.Text[*User]
+	PasswordDigest          arel.Text[*User]
+	Role                    arel.Text[*User]
+	Status                  arel.Text[*User]
+	CreatedAt               arel.Ordered[*User, time.Time]
+	UpdatedAt               arel.Ordered[*User, time.Time]
+	Bio                     arel.Text[*User]
 	Avatar                  childAssociation[User, Avatar]
 	Boosts                  childAssociation[User, Boost]
 	CustomEmojis            childAssociation[User, CustomEmoji]
@@ -2733,15 +2733,15 @@ type tableUser struct {
 
 var Users = tableUser{
 	Relation:       record.ProjectRecord(record.From[User]("public", "users"), columnsUser).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser),
-	ID:             arel.NumericColumn[User, int64, pgtype.Numeric, pgtype.Numeric]("id"),
-	Name:           arel.TextColumn[User]("name"),
-	EmailAddress:   arel.TextColumn[User]("email_address"),
-	PasswordDigest: arel.TextColumn[User]("password_digest"),
-	Role:           arel.TextColumn[User]("role"),
-	Status:         arel.TextColumn[User]("status"),
-	CreatedAt:      arel.Ordered[User, time.Time]{Column: "created_at"},
-	UpdatedAt:      arel.Ordered[User, time.Time]{Column: "updated_at"},
-	Bio:            arel.TextColumn[User]("bio"),
+	ID:             arel.NumericColumn[*User, int64, pgtype.Numeric, pgtype.Numeric]("id"),
+	Name:           arel.TextColumn[*User]("name"),
+	EmailAddress:   arel.TextColumn[*User]("email_address"),
+	PasswordDigest: arel.TextColumn[*User]("password_digest"),
+	Role:           arel.TextColumn[*User]("role"),
+	Status:         arel.TextColumn[*User]("status"),
+	CreatedAt:      arel.Ordered[*User, time.Time]{Column: "created_at"},
+	UpdatedAt:      arel.Ordered[*User, time.Time]{Column: "updated_at"},
+	Bio:            arel.TextColumn[*User]("bio"),
 	Avatar: childAssociation[User, Avatar]{record.NewAssociation("User.Avatar", record.ProjectRecord(record.From[Avatar]("public", "avatars"), columnsAvatar).WithBatchSchema(&batchesAvatar).WithSnapshot(snapshotAvatar), []string{"user_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *User, items []Avatar) {
@@ -2846,7 +2846,7 @@ var storeUser = record.NewStore[User]("public", "users", []string{"id"}, []strin
 	record.UniqueIndex{Name: "users_pkey", Columns: []string{"id"}, Constraint: "users_pkey"},
 ).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
 
-func (opsUser) BuildInsert(rows []record.Row[User], opts record.InsertOptions[User]) (arel.Mutation[User], error) {
+func (opsUser) BuildInsert(rows []record.Row[User], opts record.InsertOptions[User]) (arel.Mutation[*User], error) {
 	return storeUser.BuildInsert(rows, opts)
 }
 
@@ -2854,7 +2854,7 @@ func (opsUser) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Us
 	return storeUser.InsertAll(ctx, db, rows, opts)
 }
 
-func (opsUser) BuildUpsert(rows []record.Row[User], opts record.UpsertOptions[User]) (arel.Mutation[User], error) {
+func (opsUser) BuildUpsert(rows []record.Row[User], opts record.UpsertOptions[User]) (arel.Mutation[*User], error) {
 	return storeUser.BuildUpsert(rows, opts)
 }
 
@@ -2874,7 +2874,7 @@ func (opsUser) Key(keyID int64) record.Key[User] {
 	return record.NewKey[User](arel.Arg("pg_catalog", "int8", keyID))
 }
 
-func (opsUser) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[User], opts ...record.TouchOptions[User]) ([]User, error) {
+func (opsUser) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[*User], opts ...record.TouchOptions[User]) ([]User, error) {
 	return storeUser.TouchWhere(ctx, db, scope, opts...)
 }
 

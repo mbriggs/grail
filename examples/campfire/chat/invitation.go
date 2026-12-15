@@ -145,8 +145,8 @@ func (i Invitations) Join(ctx context.Context, code, token string, r Registratio
 			}
 			return "", err
 		}
-		open := Rooms.Where(Rooms.Kind.Eq("open")).Query().Project(Rooms.ID, arel.Bind[Room](user.ID))
-		grant := arel.Insert[Membership]("public", "memberships").FromSelect(open, Memberships.RoomID, Memberships.UserID)
+		open := Rooms.Where(Rooms.Kind.Eq("open")).Query().Project(Rooms.ID, arel.Bind[*Room](user.ID))
+		grant := arel.Insert[*Membership]("public", "memberships").FromSelect(open, Memberships.RoomID, Memberships.UserID)
 		if _, err := record.Exec(ctx, tx, grant); err != nil {
 			return "", err
 		}

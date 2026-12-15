@@ -362,7 +362,7 @@ func TestSQLiteAssociationJoins(t *testing.T) {
 		t.Fatal(aisles, err)
 	}
 	high := l.Aisle.Gt("3")
-	empty := w.As("owner").Join(w.Placements.Where(high).Join("high").Left()).Where(arel.Ref[inv.Warehouse]("high", l.Aisle).IsNull())
+	empty := w.As("owner").Join(w.Placements.Where(high).Join("high").Left()).Where(arel.Ref[*inv.Warehouse]("high", l.Aisle).IsNull())
 	if rows, err := empty.All(ctx, db); err != nil || len(rows) != 2 || rows[0].Code != "B" || rows[1].Code != "B" {
 		t.Fatal(rows, err)
 	}
@@ -382,8 +382,8 @@ func TestInverseOrderValidation(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
 	p, c := inv.Products, inv.Categories
-	span := arel.Range[inv.Category, string, int64]{Column: "span", Subtype: "int8"}
-	for _, order := range []arel.Order[inv.Category]{{}, span.Lower().Asc()} {
+	span := arel.Range[*inv.Category, string, int64]{Column: "span", Subtype: "int8"}
+	for _, order := range []arel.Order[*inv.Category]{{}, span.Lower().Asc()} {
 		db.binds = nil
 		owners := []inv.Category{{ID: 2}}
 		err := orm.Preload(ctx, db, owners, c.Products.Preload(p.Category.Order(order)))

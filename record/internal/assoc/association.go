@@ -107,10 +107,10 @@ func (l Loading[T, D]) Populate(ctx context.Context, db D, rows []T) error {
 // Target keeps driver handles, scanning and relation construction at the adapter.
 type Target[R, D, Q any] struct {
 	Schema  *batch.Schema[R]
-	Query   arel.Select[R]
+	Query   arel.Select[*R]
 	Loading Loading[R, D]
-	Build   func(arel.Select[R], Loading[R, D]) Q
-	Batch   func(context.Context, D, arel.Select[R], string, []string, [][]arel.Argument, func(int, R)) error
+	Build   func(arel.Select[*R], Loading[R, D]) Q
+	Batch   func(context.Context, D, arel.Select[*R], string, []string, [][]arel.Argument, func(int, R)) error
 	Dialect arel.Dialect
 }
 
@@ -163,7 +163,7 @@ func (a Association[T, R, D, Q]) None() Association[T, R, D, Q] {
 	return a
 }
 
-func (a Association[T, R, D, Q]) Where(p ...arel.Predicate[R]) Association[T, R, D, Q] {
+func (a Association[T, R, D, Q]) Where(p ...arel.Predicate[*R]) Association[T, R, D, Q] {
 	a.scope = new(scopeID)
 	a.scoped = true
 	a.target.Query = a.target.Query.Where(p...)
@@ -171,7 +171,7 @@ func (a Association[T, R, D, Q]) Where(p ...arel.Predicate[R]) Association[T, R,
 }
 
 // InOrderOf keeps inverse reuse available for unfiltered preferences.
-func (a Association[T, R, D, Q]) InOrderOf(order arel.ValueOrder[R]) Association[T, R, D, Q] {
+func (a Association[T, R, D, Q]) InOrderOf(order arel.ValueOrder[*R]) Association[T, R, D, Q] {
 	if order != nil && order.ExcludesAll() {
 		return a.None()
 	}
@@ -182,7 +182,7 @@ func (a Association[T, R, D, Q]) InOrderOf(order arel.ValueOrder[R]) Association
 	return a.Order(orders...)
 }
 
-func (a Association[T, R, D, Q]) Order(o ...arel.Order[R]) Association[T, R, D, Q] {
+func (a Association[T, R, D, Q]) Order(o ...arel.Order[*R]) Association[T, R, D, Q] {
 	a.scope = new(scopeID)
 	a.target.Query = a.target.Query.Order(o...)
 	return a
@@ -207,7 +207,7 @@ func (a Association[T, R, D, Q]) WithForeignKeys(keys []string) Association[T, R
 }
 
 // Join keeps target filters inside the joined relation, including for Left joins.
-func (a Association[T, R, D, Q]) Join(alias string) arel.Join[T] {
+func (a Association[T, R, D, Q]) Join(alias string) arel.Join[*T] {
 	if a.childKeys != nil {
 		return arel.JoinOnAs(a.target.Query, alias, joinKeys[T](alias, a.columns, "", a.childKeys)...)
 	}
@@ -215,20 +215,20 @@ func (a Association[T, R, D, Q]) Join(alias string) arel.Join[T] {
 }
 
 // Keep the referenced columns on the left for SQLite collation and affinity.
-func joinKeys[T any](parent string, keys []string, child string, foreign []string) []arel.Predicate[T] {
+func joinKeys[T any](parent string, keys []string, child string, foreign []string) []arel.Predicate[*T] {
 	if (parent == "" && child == "") || len(keys) == 0 || len(keys) != len(foreign) {
-		return []arel.Predicate[T]{arel.InvalidPredicate[T](fmt.Errorf("record: association join requires an alias and complete keys"))}
+		return []arel.Predicate[*T]{arel.InvalidPredicate[*T](fmt.Errorf("record: association join requires an alias and complete keys"))}
 	}
-	on := make([]arel.Predicate[T], len(keys))
+	on := make([]arel.Predicate[*T], len(keys))
 	for i, key := range keys {
-		on[i] = arel.ForeignKeyJoinEqual[T](parent, key, child, foreign[i])
+		on[i] = arel.ForeignKeyJoinEqual[*T](parent, key, child, foreign[i])
 	}
 	return on
 }
 
 // CountExpr correlates the scoped children to the current owner row.
-func (a Association[T, R, D, Q]) CountExpr() arel.Expr[T, int64] {
-	return arel.AssociationCount[T](a.target.Query, a.source, a.parentKeys, a.columns)
+func (a Association[T, R, D, Q]) CountExpr() arel.Expr[*T, int64] {
+	return arel.AssociationCount[*T](a.target.Query, a.source, a.parentKeys, a.columns)
 }
 
 // WithParent resolves reverse keys through the referenced table.
@@ -264,7 +264,7 @@ func (a Association[T, R, D, Q]) ForPtr(owner *T) Q {
 	}
 	q := a.target
 	if a.parent != "" && a.source == "" && len(key) == len(a.columns) && len(key) > 0 {
-		q.Query = q.Query.Where(arel.References[R](a.parent, a.parentKeys, a.columns, key))
+		q.Query = q.Query.Where(arel.References[*R](a.parent, a.parentKeys, a.columns, key))
 	} else {
 		q.Query = q.Query.WhereKeyFrom(a.source, a.columns, key)
 	}
@@ -475,6 +475,6 @@ func (a Association[T, R, D, Q]) Excluding(rows ...R) Association[T, R, D, Q] {
 	return a.Where(identity.Rows(a.target.Schema, rows))
 }
 
-func (a Association[T, R, D, Q]) ExcludingQuery(src arel.Source[R]) Association[T, R, D, Q] {
+func (a Association[T, R, D, Q]) ExcludingQuery(src arel.Source[*R]) Association[T, R, D, Q] {
 	return a.Where(identity.Query(a.target.Schema, src))
 }

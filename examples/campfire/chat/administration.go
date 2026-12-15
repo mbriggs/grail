@@ -103,8 +103,8 @@ func (s SharedRoom) Save(ctx context.Context, db record.DB, actor User, id int64
 		}
 		if room.Kind == "open" {
 			if !wasOpen {
-				members := Users.Where(Users.Status.Eq("active")).Query().Project(arel.Bind[User](room.ID), Users.ID)
-				grant := arel.Insert[Membership]("public", "memberships").FromSelect(members, Memberships.RoomID, Memberships.UserID).OnConflict(Memberships.RoomID, Memberships.UserID)
+				members := Users.Where(Users.Status.Eq("active")).Query().Project(arel.Bind[*User](room.ID), Users.ID)
+				grant := arel.Insert[*Membership]("public", "memberships").FromSelect(members, Memberships.RoomID, Memberships.UserID).OnConflict(Memberships.RoomID, Memberships.UserID)
 				_, err = record.Exec(ctx, tx, grant)
 			}
 			return room, err

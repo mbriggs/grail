@@ -19,7 +19,7 @@ type IndexedScan[T, D any] func(context.Context, D, string, []any, func(int, T))
 
 // Many validates the entire page before populating associations. Keep the
 // final slice stable so inverse pointers reference the returned rows.
-func Many[T, D any](ctx context.Context, db D, q arel.Select[T], schema *batch.Schema[T], loading assoc.Loading[T, D], input []Key[T], d arel.Dialect, missing error, scan IndexedScan[T, D]) ([]T, error) {
+func Many[T, D any](ctx context.Context, db D, q arel.Select[*T], schema *batch.Schema[T], loading assoc.Loading[T, D], input []Key[T], d arel.Dialect, missing error, scan IndexedScan[T, D]) ([]T, error) {
 	key := schema.Primary()
 	if len(key.Columns) == 0 {
 		return nil, errors.New("record: FindMany requires a primary key")

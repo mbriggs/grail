@@ -24,12 +24,12 @@ func newItem() catalogItem { return catalogItem{Stock: 10} }
 
 func (item catalogItem) insertFields() record.Row[catalogItem] {
 	base := newItem()
-	fields := record.Row[catalogItem]{arel.Column[catalogItem, int64]("cost").Set(item.Cost)}
+	fields := record.Row[catalogItem]{arel.Column[*catalogItem, int64]("cost").Set(item.Cost)}
 	if item.Stock != base.Stock {
-		fields = append(fields, arel.Column[catalogItem, int64]("stock").Set(item.Stock))
+		fields = append(fields, arel.Column[*catalogItem, int64]("stock").Set(item.Stock))
 	}
 	if item.Delivery != base.Delivery {
-		fields = append(fields, arel.Column[catalogItem, int64]("delivery").Set(item.Delivery))
+		fields = append(fields, arel.Column[*catalogItem, int64]("delivery").Set(item.Delivery))
 	}
 	return fields
 }
@@ -68,7 +68,7 @@ func checkCreation[D any](t *testing.T, db D, store record.StoreFor[catalogItem,
 	empty, custom := draft, draft
 	empty.Stock = 0
 	custom.Delivery = 4
-	explicit := append(empty.insertFields(), arel.Column[catalogItem, int64]("delivery").Set(0))
+	explicit := append(empty.insertFields(), arel.Column[*catalogItem, int64]("delivery").Set(0))
 	for _, tc := range []struct {
 		fields          record.Row[catalogItem]
 		stock, delivery int64

@@ -158,8 +158,8 @@ func (u User) Post(ctx context.Context, db record.DB, roomID int64, p Post) (Mes
 			return msg, err
 		}
 		direct := Rooms.Where(Rooms.ID.Eq(roomID), Rooms.Kind.Eq("direct"))
-		recipients := Memberships.Where(Memberships.RoomID.Eq(roomID), Memberships.UserID.Ne(u.ID), Memberships.Involvement.Ne("invisible"), disconnected(), Memberships.UnreadAt.IsNull().Or(arel.Exists[Membership](direct)))
-		_, err = recipients.UpdateAll(ctx, tx, Memberships.UnreadAt.Set(msg.CreatedAt), Memberships.UpdatedAt.SetExpr(arel.ClockTimestamp[Membership]()))
+		recipients := Memberships.Where(Memberships.RoomID.Eq(roomID), Memberships.UserID.Ne(u.ID), Memberships.Involvement.Ne("invisible"), disconnected(), Memberships.UnreadAt.IsNull().Or(arel.Exists[*Membership](direct)))
+		_, err = recipients.UpdateAll(ctx, tx, Memberships.UnreadAt.Set(msg.CreatedAt), Memberships.UpdatedAt.SetExpr(arel.ClockTimestamp[*Membership]()))
 		if err != nil {
 			return Message{}, err
 		}

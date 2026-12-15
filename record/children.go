@@ -12,12 +12,12 @@ import (
 // The owner scope is captured before any further query composition.
 type ChildWrites[T, D any] struct {
 	store *StoreFor[T, D]
-	scope arel.Select[T]
+	scope arel.Select[*T]
 	plan  func(T, bool) ([]any, Row[T], error)
 }
 
 // ForOwner connects a generated revision reader to a direct foreign-key scope.
-func (s *StoreFor[T, D]) ForOwner(scope arel.Select[T], plan func(T, bool) ([]any, Row[T], error)) ChildWrites[T, D] {
+func (s *StoreFor[T, D]) ForOwner(scope arel.Select[*T], plan func(T, bool) ([]any, Row[T], error)) ChildWrites[T, D] {
 	return ChildWrites[T, D]{s, scope, plan}
 }
 

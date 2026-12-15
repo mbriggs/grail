@@ -21,7 +21,7 @@ func (q Relation[T]) WithBatchSchema(s *BatchSchema[T]) Relation[T] { q.batches 
 
 // FindInBatches reads one page at a time and stops on the first error.
 func (q Relation[T]) FindInBatches(ctx context.Context, db DB, opts BatchOptions[T], visit func([]T) error) error {
-	return batch.Run(ctx, q.query, arel.PostgreSQL, q.batches, opts, func(page arel.Select[T], _ []arel.Term[T]) ([]T, []any, error) {
+	return batch.Run(ctx, q.query, arel.PostgreSQL, q.batches, opts, func(page arel.Select[*T], _ []arel.Term[*T]) ([]T, []any, error) {
 		part := q
 		part.query = page
 		rows, err := part.All(ctx, db)
@@ -42,7 +42,7 @@ func (q Relation[T]) InBatches(ctx context.Context, db DB, opts BatchOptions[T],
 	if visit == nil {
 		return errors.New("record: missing batch visitor")
 	}
-	read := func(keys arel.Select[T], width int) ([][]any, error) {
+	read := func(keys arel.Select[*T], width int) ([][]any, error) {
 		text, args, err := keys.Build()
 		if err != nil {
 			return nil, err
@@ -53,7 +53,7 @@ func (q Relation[T]) InBatches(ctx context.Context, db DB, opts BatchOptions[T],
 		}
 		return pgx.CollectRows(rows, func(row pgx.CollectableRow) ([]any, error) { return row.Values() })
 	}
-	return batch.Relations(ctx, q.query, arel.PostgreSQL, q.batches, opts, read, func(target arel.Select[T]) error {
+	return batch.Relations(ctx, q.query, arel.PostgreSQL, q.batches, opts, read, func(target arel.Select[*T]) error {
 		part := q
 		part.query = target
 		return visit(part)

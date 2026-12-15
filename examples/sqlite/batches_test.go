@@ -80,7 +80,7 @@ func TestBatchErrors(t *testing.T) {
 		}
 	}
 	opts := record.BatchOptions[inv.Product]{Size: 2}
-	if p.Order(p.Name.Asc()).FindEach(ctx, db, opts, visit) == nil || p.Join(arel.Cross[inv.Product](inv.Categories)).FindEach(ctx, db, opts, visit) == nil {
+	if p.Order(p.Name.Asc()).FindEach(ctx, db, opts, visit) == nil || p.Join(arel.Cross[*inv.Product](inv.Categories)).FindEach(ctx, db, opts, visit) == nil {
 		t.Fatal("unsafe scope")
 	}
 	if err := p.Limit(0).FindEach(ctx, db, opts, visit); err != nil || len(db.binds) != 0 {

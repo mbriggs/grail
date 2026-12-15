@@ -126,7 +126,7 @@ func (e orderEditor[D]) saveWithin(ctx context.Context, id, version int64, plan 
 			total += n
 		}
 		// Every child writer must win the parent version, even on a net-zero edit.
-		if _, err = e.orders.Update(ctx, tx, key, arel.Column[editOrder, int64]("total").Set(total)); err != nil {
+		if _, err = e.orders.Update(ctx, tx, key, arel.Column[*editOrder, int64]("total").Set(total)); err != nil {
 			return err
 		}
 		for _, child := range slices.Sorted(maps.Keys(current)) {
@@ -134,14 +134,14 @@ func (e orderEditor[D]) saveWithin(ctx context.Context, id, version int64, plan 
 			if !keep {
 				_, err = e.lines.Destroy(ctx, tx, id, child)
 			} else if n != current[child] {
-				_, err = e.lines.Update(ctx, tx, []any{id, child}, arel.Column[editLine, int64]("units").Set(n))
+				_, err = e.lines.Update(ctx, tx, []any{id, child}, arel.Column[*editLine, int64]("units").Set(n))
 			}
 			if err != nil {
 				return err
 			}
 		}
 		for _, line := range plan.add {
-			_, err = e.lines.Create(ctx, tx, arel.Column[editLine, int64]("order_id").Set(id), arel.Column[editLine, int64]("units").Set(line.Units))
+			_, err = e.lines.Create(ctx, tx, arel.Column[*editLine, int64]("order_id").Set(id), arel.Column[*editLine, int64]("units").Set(line.Units))
 			if err != nil {
 				return err
 			}
@@ -190,8 +190,8 @@ func TestNestedHistories(t *testing.T) {
  CREATE TABLE lines(id INTEGER %s PRIMARY KEY,order_id INTEGER NOT NULL REFERENCES orders,units INTEGER NOT NULL CONSTRAINT allowed_units CHECK(units<>13),assignee INTEGER NOT NULL DEFAULT 0);`
 	ok, ow := []string{"id"}, []string{"total"}
 	lk, lw := []string{"order_id", "id"}, []string{"order_id", "units"}
-	parent := arel.Column[editLine, int64]("order_id")
-	assigned := arel.Column[editLine, int64]("assignee").Eq(10)
+	parent := arel.Column[*editLine, int64]("order_id")
+	assigned := arel.Column[*editLine, int64]("assignee").Eq(10)
 	key := func(o *orderForm) []arel.Argument { return []arel.Argument{arel.Arg("pg_catalog", "int4", o.id)} }
 	attach := func(o *orderForm, rows []editLine) { o.lines = rows }
 	t.Run("postgres", func(t *testing.T) {

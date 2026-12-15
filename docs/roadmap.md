@@ -106,32 +106,12 @@ unless a reproduced crash, silent write or data loss warrants interruption.
 
 ## Next · Measure structural costs before growing the API
 
-- [ ] **Typed query compilation.** Adopt [pointer row tags in arel](../DECISIONS.md#d25-use-pointer-row-tags-in-arel).
-  Preserve value-based record types and query methods. Keep column and
-  row errors in the [negative suite](../recordgen/association_test.go).
-  Measure the same Campfire build with [bench-compile](../bin/bench-compile)
-  and repeat with 100 distinct table layouts. Report archive bytes, symbol
-  families, linked size, cold compile and single-edit test time separately.
-  Check query output and allocations. Compare against the
-  [D19 baseline](record.md#direct-association-writes) and the earlier
-  [method experiments](record.md#cost-of-shrinking-the-surface). Reject
-  changes that only move compilation into other packages. Apply the
-  [build cost guidance](../DECISIONS.md#d23-use-build-costs-to-guide-review)
-  to D19 itself. Compare a cheaper implementation against the same
-  owner-transfer race and compile-time rejection tests. Establish new fixed
-  Campfire and 100-table baselines from the selected representation before
-  tracking cumulative growth.
-  [Removing 42 redundant compiler directives](record.md#inlining-and-compiler-directives)
-  left symbol counts unchanged on both workloads.
-  [Field signatures](record.md#what-a-field-signature-pulls-in) exposed
-  more cost than [repeated operations](record.md#sharing-generated-operations).
-  [Removing 29 private methods](record.md#private-method-costs) saved 3.9%
-  in chat at a cost of 54 net framework lines. Keep the existing methods.
-  [Method and alias trials](record.md#moving-methods-in-real-queries)
-  and [100-table edit times](record.md#pointer-row-tag-experiment)
-  are recorded. [Application migration](record.md#migrating-explicit-row-tags)
-  exercised both adapters and generated callers. Repeat the measurements
-  on the shipped implementation before adopting a baseline.
+- [x] **Typed query compilation.** [Pointer row tags](../DECISIONS.md#d25-use-pointer-row-tags-in-arel)
+  preserve record values and [compile-time checks](../recordgen/association_test.go).
+  The [new baselines](record.md#pointer-tag-baseline) cover Campfire and
+  100 tables, including edit time, symbol families, linked size, query
+  output and allocations. Compare cumulative costs under [D23](../DECISIONS.md#d23-use-build-costs-to-guide-review).
+  Keep one association accessor after the [D19 transfer and cost trials](record.md#direct-writes-after-the-cost-review).
 - [x] **Cost of tracked reads.** [PostgreSQL measurements](record.md#cost-of-tracked-reads)
   cover a 40-row page and 5 MiB file. Keep full record tracking for edits.
   Campfire now uses a single-column avatar projection.

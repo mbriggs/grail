@@ -469,7 +469,7 @@ func TestCalendarDay(t *testing.T) {
 	}
 	// Compare a holiday's day in a different row scope from the visit.
 	holiday := Holidays.Where(Holidays.Name.Eq("new year"))
-	holidayDay := arel.Scalar[Visit](Holidays.Day.SelectFrom(holiday))
+	holidayDay := arel.Scalar[*Visit](Holidays.Day.SelectFrom(holiday))
 	visit, err := p.Where(holidayDay.Eq(at), p.CreatedOn.Expr().EqExpr(holidayDay)).Sole(ctx, tx)
 	if err != nil || visit.ID != row.ID {
 		t.Fatal(visit, err)

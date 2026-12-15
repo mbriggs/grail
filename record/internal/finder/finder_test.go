@@ -10,14 +10,14 @@ import (
 )
 
 func TestPageTails(t *testing.T) {
-	id := arel.Column[int, int]("id")
-	q := arel.From[int]("", "items").Order(id.Asc()).Offset(1)
+	id := arel.Column[*int, int]("id")
+	q := arel.From[*int]("", "items").Order(id.Asc()).Offset(1)
 	for n := 0; n <= 40; n++ {
 		input := make([]int, n)
 		for i := range input {
 			input[i] = i
 		}
-		scan := func(_ arel.Select[int], emit func(int)) error {
+		scan := func(_ arel.Select[*int], emit func(int)) error {
 			for _, v := range input {
 				emit(v)
 			}
@@ -37,10 +37,10 @@ func TestPageTails(t *testing.T) {
 }
 
 func TestFinderSQL(t *testing.T) {
-	id := arel.Column[int, int]("id")
-	base := arel.From[int]("", "items")
+	id := arel.Column[*int, int]("id")
+	base := arel.From[*int]("", "items")
 	q := base.Order(id.Desc().NullsFirst())
-	_, err := Read(q, At(-3), arel.PostgreSQL, func(query arel.Select[int], emit func(int)) error {
+	_, err := Read(q, At(-3), arel.PostgreSQL, func(query arel.Select[*int], emit func(int)) error {
 		sql, args, err := query.Build()
 		if err != nil {
 			return err
@@ -56,7 +56,7 @@ func TestFinderSQL(t *testing.T) {
 	if sql, _, err := q.Build(); err != nil || !strings.HasSuffix(sql, " DESC NULLS FIRST") {
 		t.Fatal(sql, err)
 	}
-	fail := func(arel.Select[int], func(int)) error { t.Fatal("unexpected query"); return nil }
+	fail := func(arel.Select[*int], func(int)) error { t.Fatal("unexpected query"); return nil }
 	if _, err := Read(q, Request{Count: 0}, arel.PostgreSQL, fail); err != nil {
 		t.Fatal(err)
 	}
@@ -74,16 +74,16 @@ func TestFinderSQL(t *testing.T) {
 }
 
 func TestTailKeepsOriginalScan(t *testing.T) {
-	id := arel.Column[int, int]("id")
-	name := arel.TextColumn[int]("name")
-	base := arel.From[int]("", "items").Offset(1)
-	for _, q := range []arel.Select[int]{
+	id := arel.Column[*int, int]("id")
+	name := arel.TextColumn[*int]("name")
+	base := arel.From[*int]("", "items").Offset(1)
+	for _, q := range []arel.Select[*int]{
 		base.Order(name.Asc()),
 		base.Order(name.Lower().Asc(), id.Asc()),
 		base.Order(id.Desc()).ForUpdate().SkipLocked(),
 		base.Order(id.Asc()).None(),
 		base.Order(id.Asc()).Limit(-1),
-		arel.Function[int]("", "items").Order(id.Asc()).Limit(2),
+		arel.Function[*int]("", "items").Order(id.Asc()).Limit(2),
 	} {
 		got, _, err := q.TailSource(id.Asc()).Build()
 		want, _, wantErr := q.Build()

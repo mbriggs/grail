@@ -63,13 +63,13 @@ puts JSON.generate([same, r.changed])
 	}
 	names := func(r reading) []string {
 		var d record.Diff[reading]
-		record.Compare(&d, arel.Column[reading, float32]("single"), old.Single, r.Single)
-		record.Compare(&d, arel.Column[reading, float64]("value"), old.Value, r.Value)
-		record.Compare(&d, arel.Column[reading, []float64]("samples"), old.Samples, r.Samples)
-		record.Compare(&d, arel.Column[reading, []time.Time]("taken_at"), old.TakenAt, r.TakenAt)
-		record.Compare(&d, record.DateField(arel.Column[reading, time.Time]("day")), old.Day, r.Day)
-		record.Compare(&d, arel.Column[reading, pgtype.Numeric]("price"), old.Price, r.Price)
-		record.Compare(&d, arel.Column[reading, []pgtype.Numeric]("amounts"), old.Amounts, r.Amounts)
+		record.Compare(&d, arel.Column[*reading, float32]("single"), old.Single, r.Single)
+		record.Compare(&d, arel.Column[*reading, float64]("value"), old.Value, r.Value)
+		record.Compare(&d, arel.Column[*reading, []float64]("samples"), old.Samples, r.Samples)
+		record.Compare(&d, arel.Column[*reading, []time.Time]("taken_at"), old.TakenAt, r.TakenAt)
+		record.Compare(&d, record.DateField(arel.Column[*reading, time.Time]("day")), old.Day, r.Day)
+		record.Compare(&d, arel.Column[*reading, pgtype.Numeric]("price"), old.Price, r.Price)
+		record.Compare(&d, arel.Column[*reading, []pgtype.Numeric]("amounts"), old.Amounts, r.Amounts)
 		return d.Names()
 	}
 	r := reading{ID: 1, Single: float32(math.NaN()), Value: math.NaN(), Samples: []float64{math.NaN(), 2},
@@ -128,8 +128,8 @@ puts JSON.generate(item.changes)
 	if err != nil {
 		t.Fatal(err, string(want))
 	}
-	name := arel.Column[item, string]("name")
-	stock := arel.Column[item, int]("stock")
+	name := arel.Column[*item, string]("name")
+	stock := arel.Column[*item, int]("stock")
 	var got bytes.Buffer
 	type row struct {
 		name  *string
@@ -211,16 +211,16 @@ puts JSON.generate([before, changed, p.reload.changed])
 		Tags     *pgtype.Hstore
 		Payload  []pgtype.Hstore
 	}
-	id := arel.Column[profile, int64]("id")
+	id := arel.Column[*profile, int64]("id")
 	rows, err := record.From[profile]("public", "profiles").Order(id.Asc()).All(ctx, db)
 	if err != nil || len(rows) != 2 {
 		t.Fatal(rows, err)
 	}
 	diff := func(a, b profile) []string {
 		var d record.Diff[profile]
-		record.Compare(&d, arel.Column[profile, pgtype.Hstore]("settings"), a.Settings, b.Settings)
-		record.CompareNullable(&d, arel.Column[profile, pgtype.Hstore]("tags"), a.Tags, b.Tags)
-		record.Compare(&d, arel.Column[profile, []pgtype.Hstore]("payload"), a.Payload, b.Payload)
+		record.Compare(&d, arel.Column[*profile, pgtype.Hstore]("settings"), a.Settings, b.Settings)
+		record.CompareNullable(&d, arel.Column[*profile, pgtype.Hstore]("tags"), a.Tags, b.Tags)
+		record.Compare(&d, arel.Column[*profile, []pgtype.Hstore]("payload"), a.Payload, b.Payload)
 		return append([]string{}, d.Names()...)
 	}
 	fr, line, status := "fr", "one\ntwo", "NULL"
@@ -258,8 +258,8 @@ end
 puts JSON.generate(out)
 `)
 	type workstation struct{}
-	network := arel.Column[workstation, netip.Prefix]("network")
-	hardware := arel.Column[workstation, net.HardwareAddr]("hardware")
+	network := arel.Column[*workstation, netip.Prefix]("network")
+	hardware := arel.Column[*workstation, net.HardwareAddr]("hardware")
 	lower, err := net.ParseMAC("ab:cd:ef:01:02:03")
 	if err != nil {
 		t.Fatal(err)
@@ -317,7 +317,7 @@ end)
 		t.Fatal(len(rails), err)
 	}
 	type switches struct{}
-	field := arel.Column[switches, pgtype.Bits]("extra")
+	field := arel.Column[*switches, pgtype.Bits]("extra")
 	var values [64]*pgtype.Bits
 	for i := 1; i < len(values); i++ {
 		bits := strconv.FormatInt(int64(i), 2)[1:]

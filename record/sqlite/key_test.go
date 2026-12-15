@@ -131,9 +131,9 @@ func TestGroupedKeyCollation(t *testing.T) {
 	_, err := db.ExecContext(ctx, `CREATE TABLE collated_items(code TEXT COLLATE NOCASE NOT NULL, stock INTEGER DEFAULT 0, PRIMARY KEY(code COLLATE BINARY));
 	INSERT INTO collated_items(code) VALUES ('A'),('a'),('B')`)
 	must(t, err)
-	code := arel.Column[item, string]("code")
+	code := arel.Column[*item, string]("code")
 	base := sqlite.From("", "collated_items", []string{"code", "stock"}, func(r *item) []any { return []any{&r.Code, &r.Stock} })
-	grouped := base.GroupBy(code).Having(arel.Count[item]().Eq(1))
+	grouped := base.GroupBy(code).Having(arel.Count[*item]().Eq(1))
 	if _, err := grouped.DeleteAll(ctx, nil); err == nil {
 		t.Fatal("accepted keyless write")
 	}
@@ -142,9 +142,9 @@ func TestGroupedKeyCollation(t *testing.T) {
 		t.Fatal("accepted unreadable key")
 	}
 	schema.Columns = map[string]func(*item) any{"code": func(r *item) any { return r.Code }}
-	page := base.WithBatchSchema(schema).GroupBy(code).Having(arel.Count[item]().Gt(0)).Order(code.Asc()).Limit(1)
+	page := base.WithBatchSchema(schema).GroupBy(code).Having(arel.Count[*item]().Gt(0)).Order(code.Asc()).Limit(1)
 	store := sqlite.NewStore("", "collated_items", []string{"code"}, []string{"stock"}, nil, base.WithBatchSchema(schema))
-	add := record.Add(arel.NumericColumn[item, int64, int64, int64]("stock"), 1)
+	add := record.Add(arel.NumericColumn[*item, int64, int64, int64]("stock"), 1)
 	if rows, err := store.UpdateCountersWhere(ctx, db, page, add); err != nil || len(rows) != 0 {
 		t.Fatal("ambiguous group", rows, err)
 	}
@@ -152,7 +152,7 @@ func TestGroupedKeyCollation(t *testing.T) {
 		t.Fatal("second page", rows, err)
 	}
 	wrong := store.WithBatchSchema(&record.BatchSchema[item]{Keys: []record.BatchKey{{Columns: []string{"stock"}, Primary: true}}, Columns: map[string]func(*item) any{"stock": func(r *item) any { return r.Stock }}})
-	if _, err := wrong.UpdateCountersWhere(ctx, nil, base.GroupBy(arel.Column[item, int64]("stock")).Having(arel.Count[item]().Gt(0)), add); err == nil {
+	if _, err := wrong.UpdateCountersWhere(ctx, nil, base.GroupBy(arel.Column[*item, int64]("stock")).Having(arel.Count[*item]().Gt(0)), add); err == nil {
 		t.Fatal("accepted another key")
 	}
 	n, err := page.DeleteAll(ctx, db)

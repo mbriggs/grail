@@ -10,7 +10,7 @@ import (
 
 func TestRelationSQL(t *testing.T) {
 	type item struct{ ID int64 }
-	id := arel.Ordered[item, int64]{Column: "id"}
+	id := arel.Ordered[*item, int64]{Column: "id"}
 	base := sqlite.From("", "entries", []string{"id"}, func(i *item) []any { return []any{&i.ID} })
 	q := base.Where(id.Gt(1)).Order(id.Asc()).Offset(1)
 	text, args, err := q.SQL()
@@ -28,7 +28,7 @@ func TestRelationSQL(t *testing.T) {
 	if got.ID != 3 {
 		t.Fatal(got)
 	}
-	if text, args, err := q.Where(arel.TextColumn[item]("extra").ILike("x")).SQL(); err == nil || text != "" || args != nil {
+	if text, args, err := q.Where(arel.TextColumn[*item]("extra").ILike("x")).SQL(); err == nil || text != "" || args != nil {
 		t.Fatal(text, args, err)
 	}
 }

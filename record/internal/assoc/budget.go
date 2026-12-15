@@ -10,7 +10,7 @@ import (
 // KeyBatchSize counts parameters after compilation. A predicate can share a
 // slot with an order expression, and through joins can bind their own values.
 // MatchKeysFor adds exactly one slot per key component to this scope.
-func KeyBatchSize[T any](q arel.Select[T], d arel.Dialect, width int) (int, error) {
+func KeyBatchSize[T any](q arel.Select[*T], d arel.Dialect, width int) (int, error) {
 	_, args, err := q.BuildFor(d)
 	if err != nil {
 		return 0, err

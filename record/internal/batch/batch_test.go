@@ -17,12 +17,12 @@ type item struct {
 }
 
 func TestCursorBoundsStayConstant(t *testing.T) {
-	id := arel.Column[item, int]("id")
+	id := arel.Column[*item, int]("id")
 	s := Schema[item]{Keys: []Key{{Primary: true, Columns: []string{"id"}}}, Columns: map[string]func(*item) any{"id": func(i *item) any { return i.ID }}}
-	q := arel.From[item]("public", "items").Where(id.Ne(-1)).Offset(5).Limit(7)
-	opts := Options[item]{Size: 2, Order: []arel.Order[item]{id.Desc()}, Start: &item{ID: 20}, Finish: &item{ID: 1}}
+	q := arel.From[*item]("public", "items").Where(id.Ne(-1)).Offset(5).Limit(7)
+	opts := Options[item]{Size: 2, Order: []arel.Order[*item]{id.Desc()}, Start: &item{ID: 20}, Finish: &item{ID: 1}}
 	fetches := 0
-	read := func(page arel.Select[item], _ []arel.Term[item]) ([]item, []any, error) {
+	read := func(page arel.Select[*item], _ []arel.Term[*item]) ([]item, []any, error) {
 		text, args, err := page.Build()
 		if err != nil {
 			t.Fatal(err)
@@ -57,7 +57,7 @@ func TestCursorBoundsStayConstant(t *testing.T) {
 }
 
 func TestCursorErrorsAndBlobSnapshot(t *testing.T) {
-	q := arel.From[item]("", "items")
+	q := arel.From[*item]("", "items")
 	s := Schema[item]{Keys: []Key{{Primary: true, Columns: []string{"body"}}}, Columns: map[string]func(*item) any{"body": func(i *item) any { return i.Body }}}
 	for _, opts := range []Options[item]{{Size: -1}, {Start: &item{}}, {Finish: &item{}}} {
 		if Run(t.Context(), q, arel.PostgreSQL, &s, opts, nil, func([]item) error { return nil }) == nil {
@@ -69,7 +69,7 @@ func TestCursorErrorsAndBlobSnapshot(t *testing.T) {
 	}
 	failure := errors.New("database error")
 	fetches := 0
-	read := func(page arel.Select[item], _ []arel.Term[item]) ([]item, []any, error) {
+	read := func(page arel.Select[*item], _ []arel.Term[*item]) ([]item, []any, error) {
 		fetches++
 		if fetches == 1 {
 			return []item{{Body: []byte("abc")}}, nil, nil
@@ -87,12 +87,12 @@ func TestCursorErrorsAndBlobSnapshot(t *testing.T) {
 }
 
 func TestRelationQueryShape(t *testing.T) {
-	id := arel.Column[item, int]("id")
+	id := arel.Column[*item, int]("id")
 	s := Schema[item]{Keys: []Key{{Primary: true, Columns: []string{"id"}}}, Columns: map[string]func(*item) any{"id": func(i *item) any { return i.ID }}}
-	q := arel.From[item]("public", "items").Where(id.Expr().Gt(0)).Limit(3)
+	q := arel.From[*item]("public", "items").Where(id.Expr().Gt(0)).Limit(3)
 	for _, ranges := range []bool{false, true} {
 		reads, visits := 0, 0
-		read := func(page arel.Select[item], width int) ([][]any, error) {
+		read := func(page arel.Select[*item], width int) ([][]any, error) {
 			reads++
 			sql, args, err := page.Build()
 			if err != nil || width != 1 || !strings.HasPrefix(sql, `SELECT "items"."id" FROM`) {
@@ -109,7 +109,7 @@ func TestRelationQueryShape(t *testing.T) {
 			}
 			return [][]any{{1}, {3}, {9}}, nil
 		}
-		visit := func(page arel.Select[item]) error {
+		visit := func(page arel.Select[*item]) error {
 			visits++
 			stmt, err := page.FilteredDelete()
 			if err != nil {
@@ -131,7 +131,7 @@ func TestRelationQueryShape(t *testing.T) {
 		}
 	}
 	for _, row := range [][]any{{nil}, {[]byte(nil)}, {sql.NullString{}}, {}, {1, 2}} {
-		err := Relations(t.Context(), q, arel.PostgreSQL, &s, Options[item]{}, func(arel.Select[item], int) ([][]any, error) { return [][]any{row}, nil }, func(arel.Select[item]) error { t.Fatal("invalid cursor reached callback"); return nil })
+		err := Relations(t.Context(), q, arel.PostgreSQL, &s, Options[item]{}, func(arel.Select[*item], int) ([][]any, error) { return [][]any{row}, nil }, func(arel.Select[*item]) error { t.Fatal("invalid cursor reached callback"); return nil })
 		if err == nil {
 			t.Fatal(row)
 		}
@@ -139,13 +139,13 @@ func TestRelationQueryShape(t *testing.T) {
 }
 
 func TestRetainedBatchKeys(t *testing.T) {
-	q := arel.From[item]("", "items")
+	q := arel.From[*item]("", "items")
 	s := Schema[item]{Keys: []Key{{Primary: true, Columns: []string{"body"}}}, Columns: map[string]func(*item) any{"body": func(i *item) any { return i.Body }}}
 	for _, ranges := range []bool{false, true} {
 		key := []byte{7}
-		read := func(arel.Select[item], int) ([][]any, error) { return [][]any{{key}}, nil }
-		var retained arel.Select[item]
-		err := Relations(t.Context(), q.Limit(1), arel.PostgreSQL, &s, Options[item]{Size: 1, UseRanges: ranges}, read, func(page arel.Select[item]) error {
+		read := func(arel.Select[*item], int) ([][]any, error) { return [][]any{{key}}, nil }
+		var retained arel.Select[*item]
+		err := Relations(t.Context(), q.Limit(1), arel.PostgreSQL, &s, Options[item]{Size: 1, UseRanges: ranges}, read, func(page arel.Select[*item]) error {
 			retained = page
 			return nil
 		})
@@ -207,7 +207,7 @@ func compiledPeak(t *testing.T, d arel.Dialect, kind pageKind, width, endpoints 
 	s := Schema[item]{Keys: []Key{{Primary: true, Columns: []string{"id", "body"}[:width]}}, Columns: map[string]func(*item) any{
 		"id": func(i *item) any { return i.ID }, "body": func(i *item) any { return i.Body },
 	}}
-	q := arel.From[item]("", "items").Limit(total)
+	q := arel.From[*item]("", "items").Limit(total)
 	if offset {
 		q = q.Offset(2)
 	}
@@ -219,7 +219,7 @@ func compiledPeak(t *testing.T, d arel.Dialect, kind pageKind, width, endpoints 
 		opts.Finish = &item{ID: 99, Body: []byte{9}}
 	}
 	peak := 0
-	measure := func(page arel.Select[item]) int {
+	measure := func(page arel.Select[*item]) int {
 		sql, args, err := page.BuildFor(d)
 		if err != nil {
 			t.Fatal(err)
@@ -235,19 +235,19 @@ func compiledPeak(t *testing.T, d arel.Dialect, kind pageKind, width, endpoints 
 	}
 	var err error
 	if kind == loaded {
-		err = Run(t.Context(), q, d, &s, opts, func(page arel.Select[item], _ []arel.Term[item]) ([]item, []any, error) {
+		err = Run(t.Context(), q, d, &s, opts, func(page arel.Select[*item], _ []arel.Term[*item]) ([]item, []any, error) {
 			rows := make([]item, measure(page))
 			rows[len(rows)-1].Body = []byte{2}
 			return rows, nil, nil
 		}, func([]item) error { return nil })
 	} else {
-		err = Relations(t.Context(), q, d, &s, opts, func(page arel.Select[item], _ int) ([][]any, error) {
+		err = Relations(t.Context(), q, d, &s, opts, func(page arel.Select[*item], _ int) ([][]any, error) {
 			keys := make([][]any, measure(page))
 			for i := range keys {
 				keys[i] = []any{i, []byte{2}}[:width]
 			}
 			return keys, nil
-		}, func(page arel.Select[item]) error { measure(page); return nil })
+		}, func(page arel.Select[*item]) error { measure(page); return nil })
 	}
 	if err != nil {
 		t.Fatal(err)

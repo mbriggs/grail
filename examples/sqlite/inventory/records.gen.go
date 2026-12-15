@@ -56,9 +56,9 @@ func relationCategory() sqlite.Relation[Category] {
 type tableCategory struct {
 	sqlite.Relation[Category]
 	opsCategory
-	ID         arel.Number[Category, int64, int64, float64]
-	ParentID   arel.Number[Category, int64, int64, float64]
-	Name       arel.SQLiteText[Category]
+	ID         arel.Number[*Category, int64, int64, float64]
+	ParentID   arel.Number[*Category, int64, int64, float64]
+	Name       arel.SQLiteText[*Category]
 	Parent     sqlite.Association[Category, Category]
 	Categories childAssociation[Category, Category]
 	Products   childAssociation[Category, Product]
@@ -66,9 +66,9 @@ type tableCategory struct {
 
 var Categories = tableCategory{
 	Relation: relationCategory(),
-	ID:       arel.NumericColumn[Category, int64, int64, float64]("id"),
-	ParentID: arel.NumericColumn[Category, int64, int64, float64]("parent_id"),
-	Name:     arel.SQLiteTextColumn[Category]("name"),
+	ID:       arel.NumericColumn[*Category, int64, int64, float64]("id"),
+	ParentID: arel.NumericColumn[*Category, int64, int64, float64]("parent_id"),
+	Name:     arel.SQLiteTextColumn[*Category]("name"),
 	Parent: sqlite.NewAssociation("Category.Parent", relationCategory(), []string{"id"}, func(row *Category) []arel.Argument {
 		if row.ParentID == nil {
 			return nil
@@ -113,7 +113,7 @@ var storeCategory = sqlite.NewStore[Category]("", "categories", []string{"id"}, 
 	record.UniqueIndex{Name: "sqlite_autoindex_categories_1", Columns: []string{"name"}, Dialect: arel.SQLite, TargetSQL: "(\"name\" COLLATE \"BINARY\")"},
 )
 
-func (opsCategory) BuildInsert(rows []record.Row[Category], opts record.InsertOptions[Category]) (arel.Mutation[Category], error) {
+func (opsCategory) BuildInsert(rows []record.Row[Category], opts record.InsertOptions[Category]) (arel.Mutation[*Category], error) {
 	return storeCategory.BuildInsert(rows, opts)
 }
 
@@ -121,7 +121,7 @@ func (opsCategory) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Ro
 	return storeCategory.InsertAll(ctx, db, rows, opts)
 }
 
-func (opsCategory) BuildUpsert(rows []record.Row[Category], opts record.UpsertOptions[Category]) (arel.Mutation[Category], error) {
+func (opsCategory) BuildUpsert(rows []record.Row[Category], opts record.UpsertOptions[Category]) (arel.Mutation[*Category], error) {
 	return storeCategory.BuildUpsert(rows, opts)
 }
 
@@ -257,22 +257,22 @@ func relationPlacement() sqlite.Relation[Placement] {
 type tablePlacement struct {
 	sqlite.Relation[Placement]
 	opsPlacement
-	ID            arel.Number[Placement, int64, int64, float64]
-	ProductID     arel.Number[Placement, int64, int64, float64]
-	Region        arel.SQLiteText[Placement]
-	WarehouseCode arel.SQLiteText[Placement]
-	Aisle         arel.SQLiteText[Placement]
+	ID            arel.Number[*Placement, int64, int64, float64]
+	ProductID     arel.Number[*Placement, int64, int64, float64]
+	Region        arel.SQLiteText[*Placement]
+	WarehouseCode arel.SQLiteText[*Placement]
+	Aisle         arel.SQLiteText[*Placement]
 	Warehouse     sqlite.Association[Placement, Warehouse]
 	Product       sqlite.Association[Placement, Product]
 }
 
 var Placements = tablePlacement{
 	Relation:      relationPlacement(),
-	ID:            arel.NumericColumn[Placement, int64, int64, float64]("id"),
-	ProductID:     arel.NumericColumn[Placement, int64, int64, float64]("product_id"),
-	Region:        arel.SQLiteTextColumn[Placement]("region"),
-	WarehouseCode: arel.SQLiteTextColumn[Placement]("warehouse_code"),
-	Aisle:         arel.SQLiteTextColumn[Placement]("aisle"),
+	ID:            arel.NumericColumn[*Placement, int64, int64, float64]("id"),
+	ProductID:     arel.NumericColumn[*Placement, int64, int64, float64]("product_id"),
+	Region:        arel.SQLiteTextColumn[*Placement]("region"),
+	WarehouseCode: arel.SQLiteTextColumn[*Placement]("warehouse_code"),
+	Aisle:         arel.SQLiteTextColumn[*Placement]("aisle"),
 	Warehouse: sqlite.NewAssociation("Placement.Warehouse", relationWarehouse(), []string{"region", "code"}, func(row *Placement) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "TEXT", row.Region), arel.Arg("", "TEXT", row.WarehouseCode)}
 	}, func(row *Placement, items []Warehouse) {
@@ -308,7 +308,7 @@ var storePlacement = sqlite.NewStore[Placement]("", "placements", []string{"id"}
 	record.UniqueIndex{Name: "product_at_warehouse", Columns: []string{"product_id", "region", "warehouse_code"}, Dialect: arel.SQLite, TargetSQL: "(\"product_id\" COLLATE \"BINARY\", \"region\" COLLATE \"NOCASE\", \"warehouse_code\" COLLATE \"BINARY\")"},
 )
 
-func (opsPlacement) BuildInsert(rows []record.Row[Placement], opts record.InsertOptions[Placement]) (arel.Mutation[Placement], error) {
+func (opsPlacement) BuildInsert(rows []record.Row[Placement], opts record.InsertOptions[Placement]) (arel.Mutation[*Placement], error) {
 	return storePlacement.BuildInsert(rows, opts)
 }
 
@@ -316,7 +316,7 @@ func (opsPlacement) InsertAll(ctx context.Context, db sqlite.DB, rows []record.R
 	return storePlacement.InsertAll(ctx, db, rows, opts)
 }
 
-func (opsPlacement) BuildUpsert(rows []record.Row[Placement], opts record.UpsertOptions[Placement]) (arel.Mutation[Placement], error) {
+func (opsPlacement) BuildUpsert(rows []record.Row[Placement], opts record.UpsertOptions[Placement]) (arel.Mutation[*Placement], error) {
 	return storePlacement.BuildUpsert(rows, opts)
 }
 
@@ -459,13 +459,13 @@ func relationProduct() sqlite.Relation[Product] {
 type tableProduct struct {
 	sqlite.Relation[Product]
 	opsProduct
-	ID                          arel.Number[Product, int64, int64, float64]
-	Name                        arel.SQLiteText[Product]
-	InventoryCount              arel.Number[Product, int64, int64, float64]
-	CreatedAt                   arel.Ordered[Product, time.Time]
-	UpdatedAt                   arel.Ordered[Product, time.Time]
-	LockVersion                 arel.Number[Product, int64, int64, float64]
-	CategoryID                  arel.Number[Product, int64, int64, float64]
+	ID                          arel.Number[*Product, int64, int64, float64]
+	Name                        arel.SQLiteText[*Product]
+	InventoryCount              arel.Number[*Product, int64, int64, float64]
+	CreatedAt                   arel.Ordered[*Product, time.Time]
+	UpdatedAt                   arel.Ordered[*Product, time.Time]
+	LockVersion                 arel.Number[*Product, int64, int64, float64]
+	CategoryID                  arel.Number[*Product, int64, int64, float64]
 	Placements                  childAssociation[Product, Placement]
 	Category                    sqlite.Association[Product, Category]
 	WarehousesThroughPlacements sqlite.Links[Product, Placement, Warehouse]
@@ -473,13 +473,13 @@ type tableProduct struct {
 
 var Products = tableProduct{
 	Relation:       relationProduct(),
-	ID:             arel.NumericColumn[Product, int64, int64, float64]("id"),
-	Name:           arel.SQLiteTextColumn[Product]("name"),
-	InventoryCount: arel.NumericColumn[Product, int64, int64, float64]("inventory_count"),
-	CreatedAt:      arel.Ordered[Product, time.Time]{Column: "created_at"},
-	UpdatedAt:      arel.Ordered[Product, time.Time]{Column: "updated_at"},
-	LockVersion:    arel.NumericColumn[Product, int64, int64, float64]("lock_version"),
-	CategoryID:     arel.NumericColumn[Product, int64, int64, float64]("category_id"),
+	ID:             arel.NumericColumn[*Product, int64, int64, float64]("id"),
+	Name:           arel.SQLiteTextColumn[*Product]("name"),
+	InventoryCount: arel.NumericColumn[*Product, int64, int64, float64]("inventory_count"),
+	CreatedAt:      arel.Ordered[*Product, time.Time]{Column: "created_at"},
+	UpdatedAt:      arel.Ordered[*Product, time.Time]{Column: "updated_at"},
+	LockVersion:    arel.NumericColumn[*Product, int64, int64, float64]("lock_version"),
+	CategoryID:     arel.NumericColumn[*Product, int64, int64, float64]("category_id"),
 	Placements: childAssociation[Product, Placement]{sqlite.NewAssociation("Product.Placements", relationPlacement(), []string{"product_id"}, func(row *Product) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *Product, items []Placement) {
@@ -530,7 +530,7 @@ var storeProduct = sqlite.NewStore[Product]("", "products", []string{"id"}, []st
 	return []any{row.ID}
 }).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
 
-func (opsProduct) BuildInsert(rows []record.Row[Product], opts record.InsertOptions[Product]) (arel.Mutation[Product], error) {
+func (opsProduct) BuildInsert(rows []record.Row[Product], opts record.InsertOptions[Product]) (arel.Mutation[*Product], error) {
 	return storeProduct.BuildInsert(rows, opts)
 }
 
@@ -538,7 +538,7 @@ func (opsProduct) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row
 	return storeProduct.InsertAll(ctx, db, rows, opts)
 }
 
-func (opsProduct) BuildUpsert(rows []record.Row[Product], opts record.UpsertOptions[Product]) (arel.Mutation[Product], error) {
+func (opsProduct) BuildUpsert(rows []record.Row[Product], opts record.UpsertOptions[Product]) (arel.Mutation[*Product], error) {
 	return storeProduct.BuildUpsert(rows, opts)
 }
 
@@ -562,11 +562,11 @@ func (opsProduct) UpdateCounters(ctx context.Context, db sqlite.DB, keyID int64,
 	return storeProduct.UpdateCounters(ctx, db, []any{keyID}, updates...)
 }
 
-func (opsProduct) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[Product], updates ...record.CounterUpdate[Product]) ([]Product, error) {
+func (opsProduct) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[*Product], updates ...record.CounterUpdate[Product]) ([]Product, error) {
 	return storeProduct.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
-func (opsProduct) TouchWhere(ctx context.Context, db sqlite.DB, scope arel.Source[Product], opts ...record.TouchOptions[Product]) ([]Product, error) {
+func (opsProduct) TouchWhere(ctx context.Context, db sqlite.DB, scope arel.Source[*Product], opts ...record.TouchOptions[Product]) ([]Product, error) {
 	return storeProduct.TouchWhere(ctx, db, scope, opts...)
 }
 
@@ -689,16 +689,16 @@ func relationWarehouse() sqlite.Relation[Warehouse] {
 type tableWarehouse struct {
 	sqlite.Relation[Warehouse]
 	opsWarehouse
-	Region                    arel.SQLiteText[Warehouse]
-	Code                      arel.SQLiteText[Warehouse]
+	Region                    arel.SQLiteText[*Warehouse]
+	Code                      arel.SQLiteText[*Warehouse]
 	Placements                childAssociation[Warehouse, Placement]
 	ProductsThroughPlacements sqlite.Through[Warehouse, Placement, Product]
 }
 
 var Warehouses = tableWarehouse{
 	Relation: relationWarehouse(),
-	Region:   arel.SQLiteTextColumn[Warehouse]("region"),
-	Code:     arel.SQLiteTextColumn[Warehouse]("code"),
+	Region:   arel.SQLiteTextColumn[*Warehouse]("region"),
+	Code:     arel.SQLiteTextColumn[*Warehouse]("code"),
 	Placements: childAssociation[Warehouse, Placement]{sqlite.NewAssociation("Warehouse.Placements", relationPlacement(), []string{"region", "warehouse_code"}, func(row *Warehouse) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "TEXT", row.Region), arel.Arg("", "TEXT", row.Code)}
 	}, func(row *Warehouse, items []Placement) {
@@ -731,7 +731,7 @@ var storeWarehouse = sqlite.NewStore[Warehouse]("", "warehouses", []string{"regi
 	record.UniqueIndex{Name: "sqlite_autoindex_warehouses_1", Columns: []string{"region", "code"}, Dialect: arel.SQLite, TargetSQL: "(\"region\" COLLATE \"NOCASE\", \"code\" COLLATE \"BINARY\")"},
 )
 
-func (opsWarehouse) BuildInsert(rows []record.Row[Warehouse], opts record.InsertOptions[Warehouse]) (arel.Mutation[Warehouse], error) {
+func (opsWarehouse) BuildInsert(rows []record.Row[Warehouse], opts record.InsertOptions[Warehouse]) (arel.Mutation[*Warehouse], error) {
 	return storeWarehouse.BuildInsert(rows, opts)
 }
 
@@ -739,7 +739,7 @@ func (opsWarehouse) InsertAll(ctx context.Context, db sqlite.DB, rows []record.R
 	return storeWarehouse.InsertAll(ctx, db, rows, opts)
 }
 
-func (opsWarehouse) BuildUpsert(rows []record.Row[Warehouse], opts record.UpsertOptions[Warehouse]) (arel.Mutation[Warehouse], error) {
+func (opsWarehouse) BuildUpsert(rows []record.Row[Warehouse], opts record.UpsertOptions[Warehouse]) (arel.Mutation[*Warehouse], error) {
 	return storeWarehouse.BuildUpsert(rows, opts)
 }
 

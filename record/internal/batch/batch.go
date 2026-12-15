@@ -18,7 +18,7 @@ const defaultSize = 1000
 
 type Options[T any] struct {
 	Size          int
-	Order         []arel.Order[T]
+	Order         []arel.Order[*T]
 	Start, Finish *T
 	UseRanges     bool // InBatches only. Include matching keys between page boundaries.
 }
@@ -66,8 +66,8 @@ func (s *Schema[T]) Identity(row *T) ([]any, error) {
 
 // KeyExpr preserves the equivalence relation of a SQLite index even when
 // it overrides the column's declared collation.
-func KeyExpr[T any](k Key, i int) arel.Expr[T, any] {
-	field := arel.ColumnExpr[T](k.Columns[i])
+func KeyExpr[T any](k Key, i int) arel.Expr[*T, any] {
+	field := arel.ColumnExpr[*T](k.Columns[i])
 	if i < len(k.Collations) && k.Collations[i] != "" {
 		field = arel.SQLiteCollate(field, k.Collations[i])
 	}
@@ -75,18 +75,18 @@ func KeyExpr[T any](k Key, i int) arel.Expr[T, any] {
 }
 
 type part[T any] struct {
-	expr arel.Expr[T, any]
+	expr arel.Expr[*T, any]
 	read func(*T) any
 	desc bool
 }
 
-func (s *Schema[T]) cursor(order []arel.Order[T]) ([]part[T], error) {
+func (s *Schema[T]) cursor(order []arel.Order[*T]) ([]part[T], error) {
 	if s == nil {
 		return nil, errors.New("record: batch cursor requires generated key metadata")
 	}
 	if len(order) == 0 {
 		for _, name := range s.Primary().Columns {
-			order = append(order, arel.ColumnAsc[T](name))
+			order = append(order, arel.ColumnAsc[*T](name))
 		}
 	}
 	parts := make([]part[T], len(order))
@@ -100,7 +100,7 @@ func (s *Schema[T]) cursor(order []arel.Order[T]) ([]part[T], error) {
 			return nil, fmt.Errorf("record: repeated batch column %q", name)
 		}
 		pos[name] = i
-		parts[i] = part[T]{arel.ColumnExpr[T](name), s.Columns[name], desc}
+		parts[i] = part[T]{arel.ColumnExpr[*T](name), s.Columns[name], desc}
 	}
 keys:
 	for _, k := range s.Keys {
@@ -161,14 +161,14 @@ func nullKey(x any) bool {
 
 // Fetch may return the last cursor in its database representation if scanning
 // into the model would lose key information (e.g. SQLite TEXT versus BLOB).
-type Fetch[T any] func(arel.Select[T], []arel.Term[T]) ([]T, []any, error)
+type Fetch[T any] func(arel.Select[*T], []arel.Term[*T]) ([]T, []any, error)
 
-func Run[T any](ctx context.Context, q arel.Select[T], d arel.Dialect, s *Schema[T], opts Options[T], fetch Fetch[T], visit func([]T) error) error {
+func Run[T any](ctx context.Context, q arel.Select[*T], d arel.Dialect, s *Schema[T], opts Options[T], fetch Fetch[T], visit func([]T) error) error {
 	if visit == nil || opts.UseRanges {
 		return errors.New("record: loaded batches require a visitor and do not accept UseRanges")
 	}
-	return walk(ctx, q, d, s, opts, loaded, func(page arel.Select[T], parts []part[T], _ int) (int, []any, error) {
-		cursor := make([]arel.Term[T], len(parts))
+	return walk(ctx, q, d, s, opts, loaded, func(page arel.Select[*T], parts []part[T], _ int) (int, []any, error) {
+		cursor := make([]arel.Term[*T], len(parts))
 		for i, p := range parts {
 			cursor[i] = p.expr
 		}
@@ -194,7 +194,7 @@ func Run[T any](ctx context.Context, q arel.Select[T], d arel.Dialect, s *Schema
 
 // walk owns the bounds, ordering, total limit and first-page offset for
 // both loaded records and relation-valued batches.
-func walk[T any](ctx context.Context, q arel.Select[T], d arel.Dialect, s *Schema[T], opts Options[T], kind pageKind, step func(arel.Select[T], []part[T], int) (int, []any, error)) error {
+func walk[T any](ctx context.Context, q arel.Select[*T], d arel.Dialect, s *Schema[T], opts Options[T], kind pageKind, step func(arel.Select[*T], []part[T], int) (int, []any, error)) error {
 	if opts.Size < 0 {
 		return errors.New("record: negative batch size")
 	}
@@ -293,7 +293,7 @@ func Each[T any](ctx context.Context, visit func(*T) error) func([]T) error {
 
 // WriteScope keeps simple writes direct. Grouped writes select complete keys
 // from the original page, including any joins and aggregate predicates.
-func (s *Schema[T]) WriteScope(q arel.Select[T]) (arel.Select[T], error) {
+func (s *Schema[T]) WriteScope(q arel.Select[*T]) (arel.Select[*T], error) {
 	q = q.Project()
 	if !q.Grouped() {
 		return q, nil
@@ -301,7 +301,7 @@ func (s *Schema[T]) WriteScope(q arel.Select[T]) (arel.Select[T], error) {
 	key := s.Primary()
 	for _, name := range key.Columns {
 		if s.Columns[name] == nil && s.IdentityColumns[name] == nil {
-			return arel.Select[T]{}, errors.New("record: grouped write requires readable primary keys")
+			return arel.Select[*T]{}, errors.New("record: grouped write requires readable primary keys")
 		}
 	}
 	return q.GroupedWriteScope(key.Columns, key.Collations)

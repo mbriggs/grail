@@ -37,14 +37,14 @@ puts JSON.generate(scopes.map { |s| rows.map { |r| s.include?(r) } })
 	q := record.From[seat]("", "seats").WithBatchSchema(&record.BatchSchema[seat]{
 		Keys:    []record.BatchKey{{Columns: []string{"aisle", "number"}, Primary: true}},
 		Columns: map[string]func(*seat) any{"aisle": func(r *seat) any { return r.Aisle }, "number": func(r *seat) any { return r.Number }},
-	}).Order(arel.Column[seat, string]("aisle").Asc(), arel.Column[seat, int32]("number").Asc())
+	}).Order(arel.Column[*seat, string]("aisle").Asc(), arel.Column[*seat, int32]("number").Asc())
 	rows, err := q.All(ctx, db)
 	if err != nil || len(rows) != 3 {
 		t.Fatal(rows, err)
 	}
 	rows[0].Label = "edited"
 	var results [][]bool
-	for _, s := range []record.Relation[seat]{q, q.Where(arel.Column[seat, string]("label").Eq("red")), q.Limit(0), q.Limit(2), q.Offset(1), q.Offset(1).Limit(1)} {
+	for _, s := range []record.Relation[seat]{q, q.Where(arel.Column[*seat, string]("label").Eq("red")), q.Limit(0), q.Limit(2), q.Offset(1), q.Offset(1).Limit(1)} {
 		var hits []bool
 		for _, r := range rows {
 			ok, err := s.Contains(ctx, db, r)
@@ -90,8 +90,8 @@ end)
 		Label string
 	}
 	q := record.From[seat]("", "seats").WithBatchSchema(&record.BatchSchema[seat]{Keys: []record.BatchKey{{Primary: true, Columns: []string{"id"}}}})
-	ordered := q.Order(arel.Column[seat, string]("label").Asc())
-	scopes := []record.Relation[seat]{q, q.Offset(1).Limit(2), q.Offset(3).Limit(4), q.Offset(7), q.Limit(0), ordered, ordered.Limit(2).Offset(1), ordered.Offset(3).Limit(4), q.Where(arel.Column[seat, int32]("id").In(1, 2))}
+	ordered := q.Order(arel.Column[*seat, string]("label").Asc())
+	scopes := []record.Relation[seat]{q, q.Offset(1).Limit(2), q.Offset(3).Limit(4), q.Offset(7), q.Limit(0), ordered, ordered.Limit(2).Offset(1), ordered.Offset(3).Limit(4), q.Where(arel.Column[*seat, int32]("id").In(1, 2))}
 	var results [][]int32
 	lookup := func(scope record.Relation[seat], ids ...int32) {
 		t.Helper()
@@ -154,13 +154,13 @@ puts JSON.generate([hits,updated,deleted,Author.order(:id).pluck(:name)])
 		Name string
 	}
 	type post struct{}
-	id := arel.Column[author, int32]("id")
+	id := arel.Column[*author, int32]("id")
 	base := record.From[author]("", "authors").WithBatchSchema(&record.BatchSchema[author]{
 		Keys:    []record.BatchKey{{Columns: []string{"id"}, Primary: true}},
 		Columns: map[string]func(*author) any{"id": func(a *author) any { return a.ID }},
 	})
-	posts := arel.From[post]("", "posts")
-	q := base.Join(arel.On(id, posts, arel.Column[post, int32]("author_id"))).GroupBy(id).Having(arel.Count[author]().Gt(1)).Order(id.Asc())
+	posts := arel.From[*post]("", "posts")
+	q := base.Join(arel.On(id, posts, arel.Column[*post, int32]("author_id"))).GroupBy(id).Having(arel.Count[*author]().Gt(1)).Order(id.Asc())
 	var results [][]bool
 	for _, scope := range []record.Relation[author]{q, q.Limit(1), q.Offset(1), q.Limit(0)} {
 		var hits []bool
@@ -179,7 +179,7 @@ puts JSON.generate([hits,updated,deleted,Author.order(:id).pluck(:name)])
 		t.Fatal(rows, err)
 	}
 
-	updated, err := q.Limit(1).UpdateAll(ctx, db, arel.Column[author, string]("name").Set("changed"))
+	updated, err := q.Limit(1).UpdateAll(ctx, db, arel.Column[*author, string]("name").Set("changed"))
 	if err != nil {
 		t.Fatal(err)
 	}

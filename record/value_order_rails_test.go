@@ -34,9 +34,9 @@ puts JSON.generate(scopes.map { |s| s.order(:id).pluck(:id) })
 	}
 	type book struct{}
 	q := record.From[book]("", "books")
-	id := arel.Column[book, int32]("id")
-	format := arel.TextColumn[book]("format")
-	shelf := arel.Column[book, int32]("shelf")
+	id := arel.Column[*book, int32]("id")
+	format := arel.TextColumn[*book]("format")
+	shelf := arel.Column[*book, int32]("shelf")
 	scopes := []record.Relation[book]{
 		q.InOrderOf(arel.Values(id, 4, 2, 3, 2)),
 		q.InOrderOf(arel.Values(format, "digital").ThenNull("paper", "audio").Then("letter")),

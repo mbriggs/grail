@@ -2,6 +2,16 @@
 
 Run `grail db:generate` after migrating. The examples use the generated names from the [store example](README.md#typed-queries) inside the domain package. Import `grail/arel` for SQL and `grail/record` for pgx execution. The [SQLite example](examples/sqlite/README.md) uses `grail/record/sqlite` with `database/sql`. Pass a connection, pool or transaction as db.
 
+Generated queries use a pointer as a type tag. For example, a filter on
+`Posts` has type `record.Predicate[Post]`, an alias for
+`arel.Predicate[*Post]`. Use `*Post` when supplying an explicit row tag
+such as `arel.Count[*Post]()`. The pointer lets Go share compiled code
+across models while keeping fields from different tables distinct.
+`Posts.All` still returns `[]Post`. Projection result types stay unchanged.
+
+When upgrading, regenerate records and update explicit arel tags used
+with generated tables. Standalone arel queries can keep value tags.
+
 ## Choose the result shape
 
 - Keep a relation for full records. Use All, First or Count.
@@ -104,7 +114,7 @@ rows, err := inventory.Warehouses.Preload(inventory.Warehouses.Placements).FindM
 
 For example, a join can return IDs `[1, 1]` for a request for `[1, 2]`. Rails accepts this result in the [reference test](record/membership_rails_test.go). Grail rejects it with `record.ErrTooManyRows` even with explicit ordering. Using `Distinct()` to collapse the duplicate exposes the missing key on an unpaginated lookup.
 
-For grouped lookups, group by every primary key column. Each distinct request then gets its own group before `Having` and pagination. For example, `w.Join(w.Placements.Join("stock")).GroupBy(w.Region, w.Code).Having(arel.Count[inventory.Warehouse]().Eq(2))` finds warehouses with exactly two placements. Requesting both `w.Key("CA", "A")` and `w.Key("ca", "A")` returns the matching warehouse twice. Each group counts two placements. Preloading the two results shares a collection and its inverse points to the first owner. SQLite also allows grouping across keys, where one group can represent several records and cannot reliably supply one row per requested key.
+For grouped lookups, group by every primary key column. Each distinct request then gets its own group before `Having` and pagination. For example, `w.Join(w.Placements.Join("stock")).GroupBy(w.Region, w.Code).Having(arel.Count[*inventory.Warehouse]().Eq(2))` finds warehouses with exactly two placements. Requesting both `w.Key("CA", "A")` and `w.Key("ca", "A")` returns the matching warehouse twice. Each group counts two placements. Preloading the two results shares a collection and its inverse points to the first owner. SQLite also allows grouping across keys, where one group can represent several records and cannot reliably supply one row per requested key.
 
 Generated PostgreSQL key constructors, exclusion predicates, association scopes and deferred touches copy mutable key data, including numeric coefficients and array elements such as `bytea` buffers. Two independently allocated numerics with the same coefficient, exponent and flags share one key. Different scales remain separate inputs.
 
@@ -155,15 +165,15 @@ Use `GroupBy` and `Having` on a relation to filter complete models by the number
 p, s := inventory.Products, inventory.Subscribers
 popular := p.Join(arel.On(p.ID, s, s.ProductID)).
     GroupBy(p.ID).
-    Having(arel.Count[inventory.Product]().Gte(2))
+    Having(arel.Count[*inventory.Product]().Gte(2))
 products, err := popular.Order(p.ID.Asc()).Preload(p.Subscribers).All(ctx, db)
 ```
 
 The join determines which products qualify. The preload then loads subscribers for those products. `popular.Count(ctx, db)` counts qualifying groups. To return totals alongside group keys, use [aggregate projections](#calculations) on `p.Query()`.
 
-To count groups without loading records, use any grouping key. For example, `p.GroupBy(p.Name).Having(arel.Count[inventory.Product]().Gt(1)).Count(ctx, db)` counts names shared by at least two products. `One` and `Many` check the number of groups on the page, matching Rails. `Distinct` on the grouped relation still counts groups of equal size separately. With an explicit `Project`, `LimitedCount` counts the projected results, so selecting distinct group sizes can give a smaller count.
+To count groups without loading records, use any grouping key. For example, `p.GroupBy(p.Name).Having(arel.Count[*inventory.Product]().Gt(1)).Count(ctx, db)` counts names shared by at least two products. `One` and `Many` check the number of groups on the page, matching Rails. `Distinct` on the grouped relation still counts groups of equal size separately. With an explicit `Project`, `LimitedCount` counts the projected results, so selecting distinct group sizes can give a smaller count.
 
-Without `GroupBy`, `Having` evaluates the whole input as one group. For example, `p.Having(arel.Count[inventory.Product]().Gte(3)).Count(ctx, db)` returns 1 if there are at least three products and 0 otherwise. Use `p.Count(ctx, db)` for the number of products. A filter matching no products still supplies one group to `Having`, so `COUNT(*) = 0` can pass. An explicit `None()` stays empty, including inside `arel.Exists`.
+Without `GroupBy`, `Having` evaluates the whole input as one group. For example, `p.Having(arel.Count[*inventory.Product]().Gte(3)).Count(ctx, db)` returns 1 if there are at least three products and 0 otherwise. Use `p.Count(ctx, db)` for the number of products. A filter matching no products still supplies one group to `Having`, so `COUNT(*) = 0` can pass. An explicit `None()` stays empty, including inside `arel.Exists`.
 
 Group by the full primary key when loading model rows. PostgreSQL requires the projected columns to be grouped or functionally dependent on the grouping key. SQLite allows other columns and can choose their values from an arbitrary row in the group. See [grouped writes](#grouped-writes) for updates and deletes. Cursor batching still requires ungrouped rows.
 
@@ -225,7 +235,7 @@ PostgreSQL interval columns support the same calculations as numbers. For exampl
 
 `Distinct()` applies to the input values of a sum, average or column count. For a paginated distinct count, use an order compatible with the selected value. PostgreSQL requires ordered expressions in the distinct select list.
 
-Without `GroupBy`, `Having` treats the entire input as one group. In Stockroom, `arel.CountOf(p.Having(arel.Count[inventory.Product]().Gte(3)).Distinct().Limit(1), p.InventoryCount)` counts distinct stock levels if at least three products match. It returns zero if the group fails the condition or the page skips it. In a live Rails 8.2 alpha comparison, PostgreSQL rejected the paginated column count because the subquery selected a bare column alongside `HAVING`. Grail follows the same pagination rule as `Sum` here. See the [SQLite inventory cases](examples/sqlite/calculation_test.go).
+Without `GroupBy`, `Having` treats the entire input as one group. In Stockroom, `arel.CountOf(p.Having(arel.Count[*inventory.Product]().Gte(3)).Distinct().Limit(1), p.InventoryCount)` counts distinct stock levels if at least three products match. It returns zero if the group fails the condition or the page skips it. In a live Rails 8.2 alpha comparison, PostgreSQL rejected the paginated column count because the subquery selected a bare column alongside `HAVING`. Grail follows the same pagination rule as `Sum` here. See the [SQLite inventory cases](examples/sqlite/calculation_test.go).
 
 To sum just the latest ten rows, make the page a derived source. This also makes the input explicit for a PostgreSQL row lock or `DISTINCT ON`.
 
@@ -242,7 +252,7 @@ For a grouped report, select the group keys alongside aggregate expressions with
 
 ```go
 band := arel.Case(Posts.Published.Eq(true), "published").Else("draft")
-total := arel.Count[Post]()
+total := arel.Count[*Post]()
 q := Posts.Query().Project(band.As("status"), total.As("total")).
     GroupBy(band).Order(total.Desc())
 type Summary struct {
@@ -254,12 +264,12 @@ rows, err := record.Scan[Summary](ctx, db, q)
 
 Reuse the same expression for grouping and ordering. The compiler assigns a scalar parameter a slot on first use and reuses that slot wherever the expression appears in the same statement. This includes typed keys and timestamp fallbacks. PostgreSQL checks that grouping expressions match structurally, so two different slots can cause a [grouping error](arel/slots_test.go) even when the values match. Two independently constructed expressions can bind equal values while requiring different PostgreSQL types.
 
-Use `arel.Case(condition, value).End()` to omit ELSE. Bind casts strings to text and time.Time to timestamptz. For types with no unambiguous built-in mapping, supply the SQL type with `arel.BindAs[Post]("pg_catalog", "uuid", value)`. This also works for numeric and application enums.
+Use `arel.Case(condition, value).End()` to omit ELSE. Bind casts strings to text and time.Time to timestamptz. For types with no unambiguous built-in mapping, supply the SQL type with `arel.BindAs[*Post]("pg_catalog", "uuid", value)`. This also works for numeric and application enums.
 
-Use `Posts.Title.Coalesce(arel.Bind[Post]("untitled"))` for a fallback. Numeric fields support arithmetic and generated Sum and Avg result types. For example, SUM(integer) yields int64 and AVG(integer) yields pgtype.Numeric. Add Filter before Over to count matching rows within a window.
+Use `Posts.Title.Coalesce(arel.Bind[*Post]("untitled"))` for a fallback. Numeric fields support arithmetic and generated Sum and Avg result types. For example, SUM(integer) yields int64 and AVG(integer) yields pgtype.Numeric. Add Filter before Over to count matching rows within a window.
 
 ```go
-w := arel.PartitionBy[Post](Posts.PersonID).
+w := arel.PartitionBy[*Post](Posts.PersonID).
     Order(Posts.CreatedAt.Asc(), Posts.ID.Asc()).Running()
 published := total.Filter(Posts.Published.Eq(true)).Over(w)
 timeline := Posts.Query().Project(Posts.ID, published.As("published_so_far"))
@@ -271,7 +281,7 @@ Running includes rows through the current row. Entire includes the whole partiti
 
 ```go
 authors := People.As("a")
-email := arel.Ref[Post]("a", People.Email)
+email := arel.Ref[*Post]("a", People.Email)
 joined := Posts.Query().Join(arel.On(Posts.PersonID, authors, People.ID).Left()).
     Project(Posts.ID, email.As("email"))
 type Byline struct {
@@ -287,11 +297,11 @@ Give each join its own alias. Grail checks the base table and existing joins whe
 
 ```go
 outer := People.As("author")
-posts := Posts.Where(Posts.PersonID.Expr().EqExpr(arel.Ref[Post]("author", People.ID)))
-contributors, err := outer.Where(arel.Exists[Person](posts)).All(ctx, db)
+posts := Posts.Where(Posts.PersonID.Expr().EqExpr(arel.Ref[*Post]("author", People.ID)))
+contributors, err := outer.Where(arel.Exists[*Person](posts)).All(ctx, db)
 ```
 
-Use Scalar with a single-column projection returning at most one row. Derived gives a query an alias in FROM. With takes Named queries. Use WithRecursive with Recursive for a seed and UNION ALL step. Reference the CTE with `arel.From[Post]("", "cte_name")`. Union, Intersect, Except and their All variants wrap their operands so subsequent clauses apply to the combined result.
+Use Scalar with a single-column projection returning at most one row. Derived gives a query an alias in FROM. With takes Named queries. Use WithRecursive with Recursive for a seed and UNION ALL step. Reference the CTE with `arel.From[*Post]("", "cte_name")`. Union, Intersect, Except and their All variants wrap their operands so subsequent clauses apply to the combined result.
 
 ## Association behavior
 
@@ -333,7 +343,7 @@ Regenerate records to make the foreign key available in both directions. For Rai
 p, s := inventory.Products, inventory.Subscribers
 subscribed := p.Join(p.Subscribers.Join("reader")).Distinct()
 missing := p.Join(p.Subscribers.Join("reader").Left()).
-    Where(arel.Ref[inventory.Product]("reader", s.ID).IsNull())
+    Where(arel.Ref[*inventory.Product]("reader", s.ID).IsNull())
 ```
 
 Each matching subscriber produces one joined row. Leave off Distinct to preserve that multiplicity. A filter such as `p.Subscribers.Where(s.Email.Eq(email)).Join("reader").Left()` stays inside the joined query, so the NULL test finds products without that particular subscriber. Add Preload separately to populate the records. Joined scopes use all declared key pairs, with the referenced column controlling SQLite collation and affinity.
@@ -424,7 +434,7 @@ Grail generates two-step collections. For longer paths use nested Preload. Rails
 Generated store methods enforce writable fields, complete primary keys and timestamp policy. Direct mutations give the caller control of those decisions. In both cases Arel compiles the statement.
 
 ```go
-publish := arel.Update[Post]("public", "posts").
+publish := arel.Update[*Post]("public", "posts").
     Set(Posts.Published.Set(true)).
     Where(Posts.PersonID.Eq(authorID), Posts.Published.Eq(false))
 tag, err := record.Exec(ctx, db, publish)
@@ -433,7 +443,7 @@ tag, err := record.Exec(ctx, db, publish)
 Use `record.Scan[Post](ctx, db, publish.Returning())` instead to collect affected records. Returning accepts a projection. Update and Delete require a predicate or an explicit AllRows. This checks that a predicate exists. A predicate such as an empty NotIn can still match every row.
 
 ```go
-insert := arel.Insert[Post]("public", "posts").
+insert := arel.Insert[*Post]("public", "posts").
     Values(Posts.ID.Set(firstID), Posts.Title.Set("First"), Posts.PersonID.Set(authorID)).
     Values(Posts.ID.Set(nextID), Posts.Title.Set("Next"), Posts.PersonID.Set(authorID)).
     OnConflict(Posts.ID).
@@ -446,9 +456,9 @@ This example assumes explicit IDs are allowed and omitted columns have defaults 
 
 - Use DistinctOn with matching leading order terms and a deterministic tie breaker. Use ForUpdate, ForNoKeyUpdate, ForShare or ForKeyShare with SkipLocked or NoWait. Hold the transaction open while acting on locked rows.
 - JSONB supports containment, key checks, Path and TextAt. Arrays support element membership, containment and overlap. Ranges support element and range containment, overlap, adjacency and bounds. Search accepts a text search configuration and web search query on text or tsvector. Text.Search binds its configuration, so generic plans may miss a fixed-configuration expression index. For predictable index use, index a generated tsvector column and call its Search method.
-- Call and CallIn quote function identifiers. For syntax the builder lacks, `arel.Raw[Post, bool]([]string{"length(title) > ", ""}, minLength)` interleaves trusted SQL fragments with bound values. A mismatched fragment count panics. Keep user input in values. Raw SQL owns its own column qualification.
+- Call and CallIn quote function identifiers. For syntax the builder lacks, `arel.Raw[*Post, bool]([]string{"length(title) > ", ""}, minLength)` interleaves trusted SQL fragments with bound values. A mismatched fragment count panics. Keep user input in values. Raw SQL owns its own column qualification.
 - Go checks row scopes and value types on typed operations. PostgreSQL checks aliases, function signatures, operator support, grouping rules and compatible projection shapes. The caller specifies custom expression results and scan structs. Generating stored function wrappers remains optional.
-- Regenerate PostgreSQL models with XML fields to get a plain `arel.Column[T, string]`. Use `Set`, `Null`, `IsNull` and projections as usual. PostgreSQL XML lacks native text matching, equality and ordering. Direct text helpers such as `ILike` are unavailable. Base column methods such as `Eq` and `Asc` still compile but require a suitable operator in the database. Cast explicitly to text in SQL for a lexical comparison.
+- Regenerate PostgreSQL models with XML fields to get a plain `arel.Column[*T, string]`. Use `Set`, `Null`, `IsNull` and projections as usual. PostgreSQL XML lacks native text matching, equality and ordering. Direct text helpers such as `ILike` are unavailable. Base column methods such as `Eq` and `Asc` still compile but require a suitable operator in the database. Cast explicitly to text in SQL for a lexical comparison.
 
 ### Range and multirange queries
 
@@ -525,7 +535,7 @@ Stockroom can restock the first 50 products with at least two subscribers in one
 p := inventory.Products
 popular := p.Join(p.Subscribers.Join("readers")).
     GroupBy(p.ID).
-    Having(arel.Count[inventory.Product]().Gte(2)).
+    Having(arel.Count[*inventory.Product]().Gte(2)).
     Order(p.ID.Asc()).Limit(50)
 n, err := popular.UpdateAll(ctx, tx, p.InventoryCount.Set(10))
 ```
@@ -571,9 +581,9 @@ Regenerate SQLite models to use `arel.SQLiteDate` for declared `DATE` columns. T
 
 `Visits.CreatedOn.Expr()`, qualified references and date-preserving operations such as `Min`, `Max`, `Lag`, `Lead` and `Coalesce` keep the date binding for comparison literals. Use `arel.CalendarDate(expr)` to explicitly extract a day in SQL. Arbitrary SQL functions and standalone binds have no inferred date type. In raw SQL bind `at.Format(time.DateOnly)` explicitly.
 
-A `CASE` preserves the date binding when every result is a date expression. For example, `arel.Cases[Visit, time.Time]{}.WhenExpr(active, Visits.CreatedOn).ElseExpr(Visits.UpdatedOn).Eq(at)` compares calendar days. Omitting `ELSE` keeps this behavior and yields NULL for unmatched rows. A plain `time.Time` branch such as `.Else(at)` binds a timestamp and makes comparison literals timestamps too. A case without a `WHEN` fails at build time.
+A `CASE` preserves the date binding when every result is a date expression. For example, `arel.Cases[*Visit, time.Time]{}.WhenExpr(active, Visits.CreatedOn).ElseExpr(Visits.UpdatedOn).Eq(at)` compares calendar days. Omitting `ELSE` keeps this behavior and yields NULL for unmatched rows. A plain `time.Time` branch such as `.Else(at)` binds a timestamp and makes comparison literals timestamps too. A case without a `WHEN` fails at build time.
 
-`arel.Scalar` carries the same comparison rule across a subquery. For example, `arel.Scalar[Visit](Holidays.Day.SelectFrom(holiday)).Eq(at)` compares the projected holiday with the local calendar day. `arel.Minimum`, `arel.Maximum` and `arel.Nullable` preserve that rule and use a pointer for the nullable result.
+`arel.Scalar` carries the same comparison rule across a subquery. For example, `arel.Scalar[*Visit](Holidays.Day.SelectFrom(holiday)).Eq(at)` compares the projected holiday with the local calendar day. `arel.Minimum`, `arel.Maximum` and `arel.Nullable` preserve that rule and use a pointer for the nullable result.
 
 ## Touching timestamps
 

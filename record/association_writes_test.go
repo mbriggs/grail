@@ -29,9 +29,9 @@ func TestAssociationWrites(t *testing.T) {
 	type folder struct{ ID int64 }
 	type note struct{ Title string }
 	key := func(f *folder) []arel.Argument { return []arel.Argument{arel.Arg("pg_catalog", "int8", f.ID)} }
-	id := arel.Column[note, int64]("id")
-	visible := arel.Column[note, bool]("visible")
-	title := arel.Column[note, string]("title")
+	id := arel.Column[*note, int64]("id")
+	visible := arel.Column[*note, bool]("visible")
+	title := arel.Column[*note, string]("title")
 	check := func(t *testing.T, n int64, err error) {
 		t.Helper()
 		if err != nil || n != 1 {

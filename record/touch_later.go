@@ -99,7 +99,7 @@ func (s StoreFor[T, D]) TouchLater(ctx context.Context, db D, keys []any, option
 	}
 	// Freeze names instead of retaining the caller's column slice.
 	for _, field := range fields {
-		opts.Columns = append(opts.Columns, arel.Column[T, time.Time](field.Name()))
+		opts.Columns = append(opts.Columns, arel.Column[*T, time.Time](field.Name()))
 	}
 	return txhooks.Set(scope, key, &deferredTouch[T, D]{s, keys, opts})
 }
@@ -115,7 +115,7 @@ func (s StoreFor[T, D]) WithTouchKey(read func(*T) []any) StoreFor[T, D] {
 // Each update increments the lock once. Use RETURNING to identify the
 // actual rows, including conflicts on alternate keys. New rows cannot
 // have a pending touch. SQLite can update the same row more than once.
-func (s StoreFor[T, D]) collectVersioned(ctx context.Context, db D, m arel.Mutation[T]) ([]T, error) {
+func (s StoreFor[T, D]) collectVersioned(ctx context.Context, db D, m arel.Mutation[*T]) ([]T, error) {
 	rows, err := s.collectBulk(ctx, db, m.Returning())
 	if err != nil || !s.versioned || s.touchKey == nil || len(rows) == 0 {
 		return rows, err

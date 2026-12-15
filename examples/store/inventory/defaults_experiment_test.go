@@ -28,8 +28,8 @@ type restockRule struct {
 
 type ruleInput map[string]json.RawMessage
 
-var units = arel.Column[restockRule, int32]("units")
-var enabled = arel.Column[restockRule, bool]("enabled")
+var units = arel.Column[*restockRule, int32]("units")
+var enabled = arel.Column[*restockRule, bool]("enabled")
 
 var ruleParams = params.Permit(units, enabled).WithRoot("rule")
 

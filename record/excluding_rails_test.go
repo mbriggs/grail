@@ -31,8 +31,8 @@ puts JSON.generate([q.excluding,q.excluding(a),q.excluding(a,b,a),q.excluding(sc
 		Label string
 	}
 	q := record.From[seat]("", "seats").WithBatchSchema(&record.BatchSchema[seat]{Keys: []record.BatchKey{{Primary: true, Columns: []string{"id"}}}, Columns: map[string]func(*seat) any{"id": func(s *seat) any { return s.ID }}})
-	id := arel.Column[seat, int32]("id")
-	label := arel.TextColumn[seat]("label")
+	id := arel.Column[*seat, int32]("id")
+	label := arel.TextColumn[*seat]("label")
 	a, b := seat{1, "changed"}, seat{4, ""}
 	scope := q.As("inner").Where(label.Eq("B"))
 	var got [][]int32
@@ -57,7 +57,7 @@ puts JSON.generate([q.excluding,q.excluding(a),q.excluding(a,b,a),q.excluding(sc
 	if _, err := db.Exec(ctx, "UPDATE seats SET label='C' WHERE id=1"); err != nil {
 		t.Fatal(err)
 	}
-	nulls := q.Query().Project(arel.Raw[seat, int32]([]string{"NULL::integer"}).As("id"))
+	nulls := q.Query().Project(arel.Raw[*seat, int32]([]string{"NULL::integer"}).As("id"))
 	n, err := late.ExcludingQuery(nulls).Count(ctx, db)
 	if err != nil || n != 3 {
 		t.Fatal(n, err)

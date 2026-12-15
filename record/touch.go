@@ -48,7 +48,7 @@ func (s StoreFor[T, D]) updateStamps() []string {
 	return out
 }
 
-func (s StoreFor[T, D]) clock(name string, now arel.Expr[T, time.Time]) arel.Expr[T, time.Time] {
+func (s StoreFor[T, D]) clock(name string, now arel.Expr[*T, time.Time]) arel.Expr[*T, time.Time] {
 	if slices.Contains(s.dates, name) {
 		return arel.CalendarDate(now)
 	}
@@ -78,7 +78,7 @@ func (s StoreFor[T, D]) touchFields(options []TouchOptions[T]) ([]Assignment[T],
 	}
 	fields := make([]Assignment[T], 0, len(names))
 	for _, name := range names {
-		field, err := s.touchField(name, opts.Time, arel.StatementTimestamp[T]())
+		field, err := s.touchField(name, opts.Time, arel.StatementTimestamp[*T]())
 		if err != nil {
 			return nil, err
 		}
@@ -87,18 +87,18 @@ func (s StoreFor[T, D]) touchFields(options []TouchOptions[T]) ([]Assignment[T],
 	return fields, nil
 }
 
-func (s StoreFor[T, D]) touchField(name string, at *time.Time, clock arel.Expr[T, time.Time]) (Assignment[T], error) {
+func (s StoreFor[T, D]) touchField(name string, at *time.Time, clock arel.Expr[*T, time.Time]) (Assignment[T], error) {
 	if name == "lock_version" && s.versioned || s.touchable != nil && !slices.Contains(s.touchable, name) {
 		return Assignment[T]{}, fmt.Errorf("%s: invalid timestamp column %q", s.table, name)
 	}
 	if at == nil {
-		return arel.ColumnSetTerm[T](name, s.clock(name, clock)), nil
+		return arel.ColumnSetTerm[*T](name, s.clock(name, clock)), nil
 	}
 	if slices.Contains(s.dates, name) {
 		// Preserve the supplied calendar day even across a zone boundary.
-		return arel.ColumnSet[T](name, at.Format(time.DateOnly)), nil
+		return arel.ColumnSet[*T](name, at.Format(time.DateOnly)), nil
 	}
-	return arel.ColumnSetTerm[T](name, arel.TimestampValue[T](*at)), nil
+	return arel.ColumnSetTerm[*T](name, arel.TimestampValue[*T](*at)), nil
 }
 
 // Touch advances the standard update timestamps.
@@ -139,11 +139,11 @@ func (s StoreFor[T, D]) writeTouch(ctx context.Context, db D, keys []any, option
 	if err != nil {
 		return zero, err
 	}
-	return s.result(s.scan(ctx, db, arel.Update[T](s.schema, s.table).Set(fields...).Where(where...).Returning()))
+	return s.result(s.scan(ctx, db, arel.Update[*T](s.schema, s.table).Set(fields...).Where(where...).Returning()))
 }
 
 // TouchWhere advances timestamps and lock versions in one filtered UPDATE.
-func (s StoreFor[T, D]) TouchWhere(ctx context.Context, db D, scope arel.Source[T], options ...TouchOptions[T]) ([]T, error) {
+func (s StoreFor[T, D]) TouchWhere(ctx context.Context, db D, scope arel.Source[*T], options ...TouchOptions[T]) ([]T, error) {
 	if scope == nil {
 		return nil, fmt.Errorf("%s: missing touch scope", s.table)
 	}

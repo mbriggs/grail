@@ -35,7 +35,7 @@ func TestDiffValueClasses(t *testing.T) {
 	}
 	classes = append(classes, geometryClasses(nan, other)...)
 	classes = append(classes, decimalClasses()...)
-	field := arel.Column[item, any]("mixed")
+	field := arel.Column[*item, any]("mixed")
 	for i, left := range classes {
 		for j, right := range classes {
 			for _, a := range left {
@@ -76,17 +76,17 @@ func TestDiffColumnValues(t *testing.T) {
 	var diff record.Diff[item]
 	now := time.Now()
 	utc := now.UTC()
-	record.CompareNullable(&diff, arel.Column[item, time.Time]("at"), &now, &utc)
-	data := arel.Column[item, []byte]("data")
+	record.CompareNullable(&diff, arel.Column[*item, time.Time]("at"), &now, &utc)
+	data := arel.Column[*item, []byte]("data")
 	record.Compare(&diff, data, []byte("a"), []byte("a"))
-	record.Compare(&diff, arel.Column[item, []byte]("empty"), nil, []byte{})
-	value := arel.Column[item, any]("value")
+	record.Compare(&diff, arel.Column[*item, []byte]("empty"), nil, []byte{})
+	value := arel.Column[*item, any]("value")
 	record.Compare(&diff, value, any([]byte("a")), any([]byte("a")))
 	if diff.Changed(value) || diff.Names() == nil {
 		t.Fatal("dynamic blobs differ")
 	}
 	record.Compare(&diff, value, any([]byte("a")), any("a"))
-	record.Compare(&diff, arel.Column[item, []int]("ids"), []int{1}, []int{1, 2})
+	record.Compare(&diff, arel.Column[*item, []int]("ids"), []int{1}, []int{1, 2})
 	if !slices.Equal(diff.Names(), []string{"empty", "value", "ids"}) || diff.Changed(data) {
 		t.Fatal(diff.Names())
 	}
@@ -97,7 +97,7 @@ func TestDiffColumnValues(t *testing.T) {
 }
 
 func TestCompareNullable(t *testing.T) {
-	col := arel.Column[item, int]("count")
+	col := arel.Column[*item, int]("count")
 	for _, tc := range []struct {
 		before, after *int
 		changed       bool
@@ -116,8 +116,8 @@ func TestCompareNullable(t *testing.T) {
 }
 
 func TestCalendarDateChanges(t *testing.T) {
-	day := record.DateField(arel.Column[item, time.Time]("day"))
-	days := record.DateField(arel.Column[item, []time.Time]("days"))
+	day := record.DateField(arel.Column[*item, time.Time]("day"))
+	days := record.DateField(arel.Column[*item, []time.Time]("days"))
 	for _, base := range []time.Time{
 		time.Date(2024, 2, 29, 0, 0, 0, 0, time.UTC),
 		time.Date(2025, 12, 31, 23, 59, 59, 0, time.UTC),
@@ -141,7 +141,7 @@ func TestCalendarDateChanges(t *testing.T) {
 
 func TestWallTimeChanges(t *testing.T) {
 	const layout = time.DateTime + ".000000000"
-	field := record.WallTimeField(arel.Column[item, time.Time]("starts_at"))
+	field := record.WallTimeField(arel.Column[*item, time.Time]("starts_at"))
 	base := time.Date(2024, 2, 29, 23, 59, 59, 0, time.UTC)
 	for offset := -12 * 60; offset <= 14*60; offset += 15 {
 		zone := time.FixedZone("", offset*60)

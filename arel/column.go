@@ -277,10 +277,14 @@ func (o Order[T]) CursorColumn() (name string, descending bool) {
 // Assignment distinguishes omission from an explicit value or SQL NULL.
 type Assignment[T any] struct{ core assignCore }
 
-func (a Assignment[T]) Name() string           { return a.core.name }
-func (a Assignment[T]) Value() any             { return a.core.value }
-func (col Column[T, V]) Set(v V) Assignment[T] { return Assignment[T]{core: assignCore{name: string(col), value: v}} }
-func (col Column[T, V]) Null() Assignment[T]   { return Assignment[T]{core: assignCore{name: string(col)}} }
+func (a Assignment[T]) Name() string { return a.core.name }
+func (a Assignment[T]) Value() any   { return a.core.value }
+func (col Column[T, V]) Set(v V) Assignment[T] {
+	return Assignment[T]{core: assignCore{name: string(col), value: v}}
+}
+func (col Column[T, V]) Null() Assignment[T] {
+	return Assignment[T]{core: assignCore{name: string(col)}}
+}
 
 // SetPtr assigns SQL NULL for nil and the pointed-to value otherwise.
 func (col Column[T, V]) SetPtr(v *V) Assignment[T] {
@@ -293,11 +297,13 @@ func (col Column[T, V]) SetPtr(v *V) Assignment[T] {
 // Name returns the database identifier of a typed column.
 func Name[T any](field Target[T]) string { return field.target(nil) }
 
-// FieldName and FieldType make columns usable as typed form and validation fields.
-func (col Column[T, V]) FieldName(*T) string { return string(col) }
-func (Column[T, V]) FieldType(V)             {}
+// With a *Row tag, FieldName and FieldType satisfy model.TypedField[Row, V].
+func (col Column[T, V]) FieldName(T) string { return string(col) }
+func (Column[T, V]) FieldType(V)            {}
+
 // Validate even discarded operands. An invalid NOT IN must never widen a
 // write to WHERE TRUE. Keep discarded bind slots out of the real statement.
+//
 //go:noinline
 func emptyMembership(left node, negated bool) node {
 	return func(c *compiler, source string) {

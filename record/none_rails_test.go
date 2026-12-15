@@ -36,7 +36,7 @@ puts JSON.generate(result)
 		t.Fatal(err)
 	}
 	type score struct{ ID int32 }
-	id := arel.NumericColumn[score, int32, int64, pgtype.Numeric]("id")
+	id := arel.NumericColumn[*score, int32, int64, pgtype.Numeric]("id")
 	base := record.From[score]("", "scores")
 	q := base.None().Where(id.Eq(1)).None().Limit(2)
 	// A nil driver makes any unexpected round trip fail the test.
@@ -79,7 +79,7 @@ puts JSON.generate(result)
 func TestNoneProjection(t *testing.T) {
 	type item struct{ ID int64 }
 	ctx := t.Context()
-	id := arel.NumericColumn[item, int64, pgtype.Numeric, pgtype.Numeric]("id")
+	id := arel.NumericColumn[*item, int64, pgtype.Numeric, pgtype.Numeric]("id")
 	q := record.From[item]("", "items").None().Distinct().Offset(1)
 	if rows, err := q.All(ctx, nil); err != nil || rows == nil || len(rows) != 0 {
 		t.Fatal(rows, err)
@@ -110,7 +110,7 @@ func TestNoneRejectsInvalidScope(t *testing.T) {
 	type item struct{ ID int64 }
 	ctx := t.Context()
 	base := record.From[item]("", "items").None()
-	id := arel.Column[item, int64]("id")
+	id := arel.Column[*item, int64]("id")
 	for _, fields := range [][]record.Assignment[item]{nil, {id.Set(1), id.Set(2)}, {id.SetExpr(nil)}} {
 		if _, err := base.Limit(1).UpdateAll(ctx, nil, fields...); err == nil {
 			t.Errorf("accepted invalid assignments %v", fields)
@@ -124,7 +124,7 @@ func TestNoneRejectsInvalidScope(t *testing.T) {
 		_, take := q.Take(ctx, nil)
 		_, last := q.Last(ctx, nil)
 		_, first := q.FirstN(ctx, nil, 0)
-		_, update := q.UpdateAll(ctx, nil, arel.Column[item, int64]("id").Set(1))
+		_, update := q.UpdateAll(ctx, nil, arel.Column[*item, int64]("id").Set(1))
 		_, del := q.DeleteAll(ctx, nil)
 		for method, err := range map[string]error{"All": all, "Take": take, "Last": last, "FirstN": first, "UpdateAll": update, "DeleteAll": del} {
 			if err == nil || err == pgx.ErrNoRows {
@@ -137,14 +137,14 @@ func TestNoneRejectsInvalidScope(t *testing.T) {
 func TestNoneChecksStoreTable(t *testing.T) {
 	ctx := t.Context()
 	store := record.NewStore[book]("public", "books", []string{"id"}, []string{"reads", "updated_at"}, []string{"updated_at"})
-	add := record.Add(arel.NumericColumn[book, int64, int64, int64]("reads"), 1)
+	add := record.Add(arel.NumericColumn[*book, int64, int64, int64]("reads"), 1)
 	invalid := errors.New("invalid filter")
-	for i, q := range []arel.Select[book]{
+	for i, q := range []arel.Select[*book]{
 		store.Table().None(),
-		arel.From[book]("other", "books").None(),
-		arel.From[book]("public", "other").None(),
+		arel.From[*book]("other", "books").None(),
+		arel.From[*book]("public", "other").None(),
 		store.Table().None().Limit(-1),
-		store.Table().None().Where(arel.InvalidPredicate[book](invalid)),
+		store.Table().None().Where(arel.InvalidPredicate[*book](invalid)),
 	} {
 		touched, touchErr := store.TouchWhere(ctx, nil, q)
 		counted, countErr := store.UpdateCountersWhere(ctx, nil, q, add)

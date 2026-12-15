@@ -53,23 +53,23 @@ var columnsProduct = record.Columns[Product]("id", "name", "inventory_count", "c
 type tableProduct struct {
 	record.Relation[Product]
 	opsProduct
-	ID             arel.Number[Product, int64, pgtype.Numeric, pgtype.Numeric]
-	Name           arel.Text[Product]
-	InventoryCount arel.Number[Product, int32, int64, pgtype.Numeric]
-	CreatedAt      arel.Ordered[Product, time.Time]
-	UpdatedAt      arel.Ordered[Product, time.Time]
-	LockVersion    arel.Number[Product, int64, pgtype.Numeric, pgtype.Numeric]
+	ID             arel.Number[*Product, int64, pgtype.Numeric, pgtype.Numeric]
+	Name           arel.Text[*Product]
+	InventoryCount arel.Number[*Product, int32, int64, pgtype.Numeric]
+	CreatedAt      arel.Ordered[*Product, time.Time]
+	UpdatedAt      arel.Ordered[*Product, time.Time]
+	LockVersion    arel.Number[*Product, int64, pgtype.Numeric, pgtype.Numeric]
 	Subscribers    childAssociation[Product, Subscriber]
 }
 
 var Products = tableProduct{
 	Relation:       record.ProjectRecord(record.From[Product]("public", "products"), columnsProduct).WithBatchSchema(&batchesProduct).WithSnapshot(snapshotProduct),
-	ID:             arel.NumericColumn[Product, int64, pgtype.Numeric, pgtype.Numeric]("id"),
-	Name:           arel.TextColumn[Product]("name"),
-	InventoryCount: arel.NumericColumn[Product, int32, int64, pgtype.Numeric]("inventory_count"),
-	CreatedAt:      arel.Ordered[Product, time.Time]{Column: "created_at"},
-	UpdatedAt:      arel.Ordered[Product, time.Time]{Column: "updated_at"},
-	LockVersion:    arel.NumericColumn[Product, int64, pgtype.Numeric, pgtype.Numeric]("lock_version"),
+	ID:             arel.NumericColumn[*Product, int64, pgtype.Numeric, pgtype.Numeric]("id"),
+	Name:           arel.TextColumn[*Product]("name"),
+	InventoryCount: arel.NumericColumn[*Product, int32, int64, pgtype.Numeric]("inventory_count"),
+	CreatedAt:      arel.Ordered[*Product, time.Time]{Column: "created_at"},
+	UpdatedAt:      arel.Ordered[*Product, time.Time]{Column: "updated_at"},
+	LockVersion:    arel.NumericColumn[*Product, int64, pgtype.Numeric, pgtype.Numeric]("lock_version"),
 	Subscribers: childAssociation[Product, Subscriber]{record.NewAssociation("Product.Subscribers", record.ProjectRecord(record.From[Subscriber]("public", "subscribers"), columnsSubscriber).WithBatchSchema(&batchesSubscriber).WithSnapshot(snapshotSubscriber), []string{"product_id"}, func(row *Product) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *Product, items []Subscriber) {
@@ -100,7 +100,7 @@ var storeProduct = record.NewStore[Product]("public", "products", []string{"id"}
 	return []any{row.ID}
 }).WithTouchColumns([]string{"created_at", "updated_at"}...)
 
-func (opsProduct) BuildInsert(rows []record.Row[Product], opts record.InsertOptions[Product]) (arel.Mutation[Product], error) {
+func (opsProduct) BuildInsert(rows []record.Row[Product], opts record.InsertOptions[Product]) (arel.Mutation[*Product], error) {
 	return storeProduct.BuildInsert(rows, opts)
 }
 
@@ -108,7 +108,7 @@ func (opsProduct) InsertAll(ctx context.Context, db record.DB, rows []record.Row
 	return storeProduct.InsertAll(ctx, db, rows, opts)
 }
 
-func (opsProduct) BuildUpsert(rows []record.Row[Product], opts record.UpsertOptions[Product]) (arel.Mutation[Product], error) {
+func (opsProduct) BuildUpsert(rows []record.Row[Product], opts record.UpsertOptions[Product]) (arel.Mutation[*Product], error) {
 	return storeProduct.BuildUpsert(rows, opts)
 }
 
@@ -132,11 +132,11 @@ func (opsProduct) UpdateCounters(ctx context.Context, db record.DB, keyID int64,
 	return storeProduct.UpdateCounters(ctx, db, []any{keyID}, updates...)
 }
 
-func (opsProduct) UpdateCountersWhere(ctx context.Context, db record.DB, scope arel.Source[Product], updates ...record.CounterUpdate[Product]) ([]Product, error) {
+func (opsProduct) UpdateCountersWhere(ctx context.Context, db record.DB, scope arel.Source[*Product], updates ...record.CounterUpdate[Product]) ([]Product, error) {
 	return storeProduct.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
-func (opsProduct) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[Product], opts ...record.TouchOptions[Product]) ([]Product, error) {
+func (opsProduct) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[*Product], opts ...record.TouchOptions[Product]) ([]Product, error) {
 	return storeProduct.TouchWhere(ctx, db, scope, opts...)
 }
 
@@ -257,21 +257,21 @@ var columnsSubscriber = record.Columns[Subscriber]("id", "product_id", "email", 
 type tableSubscriber struct {
 	record.Relation[Subscriber]
 	opsSubscriber
-	ID        arel.Number[Subscriber, int64, pgtype.Numeric, pgtype.Numeric]
-	ProductID arel.Number[Subscriber, int64, pgtype.Numeric, pgtype.Numeric]
-	Email     arel.Text[Subscriber]
-	Token     arel.Text[Subscriber]
-	CreatedAt arel.Ordered[Subscriber, time.Time]
+	ID        arel.Number[*Subscriber, int64, pgtype.Numeric, pgtype.Numeric]
+	ProductID arel.Number[*Subscriber, int64, pgtype.Numeric, pgtype.Numeric]
+	Email     arel.Text[*Subscriber]
+	Token     arel.Text[*Subscriber]
+	CreatedAt arel.Ordered[*Subscriber, time.Time]
 	Product   record.Association[Subscriber, Product]
 }
 
 var Subscribers = tableSubscriber{
 	Relation:  record.ProjectRecord(record.From[Subscriber]("public", "subscribers"), columnsSubscriber).WithBatchSchema(&batchesSubscriber).WithSnapshot(snapshotSubscriber),
-	ID:        arel.NumericColumn[Subscriber, int64, pgtype.Numeric, pgtype.Numeric]("id"),
-	ProductID: arel.NumericColumn[Subscriber, int64, pgtype.Numeric, pgtype.Numeric]("product_id"),
-	Email:     arel.TextColumn[Subscriber]("email"),
-	Token:     arel.TextColumn[Subscriber]("token"),
-	CreatedAt: arel.Ordered[Subscriber, time.Time]{Column: "created_at"},
+	ID:        arel.NumericColumn[*Subscriber, int64, pgtype.Numeric, pgtype.Numeric]("id"),
+	ProductID: arel.NumericColumn[*Subscriber, int64, pgtype.Numeric, pgtype.Numeric]("product_id"),
+	Email:     arel.TextColumn[*Subscriber]("email"),
+	Token:     arel.TextColumn[*Subscriber]("token"),
+	CreatedAt: arel.Ordered[*Subscriber, time.Time]{Column: "created_at"},
 	Product: record.NewAssociation("Subscriber.Product", record.ProjectRecord(record.From[Product]("public", "products"), columnsProduct).WithBatchSchema(&batchesProduct).WithSnapshot(snapshotProduct), []string{"id"}, func(row *Subscriber) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ProductID)}
 	}, func(row *Subscriber, items []Product) {
@@ -301,7 +301,7 @@ var storeSubscriber = record.NewStore[Subscriber]("public", "subscribers", []str
 	record.UniqueIndex{Name: "subscribers_token_key", Columns: []string{"token"}, Constraint: "subscribers_token_key"},
 ).WithTouchColumns([]string{"created_at"}...)
 
-func (opsSubscriber) BuildInsert(rows []record.Row[Subscriber], opts record.InsertOptions[Subscriber]) (arel.Mutation[Subscriber], error) {
+func (opsSubscriber) BuildInsert(rows []record.Row[Subscriber], opts record.InsertOptions[Subscriber]) (arel.Mutation[*Subscriber], error) {
 	return storeSubscriber.BuildInsert(rows, opts)
 }
 
@@ -309,7 +309,7 @@ func (opsSubscriber) InsertAll(ctx context.Context, db record.DB, rows []record.
 	return storeSubscriber.InsertAll(ctx, db, rows, opts)
 }
 
-func (opsSubscriber) BuildUpsert(rows []record.Row[Subscriber], opts record.UpsertOptions[Subscriber]) (arel.Mutation[Subscriber], error) {
+func (opsSubscriber) BuildUpsert(rows []record.Row[Subscriber], opts record.UpsertOptions[Subscriber]) (arel.Mutation[*Subscriber], error) {
 	return storeSubscriber.BuildUpsert(rows, opts)
 }
 
@@ -329,7 +329,7 @@ func (opsSubscriber) Key(keyID int64) record.Key[Subscriber] {
 	return record.NewKey[Subscriber](arel.Arg("pg_catalog", "int8", keyID))
 }
 
-func (opsSubscriber) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[Subscriber], opts ...record.TouchOptions[Subscriber]) ([]Subscriber, error) {
+func (opsSubscriber) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[*Subscriber], opts ...record.TouchOptions[Subscriber]) ([]Subscriber, error) {
 	return storeSubscriber.TouchWhere(ctx, db, scope, opts...)
 }
 

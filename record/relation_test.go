@@ -30,7 +30,7 @@ func TestQueryBranches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if text, args, err := first.Where(arel.Predicate[post]{}).SQL(); err == nil || text != "" || args != nil {
+	if text, args, err := first.Where(arel.Predicate[*post]{}).SQL(); err == nil || text != "" || args != nil {
 		t.Fatal(text, args, err)
 	}
 	if !reflect.DeepEqual(original, []any{int64(3), true}) {
@@ -63,7 +63,7 @@ func TestCardinalityWithoutDatabase(t *testing.T) {
 		t.Fatal(many, err)
 	}
 	// A zero limit can skip execution, but must still report compiler errors.
-	bad := page.Where(arel.SQLiteTextColumn[struct{}]("name").Glob("A*"))
+	bad := page.Where(arel.SQLiteTextColumn[*struct{}]("name").Glob("A*"))
 	if found, err := bad.Exists(ctx, nil); err == nil || found {
 		t.Fatal(found, err)
 	}

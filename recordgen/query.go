@@ -122,6 +122,7 @@ func (g *generator) queries(t schema.Table, model string, overloads map[string]i
 	var fields, values strings.Builder
 	fmt.Fprintf(&fields, "ops%s\n", model)
 	used := map[string]bool{}
+	tag := "*" + model
 	for _, c := range t.Columns {
 		field := QueryField(c.Name)
 		if used[field] {
@@ -132,45 +133,45 @@ func (g *generator) queries(t schema.Table, model string, overloads map[string]i
 		if err != nil {
 			return err
 		}
-		column := fmt.Sprintf("arel.Column[%s,%s]", model, typ)
+		column := fmt.Sprintf("arel.Column[%s,%s]", tag, typ)
 		literal := fmt.Sprintf("%q", c.Name)
 		native := g.backend.column(c)
 		subtype := rangeTypes[rangeName(c.Type)].subtype
 		switch {
 		case c.Array:
-			column = fmt.Sprintf("arel.Array[%s,%s]", model, scalar(c))
+			column = fmt.Sprintf("arel.Array[%s,%s]", tag, scalar(c))
 			literal = fmt.Sprintf("%s{Column:%q}", column, c.Name)
 		case native.sum != "":
 			if native.average == "pgtype.Numeric" {
 				g.imports[importPaths["pgtype"]] = true
 			}
-			params := strings.Join([]string{model, typ, native.sum, native.average}, ", ")
+			params := strings.Join([]string{tag, typ, native.sum, native.average}, ", ")
 			column = "arel.Number[" + params + "]"
 			literal = fmt.Sprintf("arel.NumericColumn[%s](%q)", params, c.Name)
 		case c.TypeSchema == "pg_catalog" && c.Type == "interval":
-			column = fmt.Sprintf("arel.Interval[%s,%s]", model, typ)
-			literal = fmt.Sprintf("%s{Ordered:arel.Ordered[%s,%s]{Column:%q}}", column, model, typ, c.Name)
+			column = fmt.Sprintf("arel.Interval[%s,%s]", tag, typ)
+			literal = fmt.Sprintf("%s{Ordered:arel.Ordered[%s,%s]{Column:%q}}", column, tag, typ, c.Name)
 		case c.TypeSchema == "pg_catalog" && subtype != "":
 			bound := goTypes[subtype]
 			if pkg, _, ok := strings.Cut(bound, "."); ok {
 				g.imports[importPaths[pkg]] = true
 			}
-			column = fmt.Sprintf("arel.Range[%s,%s,%s]", model, typ, bound)
+			column = fmt.Sprintf("arel.Range[%s,%s,%s]", tag, typ, bound)
 			literal = fmt.Sprintf("%s{Column:%q,Subtype:%q}", column, c.Name, subtype)
 		case c.TypeSchema == "pg_catalog" && c.Type == "jsonb":
-			column = fmt.Sprintf("arel.JSONB[%s,%s]", model, typ)
+			column = fmt.Sprintf("arel.JSONB[%s,%s]", tag, typ)
 			literal = fmt.Sprintf("%s{Column:%q}", column, c.Name)
 		case c.TypeSchema == "pg_catalog" && c.Type == "tsvector":
-			column = fmt.Sprintf("arel.TSVector[%s,%s]", model, typ)
+			column = fmt.Sprintf("arel.TSVector[%s,%s]", tag, typ)
 			literal = fmt.Sprintf("%s{Column:%q}", column, c.Name)
 		case native.textColumn != "":
-			column = fmt.Sprintf("arel.%s[%s]", native.textColumn, model)
-			literal = fmt.Sprintf("arel.%sColumn[%s](%q)", native.textColumn, model, c.Name)
+			column = fmt.Sprintf("arel.%s[%s]", native.textColumn, tag)
+			literal = fmt.Sprintf("arel.%sColumn[%s](%q)", native.textColumn, tag, c.Name)
 		case native.date && g.backend.runtime() == "sqlite":
-			column = fmt.Sprintf("arel.SQLiteDate[%s]", model)
-			literal = fmt.Sprintf("arel.SQLiteDateColumn[%s](%q)", model, c.Name)
+			column = fmt.Sprintf("arel.SQLiteDate[%s]", tag)
+			literal = fmt.Sprintf("arel.SQLiteDateColumn[%s](%q)", tag, c.Name)
 		case native.ordered:
-			column = fmt.Sprintf("arel.Ordered[%s,%s]", model, typ)
+			column = fmt.Sprintf("arel.Ordered[%s,%s]", tag, typ)
 			literal = fmt.Sprintf("%s{Column:%q}", column, c.Name)
 		}
 		fmt.Fprintf(&fields, "%s %s\n", field, column)
@@ -356,7 +357,7 @@ func (g *generator) writes(t schema.Table, model string) error {
 	g.body.WriteString("\n\n")
 	for _, op := range []string{"Insert", "Upsert"} {
 		g.imports["grail/arel"] = true
-		fmt.Fprintf(&g.body, "func (ops%s) Build%s(rows []record.Row[%s],opts record.%sOptions[%s])(arel.Mutation[%s],error){return %s.Build%s(rows,opts)}\n\n", model, op, model, op, model, model, store, op)
+		fmt.Fprintf(&g.body, "func (ops%s) Build%s(rows []record.Row[%s],opts record.%sOptions[%s])(arel.Mutation[*%s],error){return %s.Build%s(rows,opts)}\n\n", model, op, model, op, model, model, store, op)
 		fmt.Fprintf(&g.body, "func (ops%s) %sAll(ctx context.Context,db %s.DB,rows []record.Row[%s],opts record.%sOptions[%s])([]%s,error){\nreturn %s.%sAll(ctx,db,rows,opts)\n}\n\n", model, op, runtime, model, op, model, model, store, op)
 	}
 	for _, op := range []string{"FindOrCreate", "CreateOrFind"} {
@@ -389,10 +390,10 @@ func (g *generator) keyedWrites(t schema.Table, model string, policy writePolicy
 		if len(keys) > 0 {
 			fmt.Fprintf(&g.body, "func (ops%s) UpdateCounters(ctx context.Context,db %s.DB,%s,updates ...record.CounterUpdate[%s])(%s,error){return %s.UpdateCounters(ctx,db,[]any{%s},updates...)}\n\n", model, runtime, strings.Join(params, ", "), model, model, store, strings.Join(keys, ", "))
 		}
-		fmt.Fprintf(&g.body, "func (ops%s) UpdateCountersWhere(ctx context.Context,db %s.DB,scope arel.Source[%s],updates ...record.CounterUpdate[%s])([]%s,error){return %s.UpdateCountersWhere(ctx,db,scope,updates...)}\n\n", model, runtime, model, model, model, store)
+		fmt.Fprintf(&g.body, "func (ops%s) UpdateCountersWhere(ctx context.Context,db %s.DB,scope arel.Source[*%s],updates ...record.CounterUpdate[%s])([]%s,error){return %s.UpdateCountersWhere(ctx,db,scope,updates...)}\n\n", model, runtime, model, model, model, store)
 	}
 	if len(policy.touchable) > 0 {
-		fmt.Fprintf(&g.body, "func (ops%s) TouchWhere(ctx context.Context,db %s.DB,scope arel.Source[%s],opts ...record.TouchOptions[%s])([]%s,error){return %s.TouchWhere(ctx,db,scope,opts...)}\n\n", model, runtime, model, model, model, store)
+		fmt.Fprintf(&g.body, "func (ops%s) TouchWhere(ctx context.Context,db %s.DB,scope arel.Source[*%s],opts ...record.TouchOptions[%s])([]%s,error){return %s.TouchWhere(ctx,db,scope,opts...)}\n\n", model, runtime, model, model, model, store)
 	}
 	g.rowWrites(model, params, keys, policy, snapshot.String())
 	if tracks(t) {

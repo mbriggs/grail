@@ -33,12 +33,12 @@ puts JSON.generate(scopes.map { |s| s.pluck(:id) })
 	}
 	type section struct{ ID int32 }
 	q := record.From[section]("", "sections")
-	id := arel.Column[section, int32]("id")
+	id := arel.Column[*section, int32]("id")
 	children := record.NewAssociation[section]("Children", q, []string{"parent_id"}, nil, nil).WithParentKeys([]string{"id"})
 	parent := record.NewAssociation[section]("Parent", q, []string{"id"}, nil, nil).WithForeignKeys([]string{"parent_id"})
 	q = q.As("owner").Order(id.Asc())
 	missing := func(a record.Association[section, section]) record.Relation[section] {
-		return q.Join(a.Join("related").Left()).Where(arel.Ref[section]("related", id).IsNull())
+		return q.Join(a.Join("related").Left()).Where(arel.Ref[*section]("related", id).IsNull())
 	}
 	var results [][]int32
 	for _, scope := range []record.Relation[section]{
@@ -65,7 +65,7 @@ func TestAssociationJoinMetadata(t *testing.T) {
 	type row struct{}
 	q := record.From[row]("", "items")
 	edge := record.NewAssociation[row]("Parent", q, []string{"id"}, nil, nil)
-	for _, join := range []arel.Join[row]{
+	for _, join := range []arel.Join[*row]{
 		edge.Join("parent"),
 		edge.WithForeignKeys([]string{"a", "b"}).Join("parent"),
 		edge.WithParentKeys([]string{"id"}).Join(""),

@@ -63,7 +63,7 @@ func checkEncryptedLink[D any](t *testing.T, db D, base record.StoreFor[shortLin
 	t.Helper()
 	ctx := t.Context()
 	links := base.WithLockVersion()
-	target := arel.Column[shortLink, string]("target")
+	target := arel.Column[*shortLink, string]("target")
 	old, next := bytes.Repeat([]byte{1}, 32), bytes.Repeat([]byte{2}, 32)
 	keys, err := signed.NewEncryptor[destination]("links.target", old)
 	if err != nil {
@@ -147,7 +147,7 @@ func (r shortLink) editTarget(keys *signed.Encryptor[destination], input string)
 		}
 		current = &value
 	}
-	target := arel.Column[shortLink, string]("target")
+	target := arel.Column[*shortLink, string]("target")
 	if input == "" {
 		if current == nil {
 			return nil, nil

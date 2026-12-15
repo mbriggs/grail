@@ -156,7 +156,7 @@ func TestFindManyProducts(t *testing.T) {
 	a, b, c := inv.Products.Key(3), inv.Products.Key(1), inv.Products.Key(2)
 	// Both the base and an existing join occupy names used by the key lookup.
 	copies := p.As("_grail_keys_").Limit(1)
-	joined := p.As("_grail_keys").Join(arel.Cross[inv.Product](copies))
+	joined := p.As("_grail_keys").Join(arel.Cross[*inv.Product](copies))
 	rows, err := joined.Preload(p.Subscribers).FindMany(ctx, db, a, b, c, a)
 	if err != nil || len(rows) != 3 || rows[0].ID != 3 || rows[1].ID != 1 || rows[2].ID != 2 || rows[0].Subscribers == nil {
 		t.Fatal(rows, err)
@@ -166,7 +166,7 @@ func TestFindManyProducts(t *testing.T) {
 	}
 	// Two rows for a must not conceal that b is absent, even when the
 	// number of returned rows equals the number of input keys.
-	expanded := p.Where(p.ID.Eq(3)).Join(arel.Cross[inv.Product](p.As("copies").Limit(2)))
+	expanded := p.Where(p.ID.Eq(3)).Join(arel.Cross[*inv.Product](p.As("copies").Limit(2)))
 	for _, scope := range []record.Relation[inv.Product]{expanded, expanded.Order(p.ID.Asc())} {
 		probe := &finderProbe{DB: db}
 		rows, err := scope.Preload(p.Subscribers).FindMany(ctx, probe, a, b)
@@ -198,7 +198,7 @@ func TestGroupedProducts(t *testing.T) {
 		}
 	}
 	// Counting a distinct page must not project the sort key from the join.
-	joined := p.Join(p.Subscribers.Join("subscribers")).Order(arel.OrderFrom[inv.Product]("subscribers", s.ID.Desc()))
+	joined := p.Join(p.Subscribers.Join("subscribers")).Order(arel.OrderFrom[*inv.Product]("subscribers", s.ID.Desc()))
 	for _, distinct := range []bool{false, true} {
 		scope, size := joined, 6
 		if distinct {
@@ -222,7 +222,7 @@ func TestGroupedProducts(t *testing.T) {
 			}
 		}
 	}
-	grouped := p.Join(p.Subscribers.Join("subscribers")).GroupBy(p.ID).Having(arel.Count[inv.Product]().Gt(1))
+	grouped := p.Join(p.Subscribers.Join("subscribers")).GroupBy(p.ID).Having(arel.Count[*inv.Product]().Gt(1))
 	n, err := grouped.Count(ctx, db)
 	check(t, err)
 	if n != 2 {

@@ -25,15 +25,15 @@ type DB interface {
 // Relation executes an immutable arel query and maps its rows to T.
 type Relation[T any] struct {
 	batches *batch.Schema[T]
-	query   arel.Select[T]
+	query   arel.Select[*T]
 	loading assoc.Loading[T, DB]
 }
 
 func From[T any](schema, name string) Relation[T] {
-	return Relation[T]{query: arel.From[T](schema, name)}
+	return Relation[T]{query: arel.From[*T](schema, name)}
 }
 func Function[T any](schema, name string, args ...Argument) Relation[T] {
-	return Relation[T]{query: arel.Function[T](schema, name, args...)}
+	return Relation[T]{query: arel.Function[*T](schema, name, args...)}
 }
 func Arg(schema, name string, value any) Argument { return arel.Arg(schema, name, value) }
 
@@ -43,7 +43,7 @@ func (q Relation[T]) WithSnapshot(capture func(*T)) Relation[T] {
 	return q
 }
 
-func (q Relation[T]) Query() arel.Select[T]       { return q.query }
+func (q Relation[T]) Query() arel.Select[*T]      { return q.query }
 func (q Relation[T]) As(alias string) Relation[T] { q.query = q.query.As(alias); return q }
 
 // SQL compiles the main PostgreSQL select without running it or its preloads.
@@ -51,7 +51,7 @@ func (q Relation[T]) SQL() (string, []any, error) { return q.query.BuildFor(arel
 
 // CreateWith attaches creation attributes without changing the read query.
 // Call with no fields to clear previous CreateWith assignments.
-func (q Relation[T]) CreateWith(fields ...arel.Assignment[T]) Relation[T] {
+func (q Relation[T]) CreateWith(fields ...arel.Assignment[*T]) Relation[T] {
 	q.query = q.query.CreateWith(fields...)
 	return q
 }
@@ -60,23 +60,23 @@ func (q Relation[T]) CreateWith(fields ...arel.Assignment[T]) Relation[T] {
 func (q Relation[T]) None() Relation[T] { q.query = q.query.None(); return q }
 
 func (q Relation[T]) Where(p ...Predicate[T]) Relation[T] { q.query = q.query.Where(p...); return q }
-func (q Relation[T]) Join(j arel.Join[T]) Relation[T]     { q.query = q.query.Join(j); return q }
+func (q Relation[T]) Join(j arel.Join[*T]) Relation[T]    { q.query = q.query.Join(j); return q }
 
 // GroupBy groups full model rows. Include the primary key when grouping
 // a collection join. Use SelectInto on Query for aggregate projections.
-func (q Relation[T]) GroupBy(terms ...arel.Term[T]) Relation[T] {
+func (q Relation[T]) GroupBy(terms ...arel.Term[*T]) Relation[T] {
 	q.query = q.query.GroupBy(terms...)
 	return q
 }
 
 // Having filters groups after aggregation.
-func (q Relation[T]) Having(predicates ...arel.Predicate[T]) Relation[T] {
+func (q Relation[T]) Having(predicates ...arel.Predicate[*T]) Relation[T] {
 	q.query = q.query.Having(predicates...)
 	return q
 }
 
 // InOrderOf appends a typed value order and its optional filter.
-func (q Relation[T]) InOrderOf(order arel.ValueOrder[T]) Relation[T] {
+func (q Relation[T]) InOrderOf(order arel.ValueOrder[*T]) Relation[T] {
 	q.query = q.query.InOrderOf(order)
 	return q
 }
@@ -164,7 +164,7 @@ func scanOne[T any](ctx context.Context, db DB, statement arel.Statement) (T, er
 }
 
 func (q Relation[T]) Distinct() Relation[T] { q.query = q.query.Distinct(); return q }
-func (q Relation[T]) DistinctOn(items ...arel.Term[T]) Relation[T] {
+func (q Relation[T]) DistinctOn(items ...arel.Term[*T]) Relation[T] {
 	q.query = q.query.DistinctOn(items...)
 	return q
 }
@@ -238,16 +238,16 @@ func (q Relation[T]) DeleteAll(ctx context.Context, db Execer) (int64, error) {
 }
 
 // Columns pins a generated row shape across additive schema changes.
-func Columns[T any](names ...string) []arel.Term[T] {
-	terms := make([]arel.Term[T], len(names))
+func Columns[T any](names ...string) []arel.Term[*T] {
+	terms := make([]arel.Term[*T], len(names))
 	for i, name := range names {
-		terms[i] = arel.ColumnTerm[T](name)
+		terms[i] = arel.ColumnTerm[*T](name)
 	}
 	return terms
 }
 
 // ProjectRecord binds a generated relation or set-returning function to its model.
-func ProjectRecord[T any](q Relation[T], columns []arel.Term[T]) Relation[T] {
+func ProjectRecord[T any](q Relation[T], columns []arel.Term[*T]) Relation[T] {
 	q.query = q.query.ProjectRecord(columns)
 	return q
 }

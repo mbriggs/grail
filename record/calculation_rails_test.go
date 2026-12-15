@@ -39,10 +39,10 @@ puts JSON.generate([results,g.sum(:amount).to_a,g.average(:amount).map { |k,v| [
 	_, err := db.Exec(ctx, setup)
 	check(err)
 	type reading struct{}
-	src := arel.From[reading]("", "readings")
-	id := arel.Column[reading, int32]("id")
-	station := arel.TextColumn[reading]("station")
-	amount := arel.NumericColumn[reading, int32, int64, pgtype.Numeric]("amount")
+	src := arel.From[*reading]("", "readings")
+	id := arel.Column[*reading, int32]("id")
+	station := arel.TextColumn[*reading]("station")
+	amount := arel.NumericColumn[*reading, int32, int64, pgtype.Numeric]("amount")
 	q := src.Order(id.Asc())
 	number := func(n *pgtype.Numeric) any {
 		if n == nil {
@@ -56,11 +56,11 @@ puts JSON.generate([results,g.sum(:amount).to_a,g.average(:amount).map { |k,v| [
 		return f.Float64
 	}
 	var results [][]any
-	qualified := q.Having(arel.Count[reading]().Eq(6))
-	for _, s := range []arel.Select[reading]{
+	qualified := q.Having(arel.Count[*reading]().Eq(6))
+	for _, s := range []arel.Select[*reading]{
 		q, src.Distinct(), q.Limit(2), q.Offset(1).Limit(2), q.Limit(0),
 		q.Where(station.Eq("C")), q.Where(station.Eq("D")), q.Where(station.Eq("B")),
-		qualified, qualified.Distinct(), q.Having(arel.Count[reading]().Gt(6)),
+		qualified, qualified.Distinct(), q.Having(arel.Count[*reading]().Gt(6)),
 	} {
 		count, err := record.Pick(ctx, db, arel.CountOf(s, amount))
 		check(err)
@@ -82,7 +82,7 @@ puts JSON.generate([results,g.sum(:amount).to_a,g.average(:amount).map { |k,v| [
 	g := src.GroupBy(station).Order(station.Asc()).Limit(2).Offset(1)
 	groups, err := record.Pluck(ctx, db, arel.SelectInto(g,
 		arel.Into(station, func(r *group) *string { return &r.Station }),
-		arel.Into(amount.SumDistinct().Coalesce(arel.Bind[reading](int64(0))), func(r *group) *int64 { return &r.Total }),
+		arel.Into(amount.SumDistinct().Coalesce(arel.Bind[*reading](int64(0))), func(r *group) *int64 { return &r.Total }),
 		arel.IntoNull(amount.AvgDistinct(), func(r *group) **pgtype.Numeric { return &r.Mean })))
 	check(err)
 	var sums, means [][]any
@@ -125,8 +125,8 @@ puts JSON.generate([scopes.map { |s| [s.empty?,s.any?,s.one?,s.many?] },
 	}
 	type reading struct{}
 	base := record.From[reading]("", "readings")
-	station := arel.TextColumn[reading]("station")
-	q := base.Order(arel.Column[reading, int32]("id").Asc())
+	station := arel.TextColumn[*reading]("station")
+	q := base.Order(arel.Column[*reading, int32]("id").Asc())
 	check := func(result bool, err error) bool {
 		t.Helper()
 		if err != nil {
@@ -134,18 +134,18 @@ puts JSON.generate([scopes.map { |s| [s.empty?,s.any?,s.one?,s.many?] },
 		}
 		return result
 	}
-	joined := base.Join(arel.On(station, base.As("peers"), station)).Order(arel.OrderFrom[reading]("peers", arel.Column[reading, int32]("id").Desc())).Distinct()
-	whole := q.Having(arel.Count[reading]().Eq(4))
+	joined := base.Join(arel.On(station, base.As("peers"), station)).Order(arel.OrderFrom[*reading]("peers", arel.Column[*reading, int32]("id").Desc())).Distinct()
+	whole := q.Having(arel.Count[*reading]().Eq(4))
 	var rows, groups [][]bool
 	for _, s := range []record.Relation[reading]{q, q.Limit(0), q.Limit(1), q.Limit(8), q.Offset(3), q.Offset(4), q.Offset(2).Limit(1), q.Where(station.Eq("A")), q.Where(station.IsNull()), joined, joined.Limit(1), joined.Offset(2), joined.Limit(3).Offset(1), joined.Offset(3),
-		whole, whole.Limit(1), whole.Offset(1), q.Having(arel.Count[reading]().Gt(4)),
-		q.Where(station.Eq("absent")).Having(arel.Count[reading]().Eq(0)),
+		whole, whole.Limit(1), whole.Offset(1), q.Having(arel.Count[*reading]().Gt(4)),
+		q.Where(station.Eq("absent")).Having(arel.Count[*reading]().Eq(0)),
 	} {
 		found := check(s.Exists(ctx, db))
 		rows = append(rows, []bool{!found, found, check(s.One(ctx, db)), check(s.Many(ctx, db))})
 	}
 	g := base.GroupBy(station)
-	for _, s := range []record.Relation[reading]{g, g.Limit(1), g.Offset(2), g.Offset(3), g.Having(arel.Count[reading]().Gt(1))} {
+	for _, s := range []record.Relation[reading]{g, g.Limit(1), g.Offset(2), g.Offset(3), g.Having(arel.Count[*reading]().Gt(1))} {
 		found := check(s.Exists(ctx, db))
 		groups = append(groups, []bool{!found, found, check(s.One(ctx, db)), check(s.Many(ctx, db))})
 	}

@@ -13,7 +13,7 @@ import (
 // Match for insert-only defaults. UniqueIndex narrows conflict handling to
 // one generated unique index. Without it any unique conflict triggers a read.
 type Lookup[T any] struct {
-	Match       arel.Source[T]
+	Match       arel.Source[*T]
 	UniqueIndex string
 }
 
@@ -39,7 +39,7 @@ func (s StoreFor[T, D]) lookup(ctx context.Context, db D, lookup Lookup[T], read
 	if err != nil {
 		return zero, false, err
 	}
-	insert, _, err := s.conflict(arel.Insert[T](s.schema, s.table), lookup.UniqueIndex, nil, nil, false)
+	insert, _, err := s.conflict(arel.Insert[*T](s.schema, s.table), lookup.UniqueIndex, nil, nil, false)
 	if err != nil {
 		return zero, false, err
 	}

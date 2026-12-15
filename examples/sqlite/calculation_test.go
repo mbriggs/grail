@@ -76,7 +76,7 @@ func TestInventoryCalculations(t *testing.T) {
 		{3, 0, 0, 0, 0, 0},
 		{3, 1, 1, 0, 0, 0},
 	} {
-		page := q.Having(arel.Count[inv.Product]().Gte(int64(tc.minimum))).Limit(tc.limit).Offset(tc.offset)
+		page := q.Having(arel.Count[*inv.Product]().Gte(int64(tc.minimum))).Limit(tc.limit).Offset(tc.offset)
 		n, err := page.Count(ctx, db)
 		if err != nil || n != tc.groups {
 			t.Fatal(tc, n, err)
@@ -139,7 +139,7 @@ func TestInventoryCardinality(t *testing.T) {
 			}
 		}
 	}
-	empty := q.Where(p.ID.Eq(-1)).Having(arel.Count[inv.Product]().Eq(0))
+	empty := q.Where(p.ID.Eq(-1)).Having(arel.Count[*inv.Product]().Eq(0))
 	if one, err := empty.One(ctx, db); err != nil || !one {
 		t.Fatal("expected one group over empty input", one, err)
 	}
@@ -148,7 +148,7 @@ func TestInventoryCardinality(t *testing.T) {
 		if err != nil || exists == scope.Query().IsNone() {
 			t.Fatal("whole input", exists, err)
 		}
-		n, err := p.Where(arel.Exists[inv.Product](scope)).Count(ctx, db)
+		n, err := p.Where(arel.Exists[*inv.Product](scope)).Count(ctx, db)
 		if err != nil || exists && n != 3 || !exists && n != 0 {
 			t.Fatal("nested", exists, n, err)
 		}
@@ -157,12 +157,12 @@ func TestInventoryCardinality(t *testing.T) {
 	if n, err := byCategory.Count(ctx, db); err != nil || n != 2 {
 		t.Fatal("including NULL category", n, err)
 	}
-	if one, err := byCategory.Having(arel.Count[inv.Product]().Gt(1)).One(ctx, db); err != nil || !one {
+	if one, err := byCategory.Having(arel.Count[*inv.Product]().Gt(1)).One(ctx, db); err != nil || !one {
 		t.Fatal("repeated category", one, err)
 	}
 	// Three groups of one product, but only one distinct group size.
 	byName := p.GroupBy(p.Name).Distinct()
-	sizes := byName.Query().Project(arel.Count[inv.Product]())
+	sizes := byName.Query().Project(arel.Count[*inv.Product]())
 	if n, err := orm.Pick(ctx, db, arel.LimitedCount(sizes, 4)); err != nil || n != 1 {
 		t.Fatal("distinct group sizes", n, err)
 	}

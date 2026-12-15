@@ -24,7 +24,7 @@ func (q Relation[T]) Preload(associations ...Preloader[T]) Relation[T] {
 func NewAssociation[T, R any](name string, target Relation[R], columns []string, key func(*T) []arel.Argument, assign func(*T, []R)) Association[T, R] {
 	return assoc.NewAssociation(name, assoc.Target[R, DB, Relation[R]]{
 		Schema: target.batches, Query: target.query, Loading: target.loading, Dialect: arel.PostgreSQL,
-		Build: func(query arel.Select[R], loading assoc.Loading[R, DB]) Relation[R] {
+		Build: func(query arel.Select[*R], loading assoc.Loading[R, DB]) Relation[R] {
 			q := target
 			q.query, q.loading = query, loading
 			return q
@@ -32,7 +32,7 @@ func NewAssociation[T, R any](name string, target Relation[R], columns []string,
 	}, columns, key, assign)
 }
 
-func fetchBatch[R any](ctx context.Context, db DB, q arel.Select[R], source string, columns []string, batch [][]arel.Argument, emit func(int, R)) error {
+func fetchBatch[R any](ctx context.Context, db DB, q arel.Select[*R], source string, columns []string, batch [][]arel.Argument, emit func(int, R)) error {
 	text, args, err := q.MatchKeysFrom(source, columns, batch)
 	if err != nil {
 		return err
@@ -80,6 +80,6 @@ func (q Relation[T]) Excluding(rows ...T) Relation[T] {
 }
 
 // ExcludingQuery excludes the keys of a scope in the same SQL statement.
-func (q Relation[T]) ExcludingQuery(src arel.Source[T]) Relation[T] {
+func (q Relation[T]) ExcludingQuery(src arel.Source[*T]) Relation[T] {
 	return q.Where(identity.Query(q.batches, src))
 }

@@ -18,8 +18,8 @@ func TestEmptyScopeCompilation(t *testing.T) {
 		Keys:    []record.BatchKey{{Primary: true, Columns: []string{"id"}}},
 		Columns: map[string]func(*row) any{"id": func(r *row) any { return r.ID }},
 	}
-	id := arel.NumericColumn[row, int64, int64, int64]("id")
-	n := arel.NumericColumn[row, int64, int64, int64]("visits")
+	id := arel.NumericColumn[*row, int64, int64, int64]("id")
+	n := arel.NumericColumn[*row, int64, int64, int64]("visits")
 	add := record.Add(n, 1)
 	pg := record.From[row]("", "items").WithBatchSchema(keys)
 	sq := sqlite.From("", "items", []string{"id"}, func(r *row) []any { return []any{&r.ID} }).WithBatchSchema(keys)
@@ -40,11 +40,11 @@ func TestEmptyScopeCompilation(t *testing.T) {
 			}
 			for _, test := range []struct {
 				name   string
-				pg, sq arel.Predicate[row]
+				pg, sq arel.Predicate[*row]
 			}{
 				{"valid", id.Gt(1), id.Gt(1)},
-				{"invalid", arel.InvalidPredicate[row](bad), arel.InvalidPredicate[row](bad)},
-				{"dialect", arel.SQLiteTextColumn[row]("title").Glob("*"), arel.TextColumn[row]("title").ILike("%")},
+				{"invalid", arel.InvalidPredicate[*row](bad), arel.InvalidPredicate[*row](bad)},
+				{"dialect", arel.SQLiteTextColumn[*row]("title").Glob("*"), arel.TextColumn[*row]("title").ILike("%")},
 			} {
 				t.Run(test.name, func(t *testing.T) {
 					a, b := p.Where(test.pg), s.Where(test.sq)

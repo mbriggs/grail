@@ -690,6 +690,54 @@ go build -o /tmp/grail-scale /tmp/grail-scale.go
 /tmp/grail-scale
 ```
 
+### Pointer tag baseline
+
+[D25](../DECISIONS.md#d25-use-pointer-row-tags-in-arel) shares query code
+across models using pointer tags. Use the pointer rows below for future
+[D23](../DECISIONS.md#d23-use-build-costs-to-guide-review) comparisons.
+The value rows use the code at `0e2716b`. The fixed workloads above ran
+with Go 1.27.3 on Apple M5 Pro, darwin/arm64, six workers and
+`GRAIL_BENCH_RUNS=3`. Archive and entry counts use `bin/bench-compile`.
+Executable sizes use a separate ordinary unstripped `go build`.
+
+| Workload | Tag | Archive bytes | nm entries | Executable bytes | Compile seconds, median (range) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Campfire chat, 14 tables | T | 263,108,014 | 515,078 | 56,231,186 | 9.47 (9.33–9.55) |
+| Campfire chat, 14 tables | *T | 190,659,292 | 379,725 | 49,850,930 | 4.69 (4.69–4.83) |
+| 100 tables | T | 1,516,946,778 | 3,342,633 | 32,928,690 | 44.89 (40.47–86.26) |
+| 100 tables | *T | 1,068,710,612 | 2,265,673 | 30,709,378 | 28.48 (28.39–28.72) |
+
+Across Campfire's Grail dependencies, including chat, summed
+`go list -deps -export` sizes fell from 544,076,362 to 401,221,514 bytes.
+In those export archives the number of Expr text symbols in chat fell
+from 18,700 to 10,340 and Column from 8,024 to 4,488. In the synthetic
+package Expr fell from 132,000 to 66,660 and Column from 54,400 to 27,472.
+Relation and StoreFor counts stayed flat on both workloads.
+
+A temporary Go overlay changed a production ID literal and ran one
+uncached test after each edit. After one warm-up, three edits took
+a median 10.88 s (10.62–12.94) and 5.46 s (5.37–5.55) in chat, and
+117.11 s (99.68–121.06) and 30.66 s (30.63–30.86) on 100 tables.
+The value builds ran first under heavier load. The first scale compile
+overlapped other compilation. One-minute load at scale compile start was
+7.28 then 3.59, and 3.72 for pointer chat. Treat timings as observations.
+Use the [paired experiments](#pointer-row-tag-experiment) for comparison.
+
+The filter selected open rooms or first-table items named open with
+ID above the edited literal, ordered by kind or name then ID, limited
+to 50. Both queries matched SQL and all arguments across builds.
+The synthetic executables also emitted identical SQL and IDs for all
+100 tables. The room query used 1,944 bytes and 30 allocations per
+build on both sides (three 500 ms samples). No database calls are
+involved in these probes.
+
+The migration changed eight handwritten application lines, added eight
+net framework and generator lines including formatting, and left generated
+line counts flat across the examples and 23,339-line synthetic program.
+No new API or database statement is needed. [Explicit arel callers](../AREL.md)
+must use the new tag. The [compiler tests](../recordgen/association_test.go)
+reject both old tags and wrong models on both engines.
+
 ### Where the archive bytes go
 
 Campfire chat on Go 1.27.3 darwin/arm64, six workers, decimal MB.
@@ -787,7 +835,7 @@ single test of that filter took 7.62 s (7.48–7.90) with values and 5.91 s
 Building the ordered, limited query took 1,944 bytes and 30 allocations on
 both sides across five 500 ms samples. Times overlapped at 725–732 ns.
 This probe excludes database execution. These are exploratory measurements.
-The public row tag and the baseline for future cost reviews remain open.
+See the [adopted baseline](#pointer-tag-baseline) for the shipped representation.
 
 With ordinary go build settings the Campfire executable shrank from
 56,267,154 to 49,853,842 bytes. Summing go list export archives under
@@ -939,8 +987,8 @@ query and through compile rejection suites, ownership checks on both
 engines and Stockroom's PostgreSQL transfer and scoped-save tests.
 For the accessor variant, the negative cases used the new write spelling
 where applicable.
-Both versions prevent the tested owner transfers. The remaining decision
-is whether a second accessor earns its place ([D23](../DECISIONS.md#d23-use-build-costs-to-guide-review)).
+Both versions prevent the tested owner transfers. Keep the single accessor
+under [D23](../DECISIONS.md#d23-use-build-costs-to-guide-review).
 
 The synthetic edit test changed a literal on the first table and ran
 one uncached test of a filtered, ordered, limited query. Each side had

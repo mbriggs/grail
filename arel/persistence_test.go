@@ -46,8 +46,8 @@ func TestWriteBounds(t *testing.T) {
 func TestScopedWrites(t *testing.T) {
 	db, ns, q := fixture(t)
 	ctx := t.Context()
-	rows := record.From[item](ns, "items").Where(group.Eq(10))
-	for _, scope := range []record.Relation[item]{rows.Limit(0), rows.Offset(2)} {
+	rows := record.From[itemRow](ns, "items").Where(group.Eq(10))
+	for _, scope := range []record.Relation[itemRow]{rows.Limit(0), rows.Offset(2)} {
 		ok, err := scope.Exists(ctx, db)
 		must(t, err)
 		if ok {
@@ -101,7 +101,7 @@ func TestTransactionOptions(t *testing.T) {
 		if isolation != "repeatable read" {
 			t.Fatal(isolation)
 		}
-		_, err := record.From[item](ns, "items").Where(id.Eq(3)).DeleteAll(ctx, tx)
+		_, err := record.From[itemRow](ns, "items").Where(id.Eq(3)).DeleteAll(ctx, tx)
 		must(t, err)
 		_, err = record.Exec(ctx, tx, arel.Insert[item](ns, "items").Values(id.Set(1)))
 		return 1, fmt.Errorf("insert: %w", err)

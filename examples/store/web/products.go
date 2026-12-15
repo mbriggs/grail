@@ -79,7 +79,7 @@ func (c Products) Index(w http.ResponseWriter, r *http.Request) {
 	}
 	// Count the child key so a product without subscribers contributes zero.
 	q = q.Join(products.Subscribers.Join("s").Left()).GroupBy(products.ID)
-	count := arel.Ref[inventory.Product]("s", inventory.Subscribers.ID).Count()
+	count := arel.Ref[*inventory.Product]("s", inventory.Subscribers.ID).Count()
 	rows, err := record.Pluck(r.Context(), c.DB, arel.SelectInto(q,
 		arel.Into(products.ID, func(p *productSummary) *int64 { return &p.ID }),
 		arel.Into(products.Name, func(p *productSummary) *string { return &p.Name }),

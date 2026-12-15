@@ -65,7 +65,7 @@ func TestGroupedStockChanges(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
-	page := p.Join(p.Placements.Join("places")).GroupBy(p.ID).Having(arel.Count[inv.Product]().Gt(0)).Order(p.ID.Asc()).Limit(1)
+	page := p.Join(p.Placements.Join("places")).GroupBy(p.ID).Having(arel.Count[*inv.Product]().Gt(0)).Order(p.ID.Asc()).Limit(1)
 	rows, err := p.UpdateCountersWhere(ctx, db, page, record.Add(p.InventoryCount, 2))
 	if err != nil || len(rows) != 1 || rows[0].ID != 1 || rows[0].InventoryCount != 6 || rows[0].LockVersion != 1 {
 		t.Fatal(rows, err)

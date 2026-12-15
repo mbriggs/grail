@@ -18,14 +18,14 @@ type CounterUpdate[T any] struct {
 
 // Add applies a signed delta to the database value, treating NULL as zero.
 // Pass a negative delta to decrement without negating the minimum integer.
-func Add[T, V, S, A any](column arel.Number[T, V, S, A], delta V) CounterUpdate[T] {
-	value := column.Coalesce(arel.Raw[T, V]([]string{"0"})).Add(delta)
+func Add[T, V, S, A any](column arel.Number[*T, V, S, A], delta V) CounterUpdate[T] {
+	value := column.Coalesce(arel.Raw[*T, V]([]string{"0"})).Add(delta)
 	return CounterUpdate[T]{field: column.SetExpr(value)}
 }
 
 // Recount replaces a counter with the number of related rows visible to
 // this statement. Pass a generated reverse or through association.
-func Recount[T, V, S, A any](column arel.Number[T, V, S, A], association interface{ CountExpr() arel.Expr[T, int64] }) CounterUpdate[T] {
+func Recount[T, V, S, A any](column arel.Number[*T, V, S, A], association interface{ CountExpr() arel.Expr[*T, int64] }) CounterUpdate[T] {
 	if association == nil {
 		return CounterUpdate[T]{}
 	}
@@ -86,7 +86,7 @@ func (s StoreFor[T, D]) UpdateCounters(ctx context.Context, db D, keys []any, up
 	if err != nil {
 		return zero, err
 	}
-	row, err := s.scan(ctx, db, arel.Update[T](s.schema, s.table).Set(fields...).Where(where...).Returning())
+	row, err := s.scan(ctx, db, arel.Update[*T](s.schema, s.table).Set(fields...).Where(where...).Returning())
 	if err == nil {
 		err = s.advanceTouch(db, keys)
 	}
@@ -95,7 +95,7 @@ func (s StoreFor[T, D]) UpdateCounters(ctx context.Context, db D, keys []any, up
 
 // UpdateCountersWhere applies one statement to a filtered table. Use a
 // version predicate on the scope when the adjustment depends on an earlier read.
-func (s StoreFor[T, D]) UpdateCountersWhere(ctx context.Context, db D, scope arel.Source[T], updates ...CounterUpdate[T]) ([]T, error) {
+func (s StoreFor[T, D]) UpdateCountersWhere(ctx context.Context, db D, scope arel.Source[*T], updates ...CounterUpdate[T]) ([]T, error) {
 	if scope == nil {
 		return nil, fmt.Errorf("%s: missing counter scope", s.table)
 	}

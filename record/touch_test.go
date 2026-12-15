@@ -43,8 +43,8 @@ snapshot
 		LockVersion int64      `db:"lock_version"`
 	}
 	s := record.NewStore[visit]("", "visits", []string{"id"}, []string{"updated_at", "seen_at"}, []string{"updated_at"}).WithLockVersion()
-	id := arel.Column[visit, int64]("id")
-	seen := arel.Column[visit, time.Time]("seen_at")
+	id := arel.Column[*visit, int64]("id")
+	seen := arel.Column[*visit, time.Time]("seen_at")
 	var got bytes.Buffer
 	unix := func(v *time.Time) int64 {
 		if v == nil {
@@ -98,7 +98,7 @@ snapshot
 
 func TestTouchValidation(t *testing.T) {
 	s := record.NewStore[book]("public", "books", []string{"id"}, []string{"id", "name", "updated_at"}, []string{"updated_at"}).WithTouchColumns("updated_at").WithLockVersion()
-	invalid := record.Timestamps[book]{nil, arel.Column[book, time.Time]("id"), arel.Column[book, time.Time]("name"), arel.Column[book, time.Time]("lock_version")}
+	invalid := record.Timestamps[book]{nil, arel.Column[*book, time.Time]("id"), arel.Column[*book, time.Time]("name"), arel.Column[*book, time.Time]("lock_version")}
 	for _, col := range invalid {
 		if _, err := s.TouchFields(t.Context(), nil, []any{1, 0}, record.TouchOptions[book]{Columns: record.Timestamps[book]{col}, PreserveLockVersion: true}); err == nil {
 			t.Fatal(col)
@@ -108,8 +108,8 @@ func TestTouchValidation(t *testing.T) {
 	if _, err := s.TouchFields(t.Context(), nil, []any{1, 0}, opts, opts); err == nil {
 		t.Fatal("duplicate options")
 	}
-	id := arel.Column[book, int]("id")
-	for _, scope := range []arel.Source[book]{nil, s.Table(), s.Table().Where(id.Eq(1)).Limit(1), arel.From[book]("public", "other").Where(id.Eq(1))} {
+	id := arel.Column[*book, int]("id")
+	for _, scope := range []arel.Source[*book]{nil, s.Table(), s.Table().Where(id.Eq(1)).Limit(1), arel.From[*book]("public", "other").Where(id.Eq(1))} {
 		if _, err := s.TouchWhere(t.Context(), nil, scope); err == nil {
 			t.Fatal("accepted unsafe scope")
 		}

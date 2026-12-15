@@ -933,7 +933,7 @@ func testIntervalCalculations(t *testing.T, conn *pgx.Conn) {
 	if err != nil || avg == nil || *avg != (pgtype.Interval{Months: 26, Days: 20, Valid: true}) {
 		t.Fatal("fractional month", avg, err)
 	}
-	empty := arel.Scalar[Subscription](arel.Sum(p.Limit(0), p.DefaultTerm))
+	empty := arel.Scalar[*Subscription](arel.Sum(p.Limit(0), p.DefaultTerm))
 	zero, err := record.Pick(ctx, tx, empty.SelectFrom(p))
 	if err != nil || zero != (pgtype.Interval{Valid: true}) {
 		t.Fatal("nested empty sum", zero, err)

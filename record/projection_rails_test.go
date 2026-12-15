@@ -36,12 +36,12 @@ puts JSON.generate([
 		Label string
 		Score *int64
 	}
-	label := arel.TextColumn[sample]("label")
-	id := arel.NumericColumn[sample, int64, int64, float64]("id")
-	score := arel.Column[sample, int64]("score")
-	src := arel.From[sample]("", "samples")
+	label := arel.TextColumn[*sample]("label")
+	id := arel.NumericColumn[*sample, int64, int64, float64]("id")
+	score := arel.Column[*sample, int64]("score")
+	src := arel.From[*sample]("", "samples")
 	q := src.Order(id.Asc())
-	pair := func(q arel.Select[sample]) arel.RowProjection[result] {
+	pair := func(q arel.Select[*sample]) arel.RowProjection[result] {
 		return arel.SelectInto(q, arel.Into(label, func(r *result) *string { return &r.Label }), arel.IntoNull(score, func(r *result) **int64 { return &r.Score }))
 	}
 	check := func(err error) {

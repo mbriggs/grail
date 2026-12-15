@@ -13,13 +13,13 @@ import (
 
 // Writable ties the value, row and writable column together.
 type Writable[T, V any] interface {
-	arel.Target[T]
-	Set(V) arel.Assignment[T]
+	arel.Target[*T]
+	Set(V) arel.Assignment[*T]
 }
 
 type Nullable[T, V any] interface {
 	Writable[T, V]
-	Null() arel.Assignment[T]
+	Null() arel.Assignment[*T]
 }
 
 // Diff describes differences between two row values. It includes
@@ -34,7 +34,7 @@ func (d Diff[T]) Any() bool { return len(d.fields) > 0 }
 // Names returns an independent list in schema order, including an empty list for an unchanged row.
 func (d Diff[T]) Names() []string { return append([]string{}, d.fields...) }
 
-func (d Diff[T]) Changed(column arel.Target[T]) bool {
+func (d Diff[T]) Changed(column arel.Target[*T]) bool {
 	return slices.Contains(d.fields, arel.Name(column))
 }
 

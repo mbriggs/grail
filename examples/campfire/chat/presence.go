@@ -40,7 +40,7 @@ func (v Visit) Allowed(ctx context.Context, db record.DB) (bool, error) {
 }
 
 func disconnected() record.Predicate[Membership] {
-	active := RoomConnections.Where(RoomConnections.Activity.Eq("present"), RoomConnections.ExpiresAt.Expr().GtExpr(arel.ClockTimestamp[RoomConnection]()))
+	active := RoomConnections.Where(RoomConnections.Activity.Eq("present"), RoomConnections.ExpiresAt.Expr().GtExpr(arel.ClockTimestamp[*RoomConnection]()))
 	return Memberships.ID.NotInQuery(RoomConnections.MembershipID.SelectFrom(active))
 }
 

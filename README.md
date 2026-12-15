@@ -405,11 +405,11 @@ as in `Posts.Where(Published(), ByAuthor(id))`. A helper that also orders
 or limits results can take a relation and return the modified relation.
 
 ```go
-func Published() arel.Predicate[Post] {
+func Published() record.Predicate[Post] {
     return Posts.Published.Eq(true)
 }
 
-func ByAuthor(id int64) arel.Predicate[Post] {
+func ByAuthor(id int64) record.Predicate[Post] {
     return Posts.PersonID.Eq(id)
 }
 ```
@@ -460,7 +460,7 @@ if err != nil {
 // args contains "%rails%" and 5
 ```
 
-A single compiler visits each SELECT, including its function sources, joins and nested projections. It qualifies columns against their local source, quotes identifiers and assigns placeholders as values appear in SQL. `record.Relation` adds pgx execution and row decoding. Call `recent.Query()` to retrieve the underlying `arel.Select[Post]`.
+A single compiler visits each SELECT, including its function sources, joins and nested projections. It qualifies columns against their local source, quotes identifiers and assigns placeholders as values appear in SQL. `record.Relation` adds pgx execution and row decoding. Call `recent.Query()` to retrieve the underlying `arel.Select[*Post]`.
 
 ## PostgreSQL functions as scopes
 

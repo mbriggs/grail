@@ -76,7 +76,7 @@ puts JSON.generate([v.name, v.updated_at.to_i, v.seen_at.to_i])
 	}
 	s := record.NewStore[visit]("", "visits", []string{"id"}, []string{"id", "updated_at", "seen_at", "name"}, []string{"updated_at"}).
 		WithLockVersion().WithTouchKey(func(v *visit) []any { return []any{v.ID} })
-	seen := arel.Column[visit, time.Time]("seen_at")
+	seen := arel.Column[*visit, time.Time]("seen_at")
 	var got bytes.Buffer
 	snapshot := func(d record.DB) error {
 		v, err := s.Find(ctx, d, 1)
@@ -139,7 +139,7 @@ puts JSON.generate([v.name, v.updated_at.to_i, v.seen_at.to_i])
 		if err := s.TouchLater(ctx, tx, keys, record.TouchOptions[visit]{Time: &at, Columns: record.Timestamps[visit]{seen}}); err != nil {
 			return err
 		}
-		if _, err := s.Update(ctx, tx, keys, arel.Column[visit, string]("name").Set("changed"), arel.Column[visit, time.Time]("updated_at").Set(time.Unix(800, 0))); err != nil {
+		if _, err := s.Update(ctx, tx, keys, arel.Column[*visit, string]("name").Set("changed"), arel.Column[*visit, time.Time]("updated_at").Set(time.Unix(800, 0))); err != nil {
 			return err
 		}
 		return snapshot(tx)
@@ -160,7 +160,7 @@ puts JSON.generate([v.name, v.updated_at.to_i, v.seen_at.to_i])
 		if err := s.TouchLater(ctx, tx, []any{before.ID, before.LockVersion}, opts); err != nil {
 			return err
 		}
-		row := record.Row[visit]{arel.Column[visit, int64]("id").Set(1), arel.Column[visit, string]("name").Set("import")}
+		row := record.Row[visit]{arel.Column[*visit, int64]("id").Set(1), arel.Column[*visit, string]("name").Set("import")}
 		_, err := s.UpsertAll(ctx, tx, []record.Row[visit]{row}, record.UpsertOptions[visit]{})
 		return err
 	})

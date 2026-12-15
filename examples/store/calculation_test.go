@@ -36,7 +36,7 @@ func TestStockCalculations(t *testing.T) {
 		t.Fatal(f)
 	}
 	for _, tc := range []struct {
-		src  arel.Source[inv.Product]
+		src  arel.Source[*inv.Product]
 		want int64
 	}{{q, ids}, {q.Where(p.ID.In()), 0}, {q.Offset(1), 0}} {
 		n, err := record.Pick(ctx, db, arel.Sum(tc.src, p.ID))
@@ -59,22 +59,22 @@ func TestStockCalculations(t *testing.T) {
 		if n != 2 {
 			t.Fatal("stock levels", n)
 		}
-		one, err := scope.Having(arel.Count[inv.Product]().Gt(1)).One(ctx, db)
+		one, err := scope.Having(arel.Count[*inv.Product]().Gt(1)).One(ctx, db)
 		check(t, err)
 		if !one {
 			t.Fatal("expected one repeated stock level")
 		}
 	}
-	empty := p.Where(p.ID.Eq(-1)).Having(arel.Count[inv.Product]().Eq(0))
+	empty := p.Where(p.ID.Eq(-1)).Having(arel.Count[*inv.Product]().Eq(0))
 	for i, scope := range []record.Relation[inv.Product]{empty, empty.None()} {
-		n, err := q.Where(arel.Exists[inv.Product](scope)).Count(ctx, db)
+		n, err := q.Where(arel.Exists[*inv.Product](scope)).Count(ctx, db)
 		check(t, err)
 		if n != []int64{3, 0}[i] {
 			t.Fatal("nested existence", i, n)
 		}
 	}
 	// The first page contains one aggregate over all three products.
-	qualified := q.Having(arel.Count[inv.Product]().Eq(3)).Distinct()
+	qualified := q.Having(arel.Count[*inv.Product]().Eq(3)).Distinct()
 	for offset, want := range []int64{2, 0} {
 		page := qualified.Limit(1).Offset(offset)
 		groups, err := page.Count(ctx, db)

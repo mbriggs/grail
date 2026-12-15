@@ -1,6 +1,5 @@
 arel/aggregate.go:(Column).Lag
 arel/aggregate.go:(Column).Lead
-arel/aggregate.go:(Expr).Count
 arel/aggregate.go:(Number).Div
 arel/aggregate.go:(Number).DivExpr
 arel/aggregate.go:(Number).MulExpr
@@ -22,7 +21,6 @@ arel/expression.go:(Column).IsNotDistinctFrom
 arel/expression.go:(Expr).Div
 arel/expression.go:(Expr).DivExpr
 arel/expression.go:(Expr).GteExpr
-arel/expression.go:(Expr).IsNotNull
 arel/expression.go:(Expr).LtExpr
 arel/expression.go:(Expr).LteExpr
 arel/expression.go:(Expr).Matches
@@ -75,8 +73,6 @@ record/internal/assoc/through.go:(Through).ExcludingQuery
 record/internal/assoc/through.go:(Through).Order
 record/relation.go:(Relation).ForKeyShare
 record/sqlite/relation.go:(Relation).Reorder
-record/through.go:NewLinks
-record/through.go:NewLinks.func1@daf8188484c1fa55
 record/touch.go:(StoreFor).Touch
 record/touch.go:(StoreFor).WithDateColumns
 tools/crap/main.go:(exitCodeError).Error

@@ -135,8 +135,8 @@ func TestFindManyWarehouses(t *testing.T) {
 	w := inv.Warehouses
 	a, b, c := inv.Warehouses.Key("us", "B"), inv.Warehouses.Key("CA", "A"), inv.Warehouses.Key("ca", "B")
 	// A user join can expose the same column names as SQLite's VALUES table.
-	other := w.Query().As("_Grail_Keys").Project(arel.Count[inv.Warehouse]().As("column1"))
-	joined := w.As("depots").Join(arel.Cross[inv.Warehouse](other))
+	other := w.Query().As("_Grail_Keys").Project(arel.Count[*inv.Warehouse]().As("column1"))
+	joined := w.As("depots").Join(arel.Cross[*inv.Warehouse](other))
 	rows, err := joined.Preload(w.Placements).FindMany(ctx, db, a, b, a, c)
 	if err != nil || len(rows) != 3 || rows[0].Region != "US" || rows[1].Code != "A" || rows[2].Code != "B" || len(rows[0].Placements) != 1 || rows[0].Placements[0].Warehouse != &rows[0] {
 		t.Fatal(rows, err)
@@ -209,7 +209,7 @@ func TestGroupedMembership(t *testing.T) {
 	p, c := inv.Products, inv.Categories
 	// SQLite permits bare columns. Each product alone fails HAVING, so
 	// the candidate filter must stay outside the group.
-	group := p.GroupBy(p.CategoryID).Having(arel.Count[inv.Product]().Gt(1))
+	group := p.GroupBy(p.CategoryID).Having(arel.Count[*inv.Product]().Gt(1))
 	rows, err := group.All(ctx, db)
 	if err != nil || len(rows) != 1 {
 		t.Fatal(rows, err)
@@ -220,7 +220,7 @@ func TestGroupedMembership(t *testing.T) {
 			t.Fatal("grouped membership", id, rows[0].ID, hit, err)
 		}
 	}
-	categories := c.Join(c.Products.Join("products")).GroupBy(c.ID).Having(arel.Count[inv.Category]().Gt(1))
+	categories := c.Join(c.Products.Join("products")).GroupBy(c.ID).Having(arel.Count[*inv.Category]().Gt(1))
 	db.binds = nil
 	found, err := categories.Preload(c.Products).FindMany(ctx, db, inv.Categories.Key(2))
 	if err != nil || len(found) != 1 || len(found[0].Products) != 2 || found[0].Products[0].Category != &found[0] || len(db.binds) != 2 {
@@ -258,7 +258,7 @@ func TestGroupedWrites(t *testing.T) {
 	if err != nil || len(rows) != 2 || rows[0].Code != "A" || rows[1].Region != "US" {
 		t.Fatal(rows, err)
 	}
-	n, err = p.GroupBy(p.ID).Having(arel.Count[inv.Product]().Eq(1)).Order(p.ID.Asc()).Offset(1).Limit(1).UpdateAll(ctx, db, p.InventoryCount.Set(11))
+	n, err = p.GroupBy(p.ID).Having(arel.Count[*inv.Product]().Eq(1)).Order(p.ID.Asc()).Offset(1).Limit(1).UpdateAll(ctx, db, p.InventoryCount.Set(11))
 	if err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
@@ -303,7 +303,7 @@ func TestGroupedWarehouseKeys(t *testing.T) {
 	ctx, db := catalog(t)
 	w := inv.Warehouses
 	grouped := w.Join(w.Placements.Join("stock")).GroupBy(w.Region, w.Code)
-	placements := arel.Count[inv.Warehouse]()
+	placements := arel.Count[*inv.Warehouse]()
 	two := grouped.Having(placements.Eq(2))
 	upper, lower := w.Key("CA", "A"), w.Key("ca", "A")
 	for _, key := range []record.Key[inv.Warehouse]{upper, lower} {
@@ -336,7 +336,7 @@ func TestWarehouseRegionGroup(t *testing.T) {
 	w := inv.Warehouses
 	// Both Canadian warehouses belong to one region. The finder must not
 	// split that group by code just to satisfy two requested positions.
-	q := w.GroupBy(w.Region).Having(arel.Count[inv.Warehouse]().Eq(1))
+	q := w.GroupBy(w.Region).Having(arel.Count[*inv.Warehouse]().Eq(1))
 	if rows, err := q.FindMany(ctx, db, w.Key("CA", "A"), w.Key("CA", "B")); !errors.Is(err, sql.ErrNoRows) || rows != nil {
 		t.Fatal(rows, err)
 	}

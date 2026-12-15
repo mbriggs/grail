@@ -13,13 +13,13 @@ import (
 type Row[T any] = []Assignment[T]
 
 // Targets identifies columns of one model for conflict detection or updates.
-type Targets[T any] = []arel.Target[T]
+type Targets[T any] = []arel.Target[*T]
 
 // InsertOptions skips conflicts with any unique key by default. UniqueBy
 // limits skipping to one index. Strict propagates every constraint error.
 type InsertOptions[T any] struct {
 	Strict         bool
-	CreateFrom     arel.Source[T] // Supply creation attributes, not an update filter.
+	CreateFrom     arel.Source[*T] // Supply creation attributes, not an update filter.
 	UniqueBy       Targets[T]
 	UniqueIndex    string // Exact catalog name. Exclusive with UniqueBy and IndexWhere.
 	IndexWhere     []Predicate[T]
@@ -29,7 +29,7 @@ type InsertOptions[T any] struct {
 // UpsertOptions uses the primary key by default. IndexWhere identifies a
 // partial index. UpdateOnly narrows the columns copied from the input.
 type UpsertOptions[T any] struct {
-	CreateFrom     arel.Source[T] // Supply creation attributes, not an update filter.
+	CreateFrom     arel.Source[*T] // Supply creation attributes, not an update filter.
 	UniqueBy       Targets[T]
 	UniqueIndex    string // Exact catalog name. Exclusive with UniqueBy and IndexWhere.
 	IndexWhere     []Predicate[T]
@@ -58,7 +58,7 @@ func (s StoreFor[T, D]) WithUniqueIndexes(indexes ...UniqueIndex) StoreFor[T, D]
 	return s
 }
 
-func (s StoreFor[T, D]) conflict(m arel.Mutation[T], name string, target Targets[T], where []Predicate[T], upsert bool) (arel.Mutation[T], []string, error) {
+func (s StoreFor[T, D]) conflict(m arel.Mutation[*T], name string, target Targets[T], where []Predicate[T], upsert bool) (arel.Mutation[*T], []string, error) {
 	if name != "" {
 		if target != nil || len(where) > 0 {
 			return m, nil, fmt.Errorf("%s: UniqueIndex cannot be combined with UniqueBy or IndexWhere", s.table)
@@ -79,7 +79,7 @@ func (s StoreFor[T, D]) conflict(m arel.Mutation[T], name string, target Targets
 			return m, nil, fmt.Errorf("%s: explicit conflict columns required", s.table)
 		}
 		for _, key := range s.keys {
-			target = append(target, arel.ColumnTarget[T](key))
+			target = append(target, arel.ColumnTarget[*T](key))
 		}
 	}
 	keys, err := columnNames(target)
@@ -91,12 +91,12 @@ func (s StoreFor[T, D]) conflict(m arel.Mutation[T], name string, target Targets
 
 // WithBulkScanner lets the adapter pin the RETURNING projection and scan
 // every affected row using the same mapping as a single create.
-func (s StoreFor[T, D]) WithBulkScanner(scan func(context.Context, D, arel.Mutation[T]) ([]T, error)) StoreFor[T, D] {
+func (s StoreFor[T, D]) WithBulkScanner(scan func(context.Context, D, arel.Mutation[*T]) ([]T, error)) StoreFor[T, D] {
 	s.collect = scan
 	return s
 }
 
-func (s StoreFor[T, D]) collectBulk(ctx context.Context, db D, m arel.Mutation[T]) ([]T, error) {
+func (s StoreFor[T, D]) collectBulk(ctx context.Context, db D, m arel.Mutation[*T]) ([]T, error) {
 	if s.collect == nil {
 		return nil, fmt.Errorf("%s: missing bulk scanner", s.table)
 	}
@@ -123,24 +123,24 @@ func (s StoreFor[T, D]) InsertAll(ctx context.Context, db D, rows []Row[T], opts
 
 // BuildInsert applies the generated write policy to a nonempty batch.
 // The statement has no RETURNING clause until the caller supplies one.
-func (s StoreFor[T, D]) BuildInsert(rows []Row[T], opts InsertOptions[T]) (arel.Mutation[T], error) {
+func (s StoreFor[T, D]) BuildInsert(rows []Row[T], opts InsertOptions[T]) (arel.Mutation[*T], error) {
 	if len(rows) == 0 {
-		return arel.Mutation[T]{}, fmt.Errorf("%s: cannot build an empty bulk write", s.table)
+		return arel.Mutation[*T]{}, fmt.Errorf("%s: cannot build an empty bulk write", s.table)
 	}
 	if opts.Strict && (opts.UniqueIndex != "" || opts.UniqueBy != nil || len(opts.IndexWhere) > 0) {
-		return arel.Mutation[T]{}, fmt.Errorf("%s: strict insert cannot skip conflicts", s.table)
+		return arel.Mutation[*T]{}, fmt.Errorf("%s: strict insert cannot skip conflicts", s.table)
 	}
 	if opts.SkipTimestamps {
 		s.timestamps, s.updateOnly = nil, nil
 	}
 	m, _, err := s.bulkRows(rows, opts.CreateFrom)
 	if err != nil {
-		return arel.Mutation[T]{}, err
+		return arel.Mutation[*T]{}, err
 	}
 	if !opts.Strict {
 		m, _, err = s.conflict(m, opts.UniqueIndex, opts.UniqueBy, opts.IndexWhere, false)
 		if err != nil {
-			return arel.Mutation[T]{}, err
+			return arel.Mutation[*T]{}, err
 		}
 	}
 	return m, nil
@@ -161,27 +161,27 @@ func (s StoreFor[T, D]) UpsertAll(ctx context.Context, db D, rows []Row[T], opts
 
 // BuildUpsert applies the generated write policy to a nonempty batch.
 // The statement has no RETURNING clause until the caller supplies one.
-func (s StoreFor[T, D]) BuildUpsert(rows []Row[T], opts UpsertOptions[T]) (arel.Mutation[T], error) {
+func (s StoreFor[T, D]) BuildUpsert(rows []Row[T], opts UpsertOptions[T]) (arel.Mutation[*T], error) {
 	if len(rows) == 0 {
-		return arel.Mutation[T]{}, fmt.Errorf("%s: cannot build an empty bulk write", s.table)
+		return arel.Mutation[*T]{}, fmt.Errorf("%s: cannot build an empty bulk write", s.table)
 	}
 	if opts.SkipTimestamps {
 		s.timestamps, s.updateOnly = nil, nil
 	}
 	m, supplied, err := s.bulkRows(rows, opts.CreateFrom)
 	if err != nil {
-		return arel.Mutation[T]{}, err
+		return arel.Mutation[*T]{}, err
 	}
 	m, keys, err := s.conflict(m, opts.UniqueIndex, opts.UniqueBy, opts.IndexWhere, true)
 	if err != nil {
-		return arel.Mutation[T]{}, err
+		return arel.Mutation[*T]{}, err
 	}
 	changes, err := s.conflictChanges(supplied, keys, opts)
 	if err != nil {
-		return arel.Mutation[T]{}, err
+		return arel.Mutation[*T]{}, err
 	}
 	if opts.UpdateWhere != nil && (len(opts.UpdateWhere) == 0 || len(changes) == 0) {
-		return arel.Mutation[T]{}, fmt.Errorf("%s: UpdateWhere requires predicates and conflict assignments", s.table)
+		return arel.Mutation[*T]{}, fmt.Errorf("%s: UpdateWhere requires predicates and conflict assignments", s.table)
 	}
 	return m.Set(changes...).Where(opts.UpdateWhere...), nil
 }
@@ -246,8 +246,8 @@ func columnNames[T any](cols Targets[T]) ([]string, error) {
 
 // Compare the column sets after applying the scope and before adding
 // generated timestamps. Only supplied columns participate in upsert updates.
-func (s StoreFor[T, D]) bulkRows(input []Row[T], source arel.Source[T]) (arel.Mutation[T], Row[T], error) {
-	m := arel.Insert[T](s.schema, s.table)
+func (s StoreFor[T, D]) bulkRows(input []Row[T], source arel.Source[*T]) (arel.Mutation[*T], Row[T], error) {
+	m := arel.Insert[*T](s.schema, s.table)
 	var scope Row[T]
 	if source != nil {
 		fields, err := source.Query().ScopeForCreate(s.schema, s.table)
@@ -320,11 +320,11 @@ func (s StoreFor[T, D]) WithPostgresBinaryEquality(send map[string]string) Store
 func (s StoreFor[T, D]) sameOnConflict(name string) Predicate[T] {
 	send := s.binarySend[name]
 	if send == "" {
-		return arel.ColumnSameAsExcluded[T](name)
+		return arel.ColumnSameAsExcluded[*T](name)
 	}
-	col := arel.Column[T, any](name)
-	current := arel.CallIn[T, []byte]("pg_catalog", send, col)
-	proposed := arel.CallIn[T, []byte]("pg_catalog", send, col.Excluded())
+	col := arel.Column[*T, any](name)
+	current := arel.CallIn[*T, []byte]("pg_catalog", send, col)
+	proposed := arel.CallIn[*T, []byte]("pg_catalog", send, col.Excluded())
 	return current.IsNotDistinctFromExpr(proposed)
 }
 
@@ -335,7 +335,7 @@ func (s StoreFor[T, D]) upsertChanges(names, keys []string) Row[T] {
 	})
 	var same Predicate[T]
 	for i, name := range names {
-		changes = append(changes, arel.ColumnSetExcluded[T](name))
+		changes = append(changes, arel.ColumnSetExcluded[*T](name))
 		if len(autoStamps) == 0 {
 			continue
 		}
@@ -347,10 +347,10 @@ func (s StoreFor[T, D]) upsertChanges(names, keys []string) Row[T] {
 		}
 	}
 	if s.versioned {
-		changes = append(changes, arel.ColumnIncrement[T]("lock_version", 1))
+		changes = append(changes, arel.ColumnIncrement[*T]("lock_version", 1))
 	}
 	for _, name := range autoStamps {
-		changes = append(changes, arel.ColumnSetWhen[T](name, same, s.clock(name, s.touch)))
+		changes = append(changes, arel.ColumnSetWhen[*T](name, same, s.clock(name, s.touch)))
 	}
 	return changes
 }
