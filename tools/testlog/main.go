@@ -204,7 +204,7 @@ func (c *checker) handlePackageOutput(pkg, output string) {
 
 func (c *checker) handleSkip(e testEvent) {
 	if e.Test == "" {
-		if c.req.noSkips && !c.noFiles[e.Package] {
+		if !c.noFiles[e.Package] {
 			fmt.Fprintf(c.out, "SKIP %s (package)\n", e.Package)
 			c.unexpected++
 		}

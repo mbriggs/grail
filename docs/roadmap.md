@@ -125,7 +125,7 @@ unless a reproduced crash, silent write or data loss warrants interruption.
   edit. [Scaffold tests](../cmd/grail/scaffold_test.go) reproduce the partial
   write and check that repairing the directory permits a retry.
 - [x] **SQLite module boundary.** [One module](../DECISIONS.md#d21-use-one-go-module-for-grail-and-its-examples)
-  runs all 88 required tests, including ten in the SQLite example.
+  keeps all ten SQLite example checks in the root gate.
   [The example and standalone apps](../COVERAGE.md#sqlite-module-trial)
   exercise the checkout CLI and generated app wrapper respectively.
   SQLite record builds still include pgx.

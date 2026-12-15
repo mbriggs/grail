@@ -214,10 +214,12 @@ func TestPackageSkips(t *testing.T) {
 		if empty {
 			line = `{"Action":"output","Package":"b","Output":"?   \tb\t[no test files]\n"}`
 		}
-		var out bytes.Buffer
-		err := checkWith(strings.NewReader(fmt.Sprintf(events, line)), &out, func(string) string { return "" }, requirements{noSkips: true})
-		if (err == nil) != empty || (!empty && !strings.Contains(out.String(), "SKIP b")) {
-			t.Fatal(err, out.String())
+		for _, strict := range []bool{false, true} {
+			var out bytes.Buffer
+			err := checkWith(strings.NewReader(fmt.Sprintf(events, line)), &out, func(string) string { return "" }, requirements{noSkips: strict})
+			if (err == nil) != empty || (!empty && !strings.Contains(out.String(), "SKIP b")) {
+				t.Fatalf("strict=%t empty=%t: %v %s", strict, empty, err, out.String())
+			}
 		}
 	}
 }

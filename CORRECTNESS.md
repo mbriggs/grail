@@ -103,8 +103,8 @@ for reference comparisons, fault injection, fuzzing and cost checks.
 
 Run `bin/verify` from a checkout. Fast mode runs 74 required tests across ten
 packages, including 10 in `examples/sqlite`, with the race detector
-and shuffled test order. Full mode adds 14 required checks across Campfire,
-Stockroom, `recordgen` and `richtext` (88 required tests total),
+and shuffled test order. Full mode adds 22 checks for applications,
+code generation, input handling, views and verification tools (96 total),
 then runs `go vet`, the repository-wide race suite and the CRAP gate. Fast and full
 modes check package-qualified test names through [testlog](tools/testlog/main.go),
 attaching each package's `shuffle=SEED` directly to its summary and failure lines.
@@ -146,9 +146,17 @@ packages for Windows amd64 without running the binaries. It also runs
 HTTP response body leaks and duration multiplication.
 
 `bin/verify fuzz` discovers every `Fuzz*` target
-in the module and fuzzes each one for five seconds by default.
+in the module and fuzzes each one for five seconds by default. It rejects
+fewer than 30 targets. A count cannot detect one target replacing another.
+Fuzz workers run outside testlog without the race detector. Full mode
+runs the seed corpus under the race detector.
 Full mode lists skipped tests and fails on unexpected skips. Only missing external
 reference dependencies are optional, and the required histories always fail on skips.
+All modes using testlog reject package skips except Go’s no-test-files
+diagnostic. For optional references, make the first diagnostic name the
+missing environment variable followed by a space, as in
+`t.Skip("set GRAIL_RAILS_ROOT for the comparison")`. See the
+[recognized dependencies](tools/testlog/main.go) and Node exception.
 
 [Reference CI](.github/workflows/reference.yml) runs `bin/verify external` on a
 nightly schedule and manual dispatch. It runs all packages with the race
@@ -187,7 +195,9 @@ body counts toward the callback. Generated files and test files are excluded.
 
 Full runs flag newly uncovered functions against the [reviewed inventory](tools/crap/zero.txt).
 Use `bin/verify report --zero-cov` to inspect all zero-coverage functions.
-A new gap is a review signal even if an unrelated gap disappears. Entries
+The inventory is advisory. A new gap prints a diagnostic even if another
+gap disappears. Neither new nor stale entries fail CI. The checker does
+not report stale entries. Compare the report before updating it. Entries
 never exempt code from the CRAP gate. Remove entries as tests land. Review
 new gaps individually before adding their reported keys. Keys include the
 file and function name. Literals also carry a source hash because another
@@ -200,11 +210,12 @@ Run these from the same checkout with a consistent Go version and CPU budget.
 
 ```sh
 bin/bench-compile
+bin/bench-compile scale
 go test ./arel -run '^$' -bench '^BenchmarkQuery$' -benchmem -count=5
 ```
 
 The compile check resolves dependencies first, then invokes the Go compiler
-on Campfire's chat package five times (`GRAIL_BENCH_RUNS`) with six compiler
+on Campfire chat or 100 synthetic tables five times (`GRAIL_BENCH_RUNS`) with six compiler
 workers by default. It prints the host core count and load average, per-run
 timings, median and range, archive bytes and symbol count for that package alone.
 The archive includes compiler metadata. The linked server has a different size.
@@ -212,3 +223,9 @@ The archive includes compiler metadata. The linked server has a different size.
 Compare median and range before and after edits. The runtime benchmark isolates
 query construction and SQL generation from database latency. Recheck both
 when upgrading Go or changing the inlining boundaries in Arel.
+
+Use the [fixed baselines](docs/record.md#pointer-tag-baseline) and
+[D23](DECISIONS.md#d23-use-build-costs-to-guide-review). Investigate
+roughly 5% growth in archive size or repeatable edit-to-test time,
+including cumulative growth. Record machine load, schema and toolchain
+changes before attributing a timing difference to the implementation.

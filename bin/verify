@@ -82,8 +82,8 @@ if [ "$mode" = fuzz ]; then
     done <"$tmp/packages" >"$targets"
     sort -u "$targets" -o "$targets"
     count=$(wc -l <"$targets" | tr -d ' ')
-    if [ "$count" -lt 18 ]; then
-        echo "expected at least 18 fuzz targets, discovered $count" >&2
+    if [ "$count" -lt 30 ]; then
+        echo "expected at least 30 fuzz targets, discovered $count" >&2
         exit 1
     fi
     echo "fuzzing $count targets (fuzztime=$fuzztime parallel=$fuzz_parallel jobs=$fuzz_jobs)"
@@ -297,8 +297,16 @@ grail/recordgen.TestAssociations
 grail/recordgen.TestThroughTypeErrors
 grail/recordgen.TestSQLiteAssociations
 grail/richtext.TestContent
-grail/richtext.TestPlainText"
-    set -- "$@" ./examples/campfire ./examples/campfire/web ./examples/store ./recordgen ./richtext
+grail/richtext.TestPlainText
+grail/signed.TestRotation
+grail/params.TestRepeatedAndMalformedScalars
+grail/web.TestMaskedSessionToken
+grail/web.TestForwardingBoundary
+grail/internal/view.TestBlockContext
+grail/tools/testlog.TestPackageSkips
+grail/tools/testlog.TestIncompleteStreams
+grail/tools/crap.TestClosureAttribution"
+    set -- "$@" ./examples/campfire ./examples/campfire/web ./examples/store ./recordgen ./richtext ./signed ./params ./internal/view ./tools/testlog ./tools/crap
 fi
 
 test_pattern() {

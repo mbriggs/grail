@@ -363,7 +363,7 @@ pgx and pgxpool. This counts compiler dependencies, not linked bytes.
 
 ## Verification boundaries
 
-All 29 fuzz targets passed a five-second smoke run per target. The new
+All 30 fuzz targets passed a five-second smoke run per target. The new
 [image](storage/file_test.go) checks decode the resulting PNG and bound its
 dimensions. [WebSocket](actioncable/command_test.go) tests feed raw frames
 and wrap mutated action data in valid commands. [CSRF](web/csrf_test.go)
