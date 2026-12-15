@@ -3,7 +3,6 @@ package inventory
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,6 +21,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"grail/internal/mailbox"
 	"grail/internal/outbound"
 	"grail/internal/testdb"
 	"grail/record"
@@ -32,7 +32,7 @@ import (
 func TestRestockMail(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
-	_, err := db.Exec(ctx, `CREATE TABLE receipts(message_id text, checksum bytea, PRIMARY KEY(message_id,checksum))`)
+	_, err := db.Exec(ctx, mailbox.Schema)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,10 +129,10 @@ func TestRestockMail(t *testing.T) {
 	inbound := func(token string) string {
 		return "Message-ID: <reply@example.org>\r\nTo: stop+" + token + "@example.org\r\n\r\nstop"
 	}
-	// Rollback must release both the subscription and the duplicate marker.
+	// Rollback must release both the job and the duplicate marker.
 	abort := errors.New("abort delivery")
 	err = record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
-		applied, err := routeStop(ctx, tx, inbound(first))
+		applied, err := mailbox.Receive(ctx, tx, []byte(inbound(first)))
 		if err != nil || !applied {
 			return fmt.Errorf("first delivery %v: %w", applied, err)
 		}
@@ -148,7 +148,7 @@ func TestRestockMail(t *testing.T) {
 	results := make(chan result, 2)
 	for range 2 {
 		go func() {
-			applied, err := routeStop(ctx, db, inbound(first))
+			applied, err := mailbox.Receive(ctx, db, []byte(inbound(first)))
 			results <- result{applied, err}
 		}()
 	}
@@ -156,6 +156,30 @@ func TestRestockMail(t *testing.T) {
 	if a.err != nil || b.err != nil || a.applied == b.applied {
 		t.Fatalf("duplicate results %+v %+v", a, b)
 	}
+	// A handler failure must restore the subscriber, then retry the same receipt.
+	worked, err := mailbox.ProcessOne(ctx, db, func(ctx context.Context, tx pgx.Tx, msg *mail.Message) error {
+		if err := routeStop(ctx, tx, msg); err != nil {
+			return err
+		}
+		return abort
+	})
+	if !worked || !errors.Is(err, abort) {
+		t.Fatal(worked, err)
+	}
+	unsubscribe := func(expected int) {
+		t.Helper()
+		if worked, err := mailbox.ProcessOne(ctx, db, routeStop); !worked || err != nil {
+			t.Fatal(worked, err)
+		}
+		if worked, err := mailbox.ProcessOne(ctx, db, routeStop); worked || err != nil {
+			t.Fatal(worked, err)
+		}
+		var delivered int
+		if err := db.QueryRow(ctx, "SELECT count(*) FROM inbound_emails WHERE status='delivered'").Scan(&delivered); err != nil || delivered != expected {
+			t.Fatal(delivered, err)
+		}
+	}
+	unsubscribe(1)
 	work(true, nil)
 	work(false, nil)
 	if attempts.Load() != 1 {
@@ -171,37 +195,28 @@ func TestRestockMail(t *testing.T) {
 	if attempts.Load() != 3 {
 		t.Fatal("expected one accepted delivery")
 	}
-	if applied, err := routeStop(ctx, db, inbound(second)); err != nil || !applied {
-		t.Fatal(applied, err)
-	}
-}
-
-func routeStop(ctx context.Context, db record.DB, raw string) (bool, error) {
-	msg, err := mail.ReadMessage(strings.NewReader(raw))
-	if err != nil {
-		return false, err
-	}
-	to, err := msg.Header.AddressList("To")
-	if err != nil || len(to) != 1 {
-		return false, errors.New("expected one recipient")
-	}
-	local, domain, _ := strings.Cut(to[0].Address, "@")
-	token, ok := strings.CutPrefix(local, "stop+")
-	if !ok || domain != "example.org" || token == "" {
-		return false, errors.New("unroutable")
-	}
-	sum := sha256.Sum256([]byte(raw))
-	return record.Transaction(ctx, db, func(tx pgx.Tx) (bool, error) {
-		tag, err := tx.Exec(ctx, `INSERT INTO receipts VALUES($1,$2) ON CONFLICT DO NOTHING`, msg.Header.Get("Message-ID"), sum[:])
-		if err != nil || tag.RowsAffected() == 0 {
-			return false, err
+	relay := httptest.NewTLSServer(mailbox.Relay{DB: db, Password: "local", MaxBytes: 4096})
+	defer relay.Close()
+	for range 2 {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, relay.URL, strings.NewReader(inbound(second)))
+		if err != nil {
+			t.Fatal(err)
 		}
-		n, err := Subscribers.Where(Subscribers.Token.Eq(token)).DeleteAll(ctx, tx)
-		if err == nil && n != 1 {
-			return false, errors.New("subscription missing")
+		req.SetBasicAuth("actionmailbox", "local")
+		req.Header.Set("Content-Type", "message/rfc822")
+		resp, err := relay.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
 		}
-		return n == 1, err
-	})
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNoContent {
+			t.Fatal(resp.Status)
+		}
+	}
+	unsubscribe(2)
+	if exists, err := Subscribers.Where(Subscribers.Token.Eq(second)).Exists(ctx, db); err != nil || exists {
+		t.Fatal(exists, err)
+	}
 }
 
 func alternatives(msg *mail.Message) (string, string, error) {
@@ -309,6 +324,20 @@ func BenchmarkRestockPreview(b *testing.B) {
 	for b.Loop() {
 		if _, err := m.Preview(); err != nil {
 			b.Fatal(err)
+		}
+	}
+}
+
+func TestUnsubscribeAddress(t *testing.T) {
+	t.Parallel()
+	const stop = "stop+token@example.org"
+	for _, header := range []string{"To: " + stop + ", x@example.org", "To: " + stop + "\r\nTo: x@example.org", "To: stop+token@example.net", "To: stop+@example.org", "Cc: " + stop} {
+		msg, err := mail.ReadMessage(strings.NewReader(header + "\r\n\r\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := routeStop(t.Context(), nil, msg); !errors.Is(err, mailbox.ErrBounce) {
+			t.Errorf("%s: %v", header, err)
 		}
 	}
 }

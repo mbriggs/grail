@@ -1,0 +1,162 @@
+package mailbox
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/mail"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"grail/internal/testdb"
+	"grail/job"
+)
+
+func TestRelay(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), testdb.Postgres(t, job.Migrations())
+	const source = "To: abc@example.org\r\n\r\nbody"
+	relay := Relay{DB: db, Password: "secret", MaxBytes: int64(len(source))}
+	send := func(handler Relay, password, kind, body string, want int, change func(*http.Request)) {
+		t.Helper()
+		reader := strings.NewReader(body)
+		r := httptest.NewRequest(http.MethodPost, "https://example.org/", reader)
+		r.ContentLength = -1
+		r.SetBasicAuth("actionmailbox", password)
+		r.Header.Set("Content-Type", kind)
+		if change != nil {
+			change(r)
+		}
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if w.Code != want || (want == 401 && w.Header().Get("WWW-Authenticate") == "") {
+			t.Fatalf("got %d, want %d", w.Code, want)
+		}
+		if want >= 400 && want != 500 && want != 413 && reader.Len() != len(body) {
+			t.Fatal("read rejected body")
+		}
+	}
+	const kind = "message/rfc822"
+	send(Relay{}, "", kind, source, 404, nil)
+	send(relay, "secret", kind, source, 404, func(r *http.Request) { r.TLS = nil })
+	send(relay, "secret", kind, source, 405, func(r *http.Request) { r.Method = "GET" })
+	send(relay, "wrong", kind, source, 401, nil)
+	send(relay, "secret", kind, source, 401, func(r *http.Request) { r.SetBasicAuth("other", "secret") })
+	send(relay, "secret", "text/plain", source, 415, nil)
+	send(relay, "secret", kind, "", 400, nil)
+	send(relay, "secret", kind, source+"!", 413, nil)
+	send(relay, "secret", kind, source, 500, nil)
+	if _, err := db.Exec(ctx, Schema); err != nil {
+		t.Fatal(err)
+	}
+	// Fail inside enqueue after inserting the receipt.
+	if _, err := db.Exec(ctx, `ALTER TABLE grail_jobs.pending ADD CONSTRAINT reject_mail CHECK (queue <> 'grail.mailbox.route')`); err != nil {
+		t.Fatal(err)
+	}
+	send(relay, "secret", kind, source, 500, nil)
+	if _, err := db.Exec(ctx, `ALTER TABLE grail_jobs.pending DROP CONSTRAINT reject_mail`); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		send(relay, "secret", kind, source, 204, nil)
+	}
+	var raw []byte
+	if err := db.QueryRow(ctx, `SELECT source FROM inbound_emails WHERE status='pending'`).Scan(&raw); err != nil || string(raw) != source {
+		t.Fatal(raw, err)
+	}
+	var count int
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM grail_jobs.pending`).Scan(&count); err != nil || count != 1 {
+		t.Fatal(count, err)
+	}
+}
+
+func TestReceiptLifecycle(t *testing.T) {
+	t.Parallel()
+	transient := errors.New("retry")
+	for _, tc := range []struct {
+		name    string
+		results []error
+		status  string
+	}{
+		{"success", []error{nil}, "delivered"},
+		{"retry", []error{transient, nil}, "delivered"},
+		{"reject", []error{ErrBounce}, "bounced"},
+		{"exhaust", []error{transient, transient}, "failed"},
+		{"malformed", []error{ErrBounce}, "bounced"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctx, db := t.Context(), testdb.Postgres(t, job.Migrations())
+			if _, err := db.Exec(ctx, Schema+"; CREATE TABLE effects(id int)"); err != nil {
+				t.Fatal(err)
+			}
+			raw := []byte("To: ada@example.org\r\n\r\nhello")
+			if tc.name == "malformed" {
+				raw = []byte("broken header\r\n\r\n")
+			}
+			receive := func(want bool) {
+				t.Helper()
+				if fresh, err := Receive(ctx, db, raw); err != nil || fresh != want {
+					t.Fatal(fresh, err)
+				}
+			}
+			purge := func(before time.Time, want int64) {
+				t.Helper()
+				if n, err := Purge(ctx, db, before); err != nil || n != want {
+					t.Fatal(n, err)
+				}
+			}
+			future := time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)
+			receive(true)
+			for i, cause := range tc.results {
+				receive(false)
+				purge(future, 0)
+				called := false
+				worked, err := ProcessOne(ctx, db, func(ctx context.Context, tx pgx.Tx, msg *mail.Message) error {
+					called = true
+					body, err := io.ReadAll(msg.Body)
+					if err != nil || string(body) != "hello" {
+						t.Fatal(string(body), err)
+					}
+					var status string
+					if err := tx.QueryRow(ctx, "SELECT status FROM inbound_emails").Scan(&status); err != nil || status != "processing" {
+						t.Fatal(status, err)
+					}
+					// A different session sees only the committed pending receipt.
+					purge(future, 0)
+					if _, err := tx.Exec(ctx, "INSERT INTO effects VALUES(1)"); err != nil {
+						t.Fatal(err)
+					}
+					return cause
+				})
+				// A successful terminal callback consumes the job and its error.
+				want := cause
+				if i == len(tc.results)-1 {
+					want = nil
+				}
+				if !worked || !errors.Is(err, want) || called != (tc.name != "malformed") {
+					t.Fatal(worked, err, called)
+				}
+			}
+			if worked, err := ProcessOne(ctx, db, nil); worked || err != nil {
+				t.Fatal(worked, err)
+			}
+			var status string
+			var processed time.Time
+			var effects int
+			if err := db.QueryRow(ctx, "SELECT status,processed_at,(SELECT count(*) FROM effects) FROM inbound_emails").Scan(&status, &processed, &effects); err != nil || status != tc.status {
+				t.Fatal(status, err)
+			}
+			if effects > 1 || (effects == 1) != (status == "delivered") {
+				t.Fatal(effects)
+			}
+			receive(false)
+			purge(processed, 0)
+			purge(processed.Add(time.Microsecond), 1)
+		})
+	}
+}

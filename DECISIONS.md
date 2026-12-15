@@ -1169,3 +1169,45 @@ archive by 120,026. Three 300 ms BenchmarkRestockPreview runs used 132
 allocations and about 9 KB per preview. Preview issues no SQL. Each send
 attempt uses one subscriber read in addition to the job protocol.
 Recheck these costs when removing the trial wrapper.
+
+### D51. Where does inbound delivery commit?
+
+Recommend acknowledging a relay request after committing the source and
+a routing job together. Let the application route the parsed message in
+a separate transaction. For a database-only handler the proposed call is
+the same as the [internal trial](internal/mailbox/inbound.go).
+
+```go
+mux.Handle("/inbound", mailbox.Relay{DB: pool, Password: password, MaxBytes: 1 << 20})
+// In the worker
+worked, err := mailbox.ProcessOne(ctx, pool, routeStop)
+```
+
+A synchronous handler would avoid a queue but make the provider wait for
+application work and own its retries. Rails enqueues routing after commit
+and stores raw mail through Active Storage. Keeping bytes and jobs in
+PostgreSQL closes the gap between acceptance and scheduling. It costs
+database space and requires a worker on the same database. External
+effects still need separate delivery jobs or idempotency.
+
+The worker sees processing inside the handler transaction. Other sessions
+see pending until success commits or the runner records a bounce or
+exhausted failure after rollback. Bounce records rejection without
+sending mail. The trial retries once immediately. Before shipping, let
+the application select delays and attempts using existing job policy.
+
+Recommend deleting the raw source and duplicate marker together at an
+explicit cutoff, as in the [Stockroom trial](examples/store/README.md#preview-and-delivery).
+Late repeats can then run again. Retaining digests longer would need a
+second retention policy. Unlike Rails' end-of-day rounding, equality at
+the cutoff preserves the receipt.
+
+The trial replaces a test-only receipt insert and inline delete with 139
+internal Go lines and a 29-line application handler. It adds no public
+framework or generated types. An overlay omitting the handler measured
+16,716 fewer inventory archive bytes and 16,512 fewer Stockroom binary
+bytes on macOS arm64. Compile latency remains unmeasured. Beyond job SQL,
+a new delivery inserts one receipt and updates it twice on success. Three
+300 ms local PostgreSQL runs accepting distinct short messages and routing
+each to an empty handler used 174 allocations and about 13.5 KB per pair.
+That excludes HTTP, TLS and application SQL.

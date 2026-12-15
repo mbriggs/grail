@@ -1,0 +1,29 @@
+package inventory
+
+import (
+	"context"
+	"net/mail"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"grail/internal/mailbox"
+)
+
+// Stockroom accepts one unsubscribe address per reply. The subscription
+// token authorizes the change, independent of the sender's From header.
+func routeStop(ctx context.Context, tx pgx.Tx, msg *mail.Message) error {
+	to, err := msg.Header.AddressList("To")
+	if err != nil || len(msg.Header["To"]) != 1 || len(to) != 1 {
+		return mailbox.ErrBounce
+	}
+	local, domain, _ := strings.Cut(to[0].Address, "@")
+	token, ok := strings.CutPrefix(local, "stop+")
+	if !ok || !strings.EqualFold(domain, "example.org") || token == "" {
+		return mailbox.ErrBounce
+	}
+	n, err := Subscribers.Where(Subscribers.Token.Eq(token)).DeleteAll(ctx, tx)
+	if err == nil && n != 1 {
+		return mailbox.ErrBounce
+	}
+	return err
+}

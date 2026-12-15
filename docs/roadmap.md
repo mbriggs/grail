@@ -4,9 +4,9 @@ The [design principles](../DESIGN.md#governing-principles) govern this
 roadmap. Reviews suggest work. Prioritize it by the application behavior
 at risk, the evidence we can establish and the complexity we can remove.
 
-The verification and build baselines are in place. The scaffold and inline
-reference trials await D48 and D49. Continue independent work with mail
-integration. Use the [fixed workloads](record.md#pointer-tag-baseline)
+The verification and build baselines are in place. The scaffold, inline
+reference and mail trials await D48–D51. Continue independent work on
+SQLite worker semantics. Use the [fixed workloads](record.md#pointer-tag-baseline)
 to assess the cost of new public APIs.
 Fix reproduced correctness defects as they surface. Close items with
 evidence in the [coverage ledger](../COVERAGE.md), [record specification](record.md)
@@ -344,10 +344,6 @@ can involve a package, editable generated code or a library integration.
   Exercise compose and edit through authorized message operations, search,
   notifications and broadcasts. Check cache isolation across membership
   changes and replace the test-only lookup path.
-- [x] **Outbound and inbound mail.** [Stockroom trial](../examples/store/inventory/mail_test.go)
-  sends MIME to a local HTTP provider, unsubscribes after a 503 and
-  suppresses the retry. Concurrent duplicate inbound deliveries commit
-  one unsubscribe.
 - [x] **Local delivery (D20).** [Outbound capture](../mailer/capture.go)
   moved to `mailer`. Both application commands still read the same deliveries.
 - [x] **Outbound mail trial.** [Stockroom](../examples/store/README.md#preview-and-delivery)
@@ -355,9 +351,13 @@ can involve a package, editable generated code or a library integration.
   Mailer. A local HTTP transport exercises retries and unsubscribe.
 - [ ] **Outbound API.** Resolve [D50](../DECISIONS.md#d50-what-should-an-outbound-message-own).
   Exercise the public encoder and capture through Stockroom and Campfire.
-- [ ] **Inbound mail.** Route authenticated, size-limited ingress through
-  `mailbox` to a handler. Repeat unsubscribe and duplicate delivery checks.
-  Cover status transitions, retries and raw message retention.
+- [x] **Inbound trial.** [Stockroom](../examples/store/inventory/mail_test.go)
+  routes duplicate replies through a local TLS relay. [PostgreSQL checks](../internal/mailbox/inbound_test.go)
+  cover authentication, size limits, enqueue failure, processing, retries,
+  bounce, exhaustion and retention.
+- [ ] **Inbound integration.** Resolve [D51](../DECISIONS.md#d51-where-does-inbound-delivery-commit).
+  Exercise the installed schema, public relay, worker and cleanup together.
+  Verify redelivery after purge and recovery when terminal bookkeeping fails.
 - [ ] **Generated authentication.** Use the mail integration to deliver
   password resets. Exercise throttling, return paths, rotation, revocation
   and expiry. Regenerate records without overwriting editable handlers.

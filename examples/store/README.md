@@ -100,12 +100,19 @@ boundaries and choice of transfer encoding. [The internal encoder](../../interna
 accepts one bare recipient. It buffers the message. Inline images, SMTP
 and multiple recipients remain outside the trial.
 
-The test routes replies to `stop+<subscription token>@example.org`. It
-records Message-ID and a SHA-256 digest of the raw bytes in the same
-transaction as the unsubscribe. Rails uses SHA-1 for this comparison.
-Rolling back releases the receipt for retry. This fixture assumes one
-recipient and a supplied Message-ID. The example exposes no inbound
-endpoint and sends no mail over the network outside the test.
+The [reply trial](inventory/mail_test.go) mounts a password-protected
+[relay](../../internal/mailbox/inbound.go) on a local TLS test server.
+A 204 means PostgreSQL accepted the source and routing job together or
+already has that exact source. A SHA-256 digest covers all bytes, including
+any Message-ID. A missing ID needs no substitute. Changed bytes with the
+same ID create a separate receipt.
+
+[Stockroom](inventory/inbound.go) accepts one To address of the form
+`stop+<subscription token>@example.org`. If the handler fails, its
+unsubscribe rolls back. The trial retries once. A successful unsubscribe
+suppresses the next outbound retry after a provider failure. Purging a
+terminal receipt also ends duplicate suppression. Stockroom's normal
+server mounts no relay and starts no inbound worker.
 
 ## Follow a request
 
