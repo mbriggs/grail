@@ -6,7 +6,7 @@ at risk, the evidence we can establish and the complexity we can remove.
 
 The verification and build baselines are in place. Follow Stockroom and
 Campfire requests through controllers, views and forms, continuing with
-view inputs and validation. Use the [fixed workloads](record.md#pointer-tag-baseline)
+the scaffold helper trial. Use the [fixed workloads](record.md#pointer-tag-baseline)
 to assess the cost of new public APIs.
 Fix reproduced correctness defects as they surface. Close items with
 evidence in the [coverage ledger](../COVERAGE.md), [record specification](record.md)
@@ -210,13 +210,12 @@ application before promoting shared controller and form conventions.
   use isolated inputs, a shared receiver and caller scope on yield.
   Check page, helper and action calls against the same partial and
   compare contextual escaping with handwritten templates.
-- [ ] **View inputs and validation (D34–38).** Reject shadowing, bad fields,
-  arguments and block types before publication. Keep complex predicates
-  in Go. Compare source errors and rename support with Go helpers before
-  growing the expression grammar. Test application extensions through
-  the same mechanism as built-ins. Use source diagnostics, named capture
-  and cached blocks to evaluate D35 against plain Go templates.
-  Run actual Campfire templates to choose essential expressions.
+- [x] **View inputs and validation (D34–38).** [Helper diagnostics](view-study.md#helper-validation-and-renames)
+  compare Go renames and inactive branches with plain templates. Check
+  application callbacks during named capture and fragment reuse.
+  [Loop tests](../internal/view/loop_test.go) reject shadowing and
+  [block tests](../internal/view/view_test.go) reject invalid signatures.
+  Keep complex predicates in Go.
 - [x] **Callback lifetime (D42).** [Barrier tests](../internal/view/callback_test.go)
   cover overlapping calls, reentry, helper exit during a call and late
   invocation after success, error or panic. [Costs and limits](view-study.md#callback-lifetime)

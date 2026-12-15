@@ -83,6 +83,13 @@ and 429. [Turbo Streams](examples/campfire/notices_test.go),
 
 ## Controller dispatch
 
+[Helper diagnostics and rename checks](docs/view-study.md#helper-validation-and-renames)
+cover the inactive audio branch and an application-defined block helper
+used both during named capture and in a shared fragment. Run
+`go test -race ./internal/view ./examples/campfire/web -run 'Test(FragmentViewerIsolation|AttachmentHelperDiagnostics)$'`.
+These checks catch invalid markup at load time. Go tooling still leaves
+references inside view files untouched.
+
 [Stockroom in Chrome](examples/store/testdata/products.mjs) submits
 native forms through the real router. A 422 preserves raw text and links
 the count error to its input. A corrected create consumes its notice

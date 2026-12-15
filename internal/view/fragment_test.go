@@ -170,14 +170,19 @@ ARGV.each { |file| print digest(file) == base ? "hit " : "miss " }
 	}
 }
 
-// The layout reads named content both before and after the shared output.
-// Only a label and stateless helper cross the cache boundary.
+// The same application-defined callback can run through an embedded
+// page helper and directly on a request-free fragment receiver.
+func (sharedHelper) WithLabel(text string, yield func(string) (template.HTML, error)) (template.HTML, error) {
+	return yield("label: " + text)
+}
+
 type viewer struct {
+	sharedHelper
 	view.Content
-	snapshot *view.Snapshot
-	store    *countedStore
-	Owner    bool
-	Token    string
+	snapshot    *view.Snapshot
+	store       *countedStore
+	Owner       bool
+	Name, Token string
 }
 
 func (v *viewer) Label(data string) (template.HTML, error) {
@@ -188,9 +193,22 @@ func (v *viewer) Label(data string) (template.HTML, error) {
 }
 
 func TestFragmentViewerIsolation(t *testing.T) {
+	// Render the layout directly in final order, with no capture or cache.
+	plain := template.Must(template.New("layout").Parse(
+		`<title>{{if .}}{{"<owner>"}} · {{end}}App</title>` +
+			`<meta name="viewer" content="label: {{if .}}{{"private\"&"}}{{else}}member{{end}}">` +
+			`<meta name="token" content="{{if .}}secret{{else}}member{{end}}">` +
+			`<b>label: {{"a<&"}}</b>{{if .}}<button>Edit</button>{{end}}end`))
 	files := labelFiles()
-	files["page.view"] = &fstest.MapFile{Data: []byte(`{% view.Append("head") do %}<meta content="{{ view.Token }}">{% end %}{{ view.Label(data) }}{% if view.Owner %}{% view.Replace("footer") do %}<button>Edit</button>{% end %}{% end %}{% view.Append("footer") do %}end{% end %}`)}
-	files["layout.view"] = &fstest.MapFile{Data: []byte(`<title>{% if view.PageTitle() != "" %}{{ view.PageTitle() }} · {% end %}App</title>{{ view.Section("head") }}{{ data }}{{ view.Section("footer") }}`)}
+	files["items/_text.view"] = &fstest.MapFile{Data: []byte(`{% view.WithLabel(data) do |text| %}<b>{{ text }}</b>{% end %}`)}
+	files["page.view"] = &fstest.MapFile{Data: []byte(`{% view.Append("head") do %}` +
+		`{% view.WithLabel(view.Name) do |text| %}<meta name="viewer" content="{{ text }}">{% end %}` +
+		`<meta name="token" content="{{ view.Token }}">{% end %}` +
+		`{{ view.Label(data) }}` +
+		`{% if view.Owner %}{% view.Replace("footer") do %}<button>Edit</button>{% end %}{% end %}` +
+		`{% view.Append("footer") do %}end{% end %}`)}
+	files["layout.view"] = &fstest.MapFile{Data: []byte(`<title>{% if view.PageTitle() != "" %}{{ view.PageTitle() }} · {% end %}App</title>` +
+		`{{ view.Section("head") }}{{ data }}{{ view.Section("footer") }}`)}
 	const page view.Entry[*viewer, string] = "page.view"
 	set, err := view.Load(files, label, view.WithLayout(page, "", func(lookup func(string) error) (string, error) { return "layout", lookup("layout") }))
 	if err != nil {
@@ -200,12 +218,12 @@ func TestFragmentViewerIsolation(t *testing.T) {
 		store := &countedStore{Memory: cache.NewMemory[template.HTML](4096)}
 		for _, owner := range []bool{firstOwner, !firstOwner, firstOwner} {
 			render := func(s *countedStore) template.HTML {
-				v := &viewer{snapshot: set.Snapshot(), Owner: owner, Token: "member", store: s}
+				v := &viewer{snapshot: set.Snapshot(), Owner: owner, Name: "member", Token: "member", store: s}
 				if owner {
-					v.Token = "private"
+					v.Name, v.Token = `private"&`, "secret"
 					v.Title("<owner>")
 				}
-				got, err := page.Render(v.snapshot, v, "<&")
+				got, err := page.Render(v.snapshot, v, "a<&")
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -215,12 +233,12 @@ func TestFragmentViewerIsolation(t *testing.T) {
 			if cold != warm || store.writes != 1 {
 				t.Fatal(cold, warm, store.writes)
 			}
-			want := `<title>App</title><meta content="member"><b>&lt;&amp;</b>end`
-			if owner {
-				want = `<title>&lt;owner&gt; · App</title><meta content="private"><b>&lt;&amp;</b><button>Edit</button>end`
+			var want strings.Builder
+			if err := plain.Execute(&want, owner); err != nil {
+				t.Fatal(err)
 			}
-			if string(warm) != want {
-				t.Fatalf("got %q want %q", warm, want)
+			if string(warm) != want.String() {
+				t.Fatalf("got %q want %q", warm, want.String())
 			}
 		}
 	}

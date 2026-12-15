@@ -225,3 +225,37 @@ func TestMessageMissingPreload(t *testing.T) {
 		}
 	}
 }
+
+// No filename means the editor never executes the audio branch. A bad
+// edit there must still stop publication of the whole view set.
+func TestAttachmentHelperDiagnostics(t *testing.T) {
+	const path = "templates/_file.view"
+	body, err := files.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const call = "view.AudioFile(data.Filename)"
+	source := fstest.MapFS{path: {Data: body}}
+	const file view.Entry[ApplicationHelper, messageCard] = path
+	set, err := view.Load(source, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := set.Snapshot()
+	for _, tc := range []struct{ expr, problem string }{
+		{"view.IsAudio(data.Filename)", "IsAudio"},
+		{"view.AudioFile(data.FileName)", "FileName"},
+		{"view.AudioFile(data.ByteSize)", "expects string"},
+		{"view.AudioFile()", "argument count"},
+	} {
+		source[path].Data = []byte(strings.Replace(string(body), call, tc.expr, 1))
+		err := set.Reload(source)
+		if err == nil || !strings.Contains(err.Error(), path+":2:1:") || !strings.Contains(err.Error(), tc.problem) || set.Snapshot() != original {
+			t.Errorf("%s: rejected at wrong site or invalid reload published: %v", tc.expr, err)
+		}
+	}
+	card := messageCard{fileCard: fileCard{Filename: "voice.mp3"}}
+	if got, err := file.Render(set.Snapshot(), ApplicationHelper{}, card); err != nil || !strings.Contains(string(got), "<audio ") {
+		t.Fatalf("previous template lost: %q, %v", got, err)
+	}
+}

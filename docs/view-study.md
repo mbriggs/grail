@@ -281,6 +281,55 @@ boosts were absent. Test explicit paths with those cases before changing
 the application. Profile allocation pressure and latency under actual
 traffic before revisiting another executor.
 
+## Helper validation and renames
+
+Keep the current expression subset. The two applications exercise
+field selection, named loops, boolean guards, method calls, partials and
+typed blocks. Campfire keeps file classification in
+[AudioFile](../examples/campfire/web/files.go) and combines paging and
+search state in [messageList](../examples/campfire/web/message_view.go).
+Neither needs more expression syntax.
+
+The [attachment check](../examples/campfire/web/message_view_test.go)
+mutates the real audio branch in `templates/_file.view`. A separate Go
+test overlay applied the same mutations to the previous
+[html/template](../examples/campfire/web/testdata/message_views.html)
+with the existing audioFile function registered. Each row below used
+a fresh parse. For the direct Go check, a call passing m.ByteSize to
+ApplicationHelper{}.AudioFile failed compilation at the argument.
+
+| Edit | Previous template | Grail reload |
+| --- | --- | --- |
+| Unknown helper | Parse failed at line 12 | Rejected at 2:1 |
+| Filename → FileName | Rendered without a file, failed at 12:15 with voice.mp3 | Rejected at 2:1 |
+| ByteSize instead of Filename | Rendered without a file, failed at 12:15 with voice.mp3 | Rejected at 2:1 |
+| Missing argument | Rendered without a file, failed at 12:5 with voice.mp3 | Rejected at 2:1 |
+
+The Grail location is the opening directive. The diagnostic names the
+bad field or method, or describes the argument mismatch. Every rejection
+retained the same snapshot and the original audio player still rendered.
+
+On `618238b`, gopls v0.24.0 dry runs on the Campfire web package showed
+the refactoring limit. Renaming AudioFile to IsAudio changed files.go
+and the Go test's function registration. Renaming messageCard.ClientMessageID
+to CorrelationID changed message_view.go and fragments_test.go. Neither
+edit touched markup. Applying the two diffs separately via `go test -overlay`
+let each package compile. Startup then failed at `_file.view:2:1` and
+`_article.view:1:141` respectively. A Go build alone cannot establish
+template validity. Include startup validation in the edit loop.
+
+The [extension check](../internal/view/fragment_test.go) implements
+WithLabel as an ordinary method taking a typed callback. The page embeds
+the helper alongside Content and calls WithLabel inside Append. A
+request-free shared partial calls the same method directly. The loader
+binds both callbacks through the same code. A plain html/template renders
+the expected output in final order, with no capture or caching. Both
+viewer orders match that output on misses, hits and uncached renders,
+including escaped attributes, title, token and owner controls. Keeping
+the private contributions outside the cached region follows the warning
+in Rails' `ActionView::Helpers::CaptureHelper#content_for`. The plain
+template is simpler when all data already arrives in layout order.
+
 ## Can the view language use one executor?
 
 The [D35 decision](../DECISIONS.md#d35-how-much-syntax-should-a-view-need)
