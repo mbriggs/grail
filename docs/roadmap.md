@@ -248,7 +248,11 @@ application before promoting shared controller and form conventions.
 - [x] **Scalar form binding (D5, D12, D44).** [Stockroom and scaffolds](view-study.md#scalar-form-binding)
   share conversion and permitted keys with partial edits. Verify rejected
   input and protected fields on PostgreSQL and SQLite.
-- [ ] **Other controls (D44).** Exercise list fields, textareas, selects,
+- [x] **Multiline text (D44).** [Textareas](../COVERAGE.md#multiline-text)
+  preserve initial blank lines and escape rejected input. Compare Rails,
+  submit in Chromium and edit a generated record on both databases.
+  [Measure the shared template](view-study.md#multiline-fields) on Stockroom.
+- [ ] **Other controls (D44).** Exercise list fields, selects,
   radios and multipart uploads. Keep file limits and password handling
   explicit. Compare a list presence marker with hidden scalar fallbacks.
 - [ ] **Form helpers (D41).** Compare the [helper inventory](view-study.md#action-view-helper-inventory)

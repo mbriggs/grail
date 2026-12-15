@@ -24,6 +24,7 @@ func profileFixture(n int) (*profileController, []chat.Room) {
 
 func TestProfileSections(t *testing.T) {
 	c, rooms := profileFixture(2)
+	c.user.Bio = "\nFirst"
 	for _, tc := range []struct {
 		rooms          []chat.Room
 		shared, direct bool
@@ -39,6 +40,9 @@ func TestProfileSections(t *testing.T) {
 		}
 		if body := w.Body.String(); !strings.Contains(body, "<title>Profile · Campfire</title>") || !strings.Contains(body, `<body class="settings profile">`) {
 			t.Fatalf("missing profile layout: %s", body)
+		}
+		if !strings.Contains(w.Body.String(), `<textarea name="user[bio]">`+"\n\nFirst</textarea>") {
+			t.Fatal("lost leading bio newline")
 		}
 		_, nav, ok := strings.Cut(w.Body.String(), `aria-label="Your rooms">`)
 		if !ok || strings.Contains(nav, "<h2>Rooms</h2>") != tc.shared || strings.Contains(nav, "<h2>Direct conversations</h2>") != tc.direct || strings.Contains(nav, "<hr>") != (tc.shared && tc.direct) {

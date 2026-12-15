@@ -3,7 +3,8 @@
 <h1>Profile</h1>
 {% if view.Alert != "" %}<p role="alert">{{ view.Alert }}</p>{% end %}
 <label>Name <input name="user[name]" autocomplete="name" required value="{{data.Viewer.Name}}"></label>
-<label>Bio <textarea name="user[bio]">{{data.Viewer.Bio}}</textarea></label>
+<label>Bio <textarea name="user[bio]">
+{{data.Viewer.Bio}}</textarea></label>
 <label>Avatar <input type="file" name="user[avatar]" accept="image/png,image/jpeg,image/gif,image/webp"></label>
 <label>Email <input type="email" name="user[email_address]" autocomplete="username" required value="{{data.Viewer.EmailAddress}}"></label>
 <label>New password <input type="password" name="user[password]" autocomplete="new-password"></label>

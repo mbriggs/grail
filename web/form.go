@@ -89,6 +89,11 @@ func Text[T any](f *Form[T], col model.TypedField[T, string], label, initial str
 	return bindField(f, col, label, "text", initial, initial)
 }
 
+// TextArea binds multiline text, including the submitted line endings.
+func TextArea[T any](f *Form[T], col model.TypedField[T, string], label, initial string) string {
+	return bindField(f, col, label, "textarea", initial, initial)
+}
+
 func Email[T any](f *Form[T], col model.TypedField[T, string], label, initial string) string {
 	return bindField(f, col, label, "email", initial, initial)
 }
@@ -138,8 +143,14 @@ func (f *Form[T]) Valid(errs model.Errors[T]) bool {
 }
 
 // Templates supplies shared escaped field, CSRF and method partials.
+// The HTML parser consumes one newline after a textarea start tag. Emit
+// that newline separately so the first line of the value survives.
 func Templates() *template.Template {
-	return template.Must(template.New("views").Parse(`
+	// Typed arguments avoid the variadic template eq cost on every control.
+	views := template.New("views").Funcs(template.FuncMap{
+		"fieldIs": func(field *Field, kind string) bool { return field.Kind == kind },
+	})
+	return template.Must(views.Parse(`
 {{define "csrf"}}<input type="hidden" name="authenticity_token" value="{{.Token}}">{{end}}
 {{define "fields"}}
 {{if .Summary}}<ul class="error" role="alert">{{range .Summary}}<li>{{.}}</li>{{end}}</ul>{{end}}
@@ -147,7 +158,9 @@ func Templates() *template.Template {
 {{range .Fields}}
 <div class="field">
 <label for="{{.ID}}">{{.Label}}</label>
-<input id="{{.ID}}" name="{{.Name}}" value="{{.Value}}" {{if eq .Kind "integer"}}inputmode="numeric"{{else if eq .Kind "email"}}type="email"{{end}} {{if .Error}}aria-invalid="true" aria-describedby="{{.ID}}-error"{{end}}>
+{{if fieldIs . "textarea"}}<textarea id="{{.ID}}" name="{{.Name}}"{{if .Error}} aria-invalid="true" aria-describedby="{{.ID}}-error"{{end}}>
+{{.Value}}</textarea>
+{{else}}<input id="{{.ID}}" name="{{.Name}}" value="{{.Value}}" {{if fieldIs . "integer"}}inputmode="numeric"{{else if fieldIs . "email"}}type="email"{{end}} {{if .Error}}aria-invalid="true" aria-describedby="{{.ID}}-error"{{end}}>{{end}}
 {{if .Error}}<p class="error" id="{{.ID}}-error" role="alert">{{.Error}}</p>{{end}}
 </div>
 {{end}}{{end}}`))

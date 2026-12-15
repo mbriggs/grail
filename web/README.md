@@ -39,6 +39,12 @@ the selection returns zero, renders nothing and invalidates the form.
 `web.Integer` infers int32 or int64 from the column. Use `web.NewForm`
 for standalone fields without a tagged record.
 
+Use `web.TextArea(&f, Notes.Body, "Body", note.Body)` for multiline text.
+The binder preserves the submitted string. Browsers display line breaks
+as LF and normally submit CRLF. The fields template adds one newline
+immediately after the opening tag because the HTML parser consumes it.
+Do the same in handwritten views to preserve a leading blank line.
+
 For a partial edit, `productFields.Apply(original, r.PostForm)` retains
 omitted values and returns the original on any error. Both paths use
 `params.Scalar`. They reject repeated scalars, malformed UTF-8 and NUL.

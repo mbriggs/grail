@@ -46,7 +46,7 @@ The directory must be new. The Go module path defaults to the directory name. Un
 
 The server checks database connectivity and pending migrations at startup. Use `bin/grail server -b 127.0.0.1 -p 4000` to change the listener. Interrupt or SIGTERM allows up to ten seconds for active requests to finish. The [health endpoint](http://127.0.0.1:3000/up) and `/up.json` report process liveness without querying the database.
 
-Visit [products](http://127.0.0.1:3000/products). Edit `domain/product.go` to add rules in `ProductInput.Validate`. The scaffold accepts required string, text and integer fields, with string as the default. It generates a SQL migration, an input model, seven controller actions, embedded templates, routes and a request test. Stockroom adds application-specific behavior such as nonnegative inventory, stale edit detection and restock mail by hand.
+Visit [products](http://127.0.0.1:3000/products). Edit `domain/product.go` to add rules in `ProductInput.Validate`. Scaffold fields are required. Use `:text` for a multiline textarea, `:integer` for whole numbers and `:string` (the default) for a single line. It generates a SQL migration, an input model, seven controller actions, embedded templates, routes and a request test. Stockroom adds application-specific behavior such as nonnegative inventory, stale edit detection and restock mail by hand.
 
 Try `bin/grail g scaffold Person email:string` followed by `bin/grail db:migrate`. This adds `/people` at the `// grail:resources` marker in `web/routes.go`. The generator refuses to replace existing resource files. Migration regenerates `domain/records.gen.go` from the database. Keep custom behavior in separate files.
 

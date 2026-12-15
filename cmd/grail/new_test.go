@@ -99,7 +99,13 @@ func TestNewApp(t *testing.T) {
     if len(raw)==2 && !strings.Contains(rejected,"Submit only one value."){t.Fatal("missing duplicate error",rejected)}
  }
  path := request(base, values, 303)`)
-			inApp("generate", "scaffold", "Person", "email:string")
+			inApp("generate", "scaffold", "Person", "email:string", "bio:text")
+			edit("web/people_test.go", `path := request(base, values, 303).Header().Get("Location")`, `
+ const bio="\nTea & <coffee>\n"
+ values.Set("person[bio]",bio)
+ path := request(base, values, 303).Header().Get("Location")
+ editor:=request(path+"/edit",nil,200).Body.String()
+ if !strings.Contains(editor,"<textarea id=\"person-bio\" name=\"person[bio]\">\n\nTea &amp; &lt;coffee&gt;\n</textarea>"){t.Fatal("lost textarea",editor)}`)
 			checkProductEdits(t, app, backend, edit)
 			inApp("db:migrate")
 			inApp("db:generate", "--check")

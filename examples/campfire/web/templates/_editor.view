@@ -17,6 +17,7 @@
 </div>
 </details>
 <div class="editable prose" hidden contenteditable="true" role="textbox" aria-label="Message" aria-multiline="true" data-placeholder="Write a message…">{% if data.Rich != "" %}{{ data.Rich }}{% else %}{{ data.Body }}{% end %}</div>
-<textarea name="message[body]" rows="3" aria-label="Message" placeholder="Write a message…">{{ data.Body }}</textarea>
+<textarea name="message[body]" rows="3" aria-label="Message" placeholder="Write a message…">
+{{ data.Body }}</textarea>
 <label class="upload-file">{% if data.Filename != "" %}Replace file{% else %}Attach file{% end %} · up to 5 MiB<input type="file" name="message[attachment]"></label>
 </div>

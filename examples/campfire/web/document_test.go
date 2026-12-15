@@ -12,7 +12,7 @@ import (
 )
 
 // The old room and editor share the same timeline and head as the new
-// documents. Only the extraction and placement of the scripts may differ.
+// documents. Allow the moved scripts and the leading newline consumed by textarea.
 var oldDocuments = template.Must(template.Must(web.Templates().Funcs(template.FuncMap{
 	"file": func(m chat.Message) (template.HTML, error) {
 		var out strings.Builder
@@ -34,6 +34,8 @@ func priorDocument(t testing.TB, name string, p *page) string {
 
 func checkDocument(t *testing.T, got template.HTML, want string, assets string) {
 	t.Helper()
+	const start = `<textarea name="message[body]" rows="3" aria-label="Message" placeholder="Write a message…">`
+	want = strings.Replace(want, start, start+"\n", 1)
 	for _, asset := range strings.Fields(assets) {
 		script := `<script defer src="/assets/` + asset + `.js"></script>` + "\n"
 		if strings.Count(want, script) != 1 {
@@ -102,7 +104,7 @@ func TestEditDocument(t *testing.T) {
 		run(fmt.Sprintf("%04b", mask), func(t *testing.T) {
 			p := roomFixture(1)
 			m := &p.Messages[0]
-			m.Body = "</textarea><script>x</script>"
+			m.Body = "\n</textarea><script>x</script>"
 			if mask&1 != 0 {
 				m.Filename = "A<&.mp3"
 				m.HasPreview = true

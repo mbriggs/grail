@@ -234,7 +234,9 @@ func (r *resource) bindFields(args []string) error {
 			kind = "string"
 		}
 		switch kind {
-		case "string", "text":
+		case "text":
+			f.Type, f.Binder, f.Example = "string", "TextArea", "Example"
+		case "string":
 			f.Type, f.Binder, f.Example = "string", "Text", "Example"
 		case "integer":
 			f.Type, f.Binder, f.Example = "int32", "Integer", "7"

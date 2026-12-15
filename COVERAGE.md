@@ -225,7 +225,7 @@ and the choice of data safe to share.
 
 [Room and edit documents](examples/campfire/web/document_test.go)
 compare the former templates across 64 room and 16 edit cases, allowing
-for footer script placement and layout whitespace. The two paths share
+for footer script placement, layout whitespace and the textarea newline. The two paths share
 the timeline and head. [Chromium](examples/campfire/testdata/composer.mjs)
 checks script order and the browser's association of the message body,
 token and method with the submitting form.
@@ -328,6 +328,26 @@ a replay produces one delivery. [Campfire profile edits](examples/campfire/profi
 preserve omitted fields during concurrent updates.
 [Room requests](examples/campfire/room_form_test.go) distinguish repeated
 scalars from member lists and check redisplay after validation.
+
+## Multiline text
+
+[Textarea tests](web/textarea_test.go) parse the rendered HTML for
+empty text, leading LF, CR and CRLF, Unicode and closing-tag text.
+`go test ./web -run '^TestTextArea$'` checks both initial and submitted
+values. With `GRAIL_RAILS_ROOT` set, `TestRailsTextArea` compares the DOM
+text with Action View's `text_area`. See Rails' `test_textarea_with_escapes`
+and `TagHelper::PRE_CONTENT_STRINGS`. Without the extra newline the HTML
+parser dropped the first line break in four of seven cases.
+
+[Chromium](web/testdata/textarea.mjs) posts through FormProtection,
+checks one token and method override, verifies CRLF on the wire and LF
+in the editor, then corrects a 422 and receives 204. Run
+`bin/verify external` with `GRAIL_PLAYWRIGHT` set. The server fixture echoes errors
+without persisting. [Generated apps](cmd/grail/new_test.go) save and
+reopen a multiline bio on PostgreSQL and SQLite. Campfire's handwritten
+[profile](examples/campfire/web/templates/profile.view) and
+[message editor](examples/campfire/web/templates/_editor.view) use
+the same protective newline.
 
 ## Scaffold onboarding
 

@@ -894,3 +894,23 @@ resolves permitted names and Scalar replaces the separate web parser.
 Integer now covers both widths, replacing Int64. The selection repeats
 column names beside the typed input assignments. This buys an independent
 check on which controls may read input, at the cost of another declaration.
+
+## Multiline fields
+
+[The scaffold](../cmd/grail/scaffold.go) maps `:text` to `web.TextArea`
+and retains `web.Text` for `:string`. Both bind strings. [The browser
+round trip](../COVERAGE.md#multiline-text) preserves leading blank lines
+on rejection. Campfire's two handwritten textarea tags each add one
+newline. The scaffold adds four bytes per multiline binder and ten
+bytes for textarea styling per page. Generated record code and SQL
+are unchanged. The shared template and generator add 15 net lines.
+
+Adding another generic `eq` to the shared fields template increased
+Stockroom's rejected create from 311 to 331 allocations. Comparing kinds
+with a typed template function instead took 301 allocations. Against
+a30c0d8 the final [rejected create](../examples/store/web/dispatch_test.go)
+used 19,023 versus 19,400 bytes and 15.04 versus 15.43 µs median over
+three 400 ms runs on Go 1.27.3, M5 Pro. Three alternating warm edits
+to products.go took 587 versus 584 ms median. The Stockroom web archive
+grew by 40 bytes. These measure overhead on an existing single-line
+form. They exclude browser time and storage of long text.
