@@ -92,3 +92,23 @@ func BenchmarkProductIndex(b *testing.B) {
 		})
 	}
 }
+
+func BenchmarkProductShow(b *testing.B) {
+	db := testdb.Postgres(b, os.DirFS("db/migrate"))
+	if _, err := db.Exec(b.Context(), `INSERT INTO products(name,inventory_count,created_at,updated_at)
+ VALUES ('Tea & coffee',0,now(),now())`); err != nil {
+		b.Fatal(err)
+	}
+	probe := &finderProbe{DB: db}
+	handler := web.Routes(probe)
+	b.ReportAllocs()
+	var w *httptest.ResponseRecorder
+	for b.Loop() {
+		w = httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/products/1", nil))
+	}
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Tea &amp; coffee") || probe.calls != b.N {
+		b.Fatal(w.Code, probe.calls, b.N)
+	}
+	b.ReportMetric(float64(probe.calls)/float64(b.N), "queries/op")
+}

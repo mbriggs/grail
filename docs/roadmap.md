@@ -6,7 +6,7 @@ at risk, the evidence we can establish and the complexity we can remove.
 
 The verification and build baselines are in place. Follow Stockroom and
 Campfire requests through controllers, views and forms, starting with
-Stockroom dispatch. Use the [fixed workloads](record.md#pointer-tag-baseline)
+redirect and frame boundaries. Use the [fixed workloads](record.md#pointer-tag-baseline)
 to assess the cost of new public APIs.
 Fix reproduced correctness defects as they surface. Close items with
 evidence in the [coverage ledger](../COVERAGE.md), [record specification](record.md)
@@ -187,13 +187,10 @@ application before promoting shared controller and form conventions.
   cover edit access, sign-in and guest redirects, session cleanup and
   saturated uploads. Keep these tests through the controller migration.
   Invalid route IDs now return sql.ErrNoRows.
-- [ ] **Dispatch (D30–31).** Start with [Stockroom show](../examples/store/web/products.go)
-  returning a product and Campfire returning several page values. Check
-  implicit view lookup, explicit context cancellation and fresh controllers
-  under parallel requests. Keep direct HTTP handlers usable. Through
-  Stockroom create, verify 422 redisplay without a write and redirect with
-  a notice. Inject load, action and nested render errors. No proposed
-  redirect, success headers, flash or partial body may escape on failure.
+- [x] **Internal dispatch (D30–31).** [Stockroom and Campfire](view-study.md#request-dispatch-trial)
+  exercise typed actions and staged responses. [Fault tests](../internal/dispatch/dispatch_test.go)
+  check cancellation, overlapping requests and nested failure. Remove
+  the adapter overhead before promoting these conventions.
 - [ ] **Response boundaries (D45).** Compare 302 and 303 after writes,
   unsafe destinations and header injection. Exercise 204, 401, 409 and
   429 responses, layout-free frames, streams, conditional GETs across

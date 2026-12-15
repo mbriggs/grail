@@ -1,12 +1,12 @@
 package web
 
 import (
-	"bytes"
 	"embed"
 	"html/template"
 	"net/http"
 
 	"grail/examples/store/inventory"
+	"grail/internal/dispatch"
 	"grail/web"
 )
 
@@ -38,15 +38,14 @@ type productPage struct {
 	Empty        int
 }
 
-func (p productPage) Render(w http.ResponseWriter, status int) error {
-	var buf bytes.Buffer
-	if err := pages.ExecuteTemplate(&buf, "layout", p); err != nil {
-		return err
-	}
+func (p productPage) response(status int) dispatch.Response {
+	return func(w http.ResponseWriter) error { return p.write(w, status) }
+}
+
+func (p productPage) write(w http.ResponseWriter, status int) error {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	_, err := w.Write(buf.Bytes())
-	return err
+	return pages.ExecuteTemplate(w, "layout", p)
 }
 
 func stylesheet(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "store.css") }

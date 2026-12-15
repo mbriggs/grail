@@ -53,6 +53,19 @@ compares 32 rendered forms byte for byte. The application still serves
 its existing templates. The [view verification plan](docs/roadmap.md#evidence-required-for-the-view-layer)
 tracks the remaining browser, reference, reload and layout checks.
 
+## Controller dispatch
+
+[Stockroom HTTP tests](examples/store/store_test.go) cover invalid IDs,
+rejected creates without an insert, escaped redisplay, 303 redirects and
+destination notices across replicas. [Campfire profiles](examples/campfire/profile_test.go)
+load the authenticated viewer and their rooms. Both run through the
+[internal trial](docs/view-study.md#request-dispatch-trial).
+[Dispatcher tests](internal/dispatch/dispatch_test.go) overlap requests,
+cancel at three points and inject action and nested render failures.
+A panic propagates without publishing the staged response. Middleware
+cookies survive. This covers buffered dispatch with existing templates.
+Streaming handlers and database writes have separate commit boundaries.
+
 ## Routing and request preparation
 
 [Route sets in Go and Action Dispatch](web/negotiate_rails_test.go) select

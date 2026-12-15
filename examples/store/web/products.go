@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -9,6 +10,7 @@ import (
 
 	"grail/arel"
 	"grail/examples/store/inventory"
+	"grail/internal/dispatch"
 	"grail/record"
 	"grail/web"
 )
@@ -27,27 +29,36 @@ type notice struct {
 // A redirect can race a request from another tab. Only the destination
 // consumes the notice, and a new successful write supersedes an older one.
 func (c Products) redirect(w http.ResponseWriter, r *http.Request, path, text string) {
-	var flash web.FlashMessages[notice]
-	flash.Set("notice", notice{Path: path, Text: text})
-	if err := c.notices.Commit(w, r, &flash); err != nil {
+	if err := dispatch.Send(r.Context(), w, c.redirectTo(r, path, text)); err != nil {
 		web.Failure(w, r, err)
-		return
 	}
-	http.Redirect(w, r, path, http.StatusSeeOther)
 }
 
-func (c Products) renderDestination(w http.ResponseWriter, r *http.Request, p productPage) {
-	if r.Method == http.MethodGet {
-		flash := c.notices.Load(r)
-		if n, ok := flash.Get("notice"); ok && n.Path == r.URL.Path {
-			p.Notice = n.Text
-			if err := c.notices.Commit(w, r, flash); err != nil {
-				web.Failure(w, r, err)
-				return
+func (c Products) redirectTo(r *http.Request, path, text string) dispatch.Response {
+	return func(w http.ResponseWriter) error {
+		var flash web.FlashMessages[notice]
+		flash.Set("notice", notice{Path: path, Text: text})
+		if err := c.notices.Commit(w, r, &flash); err != nil {
+			return err
+		}
+		http.Redirect(w, r, path, http.StatusSeeOther)
+		return nil
+	}
+}
+
+func (c Products) destination(r *http.Request, p productPage) dispatch.Response {
+	return func(w http.ResponseWriter) error {
+		if r.Method == http.MethodGet {
+			flash := c.notices.Load(r)
+			if n, ok := flash.Get("notice"); ok && n.Path == r.URL.Path {
+				p.Notice = n.Text
+				if err := c.notices.Commit(w, r, flash); err != nil {
+					return err
+				}
 			}
 		}
+		return p.write(w, http.StatusOK)
 	}
-	render(w, r, p, http.StatusOK)
 }
 
 // Names are unbounded text. Keep the cookie small even for heavily escaped JSON.
@@ -63,7 +74,7 @@ func (c Products) page(r *http.Request, screen string) productPage {
 }
 
 func render(w http.ResponseWriter, r *http.Request, page productPage, status int) {
-	if err := page.Render(w, status); err != nil {
+	if err := dispatch.Send(r.Context(), w, page.response(status)); err != nil {
 		web.Failure(w, r, err)
 	}
 }
@@ -97,7 +108,9 @@ func (c Products) Index(w http.ResponseWriter, r *http.Request) {
 			p.Empty++
 		}
 	}
-	c.renderDestination(w, r, p)
+	if err := dispatch.Send(r.Context(), w, c.destination(r, p)); err != nil {
+		web.Failure(w, r, err)
+	}
 }
 
 func productForm(paths web.Paths, p inventory.Product, values url.Values) (web.Form[inventory.Product], inventory.ProductInput) {
@@ -123,16 +136,37 @@ func (c Products) find(r *http.Request) (inventory.Product, error) {
 	return inventory.Products.Find(r.Context(), c.DB, id)
 }
 
-func (c Products) Show(w http.ResponseWriter, r *http.Request) {
-	product, err := c.find(r)
-	if err != nil {
-		web.Failure(w, r, err)
-		return
-	}
-	p := c.page(r, "show")
+type productsController struct {
+	dispatch.Controller
+	Products
+	ID int64
+}
+
+func (c *productsController) Show(ctx context.Context) (inventory.Product, error) {
+	return inventory.Products.Find(ctx, c.DB, c.ID)
+}
+
+func (c *productsController) showPage(w http.ResponseWriter, screen string, product inventory.Product) error {
+	p := c.page(c.Request, screen)
 	p.Product = product
 	p.Subscription, _ = subscriptionForm(c.Paths, product.ID, nil)
-	c.renderDestination(w, r, p)
+	return c.destination(c.Request, p)(w)
+}
+
+var showProduct = dispatch.Must(dispatch.Implicit("Show", pages, (*productsController).showPage))
+
+func (c Products) Show(w http.ResponseWriter, r *http.Request) {
+	c.member(w, r, showProduct)
+}
+
+func (c Products) member(w http.ResponseWriter, r *http.Request, action func(*productsController, context.Context) (dispatch.Response, error)) {
+	id, err := web.ID(r)
+	if err == nil {
+		err = dispatch.Run(w, r, productsController{Products: c, ID: id}, action)
+	}
+	if err != nil {
+		web.Failure(w, r, err)
+	}
 }
 
 func (c Products) Edit(w http.ResponseWriter, r *http.Request) {
@@ -147,14 +181,14 @@ func (c Products) Edit(w http.ResponseWriter, r *http.Request) {
 	render(w, r, p, http.StatusOK)
 }
 
-func (c Products) Create(w http.ResponseWriter, r *http.Request) { c.save(w, r, 0) }
-func (c Products) Update(w http.ResponseWriter, r *http.Request) {
-	id, err := web.ID(r)
-	if err != nil {
+func (c Products) Create(w http.ResponseWriter, r *http.Request) {
+	if err := dispatch.Run(w, r, productsController{Products: c}, (*productsController).Create); err != nil {
 		web.Failure(w, r, err)
-		return
 	}
-	c.save(w, r, id)
+}
+
+func (c Products) Update(w http.ResponseWriter, r *http.Request) {
+	c.member(w, r, (*productsController).Update)
 }
 
 func editVersion(form url.Values) (int64, bool) {
@@ -166,46 +200,50 @@ func editVersion(form url.Values) (int64, bool) {
 	return v, err == nil && v >= 0
 }
 
-func (c Products) save(w http.ResponseWriter, r *http.Request, id int64) {
-	p := c.page(r, "form")
-	form, input := productForm(c.Paths, inventory.Product{ID: id}, r.PostForm)
-	var version int64
-	if id != 0 {
-		parsed, ok := editVersion(r.PostForm)
-		if !ok {
+func (c *productsController) Create(ctx context.Context) (dispatch.Response, error) {
+	return c.save(ctx, 0)
+}
+
+func (c *productsController) Update(ctx context.Context) (dispatch.Response, error) {
+	version, ok := editVersion(c.Request.PostForm)
+	if !ok {
+		return func(w http.ResponseWriter) error {
 			http.Error(w, "Invalid edit version.", http.StatusBadRequest)
-			return
-		}
-		version = parsed
+			return nil
+		}, nil
+	}
+	return c.save(ctx, version)
+}
+
+func (c *productsController) save(ctx context.Context, version int64) (dispatch.Response, error) {
+	p := c.page(c.Request, "form")
+	form, input := productForm(c.Paths, inventory.Product{ID: c.ID}, c.Request.PostForm)
+	if c.ID != 0 {
 		p.Version = strconv.FormatInt(version, 10)
 	}
 	if !form.Valid(input.Validate()) {
-		if id != 0 {
-			if _, err := inventory.Products.Find(r.Context(), c.DB, id); err != nil {
-				web.Failure(w, r, err)
-				return
+		if c.ID != 0 {
+			if _, err := inventory.Products.Find(ctx, c.DB, c.ID); err != nil {
+				return nil, err
 			}
 		}
 		p.Form = form
-		render(w, r, p, http.StatusUnprocessableEntity)
-		return
+		return p.response(http.StatusUnprocessableEntity), nil
 	}
-	product, err := input.SaveIfCurrent(r.Context(), c.DB, id, version)
+	product, err := input.SaveIfCurrent(ctx, c.DB, c.ID, version)
 	if errors.Is(err, inventory.ErrStale) {
 		p.Form = form
 		p.Alert = "This product changed. Reload the latest version before saving."
-		render(w, r, p, http.StatusConflict)
-		return
+		return p.response(http.StatusConflict), nil
 	}
 	if err != nil {
-		web.Failure(w, r, err)
-		return
+		return nil, err
 	}
 	verb := "Updated"
-	if id == 0 {
+	if c.ID == 0 {
 		verb = "Created"
 	}
-	c.redirect(w, r, c.Paths.Show(product.ID), productNotice(verb, product))
+	return c.redirectTo(c.Request, c.Paths.Show(product.ID), productNotice(verb, product)), nil
 }
 
 func (c Products) Destroy(w http.ResponseWriter, r *http.Request) {

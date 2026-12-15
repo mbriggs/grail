@@ -371,3 +371,58 @@ escaper name and rejects blocks if it changes. Check that assumption
 on toolchain upgrades. Template authors supply balanced HTML and must
 call the yielded function synchronously. This slice checks interpolation
 context. General HTML validity remains the author’s responsibility.
+
+## Request dispatch trial
+
+[Stockroom Show](../examples/store/web/products.go) returns one product.
+[Campfire Profile](../examples/campfire/web/profile.go) returns the viewer
+and their rooms. Each action receives its own controller and explicit
+context. The profile template no longer needs Campfire's shared page.
+Stockroom Create and Update return a response for rejected input, stale
+edits or a redirect with a notice.
+
+Rails Action Controller's `metal/implicit_render.rb` looks up a template
+after an action and sometimes responds with 204 when none exists.
+[Dispatch](../internal/dispatch/dispatch.go) binds a named method to a typed
+call once at startup. An implicit HTML action needs its lowercased screen
+in the application's existing template set. Missing screens and mismatched
+action results fail registration. Application adapters still prepare the
+layout or template input. Checking every field, layout and explicit entry
+on reload remains D34 and D43 work.
+
+The renderer has a private writer. The outer handler retains its headers
+and only receives the staged headers, status and body after success.
+This moves notice consumption and alert deletion behind the same error
+boundary as rendering. It cannot undo a database commit or a failed
+network write. Direct handlers still own streaming and range responses.
+
+### Cost against 8400583
+
+Go 1.27.3 on Apple M5 Pro, using in-place overlays of the previous
+handlers. The show benchmark includes the mux, middleware and PostgreSQL.
+The rejection benchmark starts at Create with parsed inputs and no DB.
+Medians use five and three 400 ms runs respectively. Repeat show without
+concurrent browser tests because they introduced substantial timing noise.
+
+| Measure | Previous | Internal dispatch |
+|---|---:|---:|
+| [Product show](../examples/store/index_test.go), queries per request | 1 | 1 |
+| Show time, bytes, allocations | 42.8 µs, 25,356 B, 359 | 40.6 µs, 26,034 B, 364 |
+| [Rejected create](../examples/store/web/dispatch_test.go), time, bytes, allocations | 12.8 µs, 14,639 B, 281 | 13.1 µs, 15,640 B, 287 |
+| Stockroom web archive and binary bytes | 26,263,118 and 25,400,338 | 26,644,826 and 25,438,850 |
+| Campfire web archive and binary bytes | 129,672,174 and 49,851,122 | 129,764,602 and 49,889,282 |
+| Warm Stockroom web edit to test | 0.972 s | 0.977 s |
+| Warm Campfire web edit to test | 3.543 s | 3.552 s |
+
+Edit times are medians of three alternating comment edits after warmup,
+running `go test -run '^$' -count=1` in each web package. Treat small
+timing differences as noise. The extra allocations are reproducible.
+
+This adds 116 framework lines, 59 net application lines and 226 lines
+of tests and benchmarks. No generated code or public API changed.
+The trial makes response ordering testable in one place and keeps
+writers out of the actions. It also asks callers to wire an HTTP
+adapter, controller, action and view adapter. Keep it internal.
+Before promotion, use resource registration and the typed view loader
+to remove the forwarding methods and manual screen adapters. Measure
+the result again with the scaffold and browser flows.

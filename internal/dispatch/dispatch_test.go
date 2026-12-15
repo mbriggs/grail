@@ -1,0 +1,182 @@
+package dispatch
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"html/template"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+type example struct {
+	Controller
+	entered string
+	ready   chan *example
+	release chan struct{}
+}
+
+func (c *example) Show(ctx context.Context) (string, error) {
+	if c.Request.Context() != ctx || c.entered != "" {
+		return "", errors.New("wrong request state")
+	}
+	c.entered = c.Request.URL.Path
+	c.ready <- c
+	<-c.release
+	return c.entered, nil
+}
+
+func TestDispatchImplicit(t *testing.T) {
+	pages := template.Must(template.New("show").Parse("<b>{{.}}</b>"))
+	render := func(c *example, w http.ResponseWriter, name, data string) error {
+		if data != c.entered {
+			return errors.New("wrong receiver")
+		}
+		return pages.ExecuteTemplate(w, name, data)
+	}
+	if _, err := Implicit("Missing", pages, render); err == nil {
+		t.Fatal("missing action")
+	}
+	if _, err := Implicit("Show", template.New("other"), render); err == nil {
+		t.Fatal("missing template")
+	}
+	if _, err := Implicit("Show", pages, func(*example, http.ResponseWriter, string, int) error { return nil }); err == nil {
+		t.Fatal("wrong view input")
+	}
+
+	action := Must(Implicit("Show", pages, render))
+	base := example{ready: make(chan *example, 2), release: make(chan struct{})}
+	done := make(chan error, 2)
+	for _, path := range []string{"/one", "/two"} {
+		r := httptest.NewRequestWithContext(t.Context(), "GET", path, nil)
+		go func() {
+			w := httptest.NewRecorder()
+			err := Run(w, r, base, action)
+			if err == nil && w.Body.String() != "<b>"+path+"</b>" {
+				err = fmt.Errorf("wrong body %q", w.Body)
+			}
+			done <- err
+		}()
+	}
+	defer func() {
+		if base.release != nil {
+			close(base.release)
+		}
+	}()
+	seen := map[*example]bool{}
+	for range 2 {
+		select {
+		case c := <-base.ready:
+			seen[c] = true
+		case err := <-done:
+			t.Fatalf("early completion: %v", err)
+		}
+	}
+	close(base.release)
+	base.release = nil
+	for range 2 {
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}
+	if len(seen) != 2 || base.Request != nil || base.entered != "" {
+		t.Fatal("shared controller")
+	}
+}
+
+func TestDispatchFailure(t *testing.T) {
+	failure := errors.New("stop")
+	nested := template.Must(template.New("page").Funcs(template.FuncMap{"fail": func() (string, error) { return "", failure }}).Parse(
+		`partial {{template "inside"}}{{define "inside"}}{{fail}}{{end}}`))
+	for _, step := range []string{"before", "action", "after", "missing", "nested", "panic", "render", "success"} {
+		t.Run(step, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			if step == "before" {
+				cancel()
+			}
+			r := httptest.NewRequestWithContext(ctx, "POST", "/", nil)
+			w := httptest.NewRecorder()
+			w.Header().Set("Set-Cookie", "middleware=kept")
+			var trace string
+			response := func(out http.ResponseWriter) error {
+				trace += "R"
+				out.Header().Set("Location", "/secret")
+				out.Header().Set("X-Success", "yes")
+				out.Header().Add("Set-Cookie", "flash=ok")
+				out.WriteHeader(http.StatusSeeOther)
+				if step == "nested" {
+					return nested.Execute(out, nil)
+				}
+				io.WriteString(out, "body")
+				if step == "panic" {
+					panic(failure)
+				}
+				if step == "render" {
+					cancel()
+				}
+				return nil
+			}
+			action := func(*example, context.Context) (Response, error) {
+				trace += "A"
+				switch step {
+				case "action":
+					return response, failure
+				case "after":
+					cancel()
+				case "missing":
+					return nil, nil
+				}
+				return response, nil
+			}
+			var err error
+			var caught any
+			func() {
+				defer func() { caught = recover() }()
+				err = Run(w, r, example{}, action)
+			}()
+			if step == "success" {
+				if err != nil || caught != nil || trace != "AR" || w.Code != 303 || w.Body.String() != "body" || w.Header().Get("Location") != "/secret" || strings.Join(w.Header().Values("Set-Cookie"), ",") != "middleware=kept,flash=ok" {
+					t.Fatal(err, caught, trace, w)
+				}
+				return
+			}
+			want := "AR"
+			switch step {
+			case "before":
+				want = ""
+			case "action", "after", "missing":
+				want = "A"
+			}
+			if trace != want {
+				t.Errorf("ran %q, want %q", trace, want)
+			}
+			switch step {
+			case "panic":
+				if caught != failure {
+					t.Fatal(caught)
+				}
+			case "missing":
+				if err == nil {
+					t.Fatal("missing response")
+				}
+			case "action", "nested":
+				if !errors.Is(err, failure) {
+					t.Fatal(err)
+				}
+			default:
+				if !errors.Is(err, context.Canceled) {
+					t.Fatal(err)
+				}
+			}
+			// The outer error handler must still be able to choose a failure status.
+			w.WriteHeader(http.StatusInternalServerError)
+			if w.Code != 500 || w.Body.Len() != 0 || len(w.Header()) != 1 || strings.Join(w.Header().Values("Set-Cookie"), ",") != "middleware=kept" {
+				t.Fatal(w)
+			}
+		})
+	}
+}

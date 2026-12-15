@@ -1,29 +1,51 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"time"
 
 	"grail/examples/campfire/chat"
+	"grail/internal/dispatch"
 	"grail/model"
 	"grail/web"
 )
 
 const profilePath = "/users/me/profile"
 
-// Like Campfire's Current.user, the session alone determines whose profile
-// this is, even when a URL specifies another user.
+type profileController struct {
+	dispatch.Controller
+	app  *app
+	user *chat.User
+}
+
+type profileData struct {
+	Viewer chat.User
+	Rooms  []chat.Room
+}
+
+// Only the session determines whose profile is visible.
+func (c *profileController) Profile(ctx context.Context) (profileData, error) {
+	rooms, err := c.user.RoomList(ctx, c.app.db)
+	return profileData{Viewer: *c.user, Rooms: rooms}, err
+}
+
+func (c *profileController) render(w http.ResponseWriter, name string, data profileData) error {
+	p := struct {
+		profileData
+		Alert, Token string
+	}{data, profileAlert.take(w, c.Request), web.Token(c.Request)}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	return pages.ExecuteTemplate(w, name, &p)
+}
+
+var profileAction = dispatch.Must(dispatch.Implicit("Profile", pages, (*profileController).render))
+
 func (a *app) profile(w http.ResponseWriter, r *http.Request, s chat.Session) {
-	p := page{Alert: profileAlert.take(w, r)}
-	p.Viewer = *s.User
-	rooms, err := s.User.RoomList(r.Context(), a.db)
-	if err != nil {
+	if err := dispatch.Run(w, r, profileController{app: a, user: s.User}, profileAction); err != nil {
 		web.Failure(w, r, err)
-		return
 	}
-	p.Rooms = rooms
-	p.render(w, r, "profile", http.StatusOK)
 }
 
 func profileInput(r *http.Request) (chat.Profile, error) {
