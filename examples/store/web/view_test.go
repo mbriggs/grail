@@ -14,7 +14,7 @@ import (
 	"grail/web"
 )
 
-const editorBody view.Entry[*productsController, *productEditor] = "templates/products/_editor.view"
+const editorBody view.Entry[*productsController, *productEditor] = "templates/products/_editor.html.grail"
 
 var editorViews = dispatch.Must(view.Load(files, editorBody))
 

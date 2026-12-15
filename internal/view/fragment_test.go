@@ -29,22 +29,22 @@ func (s *countedStore) Set(key string, body template.HTML, ttl time.Duration) bo
 	return s.Memory.Set(key, body, ttl)
 }
 
-var label = view.Fragment[sharedHelper, string]{Entry: "items/show.view", Revision: "label/v1"}
+var label = view.Fragment[sharedHelper, string]{Entry: "items/show.html.grail", Revision: "label/v1"}
 
 func labelFiles() fstest.MapFS {
 	return fstest.MapFS{
-		"items/show.view":      {Data: []byte(`{% render "row", data %}`)},
-		"items/_row.view":      {Data: []byte(`{% if data != "" %}{% render "text", data %}{% end %}`)},
-		"items/_text.view":     {Data: []byte(`<b>{{ data }}</b>`)},
-		"items/unrelated.view": {Data: []byte("unused")},
+		"items/show.html.grail":      {Data: []byte(`{% render "row", data %}`)},
+		"items/_row.html.grail":      {Data: []byte(`{% if data != "" %}{% render "text", data %}{% end %}`)},
+		"items/_text.html.grail":     {Data: []byte(`<b>{{ data }}</b>`)},
+		"items/unrelated.html.grail": {Data: []byte("unused")},
 	}
 }
 
 func TestFragmentDataTypes(t *testing.T) {
 	// Both pointer types print as *template.Template and have no package path.
-	a := view.Fragment[sharedHelper, *template.Template]{Entry: "name", Revision: "v1"}
-	b := view.Fragment[sharedHelper, *text.Template]{Entry: "name", Revision: "v1"}
-	set, err := view.Load(fstest.MapFS{"name": {Data: []byte("{{ data.Name() }}")}}, a, b)
+	a := view.Fragment[sharedHelper, *template.Template]{Entry: "name.html.grail", Revision: "v1"}
+	b := view.Fragment[sharedHelper, *text.Template]{Entry: "name.html.grail", Revision: "v1"}
+	set, err := view.Load(fstest.MapFS{"name.html.grail": {Data: []byte("{{ data.Name() }}")}}, a, b)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,12 +78,12 @@ func TestFragmentReload(t *testing.T) {
 	}
 	old := set.Snapshot()
 	check(old, label, "<b>&lt;&amp;</b>", 1)
-	files["items/unrelated.view"].Data = []byte("ignored")
+	files["items/unrelated.html.grail"].Data = []byte("ignored")
 	if err := set.Reload(files); err != nil {
 		t.Fatal(err)
 	}
 	check(set.Snapshot(), label, "<b>&lt;&amp;</b>", 1)
-	files["items/_text.view"].Data = []byte(`<i>{{ data }}</i>`)
+	files["items/_text.html.grail"].Data = []byte(`<i>{{ data }}</i>`)
 	if err := set.Reload(files); err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func TestFragmentReload(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(next.Snapshot(), newer, "<i>&lt;&amp;</i>", 3)
-	files["items/_text.view"].Data = []byte(`bad{{ view.Fail() }}`)
+	files["items/_text.html.grail"].Data = []byte(`bad{{ view.Fail() }}`)
 	if err := next.Reload(files); err != nil {
 		t.Fatal(err)
 	}
@@ -111,9 +111,9 @@ func TestFragmentReload(t *testing.T) {
 func TestFragmentBoundary(t *testing.T) {
 	files := labelFiles()
 	for _, binding := range []view.Binding{
-		view.Fragment[view.Content, string]{Entry: "items/show.view", Revision: "sections"},
-		view.Fragment[*sharedHelper, string]{Entry: "items/show.view", Revision: "pointer"},
-		view.Fragment[sharedHelper, string]{Entry: "items/show.view"},
+		view.Fragment[view.Content, string]{Entry: "items/show.html.grail", Revision: "sections"},
+		view.Fragment[*sharedHelper, string]{Entry: "items/show.html.grail", Revision: "pointer"},
+		view.Fragment[sharedHelper, string]{Entry: "items/show.html.grail"},
 	} {
 		if _, err := view.Load(files, binding); err == nil {
 			t.Fatalf("accepted %#v", binding)
@@ -124,8 +124,8 @@ func TestFragmentBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, expr := range []string{`{% view.Append("head") do %}private{% end %}`, `{{ view.Token() }}`, `{{ view.Viewer }}`} {
-		files["items/_text.view"].Data = []byte(expr)
-		if err := set.Reload(files); err == nil || !strings.Contains(err.Error(), "_text.view") {
+		files["items/_text.html.grail"].Data = []byte(expr)
+		if err := set.Reload(files); err == nil || !strings.Contains(err.Error(), "_text.html.grail") {
 			t.Fatalf("%s: %v", expr, err)
 		}
 	}
@@ -169,7 +169,7 @@ ARGV.each { |file| print digest(file) == base ? "hit " : "miss " }
 		files := labelFiles()
 		if name != "" {
 			cmd.Args = append(cmd.Args, name+".html.erb")
-			files[name+".view"].Data = append(files[name+".view"].Data, '!')
+			files[name+".html.grail"].Data = append(files[name+".html.grail"].Data, '!')
 		}
 		set, err := view.Load(files, label)
 		if err != nil {
@@ -223,16 +223,16 @@ func TestFragmentViewerIsolation(t *testing.T) {
 			`<meta name="token" content="{{if .}}secret{{else}}member{{end}}">` +
 			`<b>label: {{"a<&"}}</b>{{if .}}<button>Edit</button>{{end}}end`))
 	files := labelFiles()
-	files["items/_text.view"] = &fstest.MapFile{Data: []byte(`{% view.WithLabel(data) do |text| %}<b>{{ text }}</b>{% end %}`)}
-	files["page.view"] = &fstest.MapFile{Data: []byte(`{% view.Append("head") do %}` +
+	files["items/_text.html.grail"] = &fstest.MapFile{Data: []byte(`{% view.WithLabel(data) do |text| %}<b>{{ text }}</b>{% end %}`)}
+	files["page.html.grail"] = &fstest.MapFile{Data: []byte(`{% view.Append("head") do %}` +
 		`{% view.WithLabel(view.Name) do |text| %}<meta name="viewer" content="{{ text }}">{% end %}` +
 		`<meta name="token" content="{{ view.Token }}">{% end %}` +
 		`{{ view.Label(data) }}` +
 		`{% if view.Owner %}{% view.Replace("footer") do %}<button>Edit</button>{% end %}{% end %}` +
 		`{% view.Append("footer") do %}end{% end %}`)}
-	files["layout.view"] = &fstest.MapFile{Data: []byte(`<title>{% if view.PageTitle() != "" %}{{ view.PageTitle() }} · {% end %}App</title>` +
+	files["layout.html.grail"] = &fstest.MapFile{Data: []byte(`<title>{% if view.PageTitle() != "" %}{{ view.PageTitle() }} · {% end %}App</title>` +
 		`{{ view.Section("head") }}{{ data }}{{ view.Section("footer") }}`)}
-	const page view.Entry[*viewer, string] = "page.view"
+	const page view.Entry[*viewer, string] = "page.html.grail"
 	set, err := view.Load(files, label, view.WithLayout(page, "", func(lookup func(string) error) (string, error) { return "layout", lookup("layout") }))
 	if err != nil {
 		t.Fatal(err)

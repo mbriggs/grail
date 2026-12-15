@@ -13,11 +13,11 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
 
 1. [ ] **Views and helpers ([D48](../DECISIONS.md#d48-infer-scaffold-views-and-let-responses-choose-a-body)).**
    In the same shop, infer Show, render New on failed Create without running
-   New, and reuse a standalone card through ApplicationHelper. Resolve
-   `show.html.grail` by format and handler. Pin one snapshot across Go calls.
+   New, and reuse a standalone card through ApplicationHelper. Use the
+   [HTML lookup](view-study.md#html-lookup-and-http-build-cost) in the generator. Pin one snapshot across Go calls.
    Reject unknown render targets and wrong data types before committing
-   headers, cookies or body. Compare `go list -deps ./web` and a minimal
-   JSON handler build before choosing where the compiler lives.
+   headers, cookies or body. Repeat the JSON build comparison with
+   the shipped bindings and measure the generated shop separately.
    Compare all CRUD screens, forms and layouts against [the old shop](view-study.md#fresh-scaffold-helper-trial).
    Remove the screen switch and template bridges if the whole path wins.
    If it grows application complexity, revisit the view surface independently

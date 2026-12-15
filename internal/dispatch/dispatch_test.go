@@ -46,8 +46,8 @@ func TestDispatchImplicit(t *testing.T) {
 		_, err = io.WriteString(w, string(html))
 		return err
 	}
-	page := Implicit("show", (*example).Show, render)
-	views = Must(view.Load(fstest.MapFS{"show": {Data: []byte("<b>{{ data }}</b>")}}, page))
+	page := Implicit("show.html.grail", (*example).Show, render)
+	views = Must(view.Load(fstest.MapFS{"show.html.grail": {Data: []byte("<b>{{ data }}</b>")}}, page))
 	action := page.Run
 	base := example{ready: make(chan *example, 2), release: make(chan struct{})}
 	done := make(chan error, 2)
@@ -231,14 +231,14 @@ type inbox struct {
 	views *view.Snapshot
 }
 
-const badge view.Entry[*inbox, string] = "_badge.view"
+const badge view.Entry[*inbox, string] = "_badge.html.grail"
 
 func (c *inbox) Badge(label string) (template.HTML, error) {
 	return badge.Render(c.views, c, label)
 }
 
 func (c *inbox) Open(_ context.Context) (web.Response, error) {
-	page := view.Entry[*inbox, string]("messages.view")
+	page := view.Entry[*inbox, string]("messages.html.grail")
 	if c.Request.URL.Path == "/badge" {
 		page = badge
 	}
@@ -254,10 +254,10 @@ func (c *inbox) Open(_ context.Context) (web.Response, error) {
 
 func TestPartialFromPageHelperAndAction(t *testing.T) {
 	files := fstest.MapFS{
-		"messages.view": {Data: []byte(`{% render "badge", data %}{{ view.Badge(data) }}`)},
-		"_badge.view":   {Data: []byte(`<b>{{ view.Request.Host }} {{ data }}</b>`)},
+		"messages.html.grail": {Data: []byte(`{% render "badge", data %}{{ view.Badge(data) }}`)},
+		"_badge.html.grail":   {Data: []byte(`<b>{{ view.Request.Host }} {{ data }}</b>`)},
 	}
-	set := Must(view.Load(files, view.Entry[*inbox, string]("messages.view"), badge))
+	set := Must(view.Load(files, view.Entry[*inbox, string]("messages.html.grail"), badge))
 	for _, path := range []string{"/badge", "/messages"} {
 		r := httptest.NewRequest("GET", "https://shop.test"+path, nil)
 		w := httptest.NewRecorder()

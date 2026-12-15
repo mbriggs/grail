@@ -59,10 +59,10 @@ func (p *renderProbe) Visit(site string) (string, error) {
 // receiver and compiled templates to expose leftover output or block state.
 func partialFailures(t *testing.T) string {
 	t.Helper()
-	const page Entry[*renderProbe, string] = "items/show.view"
+	const page Entry[*renderProbe, string] = "items/show.html.grail"
 	files := partialFiles(`prefix{% render "row", data do %}{% render "label", data %}{% end %}suffix`,
 		`[{{ view.Visit("before") }}{% yield %}{{ view.Visit("after") }}]`)
-	files["items/_label.view"] = &fstest.MapFile{Data: []byte(`{{ view.Visit("inside") }}`)}
+	files["items/_label.html.grail"] = &fstest.MapFile{Data: []byte(`{{ view.Visit("inside") }}`)}
 	set, err := Load(files, page)
 	if err != nil {
 		t.Fatal(err)

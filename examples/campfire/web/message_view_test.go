@@ -195,14 +195,14 @@ func TestMessageViewIsolation(t *testing.T) {
 func TestMessageViewDependencies(t *testing.T) {
 	source := fstest.MapFS{}
 	for _, name := range []string{"_article", "_file"} {
-		path := "templates/" + name + ".view"
+		path := "templates/" + name + ".html.grail"
 		body, err := files.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		source[path] = &fstest.MapFile{Data: body}
 	}
-	const path = "templates/_file.view"
+	const path = "templates/_file.html.grail"
 	original := string(source[path].Data)
 	for _, expr := range []string{"view.Viewer.Name", "view.Request", "data.Creator.PasswordDigest", "data.Message", "view.Token()", "view.Title(\"private\")"} {
 		source[path].Data = []byte(original + "{{ " + expr + " }}")
@@ -211,7 +211,7 @@ func TestMessageViewDependencies(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if _, err := view.Load(source, articleView); err == nil || !strings.Contains(err.Error(), "_file.view") {
+		if _, err := view.Load(source, articleView); err == nil || !strings.Contains(err.Error(), "_file.html.grail") {
 			t.Errorf("%s: %v", expr, err)
 		}
 	}
@@ -240,7 +240,7 @@ func TestMessageMissingPreload(t *testing.T) {
 // No filename means the editor never executes the audio branch. A bad
 // edit there must still stop publication of the whole view set.
 func TestAttachmentHelperDiagnostics(t *testing.T) {
-	const path = "templates/_file.view"
+	const path = "templates/_file.html.grail"
 	body, err := files.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)

@@ -20,7 +20,7 @@ func (c *compiler) partial(out *program, caller scope, depth int, tag string) er
 	if dir == "" {
 		dir = path.Dir(c.name)
 	}
-	name = path.Join(dir, "_"+file+".view")
+	name = path.Join(dir, "_"+file+htmlSuffix)
 	for parent := c; parent != nil; parent = parent.parent {
 		if parent.name == name {
 			reject("recursive partial %s", name)

@@ -194,7 +194,7 @@ the challenge only for a password change or a change to the normalized email.
 It rechecks the credential snapshot and session after locking the user.
 Omitted attributes keep their current database values.
 
-The [appearance controls](web/templates/profile.view) sit outside the
+The [appearance controls](web/templates/profile.html.grail) sit outside the
 profile form. Like upstream `ColorSchemeHelper`, the browser accepts
 light and dark overrides and follows the device for any other cookie
 value. The [head script](web/assets/appearance.js) applies the preference
@@ -474,8 +474,8 @@ Campfire’s `rooms_list_controller.js` reloads the sidebar when the unread chan
 ## Composing, editing and deleting
 
 Compare Campfire’s `composer_controller.js`, `messages_controller.js` and `form_controller.js` with Grail’s [editor](web/assets/editor.js) and [composer](web/assets/composer.js). The desktop quick reply and expanded editor use the same form validation, upload and delivery path. Up opens the author’s last visible edit link from an empty live composer. The server checks access again. Grail navigates to a separate edit page where upstream edits inline.
-The [shared editor](web/templates/_editor.view) contributes its scripts
-to the document footer on both full pages. The [same form](web/templates/_edit_frame.view) is available as a fragment
+The [shared editor](web/templates/_editor.html.grail) contributes its scripts
+to the document footer on both full pages. The [same form](web/templates/_edit_frame.html.grail) is available as a fragment
 when the Turbo-Frame header matches the upstream edit_message_ID convention.
 Invalid updates require the same room and edit permissions as opening the
 editor. They redisplay submitted markup as escaped text. Reattach files
@@ -538,7 +538,7 @@ Compare Campfire’s `app/models/boost.rb`, `Messages::BoostsController` and Rai
 
 Upstream `test/system/message_menu_test.rb` passed in Chrome on seed 3583 with 4 tests, 26 assertions and no skips. See `messages_controller.js`, `copy_to_clipboard_controller.js` and `messages/_actions_menu.html.erb` in Campfire.
 
-Grail renders one [template](web/templates/room.view) per room. [The timeline](web/assets/messages.js) fills a native disclosure on first use, including for attachments. The card supplies the permalink, download and permitted edit link. A streamed replacement starts fresh. The server still authorizes each request. Search results and the standalone message page have no menu. The standalone page keeps the direct Edit link for authorized viewers, as does the room without JavaScript.
+Grail renders one [template](web/templates/room.html.grail) per room. [The timeline](web/assets/messages.js) fills a native disclosure on first use, including for attachments. The card supplies the permalink, download and permitted edit link. A streamed replacement starts fresh. The server still authorizes each request. Search results and the standalone message page have no menu. The standalone page keeps the direct Edit link for authorized viewers, as does the room without JavaScript.
 
 [Two Chrome sessions](testdata/live.mjs) check author and reader controls on a streamed message. [Reply and copy tests](testdata/reply.mjs) cover reopening, Escape and focus, exclusive disclosure, attachment downloads and the absence of menus outside a room. The browser intercepts clipboard writes to check the exact URL and simulate denied access. Picture sharing is available through the preview.
 
@@ -556,7 +556,7 @@ Compare upstream `composer_controller.js` and `test/system/sending_messages_test
 
 ### Message identity
 
-Upstream `test/system/message_id_spoofing_test.rb` and `test/controllers/messages_controller_test.rb` passed 27 tests with 215 assertions and no skips. Campfire's `MessagesHelper` calls Rails' `ActionView::RecordIdentifier.dom_id`, which uses the record key. The [Grail article](web/templates/_article.view) uses that key for both the article and the stream target. [HTTP tests](messages_test.go) cover two posts by one author with the same client ID, generated IDs on omission and preservation on edit. Grail accepts up to 255 bytes of valid UTF-8 without NULs. An invalid client ID on creation returns 422 before the write transaction.
+Upstream `test/system/message_id_spoofing_test.rb` and `test/controllers/messages_controller_test.rb` passed 27 tests with 215 assertions and no skips. Campfire's `MessagesHelper` calls Rails' `ActionView::RecordIdentifier.dom_id`, which uses the record key. The [Grail article](web/templates/_article.html.grail) uses that key for both the article and the stream target. [HTTP tests](messages_test.go) cover two posts by one author with the same client ID, generated IDs on omission and preservation on edit. Grail accepts up to 255 bytes of valid UTF-8 without NULs. An invalid client ID on creation returns 422 before the write transaction.
 
 Like upstream `messages_controller.js`, the browser matches a random client ID only against local pending messages. Grail also checks the author. The database primary key identifies every persisted card, including when different authors supply the same client ID. [Chrome](testdata/reconcile.mjs) checks edits with shared and distinct client IDs, controls both arrival orders, deletes a message before its delayed POST returns, and checks the ten-second queue timeout with a suppressed broadcast. A stale response cannot restore a deleted card after the broadcast confirmed it. Client IDs do not provide idempotent writes.
 

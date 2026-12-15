@@ -21,7 +21,7 @@ func (h *escapeHelper) Wrap(yield func(string) (template.HTML, error)) (template
 	return yield(h.value)
 }
 
-const escapePage Entry[*escapeHelper, string] = "items/show.view"
+const escapePage Entry[*escapeHelper, string] = "items/show.html.grail"
 
 // Mutate the source on both sides of the yield boundary. This receiver
 // has no side effects outside the render and invokes each body only once.

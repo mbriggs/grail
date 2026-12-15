@@ -25,9 +25,9 @@ type shop struct{ ApplicationHelper }
 func (*shop) Brand() string { return "method" }
 
 func TestHiddenViewField(t *testing.T) {
-	const page view.Entry[*shop, []shop] = "shop.view"
+	const page view.Entry[*shop, []shop] = "shop.html.grail"
 	files := func(src string) fstest.MapFS {
-		return fstest.MapFS{"shop.view": {Data: []byte(src)}}
+		return fstest.MapFS{"shop.html.grail": {Data: []byte(src)}}
 	}
 	set, err := view.Load(files(`{{ view.Brand() }} {{ view.ApplicationHelper.Brand }}`), page)
 	if err != nil {
@@ -40,7 +40,7 @@ func TestHiddenViewField(t *testing.T) {
 		`{% for row in data %}{{ row.Brand }}{% end %}`,
 	} {
 		err := set.Reload(files("prefix\n" + src))
-		if err == nil || !strings.Contains(err.Error(), "shop.view:2:") || !strings.Contains(err.Error(), "Brand") {
+		if err == nil || !strings.Contains(err.Error(), "shop.html.grail:2:") || !strings.Contains(err.Error(), "Brand") {
 			t.Fatal(src, err)
 		}
 		if set.Snapshot() != original {
@@ -53,11 +53,11 @@ func TestHiddenViewField(t *testing.T) {
 }
 
 const (
-	productLayout      view.Entry[*products, string]      = "layout"
-	subscriptionLayout view.Entry[*subscriptions, string] = "layout"
-	badge              view.Entry[*products, string]      = "badge"
-	standalone         view.Entry[helper, string]         = "badge"
-	rejection          view.Entry[*products, string]      = "edit"
+	productLayout      view.Entry[*products, string]      = "layout.html.grail"
+	subscriptionLayout view.Entry[*subscriptions, string] = "layout.html.grail"
+	badge              view.Entry[*products, string]      = "badge.html.grail"
+	standalone         view.Entry[helper, string]         = "badge.html.grail"
+	rejection          view.Entry[*products, string]      = "edit.html.grail"
 )
 
 func (p *products) Badge(name string) (template.HTML, error) {
@@ -67,9 +67,9 @@ func (p *products) Badge(name string) (template.HTML, error) {
 
 func files(version string) fstest.MapFS {
 	return fstest.MapFS{
-		"layout": {Data: []byte(version + " {{ view.Brand }} {{ data }}")},
-		"badge":  {Data: []byte(version + " <b>{{ data }}</b>")},
-		"edit":   {Data: []byte(version + " {{ view.Badge(data) }}")},
+		"layout.html.grail": {Data: []byte(version + " {{ view.Brand }} {{ data }}")},
+		"badge.html.grail":  {Data: []byte(version + " <b>{{ data }}</b>")},
+		"edit.html.grail":   {Data: []byte(version + " {{ view.Badge(data) }}")},
 	}
 }
 
@@ -78,10 +78,10 @@ func TestEntryContracts(t *testing.T) {
 		name  string
 		entry view.Binding
 	}{
-		{"missing", view.Entry[helper, int]("missing")},
-		{"receiver", view.Entry[struct{}, int]("layout")},
-		{"data", view.Entry[*products, int]("edit")},
-		{"interface", view.Entry[helper, any]("badge")},
+		{"missing", view.Entry[helper, int]("missing.html.grail")},
+		{"receiver", view.Entry[struct{}, int]("layout.html.grail")},
+		{"data", view.Entry[*products, int]("edit.html.grail")},
+		{"interface", view.Entry[helper, any]("badge.html.grail")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := view.Load(files("v1"), productLayout, tc.entry); err == nil {
@@ -103,13 +103,13 @@ func TestEntryContracts(t *testing.T) {
 	if err != nil || b != a {
 		t.Fatal(b, err)
 	}
-	if _, err := view.Entry[helper, string]("layout").Render(old, h, "item"); err == nil {
+	if _, err := view.Entry[helper, string]("layout.html.grail").Render(old, h, "item"); err == nil {
 		t.Fatal("unregistered receiver accepted")
 	}
-	for _, name := range []string{"badge", "edit"} {
+	for _, name := range []string{"badge.html.grail", "edit.html.grail"} {
 		bad := files("v2")
 		bad[name].Data = []byte("{{ view.Badge(data) }}")
-		if name == "edit" {
+		if name == "edit.html.grail" {
 			bad[name].Data = []byte("{{ view.Badge(view) }}")
 		}
 		if err := set.Reload(bad); err == nil || !strings.Contains(err.Error(), name) || set.Snapshot() != old {
@@ -121,9 +121,9 @@ func TestEntryContracts(t *testing.T) {
 func TestPinnedEntryTree(t *testing.T) {
 	tree := func(version string) fstest.MapFS {
 		f := files(version)
-		f["edit"].Data = []byte(version + ` {{ view.Badge(data) }} {% render "note", data %}`)
-		f["_note.view"] = &fstest.MapFile{Data: []byte(version + " {{ data }}")}
-		f["shell.view"] = &fstest.MapFile{Data: []byte(version + " [{{ data }}]")}
+		f["edit.html.grail"].Data = []byte(version + ` {{ view.Badge(data) }} {% render "note", data %}`)
+		f["_note.html.grail"] = &fstest.MapFile{Data: []byte(version + " {{ data }}")}
+		f["shell.html.grail"] = &fstest.MapFile{Data: []byte(version + " [{{ data }}]")}
 		return f
 	}
 	page := view.WithLayout(rejection, ".", func(lookup func(string) error) (string, error) {

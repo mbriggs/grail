@@ -70,9 +70,9 @@ type roomScreen struct {
 func (r *roomScreen) PageSize() int { return chat.PageSize }
 
 const (
-	roomView  view.Entry[*messageDocument, *roomScreen] = "templates/room.view"
-	editView  view.Entry[*messageDocument, editorData]  = "templates/edit_message.view"
-	frameView view.Entry[*messageDocument, editorData]  = "templates/_edit_frame.view"
+	roomView  view.Entry[*messageDocument, *roomScreen] = "templates/room.html.grail"
+	editView  view.Entry[*messageDocument, editorData]  = "templates/edit_message.html.grail"
+	frameView view.Entry[*messageDocument, editorData]  = "templates/_edit_frame.html.grail"
 )
 
 func messageLayout(entry view.Binding) view.Binding {

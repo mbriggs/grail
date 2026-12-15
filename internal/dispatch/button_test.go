@@ -19,7 +19,7 @@ import (
 	"grail/web"
 )
 
-const boostList view.Entry[dispatch.Forms, []string] = "boosts.view"
+const boostList view.Entry[dispatch.Forms, []string] = "boosts.html.grail"
 
 func boostViews(t testing.TB, custom bool) *view.Snapshot {
 	t.Helper()
@@ -28,8 +28,8 @@ func boostViews(t testing.TB, custom bool) *view.Snapshot {
 		button = `{% render "form", view.Submission(path, "DELETE") do %}<button class="boost-delete"><span aria-hidden="true">−</span><span>Delete this boost</span></button>{% end %}`
 	}
 	files := fstest.MapFS{
-		"boosts.view": {Data: []byte(`{% for path in data %}` + button + `{% end %}`)},
-		"_form.view":  {Data: []byte(`<form action="{{ data.Action }}" method="{{ data.Method }}">{{ data.Hidden }}{% yield %}</form>`)},
+		"boosts.html.grail": {Data: []byte(`{% for path in data %}` + button + `{% end %}`)},
+		"_form.html.grail":  {Data: []byte(`<form action="{{ data.Action }}" method="{{ data.Method }}">{{ data.Hidden }}{% yield %}</form>`)},
 	}
 	set, err := view.Load(files, boostList)
 	if err != nil {

@@ -12,7 +12,7 @@ import (
 	"grail/web"
 )
 
-//go:embed store.css templates/products/*.view
+//go:embed store.css templates/products/*.html.grail
 var files embed.FS
 var pages = web.Templates()
 
@@ -37,9 +37,9 @@ type productEditor struct {
 }
 
 const (
-	index       view.Entry[*productsController, *productIndex]  = "templates/products/index.view"
-	editor      view.Entry[*productsController, *productEditor] = "templates/products/form.view"
-	unsubscribe view.Entry[*productsController, string]         = "templates/products/unsubscribe.view"
+	index       view.Entry[*productsController, *productIndex]  = "templates/products/index.html.grail"
+	editor      view.Entry[*productsController, *productEditor] = "templates/products/form.html.grail"
+	unsubscribe view.Entry[*productsController, string]         = "templates/products/unsubscribe.html.grail"
 )
 
 var productViews *view.Set

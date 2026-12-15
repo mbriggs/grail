@@ -24,7 +24,7 @@ import (
 	"grail/web"
 )
 
-//go:embed assets/* templates/*.html templates/*.view templates/layouts/*.view
+//go:embed assets/* templates/*.html templates/*.html.grail templates/layouts/*.html.grail
 var files embed.FS
 
 // Sanitized text and viewer-independent articles share one LRU budget.

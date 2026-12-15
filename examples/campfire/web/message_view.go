@@ -17,12 +17,12 @@ import (
 type ApplicationHelper struct{}
 
 const (
-	timelineView view.Entry[ApplicationHelper, messageList]   = "templates/_timeline.view"
-	resultsView  view.Entry[ApplicationHelper, messageList]   = "templates/results.view"
-	changeView   view.Entry[ApplicationHelper, messageChange] = "templates/change.view"
+	timelineView view.Entry[ApplicationHelper, messageList]   = "templates/_timeline.html.grail"
+	resultsView  view.Entry[ApplicationHelper, messageList]   = "templates/results.html.grail"
+	changeView   view.Entry[ApplicationHelper, messageChange] = "templates/change.html.grail"
 )
 
-var articleView = view.Fragment[ApplicationHelper, messageCard]{Entry: "templates/_article.view", Revision: "campfire/article/v1"}
+var articleView = view.Fragment[ApplicationHelper, messageCard]{Entry: "templates/_article.html.grail", Revision: "campfire/article/v1"}
 var messageViews = dispatch.Must(loadMessageViews())
 
 func loadMessageViews() (*view.Set, error) {

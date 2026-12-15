@@ -50,7 +50,7 @@ func (c profileController) render(w http.ResponseWriter, entry view.Entry[*profi
 	return entry.Execute(w, profileViews.Snapshot(), &c, data)
 }
 
-var profileAction = dispatch.Implicit("templates/profile.view", (*profileController).Profile, (*profileController).render)
+var profileAction = dispatch.Implicit("templates/profile.html.grail", (*profileController).Profile, (*profileController).render)
 var profileViews *view.Set
 
 func init() {

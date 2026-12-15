@@ -11,6 +11,10 @@ import (
 	"sync/atomic"
 )
 
+// HTML entries, literal partials and conventional layouts use the same
+// format and handler. Never interpret another handler's source as Grail.
+const htmlSuffix = ".html.grail"
+
 // Entry declares one way Go can enter a template. The same file can be
 // validated for several controllers, or for a standalone helper receiver.
 type Entry[C, D any] string
@@ -43,6 +47,9 @@ func Load(files fs.FS, entries ...Binding) (*Set, error) {
 	s := new(Set)
 	for _, entry := range entries {
 		k := entry.key()
+		if !fs.ValidPath(k.name) || !strings.HasSuffix(k.name, htmlSuffix) {
+			return nil, fmt.Errorf("%q: expected an HTML view path ending in %s", k.name, htmlSuffix)
+		}
 		if k.receiver.Kind() == reflect.Interface || k.data.Kind() == reflect.Interface {
 			return nil, fmt.Errorf("%s: views require concrete receiver and data types", k.name)
 		}

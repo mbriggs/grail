@@ -15,7 +15,7 @@ func WithLayout(entry Binding, root string, selectName func(func(string) error) 
 }
 
 func (p page) layout(read func(string) (string, error)) (string, error) {
-	file := func(name string) string { return path.Join(p.root, name+".view") }
+	file := func(name string) string { return path.Join(p.root, name+htmlSuffix) }
 	name, err := p.selectName(func(candidate string) error {
 		_, err := read(file(candidate))
 		return err

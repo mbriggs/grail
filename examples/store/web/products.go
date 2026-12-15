@@ -134,7 +134,7 @@ func (c *productsController) detail(entry view.Entry[*productsController, invent
 	return page(c, entry, product, status)
 }
 
-var showProduct = dispatch.Implicit("templates/products/show.view", (*productsController).Show, (*productsController).showPage)
+var showProduct = dispatch.Implicit("templates/products/show.html.grail", (*productsController).Show, (*productsController).showPage)
 
 func (c productsController) member(action func(*productsController, context.Context) (web.Response, error)) http.HandlerFunc {
 	return web.Action(c, func(controller *productsController, ctx context.Context) (web.Response, error) {

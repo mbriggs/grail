@@ -38,7 +38,7 @@ func TestBrowserRoomReload(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		err := messageViews.Reload(os.DirFS(root))
-		if err != nil && !strings.Contains(err.Error(), "templates/room.view:") {
+		if err != nil && !strings.Contains(err.Error(), "templates/room.html.grail:") {
 			t.Error(err)
 		}
 		body, renderErr := p.roomHTML(p.Token)

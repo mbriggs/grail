@@ -143,6 +143,12 @@ and 429. [Turbo Streams](examples/campfire/notices_test.go),
 
 ## Controller dispatch
 
+[HTML resolution](internal/view/resolver_test.go) compares an escaped
+page, partial and layout with Rails. Both examples use `.html.grail`.
+Missing HTML sources cannot fall back to a text or foreign handler.
+See [lookup and build cost](docs/view-study.md#html-lookup-and-http-build-cost)
+for the current limits.
+
 [Helper diagnostics and rename checks](docs/view-study.md#helper-validation-and-renames)
 cover the inactive audio branch and an application-defined block helper
 used both during named capture and in a shared fragment. Run
@@ -209,10 +215,10 @@ conditional helpers with a Go traversal. They cover array and slice
 inputs, empty branches, lexical scope across callbacks, URL filtering
 and rejection of block calls in attribute and script contexts.
 [Campfire requests](examples/campfire/rooms_test.go) check both sides
-of a direct conversation in the [profile](examples/campfire/web/templates/profile.view).
+of a direct conversation in the [profile](examples/campfire/web/templates/profile.html.grail).
 [Layout selection](internal/dispatch/layout_test.go) compares controller
 ancestry, explicit choices and suppression with Rails. Campfire now binds
-its [profile layout](examples/campfire/web/templates/layouts/profile.view)
+its [profile layout](examples/campfire/web/templates/layouts/profile.html.grail)
 and page together. [Named content tests](internal/dispatch/content_test.go)
 check nested capture against Action View, compare four-write histories
 with a backwards scan, and pause a render after it captures its head slot.
@@ -770,8 +776,8 @@ in the editor, then corrects a 422 and receives 204. Run
 `bin/verify external` with `GRAIL_PLAYWRIGHT` set. The server fixture echoes errors
 without persisting. [Generated apps](cmd/grail/new_test.go) save and
 reopen a multiline bio on PostgreSQL and SQLite. Campfire's handwritten
-[profile](examples/campfire/web/templates/profile.view) and
-[message editor](examples/campfire/web/templates/_editor.view) use
+[profile](examples/campfire/web/templates/profile.html.grail) and
+[message editor](examples/campfire/web/templates/_editor.html.grail) use
 the same protective newline.
 
 ## Editable session handlers

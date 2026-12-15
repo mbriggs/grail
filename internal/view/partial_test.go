@@ -10,12 +10,12 @@ import (
 
 func partialFiles(page, part string) fstest.MapFS {
 	return fstest.MapFS{
-		"items/show.view": {Data: []byte(page)},
-		"items/_row.view": {Data: []byte(part)},
+		"items/show.html.grail": {Data: []byte(page)},
+		"items/_row.html.grail": {Data: []byte(part)},
 	}
 }
 
-const listPage Entry[*helper, catalog] = "items/show.view"
+const listPage Entry[*helper, catalog] = "items/show.html.grail"
 
 func (h *helper) Title(g group) string {
 	h.calls++
@@ -27,7 +27,7 @@ func renderPartialScope(t *testing.T) template.HTML {
 	files := partialFiles(
 		`{% for g in data.Groups %}{% render "row", view.Title(g) do %}{% for i in g.Items %}{% render "shared/label", i.Label(g.Name) %}{% end %}{% end %}{% end %}`,
 		`<section title="{{ data }}">{% if data != "" %}{% yield %}{% end %}{{ data }}</section>`)
-	files["shared/_label.view"] = &fstest.MapFile{Data: []byte(`{% view.Wrap() do |label| %}{{ data }}{{ label }}{% end %}`)}
+	files["shared/_label.html.grail"] = &fstest.MapFile{Data: []byte(`{% view.Wrap() do |label| %}{{ data }}{{ label }}{% end %}`)}
 	set, err := Load(files, listPage)
 	if err != nil {
 		t.Fatal(err)
@@ -56,12 +56,12 @@ func TestPartialValidation(t *testing.T) {
 		{use, `{{ data.Show }}`, "unknown field Show"},
 		{use, `{{ view.Title(data.Name) }}`, "expects"},
 		{use, `{% render "row", data %}`, "recursive partial"},
-		{use, `{% render "missing", data %}`, "_missing.view"},
+		{use, `{% render "missing", data %}`, "_missing.html.grail"},
 		{use, `{% yield %}`, "unexpected yield"},
 		{wrap, "empty", "missing yield"},
 		{wrap, `{% yield %}{% yield %}`, "unexpected yield"},
 		{wrap, `{% view.Wrap() do |v| %}{% yield %}{% end %}`, "cross a helper block"},
-		{`{% render "row", data do %}{{ missing }}{% end %}`, `{% yield %}`, "show.view:"},
+		{`{% render "row", data do %}{{ missing }}{% end %}`, `{% yield %}`, "show.html.grail:"},
 		{`{% render data, data %}`, "", "literal partial"},
 		{`{% render 'x', data %}`, "", "literal partial"},
 		{`{% render "../other", data %}`, "", "literal partial"},
@@ -75,16 +75,16 @@ func TestPartialValidation(t *testing.T) {
 }
 
 func TestPartialReload(t *testing.T) {
-	const page Entry[*helper, string] = "items/show.view"
+	const page Entry[*helper, string] = "items/show.html.grail"
 	files := partialFiles(`prefix{% render "row", data %}`, `{{ data }}`)
 	set, err := Load(files, page)
 	if err != nil {
 		t.Fatal(err)
 	}
 	old := set.Snapshot()
-	row := files["items/_row.view"]
+	row := files["items/_row.html.grail"]
 	row.Data = []byte("new\n  {{ data.Missing }}")
-	if err := set.Reload(files); err == nil || !strings.Contains(err.Error(), "items/_row.view:2:3") || old != set.Snapshot() {
+	if err := set.Reload(files); err == nil || !strings.Contains(err.Error(), "items/_row.html.grail:2:3") || old != set.Snapshot() {
 		t.Fatal(err)
 	}
 	row.Data = []byte(`before{{ view.Fail() }}`)
@@ -100,10 +100,10 @@ func TestPartialReload(t *testing.T) {
 }
 
 func FuzzPartialEscaping(f *testing.F) {
-	const page Entry[struct{}, string] = "items/show.view"
+	const page Entry[struct{}, string] = "items/show.html.grail"
 	files := partialFiles(`{% render "row", data do %}{% render "text", data %}{% end %}`,
 		`<template><a href="{% yield %}" title="{% render "text", data %}">{{ data }}</a><script>const msg={{ data }};</script><textarea>{{ data }}</textarea></template>`)
-	files["items/_text.view"] = &fstest.MapFile{Data: []byte(`{{ data }}`)}
+	files["items/_text.html.grail"] = &fstest.MapFile{Data: []byte(`{{ data }}`)}
 	set, err := Load(files, page)
 	if err != nil {
 		f.Fatal(err)
@@ -125,14 +125,14 @@ func FuzzPartialEscaping(f *testing.F) {
 }
 
 func TestPartialEscapeLocations(t *testing.T) {
-	const page Entry[*helper, bool] = "items/show.view"
+	const page Entry[*helper, bool] = "items/show.html.grail"
 	const use = `{% render "row", data %}`
 	const branch = `{% if data %}<a href="{% end %}`
 	for _, tc := range []struct{ caller, row, location string }{
-		{use, "row\nπ " + branch, "items/_row.view:2:3"},
-		{"line\n" + `{% render "row", data do %}` + "\n  " + branch + `{% end %}`, "row\n{% yield %}", "items/show.view:3:3"},
-		{use, "{% view.Guard(data) do %}\n " + branch + "{% end %}", "items/_row.view:2:2"},
-		{use, "row\n<script>{% view.Guard(data) do %}x{% end %}</script>", "items/_row.view:2:9"},
+		{use, "row\nπ " + branch, "items/_row.html.grail:2:3"},
+		{"line\n" + `{% render "row", data do %}` + "\n  " + branch + `{% end %}`, "row\n{% yield %}", "items/show.html.grail:3:3"},
+		{use, "{% view.Guard(data) do %}\n " + branch + "{% end %}", "items/_row.html.grail:2:2"},
+		{use, "row\n<script>{% view.Guard(data) do %}x{% end %}</script>", "items/_row.html.grail:2:9"},
 	} {
 		if _, err := Load(partialFiles(tc.caller, tc.row), page); err == nil || !strings.Contains(err.Error(), tc.location+":") {
 			t.Errorf("want %s for %q, got %v", tc.location, tc.row, err)

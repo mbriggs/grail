@@ -113,8 +113,8 @@ func TestConditionalReload(t *testing.T) {
 		Show  visible
 		Other *visible
 	}
-	const page Entry[struct{}, input] = "product.view"
-	files := fstest.MapFS{"product.view": {Data: []byte(`{% if data.Show %}show{% else if data.Other != nil %}present{% end %}`)}}
+	const page Entry[struct{}, input] = "product.html.grail"
+	files := fstest.MapFS{"product.html.grail": {Data: []byte(`{% if data.Show %}show{% else if data.Other != nil %}present{% end %}`)}}
 	set, err := Load(files, page)
 	if err != nil {
 		t.Fatal(err)
@@ -125,9 +125,9 @@ func TestConditionalReload(t *testing.T) {
 		{"data.Available()", "Available"},
 		{"data.Show || data.Missing", "Missing"},
 	} {
-		files["product.view"].Data = []byte("{% if data.Show %}safe\n  {% else if " + test.expr + " %}bad{% end %}")
+		files["product.html.grail"].Data = []byte("{% if data.Show %}safe\n  {% else if " + test.expr + " %}bad{% end %}")
 		err := set.Reload(files)
-		if err == nil || !strings.Contains(err.Error(), "product.view:2:3") || !strings.Contains(err.Error(), test.reason) || set.Snapshot() != old {
+		if err == nil || !strings.Contains(err.Error(), "product.html.grail:2:3") || !strings.Contains(err.Error(), test.reason) || set.Snapshot() != old {
 			t.Fatalf("%s: %v", test.expr, err)
 		}
 	}

@@ -7,9 +7,9 @@ alone settles the choice.
 
 ## Application requirements
 
-[Stockroom's form](../examples/store/web/templates/products/_editor.view)
+[Stockroom's form](../examples/store/web/templates/products/_editor.html.grail)
 needs a builder scoped to its children, escaped submitted values and
-errors. [Campfire's timeline](../examples/campfire/web/templates/_timeline.view)
+errors. [Campfire's timeline](../examples/campfire/web/templates/_timeline.html.grail)
 needs cheap repetition, fragment reuse and correct URL construction.
 Upstream Campfire's rooms/show.html.erb also relies on nested partials
 contributing navigation and a footer before the layout runs.
@@ -260,7 +260,7 @@ reflection on a busy timeline.
 
 ## What actually repeats in Campfire?
 
-After the review, a test overlay rendered the [timeline](../examples/campfire/web/templates/_timeline.view)
+After the review, a test overlay rendered the [timeline](../examples/campfire/web/templates/_timeline.html.grail)
 with 40 loaded messages, two authors, 20 edit links, escaped names and
 rich text. Each operation checked the full output. The article contains
 URLs, nested templates and rich HTML, so the proposed restricted executor
@@ -280,6 +280,32 @@ clearing. Neither row includes a database or network. Attachments and
 boosts were absent. Test explicit paths with those cases before changing
 the application. Profile allocation pressure and latency under actual
 traffic before revisiting another executor.
+
+## HTML lookup and HTTP build cost
+
+Rails' Action View resolver separates format and handler and also accepts
+less specific filenames. For D48, Grail requires an exact `.html.grail`
+entry. Literal partials and layouts use the same suffix. With both old
+and new files present, the original partial resolver silently selected
+`_card.view`. [The comparison](../internal/view/resolver_test.go) checks
+the rendered page against Rails, removes each HTML file in turn and
+requires a failed reload to leave the last good page intact. This covers
+one format and one handler. Mail still needs its own text execution path.
+
+On Go 1.27.3 darwin/arm64, `go list -deps ./web` reported 219 packages.
+A Go build overlay adding a blank import of `grail/internal/view` to web
+raised that to 225, adding the renderer, go/ast, go/build/constraint,
+go/parser, go/scanner and go/token. A minimal JSON server using web.Action
+grew from 9,872,914 to 9,874,290 bytes. Five alternating warm builds
+after comment edits took 206–211 ms without the import and 209–214 ms
+with it. These times include linking. They exclude cold compilation
+and actual view calls. The unused import alone gives little reason to
+split application-facing HTTP and view helpers. Repeat with live bindings
+before drawing conclusions about the scaffold.
+
+The suffix change added seven framework lines including comments, renamed
+25 files and changed no application line counts, generated code, query
+counts or public APIs. Render allocations were unmeasured.
 
 ## Fresh scaffold helper trial
 
@@ -540,16 +566,16 @@ Rails' `navigation_helper.rb` builds the button and passes its contents
 to `form_tag`. The tests in `navigation_helper_test.rb` cover block
 content, destinations and token behavior. Upstream Campfire's
 `messages/boosts/_boost.html.erb` supplies data attributes, an icon and
-screen-reader text. Compare a single call for [sign out](../examples/campfire/web/templates/room.view)
+screen-reader text. Compare a single call for [sign out](../examples/campfire/web/templates/room.html.grail)
 with a form wrapper around an ordinary button for the boost case.
 At that point Stockroom's shared fields inferred PATCH from the record
 ID while Campfire wrote overrides by hand.
 
 ### Local submission trial
 
-[Sign out](../examples/campfire/web/templates/room.view) uses
+[Sign out](../examples/campfire/web/templates/room.html.grail) uses
 `{{ view.ButtonTo("Sign out", "/session", "DELETE") }}`. The
-[Stockroom editor](../examples/store/web/templates/products/_editor.view)
+[Stockroom editor](../examples/store/web/templates/products/_editor.html.grail)
 passes the destination and method through the same [submission policy](../internal/dispatch/forms.go)
 and keeps the version and layout in its own partial. The controls
 template renders fields and validation errors. Existing callers of
@@ -816,8 +842,8 @@ Keep this for simpler request handling. These timings establish no speedup.
 ### Stockroom page rendering
 
 Stockroom knows the title and notices before the first byte of HTML.
-Its [detail wrapper](../examples/store/web/templates/products/_detail.view)
-yields inside the [shared page](../examples/store/web/templates/products/_page.view).
+Its [detail wrapper](../examples/store/web/templates/products/_detail.html.grail)
+yields inside the [shared page](../examples/store/web/templates/products/_page.html.grail).
 The compiler expands both into one template. The index, product, editor
 and unsubscribe entries each take their own data type. The screen switch
 and combined page struct are gone. Campfire still needs a second pass
@@ -900,7 +926,7 @@ until the layout and partial trials demonstrate what they can remove.
 ### Room list loops
 
 Like upstream Campfire's Users::ProfilesController, the [profile action](../examples/campfire/web/profile.go)
-partitions rooms before rendering. The [template](../examples/campfire/web/templates/profile.view)
+partitions rooms before rendering. The [template](../examples/campfire/web/templates/profile.html.grail)
 iterates twice over short lists of links. Each room appears in one list.
 The old layout walked the full room list twice and tested the kind each time.
 The new layout receives one rendered body. No query or generated code changed.
@@ -978,8 +1004,8 @@ so the small timing difference is inconclusive.
 
 ### Partial scope
 
-The [Stockroom editor](../examples/store/web/templates/products/_editor.view)
-passes a submission to [its wrapper](../examples/store/web/templates/products/_panel.view).
+The [Stockroom editor](../examples/store/web/templates/products/_editor.html.grail)
+passes a submission to [its wrapper](../examples/store/web/templates/products/_panel.html.grail).
 The wrapper reads the action, method and hidden inputs from `data`.
 Its yield site sees the caller's form. Both use the original receiver.
 
@@ -991,7 +1017,7 @@ Its yield site sees the caller's form. Both use the original receiver.
 
 A short name resolves beside the caller. A path with a directory starts
 at the supplied filesystem root. The loader prefixes the filename with
-an underscore and appends `.view`. It checks each use against that
+an underscore and appends `.html.grail`. It checks each use against that
 caller's types, reads each file once per reload and expands nested
 markup into one html/template program. The argument binds once even
 when the partial uses it twice. Earlier loop bindings stay private.
@@ -1016,8 +1042,8 @@ validation. Rendering, generated code, public API and database calls
 are unchanged. This excludes file watching, rebuilds and browser time.
 
 Upstream Campfire passes two collections to its membership partial.
-The [Grail profile](../examples/campfire/web/templates/profile.view)
-uses two loops with one [link partial](../examples/campfire/web/templates/_membership.view).
+The [Grail profile](../examples/campfire/web/templates/profile.html.grail)
+uses two loops with one [link partial](../examples/campfire/web/templates/_membership.html.grail).
 Only link presentation is covered here. The Rails involvement controls
 are separate work. [Live Action View](../internal/view/partial_rails_test.go)
 checks the nested rendering and conditional yield behavior against the
@@ -1142,8 +1168,8 @@ missing-layout handling into shared rendering.
 
 ## Named content
 
-[Campfire's profile](../examples/campfire/web/templates/profile.view)
-sets a title before its [layout](../examples/campfire/web/templates/layouts/profile.view)
+[Campfire's profile](../examples/campfire/web/templates/profile.html.grail)
+sets a title before its [layout](../examples/campfire/web/templates/layouts/profile.html.grail)
 runs. Both use one receiver per render. The head still comes from the
 shared html/template helper, so it changes only on rebuild. The typed
 page, its partials and the chosen layout compile into one snapshot.
@@ -1277,9 +1303,9 @@ and SQL are unchanged.
 
 Upstream Campfire's `rooms/show/_composer.html.erb` contributes to
 `content_for :footer`. Its application layout yields that section.
-In Grail the [editor](../examples/campfire/web/templates/_editor.view)
-appends two deferred scripts between the [room's](../examples/campfire/web/templates/room.view)
-timeline and composer dependencies. The [layout](../examples/campfire/web/templates/layouts/messages.view)
+In Grail the [editor](../examples/campfire/web/templates/_editor.html.grail)
+appends two deferred scripts between the [room's](../examples/campfire/web/templates/room.html.grail)
+timeline and composer dependencies. The [layout](../examples/campfire/web/templates/layouts/messages.html.grail)
 emits them in encounter order. Standalone editing needs just the editor
 pair. A matching Turbo Frame reuses the same form without contributing
 scripts or rendering a layout. This solves a placement problem that
