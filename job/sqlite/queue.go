@@ -48,6 +48,10 @@ func (q Queue[T]) EnqueueAt(ctx context.Context, tx sqlite.Execer, value T, at t
 
 // Runner sets the retry policy at the consumer. Zero selects five attempts
 // including the first, with a fixed three-second wait between failures.
+//
+// Poll and PollTx return a nil poller for an empty queue name, nil database
+// or handler, or negative retry setting. job.Worker rejects nil pollers at
+// startup. Check for nil before calling a poller directly.
 type Runner[T any] struct {
 	Queue    Queue[T]
 	Attempts int
@@ -78,6 +82,8 @@ func (r Runner[T]) Poll(db *sql.DB, handle func(context.Context, int64, T) error
 }
 
 // PollTx runs short database effects and acknowledgement in one SQLite writer transaction.
+// Cancellation while acquiring the writer releases the unused attempt
+// after clean rollback if the lease is still owned and release succeeds.
 // Use Poll for network calls and other external effects.
 func (q Queue[T]) PollTx(db *sql.DB, handle func(context.Context, *sqlite.Tx, int64, T) error) func(context.Context) (bool, error) {
 	return Runner[T]{Queue: q}.PollTx(db, handle)

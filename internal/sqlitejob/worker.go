@@ -35,7 +35,7 @@ func (r Runner) PerformOne(ctx context.Context, db *sql.DB, handle func(context.
 }
 
 func (r Runner) perform(ctx context.Context, db *sql.DB, run func(Runner, Claim, time.Time) error) (bool, error) {
-	if r.Queue == "" || r.Attempts < 0 || r.Wait < 0 {
+	if db == nil || r.Queue == "" || r.Attempts < 0 || r.Wait < 0 {
 		return false, ErrSchedule
 	}
 	if r.Attempts == 0 {

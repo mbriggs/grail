@@ -1,0 +1,117 @@
+package sqlitejob
+
+import (
+	"context"
+	"database/sql"
+	"database/sql/driver"
+	"errors"
+	"testing"
+
+	"github.com/mbriggs/grail/internal/jobrun"
+	"github.com/mbriggs/grail/record/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
+)
+
+// Retry a real busy BEGIN IMMEDIATE once, with a deterministic cancellation
+// point in place of the driver's busy timeout.
+type busyConnector struct {
+	base driver.Driver
+	path string
+	busy func()
+}
+
+func (c busyConnector) Driver() driver.Driver { return c.base }
+func (c busyConnector) Connect(context.Context) (driver.Conn, error) {
+	conn, err := c.base.Open(c.path + "?_txlock=immediate&_pragma=busy_timeout(0)")
+	if err != nil {
+		return nil, err
+	}
+	return busyConn{conn, c.busy}, nil
+}
+
+type busyConn struct {
+	driver.Conn
+	busy func()
+}
+
+func (c busyConn) Begin() (driver.Tx, error) {
+	tx, err := c.Conn.Begin()
+	var code interface{ Code() int }
+	if !errors.As(err, &code) || code.Code() != sqlite3.SQLITE_BUSY {
+		return tx, err
+	}
+	c.busy()
+	return c.Conn.Begin()
+}
+
+func TestCanceledWriter(t *testing.T) {
+	for _, grace := range []bool{false, true} {
+		name := "caller"
+		if grace {
+			name = "shutdown"
+		}
+		t.Run(name, func(t *testing.T) {
+			db, other := openQueue(t)
+			ctx := t.Context()
+			if err := Enqueue(ctx, db, "q", []byte("tea")); err != nil {
+				t.Fatal(err)
+			}
+			first, err := Take(ctx, db, "q")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var path string
+			if err := db.QueryRow("SELECT file FROM pragma_database_list WHERE name='main'").Scan(&path); err != nil {
+				t.Fatal(err)
+			}
+			lock, err := other.Begin()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer lock.Rollback()
+			work, cancel := context.WithCancelCause(ctx)
+			defer cancel(nil)
+			waiting := sql.OpenDB(busyConnector{db.Driver(), path, func() {
+				if grace {
+					cancel(jobrun.ErrGraceExpired)
+				} else {
+					cancel(nil)
+				}
+				if err := lock.Rollback(); err != nil {
+					t.Fatal(err)
+				}
+			}})
+			defer waiting.Close()
+			r := Runner{Queue: "q", Attempts: 1}
+			err = r.transaction(work, waiting, first, func(*sqlite.Tx) error { t.Error("ran canceled handler"); return nil })
+			if work.Err() == nil || (grace && err != nil) || (!grace && !errors.Is(err, context.Canceled)) {
+				t.Fatalf("context %v, transaction %v", work.Err(), err)
+			}
+			next, err := Take(ctx, other, "q")
+			if err != nil || next.ID != first.ID || next.Attempt != 1 {
+				t.Fatalf("redelivery %+v, %v", next, err)
+			}
+			if err := first.Release(ctx, db); !errors.Is(err, ErrLost) {
+				t.Fatalf("stale release: %v", err)
+			}
+			if err := next.Finish(ctx, other); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestNilTxHandler(t *testing.T) {
+	db, _ := openQueue(t)
+	ctx := t.Context()
+	if err := Enqueue(ctx, db, "q", []byte("tea")); err != nil {
+		t.Fatal(err)
+	}
+	r := Runner{Queue: "q", Attempts: 1}
+	if worked, err := r.PerformOneTx(ctx, db, nil); worked || !errors.Is(err, ErrSchedule) {
+		t.Fatalf("worked %v, error %v", worked, err)
+	}
+	if c, err := Take(ctx, db, "q"); err != nil || c.Attempt != 1 {
+		t.Fatalf("claim %+v, %v", c, err)
+	}
+}

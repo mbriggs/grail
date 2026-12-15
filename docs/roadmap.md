@@ -17,9 +17,8 @@ still untested. Link the regression in [coverage](../COVERAGE.md) or
 Move capability requests to the relevant workflow below. A proposed patch
 in the review is a hypothesis.
 
-- [ ] **Recover queued work.** Cancel a SQLite job waiting for the
-  writer. Check redelivery, invalid pollers and handler failures. Force
-  batch serialization failure inside a PostgreSQL caller transaction.
+- [ ] **Recover queued work.** Force batch serialization failure inside a
+  PostgreSQL caller transaction and check that the caller can continue.
 - [ ] **Keep realtime delivery bounded.** Check SQLite batch timestamps
   for both input paths. Stall trim and socket writes during shutdown.
   Inject callback failures around confirmation and revocation. Assert

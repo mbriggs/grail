@@ -11,12 +11,13 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/jobrun"
+	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/migrate"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestTransactionalDelivery(t *testing.T) {
-	for _, mode := range []string{"commit", "retry", "panic", "lost", "rollback failure", "malformed"} {
+	for _, mode := range []string{"commit", "retry", "panic", "cancel after work", "lost", "rollback failure", "malformed"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
 			ctx := t.Context()
@@ -25,6 +26,8 @@ func TestTransactionalDelivery(t *testing.T) {
 			if _, err := db.ExecContext(ctx, "CREATE TABLE printed(revision INTEGER)"); err != nil {
 				t.Fatal(err)
 			}
+			work, cancel := context.WithCancel(ctx)
+			defer cancel()
 			var calls, commits, rollbacks int
 			failure := errors.New("printer")
 			handle := func(ctx context.Context, tx *sqlite.Tx, id int64, revision int) error {
@@ -42,6 +45,8 @@ func TestTransactionalDelivery(t *testing.T) {
 					return err
 				}
 				switch mode {
+				case "cancel after work":
+					cancel()
 				case "retry":
 					return failure
 				case "panic":
@@ -61,7 +66,7 @@ func TestTransactionalDelivery(t *testing.T) {
 				t.Fatal("invalid poller accepted")
 			}
 			poll := q.PollTx(db, handle)
-			if worked, err := poll(ctx); worked || err != nil {
+			if worked, err := poll(work); worked || err != nil {
 				t.Fatal(worked, err)
 			}
 			if mode == "malformed" {
@@ -71,7 +76,7 @@ func TestTransactionalDelivery(t *testing.T) {
 			} else if err := q.Enqueue(ctx, other, 2); err != nil {
 				t.Fatal(err)
 			}
-			worked, err := poll(ctx)
+			worked, err := poll(work)
 			var printed, pending, leased, parked int
 			if e := other.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM printed),count(*),count(token),count(failed_at) FROM grail_jobs_pending`).Scan(&printed, &pending, &leased, &parked); e != nil {
 				t.Fatal(e)
@@ -86,7 +91,7 @@ func TestTransactionalDelivery(t *testing.T) {
 				return
 			}
 			a := jobrun.Attempt(err)
-			storage := mode == "lost" || mode == "rollback failure"
+			storage := mode == "cancel after work" || mode == "lost" || mode == "rollback failure"
 			if a == nil || a.Recorded == storage || printed != 0 || pending != 1 || (leased == 1) != storage || (parked == 1) != (mode == "malformed") || commits != 0 {
 				t.Fatal(err, printed, pending, leased, parked, commits)
 			}
@@ -95,6 +100,9 @@ func TestTransactionalDelivery(t *testing.T) {
 					t.Fatal(calls, err)
 				}
 				return
+			}
+			if mode == "cancel after work" && (rollbacks != 1 || !errors.Is(err, context.Canceled)) {
+				t.Fatal(rollbacks, err)
 			}
 			if calls != 1 || (!storage && rollbacks != 1) {
 				t.Fatal(calls, rollbacks)
@@ -226,5 +234,20 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 	}
 	if err := queue.Enqueue(ctx, db, 2); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestInvalidPollers(t *testing.T) {
+	db, _ := openQueue(t)
+	for _, r := range []Runner[int]{{Queue: "q", Attempts: -1}, {Queue: "q", Wait: -1}} {
+		for _, poll := range []job.Poll{
+			r.Poll(db, func(context.Context, int64, int) error { return nil }),
+			r.PollTx(db, func(context.Context, *sqlite.Tx, int64, int) error { return nil }),
+		} {
+			w := job.Worker{Queues: []job.Poll{poll}}
+			if poll != nil || w.Drain(t.Context()) == nil {
+				t.Fatalf("accepted invalid runner %+v", r)
+			}
+		}
 	}
 }
