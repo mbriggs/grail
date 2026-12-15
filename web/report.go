@@ -15,7 +15,7 @@ const requestSource = "application.action_dispatch"
 // optional interfaces (including Hijacker and Flusher) to the next handler.
 func ReportErrors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r = r.WithContext(report.Scope(r.Context()))
+		r = r.WithContext(report.Scope(requestReports(r.Context())))
 		defer func() {
 			v := recover()
 			if v == nil {
@@ -35,11 +35,25 @@ func ReportErrors(next http.Handler) http.Handler {
 	})
 }
 
-func reportRequest(r *http.Request, err error) {
-	ctx := context.WithoutCancel(r.Context())
-	if !report.Enabled(ctx) {
-		ctx = report.WithSubscriber(ctx, "log", report.Log(nil, "route"))
+// Only the dispatcher supplies a matched route pattern. Other sources may
+// use a field called "route" for a concrete URL containing private tokens.
+func logRequest(ctx context.Context, e report.Event) {
+	if e.Source == requestSource {
+		report.Log(nil, "route")(ctx, e)
+		return
 	}
+	report.Log(nil)(ctx, e)
+}
+
+func requestReports(ctx context.Context) context.Context {
+	if !report.Enabled(ctx) {
+		ctx = report.WithSubscriber(ctx, "log", logRequest)
+	}
+	return ctx
+}
+
+func reportRequest(r *http.Request, err error) {
+	ctx := requestReports(context.WithoutCancel(r.Context()))
 	// A concrete URL may contain a private invitation or reset token.
 	report.Send(ctx, err, report.Options{Source: requestSource, Unhandled: true, Fields: report.Fields{"route": r.Pattern}})
 }

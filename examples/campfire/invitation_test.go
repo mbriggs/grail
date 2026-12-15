@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"mime/quotedprintable"
 	"net/mail"
 	"net/url"
@@ -662,5 +663,42 @@ func TestSettingPairs(t *testing.T) {
 	after := read()
 	if after.VerifyEmailAddresses == before.VerifyEmailAddresses || after.RestrictRoomCreationToAdministrators != before.RestrictRoomCreationToAdministrators || after.RestrictCustomEmojiToAdministrators != before.RestrictCustomEmojiToAdministrators || after.JoinCode != before.JoinCode {
 		t.Fatal("partial edit changed the wrong settings")
+	}
+}
+
+func TestWorkerReport(t *testing.T) {
+	db := database(t)
+	_, err := db.Exec(t.Context(), `INSERT INTO grail_jobs.pending(queue,payload) VALUES('campfire.destroy_room','"private-job-secret"')`)
+	check(t, err)
+	env := map[string]string{"DATABASE_URL": db.Config().ConnString(), "CAMPFIRE_MAIL": "off"}
+	var logs bytes.Buffer
+	previous := slog.Default()
+	defer slog.SetDefault(previous)
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	err = runEnv([]string{"work", "campfire.destroy_room"}, func(key string) string { return env[key] }, io.Discard)
+	if !errors.Is(err, job.ErrInvalidPayload) {
+		t.Fatalf("worker error %T", err)
+	}
+	if strings.Contains(logs.String(), "private-job-secret") {
+		t.Fatal("logged job contents")
+	}
+	for _, field := range []string{"source=application.active_job", "queue=campfire.destroy_room", "attempt=1", "job_id="} {
+		if !strings.Contains(logs.String(), field) {
+			t.Fatalf("missing %s in %q", field, logs.String())
+		}
+	}
+}
+
+func TestRequestReport(t *testing.T) {
+	db := database(t)
+	admin, _ := installed(t, db)
+	db.Close()
+	var logs bytes.Buffer
+	previous := slog.Default()
+	defer slog.SetDefault(previous)
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	w := admin.request("/account/edit?token=private-request-secret", nil, nil)
+	if w.Code != 500 || !strings.Contains(logs.String(), "source=application.action_dispatch") || strings.Contains(logs.String(), "private-request-secret") {
+		t.Fatalf("unexpected HTTP report for status %d: %q", w.Code, logs.String())
 	}
 }

@@ -425,7 +425,9 @@ for the media range precedence rules.
 Wrap the mux directly with `web.ReportErrors` so [subscribers](../report/README.md)
 on the request context see the matched route pattern. Reports use source
 `application.action_dispatch` and omit concrete URLs and query strings.
-Without a subscriber, the fallback logger includes the route and error type.
+Without a subscriber, the fallback logger includes the route pattern and error type.
+Direct `report.Send` calls inside the mux also reach that logger. Use a fixed
+source name. The logger omits application fields, error messages and stacks.
 `web.Failure` returns a generic 500 and reports the error. Missing rows from
 pgx and database/sql return 404 without reporting. `web.ID` accepts
 positive int64 IDs. For missing or invalid IDs, callers should now

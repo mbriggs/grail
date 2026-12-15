@@ -285,8 +285,28 @@ func TestNewApp(t *testing.T) {
 			}
 			edit("web/sessions_test.go", `request("/session", values, 429)`, `request("/session", values, 429)
  if err:=`+stop+`;err!=nil{t.Fatal(err)}
- if w:=request("/orders",nil,500);w.Header().Get("Location")!=""{t.Fatal(w.Header())}`)
+ if w:=request("/orders?token=private-request-secret",nil,500);w.Header().Get("Location")!=""{t.Fatal(w.Header())}`)
 			out := testShop()
+			if !bytes.Contains(out, []byte("source=application.action_dispatch")) || bytes.Contains(out, []byte("private-request-secret")) {
+				t.Fatal("missing or unredacted request failure report")
+			}
+			// Use the application database after all concurrent reset tests exit.
+			seed := `INSERT INTO grail_jobs.pending(queue,payload) VALUES('passwords.reset','"private-job-secret"')`
+			if backend == "sqlite" {
+				seed = `INSERT INTO grail_jobs_pending(queue,payload) VALUES('passwords.reset',CAST('"private-job-secret"' AS BLOB))`
+			}
+			if err := os.WriteFile(filepath.Join(app, "db/seeds.sql"), []byte(seed+";"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			inApp("db:seed")
+			copySource("worker_report", "../cmd/passwords/report_test.go")
+			// Stop the real worker after the first error without timing a signal.
+			edit("cmd/passwords/main.go", "Queues: []job.Poll{poll}", "Queues: []job.Poll{poll}, OnError: func(error){stop()}")
+			workerArgs := append([]string{}, subTest[:len(subTest)-1]...)
+			workerOut := command("go", append(workerArgs, "-timeout=30s", "./cmd/passwords")...)
+			if bytes.Contains(workerOut, []byte("--- SKIP:")) || !bytes.Contains(workerOut, []byte("--- PASS: TestWorkerReport (")) {
+				t.Fatalf("worker report test missing: %s", workerOut)
+			}
 			if !bytes.Contains(out, []byte("--- PASS: TestPreview (")) {
 				t.Fatalf("standalone preview did not run:\n%s", out)
 			}

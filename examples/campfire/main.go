@@ -22,12 +22,16 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
 	platform "github.com/mbriggs/grail/web"
 )
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
+		if len(os.Args) > 1 && (os.Args[1] == "work" || os.Args[1] == "worker") {
+			log.Fatalf("worker failed: %T", err)
+		}
 		log.Fatal(err)
 	}
 }
@@ -70,6 +74,7 @@ func runEnv(args []string, getenv func(string) string, out io.Writer) error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	if len(args) > 0 {
+		ctx = report.WithSubscriber(ctx, "log", report.Log(nil, "queue", "attempt", "job_id", "operation"))
 		return command(job.WithObserver(ctx, job.LogEvents(nil)), db, config, args, out)
 	}
 	config.Streams, err = streamVerifier(getenv("CAMPFIRE_STREAM_KEY"), getenv("CAMPFIRE_FALLBACK_STREAM_KEY"))

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -283,5 +284,27 @@ func TestWrappedDeliveryFailure(t *testing.T) {
 	Failure(rec, req, err)
 	if rec.Code != 500 || rec.Header().Get("Location") != "" || len(reports) != 2 {
 		t.Fatal(rec, reports)
+	}
+}
+
+func TestDirectReport(t *testing.T) {
+	var logs strings.Builder
+	previous := slog.Default()
+	defer slog.SetDefault(previous)
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	handler := ReportErrors(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		report.Send(r.Context(), errors.New("private failure"), report.Options{Source: "app.download", Fields: report.Fields{"route": r.URL.String()}})
+	}))
+	r := httptest.NewRequest("GET", "/private?token=private", nil)
+	handler.ServeHTTP(httptest.NewRecorder(), r)
+	if !strings.Contains(logs.String(), "source=app.download") || strings.Contains(logs.String(), "private") {
+		t.Fatalf("unexpected fallback log %q", logs.String())
+	}
+	logs.Reset()
+	calls := 0
+	ctx := report.WithSubscriber(r.Context(), "custom", func(context.Context, report.Event) { calls++ })
+	handler.ServeHTTP(httptest.NewRecorder(), r.WithContext(ctx))
+	if calls != 1 || logs.Len() != 0 {
+		t.Fatal(calls, logs.String())
 	}
 }
