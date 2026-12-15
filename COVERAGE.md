@@ -862,7 +862,11 @@ and 429. [Turbo Streams](examples/campfire/notices_test.go),
 [Trace comparisons](web/filters_test.go) run a typed page, an explicit
 response and an alias against [Action Pack](web/testdata/filters.rb).
 They cover inherited skips, selectors, three halt points and interleaved
-before, after and around methods. Injected lookup, action, render and
+before, after and around methods. The final X-Trace header must match
+the callback sequence, including around methods unwinding after a halt.
+A separate Go check combines a middleware cookie, a staged action
+cookie and an after filter cookie. Late writer edits stay out of the
+response. Injected lookup, action, render and
 callback faults leave the outer writer untouched. A barrier holds a
 misused continuation open while the wrapper returns. Failed, repeated
 and retained continuations cannot publish a failed action.

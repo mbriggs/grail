@@ -32,7 +32,7 @@ func (c *productsController) Subscribe(ctx context.Context) (web.Response, error
 		err := inventory.Subscribe(ctx, c.DB, c.ID, email)
 		switch {
 		case err == nil:
-			return c.redirectTo(path, "You’ll get an email when this product is back in stock."), nil
+			return c.redirectTo(path, "You’ll get an email when this product is back in stock.")
 		case !report.Single(err):
 			return nil, err
 		case errors.Is(err, inventory.ErrStale):

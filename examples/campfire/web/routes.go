@@ -295,6 +295,9 @@ func (p page) render(w http.ResponseWriter, r *http.Request, name string, status
 	out.WriteTo(w)
 }
 
-func cookie(w http.ResponseWriter, r *http.Request, name, value string, age int) {
-	http.SetCookie(w, &http.Cookie{Name: web.HostCookieName(r, name), Value: value, MaxAge: age, Path: "/", SameSite: http.SameSiteLaxMode, HttpOnly: true, Secure: web.IsHTTPS(r)})
+func cookie(w web.HeaderWriter, r *http.Request, name, value string, age int) {
+	cookie := &http.Cookie{Name: web.HostCookieName(r, name), Value: value, MaxAge: age, Path: "/", SameSite: http.SameSiteLaxMode, HttpOnly: true, Secure: web.IsHTTPS(r)}
+	if value := cookie.String(); value != "" {
+		w.Header().Add("Set-Cookie", value)
+	}
 }

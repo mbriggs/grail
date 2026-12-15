@@ -37,15 +37,13 @@ type notice struct {
 
 // A redirect can race a request from another tab. Only the destination
 // consumes the notice, and a new successful write supersedes an older one.
-func (c *productsController) redirectTo(path, text string) web.Response {
-	return func(w http.ResponseWriter) error {
-		var flash web.FlashMessages[notice]
-		flash.Set("notice", notice{Path: path, Text: text})
-		if err := c.notices.Commit(w, c.Request, &flash); err != nil {
-			return err
-		}
-		return web.Redirect(w, c.Request, path, 0)
+func (c *productsController) redirectTo(path, text string) (web.Response, error) {
+	var flash web.FlashMessages[notice]
+	flash.Set("notice", notice{Path: path, Text: text})
+	if err := c.notices.Commit(c, c.Request, &flash); err != nil {
+		return nil, err
 	}
+	return c.Redirect(path), nil
 }
 
 // Names are unbounded text. Keep the cookie small even for heavily escaped JSON.
@@ -244,13 +242,13 @@ func (c *productsController) save(ctx context.Context, version int64) (web.Respo
 		return nil, err
 	}
 	if c.French {
-		return c.redirectTo(c.Paths.Show(product.ID), "Produit enregistré."), nil
+		return c.redirectTo(c.Paths.Show(product.ID), "Produit enregistré.")
 	}
 	verb := "Updated"
 	if c.ID == 0 {
 		verb = "Created"
 	}
-	return c.redirectTo(c.Paths.Show(product.ID), productNotice(verb, product)), nil
+	return c.redirectTo(c.Paths.Show(product.ID), productNotice(verb, product))
 }
 
 func reject(status int, message string) web.Response {
@@ -272,5 +270,5 @@ func (c *productsController) Destroy(ctx context.Context) (web.Response, error) 
 	if err != nil {
 		return nil, err
 	}
-	return c.redirectTo(string(c.Paths), productNotice("Deleted", product)), nil
+	return c.redirectTo(string(c.Paths), productNotice("Deleted", product))
 }

@@ -651,7 +651,7 @@ error skips the proposed response. Prepare buffered views before committing
 headers so a render failure can still produce an error response. This adds
 one response concept and gives implicit and explicit views a shared place
 to handle cookies, flash and headers. A `web.Response` writes to a staged
-writer and returns an error. Stockroom commits its typed flash there.
+writer and returns an error. Stockroom stages its typed flash before redirecting.
 D48 supplies the named render with an explicit request receiver.
 
 ### D32. Select HTML layouts by convention
@@ -1649,9 +1649,17 @@ Campfire's MessagesController scopes room lookup, message lookup and
 administration differently and wraps index in a read cache. Grail's
 [Send](web/controller.go) renders after the method returns. Include
 buffered rendering in the success boundary so a failed render cannot
-publish cached content or leak a staged response. Keep transport concerns
-and streaming in HTTP handlers. Authorization that depends on mutable
-membership still belongs in the write transaction.
+publish cached content or leak a staged response.
+
+[Stockroom](examples/store/web/products.go) passes its controller to
+`notices.Commit(c, c.Request, &flash)` before returning a redirect.
+[Campfire](examples/campfire/web/profile.go) expires an alert in the page
+action. Both use `Header() http.Header`, the part of http.ResponseWriter
+needed to stage cookies. This also lets after filters edit the rendered
+headers without giving a filter a second way to send a body. Fetch the
+header map again after rendering because the writer takes a snapshot on
+its first write. Keep transport concerns and streaming in HTTP handlers.
+Authorization that depends on mutable membership still belongs in the write transaction.
 
 ### D57. Which import path should a released application keep?
 

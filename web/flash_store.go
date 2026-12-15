@@ -117,7 +117,7 @@ func (s *FlashStore[T]) Load(r *http.Request) *FlashMessages[T] {
 
 // Commit writes the next request's messages or expires a presented cookie.
 // Call once before writing headers, including when rendering a flash.
-func (s *FlashStore[T]) Commit(w http.ResponseWriter, r *http.Request, f *FlashMessages[T]) error {
+func (s *FlashStore[T]) Commit(w HeaderWriter, r *http.Request, f *FlashMessages[T]) error {
 	if len(f.next) == 0 {
 		if _, err := r.Cookie(HostCookieName(r, s.cookie.name)); err == nil {
 			s.cookie.Delete(w, r)

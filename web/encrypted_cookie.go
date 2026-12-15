@@ -49,7 +49,7 @@ func (c *EncryptedCookie[T]) cookie(r *http.Request) *http.Cookie {
 
 // Set enforces the deadline both in the browser and in the encrypted value.
 // Zero creates a session cookie without an authenticated deadline.
-func (c *EncryptedCookie[T]) Set(w http.ResponseWriter, r *http.Request, value T, expiresAt time.Time) error {
+func (c *EncryptedCookie[T]) Set(w HeaderWriter, r *http.Request, value T, expiresAt time.Time) error {
 	token, err := c.codec(r).EncryptLegacy(value, expiresAt)
 	if err != nil {
 		return err
@@ -68,10 +68,11 @@ func (c *EncryptedCookie[T]) Set(w http.ResponseWriter, r *http.Request, value T
 	if err := cookie.Valid(); err != nil {
 		return err
 	}
-	if len(cookie.String()) > 4096 {
+	encoded := cookie.String()
+	if len(encoded) > 4096 {
 		return ErrCookieOverflow
 	}
-	http.SetCookie(w, cookie)
+	w.Header().Add("Set-Cookie", encoded)
 	return nil
 }
 
@@ -100,15 +101,15 @@ func (c *EncryptedCookie[T]) GetWithRotation(r *http.Request) (T, bool, error) {
 	return value, rotated, nil
 }
 
-func (c *EncryptedCookie[T]) Delete(w http.ResponseWriter, r *http.Request) {
+func (c *EncryptedCookie[T]) Delete(w HeaderWriter, r *http.Request) {
 	cookie := c.cookie(r)
 	cookie.MaxAge = -1
-	http.SetCookie(w, cookie)
+	w.Header().Add("Set-Cookie", cookie.String())
 }
 
 // Take expires a presented cookie in the response. As with any client-side
 // flash, another request can replay the value until its authenticated deadline.
-func (c *EncryptedCookie[T]) Take(w http.ResponseWriter, r *http.Request) (T, error) {
+func (c *EncryptedCookie[T]) Take(w HeaderWriter, r *http.Request) (T, error) {
 	if _, err := r.Cookie(HostCookieName(r, c.name)); err == nil {
 		c.Delete(w, r)
 	}

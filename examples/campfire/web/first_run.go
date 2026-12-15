@@ -67,7 +67,7 @@ func (a alertCookie) set(w http.ResponseWriter, r *http.Request, code string) {
 	}
 }
 
-func (a alertCookie) take(w http.ResponseWriter, r *http.Request) string {
+func (a alertCookie) take(w web.HeaderWriter, r *http.Request) string {
 	c, err := r.Cookie(web.HostCookieName(r, string(a)))
 	if err != nil || r.Method != http.MethodGet {
 		return ""

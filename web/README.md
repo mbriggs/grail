@@ -261,6 +261,25 @@ before publication. Around methods wrap later declarations, call
 `next()` once synchronously and can defer cleanup even on a halt or
 panic. Returning an error discards the buffered result.
 
+Actions and filters can edit the staged response through `c.Header()`.
+For example, a before filter can call `c.Header().Add("Vary", "Accept")`
+before negotiating a format. Pass the controller to cookie helpers as
+in [Stockroom](../examples/store/web/products.go).
+
+```go
+if err := c.notices.Commit(c, c.Request, &flash); err != nil {
+    return nil, err
+}
+return c.Redirect(path), nil
+```
+
+The response writer freezes its headers on the first status or body
+write as usual. An after filter can call `c.Header()` to edit that result
+before publication. Get the map again after rendering. A map saved
+beforehand still belongs to the writer. A successful early response
+keeps earlier edits. An error discards them and preserves middleware
+defaults. Use the headers only during this request.
+
 `Only` and `Except` select action names, including pages bound with
 `show.Run`. Unknown names, duplicate filter names and skipping an
 undeclared check fail at registration. A route alias reuses the same

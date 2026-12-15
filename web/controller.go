@@ -18,9 +18,28 @@ type Controller struct {
 	Request  *http.Request
 	Views    *ViewSet
 	snapshot *ViewSnapshot
+	out      *buffer
 }
 
-func (c *Controller) setRequest(r *http.Request) {
+// HeaderWriter lets cookie helpers work with a controller or an HTTP writer.
+type HeaderWriter interface {
+	Header() http.Header
+}
+
+// Header returns the staged response headers during dispatch. Call it again
+// after rendering to edit the result from an After or Around filter.
+func (c *Controller) Header() http.Header {
+	if c.out == nil {
+		return nil
+	}
+	if c.out.frozen != nil {
+		return c.out.frozen
+	}
+	return c.out.header
+}
+
+func (c *Controller) setRequest(r *http.Request, out *buffer) {
+	c.out = out
 	c.Request = r
 	if c.Views != nil {
 		c.snapshot = c.Views.Snapshot()
@@ -32,7 +51,7 @@ func (c *Controller) setRequest(r *http.Request) {
 type Response func(http.ResponseWriter) error
 
 type controller interface {
-	setRequest(*http.Request)
+	setRequest(*http.Request, *buffer)
 	ViewSnapshot() *ViewSnapshot
 }
 type controllerPointer[C any] interface {
@@ -44,7 +63,7 @@ type controllerPointer[C any] interface {
 // Check this method alone since the value can shadow ViewSnapshot.
 func checkController[C any]() error {
 	t := reflect.TypeFor[C]()
-	if t.Implements(reflect.TypeFor[interface{ setRequest(*http.Request) }]()) {
+	if t.Implements(reflect.TypeFor[interface{ setRequest(*http.Request, *buffer) }]()) {
 		return fmt.Errorf("web: %v must embed its controller by value", t)
 	}
 	return nil
@@ -108,27 +127,35 @@ func dispatch[C any, P controllerPointer[C]](w http.ResponseWriter, r *http.Requ
 		return err
 	}
 	controller := P(&c)
-	controller.setRequest(r)
+	out := newBuffer(w)
+	controller.setRequest(r, out)
 	response, err := action(controller, ctx)
 	if err != nil {
 		return err
 	}
-	return Send(ctx, w, response)
+	return out.send(ctx, w, response)
 }
 
 // Send stages headers and body until response succeeds. An error while
 // writing the completed body to the client cannot undo committed headers.
 func Send(ctx context.Context, w http.ResponseWriter, response Response) error {
+	return newBuffer(w).send(ctx, w, response)
+}
+
+func newBuffer(w http.ResponseWriter) *buffer {
 	// Stage middleware defaults too, so Set, Add and Del behave as they
 	// would on the original writer without leaking failed edits.
-	headers := w.Header()
-	out := &buffer{header: headers.Clone()}
+	return &buffer{header: w.Header().Clone()}
+}
+
+func (out *buffer) send(ctx context.Context, w http.ResponseWriter, response Response) error {
 	if err := stage(ctx, out, response); err != nil {
 		return err
 	}
 	if out.status == 0 {
 		out.frozen = out.header.Clone()
 	}
+	headers := w.Header()
 	clear(headers)
 	maps.Copy(headers, out.frozen)
 	if out.status != 0 {

@@ -34,6 +34,7 @@ func (c *profileController) Profile(ctx context.Context) (profileData, error) {
 	if err != nil {
 		return profileData{}, err
 	}
+	c.Alert = profileAlert.take(c, c.Request)
 	return profileRooms(*c.user, rooms), nil
 }
 
@@ -54,21 +55,10 @@ func profileTemplates() fs.FS {
 	return root
 }
 
-func (c *profileController) showProfile(ctx context.Context) (web.Response, error) {
-	page, err := profileAction.Run(c, ctx)
-	if err != nil {
-		return nil, err
-	}
-	return func(w http.ResponseWriter) error {
-		c.Alert = profileAlert.take(w, c.Request)
-		return page(w)
-	}, nil
-}
-
 func (a *app) profile(w http.ResponseWriter, r *http.Request, s chat.Session) {
 	c := profileController{app: a, user: s.User}
 	c.Views = profileViews
-	if err := web.Dispatch(w, r, c, (*profileController).showProfile); err != nil {
+	if err := web.Dispatch(w, r, c, profileAction.Run); err != nil {
 		web.Failure(w, r, err)
 	}
 }

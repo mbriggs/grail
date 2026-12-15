@@ -11,12 +11,13 @@ class FilterApplicationController < ActionController::Base
   after_action :audit
 
   private
-    def trace
-      request.env.fetch("trace")
+    def record(name)
+      request.env.fetch("trace") << name
+      headers["X-Trace"] = [headers["X-Trace"], name].compact.join(" ")
     end
 
     def enter(name)
-      trace << name
+      record name
       head :forbidden if request.env["stop"] == name
     end
 
@@ -25,14 +26,14 @@ class FilterApplicationController < ActionController::Base
     end
 
     def audit
-      trace << "audit"
+      record "audit"
     end
 
     def outer
-      trace << "+outer"
+      record "+outer"
       yield
     ensure
-      trace << "-outer"
+      record "-outer"
     end
 end
 
@@ -59,18 +60,18 @@ class FilterProductsController < FilterApplicationController
     end
 
     def observe
-      trace << "observe"
+      record "observe"
     end
 
     def inner
-      trace << "+inner"
+      record "+inner"
       yield
     ensure
-      trace << "-inner"
+      record "-inner"
     end
 
     def respond
-      trace << "action"
+      record "action"
       render plain: "ok"
     end
 end
@@ -78,7 +79,7 @@ end
 puts JSON.generate(JSON.parse(STDIN.read).map do |action, stop|
   trace = []
   env = Rack::MockRequest.env_for("/", "trace" => trace, "stop" => stop)
-  status, _, body = FilterProductsController.action(action).call(env)
+  status, headers, body = FilterProductsController.action(action).call(env)
   body.close if body.respond_to?(:close)
-  { status: status, trace: trace }
+  { status: status, trace: trace, header: headers["x-trace"] }
 end)

@@ -74,7 +74,11 @@ type FilterParent struct {
 	trace *[]string
 }
 
-func (c *FilterParent) log(s string) { *c.trace = append(*c.trace, s) }
+func (c *FilterParent) log(s string) {
+	*c.trace = append(*c.trace, s)
+	h := c.Header()
+	h.Set("X-Trace", strings.TrimSpace(h.Get("X-Trace")+" "+s))
+}
 func (*FilterParent) Filters() Filters[*FilterParent] {
 	return Filters[*FilterParent]{
 		{Around: func(c *FilterParent, _ context.Context, next func() error) error {
@@ -130,7 +134,7 @@ func TestFilterTraces(t *testing.T) {
 				trace = nil
 				w := httptest.NewRecorder()
 				mux.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
-				if w.Code != tc.status || strings.Join(trace, " ") != tc.trace || (w.Body.String() == "ok") != (tc.status == 200) {
+				if w.Code != tc.status || w.Result().Header.Get("X-Trace") != tc.trace || strings.Join(trace, " ") != tc.trace || (w.Body.String() == "ok") != (tc.status == 200) {
 					t.Fatal(path, w.Code, trace, w.Body)
 				}
 			}
@@ -157,12 +161,13 @@ func TestRailsFilterTraces(t *testing.T) {
 	var traces []struct {
 		Status int
 		Trace  []string
+		Header string
 	}
 	if err := json.Unmarshal(out, &traces); err != nil || len(traces) != len(filterTraces) {
 		t.Fatal(err, string(out))
 	}
 	for i, tc := range filterTraces {
-		if traces[i].Status != tc.status || strings.Join(traces[i].Trace, " ") != tc.trace {
+		if traces[i].Status != tc.status || traces[i].Header != tc.trace || strings.Join(traces[i].Trace, " ") != tc.trace {
 			t.Fatal(tc, traces[i])
 		}
 	}
@@ -225,6 +230,65 @@ func TestFilterPrefix(t *testing.T) {
 	}
 }
 
+func TestControllerHeaders(t *testing.T) {
+	chain := []testFilter{
+		{Before: func(c *filterController, _ context.Context) (Response, error) {
+			c.Header().Add("Vary", "Accept")
+			c.Header().Set("X-Stage", "before")
+			if c.stop == "halt" {
+				return c.Redirect("/login"), nil
+			}
+			return nil, nil
+		}},
+		{Around: func(c *filterController, _ context.Context, next func() error) error {
+			err := next()
+			c.Header().Add("Vary", "Origin")
+			return err
+		}},
+		{After: func(c *filterController, _ context.Context) error {
+			if c.Header().Get("X-Stage") != "render" {
+				t.Fatal("after did not see staged response")
+			}
+			c.Header().Del("X-Stage")
+			c.Header().Add("Set-Cookie", "after=1")
+			return nil
+		}},
+	}
+	action := filtered(chain, func(c *filterController, _ context.Context) (Response, error) {
+		c.Header().Add("Set-Cookie", "action=1")
+		return func(w http.ResponseWriter) error {
+			if w.Header().Get("X-Stage") != "before" {
+				t.Fatal("missing before header")
+			}
+			w.Header().Set("X-Stage", "render")
+			w.WriteHeader(201)
+			w.Header().Set("X-Stage", "late")
+			return nil
+		}, nil
+	})
+	for _, stop := range []string{"halt", "continue"} {
+		w := httptest.NewRecorder()
+		w.Header().Add("Set-Cookie", "outer=1")
+		w.Header().Set("X-Stage", "outer")
+		if err := Dispatch(w, httptest.NewRequest("GET", "/", nil), filterController{stop: stop}, action); err != nil {
+			t.Fatal(err)
+		}
+		h := w.Result().Header
+		status, stage := 201, ""
+		cookies := []string{"outer=1", "action=1", "after=1"}
+		vary := []string{"Accept", "Origin"}
+		if stop == "halt" {
+			status, stage = 302, "before"
+			cookies = cookies[:1]
+			vary = vary[:1]
+		}
+		if w.Code != status || h.Get("X-Stage") != stage ||
+			!slices.Equal(h.Values("Set-Cookie"), cookies) || !slices.Equal(h.Values("Vary"), vary) {
+			t.Fatal(w.Code, h)
+		}
+	}
+}
+
 func TestFilterFailures(t *testing.T) {
 	fault := errors.New("broken")
 	for _, at := range []string{"lookup", "action", "render", "after", "status", "nil"} {
@@ -246,9 +310,16 @@ func TestFilterFailures(t *testing.T) {
 				}
 				chain := []testFilter{
 					aroundStep("outer"),
-					{Before: func(*filterController, context.Context) (Response, error) { return nil, fail("lookup") }},
+					{Before: func(c *filterController, _ context.Context) (Response, error) {
+						c.Header().Del("X-Outer")
+						c.Header().Add("Set-Cookie", "lookup=1")
+						return nil, fail("lookup")
+					}},
 					aroundStep("inner"),
-					{After: func(*filterController, context.Context) error { return fail("after") }},
+					{After: func(c *filterController, _ context.Context) error {
+						c.Header().Add("Set-Cookie", "after=1")
+						return fail("after")
+					}},
 				}
 				act := filtered(chain, func(c *filterController, ctx context.Context) (Response, error) {
 					if at == "nil" {
