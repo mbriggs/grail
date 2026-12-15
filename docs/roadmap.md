@@ -36,14 +36,6 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
   rendering. Keep membership checks at the write boundary. Remove
   superseded registration and guards where the public path covers them.
 
-## Before 1.0 · Reduce persistence build costs
-
-- [ ] **Large applications.** Run the fixed Campfire and 100-table workloads
-  before expanding generated APIs. Keep [typed queries](record.md#pointer-tag-baseline)
-  unless an alternative preserves their negative compile tests and meaningfully
-  improves the full workload. Measure read-only projections and tracked writes
-  separately. Revisit the row representation only with new evidence.
-
 ## Before release · Operate a port
 
 - [ ] **Production failures.** Compare PostgreSQL worker recovery and admin
@@ -73,6 +65,8 @@ Mark unmeasured costs. Repeat the [direct import check](parity.md#what-was-compa
 and remove the workflow's private imports from shipped examples. Let
 measured results decide conditional proposals such as D48 and D53.
 Compile changed examples, remove superseded code and update evidence and links in the same slice.
+Before expanding generated APIs, repeat the [fixed build and application checks](record.md#build-and-application-check-before-controller-work).
+Keep negative compile tests and measure projected reads and tracked writes separately.
 Keep test counts in the runner. Reuse [formal models](formal.md) where
 they can expose a schedule missing from Go tests. Escalate consequential
 choices in the decision log and continue independent work.

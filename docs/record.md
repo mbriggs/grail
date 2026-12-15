@@ -1418,6 +1418,51 @@ on SQLite (one observation each). Provision for a fresh build even when
 edits are cheap. Keep frequently traversed associations together and
 split where most edits can reuse the other packages.
 
+### Build and application check before controller work
+
+At `650b7fa` the fixed [pointer tag workloads](#pointer-tag-baseline)
+still compile large archives. Retain typed queries and keep checking
+both workloads before expanding the generated surface. A connected
+schema with localized edits can benefit from the package split above.
+It does little to reduce total bytes.
+
+| Package | Median compile s (range) | Archive bytes | nm entries |
+| --- | ---: | ---: | ---: |
+| Campfire chat | 4.841 (4.771–4.951) | 192,822,466 | 384,314 |
+| 100 tables | 30.408 (30.090–31.241) | 1,079,919,104 | 2,288,849 |
+
+Run `bin/bench-compile chat` then `bin/bench-compile scale` with five
+runs each on Go 1.27.3 darwin/arm64, six workers, 18 cores. Initial
+loads were 3.41 and 4.88. The compiler reads warm dependencies and
+rebuilds the target each time without linking. Both archives grew about
+1% since the pointer baseline. The scale median rose about 7%. The
+runs span revisions and host loads. They cannot attribute the time
+difference to one change.
+
+Measure application work separately. With a private PostgreSQL instance,
+run `go test -p=1 -run '^$' -bench '^BenchmarkProduct(Index|Edit|Save)$' -benchmem -benchtime=300ms -count=5 ./examples/store ./examples/sqlite`.
+Medians below include Go allocations and exclude database server memory.
+
+| Operation | Median µs (range) | Bytes/op | Allocs/op |
+| --- | ---: | ---: | ---: |
+| Stockroom index, no subscribers | 351 (348–353) | 231,433 | 6,023 |
+| Stockroom index, 10,000 subscribers | 1,371 (1,369–1,433) | 292,194 | 6,724 |
+| Stockroom committed edit | 69.1 (67.1–75.6) | 8,418 | 117 |
+| SQLite assignment | 13.29 (13.20–13.83) | 6,136 | 107 |
+| SQLite tracked save | 13.48 (13.28–13.52) | 6,184 | 108 |
+
+The [index](../examples/store/index_test.go) renders 100 products from
+one projected query in either case. The [edit](../examples/store/product_input_test.go)
+alternates positive counts to avoid restock jobs. Each transaction
+locks the row, checks its version, saves the change and commits. The
+benchmark checks the stored version against the iteration count.
+[SQLite](../examples/sqlite/products_test.go) executes one UPDATE RETURNING
+per iteration inside an open transaction. Its timing ranges overlap.
+These different transaction and rendering boundaries preclude comparing
+the engines or inferring the isolated cost of a revision from Stockroom.
+Only a benchmark was added. Application, generated and framework production
+lines and public concepts stayed unchanged.
+
 ### Concrete columns and checked SQL
 
 At `a3d9530` we tested two ways to reduce the amount of generic code

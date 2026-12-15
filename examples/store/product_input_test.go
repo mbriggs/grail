@@ -162,3 +162,28 @@ func TestStaleRestockForm(t *testing.T) {
 		}
 	}
 }
+
+// Measure a committed edit independently of the read-only index. Keep
+// stock positive so the loop never enqueues restock notifications.
+func BenchmarkProductEdit(b *testing.B) {
+	ctx := b.Context()
+	db := testdb.Postgres(b, os.DirFS("db/migrate"))
+	input := inventory.ProductInput{Name: "Tea", InventoryCount: 1}
+	product, err := input.Save(ctx, db, 0)
+	if err != nil {
+		b.Fatal(err)
+	}
+	id := product.ID
+	b.ReportAllocs()
+	for b.Loop() {
+		input.InventoryCount = 3 - input.InventoryCount
+		product, err = input.SaveIfCurrent(ctx, db, id, product.LockVersion)
+		if err != nil || product.ID != id || product.InventoryCount != input.InventoryCount {
+			b.Fatal(product, err)
+		}
+	}
+	stored, err := inventory.Products.Find(ctx, db, id)
+	if err != nil || stored.LockVersion != int64(b.N) || stored.InventoryCount != input.InventoryCount {
+		b.Fatal(stored, err)
+	}
+}
