@@ -136,8 +136,15 @@ routing job to its deadline. A successful unsubscribe
 suppresses the next outbound retry after a provider failure. Purging a
 terminal receipt also ends duplicate suppression. If the customer signs
 up again, the old reply then bounces because the replacement subscription
-has a new token. Stockroom's normal server mounts no relay and starts no
-inbound worker.
+has a new token.
+
+If the worker loses PostgreSQL's commit reply, it reports an error in
+both cases. After a successful commit the subscription and job are gone
+and the receipt is delivered. After a rejected commit the subscription
+remains and the pending receipt survives cleanup. A duplicate submission
+creates no extra job in either case. Once the database fault clears,
+the next poll performs only the outstanding unsubscribe. Stockroom's
+normal server mounts no relay and starts no inbound worker.
 
 ## Follow a request
 

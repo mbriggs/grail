@@ -288,6 +288,84 @@ func alternatives(msg *mail.Message) (string, string, error) {
 	return bodies[0], bodies[1], nil
 }
 
+// The worker loses the same COMMIT reply whether PostgreSQL kept the
+// unsubscribe or rejected it. Only committed state can guide recovery.
+func TestUnsubscribeCommitReply(t *testing.T) {
+	for _, outcome := range []string{"committed", "rejected"} {
+		t.Run(outcome, func(t *testing.T) {
+			t.Parallel()
+			ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
+			sub := enqueueRestockMail(t, db, "Tea", "ada@example.org")
+			if _, err := db.Exec(ctx, mailbox.Schema); err != nil {
+				t.Fatal(err)
+			}
+			raw := []byte("To: stop+" + sub.Token + "@example.org\r\n\r\nstop")
+			if fresh, err := mailbox.Receive(ctx, db, raw); err != nil || !fresh {
+				t.Fatal(fresh, err)
+			}
+			rejected := outcome == "rejected"
+			if rejected {
+				// Let the handler and acknowledgement succeed before rejecting the deletion.
+				if _, err := db.Exec(ctx, `CREATE TABLE hold(subscriber_id bigint REFERENCES subscribers DEFERRABLE INITIALLY DEFERRED);
+ INSERT INTO hold SELECT id FROM subscribers`); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cfg := db.Config().ConnConfig
+			fault := &testdb.CommandFault{Prefix: "commit", Drop: testdb.DropNextReply(cfg)}
+			cfg.Tracer = fault
+			conn, err := pgx.ConnectConfig(ctx, cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer conn.Close(context.Background())
+			router := mailbox.Router{}
+			worked, err := router.ProcessOne(ctx, conn, routeStop)
+			fault.Check(t)
+			if worked || err == nil {
+				t.Fatalf("uncertain commit worked=%t err=%v", worked, err)
+			}
+			checkState := func(pending bool) {
+				t.Helper()
+				var status string
+				var subscribed bool
+				var queued int
+				err := db.QueryRow(ctx, `SELECT status,
+ EXISTS(SELECT FROM subscribers WHERE token=$1),
+ (SELECT count(*) FROM grail_jobs.pending WHERE queue='grail.mailbox.route' AND payload=to_jsonb(r.id))
+ FROM inbound_emails r WHERE source=$2`, sub.Token, raw).Scan(&status, &subscribed, &queued)
+				want, jobs := "delivered", 0
+				if pending {
+					want, jobs = "pending", 1
+				}
+				if err != nil || status != want || subscribed != pending || queued != jobs {
+					t.Fatalf("status=%s subscribed=%t queued=%d want %s: %v", status, subscribed, queued, want, err)
+				}
+			}
+			checkState(rejected)
+			future := time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)
+			if fresh, err := mailbox.Receive(ctx, db, raw); err != nil || fresh {
+				t.Fatal(fresh, err)
+			}
+			if rejected {
+				if n, err := mailbox.Purge(ctx, db, future); err != nil || n != 0 {
+					t.Fatal("pending receipt purged", n, err)
+				}
+				if _, err := db.Exec(ctx, "DROP TABLE hold"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if worked, err := router.ProcessOne(ctx, db, routeStop); worked != rejected || err != nil {
+				t.Fatal(worked, err)
+			}
+			checkState(false)
+			if n, err := mailbox.Purge(ctx, db, future); err != nil || n != 1 {
+				t.Fatal("delivered receipt retained", n, err)
+			}
+		})
+	}
+}
+
 // The provider has accepted the message before the worker tries to delete
 // the job. A failed acknowledgement cannot undo that external effect.
 func TestRestockAcknowledgement(t *testing.T) {

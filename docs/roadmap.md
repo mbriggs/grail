@@ -409,6 +409,9 @@ can involve a package, editable generated code or a library integration.
   A concurrent duplicate waits for the purge to commit or roll back.
   After a lost commit reply, sender retry leaves one receipt and one
   routing job whether PostgreSQL committed or rejected the first attempt.
+  [Drop the routing commit reply](../examples/store/inventory/mail_test.go)
+  and check the unsubscribe, receipt and acknowledgement together. Purge
+  must spare pending work through the retry.
 - [ ] **Inbound integration.** Resolve [D51](../DECISIONS.md#d51-where-does-inbound-delivery-commit).
   Exercise the installed schema, public relay, worker and cleanup together.
   Repeat the recovery cases through the public path.
