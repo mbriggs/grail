@@ -124,3 +124,70 @@ func TestTransactionRechecksClaim(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// The label insert and acknowledgement both succeed before SQLite checks
+// the foreign key. Only the original claim may survive the rejected commit.
+func TestRejectedLabelCommit(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, other := openQueue(t)
+	const q Queue[int] = "labels"
+	if _, err := db.ExecContext(ctx, `
+		PRAGMA foreign_keys=ON;
+		CREATE TABLE stock(revision INTEGER PRIMARY KEY);
+		CREATE TABLE printed(job INTEGER PRIMARY KEY, revision INTEGER
+			REFERENCES stock(revision) DEFERRABLE INITIALLY DEFERRED);`); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.Enqueue(ctx, other, 2); err != nil {
+		t.Fatal(err)
+	}
+	var commits, rollbacks, inserts int
+	poll := q.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, id int64, revision int) error {
+		if err := sqlite.AfterCommit(tx, func() { commits++ }); err != nil {
+			return err
+		}
+		if err := sqlite.AfterRollback(tx, func() { rollbacks++ }); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO printed VALUES(?,?)", id, revision); err != nil {
+			return err
+		}
+		inserts++
+		return nil
+	})
+	worked, err := poll(ctx)
+	a := jobrun.Attempt(err)
+	const foreignKeyConstraint = 787 // SQLITE_CONSTRAINT_FOREIGNKEY
+	var constraint interface{ Code() int }
+	if !worked || a == nil || a.Recorded || !errors.As(err, &constraint) || constraint.Code() != foreignKeyConstraint {
+		t.Fatalf("expected deferred foreign key rejection, got worked=%v err=%v", worked, err)
+	}
+	var id int64
+	if err := other.QueryRowContext(ctx, `SELECT id FROM grail_jobs_pending
+		WHERE attempts=1 AND token IS NOT NULL AND last_error IS NULL
+		AND failed_at IS NULL AND NOT EXISTS (SELECT 1 FROM printed)`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if inserts != 1 || commits != 0 || rollbacks != 1 {
+		t.Fatal(inserts, commits, rollbacks)
+	}
+	if _, err := other.ExecContext(ctx, "INSERT INTO stock VALUES(2)"); err != nil {
+		t.Fatal(err)
+	}
+	if worked, err := poll(ctx); worked || err != nil {
+		t.Fatal("premature redelivery", worked, err)
+	}
+	expire(t, other)
+	if worked, err := poll(ctx); !worked || err != nil {
+		t.Fatal("redelivery", worked, err)
+	}
+	var printed, pending int
+	if err := other.QueryRowContext(ctx, `SELECT count(*), (SELECT count(*) FROM grail_jobs_pending)
+		FROM printed WHERE job=? AND revision=2`, id).Scan(&printed, &pending); err != nil {
+		t.Fatal(err)
+	}
+	if printed != 1 || pending != 0 || inserts != 2 || commits != 1 || rollbacks != 1 {
+		t.Fatal(printed, pending, inserts, commits, rollbacks)
+	}
+}
