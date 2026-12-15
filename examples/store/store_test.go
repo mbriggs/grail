@@ -334,6 +334,19 @@ func TestRestock(t *testing.T) {
 	p, err = input.Save(ctx, db, p.ID)
 	check(t, err)
 	pending(2)
+	// A form opened before the restock no longer applies, regardless of
+	// whether the operation or the form binder rejects the address.
+	for _, emails := range [][]string{{"late@example.org"}, {"bad"}, {"first@example.org", "second@example.org"}} {
+		w := b.request(t, "POST", "/products/1/subscribers", url.Values{"subscriber[email]": emails}, 303)
+		if w.Header().Get("Location") != "/products/1" {
+			t.Fatal(w.Header())
+		}
+	}
+	count, err = inventory.Subscribers.Count(ctx, db)
+	check(t, err)
+	if count != 2 {
+		t.Fatalf("stale forms changed the subscriber count to %d", count)
+	}
 	var batchID job.BatchID
 	check(t, db.QueryRow(ctx, "SELECT batch_id FROM grail_jobs.pending LIMIT 1").Scan(&batchID))
 	batch, err := batchID.Status(ctx, db)

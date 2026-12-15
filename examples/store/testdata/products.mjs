@@ -40,6 +40,14 @@ try {
   assert.equal(await page.getByRole("status").textContent(), `Created ${tea}.`)
   await page.reload()
   assert.equal(await page.getByRole("status").count(), 0)
+  const product = page.url()
+  const subscriber = await context.newPage()
+  await subscriber.goto(product)
+  const email = subscriber.getByLabel("Email address")
+  await email.fill("invalid")
+  await submit(subscriber, "Notify me", 422)
+  assert.equal(await email.inputValue(), "invalid")
+  assert.equal(await subscriber.getByRole("alert").textContent(), "Enter a valid email address.")
   await page.getByLabel("Email address").fill("buyer@example.org")
   await submit(page, "Notify me", 303)
 
@@ -51,6 +59,13 @@ try {
   assert.deepEqual(edit.getAll("_method"), ["PATCH"])
   assert.deepEqual(edit.getAll("version"), ["0"])
   assert.equal(await page.getByRole("status").textContent(), "Updated Coffee.")
+
+  // The old form no longer applies, even if its email is still invalid.
+  await submit(subscriber, "Notify me", 303)
+  assert.equal(subscriber.url(), product)
+  assert.equal(await subscriber.getByRole("heading", {level: 1}).textContent(), "Coffee")
+  assert.equal(await email.count(), 0)
+  assert.equal(await subscriber.getByRole("status").count(), 0)
 
   await name(other).fill("Stale tea")
   await count(other).fill("9")

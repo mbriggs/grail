@@ -133,14 +133,6 @@ func (c Products) New(w http.ResponseWriter, r *http.Request) {
 	render(w, r, p, http.StatusOK)
 }
 
-func (c Products) find(r *http.Request) (inventory.Product, error) {
-	id, err := web.ID(r)
-	if err != nil {
-		return inventory.Product{}, err
-	}
-	return inventory.Products.Find(r.Context(), c.DB, id)
-}
-
 type productsController struct {
 	dispatch.Controller
 	Products
@@ -161,15 +153,22 @@ func (c *productsController) Fields() (template.HTML, error) {
 }
 
 func (c *productsController) showPage(w http.ResponseWriter, entry view.Entry[*productsController, inventory.Product], product inventory.Product) error {
-	c.Subscription, _ = subscriptionForm(c.Paths, product.ID, nil)
-	p := c.page(c.Request, "show")
-	p.Product = product
-	body, err := entry.Render(productViews.Snapshot(), c, product)
+	if !product.InStock() {
+		c.Subscription, _ = subscriptionForm(c.Paths, product.ID, nil)
+	}
+	p, err := c.detail(entry, product)
 	if err != nil {
 		return err
 	}
-	p.Body = body
 	return c.destination(c.Request, p)(w)
+}
+
+func (c *productsController) detail(entry view.Entry[*productsController, inventory.Product], product inventory.Product) (productPage, error) {
+	p := c.page(c.Request, "show")
+	p.Product = product
+	var err error
+	p.Body, err = entry.Render(productViews.Snapshot(), c, product)
+	return p, err
 }
 
 var showProduct = dispatch.Implicit("templates/products/show.view", (*productsController).Show, (*productsController).showPage)
@@ -189,15 +188,18 @@ func (c Products) member(w http.ResponseWriter, r *http.Request, action func(*pr
 }
 
 func (c Products) Edit(w http.ResponseWriter, r *http.Request) {
-	product, err := c.find(r)
+	c.member(w, r, (*productsController).Edit)
+}
+
+func (c *productsController) Edit(ctx context.Context) (dispatch.Response, error) {
+	product, err := c.Show(ctx)
 	if err != nil {
-		web.Failure(w, r, err)
-		return
+		return nil, err
 	}
-	p := c.page(r, "form")
+	p := c.page(c.Request, "form")
 	p.Form, _ = productForm(c.Paths, product, nil)
 	p.Version = strconv.FormatInt(product.LockVersion, 10)
-	render(w, r, p, http.StatusOK)
+	return p.response(http.StatusOK), nil
 }
 
 func (c Products) Create(w http.ResponseWriter, r *http.Request) {

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -22,47 +23,42 @@ func subscriptionForm(paths web.Paths, id int64, values url.Values) (web.Form[in
 }
 
 func (c Products) Subscribe(w http.ResponseWriter, r *http.Request) {
-	id, err := web.ID(r)
-	if err != nil {
-		web.Failure(w, r, err)
-		return
-	}
-	form, email := subscriptionForm(c.Paths, id, r.PostForm)
+	c.member(w, r, (*productsController).Subscribe)
+}
+
+func (c *productsController) Subscribe(ctx context.Context) (dispatch.Response, error) {
+	path := c.Paths.Show(c.ID)
+	restocked := func(w http.ResponseWriter) error { return dispatch.Redirect(w, c.Request, path, 0) }
+	form, email := subscriptionForm(c.Paths, c.ID, c.Request.PostForm)
 	var invalid model.Errors[inventory.Subscriber]
 	if form.Valid(invalid) {
-		err = inventory.Subscribe(r.Context(), c.DB, id, email)
-		if err == nil {
-			c.redirect(w, r, c.Paths.Show(id), "You’ll get an email when this product is back in stock.")
-			return
-		}
-		if !errtree.Single(err) {
-			web.Failure(w, r, err)
-			return
-		}
-		if errors.Is(err, inventory.ErrStale) {
-			http.Redirect(w, r, c.Paths.Show(id), 303)
-			return
-		}
-		if !errors.As(err, &invalid) {
-			web.Failure(w, r, err)
-			return
+		err := inventory.Subscribe(ctx, c.DB, c.ID, email)
+		switch {
+		case err == nil:
+			return c.redirectTo(c.Request, path, "You’ll get an email when this product is back in stock."), nil
+		case !errtree.Single(err):
+			return nil, err
+		case errors.Is(err, inventory.ErrStale):
+			return restocked, nil
+		case !errors.As(err, &invalid):
+			return nil, err
 		}
 		form.Valid(invalid)
 	}
-	product, err := c.find(r)
+	product, err := c.Show(ctx)
 	if err != nil {
-		web.Failure(w, r, err)
-		return
+		return nil, err
 	}
-	p := c.page(r, "show")
-	p.Product = product
-	controller := productsController{Controller: dispatch.Controller{Request: r}, Products: c, ID: id, Subscription: form}
-	p.Body, err = showProduct.Render(productViews.Snapshot(), &controller, product)
+	// A restock removes the form, so there is nowhere to display its errors.
+	if product.InStock() {
+		return restocked, nil
+	}
+	c.Subscription = form
+	p, err := c.detail(showProduct.Entry, product)
 	if err != nil {
-		web.Failure(w, r, err)
-		return
+		return nil, err
 	}
-	render(w, r, p, http.StatusUnprocessableEntity)
+	return p.response(http.StatusUnprocessableEntity), nil
 }
 
 func (c Products) Unsubscribe(w http.ResponseWriter, r *http.Request) {

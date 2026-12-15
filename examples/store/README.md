@@ -51,14 +51,15 @@ Wait for the one-minute notice lifetime to pass after the last writer switches b
 [ProductInput.Save](inventory/product.go) compares the locked product with the row returned by PostgreSQL. Only a saved transition from zero stock to a positive count enqueues mail. The [trigger test](store_test.go) holds stock on one edit and releases it on a later name-only edit.
 
 1. Open an out-of-stock product. Enter an address such as `reader@example.org` and subscribe. Repeating the same address keeps the original token. [Subscribers.FindOrCreate](inventory/subscriber.go) uses the unique product and email pair. The [race test](lookup_test.go) exercises two PostgreSQL connections contending for the same subscription.
-2. Edit the product and raise its stock above zero. In another terminal, use the same store directory and DATABASE_URL.
+2. Edit the product and raise its stock above zero. A subscription form still open in another tab now redirects to the current product without adding a subscriber or showing a confirmation. This also applies to invalid addresses because the restocked page has no subscription form to correct.
+3. In another terminal, use the same store directory and DATABASE_URL.
 
 ```sh
 go run . work
 go run . mailbox
 ```
 
-3. Open the printed unsubscribe path on the local server and confirm the POST. Try another zero-to-positive stock change. The mailbox keeps previous deliveries.
+4. Open the printed unsubscribe path on the local server and confirm the POST. Try another zero-to-positive stock change. The mailbox keeps previous deliveries.
 
 On Unix you can run delivery and maintenance as [separate supervised processes](../../job/README.md#separate-worker-processes). From this directory, with DATABASE_URL set and migrations applied, run the following commands.
 

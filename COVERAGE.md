@@ -139,6 +139,9 @@ native forms through the real router. A 422 preserves raw text and links
 the count error to its input. A corrected create consumes its notice
 once. Two tabs then submit the same version. The winner restocks the
 product and the 409 page preserves the losing draft until reload.
+A third tab retries an invalid subscription after the restock. The same
+submission that previously showed a 422 with an editable email now
+redirects to the current product without a confirmation.
 [PostgreSQL assertions](examples/store/browser_test.go) check one product,
 one revision and one pending restock. Run `TestBrowserStockroom` with
 the external suite. The requests are ordered to test staleness, not lock contention.
@@ -566,7 +569,9 @@ and association cache contents.
 [Stockroom subscriptions](examples/store/store_test.go) previously
 redirected after accepting the first of two valid email addresses.
 The handler now checks form errors before subscribing. Both orders
-return 422, display the first address and leave the subscriber table empty.
+return 422, display the first address and leave the subscriber table empty
+while the product is out of stock. After restock, valid, malformed and
+repeated addresses all return 303 and leave the subscriber count unchanged.
 The [subscription operation](examples/store/inventory/subscriber_test.go)
 rejects malformed UTF-8 and checks the normalized address against the
 outbound encoder before any SQL. Lowercasing can expand the byte count.
