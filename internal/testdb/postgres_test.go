@@ -123,6 +123,10 @@ CREATE TRIGGER trg_items BEFORE INSERT ON items FOR EACH ROW EXECUTE FUNCTION to
 
 	t.Run("uncalled_sequences", func(t *testing.T) {
 		db := Postgres(t, migrations)
+		var size int64
+		if err := db.QueryRow(t.Context(), "SELECT pg_relation_size('items')").Scan(&size); err != nil || size != 0 {
+			t.Errorf("inherited %d bytes after rollback: %v", size, err)
+		}
 		var next int64
 		if err := db.QueryRow(t.Context(), "SELECT nextval('items_id_seq')").Scan(&next); err != nil || next != 1 {
 			t.Fatalf("rolled back insert leaked sequence state: next=%d err=%v", next, err)

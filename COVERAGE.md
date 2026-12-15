@@ -548,6 +548,12 @@ query to find seed rows and sequence changes. Rebuild migrations for
 seeded state and materialized views. The previous harness failed both
 the seeded sequence and refreshed materialized view replays.
 
+A rolled-back insert left 8 KiB in an apparently empty table. Dead rows
+also distorted the [future job probe](job/dispatch_plan_test.go) across
+repeated runs. The pool checks heap size alongside visible rows before
+reuse. Ten consecutive probes on the cleaned fixture each touched three
+buffers. Production tables with dead tuples can still need vacuuming.
+
 Catalog probes cover forced row security, policies, table, schema and
 function grants, extended statistics and collations. The latter two
 grant checks already passed. An event trigger blocks schema reset.

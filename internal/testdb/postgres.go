@@ -915,7 +915,9 @@ func buildCheckSQL(tables []string, seqs []seqInfo) string {
 			if i > 0 {
 				b.WriteString(", ")
 			}
-			fmt.Fprintf(&b, "EXISTS (SELECT 1 FROM %s)", tbl)
+			// Rolled-back writes leave heap and index pages behind. Even
+			// with no visible rows these distort later plan measurements.
+			fmt.Fprintf(&b, "pg_relation_size(%s) > 0 OR EXISTS (SELECT 1 FROM %s)", pgLiteral(tbl), tbl)
 		}
 		b.WriteString("]")
 	}
