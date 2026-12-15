@@ -94,6 +94,16 @@ A panic propagates without publishing the staged response. Middleware
 cookies survive. This covers buffered dispatch with existing templates.
 Streaming handlers and database writes have separate commit boundaries.
 
+[Typed entry tests](internal/view/entries_test.go) validate a shared layout
+for two controllers and a badge for HTTP and standalone rendering.
+An invalid edit template or request-only dependency in the shared badge
+leaves the previous snapshot installed. A barrier forces a successful
+reload between page and badge rendering. The old request sees old bytes
+throughout and the standalone render sees the new template.
+[Application measurements](docs/view-study.md#typed-view-entries) cover
+the mixed rendering path. File watching and automatic snapshot propagation
+remain open.
+
 ## Routing and request preparation
 
 [Route sets in Go and Action Dispatch](web/negotiate_rails_test.go) select

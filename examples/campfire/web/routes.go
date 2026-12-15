@@ -24,7 +24,7 @@ import (
 	"grail/web"
 )
 
-//go:embed assets/* templates/*.html
+//go:embed assets/* templates/*.html templates/*.view
 var files embed.FS
 
 // Only cache the sanitized result of parsing a specific rich text input.

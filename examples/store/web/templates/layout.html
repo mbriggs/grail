@@ -11,7 +11,7 @@
 {{if eq .Screen "index"}}{{template "index" .}}{{else}}<div class="detail">
 <a class="back" href="{{.Paths}}">← All products</a>
 {{if .Alert}}<p class="notice" role="alert">{{.Alert}}</p>{{end}}
-{{if eq .Screen "unsubscribe"}}{{template "unsubscribe" .}}{{else if eq .Screen "show"}}{{template "show" .}}{{else}}{{template "form" .}}{{end}}</div>{{end}}</main>
+{{if eq .Screen "unsubscribe"}}{{template "unsubscribe" .}}{{else}}{{.Body}}{{end}}</div>{{end}}</main>
 </body></html>{{end}}
 
 {{define "stock"}}{{if eq . 0}}<span class="pill out">Out of stock</span>{{else if lt . 5}}<span class="pill low">Low stock</span>{{else}}<span class="pill">In stock</span>{{end}}{{end}}

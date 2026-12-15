@@ -5,10 +5,9 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"html/template"
 	"net/http"
-	"reflect"
-	"strings"
+
+	"grail/internal/view"
 )
 
 type Controller struct {
@@ -19,28 +18,24 @@ func (c *Controller) setRequest(r *http.Request) { c.Request = r }
 
 type Response func(http.ResponseWriter) error
 
-// Implicit resolves only explicitly registered actions. Bind the method once,
-// so requests use ordinary typed calls. The application adapts its layout.
-func Implicit[C, D any](name string, pages *template.Template, render func(*C, http.ResponseWriter, string, D) error) (func(*C, context.Context) (Response, error), error) {
-	method, ok := reflect.TypeFor[*C]().MethodByName(name)
-	if !ok {
-		return nil, fmt.Errorf("dispatch: missing action %T.%s", new(C), name)
+// Page infers a view binding from a method expression. Only the template
+// path is a string. Renaming or changing the action is checked by Go.
+type Page[C, D any] struct {
+	view.Entry[*C, D]
+	action func(*C, context.Context) (D, error)
+	render func(*C, http.ResponseWriter, view.Entry[*C, D], D) error
+}
+
+func Implicit[C, D any](path string, action func(*C, context.Context) (D, error), render func(*C, http.ResponseWriter, view.Entry[*C, D], D) error) Page[C, D] {
+	return Page[C, D]{view.Entry[*C, D](path), action, render}
+}
+
+func (p Page[C, D]) Run(c *C, ctx context.Context) (Response, error) {
+	data, err := p.action(c, ctx)
+	if err != nil {
+		return nil, err
 	}
-	action, ok := method.Func.Interface().(func(*C, context.Context) (D, error))
-	if !ok {
-		return nil, fmt.Errorf("dispatch: invalid action %T.%s for %v", new(C), name, reflect.TypeFor[D]())
-	}
-	screen := strings.ToLower(name)
-	if pages.Lookup(screen) == nil {
-		return nil, fmt.Errorf("dispatch: missing view %q for %T.%s", screen, new(C), name)
-	}
-	return func(c *C, ctx context.Context) (Response, error) {
-		data, err := action(c, ctx)
-		if err != nil {
-			return nil, err
-		}
-		return func(w http.ResponseWriter) error { return render(c, w, screen, data) }, nil
-	}, nil
+	return func(w http.ResponseWriter) error { return p.render(c, w, p.Entry, data) }, nil
 }
 
 // Run takes a fresh controller value. Shared dependencies are shallow copies.

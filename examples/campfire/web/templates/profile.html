@@ -1,18 +1,6 @@
 {{define "profile"}}{{template "head" "Profile"}}
 <body class="settings profile"><main>
-<form class="panel" method="post" enctype="multipart/form-data" action="/users/me/profile">
-{{template "csrf" .}}<input type="hidden" name="_method" value="PATCH">
-<h1>Profile</h1>
-{{if .Alert}}<p role="alert">{{.Alert}}</p>{{end}}
-<label>Name <input name="user[name]" autocomplete="name" required value="{{.Viewer.Name}}"></label>
-<label>Bio <textarea name="user[bio]">{{.Viewer.Bio}}</textarea></label>
-<label>Avatar <input type="file" name="user[avatar]" accept="image/png,image/jpeg,image/gif,image/webp"></label>
-<label>Email <input type="email" name="user[email_address]" autocomplete="username" required value="{{.Viewer.EmailAddress}}"></label>
-<label>New password <input type="password" name="user[password]" autocomplete="new-password"></label>
-<label>Current password to change credentials <input type="password" name="user[password_challenge]" autocomplete="current-password"></label>
-<button class="submit">Save</button><a href="/">Back to rooms</a>
-</form>
-<nav class="panel" aria-label="Your rooms"><h2>Rooms</h2>
+{{.Form}}<nav class="panel" aria-label="Your rooms"><h2>Rooms</h2>
 {{range .Rooms}}{{if ne .Kind "direct"}}<a href="/rooms/{{.ID}}">{{.Name}}</a>{{end}}{{end}}
 <h2>Direct conversations</h2>
 {{range .Rooms}}{{if eq .Kind "direct"}}<a href="/rooms/{{.ID}}">{{.Name}}</a>{{end}}{{end}}</nav>

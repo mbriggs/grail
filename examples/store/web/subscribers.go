@@ -6,6 +6,7 @@ import (
 	"net/url"
 
 	"grail/examples/store/inventory"
+	"grail/internal/dispatch"
 	"grail/model"
 	"grail/web"
 )
@@ -44,7 +45,13 @@ func (c Products) Subscribe(w http.ResponseWriter, r *http.Request) {
 	}
 	p := c.page(r, "show")
 	form.Valid(invalid)
-	p.Product, p.Subscription = product, form
+	p.Product = product
+	controller := productsController{Controller: dispatch.Controller{Request: r}, Products: c, ID: id, Subscription: form}
+	p.Body, err = showProduct.Render(productViews.Snapshot(), &controller, product)
+	if err != nil {
+		web.Failure(w, r, err)
+		return
+	}
 	render(w, r, p, http.StatusUnprocessableEntity)
 }
 

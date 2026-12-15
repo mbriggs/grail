@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"html/template"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 	"grail/arel"
 	"grail/examples/store/inventory"
 	"grail/internal/dispatch"
+	"grail/internal/view"
 	"grail/record"
 	"grail/web"
 )
@@ -138,24 +140,39 @@ func (c Products) find(r *http.Request) (inventory.Product, error) {
 type productsController struct {
 	dispatch.Controller
 	Products
-	ID int64
+	ID           int64
+	Subscription web.Form[inventory.Subscriber]
 }
 
 func (c *productsController) Show(ctx context.Context) (inventory.Product, error) {
 	return inventory.Products.Find(ctx, c.DB, c.ID)
 }
 
-func (c *productsController) showPage(w http.ResponseWriter, screen string, product inventory.Product) error {
-	p := c.page(c.Request, screen)
+func (c *productsController) Token() string { return web.Token(c.Request) }
+func (c *productsController) Stock(n int32) (template.HTML, error) {
+	return fragment(pages, "stock", n)
+}
+func (c *productsController) OutOfStock(p inventory.Product) bool { return !p.InStock() }
+func (c *productsController) Fields() (template.HTML, error) {
+	return fragment(pages, "fields", c.Subscription)
+}
+
+func (c *productsController) showPage(w http.ResponseWriter, entry view.Entry[*productsController, inventory.Product], product inventory.Product) error {
+	c.Subscription, _ = subscriptionForm(c.Paths, product.ID, nil)
+	p := c.page(c.Request, "show")
 	p.Product = product
-	p.Subscription, _ = subscriptionForm(c.Paths, product.ID, nil)
+	body, err := entry.Render(productViews.Snapshot(), c, product)
+	if err != nil {
+		return err
+	}
+	p.Body = body
 	return c.destination(c.Request, p)(w)
 }
 
-var showProduct = dispatch.Must(dispatch.Implicit("Show", pages, (*productsController).showPage))
+var showProduct = dispatch.Implicit("templates/products/show.view", (*productsController).Show, (*productsController).showPage)
 
 func (c Products) Show(w http.ResponseWriter, r *http.Request) {
-	c.member(w, r, showProduct)
+	c.member(w, r, showProduct.Run)
 }
 
 func (c Products) member(w http.ResponseWriter, r *http.Request, action func(*productsController, context.Context) (dispatch.Response, error)) {

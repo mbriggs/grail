@@ -7,7 +7,7 @@ alone settles the choice.
 
 ## Application requirements
 
-[Stockroom's form](../examples/store/web/templates/products/form.html)
+[Stockroom's form](../examples/store/web/templates/products/form.view)
 needs a builder scoped to its children, escaped submitted values and
 errors. [Campfire's timeline](../examples/campfire/web/templates/messages.html)
 needs cheap repetition, fragment reuse and correct URL construction.
@@ -463,4 +463,32 @@ Stockroom product and flash requests and Campfire profile, rotation and
 cross-tab tests passed under the race detector. Ordinary linked builds
 changed from 25,438,962 to 25,438,706 bytes for Stockroom and 49,905,890
 to 49,888,946 for Campfire. The main gain is compiler and editor feedback.
-Test this binding alongside D43's typed entries before promoting dispatch.
+The internal dispatch trial now uses this binding with a view path.
+
+### Typed view entries
+
+The [registration](../internal/view/entries.go) pairs a path with concrete
+receiver and data types. Method expressions supply both types for implicit
+actions. Explicit error pages and partials called from Go declare a typed
+entry. Startup and reload check every registered pair before publishing.
+Go calls to an entry omitted from registration still fail at render time.
+Callers have to pass the same snapshot through nested renders.
+
+Stockroom renders product details and the editor through this path.
+Campfire renders its profile form inside the existing room-list page.
+Both still need adapters for the old layouts. The [editor comparison](../examples/store/web/view_test.go)
+keeps the old form as a byte oracle for 32 combinations.
+
+| Stockroom workload | Previous dispatch | Typed entry with existing layout |
+| --- | --- | --- |
+| Product show, one query | 40.6 µs, 26,034 B, 364 allocations | 48.9 µs, 32,839 B, 416 allocations |
+| Rejected create | 13.1 µs, 15,640 B, 287 allocations | 18.5 µs, 24,425 B, 397 allocations |
+
+The right column gives medians of three 400 ms runs on the M5 Pro.
+The earlier dispatch measurements above came from a separate run.
+The editor comparison in the same build isolates a substantial cost.
+The old template took 8.25 µs and 189 allocations. The typed block with
+fragment helpers took 13.63 µs and 297 allocations. Measure fragment
+capture and callback costs separately before extending block usage.
+The current adapters add application code and copying. Keep them internal
+until the layout and partial trials demonstrate what they can remove.

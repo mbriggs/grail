@@ -1,0 +1,26 @@
+
+<h1>{{data.Name}}</h1>
+<section class="panel">
+<dl class="facts">
+<div><dt>Units on hand</dt><dd>{{data.InventoryCount}}</dd></div>
+<div><dt>Status</dt><dd>{{ view.Stock(data.InventoryCount) }}</dd></div>
+<div><dt>Created</dt><dd>{{data.CreatedAt.Format("Jan 2, 2006")}}</dd></div>
+<div><dt>Updated</dt><dd>{{data.UpdatedAt.Format("Jan 2, 2006")}}</dd></div>
+</dl>
+<a class="button" href="{{ view.Paths.Edit(data.ID) }}">Edit product</a>
+</section>
+{% if view.OutOfStock(data) %}
+<form class="panel" method="post" action="{{view.Subscription.Action}}" novalidate>
+<h2>Back-in-stock alert</h2>
+<p class="hint">Get an email when this product is available again.</p>
+<input type="hidden" name="authenticity_token" value="{{ view.Token() }}">
+{{ view.Fields() }}
+<button>Notify me</button>
+</form>
+{% end %}
+<details><summary>Delete product</summary>
+<p>Remove this product permanently from inventory?</p>
+<form action="{{ view.Paths.Show(data.ID) }}" method="post">
+<input type="hidden" name="authenticity_token" value="{{ view.Token() }}"><input type="hidden" name="_method" value="DELETE">
+<input type="hidden" name="version" value="{{data.LockVersion}}">
+<button class="danger">Yes, delete product</button></form></details>

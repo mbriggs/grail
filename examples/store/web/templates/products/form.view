@@ -1,0 +1,10 @@
+
+<h1>{% if view.Editing() %}Edit product{% else %}New product{% end %}</h1>
+{% view.Editor(data.Form) do |form| %}
+{{ view.CSRF() }}
+{% if view.Versioned() %}<input type="hidden" name="version" value="{{ data.Version }}">{% end %}
+{{ view.Fields(form) }}
+{% if view.Stale() %}<a href="{{ data.Paths.Edit(form.ID) }}">Reload latest version</a>{% else %}
+<div class="actions"><button>{% if view.Editing() %}Save changes{% else %}Create product{% end %}</button>
+<a class="button secondary" href="{% if view.Editing() %}{{ data.Paths.Show(form.ID) }}{% else %}{{ data.Paths }}{% end %}">Cancel</a></div>
+{% end %}{% end %}

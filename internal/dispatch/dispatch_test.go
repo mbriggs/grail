@@ -10,6 +10,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/fstest"
+
+	"grail/internal/view"
 )
 
 type example struct {
@@ -30,24 +33,21 @@ func (c *example) Show(ctx context.Context) (string, error) {
 }
 
 func TestDispatchImplicit(t *testing.T) {
-	pages := template.Must(template.New("show").Parse("<b>{{.}}</b>"))
-	render := func(c *example, w http.ResponseWriter, name, data string) error {
+	var views *view.Set
+	render := func(c *example, w http.ResponseWriter, entry view.Entry[*example, string], data string) error {
 		if data != c.entered {
 			return errors.New("wrong receiver")
 		}
-		return pages.ExecuteTemplate(w, name, data)
+		html, err := entry.Render(views.Snapshot(), c, data)
+		if err != nil {
+			return err
+		}
+		_, err = io.WriteString(w, string(html))
+		return err
 	}
-	if _, err := Implicit("Missing", pages, render); err == nil {
-		t.Fatal("missing action")
-	}
-	if _, err := Implicit("Show", template.New("other"), render); err == nil {
-		t.Fatal("missing template")
-	}
-	if _, err := Implicit("Show", pages, func(*example, http.ResponseWriter, string, int) error { return nil }); err == nil {
-		t.Fatal("wrong view input")
-	}
-
-	action := Must(Implicit("Show", pages, render))
+	page := Implicit("show", (*example).Show, render)
+	views = Must(view.Load(fstest.MapFS{"show": {Data: []byte("<b>{{ data }}</b>")}}, page))
+	action := page.Run
 	base := example{ready: make(chan *example, 2), release: make(chan struct{})}
 	done := make(chan error, 2)
 	for _, path := range []string{"/one", "/two"} {

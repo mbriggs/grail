@@ -3,11 +3,13 @@ package web
 import (
 	"context"
 	"errors"
+	"html/template"
 	"net/http"
 	"time"
 
 	"grail/examples/campfire/chat"
 	"grail/internal/dispatch"
+	"grail/internal/view"
 	"grail/model"
 	"grail/web"
 )
@@ -16,8 +18,9 @@ const profilePath = "/users/me/profile"
 
 type profileController struct {
 	dispatch.Controller
-	app  *app
-	user *chat.User
+	app   *app
+	user  *chat.User
+	Alert string
 }
 
 type profileData struct {
@@ -31,19 +34,31 @@ func (c *profileController) Profile(ctx context.Context) (profileData, error) {
 	return profileData{Viewer: *c.user, Rooms: rooms}, err
 }
 
-func (c *profileController) render(w http.ResponseWriter, name string, data profileData) error {
-	p := struct {
-		profileData
-		Alert, Token string
-	}{data, profileAlert.take(w, c.Request), web.Token(c.Request)}
+func (c *profileController) Token() string  { return web.Token(c.Request) }
+func (c *profileController) HasAlert() bool { return c.Alert != "" }
+
+func (c *profileController) render(w http.ResponseWriter, entry view.Entry[*profileController, profileData], data profileData) error {
+	c.Alert = profileAlert.take(w, c.Request)
+	form, err := entry.Render(profileViews.Snapshot(), c, data)
+	if err != nil {
+		return err
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	return pages.ExecuteTemplate(w, name, &p)
+	return pages.ExecuteTemplate(w, "profile", struct {
+		Form  template.HTML
+		Rooms []chat.Room
+	}{form, data.Rooms})
 }
 
-var profileAction = dispatch.Must(dispatch.Implicit("Profile", pages, (*profileController).render))
+var profileAction = dispatch.Implicit("templates/profile.view", (*profileController).Profile, (*profileController).render)
+var profileViews *view.Set
+
+func init() {
+	profileViews = dispatch.Must(view.Load(files, profileAction))
+}
 
 func (a *app) profile(w http.ResponseWriter, r *http.Request, s chat.Session) {
-	if err := dispatch.Run(w, r, profileController{app: a, user: s.User}, profileAction); err != nil {
+	if err := dispatch.Run(w, r, profileController{app: a, user: s.User}, profileAction.Run); err != nil {
 		web.Failure(w, r, err)
 	}
 }
