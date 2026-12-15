@@ -9,7 +9,7 @@ alone settles the choice.
 
 [Stockroom's form](../examples/store/web/templates/products/form.view)
 needs a builder scoped to its children, escaped submitted values and
-errors. [Campfire's timeline](../examples/campfire/web/templates/messages.html)
+errors. [Campfire's timeline](../examples/campfire/web/templates/_timeline.view)
 needs cheap repetition, fragment reuse and correct URL construction.
 Upstream Campfire's rooms/show.html.erb also relies on nested partials
 contributing navigation and a footer before the layout runs.
@@ -171,7 +171,7 @@ reflection on a busy timeline.
 
 ## What actually repeats in Campfire?
 
-After the review, a test overlay rendered the [timeline](../examples/campfire/web/templates/messages.html)
+After the review, a test overlay rendered the [timeline](../examples/campfire/web/templates/_timeline.view)
 with 40 loaded messages, two authors, 20 edit links, escaped names and
 rich text. Each operation checked the full output. The article contains
 URLs, nested templates and rich HTML, so the proposed restricted executor
@@ -327,7 +327,7 @@ Rails' `navigation_helper.rb` builds the button and passes its contents
 to `form_tag`. The tests in `navigation_helper_test.rb` cover block
 content, destinations and token behavior. Upstream Campfire's
 `messages/boosts/_boost.html.erb` supplies data attributes, an icon and
-screen-reader text. Compare a single call for [sign out](../examples/campfire/web/templates/room.html)
+screen-reader text. Compare a single call for [sign out](../examples/campfire/web/templates/room.view)
 with a form wrapper around an ordinary button for the boost case.
 Keep the submit method in one place. Today Stockroom's shared fields
 infer PATCH from the record ID while Campfire writes overrides by hand.
@@ -824,3 +824,39 @@ Three alternating warm builds took 2.676 and 2.683 s median. The archive
 grew from 130,227,920 to 130,324,808 bytes. The trial adds 83 internal
 framework lines and 32 application Go lines. Public API, generated code
 and SQL are unchanged.
+
+## Room and editor sections
+
+Upstream Campfire's `rooms/show/_composer.html.erb` contributes to
+`content_for :footer`. Its application layout yields that section.
+In Grail the [editor](../examples/campfire/web/templates/_editor.view)
+appends two deferred scripts between the [room's](../examples/campfire/web/templates/room.view)
+timeline and composer dependencies. The [layout](../examples/campfire/web/templates/layouts/messages.view)
+emits them in encounter order. Standalone editing needs just the editor
+pair. A matching Turbo Frame reuses the same form without contributing
+scripts or rendering a layout. This solves a placement problem that
+profile navigation never had.
+
+[BenchmarkRoomDocument](../examples/campfire/web/document_test.go) compares
+the former templates with the typed documents on Go 1.27.3, M5 Pro.
+Medians of three 400 ms runs include rendering the common head and
+timeline. The viewer owns all 40 articles, bypassing shared fragments.
+Database and network time are excluded.
+
+| Document | µs/op | B/op | Allocations/op |
+| --- | ---: | ---: | ---: |
+| No room selected | 10.65 → 8.64 | 9,640 → 9,197 | 236 → 151 |
+| 40 editable messages | 436 → 433 | 423,927 → 408,417 | 7,413 → 7,369 |
+
+Rendering the timeline into a separate string first took 462,424 B/op
+on the populated page. Rendering it directly as a partial keeps one
+template snapshot and removes that copy. The populated timings are too
+close to claim a speedup.
+
+Three alternating warm edits to `message_view.go` took 2.663 → 2.656 s
+median. The web archive grew from 130,324,808 to 130,448,260 bytes.
+The conversion adds 108 application Go lines, including projections
+and explicit entry bindings. It removes three template function
+registrations. Framework code, public concepts, generated code and SQL
+are unchanged. Check how much page preparation survives the controller
+conversion before recommending this pattern for ordinary pages.

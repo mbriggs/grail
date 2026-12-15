@@ -1,8 +1,18 @@
 import assert from "node:assert/strict"
 import {base, browser, errors, sharedRoom} from "./browser.mjs"
 
+async function checkEditor(page, form, method, scripts) {
+  const sources = await page.locator("body > script[defer][src]").evaluateAll(nodes => nodes.map(node => node.getAttribute("src")))
+  assert.deepEqual(sources, scripts.map(name => "/assets/" + name + ".js"))
+  const field = page.locator('textarea[name="message[body]"]')
+  assert.equal(await field.evaluate((node, selector) => node.form.matches(selector), form), true)
+  assert.equal(await field.evaluate(node => !!node.form.elements.namedItem("authenticity_token")?.value), true)
+  assert.equal(await field.evaluate(node => node.form.elements.namedItem("_method")?.value ?? "POST"), method)
+}
+
 try {
   const {ada, bea} = await sharedRoom()
+  await checkEditor(ada, ".compose", "POST", ["messages", "picture", "audio", "emoji-prompt", "editor", "boosts", "composer"])
   const editor = ada.locator(".compose .editable")
   const bold = ada.getByRole("button", {name: "Bold"})
   const text = (page, id) => page.locator("#message-" + id + " .prose")
@@ -56,6 +66,7 @@ try {
   await editor.press("ArrowUp")
   await ada.waitForURL("**/rooms/1/messages/3/edit")
   const edit = ada.locator(".editable")
+  await checkEditor(ada, "turbo-frame form.panel", "PATCH", ["emoji-prompt", "editor"])
   assert.equal(await edit.innerText(), "Three\nFour")
   await edit.fill("Discard this")
   await edit.press("Escape")

@@ -223,6 +223,13 @@ each result to uncached HTML. [Warm and cold measurements](docs/view-study.md#sh
 cover the process-local LRU. Applications still own helper revisions
 and the choice of data safe to share.
 
+[Room and edit documents](examples/campfire/web/document_test.go)
+compare the former templates across 64 room and 16 edit cases, allowing
+for footer script placement and layout whitespace. The two paths share
+the timeline and head. [Chromium](examples/campfire/testdata/composer.mjs)
+checks script order and the browser's association of the message body,
+token and method with the submitting form.
+
 [Campfire edit requests](examples/campfire/messages_test.go) compare the
 standalone page and the matching Turbo Frame after masking only CSRF
 tokens. An invalid file replacement returns 422 with escaped submitted

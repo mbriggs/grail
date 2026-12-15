@@ -183,7 +183,7 @@ func TestMessageViewIsolation(t *testing.T) {
 
 func TestMessageViewDependencies(t *testing.T) {
 	source := fstest.MapFS{}
-	for _, name := range []string{"timeline", "change", "_article", "_file"} {
+	for _, name := range []string{"_article", "_file"} {
 		path := "templates/" + name + ".view"
 		body, err := files.ReadFile(path)
 		if err != nil {

@@ -238,10 +238,10 @@ application before promoting shared controller and form conventions.
   bypasses private controls. Compare section order, replacement, title
   escaping, branding and token isolation on misses and hits. Check nested
   edits against Rails and invalidate on helper version changes.
-- [ ] **Application sections (D33).** Exercise named HTML contributions in
-  an application where the layout moves content, such as the room composer
-  supplying scripts to the document footer. Keep the profile navigation
-  inline. Compare output and costs with the current room template.
+- [x] **Application sections (D33).** [Campfire's room and editor](view-study.md#room-and-editor-sections)
+  contribute ordered scripts to the layout. Frames omit both layout and
+  scripts. Compare output with the previous pages and check the browser's
+  script order and form ownership. Profile navigation stays inline.
 - [ ] **Form binding (D5, D12, D44).** Reconcile params.Selection and
   web.Form in Stockroom and a scaffold. Preserve safe rejected input and
   delete duplicate conversion. Exercise Campfire invitation checkboxes,

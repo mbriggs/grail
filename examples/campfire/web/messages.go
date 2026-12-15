@@ -216,22 +216,22 @@ func (a *app) renderEdit(w http.ResponseWriter, r *http.Request, q messageReques
 	if !msg.ManagedBy(*q.user) {
 		return chat.ErrForbidden
 	}
-	p := q.page(msg)
+	var alert string
 	status := http.StatusOK
 	if invalid != nil {
 		status = http.StatusUnprocessableEntity
-		p.Alert = invalid.Error()
-		// Rejected edits are plain text. Never pass submitted markup through
-		// the cached presentation of the saved message.
-		p.Messages[0].Body = r.PostForm.Get("message[body]")
-		p.Messages[0].BodyHtml = ""
+		alert = invalid.Error()
+		// Rejected input is plain text. Do not reuse the saved rich body.
+		msg.Body = r.PostForm.Get("message[body]")
+		msg.BodyHtml = ""
 	}
-	name := "editMessage"
+	frame := r.Header.Get("Turbo-Frame") == "edit_message_"+strconv.FormatInt(msg.ID, 10)
+	body, err := editHTML(msg, web.Token(r), alert, frame)
+	if err != nil {
+		return err
+	}
 	w.Header().Add("Vary", "Turbo-Frame")
-	if r.Header.Get("Turbo-Frame") == "edit_message_"+strconv.FormatInt(msg.ID, 10) {
-		name = "editFrame"
-	}
-	p.render(w, r, name, status)
+	writeDocument(w, status, body)
 	return nil
 }
 

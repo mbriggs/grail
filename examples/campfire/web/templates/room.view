@@ -1,0 +1,79 @@
+{{ view.Title("Rooms") }}<header><img class="icon" src="/assets/campfire-icon.png" alt=""><strong>Campfire</strong>
+<a href="/users/me/profile">Profile</a>
+<a href="/account/custom_emojis">Custom emoji</a>
+<a href="/account/edit">Invite people</a>
+<form action="/session" method="post">{% render "csrf", view.Token %}<input name="_method" type="hidden" value="DELETE"><button>Sign out</button></form></header>
+<div class="workspace">
+<nav aria-label="Rooms">
+<a href="/searches">Search all rooms</a>
+<h2>Rooms</h2>
+{% for room in data.Rooms %}{% render "room_link", room %}{% end %}
+{% if data.CanCreate %}<a class="add" href="/rooms/opens/new">+ New room</a>{% end %}
+<h2>Direct conversations</h2>
+{% for room in data.Directs %}{% render "room_link", room %}{% end %}
+<a class="add" href="/rooms/directs/new">+ New conversation</a>
+</nav>
+<main>
+{% if data.Room.ID != 0 %}{% view.Append("scripts") do %}<script defer src="/assets/messages.js"></script>
+<script defer src="/assets/picture.js"></script>
+<script defer src="/assets/audio.js"></script>
+{% end %}
+<section id="conversation" data-admin="{{ data.Administrator }}" data-page-size="{{ data.PageSize() }}" data-live="{{ data.Live }}" data-stream="{{ data.Stream }}">
+<div class="room-title"><h1>{{ data.Room.Name }}</h1>
+<a href="/rooms/{{ data.Room.ID }}/involvement">Notifications</a>
+{% if data.Manage %}<a href="/rooms/{{ data.Room.Kind }}s/{{ data.Room.ID }}/edit">Edit room</a>{% else if data.Direct %}<a href="/rooms/directs/{{ data.Room.ID }}/edit">Conversation details</a>{% end %}
+</div>
+{% render "timeline", data.Timeline %}
+</section>
+<div id="outbox" aria-live="polite"></div>
+<template id="outgoing"><article>
+<strong>{{ data.Name }}</strong> <span>Sending…</span>
+<p></p><small></small>
+<div hidden><button type="button">Restore</button> <button type="button">Dismiss</button></div>
+</article></template>
+<div id="typing" role="status" data-user="{{ data.ViewerID }}" data-room="{{ data.Room.ID }}"></div>
+<div id="offline" role="status" hidden>Offline. Reconnecting…</div>
+<form class="compose" data-draft-scope="{{ data.DraftScope }}" enctype="multipart/form-data" method="post" action="/rooms/{{ data.Room.ID }}/messages">
+{% render "csrf", view.Token %}
+<img class="avatar" src="/users/me/avatar" alt="{{ data.Name }}">
+{% render "editor", data.Editor %}
+<button>Send</button>
+</form>
+<form class="search" action="/rooms/{{ data.Room.ID }}">
+<input type="search" name="q" value="{{ data.Timeline.Search }}" aria-label="Search this room" placeholder="Search this room"><button>Search</button></form>
+<template id="message-actions">
+<div class="message-actions">
+<div class="quick-boosts">
+<button type="button" aria-label="Thumbs up">👍</button>
+<button type="button" aria-label="Clapping">👏</button>
+<button type="button" aria-label="Waving hand">👋</button>
+<button type="button" aria-label="Muscle">💪</button>
+<button type="button" aria-label="Red heart">❤️</button>
+<button type="button" aria-label="Face with tears of joy">😂</button>
+<button type="button" aria-label="Party popper">🎉</button>
+<button type="button" aria-label="Fire">🔥</button>
+</div>
+<button type="button" class="new-boost">New boost</button>
+<button type="button" class="reply">Reply</button>
+<button type="button" class="copy" aria-live="polite">Copy link</button>
+</div>
+</template>
+<template id="boost-form">
+<form class="boost-form">
+<input name="boost[content]" aria-label="Boost" maxlength="16" required autocomplete="off">
+<button type="submit">Submit</button>
+<button type="button">Cancel</button>
+</form>
+</template>
+<template id="picture-viewer">
+<dialog class="picture" aria-label="Picture preview">
+<img alt="">
+<a download>Download</a> <button type="button" hidden aria-live="polite">Share</button>
+<form method="dialog"><button>Close</button></form>
+</dialog>
+</template>
+{% view.Append("scripts") do %}<script defer src="/assets/boosts.js"></script>
+<script defer src="/assets/composer.js"></script>
+{% end %}{% else %}<h1>No rooms yet</h1>{% end %}
+</main>
+</div>

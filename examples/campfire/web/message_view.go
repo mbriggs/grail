@@ -17,45 +17,53 @@ import (
 type ApplicationHelper struct{}
 
 const (
-	timelineView view.Entry[*conversation, messageList]       = "templates/timeline.view"
-	resultsView  view.Entry[*conversation, messageList]       = "templates/results.view"
+	timelineView view.Entry[ApplicationHelper, messageList]   = "templates/_timeline.view"
+	resultsView  view.Entry[ApplicationHelper, messageList]   = "templates/results.view"
 	changeView   view.Entry[ApplicationHelper, messageChange] = "templates/change.view"
-	fileView     view.Entry[ApplicationHelper, fileCard]      = "templates/_file.view"
 )
 
 var articleView = view.Fragment[ApplicationHelper, messageCard]{Entry: "templates/_article.view", Revision: "campfire/article/v1"}
-var messageViews = dispatch.Must(view.Load(files, timelineView, resultsView, changeView, fileView, articleView))
+var messageViews = dispatch.Must(view.Load(files, timelineView, resultsView, changeView, articleView, messageLayout(roomView), messageLayout(editView), frameView))
 
 type messageList struct {
-	Articles []template.HTML
-	RoomID   int64
+	Articles                   []template.HTML
+	RoomID, Older, Newer, Last int64
+	Unread, Paging, ShowLatest bool
+	Search                     string
 }
 
 func (p *page) Timeline() (template.HTML, error)      { return p.renderList(timelineView) }
 func (p *page) SearchResults() (template.HTML, error) { return p.renderList(resultsView) }
 
-func (p *page) renderList(entry view.Entry[*conversation, messageList]) (template.HTML, error) {
+func (p *page) renderList(entry view.Entry[ApplicationHelper, messageList]) (template.HTML, error) {
 	s := messageViews.Snapshot()
+	list, err := p.messageList(s)
+	if err != nil {
+		return "", err
+	}
+	return entry.Render(s, ApplicationHelper{}, list)
+}
+
+func (p *page) messageList(s *view.Snapshot) (messageList, error) {
 	items := make([]template.HTML, len(p.Messages))
 	for i, m := range p.Messages {
 		card, err := p.Images.card(m)
 		if err != nil {
-			return "", err
+			return messageList{}, err
 		}
 		card.Anchor = m.ID == p.Anchor
 		card.Editable = m.ManagedBy(p.Viewer)
 		items[i], err = card.render(s, fragments)
 		if err != nil {
-			return "", err
+			return messageList{}, err
 		}
 	}
-	return entry.Render(s, &p.conversation, messageList{items, p.Room.ID})
-}
-
-func (c *conversation) UnreadFor(id int64) bool { return c.Unread[id] }
-func (c *conversation) Paging() bool            { return c.Cursor.Before != 0 || c.Cursor.After != 0 }
-func (c *conversation) ShowLatestLink() bool {
-	return c.Anchor != 0 || c.Cursor.Search != "" || c.Paging()
+	paging := p.Cursor.Before != 0 || p.Cursor.After != 0
+	return messageList{
+		Articles: items, RoomID: p.Room.ID, Older: p.Older, Newer: p.Newer, Last: p.Last,
+		Unread: p.Unread[p.Room.ID], Paging: paging, Search: p.Cursor.Search,
+		ShowLatest: p.Anchor != 0 || p.Cursor.Search != "" || paging,
+	}, nil
 }
 
 type fileCard struct {
@@ -67,10 +75,6 @@ type fileCard struct {
 
 func messageFile(m chat.Message) fileCard {
 	return fileCard{m.ID, m.RoomID, m.ByteSize, m.Filename, m.HasPreview, m.UpdatedAt}
-}
-
-func renderFile(m chat.Message) (template.HTML, error) {
-	return fileView.Render(messageViews.Snapshot(), ApplicationHelper{}, messageFile(m))
 }
 
 type messageChange struct {

@@ -3,10 +3,8 @@ package web
 import (
 	"context"
 	"errors"
-	"html/template"
 	"io"
 	"net/http"
-	"strings"
 	"time"
 
 	"grail/examples/campfire/chat"
@@ -20,20 +18,15 @@ const profilePath = "/users/me/profile"
 
 type profileController struct {
 	dispatch.Controller
-	view.Content
+	document
 	app   *app
 	user  *chat.User
 	Alert string
 }
 
-type roomLink struct {
-	ID   int64
-	Name string
-}
-
 type profileData struct {
-	Viewer         chat.User
-	Rooms, Directs []roomLink
+	Viewer chat.User
+	roomList
 }
 
 // Only the session determines whose profile is visible.
@@ -46,26 +39,10 @@ func (c *profileController) Profile(ctx context.Context) (profileData, error) {
 }
 
 func profileRooms(viewer chat.User, rooms []chat.Room) profileData {
-	data := profileData{Viewer: viewer}
-	for _, room := range rooms {
-		link := roomLink{room.ID, room.Name}
-		if room.Kind == "direct" {
-			data.Directs = append(data.Directs, link)
-		} else {
-			data.Rooms = append(data.Rooms, link)
-		}
-	}
-	return data
+	return profileData{viewer, groupRooms(rooms, 0, nil)}
 }
 
 func (c *profileController) Token() string { return web.Token(c.Request) }
-
-// The other pages still share this html/template head.
-func (c *profileController) Head() (template.HTML, error) {
-	var out strings.Builder
-	err := pages.ExecuteTemplate(&out, "head", c.PageTitle())
-	return template.HTML(out.String()), err
-}
 
 func (c profileController) render(w http.ResponseWriter, entry view.Entry[*profileController, profileData], data profileData) error {
 	c.Alert = profileAlert.take(w, c.Request)

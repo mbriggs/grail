@@ -94,7 +94,7 @@ func (a *app) showRooms(w http.ResponseWriter, r *http.Request, s chat.Session, 
 	}
 	p := page{Rooms: rooms, Name: s.User.Name, CanCreate: account.CanCreateRooms(*s.User)}
 	if id == 0 {
-		p.render(w, r, "room", 200)
+		p.writeRoom(w, r)
 		return
 	}
 	for _, room := range rooms {
@@ -139,7 +139,12 @@ func (a *app) showRooms(w http.ResponseWriter, r *http.Request, s chat.Session, 
 	}
 	p.Manage = p.Room.ManagedBy(*s.User)
 	cookie(w, r, "last_room", strconv.FormatInt(id, 10), 20*365*24*3600)
-	a.renderMessages(w, r, p, "room")
+	p.Images, err = imagesFor(r.Context(), a.db, p.Messages)
+	if err != nil {
+		web.Failure(w, r, err)
+		return
+	}
+	p.writeRoom(w, r)
 }
 
 func (a *app) avatar(w http.ResponseWriter, r *http.Request, s chat.Session) {

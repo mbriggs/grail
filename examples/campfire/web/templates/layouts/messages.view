@@ -1,0 +1,3 @@
+{{ view.Head() }}
+<body class="{{ view.BodyClass }}">
+{{ data }}{{ view.Section("scripts") }}</body></html>
