@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/report"
 )
 
@@ -29,10 +30,20 @@ func ID(r *http.Request) (int64, error) {
 }
 
 func Failure(w http.ResponseWriter, r *http.Request, err error) {
-	if report.Single(err) {
-		if errors.Is(r.Context().Err(), context.Canceled) && errors.Is(err, context.Canceled) {
+	single := report.Single(err)
+	if single && errors.Is(r.Context().Err(), context.Canceled) && errors.Is(err, context.Canceled) {
+		return
+	}
+	// Even if a later cleanup error was joined, a committed response
+	// cannot be replaced with a second status or an error page.
+	causes, _ := errtree.Identities(err)
+	for _, cause := range causes {
+		if _, ok := cause.(*deliveryError); ok {
+			reportRequest(r, err)
 			return
 		}
+	}
+	if single {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
 			http.Error(w, "Request too large.", http.StatusRequestEntityTooLarge)

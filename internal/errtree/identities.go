@@ -1,0 +1,43 @@
+package errtree
+
+import (
+	"reflect"
+	"slices"
+)
+
+// Identities returns the pointer errors in a bounded walk of err and the
+// length of the prefix before the first fork.
+// Go errors can be non-comparable values or shared sentinels. Only pointer
+// errors have stable object identity. Bound traversal of custom Unwrap graphs.
+func Identities(err error) (objects []error, chain int) {
+	pending := []error{err}
+	linear := true
+	for budget := 64; budget > 0 && len(pending) > 0; budget-- {
+		n := len(pending) - 1
+		e := pending[n]
+		pending = pending[:n]
+		if e == nil {
+			continue
+		}
+		if reflect.ValueOf(e).Kind() == reflect.Pointer {
+			if slices.Contains(objects, e) {
+				continue
+			}
+			objects = append(objects, e)
+			if linear {
+				chain++
+			}
+		}
+		switch u := e.(type) {
+		case interface{ Unwrap() error }:
+			pending = append(pending, u.Unwrap())
+		case interface{ Unwrap() []error }:
+			children := u.Unwrap()
+			if len(children) > 1 {
+				linear = false
+			}
+			pending = append(pending, children[:min(len(children), budget)]...)
+		}
+	}
+	return objects, chain
+}

@@ -171,3 +171,117 @@ func TestFailureAfterRollback(t *testing.T) {
 		}
 	}
 }
+
+// Record every attempted status and byte, including writes a normal recorder
+// would silently ignore after the first WriteHeader.
+type interruptedWriter struct {
+	header   http.Header
+	statuses []int
+	body     strings.Builder
+	failure  error
+	cancel   context.CancelFunc
+}
+
+func (w *interruptedWriter) Header() http.Header    { return w.header }
+func (w *interruptedWriter) WriteHeader(status int) { w.statuses = append(w.statuses, status) }
+func (w *interruptedWriter) Write(p []byte) (int, error) {
+	if w.body.Len() == 0 {
+		if w.cancel != nil {
+			w.cancel()
+		}
+		w.body.Write(p[:2])
+		return 2, w.failure
+	}
+	return w.body.Write(p)
+}
+
+func TestDeliveryFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		cause  error
+		cancel bool
+	}{
+		{"disconnected", 201, io.ErrClosedPipe, true},
+		{"implicit", 0, io.ErrClosedPipe, false},
+		{"short", 201, nil, false},
+		{"canceled", 201, context.Canceled, true},
+		{"lookup sentinel", 201, sql.ErrNoRows, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var reports []report.Event
+			ctx := report.WithSubscriber(t.Context(), "sink", func(ctx context.Context, e report.Event) {
+				if err := ctx.Err(); err != nil {
+					t.Errorf("report canceled: %v", err)
+				}
+				reports = append(reports, e)
+			})
+			ctx, cancel := context.WithCancel(ctx)
+			defer cancel()
+			w := &interruptedWriter{header: make(http.Header), failure: tc.cause}
+			if tc.cancel {
+				w.cancel = cancel
+			}
+			mux := http.NewServeMux()
+			mux.HandleFunc("GET /orders/{id}", Action(Controller{}, func(*Controller, context.Context) (Response, error) {
+				return func(out http.ResponseWriter) error {
+					out.Header().Set("Content-Type", "text/plain")
+					if tc.status != 0 {
+						out.WriteHeader(tc.status)
+					}
+					_, err := io.WriteString(out, "done")
+					return err
+				}, nil
+			}))
+			ReportErrors(mux).ServeHTTP(w, httptest.NewRequestWithContext(ctx, "GET", "/orders/123", nil))
+			status := tc.status
+			if status == 0 {
+				status = 200
+			}
+			if len(w.statuses) != 1 || w.statuses[0] != status || w.body.String() != "do" || w.header.Get("Content-Type") != "text/plain" {
+				t.Errorf("statuses %v body %q headers %v", w.statuses, w.body.String(), w.header)
+			}
+			if tc.cause == context.Canceled {
+				if len(reports) != 0 {
+					t.Fatal(reports)
+				}
+				return
+			}
+			cause := tc.cause
+			if cause == nil {
+				cause = io.ErrShortWrite
+			}
+			if len(reports) != 1 || !errors.Is(reports[0].Err, cause) || reports[0].Fields["route"] != "GET /orders/{id}" {
+				t.Fatalf("reports %v", reports)
+			}
+		})
+	}
+}
+
+func TestWrappedDeliveryFailure(t *testing.T) {
+	var reports []error
+	ctx := report.WithSubscriber(t.Context(), "test", func(_ context.Context, e report.Event) { reports = append(reports, e.Err) })
+	req := httptest.NewRequestWithContext(ctx, "GET", "/", nil)
+	cleanup := errors.New("cleanup")
+	w := &interruptedWriter{header: make(http.Header), failure: io.ErrClosedPipe}
+	err := Send(ctx, w, func(out http.ResponseWriter) error { _, err := io.WriteString(out, "done"); return err })
+	if !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatal(err)
+	}
+	joined := errors.Join(cleanup, fmt.Errorf("send: %w", err))
+	Failure(w, req, joined)
+	if len(w.statuses) != 1 || w.body.String() != "do" || len(reports) != 1 || reports[0] != joined {
+		t.Fatal(w, reports)
+	}
+	// The identical cause before commit still permits the ordinary error response.
+	rec := httptest.NewRecorder()
+	err = Send(ctx, rec, func(out http.ResponseWriter) error {
+		out.Header().Set("Location", "/private")
+		out.WriteHeader(201)
+		return io.ErrClosedPipe
+	})
+	Failure(rec, req, err)
+	if rec.Code != 500 || rec.Header().Get("Location") != "" || len(reports) != 2 {
+		t.Fatal(rec, reports)
+	}
+}

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 
@@ -35,7 +36,7 @@ func ReportErrors(next http.Handler) http.Handler {
 }
 
 func reportRequest(r *http.Request, err error) {
-	ctx := r.Context()
+	ctx := context.WithoutCancel(r.Context())
 	if !report.Enabled(ctx) {
 		ctx = report.WithSubscriber(ctx, "log", report.Log(nil, "route"))
 	}

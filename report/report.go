@@ -96,7 +96,12 @@ func WithSubscriber(ctx context.Context, name string, send Subscriber) context.C
 	return context.WithValue(ctx, configKey{}, cfg)
 }
 
+// WithMiddleware appends a field filter. A nil filter leaves the context
+// unchanged. A registered filter that panics still clears the fields.
 func WithMiddleware(ctx context.Context, m Middleware) context.Context {
+	if m == nil {
+		return ctx
+	}
 	cfg := config(ctx)
 	cfg.middleware = append(slices.Clip(cfg.middleware), m)
 	return context.WithValue(ctx, configKey{}, cfg)
@@ -132,46 +137,11 @@ func Scope(ctx context.Context) context.Context {
 	return context.WithValue(ctx, scopeKey{}, &scope{})
 }
 
-// Go errors can be non-comparable values or shared sentinels. Only pointer
-// errors have stable object identity. Bound traversal of custom Unwrap graphs.
-func identities(err error) (objects []error, chain int) {
-	pending := []error{err}
-	linear := true
-	for budget := 64; budget > 0 && len(pending) > 0; budget-- {
-		n := len(pending) - 1
-		e := pending[n]
-		pending = pending[:n]
-		if e == nil {
-			continue
-		}
-		if reflect.ValueOf(e).Kind() == reflect.Pointer {
-			if slices.Contains(objects, e) {
-				continue
-			}
-			objects = append(objects, e)
-			if linear {
-				chain++
-			}
-		}
-		switch u := e.(type) {
-		case interface{ Unwrap() error }:
-			pending = append(pending, u.Unwrap())
-		case interface{ Unwrap() []error }:
-			children := u.Unwrap()
-			if len(children) > 1 {
-				linear = false
-			}
-			pending = append(pending, children[:min(len(children), budget)]...)
-		}
-	}
-	return objects, chain
-}
-
 func (s *scope) first(err error) bool {
 	if s == nil {
 		return true
 	}
-	objects, chain := identities(err)
+	objects, chain := errtree.Identities(err)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	pointer := reflect.ValueOf(err).Kind() == reflect.Pointer

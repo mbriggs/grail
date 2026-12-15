@@ -1082,6 +1082,15 @@ the original query after an unsuccessful login and an intervening fetch.
 Rails stores the full request URL. A [fresh app trial](#editable-session-handlers)
 checks the session path separately. See [generated authentication](#editable-session-handlers) for the separate scaffold.
 
+[Interrupted delivery](web/report_test.go) records every status and byte
+attempted by a controller route, including implicit 200, explicit 201,
+short writes, canceled requests and a writer returning a lookup sentinel.
+After two bytes, the old handler attempted a 500 or 404 and appended an
+error page. The same cause before commit still permits a generic 500.
+Wrapping and joining a cleanup failure preserves reporting. The marker
+uses the reporter’s bounded 64-node error walk. A simulated writer cannot
+prove which bytes a remote peer received.
+
 [Invalid IDs and wrapped missing rows](web/report_test.go) map to 404.
 A second cause overrides the usual missing row, request size and canceled
 request handling. The reporter receives both causes in one error.

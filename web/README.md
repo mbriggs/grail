@@ -209,6 +209,11 @@ calls `web.Failure`. A panic propagates. Neither can reverse a database
 commit. Use `web.Send` to stage a response without a controller. Keep
 streams, downloads and upgrades on ordinary handlers.
 
+If the final body write fails, `web.Send` and `web.Dispatch` return an
+error wrapping the writer failure. Pass it to `web.Failure` to report it
+without appending another status or error page. Subscribers retain request
+fields after cancellation. Set a timeout for network calls in a subscriber.
+
 ### Controller filters
 
 Bind a controller's actions together when they share preparation or

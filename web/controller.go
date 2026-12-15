@@ -134,9 +134,17 @@ func Send(ctx context.Context, w http.ResponseWriter, response Response) error {
 	if out.status != 0 {
 		w.WriteHeader(out.status)
 	}
-	_, err := out.body.WriteTo(w)
-	return err
+	if _, err := out.body.WriteTo(w); err != nil {
+		return &deliveryError{err}
+	}
+	return nil
 }
+
+// Only Send's final write can mark a failure as committed. The same error
+// from a renderer still needs a response.
+type deliveryError struct{ error }
+
+func (e *deliveryError) Unwrap() error { return e.error }
 
 // Check rendering failures before any success callbacks can run.
 func stage(ctx context.Context, w http.ResponseWriter, response Response) error {

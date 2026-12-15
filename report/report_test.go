@@ -24,6 +24,7 @@ func TestSubscribers(t *testing.T) {
 		e.Fields["request"] += "!"
 		return e.Fields
 	})
+	ctx = WithMiddleware(ctx, nil)
 	ctx = WithSubscriber(ctx, "first", func(ctx context.Context, e Event) {
 		e.Fields["tenant"] = "mutated"
 		clear(e.Stack)
