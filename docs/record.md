@@ -818,8 +818,8 @@ Generation and linking are outside compile time.
 Each partition compiled in 2.74–2.81 s. This excludes downstream
 recompilation and linking, so it cannot predict edit-to-test time.
 All 50 association pairs stayed together. Parallel compilers can consume
-more memory in aggregate. The [remaining trials](roadmap.md#before-10--reduce-persistence-build-costs)
-need to test relationships crossing real package boundaries.
+more memory in aggregate. The [connected roster trial](#connected-roster-at-scale)
+measures relationships crossing package boundaries.
 
 ### Where the archive bytes go
 
