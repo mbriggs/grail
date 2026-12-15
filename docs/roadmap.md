@@ -488,9 +488,12 @@ changes. Reject missing behavior. Record public tradeoffs before adoption.
   exercise explicit type dispatch on both engines, duplicate and missing
   keys and stale pointers after reassignment. Campfire inline integration
   remains under D49.
-- [ ] **Record behavior.** Continue the [record audit](record.md#what-belongs-where)
-  with longer through chains and revision capture from native SQL.
-  Verify application equivalents before adding APIs.
+- [x] **Three-hop reads.** [Rails author tags](../record/through_test.go)
+  and [SQLite inventory](../examples/sqlite/README.md#load-related-records)
+  distinguish duplicate paths from distinct destinations.
+- [ ] **Native SQL reads.** Continue the [record audit](record.md#what-belongs-where)
+  with revision capture from native SQL. Verify application equivalents
+  before adding APIs.
 - [ ] **SQL messages and defaults (D5).** Exercise constraint precedence,
   ambiguous SQLite errors and explicit zero versus omission through
   production writes. Transfer the useful [constraint](../examples/store/inventory/constraint_experiment_test.go)

@@ -582,3 +582,43 @@ func TestFilteredCategoryPage(t *testing.T) {
 		}
 	}
 }
+
+// A warehouse can stock multiple products in a category. A pick list
+// needs every stop, while a delivery report wants each destination once.
+func TestCategoryWarehouses(t *testing.T) {
+	t.Parallel()
+	ctx, db := catalog(t)
+	c, p, w := inv.Categories, inv.Products, inv.Warehouses
+	path := p.WarehousesThroughPlacements
+	products := c.Products.Order(p.ID.Asc()).Preload(path.Order(w.Region.Asc(), w.Code.Asc()))
+	categories, err := c.Order(c.ID.Asc()).Preload(products).All(ctx, db)
+	if err != nil || len(categories) != 3 || len(db.binds) != 3 {
+		t.Fatal(categories, db.binds, err)
+	}
+	var stops []string
+	for _, product := range categories[1].Products {
+		for _, warehouse := range product.WarehousesThroughPlacements {
+			stops = append(stops, warehouse.Region+"/"+warehouse.Code)
+		}
+	}
+	if !slices.Equal(stops, []string{"CA/A", "US/B", "CA/A"}) {
+		t.Fatal(stops)
+	}
+
+	// Distinct on the inner path alone would keep CA/A twice, once per product.
+	type destination struct{ region, code string }
+	region, code := arel.Ref[*inv.Product]("w", w.Region), arel.Ref[*inv.Product]("w", w.Code)
+	for _, category := range categories {
+		q := c.Products.For(category).Join(path.Join("w")).Distinct().Order(region.Asc(), code.Asc())
+		got, err := orm.Pluck(ctx, db, arel.SelectInto(q,
+			arel.Into(region, func(d *destination) *string { return &d.region }),
+			arel.Into(code, func(d *destination) *string { return &d.code })))
+		var want []destination
+		if category.Name == "Tea" {
+			want = []destination{{"CA", "A"}, {"US", "B"}}
+		}
+		if err != nil || !slices.Equal(got, want) {
+			t.Fatal(category.Name, got, err)
+		}
+	}
+}

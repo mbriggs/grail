@@ -412,6 +412,13 @@ dependent destruction and an after-destroy callback. Grail updates by
 type and ID and explicitly performs cleanup inside the transaction.
 This covers the durable effects for a unique link.
 
+[Nested through reads](record/through_test.go) compare direct and
+preloaded Rails Author.tags with Grail's nested preload on PostgreSQL,
+including a repeated tag and an empty author. [SQLite inventory](examples/sqlite/associations_test.go)
+loads categories, products and warehouses through placements in three
+queries and separately checks distinct composite destinations. Neither
+test covers writes through a nested path.
+
 [Mixed sponsors](record/polymorphic_test.go) reads the other direction
 through the public preloaders. PostgreSQL and SQLite each issue one owner
 query and one query per represented target type, binding three distinct

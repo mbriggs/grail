@@ -53,6 +53,23 @@ products, err := p.Order(p.ID.Asc()).Preload(
 ).All(ctx, db)
 ```
 
+To see all warehouses reached from each category, nest the existing
+two-step path under products. This loads the inventory in three queries
+for a small page. The products retain their individual destinations.
+
+```go
+c := inventory.Categories
+path := p.WarehousesThroughPlacements.Order(w.Region.Asc(), w.Code.Asc())
+items := c.Products.Order(p.ID.Asc()).Preload(path)
+categories, err := c.Order(c.ID.Asc()).Preload(items).All(ctx, db)
+```
+
+Two products in Tea can share a warehouse. Calling `Distinct` on the
+inner path still yields that warehouse once per product. For just the
+unique destinations of one category, [the delivery report query](associations_test.go)
+joins the path to the category's products and selects distinct region
+and code pairs in a single statement.
+
 For an existing slice, call `sqlite.Preload(ctx, db, products, p.Placements)` from `grail/record/sqlite`. Loading placements attaches each placement's Product pointer. Use `FirstPtr` and `ForPtr` to keep the same root address. Use a transaction for a consistent snapshot across queries.
 
 ```go

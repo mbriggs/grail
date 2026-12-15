@@ -493,6 +493,10 @@ establish a shared snapshot across statements during a concurrent revoke.
   [Through ordering](../AREL.md#through-associations) currently requires
   target-column ordering with Distinct on PostgreSQL. A unique intermediate key
   plus Sole checks one target in the [sponsor fixture](../record/sponsor_test.go).
+  [Nested paths](../record/through_test.go) retain one result per route,
+  matching Rails Author.tags. Ecto's Repo.Preloader.recur_through groups
+  by primary key at each step. Grail callers can apply Distinct to the
+  final projection when several intermediates lead to the same target.
   Generating singular paths and paths longer than two edges remains open.
 * For existing Rails polymorphic data, identity includes the type tag.
   Rails `associations/preloader/branch.rb` groups by target class and scope.
