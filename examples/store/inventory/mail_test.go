@@ -24,6 +24,7 @@ import (
 	"grail/internal/mailbox"
 	"grail/internal/outbound"
 	"grail/internal/testdb"
+	"grail/mailer"
 	"grail/record"
 )
 
@@ -329,6 +330,55 @@ func TestRailsRestockPreview(t *testing.T) {
 	cmd.Stdin = &input
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
+	}
+}
+
+func TestRestockSubjectFallback(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
+	for i, name := range []string{"Tea\r\nGreen", strings.Repeat("茶", 120)} {
+		input := ProductInput{Name: name}
+		p, err := input.Save(ctx, db, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Each worker claims one notification from the same restock.
+		for _, email := range []string{"ada@example.org", "grace@example.org"} {
+			if err := Subscribe(ctx, db, p.ID, email); err != nil {
+				t.Fatal(err)
+			}
+		}
+		input.InventoryCount = 1
+		if _, err := input.Save(ctx, db, p.ID); err != nil {
+			t.Fatal(err)
+		}
+		var wire []byte
+		m := RestockMailer{From: "alerts@example.org", Origin: "https://store.example.org", Send: func(_ context.Context, data []byte) error {
+			wire = data
+			return nil
+		}}
+		if worked, err := m.DeliverOne(ctx, db); err != nil || !worked {
+			t.Fatalf("delivery worked=%v err=%v", worked, err)
+		}
+		msg, err := mail.ReadMessage(bytes.NewReader(wire))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := fmt.Sprintf("Product #%d is back in stock", p.ID)
+		if got := msg.Header.Get("Subject"); got != want {
+			t.Fatal(got)
+		}
+		_, html, err := alternatives(msg)
+		if err != nil || !strings.Contains(html, name) {
+			t.Fatal(html, err)
+		}
+		if worked, err := DeliverRestock(ctx, db); err != nil || !worked {
+			t.Fatalf("capture worked=%v err=%v", worked, err)
+		}
+		captured, err := mailer.All(ctx, db)
+		if err != nil || len(captured) != i+1 || captured[i].Subject != want {
+			t.Fatal(captured, err)
+		}
 	}
 }
 

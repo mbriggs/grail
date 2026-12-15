@@ -73,7 +73,7 @@ func DeliverRestockFailure(ctx context.Context, db record.DB) (bool, error) {
 	return failures.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, id int64, b job.BatchNotification[restockFailure]) error {
 		return mailer.Capture(ctx, tx, id, mailer.Message{
 			Recipient: "inventory@example.invalid",
-			Subject:   "Restock delivery failures for " + b.Arguments.Name,
+			Subject:   "Restock delivery failures for " + subjectName(b.Arguments.ProductID, b.Arguments.Name),
 			Body:      fmt.Sprintf("Batch %d failed to deliver %d of %d notifications for /products/%d", b.ID, b.Failed, b.Total, b.Arguments.ProductID),
 		})
 	})

@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"grail/internal/outbound"
@@ -30,6 +31,15 @@ var restockHTML = template.Must(template.New("restock").Parse(
 
 type restockPage struct{ Product, Stop, Name string }
 
+// Leave room for MIME expansion and the surrounding subject text.
+// The full product name still belongs in the HTML body.
+func subjectName(id int64, name string) string {
+	if len(name) > 128 || strings.ContainsFunc(name, unicode.IsControl) {
+		return fmt.Sprintf("Product #%d", id)
+	}
+	return name
+}
+
 // Local capture keeps the example's paths. Mail clients need absolute links.
 func (e restock) message(base string) (mailer.Message, restockPage) {
 	s := e.Subscriber.Record
@@ -40,7 +50,7 @@ func (e restock) message(base string) (mailer.Message, restockPage) {
 	}
 	return mailer.Message{
 		Recipient: s.Email,
-		Subject:   e.Name + " is back in stock",
+		Subject:   subjectName(e.ProductID, e.Name) + " is back in stock",
 		Body:      "View product: " + page.Product + "\nUnsubscribe: " + page.Stop,
 	}, page
 }

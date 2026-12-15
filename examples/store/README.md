@@ -87,6 +87,10 @@ for that queue. Running both would let either worker claim the same kind
 of job. [The test](inventory/mail_test.go) configures a local HTTP
 provider. Stockroom never contacts a provider by default.
 
+Stockroom uses the product ID in mail subjects when the name contains
+control characters or exceeds 128 UTF-8 bytes. This leaves space for MIME
+encoding. The HTML body still shows the full escaped name.
+
 The two paths share a restock event and subscriber lookup. Local capture
 writes in the job transaction. External delivery uses PerformOne, so
 network I/O holds no database connection. ErrMailUnavailable requests
