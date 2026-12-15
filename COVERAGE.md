@@ -405,10 +405,12 @@ to both current subscribers.
 
 [Campfire signup](examples/campfire/registration_transaction_test.go)
 hits the same unique constraint name on public.users and audit.users.
-Only the former signals an existing account. A trigger failure preserves
+Only a direct conflict on public.users signals an existing account. A trigger failure preserves
 the native error and both verification tokens. [The application matcher](examples/campfire/chat/constraint_test.go)
-also rejects wrong tables and joined cleanup failures. PostgreSQL cannot
-distinguish another write to the same constraint in a trigger by name alone.
+also rejects wrong tables and joined cleanup failures. A PL/pgSQL trigger
+that updates public.users hits the very same rule. Campfire leaves failures
+with server context native without parsing the context text. This cannot
+identify an indirect write that supplies no context.
 
 [The sponsor fixture](record/sponsor_test.go) compares four PostgreSQL
 states with [Rails singular through associations](../rails/activerecord/test/cases/associations/has_one_through_associations_test.rb).

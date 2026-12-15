@@ -118,6 +118,21 @@ func TestRegistrationCommitBoundary(t *testing.T) {
 		t.Fatalf("expected native audit failure: %v", err)
 	}
 	assertState(0)
+	// Even the same schema, table and constraint can describe a second
+	// statement inside the trigger. This address was free at signup.
+	_, err = db.Exec(ctx, `
+		CREATE OR REPLACE FUNCTION audit.register() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			UPDATE public.users SET email_address = NEW.email_address WHERE id <> NEW.id;
+			RETURN NEW;
+		END $$`)
+	check(t, err)
+	session, err = invites.Join(ctx, code, tokens[0], registration, chat.Device{})
+	if session != "" || errors.Is(err, chat.ErrRegistered) || !errors.As(err, &pg) ||
+		pg.SchemaName != "public" || pg.TableName != "users" || pg.ConstraintName != "users_email_address_key" || pg.Where == "" {
+		t.Fatalf("expected native nested update failure: %v", err)
+	}
+	assertState(0)
 	_, err = db.Exec(ctx, "DROP TRIGGER audit_signup ON users")
 	check(t, err)
 
