@@ -974,6 +974,78 @@ of an actual SQL operation. Moving Expr to a function while leaving another
 method returning the same Expr can still incur the cost. A useful trial
 must account for all such paths, including assignments and aggregates.
 
+### Shared execution trial
+
+At `4da2045`, replacing store bodies and the internal batch and association
+functions with panics while keeping their signatures took Campfire chat
+from 190.7 to 163.6 MB. This diagnostic breaks execution and changes
+inlining and reachability. It shows how much survives even an extreme
+edit. Three overlays tested where sharing helps.
+
+- **Plan** extracted table metadata into a non-generic write policy.
+  Private functions shared pointer tags for keys, assignments, timestamps
+  and conflicts. The existing typed stores still scanned and tracked rows.
+- **Shared** added pointer-tagged batch traversal, a non-generic owner key
+  loop and association matching independent of the owner type. It added
+  eight net framework lines across nine files. Neither version changed
+  application code, generated lines or public concepts.
+- **Scan** independently generated pgx positional readers for PostgreSQL
+  stores, `All` and finders. This added two construction paths, 28 framework
+  and generator lines, and 85, 13 and 601 generated lines in Campfire,
+  Stockroom and the scale fixture. Indexed preloads kept name matching.
+
+| Workload | Variant | Archive MB | nm entries | Linked MB | Compiler peak GB | Compile s |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Chat | Control | 190.69 | 379,767 | 50.51 | 2.57 | 4.73 |
+| Chat | Plan | 185.89 | 374,689 | 49.82 | 2.43 | 5.30 |
+| Chat | Shared | 184.06 | 372,382 | 49.69 | 2.48 | 5.45 |
+| Chat | Scan | 191.30 | 379,967 | 50.88 | 2.50 | 4.83 |
+| 100 tables | Control | 1,110.48 | 2,265,673 | 30.71 | 14.32 | 32.07 |
+| 100 tables | Plan | 1,073.99 | 2,228,952 | 30.73 | 14.20 | 34.62 |
+| 100 tables | Shared | 1,069.38 | 2,223,699 | 30.76 | 13.72 | 30.39 |
+| 100 tables | Scan | 1,112.88 | 2,266,901 | 30.99 | 14.45 | 32.29 |
+
+Go 1.27.3 on darwin/arm64, six workers, one fresh compile per variant
+with warm imports. Peak RSS comes from `/usr/bin/time -l`. Chat links
+the full Campfire app. The 100-table fixture compiled as `-p main` for
+direct linking, so compare within this table. All four executables
+emitted identical SQL and IDs for every table. Other builds ran during
+measurement. Use sizes for screening and treat timing as exploratory.
+
+After one warm-up, changing an ID literal and running one uncached test
+took 5.46 s in chat and 31.73 s on 100 tables. Shared took 5.49 s and
+30.46 s respectively. SQL and all three arguments matched. One edit
+per workload cannot establish a speedup.
+
+The [revision tests](../record/revision_test.go) exercise hand-written
+stores as well. `NewStoreFor` accepts a custom decoder in
+[lookup tests](../record/lookup_test.go) and [SQLite](../record/sqlite/relation.go)
+supplies its own single and bulk readers. Replacing the exported store
+with an untyped descriptor would affect these callers. Shared passed the
+query and through negative compiler checks and the reordered read below.
+
+[Stockroom](../examples/store/finder_test.go) reads a Product with
+`lock_version` first and `id` last, then edits and saves it. Rails
+`ActiveRecord::Result#map_rows` derives a layout from result column names.
+Grail's shipped pgx reader also honors names. Scan silently read key 0
+and version 1 in place of key 1 and version 0. Clearing the positional
+reader when `ProjectRecord` replaces the projection passed the regression.
+
+Across three 250 ms runs of [full reads](../examples/campfire/chat/reads_test.go),
+Scan reduced tracked timeline allocations from 1,063 to 1,023 and
+median bytes from 89,516 to 84,397 per page. Plan retained 1,063.
+Stockroom plain and preloaded finds still issued one and two statements.
+Scan saved one allocation on each. SQLite kept the same generated reader.
+[Key grouping](../record/internal/assoc/keys_test.go) in Shared and the
+control used 16 allocations for 64 unique keys and 25 for 1,024 unique
+keys with either one or two columns.
+
+Keep the shipped readers and planning code. Shared saved under 4% on
+both archives and complicated the cursor and conflict signatures. Scan
+grew both archives and needs projection invalidation. Revisit positional
+scanning if application profiling justifies it. Use Shared as the comparison
+when combining smaller column and query method sets.
+
 ### Sharing generated operations
 
 Three separate overlays compiled all production chat sources. All kept

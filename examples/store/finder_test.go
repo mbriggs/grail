@@ -29,6 +29,32 @@ func (p *finderProbe) Query(ctx context.Context, query string, args ...any) (pgx
 	return p.DB.Query(ctx, query, args...)
 }
 
+// Both ID and LockVersion are int64. A positional scan using the generated
+// column order can silently exchange the identity and optimistic lock.
+func TestReorderedProductProjection(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), storeDB(t)
+	p := inv.Products
+	created, err := p.Create(ctx, db, p.Name.Set("Tea"))
+	check(t, err)
+	if created.ID == created.LockVersion {
+		t.Fatal("fixture needs distinct key and version")
+	}
+	q := record.ProjectRecord(p.Where(p.ID.Eq(created.ID)), record.Columns[inv.Product](
+		"lock_version", "name", "inventory_count", "created_at", "updated_at", "id"))
+	row, err := q.Sole(ctx, db)
+	check(t, err)
+	if row.ID != created.ID || row.LockVersion != created.LockVersion {
+		t.Fatalf("got key/version %d/%d, want %d/%d", row.ID, row.LockVersion, created.ID, created.LockVersion)
+	}
+	row.Name = "Coffee"
+	saved, err := p.Save(ctx, db, row)
+	check(t, err)
+	if saved.ID != created.ID || saved.LockVersion != created.LockVersion+1 || saved.Name != row.Name {
+		t.Fatal(saved)
+	}
+}
+
 func TestProductFinders(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)

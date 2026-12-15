@@ -5,8 +5,8 @@ roadmap. Reviews suggest work. Prioritize it by the application behavior
 at risk, the evidence we can establish and the complexity we can remove.
 
 The verification and build baselines are in place. The scaffold, inline
-reference, mail and SQLite worker trials await D48–D52. Measure shared
-persistence execution next. Use the [fixed workloads](record.md#pointer-tag-baseline)
+reference, mail and SQLite worker trials await D48–D52. Measure smaller
+column method sets next. Use the [fixed workloads](record.md#pointer-tag-baseline)
 to assess the cost of new public APIs.
 Fix reproduced correctness defects as they surface. Close items with
 evidence in the [coverage ledger](../COVERAGE.md), [record specification](record.md)
@@ -425,11 +425,10 @@ APIs. Keep [D25](record.md#pointer-tag-baseline) as the control. Test each
 change independently, then combine the first three on the same workloads.
 Savings overlap. Treat a tenfold reduction as a hypothesis.
 
-- [ ] **Shared execution.** Move row-independent work out of StoreFor,
-  batch and association methods. Compare a typed facade over shared
-  execution with generated scan callbacks. Audit exported constructors,
-  SQLite callers and hand-written stores. [Moving private methods](record.md#private-method-costs)
-  alone saved little. Check scan allocations and transaction semantics.
+- [x] **Shared execution.** [Shared planning](record.md#shared-execution-trial)
+  saved under 4% on both archives. Generated readers grew both. Keep the shipped code
+  and the [projection-order regression](../examples/store/finder_test.go).
+  Include shared planning in the combined trial.
 - [ ] **Smaller column method sets.** Preserve everyday comparisons, writes
   and ordering. Trace every [signature reaching Expr or Select](record.md#what-a-field-signature-pulls-in).
   Try flat scalar columns with typed free functions for projections,
