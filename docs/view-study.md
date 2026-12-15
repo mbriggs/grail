@@ -688,11 +688,10 @@ when the enclosing layouts move over.
 
 ## Controller layout selection
 
-Campfire's profile action now gets its surrounding document from
-`layouts/profile` by convention. [Layout lookup](../internal/dispatch/layout.go)
-accepts a template lookup function. The profile registers against the
-existing html/template set once at startup. It still renders its typed
-body first. Fragments such as message streams skip lookup.
+Campfire's profile action gets its surrounding document from
+`layouts/profile` by convention. The first [layout lookup](../internal/dispatch/layout.go)
+trial registered against the existing html/template set at startup.
+Fragments such as message streams skip lookup.
 
 Rails' actionview/lib/action_view/layouts.rb implements implicit lookup
 by calling the parent when a controller's template is absent. Grail
@@ -719,6 +718,60 @@ per version took 2.676 and 2.637 s median. The web archive grew from
 130,097,870 to 130,133,526 bytes. Treat the timing differences as noise.
 
 The trial adds 85 net framework and generator lines and six application
-lines. No public API, generated output or SQL changed. The page still
-handles a missing layout itself. Move that branch into shared rendering
-when integrating named content and snapshot reloads.
+lines. No public API, generated output or SQL changed. The next trial moves
+missing-layout handling into shared rendering.
+
+## Named content
+
+[Campfire's profile](../examples/campfire/web/templates/profile.view)
+sets a title before its [layout](../examples/campfire/web/templates/layouts/profile.view)
+runs. Both use one receiver per render. The head still comes from the
+shared html/template helper, so it changes only on rebuild. The typed
+page, its partials and the chosen layout compile into one snapshot.
+Missing convention candidates can fall back. A read error, broken
+template or incompatible receiver prevents publication.
+
+[Content](../internal/view/content.go) uses the existing Go block
+mechanism. A controller can call `c.Title(product.Name)`. A page can
+replace it with `{{ view.Title(data.Name) }}`. The layout reads plain
+text with `{{ view.PageTitle() }}` and supplies branding and defaults.
+
+```html
+{% view.Append("footer") do %}<a href="{{ data.Path }}">More</a>{% end %}
+```
+
+The block writes no bytes at the call site. The layout emits
+`{{ view.Section("footer") }}` in element content. Contributions take
+effect when their bodies finish. An inner write to the same slot
+therefore precedes an outer append. Replace discards earlier contributions
+even for an empty body. Give each render fresh content state. A standalone
+helper without Content cannot call these methods.
+
+[The tests](../internal/dispatch/content_test.go) scan four contributions
+in reverse until the last replacement for each slot. An Action View fixture
+matches nested ERB capture and escaped title replacement. In the pinned
+Rails checkout, direct string replacement with `flush: true` preserved
+literal closing title markup. Grail escapes title text in both cases.
+A barrier forces a controller-specific layout to appear while a render
+using the application fallback is paused. A failed layout also exercises
+discard of the staged redirect, cookie and body.
+
+### Cost of profile composition
+
+Using the profile benchmark above against 02fbcfc on the same machine,
+the median of three runs changed as follows.
+
+| Rooms | Static layout | Typed layout | Typed with captured navigation |
+| --- | --- | --- | --- |
+| 0 | 4.44 µs, 69 allocs | 6.15 µs, 96 allocs | 8.58 µs, 138 allocs |
+| 50 | 48.80 µs, 1,128 allocs | 51.08 µs, 1,155 allocs | 54.30 µs, 1,199 allocs |
+
+Navigation immediately follows the form, so the example keeps it inline.
+Use sections when the layout needs the content elsewhere. The typed
+path still adds a second capture and a bridge to the shared head. Keep
+this internal while assessing rendering costs. Three alternating warm
+builds took 2.636 and 2.637 s median and the web archive grew from
+130,133,526 to 130,227,920 bytes. The change adds 120 net framework
+lines and six application Go lines, with no new grammar, public API,
+generated code or database statements. Shared cache behavior and
+automatic file watching remain open.

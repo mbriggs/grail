@@ -230,12 +230,15 @@ application before promoting shared controller and form conventions.
 - [x] **Layout selection (D32).** [Campfire and Rails comparisons](view-study.md#controller-layout-selection)
   cover controller ancestry, application fallback, explicit overrides and
   layout suppression. Message fragments skip lookup.
-- [ ] **Named content (D33).** Pin the selected layout with the page across
-  reloads. Model nested contributions to the head, title and footer. Check append
-  order, replacement, title escaping and default branding on cache hits
-  and misses under the policy selected in D46. Test private controls,
-  token isolation and nested digest invalidation. Verify that a failed
-  render cannot affect the next request.
+- [x] **Page and layout snapshots (D32–33).** [Campfire's profile](view-study.md#named-content)
+  sets a plain-text title and uses a typed layout. Compare nested captures
+  with Rails and a backwards history model. Pin one render across layout
+  addition and test failed reloads, removal and response isolation.
+- [ ] **Shared fragments and sections (D33, D46).** Exercise named HTML
+  contributions in an application where the layout moves content. Compare
+  append order, replacement, title escaping and branding on cache hits
+  and misses. Exclude private controls, tokens and section writes from
+  shared fragments. Check invalidation through nested template edits.
 - [ ] **Form binding (D5, D12, D44).** Reconcile params.Selection and
   web.Form in Stockroom and a scaffold. Preserve safe rejected input and
   delete duplicate conversion. Exercise Campfire invitation checkboxes,

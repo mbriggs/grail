@@ -2,6 +2,7 @@ package dispatch
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"strings"
@@ -19,31 +20,27 @@ type APIItemsController struct {
 }
 type settingsController struct{ Controller }
 
-func available(mask int) func(string) *string {
-	paths := map[string]string{"layouts/print": "print", "layouts/compact": "compact"}
-	for i, name := range []string{"application", "catalog", "api_items"} {
-		if mask&(1<<i) != 0 {
-			paths["layouts/"+name] = name
+func available(mask int) func(string) error {
+	return func(name string) error {
+		if name == "layouts/print" || name == "layouts/compact" {
+			return nil
 		}
-	}
-	return func(name string) *string {
-		if s, ok := paths[name]; ok {
-			return &s
+		for i, base := range []string{"application", "catalog", "api_items"} {
+			if mask&(1<<i) != 0 && name == "layouts/"+base {
+				return nil
+			}
 		}
-		return nil
+		return fs.ErrNotExist
 	}
 }
 
 func layoutName(t *testing.T, mask int, controller, override string) string {
 	t.Helper()
-	picked, err := Layout[APIItemsController](available(mask), controller, override)
+	picked, err := layout[APIItemsController](available(mask), controller, override)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if picked == nil {
-		return ""
-	}
-	return *picked
+	return strings.TrimPrefix(picked, "layouts/")
 }
 
 func TestLayoutPriority(t *testing.T) {
@@ -76,18 +73,18 @@ func TestAmbiguousLayout(t *testing.T) {
 		Controller
 		*catalogController
 	}
-	if _, err := Layout[ambiguousController](available(7), "", ""); err == nil {
+	if _, err := layout[ambiguousController](available(7), "", ""); err == nil {
 		t.Fatal("layout selected by field order")
 	}
 }
 
 func TestLayoutFallback(t *testing.T) {
-	l, err := Layout[settingsController](available(1), "", "")
-	if err != nil || l == nil || *l != "application" {
+	l, err := layout[settingsController](available(1), "", "")
+	if err != nil || l != "layouts/application" {
 		t.Fatalf("fallback %v %v", l, err)
 	}
 	for _, pair := range [][2]string{{"absent", ""}, {"compact", "absent"}} {
-		if _, err := Layout[settingsController](available(1), pair[0], pair[1]); err == nil {
+		if _, err := layout[settingsController](available(1), pair[0], pair[1]); err == nil {
 			t.Fatalf("accepted %q", pair)
 		}
 	}

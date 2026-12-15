@@ -1,4 +1,4 @@
-<form class="panel" method="post" enctype="multipart/form-data" action="/users/me/profile">
+{{ view.Title("Profile") }}<form class="panel" method="post" enctype="multipart/form-data" action="/users/me/profile">
 <input type="hidden" name="authenticity_token" value="{{ view.Token() }}"><input type="hidden" name="_method" value="PATCH">
 <h1>Profile</h1>
 {% if view.Alert != "" %}<p role="alert">{{ view.Alert }}</p>{% end %}

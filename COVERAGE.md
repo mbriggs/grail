@@ -111,10 +111,15 @@ and rejection of block calls in attribute and script contexts.
 [Campfire requests](examples/campfire/rooms_test.go) check both sides
 of a direct conversation in the [profile](examples/campfire/web/templates/profile.view).
 [Layout selection](internal/dispatch/layout_test.go) compares controller
-ancestry, explicit choices and suppression with Rails. Campfire selects
-its existing [profile layout](examples/campfire/web/templates/profile.html)
-at startup. [Render and build costs](docs/view-study.md#controller-layout-selection)
-cover this static binding. Dynamic reload of the layout remains open.
+ancestry, explicit choices and suppression with Rails. Campfire now binds
+its [profile layout](examples/campfire/web/templates/layouts/profile.view)
+and page together. [Named content tests](internal/dispatch/content_test.go)
+check nested capture against Action View, compare four-write histories
+with a backwards scan, and pause a render across layout replacement.
+An invalid layout leaves the previous snapshot live. A layout execution
+failure discards staged headers and bytes. [Costs and limits](docs/view-study.md#named-content)
+include the direct-string title difference and the legacy head helper.
+The example embeds files. Reload tests use a mutable fixture filesystem.
 
 [Conditional rendering](internal/view/condition_test.go) matches Go's
 branch and exact helper call order over four boolean inputs. Invalid

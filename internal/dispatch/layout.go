@@ -1,12 +1,15 @@
 package dispatch
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"reflect"
 	"strings"
 
 	"grail/internal/naming"
+	"grail/internal/view"
 )
 
 const NoLayout = "-"
@@ -17,40 +20,40 @@ type controllerPointer[C any] interface {
 	controller
 }
 
-// Layout resolves against one template snapshot at registration or reload.
-// Empty choices inherit. A named choice must exist. No match by convention
-// leaves the page unwrapped. Fragments bypass layout lookup entirely.
-func Layout[C any, T any, P controllerPointer[C]](lookup func(string) *T, defaultName, override string) (*T, error) {
+// Empty choices inherit. A named choice must exist. Only a missing
+// conventional layout allows us to try the next controller.
+func layout[C any, P controllerPointer[C]](lookup func(string) error, defaultName, override string) (string, error) {
 	if override == "" {
 		override = defaultName
 	}
 	if override == NoLayout {
-		return nil, nil
+		return "", nil
 	}
 	if override != "" {
-		layout := lookup("layouts/" + override)
-		if layout == nil {
-			return nil, fmt.Errorf("missing layout %q for %v", override, reflect.TypeFor[P]())
-		}
-		return layout, nil
+		name := "layouts/" + override
+		return name, lookup(name)
 	}
 	for t := reflect.TypeFor[P](); t != nil && t.Elem() != reflect.TypeFor[Controller](); {
 		parent, err := parentController(t)
 		if err != nil {
-			return nil, err
+			return "", err
 		}
 		name := naming.Snake(strings.TrimSuffix(t.Elem().Name(), "Controller"))
 		if name == "application" {
 			break
 		}
 		if name != "" {
-			if layout := lookup("layouts/" + name); layout != nil {
-				return layout, nil
+			candidate := "layouts/" + name
+			if err := lookup(candidate); !errors.Is(err, fs.ErrNotExist) {
+				return candidate, err
 			}
 		}
 		t = parent
 	}
-	return lookup("layouts/application"), nil
+	if err := lookup("layouts/application"); !errors.Is(err, fs.ErrNotExist) {
+		return "layouts/application", err
+	}
+	return "", nil
 }
 
 func parentController(t reflect.Type) (reflect.Type, error) {
@@ -72,4 +75,11 @@ func parentController(t reflect.Type) (reflect.Type, error) {
 		parent = base
 	}
 	return parent, nil
+}
+
+// HTML adds layout selection to a page binding. Fragments use a plain entry.
+func HTML[C, D any, P controllerPointer[C]](page Page[C, D], root, defaultName, override string) view.Binding {
+	return view.WithLayout(page, root, func(lookup func(string) error) (string, error) {
+		return layout[C, P](lookup, defaultName, override)
+	})
 }

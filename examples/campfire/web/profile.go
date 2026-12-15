@@ -3,8 +3,10 @@ package web
 import (
 	"context"
 	"errors"
+	"html/template"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"grail/examples/campfire/chat"
@@ -18,6 +20,7 @@ const profilePath = "/users/me/profile"
 
 type profileController struct {
 	dispatch.Controller
+	view.Content
 	app   *app
 	user  *chat.User
 	Alert string
@@ -57,26 +60,29 @@ func profileRooms(viewer chat.User, rooms []chat.Room) profileData {
 
 func (c *profileController) Token() string { return web.Token(c.Request) }
 
-func (c *profileController) render(w http.ResponseWriter, entry view.Entry[*profileController, profileData], data profileData) error {
+// The other pages still share this html/template head.
+func (c *profileController) Head() (template.HTML, error) {
+	var out strings.Builder
+	err := pages.ExecuteTemplate(&out, "head", c.PageTitle())
+	return template.HTML(out.String()), err
+}
+
+func (c profileController) render(w http.ResponseWriter, entry view.Entry[*profileController, profileData], data profileData) error {
 	c.Alert = profileAlert.take(w, c.Request)
-	body, err := entry.Render(profileViews.Snapshot(), c, data)
+	body, err := entry.Render(profileViews.Snapshot(), &c, data)
 	if err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if profileLayout == nil {
-		_, err = io.WriteString(w, string(body))
-		return err
-	}
-	return profileLayout.Execute(w, body)
+	_, err = io.WriteString(w, string(body))
+	return err
 }
 
-var profileLayout = dispatch.Must(dispatch.Layout[profileController](pages.Lookup, "", ""))
 var profileAction = dispatch.Implicit("templates/profile.view", (*profileController).Profile, (*profileController).render)
 var profileViews *view.Set
 
 func init() {
-	profileViews = dispatch.Must(view.Load(files, profileAction))
+	profileViews = dispatch.Must(view.Load(files, dispatch.HTML(profileAction, "templates", "", "")))
 }
 
 func (a *app) profile(w http.ResponseWriter, r *http.Request, s chat.Session) {

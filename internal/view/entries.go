@@ -26,12 +26,13 @@ type Binding interface{ key() key }
 
 // Set only publishes complete snapshots. Pin one snapshot per render tree.
 type Set struct {
-	entries []key
+	entries []Binding
 	mu      sync.Mutex
 	current atomic.Pointer[Snapshot]
 }
 
-type Snapshot struct{ templates map[key]*Template }
+type Snapshot struct{ templates map[key]renderTree }
+type renderTree struct{ body, layout *Template }
 
 func Load(files fs.FS, entries ...Binding) (*Set, error) {
 	s := new(Set)
@@ -40,7 +41,7 @@ func Load(files fs.FS, entries ...Binding) (*Set, error) {
 		if k.receiver.Kind() == reflect.Interface || k.data.Kind() == reflect.Interface {
 			return nil, fmt.Errorf("%s: views require concrete receiver and data types", k.name)
 		}
-		s.entries = append(s.entries, k)
+		s.entries = append(s.entries, entry)
 	}
 	if err := s.Reload(files); err != nil {
 		return nil, err
@@ -53,33 +54,56 @@ func (s *Set) Snapshot() *Snapshot { return s.current.Load() }
 func (s *Set) Reload(files fs.FS) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	next := &Snapshot{templates: make(map[key]*Template, len(s.entries))}
-	sources := make(map[string]string)
+	next := &Snapshot{templates: make(map[key]renderTree, len(s.entries))}
+	type source struct {
+		text string
+		err  error
+	}
+	sources := make(map[string]source)
 	read := func(name string) (string, error) {
 		if src, ok := sources[name]; ok {
-			return src, nil
+			return src.text, src.err
 		}
 		b, err := fs.ReadFile(files, name)
-		if err != nil {
-			return "", err
-		}
-		sources[name] = string(b)
-		return sources[name], nil
+		src := source{string(b), err}
+		sources[name] = src
+		return src.text, src.err
 	}
-	for _, k := range s.entries {
-		if next.templates[k] != nil {
-			continue
-		}
+	compile := func(k key) (*Template, error) {
 		src, err := read(k.name)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		c := compiler{name: k.name, src: src, read: read}
 		t, err := c.compile(k.data, k.receiver)
 		if err != nil {
-			return fmt.Errorf("%w (view %v, data %v)", err, k.receiver, k.data)
+			return nil, fmt.Errorf("%w (view %v, data %v)", err, k.receiver, k.data)
 		}
-		next.templates[k] = t
+		return t, nil
+	}
+	for _, entry := range s.entries {
+		k := entry.key()
+		if _, ok := next.templates[k]; ok {
+			return fmt.Errorf("duplicate binding for %s (view %v, data %v)", k.name, k.receiver, k.data)
+		}
+		body, err := compile(k)
+		if err != nil {
+			return err
+		}
+		tree := renderTree{body: body}
+		if p, ok := entry.(page); ok {
+			name, err := p.layout(read)
+			if err != nil {
+				return err
+			}
+			if name != "" {
+				tree.layout, err = compile(key{name, k.receiver, htmlType})
+				if err != nil {
+					return err
+				}
+			}
+		}
+		next.templates[k] = tree
 	}
 	s.current.Store(next)
 	return nil
@@ -87,9 +111,13 @@ func (s *Set) Reload(files fs.FS) error {
 
 func (e Entry[C, D]) Render(s *Snapshot, c C, data D) (template.HTML, error) {
 	k := e.key()
-	t := s.templates[k]
-	if t == nil {
+	t, ok := s.templates[k]
+	if !ok {
 		return "", fmt.Errorf("unregistered view %s (view %v, data %v)", k.name, k.receiver, k.data)
 	}
-	return t.Render(data, c)
+	body, err := t.body.Render(data, c)
+	if err != nil || t.layout == nil {
+		return body, err
+	}
+	return t.layout.Render(body, c)
 }

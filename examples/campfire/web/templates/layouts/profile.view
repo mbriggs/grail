@@ -1,0 +1,3 @@
+{{ view.Head() }}
+<body class="settings profile"><main>
+{{ data }}</main></body></html>
