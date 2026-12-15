@@ -6,7 +6,7 @@ at risk, the evidence we can establish and the complexity we can remove.
 
 The verification and build baselines are in place. The scaffold, inline references,
 both mail directions and the SQLite worker need public integration.
-SQL input errors await [D53](../DECISIONS.md#d53-where-should-sql-failures-become-input-errors).
+Prove automatic SQL input attribution under [D53](../DECISIONS.md#d53-where-should-sql-failures-become-input-errors).
 Use the [fixed workloads](record.md#pointer-tag-baseline)
 to assess the cost of new public APIs.
 Fix reproduced correctness defects as they surface. Close items with
@@ -637,7 +637,7 @@ changes. Reject missing behavior. Record public tradeoffs before adoption.
 - [x] **SQL attribution trial.** [Compare generated and direct checks](../PERSISTENCE.md#constraint-attribution-costs)
   in both PostgreSQL applications. Distinguish nested writes from
   BEFORE triggers that rewrite valid input without server context.
-- [ ] **SQL messages (D5, D53).** Exercise constraint precedence through
+- [ ] **SQL messages (D5, D53).** Prove attribution and message precedence through
   production writes. [Campfire profile edits](../examples/campfire/profile_test.go)
   already exclude addresses that are absent or unchanged after normalization.
   Transfer the useful

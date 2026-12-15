@@ -1530,70 +1530,46 @@ disabled only for diagnosis, six 300 ms samples gave 46.6 and 46.4 µs.
 The durable latency difference remains inconclusive. This comparison
 excludes the cost of a subscriber and did not measure compilation.
 
-## Pending
-
 ### D53. Where should SQL failures become input errors?
 
-[D5](#d5-share-a-permitted-request-shape-with-the-view) settles message
-precedence. The remaining choice is who can attribute a failed statement
-to an input. I recommend an explicit operation call at the failed write.
-Keep ordinary Save and bulk writes unchanged. Proposed Stockroom code:
+Translate automatically at the failed single-row write **only when the
+database evidence reliably attributes the failure to input**. Explicit
+configuration customizes messages. Callers need no second field list or
+manual translation step. The application call stays ordinary Go.
 
 ```go
-func saveProduct(ctx context.Context, db record.DB, p Product) (Product, error) {
-    saved, err := Products.Save(ctx, db, p)
-    if err != nil {
-        fields := []model.Attribute[Product]{Products.Name, Products.InventoryCount}
-        return Product{}, Products.InputError(err, fields, stockMessage)
-    }
-    return saved, nil
-}
-
-func stockMessage(rule string) string {
-    if rule == "products_inventory_count_check" {
-        return "Enter zero or more units."
-    }
-    return ""
-}
+saved, err := Products.Save(ctx, tx, product)
 ```
 
-The operation names the fields it can blame. A controller can narrow
-that set for a partial edit. The field list grants no write access.
-Try ordinary optional message functions in order, e.g.
-`Products.InputError(err, fields, restockMessage, stockMessage)`.
-An empty result falls through to the next function and finally to the
-generated default. Keep the common call at two arguments. The
-[two-application comparison](PERSISTENCE.md#constraint-attribution-costs)
-added 210 generated lines without removing a production check. I recommend
-keeping generation opt-in until a real operation can replace its mapping.
-Keep Campfire's ErrRegistered where a User issue would still need
-translation for Registration.
+Use the actual write plan, operation, engine diagnostics and verified
+schema facts. Prefer an operation message, then a model message, then
+a safe generated default, as in [D5](#d5-share-a-permitted-request-shape-with-the-view).
+A message override grants no permission to translate a failure. Attach
+a proven single-field violation to that field and a proven composite
+violation to the record. Keep the native cause inspectable. Never put
+database diagnostics in the rendered message.
 
-Use generated PostgreSQL metadata without a catalog round trip. Require
-a matching violation kind, schema, table, rule and all affected fields.
-Put a composite issue on the record. Preserve the native cause and keep
-database details out of the rendered message. Leave unknown rules,
-nested statements with server context and ambiguous SQLite diagnostics
-alone. A BEFORE trigger can rewrite a valid value without leaving server
-context. In that case omit the field from the attribution list, even on
-a full edit. A reused constraint name can also defeat inference.
+Preserve the native failure when ownership is uncertain. Neither the
+form allowlist nor a revision diff establishes causality. A normalized
+[Campfire address](examples/campfire/profile_test.go) can stay unchanged.
+Even a submitted, changed value can be rewritten by a BEFORE trigger
+that leaves no statement context. A matching schema, table, SQLSTATE
+and rule name still cannot distinguish that case from invalid input.
+[SQLite](examples/sqlite/constraint_test.go) can produce identical
+diagnostics from another table.
 
-[Campfire profile edits](examples/campfire/profile_test.go) show why the
-form allowlist alone is too broad. A submitted address can normalize
-to the stored value. Save omits it, yet a trigger on a name change can
-still violate email uniqueness. For this single-column rule, Campfire
-requires a change to the normalized address before translating the error.
-For composite rules the operation still needs to decide whether it owns
-the combination, including any fields held fixed.
+Prove each eligible class on both engines separately. Exercise concurrent
+writes, trigger rewrites, changed schemas under old binaries, reused rule
+names, ambiguous diagnostics and deferred failures. Inspection at generation
+time alone cannot rule out a later trigger. Keep bulk and commit failures
+native. If no class qualifies, ship no automatic mapping for that engine.
 
-Automatic conversion inside Save loses the operation's permitted fields.
-Conversion after a whole transaction can blame the wrong write, as
-[deferred subscriptions](examples/store/inventory/subscriber_test.go)
-demonstrate. [The private trial](examples/store/inventory/constraint_experiment_test.go)
-rejects a joined failure on entry and checks a lost connection after
-translation. Expose the issues with As and the native cause with a single
-Unwrap. Joining issues and cause makes a normal rejection indistinguishable
-from a failed rollback. Even after a cleanup failure, errors.As can still
-find the issues. Check for a single cause before rendering a 422.
-[Stockroom](examples/store/web/rollback_test.go) applies that guard to
-stale edits and reports both causes when rollback fails.
+Expose issues through As with a single Unwrap to the original error.
+A joined rollback failure must reach reporting even if errors.As still
+finds a validation issue. Check this through a fresh external application
+and [Stockroom](examples/store/web/rollback_test.go).
+
+The [explicit attribution trial](PERSISTENCE.md#constraint-attribution-costs)
+added 210 generated lines without removing a production check. Retain its
+counterexamples when retiring the prototype. This decision sets the
+contract. The automatic classifier has yet to be demonstrated.

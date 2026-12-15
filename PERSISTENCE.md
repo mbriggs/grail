@@ -638,7 +638,7 @@ same SQLSTATE, schema, table, column and rule as a direct negative insert.
 Neither valid submission leaves a row. Exclude trigger-owned fields from
 attribution even if the operation accepts those fields for writing.
 
-A temporary Go overlay at 9fa8ad3 added the proposed [D53](DECISIONS.md#d53-where-should-sql-failures-become-input-errors)
+A temporary Go overlay at 9fa8ad3 tested the earlier explicit [D53](DECISIONS.md#d53-where-should-sql-failures-become-input-errors)
 InputError method to each generated ops type. It passed a literal list of
 violation kinds, rule names and columns to 81 lines of shared record code.
 The lists came from schema.Inspect on the migrated application databases,
