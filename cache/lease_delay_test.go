@@ -349,9 +349,10 @@ func TestPostgresDelayedLease(t *testing.T) {
 // flight. Never extend that writer's lease or run a superseded loader.
 func TestDelayedLeaseReplacement(t *testing.T) {
 	t.Parallel()
+	pool := testdb.Postgres(t, cache.Migrations())
+	// Bound the claim and replacement independently of database setup.
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	pool := testdb.Postgres(t, cache.Migrations())
 	db := &observedQueries{DB: pool}
 	store := cache.Postgres{DB: db}
 	other := cache.Postgres{DB: pool}
