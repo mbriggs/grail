@@ -60,6 +60,15 @@ source changes. Explicit low-level callers require migration.
 [PostgreSQL link deletion](record/through_test.go) checks absent and single
 links, cardinality errors on duplicates and preservation of other edges.
 
+## Adding required SQLite references
+
+[CLI migration tests](cmd/grail/reference_test.go) apply both
+`author:references` and `author:belongs_to` to an empty table, reject
+a missing parent and insert a valid book. After rollback the same
+migration on the populated table fails its NOT NULL requirement.
+The book survives, the column and index are absent, and the migration
+stays pending. Retrying on the empty table succeeds.
+
 ## Record package declarations
 
 [SQLite package generation](cmd/grail/sqlite_test.go) previously accepted an

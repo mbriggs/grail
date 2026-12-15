@@ -108,6 +108,15 @@ The migration and model generators use `--sqlite` before the name to select SQL 
 
 For embedded migrations, register `_ "modernc.org/sqlite"` in the executable and use `migrate.Runner{SQLitePath: path, Sources: []fs.FS{files}, Environment: "development"}`. The [example](examples/sqlite/products.go) uses an embedded filesystem. The example and CLI use the same driver version pinned in [go.mod](go.mod).
 
+### Required references
+
+`grail g migration --sqlite AddAuthorToBooks author:references` adds
+a required foreign key and index. The bundled SQLite accepts this on an
+empty table. For existing books, edit the migration before applying it.
+Add a nullable reference first, assign a valid author to each book using
+application data, then enforce `NOT NULL` in a table rebuild. Preserve
+the index and any other constraints in the rebuilt schema.
+
 ### Transactions and rebuilds
 
 Planning reads the environment and history in one read-only snapshot and releases it before opening migration scripts. An up-to-date application can run `db:migrate` alongside an ordinary SQLite writer. Unlike Rails' `Migrator` constructor, Grail defers history table creation until a migration runs or the application explicitly prepares the database.

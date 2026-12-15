@@ -88,6 +88,7 @@ github.com/mbriggs/grail/examples/sqlite.TestSQLiteSchemaSnapshot
 
 github.com/mbriggs/grail/actioncable.TestSubscriptionLifetimes
 github.com/mbriggs/grail/calendar.TestCalendarArithmetic
+github.com/mbriggs/grail/cmd/grail.TestSQLiteAddReference
 github.com/mbriggs/grail/cmd/grail.TestSQLitePackageBoundary
 github.com/mbriggs/grail/cmd/grail.TestSeed
 github.com/mbriggs/grail/cmd/grail.TestNewApp
