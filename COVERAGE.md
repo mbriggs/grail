@@ -1880,6 +1880,15 @@ Five race-enabled PostgreSQL and SQLite runs synchronized 12 callers after
 their initial miss in [typed repairs](cache/values_test.go) and
 [shard fetches](cache/sharded_test.go). Each required one loader call.
 
+## Permalink snapshots
+
+[Campfire history](examples/campfire/web/history_test.go) compares cursor
+windows with an independent sequence of tied IDs and [Rails strict loading](examples/campfire/testdata/permalink.rb).
+A separate writer deletes the anchor before the second SELECT. The
+returned graph includes its original boosts and a later call sees no
+anchor. The [snapshot and statement counts](examples/campfire/PORT.md#permalink-snapshots)
+cover this graph only. Ordinary preloads on a pool can see later commits.
+
 ## Queued report windows
 
 [Active Job](calendar/rails_test.go) serializes the start and period

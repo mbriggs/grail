@@ -9,14 +9,13 @@ A checked item moves to the [coverage ledger](../COVERAGE.md) with its
 regression and limits. Earlier trials remain in the [view study](view-study.md),
 [record study](record.md) and [formal investigation](formal.md).
 
-## Now · Keep permalink pages coherent
+## Now · Keep SQLite verification independent and simplify routing
 
-- [ ] **Paginated associations.** Exercise [Campfire's permalink](../examples/campfire/chat/message.go)
-  with equal timestamps and multiple boosts on the anchor and page edges.
-  Compare the ordered parent IDs and complete child sets with an independent
-  page model and Rails. Check query counts as fan-out grows. Interleave a
-  deletion between the anchor read and the preloads on another connection
-  and establish which snapshot the returned page represents.
+- [ ] **SQLite checks.** Run the Windows workflow's no-skips command without
+  PostgreSQL. Keep cross-engine report comparisons in the Stockroom suite.
+- [ ] **Resource registration (D58).** Retire controller-owned registration
+  and keep link builders. Exercise all seven actions, both update verbs
+  and nested path bindings through the shared Rails fixture.
 
 ## Before release · Operate a port
 

@@ -79,9 +79,16 @@ func descendingPage(ctx context.Context, db record.DB, q record.Relation[Message
 	return rows, err
 }
 
-// MessagesAround loads a permalink window. Reuse the authorized anchor's
-// ordering key for both pages and load creators once across the whole window.
-func (u User) MessagesAround(ctx context.Context, db record.DB, roomID, id int64) ([]Message, error) {
+// MessagesAround reads the authorized anchor, neighbors and presentation
+// associations at one snapshot. A concurrent delete cascades to boosts.
+func (u User) MessagesAround(ctx context.Context, db record.Beginner, roomID, id int64) ([]Message, error) {
+	opts := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
+	return record.TransactionTx(ctx, db, opts, func(tx pgx.Tx) ([]Message, error) {
+		return u.messagesAround(ctx, tx, roomID, id)
+	})
+}
+
+func (u User) messagesAround(ctx context.Context, db pgx.Tx, roomID, id int64) ([]Message, error) {
 	q := u.roomMessages(roomID)
 	anchor, err := q.Where(Messages.ID.Eq(id)).First(ctx, db)
 	if err != nil {

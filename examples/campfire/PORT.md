@@ -622,6 +622,30 @@ The [slot test](web/uploads_test.go) checks saturation and retry. Two slots let 
 
 [Chrome](testdata/uploads.mjs) drops files alongside a picker selection, removes one, refuses the first request and downloads the other two from a second session. It restores only the rejected file, checks the 5 MiB limit without posting an oversized file and verifies that a full draft stays put when it cannot fit in the outbox. Network errors and redirects use intercepted requests. The [clipboard scenario](testdata/paste.mjs) checks repeated file pastes. File-only failures stay local to their card. Room and session revocations can still close the live page. Upload progress, local image previews and multi-file sends outside live timelines remain open.
 
+### Permalink snapshots
+
+Upstream `Message::Pagination.page_around` combines two pages and an
+anchor. Its timestamp-only predicates omit peers tied with the anchor.
+Grail orders by creation time and ID. The [Active Record comparison](testdata/permalink.rb)
+takes an offset into that complete order and preloads under strict loading.
+[History tests](web/history_test.go) check the IDs, creators, boosts and
+boosters, including multiple children on both page boundaries.
+
+Deleting the anchor on a second connection before the first neighbor
+query used to return the anchor without either of its two boosts. Both
+boosts disappeared in the same transaction as their parent. [MessagesAround](chat/message.go)
+now reads that graph in a read-only repeatable-read transaction. The
+next lookup sees the deletion. Room navigation, inline references and
+later downloads have independent authorization and snapshot boundaries.
+
+An 81-message window uses five reads plus one if boosts need authors.
+BEGIN and COMMIT add two statements. Three local runs of 200 unboosted
+windows with `BenchmarkRoomHistory/Anchor` on Go 1.27.3, M5 Pro, six
+processors gave medians of 500 → 498 µs, 251,251 → 251,708 bytes and
+1,546 → 1,560 allocations. Timings overlap and exclude network latency
+to a remote database. Campfire gained eight net production lines. No
+framework API, concept or generated source changed. Build cost was unmeasured.
+
 ### Message boosts
 
 Compare Campfire’s `app/models/boost.rb`, `Messages::BoostsController` and Rails’ `associations/builder/belongs_to.rb`. The upstream boost controller, boosting and message menu tests passed together in Chrome and Rails on seed 3583 with 13 tests, 147 assertions and no skips.

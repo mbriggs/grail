@@ -87,6 +87,7 @@ github.com/mbriggs/grail/examples/campfire/chat.TestMessageRevision
 github.com/mbriggs/grail/examples/campfire/web.TestAssetDeployment
 github.com/mbriggs/grail/examples/campfire/web.TestEditDocument
 github.com/mbriggs/grail/examples/campfire/web.TestHistoryRefresh
+github.com/mbriggs/grail/examples/campfire/web.TestPermalinkSnapshot
 github.com/mbriggs/grail/examples/campfire/web.TestConcurrentMessageRender
 github.com/mbriggs/grail/examples/campfire/web.TestConcurrentMessageDelivery
 github.com/mbriggs/grail/examples/campfire/web.TestMessageRenderQueries

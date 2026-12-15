@@ -8,9 +8,10 @@ import (
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/web"
 )
@@ -55,7 +56,7 @@ func (a *app) read(w http.ResponseWriter, r *http.Request, q roomRequest) error 
 	return nil
 }
 
-func (p *page) loadMessages(r *http.Request, db record.DB) error {
+func (p *page) loadMessages(r *http.Request, db *pgxpool.Pool) error {
 	if raw := r.PathValue("anchor"); raw != "" {
 		found, err := p.loadAnchored(r, db, raw)
 		if err != nil || found {
@@ -93,10 +94,10 @@ func (p *page) loadMessages(r *http.Request, db record.DB) error {
 	return nil
 }
 
-func (p *page) loadAnchored(r *http.Request, db record.DB, raw string) (bool, error) {
+func (p *page) loadAnchored(r *http.Request, db *pgxpool.Pool, raw string) (bool, error) {
 	anchor, _ := strconv.ParseInt(raw, 10, 64)
 	messages, err := p.Viewer.MessagesAround(r.Context(), db, p.Room.ID, anchor)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if report.Single(err) && errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
