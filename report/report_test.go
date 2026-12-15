@@ -204,3 +204,20 @@ func TestFailedFieldFilter(t *testing.T) {
 		})
 	}
 }
+
+func TestSingle(t *testing.T) {
+	var err error = sliceError{"rejected"}
+	if !Single(fmt.Errorf("save: %w", errors.Join(err, nil))) {
+		t.Fatal("singleton join is a wrapper")
+	}
+	fork := errors.Join(err, errors.New("rollback"))
+	if Single(nil) || Single(&circular{}) || Single(errors.Join(fmt.Errorf("save: %w", fork))) {
+		t.Fatal("accepted missing, cyclic or branching cause")
+	}
+	for range 63 {
+		err = errors.Join(err)
+	}
+	if !Single(err) || Single(errors.Join(err)) {
+		t.Fatal("expected a 64-node limit")
+	}
+}

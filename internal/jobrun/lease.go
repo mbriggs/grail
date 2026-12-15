@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"grail/internal/errtree"
 )
 
 const Lease = time.Minute
@@ -15,27 +17,7 @@ var (
 )
 
 func Interrupted(ctx context.Context, err error) bool {
-	return context.Cause(ctx) == ErrGraceExpired && SingleCause(err, func(e error) bool { return e == context.Canceled })
-}
-
-// A singleton Join is a wrapper. At a fork we cannot classify the
-// entire error by one branch. Bound malformed or cyclic unwrap chains.
-func SingleCause(err error, match func(error) bool) bool {
-	for depth := 0; depth < 64 && err != nil; depth++ {
-		if match(err) {
-			return true
-		}
-		if joined, ok := err.(interface{ Unwrap() []error }); ok {
-			children := joined.Unwrap()
-			if len(children) != 1 {
-				return false
-			}
-			err = children[0]
-		} else {
-			err = errors.Unwrap(err)
-		}
-	}
-	return false
+	return context.Cause(ctx) == ErrGraceExpired && errtree.Single(err, func(e error) bool { return e == context.Canceled })
 }
 
 // Cancellation asks the handler to unwind. Keep renewing until it actually

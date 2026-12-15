@@ -4,15 +4,15 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	"grail/internal/errtree"
 	"grail/record"
+	"grail/report"
 )
 
 // Only translate the interrupted write's own constraint. A trigger can
 // hit a namesake or even write the same table. Leave errors with server
 // context native without interpreting PostgreSQL's localized text.
 func uniqueConflict(err error, table, name string) bool {
-	if !errtree.Single(err) {
+	if !report.Single(err) {
 		return false
 	}
 	pg, ok := errors.AsType[*pgconn.PgError](err)

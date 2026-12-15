@@ -8,9 +8,9 @@ import (
 
 	"grail/examples/store/inventory"
 	"grail/internal/dispatch"
-	"grail/internal/errtree"
 	"grail/model"
 	"grail/params"
+	"grail/report"
 	"grail/web"
 )
 
@@ -32,7 +32,7 @@ func (c *productsController) Subscribe(ctx context.Context) (dispatch.Response, 
 		switch {
 		case err == nil:
 			return c.redirectTo(c.Request, path, "You’ll get an email when this product is back in stock."), nil
-		case !errtree.Single(err):
+		case !report.Single(err):
 			return nil, err
 		case errors.Is(err, inventory.ErrStale):
 			return restocked, nil

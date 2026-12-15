@@ -44,3 +44,24 @@ Only trusted subscribers should receive raw errors and stacks. `report.Log`
 uses the supplied slog logger or the default logger. It includes the error
 type, source, handled flag and explicitly selected fields. Keep secrets out
 of source names and selected fields.
+
+## Handling a rejection
+
+Check the error chain before treating an expected failure as the whole
+outcome. A stale edit and a failed rollback can both match `errors.Is`.
+
+```go
+if report.Single(err) && errors.Is(err, inventory.ErrStale) {
+    w.WriteHeader(http.StatusConflict)
+    return
+}
+if err != nil {
+    web.Failure(w, r, err)
+    return
+}
+```
+
+`Single` accepts ordinary wrappers and single-child joins. It declines
+nil, forks, cycles and chains longer than 64 nodes. It checks shape only.
+The application still has to identify the operation that failed before
+turning a database constraint into a field error.

@@ -8,9 +8,9 @@ import (
 
 	"grail/examples/campfire/chat"
 	"grail/internal/dispatch"
-	"grail/internal/errtree"
 	"grail/internal/view"
 	"grail/model"
+	"grail/report"
 	"grail/web"
 )
 
@@ -109,7 +109,7 @@ func (a *app) updateProfile(w http.ResponseWriter, r *http.Request, s chat.Sessi
 	rotation, err := input.Save(r.Context(), a.db, s, d)
 	var issues model.Errors[chat.User]
 	switch {
-	case err != nil && !errtree.Single(err):
+	case err != nil && !report.Single(err):
 		web.Failure(w, r, err)
 		return
 	case errors.Is(err, chat.ErrUnauthorized):

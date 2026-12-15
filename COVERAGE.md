@@ -94,6 +94,14 @@ tracks the remaining browser, reference, reload and layout checks.
 
 ## Response boundaries
 
+The [generated PostgreSQL shop](cmd/grail/testdata/failures.go) uses
+[`report.Single`](report/README.md#handling-a-rejection) before matching a
+stale write or duplicate email. Both survive a single-child join. Cancelling
+rollback changes 409 and 422 to 500 with both causes in one unhandled report.
+Rails rescue handlers follow a single exception cause. Go joins can branch,
+so the application leaves the whole failure intact at a fork. This check
+does not establish which statement caused a constraint violation.
+
 [Local redirects](internal/dispatch/redirect.go) accept root-relative paths.
 They reject absolute URLs even with a matching host. Rails
 `ActionController::Redirecting#url_from` also permits matching hosts.

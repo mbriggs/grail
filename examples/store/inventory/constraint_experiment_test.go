@@ -10,11 +10,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"grail/internal/errtree"
 	"grail/internal/testdb"
 	"grail/model"
 	"grail/params"
 	"grail/record"
+	"grail/report"
 	"grail/schema"
 )
 
@@ -82,7 +82,7 @@ func (input constraintPolicy[T]) insertFailure(table schema.Table, err error) er
 	fields := input.fields
 	// A joined cleanup error must not become a validation response.
 	var pg *pgconn.PgError
-	if !errtree.Single(err) || !errors.As(err, &pg) || pg.Where != "" || pg.SchemaName != table.Schema || pg.TableName != table.Name {
+	if !report.Single(err) || !errors.As(err, &pg) || pg.Where != "" || pg.SchemaName != table.Schema || pg.TableName != table.Name {
 		return err
 	}
 	var columns []string
@@ -372,7 +372,7 @@ func TestConstraintBeforeRollback(t *testing.T) {
 		if !ok || issues.Message(Products.InventoryCount) != "Stock cannot be negative." || !record.Constraint(err, record.CheckViolation, "products_inventory_count_check") {
 			t.Fatal(err)
 		}
-		if errtree.Single(err) == drop {
+		if report.Single(err) == drop {
 			t.Fatalf("connection lost %t, wrong failure attribution: %v", drop, err)
 		}
 	}

@@ -11,19 +11,13 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
 
 ## Now · Ship one request end to end
 
-1. [ ] **Public failure handling.** Port Stockroom's stale edit and Campfire's
-   duplicate address to a fresh module. A clean rejection can become 409
-   or 422. The same error joined to failed rollback must reach reporting.
-   Cover singleton joins, nested failures and cycles. Remove direct example
-   imports of `internal/errtree`. Share traversal with `jobrun` only if
-   matching an outer attempt still stops before its inner causes.
-2. [ ] **Dispatch with ordinary handlers still available.** Move the minimum
+1. [ ] **Dispatch with ordinary handlers still available.** Move the minimum
    shared controller behavior into `web`. Use typed Show and explicit Create
    in the shop. Repeat Campfire preparation, authorization and halt paths.
    Exercise redirects, middleware header replacement, flash, 204 and 304
    through a real server. Leave SSE and range responses on direct handlers.
    Remove the application adapters this replaces.
-3. [ ] **Views and helpers ([D48](../DECISIONS.md#d48-infer-scaffold-views-and-let-responses-choose-a-body)).**
+2. [ ] **Views and helpers ([D48](../DECISIONS.md#d48-infer-scaffold-views-and-let-responses-choose-a-body)).**
    In the same shop, infer Show, render New on failed Create without running
    New, and reuse a standalone card through ApplicationHelper. Resolve
    `show.html.grail` by format and handler. Pin one snapshot across Go calls.
@@ -31,7 +25,7 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
    Remove the screen switch and template bridges if the whole path wins.
    If it grows application complexity, revisit the view surface independently
    of dispatch.
-4. [ ] **Generated app acceptance.** Run [TestNewApp](../cmd/grail/new_test.go)
+3. [ ] **Generated app acceptance.** Run [TestNewApp](../cmd/grail/new_test.go)
    for PostgreSQL and SQLite. Add a second resource, regenerate after a
    schema change and preserve edited handlers. Use only public docs and
    imports for a new app, including its request tests. Exercise unsupported

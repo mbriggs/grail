@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strconv"
 
+	"grail/internal/errtree"
 	"grail/report"
 )
 
@@ -30,7 +31,7 @@ func (e *AttemptError) Unwrap() error { return e.error }
 // over a nested handler that already recorded its own retry.
 func Attempt(err error) *AttemptError {
 	var attempt *AttemptError
-	SingleCause(err, func(e error) bool {
+	errtree.Single(err, func(e error) bool {
 		attempt, _ = e.(*AttemptError)
 		return attempt != nil
 	})

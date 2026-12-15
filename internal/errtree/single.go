@@ -6,8 +6,13 @@ import "errors"
 // Single lets a caller handle an expected failure only when doing so
 // cannot hide another one, such as a failed rollback. Join(err, nil)
 // is a wrapper. Decline to classify excessively deep or cyclic chains.
-func Single(err error) bool {
+// A non-nil match stops at the first matching wrapper, even if its
+// own causes branch. Without a match, require a single path to a leaf.
+func Single(err error, match func(error) bool) bool {
 	for depth := 0; depth < 64 && err != nil; depth++ {
+		if match != nil && match(err) {
+			return true
+		}
 		if joined, ok := err.(interface{ Unwrap() []error }); ok {
 			children := joined.Unwrap()
 			if len(children) != 1 {
@@ -17,7 +22,7 @@ func Single(err error) bool {
 		} else {
 			err = errors.Unwrap(err)
 			if err == nil {
-				return true
+				return match == nil
 			}
 		}
 	}

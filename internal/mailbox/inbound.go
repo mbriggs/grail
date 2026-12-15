@@ -15,7 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"grail/internal/jobrun"
+	"grail/internal/errtree"
 	"grail/job"
 	"grail/record"
 	"grail/web"
@@ -119,7 +119,7 @@ func terminal(status string) func(context.Context, pgx.Tx, *int64, job.Stop) err
 
 // A bounce only settles a delivery when no other failure needs a retry.
 func bounceOnly(err error) bool {
-	return jobrun.SingleCause(err, func(cause error) bool { return cause == ErrBounce })
+	return errtree.Single(err, func(cause error) bool { return cause == ErrBounce })
 }
 
 // Router uses job.Rule defaults for attempts and delay. The receipt owns

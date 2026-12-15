@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"grail/internal/errtree"
+	"grail/report"
 )
 
 type Paths string
@@ -50,7 +50,7 @@ func ID(r *http.Request) (int64, error) {
 }
 
 func Failure(w http.ResponseWriter, r *http.Request, err error) {
-	if errtree.Single(err) {
+	if report.Single(err) {
 		if errors.Is(r.Context().Err(), context.Canceled) && errors.Is(err, context.Canceled) {
 			return
 		}

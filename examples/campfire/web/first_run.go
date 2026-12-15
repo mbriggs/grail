@@ -5,8 +5,8 @@ import (
 	"net/http"
 
 	"grail/examples/campfire/chat"
-	"grail/internal/errtree"
 	"grail/model"
+	"grail/report"
 	"grail/web"
 )
 
@@ -34,7 +34,7 @@ func (a *app) setup(w http.ResponseWriter, r *http.Request) {
 	}
 	token, err := chat.FirstRun(r.Context(), a.db, input, device(r))
 	switch {
-	case err != nil && !errtree.Single(err):
+	case err != nil && !report.Single(err):
 		web.Failure(w, r, err)
 		return
 	case errors.Is(err, chat.ErrConfigured):

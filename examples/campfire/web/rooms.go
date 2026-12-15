@@ -12,8 +12,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"grail/examples/campfire/chat"
-	"grail/internal/errtree"
 	"grail/record"
+	"grail/report"
 	"grail/web"
 )
 
@@ -36,7 +36,7 @@ func (a *app) inRoom(next func(http.ResponseWriter, *http.Request, roomRequest) 
 
 // Show only the application's own text, never a wrapper's diagnostics.
 func inputMessage(err error, allowed ...error) string {
-	if errtree.Single(err) {
+	if report.Single(err) {
 		for _, problem := range allowed {
 			if errors.Is(err, problem) {
 				return problem.Error()
@@ -49,9 +49,9 @@ func inputMessage(err error, allowed ...error) string {
 func roomActionFailure(w http.ResponseWriter, r *http.Request, err error) {
 	message := inputMessage(err, chat.ErrBoost, chat.ErrBody, chat.ErrFile, chat.ErrInvolvement, chat.ErrSearch)
 	switch {
-	case errtree.Single(err) && errors.Is(err, errMessageFields):
+	case report.Single(err) && errors.Is(err, errMessageFields):
 		http.Error(w, errMessageFields.Error(), http.StatusBadRequest)
-	case errtree.Single(err) && errors.Is(err, chat.ErrForbidden):
+	case report.Single(err) && errors.Is(err, chat.ErrForbidden):
 		http.Error(w, "Forbidden", 403)
 	case message != "":
 		http.Error(w, message, 422)

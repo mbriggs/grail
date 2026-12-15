@@ -111,16 +111,21 @@ func TestNewApp(t *testing.T) {
  path := request(base, values, 303)`)
 			inApp("generate", "scaffold", "Person", "email:string", "bio:text")
 			browser := os.Getenv("GRAIL_PLAYWRIGHT") != ""
-			if browser {
-				// Exercise the generated routes with the same isolated database
-				// as the generated test. The shop needs no browser dependency.
-				probe, err := os.ReadFile("testdata/browser.go")
+			addTest := func(name string) {
+				t.Helper()
+				probe, err := os.ReadFile("testdata/" + name + ".go")
 				if err != nil {
 					t.Fatal(err)
 				}
-				if err := os.WriteFile(filepath.Join(app, "web/browser_test.go"), probe, 0644); err != nil {
+				if err := os.WriteFile(filepath.Join(app, "web", name+"_test.go"), probe, 0644); err != nil {
 					t.Fatal(err)
 				}
+			}
+			if backend == "postgres" {
+				addTest("failures")
+			}
+			if browser {
+				addTest("browser")
 				edit("web/people_test.go", `handler := web.Routes(db)`, `handler := web.Routes(db)
  t.Run("Browser", func(t *testing.T) { checkBrowser(t,handler) })`)
 			}
@@ -149,6 +154,9 @@ func TestNewApp(t *testing.T) {
 				t.Fatalf("scaffolding or record regeneration changed the edited controller: %v", err)
 			}
 			out := command("go", subTest...)
+			if backend == "postgres" && !bytes.Contains(out, []byte("--- PASS: TestShopRejection (")) {
+				t.Fatalf("generated failure checks did not run:\n%s", out)
+			}
 			if browser && !bytes.Contains(out, []byte("--- PASS: TestPeople/Browser (")) {
 				t.Fatalf("generated browser flow did not run:\n%s", out)
 			}

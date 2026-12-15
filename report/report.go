@@ -11,7 +11,15 @@ import (
 	"runtime/debug"
 	"slices"
 	"sync"
+
+	"grail/internal/errtree"
 )
+
+// Single reports whether err has one unbranched chain of at most 64 errors.
+// Check Single before errors.Is or errors.As when handling a rejection could
+// hide a second failure, such as a failed rollback. A single-child join is a
+// wrapper. Nil, cycles and deeper chains return false.
+func Single(err error) bool { return errtree.Single(err, nil) }
 
 type Severity string
 

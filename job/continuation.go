@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"grail/internal/jobrun"
+	"grail/internal/errtree"
 )
 
 var (
@@ -240,7 +240,7 @@ func RunCursor[V any](ctx context.Context, s Step, start V, fn func(*Cursor[V]) 
 // Only a single chain of wrappers around a pause commits a page.
 // errors.Is alone would also accept a pause joined with a write failure.
 func wrappedOnly(err, target error) bool {
-	return jobrun.SingleCause(err, func(e error) bool { return e == target })
+	return errtree.Single(err, func(e error) bool { return e == target })
 }
 
 func (p *ResumePolicy[T]) finish(a *attemptResult, c *continuation, tx bool, err error) error {

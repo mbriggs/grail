@@ -151,7 +151,8 @@ sub-operation on a live request still reports a failure. These exceptions
 apply to a single cause, including ordinary wrappers and `errors.Join(err, nil)`.
 If rollback fails too, `Failure` reports the combined error and returns
 a generic 500. An application that handles validation or stale edits
-before calling `Failure` must also check for independent failures.
+before calling `Failure` should guard its match with
+[`report.Single(err)`](../report/README.md#handling-a-rejection).
 
 The middleware reports panics except `http.ErrAbortHandler` and rethrows
 the original value. The server retains control of connection handling and

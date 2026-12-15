@@ -104,6 +104,10 @@ func TestJobErrorBoundaries(t *testing.T) {
 		t.Error("shutdown counted as failure")
 	}
 	cause := jobrun.Finish(ctx, errors.New("handled"), nil, false)
+	outer := jobrun.Finish(ctx, cause, errors.New("failed acknowledgement"), false)
+	if got := jobrun.Attempt(single(outer)); got == nil || got.Recorded {
+		t.Fatal("nested retry masked a failed acknowledgement")
+	}
 	if jobrun.Attempt(single(cause)) == nil {
 		t.Error("attempt reported twice")
 	}

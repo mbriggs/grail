@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"grail/examples/campfire/chat"
-	"grail/internal/errtree"
+	"grail/report"
 	"grail/web"
 )
 
@@ -90,7 +90,7 @@ func (a *app) settings(w http.ResponseWriter, r *http.Request, s chat.Session) {
 }
 
 func accountResult(w http.ResponseWriter, r *http.Request, err error, notice string) {
-	if errtree.Single(err) && errors.Is(err, chat.ErrForbidden) {
+	if report.Single(err) && errors.Is(err, chat.ErrForbidden) {
 		http.Error(w, "Forbidden", 403)
 		return
 	}
@@ -145,7 +145,7 @@ func (a *app) join(w http.ResponseWriter, r *http.Request, account chat.Account)
 	}
 	session, err := a.invitations.Join(r.Context(), account.JoinCode, token, input, d)
 	switch {
-	case err != nil && !errtree.Single(err):
+	case err != nil && !report.Single(err):
 		web.Failure(w, r, err)
 		return
 	case err == nil:
