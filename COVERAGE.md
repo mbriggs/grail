@@ -351,6 +351,16 @@ After CSRF verification repeated overrides and file parts named
 `_method` return 400. Run `bin/verify full`, then `bin/verify external`
 with Playwright for Rails and browser flows.
 
+[Custom form tests](internal/dispatch/button_test.go) check atomic
+failure after a valid row and fuzz button output against a contextual
+html/template reference. [Chromium](internal/dispatch/testdata/button.mjs)
+submits the labeled button behind a trusted proxy, checks the destination
+and rejects ambiguous actions before rendering. The [live boost
+flow](examples/campfire/testdata/boosts.mjs) checks the same POST and
+DELETE override, owner-only controls and removal in a second viewer.
+The comparison uses a separate server-rendered fixture because shared
+message cards must remain token-free.
+
 ## Radio groups
 
 [Profile tests](examples/campfire/web/profile_test.go) pin radio names,

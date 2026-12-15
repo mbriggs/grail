@@ -11,8 +11,8 @@ import (
 type Forms struct{ Token string }
 
 type Submission struct {
-	Action, Method  string
-	Token, Override string
+	Action, Method string
+	Hidden         template.HTML
 }
 
 func (f Forms) Submission(action, method string) (Submission, error) {
@@ -29,34 +29,30 @@ func (f Forms) Submission(action, method string) (Submission, error) {
 	if f.Token == "" {
 		return Submission{}, errors.New("dispatch: missing form token")
 	}
-	s := Submission{Action: action, Method: "post", Token: f.Token}
+	// Only the token varies in this fixed, quoted attribute. Match
+	// html/template's additional escaping of '+' in attribute values.
+	token := strings.ReplaceAll(template.HTMLEscapeString(f.Token), "+", "&#43;")
+	override := ""
 	if method != "POST" {
-		s.Override = method
+		override = `<input name="_method" type="hidden" value="` + method + `">`
 	}
-	return s, nil
+	hidden := `<input type="hidden" name="authenticity_token" value="` + token + `">` + override
+	return Submission{Action: action, Method: "post", Hidden: template.HTML(hidden)}, nil
 }
 
-var formTemplates = template.Must(template.New("button").Parse(`<form action="{{.Action}}" method="{{.Method}}">{{template "hidden" .Submission}}<button>{{.Label}}</button></form>
-{{- define "hidden"}}{{if .Token}}<input type="hidden" name="authenticity_token" value="{{.Token}}">{{end}}{{if .Override}}<input name="_method" type="hidden" value="{{.Override}}">{{end}}{{end}}`))
-
-func (s Submission) Hidden() (template.HTML, error) {
-	return renderForm("hidden", s)
-}
+var button = template.Must(template.New("button").Parse(`<form action="{{.Action}}" method="{{.Method}}">{{.Hidden}}<button>{{.Label}}</button></form>`))
 
 func (f Forms) ButtonTo(label, action, method string) (template.HTML, error) {
 	submit, err := f.Submission(action, method)
 	if err != nil {
 		return "", err
 	}
-	return renderForm("button", struct {
+	var out strings.Builder
+	out.Grow(len(submit.Hidden) + len(label) + len(action) + 64)
+	if err := button.Execute(&out, struct {
 		Submission
 		Label string
-	}{submit, label})
-}
-
-func renderForm(name string, data any) (template.HTML, error) {
-	var out strings.Builder
-	if err := formTemplates.ExecuteTemplate(&out, name, data); err != nil {
+	}{submit, label}); err != nil {
 		return "", err
 	}
 	return template.HTML(out.String()), nil

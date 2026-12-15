@@ -263,11 +263,12 @@ application before promoting shared controller and form conventions.
 - [x] **Local forms (D41, D45).** [Stockroom edits and Campfire sign out](../COVERAGE.md#local-form-submissions)
   share action validation, token and override handling. Compare Action View
   button submissions and replay rendered forms through FormProtection.
-- [ ] **Custom buttons and metadata (D41).** Compare the [helper inventory](view-study.md#action-view-helper-inventory)
-  with a boost delete button, including its accessible label. Preserve
-  viewer-independent message cards. Check browser destinations through
-  proxies, CSRF and CSP nonce metadata, and remove duplicate hidden fields
-  as callers migrate.
+- [x] **Custom buttons (D41).** [Compare a boost delete button](view-study.md#repeated-buttons)
+  with the live client, check accessible labels and proxied destinations,
+  and keep shared message cards independent of the viewer.
+- [ ] **Document metadata (D41).** Check CSRF and CSP nonce metadata
+  against the [helper inventory](view-study.md#action-view-helper-inventory)
+  and remove duplicate hidden fields as callers migrate.
 
 ### Evidence required for the view layer
 

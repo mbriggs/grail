@@ -362,8 +362,33 @@ overlapped the run, so elapsed times are noisy.
 
 The web package archives grew by 7,348 and 16,698 bytes respectively.
 Rebuild latency was unmeasured. The extra template executions cost
-allocations even for a single button. Measure a repeated-button list
-before using this implementation per row.
+allocations even for a single button.
+
+### Repeated buttons
+
+[BenchmarkBoostButtons](../internal/dispatch/button_test.go) compares
+the short helper and a partial wrapping a button with an icon and an
+accessible label. The fixture uses distinct paths and one masked token.
+The partial is a comparison fixture. Live Campfire keeps its buttons
+client-side so a shared card never carries a viewer's token.
+
+Against 0374a76, preparing the two fixed hidden inputs once removed a
+nested template execution from each wrapper. The action and button label
+still use contextual escaping. Only the token in a quoted value needs
+explicit HTML escaping. The verb comes from a closed set.
+
+| Render | Before | After |
+| --- | --- | --- |
+| 50 simple buttons | 163 µs, 204,836 B, 3,520 allocations | 136 µs, 194,437 B, 3,270 allocations |
+| 50 custom buttons | 140 µs, 186,190 B, 2,825 allocations | 91 µs, 142,929 B, 1,775 allocations |
+| Stockroom invalid edit | 11.41 µs, 8,846 B, 229 allocations | 10.56 µs, 8,244 B, 211 allocations |
+| Campfire room with 40 messages | 434 µs, 407,288 B, 7,444 allocations | 436 µs, 406,143 B, 7,441 allocations |
+
+Medians of three alternating 200 ms runs on the same Go 1.27.3 M5 Pro
+with packages run serially. The Stockroom and Campfire web archives shrank
+by 58 and 72 bytes. Four framework lines removed, no net application
+lines, generated code, public API or SQL changes. Compile time unmeasured.
+For repeated controls prefer a wrapper in the surrounding template.
 
 ## Typed block callbacks
 

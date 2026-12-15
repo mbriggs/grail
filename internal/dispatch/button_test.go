@@ -1,0 +1,141 @@
+package dispatch_test
+
+import (
+	"context"
+	"fmt"
+	"html/template"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"grail/internal/dispatch"
+	"grail/internal/view"
+	"grail/web"
+)
+
+const boostList view.Entry[dispatch.Forms, []string] = "boosts.view"
+
+func boostViews(t testing.TB, custom bool) *view.Snapshot {
+	t.Helper()
+	button := `{{ view.ButtonTo("Delete this boost", path, "DELETE") }}`
+	if custom {
+		button = `{% render "form", view.Submission(path, "DELETE") do %}<button class="boost-delete"><span aria-hidden="true">−</span><span>Delete this boost</span></button>{% end %}`
+	}
+	files := fstest.MapFS{
+		"boosts.view": {Data: []byte(`{% for path in data %}` + button + `{% end %}`)},
+		"_form.view":  {Data: []byte(`<form action="{{ data.Action }}" method="{{ data.Method }}">{{ data.Hidden }}{% yield %}</form>`)},
+	}
+	set, err := view.Load(files, boostList)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return set.Snapshot()
+}
+
+func TestBoostButtons(t *testing.T) {
+	for _, custom := range []bool{false, true} {
+		snapshot := boostViews(t, custom)
+		forms := dispatch.Forms{Token: `x"><img src=x>`}
+		body, err := boostList.Render(snapshot, forms, []string{"/boosts/1", "/boosts/2"})
+		if err != nil || strings.Contains(string(body), "<img") || strings.Count(string(body), "Delete this boost") != 2 {
+			t.Fatal(body, err)
+		}
+		for _, target := range rejected {
+			body, err := boostList.Render(snapshot, forms, []string{"/boosts/1", target})
+			if err == nil || body != "" {
+				t.Fatalf("target %q after valid button returned %q, %v", target, body, err)
+			}
+		}
+	}
+}
+
+func BenchmarkBoostButtons(b *testing.B) {
+	paths := make([]string, 50)
+	for i := range paths {
+		paths[i] = fmt.Sprintf("/rooms/1/messages/2/boosts/%d", i+1)
+	}
+	forms := dispatch.Forms{Token: strings.Repeat("x", 86)}
+	for _, custom := range []bool{false, true} {
+		snapshot := boostViews(b, custom)
+		for _, n := range []int{1, len(paths)} {
+			b.Run(fmt.Sprintf("custom=%t/%d", custom, n), func(b *testing.B) {
+				b.ReportAllocs()
+				for b.Loop() {
+					if _, err := boostList.Render(snapshot, forms, paths[:n]); err != nil {
+						b.Fatal(err)
+					}
+				}
+			})
+		}
+	}
+}
+
+// Compare the fixed hidden inputs against the full contextual template,
+// including quote, plus and NUL handling for nonstandard token sources.
+func FuzzButtonEscaping(f *testing.F) {
+	const ref = `<form action="{{.Action}}" method="post"><input type="hidden" name="authenticity_token" value="{{.Token}}"><input name="_method" type="hidden" value="DELETE"><button>{{.Label}}</button></form>`
+	tpl := template.Must(template.New("reference").Parse(ref))
+	f.Add("x+\x00&'\"", "/a?b=1&c=2", "</button>")
+	f.Add("ok", "/a b", "Tea & toast")
+	f.Fuzz(func(t *testing.T, token, target, text string) {
+		if token == "" || !dispatch.LocalPath(target) {
+			return
+		}
+		got, err := (dispatch.Forms{Token: token}).ButtonTo(text, target, "DELETE")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out strings.Builder
+		if err := tpl.Execute(&out, struct{ Action, Token, Label string }{target, token, text}); err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != out.String() {
+			t.Fatalf("button %q, reference %q", got, out.String())
+		}
+	})
+}
+
+func TestBrowserBoostButton(t *testing.T) {
+	if os.Getenv("GRAIL_PLAYWRIGHT") == "" {
+		t.Skip("set GRAIL_PLAYWRIGHT for browser form submissions")
+	}
+	snapshot := boostViews(t, true)
+	handler, err := web.TrustProxies(web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !web.IsHTTPS(r) || web.RemoteIP(r) != "192.0.2.10" {
+			http.Error(w, "missing proxy", 500)
+			return
+		}
+		if r.Method == "DELETE" {
+			fmt.Fprint(w, r.RequestURI)
+			return
+		}
+		forms := dispatch.Forms{Token: web.Token(r)}
+		body, err := boostList.Render(snapshot, forms, r.URL.Query()["to"])
+		if err != nil {
+			http.Error(w, "invalid action", 400)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, body)
+	})), "127.0.0.1/32")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(handler)
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	args := []string{"testdata/button.mjs", server.URL}
+	for _, target := range rejected {
+		args = append(args, url.QueryEscape(target))
+	}
+	if out, err := exec.CommandContext(ctx, "node", args...).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+}
