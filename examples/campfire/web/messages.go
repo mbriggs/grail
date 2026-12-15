@@ -132,13 +132,6 @@ func (a *app) writeChange(w http.ResponseWriter, r *http.Request, q roomRequest,
 	return nil
 }
 
-func (a *app) renderTimeline(r *http.Request, q roomRequest, p *page) (template.HTML, error) {
-	if err := p.prepareBodies(r.Context(), a.db, a.links); err != nil {
-		return "", err
-	}
-	return p.renderList(q.views, timelineView)
-}
-
 func (a *app) timeline(w http.ResponseWriter, r *http.Request, q roomRequest) error {
 	ok, err := q.user.AccessibleRooms().Where(chat.Rooms.ID.Eq(q.roomID)).Exists(r.Context(), a.db)
 	if err != nil {
@@ -187,7 +180,7 @@ func (p *page) serveTimeline(w http.ResponseWriter, r *http.Request, s *web.View
 	}{timeline, article, list, cards})
 	if err != nil {
 		// PostgreSQL timestamps can exceed JSON's four-digit year limit.
-		body, err := p.renderList(s, timelineView)
+		body, err := p.timelineHTML(s)
 		if err != nil {
 			return err
 		}
@@ -248,16 +241,12 @@ func (a *app) showMessage(w http.ResponseWriter, r *http.Request, q messageReque
 		return err
 	}
 	p := page{conversation: conversation{Viewer: *q.user, Messages: []chat.Message{msg}}, Room: chat.Room{ID: q.roomID}}
-	body, err := a.renderTimeline(r, q.roomRequest, &p)
-	if err != nil {
+	if err := p.prepareBodies(r.Context(), a.db, a.links); err != nil {
 		return err
 	}
 	return web.Send(r.Context(), w, func(out http.ResponseWriter) error {
 		out.Header().Set("Content-Type", "text/html; charset=utf-8")
-		return pages.ExecuteTemplate(out, "single", struct {
-			Room     chat.Room
-			Timeline template.HTML
-		}{p.Room, body})
+		return p.single(out, q.views)
 	})
 }
 

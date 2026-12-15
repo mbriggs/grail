@@ -35,12 +35,12 @@ handlers for streaming and other paths where they are simpler.
   [Member lists](../COVERAGE.md#room-selections) and
   [indexed placements](../COVERAGE.md#nested-writes) preserve distinct
   omission rules and reject file collisions. Retired `Selection.Columns` (D12).
-- [ ] **Views and helpers.** [Stockroom](view-study.md#stockroom-field-rendering)
+- [x] **Views and helpers.** [Stockroom](view-study.md#stockroom-field-rendering)
   shares a typed fields partial and keeps its measured page wrapper.
   [Campfire's layouts](view-study.md#campfire-document-head) share one head.
-  Evaluate the remaining timeline and search rendering bridges and measure
-  the application code.
-  Apply the [view checks](#evidence-required-for-the-view-layer).
+  [Search and single messages](view-study.md#campfire-search-and-single-messages)
+  use the same layout as rooms. Keep the [view checks](#evidence-required-for-the-view-layer)
+  for subsequent changes.
 - [ ] **Public testing and development.** Build an external app from public
   docs alone. Isolate databases, submit authenticated forms and assert job
   and mail effects without private imports. Edit a template under

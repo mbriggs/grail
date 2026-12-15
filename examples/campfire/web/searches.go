@@ -23,7 +23,7 @@ func (a *app) searches(w http.ResponseWriter, r *http.Request, s chat.Session) {
 		web.Failure(w, r, err)
 		return
 	}
-	p.Recent, err = s.User.RecentSearches().All(ctx, a.db)
+	recent, err := s.User.RecentSearches().All(ctx, a.db)
 	if err != nil {
 		web.Failure(w, r, err)
 		return
@@ -32,7 +32,12 @@ func (a *app) searches(w http.ResponseWriter, r *http.Request, s chat.Session) {
 		web.Failure(w, r, err)
 		return
 	}
-	p.render(w, r, "searches", http.StatusOK)
+	if err := web.Send(ctx, w, func(out http.ResponseWriter) error {
+		out.Header().Set("Content-Type", "text/html; charset=utf-8")
+		return p.search(out, web.Token(r), recent)
+	}); err != nil {
+		web.Failure(w, r, err)
+	}
 }
 
 func (a *app) saveSearch(w http.ResponseWriter, r *http.Request, s chat.Session) {

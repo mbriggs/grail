@@ -1,8 +1,11 @@
 package web
 
 import (
+	"bytes"
 	"fmt"
 	"html/template"
+	"io"
+	"os"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -22,7 +25,7 @@ var oldDocuments = template.Must(template.Must(web.Templates().Funcs(template.Fu
 	},
 	"pageSize":  func() int { return chat.PageSize },
 	"formatted": formatted,
-}).ParseFS(files, "templates/session.html", "templates/messages.html", "templates/layouts/_assets.html.grail")).ParseFiles("testdata/room_editor.html"))
+}).ParseFS(files, "templates/session.html", "templates/layouts/_assets.html.grail")).ParseFiles("testdata/room_editor.html", "testdata/messages.html", "testdata/searches.html"))
 
 func priorDocument(t testing.TB, name string, p *page) string {
 	t.Helper()
@@ -210,6 +213,106 @@ func BenchmarkRoomDocument(b *testing.B) {
 			for b.Loop() {
 				if _, err := p.roomHTML(p.Token); err != nil {
 					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+func (p *page) Timeline() (template.HTML, error) {
+	return p.timelineHTML(messageViews.Snapshot())
+}
+
+func (p *page) searchDocument() (template.HTML, error) {
+	var out strings.Builder
+	err := p.search(&out, p.Token, nil)
+	return template.HTML(out.String()), err
+}
+
+const oldResults web.View[ApplicationHelper, messageList] = "testdata/results.html.grail"
+
+var oldListViews = mustViews(web.LoadViews(os.DirFS("."), oldResults))
+
+type priorSearch struct {
+	*page
+	Recent []chat.Search
+}
+
+func (p priorSearch) SearchResults() (template.HTML, error) {
+	list, err := p.messageList(messageViews.Snapshot())
+	if err != nil {
+		return "", err
+	}
+	return oldResults.Render(oldListViews.Snapshot(), ApplicationHelper{}, list)
+}
+
+func (p *page) priorSingle(out io.Writer) error {
+	body, err := p.Timeline()
+	if err != nil {
+		return err
+	}
+	return oldDocuments.ExecuteTemplate(out, "single", struct {
+		Room     chat.Room
+		Timeline template.HTML
+	}{p.Room, body})
+}
+
+func TestListDocuments(t *testing.T) {
+	p := timelineFixture(1)
+	var got, want strings.Builder
+	if err := p.priorSingle(&want); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.single(&got, messageViews.Snapshot()); err != nil {
+		t.Fatal(err)
+	}
+	// The shared layout puts head, body and main on separate lines.
+	single := strings.Replace(want.String(), "</head><body", "</head>\n<body", 1)
+	if got.String() != strings.Replace(single, "><main>", ">\n<main>", 1) {
+		t.Fatalf("single message changed: %q", got.String())
+	}
+
+	const term = `a ?&+#"</h2>`
+	for _, tc := range []struct {
+		n     int
+		query string
+	}{{0, ""}, {0, term}, {1, term}, {40, term}} {
+		p := roomFixture(tc.n)
+		p.Cursor.Search = tc.query
+		var recent []chat.Search
+		if tc.query != "" {
+			recent = []chat.Search{{Query: term}, {Query: "tea"}}
+		}
+		want.Reset()
+		if err := oldDocuments.ExecuteTemplate(&want, "searches", priorSearch{p, recent}); err != nil {
+			t.Fatal(err)
+		}
+		got.Reset()
+		if err := p.search(&got, p.Token, recent); err != nil {
+			t.Fatal(err)
+		}
+		checkDocument(t, template.HTML(got.String()), strings.Replace(want.String(), "><main>", ">\n<main>", 1), "")
+	}
+}
+
+func BenchmarkListPages(b *testing.B) {
+	single := timelineFixture(1)
+	search := priorSearch{roomFixture(40), []chat.Search{{Query: "a & b"}}}
+	for _, tc := range []struct {
+		name   string
+		render func(io.Writer) error
+	}{
+		{"single/previous", single.priorSingle},
+		{"single/typed", func(w io.Writer) error { return single.single(w, messageViews.Snapshot()) }},
+		{"search/previous", func(w io.Writer) error { return oldDocuments.ExecuteTemplate(w, "searches", search) }},
+		{"search/typed", func(w io.Writer) error { return search.search(w, search.Token, search.Recent) }},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				var out bytes.Buffer
+				if err := tc.render(&out); err != nil || out.Len() < 100 {
+					b.Fatalf("rendered %d bytes: %v", out.Len(), err)
 				}
 			}
 		})

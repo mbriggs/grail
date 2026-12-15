@@ -17,7 +17,6 @@ type ApplicationHelper struct{}
 
 const (
 	timelineView web.View[ApplicationHelper, messageList]   = "templates/_timeline.html.grail"
-	resultsView  web.View[ApplicationHelper, messageList]   = "templates/results.html.grail"
 	changeView   web.View[ApplicationHelper, messageChange] = "templates/change.html.grail"
 )
 
@@ -33,7 +32,9 @@ func mustViews(views *web.ViewSet, err error) *web.ViewSet {
 }
 
 func loadMessageViews() (*web.ViewSet, error) {
-	return web.LoadViews(files, timelineFragment, resultsView, changeView, articleView,
+	return web.LoadViews(files, timelineFragment, changeView, articleView,
+		web.WithLayout(singleView, "templates/layouts/messages"),
+		web.WithLayout(searchView, "templates/layouts/messages"),
 		web.WithLayout(roomView, "templates/layouts/messages"),
 		web.WithLayout(editView, "templates/layouts/messages"), frameView)
 }
@@ -45,19 +46,12 @@ type messageList struct {
 	Search                     string
 }
 
-func (p *page) Timeline() (template.HTML, error) {
-	return p.renderList(messageViews.Snapshot(), timelineView)
-}
-func (p *page) SearchResults() (template.HTML, error) {
-	return p.renderList(messageViews.Snapshot(), resultsView)
-}
-
-func (p *page) renderList(s *web.ViewSnapshot, entry web.View[ApplicationHelper, messageList]) (template.HTML, error) {
+func (p *page) timelineHTML(s *web.ViewSnapshot) (template.HTML, error) {
 	list, err := p.messageList(s)
 	if err != nil {
 		return "", err
 	}
-	return entry.Render(s, ApplicationHelper{}, list)
+	return timelineView.Render(s, ApplicationHelper{}, list)
 }
 
 func (p *page) messageList(s *web.ViewSnapshot) (messageList, error) {

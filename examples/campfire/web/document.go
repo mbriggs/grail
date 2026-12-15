@@ -57,11 +57,36 @@ type roomScreen struct {
 
 func (r *roomScreen) PageSize() int { return chat.PageSize }
 
+type searchScreen struct {
+	List   messageList
+	Recent []chat.Search
+}
+
 const (
-	roomView  web.View[*messageDocument, *roomScreen] = "templates/room.html.grail"
-	editView  web.View[*messageDocument, editorData]  = "templates/edit_message.html.grail"
-	frameView web.View[*messageDocument, editorData]  = "templates/_edit_frame.html.grail"
+	singleView web.View[*messageDocument, messageList]  = "templates/single.html.grail"
+	searchView web.View[*messageDocument, searchScreen] = "templates/searches.html.grail"
+	roomView   web.View[*messageDocument, *roomScreen]  = "templates/room.html.grail"
+	editView   web.View[*messageDocument, editorData]   = "templates/edit_message.html.grail"
+	frameView  web.View[*messageDocument, editorData]   = "templates/_edit_frame.html.grail"
 )
+
+func (p *page) single(w io.Writer, s *web.ViewSnapshot) error {
+	list, err := p.messageList(s)
+	if err != nil {
+		return err
+	}
+	return singleView.Execute(w, s, &messageDocument{BodyClass: "settings"}, list)
+}
+
+func (p *page) search(w io.Writer, token string, recent []chat.Search) error {
+	s := messageViews.Snapshot()
+	list, err := p.messageList(s)
+	if err != nil {
+		return err
+	}
+	d := &messageDocument{FormHelpers: web.FormHelpers{Token: token}, BodyClass: "settings searches"}
+	return searchView.Execute(w, s, d, searchScreen{list, recent})
+}
 
 func (p *page) roomHTML(token string) (template.HTML, error) {
 	s := messageViews.Snapshot()

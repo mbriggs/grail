@@ -270,7 +270,6 @@ type page struct {
 	EmojiTokens   map[int64]string
 	Notifications chat.RoomNotifications
 	RoomForm      web.Form[chat.Room]
-	Recent        []chat.Search
 	Stream        string
 	DraftScope    string
 	conversation

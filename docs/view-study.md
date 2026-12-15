@@ -1650,3 +1650,30 @@ The populated timings are close. The change saves 11 net production Go
 lines and adds four template lines. Campfire web has 3,464 production Go
 lines at this point. Framework code, generated code, public API and SQL
 are unchanged. These runs exclude rebuilds and database work.
+
+## Campfire search and single messages
+
+The [single message](../examples/campfire/web/templates/single.html.grail)
+renders the same timeline partial as the room. [Search](../examples/campfire/web/templates/searches.html.grail)
+gets a message list and recent searches. Both use the messages layout.
+This removes the two html/template calls across engines and binds each
+document to the snapshot that rendered its cards. The standalone timeline
+still has its own validator and the same response bytes. Search now puts
+its masked form token in the head as well. Single messages have no forms
+and receive no token.
+
+[BenchmarkListPages](../examples/campfire/web/document_test.go) compares
+the previous templates with typed entries in the same binary. Both write
+to fresh buffers with editable messages. The medians below cover five
+300 ms runs with `-benchmem` on Go 1.27.3 darwin/arm64. These measurements
+exclude HTTP staging, SQL, startup and rebuilds.
+
+| Render | µs/op | B/op | Allocations/op |
+| --- | ---: | ---: | ---: |
+| Single message | 14.20 → 16.62 | 11,561 → 13,150 | 228 → 269 |
+| Search, 40 results | 432 → 431 | 392,131 → 392,173 | 7,128 → 7,116 |
+
+Keep the shared layout for startup validation and consistent reloads.
+The added cost is visible on the single message. Search timings are close.
+The two pages add 12 net production Go lines and remove four template
+lines. No framework, public API, generated code or SQL changes were needed.

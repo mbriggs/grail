@@ -375,6 +375,12 @@ hostile token. After reloading changed stylesheet markup, both the pinned
 and current snapshots must reference their own stylesheet. Static tags
 shared by the engines cannot contain template actions. Room and editor
 comparisons cover 64 and 16 documents respectively, including frames.
+`TestListDocuments` compares a single message and four searches against
+the previous templates, allowing layout newlines and the search token
+metadata. Cases cover an empty query, no matches, one and 40 cards,
+recent links and escaping in text, form values and URL parameters.
+[Search requests](examples/campfire/searches_test.go) exercise the database
+and history. See [rendering costs](docs/view-study.md#campfire-search-and-single-messages).
 [Chromium](examples/campfire/testdata/appearance.mjs) checks the profile
 title, both forms' token values against the head and theme changes across
 tabs. [Action View](web/meta_test.go) supplies the token emission matrix.

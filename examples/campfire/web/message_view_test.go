@@ -55,7 +55,7 @@ func BenchmarkMessageViews(b *testing.B) {
 					}
 				}
 				var out strings.Builder
-				if err := pages.ExecuteTemplate(&out, "timeline", p); err != nil {
+				if err := oldDocuments.ExecuteTemplate(&out, "timeline", p); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -137,7 +137,7 @@ func TestMessageViewParity(t *testing.T) {
 			if err := oldMessages.ExecuteTemplate(&want, "timeline", priorPage{p}); err != nil {
 				t.Fatal(err)
 			}
-			if err := pages.ExecuteTemplate(&got, "timeline", p); err != nil {
+			if err := oldDocuments.ExecuteTemplate(&got, "timeline", p); err != nil {
 				t.Fatal(err)
 			}
 			if want.String() != got.String() {
@@ -177,7 +177,8 @@ func TestMessageViewIsolation(t *testing.T) {
 			p := timelineFixture(0)
 			p.Viewer = tc.viewer
 			p.Messages = []chat.Message{m}
-			for _, render := range []func() (template.HTML, error){p.Timeline, p.SearchResults} {
+			p.Cursor.Search = "query"
+			for _, render := range []func() (template.HTML, error){p.Timeline, p.searchDocument} {
 				body, err := render()
 				if err != nil || strings.Contains(string(body), "/edit") != tc.edit {
 					t.Fatalf("%s %v", body, err)
@@ -243,7 +244,8 @@ func TestMessageMissingPreload(t *testing.T) {
 		}
 		p := timelineFixture(2)
 		p.Messages[1] = m
-		for _, render := range []func() (template.HTML, error){p.Timeline, p.SearchResults} {
+		p.Cursor.Search = "query"
+		for _, render := range []func() (template.HTML, error){p.Timeline, p.searchDocument} {
 			if html, err := render(); err == nil || html != "" {
 				t.Fatalf("incomplete list rendered %q, error %v", html, err)
 			}

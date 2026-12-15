@@ -133,6 +133,7 @@ github.com/mbriggs/grail/examples/campfire/chat.TestMessageRevision
 github.com/mbriggs/grail/examples/campfire/web.TestAssetDeployment
 github.com/mbriggs/grail/examples/campfire/web.TestEditDocument
 github.com/mbriggs/grail/examples/campfire/web.TestDocumentHead
+github.com/mbriggs/grail/examples/campfire/web.TestListDocuments
 github.com/mbriggs/grail/examples/campfire/web.TestProfileSections
 github.com/mbriggs/grail/examples/campfire/web.TestHistoryRefresh
 github.com/mbriggs/grail/examples/campfire/web.TestPermalinkSnapshot
