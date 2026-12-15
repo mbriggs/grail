@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -28,7 +29,6 @@ const (
 )
 
 type seqInfo struct {
-	OID        uint32 `json:"o"`
 	Name       string `json:"n"`
 	Start      int64  `json:"s"`
 	OwnerTable string `json:"w,omitempty"`
@@ -130,9 +130,14 @@ func getAdminState(ctx context.Context, raw string) (*adminState, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := p.Ping(ctx); err != nil {
+	var version int
+	if err := p.QueryRow(ctx, "SELECT current_setting('server_version_num')::int").Scan(&version); err != nil {
 		p.Close()
 		return nil, err
+	}
+	if version < 150000 {
+		p.Close()
+		return nil, fmt.Errorf("testdb: PostgreSQL 15 or newer required for CREATE DATABASE STRATEGY FILE_COPY, got %d", version/10000)
 	}
 	st := &adminState{pool: p}
 	adminStates[raw] = st
@@ -397,6 +402,7 @@ WHERE datname = current_database() AND pid <> pg_backend_pid()`
 const emptySafetySQL = `SELECT
   NOT EXISTS (SELECT 1 FROM pg_db_role_setting s JOIN pg_database db ON db.oid = s.setdatabase WHERE db.datname = current_database())
   AND NOT EXISTS (SELECT 1 FROM pg_prepared_xacts WHERE database = current_database())
+  AND NOT EXISTS (SELECT 1 FROM pg_event_trigger)
   AND NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname <> 'plpgsql')`
 
 const resetEmptySQL = `DO $$
@@ -645,6 +651,9 @@ DECLARE
   cutoff oid := %d::oid;
   r record;
 BEGIN
+  IF EXISTS (SELECT FROM pg_event_trigger) THEN
+    RETURN;
+  END IF;
   FOR r IN
     SELECT t.tgname, quote_ident(n.nspname) || '.' || quote_ident(c.relname) AS tbl
     FROM pg_trigger t
@@ -800,40 +809,22 @@ func inspectDatabase(ctx context.Context, dbURL string) (dbMeta, error) {
 	if err != nil {
 		return dbMeta{}, err
 	}
+	// A migration can seed a sequence even when every table is empty.
+	// Materialized views cannot be restored by truncating their source tables.
+	check := buildCheckSQL(tables, seqs)
 	var fp string
+	var rows, advanced []bool
 	var maxOID uint32
-	if err := conn.QueryRow(ctx, "SELECT "+fingerprintExpr+", "+maxOIDExpr).Scan(&fp, &maxOID); err != nil {
-		return dbMeta{}, err
-	}
-	hasSeeds, err := hasAnyRows(ctx, conn, tables)
-	if err != nil {
+	var materialized bool
+	sql := check + ", " + maxOIDExpr + ", EXISTS (SELECT 1 FROM pg_class WHERE relkind = 'm')"
+	if err := conn.QueryRow(ctx, sql).Scan(&fp, &rows, &advanced, &maxOID, &materialized); err != nil {
 		return dbMeta{}, err
 	}
 	return dbMeta{
-		Tables:      tables,
-		Sequences:   seqs,
-		Fingerprint: fp,
-		MaxOID:      maxOID,
-		HasSeeds:    hasSeeds,
-		checkSQL:    buildCheckSQL(tables, seqs),
+		Tables: tables, Sequences: seqs, Fingerprint: fp, MaxOID: maxOID,
+		HasSeeds: materialized || slices.Contains(rows, true) || slices.Contains(advanced, true),
+		checkSQL: check,
 	}, nil
-}
-
-func hasAnyRows(ctx context.Context, conn *pgx.Conn, tables []string) (bool, error) {
-	if len(tables) == 0 {
-		return false, nil
-	}
-	var b strings.Builder
-	b.WriteString("SELECT ")
-	for i, tbl := range tables {
-		if i > 0 {
-			b.WriteString(" OR ")
-		}
-		fmt.Fprintf(&b, "EXISTS (SELECT 1 FROM %s)", tbl)
-	}
-	var seeded bool
-	err := conn.QueryRow(ctx, b.String()).Scan(&seeded)
-	return seeded, err
 }
 
 const maxOIDExpr = `GREATEST(
@@ -878,8 +869,7 @@ func listUserTables(ctx context.Context, conn *pgx.Conn) ([]string, error) {
 
 func listUserSequences(ctx context.Context, conn *pgx.Conn) ([]seqInfo, error) {
 	rows, err := conn.Query(ctx, `
-		SELECT s.seqrelid,
-		       quote_ident(n.nspname) || '.' || quote_ident(c.relname),
+		SELECT quote_ident(n.nspname) || '.' || quote_ident(c.relname),
 		       s.seqstart,
 		       coalesce(quote_ident(tn.nspname) || '.' || quote_ident(tc.relname), '')
 		FROM pg_sequence s
@@ -896,7 +886,7 @@ func listUserSequences(ctx context.Context, conn *pgx.Conn) ([]seqInfo, error) {
 		  AND n.nspname NOT IN ('pg_catalog', 'information_schema')
 		  AND n.nspname NOT LIKE 'pg_toast%'
 		  AND n.nspname NOT LIKE 'pg_temp%'
-		ORDER BY 2`)
+		ORDER BY 1`)
 	if err != nil {
 		return nil, err
 	}
@@ -904,7 +894,7 @@ func listUserSequences(ctx context.Context, conn *pgx.Conn) ([]seqInfo, error) {
 	var seqs []seqInfo
 	for rows.Next() {
 		var s seqInfo
-		if err := rows.Scan(&s.OID, &s.Name, &s.Start, &s.OwnerTable); err != nil {
+		if err := rows.Scan(&s.Name, &s.Start, &s.OwnerTable); err != nil {
 			return nil, err
 		}
 		seqs = append(seqs, s)
@@ -938,7 +928,8 @@ func buildCheckSQL(tables []string, seqs []seqInfo) string {
 			if i > 0 {
 				b.WriteString(", ")
 			}
-			fmt.Fprintf(&b, "pg_sequence_last_value(%d::oid) IS NOT NULL", seq.OID)
+			// setval(..., false) changes last_value without setting is_called.
+			fmt.Fprintf(&b, "(SELECT is_called OR last_value <> %d FROM %s)", seq.Start, seq.Name)
 		}
 		b.WriteString("]")
 	}
@@ -964,6 +955,7 @@ const fingerprintExpr = `md5(concat_ws('|',
   (SELECT coalesce(md5(string_agg(
      n.nspname || '.' || c.relname || ':' || c.oid::text || ':' || c.relkind::text || ':' ||
      c.relpersistence::text || ':' || c.relnatts::text || ':' || c.relrowsecurity::text || ':' ||
+     c.relforcerowsecurity::text || ':' || coalesce(c.relacl::text, '') || ':' ||
      c.relreplident::text || ':' || coalesce(array_to_string(c.reloptions, ','), '') || ':' ||
      coalesce(c.relpartbound::text, ''),
      ',' ORDER BY c.oid)), '')
@@ -1012,6 +1004,13 @@ const fingerprintExpr = `md5(concat_ws('|',
    JOIN pg_class c ON c.oid = s.seqrelid
    JOIN pg_namespace n ON n.oid = c.relnamespace
    WHERE s.seqrelid >= 16384 AND n.nspname NOT IN ('pg_catalog', 'information_schema')),
+  (SELECT coalesce(string_agg(oid::text || ':' || xmin::text, ',' ORDER BY oid), '') FROM pg_policy),
+  (SELECT coalesce(string_agg(oid::text || ':' || xmin::text, ',' ORDER BY oid), '') FROM pg_event_trigger),
+  (SELECT coalesce(string_agg(oid::text || ':' || xmin::text, ',' ORDER BY oid), '') FROM pg_statistic_ext),
+  (SELECT coalesce(string_agg(oid::text || ':' || xmin::text, ',' ORDER BY oid), '') FROM pg_collation WHERE oid >= 16384),
+  (SELECT count(*)::text FROM pg_stats
+   WHERE schemaname NOT IN ('pg_catalog', 'information_schema')
+     AND schemaname NOT LIKE 'pg_toast%' AND schemaname NOT LIKE 'pg_temp%'),
   (SELECT coalesce(string_agg(version, ',' ORDER BY version), '') FROM public.schema_migrations),
   (SELECT coalesce(string_agg(key || '=' || value, ',' ORDER BY key), '') FROM public.grail_metadata),
   (SELECT coalesce(string_agg(coalesce(array_to_string(s.setconfig, ','), ''), ',' ORDER BY s.setrole), '')

@@ -11,10 +11,9 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
 
 ## Now · Verification for the next application workflows
 
-- [ ] **Database isolation.** Reproduce cross-test leaks from sequence
-  resets, catalog changes and planner statistics on reused PostgreSQL
-  databases. Check capacity under concurrent suites. Replace fragile
-  wall-clock assumptions with barriers and bounded waits.
+- [ ] **Timing assumptions.** Replace fragile sleeps in cache expiration
+  and Cable idle probes with deterministic checks. Keep real engine
+  coverage alongside virtual time and barriers. See [pool checks](../COVERAGE.md#postgresql-test-isolation).
 - [ ] **Release checks.** Exercise Windows-specific behavior on a native
   runner and check the current Go patch
   alongside the minimum. Measure the cost and signal of earlier live

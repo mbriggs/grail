@@ -74,6 +74,29 @@ race detector on macOS. All Linux 386 packages and Windows amd64
 applications and test binaries cross-compiled locally. These checks
 leave runtime file locking and process behavior on Windows untested.
 
+## PostgreSQL test isolation
+
+[Pool regressions](internal/testdb/postgres_test.go) reproduced two
+inherited planner statistics and next values 999 and 123 instead of
+1 and 51 on the same reused database. An uncalled sequence now checks
+both its last value and called flag. The initial inspection uses the same
+query to find seed rows and sequence changes. Rebuild migrations for
+seeded state and materialized views. The previous harness failed both
+the seeded sequence and refreshed materialized view replays.
+
+Catalog probes cover forced row security, policies, table, schema and
+function grants, extended statistics and collations. The latter two
+grant checks already passed. An event trigger blocks schema reset.
+The planner check counts visible user column statistics. It does not
+compare histogram contents for equal counts. Lock-wait helpers give
+callers without a deadline a 30-second limit.
+
+Sampling a private full run on an M5 Pro every 200 ms observed a peak
+of 45 client backends and 24 on any one database across 129 samples.
+The cluster allows 500 connections. Sampling excludes the observer
+and can miss spikes. Keep six concurrent tests per package in the full
+and external suites. No per-pool cap was added on this evidence.
+
 ## Attachment downloads
 
 [Avatar replacement](examples/campfire/profile_test.go) checks the staged

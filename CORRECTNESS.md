@@ -176,6 +176,14 @@ declared set. The model assertions still have to establish its meaning.
 
 With `initdb` and `pg_ctl` on PATH, the command starts a private PostgreSQL
 cluster on a Unix socket and removes it on exit. Run as a non-root user.
+The test harness requires PostgreSQL 15 or newer for FILE_COPY. The
+private cluster disables fsync, synchronous commit, full-page writes and
+autovacuum. Its results do not establish crash durability or behavior
+under concurrent background maintenance. [Reuse checks](internal/testdb/postgres_test.go)
+cover ordinary rows, sequence state, materialized views and selected
+catalog changes. The fingerprint is a fast rejection check for known
+fixtures. It cannot establish isolation for arbitrary database or
+cluster configuration changes.
 To reuse an existing disposable server instead, set `GRAIL_TEST_URL` to
 a PostgreSQL URL with permission to create test databases.
 

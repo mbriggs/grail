@@ -98,6 +98,7 @@ grail/internal/keycmp.TestFloatKeys
 grail/internal/sqlitejob.TestDelayedWrite
 grail/internal/testcases.TestCaseBounds
 grail/internal/testdb.TestEphemeralPoolIsolation
+grail/internal/testdb.TestEphemeralNonTableSeeds
 grail/internal/view.TestBlockContext
 grail/internal/view.TestConditionalEvaluation
 grail/internal/view.TestLoopScope

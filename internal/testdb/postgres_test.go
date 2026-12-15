@@ -56,6 +56,7 @@ func TestEphemeralPoolIsolation(t *testing.T) {
 	migrations := fstest.MapFS{
 		"001_items.sql": {Data: []byte(`
 CREATE TABLE items (id bigserial PRIMARY KEY, name text NOT NULL);
+CREATE SEQUENCE "custom start" START WITH 51;
 CREATE FUNCTION touch_item() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
 CREATE TRIGGER trg_items BEFORE INSERT ON items FOR EACH ROW EXECUTE FUNCTION touch_item();
 `)},
@@ -83,7 +84,7 @@ CREATE TRIGGER trg_items BEFORE INSERT ON items FOR EACH ROW EXECUTE FUNCTION to
 		}
 	})
 
-	// Clean DML + ANALYZE returns the database to the pool with empty tables and reset sequences.
+	// A later test must not inherit planner statistics from the previous rows.
 	t.Run("reused_after_dml_and_analyze", func(t *testing.T) {
 		db := Postgres(t, migrations)
 		if got := db.Config().ConnConfig.Database; got != firstDB {
@@ -92,6 +93,9 @@ CREATE TRIGGER trg_items BEFORE INSERT ON items FOR EACH ROW EXECUTE FUNCTION to
 		var count int
 		if err := db.QueryRow(t.Context(), "SELECT count(*) FROM items").Scan(&count); err != nil || count != 0 {
 			t.Fatalf("stale rows after reuse: count=%d err=%v", count, err)
+		}
+		if err := db.QueryRow(t.Context(), "SELECT count(*) FROM pg_stats WHERE schemaname='public' AND tablename='items'").Scan(&count); err != nil || count != 0 {
+			t.Errorf("inherited %d planner statistics: %v", count, err)
 		}
 		var id int64
 		if err := db.QueryRow(t.Context(), "INSERT INTO items(name) VALUES ('b') RETURNING id").Scan(&id); err != nil || id != 1 {
@@ -114,6 +118,24 @@ CREATE TRIGGER trg_items BEFORE INSERT ON items FOR EACH ROW EXECUTE FUNCTION to
 		}
 		if err := tx.Rollback(t.Context()); err != nil {
 			t.Fatal(err)
+		}
+	})
+
+	t.Run("uncalled_sequences", func(t *testing.T) {
+		db := Postgres(t, migrations)
+		var next int64
+		if err := db.QueryRow(t.Context(), "SELECT nextval('items_id_seq')").Scan(&next); err != nil || next != 1 {
+			t.Fatalf("rolled back insert leaked sequence state: next=%d err=%v", next, err)
+		}
+		if _, err := db.Exec(t.Context(), `SELECT setval('items_id_seq',999,false),setval('"custom start"',123,false)`); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("reuse_uncalled_sequences", func(t *testing.T) {
+		db := Postgres(t, migrations)
+		var owned, standalone int64
+		if err := db.QueryRow(t.Context(), `SELECT nextval('items_id_seq'),nextval('"custom start"')`).Scan(&owned, &standalone); err != nil || owned != 1 || standalone != 51 {
+			t.Errorf("next values %d, %d, want 1, 51: %v", owned, standalone, err)
 		}
 	})
 
@@ -164,6 +186,13 @@ CREATE TRIGGER trg_items BEFORE INSERT ON items FOR EACH ROW EXECUTE FUNCTION to
 			{"alter_sequence", "ALTER SEQUENCE items_id_seq INCREMENT BY 2"},
 			{"create_view", "CREATE VIEW v_items AS SELECT id FROM items"},
 			{"mutate_migrations", "DELETE FROM public.schema_migrations"},
+			{"force_rls", "ALTER TABLE items FORCE ROW LEVEL SECURITY"},
+			{"policy", "CREATE POLICY deny_all ON items USING (false)"},
+			{"grant_table", "GRANT SELECT ON items TO PUBLIC"},
+			{"grant_schema", "GRANT CREATE ON SCHEMA public TO PUBLIC"},
+			{"revoke_function", "REVOKE EXECUTE ON FUNCTION touch_item() FROM PUBLIC"},
+			{"extended_statistics", "CREATE STATISTICS item_stats ON name,id FROM items"},
+			{"collation", `CREATE COLLATION local_c FROM "C"`},
 			{"enable_rls", "ALTER TABLE items ENABLE ROW LEVEL SECURITY"},
 			{"set_reloptions", "ALTER TABLE items SET (fillfactor = 70)"},
 			{"replica_identity", "ALTER TABLE items REPLICA IDENTITY FULL"},
@@ -183,7 +212,7 @@ CREATE TRIGGER trg_items BEFORE INSERT ON items FOR EACH ROW EXECUTE FUNCTION to
 			}
 			_ = tx.Rollback(t.Context())
 			if gotFP == baseFP {
-				t.Fatalf("fingerprint missed DDL %s", tc.name)
+				t.Errorf("fingerprint missed DDL %s", tc.name)
 			}
 		}
 
@@ -340,4 +369,44 @@ INSERT INTO roles(code) VALUES ('admin'), ('member');
 			t.Fatalf("leaked extra rows after reuse: total=%d err=%v", total, err)
 		}
 	})
+}
+
+// Neither migration has ordinary seed rows. Both have state that
+// TRUNCATE RESTART IDENTITY cannot reconstruct.
+func TestEphemeralNonTableSeeds(t *testing.T) {
+	var created []string
+	enableEphemeralForTest(t, func() []string { return created })
+	for _, tc := range []struct{ name, setup, mutate, check string }{
+		{"sequence", "CREATE SEQUENCE ticket; SELECT setval('ticket', 77, false)", "SELECT nextval('ticket')", "SELECT nextval('ticket')=77"},
+		{"materialized", "CREATE TABLE source(id int); CREATE MATERIALIZED VIEW snapshot AS SELECT id FROM source", "INSERT INTO source VALUES (1); REFRESH MATERIALIZED VIEW snapshot", "SELECT NOT EXISTS(SELECT FROM snapshot)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			migrations := fstest.MapFS{"001_non_table.sql": {Data: []byte(tc.setup + ";\n")}}
+			key, err := sourcesKey([]fs.FS{migrations})
+			if err != nil {
+				t.Fatal(err)
+			}
+			created = append(created, "grail_tmpl_"+key[:16])
+			var first string
+			t.Run("mutate", func(t *testing.T) {
+				db := Postgres(t, migrations)
+				first = db.Config().ConnConfig.Database
+				created = append(created, first)
+				if _, err := db.Exec(t.Context(), tc.mutate); err != nil {
+					t.Fatal(err)
+				}
+			})
+			t.Run("reuse", func(t *testing.T) {
+				db := Postgres(t, migrations)
+				if name := db.Config().ConnConfig.Database; name != first {
+					created = append(created, name)
+					t.Fatal("did not exercise reuse")
+				}
+				var ok bool
+				if err := db.QueryRow(t.Context(), tc.check).Scan(&ok); err != nil || !ok {
+					t.Fatal("migration state not restored", err)
+				}
+			})
+		})
+	}
 }

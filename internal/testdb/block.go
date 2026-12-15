@@ -9,8 +9,7 @@ import (
 )
 
 // WaitForBlock returns once PostgreSQL identifies holder as a blocker of
-// pid. The caller supplies a bounded context and the contender's result
-// channel. On success the result remains available after lock release.
+// pid. On success the contender's result remains available after lock release.
 func WaitForBlock[T any](t testing.TB, ctx context.Context, holder pgx.Tx, pid int32, done <-chan T) {
 	t.Helper()
 	WaitForBlockBy(t, ctx, holder, int32(holder.Conn().PgConn().PID()), pid, done)
@@ -20,6 +19,11 @@ func WaitForBlock[T any](t testing.TB, ctx context.Context, holder pgx.Tx, pid i
 // itself waiting and cannot run the observation query.
 func WaitForBlockBy[T any](t testing.TB, ctx context.Context, observer pgx.Tx, blocker, pid int32, done <-chan T) {
 	t.Helper()
+	if _, bounded := ctx.Deadline(); !bounded {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+	}
 	for {
 		var blocked bool
 		if err := observer.QueryRow(ctx, "SELECT $2::int=ANY(pg_blocking_pids($1))", pid, blocker).Scan(&blocked); err != nil {
