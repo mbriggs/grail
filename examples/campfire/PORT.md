@@ -477,7 +477,7 @@ Grail uses the filename extension as a playback hint and lets the browser decode
 - See `../solid_queue/lib/active_job/queue_adapters/solid_queue_adapter.rb` and `app/models/solid_queue/ready_execution.rb` in that checkout. [job.Queue](../../job/queue.go) accepts immediate, scheduled and bulk work. Jobs use the caller’s PostgreSQL transaction. A worker locks one ready row with SKIP LOCKED and commits local delivery with acknowledgement. Stockroom exercises bulk enqueue through COPY.
 - Rails signs verification tokens. Campfire for Grail stores a digest bound to the invitation code and consumes it inside the signup transaction. The local mailbox retains the plain link. External delivery would need its own retry and deduplication policy.
 - For live delivery, compare `../solid_cable/lib/action_cable/subscription_adapter/solid_cable.rb` and `app/models/solid_cable/message.rb`. [Grail cable](../../cable/README.md) shares a PostgreSQL listener per process. The [SSE fallback](web/events.go) and legacy RoomChannel signal a fresh authorized read. The [socket test](socket_test.go) covers room removal, resubscription and logout. Grail disconnects the signed-out session. The [profile flow](#profile-edits-and-session-rotation) requests reconnection for all revoked sessions after a password change.
-- Compare Campfire’s `app/models/message/broadcasts.rb` and `app/views/messages`. A PostgreSQL trigger retains the action and message ID on the room topic, including for direct SQL writes. The [renderer](web/message_stream.go) reads current content and shares a token-free fragment for up to five seconds per process. Each socket still checks the session and membership before delivery. The client replaces the whole article on edits where Campfire updates its presentation. Reconnects and historical views fetch current HTML. [Browser tests](testdata/live.mjs) check the draft, scroll position, pagination and network requests.
+- Compare Campfire’s `app/models/message/broadcasts.rb` and `app/views/messages`. A PostgreSQL trigger retains the action and message ID on the room topic, including for direct SQL writes. The [renderer](web/message_stream.go) reads current content and shares a load only while it is in flight. Each socket still checks the session and membership before delivery. The client replaces the whole article on edits where Campfire updates its presentation. Reconnects and historical views fetch current HTML. [Browser tests](testdata/live.mjs) check the draft, scroll position, pagination and network requests.
 
 ### Presence and typing
 
@@ -508,7 +508,29 @@ old visit in all three runs. The test seeds a slot directly and checks
 that neither its token nor its untrusted caption reaches the peer.
 The [signed mention replay](#replaying-a-mention) checks valid slots separately.
 
-With `GRAIL_TEST_URL` set, run `go test ./examples/campfire/web -run '^$' -bench BenchmarkMessageDelivery -benchtime=100x` to measure rendering and authorization for 1, 32 and 128 distinct viewers. The query count varies with scheduling. Log polling and WebSocket writes are outside the measurement.
+### Replaying a changed message
+
+[TestMessageReplay](web/message_stream_test.go) reuses a retained replacement
+after an edit removes a file and again after deletion. The old five-second
+cache returned the draft and its attachment link both times. A completed
+render now releases its entry. A later replay pays three reads for a plain
+message or one for a deleted message, plus the visit check. Overlapping
+renders can still share a read that precedes an edit.
+
+Medians over three runs of 200 fresh events on local PostgreSQL, Go 1.27.3,
+M5 Pro, GOMAXPROCS=6. Each cell shows the old cache → in-flight sharing.
+
+| Viewers | µs/event | Queries/event | Bytes/event | Allocations/event |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 126 → 125 | 4 → 4 | 21,914 → 21,160 | 261 → 257 |
+| 32 | 262 → 257 | 20.41 → 19.16 | 64,374 → 60,895 | 1,040 → 972 |
+| 128 | 433 → 432 | 36.09 → 35.54 | 145,699 → 144,499 | 1,979 → 1,951 |
+
+Scheduling affects both batching and elapsed time. These runs show similar
+fan-out costs. Removing seven net production lines from Campfire left public
+concepts, framework and generated code unchanged. Build cost was unmeasured.
+
+With `GRAIL_TEST_URL` set, run `go test ./examples/campfire/web -run '^$' -bench BenchmarkMessageDelivery -benchtime=200x -count=3 -benchmem -cpu=6` to measure rendering and authorization for 1, 32 and 128 distinct viewers. The query count varies with scheduling. Log polling and WebSocket writes are outside the measurement.
 
 [Unread fan-out](chat/notices.go) follows `Message::Broadcasts` and `BroadcastUnreadRoomJob`. Grail enqueues in the message transaction and commits each broadcast batch with its job acknowledgement. A [typed reference](../../job/README.md#job-arguments-and-record-references) reloads the message before every page. A [continuation](../../job/README.md#resumable-jobs) stores the last membership ID separately from the message key and resumes the same job. Existing queued pages still accept After as the starting position. Deleting the message before execution produces a discard event. The socket checks the original membership again before delivery. The browser compares timestamps across the read and unread streams. A read wins a tie. Direct conversation reordering and the full upstream system suite remain open.
 
@@ -678,11 +700,11 @@ The five upstream [custom emoji suites](TESTS.md) passed together on seed 38871 
 
 Grail stores the displayed image in PostgreSQL. The list projects only IDs, names and creator IDs. PNG and JPEG uploads become PNGs up to 128 pixels per side. GIF and decodable WebP uploads keep their bytes. The GIF decoder validates the first frame. Animated WebP is outside the current decoder’s capabilities. Both the upload and stored image must fit 128 KiB. The original Rails app keeps originals and variants in Active Storage.
 
-[Shortcodes](web/shortcodes.go) follow Campfire’s `CustomEmojisHelper`. Message text and boosts use the current catalog at render time. Escaped text stays escaped and replacements skip attributes, code and preformatted text. Edits and quotes keep the shortcode. Removing an emoji restores the literal text on the next page load. Already delivered cards keep their image tags and the shared event cache can replay a card for five seconds.
+[Shortcodes](web/shortcodes.go) follow Campfire’s `CustomEmojisHelper`. Message text and boosts use the current catalog at render time. Escaped text stays escaped and replacements skip attributes, code and preformatted text. Edits and quotes keep the shortcode. Removing an emoji restores the literal text on the next page load. Already delivered cards keep their image tags. Replaying a completed event reads the current catalog.
 
 Messages and boosts enlarge emoji using the same plain text test as Campfire. Known shortcodes are removed before trimming outer ASCII whitespace. Internal spaces and zero-width joiners prevent enlargement. Shortcodes split across formatting can count for sizing even though image substitution works within individual text nodes. [Chrome](testdata/emoji.mjs) checks live and reloaded sizes. [Go tests](web/shortcodes_test.go) check every Unicode scalar against a digest of the 2,880 accepted by upstream Ruby 4.0.10. Run `ruby testdata/emoji_ranges.rb` here with the sibling once-campfire checkout to refresh the matcher when the reference changes.
 
-[Concurrent rendering](web/message_stream_test.go) checks one catalog query across 32 simultaneous subscribers, independent of boost count. Messages with no shortcode pay no catalog query. [Two browsers](testdata/emoji.mjs) check the author’s boost control, the other member’s live update and quoting.
+[Rendering tests](web/message_stream_test.go) hold 32 overlapping loads at one lookup under virtual time. Separate PostgreSQL cases check that shortcodes cost one catalog query with one or forty boosts. Messages with no shortcode pay no catalog query. [Two browsers](testdata/emoji.mjs) check the author’s boost control, the other member’s live update and quoting.
 
 [Autocomplete](web/assets/emoji-prompt.js) follows the upstream text prompt controller and the system tests for Lexxy. A single listbox serves the active composer, edit field or boost. The query escapes literal wildcards and ranks prefixes before substrings, then sorts by name and limits results to 20. The browser aborts stale queries and checks the selection again before insertion. A rich editor selection binds the [signed emoji ID](#signed-message-workflow). Boosts and manually typed shortcodes still follow the current name, so reusing a deleted name can change how those look.
 

@@ -5,17 +5,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/cable"
-	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
@@ -31,7 +32,49 @@ func (q *countedQueries) Query(ctx context.Context, sql string, args ...any) (pg
 	return q.DB.Query(ctx, sql, args...)
 }
 
+type blockedRender struct {
+	record.DB
+	release chan struct{}
+	calls   atomic.Int64
+}
+
+func (db *blockedRender) Query(context.Context, string, ...any) (pgx.Rows, error) {
+	db.calls.Add(1)
+	<-db.release
+	return nil, pgx.ErrNoRows
+}
+
+// Hold the lookup until all callers are blocked in the same flight.
+// A missing message produces a removal rather than a stale article.
 func TestConcurrentMessageRender(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db := &blockedRender{release: make(chan struct{})}
+		renderer := messageRenderer{db: db}
+		event := cable.Message{Position: 1, Payload: []byte(`{"action":"append","id":1}`)}
+		render := func() {
+			html, err := renderer.render(1, event)
+			if err != nil || !strings.Contains(html, `action="remove"`) {
+				t.Errorf("unexpected removal: %q %v", html, err)
+			}
+		}
+		var group sync.WaitGroup
+		for range 32 {
+			group.Go(render)
+		}
+		synctest.Wait()
+		close(db.release)
+		group.Wait()
+		if got := db.calls.Load(); got != 1 {
+			t.Fatalf("overlapping lookups: %d", got)
+		}
+		render()
+		if got := db.calls.Load(); got != 2 {
+			t.Fatalf("lookups after replay: %d", got)
+		}
+	})
+}
+
+func TestMessageRenderQueries(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, os.DirFS("../db/migrate"))
 	ctx := t.Context()
@@ -42,7 +85,6 @@ func TestConcurrentMessageRender(t *testing.T) {
 		t.Fatal(err)
 	}
 	q := &countedQueries{DB: db}
-	renderer := messageRenderer{db: q, cache: cache.NewMemory[string](1 << 20)}
 	log := cable.Postgres{DB: db}
 	check := func(position int64, want string, queries int64) {
 		t.Helper()
@@ -51,18 +93,13 @@ func TestConcurrentMessageRender(t *testing.T) {
 			t.Fatal(entries, err)
 		}
 		q.calls.Store(0)
-		var group sync.WaitGroup
-		for range 32 {
-			group.Go(func() {
-				html, err := renderer.render(1, entries[0])
-				if err != nil || !strings.Contains(html, want) || strings.Contains(html, "/edit") {
-					t.Errorf("unexpected fragment: %q %v", html, err)
-				}
-			})
+		renderer := messageRenderer{db: q}
+		html, err := renderer.render(1, entries[0])
+		if err != nil || !strings.Contains(html, want) || strings.Contains(html, "/edit") {
+			t.Fatalf("unexpected fragment: %q %v", html, err)
 		}
-		group.Wait()
 		if calls := q.calls.Load(); calls != queries {
-			t.Fatalf("expected %d shared render queries, got %d", queries, calls)
+			t.Fatalf("expected %d render queries, got %d", queries, calls)
 		}
 	}
 	check(1, "first version", 3)
@@ -70,7 +107,7 @@ func TestConcurrentMessageRender(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(2, "edited version", 3)
-	// One boost query and one booster preload serve the entire fan-out.
+	// One boost query and one booster preload serve any boost count.
 	for i, n := range []int{1, 40} {
 		_, err = db.Exec(ctx, "INSERT INTO boosts(message_id,booster_id,content) SELECT 1,1,'Nice ' || i FROM generate_series(1,$1::int) i", n)
 		if err != nil {
@@ -139,7 +176,7 @@ func TestMessageRevocation(t *testing.T) {
 	db, visits := roomViewers(t, 4)
 	ctx := t.Context()
 	q := &heldQuery{DB: db, started: make(chan struct{}), release: make(chan struct{})}
-	r := messageRenderer{db: q, cache: cache.NewMemory[string](1 << 20)}
+	r := messageRenderer{db: q}
 	event := cable.Message{Position: 1, Payload: []byte(`{"action":"refresh","id":1}`)}
 	b, _ := r.enqueue(visits[0])
 	defer func() {
@@ -205,7 +242,7 @@ func TestRevocationDuringMessageRender(t *testing.T) {
 		t.Fatal("expected only the change reference", err)
 	}
 	q := &heldQuery{DB: db, started: make(chan struct{}), release: make(chan struct{})}
-	r := messageRenderer{db: q, links: linkVerifier(nil), cache: cache.NewMemory[string](1 << 20)}
+	r := messageRenderer{db: q, links: linkVerifier(nil)}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -231,8 +268,91 @@ func TestRevocationDuringMessageRender(t *testing.T) {
 		t.Fatal("incorrect shared article", err)
 	}
 	if html, err := r.delivery(ctx, 1, event, visits[0]); html != "" || !errors.Is(err, actioncable.ErrReject) {
-		t.Fatal("cached delivery restored revoked visit", err)
+		t.Fatal("replay restored revoked visit", err)
 	}
+}
+
+// A log position identifies the change reference, not a version of the
+// article. A late subscriber must see the same state on either replica.
+func TestMessageReplay(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, visits := roomViewers(t, 3)
+	author, peer := chat.User{ID: 1}, chat.User{ID: 2}
+	log := cable.Postgres{DB: db}
+	head, err := log.Head(ctx, "messages:1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	upload := &chat.Upload{Filename: "draft.txt", Data: []byte("draft attachment")}
+	if err := author.ReviseMessage(ctx, db, 1, 1, chat.Post{Body: "original draft", File: upload}); err != nil {
+		t.Fatal(err)
+	}
+	events, err := log.Read(ctx, "messages:1", head, 1)
+	if err != nil || len(events) != 1 {
+		t.Fatal(events, err)
+	}
+	event := events[0]
+	replica := func() *messageRenderer { return &messageRenderer{db: db} }
+	warm := replica()
+	site := app{db: db}
+	room := roomRequest{user: &peer, roomID: 1, views: messageViews.Snapshot()}
+	check := func(want string) {
+		t.Helper()
+		current, err := replica().delivery(ctx, 1, event, visits[1])
+		if err != nil || !strings.Contains(current, want) {
+			t.Fatal(current, err)
+		}
+		got, err := warm.delivery(ctx, 1, event, visits[1])
+		if err != nil || got != current {
+			t.Errorf("warm replay %q, cold %q, error %v", got, current, err)
+		}
+		w := httptest.NewRecorder()
+		if err := site.timeline(w, httptest.NewRequestWithContext(ctx, "GET", "/rooms/1/messages", nil), room); err != nil {
+			t.Fatal(err)
+		}
+		if want != "draft.txt" {
+			for _, stale := range []string{"draft.txt", "original draft", "/attachment"} {
+				if strings.Contains(current, stale) || strings.Contains(w.Body.String(), stale) {
+					t.Fatalf("stale %q after %s", stale, want)
+				}
+			}
+		}
+		if want == `action="remove"` {
+			if w.Code != 204 || strings.Contains(current, "<article") {
+				t.Fatal(w.Code, current)
+			}
+		} else if w.Code != 200 || !strings.Contains(w.Body.String(), want) {
+			t.Fatal(w.Code, w.Body)
+		}
+	}
+	check("draft.txt")
+	q := messageRequest{roomRequest: roomRequest{user: &chat.User{ID: 3}, roomID: 1}, messageID: 1}
+	file := func() (string, error) {
+		w := httptest.NewRecorder()
+		err := site.file(false)(w, httptest.NewRequestWithContext(ctx, "GET", "/rooms/1/messages/1/attachment", nil), q)
+		return w.Body.String(), err
+	}
+	if data, err := file(); err != nil || data != "draft attachment" {
+		t.Fatal(data, err)
+	}
+	if _, err := db.Exec(ctx, "DELETE FROM memberships WHERE user_id=3"); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := file(); !errors.Is(err, pgx.ErrNoRows) || data != "" {
+		t.Fatal("revoked download", data, err)
+	}
+	if html, err := warm.delivery(ctx, 1, event, visits[2]); !errors.Is(err, actioncable.ErrReject) || html != "" {
+		t.Fatal("revoked replay", html, err)
+	}
+	if err := author.ReviseMessage(ctx, db, 1, 1, chat.Post{Body: "published", RemoveFile: true}); err != nil {
+		t.Fatal(err)
+	}
+	check("published")
+	if err := author.DeleteMessage(ctx, db, 1, 1); err != nil {
+		t.Fatal(err)
+	}
+	check(`action="remove"`)
 }
 
 func TestConcurrentMessageDelivery(t *testing.T) {
@@ -242,7 +362,7 @@ func TestConcurrentMessageDelivery(t *testing.T) {
 	if _, err := db.Exec(ctx, "DELETE FROM sessions WHERE user_id % 2 = 0"); err != nil {
 		t.Fatal(err)
 	}
-	r := messageRenderer{db: db, cache: cache.NewMemory[string](1 << 20)}
+	r := messageRenderer{db: db}
 	event := cable.Message{Position: 1, Payload: []byte(`{"action":"append","id":1}`)}
 	var group sync.WaitGroup
 	for i, v := range visits {
@@ -266,7 +386,7 @@ func BenchmarkMessageDelivery(b *testing.B) {
 	for _, n := range []int{1, 32, 128} {
 		b.Run(fmt.Sprint(n), func(b *testing.B) {
 			q := &countedQueries{DB: db}
-			r := messageRenderer{db: q, cache: cache.NewMemory[string](1 << 20)}
+			r := messageRenderer{db: q}
 			event := cable.Message{Payload: []byte(`{"action":"append","id":1}`)}
 			for b.Loop() {
 				event.Position++

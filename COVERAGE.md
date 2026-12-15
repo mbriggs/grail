@@ -1913,6 +1913,18 @@ PostgreSQL. Three runs of 200 iterations gave medians of 201 and 199 µs,
 44,266 and 42,981 bytes, 545 and 540 allocations. Timing ranges overlap.
 The benchmark excludes network framing and live delivery.
 
+### Message replay after edits
+
+Solid Cable retains the payload supplied by the broadcaster. Campfire
+on Grail stores an action and message ID, so replay reads the current
+record. [TestMessageReplay](examples/campfire/web/message_stream_test.go)
+compares warm and cold renderers in one process with the PostgreSQL
+timeline after an edit and deletion. Removing membership denies both
+replay and a fresh download. This cannot retract a download in progress
+or prevent revocation between the final check and a socket write.
+[Fan-out measurements](examples/campfire/PORT.md#replaying-a-changed-message)
+separate overlapping work from later replays.
+
 ## Verified slices
 
 | Area | Reference | Evidence |

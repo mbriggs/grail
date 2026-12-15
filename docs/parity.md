@@ -9,9 +9,10 @@ that weights a working lease protocol against a missing mailer.
 **The main gap is delivery to application developers.** A new shop can
 save a typed record, detect a stale edit and enqueue a PostgreSQL or SQLite job. It
 can now use public controller actions, typed HTML pages and rollback-safe
-error matching. All three examples now use public packages in production. A remaining gap is composition. Testing an upload, a signed
-reference and a broadcast separately does not prove a former member
-cannot see an attachment on replay.
+error matching. All three examples now use public packages in production.
+[Campfire replay](../COVERAGE.md#message-replay-after-edits) now checks
+attachment removal and revoked access together. A revocation can still
+race a socket write after the final membership check.
 
 ## What was compared
 

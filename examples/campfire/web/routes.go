@@ -155,7 +155,7 @@ func (c Config) Routes(db *pgxpool.Pool) *Handler {
 		streams, stop := context.WithCancel(context.Background())
 		handler.stopStreams = stop
 		a.shutdown = streams.Done()
-		a.changes = &messageRenderer{db: db, links: a.links, cache: cache.NewMemory[string](16 << 20)}
+		a.changes = &messageRenderer{db: db, links: a.links}
 		a.remote = cable.Stream{Source: cable.Postgres{DB: db}, Hub: a.cable, PollInterval: 5 * time.Second}.Shared()
 		handler.sockets = &actioncable.Server{Origin: a.origin, Connect: a.connectCable}
 		root.Handle("GET /cable", handler.sockets)

@@ -9,14 +9,13 @@ A checked item moves to the [coverage ledger](../COVERAGE.md) with its
 regression and limits. Earlier trials remain in the [view study](view-study.md),
 [record study](record.md) and [formal investigation](formal.md).
 
-## Now · Recheck replay after a message changes
+## Now · Preserve report windows across queued jobs
 
-- [ ] **Retained room events.** Exercise [Campfire delivery](../examples/campfire/web/message_stream.go)
-  when the original article is cached and the message is later edited
-  or deleted. Compare a replay on a warm replica with a cold one and
-  the current timeline. Check attachment access after revocation and
-  keep [signed mention checks](../examples/campfire/PORT.md#replaying-a-mention)
-  intact. Measure fan-out and queries before changing cache policy.
+- [ ] **Calendar arithmetic.** Extend the [Stockroom report](../examples/store/report_test.go)
+  comparison to SQLite workers and live Active Job serialization. Compare
+  local closing times and instants across daylight saving changes and month
+  ends. Reverse mixed units to expose lost ordering and check negative
+  lookbacks. Reuse the existing duration and zoned time arguments.
 
 ## Before release · Operate a port
 

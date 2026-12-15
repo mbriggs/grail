@@ -14,7 +14,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/cable"
-	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
@@ -348,7 +347,7 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 	}
 	checkAlert := exerciseAlerts(t, db, row, v)
 	// A replay of the same event must resolve current membership again.
-	renderer := messageRenderer{db: db, links: v, cache: cache.NewMemory[string](1 << 20)}
+	renderer := messageRenderer{db: db, links: v}
 	payload, err := json.Marshal(map[string]any{"action": "replace", "id": row.ID})
 	if err != nil {
 		t.Fatal(err)

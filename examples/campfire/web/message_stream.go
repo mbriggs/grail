@@ -12,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/cable"
-	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/signed"
@@ -25,26 +24,20 @@ import (
 type messageRenderer struct {
 	db      record.DB
 	links   *signed.Verifier[string]
-	cache   *cache.Memory[string]
 	pending singleflight.Group
 	mu      sync.Mutex
 	waiting *visitBatch
 }
 
+// A retained position names a change, not immutable HTML. Share only
+// overlapping loads. A replay after completion must read the message again.
 func (r *messageRenderer) render(room int64, event cable.Message) (string, error) {
 	key := fmt.Sprintf("%d/%d", room, event.Position)
 	value, err, _ := r.pending.Do(key, func() (any, error) {
-		if html, ok := r.cache.Get(key); ok {
-			return html, nil
-		}
 		// One socket leaving cannot cancel a render needed by its peers.
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
-		out, err := r.fragment(ctx, room, event.Payload)
-		if html, ok := out.(string); ok && err == nil {
-			r.cache.Set(key, html, 5*time.Second)
-		}
-		return out, err
+		return r.fragment(ctx, room, event.Payload)
 	})
 	if err != nil {
 		return "", err
