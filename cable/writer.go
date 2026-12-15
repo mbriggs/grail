@@ -36,13 +36,13 @@ type WriterOptions struct {
 // Writer batches accepted broadcasts in a background goroutine. Enqueue
 // acknowledges a memory copy. Use BroadcastBatch for durable acknowledgement.
 type Writer struct {
-	store    BatchStore
-	options  WriterOptions
-	queue    chan Broadcast
-	done     chan struct{}
-	mu       sync.Mutex
-	stopped  bool
-	firstErr error
+	store     BatchStore
+	options   WriterOptions
+	queue     chan Broadcast
+	done      chan struct{}
+	mu        sync.Mutex
+	trimUntil time.Time // nonzero once Close stops admission
+	firstErr  error
 }
 
 func NewWriter(store BatchStore, options WriterOptions) (*Writer, error) {
@@ -81,7 +81,7 @@ func (w *Writer) Enqueue(topic string, payload []byte) error {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.stopped {
+	if !w.trimUntil.IsZero() {
 		return ErrStopped
 	}
 	if len(w.queue) == cap(w.queue) {
@@ -91,13 +91,14 @@ func (w *Writer) Enqueue(topic string, payload []byte) error {
 	return nil
 }
 
-// Close rejects future messages and waits for accepted batches and trims.
+// Close rejects future messages and drains accepted batches. Background
+// trims share one final Timeout from the first Close, then skip the backlog.
 // A canceled wait leaves the drain running. Subsequent Close calls can wait
 // again and retrieve the first asynchronous failure.
 func (w *Writer) Close(ctx context.Context) error {
 	w.mu.Lock()
-	if !w.stopped {
-		w.stopped = true
+	if w.trimUntil.IsZero() {
+		w.trimUntil = time.Now().Add(w.options.Timeout)
 		close(w.queue)
 	}
 	w.mu.Unlock()
@@ -132,6 +133,26 @@ func (w *Writer) trim(ctx context.Context) error {
 	return err
 }
 
+func (w *Writer) runTrims(trims <-chan struct{}) {
+	for range trims {
+		w.mu.Lock()
+		deadline := w.trimUntil
+		now := time.Now()
+		w.mu.Unlock()
+		if deadline.IsZero() {
+			deadline = now.Add(w.options.Timeout)
+		} else if !now.Before(deadline) {
+			return
+		}
+		ctx, cancel := context.WithDeadline(context.Background(), deadline)
+		err := w.trim(ctx)
+		cancel()
+		if err != nil {
+			w.report(err)
+		}
+	}
+}
+
 func (w *Writer) run() {
 	defer close(w.done)
 	var trims chan struct{}
@@ -140,14 +161,7 @@ func (w *Writer) run() {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			for range trims {
-				ctx, cancel := context.WithTimeout(context.Background(), w.options.Timeout)
-				err := w.trim(ctx)
-				cancel()
-				if err != nil {
-					w.report(err)
-				}
-			}
+			w.runTrims(trims)
 		}()
 		defer func() { close(trims); <-done }()
 	}

@@ -6,6 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/mbriggs/grail/cable"
@@ -98,4 +99,37 @@ func TestWriterBackpressureAndFailure(t *testing.T) {
 	if !errors.Is(w.Close(t.Context()), boom) || failures.Load() != 2 {
 		t.Fatal("did not report errors")
 	}
+}
+
+type stalledTrim struct {
+	recorder
+	started chan struct{}
+}
+
+func (s *stalledTrim) Trim(ctx context.Context, _ time.Time, _ int) (int64, error) {
+	if s.trims.Add(1) == 1 {
+		close(s.started)
+	}
+	<-ctx.Done()
+	return 0, ctx.Err()
+}
+
+func TestWriterTrimShutdown(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := &stalledTrim{started: make(chan struct{})}
+		w, err := cable.NewWriter(store, cable.WriterOptions{BatchSize: 1, Retention: time.Hour, TrimBatch: 1, Timeout: time.Second})
+		check(t, err)
+		check(t, w.Enqueue("room", nil))
+		<-store.started
+		for range 50 {
+			check(t, w.Enqueue("room", nil))
+		}
+		start := time.Now()
+		if err := w.Close(t.Context()); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("trim error: %v", err)
+		}
+		if elapsed := time.Since(start); elapsed > time.Second || len(store.batches) != 51 || store.trims.Load() != 1 {
+			t.Fatalf("shutdown took %v for %d batches, %d stalled trims", elapsed, len(store.batches), store.trims.Load())
+		}
+	})
 }

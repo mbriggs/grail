@@ -486,6 +486,18 @@ allocation costs were not measured.
 
 ## Solid Cable drain
 
+[SQLite batches](cable/messages_test.go) at 1,024 direct pairs and 1,025
+packed pairs each produced one distinct creation timestamp across three
+topics. Both use one INSERT with the database clock default. The existing
+exclusive trim boundary check covers eligibility at the next nanosecond.
+
+[Stalled maintenance](cable/writer_test.go) took 101 virtual seconds for
+one active and 100 queued trims at a one-second timeout. With a shared
+shutdown deadline the same store receives all 51 broadcasts and one
+timed-out trim. Solid Cable waits for its background executor by default.
+Grail bounds optional maintenance while preserving the accepted writes.
+A custom store that ignores cancellation can still stall its goroutine.
+
 [The PostgreSQL comparison](cable/solid_test.go) runs the pinned Solid
 Cable writer, message model and two [listener threads](cable/testdata/solid_cable.rb)
 alongside Grail's writer and shared stream. Both start with existing

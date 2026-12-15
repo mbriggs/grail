@@ -72,6 +72,8 @@ github.com/mbriggs/grail/cache.TestLateLeaseRelease
 github.com/mbriggs/grail/cache.TestLeaseCleanupFailure
 github.com/mbriggs/grail/cache.TestCacheLifetime
 github.com/mbriggs/grail/cache.TestMaintainSQLite
+github.com/mbriggs/grail/cable.TestSQLiteBatchTimestamp
+github.com/mbriggs/grail/cable.TestWriterTrimShutdown
 github.com/mbriggs/grail/cable.TestSharedFanout
 github.com/mbriggs/grail/cable.TestSharedCancelRetry
 github.com/mbriggs/grail/web.TestShutdownDrainsActiveRequest

@@ -17,8 +17,7 @@ still untested. Link the regression in [coverage](../COVERAGE.md) or
 Move capability requests to the relevant workflow below. A proposed patch
 in the review is a hypothesis.
 
-- [ ] **Keep realtime delivery bounded.** Check SQLite batch timestamps
-  for both input paths. Stall trim and socket writes during shutdown.
+- [ ] **Keep realtime delivery bounded.** Stall socket writes during shutdown.
   Inject callback failures around confirmation and revocation. Assert
   disconnect policy, reader exit and no delivery after removal.
 - [ ] **Separate rendering from delivery failures.** Fail a response

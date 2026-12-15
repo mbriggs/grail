@@ -645,3 +645,28 @@ func trimAge(t *testing.T, store interface {
 		t.Fatal(rows, err)
 	}
 }
+
+func TestSQLiteBatchTimestamp(t *testing.T) {
+	for _, size := range []int{1024, 1025} {
+		t.Run(strconv.Itoa(size), func(t *testing.T) {
+			ctx := t.Context()
+			path := filepath.Join(t.TempDir(), "batch.sqlite3")
+			r := migrate.Runner{SQLitePath: path, Sources: []fs.FS{cable.SQLiteMigrations()}}
+			check(t, r.Migrate(ctx))
+			db, err := sql.Open("sqlite", path)
+			check(t, err)
+			defer db.Close()
+			batch := make([]cable.Broadcast, size)
+			for i := range batch {
+				batch[i].Topic = strconv.Itoa(i % 3)
+			}
+			log := cable.SQLite{DB: db}
+			check(t, log.BroadcastBatch(ctx, batch))
+			var count, topics, stamps int
+			check(t, db.QueryRowContext(ctx, "SELECT count(*),count(DISTINCT topic),count(DISTINCT created_at) FROM grail_cable_messages").Scan(&count, &topics, &stamps))
+			if count != size || topics != 3 || stamps != 1 {
+				t.Fatalf("%d rows, %d topics, %d timestamps", count, topics, stamps)
+			}
+		})
+	}
+}
