@@ -6,7 +6,7 @@ at risk, the evidence we can establish and the complexity we can remove.
 
 The verification and build baselines are in place. Follow Stockroom and
 Campfire requests through controllers, views and forms, starting with
-redirect and frame boundaries. Use the [fixed workloads](record.md#pointer-tag-baseline)
+typed view entry points. Use the [fixed workloads](record.md#pointer-tag-baseline)
 to assess the cost of new public APIs.
 Fix reproduced correctness defects as they surface. Close items with
 evidence in the [coverage ledger](../COVERAGE.md), [record specification](record.md)
@@ -191,11 +191,9 @@ application before promoting shared controller and form conventions.
   exercise typed actions and staged responses. [Fault tests](../internal/dispatch/dispatch_test.go)
   check cancellation, overlapping requests and nested failure. Remove
   the adapter overhead before promoting these conventions.
-- [ ] **Response boundaries (D45).** Compare 302 and 303 after writes,
-  unsafe destinations and header injection. Exercise 204, 401, 409 and
-  429 responses, layout-free frames, streams, conditional GETs across
-  flash and template changes, and combined Vary fields. Keep SSE and
-  range downloads working through direct handlers.
+- [x] **Response boundaries (D45).** [HTTP and Chromium](../COVERAGE.md#response-boundaries)
+  cover redirect methods, local destinations, frame variation, notices
+  and conditional responses. Streaming and range handlers remain direct.
 - [ ] **Entry points (D43).** Compare implicit, explicit error-page
   and helper renders before the first request. Reject mismatched data
   and receiver types on startup and reload. Exercise a common layout

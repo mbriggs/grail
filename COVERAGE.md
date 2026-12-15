@@ -53,6 +53,34 @@ compares 32 rendered forms byte for byte. The application still serves
 its existing templates. The [view verification plan](docs/roadmap.md#evidence-required-for-the-view-layer)
 tracks the remaining browser, reference, reload and layout checks.
 
+## Response boundaries
+
+[Local redirects](internal/dispatch/redirect.go) accept root-relative paths.
+They reject absolute URLs even with a matching host. Rails
+`ActionController::Redirecting#url_from` also permits matching hosts.
+Validate percent escapes once, reject controls, backslashes, network paths
+and dot segments, and preserve the serialized query and fragment. This
+avoids Go's path cleanup turning `/items#part/../section` into `/section`.
+[Redirect tests](internal/dispatch/redirect_test.go) cover failure after
+staging a cookie. [Chromium](internal/dispatch/testdata/redirect.mjs) uses
+trusted proxy headers, rejects unsafe inputs and follows POST with GET
+for both 302 and 303. DELETE stays DELETE after Campfire's explicit 302
+and becomes GET after Stockroom's default 303. Run `bin/verify external`
+with Playwright configured. Existing direct handlers still own their
+destinations. The local helper stays internal.
+
+[Revalidation](internal/dispatch/response_test.go) covers a changed
+template, an encrypted notice appearing and disappearing, and deleting
+the notice cookie even on 304. [Message edits](examples/campfire/messages_test.go)
+exercise layout-free frames, 422 redisplay and preserving an existing
+Accept variation. The same suite covers empty timelines (204) and
+viewer-specific validators. [Sign-in](examples/campfire/campfire_test.go),
+[stale edits](examples/store/store_test.go) and
+[invitation limits](examples/campfire/limit_test.go) exercise 401, 409
+and 429. [Turbo Streams](examples/campfire/notices_test.go),
+[SSE](examples/campfire/events_test.go) and
+[audio ranges](examples/campfire/media_test.go) still use direct handlers.
+
 ## Controller dispatch
 
 [Stockroom HTTP tests](examples/store/store_test.go) cover invalid IDs,

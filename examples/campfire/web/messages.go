@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"grail/examples/campfire/chat"
+	"grail/internal/dispatch"
 	"grail/record"
 	"grail/web"
 )
@@ -162,10 +163,9 @@ func (a *app) createMessage(w http.ResponseWriter, r *http.Request, q roomReques
 	if web.Negotiate(r, web.HTML, web.TurboStream) == web.TurboStream {
 		created.Creator = q.user
 		a.writeChange(w, r, "append", created.ID, created)
-	} else {
-		http.Redirect(w, r, web.Paths("/rooms").Show(q.roomID), 302)
+		return nil
 	}
-	return nil
+	return dispatch.Redirect(w, r, web.Paths("/rooms").Show(q.roomID), http.StatusFound)
 }
 
 func (a *app) updateMessage(w http.ResponseWriter, r *http.Request, q messageRequest) error {
@@ -179,8 +179,7 @@ func (a *app) updateMessage(w http.ResponseWriter, r *http.Request, q messageReq
 	if err != nil {
 		return err
 	}
-	http.Redirect(w, r, r.URL.Path, 302)
-	return nil
+	return dispatch.Redirect(w, r, r.URL.EscapedPath(), http.StatusFound)
 }
 
 func (a *app) destroyMessage(w http.ResponseWriter, r *http.Request, q messageRequest) error {
@@ -190,10 +189,9 @@ func (a *app) destroyMessage(w http.ResponseWriter, r *http.Request, q messageRe
 	w.Header().Add("Vary", "Accept")
 	if web.Negotiate(r, web.HTML, web.TurboStream) == web.TurboStream {
 		a.writeChange(w, r, "remove", q.messageID, chat.Message{})
-	} else {
-		http.Redirect(w, r, web.Paths("/rooms").Show(q.roomID), 302)
+		return nil
 	}
-	return nil
+	return dispatch.Redirect(w, r, web.Paths("/rooms").Show(q.roomID), http.StatusFound)
 }
 
 func (a *app) showMessage(w http.ResponseWriter, r *http.Request, q messageRequest) error {

@@ -305,14 +305,25 @@ func TestMessageEditFrame(t *testing.T) {
 	expect(t, b.request("/rooms/1/messages", url.Values{"message[body]": {"<b>Original</b>"}, "message[format]": {"html"}}, nil), 302, "/rooms/1")
 	full := b.request(path+"/edit", nil, nil)
 	expect(t, full, 200, "")
+	if full.Header().Get("Vary") != "Turbo-Frame" {
+		t.Fatal(full.Header())
+	}
 	handler := b.handler
 	frame := "edit_message_1"
 	b.handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Add("Vary", "Accept")
 		r.Header.Set("Turbo-Frame", frame)
 		handler.ServeHTTP(w, r)
 	})
 	part := b.request(path+"/edit", nil, nil)
 	expect(t, part, 200, "")
+	checkVary := func(w *httptest.ResponseRecorder) {
+		t.Helper()
+		if got := strings.Join(w.Header().Values("Vary"), ","); got != "Accept,Turbo-Frame" {
+			t.Errorf("frame variation %q", got)
+		}
+	}
+	checkVary(part)
 	normalize := func(s string) string { return csrf.ReplaceAllString(s, "TOKEN") }
 	html := part.Body.String()
 	if !strings.HasPrefix(html, `<turbo-frame id="edit_message_1"`) || !csrf.MatchString(html) ||
@@ -327,6 +338,7 @@ func TestMessageEditFrame(t *testing.T) {
 		frame = requested
 		bad := b.requestFile(path, url.Values{"_method": {"PATCH"}, "message[body]": {raw}, "message[remove_attachment]": {"1"}}, attachmentField, "test.txt", []byte("conflict"))
 		expect(t, bad, 422, "")
+		checkVary(bad)
 		body := bad.Body.String()
 		if strings.Contains(body, "<!doctype html>") != (frame != "edit_message_1") || !strings.Contains(body, `role="alert"`) {
 			t.Fatalf("wrong error response for %s", frame)

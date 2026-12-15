@@ -41,8 +41,7 @@ func (c Products) redirectTo(r *http.Request, path, text string) dispatch.Respon
 		if err := c.notices.Commit(w, r, &flash); err != nil {
 			return err
 		}
-		http.Redirect(w, r, path, http.StatusSeeOther)
-		return nil
+		return dispatch.Redirect(w, r, path, 0)
 	}
 }
 
