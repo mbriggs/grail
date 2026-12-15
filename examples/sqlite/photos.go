@@ -43,7 +43,7 @@ func (p Photos) Upload(ctx context.Context, src io.Reader, digest [32]byte) (Pho
 	if err != nil {
 		return Photo{}, err
 	}
-	if err := p.publish(ctx, src, photoUpload{Key: photo.key, Digest: digest}); err != nil {
+	if err := p.publish(ctx, src, photoUpload{photo.key, storage.DirectUpload{Digest: digest}}); err != nil {
 		return Photo{}, err
 	}
 	return photo, nil
@@ -69,9 +69,8 @@ func (p Photos) reserve() (Photo, error) {
 }
 
 type photoUpload struct {
-	Key, Media string
-	Size       int64
-	Digest     [32]byte
+	Key string
+	storage.DirectUpload
 }
 
 // Retries share a signed digest and key. Each writer stages separately.

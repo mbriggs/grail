@@ -376,7 +376,7 @@ so this design would stall writes with a slow remote provider.
 ### Direct browser uploads
 
 [Photos.Editor](direct.go) runs a photo edit with the Rails Active Storage
-JavaScript client. The shop still owns its files and its authorization
+JavaScript client and [Grail’s direct upload checks](../../storage/README.md#direct-browser-uploads). The shop owns its files and its authorization
 policy. To try it, use the Photos value above and mount the editor on a
 fresh mux. Serve the Active Storage browser bundle from your assets.
 The [Chromium test](direct_test.go) uses the script directly from Rails.

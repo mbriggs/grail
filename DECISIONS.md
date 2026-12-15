@@ -1903,6 +1903,28 @@ This preserves transaction identity and leaves timing, output and
 redaction policy visible in the application. It costs some setup per app
 and does not provide a universal SQL hook across drivers.
 
+### D65. Which attachment operations belong in storage?
+
+Share the HTTP transfer rules. Campfire calls `storage.ServeDownload`
+after checking membership and revision. Both apps use `storage.ServePNG`
+for previews. The default single range follows Active Storage. Keeping
+every original binary avoids a second policy for interpreting untrusted
+media. Applications that need an inline original can choose a separate
+handler after validating its format.
+
+For a Rails browser upload, parse SHA-256 metadata, sign the returned
+`storage.DirectUpload` with a server-selected key, then use `Accepts` to
+check PUT headers. Applications choose keys and expiries, inspect the
+bytes, publish and authorize attachment. A PUT grant alone cannot edit
+a record. Keep a separate purpose for the final form and bind that grant
+to its editor and expected revision.
+
+PostgreSQL revokes access between chunks by checking membership and row
+identity. Local files need atomic publication and a sweep synchronized
+with attachment. Putting those operations behind one provider interface
+would conceal which writes can roll back. Revisit the boundary with a
+remote service where publication and cleanup fail independently.
+
 ## Pending
 
 None.

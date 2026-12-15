@@ -2,8 +2,6 @@ package sqlite
 
 import (
 	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"html/template"
 	"io"
@@ -19,6 +17,7 @@ import (
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
+	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -99,12 +98,6 @@ func (e photoEditor) form(w http.ResponseWriter, r *http.Request) {
 	}{product, web.Token(r)})
 }
 
-type blobInfo struct {
-	Size     int64  `json:"byte_size"`
-	Checksum string `json:"checksum"`
-	Media    string `json:"content_type"`
-}
-
 func (e photoEditor) reserveUpload(w http.ResponseWriter, r *http.Request) {
 	id, user := e.editor(w, r)
 	if user == "" {
@@ -115,23 +108,17 @@ func (e photoEditor) reserveUpload(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	var req struct{ Blob blobInfo }
 	data, err := io.ReadAll(r.Body)
 	if err != nil {
 		web.Failure(w, r, err)
 		return
 	}
-	if json.Unmarshal(data, &req) != nil {
+	upload, err := storage.ParseDirectUpload(data, photoLimit)
+	if err != nil && !errors.Is(err, storage.ErrInvalidUpload) {
 		w.WriteHeader(400)
 		return
 	}
-	b := req.Blob
-	digest, err := base64.StdEncoding.Strict().DecodeString(strings.TrimPrefix(b.Checksum, "sha256:"))
-	if err != nil || len(digest) != 32 || b.Checksum != "sha256:"+base64.StdEncoding.EncodeToString(digest) {
-		w.WriteHeader(422)
-		return
-	}
-	if b.Size < 1 || b.Size > photoLimit || b.Media != "image/png" && b.Media != "image/jpeg" {
+	if err != nil || upload.Media != "image/png" && upload.Media != "image/jpeg" {
 		w.WriteHeader(422)
 		return
 	}
@@ -150,7 +137,7 @@ func (e photoEditor) reserveUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
-	put, err := e.uploads.SignURL(photoUpload{photo.key, b.Media, b.Size, [32]byte(digest)}, now.Add(5*time.Minute))
+	put, err := e.uploads.SignURL(photoUpload{photo.key, upload}, now.Add(5*time.Minute))
 	if err != nil {
 		web.Failure(w, r, err)
 		return
@@ -160,8 +147,9 @@ func (e photoEditor) reserveUpload(w http.ResponseWriter, r *http.Request) {
 		web.Failure(w, r, err)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{"signed_id": link, "direct_upload": map[string]any{"url": "/uploads/" + put, "headers": map[string]string{"Content-Type": b.Media}}})
+	if err := upload.Respond(w, link, "/uploads/"+put); err != nil {
+		report.Send(r.Context(), err, report.Options{Source: "photo.reservation", Unhandled: true})
+	}
 }
 
 func (e photoEditor) put(w http.ResponseWriter, r *http.Request) {
@@ -171,7 +159,7 @@ func (e photoEditor) put(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if r.ContentLength != grant.Size || r.Header.Get("Content-Type") != grant.Media {
+	if !grant.Accepts(r) {
 		w.WriteHeader(422)
 		return
 	}

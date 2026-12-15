@@ -54,10 +54,11 @@ handlers for streaming and other paths where they are simpler.
 - [x] **Observability.** [Stockroom](../COVERAGE.md#request-correlation)
   correlates HTTP, SQL, enqueue, retry and delivery. Tests check redaction,
   cancellation and nested attempts using pgx and scoped subscribers.
-- [ ] **Storage.** Compare Campfire downloads and SQLite direct uploads
-  with Active Storage. Exercise authorization, range handling, signed
-  access, interrupted publication, variants and purge. Extract shared
-  mechanics under [D20](../DECISIONS.md#d20-grail-owns-conventions-and-lifecycle).
+- [x] **Storage.** [Downloads](../COVERAGE.md#attachment-downloads) and
+  [direct uploads](../COVERAGE.md#direct-browser-uploads) share HTTP
+  behavior under [D65](../DECISIONS.md#d65-which-attachment-operations-belong-in-storage).
+  Both stores exercise revocation, variants and purge. SQLite also covers
+  [interrupted publication](../COVERAGE.md#interrupted-photo-publication).
 
 Close with a fresh developer or agent building a working flow from the
 public guides alone. Record glue code, edit-to-test time and every place

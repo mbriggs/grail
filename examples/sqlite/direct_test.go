@@ -49,6 +49,12 @@ func TestBrowserDirectPhoto(t *testing.T) {
 	}
 }
 
+type blobInfo struct {
+	Size     int64  `json:"byte_size"`
+	Checksum string `json:"checksum"`
+	Media    string `json:"content_type"`
+}
+
 type reservation struct {
 	ID     string `json:"signed_id"`
 	Direct struct {
@@ -169,6 +175,14 @@ func TestDirectPhoto(t *testing.T) {
 	c.save("staff", "1", wrong.ID, 422)
 	ticket := c.reserve(info, 200)
 	target := ticket.Direct.URL
+	ambiguous := httptest.NewRequestWithContext(t.Context(), "PUT", target, bytes.NewReader(data))
+	ambiguous.Header.Add("Content-Type", info.Media)
+	ambiguous.Header.Add("Content-Type", "image/jpeg")
+	rejected := httptest.NewRecorder()
+	c.handler.ServeHTTP(rejected, ambiguous)
+	if rejected.Code != 422 {
+		t.Fatalf("conflicting media types returned %d", rejected.Code)
+	}
 	c.request("PUT", target, "", info.Media, data[1:], 422)
 	c.request("PUT", target, "", "image/jpeg", data, 422)
 	c.request("PUT", target, "", info.Media, make([]byte, len(data)), 422)

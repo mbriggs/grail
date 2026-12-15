@@ -25,6 +25,7 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/signed"
+	"github.com/mbriggs/grail/storage"
 	driver "modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
@@ -256,7 +257,7 @@ func TestPhotoStagingRecovery(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		defer reader.Close()
-		done <- a.publish(t.Context(), reader, photoUpload{Key: photo.key, Digest: sha256.Sum256(data)})
+		done <- a.publish(t.Context(), reader, photoUpload{photo.key, storage.DirectUpload{Digest: sha256.Sum256(data)}})
 	}()
 	if _, err := writer.Write(data); err != nil {
 		t.Fatal(err)

@@ -753,6 +753,20 @@ The [shop guide](examples/sqlite/README.md#direct-browser-uploads) describes
 the JPEG and PNG policy. The browser case uses PNG on local disk. No remote
 provider, MD5 client or resumable upload was exercised.
 
+[Shared direct upload metadata](storage/direct.go) replaced the SQLite
+editor's local decoder and response map. A PUT with conflicting media
+headers returned 204 before the check. It now fails before publication.
+[The fuzz target](storage/direct_test.go) sends parsed metadata through
+JSON and an HTTP write/read round trip. Seeds caught whitespace trimming
+and a header outside the browser byte-string range. A local 15-second
+run completed 390,154 executions. The browser test separately runs the
+real Rails client. The fuzzer does not run JavaScript.
+
+The change adds 78 framework lines for the grant, parser, response and
+header checks, removes 13 net production lines from the shop and adds
+93 net test lines. SQL and generated records stay unchanged. Build size,
+compile time and allocations were unmeasured.
+
 ## Interrupted photo publication
 
 Rails' `activestorage/test/models/blob_test.rb` checks that purge preserves

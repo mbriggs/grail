@@ -27,3 +27,36 @@ connection or owns authorization.
 and file identity on every new database chunk. [SQLite inventory](../examples/sqlite/photos.go)
 verifies an expiring link and a live attachment before opening a cached
 variant. Removing a link cannot take back bytes already sent.
+
+## Direct browser uploads
+
+The [SQLite photo editor](../examples/sqlite/direct.go) accepts Rails'
+`activestorage.js` with `data-checksum-algorithm="sha256"`. It uses three
+different [signed messages](../signed/README.md) for upload, attachment
+and viewing. Keep the upload key independent of the browser's filename.
+
+1. Authenticate the metadata POST, check CSRF and bound the JSON body.
+   Call `upload, err := storage.ParseDirectUpload(data, 5<<20)`. Reject
+   malformed JSON with 400 and `storage.ErrInvalidUpload` with 422.
+   Check `upload.Media` against the application's allowlist. The limits
+   here cover a nonempty single file and a canonical SHA-256 checksum.
+2. Reserve a unique storage key. Sign the key and the complete
+   `storage.DirectUpload` together for a short-lived PUT. Separately sign
+   the key, editor identity, target record and expected version for
+   attachment. Return `upload.Respond(w, signedID, putURL)` to the browser.
+   A write error here can leave an unused reservation for cleanup.
+3. On PUT, verify the signature, expiry and key first. Reject a request
+   unless `upload.Accepts(r)` matches the method, length and single media
+   type. Stage at most `upload.Size+1` bytes. Check the actual size,
+   compare SHA-256 with `upload.Digest` and validate the content before
+   publication. The signed metadata alone cannot prove what arrived.
+   A retry must never overwrite the published original.
+4. On final submit, recheck authorization, verify the attachment grant
+   and confirm publication inside the write transaction. Issue a fresh
+   download link for the attachment. Recheck live references before
+   purging an abandoned original or any derived preview.
+
+[Local publication and sweep](../examples/sqlite/photos.go) use a rooted
+directory, hard links and SQLite's writer lock. Campfire stores the
+bytes in PostgreSQL and rolls them back with the message. Neither
+workflow requires a global blob table.
