@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -91,6 +92,13 @@ func TestNewApp(t *testing.T) {
 			}
 			edit("domain/product.go", "return errs", `if in.InventoryCount < 0 { errs.Add(Products.InventoryCount, "Cannot have negative stock.") }
  return errs`)
+			edit("web/products.go", "c.save(w, r, 0)", `w.Header().Set("Cache-Control", "private, no-store")
+ c.save(w, r, 0)`)
+			controller := filepath.Join(app, "web/products.go")
+			edited, err := os.ReadFile(controller)
+			if err != nil {
+				t.Fatal(err)
+			}
 			edit("web/products_test.go", `path := request(base, values, 303)`, `if !strings.Contains(request(base,url.Values{"product[name]":{"Cup"},"product[inventory_count]":{"-1"}},422).Body.String(),"Cannot have negative stock.") { t.Fatal("custom validation missing") }
  for _, raw := range [][]string{{"2","3"},{"7<bad>"},{}} {
     rejected:=request(base,url.Values{"product[name]":{"Cup"},"product[inventory_count]":raw},422).Body.String()
@@ -109,6 +117,9 @@ func TestNewApp(t *testing.T) {
 			checkProductEdits(t, app, backend, edit)
 			inApp("db:migrate")
 			inApp("db:generate", "--check")
+			if got, err := os.ReadFile(controller); err != nil || !bytes.Equal(got, edited) {
+				t.Fatalf("scaffolding or record regeneration changed the edited controller: %v", err)
+			}
 			command("go", subTest...)
 		})
 	}

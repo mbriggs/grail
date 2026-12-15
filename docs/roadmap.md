@@ -383,6 +383,10 @@ can involve a package, editable generated code or a library integration.
   cover throttling, capture rollback and retry, single use and session
   rotation. [Chromium](../examples/campfire/testdata/password_reset.mjs)
   follows the link back to the requested profile and checks cookie cleanup.
+- [x] **Editable sessions trial.** [Two fresh apps](../COVERAGE.md#editable-session-handlers)
+  exercised login, session binding, revocation, expiry and throttling.
+  [Scaffold tests](../cmd/grail/new_test.go) preserve controller edits
+  through a second scaffold and schema regeneration.
 - [ ] **Generated authentication.** Use the mail integration to deliver
   password resets. Exercise throttling, return paths, rotation, revocation
   and expiry. Regenerate records without overwriting editable handlers.

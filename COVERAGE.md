@@ -261,8 +261,8 @@ setup repeated ID parsing and error handling. Keep scoped reads and edit
 permission in the operation. [Campfire sign-in](examples/campfire/PORT.md#returning-after-sign-in)
 retains a signed local path for document navigations. Chromium follows
 the original query after an unsuccessful login and an intervening fetch.
-Rails stores the full request URL. The generated authentication workflow
-remains open.
+Rails stores the full request URL. A [fresh app trial](#editable-session-handlers)
+checks the session path separately. The authentication generator remains open.
 
 [Invalid IDs and wrapped missing rows](web/report_test.go) map to 404.
 A second cause overrides the usual missing row, request size and canceled
@@ -653,6 +653,30 @@ reopen a multiline bio on PostgreSQL and SQLite. Campfire's handwritten
 [profile](examples/campfire/web/templates/profile.view) and
 [message editor](examples/campfire/web/templates/_editor.view) use
 the same protective newline.
+
+## Editable session handlers
+
+At 302c9a9 two fresh apps from `grail new` used the session routes from
+Rails' `railties/lib/rails/generators/rails/authentication` and a protected
+account endpoint. The trial supplied the editable handlers and migrations
+by hand. Rails signs a session ID. These apps followed Campfire and kept
+a digest of a random cookie value in the database.
+
+After bcrypt, one INSERT SELECT rechecked ID, email and password digest
+and returned the user ID. PostgreSQL used FOR SHARE on the user. SQLite
+performed the check in the write statement. Both used generated relations
+for lookup and revocation. Three race runs per engine exercised the HTTP
+handler with a cookie jar, covering failed and successful login, session-bound
+CSRF, logout, rejected replay, a fresh token on the next login, expiry
+and the eleventh attempt in a three-minute IP window. The counter was
+process-local. These runs did not exercise simultaneous credential changes,
+return paths or reset mail.
+
+Adding a display name changed generated Go from 375 to 381 lines on
+PostgreSQL and 389 to 395 on SQLite. The edited handler stayed byte
+identical at 104 and 103 lines respectively. [TestNewApp](cmd/grail/new_test.go)
+keeps the ownership check on shipped scaffolds by editing a controller
+before adding a second resource and regenerating records on both engines.
 
 ## Scaffold onboarding
 
