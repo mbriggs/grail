@@ -113,9 +113,10 @@ independent of the renderer's measured value.
 
 [signed](../signed/README.md), [calendar](../calendar/README.md) and
 [report](../report/README.md) cover selected Active Support wire formats,
-time arithmetic and error delivery. A port still needs answers for
-translated validation messages, localized dates and numbers, filtering
-secrets from instrumentation and request-scoped state across job boundaries.
+time arithmetic and error delivery. [Stockroom](../COVERAGE.md#regional-editor) carries the editor's
+locale through validation, retries and the staff callback. The application
+chooses the translations, number format and reporting zone. Filtering
+secrets from instrumentation still needs an application check.
 The [Campfire source map](../examples/campfire/PORT.md#source-map)
 also exposes asset invalidation, browser behavior and JavaScript dependencies.
 Compare a real asset upgrade and an older open tab before adopting asset

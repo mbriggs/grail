@@ -1,4 +1,4 @@
 {% render "page", data do %}<div class="detail">
-<a class="back" href="{{view.Paths}}">← All products</a>
+<a class="back" href="{{view.Paths}}">← {% if view.French %}Tous les produits{% else %}All products{% end %}</a>
 {% if view.Alert != "" %}<p class="notice" role="alert">{{view.Alert}}</p>{% end %}
 {% yield %}</div>{% end %}

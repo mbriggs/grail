@@ -42,6 +42,13 @@ Wait for the one-minute notice lifetime to pass after the last writer switches b
 3. Supply a name and a count of 3. The server redirects to the saved product. The inventory marks it as low stock.
 4. Edit the count to 0. The status changes to out of stock. Search the name on the inventory page, then open the product and expand Delete product to remove it.
 
+Choose **Français** on a new or existing product form to try the Canadian
+French editor. The form keeps `?locale=fr-CA` through validation and
+conflict recovery. The rest of the shop stays in English. If a restock
+delivery fails, the staff report uses the submitting editor's language
+and the store's Toronto time zone. The buyer's email is independent of
+the staff language.
+
 ## Reserving stock
 
 [ReserveStock](inventory/product.go) applies a positive reservation quantity to a single product with a conditional decrement. It returns the updated product and true on success. A missing product or insufficient stock returns false without an error. The [concurrent reservation test](counters_test.go) starts two clients requesting seven units each from ten available units. One succeeds, leaving three. Inventory forms still use version-checked replacement edits.

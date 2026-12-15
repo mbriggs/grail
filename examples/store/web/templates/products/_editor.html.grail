@@ -1,9 +1,9 @@
 
-<h1>{% if data.Form.ID != 0 %}Edit product{% else %}New product{% end %}</h1>
+<h1>{{ view.Title }}</h1>
 {% render "panel", view.Submission(data) do %}
 {% if data.Version != "" %}<input type="hidden" name="version" value="{{ data.Version }}">{% end %}
 {{ view.Controls(data.Form) }}
-{% if view.Alert != "" %}<a href="{{ view.Paths.Edit(data.Form.ID) }}">Reload latest version</a>{% else %}
-<div class="actions"><button>{% if data.Form.ID != 0 %}Save changes{% else %}Create product{% end %}</button>
-<a class="button secondary" href="{% if data.Form.ID != 0 %}{{ view.Paths.Show(data.Form.ID) }}{% else %}{{ view.Paths }}{% end %}">Cancel</a></div>
+{% if view.Alert != "" %}<a href="{{ view.ReloadPath }}">{{ view.Reload }}</a>{% else %}
+<div class="actions"><button>{{ view.Submit }}</button>
+<a class="button secondary" href="{% if data.Form.ID != 0 %}{{ view.Paths.Show(data.Form.ID) }}{% else %}{{ view.Paths }}{% end %}">{{ view.Cancel }}</a></div>
 {% end %}{% end %}

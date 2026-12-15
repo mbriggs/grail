@@ -7,6 +7,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"golang.org/x/text/language"
+	"golang.org/x/text/message"
 	"grail/job"
 	"grail/mailer"
 	"grail/record"
@@ -74,12 +76,23 @@ func RestockCallbacks(db record.DB) job.Poll {
 // DeliverRestockFailure captures the original batch outcome even after manual retries.
 func DeliverRestockFailure(ctx context.Context, db record.DB) (bool, error) {
 	return failures.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, id int64, b job.BatchNotification[restockFailure]) error {
-		return mailer.Capture(ctx, tx, id, mailer.Message{
-			Recipient: "inventory@example.invalid",
-			Subject:   "Restock delivery failures for " + subjectName(b.Arguments.ProductID, b.Arguments.Name),
-			Body:      fmt.Sprintf("Batch %d failed to deliver %d of %d notifications for /products/%d", b.ID, b.Failed, b.Total, b.Arguments.ProductID),
-		})
+		return mailer.Capture(ctx, tx, id, failureNotice(ctx, b))
 	})
+}
+
+func failureNotice(ctx context.Context, b job.BatchNotification[restockFailure]) mailer.Message {
+	name := subjectName(b.Arguments.ProductID, b.Arguments.Name)
+	msg := mailer.Message{Recipient: "inventory@example.invalid"}
+	if job.CurrentEnvironment(ctx).Locale == "fr-CA" {
+		at := b.FinishedAt.In(job.Location(ctx)).Format("2006-01-02 à 15 h 04 MST")
+		fr := message.NewPrinter(language.CanadianFrench)
+		msg.Subject = "Échec des avis de retour en stock pour " + name
+		msg.Body = fr.Sprintf("Lot %s terminé le %s. %d sur %d avis non livrés. /products/%s", fmt.Sprint(b.ID), at, b.Failed, b.Total, fmt.Sprint(b.Arguments.ProductID))
+	} else {
+		msg.Subject = "Restock delivery failures for " + name
+		msg.Body = fmt.Sprintf("Batch %d failed to deliver %d of %d notifications for /products/%d", b.ID, b.Failed, b.Total, b.Arguments.ProductID)
+	}
+	return msg
 }
 
 func (p Product) enqueueRestocks(ctx context.Context, tx pgx.Tx) error {

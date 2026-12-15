@@ -60,6 +60,31 @@ source changes. Explicit low-level callers require migration.
 [PostgreSQL link deletion](record/through_test.go) checks absent and single
 links, cardinality errors on duplicates and preservation of other edges.
 
+## Regional editor
+
+[Stockroom](examples/store/locale_test.go) submits a Canadian French edit,
+recovers malformed input on 422 and retains the locale on a 409 reload link.
+[Chromium](examples/store/testdata/products.mjs) checks the language switch,
+raw value and accessible error. The locale belongs to this edit. A later
+request without it gets English. This example covers two fields and one
+staff report, without a framework translation catalog.
+
+Rails Active Job captures the zone at construction and locale at serialization.
+Grail [captures both at enqueue](job/environment_test.go). With a worker set
+to Japanese and Tokyo time, both failed delivery attempts see Canadian French
+and Toronto time. The staff notice uses batch completion time. Dropping the
+callback environment in a Go overlay made the test fail on English copy.
+[Fixed instants](examples/store/inventory/restock_locale_test.go) distinguish
+both occurrences of 01:30 in Toronto and check that only counts use French
+digit grouping. The application adds no SQL, generated code or framework API.
+
+The change adds 79 net application lines. Three short Apple M5 Pro runs
+on Go 1.27.3 put median English rejected creates at 15.8 → 17.6 µs and
+281 → 301 allocations. The editor partial went from 228 to 236 allocations.
+The shop executable grew from 26.39 to 26.76 MB. Both package archives
+grew by less than 0.1%. Compile time was unmeasured. Keep this policy
+local until a second application can justify shared helpers.
+
 ## Release checks
 
 The [build matrix](.github/workflows/verify.yml) was exercised locally on

@@ -77,6 +77,15 @@ try {
   assert.equal(await name(other).inputValue(), "Coffee")
   assert.equal(await count(other).inputValue(), "3")
   assert.equal(await other.locator('[name="version"]').inputValue(), "1")
+
+  await other.getByRole("link", {name: "Français"}).click()
+  const stock = other.getByLabel("Quantité en stock")
+  await stock.fill("douze")
+  await submit(other, "Enregistrer", 422)
+  assert.equal(await other.locator("html").getAttribute("lang"), "fr-CA")
+  assert.equal(await stock.inputValue(), "douze")
+  assert.equal(await stock.evaluate(field =>
+    document.getElementById(field.getAttribute("aria-describedby"))?.textContent), "Entrez un nombre entier positif ou nul.")
 } finally {
   await browser.close()
 }

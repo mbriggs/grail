@@ -88,6 +88,7 @@ grail/examples/campfire/web.TestHistoryRefresh
 grail/examples/campfire/web.TestMessageViewParity
 grail/examples/campfire/web.TestTimelineDuringReload
 grail/examples/campfire/web.TestRoomDocument
+grail/examples/store.TestRegionalEditor
 grail/examples/store.TestBulkPartialIndex
 grail/examples/store.TestSchemaSnapshotRoundTrip
 grail/examples/store.TestScopedDeferredTouch

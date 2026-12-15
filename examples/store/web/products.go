@@ -11,6 +11,7 @@ import (
 
 	"grail/arel"
 	"grail/examples/store/inventory"
+	"grail/job"
 	"grail/params"
 	"grail/record"
 	"grail/report"
@@ -22,9 +23,11 @@ type productsController struct {
 	DB      record.DB
 	notices *web.FlashStore[notice]
 	web.Paths
-	ID                          int64
-	Title, Notice, Alert, Token string
-	Subscription                web.Form[inventory.Subscriber]
+	ID                                 int64
+	French                             bool
+	Submit, Cancel, Reload, ReloadPath string
+	Title, Notice, Alert, Token        string
+	Subscription                       web.Form[inventory.Subscriber]
 }
 
 type notice struct {
@@ -104,10 +107,8 @@ func (c *productsController) New(ctx context.Context) (web.Response, error) {
 }
 
 func (c *productsController) editPage(p *productEditor, status int) web.Response {
-	c.Title = "New product"
-	if p.Form.ID != 0 {
-		c.Title = "Edit product"
-	}
+	p.CanSwitchLanguage = status == http.StatusOK
+	c.prepareEditor(p)
 	return page(c, editor, p, status)
 }
 
@@ -140,6 +141,12 @@ func (*productsController) Filters() web.Filters[*productsController] {
 	return web.Filters[*productsController]{{
 		Before: (*productsController).identify,
 		Only:   []string{"Show", "Edit", "Update", "Destroy", "Subscribe"},
+	}, {
+		Only: []string{"New", "Create", "Edit", "Update"},
+		Before: func(c *productsController, ctx context.Context) (web.Response, error) {
+			c.French = c.Request.URL.Query().Get("locale") == "fr-CA"
+			return nil, nil
+		},
 	}}
 }
 
@@ -194,6 +201,9 @@ func (c *productsController) Create(ctx context.Context) (web.Response, error) {
 func (c *productsController) Update(ctx context.Context) (web.Response, error) {
 	version, ok := editVersion(c.Request)
 	if !ok {
+		if c.French {
+			return reject(http.StatusBadRequest, "Version invalide."), nil
+		}
 		return reject(http.StatusBadRequest, "Invalid edit version."), nil
 	}
 	return c.save(ctx, version)
@@ -215,6 +225,15 @@ func (c *productsController) save(ctx context.Context, version int64) (web.Respo
 		p.Form = form
 		return c.editPage(&p, http.StatusUnprocessableEntity), nil
 	}
+	if c.French {
+		// Staff reports follow the submitting editor. Customer mail has
+		// its own audience and does not inherit the editor's copy.
+		scoped, err := job.WithEnvironment(ctx, job.Environment{Locale: "fr-CA", TimeZone: "America/Toronto"})
+		if err != nil {
+			return nil, err
+		}
+		ctx = scoped
+	}
 	product, err := input.SaveIfCurrent(ctx, c.DB, c.ID, version)
 	if report.Single(err) && errors.Is(err, inventory.ErrStale) {
 		p.Form = form
@@ -223,6 +242,9 @@ func (c *productsController) save(ctx context.Context, version int64) (web.Respo
 	}
 	if err != nil {
 		return nil, err
+	}
+	if c.French {
+		return c.redirectTo(c.Paths.Show(product.ID), "Produit enregistré."), nil
 	}
 	verb := "Updated"
 	if c.ID == 0 {

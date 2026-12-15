@@ -18,9 +18,8 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
 
 ## Before release · Operate a port
 
-- [ ] **Application conventions.** Port a localized form, a job carrying
-  locale and time zone, redacted request and job reports, and a rolling
-  asset update with an old tab. Verify conventional behavior before adding
+- [ ] **Application conventions.** Verify redacted request and job reports
+  and a rolling asset update with an old tab. Verify conventional behavior before adding
   helper families. Check native reads across independent databases under
   replica lag and rollback.
 - [ ] **Distribution.** Install a versioned module outside the checkout.

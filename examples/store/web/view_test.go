@@ -56,7 +56,9 @@ type editorFixture struct {
 }
 
 func (p editorFixture) controller() *productsController {
-	return &productsController{Paths: p.Paths, Token: p.Token, Alert: p.Alert}
+	c := &productsController{Paths: p.Paths, Token: p.Token, Alert: p.Alert}
+	c.prepareEditor(&p.productEditor)
+	return c
 }
 func editFixture(id int64, invalid, stale bool, name string) editorFixture {
 	p := editorFixture{Paths: "/products", Token: "X+&"}
