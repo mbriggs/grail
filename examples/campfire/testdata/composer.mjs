@@ -10,6 +10,47 @@ async function checkEditor(page, form, method, scripts) {
   assert.equal(await field.evaluate(node => node.form.elements.namedItem("_method")?.value ?? "POST"), method)
 }
 
+// The app normally navigates to a full edit page. Exercise its frame
+// response separately, using the controls Chromium associates with each form.
+async function checkFrame(page) {
+  const result = await page.evaluate(async () => {
+    const headers = {"Turbo-Frame": "edit_message_1"}
+    const url = "/rooms/1/messages/1"
+    async function read(response) {
+      const html = await response.text()
+      const doc = new DOMParser().parseFromString(html, "text/html")
+      const frame = doc.getElementById(headers["Turbo-Frame"])
+      const form = frame.querySelector("form.panel")
+      const data = new FormData(form)
+      return {
+        data, action: form.action,
+        details: {
+          status: response.status, vary: response.headers.get("Vary"),
+          root: doc.body.children.length === 1 && doc.body.firstElementChild === frame,
+          layout: !!(doc.doctype || doc.querySelector("script, meta, title")),
+          methods: data.getAll("_method"), tokens: data.getAll("authenticity_token").filter(Boolean).length,
+          body: data.getAll("message[body]"), alert: !!frame.querySelector('[role="alert"]:not([hidden])')
+        }
+      }
+    }
+    const {action, data, details} = await read(await fetch(url + "/edit", {headers}))
+    if (action !== location.origin + url) throw Error(action)
+    data.set("message[body]", "</textarea><em>discarded edit</em>")
+    data.set("message[attachment]", new File(["x"], "draft.txt"))
+    data.set("message[remove_attachment]", "1")
+    const rejected = await read(await fetch(action, {method: "POST", headers, body: data}))
+    const stored = await read(await fetch(url + "/edit", {headers}))
+    return [details, rejected.details, stored.details]
+  })
+  const original = {
+    status: 200, vary: "Turbo-Frame", root: true, layout: false,
+    methods: ["PATCH"], tokens: 1, body: ["Quick reply"], alert: false
+  }
+  assert.deepEqual(result, [original, {
+    ...original, status: 422, body: ["</textarea><em>discarded edit</em>"], alert: true
+  }, original])
+}
+
 try {
   const {ada, bea} = await sharedRoom()
   await checkEditor(ada, ".compose", "POST", ["messages", "picture", "audio", "emoji-prompt", "editor", "boosts", "composer"])
@@ -24,6 +65,7 @@ try {
   assert.equal(await text(bea, 1).innerText(), "Quick reply")
   assert.equal(await editor.innerText(), "")
 
+  await checkFrame(ada)
   await ada.getByText("Rich text", {exact: true}).click()
   await bold.click()
   await editor.pressSequentially("One")

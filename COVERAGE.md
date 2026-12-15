@@ -83,6 +83,15 @@ and 429. [Turbo Streams](examples/campfire/notices_test.go),
 
 ## Controller dispatch
 
+[Stockroom in Chrome](examples/store/testdata/products.mjs) submits
+native forms through the real router. A 422 preserves raw text and links
+the count error to its input. A corrected create consumes its notice
+once. Two tabs then submit the same version. The winner restocks the
+product and the 409 page preserves the losing draft until reload.
+[PostgreSQL assertions](examples/store/browser_test.go) check one product,
+one revision and one pending restock. Run `TestBrowserStockroom` with
+the external suite. The requests are ordered to test staleness, not lock contention.
+
 [Stockroom HTTP tests](examples/store/store_test.go) cover invalid IDs,
 rejected creates without an insert, escaped redisplay, 303 redirects and
 destination notices across replicas. [Campfire profiles](examples/campfire/profile_test.go)
@@ -262,7 +271,11 @@ compare the former templates across 64 room and 16 edit cases, allowing
 for footer script placement, layout whitespace and the textarea newline. The two paths share
 the timeline and head. [Chromium](examples/campfire/testdata/composer.mjs)
 checks script order and the browser's association of the message body,
-token and method with the submitting form.
+token and method with the submitting form. It also requests the edit
+frame by header, submits its native FormData with conflicting attachment
+instructions, and checks the layout-free 422, escaped draft and unchanged
+stored message. This exercises the frame protocol without a Turbo client.
+Run `TestBrowserComposer` with the external suite.
 
 [Campfire edit requests](examples/campfire/messages_test.go) compare the
 standalone page and the matching Turbo Frame after masking only CSRF
