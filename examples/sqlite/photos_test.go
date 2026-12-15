@@ -100,9 +100,11 @@ func TestRailsPhotoOrientation(t *testing.T) {
 		t.Fatal(err)
 	}
 	url := a.attach(t, 1, photo)
-	// Simulate a derivative created before orientation handling.
-	if err := a.Files.WriteFile(photo.key+"/256.png", samplePNG(t, 256), 0600); err != nil {
-		t.Fatal(err)
+	legacy := []string{"256.png", "256-v2.png"}
+	for _, name := range legacy {
+		if err := a.Files.WriteFile(photo.key+"/"+name, samplePNG(t, 256), 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	mux := http.NewServeMux()
 	mux.Handle("GET /photos/{token}", b)
@@ -110,15 +112,17 @@ func TestRailsPhotoOrientation(t *testing.T) {
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, httptest.NewRequest("GET", url, nil))
 		cfg, err := png.DecodeConfig(w.Body)
-		if err != nil || w.Code != 200 || cfg.Width != 170 || cfg.Height != 256 {
+		if err != nil || w.Code != 200 || cfg.Width != 171 || cfg.Height != 256 {
 			t.Fatalf("thumbnail %d: %v %v", w.Code, cfg, err)
 		}
 	}
 	if err := b.Sweep(t.Context(), time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Files.Stat(photo.key + "/256.png"); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatal("legacy preview remains", err)
+	for _, name := range legacy {
+		if _, err := a.Files.Stat(photo.key + "/" + name); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatal("legacy preview remains", name, err)
+		}
 	}
 	if _, err := a.Files.Stat(photo.key + "/" + photoThumbnail); err != nil {
 		t.Fatal(err)

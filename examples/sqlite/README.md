@@ -345,13 +345,13 @@ product ID to revoke it. An already authorized response can finish.
 Deleting a product cascades to its attachment.
 
 The shop fits the JPEG's display orientation into 256×256. The first
-request after upgrading builds `256-v2.png` from the original even if
-an earlier server left `256.png`. Signed links stay valid.
+request after upgrading builds `256-v3.png` from the original even if
+an earlier server left `256.png` or `256-v2.png`. Signed links stay valid.
 
 Run photos.Sweep(ctx, time.Now().Add(-24*time.Hour)) periodically.
 Choose a grace period longer than upload, retry, thumbnail generation
 and attachment combined. In a retained directory older than the cutoff,
-the sweep removes abandoned staging names and old `256.png` previews by
+the sweep removes abandoned staging names and both earlier preview formats by
 modification time. It keeps the original and the current thumbnail. A writer
 stalled longer than the grace period can lose its temporary file.
 The cutoff uses directory modification time, so a previously shared

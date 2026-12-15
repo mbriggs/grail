@@ -114,3 +114,24 @@ func FuzzPreview(f *testing.F) {
 		}
 	})
 }
+
+func TestThumbnailFit(t *testing.T) {
+	for _, tc := range []struct{ w, h, width, height, x, y int }{
+		{49, 20, 29, 29, 29, 12},
+		{20, 49, 29, 29, 12, 29},
+		{8, 3, 4, 5, 4, 2},
+		{8, 5, 4, 5, 4, 3},
+		{6, 1, 3, 3, 3, 1},
+		{9, 5, 100, 100, 9, 5},
+		{9, 5, 1, int(^uint(0) >> 1), 1, 1},
+	} {
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, tc.w, tc.h))); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := png.DecodeConfig(bytes.NewReader(Thumbnail(buf.Bytes(), tc.width, tc.height)))
+		if err != nil || cfg.Width != tc.x || cfg.Height != tc.y {
+			t.Errorf("%dx%d within %dx%d: got %dx%d, %v, want %dx%d", tc.w, tc.h, tc.width, tc.height, cfg.Width, cfg.Height, err, tc.x, tc.y)
+		}
+	}
+}

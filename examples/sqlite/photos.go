@@ -49,8 +49,8 @@ func (p Photos) Upload(src io.Reader, digest [32]byte) (Photo, error) {
 
 const photoLimit = 5 << 20
 
-// Legacy 256.png files used the stored pixel order for camera JPEGs.
-const photoThumbnail = "256-v2.png"
+// The original format ignored orientation. Version 2 truncated dimensions.
+const photoThumbnail = "256-v3.png"
 
 var errInvalidPhoto = errors.New("invalid photo")
 
@@ -173,7 +173,7 @@ func (p Photos) sweepStaging(key string, before time.Time) error {
 		return err
 	}
 	for _, file := range files {
-		if !file.Type().IsRegular() || (file.Name() != "256.png" && !stagedPhoto.MatchString(file.Name())) {
+		if !file.Type().IsRegular() || (file.Name() != "256.png" && file.Name() != "256-v2.png" && !stagedPhoto.MatchString(file.Name())) {
 			continue
 		}
 		old, err := olderThan(file, before)

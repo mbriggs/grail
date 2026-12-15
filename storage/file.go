@@ -78,12 +78,17 @@ func Thumbnail(data []byte, width, height int) []byte {
 	if orientation >= 5 {
 		w, h = h, w
 	}
-	scale := min(1, float64(width)/float64(w), float64(height)/float64(h))
-	w, h = max(1, int(float64(w)*scale)), max(1, int(float64(h)*scale))
+	// Clamp to decoded dimensions first so products fit even a 32-bit int.
+	width, height = min(w, width), min(h, height)
+	if width*h <= height*w {
+		height = max(1, (width*h+w/2)/w)
+	} else {
+		width = max(1, (height*w+h/2)/h)
+	}
 	if orientation != 1 {
-		img = orientedThumbnail(img, orientation, w, h)
-	} else if scale < 1 {
-		dst := image.NewRGBA(image.Rect(0, 0, w, h))
+		img = orientedThumbnail(img, orientation, width, height)
+	} else if width < w || height < h {
+		dst := image.NewRGBA(image.Rect(0, 0, width, height))
 		draw.ApproxBiLinear.Scale(dst, dst.Bounds(), img, b, draw.Src, nil)
 		img = dst
 	}

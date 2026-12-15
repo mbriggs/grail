@@ -735,9 +735,13 @@ Rails' Active Storage Vips analyzer tests swap axes for orientations
 [Campfire](examples/campfire/media_test.go) verifies the download bytes
 and repairs a stale preview on identical re-upload. There is no automatic
 backfill. [SQLite](examples/sqlite/photos_test.go) previously served the
-old cached PNG. It now returns 170×256 on the first and subsequent reads
-and sweeps the obsolete file. These tests use upstream images and
-expected geometry. They do not run libvips or compare PNG encoders.
+old cached PNG. It now returns 171×256 on the first and subsequent reads
+and sweeps both earlier formats. A manual `vips thumbnail` comparison on
+the mirrored-rotated fixture confirmed 171×256. [Fit tests](storage/file_test.go)
+also cover half pixels, narrow images, oversized bounds and no enlargement.
+A 49×20 source used to yield 29×11 here. Vips and the new integer fit
+both give 29×12. Automated tests use fixed geometry and do not require
+libvips or compare encoded bytes across processors.
 
 Three samples of three operations on the ordinary racecar JPEG on Go
 1.27.3 darwin/arm64 with one processor gave medians of 137.6 ms before
