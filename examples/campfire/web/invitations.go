@@ -90,7 +90,7 @@ func (a *app) settings(w http.ResponseWriter, r *http.Request, s chat.Session) {
 }
 
 func accountResult(w http.ResponseWriter, r *http.Request, err error, notice string) {
-	if errors.Is(err, chat.ErrForbidden) {
+	if errtree.Single(err) && errors.Is(err, chat.ErrForbidden) {
 		http.Error(w, "Forbidden", 403)
 		return
 	}

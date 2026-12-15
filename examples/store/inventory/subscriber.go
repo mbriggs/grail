@@ -18,7 +18,7 @@ func Subscribe(ctx context.Context, db record.DB, productID int64, email string)
 		errs.Add(Subscribers.Email, "Enter a valid email address.")
 		return errs.Err()
 	}
-	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+	return record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
 		// Serialize subscription with the zero-to-positive transition.
 		p, err := Products.Where(Products.ID.Eq(productID)).ForShare().First(ctx, tx)
 		if err != nil {

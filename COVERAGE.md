@@ -434,13 +434,20 @@ trigger on valid input. Message inheritance remains a private trial.
 
 [Campfire room responses](examples/campfire/web/failure_test.go)
 show only the known validation message on a wrapped failure. Joining a
-rollback diagnostic changes a 422 or 403 into a generic 500 and delivers
-the cleanup error once to the reporter. The test injects errors at the
-HTTP boundary and does not interrupt a live rollback.
+rollback diagnostic changes a 422 or 403 into a generic 500.
 
-[Stockroom's edit handler](examples/store/web/rollback_test.go) cancels
-the PostgreSQL rollback after a stale version check under a row lock.
-The response changes from 409 to 500 and the report retains both causes.
+[Canceling ROLLBACK](internal/testdb/rollback.go) on a dedicated PostgreSQL
+connection after a row lock tests the transaction boundary. Before the fix,
+pgx.BeginFunc returned the operation error alone. A failed rollback looked
+like an ordinary stale subscription (303), denied account change (403),
+missing direct room (302), or missing room on message deletion or read
+(404). The operations now use record.TransactionFunc. [Stockroom routes](examples/store/web/rollback_test.go)
+also check the stale edit (409). [Campfire](examples/campfire/web/failure_test.go)
+passes each operation error to its HTTP response function. Clean rollbacks
+keep those statuses. Failed rollbacks return 500 and report both causes
+once. The tracer cancels before sending the statement. [Lost server replies](docs/formal.md#interrupted-postgresql-commits)
+are a separate check.
+
 The [constraint trial](examples/store/inventory/constraint_experiment_test.go)
 maps a failed CHECK before rollback. A clean rollback leaves a single
 failure with both typed issues and a native cause. Closing the connection

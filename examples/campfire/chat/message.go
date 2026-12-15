@@ -186,7 +186,7 @@ func (u User) DeleteMessage(ctx context.Context, db record.DB, roomID, id int64)
 }
 
 func (u User) changeMessage(ctx context.Context, db record.DB, roomID, id int64, edit *preparedPost) error {
-	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+	return record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
 		actor, err := u.lockConversation(ctx, tx, roomID)
 		if err != nil {
 			return err
@@ -216,7 +216,7 @@ func (u User) changeMessage(ctx context.Context, db record.DB, roomID, id int64,
 
 // Read clears unread state only if the viewer saw the current tail.
 func (u User) Read(ctx context.Context, db record.DB, roomID, last int64) error {
-	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+	return record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
 		if _, err := u.lockConversation(ctx, tx, roomID); err != nil {
 			return err
 		}

@@ -545,10 +545,12 @@ changes. Reject missing behavior. Record public tradeoffs before adoption.
 - [x] **Unattributed failures.** [Deferred subscription errors](../examples/store/inventory/subscriber_test.go)
   remain transaction failures. [SQLite product input](../examples/sqlite/constraint_test.go)
   keeps ambiguous trigger diagnostics separate from validation.
-- [x] **Rollback diagnostics.** [Cancel a real rollback](../examples/store/web/rollback_test.go)
-  after a stale Stockroom edit. Check that [request error handling](../web/report_test.go)
-  preserves both causes even on cancellation. Exercise SQL input
-  attribution both before and after a cleanup failure in the private trial.
+- [x] **Rollback diagnostics.** Cancel rollback after acquiring row locks
+  in [Stockroom](../examples/store/web/rollback_test.go) and
+  [Campfire](../examples/campfire/web/failure_test.go). Verify clean
+  responses separately and [report both causes](../web/report_test.go)
+  on cancellation. Exercise SQL input attribution both before and after
+  a cleanup failure in the private trial.
 - [x] **SQL attribution trial.** [Compare generated and direct checks](../PERSISTENCE.md#constraint-attribution-costs)
   in both PostgreSQL applications. Distinguish nested writes from
   BEFORE triggers that rewrite valid input without server context.

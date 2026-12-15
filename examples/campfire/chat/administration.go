@@ -140,7 +140,7 @@ SELECT $2::bigint[] <@ ARRAY(SELECT id FROM selected)`, id, ids, involvement).Sc
 const roomCleanup job.Queue[int64] = "campfire.destroy_room"
 
 func RemoveRoom(ctx context.Context, db record.DB, actor User, id int64, direct bool) error {
-	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+	return record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
 		if !direct {
 			if _, err := Accounts.ForUpdate().Sole(ctx, tx); err != nil {
 				return err

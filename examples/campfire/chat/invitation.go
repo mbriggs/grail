@@ -20,7 +20,7 @@ func (u User) Administrator() bool { return u.Role == "administrator" && u.Statu
 
 // Check the actor again under lock before changing the account's settings.
 func changeAccount(ctx context.Context, db record.DB, actor User, fields ...record.Assignment[Account]) error {
-	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+	return record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
 		current, err := Users.Where(Users.ID.Eq(actor.ID)).ForShare().First(ctx, tx)
 		if err != nil {
 			return err

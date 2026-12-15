@@ -7,50 +7,59 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
 	"grail/examples/store/inventory"
 	"grail/internal/testdb"
+	"grail/record"
 	"grail/report"
 )
 
-// Cancel just the rollback statement after a real SELECT FOR UPDATE.
-type cancelRollback struct{}
-
-func (cancelRollback) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
-	if strings.EqualFold(data.SQL, "rollback") {
-		ctx, cancel := context.WithCancel(ctx)
-		cancel()
-		return ctx
-	}
-	return ctx
-}
-
-func (cancelRollback) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
-
-func TestStaleEditRollbackFailure(t *testing.T) {
+func TestStaleRollbackFailure(t *testing.T) {
 	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
-	p, err := inventory.Products.Create(ctx, db, inventory.Products.Name.Set("Tea"))
+	p, err := inventory.Products.Create(ctx, db, inventory.Products.Name.Set("Tea"), inventory.Products.InventoryCount.Set(1))
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := db.Config().ConnConfig
-	cfg.Tracer = cancelRollback{}
-	conn, err := pgx.ConnectConfig(ctx, cfg)
-	if err != nil {
-		t.Fatal(err)
+	path := fmt.Sprintf("/products/%d", p.ID)
+	form := httptest.NewRecorder()
+	Routes(db).ServeHTTP(form, httptest.NewRequestWithContext(ctx, "GET", path+"/edit", nil))
+	match := regexp.MustCompile(`name="authenticity_token" value="([^"]+)"`).FindStringSubmatch(form.Body.String())
+	if match == nil {
+		t.Fatal("missing edit token", form.Code)
 	}
-	defer conn.Close(ctx)
-	var events []report.Event
-	ctx = report.WithSubscriber(ctx, "test", func(_ context.Context, e report.Event) { events = append(events, e) })
-	r := httptest.NewRequestWithContext(ctx, "PATCH", "/products/1", nil)
-	r.SetPathValue("id", fmt.Sprint(p.ID))
-	r.PostForm = url.Values{"product[name]": {"Coffee"}, "product[inventory_count]": {"1"}, "version": {fmt.Sprint(p.LockVersion + 1)}}
-	w := httptest.NewRecorder()
-	Products{DB: conn, Paths: "/products"}.Update(w, r)
-	if w.Code != 500 || len(events) != 1 || events[0].Handled || !errors.Is(events[0].Err, inventory.ErrStale) || !errors.Is(events[0].Err, context.Canceled) {
-		t.Fatalf("status %d, reports %+v", w.Code, events)
+	for _, tc := range []struct {
+		name, path string
+		form       url.Values
+		status     int
+	}{
+		{"edit", path, url.Values{"_method": {"PATCH"}, "product[name]": {"Coffee"}, "product[inventory_count]": {"1"}, "version": {fmt.Sprint(p.LockVersion + 1)}}, 409},
+		{"subscribe", path + "/subscribers", url.Values{"subscriber[email]": {"ada@example.org"}}, 303},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			conn := testdb.CancelRollback(t, db)
+			var events []report.Event
+			requestCtx := report.WithSubscriber(ctx, "test", func(_ context.Context, e report.Event) { events = append(events, e) })
+			send := func(db record.DB) *httptest.ResponseRecorder {
+				r := httptest.NewRequestWithContext(requestCtx, "POST", tc.path, strings.NewReader(tc.form.Encode()))
+				r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				r.Header.Set("X-CSRF-Token", match[1])
+				for _, cookie := range form.Result().Cookies() {
+					r.AddCookie(cookie)
+				}
+				w := httptest.NewRecorder()
+				Routes(db).ServeHTTP(w, r)
+				return w
+			}
+			if w := send(db); w.Code != tc.status || len(events) != 0 {
+				t.Fatalf("clean rollback status %d, reports %d", w.Code, len(events))
+			}
+			w := send(conn)
+			if w.Code != 500 || w.Header().Get("Location") != "" || len(events) != 1 || events[0].Handled || !errors.Is(events[0].Err, inventory.ErrStale) || !errors.Is(events[0].Err, context.Canceled) {
+				t.Fatalf("status %d, reports %d", w.Code, len(events))
+			}
+		})
 	}
 }

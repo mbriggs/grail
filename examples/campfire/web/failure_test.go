@@ -5,10 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"grail/examples/campfire/chat"
+	"grail/internal/testdb"
+	"grail/record"
 	"grail/report"
 )
 
@@ -41,5 +45,55 @@ func TestRoomFailureResponse(t *testing.T) {
 		if w.Code != tc.status || strings.Contains(body, "private") || strings.Contains(body, chat.ErrBody.Error()) != (tc.status == 422) {
 			t.Errorf("expected %d, got %d %q", tc.status, w.Code, body)
 		}
+	}
+}
+
+func TestActionRollbackFailure(t *testing.T) {
+	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
+	_, err := db.Exec(ctx, "INSERT INTO users(name,email_address,password_digest) VALUES ('Ada','ada@example.org','unused')")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A former admin and a missing room each cause ordinary rejections
+	// after acquiring the user lock. Neither can explain a failed rollback.
+	actor := chat.User{ID: 1, Role: "administrator", Status: "active"}
+	for _, tc := range []struct {
+		name   string
+		status int
+		cause  error
+		run    func(record.DB) error
+	}{
+		{"account", 403, chat.ErrForbidden, func(db record.DB) error { return chat.ResetJoinCode(ctx, db, actor) }},
+		{"direct", 302, pgx.ErrNoRows, func(db record.DB) error { return chat.RemoveRoom(ctx, db, actor, 1, true) }},
+		{"message", 404, pgx.ErrNoRows, func(db record.DB) error { return actor.DeleteMessage(ctx, db, 1, 1) }},
+		{"read", 404, pgx.ErrNoRows, func(db record.DB) error { return actor.Read(ctx, db, 1, 1) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var events []report.Event
+			reqCtx := report.WithSubscriber(ctx, "test", func(_ context.Context, e report.Event) { events = append(events, e) })
+			send := func(db record.DB) int {
+				err := tc.run(db)
+				if !errors.Is(err, tc.cause) {
+					t.Fatalf("expected %v, got %v", tc.cause, err)
+				}
+				w := httptest.NewRecorder()
+				r := httptest.NewRequestWithContext(reqCtx, "POST", "/", nil)
+				switch tc.name {
+				case "account":
+					accountResult(w, r, err, "changed")
+				case "direct":
+					roomResult(w, r, 0, err)
+				default:
+					roomActionFailure(w, r, err)
+				}
+				return w.Code
+			}
+			if status := send(db); status != tc.status || len(events) != 0 {
+				t.Fatalf("clean rollback status %d, reports %d", status, len(events))
+			}
+			if status := send(testdb.CancelRollback(t, db)); status != 500 || len(events) != 1 || events[0].Handled || !errors.Is(events[0].Err, tc.cause) || !errors.Is(events[0].Err, context.Canceled) {
+				t.Fatalf("failed rollback status %d, reports %d", status, len(events))
+			}
+		})
 	}
 }
