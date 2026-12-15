@@ -171,6 +171,13 @@ func TestSharedProductPhoto(t *testing.T) {
 	}
 	close(start)
 	readers.Wait()
+	prefix := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", tea, nil)
+	req.Header.Set("Range", "bytes=0-7")
+	mux.ServeHTTP(prefix, req)
+	if prefix.Code != 206 || prefix.Body.String() != "\x89PNG\r\n\x1a\n" || prefix.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatal("thumbnail range", prefix.Code, prefix.Header())
+	}
 	files, err := fs.ReadDir(a.Files.FS(), shared.key)
 	if err != nil || len(files) != 2 || files[0].Name() != photoThumbnail || files[1].Name() != "original" {
 		t.Fatal(files, err)

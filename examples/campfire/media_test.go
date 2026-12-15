@@ -295,7 +295,11 @@ func TestAudioRanges(t *testing.T) {
 			t.Fatal(h)
 		}
 	}
-	expect(t, get("bytes=999999-"), 416, "")
+	for _, span := range []string{"bytes=", "bytes=-0", "bytes=-000", "bytes=999999-"} {
+		if w := get(span); w.Code != 416 {
+			t.Errorf("range %q returned %d", span, w.Code)
+		}
+	}
 	expect(t, get("bytes=0-1,4-5"), 416, "")
 	edit := url.Values{"_method": {"PATCH"}, "room[name]": {"Secret"}, "user_ids[]": {"1"}}
 	expect(t, admin.request("/rooms/closeds/1", edit, nil), 302, "/rooms/1")

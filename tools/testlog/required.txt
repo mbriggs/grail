@@ -95,6 +95,9 @@ github.com/mbriggs/grail/cable.TestWriterTrimShutdown
 github.com/mbriggs/grail/cable.TestSharedFanout
 github.com/mbriggs/grail/cable.TestSharedCancelRetry
 github.com/mbriggs/grail/web.TestShutdownDrainsActiveRequest
+github.com/mbriggs/grail/examples/sqlite.TestSharedProductPhoto
+github.com/mbriggs/grail/examples/sqlite.TestPhotoPurgeDuringAttach
+github.com/mbriggs/grail/examples/sqlite.TestPhotoReservation
 github.com/mbriggs/grail/examples/sqlite.TestWarehouseWrites
 github.com/mbriggs/grail/examples/sqlite.TestInverseTraversal
 github.com/mbriggs/grail/examples/sqlite.TestSQLiteDuplicateOwners
@@ -123,6 +126,11 @@ github.com/mbriggs/grail/cmd/grail.TestCopyUsage
 github.com/mbriggs/grail/cmd/grail.TestNewAppTidyEnvironment
 github.com/mbriggs/grail/cmd/grail.TestNewApp
 github.com/mbriggs/grail/cmd/grail.TestReleasedShop
+github.com/mbriggs/grail/examples/campfire.TestAudioRanges
+github.com/mbriggs/grail/examples/campfire.TestAttachmentStream
+github.com/mbriggs/grail/examples/campfire.TestAttachmentAbandonedUpload
+github.com/mbriggs/grail/examples/campfire.TestFileAccess
+github.com/mbriggs/grail/examples/campfire.TestFileLimitAndRollback
 github.com/mbriggs/grail/examples/campfire.TestWorkerReport
 github.com/mbriggs/grail/examples/campfire.TestSettingPairs
 github.com/mbriggs/grail/examples/campfire.TestTimelineRevalidation
@@ -234,6 +242,8 @@ github.com/mbriggs/grail/schema/sqlite.TestCatalogOrder
 github.com/mbriggs/grail/schema/sqlite.TestIndexTargetMismatch
 github.com/mbriggs/grail/schema/sqlite.TestSQLiteConflictIdentity
 github.com/mbriggs/grail/signed.TestRotation
+github.com/mbriggs/grail/storage.TestDownload
+github.com/mbriggs/grail/storage.TestInterruptedDownload
 github.com/mbriggs/grail/storage.TestImageLimits
 github.com/mbriggs/grail/storage.TestThumbnailFit
 github.com/mbriggs/grail/storage.TestPhoneOrientation

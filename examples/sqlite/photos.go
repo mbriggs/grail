@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -226,9 +227,7 @@ func (p Photos) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		web.Failure(w, r, err)
 		return
 	}
-	w.Header().Set("Content-Type", "image/png")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Write(data)
+	storage.ServePNG(w, r, bytes.NewReader(data))
 }
 
 // Competing readers may resize twice. A hard link publishes a complete PNG

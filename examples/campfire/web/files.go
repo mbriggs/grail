@@ -3,16 +3,15 @@ package web
 import (
 	"errors"
 	"io"
-	"mime"
 	"net/http"
 	"path"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/report"
+	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -101,19 +100,15 @@ func (a *app) file(preview bool) func(http.ResponseWriter, *http.Request, messag
 			http.NotFound(w, r)
 			return nil
 		}
-		// Match Active Storage's default single-range limit. A multipart
-		// request could otherwise force a separate database read per byte.
-		if strings.Contains(strings.Join(r.Header.Values("Range"), ","), ",") {
-			w.Header().Set("Content-Range", "bytes */"+strconv.FormatInt(f.Size, 10))
-			w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
-			return nil
-		}
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+		// Report backend faults, but keep ordinary revocation quiet.
+		defer func() {
+			if f.Err != nil && !errors.Is(f.Err, pgx.ErrNoRows) && r.Context().Err() == nil {
+				report.Send(r.Context(), f.Err, report.Options{Source: "campfire.attachment", Unhandled: true})
+			}
+		}()
 		if preview {
-			w.Header().Set("Content-Type", "image/png")
+			storage.ServePNG(w, r, f)
 		} else {
-			w.Header().Set("Content-Type", "application/octet-stream")
 			if r.URL.Query().Has("revision") {
 				var prefix [512]byte
 				n, err := f.Read(prefix[:])
@@ -122,16 +117,7 @@ func (a *app) file(preview bool) func(http.ResponseWriter, *http.Request, messag
 				}
 				w.Header().Set("X-File-Type", http.DetectContentType(prefix[:n]))
 			}
-			w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": f.Filename}))
-		}
-		http.ServeContent(w, r, f.Filename, time.Time{}, f)
-		// ServeContent ignores copy errors. Headers are committed, so abort
-		// the transfer instead of appending an error page to the file.
-		if f.Err != nil {
-			if !errors.Is(f.Err, pgx.ErrNoRows) && r.Context().Err() == nil {
-				report.Send(r.Context(), f.Err, report.Options{Source: "campfire.attachment", Unhandled: true})
-			}
-			panic(http.ErrAbortHandler)
+			storage.ServeDownload(w, r, f.Filename, f)
 		}
 		return nil
 	}

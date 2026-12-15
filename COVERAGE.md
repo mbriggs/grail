@@ -783,6 +783,24 @@ unmeasured.
 
 ## Attachment downloads
 
+[The streaming comparison](storage/serve_test.go) invokes Rails'
+`ActiveStorage::Streaming` with the default one-range policy and a
+ten-byte in-memory blob. Compare status and partial bytes for nine
+ranges. The probe supplies the controller response methods and blob.
+It does not cover Rails routing or service credentials. Before the
+change Campfire served the whole file for `bytes=` and returned 206
+for a zero-length suffix. SQLite returned the entire PNG for a prefix.
+Both now use [the shared handler](storage/README.md). A faulting reader
+checks that range seek diagnostics stay private and early EOF aborts a
+committed response. Client disconnect reporting remains with the server.
+
+Grail serves every original as an attachment. Only generated PNGs use
+the inline path. Both examples bound uploads to 5 MiB. The helpers
+stream larger files without Rails' buffered 100 MiB range limit.
+The two functions add 85 framework lines and remove 15 net application
+lines. Generated code and SQL are unchanged. Compile costs, binary size
+and serving allocations were unmeasured.
+
 [Avatar replacement](examples/campfire/profile_test.go) checks the staged
 PNG inside a savepoint and the previous image over HTTP on a separate
 connection before and after outer rollback. A malformed upload leaves
