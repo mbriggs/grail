@@ -31,27 +31,62 @@ var destroyCases = []struct {
 	{"success", "line1 deleted1 line2 deleted2 order deleted committed1 committed2", nil},
 }
 
-func (e orderEditor[D]) destroy(ctx context.Context, callbacks func(D) record.TransactionCallbacks, stop string, events *[]string) error {
+var collectionCases = []struct {
+	method, stop, trace string
+	remaining           []int64
+}{
+	{"relation", "line1", "line1 line2 deleted2 committed2", []int64{1}},
+	{"destroy_by", "line2", "line1 deleted1 committed1 line2", []int64{2}},
+	{"association", "line2", "line1 deleted1 line2", []int64{1, 2}},
+}
+
+func (e orderEditor[D]) destroy(ctx context.Context, db D, callbacks func(D) record.TransactionCallbacks, method, stop string, events *[]string) error {
 	log := func(event string) { *events = append(*events, event) }
-	return e.begin(func(tx D) error {
-		lines, err := e.load(ctx, tx, 1)
+	remove := func(tx D, id int64) error {
+		event := fmt.Sprintf("line%d", id)
+		log(event)
+		if event == stop {
+			return destroyVeto(event)
+		}
+		if _, err := e.lines.Destroy(ctx, tx, 1, id); err != nil {
+			return err
+		}
+		log(fmt.Sprintf("deleted%d", id))
+		return callbacks(tx).AfterCommit(func() { log(fmt.Sprintf("committed%d", id)) })
+	}
+	load := func(db D) ([]editLine, error) {
+		lines, err := e.load(ctx, db, 1)
+		slices.SortFunc(lines, func(a, b editLine) int { return cmp.Compare(a.ID, b.ID) })
+		return lines, err
+	}
+	if method == "relation" || method == "destroy_by" {
+		// Active Record's relation continues after a callback veto. A database
+		// error still stops the loop. Each child owns its transaction.
+		lines, err := load(db)
 		if err != nil {
 			return err
 		}
-		slices.SortFunc(lines, func(a, b editLine) int { return cmp.Compare(a.ID, b.ID) })
 		for _, line := range lines {
-			event := fmt.Sprintf("line%d", line.ID)
-			log(event)
-			if event == stop {
-				return destroyVeto(event)
-			}
-			if _, err := e.lines.Destroy(ctx, tx, 1, line.ID); err != nil {
+			err := e.begin(func(tx D) error { return remove(tx, line.ID) })
+			// A veto joined with a rollback failure must still stop the loop.
+			if err != nil && err != destroyVeto(stop) {
 				return err
 			}
-			log(fmt.Sprintf("deleted%d", line.ID))
-			if err := callbacks(tx).AfterCommit(func() { log(fmt.Sprintf("committed%d", line.ID)) }); err != nil {
+		}
+		return nil
+	}
+	return e.begin(func(tx D) error {
+		lines, err := load(tx)
+		if err != nil {
+			return err
+		}
+		for _, line := range lines {
+			if err := remove(tx, line.ID); err != nil {
 				return err
 			}
+		}
+		if method == "association" {
+			return nil
 		}
 		log("order")
 		if stop == "order" {
@@ -66,6 +101,34 @@ func (e orderEditor[D]) destroy(ctx context.Context, callbacks func(D) record.Tr
 }
 
 func destroyHistories[D any](t *testing.T, e orderEditor[D], db D, exec func(string), callbacks func(D) record.TransactionCallbacks, unchanged func(int64)) {
+	for _, tc := range collectionCases {
+		t.Run("destroy/"+tc.method, func(t *testing.T) {
+			exec(resetOrders)
+			var events []string
+			var wantErr error
+			if tc.method == "association" {
+				wantErr = destroyVeto(tc.stop)
+			}
+			err := e.destroy(t.Context(), db, callbacks, tc.method, tc.stop, &events)
+			if !errors.Is(err, wantErr) || strings.Join(events, " ") != tc.trace {
+				t.Fatalf("got %v, %v want %s, %v", events, err, tc.trace, wantErr)
+			}
+			for id, want := range map[int64][]int64{1: tc.remaining, 2: {3}} {
+				if _, err := e.orders.Find(t.Context(), db, id); err != nil {
+					t.Fatal(err)
+				}
+				lines, err := e.load(t.Context(), db, id)
+				var ids []int64
+				for _, line := range lines {
+					ids = append(ids, line.ID)
+				}
+				slices.Sort(ids)
+				if err != nil || !slices.Equal(ids, want) {
+					t.Fatalf("order %d lines %v want %v: %v", id, ids, want, err)
+				}
+			}
+		})
+	}
 	for _, tc := range destroyCases {
 		t.Run("destroy/"+tc.stop, func(t *testing.T) {
 			ctx := t.Context()
@@ -76,7 +139,7 @@ func destroyHistories[D any](t *testing.T, e orderEditor[D], db D, exec func(str
 				version = 1
 			}
 			var events []string
-			err := e.destroy(ctx, callbacks, tc.stop, &events)
+			err := e.destroy(ctx, db, callbacks, "parent", tc.stop, &events)
 			if !errors.Is(err, tc.err) || strings.Join(events, " ") != tc.trace {
 				t.Fatalf("got %v, %v want %s, %v", events, err, tc.trace, tc.err)
 			}
@@ -140,6 +203,28 @@ results = %w[line1 line2 order stale success].map do |stop|
   raise unless Line.order(:id).ids == (stop == "success" ? [3] : [1,2,3])
   $events.join(" ")
 end
+%w[relation destroy_by association].each do |method|
+  db.execute("`+resetOrders+`")
+  $events, $stop = [], method == "relation" ? "line1" : "line2"
+  case method
+  when "relation"
+    Line.where(order_id: 1).order(:id).destroy_all
+    remaining = [1, 3]
+  when "destroy_by"
+    Line.order(:id).destroy_by(order_id: 1)
+    remaining = [2, 3]
+  when "association"
+    begin
+      Order.find(1).lines.destroy_all
+      raise "missing veto"
+    rescue ActiveRecord::RecordNotDestroyed => e
+      raise unless e.record.is_a?(Line) && e.record.id == 2
+    end
+    remaining = [1, 2, 3]
+  end
+  raise unless Order.order(:id).ids == [1, 2] && Line.order(:id).ids == remaining
+  results << $events.join(" ")
+end
 puts JSON.generate(results)
 `)
 	var traces []string
@@ -148,6 +233,9 @@ puts JSON.generate(results)
 	}
 	var want []string
 	for _, tc := range destroyCases {
+		want = append(want, tc.trace)
+	}
+	for _, tc := range collectionCases {
 		want = append(want, tc.trace)
 	}
 	if !slices.Equal(traces, want) {

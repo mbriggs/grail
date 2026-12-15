@@ -403,6 +403,16 @@ The Go cases run without Ruby. This exercises a fixed set of children,
 leaving concurrent changes to the collection and automatic graph traversal
 outside the trial.
 
+The same trial checks three collection calls without an outer transaction.
+`Line.where(order_id: 1).order(:id).destroy_all` continues to the second
+line after the first refuses. With `Line.order(:id).destroy_by(order_id: 1)`,
+the first deletion commits before the second refuses. By contrast,
+`order.lines.destroy_all` raises on the second refusal and rolls the first
+deletion back. The Go operations use the same owner-qualified child
+delete in each case. The loop controls transaction placement. These
+checks compare effects and callback order, excluding Ruby object state
+and association cache contents.
+
 ## Stockroom edits
 
 [Stockroom subscriptions](examples/store/store_test.go) previously
