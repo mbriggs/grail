@@ -1175,7 +1175,9 @@ lookup from an earlier request to authorize a write.
 Campfire must also decide what search remembers. The trial's body column
 retains the original plain-text label after a member leaves. Recommend
 indexing neutral placeholders for membership-sensitive slots and resolving
-labels for authorized readers. That sacrifices name searches but avoids
+labels for authorized readers. Derive the index from [saved markup](examples/campfire/PORT.md#search-text-after-filtering)
+so filtering cannot change word boundaries on the next edit.
+That sacrifices name searches but avoids
 stale disclosures through search and cached snippets. Do not share resolved
 markup across permission boundaries.
 

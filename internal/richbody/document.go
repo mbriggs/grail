@@ -70,11 +70,23 @@ func (d Document) Editor(labels map[string]string, fallback string) (Content, er
 	return d.render(labels, fallback, editor)
 }
 
-// Stored returns markup only. Derive searchable text separately according
-// to the application's policy for references that can later be revoked.
-func (d Document) Stored(labels map[string]string, fallback string) (string, error) {
+// Stored derives search text from the saved markup. Removing a node can
+// join text on either side and change where Action Text trims newlines.
+// Only authorized slots survive into this pass. Keep their labels out of
+// both columns and let the application choose a searchable placeholder.
+func (d Document) Stored(labels map[string]string, fallback, placeholder string) (markup, text string, err error) {
 	out, err := d.render(labels, fallback, stored)
-	return string(out.HTML), err
+	if err != nil {
+		return "", "", err
+	}
+	markup = string(out.HTML)
+	index, err := parse(markup, func(string) (string, bool) {
+		return placeholder, false
+	})
+	if err != nil {
+		return "", "", err
+	}
+	return markup, index.Text, nil
 }
 
 func (d Document) render(labels map[string]string, fallback string, mode presentation) (Content, error) {

@@ -43,9 +43,9 @@ func TestScanMany(t *testing.T) {
 	if err != nil || plain.HTML != "<b>plain</b>" || plain.Text != "plain" {
 		t.Fatal(plain, err)
 	}
-	markup, err := docs[1].Stored(labels, "&")
-	if err != nil || markup != valid+"&amp;"+valid {
-		t.Fatal(markup, err)
+	markup, text, err := docs[1].Stored(labels, "&", "#")
+	if err != nil || markup != valid+"&amp;"+valid || text != "#&#" {
+		t.Fatal(markup, text, err)
 	}
 	edit, err := docs[2].Editor(labels, "&")
 	if err != nil || string(edit.HTML) != "&amp;"+strings.Replace(valid, "></", ">&lt;Ada&gt;</", 1)+"&amp;" {
@@ -55,9 +55,9 @@ func TestScanMany(t *testing.T) {
 	if err != nil || shown.HTML != "&amp;&lt;Ada&gt;&amp;" || shown.Text != "&<Ada>&" {
 		t.Fatal(shown, err)
 	}
-	revoked, err := docs[2].Stored(nil, "?")
-	if err != nil || revoked != "???" {
-		t.Fatal(revoked, err)
+	revoked, text, err := docs[2].Stored(nil, "?", "#")
+	if err != nil || revoked != "???" || text != "???" {
+		t.Fatal(revoked, text, err)
 	}
 	if strings.Contains(fmt.Sprintf("%v %#v", docs[1], docs[1]), "valid") {
 		t.Fatal("printed source")
@@ -75,5 +75,35 @@ func TestScanFailure(t *testing.T) {
 	verify := func(string) (string, error) { return "member", nil }
 	if docs, err := ScanMany([]string{"hello", strings.Repeat("<div>", 102)}, verify); err == nil || docs != nil {
 		t.Fatal("returned a partial page")
+	}
+}
+
+func TestStoredIndexRoundTrip(t *testing.T) {
+	const slot = `<action-text-attachment sgid="signed"></action-text-attachment>`
+	const source = "Hel\n<script>removed</script>lo " + slot
+	for _, tc := range []struct {
+		label, markup, text string
+	}{
+		{"Ada", "Hel\nlo " + slot, "Hel\nlo \uFFFC"},
+		{"", "Hel\nlo &lt;missing&gt;", "Hel\nlo <missing>"},
+	} {
+		labels := map[string]string{"member": tc.label}
+		input := source
+		for range 2 {
+			docs, err := ScanMany([]string{input}, func(token string) (string, error) {
+				if token != "signed" {
+					t.Fatal(token)
+				}
+				return "member", nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			markup, text, err := docs[0].Stored(labels, "<missing>", "\uFFFC")
+			if err != nil || markup != tc.markup || text != tc.text {
+				t.Fatalf("stored %q indexed %q: %v", markup, text, err)
+			}
+			input = markup
+		}
 	}
 }

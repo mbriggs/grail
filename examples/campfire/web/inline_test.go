@@ -201,7 +201,7 @@ const unavailable = "[unavailable]"
 
 func (r inlineResult) stored(t *testing.T) string {
 	t.Helper()
-	s, err := r.docs[0].Stored(r.visible, unavailable)
+	s, _, err := r.docs[0].Stored(r.visible, unavailable, "\uFFFC")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -354,7 +354,10 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 		edited = string(out)
 	}
 	r = lookup(edited)
-	editedHTML := r.stored(t)
+	editedHTML, index, err := r.docs[0].Stored(r.visible, unavailable, "\uFFFC")
+	if err != nil || index != "Edited \uFFFC \uFFFC \uFFFC "+strings.Repeat("[unavailable]", 3) {
+		t.Fatal(index, err)
+	}
 	editedText := r.display(t).Text
 	if _, err = m.Update(ctx, db, row.ID, m.Body.Set(editedText), m.BodyHtml.Set(editedHTML)); err != nil {
 		t.Fatal(err)
@@ -423,11 +426,7 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 	}
 	search("Ada", 1)
 	search("wave", 1)
-	index, err := r.docs[0].Display(nil, "\uFFFC")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := m.Update(ctx, db, row.ID, m.Body.Set(index.Text)); err != nil {
+	if _, err := m.Update(ctx, db, row.ID, m.Body.Set(index)); err != nil {
 		t.Fatal(err)
 	}
 	search("Ada", 0)

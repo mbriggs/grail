@@ -801,3 +801,22 @@ runs, excluding SQL, in µs, bytes and allocations per page.
 The document isolates token handling but adds allocations and has yet to
 remove application code across a full write and read. Keep it internal
 pending [D49](../../DECISIONS.md#d49-how-should-applications-resolve-inline-references).
+
+### Search text after filtering
+
+The writer overlay indexed `Hello` for `Hel` followed by a newline,
+a script element and `lo` before a signed slot. Action Text trims trailing
+newlines on each text node. Removing the script joins the two nodes, so
+reopening the saved HTML produced two words. The private writer now
+derives text from the saved markup, as ordinary [rich posts](chat/attachment.go)
+already do. Campfire supplies U+FFFC for each retained slot. The
+[round trip](../../internal/richbody/document_test.go) also covers a
+revoked slot whose replacement needs escaping. This tests specific
+word boundaries. It does not establish stability for arbitrary HTML.
+
+Both approaches parse twice after verification and lookup. A Go 1.27.3
+overlay measured the two passes over one paragraph with one slot and
+over twenty paragraphs each with a removed script and a slot. Across
+five 300 ms runs, switching the second pass to saved markup took
+allocations from 75 to 72 and from 1,142 to 941 respectively. The overlay
+added no queries. Timings overlapped full verification.
