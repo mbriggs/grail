@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,7 +13,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"grail/internal/testdb"
-	"grail/migrate"
 )
 
 func TestStepValidation(t *testing.T) {
@@ -341,10 +339,7 @@ func TestContinuationUpgradeAndLease(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(t, second.apply(ctx, db, saved))
-	m := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
-	if err = m.To(ctx, 17); err == nil {
-		t.Fatal("lost continuation on downgrade")
-	}
+	refuseUninstall(t, db)
 	r := Runner[int]{Queue: q, Resume: &ResumePolicy[int]{}}
 	_, err = r.PerformOne(ctx, db, func(ctx context.Context, _ int64, _ int) error {
 		return RunCursor(ctx, Step{Name: "items"}, "", func(*Cursor[string]) error { t.Fatal("incompatible cursor"); return nil })
@@ -432,8 +427,6 @@ func TestContinuationRequiresCompatibleWorker(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db := testdb.Postgres(t, Migrations())
-	m := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
-	check(t, m.To(ctx, 17))
 	const q Queue[int] = "deployment"
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 1) }))
 	r := Runner[int]{Queue: q, Resume: &ResumePolicy[int]{Wait: Fixed(0, 0)}}
@@ -441,10 +434,6 @@ func TestContinuationRequiresCompatibleWorker(t *testing.T) {
 		t.Fatal("handler ran without continuation support")
 		return nil
 	}
-	if _, err := r.PerformOne(ctx, db, unexpected); !errors.Is(err, ErrInvalidStep) {
-		t.Fatal(err)
-	}
-	check(t, m.Migrate(ctx))
 	replay := func() {
 		failures, err := q.Admin().Failures(ctx, db, 0, 1)
 		check(t, err)
@@ -457,7 +446,6 @@ func TestContinuationRequiresCompatibleWorker(t *testing.T) {
 			t.Fatal(n)
 		}
 	}
-	replay()
 	run := func(ctx context.Context, _ int64, _ int) error {
 		return RunCursor(ctx, Step{Name: "page"}, 0, func(c *Cursor[int]) error {
 			if !c.Resumed() {

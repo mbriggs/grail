@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"math"
 	"os"
 	"os/exec"
@@ -17,7 +16,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"grail/internal/testdb"
-	"grail/migrate"
 )
 
 func TestDelays(t *testing.T) {
@@ -286,13 +284,11 @@ func TestStopRollbackAndFencing(t *testing.T) {
 
 func TestPolicyUpgradeAndRollback(t *testing.T) {
 	t.Parallel()
-	db := testdb.Postgres(t)
+	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
-	m := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
-	check(t, m.Forward(ctx, 3))
 	_, err := db.Exec(ctx, `INSERT INTO grail_jobs.pending(queue,payload,attempts) VALUES ('old','1',4)`)
 	check(t, err)
-	check(t, m.Migrate(ctx))
+	upgradeCycle(t, db, nil)
 	const q Queue[int] = "old"
 	transient := errors.New("temporary")
 	fail := func(context.Context, int64, int) error { return transient }
@@ -315,16 +311,16 @@ func TestPolicyUpgradeAndRollback(t *testing.T) {
 	if !worked || !errors.Is(err, transient) {
 		t.Fatal(worked, err)
 	}
-	check(t, m.To(ctx, 4))
-	if err := m.Rollback(ctx, 1); err == nil || !strings.Contains(err.Error(), "named retry counts") {
-		t.Fatal("lost named counts", err)
-	}
+	refuseUninstall(t, db)
 	ok, err = q.Retry(ctx, db, id)
 	if !ok || err != nil {
 		t.Fatal(ok, err)
 	}
-	check(t, m.Rollback(ctx, 1))
-	check(t, m.Forward(ctx, 1))
+	var reset bool
+	check(t, db.QueryRow(ctx, "SELECT attempts=0 AND retry_counts='{}' FROM grail_jobs.pending").Scan(&reset))
+	if !reset {
+		t.Fatal("retry retained its budget")
+	}
 }
 
 func TestExpiredLeasesWithUnlimitedRetries(t *testing.T) {

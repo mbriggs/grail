@@ -1,14 +1,21 @@
 # PostgreSQL jobs
 
-Run `grail generate install job` and `grail db:migrate` before upgrading workers. Add `cache` to the install command for the shared counter table. Commit the generated migrations. Reinstalling copies missing versions and recognizes the examples' original unscoped migrations by exact contents. Treat application migrations as immutable.
+Run `grail generate install job` and `grail db:migrate` on a fresh database.
+Commit the [job baseline](migrations/001_job_baseline.sql) copied into
+`db/migrate`. Reinstalling preserves local edits to scoped migrations.
+Add `cache` to the install command for the shared counter table.
 
-The administration migration assigns IDs to existing failures and adds a priority index. Plan for a table lock during the migration. Older workers can still park jobs because PostgreSQL assigns each failure its ID. Replace all old workers before relying on pause or priority. Resume queues and resolve failures and nonzero-priority jobs before rolling back this migration.
+**Pre-release cutover.** Applications using the earlier 27 scripts need
+a fresh database and a migration directory with the new baseline in place
+of the old job scripts. Keep the old database and its migration history
+together. Drain work and archive data before retiring it. The installer
+does not reset a database or convert old histories. Running both sets
+of migrations fails when PostgreSQL sees the existing schema.
 
-The retry-count migration adds a JSONB object to each pending job. Existing attempts count toward the default budget. Upgrade every consumer of a queue before enabling named rules. Older consumers know only the original five-attempt limit. The migration refuses rollback while named counts remain on any job.
-
-The concurrency migration replaces the priority index, adds reservation columns and installs PostgreSQL functions and triggers. Allow for a table lock. Migrate first, upgrade all workers and administration tools, then enable keyed producers. Resolve all keyed jobs, including parked failures, before rolling back. The dispatch migration assigns admission IDs to existing work, rebuilds queue indexes and installs the polling function. Budget for a table lock and a backfill. Even queues without limits need the new function before upgrading workers. Previous workers can continue to claim during rollout. Switch workers back before downgrading the schema.
-
-The selection migration adds a global priority index and a polling function. Allow for writes to pause during the index build. Deploy it before using `job.Select`. Single-queue workers can run throughout the upgrade.
+For rollback, stop services and empty all job tables, including deliveries,
+processes, schedules and batch history. The reverse migration locks the
+tables and refuses to remove stored data. Application objects that depend
+on job tables must be removed by their own migrations first.
 
 ## Claim consistency
 
@@ -40,7 +47,7 @@ usual lease recovery rules apply.
 
 ## Resumable jobs
 
-Install migration 18 with `grail generate install job` and `grail db:migrate`. Upgrade **every worker on the queue** before allowing jobs to pause. Earlier binaries ignore the saved cursor and can repeat work. The migration adds a JSONB column to pending jobs and takes a table lock. Downgrade requires draining or discarding jobs with progress, including parked failures.
+Upgrade every worker on a queue before allowing jobs to pause. A consumer that ignores a saved cursor can repeat work.
 
 Use a stable name for each step. Return a pause directly or wrap it with a single `%w` at each layer. Joining a pause with a write error fails a transactional attempt and rolls back the page. In this example, each invocation copies a page and records the next ID in the same database transaction.
 
@@ -73,8 +80,6 @@ Campfire uses this pattern for [unread notifications](../examples/campfire/chat/
 
 ## Submission times and priority
 
-Install job migration 17 to record submission times in PostgreSQL. The migration takes a table lock and leaves existing rows untouched. Workers can read older queues. For jobs submitted before the migration, both times are zero until an automatic retry. Rolling back drops the two timestamps.
-
 ```go
 if attempt, ok := job.Current(ctx); ok && !attempt.ScheduledAt.IsZero() {
     logger.InfoContext(ctx, "processing report",
@@ -91,8 +96,6 @@ An automatic retry submits a new schedule and may change the queue or priority. 
 Worker events embed these fields in `Execution`. Code constructing a keyed `job.Event` literal should use `Execution: job.Execution{ScheduledAt: at}`. Readers can continue to use `event.ScheduledAt`. Producer events report requested options before commit. A mixed COPY has no single requested schedule or priority.
 
 ## Locale and time zone
-
-Install job migration 16 and upgrade every consumer before enqueuing work with an environment. Older workers ignore the new column. The migration locks the pending and batch tables. Rollback requires draining scoped jobs, including parked failures, and finishing batches with scoped callbacks.
 
 ```go
 ctx, err := job.WithEnvironment(ctx, job.Environment{
@@ -295,7 +298,7 @@ Omit `Concurrency` for unrestricted work. A nonempty key defaults to one slot an
 
 ### Recovering blocked jobs
 
-Run `grail generate install job` and `grail db:migrate` through migration 21 before deploying the current recovery poller. Add a shared maintenance poller to each worker that should perform periodic recovery.
+Add a shared maintenance poller to each worker that should perform periodic recovery.
 
 ```go
 worker := job.Worker{Queues: []job.Poll{poll, job.ConcurrencyMaintenance(pool)}}
@@ -318,7 +321,7 @@ Recovery covers all queues, including paused queues and groups shared across que
 
 ## Job batches
 
-Run `grail generate install job` and `grail db:migrate` before enabling batch producers. This adds a nullable membership column, index, foreign key and triggers to the pending table. Allow for a write lock during installation. Existing workers can process the jobs. The database maintains counts on insert, deletion and terminal failure.
+The database maintains counts on insert, deletion and terminal failure.
 
 ```go
 id, err := job.StartBatch(ctx, tx, job.BatchOptions{
@@ -340,9 +343,9 @@ Pass a pool to start a transaction, or an existing transaction for a savepoint. 
 
 `status.State()` reports pending before startup, enqueued while processing or awaiting callback recovery, and completed or failed after finalization. A batch with no pending jobs can still be enqueued. `status.Progress()` counts resolved members, including failures, and returns zero for an empty batch. Each logical job contributes one to the total across automatic retries. Completion includes discards, including admission conflicts and administrative clears. Only terminal failures count as failed. Manually retrying a parked job detaches it from the batch. The original failure remains in the count.
 
-Job migration 13 backfills up to 16 counters per active batch under an exclusive lock on pending jobs and batches. Install it before upgrading status readers. Use `id.Status`, `job.Batches` or the `grail_jobs.batch_status` view for exact counts. During processing, the underlying batch row includes only progress from counters that have drained. Older readers can underreport progress until completion.
+The queue spreads active batch counts over up to 16 rows. Use `id.Status`, `job.Batches` or the `grail_jobs.batch_status` view for exact counts. During processing, the underlying batch row includes only progress from counters that have drained.
 
-Workers acknowledge jobs on different counters independently. Jobs sharing a counter can still wait for each other. The last acknowledgement on each counter transfers its totals to the batch row. Additions lock active counters and serialize with final completion. Rolling back migration 13 transfers outstanding progress back to the batch row.
+Workers acknowledge jobs on different counters independently. Jobs sharing a counter can still wait for each other. The last acknowledgement on each counter transfers its totals to the batch row. Additions lock active counters and serialize with final completion.
 
 Register each callback as a `job.Queue[job.BatchResult]`. Its payload snapshots the ID, description, JSON metadata, final counts and completion time. Set `Priority` or an absolute `At` on each callback as needed. Success or failure is enqueued first, then finish. These jobs have independent leases and retries. Processing order depends on queue selection and priority. Keep sensitive data out of metadata.
 
@@ -363,7 +366,7 @@ if err != nil {
 opts := job.BatchOptions{OnFailure: callback}
 ```
 
-The handler receives the snapshot plus `Arguments` containing the account ID. Arguments are serialized at configuration time. Custom arguments and concurrency controls require job migration 14. Finish batches using those options before downgrading. Callbacks support regular admission limits, scheduling and discard rules. Only the key digest is stored. A busy admission lock defers the callback pair for maintenance with SQLSTATE `55P03`. Callbacks cannot join another batch.
+The handler receives the snapshot plus `Arguments` containing the account ID. Arguments are serialized at configuration time. Callbacks support regular admission limits, scheduling and discard rules. Only the key digest is stored. A busy admission lock defers the callback pair for maintenance with SQLSTATE `55P03`. Callbacks cannot join another batch.
 
 If a callback insert fails, the callback pair rolls back together. The resolved members stay resolved. The batch records the SQLSTATE in `CallbackError` and remains unfinished. A deadlock during callback insertion leaves the member acknowledgement intact. Serialization failures abort the poll transaction. For application producers, SQLSTATE 40001 leaves the callback immediately eligible for another poll with a fresh snapshot. If you passed an open transaction, retry the outer transaction. After a callback is enqueued, its own delivery failures use regular queue recovery.
 
@@ -378,11 +381,11 @@ Use `grail jobs:sweep-batches` or `job.SweepBatches` for one page.
 
 Both the SQL sweeper and the application callback poller take the oldest eligible batch in their own group. The first attempt uses the batch start time. A retry uses the most recent failed attempt time. Batch ID breaks ties. Each poll skips locked batches, so concurrent workers may finish in a different order. The application poller also skips failures during their one-minute cooldown.
 
-Migration 25 replaces the stalled-batch index to support this order. The queries also work on earlier schemas with the relevant callback features installed. Schedule the index build during a quiet period because it blocks writes to the batches table. [Recovery tests](callback_order_test.go) cover mixed retries and first attempts, row contention and PostgreSQL plans.
+[Recovery tests](callback_order_test.go) cover mixed retries and first attempts, row contention and PostgreSQL plans.
 
 ### Callback enqueue hooks
 
-Install job migration 15 and deploy the callback poller before setting `RequireProducer`. The migration briefly takes an exclusive lock on the batches table. For example, a worker can prioritize notifications when all deliveries fail.
+Deploy the callback poller before setting `RequireProducer`. For example, a worker can prioritize notifications when all deliveries fail.
 
 ```go
 const alerts job.Queue[job.BatchResult] = "reports.alerts"
@@ -434,11 +437,11 @@ Returning NULL skips that insert and leaves the batch eligible to finish. Raisin
 
 ### Batch administration
 
-Use `grail jobs:batches` to see the latest 100 batches with counts and timestamps. Pass the last ID to fetch the next page. The CLI omits descriptions and metadata. `job.ClearBatches(ctx, pool, cutoff, 500)` deletes up to 500 successful batches finished before the cutoff. Failed batches remain for inspection. Rolling back migration 9 removes successful history and refuses to proceed with failed or unfinished batches.
+Use `grail jobs:batches` to see the latest 100 batches with counts and timestamps. Pass the last ID to fetch the next page. The CLI omits descriptions and metadata. `job.ClearBatches(ctx, pool, cutoff, 500)` deletes up to 500 successful batches finished before the cutoff. Failed batches remain for inspection.
 
 ## Recurring tasks
 
-Run `grail generate install job` and `grail db:migrate` before upgrading schedulers. Migration 12 installs the atomic enqueue function. Older schedulers can still use the existing schedule and history tables. Run the scheduler separately from the workers. It only enqueues jobs. Workers still control claims, pauses and retries.
+Run the scheduler separately from the workers. It only enqueues jobs. Workers still control claims, pauses and retries.
 
 ```go
 task, err := job.Recurring("daily_report", "every weekday at 9am",
@@ -581,25 +584,18 @@ claims.
 
 ### Dedicated dispatcher
 
-Install job migration 19 with `grail generate install job` and `grail db:migrate`.
-Allow for writes to pause while PostgreSQL builds the partial index on pending
-jobs. Existing workers keep their per-queue admission path. Stop dispatchers
-before rolling back. The migration checks for live dispatcher registrations.
-
 ```go
 dispatcher := job.Dispatcher{BatchSize: 100}
 return (job.Supervisor{}).Run(ctx, pool, dispatcher.Process("admission"))
 ```
 
-Migration 20 separates limit checks from slot admission. It backfills
-`grail_jobs.key_limits` while holding a table lock on pending jobs. The
-table has one row per outstanding concurrency key, including parked
+The `grail_jobs.key_limits` table has one row per outstanding concurrency key, including parked
 failures. Removing the last job frees that key for a different limit.
 A bulk insert of future jobs checks capacities with row locks and leaves
 slot allocation to dispatch. This also applies to scheduled batch members.
 
-Migration 21 uses the same capacity rows for immediate admissions, retries,
-release and dispatch. A bulk COPY can reserve many distinct keys in one
+Immediate admissions, retries, release and dispatch share the same capacity rows.
+A bulk COPY can reserve many distinct keys in one
 transaction without consuming a PostgreSQL advisory lock per key. Workers
 and dispatchers skip busy capacity rows when polling. Producer transactions
 can wait for a competing enqueue. A batch completion callback already holds
@@ -607,29 +603,17 @@ its batch lock, so it uses NOWAIT on an existing key. If a competing first
 insert is still invisible, PostgreSQL applies a 1 ms lock timeout just to
 the reservation helper. Contention records SQLSTATE 55P03 for later retry.
 
-Run the migration before updating workers. It takes exclusive locks on
-the job, batch and capacity tables while replacing functions and triggers.
-The new sweep query requires the capacity table introduced in migration 20.
-Revert sweepers before rolling back below that version. Rolling back
-migration 21 restores the per-key advisory locks. Keep transactions with
-many immediately due keys off older installations.
-
-Install job migration 23 before relying on dispatch under contention.
-It replaces the dispatch functions and changes triggers on pending jobs.
-Schedule the upgrade when the queue can tolerate a table lock. Both
-queue-specific and global dispatch skip locked capacity before counting
+Both queue-specific and global dispatch skip locked capacity before counting
 the page. Global dispatch also checks expired owners with blocked waiters.
 A failure callback sharing a concurrency key sees the released slot once
-the failed member has been updated. Downgrading restores the old behavior.
+the failed member has been updated.
 
-Migration 24 separates queue-specific and global page selection. This lets
+Separate queue-specific and global page selection lets
 PostgreSQL use the ordered queue index with a generic plan. Run
 `go test ./job -run TestDispatchPlans -bench BenchmarkIdleDispatch` with
 `GRAIL_TEST_URL` set to check both plans and measure an idle queue.
 
-Install migration 26 before upgrading workers or calling the updated
-`SweepBlocked`. Revert those callers before downgrading. Dispatch and
-maintenance skip a busy capacity row, expired owner or waiter without
+Dispatch and maintenance skip a busy capacity row, expired owner or waiter without
 spending a place on the recovery page. PostgreSQL uses a subtransaction
 per candidate key to release locks on a missed transfer. A heavily
 contended page can probe more keys than its limit. Each recovery pass
@@ -671,7 +655,7 @@ object contains the page size, enabled sweeps and durations in nanoseconds.
 
 ## Supervising workers and schedulers
 
-The processes migration installs the PostgreSQL registry. Run `grail generate install job` and `grail db:migrate` before starting supervised services. Stop them before rolling back this migration. Direct calls to `Worker.Run`, `Worker.Drain` and `Scheduler.Run` remain available without registration.
+Direct calls to `Worker.Run`, `Worker.Drain` and `Scheduler.Run` remain available without registration.
 
 ```go
 ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -779,7 +763,7 @@ as one statement. PostgreSQL chooses plans based on statistics and
 execution history, so an empty table can have a different plan.
 
 Solid Queue selects from ready executions. Grail stores future jobs and
-ready jobs together. [Migration 27](migrations/027_job_poll_due.sql)
+ready jobs together. The [poll function](migrations/001_job_baseline.sql)
 checks the earliest nonfailed timestamp with the existing pending_ready
 index inside the claim statement. A queue with nothing due can skip
 walking the priority index. Dispatch still runs first. A due timestamp
@@ -787,7 +771,7 @@ alone says nothing about priority, locks, pauses or concurrency slots.
 A blocked job can still cause a scan. Global priority selection across
 multiple queues keeps its own query.
 
-Before migration 27 the same future backlog took 1,099 µs plain and
+Before the due-time check the same future backlog took 1,099 µs plain and
 1,141 µs observed. The [generic plan test](dispatch_plan_test.go)
 measured 408 shared buffer accesses before and three after in the
 candidate lookup. The [upgrade test](install_test.go) checks priority
@@ -838,17 +822,17 @@ Solid Queue can claim several jobs in one operation. Grail claims one per worker
 
 #### Automatic releases
 
-With migration 22, a job observer receives `ReleaseBlocked` when an acknowledgement, admission, poll, dispatch or administrative operation moves a blocked job into a slot. The event names the waiter that acquired the slot. A shared concurrency group can put that waiter in a different queue. A new job acquiring its first slot emits no release event. Automatic releases have `Released=true` and zero duration. Explicit releases and sweeps still report their own attempts once.
+A job observer receives `ReleaseBlocked` when an acknowledgement, admission, poll, dispatch or administrative operation moves a blocked job into a slot. The event names the waiter that acquired the slot. A shared concurrency group can put that waiter in a different queue. A new job acquiring its first slot emits no release event. Automatic releases have `Released=true` and zero duration. Explicit releases and sweeps still report their own attempts once.
 
 On a pgx pool or connection, Grail collects these transitions in a short transaction and emits them after commit. With `record.Transaction`, delivery waits for the outer commit. Rolling back a savepoint removes its transitions. A caller-owned raw pgx transaction gets provisional events marked `InTransaction`. For application SQL, use `job.ObservePromotions(ctx, db, func(tx pgx.Tx) error { ... })` and run the statements on that handle. Nested operations share the outer observer. This is local instrumentation. A process crash after commit can lose notifications.
 
 Capture uses a transaction-local setting and creates a session-local temporary table on the first automatic release. Rows contain ordering information, a key digest, the job ID and queue. Grail drains the rows before commit and PostgreSQL clears any remainder on commit. Observed operations add round trips for setup and collection. Without an observer, no capture queries run. Older schemas, roles without database TEMP privilege and narrow adapters exposing only Exec or QueryRow retain ordinary job events without automatic releases.
 
-Workers detect progress support during polling. Install job migration 13 to receive member snapshots. Older schemas still report ordinary job outcomes. Observed external workers open a short transaction for acknowledgement after the handler returns. A batched acknowledgement reads the counts inside a savepoint before committing. Observers receive the terminal outcome with BatchID followed by one batch event. Retries and interrupted attempts emit no progress. Concurrent workers can report snapshots out of order. Use `id.Status` for the latest counts.
+Observed external workers open a short transaction for acknowledgement after the handler returns. A batched acknowledgement reads the counts inside a savepoint before committing. Observers receive the terminal outcome with BatchID followed by one batch event. Retries and interrupted attempts emit no progress. Concurrent workers can report snapshots out of order. Use `id.Status` for the latest counts.
 
 An observed sweep emits each recovered `FinishBatch` before its summary. Repeated stalls appear in the summary. Direct SQL and implicit admission discards update database counts without individual worker events. An empty batch can finish during startup. The observer never receives batch descriptions, metadata or callback arguments.
 
-With migration 13 or later, an observed `Admin.ClearReady` or `Admin.ClearReadyInBatches` on a pgx pool, connection or transaction reports one batch event per affected batch per delete statement. Events arrive in batch ID order before the final `ClearReady` summary. Each has the cleared Queue and BatchID, a zero JobID and an Affected count for that batch on that page. Counts include completed discards. The summary also includes independent jobs. A batch spanning pages can report several progress events.
+An observed `Admin.ClearReady` or `Admin.ClearReadyInBatches` on a pgx pool, connection or transaction reports one batch event per affected batch per delete statement. Events arrive in batch ID order before the final `ClearReady` summary. Each has the cleared Queue and BatchID, a zero JobID and an Affected count for that batch on that page. Counts include completed discards. The summary also includes independent jobs. A batch spanning pages can report several progress events.
 
 Grail reads all affected batches together after the delete triggers run. A failed status read reports `BatchProgressError` and preserves the deletion. A failed commit emits no events for that page. Earlier committed pages still count. An explicit transaction reports provisional events. Older schemas and adapters exposing only Exec or QueryRow receive the summary alone. Retrying or discarding a parked failure leaves its original batch counts unchanged and emits no batch progress event.
 
@@ -868,8 +852,6 @@ FROM grail_jobs.pending
 WHERE failed_at IS NOT NULL
 ORDER BY failed_at, id;
 ```
-
-Resolve failed and claimed jobs before rolling back the claims migration.
 
 Worker.Drain processes ready jobs serially and returns on the first error or a full idle cycle. Worker.Run rotates through queue pollers, reports errors and keeps polling. Defaults are one goroutine and 100 ms between idle cycles. A recorded retry or parked failure counts as work and still reaches OnError. Poll and acknowledgement errors count toward the idle delay. Configure a positive wait for unlimited retries to avoid a tight loop. Cancellation stops new polls. After 30 seconds the worker cancels outstanding handler contexts and waits for them to return. Handlers must cooperate with cancellation.
 
@@ -1009,7 +991,7 @@ _, err = admin.Retry(ctx, tx, page[0].ID)
 return err
 ```
 
-Use `Admin.Discard` for selected failed executions and `Admin.ClearReady` to delete all due, unclaimed jobs in one statement. ClearReady preserves scheduled jobs, blocked jobs, failures and all leases. Both clear methods lock jobs in admission order. They wait for concurrent claims to resolve and preserve any new admission of the same job. The single-statement clear also preserves rows updated during a lock wait. On migration 5 it uses job ID order because admission IDs first appear in migration 6. A job promoted by clearing its predecessor survives this call. For a large queue this can hold many row locks until commit. For large queues, `Admin.ClearReadyInBatches(ctx, pool, 100)` and `grail jobs:clear-ready reports 100` **permanently delete** eligible work in groups of at most 100. The CLI defaults to 500. Each call fixes a time cutoff and an upper admission ID at the start. A retry or promotion receives a new admission ID even when the job ID stays the same. This protects newly eligible work from later batches. The CLI and pool commit each batch separately and report the completed count on failure. Use an explicit transaction when the whole operation needs to roll back together.
+Use `Admin.Discard` for selected failed executions and `Admin.ClearReady` to delete all due, unclaimed jobs in one statement. ClearReady preserves scheduled jobs, blocked jobs, failures and all leases. Both clear methods lock jobs in admission order. They wait for concurrent claims to resolve and preserve any new admission of the same job. The single-statement clear also preserves rows updated during a lock wait. A job promoted by clearing its predecessor survives this call. For a large queue this can hold many row locks until commit. For large queues, `Admin.ClearReadyInBatches(ctx, pool, 100)` and `grail jobs:clear-ready reports 100` **permanently delete** eligible work in groups of at most 100. The CLI defaults to 500. Each call fixes a time cutoff and an upper admission ID at the start. A retry or promotion receives a new admission ID even when the job ID stays the same. This protects newly eligible work from later batches. The CLI and pool commit each batch separately and report the completed count on failure. Use an explicit transaction when the whole operation needs to roll back together.
 
 The older `Queue.Retry` takes a job ID and can target a later failure. Prefer `Admin.Retry` with the specific failure ID.
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,7 +14,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"grail/internal/testdb"
-	"grail/migrate"
 	"grail/report"
 )
 
@@ -202,23 +200,19 @@ func TestDispatcherDowngrade(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
-	m := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
 	s := Supervisor{Timeout: time.Minute}
 	r, err := s.register(ctx, db, Dispatcher{}.Process("all"), "test", "host")
 	check(t, err)
-	if err := m.To(ctx, 18); err == nil {
-		t.Fatal("removed live dispatcher schema")
-	}
+	refuseUninstall(t, db)
 	_, err = db.Exec(ctx, "DELETE FROM grail_jobs.processes WHERE id=$1", r.id)
 	check(t, err)
-	check(t, m.To(ctx, 18))
+	upgradeCycle(t, db, nil)
 	_, err = s.register(ctx, db, Scheduler{}.Process("schedule"), "test", "host")
 	check(t, err)
 	rows, err := Processes(ctx, db)
 	if err != nil || len(rows) != 1 || rows[0].Dispatcher != nil {
 		t.Fatal(rows, err)
 	}
-	check(t, m.Migrate(ctx))
 	_, err = (Dispatcher{}).DispatchNext(ctx, db)
 	check(t, err)
 }

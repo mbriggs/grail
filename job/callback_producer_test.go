@@ -3,7 +3,6 @@ package job
 import (
 	"context"
 	"errors"
-	"io/fs"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -12,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"grail/internal/testdb"
-	"grail/migrate"
 	"grail/record"
 )
 
@@ -169,13 +167,10 @@ func TestCallbackProducerUpgrade(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db := testdb.Postgres(t, Migrations())
-	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
 	opts := BatchOptions{OnFinish: BatchCallback{Queue: "finish", RequireProducer: true}}
 	_, err := StartBatch(ctx, db, opts, nil)
 	check(t, err)
-	if err := r.To(ctx, 14); err == nil {
-		t.Fatal("lost required hook")
-	}
+	refuseUninstall(t, db)
 	if worked, err := BatchCallbacks(db)(ctx); !worked || err == nil {
 		t.Fatal(worked, err)
 	}
@@ -183,11 +178,7 @@ func TestCallbackProducerUpgrade(t *testing.T) {
 	check(t, err)
 	_, err = BatchCallbacks(db, ForCallbacks(Producer[BatchResult]{Queue: "finish"}))(ctx)
 	check(t, err)
-	check(t, r.To(ctx, 14))
-	if _, err := StartBatch(ctx, db, opts, nil); err == nil {
-		t.Fatal("hook bypassed on legacy schema")
-	}
-	check(t, r.Migrate(ctx))
+	upgradeCycle(t, db, nil)
 }
 
 func TestCallbackProducerRollbackAndPanic(t *testing.T) {

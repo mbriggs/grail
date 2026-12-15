@@ -605,7 +605,7 @@ Both issue one statement with the existing indexes.
 ## Job schema baseline trial
 
 At `0d66db3`, PostgreSQL 18.7 installed 54 job functions, including
-17 versioned signatures. [Migration 15](job/migrations/015_job_callback_producers.sql)
+17 versioned signatures. Migration 15
 calls `finish_batch_v14` for ordinary callbacks. Dropping that function
 with `RESTRICT` succeeded but broke delivery with SQLSTATE 42883 in
 [Stockroom after schema restore](examples/store/store_test.go). The
@@ -624,7 +624,7 @@ The dump also removed comments and blank lines.
 
 * 251 top-level job and mailbox tests passed with race detection. The
   trial excluded 22 tests using historical migrations. A separate version
-  26 baseline passed the real [27 → 26 → 27 poll test](job/install_test.go).
+  26 baseline passed the real 27 → 26 → 27 poll test.
 * A synthetic next migration added a nullable column to pending jobs.
   A row lock forced the upgrade to time out. The baseline stayed applied.
   Retrying after release delivered the job queued before the upgrade and
@@ -633,6 +633,33 @@ The dump also removed comments and blank lines.
   job scripts in temporary fixtures passed four Stockroom restock and
   restore tests and six Campfire verification delivery, scheduling and
   recovery tests. Application code and generated records were unchanged.
+
+### Shipped job baseline
+
+[One script](job/migrations/001_job_baseline.sql) replaces the 27 files
+at bd25f9f in the package, Stockroom and Campfire. The package SQL shrank
+from 95,842 to 44,191 bytes including rollback. Fresh PostgreSQL 18.7
+schema dumps agreed on all 106 retained entries after excluding 16 obsolete
+versioned functions and renaming the one live helper to `complete_batch`.
+The comparison keyed dump sections by object, skipped comments, empty
+lines and random dump guard tokens, and repeated after rollback and
+reinstall. The script creates tables before functions and keeps function
+body checks enabled. [Rollback](job/install_test.go) locks all nine tables,
+refuses stored data and respects dependencies outside the job schema.
+
+All 22 cases omitted by the trial now run. The [CLI test](cmd/grail/job_install_test.go)
+adds a reversible column under contention. The 21 package cases keep
+their current behavior checks and retire expectations specific to removed
+schemas. In particular, [admission](job/admission_test.go) and
+[poll order](job/install_test.go) exercise queued work with the column
+present and absent, [batch totals](job/batch_progress_test.go) read the
+status view after the cycle, and [release](job/release_test.go) injects a
+missing function inside a transaction. Old consumer compatibility and
+backfills from pre-release schemas are outside the contract.
+
+Three 400 ms runs of BenchmarkJobReinstall on the new Campfire fixture
+measured median 43 µs and 223 allocations per reinstall. Copy issues no
+SQL. Neither application changed its Go code or generated records.
 
 ### Reinstalling into an existing application
 
@@ -645,8 +672,7 @@ then failed with PostgreSQL 42P06 because the schema already existed.
 Only the baseline stayed pending. Each worker processed the original
 payload once and the next poll found no work. The overlay was temporary.
 [D22](DECISIONS.md#d22-ship-one-pre-release-job-schema) allows a fresh
-database for the pre-release cutover. The shipped installer still uses
-the 27 scripts.
+database for the pre-release cutover. The [current installer](job/README.md#postgresql-jobs) requires a fresh database for this cutover.
 
 Permanent regressions cover Stockroom restore, [repeat installs on both
 applications](cmd/grail/install_test.go) and [name conflicts late in a
@@ -820,13 +846,13 @@ their initial miss in [typed repairs](cache/values_test.go) and
 | Calendar and range arguments | rails/activejob serializers/time_with_zone_serializer.rb, range_serializer.rb, date_serializer.rb and big_decimal_serializer.rb | [Bidirectional Rails values across a repeated hour and shared date and decimal cases](job/arguments_rails_test.go), [open bounds, nanoseconds, PostgreSQL dates and decimals](job/value_arguments_test.go), [Stockroom reporting day](examples/store/report_test.go), [format](job/README.md#dates-named-zones-and-ranges) |
 | Job argument serialization | rails/activejob arguments.rb, execution.rb and argument_serialization_test.rb, solid_queue job.rb and claimed_execution.rb | [Live GlobalID batch behavior](job/arguments_rails_test.go), [COPY errors, transactional retries and external batch resolution](job/arguments_test.go), [typed references](job/README.md#job-arguments-and-record-references) and [Campfire pagination](examples/campfire/notices_test.go) |
 | Job events | rails/activejob instrumentation.rb, exceptions.rb and log_subscriber.rb, solid_queue recurring_task.rb, failed_execution.rb and execution.rb | [Producer, scheduler, retry, discard, lost claim, nested transaction, commit and logging tests](job/events_test.go), [Stockroom recovery trace](examples/store/store_test.go), [event boundaries](job/README.md#job-events) |
-| Batch callback producers | solid_queue batch/callbacks.rb, batch_test.rb and rails/activejob callbacks.rb | [Atomic callback pairs, vetoes, worker races, admission, rollback and upgrades](job/callback_producer_test.go), [ordered recovery under contention and index plans](job/callback_order_test.go), [dispatch migration](job/migrations/015_job_callback_producers.sql), [Stockroom alerts](examples/store/store_test.go), [worker configuration](job/README.md#callback-enqueue-hooks) |
+| Batch callback producers | solid_queue batch/callbacks.rb, batch_test.rb and rails/activejob callbacks.rb | [Atomic callback pairs, vetoes, worker races, admission, rollback and upgrades](job/callback_producer_test.go), [ordered recovery under contention and index plans](job/callback_order_test.go), [dispatch migration](job/migrations/001_job_baseline.sql), [Stockroom alerts](examples/store/store_test.go), [worker configuration](job/README.md#callback-enqueue-hooks) |
 | Job batches | solid_queue batch.rb, batch_execution.rb, batch/status.rb, batch/sweepable.rb and batch_test.rb | [Concurrent additions and completion, retry counts, discards, callback rollback, worker rotation past 500 failures and recovery](job/batch_test.go), [maintenance retry timing](job/heartbeat_test.go), [independent acknowledgements, migration round trip, typed callbacks, status, member progress, callback errors, database enqueue hooks, sweep events and deadlock recovery](job/batch_progress_test.go), [Stockroom restocks](examples/store/store_test.go), [membership and locking](job/README.md#job-batches) |
-| Recurring scheduler scale | solid_queue recurring_task.rb, scheduler/recurring_schedule.rb, recurring_execution.rb and integration/recurring_tasks_test.rb | [Paged reads, concurrent schedulers, isolated errors, stale selections and cancellation](job/tick_test.go), [atomic enqueue](job/migrations/012_job_recurring_enqueue.sql), [Campfire maintenance](examples/campfire/socket_test.go), [operating limits](job/README.md#scheduling-a-backlog) |
+| Recurring scheduler scale | solid_queue recurring_task.rb, scheduler/recurring_schedule.rb, recurring_execution.rb and integration/recurring_tasks_test.rb | [Paged reads, concurrent schedulers, isolated errors, stale selections and cancellation](job/tick_test.go), [atomic enqueue](job/migrations/001_job_baseline.sql), [Campfire maintenance](examples/campfire/socket_test.go), [operating limits](job/README.md#scheduling-a-backlog) |
 | Recurring calendars | solid_queue recurring_task.rb and recurring_task_test.rb, Rails ActiveSupport::TimeZone::MAPPING, Fugit 1.14.0 and EtOrbi 1.4.2 | [1,008 reference instants including weekday windows and all eight recurring aliases](job/testdata/calendar.json), [1,152 Sunday runs with selected seconds across both Toronto clock changes](job/testdata/calendar.rb), [1,250 hourly and quarter-hourly windows including 25 rejected midnight endpoints, all 1,440 named clock minutes, 511 clock lists checked for extra runs, 3,600 minute offsets and steps through hour rollover, 49 daily from/to ranges checked against explicit weekday schedules, 343 weekday transitions at opening and after the final quarter-hour in both clause orders, 3,584 stepped weekday comparisons, 19,248 wrapping clock and calendar field cases, 1,225 stepped ranges starting or ending at hour 24, 961 inclusive date windows in leap and common years, 744 month-end ranges across 28–31 day months, all 48 month and date combinations for days 28–31 with Monday, all forward and backward monthly dates in 2024 and 2100, day unions and intersections, 5,250 week-cycle transitions, weekday positions from either end of each month in 2024–2026, clock changes, all signed quarter-hour offsets through 14 hours, zone precedence, replica handoff and parser fuzzing](job/calendar_test.go), [Stockroom recurring inventory](examples/store/report_test.go), [stored next dates across February](job/recurring_test.go), [Rails name generation](job/testdata/zones.rb), [Campfire schedule upgrade](examples/campfire/maintenance_test.go) |
 | Recurring jobs | solid_queue recurring_task.rb, recurring_execution.rb, scheduler/recurring_schedule.rb and recurring_tasks_test.rb | [Schedules, concurrent claims, isolation, dynamic tasks and rollback](job/recurring_test.go), [typed producer hooks, replay, veto and commit failures](job/scheduled_producer_test.go), [idle trim suppression](examples/campfire/maintenance_test.go), [Campfire expiry](examples/campfire/invitation_test.go), [operating differences](job/README.md#recurring-tasks) |
 | Typed multi-queue workers | solid_queue queue_selector.rb, ready_execution.rb and ready_execution_test.rb | [Global and ordered claims, literal prefixes, pause, locks and retry boundaries](job/selection_test.go), [Campfire disabled mail](examples/campfire/invitation_test.go), [selection differences](job/README.md#selecting-queues) |
-| Immediate job admission | solid_queue semaphore.rb and integration/concurrency_controls_test.rb | [Atomic bulk admission and release, contended callbacks, capacity changes across migrations and last-holder races](job/admission_test.go), [Campfire recipient cleanup](examples/campfire/invitation_test.go) |
+| Immediate job admission | solid_queue semaphore.rb and integration/concurrency_controls_test.rb | [Atomic bulk admission and release, contended callbacks, expired capacity transfer across migrations and last-holder races](job/admission_test.go), [Campfire recipient cleanup](examples/campfire/invitation_test.go) |
 | Scheduled job limits | solid_queue scheduled_execution.rb and concurrency controls, PostgreSQL admission | [Future batch advisory lock count, shared limits under concurrent writes, key cleanup, migration and rollback](job/scheduled_limits_test.go) |
 | Dedicated dispatchers | solid_queue dispatcher.rb, dispatcher/maintenance.rb, batch/sweepable.rb, configuration.rb, scheduled_execution.rb and unit/dispatcher_test.rb | [Live defaults, global ordering, competing instances, failed callback pages, cancellation, restart, process metadata, hooks and downgrade](job/dispatcher_test.go), [CLI admission](cmd/grail/jobs_test.go), [Campfire verification recovery](examples/campfire/invitation_test.go) |
 | Bounded dispatch and clearing | solid_queue dispatcher.rb, scheduled_execution.rb, execution.rb and ready_execution_test.rb | [Batch bounds, concurrent locks, clearing cutoffs and migration tests](job/dispatch_test.go), [CLI](cmd/grail/jobs_test.go), [operating semantics](job/README.md#bounded-dispatch) |
@@ -838,7 +864,7 @@ their initial miss in [typed repairs](cache/values_test.go) and
 | Administrative batch progress | solid_queue batch_execution.rb, failed_execution/batchable.rb, batch/sweepable.rb and batch_test.rb | [Grouped clears, concurrent completion, deferred commit errors, retry and discard invariants](job/clear_test.go), [1,003 Stockroom deliveries](examples/store/batches_test.go), [event ordering](job/README.md#job-events) |
 | SQLite claim trial | solid_queue ready_execution.rb, claimed_execution.rb and fork_supervisor_test.rb | [Stock update and label job on WAL](examples/sqlite/queue_test.go). Grail retries expired claims where Solid Queue can fail orphaned work. [Renewal, completion and interrupted release](internal/sqlitejob/queue_test.go) replay [TLC histories](docs/formal.md#sqlite-lease-ownership) after writer contention. No public SQLite worker yet. |
 | SQLite worker trial | activejob exceptions.rb, solid_queue scheduled_execution.rb and failed_execution.rb | [Scheduling, panic, exhaustion, manual retry, busy writer and stale failure](internal/sqlitejob/worker_test.go), [inventory grace and drain](examples/sqlite/queue_test.go), [shared heartbeat histories](job/heartbeat_test.go). External handlers tolerate repeated effects. The trial supports a fixed delay and one attempt budget. |
-| PostgreSQL queue installation | Current embedded job migration sequence | [Fresh installation and locked upgrade](cmd/grail/job_install_test.go) preserve the version ledger on lock timeout and process old and new payloads after retry. |
+| PostgreSQL queue installation | [Single embedded job baseline](#shipped-job-baseline) | [Fresh installation and locked upgrade](cmd/grail/job_install_test.go) preserve the version ledger on lock timeout and process old and new payloads after retry. |
 | PostgreSQL idle polling | grail_jobs.poll and promotion capture | [Real pool with empty and scheduled queues](job/poll_bench_test.go), measuring pgx statements, allocations and elapsed time separately. [Future-only candidate plan](job/dispatch_plan_test.go) and [locked priority selection across upgrades](job/install_test.go). Timings exclude concurrent workers and remote database latency. |
 | Queue latency and elapsed durations | solid_queue queue.rb and unit/queue_test.rb, rails/activesupport duration.rb and core_ext/duration_test.rb | [Live Solid Queue labels](job/latency_test.go), [conversion bounds and JSON fuzzing](calendar/conversion_test.go), [PostgreSQL timestamp extremes](job/admin_test.go), [CLI](cmd/grail/jobs_test.go), [paused restock and drain](examples/store/store_test.go) |
 | Queue administration | solid_queue queue.rb, execution.rb, failed_execution.rb and ready_execution.rb | [Pauses, priority, latency, failure selection, recovery and upgrades](job/admin_test.go), [CLI](cmd/grail/jobs_test.go), [Stockroom mail](examples/store/store_test.go) |

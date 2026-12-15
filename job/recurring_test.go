@@ -3,13 +3,11 @@ package job
 import (
 	"context"
 	"errors"
-	"io/fs"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"grail/internal/testdb"
-	"grail/migrate"
 )
 
 func TestRecurringCalendar(t *testing.T) {
@@ -154,18 +152,13 @@ func TestDynamicSchedule(t *testing.T) {
 	if n != 1 {
 		t.Fatal(n)
 	}
-	runner := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
-	check(t, runner.To(ctx, 8))
-	if err := runner.Rollback(ctx, 1); err == nil {
-		t.Fatal("lost dynamic schedule")
-	}
+	refuseUninstall(t, db)
 	check(t, Unschedule(ctx, db, "dynamic"))
 	if !errors.Is(Unschedule(ctx, db, "dynamic"), pgx.ErrNoRows) {
 		t.Fatal("missing task")
 	}
 	check(t, s.Sync(ctx, db))
-	check(t, runner.Rollback(ctx, 1))
-	check(t, runner.Migrate(ctx))
+	upgradeCycle(t, db, nil)
 	stats, err := Admin("a").Stats(ctx, db)
 	check(t, err)
 	if stats.Ready != 1 {

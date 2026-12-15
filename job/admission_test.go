@@ -3,13 +3,11 @@ package job
 import (
 	"context"
 	"fmt"
-	"io/fs"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"grail/internal/testdb"
-	"grail/migrate"
 )
 
 func advisoryCount(t *testing.T, ctx context.Context, tx pgx.Tx) int {
@@ -76,7 +74,6 @@ func TestAdmissionUpgrade(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
-	m := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
 	const q Queue[int] = "jobs"
 	opt := Options{Concurrency: Concurrency{Key: "key"}}
 	conn, err := db.Acquire(ctx)
@@ -85,15 +82,13 @@ func TestAdmissionUpgrade(t *testing.T) {
 	check(t, pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
 		return q.EnqueueAllWith(ctx, tx, []int{1, 2}, opt)
 	}))
-	// Use the same backend over each migration so cached function calls must
-	// switch locking strategies while work is already pending.
-	for _, v := range []migrate.Version{20, 21, 20, 21} {
-		check(t, m.To(ctx, v))
+	// Reuse a backend with cached statements across both table changes.
+	upgradeCycle(t, db, func() {
 		tx, err := conn.Begin(ctx)
 		check(t, err)
 		check(t, q.EnqueueWith(ctx, tx, 3, opt))
-		if n := advisoryCount(t, ctx, tx); (n == 0) != (v == 21) {
-			t.Errorf("version %d held %d advisory locks", v, n)
+		if n := advisoryCount(t, ctx, tx); n != 0 {
+			t.Errorf("held %d advisory locks", n)
 		}
 		check(t, tx.Rollback(ctx))
 		stats, err := q.Admin().Stats(ctx, conn)
@@ -101,7 +96,7 @@ func TestAdmissionUpgrade(t *testing.T) {
 		if stats.Ready != 1 || stats.Blocked != 1 {
 			t.Fatal(stats)
 		}
-	}
+	})
 }
 
 func TestCallbackVisibleKeyLock(t *testing.T) {
@@ -236,21 +231,13 @@ func TestDispatchCapacityUpgrade(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
-	m := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
-	check(t, m.To(ctx, 22))
 	const q Queue[int] = "waiting"
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		return q.EnqueueAllWith(ctx, tx, []int{1, 2}, Options{Concurrency: Concurrency{Key: "one"}})
 	}))
 	_, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET reserved_until=now()-interval '1 second' WHERE slot IS NOT NULL")
 	check(t, err)
-	// Previously only the periodic sweep could transfer an expired slot
-	// when no queue-specific worker was running.
-	for _, tc := range []struct {
-		version migrate.Version
-		owner   int
-	}{{22, 1}, {23, 2}, {22, 1}, {23, 2}} {
-		check(t, m.To(ctx, tc.version))
+	upgradeCycle(t, db, func() {
 		tx, err := db.Begin(ctx)
 		check(t, err)
 		n, err := (Dispatcher{BatchSize: 1}).DispatchNext(ctx, tx)
@@ -258,8 +245,8 @@ func TestDispatchCapacityUpgrade(t *testing.T) {
 		var owner int
 		check(t, tx.QueryRow(ctx, "SELECT payload::int FROM grail_jobs.pending WHERE slot IS NOT NULL").Scan(&owner))
 		check(t, tx.Rollback(ctx))
-		if n != 0 || owner != tc.owner {
-			t.Fatalf("version %d, owner %d, scheduled %d", tc.version, owner, n)
+		if n != 0 || owner != 2 {
+			t.Fatalf("owner %d, scheduled %d", owner, n)
 		}
-	}
+	})
 }

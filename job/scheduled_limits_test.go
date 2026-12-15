@@ -3,14 +3,12 @@ package job
 import (
 	"context"
 	"fmt"
-	"io/fs"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"grail/internal/testdb"
-	"grail/migrate"
 )
 
 func TestBulkScheduleLockBudget(t *testing.T) {
@@ -71,8 +69,6 @@ func TestScheduledLimitLifetime(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
-	m := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
-	check(t, m.To(ctx, 19))
 	const q Queue[int] = "exports"
 	add := func(limit int32) error {
 		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
@@ -80,7 +76,7 @@ func TestScheduledLimitLifetime(t *testing.T) {
 		})
 	}
 	check(t, add(2))
-	check(t, m.Migrate(ctx))
+	upgradeCycle(t, db, nil)
 	check(t, add(2))
 	_, err := db.Exec(ctx, "DELETE FROM grail_jobs.pending WHERE id=(SELECT min(id) FROM grail_jobs.pending)")
 	check(t, err)
@@ -90,7 +86,7 @@ func TestScheduledLimitLifetime(t *testing.T) {
 	_, err = db.Exec(ctx, "DELETE FROM grail_jobs.pending")
 	check(t, err)
 	check(t, add(1))
-	check(t, m.To(ctx, 19))
+	upgradeCycle(t, db, nil)
 	if err := add(2); err == nil {
 		t.Fatal("downgrade dropped capacity checks")
 	}

@@ -5,8 +5,8 @@ roadmap. Reviews suggest work. Prioritize it by the application behavior
 at risk, the evidence we can establish and the complexity we can remove.
 
 The verification and build baselines are in place. The scaffold, inline
-reference, mail and SQLite worker trials await D48–D52. Continue with
-the job installation baseline (D22). Use the [fixed workloads](record.md#pointer-tag-baseline)
+reference, mail and SQLite worker trials await D48–D52. Remove obsolete
+job schema probes after D22, then measure shared persistence execution. Use the [fixed workloads](record.md#pointer-tag-baseline)
 to assess the cost of new public APIs.
 Fix reproduced correctness defects as they surface. Close items with
 evidence in the [coverage ledger](../COVERAGE.md), [record specification](record.md)
@@ -370,7 +370,7 @@ can involve a package, editable generated code or a library integration.
 - [x] **Solid Queue polling and recovery.**
   [PostgreSQL polling](../job/poll_bench_test.go) measured three client
   statements without an observer and five with one, including under a
-  backlog of 20,000 future jobs. [Migration 27](../job/migrations/027_job_poll_due.sql)
+  backlog of 20,000 future jobs. [The due-time check](../job/migrations/001_job_baseline.sql)
   reduced [candidate buffer accesses](../job/dispatch_plan_test.go) from
   408 to three without an additional index or client statement.
   [Blocked recovery](../COVERAGE.md#blocked-recovery-page-cost) now checks
@@ -388,18 +388,13 @@ can involve a package, editable generated code or a library integration.
   [CLI installation and upgrade tests](../cmd/grail/job_install_test.go)
   cover a fresh app, a locked upgrade, rollback, reapplication and
   reinstall with local edits while work is queued.
-  Stockroom and Campfire both copy the current sequence.
-  A [single-script trial](../COVERAGE.md#job-schema-baseline-trial)
-  exercised both applications and a locked upgrade. [Existing histories](../COVERAGE.md#reinstalling-into-an-existing-application)
-  rejected a renamed baseline on migration. The [current installer](../cmd/grail/install_test.go)
-  checks the whole package against the timestamp cutoff before copying.
-- [ ] **Job installation (D22).** [Squash all 27 scripts](../DECISIONS.md#d22-ship-one-pre-release-job-schema)
-  and replace both example copies. Verify fresh install, reinstall with
-  local edits, Stockroom delivery and Campfire on the shipped baseline.
-  Audit the 22 historical migration tests excluded by the trial. Keep
-  behavior assertions on the new schema and replace version-specific
-  upgrade checks with a forward, rollback and reapply cycle from the new
-  baseline, including locked upgrades with queued work.
+- [x] **Job installation (D22).** [One baseline](../COVERAGE.md#shipped-job-baseline)
+  replaces all 27 scripts in the package and both examples. The installer
+  preserves scoped edits. All 22 excluded trial cases now exercise the
+  shipped schema, including a reversible upgrade with queued work.
+- [ ] **Remove pre-release compatibility probes.** Use the installed
+  columns and functions directly. Check observer events, callbacks,
+  clearing, retries and statement counts against the baseline.
 - [x] **Cache failures.** [Compare Solid Cache Failsafe returns and reports](../cache/README.md#when-the-database-is-unavailable)
   with connection loss, timeouts and caller cancellation. SQLite labels can
   regenerate under contention. Failed invalidations remain observable.

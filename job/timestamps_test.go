@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io/fs"
 	"math"
 	"os"
 	"os/exec"
@@ -15,7 +14,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"grail/internal/testdb"
-	"grail/migrate"
 )
 
 // Compare submission semantics across clocks and timestamp precisions.
@@ -133,10 +131,10 @@ func TestSubmissionTimesUpgrade(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db := testdb.Postgres(t, Migrations())
-	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
-	check(t, r.To(ctx, 16))
 	const q Queue[int] = "migration"
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, tx, []int{1, 2}) }))
+	_, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET enqueued_at=NULL,scheduled_at=NULL")
+	check(t, err)
 	handle := func(ctx context.Context, _ pgx.Tx, _ int64, value int) error {
 		e, ok := Current(ctx)
 		if !ok || e.EnqueuedAt.IsZero() != (value < 3) || e.ScheduledAt.IsZero() != (value < 3) {
@@ -152,7 +150,7 @@ func TestSubmissionTimesUpgrade(t *testing.T) {
 		}
 	}
 	work()
-	check(t, r.Migrate(ctx))
+	upgradeCycle(t, db, nil)
 	work()
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 3) }))
 	work()

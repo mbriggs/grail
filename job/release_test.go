@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
-	"io/fs"
 	"log/slog"
 	"strings"
 	"testing"
@@ -12,7 +11,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"grail/internal/testdb"
-	"grail/migrate"
 )
 
 func TestReleaseBlocked(t *testing.T) {
@@ -165,20 +163,24 @@ func TestReleaseUpgrade(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
-	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
-	check(t, r.To(ctx, 10))
-	if _, err := SweepBlocked(ctx, db, 1); err == nil {
+	tx, err := db.Begin(ctx)
+	check(t, err)
+	defer tx.Rollback(ctx)
+	_, err = tx.Exec(ctx, "DROP FUNCTION grail_jobs.try_release(bytea)")
+	check(t, err)
+	if _, err := SweepBlocked(ctx, tx, 1); err == nil {
 		t.Fatal("missing migration")
 	}
 	checkKinds(t, *events, ReleaseManyBlocked)
 	if (*events)[0].Err == nil || (*events)[0].Affected != 0 {
 		t.Fatal(*events)
 	}
+	check(t, tx.Rollback(ctx))
 	const q Queue[int] = "q"
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		return q.EnqueueAllWith(ctx, tx, []int{1, 2}, Options{Concurrency: Concurrency{Key: "q"}})
 	}))
-	check(t, r.Migrate(ctx))
+	upgradeCycle(t, db, nil)
 	if n, err := q.Admin().ClearReady(ctx, db); n != 1 || err != nil {
 		t.Fatal(n, err)
 	}

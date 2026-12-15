@@ -4,12 +4,10 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
-	"io/fs"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
 	"grail/internal/testdb"
-	"grail/migrate"
 	"grail/record"
 )
 
@@ -114,22 +112,17 @@ func TestPromotionDispatchUpgrade(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
-	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
 	const q Queue[int] = "email"
-	for _, version := range []migrate.Version{21, 22} {
-		check(t, r.To(ctx, version))
-		check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-			return q.EnqueueAllWith(ctx, tx, []int{1, 2}, Options{Concurrency: Concurrency{Key: "one"}})
-		}))
-		_, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET reserved_until=now() WHERE slot IS NOT NULL")
-		check(t, err)
-		_, err = q.Admin().DispatchNext(ctx, db, 1)
-		check(t, err)
-		if got := releases(*events); len(got) != int(version-21) {
-			t.Fatal(version, *events)
-		}
-		_, err = db.Exec(ctx, "DELETE FROM grail_jobs.pending")
-		check(t, err)
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		return q.EnqueueAllWith(ctx, tx, []int{1, 2}, Options{Concurrency: Concurrency{Key: "one"}})
+	}))
+	_, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET reserved_until=now() WHERE slot IS NOT NULL")
+	check(t, err)
+	upgradeCycle(t, db, nil)
+	_, err = q.Admin().DispatchNext(ctx, db, 1)
+	check(t, err)
+	if got := releases(*events); len(got) != 1 {
+		t.Fatal(*events)
 	}
 }
 

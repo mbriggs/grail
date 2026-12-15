@@ -17,11 +17,11 @@ import (
 func TestInstall(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	original, err := fs.ReadFile(job.Migrations(), "001_create_jobs.sql")
+	original, err := fs.ReadFile(job.Migrations(), "001_job_baseline.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(dir, "001_create_jobs.sql")
+	path := filepath.Join(dir, "001_job_baseline.sql")
 	if err := os.WriteFile(path, original, 0644); err != nil {
 		t.Fatal(err)
 	}

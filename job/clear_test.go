@@ -3,13 +3,11 @@ package job
 import (
 	"context"
 	"errors"
-	"io/fs"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"grail/internal/testdb"
-	"grail/migrate"
 )
 
 func TestClearReadyBatchEvents(t *testing.T) {
@@ -156,12 +154,10 @@ func TestFailureAdministrationPreservesBatch(t *testing.T) {
 	}
 }
 
-func TestClearReadyLegacyObserver(t *testing.T) {
+func TestClearReadyObserver(t *testing.T) {
 	t.Parallel()
 	ctx, events := captureEvents(t)
 	db := testdb.Postgres(t, Migrations())
-	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
-	check(t, r.To(ctx, 8))
 	const q Queue[int] = "legacy"
 	for i := range 2 {
 		check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 1) }))

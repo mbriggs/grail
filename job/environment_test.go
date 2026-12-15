@@ -3,7 +3,6 @@ package job
 import (
 	"context"
 	"errors"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,7 +11,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"grail/internal/testdb"
-	"grail/migrate"
 )
 
 var eastern = Environment{Locale: "fr", TimeZone: "Eastern Time (US & Canada)"}
@@ -199,19 +197,12 @@ func TestEnvironmentUpgrade(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
-	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
-	check(t, r.To(ctx, 15))
 	const q Queue[int] = "jobs"
 	scoped, err := WithEnvironment(ctx, eastern)
 	check(t, err)
-	if _, err = StartBatch(scoped, db, BatchOptions{OnFinish: BatchCallback{Queue: "finish"}}, nil); err == nil {
-		t.Fatal("lost environment on old schema")
-	}
-	check(t, r.Migrate(ctx))
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(scoped, tx, 1) }))
-	if err = r.To(ctx, 15); err == nil {
-		t.Fatal("unsafe downgrade")
-	}
+	refuseUninstall(t, db)
+	upgradeCycle(t, db, nil)
 	_, err = db.Exec(ctx, `UPDATE grail_jobs.pending SET environment='{"timezone":"bogus"}'`)
 	check(t, err)
 	_, err = q.PerformOne(scoped, db, func(context.Context, int64, int) error { t.Fatal("invalid environment"); return nil })

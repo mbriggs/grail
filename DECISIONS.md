@@ -448,7 +448,7 @@ The [single-script trial](COVERAGE.md#job-schema-baseline-trial) showed
 that Stockroom still needs the logic in `finish_batch_v14`. Keep it under
 a descriptive name. [Reinstall trials](COVERAGE.md#reinstalling-into-an-existing-application)
 showed why a renamed script cannot safely upgrade existing histories.
-The [roadmap](docs/roadmap.md) tracks implementation and verification.
+The [shipped baseline](COVERAGE.md#shipped-job-baseline) preserves the live helper and guards rollback.
 
 ### D23. Use build costs to guide review
 

@@ -244,16 +244,13 @@ func TestConcurrencyMigration(t *testing.T) {
 	if err == nil {
 		t.Fatal("accepted conflicting capacities")
 	}
-	check(t, r.To(ctx, 5))
-	if err := r.Rollback(ctx, 1); err == nil {
-		t.Fatal("dropped active limits")
-	}
+	refuseUninstall(t, db)
 	n, err := q.Admin().ClearReady(ctx, db)
 	check(t, err)
 	if n != 1 {
 		t.Fatal("lost queue", n)
 	}
-	check(t, r.Rollback(ctx, 1))
+	check(t, r.To(ctx, 0))
 	check(t, r.Migrate(ctx))
 }
 

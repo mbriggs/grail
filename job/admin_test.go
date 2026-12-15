@@ -3,7 +3,6 @@ package job
 import (
 	"context"
 	"errors"
-	"io/fs"
 	"slices"
 	"strings"
 	"testing"
@@ -11,7 +10,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"grail/internal/testdb"
-	"grail/migrate"
 )
 
 func TestPausePriorityAndLatency(t *testing.T) {
@@ -213,32 +211,25 @@ func TestConcurrentFailureActions(t *testing.T) {
 
 func TestUpgradeFailureAdministration(t *testing.T) {
 	t.Parallel()
-	db := testdb.Postgres(t)
+	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
-	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
-	check(t, r.Forward(ctx, 2))
 	_, err := db.Exec(ctx, `INSERT INTO grail_jobs.pending(queue,payload,failed_at,last_error,attempts)
  VALUES('legacy','null',now(),'legacy error',5)`)
 	check(t, err)
-	check(t, r.Forward(ctx, 1))
+	upgradeCycle(t, db, nil)
 	a := Admin("legacy")
 	failures, err := a.Failures(ctx, db, 0, 1)
 	check(t, err)
 	if len(failures) != 1 || failures[0].LastError != "legacy error" || failures[0].ID < 1 {
 		t.Fatal(failures)
 	}
-	if err := r.Rollback(ctx, 1); err == nil {
-		t.Fatal("lost a failure during rollback")
-	}
+	refuseUninstall(t, db)
 	_, err = a.Retry(ctx, db, failures[0].ID)
 	check(t, err)
 	check(t, a.Pause(ctx, db))
-	if err := r.Rollback(ctx, 1); err == nil {
-		t.Fatal("lost pause during rollback")
-	}
+	refuseUninstall(t, db)
 	check(t, a.Resume(ctx, db))
-	check(t, r.Rollback(ctx, 1))
-	check(t, r.Migrate(ctx))
+	upgradeCycle(t, db, nil)
 	stats, err := a.Stats(ctx, db)
 	check(t, err)
 	if stats.Ready != 1 {

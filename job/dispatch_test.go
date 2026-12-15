@@ -4,14 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"grail/internal/testdb"
-	"grail/migrate"
 )
 
 func TestDispatchBounds(t *testing.T) {
@@ -221,10 +219,8 @@ func TestBatchedClearPartialFailure(t *testing.T) {
 
 func TestDispatchMigration(t *testing.T) {
 	t.Parallel()
-	db := testdb.Postgres(t)
+	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
-	runner := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
-	check(t, runner.Forward(ctx, 5))
 	const q Queue[int] = "upgrade"
 	opt := Options{Concurrency: Concurrency{Key: "one"}}
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
@@ -232,13 +228,12 @@ func TestDispatchMigration(t *testing.T) {
 		opt.At = time.Now().Add(time.Hour)
 		return q.EnqueueWith(ctx, tx, 3, opt)
 	}))
-	check(t, runner.Forward(ctx, 1))
+	upgradeCycle(t, db, nil)
 	n, err := q.Admin().ClearReadyInBatches(ctx, db, 1)
 	check(t, err)
 	if n != 1 {
 		t.Fatal(n)
 	}
-	check(t, runner.Rollback(ctx, 1))
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
 	check(t, err)
 	var id int64
@@ -246,7 +241,7 @@ func TestDispatchMigration(t *testing.T) {
 	if id != 2 {
 		t.Fatal(id)
 	}
-	check(t, runner.Forward(ctx, 1))
+	upgradeCycle(t, db, nil)
 	if _, err = take(ctx, db, string(q), 1); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatal(err)
 	}

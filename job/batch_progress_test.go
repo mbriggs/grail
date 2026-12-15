@@ -3,7 +3,6 @@ package job
 import (
 	"context"
 	"errors"
-	"io/fs"
 	"strings"
 	"testing"
 	"time"
@@ -11,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"grail/internal/testcases"
 	"grail/internal/testdb"
-	"grail/migrate"
 )
 
 func TestBatchIndependentAcknowledgements(t *testing.T) {
@@ -49,14 +47,12 @@ func TestBatchIndependentAcknowledgements(t *testing.T) {
 		t.Fatal(b)
 	}
 	check(t, tx.Commit(ctx))
-	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
-	check(t, r.To(ctx, 12))
+	upgradeCycle(t, db, nil)
 	var pending, failed int64
-	check(t, db.QueryRow(ctx, "SELECT pending,failed FROM grail_jobs.batches WHERE id=$1", id).Scan(&pending, &failed))
+	check(t, db.QueryRow(ctx, "SELECT pending,failed FROM grail_jobs.batch_status WHERE id=$1", id).Scan(&pending, &failed))
 	if pending != 61 || failed != 1 {
 		t.Fatal(pending, failed)
 	}
-	check(t, r.Migrate(ctx))
 	n, err := q.Admin().ClearReady(ctx, db)
 	check(t, err)
 	b, err = id.Status(ctx, db)
@@ -86,10 +82,7 @@ func TestBatchCustomCallback(t *testing.T) {
 		return Queue[int]("member").EnqueueWith(ctx, tx, 1, Options{Batch: id})
 	})
 	check(t, err)
-	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
-	if err := r.To(ctx, 13); err == nil || !strings.Contains(err.Error(), "Finish batches") {
-		t.Fatal(err)
-	}
+	refuseUninstall(t, db)
 	_, err = Admin("member").ClearReady(ctx, db)
 	check(t, err)
 	var valid bool
@@ -116,10 +109,7 @@ func TestBatchCustomCallback(t *testing.T) {
 	if !worked {
 		t.Fatal("callback not delivered")
 	}
-	check(t, r.To(ctx, 13))
-	if _, err := StartBatch(ctx, db, opts, nil); err == nil {
-		t.Fatal("custom callback on legacy schema")
-	}
+	upgradeCycle(t, db, nil)
 	_, err = StartBatch(ctx, db, BatchOptions{OnFinish: BatchCallback{Queue: "legacy"}}, nil)
 	check(t, err)
 }
@@ -386,12 +376,10 @@ func TestProgressReadFailureDoesNotUndoWork(t *testing.T) {
 	}
 }
 
-func TestObservedWorkersBeforeBatchMigration(t *testing.T) {
+func TestObservedWorkersAcrossUpgrade(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
-	runner := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
-	check(t, runner.To(ctx, 8))
 	const q Queue[int] = "legacy"
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, tx, []int{1, 2}) }))
 	handle := func(context.Context, pgx.Tx, int64, int) error { return nil }
@@ -402,7 +390,7 @@ func TestObservedWorkersBeforeBatchMigration(t *testing.T) {
 	_, err = poll(ctx)
 	check(t, err)
 	checkKinds(t, *events, EnqueueAll, Claim, Started, Completed, Claim, Started, Completed)
-	check(t, runner.Migrate(ctx))
+	upgradeCycle(t, db, nil)
 	*events = nil
 	_, err = StartBatch(ctx, db, BatchOptions{}, func(tx pgx.Tx, id BatchID) error { return q.EnqueueWith(ctx, tx, 3, Options{Batch: id}) })
 	check(t, err)
