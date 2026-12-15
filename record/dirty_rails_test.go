@@ -348,3 +348,37 @@ end)
 		}
 	}
 }
+
+// Match Stockroom's native JSON selector. Rails lets find_by_sql return
+// both editable records and partial records with uninitialized attributes.
+func TestRailsNativeProductRevision(t *testing.T) {
+	_, out := railsComparison(t, `
+class Product < ActiveRecord::Base; end
+Product.connection.execute(<<~SQL)
+  CREATE TEMP TABLE products(id bigint PRIMARY KEY, name text, inventory_count integer, lock_version bigint DEFAULT 0);
+  INSERT INTO products(id,name,inventory_count) VALUES (1,'Sam''s tea',4),(2,'Coffee',0)
+SQL
+names = ["Sam's tea", "Sam's tea"].to_json
+sql = "SELECT * FROM products WHERE name IN (SELECT jsonb_array_elements_text(?::jsonb))"
+row = Product.find_by_sql([sql, names]).sole
+older = Product.find_by_sql([sql, names]).sole
+row.inventory_count += 1
+raise unless row.changes == { "inventory_count" => [4,5] }
+row.save!
+begin
+  older.update!(inventory_count: 6)
+  raise "stale revision accepted"
+rescue ActiveRecord::StaleObjectError
+end
+partial = Product.find_by_sql("SELECT id,name,lock_version FROM products WHERE id=1").sole
+begin
+  partial[:inventory_count]
+  raise "missing column had a value"
+rescue ActiveModel::MissingAttributeError
+end
+print JSON.generate(Product.order(:id).pluck(:id, :inventory_count, :lock_version))
+`)
+	if string(out) != "[[1,5,1],[2,0,0]]" {
+		t.Fatal(string(out))
+	}
+}

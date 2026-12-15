@@ -385,7 +385,16 @@ func TestScan(t *testing.T) {
  if n,err:=MatchProductsByState(StateLive).Count(ctx,tx);err!=nil||n!=1{t.Fatalf("overload: %v %v",n,err)}
  if n,err:=MatchProductsByInt8(created.ID).Count(ctx,tx);err!=nil||n!=1{t.Fatalf("id: %v %v",n,err)}
  if n,err:=AllProducts().Order(Products.ID.Asc()).Offset(1).Count(ctx,tx);err!=nil||n!=1{t.Fatalf("offset: %v %v",n,err)}
- updated,err:=Products.Update(ctx,tx,created.ID,Products.State.Null())
+ // A SETOF products function carries the generated revision even after
+ // an additive migration. A direct driver scan of the table does not.
+ if _,ok:=Products.Original(r);ok{t.Fatal("tracked raw driver scan")}
+ if _,err:=Products.Save(ctx,nil,r);err==nil{t.Fatal("saved raw driver scan")}
+ edit:=list[0]
+ if original,ok:=Products.Original(edit);!ok||original.ID!=created.ID||original.State==nil||*original.State!=StateLive{
+   t.Fatal("missing function revision",original,ok)
+ }
+ edit.State=nil
+ updated,err:=Products.Save(ctx,tx,edit)
  if err!=nil||updated.State!=nil{t.Fatalf("update: %+v %v",updated,err)}
  if _,err:=Products.Update(ctx,tx,created.ID,Products.Doubled.Null());err==nil{t.Fatal("generated column was writable")}
  if _,err:=Products.Destroy(ctx,tx,created.ID);err!=nil{t.Fatal(err)}

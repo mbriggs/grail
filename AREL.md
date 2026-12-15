@@ -23,6 +23,37 @@ Use `text, args, err := relation.SQL()` to inspect the main select without touch
 
 Builders can branch safely. Treat slices, maps and pointers passed as values as read-only until execution completes.
 
+### Editing rows selected by native SQL
+
+Keep the generated relation in charge of the projection. For example,
+[Stockroom](examples/store/finder_test.go) selects products with PostgreSQL's
+JSON functions. Pass trusted SQL text as fragments and bind the data.
+
+```go
+names := `["Sam's tea","Sam's tea"]`
+match := arel.Raw[*Product, bool](
+    []string{"name IN (SELECT jsonb_array_elements_text(", "::jsonb))"}, names,
+)
+row, err := Products.Where(match.Eq(true)).Sole(ctx, db)
+if err != nil {
+    return err
+}
+row.InventoryCount++
+_, err = Products.Save(ctx, db, row)
+return err
+```
+
+[SQLite inventory](examples/sqlite/finder_test.go) uses `json_each` for
+the same kind of filter. On PostgreSQL a generated function returning
+`SETOF products` also carries the product revision. The function must
+return the actual keys and values of the rows you want to edit.
+
+A custom scan into a fresh struct has no revision, even when the SQL
+selects every column. Use a report type for computed or partial results.
+For a later edit, load the authorized record through its relation and
+check the submitted version, or issue an explicit update with the original
+key and lock version.
+
 ## Picking and plucking values
 
 Use `Pick` for one result and `Pluck` for all results. The PostgreSQL functions live in `grail/record` and the SQLite functions in `grail/record/sqlite`. Both replace the select list, skip preloads and preserve filters, ordering, distinctness, locks where supported, and pagination. Specify the order when it matters. Pick caps the query at one row and preserves an existing zero limit.

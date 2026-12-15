@@ -362,3 +362,36 @@ func TestDuplicateWarehouseMatches(t *testing.T) {
 		}
 	}
 }
+
+func TestNativeStockRevision(t *testing.T) {
+	t.Parallel()
+	ctx, db := catalog(t)
+	p := inv.Products
+	match := arel.Raw[*inv.Product, bool]([]string{"name IN (SELECT value FROM json_each(", "))"}, `["Green","Green"]`)
+	q := p.Where(match.Eq(true))
+	// A projection with plausible identity and lock version is still a report.
+	report, err := orm.Scan(ctx, db, q.Query().Project(p.ID, p.Name, p.LockVersion), func(r *inv.Product) []any {
+		return []any{&r.ID, &r.Name, &r.LockVersion}
+	})
+	if err != nil || len(report) != 1 || report[0].Name != "Green" {
+		t.Fatal(report, err)
+	}
+	if _, err := UpdateStock(ctx, db.DB, report[0], 5); err == nil {
+		t.Fatal("saved a partial product")
+	}
+	row, err := q.Sole(ctx, db)
+	if err != nil || row.InventoryCount != 4 || len(db.binds) != 2 {
+		t.Fatal(row, db.binds, err)
+	}
+	saved, err := UpdateStock(ctx, db.DB, row, 5)
+	if err != nil || saved.ID != row.ID || saved.InventoryCount != 5 || saved.LockVersion != 1 {
+		t.Fatal(saved, err)
+	}
+	if _, err := UpdateStock(ctx, db.DB, row, 6); !errors.Is(err, record.ErrStale) {
+		t.Fatal("stale update", err)
+	}
+	var broadcasts int
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM grail_cable_messages").Scan(&broadcasts); err != nil || broadcasts != 1 {
+		t.Fatal(broadcasts, err)
+	}
+}

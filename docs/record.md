@@ -50,7 +50,7 @@ A row here makes no claim that the whole family ships.
 | `extending` | Application functions over typed relations. |
 | `select`, `pluck`, `pick`, `ids` | Primitive typed projections. Composition for key projection. Keep partial results separate from tracked rows. |
 | `count`, `average`, `minimum`, `maximum`, `sum`, `calculate` | Primitive typed aggregates. Omit string dispatch. Check empty groups, NULL and native result types. |
-| `find_by_sql`, `count_by_sql` | Native bound statements. Open for full-row revision capture on custom projections. |
+| `find_by_sql`, `count_by_sql` | [Native filters](../AREL.md#editing-rows-selected-by-native-sql) and generated PostgreSQL table functions retain full revisions. Custom scans stay untracked under [D11](../DECISIONS.md#d11-save-requires-a-draft-or-a-full-record). Use native scalar queries for custom counts. |
 | `async_ids`, `async_count`, `async_average`, `async_minimum`, `async_maximum`, `async_sum`, `async_pluck`, `async_pick`, `async_find_by_sql`, `async_count_by_sql` | Application concurrency with explicit context and a pool. Never assume concurrent use of one transaction. |
 
 ## Finder contract

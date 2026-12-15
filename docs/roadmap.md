@@ -491,9 +491,9 @@ changes. Reject missing behavior. Record public tradeoffs before adoption.
 - [x] **Three-hop reads.** [Rails author tags](../record/through_test.go)
   and [SQLite inventory](../examples/sqlite/README.md#load-related-records)
   distinguish duplicate paths from distinct destinations.
-- [ ] **Native SQL reads.** Continue the [record audit](record.md#what-belongs-where)
-  with revision capture from native SQL. Verify application equivalents
-  before adding APIs.
+- [x] **Native SQL reads.** [Editable rows](../AREL.md#editing-rows-selected-by-native-sql)
+  keep generated projections for native filters and PostgreSQL table
+  functions. Verify stale writes and reject custom scans before saving.
 - [ ] **SQL messages and defaults (D5).** Exercise constraint precedence,
   ambiguous SQLite errors and explicit zero versus omission through
   production writes. Transfer the useful [constraint](../examples/store/inventory/constraint_experiment_test.go)

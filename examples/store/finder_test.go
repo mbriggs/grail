@@ -426,3 +426,49 @@ func TestLockedProductPageTail(t *testing.T) {
 		t.Fatal(free)
 	}
 }
+
+// A native selector can choose editable rows without taking over the
+// projection. The same query through Scan has no revision, even when
+// the destination has every column.
+func TestNativeProductRevision(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), storeDB(t)
+	p := inv.Products
+	const name = "Sam's tea"
+	created, err := p.Create(ctx, db, p.Name.Set(name), p.InventoryCount.Set(4))
+	check(t, err)
+	_, err = p.Create(ctx, db, p.Name.Set("Coffee"))
+	check(t, err)
+	const selection = `["Sam's tea","Sam's tea"]`
+	match := arel.Raw[*inv.Product, bool]([]string{"name IN (SELECT jsonb_array_elements_text(", "::jsonb))"}, selection)
+	q := p.Where(match.Eq(true))
+	probe := &finderProbe{DB: db}
+	custom, err := record.Scan[inv.Product](ctx, probe, q.Query())
+	check(t, err)
+	if len(custom) != 1 || custom[0].ID != created.ID || strings.Contains(probe.query, selection) {
+		t.Fatal(custom, probe.query)
+	}
+	if _, ok := p.Original(custom[0]); ok {
+		t.Fatal("custom scan captured a revision")
+	}
+	custom[0].InventoryCount++
+	if _, err := p.Save(ctx, probe, custom[0]); err == nil || probe.calls != 1 {
+		t.Fatal("custom row reached the database", probe.calls, err)
+	}
+	row, err := q.Sole(ctx, probe)
+	check(t, err)
+	original, ok := p.Original(row)
+	if !ok || original.Name != name || original.InventoryCount != 4 || probe.calls != 2 {
+		t.Fatal(original, ok, probe.calls)
+	}
+	row.InventoryCount++
+	saved, err := p.Save(ctx, probe, row)
+	check(t, err)
+	if saved.ID != created.ID || saved.InventoryCount != 5 || saved.LockVersion != 1 || probe.calls != 3 {
+		t.Fatal(saved, probe.calls)
+	}
+	row.LockVersion = saved.LockVersion
+	if _, err := p.Save(ctx, probe, row); !errors.Is(err, record.ErrStale) {
+		t.Fatal("lost original version", err)
+	}
+}
