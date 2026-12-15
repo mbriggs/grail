@@ -57,6 +57,12 @@ CREATE TABLE grail_jobs_pending (
  token TEXT
 ) STRICT
 ;
+CREATE TABLE product_photos (
+    product_id INTEGER PRIMARY KEY REFERENCES products ON DELETE CASCADE,
+    blob_key TEXT NOT NULL,
+    access_token TEXT NOT NULL UNIQUE
+) STRICT, WITHOUT ROWID
+;
 CREATE INDEX products_by_category ON products(category_id)
 ;
 CREATE UNIQUE INDEX product_at_warehouse ON placements(product_id, region, warehouse_code)
@@ -69,6 +75,8 @@ CREATE INDEX grail_jobs_ready ON grail_jobs_pending(queue, available_at, id) WHE
 ;
 CREATE INDEX grail_jobs_oldest ON grail_jobs_pending(queue, id) WHERE failed_at IS NULL
 ;
+CREATE INDEX photos_by_blob ON product_photos(blob_key)
+;
 CREATE TRIGGER grail_cable_advance AFTER INSERT ON grail_cable_messages
 BEGIN
     INSERT INTO grail_cable_topics(topic,position) VALUES(NEW.topic,NEW.position)
@@ -79,3 +87,4 @@ INSERT INTO schema_migrations(version) VALUES (1);
 INSERT INTO schema_migrations(version) VALUES (2);
 INSERT INTO schema_migrations(version) VALUES (20261213052433);
 INSERT INTO schema_migrations(version) VALUES (20261215134542);
+INSERT INTO schema_migrations(version) VALUES (20261215150000);

@@ -295,3 +295,61 @@ SQLite INTEGER maps to int64. Unknown numeric declarations and untyped columns u
 
 
 SQLite RETURNING reports the row before AFTER triggers run. When Grail increments lock_version, leave that column out of trigger writes. Reload inside the same transaction if a caller needs values assigned by an AFTER trigger.
+
+## Shared product photos
+
+[Photos](photos.go) keeps originals and thumbnails in a private local
+directory. Give it one shop opened with Open, a dedicated os.Root outside
+the public file tree and a purpose-specific signed verifier. Close the
+root and database when the application stops.
+
+```go
+links, err := signed.New[string]("catalog.photo", secret)
+if err != nil {
+    return err
+}
+photos := Photos{DB: db, Files: root, Links: links}
+mux.Handle("GET /photos/{token}", photos)
+```
+
+An authorized catalog import can supply a reader and the expected SHA-256
+from its manifest. Upload checks the bytes and image before publishing a
+file. Reuse the returned Photo to attach the same original to other products.
+
+```go
+photo, err := photos.Upload(src, digest)
+if err != nil {
+    return err
+}
+row, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (inventory.ProductPhoto, error) {
+    return photos.Attach(ctx, tx, product.ID, photo)
+})
+if err != nil {
+    return err
+}
+token, err := links.SignURL(row.AccessToken, time.Now().Add(15*time.Minute))
+if err != nil {
+    return err
+}
+path := "/photos/" + token
+```
+
+Here sqlite refers to grail/record/sqlite. Issue the link after commit.
+Anyone holding it can retrieve the thumbnail until expiry or revocation.
+Replace the attachment or call inventory.ProductPhotos.Destroy with the
+product ID to revoke it. An already authorized response can finish.
+Deleting a product cascades to its attachment.
+
+Run photos.Sweep(ctx, time.Now().Add(-24*time.Hour)) periodically.
+Choose a grace period longer than the time between upload and attachment.
+The cutoff uses directory modification time, so a previously shared
+image may be removed on the first sweep after detaching. A late attach
+fails if cleanup already removed the file. A failed sweep can be retried.
+Use a filesystem supporting atomic rename and hard links. Keep the
+directory exclusive to this database. Back up the database and files
+together.
+
+The example assumes bounded local import and thumbnail concurrency.
+Concurrent misses can duplicate decoding. Only a complete PNG wins
+publication. Cleanup takes the SQLite writer lock during local removal,
+so this design would stall writes with a slow remote provider.

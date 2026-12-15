@@ -1,0 +1,188 @@
+package sqlite
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"errors"
+	"io"
+	"io/fs"
+	"net/http"
+	"os"
+	"regexp"
+	"time"
+
+	"grail/examples/sqlite/inventory"
+	"grail/record"
+	"grail/record/sqlite"
+	"grail/signed"
+	"grail/storage"
+	"grail/web"
+)
+
+// Photos owns a private local directory shared by all handles to one shop.
+// Use Open for the shop. Attach and Sweep rely on immediate writer transactions.
+type Photos struct {
+	DB    *sql.DB
+	Files *os.Root
+	Links *signed.Verifier[string]
+}
+
+type Photo struct{ key string }
+
+var photoDir = regexp.MustCompile(`^photo-[A-Z2-7]{26,}$`)
+
+// Upload publishes immutable bytes only after checking the caller's digest.
+// Interrupted writes and unclaimed uploads are eligible for Sweep.
+func (p Photos) Upload(src io.Reader, digest [32]byte) (Photo, error) {
+	key := "photo-" + rand.Text()
+	if err := p.Files.Mkdir(key, 0700); err != nil {
+		return Photo{}, err
+	}
+	tmp := key + "/upload"
+	f, err := p.Files.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return Photo{}, err
+	}
+	const limit = 5 << 20
+	n, copyErr := io.Copy(f, io.LimitReader(src, limit+1))
+	if err := errors.Join(copyErr, f.Close()); err != nil {
+		return Photo{}, err
+	}
+	if n == 0 || n > limit {
+		return Photo{}, errors.New("invalid photo size")
+	}
+	data, err := p.Files.ReadFile(tmp)
+	if err != nil {
+		return Photo{}, err
+	}
+	if sha256.Sum256(data) != digest {
+		return Photo{}, errors.New("photo checksum mismatch")
+	}
+	if _, err := storage.DecodeImage(data); err != nil {
+		return Photo{}, err
+	}
+	if err := p.Files.Rename(tmp, key+"/original"); err != nil {
+		return Photo{}, err
+	}
+	return Photo{key}, nil
+}
+
+// Attach replaces the product's link, even when reusing the original.
+// Call inside the same transaction as the product edit.
+func (p Photos) Attach(ctx context.Context, tx *sqlite.Tx, productID int64, photo Photo) (inventory.ProductPhoto, error) {
+	if !photoDir.MatchString(photo.key) {
+		return inventory.ProductPhoto{}, errors.New("missing photo")
+	}
+	if _, err := p.Files.Stat(photo.key + "/original"); err != nil {
+		return inventory.ProductPhoto{}, err
+	}
+	f := inventory.ProductPhotos
+	rows, err := f.UpsertAll(ctx, tx, []record.Row[inventory.ProductPhoto]{
+		{f.ProductID.Set(productID), f.BlobKey.Set(photo.key), f.AccessToken.Set(rand.Text())},
+	}, record.UpsertOptions[inventory.ProductPhoto]{})
+	if err != nil {
+		return inventory.ProductPhoto{}, err
+	}
+	return rows[0], nil
+}
+
+// Sweep checks one directory at a time. Holding the SQLite writer lock from
+// the last reference check through removal excludes a concurrent Attach.
+func (p Photos) Sweep(ctx context.Context, before time.Time) error {
+	entries, err := fs.ReadDir(p.Files.FS(), ".")
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		key := entry.Name()
+		if !entry.IsDir() || !photoDir.MatchString(key) {
+			continue
+		}
+		info, err := entry.Info()
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if !info.ModTime().Before(before) {
+			continue
+		}
+		_, err = sqlite.Transaction(ctx, p.DB, func(tx *sqlite.Tx) (bool, error) {
+			f := inventory.ProductPhotos
+			used, err := f.Where(f.BlobKey.Eq(key)).Exists(ctx, tx)
+			if err != nil || used {
+				return false, err
+			}
+			return true, p.Files.RemoveAll(key)
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ServeHTTP mounts at GET /photos/{token}. Each request verifies the
+// expiring link and checks that its particular attachment still exists.
+func (p Photos) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	token, err := p.Links.Verify(r.PathValue("token"))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	f := inventory.ProductPhotos
+	key, err := sqlite.Pick(r.Context(), p.DB, f.BlobKey.SelectFrom(f.Where(f.AccessToken.Eq(token))))
+	if err != nil {
+		web.Failure(w, r, err)
+		return
+	}
+	if !photoDir.MatchString(key) {
+		http.NotFound(w, r)
+		return
+	}
+	data, err := p.thumbnail(key)
+	if errors.Is(err, fs.ErrNotExist) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		web.Failure(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Write(data)
+}
+
+// Competing readers may resize twice. A hard link publishes a complete PNG
+// exactly once. A stale reader cannot recreate a purged directory.
+func (p Photos) thumbnail(key string) ([]byte, error) {
+	dst := key + "/256.png"
+	if data, err := p.Files.ReadFile(dst); !errors.Is(err, fs.ErrNotExist) {
+		return data, err
+	}
+	src, err := p.Files.ReadFile(key + "/original")
+	if err != nil {
+		return nil, err
+	}
+	data := storage.Thumbnail(src, 256, 256)
+	if data == nil {
+		return nil, fs.ErrNotExist
+	}
+	tmp := key + "/" + rand.Text()
+	defer p.Files.Remove(tmp)
+	if err := p.Files.WriteFile(tmp, data, 0600); err != nil {
+		return nil, err
+	}
+	if err := p.Files.Link(tmp, dst); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return p.Files.ReadFile(dst)
+		}
+		return nil, err
+	}
+	return data, nil
+}

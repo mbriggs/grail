@@ -406,18 +406,193 @@ func (opsPlacement) writePlan(row Placement, collect bool) ([]any, record.Row[Pl
 	return []any{before.ID}, fields, nil
 }
 
+type ProductPhoto struct {
+	revision    *ProductPhoto `db:"-" json:"-"`
+	ProductID   int64         `db:"product_id"`
+	BlobKey     string        `db:"blob_key"`
+	AccessToken string        `db:"access_token"`
+	Product     *Product      `db:"-" json:"-"`
+}
+
+func snapshotProductPhoto(row *ProductPhoto) {
+	original := *row
+	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsProductPhoto) Original(row ProductPhoto) (ProductPhoto, bool) {
+	if row.revision == nil {
+		return ProductPhoto{}, false
+	}
+	baseline := *row.revision
+	snapshotProductPhoto(&baseline)
+	return *baseline.revision, true
+}
+
+type opsProductPhoto struct{}
+
+var batchesProductPhoto = record.BatchSchema[ProductPhoto]{Keys: []record.BatchKey{
+	{Columns: []string{"access_token"}, Collations: []string{"BINARY"}},
+	{Columns: []string{"product_id"}, Primary: true, Collations: []string{"BINARY"}},
+}, Columns: map[string]func(*ProductPhoto) any{
+	"product_id":   func(row *ProductPhoto) any { return row.ProductID },
+	"blob_key":     func(row *ProductPhoto) any { return row.BlobKey },
+	"access_token": func(row *ProductPhoto) any { return row.AccessToken },
+}}
+
+func relationProductPhoto() sqlite.Relation[ProductPhoto] {
+	return sqlite.From[ProductPhoto]("", "product_photos", []string{"product_id", "blob_key", "access_token"}, func(row *ProductPhoto) []any { return []any{&row.ProductID, &row.BlobKey, &row.AccessToken} }).WithBatchSchema(&batchesProductPhoto).WithSnapshot(snapshotProductPhoto)
+}
+
+type tableProductPhoto struct {
+	sqlite.Relation[ProductPhoto]
+	opsProductPhoto
+	ProductID   arel.Number[*ProductPhoto, int64, int64, float64]
+	BlobKey     arel.SQLiteText[*ProductPhoto]
+	AccessToken arel.SQLiteText[*ProductPhoto]
+	Product     sqlite.Association[ProductPhoto, Product]
+}
+
+var ProductPhotos = tableProductPhoto{
+	Relation:    relationProductPhoto(),
+	ProductID:   arel.NumericColumn[*ProductPhoto, int64, int64, float64]("product_id"),
+	BlobKey:     arel.SQLiteTextColumn[*ProductPhoto]("blob_key"),
+	AccessToken: arel.SQLiteTextColumn[*ProductPhoto]("access_token"),
+	Product: sqlite.NewAssociation("ProductPhoto.Product", relationProduct(), []string{"id"}, func(row *ProductPhoto) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ProductID)}
+	}, func(row *ProductPhoto, items []Product) {
+		row.Product = nil
+		if len(items) > 0 {
+			row.Product = &items[0]
+		}
+	}).WithForeignKeys([]string{"product_id"}).WithInverse("Product.ProductPhoto", func(child *Product, owner *ProductPhoto) { child.ProductPhoto = owner }),
+}
+
+func (opsProductPhoto) Diff(before, after *ProductPhoto) record.Diff[ProductPhoto] {
+	var d record.Diff[ProductPhoto]
+	record.Compare(&d, &ProductPhotos.ProductID, before.ProductID, after.ProductID)
+	record.Compare(&d, &ProductPhotos.BlobKey, before.BlobKey, after.BlobKey)
+	record.Compare(&d, &ProductPhotos.AccessToken, before.AccessToken, after.AccessToken)
+	return d
+}
+func defaultsProductPhoto() ProductPhoto {
+	return ProductPhoto{}
+}
+
+var storeProductPhoto = sqlite.NewStore[ProductPhoto]("", "product_photos", []string{"product_id"}, []string{"product_id", "blob_key", "access_token"}, []string(nil), relationProductPhoto()).WithUniqueIndexes(
+	record.UniqueIndex{Name: "sqlite_autoindex_product_photos_1", Columns: []string{"access_token"}, Dialect: arel.SQLite, TargetSQL: "(\"access_token\" COLLATE \"BINARY\")"},
+	record.UniqueIndex{Name: "sqlite_autoindex_product_photos_2", Columns: []string{"product_id"}, Dialect: arel.SQLite, TargetSQL: "(\"product_id\" COLLATE \"BINARY\")"},
+)
+
+func (opsProductPhoto) BuildInsert(rows []record.Row[ProductPhoto], opts record.InsertOptions[ProductPhoto]) (arel.Mutation[*ProductPhoto], error) {
+	return storeProductPhoto.BuildInsert(rows, opts)
+}
+
+func (opsProductPhoto) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[ProductPhoto], opts record.InsertOptions[ProductPhoto]) ([]ProductPhoto, error) {
+	return storeProductPhoto.InsertAll(ctx, db, rows, opts)
+}
+
+func (opsProductPhoto) BuildUpsert(rows []record.Row[ProductPhoto], opts record.UpsertOptions[ProductPhoto]) (arel.Mutation[*ProductPhoto], error) {
+	return storeProductPhoto.BuildUpsert(rows, opts)
+}
+
+func (opsProductPhoto) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[ProductPhoto], opts record.UpsertOptions[ProductPhoto]) ([]ProductPhoto, error) {
+	return storeProductPhoto.UpsertAll(ctx, db, rows, opts)
+}
+
+func (opsProductPhoto) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[ProductPhoto]) (ProductPhoto, bool, error) {
+	return storeProductPhoto.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsProductPhoto) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[ProductPhoto]) (ProductPhoto, bool, error) {
+	return storeProductPhoto.CreateOrFind(ctx, db, lookup)
+}
+
+func (opsProductPhoto) Key(keyProductID int64) record.Key[ProductPhoto] {
+	return record.NewKey[ProductPhoto](arel.Arg("", "INTEGER", keyProductID))
+}
+
+func (opsProductPhoto) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[ProductPhoto]) (ProductPhoto, error) {
+	return storeProductPhoto.Create(ctx, db, fields...)
+}
+
+func (opsProductPhoto) Find(ctx context.Context, db sqlite.DB, keyProductID int64) (ProductPhoto, error) {
+	return storeProductPhoto.Find(ctx, db, keyProductID)
+}
+
+func (opsProductPhoto) Update(ctx context.Context, db sqlite.DB, keyProductID int64, fields ...record.Assignment[ProductPhoto]) (ProductPhoto, error) {
+	return storeProductPhoto.Update(ctx, db, []any{keyProductID}, fields...)
+}
+
+func (opsProductPhoto) Destroy(ctx context.Context, db sqlite.DB, keyProductID int64) (ProductPhoto, error) {
+	return storeProductPhoto.Destroy(ctx, db, keyProductID)
+}
+
+var draftProductPhoto = defaultsProductPhoto()
+
+func (opsProductPhoto) New() ProductPhoto {
+	row := defaultsProductPhoto()
+	row.revision = &draftProductPhoto
+	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsProductPhoto) Changes(row ProductPhoto) record.Diff[ProductPhoto] {
+	if row.revision == nil {
+		return record.Diff[ProductPhoto]{}
+	}
+	before := row.revision
+	if row.revision != &draftProductPhoto {
+		row.ProductID = before.ProductID
+	}
+	return table.Diff(before, &row)
+}
+
+func (table opsProductPhoto) Save(ctx context.Context, db sqlite.DB, row ProductPhoto) (ProductPhoto, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return ProductPhoto{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeProductPhoto.Update(ctx, db, keys, fields...)
+}
+
+func (opsProductPhoto) writePlan(row ProductPhoto, collect bool) ([]any, record.Row[ProductPhoto], error) {
+	before := row.revision
+	if before == nil {
+		return nil, nil, errors.New("cannot save untracked ProductPhoto: use New or load a full record")
+	}
+	insert := before == &draftProductPhoto
+	var fields record.Row[ProductPhoto]
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &ProductPhotos.ProductID, before.ProductID, row.ProductID, insert)
+		}
+		record.AppendChange(&fields, &ProductPhotos.BlobKey, before.BlobKey, row.BlobKey, insert)
+		record.AppendChange(&fields, &ProductPhotos.AccessToken, before.AccessToken, row.AccessToken, insert)
+	}
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.ProductID}, fields, nil
+}
+
 type Product struct {
-	revision                    *Product    `db:"-" json:"-"`
-	ID                          int64       `db:"id"`
-	Name                        string      `db:"name"`
-	InventoryCount              int64       `db:"inventory_count"`
-	CreatedAt                   time.Time   `db:"created_at"`
-	UpdatedAt                   time.Time   `db:"updated_at"`
-	LockVersion                 int64       `db:"lock_version"`
-	CategoryID                  *int64      `db:"category_id"`
-	Placements                  []Placement `db:"-" json:"-"`
-	Category                    *Category   `db:"-" json:"-"`
-	WarehousesThroughPlacements []Warehouse `db:"-" json:"-"`
+	revision                    *Product      `db:"-" json:"-"`
+	ID                          int64         `db:"id"`
+	Name                        string        `db:"name"`
+	InventoryCount              int64         `db:"inventory_count"`
+	CreatedAt                   time.Time     `db:"created_at"`
+	UpdatedAt                   time.Time     `db:"updated_at"`
+	LockVersion                 int64         `db:"lock_version"`
+	CategoryID                  *int64        `db:"category_id"`
+	Placements                  []Placement   `db:"-" json:"-"`
+	ProductPhoto                *ProductPhoto `db:"-" json:"-"`
+	Category                    *Category     `db:"-" json:"-"`
+	WarehousesThroughPlacements []Warehouse   `db:"-" json:"-"`
 }
 
 func snapshotProduct(row *Product) {
@@ -467,6 +642,7 @@ type tableProduct struct {
 	LockVersion                 arel.Number[*Product, int64, int64, float64]
 	CategoryID                  arel.Number[*Product, int64, int64, float64]
 	Placements                  childAssociation[Product, Placement]
+	ProductPhoto                childAssociation[Product, ProductPhoto]
 	Category                    sqlite.Association[Product, Category]
 	WarehousesThroughPlacements sqlite.Links[Product, Placement, Warehouse]
 }
@@ -488,6 +664,14 @@ var Products = tableProduct{
 		}
 		row.Placements = items
 	}).WithParent("products", []string{"id"}).WithInverse("Placement.Product", func(child *Placement, owner *Product) { child.Product = owner }), &storePlacement, childPlanner[Placement](opsPlacement{}).writePlan},
+	ProductPhoto: childAssociation[Product, ProductPhoto]{sqlite.NewAssociation("Product.ProductPhoto", relationProductPhoto(), []string{"product_id"}, func(row *Product) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
+	}, func(row *Product, items []ProductPhoto) {
+		row.ProductPhoto = nil
+		if len(items) > 0 {
+			row.ProductPhoto = &items[0]
+		}
+	}).WithParent("products", []string{"id"}).WithInverse("ProductPhoto.Product", func(child *ProductPhoto, owner *Product) { child.Product = owner }), &storeProductPhoto, childPlanner[ProductPhoto](opsProductPhoto{}).writePlan},
 	Category: sqlite.NewAssociation("Product.Category", relationCategory(), []string{"id"}, func(row *Product) []arel.Argument {
 		if row.CategoryID == nil {
 			return nil

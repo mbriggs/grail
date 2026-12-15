@@ -89,7 +89,42 @@ An upload rolled back after file insertion leaves no message, file or
 pending job. Campfire accepts uploads inside the application, so there
 is no separate direct-upload staging area to sweep.
 [Transfer costs and limits](examples/campfire/PORT.md#download-cost-and-revocation)
-cover buffered and chunked reads. External blob services remain open.
+cover buffered and chunked reads.
+
+[SQLite product photos](examples/sqlite/README.md#shared-product-photos)
+use a local disk service. Active Storage protects shared blobs with a
+foreign key and purges files after destroying the blob row. The inventory
+shop stores one reference per product. Its sweep takes an immediate writer
+transaction per eligible directory and checks the indexed references
+before unlinking. Attach checks the original under the same writer lock.
+One product can revoke a signed link without deleting another product's
+image. Reattaching the same file issues a fresh token.
+
+[Two-handle tests](examples/sqlite/photos_test.go) force SQLITE_BUSY
+during an uncommitted attach, then retry cleanup after commit. They
+exercise short reads, checksum failure, corrupt images, unclaimed uploads,
+rollback, concurrent thumbnail requests, replacement and last-reference
+purge. Disk writes can outlive rollback, unlike Campfire's row. Only local
+filesystems with hard links were exercised. The tests do not establish
+power-loss durability, remote provider recovery or direct browser uploads.
+Keep the locking and cleanup policy in the application. Neither storage
+strategy needs a common provider interface to exercise these behaviors.
+
+The shop adds 188 application Go lines, one table and 195 net generated
+lines. Grail adds no framework code or public concepts. Attachment costs
+one upsert. Each valid thumbnail request uses one lookup, including cache
+hits. Three runs of BenchmarkProductPhoto at 200 requests each on Go
+1.27.3 darwin/arm64 measured median 35 µs, 6.5 KB and 86 allocations for
+a cached PNG. Regenerating from a transparent 512×8 original including
+removing the previous thumbnail took 521 µs, 1.21 MB and 172 allocations.
+These include HTTP routing and recording, excluding network transfer.
+
+Three alternating direct compiles of SQLite inventory with six compiler
+workers against efd4ddd grew from 57.42 to 69.55 MB and median 1.267 to
+1.573 seconds. The fifth table raises schema count by 25% and archive
+size by 21%. The generated product also gains an association. This changes
+the application schema, leaving fixed-schema D25 comparisons separate.
+Host load during compilation and full edit-to-test time were unmeasured.
 
 ## Internal view compiler
 
