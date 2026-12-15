@@ -30,6 +30,12 @@ IDs. Five controls show how Rails can drop or replace a room constraint.
 connected sender while a user connected only in another room receives no
 entry in the retained log.
 
+[Membership ordering](record/scope_rails_test.go) compares PostgreSQL,
+SQLite and live Active Record on a fixed set of room memberships. It covers
+limits before and after a join, appended and replaced order, fallback
+order and regrouping with a retained aggregate filter. The Go matrix
+runs without Ruby.
+
 [Campfire sidebar ordering](examples/campfire/rooms_test.go) keeps shared
 rooms alphabetical and direct conversations in activity order on each
 render. A new message in an unread direct changes its position without

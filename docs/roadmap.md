@@ -470,8 +470,11 @@ changes. Reject missing behavior. Record public tradeoffs before adoption.
 - [x] **Room scope transformations.** [Rails and Campfire](record.md#rules-for-transforming-a-query)
   exercise alternative predicates and filter replacement while retaining
   the room restriction.
+- [x] **Joined scopes and ordering.** [Membership queries](../record/scope_rails_test.go)
+  cover merge, regroup and fallback order. [Campfire](../examples/campfire/rooms_test.go)
+  renders direct conversations by activity and shared rooms by name.
 - [ ] **Record behavior.** Continue the [record audit](record.md#what-belongs-where)
-  with cross-relation merges, grouping replacement, fallback ordering, strict and read-only
+  with strict and read-only
   loading, heterogeneous preloads, longer through chains and revision
   capture from native SQL. Verify application equivalents before adding APIs.
 - [ ] **SQL messages and defaults (D5).** Exercise constraint precedence,

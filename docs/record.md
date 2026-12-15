@@ -39,7 +39,7 @@ A row here makes no claim that the whole family ships.
 | `find_each`, `find_in_batches`, `in_batches` | Primitive row and relation batches. Composition for iteration if early stop and errors survive. |
 | `where`, `having`, `group`, `order`, `limit`, `offset`, `distinct`, `none`, `in_order_of` | Primitive typed query construction. |
 | `and`, `or`, `invert_where`, `excluding`, `without` | Compose typed predicates and key exclusions. [Room scopes](#rules-for-transforming-a-query) keep owner checks outside alternatives and negation. |
-| `reselect`, `regroup`, `reorder`, `rewhere`, `fallback_order`, `unscope`, `merge`, `except`, `only` | Project and Reorder replace their clauses. Branch from the authorized base to replace or remove a filter. Cross-relation merges, grouping replacement and fallback ordering remain open. |
+| `reselect`, `regroup`, `reorder`, `rewhere`, `fallback_order`, `unscope`, `merge`, `except`, `only` | Project and Reorder replace their clauses. Branch from the authorized base to replace filters or grouping. [Compose joined scopes](#rules-for-transforming-a-query) explicitly and apply fallback order last. |
 | `from`, `joins`, `left_outer_joins`, `with`, `with_recursive` | Primitive sources, joins and common table expressions. Generated association keys. |
 | `left_joins` | Omit duplicate spelling. |
 | `preload`, `extract_associated` | Primitive separate loading. Composition for extraction, retaining owner order. |
@@ -371,6 +371,23 @@ owner condition. `invert_where` can negate it. Ecto `exclude(:where)`
 discards the whole clause and `or_where` can widen the preceding filter.
 Accept a typed predicate when a caller supplies an alternative. A function
 accepting a relation can return a fresh, unrelated relation.
+
+The [membership comparison](../record/scope_rails_test.go) exercises three
+more choices with real Rails, PostgreSQL and SQLite.
+
+* For a cross-model merge, [join the filtered source](../AREL.md#joining-and-nesting).
+  Apply order and pagination on the outside when they describe the
+  result. Rails merges those clauses into the receiving relation. Grail
+  preserves a page inside the joined source if the caller puts it there.
+* To regroup, branch before `GroupBy`. Keep any common `Having` predicate
+  on that base. For example, counting memberships by room and by user
+  can share `Having(arel.Count[*Membership]().Gte(2))`.
+* Rails stores a fallback separately from explicit ordering. Grail's
+  `q.Query().DefaultOrder(recent)` fills an empty order immediately.
+  Apply it after all explicit ordering choices, just before projection.
+  For a relation with preloads, check `!q.Query().Ordered()` before
+  calling `q.Order(recent)`. Specify the required prefix explicitly for
+  PostgreSQL `DISTINCT ON`, which `DefaultOrder` leaves alone.
 
 Rails `arel/visitors/postgresql.rb` (122–126) chooses CROSS for an inner
 join without a condition. Ecto SQL `lib/ecto/adapters/postgres/connection.ex`

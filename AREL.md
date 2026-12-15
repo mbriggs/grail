@@ -279,6 +279,23 @@ Running includes rows through the current row. Entire includes the whole partiti
 
 ## Joining and nesting
 
+To find a user's most recent direct conversation, filter the rooms by
+kind, join the user's memberships, then order and limit the result.
+
+```go
+directs := Rooms.Where(Rooms.Kind.Eq("direct")).As("directs")
+recent := arel.OrderFrom[*Membership]("directs", Rooms.UpdatedAt.Desc())
+viewer := Memberships.Where(Memberships.UserID.Eq(userID)).
+    Join(arel.On(Memberships.RoomID, directs, Rooms.ID))
+latest, err := viewer.Order(recent, Memberships.ID.Asc()).First(ctx, db)
+```
+
+Putting `Limit(1)` on the ordered right side instead chooses one room
+across all users. The join can then return nothing. Rails
+`memberships.joins(:room).merge(Room.directs.order(updated_at: :desc).limit(1))`
+applies the limit to the joined result. [Membership comparisons](record/scope_rails_test.go)
+exercise both placements.
+
 ```go
 authors := People.As("a")
 email := arel.Ref[*Post]("a", People.Email)

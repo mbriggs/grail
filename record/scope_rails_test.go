@@ -1,12 +1,15 @@
 package record_test
 
 import (
+	"database/sql"
 	"encoding/json"
 	"slices"
 	"testing"
 
 	"grail/arel"
+	"grail/internal/testdb"
 	"grail/record"
+	"grail/record/sqlite"
 )
 
 // Each room has every combination of unread and connected. The final
@@ -82,4 +85,117 @@ puts JSON.generate(queries.transform_values { |s| s.order(:id).ids })
 			t.Errorf("%s: %v, %v want %v", tc.name, got, err, tc.want)
 		}
 	}
+}
+
+// The most recent direct belongs only to another user. Limiting the rooms
+// before joining would leave the viewer with no rows.
+const membershipSetup = `CREATE TEMP TABLE rooms(id integer PRIMARY KEY, kind text, activity integer);
+ CREATE TEMP TABLE memberships(id integer PRIMARY KEY, room_id integer REFERENCES rooms, user_id integer);
+ INSERT INTO rooms VALUES(1,'direct',10),(2,'direct',20),(3,'open',30),(4,'direct',40);
+ INSERT INTO memberships VALUES(1,1,1),(2,2,1),(3,3,1),(4,4,2),(5,2,2)`
+
+var membershipResults = map[string][]int32{
+	"merged": {2}, "before_join": {}, "append": {1, 2}, "replace": {2, 1},
+	"fallback": {2, 1}, "explicit": {1, 2}, "restored": {2, 1},
+	"by_room": {2}, "by_user": {1, 2},
+}
+
+func TestRailsMembershipOrdering(t *testing.T) {
+	_, out := railsComparison(t, `
+ActiveRecord::Base.connection.execute("`+membershipSetup+`")
+class Room < ActiveRecord::Base
+  scope :directs, -> { where(kind: "direct") }
+end
+class Membership < ActiveRecord::Base
+  belongs_to :room
+end
+joined = Membership.joins(:room)
+viewer = joined.where(user_id: 1)
+recent = Room.directs.order(activity: :desc)
+q = viewer.merge(Room.directs.fallback_order(activity: :desc))
+groups = joined.merge(Room.directs).group(:user_id).having("COUNT(*) >= 2")
+puts JSON.generate({
+  merged: viewer.merge(recent.limit(1)).pluck(:id),
+  before_join: viewer.where(room_id: recent.limit(1).select(:id)).pluck(:id),
+  append: viewer.order(:id).merge(recent).pluck(:id),
+  replace: viewer.order(:id).merge(Room.directs.reorder(activity: :desc)).pluck(:id),
+  fallback: q.pluck(:id),
+  explicit: q.order(:id).pluck(:id),
+  restored: q.order(:id).unscope(:order).pluck(:id),
+  by_room: groups.regroup(:room_id).order(:room_id).pluck(:room_id),
+  by_user: groups.order(:user_id).pluck(:user_id)
+})
+`)
+	var rails map[string][]int32
+	if err := json.Unmarshal(out, &rails); err != nil {
+		t.Fatalf("%s: %v", out, err)
+	}
+	for name, want := range membershipResults {
+		if got, ok := rails[name]; !ok || !slices.Equal(got, want) {
+			t.Errorf("%s: Rails %v want %v", name, got, want)
+		}
+	}
+}
+
+func TestMembershipOrdering(t *testing.T) {
+	type membership struct{}
+	type room struct{}
+	id := arel.Column[*membership, int32]("id")
+	userID := arel.Column[*membership, int32]("user_id")
+	roomID := arel.Column[*membership, int32]("room_id")
+	key := arel.Column[*room, int32]("id")
+	kind := arel.Column[*room, string]("kind")
+	activity := arel.Column[*room, int32]("activity")
+	directs := record.From[room]("", "rooms").Where(kind.Eq("direct"))
+	members := record.From[membership]("", "memberships")
+	joined := members.Join(arel.On(roomID, directs, key))
+	viewer := joined.Where(userID.Eq(1))
+	recent := arel.OrderFrom[*membership]("rooms", activity.Desc())
+	ordered := viewer.Order(id.Asc())
+	groupable := joined.Having(arel.Count[*membership]().Gte(2))
+	top := directs.Order(activity.Desc()).Limit(1)
+	queries := map[string]arel.Projection[int32]{
+		"merged":      id.SelectFrom(viewer.Order(recent).Limit(1)),
+		"before_join": id.SelectFrom(members.Where(userID.Eq(1)).Join(arel.On(roomID, top, key))),
+		"append":      id.SelectFrom(ordered.Order(recent)),
+		"replace":     id.SelectFrom(ordered.Reorder(recent)),
+		"fallback":    id.SelectFrom(viewer.Query().DefaultOrder(recent)),
+		"explicit":    id.SelectFrom(ordered.Query().DefaultOrder(recent)),
+		"restored":    id.SelectFrom(ordered.Reorder().Query().DefaultOrder(recent)),
+		"by_room":     roomID.SelectFrom(groupable.GroupBy(roomID).Order(roomID.Asc())),
+		"by_user":     userID.SelectFrom(groupable.GroupBy(userID).Order(userID.Asc())),
+	}
+	check := func(t *testing.T, pluck func(arel.Projection[int32]) ([]int32, error)) {
+		for name, want := range membershipResults {
+			rows, err := pluck(queries[name])
+			if err != nil || !slices.Equal(rows, want) {
+				t.Errorf("%s: %v (%v), want %v", name, rows, err, want)
+			}
+		}
+	}
+	t.Run("postgres", func(t *testing.T) {
+		ctx := t.Context()
+		db, err := testdb.Postgres(t).Acquire(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Release()
+		if _, err := db.Exec(ctx, membershipSetup); err != nil {
+			t.Fatal(err)
+		}
+		check(t, func(p arel.Projection[int32]) ([]int32, error) { return record.Pluck(ctx, db, p) })
+	})
+	t.Run("sqlite", func(t *testing.T) {
+		ctx := t.Context()
+		db, err := sql.Open("sqlite", ":memory:")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		db.SetMaxOpenConns(1)
+		if _, err := db.ExecContext(ctx, membershipSetup); err != nil {
+			t.Fatal(err)
+		}
+		check(t, func(p arel.Projection[int32]) ([]int32, error) { return sqlite.Pluck(ctx, db, p) })
+	})
 }
