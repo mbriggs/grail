@@ -42,10 +42,6 @@ func (m applicationMailbox) matches(target string) bool {
 
 type ticketsMailbox struct{ applicationMailbox }
 
-func (m ticketsMailbox) Process(ctx context.Context) error {
-	return recordRoute(ctx, m.Tx, "tickets", m.Mail)
-}
-
 func recordRoute(ctx context.Context, tx pgx.Tx, name string, msg *mail.Message) error {
 	body, err := io.ReadAll(msg.Body)
 	if err != nil {
@@ -83,7 +79,7 @@ var expected = []string{"tickets", "help", "tickets", "tickets", "help", "bounce
 func TestMailboxHandlers(t *testing.T) {
 	ctx := t.Context()
 	db := database(t)
-	if _, err := db.Exec(ctx, "CREATE TABLE effects(route text,body bytea)"); err != nil {
+	if _, err := db.Exec(ctx, ticketSchema+"CREATE TABLE effects(route text,body bytea)"); err != nil {
 		t.Fatal(err)
 	}
 	r := Router{Attempts: 2, Wait: job.Fixed(0, 0)}
@@ -109,11 +105,11 @@ func TestMailboxHandlers(t *testing.T) {
 		}
 		var got string
 		err := db.QueryRow(ctx, `SELECT CASE WHEN status='delivered' THEN
- (SELECT route FROM effects WHERE body='reply') ELSE status END FROM grail_mailbox.inbound_emails WHERE source=$1`, raw).Scan(&got)
+ (SELECT route FROM effects WHERE body='reply' UNION ALL SELECT 'tickets' FROM ticket_parts WHERE data='reply') ELSE status END FROM grail_mailbox.inbound_emails WHERE source=$1`, raw).Scan(&got)
 		if err != nil || got != expected[i] {
 			t.Fatalf("%s got %q: %v", h, got, err)
 		}
-		if _, err := db.Exec(ctx, "DELETE FROM effects"); err != nil {
+		if _, err := db.Exec(ctx, "DELETE FROM effects; DELETE FROM ticket_parts; DELETE FROM tickets"); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -2230,6 +2230,34 @@ rollback. [Routes](mailbox/routes_test.go) compare a first-match Go switch
 with Action Mailbox for To, Cc, Bcc and two forwarding headers. The
 worker validates the top-level MIME declaration. Handlers own body decoding.
 
+### Ticket attachments
+
+[Ticket delivery](mailbox/mime_test.go) sends a Grail message through the
+authenticated relay and a real PostgreSQL routing job. The [application
+handler](mailbox/tickets_test.go) replaces a raw body insert with one
+ticket insert and one insert per decoded leaf. A ninth part, a truncated
+final file or a NUL in a decoded filename produces a bounce with no
+ticket. Before the filename check, the parser accepted the NUL. Tests
+cut the wire at every byte from the final file through the required
+closing delimiter. Containers count toward eight parts. A one-byte
+body and 65,535-byte file fit the shared budget. One extra byte fails.
+
+An injected error after six inserts leaves a pending receipt and no
+ticket. After retry, redelivery and receipt purge, one ticket retains
+the text, HTML and four ordered files. [Action Mailbox](mailbox/testdata/tickets.rb)
+uses the same `Mail.from_source` as `InboundEmail#mail`. Plain and
+alternative messages with and without files match on media type,
+Unicode filename and decoded bytes. The Rails comparison covers valid
+messages. The bounds and rollback policy belong to this Go example.
+
+The handler and schema occupy 108 lines of test code. Stockroom still
+routes by recipient alone. There are no new framework exports, production
+application changes or generated lines. Three 250 ms samples of
+`BenchmarkTicketDecode` on Go 1.27.3 darwin/arm64 with one processor gave
+a median 11.36 µs, 45,202 bytes and 163 allocations for the six leaves,
+including collection in memory and excluding SQL. Build time and archive
+size were unmeasured.
+
 ## Work remaining
 
 The [application parity audit](docs/parity.md) distinguishes public paths,
@@ -2243,7 +2271,7 @@ orders the next acceptance tests.
 | solid_cable and rails/actioncable | Per-viewer authorization cost, delivery guarantees and broader client interoperability. [Retained streams](cable/shared_test.go) resume from saved positions on both engines. [Campfire](examples/campfire/testdata/live.mjs) reloads the visible window after missed edits, deletion and 45 new posts. |
 | rails/activerecord and rails/activemodel | Continue the [Active Record ledger](ACTIVE_RECORD.md), native SQL support, transactions, associations, validations, errors and dirty tracking |
 | rails/actionpack and rails/actionview | Routing, controllers, middleware, cookies, sessions, forms, rendering, helpers, streaming and request tests |
-| rails/actionmailer and rails/actionmailbox | Provider-specific acknowledgements, MIME part handling and sustained cleanup contention |
+| rails/actionmailer and rails/actionmailbox | Provider-specific acknowledgements, inline MIME references, charset conversion and sustained cleanup contention |
 | rails/activestorage and rails/actiontext | Blob lifecycle, services, transformations, inline attachments and rich text beyond [Action Text fragment conversion](richtext/plain_text_test.go), [wrapper removal and edit stability](richtext/content_test.go) and [Campfire media](examples/campfire/media_test.go) |
 | rails/railties and rails/guides | Application lifecycle, configuration, generators, commands, testing support and documentation |
 

@@ -53,6 +53,23 @@ Other errors retry, including a bounce joined with another failure.
 The attempt budget includes the first try. The zero router defaults to
 five attempts with three seconds between them.
 
+## Receive files with a ticket
+
+The [ticket handler](tickets_test.go) runs inside the [first matching
+route](routes_test.go). It inserts a ticket, walks mixed and alternative
+parts in wire order and stores the decoded bytes with the same transaction.
+Return `mailbox.ErrBounce` for rejected content and propagate database
+errors for retry. A failed attempt rolls back even the first insert.
+A delivered ticket keeps its own files when the original email expires.
+
+The example accepts the shop's UTF-8 mail and binary attachments. It
+uses `multipart.Reader.NextRawPart` so transfer decoding happens once.
+It counts containers toward an eight-part limit and shares one 64 KiB
+decoded budget across the message. The relay separately limits the raw
+source to 1 MiB. Choose limits for the application. Treat HTML, filenames
+and declared types as untrusted. These bytes have had no sanitization,
+charset conversion or content inspection.
+
 ## Recovery and retention
 
 Inspect failures without printing the raw mail.

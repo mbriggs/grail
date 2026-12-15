@@ -4,17 +4,27 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"mime/multipart"
+	"net/http/httptest"
 	"net/mail"
+	"os/exec"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/record"
 )
 
 func FuzzIncomingMIME(f *testing.F) {
@@ -106,5 +116,210 @@ func TestMIMEDelivery(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Fatal(calls)
+	}
+}
+
+func ticketMessage(t testing.TB, html bool, files int) ([]byte, []ticketPart) {
+	t.Helper()
+	msg := mailer.Message{From: "ada@shop.test", Recipient: "tickets@example.org", ID: "help@shop.test", Subject: "Delivery", Body: "Tea = 茶"}
+	want := []ticketPart{{"text/plain", "", []byte(msg.Body)}}
+	if html {
+		msg.HTML = "<b>Tea &amp; 茶</b>"
+		want = append(want, ticketPart{"text/html", "", []byte(msg.HTML)})
+	}
+	for i := range files {
+		file := mailer.Attachment{Name: fmt.Sprintf("reçu-%d.bin", i), Type: "application/octet-stream", Data: bytes.Repeat([]byte{0, 255, 13, 10, byte(i)}, 18)}
+		msg.Attachments = append(msg.Attachments, file)
+		want = append(want, ticketPart{file.Type, file.Name, file.Data})
+	}
+	raw, err := msg.Encode(time.Unix(0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := readTicket(raw)
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("decoded %v, want %v: %v", got, want, err)
+	}
+	return raw, got
+}
+
+type ticketPart struct {
+	Kind, Name string
+	Data       []byte
+}
+
+func readTicket(raw []byte) ([]ticketPart, error) {
+	msg, err := mail.ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		return nil, err
+	}
+	var parts []ticketPart
+	b := ticketBody{remaining: ticketLimit}
+	err = b.read(msg.Header, msg.Body, func(kind, name string, data []byte) error {
+		parts = append(parts, ticketPart{kind, name, data})
+		return nil
+	})
+	return parts, err
+}
+
+func BenchmarkTicketDecode(b *testing.B) {
+	wire, parts := ticketMessage(b, true, 4)
+	b.ReportAllocs()
+	b.SetBytes(int64(len(wire)))
+	for b.Loop() {
+		got, err := readTicket(wire)
+		if err != nil || len(got) != len(parts) || !bytes.Equal(got[len(got)-1].Data, parts[len(parts)-1].Data) {
+			b.Fatal("lost attachment", err)
+		}
+	}
+}
+
+func TestTicketBoundaries(t *testing.T) {
+	for _, n := range []int{ticketLimit, ticketLimit + 1} {
+		raw, err := receiptMessage("x", make([]byte, n-1)).Encode(time.Unix(0, 0))
+		if err != nil {
+			t.Fatal(err)
+		}
+		parts, err := readTicket(raw)
+		if n == ticketLimit {
+			if err != nil || len(parts) != 2 || len(parts[1].Data) != n-1 {
+				t.Fatalf("at limit: %d %v", len(parts), err)
+			}
+		} else if err != ErrBounce || len(parts) != 1 {
+			t.Fatalf("over limit: %d %v", len(parts), err)
+		}
+	}
+	raw, _ := ticketMessage(t, true, 2)
+	// Every cut in the last file or closing delimiter, up to the final
+	// pair of dashes. A trailing CRLF is optional.
+	first := bytes.LastIndex(raw, []byte("\r\n\r\n")) + 4
+	for cut := first; cut < len(raw)-2; cut++ {
+		parts, err := readTicket(raw[:cut])
+		if err != ErrBounce || len(parts) < 3 {
+			t.Fatalf("cut %d: %d staged, %v", cut, len(parts), err)
+		}
+	}
+	for _, h := range []string{
+		"Content-Disposition: attachment; filename*=utf-8''bad%00name",
+		"Content-Transfer-Encoding: base64",
+		"Content-Transfer-Encoding: binary-unknown",
+		"Content-Type: multipart/alternative; boundary=missing",
+		"Content-Type: text/plain\r\nContent-Type: text/html",
+	} {
+		if _, err := readTicket([]byte(h + "\r\n\r\n!")); err != ErrBounce {
+			t.Errorf("%q: %v", h, err)
+		}
+	}
+}
+
+func TestTicketDelivery(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), database(t)
+	if _, err := db.Exec(ctx, ticketSchema); err != nil {
+		t.Fatal(err)
+	}
+	relay := Relay{DB: db, Password: "secret", MaxBytes: 1 << 20}
+	post := func(raw []byte) {
+		t.Helper()
+		r := httptest.NewRequest("POST", "https://shop.test/inbound", bytes.NewReader(raw))
+		r.SetBasicAuth("actionmailbox", relay.Password)
+		r.Header.Set("Content-Type", "message/rfc822")
+		w := httptest.NewRecorder()
+		relay.ServeHTTP(w, r)
+		if w.Code != 204 {
+			t.Fatal(w.Code)
+		}
+	}
+	check := func(raw []byte, status string, tickets, parts int) {
+		t.Helper()
+		var got string
+		var n, p int
+		err := db.QueryRow(ctx, `SELECT status,(SELECT count(*) FROM tickets),(SELECT count(*) FROM ticket_parts)
+  FROM grail_mailbox.inbound_emails WHERE source=$1`, raw).Scan(&got, &n, &p)
+		if err != nil || got != status || n != tickets || p != parts {
+			t.Fatalf("want %s %d/%d, got %s %d/%d: %v", status, tickets, parts, got, n, p, err)
+		}
+	}
+	router := Router{Attempts: 2, Wait: job.Fixed(0, 0)}
+	wire, want := ticketMessage(t, true, 4)
+	truncated := wire[:bytes.LastIndex(wire, []byte("\r\n--"))]
+
+	msg := receiptMessage("too many", nil)
+	msg.Recipient = "tickets@example.org"
+	msg.Attachments = slices.Repeat(msg.Attachments, 7)
+	many, err := msg.Encode(time.Unix(0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	badName := []byte("To: tickets@example.org\r\nContent-Disposition: attachment; filename*=utf-8''bad%00name\r\n\r\ncontent")
+	rejected := [][]byte{truncated, many, badName}
+	for _, bad := range rejected {
+		post(bad)
+		if worked, err := router.ProcessOne(ctx, db, routeMessage); !worked || err != nil {
+			t.Fatal(worked, err)
+		}
+		check(bad, "bounced", 0, 0)
+	}
+	post(wire)
+	checkParts := func(q record.DB) {
+		t.Helper()
+		rows, err := q.Query(ctx, "SELECT kind,filename,data FROM ticket_parts ORDER BY position")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := pgx.CollectRows(rows, pgx.RowToStructByPos[ticketPart])
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Fatalf("ticket parts: %v %v", got, err)
+		}
+	}
+	abort := errors.New("interrupt after attachment insert")
+	worked, err := router.ProcessOne(ctx, db, func(ctx context.Context, tx pgx.Tx, msg *mail.Message) error {
+		if err := routeMessage(ctx, tx, msg); err != nil {
+			return err
+		}
+		checkParts(tx)
+		return abort
+	})
+	if !worked || !errors.Is(err, abort) {
+		t.Fatal(worked, err)
+	}
+	check(wire, "pending", 0, 0)
+	post(wire)
+	if worked, err := router.ProcessOne(ctx, db, routeMessage); !worked || err != nil {
+		t.Fatal(worked, err)
+	}
+	check(wire, "delivered", 1, len(want))
+	post(wire)
+	if worked, err := router.ProcessOne(ctx, db, routeMessage); worked || err != nil {
+		t.Fatal(worked, err)
+	}
+	// A delivered ticket owns its files even after receipt retention expires.
+	if n, err := Purge(ctx, db, time.Now().Add(time.Hour)); err != nil || n != int64(len(rejected))+1 {
+		t.Fatal(n, err)
+	}
+	checkParts(db)
+}
+
+func TestRailsTicketParts(t *testing.T) {
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+	var sources [][]byte
+	var want [][]ticketPart
+	for _, html := range []bool{false, true} {
+		for _, files := range []int{0, 2} {
+			raw, parts := ticketMessage(t, html, files)
+			sources = append(sources, raw)
+			want = append(want, parts)
+		}
+	}
+	in, err := json.Marshal(sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/actionmailbox/lib", "-I"+root+"/activesupport/lib", "testdata/tickets.rb")
+	cmd.Stdin = bytes.NewReader(in)
+	out, err := cmd.CombinedOutput()
+	var got [][]ticketPart
+	if err != nil || json.Unmarshal(out, &got) != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("%v: %s", err, out)
 	}
 }

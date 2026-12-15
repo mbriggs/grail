@@ -9,16 +9,15 @@ A checked item moves to the [coverage ledger](../COVERAGE.md) with its
 regression and limits. Earlier trials remain in the [view study](view-study.md),
 [record study](record.md) and [formal investigation](formal.md).
 
-## Now · Route an inbound message with attachments
+## Now · Display phone photos in their intended orientation
 
-- [ ] **Action Mailbox and MIME.** Follow a [multipart delivery](../mailer/README.md)
-  through the [relay and routing worker](../mailbox/README.md) into a
-  ticket handler. Compare plain text, alternatives and file bytes with
-  Rails. Bound decoded input and part count. Verify that truncation
-  after an accepted part leaves no partial ticket and that retry cannot
-  duplicate attachments. Keep [Stockroom's unsubscribe](../examples/store/inventory/inbound.go)
-  independent of body decoding. Check what Go's standard library already
-  covers before proposing a public helper.
+- [ ] **Active Storage image orientation.** Compare rotated and mirrored
+  JPEGs with Rails' image analyzer fixtures. Verify all eight orientations
+  by dimensions and pixel positions, including non-square thumbnail
+  bounds. Exercise malformed metadata and the existing image limits.
+  Check [SQLite photos](../examples/sqlite/photos.go) and Campfire
+  attachments for stale derivatives. Preserve original downloads and
+  measure the cost on ordinary images before changing the shared path.
 
 ## Before release · Operate a port
 
