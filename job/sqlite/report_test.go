@@ -1,0 +1,91 @@
+package sqlitejob
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/calendar"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/job"
+)
+
+// Stockroom's report uses Duration.Since. Pin both local fields and the
+// instant independently of the live Active Job comparison in calendar.
+func TestReportWindows(t *testing.T) {
+	t.Parallel()
+	zone, err := time.LoadLocation("America/Toronto")
+	if err != nil {
+		t.Fatal(err)
+	}
+	type report struct {
+		Start  job.ZonedTime
+		Period calendar.Duration
+	}
+	start := func(y int, m time.Month, d, h, min, ns int) job.ZonedTime {
+		return job.ZonedTime{Time: time.Date(y, m, d, h, min, 0, ns, zone)}
+	}
+	spring := start(2025, 3, 8, 1, 30, 0)
+	fall := start(2025, 11, 2, 0, 0, 0)
+	january := start(2024, 1, 30, 12, 0, 123456789)
+	day, hours, month := calendar.Days(1), calendar.Hours(2), calendar.Months(1)
+	cases := []struct {
+		start  job.ZonedTime
+		period calendar.Duration
+		want   string
+	}{
+		{spring, day.Add(hours), "2025-03-09T04:30:00-04:00"},
+		{spring, hours.Add(day), "2025-03-09T03:30:00-04:00"},
+		{fall, day, "2025-11-03T00:00:00-05:00"},
+		{fall, calendar.Hours(24), "2025-11-02T23:00:00-05:00"},
+		{fall, day.Add(hours), "2025-11-03T02:00:00-05:00"},
+		{fall, hours.Add(day), "2025-11-03T01:00:00-05:00"},
+		{january, day.Add(month), "2024-02-29T12:00:00.123456789-05:00"},
+		{january, month.Add(day), "2024-03-01T12:00:00.123456789-05:00"},
+		{start(2049, 1, 1, 1, 30, 0), calendar.Months(-2), "2048-11-01T01:30:00-05:00"},
+	}
+	for _, engine := range []string{"SQLite", "PostgreSQL"} {
+		t.Run(engine, func(t *testing.T) {
+			ctx := t.Context()
+			var got []string
+			handle := func(_ context.Context, _ int64, r report) error {
+				end, err := r.Period.Since(r.Start.Time)
+				if err != nil {
+					return err
+				}
+				if end.Location().String() != zone.String() {
+					t.Errorf("lost reporting zone: %v", end)
+				}
+				got = append(got, end.Format(time.RFC3339Nano))
+				return nil
+			}
+			var enqueue func(report) error
+			var poll func(context.Context) (bool, error)
+			if engine == "SQLite" {
+				writer, reader := openQueue(t)
+				const q Queue[report] = "stockroom.daily_products"
+				enqueue = func(r report) error { return q.Enqueue(ctx, writer, r) }
+				poll = q.Poll(reader, handle)
+			} else {
+				db := testdb.Postgres(t, job.Migrations())
+				const q job.Queue[report] = "stockroom.daily_products"
+				enqueue = func(r report) error {
+					return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, r) })
+				}
+				poll = func(ctx context.Context) (bool, error) { return q.PerformOne(ctx, db, handle) }
+			}
+			for i, c := range cases {
+				if err := enqueue(report{c.start, c.period}); err != nil {
+					t.Fatal(err)
+				}
+				if worked, err := poll(ctx); err != nil || !worked || len(got) != i+1 {
+					t.Fatalf("window %d: worked=%t results=%v err=%v", i, worked, got, err)
+				}
+				if got[i] != c.want {
+					t.Errorf("window %d: got %s, want %s", i, got[i], c.want)
+				}
+			}
+		})
+	}
+}

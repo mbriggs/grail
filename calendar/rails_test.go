@@ -39,6 +39,8 @@ func TestRailsDurations(t *testing.T) {
 	}
 	var cases []example
 	for _, start := range [][2]string{
+		{"America/Toronto", "2024-01-30T12:00:00.123456789-05:00"},
+		{"America/Toronto", "2025-11-02T00:00:00-04:00"},
 		{"UTC", "2024-01-31T14:05:00.123456789Z"},
 		{"UTC", "2024-02-29T00:00:00Z"},
 		{"America/Toronto", "2025-03-08T01:30:00-05:00"},
@@ -56,7 +58,7 @@ func TestRailsDurations(t *testing.T) {
 		{"Australia/Sydney", "2040-12-07T02:30:00+11:00"},
 	} {
 		for _, d := range []Duration{
-			{}, Months(2), Months(4), Days(60), Years(1), Years(-1).Add(Months(1)), Months(1), Months(-1), Months(1).Add(Days(1)), Days(1).Add(Months(1)), Months(1).Add(Days(1)).Add(Months(1)), Weeks(1), Days(1), Days(-1), Days(1).Add(Hours(2)), Hours(2).Add(Days(1)), Days(1).Add(Hours(-24)), Hours(24), Minutes(-90), Elapsed(2 * time.Second), Weeks(1).Add(Days(-6)).Add(Minutes(37)),
+			{}, Months(2), Months(-2), Months(4), Days(60), Years(1), Years(-1).Add(Months(1)), Months(1), Months(-1), Months(1).Add(Days(1)), Days(1).Add(Months(1)), Months(1).Add(Days(1)).Add(Months(1)), Weeks(1), Days(1), Days(-1), Days(1).Add(Hours(2)), Hours(2).Add(Days(1)), Days(1).Add(Hours(-24)), Hours(24), Minutes(-90), Elapsed(2 * time.Second), Weeks(1).Add(Days(-6)).Add(Minutes(37)),
 		} {
 			cases = append(cases, example{start[0], start[1], d})
 		}
@@ -81,8 +83,10 @@ results = JSON.parse(STDIN.read).map do |item|
     else raise "unexpected duration part"
     end
   end
-  args = ActiveJob::Arguments.serialize([parts.reduce(:+) || 0.seconds])
-  d = ActiveJob::Arguments.deserialize(JSON.parse(JSON.generate(args))).first
+  args = ActiveJob::Arguments.serialize([t, parts.reduce(:+) || 0.seconds])
+  original = t
+  t, d = ActiveJob::Arguments.deserialize(JSON.parse(JSON.generate(args)))
+  raise "lost reporting start" unless t == original && t.time_zone.tzinfo.name == original.time_zone.tzinfo.name
   [d.since(t), d.ago(t), t + d, t - d].map { |result| result.iso8601(9) }
 end
 puts JSON.generate(results)

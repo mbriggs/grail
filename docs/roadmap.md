@@ -9,13 +9,14 @@ A checked item moves to the [coverage ledger](../COVERAGE.md) with its
 regression and limits. Earlier trials remain in the [view study](view-study.md),
 [record study](record.md) and [formal investigation](formal.md).
 
-## Now · Preserve report windows across queued jobs
+## Now · Keep permalink pages coherent
 
-- [ ] **Calendar arithmetic.** Extend the [Stockroom report](../examples/store/report_test.go)
-  comparison to SQLite workers and live Active Job serialization. Compare
-  local closing times and instants across daylight saving changes and month
-  ends. Reverse mixed units to expose lost ordering and check negative
-  lookbacks. Reuse the existing duration and zoned time arguments.
+- [ ] **Paginated associations.** Exercise [Campfire's permalink](../examples/campfire/chat/message.go)
+  with equal timestamps and multiple boosts on the anchor and page edges.
+  Compare the ordered parent IDs and complete child sets with an independent
+  page model and Rails. Check query counts as fan-out grows. Interleave a
+  deletion between the anchor read and the preloads on another connection
+  and establish which snapshot the returned page represents.
 
 ## Before release · Operate a port
 

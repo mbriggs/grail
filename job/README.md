@@ -234,7 +234,7 @@ return reports.Enqueue(ctx, tx, window)
 
 The producer supplies the start of the reporting day. Each endpoint stores a UTC instant with nanosecond precision and a location name independent of the worker environment. Use UTC or a location from `time.LoadLocation` available on both hosts. An unnamed offset, `Local`, an unknown zone or an offset that disagrees with the named location fails encoding. Workers apply their installed time zone rules to the stored instant.
 
-When the worker computes the end of a window, send the start as `job.ZonedTime` and the period as a [calendar.Duration](../calendar/README.md). A calendar day and 24 elapsed hours can end at different times. The unit order survives JSONB storage.
+When the worker computes the end of a window, send the start as `job.ZonedTime` and the period as a [calendar.Duration](../calendar/README.md). A calendar day and 24 elapsed hours can end at different times. The unit order survives [PostgreSQL JSONB and SQLite queue storage](sqlite/report_test.go).
 
 A nil endpoint means unbounded. The encoded object must include both bounds and the end exclusion flag. An endpoint that encodes as JSON null fails serialization. Validate application rules such as ordering and required bounds before querying. For PostgreSQL calendar dates and precise finite decimals, `pgtype.Date` and `pgtype.Numeric` already [round-trip through the queue](value_arguments_test.go). Keep the payload typed to avoid decoding numbers through float64.
 
