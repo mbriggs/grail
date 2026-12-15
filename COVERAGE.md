@@ -87,6 +87,26 @@ lifetime warnings and thirteen error handling warnings. In particular,
 matching wrapped errors indiscriminately could suppress a rollback failure
 joined with a rejected enqueue. The extra profiles remain exploratory.
 
+## Native input round trips
+
+- [MIME delivery](mailbox/mime_test.go) encodes outbound mail, parses
+  the inbound declaration, decodes text and binary parts and rejects
+  duplicate content types. PostgreSQL receives identical bytes twice
+  and delivers one message to the router. Fuzzing found that a bare CR,
+  an encoded byte and LF could lose the last line break. The
+  [encoder regression](mailer/message_test.go) fails on both plain and
+  HTML parts without LF normalization. A 100-iteration local encode
+  sample stayed at 37 plain and 132 rich allocations for bodies without
+  CR. Normalizing CR can allocate. No transport participates.
+- [Signed attachments](richtext/reference_test.go) alternate visibility
+  on one document containing a signed and a damaged token. The checks
+  compare display, editor, stored markup and search text. Removing the
+  empty-ID guard exposes the label mapped to a rejected slot.
+- [SQL literals](arel/escape_test.go) exercise alias quoting and literal
+  LIKE against a competing row. Returning the unescaped pattern from
+  `EscapeLike` admits a second match. SQLite runs mutations on short
+  UTF-8 strings without NUL. PostgreSQL runs the fixed corpus.
+
 ## Redirect and form inputs
 
 [Web input fuzzing](web/input_test.go) resolves the emitted Location

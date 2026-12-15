@@ -15,10 +15,6 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
   for the non-Unix supervisor and SQLite transactions on the latest Go
   1.27 patch. Check hosted cost of the new pull request comparisons
   against the [local run](../COVERAGE.md#release-checks).
-- [ ] **Input boundaries.** Follow MIME through encoded mail and
-  ingestion, signed references through visibility checks, and SQL escaping
-  through native execution. Keep a reproducible negative control for each
-  new verification technique.
 
 ## Before release · Operate a port
 

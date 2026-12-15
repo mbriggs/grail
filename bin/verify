@@ -80,8 +80,8 @@ if [ "$mode" = fuzz ]; then
     "$tmp/testlog" -list-fuzz <"$tmp/list.events" >"$targets"
     sort -u "$targets" -o "$targets"
     count=$(wc -l <"$targets" | tr -d ' ')
-    if [ "$count" -lt 38 ]; then
-        echo "expected at least 38 fuzz targets, discovered $count" >&2
+    if [ "$count" -lt 41 ]; then
+        echo "expected at least 41 fuzz targets, discovered $count" >&2
         exit 1
     fi
     echo "fuzzing $count targets (fuzztime=$fuzztime parallel=$fuzz_parallel jobs=$fuzz_jobs)"

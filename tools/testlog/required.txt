@@ -28,6 +28,7 @@ grail/arel.TestSQLiteTimestampBindings
 grail/arel.TestSQLiteUnsupported
 grail/arel.TestSQLiteParentReference
 grail/arel.TestCalendarDateDialect
+grail/arel.TestPostgresLikeLiteral
 grail/record.TestPostgresHistories
 grail/record.TestSQLiteHistories
 grail/migrate.TestPlanHistories
@@ -105,6 +106,7 @@ grail/internal/view.TestLoopScope
 grail/job.TestExecSupervisor
 grail/job.TestSavepointFailure
 grail/job/sqlite.TestTransactionalDelivery
+grail/mailbox.TestMIMEDelivery
 grail/mailbox.TestRelayCommitReply
 grail/mailer.TestCaptureUpgrade
 grail/model.TestValidationResult
