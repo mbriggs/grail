@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -168,7 +169,12 @@ func TestSupervisorRegistrationReports(t *testing.T) {
 }
 
 func TestWorkerErrorHandlerPanic(t *testing.T) {
-	t.Parallel()
+	// Capture the process logger serially. Otherwise go test can attribute
+	// the panic diagnostic to a parallel test, obscuring its skip reason.
+	var log strings.Builder
+	previous := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	calls := 0
@@ -182,6 +188,9 @@ func TestWorkerErrorHandlerPanic(t *testing.T) {
 	}}}
 	if err := w.Run(ctx); err != nil || calls != 2 {
 		t.Fatal(err, calls)
+	}
+	if text := log.String(); !strings.Contains(text, "job error handler panicked") || !strings.Contains(text, "service=worker") || strings.Contains(text, "unavailable") {
+		t.Fatalf("unexpected worker diagnostic %q", text)
 	}
 }
 
