@@ -1083,10 +1083,10 @@ render. Keeping both renderers added the most application code. Staying
 with html/template avoids a public entry API but leaves standalone calls
 dependent on the whole page struct in the tested version.
 
-Before publishing, test whether standalone callers can pass the loaded
-views directly and let Grail pin the snapshot once at entry. Nested calls
-must inherit that snapshot. Keep today's scaffold until dispatch and the
-generator tests exercise the chosen API.
+Keep the explicit snapshot for standalone Go calls. The [live set trial](docs/view-study.md#passing-a-live-template-set)
+mixed revisions when a helper entered another template during reload.
+Dispatch can supply the snapshot to the controller. Keep today's scaffold
+until dispatch and the generator tests exercise the chosen API.
 
 ### D49. How should applications resolve inline references?
 

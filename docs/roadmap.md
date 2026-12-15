@@ -225,7 +225,8 @@ application before promoting shared controller and form conventions.
   share article and file partials across HTTP and broadcasts. Tests reject
   nested viewer dependencies and compare output across permissions.
 - [ ] **Scaffold helpers (D39–40).** The [fresh shop trial](view-study.md#fresh-scaffold-helper-trial)
-  compared three render paths. Resolve [D48](../DECISIONS.md#d48-how-much-view-setup-should-a-scaffold-expose),
+  compared three render paths. [Reload across Go calls](view-study.md#passing-a-live-template-set)
+  requires one shared snapshot. Resolve [D48](../DECISIONS.md#d48-how-much-view-setup-should-a-scaffold-expose),
   embed ApplicationHelper in generated code and repeat the page and
   standalone checks through the shipped API.
 - [x] **Layout selection (D32).** [Campfire and Rails comparisons](view-study.md#controller-layout-selection)

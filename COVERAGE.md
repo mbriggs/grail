@@ -150,8 +150,10 @@ Streaming handlers and database writes have separate commit boundaries.
 for two controllers and a badge for HTTP and standalone rendering.
 An invalid edit template or request-only dependency in the shared badge
 leaves the previous snapshot installed. A barrier forces a successful
-reload between page and badge rendering. The old request sees old bytes
-throughout and the standalone render sees the new template.
+reload between page and badge rendering. Layout, page, Go helper and
+literal partial stay on one revision. The next page and standalone badge
+see the new templates. [Passing the live set](docs/view-study.md#passing-a-live-template-set)
+instead reproduced a mixed page.
 [Application measurements](docs/view-study.md#typed-view-entries) cover
 the mixed rendering path. File watching and automatic snapshot propagation
 remain open.

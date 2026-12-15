@@ -86,7 +86,17 @@ func TestEntryContracts(t *testing.T) {
 }
 
 func TestPinnedEntryTree(t *testing.T) {
-	set, err := view.Load(files("old"), rejection, badge, standalone)
+	tree := func(version string) fstest.MapFS {
+		f := files(version)
+		f["edit"].Data = []byte(version + ` {{ view.Badge(data) }} {% render "note", data %}`)
+		f["_note.view"] = &fstest.MapFile{Data: []byte(version + " {{ data }}")}
+		f["shell.view"] = &fstest.MapFile{Data: []byte(version + " [{{ data }}]")}
+		return f
+	}
+	page := view.WithLayout(rejection, ".", func(lookup func(string) error) (string, error) {
+		return "shell", lookup("shell")
+	})
+	set, err := view.Load(tree("old"), page, badge, standalone)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,16 +118,20 @@ func TestPinnedEntryTree(t *testing.T) {
 	case err := <-done:
 		t.Fatal("missed helper", err)
 	}
-	err = set.Reload(files("new"))
+	err = set.Reload(tree("new"))
 	close(resume)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := <-done; err != nil || response.Body.String() != "old old <b>&lt;A&gt;</b>" {
+	if err := <-done; err != nil || response.Body.String() != "old [old old <b>&lt;A&gt;</b> old &lt;A&gt;]" {
 		t.Fatal(response.Body, err)
 	}
 	next := set.Snapshot()
-	got, err := standalone.Render(next, helper{}, "<A>")
+	got, err := rejection.Render(next, &products{snapshot: next, wait: func() {}}, "<A>")
+	if err != nil || got != "new [new new <b>&lt;A&gt;</b> new &lt;A&gt;]" {
+		t.Fatal(got, err)
+	}
+	got, err = standalone.Render(next, helper{}, "<A>")
 	if err != nil || got != "new <b>&lt;A&gt;</b>" {
 		t.Fatal(got, err)
 	}

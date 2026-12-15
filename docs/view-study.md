@@ -318,6 +318,32 @@ without HTTP or SQL. The trial did not measure build cost or a browser
 flow. Retain the CRUD and helper comparisons in the generator tests when
 the scaffold changes. These overlays are research only.
 
+### Passing a live template set
+
+At 1cb6bee a Go overlay changed Entry.Render to accept
+`interface{ Snapshot() *Snapshot }`. Snapshot returned itself and Set
+loaded the current version once on entry. Removing `.Snapshot()` in
+Campfire's profile and message editor saved no lines. The profile
+sections and all 16 editor page and frame cases passed under the race
+detector. There were no SQL, generated code or template changes.
+
+Run `go test -run '^$' -bench '^BenchmarkProfileRender$' -benchmem -count=5 -benchtime=300ms ./examples/campfire/web`
+with and without the overlay. Median warm render times on macOS arm64
+were 8.11 and 8.33 µs for an empty profile and 55.3 and 57.9 µs for
+50 rooms, explicit snapshot first. Both paths took 129 and 1,192
+allocations respectively. These short runs include a response recorder
+and do not establish a speed difference. Build cost was unmeasured.
+
+[The reload test](../internal/view/entries_test.go) pauses the page
+inside a Go helper. Replace the helper's snapshot field with a live Set
+and pass that set to both Render calls. In three race runs the layout,
+page and literal partial stayed old but the helper picked up the new
+badge. Loading once per Render cannot pin two Go calls to each other.
+Passing one snapshot through both calls keeps all four pieces together
+and lets the next page and standalone render see the new version.
+Keep the concrete snapshot in the Go signature. Dispatch can take it
+once when constructing the request receiver.
+
 ## Helper validation and renames
 
 Keep the current expression subset. The two applications exercise
