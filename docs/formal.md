@@ -1,4 +1,4 @@
-# Checking subscription lifetimes
+# Checking concurrent protocols
 
 ## Rails calibration
 
@@ -178,3 +178,69 @@ tests](../actioncable/disconnect_test.go) cover blocked sibling producers
 outside this bound. Maintaining the 108-line model and two five-line
 configurations requires revisiting the mapping whenever those ordering
 assumptions change.
+
+## SQLite lease ownership
+
+A retry after a busy writer must check ownership again. The
+[inventory crash test](../examples/sqlite/queue_test.go) already exercises
+completion around expiry. Graceful release adds another case. Worker A
+gets a busy result while renewing attempt one. A releases the interrupted
+job. B claims attempt one. A retries the renewal. Checking the attempt
+number lets A extend B's lease. Checking only the token instead lets A
+renew an expired job before B arrives.
+
+[Lease.tla](../internal/sqlitejob/testdata/formal/Lease.tla) starts just
+after A claims a single job. A and B stand for distinct claim tokens,
+even if the same process takes the job twice. Each successful write in
+[queue.go](../internal/sqlitejob/queue.go) takes one SQLite writer turn.
+
+| Action | Implementation or test event |
+| --- | --- |
+| Delay | Renew, Finish or Release returns SQLITE_BUSY. A keeps the original claim. |
+| Expire | The deadline passes. The replay sets available_at to zero under the writer lock. |
+| Drain | Release clears the token and restores the attempt budget after interruption. |
+| Reclaim | Take replaces the token and increments attempts on a due row. |
+| Retry | The delayed statement runs again. A matching row counts as success even if the deadline happens to stay the same. |
+
+The safety property requires that every successful retry still owns the
+live lease. The results cover serialized writes with at most one pending
+retry at a time. They assume unique tokens and no backwards clock step.
+They say nothing about cancellation delivery, busy wait fairness, external
+effects or whether a handler eventually stops.
+
+Use the [same TLC jar](#rails-calibration) from the repository root.
+
+```sh
+out=$(mktemp -d)
+cp internal/sqlitejob/testdata/formal/Lease.* "$out/"
+(
+  cd "$out" || exit 1
+  for fence in token attempt tokenOnly deadlineOnly; do
+    sed "s/\"token\"/\"$fence\"/" Lease.cfg > "$fence.cfg"
+    code=0
+    java -XX:+UseParallelGC -Xmx1g -cp "$jar" tlc2.TLC -workers 1 -seed 1 \
+      -config "$fence.cfg" Lease.tla > "$fence.log" 2>&1 || code=$?
+    echo "$fence $code"
+  done
+)
+go test -race -count=5 -shuffle=on -run 'TestDelayedWrite|TestStockJobs' ./internal/sqlitejob ./examples/sqlite
+```
+
+| SQL guard on the job ID | TLC distinct states | Exit | Failing Go histories |
+| --- | ---: | ---: | --- |
+| Token and live deadline | 29 | 0 | None |
+| Attempt and live deadline | 26 | 12 | All three writes after drain and reclaim |
+| Token only | 17 | 12 | All three after expiry before reclaim |
+| Live deadline only | 25 | 12 | All three after either kind of reclaim |
+
+[TestDelayedWrite](../internal/sqlitejob/queue_test.go) runs each write on
+a WAL connection while another holds BEGIN IMMEDIATE, verifies SQLITE_BUSY
+and retries after the chosen transition. For the three fault runs, Go
+overlays replaced the token predicate and argument with attempts and
+c.Attempt, removed the deadline, or removed the token and its argument.
+The unmodified implementation passed five race runs.
+
+TLC isolated the equal-attempt sequence in five states. The Go tests also
+cover a still-live claim, real contention and the replacement's ability
+to finish. Keep the small model for changes to retry or drain ordering.
+The Go tests run in regular verification.
