@@ -130,6 +130,43 @@ func TestPasswordResetPolicy(t *testing.T) {
 	deliverResets(t, db, 0)
 }
 
+func TestPasswordResetDeliveryRetry(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db := database(t)
+	installed(t, db)
+	check(t, chat.RequestPasswordReset(ctx, db, "ada@example.org"))
+	_, err := db.Exec(ctx, "ALTER TABLE grail_jobs.deliveries ADD CONSTRAINT reject_mail CHECK (false) NOT VALID")
+	check(t, err)
+	w, err := buildWorker(db, web.Config{Origin: resetOrigin}, []string{"campfire.password_reset"})
+	check(t, err)
+	if err := w.Drain(ctx); !record.Constraint(err, record.CheckViolation, "reject_mail") {
+		t.Fatalf("capture failure = %v", err)
+	}
+	assertState := func(want int) {
+		t.Helper()
+		var tokens, letters, pending int
+		check(t, db.QueryRow(ctx, `SELECT (SELECT count(*) FROM password_resets),
+			(SELECT count(*) FROM grail_jobs.deliveries),
+			(SELECT count(*) FROM grail_jobs.pending WHERE queue='campfire.password_reset')`).Scan(&tokens, &letters, &pending))
+		if tokens != want || letters != want || pending != 1-want {
+			t.Fatalf("tokens=%d letters=%d pending=%d", tokens, letters, pending)
+		}
+	}
+	assertState(0)
+	tag, err := db.Exec(ctx, `ALTER TABLE grail_jobs.deliveries DROP CONSTRAINT reject_mail;
+		UPDATE grail_jobs.pending SET available_at=clock_timestamp()
+		WHERE queue='campfire.password_reset' AND attempts=1 AND failed_at IS NULL AND claim_token IS NULL`)
+	check(t, err)
+	if tag.RowsAffected() != 1 {
+		t.Fatal("missing reset retry")
+	}
+	token := strings.TrimPrefix(deliverResets(t, db, 1)[0], resets+"/")
+	assertState(1)
+	_, err = chat.PasswordResetOwner(ctx, db, token)
+	check(t, err)
+}
+
 func TestPasswordResetRace(t *testing.T) {
 	t.Parallel()
 	db := database(t)

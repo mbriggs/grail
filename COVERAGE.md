@@ -390,6 +390,12 @@ open editor after logout in another tab, received 403 and followed a fresh
 GET to sign-in. Replaying a complete revoked cookie and token pair through
 the HTTP handler also left the user unchanged.
 
+[Reset delivery](examples/campfire/password_reset_test.go) forces PostgreSQL
+to reject the local mail insert after token creation. No digest or message
+survives. Retrying the same job commits one usable link and removes the job.
+This covers transactional capture only. External mail delivery can still
+succeed before a worker loses its acknowledgement.
+
 [Room methods](examples/campfire/web/routes_test.go) check authenticated
 route selection, 404, 405 and Allow across overlapping room paths.
 [Stockroom](examples/store/store_test.go) separately checks encrypted
