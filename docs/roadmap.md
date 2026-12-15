@@ -111,7 +111,9 @@ unless a reproduced crash, silent write or data loss warrants interruption.
   preserve record values and [compile-time checks](../recordgen/association_test.go).
   The [new baselines](record.md#pointer-tag-baseline) cover Campfire and
   100 tables, including edit time, symbol families, linked size, query
-  output and allocations. Compare cumulative costs under [D23](../DECISIONS.md#d23-use-build-costs-to-guide-review).
+  output and allocations.
+  [Large schemas](#before-10--reduce-persistence-build-costs) remain open.
+  Compare cumulative costs under [D23](../DECISIONS.md#d23-use-build-costs-to-guide-review).
 
 - [x] **Cost of tracked reads.** [PostgreSQL measurements](record.md#cost-of-tracked-reads)
   cover a 40-row page and 5 MiB file. Keep full record tracking for edits.
@@ -351,6 +353,45 @@ Use [Campfire](../examples/campfire/PORT.md) when a feature exposes a
 missing reusable behavior. Stop once that behavior has a regression and
 a real caller. Product integrations and full importer parity have their
 own backlog.
+
+## Before 1.0 · Reduce persistence build costs
+
+Run these after the view track and before expanding generated persistence
+APIs. Keep [D25](record.md#pointer-tag-baseline) as the control. Test each
+change independently, then combine the first three on the same workloads.
+Savings overlap. Treat a tenfold reduction as a hypothesis.
+
+- [ ] **Shared execution.** Move row-independent work out of StoreFor,
+  batch and association methods. Compare a typed facade over shared
+  execution with generated scan callbacks. Audit exported constructors,
+  SQLite callers and hand-written stores. [Moving private methods](record.md#private-method-costs)
+  alone saved little. Check scan allocations and transaction semantics.
+- [ ] **Smaller column method sets.** Preserve everyday comparisons, writes
+  and ordering. Trace every [signature reaching Expr or Select](record.md#what-a-field-signature-pulls-in).
+  Try flat scalar columns with typed free functions for projections,
+  aggregates and windows. Keep native result types. Reject an API that
+  exposes embedded implementation fields as the [88-method trial](record.md#moving-methods-in-real-queries) did.
+- [ ] **Query execution.** Compare a small fluent Relation with a pointer-tagged
+  query executed by a table or typed function. Port real scoped writes,
+  preloads and batching. Count changed callers and check discovery in Go
+  tooling. Retain checked SQL inspection on relations.
+- [x] **Partition control.** [Ten independent packages](record.md#splitting-the-100-table-workload)
+  lowered peak memory per compiler but increased total archive bytes.
+- [ ] **Package boundaries.** Measure wall time and aggregate memory under
+  parallel builds. Edit a domain method, a generated column and a shared
+  key separately. Compare colocated models with a generated subpackage
+  on Campfire. Include cross-package associations, import cycles and the
+  cost of losing local method receivers. Test actual regeneration.
+- [ ] **Alternative representation.** If shared execution and smaller method
+  sets leave the main cost intact, compare concrete generated columns and
+  checked SQL for complex queries. Include generated source growth and the
+  developer cost of switching query forms. Preserve row and value typing.
+
+For each viable variant run both real applications, SQLite inventory and
+the 100-table fixture. Compare SQL, arguments and results, negative compile
+tests and diagnostics. Record cold and incremental builds, peak memory,
+total archive bytes, symbols, linked size, allocations and application
+changes. Reject missing behavior. Record public tradeoffs before adoption.
 
 ## Deferred until after the view track
 

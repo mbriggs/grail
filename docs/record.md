@@ -738,6 +738,38 @@ No new API or database statement is needed. [Explicit arel callers](../AREL.md)
 must use the new tag. The [compiler tests](../recordgen/association_test.go)
 reject both old tags and wrong models on both engines.
 
+### Splitting the 100-table workload
+
+At `0e8ee7f` both layouts produced identical SQL and IDs.
+The benefit was peak compiler memory. Aggregate archive bytes grew 4.9%.
+This does not change the D25 baseline.
+
+| Generated packages | Serial compile | Peak RSS of one compile | Total archive bytes | nm entries | Linked bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| One of 100 tables | 30.16 s | 15,072,329,728 B | 1,136,920,710 | 2,265,683 | 31,249,730 |
+| Ten of 10 tables | 27.75 s | 1,616,396,288 B | 1,193,004,352 | 2,416,301 | 29,044,674 |
+
+One paired trial on Go 1.27.3, darwin/arm64, Apple M5 Pro. In the
+[generator](../recordgen/testdata/benchschema/main.go) build the full
+schema first. Pass contiguous slices to recordgen.Source with package
+names group0, group10 and so on. Preserve the original query indices
+and emit the query loop as exported Run in each package. Use a separate
+main calling Run in order for both variants. This changes package names
+and export data relative to bin/bench-compile.
+
+Compile one package at a time with warm imports, GOMAXPROCS=6 and
+`go tool compile -pack -c 6`. Sum wall time, archive bytes and nm entries
+including main. Take the largest per-command maximum resident set from
+`/usr/bin/time -l`. Link using `go tool link` and compare both programs'
+100 output lines byte for byte. The fixture checks each first argument.
+Generation and linking are outside compile time.
+
+Each partition compiled in 2.74–2.81 s. This excludes downstream
+recompilation and linking, so it cannot predict edit-to-test time.
+All 50 association pairs stayed together. Parallel compilers can consume
+more memory in aggregate. The [remaining trials](roadmap.md#before-10--reduce-persistence-build-costs)
+need to test relationships crossing real package boundaries.
+
 ### Where the archive bytes go
 
 Campfire chat on Go 1.27.3 darwin/arm64, six workers, decimal MB.
