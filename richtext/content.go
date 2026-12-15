@@ -14,6 +14,6 @@ type Content struct {
 }
 
 func Parse(source string) (Content, error) {
-	body, err := richbody.Parse(source, nil)
+	body, err := richbody.Parse(source)
 	return Content(body), err
 }

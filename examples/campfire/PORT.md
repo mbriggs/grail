@@ -734,7 +734,44 @@ even for one paragraph. Prebuilt labels replace SQL for timing.
 Excluding shared lookup, the callback needed 49 application lines.
 Independent documents took 29 and a batch scan 25. A direct single read
 took 11. The document trial added 71 framework lines for scanning and
-display including both entry points. It generated no code. It still
-needs storage and editor semantics. This trial measured neither build
+display including both entry points. It generated no code and covered
+only display. This trial measured neither build
 cost nor an end-to-end timeline. A page of entirely distinct tokens
 would remove the opportunity to share verification across messages.
+
+### Signed document trial
+
+[Campfire's comparison](web/inline_test.go) now passes the attachable
+verifier's Verify method to [ScanMany](../../internal/richbody/document.go).
+Campfire resolves GlobalIDs in one query and supplies visible labels by
+ID. The document keeps the original source and slot order together.
+A repeated signature, valid or invalid, is checked once per scan.
+Rejected slots have an empty ID. Even a label for that ID cannot
+authorize them. A missing label renders the caller's escaped fallback
+and drops the token. Stored markup omits labels, editor markup retains
+authorized tokens and display emits only escaped text for each slot.
+The application can supply different labels on the next render.
+
+Against 9445d64, the internal implementation adds 99 net Go lines. The
+Campfire test grew by three lines including the error checks for all
+three outputs. Public APIs, generated code, production callers and query
+counts are unchanged. Seven paired warm dependency compiles on macOS
+arm64 with Go 1.27.3 and six compiler workers took median 22.79 ms before
+and 24.34 ms after for internal/richbody. The one-minute load average
+after the runs was 4.79. The internal package archive grew from 128,130
+to 216,328 bytes. The public richtext archive went from 12,992 to 12,872
+bytes. The internal cost is shared across models.
+
+An overlay repeated the reader comparison above with the original
+callback and the current document implementation. Median of five 300 ms
+runs, excluding SQL, in µs, bytes and allocations per page.
+
+| Paragraphs with slots / total | Callback | Batch documents |
+| --- | ---: | ---: |
+| 1 / 1 | 8.92, 21,819, 175 | 9.04, 22,060, 178 |
+| 4 / 40 | 65.7, 282,794, 1,533 | 65.3, 285,460, 1,551 |
+| 40 / 40 | 267, 743,235, 5,174 | 269, 758,931, 5,373 |
+
+The document isolates token handling but adds allocations and has yet to
+remove application code across a full write and read. Keep it internal
+pending [D49](../../DECISIONS.md#d49-how-should-applications-resolve-inline-references).

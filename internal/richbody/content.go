@@ -20,11 +20,13 @@ type Content struct {
 	Text string
 }
 
-// Attachment supplies plain text for one slot. Retain the token for
+// resolveSlot supplies plain text for one slot. Retain the token for
 // editing only after verification. The callback cannot inject markup.
-type Attachment func(token string) (label string, retain bool)
+type resolveSlot func(token string) (label string, retain bool)
 
-func Parse(source string, attachment Attachment) (Content, error) {
+func Parse(source string) (Content, error) { return parse(source, nil) }
+
+func parse(source string, attachment resolveSlot) (Content, error) {
 	parent := &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div}
 	nodes, err := html.ParseFragment(strings.NewReader(source), parent)
 	if err != nil {
@@ -43,7 +45,7 @@ func Parse(source string, attachment Attachment) (Content, error) {
 }
 
 type writer struct {
-	attachment Attachment
+	attachment resolveSlot
 	markup     strings.Builder
 	preStart   int
 	text       []byte

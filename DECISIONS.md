@@ -1120,10 +1120,13 @@ attributes. Supply fresh labels on edit and display. The framework owns
 escaping. Leave rich per-type markup open until an application exercises
 it. Keep notification eligibility separate from display permission.
 
-The [trial](examples/campfire/web/inline_test.go) uses a smaller callback
-inside the sanitizer. Publishing that callback would require applications
-to verify tokens themselves, repeat parsing for collection and output,
-and remember which output may retain a token. Keep the document's
+The original callback required applications to verify tokens themselves,
+repeat parsing for collection and output, and remember which output may
+retain a token. The [private document trial](examples/campfire/PORT.md#signed-document-trial)
+now exercises all three outputs in Campfire. It accepts the verifier's
+method value and an explicit fallback, and returns errors on reparse.
+The application can change visibility between renders without pairing
+verified IDs with a different source. These remain trial signatures. Keep the document's
 representation private. Start by retaining source and verified references,
 then reparse for output. Reuse the initial output for messages without
 slots. [Holding parsed nodes](examples/campfire/PORT.md#inline-lookup-memory)

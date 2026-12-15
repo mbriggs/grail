@@ -27,6 +27,7 @@ type inlineResult struct {
 	Labels   []string
 	Mentions []int64
 	visible  map[string]string
+	docs     []richbody.Document
 }
 
 // D13 trial. Compare raw lookup to Rails, then apply Campfire's policy
@@ -37,30 +38,29 @@ func inlineLookup(t *testing.T, db *countedQueries, v *signed.Verifier[string], 
 		kind string
 		id   int64
 	}
+	docs, err := richbody.ScanMany(bodies, v.Verify)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var slots []string
+	for _, doc := range docs {
+		slots = append(slots, doc.References()...)
+	}
 	keys := map[string]ref{}
 	ids := map[string][]int64{}
-	collect := func(token string) (string, bool) {
-		slots = append(slots, token)
-		if _, ok := keys[token]; ok {
-			return "", false
+	for _, gid := range slots {
+		if _, ok := keys[gid]; ok {
+			continue
 		}
-		gid, err := v.Verify(token)
 		path, local := strings.CutPrefix(gid, "gid://campfire/")
 		kind, raw, _ := strings.Cut(path, "/")
 		id, parseErr := strconv.ParseInt(raw, 10, 64)
-		if err == nil && local && (kind == "User" || kind == "CustomEmoji") && parseErr == nil && id > 0 && strconv.FormatInt(id, 10) == raw {
-			keys[token] = ref{kind, id}
+		if local && (kind == "User" || kind == "CustomEmoji") && parseErr == nil && id > 0 && strconv.FormatInt(id, 10) == raw {
+			keys[gid] = ref{kind, id}
 			ids[kind] = append(ids[kind], id)
 		}
-		return "", false
 	}
-	for _, body := range bodies {
-		if _, err := richbody.Parse(body, collect); err != nil {
-			t.Fatal(err)
-		}
-	}
-	result := inlineResult{Labels: make([]string, len(slots)), visible: map[string]string{}}
+	result := inlineResult{Labels: make([]string, len(slots)), visible: map[string]string{}, docs: docs}
 	if len(ids) == 0 {
 		return result
 	}
@@ -88,10 +88,10 @@ func inlineLookup(t *testing.T, db *countedQueries, v *signed.Verifier[string], 
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	for i, token := range slots {
-		key := keys[token]
+	for i, gid := range slots {
+		key := keys[gid]
 		if key.kind == "CustomEmoji" || members[key] {
-			result.visible[token] = labels[key]
+			result.visible[gid] = labels[key]
 		}
 		result.Labels[i] = labels[key]
 		if members[key] && !mentioned[key] {
@@ -162,7 +162,7 @@ func compareInline(t *testing.T, root string, browser bool) {
 		t.Fatalf("results %+v queries %d", got, db.calls.Load())
 	}
 	otherRoom := inlineLookup(t, db, v, 2, body)
-	if !slices.Equal(otherRoom.Mentions, []int64{2}) || otherRoom.visible[ada] != "" || otherRoom.visible[sign(v, "User/2")] != "@Bea" {
+	if !slices.Equal(otherRoom.Mentions, []int64{2}) || otherRoom.visible["gid://campfire/User/1"] != "" || otherRoom.visible["gid://campfire/User/2"] != "@Bea" {
 		t.Fatal("room-specific visibility or mentions", otherRoom)
 	}
 	if root == "" {
@@ -175,7 +175,8 @@ func compareInline(t *testing.T, root string, browser bool) {
 	}
 	cmd := exec.CommandContext(t.Context(), "ruby", append(args, "../testdata/inline.rb")...)
 	source := "<blockquote>" + tag(ada) + " " + tag(sign(v, "CustomEmoji/1")) + " " + tag(ada) + "</blockquote>"
-	editor := got.render(t, source, "editor")
+	quote := inlineLookup(t, db, v, 1, source)
+	editor := quote.editor(t)
 	request, err := json.Marshal([]string{body, string(editor.HTML)})
 	if err != nil {
 		t.Fatal(err)
@@ -191,35 +192,38 @@ func compareInline(t *testing.T, root string, browser bool) {
 		Stored, Text string
 	}
 	if err := json.Unmarshal(out, &rails); err != nil || !slices.Equal(got.Labels, rails.Labels) || !slices.Equal(got.Mentions, rails.Mentions) ||
-		rails.Stored != string(got.render(t, source, "store").HTML) || rails.Text != editor.Text {
+		rails.Stored != quote.stored(t) || rails.Text != editor.Text {
 		t.Fatalf("Go %+v Rails %s (%v)", got, out, err)
 	}
 }
 
-// The editor shows fresh names. Only the signed identity survives storage.
-// Rendered text is current. The searchable column records a snapshot.
-func (r inlineResult) render(t *testing.T, source, mode string) richbody.Content {
+const unavailable = "[unavailable]"
+
+func (r inlineResult) stored(t *testing.T) string {
 	t.Helper()
-	doc, err := richbody.Parse(source, func(token string) (string, bool) {
-		label := r.visible[token]
-		if label == "" {
-			return "[unavailable]", false
-		}
-		switch mode {
-		case "store":
-			return "", true
-		case "editor":
-			return label, true
-		case "display":
-			return label, false
-		default:
-			panic(mode)
-		}
-	})
+	s, err := r.docs[0].Stored(r.visible, unavailable)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return doc
+	return s
+}
+
+func (r inlineResult) editor(t *testing.T) richbody.Content {
+	t.Helper()
+	c, err := r.docs[0].Editor(r.visible, unavailable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func (r inlineResult) display(t *testing.T) richbody.Content {
+	t.Helper()
+	c, err := r.docs[0].Display(r.visible, unavailable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
 }
 
 // Room::MessagePusher checks delivery eligibility separately from
@@ -302,12 +306,12 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 		return result
 	}
 	r := lookup(source)
-	canonical := string(r.render(t, source, "store").HTML)
+	canonical := r.stored(t)
 	want := `<p>Hello ` + tag(ada) + " " + tag(wave) + " " + tag(ada) + " " + strings.Repeat("[unavailable]", 3) + "</p>"
 	if canonical != want {
 		t.Fatalf("stored markup %s", canonical)
 	}
-	display := r.render(t, canonical, "display")
+	display := lookup(canonical).display(t)
 	if display.Text != "Hello @Ada <&> :wave: @Ada <&> "+strings.Repeat("[unavailable]", 3) || string(display.HTML) != "<p>Hello @Ada &lt;&amp;&gt; :wave: @Ada &lt;&amp;&gt; "+strings.Repeat("[unavailable]", 3)+"</p>" {
 		t.Fatal(display)
 	}
@@ -330,9 +334,9 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 		t.Fatal(row.Body, row.BodyHtml)
 	}
 	r = lookup(row.BodyHtml)
-	editorDoc := r.render(t, row.BodyHtml, "editor")
+	editorDoc := r.editor(t)
 	editor := string(editorDoc.HTML)
-	if strings.Count(editor, "@Ada &lt;&amp;&gt;") != 2 || string(r.render(t, editor, "store").HTML) != canonical {
+	if strings.Count(editor, "@Ada &lt;&amp;&gt;") != 2 || lookup(editor).stored(t) != canonical {
 		t.Fatal(editor)
 	}
 	edited := strings.Replace(editor, "Hello", "Edited", 1)
@@ -350,8 +354,8 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 		edited = string(out)
 	}
 	r = lookup(edited)
-	editedHTML := string(r.render(t, edited, "store").HTML)
-	editedText := r.render(t, edited, "display").Text
+	editedHTML := r.stored(t)
+	editedText := r.display(t).Text
 	if _, err = m.Update(ctx, db, row.ID, m.Body.Set(editedText), m.BodyHtml.Set(editedHTML)); err != nil {
 		t.Fatal(err)
 	}
@@ -377,7 +381,7 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 	card := messageCard{fileCard: messageFile(row), CreatorID: row.CreatorID, CreatorName: row.Creator.Name, CreatedAt: row.CreatedAt}
 	article := func(labels inlineResult) string {
 		t.Helper()
-		card.Body = labels.render(t, row.BodyHtml, "display").HTML
+		card.Body = labels.display(t).HTML
 		out, err := card.render(snapshot, cacheStore)
 		if err != nil {
 			t.Fatal(err)
@@ -403,10 +407,9 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 	if after := article(r); strings.Contains(after, "@Ada") || strings.Contains(after, ":wave:") || strings.Count(after, "[unavailable]") != 6 {
 		t.Fatal(after)
 	}
-	for _, mode := range []string{"editor", "display"} {
-		got := r.render(t, row.BodyHtml, mode)
+	for _, got := range []richbody.Content{r.editor(t), r.display(t)} {
 		if got.Text != "Edited [unavailable] [unavailable] [unavailable] "+strings.Repeat("[unavailable]", 3) || string(got.HTML) != "<p>"+got.Text+"</p>" {
-			t.Fatal(mode, got)
+			t.Fatal(got)
 		}
 	}
 	// The stored labels still match even though the editor and display
@@ -420,7 +423,7 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 	}
 	search("Ada", 1)
 	search("wave", 1)
-	index, err := richbody.Parse(row.BodyHtml, func(string) (string, bool) { return "\uFFFC", false })
+	index, err := r.docs[0].Display(nil, "\uFFFC")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -360,6 +360,8 @@ can involve a package, editable generated code or a library integration.
   compares retaining parsed nodes with reparsing the source.
   [Reader trial](../examples/campfire/PORT.md#inline-readers) compares
   a callback, independent documents and a batch scan in two rooms.
+  [Private documents](../examples/campfire/PORT.md#signed-document-trial)
+  bind verified IDs to the source across storage, editing and display.
 - [x] **Notification eligibility trial.** [Campfire](../examples/campfire/PORT.md#inline-reference-trial)
   distinguishes mentioned members from push candidates. Recheck account
   status, presence, room membership and preferences after lookup.
