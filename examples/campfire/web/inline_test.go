@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"html/template"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,7 +14,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"grail/cache"
 	"grail/examples/campfire/chat"
 	"grail/internal/richbody"
 	"grail/internal/testdb"
@@ -377,22 +375,23 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 	// Include the author and a member of another room. Neither qualifies.
 	mentions := append(slices.Clone(r.Mentions), row.CreatorID, 2)
 	exercisePushCandidates(t, db, row, mentions)
-	// Resolve before consulting the shared article cache. Membership
-	// changes leave the stored message and its timestamp untouched.
-	cacheStore := cache.NewMemory[template.HTML](1 << 20)
-	snapshot := messageViews.Snapshot()
-	card := messageCard{fileCard: messageFile(row), CreatorID: row.CreatorID, CreatorName: row.Creator.Name, CreatedAt: row.CreatedAt}
-	article := func(labels inlineResult) string {
+	// Replay the same message snapshot with fresh visibility. Only the
+	// resolved copy may reach the shared article and body caches.
+	replacement := func(message chat.Message) string {
 		t.Helper()
-		card.Body = labels.display(t).HTML
-		out, err := card.render(snapshot, cacheStore)
+		body := lookup(message.BodyHtml).display(t)
+		message.Body, message.BodyHtml = body.Text, string(body.HTML)
+		out, err := renderChange(ctx, db, "replace", message.ID, message)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return string(out)
+		if !strings.Contains(out, `action="replace"`) || strings.Contains(out, ada) || strings.Contains(out, wave) || strings.Contains(out, "spoof") {
+			t.Fatal("invalid replacement or leaked signed slot")
+		}
+		return out
 	}
-	before := article(r)
-	if strings.Count(before, "@Ada") != 2 || !strings.Contains(before, ":wave:") {
+	before := replacement(row)
+	if strings.Count(before, "@Ada") != 2 || !strings.Contains(before, `alt=":wave:"`) {
 		t.Fatal(before)
 	}
 	if _, err := chat.CustomEmojis.Destroy(ctx, db, 1); err != nil {
@@ -401,14 +400,14 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 	if _, err := chat.Memberships.Where(chat.Memberships.UserID.Eq(1)).DeleteAll(ctx, db); err != nil {
 		t.Fatal(err)
 	}
+	if after := replacement(row); strings.Contains(after, "@Ada") || strings.Contains(after, ":wave:") || strings.Count(after, "[unavailable]") != 6 {
+		t.Fatal(after)
+	}
 	row = load()
 	checkPushCandidates(t, db, row, mentions)
 	r = lookup(row.BodyHtml)
 	if len(r.Mentions) != 0 {
 		t.Fatal(r.Mentions)
-	}
-	if after := article(r); strings.Contains(after, "@Ada") || strings.Contains(after, ":wave:") || strings.Count(after, "[unavailable]") != 6 {
-		t.Fatal(after)
 	}
 	for _, got := range []richbody.Content{r.editor(t), r.display(t)} {
 		if got.Text != "Edited [unavailable] [unavailable] [unavailable] "+strings.Repeat("[unavailable]", 3) || string(got.HTML) != "<p>"+got.Text+"</p>" {

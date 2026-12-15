@@ -613,11 +613,11 @@ The test saves the submitted
 markup, reloads through User.MessageIn and compares both body columns.
 A second edit without changes preserves canonical markup. The trial
 bypasses the HTTP write handlers, Post and ReviseMessage. It does not
-send notifications. The test warms the shared article renderer's cache
-with resolved labels, then renders again after revocation with the same
-message metadata. The second article contains only fallbacks. This
-requires resolving labels before the cache lookup. The separate body
-cache keyed by stored HTML cannot detect membership changes.
+send notifications. The test renders the same loaded message as a Turbo
+replacement before and after revocation. Only a copy with fresh labels
+reaches the shared body and article caches. The second replacement
+shows fallbacks. The [event cache](#replaying-a-mention) sits outside
+this test.
 
 [Action Text](testdata/inline.rb) resolves the same signed GlobalIDs,
 strips editor children and converts a quotation with repeated slots
@@ -829,3 +829,34 @@ over twenty paragraphs each with a removed script and a slot. Across
 five 300 ms runs, switching the second pass to saved markup took
 allocations from 75 to 72 and from 1,142 to 941 respectively. The overlay
 added no queries. Timings overlapped full verification.
+
+### Replaying a mention
+
+An in-place overlay at decc976 delivered one PostgreSQL replacement
+event three times. Two subscribers stayed authorized throughout. The
+first saw an escaped mention. After the mentioned member left, the
+second should see a fallback. After the member rejoined with a new name,
+the first should see the new label. Neither the message nor its event
+position changed. The existing event key combines room and position.
+
+| Overlay strategy | First delivery queries | Each replay | Result |
+| --- | ---: | ---: | --- |
+| Cache HTML with resolved labels | 5 | 1 | Both replays showed the old label |
+| Reload the message and resolve outside the shared render | 5 | 5 | Both labels correct |
+| Cache the card and signed source separately from display HTML | 5 | 2 | Both labels correct |
+| Return a refresh signal | 4 | 1 | No article sent, requires a separate page read |
+
+All three shuffled race runs agreed. Counts include the subscriber
+check and exclude log reads and HTTP requests. The fixture has one
+mention without boosts or shortcodes. The card variant serialized
+display fields and signed source into a process-local cache. Each
+delivery resolved visibility after leaving the shared render, then
+rendered the article and checked the subscriber. This adds per-viewer
+work. The trial did not measure concurrent fan-out, serialization cost
+or changes between lookup and transmission.
+
+The shipped renderer strips slots. Caching resolved labels by event
+would introduce this failure when inline support lands. For the first
+integration, share the message load and resolve slots per delivery.
+Consider retaining the unresolved card only if repeated reads justify
+the extra cache representation.

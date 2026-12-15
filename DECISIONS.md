@@ -1179,7 +1179,10 @@ labels for authorized readers. Derive the index from [saved markup](examples/cam
 so filtering cannot change word boundaries on the next edit.
 That sacrifices name searches but avoids
 stale disclosures through search and cached snippets. Do not share resolved
-markup across permission boundaries.
+markup across permission boundaries. On [broadcast replay](examples/campfire/PORT.md#replaying-a-mention),
+the subscriber can remain authorized while a mentioned member leaves.
+Resolve slots outside the shared event cache and in-flight render.
+Keep the existing fast path for ordinary messages.
 
 ### D50. What should an outbound message own?
 

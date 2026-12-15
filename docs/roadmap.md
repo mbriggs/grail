@@ -369,6 +369,8 @@ can involve a package, editable generated code or a library integration.
   during membership changes and [emoji deletion](../examples/campfire/PORT.md#concurrent-emoji-removal).
   Keep the [author revocation tests](../examples/campfire/messages_test.go)
   on the shipped post and edit operations.
+- [x] **Broadcast trial.** Compare [replay strategies](../examples/campfire/PORT.md#replaying-a-mention)
+  when a mentioned member leaves and the subscriber keeps access.
 - [ ] **Inline integration.** Resolve [D49](../DECISIONS.md#d49-how-should-applications-resolve-inline-references).
   Exercise compose and edit through authorized message operations, search,
   notifications and broadcasts. Check cache isolation across membership
