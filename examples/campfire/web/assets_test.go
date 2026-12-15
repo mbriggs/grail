@@ -19,7 +19,7 @@ import (
 func TestAssetDeployment(t *testing.T) {
 	serve := func(body string) http.Handler {
 		mux := http.NewServeMux()
-		mux.HandleFunc("GET /assets/{name}", assets(fstest.MapFS{
+		mux.Handle("GET /assets/{name}", assets(fstest.MapFS{
 			"assets/app.css":         {Data: []byte(body)},
 			"assets/sub/file.css":    {Data: []byte("nested")},
 			"templates/private.html": {Data: []byte("private")},
@@ -82,13 +82,16 @@ func TestBrowserAssetDeployment(t *testing.T) {
 		script uint32 = 1 << iota
 		style
 	)
-	var stage, revalidated atomic.Uint32
+	var stage, revalidated, imageRequests atomic.Uint32
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /deploy", func(w http.ResponseWriter, r *http.Request) {
 		stage.Add(1)
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("GET /assets/{name}", func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.PathValue("name"), "lanyard-") {
+			imageRequests.Add(1)
+		}
 		var bit uint32
 		switch r.PathValue("name") {
 		case "avatar.js":
@@ -103,7 +106,7 @@ func TestBrowserAssetDeployment(t *testing.T) {
 		if r.Header.Get("If-None-Match") != "" {
 			revalidated.Or(bit)
 		}
-		serveNext(w, r)
+		serveNext.ServeHTTP(w, r)
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if stage.Load() == 0 {
@@ -120,11 +123,31 @@ func TestBrowserAssetDeployment(t *testing.T) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("deployment: %v\n%s", err, out)
 	}
+	if got := imageRequests.Load(); got != 1 {
+		t.Fatalf("immutable lanyard fetched %d times across four navigations", got)
+	}
 	if got := revalidated.Load(); got != script|style {
 		t.Fatalf("browser revalidated %02b, want 11", got)
 	}
 	var count int
 	if err := db.QueryRow(ctx, "SELECT count(*) FROM users WHERE name='Ada'").Scan(&count); err != nil || count != 1 {
 		t.Fatal(count, err)
+	}
+}
+
+func BenchmarkAssetRevalidation(b *testing.B) {
+	serve := assets(files).ServeHTTP
+	r := httptest.NewRequest(http.MethodGet, "/assets/campfire.css", nil)
+	r.SetPathValue("name", "campfire.css")
+	first := httptest.NewRecorder()
+	serve(first, r)
+	r.Header.Set("If-None-Match", first.Header().Get("ETag"))
+	b.ReportAllocs()
+	for b.Loop() {
+		w := httptest.NewRecorder()
+		serve(w, r)
+		if w.Code != http.StatusNotModified || w.Body.Len() != 0 {
+			b.Fatal(w.Code)
+		}
 	}
 }

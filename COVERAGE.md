@@ -1366,8 +1366,17 @@ both. The first tab retains the old pair and its form, previews and clears
 an avatar, then submits to a second handler. PostgreSQL and a session cookie
 confirm signup. A temporary one-hour freshness lifetime reproduced stale
 script reuse on the first switch. This verifies compatible edits only.
-There are no changes to application, framework, generated code, public
-concepts or production queries. Build and allocation costs were unmeasured.
+The browser also loads the fingerprinted lanyard on four navigations
+with one network request. [Snapshot tests](web/assets_test.go) change
+and remove source bytes, compare escaped paths with an independent
+digest, and reject old versions on the new server. Without the reserved
+suffix check a later file could reuse a retired immutable URL.
+
+`BenchmarkAssetRevalidation` measures the Campfire stylesheet 304 with
+a fresh recorder, excluding startup and network. Five 300 ms samples on
+Go 1.27.3, Apple M5 Pro, gave median 6,143 ns, 15,579 B and 17 allocations
+with per-request reads and hashing, then 483 ns, 1,072 B and 12 allocations
+with startup snapshots. Each snapshot retains one copy of each file.
 
 [Generated shops](cmd/grail/new_test.go) on both databases scaffold
 `active:boolean` as the first field. [Chromium](cmd/grail/testdata/scaffold.mjs)

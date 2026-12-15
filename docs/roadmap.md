@@ -48,7 +48,9 @@ handlers for streaming and other paths where they are simpler.
 - [x] **Development reloads.** [Running shops](../COVERAGE.md#development-reloads)
   pick up template edits, keep serving through a syntax error and recover
   without rebuilding Go. Production uses embedded files.
-- [ ] **Assets.** Check asset invalidation with an older tab still open.
+- [x] **Assets.** [Campfire](../COVERAGE.md#message-views-and-assets)
+  revalidates scripts and CSS, reuses fingerprinted images and completes
+  signup from an older tab during a rolling deployment.
 - [ ] **Observability.** Follow a request through SQL, enqueue, retry and
   delivery. Verify correlation, redaction and cancellation without
   weakening transaction ownership or requiring a global subscriber.

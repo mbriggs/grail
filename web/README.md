@@ -4,13 +4,43 @@ Wrap the browser routes before method dispatch. Mount public files separately so
 
 ```go
 root := http.NewServeMux()
-root.Handle("GET /assets/", assets)
+root.Handle("GET /assets/{name}", assets)
 forms := web.FormProtection{SessionCookie: "session_token", MaxBytes: 6 << 20}
 root.Handle("/", forms.Handler(web.ReportErrors(browser)))
 handler, err := web.TrustProxies(root, os.Getenv("GRAIL_TRUSTED_PROXIES"))
 ```
 
 Check the configuration error before serving requests. For an app without sessions, `web.Forms(browser)` uses a 64 KiB body limit. `web.FormsWithLimit` changes that limit. Both leave session binding disabled.
+
+## Public assets
+
+Read a dedicated public directory once at boot. For example, with
+`//go:embed assets/*` on an `embed.FS` named `files`:
+
+```go
+assets, err := web.LoadAssets(files, "assets")
+if err != nil {
+    return err
+}
+root.Handle("GET /assets/{name}", assets)
+pages := web.Templates().Funcs(template.FuncMap{"asset": assets.Path})
+```
+
+Call `Funcs` before parsing the templates. In an HTML template,
+`<img src="{{asset "logo.svg"}}" alt="Shop">` links to
+`/assets/logo-<sha256>.svg`. A missing logical name returns an error.
+These URLs are public and immutable for a year. Publish new fingerprints
+before serving pages that reference them and retain older files at the
+origin or CDN for as long as older pages need them. A single snapshot
+serves only its own fingerprints.
+
+Use `/assets/logo.svg` directly when deployments can serve compatible
+revisions at the same URL. Browsers revalidate it with an ETag. Both
+paths serve the bytes captured at startup. Load only trusted public
+files. The loader skips subdirectories, dotfiles and symlinks and
+reserves names ending in a dash and 64 lowercase hex digits before the
+optional extension. Bundle dependencies and rewrite references before
+loading when changes to them should invalidate the parent file.
 
 ## Scalar form fields
 

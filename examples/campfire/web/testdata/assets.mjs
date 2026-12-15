@@ -5,6 +5,10 @@ try {
   const context = await browser.newContext()
   context.setDefaultTimeout(5000)
   context.on("page", page => page.on("pageerror", error => errors.push(String(error))))
+  const images = []
+  context.on("response", response => {
+    if (response.url().includes("/assets/lanyard-")) images.push(response)
+  })
   const old = await context.newPage()
   const fresh = await context.newPage()
   const url = base + "/first_run"
@@ -13,6 +17,9 @@ try {
       const root = document.documentElement
       return [root.dataset.avatarRevision || "old", getComputedStyle(root).getPropertyValue("--style-revision").trim() || "old"]
     }), [script, style])
+    const image = page.locator("img.lanyard")
+    assert.match(await image.getAttribute("src"), /^\/assets\/lanyard-[a-f0-9]{64}\.svg$/)
+    assert.ok(await image.evaluate(el => el.naturalWidth > 0))
     const file = page.locator('input[type="file"]')
     await file.setInputFiles("assets/campfire-icon.png")
     assert.match(await page.locator("#preview").getAttribute("src"), /^blob:/)
@@ -32,6 +39,8 @@ try {
     await check(old, "old", "old")
   }
 
+  assert.equal(images.length, 4)
+  assert.match(images[0].headers()["cache-control"], /immutable/)
   const [response] = await Promise.all([
     old.waitForResponse(r => r.url() === url && r.request().method() === "POST"),
     old.click("button.submit")

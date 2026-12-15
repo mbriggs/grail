@@ -147,8 +147,11 @@ exercise route and job metadata and provider errors persisted for retry.
 The [Campfire source map](../examples/campfire/PORT.md#source-map)
 also exposes asset invalidation, browser behavior and JavaScript dependencies.
 [Rolling upgrades](../examples/campfire/PORT.md#embedded-assets) exercise
-compatible changes with an older open tab. Keep asset retention, bundler
-and provider selection with applications.
+compatible changes with an older open tab. Rails' `AssetUrlHelper#asset_path`
+delegates to the pipeline or takes the public path. [Grail](../web/README.md#public-assets)
+resolves local files through `Assets.Path` and serves stable URLs directly.
+It limits lookup to one public directory. Nested trees, host selection,
+dependency rewriting and old revision retention remain application work.
 
 Rails' `ActionDispatch::Integration::Session` and the independent users
 in `actionpack/test/controller/integration_test.rb` guide

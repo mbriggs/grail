@@ -18,6 +18,7 @@ import (
 // The old room and editor share the same timeline and static assets as the new
 // documents. Allow the moved scripts and the leading newline consumed by textarea.
 var oldDocuments = template.Must(template.Must(web.Templates().Funcs(template.FuncMap{
+	"asset": publicAssets.Path,
 	"file": func(m chat.Message) (template.HTML, error) {
 		var out strings.Builder
 		err := oldMessages.ExecuteTemplate(&out, "file", m)

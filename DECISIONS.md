@@ -1868,6 +1868,21 @@ verification pool, even when launched under Grail's own test environment.
 Cleanup runs after ordinary test failures. A killed process can leave
 a database behind.
 
+### D63. Which asset URLs survive a deployment?
+
+Load a flat public directory with `web.LoadAssets(files, "assets")`.
+`assets.Path("logo.svg")` identifies exact bytes. A server without that
+revision returns 404. Reserve the fingerprint suffix even when the
+original asset has disappeared, so a later logical file cannot reuse
+an immutable URL. Applications with long-lived pages must retain old
+bytes and coordinate publication. For compatible updates like Campfire's
+avatar script, a stable path and an ETag work across overlapping instances.
+
+This costs startup time and a resident copy of the public files. It
+removes file reads and digest computation from every request, including
+304s. Both policies use Go's range and precondition handling. D20 leaves
+dependency rewriting, bundling and hosting to applications.
+
 ## Pending
 
 None.

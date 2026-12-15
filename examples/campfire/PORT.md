@@ -120,12 +120,11 @@ Review fixture changes before accepting them. The Go test needs GRAIL_TEST_URL.
 
 ## Embedded assets
 
-Rails asset fingerprinting changes URLs when content changes. Campfire
-keeps stable URLs and [revalidates](web/routes.go) embedded files by
-content. Each request reads and hashes the file, including on a 304.
-Browsers can retain bytes but must check before reuse. This trades a
-request per asset for simpler deployment. A rolling deployment can
-still serve different revisions from different instances.
+Campfire [loads](web/routes.go) public files once. Signup and sign-in
+images use [fingerprinted URLs](../../web/README.md#public-assets).
+The avatar preview and the shared scripts and stylesheet use stable
+URLs with content validators. Browsers check those files before reuse.
+A rolling deployment can serve different revisions from different instances.
 
 The [rollout test](web/testdata/assets.mjs) keeps a partly filled setup
 form open while a second tab loads each combination of old and new

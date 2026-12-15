@@ -8,10 +8,8 @@ import (
 	"embed"
 	"html/template"
 	"io/fs"
-	"mime"
 	"net/http"
 	"net/url"
-	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -47,8 +45,10 @@ func formatted(message chat.Message) template.HTML {
 	return html
 }
 
+var publicAssets = assets(files)
+
 // The legacy pages and typed layouts share one static set of asset tags.
-var pages = template.Must(web.Templates().ParseFS(files, "templates/*.html", "templates/layouts/_assets.html.grail"))
+var pages = template.Must(web.Templates().Funcs(template.FuncMap{"asset": publicAssets.Path}).ParseFS(files, "templates/*.html", "templates/layouts/_assets.html.grail"))
 
 type app struct {
 	shutdown    <-chan struct{}
@@ -63,22 +63,12 @@ type app struct {
 	counts      cache.Postgres
 }
 
-// Embedded files have no modification time. Revalidate stable URLs against
-// the exact bytes from this deployment, including CSS and script changes.
-func assets(source fs.FS) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		name := r.PathValue("name")
-		if !fs.ValidPath(name) || name == "." || strings.Contains(name, "/") {
-			http.NotFound(w, r)
-			return
-		}
-		body, err := fs.ReadFile(source, "assets/"+name)
-		if err != nil {
-			http.NotFound(w, r)
-			return
-		}
-		web.ServePrivate(w, r, mime.TypeByExtension(path.Ext(name)), body)
+func assets(source fs.FS) *web.Assets {
+	a, err := web.LoadAssets(source, "assets")
+	if err != nil {
+		panic(err)
 	}
+	return a
 }
 
 func Routes(db *pgxpool.Pool) http.Handler {
@@ -120,7 +110,7 @@ func (c Config) Routes(db *pgxpool.Pool) *Handler {
 	mux := http.NewServeMux()
 	root := http.NewServeMux()
 	handler := &Handler{Handler: root}
-	root.HandleFunc("GET /assets/{name}", assets(files))
+	root.Handle("GET /assets/{name}", publicAssets)
 	routes := web.NewRoutes(mux)
 	routes.Resource("first_run", web.Actions{Show: a.setup, Create: a.setup})
 	account := routes.Resource("account", web.Actions{

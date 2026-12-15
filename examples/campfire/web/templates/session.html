@@ -7,7 +7,7 @@
 {{define "setup"}}{{if .JoinPath}}{{template "head" "Sign up"}}{{else}}{{template "head" "Set up Campfire"}}{{end}}
 <body class="signup">
 <main class="nametag">
-<img class="lanyard" src="/assets/lanyard.svg" alt="">
+<img class="lanyard" src="{{asset "lanyard.svg"}}" alt="">
 <form class="panel" action="{{if .JoinPath}}{{.JoinPath}}{{else}}/first_run{{end}}" method="post" enctype="multipart/form-data">
 {{template "csrf" .}}
 {{if .JoinPath}}<h1>Join {{.Name}}</h1>
@@ -16,13 +16,13 @@
 {{if .Alert}}<p role="alert">{{.Alert}}</p>{{end}}
 <label class="upload">
 <img src="/assets/default-avatar.svg" id="preview" alt="Add your avatar">
-<img src="/assets/camera.svg" alt="" class="camera">
+<img src="{{asset "camera.svg"}}" alt="" class="camera">
 <input type="file" name="user[avatar]" aria-label="Add your avatar" accept="image/png,image/jpeg,image/gif,image/webp">
 </label>
-<label class="field"><img src="/assets/person.svg" alt=""><input name="user[name]" aria-label="Name" placeholder="Name" autocomplete="name" autofocus required></label>
-<label class="field"><img src="/assets/email.svg" alt=""><input type="email" name="user[email_address]" {{if .Email}}value="{{.Email}}" readonly{{end}} aria-label="Email address" placeholder="Email address" autocomplete="username" required></label>
-<label class="field"><img src="/assets/password.svg" alt=""><input type="password" name="user[password]" aria-label="Password" placeholder="Password" autocomplete="new-password" required maxlength="72"></label>
-<button class="submit" aria-label="Save"><img src="/assets/arrow-right.svg" alt=""></button>
+<label class="field"><img src="{{asset "person.svg"}}" alt=""><input name="user[name]" aria-label="Name" placeholder="Name" autocomplete="name" autofocus required></label>
+<label class="field"><img src="{{asset "email.svg"}}" alt=""><input type="email" name="user[email_address]" {{if .Email}}value="{{.Email}}" readonly{{end}} aria-label="Email address" placeholder="Email address" autocomplete="username" required></label>
+<label class="field"><img src="{{asset "password.svg"}}" alt=""><input type="password" name="user[password]" aria-label="Password" placeholder="Password" autocomplete="new-password" required maxlength="72"></label>
+<button class="submit" aria-label="Save"><img src="{{asset "arrow-right.svg"}}" alt=""></button>
 {{if .JoinPath}}<a href="/session/new">Sign in</a>{{end}}
 </form>
 </main><script src="/assets/avatar.js"></script></body></html>{{end}}
@@ -32,11 +32,11 @@
 <main>
 <form class="panel" method="post" action="/session">
 {{template "csrf" .}}
-<img class="icon" src="/assets/campfire-icon.png" alt="">
+<img class="icon" src="{{asset "campfire-icon.png"}}" alt="">
 <h1>Campfire</h1>
 {{if .Alert}}<p role="alert">{{.Alert}}</p>{{end}}
-<label class="field"><img src="/assets/email.svg" alt=""><input type="email" name="email_address" aria-label="Email address" value="{{.Email}}" placeholder="Enter your email address" autocomplete="username" required autofocus></label>
-<label class="field"><img src="/assets/password.svg" alt=""><input type="password" name="password" aria-label="Password" placeholder="Enter your password" maxlength="72" autocomplete="current-password" required></label>
+<label class="field"><img src="{{asset "email.svg"}}" alt=""><input type="email" name="email_address" aria-label="Email address" value="{{.Email}}" placeholder="Enter your email address" autocomplete="username" required autofocus></label>
+<label class="field"><img src="{{asset "password.svg"}}" alt=""><input type="password" name="password" aria-label="Password" placeholder="Enter your password" maxlength="72" autocomplete="current-password" required></label>
 <button class="submit">Sign in</button>
 {{if not .MailDisabled}}<a href="/session/password_resets/new">Forgot your password?</a>{{end}}
 </form>
