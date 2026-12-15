@@ -4,9 +4,9 @@ The [design principles](../DESIGN.md#governing-principles) govern this
 roadmap. Reviews suggest work. Prioritize it by the application behavior
 at risk, the evidence we can establish and the complexity we can remove.
 
-The **Now** and **Next** tracks are complete. Follow Stockroom and
+The verification and build baselines are in place. Follow Stockroom and
 Campfire requests through controllers, views and forms, starting with
-dispatch. Use the [fixed workloads](record.md#pointer-tag-baseline)
+response negotiation. Use the [fixed workloads](record.md#pointer-tag-baseline)
 to assess the cost of new public APIs.
 Fix reproduced correctness defects as they surface. Close items with
 evidence in the [coverage ledger](../COVERAGE.md), [record specification](record.md)
@@ -112,7 +112,7 @@ unless a reproduced crash, silent write or data loss warrants interruption.
   The [new baselines](record.md#pointer-tag-baseline) cover Campfire and
   100 tables, including edit time, symbol families, linked size, query
   output and allocations. Compare cumulative costs under [D23](../DECISIONS.md#d23-use-build-costs-to-guide-review).
-  Keep one association accessor after the [D19 transfer and cost trials](record.md#direct-writes-after-the-cost-review).
+
 - [x] **Cost of tracked reads.** [PostgreSQL measurements](record.md#cost-of-tracked-reads)
   cover a 40-row page and 5 MiB file. Keep full record tracking for edits.
   Campfire now uses a single-column avatar projection.
@@ -125,7 +125,7 @@ unless a reproduced crash, silent write or data loss warrants interruption.
   edit. [Scaffold tests](../cmd/grail/scaffold_test.go) reproduce the partial
   write and check that repairing the directory permits a retry.
 - [x] **SQLite module boundary.** [One module](../DECISIONS.md#d21-use-one-go-module-for-grail-and-its-examples)
-  keeps all ten SQLite example checks in the root gate.
+  keeps the SQLite example checks in the root gate.
   [The example and standalone apps](../COVERAGE.md#sqlite-module-trial)
   exercise the checkout CLI and generated app wrapper respectively.
   SQLite record builds still include pgx.
@@ -135,19 +135,21 @@ unless a reproduced crash, silent write or data loss warrants interruption.
 Use [the record audit](record.md) as the baseline. Keep simple writes
 direct and pass context and the database explicitly.
 
-- [x] **Edits and forms (D12).** [Application checks](../COVERAGE.md#stockroom-edits)
+- [x] **Permitted edit trial (D12).** [Application checks](../COVERAGE.md#stockroom-edits)
   cover partial and full edits, stale versions, repeated scalars, lists
   and redisplay. [Compared request shapes](../PERSISTENCE.md#matching-forms)
-  and retired the private Stockroom binder and renderer.
+  and retired the private Stockroom binder and renderer. The production
+  HTML path still uses web.Form. Shared conversion remains open below.
 - [x] **Generated CRUD (principles 3–5).** The [scaffold](../cmd/grail/scaffold/model.tmpl)
   saves a loaded revision. [Two-engine checks and costs](../COVERAGE.md#generated-edits)
   cover direct and browser validation, unchanged input and a private
   column added after generation.
-- [x] **Retire settled trials (principle 5).** Campfire now checks
+- [x] **Retire handle and revision trials.** Campfire now checks
   [generated handles](../examples/campfire/chat/handles_test.go) directly.
   The [48 Stockroom edit histories](../examples/store/inventory/product_edit_test.go)
   now run against PostgreSQL. Removed the private patch and revision wrappers.
-- [x] **Direct association writes.** [Race a transfer](../examples/store/lookup_test.go)
+- [x] **Direct association writes (D19).** Keep one accessor after the
+  [transfer and cost trials](record.md#direct-writes-after-the-cost-review). [Race a transfer](../examples/store/lookup_test.go)
   against Save and [check composite ownership](../examples/sqlite/lookup_test.go).
 - [x] **Nested writes.** [Order, Stockroom and Rails sponsor checks](../COVERAGE.md#nested-writes)
   cover omitted children, callback and job rollback, singular through
@@ -158,8 +160,11 @@ direct and pass context and the database explicitly.
 
 Use Action Dispatch, Action Controller and Action View as the references.
 Keep the trial internal until the public conventions work in both apps.
-The open choices are [explicit formats, template syntax and one-button forms](../DECISIONS.md#pending).
-Test the behaviors below independently of their spelling.
+See the [pending decisions](../DECISIONS.md#pending) for the proposed contracts.
+Test each slice as it lands. Start with Health and Campfire's directory
+and message formats. Follow Stockroom Products through dispatch, then
+Campfire Messages. Require a browser pass on both and a fresh generated
+application before promoting shared controller and form conventions.
 
 - [x] **Sessions and controllers.** [HTTP and Chromium checks](../COVERAGE.md#sessions-across-tabs)
   cover ambiguous credentials, rotation, revocation, protected retries,
@@ -174,6 +179,20 @@ Test the behaviors below independently of their spelling.
 - [x] **Retire legacy flash (D26).** Removed the user-editable code map.
   The [proxy boundary](../web/proxy_test.go) now exercises FlashStore
   through an encrypted round trip and checks cookie scope on deletion.
+- [ ] **Formats (D28, D29 open).** Replace the private comparison in Health
+  and Campfire. Enumerate offers, missing and repeated Accept headers,
+  weights, exclusions, wildcards, custom media, 406 and Vary. Compare
+  routed formats with Rails under conflicting headers and dotted IDs.
+  Include malformed and empty fields, XML aliases, three-digit qualities
+  and browser lists under both Rails profiles. An exact exclusion such as
+  `text/html;q=0, */*;q=1` must win for HTML. Check routed responses
+  independently of Accept negotiation.
+- [ ] **Request preparation (D30, D47 open).** Compare ordinary middleware
+  and explicit action setup for Campfire authentication, room and message
+  access and upload limits. Trace order and field initialization. A halt
+  must skip later guards and the action. Check denial statuses, return
+  paths and intentional cookie resets. Verify ID errors and web's pgx
+  dependency independently of D21.
 - [ ] **Dispatch (D30–31).** Start with [Stockroom show](../examples/store/web/products.go)
   returning a product and Campfire returning several page values. Check
   implicit view lookup, explicit context cancellation and fresh controllers
@@ -181,16 +200,23 @@ Test the behaviors below independently of their spelling.
   Stockroom create, verify 422 redisplay without a write and redirect with
   a notice. Inject load, action and nested render errors. No proposed
   redirect, success headers, flash or partial body may escape on failure.
-- [ ] **Formats (D28, D29 open).** Replace the private comparison in Health
-  and Campfire. Enumerate offers, missing and repeated Accept headers,
-  weights, exclusions, wildcards, custom media, 406 and Vary. Compare
-  routed formats with Rails under conflicting headers and dotted IDs.
+- [ ] **Response boundaries (D45 open).** Compare 302 and 303 after writes,
+  unsafe destinations and header injection. Exercise 204, 401, 409 and
+  429 responses, layout-free frames, streams, conditional GETs across
+  flash and template changes, and combined Vary fields. Keep SSE and
+  range downloads working through direct handlers.
+- [ ] **Entry points (D43 open).** Compare implicit, explicit error-page
+  and helper renders before the first request. Reject mismatched data
+  and receiver types on startup and reload. Exercise a common layout
+  across two controllers and the same partial inside and outside HTTP.
 - [ ] **View inputs and validation (D34–38).** Verify that loops retain
   `data`, partials receive their own input and `view` stays the controller.
   Reject shadowing, non-boolean conditions, bad fields, arguments and
   block types before publication. Test application extensions through
   the same mechanism as built-ins. Use source diagnostics, named capture
   and cached blocks to evaluate D35 against plain Go templates.
+  Run actual Campfire templates to choose essential expressions. When
+  adding loops, check block context in the body and empty branch.
 - [ ] **Partials and helpers (D39–40, D42).** Render the same named partial
   from a page, helper and action. Check isolated locals, caller scope on
   yield, skipped and repeated callbacks, typed parameters and errors.
@@ -201,13 +227,22 @@ Test the behaviors below independently of their spelling.
   application fallback, explicit overrides and layout-free message pages.
   Model nested contributions to the head, title and footer. Check append
   order, replacement, title escaping and default branding on cache hits
-  and misses. Verify that a failed render cannot affect the next request.
-- [ ] **Forms (D12, D41 open).** Compare the [helper inventory](view-study.md#action-view-helper-inventory)
+  and misses under the policy selected in D46. Test private controls,
+  token isolation and nested digest invalidation. Verify that a failed
+  render cannot affect the next request.
+- [ ] **Form binding (D5, D12, D44 open).** Reconcile params.Selection and
+  web.Form in Stockroom and a scaffold. Preserve safe rejected input and
+  delete duplicate conversion. Exercise Campfire invitation checkboxes,
+  repeated scalars, list fields, textareas, selects, radios and multipart
+  uploads. Keep file limits and password handling explicit.
+- [ ] **Form helpers (D41 open).** Compare the [helper inventory](view-study.md#action-view-helper-inventory)
   against Stockroom edits, Campfire sign out and a custom boost button.
   Submit actual markup through FormProtection. Check accessible labels,
   escaped invalid input, method override exactly once, token-free GETs,
   protected writes and no local token on external actions. Remove duplicate
-  hidden fields as callers move.
+  hidden fields as callers move. Verify local action classification
+  under D45, standalone rendering without a token source, and CSRF and
+  CSP nonce metadata in the rendered document.
 
 ### Evidence required for the view layer
 
@@ -245,9 +280,6 @@ each lifecycle to Grail and leaves application policy with the caller.
 A completed trial demonstrates the scenario. Shipping the convention
 can involve a package, editable generated code or a library integration.
 
-- [ ] **Generated authentication.** Build a fresh app with editable sign-in
-  and password reset handlers. Verify rotation, revocation and expired
-  links, then regenerate records and check that handler edits survive.
 - [x] **Storage.** [Campfire attachment checks](../COVERAGE.md#attachment-downloads)
   cover upload, authorization, streaming, purge, revocation and rollback.
 - [x] **Rich text.** [Compare user mentions and emoji](../examples/campfire/web/inline_test.go)
@@ -256,7 +288,8 @@ can involve a package, editable generated code or a library integration.
   through a Campfire compose, save, edit and redisplay cycle. Check HTML
   and plain text, repeated slots, forged references and revoked access.
   Keep lookups bounded and skip them for plain messages. Use the trial
-  to choose the public API.
+  to choose the public API. Compare editor and display round trips,
+  deleted and unauthorized targets and untrusted attachment attributes.
 - [x] **Outbound and inbound mail.** [Stockroom trial](../examples/store/inventory/mail_test.go)
   sends MIME to a local HTTP provider, unsubscribes after a 503 and
   suppresses the retry. Concurrent duplicate inbound deliveries commit
@@ -264,14 +297,21 @@ can involve a package, editable generated code or a library integration.
 - [ ] **Mail integration.** Move outbound capture to `mailer`, exercise
   preview, delivery and retry through a configured transport, and route
   inbound mail through `mailbox` to an application handler. Repeat the
-  unsubscribe and duplicate delivery checks.
+  unsubscribe and duplicate delivery checks. Cover multipart alternatives,
+  attachments, authenticated size-limited ingress, status transitions
+  and raw message retention.
+- [ ] **Generated authentication.** Use the mail integration to deliver
+  password resets. Exercise throttling, return paths, rotation, revocation
+  and expiry. Regenerate records without overwriting editable handlers.
 - [x] **SQLite queue trial.** [Inventory label jobs](../examples/sqlite/queue_test.go)
   exercise transactional enqueue, rollback, process exit, concurrent
   claims and stale completion under native writer serialization.
-- [ ] **SQLite worker.** Measure throughput, allocations and build cost
+- [ ] **SQLite worker.** Specify scheduling, busy handling, retries,
+  exhaustion, renewal and drain before exposing a public worker.
+  Measure throughput, allocations and build cost
   against the trial. Repeat the inventory checks through a public worker
   and verify redelivery after a lease expires.
-- [ ] **Solid Queue installation and polling.**
+- [x] **Solid Queue polling and recovery.**
   [PostgreSQL polling](../job/poll_bench_test.go) measured three client
   statements without an observer and five with one, including under a
   backlog of 20,000 future jobs. [Migration 27](../job/migrations/027_job_poll_due.sql)
@@ -296,10 +336,13 @@ can involve a package, editable generated code or a library integration.
   exercised both applications and a locked upgrade. [Existing histories](../COVERAGE.md#reinstalling-into-an-existing-application)
   rejected a renamed baseline on migration. The [current installer](../cmd/grail/install_test.go)
   checks the whole package against the timestamp cutoff before copying.
-  [Squash all 27 scripts](../DECISIONS.md#d22-ship-one-pre-release-job-schema)
+- [ ] **Job installation (D22).** [Squash all 27 scripts](../DECISIONS.md#d22-ship-one-pre-release-job-schema)
   and replace both example copies. Verify fresh install, reinstall with
   local edits, Stockroom delivery and Campfire on the shipped baseline.
-  Test locked upgrades with queued work from that baseline.
+  Audit the 22 historical migration tests excluded by the trial. Keep
+  behavior assertions on the new schema and replace version-specific
+  upgrade checks with a forward, rollback and reapply cycle from the new
+  baseline, including locked upgrades with queued work.
 - [x] **Cache failures.** [Compare Solid Cache Failsafe returns and reports](../cache/README.md#when-the-database-is-unavailable)
   with connection loss, timeouts and caller cancellation. SQLite labels can
   regenerate under contention. Failed invalidations remain observable.
@@ -320,15 +363,32 @@ missing reusable behavior. Stop once that behavior has a regression and
 a real caller. Product integrations and full importer parity have their
 own backlog.
 
+## Deferred until after the view track
+
+- [ ] **Record behavior.** Return to the [record audit](record.md#what-belongs-where)
+  for dependent destruction, scope transformation, strict and read-only
+  loading, heterogeneous preloads, longer through chains and revision
+  capture from native SQL. Verify application equivalents before adding APIs.
+- [ ] **SQL messages and defaults (D5).** Exercise constraint precedence,
+  ambiguous SQLite errors and explicit zero versus omission through
+  production writes. Transfer the useful [constraint](../examples/store/inventory/constraint_experiment_test.go)
+  and [default](../examples/store/inventory/defaults_experiment_test.go)
+  assertions before removing the two private prototypes.
+
 ## Completion standard
+
+Label a prototype result as a trial. A capability needs an application
+using the shipped path and a regression through that path. Keep live
+counts and inventories in the runner, evidence and limits in the
+coverage ledger, and verification methods in CORRECTNESS.md.
 
 Show the application before and after, the reference behavior, any
 intentional difference and a regression that fails when the invariant
 is broken. Use the [eight design measures](../DESIGN.md#evaluating-a-change)
 and the [verification guide](../CORRECTNESS.md) to assess each change.
 Move useful prototype assertions onto production paths and delete superseded
-experiments and wrappers in the same slice. Update affected guides and
-counts, check local links and anchors, and compile changed examples.
+experiments and wrappers in the same slice. Update affected guides,
+check local links and anchors, and compile changed examples.
 
 The current checkout already includes [checked relation SQL and predicates](record.md#query-composition),
 [leaner computed-column revisions](record.md#tracked-saves),

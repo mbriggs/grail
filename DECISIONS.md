@@ -457,16 +457,16 @@ time as a reason to investigate. Use judgment at any size. A smaller cost
 can accumulate across changes, and a larger one can earn its place through
 correctness or simpler application code. No automatic cutoff applies.
 
-After implementing D25, establish baselines on fixed Campfire (14 tables)
-and 100-table schemas. Compare individual and cumulative changes using the
+Use the [D25 baselines](docs/record.md#pointer-tag-baseline) for Campfire
+and the 100-table schema. Compare individual and cumulative changes using the
 same toolchain and flags. Repeat timings and report host load. Track schema
 and toolchain changes separately.
 
 For example, [D19](docs/record.md#direct-association-writes) grew the old
 Campfire archive by 7.2%. A [separate accessor](docs/record.md#direct-writes-after-the-cost-review)
-reduced growth to 3.6% and preserved the tested ownership checks. Look for
-the same savings internally before asking callers to learn
-`Rooms.Messages.WritesFor(room)` alongside `Rooms.Messages.For(room)`.
+reduced growth to 3.6% and preserved the tested ownership checks. Keep
+`Rooms.Messages.For(room)` for reads and writes. The measured savings
+do not justify a second `WritesFor` accessor.
 
 ### D24. Keep changed names and copy the original on demand
 
@@ -944,3 +944,105 @@ button. A single helper with attribute maps has to describe two elements
 and arbitrary child content. Compare both with the [application examples](docs/view-study.md#first-comparison)
 before settling names. Verify GET omits tokens, writes require a token,
 overrides occur once, and external actions never receive a local token.
+
+### D43. How does an explicit render declare its types?
+
+Implicit actions supply a result type. A dispatcher inspecting an action
+that returns a response interface cannot infer every render from that
+interface. I recommend inferring implicit entries and trying a typed
+declaration only for entry points hidden inside Go code. Illustrative Go:
+
+```go
+var newProduct = web.Page[*ProductsController, ProductForm]("products/new")
+
+// In Create, after the form fails validation.
+return newProduct.Render(form).Status(http.StatusUnprocessableEntity), nil
+```
+
+Include the descriptor in application setup so startup and reload see it
+even if Create has never run. Validate a shared layout or nested partial
+for each reachable data and receiver pair. A standalone message renderer
+must pass with ApplicationHelper alone. Keep dynamic names out of the
+validated set unless callers enumerate them. Compare the declaration and
+registration cost with generating an inventory from conventions. A runtime
+type check alone loses diagnostics on uncommon branches.
+
+### D44. How should HTML share the controller's permitted fields?
+
+I recommend trying one conversion path in params. Keep display policy in
+web, including safe raw values for rejected input. For example, try this
+against Stockroom's current productForm and a generated app:
+
+```go
+var edit = params.Permit(Products.Name, Products.InventoryCount).WithRoot("product")
+form := web.Bind(edit, r.PostForm)
+product, err := form.Apply(original)
+```
+
+A bad count should preserve the original record and redisplay the text.
+A password never echoes. Compare binding to the record with binding to a
+narrow operation input. Neither the view nor a newly generated column can
+expand the selection. Remove duplicate parsers if the trial works.
+
+For a declared checkbox only, try accepting exactly the hidden fallback
+alone or that fallback followed by the checked value. Reject extra values,
+reversed pairs and repeated ordinary scalars. Compare a presence marker
+instead for list items where Rails' hidden fallback can create an extra
+element. Verify actual submissions before changing Campfire's field order.
+
+### D45. What should redirects and frame responses guarantee?
+
+I recommend a local absolute path for ordinary redirects, with a separate
+explicit choice for external destinations. Try a 303 following a successful
+write, preserving explicit status overrides for existing ports.
+
+```go
+return web.Redirect(c.Paths.Show(product.ID)).Notice("Product created."), nil
+```
+
+Test path-relative, network-path, backslash, control and encoded inputs
+through the browser and trusted proxies. Reuse the destination policy for
+return paths and form tokens. Local-only rejects some legitimate same-origin
+absolute URLs but avoids deriving trust from forwarded hosts. Compare
+Campfire's 302 redirects with Stockroom's 303 under POST and DELETE.
+When frame selection changes the representation, append Turbo-Frame to
+Vary and render the fragment without a layout. Preserve Accept variation
+when negotiation also matters.
+
+### D46. Can shared fragments contribute layout content?
+
+Rails CaptureHelper warns that content_for is ignored on cache hits.
+I recommend allowing shared caching only for self-contained output.
+For example, place a title contribution outside a cached message card.
+
+```go
+c.Title(room.Name)
+card, err := views.With(ApplicationHelper{}).Partial("messages/message", message)
+```
+
+Try validating shared entries against data and a receiver without
+request-specific helpers. Reject named contributions inside them. Include
+nested template revisions in the cache key and test helper changes across
+deployments. Check for private data in inputs too. Capturing and replaying
+named contributions would allow more reuse but adds ordering and
+invalidation rules. Compare both against uncached renders for two viewers.
+
+### D47. Should invalid route IDs keep a driver-specific error?
+
+`web.ID` currently returns pgx.ErrNoRows. I recommend returning
+sql.ErrNoRows and matching it with errors.Is in web.Failure, provided
+the pinned pgx error still matches it. For example:
+
+```go
+id, err := web.ID(r)
+if errors.Is(err, sql.ErrNoRows) {
+    http.NotFound(w, r)
+    return
+}
+```
+
+This removes a driver import without adding a sentinel. Code explicitly
+matching pgx.ErrNoRows on bad IDs would need to change. A web.ErrNotFound
+would avoid SQL vocabulary for routing but add another error to map.
+Verify wrapped errors and the import graph separately from the SQLite
+module merge.

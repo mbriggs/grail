@@ -33,21 +33,67 @@ failures the model omits.
 
 ## Verifying views
 
-Test what the browser receives and what the application does with it.
-For example, a rendered edit form should preserve invalid input as text,
-submit only the intended fields and leave the database unchanged on
-rejection. Compare source bytes where escaping matters, inspect the DOM
-after parsing and submit it through the real middleware. Verify the
-resulting writes, redirects and cookies.
+Use three observations for the same input. Compare output bytes for
+escaping, inspect the browser's parsed DOM, then submit the controls
+through real middleware and check the durable result. For example, a
+nested form can strand a method override or token on the wrong form.
+Check the control's form owner and the actual request. Exercise conditional
+attributes, unsafe URL schemes, SVG and MathML, title, textarea, script
+and style contexts, and template content inside a Turbo Stream.
 
-For shared output, vary the viewer, permissions and render order. Compare
-each cache hit to an uncached render for that viewer. Deliberately break
-isolation or escaping and show that the check catches it. Keep the
-smallest failing fixture alongside the renderer. Follow the
-[view verification plan](docs/roadmap.md#evidence-required-for-the-view-layer)
-for reference comparisons, fault injection, fuzzing and cost checks.
+- **Block boundaries.** Compare against hand-written html/template
+  fixtures. A separately compiled body returning template.HTML needs
+  its own checks. Try unbalanced tags, a changed parser context, and
+  blocks in attributes, loops and alternate branches. Reject unsupported
+  contexts before output. Test ignored callback errors and skipped and
+  repeated bodies. Probe retained and concurrent calls under the race
+  detector. D42 requires synchronous use. Record what the renderer can
+  detect and what remains the helper author's responsibility.
+- **Atomic responses.** Inject errors and panics in actions, helpers,
+  nested partials and layouts. A failed buffered render must leak no
+  partial bytes, success status, Location, proposed session or flash
+  cookie, or named content into the next render. Test direct streams
+  separately after the first flush. On rejected edits (422 or 409),
+  assert no mutation, queued job or broadcast. Redisplay safe malformed
+  input and search the response for submitted secrets.
+- **Cache isolation.** Vary viewer, permissions, order and template
+  revision. Compare hits and misses to uncached output for that viewer.
+  Keep tokens and private controls out of shared entries. Verify named
+  content behavior on a hit and invalidate when nested templates change.
+- **Reload.** Pause a render between page, partial and layout using
+  barriers. Publish a second version and finish both requests. Each must
+  see one coherent version. Fail a reload, serve the last good set, then
+  fix the source and check recovery and original file diagnostics.
+
+### Rails fixtures and rendering costs
+
+Record the Rails commit, loaded defaults and effective values. At
+`72fd525d9c`, Rails application `load_defaults "8.2"` sets
+`action_dispatch.strict_accept_header = true` and
+`action_controller.forgery_protection_verification_strategy = :header_only`.
+Standalone modules start with false and `:header_or_legacy_token`.
+Run token comparisons with the latter strategy explicitly enabled and
+test header-only behavior separately. Pin `action_view.default_enforce_utf8`
+to false and `action_view.button_to_generates_button_tag` to true for
+the 8.2 profile. Record intentional differences in the ledger.
+
+```sh
+go test ./examples/store/web -run '^$' -bench '^BenchmarkEditorBlock$' -benchmem -count=5
+go test ./examples/campfire/web -run '^$' -bench '^Benchmark(RoomHistory|MessageDelivery)$' -benchmem -count=5
+```
+
+Set GRAIL_TEST_URL to a disposable PostgreSQL cluster for Campfire.
+Check that each benchmark ran. Compare identical pages and audience
+sizes, count queries and allocations, and report cold validation and
+warm rendering separately. Measure edit-to-browser latency, concurrent
+tail latency and retained memory separately from Go loop timings.
 
 ## Examples and limits
+
+These examples illustrate verification techniques. Consult the
+[coverage ledger](COVERAGE.md) for evidence by capability and the
+[view plan](docs/roadmap.md#evidence-required-for-the-view-layer)
+for checks still to implement.
 
 | Contract | Executable evidence | Remaining boundary |
 | --- | --- | --- |
@@ -101,11 +147,11 @@ for reference comparisons, fault injection, fuzzing and cost checks.
 
 ## Running the checks
 
-Run `bin/verify` from a checkout. Fast mode runs 74 required tests across ten
-packages, including 10 in `examples/sqlite`, with the race detector
-and shuffled test order. Full mode adds 22 checks for applications,
-code generation, input handling, views and verification tools (96 total),
-then runs `go vet`, the repository-wide race suite and the CRAP gate. Fast and full
+Run [bin/verify](bin/verify) from a checkout. The runner owns the
+required test inventory and prints counts for each run. Fast mode runs
+selected regressions under the race detector with shuffled test order.
+Full mode expands the required set and runs `go vet`, the repository-wide
+race suite and the CRAP gate. Fast and full
 modes check package-qualified test names through [testlog](tools/testlog/main.go),
 attaching each package's `shuffle=SEED` directly to its summary and failure lines.
 A required skip, a missing required test or a smaller history set fails the run.
@@ -146,8 +192,8 @@ packages for Windows amd64 without running the binaries. It also runs
 HTTP response body leaks and duration multiplication.
 
 `bin/verify fuzz` discovers every `Fuzz*` target
-in the module and fuzzes each one for five seconds by default. It rejects
-fewer than 30 targets. A count cannot detect one target replacing another.
+in the module and fuzzes each one for five seconds by default. The runner
+checks a discovery floor. A count cannot detect one target replacing another.
 Fuzz workers run outside testlog without the race detector. Full mode
 runs the seed corpus under the race detector.
 Full mode lists skipped tests and fails on unexpected skips. Only missing external
