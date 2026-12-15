@@ -6,7 +6,7 @@ at risk, the evidence we can establish and the complexity we can remove.
 
 The verification and build baselines are in place. Follow Stockroom and
 Campfire requests through controllers, views and forms, starting with
-request preparation. Use the [fixed workloads](record.md#pointer-tag-baseline)
+Stockroom dispatch. Use the [fixed workloads](record.md#pointer-tag-baseline)
 to assess the cost of new public APIs.
 Fix reproduced correctness defects as they surface. Close items with
 evidence in the [coverage ledger](../COVERAGE.md), [record specification](record.md)
@@ -181,15 +181,12 @@ application before promoting shared controller and form conventions.
 - [x] **Response negotiation (D28).** [Health and Campfire](../COVERAGE.md#message-views-and-assets)
   use the same selector. Compare both Action Dispatch profiles, explicit
   exclusions, wildcards, precision, aliases and Vary.
-- [ ] **Explicit formats (D29).** Retain the current JSON routes while
-  comparing routed formats with dotted IDs and filenames. Decide where
-  selection belongs before generalizing suffix handling.
-- [ ] **Request preparation (D30, D47).** Compare ordinary middleware
-  and explicit action setup for Campfire authentication, room and message
-  access and upload limits. Trace order and field initialization. A halt
-  must skip later guards and the action. Check denial statuses, return
-  paths and intentional cookie resets. Verify ID errors and web's pgx
-  dependency independently of D21.
+- [x] **Explicit formats (D29).** [Routed format checks](../COVERAGE.md#routing-and-request-preparation)
+  cover conflicting headers and the Rails filename fallback.
+- [x] **Request preparation (D30, D47).** [Campfire guard checks](../COVERAGE.md#routing-and-request-preparation)
+  cover edit access, sign-in and guest redirects, session cleanup and
+  saturated uploads. Keep these tests through the controller migration.
+  Invalid route IDs now return sql.ErrNoRows.
 - [ ] **Dispatch (D30–31).** Start with [Stockroom show](../examples/store/web/products.go)
   returning a product and Campfire returning several page values. Check
   implicit view lookup, explicit context cancellation and fresh controllers

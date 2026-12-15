@@ -88,6 +88,10 @@ default:
 }
 ```
 
+Register fixed formats explicitly. A handler for `/people.json` can
+serve JSON regardless of Accept and omit `Vary: Accept`. On a negotiated
+route like `/files/{id}`, a dot in the ID has no special meaning.
+
 An absent header selects the first offer. An empty header, no offers
 or no acceptable match returns the empty string. Health keeps its HTML
 fallback for liveness checks. Campfire offers `web.TurboStream` alongside

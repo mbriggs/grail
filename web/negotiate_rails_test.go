@@ -38,6 +38,36 @@ func TestNegotiatedFormats(t *testing.T) {
 	}
 }
 
+func TestRoutedFormats(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /up.json", Health)
+	for _, pattern := range []string{"GET /people/{id}", "GET /files/{id}"} {
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Add("Vary", "Accept")
+			w.Header().Set("Content-Type", Negotiate(r, HTML, JSON))
+			w.Header().Set("X-Test-ID", r.PathValue("id"))
+		})
+	}
+	for _, tc := range []struct{ path, accept, id, media, vary string }{
+		{"/up.json", HTML, "", JSON, ""},
+		{"/people/a.b", JSON, "a.b", JSON, "Accept"},
+		{"/files/a.json", HTML, "a.json", HTML, "Accept"},
+		// Rails falls back to the extension here, even with format: false.
+		{"/files/a.json", "", "a.json", HTML, "Accept"},
+	} {
+		r := httptest.NewRequest(http.MethodGet, tc.path, nil)
+		if tc.accept != "" {
+			r.Header.Set("Accept", tc.accept)
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		h := w.Header()
+		if w.Code != http.StatusOK || h.Get("X-Test-ID") != tc.id || h.Get("Content-Type") != tc.media || h.Get("Vary") != tc.vary {
+			t.Errorf("%s Accept %q: got %d %v", tc.path, tc.accept, w.Code, h)
+		}
+	}
+}
+
 func TestRailsNegotiatedFormats(t *testing.T) {
 	root := os.Getenv("GRAIL_RAILS_ROOT")
 	if root == "" {
@@ -57,9 +87,28 @@ puts JSON.generate(JSON.parse(STDIN.read).map do |header|
     request.negotiate_mime(offers).to_s
   end
 end)
-routed = ActionDispatch::Request.new(Rack::MockRequest.env_for("/up.json", "HTTP_ACCEPT" => "text/html"))
-routed.path_parameters = { format: "json" }
-raise unless routed.negotiate_mime(offers) == Mime[:json] && !routed.should_apply_vary_header?
+routes = ActionDispatch::Routing::RouteSet.new
+probe = lambda do |env|
+  request = ActionDispatch::Request.new(env)
+  result = [request.path_parameters[:id], request.negotiate_mime(offers).to_s, request.should_apply_vary_header?]
+  [200, {"content-type" => "application/json"}, [JSON.generate(result)]]
+end
+routes.draw do
+  get "/up", to: probe
+  get "/people/:id", to: probe, format: false, constraints: { id: /[^\/]+/ }
+  get "/files/:id", to: probe, format: false, constraints: { id: /[^\/]+/ }
+end
+[
+  ["/up.json", "text/html", [nil, "application/json", false]],
+  ["/people/a.b", "application/json", ["a.b", "application/json", true]],
+  ["/files/a.json", "text/html", ["a.json", "text/html", true]],
+  ["/files/a.json", nil, ["a.json", "application/json", true]]
+].each do |path, header, expected|
+  env = Rack::MockRequest.env_for(path)
+  env["HTTP_ACCEPT"] = header if header
+  actual = JSON.parse(routes.call(env).last.first)
+  raise "#{path} expected #{expected.inspect}, got #{actual.inspect}" unless actual == expected
+end
 `
 	var headers []string
 	for _, tc := range mimeCases {

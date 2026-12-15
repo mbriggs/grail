@@ -53,6 +53,39 @@ compares 32 rendered forms byte for byte. The application still serves
 its existing templates. The [view verification plan](docs/roadmap.md#evidence-required-for-the-view-layer)
 tracks the remaining browser, reference, reload and layout checks.
 
+## Routing and request preparation
+
+[Route sets in Go and Action Dispatch](web/negotiate_rails_test.go) select
+JSON on `/up.json` even when the client requests HTML. Both keep dotted
+parameters intact with the Rails suffix disabled. Without Accept, Rails
+still infers JSON from a filename ending in .json. Grail takes the first
+offer on a negotiated route. [Campfire](examples/campfire/directory_test.go)
+registers its JSON endpoint explicitly.
+
+[Message edits](examples/campfire/web/preparation_test.go) exercise the
+public router with two users on PostgreSQL and observe entry into the
+typed handler separately. Missing and invalid sessions redirect before
+parsing IDs. Only an invalid session clears both cookies. Bad IDs halt
+before lookup. A mismatched room or missing message returns 404 after
+entry. A reader without edit rights gets 403 and never receives the body.
+A signed-in guest request redirects home before invitation lookup.
+[Upload slots](examples/campfire/web/uploads_test.go) reject excess files
+with 503 and Retry-After before the handler runs.
+
+Rails stops before callbacks when the controller has performed a response
+(`actionpack/lib/abstract_controller/callbacks.rb`). Campfire's Go guards
+return without calling the next function. A Go overlay replaced onMessage's
+inRoom wrapper with explicit setup after authentication. Both passed the
+edit, attachment and reachability tests. Keep inRoom because explicit
+setup repeated ID parsing and error handling. Keep scoped reads and edit
+permission in the operation. Unlike upstream Campfire's Authentication
+concern, the port redirects to sign-in without storing a return URL.
+Safe return destinations remain part of D45.
+
+[Invalid IDs and wrapped database errors](web/report_test.go) map to 404.
+`go list -deps ./web` no longer includes pgx. The tests keep a direct
+check that pgx.ErrNoRows wraps sql.ErrNoRows.
+
 ## Message views and assets
 
 [Health](web/server_test.go), [autocomplete](examples/campfire/directory_test.go)
