@@ -264,6 +264,39 @@ coverage ledger. Keep a local regression for each external comparison.
   archive size, allocations, retained memory, concurrent throughput and
   tail latency for warm and cold caches. Count queries as the timeline grows.
 
+## Investigate formal verification
+
+Run one bounded trial after the view track, before extending concurrent
+protocols. Use [rails-formal](https://github.com/rafaelfranca/rails-formal)
+and its [Action Cable study](https://github.com/rafaelfranca/rails-formal/tree/main/action_cable/pubsub)
+as references. The question is whether TLA+ and TLC can expose a reachable
+interleaving that our existing Go tests miss or make a redesign easier
+to verify.
+
+- [ ] **Calibrate.** Pin the reference revision and TLC version. Replay
+  one passing configuration and its historical failing counterpart.
+  Explain the counterexample and its upstream regression test.
+- [ ] **Model one Grail socket.** Map each step to [session commands and
+  cleanup](../actioncable/channel.go) and the [writer loop](../actioncable/server.go).
+  Start with two subscriptions, one producer each and a single reuse of
+  an identifier. Preserve serialized command handling, unbuffered events
+  and cleanup waits. Interleave rejection, delivery, unsubscribe, a failed
+  write and shutdown. Exclude broker recovery from this first model.
+- [ ] **Check the contract.** Confirm at most once per subscription lifetime
+  and before delivery. Exclude stale delivery after removal. Check cleanup
+  after producers exit. Separate safety from eventual shutdown, stating
+  fairness, cancellation and I/O assumptions. Introduce a known ordering
+  fault and require a failing trace. Check that success and failure states
+  are reachable so properties cannot pass vacuously.
+- [ ] **Compare with Go.** Reproduce each suspected defect on the pinned
+  implementation with controlled barriers and a real WebSocket. Resolve
+  traces that the Go implementation cannot execute. Keep a failing
+  configuration and a passing repair for confirmed defects. Record exact
+  commands, bounds, state counts, runtime, maintenance cost and omissions.
+  Compare with [existing interruption](../actioncable/interruption_test.go)
+  and [shutdown tests](../actioncable/disconnect_test.go). Recommend
+  adoption, selective use or retirement before adding dependencies or CI.
+
 ## Then · Verify remaining Rails application capabilities
 
 [D20](../DECISIONS.md#d20-grail-owns-conventions-and-lifecycle) assigns
