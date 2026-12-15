@@ -389,6 +389,8 @@ can involve a package, editable generated code or a library integration.
   redelivery for an unchanged subscription and a replacement.
 - [x] **Capture storage trial.** [PostgreSQL comparison](../DECISIONS.md#d50-what-should-an-outbound-message-own)
   checks legacy rows, rich parts, rollback and first-commit semantics.
+  Both [text commands](../internal/outbound/mailbox.go) preserve job order
+  and plain bodies with optional HTML and files in a test schema.
 - [ ] **Outbound API.** Resolve [D50](../DECISIONS.md#d50-what-should-an-outbound-message-own).
   Exercise the public encoder and capture through Stockroom and Campfire.
   Check both mailbox commands and read legacy and rich deliveries together.

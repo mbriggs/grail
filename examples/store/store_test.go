@@ -436,6 +436,11 @@ func TestRestock(t *testing.T) {
 	if len(letters) != 2 {
 		t.Fatal("mailed deleted subscription")
 	}
+	// Simulate adding rich parts while the text-only command is deployed.
+	_, err = db.Exec(ctx, `ALTER TABLE grail_jobs.deliveries ADD COLUMN html text, ADD COLUMN files jsonb;
+ UPDATE grail_jobs.deliveries SET html='<p>Tea</p>', files='[{"name":"stock.csv","data":"VGVh"}]'
+ WHERE job_id=(SELECT max(job_id) FROM grail_jobs.deliveries)`)
+	check(t, err)
 	var out bytes.Buffer
 	check(t, run([]string{"mailbox"}, &out))
 	reader, writer := io.Pipe()
@@ -443,10 +448,12 @@ func TestRestock(t *testing.T) {
 	if err := run([]string{"mailbox"}, writer); !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatalf("mailbox output failure: %v", err)
 	}
+	var want strings.Builder
 	for _, m := range letters {
-		if !strings.Contains(out.String(), "To: "+m.Recipient+"\nSubject: "+m.Subject+"\n"+m.Body) {
-			t.Fatal("missing captured message")
-		}
+		want.WriteString("To: " + m.Recipient + "\nSubject: " + m.Subject + "\n" + m.Body + "\n\n")
+	}
+	if out.String() != want.String() {
+		t.Fatal("mailbox changed text or job order after adding rich parts")
 	}
 }
 

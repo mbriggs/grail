@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -15,8 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"grail/examples/store/inventory"
 	"grail/examples/store/web"
+	"grail/internal/outbound"
 	"grail/job"
-	"grail/mailer"
 	"grail/record"
 	"grail/signed"
 	platform "grail/web"
@@ -69,16 +68,7 @@ func run(args []string, out io.Writer) error {
 			defer stop()
 			return (job.Supervisor{}).Run(ctx, db, worker.Process("store"))
 		case "mailbox":
-			messages, err := mailer.All(ctx, db)
-			if err != nil {
-				return err
-			}
-			for _, m := range messages {
-				if _, err := fmt.Fprintf(out, "To: %s\nSubject: %s\n%s\n\n", m.Recipient, m.Subject, m.Body); err != nil {
-					return err
-				}
-			}
-			return nil
+			return outbound.WriteMailbox(ctx, db, out)
 		default:
 			return errors.New("usage: store [work|worker|workers|mailbox|preview]")
 		}

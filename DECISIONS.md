@@ -1246,9 +1246,13 @@ and conflicting retries. Only bytea reproduced the exact wire. Re-encoding
 identical parts picked new MIME boundaries. Three shuffled race runs read
 the mixed rows through a typed projection with `coalesce(html, '')` and
 nullable attachments. The old All projection returned only plain text in
-both layouts. Upgrade readers and the two mailbox commands before enabling
-rich writes. Repeat this check with the installed migration and public
-reader. Neither the schema nor a rich reader shipped with this trial.
+both layouts. The [Stockroom](examples/store/store_test.go) and
+[Campfire](examples/campfire/invitation_test.go) commands now share a
+[text reader](internal/outbound/mailbox.go). Both print the plain alternative
+in job order when test SQL adds nullable HTML and files. Campfire inserts
+a newer delivery with a lower job ID to distinguish job order from capture
+order. Repeat with the installed migration and public reader before enabling
+rich writes. Neither the schema nor a rich reader shipped with this trial.
 
 Relative to a411423 the trial added 104 net application Go lines and 157
 internal lines, with no new generated code or public framework types.

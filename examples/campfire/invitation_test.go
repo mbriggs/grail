@@ -476,6 +476,17 @@ func TestSelectedWorker(t *testing.T) {
 	if out.String() != "To: "+m.Recipient+"\nSubject: "+m.Subject+"\n"+m.Body+"\n\n" {
 		t.Fatal("mailbox output differs from captured verification mail")
 	}
+	// A newer writer can capture a rich delivery alongside the old invitation.
+	_, err = db.Exec(ctx, `ALTER TABLE grail_jobs.deliveries ADD COLUMN html text, ADD COLUMN files jsonb;
+ INSERT INTO grail_jobs.deliveries(job_id,recipient,subject,body,html,files)
+ VALUES(-1,'other@example.org','Notes','Text only','<p>Notes</p>','[{"name":"notes.txt","data":"SGk="}]')`)
+	check(t, err)
+	plain := out.String()
+	out.Reset()
+	check(t, runWith([]string{"mailbox"}))
+	if out.String() != "To: other@example.org\nSubject: Notes\nText only\n\n"+plain {
+		t.Fatal("mixed mailbox changed text or job order")
+	}
 	r, w := io.Pipe()
 	check(t, r.Close())
 	if err := runEnv([]string{"mailbox"}, getenv, w); !errors.Is(err, io.ErrClosedPipe) {
