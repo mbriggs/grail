@@ -139,14 +139,10 @@ func (col Column[T, V]) IsNull() Predicate[T] {
 func (col Column[T, V]) IsNotNull() Predicate[T] { return col.compare(" IS NOT NULL", nil) }
 
 func (col Column[T, V]) In(values ...V) Predicate[T] {
-	p := col.Expr().In(values...)
-	p.core.local = true
-	return p
+	return col.Expr().In(values...)
 }
 func (col Column[T, V]) NotIn(values ...V) Predicate[T] {
-	p := col.Expr().NotIn(values...)
-	p.core.local = true
-	return p
+	return col.Expr().NotIn(values...)
 }
 func (e Expr[T, V]) In(values ...V) Predicate[T]    { return e.membership(false, values) }
 func (e Expr[T, V]) NotIn(values ...V) Predicate[T] { return e.membership(true, values) }
@@ -155,7 +151,9 @@ func (col Expr[T, V]) membership(negated bool, values []V) Predicate[T] {
 	for i, v := range values {
 		params[i] = col.param(v)
 	}
-	return Predicate[T]{core: inParamsPred(col.write, negated, params)}
+	p := inParamsPred(col.write, negated, params)
+	p.local = col.local
+	return Predicate[T]{core: p}
 }
 
 func inParamsPred(left node, negated bool, params []node) predCore {
@@ -206,12 +204,12 @@ func (col Ordered[T, V]) GteColumn(v Field[T, V]) Predicate[T] { return col.comp
 func (col Ordered[T, V]) LtColumn(v Field[T, V]) Predicate[T]  { return col.compare(" < ", field(v)) }
 func (col Ordered[T, V]) LteColumn(v Field[T, V]) Predicate[T] { return col.compare(" <= ", field(v)) }
 func (col Ordered[T, V]) Between(low, high V) Predicate[T] {
-	p := betweenPred(columnNode(string(col.Column)), value(low), value(high))
-	p.local = true
-	return Predicate[T]{core: p}
+	return col.Expr().Between(low, high)
 }
 func (col Expr[T, V]) Between(low, high V) Predicate[T] {
-	return Predicate[T]{core: betweenPred(col.write, col.param(low), col.param(high))}
+	p := betweenPred(col.write, col.param(low), col.param(high))
+	p.local = col.local
+	return Predicate[T]{core: p}
 }
 
 //go:noinline
@@ -395,7 +393,7 @@ func (r rawTarget[T]) target(*T) string { return string(r) }
 func ColumnTerm[T any](name string) Term[T]     { return rawTerm[T]{columnNode(name)} }
 func ColumnTarget[T any](name string) Target[T] { return rawTarget[T](name) }
 func ColumnExpr[T any](name string) Expr[T, any] {
-	return Expr[T, any]{write: columnNode(name)}
+	return Expr[T, any]{write: columnNode(name), local: true}
 }
 func ColumnEqual[T any](name string, v any) Predicate[T] {
 	return Predicate[T]{core: predCore{write: comparison(columnNode(name), " = ", value(v))}.withEquality(assignCore{name: name, value: v})}

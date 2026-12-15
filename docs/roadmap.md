@@ -463,6 +463,10 @@ changes. Reject missing behavior. Record public tradeoffs before adoption.
   compare Rails with explicit child operations on both engines. Transaction
   placement preserves the different failure policies of relations and
   associations. Keep the transaction and callback APIs unchanged.
+- [x] **Grouped ownership checks.** [Stockroom transfers](../examples/store/lookup_test.go)
+  reproduce and guard against stale edits and deletes after converting
+  a column to an expression. [Mixed predicates](../arel/persistence_test.go)
+  keep joined references inside the page.
 - [ ] **Record behavior.** Continue the [record audit](record.md#what-belongs-where)
   with scope transformation, strict and read-only
   loading, heterogeneous preloads, longer through chains and revision

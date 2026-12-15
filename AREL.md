@@ -557,10 +557,12 @@ Use direct column comparisons such as `Eq`, `IsNull`, `Lt`, `Between`
 and `In` for these checks. For example, `s.ProductID.In(a.ID, b.ID)`
 still permits a transfer from A to B but excludes a transfer to C.
 An `And` keeps each independent row check. For `Or` and `Not` the whole
-operand must be a row check. Expressions built with `Expr()`, subqueries,
-joined filters and aggregates contribute only to page selection.
-Protect dependencies on other
-rows with application checks and locks in the transaction. See the
+operand must be a row check. Converting a column to an expression keeps
+that check. Both `s.ProductID.Expr().Eq(id)` and `s.ProductID.Eq(id)`
+qualify. For comparisons between expressions, both sides must be direct
+columns or bound parameters. Arithmetic, raw SQL, subqueries, joined
+references and aggregates contribute only to page selection. Protect
+dependencies on other rows with application checks and locks in the transaction. See the
 [two-connection transfer](examples/store/lookup_test.go).
 
 ### Insert conflicts

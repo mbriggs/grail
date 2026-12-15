@@ -57,6 +57,9 @@ type Expr[T, V any] struct {
 	// A DATE and a timestamp can have the same Go type but different
 	// literal encodings. Only operations preserving the result type inherit it.
 	literal func(V) node
+	// A direct column or a bound parameter can be evaluated again on the
+	// target of a grouped write. Derived expressions start unmarked.
+	local bool
 }
 
 func (e Expr[T, V]) param(v V) node {
@@ -76,7 +79,7 @@ func (e Expr[T, V]) Expr() Expr[T, V] { return e }
 func (p Predicate[T]) term(*T) node   { return p.core.write }
 func (col Column[T, V]) term(*T) node { return columnNode(string(col)) }
 func (col Column[T, V]) Expr() Expr[T, V] {
-	return Expr[T, V]{write: columnNode(string(col))}
+	return Expr[T, V]{write: columnNode(string(col)), local: true}
 }
 
 //go:noinline
@@ -125,7 +128,7 @@ func bindNode(v any) node {
 
 // Bind adds a typed parameter for use outside column comparisons. CASE and
 // standalone projections otherwise infer text for unknown parameters.
-func Bind[T, V any](v V) Expr[T, V] { return Expr[T, V]{write: bindNode(v)} }
+func Bind[T, V any](v V) Expr[T, V] { return Expr[T, V]{write: bindNode(v), local: true} }
 
 //go:noinline
 func bindAsNode(schema, typ string, v any) node {
@@ -140,7 +143,7 @@ func bindAsNode(schema, typ string, v any) node {
 
 // BindAs gives values such as UUIDs, enums and numeric an explicit type.
 func BindAs[T, V any](schema, typ string, v V) Expr[T, V] {
-	return Expr[T, V]{write: bindAsNode(schema, typ, v)}
+	return Expr[T, V]{write: bindAsNode(schema, typ, v), local: true}
 }
 
 func rawNode(parts []string, args []any) node {
@@ -212,16 +215,24 @@ func aliasNode(inner node, name string) node {
 	}
 }
 
-func (e Expr[T, V]) As(name string) Term[T]     { return rawTerm[T]{aliasNode(e.write, name)} }
-func (col Column[T, V]) As(name string) Term[T] { return rawTerm[T]{aliasNode(columnNode(string(col)), name)} }
-func (p Predicate[T]) As(name string) Term[T]   { return rawTerm[T]{aliasNode(p.core.write, name)} }
-func (e Expr[T, V]) Asc() Order[T]              { return Order[T]{core: orderCore{write: e.write, dir: " ASC"}} }
-func (e Expr[T, V]) Desc() Order[T]             { return Order[T]{core: orderCore{write: e.write, dir: " DESC"}} }
-func (o Order[T]) NullsFirst() Order[T]         { o.core.nulls = " NULLS FIRST"; return o }
-func (o Order[T]) NullsLast() Order[T]          { o.core.nulls = " NULLS LAST"; return o }
+func (e Expr[T, V]) As(name string) Term[T] { return rawTerm[T]{aliasNode(e.write, name)} }
+func (col Column[T, V]) As(name string) Term[T] {
+	return rawTerm[T]{aliasNode(columnNode(string(col)), name)}
+}
+func (p Predicate[T]) As(name string) Term[T] { return rawTerm[T]{aliasNode(p.core.write, name)} }
+func (e Expr[T, V]) Asc() Order[T]            { return Order[T]{core: orderCore{write: e.write, dir: " ASC"}} }
+func (e Expr[T, V]) Desc() Order[T]           { return Order[T]{core: orderCore{write: e.write, dir: " DESC"}} }
+func (o Order[T]) NullsFirst() Order[T]       { o.core.nulls = " NULLS FIRST"; return o }
+func (o Order[T]) NullsLast() Order[T]        { o.core.nulls = " NULLS LAST"; return o }
 
 func (e Expr[T, V]) compare(op string, rhs node) Predicate[T] {
-	return Predicate[T]{core: predCore{write: comparison(e.write, op, rhs)}}
+	return Predicate[T]{core: predCore{write: comparison(e.write, op, rhs), local: e.local}}
+}
+
+func (e Expr[T, V]) compareExpr(op string, v Value[T, V]) Predicate[T] {
+	right := requiredExpr(v)
+	e.local = e.local && right.local
+	return e.compare(op, right.write)
 }
 
 //go:noinline
@@ -249,12 +260,12 @@ func (e Expr[T, V]) Gt(v V) Predicate[T]                { return e.compare(" > "
 func (e Expr[T, V]) Gte(v V) Predicate[T]               { return e.compare(" >= ", e.param(v)) }
 func (e Expr[T, V]) Lt(v V) Predicate[T]                { return e.compare(" < ", e.param(v)) }
 func (e Expr[T, V]) Lte(v V) Predicate[T]               { return e.compare(" <= ", e.param(v)) }
-func (e Expr[T, V]) EqExpr(v Value[T, V]) Predicate[T]  { return e.compare(" = ", operand(v)) }
-func (e Expr[T, V]) NeExpr(v Value[T, V]) Predicate[T]  { return e.compare(" <> ", operand(v)) }
-func (e Expr[T, V]) GtExpr(v Value[T, V]) Predicate[T]  { return e.compare(" > ", operand(v)) }
-func (e Expr[T, V]) GteExpr(v Value[T, V]) Predicate[T] { return e.compare(" >= ", operand(v)) }
-func (e Expr[T, V]) LtExpr(v Value[T, V]) Predicate[T]  { return e.compare(" < ", operand(v)) }
-func (e Expr[T, V]) LteExpr(v Value[T, V]) Predicate[T] { return e.compare(" <= ", operand(v)) }
+func (e Expr[T, V]) EqExpr(v Value[T, V]) Predicate[T]  { return e.compareExpr(" = ", v) }
+func (e Expr[T, V]) NeExpr(v Value[T, V]) Predicate[T]  { return e.compareExpr(" <> ", v) }
+func (e Expr[T, V]) GtExpr(v Value[T, V]) Predicate[T]  { return e.compareExpr(" > ", v) }
+func (e Expr[T, V]) GteExpr(v Value[T, V]) Predicate[T] { return e.compareExpr(" >= ", v) }
+func (e Expr[T, V]) LtExpr(v Value[T, V]) Predicate[T]  { return e.compareExpr(" < ", v) }
+func (e Expr[T, V]) LteExpr(v Value[T, V]) Predicate[T] { return e.compareExpr(" <= ", v) }
 func (e Expr[T, V]) IsNull() Predicate[T]               { return e.compare(" IS NULL", nil) }
 func (e Expr[T, V]) IsNotNull() Predicate[T]            { return e.compare(" IS NOT NULL", nil) }
 func (col Column[T, V]) IsDistinctFrom(v V) Predicate[T] {
@@ -387,10 +398,10 @@ func (e Expr[T, V]) MatchesFold(pattern string) Predicate[T] {
 	return e.compare(" ~* ", value(pattern))
 }
 func (e Expr[T, V]) IsDistinctFromExpr(v Value[T, V]) Predicate[T] {
-	return e.compare(" IS DISTINCT FROM ", operand(v))
+	return e.compareExpr(" IS DISTINCT FROM ", v)
 }
 func (e Expr[T, V]) IsNotDistinctFromExpr(v Value[T, V]) Predicate[T] {
-	return e.compare(" IS NOT DISTINCT FROM ", operand(v))
+	return e.compareExpr(" IS NOT DISTINCT FROM ", v)
 }
 func (e Expr[T, V]) IsDistinctFrom(v V) Predicate[T] {
 	return e.compare(" IS DISTINCT FROM ", e.param(v))
@@ -398,5 +409,9 @@ func (e Expr[T, V]) IsDistinctFrom(v V) Predicate[T] {
 func (e Expr[T, V]) IsNotDistinctFrom(v V) Predicate[T] {
 	return e.compare(" IS NOT DISTINCT FROM ", e.param(v))
 }
-func (e Expr[T, V]) Lag() Expr[T, V]  { return e.inherit(Expr[T, V]{write: callNode("", "lag", []node{e.write})}) }
-func (e Expr[T, V]) Lead() Expr[T, V] { return e.inherit(Expr[T, V]{write: callNode("", "lead", []node{e.write})}) }
+func (e Expr[T, V]) Lag() Expr[T, V] {
+	return e.inherit(Expr[T, V]{write: callNode("", "lag", []node{e.write})})
+}
+func (e Expr[T, V]) Lead() Expr[T, V] {
+	return e.inherit(Expr[T, V]{write: callNode("", "lead", []node{e.write})})
+}

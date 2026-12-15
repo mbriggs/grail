@@ -388,10 +388,21 @@ to hash updates on versioned models. Grail makes two paths explicit.
 a negative control where a subquery of IDs alone allows a stale update.
 [Boolean scope tests](../arel/persistence_test.go) compare read and write
 membership for AND, OR and NOT. [SQLite grouped writes](../examples/sqlite/finder_test.go)
-check composite keys, pagination and rejected shapes. These guarantees
-do not cover every syntactically equivalent expression. For example,
-`s.ProductID.Eq(id)` qualifies for a target recheck and
-`s.ProductID.Expr().Eq(id)` currently does not.
+check composite keys, pagination and rejected shapes. Direct columns
+keep their origin through `Expr()`. A comparison with a second expression
+requires both operands to be direct columns or binds. A joined reference
+on either side stays inside the page. [Slot checks](../arel/slots_test.go)
+verify that the repeated predicate reuses its parameters on both engines.
+
+The transfer regression reproduced stale updates with equality and list
+membership and stale deletes with a range and a bound expression. One
+private flag on `Expr` preserves the row check with no application,
+generator, public API or statement count change. On Go 1.27.3 darwin/arm64
+the Campfire chat archive grew from 190,695,680 to 192,388,018 bytes
+(+0.9%). Single compiles took 4.58 and 4.64 seconds. These timings are
+indicative only. In three 200 ms runs of `BenchmarkQuery`, composition,
+composition with rendering and grouped writes retained 22, 34 and 37
+allocations respectively.
 
 ### Representation
 
@@ -400,7 +411,7 @@ existing non-generic select and join structures already expose ordering,
 grouping, predicate locality and pagination to the planner. The [partial SQL regression](../arel/invalid_test.go) and the cross-join
 fix needed no new tree or public concept. A future
 representation should prove a specific additional property, such as
-preserving base-column provenance through Expr, before replacing nodes.
+identifying which computed predicates are safe to repeat, before replacing nodes.
 Retain native operators and negative compile tests for incompatible rows
 and values.
 

@@ -209,7 +209,9 @@ func keyValueNode(arg Argument) node {
 }
 
 // KeyValue binds one component of a referenced key in its original SQL type.
-func KeyValue[T any](arg Argument) Expr[T, any] { return Expr[T, any]{write: keyValueNode(arg)} }
+func KeyValue[T any](arg Argument) Expr[T, any] {
+	return Expr[T, any]{write: keyValueNode(arg), local: true}
+}
 
 func inTuplesPred(fields []node, keys [][]any) predCore {
 	if len(fields) == 0 {

@@ -24,7 +24,7 @@ func dateLiteral(at time.Time) node {
 }
 
 func (d SQLiteDate[T]) Expr() Expr[T, time.Time] {
-	return Expr[T, time.Time]{write: columnNode(string(d.Column)), literal: dateLiteral}
+	return Expr[T, time.Time]{write: columnNode(string(d.Column)), literal: dateLiteral, local: true}
 }
 
 func (d SQLiteDate[T]) SelectFrom(src Source[T]) Projection[time.Time] {

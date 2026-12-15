@@ -247,6 +247,8 @@ func TestGroupedWriteBooleanScopes(t *testing.T) {
 	remote := arel.Ref[item]("other", title).Eq("red skies")
 	terms := []arel.Predicate[item]{
 		local, remote, local.And(remote), remote.And(local), local.Or(remote), local.And(remote).Not(),
+		group.Expr().EqExpr(arel.Ref[item]("other", group)),
+		arel.Ref[item]("other", score).IsDistinctFromExpr(score),
 	}
 	for i, a := range terms {
 		for j, b := range terms {

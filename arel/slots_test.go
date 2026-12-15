@@ -87,3 +87,41 @@ func TestSQLiteGroupedReference(t *testing.T) {
 		t.Fatal(query, args, first, second)
 	}
 }
+
+func TestGroupedExpressionRechecks(t *testing.T) {
+	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	day := arel.SQLiteDateColumn[item]("day")
+	owner := group.Expr()
+	other := arel.Ref[item]("other", group)
+	// Count only the outer condition. A joined alias cannot appear there,
+	// even as the right operand of a comparison on a base column.
+	for name, tc := range map[string]struct {
+		p       arel.Predicate[item]
+		recheck bool
+		binds   int
+	}{
+		"columns":      {owner.EqExpr(score), true, 0},
+		"bound":        {owner.EqExpr(arel.Bind[item](int32(7))), true, 1},
+		"key":          {arel.ColumnExpr[item]("team").EqExpr(arel.KeyValue[item](arel.Arg("pg_catalog", "int4", int32(7)))), true, 1},
+		"date":         {day.Expr().Between(at, at), true, 2},
+		"alternatives": {owner.IsNull().Or(owner.NotIn(7, 8)), true, 2},
+		"derived":      {owner.Add(1).Eq(7), false, 2},
+		"joined":       {owner.IsNotDistinctFromExpr(other), false, 0},
+		"mixed":        {owner.Eq(7).Or(other.Eq(8)), false, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			base := arel.From[item]("", "items")
+			q := base.Join(arel.Cross[item](base.As("other"))).Where(tc.p).GroupBy(id)
+			scope, err := q.GroupedWriteScope([]string{"id"}, nil)
+			must(t, err)
+			for _, d := range []arel.Dialect{arel.PostgreSQL, arel.SQLite} {
+				sql, args, err := scope.BuildFor(d)
+				must(t, err)
+				_, outer, ok := strings.Cut(sql, `GROUP BY "items"."id")`)
+				if !ok || (outer != "") != tc.recheck || strings.Contains(outer, `"other".`) || len(args) != tc.binds {
+					t.Errorf("%s %v", sql, args)
+				}
+			}
+		})
+	}
+}

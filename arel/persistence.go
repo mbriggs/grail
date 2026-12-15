@@ -235,7 +235,7 @@ func CalendarDate[T any](v Expr[T, time.Time]) Expr[T, time.Time] {
 
 // TimestampValue leaves the destination column to determine the SQL type.
 func TimestampValue[T any](at time.Time) Expr[T, time.Time] {
-	return Expr[T, time.Time]{write: value(at)}
+	return Expr[T, time.Time]{write: value(at), local: true}
 }
 
 func (q selectCore) groupedWriteScope(primary, collations []string) (selectCore, error) {
