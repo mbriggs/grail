@@ -22,10 +22,6 @@ func subscriptionForm(paths web.Paths, id int64, values url.Values) (web.Form[in
 	return f, email
 }
 
-func (c Products) Subscribe(w http.ResponseWriter, r *http.Request) {
-	c.member(w, r, (*productsController).Subscribe)
-}
-
 func (c *productsController) Subscribe(ctx context.Context) (dispatch.Response, error) {
 	path := c.Paths.Show(c.ID)
 	restocked := func(w http.ResponseWriter) error { return dispatch.Redirect(w, c.Request, path, 0) }

@@ -771,6 +771,22 @@ to remove the forwarding methods and manual screen adapters. Measure
 the result again with the scaffold and browser flows.
 
 
+### Stockroom member routes
+
+[Product routes](../examples/store/web/routes.go) now bind Show, Edit,
+Update, Destroy and subscription creation through one member handler.
+Each request gets a fresh controller after the ID passes validation.
+This removes four forwarding methods and the separate delete redirect
+path. The tradeoff is that `web.Actions` permits omissions. The HTTP
+tests exercise the routes that `web.Resource` used to require by type.
+The example shrank by 14 lines with no framework or generator changes.
+
+Against `18b2f0f`, median ProductShow moved from 51.65 to 51.16 µs
+with one PostgreSQL query and 415 allocations in both runs. CreateRejected
+stayed near 16.1 µs and 311 allocations (five 350 ms samples each, Go
+1.27.3, Apple M5 Pro). The web archive grew by 3,420 bytes to 28,005,068.
+Keep this for simpler request handling. These timings establish no speedup.
+
 ### Action registration and Go tooling
 
 An overlay at `0e8ee7f` replaced startup method lookup with a method

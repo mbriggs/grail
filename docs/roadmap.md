@@ -193,8 +193,8 @@ application before promoting shared controller and form conventions.
 - [x] **Internal dispatch (D30–31).** [Stockroom and Campfire](view-study.md#request-dispatch-trial)
   exercise typed actions and staged responses. [Fault tests](../internal/dispatch/dispatch_test.go)
   check cancellation, overlapping requests, embedded controller isolation
-  and nested failure. Remove
-  the adapter overhead before promoting these conventions.
+  and nested failure. [Stockroom member routes](view-study.md#stockroom-member-routes)
+  share request setup. Remove manual screen adapters before promotion.
 - [x] **Response boundaries (D45).** [HTTP and Chromium](../COVERAGE.md#response-boundaries)
   cover redirect methods, local destinations, frame variation, notices
   and conditional responses. Compare staged headers with a live Go

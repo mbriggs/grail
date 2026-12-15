@@ -148,7 +148,10 @@ the external suite. The requests are ordered to test staleness, not lock content
 
 [Stockroom HTTP tests](examples/store/store_test.go) cover invalid IDs,
 rejected creates without an insert, escaped redisplay, 303 redirects and
-destination notices across replicas. [Campfire profiles](examples/campfire/profile_test.go)
+destination notices across replicas. Deleting through the same
+[member handler](examples/store/web/routes.go) rejects missing or repeated
+versions (400) and stale versions (409) before a current delete succeeds (303).
+[Campfire profiles](examples/campfire/profile_test.go)
 load the authenticated viewer and their rooms. Both run through the
 [internal trial](docs/view-study.md#request-dispatch-trial).
 [Dispatcher tests](internal/dispatch/dispatch_test.go) overlap requests,

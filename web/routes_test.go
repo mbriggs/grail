@@ -256,3 +256,42 @@ end)
 		}
 	}
 }
+
+// Scaffolded controllers implement the full resource interface. Reuse the
+// Rails fixture to check all seven actions, including both update verbs.
+type messagesResource struct{ web.Paths }
+
+func (messagesResource) Index(w http.ResponseWriter, _ *http.Request) {
+	fmt.Fprint(w, "messages#index")
+}
+func (messagesResource) New(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "messages#new") }
+func (messagesResource) Create(w http.ResponseWriter, _ *http.Request) {
+	fmt.Fprint(w, "messages#create")
+}
+func (messagesResource) Show(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "messages#show") }
+func (messagesResource) Edit(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "messages#edit") }
+func (messagesResource) Update(w http.ResponseWriter, _ *http.Request) {
+	fmt.Fprint(w, "messages#update")
+}
+func (messagesResource) Destroy(w http.ResponseWriter, _ *http.Request) {
+	fmt.Fprint(w, "messages#destroy")
+}
+
+func TestResourceController(t *testing.T) {
+	mux := http.NewServeMux()
+	web.Resources(mux, messagesResource{Paths: "/rooms/{room_id}/messages"})
+	for _, tc := range requests {
+		if !strings.HasPrefix(tc.action, "messages#") {
+			continue
+		}
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(tc.method, tc.path, nil)
+		mux.ServeHTTP(w, r)
+		if w.Code != http.StatusOK || w.Body.String() != tc.action {
+			t.Errorf("%s %s: got %d %q, want %s", tc.method, tc.path, w.Code, w.Body.String(), tc.action)
+		}
+		if r.PathValue("room_id") == "" || (strings.Contains(tc.path, "/messages/4") && r.PathValue("id") != "4") {
+			t.Errorf("%s: room_id=%q id=%q", tc.path, r.PathValue("room_id"), r.PathValue("id"))
+		}
+	}
+}

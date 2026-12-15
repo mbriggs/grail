@@ -32,12 +32,6 @@ type notice struct {
 
 // A redirect can race a request from another tab. Only the destination
 // consumes the notice, and a new successful write supersedes an older one.
-func (c Products) redirect(w http.ResponseWriter, r *http.Request, path, text string) {
-	if err := dispatch.Send(r.Context(), w, c.redirectTo(r, path, text)); err != nil {
-		web.Failure(w, r, err)
-	}
-}
-
 func (c Products) redirectTo(r *http.Request, path, text string) dispatch.Response {
 	return func(w http.ResponseWriter) error {
 		var flash web.FlashMessages[notice]
@@ -173,22 +167,16 @@ func (c *productsController) detail(entry view.Entry[*productsController, invent
 
 var showProduct = dispatch.Implicit("templates/products/show.view", (*productsController).Show, (*productsController).showPage)
 
-func (c Products) Show(w http.ResponseWriter, r *http.Request) {
-	c.member(w, r, showProduct.Run)
-}
-
-func (c Products) member(w http.ResponseWriter, r *http.Request, action func(*productsController, context.Context) (dispatch.Response, error)) {
-	id, err := web.ID(r)
-	if err == nil {
-		err = dispatch.Run(w, r, productsController{Products: c, ID: id}, action)
+func (c Products) member(action func(*productsController, context.Context) (dispatch.Response, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, err := web.ID(r)
+		if err == nil {
+			err = dispatch.Run(w, r, productsController{Products: c, ID: id}, action)
+		}
+		if err != nil {
+			web.Failure(w, r, err)
+		}
 	}
-	if err != nil {
-		web.Failure(w, r, err)
-	}
-}
-
-func (c Products) Edit(w http.ResponseWriter, r *http.Request) {
-	c.member(w, r, (*productsController).Edit)
 }
 
 func (c *productsController) Edit(ctx context.Context) (dispatch.Response, error) {
@@ -208,10 +196,6 @@ func (c Products) Create(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (c Products) Update(w http.ResponseWriter, r *http.Request) {
-	c.member(w, r, (*productsController).Update)
-}
-
 func editVersion(form url.Values) (int64, bool) {
 	values := form["version"]
 	if len(values) != 1 {
@@ -228,10 +212,7 @@ func (c *productsController) Create(ctx context.Context) (dispatch.Response, err
 func (c *productsController) Update(ctx context.Context) (dispatch.Response, error) {
 	version, ok := editVersion(c.Request.PostForm)
 	if !ok {
-		return func(w http.ResponseWriter) error {
-			http.Error(w, "Invalid edit version.", http.StatusBadRequest)
-			return nil
-		}, nil
+		return reject(http.StatusBadRequest, "Invalid edit version."), nil
 	}
 	return c.save(ctx, version)
 }
@@ -267,25 +248,24 @@ func (c *productsController) save(ctx context.Context, version int64) (dispatch.
 	return c.redirectTo(c.Request, c.Paths.Show(product.ID), productNotice(verb, product)), nil
 }
 
-func (c Products) Destroy(w http.ResponseWriter, r *http.Request) {
-	id, err := web.ID(r)
-	if err != nil {
-		web.Failure(w, r, err)
-		return
+func reject(status int, message string) dispatch.Response {
+	return func(w http.ResponseWriter) error {
+		http.Error(w, message, status)
+		return nil
 	}
-	version, ok := editVersion(r.PostForm)
+}
+
+func (c *productsController) Destroy(ctx context.Context) (dispatch.Response, error) {
+	version, ok := editVersion(c.Request.PostForm)
 	if !ok {
-		http.Error(w, "Invalid edit version.", http.StatusBadRequest)
-		return
+		return reject(http.StatusBadRequest, "Invalid edit version."), nil
 	}
-	product, err := inventory.Products.Destroy(r.Context(), c.DB, id, version)
+	product, err := inventory.Products.Destroy(ctx, c.DB, c.ID, version)
 	if errtree.Single(err) && errors.Is(err, inventory.ErrStale) {
-		http.Error(w, "This product changed. Reload before deleting.", http.StatusConflict)
-		return
+		return reject(http.StatusConflict, "This product changed. Reload before deleting."), nil
 	}
 	if err != nil {
-		web.Failure(w, r, err)
-		return
+		return nil, err
 	}
-	c.redirect(w, r, string(c.Paths), productNotice("Deleted", product))
+	return c.redirectTo(c.Request, string(c.Paths), productNotice("Deleted", product)), nil
 }
