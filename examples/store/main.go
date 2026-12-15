@@ -18,6 +18,7 @@ import (
 	"grail/mailbox"
 	"grail/mailer"
 	"grail/record"
+	"grail/report"
 	"grail/signed"
 	platform "grail/web"
 )
@@ -50,6 +51,7 @@ func run(args []string, out io.Writer) error {
 		ctx := job.WithObserver(context.Background(), job.LogEvents(nil))
 		switch args[0] {
 		case "work", "worker", "workers":
+			ctx = report.WithSubscriber(ctx, "log", report.Log(nil, "queue", "attempt", "job_id", "operation"))
 			delivery := []job.Poll{
 				func(ctx context.Context) (bool, error) { return inventory.ProcessReply(ctx, db) },
 				func(ctx context.Context) (bool, error) { return inventory.DeliverRestock(ctx, db) },

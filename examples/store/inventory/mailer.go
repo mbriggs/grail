@@ -101,7 +101,7 @@ func (m RestockMailer) DeliverOne(ctx context.Context, db *pgxpool.Pool) (bool, 
 	}
 	runner := job.Runner[restock]{Queue: restocks, Rules: []job.Rule[restock]{
 		{Discard: true, Match: func(err error) bool { return errors.Is(err, job.ErrRecordNotFound) }},
-		{Name: "provider", Attempts: 2, Wait: job.Fixed(0, 0), Match: func(err error) bool { return errors.Is(err, ErrMailUnavailable) }},
+		{Name: "provider", Report: true, Attempts: 2, Wait: job.Fixed(0, 0), Match: func(err error) bool { return errors.Is(err, ErrMailUnavailable) }},
 	}}
 	return runner.PerformOne(ctx, db, func(ctx context.Context, id int64, event restock) error {
 		if err := event.resolve(ctx, db); err != nil {
@@ -115,6 +115,26 @@ func (m RestockMailer) DeliverOne(ctx context.Context, db *pgxpool.Pool) (bool, 
 		if err != nil {
 			return err
 		}
-		return m.Send(ctx, wire)
+		return m.deliver(ctx, wire)
 	})
+}
+
+// Providers may echo the complete MIME message in a diagnostic. Only
+// carry known failure classes into job reports and durable retry history.
+func (m RestockMailer) deliver(ctx context.Context, wire []byte) (failure error) {
+	defer func() {
+		if recover() != nil {
+			failure = errors.New("mail transport panicked")
+		}
+	}()
+	err := m.Send(ctx, wire)
+	if err == nil {
+		return nil
+	}
+	for _, known := range []error{ErrMailUnavailable, context.Canceled, context.DeadlineExceeded} {
+		if errors.Is(err, known) {
+			return known
+		}
+	}
+	return errors.New("mail transport failed")
 }

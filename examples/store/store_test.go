@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/mail"
@@ -860,11 +861,20 @@ func TestUnsubscribeErrorReporting(t *testing.T) {
 	db := storeDB(t)
 	var events []report.Event
 	ctx := report.WithSubscriber(t.Context(), "support", func(_ context.Context, e report.Event) { events = append(events, e) })
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	ctx = report.WithSubscriber(ctx, "log", report.Log(logger, "route"))
 	tx, err := db.Begin(ctx)
 	check(t, err)
 	check(t, tx.Rollback(ctx))
 	w := httptest.NewRecorder()
-	web.Routes(tx).ServeHTTP(w, httptest.NewRequestWithContext(ctx, "GET", "/unsubscribe/private-token?key=private", nil))
+	req := httptest.NewRequestWithContext(ctx, "GET", "/unsubscribe/private-token?key=private-query", nil)
+	req.Header.Set("Authorization", "Bearer private-auth")
+	req.Header.Set("Cookie", "session=private-cookie")
+	web.Routes(tx).ServeHTTP(w, req)
+	if strings.Contains(logs.String(), "private") || !strings.Contains(logs.String(), `"route":"GET /unsubscribe/{token}"`) || !strings.Contains(logs.String(), `"handled":false`) {
+		t.Fatal(logs.String())
+	}
 	if w.Code != 500 || len(events) != 1 || strings.Contains(w.Body.String(), "private") {
 		t.Fatal(w.Code, len(events))
 	}

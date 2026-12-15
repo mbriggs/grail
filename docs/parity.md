@@ -115,8 +115,8 @@ independent of the renderer's measured value.
 [report](../report/README.md) cover selected Active Support wire formats,
 time arithmetic and error delivery. [Stockroom](../COVERAGE.md#regional-editor) carries the editor's
 locale through validation, retries and the staff callback. The application
-chooses the translations, number format and reporting zone. Filtering
-secrets from instrumentation still needs an application check.
+chooses the translations, number format and reporting zone. [Failure reports](../COVERAGE.md#stockroom-reporting)
+exercise route and job metadata and provider errors persisted for retry.
 The [Campfire source map](../examples/campfire/PORT.md#source-map)
 also exposes asset invalidation, browser behavior and JavaScript dependencies.
 Compare a real asset upgrade and an older open tab before adopting asset

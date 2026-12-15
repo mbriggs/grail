@@ -18,8 +18,8 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
 
 ## Before release · Operate a port
 
-- [ ] **Application conventions.** Verify redacted request and job reports
-  and a rolling asset update with an old tab. Verify conventional behavior before adding
+- [ ] **Application conventions.** Verify a rolling asset update with an old tab.
+  Check conventional behavior before adding
   helper families. Check native reads across independent databases under
   replica lag and rollback.
 - [ ] **Distribution (D57).** Install `github.com/mbriggs/grail` at a fixed

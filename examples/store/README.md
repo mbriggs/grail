@@ -81,6 +81,18 @@ The worker checks for [missed concurrency releases](../../job/README.md#recoveri
 
 Edit and delete forms submit the integer lock_version. A stale version returns 409. A successful update increments the version, and unchanged submissions preserve it. The Product update also locks the row before comparing stock so concurrent restocks enqueue only once. The model writes changed fields and reads subscribers in [pages of 500](inventory/restock.go). Each page uses PostgreSQL COPY to enqueue one job per subscriber in the same transaction. The [rollback test](batches_test.go) forces the third COPY to fail, verifies the original stock and empty queue, then retries all 1,003 subscribers. It also verifies [administrative clear events](../../job/README.md#job-events) at 500, 1,000 and 1,003 completed members when an operator cancels the queued deliveries. Each restock with subscribers creates one [job batch](../../job/README.md#job-batches). Run `grail jobs:batches` before and after draining mail to see pending, completed and failed counts. If any deliveries exhaust retries, the worker captures one summary for `inventory@example.invalid` through `stockroom.restock_failed`. The [callback producer](../../job/README.md#callback-enqueue-hooks) assigns priority -5 when all deliveries failed. Run the worker to finalize these batches. The summary records the original batch outcome even if an operator retries a delivery. A canceled subscription counts as a completed discard. Rolling back the update removes the batch and its jobs. Opening an edit form in two tabs and saving changes in both demonstrates stale edit protection. The second submission returns 409 and offers a reload link.
 
+### Failure reports
+
+A failed unsubscribe request logs the route pattern, keeping the token out
+of the request report. Worker reports select queue, attempt, job ID and
+operation. The optional external transport can return a provider diagnostic
+containing the full message. Stockroom reduces it to a known error class
+before job handling, including when the transport panics. Wrap
+`inventory.ErrMailUnavailable` to request the provider retry policy.
+Other transport errors lose their original identity and use the default
+retry policy. Treat job payloads, captured mail and database diagnostics
+as private. The queue stores the text of errors returned by handlers.
+
 ### Preview and delivery
 
 From this directory run `go run . preview > restock.eml` to inspect a

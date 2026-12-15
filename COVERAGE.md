@@ -60,6 +60,25 @@ source changes. Explicit low-level callers require migration.
 [PostgreSQL link deletion](record/through_test.go) checks absent and single
 links, cardinality errors on duplicates and preservation of other edges.
 
+## Stockroom reporting
+
+Rails' Action Dispatch filters selected request parameters. Active Job
+can suppress arguments while still logging exception messages.
+[Stockroom](examples/store/store_test.go) checks a 500 report against
+a matched route, token, query, cookie and Authorization header.
+[Provider failures](examples/store/inventory/report_test.go) exercise
+an echoed MIME letter, a wrapped outage and a panic. Before normalizing
+the transport result, each leaked into the worker error and PostgreSQL
+`last_error` even with clean structured logs. The test checks both sinks,
+observer output, a handled retry and the unhandled parked attempt.
+
+This protects those reports and the transport boundary only. Trusted
+subscribers receive original application errors. Database diagnostics,
+other handlers, payloads and server panic logs have separate policies.
+The change adds 22 net production lines in the application, no framework
+or generated code, no public concept and no SQL. Build and allocation
+costs were unmeasured.
+
 ## Regional editor
 
 [Stockroom](examples/store/locale_test.go) submits a Canadian French edit,
