@@ -5,6 +5,7 @@ github.com/mbriggs/grail/web.TestDeliveryFailure
 github.com/mbriggs/grail/web.TestPrivateRendering
 github.com/mbriggs/grail/web.TestPrivateFailure
 github.com/mbriggs/grail/web.TestControllerHeaders
+github.com/mbriggs/grail/web.TestValidationSummary
 github.com/mbriggs/grail/web.TestWrappedDeliveryFailure
 github.com/mbriggs/grail/report.TestSubscribers
 github.com/mbriggs/grail/web.TestResourceRoutes

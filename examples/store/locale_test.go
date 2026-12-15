@@ -36,7 +36,7 @@ func TestRegionalEditor(t *testing.T) {
 	fields.Set("product[name]", " ")
 	fields.Set("product[inventory_count]", "douze")
 	failed := b.request(t, "POST", path, fields, 422).Body.String()
-	for _, want := range []string{`value="douze"`, "Entrez un nom", "Entrez un nombre"} {
+	for _, want := range []string{`value="douze"`, "Entrez un nom de produit.", "Entrez un nombre entier."} {
 		if !strings.Contains(failed, want) {
 			t.Fatal(want, failed)
 		}
@@ -44,6 +44,30 @@ func TestRegionalEditor(t *testing.T) {
 	plain := b.request(t, "POST", "/products/1", fields, 422).Body.String()
 	if !strings.Contains(plain, "Enter a whole number") || !strings.Contains(plain, `value="douze"`) || strings.Contains(plain, "Entrez un nombre") {
 		t.Fatal(plain)
+	}
+	fields.Set("product[name]", "Rejected")
+	for _, tc := range []struct {
+		count   []string
+		message string
+	}{
+		{[]string{"-1"}, "La quantité en stock ne peut pas être négative."},
+		{[]string{"3", "4"}, "Soumettez une seule valeur."},
+	} {
+		fields["product[inventory_count]"] = tc.count
+		page := b.request(t, "POST", path, fields, 422).Body.String()
+		if !strings.Contains(page, tc.message) || strings.Contains(page, "Entrez un nombre entier.") {
+			t.Errorf("missing %q in %s", tc.message, page)
+		}
+	}
+	saved, err := inventory.Products.Find(ctx, db, product.ID)
+	check(t, err)
+	if saved.Name != product.Name || saved.InventoryCount != 0 || saved.LockVersion != product.LockVersion {
+		t.Fatal("rejected form changed product", saved)
+	}
+	var queued bool
+	check(t, db.QueryRow(ctx, "SELECT EXISTS(SELECT FROM grail_jobs.pending) OR EXISTS(SELECT FROM grail_jobs.batches)").Scan(&queued))
+	if queued {
+		t.Fatal("rejected edit enqueued a restock")
 	}
 	fields = editFields(t, failed, path)
 	fields.Set("product[name]", "Thé")

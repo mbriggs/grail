@@ -2,10 +2,12 @@ package web_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -79,8 +81,8 @@ func TestValidationSummary(t *testing.T) {
 	var e model.Errors[item]
 	e.AddBase("closed", "Store <closed>")
 	e.Add(hidden, "Check account.")
-	e.Add(name, "Missing.")
-	e.Add(name, "Too short.")
+	e.AddCode(name, "blank", "Missing.")
+	e.AddCode(name, "too_short", "Too short.")
 	e.Add(count, "Must be positive.")
 	for range 2 {
 		if f.Valid(e) {
@@ -100,8 +102,78 @@ func TestValidationSummary(t *testing.T) {
 	if strings.Contains(html, "Must be positive.") {
 		t.Fatal(html)
 	}
-	if f.Valid(model.Errors[item]{}) || len(f.Summary) != 0 || f.Fields[0].Error != "" || f.Fields[1].Error == "" {
+	wantIssues := []model.Issue{
+		{Field: "count", Code: "not_an_integer", Message: "Enter a whole number."},
+		{Code: "closed", Message: "Store <closed>"},
+		{Field: "account", Code: "invalid", Message: "Check account."},
+		{Field: "name", Code: "blank", Message: "Missing."},
+		{Field: "name", Code: "too_short", Message: "Too short."},
+	}
+	for range 2 {
+		f.Localize(func(issue model.Issue) string {
+			if issue.Code == "invalid" {
+				return ""
+			}
+			return "<" + issue.Code + ">"
+		})
+		if !slices.Equal(f.Issues, wantIssues) || !slices.Equal(f.Summary, []string{"<closed>", "account: Check account."}) || f.Fields[0].Error != "<blank> <too_short>" || f.Fields[1].Error != "<not_an_integer>" || f.Fields[1].Value != "bad" {
+			t.Fatal(f)
+		}
+		body.Reset()
+		if err := web.Templates().ExecuteTemplate(&body, "controls", f); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(body.String(), "&lt;blank&gt; &lt;too_short&gt;") || !strings.Contains(body.String(), "&lt;closed&gt;") {
+			t.Fatal(body.String())
+		}
+	}
+	f.Localize(nil)
+	if !slices.Equal(f.Issues, wantIssues) || f.Fields[0].Error != "Missing. Too short." || f.Summary[0] != "Store <closed>" {
 		t.Fatal(f)
+	}
+	if f.Valid(model.Errors[item]{}) || len(f.Summary) != 0 || !slices.Equal(f.Issues, wantIssues[:1]) || f.Fields[0].Error != "" || f.Fields[1].Error == "" {
+		t.Fatal(f)
+	}
+}
+
+func TestRailsFormErrors(t *testing.T) {
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/activesupport/lib", "-I"+root+"/activemodel/lib", "testdata/form_errors.rb")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatal(err, string(out))
+	}
+	type product struct{}
+	const name = model.Field[product, string]("name")
+	f := web.NewForm[product]("product", "/products", 0, nil)
+	web.Text(&f, name, "Name", "")
+	var errs model.Errors[product]
+	errs.AddCode(name, "blank", "en-blank")
+	errs.AddCode(name, "too_short", "en-short")
+	errs.AddBase("closed", "en-closed")
+	if f.Valid(errs) {
+		t.Fatal("accepted invalid product")
+	}
+	var got [][]any
+	for _, locale := range []string{"en", "fr", "en"} {
+		if locale == "en" {
+			f.Localize(nil)
+		} else {
+			f.Localize(func(issue model.Issue) string {
+				return map[string]string{"blank": "fr-blank", "too_short": "fr-short", "closed": "fr-closed"}[issue.Code]
+			})
+		}
+		var codes []string
+		for _, issue := range f.Issues {
+			if issue.Field == "name" {
+				codes = append(codes, issue.Code)
+			}
+		}
+		got = append(got, []any{codes, f.Fields[0].Error, f.Summary})
+	}
+	data, err := json.Marshal(got)
+	if err != nil || !bytes.Equal(data, bytes.TrimSpace(out)) {
+		t.Fatalf("Go %s, Active Model %s, err %v", data, out, err)
 	}
 }
 
@@ -190,7 +262,7 @@ func TestCheckbox(t *testing.T) {
 	}
 	const active = model.Field[item, bool]("active")
 	invalid := web.Bind(params.Permit(active, active), "/items", 7, nil)
-	if invalid.Valid(model.Errors[item]{}) {
+	if invalid.Valid(model.Errors[item]{}) || len(invalid.Issues) != 1 || invalid.Issues[0].Code != "unpermitted" {
 		t.Fatal("invalid selection passed without rendering a control")
 	}
 	selection := params.Permit(active).WithRoot("item")
@@ -209,7 +281,7 @@ func TestCheckbox(t *testing.T) {
 	} {
 		f := web.Bind(selection, "/items", 7, test.raw)
 		checked := web.Checkbox(&f, active, "Active", true)
-		if checked != test.checked || f.Valid(model.Errors[item]{}) != test.valid {
+		if checked != test.checked || f.Valid(model.Errors[item]{}) != test.valid || !test.valid && (len(f.Issues) != 1 || f.Issues[0].Code != "invalid_checkbox") {
 			t.Fatalf("%#v: %+v", test, f)
 		}
 		var out bytes.Buffer
@@ -243,6 +315,15 @@ func TestDateControl(t *testing.T) {
 		var want time.Time
 		if ok {
 			want = time.Date(2024, 2, 29, 0, 0, 0, 0, time.UTC)
+		}
+		if !ok {
+			code := "invalid_date"
+			if len(raw) > 1 {
+				code = "multiple"
+			}
+			if len(f.Issues) != 1 || f.Issues[0].Code != code {
+				t.Fatal(raw, f.Issues)
+			}
 		}
 		if valid != ok || got != want {
 			t.Fatal(raw, got, f)

@@ -1,7 +1,6 @@
 package web
 
 import (
-	"errors"
 	"html/template"
 	"net/url"
 	"strconv"
@@ -14,7 +13,11 @@ import (
 type Field struct {
 	ID, Name, Label, Value, Error, Kind string
 	Checked                             bool
-	column, parseError                  string
+	column, parseCode, parseError       string
+}
+
+func (f *Field) reject(code, message string) {
+	f.parseCode, f.parseError, f.Error = code, message, message
 }
 
 // Is reports whether the field uses the named control kind.
@@ -28,6 +31,7 @@ type Form[T any] struct {
 	Action    string
 	Fields    []Field
 	Summary   []string
+	Issues    []model.Issue
 	scope     string
 	key       func(model.Attribute[T]) (string, bool)
 	denied    bool
@@ -88,8 +92,7 @@ func Checkbox[T any](f *Form[T], col model.TypedField[T, bool], label string, in
 		var err error
 		field.Checked, err = params.Checkbox(f.submitted[field.Name])
 		if err != nil {
-			field.parseError = "Enter a valid checkbox value."
-			field.Error = field.parseError
+			field.reject("invalid_checkbox", "Enter a valid checkbox value.")
 		}
 	}
 	return field.Checked
@@ -113,19 +116,18 @@ func bindField[T any, V string | int32 | int64 | time.Time](f *Form[T], col mode
 		if err != nil {
 			switch {
 			case len(raw) > 1:
-				field.parseError = "Submit only one value."
+				field.reject("multiple", "Submit only one value.")
 			case kind == "date":
-				field.parseError = "Enter a valid date (YYYY-MM-DD)."
-			case errors.Is(err, strconv.ErrRange) || errors.Is(err, strconv.ErrSyntax):
-				field.parseError = "Enter a whole number."
+				field.reject("invalid_date", "Enter a valid date (YYYY-MM-DD).")
+			case kind == "integer":
+				field.reject("not_an_integer", "Enter a whole number.")
 			default:
-				field.parseError = "Enter a valid value."
+				field.reject("invalid", "Enter a valid value.")
 			}
 			// Browsers erase malformed dates from native date inputs.
 			if kind == "date" && field.Value != "" {
 				field.Kind = "text"
 			}
-			field.Error = field.parseError
 		}
 	}
 	return value
@@ -159,22 +161,52 @@ func Integer[T any, V int32 | int64](f *Form[T], col model.TypedField[T, V], lab
 	return bindField(f, col, label, "integer", strconv.FormatInt(int64(initial), 10), initial)
 }
 
-// Valid merges model errors while preserving more specific parsing failures.
+// Valid replaces Issues with the permission error, parsing failures in
+// control order and model issues in validation order. A rejected raw value
+// takes precedence over validation of the resulting zero value.
 func (f *Form[T]) Valid(errs model.Errors[T]) bool {
-	valid := errs.Len() == 0
-	f.Summary = nil
+	f.Issues = nil
 	if f.denied {
-		valid = false
-		f.Summary = append(f.Summary, "Field is not permitted.")
+		f.Issues = append(f.Issues, model.Issue{Code: "unpermitted", Message: "Field is not permitted."})
 	}
 	for i := range f.Fields {
 		field := &f.Fields[i]
-		field.Error = field.parseError
-		if field.Error != "" {
-			valid = false
+		if field.parseCode != "" {
+			f.Issues = append(f.Issues, model.Issue{Field: field.column, Code: field.parseCode, Message: field.parseError})
 		}
 	}
 	for issue := range errs.All() {
+		if !f.parseFailed(issue.Field) {
+			f.Issues = append(f.Issues, issue)
+		}
+	}
+	f.Localize(nil)
+	return len(f.Issues) == 0
+}
+
+func (f *Form[T]) parseFailed(name string) bool {
+	for i := range f.Fields {
+		field := &f.Fields[i]
+		if name != "" && field.column == name && field.parseCode != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// Localize rebuilds field errors and the summary from the last Valid call.
+// Return an empty string to use the original message. A nil function restores
+// all defaults. Issues and submitted values are unchanged.
+func (f *Form[T]) Localize(message func(model.Issue) string) {
+	f.Summary = nil
+	for i := range f.Fields {
+		f.Fields[i].Error = ""
+	}
+	for _, issue := range f.Issues {
+		var text string
+		if message != nil {
+			text = message(issue)
+		}
 		attached := false
 		for i := range f.Fields {
 			field := &f.Fields[i]
@@ -182,20 +214,21 @@ func (f *Form[T]) Valid(errs model.Errors[T]) bool {
 				continue
 			}
 			attached = true
-			// A parsed zero may itself violate validation. Report the parse error first.
-			if field.parseError != "" {
-				continue
-			}
 			if field.Error != "" {
 				field.Error += " "
 			}
-			field.Error += issue.Message
+			if text == "" {
+				text = issue.Message
+			}
+			field.Error += text
 		}
 		if !attached {
-			f.Summary = append(f.Summary, issue.String())
+			if text == "" {
+				text = issue.String()
+			}
+			f.Summary = append(f.Summary, text)
 		}
 	}
-	return valid
 }
 
 // Templates supplies shared escaped field, CSRF and method partials.

@@ -354,8 +354,12 @@ costs were unmeasured.
 
 [Stockroom](examples/store/locale_test.go) submits a Canadian French edit,
 recovers malformed input on 422 and retains the locale on a 409 reload link.
-[Chromium](examples/store/testdata/products.mjs) checks the language switch,
-raw value and accessible error. The locale belongs to this edit. A later
+Malformed, negative and repeated quantities get distinct messages and
+leave the product and restock queue unchanged. [Chromium](examples/store/testdata/products.mjs)
+checks the language switch, raw value and accessible error for malformed
+and negative quantities. [Active Model](web/testdata/form_errors.rb) and
+[Grail](web/form_test.go) compare two errors on one field and a base error
+through an English–French–English switch with fixture translations. The locale belongs to this edit. A later
 request without it gets English. This example covers two fields and one
 staff report, without a framework translation catalog.
 

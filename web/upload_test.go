@@ -86,6 +86,9 @@ func TestMultipartControls(t *testing.T) {
 			if f.Valid(model.Errors[product]{}) != (key == "" || key == "photo") {
 				t.Fatal(key, f)
 			}
+			if (key == "product[active]" || key == "product[name]") && (len(f.Issues) != 1 || f.Issues[0].Code != "unexpected_file") {
+				t.Fatal(key, f.Issues)
+			}
 			for _, field := range f.Fields {
 				if (field.Error != "") != (field.Name == key) {
 					t.Fatal(key, field)

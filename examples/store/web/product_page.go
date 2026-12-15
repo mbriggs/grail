@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/mbriggs/grail/examples/store/inventory"
+	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -113,19 +114,33 @@ func (c *productsController) prepareEditor(p *productEditor) {
 		c.Alert = "Ce produit a changé. Rechargez la dernière version avant de sauvegarder."
 	}
 	p.Form.Action += "?locale=fr-CA"
+	p.Form.Localize(frenchProductError)
 	for i := range p.Form.Fields {
 		field := &p.Form.Fields[i]
 		switch field.Name {
 		case "product[inventory_count]":
 			field.Label = "Quantité en stock"
-			if field.Error != "" {
-				field.Error = "Entrez un nombre entier positif ou nul."
-			}
 		case "product[name]":
 			field.Label = "Nom du produit"
-			if field.Error != "" {
-				field.Error = "Entrez un nom de produit valide."
-			}
 		}
 	}
+}
+
+func frenchProductError(issue model.Issue) string {
+	switch issue.Code {
+	case "multiple":
+		return "Soumettez une seule valeur."
+	case "unexpected_file":
+		return "Entrez du texte au lieu d’un fichier."
+	case "not_an_integer":
+		return "Entrez un nombre entier."
+	case "blank":
+		return "Entrez un nom de produit."
+	case "invalid":
+		if issue.Field == "inventory_count" {
+			return "La quantité en stock ne peut pas être négative."
+		}
+		return "Entrez un nom de produit valide."
+	}
+	return ""
 }

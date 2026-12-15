@@ -28,8 +28,8 @@ handlers for streaming and other paths where they are simpler.
   stage flash and headers through render failures. [Campfire](../COVERAGE.md#controller-dispatch)
   keeps shared room guards and checks [private validators](view-study.md#timeline-revalidation)
   before rendering. Verification covers redirects, frames and failed writes.
-- [ ] **Forms and errors.** Share permitted fields between the controller
-  and view. Carry field codes through localized rejection and redisplay.
+- [ ] **Forms and errors.** Stockroom shares permitted fields between the
+  controller and view and [retains codes through localized rejection](../COVERAGE.md#regional-editor).
   Use a real partial edit to evaluate `Apply` and `ApplyJSON`. Compare
   list, checkbox, multipart and nested collection handling. Retire
   duplicate binding paths and unused surface where evidence supports it.

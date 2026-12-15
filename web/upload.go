@@ -15,8 +15,7 @@ func (f *Form[T]) CheckMultipart(form *multipart.Form) {
 	for i := range f.Fields {
 		field := &f.Fields[i]
 		if len(form.File[field.Name]) != 0 {
-			field.parseError = "Expected a text value."
-			field.Error = field.parseError
+			field.reject("unexpected_file", "Expected a text value.")
 		}
 	}
 }
