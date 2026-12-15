@@ -93,3 +93,25 @@ func TestLostLeaseBackoff(t *testing.T) {
 		}
 	})
 }
+
+type failedRelease struct {
+	refreshStore
+	failure error
+}
+
+func (s failedRelease) release(ctx context.Context, _, _ string) error {
+	if _, bounded := ctx.Deadline(); !bounded || ctx.Err() != nil {
+		return errors.New("cleanup requires a fresh bounded context")
+	}
+	return s.failure
+}
+
+func TestLeaseCleanupFailure(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	renewal, cleanup := errors.New("renewal"), errors.New("cleanup")
+	err := releaseLease(ctx, failedRelease{failure: cleanup}, "key", "token", renewal)
+	if !errors.Is(err, renewal) || !errors.Is(err, cleanup) {
+		t.Fatal(err)
+	}
+}

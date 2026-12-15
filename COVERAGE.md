@@ -60,6 +60,21 @@ source changes. Explicit low-level callers require migration.
 [PostgreSQL link deletion](record/through_test.go) checks absent and single
 links, cardinality errors on duplicates and preservation of other edges.
 
+## Failed cache renewals
+
+[PostgreSQL and SQLite triggers](cache/renewal_test.go) reject an
+extension only when the old and new lease tokens match. Delaying the
+claim reply on PostgreSQL and the pool checkout on SQLite reproduced
+a stranded token for both cold and populated keys. The regression
+checks the token count before a successor runs, the previous value,
+and publication without a lease wait. A second history expires the
+first owner's lease and blocks its failed loader until the successor
+is working. Removing the token predicate with a SQLite overlay lost
+the successor's value. [Cleanup failure](cache/wait_test.go) checks
+both error identities and a bounded context after cancellation.
+This covers a confirmed claim. A lost reply to the initial claim can
+still leave a lease until expiry.
+
 ## CLI configuration and generated form tests
 
 [CLI tests](cmd/grail/safety_test.go) run a compiled application that

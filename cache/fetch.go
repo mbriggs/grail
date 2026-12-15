@@ -142,18 +142,20 @@ func waitForLease(ctx context.Context, during EventKind, p refreshStore, key, to
 	}
 }
 
+// A failed renewal or loader still owns the committed claim unless
+// another writer replaced its token. Release even on cancellation.
+func releaseLease(ctx context.Context, p refreshStore, key, token string, cause error) error {
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	return errors.Join(cause, p.release(cleanup, key, token))
+}
+
 func fill(ctx context.Context, during EventKind, p refreshStore, key string, token string, options FetchOptions, load func(context.Context) ([]byte, error)) (value []byte, err error) {
 	published := false
 	defer func() {
-		if published {
-			return
+		if !published {
+			err = releaseLease(ctx, p, key, token, err)
 		}
-		// Release even on panic or cancellation. Keep the previous expired value
-		// available for subsequent stale reads if it was a refresh.
-		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
-		defer cancel()
-		release := p.release(cleanup, key, token)
-		err = errors.Join(err, release)
 	}()
 	value, err = generate(ctx, during, load)
 	if err != nil {

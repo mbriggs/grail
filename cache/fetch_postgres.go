@@ -20,6 +20,9 @@ func (p Postgres) claim(ctx context.Context, key string, token string, options F
 	if err == nil && n == 1 && time.Since(start) >= options.Lease/2 {
 		n, err = p.affected(ctx, `UPDATE grail_cache.entries SET refresh_until=clock_timestamp()+$4::interval
  WHERE namespace=$1 AND key=$2 AND refresh_token=$3`, p.Namespace, entryKey(key), token, options.Lease)
+		if err != nil {
+			return false, releaseLease(ctx, p, key, token, err)
+		}
 	}
 	return n == 1, err
 }

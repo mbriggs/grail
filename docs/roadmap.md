@@ -17,9 +17,7 @@ still untested. Link the regression in [coverage](../COVERAGE.md) or
 Move capability requests to the relevant workflow below. A proposed patch
 in the review is a hypothesis.
 
-- [ ] **Recover leases and queued work.** Fail renewal after a successful
-  cache claim on each engine. Verify a successor can load and a late
-  cleanup cannot release its lease. Cancel a SQLite job waiting for the
+- [ ] **Recover queued work.** Cancel a SQLite job waiting for the
   writer. Check redelivery, invalid pollers and handler failures. Force
   batch serialization failure inside a PostgreSQL caller transaction.
 - [ ] **Keep realtime delivery bounded.** Check SQLite batch timestamps

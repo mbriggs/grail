@@ -65,6 +65,10 @@ github.com/mbriggs/grail/job.TestGraceTransactionalRollback
 github.com/mbriggs/grail/job.TestGracePreservesProgressAndReservation
 github.com/mbriggs/grail/job.TestDispatchPlans
 github.com/mbriggs/grail/job.TestDispatchCapacityUpgrade
+github.com/mbriggs/grail/cache.TestPostgresRenewalFailure
+github.com/mbriggs/grail/cache.TestSQLiteRenewalFailure
+github.com/mbriggs/grail/cache.TestLateLeaseRelease
+github.com/mbriggs/grail/cache.TestLeaseCleanupFailure
 github.com/mbriggs/grail/cache.TestCacheLifetime
 github.com/mbriggs/grail/cache.TestMaintainSQLite
 github.com/mbriggs/grail/cable.TestSharedFanout
