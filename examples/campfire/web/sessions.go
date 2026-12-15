@@ -11,6 +11,7 @@ import (
 	"grail/cable"
 	"grail/examples/campfire/chat"
 	"grail/internal/dispatch"
+	"grail/internal/errtree"
 	"grail/web"
 )
 
@@ -131,7 +132,7 @@ func (a *app) signIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token, err := chat.SignIn(r.Context(), a.db, email, r.PostForm.Get("password"), d)
-	if errors.Is(err, chat.ErrUnauthorized) {
+	if errtree.Single(err) && errors.Is(err, chat.ErrUnauthorized) {
 		rejected.render(w, r, "login", 401)
 		return
 	}

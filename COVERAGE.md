@@ -448,6 +448,14 @@ keep those statuses. Failed rollbacks return 500 and report both causes
 once. The tracer cancels before sending the statement. [Lost server replies](docs/formal.md#interrupted-postgresql-commits)
 are a separate check.
 
+[Campfire credential races](examples/campfire/credential_rollback_test.go)
+hold an email change open until PostgreSQL confirms that sign-in or reset
+is waiting on the user row. After the change commits, a clean rejection
+returns 401 or redirects to request a fresh link. Cancelling ROLLBACK
+formerly produced those same responses. Both routes now return 500,
+report the rejection and cleanup error together and set neither a session
+nor a reset notice.
+
 The [constraint trial](examples/store/inventory/constraint_experiment_test.go)
 maps a failed CHECK before rollback. A clean rollback leaves a single
 failure with both typed issues and a native cause. Closing the connection

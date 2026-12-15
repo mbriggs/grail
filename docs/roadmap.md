@@ -387,6 +387,9 @@ can involve a package, editable generated code or a library integration.
   cover throttling, capture rollback and retry, single use and session
   rotation. [Chromium](../examples/campfire/testdata/password_reset.mjs)
   follows the link back to the requested profile and checks cookie cleanup.
+  [Concurrent email changes](../examples/campfire/credential_rollback_test.go)
+  invalidate sign-in and reset attempts. Distinguish failed rollback
+  from ordinary rejection on both routes.
 - [x] **Editable sessions trial.** [Two fresh apps](../COVERAGE.md#editable-session-handlers)
   exercised login, session binding, revocation, expiry and throttling.
   [Scaffold tests](../cmd/grail/new_test.go) preserve controller edits
