@@ -65,7 +65,8 @@ independent of the renderer's measured value.
   [inverse identity and query counts](../ACTIVE_RECORD.md#behavior-and-evidence)
   and [filtered pages](../record/association_join_rails_test.go). Mixed
   targets and [three-hop reads](../record/through_test.go) have explicit
-  solutions. Neither proves generated cross-package traversal. A filtered
+  solutions. Neither proves generated cross-package traversal. [Session lookup](../COVERAGE.md#sessions-across-tabs)
+  joins one owner without a second snapshot. A filtered
   parent page and the children subsequently loaded are distinct contracts.
 * **Writes.** [Nested histories](../record/nested_history_test.go),
   [dependent destruction](../record/dependent_test.go) and [counter histories](../record/counter_history_test.go)

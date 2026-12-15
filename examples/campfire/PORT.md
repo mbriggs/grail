@@ -252,12 +252,27 @@ the replacement cookie yet.
 
 ## Session activity
 
+Upstream `Authentication::SessionLookup` caches a session and its user
+together and accepts only active users. Grail checks the digest and user
+status in [one PostgreSQL statement](chat/session.go). With a separate
+preload, a revoked session could inherit a role granted in the same commit
+as its deletion. [The HTTP test](session_snapshot_test.go) commits that
+change on a second connection immediately after the first query.
+
+The join uses the generated tables' pinned projections and pgx positional
+decoding in the same order. Only these complete rows use the application's
+generated snapshot functions. They are private to the model package.
+A [revision check](session_snapshot_test.go) compares every field with a
+named preload. See [cost and limits](../../COVERAGE.md#sessions-across-tabs).
+Revocation can still follow the read. Sensitive writes need their own
+authorization check inside the transaction.
+
 Upstream `Session#resume` checks a one-hour interval before recording the
 device. Two Grail requests could both pass that check and the waiting
 request would overwrite the first update. [Resume](chat/session.go)
 now matches the observed activity timestamp in the write. It reloads the
 session and owner after the write attempt, including when another request
-won. That adds two reads only when a refresh is due. The [concurrency
+won. A refresh adds one conditional update and one joined read. The [concurrency
 test](session_activity_test.go) checks the stored device and the session
 returned across refresh, rollback, sign-out and ban.
 

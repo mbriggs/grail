@@ -9,16 +9,15 @@ A checked item moves to the [coverage ledger](../COVERAGE.md) with its
 regression and limits. Earlier trials remain in the [view study](view-study.md),
 [record study](record.md) and [formal investigation](formal.md).
 
-## Now · Read a session and its user from one snapshot
+## Now · Load room notification settings without a second snapshot
 
-- [ ] **Campfire session lookup.** [Resume](../examples/campfire/chat/session.go)
-  currently reads the session and user separately. Force a revocation
-  and account change between reads. Compare Campfire's SessionLookup and
-  Rails singular eager loading. Test a single joined read using public Go
-  APIs. Preserve tracked rows, active-user checks, hourly activity refresh
-  and revocation during refresh. Count statements on the HTTP path and
-  measure application and build costs before generalizing the approach.
-  State what can still change after the lookup.
+- [ ] **Campfire room preferences.** Compare [membership loading](../examples/campfire/chat/involvement.go)
+  with upstream RoomScoped and the [session join](../examples/campfire/PORT.md#session-activity).
+  Force membership removal and a room change between reads. Test an
+  existing typed projection of just the fields the form needs. Verify
+  direct and shared room choices, missing access, submission after
+  removal, rollback and broadcast counts. Count HTTP statements. Use the
+  result to judge whether a second workflow needs joined tracked rows.
 
 ## Before release · Operate a port
 

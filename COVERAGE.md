@@ -760,8 +760,8 @@ excludes database and socket I/O.
 [Room request counts](examples/campfire/timeline_queries_test.go) check
 the purpose of upstream Campfire’s `Message.with_presentation` preloads.
 For the latest room page with two alternating authors, a boost and a
-distinct shortcode per message, pgx traced six queries when empty and
-ten with 1, 20, 40 or 41 messages on both visits. The test bounds
+distinct shortcode per message, pgx traced five queries when empty and
+nine with 1, 20, 40 or 41 messages on both visits. The test bounds
 nonempty pages by the single-message request and checks the visible
 message and boost counts. This includes authentication and excludes
 fixture writes, background work, server-side statements and socket traffic.
@@ -865,6 +865,30 @@ form entries and saves all eight combinations of three settings. This
 covers scalar checkboxes with a hidden fallback. Lists use separate names.
 
 ## Sessions across tabs
+
+[Campfire lookup](examples/campfire/PORT.md#session-activity) reads the
+session and owner together. The [two-connection regression](examples/campfire/session_snapshot_test.go)
+revokes the session while promoting its user. The old preload showed
+administrator controls to a member. Starting with a deactivated user and
+reactivating during revocation also returned 200 even though the session
+was never valid during the request. The account page now takes two queries
+for the member and one for the rejected session, down from three in each
+case. Both tests add an unknown column to each table before the request.
+[Live Active Record](examples/campfire/testdata/session.rb) uses a single
+`eager_load` query for the singular association and agrees on acceptance
+for active, banned and deactivated users. This checks Rails' joined read,
+not the consistency of upstream Campfire's record cache.
+
+The change adds 31 application Go lines, no framework or generated lines
+and no public API. The cost is coupling to the generated projection order
+and package-local revision functions. The [benchmark](examples/campfire/chat/reads_test.go)
+resumes a fresh session through a local PostgreSQL pool. Across three
+2,000-iteration runs on Go 1.27.3 darwin/arm64, median time went from
+41.8 to 19.3 µs, bytes per lookup from 9,168 to 4,311 and allocations
+from 110 to 36. Three `bin/bench-compile chat` runs each gave medians of
+4.648 and 4.637 seconds with overlapping ranges. The archive grew from
+206,984,884 to 207,665,718 bytes (0.33%). These measurements exclude
+activity refresh, remote latency and cache hits in the upstream app.
 
 [Concurrent activity refresh](examples/campfire/session_activity_test.go)
 blocks a second Campfire request behind an uncommitted session update.

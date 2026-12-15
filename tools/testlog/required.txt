@@ -158,3 +158,6 @@ github.com/mbriggs/grail/examples/store/inventory.TestMailProvider
 github.com/mbriggs/grail/mailbox.TestPurgeBatchPlan
 github.com/mbriggs/grail/mailbox.TestPurgeBatchContention
 github.com/mbriggs/grail/examples/store.TestReplyBacklog
+github.com/mbriggs/grail/examples/campfire.TestSessionSnapshot
+github.com/mbriggs/grail/examples/campfire.TestSessionActivity
+github.com/mbriggs/grail/examples/campfire.TestSessionRevisions

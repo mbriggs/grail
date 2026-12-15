@@ -220,3 +220,24 @@ func TestFileOriginal(t *testing.T) {
 		t.Fatal("aliased file", d.Names())
 	}
 }
+
+func BenchmarkResume(b *testing.B) {
+	ctx := b.Context()
+	db := testdb.Postgres(b, os.DirFS("../db/migrate"))
+	_, err := db.Exec(ctx, `INSERT INTO users(name,email_address,password_digest) VALUES ('Ada','ada@example.org','unused')`)
+	if err != nil {
+		b.Fatal(err)
+	}
+	token := rand.Text()
+	_, err = Sessions.Create(ctx, db, Sessions.UserID.Set(1), Sessions.TokenDigest.Set(tokenDigest(token)), Sessions.UserAgent.Set("bench"), Sessions.IPAddress.Set("127.0.0.1"))
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		s, err := Resume(ctx, db, token, Device{})
+		if err != nil || s.User == nil || s.User.Name != "Ada" {
+			b.Fatal(err)
+		}
+	}
+}

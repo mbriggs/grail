@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -97,16 +98,46 @@ func Resume(ctx context.Context, db record.DB, token string, d Device) (Session,
 	return activeSession(ctx, db, digest)
 }
 
+// Read the session and its user at one statement snapshot. Both subqueries
+// pin the generated fields in struct order, even during additive migrations.
+var sessionSQL = sync.OnceValues(func() (string, error) {
+	sessions, sa, err := Sessions.SQL()
+	if err != nil {
+		return "", err
+	}
+	users, ua, err := Users.SQL()
+	if err != nil {
+		return "", err
+	}
+	if len(sa)+len(ua) != 0 {
+		return "", errors.New("expected unfiltered session and user tables")
+	}
+	return "SELECT s.*,u.* FROM (" + sessions + ") s JOIN (" + users + ") u ON u.id=s.user_id WHERE s.token_digest=$1 AND u.status='active'", nil
+})
+
 func activeSession(ctx context.Context, db record.DB, digest string) (Session, error) {
-	s, err := Sessions.Where(Sessions.TokenDigest.Eq(digest)).Preload(Sessions.User).First(ctx, db)
+	query, err := sessionSQL()
+	if err != nil {
+		return Session{}, err
+	}
+	rows, err := db.Query(ctx, query, digest)
+	if err != nil {
+		return Session{}, err
+	}
+	type pair struct {
+		Session
+		User
+	}
+	result, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[pair])
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Session{}, ErrUnauthorized
 	}
 	if err != nil {
 		return Session{}, err
 	}
-	if s.User == nil || s.User.Status != "active" {
-		return Session{}, ErrUnauthorized
-	}
-	return s, nil
+	// Capture only the complete, generated rows before linking the graph.
+	snapshotSession(&result.Session)
+	snapshotUser(&result.User)
+	result.Session.User = &result.User
+	return result.Session, nil
 }
