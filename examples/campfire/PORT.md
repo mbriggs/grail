@@ -636,3 +636,37 @@ per page after collection, holding 4,000 messages across pages (800
 for the formatted case) with the source strings already live. This
 isolates additional retention during a wait. The formatted workload
 is a sensitivity check, not an estimate of typical conversation traffic.
+
+### Inline readers
+
+An in-place Go 1.27.3 overlay at 39f9e89 compared three display paths.
+All used the same Campfire resolver keyed by verified GlobalID. A callback
+kept a token map in application code. Independent documents verified each
+distinct token per message. A batch scan shared that map for the duration
+of the scan and kept the verified IDs in slot order on each document.
+Invalid slots kept their positions and rendered as unavailable. Ordinary
+messages reused the first parse.
+
+Under the race detector, all three matched the [existing trial](web/inline_test.go)
+for HTML and text in two rooms with different memberships, including
+tampered signatures. Each mixed page took one PostgreSQL query. An ordinary
+message took zero. A direct single-document read also matched both rooms.
+
+The table uses the first three workloads above, with the same two signed
+tokens repeated across paragraphs. Each cell gives median µs, bytes and
+allocations per page over five 300 ms runs. All paths use the page loop
+even for one paragraph. Prebuilt labels replace SQL for timing.
+
+| Paragraphs with slots / total | Callback | Independent documents | Batch scan |
+| --- | ---: | ---: | ---: |
+| 1 / 1 | 11.6, 21,943, 175 | 11.7, 22,235, 178 | 11.6, 22,231, 178 |
+| 4 / 40 | 91.4, 283,650, 1,535 | 104.2, 301,689, 1,758 | 92.6, 289,611, 1,598 |
+| 40 / 40 | 348.2, 744,879, 5,176 | 465.0, 895,442, 7,095 | 355.1, 765,103, 5,493 |
+
+Excluding shared lookup, the callback needed 49 application lines.
+Independent documents took 29 and a batch scan 25. A direct single read
+took 11. The document trial added 71 framework lines for scanning and
+display including both entry points. It generated no code. It still
+needs storage and editor semantics. This trial measured neither build
+cost nor an end-to-end timeline. A page of entirely distinct tokens
+would remove the opportunity to share verification across messages.

@@ -1126,8 +1126,36 @@ representation private. Start by retaining source and verified references,
 then reparse for output. Reuse the initial output for messages without
 slots. [Holding parsed nodes](examples/campfire/PORT.md#inline-lookup-memory)
 saved 13 µs on a mixed page but retained an extra 1.24 MB during lookup
-on the heavily formatted page. Compare application code for single-message
-and page reads before choosing.
+on the heavily formatted page.
+
+The [reader comparison](examples/campfire/PORT.md#inline-readers) favors
+a batch entry point for timelines alongside the simple single read.
+The callback used fewer allocations but left token handling in each
+application. Scanning independently repeated signature work even with
+one SQL lookup. For a page from one room, use the same resolver as above.
+
+```go
+docs, err := richtext.ScanMany(bodies, attachables)
+if err != nil {
+    return err
+}
+var ids []string
+for _, doc := range docs {
+    ids = append(ids, doc.References()...)
+}
+labels, err := room.VisibleLabels(ctx, db, ids)
+if err != nil {
+    return err
+}
+for i, doc := range docs {
+    cards[i].Body = doc.Display(labels).HTML
+}
+```
+
+Keep verification local to this scan. Resolve visibility separately per
+room even when two rooms contain the same signed ID. The trial returned
+errors on the second parse. Use the simpler display signature above only
+if successful scanning guarantees that rendering cannot fail.
 Remove the internal trial bridge when integrating the chosen approach.
 
 Campfire must also decide what search remembers. The trial's body column
