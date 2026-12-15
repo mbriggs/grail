@@ -4,9 +4,10 @@ The [design principles](../DESIGN.md#governing-principles) govern this
 roadmap. Reviews suggest work. Prioritize it by the application behavior
 at risk, the evidence we can establish and the complexity we can remove.
 
-Both **Now** tracks are complete. Finish the typed query baseline (D25)
-and SQLite module merge (D21) before expanding public APIs. Then follow
-Stockroom and Campfire requests through controllers, views and forms.
+The **Now** and **Next** tracks are complete. Follow Stockroom and
+Campfire requests through controllers, views and forms, starting with
+dispatch. Use the [fixed workloads](record.md#pointer-tag-baseline)
+to assess the cost of new public APIs.
 Fix reproduced correctness defects as they surface. Close items with
 evidence in the [coverage ledger](../COVERAGE.md), [record specification](record.md)
 or [view study](view-study.md). Keep choices in the
@@ -24,7 +25,7 @@ verification optimization. Preserve a short local feedback loop.
   exit 17 after a complete passing stream also failed the external gate.
   A stream alone cannot reveal a package that never started.
 - [x] **Run every reference comparison.** [External verification](../bin/verify)
-  now runs both modules. A strict run passed the previously omitted browser
+  runs every package. A strict run passed the previously omitted browser
   tests for directs, closed rooms and emoji and the Rails polynomial delay,
   association join, bit, hstore and network comparisons. [Nightly CI](../.github/workflows/reference.yml)
   uses a frozen Ruby bundle and Playwright’s matching Chrome for Testing.
@@ -36,7 +37,7 @@ verification optimization. Preserve a short local feedback loop.
   and equal-sized changes to the zero-coverage set. The gate includes the
   scorer. [Review new gaps](../CORRECTNESS.md#running-the-checks) by identity.
 - [x] **Check the supported build matrix.** [CI](../.github/workflows/verify.yml)
-  runs both race suites on the shared Go 1.27 minimum with PostgreSQL
+  runs the race suite on the Go 1.27 minimum with PostgreSQL
   and SQLite, Windows cross-builds and pinned lint checks.
   A local macOS run took
   7.2 seconds to install the frozen bundle and 15.3 seconds for a warm
@@ -123,12 +124,11 @@ unless a reproduced crash, silent write or data loss warrants interruption.
   exercised two resources, invalid and valid submissions and a validation
   edit. [Scaffold tests](../cmd/grail/scaffold_test.go) reproduce the partial
   write and check that repairing the directory permits a retry.
-- [ ] **SQLite module boundary.** The [single-module and consumer trials](../COVERAGE.md#sqlite-module-trial)
-  passed without PostgreSQL. Both module layouts compile pgx.
-  [Merge the SQLite example into the root module](../DECISIONS.md#d21-use-one-go-module-for-grail-and-its-examples)
-  and use one driver version. Remove duplicate verification steps. Confirm
-  root tests run the required SQLite cases and standalone scaffold tests
-  still exercise both engines.
+- [x] **SQLite module boundary.** [One module](../DECISIONS.md#d21-use-one-go-module-for-grail-and-its-examples)
+  runs all 88 required tests, including ten in the SQLite example.
+  [The example and standalone apps](../COVERAGE.md#sqlite-module-trial)
+  exercise the checkout CLI and generated app wrapper respectively.
+  SQLite record builds still include pgx.
 
 ## Next · Settle persistence and input contracts
 

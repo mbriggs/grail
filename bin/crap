@@ -1,5 +1,4 @@
 #!/bin/sh
-# Both modules contribute coverage of the shared runtime.
 set -eu
 cd "$(dirname "$0")/.."
 case "${GORACE:-}" in
@@ -25,65 +24,25 @@ if [ "$#" -eq 0 ]; then
     go build -o "$tmp/testlog" ./tools/testlog
     go build -o "$tmp/crap" ./tools/crap
 
-    run_suite() {
-        (cd "$1" && go test -json -shuffle=on -race -count=1 -parallel=6 -covermode=atomic -coverpkg="$2" -coverprofile="$tmp/$3.out" ./...) >"$tmp/$3.events"
-    }
-    check_log() {
-        events=$1
-        req=$2
-        set --
-        if [ -n "$req" ]; then
-            set -- "$@" -require "$req"
-        fi
-        if [ "${GRAIL_VERIFY_NO_SKIPS:-}" = 1 ]; then
-            set -- "$@" -no-skips
-        fi
-        "$tmp/testlog" "$@" <"$events"
-    }
-
-    run_suite . ./... main &
-    pid_main=$!
-    run_suite examples/sqlite grail/... sqlite &
-    pid_sqlite=$!
-
     failed=0
-    if ! wait "$pid_main"; then
-        check_log "$tmp/main.events" "" >&2 || true
-        failed=1
+    go test -json -shuffle=on -race -count=1 -parallel=6 -covermode=atomic -coverpkg=./... \
+        -coverprofile="$tmp/main.out" ./... >"$tmp/events" || failed=1
+
+    set --
+    if [ -n "${GRAIL_VERIFY_REQUIRED:-}" ]; then
+        set -- -require "$GRAIL_VERIFY_REQUIRED"
     fi
-    if ! wait "$pid_sqlite"; then
-        check_log "$tmp/sqlite.events" "" >&2 || true
-        failed=1
+    if [ "${GRAIL_VERIFY_NO_SKIPS:-}" = 1 ]; then
+        set -- "$@" -no-skips
     fi
+    "$tmp/testlog" "$@" <"$tmp/events" >&2 || failed=1
     if [ "$failed" -ne 0 ]; then
         exit 1
     fi
-
-    tail -n +2 "$tmp/sqlite.out" >> "$tmp/main.out"
-    check_log "$tmp/main.events" "${GRAIL_VERIFY_REQUIRED:-}" >"$tmp/main.log" 2>&1 &
-    pid_main_log=$!
-    check_log "$tmp/sqlite.events" "${GRAIL_VERIFY_SQLITE_REQUIRED:-}" >"$tmp/sqlite.log" 2>&1 &
-    pid_sqlite_log=$!
-
-    crap_failed=0
-    if ! "$tmp/crap" $mode --zero-baseline tools/crap/zero.txt --include-nested --coverprofile "$tmp/main.out"; then
-        crap_failed=1
-    fi
-    log_failed=0
-    if ! wait "$pid_main_log"; then
-        log_failed=1
-    fi
-    if ! wait "$pid_sqlite_log"; then
-        log_failed=1
-    fi
-    cat "$tmp/main.log" >&2
-    cat "$tmp/sqlite.log" >&2
-    if [ "$log_failed" -ne 0 ] || [ "$crap_failed" -ne 0 ]; then
-        exit 1
-    fi
+    "$tmp/crap" $mode --zero-baseline tools/crap/zero.txt --coverprofile "$tmp/main.out"
     exit 0
 elif [ "$#" -ne 2 ] || [ "$1" != --coverprofile ]; then
-    echo 'usage: bin/crap [--report|--zero-cov] [--coverprofile MERGED_PROFILE]' >&2
+    echo 'usage: bin/crap [--report|--zero-cov] [--coverprofile PROFILE]' >&2
     exit 2
 fi
-go run ./tools/crap $mode --zero-baseline tools/crap/zero.txt --include-nested "$@"
+go run ./tools/crap $mode --zero-baseline tools/crap/zero.txt "$@"

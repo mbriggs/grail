@@ -1,6 +1,6 @@
 # SQLite inventory
 
-This example generates its own [inventory package](inventory/records.gen.go) from a SQLite file. It uses the pure Go modernc.org/sqlite driver in a separate Go 1.27 module. No PostgreSQL server or DATABASE_URL is needed. The CLI, application and Go tests use an embedded SQLite driver. The application embeds the [migration files](db/migrate) and checks for pending changes when it opens the file.
+This example generates its own [inventory package](inventory/records.gen.go) from a SQLite file. It uses the pure Go modernc.org/sqlite driver from the [root module](../../go.mod). No PostgreSQL server or DATABASE_URL is needed. The CLI, application and Go tests use an embedded SQLite driver. The application embeds the [migration files](db/migrate) and checks for pending changes when it opens the file.
 
 ## Generate and test
 
@@ -8,15 +8,15 @@ From this directory, create a disposable database, generate records and check fo
 
 ```sh
 db=$(mktemp)
-go tool grail db:migrate --sqlite "$db"
-go tool grail db:check --sqlite "$db"
-go tool grail db:inspect --sqlite "$db"
-go tool grail db:generate --sqlite "$db"
-go tool grail db:generate --sqlite "$db" --check
+go run ../../cmd/grail db:migrate --sqlite "$db"
+go run ../../cmd/grail db:check --sqlite "$db"
+go run ../../cmd/grail db:inspect --sqlite "$db"
+go run ../../cmd/grail db:generate --sqlite "$db"
+go run ../../cmd/grail db:generate --sqlite "$db" --check
 go test -race -count=1 ./...
 ```
 
-The root test command skips nested Go modules. Run the last command here separately. The tests compare the checked-in source against the embedded driver's catalog, including the exact order of scan destinations.
+The root `go test ./...` also runs these tests. The tests compare the checked-in source against the embedded driver's catalog, including the exact order of scan destinations.
 
 ## Use the generated API
 
@@ -168,7 +168,7 @@ The [rotation test](sheet_test.go) reads an existing sheet during a key change a
 
 ## Current scope
 
-Inspection and generation open an existing file read-only. To initialize from the [schema snapshot](db/schema.sql) and apply pending migrations, run `go tool grail db:prepare --sqlite "$db"` on a fresh file. See [SQLite migrations](../../MIGRATIONS.md#sqlite) for rollback and rebuild behavior. Job processing and the Stockroom HTTP application remain separate work. SQLite support currently covers ordinary tables and views in main. Virtual and shadow tables are excluded.
+Inspection and generation open an existing file read-only. To initialize from the [schema snapshot](db/schema.sql) and apply pending migrations, run `go run ../../cmd/grail db:prepare --sqlite "$db"` on a fresh file. See [SQLite migrations](../../MIGRATIONS.md#sqlite) for rollback and rebuild behavior. Job processing and the Stockroom HTTP application remain separate work. SQLite support currently covers ordinary tables and views in main. Virtual and shadow tables are excluded.
 
 SQLite INTEGER maps to int64. Unknown numeric declarations and untyped columns use any. Nullable columns use pointers. The example driver decodes DATE, DATETIME and TIMESTAMP into time.Time. See [SQLite timestamp bindings](../../AREL.md#sqlite-timestamp-bindings) before upgrading an existing database. Other database/sql drivers may require different timestamp configuration. Existing values that violate the declared type can fail to scan.
 

@@ -54,7 +54,7 @@ for reference comparisons, fault injection, fuzzing and cost checks.
 | A peer that ignores WebSocket close cannot hold up server drain | [Socket checks](actioncable/server_test.go) exercise a non-reading peer, normal close codes and literal origin checks | Application cleanup hooks must still return |
 | Stopping a session suppresses late replies and revoking a stream interrupts waiting producers | [Socket interruptions](actioncable/interruption_test.go) exercise four callback boundaries, failed cleanup and cancellation after the peer sees welcome but before the server write returns. [Virtual time](actioncable/disconnect_test.go) checks cancellation while the writer is unavailable. | Frames already handed to the socket, network failure during disconnect |
 | SQLite compound queries preserve operand scope and pagination | [SQLite execution](arel/sqlite_execution_test.go) checks result rows, recursion, literal patterns, insert conflicts and rejected syntax | Arbitrary nested projections and recursive query shapes |
-| SQLite timestamp equality and range boundaries agree with writes | [Arel](arel/sqlite_execution_test.go) walks seven instants one row at a time from a native default. [SQLite inventory](examples/sqlite/touch_later_test.go) checks a generated predicate after a deferred touch with a second driver version. | Mixed legacy encodings |
+| SQLite timestamp equality and range boundaries agree with writes | [Arel](arel/sqlite_execution_test.go) walks seven instants one row at a time from a native default. [SQLite inventory](examples/sqlite/touch_later_test.go) checks a generated predicate after a deferred touch with the shared SQLite driver. | Mixed legacy encodings |
 | SQLite DATE columns preserve the caller’s day across UTC midnight | [Arel](arel/sqlite_execution_test.go) checks direct and expression predicates, aggregates, windows and priority ordering in two zones. [Generated models](recordgen/testdata/sqlite_test.go) check raw stored values, date primary keys and equality after a touch. | Untyped SQL, arbitrary function results and legacy timestamps stored in DATE columns |
 | Composite cursor bounds select the expected rows in both directions | [512 database checks](arel/batch_bound_test.go) compare PostgreSQL and SQLite results to a three-bit rank model for every direction, pivot and inclusive or exclusive endpoint. | Non-null integers. The planner still chooses the access path. |
 | Batch walks check all page shapes before calling user code | [1,512 compiler comparisons](record/internal/batch/batch_test.go) and boundary cases in [Stockroom](examples/store/batches_test.go) and [SQLite](examples/sqlite/batches_test.go) | Assumes native driver limits. The visitor owns any additional filters and assignments. |
@@ -101,11 +101,11 @@ for reference comparisons, fault injection, fuzzing and cost checks.
 
 ## Running the checks
 
-Run `bin/verify` from a checkout. Fast mode runs 64 required tests across nine
-root packages plus 10 required tests in `examples/sqlite` with the race detector
+Run `bin/verify` from a checkout. Fast mode runs 74 required tests across ten
+packages, including 10 in `examples/sqlite`, with the race detector
 and shuffled test order. Full mode adds 14 required checks across Campfire,
-Stockroom, `recordgen` and `richtext` (88 required tests across both modules),
-then runs `go vet`, both repository-wide race suites and the CRAP gate. Fast and full
+Stockroom, `recordgen` and `richtext` (88 required tests total),
+then runs `go vet`, the repository-wide race suite and the CRAP gate. Fast and full
 modes check package-qualified test names through [testlog](tools/testlog/main.go),
 attaching each package's `shuffle=SEED` directly to its summary and failure lines.
 A required skip, a missing required test or a smaller history set fails the run.
@@ -138,20 +138,20 @@ bin/verify report --zero-cov
 ```
 
 [CI](.github/workflows/verify.yml) runs `bin/verify minimum` and `bin/verify fuzz`
-on pushes and pull requests. Minimum mode runs the full check for both
-modules with the exact Go version in [go.mod](go.mod). Use `bin/verify full`
-to run the same checks with your current Go toolchain. CI cross-builds both
-modules for Windows amd64 without running the binaries. It also runs
-[golangci-lint](.golangci.yml) on both modules for staticcheck SA diagnostics,
+on pushes and pull requests. Minimum mode runs the full check
+with the exact Go version in [go.mod](go.mod). Use `bin/verify full`
+to run the same checks with your current Go toolchain. CI cross-builds all
+packages for Windows amd64 without running the binaries. It also runs
+[golangci-lint](.golangci.yml) for staticcheck SA diagnostics,
 HTTP response body leaks and duration multiplication.
 
 `bin/verify fuzz` discovers every `Fuzz*` target
-across both modules and fuzzes each one for five seconds by default.
+in the module and fuzzes each one for five seconds by default.
 Full mode lists skipped tests and fails on unexpected skips. Only missing external
 reference dependencies are optional, and the required histories always fail on skips.
 
 [Reference CI](.github/workflows/reference.yml) runs `bin/verify external` on a
-nightly schedule and manual dispatch. It runs both modules with the race
+nightly schedule and manual dispatch. It runs all packages with the race
 detector and rejects skipped tests and skipped packages. Go also emits a
 package skip for directories with no test files. The checker distinguishes
 these by Go's `[no test files]` diagnostic. There is no separate list of
@@ -178,8 +178,8 @@ go test -race ./job -run '^TestLeaseHistories$/^PYR$' -count=1 -v
 go test ./migrate -run '^$' -fuzz '^FuzzSQLiteRebuildHeader$' -fuzztime 30s
 ```
 
-The [gate](bin/crap) runs both Go modules with the race detector and merges
-their statement coverage. A function scoring above 30 fails the check.
+The [gate](bin/crap) runs `go test -race` with one atomic coverage profile
+for all packages. A function scoring above 30 fails the check.
 The scorer checks itself under the same threshold. A [real Go profile](tools/crap/testdata/closures/closures.go)
 tests that a callback's branches and statements belong to its own score.
 Constructing a callback counts toward the enclosing function. Invoking its

@@ -42,9 +42,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: grail/go.mod
-          cache-dependency-path: |
-            grail/go.sum
-            grail/examples/sqlite/go.sum
+          cache-dependency-path: grail/go.sum
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: '4.0.10'

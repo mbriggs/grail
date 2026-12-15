@@ -67,25 +67,19 @@ if [ "$mode" = fuzz ]; then
     esac
 
     targets="$tmp/fuzz-targets"
-    : >"$targets"
-    for mod in . examples/sqlite; do
-        (
-            cd "$mod"
-            for pkg in $(go list ./...); do
-                dir=$(go list -f '{{.Dir}}' "$pkg")
-                for f in "$dir"/*_test.go; do
-                    [ -f "$f" ] || continue
-                    awk -v mod="$mod" -v pkg="$pkg" '
-                        /^func Fuzz[A-Za-z0-9_]+\(/ {
-                            name=$2
-                            sub(/\(.*/, "", name)
-                            print mod "\t" pkg "\t" name
-                        }
-                    ' "$f"
-                done
-            done
-        ) >>"$targets"
-    done
+    go list -f '{{.ImportPath}} {{.Dir}}' ./... >"$tmp/packages"
+    while read -r pkg dir; do
+        for f in "$dir"/*_test.go; do
+            [ -f "$f" ] || continue
+            awk -v pkg="$pkg" '
+                /^func Fuzz[A-Za-z0-9_]+\(/ {
+                    name=$2
+                    sub(/\(.*/, "", name)
+                    print pkg "\t" name
+                }
+            ' "$f"
+        done
+    done <"$tmp/packages" >"$targets"
     sort -u "$targets" -o "$targets"
     count=$(wc -l <"$targets" | tr -d ' ')
     if [ "$count" -lt 18 ]; then
@@ -94,7 +88,6 @@ if [ "$mode" = fuzz ]; then
     fi
     echo "fuzzing $count targets (fuzztime=$fuzztime parallel=$fuzz_parallel jobs=$fuzz_jobs)"
 
-    idx=0
     active=0
     failed=0
     pids=''
@@ -117,15 +110,11 @@ if [ "$mode" = fuzz ]; then
         names=''
         active=0
     }
-    while IFS='	' read -r mod pkg fn; do
+    while IFS='	' read -r pkg fn; do
         [ -n "$fn" ] || continue
-        idx=$((idx + 1))
         active=$((active + 1))
         log="$tmp/fuzz-${active}.log"
-        (
-            cd "$mod"
-            go test "$pkg" -run '^$' -fuzz "^${fn}$" -fuzztime="$fuzztime" -parallel="$fuzz_parallel"
-        ) >"$log" 2>&1 &
+        go test "$pkg" -run '^$' -fuzz "^${fn}$" -fuzztime="$fuzztime" -parallel="$fuzz_parallel" >"$log" 2>&1 &
         pids="${pids:+$pids }$!"
         names="${names:+$names
 }$pkg.$fn"
@@ -144,13 +133,9 @@ if [ "$mode" = fuzz ]; then
 fi
 
 # Start static vet checks before initializing PostgreSQL so they finish during cluster boot.
-pid_vet_main=''
-pid_vet_sqlite=''
 if [ "$mode" = full ]; then
-    go vet ./... >"$tmp/vet-main.log" 2>&1 &
-    pid_vet_main=$!
-    (cd examples/sqlite && go vet ./...) >"$tmp/vet-sqlite.log" 2>&1 &
-    pid_vet_sqlite=$!
+    go vet ./... >"$tmp/vet.log" 2>&1 &
+    pid_vet=$!
 fi
 
 start_postgres() {
@@ -208,20 +193,17 @@ if [ "$mode" = external ]; then
         exit 2
     fi
 
-    # Run both modules so new reference tests participate regardless of name or file.
     go build -o "$tmp/testlog" ./tools/testlog
     set --
     if [ -z "${GRAIL_PLAYWRIGHT:-}" ]; then
         echo "note: GRAIL_PLAYWRIGHT unset; excluding browser tests" >&2
         set -- -skip '^Test(Browser|LiveBrowsers)'
     fi
-    for mod in . examples/sqlite; do
-        if ! (cd "$mod" && go test -json -race -shuffle=on -count="$repeat" "$@" ./...) >"$tmp/ext.events"; then
-            "$tmp/testlog" -no-skips <"$tmp/ext.events" || true
-            exit 1
-        fi
-        "$tmp/testlog" -no-skips <"$tmp/ext.events"
-    done
+    if ! go test -json -race -shuffle=on -count="$repeat" "$@" ./... >"$tmp/ext.events"; then
+        "$tmp/testlog" -no-skips <"$tmp/ext.events" || true
+        exit 1
+    fi
+    "$tmp/testlog" -no-skips <"$tmp/ext.events"
     exit 0
 fi
 
@@ -288,8 +270,8 @@ grail/cache.TestCacheLifetime
 grail/cache.TestMaintainSQLite
 grail/cable.TestSharedFanout
 grail/cable.TestSharedCancelRetry
-grail/web.TestShutdownDrainsActiveRequest'
-sqlite_required='grail/examples/sqlite.TestSQLiteDuplicateOwners
+grail/web.TestShutdownDrainsActiveRequest
+grail/examples/sqlite.TestSQLiteDuplicateOwners
 grail/examples/sqlite.TestSQLiteLinkCardinality
 grail/examples/sqlite.TestRepeatedProductConflict
 grail/examples/sqlite.TestPlacementTransfer
@@ -299,7 +281,7 @@ grail/examples/sqlite.TestScopedDeferredTouches
 grail/examples/sqlite.TestDeferredCategoryHistories
 grail/examples/sqlite.TestGeneratedProduct
 grail/examples/sqlite.TestSQLiteSchemaSnapshot'
-set -- ./actioncable ./arel ./record ./record/sqlite ./migrate ./job ./cache ./cable ./web
+set -- ./actioncable ./arel ./record ./record/sqlite ./migrate ./job ./cache ./cable ./web ./examples/sqlite
 if [ "$mode" = full ]; then
     required="$required
 grail/examples/campfire.TestRoomFormSubmissions
@@ -328,27 +310,10 @@ run_required() {
     shift
     go build -o "$tmp/testlog" ./tools/testlog
     pattern=$(test_pattern "$required")
-    sqlite_pattern=$(test_pattern "$sqlite_required")
-
-    (go test -json -race -shuffle=on -count="$runs" -run "^Test($pattern)$" "$@" >"$tmp/req-main.events") &
-    pid_req_main=$!
-    (cd examples/sqlite && go test -json -race -shuffle=on -count="$runs" -run "^Test($sqlite_pattern)$" ./... >"$tmp/req-sqlite.events") &
-    pid_req_sqlite=$!
-
-    req_failed=0
-    if ! wait "$pid_req_main"; then
-        "$tmp/testlog" -require "$required" -repeat "$runs" <"$tmp/req-main.events" || true
-        req_failed=1
-    elif ! "$tmp/testlog" -require "$required" -repeat "$runs" <"$tmp/req-main.events"; then
-        req_failed=1
-    fi
-    if ! wait "$pid_req_sqlite"; then
-        "$tmp/testlog" -require "$sqlite_required" -repeat "$runs" <"$tmp/req-sqlite.events" || true
-        req_failed=1
-    elif ! "$tmp/testlog" -require "$sqlite_required" -repeat "$runs" <"$tmp/req-sqlite.events"; then
-        req_failed=1
-    fi
-    return "$req_failed"
+    failed=0
+    go test -json -race -shuffle=on -count="$runs" -run "^Test($pattern)$" "$@" >"$tmp/req.events" || failed=1
+    "$tmp/testlog" -require "$required" -repeat "$runs" <"$tmp/req.events" || failed=1
+    return "$failed"
 }
 
 if [ "$mode" = fast ]; then
@@ -361,17 +326,9 @@ if [ "$repeat" -gt 1 ]; then
 fi
 
 failed=0
-if ! GRAIL_VERIFY_REQUIRED="$required" \
-    GRAIL_VERIFY_SQLITE_REQUIRED="$sqlite_required" \
-    bin/crap; then
-    failed=1
-fi
-if [ -n "$pid_vet_main" ] && ! wait "$pid_vet_main"; then
-    cat "$tmp/vet-main.log" >&2
-    failed=1
-fi
-if [ -n "$pid_vet_sqlite" ] && ! wait "$pid_vet_sqlite"; then
-    cat "$tmp/vet-sqlite.log" >&2
+GRAIL_VERIFY_REQUIRED="$required" bin/crap || failed=1
+if ! wait "$pid_vet"; then
+    cat "$tmp/vet.log" >&2
     failed=1
 fi
 exit "$failed"

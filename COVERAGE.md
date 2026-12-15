@@ -25,10 +25,10 @@ source changes. Explicit low-level callers require migration.
 links, cardinality errors on duplicates and preservation of other edges.
 
 The [build matrix](.github/workflows/verify.yml) was exercised locally on
-macOS. Go 1.27.0 passed the full race suites with 78 required root tests
-and 10 required SQLite example tests. Both modules and freshly generated
+macOS. Go 1.27.0 passed the race suite with 88 required tests,
+including 10 SQLite example tests. Grail and freshly generated
 PostgreSQL and SQLite apps rejected a forced Go 1.26.11 toolchain.
-Both modules cross-built for Windows amd64 and passed golangci-lint
+Grail and its examples cross-built for Windows amd64 and passed golangci-lint
 v2.16.0. A temporary
 negative fixture triggered SA4006, bodyclose and durationcheck.
 
@@ -333,6 +333,19 @@ the scaffold's second implementation of assignment selection.
 
 ## SQLite module trial
 
+The [merged example](examples/sqlite/README.md) and CLI use
+modernc.org/sqlite v1.64.0. With database URLs unset, the example passed
+`go test -race -count=1 ./examples/sqlite/...` from the root. From the
+example directory, `go run ../../cmd/grail` migrated a fresh file and
+passed both the pending migration and generated source checks. Its
+dependency graph still includes 12 pgx packages.
+
+The single fast gate passed all 74 checks twice. The Go 1.27.0 full
+gate ran the same 88 package-qualified checks as the two-module version,
+including ten in the SQLite example. [Standalone apps](cmd/grail/new_test.go)
+exercise both engines through generated modules with GOWORK disabled,
+including a validation edit, a second scaffold and regeneration.
+
 Before the Go 1.27 minimum, the nested example passed with database
 URLs unset on Go 1.27.3 with
 modernc.org/sqlite v1.64.0 (requires Go 1.26). A Go overlay hid its go.mod
@@ -505,7 +518,7 @@ their initial miss in [typed repairs](cache/values_test.go) and
 | rails/activestorage and rails/actiontext | Blob lifecycle, services, transformations, inline attachments and rich text beyond [Action Text fragment conversion](richtext/plain_text_test.go), [wrapper removal and edit stability](richtext/content_test.go) and [Campfire media](examples/campfire/media_test.go) |
 | rails/railties and rails/guides | Application lifecycle, configuration, generators, commands, testing support and documentation |
 
-Run the root suite with GRAIL_TEST_URL pointing to a disposable PostgreSQL cluster. Run the nested examples/sqlite module separately. Include vet, race checks, regenerated-source checks and adversarial integration cases for changed boundaries.
+Run the root suite with GRAIL_TEST_URL pointing to a disposable PostgreSQL cluster. The root suite includes the SQLite example. Include vet, race checks, regenerated-source checks and adversarial integration cases for changed boundaries.
 
 [Reference CI](.github/workflows/reference.yml) uses a [frozen bundle](tools/reference/Gemfile)
 with Active Support loaded from the sibling checkout. The [continuation

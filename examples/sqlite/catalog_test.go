@@ -85,7 +85,7 @@ func TestGeneratedProduct(t *testing.T) {
 	}
 	defer db.Close()
 	// Exercise the same package selection and framework table exclusions as db:generate.
-	cmd := exec.CommandContext(ctx, "go", "tool", "grail", "db:generate", "--check", "--sqlite", path)
+	cmd := exec.CommandContext(ctx, "go", "run", "../../cmd/grail", "db:generate", "--check", "--sqlite", path)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
@@ -145,7 +145,7 @@ func TestSQLiteSchemaSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(committed, want) {
-		t.Fatal("examples/sqlite/db/schema.sql is stale; run go tool grail db:schema:dump --sqlite")
+		t.Fatal("examples/sqlite/db/schema.sql is stale; run go run ../../cmd/grail db:schema:dump --sqlite")
 	}
 
 	restoredPath := filepath.Join(dir, "restored.db")
