@@ -74,7 +74,15 @@ charset conversion or content inspection.
 
 ## Recovery and retention
 
-Inspect failures without printing the raw mail.
+Relay database failures report under `grail.mailbox.relay`. Exhausted
+handlers report under `grail.mailbox.route` with `receipt_id` after the
+outermost managed commit. A rollback or lost commit reply suppresses that
+notification. A caller-owned raw pgx transaction can only report an
+attempt (`grail.mailbox.attempt`). Ordinary bounces are quiet.
+
+Custom subscribers receive the cause, which may contain private mail.
+The default logger omits error text and stacks. Inspect failed receipts
+directly when delivery of a report is uncertain.
 
 ```sql
 SELECT id, processed_at FROM grail_mailbox.inbound_emails

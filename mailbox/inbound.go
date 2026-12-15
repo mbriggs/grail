@@ -11,6 +11,7 @@ import (
 	"mime"
 	"net/http"
 	"net/mail"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -62,6 +64,7 @@ func (relay Relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 	default:
 		if _, err := Receive(r.Context(), relay.DB, raw); err != nil {
+			reportFailure(r.Context(), "grail.mailbox.relay", err, nil)
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
@@ -110,6 +113,13 @@ func finish(ctx context.Context, tx pgx.Tx, id int64, from, to string) error {
 	return err
 }
 
+func reportFailure(ctx context.Context, source string, cause error, fields report.Fields) {
+	if !report.Enabled(ctx) {
+		ctx = report.WithSubscriber(ctx, "log", report.Log(nil, "receipt_id"))
+	}
+	report.Send(context.WithoutCancel(ctx), cause, report.Options{Source: source, Unhandled: true, Fields: fields})
+}
+
 // On rejection or exhaustion the job runner has already rolled back the
 // handler and its processing flag before committing the terminal status.
 func terminal(status string) func(context.Context, pgx.Tx, *int64, job.Stop) error {
@@ -117,7 +127,19 @@ func terminal(status string) func(context.Context, pgx.Tx, *int64, job.Stop) err
 		if id == nil {
 			return stop.Cause
 		}
-		return finish(ctx, tx, *id, "pending", status)
+		if err := finish(ctx, tx, *id, "pending", status); err != nil || status != "failed" {
+			return err
+		}
+		fields := report.Fields{"receipt_id": strconv.FormatInt(*id, 10)}
+		err := record.AfterCommit(tx, func() {
+			reportFailure(ctx, string(route), stop.Cause, fields)
+		})
+		if errors.Is(err, record.ErrUnmanagedTransaction) {
+			// A raw pgx transaction may still roll back. Report only the attempt.
+			reportFailure(ctx, "grail.mailbox.attempt", stop.Cause, fields)
+			return nil
+		}
+		return err
 	}
 }
 

@@ -165,6 +165,9 @@ github.com/mbriggs/grail/examples/store.TestRetrospectiveReport
 github.com/mbriggs/grail/examples/store.TestReportWindows
 github.com/mbriggs/grail/job/sqlite.TestInvalidPollers
 github.com/mbriggs/grail/job/sqlite.TestTransactionalDelivery
+github.com/mbriggs/grail/mailbox.TestMailboxReports
+github.com/mbriggs/grail/mailbox.TestRelayReport
+github.com/mbriggs/grail/mailbox.TestUnmanagedAttemptReport
 github.com/mbriggs/grail/mailbox.TestMIMEDelivery
 github.com/mbriggs/grail/mailbox.TestRelayHeaderMultiplicity
 github.com/mbriggs/grail/mailbox.TestRelayCommitReply

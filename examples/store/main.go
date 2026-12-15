@@ -108,7 +108,7 @@ func storeRoutes(db record.DB, current, fallback string) (http.Handler, error) {
 }
 
 func runWorker(ctx context.Context, db *pgxpool.Pool, command string, transport http.RoundTripper) error {
-	ctx = report.WithSubscriber(ctx, "log", report.Log(nil, "queue", "attempt", "job_id", "operation"))
+	ctx = report.WithSubscriber(ctx, "log", report.Log(nil, "queue", "attempt", "job_id", "operation", "receipt_id"))
 	m, err := restockMailer(transport)
 	if err != nil {
 		return err
