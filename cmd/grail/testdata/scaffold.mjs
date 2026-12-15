@@ -4,15 +4,16 @@ import {createRequire} from "node:module"
 const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const browser = await chromium.launch({channel: process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
 try {
-  const page = await browser.newPage()
+  const context = await browser.newContext()
+  const page = await context.newPage()
   page.setDefaultTimeout(5000)
   const email = page.getByLabel("Email")
   const bio = page.getByLabel("Bio")
   const text = '\nTea & </textarea><i>coffee</i>\n'
-  async function submit(status, method) {
+  async function submit(button, status, method) {
     const [response] = await Promise.all([
       page.waitForResponse(r => r.request().isNavigationRequest() && r.request().method() === "POST"),
-      page.getByRole("button", {name: method === "DELETE" ? "Delete Person" : "Save Person"}).click()
+      page.getByRole("button", {name: button}).click()
     ])
     assert.equal(response.status(), status)
     const fields = new URLSearchParams(response.request().postData())
@@ -24,23 +25,55 @@ try {
   await page.goto(process.argv[2] + "/people")
   await page.getByRole("link", {name: "New Person"}).click()
   await bio.fill(text)
-  await submit(422)
+  await submit("Save Person", 422)
   assert.equal(await email.getAttribute("aria-invalid"), "true")
   assert.equal(await bio.inputValue(), text)
   assert.equal(await page.locator("i").count(), 0)
   await email.fill("ada@example.org")
-  await submit(303)
+  await submit("Save Person", 303)
   const show = page.url()
   assert.match(show, /\/people\/\d+$/)
   assert.equal(await page.locator("dd").last().textContent(), text)
   await page.getByRole("link", {name: "Edit Person"}).click()
   assert.equal(await bio.inputValue(), text)
   await bio.fill("Updated")
-  await submit(303, "PATCH")
+  await submit("Save Person", 303, "PATCH")
   assert.equal(await page.locator("dd").last().textContent(), "Updated")
-  await submit(303, "DELETE")
+  await submit("Delete Person", 303, "DELETE")
   assert.equal(await page.getByText("No records yet.").count(), 1)
   assert.equal((await page.goto(show)).status(), 404)
+
+  await page.goto(process.argv[2] + "/products/new")
+  const name = page.getByLabel("Name")
+  const count = page.getByLabel("Inventory count")
+  await name.fill("Tea")
+  await count.fill("7")
+  await submit("Save Product", 303)
+  const product = page.url()
+  const reader = await context.newPage()
+  await page.getByRole("link", {name: "Edit Product"}).click()
+  const proposed = 'Tea & "coffee"'
+  await name.fill(proposed)
+  for (const [raw, message] of [
+    ['7"><i>bad</i>', "Enter a whole number."],
+    ["9223372036854775808", "Enter a whole number."],
+    ["-1", "Cannot have negative stock."]
+  ]) {
+    await count.fill(raw)
+    await submit("Save Product", 422, "PATCH")
+    assert.equal(page.url(), product)
+    assert.equal(await name.inputValue(), proposed)
+    assert.equal(await count.inputValue(), raw)
+    assert.equal(await count.getAttribute("aria-invalid"), "true")
+    assert.equal(await count.evaluate(el => el.ariaDescribedByElements[0].textContent), message)
+    assert.equal(await page.locator("i").count(), 0)
+    await reader.goto(product)
+    assert.deepEqual(await reader.locator("dd").allTextContents(), ["Tea", "7"])
+  }
+  await count.fill("0")
+  await submit("Save Product", 303, "PATCH")
+  assert.equal(page.url(), product)
+  assert.deepEqual(await page.locator("dd").allTextContents(), [proposed, "0"])
 } finally {
   await browser.close()
 }

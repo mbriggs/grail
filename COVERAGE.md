@@ -764,11 +764,15 @@ The [measurements](docs/view-study.md#scalar-form-binding) exclude uploads
 and list controls.
 
 With `GRAIL_PLAYWRIGHT` set, the same shops run a [Chromium flow](cmd/grail/testdata/scaffold.mjs)
-against the generated People routes after adding a second resource and
+against the generated People and Products routes after adding a second resource and
 regenerating records. Reject a blank email, keep the leading blank line
 and literal closing textarea tag in the bio, correct the email, then
 edit and delete. Check the POST status, one CSRF token and the expected
 method override on every submission. Reload the deleted member for a 404.
+On Product edit, submit malformed markup, integer overflow and negative
+stock. Each 422 must retain both fields, associate the right error with
+the count and leave the original values visible in a second tab. Correct
+the count to zero and verify both edits on the redirected page.
 The [test server](cmd/grail/testdata/browser.go) uses the generated test's
 PostgreSQL transaction or temporary SQLite file. It bypasses application
 startup and exercises the current html/template scaffold.
