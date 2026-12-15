@@ -73,16 +73,16 @@ func Test<%.Controller%>(t *testing.T){
  <%if not .SQLite%>if db==nil{t.Skip("set GRAIL_APP_TEST_URL to run the database requests")}<%end%>
  request(base+"/9223372036854775807",url.Values{"_method":{"PUT"}},404)
  values:=url.Values{
- <%range .Fields%>"<%$.Scope%>[<%.Column%>]":{"<%.Example%>"},
+ <%range .Fields%>"<%$.Scope%>[<%.Column%>]":<%if eq .Type "bool"%>{"0","1"}<%else%>{"<%.Example%>"}<%end%>,
  <%end%>}
  path:=request(base,values,303).Header().Get("Location")
  request(base,nil,200)
  request(path,nil,200)
  request(path+"/edit",nil,200)
  values.Set("_method","PATCH")
- values.Set("<%.Scope%>[<%(index .Fields 0).Column%>]","42")
+ <%with index .Fields 0%>values.Set("<%$.Scope%>[<%.Column%>]","<%if eq .Type "bool"%>0<%else%>42<%end%>")
  request(path,values,303)
- if !strings.Contains(request(path,nil,200).Body.String(),"<dd>42</dd>"){ t.Fatal("update did not persist") }
- request(path,url.Values{"_method":{"DELETE"}},303)
+ if !strings.Contains(request(path,nil,200).Body.String(),"<dd><%if eq .Type "bool"%>false<%else%>42<%end%></dd>"){ t.Fatal("update did not persist") }
+ <%end%>request(path,url.Values{"_method":{"DELETE"}},303)
  request(path,nil,404)
 }

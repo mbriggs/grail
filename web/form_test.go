@@ -180,3 +180,44 @@ func TestControllerSubmissions(t *testing.T) {
 		t.Fatal(w.Code)
 	}
 }
+
+func TestCheckbox(t *testing.T) {
+	type item struct {
+		Active bool `db:"active"`
+	}
+	const active = model.Field[item, bool]("active")
+	selection := params.Permit(active).WithRoot("item")
+	for _, test := range []struct {
+		raw            url.Values
+		valid, checked bool
+	}{
+		{nil, true, true},
+		{url.Values{}, false, false},
+		{url.Values{"item[active]": {"0"}}, true, false},
+		{url.Values{"item[active]": {"0", "1"}}, true, true},
+		{url.Values{"item[active]": {"1"}}, false, false},
+		{url.Values{"item[active]": {"1", "0"}}, false, false},
+		{url.Values{"item[active]": {"0", "0"}}, false, false},
+		{url.Values{"item[active]": {"0", "1", "1"}}, false, false},
+	} {
+		f := web.Bind(selection, "/items", 7, test.raw)
+		checked := web.Checkbox(&f, active, "Active", true)
+		if checked != test.checked || f.Valid(model.Errors[item]{}) != test.valid {
+			t.Fatalf("%#v: %+v", test, f)
+		}
+		var out bytes.Buffer
+		if err := web.Templates().ExecuteTemplate(&out, "controls", f); err != nil {
+			t.Fatal(err)
+		}
+		html := out.String()
+		hidden := strings.Index(html, `name="item[active]" value="0"`)
+		box := strings.Index(html, `name="item[active]" value="1" type="checkbox"`)
+		if hidden < 0 || box <= hidden || strings.Contains(html, " checked") != test.checked || strings.Contains(html, `aria-invalid="true"`) == test.valid {
+			t.Fatalf("%#v: %s", test, html)
+		}
+	}
+	f := web.Bind(selection, "/items", 7, nil)
+	if web.Checkbox(&f, model.Field[item, bool]("other"), "Other", true) || f.Valid(model.Errors[item]{}) || len(f.Fields) != 0 {
+		t.Fatal(f)
+	}
+}

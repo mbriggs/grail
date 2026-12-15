@@ -7,6 +7,7 @@ try {
   const context = await browser.newContext()
   const page = await context.newPage()
   page.setDefaultTimeout(5000)
+  const active = page.getByRole("checkbox", {name: "Active"})
   const email = page.getByLabel("Email")
   const bio = page.getByLabel("Bio")
   const text = '\nTea & </textarea><i>coffee</i>\n'
@@ -19,13 +20,19 @@ try {
     const fields = new URLSearchParams(response.request().postData())
     assert.equal(fields.getAll("authenticity_token").length, 1)
     assert.ok(fields.get("authenticity_token"))
+    if (button === "Save Person") {
+      assert.deepEqual(fields.getAll("person[active]"), method ? ["0"] : ["0", "1"])
+    }
     assert.deepEqual(fields.getAll("_method"), method ? [method] : [])
   }
 
   await page.goto(process.argv[2] + "/people")
   await page.getByRole("link", {name: "New Person"}).click()
+  assert.equal(await active.isChecked(), false)
+  await active.check()
   await bio.fill(text)
   await submit("Save Person", 422)
+  assert.equal(await active.isChecked(), true)
   assert.equal(await email.getAttribute("aria-invalid"), "true")
   assert.equal(await bio.inputValue(), text)
   assert.equal(await page.locator("i").count(), 0)
@@ -36,9 +43,12 @@ try {
   assert.equal(await page.locator("dd").last().textContent(), text)
   await page.getByRole("link", {name: "Edit Person"}).click()
   assert.equal(await bio.inputValue(), text)
+  assert.equal(await active.isChecked(), true)
+  await active.uncheck()
   await bio.fill("Updated")
   await submit("Save Person", 303, "PATCH")
   assert.equal(await page.locator("dd").last().textContent(), "Updated")
+  assert.equal(await page.locator("dd").first().textContent(), "false")
   await submit("Delete Person", 303, "DELETE")
   assert.equal(await page.getByText("No records yet.").count(), 1)
   assert.equal((await page.goto(show)).status(), 404)

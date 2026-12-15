@@ -114,7 +114,7 @@ func TestNewApp(t *testing.T) {
     if len(raw)==2 && !strings.Contains(rejected,"Submit only one value."){t.Fatal("missing duplicate error",rejected)}
  }
  path := request(base, values, 303)`)
-			inApp("generate", "scaffold", "Person", "email:string", "bio:text")
+			inApp("generate", "scaffold", "Person", "active:boolean", "email:string", "bio:text")
 			browser := os.Getenv("GRAIL_PLAYWRIGHT") != ""
 			addTest := func(name string) {
 				t.Helper()
@@ -135,6 +135,10 @@ func TestNewApp(t *testing.T) {
  t.Run("Browser", func(t *testing.T) { checkBrowser(t,handler) })`)
 			}
 			edit("web/people_test.go", `path := request(base, values, 303).Header().Get("Location")`, `
+ for _,raw:=range [][]string{nil,{"1"},{"1","0"},{"0","0"},{"0","1","1"}} {
+    rejected:=request(base,url.Values{"person[email]":{"a@example.org"},"person[bio]":{"Hi"},"person[active]":raw},422)
+    if !strings.Contains(rejected.Body.String(),"person-active-error"){t.Fatal("missing checkbox error",rejected.Body)}
+ }
  const bio="\nTea & <coffee>\n"
  values.Set("person[bio]",bio)
  path := request(base, values, 303).Header().Get("Location")

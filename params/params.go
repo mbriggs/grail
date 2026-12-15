@@ -250,6 +250,18 @@ func set[V scalar](dst *V, v value) error {
 	return nil
 }
 
+// Checkbox parses the hidden fallback followed by an optional checked control.
+// Callers handling partial edits must check for omission before calling it.
+func Checkbox(values []string) (bool, error) {
+	if len(values) == 1 && values[0] == "0" {
+		return false, nil
+	}
+	if len(values) == 2 && values[0] == "0" && values[1] == "1" {
+		return true, nil
+	}
+	return false, invalid
+}
+
 // Scalar parses one explicitly selected form field for a typed operation
 // input. Callers decide how to handle omission before conversion.
 func Scalar[V scalar](values []string) (V, error) {

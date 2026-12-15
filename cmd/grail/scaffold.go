@@ -306,6 +306,8 @@ func (r *resource) bindFields(args []string) error {
 			f.Type, f.Binder, f.Example = "string", "TextArea", "Example"
 		case "string":
 			f.Type, f.Binder, f.Example = "string", "Text", "Example"
+		case "boolean":
+			f.Type, f.Binder = "bool", "Checkbox"
 		case "integer":
 			f.Type, f.Binder, f.Example = "int32", "Integer", "7"
 			if r.SQLite {
@@ -313,7 +315,7 @@ func (r *resource) bindFields(args []string) error {
 				f.Example = "4294967296"
 			}
 		default:
-			return fmt.Errorf("unsupported scaffold field %q, use string, text or integer", arg)
+			return fmt.Errorf("unsupported scaffold field %q, use string, text, integer or boolean", arg)
 		}
 		r.Fields = append(r.Fields, f)
 	}

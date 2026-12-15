@@ -45,8 +45,15 @@ as LF and normally submit CRLF. The fields template adds one newline
 immediately after the opening tag because the HTML parser consumes it.
 Do the same in handwritten views to preserve a leading blank line.
 
+Use `web.Checkbox(&f, Products.Active, "Active", p.Active)` for a boolean.
+The hidden fallback submits `0`. Checking the box adds a following `1`.
+These are the only two accepted sequences. A missing fallback, reversed
+pair or extra value invalidates a full submission. When writing a partial
+settings handler, check for the key first and call `params.Checkbox(values)`
+only when present. This preserves omitted settings.
+
 For a partial edit, `productFields.Apply(original, r.PostForm)` retains
-omitted values and returns the original on any error. Both paths use
+omitted values and returns the original on any error. For ordinary scalar controls both paths use
 `params.Scalar`. They reject repeated scalars, malformed UTF-8 and NUL.
 HTML preserves the first submitted value for correction. Keep passwords
 out of echoing controls. Read lists such as `r.PostForm["user_ids[]"]`

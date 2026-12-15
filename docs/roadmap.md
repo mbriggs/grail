@@ -15,8 +15,8 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
    for PostgreSQL and SQLite. Add a second resource, regenerate after a
    schema change and preserve edited handlers. Use only public docs and
    imports for a new app, including its request tests. Exercise unsupported
-   formats, malformed values, conflicting checkbox submissions, file inputs
-   and secret redisplay. Scaffold a checkbox and a scalar foreign key on both
+   formats, malformed values, file inputs and secret redisplay.
+   Scaffold a scalar foreign key on both
    engines. Leave nested attributes out of this test. Verify partial-write
    recovery. Compare markup edit latency and Go rebuilds.
 

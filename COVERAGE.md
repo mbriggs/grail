@@ -433,6 +433,14 @@ validator yields 304. The previous validator retrieves the changed bytes.
 [Proxied requests](examples/campfire/proxy_test.go) fetch embedded CSS
 without creating a session or CSRF cookie.
 
+[Generated shops](cmd/grail/new_test.go) on both databases scaffold
+`active:boolean` as the first field. [Chromium](cmd/grail/testdata/scaffold.mjs)
+checks the actual ordered POST values, retained check on a rejected form,
+saved state on edit and clearing a checked value. Malformed pairs fail
+with 422. [Form tests](web/form_test.go) exercise the standalone template
+and denied fields. The parser matches Rails' hidden-first markup and rejects
+additional pairs even when the final value looks valid.
+
 [Campfire settings](examples/campfire/invitation_test.go) check malformed
 checkbox pairs over URL-encoded and multipart requests. A bad pair leaves
 the whole PostgreSQL account unchanged, even alongside a valid change.

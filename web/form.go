@@ -12,6 +12,7 @@ import (
 
 type Field struct {
 	ID, Name, Label, Value, Error, Kind string
+	Checked                             bool
 	column, parseError                  string
 }
 
@@ -56,7 +57,7 @@ func Bind[T any](selection params.Selection[T], paths Paths, id int64, values ur
 	return f
 }
 
-func bindField[T any, V string | int32 | int64](f *Form[T], col model.TypedField[T, V], label, kind, display string, initial V) V {
+func (f *Form[T]) field(col model.Attribute[T], label, kind, display string) *Field {
 	name := col.FieldName(nil)
 	var key string
 	if f.key != nil {
@@ -64,16 +65,43 @@ func bindField[T any, V string | int32 | int64](f *Form[T], col model.TypedField
 		key, ok = f.key(col)
 		if !ok {
 			f.denied = true
-			var zero V
-			return zero
+			return nil
 		}
 	} else {
 		key = f.scope + "[" + name + "]"
 	}
-	field := Field{column: name, Name: key, ID: f.scope + "-" + name, Label: label, Kind: kind, Value: display}
+	f.Fields = append(f.Fields, Field{column: name, Name: key, ID: f.scope + "-" + name, Label: label, Kind: kind, Value: display})
+	return &f.Fields[len(f.Fields)-1]
+}
+
+// Checkbox requires a hidden 0 and accepts a following 1 when checked.
+// Like other complete form fields, a missing control invalidates the form.
+func Checkbox[T any](f *Form[T], col model.TypedField[T, bool], label string, initial bool) bool {
+	field := f.field(col, label, "checkbox", "1")
+	if field == nil {
+		return false
+	}
+	field.Checked = initial
+	if f.submitted != nil {
+		var err error
+		field.Checked, err = params.Checkbox(f.submitted[field.Name])
+		if err != nil {
+			field.parseError = "Enter a valid checkbox value."
+			field.Error = field.parseError
+		}
+	}
+	return field.Checked
+}
+
+func bindField[T any, V string | int32 | int64](f *Form[T], col model.TypedField[T, V], label, kind, display string, initial V) V {
+	field := f.field(col, label, kind, display)
+	if field == nil {
+		var zero V
+		return zero
+	}
 	value := initial
 	if f.submitted != nil {
-		raw := f.submitted[key]
+		raw := f.submitted[field.Name]
 		if len(raw) == 0 {
 			raw = []string{""}
 		}
@@ -92,7 +120,6 @@ func bindField[T any, V string | int32 | int64](f *Form[T], col model.TypedField
 			field.Error = field.parseError
 		}
 	}
-	f.Fields = append(f.Fields, field)
 	return value
 }
 
@@ -176,7 +203,7 @@ func Templates() *template.Template {
 <label for="{{.ID}}">{{.Label}}</label>
 {{if fieldIs . "textarea"}}<textarea id="{{.ID}}" name="{{.Name}}"{{if .Error}} aria-invalid="true" aria-describedby="{{.ID}}-error"{{end}}>
 {{.Value}}</textarea>
-{{else}}<input id="{{.ID}}" name="{{.Name}}" value="{{.Value}}" {{if fieldIs . "integer"}}inputmode="numeric"{{else if fieldIs . "email"}}type="email"{{end}} {{if .Error}}aria-invalid="true" aria-describedby="{{.ID}}-error"{{end}}>{{end}}
+{{else}}{{if fieldIs . "checkbox"}}<input type="hidden" name="{{.Name}}" value="0" autocomplete="off">{{end}}<input id="{{.ID}}" name="{{.Name}}" value="{{.Value}}" {{if fieldIs . "checkbox"}}type="checkbox"{{if .Checked}} checked{{end}}{{else if fieldIs . "integer"}}inputmode="numeric"{{else if fieldIs . "email"}}type="email"{{end}} {{if .Error}}aria-invalid="true" aria-describedby="{{.ID}}-error"{{end}}>{{end}}
 {{if .Error}}<p class="error" id="{{.ID}}-error" role="alert">{{.Error}}</p>{{end}}
 </div>
 {{end}}{{end}}`))

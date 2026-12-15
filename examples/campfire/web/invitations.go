@@ -4,11 +4,11 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"slices"
 	"strings"
 	"time"
 
 	"grail/examples/campfire/chat"
+	"grail/params"
 	"grail/report"
 	"grail/web"
 )
@@ -64,16 +64,14 @@ func (a *app) resetCode(w http.ResponseWriter, r *http.Request, s chat.Session) 
 // setting unchanged, including when mail delivery is disabled.
 func setting(form url.Values, key string) (*bool, bool) {
 	values, present := form["account[settings]["+key+"]"]
-	switch {
-	case !present:
+	if !present {
 		return nil, true
-	case slices.Equal(values, []string{"0"}):
-		return new(false), true
-	case slices.Equal(values, []string{"0", "1"}):
-		return new(true), true
-	default:
+	}
+	checked, err := params.Checkbox(values)
+	if err != nil {
 		return nil, false
 	}
+	return &checked, true
 }
 
 func (a *app) settings(w http.ResponseWriter, r *http.Request, s chat.Session) {
