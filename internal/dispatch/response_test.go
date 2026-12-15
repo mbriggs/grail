@@ -14,6 +14,32 @@ import (
 	"grail/web"
 )
 
+func TestPrivateFormResponse(t *testing.T) {
+	handler := web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		err := dispatch.Send(r.Context(), w, func(out http.ResponseWriter) error {
+			web.ServePrivate(out, r, web.HTML, []byte("item"))
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}))
+	var tag string
+	for _, status := range []int{200, 304} {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", "/products/1", nil)
+		if tag != "" {
+			r.Header.Set("If-None-Match", tag)
+		}
+		handler.ServeHTTP(w, r)
+		h := w.Result().Header
+		tag = h.Get("ETag")
+		if w.Code != status || tag == "" || !slices.Equal(h.Values("Cache-Control"), []string{"private, no-cache"}) {
+			t.Errorf("status=%d cache=%q", w.Code, h.Values("Cache-Control"))
+		}
+	}
+}
+
 func TestPrivateResponse(t *testing.T) {
 	store, err := web.NewFlashStore[string]("notice", time.Minute, make([]byte, 32))
 	if err != nil {
@@ -78,6 +104,7 @@ func TestBufferedHeaders(t *testing.T) {
 		render := func(w http.ResponseWriter) error {
 			h := w.Header()
 			h.Add("Set-Cookie", "first=1")
+			h.Del("X-Default")
 			if explicit {
 				w.WriteHeader(201)
 			}
@@ -90,6 +117,7 @@ func TestBufferedHeaders(t *testing.T) {
 		}
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Add("Set-Cookie", "outer=0")
+			w.Header().Set("X-Default", "outer")
 			if r.URL.Path == "/direct" {
 				if err := render(w); err != nil {
 					t.Error(err)
@@ -112,7 +140,7 @@ func TestBufferedHeaders(t *testing.T) {
 			if explicit {
 				want = 201
 			}
-			if err != nil || res.StatusCode != want || string(body) != "ok" || !slices.Equal(res.Header.Values("Set-Cookie"), []string{"outer=0", "first=1"}) {
+			if err != nil || res.StatusCode != want || res.Header.Get("X-Default") != "" || string(body) != "ok" || !slices.Equal(res.Header.Values("Set-Cookie"), []string{"outer=0", "first=1"}) {
 				t.Errorf("%s explicit=%v: %d %s %v %v", path, explicit, res.StatusCode, body, res.Header, err)
 			}
 		}

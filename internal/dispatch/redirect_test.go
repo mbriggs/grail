@@ -41,7 +41,7 @@ func TestRedirect(t *testing.T) {
 	}{
 		{"GET", 0, 302}, {"HEAD", 0, 302}, {"POST", 0, 303}, {"PATCH", 0, 303}, {"DELETE", 0, 303}, {"POST", 302, 302}, {"POST", 307, 307}, {"POST", 200, 0},
 	} {
-		for _, target := range []string{"/", "/products/3?from=%2Ffoo#details", "/a%20b", "/search?q=https%3A%2F%2Fother.test", "/items#part/../section"} {
+		for _, target := range []string{"/", "/products/3?from=%2Ffoo#details", "/a%20b", "/search?q=https%3A%2F%2Fother.test", "/items#part/../section", "/rooms/1?q=a%5Cb", "/items#a%5Cb"} {
 			w := httptest.NewRecorder()
 			r := httptest.NewRequest(tc.method, "/", nil)
 			err := dispatch.Redirect(w, r, target, tc.status)

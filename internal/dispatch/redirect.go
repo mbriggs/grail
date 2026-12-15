@@ -16,7 +16,7 @@ func LocalPath(target string) bool {
 		return false
 	}
 	decoded, err := url.PathUnescape(target)
-	if err != nil || !utf8.ValidString(decoded) || strings.Contains(decoded, `\`) || strings.IndexFunc(decoded, unicode.IsControl) >= 0 {
+	if err != nil || !utf8.ValidString(decoded) || strings.Contains(target, `\`) || strings.IndexFunc(decoded, unicode.IsControl) >= 0 {
 		return false
 	}
 	path, _, _ := strings.Cut(target, "?")
@@ -27,7 +27,7 @@ func LocalPath(target string) bool {
 			return false
 		}
 	}
-	return !strings.HasPrefix(path, "//")
+	return !strings.HasPrefix(path, "//") && !strings.Contains(path, `\`)
 }
 
 // Redirect uses 303 after writes unless the application explicitly requests

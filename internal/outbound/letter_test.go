@@ -137,6 +137,8 @@ func readPart(t *testing.T, contentType, encoding string, r io.Reader) decoded {
 func TestInvalidHeaders(t *testing.T) {
 	const extra = "\r\nBcc: other@example.org"
 	for _, change := range []func(*Letter){
+		func(l *Letter) { l.Body += "\xff" },
+		func(l *Letter) { l.HTML += "\xff" },
 		func(l *Letter) { l.Subject += extra },
 		func(l *Letter) { l.Recipient += extra },
 		func(l *Letter) { l.From += extra },

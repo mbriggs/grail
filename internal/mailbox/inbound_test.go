@@ -16,6 +16,7 @@ import (
 	"grail/internal/testdb"
 	"grail/job"
 	"grail/record"
+	"grail/web"
 )
 
 func TestRelay(t *testing.T) {
@@ -23,7 +24,7 @@ func TestRelay(t *testing.T) {
 	ctx, db := t.Context(), testdb.Postgres(t, job.Migrations())
 	const source = "To: abc@example.org\r\n\r\nbody"
 	relay := Relay{DB: db, Password: "secret", MaxBytes: int64(len(source))}
-	send := func(handler Relay, password, kind, body string, want int, change func(*http.Request)) {
+	send := func(handler http.Handler, password, kind, body string, want int, change func(*http.Request)) {
 		t.Helper()
 		reader := strings.NewReader(body)
 		r := httptest.NewRequest(http.MethodPost, "https://example.org/", reader)
@@ -64,9 +65,23 @@ func TestRelay(t *testing.T) {
 	if _, err := db.Exec(ctx, `ALTER TABLE grail_jobs.pending DROP CONSTRAINT reject_mail`); err != nil {
 		t.Fatal(err)
 	}
-	for range 2 {
-		send(relay, "secret", kind, source, 204, nil)
+	proxy, err := web.TrustProxies(relay, "192.0.2.1/32")
+	if err != nil {
+		t.Fatal(err)
 	}
+	forward := func(r *http.Request) {
+		r.TLS = nil
+		r.RemoteAddr = "192.0.2.1:443"
+		r.Header.Set("X-Forwarded-For", "192.0.2.9")
+		r.Header.Set("X-Forwarded-Proto", "https")
+	}
+	send(relay, "secret", kind, source, 404, forward)
+	send(proxy, "secret", kind, source, 404, func(r *http.Request) {
+		forward(r)
+		r.Header.Set("X-Forwarded-Proto", "http")
+	})
+	send(proxy, "secret", kind, source, 204, forward)
+	send(relay, "secret", kind, source, 204, nil)
 	var raw []byte
 	if err := db.QueryRow(ctx, `SELECT source FROM inbound_emails WHERE status='pending'`).Scan(&raw); err != nil || string(raw) != source {
 		t.Fatal(raw, err)

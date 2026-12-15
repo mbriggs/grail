@@ -44,6 +44,9 @@ func ValidAddress(raw string) bool {
 // Encode accepts one bare address per header and a bare message ID.
 // The application selects a stable ID before handing bytes to a transport.
 func (l Letter) Encode(at time.Time) ([]byte, error) {
+	if !utf8.ValidString(l.Body) || !utf8.ValidString(string(l.HTML)) {
+		return nil, errors.New("invalid UTF-8 in mail body")
+	}
 	for _, raw := range []string{l.From, l.Recipient, l.ID} {
 		if !ValidAddress(raw) {
 			return nil, errors.New("invalid mailbox or message ID")

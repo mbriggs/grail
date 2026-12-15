@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"reflect"
 
@@ -76,7 +77,10 @@ func Send(ctx context.Context, w http.ResponseWriter, response Response) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	out := &buffer{header: make(http.Header)}
+	// Stage middleware defaults too, so Set, Add and Del behave as they
+	// would on the original writer without leaking failed edits.
+	headers := w.Header()
+	out := &buffer{header: headers.Clone()}
 	if err := response(out); err != nil {
 		return err
 	}
@@ -87,11 +91,10 @@ func Send(ctx context.Context, w http.ResponseWriter, response Response) error {
 		return out.err
 	}
 	if out.status == 0 {
-		out.freeze()
+		out.frozen = out.header.Clone()
 	}
-	for _, field := range out.frozen {
-		w.Header().Add(field.name, field.value)
-	}
+	clear(headers)
+	maps.Copy(headers, out.frozen)
 	if out.status != 0 {
 		w.WriteHeader(out.status)
 	}
@@ -99,11 +102,9 @@ func Send(ctx context.Context, w http.ResponseWriter, response Response) error {
 	return err
 }
 
-type field struct{ name, value string }
-
 type buffer struct {
 	header http.Header
-	frozen []field
+	frozen http.Header
 	err    error
 	body   bytes.Buffer
 	status int
@@ -121,18 +122,7 @@ func (b *buffer) WriteHeader(status int) {
 		return
 	}
 	b.status = status
-	b.freeze()
-}
-
-// The renderer may retain the map or one of its value slices. We only
-// need the ordered values for each name when publishing the response.
-func (b *buffer) freeze() {
-	b.frozen = make([]field, 0, len(b.header))
-	for name, values := range b.header {
-		for _, value := range values {
-			b.frozen = append(b.frozen, field{name, value})
-		}
-	}
+	b.frozen = b.header.Clone()
 }
 
 func (b *buffer) Write(data []byte) (int, error) {

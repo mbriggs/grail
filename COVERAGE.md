@@ -97,8 +97,9 @@ tracks the remaining browser, reference, reload and layout checks.
 [Local redirects](internal/dispatch/redirect.go) accept root-relative paths.
 They reject absolute URLs even with a matching host. Rails
 `ActionController::Redirecting#url_from` also permits matching hosts.
-Validate percent escapes once, reject controls, backslashes, network paths
-and dot segments, and preserve the serialized query and fragment. This
+Validate percent escapes once. Reject controls and literal backslashes
+anywhere. Reject network paths, dot segments and encoded backslashes in
+the path. Preserve encoded backslashes in queries and fragments. This
 avoids Go's path cleanup turning `/items#part/../section` into `/section`.
 [Redirect tests](internal/dispatch/redirect_test.go) cover failure after
 staging a cookie. [Chromium](internal/dispatch/testdata/redirect.mjs) uses
@@ -110,7 +111,11 @@ destinations. The local helper stays internal.
 
 [Buffered responses](internal/dispatch/response_test.go) match a direct
 Go server when a renderer changes a cookie slice and adds a second cookie
-after WriteHeader or the first Write. Middleware cookies survive. Following
+after WriteHeader or the first Write. Staging begins with a copy of
+middleware headers. Add preserves earlier cookies, Del removes defaults
+and Set replaces them. Through FormProtection, ServePrivate now sends
+only `private, no-cache` on both 200 and 304. Previously the middleware
+default `no-store` survived alongside it. Following
 Action Controller's `metal/head.rb`, 204, 205 and 304 reject nonempty
 bodies before the outer writer receives any headers. This includes 205
 even though Go's HTTP writer permits a body there. Use direct handlers
@@ -1257,6 +1262,15 @@ their initial miss in [typed repairs](cache/values_test.go) and
 | Generated persistence | rails/activerecord/lib/active_record/persistence.rb and associations/preloader/association.rb | [SQLite parent keys](recordgen/testdata/sqlite_test.go), [PostgreSQL projections](recordgen/testdata/association_test.go), [reordered ID and lock version through Save](examples/store/finder_test.go), [dynamic blobs](record/changes_test.go), [dialect checks](arel/sqlite_test.go), [version ownership](examples/sqlite/README.md) |
 | Migration tasks | rails/activerecord and rails/railties | [Task coverage and gaps](MIGRATIONS.md) |
 | Request and application flows | rails/guides and once-campfire | [Stockroom](examples/store/README.md) and [Campfire port ledger](examples/campfire/PORT.md) |
+
+## Mail boundaries
+
+[Relay requests](internal/mailbox/inbound_test.go) accept HTTPS directly
+and through a configured trusted proxy. A forwarded protocol alone cannot
+authorize a plain connection. A proxied delivery followed by a direct
+retry stores one receipt and one job. [Outbound encoding](internal/outbound/letter_test.go)
+rejects malformed UTF-8 in the plain and HTML alternatives before emitting
+bytes. Binary attachments remain byte-preserving. These paths are internal.
 
 ## Work remaining
 

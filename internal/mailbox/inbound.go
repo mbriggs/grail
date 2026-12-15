@@ -18,6 +18,7 @@ import (
 	"grail/internal/jobrun"
 	"grail/job"
 	"grail/record"
+	"grail/web"
 )
 
 const Schema = `CREATE TABLE inbound_emails (
@@ -40,7 +41,7 @@ type Relay struct {
 }
 
 func (relay Relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if relay.DB == nil || relay.Password == "" || relay.MaxBytes <= 0 || r.TLS == nil {
+	if relay.DB == nil || relay.Password == "" || relay.MaxBytes <= 0 || !web.IsHTTPS(r) {
 		http.NotFound(w, r)
 		return
 	}
