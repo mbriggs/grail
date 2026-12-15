@@ -345,7 +345,11 @@ product ID to revoke it. An already authorized response can finish.
 Deleting a product cascades to its attachment.
 
 Run photos.Sweep(ctx, time.Now().Add(-24*time.Hour)) periodically.
-Choose a grace period longer than the time between upload and attachment.
+Choose a grace period longer than upload, retry, thumbnail generation
+and attachment combined. In a retained directory older than the cutoff,
+the sweep removes abandoned staging names using each file's modification
+time. It leaves the original and published thumbnail alone. A writer
+stalled longer than the grace period can lose its temporary file.
 The cutoff uses directory modification time, so a previously shared
 image may be removed on the first sweep after detaching. A late attach
 fails if cleanup already removed the file. A failed sweep can be retried.

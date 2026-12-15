@@ -9,14 +9,15 @@ A checked item moves to the [coverage ledger](../COVERAGE.md) with its
 regression and limits. Earlier trials remain in the [view study](view-study.md),
 [record study](record.md) and [formal investigation](formal.md).
 
-## Now · Recover interrupted file publication
+## Now · Keep scaffold reference checks valid through a save
 
-- [ ] **Shared originals.** Exercise [SQLite photo uploads](../examples/sqlite/photos.go)
-  when the process dies after publishing an original or a thumbnail but
-  before removing its staging file. Check what survives cleanup while a
-  second product still references the original. Compare the local disk
-  lifecycle with Active Storage. Preserve valid readers and concurrent
-  uploads during cleanup and verify final reclamation after detach.
+- [ ] **Parent deletion during submission.** Exercise a generated shop
+  creating or editing a review while another connection deletes its
+  product. Compare Rails' required association and foreign key behavior.
+  Test PostgreSQL key locks and SQLite immediate transactions. Preserve
+  422 redisplay for an absent parent and [native failures](../DECISIONS.md#d53-where-should-sql-failures-become-input-errors)
+  for ambiguous writes. Check the cost in generated code and statements
+  before adopting the pattern. Keep unrelated scaffolds simple.
 
 ## Before release · Operate a port
 

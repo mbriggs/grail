@@ -370,6 +370,34 @@ The [shop guide](examples/sqlite/README.md#direct-browser-uploads) describes
 the JPEG and PNG policy. The browser case uses PNG on local disk. No remote
 provider, MD5 client or resumable upload was exercised.
 
+## Interrupted photo publication
+
+Rails' `activestorage/test/models/blob_test.rb` checks that purge preserves
+an attached blob and deletes variants after release. DiskService copies
+directly to a key. [SQLite inventory](examples/sqlite/photos.go) publishes
+checked bytes by hard link. An overlay exited two child processes after
+linking the original and thumbnail, before deferred unlink. With two
+products attached, sweeping left four names before the fix and two after.
+The extra hard links shared bytes with the originals. An interrupted
+competing PUT can also leave independent bytes.
+
+[The regression](examples/sqlite/photos_test.go) recreates both states,
+detaches one product and pauses a fresh upload through a pipe. The
+sweeper sees an old directory timestamp. It removes the three stale
+names, preserves the newer upload and both published files, and removes
+the directory after final detach. The test bounds recovery on a local
+filesystem with a [grace period](examples/sqlite/README.md#shared-product-photos).
+It does not cover power loss, remote providers or indefinite stalls.
+
+A local overlay benchmark swept two attached directories with one
+thumbnail each and no abandoned files. Three runs of 500 sweeps on
+Go 1.27.3, M5 Pro, six processors took median 42 → 80 µs, 7,991 → 12,212
+bytes and 127 → 163 allocations per sweep. The additional directory reads
+run outside the writer transaction. Each eligible directory still needs
+one reference check. The example gained 34 production lines. No new
+framework concepts, framework code or generated code. Build cost was
+unmeasured.
+
 ## Attachment downloads
 
 [Avatar replacement](examples/campfire/profile_test.go) checks the staged

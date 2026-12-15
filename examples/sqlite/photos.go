@@ -32,6 +32,7 @@ type Photos struct {
 type Photo struct{ key string }
 
 var photoDir = regexp.MustCompile(`^photo-[A-Z2-7]{26,}$`)
+var stagedPhoto = regexp.MustCompile(`^[A-Z2-7]{26,}$`)
 
 // Upload publishes immutable bytes only after checking the caller's digest.
 // Interrupted writes and unclaimed uploads are eligible for Sweep.
@@ -127,17 +128,12 @@ func (p Photos) Sweep(ctx context.Context, before time.Time) error {
 		if !entry.IsDir() || !photoDir.MatchString(key) {
 			continue
 		}
-		info, err := entry.Info()
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if err != nil {
+		if old, err := olderThan(entry, before); err != nil {
 			return err
-		}
-		if !info.ModTime().Before(before) {
+		} else if !old {
 			continue
 		}
-		_, err = sqlite.Transaction(ctx, p.DB, func(tx *sqlite.Tx) (bool, error) {
+		removed, err := sqlite.Transaction(ctx, p.DB, func(tx *sqlite.Tx) (bool, error) {
 			f := inventory.ProductPhotos
 			used, err := f.Where(f.BlobKey.Eq(key)).Exists(ctx, tx)
 			if err != nil || used {
@@ -147,6 +143,44 @@ func (p Photos) Sweep(ctx context.Context, before time.Time) error {
 		})
 		if err != nil {
 			return err
+		}
+		if !removed {
+			if err := p.sweepStaging(key, before); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func olderThan(entry fs.DirEntry, before time.Time) (bool, error) {
+	info, err := entry.Info()
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil && info.ModTime().Before(before), err
+}
+
+// A process can exit before unlinking its private name, even after
+// publication. Staging names never become attachment keys. Sweep them
+// outside the writer transaction and leave newer retries alone.
+func (p Photos) sweepStaging(key string, before time.Time) error {
+	files, err := fs.ReadDir(p.Files.FS(), key)
+	if err != nil {
+		return err
+	}
+	for _, file := range files {
+		if !file.Type().IsRegular() || !stagedPhoto.MatchString(file.Name()) {
+			continue
+		}
+		old, err := olderThan(file, before)
+		if err != nil {
+			return err
+		}
+		if old {
+			if err := p.Files.Remove(key + "/" + file.Name()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
 		}
 	}
 	return nil

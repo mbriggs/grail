@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"bytes"
+	"crypto/rand"
 	"crypto/sha256"
 	"errors"
 	"image"
@@ -154,6 +155,81 @@ func TestSharedProductPhoto(t *testing.T) {
 	get(renewed, 0)
 	if entries, err := fs.ReadDir(a.Files.FS(), "."); err != nil || len(entries) != 0 {
 		t.Fatal(entries, err)
+	}
+}
+
+// An exit after Link leaves both names for the same bytes. An interrupted
+// duplicate PUT can also leave a separate partial file in a live directory.
+func TestPhotoStagingRecovery(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	a, b := photoShop(t)
+	photo := a.upload(t, 512)
+	a.attach(t, 1, photo)
+	a.attach(t, 2, photo)
+	thumb, err := a.thumbnail(photo.key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := photo.key + "/"
+	before := time.Now().Add(-time.Hour)
+	old := before.Add(-time.Hour)
+	for _, name := range []string{"original", "256.png", ""} {
+		tmp := dir + rand.Text()
+		if name == "" {
+			err = a.Files.WriteFile(tmp, []byte("partial"), 0600)
+		} else {
+			err = a.Files.Link(dir+name, tmp)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := a.Files.Chtimes(tmp, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := inventory.ProductPhotos.Destroy(ctx, a.DB, 1); err != nil {
+		t.Fatal(err)
+	}
+
+	// Pause an identical retry after its first write. Simulate a sweep
+	// that observed the old directory timestamp before the retry began.
+	data := samplePNG(t, 512)
+	reader, writer := io.Pipe()
+	defer writer.Close()
+	done := make(chan error, 1)
+	go func() {
+		defer reader.Close()
+		done <- a.publish(reader, photoUpload{Key: photo.key, Digest: sha256.Sum256(data)})
+	}()
+	if _, err := writer.Write(data); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Files.Chtimes(photo.key, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Sweep(ctx, before); err != nil {
+		t.Fatal(err)
+	}
+	writer.Close()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	files, err := fs.ReadDir(b.Files.FS(), photo.key)
+	if err != nil || len(files) != 2 || files[0].Name() != "256.png" || files[1].Name() != "original" {
+		t.Fatal(files, err)
+	}
+	if got, err := b.thumbnail(photo.key); err != nil || !bytes.Equal(got, thumb) {
+		t.Fatal("thumbnail lost", err)
+	}
+	if _, err := inventory.ProductPhotos.Destroy(ctx, b.DB, 2); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Sweep(ctx, time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Files.Stat(photo.key); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("unclaimed directory survived", err)
 	}
 }
 
