@@ -291,13 +291,15 @@ coverage ledger. Keep a local regression for each external comparison.
   read and execution failures. Reject invalid startup, retain the last
   valid set on failed reload and recover on correction. Each render sees
   one version throughout, with its own receiver, buffers and named content.
-- [ ] **Application and cost checks.** Exercise Stockroom create and edit
-  and the full Campfire room, frame and stream in a browser. Extend the
+- [x] **Application checks.** Exercise Stockroom create and edit and the
+  full Campfire room, frame and stream in Chrome. Count queries as the
+  [timeline grows](../examples/campfire/timeline_queries_test.go).
+- [ ] **Rendering costs.** Extend the
   [rendering measurements](view-study.md#rendering-costs) to direct Go,
   standard templates and the candidate on identical output. Record cold
   validation, markup-save to browser time, Go rebuild time, generated code,
   archive size, allocations, retained memory, concurrent throughput and
-  tail latency for warm and cold caches. Count queries as the timeline grows.
+  tail latency for warm and cold caches.
 
 ## Investigate formal verification
 

@@ -245,6 +245,17 @@ Nested viewer references fail at load time for the standalone receiver.
 The [cost comparison](docs/view-study.md#request-free-message-rendering)
 excludes database and socket I/O.
 
+[Room request counts](examples/campfire/timeline_queries_test.go) check
+the purpose of upstream Campfire’s `Message.with_presentation` preloads.
+For the latest room page with two alternating authors, a boost and a
+distinct shortcode per message, pgx traced six queries when empty and
+ten with 1, 20, 40 or 41 messages on both visits. The test bounds
+nonempty pages by the single-message request and checks the visible
+message and boost counts. This includes authentication and excludes
+fixture writes, background work, server-side statements and socket traffic.
+Run `go test -v ./examples/campfire -run '^TestTimelineQueries$'` with
+`GRAIL_TEST_URL` set.
+
 [Shared fragments](internal/view/fragment_test.go) compare invalidation
 with Action View for direct, nested and unrelated dependencies. Grail also
 tracks an untaken branch.
