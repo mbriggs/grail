@@ -1,0 +1,55 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestAuthenticationPreflight(t *testing.T) {
+	t.Parallel()
+	app := cli{dir: t.TempDir(), env: map[string]string{"GRAIL_SQLITE_PATH": ""}}
+	if err := os.WriteFile(app.path("go.mod"), []byte("module example.org/shop\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeSkeleton(app.dir, resource{Module: "example.org/shop"}); err != nil {
+		t.Fatal(err)
+	}
+	path := app.path("web/routes.go")
+	original, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reject := func(args ...string) {
+		t.Helper()
+		before, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := app.run(t.Context(), append([]string{"g", "authentication"}, args...)); err == nil {
+			t.Fatal("accepted", args)
+		}
+		if after, err := os.ReadFile(path); err != nil || !bytes.Equal(before, after) {
+			t.Fatal("rewrote routes", err)
+		}
+		if files, err := filepath.Glob(app.path("db/migrate/*.sql")); err != nil || len(files) > 0 {
+			t.Fatal(files, err)
+		}
+	}
+	reject("--sqlite")
+	reject("unknown")
+	edited := strings.Replace(string(original), "return web.Forms(", "// return web.Forms(mux)\n return customForms(", 1)
+	if err := os.WriteFile(path, []byte(edited), 0644); err != nil {
+		t.Fatal(err)
+	}
+	reject()
+	if err := os.WriteFile(path, original, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(app.path("grail.json"), []byte(`{"records":[{"package":"identity","output":"identity/records.gen.go","tables":["users"]},{"package":"shop","output":"shop/records.gen.go"}]}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	reject()
+}

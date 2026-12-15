@@ -1,0 +1,96 @@
+package web
+
+import(
+ "context"
+ "errors"
+ "net/http"
+ "time"
+
+ domain "<%.Module%>/<%.Domain%>"
+ <%if .SQLite%>"database/sql"<%else%>"grail/record"<%end%>
+ "grail/cache"
+ "grail/params"
+ "grail/report"
+ "grail/web"
+)
+
+const sessionCookie="session_token"
+
+type Sessions struct{
+ ApplicationController
+ DB <%template "authDB" .%>
+ Limits web.Counter
+ userID int64
+}
+
+func(c Sessions) routes(mux *http.ServeMux, resource string){
+ c.Heading="Account"
+ c.Paths=web.Paths("/"+resource)
+ c.Limits=cache.NewMemoryCounters(1<<20)
+ login:=web.Page("session/new",(*Sessions).New)
+ account:=web.Page("session/show",(*Sessions).Show)
+ c.Views=loadViews(login,account)
+ mux.HandleFunc("GET /session/new",htmlOnly(web.Action(c,login.Run)))
+ mux.HandleFunc("POST /session",htmlOnly(web.Action(c,(*Sessions).Create)))
+ mux.HandleFunc("DELETE /session",htmlOnly(web.Action(c,(*Sessions).Destroy)))
+ mux.HandleFunc("GET /session",htmlOnly(web.Action(c,func(s *Sessions,ctx context.Context)(web.Response,error){
+ id,err:=domain.Resume(ctx,s.DB,sessionToken(s.Request))
+ if report.Single(err)&&errors.Is(err,domain.ErrUnauthorized){return s.Redirect("/session/new"),nil}
+ if err!=nil{return nil,err}
+ s.userID=id
+ return account.Run(s,ctx)
+ })))
+}
+
+func sessionToken(r *http.Request)string{
+ cookie,err:=r.Cookie(web.HostCookieName(r,sessionCookie))
+ if err!=nil{return ""}
+ return cookie.Value
+}
+
+func(c *Sessions) transition(token,target string)web.Response{
+ return func(w http.ResponseWriter)error{
+ r:=c.Request
+ cookie:=&http.Cookie{Name:web.HostCookieName(r,sessionCookie),Value:token,Path:"/",HttpOnly:true,Secure:web.IsHTTPS(r),SameSite:http.SameSiteLaxMode}
+ if token==""{cookie.MaxAge=-1}
+ http.SetCookie(w,cookie)
+ web.ResetCSRF(w,r)
+ return web.Redirect(w,r,target,0)
+ }
+}
+
+type loginForm struct{ReturnTo,Error string}
+
+func(c *Sessions) New(context.Context)(loginForm,error){
+ target:=c.Request.URL.Query().Get("return_to")
+ if !web.LocalPath(target){target="/session"}
+ return loginForm{ReturnTo:target},nil
+}
+
+func(c *Sessions) Show(ctx context.Context)(string,error){
+ user,err:=domain.Users.Find(ctx,c.DB,c.userID)
+ return user.EmailAddress,err
+}
+
+func(c *Sessions) Create(ctx context.Context)(web.Response,error){
+ r:=c.Request
+ limit:=web.RateLimit{Scope:"session",Max:10,Within:3*time.Minute}
+ allowed,err:=limit.Allow(ctx,c.Limits,web.RemoteIP(r))
+ if err!=nil{return nil,err}
+ if !allowed{return web.Render(c,"session/new",loginForm{Error:"Try again later."},http.StatusTooManyRequests),nil}
+ email,emailErr:=params.Scalar[string](r.PostForm["email_address"])
+ password,passwordErr:=params.Scalar[string](r.PostForm["password"])
+ target,_:=params.Scalar[string](r.PostForm["return_to"])
+ if !web.LocalPath(target){target="/session"}
+ form:=loginForm{ReturnTo:target,Error:"Check your email address and password."}
+ if emailErr!=nil||passwordErr!=nil||r.MultipartForm!=nil&&len(r.MultipartForm.File)>0{return web.Render(c,"session/new",form,http.StatusBadRequest),nil}
+ token,err:=domain.SignIn(ctx,c.DB,email,password,sessionToken(r))
+ if report.Single(err)&&errors.Is(err,domain.ErrUnauthorized){return web.Render(c,"session/new",form,http.StatusUnauthorized),nil}
+ if err!=nil{return nil,err}
+ return c.transition(token,target),nil
+}
+
+func(c *Sessions) Destroy(ctx context.Context)(web.Response,error){
+ if err:=domain.SignOut(ctx,c.DB,sessionToken(c.Request));err!=nil{return nil,err}
+ return c.transition("","/session/new"),nil
+}

@@ -143,7 +143,7 @@ func TestNewApp(t *testing.T) {
 			if browser {
 				copySource("browser", "browser_test.go")
 				edit("web/people_test.go", `handler := web.Routes(db)`, `handler := web.Routes(db)
- t.Run("Browser", func(t *testing.T) { checkBrowser(t,handler) })`)
+ t.Run("Browser", func(t *testing.T) { checkBrowser(t,handler,"scaffold.mjs") })`)
 			}
 			edit("web/people_test.go", `path := request(base, values, 303).Header().Get("Location")`, `
  for _,raw:=range [][]string{nil,{"1"},{"1","0"},{"0","0"},{"0","1","1"}} {
@@ -168,16 +168,32 @@ func TestNewApp(t *testing.T) {
  handler := web.Routes(db)`)
 			}
 			checkProductEdits(t, app, backend, edit)
+			command(bin, "g", "authentication")
+			if browser {
+				edit("web/sessions_test.go", "handler := web.Routes(db)", `handler := web.Routes(db)
+ t.Run("Browser",func(t *testing.T){checkBrowser(t,web.Routes(db),"session.mjs")})`)
+			}
+			edit("web/sessions.go", "Check your email address and password.", "Check your shop credentials.")
+			if err := appCLI.run(t.Context(), []string{"g", "authentication"}); err == nil {
+				t.Fatal("regenerated authentication")
+			}
 			inApp("db:migrate")
 			inApp("db:generate", "--check")
 			if got, err := os.ReadFile(controller); err != nil || !bytes.Equal(got, edited) {
 				t.Fatalf("scaffolding or record regeneration changed the edited controller: %v", err)
 			}
+			command("go", "mod", "tidy")
+			if data, err := os.ReadFile(filepath.Join(app, "web/sessions.go")); err != nil || !bytes.Contains(data, []byte("Check your shop credentials.")) {
+				t.Fatal("lost edited session action", err)
+			}
 			out := command("go", subTest...)
+			if !bytes.Contains(out, []byte("--- PASS: TestSessions (")) {
+				t.Fatalf("session flow did not run:\n%s", out)
+			}
 			if backend == "postgres" && !bytes.Contains(out, []byte("--- PASS: TestShopRejection (")) {
 				t.Fatalf("generated failure checks did not run:\n%s", out)
 			}
-			if browser && !bytes.Contains(out, []byte("--- PASS: TestPeople/Browser (")) {
+			if browser && (!bytes.Contains(out, []byte("--- PASS: TestPeople/Browser (")) || !bytes.Contains(out, []byte("--- PASS: TestSessions/Browser ("))) {
 				t.Fatalf("generated browser flow did not run:\n%s", out)
 			}
 		})

@@ -154,23 +154,31 @@ func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 		"web/" + table + ".go":             "controller",
 		"web/" + table + "_test.go":        "test",
 	}
+	if _, err := os.Lstat(c.path("web/templates/shared/_fields.html.grail")); os.IsNotExist(err) {
+		plans["web/templates/shared/_fields.html.grail"] = "fields.html"
+	} else if err != nil {
+		return err
+	}
 	for _, page := range []string{"index", "show", "new", "edit"} {
 		plans["web/templates/"+table+"/"+page+".html.grail"] = page + ".html"
 	}
+	if fresh {
+		plans["main.go"] = "main"
+	}
+	return c.publishResource(r, plans, dir, migration, up, down, routesPath, routes)
+}
+
+func (c cli) publishResource(r resource, plans map[string]string, dir, migration, up, down, routesPath string, routes []byte) error {
 	for file, key := range map[string]string{
 		"web/application_controller.go":                "views",
 		"web/templates/layouts/application.html.grail": "layout.html",
 		"web/templates/shared/_form.html.grail":        "form.html",
-		"web/templates/shared/_fields.html.grail":      "fields.html",
 	} {
 		if _, err := os.Lstat(c.path(file)); os.IsNotExist(err) {
 			plans[file] = key
 		} else if err != nil {
 			return err
 		}
-	}
-	if fresh {
-		plans["main.go"] = "main"
 	}
 	files := map[string][]byte{}
 	for rel, key := range plans {

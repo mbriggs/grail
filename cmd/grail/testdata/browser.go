@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-func checkBrowser(t *testing.T, handler http.Handler) {
+func checkBrowser(t *testing.T, handler http.Handler, file string) {
 	server := httptest.NewServer(handler)
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)

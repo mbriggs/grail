@@ -58,6 +58,51 @@ If a scaffold write fails, Grail attempts to remove the files it created and rep
 
 SQLite request tests migrate a temporary file and exercise full CRUD. PostgreSQL tests exercise form rendering and failed submissions offline. Set `GRAIL_APP_TEST_URL` to a dedicated, migrated application test database for full CRUD. The test rolls back its transaction. PostgreSQL sequences still advance.
 
+## Generate session authentication
+
+In a fresh `grail new` app on either engine, run
+
+```sh
+bin/grail generate authentication
+bin/grail db:prepare
+go mod tidy
+go test ./...
+```
+
+The generator adds users, sessions, a sign-in page at `/session/new` and
+an account page at `/session`. **Existing routes retain their access rules.**
+Check `domain.Resume` before granting access to private data and authorize
+each operation for that user. Password resets and registration are still
+application work. Use HTTPS in deployment and configure trusted proxies.
+
+Use a new schema without existing users or sessions tables. Both belong
+in one records package. The generator expects the `// grail:resources`
+marker and the default `return web.Forms(...)` in `web/routes.go`. It
+binds form tokens to the session cookie. Edit `web/sessions.go` and
+`domain/authentication.go` directly. Record regeneration leaves them alone.
+Run `go mod tidy` to include bcrypt in the app's module.
+
+For a first account, create a user from an application setup command
+with a trusted, normalized address and a password supplied privately.
+For example, using `golang.org/x/crypto/bcrypt` and the default domain package,
+
+```go
+digest, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+if err != nil {
+    return err
+}
+_, err = domain.Users.Create(ctx, db,
+    domain.Users.EmailAddress.Set("ada@example.org"),
+    domain.Users.PasswordDigest.Set(string(digest)),
+)
+return err
+```
+
+Sessions expire after 24 hours on the server. The cookie lasts for the
+browser session. The example limits sign-in to ten attempts per IP per
+three minutes in one process. Use a shared counter for multiple replicas.
+See the [session checks](COVERAGE.md#editable-session-handlers) for coverage.
+
 ## Try the persistence layer
 
 Use Go 1.27 or newer, a PostgreSQL server, and matching PostgreSQL client tools on PATH. Run the first command from this checkout. Choose a new development database.

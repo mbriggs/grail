@@ -1,0 +1,71 @@
+package <%.Package%>
+
+import (
+ "context"
+ "crypto/rand"
+ "crypto/sha256"
+ "database/sql"
+ "errors"
+ "fmt"
+ "strings"
+ "time"
+
+ <%if .SQLite%>"grail/record/sqlite"<%else%>"github.com/jackc/pgx/v5"
+ "grail/record"<%end%>
+ "golang.org/x/crypto/bcrypt"
+ "grail/report"
+)
+
+var ErrUnauthorized=errors.New("invalid credentials")
+
+func tokenDigest(token string)string{
+ return fmt.Sprintf("%x",sha256.Sum256([]byte(token)))
+}
+
+func normalizeEmail(email string)string{return strings.ToLower(strings.TrimSpace(email))}
+
+func SignIn(ctx context.Context, db <%template "authDB" .%>, email,password,previous string)(string,error){
+ if password==""||len(password)>72{return "",ErrUnauthorized}
+ user,err:=Users.Where(Users.EmailAddress.Eq(normalizeEmail(email))).First(ctx,db)
+ if errors.Is(err,sql.ErrNoRows){
+  // Do the expensive step even for an unknown email address.
+  if _,err:=bcrypt.GenerateFromPassword([]byte("missing"),bcrypt.DefaultCost);err!=nil{return "",err}
+  return "",ErrUnauthorized
+ }
+ if err!=nil{return "",err}
+ if bcrypt.CompareHashAndPassword([]byte(user.PasswordDigest),[]byte(password))!=nil{return "",ErrUnauthorized}
+ return startSession(ctx,db,user,previous)
+}
+
+// Check the same credentials again under the writer lock after bcrypt.
+func startSession(ctx context.Context,db <%template "authDB" .%>,user User,previous string)(string,error){
+ return <%if .SQLite%>sqlite.Transaction(ctx,db,func(tx *sqlite.Tx)<%else%>record.Transaction(ctx,db,func(tx pgx.Tx)<%end%>(string,error){
+ token:=rand.Text()
+ var id int64
+ err:=tx.<%if .SQLite%>QueryRowContext<%else%>QueryRow<%end%>(ctx,`INSERT INTO sessions(user_id,token_digest,expires_at)
+ SELECT id,$1,$2 FROM users WHERE id=$3 AND email_address=$4 AND password_digest=$5<%if not .SQLite%> FOR SHARE<%end%>
+ RETURNING user_id`,tokenDigest(token),time.Now().Add(24*time.Hour).Unix(),user.ID,user.EmailAddress,user.PasswordDigest).Scan(&id)
+ if errors.Is(err,sql.ErrNoRows){return "",ErrUnauthorized}
+ if err!=nil{return "",err}
+ if previous!=""{
+ if _,err:=Sessions.Where(Sessions.TokenDigest.Eq(tokenDigest(previous))).DeleteAll(ctx,tx);err!=nil{return "",err}
+ }
+ return token,nil
+ })
+}
+
+func Resume(ctx context.Context,db <%template "authDB" .%>,token string)(int64,error){
+ if token==""{return 0,ErrUnauthorized}
+ session,err:=Sessions.Where(Sessions.TokenDigest.Eq(tokenDigest(token))).First(ctx,db)
+ if report.Single(err)&&errors.Is(err,sql.ErrNoRows){return 0,ErrUnauthorized}
+ if err!=nil{return 0,err}
+ if session.ExpiresAt<=time.Now().Unix(){return 0,ErrUnauthorized}
+ return session.UserID,nil
+}
+
+func SignOut(ctx context.Context,db <%template "authDB" .%>,token string)error{
+ _,err:=Sessions.Where(Sessions.TokenDigest.Eq(tokenDigest(token))).DeleteAll(ctx,db)
+ return err
+}
+
+<%define "authDB"%><%if .SQLite%>*sql.DB<%else%>record.DB<%end%><%end%>

@@ -1625,3 +1625,34 @@ The [explicit attribution trial](PERSISTENCE.md#constraint-attribution-costs)
 added 210 generated lines without removing a production check. Retain its
 counterexamples when retiring the prototype. This decision sets the
 contract. The automatic classifier has yet to be demonstrated.
+
+## Pending
+
+### D55. What should installing authentication do to existing routes?
+
+Rails includes Authentication in ApplicationController and requires a
+session by default. Controllers opt out with allow_unauthenticated_access.
+Grail applications can already have public product pages, checkout,
+webhooks and third-party handlers on the same mux. A generator cannot
+infer their intended audience. The first generated slice protects the
+session page and leaves those mount points alone.
+
+**Recommendation.** Keep installation additive. Make the boundary visible
+in editable application routes. For example, an application could group
+its private handlers on a second mux and give them one session check.
+
+```go
+public.Handle("GET /catalog", catalog)
+private.Handle("GET /orders", orders)
+public.Handle("/", requireSession(db, private))
+```
+
+These calls illustrate application code. A public catch-all makes new
+routes easy to expose accidentally. A guarded catch-all instead requires
+explicit registration of public exceptions, including reset pages. That
+is my preferred starting point for a fresh private app. An alternative
+is to have the generator move all existing resources behind the guard
+immediately, as Rails does for inheriting controllers. That would change
+the behavior of already deployed apps and break their existing request
+tests. Decide which wiring to generate before routing unrelated resources
+through authentication.

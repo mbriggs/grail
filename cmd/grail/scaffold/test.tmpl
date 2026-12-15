@@ -9,42 +9,13 @@ import (
  "strings"
  "testing"
 
- <%if .SQLite%>
- "database/sql"
- "path/filepath"
- "io/fs"
- "grail/migrate"
- _ "modernc.org/sqlite"
- <%else%>
- "context"
- "github.com/jackc/pgx/v5"
- "grail/record"
- <%end%>
+ <%template "testImports" .%>
  "<%.Module%>/web"
 )
 
 func Test<%.Controller%>(t *testing.T){
  ctx:=t.Context()
- <%if .SQLite%>
- dbPath:=filepath.Join(t.TempDir(),"test.sqlite3")
- runner:=migrate.Runner{SQLitePath:dbPath,Sources:[]fs.FS{os.DirFS("../db/migrate")}}
- if err:=runner.Migrate(ctx);err!=nil{t.Fatal(err)}
- <%template "openSQLite"%>
- if err!=nil{t.Fatal(err)}
- defer db.Close()
- db.SetMaxOpenConns(1)
- <%else%>
- var db record.DB
- if dsn:=os.Getenv("GRAIL_APP_TEST_URL");dsn!=""{
- conn,err:=pgx.Connect(ctx,dsn)
- if err!=nil{t.Fatal(err)}
- defer conn.Close(context.Background())
- tx,err:=conn.Begin(ctx)
- if err!=nil{t.Fatal(err)}
- defer tx.Rollback(context.Background())
- db=tx
- }
- <%end%>
+ <%template "testDB" .%>
  handler:=web.Routes(db)
  var cookie *http.Cookie
  var token string
@@ -90,3 +61,39 @@ func Test<%.Controller%>(t *testing.T){
  request(path,nil,404)
  <%end%>
 }
+
+<%define "testImports"%>
+ <%if .SQLite%>
+ "database/sql"
+ "path/filepath"
+ "io/fs"
+ "grail/migrate"
+ _ "modernc.org/sqlite"
+ <%else%>
+ "context"
+ "github.com/jackc/pgx/v5"
+ "grail/record"
+ <%end%>
+<%end%>
+<%define "testDB"%>
+ <%if .SQLite%>
+ dbPath:=filepath.Join(t.TempDir(),"test.sqlite3")
+ runner:=migrate.Runner{SQLitePath:dbPath,Sources:[]fs.FS{os.DirFS("../db/migrate")}}
+ if err:=runner.Migrate(ctx);err!=nil{t.Fatal(err)}
+ <%template "openSQLite"%>
+ if err!=nil{t.Fatal(err)}
+ defer db.Close()
+ db.SetMaxOpenConns(1)
+ <%else%>
+ var db record.DB
+ if dsn:=os.Getenv("GRAIL_APP_TEST_URL");dsn!=""{
+ conn,err:=pgx.Connect(ctx,dsn)
+ if err!=nil{t.Fatal(err)}
+ defer conn.Close(context.Background())
+ tx,err:=conn.Begin(ctx)
+ if err!=nil{t.Fatal(err)}
+ defer tx.Rollback(context.Background())
+ db=tx
+ }
+ <%end%>
+<%end%>

@@ -814,27 +814,34 @@ the same protective newline.
 
 ## Editable session handlers
 
-At 302c9a9 two fresh apps from `grail new` used the session routes from
-Rails' `railties/lib/rails/generators/rails/authentication` and a protected
-account endpoint. The trial supplied the editable handlers and migrations
-by hand. Rails signs a session ID. These apps followed Campfire and kept
-a digest of a random cookie value in the database.
+[TestNewApp](cmd/grail/new_test.go) installs [authentication](cmd/grail/authentication.go)
+through each shop's launcher. It edits a session handler, attempts to
+generate again and checks the edit after record regeneration. [Preflight](cmd/grail/authentication_test.go)
+rejects split user/session packages, an engine mismatch and an edited
+form wrapper before publishing routes or migrations.
 
-After bcrypt, one INSERT SELECT rechecked ID, email and password digest
-and returned the user ID. PostgreSQL used FOR SHARE on the user. SQLite
-performed the check in the write statement. Both used generated relations
-for lookup and revocation. Three race runs per engine exercised the HTTP
-handler with a cookie jar, covering failed and successful login, session-bound
-CSRF, logout, rejected replay, a fresh token on the next login, expiry
-and the eleventh attempt in a three-minute IP window. The counter was
-process-local. These runs did not exercise simultaneous credential changes,
-return paths or reset mail.
+The Rails authentication generator signs a session ID. Grail follows
+Campfire and stores a digest of a random token. The [generated test](cmd/grail/scaffold/sessions_test.tmpl)
+checks normalized login, wrong passwords, repeated fields, safe local
+return, session rotation, expiry, logout, replay, a restored pre-login
+CSRF secret and the eleventh attempt in a three-minute IP window.
+[Chromium](cmd/grail/testdata/session.mjs) checks password redisplay and
+revocation in a second browser context on both engines. The limit is
+process-local. The generated flow has no reset mail yet.
 
-Adding a display name changed generated Go from 375 to 381 lines on
-PostgreSQL and 389 to 395 on SQLite. The edited handler stayed byte
-identical at 104 and 103 lines respectively. [TestNewApp](cmd/grail/new_test.go)
-keeps the ownership check on shipped scaffolds by editing a controller
-before adding a second resource and regenerating records on both engines.
+Login reads the user before bcrypt. One INSERT SELECT rechecks ID,
+email and digest under PostgreSQL FOR SHARE or the SQLite writer.
+Rotation adds a DELETE in the transaction. The account page reads the
+session and user separately. These tests do not race a password change
+against the insert or revoke an already authorized in-flight action.
+
+In a separate Go 1.27.3 SQLite shop without CRUD, generation wrote
+90 lines of domain logic, a 120-line controller, 141 lines of tests,
+45 lines of shared view helpers and 389 regenerated record lines.
+No handwritten handler or new framework runtime type was required.
+One warm-cache `go test -count=1 ./...` took 1.95 seconds on M5 Pro.
+Domain and web archives were 26.7 and 20.0 MB. Runtime allocations and
+the PostgreSQL compile delta were unmeasured.
 
 ## Scaffold onboarding
 

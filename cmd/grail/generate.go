@@ -37,6 +37,9 @@ func generate(dir string, args []string) error {
 }
 
 func (c cli) generate(dir string, args []string) error {
+	if len(args) > 0 && args[0] == "authentication" {
+		return c.authentication(dir, args[1:])
+	}
 	if len(args) < 2 {
 		return fmt.Errorf("usage: grail generate migration NAME [field:type[:index|uniq] ...]")
 	}

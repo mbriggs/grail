@@ -17,6 +17,7 @@ import (
 const usage = `grail new [--sqlite] [--module PATH] [--source CHECKOUT] DIRECTORY
 grail server [-b HOST] [-p PORT]
 grail generate migration [--sqlite] NAME [field:type[:index|uniq] ...]
+grail generate authentication [--sqlite]
 grail generate scaffold [--sqlite] NAME field[:string|text|integer] ...
 grail generate model [--sqlite] NAME [field:type ...]
 grail generate copy SCOPE SOURCE
@@ -97,7 +98,7 @@ func (c cli) run(ctx context.Context, args []string) error {
 	if args[0] == "generate" || args[0] == "g" {
 		if sqliteDefault != "" && len(args) > 1 && (len(args) < 3 || args[2] != "--sqlite") {
 			switch args[1] {
-			case "model", "migration", "scaffold", "install":
+			case "model", "migration", "scaffold", "install", "authentication":
 				return c.generate(dir, append([]string{args[1], "--sqlite"}, args[2:]...))
 			}
 		}

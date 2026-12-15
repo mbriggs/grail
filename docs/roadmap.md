@@ -11,8 +11,10 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
 
 ## Now · Native worker and persistence boundaries
 
-- [ ] **Generated authentication.** Generate editable handlers and deliver a reset
-  through the public mailer on PostgreSQL and SQLite.
+- [ ] **Generated authentication.** Extend [generated sessions](../COVERAGE.md#editable-session-handlers)
+  with editable password resets through the public mailer on both engines.
+  Resolve [route protection](../DECISIONS.md#d55-what-should-installing-authentication-do-to-existing-routes)
+  before changing access to existing resources.
   Reuse [Campfire's browser flow](../examples/campfire/testdata/password_reset.mjs)
   for throttling, safe return, expiry during lock waits, single use, rotation
   and revocation. Preserve edited files across regeneration.
