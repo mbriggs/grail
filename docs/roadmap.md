@@ -310,9 +310,8 @@ as references. The question is whether TLA+ and TLC can expose a reachable
 interleaving that our existing Go tests miss or make a redesign easier
 to verify.
 
-- [ ] **Calibrate.** Pin the reference revision and TLC version. Replay
-  one passing configuration and its historical failing counterpart.
-  Explain the counterexample and its upstream regression test.
+- [x] **Calibrate.** [Pinned TLC and Ruby replays](formal.md#rails-calibration)
+  reproduced duplicate confirmation and isolated the atomic claim fix.
 - [ ] **Model one Grail socket.** Map each step to [session commands and
   cleanup](../actioncable/channel.go) and the [writer loop](../actioncable/server.go).
   Start with two subscriptions, one producer each and a single reuse of
