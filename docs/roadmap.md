@@ -303,8 +303,7 @@ coverage ledger. Keep a local regression for each external comparison.
 
 ## Investigate formal verification
 
-Run one bounded trial after the view track, before extending concurrent
-protocols. Use [rails-formal](https://github.com/rafaelfranca/rails-formal)
+Use [rails-formal](https://github.com/rafaelfranca/rails-formal)
 and its [Action Cable study](https://github.com/rafaelfranca/rails-formal/tree/main/action_cable/pubsub)
 as references. The question is whether TLA+ and TLC can expose a reachable
 interleaving that our existing Go tests miss or make a redesign easier
@@ -319,6 +318,13 @@ to verify.
 - [x] **Compare with Go.** [Early cleanup](formal.md#comparing-the-fault-with-go)
   failed in TLC and a WebSocket overlay. No new defect surfaced. Keep
   the Go regression and use TLC selectively for protocol redesigns.
+- [ ] **Evaluate worker leases during SQLite worker design.** Can a
+  delayed renewal or completion from worker A change a job after worker B
+  reclaims it? Compare the existing [inventory tests](../examples/sqlite/queue_test.go)
+  with a bounded two-worker history covering expiry, reclaim and drain.
+  If the tests leave an ordering unexplored, map transitions to Go and SQL,
+  check it in TLC and replay any counterexample on separate SQLite
+  connections. Record what the model added before deciding to keep it.
 
 ## Then · Verify remaining Rails application capabilities
 
@@ -360,6 +366,7 @@ can involve a package, editable generated code or a library integration.
   claims and stale completion under native writer serialization.
 - [ ] **SQLite worker.** Specify scheduling, busy handling, retries,
   exhaustion, renewal and drain before exposing a public worker.
+  Include the [lease investigation](#investigate-formal-verification).
   Measure throughput, allocations and build cost
   against the trial. Repeat the inventory checks through a public worker
   and verify redelivery after a lease expires.
