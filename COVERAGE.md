@@ -741,6 +741,10 @@ before adding a second resource and regenerating records on both engines.
 
 ## Scaffold onboarding
 
+[Split record packages](cmd/grail/scaffold_test.go) compile and run CRUD
+with a records package named `params`. Generated controllers and pages
+refer to their records as `domain` to avoid import and local name conflicts.
+
 [Form tests](web/form_test.go) reject repeated scalars where Rails
 `action_dispatch/http/param_builder.rb` overwrites the previous value.
 [Stockroom requests](examples/store/product_input_test.go) exercise

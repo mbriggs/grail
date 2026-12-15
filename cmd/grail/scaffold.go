@@ -32,15 +32,6 @@ type resource struct {
 	Fields                      []resourceField
 }
 
-// Qualifier keeps the application's package name unless the template uses it.
-func (r resource) Qualifier() string {
-	switch r.Package {
-	case "sql", "sqlite", "web", "http", "url", "record", "bytes", "template", "c", "r", "w", "f", "in", "row", "p", "id", "err", "rows", "values", "screen", "body":
-		return "domain"
-	}
-	return r.Package
-}
-
 func (r resource) render(name string) ([]byte, error) {
 	var b bytes.Buffer
 	if err := templates.ExecuteTemplate(&b, name+".tmpl", r); err != nil {

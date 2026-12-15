@@ -6,7 +6,7 @@ import (
  "html/template"
  "net/http"
 
- <%if ne .Qualifier .Package%><%.Qualifier%> <%end%>"<%.Module%>/<%.Domain%>"
+ <%if ne .Package "domain"%>domain <%end%>"<%.Module%>/<%.Domain%>"
  "grail/web"
 )
 
@@ -17,9 +17,9 @@ var <%.Scope%>Template=template.Must(web.Templates().Parse(<%.Scope%>Source))
 type <%.Scope%>Page struct{
  Paths web.Paths
  Screen,Token string
- Rows []<%$.Qualifier%>.<%.Model%>
- Row <%$.Qualifier%>.<%.Model%>
- Form web.Form[<%$.Qualifier%>.<%.Model%>]
+ Rows []domain.<%.Model%>
+ Row domain.<%.Model%>
+ Form web.Form[domain.<%.Model%>]
 }
 
 func(p <%.Scope%>Page) Render(w http.ResponseWriter,r *http.Request,status int){

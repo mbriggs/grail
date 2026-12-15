@@ -140,7 +140,7 @@ func runScaffoldCase(t *testing.T, root string, split bool) {
 	dir := "domain"
 	if split {
 		dir = "internal/stock"
-		check(os.WriteFile(filepath.Join(appDir, "grail.json"), []byte(`{"records":[{"package":"inventory","output":"internal/stock/records.gen.go","tables":["products"]},{"package":"identity","output":"identity/records.gen.go"}]}`), 0644))
+		check(os.WriteFile(filepath.Join(appDir, "grail.json"), []byte(`{"records":[{"package":"inventory","output":"internal/stock/records.gen.go","tables":["products"]},{"package":"params","output":"identity/records.gen.go"}]}`), 0644))
 	}
 
 	for _, field := range []string{"id", "save", "count:integer:uniq", "created_at", "age:decimal", "a/b"} {
@@ -237,12 +237,12 @@ func TestOwnership(t *testing.T) {
  tx,err:=db.Begin(ctx)
  if err!=nil{t.Fatal(err)}
  defer tx.Rollback(ctx)
- owner,err:=(identity.PersonInput{Email:"dev@example.org"}).Save(ctx,tx,0)
+ owner,err:=(params.PersonInput{Email:"dev@example.org"}).Save(ctx,tx,0)
  if err!=nil{t.Fatal(err)}
  p,err:=inventory.Products.Create(ctx,tx,inventory.Products.PersonID.Set(owner.ID),inventory.Products.Name.Set("Tea"),inventory.Products.InventoryCount.Set(3))
  if err!=nil{t.Fatal(err)}
  if !p.Owned(){t.Fatal("missing foreign key")}
- got,err:=identity.People.Find(ctx,tx,*p.PersonID)
+ got,err:=params.People.Find(ctx,tx,*p.PersonID)
  if err!=nil||got.Email!="dev@example.org"{t.Fatal(got,err)}
 }
 `

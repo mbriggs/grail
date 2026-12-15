@@ -4,7 +4,7 @@ import (
  "net/http"
  "net/url"
 
- <%if ne .Qualifier .Package%><%.Qualifier%> <%end%>"<%.Module%>/<%.Domain%>"
+ <%if ne .Package "domain"%>domain <%end%>"<%.Module%>/<%.Domain%>"
  <%if .SQLite%>"database/sql"<%else%>"grail/record"<%end%>
  "grail/web"
  "grail/params"
@@ -16,25 +16,25 @@ type <%.Controller%> struct {
 }
 
 func(c <%.Controller%>) Index(w http.ResponseWriter,r *http.Request){
- rows,err:=<%$.Qualifier%>.<%.Relation%>.Order(<%$.Qualifier%>.<%.Relation%>.ID.Asc()).All(r.Context(),c.DB)
+ rows,err:=domain.<%.Relation%>.Order(domain.<%.Relation%>.ID.Asc()).All(r.Context(),c.DB)
  if err!=nil{web.Failure(w,r,err);return}
  <%.Scope%>Page{Paths:c.Paths,Screen:"index",Rows:rows}.Render(w,r,http.StatusOK)
 }
 
 var <%.Scope%>Fields = params.Permit(
- <%range .Fields%><%$.Qualifier%>.<%$.Relation%>.<%.Query%>,
+ <%range .Fields%>domain.<%$.Relation%>.<%.Query%>,
  <%end%>).WithRoot("<%.Scope%>")
 
-func(c <%.Controller%>) form(row <%$.Qualifier%>.<%.Model%>,values url.Values)(web.Form[<%$.Qualifier%>.<%.Model%>],<%$.Qualifier%>.<%.Model%>Input){
+func(c <%.Controller%>) form(row domain.<%.Model%>,values url.Values)(web.Form[domain.<%.Model%>],domain.<%.Model%>Input){
  f:=web.Bind(<%.Scope%>Fields,c.Paths,row.ID,values)
- in:=<%$.Qualifier%>.<%.Model%>Input{
- <%range .Fields%><%.Name%>:web.<%.Binder%>(&f,<%$.Qualifier%>.<%$.Relation%>.<%.Query%>,"<%.Label%>",row.<%.Name%>),
+ in:=domain.<%.Model%>Input{
+ <%range .Fields%><%.Name%>:web.<%.Binder%>(&f,domain.<%$.Relation%>.<%.Query%>,"<%.Label%>",row.<%.Name%>),
  <%end%>}
  return f,in
 }
 
 func(c <%.Controller%>) New(w http.ResponseWriter,r *http.Request){
- f,_:=c.form(<%$.Qualifier%>.<%.Model%>{},nil)
+ f,_:=c.form(domain.<%.Model%>{},nil)
  <%.Scope%>Page{Paths:c.Paths,Screen:"form",Form:f}.Render(w,r,http.StatusOK)
 }
 
@@ -44,7 +44,7 @@ func(c <%.Controller%>) Edit(w http.ResponseWriter,r *http.Request){c.member(w,r
 func(c <%.Controller%>) member(w http.ResponseWriter,r *http.Request,screen string){
  id,err:=web.ID(r)
  if err!=nil{web.Failure(w,r,err);return}
- row,err:=<%$.Qualifier%>.<%.Relation%>.Find(r.Context(),c.DB,id)
+ row,err:=domain.<%.Relation%>.Find(r.Context(),c.DB,id)
  if err!=nil{web.Failure(w,r,err);return}
  p:=<%.Scope%>Page{Paths:c.Paths,Screen:screen,Row:row}
  if screen=="form"{p.Form,_=c.form(row,nil)}
@@ -59,10 +59,10 @@ func(c <%.Controller%>) Update(w http.ResponseWriter,r *http.Request){
 }
 
 func(c <%.Controller%>) save(w http.ResponseWriter,r *http.Request,id int64){
- f,in:=c.form(<%$.Qualifier%>.<%.Model%>{ID:id},r.PostForm)
+ f,in:=c.form(domain.<%.Model%>{ID:id},r.PostForm)
  if !f.Valid(in.Validate()){
  if id!=0{
- if _,err:=<%$.Qualifier%>.<%.Relation%>.Find(r.Context(),c.DB,id);err!=nil{web.Failure(w,r,err);return}
+ if _,err:=domain.<%.Relation%>.Find(r.Context(),c.DB,id);err!=nil{web.Failure(w,r,err);return}
  }
  <%.Scope%>Page{Paths:c.Paths,Screen:"form",Form:f}.Render(w,r,http.StatusUnprocessableEntity)
  return
@@ -74,7 +74,7 @@ func(c <%.Controller%>) save(w http.ResponseWriter,r *http.Request,id int64){
 
 func(c <%.Controller%>) Destroy(w http.ResponseWriter,r *http.Request){
  id,err:=web.ID(r)
- if err==nil{_,err=<%$.Qualifier%>.<%.Relation%>.Destroy(r.Context(),c.DB,id)}
+ if err==nil{_,err=domain.<%.Relation%>.Destroy(r.Context(),c.DB,id)}
  if err!=nil{web.Failure(w,r,err);return}
  http.Redirect(w,r,string(c.Paths),http.StatusSeeOther)
 }
