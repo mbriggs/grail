@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"grail/examples/campfire/chat"
 	"grail/examples/campfire/web"
+	"grail/internal/outbound"
 	"grail/job"
 	"grail/mailer"
 )
@@ -114,6 +115,47 @@ func TestInvitationTrace(t *testing.T) {
 	if string(got) != string(want) {
 		t.Fatalf("Go %s\nRails %s", got, want)
 	}
+}
+
+func TestVerificationRecipient(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), database(t)
+	admin, path := installed(t, db)
+	expect(t, admin.request("/account", verifySetting(true), nil), 302, "/account/edit")
+	guest := newBrowser(web.Routes(db))
+	verify := path + "/email_verification"
+	expect(t, guest.request(verify, nil, nil), 200, "")
+	invites := chat.Invitations{DB: db}
+	code := strings.TrimPrefix(path, "/join/")
+	// U+023A expands from two to three UTF-8 bytes on lowercasing.
+	for _, raw := range []string{"bad\xff@example.org", strings.Repeat("Ⱥ", 323) + "@example.org"} {
+		form := chat.Registration{Name: "Ada", EmailAddress: raw, Password: "password"}
+		if form.Validate().First("email_address") == "" {
+			t.Error("registration accepted invalid recipient")
+		}
+		expect(t, guest.request(verify, url.Values{"email_address": {raw}}, nil), 302, verify)
+		if !strings.Contains(guest.request(verify, nil, nil).Body.String(), "Enter an email") {
+			t.Error("verification accepted invalid recipient")
+		}
+		if err := invites.Request(ctx, code, raw); err == nil {
+			t.Error("direct request accepted invalid recipient")
+		}
+	}
+	if worked, err := invites.DeliverOne(ctx, web.Origin); err != nil || worked {
+		t.Fatalf("unexpected verification job: %v, %v", worked, err)
+	}
+	const domain = "@example.org"
+	address := strings.Repeat("a", 980-len(domain)) + domain
+	check(t, invites.Request(ctx, code, " "+strings.ToUpper(address)+" "))
+	worked, err := invites.DeliverOne(ctx, web.Origin)
+	check(t, err)
+	letters, err := mailer.All(ctx, db)
+	check(t, err)
+	if !worked || len(letters) != 1 || letters[0].Recipient != address {
+		t.Fatal("missing normalized recipient")
+	}
+	_, err = (outbound.Letter{Message: letters[0], From: "invite@example.org", ID: "join@example.org"}).Encode(time.Now())
+	check(t, err)
 }
 
 func TestVerification(t *testing.T) {

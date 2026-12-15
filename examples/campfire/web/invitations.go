@@ -188,8 +188,7 @@ func (a *app) verify(w http.ResponseWriter, r *http.Request, account chat.Accoun
 		http.Error(w, "Invalid email address.", http.StatusBadRequest)
 		return
 	}
-	email := strings.ToLower(strings.TrimSpace(r.PostForm.Get("email_address")))
-	notice, err := a.requestVerification(r, account.JoinCode, email)
+	notice, err := a.requestVerification(r, account.JoinCode, r.PostForm.Get("email_address"))
 	if err != nil {
 		web.Failure(w, r, err)
 		return
@@ -199,7 +198,8 @@ func (a *app) verify(w http.ResponseWriter, r *http.Request, account chat.Accoun
 }
 
 func (a *app) requestVerification(r *http.Request, code, email string) (string, error) {
-	if !chat.ValidEmail(email) {
+	email, ok := chat.Recipient(email)
+	if !ok {
 		return "invalid", nil
 	}
 	ipLimit := web.RateLimit{Scope: "verify/ip", Max: 10, Within: 3 * time.Minute}

@@ -382,6 +382,7 @@ can involve a package, editable generated code or a library integration.
   compares a database-free preview with Action Mailer, including ordered
   binary, empty and Unicode-named attachments. A local HTTP transport
   exercises retries and unsubscribe. [Subscription checks](../examples/store/inventory/subscriber_test.go)
+  and [Campfire registration and profile checks](../examples/campfire/PORT.md#invitation-recipients)
   reject recipients the encoder cannot represent before saving them.
   Interrupt queue acknowledgement after a successful send and compare
   redelivery for an unchanged subscription and a replacement.

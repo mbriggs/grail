@@ -19,8 +19,8 @@ type verificationRequest struct{ Code, Email string }
 const verifications job.Queue[verificationRequest] = "campfire.verification"
 
 func (i Invitations) Request(ctx context.Context, code, email string) error {
-	email = normalize(email)
-	if !ValidEmail(email) {
+	email, ok := Recipient(email)
+	if !ok {
 		return errors.New("invalid email address")
 	}
 	producer := job.Producer[verificationRequest]{Queue: verifications, AroundEnqueue: i.prepareVerification}

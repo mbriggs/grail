@@ -134,6 +134,23 @@ together. Each uses the order from Rails' `Tags::CheckBox` and
 pair rejects the entire update before the domain operation. A previously
 open form with the old checked-first order needs a reload.
 
+## Invitation recipients
+
+Upstream `Users::EmailVerificationsController` strips and lowercases a
+single address before checking Ruby's mailto pattern and rate limits.
+[Campfire](chat/registration.go) rejects malformed UTF-8 before Go can
+replace it during lowercasing, then checks the normalized address with
+the [outbound encoder](../../internal/outbound/letter.go). This preserves
+Campfire's support for Unicode addresses within the encoder's byte limit.
+Registration and profile changes use the same check. Existing accounts
+are unchanged.
+
+[TestVerificationRecipient](invitation_test.go) checks that invalid
+input reaches neither a verification worker nor a new registration.
+A captured invitation at the 980-byte boundary encodes successfully.
+The test covers the recipient header only. Provider delivery and
+upgrading existing addresses remain separate concerns.
+
 ## Profile edits and session rotation
 
 [Cross-tab requests](profile_test.go) exercise password rotation, sign-out

@@ -44,6 +44,7 @@ func TestProfile(t *testing.T) {
 	expect(t, b.request(profilePath, url.Values{"_method": {"PATCH"}, "user[name]": {"Ada", "Other"}}, nil), 400, "")
 	edit(url.Values{"user[name]": {"Hidden"}, "user[password]": {"other"}}, nil, "challenge")
 	edit(url.Values{"user[bio]": {"Hidden"}, "user[email_address]": {"new@example.org"}, "user[password_challenge]": {"wrong"}}, nil, "wrong")
+	edit(url.Values{"user[email_address]": {strings.Repeat("Ⱥ", 323) + "@example.org"}, "user[password_challenge]": {"secret123456"}}, nil, "email_address")
 	edit(url.Values{"user[bio]": {"bad\x00"}}, nil, "bio")
 	edit(url.Values{"user[name]": {"bad\xff"}}, nil, "name")
 	edit(url.Values{"user[name]": {"Hidden"}}, []byte("bad"), "avatar")

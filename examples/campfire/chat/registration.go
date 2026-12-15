@@ -2,20 +2,25 @@ package chat
 
 import (
 	"context"
-	"net/mail"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/crypto/bcrypt"
+	"grail/internal/outbound"
 	"grail/model"
 )
 
 func validText(s string) bool { return utf8.ValidString(s) && !strings.ContainsRune(s, 0) }
 
-func ValidEmail(email string) bool {
-	a, err := mail.ParseAddress(email)
-	return err == nil && a.Address == email && validText(email) && !strings.ContainsAny(email, "\r\n")
+// Recipient checks the submitted bytes before lowercasing can replace
+// malformed UTF-8. The mail header must fit after normalization.
+func Recipient(raw string) (string, bool) {
+	if !utf8.ValidString(raw) {
+		return "", false
+	}
+	email := normalize(raw)
+	return email, outbound.ValidAddress(email)
 }
 
 type Registration struct {
@@ -36,8 +41,7 @@ func (r Registration) Validate() model.Errors[Registration] {
 	if !validText(r.Name) {
 		errs.Add(nameField, "Name is invalid")
 	}
-	email := strings.TrimSpace(r.EmailAddress)
-	if !ValidEmail(email) {
+	if _, ok := Recipient(r.EmailAddress); !ok {
 		errs.Add(emailField, "Email address is invalid")
 	}
 	if len(r.Password) == 0 || len(r.Password) > 72 {

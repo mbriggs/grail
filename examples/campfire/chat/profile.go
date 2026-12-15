@@ -41,10 +41,11 @@ func (p Profile) prepare(user User) (User, []byte, error) {
 	}
 	email := user.EmailAddress
 	if p.EmailAddress != nil {
-		if !ValidEmail(strings.TrimSpace(*p.EmailAddress)) {
+		var ok bool
+		email, ok = Recipient(*p.EmailAddress)
+		if !ok {
 			issues.Add(Users.EmailAddress, "Enter a valid email address.")
 		}
-		email = normalize(*p.EmailAddress)
 	}
 	if len(p.Password) > 72 {
 		issues.Add(model.Field[User, string]("password"), "Use at most 72 bytes.")
