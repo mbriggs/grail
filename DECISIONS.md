@@ -1582,12 +1582,20 @@ catalog actions and inherit the default for every mutation. This sketch
 uses illustrative names, with the exception scoped to session enforcement.
 
 ```go
-web.Actions{
-    Index:  web.Public(c, index.Run),
-    Show:   web.Public(c, show.Run),
-    Update: web.Action(c, (*ProductsController).Update),
+type ProductsController struct {
+    ApplicationController
+}
+
+func (*ProductsController) AllowUnauthenticated(action string) bool {
+    return action == "Index" || action == "Show"
 }
 ```
+
+The controller owns both the default and the exceptions. Routes stay
+unchanged. Identify the actual controller action even when a page wraps
+it or two routes share it. A URL, HTTP verb or template name cannot
+identify that action reliably. The sketch leaves the representation of
+action identity open. Unknown actions must require a session.
 
 Make login and recovery reachable without a session. Preserve unrelated
 preparation, form protection and authorization when skipping sign-in.
