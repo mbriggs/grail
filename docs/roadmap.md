@@ -386,7 +386,8 @@ can involve a package, editable generated code or a library integration.
   [Worker recovery](../job/batch_test.go) also reaches later pages,
   rotating through delivery between pages and deferring new arrivals.
   [CLI installation and upgrade tests](../cmd/grail/job_install_test.go)
-  cover a fresh app, locked work, retry and reinstall with local edits.
+  cover a fresh app, a locked upgrade, rollback, reapplication and
+  reinstall with local edits while work is queued.
   Stockroom and Campfire both copy the current sequence.
   A [single-script trial](../COVERAGE.md#job-schema-baseline-trial)
   exercised both applications and a locked upgrade. [Existing histories](../COVERAGE.md#reinstalling-into-an-existing-application)

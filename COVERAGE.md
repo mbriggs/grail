@@ -658,7 +658,7 @@ darwin/arm64, fixture setup excluded). No SQL runs during copy. The
 change adds no generated code or public API.
 
 [Fixed-clock install tests](cmd/grail/install_test.go) leave one timestamp
-too few for the job package. Previously an install on a whole second
+too few for the multi-script cache package. Previously an install on a whole second
 left a partial package. Half a second later it succeeded with a file
 that discovery rejected. The installer now leaves the directory unchanged
 in both cases. One second of clock progress permits installation and a
@@ -666,9 +666,10 @@ repeat install without overwriting local edits. [Single-file creation](migrate/b
 uses the same cutoff as Active Record's `valid_migration_timestamp?`.
 The [CLI regression](cmd/grail/job_install_test.go) starts with either
 an empty app or an edited first scoped migration and a queued payload.
-A row lock forces the upgrade to fail with 55P03. Only version 1 remains
-applied. After release, retry and reinstall, the edit survives byte for
-byte and the ledger matches every packaged script in order. Three polls
+A row lock forces an additive migration to fail with 55P03. The applied
+versions remain unchanged. After release, the test checks the new column
+through migrate, rollback and reapply. Reinstallation preserves the local
+edit byte for byte and the ledger matches every script in order. Three polls
 deliver the original payload, a new payload and then no work. This uses
 the CLI command dispatcher in process with a real PostgreSQL database.
 

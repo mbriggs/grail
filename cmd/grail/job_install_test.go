@@ -8,8 +8,10 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -41,34 +43,47 @@ func TestQueueInstall(t *testing.T) {
 				check(app.run(ctx, args))
 			}
 			dir := app.path("db/migrate")
-			first := filepath.Join(dir, "001_create_jobs.job.sql")
-			var local string
+			scripts, err := fs.Glob(job.Migrations(), "*.sql")
+			check(err)
+			run("g", "install", "job")
 			const q job.Queue[string] = "welcome"
+			var first, local string
 			if path == "upgrade" {
-				original, err := fs.ReadFile(job.Migrations(), "001_create_jobs.sql")
+				files, err := os.ReadDir(dir)
+				check(err)
+				first = filepath.Join(dir, files[0].Name())
+				original, err := os.ReadFile(first)
 				check(err)
 				local = "-- local customization\n" + string(original)
-				check(os.MkdirAll(dir, 0755))
 				check(os.WriteFile(first, []byte(local), 0644))
-				run("db:migrate")
-				// Migration 1 predates priority and the current Go enqueue statement.
-				_, err = db.Exec(ctx, `INSERT INTO grail_jobs.pending(queue,payload) VALUES ('welcome','"first"')`)
-				check(err)
-				run("g", "install", "job")
-				checkLockedUpgrade(t, db, app, check)
 			}
-			run("g", "install", "job")
 			run("db:migrate")
-			if path == "fresh" {
-				check(pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, "first") }))
+			check(pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, "first") }))
+			if path == "upgrade" {
+				// Exercise a future additive migration with a job already queued.
+				const next = "999_add_dispatch_note.sql"
+				upgrade := fstest.MapFS{next: {Data: []byte(`ALTER TABLE grail_jobs.pending ADD COLUMN dispatch_note text;
+---- create above / drop below ----
+ALTER TABLE grail_jobs.pending DROP COLUMN dispatch_note;`)}}
+				_, err := migrate.Copy(dir, "job", upgrade)
+				check(err)
+				scripts = append(scripts, next)
+				checkLockedUpgrade(t, db, app, check)
+				for _, command := range []string{"db:migrate", "db:rollback", "db:migrate"} {
+					run(command)
+					var installed bool
+					check(db.QueryRow(ctx, `SELECT EXISTS(SELECT FROM pg_attribute
+                        WHERE attrelid='grail_jobs.pending'::regclass AND attname='dispatch_note' AND NOT attisdropped)`).Scan(&installed))
+					if installed != (command == "db:migrate") {
+						t.Fatalf("%s: column installed=%v", command, installed)
+					}
+				}
 			}
 			run("g", "install", "job")
 			run("db:migrate")
 			run("db:check")
 			// db:check allows applied versions with missing files. Require a
 			// one-to-one match with the complete package after reinstall.
-			scripts, err := fs.Glob(job.Migrations(), "*.sql")
-			check(err)
 			r := migrate.Runner{URL: app.env["DATABASE_URL"], Environment: "test", Sources: []fs.FS{os.DirFS(dir)}}
 			files, err := r.Status(ctx)
 			check(err)
@@ -109,6 +124,13 @@ func TestQueueInstall(t *testing.T) {
 func checkLockedUpgrade(t *testing.T, db *pgxpool.Pool, app cli, check func(error)) {
 	t.Helper()
 	ctx := t.Context()
+	versions := func() []string {
+		t.Helper()
+		var applied []string
+		check(db.QueryRow(ctx, "SELECT array_agg(version ORDER BY version) FROM public.schema_migrations").Scan(&applied))
+		return applied
+	}
+	before := versions()
 	tx, err := db.Begin(ctx)
 	check(err)
 	defer tx.Rollback(context.Background())
@@ -126,10 +148,7 @@ func checkLockedUpgrade(t *testing.T, db *pgxpool.Pool, app cli, check func(erro
 		t.Fatalf("expected migration lock timeout, got %v", err)
 	}
 	check(tx.Rollback(ctx))
-	var versions []string
-	err = db.QueryRow(ctx, "SELECT array_agg(version) FROM public.schema_migrations").Scan(&versions)
-	check(err)
-	if len(versions) != 1 || versions[0] != "1" {
-		t.Fatalf("unexpected migration state after timeout: %v", versions)
+	if after := versions(); !slices.Equal(before, after) {
+		t.Fatalf("migration state changed after lock timeout: %v -> %v", before, after)
 	}
 }
