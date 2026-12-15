@@ -141,15 +141,18 @@ func TestCustomFormats(t *testing.T) {
 }
 
 func BenchmarkNegotiate(b *testing.B) {
-	for _, tc := range []struct{ name, accept string }{
-		{"json", "application/json"},
-		{"browser", "text/html, application/xhtml+xml, application/xml;q=0.9, */*;q=0.8"},
-		{"weighted", "application/json;q=0.9, text/html;q=0.5"},
+	for _, tc := range []struct{ name, accept, want string }{
+		{"json", "application/json", JSON},
+		{"browser", "text/html, application/xhtml+xml, application/xml;q=0.9, */*;q=0.8", HTML},
+		{"weighted", "application/json;q=0.9, text/html;q=0.5", JSON},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			r := &http.Request{Header: http.Header{"Accept": {tc.accept}}}
+			b.ReportAllocs()
 			for b.Loop() {
-				Negotiate(r, HTML, JSON)
+				if got := Negotiate(r, HTML, JSON); got != tc.want {
+					b.Fatalf("got %q, want %q", got, tc.want)
+				}
 			}
 		})
 	}

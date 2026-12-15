@@ -202,7 +202,11 @@ on pushes and pull requests. Minimum mode runs the full check
 with the exact Go version in [go.mod](go.mod). Use `bin/verify full`
 to run the same checks with your current Go toolchain. CI cross-builds all
 packages for Linux 386 and Windows amd64. It also compiles Windows test
-binaries. Neither target runs in this cross-build job. CI runs
+binaries. A separate Windows runner uses the latest Go 1.27 patch for
+SQLite schema, record and job tests and checks the supervisor's Unix
+requirement. Linux runs selected in-memory benchmarks for one iteration
+to catch broken setup and result assertions. Timings have no pass threshold.
+CI runs
 [golangci-lint](.golangci.yml) for staticcheck SA diagnostics,
 HTTP response body leaks and duration multiplication.
 
@@ -223,8 +227,8 @@ when a dependency is missing. The verifier checks the exact variable
 against its environment. An earlier log message, cleanup output or a
 configured checkout with a broken runtime cannot excuse a skip.
 
-[Reference CI](.github/workflows/reference.yml) runs `bin/verify external` on a
-nightly schedule and manual dispatch. It runs all packages with the race
+[Reference CI](.github/workflows/reference.yml) runs `bin/verify external` on
+pull requests that change more than Markdown, nightly and on manual dispatch. It runs all packages with the race
 detector and rejects skipped tests and skipped packages. Go also emits a
 package skip for directories with no test files. The checker distinguishes
 these by Go's `[no test files]` diagnostic. The runner requires

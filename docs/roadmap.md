@@ -11,10 +11,10 @@ regression and limits. Earlier trials remain in the [view study](view-study.md),
 
 ## Now · Verification for the next application workflows
 
-- [ ] **Release checks.** Exercise Windows-specific behavior on a native
-  runner and check the current Go patch
-  alongside the minimum. Measure the cost and signal of earlier live
-  comparisons, targeted static checks and benchmark smoke runs.
+- [ ] **Release checks.** Confirm the first native Windows CI result
+  for the non-Unix supervisor and SQLite transactions on the latest Go
+  1.27 patch. Check hosted cost of the new pull request comparisons
+  against the [local run](../COVERAGE.md#release-checks).
 - [ ] **Input boundaries.** Fuzz local redirects and form controls with
   real submission invariants. Follow MIME through encoded mail and
   ingestion, signed references through visibility checks, and SQL escaping

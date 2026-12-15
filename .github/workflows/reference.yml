@@ -1,9 +1,16 @@
 name: Reference and browser parity
 
 on:
+  pull_request:
+    paths-ignore:
+      - '**/*.md'
   schedule:
     - cron: '0 7 * * *'
   workflow_dispatch:
+
+concurrency:
+  group: reference-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

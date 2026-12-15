@@ -39,6 +39,10 @@ jobs:
         run: echo "$(pg_config --bindir)" >> "$GITHUB_PATH"
       - name: Run histories, vet, race tests and CRAP on the minimum Go version
         run: bin/verify minimum
+      - name: Exercise in-memory benchmarks once
+        run: >-
+          go test -run '^$' -bench . -benchtime=1x
+          ./arel ./internal/dispatch ./internal/view ./mailer ./model ./richtext ./web
       - name: Fuzz all parser and codec targets
         run: bin/verify fuzz
 
@@ -64,3 +68,23 @@ jobs:
         run: |
           go build ./...
           go test -exec=true ./...
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+          check-latest: true
+          cache-dependency-path: go.sum
+      - name: Exercise SQLite and the non-Unix supervisor on the current patch
+        shell: bash
+        run: |
+          go test -json -shuffle=on ./record/sqlite ./schema/sqlite ./job/sqlite |
+            go run ./tools/testlog -no-skips -require grail/job/sqlite.TestTransactionalDelivery
+          go test -json -run '^TestExecSupervisorUnsupported$' ./job |
+            go run ./tools/testlog -no-skips -require grail/job.TestExecSupervisorUnsupported

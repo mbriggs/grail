@@ -60,6 +60,8 @@ source changes. Explicit low-level callers require migration.
 [PostgreSQL link deletion](record/through_test.go) checks absent and single
 links, cardinality errors on duplicates and preservation of other edges.
 
+## Release checks
+
 The [build matrix](.github/workflows/verify.yml) was exercised locally on
 macOS. Go 1.27.0 passed the race suite including the SQLite example. Grail and freshly generated
 PostgreSQL and SQLite apps rejected a forced Go 1.26.11 toolchain.
@@ -71,8 +73,19 @@ The Linux 386 build caught the migration lock ID overflowing the native
 int passed to pgx. Both lock and unlock now pass the same int64.
 [TestLock](migrate/migrate_test.go) passed against PostgreSQL under the
 race detector on macOS. All Linux 386 packages and Windows amd64
-applications and test binaries cross-compiled locally. These checks
-leave runtime file locking and process behavior on Windows untested.
+applications and test binaries cross-compiled locally. The non-Unix supervisor
+[regression](job/exec_other_test.go) passed locally by switching build
+constraints with a Go overlay. Native Windows execution of that branch
+and SQLite file-backed transactions still needs a Windows CI result.
+
+With dependencies installed, the local live comparison and browser suite
+took 77 seconds. The one-iteration benchmark smoke run exercised 22 cases
+in 1.6 seconds with a warm build cache. The negotiation benchmark checks
+the selected representation for each input. An additional lint trial
+reported three row errors checked in downstream helpers, two test row
+lifetime warnings and thirteen error handling warnings. In particular,
+matching wrapped errors indiscriminately could suppress a rollback failure
+joined with a rejected enqueue. The extra profiles remain exploratory.
 
 ## Cache expiration and listener probes
 
