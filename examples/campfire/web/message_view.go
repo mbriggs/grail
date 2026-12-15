@@ -44,11 +44,14 @@ type messageList struct {
 	Search                     string
 }
 
-func (p *page) Timeline() (template.HTML, error)      { return p.renderList(timelineView) }
-func (p *page) SearchResults() (template.HTML, error) { return p.renderList(resultsView) }
+func (p *page) Timeline() (template.HTML, error) {
+	return p.renderList(messageViews.Snapshot(), timelineView)
+}
+func (p *page) SearchResults() (template.HTML, error) {
+	return p.renderList(messageViews.Snapshot(), resultsView)
+}
 
-func (p *page) renderList(entry web.View[ApplicationHelper, messageList]) (template.HTML, error) {
-	s := messageViews.Snapshot()
+func (p *page) renderList(s *web.ViewSnapshot, entry web.View[ApplicationHelper, messageList]) (template.HTML, error) {
 	list, err := p.messageList(s)
 	if err != nil {
 		return "", err

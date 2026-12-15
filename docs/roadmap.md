@@ -1,23 +1,15 @@
 # Grail roadmap
 
 **Deliver complete workflows that applications can use outside this
-repository.** Start with a shop where a developer can read the URL tree
-in one file and understand access rules from the controllers.
+repository.** Use the [generated shop](../COVERAGE.md#editable-session-handlers) and
+[Campfire](view-study.md#campfire-message-dispatch) to test the public APIs.
 The [parity audit](parity.md) explains the order. [Design](../DESIGN.md)
 governs scope and [decisions](../DECISIONS.md) record the contracts.
 A checked item moves to the [coverage ledger](../COVERAGE.md) with its
 regression and limits. Earlier trials remain in the [view study](view-study.md),
 [record study](record.md) and [formal investigation](formal.md).
 
-## Now · Apply the public controller conventions in both examples
-
-- [ ] **Application cutover.** Compare Campfire’s remaining message handlers
-  with the [public controller path](../COVERAGE.md#controller-dispatch). Trace room access, ownership,
-  conditional reads, Turbo responses and cache publication through
-  rendering. Keep membership checks at the write boundary. Remove
-  superseded registration and guards where the public path covers them.
-
-## Verification work alongside each workflow
+## Now · Verification for the next application workflows
 
 - [ ] **Database isolation.** Reproduce cross-test leaks from sequence
   resets, catalog changes and planner statistics on reused PostgreSQL

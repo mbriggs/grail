@@ -28,7 +28,11 @@ func (a *app) searches(w http.ResponseWriter, r *http.Request, s chat.Session) {
 		web.Failure(w, r, err)
 		return
 	}
-	a.renderMessages(w, r, p, "searches")
+	if err := p.prepareBodies(ctx, a.db, a.links); err != nil {
+		web.Failure(w, r, err)
+		return
+	}
+	p.render(w, r, "searches", http.StatusOK)
 }
 
 func (a *app) saveSearch(w http.ResponseWriter, r *http.Request, s chat.Session) {

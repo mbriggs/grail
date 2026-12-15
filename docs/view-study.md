@@ -1501,3 +1501,48 @@ from 1,546,154 to 2,292,926 bytes and Stockroom web from 28,107,868 to
 28,433,170. Compile time and inherited around-filter cost remain
 unmeasured. [Ordering and failure checks](../COVERAGE.md#controller-filters)
 cover the extra behavior.
+
+## Campfire message dispatch
+
+Upstream Campfire's `MessagesController` scopes a room, selects a message
+for member actions, checks administration for edits and wraps Index in
+read caching. It hashes the rendered HTML because an author or boost
+can change it independently of a message edit. The Go port checks
+membership again under the room lock for writes. Its HTML Create and
+Destroy redirect, while Turbo requests receive an append or remove.
+
+We tried all six actions with `web.BindActions`, a session and room
+filter and a member ID filter. A second version retained
+[the two typed guards](../examples/campfire/web/messages.go) shared by
+boosts and streamed file routes. Both pin the view set before session
+lookup, prepare the visible articles once and use the same existence
+query to distinguish a missing room from an empty timeline. The old
+handlers selected a snapshot after database reads and loaded the entire
+room for that check.
+
+[BenchmarkTimelineRequest](../examples/campfire/web/timeline_bench_test.go)
+includes the HTTP router, session, PostgreSQL reads, 40 messages,
+rendering and validator check. Two 200-request samples per case on Go
+1.27.3 darwin/arm64, M5 Pro, using in-place overlays against c5e76d2.
+
+| Path | Added production Go lines | Campfire web archive bytes | 200 bytes / allocations per request | 304 bytes / allocations per request |
+| --- | ---: | ---: | ---: | ---: |
+| Original | 0 | 133,709,260 | 532–534 KB / 7,609 | 494 KB / 7,603–7,604 |
+| Controller | 88 | 133,992,286 | 539–540 KB / 7,588 | 482 KB / 7,582–7,583 |
+| Shared guards | 21 | 133,588,888 | 519–520 KB / 7,577–7,579 | 481 KB / 7,572–7,573 |
+
+Keep the shared guards. Both alternatives keep the same statement count,
+including one access check before paging. Neither changes framework or
+generated code. The controller added a second set of selectors and a
+response adapter for the same room errors. The guards also serve direct
+downloads. They use `web.Send` for the single-message wrapper and
+finish rendering the timeline before `web.ServePrivate` computes its ETag.
+Compile time was not isolated. The short runs do not establish a speedup.
+
+[The reload test](../examples/campfire/web/reload_test.go) changes both
+the article and timeline during session lookup. The original handler
+returned the new markers on the first GET. Both alternatives keep the
+old tree, then a request with the previous validator gets both markers
+and a new validator. The third request gets an empty 304. A successful
+fragment can be reused independently of the enclosing page. Failure to
+render the HTTP response cannot roll back an already committed message.

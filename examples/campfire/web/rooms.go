@@ -18,20 +18,28 @@ import (
 )
 
 type roomRequest struct {
+	views  *web.ViewSnapshot
 	user   *chat.User
 	roomID int64
 }
 
 func (a *app) inRoom(next func(http.ResponseWriter, *http.Request, roomRequest) error) http.HandlerFunc {
-	return a.authenticated(func(w http.ResponseWriter, r *http.Request, s chat.Session) {
+	return func(w http.ResponseWriter, r *http.Request) {
+		// Pin before authentication so a reload during session lookup only
+		// affects the next request. Downloads still write directly to w.
+		views := messageViews.Snapshot()
+		s, ok := a.authenticate(w, r)
+		if !ok {
+			return
+		}
 		id, err := web.ID(r)
 		if err == nil {
-			err = next(w, r, roomRequest{s.User, id})
+			err = next(w, r, roomRequest{views, s.User, id})
 		}
 		if err != nil {
 			roomActionFailure(w, r, err)
 		}
-	})
+	}
 }
 
 // Show only the application's own text, never a wrapper's diagnostics.

@@ -21,24 +21,30 @@ func device(r *http.Request) chat.Device {
 
 func (a *app) authenticated(next func(http.ResponseWriter, *http.Request, chat.Session)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		c, err := r.Cookie(web.HostCookieName(r, "session_token"))
-		if err != nil {
-			a.requestLogin(w, r)
-			return
+		if s, ok := a.authenticate(w, r); ok {
+			next(w, r, s)
 		}
-		s, err := chat.Resume(r.Context(), a.db, c.Value, device(r))
-		if errors.Is(err, chat.ErrUnauthorized) {
-			web.ResetCSRF(w, r)
-			cookie(w, r, "session_token", "", -1)
-			a.requestLogin(w, r)
-			return
-		}
-		if err != nil {
-			web.Failure(w, r, err)
-			return
-		}
-		next(w, r, s)
 	}
+}
+
+func (a *app) authenticate(w http.ResponseWriter, r *http.Request) (chat.Session, bool) {
+	c, err := r.Cookie(web.HostCookieName(r, "session_token"))
+	if err != nil {
+		a.requestLogin(w, r)
+		return chat.Session{}, false
+	}
+	s, err := chat.Resume(r.Context(), a.db, c.Value, device(r))
+	if report.Single(err) && errors.Is(err, chat.ErrUnauthorized) {
+		web.ResetCSRF(w, r)
+		cookie(w, r, "session_token", "", -1)
+		a.requestLogin(w, r)
+		return chat.Session{}, false
+	}
+	if err != nil {
+		web.Failure(w, r, err)
+		return chat.Session{}, false
+	}
+	return s, true
 }
 
 // Only a top-level navigation can replace the pending destination.

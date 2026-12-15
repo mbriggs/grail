@@ -216,6 +216,17 @@ outside the buffered action boundary.
 
 ## Controller dispatch
 
+[Campfire message dispatch](docs/view-study.md#campfire-message-dispatch)
+compares the controller with the shared HTTP guards. The required
+[reload regression](examples/campfire/web/reload_test.go) pins one
+template tree before authentication and checks 200, 200, 304 with
+one private cache policy. [Message tests](examples/campfire/messages_test.go)
+cover ownership, revocation while waiting to write, validator reuse
+across viewers and Turbo frame rejection. [A missing Turbo entry](examples/campfire/web/failure_test.go)
+leaves the body, content type and middleware variation untouched.
+[Broadcast failures](examples/campfire/web/message_stream_test.go)
+have a separate publication boundary.
+
 [Campfire documents](examples/campfire/web/document.go) register an
 explicit messages layout. The edit frame uses a bare entry.
 [Layout tests](web/views_test.go) check escaped titles, ordered body and

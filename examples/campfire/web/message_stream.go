@@ -17,6 +17,7 @@ import (
 	"grail/examples/campfire/chat"
 	"grail/record"
 	"grail/signed"
+	"grail/web"
 )
 
 // Message content is shared only within the application that owns this DB.
@@ -53,7 +54,7 @@ func (r *messageRenderer) render(room int64, event cable.Message) (string, error
 		// membership after leaving the shared render, including on replay.
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
-		return renderChange(ctx, r.db, r.links, pending.action, pending.message.ID, pending.message)
+		return renderChange(ctx, messageViews.Snapshot(), r.db, r.links, pending.action, pending.message.ID, pending.message)
 	}
 	return value.(string), nil
 }
@@ -96,15 +97,15 @@ func (r *messageRenderer) fragment(ctx context.Context, room int64, payload []by
 	default:
 		return "", errors.New("invalid message action")
 	}
-	return renderChange(ctx, r.db, r.links, change.Action, change.ID, message)
+	return renderChange(ctx, messageViews.Snapshot(), r.db, r.links, change.Action, change.ID, message)
 }
 
-func renderChange(ctx context.Context, db record.DB, links *signed.Verifier[string], action string, id int64, message chat.Message) (string, error) {
+func renderChange(ctx context.Context, snapshot *web.ViewSnapshot, db record.DB, links *signed.Verifier[string], action string, id int64, message chat.Message) (string, error) {
 	p := conversation{Messages: []chat.Message{message}}
 	if err := p.prepareBodies(ctx, db, links); err != nil {
 		return "", err
 	}
-	snapshot := messageViews.Snapshot()
+
 	change := messageChange{Action: action, Target: "message-" + strconv.FormatInt(id, 10)}
 	if action == "append" {
 		change.Target = "timeline"

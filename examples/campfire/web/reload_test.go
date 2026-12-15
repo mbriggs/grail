@@ -9,11 +9,15 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"grail/examples/campfire/chat"
 	"grail/internal/testcases"
+	"grail/internal/testdb"
 )
 
 // Measure explicit reload on navigation. Only the templates are editable.
@@ -63,4 +67,66 @@ func TestBrowserRoomReload(t *testing.T) {
 		t.Fatalf("reload: %v\n%s", err, out)
 	}
 	t.Log(string(out))
+}
+
+// Reload during the first session query. The first request must render
+// the previous tree. The same validator must miss on the following GET.
+func TestTimelineDuringReload(t *testing.T) {
+	db := testdb.Postgres(t, os.DirFS("../db/migrate"))
+	token, err := chat.FirstRun(t.Context(), db, chat.Registration{Name: "Ada", EmailAddress: "ada@example.org", Password: "test-password"}, chat.Device{IP: "127.0.0.1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(t.Context(), "INSERT INTO messages(room_id, creator_id, body) VALUES (1,1,'hello')"); err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	if err := os.CopyFS(root, files); err != nil {
+		t.Fatal(err)
+	}
+	const marker = "next-revision"
+	for _, name := range []string{string(timelineView), string(articleView.Entry)} {
+		src, err := files.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, name), append(src, "<span>"+marker+"</span>"...), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		if err := messageViews.Reload(files); err != nil {
+			t.Error(err)
+		}
+	})
+	cfg := db.Config()
+	var reload sync.Once
+	var reloadErr error
+	cfg.PrepareConn = func(context.Context, *pgx.Conn) (bool, error) {
+		reload.Do(func() { reloadErr = messageViews.Reload(os.DirFS(root)) })
+		return reloadErr == nil, reloadErr
+	}
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	app := Routes(pool)
+	var tag string
+	for i, want := range []struct{ status, markers int }{{200, 0}, {200, 2}, {304, 0}} {
+		r := httptest.NewRequestWithContext(t.Context(), "GET", "/rooms/1/messages", nil)
+		r.AddCookie(&http.Cookie{Name: "session_token", Value: token})
+		if tag != "" {
+			r.Header.Set("If-None-Match", tag)
+		}
+		w := httptest.NewRecorder()
+		app.ServeHTTP(w, r)
+		tag = w.Header().Get("ETag")
+		if w.Code != want.status || tag == "" || strings.Join(w.Header().Values("Cache-Control"), ",") != "private, no-cache" {
+			t.Fatalf("request %d: status %d, tag %q, policy %q", i, w.Code, tag, w.Header().Values("Cache-Control"))
+		}
+		if n := strings.Count(w.Body.String(), marker); n != want.markers || (want.status == 304) != (w.Body.Len() == 0) {
+			t.Fatalf("request %d: %d revision markers, %d bytes", i, n, w.Body.Len())
+		}
+	}
 }

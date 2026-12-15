@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"html/template"
 	"net/http"
 	"slices"
 	"strconv"
@@ -29,20 +30,6 @@ type conversation struct {
 type messageRequest struct {
 	roomRequest
 	messageID int64
-}
-
-func (a *app) messageRoutes(rooms web.Routes) {
-	messages := rooms.Resources("messages", "message", web.Actions{
-		Index: a.inRoom(a.timeline), Create: a.inRoom(a.createMessage),
-		Show: a.onMessage(a.showMessage), Edit: a.onMessage(a.editMessage),
-		Update: a.onMessage(a.updateMessage), Destroy: a.onMessage(a.destroyMessage),
-	})
-	messages.Resources("boosts", "boost", web.Actions{
-		Create: a.onMessage(a.createBoost), Destroy: a.onMessage(a.destroyBoost),
-	})
-	messages.Resource("attachment", web.Actions{Show: a.onMessage(a.file(false))})
-	messages.Resource("preview", web.Actions{Show: a.onMessage(a.file(true))})
-	rooms.Member("POST", "read", a.inRoom(a.read))
 }
 
 func (a *app) onMessage(next func(http.ResponseWriter, *http.Request, messageRequest) error) http.HandlerFunc {
@@ -127,19 +114,35 @@ func (p *page) loadAnchored(r *http.Request, db record.DB, raw string) (bool, er
 	return true, nil
 }
 
-func (a *app) writeChange(w http.ResponseWriter, r *http.Request, action string, id int64, msg chat.Message) {
-	html, err := renderChange(r.Context(), a.db, a.links, action, id, msg)
-	if err != nil {
-		web.Failure(w, r, err)
-		return
+func (a *app) writeChange(w http.ResponseWriter, r *http.Request, q roomRequest, action string, id int64, msg chat.Message) error {
+	if web.Negotiate(r, web.HTML, web.TurboStream) != web.TurboStream {
+		w.Header().Add("Vary", "Accept")
+		return web.Redirect(w, r, web.Paths("/rooms").Show(q.roomID), http.StatusFound)
 	}
+	html, err := renderChange(r.Context(), q.views, a.db, a.links, action, id, msg)
+	if err != nil {
+		return err
+	}
+	w.Header().Add("Vary", "Accept")
 	w.Header().Set("Content-Type", web.TurboStream+"; charset=utf-8")
 	w.Write([]byte(html))
+	return nil
+}
+
+func (a *app) renderTimeline(r *http.Request, q roomRequest, p *page) (template.HTML, error) {
+	if err := p.prepareBodies(r.Context(), a.db, a.links); err != nil {
+		return "", err
+	}
+	return p.renderList(q.views, timelineView)
 }
 
 func (a *app) timeline(w http.ResponseWriter, r *http.Request, q roomRequest) error {
-	if _, err := q.user.AccessibleRooms().Where(chat.Rooms.ID.Eq(q.roomID)).First(r.Context(), a.db); err != nil {
+	ok, err := q.user.AccessibleRooms().Where(chat.Rooms.ID.Eq(q.roomID)).Exists(r.Context(), a.db)
+	if err != nil {
 		return err
+	}
+	if !ok {
+		return pgx.ErrNoRows
 	}
 	p := page{conversation: conversation{Viewer: *q.user}, Room: chat.Room{ID: q.roomID}}
 	if err := p.loadMessages(r, a.db); err != nil {
@@ -149,7 +152,11 @@ func (a *app) timeline(w http.ResponseWriter, r *http.Request, q roomRequest) er
 		w.WriteHeader(204)
 		return nil
 	}
-	a.renderMessages(w, r, p, "timeline")
+	body, err := a.renderTimeline(r, q, &p)
+	if err != nil {
+		return err
+	}
+	web.ServePrivate(w, r, "text/html; charset=utf-8", []byte(body))
 	return nil
 }
 
@@ -162,14 +169,9 @@ func (a *app) createMessage(w http.ResponseWriter, r *http.Request, q roomReques
 	if err != nil {
 		return err
 	}
-	w.Header().Add("Vary", "Accept")
-	if web.Negotiate(r, web.HTML, web.TurboStream) == web.TurboStream {
-		created.Creator = q.user
-		created.Boosts = []chat.Boost{}
-		a.writeChange(w, r, "append", created.ID, created)
-		return nil
-	}
-	return web.Redirect(w, r, web.Paths("/rooms").Show(q.roomID), http.StatusFound)
+	created.Creator = q.user
+	created.Boosts = []chat.Boost{}
+	return a.writeChange(w, r, q, "append", created.ID, created)
 }
 
 func (a *app) updateMessage(w http.ResponseWriter, r *http.Request, q messageRequest) error {
@@ -190,12 +192,7 @@ func (a *app) destroyMessage(w http.ResponseWriter, r *http.Request, q messageRe
 	if err := q.user.DeleteMessage(r.Context(), a.db, q.roomID, q.messageID); err != nil {
 		return err
 	}
-	w.Header().Add("Vary", "Accept")
-	if web.Negotiate(r, web.HTML, web.TurboStream) == web.TurboStream {
-		a.writeChange(w, r, "remove", q.messageID, chat.Message{})
-		return nil
-	}
-	return web.Redirect(w, r, web.Paths("/rooms").Show(q.roomID), http.StatusFound)
+	return a.writeChange(w, r, q.roomRequest, "remove", q.messageID, chat.Message{})
 }
 
 func (a *app) showMessage(w http.ResponseWriter, r *http.Request, q messageRequest) error {
@@ -203,8 +200,18 @@ func (a *app) showMessage(w http.ResponseWriter, r *http.Request, q messageReque
 	if err != nil {
 		return err
 	}
-	a.renderMessages(w, r, q.page(msg), "single")
-	return nil
+	p := page{conversation: conversation{Viewer: *q.user, Messages: []chat.Message{msg}}, Room: chat.Room{ID: q.roomID}}
+	body, err := a.renderTimeline(r, q.roomRequest, &p)
+	if err != nil {
+		return err
+	}
+	return web.Send(r.Context(), w, func(out http.ResponseWriter) error {
+		out.Header().Set("Content-Type", "text/html; charset=utf-8")
+		return pages.ExecuteTemplate(out, "single", struct {
+			Room     chat.Room
+			Timeline template.HTML
+		}{p.Room, body})
+	})
 }
 
 func (a *app) editMessage(w http.ResponseWriter, r *http.Request, q messageRequest) error {
@@ -237,17 +244,13 @@ func (a *app) renderEdit(w http.ResponseWriter, r *http.Request, q messageReques
 	} else {
 		msg.Body = rich.Text
 	}
-	body, err := editHTML(msg, rich.HTML, web.Token(r), alert, frame)
+	body, err := editHTML(q.views, msg, rich.HTML, web.Token(r), alert, frame)
 	if err != nil {
 		return err
 	}
 	w.Header().Add("Vary", "Turbo-Frame")
 	writeDocument(w, status, body)
 	return nil
-}
-
-func (q messageRequest) page(msg chat.Message) page {
-	return page{conversation: conversation{Viewer: *q.user, Messages: []chat.Message{msg}}, Room: chat.Room{ID: q.roomID}}
 }
 
 func (a *app) createBoost(w http.ResponseWriter, r *http.Request, q messageRequest) error {

@@ -129,7 +129,7 @@ func TestEditDocument(t *testing.T) {
 			if frame {
 				name, assets = "editFrame", ""
 			}
-			got, err := editHTML(*m, formatted(*m), p.Token, p.Alert, frame)
+			got, err := editHTML(messageViews.Snapshot(), *m, formatted(*m), p.Token, p.Alert, frame)
 			if err != nil {
 				t.Fatal(err)
 			}

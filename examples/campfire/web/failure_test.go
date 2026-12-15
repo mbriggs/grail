@@ -14,6 +14,7 @@ import (
 	"grail/internal/testdb"
 	"grail/record"
 	"grail/report"
+	"grail/web"
 )
 
 func TestRoomFailureResponse(t *testing.T) {
@@ -95,5 +96,26 @@ func TestActionRollbackFailure(t *testing.T) {
 				t.Fatalf("failed rollback status %d, reports %d", status, len(events))
 			}
 		})
+	}
+}
+
+func TestTurboChangeRenderFailure(t *testing.T) {
+	// Simulate a missing Turbo entry after the database write. A rendering
+	// error must leave the caller free to send its normal failure page.
+	views, err := web.LoadViews(files, timelineView)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	w.Header().Set("Vary", "Origin")
+	r := httptest.NewRequest("DELETE", "/rooms/1/messages/2", nil)
+	r.Header.Set("Accept", web.TurboStream)
+	err = (&app{}).writeChange(w, r, roomRequest{roomID: 1, views: views.Snapshot()}, "remove", 2, chat.Message{})
+	if err == nil || w.Body.Len() != 0 || strings.Join(w.Header().Values("Vary"), ",") != "Origin" || w.Header().Get("Content-Type") != "" || w.Header().Get("Location") != "" {
+		t.Fatal(err, w.Header(), w.Body)
+	}
+	roomActionFailure(w, r, err)
+	if w.Code != 500 || strings.Contains(w.Body.String(), "turbo-stream") {
+		t.Fatal(w.Code, w.Body)
 	}
 }

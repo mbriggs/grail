@@ -154,7 +154,17 @@ func (c Config) Routes(db *pgxpool.Pool) *Handler {
 		Index: a.authenticated(a.roomIndex), Show: a.authenticated(a.room),
 		Destroy: a.authenticated(a.removeRoom(false)),
 	})
-	a.messageRoutes(rooms)
+	messages := rooms.Resources("messages", "message", web.Actions{
+		Index: a.inRoom(a.timeline), Create: a.inRoom(a.createMessage),
+		Show: a.onMessage(a.showMessage), Edit: a.onMessage(a.editMessage),
+		Update: a.onMessage(a.updateMessage), Destroy: a.onMessage(a.destroyMessage),
+	})
+	messages.Resources("boosts", "boost", web.Actions{
+		Create: a.onMessage(a.createBoost), Destroy: a.onMessage(a.destroyBoost),
+	})
+	messages.Resource("attachment", web.Actions{Show: a.onMessage(a.file(false))})
+	messages.Resource("preview", web.Actions{Show: a.onMessage(a.file(true))})
+	rooms.Member("POST", "read", a.inRoom(a.read))
 	rooms.Resource("involvement", web.Actions{
 		Show: a.inRoom(a.showInvolvement), Update: a.inRoom(a.updateInvolvement),
 	})
@@ -254,10 +264,6 @@ func (p page) render(w http.ResponseWriter, r *http.Request, name string, status
 	var out bytes.Buffer
 	if err := pages.ExecuteTemplate(&out, name, &p); err != nil {
 		web.Failure(w, r, err)
-		return
-	}
-	if name == "timeline" && status == http.StatusOK {
-		web.ServePrivate(w, r, "text/html; charset=utf-8", out.Bytes())
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

@@ -91,13 +91,13 @@ func (p *page) roomHTML(token string) (template.HTML, error) {
 	return roomView.Render(s, &messageDocument{FormHelpers: web.FormHelpers{Token: token}, BodyClass: "rooms"}, &data)
 }
 
-func editHTML(m chat.Message, rich template.HTML, token, alert string, frame bool) (template.HTML, error) {
+func editHTML(snapshot *web.ViewSnapshot, m chat.Message, rich template.HTML, token, alert string, frame bool) (template.HTML, error) {
 	entry := editView
 	if frame {
 		entry = frameView
 	}
 	d := &messageDocument{FormHelpers: web.FormHelpers{Token: token}, BodyClass: "settings", Frame: frame}
-	return entry.Render(messageViews.Snapshot(), d, editorData{messageFile(m), alert, m.Body, rich})
+	return entry.Render(snapshot, d, editorData{messageFile(m), alert, m.Body, rich})
 }
 
 func (p *page) writeRoom(w http.ResponseWriter, r *http.Request) {

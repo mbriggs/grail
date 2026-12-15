@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"html/template"
-	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
@@ -13,7 +12,6 @@ import (
 	"grail/examples/campfire/chat"
 	"grail/record"
 	"grail/signed"
-	"grail/web"
 )
 
 var shortcode = regexp.MustCompile(`:[a-z0-9_+-]+:`)
@@ -68,14 +66,6 @@ func (p *conversation) prepareBodies(ctx context.Context, db record.DB, links *s
 	}
 	p.inline, err = inlineBodies(ctx, db, links, p.Messages, &p.Images)
 	return err
-}
-
-func (a *app) renderMessages(w http.ResponseWriter, r *http.Request, p page, screen string) {
-	if err := p.prepareBodies(r.Context(), a.db, a.links); err != nil {
-		web.Failure(w, r, err)
-		return
-	}
-	p.render(w, r, screen, http.StatusOK)
 }
 
 // Campfire strips surrounding whitespace only after removing a known
