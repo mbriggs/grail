@@ -467,8 +467,11 @@ changes. Reject missing behavior. Record public tradeoffs before adoption.
   reproduce and guard against stale edits and deletes after converting
   a column to an expression. [Mixed predicates](../arel/persistence_test.go)
   keep joined references inside the page.
+- [x] **Room scope transformations.** [Rails and Campfire](record.md#rules-for-transforming-a-query)
+  exercise alternative predicates and filter replacement while retaining
+  the room restriction.
 - [ ] **Record behavior.** Continue the [record audit](record.md#what-belongs-where)
-  with scope transformation, strict and read-only
+  with cross-relation merges, grouping replacement, fallback ordering, strict and read-only
   loading, heterogeneous preloads, longer through chains and revision
   capture from native SQL. Verify application equivalents before adding APIs.
 - [ ] **SQL messages and defaults (D5).** Exercise constraint precedence,

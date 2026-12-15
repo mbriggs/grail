@@ -23,6 +23,13 @@ the room, message and boost deletions and records a retry. Membership
 revocation remains committed. The test releases the hold and advances
 the retry timestamp to check the successful cascade without waiting.
 
+[Live Rails room scopes](record/scope_rails_test.go) check alternatives,
+intersection, replacement, removal and ordering against fixed membership
+IDs. Five controls show how Rails can drop or replace a room constraint.
+[Campfire's unread worker](examples/campfire/notices_test.go) delivers to a
+connected sender while a user connected only in another room receives no
+entry in the retained log.
+
 [Room directory pages](examples/campfire/directory_test.go) compare
 equal-name ordering and active membership across SQL pagination and Go
 Unicode filtering. A revoked viewer must get no rows. The

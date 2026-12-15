@@ -38,8 +38,8 @@ A row here makes no claim that the whole family ships.
 | `destroy`, `destroy_all`, `destroy_by` | [Campfire room cleanup](../examples/campfire/rooms_test.go) verifies cancellation on rejoin, atomic cascade failure and retry. For [per-child work](../COVERAGE.md#nested-writes), use one transaction around the loop for association destruction. For relation destruction without an outer transaction, give each row its own transaction and continue only on a clean domain veto. |
 | `find_each`, `find_in_batches`, `in_batches` | Primitive row and relation batches. Composition for iteration if early stop and errors survive. |
 | `where`, `having`, `group`, `order`, `limit`, `offset`, `distinct`, `none`, `in_order_of` | Primitive typed query construction. |
-| `and`, `or`, `invert_where`, `excluding`, `without` | Composition for predicates and key exclusion. Open for combining entire relations or negating inherited filters. |
-| `reselect`, `regroup`, `reorder`, `rewhere`, `fallback_order`, `unscope`, `merge`, `except`, `only` | Open. Specify replacement, append and removal separately. Protect association ownership. |
+| `and`, `or`, `invert_where`, `excluding`, `without` | Compose typed predicates and key exclusions. [Room scopes](#rules-for-transforming-a-query) keep owner checks outside alternatives and negation. |
+| `reselect`, `regroup`, `reorder`, `rewhere`, `fallback_order`, `unscope`, `merge`, `except`, `only` | Project and Reorder replace their clauses. Branch from the authorized base to replace or remove a filter. Cross-relation merges, grouping replacement and fallback ordering remain open. |
 | `from`, `joins`, `left_outer_joins`, `with`, `with_recursive` | Primitive sources, joins and common table expressions. Generated association keys. |
 | `left_joins` | Omit duplicate spelling. |
 | `preload`, `extract_associated` | Primitive separate loading. Composition for extraction, retaining owner order. |
@@ -351,13 +351,26 @@ breaks ties. See [message page tests](../examples/campfire/messages_test.go).
 | Preload | Populate the selected owners separately. Never use a preload to decide which owners qualify. |
 | Relation.SQL, Build, BuildFor | Return SQL and arguments together on success. On compilation failure return an error with no SQL or arguments, even after earlier valid predicates. |
 
-Rails `relation/query_methods.rb` (1031, 1354, 1398) can remove conditions
-by attribute or invert an entire inherited predicate. Its own invert_where
-example accidentally negates an admin restriction. Ecto `lib/ecto/query.ex`
-(989–1017) can discard a whole clause. Prefer retaining the authorized
-base and branching from it. For a caller-supplied filter, accept a typed
-predicate where possible. A function taking a relation can always return
-a fresh, unrelated relation. Keep authorization on the base query.
+[Live Rails room scopes](../record/scope_rails_test.go) show why the
+position of a filter matters. Upstream Campfire combines
+`room.memberships.unread.or(room.memberships.connected)`. Both branches
+carry the room restriction. Dropping it from the second branch admits
+connected users in other rooms. In Grail, [the unread worker](../examples/campfire/chat/notices.go)
+keeps the room, creation cutoff and page cursor outside the alternatives.
+
+```go
+base := Memberships.Where(Memberships.RoomID.Eq(roomID))
+unread := Memberships.UnreadAt.IsNotNull()
+recipients := base.Where(unread.Or(disconnected().Not()))
+read := base.Where(unread.Not())
+```
+
+Branch from `base` to replace a filter, or reuse it directly to drop
+the optional filter. Rails `rewhere` and `merge` can replace a same-column
+owner condition. `invert_where` can negate it. Ecto `exclude(:where)`
+discards the whole clause and `or_where` can widen the preceding filter.
+Accept a typed predicate when a caller supplies an alternative. A function
+accepting a relation can return a fresh, unrelated relation.
 
 Rails `arel/visitors/postgresql.rb` (122–126) chooses CROSS for an inner
 join without a condition. Ecto SQL `lib/ecto/adapters/postgres/connection.ex`
