@@ -1,7 +1,7 @@
 <form class="panel" method="post" enctype="multipart/form-data" action="/users/me/profile">
 <input type="hidden" name="authenticity_token" value="{{ view.Token() }}"><input type="hidden" name="_method" value="PATCH">
 <h1>Profile</h1>
-{% if view.HasAlert() %}<p role="alert">{{ view.Alert }}</p>{% end %}
+{% if view.Alert != "" %}<p role="alert">{{ view.Alert }}</p>{% end %}
 <label>Name <input name="user[name]" autocomplete="name" required value="{{data.Viewer.Name}}"></label>
 <label>Bio <textarea name="user[bio]">{{data.Viewer.Bio}}</textarea></label>
 <label>Avatar <input type="file" name="user[avatar]" accept="image/png,image/jpeg,image/gif,image/webp"></label>
@@ -10,7 +10,8 @@
 <label>Current password to change credentials <input type="password" name="user[password_challenge]" autocomplete="current-password"></label>
 <button class="submit">Save</button><a href="/">Back to rooms</a>
 </form>
-<nav class="panel" aria-label="Your rooms"><h2>Rooms</h2>
+<nav class="panel" aria-label="Your rooms">{% if len(data.Rooms) > 0 %}<h2>Rooms</h2>{% end %}
 {% for room in data.Rooms %}<a href="/rooms/{{ room.ID }}">{{ room.Name }}</a>{% end %}
-<h2>Direct conversations</h2>
+{% if len(data.Rooms) > 0 && len(data.Directs) > 0 %}<hr>{% end %}
+{% if len(data.Directs) > 0 %}<h2>Direct conversations</h2>{% end %}
 {% for room in data.Directs %}<a href="/rooms/{{ room.ID }}">{{ room.Name }}</a>{% end %}</nav>

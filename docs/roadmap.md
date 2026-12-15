@@ -203,9 +203,12 @@ application before promoting shared controller and form conventions.
 - [x] **Loop scope (D36–38).** [Campfire profile links](view-study.md#room-list-loops)
   retain the action input and controller. Nested blocks capture iteration
   values. Check escaping in the loop body and empty branch.
+- [x] **Boolean conditions (D37).** [Go comparisons](view-study.md#checked-conditions)
+  cover branch selection, lazy calls, explicit presence tests and invalid
+  reloads. Keep domain predicates in Go.
 - [ ] **View inputs and validation (D34–38).** Verify that partials
   receive their own input and `view` stays the controller.
-  Reject shadowing, non-boolean conditions, bad fields, arguments and
+  Reject shadowing, bad fields, arguments and
   block types before publication. Keep complex predicates in Go. Compare
   source errors and rename support with ordinary Go helpers before
   growing the expression grammar. Test application extensions through

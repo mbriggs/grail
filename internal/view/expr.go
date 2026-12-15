@@ -42,6 +42,9 @@ func (s scope) expr(x ast.Expr) value {
 		}
 		reject("unknown field %s on %v", n.Sel.Name, v.typ)
 	case *ast.CallExpr:
+		if arg, ok := s.lengthArg(n); ok {
+			return value{"(len " + arg + ")", reflect.TypeFor[int]()}
+		}
 		m, r, args := s.method(n, false)
 		if m.Type.NumOut() != 1 && !(m.Type.NumOut() == 2 && m.Type.Out(1) == errorType) {
 			reject("invalid result from %s", m.Name)
@@ -50,6 +53,26 @@ func (s scope) expr(x ast.Expr) value {
 	}
 	reject("unsupported expression")
 	return value{}
+}
+
+func (s scope) lengthArg(x ast.Expr) (string, bool) {
+	call, ok := x.(*ast.CallExpr)
+	if !ok {
+		return "", false
+	}
+	if id, ok := call.Fun.(*ast.Ident); !ok || id.Name != "len" {
+		return "", false
+	}
+	if len(call.Args) != 1 || call.Ellipsis.IsValid() {
+		reject("len expects one argument")
+	}
+	v := s.expr(call.Args[0])
+	switch v.typ.Kind() {
+	case reflect.String, reflect.Slice, reflect.Array, reflect.Map:
+		return v.code, true
+	}
+	reject("unsupported len argument %v", v.typ)
+	return "", false
 }
 
 func (s scope) method(call *ast.CallExpr, block bool) (reflect.Method, value, string) {

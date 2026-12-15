@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"grail/examples/campfire/chat"
@@ -19,6 +20,28 @@ func profileFixture(n int) (*profileController, []chat.Room) {
 		}
 	}
 	return c, rooms
+}
+
+func TestProfileSections(t *testing.T) {
+	c, rooms := profileFixture(2)
+	for _, tc := range []struct {
+		rooms          []chat.Room
+		shared, direct bool
+	}{
+		{nil, false, false},
+		{rooms[:1], false, true},
+		{rooms[1:], true, false},
+		{rooms, true, true},
+	} {
+		w := httptest.NewRecorder()
+		if err := c.render(w, profileAction.Entry, profileRooms(*c.user, tc.rooms)); err != nil {
+			t.Fatal(err)
+		}
+		_, nav, ok := strings.Cut(w.Body.String(), `aria-label="Your rooms">`)
+		if !ok || strings.Contains(nav, "<h2>Rooms</h2>") != tc.shared || strings.Contains(nav, "<h2>Direct conversations</h2>") != tc.direct || strings.Contains(nav, "<hr>") != (tc.shared && tc.direct) {
+			t.Errorf("shared=%v direct=%v: %s", tc.shared, tc.direct, nav)
+		}
+	}
 }
 
 func BenchmarkProfileRender(b *testing.B) {

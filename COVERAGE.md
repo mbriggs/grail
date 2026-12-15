@@ -112,6 +112,14 @@ and rejection of block calls in attribute and script contexts.
 of a direct conversation in the [profile](examples/campfire/web/templates/profile.view).
 The surrounding document still uses the existing HTML layout.
 
+[Conditional rendering](internal/view/condition_test.go) matches Go's
+branch and exact helper call order over four boolean inputs. Invalid
+conditions in alternate branches fail reload before publication.
+The tests distinguish nil, empty and populated slices and a non-nil
+pointer to false. [Campfire profiles](examples/campfire/web/profile_test.go)
+show a separator only when both room groups are present. The supported
+[condition grammar](docs/view-study.md#checked-conditions) is deliberately small.
+
 ## Routing and request preparation
 
 [Route sets in Go and Action Dispatch](web/negotiate_rails_test.go) select

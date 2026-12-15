@@ -528,3 +528,46 @@ An alternating Go overlay rebuilt the Campfire web package after a comment
 edit to profile.go. Archive size moved from 129,883,996 to 129,894,854
 bytes. Three warm rebuilds took 3.00–7.16 s before and 3.02–3.79 s after.
 Concurrent verification makes the timing inconclusive.
+
+### Checked conditions
+
+Stockroom's product page now calls `!data.InStock()` directly. Campfire
+follows upstream `users/profiles/show.html.erb` by separating room groups
+only when both contain links.
+
+```jinja
+{% if len(data.Rooms) > 0 && len(data.Directs) > 0 %}<hr>{% end %}
+```
+
+The [internal compiler](../internal/view/condition.go) checks each branch
+of `if` and `else if`, including short-circuited operands. Use booleans,
+parentheses, `!`, `&&` and `||`. Test integers against zero with `==`,
+`!=` or `>`, strings against `""` and pointers, slices or maps against
+`nil` with `==` or `!=`. Length accepts slices, arrays, strings and maps.
+Keep other comparisons in Go. Template references still require a load
+to detect a renamed Go method. A [reload test](../internal/view/condition_test.go)
+checks the method name and original directive location even when the
+current data would skip that branch. Go callers get compiler diagnostics
+and editor rename support directly.
+
+Five helper methods disappeared. The application change saves seven
+production lines overall and the compiler adds 101. There are no new
+public Go types, generated files or database calls. The tradeoff is
+additional syntax to learn. Keep these operators confined to conditions.
+
+Three 400 ms runs on the M5 Pro included all four combinations of
+[profile sections](../examples/campfire/web/profile_test.go) in tests.
+For 50 rooms, evaluating length and greater-than through separate
+template calls took 48.79 µs and 1,167 allocations. Once the compiler
+has checked the operand, template truth already answers whether its
+length is positive. This reduced the median to 46.70 µs and 1,127
+allocations. A nil test still requires equality because an empty slice
+can be non-nil. The [editor block](../examples/store/web/view_test.go)
+took 13.22 µs and 282 allocations against 8.36 µs and 189 for the old
+template. Replacing its predicates alone leaves substantial overhead.
+
+Alternating unique comment edits in Campfire's profile controller gave
+median web archive rebuilds of 3.11 s before and 3.08 s after on three
+warm samples per version. The archive moved from 129,894,854 to
+129,892,626 bytes. One build took 6.54 s during concurrent verification,
+so the small timing difference is inconclusive.

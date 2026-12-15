@@ -70,12 +70,6 @@ func init() {
 type editorView struct{ page *productPage }
 type productEditor = web.Form[inventory.Product]
 
-func (v editorView) Editing() bool { return v.page.Form.ID != 0 }
-
-func (v editorView) Versioned() bool { return v.page.Version != "" }
-
-func (v editorView) Stale() bool { return v.page.Alert != "" }
-
 var panel = template.Must(template.New("panel").Parse(`<form class="panel" action="{{.Action}}" method="post" novalidate>{{.Body}}</form>`))
 
 func (v editorView) Editor(f productEditor, yield func(productEditor) (template.HTML, error)) (template.HTML, error) {

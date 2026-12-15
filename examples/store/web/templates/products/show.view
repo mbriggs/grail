@@ -9,7 +9,7 @@
 </dl>
 <a class="button" href="{{ view.Paths.Edit(data.ID) }}">Edit product</a>
 </section>
-{% if view.OutOfStock(data) %}
+{% if !data.InStock() %}
 <form class="panel" method="post" action="{{view.Subscription.Action}}" novalidate>
 <h2>Back-in-stock alert</h2>
 <p class="hint">Get an email when this product is available again.</p>

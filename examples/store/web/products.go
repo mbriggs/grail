@@ -152,7 +152,6 @@ func (c *productsController) Token() string { return web.Token(c.Request) }
 func (c *productsController) Stock(n int32) (template.HTML, error) {
 	return fragment(pages, "stock", n)
 }
-func (c *productsController) OutOfStock(p inventory.Product) bool { return !p.InStock() }
 func (c *productsController) Fields() (template.HTML, error) {
 	return fragment(pages, "fields", c.Subscription)
 }

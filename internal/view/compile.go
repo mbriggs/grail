@@ -86,10 +86,11 @@ func expression(src string) ast.Expr {
 type branch struct {
 	outer     scope
 	otherwise bool
+	loop      bool
 }
 
 func (s scope) declare(name string, v value) {
-	if !token.IsIdentifier(name) || name == "_" || name == "view" || s[name].typ != nil {
+	if !token.IsIdentifier(name) || name == "_" || name == "view" || name == "nil" || name == "len" || s[name].typ != nil {
 		reject("invalid binding %q", name)
 	}
 	s[name] = v
@@ -125,14 +126,15 @@ func (c *compiler) body(name string, s scope, depth int, nested bool) (*template
 			tag := c.tag("%}")
 			switch {
 			case strings.HasPrefix(tag, "if "):
-				v := s.expr(expression(tag[3:]))
-				if v.typ.Kind() != reflect.Bool {
-					reject("condition requires bool")
+				branches = append(branches, branch{outer: s})
+				out.WriteString("{{if " + s.condition(expression(tag[3:])) + "}}")
+			case strings.HasPrefix(tag, "else if "):
+				if len(branches) == 0 || branches[len(branches)-1].otherwise || branches[len(branches)-1].loop {
+					reject("unexpected else if")
 				}
-				branches = append(branches, branch{outer: s})
-				out.WriteString("{{if " + v.code + "}}")
+				out.WriteString("{{else if " + s.condition(expression(tag[8:])) + "}}")
 			case strings.HasPrefix(tag, "for "):
-				branches = append(branches, branch{outer: s})
+				branches = append(branches, branch{outer: s, loop: true})
 				var code string
 				s, code = s.loop(tag[4:], c.start)
 				out.WriteString(code)

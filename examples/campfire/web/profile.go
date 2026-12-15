@@ -54,8 +54,7 @@ func profileRooms(viewer chat.User, rooms []chat.Room) profileData {
 	return data
 }
 
-func (c *profileController) Token() string  { return web.Token(c.Request) }
-func (c *profileController) HasAlert() bool { return c.Alert != "" }
+func (c *profileController) Token() string { return web.Token(c.Request) }
 
 func (c *profileController) render(w http.ResponseWriter, entry view.Entry[*profileController, profileData], data profileData) error {
 	c.Alert = profileAlert.take(w, c.Request)

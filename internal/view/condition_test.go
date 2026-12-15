@@ -1,0 +1,138 @@
+package view
+
+import (
+	"errors"
+	"fmt"
+	"html/template"
+	"reflect"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"grail/internal/testcases"
+)
+
+type decisions struct {
+	flags int
+	calls string
+}
+
+func (d *decisions) Check(name string) bool {
+	d.calls += name
+	return d.flags&(1<<(name[0]-'a')) != 0
+}
+
+func (d *decisions) Fail() (bool, error) { return false, failed }
+
+func TestConditionalEvaluation(t *testing.T) {
+	const src = `{% if view.Check("a") || view.Check("b") && !view.Check("c") %}first{% else if (view.Check("a") || view.Check("c")) && view.Check("d") %}second{% else if view.Check("d") %}third{% else %}last{% end %}`
+	tpl, err := Compile("branches", src, reflect.TypeFor[int](), reflect.TypeFor[*decisions]())
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := testcases.Expect(t, 16)
+	for flags := range 16 {
+		run(fmt.Sprint(flags), func(t *testing.T) {
+			oracle, receiver := decisions{flags: flags}, decisions{flags: flags}
+			var want template.HTML
+			if oracle.Check("a") || oracle.Check("b") && !oracle.Check("c") {
+				want = "first"
+			} else if (oracle.Check("a") || oracle.Check("c")) && oracle.Check("d") {
+				want = "second"
+			} else if oracle.Check("d") {
+				want = "third"
+			} else {
+				want = "last"
+			}
+			got, err := tpl.Render(flags, &receiver)
+			if err != nil || got != want || receiver.calls != oracle.calls {
+				t.Fatalf("got %s (%s), %v, want %s (%s)", got, receiver.calls, err, want, oracle.calls)
+			}
+		})
+	}
+}
+
+func TestConditionalFailure(t *testing.T) {
+	tpl, err := Compile("guard", `before{% if data && view.Fail() %}after{% end %}`, reflect.TypeFor[bool](), reflect.TypeFor[*decisions]())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := tpl.Render(false, &decisions{}); err != nil || got != "before" {
+		t.Fatal(got, err)
+	}
+	if got, err := tpl.Render(true, &decisions{}); !errors.Is(err, failed) || got != "" {
+		t.Fatal(got, err)
+	}
+}
+
+type optional struct {
+	Entry *item
+	Rows  []string
+	Count int64
+}
+
+func TestPresence(t *testing.T) {
+	const src = `{% if data.Entry != nil && data.Entry.Name != "" %}N{% end %}{% if data.Rows == nil %}missing{% else if len(data.Rows) > 0 %}{{ len(data.Rows) }}{% else %}empty{% end %}{% if data.Count > 0 %}+{% else if data.Count == 0 %}0{% else %}-{% end %}`
+	tpl, err := Compile("presence", src, reflect.TypeFor[optional](), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		data optional
+		want template.HTML
+	}{
+		{optional{}, "missing0"},
+		{optional{&item{}, []string{}, -1}, "empty-"},
+		{optional{&item{"tea"}, []string{"a", "b"}, 1}, "N2+"},
+	} {
+		if got, err := tpl.Render(tc.data, nil); err != nil || got != tc.want {
+			t.Errorf("got %q, %v, want %q", got, err, tc.want)
+		}
+	}
+}
+
+func TestInvalidCondition(t *testing.T) {
+	for _, src := range []string{
+		`{% else if data.Count > 0 %}`, `{% if data.Rows == nil %}{% else %}{% else if data.Rows == nil %}{% end %}`,
+		`{% for row in data.Rows %}{% else if data.Rows == nil %}{% end %}`,
+		`{% if data.Rows == nil %}{% else if data.Entry %}{% end %}`,
+		`{% if data.Count != 0 || data.Rows %}{% end %}`, `{% if !data.Count %}{% end %}`,
+		`{% if data.Rows != 0 %}{% end %}`, `{% if data.Count == nil %}{% end %}`,
+		`{% if data.Count != "" %}{% end %}`, `{% if data.Entry > nil %}{% end %}`,
+		`{% if len(data.Entry) > 0 %}{% end %}`, `{{ len() }}`, `{{ len(data.Rows...) }}`,
+	} {
+		if _, err := Compile("reject", "first\n  "+src, reflect.TypeFor[optional](), nil); err == nil || !strings.Contains(err.Error(), "reject:2:") {
+			t.Errorf("accepted or misplaced %q: %v", src, err)
+		}
+	}
+}
+
+func TestConditionalReload(t *testing.T) {
+	type visible bool
+	type input struct {
+		Show  visible
+		Other *visible
+	}
+	const page Entry[struct{}, input] = "product.view"
+	files := fstest.MapFS{"product.view": {Data: []byte(`{% if data.Show %}show{% else if data.Other != nil %}present{% end %}`)}}
+	set, err := Load(files, page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := set.Snapshot()
+	for _, test := range []struct{ expr, reason string }{
+		{"data.Other", "condition requires bool"},
+		{"data.Available()", "Available"},
+		{"data.Show || data.Missing", "Missing"},
+	} {
+		files["product.view"].Data = []byte("{% if data.Show %}safe\n  {% else if " + test.expr + " %}bad{% end %}")
+		err := set.Reload(files)
+		if err == nil || !strings.Contains(err.Error(), "product.view:2:3") || !strings.Contains(err.Error(), test.reason) || set.Snapshot() != old {
+			t.Fatalf("%s: %v", test.expr, err)
+		}
+	}
+	off := visible(false)
+	if got, err := page.Render(set.Snapshot(), struct{}{}, input{Other: &off}); err != nil || got != "present" {
+		t.Fatal(got, err)
+	}
+}
