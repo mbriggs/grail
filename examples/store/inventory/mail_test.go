@@ -21,12 +21,33 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"grail/internal/mailbox"
 	"grail/internal/outbound"
 	"grail/internal/testdb"
 	"grail/mailer"
 	"grail/record"
 )
+
+func enqueueRestockMail(t *testing.T, db *pgxpool.Pool, name, recipient string) Subscriber {
+	ctx := t.Context()
+	t.Helper()
+	p, err := (ProductInput{Name: name}).Save(ctx, db, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Subscribe(ctx, db, p.ID, recipient); err != nil {
+		t.Fatal(err)
+	}
+	sub, err := Products.Subscribers.For(p).First(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (ProductInput{Name: name, InventoryCount: 1}).Save(ctx, db, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	return sub
+}
 
 // D20 trial. A local provider accepts message/rfc822 over HTTP. The
 // subscription is resolved again on each attempt, before any network I/O.
@@ -39,24 +60,6 @@ func TestRestockMail(t *testing.T) {
 	}
 	const recipient = "ada@example.org"
 	const name = "Café 茶 <Tea>"
-	enqueue := func() (int64, string) {
-		t.Helper()
-		p, err := (ProductInput{Name: name}).Save(ctx, db, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := Subscribe(ctx, db, p.ID, recipient); err != nil {
-			t.Fatal(err)
-		}
-		sub, err := Products.Subscribers.For(p).First(ctx, db)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := (ProductInput{Name: name, InventoryCount: 1}).Save(ctx, db, p.ID); err != nil {
-			t.Fatal(err)
-		}
-		return p.ID, sub.Token
-	}
 	var attempts atomic.Int32
 	type delivery struct{ id, plain, html string }
 	bodies := make(chan delivery, 3)
@@ -123,7 +126,7 @@ func TestRestockMail(t *testing.T) {
 			return delivery{}
 		}
 	}
-	_, first := enqueue()
+	first := enqueueRestockMail(t, db, name, recipient).Token
 	work(true, ErrMailUnavailable)
 	initial := checkBody(first)
 	// Same Message-ID with different source bytes is a separate delivery.
@@ -188,7 +191,8 @@ func TestRestockMail(t *testing.T) {
 	if attempts.Load() != 1 {
 		t.Fatal("retried delivery after unsubscribe")
 	}
-	productID, second := enqueue()
+	sub := enqueueRestockMail(t, db, name, recipient)
+	productID, second := sub.ProductID, sub.Token
 	work(true, ErrMailUnavailable)
 	retry := checkBody(second)
 	work(true, nil)
@@ -268,6 +272,85 @@ func alternatives(msg *mail.Message) (string, string, error) {
 		return "", "", errors.New("unexpected extra part")
 	}
 	return bodies[0], bodies[1], nil
+}
+
+// The provider has accepted the message before the worker tries to delete
+// the job. A failed acknowledgement cannot undo that external effect.
+func TestRestockAcknowledgement(t *testing.T) {
+	for _, scenario := range []string{"reply lost", "cancel", "cancel then resubscribe"} {
+		t.Run(scenario, func(t *testing.T) {
+			ctx := t.Context()
+			db := testdb.Postgres(t, os.DirFS("../db/migrate"))
+			sub := enqueueRestockMail(t, db, "Tea", "ada@example.org")
+			cfg := db.Config()
+			cfg.MaxConns = 1
+			// Send DELETE in one round trip so the dropped reply belongs to
+			// execution, never to statement preparation.
+			cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeExec
+			fault := &testdb.CommandFault{Prefix: "delete from grail_jobs.pending"}
+			if scenario == "reply lost" {
+				fault.Drop = testdb.DropNextReply(cfg.ConnConfig)
+			}
+			cfg.ConnConfig.Tracer = fault
+			worker, err := pgxpool.NewWithConfig(ctx, cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer worker.Close()
+
+			var accepted []string
+			m := RestockMailer{Origin: "https://store.example.org", From: "alerts@example.org"}
+			m.Send = func(_ context.Context, wire []byte) error {
+				msg, err := mail.ReadMessage(bytes.NewReader(wire))
+				if err != nil {
+					return err
+				}
+				accepted = append(accepted, msg.Header.Get("Message-ID"))
+				return nil
+			}
+			worked, err := m.DeliverOne(ctx, worker)
+			fault.Check(t)
+			if !worked || err == nil || len(accepted) != 1 || accepted[0] == "" {
+				t.Fatal(worked, err, accepted)
+			}
+			if worked, err := m.DeliverOne(ctx, db); worked || err != nil {
+				t.Fatal("early retry", worked, err)
+			}
+
+			// Advance only the original lease. The accepted DELETE left no job.
+			tag, err := db.Exec(ctx, `UPDATE grail_jobs.pending SET available_at=clock_timestamp()
+ WHERE queue=$1 AND claim_token IS NOT NULL AND attempts=1`, string(restocks))
+			retry := scenario != "reply lost"
+			if err != nil || (tag.RowsAffected() == 1) != retry {
+				t.Fatal(tag, err)
+			}
+			if scenario == "cancel then resubscribe" {
+				if _, err := Subscribers.Destroy(ctx, db, sub.ID); err != nil {
+					t.Fatal(err)
+				}
+				if _, ok, err := ReserveStock(ctx, db, sub.ProductID, 1); err != nil || !ok {
+					t.Fatal(ok, err)
+				}
+				if err := Subscribe(ctx, db, sub.ProductID, sub.Email); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if worked, err := m.DeliverOne(ctx, db); worked != retry || err != nil {
+				t.Fatal("retry", worked, err)
+			}
+			if scenario == "cancel" {
+				if len(accepted) != 2 || accepted[1] != accepted[0] {
+					t.Fatal(accepted)
+				}
+			} else if len(accepted) != 1 {
+				t.Fatal(accepted)
+			}
+			var pending int
+			if err := db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.pending WHERE queue=$1", string(restocks)).Scan(&pending); err != nil || pending != 0 {
+				t.Fatal(pending, err)
+			}
+		})
+	}
 }
 
 func sendRestock(ctx context.Context, provider *httptest.Server, wire []byte) error {

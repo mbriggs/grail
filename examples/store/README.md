@@ -97,7 +97,15 @@ network I/O holds no database connection. ErrMailUnavailable requests
 one immediate retry in this example. A 503 followed by an unsubscribe
 prevents a second request. An active subscription gets the same Message-ID
 and decoded content on retry. A cancellation after lookup cannot recall
-a request. An ambiguous response can still lead to duplicate delivery.
+a request.
+
+[The acknowledgement test](inventory/mail_test.go) records a successful
+send, then interrupts the worker's PostgreSQL DELETE. Losing the reply
+after deletion leaves the queue empty. Cancelling before deletion lets
+the job run again after lease expiry. A replacement subscription at the
+same address receives no retry. For an unchanged subscription the
+transport receives two messages with the same Message-ID. Use a provider
+that deduplicates on a stable key if duplicates are unacceptable.
 
 [The Rails comparison](inventory/testdata/preview.rb) decodes both previews
 through Ruby Mail and checks the addresses, subject, alternatives in order
