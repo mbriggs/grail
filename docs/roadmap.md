@@ -340,7 +340,8 @@ can involve a package, editable generated code or a library integration.
 - [x] **Storage.** [Campfire attachment checks](../COVERAGE.md#attachment-downloads)
   cover upload, authorization, streaming, purge, revocation and rollback.
 - [x] **Rich text.** [Compare user mentions and emoji](../examples/campfire/web/inline_test.go)
-  with Action Text batch lookup.
+  with Action Text batch lookup. [Clipboard and edit checks](../examples/campfire/PORT.md#clipboard-and-edit-round-trips)
+  preserve leading blank lines in code blocks across repeated saves.
 - [x] **Inline editing trial (D13).** [Campfire](../examples/campfire/PORT.md#inline-reference-trial)
   checks PostgreSQL, Chromium and Action Text, including repeated slots,
   forged references, canonical storage, per-room visibility, cached

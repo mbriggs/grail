@@ -110,7 +110,7 @@ for (const editor of document.querySelectorAll(".editor")) {
   // siblings without disturbing the selection or a recoverable draft.
   function messageHTML() {
     const blocks = "div,p,ol,ul,pre,blockquote,h1,h2,h3,h4,h5,h6,table,figure,hr"
-    if (!field.querySelector(`:scope > :is(${blocks}), .emoji-token`)) return field.innerHTML
+    if (!field.querySelector(`:scope > :is(${blocks}), .emoji-token, pre`)) return field.innerHTML
     const body = field.cloneNode(true)
     for (const token of body.querySelectorAll(".emoji-token")) token.replaceWith(token.textContent)
     let line
@@ -125,7 +125,7 @@ for (const editor of document.querySelectorAll(".editor")) {
       }
       line.append(node)
     }
-    return body.innerHTML
+    return serializedHTML(body)
   }
   form.addEventListener("submit", event => {
     const attached = file.files.length || (remove && !remove.checked)
@@ -143,6 +143,15 @@ for (const editor of document.querySelectorAll(".editor")) {
   form.addEventListener("formdata", event => {
     event.formData.set("message[format]", "html")
   })
+}
+
+// Only mutate disposable copies. Parsing HTML consumes the first newline
+// after <pre>, even when it was part of the author's code.
+function serializedHTML(body) {
+  for (const pre of body.querySelectorAll("pre")) {
+    if (pre.firstChild?.nodeType === Node.TEXT_NODE && pre.firstChild.data.startsWith("\n")) pre.prepend("\n")
+  }
+  return body.innerHTML
 }
 
 // Parse off-document so the clipboard cannot load resources. Rebuild only
@@ -179,5 +188,5 @@ function pastedFormatting(html) {
     }
     return true
   }
-  if (copy(source.content, result, 0) && result.textContent.trim()) return result.innerHTML
+  if (copy(source.content, result, 0) && result.textContent.trim()) return serializedHTML(result)
 }

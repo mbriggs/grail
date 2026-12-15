@@ -148,6 +148,17 @@ try {
   await phone.getByText("Send", {exact: true}).tap()
   await text(bea, 5).waitFor()
   assert.equal(await text(bea, 5).innerText(), "Touch\nreply")
+  const code = "\n  first\n  second"
+  await keypad.evaluate((field, value) => {
+    const pre = document.createElement("pre")
+    pre.textContent = value
+    field.replaceChildren(pre)
+  }, code)
+  await phone.getByText("Send", {exact: true}).tap()
+  const block = text(bea, 6).locator("pre")
+  assert.equal(await block.textContent(), code)
+  await bea.reload()
+  assert.equal(await block.textContent(), code)
   // Both lines should be separate search terms in the stored plain text.
   await bea.goto(base + "/rooms/1?q=One+Two")
   assert.deepEqual(await bea.locator("#timeline article .prose").allInnerTexts(), ["One\nTwo"])

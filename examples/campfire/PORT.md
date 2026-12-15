@@ -417,6 +417,12 @@ The table paste and formatted Trix edit cases in upstream `test/system/composer_
 
 The [editor](web/assets/editor.js) parses pasted HTML in an inert template and rebuilds formatting before insertion. It drops remote images and styles. The browser test checks requests, link filtering, literal text fallback, selection and undo. The server still filters every submitted message independently. The browser only attempts rich paste for HTML up to 32 KiB and 100 levels deep. A clipboard with no usable formatting can supply plain text. Draft storage remains text only.
 
+Grail extends the upstream formatted edit case with a leading blank line
+inside a code block. HTML parsing consumes the first newline after
+`<pre>`. The editor serializes a disposable copy with an extra newline
+when needed. The server does the same after filtering so a second parse
+on display preserves the author's text.
+
 ### File uploads
 
 [Single-file fields](web/files.go) count both multipart text and file

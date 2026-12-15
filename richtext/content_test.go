@@ -24,6 +24,26 @@ func TestContent(t *testing.T) {
 	}
 }
 
+func TestPreformattedEdit(t *testing.T) {
+	for _, prefix := range []string{"", "<!-- removed -->", "<img>"} {
+		for n := 0; n <= 3; n++ {
+			body := strings.Repeat("\n", n) + "  code"
+			source := "<pre data-language=go>" + prefix + body + "</pre>"
+			want := body
+			if prefix == "" {
+				want = strings.TrimPrefix(body, "\n")
+			}
+			doc, err := Parse(source)
+			if err != nil || doc.Text != want {
+				t.Fatalf("%q: got %q, %v", source, doc.Text, err)
+			}
+			if edited, err := Parse(string(doc.HTML)); err != nil || edited != doc {
+				t.Errorf("%q: changed on edit from %q to %q, %v", source, doc, edited, err)
+			}
+		}
+	}
+}
+
 func TestAttachmentsRequireResolution(t *testing.T) {
 	doc, err := Parse(`before<action-text-attachment sgid="opaque" caption="fake"><b>fake</b></action-text-attachment>after`)
 	if err != nil || doc.HTML != "beforeafter" || doc.Text != "beforeafter" {

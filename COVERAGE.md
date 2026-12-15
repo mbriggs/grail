@@ -360,6 +360,12 @@ viewer-independent replacement after an ordinary HTML edit redirects.
 cancellation on the full page. The frame check uses the HTTP protocol
 directly. Campfire does not ship a Turbo client.
 
+[Preformatted text](richtext/content_test.go) survives a second parse
+with zero through three initial line feeds, including after a discarded
+image or comment. Chromium checks a leading blank line through
+[send and reload](examples/campfire/testdata/composer.mjs) and
+[paste, edit and save again](examples/campfire/testdata/paste.mjs).
+
 [Asset revalidation](examples/campfire/web/assets_test.go) serves two
 equal-length stylesheets at one URL in successive deployments. A current
 validator yields 304. The previous validator retrieves the changed bytes.

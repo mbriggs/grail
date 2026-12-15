@@ -32,7 +32,7 @@ try {
   await ada.waitForURL("**/rooms/1/messages/1/edit")
   assert.deepEqual(await editor.locator("th,td").allTextContents(), cells)
   await editor.press("ControlOrMeta+End")
-  const rich = '<div>Hello <strong>bold</strong> <em>italic</em> <del>gone</del> <a href="https://example.com/">link</a><br>second line</div><h1>Heading</h1><blockquote>quoted</blockquote><pre>line 1\nline 2</pre><ul><li>one</li><li>two</li></ul><ol><li>first</li></ol>'
+  const rich = '<div>Hello <strong>bold</strong> <em>italic</em> <del>gone</del> <a href="https://example.com/">link</a><br>second line</div><h1>Heading</h1><blockquote>quoted</blockquote><pre>\n\nline 1\nline 2</pre><ul><li>one</li><li>two</li></ul><ol><li>first</li></ol>'
   await paste(editor, "Hello", rich)
   await ada.getByText("Save changes", {exact: true}).click()
   await first.locator("h1").waitFor()
@@ -41,7 +41,7 @@ try {
   for (const [selector, text] of Object.entries({
     "strong,b": "bold", "em,i": "italic", "del,s,strike": "gone",
     "a": "link", "h1": "Heading", "blockquote": "quoted",
-    "pre": "line 1\nline 2", "ul li:last-child": "two", "ol li": "first"
+    "pre": "\nline 1\nline 2", "ul li:last-child": "two", "ol li": "first"
   })) assert.equal(await first.locator(selector).innerText(), text)
   assert.equal(await first.locator("a").getAttribute("href"), "https://example.com/")
 

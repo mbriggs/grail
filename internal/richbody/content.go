@@ -45,6 +45,7 @@ func Parse(source string, attachment Attachment) (Content, error) {
 type writer struct {
 	attachment Attachment
 	markup     strings.Builder
+	preStart   int
 	text       []byte
 }
 
@@ -81,7 +82,7 @@ func (w *writer) write(n *html.Node, parent *position) error {
 		return errors.New("rich text nesting too deep")
 	}
 	if n.Type == html.TextNode {
-		w.markup.WriteString(html.EscapeString(n.Data))
+		w.writeText(n.Data)
 		w.text = chomp(append(w.text, n.Data...), len(w.text))
 		return nil
 	}
@@ -143,6 +144,15 @@ func (w *writer) write(n *html.Node, parent *position) error {
 	return nil
 }
 
+// The HTML parser consumes one newline just after <pre>. Check the
+// emitted position because filtering can remove earlier siblings.
+func (w *writer) writeText(s string) {
+	if w.preStart != 0 && w.markup.Len() == w.preStart && strings.HasPrefix(s, "\n") {
+		w.markup.WriteByte('\n')
+	}
+	w.markup.WriteString(html.EscapeString(s))
+}
+
 // Never visit an attachment's children or reuse its presentation attributes.
 func (w *writer) slot(n *html.Node) {
 	if w.attachment == nil {
@@ -159,7 +169,7 @@ func (w *writer) slot(n *html.Node) {
 	if retain {
 		w.markup.WriteString(`<action-text-attachment sgid="` + html.EscapeString(token) + `">`)
 	}
-	w.markup.WriteString(html.EscapeString(label))
+	w.writeText(label)
 	if retain {
 		w.markup.WriteString("</action-text-attachment>")
 	}
@@ -178,6 +188,9 @@ func (w *writer) startTag(n *html.Node) {
 		}
 	}
 	w.markup.WriteString(">")
+	if n.Data == "pre" {
+		w.preStart = w.markup.Len()
+	}
 }
 
 // Action Text chomps the children of a block, leaving earlier siblings intact.
