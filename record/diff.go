@@ -172,31 +172,31 @@ func sameNative(a, b any) bool {
 		return sameRangeColumn(a, b, equalInt[pgtype.Int8])
 	case pgtype.Point, []pgtype.Point:
 		return sameColumn(a, b, func(x, y pgtype.Point) bool {
-			return x.Valid == y.Valid && sameVector(x.P, y.P)
+			return x.Valid == y.Valid && (!x.Valid || sameVector(x.P, y.P))
 		})
 	case pgtype.Line, []pgtype.Line:
 		return sameColumn(a, b, func(x, y pgtype.Line) bool {
-			return x.Valid == y.Valid && sameFloat(x.A, y.A) && sameFloat(x.B, y.B) && sameFloat(x.C, y.C)
+			return x.Valid == y.Valid && (!x.Valid || sameFloat(x.A, y.A) && sameFloat(x.B, y.B) && sameFloat(x.C, y.C))
 		})
 	case pgtype.Circle, []pgtype.Circle:
 		return sameColumn(a, b, func(x, y pgtype.Circle) bool {
-			return x.Valid == y.Valid && sameVector(x.P, y.P) && sameFloat(x.R, y.R)
+			return x.Valid == y.Valid && (!x.Valid || sameVector(x.P, y.P) && sameFloat(x.R, y.R))
 		})
 	case pgtype.Box, []pgtype.Box:
 		return sameColumn(a, b, func(x, y pgtype.Box) bool {
-			return x.Valid == y.Valid && sameVector(x.P[0], y.P[0]) && sameVector(x.P[1], y.P[1])
+			return x.Valid == y.Valid && (!x.Valid || sameVector(x.P[0], y.P[0]) && sameVector(x.P[1], y.P[1]))
 		})
 	case pgtype.Lseg, []pgtype.Lseg:
 		return sameColumn(a, b, func(x, y pgtype.Lseg) bool {
-			return x.Valid == y.Valid && sameVector(x.P[0], y.P[0]) && sameVector(x.P[1], y.P[1])
+			return x.Valid == y.Valid && (!x.Valid || sameVector(x.P[0], y.P[0]) && sameVector(x.P[1], y.P[1]))
 		})
 	case pgtype.Path, []pgtype.Path:
 		return sameColumn(a, b, func(x, y pgtype.Path) bool {
-			return x.Valid == y.Valid && x.Closed == y.Closed && sameSlice(x.P, y.P, sameVector)
+			return x.Valid == y.Valid && (!x.Valid || x.Closed == y.Closed && sameSlice(x.P, y.P, sameVector))
 		})
 	case pgtype.Polygon, []pgtype.Polygon:
 		return sameColumn(a, b, func(x, y pgtype.Polygon) bool {
-			return x.Valid == y.Valid && sameSlice(x.P, y.P, sameVector)
+			return x.Valid == y.Valid && (!x.Valid || sameSlice(x.P, y.P, sameVector))
 		})
 	default:
 		return reflect.DeepEqual(a, b)
@@ -207,7 +207,10 @@ func sameNative(a, b any) bool {
 // padding only for a well-formed value, so edits to malformed buffers
 // still reach the database for validation.
 func sameBits(a, b pgtype.Bits) bool {
-	if a.Valid != b.Valid || a.Len != b.Len || len(a.Bytes) != len(b.Bytes) {
+	if !a.Valid || !b.Valid {
+		return a.Valid == b.Valid
+	}
+	if a.Len != b.Len || len(a.Bytes) != len(b.Bytes) {
 		return false
 	}
 	used := a.Len % 8

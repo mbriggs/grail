@@ -50,6 +50,9 @@ func TestIntegerRangeChanges(t *testing.T) {
 		small = append(small, x, startingAt(x.Lower))
 		large = append(large, y, startingAt(y.Lower))
 	}
+	// A NULL range has neither bound, regardless of stale flags or payload.
+	small = append(small, pgtype.Range[pgtype.Int4]{}, pgtype.Range[pgtype.Int4]{Lower: small[0].Lower, LowerType: pgtype.Inclusive})
+	large = append(large, pgtype.Range[pgtype.Int8]{}, pgtype.Range[pgtype.Int8]{Lower: large[0].Lower, LowerType: pgtype.Inclusive})
 	checkRanges(t, "int4range", small)
 	checkRanges(t, "int8range", large)
 }

@@ -60,15 +60,23 @@ func geometryClasses(nan, other float64) [][]any {
 	a, b := pgtype.Vec2{X: nan}, pgtype.Vec2{X: other}
 	pa, pb := [2]pgtype.Vec2{a, {}}, [2]pgtype.Vec2{b, {}}
 	return [][]any{
-		{pgtype.Point{P: a}, pgtype.Point{P: b}}, {pgtype.Point{P: a, Valid: true}},
-		{pgtype.Box{P: pa}, pgtype.Box{P: pb}},
-		{pgtype.Lseg{P: pa}, pgtype.Lseg{P: pb}},
-		{pgtype.Circle{R: nan}, pgtype.Circle{R: other}}, {pgtype.Circle{P: a}},
-		{pgtype.Line{A: nan}, pgtype.Line{A: other}}, {pgtype.Line{B: nan}},
-		{pgtype.Path{P: pa[:]}, pgtype.Path{P: pb[:]}}, {pgtype.Path{P: pa[:], Closed: true}},
-		{pgtype.Polygon{P: pa[:]}, pgtype.Polygon{P: pb[:]}},
+		{pgtype.Point{P: a, Valid: true}, pgtype.Point{P: b, Valid: true}},
+		{pgtype.Box{P: pa, Valid: true}, pgtype.Box{P: pb, Valid: true}},
+		{pgtype.Lseg{P: pa, Valid: true}, pgtype.Lseg{P: pb, Valid: true}},
+		{pgtype.Circle{R: nan, Valid: true}, pgtype.Circle{R: other, Valid: true}}, {pgtype.Circle{P: a, Valid: true}},
+		{pgtype.Line{A: nan, Valid: true}, pgtype.Line{A: other, Valid: true}}, {pgtype.Line{B: nan, Valid: true}},
+		{pgtype.Path{P: pa[:], Valid: true}, pgtype.Path{P: pb[:], Valid: true}}, {pgtype.Path{P: pa[:], Closed: true, Valid: true}},
+		{pgtype.Polygon{P: pa[:], Valid: true}, pgtype.Polygon{P: pb[:], Valid: true}},
+		{pgtype.Point{}, pgtype.Point{P: a}},
+		{pgtype.Box{}, pgtype.Box{P: pa}},
+		{pgtype.Lseg{}, pgtype.Lseg{P: pa}},
+		{pgtype.Circle{}, pgtype.Circle{P: a, R: nan}},
+		{pgtype.Line{}, pgtype.Line{B: nan}},
+		{pgtype.Path{}, pgtype.Path{P: pa[:], Closed: true}},
+		{pgtype.Polygon{}, pgtype.Polygon{P: pa[:]}},
 		{[]pgtype.Point(nil)}, {[]pgtype.Point{}},
-		{[]pgtype.Point{{P: a}}, []pgtype.Point{{P: b}}},
+		{[]pgtype.Point{{}}, []pgtype.Point{{P: b}}},
+		{[]pgtype.Point{{P: a, Valid: true}}, []pgtype.Point{{P: b, Valid: true}}},
 	}
 }
 

@@ -60,6 +60,18 @@ source changes. Explicit low-level callers require migration.
 [PostgreSQL link deletion](record/through_test.go) checks absent and single
 links, cardinality errors on duplicates and preservation of other edges.
 
+## PostgreSQL NULL payloads
+
+[Generated product saves](recordgen/testdata/native_upsert_test.go)
+reproduced a false change after editing just the coordinates of a NULL
+element in a PostgreSQL point array. The test checks the unchanged
+timestamp and a subsequent edit to a valid point. The [comparison
+matrix](record/changes_test.go) exercises both difference reporting and
+assignment generation for all seven geometry types. [Bit strings](record/bits_test.go)
+ignore bytes and length when both values are NULL. [Integer ranges](record/range_test.go)
+already matched PostgreSQL for NULL ranges and unbounded ends. A NULL
+payload on a bounded end of a valid range is invalid input to pgx.
+
 ## Retracing an inverse
 
 [Active Record on PostgreSQL](examples/sqlite/testdata/inverse.rb)

@@ -33,6 +33,7 @@ func TestBitChanges(t *testing.T) {
 	}{
 		{empty, pgtype.Bits{Valid: true, Bytes: []byte{}}, false},
 		{empty, pgtype.Bits{}, true},
+		{pgtype.Bits{}, pgtype.Bits{Len: 1, Bytes: []byte{128}}, false},
 		{empty, pgtype.Bits{Valid: true, Len: 1}, true},
 		{empty, pgtype.Bits{Valid: true, Bytes: []byte{0}}, true},
 		{pgtype.Bits{Valid: true, Len: 9, Bytes: []byte{0}}, pgtype.Bits{Valid: true, Len: 9, Bytes: []byte{1}}, true},

@@ -29,7 +29,7 @@ func testProductDiff(t *testing.T, conn *pgx.Conn) {
 	point := pgtype.Point{P: pgtype.Vec2{X: math.NaN(), Y: 4}, Valid: true}
 	outline := pgtype.Polygon{P: []pgtype.Vec2{{X: 1, Y: 2}, point.P, {X: 3, Y: 4}}, Valid: true}
 	a, err := Products.Create(ctx, tx, p.ID.Set(8000), p.Quality.Set(float32(math.NaN())),
-		p.Location.Set(point), p.Outline.Set(outline), p.Stops.Set([]pgtype.Point{point}),
+		p.Location.Set(point), p.Outline.Set(outline), p.Stops.Set([]pgtype.Point{point, {}}),
 		p.Measurements.Set([]float64{1, math.NaN()}), p.ObservedAt.Set([]time.Time{at}))
 	if err != nil {
 		t.Fatal(err)
@@ -46,6 +46,8 @@ func testProductDiff(t *testing.T, conn *pgx.Conn) {
 		t.Fatal("timestamp precision or computed default", draft, b)
 	}
 	(*b.ObservedAt)[0] = at
+	// The second element is SQL NULL. pgx ignores its coordinate payload.
+	(*b.Stops)[1].P = point.P
 	if d := Products.Diff(&a, &b); d.Any() {
 		t.Fatal("false changes", d.Names())
 	}
