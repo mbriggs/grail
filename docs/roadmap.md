@@ -5,9 +5,8 @@ roadmap. Reviews suggest work. Prioritize it by the application behavior
 at risk, the evidence we can establish and the complexity we can remove.
 
 The verification and build baselines are in place. The scaffold, inline references
-and outbound mail need public integration. Inbound mail and SQLite workers
-await D51–D52. SQL input errors
-await [D53](../DECISIONS.md#d53-where-should-sql-failures-become-input-errors).
+and both mail directions need public integration. SQLite workers await D52.
+SQL input errors await [D53](../DECISIONS.md#d53-where-should-sql-failures-become-input-errors).
 Use the [fixed workloads](record.md#pointer-tag-baseline)
 to assess the cost of new public APIs.
 Fix reproduced correctness defects as they surface. Close items with
@@ -421,9 +420,15 @@ can involve a package, editable generated code or a library integration.
   [Drop the routing commit reply](../examples/store/inventory/mail_test.go)
   and check the unsubscribe, receipt and acknowledgement together. Purge
   must spare pending work through the retry.
-- [ ] **Inbound integration.** Resolve [D51](../DECISIONS.md#d51-where-does-inbound-delivery-commit).
+- [ ] **Inbound integration.** Apply [D51](../DECISIONS.md#d51-where-does-inbound-delivery-commit).
   Exercise the installed schema, public relay, worker and cleanup together.
-  Repeat the recovery cases through the public path.
+  Compare ordinary handlers with an embedded ApplicationMailbox. Test
+  direct TLS and trusted proxies, first-match routing, concurrent receipt
+  retries against purge and recovery of parked jobs through the public path.
+- [ ] **Application Cable.** Exercise [D54](../DECISIONS.md#d54-give-application-cable-a-connection-and-a-channel)
+  in Campfire and a fresh app using public imports. Compare application
+  code with the callback version. Check two rooms on one socket, removal
+  from one room, reconnect after removal and session-wide revocation.
 - [x] **Return after sign-in (D45).** [Campfire](../examples/campfire/PORT.md#returning-after-sign-in)
   checks local return paths through Chromium and a trusted proxy, including
   failed sign-in, background requests, invalid signatures and expiry.

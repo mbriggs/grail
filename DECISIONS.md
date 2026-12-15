@@ -1288,11 +1288,9 @@ allocations and about 9 KB per preview. Preview issues no SQL. Each send
 attempt uses one subscriber read in addition to the job protocol.
 Recheck these costs when removing the trial wrapper.
 
-## Pending
-
 ### D51. Where does inbound delivery commit?
 
-Recommend acknowledging a relay request after committing the source and
+Acknowledge a relay request after committing the source and
 a routing job together. Let the application route the parsed message in
 a separate transaction. For a database-only handler the proposed call is
 the same as the [internal trial](internal/mailbox/inbound.go).
@@ -1302,6 +1300,24 @@ mux.Handle("/inbound", mailbox.Relay{DB: pool, Password: password, MaxBytes: 1 <
 // In the worker
 router := mailbox.Router{Attempts: 2, Wait: job.Fixed(time.Hour, 0)}
 worked, err := router.ProcessOne(ctx, pool, routeStop)
+```
+
+Create a fresh mailbox per processing attempt. Embed an application-owned
+`ApplicationMailbox` for shared helpers. Keep the durable receipt separate
+from its parsed MIME message. Match routes in declaration order and run
+the first match. Support ordinary Go handlers alongside mailbox methods.
+Use Go composition for shared processing steps. Illustrative Go:
+
+```go
+type TicketsMailbox struct{ ApplicationMailbox }
+
+func (m *TicketsMailbox) Process(ctx context.Context) error {
+    sender, err := m.Sender(ctx)
+    if err != nil {
+        return err
+    }
+    return m.AddReply(ctx, sender, m.Mail)
+}
 ```
 
 Require a pool for the HTTP relay. With a caller-owned transaction the
@@ -1337,7 +1353,13 @@ runs the handler again. It can succeed even after earlier exhaustion.
 cover the terminal states. The parked job and pending receipt are Grail's
 recovery contract in this trial.
 
-Recommend deleting the raw source and duplicate marker together at an
+When exhaustion commits a failed receipt, the job is gone. Allow an
+operator to retry that receipt by ID before purge. Reset the failed
+receipt to pending and enqueue once in one transaction. Concurrent
+retries must not duplicate work. Keep this separate from retrying a
+parked job whose receipt is still pending.
+
+Delete the raw source and duplicate marker together at an
 explicit cutoff, as in the [Stockroom trial](examples/store/README.md#preview-and-delivery).
 Late repeats can then run again. Retaining digests longer would need a
 second retention policy. Unlike Rails' end-of-day rounding, equality at
@@ -1352,6 +1374,42 @@ a new delivery inserts one receipt and updates it twice on success. Three
 300 ms local PostgreSQL runs accepting distinct short messages and routing
 each to an empty handler used 174 allocations and about 13.5 KB per pair.
 That excludes HTTP, TLS and application SQL.
+
+### D54. Give Application Cable a connection and a channel
+
+Follow Rails’ two application bases. Use an application-owned connection
+per socket for authenticated identity, session checks and disconnects.
+Give each subscription its own channel with access to that connection.
+Share authorization helpers through embedding. For example, in a
+`channels` package:
+
+```go
+type ApplicationConnection struct {
+    Session chat.Session
+}
+
+type ApplicationChannel struct {
+    Connection *ApplicationConnection
+}
+
+type RoomMessagesChannel struct {
+    ApplicationChannel
+    RoomID int64
+}
+```
+
+Keep subscription state off the connection. A socket can subscribe to
+two rooms at once. Recheck membership when subscribing, including after
+reconnect. A signed stream name identifies the room but grants no access.
+Rejecting a room leaves other subscriptions live. Revoking the session
+ends the socket.
+
+Use the existing [connection](actioncable/server.go) and
+[channel](actioncable/channel.go) callbacks as the baseline. Compare
+the application convention with [Campfire’s closures](examples/campfire/web/cable.go)
+before adding framework types. Keep ordinary callbacks available.
+
+## Pending
 
 ### D52. How should a SQLite queue fit into a worker?
 
