@@ -867,7 +867,7 @@ runs, excluding SQL, in µs, bytes and allocations per page.
 
 The document isolates token handling but adds allocations and has yet to
 remove application code across a full write and read. Keep it internal
-pending [D49](../../DECISIONS.md#d49-how-should-applications-resolve-inline-references).
+until the application exercises both display paths in [D49](../../DECISIONS.md#d49-how-should-applications-resolve-inline-references).
 
 ### Search text after filtering
 

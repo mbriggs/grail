@@ -4,8 +4,8 @@ The [design principles](../DESIGN.md#governing-principles) govern this
 roadmap. Reviews suggest work. Prioritize it by the application behavior
 at risk, the evidence we can establish and the complexity we can remove.
 
-The verification and build baselines are in place. The scaffold needs its
-public rendering path. Inline references, mail and SQLite workers await D49–D52. SQL input errors
+The verification and build baselines are in place. The scaffold and inline references need
+public integration. Mail and SQLite workers await D50–D52. SQL input errors
 await [D53](../DECISIONS.md#d53-where-should-sql-failures-become-input-errors).
 Use the [fixed workloads](record.md#pointer-tag-baseline)
 to assess the cost of new public APIs.
@@ -376,7 +376,8 @@ can involve a package, editable generated code or a library integration.
   on the shipped post and edit operations.
 - [x] **Broadcast trial.** Compare [replay strategies](../examples/campfire/PORT.md#replaying-a-mention)
   when a mentioned member leaves and the subscriber keeps access.
-- [ ] **Inline integration.** Resolve [D49](../DECISIONS.md#d49-how-should-applications-resolve-inline-references).
+- [ ] **Inline integration.** Apply [D49](../DECISIONS.md#d49-how-should-applications-resolve-inline-references).
+  Compare escaped labels and trusted partials for the same authorized slot.
   Exercise compose and edit through authorized message operations, search,
   notifications and broadcasts. Preserve [message input checks](../examples/campfire/media_test.go)
   before resolving slots. Check cache isolation across membership

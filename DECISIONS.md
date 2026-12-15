@@ -1113,14 +1113,11 @@ mixed revisions when a helper entered another template during reload.
 Dispatch can supply the snapshot to the controller. Keep today's scaffold
 until dispatch and the generator tests exercise the chosen API.
 
-## Pending
-
 ### D49. How should applications resolve inline references?
 
 Keep `richtext.Parse(source)` for ordinary content. For signed references,
-recommend a document that collects verified identifiers in source order
-and renders only from application decisions. Example proposal for one
-room, with errors omitted here after scanning:
+use a document that collects verified identifiers in source order
+and renders only from application decisions. Proposed single-room display:
 
 ```go
 doc, err := richtext.Scan(source, attachables)
@@ -1131,9 +1128,7 @@ labels, err := room.VisibleLabels(ctx, db, doc.References())
 if err != nil {
     return err
 }
-stored := doc.Stored(labels)
-editor := doc.Editor(labels)
-display := doc.Display(labels)
+display := doc.Display(labels, "[unavailable]")
 ```
 
 Scan takes a purpose-bound verifier. Keep the signed tokens private to
@@ -1141,9 +1136,16 @@ the document. The application can combine identifiers across a page
 before querying, authorize each kind and supply plain labels. A lookup
 error aborts the operation. A missing label gets an application fallback
 with no token exposed. Persist authorized tokens without presentation
-attributes. Supply fresh labels on edit and display. The framework owns
-escaping. Leave rich per-type markup open until an application exercises
-it. Keep notification eligibility separate from display permission.
+attributes. Supply fresh labels on edit and display. Keep notification
+eligibility separate from display permission.
+
+Escape plain labels by default. For richer display, allow the application
+to supply an explicitly trusted HTML fragment from a helper or partial
+for an authorized slot. A user mention can link to a profile while its
+plain text remains `@Alice`. Never treat submitted markup as trusted.
+Keep display fragments out of stored markup, editor input and search
+text. A rendering error must reach the caller before output is published.
+Exercise the exact signature in Campfire before promotion.
 
 The original callback required applications to verify tokens themselves,
 repeat parsing for collection and output, and remember which output may
@@ -1178,7 +1180,7 @@ if err != nil {
     return err
 }
 for i, doc := range docs {
-    cards[i].Body = doc.Display(labels).HTML
+    cards[i].Body = doc.Display(labels, "[unavailable]").HTML
 }
 ```
 
@@ -1211,6 +1213,8 @@ markup across permission boundaries. On [broadcast replay](examples/campfire/POR
 the subscriber can remain authorized while a mentioned member leaves.
 Resolve slots outside the shared event cache and in-flight render.
 Keep the existing fast path for ordinary messages.
+
+## Pending
 
 ### D50. What should an outbound message own?
 
