@@ -1,7 +1,3 @@
 {{define "profile"}}{{template "head" "Profile"}}
 <body class="settings profile"><main>
-{{.Form}}<nav class="panel" aria-label="Your rooms"><h2>Rooms</h2>
-{{range .Rooms}}{{if ne .Kind "direct"}}<a href="/rooms/{{.ID}}">{{.Name}}</a>{{end}}{{end}}
-<h2>Direct conversations</h2>
-{{range .Rooms}}{{if eq .Kind "direct"}}<a href="/rooms/{{.ID}}">{{.Name}}</a>{{end}}{{end}}</nav>
-</main></body></html>{{end}}
+{{.}}</main></body></html>{{end}}

@@ -104,6 +104,14 @@ throughout and the standalone render sees the new template.
 the mixed rendering path. File watching and automatic snapshot propagation
 remain open.
 
+[Loop tests](internal/view/loop_test.go) compare nested collections and
+conditional helpers with a Go traversal. They cover array and slice
+inputs, empty branches, lexical scope across callbacks, URL filtering
+and rejection of block calls in attribute and script contexts.
+[Campfire requests](examples/campfire/rooms_test.go) check both sides
+of a direct conversation in the [profile](examples/campfire/web/templates/profile.view).
+The surrounding document still uses the existing HTML layout.
+
 ## Routing and request preparation
 
 [Route sets in Go and Action Dispatch](web/negotiate_rails_test.go) select

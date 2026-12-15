@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"maps"
 	"reflect"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -32,9 +33,9 @@ func Compile(name, src string, data, receiver reflect.Type) (result *Template, e
 	if data == nil {
 		return nil, fmt.Errorf("%s: missing data type", name)
 	}
-	s := scope{"data": {".Data", data}}
+	s := scope{"data": {"$.Data", data}}
 	if receiver != nil {
-		s["view"] = value{".View", receiver}
+		s["view"] = value{"$.View", receiver}
 	}
 	t, e := c.body(name, s, 0, false)
 	if e != nil {
@@ -82,11 +83,38 @@ func expression(src string) ast.Expr {
 	return x
 }
 
+type branch struct {
+	outer     scope
+	otherwise bool
+}
+
+func (s scope) declare(name string, v value) {
+	if !token.IsIdentifier(name) || name == "_" || name == "view" || s[name].typ != nil {
+		reject("invalid binding %q", name)
+	}
+	s[name] = v
+}
+
+func (s scope) loop(tag string, pos int) (scope, string) {
+	name, src, ok := strings.Cut(tag, " in ")
+	if !ok {
+		reject("expected for name in collection")
+	}
+	v := s.expr(expression(src))
+	if v.typ.Kind() != reflect.Slice && v.typ.Kind() != reflect.Array {
+		reject("loop requires slice or array, got %v", v.typ)
+	}
+	inner := maps.Clone(s)
+	local := fmt.Sprintf("$row%d", pos)
+	inner.declare(strings.TrimSpace(name), value{local, v.typ.Elem()})
+	return inner, "{{range " + local + " := " + v.code + "}}"
+}
+
 func (c *compiler) body(name string, s scope, depth int, nested bool) (*template.Template, error) {
 	funcs := template.FuncMap{}
 	blocks := map[string]string{}
 	var out strings.Builder
-	var branches []bool
+	var branches []branch
 	for c.pos < len(c.src) {
 		c.start = c.pos
 		switch {
@@ -101,13 +129,19 @@ func (c *compiler) body(name string, s scope, depth int, nested bool) (*template
 				if v.typ.Kind() != reflect.Bool {
 					reject("condition requires bool")
 				}
-				branches = append(branches, false)
+				branches = append(branches, branch{outer: s})
 				out.WriteString("{{if " + v.code + "}}")
+			case strings.HasPrefix(tag, "for "):
+				branches = append(branches, branch{outer: s})
+				var code string
+				s, code = s.loop(tag[4:], c.start)
+				out.WriteString(code)
 			case tag == "else":
-				if len(branches) == 0 || branches[len(branches)-1] {
+				if len(branches) == 0 || branches[len(branches)-1].otherwise {
 					reject("unexpected else")
 				}
-				branches[len(branches)-1] = true
+				s = branches[len(branches)-1].outer
+				branches[len(branches)-1].otherwise = true
 				out.WriteString("{{else}}")
 			case tag == "end":
 				if len(branches) == 0 {
@@ -116,6 +150,7 @@ func (c *compiler) body(name string, s scope, depth int, nested bool) (*template
 					}
 					return prepare(name, out.String(), funcs, blocks)
 				}
+				s = branches[len(branches)-1].outer
 				branches = branches[:len(branches)-1]
 				out.WriteString("{{end}}")
 			default:
@@ -136,6 +171,29 @@ func (c *compiler) body(name string, s scope, depth int, nested bool) (*template
 		reject("missing end")
 	}
 	return prepare(name, out.String(), funcs, blocks)
+}
+
+// A block executes as its own template. Pass live range variables alongside
+// the helper's arguments so its body sees the same lexical environment.
+func (s scope) capture(depth int) (scope, []string) {
+	inner := maps.Clone(s)
+	var locals []string
+	for name, v := range s {
+		if strings.HasPrefix(v.code, "$row") {
+			locals = append(locals, name)
+		}
+	}
+	slices.Sort(locals)
+	for i, name := range locals {
+		v := s[name]
+		locals[i] = v.code
+		inner[name] = argument(depth+i, v.typ)
+	}
+	return inner, locals
+}
+
+func argument(index int, typ reflect.Type) value {
+	return value{fmt.Sprintf("(index $.Args %d)", index), typ}
 }
 
 func (c *compiler) block(s scope, depth int, tag, id string, funcs template.FuncMap) (string, error) {
@@ -164,18 +222,15 @@ func (c *compiler) block(s scope, depth int, tag, id string, funcs template.Func
 	if len(names) != sig.NumIn() {
 		reject("%s yields %d values", m.Name, sig.NumIn())
 	}
-	inner := maps.Clone(s)
+	inner, locals := s.capture(depth)
+	depth += len(locals)
 	for i, raw := range names {
-		name := strings.TrimSpace(raw)
-		if !token.IsIdentifier(name) || name == "_" || name == "view" || inner[name].typ != nil {
-			reject("invalid block binding %q", name)
-		}
-		inner[name] = value{fmt.Sprintf("(index .Args %d)", depth+i), sig.In(i)}
+		inner.declare(strings.TrimSpace(raw), argument(depth+i, sig.In(i)))
 	}
 	body, err := c.body(c.location(), inner, depth+len(names), true)
 	if err != nil {
 		return "", err
 	}
-	funcs[id] = bind(body, m)
-	return "{{" + id + " . " + r.code + args + "}}", nil
+	funcs[id] = bind(body, m, len(locals))
+	return "{{" + id + " $ " + r.code + " " + strings.Join(locals, " ") + args + "}}", nil
 }

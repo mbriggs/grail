@@ -200,16 +200,18 @@ application before promoting shared controller and form conventions.
   cover implicit actions, explicit errors and helper calls. Shared layouts
   and standalone partials have separate receiver checks. Keep the trial
   internal while measuring the extra rendering and adapter costs.
-- [ ] **View inputs and validation (D34–38).** Verify that loops retain
-  `data`, partials receive their own input and `view` stays the controller.
+- [x] **Loop scope (D36–38).** [Campfire profile links](view-study.md#room-list-loops)
+  retain the action input and controller. Nested blocks capture iteration
+  values. Check escaping in the loop body and empty branch.
+- [ ] **View inputs and validation (D34–38).** Verify that partials
+  receive their own input and `view` stays the controller.
   Reject shadowing, non-boolean conditions, bad fields, arguments and
   block types before publication. Keep complex predicates in Go. Compare
   source errors and rename support with ordinary Go helpers before
   growing the expression grammar. Test application extensions through
   the same mechanism as built-ins. Use source diagnostics, named capture
   and cached blocks to evaluate D35 against plain Go templates.
-  Run actual Campfire templates to choose essential expressions. When
-  adding loops, check block context in the body and empty branch.
+  Run actual Campfire templates to choose essential expressions.
 - [ ] **Partials and helpers (D39–40, D42).** Render the same named partial
   from a page, helper and action. Check isolated locals, caller scope on
   yield, skipped and repeated callbacks, typed parameters and errors.

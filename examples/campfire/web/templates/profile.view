@@ -10,3 +10,7 @@
 <label>Current password to change credentials <input type="password" name="user[password_challenge]" autocomplete="current-password"></label>
 <button class="submit">Save</button><a href="/">Back to rooms</a>
 </form>
+<nav class="panel" aria-label="Your rooms"><h2>Rooms</h2>
+{% for room in data.Rooms %}<a href="/rooms/{{ room.ID }}">{{ room.Name }}</a>{% end %}
+<h2>Direct conversations</h2>
+{% for room in data.Directs %}<a href="/rooms/{{ room.ID }}">{{ room.Name }}</a>{% end %}</nav>

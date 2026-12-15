@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"errors"
-	"html/template"
 	"net/http"
 	"time"
 
@@ -23,15 +22,36 @@ type profileController struct {
 	Alert string
 }
 
+type roomLink struct {
+	ID   int64
+	Name string
+}
+
 type profileData struct {
-	Viewer chat.User
-	Rooms  []chat.Room
+	Viewer         chat.User
+	Rooms, Directs []roomLink
 }
 
 // Only the session determines whose profile is visible.
 func (c *profileController) Profile(ctx context.Context) (profileData, error) {
 	rooms, err := c.user.RoomList(ctx, c.app.db)
-	return profileData{Viewer: *c.user, Rooms: rooms}, err
+	if err != nil {
+		return profileData{}, err
+	}
+	return profileRooms(*c.user, rooms), nil
+}
+
+func profileRooms(viewer chat.User, rooms []chat.Room) profileData {
+	data := profileData{Viewer: viewer}
+	for _, room := range rooms {
+		link := roomLink{room.ID, room.Name}
+		if room.Kind == "direct" {
+			data.Directs = append(data.Directs, link)
+		} else {
+			data.Rooms = append(data.Rooms, link)
+		}
+	}
+	return data
 }
 
 func (c *profileController) Token() string  { return web.Token(c.Request) }
@@ -39,15 +59,12 @@ func (c *profileController) HasAlert() bool { return c.Alert != "" }
 
 func (c *profileController) render(w http.ResponseWriter, entry view.Entry[*profileController, profileData], data profileData) error {
 	c.Alert = profileAlert.take(w, c.Request)
-	form, err := entry.Render(profileViews.Snapshot(), c, data)
+	body, err := entry.Render(profileViews.Snapshot(), c, data)
 	if err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	return pages.ExecuteTemplate(w, "profile", struct {
-		Form  template.HTML
-		Rooms []chat.Room
-	}{form, data.Rooms})
+	return pages.ExecuteTemplate(w, "profile", body)
 }
 
 var profileAction = dispatch.Implicit("templates/profile.view", (*profileController).Profile, (*profileController).render)

@@ -47,18 +47,21 @@ func returnsHTML(t reflect.Type) bool {
 
 // The body is a synchronous lexical closure. Save its first failure even
 // if the helper ignores the error or tries to yield again.
-func bind(body *template.Template, method reflect.Method) any {
+func bind(body *template.Template, method reflect.Method, captures int) any {
 	sig := method.Type.In(method.Type.NumIn() - 1)
 	return func(outer frame, receiver any, args ...any) (template.HTML, error) {
+		locals := args[:captures]
+		args = args[captures:]
 		var failure error
 		yield := reflect.MakeFunc(sig, func(values []reflect.Value) []reflect.Value {
 			var result template.HTML
 			if failure == nil {
 				f := outer
-				f.Args = make([]any, len(outer.Args)+len(values))
-				copy(f.Args, outer.Args)
+				f.Args = make([]any, len(outer.Args)+captures+len(values))
+				n := copy(f.Args, outer.Args)
+				n += copy(f.Args[n:], locals)
 				for i, v := range values {
-					f.Args[len(outer.Args)+i] = v.Interface()
+					f.Args[n+i] = v.Interface()
 				}
 				result, failure = capture(body, f)
 			}
@@ -113,6 +116,9 @@ func checkBlocks(list *parse.ListNode, blocks map[string]string) {
 	}
 	for _, node := range list.Nodes {
 		switch n := node.(type) {
+		case *parse.RangeNode:
+			checkBlocks(n.List, blocks)
+			checkBlocks(n.ElseList, blocks)
 		case *parse.IfNode:
 			checkBlocks(n.List, blocks)
 			checkBlocks(n.ElseList, blocks)

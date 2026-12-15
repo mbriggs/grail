@@ -492,3 +492,39 @@ fragment helpers took 13.63 µs and 297 allocations. Measure fragment
 capture and callback costs separately before extending block usage.
 The current adapters add application code and copying. Keep them internal
 until the layout and partial trials demonstrate what they can remove.
+
+### Room list loops
+
+Like upstream Campfire's Users::ProfilesController, the [profile action](../examples/campfire/web/profile.go)
+partitions rooms before rendering. The [template](../examples/campfire/web/templates/profile.view)
+iterates twice over short lists of links. Each room appears in one list.
+The old layout walked the full room list twice and tested the kind each time.
+The new layout receives one rendered body. No query or generated code changed.
+
+```jinja
+{% for room in data.Directs %}<a href="/rooms/{{ room.ID }}">{{ room.Name }}</a>{% end %}
+```
+
+The internal compiler lowers array and slice loops to Go template ranges.
+An empty loop runs its optional else branch without binding an item.
+The action input and controller remain accessible as `data` and `view`.
+A typed helper block captures the current iteration values when it runs.
+
+An overlay compared the profile body with the templates at `fcf2850`
+for every list length from zero through 50, including HTML-sensitive names.
+All 51 matched byte for byte. [BenchmarkProfileRender](../examples/campfire/web/profile_test.go)
+includes grouping, rendering and the response recorder. It excludes the
+database. Medians of three 400 ms samples on an M5 Pro follow.
+
+| Rooms | Previous layout | Grouped links with typed loops |
+| --- | --- | --- |
+| 0 | 4.75 µs, 10,068 B, 73 allocations | 4.42 µs, 7,581 B, 73 allocations |
+| 50 | 77.29 µs, 59,940 B, 1,965 allocations | 48.12 µs, 46,653 B, 1,130 allocations |
+
+Grouping in Go and changing the layout both affect this comparison.
+The change adds 17 lines to the profile controller and 61 to the internal
+compiler and renderer. Template line count stays flat.
+An alternating Go overlay rebuilt the Campfire web package after a comment
+edit to profile.go. Archive size moved from 129,883,996 to 129,894,854
+bytes. Three warm rebuilds took 3.00–7.16 s before and 3.02–3.79 s after.
+Concurrent verification makes the timing inconclusive.

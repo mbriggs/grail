@@ -91,8 +91,11 @@ func TestRoomAdministration(t *testing.T) {
 	}{{admin, "Bea"}, {member, "Ada"}} {
 		profile := view.viewer.request(profilePath, nil, nil)
 		expect(t, profile, 200, "")
-		if !strings.Contains(profile.Body.String(), `<a href="/rooms/4">`+view.other+`</a>`) {
-			t.Errorf("missing direct conversation link for %s", view.other)
+		shared, direct, ok := strings.Cut(profile.Body.String(), `<h2>Direct conversations</h2>`)
+		news := `<a href="/rooms/3">News</a>`
+		conversation := `<a href="/rooms/4">` + view.other + `</a>`
+		if !ok || !strings.Contains(shared, news) || strings.Contains(direct, news) || !strings.Contains(direct, conversation) || strings.Contains(shared, conversation) {
+			t.Errorf("incorrect profile room groups for %s", view.other)
 		}
 	}
 	expect(t, admin.request("/rooms/directs/4", remove, nil), 302, "/")
