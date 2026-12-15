@@ -390,6 +390,26 @@ by 58 and 72 bytes. Four framework lines removed, no net application
 lines, generated code, public API or SQL changes. Compile time unmeasured.
 For repeated controls prefer a wrapper in the surrounding template.
 
+### Document metadata
+
+Two [named templates](../web/form.go) consume strings already owned by
+the caller. Campfire passes the masked token to the document head.
+This removes a dependency on the composer's field names and layout.
+The [browser fixture](../web/meta_test.go) also exercises a caller-supplied
+CSP nonce. No application middleware or policy default was added.
+
+Against e648455, three alternating 200 ms runs with the previous sources
+in a Go overlay measured the following medians on Go 1.27.3, M5 Pro.
+
+| Render | Before | With CSRF metadata |
+| --- | --- | --- |
+| Room with 40 messages | 433 µs, 407,288 B, 7,442 allocations | 437 µs, 410,947 B, 7,469 allocations |
+| Profile with 50 rooms | 55.24 µs, 54,450 B, 1,183 allocations | 55.99 µs, 54,883 B, 1,192 allocations |
+
+Three framework lines and four net application lines added. No generated
+code or statement changes. The Campfire web archive grew by 2,320 bytes.
+Compile time and browser latency unmeasured.
+
 ## Typed block callbacks
 
 Rails' FormHelper captures the body with a builder argument in

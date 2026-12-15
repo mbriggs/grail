@@ -143,6 +143,13 @@ lookup, which rejects the revoked session. Profile and account settings
 have separate notices. Concurrent requests to the same screen can still
 see the same notice. No cookie grants permission or carries submitted text.
 
+Upstream Campfire uses header-only forgery protection. Grail's
+[room scripts](web/assets/messages.js) send the masked document token
+in `X-CSRF-Token` for read receipts and [boosts](web/assets/boosts.js).
+Both use same-origin fetches. Native forms keep their own hidden inputs.
+Document metadata stays outside frames and shared message cards.
+Campfire has no document nonce policy and emits no CSP nonce tag.
+
 A separate run of `test/controllers/users/profiles_controller_test.rb` and
 `test/models/session_test.rb` passed 28 tests with 135 assertions and no skips
 on the locked Rails version. The [Go scenarios](profile_test.go) exercise

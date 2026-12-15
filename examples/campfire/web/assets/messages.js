@@ -1,6 +1,7 @@
 const conversation = document.querySelector("#conversation")
 const outbox = document.querySelector("#outbox")
 const composer = document.querySelector(".compose")
+const csrfToken = document.head.querySelector('meta[name="csrf-token"]').content
 const room = composer.action.replace(/\/messages$/, "")
 const query = new URLSearchParams(location.search)
 const latest = !document.querySelector(".anchor") && !["before", "after", "q"].some(key => query.get(key))
@@ -73,11 +74,10 @@ function readingPosition(timeline, skip) {
 async function read() {
   const timeline = document.querySelector("#timeline")
   if (document.hidden || timeline.dataset.unread !== "true" || !atTail(timeline)) return
-  const body = new URLSearchParams({
-    authenticity_token: document.querySelector(".compose [name=authenticity_token]").value,
-    last_id: timeline.dataset.last
+  const body = new URLSearchParams({last_id: timeline.dataset.last})
+  const response = await fetch(room + "/read", {
+    method: "POST", mode: "same-origin", headers: {"X-CSRF-Token": csrfToken}, body
   })
-  const response = await fetch(room + "/read", {method: "POST", body})
   if (response.status === 204 && document.querySelector("#timeline") === timeline && timeline.dataset.last === body.get("last_id")) {
     timeline.dataset.unread = "false"
     document.querySelector('[aria-current] .unread')?.remove()

@@ -49,7 +49,7 @@ async function sendBoost(control, content) {
   if (control.inert) return
   const card = control.closest("article")
   let path = composer.action + "/" + card.id.slice(8) + "/boosts"
-  const body = new URLSearchParams({authenticity_token: composer.querySelector("[name=authenticity_token]").value})
+  const body = new URLSearchParams()
   if (content === null) {
     path += "/" + control.dataset.id
     body.set("_method", "DELETE")
@@ -58,7 +58,9 @@ async function sendBoost(control, content) {
   }
   control.inert = true
   try {
-    const response = await fetch(path, {method: "POST", body, redirect: "error"})
+    const response = await fetch(path, {
+      method: "POST", mode: "same-origin", headers: {"X-CSRF-Token": csrfToken}, body, redirect: "error"
+    })
     if (response.status !== 204) throw Error("Boost failed")
     if (control.matches("form")) control.remove()
     if (conversation.dataset.live !== "true") refresh()

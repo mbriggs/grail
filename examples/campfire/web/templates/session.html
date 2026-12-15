@@ -1,4 +1,6 @@
-{{define "head"}}<!doctype html>
+{{define "head"}}{{template "commonHead" .}}</head>{{end}}
+{{define "documentHead"}}{{template "commonHead" .Title}}{{template "csrf_meta" .Token}}</head>{{end}}
+{{define "commonHead"}}<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.}} · Campfire</title>
@@ -7,7 +9,7 @@
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" data-scheme="dark">
 <script src="/assets/appearance.js"></script>
 <link rel="stylesheet" href="/assets/campfire.css">
-</head>{{end}}
+{{end}}
 
 {{define "setup"}}{{if .JoinPath}}{{template "head" "Sign up"}}{{else}}{{template "head" "Set up Campfire"}}{{end}}
 <body class="signup">

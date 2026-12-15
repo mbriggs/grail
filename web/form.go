@@ -154,6 +154,9 @@ func Templates() *template.Template {
 	})
 	return template.Must(views.Parse(`
 {{define "csrf"}}<input type="hidden" name="authenticity_token" value="{{.Token}}">{{end}}
+{{define "csrf_meta"}}{{if .}}<meta name="csrf-param" content="authenticity_token">
+<meta name="csrf-token" content="{{.}}">{{end}}{{end}}
+{{define "csp_meta"}}{{if .}}<meta name="csp-nonce" content="{{.}}">{{end}}{{end}}
 {{define "fields"}}{{if .ID}}<input type="hidden" name="_method" value="PATCH">{{end}}{{template "controls" .}}{{end}}
 {{define "controls"}}
 {{if .Summary}}<ul class="error" role="alert">{{range .Summary}}<li>{{.}}</li>{{end}}</ul>{{end}}

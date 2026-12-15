@@ -266,9 +266,9 @@ application before promoting shared controller and form conventions.
 - [x] **Custom buttons (D41).** [Compare a boost delete button](view-study.md#repeated-buttons)
   with the live client, check accessible labels and proxied destinations,
   and keep shared message cards independent of the viewer.
-- [ ] **Document metadata (D41).** Check CSRF and CSP nonce metadata
-  against the [helper inventory](view-study.md#action-view-helper-inventory)
-  and remove duplicate hidden fields as callers migrate.
+- [x] **Document metadata (D41).** [Compare CSRF and CSP tags](../COVERAGE.md#document-metadata)
+  with Rails. Check browser enforcement and send Campfire's masked token
+  once per JavaScript request.
 
 ### Evidence required for the view layer
 

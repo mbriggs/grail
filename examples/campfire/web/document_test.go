@@ -34,6 +34,10 @@ func priorDocument(t testing.TB, name string, p *page) string {
 
 func checkDocument(t *testing.T, got template.HTML, want string, assets string) {
 	t.Helper()
+	// Only full documents receive the masked token in their head.
+	const meta = `<meta name="csrf-param" content="authenticity_token">
+<meta name="csrf-token" content="token&lt;&amp;&#34;">`
+	want = strings.Replace(want, "</head>", meta+"</head>", 1)
 	const start = `<textarea name="message[body]" rows="3" aria-label="Message" placeholder="Write a message…">`
 	want = strings.Replace(want, start, start+"\n", 1)
 	for _, asset := range strings.Fields(assets) {

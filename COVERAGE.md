@@ -329,6 +329,23 @@ preserve omitted fields during concurrent updates.
 [Room requests](examples/campfire/room_form_test.go) distinguish repeated
 scalars from member lists and check redisplay after validation.
 
+## Document metadata
+
+[Metadata tests](web/meta_test.go) parse the rendered head, check
+attribute escaping and compare all eight combinations of protection,
+token embedding and nonce policy with Action View's `csrf_meta_tags`
+and `csp_meta_tag`. Grail takes explicit string values. Callers omit a
+tag by passing an empty string. [Chromium](web/testdata/metadata.mjs)
+submits the masked header, checks rejection without it and exercises a
+response-specific script policy over two navigations. Only the current
+nonce authorizes the test script. This fixture supplies the policy.
+
+Campfire's [full documents and frames](examples/campfire/web/document_test.go)
+check placement. The [live boost request](examples/campfire/testdata/boosts.mjs)
+sends the document token in the header and leaves it out of the body
+and shared card. Run `bin/verify full` for the local cases and
+`bin/verify external` with Playwright for the Rails and Chromium tests.
+
 ## Local form submissions
 
 [Button tests](internal/dispatch/forms_test.go) parse HTML and submit

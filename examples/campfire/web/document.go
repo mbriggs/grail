@@ -15,9 +15,9 @@ import (
 type document struct{ view.Content }
 
 // The remaining html/template pages use the same head.
-func (d *document) Head() (template.HTML, error) {
+func (d *document) Head(token string) (template.HTML, error) {
 	var out strings.Builder
-	err := pages.ExecuteTemplate(&out, "head", d.PageTitle())
+	err := pages.ExecuteTemplate(&out, "documentHead", struct{ Title, Token string }{d.PageTitle(), token})
 	return template.HTML(out.String()), err
 }
 

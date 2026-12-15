@@ -157,6 +157,21 @@ may log panic details independently.
 
 On GET or HEAD the middleware sets an HttpOnly, SameSite=Lax browser secret as needed and makes a newly masked token available through `web.Token(r)`. Render it in the hidden `authenticity_token` field or send it in `X-CSRF-Token` on an unsafe request. The shared `csrf` template takes a view with a `Token` field. A top-level link from another site reuses the browser secret so forms open in other tabs remain valid. Cross-site POSTs still fail.
 
+For JavaScript requests, include the following partials from `web.Templates()`
+in the document head. Each takes a string and emits nothing for an empty
+value. Pass the masked request token and, if the application uses a CSP
+nonce, the same nonce the application set in the response policy.
+
+```html
+{{template "csrf_meta" .Token}}
+{{template "csp_meta" .Nonce}}
+```
+
+`csrf_meta` provides `csrf-param` and `csrf-token` for same-origin
+requests. Native forms still need their hidden inputs. `csp_meta` only
+publishes `csp-nonce`. The application owns nonce generation and the
+Content-Security-Policy header. Keep both partials out of shared caches.
+
 URL-encoded and multipart forms are parsed before dispatch. A POST can override its method with one body field named `_method` containing `PUT`, `PATCH` or `DELETE`. Repeated fields and file parts under that name return 400 after token verification. Query parameters cannot override the method. JSON requests use the header and leave decoding to the handler. Check body read errors, including `*http.MaxBytesError` for streamed bodies. OPTIONS passes through. Independent webhooks can be mounted separately with their own authentication.
 
 Set `SessionCookie` to the unprefixed name of a unique opaque session cookie. The token depends on its current value. Call `web.ResetCSRF(w, r)` on login and logout, then redirect to a GET. Forms rendered against the previous session will return 403. This design uses Go's cross-origin protection and a masked authenticator derived from the browser secret and session value. It requires HTTPS in deployment. See [OWASP's CSRF guidance](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html).
