@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"grail/examples/campfire/chat"
 	"grail/examples/campfire/web"
+	"grail/record"
 )
 
 func TestBrowserDirects(t *testing.T) { runBrowser(t, "directs") }
@@ -310,4 +311,58 @@ func TestRoomCleanupDuringRejoin(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRoomCleanupDependentFailure(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db := database(t)
+	installed(t, db)
+	// Restrict one grandchild so the failure occurs inside the cascade.
+	_, err := db.Exec(ctx, `
+		INSERT INTO messages(room_id,creator_id,body) VALUES (1,1,'first'), (1,1,'second');
+		INSERT INTO boosts(message_id,booster_id,content) SELECT id,1,'yes' FROM messages WHERE room_id=1;
+		CREATE TABLE retained_boosts(boost_id bigint CONSTRAINT keep_boost REFERENCES boosts);
+		INSERT INTO retained_boosts SELECT max(id) FROM boosts`)
+	check(t, err)
+	check(t, chat.RemoveRoom(ctx, db, chat.User{ID: 1}, 1, false))
+
+	worked, err := chat.DestroyOneRoom(ctx, db)
+	if !worked || !record.Constraint(err, record.ForeignKeyViolation, "keep_boost") {
+		t.Fatalf("cleanup worked=%v error=%v, want restricted boost", worked, err)
+	}
+	assertState := func(rooms, messages, boosts, jobs int) {
+		t.Helper()
+		var got [5]int
+		check(t, db.QueryRow(ctx, `SELECT
+			(SELECT count(*) FROM rooms WHERE id=1),
+			(SELECT count(*) FROM messages WHERE room_id=1),
+			(SELECT count(*) FROM boosts),
+			(SELECT count(*) FROM grail_jobs.pending WHERE queue='campfire.destroy_room'),
+			(SELECT count(*) FROM memberships WHERE room_id=1)`).Scan(&got[0], &got[1], &got[2], &got[3], &got[4]))
+		if want := [5]int{rooms, messages, boosts, jobs, 0}; got != want {
+			t.Fatalf("rooms, messages, boosts, cleanup jobs, memberships = %v, want %v", got, want)
+		}
+	}
+	assertState(1, 2, 2, 1)
+	room, err := chat.Rooms.Find(ctx, db, 1)
+	check(t, err)
+	if room.Kind != "closed" || room.MessagesCount != 2 {
+		t.Fatalf("after failure kind=%s count=%d", room.Kind, room.MessagesCount)
+	}
+	// Release the restriction and advance only the recorded retry.
+	tag, err := db.Exec(ctx, `DELETE FROM retained_boosts;
+		UPDATE grail_jobs.pending SET available_at=clock_timestamp()
+		WHERE queue='campfire.destroy_room' AND attempts=1 AND failed_at IS NULL
+		AND claim_token IS NULL AND last_error LIKE '%keep_boost%'`)
+	check(t, err)
+	if tag.RowsAffected() != 1 {
+		t.Fatal("missing cleanup retry")
+	}
+	worked, err = chat.DestroyOneRoom(ctx, db)
+	check(t, err)
+	if !worked {
+		t.Fatal("cleanup retry not claimed")
+	}
+	assertState(0, 0, 0, 0)
 }

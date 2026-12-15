@@ -457,7 +457,8 @@ changes. Reject missing behavior. Record public tradeoffs before adoption.
 
 - [x] **Deferred room destruction.** [Campfire cleanup](../examples/campfire/rooms_test.go)
   preserves the room and its messages when a concurrent rejoin commits
-  and cascades deletion when it rolls back.
+  and cascades deletion when it rolls back. A blocked grandchild deletion
+  rolls back the cascade and leaves a retry without restoring access.
 - [ ] **Record behavior.** Continue the [record audit](record.md#what-belongs-where)
   with dependent lifecycle ordering and cancellation, scope transformation, strict and read-only
   loading, heterogeneous preloads, longer through chains and revision

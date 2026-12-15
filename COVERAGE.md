@@ -17,7 +17,11 @@ nine transitions among NULL, zero and one. The avatar projection preserves the
 delete while a second PostgreSQL transaction restores membership. The
 test observes the lock wait before committing or rolling back the insert.
 Only rollback permits deletion of the room and its message. This covers
-Read Committed and immediate foreign keys.
+Read Committed and immediate foreign keys. A second case holds a boost
+with a foreign key. The worker reports the named constraint, rolls back
+the room, message and boost deletions and records a retry. Membership
+revocation remains committed. The test releases the hold and advances
+the retry timestamp to check the successful cascade without waiting.
 
 [Room directory pages](examples/campfire/directory_test.go) compare
 equal-name ordering and active membership across SQL pagination and Go

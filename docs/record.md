@@ -35,7 +35,7 @@ A row here makes no claim that the whole family ships.
 | `first_or_create!`, `find_or_create_by!`, `create_or_find_by!` | Omit exception variants. Preserve constraint errors. |
 | `insert`, `insert_all`, `insert!`, `insert_all!`, `upsert`, `upsert_all` | Primitive insert and conflict policy. Keep skip, fail and update distinct even where Rails encodes policy in punctuation. |
 | `delete`, `delete_all`, `delete_by`, `update_all`, `touch_all` | Composition of scope and direct mutations. Check ownership in the statement. |
-| `destroy`, `destroy_all`, `destroy_by` | Open for dependent work, lifecycle ordering, cancellation and atomicity. |
+| `destroy`, `destroy_all`, `destroy_by` | [Campfire room cleanup](../examples/campfire/rooms_test.go) verifies cancellation on rejoin, atomic cascade failure and retry. Per-child lifecycle ordering and cancellation remain open. |
 | `find_each`, `find_in_batches`, `in_batches` | Primitive row and relation batches. Composition for iteration if early stop and errors survive. |
 | `where`, `having`, `group`, `order`, `limit`, `offset`, `distinct`, `none`, `in_order_of` | Primitive typed query construction. |
 | `and`, `or`, `invert_where`, `excluding`, `without` | Composition for predicates and key exclusion. Open for combining entire relations or negating inherited filters. |
