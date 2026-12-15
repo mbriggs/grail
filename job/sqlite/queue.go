@@ -65,12 +65,16 @@ func (q Queue[T]) EnqueueWith(ctx context.Context, tx sqlite.Execer, value T, op
 // including the first, with a fixed three-second wait between failures.
 //
 // Poll and PollTx return a nil poller for an empty queue name, nil database
-// or handler, or negative retry setting. job.Worker rejects nil pollers at
+// or handler, invalid rules or negative retry setting. job.Worker rejects nil pollers at
 // startup. Check for nil before calling a poller directly.
 type Runner[T any] struct {
 	Queue    Queue[T]
 	Attempts int
 	Wait     time.Duration
+	// Rules are checked in order. Attempts and Wait apply to unmatched errors.
+	Rules []Rule[T]
+	// OnStop runs after any rule handler, on discard or terminal failure.
+	OnStop func(context.Context, *sqlite.Tx, job.Stop) error
 }
 
 // Poll runs outside the writer transaction. The handler must tolerate

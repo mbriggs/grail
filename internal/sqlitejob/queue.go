@@ -55,6 +55,7 @@ type Claim struct {
 	Attempt int
 	Payload []byte
 	token   string
+	counts  retryCounts
 }
 
 const (
@@ -86,7 +87,7 @@ const candidate = `CASE WHEN NOT EXISTS (SELECT 1 FROM grail_jobs_pauses WHERE q
     WHERE queue=?3 AND failed_at IS NULL AND admission='ready' AND available_at<=` + now + `
     ORDER BY priority,id LIMIT 1) END) END`
 
-const claimSQL = claimUpdate + candidate + " RETURNING id,attempts,payload"
+const claimSQL = claimUpdate + candidate + " RETURNING id,attempts,payload,retry_counts"
 
 // Take checks eligibility and updates the lease in one writer turn.
 // A due job among the first 128 in priority order beats every later
@@ -96,7 +97,7 @@ func Take(ctx context.Context, db *sql.DB, queue string) (Claim, error) {
 		return Claim{}, err
 	}
 	c := Claim{token: rand.Text()}
-	err := db.QueryRowContext(ctx, claimSQL, c.token, jobrun.Lease.Milliseconds(), queue).Scan(&c.ID, &c.Attempt, &c.Payload)
+	err := db.QueryRowContext(ctx, claimSQL, c.token, jobrun.Lease.Milliseconds(), queue).Scan(&c.ID, &c.Attempt, &c.Payload, &c.counts)
 	if err != nil {
 		return Claim{}, err
 	}
@@ -152,7 +153,7 @@ func NewSelector(names []string, global bool) (Selector, error) {
 	}
 	query := claimUpdate + `(SELECT p.id FROM json_each(?3) AS selected
  CROSS JOIN grail_jobs_pending AS p ON p.id=` + strings.ReplaceAll(candidate, "?3", "selected.value") +
-		" ORDER BY " + order + " LIMIT 1) RETURNING id,attempts,payload,queue"
+		" ORDER BY " + order + " LIMIT 1) RETURNING id,attempts,payload,retry_counts,queue"
 	return Selector{query, string(encoded)}, nil
 }
 
@@ -162,7 +163,7 @@ func (s Selector) Take(ctx context.Context, db *sql.DB) (Claim, string, error) {
 	}
 	c := Claim{token: rand.Text()}
 	var name string
-	err := db.QueryRowContext(ctx, s.query, c.token, jobrun.Lease.Milliseconds(), s.names).Scan(&c.ID, &c.Attempt, &c.Payload, &name)
+	err := db.QueryRowContext(ctx, s.query, c.token, jobrun.Lease.Milliseconds(), s.names).Scan(&c.ID, &c.Attempt, &c.Payload, &c.counts, &name)
 	if err != nil {
 		return Claim{}, "", err
 	}

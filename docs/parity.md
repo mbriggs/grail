@@ -154,8 +154,21 @@ PostgreSQL names a failed execution. SQLite keeps one row per job, so
 [the operator selects a job and generation](../examples/sqlite/README.md#recover-failed-labels).
 This preserves the worker's deduplication key without letting a stale
 command affect a later failure. The [shop upgrade](../COVERAGE.md#sqlite-failure-recovery)
-exercises a printer outage. SQLite still lacks per-error retry rules,
-recurring tasks and batches.
+exhausts a named printer rule and recovers through the CLI. SQLite still
+lacks recurring tasks and batches.
+
+### Retry and discard rules
+
+Active Job [groups errors by declaration](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/exceptions.rb).
+Its [tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/test/cases/exceptions_test.rb)
+distinguish shared and independent attempt counts. Both engines use
+[stable rule names](../COVERAGE.md#retry-budgets) and search in Go slice
+order. Rails searches declarations from the bottom up. A Grail worker
+parks unhandled exhaustion for inspection. A successful rule callback
+can consume it. SQLite keeps its fixed delay for unmatched failures.
+PostgreSQL uses exponential backoff. Rails can run several after-discard
+callbacks even when one raises. Grail runs the rule handler and one
+stop hook in a single savepoint and rolls back on the first failure.
 
 ### Queue controls
 

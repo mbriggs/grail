@@ -53,7 +53,7 @@ func (q Queue[T]) Failures(ctx context.Context, db *sql.DB, afterJobID int64, li
 // Retry resets the attempt budget only for this queue and failure.
 // A stale selection returns false even if the job has already failed again.
 func (q Queue[T]) Retry(ctx context.Context, db sqlite.Execer, id FailureID) (bool, error) {
-	return resolve(ctx, db, string(q), id, `UPDATE grail_jobs_pending SET admission=CASE WHEN key_digest IS NULL THEN 'ready' ELSE 'admit' END,failed_at=NULL,last_error=NULL,attempts=0,available_at=`+engine.NowSQL)
+	return resolve(ctx, db, string(q), id, `UPDATE grail_jobs_pending SET admission=CASE WHEN key_digest IS NULL THEN 'ready' ELSE 'admit' END,failed_at=NULL,last_error=NULL,attempts=0,retry_counts=NULL,available_at=`+engine.NowSQL)
 }
 
 // Discard permanently removes this parked failure. Stale selections,

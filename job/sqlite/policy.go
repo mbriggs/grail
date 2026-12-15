@@ -1,0 +1,91 @@
+package sqlitejob
+
+import (
+	"context"
+	"database/sql"
+	"slices"
+	"time"
+
+	"github.com/mbriggs/grail/internal/jobrun"
+	engine "github.com/mbriggs/grail/internal/sqlitejob"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record/sqlite"
+)
+
+// Rule matches one class of errors. A retry rule needs a stable Name.
+// Causes matching the same rule share a budget. A discard rule needs
+// only Match and Discard. Queue and Priority apply on the next attempt.
+type Rule[T any] struct {
+	Match    func(error) bool
+	Discard  bool
+	Report   bool
+	Name     string
+	Attempts int
+	Wait     job.Delay
+	Queue    Queue[T]
+	Priority *int32
+	// Handle consumes a discard or an exhausted retry. The decoded value
+	// is nil if decoding failed. A failed callback parks the job.
+	Handle func(context.Context, *sqlite.Tx, *T, job.Stop) error
+}
+
+func (r Rule[T]) policy() jobrun.Rule {
+	return jobrun.Rule{Name: r.Name, Queue: string(r.Queue), Match: r.Match, Discard: r.Discard, Report: r.Report,
+		HasHandler: r.Handle != nil, Attempts: r.Attempts, Wait: r.Wait, Priority: r.Priority}
+}
+
+func (r Runner[T]) bind(transactional bool, fn func(context.Context, *sqlite.Tx, int64, T) error) Handler {
+	if r.Queue == "" || r.Attempts < 0 || r.Wait < 0 || jobrun.ValidateRules(r.Rules, Rule[T].policy) != nil {
+		return Handler{}
+	}
+	worker := engine.Runner{Queue: string(r.Queue), Attempts: r.Attempts, Wait: r.Wait}
+	if len(r.Rules) > 0 {
+		worker.Decide = func(counts map[string]int, cause error) (jobrun.Decision, bool) {
+			return jobrun.Decide(r.Rules, Rule[T].policy, counts, cause)
+		}
+	}
+	build := func(callbacks bool) engine.Handler {
+		var decoded *T
+		attempt := worker
+		if callbacks {
+			attempt.Stop = func(ctx context.Context, tx *sqlite.Tx, c engine.Claim, d jobrun.Decision) error {
+				return r.stop(ctx, tx, c, d, decoded)
+			}
+		}
+		run := func(ctx context.Context, tx *sqlite.Tx, id int64, payload []byte) error {
+			var value T
+			if err := jobrun.Decode(payload, &value); err != nil {
+				return err
+			}
+			if callbacks {
+				decoded = &value
+			}
+			return fn(ctx, tx, id, value)
+		}
+		if transactional {
+			return attempt.HandleTx(run)
+		}
+		return attempt.Handle(func(work context.Context, id int64, payload []byte) error { return run(work, nil, id, payload) })
+	}
+	if r.OnStop == nil && !slices.ContainsFunc(r.Rules, func(rule Rule[T]) bool { return rule.Handle != nil }) {
+		return Handler{build(false)}
+	}
+	// Each invocation owns the decoded value. Keep it through a handler
+	// panic or rollback without decoding the payload a second time.
+	return Handler{engine.Handler{Queue: worker.Queue, Run: func(ctx context.Context, db *sql.DB, c engine.Claim, polled time.Time) error {
+		return build(true).Run(ctx, db, c, polled)
+	}}}
+}
+
+func (r Runner[T]) stop(ctx context.Context, tx *sqlite.Tx, c engine.Claim, d jobrun.Decision, decoded *T) error {
+	stop := job.Stop{JobID: c.ID, Attempts: c.Attempt, Rule: d.Name, Cause: d.Cause, Discarded: d.Discard}
+	if d.Index >= 0 {
+		if err := r.Rules[d.Index].Handle(ctx, tx, decoded, stop); err != nil {
+			return err
+		}
+	}
+	if r.OnStop != nil {
+		return r.OnStop(ctx, tx, stop)
+	}
+	return nil
+}

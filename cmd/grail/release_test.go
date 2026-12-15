@@ -180,9 +180,10 @@ func releasedShop(t *testing.T, backend string, env []string) {
 		page := run("bin/grail", "jobs:failures", "shop.print")
 		var row struct {
 			ID, LastError string
+			Attempts      int
 			Priority      int32
 		}
-		if err := json.Unmarshal([]byte(page), &row); err != nil || row.Priority != -5 || row.LastError != "printer offline" || row.ID == "" || strings.Contains(page, "Tea") {
+		if err := json.Unmarshal([]byte(page), &row); err != nil || row.Attempts != 2 || row.Priority != -5 || row.LastError != "printer offline" || row.ID == "" || strings.Contains(page, "Tea") {
 			t.Fatal(page, err)
 		}
 		if n := run("bin/grail", "jobs:retry", "shop.print", row.ID); n != "1" {

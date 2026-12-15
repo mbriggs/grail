@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/jobrun"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 var (
@@ -23,6 +24,8 @@ type Runner struct {
 	Queue    string
 	Attempts int
 	Wait     time.Duration
+	Decide   func(map[string]int, error) (jobrun.Decision, bool)
+	Stop     func(context.Context, *sqlite.Tx, Claim, jobrun.Decision) error
 }
 
 type Handler struct {
@@ -44,7 +47,7 @@ func (r Runner) bind(run func(context.Context, *sql.DB, Runner, Claim, time.Time
 		return Handler{}
 	}
 	if r.Attempts == 0 {
-		r.Attempts = 5
+		r.Attempts = jobrun.DefaultAttempts
 	}
 	if r.Wait == 0 {
 		r.Wait = 3 * time.Second
@@ -82,7 +85,7 @@ func (r Runner) execute(ctx context.Context, db *sql.DB, c Claim, polled time.Ti
 }
 
 func (r Runner) invoke(c Claim, handle func() error) (failure error) {
-	if c.Attempt > r.Attempts {
+	if jobrun.DefaultAttempt(c.Attempt, c.counts) > r.Attempts {
 		return errExpired
 	}
 	defer func() {
@@ -91,29 +94,6 @@ func (r Runner) invoke(c Claim, handle func() error) (failure error) {
 		}
 	}()
 	return handle()
-}
-
-func (r Runner) resolve(ctx context.Context, db *sql.DB, c Claim, failure error) error {
-	var err error
-	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-	defer cancel()
-	park := c.Attempt >= r.Attempts || errors.Is(failure, jobrun.ErrInvalidPayload)
-	switch {
-	case failure == nil:
-		err = c.Finish(finish, db)
-	case jobrun.Interrupted(ctx, failure):
-		failure = nil
-		err = c.Release(finish, db)
-	case park:
-		err = c.apply(finish, db, "UPDATE grail_jobs_pending SET token=NULL, reserved_until=NULL, failures=failures+1, failed_at="+now+", last_error=?", diagnostic(failure))
-	default:
-		delay := r.Wait.Milliseconds()
-		if r.Wait%time.Millisecond != 0 {
-			delay++
-		}
-		err = c.apply(finish, db, "UPDATE grail_jobs_pending SET token=NULL, reserved_until=NULL, admission=CASE WHEN key_digest IS NULL THEN 'ready' ELSE 'scheduled' END, available_at="+now+"+?, last_error=?", delay, diagnostic(failure))
-	}
-	return jobrun.Finish(finish, failure, err, park)
 }
 
 // Match the PostgreSQL character budget without binding unbounded strings

@@ -1,0 +1,131 @@
+package sqlitejob
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"runtime/debug"
+	"time"
+
+	"github.com/mbriggs/grail/internal/jobrun"
+	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/report"
+)
+
+type retryCounts map[string]int
+
+func (counts *retryCounts) Scan(src any) error {
+	if src == nil {
+		*counts = nil
+		return nil
+	}
+	text, ok := src.(string)
+	if !ok {
+		return errors.New("sqlitejob: invalid retry counts")
+	}
+	return json.Unmarshal([]byte(text), counts)
+}
+
+func (r Runner) decision(c Claim, failure error) jobrun.Decision {
+	d := jobrun.Decision{Cause: failure, Index: -1}
+	if failure == errExpired {
+		return d
+	}
+	if r.Decide != nil {
+		if result, ok := r.Decide(c.counts, failure); ok {
+			return result
+		}
+	}
+	if jobrun.DefaultAttempt(c.Attempt, c.counts) < r.Attempts && !errors.Is(failure, jobrun.ErrInvalidPayload) {
+		d.Retry = true
+		d.Wait = r.Wait
+	}
+	return d
+}
+
+func (r Runner) resolve(ctx context.Context, db *sql.DB, c Claim, failure error) error {
+	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if failure == nil {
+		return jobrun.Finish(finish, nil, c.Finish(finish, db), false)
+	}
+	if jobrun.Interrupted(ctx, failure) {
+		return jobrun.Finish(finish, nil, c.Release(finish, db), false)
+	}
+	d := r.decision(c, failure)
+	if d.Report {
+		report.Send(finish, d.Cause, report.Options{Source: "application.active_job"})
+	}
+	var err error
+	if !d.Retry && r.Stop != nil {
+		err = r.stop(finish, db, c, &d)
+	} else {
+		err = c.applyDecision(finish, db, d)
+	}
+	if d.Discard && err == nil {
+		return nil
+	}
+	return jobrun.Finish(finish, d.Cause, err, !d.Retry && !d.Discard)
+}
+
+func (c Claim) applyDecision(ctx context.Context, db writer, d jobrun.Decision) error {
+	if d.Discard {
+		return c.Finish(ctx, db)
+	}
+	if d.Name != "" {
+		if c.counts == nil {
+			c.counts = retryCounts{}
+		}
+		c.counts[d.Name]++
+	}
+	var counts any
+	if len(c.counts) > 0 {
+		data, err := json.Marshal(c.counts)
+		if err != nil {
+			return err
+		}
+		counts = string(data)
+	}
+	const update = "UPDATE grail_jobs_pending SET token=NULL,reserved_until=NULL,retry_counts=?,last_error=?"
+	if !d.Retry {
+		return c.apply(ctx, db, update+",failures=failures+1,failed_at="+now, counts, diagnostic(d.Cause))
+	}
+	delay := d.Wait.Milliseconds()
+	if d.Wait%time.Millisecond != 0 {
+		delay++
+	}
+	return c.apply(ctx, db, update+`,queue=coalesce(nullif(?,''),queue),priority=coalesce(?,priority),
+ admission=CASE WHEN key_digest IS NULL THEN 'ready' ELSE 'scheduled' END,
+ available_at=`+now+"+?", counts, diagnostic(d.Cause), d.Queue, d.Priority, delay)
+}
+
+// Take the writer and verify ownership before calling application code.
+// Only a clean savepoint rollback lets us park a failed callback.
+func (r Runner) stop(ctx context.Context, db *sql.DB, c Claim, d *jobrun.Decision) error {
+	_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) {
+		if err := c.Renew(ctx, tx); err != nil {
+			return struct{}{}, err
+		}
+		_, err := sqlite.Savepoint(ctx, tx, func(work *sqlite.Tx) (_ struct{}, err error) {
+			defer func() {
+				if v := recover(); v != nil {
+					err = &workFailure{fmt.Errorf("job stop callback panic: %v\n%s", v, debug.Stack())}
+				}
+			}()
+			if err := r.Stop(ctx, work, c, *d); err != nil {
+				return struct{}{}, &workFailure{err}
+			}
+			return struct{}{}, nil
+		})
+		if failed, ok := err.(*workFailure); ok {
+			d.Discard = false
+			d.Cause = errors.Join(d.Cause, failed.error)
+		} else if err != nil {
+			return struct{}{}, err
+		}
+		return struct{}{}, c.applyDecision(ctx, tx, *d)
+	})
+	return err
+}

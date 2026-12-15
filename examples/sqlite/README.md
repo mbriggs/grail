@@ -166,7 +166,7 @@ into the past and races four connections for the same row. The shutdown
 test uses `job.Worker` to finish, release or park a label depending on
 how the handler responds to cancellation.
 
-A malformed label parks on the first attempt. The worker reports the
+By default a malformed label parks on the first attempt. The worker reports the
 decode failure once with the queue, job ID and attempt, then immediately
 runs the next ready job. The printer never receives malformed arguments.
 A JSON error while processing a printer response gets ordinary retries.
@@ -273,6 +273,45 @@ survives. Each page commits independently. On error the count includes
 completed pages. Running the command again selects a fresh set.
 For one atomic delete, use `Labels.ClearReady(ctx, tx)` inside a
 transaction. This holds SQLite's writer until commit or rollback.
+
+### Retry by error
+
+Use named rules when different failures need separate budgets.
+
+```go
+runner := sqlitejob.Runner[StockChange]{
+    Queue: Labels,
+    Rules: []sqlitejob.Rule[StockChange]{
+        {Discard: true, Match: func(err error) bool {
+            return errors.Is(err, ErrProductGone)
+        }},
+        {Name: "printer", Attempts: 3, Wait: job.Polynomial(0.15),
+            Match: func(err error) bool {
+                return errors.Is(err, ErrOffline) || errors.Is(err, context.DeadlineExceeded)
+            }},
+    },
+}
+poll := runner.Poll(db, printLabel)
+```
+
+The first matching rule wins. Offline errors and timeouts share three
+attempts. Keep names stable across deployments and destinations. Set
+`Queue` or `Priority` to reroute a retry. Its ID, counters and printer
+key travel with it. A named rule defaults to five attempts and three
+seconds. Use `job.Unlimited` with a positive delay to keep retrying.
+Unmatched errors and crashes spend the runner's separate default budget.
+Operator retry resets all counters.
+
+Set `Report` for handled retries and explicit discards. To record a lost
+label, give the rule a `Handle` function taking
+`(context.Context, *sqlite.Tx, *StockChange, job.Stop)` and returning
+an error. It runs on discard or exhaustion, after rollback of handler
+writes. A decoding failure passes nil for the label. A successful
+`Handle` consumes the job. Without one, exhaustion parks the job.
+`Runner.OnStop` runs after a successful rule callback or on its own for
+a terminal decision. A callback error or panic rolls back both callbacks
+and parks the job if the worker still owns it. Keep these writes short.
+The worker holds SQLite's writer until acknowledgement.
 
 ### Recover failed labels
 

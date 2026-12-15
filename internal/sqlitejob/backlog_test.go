@@ -155,12 +155,12 @@ func BenchmarkClaimWriterWait(b *testing.B) {
 					var err error
 					if multi {
 						var name string
-						err = row.Scan(&c.ID, &c.Attempt, &c.Payload, &name)
+						err = row.Scan(&c.ID, &c.Attempt, &c.Payload, &c.counts, &name)
 						if name != "labels" {
 							err = errors.Join(err, errors.New("wrong queue"))
 						}
 					} else {
-						err = row.Scan(&c.ID, &c.Attempt, &c.Payload)
+						err = row.Scan(&c.ID, &c.Attempt, &c.Payload, &c.counts)
 					}
 					if c.ID != want || c.Attempt != 1 || len(c.Payload) != 1 || c.Payload[0] != 1 {
 						err = errors.Join(err, errors.New("wrong claim"))

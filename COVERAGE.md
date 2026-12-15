@@ -582,6 +582,21 @@ and delays with [Grail](internal/jobrun/policy.go). The Ruby probe
 intercepts retry scheduling. Real queue persistence, callback rollback
 and claim fencing have separate PostgreSQL tests.
 
+[SQLite](job/sqlite/policy_test.go) rebuilds the consumer between attempts
+and moves work to a different queue. Two network errors share three
+attempts around seven failures on an unlimited rule. Check the original
+ID, priority, reports, parked count and fresh operator retry budget.
+An expired final claim bypasses even an unlimited rule. An explicit
+discard can consume malformed input without invoking the handler.
+
+A shared printer key ties three jobs together. A failed transaction
+leaves no handler writes. Its exhaustion callback commits with deletion
+and promotion. A stop panic rolls back both callback writes and parks
+the second job. A replacement lease prevents the old worker from
+running either callback on the third. The [migration test](job/sqlite/transaction_test.go)
+refuses to drop live counters. The [external shop](cmd/grail/testdata/release_sqlite.go)
+exhausts its printer rule before upgrading. CLI retry preserves the ID.
+
 ## SQLite concurrency limits
 
 [SQLite](job/sqlite/concurrency_test.go) and [PostgreSQL](job/concurrency_test.go)

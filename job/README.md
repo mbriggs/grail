@@ -966,6 +966,10 @@ method and error handler.
 
 ## Retry and discard rules
 
+[SQLite runners](../examples/sqlite/README.md#retry-by-error) use the same
+matching, budgets and delay functions with SQLite transactions and
+millisecond precision.
+
 Use a typed runner when errors need different treatment. It supports the same `PerformOne` and `WorkOneTx` calls as a queue. The first matching rule wins. Put specific cases before broad matches.
 
 ```go

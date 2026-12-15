@@ -29,11 +29,15 @@ func TestUpgrade(t *testing.T) {
 			t.Fatal(err)
 		}
 		offline := errors.New("printer offline")
-		runner := sqlitejob.Runner[string]{Queue: q, Attempts: 1}
-		if worked, err := runner.Poll(db, func(context.Context, int64, string) error {
-			return offline
-		})(ctx); !worked || !errors.Is(err, offline) {
-			t.Fatal(worked, err)
+		runner := sqlitejob.Runner[string]{Queue: q, Rules: []sqlitejob.Rule[string]{
+			{Name: "printer", Match: func(err error) bool { return errors.Is(err, offline) }, Attempts: 2, Wait: job.Fixed(0, 0)},
+		}}
+		for range 2 {
+			if worked, err := runner.Poll(db, func(context.Context, int64, string) error {
+				return offline
+			})(ctx); !worked || !errors.Is(err, offline) {
+				t.Fatal(worked, err)
+			}
 		}
 		return
 	}

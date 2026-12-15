@@ -83,11 +83,11 @@ handlers for streaming and other paths where they are simpler.
   and dependency. Ship and verify each port. Keep open engine differences
   explicit and link closed items to evidence. A completed inventory alone
   does not establish parity.
-  After [SQLite concurrency limits](../COVERAGE.md#sqlite-concurrency-limits),
-  compare retry and discard rules with Active Job and PostgreSQL. Exercise
-  selective retries, exhausted handlers, transactional rollback, reporting
-  and attempts shared across errors. Verify callbacks with a shared key,
-  then address recurring schedules and batches on SQLite.
+  After [retry and discard rules](../COVERAGE.md#retry-budgets), bring
+  recurring schedules to SQLite. Compare against Solid Queue and the
+  PostgreSQL scheduler across clock changes, competing schedulers,
+  missed ticks, transaction rollback, key conflicts and restarts.
+  Verify in a generated app, then address batches and continuations.
 
 ## 4. Release readiness
 

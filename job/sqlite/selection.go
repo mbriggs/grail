@@ -15,22 +15,12 @@ import (
 // Handler binds a queue to its payload type, retry policy and execution mode.
 type Handler struct{ worker engine.Handler }
 
-func (r Runner[T]) engine() engine.Runner {
-	return engine.Runner{Queue: string(r.Queue), Attempts: r.Attempts, Wait: r.Wait}
-}
-
 // Handle registers an external handler with Poll semantics.
 func (r Runner[T]) Handle(fn func(context.Context, int64, T) error) Handler {
 	if fn == nil {
 		return Handler{}
 	}
-	return Handler{r.engine().Handle(func(ctx context.Context, id int64, payload []byte) error {
-		var value T
-		if err := jobrun.Decode(payload, &value); err != nil {
-			return err
-		}
-		return fn(ctx, id, value)
-	})}
+	return r.bind(false, func(ctx context.Context, _ *sqlite.Tx, id int64, value T) error { return fn(ctx, id, value) })
 }
 
 // HandleTx registers a transactional handler with PollTx semantics.
@@ -38,13 +28,7 @@ func (r Runner[T]) HandleTx(fn func(context.Context, *sqlite.Tx, int64, T) error
 	if fn == nil {
 		return Handler{}
 	}
-	return Handler{r.engine().HandleTx(func(ctx context.Context, tx *sqlite.Tx, id int64, payload []byte) error {
-		var value T
-		if err := jobrun.Decode(payload, &value); err != nil {
-			return err
-		}
-		return fn(ctx, tx, id, value)
-	})}
+	return r.bind(true, fn)
 }
 
 func (h Handler) poll(db *sql.DB) job.Poll {

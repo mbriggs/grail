@@ -186,6 +186,12 @@ github.com/mbriggs/grail/internal/sqlitejob.TestCanceledWriter
 github.com/mbriggs/grail/job.TestSelectionPatterns
 github.com/mbriggs/grail/job.TestSelectedClaims
 github.com/mbriggs/grail/job.TestConcurrencyScheduledPriority
+github.com/mbriggs/grail/job.TestNamedRetryBudgets
+github.com/mbriggs/grail/job.TestStopRollbackAndFencing
+github.com/mbriggs/grail/job.TestPolicyDecisions
+github.com/mbriggs/grail/job/sqlite.TestNamedRetryBudgets
+github.com/mbriggs/grail/job/sqlite.TestStopRollbackAndFencing
+github.com/mbriggs/grail/job/sqlite.TestRuleBoundaries
 github.com/mbriggs/grail/job/sqlite.TestConcurrencySchedules
 github.com/mbriggs/grail/job/sqlite.TestConcurrencyWorkers
 github.com/mbriggs/grail/job/sqlite.TestScheduledConflictPage

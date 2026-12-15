@@ -1,0 +1,182 @@
+package sqlitejob
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	engine "github.com/mbriggs/grail/internal/sqlitejob"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/report"
+)
+
+func TestNamedRetryBudgets(t *testing.T) {
+	db, other := openQueue(t)
+	var events []report.Event
+	ctx := report.WithSubscriber(t.Context(), "test", func(_ context.Context, e report.Event) { events = append(events, e) })
+	const q Queue[string] = "uploads"
+	const slow Queue[string] = "slow"
+	timeout, offline, quota := errors.New("timeout"), errors.New("offline"), errors.New("quota")
+	var delays []int
+	priority := int32(-2)
+	rules := []Rule[string]{
+		{Name: "network", Attempts: 3, Match: func(err error) bool { return errors.Is(err, timeout) || errors.Is(err, offline) }, Wait: func(n int, _ error) time.Duration { delays = append(delays, n); return 0 }, Queue: slow, Priority: &priority, Report: true},
+		{Name: "quota", Attempts: job.Unlimited, Match: func(err error) bool { return errors.Is(err, quota) }, Wait: job.Fixed(0, 0)},
+	}
+	mustOK(t, q.Enqueue(ctx, db, "document"))
+	var id int64
+	run := func(cause error) {
+		t.Helper()
+		handle := func(_ context.Context, key int64, value string) error {
+			if id == 0 {
+				id = key
+			}
+			if key != id || value != "document" {
+				t.Fatal(key, value)
+			}
+			return fmt.Errorf("upload: %w", cause)
+		}
+		// Rebuild the consumer each time so counters must survive on disk.
+		poll, err := Select(other, nil, Runner[string]{Queue: q, Rules: rules}.Handle(handle), Runner[string]{Queue: slow, Rules: rules}.Handle(handle))
+		mustOK(t, err)
+		worked, err := poll(ctx)
+		if !worked || !errors.Is(err, cause) {
+			t.Fatal(worked, err)
+		}
+		db, other = other, db
+	}
+	run(timeout)
+	checkCounts(t, db, q, job.Stats{})
+	for range 7 {
+		run(quota)
+	}
+	run(offline)
+	run(timeout)
+	if !slices.Equal(delays, []int{1, 2}) {
+		t.Fatal(delays)
+	}
+	if len(events) != 3 || !events[0].Handled || !events[1].Handled || events[2].Handled || events[2].Fields["queue"] != "slow" {
+		t.Fatal(events)
+	}
+	failures, err := slow.Failures(ctx, db, 0, 10)
+	mustOK(t, err)
+	if len(failures) != 1 || failures[0].Attempts != 10 || failures[0].JobID != id || failures[0].Priority != -2 {
+		t.Fatal(failures)
+	}
+	ok, err := slow.Retry(ctx, db, failures[0].FailureID)
+	if !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	run(offline)
+	if !slices.Equal(delays, []int{1, 2, 1}) {
+		t.Fatal(delays)
+	}
+}
+
+func TestStopRollbackAndFencing(t *testing.T) {
+	ctx := t.Context()
+	db, other := openQueue(t)
+	_, err := db.ExecContext(ctx, "CREATE TABLE effects(step TEXT)")
+	mustOK(t, err)
+	const q Queue[int] = "labels"
+	opts := Options{Concurrency: job.Concurrency{Key: "printer"}}
+	for i := 1; i <= 3; i++ {
+		mustOK(t, q.EnqueueWith(ctx, db, i, opts))
+	}
+	failure := errors.New("offline")
+	var callbacks []string
+	rule := Rule[int]{Name: "printer", Attempts: 1, Match: func(e error) bool { return errors.Is(e, failure) },
+		Handle: func(ctx context.Context, tx *sqlite.Tx, v *int, s job.Stop) error {
+			if v == nil || int64(*v) != s.JobID || !s.Discarded || s.Rule != "printer" || s.Attempts != 1 || !errors.Is(s.Cause, failure) {
+				t.Fatal(v, s)
+			}
+			callbacks = append(callbacks, "handle")
+			_, err := tx.ExecContext(ctx, "INSERT INTO effects VALUES ('handle')")
+			return err
+		}}
+	r := Runner[int]{Queue: q, Rules: []Rule[int]{rule}, OnStop: func(ctx context.Context, tx *sqlite.Tx, s job.Stop) error {
+		callbacks = append(callbacks, "stop")
+		_, err := tx.ExecContext(ctx, "INSERT INTO effects VALUES ('stop')")
+		if err != nil {
+			return err
+		}
+		if s.JobID == 2 {
+			panic("stop failed")
+		}
+		return nil
+	}}
+	poll := r.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, _ int64, _ int) error {
+		_, err := tx.ExecContext(ctx, "INSERT INTO effects VALUES ('handler')")
+		if err != nil {
+			return err
+		}
+		return failure
+	})
+	if worked, err := poll(ctx); !worked || err != nil {
+		t.Fatal(worked, err)
+	}
+	checkCounts(t, other, q, job.Stats{Ready: 1, Blocked: 1})
+	if worked, err := poll(ctx); !worked || !errors.Is(err, failure) || !strings.Contains(err.Error(), "stop failed") {
+		t.Fatal(worked, err)
+	}
+	checkCounts(t, other, q, job.Stats{Ready: 1, Failed: 1})
+	var steps string
+	mustOK(t, other.QueryRowContext(ctx, "SELECT group_concat(step,',' ORDER BY rowid) FROM effects").Scan(&steps))
+	if steps != "handle,stop" {
+		t.Fatal(steps)
+	}
+	var next engine.Claim
+	worked, err := r.Poll(db, func(ctx context.Context, id int64, v int) error {
+		_, err := other.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0 WHERE id=?", id)
+		mustOK(t, err)
+		next, err = engine.Take(ctx, other, string(q))
+		mustOK(t, err)
+		return failure
+	})(ctx)
+	if !worked || !errors.Is(err, job.ErrClaimLost) || !slices.Equal(callbacks, []string{"handle", "stop", "handle", "stop"}) {
+		t.Fatal(worked, err, callbacks)
+	}
+	mustOK(t, next.Finish(ctx, other))
+}
+
+func TestRuleBoundaries(t *testing.T) {
+	db, other := openQueue(t)
+	ctx := t.Context()
+	const q Queue[int] = "labels"
+	match := func(error) bool { return true }
+	for _, rule := range []Rule[int]{{Name: "missing"}, {Match: match}, {Match: match, Discard: true, Queue: q}} {
+		if (Runner[int]{Queue: q, Rules: []Rule[int]{rule}}).Poll(db, func(context.Context, int64, int) error { return nil }) != nil {
+			t.Fatal("accepted invalid rule")
+		}
+	}
+	mustOK(t, Queue[string](q).Enqueue(ctx, db, "invalid"))
+	var stopped bool
+	rule := Rule[int]{Discard: true, Match: func(e error) bool { return errors.Is(e, job.ErrInvalidPayload) }, Handle: func(_ context.Context, _ *sqlite.Tx, v *int, s job.Stop) error {
+		stopped = true
+		if v != nil || !s.Discarded {
+			t.Fatal(v, s)
+		}
+		return nil
+	}}
+	reject := func(context.Context, int64, int) error { t.Fatal("unexpected invocation"); return nil }
+	if ok, err := (Runner[int]{Queue: q, Rules: []Rule[int]{rule}}).Poll(db, reject)(ctx); !ok || err != nil || !stopped {
+		t.Fatal(ok, err, stopped)
+	}
+	mustOK(t, q.Enqueue(ctx, db, 10))
+	for range 2 {
+		c, err := engine.Take(ctx, other, string(q))
+		mustOK(t, err)
+		_, err = db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0 WHERE id=?", c.ID)
+		mustOK(t, err)
+	}
+	r := Runner[int]{Queue: q, Attempts: 2, Rules: []Rule[int]{{Name: "always", Match: match, Attempts: job.Unlimited}}}
+	if ok, err := r.Poll(db, reject)(ctx); !ok || err == nil || !strings.Contains(err.Error(), "expired") {
+		t.Fatal(ok, err)
+	}
+	checkCounts(t, db, q, job.Stats{Failed: 1})
+}
