@@ -28,6 +28,12 @@ func profileFixture(n int) (*profileController, []chat.Room) {
 	return c, rooms
 }
 
+func (c profileController) render(w http.ResponseWriter, data profileData) error {
+	c.Alert = profileAlert.take(w, c.Request)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	return profileViews.Snapshot().Execute(w, "profile.html.grail", &c, data)
+}
+
 type radioOption struct {
 	name, value string
 	checked     bool
@@ -72,7 +78,7 @@ view = ActionView::Base.empty
 	}
 	c, rooms := profileFixture(0)
 	w := httptest.NewRecorder()
-	if err := c.render(w, profileAction.Entry, profileRooms(*c.user, rooms)); err != nil {
+	if err := c.render(w, profileRooms(*c.user, rooms)); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := radioOptions(t, w.Body.String()), radioOptions(t, string(body)); !slices.Equal(got, want) {
@@ -93,7 +99,7 @@ func TestProfileSections(t *testing.T) {
 		{rooms, true, true},
 	} {
 		w := httptest.NewRecorder()
-		if err := c.render(w, profileAction.Entry, profileRooms(*c.user, tc.rooms)); err != nil {
+		if err := c.render(w, profileRooms(*c.user, tc.rooms)); err != nil {
 			t.Fatal(err)
 		}
 		if body := w.Body.String(); !strings.Contains(body, "<title>Profile · Campfire</title>") || !strings.Contains(body, `<body class="settings profile">`) {
@@ -119,7 +125,7 @@ func BenchmarkProfileRender(b *testing.B) {
 			c, rooms := profileFixture(n)
 			b.ReportAllocs()
 			for b.Loop() {
-				if err := c.render(httptest.NewRecorder(), profileAction.Entry, profileRooms(*c.user, rooms)); err != nil {
+				if err := c.render(httptest.NewRecorder(), profileRooms(*c.user, rooms)); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -136,7 +142,7 @@ func BenchmarkProfileResponse(b *testing.B) {
 			for b.Loop() {
 				w = httptest.NewRecorder()
 				err := web.Send(c.Request.Context(), w, func(out http.ResponseWriter) error {
-					return c.render(out, profileAction.Entry, profileRooms(*c.user, rooms))
+					return c.render(out, profileRooms(*c.user, rooms))
 				})
 				if err != nil {
 					b.Fatal(err)

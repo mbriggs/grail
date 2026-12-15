@@ -3,12 +3,11 @@ package web
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"net/http"
 	"time"
 
 	"grail/examples/campfire/chat"
-	"grail/internal/dispatch"
-	"grail/internal/view"
 	"grail/model"
 	"grail/report"
 	"grail/web"
@@ -44,21 +43,32 @@ func profileRooms(viewer chat.User, rooms []chat.Room) profileData {
 
 func (c *profileController) Token() string { return web.Token(c.Request) }
 
-func (c profileController) render(w http.ResponseWriter, entry view.Entry[*profileController, profileData], data profileData) error {
-	c.Alert = profileAlert.take(w, c.Request)
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	return entry.Execute(w, profileViews.Snapshot(), &c, data)
+var profileAction = web.Page("profile", (*profileController).Profile)
+var profileViews = mustViews(web.LoadViews(profileTemplates(), profileAction))
+
+func profileTemplates() fs.FS {
+	root, err := fs.Sub(files, "templates")
+	if err != nil {
+		panic(err)
+	}
+	return root
 }
 
-var profileAction = dispatch.Implicit("templates/profile.html.grail", (*profileController).Profile, (*profileController).render)
-var profileViews *view.Set
-
-func init() {
-	profileViews = dispatch.Must(view.Load(files, dispatch.HTML(profileAction, "templates", "", "")))
+func (c *profileController) showProfile(ctx context.Context) (web.Response, error) {
+	page, err := profileAction.Run(c, ctx)
+	if err != nil {
+		return nil, err
+	}
+	return func(w http.ResponseWriter) error {
+		c.Alert = profileAlert.take(w, c.Request)
+		return page(w)
+	}, nil
 }
 
 func (a *app) profile(w http.ResponseWriter, r *http.Request, s chat.Session) {
-	if err := web.Dispatch(w, r, profileController{app: a, user: s.User}, profileAction.Run); err != nil {
+	c := profileController{app: a, user: s.User}
+	c.Views = profileViews
+	if err := web.Dispatch(w, r, c, (*profileController).showProfile); err != nil {
 		web.Failure(w, r, err)
 	}
 }

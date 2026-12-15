@@ -216,6 +216,16 @@ outside the buffered action boundary.
 
 ## Controller dispatch
 
+[Campfire profiles](examples/campfire/web/profile.go) bind a typed
+`web.Page` under the templates root. The response consumes the alert
+inside the buffered write. [Profile tests](examples/campfire/profile_test.go),
+the [Action View radio comparison](examples/campfire/web/profile_test.go)
+and Chromium appearance flow passed. Layout selection still follows
+the controller name. The old internal dispatch adapter now builds only
+as a test fixture. No shipped example imports it. The change adds no
+queries, framework API or generated code. It moves the rendering
+fixture to tests and adds explicit root selection in Campfire.
+
 [Stockroom](examples/store/web/product_page.go) binds four typed entries
 with `web.LoadViews` and renders against the snapshot pinned at dispatch.
 Show prepares the subscription form only on a successful out-of-stock

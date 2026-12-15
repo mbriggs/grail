@@ -33,7 +33,7 @@ go list -f '{{range .Imports}}{{$.ImportPath}} {{.}}{{"\\n"}}{{end}}' ./examples
 
 | Direct application dependency | Why a separate module cannot copy the example yet |
 | --- | --- |
-| `dispatch`, `view` | Campfire uses private rendering adapters. [Stockroom](../examples/store/web/product_page.go) and the [scaffold](../cmd/grail/scaffold/views.tmpl) use public bindings. |
+| `view` | Campfire uses private layout content and article caching. [Stockroom](../examples/store/web/product_page.go) and the [scaffold](../cmd/grail/scaffold/views.tmpl) use public bindings. |
 
 SQLite inventory has no direct production import of these packages.
 Its [stock edits](../examples/sqlite/stock.go) can schedule labels through the public queue. The [tests](../examples/sqlite/queue_test.go) exercise worker shutdown and crash recovery.

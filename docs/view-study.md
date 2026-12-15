@@ -836,7 +836,7 @@ No generated or application changes were needed.
 
 Rails Action Controller's `metal/implicit_render.rb` looks up a template
 after an action and sometimes responds with 204 when none exists.
-[Dispatch](../internal/dispatch/dispatch.go) binds a named method to a typed
+[Dispatch](../internal/dispatch/dispatch_fixture_test.go) binds a named method to a typed
 call once at startup. An implicit HTML action needs its lowercased screen
 in the application's existing template set. Missing screens and mismatched
 action results fail registration. Application adapters still prepare the
@@ -1212,7 +1212,7 @@ when the enclosing layouts move over.
 ## Controller layout selection
 
 Campfire's profile action gets its surrounding document from
-`layouts/profile` by convention. The first [layout lookup](../internal/dispatch/layout.go)
+`layouts/profile` by convention. The first [layout lookup](../internal/dispatch/layout_fixture_test.go)
 trial registered against the existing html/template set at startup.
 Fragments such as message streams skip lookup.
 

@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"grail/examples/campfire/chat"
-	"grail/internal/dispatch"
 	"grail/internal/view"
+	"grail/web"
 )
 
 // ApplicationHelper has no request state. Broadcasts render with this
@@ -17,16 +17,23 @@ import (
 type ApplicationHelper struct{}
 
 const (
-	timelineView view.Entry[ApplicationHelper, messageList]   = "templates/_timeline.html.grail"
-	resultsView  view.Entry[ApplicationHelper, messageList]   = "templates/results.html.grail"
-	changeView   view.Entry[ApplicationHelper, messageChange] = "templates/change.html.grail"
+	timelineView web.View[ApplicationHelper, messageList]   = "templates/_timeline.html.grail"
+	resultsView  web.View[ApplicationHelper, messageList]   = "templates/results.html.grail"
+	changeView   web.View[ApplicationHelper, messageChange] = "templates/change.html.grail"
 )
 
 var articleView = view.Fragment[ApplicationHelper, messageCard]{Entry: "templates/_article.html.grail", Revision: "campfire/article/v1"}
-var messageViews = dispatch.Must(loadMessageViews())
+var messageViews = mustViews(loadMessageViews())
 
-func loadMessageViews() (*view.Set, error) {
-	return view.Load(files, timelineView, resultsView, changeView, articleView, messageLayout(roomView), messageLayout(editView), frameView)
+func mustViews(views *web.ViewSet, err error) *web.ViewSet {
+	if err != nil {
+		panic(err)
+	}
+	return views
+}
+
+func loadMessageViews() (*web.ViewSet, error) {
+	return web.LoadViews(files, timelineView, resultsView, changeView, articleView, messageLayout(roomView), messageLayout(editView), frameView)
 }
 
 type messageList struct {
@@ -39,7 +46,7 @@ type messageList struct {
 func (p *page) Timeline() (template.HTML, error)      { return p.renderList(timelineView) }
 func (p *page) SearchResults() (template.HTML, error) { return p.renderList(resultsView) }
 
-func (p *page) renderList(entry view.Entry[ApplicationHelper, messageList]) (template.HTML, error) {
+func (p *page) renderList(entry web.View[ApplicationHelper, messageList]) (template.HTML, error) {
 	s := messageViews.Snapshot()
 	list, err := p.messageList(s)
 	if err != nil {
@@ -48,7 +55,7 @@ func (p *page) renderList(entry view.Entry[ApplicationHelper, messageList]) (tem
 	return entry.Render(s, ApplicationHelper{}, list)
 }
 
-func (p *page) messageList(s *view.Snapshot) (messageList, error) {
+func (p *page) messageList(s *web.ViewSnapshot) (messageList, error) {
 	items := make([]template.HTML, len(p.Messages))
 	for i, m := range p.Messages {
 		var err error
@@ -65,7 +72,7 @@ func (p *page) messageList(s *view.Snapshot) (messageList, error) {
 	}, nil
 }
 
-func (p *conversation) article(s *view.Snapshot, m chat.Message, anchor, editable bool) (template.HTML, error) {
+func (p *conversation) article(s *web.ViewSnapshot, m chat.Message, anchor, editable bool) (template.HTML, error) {
 	body, inline := p.inline[m.ID]
 	if inline {
 		m.Body, m.BodyHtml = "", ""
@@ -139,7 +146,7 @@ func (images emojiImages) card(m chat.Message) (messageCard, error) {
 	return card, nil
 }
 
-func (card messageCard) render(s *view.Snapshot, store view.Store) (template.HTML, error) {
+func (card messageCard) render(s *web.ViewSnapshot, store view.Store) (template.HTML, error) {
 	if card.Editable || card.Anchor {
 		return articleView.Render(s, ApplicationHelper{}, card)
 	}

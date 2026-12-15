@@ -90,8 +90,7 @@ func checkExampleImports(t *testing.T, pkg listedPackage) {
 			continue
 		}
 		// Remove each remaining adapter exception when its app switches.
-		if pkg.ImportPath == "grail/examples/campfire/web" &&
-			(dep == "grail/internal/view" || dep == "grail/internal/dispatch") {
+		if pkg.ImportPath == "grail/examples/campfire/web" && dep == "grail/internal/view" {
 			continue
 		}
 		t.Errorf("%s imports %s directly, which external applications cannot use", pkg.ImportPath, dep)
