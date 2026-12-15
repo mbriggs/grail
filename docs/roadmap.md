@@ -610,7 +610,9 @@ changes. Reject missing behavior. Record public tradeoffs before adoption.
   in both PostgreSQL applications. Distinguish nested writes from
   BEFORE triggers that rewrite valid input without server context.
 - [ ] **SQL messages (D5, D53).** Exercise constraint precedence through
-  production writes. Transfer the useful
+  production writes. [Campfire profile edits](../examples/campfire/profile_test.go)
+  already exclude addresses that are absent or unchanged after normalization.
+  Transfer the useful
   [constraint assertions](../examples/store/inventory/constraint_experiment_test.go)
   before removing the private prototype.
 

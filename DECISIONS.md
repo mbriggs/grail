@@ -1468,6 +1468,14 @@ alone. A BEFORE trigger can rewrite a valid value without leaving server
 context. In that case omit the field from the attribution list, even on
 a full edit. A reused constraint name can also defeat inference.
 
+[Campfire profile edits](examples/campfire/profile_test.go) show why the
+form allowlist alone is too broad. A submitted address can normalize
+to the stored value. Save omits it, yet a trigger on a name change can
+still violate email uniqueness. For this single-column rule, Campfire
+requires a change to the normalized address before translating the error.
+For composite rules the operation still needs to decide whether it owns
+the combination, including any fields held fixed.
+
 Automatic conversion inside Save loses the operation's permitted fields.
 Conversion after a whole transaction can blame the wrong write, as
 [deferred subscriptions](examples/store/inventory/subscriber_test.go)

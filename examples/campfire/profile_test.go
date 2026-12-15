@@ -6,6 +6,7 @@ import (
 	"errors"
 	"image"
 	"image/png"
+	"net/http"
 	"net/url"
 	"strings"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"github.com/coder/websocket/wsjson"
 	"grail/examples/campfire/chat"
 	"grail/record"
+	"grail/report"
 )
 
 const profilePath = "/users/me/profile"
@@ -267,6 +269,48 @@ func TestProfileEmailConflict(t *testing.T) {
 	check(t, err)
 	if session.User.Name != "Ada" || session.User.EmailAddress != "ada@example.org" {
 		t.Fatal("partial edit persisted")
+	}
+}
+
+// A BEFORE trigger can cause the same unique violation as a submitted
+// duplicate, even when the generated UPDATE doesn't include email_address.
+func TestProfileUnchangedEmailConflict(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	b, _ := installed(t, db)
+	ctx := t.Context()
+	_, err := chat.Users.Create(ctx, db, chat.Users.Name.Set("Other"), chat.Users.EmailAddress.Set("other@example.org"), chat.Users.PasswordDigest.Set("disabled"))
+	check(t, err)
+	_, err = db.Exec(ctx, `CREATE FUNCTION rewrite_email() RETURNS trigger LANGUAGE plpgsql AS $$
+ BEGIN NEW.email_address := 'other@example.org'; RETURN NEW; END $$;
+ CREATE TRIGGER rewrite_email BEFORE UPDATE OF name ON users
+ FOR EACH ROW EXECUTE FUNCTION rewrite_email()`)
+	check(t, err)
+	var reports []report.Event
+	handler := b.handler
+	b.handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestCtx := report.WithSubscriber(r.Context(), "test", func(_ context.Context, e report.Event) { reports = append(reports, e) })
+		handler.ServeHTTP(w, r.WithContext(requestCtx))
+	})
+	for _, email := range []string{"", " ADA@EXAMPLE.ORG "} {
+		values := url.Values{"_method": {"PATCH"}, "user[name]": {"Changed"}}
+		if email != "" {
+			values.Set("user[email_address]", email)
+		}
+		reports = nil
+		w := b.request(profilePath, values, nil)
+		expect(t, w, 500, "")
+		if b.cookies["profile_alert"] != nil || strings.Contains(w.Body.String(), "other@example.org") {
+			t.Fatal("exposed conflict to the user", email, w.Body.String())
+		}
+		if len(reports) != 1 || reports[0].Handled || !record.Constraint(reports[0].Err, record.UniqueViolation, "users_email_address_key") {
+			t.Fatal("missing native failure", email, reports)
+		}
+	}
+	s, err := chat.Resume(ctx, db, b.cookies["session_token"].Value, chat.Device{})
+	check(t, err)
+	if s.User.Name != "Ada" || s.User.EmailAddress != "ada@example.org" {
+		t.Fatal("partial profile edit persisted")
 	}
 }
 

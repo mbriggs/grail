@@ -112,9 +112,11 @@ func (p Profile) Save(ctx context.Context, db record.DB, s Session, d Device) (S
 		if p.Bio != nil {
 			current.Bio = edited.Bio
 		}
+		emailChanged := current.EmailAddress != edited.EmailAddress
 		current.EmailAddress, current.PasswordDigest = edited.EmailAddress, edited.PasswordDigest
 		saved, err := Users.Save(ctx, tx, current)
-		if uniqueConflict(err, "users", "users_email_address_key") {
+		// A trigger can change an address that this edit never wrote.
+		if emailChanged && uniqueConflict(err, "users", "users_email_address_key") {
 			return SessionRotation{}, ErrRegistered
 		}
 		if err != nil {

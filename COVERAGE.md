@@ -532,6 +532,14 @@ that updates public.users hits the very same rule. Campfire leaves failures
 with server context native without parsing the context text. This cannot
 identify an indirect write that supplies no context.
 
+[Campfire profile edits](examples/campfire/profile_test.go) previously
+reported a duplicate address when a BEFORE trigger rewrote an omitted
+or unchanged email during a name update. Both edits now return 500,
+report the native uniqueness failure once and leave the profile unchanged.
+A genuine duplicate still redirects with the taken-address notice.
+The comparison cannot distinguish a trigger rewriting an address that
+the operation itself also changed.
+
 [The sponsor fixture](record/sponsor_test.go) compares four PostgreSQL
 states with [Rails singular through associations](../rails/activerecord/test/cases/associations/has_one_through_associations_test.rb).
 A member and a team share ID 1. Only the member's sponsor changes.
