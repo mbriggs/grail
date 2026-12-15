@@ -147,12 +147,12 @@ func writeGoMod(stage, module, source string) error {
 
 func writeSkeleton(stage string, r resource) error {
 
-	for _, dir := range []string{"bin", "db/migrate", "web"} {
+	for _, dir := range []string{"bin", "db/migrate", "internal/boot", "web"} {
 		if err := os.MkdirAll(filepath.Join(stage, dir), 0755); err != nil {
 			return err
 		}
 	}
-	for file, name := range map[string]string{"main.go": "main", "web/routes.go": "routes", "web/routes_test.go": "routes_test"} {
+	for file, name := range map[string]string{"main.go": "main", "internal/boot/database.go": "database", "web/routes.go": "routes", "web/routes_test.go": "routes_test"} {
 		data, err := r.render(name)
 		if err != nil {
 			return fmt.Errorf("%s: %w", file, err)

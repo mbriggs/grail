@@ -170,6 +170,7 @@ func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 
 func (c cli) publishResource(r resource, plans map[string]string, dir, migration, up, down, routesPath string, routes []byte) error {
 	for file, key := range map[string]string{
+		"internal/boot/database.go":                    "database",
 		"web/application_test.go":                      "application_test",
 		"web/application_controller.go":                "views",
 		"web/templates/layouts/application.html.grail": "layout.html",

@@ -41,6 +41,19 @@ Its [stock edits](../examples/sqlite/stock.go) can schedule labels through the p
 `jobrun` belongs behind the worker API. Check direct imports in shipped examples separately
 from dependencies of Grail itself.
 
+## Application startup
+
+Rails loads the application environment for both the server and Solid
+Queue's generated `bin/jobs`. Compare railties' `commands/server/server_command.rb`
+and Solid Queue's `install/templates/bin/jobs` and `test/unit/cli_test.rb`.
+Grail generates [one database setup](../cmd/grail/scaffold/database.tmpl)
+in the app. The server owns HTTP configuration and the worker owns mail
+delivery. Each command installs its own signal handler and closes its
+native pool after draining. This keeps worker startup independent of the
+shop's routes and HTTP listener. The [process tests](../cmd/grail/boot_test.go)
+exercise both entry points directly. They do not compare Rails process
+supervision or preload behavior.
+
 ## Request to response
 
 | Upstream behavior | Grail evidence | Remaining port work |
@@ -193,7 +206,7 @@ review against real applications and the current upstream checkouts.
 | Invalid SQLite polling configuration fails silently | [Poll and PollTx](../job/sqlite/queue.go) return nil, which [Worker](../job/worker.go) rejects during validation. Direct callers must check for nil before invocation. [Invalid retry settings](../job/sqlite/transaction_test.go) fail worker startup. |
 | Cancellation waiting for a SQLite writer consumes an attempt | [Reproduced after a busy BEGIN](../internal/sqlitejob/cancel_test.go). Like Solid Queue’s claimed execution release, an unused claim returns to the queue. Grail checks token and deadline and restores the attempt count. A failed release still depends on expiry. |
 | Relay errors and exhausted handlers fail silently | [Reproduced for database errors, handler failures and panics](../mailbox/report_test.go). Rails propagates unhandled failures. Grail consumes the job on terminal failure and reports after confirmed commit. Keep potentially sensitive error text out of receipt storage. |
-| Default app reports disappear | [Direct HTTP reports](../web/report_test.go) were silent. The mux fallback now omits application fields. [Campfire](../examples/campfire/invitation_test.go) already logged queue events but lacked a subscriber. Both it and [generated reset workers](../cmd/grail/testdata/worker_report.go) now log terminal failures with job identity. |
+| Default app reports disappear | [Direct HTTP reports](../web/report_test.go) were silent. The mux fallback now omits application fields. [Campfire](../examples/campfire/invitation_test.go) already logged queue events but lacked a subscriber. Both it and [generated reset workers](../cmd/grail/boot_test.go) now log terminal failures with job identity. |
 | Fitting thumbnails drops a pixel | [Confirmed truncation on the shorter axis](../COVERAGE.md#jpeg-orientation). The reported 28-pixel long axis stayed at 29 on this build. Clamp before multiplying and round the other dimension to the nearest pixel. SQLite regenerates cached previews on demand. |
 | Concurrent direct uploads can exhaust memory | [Reproduced unbounded admission](../examples/sqlite/photos_test.go). Rails DiskService checks integrity on upload. The SQLite example also decodes before publication, so uploads and uncached previews share two slots per process. No process memory ceiling is implied. |
 | Rich text changes on edit | [Confirmed for removed elements and nested list items](../richtext/edit_test.go). Compare Action Text against the saved fragment, since removing comments can join text nodes. Keep Grail’s extra cell separators between cells only. [Slot labels](../richtext/slot_test.go) follow text-node trimming. |

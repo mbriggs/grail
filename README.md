@@ -64,7 +64,12 @@ go test ./...
 
 For an older checkout-based app using the short module path `grail`, change that prefix to `github.com/mbriggs/grail` in imports and the `require`, `replace` and `tool` directives. Run `go mod tidy`, regenerate records with `bin/grail db:generate` and run the app tests.
 
-The server checks database connectivity and pending migrations at startup. The listener defaults to `127.0.0.1:3000`. Use `bin/grail server -b 127.0.0.1 -p 4000` to change it. Setting `GRAIL_ADDR=:3000` listens on all interfaces. Interrupt or SIGTERM allows up to ten seconds for active requests to finish. The [health endpoint](http://127.0.0.1:3000/up) and `/up.json` report process liveness without querying the database.
+Run the server and password worker from the application root. Both call
+`internal/boot/database.go` to check connectivity and pending migrations
+before serving work. Edit that file to change pool settings. Run
+`bin/grail db:prepare` to create a missing SQLite database.
+
+The listener defaults to `127.0.0.1:3000`. Use `bin/grail server -b 127.0.0.1 -p 4000` to change it. Setting `GRAIL_ADDR=:3000` listens on all interfaces. Interrupt or SIGTERM allows up to ten seconds for active requests to finish. The [health endpoint](http://127.0.0.1:3000/up) and `/up.json` report process liveness without querying the database.
 
 Visit [products](http://127.0.0.1:3000/products). Edit `domain/product.go` to add rules in `ProductInput.Validate`. Scaffold fields are required. Use `:text` for a multiline textarea, `:integer` for whole numbers, `:date` for a calendar day, `:boolean` for a checkbox and `:string` (the default) for a single line. It generates a SQL migration, an input model, seven controller actions, embedded templates, routes and a request test. Stockroom adds application-specific behavior such as nonnegative inventory, stale edit detection and restock mail by hand.
 

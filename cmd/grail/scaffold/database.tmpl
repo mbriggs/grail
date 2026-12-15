@@ -1,0 +1,54 @@
+package boot
+
+import (
+ "context"
+ "errors"
+ "io/fs"
+ "os"
+ "time"
+
+ <%if .SQLite%>
+ "database/sql"
+ "net/url"
+ "path/filepath"
+ _ "modernc.org/sqlite"
+ <%else%>
+ "github.com/jackc/pgx/v5/pgxpool"
+ <%end%>
+ "github.com/mbriggs/grail/migrate"
+)
+
+// Database checks the application schema at startup. The caller closes the pool.
+func Database(ctx context.Context)(<%if .SQLite%>*sql.DB<%else%>*pgxpool.Pool<%end%>,error){
+ startup,cancel:=context.WithTimeout(ctx,15*time.Second)
+ defer cancel()
+ <%if .SQLite%>
+ file:=os.Getenv("GRAIL_SQLITE_PATH")
+ if file==""{file="db/development.sqlite3"}
+ dbPath,err:=filepath.Abs(file)
+ if err!=nil{return nil,err}
+ if _,err:=os.Stat(dbPath);os.IsNotExist(err){return nil,errors.New("check GRAIL_SQLITE_PATH or run bin/grail db:prepare")}
+ runner:=migrate.Runner{SQLitePath:dbPath,Sources:[]fs.FS{os.DirFS("db/migrate")}}
+ if err:=runner.Check(startup);err!=nil{return nil,err}
+ <%template "openSQLite"%>
+ if err!=nil{return nil,err}
+ db.SetMaxOpenConns(1)
+ if err:=db.PingContext(startup);err!=nil{db.Close();return nil,err}
+ <%else%>
+ dsn:=os.Getenv("DATABASE_URL")
+ if dsn==""{return nil,errors.New("set DATABASE_URL and run bin/grail db:prepare")}
+ db,err:=pgxpool.New(startup,dsn)
+ // A malformed URL can include credentials in the parser diagnostic.
+ if err!=nil{return nil,errors.New("invalid DATABASE_URL")}
+ if err:=db.Ping(startup);err!=nil{db.Close();return nil,err}
+ runner:=migrate.Runner{URL:dsn,Sources:[]fs.FS{os.DirFS("db/migrate")}}
+ if err:=runner.Check(startup);err!=nil{db.Close();return nil,err}
+ <%end%>
+ return db,nil
+}
+
+<%define "openSQLite"%>
+ options:=url.Values{"mode":{"rw"},"_pragma":{"busy_timeout(5000)","foreign_keys(1)","journal_mode(WAL)"},"_txlock":{"immediate"}}
+ uri:=url.URL{Scheme:"file",Path:filepath.ToSlash(dbPath),RawQuery:options.Encode()}
+ db,err:=sql.Open("sqlite",uri.String())
+<%end%>

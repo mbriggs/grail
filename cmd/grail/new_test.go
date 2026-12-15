@@ -299,14 +299,13 @@ func TestNewApp(t *testing.T) {
 				t.Fatal(err)
 			}
 			inApp("db:seed")
-			copySource("worker_report", "../cmd/passwords/report_test.go")
-			// Stop the real worker after the first error without timing a signal.
-			edit("cmd/passwords/main.go", "Queues: []job.Poll{poll}", "Queues: []job.Poll{poll}, OnError: func(error){stop()}")
-			workerArgs := append([]string{}, subTest[:len(subTest)-1]...)
-			workerOut := command("go", append(workerArgs, "-timeout=30s", "./cmd/passwords")...)
-			if bytes.Contains(workerOut, []byte("--- SKIP:")) || !bytes.Contains(workerOut, []byte("--- PASS: TestWorkerReport (")) {
-				t.Fatalf("worker report test missing: %s", workerOut)
+			executables := t.TempDir()
+			build := []string{"build", "-o", executables}
+			if raceEnabled {
+				build = append(build, "-race")
 			}
+			command("go", append(build, ".", "./cmd/passwords")...)
+			checkShopBoot(t, backend, app, executables, env)
 			if !bytes.Contains(out, []byte("--- PASS: TestPreview (")) {
 				t.Fatalf("standalone preview did not run:\n%s", out)
 			}

@@ -2,7 +2,6 @@ package main
 
 import (
  "context"
- "io/fs"
  "log"
  "net/http"
  "os"
@@ -10,17 +9,8 @@ import (
  "syscall"
  "time"
 
- <%if .SQLite%>
- "database/sql"
- "net/url"
- "path/filepath"
- _ "modernc.org/sqlite"
- <%else%>
- "errors"
- "github.com/jackc/pgx/v5/pgxpool"
- <%end%>
+ "<%.Module%>/internal/boot"
  "<%.Module%>/web"
- "github.com/mbriggs/grail/migrate"
  platform "github.com/mbriggs/grail/web"
 )
 
@@ -31,44 +21,12 @@ func main(){
 func run()error{
  ctx,stop:=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM)
  defer stop()
- <%template "openAppDB" .%>
+ db,err:=boot.Database(ctx)
+ if err!=nil{return err}
+ defer db.Close()
  handler,err:=web.ServerHandler(db,os.Getenv("GRAIL_TRUSTED_PROXIES"))
  if err!=nil{return err}
  addr:=os.Getenv("GRAIL_ADDR")
  if addr==""{addr="127.0.0.1:3000"}
  return platform.Serve(ctx,&http.Server{Addr:addr,Handler:handler,ReadHeaderTimeout:5*time.Second,ReadTimeout:30*time.Second,IdleTimeout:60*time.Second})
 }
-
-<%define "openSQLite"%>
- options:=url.Values{"_pragma":{"busy_timeout(5000)","foreign_keys(1)","journal_mode(WAL)"},"_txlock":{"immediate"}}
- uri:=url.URL{Scheme:"file",Path:filepath.ToSlash(dbPath),RawQuery:options.Encode()}
- db,err:=sql.Open("sqlite",uri.String())
-<%end%>
-
-<%define "openAppDB"%>
- startup,cancel:=context.WithTimeout(ctx,15*time.Second)
- defer cancel()
- <%if .SQLite%>
- file:=os.Getenv("GRAIL_SQLITE_PATH")
- if file==""{file="db/development.sqlite3"}
- dbPath,err:=filepath.Abs(file)
- if err!=nil{return err}
- <%template "openSQLite"%>
- if err!=nil{return err}
- defer db.Close()
- db.SetMaxOpenConns(1)
- if err:=db.PingContext(startup);err!=nil{return err}
- runner:=migrate.Runner{SQLitePath:dbPath}
- <%else%>
- dsn:=os.Getenv("DATABASE_URL")
- if dsn==""{return errors.New("set DATABASE_URL and run grail db:prepare")}
- db,err:=pgxpool.New(startup,dsn)
- if err!=nil{return err}
- defer db.Close()
- if err:=db.Ping(startup);err!=nil{return err}
- runner:=migrate.Runner{URL:dsn}
- <%end%>
- runner.Sources=[]fs.FS{os.DirFS("db/migrate")}
- if err:=runner.Check(startup);err!=nil{return err}
- cancel()
-<%end%>

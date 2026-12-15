@@ -21,9 +21,9 @@ Work through these choices one at a time. Compare current application code
 with the proposed port before expanding public APIs. Keep ordinary HTTP
 handlers for streaming and other paths where they are simpler.
 
-- [ ] **Boot and configuration.** Start a fresh shop and a worker on each
-  engine. Trace configuration, credentials, dependencies, shutdown and
-  startup errors. Delete repeated wiring where ownership stays clear.
+- [x] **Boot and configuration.** [Generated shops and workers](parity.md#application-startup)
+  share database setup. Both engines exercise startup failures, real
+  process readiness and interrupt shutdown.
 - [ ] **Controllers and responses.** Follow a Stockroom edit and a Campfire
   message through routes, filters, authorization, flash, headers and
   cookies. Exercise early returns, conditional GET before expensive
