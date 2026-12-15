@@ -28,7 +28,7 @@ type inlineResult struct {
 
 // D13 trial. Compare raw lookup to Rails, then apply Campfire's policy
 // separately. A page shares one query, including across repeated tokens.
-func inlineLookup(t *testing.T, db *countedQueries, v *signed.Verifier[string], bodies ...string) inlineResult {
+func inlineLookup(t *testing.T, db *countedQueries, v *signed.Verifier[string], roomID int64, bodies ...string) inlineResult {
 	t.Helper()
 	type ref struct {
 		kind string
@@ -62,9 +62,9 @@ func inlineLookup(t *testing.T, db *countedQueries, v *signed.Verifier[string], 
 		return result
 	}
 	rows, err := db.Query(t.Context(), `SELECT 'User',id,'@'||name,
- EXISTS (SELECT FROM memberships WHERE room_id=1 AND user_id=users.id)
+ EXISTS (SELECT FROM memberships WHERE room_id=$3 AND user_id=users.id)
  FROM users WHERE id=ANY($1)
- UNION ALL SELECT 'CustomEmoji',id,':'||name||':',false FROM custom_emojis WHERE id=ANY($2)`, ids["User"], ids["CustomEmoji"])
+ UNION ALL SELECT 'CustomEmoji',id,':'||name||':',false FROM custom_emojis WHERE id=ANY($2)`, ids["User"], ids["CustomEmoji"], roomID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,8 +119,8 @@ func compareInline(t *testing.T, root string, browser bool) {
 	t.Helper()
 	pool := testdb.Postgres(t, os.DirFS("../db/migrate"))
 	_, err := pool.Exec(t.Context(), `INSERT INTO users(name,email_address,password_digest) VALUES ('Ada <&>','ada@example.org','unused'),('Bea','bea@example.org','unused'),('Cam','cam@example.org','unused');
- INSERT INTO rooms(creator_id,name,kind) VALUES (1,'Test','open');
- INSERT INTO memberships(room_id,user_id) VALUES(1,1),(1,3);
+ INSERT INTO rooms(creator_id,name,kind) VALUES (1,'Test','open'),(3,'Other','closed');
+ INSERT INTO memberships(room_id,user_id) VALUES(1,1),(1,3),(2,2),(2,3);
  INSERT INTO custom_emojis(name,image,content_type) VALUES('wave','x','image/png')`)
 	if err != nil {
 		t.Fatal(err)
@@ -148,15 +148,19 @@ func compareInline(t *testing.T, root string, browser bool) {
 	ada := sign(v, "User/1")
 	invalid := tag(ada+"x") + tag(sign(other, "User/1"))
 	for _, body := range []string{"plain", invalid, tag(sign(v, "Room/1")), tag(sign(v, "User/01")), "<template>" + tag(ada) + "</template>", "<svg>" + tag(ada) + "</svg>"} {
-		got := inlineLookup(t, db, v, body)
+		got := inlineLookup(t, db, v, 1, body)
 		if db.calls.Load() != 0 || len(got.Recipients) != 0 || strings.Join(got.Labels, "") != "" {
 			t.Fatalf("unexpected lookup %+v", got)
 		}
 	}
 	body := tag(ada) + tag(sign(v, "User/404")) + tag(sign(v, "CustomEmoji/1")) + tag(ada) + tag(sign(v, "User/2")) + invalid
-	got := inlineLookup(t, db, v, body)
+	got := inlineLookup(t, db, v, 1, body)
 	if db.calls.Load() != 1 || !slices.Equal(got.Labels, []string{"@Ada <&>", "", ":wave:", "@Ada <&>", "@Bea", "", ""}) || !slices.Equal(got.Recipients, []int64{1}) {
 		t.Fatalf("results %+v queries %d", got, db.calls.Load())
+	}
+	otherRoom := inlineLookup(t, db, v, 2, body)
+	if !slices.Equal(otherRoom.Recipients, []int64{2}) || otherRoom.visible[ada] != "" || otherRoom.visible[sign(v, "User/2")] != "@Bea" {
+		t.Fatal("room-specific visibility or recipients", otherRoom)
 	}
 	if root == "" {
 		exerciseInline(t, db, v, ada, sign(v, "CustomEmoji/1"), sign(v, "User/2"), invalid, browser)
@@ -225,7 +229,7 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 	lookup := func(body string) inlineResult {
 		t.Helper()
 		db.calls.Store(0)
-		result := inlineLookup(t, db, v, body)
+		result := inlineLookup(t, db, v, 1, body)
 		if got := db.calls.Load(); got != 1 {
 			t.Fatalf("queries: %d", got)
 		}
@@ -294,7 +298,7 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 	for i := range page {
 		page[i] = row.BodyHtml
 	}
-	if got := inlineLookup(t, db, v, page...); db.calls.Load() != 1 || len(got.Labels) != 3*chat.PageSize || !slices.Equal(got.Recipients, []int64{1}) {
+	if got := inlineLookup(t, db, v, 1, page...); db.calls.Load() != 1 || len(got.Labels) != 3*chat.PageSize || !slices.Equal(got.Recipients, []int64{1}) {
 		t.Fatalf("page: %+v", got)
 	}
 	if _, err := chat.CustomEmojis.Destroy(ctx, db, 1); err != nil {
@@ -314,10 +318,35 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 			t.Fatal(mode, got)
 		}
 	}
+	// The stored labels still match even though the editor and display
+	// both hide them. Compare a neutral index on the same message.
+	search := func(term string, want int) {
+		t.Helper()
+		rows, err := viewer.SearchMessages(ctx, db, term)
+		if err != nil || len(rows) != want || (want == 1 && rows[0].ID != saved.ID) {
+			t.Fatalf("search %q: %d matches, want %d, err %v", term, len(rows), want, err)
+		}
+	}
+	search("Ada", 1)
+	search("wave", 1)
+	index, err := richbody.Parse(row.BodyHtml, func(string) (string, bool) { return "\uFFFC", false })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Update(ctx, db, row.ID, m.Body.Set(index.Text)); err != nil {
+		t.Fatal(err)
+	}
+	search("Ada", 0)
+	search("wave", 0)
+	search("Edited", 1)
+	if load().BodyHtml != row.BodyHtml {
+		t.Fatal("index rewrite changed the signed slots")
+	}
 	if _, err := chat.Memberships.Where(chat.Memberships.UserID.Eq(3)).DeleteAll(ctx, db); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := viewer.MessageIn(ctx, db, 1, saved.ID); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("revoked viewer: %v", err)
 	}
+	search("Edited", 0)
 }

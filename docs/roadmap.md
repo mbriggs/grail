@@ -342,7 +342,8 @@ can involve a package, editable generated code or a library integration.
   with Action Text batch lookup.
 - [x] **Inline editing trial (D13).** [Campfire](../examples/campfire/PORT.md#inline-reference-trial)
   checks PostgreSQL, Chromium and Action Text, including repeated slots,
-  forged references, canonical storage, deletion and revocation.
+  forged references, canonical storage, per-room visibility and search
+  with stored labels versus neutral placeholders after revocation.
 - [ ] **Inline integration.** Resolve [D49](../DECISIONS.md#d49-how-should-applications-resolve-inline-references).
   Exercise compose and edit through authorized message operations, search,
   notifications and broadcasts. Check cache isolation across membership

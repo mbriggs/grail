@@ -559,8 +559,15 @@ and Rails view partials. Grail additionally discards supplied captions,
 content and URLs. A forged token or unavailable target becomes plain
 `[unavailable]`. A remaining viewer sees the fallback after deletion of
 the emoji and removal of the mentioned member. A viewer removed from the
-room cannot reload the message. Search still holds the old label in the
-trial. See [D49](../../DECISIONS.md#d49-how-should-applications-resolve-inline-references).
+room cannot reload or search for the message. The same signed references
+in two rooms produce different visible labels and notification recipients.
+
+With resolved text stored in the body column, PostgreSQL search still
+finds the message by the departed member's name and deleted emoji.
+Replacing each signed slot with U+FFFC in that column removes both
+matches while preserving authored words and the signed HTML. This
+compares two indexing policies in the trial. The application has yet to
+choose one. See [D49](../../DECISIONS.md#d49-how-should-applications-resolve-inline-references).
 
 Plain messages and invalid references need zero attachment queries.
 Forty copies of the three-slot paragraph take one lookup and produce
