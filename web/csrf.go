@@ -177,7 +177,11 @@ func parseBrowserForm(r *http.Request, limit int64) error {
 }
 
 // Token returns the masked token for an HTML field or X-CSRF-Token header.
+// A standalone render without a request has no token.
 func Token(r *http.Request) string {
+	if r == nil {
+		return ""
+	}
 	token, _ := r.Context().Value(csrfKey{}).(string)
 	return token
 }

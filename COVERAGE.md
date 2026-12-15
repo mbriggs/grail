@@ -1082,6 +1082,12 @@ the original query after an unsuccessful login and an intervening fetch.
 Rails stores the full request URL. A [fresh app trial](#editable-session-handlers)
 checks the session path separately. See [generated authentication](#editable-session-handlers) for the separate scaffold.
 
+[Missing snapshots](internal/view/fragment_test.go) reject typed HTML,
+text, dynamic execution and fragment lookup without output. A nil store
+or typed nil store pointer also rejects a registered fragment. A
+[controller without a request](web/views_test.go) can render GET forms
+but cannot generate a local write token.
+
 [Interrupted delivery](web/report_test.go) records every status and byte
 attempted by a controller route, including implicit 200, explicit 201,
 short writes, canceled requests and a writer returning a lookup sentinel.

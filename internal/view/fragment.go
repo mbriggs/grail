@@ -32,6 +32,13 @@ type Store interface {
 // Cached supplies the zero helper on misses. The caller's key must cover
 // every input that affects output. The template tree has its own digest.
 func (f Fragment[C, D]) Cached(s *Snapshot, store Store, key string, data D) (template.HTML, error) {
+	if s == nil {
+		return "", fmt.Errorf("missing snapshot for fragment %s", f.Entry)
+	}
+	v := reflect.ValueOf(store)
+	if store == nil || (v.Kind() == reflect.Pointer && v.IsNil()) {
+		return "", fmt.Errorf("missing store for fragment %s", f.Entry)
+	}
 	t := s.templates[f.key()]
 	if t.digest == "" || t.revision != f.Revision {
 		return "", fmt.Errorf("unregistered shared fragment %s", f.Entry)

@@ -1,3 +1,5 @@
+github.com/mbriggs/grail/internal/view.TestMissingRenderInputs
+github.com/mbriggs/grail/web.TestStandaloneControllerForms
 github.com/mbriggs/grail/web.TestDeliveryFailure
 github.com/mbriggs/grail/web.TestWrappedDeliveryFailure
 github.com/mbriggs/grail/report.TestSubscribers

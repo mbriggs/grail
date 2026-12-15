@@ -143,3 +143,17 @@ func TestStandaloneLayout(t *testing.T) {
 		t.Fatal(got, err)
 	}
 }
+
+func TestStandaloneControllerForms(t *testing.T) {
+	var c web.Controller
+	f := c.Forms()
+	if f.Token != "" || web.Token(nil) != "" {
+		t.Fatal("unexpected request token")
+	}
+	if sub, err := f.Submission("/orders", "GET"); err != nil || sub.Hidden != "" {
+		t.Fatal(sub, err)
+	}
+	if sub, err := f.Submission("/orders", "POST"); err == nil || sub.Hidden != "" {
+		t.Fatal(sub, err)
+	}
+}

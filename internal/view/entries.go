@@ -187,6 +187,9 @@ func (s *Snapshot) Execute(w io.Writer, name string, c, data any) error {
 }
 
 func (s *Snapshot) execute(w io.Writer, k key, c, data any) error {
+	if s == nil {
+		return fmt.Errorf("missing snapshot for view %s", k.name)
+	}
 	t, ok := s.templates[k]
 	if !ok {
 		return fmt.Errorf("unregistered view %s (view %v, data %v)", k.name, k.receiver, k.data)

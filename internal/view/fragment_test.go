@@ -268,3 +268,43 @@ func TestFragmentViewerIsolation(t *testing.T) {
 		}
 	}
 }
+
+func TestMissingRenderInputs(t *testing.T) {
+	set, err := view.Load(labelFiles(), label)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const plain view.Text[sharedHelper, string] = "label.text.grail"
+	var snapshot *view.Snapshot
+	t.Run("HTML", func(t *testing.T) {
+		if body, err := label.Entry.Render(snapshot, sharedHelper{}, "secret"); err == nil || body != "" {
+			t.Fatal(body, err)
+		}
+	})
+	t.Run("text", func(t *testing.T) {
+		if body, err := plain.Render(snapshot, sharedHelper{}, "secret"); err == nil || body != "" {
+			t.Fatal(body, err)
+		}
+	})
+	t.Run("dynamic", func(t *testing.T) {
+		var out strings.Builder
+		if err := snapshot.Execute(&out, string(label.Entry), sharedHelper{}, "secret"); err == nil || out.Len() != 0 {
+			t.Fatal(out.String(), err)
+		}
+	})
+	for _, tc := range []struct {
+		name  string
+		s     *view.Snapshot
+		store view.Store
+	}{
+		{"snapshot", nil, &countedStore{}},
+		{"store", set.Snapshot(), nil},
+		{"typed nil store", set.Snapshot(), (*countedStore)(nil)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if body, err := label.Cached(tc.s, tc.store, "key", "secret"); err == nil || body != "" {
+				t.Fatal(body, err)
+			}
+		})
+	}
+}
