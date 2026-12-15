@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"path/filepath"
 	"testing"
@@ -228,7 +229,8 @@ func TestRoomRecountCommand(t *testing.T) {
 		"DATABASE_URL":    db.Config().ConnString(),
 		"CAMPFIRE_ORIGIN": "",
 	}
-	runWith := func(args []string) error { return runEnv(args, func(k string) string { return env[k] }) }
+	var out bytes.Buffer
+	runWith := func(args []string) error { return runEnv(args, func(k string) string { return env[k] }, &out) }
 	_, err := db.Exec(t.Context(), counterRooms+" UPDATE rooms SET messages_count=42")
 	check(t, err)
 	if err := runWith([]string{"rooms:recount", "0"}); err == nil {
@@ -241,5 +243,8 @@ func TestRoomRecountCommand(t *testing.T) {
 		t.Fatal(first, second)
 	}
 	check(t, runWith([]string{"rooms:recount"}))
+	if got := out.String(); got != "Room 1 message count = 0\nRooms corrected = 1\n" {
+		t.Fatal(got)
+	}
 	checkRoomCounts(t, db)
 }

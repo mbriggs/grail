@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"net/url"
@@ -48,10 +49,10 @@ func publicOrigin(raw string) (string, error) {
 }
 
 func run(args []string) error {
-	return runEnv(args, os.Getenv)
+	return runEnv(args, os.Getenv, os.Stdout)
 }
 
-func runEnv(args []string, getenv func(string) string) error {
+func runEnv(args []string, getenv func(string) string, out io.Writer) error {
 	origin, err := publicOrigin(getenv("CAMPFIRE_ORIGIN"))
 	if err != nil {
 		return err
@@ -69,7 +70,7 @@ func runEnv(args []string, getenv func(string) string) error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	if len(args) > 0 {
-		return command(job.WithObserver(ctx, job.LogEvents(nil)), db, config, args)
+		return command(job.WithObserver(ctx, job.LogEvents(nil)), db, config, args, out)
 	}
 	config.Streams, err = streamVerifier(getenv("CAMPFIRE_STREAM_KEY"), getenv("CAMPFIRE_FALLBACK_STREAM_KEY"))
 	if err != nil {
@@ -124,7 +125,7 @@ func runDispatcher(ctx context.Context, db *pgxpool.Pool) error {
 	return (job.Supervisor{}).Run(ctx, db, job.Dispatcher{}.Process("campfire-dispatch"))
 }
 
-func command(ctx context.Context, db *pgxpool.Pool, config web.Config, args []string) error {
+func command(ctx context.Context, db *pgxpool.Pool, config web.Config, args []string, out io.Writer) error {
 	switch args[0] {
 	case "work", "worker":
 		worker, err := buildWorker(db, config, args[1:])
@@ -145,14 +146,16 @@ func command(ctx context.Context, db *pgxpool.Pool, config web.Config, args []st
 
 		return (job.Supervisor{}).Run(ctx, db, scheduler.Process("campfire-schedules"))
 	case "rooms:recount":
-		return recountRooms(ctx, db, args[1:])
+		return recountRooms(ctx, db, args[1:], out)
 	case "mailbox":
 		messages, err := mailer.All(ctx, db)
 		if err != nil {
 			return err
 		}
 		for _, m := range messages {
-			fmt.Printf("To: %s\nSubject: %s\n%s\n\n", m.Recipient, m.Subject, m.Body)
+			if _, err := fmt.Fprintf(out, "To: %s\nSubject: %s\n%s\n\n", m.Recipient, m.Subject, m.Body); err != nil {
+				return err
+			}
 		}
 		return nil
 	default:
@@ -160,7 +163,7 @@ func command(ctx context.Context, db *pgxpool.Pool, config web.Config, args []st
 	}
 }
 
-func recountRooms(ctx context.Context, db *pgxpool.Pool, args []string) error {
+func recountRooms(ctx context.Context, db *pgxpool.Pool, args []string, out io.Writer) error {
 	if len(args) > 0 {
 		id, err := strconv.ParseInt(args[0], 10, 64)
 		if len(args) != 1 || err != nil || id < 1 {
@@ -168,13 +171,13 @@ func recountRooms(ctx context.Context, db *pgxpool.Pool, args []string) error {
 		}
 		count, err := chat.RecountRoom(ctx, db, id)
 		if err == nil {
-			fmt.Printf("Room %d message count = %d\n", id, count)
+			_, err = fmt.Fprintf(out, "Room %d message count = %d\n", id, count)
 		}
 		return err
 	}
 	fixed, err := chat.EnsureMessageCounts(ctx, db, true)
 	if err == nil {
-		fmt.Printf("Rooms corrected = %d\n", fixed)
+		_, err = fmt.Fprintf(out, "Rooms corrected = %d\n", fixed)
 	}
 	return err
 }

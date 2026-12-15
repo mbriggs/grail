@@ -358,7 +358,8 @@ can involve a package, editable generated code or a library integration.
   notifications and broadcasts. Check cache isolation across membership
   changes and replace the test-only lookup path.
 - [x] **Local delivery (D20).** [Outbound capture](../mailer/capture.go)
-  moved to `mailer`. Both application commands still read the same deliveries.
+  moved to `mailer`. Both mailbox commands read captured text and report
+  failures when the output pipe closes.
 - [x] **Outbound mail trial.** [Stockroom](../examples/store/README.md#preview-and-delivery)
   compares a database-free preview and multipart attachments with Action
   Mailer. A local HTTP transport exercises retries and unsubscribe.

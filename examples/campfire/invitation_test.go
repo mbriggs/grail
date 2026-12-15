@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/url"
 	"os"
 	"reflect"
@@ -358,7 +360,9 @@ func TestSelectedWorker(t *testing.T) {
 		"CAMPFIRE_ORIGIN": "",
 		"CAMPFIRE_MAIL":   "off",
 	}
-	runWith := func(args []string) error { return runEnv(args, func(k string) string { return env[k] }) }
+	var out bytes.Buffer
+	getenv := func(k string) string { return env[k] }
+	runWith := func(args []string) error { return runEnv(args, getenv, &out) }
 	if err := runWith([]string{"work", "campfire.verification"}); err == nil {
 		t.Fatal("disabled queue registered")
 	}
@@ -378,6 +382,15 @@ func TestSelectedWorker(t *testing.T) {
 	check(t, err)
 	if len(messages) != 1 || messages[0].Recipient != "guest@example.com" {
 		t.Fatal(messages)
+	}
+	m := messages[0]
+	if out.String() != "To: "+m.Recipient+"\nSubject: "+m.Subject+"\n"+m.Body+"\n\n" {
+		t.Fatal("mailbox output differs from captured verification mail")
+	}
+	r, w := io.Pipe()
+	check(t, r.Close())
+	if err := runEnv([]string{"mailbox"}, getenv, w); !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatalf("mailbox output failure: %v", err)
 	}
 }
 

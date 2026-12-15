@@ -417,6 +417,11 @@ func TestRestock(t *testing.T) {
 	}
 	var out bytes.Buffer
 	check(t, run([]string{"mailbox"}, &out))
+	reader, writer := io.Pipe()
+	check(t, reader.Close())
+	if err := run([]string{"mailbox"}, writer); !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatalf("mailbox output failure: %v", err)
+	}
 	for _, m := range letters {
 		if !strings.Contains(out.String(), "To: "+m.Recipient+"\nSubject: "+m.Subject+"\n"+m.Body) {
 			t.Fatal("missing captured message")
