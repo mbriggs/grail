@@ -30,6 +30,7 @@ type Message struct {
 	To, Cc, Bcc              []mail.Address
 	ReplyTo, ReplyToName     string
 	From, ID                 string
+	AutoReply                bool     // Mark an automatic response and use a null SMTP reverse path.
 	InReplyTo                string   // Bare parent message ID.
 	References               []string // Bare ancestor IDs, oldest first.
 	HTML                     template.HTML
@@ -107,6 +108,9 @@ func (l Message) encode(at time.Time, headers string) ([]byte, error) {
 	}
 	var out bytes.Buffer
 	fmt.Fprintf(&out, "From: %s\r\n%s%sSubject: %s\r\nDate: %s\r\nMessage-ID: <%s>\r\nMIME-Version: 1.0\r\n", from, headers, reply, subject, at.Format(time.RFC1123Z), l.ID)
+	if l.AutoReply {
+		out.WriteString("Auto-Submitted: auto-replied\r\n")
+	}
 	if l.InReplyTo != "" {
 		fmt.Fprintf(&out, "In-Reply-To: <%s>\r\n", l.InReplyTo)
 	}

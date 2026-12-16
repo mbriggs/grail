@@ -37,7 +37,11 @@ func (m Message) SendSMTP(c *smtp.Client, at time.Time) error {
 			return errors.New("mailer: SMTPUTF8 required")
 		}
 	}
-	if err := c.Mail(m.From); err != nil {
+	sender := m.From
+	if m.AutoReply {
+		sender = ""
+	}
+	if err := c.Mail(sender); err != nil {
 		return smtpFailure(err, false)
 	}
 	for _, recipient := range to {

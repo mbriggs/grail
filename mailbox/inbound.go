@@ -127,8 +127,14 @@ func terminal(status string) func(context.Context, pgx.Tx, *int64, job.Stop) err
 		if id == nil {
 			return stop.Cause
 		}
-		if err := finish(ctx, tx, *id, "pending", status); err != nil || status != "failed" {
+		if err := finish(ctx, tx, *id, "pending", status); err != nil {
 			return err
+		}
+		if status == "bounced" {
+			if reply, ok := errors.AsType[*bounceReply](stop.Cause); ok {
+				return reply.enqueue(ctx, tx)
+			}
+			return nil
 		}
 		fields := report.Fields{"receipt_id": strconv.FormatInt(*id, 10)}
 		err := record.AfterCommit(tx, func() {
@@ -186,7 +192,11 @@ func (r Router) ProcessOne(ctx context.Context, db record.DB, handle func(contex
 		if err != nil || !validContentType(msg.Header) {
 			return ErrBounce
 		}
+		suppress := suppressReply(msg.Header)
 		if err := handle(ctx, tx, msg); err != nil {
+			if suppress && bounceOnly(err) {
+				return ErrBounce
+			}
 			return err
 		}
 		return finish(ctx, tx, id, "processing", "delivered")

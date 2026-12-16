@@ -297,6 +297,10 @@ github.com/mbriggs/grail/job/sqlite.TestQueueLatency
 github.com/mbriggs/grail/job/sqlite.TestFailureGeneration
 github.com/mbriggs/grail/job/sqlite.TestInvalidPollers
 github.com/mbriggs/grail/job/sqlite.TestTransactionalDelivery
+github.com/mbriggs/grail/mailbox.TestBounceReply
+github.com/mbriggs/grail/mailbox.TestBounceRecovery
+github.com/mbriggs/grail/mailbox.TestBounceMarkers
+github.com/mbriggs/grail/mailer.TestAutoReplyMigration
 github.com/mbriggs/grail/mailbox.TestMailboxReports
 github.com/mbriggs/grail/mailbox.TestRelayReport
 github.com/mbriggs/grail/mailbox.TestUnmanagedAttemptReport

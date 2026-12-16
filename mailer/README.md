@@ -105,7 +105,7 @@ func deliver(client *smtp.Client, msg mailer.Message) error {
 }
 ```
 
-The sender uses `From` for the envelope. It checks the message before
+The sender normally uses `From` for the envelope. It checks the message before
 issuing MAIL and requires SMTPUTF8 for non-ASCII mailbox addresses.
 One refused recipient stops submission before DATA. Close the client
 on any error. A successful submission also permits reuse of the same
@@ -117,6 +117,16 @@ client for the next message.
 | `errors.Is(err, mailer.ErrDeliveryUnknown)` | The final reply was missing or unusable. A retry risks a duplicate. Reconcile against the provider using the stable message ID where possible. |
 | `errors.AsType[*textproto.Error](err)` succeeds | The relay refused submission. Inspect Code for temporary 4xx or permanent 5xx failure. Grail discards reply text because it can echo blind addresses. |
 | Other error | Validation, connection or protocol failure before submission finished. |
+
+## Automatic replies
+
+Set `msg.AutoReply = true` for an automatic response such as a
+[rejection notice](../mailbox/README.md#reject-with-a-notification).
+Encoding adds `Auto-Submitted: auto-replied`. SMTP uses a null reverse
+path (`MAIL FROM:<>`) so delivery failures do not generate mail back to
+the responder. The visible From address stays intact. For a custom
+transport, request the equivalent envelope behavior separately.
+Capture preserves the flag.
 
 ## Threaded replies
 

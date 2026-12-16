@@ -109,6 +109,8 @@ func observeSMTP(t *testing.T, fault string, send func(int)) {
 	}
 	want := []string{"MAIL FROM:<desk@example.org>", "RCPT TO:<owner@example.org>", "RCPT TO:<jo@example.org>", "RCPT TO:<team@example.org>", "RCPT TO:<help@example.org>", "RCPT TO:<archive@example.org>", "RCPT TO:<secret@example.org>"}
 	switch fault {
+	case "automatic":
+		want[0] = "MAIL FROM:<>"
 	case "recipient":
 		want = want[:6]
 	case "noUTF8", "invalid":
@@ -129,6 +131,9 @@ func observeSMTP(t *testing.T, fault string, send func(int)) {
 	m, err := mail.ReadMessage(bytes.NewReader(x.data))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if (m.Header.Get("Auto-Submitted") == "auto-replied") != (fault == "automatic") || m.Header.Get("From") != "desk@example.org" {
+		t.Fatal("automatic response headers")
 	}
 	if m.Header.Get("Message-ID") != "<ticket-74@example.org>" || m.Header.Get("Bcc") != "" || bytes.Contains(x.data, []byte("archive@example.org")) || bytes.Contains(x.data, []byte("secret@example.org")) || bytes.Contains(x.data, []byte("茶@example.org")) {
 		t.Fatal("wrong message ID or private recipients exposed")
@@ -153,10 +158,11 @@ func observeSMTP(t *testing.T, fault string, send func(int)) {
 var smtpCases = []string{"accepted", "recipient", "defer", "lost", "quit"}
 
 func TestSMTP(t *testing.T) {
-	for _, fault := range slices.Concat(smtpCases, []string{"malformed", "utf8", "noUTF8", "invalid"}) {
+	for _, fault := range slices.Concat(smtpCases, []string{"automatic", "malformed", "utf8", "noUTF8", "invalid"}) {
 		t.Run(fault, func(t *testing.T) {
 			observeSMTP(t, fault, func(port int) {
 				m := ticketReply()
+				m.AutoReply = fault == "automatic"
 				m.Body = "Fixed\n.\n.still here"
 				switch fault {
 				case "utf8", "noUTF8":

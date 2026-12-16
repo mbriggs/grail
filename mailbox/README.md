@@ -61,6 +61,36 @@ Other errors retry, including a bounce joined with another failure.
 The attempt budget includes the first try. The zero router defaults to
 five attempts with three seconds between them.
 
+## Reject with a notification
+
+After authorizing a ticket, return a typed notification request from
+the handler. Use an identifier that existed before this attempt.
+
+```go
+const rejections job.Queue[int64] = "desk.rejection"
+if ticket.Closed {
+    return mailbox.BounceWith(rejections, ticket.ID)
+}
+```
+
+The worker rolls back the handler. It then commits the bounced receipt
+and the notification job together. A direct enqueue inside the rejected
+handler would roll back with everything else. If notification enqueue
+fails, repair the failure and retry the parked routing job by failure ID.
+Joining a bounce with an independent error still invokes ordinary retry
+handling. Use `ErrBounce` alone for silent rejection.
+
+The [notification worker](bounce_test.go) looks up the current owner.
+Use an authorized address even if the incoming From or Reply-To points
+elsewhere. Set [AutoReply](../mailer/README.md#automatic-replies) on the
+outgoing message. Send external mail outside the routing transaction.
+
+The router checks the original headers before the handler runs. It
+suppresses the notification for automatic submissions, ambiguous
+Auto-Submitted values, null or invalid return paths, duplicate return
+paths and delivery or disposition reports. Missing markers cannot prove
+a human sent the message. Apply application policy and rate limits too.
+
 ## Receive files with a ticket
 
 The [ticket handler](tickets_test.go) runs inside the [first matching
@@ -109,7 +139,7 @@ routing job. A simultaneous retry or purge that loses the race changes
 nothing. With a caller-owned transaction, both Retry and Receive still
 depend on the outer commit.
 
-If recording a terminal status itself failed, the receipt remains pending.
+If recording a terminal status or enqueuing a bounce reply failed, the receipt remains pending.
 Use the [job failure tools](../job/README.md) on queue `grail.mailbox.route`
 and retry by job failure ID instead.
 

@@ -3555,6 +3555,29 @@ Stockroom build with VCS stamping disabled grew from 19,194,434 to
 19,228,706 bytes on Darwin arm64 with Go 1.27.3. Stockroom still uses
 HTTPS. No SQL or generated files changed. Build latency was unmeasured.
 
+### Bounce notifications
+
+[The live comparison](mailbox/testdata/bounce.rb) runs Action Mailbox
+processing, a PostgreSQL receipt and an Action Mailer job using the
+test adapter. Both paths defer one notice to the selected owner and
+leave the receipt bounced. The Rails fixture stores raw bytes directly.
+[The desk](mailbox/bounce_test.go) assumes ticket authorization. It
+discards a rejected insert, ignores the supplied Reply-To, replays
+the same receipt and routes the encoded notice back into the worker.
+An overlay moving the marker check after the handler cleared the
+headers left an extra pending job and failed TestBounceReply.
+
+A mixed error takes the retry path. A PostgreSQL constraint then
+rejects the notification insert. The receipt stays pending until
+operator retry commits one notice with the bounce. [SMTP](mailer/smtp_test.go)
+checks the null reverse path and visible sender. The [migration
+test](mailer/capture_test.go) reads existing rows as ordinary mail and
+refuses to lose the automatic marker on downgrade. The marker adds one
+boolean to capture. Notification adds one enqueue to the terminal
+transaction. No generated code changes. Throughput was unmeasured.
+This covers marked mail and retained receipt identity. It cannot
+prevent loops after markers are stripped or guarantee provider delivery.
+
 ### Threaded replies
 
 [Five examples](mailer/thread_test.go) compare Grail's encoded headers

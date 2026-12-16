@@ -54,15 +54,7 @@ func TestRailsRelay(t *testing.T) {
 		post("secret", mime, source)
 		post("secret", mime, source)
 	}
-	var args []string
-	for _, path := range []string{
-		"activesupport/lib", "activemodel/lib", "activerecord/lib", "actionpack/lib",
-		"actionview/lib", "activejob/lib", "actionmailbox/lib", "actionmailbox/app/controllers",
-		"actionmailbox/app/jobs", "actionmailbox/app/models",
-	} {
-		args = append(args, "-I"+filepath.Join(root, path))
-	}
-	cmd := exec.CommandContext(ctx, "ruby", append(args, "testdata/relay.rb")...)
+	cmd := exec.CommandContext(ctx, "ruby", append(railsMailboxArgs(root), "testdata/relay.rb")...)
 	cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+db.Config().ConnString())
 	data, err := json.Marshal(input)
 	if err != nil {
@@ -91,4 +83,16 @@ func TestRailsRelay(t *testing.T) {
 	if err != nil || !slices.Equal(statuses, rails.Statuses) || !equal(stored, sources) || !equal(stored, rails.Sources) || jobs != len(sources) {
 		t.Fatalf("Grail %v receipts=%d jobs=%d, Rails %v receipts=%d: %v", statuses, len(stored), jobs, rails.Statuses, len(rails.Sources), err)
 	}
+}
+
+func railsMailboxArgs(root string) []string {
+	var args []string
+	for _, path := range []string{
+		"activesupport/lib", "activemodel/lib", "activerecord/lib", "actionpack/lib",
+		"actionmailer/lib", "actionview/lib", "activejob/lib", "actionmailbox/lib", "actionmailbox/app/controllers",
+		"actionmailbox/app/jobs", "actionmailbox/app/models",
+	} {
+		args = append(args, "-I"+filepath.Join(root, path))
+	}
+	return args
 }

@@ -302,8 +302,37 @@ func TestThreadMigration(t *testing.T) {
 	if err := r.To(ctx, 3); err == nil || !strings.Contains(err.Error(), "threaded deliveries") {
 		t.Fatal(err)
 	}
+	if err := r.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
 	got, err := mailer.All(ctx, db)
 	if err != nil || !reflect.DeepEqual(got, []mailer.Message{ticketReply(), reply}) {
+		t.Fatal(err, got)
+	}
+}
+
+func TestAutoReplyMigration(t *testing.T) {
+	ctx, db := t.Context(), testdb.Postgres(t, job.Migrations())
+	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{job.Migrations()}}
+	if err := r.To(ctx, 4); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, "INSERT INTO grail_jobs.deliveries(job_id,recipient,subject,body) VALUES(1,'old@example.org','Tea','Ready')"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	m := ticketReply()
+	m.AutoReply = true
+	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return mailer.Capture(ctx, tx, 2, m) }); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.To(ctx, 4); err == nil || !strings.Contains(err.Error(), "automatic replies") {
+		t.Fatal(err)
+	}
+	got, err := mailer.All(ctx, db)
+	if err != nil || len(got) != 2 || got[0].AutoReply || !reflect.DeepEqual(got[1], m) {
 		t.Fatal(err, got)
 	}
 }

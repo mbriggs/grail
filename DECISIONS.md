@@ -1353,8 +1353,9 @@ effects still need separate delivery jobs or idempotency.
 
 The worker sees processing inside the handler transaction. Other sessions
 see pending until success commits or the runner records a bounce or
-exhausted failure after rollback. Bounce records rejection without
-sending mail. The router passes attempts and delay through to job.Rule.
+exhausted failure after rollback. ErrBounce records rejection without
+sending mail. Return [BounceWith](mailbox/bounce.go) to queue a notice
+for an independently authorized recipient. The router passes attempts and delay through to job.Rule.
 Like Active Job retry_on, the budget includes the first attempt. The
 zero value allows five attempts with a three-second delay. [Stockroom](examples/store/inventory/mail_test.go)
 chooses one retry after an hour. Exposing an entire rule would let the
@@ -1369,6 +1370,17 @@ runs the handler again. It can succeed even after earlier exhaustion.
 [Rails mailbox tests](../rails/actionmailbox/test/unit/mailbox/state_test.rb)
 cover the terminal states. The parked job and pending receipt are Grail's
 recovery contract.
+
+For example, return `mailbox.BounceWith(rejections, ticket.ID)` after
+checking the ticket. The job runner's terminal callback runs after
+rollback and can commit the bounced receipt and typed enqueue together.
+A failed enqueue parks the routing job on the same path as a failed
+receipt update. Rails also offers immediate delivery. Grail leaves
+external effects outside the transaction because a provider cannot
+roll them back. Waiting for a worker costs a queue turn and gives the
+application a fresh authorization check. Mark the outgoing message
+as an automatic reply. Incoming markers can suppress a notification
+but cannot authorize one. See [the recovery trial](mailbox/bounce_test.go).
 
 When exhaustion commits a failed receipt, the job is gone. Allow an
 operator to retry that receipt by ID before purge. Reset the failed

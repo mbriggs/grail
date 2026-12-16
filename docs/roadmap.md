@@ -96,9 +96,11 @@ handlers for streaming and other paths where they are simpler.
   [SMTP submission](../COVERAGE.md#smtp-acceptance) covers refusal and
   ambiguous acceptance. [Threaded replies](../COVERAGE.md#threaded-replies)
   preserve ancestry across inbound retry and a change of owner.
-  Next compare Action Mailbox bounce replies. Roll back rejected handler
-  effects and commit the bounce with one authorized notification. Check
-  enqueue failure, replay, mixed errors and suppression of reply loops.
+  [Bounce notifications](../COVERAGE.md#bounce-notifications) cover
+  atomic enqueue, operator recovery and reply suppression.
+  Next compare multiple galleries and nested figures with Action Text.
+  Round-trip edits through Trix in Chromium and verify group boundaries,
+  captions and authorization when a shared attachment is removed.
 
 ## 4. Release readiness
 
