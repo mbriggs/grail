@@ -732,6 +732,7 @@ separately from earlier verification runs.
 | Zero durations can survive JSON omission | [Empty parts](../calendar/conversion_test.go) now omit the field after arithmetic, ISO parsing or JSON decoding. A day minus 24 hours remains observable across DST. |
 | Base validation issues | [Message(nil)](../model/model_test.go) panicked. It now selects the first base issue using the same field convention as Has and HasCode. |
 | Rails verifier keys | [Active Support comparison](../signed/key_generator_test.go) accepts the default 64-byte derivation and rejects 32 bytes for that token. The [guide](../signed/README.md) separates verifier and encryption key lengths. |
+| CLI help and seeding | [Help](../cmd/grail/safety_test.go) returned errors and SQLite defaults reached generators before help handling. Help now succeeds without touching the app. [Both engines](../cmd/grail/seed_test.go) now accept migration directories on `db:seed --path` and refuse pending migrations there. |
 | Submitted versions can be ignored | A regenerated delete requires an explicit version. Compare scaffold updates, no-op edits and deletes with [Stockroom](../examples/store/web/products.go). |
 
 ## Review findings checked against the implementation

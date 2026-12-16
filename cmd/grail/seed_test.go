@@ -83,6 +83,11 @@ func TestSeed(t *testing.T) {
 			if err := seed(insert); !errors.Is(err, migrate.ErrPending) {
 				t.Errorf("pending: %v", err)
 			}
+			must(os.Mkdir(app.path("extra"), 0755))
+			write("extra/003_pending.sql", "SELECT 1")
+			if err := app.run(ctx, []string{"db:seed", "--path", "extra"}); !errors.Is(err, migrate.ErrPending) {
+				t.Errorf("pending custom migration: %v", err)
+			}
 			var n int
 			must(count(&n))
 			if n != 0 {

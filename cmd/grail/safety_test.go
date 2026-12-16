@@ -88,3 +88,19 @@ func TestNewAppTidyEnvironment(t *testing.T) {
 		t.Fatalf("retry with default module got %q: %v", mod, err)
 	}
 }
+
+func TestCommandHelp(t *testing.T) {
+	t.Parallel()
+	for _, file := range []string{"", "shop.sqlite"} {
+		app := cli{dir: t.TempDir(), env: map[string]string{"GRAIL_SQLITE_PATH": file, "DATABASE_URL": "invalid"}}
+		for _, cmd := range []string{"new", "server", "db:migrate", "db:seed", "db:drop", "g", "generate scaffold", "g migration --sqlite", "g authentication", "g install"} {
+			if err := app.run(t.Context(), strings.Fields(cmd+" --help")); err != nil {
+				t.Errorf("%s (sqlite %q): %v", cmd, file, err)
+			}
+		}
+		files, err := os.ReadDir(app.dir)
+		if err != nil || len(files) != 0 {
+			t.Fatal(files, err)
+		}
+	}
+}

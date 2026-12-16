@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -28,7 +29,8 @@ grail db:migrate [--version VERSION] [--scope SCOPE]
 grail db:migrate:up|db:migrate:down --version VERSION
 grail db:rollback|db:forward|db:migrate:redo [--step N]
 grail db:migrate:status|db:version|db:check|db:abort_if_pending_migrations
-grail db:create|db:drop|db:setup|db:prepare|db:reset|db:migrate:reset|db:seed
+grail db:create|db:drop|db:setup|db:prepare|db:reset|db:migrate:reset
+grail db:seed [--path MIGRATION_DIRS]
 grail db:schema:dump|db:schema:load
 grail db:generate [--sqlite FILE] [--check]
 grail db:inspect [--namespace public | --sqlite FILE]
@@ -84,6 +86,14 @@ func run(ctx context.Context, args []string) error {
 }
 
 func (c cli) run(ctx context.Context, args []string) error {
+	err := c.command(ctx, args)
+	if errors.Is(err, flag.ErrHelp) {
+		return nil
+	}
+	return err
+}
+
+func (c cli) command(ctx context.Context, args []string) error {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
 		fmt.Println(usage)
 		return nil
@@ -97,6 +107,10 @@ func (c cli) run(ctx context.Context, args []string) error {
 	sqliteDefault := c.getenv("GRAIL_SQLITE_PATH")
 	dir := c.path("db/migrate")
 	if args[0] == "generate" || args[0] == "g" {
+		if slices.Contains(args[1:], "--help") || slices.Contains(args[1:], "-h") {
+			fmt.Println(usage)
+			return nil
+		}
 		if sqliteDefault != "" && len(args) > 1 && (len(args) < 3 || args[2] != "--sqlite") {
 			switch args[1] {
 			case "model", "migration", "scaffold", "install", "authentication":
@@ -136,8 +150,6 @@ func (c cli) databaseCommand(ctx context.Context, args []string, sqliteDefault, 
 
 	if op != "db:drop" && op != "db:create" && op != "db:reset" && op != "db:migrate:reset" {
 		flags.StringVar(&opts.sqliteFile, "sqlite", sqliteDefault, "use a SQLite database file")
-	} else if sqliteDefault != "" {
-		return fmt.Errorf("%s is unavailable for SQLite", op)
 	}
 	if op == "db:generate" {
 		flags.BoolVar(&opts.check, "check", false, "fail if generated records are stale")
@@ -150,6 +162,9 @@ func (c cli) databaseCommand(ctx context.Context, args []string, sqliteDefault, 
 	}
 	if err := flags.Parse(args[1:]); err != nil {
 		return err
+	}
+	if sqliteDefault != "" && flags.Lookup("sqlite") == nil {
+		return fmt.Errorf("%s is unavailable for SQLite", op)
 	}
 	if flags.NArg() != 0 {
 		return fmt.Errorf("unexpected arguments: %s", strings.Join(flags.Args(), " "))
@@ -173,6 +188,8 @@ func (o *dbOptions) registerFlags(flags *flag.FlagSet) error {
 	}
 	if migrations {
 		flags.StringVar(&o.r.Scope, "scope", "", "migration scope")
+	}
+	if migrations || op == "db:seed" {
 		flags.StringVar(&o.paths, "path", o.paths, "migration directories separated by the OS path separator")
 	}
 	if snapshot {
