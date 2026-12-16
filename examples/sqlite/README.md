@@ -436,6 +436,19 @@ application transaction. Set a busy timeout appropriate for your other
 writers. A failed write leaves that occurrence due. `Run` reports tick
 errors and continues. Set `OnError` for application-specific handling.
 
+### Reprint the label on screen
+
+Pass the product ID and displayed revision to [PrintRequest](stock.go).
+The producer reads the count from inventory and queues a snapshot in
+the same transaction. A stale revision or sold-out shelf returns
+`job.ErrAborted`. Refresh the product before offering another print.
+
+```go
+err := PrintRequest().Enqueue(ctx, db, StockChange{
+    ProductID: product.ID, Revision: product.LockVersion,
+})
+```
+
 ### Refresh a recurring label
 
 Register [ShelfLabels](stock.go) on each scheduler that reads this

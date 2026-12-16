@@ -2,7 +2,6 @@ package sqlitejob
 
 import (
 	"context"
-	"time"
 
 	"github.com/mbriggs/grail/internal/jobrun"
 	engine "github.com/mbriggs/grail/internal/sqlitejob"
@@ -43,9 +42,7 @@ func (q Queue[T]) bulk(ctx context.Context, tx *sqlite.Tx, n int, opts Options, 
 	if n == 0 {
 		return nil
 	}
-	if o := observer(ctx); o != nil {
-		defer observeEnqueue(ctx, o, string(q), tx, opts, n, time.Now(), &err)
-	}
+	defer observeEnqueue(ctx, string(q), tx, n)(&opts, &err)
 	if q == "" {
 		return engine.ErrSchedule
 	}

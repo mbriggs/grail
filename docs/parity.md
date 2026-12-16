@@ -282,6 +282,13 @@ and decodes typed arguments before the hook. It checks the selected
 outcome and finish together. Ordinary maintenance cannot bypass a
 required producer on an upgraded deployment.
 
+[Individual hooks](../COVERAGE.md#individual-sqlite-job-hooks) follow
+Active Job's enqueue and perform ordering on both engines. Returning
+without calling next is the Go equivalent of throwing `:abort`.
+A rejected submission returns `job.ErrAborted` so the caller can
+choose whether to keep its own transaction. A skipped perform runs
+the discard path. External effects still require idempotency.
+
 ### Retry and discard rules
 
 Active Job [groups errors by declaration](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/exceptions.rb).

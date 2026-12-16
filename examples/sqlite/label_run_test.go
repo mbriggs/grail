@@ -164,3 +164,31 @@ func TestLabelReport(t *testing.T) {
 		t.Fatal(reports)
 	}
 }
+
+func TestPrintRequest(t *testing.T) {
+	ctx, shop := catalog(t)
+	db := shop.DB
+	request := PrintRequest()
+	p, err := (Stock{DB: db}).Adjust(ctx, 1, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range []StockChange{{ProductID: 1}, {ProductID: 3}} {
+		if err := request.Enqueue(ctx, db, v); err != job.ErrAborted {
+			t.Fatal(v, err)
+		}
+	}
+	if err := request.Enqueue(ctx, db, StockChange{ProductID: 1, Count: 999, Revision: p.LockVersion}); err != nil {
+		t.Fatal(err)
+	}
+	var printed []StockChange
+	poll := Labels.Poll(db, func(_ context.Context, _ int64, v StockChange) error { printed = append(printed, v); return nil })
+	for _, want := range []bool{true, false} {
+		if ok, err := poll(ctx); ok != want || err != nil {
+			t.Fatal(ok, err)
+		}
+	}
+	if !slices.Equal(printed, []StockChange{{1, 14, p.LockVersion}}) {
+		t.Fatal(printed)
+	}
+}

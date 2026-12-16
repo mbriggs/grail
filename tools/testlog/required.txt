@@ -483,3 +483,9 @@ github.com/mbriggs/grail/testdb.TestSQLite
 github.com/mbriggs/grail/testdb.TestPostgres
 github.com/mbriggs/grail/web.TestDevelopmentViews
 github.com/mbriggs/grail/web.TestDevelopmentSnapshot
+github.com/mbriggs/grail/job/sqlite.TestProducerLifecycle
+github.com/mbriggs/grail/job/sqlite.TestProducerPanics
+github.com/mbriggs/grail/job/sqlite.TestTransactionalPerformHook
+github.com/mbriggs/grail/job/sqlite.TestNestedEnqueueAbort
+github.com/mbriggs/grail/job/sqlite.TestPerformHookPause
+github.com/mbriggs/grail/examples/sqlite.TestPrintRequest

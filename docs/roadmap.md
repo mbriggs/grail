@@ -154,9 +154,11 @@ handlers for streaming and other paths where they are simpler.
   cover sold-out shelves, restarts, duplicate markers and failed hooks.
   [SQLite callback producers](../COVERAGE.md#sqlite-callback-producers)
   cover missing registrations, veto, pair rollback and concurrent recovery.
-  Next compare individual SQLite enqueue and perform hooks with Active
-  Job and PostgreSQL. Exercise a rejected print request, retry after a
-  failed hook and a transactional handler whose effects must roll back.
+  [Individual hooks](../COVERAGE.md#individual-sqlite-job-hooks) cover
+  rejected reprints, rollback, retries and callback order.
+  Next compare SQLite reference resolution before perform with Active
+  Job and PostgreSQL. Exercise a changed row, a missing record and a
+  retry that must reload current data.
 
 ## 4. Release readiness
 

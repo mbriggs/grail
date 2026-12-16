@@ -592,6 +592,26 @@ For negative controls, remove the decoded double-slash check in
 `LocalPath` or accept any two checkbox values in `params.Checkbox`.
 The seeds reject both mutations (`/%2Fhost` and reversed controls).
 
+## Individual SQLite job hooks
+
+[Run Active Job](job/testdata/individual_hooks.rb) through its test
+adapter and compare the trace with [SQLite](job/sqlite/hooks_test.go).
+One job stops before enqueue, another before perform and the last
+prints the argument edited by both callbacks. The adapter verifies
+callback order and argument serialization. It cannot prove durability.
+
+Use two SQLite connections to check the audit table after a veto,
+a failed after hook and a successful retry. Check that the outer
+transaction commits only accepted submissions, that a panic after
+commit reports the durable insert once and that bulk inserts bypass
+the producer. A rejected child enqueue goes through the parent's retry
+rules. A perform veto goes directly to discard. A Go overlay that
+treated both as discard made `TestNestedEnqueueAbort` fail on the
+first poll because the parent returned success. Compare the
+[PostgreSQL cases](job/hooks_test.go) and exercise a paused cursor
+across two attempts. [Inventory](examples/sqlite/label_run_test.go)
+rejects stale and sold-out reprints and ignores the submitted count.
+
 ## SQLite callback producers
 
 [SQLite](job/sqlite/callback_producer_test.go) and

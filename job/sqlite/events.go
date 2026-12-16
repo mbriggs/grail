@@ -37,23 +37,38 @@ func publishPromotions(ctx context.Context, promotions []engine.Promotion) {
 	}
 }
 
-func observeEnqueue(ctx context.Context, o job.Observer, queue string, tx sqlite.Execer, opts Options, bulk int, start time.Time, err *error) {
-	e := job.Event{Kind: job.Enqueue, Execution: job.Execution{Queue: queue, Priority: opts.Priority, ScheduledAt: opts.At}, BatchID: opts.Batch, Count: 1, Duration: time.Since(start), Err: *err}
-	if bulk > 0 {
-		e.Kind, e.Count = job.EnqueueAll, bulk
-	} else if !opts.At.IsZero() {
-		e.Kind = job.EnqueueAt
+func observeEnqueue(ctx context.Context, queue string, tx sqlite.Execer, bulk int) func(*Options, *error) {
+	o := observer(ctx)
+	if o == nil {
+		return func(*Options, *error) {}
 	}
-	switch tx.(type) {
-	case *sql.Tx, *sqlite.Tx:
-		e.InTransaction = true
-	}
-	if v := recover(); v != nil {
-		e.Err = errors.New("job: panic during enqueue")
+	start := time.Now()
+	reported := false
+	return func(opts *Options, err *error) {
+		if reported {
+			return
+		}
+		reported = true
+		e := job.Event{Kind: job.Enqueue, Execution: job.Execution{Queue: queue, Priority: opts.Priority, ScheduledAt: opts.At}, BatchID: opts.Batch, Count: 1, Duration: time.Since(start), Err: *err}
+		if bulk > 0 {
+			e.Kind, e.Count = job.EnqueueAll, bulk
+		} else if !opts.At.IsZero() {
+			e.Kind = job.EnqueueAt
+		}
+		switch tx.(type) {
+		case *sql.Tx, *sqlite.Tx:
+			e.InTransaction = true
+		}
+		if *err == job.ErrAborted {
+			e.Skipped, e.Count, e.Err = true, 0, nil
+		}
+		if v := recover(); v != nil {
+			e.Err = errors.New("job: panic during enqueue")
+			o(ctx, e)
+			panic(v)
+		}
 		o(ctx, e)
-		panic(v)
 	}
-	o(ctx, e)
 }
 
 func claimError(ctx context.Context, queue string, start time.Time, err error) {

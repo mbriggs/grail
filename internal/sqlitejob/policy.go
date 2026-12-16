@@ -30,6 +30,9 @@ func (counts *retryCounts) Scan(src any) error {
 
 func (r Runner) decision(c Claim, failure error) jobrun.Decision {
 	d := jobrun.Decision{Cause: failure, Index: -1}
+	if failure == jobrun.ErrHookSkipped {
+		return jobrun.Decision{Index: -1, Discard: true, Cause: jobrun.ErrAborted}
+	}
 	if failure == errExpired {
 		return d
 	}

@@ -43,6 +43,7 @@ func Around[N ~func(context.Context) error](hook func(N) error, run N) error {
 var (
 	// Keep the local control signal private. A handler may itself return
 	// ErrAborted from a nested enqueue that needs its own retry policy.
+	ErrAborted     = errors.New("job: aborted by hook")
 	ErrHookSkipped = errors.New("job: hook skipped next")
 	ErrNext        = errors.New("job: next must run at most once within the hook")
 	ErrIncomplete  = errors.New("job: next did not return")

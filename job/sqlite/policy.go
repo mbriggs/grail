@@ -80,7 +80,7 @@ func (r Runner[T]) bind(transactional bool, fn func(context.Context, *sqlite.Tx,
 			if callbacks {
 				decoded = &value
 			}
-			return fn(ctx, tx, id, value)
+			return r.perform(ctx, tx, id, &value, fn)
 		}
 		if transactional {
 			return attempt.HandleTx(run)

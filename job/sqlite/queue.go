@@ -46,9 +46,11 @@ type Options = job.Options
 
 // EnqueueWith stores scheduling and priority in the caller's transaction.
 func (q Queue[T]) EnqueueWith(ctx context.Context, tx sqlite.Execer, value T, opts Options) (err error) {
-	if o := observer(ctx); o != nil {
-		defer observeEnqueue(ctx, o, string(q), tx, opts, 0, time.Now(), &err)
-	}
+	defer observeEnqueue(ctx, string(q), tx, 0)(&opts, &err)
+	return q.enqueue(ctx, tx, value, opts)
+}
+
+func (q Queue[T]) enqueue(ctx context.Context, tx sqlite.Execer, value T, opts Options) error {
 	if q == "" {
 		return engine.ErrSchedule
 	}
@@ -73,6 +75,8 @@ type Runner[T any] struct {
 	Queue    Queue[T]
 	Attempts int
 	Wait     time.Duration
+	// AroundPerform wraps each decoded attempt. Omitting next discards it.
+	AroundPerform Hook[T]
 	// Rules are checked in order. Attempts and Wait apply to unmatched errors.
 	Rules []Rule[T]
 	// Resume enables job.Step and job.RunCursor. Keep a compatible handler

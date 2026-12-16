@@ -21,7 +21,7 @@ type CallbackProducer struct {
 
 // ForCallbacks registers a typed hook for one callback queue. Only the
 // custom arguments and scheduling options can change the delivered job.
-func ForCallbacks[T job.CallbackPayload](q Queue[T], hook func(context.Context, *sqlite.Tx, *Entry[T], job.Next) error) CallbackProducer {
+func ForCallbacks[T job.CallbackPayload](q Queue[T], hook Hook[Entry[T]]) CallbackProducer {
 	if hook == nil {
 		return CallbackProducer{}
 	}
@@ -43,7 +43,7 @@ func ForCallbacks[T job.CallbackPayload](q Queue[T], hook func(context.Context, 
 		if err != nil {
 			return err
 		}
-		return jobrun.Around(func(next job.Next) error { return hook(ctx, tx, &e, next) }, func(inner context.Context) error {
+		return hook.run(ctx, tx, &e, func(inner context.Context) error {
 			if e.Options.Batch != 0 {
 				return errors.New("sqlitejob: batch callbacks cannot join a batch")
 			}

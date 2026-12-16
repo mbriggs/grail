@@ -345,6 +345,14 @@ A hook calls `next(ctx)` synchronously and at most once. Run setup before that c
 
 `Runner[T].AroundPerform` uses the same convention with a `*T` payload. It runs after successful decoding and resolution on each attempt, including retries. Read `job.Current(ctx)` for the queue, job ID and attempt. For transaction handlers, the hook and handler share the work savepoint. A failure rolls back both before retry rules run. For external handlers, the transaction argument is nil and effects need their own idempotency. Returning nil without calling next discards the job with cause `job.ErrAborted` and runs the ordinary discard path, including OnStop. If a handler returns `job.ErrAborted` from a nested enqueue, the parent’s retry rules decide the outcome. A panic in a perform hook follows the handler panic policy. A panic in a producer hook rolls back its transaction and propagates to the caller.
 
+SQLite uses `sqlitejob.Producer[T]` with an
+`AroundEnqueue` hook taking `*sqlite.Tx` and `*sqlitejob.Entry[T]`.
+Pass a pool (`*sql.DB`) for an independent transaction or a managed
+`*sqlite.Tx` for a savepoint. Use `sqlite.AfterCommit` for wakeups.
+`sqlitejob.Runner[T].AroundPerform` receives the decoded payload and
+shares the writer transaction with `PollTx`. With `Poll` it receives
+a nil transaction. Only the handler can advance a continuation.
+
 Hooks belong to the producer or runner value. Direct Queue calls, COPY bulk submissions, retries and ordinary SQL batch callbacks bypass producer hooks. A [batch callback](#callback-enqueue-hooks) can require a Go producer. A scheduler can [register producers by queue](#recurring-enqueue-hooks). Use a [database hook](#database-enqueue-hooks) when a rule must cover SQL inserts. Observers report a skipped enqueue with Skipped set and Count zero. A producer operating on a pool reports the transaction outcome. Events inside a caller-owned transaction remain provisional.
 
 ## Selecting queues

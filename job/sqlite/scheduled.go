@@ -30,7 +30,7 @@ type scheduledEntry struct {
 // to enqueue the edited entry. Returning nil without next skips this run
 // and rolls back hook writes. An error leaves the occurrence due.
 // Empty Concurrency inherits the task's stored reservation.
-func Scheduled[T any](q Queue[T], hook func(context.Context, *sqlite.Tx, *Entry[T], job.Next) error) ScheduledProducer {
+func Scheduled[T any](q Queue[T], hook Hook[Entry[T]]) ScheduledProducer {
 	if hook == nil {
 		return ScheduledProducer{}
 	}
@@ -41,7 +41,7 @@ func Scheduled[T any](q Queue[T], hook func(context.Context, *sqlite.Tx, *Entry[
 		if err != nil {
 			return err
 		}
-		return jobrun.Around(func(next job.Next) error { return hook(ctx, tx, &e, next) }, func(inner context.Context) error {
+		return hook.run(ctx, tx, &e, func(inner context.Context) error {
 			if e.Options.Batch != 0 {
 				return errors.New("sqlitejob: recurring jobs cannot join a batch")
 			}
