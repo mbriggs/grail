@@ -5174,6 +5174,25 @@ first check. The two editors follow a fixed interleaving. This covers
 insert conflicts and leaves concurrent edits of an existing unversioned
 row to the application. Build and allocation costs were unmeasured.
 
+### Signed placement selectors
+
+[SQLite Inventory](examples/sqlite/placement_links_test.go) signs a
+warehouse pair and a product ID for [Active Record on PostgreSQL](examples/sqlite/testdata/signed_ids.rb).
+Compare current and previous keys, expiration, warehouse and product
+exclusions and deletion. Rails signs back with both JSON metadata
+formats under SHA256 and URL-safe Base64. Grail uses separate purposes
+and rejects malformed keys before SQL. An allowed pair takes two
+membership probes and one placement read. Exercise the counted query
+interface and a native transaction. Removing the warehouse scope in
+a Go overlay returned an excluded placement. Allowing surplus key
+components resolved a three-part key to the two-part warehouse.
+
+The example assumes nonempty warehouse components and positive product
+IDs. SQLite matches the stored lower-case region through NOCASE.
+The comparison covers JSON with explicitly shared keys. It excludes
+Rails key derivation, STI, non-JSON serializers and single-use links.
+Build and allocation costs were unmeasured.
+
 ## Work remaining
 
 The [application parity audit](docs/parity.md) distinguishes public paths,

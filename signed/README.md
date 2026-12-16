@@ -19,6 +19,22 @@ if err != nil {
 
 Use an independent random key of at least 32 bytes and a distinct purpose for each use. Construct the verifier once. To rotate, pass the previous key followed by the new key. All supplied keys can verify, and the final key signs new messages. Remove the old key when its outstanding messages should stop working. A zero expiration gives the message no deadline. Enforce single use, revocation and access checks in application state.
 
+## Active Record signed IDs
+
+[SQLite Inventory](../examples/sqlite/README.md#signed-warehouse-and-product-selectors)
+exchanges signed IDs with Active Record using the same verifier secret.
+For Rails `warehouse.signed_id(purpose: :placement)`, use
+`signed.New[[]string]("warehouse/placement", secret)` and sign the region
+and code in primary key order with SignURL. For a product use an int64
+and `"product/placement"`. With no extra purpose the Rails purpose is
+the underscored base model name alone.
+
+Validate the decoded key before querying. Decoding JSON into a fixed
+Go array can discard excess components or fill missing ones with zeros.
+The picker checks the length of a slice and validates each component.
+Resolve the key against the caller's current scope. A valid signature
+can outlive a deleted record or a permission change.
+
 ## Rails interoperability
 
 The default wire format matches Active Support MessageVerifier configured with `digest: "SHA256", serializer: JSON`. Supply the actual verifier secret on each side. The verifier uses the supplied bytes directly. `Sign` emits padded Base64 and `SignURL` emits unpadded URL-safe Base64. Verification accepts either and authenticates the bytes before decoding. Expiry has millisecond precision. The reader supports the current JSON metadata format and the legacy nested Base64 JSON envelope. Unsigned, expired, malformed and wrong-purpose messages return `ErrInvalid`.

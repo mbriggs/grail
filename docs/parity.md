@@ -88,6 +88,14 @@ independent of the renderer's measured value.
 
 ## Durable data and input
 
+* **Signed record IDs.** [Active Record](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/signed_id.rb)
+  checks the model purpose before searching a relation. Its
+  [signed ID tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/signed_id_test.rb)
+  cover composite keys and rotation. [Inventory](../COVERAGE.md#signed-placement-selectors)
+  uses explicit Rails model names, validates key shape and reports rotation
+  only on successful lookup. Applications own identity policy and scope.
+  Edited records use their originally loaded keys. No generated method
+  needs to infer a Ruby namespace, serializer or tenant policy.
 * **Scoped creation.** Rails [computes defaults](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/relation.rb#L1293)
   before assigning explicit draft attributes, while [bulk inserts](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/insert_all.rb)
   merge the scope last. [Grail's comparisons](../COVERAGE.md#scoped-creation)

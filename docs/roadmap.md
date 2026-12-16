@@ -231,10 +231,11 @@ handlers for streaming and other paths where they are simpler.
   [Scoped creation](../COVERAGE.md#scoped-creation) compares lookup and
   bulk defaults on both engines with Active Record. [Placement drafts](../COVERAGE.md#warehouse-placement-drafts)
   check read-only initialization, composite ownership and competing inserts.
-  Next audit Active Record signed IDs against Grail's typed verifiers.
-  Exercise purpose separation, expiration, rotation, deleted records and
-  lookup within an authorized scope. Compare wire behavior for scalar
-  and composite keys before proposing any generated API.
+  [Signed placement selectors](../COVERAGE.md#signed-placement-selectors)
+  exchange scalar and composite IDs with Active Record and check current
+  access. Next compare Rails `generates_token_for` with revision-bound
+  links. Verify which edits invalidate a link, what happens on rollback
+  and how a change of purpose or lifetime affects outstanding links.
 
 ## 4. Release readiness
 

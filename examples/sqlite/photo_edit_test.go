@@ -80,6 +80,15 @@ func TestRailsPhotoEdits(t *testing.T) {
 
 func compareActiveRecord(t *testing.T, root, dsn, script string, queries []string, results []any) {
 	t.Helper()
+	out := runActiveRecord(t, root, dsn, script, queries)
+	expected, err := json.Marshal(results)
+	if err != nil || !bytes.Equal(bytes.TrimSpace(out), expected) {
+		t.Fatalf("Rails %s, Go %v %s", out, err, expected)
+	}
+}
+
+func runActiveRecord(t *testing.T, root, dsn, script string, queries any) []byte {
+	t.Helper()
 	input, err := json.Marshal(queries)
 	if err != nil {
 		t.Fatal(err)
@@ -88,10 +97,10 @@ func compareActiveRecord(t *testing.T, root, dsn, script string, queries []strin
 	cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+dsn)
 	cmd.Stdin = bytes.NewReader(input)
 	out, err := cmd.CombinedOutput()
-	expected, encodeErr := json.Marshal(results)
-	if err != nil || encodeErr != nil || !bytes.Equal(bytes.TrimSpace(out), expected) {
-		t.Fatalf("Rails %v %s, Go %v %s", err, out, encodeErr, expected)
+	if err != nil {
+		t.Fatalf("Rails %v %s", err, out)
 	}
+	return out
 }
 
 func TestPhotoEditRollback(t *testing.T) {

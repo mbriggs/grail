@@ -61,6 +61,40 @@ index rejects the later insert. Reload the slot for review before retrying.
 Existing placements have no lock version. For a full product edit, keep
 the locations form's single warehouse join and its stale input checks.
 
+### Signed warehouse and product selectors
+
+[PlacementLinks](placement_links.go) lets an operator choose a warehouse
+and product independently. Construct the links once with
+`NewPlacementLinks(previousKey, activeKey)`. Give the picker loaded rows
+and a deadline. The generated Original values supply the keys even after
+a form edits the public fields.
+
+```go
+ids, err := links.Sign(warehouse, product, time.Now().Add(time.Hour))
+if err != nil {
+    return err
+}
+```
+
+When the operator opens a slot, build both scopes from the current
+operator's permissions. For example, a regional produce manager might use
+the following scopes inside a read transaction.
+
+```go
+warehouses := inventory.Warehouses
+products := inventory.Products
+row, refresh, err := links.Open(ctx, tx, ids,
+    warehouses.Where(warehouses.Region.Eq(region)),
+    products.Where(products.CategoryID.Eq(categoryID)))
+```
+
+An invalid selector returns `signed.ErrInvalid`. A deleted or excluded
+selection returns `sql.ErrNoRows`. A missing placement opens a draft.
+Refresh the two selectors after a successful fallback key match.
+Check permissions again in the write transaction. Use a single signed
+pair instead if the operator may choose only specific combinations.
+These selectors do not bind a revision or prevent replay.
+
 ## Load related records
 
 The [second migration](db/migrate/002_add_inventory_associations.sql) gives products an optional category and places them in warehouses identified by region and code. A category can itself have a parent. [grail.json](grail.json) opts into the two directions through placements. Only the product side allows link writes.
