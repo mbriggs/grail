@@ -83,11 +83,11 @@ handlers for streaming and other paths where they are simpler.
   and dependency. Ship and verify each port. Keep open engine differences
   explicit and link closed items to evidence. A completed inventory alone
   does not establish parity.
-  After [localized jobs](../COVERAGE.md#regional-editor), follow an
-  inbound support reply through [ticket attachments](../COVERAGE.md#ticket-attachments).
-  Compare charset conversion and inline references with Action Mailbox
-  and the Mail library. Check decoded size limits, malformed parts,
-  authorization and transaction rollback.
+  After [ticket attachments](../COVERAGE.md#ticket-attachments), follow
+  an inline file through Action Text editing, storage and display. Compare
+  editor markup and plain text with Rails. Check forged presentation
+  attributes, missing files and revoked access on redisplay, including
+  cached fragments. Keep trusted rendering separate from inbound HTML.
 
 ## 4. Release readiness
 

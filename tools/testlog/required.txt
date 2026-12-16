@@ -268,6 +268,8 @@ github.com/mbriggs/grail/mailbox.TestMIMEDelivery
 github.com/mbriggs/grail/mailbox.TestRelayHeaderMultiplicity
 github.com/mbriggs/grail/mailbox.TestRelayCommitReply
 github.com/mbriggs/grail/mailbox.TestTicketDelivery
+github.com/mbriggs/grail/mailbox.TestTicketCharset
+github.com/mbriggs/grail/mailbox.TestTicketImages
 github.com/mbriggs/grail/mailer.TestCaptureUpgrade
 github.com/mbriggs/grail/mailer.TestAttachmentHeaders
 github.com/mbriggs/grail/mailer.TestCalendarAttachment

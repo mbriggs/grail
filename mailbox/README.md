@@ -58,19 +58,27 @@ five attempts with three seconds between them.
 ## Receive files with a ticket
 
 The [ticket handler](tickets_test.go) runs inside the [first matching
-route](routes_test.go). It inserts a ticket, walks mixed and alternative
+route](routes_test.go). It inserts a ticket, walks mixed, related and alternative
 parts in wire order and stores the decoded bytes with the same transaction.
 Return `mailbox.ErrBounce` for rejected content and propagate database
 errors for retry. A failed attempt rolls back even the first insert.
 A delivered ticket keeps its own files when the original email expires.
 
-The example accepts the shop's UTF-8 mail and binary attachments. It
+The example converts ISO-8859-1 and ISO-8859-2 bodies to UTF-8 and checks
+ASCII and UTF-8 declarations. Undeclared text must be UTF-8. It
 uses `multipart.Reader.NextRawPart` so transfer decoding happens once.
 It counts containers toward an eight-part limit and shares one 64 KiB
-decoded budget across the message. The relay separately limits the raw
+budget across the message after conversion. The relay separately limits the raw
 source to 1 MiB. Choose limits for the application. Treat HTML, filenames
-and declared types as untrusted. These bytes have had no sanitization,
-charset conversion or content inspection.
+and declared types as untrusted. Attachments retain
+their original bytes after transfer decoding, including text files.
+
+The shop accepts named inline parts under `multipart/related`. It uses
+the same content ID syntax as [outbound mail](../mailer/README.md#inline-images)
+and rejects duplicate inline IDs. Resolve a `cid:` reference with the ticket
+and the authenticated agent in the same query. Assign agents separately
+from message routing. The example does no content inspection or HTML
+sanitization and never serves the supplied HTML directly.
 
 ## Recovery and retention
 

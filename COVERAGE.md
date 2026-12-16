@@ -3203,13 +3203,32 @@ alternative messages with and without files match on media type,
 Unicode filename and decoded bytes. The Rails comparison covers valid
 messages. The bounds and rollback policy belong to this Go example.
 
-The handler and schema occupy 108 lines of test code. Stockroom still
-routes by recipient alone. There are no new framework exports, production
-application changes or generated lines. Three 250 ms samples of
-`BenchmarkTicketDecode` on Go 1.27.3 darwin/arm64 with one processor gave
-a median 11.36 µs, 45,202 bytes and 163 allocations for the six leaves,
-including collection in memory and excluding SQL. Build time and archive
-size were unmeasured.
+[The charset comparison](mailbox/testdata/tickets.rb) uses Mail's
+`part.decoded` for bodies and `part.body.decoded` for attachments.
+The original handler returned Latin-2 bytes for Czech text and accepted
+invalid UTF-8. Rails' Action Mailbox relay test checks retention of
+`invalid_utf.eml`, whose alternative part lacks its closing delimiter.
+Ruby Mail recovers both Czech bodies. The ticket handler bounces the
+truncated source. With that delimiter restored and CRLF framing, both
+bodies match Ruby on both versions of the fixture. Latin-1 and Latin-2
+conversion precedes the shared limit. 32,768 Latin-2 ž characters fit
+exactly and one more ASCII byte bounces. Other legacy charsets bounce.
+
+[Inline files](mailbox/mime_test.go) match Mail on the HTML, filename,
+content ID and bytes. A malformed or repeated ID header, an inline part
+outside a related envelope or two files sharing one ID leave no ticket
+or parts after a real routing job. Two separately assigned tickets reuse
+the same ID. The lookup checks agent, ticket and reference together.
+A wrong agent, empty or missing ID or remote URL yields no bytes.
+The test exercises lookup only. It does not sanitize HTML, render the
+message or inspect image data.
+
+This remains an application example in tests. Stockroom routes by
+recipient alone. No generated or framework code changed. Three 250 ms
+samples of `BenchmarkTicketDecode` on darwin/arm64 with one processor
+gave a median 10.90 µs, 45,346 bytes and 163 allocations for six leaves
+including collection in memory. This measures ordinary UTF-8 mail and
+downloads, excluding transcoding, inline lookup and SQL.
 
 ## Work remaining
 
@@ -3224,7 +3243,7 @@ orders the next acceptance tests.
 | solid_cable and rails/actioncable | Per-viewer authorization cost, delivery guarantees and broader client interoperability. [Retained streams](cable/shared_test.go) resume from saved positions on both engines. [Campfire](examples/campfire/testdata/live.mjs) reloads the visible window after missed edits, deletion and 45 new posts. |
 | rails/activerecord and rails/activemodel | Continue the [Active Record ledger](ACTIVE_RECORD.md), native SQL support, transactions, associations, validations, errors and dirty tracking |
 | rails/actionpack and rails/actionview | Routing, controllers, middleware, cookies, sessions, forms, rendering, helpers, streaming and request tests |
-| rails/actionmailer and rails/actionmailbox | Provider-specific acknowledgements, inline MIME references, charset conversion and sustained cleanup contention |
+| rails/actionmailer and rails/actionmailbox | Provider-specific acknowledgements, other charsets, rendering inline files safely and sustained cleanup contention |
 | rails/activestorage and rails/actiontext | Blob lifecycle, services, transformations, inline attachments and rich text beyond [Action Text fragment conversion](richtext/plain_text_test.go), [wrapper removal and edit stability](richtext/content_test.go) and [Campfire media](examples/campfire/media_test.go) |
 | rails/railties and rails/guides | Application lifecycle, configuration, generators, commands, testing support and documentation |
 

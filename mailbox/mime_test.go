@@ -12,6 +12,7 @@ import (
 	"mime/multipart"
 	"net/http/httptest"
 	"net/mail"
+	"os"
 	"os/exec"
 	"reflect"
 	"slices"
@@ -156,15 +157,15 @@ func TestMIMEDelivery(t *testing.T) {
 func ticketMessage(t testing.TB, html bool, files int) ([]byte, []ticketPart) {
 	t.Helper()
 	msg := mailer.Message{From: "ada@shop.test", Recipient: "tickets@example.org", ID: "help@shop.test", Subject: "Delivery", Body: "Tea = 茶"}
-	want := []ticketPart{{"text/plain", "", []byte(msg.Body)}}
+	want := []ticketPart{{"text/plain", "", "", []byte(msg.Body)}}
 	if html {
 		msg.HTML = "<b>Tea &amp; 茶</b>"
-		want = append(want, ticketPart{"text/html", "", []byte(msg.HTML)})
+		want = append(want, ticketPart{"text/html", "", "", []byte(msg.HTML)})
 	}
 	for i := range files {
 		file := mailer.Attachment{Name: fmt.Sprintf("reçu-%d.bin", i), Type: "application/octet-stream", Data: bytes.Repeat([]byte{0, 255, 13, 10, byte(i)}, 18)}
 		msg.Attachments = append(msg.Attachments, file)
-		want = append(want, ticketPart{file.Type, file.Name, file.Data})
+		want = append(want, ticketPart{file.Type, file.Name, "", file.Data})
 	}
 	raw, err := msg.Encode(time.Unix(0, 0))
 	if err != nil {
@@ -177,11 +178,6 @@ func ticketMessage(t testing.TB, html bool, files int) ([]byte, []ticketPart) {
 	return raw, got
 }
 
-type ticketPart struct {
-	Kind, Name string
-	Data       []byte
-}
-
 func readTicket(raw []byte) ([]ticketPart, error) {
 	msg, err := mail.ReadMessage(bytes.NewReader(raw))
 	if err != nil {
@@ -189,8 +185,8 @@ func readTicket(raw []byte) ([]ticketPart, error) {
 	}
 	var parts []ticketPart
 	b := ticketBody{remaining: ticketLimit}
-	err = b.read(msg.Header, msg.Body, func(kind, name string, data []byte) error {
-		parts = append(parts, ticketPart{kind, name, data})
+	err = b.read(msg.Header, msg.Body, false, func(p ticketPart) error {
+		parts = append(parts, p)
 		return nil
 	})
 	return parts, err
@@ -286,7 +282,13 @@ func TestTicketDelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	badName := []byte("To: tickets@example.org\r\nContent-Disposition: attachment; filename*=utf-8''bad%00name\r\n\r\ncontent")
-	rejected := [][]byte{truncated, many, badName}
+	inline := relatedMessage(t, "photo")
+	badID := bytes.Replace(inline, []byte("<photo@shop.test>"), []byte("<bad id>"), 1)
+	duplicateHeader := bytes.Replace(inline, []byte("<photo@shop.test>"), []byte("<photo@shop.test>\r\nContent-ID: <photo@shop.test>"), 1)
+	unrelated := bytes.Replace(inline, []byte("multipart/related"), []byte("multipart/mixed"), 1)
+	two := relatedMessage(t, "first", mailer.Attachment{Name: "second.png", Type: "image/png", Data: []byte("second"), ContentID: "other@shop.test"})
+	duplicatePart := bytes.Replace(two, []byte("<other@shop.test>"), []byte("<photo@shop.test>"), 1)
+	rejected := [][]byte{truncated, many, badName, badID, duplicateHeader, unrelated, duplicatePart}
 	for _, bad := range rejected {
 		post(bad)
 		if worked, err := router.ProcessOne(ctx, db, routeMessage); !worked || err != nil {
@@ -297,7 +299,7 @@ func TestTicketDelivery(t *testing.T) {
 	post(wire)
 	checkParts := func(q record.DB) {
 		t.Helper()
-		rows, err := q.Query(ctx, "SELECT kind,filename,data FROM ticket_parts ORDER BY position")
+		rows, err := q.Query(ctx, "SELECT kind,filename,cid,data FROM ticket_parts ORDER BY position")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -345,6 +347,36 @@ func TestRailsTicketParts(t *testing.T) {
 			want = append(want, parts)
 		}
 	}
+	fixture, err := os.ReadFile(root + "/actionmailbox/test/fixtures/files/invalid_utf.eml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Rails' relay fixture omits the inner closing boundary. Retain our
+	// strict bounce, then compare the same text with complete framing.
+	if _, err := readTicket(fixture); err != ErrBounce {
+		t.Fatal("missing boundary", err)
+	}
+
+	last := bytes.LastIndex(fixture, []byte("------=_NextPart_000"))
+	if last < 0 {
+		t.Fatal("fixture changed")
+	}
+	fixed := string(fixture[:last]) + "------=_NextPart_001_1690_01D8E494.BE7019A0--\n" + string(fixture[last:])
+	complete := []byte(strings.ReplaceAll(fixed, "\n", "\r\n"))
+	bodies, err := readTicket(complete)
+	if err != nil || len(bodies) != 2 {
+		t.Fatal(len(bodies), err)
+	}
+	// Ruby Mail recovers both bodies even from the original.
+	sources = append(sources, complete, fixture)
+	want = append(want, bodies, bodies)
+	inline := relatedMessage(t, "one")
+	parts, err := readTicket(inline)
+	if err != nil || len(parts) != 3 || parts[2].CID != "photo@shop.test" {
+		t.Fatal(parts, err)
+	}
+	sources = append(sources, inline)
+	want = append(want, parts)
 	in, err := json.Marshal(sources)
 	if err != nil {
 		t.Fatal(err)
@@ -355,5 +387,72 @@ func TestRailsTicketParts(t *testing.T) {
 	var got [][]ticketPart
 	if err != nil || json.Unmarshal(out, &got) != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("%v: %s", err, out)
+	}
+}
+
+func TestTicketCharset(t *testing.T) {
+	for _, tc := range []struct{ header, encoding, body, want string }{
+		{"iso-8859-2", "quoted-printable", "V=E1=BEen=FD", "Vážený"},
+		{"ISO-8859-1", "quoted-printable", "caf=E9", "café"},
+		{"iso-8859-2", "8bit", strings.Repeat("\xbe", ticketLimit/2), strings.Repeat("ž", ticketLimit/2)},
+		{"iso-8859-2", "8bit", strings.Repeat("\xbe", ticketLimit/2) + "!", ""},
+		{"utf-8", "quoted-printable", "=FF", ""},
+		{"us-ascii", "quoted-printable", "=C3=A9", ""},
+		{"unknown", "quoted-printable", "hi", ""},
+	} {
+		raw := "Content-Type: text/plain; charset=" + tc.header + "\r\nContent-Transfer-Encoding: " + tc.encoding + "\r\n\r\n" + tc.body
+		parts, err := readTicket([]byte(raw))
+		if tc.want == "" {
+			if err != ErrBounce || len(parts) != 0 {
+				t.Errorf("accepted %s body (%d bytes)", tc.header, len(tc.body))
+			}
+		} else if err != nil || len(parts) != 1 || string(parts[0].Data) != tc.want {
+			t.Errorf("wrong %s text (%d bytes): %v", tc.header, len(tc.body), err)
+		}
+	}
+}
+
+func relatedMessage(t *testing.T, label string, extra ...mailer.Attachment) []byte {
+	t.Helper()
+	image := mailer.Inline("photo.png", "image/png", []byte(label))
+	image.ContentID = "photo@shop.test"
+	msg := mailer.Message{From: "ada@shop.test", Recipient: "tickets@example.org", ID: "reply@shop.test", Subject: "Help", Body: "Photo", HTML: `<img src="cid:photo@shop.test">`, Attachments: append([]mailer.Attachment{image}, extra...)}
+	raw, err := msg.Encode(time.Unix(0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+func TestTicketImages(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), database(t)
+	if _, err := db.Exec(ctx, ticketSchema); err != nil {
+		t.Fatal(err)
+	}
+	for i, label := range []string{"first", "second"} {
+		raw := relatedMessage(t, label)
+		if fresh, err := Receive(ctx, db, raw); err != nil || !fresh {
+			t.Fatal(fresh, err)
+		}
+		if worked, err := (Router{}).ProcessOne(ctx, db, routeMessage); err != nil || !worked {
+			t.Fatal(worked, err)
+		}
+		var ticket int64
+		if err := db.QueryRow(ctx, "UPDATE tickets SET agent=$1 WHERE agent IS NULL RETURNING id", i+1).Scan(&ticket); err != nil {
+			t.Fatal(err)
+		}
+		for _, ref := range []string{"cid:photo@shop.test", "cid:", "cid:missing@shop.test", "https://shop.test/photo"} {
+			for agent := range int64(4) {
+				got, err := ticketImage(ctx, db, agent, ticket, ref)
+				if agent == int64(i+1) && ref == "cid:photo@shop.test" {
+					if err != nil || string(got) != label {
+						t.Fatal(string(got), err)
+					}
+				} else if !errors.Is(err, pgx.ErrNoRows) {
+					t.Fatal(agent, ticket, ref, err)
+				}
+			}
+		}
 	}
 }
