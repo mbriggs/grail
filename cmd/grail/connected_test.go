@@ -24,11 +24,18 @@ const rosterSchema = `CREATE TABLE users(tenant_id bigint NOT NULL, id bigint NO
  FOREIGN KEY(tenant_id,room_id) REFERENCES rooms(tenant_id,id),
  FOREIGN KEY(tenant_id,user_id) REFERENCES users(tenant_id,id) ON DELETE CASCADE);`
 const rosterHome = "FOREIGN KEY(tenant_id,home_id) REFERENCES rooms(tenant_id,id)"
-const rosterPostgres = rosterSchema + "ALTER TABLE users ADD " + rosterHome + ";"
+const channelSchema = `
+ CREATE TABLE channels(tenant_id bigint NOT NULL, code citext NOT NULL, visible bigint NOT NULL,
+ PRIMARY KEY(tenant_id,code));
+ CREATE TABLE subscriptions(id bigint NOT NULL PRIMARY KEY, tenant_id bigint NOT NULL, code citext NOT NULL,
+ FOREIGN KEY(tenant_id,code) REFERENCES channels(tenant_id,code));`
+const rosterPostgres = rosterSchema + "ALTER TABLE users ADD " + rosterHome + "; CREATE EXTENSION citext;" + channelSchema
 const rosterSeed = `INSERT INTO users VALUES (1,1,'Ada',NULL),(2,1,'Dan',NULL),(1,2,'Cam',NULL),(2,2,'Bea',NULL);
  INSERT INTO rooms VALUES(1,1,2),(2,1,2),(1,2,2),(2,2,2),(2,3,2);
  UPDATE users SET home_id=1;
- INSERT INTO memberships VALUES(1,1,1),(2,1,2),(1,2,2),(1,2,1),(2,2,2);`
+ INSERT INTO memberships VALUES(1,1,1),(2,1,2),(1,2,2),(1,2,1),(2,2,2);
+ INSERT INTO channels VALUES(1,'News',1),(2,'NEWS',1),(1,'Private',0),(2,'PRIVATE',1);
+ INSERT INTO subscriptions VALUES(1,1,'news'),(2,1,'NEWS'),(3,2,'news'),(4,1,'private'),(5,1,'news'),(6,1,'News');`
 
 func TestRailsConnectedRoster(t *testing.T) {
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
@@ -73,7 +80,11 @@ func connectedPackages(t *testing.T, sqlite bool) {
 		must(err)
 		defer db.Close()
 		execute = func(sql string) { _, err := db.ExecContext(ctx, sql); must(err) }
-		execute(strings.ReplaceAll(strings.Replace(rosterSchema, "/*home*/", ", "+rosterHome, 1), "bigint", "integer"))
+		// Only the parent declares NOCASE. Its comparison governs the FK.
+		channels := strings.Replace(channelSchema, "citext", "text COLLATE NOCASE", 1)
+		channels = strings.Replace(channels, "citext", "text", 1)
+		schema := strings.Replace(rosterSchema, "/*home*/", ", "+rosterHome, 1)
+		execute("PRAGMA foreign_keys=ON;" + strings.ReplaceAll(schema+channels, "bigint", "integer"))
 	} else {
 		db := testdb.Postgres(t)
 		env["DATABASE_URL"] = db.Config().ConnString()
@@ -92,7 +103,7 @@ func connectedPackages(t *testing.T, sqlite bool) {
 		records := `{"package":"rooms","output":"rooms/records.gen.go","through":[{"owner":"rooms","via":"Memberships","source":"User"}]}`
 		owner := "rooms"
 		if split {
-			records = `{"package":"rooms","output":"rooms/records.gen.go","tables":["rooms","memberships"]},{"package":"people","output":"people/records.gen.go"}`
+			records = `{"package":"rooms","output":"rooms/records.gen.go","tables":["rooms","memberships","channels"]},{"package":"people","output":"people/records.gen.go"}`
 			owner = "people"
 		}
 		write("grail.json", []byte(`{"records":[`+records+`]}`))

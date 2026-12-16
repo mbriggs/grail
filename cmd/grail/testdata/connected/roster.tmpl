@@ -9,6 +9,10 @@ import (
 	"example.com/roster/rooms"
 	{{if .Split}}
 	"errors"
+	"github.com/mbriggs/grail/arel"
+	{{if .SQLite}}
+	"github.com/mbriggs/grail/record/sqlite"
+	{{end}}
 	"example.com/roster/people"
 	"github.com/mbriggs/grail/record"
 	{{end}}
@@ -59,6 +63,7 @@ func TestRoster(t *testing.T) {
 	}
 	defer conn.Close(ctx)
 	{{end}}
+	checkChannels(t, &counter{connection: conn})
 	db := &counter{connection: conn}
 	r, m := rooms.Rooms, rooms.Memberships
 	owners, err := r.Where(r.ID.Eq(1)).Order(r.TenantID.Asc()).Preload(r.Memberships.Preload(m.Room)).All(ctx, db)
@@ -201,5 +206,65 @@ func TestRoster(t *testing.T) {
 			t.Fatal("strict lookup", db.calls)
 		}
 		{{end}}
+	}
+}
+
+// A subscription retains the submitted spelling even when several keys
+// identify one channel. The hidden channel is visible in another tenant.
+func checkChannels(t *testing.T, db *counter) {
+	t.Helper()
+	ctx := t.Context()
+	c := rooms.Channels
+	type subscription struct {
+		id        int64
+		requested string
+		stored    *string
+	}
+	{{if .Split}}
+	s := people.Subscriptions
+	tenant := arel.Ref[*people.Subscription]("c", c.TenantID)
+	code := arel.Ref[*people.Subscription]("c", c.Code)
+	// The parent must be the left operand for SQLite collation.
+	join := arel.JoinOn(c.Where(c.Visible.Eq(1)).As("c"),
+		tenant.EqExpr(s.TenantID.Expr()), code.EqExpr(s.Code.Expr())).Left()
+	q := s.Join(join).Order(s.ID.Asc())
+	rows, err := {{if .SQLite}}sqlite{{else}}record{{end}}.Pluck(ctx, db, arel.SelectInto(q,
+		arel.Into(s.ID, func(r *subscription) *int64 { return &r.id }),
+		arel.Into(s.Code, func(r *subscription) *string { return &r.requested }),
+		arel.IntoNull(code, func(r *subscription) **string { return &r.stored })))
+	if err != nil || db.calls != 1 {
+		t.Fatal("channel join", db.calls, err)
+	}
+	{{else}}
+	s := rooms.Subscriptions
+	links, err := s.Order(s.ID.Asc()).Preload(s.Channel.Where(c.Visible.Eq(1))).All(ctx, db)
+	if err != nil || db.calls != 2 {
+		t.Fatal("channel preload", db.calls, err)
+	}
+	var rows []subscription
+	for _, link := range links {
+		row := subscription{id: link.ID, requested: link.Code}
+		if link.Channel != nil {
+			row.stored = &link.Channel.Code
+		}
+		rows = append(rows, row)
+	}
+	{{end}}
+	requested := []string{"news", "NEWS", "news", "private", "news", "News"}
+	stored := []string{"News", "News", "NEWS", "", "News", "News"}
+	if len(rows) != len(requested) {
+		t.Fatal("channel count", len(rows))
+	}
+	for i, row := range rows {
+		if row.id != int64(i+1) || row.requested != requested[i] {
+			t.Fatal("subscription", i, row)
+		}
+		if row.stored == nil {
+			if stored[i] != "" {
+				t.Fatal("missing channel", i)
+			}
+		} else if *row.stored != stored[i] {
+			t.Fatal("wrong channel", i, *row.stored)
+		}
 	}
 }

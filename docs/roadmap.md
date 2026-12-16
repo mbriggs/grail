@@ -164,9 +164,11 @@ handlers for streaming and other paths where they are simpler.
   covers startup, replacement, graceful drain and abrupt parent loss.
   [Rosters during deletion](../COVERAGE.md#rosters-during-deletion)
   compare generated traversal and grouped lookups across a cyclic schema
-  on both engines. Next exercise cross-package lookups where database
-  collation makes different Go strings equal. Check duplicate requests,
-  missing targets, stored spelling and query counts.
+  on both engines. [Collated channel keys](../COVERAGE.md#collated-channel-keys)
+  cover duplicate requests, hidden targets, stored spelling and query
+  counts across packages. Next compare Rails singular through reads
+  with generated paths on both engines. Include a missing intermediate
+  row, scoped targets, repeated owners and ambiguous cardinality.
 
 ## 4. Release readiness
 

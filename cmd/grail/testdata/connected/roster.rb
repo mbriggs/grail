@@ -38,3 +38,30 @@ PG.connect(url) do |writer|
     end
   end
 end
+
+class Channel < ActiveRecord::Base
+end
+
+class Subscription < ActiveRecord::Base
+  belongs_to :channel, -> { where(visible: 1) }, foreign_key: [:tenant_id, :code]
+end
+
+# PostgreSQL matches these spellings. The pinned Rails preloader then
+# groups the rows by Ruby keys, losing all but the exact spelling.
+reads = []
+observer = lambda do |event|
+  table = event.payload[:sql][/FROM "(subscriptions|channels)"/, 1]
+  reads << table if table
+end
+ActiveSupport::Notifications.subscribed(observer, "sql.active_record") do
+  rows = Subscription.left_joins(:channel).order(:id).pluck("subscriptions.code", "channels.code")
+  expected = [["news", "News"], ["NEWS", "News"], ["news", "NEWS"],
+              ["private", nil], ["news", "News"], ["News", "News"]]
+  raise rows.inspect unless rows == expected
+  raise reads.inspect unless reads == %w[subscriptions]
+
+  reads.clear
+  loaded = Subscription.order(:id).preload(:channel).map { |s| s.channel&.code }
+  raise loaded.inspect unless loaded == [nil, nil, nil, nil, nil, "News"]
+  raise reads.inspect unless reads == %w[subscriptions channels]
+end

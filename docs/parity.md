@@ -140,7 +140,12 @@ independent of the renderer's measured value.
   from the loaded links and [tests composite constraints](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/associations/eager_test.rb#L2054-L2069).
   [Roster deletion](../COVERAGE.md#rosters-during-deletion) matches the
   three reads and missing-user behavior on both engines. Traversal is
-  generated within a package and explicit across packages. [Session lookup](../COVERAGE.md#sessions-across-tabs)
+  generated within a package and explicit across packages.
+  [Channel lookup](../COVERAGE.md#collated-channel-keys) follows the
+  database equality used by [Rails citext queries](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/adapters/postgresql/citext_test.rb#L68-L72).
+  The pinned [Rails preloader](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/associations/preloader/association.rb#L184-L195)
+  groups by Ruby keys and loses case variants that its join resolves.
+  [Session lookup](../COVERAGE.md#sessions-across-tabs)
   joins one owner without a second snapshot. [Room preferences](../COVERAGE.md#room-selections)
   use an existing typed projection because the form needs three fields.
   Neither workflow requires a new API for tracked joins. A filtered

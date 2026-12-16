@@ -1405,9 +1405,38 @@ retain older membership rows. Use a consistent snapshot if the page
 must describe one point in time. This small integer example assumes
 Go equality matches database equality and fits one statement.
 
+### Collated keys across packages
+
+A map indexed by Go strings loses the connection between a subscription
+for `news` and a channel stored as `News`. Let the database match them.
+The [subscription example](../cmd/grail/testdata/connected/roster.tmpl)
+keeps subscriptions in `people` and channels in `rooms`.
+
+```go
+s, c := people.Subscriptions, rooms.Channels
+tenant := arel.Ref[*people.Subscription]("c", c.TenantID)
+code := arel.Ref[*people.Subscription]("c", c.Code)
+join := arel.JoinOn(c.Where(c.Visible.Eq(1)).As("c"),
+    tenant.EqExpr(s.TenantID.Expr()), code.EqExpr(s.Code.Expr())).Left()
+q := s.Join(join).Order(s.ID.Asc())
+```
+
+Project the subscription ID, submitted code and nullable channel code
+with `arel.SelectInto` and `arel.IntoNull`. Filtering the right side
+before the left join keeps subscriptions to hidden channels in the
+result. Put the channel code on the left of the equality so SQLite
+uses its NOCASE collation when the subscription column uses BINARY.
+PostgreSQL uses citext for both columns in this example.
+
+The [comparison](../COVERAGE.md#collated-channel-keys) reads one
+projection in one query. Within a package a generated preload reads
+full records in two queries. The projection suits a list view. Keep
+the full records if the next step needs tracked edits.
+
 ### Connected roster at scale
 
-We added 97 empty tables to the [roster](#batched-rosters) in a temporary
+The original trial predates the channel tables. We added 97 empty
+tables to the [roster](#batched-rosters) in a temporary
 overlay of TestConnectedPackages. Only the three roster tables contain
 rows. All 100 tables compile and link. This exercises schema size and
 a narrow edit, leaving write throughput and runtime allocations unmeasured.

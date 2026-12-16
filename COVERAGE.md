@@ -809,6 +809,23 @@ exit and recovery with real transactions. It does not simulate power loss.
 [Solid Queue](job/process_loss_test.go) uses PostgreSQL in the live
 comparison and parks claims during process pruning. See [D78](DECISIONS.md#d78-what-does-a-sqlite-worker-registration-own).
 
+## Collated channel keys
+
+[Generated apps](cmd/grail/connected_test.go) read six subscriptions
+using PostgreSQL citext and SQLite NOCASE. Both the generated preload
+(two reads) and the [cross-package projection](docs/record.md#collated-keys-across-packages)
+(one read) retain submitted and stored spellings, duplicate subscriptions
+and order. The same code names different channels in two tenants. A
+hidden channel has a visible counterpart in the other tenant and must
+yield a nil target. Reversing the code comparison in a Go overlay made
+SQLite lose the first channel. Only the parent declares NOCASE.
+
+[Live Rails](cmd/grail/testdata/connected/roster.rb) on PostgreSQL
+agrees on the join. Its separate preload returns only the exact spelling
+after two reads. Grail deliberately keeps all five visible matches in
+both paths. This checks ASCII examples under each database's own rules.
+It makes no claim that the engines share Unicode case folding.
+
 ## Rosters during deletion
 
 [Generated applications](cmd/grail/connected_test.go) run the same
