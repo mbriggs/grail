@@ -16,7 +16,7 @@ import (
 
 var (
 	// ErrSerialization marks arguments that could not be encoded for storage.
-	ErrSerialization = errors.New("job: cannot serialize arguments")
+	ErrSerialization = jobrun.ErrSerialization
 	// ErrDeserialization includes invalid JSON values and failed record lookups.
 	ErrDeserialization = jobrun.ErrDeserialization
 	// ErrInvalidPayload parks a malformed payload unless a rule handles it.

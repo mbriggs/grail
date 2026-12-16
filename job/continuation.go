@@ -3,18 +3,16 @@ package job
 import (
 	"bytes"
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"time"
 
 	"github.com/mbriggs/grail/internal/errtree"
+	"github.com/mbriggs/grail/internal/jobrun"
 )
 
 var (
-	ErrInvalidStep = errors.New("job: invalid continuation step")
-	ErrResumeLimit = errors.New("job: resumption limit reached")
-	errYield       = errors.New("job: resume requested")
+	ErrInvalidStep = jobrun.ErrInvalidStep
+	ErrResumeLimit = jobrun.ErrResumeLimit
+	errYield       = jobrun.ErrYield
 )
 
 // ResumePolicy enables sequential steps. Zero MaxResumptions is unlimited.
@@ -29,34 +27,11 @@ type ResumePolicy[T any] struct {
 	DisableResumeOnError bool
 }
 
-type continuationKey struct{}
+type continuationKey = jobrun.StepsKey
 type stoppingKey struct{}
+type continuation = jobrun.Steps
 
-type progress struct {
-	Completed []string        `json:"completed,omitempty"`
-	Current   string          `json:"current,omitempty"`
-	Cursor    json.RawMessage `json:"cursor,omitempty"`
-}
-
-type continuation struct {
-	progress
-	transactional                        bool
-	reason                               PauseReason
-	seen                                 map[string]bool
-	running, advanced, isolating, closed bool
-	stopped                              error
-}
-
-func loadContinuation(data []byte) (*continuation, error) {
-	c := &continuation{seen: make(map[string]bool)}
-	if err := unmarshalPayload(data, &c.progress); err != nil {
-		return nil, err
-	}
-	if c.Current == "" && len(c.Cursor) != 0 {
-		return nil, fmt.Errorf("%w: cursor without step", ErrInvalidPayload)
-	}
-	return c, nil
-}
+func loadContinuation(data []byte) (*continuation, error) { return jobrun.LoadSteps(data) }
 
 // Step names a stable position in a job. An isolated step runs in its own attempt.
 type Step struct {
@@ -76,57 +51,57 @@ func (s Step) Run(ctx context.Context, fn func() error) error {
 
 func (s Step) run(ctx context.Context, fn func(*continuation, bool) error) (err error) {
 	c, _ := ctx.Value(continuationKey{}).(*continuation)
-	if c == nil || c.closed {
+	if c == nil || c.Closed {
 		return fmt.Errorf("%w: steps require an active handler with Runner.Resume", ErrInvalidStep)
 	}
-	if c.stopped != nil {
-		return c.stopped
+	if c.Stopped != nil {
+		return c.Stopped
 	}
 	defer func() {
 		if err != nil {
-			c.stopped = err
+			c.Stopped = err
 		}
 	}()
 	name := s.Name
-	if name == "" || !validText(name) || c.seen[name] || c.running {
+	if name == "" || !validText(name) || c.Seen[name] || c.Running {
 		return fmt.Errorf("%w: empty, duplicate, nested or invalid name %q", ErrInvalidStep, name)
 	}
-	i := len(c.seen)
-	c.seen[name] = true
+	i := len(c.Seen)
+	c.Seen[name] = true
 	if i < len(c.Completed) {
 		if c.Completed[i] != name {
 			return fmt.Errorf("%w: expected %q, got %q", ErrInvalidStep, c.Completed[i], name)
 		}
-		c.emit(ctx, StepSkipped, ContinuationEvent{Step: name}, 0, nil)
+		emitStep(c, ctx, StepSkipped, ContinuationEvent{Step: name}, 0, nil)
 		return nil
 	}
 	resumed := c.Current != ""
 	if resumed && c.Current != name {
 		return fmt.Errorf("%w: expected %q, got %q", ErrInvalidStep, c.Current, name)
 	}
-	c.isolating = c.isolating || s.Isolated
-	if c.advanced {
+	c.Isolating = c.Isolating || s.Isolated
+	if c.Advanced {
 		if stopping(ctx) {
-			return c.pause(ctx, WorkerStopping)
+			return pauseStep(c, ctx, WorkerStopping)
 		}
-		if c.isolating {
-			return c.pause(ctx, StepIsolation)
+		if c.Isolating {
+			return pauseStep(c, ctx, StepIsolation)
 		}
 	}
 	c.Current = name
-	c.running = true
-	defer func() { c.running = false }()
+	c.Running = true
+	defer func() { c.Running = false }()
 	if observer(ctx) != nil {
-		defer c.observeStep(ctx, name, resumed)(&err)
+		defer observeStep(c, ctx, name, resumed)(&err)
 	}
 	if err = fn(c, resumed); err != nil {
 		return err
 	}
-	if c.stopped != nil {
-		return c.stopped
+	if c.Stopped != nil {
+		return c.Stopped
 	}
 	c.Completed = append(c.Completed, name)
-	c.Current, c.Cursor, c.advanced = "", nil, true
+	c.Current, c.Cursor, c.Advanced = "", nil, true
 	return nil
 }
 
@@ -158,12 +133,12 @@ func (c *Cursor[V]) Set(value V) error {
 	if c.state == nil {
 		return ErrInvalidStep
 	}
-	if c.state.stopped != nil {
-		return c.state.stopped
+	if c.state.Stopped != nil {
+		return c.state.Stopped
 	}
 	raw, err := marshalPayload(value)
 	if err != nil {
-		c.state.stopped = err
+		c.state.Stopped = err
 		return err
 	}
 	c.state.Cursor, c.value = raw, value
@@ -182,23 +157,23 @@ func (c *Cursor[V]) Checkpoint() error {
 // step restarts at its beginning, so its work must be safe to repeat.
 func Checkpoint(ctx context.Context) error {
 	c, _ := ctx.Value(continuationKey{}).(*continuation)
-	if c == nil || !c.running || c.closed {
+	if c == nil || !c.Running || c.Closed {
 		return ErrInvalidStep
 	}
 	if stopping(ctx) {
-		return c.pause(ctx, WorkerStopping)
+		return pauseStep(c, ctx, WorkerStopping)
 	}
-	return c.stopped
+	return c.Stopped
 }
 
 // Pause requests another attempt from inside a step. A cursorless step
 // starts over, so it should derive remaining work from durable state.
 func Pause(ctx context.Context) error {
 	c, _ := ctx.Value(continuationKey{}).(*continuation)
-	if c == nil || !c.running || c.closed {
+	if c == nil || !c.Running || c.Closed {
 		return ErrInvalidStep
 	}
-	return c.pause(ctx, PauseRequested)
+	return pauseStep(c, ctx, PauseRequested)
 }
 
 // Pause saves the next position and ends this attempt, even on a live worker.
@@ -206,7 +181,7 @@ func (c *Cursor[V]) Pause(next V) error {
 	if err := c.Set(next); err != nil {
 		return err
 	}
-	return c.state.pause(c.ctx, PauseRequested)
+	return pauseStep(c.state, c.ctx, PauseRequested)
 }
 
 // RunCursor restores a typed JSON cursor, or uses start for a new step.
@@ -231,7 +206,7 @@ func RunCursor[V any](ctx context.Context, s Step, start V, fn func(*Cursor[V]) 
 		cursor := &Cursor[V]{ctx: ctx, state: state, value: start, resumed: resumed}
 		defer func() {
 			cursor.state = nil
-			state.advanced = state.advanced || !bytes.Equal(initial, state.Cursor)
+			state.Advanced = state.Advanced || !bytes.Equal(initial, state.Cursor)
 		}()
 		return fn(cursor)
 	})
@@ -244,46 +219,12 @@ func wrappedOnly(err, target error) bool {
 }
 
 func (p *ResumePolicy[T]) finish(a *attemptResult, c *continuation, tx bool, err error) error {
-	if err == nil {
-		err = c.stopped
-	}
-	if err == nil {
-		if c.Current != "" || len(c.seen) < len(c.Completed) {
-			return fmt.Errorf("%w: missing previously recorded steps", ErrInvalidStep)
-		}
-		return nil
-	}
-	yield := wrappedOnly(err, errYield)
-	if yield && !wrappedOnly(c.stopped, errYield) {
-		return ErrInvalidStep
-	}
-	if !yield && (tx || p.DisableResumeOnError || !c.advanced) {
-		return err
-	}
-	if !yield && (errors.Is(err, ErrInvalidStep) || errors.Is(err, ErrInvalidPayload) || errors.Is(err, ErrSerialization)) {
-		return err
-	}
-	if yield {
-		err = nil
-	}
 	execution, _ := Current(a.ctx)
-	if p.MaxResumptions > 0 && execution.Resumptions >= p.MaxResumptions {
-		if err == nil {
-			return ErrResumeLimit
-		}
-		return errors.Join(ErrResumeLimit, err)
+	c.Transactional = tx
+	policy := jobrun.Resume{MaxResumptions: p.MaxResumptions, DisableResumeOnError: p.DisableResumeOnError, Wait: p.Wait, Queue: string(p.Queue), Priority: p.Priority}
+	d, err := policy.Resolve(c, execution.Resumptions, err)
+	if d.Progress != nil {
+		a.result = resolution{action: reschedule, progress: d.Progress, cause: d.Cause, wait: d.Wait, priority: d.Priority, queue: d.Queue}
 	}
-	delay := 5 * time.Second
-	if p.Wait != nil {
-		delay = p.Wait(execution.Resumptions+1, err)
-	}
-	if delay < 0 {
-		return fmt.Errorf("%w: negative resume delay", ErrInvalidStep)
-	}
-	raw, encodeErr := marshalPayload(c.progress)
-	if encodeErr != nil {
-		return encodeErr
-	}
-	a.result = resolution{action: reschedule, progress: raw, cause: err, wait: delay, priority: p.Priority, queue: string(p.Queue)}
-	return nil
+	return err
 }

@@ -64,7 +64,7 @@ type Execution struct {
 	EnqueuedAt, ScheduledAt time.Time
 }
 
-type executionKey struct{}
+type executionKey = jobrun.ExecutionKey
 
 // Current reports the innermost active job in a handler's context.
 func Current(ctx context.Context) (Execution, bool) {

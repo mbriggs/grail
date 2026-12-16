@@ -59,6 +59,7 @@ func DefaultAttempt(attempt int, counts map[string]int) int {
 }
 
 type Decision struct {
+	Progress               []byte
 	Cause                  error
 	Name, Queue            string
 	Priority               *int32

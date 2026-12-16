@@ -140,17 +140,17 @@ func (r Runner[T]) perform(attempt *attemptResult, tx pgx.Tx, c claim, handle fu
 	}
 	run := func(inner context.Context) error {
 		if steps != nil {
-			steps.transactional = tx != nil
+			steps.Transactional = tx != nil
 			if steps.Current != "" || len(steps.Completed) > 0 {
-				steps.emit(inner, ContinuationResumed, ContinuationEvent{Step: steps.Current}, 0, nil)
+				emitStep(steps, inner, ContinuationResumed, ContinuationEvent{Step: steps.Current}, 0, nil)
 			}
 			inner = context.WithValue(inner, continuationKey{}, steps)
-			defer func() { steps.closed = true }()
+			defer func() { steps.Closed = true }()
 		}
 		err := handle(inner, value)
 		// The continuation retains the pause. Hooks should see successful
 		// page work, while a pause joined with a real failure still fails.
-		if steps != nil && wrappedOnly(err, errYield) && wrappedOnly(steps.stopped, errYield) {
+		if steps != nil && wrappedOnly(err, errYield) && wrappedOnly(steps.Stopped, errYield) {
 			return nil
 		}
 		return err
@@ -158,8 +158,8 @@ func (r Runner[T]) perform(attempt *attemptResult, tx pgx.Tx, c claim, handle fu
 	err = r.AroundPerform.run(ctx, tx, &value, run)
 	if steps != nil && err != errHookSkipped {
 		if graceInterrupted(ctx, err) {
-			if !steps.transactional && steps.advanced {
-				raw, encodeErr := marshalPayload(steps.progress)
+			if !steps.Transactional && steps.Advanced {
+				raw, encodeErr := marshalPayload(steps.Progress)
 				if encodeErr != nil {
 					return decoded, encodeErr
 				}

@@ -25,7 +25,7 @@ type ContinuationEvent struct {
 	Reason         PauseReason
 }
 
-func (c *continuation) emit(ctx context.Context, kind EventKind, info ContinuationEvent, duration time.Duration, cause error) {
+func emitStep(c *continuation, ctx context.Context, kind EventKind, info ContinuationEvent, duration time.Duration, cause error) {
 	o := observer(ctx)
 	if o == nil {
 		return
@@ -35,33 +35,33 @@ func (c *continuation) emit(ctx context.Context, kind EventKind, info Continuati
 		info.LastCompleted = c.Completed[info.CompletedSteps-1]
 	}
 	execution, _ := Current(ctx)
-	o.emit(ctx, Event{Kind: kind, Execution: execution, Continuation: &info, Duration: duration, Cause: cause, InTransaction: c.transactional})
+	o.emit(ctx, Event{Kind: kind, Execution: execution, Continuation: &info, Duration: duration, Cause: cause, InTransaction: c.Transactional})
 }
 
-func (c *continuation) pause(ctx context.Context, reason PauseReason) error {
-	if c.stopped == nil {
-		c.stopped = errYield
-		c.reason = reason
-		c.emit(ctx, ContinuationInterrupted, ContinuationEvent{Step: c.Current, Reason: reason}, 0, nil)
+func pauseStep(c *continuation, ctx context.Context, reason PauseReason) error {
+	if c.Stopped == nil {
+		c.Stopped = errYield
+		c.Reason = string(reason)
+		emitStep(c, ctx, ContinuationInterrupted, ContinuationEvent{Step: c.Current, Reason: reason}, 0, nil)
 	}
-	return c.stopped
+	return c.Stopped
 }
 
 // Finish even when the step panics. The runner still owns panic recovery.
-func (c *continuation) observeStep(ctx context.Context, name string, resumed bool) func(*error) {
+func observeStep(c *continuation, ctx context.Context, name string, resumed bool) func(*error) {
 	info := ContinuationEvent{Step: name, Resumed: resumed}
 	start := time.Now()
-	c.emit(ctx, StepStarted, info, 0, nil)
+	emitStep(c, ctx, StepStarted, info, 0, nil)
 	return func(err *error) {
 		cause := *err
 		v := recover()
 		if v != nil {
 			cause = errors.New("job: step panicked")
 		} else if wrappedOnly(cause, errYield) {
-			info.Reason = c.reason
+			info.Reason = PauseReason(c.Reason)
 			cause = nil
 		}
-		c.emit(ctx, StepFinished, info, time.Since(start), cause)
+		emitStep(c, ctx, StepFinished, info, time.Since(start), cause)
 		if v != nil {
 			panic(v)
 		}
