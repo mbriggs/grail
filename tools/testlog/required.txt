@@ -139,6 +139,9 @@ github.com/mbriggs/grail/examples/sqlite.TestOriginalFailures
 github.com/mbriggs/grail/examples/sqlite.TestOriginalInFlight
 github.com/mbriggs/grail/examples/sqlite.TestOriginalPublication
 github.com/mbriggs/grail/examples/sqlite.TestAbandonedOriginal
+github.com/mbriggs/grail/examples/sqlite.TestArchiveRecovery
+github.com/mbriggs/grail/examples/sqlite.TestArchiveSnapshot
+github.com/mbriggs/grail/examples/sqlite.TestArchiveSmall
 github.com/mbriggs/grail/examples/sqlite.TestPhotoMirrorInventory
 github.com/mbriggs/grail/examples/sqlite.TestPhotoMirrorLateWrite
 github.com/mbriggs/grail/examples/sqlite.TestPhotoMirrorRecovery

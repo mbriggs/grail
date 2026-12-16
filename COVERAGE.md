@@ -1233,6 +1233,29 @@ header checks, removes 13 net production lines from the shop and adds
 93 net test lines. SQL and generated records stay unchanged. Build size,
 compile time and allocations were unmeasured.
 
+## Multipart snapshot recovery
+
+[Inventory tests](examples/sqlite/archive_test.go) run the
+[upstream S3 cases](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activestorage/test/service/s3_service_test.rb#L224-L250)
+with the [Rails S3 service](examples/sqlite/testdata/archive.rb) and its
+Ruby SDK against a loopback server. Both clients transfer identical
+3, 5 and 8 MiB objects, take the multipart path at 5 MiB and abort
+on a rejected second part or completion. The server assembles the
+manifest in order and checks part tags. The Go path also sends SHA-256
+per part. The server validates those checksums in the upload and manifest.
+
+Separate traces cut the connection during a part, cancel the caller,
+refuse cleanup, return an XML error under HTTP 200 and lose the final
+reply after committing the bytes. Go overlays removing abort or
+accepting completion without parsing the body failed the rejected-part
+and embedded-error traces respectively. A real SQLite snapshot made with
+`VACUUM INTO` reopens after restore. A duplicate save checks the
+existing bytes. Corruption blocks both retry and publication of a new
+copy. A local Moto 5.1.17 rehearsal restored all three sizes and found
+no unfinished uploads. These checks leave hosted signing, provider
+lifecycle cleanup, transfers at the size ceiling and crash durability
+of the destination filesystem unverified.
+
 ## Remote publication
 
 [SQLite Inventory](examples/sqlite/publication_test.go) runs the

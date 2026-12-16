@@ -1,0 +1,346 @@
+package sqlite
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/base64"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/mbriggs/grail/internal/testcases"
+)
+
+const sessionID = "part+a/=b"
+
+// The Ruby SDK can send parts in parallel. Assemble only the tags named
+// in the completion request, in manifest order.
+type archiveBucket struct {
+	mu                                sync.Mutex
+	fault                             string
+	parts                             map[int][]byte
+	object                            []byte
+	starts, aborts, completions, puts int
+	cancel                            context.CancelFunc
+}
+
+func (b *archiveBucket) serve(w http.ResponseWriter, r *http.Request) {
+	data, err := io.ReadAll(r.Body)
+	if err != nil {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	q := r.URL.Query()
+	w.Header().Set("Content-Type", "application/xml")
+	switch {
+	case r.Method == "GET":
+		if b.object == nil {
+			w.WriteHeader(404)
+			return
+		}
+		w.Write(b.object)
+	case r.Method == "POST" && q.Has("uploads"):
+		b.starts++
+		b.parts = make(map[int][]byte)
+		fmt.Fprintf(w, "<InitiateMultipartUploadResult><UploadId>%s</UploadId></InitiateMultipartUploadResult>", sessionID)
+	case r.Method == "PUT" && !q.Has("uploadId"):
+		b.puts++
+		if b.object != nil {
+			w.WriteHeader(412)
+			return
+		}
+		b.object = data
+	case q.Get("uploadId") != sessionID:
+		w.WriteHeader(400)
+	case r.Method == "DELETE":
+		b.aborts++
+		if b.fault == "abort" {
+			w.WriteHeader(503)
+			return
+		}
+		if b.parts == nil {
+			w.WriteHeader(404)
+			return
+		}
+		b.parts = nil
+		w.WriteHeader(204)
+	case r.Method == "PUT":
+		n, _ := strconv.Atoi(q.Get("partNumber"))
+		if n == 2 {
+			switch b.fault {
+			case "fail-part", "abort":
+				w.WriteHeader(400)
+				io.WriteString(w, "<Error><Code>InvalidPart</Code></Error>")
+				return
+			case "interrupted":
+				panic(http.ErrAbortHandler)
+			case "cancel":
+				b.cancel()
+				<-r.Context().Done()
+				return
+			}
+		}
+		sum := sha256.Sum256(data)
+		if strings.Contains(r.URL.Path, "/snapshots/") && r.Header.Get("X-Amz-Checksum-Sha256") != base64.StdEncoding.EncodeToString(sum[:]) {
+			w.WriteHeader(400)
+			return
+		}
+		b.parts[n] = data
+		w.Header().Set("ETag", fmt.Sprintf(`"p%d"`, n))
+	case r.Method == "POST":
+		b.finish(w, r, data)
+	default:
+		w.WriteHeader(400)
+	}
+}
+
+func (b *archiveBucket) finish(w http.ResponseWriter, r *http.Request, data []byte) {
+	b.completions++
+	var doc struct {
+		Parts []struct {
+			PartNumber           int
+			ETag, ChecksumSHA256 string
+		} `xml:"Part"`
+	}
+	if xml.Unmarshal(data, &doc) != nil || len(doc.Parts) != len(b.parts) {
+		w.WriteHeader(400)
+		return
+	}
+	if b.fault == "fail-complete" {
+		w.WriteHeader(400)
+		io.WriteString(w, "<Error><Code>InvalidPart</Code></Error>")
+		return
+	}
+	if b.fault == "embedded" {
+		io.WriteString(w, "  <Error><Code>InternalError</Code></Error>")
+		return
+	}
+	if b.object != nil && r.Header.Get("If-None-Match") == "*" {
+		w.WriteHeader(412)
+		return
+	}
+	var joined bytes.Buffer
+	for i, p := range doc.Parts {
+		part := b.parts[p.PartNumber]
+		sum := sha256.Sum256(part)
+		if p.PartNumber != i+1 || p.ETag != fmt.Sprintf(`"p%d"`, i+1) || len(part) == 0 || i+1 < len(doc.Parts) && len(part) != 5<<20 || strings.Contains(r.URL.Path, "/snapshots/") && p.ChecksumSHA256 != base64.StdEncoding.EncodeToString(sum[:]) {
+			w.WriteHeader(400)
+			return
+		}
+		joined.Write(part)
+	}
+	b.object = joined.Bytes()
+	b.parts = nil
+	if b.fault == "lost" {
+		panic(http.ErrAbortHandler)
+	}
+	io.WriteString(w, `<CompleteMultipartUploadResult><ETag>"done"</ETag></CompleteMultipartUploadResult>`)
+}
+
+func archiveServer(t *testing.T, b *archiveBucket) Archives {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(b.serve))
+	t.Cleanup(srv.Close)
+	return Archives{Transport: srv.Client().Transport, Bucket: srv.URL + "/shop"}
+}
+
+func archiveFile(t *testing.T, data []byte) *os.File {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "stock.sqlite")
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { f.Close() })
+	return f
+}
+
+func TestArchiveRecovery(t *testing.T) {
+	data := bytes.Repeat([]byte("inventory"), 700000)
+	src := archiveFile(t, data)
+	for _, fault := range []string{"fail-part", "interrupted", "cancel", "abort", "fail-complete", "embedded", "lost"} {
+		t.Run(fault, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			defer cancel()
+			b := &archiveBucket{fault: fault, cancel: cancel}
+			a := archiveServer(t, b)
+			digest, err := a.Save(ctx, src)
+			b.mu.Lock()
+			defer b.mu.Unlock()
+			if digest != sha256.Sum256(data) || b.aborts != 1 || b.starts != 1 {
+				t.Fatal(digest, b.starts, b.aborts, err)
+			}
+			if fault == "lost" {
+				if err != nil || !bytes.Equal(b.object, data) {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err == nil || b.object != nil {
+				t.Fatal("accepted failed upload", err)
+			}
+			if fault == "abort" {
+				if b.parts == nil || !strings.Contains(err.Error(), "abort snapshot upload") || !strings.Contains(err.Error(), "HTTP 400") {
+					t.Fatal(err)
+				}
+			} else if b.parts != nil {
+				t.Fatal("leaked upload")
+			}
+			if fault == "cancel" && !errors.Is(err, context.Canceled) {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestArchiveSnapshot(t *testing.T) {
+	ctx := t.Context()
+	a, _ := photoShop(t)
+	if _, err := a.DB.ExecContext(ctx, "CREATE TABLE documents(body BLOB);INSERT INTO documents VALUES(randomblob(6000000))"); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "export.db")
+	if _, err := a.DB.ExecContext(ctx, "VACUUM INTO ?", path); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	b := &archiveBucket{}
+	archives := archiveServer(t, b)
+	sum, err := archives.Save(ctx, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := archives.Save(ctx, f); err != nil || again != sum {
+		t.Fatal(again, err)
+	}
+	out := filepath.Join(t.TempDir(), "printer.db")
+	if err := archives.Restore(ctx, sum, out); err != nil {
+		t.Fatal(err)
+	}
+	if err := archives.Restore(ctx, sum, out); !errors.Is(err, os.ErrExist) {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var n int
+	if err := db.QueryRow("SELECT length(body) FROM documents").Scan(&n); err != nil || n != 6000000 {
+		t.Fatal(n, err)
+	}
+	b.mu.Lock()
+	b.object[0] ^= 1
+	b.mu.Unlock()
+	if _, err := archives.Save(ctx, f); err == nil {
+		t.Fatal("trusted conflicting bytes")
+	}
+	if err := archives.Restore(ctx, sum, out+".bad"); err == nil {
+		t.Fatal("published corrupt snapshot")
+	}
+	if _, err := os.Stat(out + ".bad"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+}
+
+func TestRailsArchive(t *testing.T) {
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+	dir := t.TempDir()
+	buckets := map[string]*archiveBucket{}
+	inputs := map[string][]byte{}
+	keys := []string{"small", "threshold", "large", "fail-part", "fail-complete"}
+	for _, key := range keys {
+		size := 8 << 20
+		if key == "small" {
+			size = 3 << 20
+		}
+		if key == "threshold" {
+			size = 5 << 20
+		}
+		data := bytes.Repeat([]byte("abcd1234"), size/8)
+		data[len(data)-1] = '!'
+		inputs[key] = data
+		if err := os.WriteFile(filepath.Join(dir, key), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		buckets[key] = &archiveBucket{fault: key}
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b := buckets[strings.TrimPrefix(r.URL.Path, "/shop/")]
+		if b == nil {
+			w.WriteHeader(404)
+			return
+		}
+		b.serve(w, r)
+	}))
+	defer server.Close()
+	script, err := filepath.Abs("testdata/archive.rb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"-I" + root + "/activesupport/lib", "-I" + root + "/actionpack/lib", "-I" + root + "/activestorage/lib", script, server.URL}
+	cmd := exec.CommandContext(t.Context(), "ruby", append(args, keys...)...)
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatal(err, string(out))
+	}
+	for _, key := range keys {
+		t.Run(key, func(t *testing.T) {
+			ref := buckets[key]
+			ref.mu.Lock()
+			defer ref.mu.Unlock()
+			got := &archiveBucket{fault: key}
+			_, err := archiveServer(t, got).Save(t.Context(), archiveFile(t, inputs[key]))
+			got.mu.Lock()
+			defer got.mu.Unlock()
+			if (err != nil) != strings.HasPrefix(key, "fail") || !bytes.Equal(got.object, ref.object) || got.aborts != ref.aborts || got.starts != ref.starts || got.completions != ref.completions || got.puts != ref.puts {
+				t.Fatalf("Rails %d/%d/%d/%d, Go %d/%d/%d/%d: %v", ref.starts, ref.completions, ref.aborts, ref.puts, got.starts, got.completions, got.aborts, got.puts, err)
+			}
+			if err == nil && !bytes.Equal(inputs[key], got.object) {
+				t.Fatal("object differs")
+			}
+		})
+	}
+}
+
+func TestArchiveSmall(t *testing.T) {
+	src := archiveFile(t, []byte("printer"))
+	b := &archiveBucket{}
+	shop := archiveServer(t, b)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := shop.Save(ctx, src); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if sum, err := shop.Save(t.Context(), src); err != nil || sum != sha256.Sum256([]byte("printer")) {
+			t.Fatal(sum, err)
+		}
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.puts != 2 || b.starts != 0 || string(b.object) != "printer" {
+		t.Fatal(b.puts, b.starts)
+	}
+}

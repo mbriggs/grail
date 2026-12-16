@@ -1998,6 +1998,16 @@ the ability to discard a partial response after revocation or transfer
 failure. The ETag protects the interval between those requests. It
 does not authenticate the original upload. Keep keys immutable.
 
+[Database snapshots](examples/sqlite/README.md#archive-an-inventory-snapshot)
+use a separate private prefix. Rails delegates multipart uploads to
+the Ruby SDK. The shop sends one part at a time through the existing
+signing transport, keeping SDK dependencies in the reference bundle.
+For an 8 MiB copy, a lost completion reply can leave the full snapshot
+available. Check the stored bytes against the local digest before
+accepting that result. This adds a local hash pass and can cost a full
+download. It avoids treating a multipart ETag as a file checksum.
+Keep the 5 MiB photo limit independent of archive size.
+
 ### D66. Which SQLite jobs can a batched clear remove?
 
 Keep the original job ID for external deduplication. Limit each clear to

@@ -126,9 +126,12 @@ handlers for streaming and other paths where they are simpler.
   ranges, cancellation, missing objects and revocation in flight.
   [Remote publication](../COVERAGE.md#remote-publication) covers
   checksum mismatch, uncertain PUTs, rollback and abandoned originals.
-  Next compare Active Storage multipart upload and recovery. Exercise
-  interrupted parts, failed completion, lost acknowledgements and abort
-  cleanup on an object larger than one part. Keep photo limits intact.
+  [Multipart snapshots](../COVERAGE.md#multipart-snapshot-recovery)
+  cover interrupted parts, uncertain completion, aborts and restoration.
+  Next drive the SQLite gallery through an actual Trix form submission.
+  Exercise browser drag ordering, caption edits, revoked photos and
+  stale writes through the request boundary. Compare saved display and
+  editor HTML with Action Text.
 
 ## 4. Release readiness
 

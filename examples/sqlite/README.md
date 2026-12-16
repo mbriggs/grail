@@ -663,6 +663,51 @@ SQLite INTEGER maps to int64. Unknown numeric declarations and untyped columns u
 
 SQLite RETURNING reports the row before AFTER triggers run. When Grail increments lock_version, leave that column out of trigger writes. Reload inside the same transaction if a caller needs values assigned by an AFTER trigger.
 
+## Archive an inventory snapshot
+
+A shop can send a consistent copy to a private bucket while sales
+continue. Use SQLite's `VACUUM INTO` to make a new file in a private
+directory. Copying the live database file can miss committed WAL pages.
+The snapshot includes the entire database, including queued work and
+private tokens. Restrict access to the same operators who can read the
+live file. It does not include photo bytes held elsewhere.
+
+```go
+if _, err := db.ExecContext(ctx, "VACUUM INTO ?", path); err != nil {
+    return err
+}
+file, err := os.Open(path)
+if err != nil {
+    return err
+}
+defer file.Close()
+archives := Archives{Transport: signingTransport, Bucket: bucketURL}
+digest, err := archives.Save(ctx, file)
+if err != nil {
+    return err
+}
+return archives.Restore(ctx, digest, newPath)
+```
+
+Use a trusted HTTPS bucket URL without a query string. The transport
+signs requests for the private `snapshots/` prefix. Allow conditional PUT,
+multipart creation, part upload, conditional completion, abort and GET.
+Set an operation deadline. Keep the source file unchanged until success.
+Store the returned SHA-256 with the export record only after success.
+
+[Archives](archive.go) switches to sequential 5 MiB parts at 5 MiB.
+It accepts up to 10,000 parts. Repeating Save can transfer the file again.
+If a competing writer won or the completion reply was lost, the shop
+accepts only a byte stream matching the expected digest. After failure
+it attempts to abort the known upload even if the caller canceled.
+Configure bucket cleanup of incomplete uploads for process exits, lost
+creation replies and failed aborts.
+
+Restore verifies a private temporary copy before linking it at a fresh
+path on a filesystem supporting hard links. Choose a path with no SQLite
+sidecars. Verify schema and application compatibility before opening
+the copy. Keep workers disabled on read replicas to avoid replaying jobs.
+
 ## Shared product photos
 
 [Photos](photos.go) keeps originals and thumbnails in a private local

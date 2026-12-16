@@ -2,6 +2,7 @@ source "https://rubygems.org"
 
 # Resolve globalid and rails-dom-testing against the same checkout as the probes.
 gem "activesupport", path: "../../../rails/activesupport"
+gem "aws-sdk-s3"
 gem "connection_pool"
 gem "date"
 gem "erubi"
