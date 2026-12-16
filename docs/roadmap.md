@@ -226,9 +226,11 @@ handlers for streaming and other paths where they are simpler.
   [Recipient selection](../COVERAGE.md#mailbox-recipients) compares
   first-match routing, forwarding hops and blind recipients. Stockroom
   separately requires one To address and an active subscription token.
-  Next compare Action Mailer inline image previews with a browser
-  rendering of a ticket reply. Check missing and repeated content IDs,
-  external image requests, blind recipients and unchanged delivery bytes.
+  [Browser mail previews](../COVERAGE.md#inline-mail-previews) compare
+  inline images with Action Mailer and check both alternatives in Chromium.
+  Next audit [scoped creation](record.md) against Rails. Separate defaults
+  for a draft from attributes used for lookup, direct inserts and bulk
+  operations. Compare overrides and owner boundaries on both engines.
 
 ## 4. Release readiness
 

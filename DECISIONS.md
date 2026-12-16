@@ -2721,6 +2721,23 @@ are meaningful. Stockroom deliberately accepts just one To field with a
 single token-bearing address. Neither the sender nor a matched route
 identifies an authorized user.
 
+### D99. Where should a browser preview run?
+
+Mount `preview.New(message)` from `mailer/preview` in the development
+server. An explicit route takes the place of class discovery. The
+sending package keeps HTTP and the HTML parser out of its build.
+The application chooses which synthetic examples to expose.
+
+Rails rewrites matching source strings in an HTML part. A probe also
+rewrote a sample attribute in visible prose. Resolve only HTML image
+source attributes in a parsed copy. Parsing can normalize markup.
+Store the prepared tree and Base64 images once per example. Repeated
+references still cost response bytes. Limit the preview to the body,
+keep the delivery message intact and give each response a sandbox
+policy. [Browser tests](COVERAGE.md#inline-mail-previews) cover the
+trusted outbound case. The ticket desk separately authorizes and
+rebuilds inbound content.
+
 ## Pending
 
 None.

@@ -431,6 +431,8 @@ github.com/mbriggs/grail/mailer.TestSMTP
 github.com/mbriggs/grail/mailer.TestFileDelivery
 github.com/mbriggs/grail/mailer.TestConcurrentFileDelivery
 github.com/mbriggs/grail/mailer.TestTicketReply
+github.com/mbriggs/grail/mailer/preview.TestPreview
+github.com/mbriggs/grail/mailer/preview.TestPreviewParts
 github.com/mbriggs/grail/mailer.TestSQLiteCapture
 github.com/mbriggs/grail/mailer.TestSQLiteDeliveryAck
 github.com/mbriggs/grail/mailer.TestSQLiteDeliveryMigration

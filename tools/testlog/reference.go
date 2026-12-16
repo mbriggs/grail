@@ -10,11 +10,11 @@ import (
 // comparison can need multiple dependencies or consult one several times.
 var referenceMinimum = map[string]int{
 	"GRAIL_ACTIVE_SUPPORT_LIB": 11,
-	"GRAIL_RAILS_ROOT":         136,
+	"GRAIL_RAILS_ROOT":         137,
 	"GRAIL_SOLID_CABLE_ROOT":   1,
 	"GRAIL_SOLID_CACHE_ROOT":   3,
 	"GRAIL_SOLID_QUEUE_ROOT":   8,
-	"GRAIL_PLAYWRIGHT":         38,
+	"GRAIL_PLAYWRIGHT":         39,
 }
 
 // These browser tests also use the Rails checkout. Excluding browser

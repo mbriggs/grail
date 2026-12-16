@@ -5117,6 +5117,23 @@ alone, checks the subscription survives and then cancels through To.
 The checks cover canonical net/mail headers. They establish neither
 envelope recipients nor sender identity.
 
+### Inline mail previews
+
+[Preview checks](mailer/preview/preview_test.go) compare parsed image
+sources with the live Rails interceptor for repeated CID references,
+a missing part and an ordinary URL. Check display text separately.
+The Go test verifies that delivery inputs stay unchanged, CID links
+survive MIME encoding and simultaneous requests see the same snapshot
+after the original image buffer changes.
+
+[Chromium](mailer/preview/testdata/preview.mjs) decodes the two one-pixel
+images, leaves missing and remote images unloaded, checks script blocking
+and requests the plain alternative. Neither the preview server nor a
+second local origin saw a tracking request. Allowing HTTP images in
+a Go overlay failed the browser check. This covers development previews
+of trusted messages. It does not establish how email clients render
+the wire format or protect arbitrary inbound HTML.
+
 ## Work remaining
 
 The [application parity audit](docs/parity.md) distinguishes public paths,

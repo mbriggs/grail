@@ -87,6 +87,34 @@ without HTML. The caller must include the referenced parts. Files can
 share names. The wire groups inline files with the body before downloads,
 preserving order within each group. Capture keeps the original order.
 
+## Browser previews
+
+Mount a synthetic message in a development-only route. Import
+`github.com/mbriggs/grail/mailer/preview` in the development server.
+
+```go
+handler, err := preview.New(ticketReply)
+if err != nil {
+    return err
+}
+mux.Handle("GET /dev/mail/ticket", handler)
+```
+
+The default page shows the HTML body when available. Request
+`/dev/mail/ticket?part=text/plain` for the text alternative. Missing
+parts return 404. Rebuild the handler when the example changes.
+
+The handler resolves HTML image sources using PNG, JPEG, GIF and WebP
+inline attachments. Missing IDs and unsupported formats stay unresolved.
+Each occurrence of a resolved image adds its Base64 data to the page.
+Duplicate attachment IDs fail at setup. The handler serves only bodies.
+The delivery message keeps its original CID links.
+
+Use trusted outbound templates with synthetic data. The handler adds
+a sandbox policy and restricts images to data URLs. It does no HTML
+sanitization or access control. Keep it away from inbound messages,
+live reset links and production captures.
+
 ## SMTP submission
 
 Give `SendSMTP` an open `*smtp.Client` from Go's `net/smtp`. The application
