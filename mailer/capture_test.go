@@ -22,7 +22,7 @@ import (
 func TestCapture(t *testing.T) {
 	db := testdb.Postgres(t, job.Migrations())
 	ctx := t.Context()
-	letter := mailer.Message{Recipient: "reader@example.org", Subject: "Tea", Body: "Ready"}
+	letter := mailer.Message{To: []mail.Address{{Address: "reader@example.org"}}, Subject: "Tea", Body: "Ready"}
 	capture := func(tx pgx.Tx) error { return mailer.Capture(ctx, tx, 42, letter) }
 	tx, err := db.Begin(ctx)
 	if err != nil {
@@ -66,8 +66,8 @@ func TestCaptureUpgrade(t *testing.T) {
 	_, err := db.Exec(ctx, "INSERT INTO grail_jobs.deliveries(job_id,recipient,subject,body) VALUES(2,'old@example.org','Tea','Ready')")
 	check(err)
 	check(r.Migrate(ctx))
-	plain := mailer.Message{Recipient: "old@example.org", Subject: "Tea", Body: "Ready"}
-	rich := mailer.Message{Recipient: "ada@example.org", RecipientName: "Ada", Subject: "Café", Body: "3 < 4", HTML: "<p>3 &lt; 4</p>", From: "tea@example.org", FromName: "Tea Co", ReplyTo: "shop@example.org", ReplyToName: "Shop", ID: "a@example.org", Attachments: []mailer.Attachment{
+	plain := mailer.Message{To: []mail.Address{{Address: "old@example.org"}}, Subject: "Tea", Body: "Ready"}
+	rich := mailer.Message{To: []mail.Address{{Address: "ada@example.org", Name: "Ada"}}, Subject: "Café", Body: "3 < 4", HTML: "<p>3 &lt; 4</p>", From: mail.Address{Address: "tea@example.org", Name: "Tea Co"}, ReplyTo: mail.Address{Address: "shop@example.org", Name: "Shop"}, ID: "a@example.org", Attachments: []mailer.Attachment{
 		{Name: "茶.bin", Type: "application/octet-stream", Data: []byte{0, 255, 0}},
 		{Name: "empty.txt", Type: "text/plain; charset=utf-8", Data: []byte{}},
 	}}
@@ -79,7 +79,7 @@ func TestCaptureUpgrade(t *testing.T) {
 	check(capture(3, empty))
 	check(r.To(ctx, 2))
 	check(r.Migrate(ctx))
-	if err := capture(1, mailer.Message{Recipient: plain.Recipient, Attachments: []mailer.Attachment{{Name: "bad\xff"}}}); err == nil {
+	if err := capture(1, mailer.Message{To: plain.To, Attachments: []mailer.Attachment{{Name: "bad\xff"}}}); err == nil {
 		t.Fatal("lossy attachment name")
 	}
 	check(capture(1, rich))
@@ -101,7 +101,7 @@ func TestInlineCapture(t *testing.T) {
 	ctx := t.Context()
 	image := mailer.Inline("badge.png", "image/png", []byte{0, 255})
 	file := mailer.Attachment{Name: "badge.png", Type: "application/octet-stream", Data: []byte("original")}
-	m := mailer.Message{Recipient: "reader@example.org", Body: "Tea", Subject: "Tea", HTML: "<p>Tea</p>", Attachments: []mailer.Attachment{file, image}}
+	m := mailer.Message{To: []mail.Address{{Address: "reader@example.org"}}, Body: "Tea", Subject: "Tea", HTML: "<p>Tea</p>", Attachments: []mailer.Attachment{file, image}}
 	capture := func(msg mailer.Message) error {
 		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return mailer.Capture(ctx, tx, 1, msg) })
 	}
@@ -110,7 +110,7 @@ func TestInlineCapture(t *testing.T) {
 		{HTML: m.HTML, Attachments: []mailer.Attachment{image, image}},
 		{HTML: m.HTML, Attachments: []mailer.Attachment{{ContentID: "bad"}}},
 	} {
-		bad.Recipient = m.Recipient
+		bad.To = m.To
 		if err := capture(bad); err == nil {
 			t.Fatal("accepted invalid inline message")
 		}
@@ -138,7 +138,7 @@ func TestSingleFormatCapture(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		msg, err := v.Render(greeting{}, "Tea & cake", mailer.Message{Recipient: "ada@example.org", From: "shop@example.org", ID: "welcome@example.org", Subject: "Welcome"})
+		msg, err := v.Render(greeting{}, "Tea & cake", mailer.Message{To: []mail.Address{{Address: "ada@example.org"}}, From: mail.Address{Address: "shop@example.org"}, ID: "welcome@example.org", Subject: "Welcome"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -238,7 +238,8 @@ func TestRecipientMigration(t *testing.T) {
 	store := func(id int64, m mailer.Message) error {
 		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return mailer.Capture(ctx, tx, id, m) })
 	}
-	if err := store(1, mailer.Message{Recipient: "reader@example.org", Bcc: []mail.Address{}}); err != nil {
+	single := mailer.Message{To: []mail.Address{{Name: "Reader", Address: "reader@example.org"}}, Bcc: []mail.Address{}}
+	if err := store(1, single); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.To(ctx, 2); err != nil {
@@ -264,7 +265,7 @@ func TestRecipientMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := mailer.All(ctx, db)
-	if err != nil || len(got) != 2 || !reflect.DeepEqual(got[1], blind) {
+	if err != nil || len(got) != 2 || !reflect.DeepEqual(got[0].To, single.To) || !reflect.DeepEqual(got[1], blind) {
 		t.Fatal("lost private envelope", err)
 	}
 }

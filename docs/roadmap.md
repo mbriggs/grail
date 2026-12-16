@@ -23,15 +23,6 @@ release criteria. Reproduce any new release blocker before changing code.
 Recheck [request tracing and shutdown](parity.md#request-tracing-and-shutdown)
 when changing startup or the worker boundary.
 
-### Remove pre-release compatibility code
-
-Before the first onboarding pass, give new apps one current path for
-each workflow. Remove superseded APIs and their callers together.
-
-- [ ] **Addresses.** Give `mailer.Message` one representation for each
-  address role. Exercise single and multiple recipients, display names,
-  reply routing, Bcc privacy, capture and queued delivery on both engines.
-
 ## 3. Deliver reusable workflows
 
 - [ ] **Upload and delivery.** Extract the local disk path for authorized

@@ -455,10 +455,10 @@ func TestRailsRestockPreview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	preview.FromName = "Tea, Inc."
-	preview.RecipientName = "Renée"
-	preview.ReplyTo = "returns@example.org"
-	preview.ReplyToName = "Returns"
+	preview.From.Name = "Tea, Inc."
+	preview.To[0].Name = "Renée"
+	preview.ReplyTo.Address = "returns@example.org"
+	preview.ReplyTo.Name = "Returns"
 	plain, err := preview.Encode(time.Now())
 	if err != nil {
 		t.Fatal(err)

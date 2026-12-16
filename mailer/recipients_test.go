@@ -18,7 +18,7 @@ import (
 
 func ticketReply() mailer.Message {
 	return mailer.Message{
-		From: "desk@example.org", ID: "ticket-74@example.org", Subject: "Re: ticket 74", Body: "Fixed",
+		From: mail.Address{Address: "desk@example.org"}, ID: "ticket-74@example.org", Subject: "Re: ticket 74", Body: "Fixed",
 		To:  []mail.Address{{Name: "Renée", Address: "owner@example.org"}, {Name: "Doe, Jo", Address: "jo@example.org"}},
 		Cc:  []mail.Address{{Address: "team@example.org"}, {Address: "help@example.org"}},
 		Bcc: []mail.Address{{Name: "Private watcher", Address: "archive@example.org"}, {Address: "secret@example.org"}},
@@ -40,7 +40,7 @@ func TestRecipientLists(t *testing.T) {
 		}
 		checkRecipients(t, msg, dest)
 	}
-	m.Recipient, m.RecipientName, m.To = "owner@example.org", "Renée", nil
+	m.To = m.To[:1]
 	checkRecipients(t, m, slices.Delete(want, 1, 2))
 }
 
@@ -64,11 +64,7 @@ func checkRecipients(t *testing.T, m mailer.Message, want []string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	to := m.To
-	if m.Recipient != "" {
-		to = []mail.Address{{Address: m.Recipient, Name: m.RecipientName}}
-	}
-	for name, list := range map[string][]mail.Address{"To": to, "Cc": m.Cc} {
+	for name, list := range map[string][]mail.Address{"To": m.To, "Cc": m.Cc} {
 		if len(list) == 0 {
 			if _, ok := parsed.Header[name]; ok {
 				t.Fatal(name)
@@ -90,8 +86,8 @@ func checkRecipients(t *testing.T, m mailer.Message, want []string) {
 func TestRecipientErrors(t *testing.T) {
 	for _, mutate := range []func(*mailer.Message){
 		func(m *mailer.Message) { m.To, m.Cc, m.Bcc = nil, nil, nil },
-		func(m *mailer.Message) { m.Recipient = "extra@example.org" },
-		func(m *mailer.Message) { m.RecipientName = "dangling" },
+		func(m *mailer.Message) { m.To = append(m.To, mail.Address{}) },
+		func(m *mailer.Message) { m.To = append(m.To, mail.Address{Name: "dangling"}) },
 		func(m *mailer.Message) { m.Cc[1].Name = "a\r\nBcc: private" },
 		func(m *mailer.Message) { m.To[1].Address = "x@example.org,y@example.org" },
 		func(m *mailer.Message) { m.Bcc[1].Address = "secret\x00@example.org" },

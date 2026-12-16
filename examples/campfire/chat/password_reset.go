@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"net/mail"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -59,7 +60,7 @@ func PasswordResetHandler(origin string) job.Handler {
 			return err
 		}
 		return mailer.Capture(ctx, tx, id, mailer.Message{
-			Recipient: req.Email, Subject: "Reset your password",
+			To: []mail.Address{{Address: req.Email}}, Subject: "Reset your password",
 			Body: origin + "/session/password_resets/" + token + "\n\nThis link will work for 15 minutes.",
 		})
 	})

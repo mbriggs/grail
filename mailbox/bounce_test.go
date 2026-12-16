@@ -70,10 +70,12 @@ func deskBounce(t *testing.T) bounceResult {
 	var result bounceResult
 	check(db.QueryRow(ctx, "SELECT status FROM grail_mailbox.inbound_emails").Scan(&result.Status))
 	send := func(ctx context.Context, tx pgx.Tx, id, ticket int64) error {
-		msg := mailer.Message{From: "desk@example.org", Subject: "Your email was not delivered", Body: "Ticket closed", AutoReply: true, ID: fmt.Sprintf("rejected-%d@example.org", id)}
-		if err := tx.QueryRow(ctx, "SELECT email FROM owners WHERE id=$1 FOR SHARE", ticket).Scan(&msg.Recipient); err != nil {
+		msg := mailer.Message{From: mail.Address{Address: "desk@example.org"}, Subject: "Your email was not delivered", Body: "Ticket closed", AutoReply: true, ID: fmt.Sprintf("rejected-%d@example.org", id)}
+		var owner string
+		if err := tx.QueryRow(ctx, "SELECT email FROM owners WHERE id=$1 FOR SHARE", ticket).Scan(&owner); err != nil {
 			return err
 		}
+		msg.To = []mail.Address{{Address: owner}}
 		return mailer.Capture(ctx, tx, id, msg)
 	}
 	worked, err := notices.WorkOneTx(ctx, db, send)
@@ -87,7 +89,7 @@ func deskBounce(t *testing.T) bounceResult {
 		t.Fatal(messages)
 	}
 	m := messages[0]
-	result.Replies = append(result.Replies, []string{m.Recipient, m.Subject})
+	result.Replies = append(result.Replies, []string{m.To[0].Address, m.Subject})
 	wire, err := m.Encode(time.Unix(0, 0))
 	check(err)
 	process(wire)

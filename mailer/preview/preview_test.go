@@ -35,7 +35,7 @@ func ticket(t *testing.T) mailer.Message {
 		t.Fatal(err)
 	}
 	return mailer.Message{
-		From: "agent@desk.test", Recipient: "owner@desk.test", Bcc: []mail.Address{{Address: "blind@desk.test"}},
+		From: mail.Address{Address: "agent@desk.test"}, To: []mail.Address{{Address: "owner@desk.test"}}, Bcc: []mail.Address{{Address: "blind@desk.test"}},
 		ID: "ticket-74@desk.test", Subject: "Private headers", Body: "Ticket <img src=/plain>",
 		HTML: `<!doctype html><title>Ticket</title><script>document.title="executed"</script>
  <img src="cid:pixel@desk.test"><img SRC='CID:pixel@desk.test'>

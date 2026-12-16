@@ -91,7 +91,7 @@ func FuzzAttachment(f *testing.F) {
 }
 
 func receiptMessage(body string, data []byte) mailer.Message {
-	return mailer.Message{ID: "order@shop.test", From: "store@shop.test", Recipient: "ada@shop.test", Subject: "Order", Body: body,
+	return mailer.Message{ID: "order@shop.test", From: mail.Address{Address: "store@shop.test"}, To: []mail.Address{{Address: "ada@shop.test"}}, Subject: "Order", Body: body,
 		Attachments: []mailer.Attachment{{Name: "receipt.bin", Type: "application/octet-stream", Data: data}},
 	}
 }
@@ -156,7 +156,7 @@ func TestMIMEDelivery(t *testing.T) {
 
 func ticketMessage(t testing.TB, html bool, files int) ([]byte, []ticketPart) {
 	t.Helper()
-	msg := mailer.Message{From: "ada@shop.test", Recipient: "tickets@example.org", ID: "help@shop.test", Subject: "Delivery", Body: "Tea = 茶"}
+	msg := mailer.Message{From: mail.Address{Address: "ada@shop.test"}, To: []mail.Address{{Address: "tickets@example.org"}}, ID: "help@shop.test", Subject: "Delivery", Body: "Tea = 茶"}
 	want := []ticketPart{{"text/plain", "", "", []byte(msg.Body)}}
 	if html {
 		msg.HTML = "<b>Tea &amp; 茶</b>"
@@ -275,7 +275,7 @@ func TestTicketDelivery(t *testing.T) {
 	truncated := wire[:bytes.LastIndex(wire, []byte("\r\n--"))]
 
 	msg := receiptMessage("too many", nil)
-	msg.Recipient = "tickets@example.org"
+	msg.To[0].Address = "tickets@example.org"
 	msg.Attachments = slices.Repeat(msg.Attachments, 7)
 	many, err := msg.Encode(time.Unix(0, 0))
 	if err != nil {
@@ -463,7 +463,7 @@ func relatedMessage(t *testing.T, label string, extra ...mailer.Attachment) []by
 	t.Helper()
 	image := mailer.Inline("photo.png", "image/png", []byte(label))
 	image.ContentID = "photo@shop.test"
-	msg := mailer.Message{From: "ada@shop.test", Recipient: "tickets@example.org", ID: "reply@shop.test", Subject: "Help", Body: "Photo", HTML: `<img src="cid:photo@shop.test">`, Attachments: append([]mailer.Attachment{image}, extra...)}
+	msg := mailer.Message{From: mail.Address{Address: "ada@shop.test"}, To: []mail.Address{{Address: "tickets@example.org"}}, ID: "reply@shop.test", Subject: "Help", Body: "Photo", HTML: `<img src="cid:photo@shop.test">`, Attachments: append([]mailer.Attachment{image}, extra...)}
 	raw, err := msg.Encode(time.Unix(0, 0))
 	if err != nil {
 		t.Fatal(err)

@@ -2,6 +2,7 @@ package inventory
 
 import (
 	"errors"
+	"net/mail"
 	"os"
 	"strings"
 	"testing"
@@ -35,8 +36,8 @@ func TestSubscriptionRecipient(t *testing.T) {
 	if err != nil || sub.Email != address {
 		t.Fatal("expected a single normalized recipient", err)
 	}
-	letter := mailer.Message{From: "alerts@example.org", ID: "restock@example.org"}
-	letter.Recipient = sub.Email
+	letter := mailer.Message{From: mail.Address{Address: "alerts@example.org"}, ID: "restock@example.org"}
+	letter.To = []mail.Address{{Address: sub.Email}}
 	if _, err := letter.Encode(sub.CreatedAt); err != nil {
 		t.Fatal(err)
 	}

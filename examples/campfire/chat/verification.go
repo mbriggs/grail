@@ -6,6 +6,7 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"net/mail"
 	"net/url"
 	"sync"
 	"time"
@@ -99,7 +100,7 @@ func (i Invitations) delivery(origin string) func(context.Context, pgx.Tx, int64
 			}
 			page.Link = fmt.Sprintf("%s/join/%s?verification_token=%s", origin, req.Code, token)
 		}
-		msg, err := views.Render(struct{}{}, page, mailer.Message{Recipient: req.Email, Subject: subject})
+		msg, err := views.Render(struct{}{}, page, mailer.Message{To: []mail.Address{{Address: req.Email}}, Subject: subject})
 		if err != nil {
 			return err
 		}

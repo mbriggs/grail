@@ -20,21 +20,18 @@ import (
 )
 
 // Message carries text or HTML or both, and ordered attachments.
-// Use Recipient and RecipientName for one To address or supply To.
-// Cc and Bcc work with either form. Only Destinations includes Bcc on delivery.
+// Only Destinations includes Bcc on delivery.
 // An empty Body with nonempty HTML sends only HTML. Addresses are bare.
 // Encode also requires From and a stable ID in local@domain form.
 type Message struct {
-	Recipient, Subject, Body string
-	RecipientName, FromName  string
-	To, Cc, Bcc              []mail.Address
-	ReplyTo, ReplyToName     string
-	From, ID                 string
-	AutoReply                bool     // Mark an automatic response and use a null SMTP reverse path.
-	InReplyTo                string   // Bare parent message ID.
-	References               []string // Bare ancestor IDs, oldest first.
-	HTML                     template.HTML
-	Attachments              []Attachment
+	From, ReplyTo     mail.Address
+	To, Cc, Bcc       []mail.Address
+	ID, Subject, Body string
+	AutoReply         bool     // Mark an automatic response and use a null SMTP reverse path.
+	InReplyTo         string   // Bare parent message ID.
+	References        []string // Bare ancestor IDs, oldest first.
+	HTML              template.HTML
+	Attachments       []Attachment
 }
 
 type Attachment struct {
@@ -87,13 +84,13 @@ func (l Message) encode(at time.Time, headers string) ([]byte, error) {
 	if err := l.checkThread(); err != nil {
 		return nil, err
 	}
-	from, err := address(l.From, l.FromName)
+	from, err := address(l.From.Address, l.From.Name)
 	if err != nil {
 		return nil, err
 	}
 	var reply string
-	if l.ReplyTo != "" || l.ReplyToName != "" {
-		addr, err := address(l.ReplyTo, l.ReplyToName)
+	if l.ReplyTo != (mail.Address{}) {
+		addr, err := address(l.ReplyTo.Address, l.ReplyTo.Name)
 		if err != nil {
 			return nil, err
 		}

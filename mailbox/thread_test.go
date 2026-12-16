@@ -92,10 +92,12 @@ func TestTicketThread(t *testing.T) {
 	_, err = db.Exec(ctx, "UPDATE tickets SET owner='owner@example.org' WHERE id=74")
 	check(err)
 	send := func(ctx context.Context, tx pgx.Tx, id int64, r response) error {
-		msg := mailer.Message{From: "desk@example.org", ID: "answer@example.org", Subject: "Ticket update", Body: "Fixed", InReplyTo: r.Parent, References: r.Ancestors}
-		if err := tx.QueryRow(ctx, "SELECT owner FROM tickets WHERE id=$1 FOR SHARE", r.Ticket).Scan(&msg.Recipient); err != nil {
+		msg := mailer.Message{From: mail.Address{Address: "desk@example.org"}, ID: "answer@example.org", Subject: "Ticket update", Body: "Fixed", InReplyTo: r.Parent, References: r.Ancestors}
+		var owner string
+		if err := tx.QueryRow(ctx, "SELECT owner FROM tickets WHERE id=$1 FOR SHARE", r.Ticket).Scan(&owner); err != nil {
 			return err
 		}
+		msg.To = []mail.Address{{Address: owner}}
 		return mailer.Capture(ctx, tx, id, msg)
 	}
 	if worked, err := replies.WorkOneTx(ctx, db, send); err != nil || !worked {

@@ -1231,9 +1231,13 @@ attachment size policy in the application.
 
 Use [To, Cc and Bcc](mailer/README.md#shared-messages) for one shared
 message. A ticket reply can copy a team and privately include an archive.
-Keep Recipient for the simple case and reject ambiguous combinations
-with To. Use standard Go address values so a caller never needs to quote
-display names or split a header. Destinations preserves the order and
+Use `To: []mail.Address{{Address: user.Email}}` even for one recipient.
+This costs a longer literal in reset jobs. A second spelling required
+both callers and capture code to reconcile two possible destinations.
+Using `mail.Address` for From and ReplyTo also keeps each display name
+with its address. The message now has five address fields instead of nine.
+Capture maps one To address to the scalar columns so the recipient-list
+migration remains reversible for simple deliveries. Destinations preserves the order and
 duplicates used by Ruby Mail. The application owns list membership.
 Separating the envelope from encoded bytes means a MIME-only sender
 cannot deliver blind copies. Never make Bcc visible as a workaround.

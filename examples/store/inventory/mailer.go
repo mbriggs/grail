@@ -5,6 +5,7 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"net/mail"
 	"net/url"
 	"strings"
 	"sync"
@@ -65,9 +66,9 @@ func (m RestockMailer) message(e restock, base string) (mailer.Message, error) {
 		Stop:    base + "/unsubscribe/" + url.PathEscape(s.Token),
 	}
 	return views.Render(m, page, mailer.Message{
-		Recipient: s.Email,
-		ReplyTo:   "stop+" + s.Token + "@" + m.domain(),
-		Subject:   subjectName(e.ProductID, e.Name) + " is back in stock",
+		To:      []mail.Address{{Address: s.Email}},
+		ReplyTo: mail.Address{Address: "stop+" + s.Token + "@" + m.domain()},
+		Subject: subjectName(e.ProductID, e.Name) + " is back in stock",
 	})
 }
 
@@ -80,7 +81,7 @@ func (m RestockMailer) compose(id int64, event restock) (mailer.Message, error) 
 	if err != nil {
 		return mailer.Message{}, err
 	}
-	msg.From = m.From
+	msg.From.Address = m.From
 	msg.ID = fmt.Sprintf("restock-%d@%s", id, m.domain())
 	return msg, nil
 }

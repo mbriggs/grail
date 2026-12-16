@@ -14,7 +14,7 @@ import (
 )
 
 func example() Message {
-	return Message{Recipient: "ada@example.org", Subject: "Café 茶", Body: "First\n" + strings.Repeat("茶 ", 100), From: "alerts@example.org", ID: "restock-23@example.org"}
+	return Message{To: []mail.Address{{Address: "ada@example.org"}}, Subject: "Café 茶", Body: "First\n" + strings.Repeat("茶 ", 100), From: mail.Address{Address: "alerts@example.org"}, ID: "restock-23@example.org"}
 }
 
 // Inspect decoded parts, independent of random MIME boundaries.
@@ -50,7 +50,7 @@ func TestMessage(t *testing.T) {
 				t.Fatal(when, err)
 			}
 			subject, err := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject"))
-			if err != nil || subject != l.Subject || msg.Header.Get("Message-ID") != "<"+l.ID+">" || msg.Header.Get("To") != l.Recipient || msg.Header.Get("From") != l.From {
+			if err != nil || subject != l.Subject || msg.Header.Get("Message-ID") != "<"+l.ID+">" || msg.Header.Get("To") != l.To[0].Address || msg.Header.Get("From") != l.From.Address {
 				t.Fatal(msg.Header, err)
 			}
 			body := readPart(t, msg.Header.Get("Content-Type"), msg.Header.Get("Content-Transfer-Encoding"), msg.Body)
@@ -165,16 +165,16 @@ func TestInvalidHeaders(t *testing.T) {
 		func(l *Message) { l.Body += "\xff" },
 		func(l *Message) { l.HTML += "\xff" },
 		func(l *Message) { l.Subject += extra },
-		func(l *Message) { l.Recipient += extra },
-		func(l *Message) { l.From += extra },
-		func(l *Message) { l.FromName = extra },
-		func(l *Message) { l.RecipientName = "\xff" },
-		func(l *Message) { l.ReplyTo = "a@example.org" + extra },
-		func(l *Message) { l.ReplyToName = "No address" },
-		func(l *Message) { l.ReplyTo = "a@example.org"; l.ReplyToName = extra },
-		func(l *Message) { l.RecipientName = strings.Repeat("茶", 300) },
+		func(l *Message) { l.To[0].Address += extra },
+		func(l *Message) { l.From.Address += extra },
+		func(l *Message) { l.From.Name = extra },
+		func(l *Message) { l.To[0].Name = "\xff" },
+		func(l *Message) { l.ReplyTo.Address = "a@example.org" + extra },
+		func(l *Message) { l.ReplyTo.Name = "No address" },
+		func(l *Message) { l.ReplyTo.Address = "a@example.org"; l.ReplyTo.Name = extra },
+		func(l *Message) { l.To[0].Name = strings.Repeat("茶", 300) },
 		func(l *Message) { l.ID += "> <new@example.org" },
-		func(l *Message) { l.Recipient = "a@example.org, b@example.org" },
+		func(l *Message) { l.To[0].Address = "a@example.org, b@example.org" },
 		func(l *Message) { l.Subject = strings.Repeat("s", 1000) },
 		func(l *Message) { l.Attachments[0].Name = "../secret" },
 		func(l *Message) { l.Attachments[0].Name += extra },
@@ -227,10 +227,10 @@ func FuzzSubject(f *testing.F) {
 
 func TestAddresses(t *testing.T) {
 	m := example()
-	m.FromName = "Tea, Inc."
-	m.RecipientName = "Renée"
-	m.ReplyTo = "returns@example.org"
-	m.ReplyToName = "Returns"
+	m.From.Name = "Tea, Inc."
+	m.To[0].Name = "Renée"
+	m.ReplyTo.Address = "returns@example.org"
+	m.ReplyTo.Name = "Returns"
 	wire, err := m.Encode(time.Unix(0, 0))
 	if err != nil {
 		t.Fatal(err)
@@ -240,9 +240,9 @@ func TestAddresses(t *testing.T) {
 		t.Fatal(err)
 	}
 	for header, want := range map[string]mail.Address{
-		"From":     {Name: m.FromName, Address: m.From},
-		"To":       {Name: m.RecipientName, Address: m.Recipient},
-		"Reply-To": {Name: m.ReplyToName, Address: m.ReplyTo},
+		"From":     {Name: m.From.Name, Address: m.From.Address},
+		"To":       {Name: m.To[0].Name, Address: m.To[0].Address},
+		"Reply-To": {Name: m.ReplyTo.Name, Address: m.ReplyTo.Address},
 	} {
 		got, err := msg.Header.AddressList(header)
 		if err != nil || len(got) != 1 || *got[0] != want {

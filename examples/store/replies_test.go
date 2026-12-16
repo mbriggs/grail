@@ -32,10 +32,10 @@ func TestReplyWorker(t *testing.T) {
 	check(t, run([]string{"work"}, io.Discard))
 	messages, err := mailer.All(ctx, db)
 	check(t, err)
-	if len(messages) != 1 || !strings.HasPrefix(messages[0].ReplyTo, "stop+") {
+	if len(messages) != 1 || !strings.HasPrefix(messages[0].ReplyTo.Address, "stop+") {
 		t.Fatal("missing reply address")
 	}
-	raw := "To: " + messages[0].ReplyTo + "\r\n\r\nStop"
+	raw := "To: " + messages[0].ReplyTo.Address + "\r\n\r\nStop"
 	post := func(handler http.Handler, target, remote string, want int) {
 		t.Helper()
 		r := httptest.NewRequest("POST", target, strings.NewReader(raw))

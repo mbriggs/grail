@@ -414,7 +414,7 @@ func TestRestock(t *testing.T) {
 	}
 	letters, err := mailer.All(ctx, db)
 	check(t, err)
-	if len(letters) != 2 || !strings.Contains(letters[0].Subject, "Tea") || letters[0].Recipient == letters[1].Recipient {
+	if len(letters) != 2 || !strings.Contains(letters[0].Subject, "Tea") || letters[0].To[0].Address == letters[1].To[0].Address {
 		t.Fatal(letters)
 	}
 	path := "/unsubscribe/" + product.Subscribers[0].Token
@@ -452,7 +452,7 @@ func TestRestock(t *testing.T) {
 	}
 	var want strings.Builder
 	for _, m := range letters {
-		want.WriteString("To: " + m.Recipient + "\nSubject: " + m.Subject + "\n" + m.Body + "\n\n")
+		want.WriteString("To: " + m.To[0].Address + "\nSubject: " + m.Subject + "\n" + m.Body + "\n\n")
 	}
 	if out.String() != want.String() {
 		t.Fatal("mailbox changed text or job order after adding rich parts")
@@ -493,7 +493,7 @@ func TestRetry(t *testing.T) {
 	check(t, q.Enqueue(ctx, tx, "retry"))
 	check(t, tx.Commit(ctx))
 	run := func(ctx context.Context, tx pgx.Tx, id int64, payload string) error {
-		if err := mailer.Capture(ctx, tx, id, mailer.Message{Recipient: "demo@example.org", Subject: payload}); err != nil {
+		if err := mailer.Capture(ctx, tx, id, mailer.Message{To: []mail.Address{{Address: "demo@example.org"}}, Subject: payload}); err != nil {
 			return err
 		}
 		return errors.New("temporary failure")
@@ -512,7 +512,7 @@ func TestRetry(t *testing.T) {
 		t.Fatal(attempts)
 	}
 	worked, err := q.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, id int64, payload string) error {
-		return mailer.Capture(ctx, tx, id, mailer.Message{Recipient: "demo@example.org", Subject: payload})
+		return mailer.Capture(ctx, tx, id, mailer.Message{To: []mail.Address{{Address: "demo@example.org"}}, Subject: payload})
 	})
 	check(t, err)
 	if !worked {
@@ -717,7 +717,7 @@ func TestRestockRetryPolicy(t *testing.T) {
 	}
 	letters, err = mailer.All(ctx, db)
 	check(t, err)
-	if len(letters) != 1 || letters[0].Recipient != "customer@example.org" {
+	if len(letters) != 1 || letters[0].To[0].Address != "customer@example.org" {
 		t.Fatal(letters)
 	}
 	want := []job.EventKind{job.EnqueueAll,
@@ -770,7 +770,7 @@ func TestRestockRetryPolicy(t *testing.T) {
 	check(t, err)
 	letters, err = mailer.All(ctx, db)
 	check(t, err)
-	if !worked || len(letters) != 2 || letters[1].Recipient != "inventory@example.invalid" || letters[1].Subject != "Restock delivery failures for Tea" || !strings.Contains(letters[1].Body, "failed to deliver 1 notification out of 1") {
+	if !worked || len(letters) != 2 || letters[1].To[0].Address != "inventory@example.invalid" || letters[1].Subject != "Restock delivery failures for Tea" || !strings.Contains(letters[1].Body, "failed to deliver 1 notification out of 1") {
 		t.Fatal(worked, letters)
 	}
 }
@@ -939,7 +939,7 @@ func TestSchemaSnapshotRoundTrip(t *testing.T) {
 	check(t, err)
 	batches, err := job.Batches(ctx, db, 0, 2)
 	check(t, err)
-	if !worked || len(letters) != 1 || letters[0].Recipient != recipient ||
+	if !worked || len(letters) != 1 || letters[0].To[0].Address != recipient ||
 		len(batches) != 1 || batches[0].FinishedAt == nil || batches[0].Completed != 1 {
 		t.Fatal(worked, letters, batches)
 	}

@@ -3,6 +3,7 @@ package inventory
 import (
 	"context"
 	"errors"
+	"net/mail"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -82,9 +83,9 @@ func failureNotice(ctx context.Context, b job.BatchNotification[restockFailure])
 	name := subjectName(b.Arguments.ProductID, b.Arguments.Name)
 	text := locale.For(job.CurrentEnvironment(ctx).Locale)
 	return mailer.Message{
-		Recipient: "inventory@example.invalid",
-		Subject:   text.Subject(name),
-		Body:      text.Delivery(b.Failed, b.Total, int64(b.ID), b.Arguments.ProductID, b.FinishedAt.In(job.Location(ctx))),
+		To:      []mail.Address{{Address: "inventory@example.invalid"}},
+		Subject: text.Subject(name),
+		Body:    text.Delivery(b.Failed, b.Total, int64(b.ID), b.Arguments.ProductID, b.FinishedAt.In(job.Location(ctx))),
 	}
 }
 

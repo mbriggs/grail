@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/mail"
 	"reflect"
 	"slices"
 	"testing"
@@ -164,8 +165,8 @@ func TestLabelReport(t *testing.T) {
 			t.Fatal(got, err)
 		}
 	}
-	routine := mailer.Message{Recipient: staff, Subject: fmt.Sprintf("Label run %d", ids[1]), Body: "1 printed, 0 failed."}
-	failed := mailer.Message{Recipient: staff, Subject: fmt.Sprintf("Label run %d", ids[2]), Body: "1 printed, 1 failed."}
+	routine := mailer.Message{To: []mail.Address{{Address: staff}}, Subject: fmt.Sprintf("Label run %d", ids[1]), Body: "1 printed, 0 failed."}
+	failed := mailer.Message{To: []mail.Address{{Address: staff}}, Subject: fmt.Sprintf("Label run %d", ids[2]), Body: "1 printed, 1 failed."}
 	// The failure jumps the queue. Inspection still orders by job ID.
 	expect(failed)
 	expect(routine, failed)

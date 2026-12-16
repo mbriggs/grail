@@ -155,8 +155,7 @@ STDOUT.write(wire)
 	}
 	dir := openOutbox(t)
 	m := ticketReply()
-	m.Recipient = "owner@example.org"
-	m.To, m.Cc = nil, nil
+	m.To, m.Cc = []mail.Address{{Address: "owner@example.org"}}, nil
 	m.Bcc = []mail.Address{{Address: "archive@example.org"}}
 	if err := mailer.FileDelivery(dir)(t.Context(), m); err != nil {
 		t.Fatal(err)
@@ -167,7 +166,7 @@ STDOUT.write(wire)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for field, want := range map[string]string{"From": m.From, "To": m.Recipient, "Bcc": "", "Subject": m.Subject} {
+		for field, want := range map[string]string{"From": m.From.Address, "To": m.To[0].Address, "Bcc": "", "Subject": m.Subject} {
 			if got := msg.Header.Get(field); got != want {
 				t.Errorf("%s: got %q want %q", field, got, want)
 			}

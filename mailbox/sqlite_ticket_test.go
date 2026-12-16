@@ -72,9 +72,11 @@ func TestSQLiteTicketThread(t *testing.T) {
 	}
 	poll := replies.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, id int64, v reply) error {
 		m := mailer.Message{Subject: "Ticket update", Body: "Fixed", InReplyTo: v.Parent, References: v.Ancestors}
-		if err := tx.QueryRowContext(ctx, "SELECT owner FROM tickets WHERE id=?", v.Ticket).Scan(&m.Recipient); err != nil {
+		var owner string
+		if err := tx.QueryRowContext(ctx, "SELECT owner FROM tickets WHERE id=?", v.Ticket).Scan(&owner); err != nil {
 			return err
 		}
+		m.To = []mail.Address{{Address: owner}}
 		return mailer.CaptureSQLite(ctx, tx, id, m)
 	})
 	if ok, err := poll(ctx); ok || err != nil {
@@ -102,7 +104,7 @@ func TestSQLiteTicketThread(t *testing.T) {
 	if err != nil || len(got) != 1 {
 		t.Fatal(got, err)
 	}
-	if m := got[0]; m.Recipient != "owner@example.org" || m.InReplyTo != "incoming@example.org" || !slices.Equal(m.References, []string{"ticket-99@example.org", "incoming@example.org"}) {
+	if m := got[0]; m.To[0].Address != "owner@example.org" || m.InReplyTo != "incoming@example.org" || !slices.Equal(m.References, []string{"ticket-99@example.org", "incoming@example.org"}) {
 		t.Fatal(m)
 	}
 }

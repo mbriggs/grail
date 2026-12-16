@@ -32,13 +32,13 @@ func (m Message) SendSMTP(c *smtp.Client, at time.Time) error {
 	if c == nil {
 		return errors.New("mailer: missing SMTP client")
 	}
-	if nonASCII(m.From) || nonASCII(m.ReplyTo) || slices.ContainsFunc(to, nonASCII) {
+	if nonASCII(m.From.Address) || nonASCII(m.ReplyTo.Address) || slices.ContainsFunc(to, nonASCII) {
 		if ok, _ := c.Extension("SMTPUTF8"); !ok {
 			// Extension returns false both for a failed greeting and a missing extension.
 			return errors.New("mailer: SMTP greeting failed or SMTPUTF8 unavailable")
 		}
 	}
-	sender := m.From
+	sender := m.From.Address
 	if m.AutoReply {
 		sender = ""
 	}

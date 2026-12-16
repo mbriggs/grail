@@ -161,7 +161,7 @@ func TestResetDelivery(t *testing.T) {
             t.Fatal("unexpected poll result", worked, err)
         }
     }
-    if len(inbox) != 1 || inbox[0].Recipient != email {
+    if len(inbox) != 1 || len(inbox[0].To) != 1 || inbox[0].To[0].Address != email {
         t.Fatal("expected one delivery to the account")
     }
     link := regexp.MustCompile(`https://shop[.]example/passwords/[A-Za-z0-9_-]+/edit`).FindString(inbox[0].Body)

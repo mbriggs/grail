@@ -40,7 +40,7 @@ func deliverResets(t *testing.T, db *pgxpool.Pool, want int) []string {
 	var links []string
 	for _, m := range letters {
 		link, _, _ := strings.Cut(m.Body, "\n")
-		if m.Recipient != "ada@example.org" || m.Subject != "Reset your password" || !strings.HasPrefix(link, resetOrigin+resets+"/") || !strings.Contains(m.Body, "15 minutes") {
+		if m.To[0].Address != "ada@example.org" || m.Subject != "Reset your password" || !strings.HasPrefix(link, resetOrigin+resets+"/") || !strings.Contains(m.Body, "15 minutes") {
 			t.Fatal("invalid reset message")
 		}
 		links = append(links, strings.TrimPrefix(link, resetOrigin))
@@ -152,7 +152,7 @@ func TestPasswordResetRecipient(t *testing.T) {
 	check(t, err)
 	notes, err := mailer.All(ctx, db)
 	check(t, err)
-	if !worked || len(notes) != 1 || notes[0].Recipient != address {
+	if !worked || len(notes) != 1 || notes[0].To[0].Address != address {
 		t.Fatal("expected existing-account notification")
 	}
 	login := resetOrigin + "/session/new?email_address=" + url.QueryEscape(address)
@@ -173,7 +173,7 @@ func TestPasswordResetRecipient(t *testing.T) {
 	}
 	expect(t, b.request(resetOrigin+resets, url.Values{"email_address": {" " + strings.ToUpper(address) + " "}}, nil), 302, resets+"/new")
 	notes = drainResetMail(t, db)
-	if len(notes) != 2 || notes[1].Recipient != address || notes[1].Subject != "Reset your password" {
+	if len(notes) != 2 || notes[1].To[0].Address != address || notes[1].Subject != "Reset your password" {
 		t.Fatal("missing password reset")
 	}
 	link, _, _ := strings.Cut(decodedMail(t, notes[1]), "\n")

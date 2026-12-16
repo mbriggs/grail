@@ -1,11 +1,11 @@
 # Outbound mail
 
 Use one message for local inspection, preview and delivery. A plain local
-message needs three fields.
+message needs three fields. Import `net/mail` for addresses.
 
 ```go
 msg := mailer.Message{
-    Recipient: user.Email,
+    To:      []mail.Address{{Address: user.Email}},
     Subject:   "Reset your password",
     Body:      resetURL,
 }
@@ -21,9 +21,8 @@ retrying the same job. Give the provider the bare envelope addresses and
 the encoded bytes. The provider decides whether to deduplicate.
 
 ```go
-msg.From = "support@example.org"
-msg.FromName = "Stockroom"
-msg.ReplyTo = "help@example.org"
+msg.From = mail.Address{Name: "Stockroom", Address: "support@example.org"}
+msg.ReplyTo = mail.Address{Address: "help@example.org"}
 msg.ID = fmt.Sprintf("reset-%d@example.org", jobID)
 wire, err := msg.Encode(time.Now())
 if err != nil {
@@ -33,7 +32,7 @@ recipients, err := msg.Destinations()
 if err != nil {
     return err
 }
-return send(ctx, msg.From, recipients, wire)
+return send(ctx, msg.From.Address, recipients, wire)
 ```
 
 For personalized mail use one job per recipient. Resolve the current subscription or permission
@@ -171,8 +170,8 @@ display metadata. Anyone can claim to be replying to another ticket.
 
 ```go
 reply, err := (mailer.Message{
-    From:      "desk@example.org",
-    Recipient: ticket.OwnerEmail,
+    From:    mail.Address{Address: "desk@example.org"},
+    To:      []mail.Address{{Address: ticket.OwnerEmail}},
     ID:        fmt.Sprintf("answer-%d@example.org", jobID),
     Subject:   "Ticket update",
     Body:      "Fixed",
@@ -203,7 +202,7 @@ and optional display names. Everyone receives the same public message.
 
 ```go
 msg := mailer.Message{
-    From:    "desk@example.org",
+    From:    mail.Address{Address: "desk@example.org"},
     ID:      "ticket-74@example.org",
     Subject: "Re: ticket 74",
     Body:    "Fixed",
@@ -213,7 +212,7 @@ msg := mailer.Message{
 }
 ```
 
-Use either `To` or the single-address `Recipient` shorthand. You can
+Use `To` for one or more direct recipients. You can
 also send only to Cc or Bcc. Supply at least one address. All entries
 must validate before you get any destinations. The transport receives
 bare addresses in To, Cc, Bcc order, including duplicates. Check your
@@ -237,7 +236,7 @@ if err != nil {
     return mailer.Message{}, err
 }
 return views.Render(UserMailer{}, user, mailer.Message{
-    Recipient: user.Email,
+    To:      []mail.Address{{Address: user.Email}},
     Subject:   "Welcome",
 })
 ```

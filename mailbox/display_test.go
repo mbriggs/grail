@@ -135,7 +135,7 @@ func deskMessage(t *testing.T, width int) []byte {
 		t.Fatal(err)
 	}
 	msg := receiptMessage("Delivery", nil)
-	msg.Recipient = "tickets@example.org"
+	msg.To[0].Address = "tickets@example.org"
 	const markup = `<base href="https://tracker.invalid/"><style>@import "/track";</style><p>Tea &amp; 茶 &lt;img src=/track&gt;</p><a href="/track"><img src="cid:photo@shop.test" srcset="/track 1x" onload="fetch('/track')"></a><img src="https://tracker.invalid/pixel"><img src="/track"><img src="cid:absent@shop.test"><img src="cid:download@shop.test"><svg><image href="/track"/></svg><script>fetch('/track')</script>`
 	msg.HTML = markup
 	msg.Attachments = []mailer.Attachment{

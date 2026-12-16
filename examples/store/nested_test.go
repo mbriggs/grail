@@ -103,7 +103,7 @@ func TestNestedRestock(t *testing.T) {
 			check(t, err)
 			var recipients []string
 			for _, letter := range letters {
-				recipients = append(recipients, letter.Recipient)
+				recipients = append(recipients, letter.To[0].Address)
 			}
 			slices.Sort(recipients)
 			if len(recipients) != 2*want || (want == 1 && !slices.Equal(recipients, []string{first.Email, omitted.Email})) {

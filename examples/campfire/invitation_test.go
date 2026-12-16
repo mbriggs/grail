@@ -184,7 +184,7 @@ func TestVerificationRecipient(t *testing.T) {
 	check(t, err)
 	letters, err := mailer.All(ctx, db)
 	check(t, err)
-	if !worked || len(letters) != 1 || letters[0].Recipient != address {
+	if !worked || len(letters) != 1 || letters[0].To[0].Address != address {
 		t.Fatal("missing normalized recipient")
 	}
 	decodedMail(t, letters[0])
@@ -193,12 +193,12 @@ func TestVerificationRecipient(t *testing.T) {
 // Quoted-printable wrapping must preserve long URLs and token boundaries.
 func decodedMail(t *testing.T, letter mailer.Message) string {
 	t.Helper()
-	letter.From, letter.ID = "invite@example.org", "join@example.org"
+	letter.From.Address, letter.ID = "invite@example.org", "join@example.org"
 	wire, err := letter.Encode(time.Now())
 	check(t, err)
 	msg, err := mail.ReadMessage(bytes.NewReader(wire))
 	check(t, err)
-	if msg.Header.Get("To") != letter.Recipient || msg.Header.Get("Content-Transfer-Encoding") != "quoted-printable" {
+	if msg.Header.Get("To") != letter.To[0].Address || msg.Header.Get("Content-Transfer-Encoding") != "quoted-printable" {
 		t.Fatal("incorrect text delivery headers")
 	}
 	body, err := io.ReadAll(quotedprintable.NewReader(msg.Body))
@@ -249,7 +249,7 @@ func TestVerification(t *testing.T) {
 		t.Fatal("expected two text invitations")
 	}
 	signIn := "Sign in: " + web.Origin + "/session/new?email_address=ada%40example.org\n\nForgot your password? " + web.Origin + "/session/password_resets/new"
-	if letters[0].Subject != "You already have an account on Campfire" || letters[0].Body != signIn || letters[1].Recipient != "bea@example.org" || letters[1].Subject != "Finish joining Campfire" || !strings.HasSuffix(letters[1].Body, "\n\nThis link will work for 1 day.") {
+	if letters[0].Subject != "You already have an account on Campfire" || letters[0].Body != signIn || letters[1].To[0].Address != "bea@example.org" || letters[1].Subject != "Finish joining Campfire" || !strings.HasSuffix(letters[1].Body, "\n\nThis link will work for 1 day.") {
 		t.Fatal("incorrect invitation delivery")
 	}
 	link, err := url.Parse(strings.Fields(letters[1].Body)[0])
@@ -433,7 +433,7 @@ func TestVerificationConcurrency(t *testing.T) {
 	}
 	letters, err := mailer.All(ctx, db)
 	check(t, err)
-	if len(letters) != 3 || letters[0].Recipient != "bea@example.org" || letters[1].Recipient != "bea@example.org" || letters[2].Recipient != "cal@example.org" {
+	if len(letters) != 3 || letters[0].To[0].Address != "bea@example.org" || letters[1].To[0].Address != "bea@example.org" || letters[2].To[0].Address != "cal@example.org" {
 		t.Fatal(letters)
 	}
 }
@@ -474,17 +474,17 @@ func TestSelectedWorker(t *testing.T) {
 	check(t, runWith([]string{"mailbox"}))
 	messages, err = mailer.All(ctx, db)
 	check(t, err)
-	if len(messages) != 1 || messages[0].Recipient != "guest@example.com" {
+	if len(messages) != 1 || messages[0].To[0].Address != "guest@example.com" {
 		t.Fatal(messages)
 	}
 	m := messages[0]
-	if out.String() != "To: "+m.Recipient+"\nSubject: "+m.Subject+"\n"+m.Body+"\n\n" {
+	if out.String() != "To: "+m.To[0].Address+"\nSubject: "+m.Subject+"\n"+m.Body+"\n\n" {
 		t.Fatal("mailbox output differs from captured verification mail")
 	}
 	// A newer writer can capture a rich delivery alongside the old invitation.
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		return mailer.Capture(ctx, tx, -1, mailer.Message{
-			Recipient: "other@example.org", Subject: "Notes", Body: "Text only", HTML: "<p>Notes</p>",
+			To: []mail.Address{{Address: "other@example.org"}}, Subject: "Notes", Body: "Text only", HTML: "<p>Notes</p>",
 			Attachments: []mailer.Attachment{{Name: "notes.txt", Type: "text/plain", Data: []byte("Hi")}},
 		})
 	}))

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"html/template"
 	"io/fs"
+	"net/mail"
 	"reflect"
 	"strings"
 	"testing"
@@ -41,7 +42,7 @@ func TestMailViews(t *testing.T) {
 		t.Fatal(err)
 	}
 	const name = "O'Brien & <Tea>"
-	m := mailer.Message{Recipient: "hello@example.org", Subject: "Welcome"}
+	m := mailer.Message{To: []mail.Address{{Address: "hello@example.org"}}, Subject: "Welcome"}
 	check := func(got mailer.Message, err error, rev string) {
 		t.Helper()
 		want := m

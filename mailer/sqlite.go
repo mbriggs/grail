@@ -17,12 +17,13 @@ func CaptureSQLite(ctx context.Context, tx *sqlite.Tx, jobID int64, m Message) e
 	if err := m.checkCapture(); err != nil {
 		return err
 	}
+	single, to := captureTo(m.To)
 	_, err := tx.ExecContext(ctx, `INSERT INTO grail_jobs_deliveries(
  job_id,recipient,subject,body,recipient_name,from_name,reply_to,reply_to_name,sender,message_id,html,attachments,
  to_addresses,cc_addresses,bcc_addresses,in_reply_to,reference_ids,auto_reply)
- VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(job_id) DO NOTHING`, jobID, m.Recipient, m.Subject, m.Body,
-		m.RecipientName, m.FromName, m.ReplyTo, m.ReplyToName, m.From, m.ID, string(m.HTML), jsonList[Attachment](m.Attachments),
-		jsonList[mail.Address](m.To), jsonList[mail.Address](m.Cc), jsonList[mail.Address](m.Bcc), m.InReplyTo, jsonList[string](m.References), m.AutoReply)
+ VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(job_id) DO NOTHING`, jobID, single.Address, m.Subject, m.Body,
+		single.Name, m.From.Name, m.ReplyTo.Address, m.ReplyTo.Name, m.From.Address, m.ID, string(m.HTML), jsonList[Attachment](m.Attachments),
+		jsonList[mail.Address](to), jsonList[mail.Address](m.Cc), jsonList[mail.Address](m.Bcc), m.InReplyTo, jsonList[string](m.References), m.AutoReply)
 	return err
 }
 
@@ -37,10 +38,14 @@ func AllSQLite(ctx context.Context, db sqlite.DB) ([]Message, error) {
 	defer rows.Close()
 	messages := []Message{}
 	for rows.Next() {
+		var single mail.Address
 		var m Message
-		if err := rows.Scan(&m.Recipient, &m.Subject, &m.Body, &m.RecipientName, &m.FromName, &m.ReplyTo, &m.ReplyToName,
-			&m.From, &m.ID, &m.HTML, (*jsonList[Attachment])(&m.Attachments), (*jsonList[mail.Address])(&m.To), (*jsonList[mail.Address])(&m.Cc),
+		if err := rows.Scan(&single.Address, &m.Subject, &m.Body, &single.Name, &m.From.Name, &m.ReplyTo.Address, &m.ReplyTo.Name,
+			&m.From.Address, &m.ID, &m.HTML, (*jsonList[Attachment])(&m.Attachments), (*jsonList[mail.Address])(&m.To), (*jsonList[mail.Address])(&m.Cc),
 			(*jsonList[mail.Address])(&m.Bcc), &m.InReplyTo, (*jsonList[string])(&m.References), &m.AutoReply); err != nil {
+			return nil, err
+		}
+		if err := m.restoreTo(single); err != nil {
 			return nil, err
 		}
 		messages = append(messages, m)

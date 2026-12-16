@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/mail"
 	"time"
 
 	"github.com/mbriggs/grail/cable"
@@ -190,7 +191,7 @@ func LabelReportProducer() sqlitejob.CallbackProducer {
 func CaptureLabelReports(db *sql.DB, staff string) job.Poll {
 	return LabelReports.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, id int64, r job.BatchResult) error {
 		return mailer.CaptureSQLite(ctx, tx, id, mailer.Message{
-			Recipient: staff, Subject: fmt.Sprintf("Label run %d", r.ID),
+			To: []mail.Address{{Address: staff}}, Subject: fmt.Sprintf("Label run %d", r.ID),
 			Body: fmt.Sprintf("%d printed, %d failed.", r.Completed, r.Failed),
 		})
 	})

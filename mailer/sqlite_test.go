@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"io/fs"
+	"net/mail"
 	"os/exec"
 	"path/filepath"
 	"reflect"
@@ -28,11 +29,11 @@ func TestSQLiteCapture(t *testing.T) {
 	db := appdb.SQLite(t, sqlitejob.Migrations())
 	pg := testdb.Postgres(t, job.Migrations())
 	rich := ticketReply()
-	rich.FromName, rich.ReplyTo, rich.ReplyToName = "Desk", "reply@example.org", "Help"
+	rich.From.Name, rich.ReplyTo.Address, rich.ReplyTo.Name = "Desk", "reply@example.org", "Help"
 	rich.HTML, rich.AutoReply = "<b>private markup</b>", true
 	rich.InReplyTo, rich.References = "prior@example.org", []string{"root@example.org", "prior@example.org"}
 	rich.Attachments = []mailer.Attachment{mailer.Inline("pixel.png", "image/png", []byte{0, 255}), {Name: "private.txt", Type: "text/plain", Data: []byte("private data")}}
-	want := []mailer.Message{{Recipient: "one@example.org", RecipientName: "First", Subject: "Tea", Body: "Ready"}, rich, {Recipient: "two@example.org", Subject: "HTML", HTML: "<p>private</p>"}}
+	want := []mailer.Message{{To: []mail.Address{{Address: "one@example.org", Name: "First"}}, Subject: "Tea", Body: "Ready"}, rich, {To: []mail.Address{{Address: "two@example.org"}}, Subject: "HTML", HTML: "<p>private</p>"}}
 	for i := len(want) - 1; i >= 0; i-- {
 		m := want[i]
 		if i == 0 {
@@ -53,6 +54,16 @@ func TestSQLiteCapture(t *testing.T) {
 	reference, err := mailer.All(ctx, pg)
 	if err != nil || !reflect.DeepEqual(got, reference) {
 		t.Fatal(reference, err)
+	}
+	// Refuse conflicting destinations even when a row was written outside Capture.
+	if _, err := pg.Exec(ctx, "UPDATE grail_jobs.deliveries SET recipient='extra@example.org' WHERE job_id=2"); err != nil {
+		t.Fatal(err)
+	}
+	if partial, err := mailer.All(ctx, pg); err == nil || partial != nil {
+		t.Fatal(partial, err)
+	}
+	if _, err := pg.Exec(ctx, "UPDATE grail_jobs.deliveries SET recipient='' WHERE job_id=2"); err != nil {
+		t.Fatal(err)
 	}
 	var preview, pgPreview bytes.Buffer
 	if err := mailer.WriteMailbox(ctx, pg, &pgPreview); err != nil {
@@ -90,7 +101,7 @@ func TestSQLiteDeliveryAck(t *testing.T) {
  BEGIN SELECT RAISE(ABORT,'ack fault'); END`)
 	recipient := "rollback@example.org"
 	poll := q.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, id int64, subject string) error {
-		m := mailer.Message{Recipient: recipient, Subject: subject}
+		m := mailer.Message{To: []mail.Address{{Address: recipient}}, Subject: subject}
 		if err := mailer.CaptureSQLite(ctx, tx, id, m); err != nil {
 			return err
 		}
@@ -115,7 +126,7 @@ func TestSQLiteDeliveryAck(t *testing.T) {
 	if ok, err := poll(ctx); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
-	want := []mailer.Message{{Recipient: recipient, Subject: "first"}, {Recipient: recipient, Subject: "second"}}
+	want := []mailer.Message{{To: []mail.Address{{Address: recipient}}, Subject: "first"}, {To: []mail.Address{{Address: recipient}}, Subject: "second"}}
 	if got, err := mailer.AllSQLite(ctx, db); err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatal(got, err)
 	}
@@ -140,7 +151,7 @@ func TestSQLiteDeliveryMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	poll := q.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, id int64, n int) error {
-		return mailer.CaptureSQLite(ctx, tx, id, mailer.Message{Recipient: "staff@example.org"})
+		return mailer.CaptureSQLite(ctx, tx, id, mailer.Message{To: []mail.Address{{Address: "staff@example.org"}}})
 	})
 	if ok, err := poll(ctx); !ok || err != nil {
 		t.Fatal(ok, err)
@@ -186,7 +197,7 @@ puts JSON.generate(emails.map { |m| [m.to.first,m.subject,m.body.to_s] })
 	db := appdb.SQLite(t, sqlitejob.Migrations())
 	const q sqlitejob.Queue[string] = "desk"
 	poll := q.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, id int64, item string) error {
-		return mailer.CaptureSQLite(ctx, tx, id, mailer.Message{Recipient: "staff@example.org", Subject: item, Body: "Ready"})
+		return mailer.CaptureSQLite(ctx, tx, id, mailer.Message{To: []mail.Address{{Address: "staff@example.org"}}, Subject: item, Body: "Ready"})
 	})
 	for _, item := range []string{"previous", "Tea", "Tea", "Coffee"} {
 		if err := q.Enqueue(ctx, db, item); err != nil {
@@ -202,7 +213,7 @@ puts JSON.generate(emails.map { |m| [m.to.first,m.subject,m.body.to_s] })
 	}
 	var got [][3]string
 	for _, m := range messages[1:] {
-		got = append(got, [3]string{m.Recipient, m.Subject, m.Body})
+		got = append(got, [3]string{m.To[0].Address, m.Subject, m.Body})
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatal(got, want)

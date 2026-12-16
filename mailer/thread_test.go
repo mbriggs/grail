@@ -144,7 +144,7 @@ func FuzzReplyThread(f *testing.F) {
 		if refs != "" {
 			h["References"] = []string{refs}
 		}
-		m := mailer.Message{From: "desk@example.org", Recipient: "owner@example.org", ID: "answer@example.org", Body: "Fixed"}
+		m := mailer.Message{From: mail.Address{Address: "desk@example.org"}, To: []mail.Address{{Address: "owner@example.org"}}, ID: "answer@example.org", Body: "Fixed"}
 		reply, err := m.WithParent(h)
 		if err != nil {
 			return
@@ -162,7 +162,7 @@ func FuzzReplyThread(f *testing.F) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if parsed.Header.Get("To") != m.Recipient || parsed.Header["Bcc"] != nil || parsed.Header["Cc"] != nil {
+		if parsed.Header.Get("To") != m.To[0].Address || parsed.Header["Bcc"] != nil || parsed.Header["Cc"] != nil {
 			t.Fatal("address changed")
 		}
 		next, err := m.WithParent(parsed.Header)
