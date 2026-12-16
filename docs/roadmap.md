@@ -24,13 +24,11 @@ as the Section 3 shop works, even if unrelated investigations are open.
 
 ## 2. Make the application paths agree
 
-- [ ] **Use Campfire to test the web conventions.** Use the
-  [session, room and message results](parity.md#campfire-session-and-profile-controllers)
-  to evaluate shared flash, room forms and route precedence. Preserve the
-  filter, header, layout, partial and Turbo regressions.
-  Measure application code, query count, allocations and reload time.
-  Delete redundant templates and routing workarounds as their replacements
-  pass. Keep streaming handlers explicit. Apply the [view checks](#evidence-required-for-the-view-layer).
+- [ ] **Check route precedence.** Compare the two Campfire muxes with a
+  simpler alternative on crossing room paths. Preserve Journey dispatch,
+  method handling and encoded segments. Keep streaming handlers explicit.
+  Retain the [view checks](#evidence-required-for-the-view-layer) and the
+  [Campfire measurements](parity.md#campfire-session-and-profile-controllers).
 - [ ] **Trace requests and transactions.** Compare generated startup with
   Stockroom, Campfire and SQLite. Check worker retry, delivery and shutdown.
   Verify request correlation and redaction across the worker boundary.

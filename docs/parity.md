@@ -746,6 +746,24 @@ case with one message, allocations moved from 512 to 514 for 200, 325 to
 made [the reload test](../examples/campfire/web/reload_test.go) see two
 new revision markers on the first request instead of zero.
 
+[Room settings](../examples/campfire/web/administration.go) shares the
+session filter and a typed [form](../examples/campfire/web/templates/room_form.html.grail).
+The permitted name controls both the input key and form field. Campfire
+owns repeated member IDs and reloads authorized candidates after rollback.
+The port added 35 lines of Go and retired the old room form template.
+For a new open room, a closed edit, a new direct conversation and a
+rejected closed edit, query counts stayed at 2, 4, 1 and 9. Allocations
+per request went from 250, 513, 191 and 710 to 277, 501, 215 and 698
+over 30 warm requests each. Reloading this form and layout took 138–147 µs
+in three 300 ms runs. [Chromium](../examples/campfire/room_form_test.go)
+checks the larger member picker. [Room tests](../examples/campfire/rooms_test.go)
+cover direct conversations and the index redirect after membership loss.
+
+[Screen-specific notices](../DECISIONS.md#d26-retire-the-fixed-name-webflash-map)
+remain application-owned. [Two tabs](../examples/campfire/profile_test.go)
+exercise the distinction. Visiting account settings leaves the profile
+notice pending. Stockroom uses the encrypted flash for typed data.
+
 ## Review of dc6d5c1
 
 This review predates the generated shop comparisons for email, enums

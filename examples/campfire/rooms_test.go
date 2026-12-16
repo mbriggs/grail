@@ -447,3 +447,23 @@ func TestSidebarOrdering(t *testing.T) {
 	check(t, err)
 	assertSidebar("1,4,5,2,3")
 }
+
+func TestRoomIndex(t *testing.T) {
+	t.Parallel()
+	db := database(t)
+	b, _ := installed(t, db)
+	expect(t, b.request("/rooms/opens", url.Values{"room[name]": {"News"}}, nil), 302, "/rooms/2")
+	expect(t, b.request("/rooms/1", nil, nil), 200, "")
+	// Home remembers the last visit. The index selects the last accessible room.
+	expect(t, b.request("/", nil, nil), 302, "/rooms/1")
+	expect(t, b.request("/rooms", nil, nil), 302, "/rooms/2")
+	for _, step := range []struct {
+		id     int
+		target string
+	}{{2, "/rooms/1"}, {1, "/"}} {
+		_, err := db.Exec(t.Context(), "DELETE FROM memberships WHERE room_id=$1 AND user_id=1", step.id)
+		check(t, err)
+		expect(t, b.request("/rooms", nil, nil), 302, step.target)
+	}
+	expect(t, b.request("/", nil, nil), 200, "")
+}

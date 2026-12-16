@@ -11,27 +11,68 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
-func (a *app) sharedRoom(w http.ResponseWriter, r *http.Request, s chat.Session) {
-	id, err := web.ID(r)
-	if err == nil {
-		_, err = s.User.AccessibleRooms().Where(chat.Rooms.ID.Eq(id), chat.Rooms.Kind.In("open", "closed")).First(r.Context(), a.db)
-	}
-	roomResult(w, r, id, err)
+type roomSettingsController struct {
+	ApplicationController
+	kind string
+	id   int64
 }
 
-func roomResult(w http.ResponseWriter, r *http.Request, id int64, err error) {
-	response, err := roomResponse(r, id, err)
-	if err == nil {
-		err = response(w)
+type roomSettings struct {
+	Room         chat.Room
+	ViewerID     int64
+	SearchPeople bool
+	People       []chat.Person
+	selected     map[int64]bool
+	Form         web.Form[chat.Room]
+}
+
+func (p *roomSettings) Direct() bool       { return p.Room.Kind == "direct" }
+func (p *roomSettings) Open() bool         { return p.Room.Kind == "open" }
+func (p *roomSettings) FilterPeople() bool { return p.Room.Kind == "closed" && len(p.People) > 20 }
+func (p *roomSettings) Required(id int64) bool {
+	return p.Room.Kind == "closed" && p.Room.ID == 0 && p.ViewerID == id
+}
+func (p *roomSettings) Selected(id int64) bool { return p.selected[id] }
+
+var roomFields = params.Permit(chat.Rooms.Name)
+var roomNameKey = func() string {
+	if err := roomFields.Err(); err != nil {
+		panic(err)
 	}
-	if err != nil {
-		web.Failure(w, r, err)
+	key, ok := roomFields.Key(chat.Rooms.Name)
+	if !ok {
+		panic("missing room name field")
 	}
+	return key
+}()
+
+const settingsView web.View[*roomSettingsController, *roomSettings] = "room_form.html.grail"
+
+var settingsViews = mustViews(web.LoadViews(viewTemplates(), web.WithLayout(settingsView, "layouts/room_settings")))
+
+func (a *app) roomSettings(kind string) web.Actions {
+	c := roomSettingsController{ApplicationController: ApplicationController{app: a}, kind: kind}
+	c.Views = settingsViews
+	methods := web.Methods[*roomSettingsController]{
+		New: (*roomSettingsController).Form, Edit: (*roomSettingsController).Form,
+		Create: (*roomSettingsController).Save,
+	}
+	if kind != "direct" {
+		methods.Show = (*roomSettingsController).Show
+		methods.Update = (*roomSettingsController).Save
+	}
+	return web.BindActions(c, methods)
+}
+
+func (c *roomSettingsController) Show(ctx context.Context) (web.Response, error) {
+	_, err := c.session.User.AccessibleRooms().Where(chat.Rooms.ID.Eq(c.id), chat.Rooms.Kind.In("open", "closed")).First(ctx, c.app.db)
+	return roomResponse(c.Request, c.id, err)
 }
 
 func roomResponse(r *http.Request, id int64, err error) (web.Response, error) {
@@ -52,49 +93,48 @@ func roomResponse(r *http.Request, id int64, err error) (web.Response, error) {
 	return func(w http.ResponseWriter) error { return web.Redirect(w, r, target, http.StatusFound) }, nil
 }
 
-func (a *app) roomForm(kind string) func(http.ResponseWriter, *http.Request, chat.Session) {
-	return func(w http.ResponseWriter, r *http.Request, s chat.Session) {
-		var id int64
-		if r.PathValue("id") != "" {
-			var err error
-			id, err = web.ID(r)
-			if err != nil {
-				roomResult(w, r, 0, err)
-				return
-			}
-		}
-		if r.Method == "GET" || r.Method == "HEAD" {
-			a.renderRoomForm(w, r, *s.User, id, kind, nil, nil)
-			return
-		}
-		input, err := bindRoom(r, kind)
-		if err != nil {
-			http.Error(w, "Invalid room parameters.", http.StatusBadRequest)
-			return
-		}
-		var room chat.Room
-		if kind == "direct" {
-			room, err = s.User.Direct(r.Context(), a.db, input.Members...)
-		} else {
-			room, err = input.Save(r.Context(), a.db, *s.User, id)
-		}
-		var issues model.Errors[chat.Room]
-		if report.Single(err) && (errors.Is(err, chat.ErrRoom) || errors.As(err, &issues)) {
-			a.renderRoomForm(w, r, *s.User, id, kind, input.Members, err)
-			return
-		}
-		roomResult(w, r, room.ID, err)
+func (c *roomSettingsController) Form(ctx context.Context) (web.Response, error) {
+	return c.form(ctx, nil, nil)
+}
+
+func (c *roomSettingsController) Save(ctx context.Context) (web.Response, error) {
+	r := c.Request
+	input, err := bindRoom(r, c.kind)
+	if err != nil {
+		return badRequest("Invalid room parameters."), nil
 	}
+	var room chat.Room
+	if c.kind == "direct" {
+		room, err = c.session.User.Direct(ctx, c.app.db, input.Members...)
+	} else {
+		room, err = input.Save(ctx, c.app.db, *c.session.User, c.id)
+	}
+	var issues model.Errors[chat.Room]
+	if report.Single(err) && (errors.Is(err, chat.ErrRoom) || errors.As(err, &issues)) {
+		return c.form(ctx, input.Members, err)
+	}
+	return roomResponse(r, room.ID, err)
+}
+
+func (*roomSettingsController) Filters() web.Filters[*roomSettingsController] {
+	return web.Filters[*roomSettingsController]{{Except: []string{"New", "Create"}, Before: func(c *roomSettingsController, _ context.Context) (web.Response, error) {
+		id, err := web.ID(c.Request)
+		if err != nil {
+			return c.found("/"), nil
+		}
+		c.id = id
+		return nil, nil
+	}}}
 }
 
 func bindRoom(r *http.Request, kind string) (chat.SharedRoom, error) {
 	values := r.PostForm
 	input := chat.SharedRoom{Kind: kind}
 	if kind != "direct" {
-		if invalidScalars(r, "room[name]") {
+		if invalidScalars(r, roomNameKey) {
 			return input, errors.New("invalid room name")
 		}
-		input.Name = values.Get("room[name]")
+		input.Name = values.Get(roomNameKey)
 	}
 	if kind != "open" {
 		if r.MultipartForm != nil && len(r.MultipartForm.File["user_ids[]"]) != 0 {
@@ -111,13 +151,13 @@ func bindRoom(r *http.Request, kind string) (chat.SharedRoom, error) {
 	return input, nil
 }
 
-func (a *app) renderRoomForm(w http.ResponseWriter, r *http.Request, u chat.User, id int64, kind string, selected []int64, rejected error) {
+func (c *roomSettingsController) form(ctx context.Context, selected []int64, rejected error) (web.Response, error) {
+	r, u := c.Request, *c.session.User
 	// Reload authorized candidates after rollback. The submitted IDs only
 	// control check marks on those candidates, never who appears in the form.
-	p, err := a.editRoom(r, u, id, kind)
+	p, err := c.app.editRoom(r, u, c.id, c.kind)
 	if err != nil {
-		roomResult(w, r, 0, err)
-		return
+		return roomResponse(r, 0, err)
 	}
 	status := http.StatusOK
 	var submitted url.Values
@@ -129,43 +169,42 @@ func (a *app) renderRoomForm(w http.ResponseWriter, r *http.Request, u chat.User
 			invalid.AddBase("members", "Choose valid members.")
 		}
 	}
-	editingMembers := kind == "closed" && id != 0
+	editingMembers := c.kind == "closed" && c.id != 0
 	if editingMembers && rejected == nil {
 		members := chat.Rooms.Memberships.For(p.Room)
-		selected, err = record.Pluck(r.Context(), a.db, chat.Memberships.UserID.SelectFrom(members))
+		selected, err = record.Pluck(ctx, c.app.db, chat.Memberships.UserID.SelectFrom(members))
 		if err != nil {
-			roomResult(w, r, 0, err)
-			return
+			return roomResponse(r, 0, err)
 		}
 	}
-	p.Selected = make(map[int64]bool, len(selected))
+	p.selected = make(map[int64]bool, len(selected))
 	for _, n := range selected {
-		p.Selected[n] = true
+		p.selected[n] = true
 	}
 	if editingMembers {
 		// Keep the directory order within each group, including after a 422.
 		slices.SortStableFunc(p.People, func(a, b chat.Person) int {
-			if p.Selected[a.ID] == p.Selected[b.ID] {
+			if p.selected[a.ID] == p.selected[b.ID] {
 				return 0
 			}
-			if p.Selected[a.ID] {
+			if p.selected[a.ID] {
 				return -1
 			}
 			return 1
 		})
 	}
-	p.RoomForm = web.NewForm[chat.Room]("room", web.Paths("/rooms/"+kind+"s"), id, submitted)
-	if kind != "direct" {
-		web.Text(&p.RoomForm, chat.Rooms.Name, "Room name", p.Room.Name)
+	p.Form = web.Bind(roomFields, web.Paths("/rooms/"+c.kind+"s"), c.id, submitted)
+	if c.kind != "direct" {
+		web.Text(&p.Form, chat.Rooms.Name, "Room name", p.Room.Name)
 	}
-	p.RoomForm.Valid(invalid)
-	p.render(w, r, "roomForm", status)
+	p.Form.Valid(invalid)
+	return web.Render(c, "room_form", &p, status), nil
 }
 
-func (a *app) editRoom(r *http.Request, u chat.User, id int64, kind string) (page, error) {
+func (a *app) editRoom(r *http.Request, u chat.User, id int64, kind string) (roomSettings, error) {
 	ctx := r.Context()
-	p := page{Room: chat.Room{Kind: kind, Name: "New room"}}
-	p.Viewer = u
+	p := roomSettings{Room: chat.Room{Kind: kind, Name: "New room"}}
+	p.ViewerID = u.ID
 	if id == 0 {
 		if err := a.authorizeRoomCreate(ctx, u, kind); err != nil {
 			return p, err
@@ -185,13 +224,15 @@ func (a *app) editRoom(r *http.Request, u chat.User, id int64, kind string) (pag
 	}
 	p.Room = room
 	p.Room.Kind = kind
-	p.Manage = room.ManagedBy(u)
-	if kind != "direct" && !p.Manage {
+	if kind != "direct" && !room.ManagedBy(u) {
 		return p, chat.ErrForbidden
 	}
 	if kind == "direct" {
 		members := chat.Rooms.UsersThroughMemberships.For(room)
 		p.People, err = record.Scan[chat.Person](ctx, a.db, members.Query().Project(chat.Users.ID, chat.Users.Name).Order(chat.Users.Name.Asc()))
+		if len(p.People) > 1 {
+			p.People = slices.DeleteFunc(p.People, func(person chat.Person) bool { return person.ID == u.ID })
+		}
 		return p, err
 	}
 	return a.loadRoomCandidates(ctx, u, kind, p)
@@ -211,7 +252,7 @@ func (a *app) authorizeRoomCreate(ctx context.Context, u chat.User, kind string)
 	return nil
 }
 
-func (a *app) loadRoomCandidates(ctx context.Context, u chat.User, kind string, p page) (page, error) {
+func (a *app) loadRoomCandidates(ctx context.Context, u chat.User, kind string, p roomSettings) (roomSettings, error) {
 	if kind == "open" {
 		return p, nil
 	}

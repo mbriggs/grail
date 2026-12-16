@@ -144,6 +144,7 @@ Use the table owner for trigger repairs, with permission to create functions in 
 - [chat/invitation.go](chat/invitation.go) checks the invitation and grants open-room memberships. [chat/verification.go](chat/verification.go) queues requests and captures mail.
 - [chat/session.go](chat/session.go) verifies credentials, rechecks them under a lock and resumes active users. [chat/room.go](chat/room.go) limits navigation to current memberships.
 - [web/routes.go](web/routes.go) assembles the handlers and embedded templates. [ApplicationController](web/application.go) requires a session for profile actions, sign-out and [room navigation](web/rooms.go). Campfire remembers the room only after the whole page renders. [Sessions](web/sessions.go) exempts the sign-in page and credential submission. Direct HTTP handlers call the same session lookup.
+- [Room settings](web/administration.go) uses the same permitted name field for rendering and submission. Only the route selects the room kind. The controller reloads eligible members before redisplaying a rejected form.
 - [Messages](web/messages.go) validates room and message IDs after authentication. The timeline checks membership before answering a conditional GET. Full pages, Turbo frames and stream responses use the view revision pinned at dispatch. Attachment downloads stream directly.
 - [grail.json](grail.json) assigns records to `chat`. Only [chat/records.gen.go](chat/records.gen.go) is generated. Run `go run ../../cmd/grail db:generate --check` to check for schema drift.
 

@@ -83,7 +83,13 @@ func TestActionRollbackFailure(t *testing.T) {
 				case "account":
 					accountResult(w, r, err, "changed")
 				case "direct":
-					roomResult(w, r, 0, err)
+					response, err := roomResponse(r, 0, err)
+					if err == nil {
+						err = web.Send(reqCtx, w, response)
+					}
+					if err != nil {
+						web.Failure(w, r, err)
+					}
 				default:
 					roomActionFailure(w, r, err)
 				}

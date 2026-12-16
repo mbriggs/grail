@@ -190,13 +190,9 @@ func (a *app) withRooms(mux *http.ServeMux) http.Handler {
 	fallback := http.NewServeMux()
 	admin := web.NewRoutes(fallback).Scope("rooms")
 	for _, kind := range []string{"open", "closed", "direct"} {
-		form := a.authenticated(a.roomForm(kind))
-		actions := web.Actions{New: form, Create: form, Edit: form}
+		actions := a.roomSettings(kind)
 		if kind == "direct" {
 			actions.Destroy = destroyDirect
-		} else {
-			actions.Show = a.authenticated(a.sharedRoom)
-			actions.Update = form
 		}
 		admin.Resources(kind+"s", "id", actions)
 	}
@@ -253,21 +249,19 @@ func withRoomRoutes(primary, admin *http.ServeMux) http.Handler {
 }
 
 type page struct {
-	SearchPeople  bool
 	Options       []personOption
 	RestrictEmoji bool
 	Emojis        []chat.Emoji
 	EmojiTokens   map[int64]string
 	Notifications chat.RoomNotifications
-	RoomForm      web.Form[chat.Room]
-	Stream        string
-	DraftScope    string
+
+	Stream     string
+	DraftScope string
 	conversation
-	Token, Alert, Email, Name              string
-	Room                                   chat.Room
-	Rooms                                  []chat.Room
-	People                                 []chat.Person
-	Selected                               map[int64]bool
+	Token, Alert, Email, Name string
+	Room                      chat.Room
+	Rooms                     []chat.Room
+
 	CanCreate, Manage, RestrictRooms       bool
 	JoinPath, VerificationToken, InviteURL string
 	Admin, VerifyEmail, MailDisabled       bool
