@@ -32,6 +32,11 @@ session changes and one-use alerts.
 signup and verification. The [mail worker](cmd/passwords/main.go) polls
 both password resets and invitations.
 
+Edit your [profile](web/profiles.go) at `/users/me/profile`. Changing
+email or password requires the current password. A password change
+replaces all sessions and signals connected clients after commit.
+Avatar downloads here serve the signed-in user's PNG preview.
+
 Keep SQL in the domain. [Rooms](web/rooms.go) passes the signed-in user
 to [membership-scoped lookups](domain/rooms.go). The
 [connection](web/channel.go) checks the session and the room channel

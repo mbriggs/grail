@@ -1,0 +1,113 @@
+package web
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/params"
+	"github.com/mbriggs/grail/report"
+	"github.com/mbriggs/grail/storage"
+	"github.com/mbriggs/grail/web"
+)
+
+const profilePath = "/users/me/profile"
+
+type Profiles struct{ ApplicationController }
+type profilePage struct {
+	Name, Email, Bio, Alert string
+	Avatar                  bool
+}
+
+func (c Profiles) actions() web.Actions {
+	c.Heading, c.Paths = "Profile", "/"
+	show := web.Page("profiles/show", (*Profiles).Show)
+	c.Views = loadViews(show)
+	return web.BindActions(c, web.Methods[*Profiles]{Show: show.Run, Update: (*Profiles).Update}, htmlOnly)
+}
+
+func (c *Profiles) Show(ctx context.Context) (profilePage, error) {
+	user, err := domain.Users.Find(ctx, c.DB, c.UserID)
+	if err != nil {
+		return profilePage{}, err
+	}
+	exists, err := domain.Avatars.Where(domain.Avatars.UserID.Eq(c.UserID)).Exists(ctx, c.DB)
+	if err != nil {
+		return profilePage{}, err
+	}
+	alert, err := c.alert(ctx)
+	return profilePage{user.Name, user.EmailAddress, user.Bio, alert, exists}, err
+}
+
+type profileField = model.Field[domain.ProfileEdit, string]
+
+var profileFields = params.Permit(profileField("name"), profileField("email_address"), profileField("bio"), profileField("password"), profileField("password_challenge")).WithRoot("user").Must()
+
+func (c *Profiles) Update(ctx context.Context) (web.Response, error) {
+	edit, err := permitted(c.Request, profileFields)
+	if err != nil {
+		return status(400), nil
+	}
+	if edit.Challenge != "" {
+		limit := web.RateLimit{Scope: "profile", Max: 10, Within: 3 * time.Minute}
+		ok, err := limit.Allow(ctx, c.Limits, web.RemoteIP(c.Request))
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return c.redirectAlert(profilePath, "Too many attempts. Try again in a few minutes.")
+		}
+	}
+	if response, err := c.avatar(&edit.Avatar, profilePath); response != nil || err != nil {
+		return response, err
+	}
+	token, err := domain.UpdateProfile(ctx, c.DB, c.UserID, sessionToken(c.Request), edit)
+	if err != nil {
+		return c.rejected(edit, err)
+	}
+	if token != "" {
+		return c.transition(token, profilePath), nil
+	}
+	return c.found(profilePath), nil
+}
+
+func (c *Profiles) rejected(edit domain.ProfileEdit, err error) (web.Response, error) {
+	if !report.Single(err) {
+		return nil, err
+	}
+	switch {
+	case errors.Is(err, domain.ErrUnauthorized):
+		return c.found("/session/new"), nil
+	case errors.Is(err, domain.ErrChallenge) && edit.Challenge == "":
+		return c.redirectAlert(profilePath, "Enter your current password to change your email address or password.")
+	case errors.Is(err, domain.ErrChallenge), errors.Is(err, domain.ErrProfile), errors.Is(err, domain.ErrPassword), errors.Is(err, domain.ErrRegistered):
+		return c.redirectAlert(profilePath, err.Error())
+	}
+	return nil, err
+}
+
+type Avatars struct{ ApplicationController }
+
+func (c Avatars) actions() web.Actions {
+	return web.BindActions(c, web.Methods[*Avatars]{Show: (*Avatars).Show, Destroy: (*Avatars).Destroy})
+}
+
+func (c *Avatars) Show(ctx context.Context) (web.Response, error) {
+	avatar, err := domain.Avatars.Find(ctx, c.DB, c.UserID)
+	if err != nil {
+		return nil, err
+	}
+	return func(w http.ResponseWriter) error {
+		storage.ServePNG(w, c.Request, bytes.NewReader(avatar.Data))
+		return nil
+	}, nil
+}
+
+func (c *Avatars) Destroy(ctx context.Context) (web.Response, error) {
+	_, err := domain.Avatars.Where(domain.Avatars.UserID.Eq(c.UserID)).DeleteAll(ctx, c.DB)
+	return c.found(profilePath), err
+}

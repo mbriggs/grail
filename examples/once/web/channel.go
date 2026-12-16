@@ -29,7 +29,15 @@ func (s roomStreams) connect(r *http.Request) (actioncable.Connection, error) {
 		return actioncable.Connection{}, err
 	}
 	connection := applicationConnection{s, token, user}
-	return actioncable.Connection{Check: connection.check, Channels: map[string]actioncable.Subscribe{
+	remote, err := domain.RemoteUser(user).Subscribe(r.Context(), s.listener)
+	if err != nil {
+		return actioncable.Connection{}, err
+	}
+	if err := connection.check(r.Context()); err != nil {
+		remote.Close()
+		return actioncable.Connection{}, err
+	}
+	return actioncable.Connection{Remote: remote, Check: connection.check, Channels: map[string]actioncable.Subscribe{
 		"RoomMessagesChannel": connection.subscribeRoom,
 	}}, nil
 }

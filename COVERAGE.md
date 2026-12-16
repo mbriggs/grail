@@ -5498,3 +5498,9 @@ bundle exec bin/verify external
 See [browser setup](CORRECTNESS.md) for the Playwright environment.
 
 For live counter comparisons, set `GRAIL_ACTIVE_SUPPORT_LIB="$PWD/../rails/activesupport/lib"` and `GRAIL_SOLID_CACHE_ROOT="$PWD/../solid_cache"` in the test environment. The Solid Cache comparison exercises its entry adjustment code with the Active Support coder.
+
+The locked Once run including verification, profiles, avatars and Cable
+connections passed 118 tests (418 assertions). [Profile credentials](examples/once/web/profiles_test.go)
+checks rollback at session insertion, stale cookies and disconnect after
+commit. Chromium exercised upload and removal with a second signed-in
+user. The preview format and access policy are specific to this port.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/http"
 	"net/url"
 
 	"github.com/mbriggs/grail/examples/once/domain"
@@ -34,13 +35,8 @@ func (c *Registration) FormPath() string {
 }
 
 func (c *Registration) userParams(context.Context) (web.Response, error) {
-	r := c.Request
 	var err error
-	if r.MultipartForm != nil {
-		c.input, err = userFields.ApplyMultipart(domain.Registration{}, r.MultipartForm)
-	} else {
-		c.input, err = userFields.Apply(domain.Registration{}, r.PostForm)
-	}
+	c.input, err = permitted(c.Request, userFields)
 	if err != nil {
 		return c.redirectAlert(c.FormPath(), domain.ErrRegistration.Error())
 	}
@@ -48,10 +44,23 @@ func (c *Registration) userParams(context.Context) (web.Response, error) {
 	if c.VerifiedEmail != "" {
 		c.input.Email = c.VerifiedEmail
 	}
+	return c.avatar(&c.input.Avatar, c.FormPath())
+}
+
+func permitted[T any](r *http.Request, fields params.Selection[T]) (T, error) {
+	var zero T
+	if r.MultipartForm != nil {
+		return fields.ApplyMultipart(zero, r.MultipartForm)
+	}
+	return fields.Apply(zero, r.PostForm)
+}
+
+func (c *ApplicationController) avatar(dst *[]byte, target string) (web.Response, error) {
+	r := c.Request
 	const invalid = "Avatar is too large or can't be read"
 	file, ok := web.SingleFile(r, "user[avatar]", 1<<20)
 	if !ok {
-		return c.redirectAlert(c.FormPath(), invalid)
+		return c.redirectAlert(target, invalid)
 	}
 	if file == nil {
 		return nil, nil
@@ -65,9 +74,9 @@ func (c *Registration) userParams(context.Context) (web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	c.input.Avatar = storage.Thumbnail(data, 512, 512)
-	if c.input.Avatar == nil {
-		return c.redirectAlert(c.FormPath(), invalid)
+	*dst = storage.Thumbnail(data, 512, 512)
+	if *dst == nil {
+		return c.redirectAlert(target, invalid)
 	}
 	return nil, nil
 }

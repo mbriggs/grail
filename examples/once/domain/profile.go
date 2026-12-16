@@ -1,0 +1,96 @@
+package domain
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strings"
+
+	"github.com/mbriggs/grail/record/sqlite"
+	"golang.org/x/crypto/bcrypt"
+)
+
+type ProfileEdit struct {
+	Name      *string `db:"name"`
+	Email     *string `db:"email_address"`
+	Bio       *string `db:"bio"`
+	Password  string  `db:"password"`
+	Challenge string  `db:"password_challenge"`
+	Avatar    []byte
+}
+
+var ErrChallenge = errors.New("That isn't your current password.")
+var ErrProfile = errors.New("Check your name and email address.")
+
+// UpdateProfile authenticates the proposed change against the old digest.
+// Keep bcrypt outside the writer lock, then fence the save with the session
+// and both credential values read before bcrypt.
+func UpdateProfile(ctx context.Context, db *sql.DB, id int64, token string, edit ProfileEdit) (string, error) {
+	user, err := activePeople().Where(Users.ID.Eq(id)).First(ctx, db)
+	if err != nil {
+		return "", err
+	}
+	email := user.EmailAddress
+	if edit.Email != nil {
+		email, err = NormalizeEmail(*edit.Email)
+		if err != nil || email == "" {
+			return "", ErrProfile
+		}
+	}
+	if edit.Name != nil && strings.TrimSpace(*edit.Name) == "" {
+		return "", ErrProfile
+	}
+	if email != user.EmailAddress || edit.Password != "" {
+		if len(edit.Challenge) > 72 || bcrypt.CompareHashAndPassword([]byte(user.PasswordDigest), []byte(edit.Challenge)) != nil {
+			return "", ErrChallenge
+		}
+	}
+	var hash []byte
+	if edit.Password != "" {
+		if len(edit.Password) > 72 || strings.TrimSpace(edit.Password) == "" {
+			return "", ErrPassword
+		}
+		hash, err = bcrypt.GenerateFromPassword([]byte(edit.Password), bcrypt.DefaultCost)
+		if err != nil {
+			return "", err
+		}
+	}
+	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (string, error) {
+		current, err := Resume(ctx, tx, token)
+		if err != nil {
+			return "", err
+		}
+		if current != id {
+			return "", ErrUnauthorized
+		}
+		if email != user.EmailAddress {
+			taken, err := Users.Where(Users.EmailAddress.Eq(email)).Exists(ctx, tx)
+			if err != nil {
+				return "", err
+			}
+			if taken {
+				return "", ErrRegistered
+			}
+		}
+		var digest string
+		err = tx.QueryRowContext(ctx, `UPDATE users SET name=coalesce(?,name),bio=coalesce(?,bio),
+ email_address=?,password_digest=coalesce(nullif(?,''),password_digest)
+ WHERE id=? AND email_address=? AND password_digest=? RETURNING password_digest`, edit.Name, edit.Bio, email, string(hash), id, user.EmailAddress, user.PasswordDigest).Scan(&digest)
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", ErrUnauthorized
+		}
+		if err != nil {
+			return "", err
+		}
+		if edit.Avatar != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO avatars(user_id,data) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data`, id, edit.Avatar); err != nil {
+				return "", err
+			}
+		}
+		if hash == nil {
+			return "", nil
+		}
+		user.PasswordDigest, user.EmailAddress = digest, email
+		return replaceSessions(ctx, db, tx, user)
+	})
+}

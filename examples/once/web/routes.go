@@ -42,6 +42,10 @@ func routes(mux *http.ServeMux, base ApplicationController, names *signed.Verifi
 		links.Member("PATCH", "{token}", resets.Update)
 	}
 
+	me := root.Scope("users/me")
+	me.Resource("profile", Profiles{base}.actions())
+	me.Resource("avatar", Avatars{base}.actions())
+
 	account := Account{base}.actions()
 	settings := root.Resource("account", web.Actions{Edit: account.Edit, Update: account.Update})
 	settings.Resource("join_code", web.Actions{Create: account.Create})

@@ -1,0 +1,95 @@
+package web_test
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mbriggs/grail/actioncable"
+	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/web"
+	"github.com/mbriggs/grail/testdb"
+	"github.com/mbriggs/grail/web/webtest"
+)
+
+func TestProfileCredentials(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "correct horse"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := domain.SignIn(ctx, db, "ada@example.org", "correct horse", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookie := &http.Cookie{Name: "session_token", Value: token}
+	client := webtest.New(t, app, "http://campfire.example")
+	client.SetCookie(cookie)
+	req := httptest.NewRequest("GET", "/cable", nil)
+	req.AddCookie(cookie)
+	conn, err := app.Sockets.Connect(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Remote.Close()
+	const path = "/users/me/profile"
+	update := func(fields url.Values, status int) {
+		t.Helper()
+		fields.Set("authenticity_token", webtest.Token(t, client.Get(path, 200)))
+		fields.Set("_method", "PATCH")
+		client.Post(path, fields, status)
+	}
+	update(url.Values{"user[bio]": {"Hello <world>"}, "user[role]": {"bot"}}, 302)
+	if !strings.Contains(client.Get(path, 200).Body.String(), "Hello &lt;world&gt;") {
+		t.Fatal("missing bio")
+	}
+	update(url.Values{"user[email_address]": {"wrong@example.org"}, "user[name]": {"Bad"}}, 302)
+	update(url.Values{"user[password]": {"wrong"}, "user[password_challenge]": {"wrong"}}, 302)
+	u, err := domain.Users.Find(ctx, db, 1)
+	if err != nil || u.Name != "Ada" || u.EmailAddress != "ada@example.org" || u.Role != "administrator" {
+		t.Fatal("unauthorized change", err)
+	}
+	if _, err := domain.Resume(ctx, db, other); err != nil {
+		t.Fatal(err)
+	}
+	change := url.Values{"user[password]": {"second password"}, "user[password_challenge]": {"correct horse"}, "user[email_address]": {"NEW@example.org"}}
+	if _, err := db.Exec("CREATE TRIGGER fail_session BEFORE INSERT ON sessions BEGIN SELECT RAISE(ABORT,'failure'); END"); err != nil {
+		t.Fatal(err)
+	}
+	update(change, 500)
+	if _, err := domain.Resume(ctx, db, other); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("DROP TRIGGER fail_session"); err != nil {
+		t.Fatal(err)
+	}
+	update(change, 302)
+	if !strings.Contains(client.Get(path, 200).Body.String(), "new@example.org") {
+		t.Fatal("missing updated address")
+	}
+	for _, old := range []string{token, other} {
+		if _, err := domain.Resume(ctx, db, old); !errors.Is(err, domain.ErrUnauthorized) {
+			t.Fatal("old session survived", err)
+		}
+	}
+	wait, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	msg, err := conn.Remote.Next(wait)
+	if err != nil || msg.Position != 1 || !strings.Contains(string(msg.Payload), "disconnect") {
+		t.Fatal("missing or premature disconnect", err)
+	}
+	if !errors.Is(conn.Check(ctx), actioncable.ErrUnauthorized) {
+		t.Fatal("stale connection")
+	}
+}

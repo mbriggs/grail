@@ -1,2 +1,3 @@
 <p>Signed in as {{ data }}</p>
 {{ view.Forms().ButtonTo("Sign out", "/session", "DELETE") }}
+<a href="/users/me/profile">Edit profile</a>

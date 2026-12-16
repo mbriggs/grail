@@ -57,6 +57,20 @@ try {
     assert.equal(await tab.locator("article script").count(),0)
     assert.equal(await tab.locator(".message__author").textContent(),"Ada")
   }
+  await other.getByRole("link", {name:"Account"}).click()
+  await other.getByRole("link", {name:"Edit profile"}).click()
+  await other.getByLabel("Bio").fill("Hello <friends>")
+  const avatar = await other.evaluate(() => {
+    const canvas = document.createElement("canvas")
+    canvas.width = canvas.height = 8
+    return canvas.toDataURL().split(",")[1]
+  })
+  await other.getByLabel("Avatar").setInputFiles({name:"portrait.png", mimeType:"image/png", buffer:Buffer.from(avatar,"base64")})
+  await other.getByRole("button",{name:"Save profile"}).click()
+  await other.getByAltText("Your avatar").evaluate(image => image.decode())
+  assert.equal(await other.getByLabel("Bio").inputValue(),"Hello <friends>")
+  await other.getByRole("button",{name:"Remove avatar"}).click()
+  await other.getByAltText("Your avatar").waitFor({state:"detached"})
 } finally {
   await browser.close()
 }

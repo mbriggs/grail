@@ -11,6 +11,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/mbriggs/grail/actioncable"
+	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"golang.org/x/crypto/bcrypt"
@@ -87,20 +89,48 @@ func issueSession(ctx context.Context, tx *sqlite.Tx, user User, previous string
 	return token, nil
 }
 
-func Resume(ctx context.Context, db *sql.DB, token string) (int64, error) {
+func Resume(ctx context.Context, db sqlite.DB, token string) (int64, error) {
 	if token == "" {
 		return 0, ErrUnauthorized
 	}
-	var id int64
-	err := db.QueryRowContext(ctx, `SELECT user_id FROM sessions JOIN users ON users.id=sessions.user_id
- WHERE token_digest=? AND expires_at>? AND status='active' AND role<>'bot'`, tokenDigest(token), time.Now().Unix()).Scan(&id)
-	if report.Single(err) && errors.Is(err, sql.ErrNoRows) {
+	rows, err := db.QueryContext(ctx, `SELECT user_id FROM sessions JOIN users ON users.id=sessions.user_id
+ WHERE token_digest=? AND expires_at>? AND status='active' AND role<>'bot'`, tokenDigest(token), time.Now().Unix())
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return 0, err
+		}
 		return 0, ErrUnauthorized
 	}
+	var id int64
+	err = rows.Scan(&id)
 	return id, err
 }
 
 func SignOut(ctx context.Context, db *sql.DB, token string) error {
 	_, err := Sessions.Where(Sessions.TokenDigest.Eq(tokenDigest(token))).DeleteAll(ctx, db)
 	return err
+}
+
+func RemoteUser(id int64) actioncable.RemoteID {
+	return actioncable.RemoteID(fmt.Sprintf("user:%d", id))
+}
+
+func replaceSessions(ctx context.Context, db *sql.DB, tx *sqlite.Tx, user User) (string, error) {
+	if _, err := Sessions.Where(Sessions.UserID.Eq(user.ID)).DeleteAll(ctx, tx); err != nil {
+		return "", err
+	}
+	if err := sqlite.AfterCommit(tx, func() {
+		delivery, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer cancel()
+		if err := RemoteUser(user.ID).Disconnect(delivery, cable.SQLite{DB: db}, true); err != nil {
+			report.Send(delivery, err, report.Options{Source: "session.disconnect"})
+		}
+	}); err != nil {
+		return "", err
+	}
+	return issueSession(ctx, tx, user, "")
 }

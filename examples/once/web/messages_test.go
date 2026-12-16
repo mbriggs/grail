@@ -47,6 +47,7 @@ func TestMessageDelivery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer conn.Remote.Close()
 	subscribe := conn.Channels["RoomMessagesChannel"]
 	ident, _ := json.Marshal(map[string]string{"signed_stream_name": matches[1]})
 	for _, raw := range []string{`{}`, `{"signed_stream_name":1}`, `{"signed_stream_name":"` + matches[1] + `x"}`} {

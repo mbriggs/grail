@@ -108,12 +108,9 @@ func (p Passwords) replace(ctx context.Context, db *sql.DB, user User, token, di
 		if n != 1 {
 			return "", signed.ErrInvalid
 		}
-		if _, err := Sessions.Where(Sessions.UserID.Eq(user.ID)).DeleteAll(ctx, tx); err != nil {
-			return "", err
-		}
 		// Either write can wait for a lock. A late result rolls both back.
 		user.PasswordDigest = digest
-		session, err := issueSession(ctx, tx, user, "")
+		session, err := replaceSessions(ctx, db, tx, user)
 		if err != nil {
 			return "", err
 		}
