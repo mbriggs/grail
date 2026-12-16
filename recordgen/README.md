@@ -53,6 +53,44 @@ Use `if err := m.Validate().Err(); err != nil { return err }` at a save boundary
 
 `AddCode(field, code, message)` records a field error and `AddBase(code, message)` records one for the whole object. `Require` uses the code `blank` and `Add` uses `invalid`. Supply displayable messages without sensitive input. `Form.Valid` keeps parsing errors ahead of validation on the same field. The shared fields template renders other field errors inline and puts base and unbound errors in `Form.Summary`.
 
+### Read across domains with a view
+
+Suppose fulfillment owns orders and order lines. Accounts owns customers,
+and catalog owns products. Put this view in a migration and assign
+`order_summaries` to fulfillment. Joining on both parts of each key
+keeps tenants separate. Filtering inside the left join preserves lines
+for unlisted items while hiding their titles.
+
+```sql
+CREATE VIEW order_summaries AS
+SELECT l.tenant_id, l.order_id, l.line_no, c.name AS buyer, p.title
+FROM order_lines l
+JOIN orders o ON o.tenant_id=l.tenant_id AND o.id=l.order_id
+JOIN customers c ON c.tenant_id=o.tenant_id AND c.id=o.customer_id
+LEFT JOIN products p ON p.tenant_id=l.tenant_id AND p.sku=l.sku AND p.listed=1;
+```
+
+After migrating and generating, pass the authorized tenant to the query.
+Order by the complete line key within that tenant for repeatable pages
+over a stable snapshot.
+
+```go
+s := fulfillment.OrderSummaries
+lines, err := s.Where(s.TenantID.Eq(tenantID)).
+    Order(s.OrderID.Asc(), s.LineNo.Asc()).Limit(50).All(ctx, db)
+```
+
+Check pointer fields for nil, including `Title`. Grail infers no primary
+key for this view. Use explicit predicates for a single line and write
+through the owning table. Generated view relations reject bulk writes,
+even on updatable PostgreSQL views. Use database privileges to restrict
+raw SQL. PostgreSQL materialized views need an explicit refresh. Consider
+how long stale visibility rules can safely persist before choosing one.
+
+Review the view definition in `db/schema.sql` as well as running
+`db:generate --check`. A changed visibility predicate can leave every
+generated field unchanged.
+
 ### Permitted input
 
 Declare the editable fields in the controller using `github.com/mbriggs/grail/params`.

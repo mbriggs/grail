@@ -2836,6 +2836,12 @@ records. Include tenant keys in the join and apply the caller's visibility
 rules. A view still depends on its source schema. Coordinate changes in
 migrations and plan refresh and acceptable staleness for materialized data.
 
+[Shop measurements](COVERAGE.md#order-views-across-domains) found one
+query for the view or typed join and four for batch reads. Keep generated
+views read-only. Inferring an identity from projected columns risks
+writing the wrong rows, and PostgreSQL can accept writes through simple
+views even without an inferred key. Update the owning table explicitly.
+
 Generating edges in both directions can create Go import cycles. Generating
 only one direction makes the package dependency a consequence of schema
 layout. Keep dependencies explicit even when a single generated edge would

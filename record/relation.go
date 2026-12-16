@@ -32,6 +32,12 @@ type Relation[T any] struct {
 func From[T any](schema, name string) Relation[T] {
 	return Relation[T]{query: arel.From[*T](schema, name)}
 }
+
+// FromView reads a view without allowing bulk updates or deletes.
+func FromView[T any](schema, name string) Relation[T] {
+	return Relation[T]{query: arel.FromView[*T](schema, name)}
+}
+
 func Function[T any](schema, name string, args ...Argument) Relation[T] {
 	return Relation[T]{query: arel.Function[*T](schema, name, args...)}
 }

@@ -14,7 +14,8 @@ import (
 func TestWriteBounds(t *testing.T) {
 	q := arel.From[item]("public", "items")
 	filtered := q.Where(id.Eq(1))
-	for _, unsafe := range []arel.Select[item]{q, filtered.Limit(1), filtered.Offset(1), filtered.Order(id.Desc()), filtered.As("alias"), filtered.ForUpdate(), filtered.Distinct()} {
+	view := arel.FromView[item]("public", "items").Where(id.Eq(1))
+	for _, unsafe := range []arel.Select[item]{view, q, filtered.Limit(1), filtered.Offset(1), filtered.Order(id.Desc()), filtered.As("alias"), filtered.ForUpdate(), filtered.Distinct()} {
 		if _, err := unsafe.FilteredDelete(); err == nil {
 			t.Fatal("unsafe delete")
 		}

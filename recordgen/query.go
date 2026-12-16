@@ -45,8 +45,15 @@ func (postgresBackend) column(c schema.Column) columnType {
 	return typ
 }
 
+func sourceConstructor(t schema.Table) string {
+	if t.Kind == "" || t.Kind == "table" {
+		return "From"
+	}
+	return "FromView"
+}
+
 func (postgresBackend) source(t schema.Table) string {
-	return fmt.Sprintf("record.ProjectRecord(record.From[%s](%q,%q),columns%s).WithBatchSchema(&batches%s)", singular(t), t.Schema, t.Name, singular(t), singular(t)) + snapshotOption(t)
+	return fmt.Sprintf("record.ProjectRecord(record.%s[%s](%q,%q),columns%s).WithBatchSchema(&batches%s)", sourceConstructor(t), singular(t), t.Schema, t.Name, singular(t), singular(t)) + snapshotOption(t)
 }
 
 func (postgresBackend) runtime() string                 { return "record" }

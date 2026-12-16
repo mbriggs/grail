@@ -31,20 +31,9 @@ when measuring driver boundaries.
 
 ## 4. Scale across domain packages
 
-- [ ] **Build a connected shop on both engines.** Follow
-  [D100](../DECISIONS.md#d100-where-do-generated-associations-stop).
-  Keep order lines local to fulfillment and foreign keys to accounts and
-  catalog in SQL. Verify enforcement, rollback across packages, generated
-  local preloads and absence of generated cross-package dependencies.
-  Compare explicit batch reads, typed joins and a fulfillment-owned
-  `order_summaries` SQL view. Assert bounded queries, tenant isolation,
-  duplicate and missing targets, composite keys and database collation.
-- [ ] **Verify generated view contracts.** Exercise ordinary views on
-  both engines and PostgreSQL materialized views. Check nullability,
-  inferred types, stable pagination, absent keys and explicit identity
-  where needed. Prove read-only defaults through compile checks and
-  attempted bulk writes against an updatable view. Rehearse migration,
-  refresh, rollback and drift detection for output and definition changes.
+Use the [connected shop](../COVERAGE.md#order-views-across-domains) and
+[D100](../DECISIONS.md#d100-where-do-generated-associations-stop) as the baseline.
+
 - [ ] **Measure the full build.** Compare Campfire chat, a cohesive 40-table
   domain and the [connected 100-table trial](record.md#connected-roster-at-scale)
   in single and split layouts. Include batch and view reads. Measure cold

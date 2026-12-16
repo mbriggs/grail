@@ -46,6 +46,14 @@ func From[T any](schema, name string) Select[T] {
 	return Select[T]{core: selectCore{from: tableSource(schema, name)}}
 }
 
+// FromView builds a read-only source. Filtered writes derived from it
+// fail even when the database would allow an update through the view.
+func FromView[T any](schema, name string) Select[T] {
+	q := From[T](schema, name)
+	q.core.from.readOnly = true
+	return q
+}
+
 func Function[T any](schema, name string, args ...Argument) Select[T] {
 	return Select[T]{core: selectCore{from: source{schema: schema, name: name, function: true, arguments: slices.Clone(args)}}}
 }

@@ -1,0 +1,261 @@
+package shop
+
+import (
+	"context"
+	"errors"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+
+	"example.com/shop/accounts"
+	"example.com/shop/catalog"
+	f "example.com/shop/fulfillment"
+
+	"github.com/mbriggs/grail/arel"
+
+{{if .}}
+	"database/sql"
+	records "github.com/mbriggs/grail/record/sqlite"
+	_ "modernc.org/sqlite"
+{{else}}
+	"github.com/jackc/pgx/v5"
+	records "github.com/mbriggs/grail/record"
+{{end}}
+)
+
+type counter struct {
+{{if .}}
+	db    *sql.DB
+{{else}}
+	*pgx.Conn
+{{end}}
+	calls int
+}
+
+{{if .}}
+func (c *counter) QueryContext(ctx context.Context, sqlText string, args ...any) (*sql.Rows, error) {
+{{else}}
+func (c *counter) Query(ctx context.Context, sqlText string, args ...any) (pgx.Rows, error) {
+{{end}}
+	c.calls++
+{{if .}}
+	return c.db.QueryContext(ctx, sqlText, args...)
+{{else}}
+	return c.Conn.Query(ctx, sqlText, args...)
+{{end}}
+}
+
+func TestShop(t *testing.T) {
+	ctx := t.Context()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+{{if .}}
+	db, err := sql.Open("sqlite", os.Getenv("GRAIL_SQLITE_PATH")+"?_pragma=foreign_keys(1)")
+{{else}}
+	db, err := pgx.Connect(ctx, os.Getenv("DATABASE_URL"))
+{{end}}
+	must(err)
+{{if .}}
+	defer db.Close()
+{{else}}
+	defer db.Close(ctx)
+{{end}}
+
+	o, l, c, p, s := f.Orders, f.OrderLines, accounts.Customers, catalog.Products, f.OrderSummaries
+	// A matching customer number in another tenant cannot satisfy the FK.
+	if _, err := o.Create(ctx, db, o.TenantID.Set(1), o.ID.Set(9), o.CustomerID.Set(2)); err == nil {
+		t.Fatal("cross-tenant order")
+	}
+	stop := errors.New("cancel checkout")
+{{if .}}
+	_, err = records.Transaction(ctx, db, func(tx *records.Tx) (int, error) {
+{{else}}
+	_, err = records.Transaction(ctx, db, func(tx pgx.Tx) (int, error) {
+{{end}}
+		_, err := c.Create(ctx, tx, c.TenantID.Set(1), c.ID.Set(2), c.Name.Set("Draft"))
+		must(err)
+		_, err = p.Create(ctx, tx, p.TenantID.Set(1), p.SKU.Set("Cocoa"), p.Title.Set("Hot"), p.Listed.Set(1))
+		must(err)
+		_, err = o.Create(ctx, tx, o.TenantID.Set(1), o.ID.Set(9), o.CustomerID.Set(2))
+		must(err)
+		_, err = l.Create(ctx, tx, l.TenantID.Set(1), l.OrderID.Set(9), l.LineNo.Set(1), l.SKU.Set("COCOA"))
+		must(err)
+		return 0, stop
+	})
+	if err != stop {
+		t.Fatal(err)
+	}
+	n, err := c.Where(c.TenantID.Eq(1)).Count(ctx, db)
+	must(err)
+	if n != 1 {
+		t.Fatal("customer survived rollback", n)
+	}
+	n, err = p.Where(p.TenantID.Eq(1), p.SKU.Eq("Cocoa")).Count(ctx, db)
+	must(err)
+	if n != 0 {
+		t.Fatal("product survived rollback", n)
+	}
+	type row struct {
+		order, line  int64
+		buyer, title string
+	}
+	want := []row{
+		{7, 1, "Ada", "Assam"},
+		{7, 2, "Ada", "Assam"},
+		{8, 1, "Ada", ""},
+	}
+	title := func(v *string) string {
+		if v == nil {
+			return ""
+		}
+		return *v
+	}
+	probe := &counter{db, 0}
+	check := func(name string, rows []row, calls int) {
+		t.Helper()
+		if !slices.Equal(rows, want) || probe.calls != calls {
+			t.Fatalf("%s: %#v, %d queries", name, rows, probe.calls)
+		}
+		probe.calls = 0
+	}
+	// Resolve the requested page in batches. Let the database map SKU spellings.
+	orders, err := o.Where(o.TenantID.Eq(1)).Order(o.ID.Asc()).Preload(o.OrderLines.Order(l.LineNo.Asc())).All(ctx, probe)
+	must(err)
+	var ids, orderIDs []int64
+	for _, order := range orders {
+		ids = append(ids, order.CustomerID)
+		orderIDs = append(orderIDs, order.ID)
+	}
+	people, err := c.Where(c.TenantID.Eq(1), c.ID.In(ids...)).All(ctx, probe)
+	must(err)
+	if len(people) != 1 {
+		t.Fatal(people)
+	}
+	tenant := arel.Ref[*f.OrderLine]("p", p.TenantID)
+	sku := arel.Ref[*f.OrderLine]("p", p.SKU)
+	product := arel.Ref[*f.OrderLine]("p", p.Title)
+	joinProduct := arel.JoinOn(p.Where(p.Listed.Eq(1)).As("p"), tenant.EqExpr(l.TenantID.Expr()), sku.EqExpr(l.SKU.Expr())).Left()
+	lines := l.Where(l.TenantID.Eq(1)).Join(joinProduct).Order(l.OrderID.Asc(), l.LineNo.Asc())
+	batch := lines.Where(l.OrderID.In(orderIDs...))
+	type item struct {
+		order, line int64
+		title       *string
+	}
+	items, err := records.Pluck(ctx, probe, arel.SelectInto(batch,
+		arel.Into(l.OrderID, func(x *item) *int64 { return &x.order }), arel.Into(l.LineNo, func(x *item) *int64 { return &x.line }),
+		arel.IntoNull(product, func(x *item) **string { return &x.title })))
+	must(err)
+	if len(items) != len(want) || items[2].title != nil {
+		t.Fatal(items)
+	}
+	var got []row
+	for _, order := range orders {
+		if order.CustomerID != people[0].ID {
+			t.Fatal("missing buyer")
+		}
+		for _, line := range order.OrderLines {
+			x := items[len(got)]
+			if x.order != order.ID || x.line != line.LineNo {
+				t.Fatal("missing line", line)
+			}
+			got = append(got, row{order.ID, line.LineNo, people[0].Name, title(x.title)})
+		}
+	}
+	check("batch", got, 4)
+
+	orderID := arel.Ref[*f.OrderLine]("o", o.ID)
+	owner := arel.Ref[*f.OrderLine]("o", o.CustomerID)
+	buyer := arel.Ref[*f.OrderLine]("c", c.Name)
+	q := lines.Join(arel.JoinOn(o.As("o"), arel.Ref[*f.OrderLine]("o", o.TenantID).EqExpr(l.TenantID.Expr()), orderID.EqExpr(l.OrderID.Expr()))).
+		Join(arel.JoinOn(c.As("c"), arel.Ref[*f.OrderLine]("c", c.TenantID).EqExpr(l.TenantID.Expr()), arel.Ref[*f.OrderLine]("c", c.ID).EqExpr(owner)))
+	type joined struct {
+		row
+		value *string
+	}
+	rows, err := records.Pluck(ctx, probe, arel.SelectInto(q,
+		arel.Into(l.OrderID, func(x *joined) *int64 { return &x.order }), arel.Into(l.LineNo, func(x *joined) *int64 { return &x.line }),
+		arel.Into(buyer, func(x *joined) *string { return &x.buyer }), arel.IntoNull(product, func(x *joined) **string { return &x.value })))
+	must(err)
+	got = nil
+	for _, x := range rows {
+		if x.order == 8 && x.value != nil {
+			t.Fatal("join exposed hidden product")
+		}
+		x.title = title(x.value)
+		got = append(got, x.row)
+	}
+	check("join", got, 1)
+
+	summaries := s.Where(s.TenantID.Eq(1)).Order(s.OrderID.Asc(), s.LineNo.Asc())
+	read := func(offset, limit int) []row {
+		page, err := summaries.Offset(offset).Limit(limit).All(ctx, probe)
+		must(err)
+		var result []row
+		for _, x := range page {
+			if *x.OrderID == 8 && x.Title != nil {
+				t.Fatal("view exposed hidden product")
+			}
+			result = append(result, row{*x.OrderID, *x.LineNo, *x.Buyer, title(x.Title)})
+		}
+		return result
+	}
+	check("view", read(0, 10), 1)
+	check("pages", append(read(0, 1), read(1, 2)...), 2)
+	notes := f.OrderNotes
+	target := notes.Where(notes.TenantID.Eq(1), notes.ID.Eq(7))
+	current, err := target.Sole(ctx, db)
+	must(err)
+	if current.Note != nil || current.ID == nil || *current.ID != 7 {
+		t.Fatal(current)
+	}
+	if _, err := target.Contains(ctx, db, current); err == nil {
+		t.Fatal("invented view identity")
+	}
+	reject := func(err error) {
+		t.Helper()
+		if err == nil || !strings.Contains(err.Error(), "read-only view") {
+			t.Errorf("expected read-only view, got %v", err)
+		}
+	}
+	_, err = target.UpdateAll(ctx, db, notes.Note.Set("changed"))
+	reject(err)
+	_, err = notes.Where(notes.ID.Eq(999)).DeleteAll(ctx, db)
+	reject(err)
+	_, err = target.Query().Project().FilteredDelete()
+	reject(err)
+	original, err := o.Where(o.TenantID.Eq(1), o.ID.Eq(7)).Sole(ctx, db)
+	must(err)
+	if original.Note != nil {
+		t.Fatal("modified order")
+	}
+
+{{if not .}}
+	daily := f.DailyOrders
+	qDaily := daily.Where(daily.TenantID.Eq(1), daily.OrderID.Eq(7), daily.LineNo.Eq(1))
+	_, err = qDaily.DeleteAll(ctx, db)
+	reject(err)
+	_, err = db.Exec(ctx, "UPDATE products SET title='Fresh' WHERE tenant_id=1 AND sku='tea'")
+	must(err)
+	if got := read(0, 1); len(got) != 1 || got[0].title != "Fresh" {
+		t.Fatal(got)
+	}
+	for _, want := range []string{"Assam", "Fresh"} {
+		if want == "Fresh" {
+			_, err = db.Exec(ctx, "REFRESH MATERIALIZED VIEW daily_orders")
+			must(err)
+		}
+		saved, err := qDaily.Sole(ctx, db)
+		must(err)
+		if title(saved.Title) != want {
+			t.Fatalf("snapshot got %+v, want %s", saved, want)
+		}
+	}
+
+{{end}}
+}

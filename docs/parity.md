@@ -110,11 +110,10 @@ independent of the renderer's measured value.
 * **Domain packages.** [D100](../DECISIONS.md#d100-where-do-generated-associations-stop)
   settles ownership. Public typed queries support [explicit roster reads](../COVERAGE.md#rosters-during-deletion)
   and [collated joins](../COVERAGE.md#collated-channel-keys). Applications
-  define their SQL views. [PostgreSQL generation tests](../recordgen/source_test.go)
-  exercise ordinary and materialized view reads. Both generators embed
-  relations and [skip table-specific writes](../recordgen/query.go).
-  Verify the [remaining view contracts](roadmap.md#4-scale-across-domain-packages)
-  before claiming that generated relations prevent every write.
+  own [view definitions and refresh](../recordgen/README.md#read-across-domains-with-a-view).
+  Both engines support generated read-only view queries. The
+  [connected shop](../COVERAGE.md#order-views-across-domains) verifies
+  composite keys, rollback and query counts across three packages.
 
 * **Structured preferences.** Rails [compares individual keys](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/store.rb#L153-L207)
   and [leaves a NULL document untouched on read](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/store_test.rb#L197-L231).

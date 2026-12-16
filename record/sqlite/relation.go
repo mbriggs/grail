@@ -31,11 +31,20 @@ type Relation[T any] struct {
 // From pins projection order to the generated scan destinations, including
 // when a database gains a column before the next deployment.
 func From[T any](schema, table string, names []string, dest func(*T) []any) Relation[T] {
+	return projected(arel.From[*T](schema, table), names, dest)
+}
+
+// FromView uses the same scan order as From and rejects bulk writes.
+func FromView[T any](schema, name string, names []string, dest func(*T) []any) Relation[T] {
+	return projected(arel.FromView[*T](schema, name), names, dest)
+}
+
+func projected[T any](q arel.Select[*T], names []string, dest func(*T) []any) Relation[T] {
 	columns := make([]arel.Term[*T], len(names))
 	for i, name := range names {
 		columns[i] = arel.ColumnTerm[*T](name)
 	}
-	return Relation[T]{query: arel.From[*T](schema, table).ProjectRecord(columns), columns: columns, dest: dest}
+	return Relation[T]{query: q.ProjectRecord(columns), columns: columns, dest: dest}
 }
 
 // WithSnapshot installs the generated revision capture for full rows.

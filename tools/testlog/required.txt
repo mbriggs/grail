@@ -72,6 +72,7 @@ github.com/mbriggs/grail/arel.TestDiscardedOrder
 github.com/mbriggs/grail/arel.TestPriorityWrite
 github.com/mbriggs/grail/cable.TestWaitingReconnect
 github.com/mbriggs/grail/cable.TestEncryptedLog
+github.com/mbriggs/grail/arel.TestWriteBounds
 github.com/mbriggs/grail/arel.TestWriteCTE
 github.com/mbriggs/grail/arel.TestWriteCTEBounds
 github.com/mbriggs/grail/arel.TestMaterializationSQL
@@ -237,6 +238,7 @@ github.com/mbriggs/grail/cmd/grail.TestAuthenticationWebAlias
 github.com/mbriggs/grail/cmd/grail.TestSQLiteJobRecovery
 github.com/mbriggs/grail/cmd/grail.TestSQLiteAddReference
 github.com/mbriggs/grail/cmd/grail.TestConnectedPackages
+github.com/mbriggs/grail/cmd/grail.TestConnectedShop
 github.com/mbriggs/grail/cmd/grail.TestSQLitePackageBoundary
 github.com/mbriggs/grail/cmd/grail.TestDropRetry
 github.com/mbriggs/grail/cmd/grail.TestSeed

@@ -57,6 +57,9 @@ func (q selectCore) filteredDelete() (mutationCore, error) {
 }
 
 func (q selectCore) filtered(m mutationCore) (mutationCore, error) {
+	if q.from.readOnly {
+		return mutationCore{}, errors.New("arel: cannot write through a read-only view")
+	}
 	if len(q.filters) == 0 || q.from.name == "" || q.from.function || q.derived != nil || q.alias != "" || q.lock != "" || q.wait != "" || len(q.ctes) > 0 || len(q.joins) > 0 || q.distinct || len(q.distinctOn) > 0 || len(q.projects) > 0 || q.grouped() || len(q.order) > 0 || q.limit != nil || q.offset != nil {
 		return mutationCore{}, errors.New("bulk write requires a table with only WHERE filters")
 	}

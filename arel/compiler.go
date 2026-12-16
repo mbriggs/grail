@@ -131,9 +131,9 @@ func Arg(schema, name string, value any) Argument {
 }
 
 type source struct {
-	schema, name            string
-	function, explicitEmpty bool
-	arguments               []Argument
+	schema, name                      string
+	function, explicitEmpty, readOnly bool
+	arguments                         []Argument
 }
 
 func tableSource(schema, name string) source {

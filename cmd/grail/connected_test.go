@@ -42,12 +42,17 @@ const rosterSeed = `INSERT INTO users VALUES (1,1,'Ada',NULL),(2,1,'Dan',NULL),(
  INSERT INTO subscriptions VALUES(1,1,'news'),(2,1,'NEWS'),(3,2,'news'),(4,1,'private'),(5,1,'news'),(6,1,'News');`
 
 func TestRailsConnectedRoster(t *testing.T) {
+	runRailsConnected(t, rosterPostgres+rosterSeed, "roster.rb")
+}
+
+func runRailsConnected(t *testing.T, sql, script string) {
+	t.Helper()
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	db := testdb.Postgres(t)
-	if _, err := db.Exec(t.Context(), rosterPostgres+rosterSeed); err != nil {
+	if _, err := db.Exec(t.Context(), sql); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/activemodel/lib", "-I"+root+"/activerecord/lib", "-I"+root+"/activesupport/lib", "testdata/connected/roster.rb")
+	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/activemodel/lib", "-I"+root+"/activerecord/lib", "-I"+root+"/activesupport/lib", "testdata/connected/"+script)
 	cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+db.Config().ConnString())
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)

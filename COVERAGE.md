@@ -919,6 +919,24 @@ after two reads. Grail deliberately keeps all five visible matches in
 both paths. This checks ASCII examples under each database's own rules.
 It makes no claim that the engines share Unicode case folding.
 
+## Order views across domains
+
+[TestConnectedShop](cmd/grail/connected_shop_test.go) generates three
+packages in an external module on both engines. A tenant mismatch fails
+the composite FK. One rollback removes changes in all three domains.
+[Batch, join and view reads](cmd/grail/testdata/connected/shop.tmpl)
+take four, one and one queries for the same three lines. Repeated buyers,
+case variants of Tea (citext and NOCASE), a hidden product and reused
+tenant-local IDs distinguish lost, duplicated and unauthorized rows.
+
+[Active Record](cmd/grail/testdata/connected/shop.rb) returns the same
+ordered PostgreSQL rows and writes through order_notes with an explicit
+composite key. Before the guard, generated UpdateAll changed the order.
+Disabling FromView's read-only flag makes TestWriteBounds fail on delete.
+Negative builds cover Create, Save and cross-package association access.
+The shop checks materialized refresh, view removal, projection drift and
+a predicate change visible only in the SQL dump.
+
 ## Rosters during deletion
 
 [Generated applications](cmd/grail/connected_test.go) run the same
