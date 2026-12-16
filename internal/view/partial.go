@@ -8,14 +8,19 @@ import (
 	"strings"
 )
 
-func (c *compiler) partial(out *program, caller scope, depth int, tag string) error {
-	tag, wrap := strings.CutSuffix(tag, " do")
+func partialArgs(tag string) (literal, path, input string, wrap bool) {
+	tag, wrap = strings.CutSuffix(tag, " do")
 	raw, input, ok := strings.Cut(tag, ",")
 	raw = strings.TrimSpace(raw)
 	name, err := strconv.Unquote(raw)
 	if !ok || err != nil || raw[0] != '"' || !fs.ValidPath(name) || name == "." || strings.ContainsAny(name, "\\\x00") {
 		reject("expected render with a literal partial path and input")
 	}
+	return raw, name, input, wrap
+}
+
+func (c *compiler) partial(out *program, caller scope, depth int, tag string) error {
+	_, name, input, wrap := partialArgs(tag)
 	dir, file := path.Split(name)
 	if dir == "" {
 		dir = path.Dir(c.name)

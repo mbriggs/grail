@@ -165,16 +165,18 @@ func (c *compiler) body(name string, s scope, depth int, nested bool) (*template
 	return t, err
 }
 
-func (c *compiler) emit(out *program, s scope, depth int, nested bool) (err error) {
-	defer func() {
-		if p := recover(); p != nil {
-			if d, ok := p.(diagnostic); ok {
-				err = fmt.Errorf("%s: %s", c.location(), d)
-				return
-			}
-			panic(p)
+func (c *compiler) catchDiagnostic(err *error) {
+	if p := recover(); p != nil {
+		if d, ok := p.(diagnostic); ok {
+			*err = fmt.Errorf("%s: %s", c.location(), d)
+			return
 		}
-	}()
+		panic(p)
+	}
+}
+
+func (c *compiler) emit(out *program, s scope, depth int, nested bool) (err error) {
+	defer c.catchDiagnostic(&err)
 	var branches []branch
 	for c.pos < len(c.src) {
 		c.start = c.pos
@@ -276,7 +278,7 @@ func argument(index int, typ reflect.Type) value {
 	return value{fmt.Sprintf("(index $.Args %d)", index), typ}
 }
 
-func (c *compiler) block(s scope, depth int, tag, id string, funcs template.FuncMap) (string, error) {
+func blockCall(tag string) (string, *ast.CallExpr, []string) {
 	var names []string
 	if strings.HasSuffix(tag, "|") {
 		i := strings.LastIndex(tag[:len(tag)-1], "|")
@@ -294,6 +296,11 @@ func (c *compiler) block(s scope, depth int, tag, id string, funcs template.Func
 	if !ok {
 		reject("expected block method")
 	}
+	return src, call, names
+}
+
+func (c *compiler) block(s scope, depth int, tag, id string, funcs template.FuncMap) (string, error) {
+	_, call, names := blockCall(tag)
 	m, r, args := s.method(call, true)
 	sig := m.Type.In(m.Type.NumIn() - 1)
 	if !returnsHTML(m.Type) || sig.Kind() != reflect.Func || sig.IsVariadic() || !returnsHTML(sig) {

@@ -1,0 +1,63 @@
+package view
+
+import "testing"
+
+func TestFormat(t *testing.T) {
+	for _, tt := range []struct{ name, src, want string }{
+		{"page.html.grail", `<main>
+{%if data.OK&&len(data.Items)>0%}
+{%for item in data.Items%}
+<input value="{{item.Label("}}", "%}")}}" {%if item.Active%}checked{%end%}>
+{%else%}
+<br>
+{%end%}
+{%else if data.Other%}
+{%render "card",data do%}
+{%view.Form(data) do | a,b |%}
+{{a}} {{b}}
+{%end%}
+{%end%}
+{%else%}
+{%yield%}
+{%end%}
+</main>`, `<main>
+  {% if data.OK && len(data.Items) > 0 %}
+    {% for item in data.Items %}
+      <input value="{{ item.Label("}}", "%}") }}" {% if item.Active %}checked{% end %}>
+    {% else %}
+      <br>
+    {% end %}
+  {% else if data.Other %}
+    {% render "card", data do %}
+      {% view.Form(data) do |a, b| %}
+        {{ a }} {{ b }}
+      {% end %}
+    {% end %}
+  {% else %}
+    {% yield %}
+  {% end %}
+</main>`},
+		{"mail.text.grail", "  {%if data.OK%}\r\n {{data}}  \r\n{%end%}", "  {% if data.OK %}\r\n {{ data }}  \r\n{% end %}"},
+		{"safe.grail", "<div>\n<pre>\n  a\n<b>{{data}}</b>\n</pre>\n<script>\nif (a < b) {}\n</script>\n</div>", "<div>\n  <pre>\n  a\n<b>{{ data }}</b>\n</pre>\n  <script>\nif (a < b) {}\n</script>\n</div>"},
+	} {
+		got, err := Format(tt.name, tt.src)
+		if err != nil || got != tt.want {
+			t.Errorf("%s: %v\n%s", tt.name, err, got)
+		}
+	}
+}
+
+func FuzzFormat(f *testing.F) {
+	f.Add("<p>\n{%if data.OK%}\n{{data.Name}}\n{%end%}\n</p>")
+	f.Add("{{ `first\n  second` }}")
+	f.Fuzz(func(t *testing.T, src string) {
+		got, err := Format("test.grail", src)
+		if err != nil {
+			return
+		}
+		again, err := Format("test.grail", got)
+		if err != nil || again != got {
+			t.Fatalf("second pass: %v\n%q => %q", err, got, again)
+		}
+	})
+}

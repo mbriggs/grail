@@ -5,6 +5,29 @@ commands from the shop root. PostgreSQL users should repeat
 `DATABASE_URL="$GRAIL_APP_TEST_URL" bin/grail db:prepare` after migrations
 and before running the generated request tests.
 
+## Format templates
+
+Run `bin/grail fmt` on a file to preview the result. Pass a directory to
+visit its `.grail` files recursively. The directory walk skips hidden
+directories, `vendor`, `node_modules` and symlinks.
+
+```sh
+bin/grail fmt web/templates/products/index.html.grail
+bin/grail fmt -w web/templates
+bin/grail fmt --check .
+```
+
+With no paths, the formatter reads HTML from standard input. Editors can
+pass `--stdin-filename notice.text.grail` to format a plain text buffer. Use
+`-w` with paths to replace changed files in place. Use `--check` in CI
+to list files that need formatting and exit with a nonzero status.
+
+The formatter spaces Grail tags and expressions and indents existing HTML
+and block lines by two spaces per level. It keeps inline markup on the same
+line and preserves indentation inside `pre`, `textarea`, `script` and `style`.
+For `.text.grail` files it only formats Grail tags. It checks expression
+syntax and block structure without loading the app or checking Go types.
+
 ## Scaffold fields and routes
 
 Run the server and password worker from the application root. Both call

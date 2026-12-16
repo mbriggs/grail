@@ -128,6 +128,10 @@ func (c cli) generateRecords(engine recordgen.Target, tables []schema.Table, che
 }
 
 func writeSource(path string, data []byte) error {
+	return replaceFile(path, data, 0644)
+}
+
+func replaceFile(path string, data []byte, mode os.FileMode) error {
 	f, err := os.CreateTemp(filepath.Dir(path), ".grail-*")
 	if err != nil {
 		return err
@@ -137,7 +141,7 @@ func writeSource(path string, data []byte) error {
 		f.Close()
 		return err
 	}
-	if err := f.Chmod(0644); err != nil {
+	if err := f.Chmod(mode); err != nil {
 		f.Close()
 		return err
 	}

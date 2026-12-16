@@ -16,6 +16,7 @@ import (
 )
 
 const usage = `grail new [--sqlite] [--module PATH] [--source CHECKOUT] DIRECTORY
+grail fmt [-w | --check] [FILE|DIRECTORY ...]
 grail server [-b HOST] [-p PORT]
 grail generate migration [--sqlite] NAME [field:type[:index|uniq] ...]
 grail generate authentication [--sqlite]
@@ -99,6 +100,8 @@ func (c cli) command(ctx context.Context, args []string) error {
 		return nil
 	}
 	switch args[0] {
+	case "fmt":
+		return c.format(args[1:], os.Stdin, os.Stdout)
 	case "new":
 		return c.newApp(ctx, args[1:])
 	case "server", "s":
