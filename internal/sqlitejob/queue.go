@@ -64,6 +64,7 @@ func LimitColumns(queue string, limit jobrun.Concurrency) ([4]any, error) {
 }
 
 type Claim struct {
+	keyed                   bool
 	BatchID                 int64
 	Outcome                 *Outcome
 	Environment             []byte
@@ -110,26 +111,18 @@ const candidate = `CASE WHEN NOT EXISTS (SELECT 1 FROM grail_jobs_pauses WHERE q
     WHERE queue=?3 AND failed_at IS NULL AND admission='ready' AND available_at<=` + now + `
     ORDER BY priority,id LIMIT 1) END) END`
 
-const returning = " RETURNING id,attempts,payload,retry_counts,continuation,priority,queue,enqueued_at,scheduled_at,environment,coalesce(batch_id,0)"
+const returning = " RETURNING id,attempts,payload,retry_counts,continuation,priority,queue,enqueued_at,scheduled_at,environment,coalesce(batch_id,0),key_digest IS NOT NULL"
 const claimSQL = claimUpdate + candidate + returning
 
 func (c *Claim) scan(row *sql.Row) error {
-	return row.Scan(&c.ID, &c.Attempt, &c.Payload, &c.counts, &c.Progress, &c.Priority, &c.Queue, &c.EnqueuedAt, &c.ScheduledAt, &c.Environment, &c.BatchID)
+	return row.Scan(&c.ID, &c.Attempt, &c.Payload, &c.counts, &c.Progress, &c.Priority, &c.Queue, &c.EnqueuedAt, &c.ScheduledAt, &c.Environment, &c.BatchID, &c.keyed)
 }
 
 // Take checks eligibility and updates the lease in one writer turn.
 // A due job among the first 128 in priority order beats every later
 // candidate. Otherwise select the best due job from the time index.
 func Take(ctx context.Context, db *sql.DB, queue string) (Claim, error) {
-	if err := dispatch(ctx, db); err != nil {
-		return Claim{}, err
-	}
-	c := Claim{token: rand.Text()}
-	err := c.scan(db.QueryRowContext(ctx, claimSQL, c.token, jobrun.Lease.Milliseconds(), queue))
-	if err != nil {
-		return Claim{}, err
-	}
-	return c, nil
+	return (Selector{claimSQL, queue}).Take(ctx, db, nil)
 }
 
 var ErrLost = jobrun.ErrClaimLost
@@ -152,7 +145,7 @@ func (c Claim) release(ctx context.Context, db writer, progress []byte) error {
 // Finish can share a transaction with the handler's database effects.
 // Roll that transaction back on failure, including ErrLost.
 func (c Claim) Finish(ctx context.Context, tx writer) error {
-	return c.resolveMember(ctx, tx, "DELETE FROM grail_jobs_pending")
+	return c.acknowledge(ctx, tx, true, "DELETE FROM grail_jobs_pending")
 }
 
 func (c Claim) apply(ctx context.Context, tx writer, statement string, args ...any) error {
@@ -189,8 +182,8 @@ func NewSelector(names []string, global bool) (Selector, error) {
 	return Selector{query, string(encoded)}, nil
 }
 
-func (s Selector) Take(ctx context.Context, db *sql.DB) (Claim, error) {
-	if err := dispatch(ctx, db); err != nil {
+func (s Selector) Take(ctx context.Context, db *sql.DB, promote func(Promotion)) (Claim, error) {
+	if err := dispatch(ctx, db, promote); err != nil {
 		return Claim{}, err
 	}
 	c := Claim{token: rand.Text()}

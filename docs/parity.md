@@ -279,11 +279,13 @@ release. SQLite worker polls also dispatch globally. Its [dispatcher](../COVERAG
 checks expiry on each pass and runs batch maintenance between pages to
 share the writer. Solid Queue runs [maintenance](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/lib/solid_queue/dispatcher/maintenance.rb)
 separately. Its [instrumentation tests](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/test/integration/instrumentation_test.rb)
-check dispatch sizes and released IDs. SQLite reports promotions from
-explicit dispatch and sweeps. The observer receives a digest in place
-of the raw concurrency key. Automatic promotions during worker polls and
-acknowledgements, process registration and lifecycle hooks still have
-broader coverage on PostgreSQL.
+check dispatch sizes and released IDs. Solid Queue also
+[releases the next waiter](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/app/models/solid_queue/job/concurrency_controls.rb)
+when destroying a ready job. SQLite reports [committed transfers](../COVERAGE.md#sqlite-automatic-promotions)
+during dispatch, sweeps, worker polls, acknowledgements and managed
+clears. Observers receive the digest of the concurrency key. Raw
+SQLite transactions expose no commit hook. Process registration
+and lifecycle hooks still have broader coverage on PostgreSQL.
 
 ### Job priority
 

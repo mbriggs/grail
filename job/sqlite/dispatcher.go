@@ -121,9 +121,7 @@ func dispatchPage(ctx context.Context, db *sql.DB, queue string, size int, onlyB
 		return engine.Dispatch(ctx, db, queue, size, onlyBlocked, nil)
 	}
 	start := time.Now()
-	n, released, err := engine.Dispatch(ctx, db, queue, size, onlyBlocked, func(p engine.Promotion) {
-		o(ctx, job.Event{Kind: job.ReleaseBlocked, Execution: job.Execution{Queue: p.Queue, JobID: p.ID}, ConcurrencyDigest: p.Digest, Released: true})
-	})
+	n, released, err := engine.Dispatch(ctx, db, queue, size, onlyBlocked, promoter(ctx))
 	e := job.Event{Kind: job.DispatchScheduled, Execution: job.Execution{Queue: queue}, Count: size, Affected: int64(n), Duration: time.Since(start), Err: err}
 	if onlyBlocked {
 		e.Kind, e.Affected = job.ReleaseManyBlocked, released

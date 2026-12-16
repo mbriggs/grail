@@ -68,10 +68,15 @@ if ARGV.fetch(0) == "claim"
   urgent = create.call("print", -1)
   raise unless create.call("check", -10, RedundantLabel).destroyed?
   raise unless holder.ready? && cross.blocked? && urgent.blocked?
-  SolidQueue::Queue.find_by_name("print").clear
-  raise unless urgent.reload.ready? && cross.reload.blocked?
-  urgent.destroy!
-  raise unless cross.reload.ready?
+  automatic = []
+  capture = ->(event) { automatic << event.payload.fetch(:job_id) if event.payload[:released] }
+  ActiveSupport::Notifications.subscribed(capture, "release_blocked.solid_queue") do
+    SolidQueue::Queue.find_by_name("print").clear
+    raise unless urgent.reload.ready? && cross.reload.blocked?
+    urgent.destroy!
+    raise unless cross.reload.ready?
+  end
+  raise unless automatic == [urgent.id, cross.id]
   cross.destroy!
   # Page by due time and priority. Solid Queue acquires the shared
   # semaphore by job ID within the page. Grail admits by priority.

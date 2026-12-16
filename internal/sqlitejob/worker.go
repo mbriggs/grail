@@ -31,8 +31,9 @@ type Runner struct {
 }
 
 type Handler struct {
-	Queue string
-	Run   func(context.Context, *sql.DB, Claim, time.Time) error
+	Promote func(Promotion)
+	Queue   string
+	Run     func(context.Context, *sql.DB, Claim, time.Time) error
 }
 
 func (r Runner) Handle(fn func(context.Context, int64, []byte) error) Handler {
@@ -64,7 +65,7 @@ func (h Handler) PerformOne(ctx context.Context, db *sql.DB) (bool, error) {
 		return false, ErrSchedule
 	}
 	polled := time.Now()
-	c, err := Take(ctx, db, h.Queue)
+	c, err := (Selector{claimSQL, h.Queue}).Take(ctx, db, h.Promote)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}

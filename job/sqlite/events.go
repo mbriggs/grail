@@ -17,6 +17,26 @@ func observer(ctx context.Context) job.Observer {
 	return o
 }
 
+func promoter(ctx context.Context) func(engine.Promotion) {
+	o := observer(ctx)
+	if o == nil {
+		return nil
+	}
+	return func(p engine.Promotion) {
+		o(ctx, job.Event{Kind: job.ReleaseBlocked, Execution: job.Execution{Queue: p.Queue, JobID: p.ID}, ConcurrencyDigest: p.Digest, Released: true})
+	}
+}
+
+func publishPromotions(ctx context.Context, promotions []engine.Promotion) {
+	if len(promotions) == 0 {
+		return
+	}
+	emit := promoter(context.WithoutCancel(ctx))
+	for _, p := range promotions {
+		emit(p)
+	}
+}
+
 func observeEnqueue(ctx context.Context, o job.Observer, queue string, tx sqlite.Execer, opts Options, start time.Time, err *error) {
 	e := job.Event{Kind: job.Enqueue, Execution: job.Execution{Queue: queue, Priority: opts.Priority, ScheduledAt: opts.At}, BatchID: opts.Batch, Count: 1, Duration: time.Since(start), Err: *err}
 	if !opts.At.IsZero() {
@@ -66,6 +86,9 @@ func observeResult(ctx context.Context, o job.Observer, execution job.Execution,
 		e.Kind = job.Completed
 	}
 	ctx = context.WithoutCancel(ctx)
+	if e.Kind != job.Interrupted {
+		publishPromotions(ctx, result.Promotions)
+	}
 	b := result.Batch
 	if b == nil || e.Kind == job.Interrupted {
 		o(ctx, e)

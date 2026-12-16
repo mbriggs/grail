@@ -50,6 +50,7 @@ func (r Runner) decision(c Claim, failure error) jobrun.Decision {
 
 // Outcome crosses the acknowledgement boundary only for observed attempts.
 type Outcome struct {
+	Promotions         []Promotion
 	Batch              *BatchProgress
 	Decision           jobrun.Decision
 	Storage            error
@@ -110,7 +111,7 @@ func (c Claim) applyDecision(ctx context.Context, db writer, d jobrun.Decision) 
 	}
 	const update = "UPDATE grail_jobs_pending SET token=NULL,reserved_until=NULL,retry_counts=?,last_error=?"
 	if !d.Retry && d.Progress == nil {
-		return c.resolveMember(ctx, db, update+",failures=failures+1,failed_at="+now, counts, diagnostic(d.Cause))
+		return c.acknowledge(ctx, db, true, update+",failures=failures+1,failed_at="+now, counts, diagnostic(d.Cause))
 	}
 	delay := d.Wait.Milliseconds()
 	if d.Wait%time.Millisecond != 0 {
@@ -120,7 +121,7 @@ func (c Claim) applyDecision(ctx context.Context, db writer, d jobrun.Decision) 
 	if d.Progress == nil {
 		last = diagnostic(d.Cause)
 	}
-	return c.apply(ctx, db, update+`,continuation=coalesce(?,continuation),queue=coalesce(nullif(?,''),queue),priority=coalesce(?,priority),
+	return c.acknowledge(ctx, db, false, update+`,continuation=coalesce(?,continuation),queue=coalesce(nullif(?,''),queue),priority=coalesce(?,priority),
  admission=CASE WHEN key_digest IS NULL THEN 'ready' ELSE 'scheduled' END,
  available_at=`+now+"+?", counts, last, d.Progress, d.Queue, d.Priority, delay)
 }

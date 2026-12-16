@@ -611,8 +611,8 @@ remains blocked. The observer sees only a failed sweep with zero changes.
 The retry reports the winning ID before its summary. Structured logs omit
 arguments, concurrency keys, digests and the failure message. The page
 tests also check cross-queue handoff and TEMP cleanup on a reused connection.
-Worker polls and ordinary handler acknowledgements can also promote jobs.
-These tests cover explicit dispatch and sweeps.
+These tests cover explicit dispatch and sweeps. See also
+[worker handoffs](#sqlite-automatic-promotions).
 
 [Two stale snapshots](internal/sqlitejob/dispatch_test.go) exercise
 competing admissions and a WAL renewal between selection and release.
@@ -622,6 +622,44 @@ fractional clock to an integer turned the search into an index scan.
 Integer deadlines compare directly to that clock. Page size bounds
 writes, though grouping expired keys can inspect every expired candidate
 and a queue filter can pass over other queues' due schedules.
+
+## SQLite automatic promotions
+
+[Solid Queue](job/testdata/process_loss.rb) reports the urgent label
+released by a clear, then a waiter on another queue when the label is
+destroyed. [SQLite](job/sqlite/promotions_test.go) verifies the winning
+ID and checks ready state from a second WAL connection inside each
+observer. Both single and multi-queue polls can transfer a reservation
+before claim and transfer it back on completion. Retrying, parking and
+discarding release the slot. A deferred foreign key failure suppresses
+a captured transfer on commit failure.
+
+A managed clear rolls back its first attempt and commits the second.
+A paged clear retains the first handoff when the second delete fails.
+The raw transaction and executor-only paths report only the summary.
+This excludes direct SQL, enqueue-time transfers and process loss
+between commit and notification.
+
+### Worker observation cost
+
+Run `go test ./job/sqlite -run '^$' -bench '^BenchmarkWorkerObservation$' -benchtime=300ms`.
+On an Apple M5 Pro with Go 1.27.3 and modernc SQLite 1.64.0, one warmup
+preceded six samples per mode. Alternate off/on then on/off three times
+using the benchmark's final name component. The observer counts releases
+in memory. Each busy iteration enqueues a label and polls one external job.
+The handoff case keeps a second label waiting on the printer.
+
+| Median per iteration | Observer off | Observer on |
+| --- | ---: | ---: |
+| Empty poll | 76.6 µs | 76.8 µs |
+| Ordinary delivery | 450 µs | 458 µs |
+| Printer handoff | 507 µs | 608 µs |
+
+The handoff adds a transaction and TEMP capture to identify the winner.
+It cost about 20% in this run. Individual samples varied widely, including
+an unobserved ordinary delivery run averaging 5.6 ms. These local medians
+exclude contention, logging I/O and application work. Measure the application
+workload separately before setting a latency budget.
 
 ## SQLite batch notifications
 

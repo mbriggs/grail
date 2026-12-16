@@ -253,6 +253,8 @@ github.com/mbriggs/grail/internal/sqlitejob.TestDispatchIndexes
 github.com/mbriggs/grail/job/sqlite.TestDispatchPages
 github.com/mbriggs/grail/job/sqlite.TestDispatchRecovery
 github.com/mbriggs/grail/job/sqlite.TestPromotionCommit
+github.com/mbriggs/grail/job/sqlite.TestAutomaticPromotions
+github.com/mbriggs/grail/job/sqlite.TestPartialClearPromotions
 github.com/mbriggs/grail/job/sqlite.TestDispatcherRun
 github.com/mbriggs/grail/job/sqlite.TestDispatchConfiguration
 github.com/mbriggs/grail/job/sqlite.TestDispatcherBatches

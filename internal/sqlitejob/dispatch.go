@@ -33,9 +33,10 @@ type page struct {
 
 // Workers drain the schedules due at the initial probe, in bounded writer
 // turns. A standalone dispatcher takes just one page per call.
-func dispatch(ctx context.Context, db *sql.DB) error {
+func dispatch(ctx context.Context, db *sql.DB, promote func(Promotion)) error {
 	const size = 500
 	p, err := plan(ctx, db, "", size, false)
+	p.promote = promote
 	for err == nil {
 		if _, _, err = p.apply(ctx, db); err != nil || len(p.scheduled) < size {
 			return err
@@ -124,7 +125,7 @@ func (p page) apply(ctx context.Context, db *sql.DB) (int, int64, error) {
 	}
 	defer tx.Rollback()
 	if p.promote != nil {
-		if _, err := tx.ExecContext(ctx, watchPromotions); err != nil {
+		if err := WatchPromotions(ctx, tx); err != nil {
 			return 0, 0, err
 		}
 	}
@@ -145,7 +146,7 @@ func (p page) apply(ctx context.Context, db *sql.DB) (int, int64, error) {
 	}
 	var promotions []Promotion
 	if p.promote != nil {
-		promotions, err = readPromotions(ctx, tx)
+		promotions, err = ReadPromotions(ctx, tx)
 		if err != nil {
 			return 0, 0, err
 		}
@@ -202,7 +203,17 @@ CREATE TEMP TRIGGER grail_job_promoted AFTER UPDATE OF admission ON main.grail_j
  INSERT INTO grail_job_promotions VALUES(new.id,new.queue,lower(hex(new.key_digest)));
  END`
 
-func readPromotions(ctx context.Context, tx *sql.Tx) ([]Promotion, error) {
+// WatchPromotions and ReadPromotions bracket a write in one transaction.
+// Discard the captured rows on rollback.
+func WatchPromotions(ctx context.Context, tx writer) error {
+	_, err := tx.ExecContext(ctx, watchPromotions)
+	return err
+}
+
+func ReadPromotions(ctx context.Context, tx interface {
+	writer
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}) ([]Promotion, error) {
 	rows, err := tx.QueryContext(ctx, "SELECT id,queue,digest FROM temp.grail_job_promotions ORDER BY rowid")
 	if err != nil {
 		return nil, err

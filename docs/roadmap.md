@@ -83,11 +83,12 @@ handlers for streaming and other paths where they are simpler.
   and dependency. Ship and verify each port. Keep open engine differences
   explicit and link closed items to evidence. A completed inventory alone
   does not establish parity.
-  [SQLite dispatch](../COVERAGE.md#sqlite-job-dispatch) reports committed
-  promotions during explicit dispatch and sweeps. Next trace automatic
-  handoffs through a worker claim, retry, acknowledgement and queue clear.
-  Check shared keys across queues, rollback, and observation cost on idle
-  and busy paths. Keep admission and release ordering in the database.
+  [SQLite reservation transfers](../COVERAGE.md#sqlite-automatic-promotions)
+  now cover worker polls, retries, acknowledgements and managed clears.
+  Next exercise cache maintenance on a busy label printer. Compare Solid
+  Cache expiry with both database engines under sustained writes, an
+  expiry backlog, active refreshes and transient writer failures. Check
+  recovery, shutdown, and the cost of keeping capacity within bounds.
 
 ## 4. Release readiness
 

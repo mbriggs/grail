@@ -909,7 +909,7 @@ Solid Queue can claim several jobs in one operation. Grail claims one per worker
 
 #### Automatic releases
 
-A job observer receives `ReleaseBlocked` when an acknowledgement, admission, poll, dispatch or administrative operation moves a blocked job into a slot. The event names the waiter that acquired the slot. A shared concurrency group can put that waiter in a different queue. A new job acquiring its first slot emits no release event. Automatic releases have `Released=true` and zero duration. Explicit releases and sweeps still report their own attempts once.
+On PostgreSQL a job observer receives `ReleaseBlocked` when an acknowledgement, admission, poll, dispatch or administrative operation moves a blocked job into a slot. The event names the waiter that acquired the slot. A shared concurrency group can put that waiter in a different queue. A new job acquiring its first slot emits no release event. Automatic releases have `Released=true` and zero duration. Explicit releases and sweeps still report their own attempts once.
 
 On a pgx pool or connection, Grail collects these transitions in a short transaction and emits them after commit. With `record.Transaction`, delivery waits for the outer commit. Rolling back a savepoint removes its transitions. A caller-owned raw pgx transaction gets provisional events marked `InTransaction`. For application SQL, use `job.ObservePromotions(ctx, db, func(tx pgx.Tx) error { ... })` and run the statements on that handle. Nested operations share the outer observer. This is local instrumentation. A process crash after commit can lose notifications.
 
@@ -932,15 +932,26 @@ A stale schedule, existing marker or concurrency discard sets `Skipped`.
 A failed occurrence sets `Err` and leaves the job ID zero. `TickTx` reports
 provisional results until the caller commits.
 
-For SQLite, explicit `DispatchNext` and `SweepBlocked` calls report
-`ReleaseBlocked` for each promoted waiter after commit. The queue can
-differ from the caller's queue. Observed nonempty pages create a TEMP
-trigger and table within the writer transaction and drop both before
-commit. Capture failures abort the page. The dispatch summary counts
-scheduled admissions, including blocked and discarded jobs. A release
-alone produces no dispatch summary. A sweep always reports
-`ReleaseManyBlocked`, including when idle. Automatic transfers during
-worker polls and acknowledgement have no separate release event.
+SQLite reports `ReleaseBlocked` after commit for each waiter promoted
+during dispatch, a sweep, worker polling, acknowledgement or a queue
+clear on a pool or managed transaction. The winner can belong to a
+different queue. A worker can report a promotion before claiming a job
+and another before reporting its outcome. Idle polls skip capture.
+Observed dispatch pages with candidates, keyed acknowledgements and
+clears create a TEMP trigger and table within the writer transaction
+and drop both before commit. Capture failures abort that transaction
+or savepoint. See [worker measurements](../COVERAGE.md#worker-observation-cost).
+The dispatch summary counts scheduled admissions,
+including blocked and discarded jobs. A release alone produces no
+dispatch summary. A sweep always reports `ReleaseManyBlocked`, including
+when idle.
+
+A SQLite `ClearReady` summary on a caller transaction is provisional.
+A managed transaction defers promotions until outer commit. A raw
+`*sql.Tx` or narrow executor receives only the summary. Batched clears
+report each committed page's transfers and a final total that excludes
+any failed page. Direct SQL and admission during enqueue can transfer
+slots without observer events.
 
 SQLite typed queues use the same `job.WithObserver` for enqueue, claim,
 start, continuation steps and attempt outcomes. An enqueue through

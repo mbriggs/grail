@@ -255,8 +255,9 @@ drained batches at startup and every ten minutes. Set
 
 Pass `job.WithObserver(ctx, job.LogEvents(nil))` to the dispatcher and
 scheduler to follow recurring work. A scheduled label can join the
-blocked queue. Look for `release_blocked` with its job ID when an explicit
-dispatch or sweep promotes it. The log omits printer keys and arguments.
+blocked queue. Look for `release_blocked` with its job ID when dispatch,
+a worker or a queue clear promotes it. Pass the observed context to each
+service. The log omits printer keys and arguments.
 
 For a single page, set `GRAIL_SQLITE_PATH` and run one of these commands.
 

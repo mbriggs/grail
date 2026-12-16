@@ -78,14 +78,15 @@ type BatchProgress struct {
 }
 
 // Read counts after the member trigger fires, before another writer can
-// advance the batch. Only observed external members need a new transaction.
-func (c Claim) resolveMember(ctx context.Context, db writer, statement string, args ...any) error {
-	if c.Outcome == nil || c.BatchID == 0 {
+// advance the batch. Retries release capacity without resolving a batch member.
+func (c Claim) acknowledge(ctx context.Context, db writer, terminal bool, statement string, args ...any) error {
+	batch := terminal && c.BatchID != 0
+	if c.Outcome == nil || !batch && !c.keyed {
 		return c.apply(ctx, db, statement, args...)
 	}
 	if pool, ok := db.(*sql.DB); ok {
 		_, err := sqlite.Transaction(ctx, pool, func(tx *sqlite.Tx) (struct{}, error) {
-			return struct{}{}, c.resolveMember(ctx, tx, statement, args...)
+			return struct{}{}, c.acknowledge(ctx, tx, terminal, statement, args...)
 		})
 		return err
 	}
@@ -93,8 +94,23 @@ func (c Claim) resolveMember(ctx context.Context, db writer, statement string, a
 	if !ok {
 		return c.apply(ctx, db, statement, args...)
 	}
+	if c.keyed {
+		if err := WatchPromotions(ctx, tx); err != nil {
+			return err
+		}
+	}
 	if err := c.apply(ctx, tx, statement, args...); err != nil {
 		return err
+	}
+	if c.keyed {
+		promotions, err := ReadPromotions(ctx, tx)
+		if err != nil {
+			return err
+		}
+		c.Outcome.Promotions = promotions
+	}
+	if !batch {
+		return nil
 	}
 	b := &BatchProgress{}
 	b.Err = tx.QueryRowContext(ctx, "SELECT total,pending,failed FROM grail_jobs_batches WHERE id=?", c.BatchID).Scan(&b.Total, &b.Pending, &b.Failed)

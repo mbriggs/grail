@@ -40,7 +40,9 @@ func (h Handler) poll(db *sql.DB) job.Poll {
 			return h.worker.PerformOne(ctx, db)
 		}
 		start := time.Now()
-		worked, err := h.worker.PerformOne(ctx, db)
+		worker := h.worker
+		worker.Promote = promoter(ctx)
+		worked, err := worker.PerformOne(ctx, db)
 		if !worked && err != nil {
 			claimError(ctx, h.worker.Queue, start, err)
 		}
@@ -77,7 +79,7 @@ func Select(db *sql.DB, patterns []string, handlers ...Handler) (job.Poll, error
 	}
 	return func(ctx context.Context) (bool, error) {
 		polled := time.Now()
-		c, err := selector.Take(ctx, db)
+		c, err := selector.Take(ctx, db, promoter(ctx))
 		if errors.Is(err, sql.ErrNoRows) {
 			return false, nil
 		}
