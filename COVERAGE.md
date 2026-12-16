@@ -5556,3 +5556,9 @@ The sidebar adds a request on subscription and refresh, with one list
 query after authentication. The write reads memberships before and
 after and broadcasts in one statement. End-to-end SQL counts and
 large-room fanout costs remain unmeasured.
+
+[The room matrix](examples/once/domain/room_matrix_test.go) compares
+504 writes with a three-bit membership model. It crosses three room
+types, seven starting sets, three actors and eight proposed changes.
+[Sidebar identity](examples/once/web/messages_test.go) also checks
+forged user and topic fields and subscription after logout.
