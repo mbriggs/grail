@@ -373,8 +373,24 @@ func TestTypingIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ch.Close()
+	reader, err := subscribe(ctx, json.RawMessage(`{"room_id":1}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
 	forged := json.RawMessage(`{"user":{"id":2,"name":"Pat"},"room_id":2,"action":"stop"}`)
 	if _, err := ch.Actions["start"](ctx, forged); err != nil {
+		t.Fatal(err)
+	}
+	stop := errors.New("received typing event")
+	err = reader.Stream(ctx, func(_ context.Context, data any) error {
+		raw, ok := data.(json.RawMessage)
+		if !ok || string(raw) != `{"action":"start","user":{"id":1,"name":"Ada"}}` {
+			t.Fatalf("unexpected typing event %T %s", data, data)
+		}
+		return stop
+	})
+	if !errors.Is(err, stop) {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=1"); err != nil {
@@ -389,7 +405,7 @@ func TestTypingIdentity(t *testing.T) {
 	}
 	log := cable.SQLite{DB: db}
 	events, err := log.Read(ctx, domain.TypingTopic(1), 0, 2)
-	if err != nil || len(events) != 1 || string(events[0].Payload) != `{"action":"start","user":{"id":1,"name":"Ada"}}` {
+	if err != nil || len(events) != 1 {
 		t.Fatalf("events %v, %v", events, err)
 	}
 	if err := domain.SignOut(ctx, db, token); err != nil {
