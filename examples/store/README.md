@@ -244,7 +244,10 @@ subscription token so an old reply cannot cancel a new subscription.
 
 The [maintenance poll](retention.go) runs at the first opportunity in
 `work`, `worker` and the maintenance process of `workers`. It uses
-one PostgreSQL timestamp per sweep. Each turn deletes up to 500 receipts
+one PostgreSQL timestamp per sweep. The worker resumes after the last
+deleted processing time and receipt ID so it passes a locked backlog
+once per sweep. Apply the receipt order migration before deploying the
+worker. Each turn deletes up to 500 receipts
 and yields to the other queues. A full page keeps cleanup eligible on
 the next turn. A short page schedules the next sweep an hour later,
 including any rows skipped because another transaction held a lock.

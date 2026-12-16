@@ -103,3 +103,51 @@ func TestPurgeBatchPlan(t *testing.T) {
 	}
 	t.Log(plan)
 }
+
+func TestSweepResume(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	db := database(t)
+	cutoff := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// ID order reverses at the timestamp boundary. A late arrival behind
+	// the cursor is eligible only when the next sweep starts.
+	exec(`INSERT INTO grail_mailbox.inbound_emails(digest,source,status,processed_at)
+ SELECT pos::text::bytea,'mail','bounced',$1::timestamptz-n*interval '1 microsecond'
+ FROM unnest(ARRAY[0,1,1,2,2]) WITH ORDINALITY AS input(n,pos)`, cutoff)
+	s := Sweep{Before: cutoff}
+	page := func(limit int, want int64) {
+		t.Helper()
+		n, err := s.Next(ctx, db, limit)
+		if err != nil || n != want {
+			t.Fatalf("deleted %d want %d: %v", n, want, err)
+		}
+	}
+	if _, err := s.Next(ctx, db, 0); err == nil {
+		t.Fatal("zero limit")
+	}
+	page(1, 1)
+	exec(`INSERT INTO grail_mailbox.inbound_emails(digest,source,status,processed_at)
+ VALUES ('late','mail','failed',$1::timestamptz-interval '3 microseconds')`, cutoff)
+	exec(`CREATE FUNCTION stop_page() RETURNS trigger LANGUAGE plpgsql AS $$
+ BEGIN RAISE EXCEPTION 'blocked'; END $$;
+ CREATE TRIGGER retry_page AFTER DELETE ON grail_mailbox.inbound_emails
+ FOR EACH ROW EXECUTE FUNCTION stop_page()`)
+	if _, err := s.Next(ctx, db, 2); err == nil {
+		t.Fatal("lost page error")
+	}
+	exec("DROP TRIGGER retry_page ON grail_mailbox.inbound_emails")
+	page(2, 2)
+	page(2, 1)
+	page(2, 0)
+	s = Sweep{Before: cutoff}
+	page(2, 1)
+	s = Sweep{Before: cutoff.Add(time.Microsecond)}
+	page(2, 1)
+}

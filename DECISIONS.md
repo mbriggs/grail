@@ -2522,6 +2522,23 @@ channel can feature in many rooms. Keep this path read-only as well.
 Relinking the subscription and editing the shared channel are separate
 operations. Use explicit preload after a key change to keep SQL visible.
 
+### D88. How does a receipt sweep progress past locked rows?
+
+Keep `mailbox.PurgeBatch` for a single deletion and give a serial worker
+one `mailbox.Sweep{Before: cutoff}` per pass. Call `sweep.Next(ctx, db, 500)`
+once per worker turn. Order by processing time and ID so two receipts at
+the same instant can straddle a page. The cursor advances only after the
+database returns the deletion count and final key. Discard it on rollback
+or restart. The next pass revisits locks and late commits.
+
+[Stockroom](examples/store/retention.go) holds the cursor in memory.
+Repeating the independent page scanned the same locked rows on every
+turn. A durable checkpoint would require coordination with retries and
+could strand older rows. The [contention test](COVERAGE.md#locked-receipt-backlogs)
+measures the gain and guards the query plan. The cost is a wider partial
+index, an index rebuild on upgrade and a bounded sort of deleted keys.
+Keep the database clock, cleanup cadence and retention interval explicit.
+
 ## Pending
 
 None.

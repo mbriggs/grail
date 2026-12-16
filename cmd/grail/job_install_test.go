@@ -175,6 +175,7 @@ func TestMailboxInstall(t *testing.T) {
 	}
 	run("g", "install", "job", "mailbox")
 	run("db:check")
+	run("db:rollback") // Restore the timestamp-only index with a live receipt.
 	if err := app.run(ctx, []string{"db:rollback"}); err == nil || !strings.Contains(err.Error(), "purge inbound mail") {
 		t.Fatal(err)
 	}

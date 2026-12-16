@@ -56,7 +56,7 @@ func TestStoreInstall(t *testing.T) {
 		args []string
 		want []string
 	}{
-		{[]string{"install", "mailbox"}, []string{"CREATE TABLE grail_mailbox.inbound_emails"}},
+		{[]string{"install", "mailbox"}, []string{"CREATE TABLE grail_mailbox.inbound_emails", "inbound_emails(processed_at, id)"}},
 		{[]string{"install", "cable"}, []string{"CREATE SCHEMA grail_cable", "CREATE FUNCTION grail_cable.broadcast"}},
 		{[]string{"install", "--sqlite", "job"}, []string{"CREATE TABLE grail_jobs_pending", "CREATE TABLE grail_jobs_pauses", "CREATE TABLE grail_jobs_clears", "CREATE INDEX grail_jobs_priority", "CREATE TRIGGER grail_jobs_admit", "ADD COLUMN retry_counts", "CREATE TABLE grail_jobs_recurring_tasks", "CREATE TABLE grail_jobs_batches", "ADD COLUMN continuation", "ADD COLUMN enqueued_at", "ADD COLUMN environment", "CREATE TABLE grail_jobs_processes", "ADD COLUMN dispatcher"}},
 		{[]string{"install", "--sqlite", "cable"}, []string{"CREATE TRIGGER grail_cable_advance"}},

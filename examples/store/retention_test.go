@@ -162,3 +162,93 @@ func TestReplyBacklog(t *testing.T) {
 		t.Fatalf("cleanup executed %d statements, want 43", queries.calls)
 	}
 }
+
+// The operator retries one receipt while an audit holds the oldest ten
+// thousand. Keep both transactions open across the entire catch-up run.
+func TestReplyLockedBacklog(t *testing.T) {
+	t.Parallel()
+	db := storeDB(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	_, err := db.Exec(ctx, `INSERT INTO grail_mailbox.inbound_emails(digest,source,status,processed_at)
+ SELECT n::text::bytea, E'To: shop@example.org\r\n\r\nretry','failed',
+ statement_timestamp()-interval '31 days'
+ FROM generate_series(1,20001) n;
+ ANALYZE grail_mailbox.inbound_emails`)
+	check(t, err)
+	begin := func() pgx.Tx {
+		t.Helper()
+		conn, err := pgx.ConnectConfig(ctx, db.Config())
+		check(t, err)
+		t.Cleanup(func() { conn.Close(context.Background()) })
+		tx, err := conn.Begin(ctx)
+		check(t, err)
+		t.Cleanup(func() { tx.Rollback(context.Background()) })
+		return tx
+	}
+	audit := begin()
+	tag, err := audit.Exec(ctx, `SELECT id FROM grail_mailbox.inbound_emails ORDER BY processed_at,id LIMIT 10000 FOR UPDATE`)
+	check(t, err)
+	if tag.RowsAffected() != 10000 {
+		t.Fatal(tag)
+	}
+	operator := begin()
+	var id int64
+	check(t, operator.QueryRow(ctx, `SELECT id FROM grail_mailbox.inbound_emails WHERE digest='10001'`).Scan(&id))
+	ok, err := mailbox.Retry(ctx, operator, id)
+	check(t, err)
+	if !ok {
+		t.Fatal("retry missed failed receipt")
+	}
+	sweep := begin()
+	_, err = sweep.Exec(ctx, "SET LOCAL plan_cache_mode=force_generic_plan")
+	check(t, err)
+	visits := func() int64 {
+		t.Helper()
+		var n int64
+		check(t, sweep.QueryRow(ctx, `SELECT seq_tup_read+idx_tup_fetch FROM pg_stat_xact_user_tables WHERE relid='grail_mailbox.inbound_emails'::regclass`).Scan(&n))
+		return n
+	}
+	poll, err := replyMaintenance(sweep, "30", time.Now)
+	check(t, err)
+	before := visits()
+	for i := range 21 {
+		worked, err := poll(ctx)
+		check(t, err)
+		if worked != (i < 20) {
+			t.Fatalf("page %d worked=%v", i, worked)
+		}
+	}
+	reads := visits() - before
+	t.Logf("receipt rows visited for 10000 deletes behind 10001 locks: %d", reads)
+	if reads < 10000 || reads > 40000 {
+		t.Fatalf("locked prefix rescanned: %d visits", reads)
+	}
+	check(t, sweep.Commit(ctx))
+	check(t, operator.Commit(ctx))
+	var n int
+	check(t, db.QueryRow(ctx, "SELECT count(*) FROM grail_mailbox.inbound_emails").Scan(&n))
+	if n != 10001 {
+		t.Fatalf("%d retained receipts", n)
+	}
+	check(t, audit.Rollback(ctx))
+	// Restart immediately. The retry is now pending and has no expiry.
+	restart, err := replyMaintenance(db, "30", time.Now)
+	check(t, err)
+	check(t, (job.Worker{Queues: []job.Poll{restart}}).Drain(ctx))
+	var remaining int64
+	var status string
+	check(t, db.QueryRow(ctx, "SELECT count(*),min(id),min(status) FROM grail_mailbox.inbound_emails").Scan(&n, &remaining, &status))
+	if n != 1 || remaining != id || status != "pending" {
+		t.Fatal(n, remaining, status)
+	}
+	worked, err := (mailbox.Router{}).ProcessOne(ctx, db, func(context.Context, pgx.Tx, *mail.Message) error { return nil })
+	check(t, err)
+	if !worked {
+		t.Fatal("missing retry job")
+	}
+	check(t, db.QueryRow(ctx, "SELECT status FROM grail_mailbox.inbound_emails WHERE id=$1", id).Scan(&status))
+	if status != "delivered" {
+		t.Fatal(status)
+	}
+}

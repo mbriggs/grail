@@ -154,9 +154,29 @@ strictly before the cutoff, including their raw sources and duplicate
 markers. Recover failures first. An identical message received after
 purge can run again. Schema rollback refuses to drop retained receipts.
 
-[Stockroom](../examples/store/README.md#inbound-retention) keeps the same
-cutoff across pages. Give each page its own transaction so other workers
-can proceed. A positive batch size limits deletions. The query takes
-the oldest available receipts first and skips rows locked by another
-cleanup or operator retry. A short page ends this pass. Schedule another
-pass to catch skipped rows after the locks release.
+For repeated pages, [Stockroom](../examples/store/README.md#inbound-retention)
+keeps one cursor per serial sweep. Install the [receipt order index](migrations/002_receipt_order.sql)
+with `grail generate install mailbox` and `grail db:migrate`. Plan for a
+write lock while PostgreSQL rebuilds the index.
+
+```go
+sweep := mailbox.Sweep{Before: cutoff}
+for {
+    n, err := sweep.Next(ctx, pool, 500)
+    if err != nil {
+        return err
+    }
+    if n < 500 {
+        break
+    }
+}
+```
+
+Each call deletes the oldest available receipts ahead of the cursor.
+Use a pool or connection for a separate commit per page. If you roll
+back an enclosing transaction, discard its cursor. Keep the cutoff fixed.
+A short page ends this pass. Start a fresh sweep periodically to catch
+late arrivals and rows skipped during cleanup or operator retry.
+A batch size limits deletions. The first page may still read many locked
+rows. [Measured contention](../COVERAGE.md#locked-receipt-backlogs) shows
+why carrying the cursor across pages matters.

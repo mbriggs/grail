@@ -4461,8 +4461,32 @@ rolls back and a later pass recovers just those rows. The test retains a
 receipt exactly at the cutoff. A forced generic plan over 20,000 expired
 rows uses the processing-time index and primary key without a sort or
 sequential scan. Locked rows can increase scan cost or defer deletion
-until the next sweep. Build time, archive size, allocations and sustained
-contention remain unmeasured.
+until the next sweep. Build time, archive size and allocations remain
+unmeasured.
+
+#### Locked receipt backlogs
+
+[Stockroom](examples/store/retention_test.go) holds the first 10,000 rows
+in an audit transaction and retries the next failed receipt in a second
+transaction. All 20,001 rows share a processing timestamp. A third session
+runs 20 full pages of 500 and one empty page under a forced generic plan.
+On PostgreSQL, `pg_stat_xact_user_tables` reported 230,021 heap visits
+with the old poll restored via a Go overlay and 30,001 with
+[the cursor](DECISIONS.md#d88-how-does-a-receipt-sweep-progress-past-locked-rows)
+on the same index. The regression allows 40,000. These are row visits
+inside one measurement transaction, not elapsed time or physical reads.
+The first page still scans past all locks. After commit and audit release,
+a fresh worker drains skipped rows in separate commits, retains just
+the pending retry and delivers it.
+
+[Page recovery](mailbox/purge_test.go) forces an error after deletion,
+retries the page, crosses timestamp ties, revisits a late arrival on
+restart and checks the exclusive cutoff. [CLI installation](cmd/grail/job_install_test.go)
+rolls back the index with a live receipt and verifies that dropping the
+receipt table still requires an empty mailbox. Rails
+[rechecks eligibility](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailbox/app/models/action_mailbox/inbound_email/incineratable/incineration.rb)
+in a scheduled job per receipt. The concurrent sweep and its cost bound
+are specific to Grail.
 
 [Paired views](mailer/views_test.go) pin both formats during reload,
 retain the last valid partials and layouts, and return no message when
@@ -4813,7 +4837,7 @@ orders the next acceptance tests.
 | solid_cable and rails/actioncable | [Per-viewer checks](#revocation-during-a-broadcast) now cover shared rendering. Outstanding work includes delivery guarantees and broader client interoperability. [Retained streams](cable/shared_test.go) resume from saved positions on both engines. [Campfire](examples/campfire/testdata/live.mjs) reloads the visible window after missed edits, deletion and 45 new posts. |
 | rails/activerecord and rails/activemodel | Continue the [Active Record ledger](ACTIVE_RECORD.md), native SQL support, transactions, associations, validations, errors and dirty tracking |
 | rails/actionpack and rails/actionview | Routing, controllers, middleware, cookies, sessions, forms, rendering, helpers, streaming and request tests |
-| rails/actionmailer and rails/actionmailbox | Provider-specific acknowledgements, other charsets, rendering inline files safely and sustained cleanup contention |
+| rails/actionmailer and rails/actionmailbox | Provider-specific acknowledgements, other charsets, more inline file formats and lock fairness across repeated sweeps |
 | rails/activestorage and rails/actiontext | Blob lifecycle, services, transformations, inline attachments and rich text beyond [Action Text fragment conversion](richtext/plain_text_test.go), [wrapper removal and edit stability](richtext/content_test.go) and [Campfire media](examples/campfire/media_test.go) |
 | rails/railties and rails/guides | Application lifecycle, configuration, generators, commands, testing support and documentation |
 

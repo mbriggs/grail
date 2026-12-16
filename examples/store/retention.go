@@ -22,28 +22,29 @@ func replyMaintenance(db record.DB, days string, now func() time.Time) (job.Poll
 		return nil, errors.New("STORE_INBOUND_RETENTION_DAYS must be 1 to 65535 or empty")
 	}
 	keep := time.Duration(n) * 24 * time.Hour
-	var next, cutoff time.Time
+	var next time.Time
+	var sweep mailbox.Sweep
 	return func(ctx context.Context) (bool, error) {
 		start := now()
 		if start.Before(next) {
 			return false, nil
 		}
 		next = start.Add(time.Minute)
-		if cutoff.IsZero() {
+		if sweep.Before.IsZero() {
 			var timestamp time.Time
 			if err := db.QueryRow(ctx, "SELECT statement_timestamp()").Scan(&timestamp); err != nil {
 				return false, err
 			}
-			cutoff = timestamp.Add(-keep)
+			sweep = mailbox.Sweep{Before: timestamp.Add(-keep)}
 		}
-		removed, err := mailbox.PurgeBatch(ctx, db, cutoff, job.DefaultBatchSize)
+		removed, err := sweep.Next(ctx, db, job.DefaultBatchSize)
 		if err != nil {
 			return false, err
 		}
 		if removed == job.DefaultBatchSize {
 			next = time.Time{}
 		} else {
-			cutoff = time.Time{}
+			sweep = mailbox.Sweep{}
 			next = start.Add(time.Hour)
 		}
 		return removed > 0, nil

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/job"
@@ -223,6 +224,41 @@ func PurgeBatch(ctx context.Context, db record.Execer, before time.Time, limit i
 
 // Collect a bounded array of locked keys so a generic plan can use the
 // primary key for deletion even when most of the table is expired.
-const purgeBatchSQL = `DELETE FROM grail_mailbox.inbound_emails WHERE id = ANY(ARRAY(
- SELECT id FROM grail_mailbox.inbound_emails WHERE processed_at < $1
- ORDER BY processed_at LIMIT $2 FOR UPDATE SKIP LOCKED))`
+const purgeStart = `DELETE FROM grail_mailbox.inbound_emails WHERE id = ANY(ARRAY(
+ SELECT id FROM grail_mailbox.inbound_emails WHERE processed_at < $1`
+const purgeEnd = ` ORDER BY processed_at, id LIMIT $2 FOR UPDATE SKIP LOCKED))`
+const purgeBatchSQL = purgeStart + purgeEnd
+
+// Sweep walks terminal receipts strictly before Before. Use one Sweep
+// per serial pass. A new pass revisits earlier locks and late arrivals.
+type Sweep struct {
+	Before time.Time
+	after  pgtype.Timestamptz
+	id     int64
+}
+
+// Next deletes up to limit receipts and advances past the last deletion.
+// Stop on a short page. Discard the sweep if an enclosing transaction
+// rolls back. Use PurgeBatch for an independent page.
+func (s *Sweep) Next(ctx context.Context, db record.DB, limit int) (int64, error) {
+	if limit < 1 {
+		return 0, errors.New("mailbox: purge limit must be positive")
+	}
+	var count, id int64
+	var at pgtype.Timestamptz
+	err := db.QueryRow(ctx, sweepSQL, s.Before, limit, s.after, s.id).Scan(&count, &at, &id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	s.after, s.id = at, id
+	return count, nil
+}
+
+// DELETE does not guarantee RETURNING order. Sort only the deleted page.
+const sweepSQL = `WITH removed AS (` + purgeStart + `
+ AND (processed_at,id) > (COALESCE($3::timestamptz,'-infinity'),$4)` + purgeEnd + `
+ RETURNING processed_at,id)
+ SELECT count(*) OVER (),processed_at,id FROM removed ORDER BY processed_at DESC,id DESC LIMIT 1`

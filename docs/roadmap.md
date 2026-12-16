@@ -188,9 +188,11 @@ handlers for streaming and other paths where they are simpler.
   compare Rails `update_only` across creation, conflicting IDs, edits and
   removal. [Ticket character sets](../COVERAGE.md#ticket-character-sets)
   compare decoded text and file bytes with Ruby Mail through Action
-  Mailbox. Next exercise sustained receipt cleanup contention in
-  Stockroom. Check progress past locked rows, retry during a sweep,
-  worker restart and the cost of scanning a locked backlog.
+  Mailbox. [Receipt sweeps](../COVERAGE.md#locked-receipt-backlogs)
+  pass locked rows once, preserve operator retries and restart without
+  a durable checkpoint. Next compare multiple replies from one Action
+  Cable command with Rails. Check ordering, cancellation, rejection,
+  slow readers and isolation between subscriptions.
 
 ## 4. Release readiness
 
