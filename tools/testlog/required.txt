@@ -664,3 +664,5 @@ github.com/mbriggs/grail/examples/once/domain.TestLiteralEmoji
 github.com/mbriggs/grail/examples/once/domain.TestEmojiAttachments
 github.com/mbriggs/grail/examples/once/web.TestMentionPicker
 github.com/mbriggs/grail/web.TestRouteID
+github.com/mbriggs/grail/examples/sqlite.TestScanCatalogRow
+github.com/mbriggs/grail/examples/once/domain.TestBoosts

@@ -12,6 +12,18 @@ import (
 	"github.com/mbriggs/grail/internal/sqlrow"
 )
 
+// ScanRow executes parameterized SQL and scans the first row on a pool,
+// transaction or savepoint. No match returns sql.ErrNoRows. As with
+// sql.Row.Scan, use []byte instead of sql.RawBytes for binary data.
+func ScanRow(ctx context.Context, db DB, query string, args []any, dest ...any) error {
+	for _, d := range dest {
+		if _, ok := d.(*sql.RawBytes); ok {
+			return fmt.Errorf("sqlite: cannot scan a single row into sql.RawBytes")
+		}
+	}
+	return sqlrow.Scan(ctx, db, query, args, dest...)
+}
+
 // Pluck reads only the selected expressions, without loading associations.
 func Pluck[R any](ctx context.Context, db DB, p arel.Selection[R]) ([]R, error) {
 	if rows, known, err := arel.KnownRows(p); known {

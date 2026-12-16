@@ -195,6 +195,14 @@ CREATE TABLE custom_emojis (
     content_type TEXT NOT NULL CHECK(content_type IN ('image/png','image/gif','image/webp'))
 )
 ;
+CREATE TABLE boosts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    booster_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    content TEXT NOT NULL CHECK(length(content) BETWEEN 1 AND 16),
+    created_at INTEGER NOT NULL
+)
+;
 CREATE INDEX sessions_user ON sessions(user_id)
 ;
 CREATE INDEX grail_jobs_oldest ON grail_jobs_pending(queue, id) WHERE failed_at IS NULL
@@ -239,6 +247,10 @@ CREATE INDEX messages_room ON messages(room_id, created_at, id)
 CREATE INDEX bans_address ON bans(ip_address)
 ;
 CREATE INDEX messages_by_creator ON messages(creator_id, id)
+;
+CREATE INDEX boosts_message ON boosts(message_id, created_at, id)
+;
+CREATE INDEX boosts_booster ON boosts(booster_id)
 ;
 CREATE TRIGGER grail_jobs_readmit AFTER UPDATE OF token, failed_at ON grail_jobs_pending
  WHEN (old.token IS NOT NULL OR old.failed_at IS NOT NULL)
@@ -362,3 +374,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216173400);
 INSERT INTO schema_migrations(version) VALUES (20261216173500);
 INSERT INTO schema_migrations(version) VALUES (20261216173600);
 INSERT INTO schema_migrations(version) VALUES (20261216173700);
+INSERT INTO schema_migrations(version) VALUES (20261216173800);

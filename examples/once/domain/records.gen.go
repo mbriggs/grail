@@ -547,6 +547,208 @@ func (opsBan) writePlan(row Ban, collect bool) ([]any, record.Row[Ban], error) {
 	return []any{before.UserID, before.IPAddress}, fields, nil
 }
 
+type Boost struct {
+	revision  *Boost   `db:"-" json:"-"`
+	ID        int64    `db:"id"`
+	MessageID int64    `db:"message_id"`
+	BoosterID int64    `db:"booster_id"`
+	Content   string   `db:"content"`
+	CreatedAt int64    `db:"created_at"`
+	Booster   *User    `db:"-" json:"-"`
+	Message   *Message `db:"-" json:"-"`
+}
+
+func snapshotBoost(row *Boost) {
+	original := *row
+	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsBoost) Original(row Boost) (Boost, bool) {
+	if row.revision == nil {
+		return Boost{}, false
+	}
+	baseline := *row.revision
+	snapshotBoost(&baseline)
+	return *baseline.revision, true
+}
+
+type opsBoost struct{}
+
+var batchesBoost = record.BatchSchema[Boost]{Keys: []record.BatchKey{
+	{Columns: []string{"id"}, Primary: true},
+}, Columns: map[string]func(*Boost) any{
+	"id":         func(row *Boost) any { return row.ID },
+	"message_id": func(row *Boost) any { return row.MessageID },
+	"booster_id": func(row *Boost) any { return row.BoosterID },
+	"content":    func(row *Boost) any { return row.Content },
+	"created_at": func(row *Boost) any { return row.CreatedAt },
+}}
+
+func relationBoost() sqlite.Relation[Boost] {
+	return sqlite.From[Boost]("", "boosts", []string{"id", "message_id", "booster_id", "content", "created_at"}, func(row *Boost) []any {
+		return []any{&row.ID, &row.MessageID, &row.BoosterID, &row.Content, &row.CreatedAt}
+	}).WithBatchSchema(&batchesBoost).WithSnapshot(snapshotBoost)
+}
+
+type tableBoost struct {
+	sqlite.Relation[Boost]
+	opsBoost
+	ID        arel.Number[*Boost, int64, int64, float64]
+	MessageID arel.Number[*Boost, int64, int64, float64]
+	BoosterID arel.Number[*Boost, int64, int64, float64]
+	Content   arel.SQLiteText[*Boost]
+	CreatedAt arel.Number[*Boost, int64, int64, float64]
+	Booster   sqlite.Association[Boost, User]
+	Message   sqlite.Association[Boost, Message]
+}
+
+var Boosts = tableBoost{
+	Relation:  relationBoost(),
+	ID:        arel.NumericColumn[*Boost, int64, int64, float64]("id"),
+	MessageID: arel.NumericColumn[*Boost, int64, int64, float64]("message_id"),
+	BoosterID: arel.NumericColumn[*Boost, int64, int64, float64]("booster_id"),
+	Content:   arel.SQLiteTextColumn[*Boost]("content"),
+	CreatedAt: arel.NumericColumn[*Boost, int64, int64, float64]("created_at"),
+	Booster: sqlite.NewAssociation("Boost.Booster", relationUser(), []string{"id"}, func(row *Boost) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.BoosterID)}
+	}, func(row *Boost, items []User) {
+		row.Booster = nil
+		if len(items) > 0 {
+			row.Booster = &items[0]
+		}
+	}).WithForeignKeys([]string{"booster_id"}),
+	Message: sqlite.NewAssociation("Boost.Message", relationMessage(), []string{"id"}, func(row *Boost) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.MessageID)}
+	}, func(row *Boost, items []Message) {
+		row.Message = nil
+		if len(items) > 0 {
+			row.Message = &items[0]
+		}
+	}).WithForeignKeys([]string{"message_id"}),
+}
+
+func (opsBoost) Diff(before, after *Boost) record.Diff[Boost] {
+	var d record.Diff[Boost]
+	record.Compare(&d, &Boosts.ID, before.ID, after.ID)
+	record.Compare(&d, &Boosts.MessageID, before.MessageID, after.MessageID)
+	record.Compare(&d, &Boosts.BoosterID, before.BoosterID, after.BoosterID)
+	record.Compare(&d, &Boosts.Content, before.Content, after.Content)
+	record.Compare(&d, &Boosts.CreatedAt, before.CreatedAt, after.CreatedAt)
+	return d
+}
+func defaultsBoost() Boost {
+	return Boost{}
+}
+
+var storeBoost = sqlite.NewStore[Boost]("", "boosts", []string{"id"}, []string{"id", "message_id", "booster_id", "content", "created_at"}, []string(nil), relationBoost()).WithCounterColumns([]string{"created_at"}...)
+
+func (opsBoost) BuildInsert(rows []record.Row[Boost], opts record.InsertOptions[Boost]) (arel.Mutation[*Boost], error) {
+	return storeBoost.BuildInsert(rows, opts)
+}
+
+func (opsBoost) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Boost], opts record.InsertOptions[Boost]) ([]Boost, error) {
+	return storeBoost.InsertAll(ctx, db, rows, opts)
+}
+
+func (opsBoost) BuildUpsert(rows []record.Row[Boost], opts record.UpsertOptions[Boost]) (arel.Mutation[*Boost], error) {
+	return storeBoost.BuildUpsert(rows, opts)
+}
+
+func (opsBoost) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Boost], opts record.UpsertOptions[Boost]) ([]Boost, error) {
+	return storeBoost.UpsertAll(ctx, db, rows, opts)
+}
+
+func (opsBoost) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Boost]) (Boost, bool, error) {
+	return storeBoost.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsBoost) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Boost]) (Boost, bool, error) {
+	return storeBoost.CreateOrFind(ctx, db, lookup)
+}
+
+func (opsBoost) Key(keyID int64) record.Key[Boost] {
+	return record.NewKey[Boost](arel.Arg("", "INTEGER", keyID))
+}
+
+func (opsBoost) UpdateCounters(ctx context.Context, db sqlite.DB, keyID int64, updates ...record.CounterUpdate[Boost]) (Boost, error) {
+	return storeBoost.UpdateCounters(ctx, db, []any{keyID}, updates...)
+}
+
+func (opsBoost) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[*Boost], updates ...record.CounterUpdate[Boost]) ([]Boost, error) {
+	return storeBoost.UpdateCountersWhere(ctx, db, scope, updates...)
+}
+
+func (opsBoost) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Boost]) (Boost, error) {
+	return storeBoost.Create(ctx, db, fields...)
+}
+
+func (opsBoost) Find(ctx context.Context, db sqlite.DB, keyID int64) (Boost, error) {
+	return storeBoost.Find(ctx, db, keyID)
+}
+
+func (opsBoost) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[Boost]) (Boost, error) {
+	return storeBoost.Update(ctx, db, []any{keyID}, fields...)
+}
+
+func (opsBoost) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (Boost, error) {
+	return storeBoost.Destroy(ctx, db, keyID)
+}
+
+var draftBoost = defaultsBoost()
+
+func (opsBoost) New() Boost {
+	row := defaultsBoost()
+	row.revision = &draftBoost
+	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsBoost) Changes(row Boost) record.Diff[Boost] {
+	if row.revision == nil {
+		return record.Diff[Boost]{}
+	}
+	before := row.revision
+	if row.revision != &draftBoost {
+		row.ID = before.ID
+	}
+	return table.Diff(before, &row)
+}
+
+func (table opsBoost) Save(ctx context.Context, db sqlite.DB, row Boost) (Boost, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return Boost{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeBoost.Update(ctx, db, keys, fields...)
+}
+
+func (opsBoost) writePlan(row Boost, collect bool) ([]any, record.Row[Boost], error) {
+	before := row.revision
+	if before == nil {
+		return nil, nil, errors.New("cannot save untracked Boost: use New or load a full record")
+	}
+	insert := before == &draftBoost
+	var fields record.Row[Boost]
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &Boosts.ID, before.ID, row.ID, false)
+		}
+		record.AppendChange(&fields, &Boosts.MessageID, before.MessageID, row.MessageID, insert)
+		record.AppendChange(&fields, &Boosts.BoosterID, before.BoosterID, row.BoosterID, insert)
+		record.AppendChange(&fields, &Boosts.Content, before.Content, row.Content, insert)
+		record.AppendChange(&fields, &Boosts.CreatedAt, before.CreatedAt, row.CreatedAt, insert)
+	}
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.ID}, fields, nil
+}
+
 type CustomEmoji struct {
 	revision    *CustomEmoji `db:"-" json:"-"`
 	ID          int64        `db:"id"`
@@ -1446,6 +1648,7 @@ type Message struct {
 	Body            string   `db:"body"`
 	ClientMessageID string   `db:"client_message_id"`
 	CreatedAt       int64    `db:"created_at"`
+	Boosts          []Boost  `db:"-" json:"-"`
 	Creator         *User    `db:"-" json:"-"`
 	Room            *Room    `db:"-" json:"-"`
 }
@@ -1493,6 +1696,7 @@ type tableMessage struct {
 	Body            arel.SQLiteText[*Message]
 	ClientMessageID arel.SQLiteText[*Message]
 	CreatedAt       arel.Number[*Message, int64, int64, float64]
+	Boosts          childAssociation[Message, Boost]
 	Creator         sqlite.Association[Message, User]
 	Room            sqlite.Association[Message, Room]
 }
@@ -1505,6 +1709,14 @@ var Messages = tableMessage{
 	Body:            arel.SQLiteTextColumn[*Message]("body"),
 	ClientMessageID: arel.SQLiteTextColumn[*Message]("client_message_id"),
 	CreatedAt:       arel.NumericColumn[*Message, int64, int64, float64]("created_at"),
+	Boosts: childAssociation[Message, Boost]{sqlite.NewAssociation("Message.Boosts", relationBoost(), []string{"message_id"}, func(row *Message) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
+	}, func(row *Message, items []Boost) {
+		if items == nil {
+			items = []Boost{}
+		}
+		row.Boosts = items
+	}).WithParent("messages", []string{"id"}).WithInverse("Boost.Message", func(child *Boost, owner *Message) { child.Message = owner }), &storeBoost, childPlanner[Boost](opsBoost{}).writePlan},
 	Creator: sqlite.NewAssociation("Message.Creator", relationUser(), []string{"id"}, func(row *Message) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.CreatorID)}
 	}, func(row *Message, items []User) {
@@ -2048,6 +2260,7 @@ type User struct {
 	Bio            string        `db:"bio"`
 	Avatar         *Avatar       `db:"-" json:"-"`
 	Bans           []Ban         `db:"-" json:"-"`
+	Boosts         []Boost       `db:"-" json:"-"`
 	CustomEmojis   []CustomEmoji `db:"-" json:"-"`
 	Memberships    []Membership  `db:"-" json:"-"`
 	Messages       []Message     `db:"-" json:"-"`
@@ -2103,6 +2316,7 @@ type tableUser struct {
 	Bio            arel.SQLiteText[*User]
 	Avatar         childAssociation[User, Avatar]
 	Bans           childAssociation[User, Ban]
+	Boosts         childAssociation[User, Boost]
 	CustomEmojis   childAssociation[User, CustomEmoji]
 	Memberships    childAssociation[User, Membership]
 	Messages       childAssociation[User, Message]
@@ -2135,6 +2349,14 @@ var Users = tableUser{
 		}
 		row.Bans = items
 	}).WithParent("users", []string{"id"}).WithInverse("Ban.User", func(child *Ban, owner *User) { child.User = owner }), &storeBan, childPlanner[Ban](opsBan{}).writePlan},
+	Boosts: childAssociation[User, Boost]{sqlite.NewAssociation("User.Boosts", relationBoost(), []string{"booster_id"}, func(row *User) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
+	}, func(row *User, items []Boost) {
+		if items == nil {
+			items = []Boost{}
+		}
+		row.Boosts = items
+	}).WithParent("users", []string{"id"}).WithInverse("Boost.Booster", func(child *Boost, owner *User) { child.Booster = owner }), &storeBoost, childPlanner[Boost](opsBoost{}).writePlan},
 	CustomEmojis: childAssociation[User, CustomEmoji]{sqlite.NewAssociation("User.CustomEmojis", relationCustomEmoji(), []string{"creator_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *User, items []CustomEmoji) {

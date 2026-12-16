@@ -5630,7 +5630,13 @@ checks that decoding and re-escaping text preserves sanitized markup.
 Once’s helper and room controller passed 21 assertions in seven tests.
 The SQLite port generates the emoji ranges from Once’s String#all_emoji?
 on Ruby 4.0.10. Chromium clicks a suggestion and compares the resulting
-image height to an inline emoji. Boosts remain open.
+image height to an inline emoji. [Boost writes](examples/once/domain/boosts_test.go) check revoked access,
+owner-only deletion and rollback on failed append and removal broadcasts.
+[Room cleanup](examples/once/domain/destroy_room_test.go) checks the boost
+count after each interrupted delete and retry. [ScanRow](examples/sqlite/scan_row_test.go)
+covers the pool and the managed savepoint whose QueryRowContext methods
+return different types. The shared read removes manual cursor handling
+from message detail lookup.
 
 [Logo tests](examples/once/web/logos_test.go) check public PNGs, 304s
 without cookies, administrator writes and preservation on bad uploads,

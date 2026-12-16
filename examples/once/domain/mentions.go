@@ -216,14 +216,16 @@ func messageBodies(ctx context.Context, db sqlite.DB, room int64, sources []stri
 		return nil, err
 	}
 	bodies := make([]messageBody, len(docs))
+	contents := make([]*Body, len(docs))
 	for i, doc := range docs {
 		body, err := doc.DisplayWith(labels, "@someone", displayAttachment)
 		if err != nil {
 			return nil, err
 		}
 		bodies[i] = messageBody{doc, labels, Body{Content: body}}
+		contents[i] = &bodies[i].content
 	}
-	return bodies, expandShortcodes(ctx, db, bodies)
+	return bodies, expandShortcodes(ctx, db, contents)
 }
 
 // Resolve and authorize submitted references inside the message transaction.

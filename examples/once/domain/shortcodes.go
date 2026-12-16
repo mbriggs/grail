@@ -15,13 +15,12 @@ var shortcode = regexp.MustCompile(`:[a-z0-9_+-]+:`)
 
 // Literal shortcodes follow the current name. Signed emoji follow the original ID.
 // Batch names from the rendered page, including HTML entities decoded on input.
-func expandShortcodes(ctx context.Context, db sqlite.DB, bodies []messageBody) error {
+func expandShortcodes(ctx context.Context, db sqlite.DB, bodies []*Body) error {
 	images, err := shortcodeImages(ctx, db, bodies)
 	if err != nil {
 		return err
 	}
-	for i := range bodies {
-		body := &bodies[i].content
+	for _, body := range bodies {
 		body.OnlyEmoji = onlyEmoji(body.Text, images)
 		if len(images) != 0 {
 			body.HTML = richtext.ReplaceText(body.HTML, shortcode, func(code string) template.HTML { return images[code] })
@@ -49,13 +48,13 @@ func onlyEmoji(text string, images map[string]template.HTML) bool {
 	return allEmoji.MatchString(text)
 }
 
-func shortcodeImages(ctx context.Context, db sqlite.DB, bodies []messageBody) (map[string]template.HTML, error) {
+func shortcodeImages(ctx context.Context, db sqlite.DB, bodies []*Body) (map[string]template.HTML, error) {
 	seen := map[string]bool{}
 	var names []string
 	for _, body := range bodies {
 		// A shortcode can span formatting in plain text, or start at a tag
 		// boundary in HTML. Both views contribute to one catalog lookup.
-		for _, text := range []string{string(body.content.HTML), body.content.Text} {
+		for _, text := range []string{string(body.HTML), body.Text} {
 			if !strings.Contains(text, ":") {
 				continue
 			}

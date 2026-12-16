@@ -23,6 +23,7 @@ type Post struct {
 	ID, RoomID, CreatorID int64
 	Author, ClientID      string
 	Body                  Body
+	Boosts                []*Reaction
 }
 
 func Topic(room int64) string { return "room:" + strconv.FormatInt(room, 10) + ":messages" }
@@ -161,7 +162,7 @@ func (h History) page(ctx context.Context, db *sql.DB) ([]Post, error) {
 	if h.After == 0 && h.Around == 0 {
 		slices.Reverse(posts)
 	}
-	return posts, nil
+	return posts, loadBoosts(ctx, db, h.Viewer, posts)
 }
 
 // MessageRef always resolves through the viewer's active room membership.
@@ -176,29 +177,16 @@ type MessageDetail struct {
 }
 
 func (ref MessageRef) Find(ctx context.Context, db sqlite.DB) (MessageDetail, error) {
-	rows, err := db.QueryContext(ctx, `SELECT m.body,m.client_message_id,author.name,m.creator_id,
+	p := Post{ID: ref.ID, RoomID: ref.Room}
+	var body string
+	var allowed bool
+	err := sqlite.ScanRow(ctx, db, `SELECT m.body,m.client_message_id,author.name,m.creator_id,
  m.creator_id=viewer.id OR viewer.role='administrator'
  FROM messages m JOIN users author ON author.id=m.creator_id
  JOIN memberships a ON a.room_id=m.room_id
  JOIN users viewer ON viewer.id=a.user_id AND viewer.status='active'
- WHERE m.room_id=? AND m.id=? AND viewer.id=?`, ref.Room, ref.ID, ref.Viewer)
+ WHERE m.room_id=? AND m.id=? AND viewer.id=?`, []any{ref.Room, ref.ID, ref.Viewer}, &body, &p.ClientID, &p.Author, &p.CreatorID, &allowed)
 	if err != nil {
-		return MessageDetail{}, err
-	}
-	defer rows.Close()
-	if !rows.Next() {
-		if err := rows.Err(); err != nil {
-			return MessageDetail{}, err
-		}
-		return MessageDetail{}, sql.ErrNoRows
-	}
-	p := Post{ID: ref.ID, RoomID: ref.Room}
-	var body string
-	var allowed bool
-	if err := rows.Scan(&body, &p.ClientID, &p.Author, &p.CreatorID, &allowed); err != nil {
-		return MessageDetail{}, err
-	}
-	if err := rows.Close(); err != nil {
 		return MessageDetail{}, err
 	}
 	bodies, err := messageBodies(ctx, db, ref.Room, []string{body})
@@ -206,7 +194,11 @@ func (ref MessageRef) Find(ctx context.Context, db sqlite.DB) (MessageDetail, er
 		return MessageDetail{}, err
 	}
 	p.Body = bodies[0].content
-	detail := MessageDetail{Post: p, CanAdminister: allowed}
+	posts := []Post{p}
+	if err := loadBoosts(ctx, db, ref.Viewer, posts); err != nil {
+		return MessageDetail{}, err
+	}
+	detail := MessageDetail{Post: posts[0], CanAdminister: allowed}
 	if allowed {
 		var editor richtext.Content
 		editor, err = editable(bodies[0].doc, bodies[0].labels)
