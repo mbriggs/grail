@@ -1,0 +1,1 @@
+<turbo-stream action="remove" target="boost_{{ data.ID }}"></turbo-stream>

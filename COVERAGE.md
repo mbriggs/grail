@@ -5638,6 +5638,12 @@ covers the pool and the managed savepoint whose QueryRowContext methods
 return different types. The shared read removes manual cursor handling
 from message detail lookup.
 
+[Boost frames](examples/once/web/boosts_test.go) cover forged authors,
+CSRF, hidden messages, redirects and removal. Chromium checks selection,
+Escape, quick reactions and append and removal in a second session.
+The Once controller and two picker system tests passed 102 assertions.
+Both ports use a per-room stream. Grail commits the event with its boost.
+
 [Logo tests](examples/once/web/logos_test.go) check public PNGs, 304s
 without cookies, administrator writes and preservation on bad uploads,
 including Once’s 16,000-pixel-square fixture. Seven Once tests passed 27

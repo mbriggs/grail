@@ -112,6 +112,19 @@ func TestResourceRoutes(t *testing.T) {
 
 func TestResourcePaths(t *testing.T) {
 	links := web.Paths("/products")
+	if got := links.Nested(42, "subscribers").Edit(7); got != "/products/42/subscribers/7/edit" {
+		t.Fatal(got)
+	}
+	for _, part := range []string{"", ".", "..", "a/b", "{name}", "a?b", "%2f"} {
+		t.Run(part, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Fatal("accepted invalid nested resource")
+				}
+			}()
+			links.Nested(1, part)
+		})
+	}
 	if links.New() != "/products/new" || links.Show(42) != "/products/42" || links.Edit(42) != "/products/42/edit" {
 		t.Fatal("unexpected product links")
 	}

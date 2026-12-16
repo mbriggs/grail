@@ -1,0 +1,8 @@
+<turbo-frame id="new_boost_message_{{ data.ID }}">
+	<form action="{{ view.Paths }}" method="post" class="boost-form" data-turbo-frame="boosting_message_{{ data.ID }}">
+		<input aria-label="Add a boost" name="boost[content]" autofocus required maxlength="16" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="boost_prompt_menu_{{ data.ID }}">
+		<ul data-anchored role="listbox" class="lexxy-prompt-menu" id="boost_prompt_menu_{{ data.ID }}"></ul>
+		<button type="submit">Submit</button>
+		<a href="{{ view.Paths }}" data-turbo-frame="boosting_message_{{ data.ID }}">Cancel</a>
+	</form>
+</turbo-frame>

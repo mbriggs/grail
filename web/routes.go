@@ -25,6 +25,15 @@ func (p Paths) New() string          { return newPath(string(p)) }
 func (p Paths) Show(id int64) string { return string(p) + "/" + strconv.FormatInt(id, 10) }
 func (p Paths) Edit(id int64) string { return editPath(p.Show(id)) }
 
+// Nested builds a collection beneath one member. Pass a literal resource
+// name from the route file. Use Routes.CollectionPath for wildcard values.
+func (p Paths) Nested(id int64, resource string) Paths {
+	if resource == "" || resource == "." || resource == ".." || url.PathEscape(resource) != resource {
+		panic("web: expected a literal resource name")
+	}
+	return Paths(p.Show(id) + "/" + resource)
+}
+
 func newPath(collection string) string { return collection + "/new" }
 func editPath(member string) string    { return member + "/edit" }
 

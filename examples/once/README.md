@@ -126,6 +126,11 @@ emoji appears as ☒ in saved messages, even if someone reuses its name.
 A literal shortcode such as `:wave:` follows the current image for that
 name. Inside code blocks and inline code it stays text.
 
+Choose **Quick boost** for a reaction or **New boost** for up to 16
+characters. In a boost, type `:` to find an emoji. Arrow keys change the
+selection, Enter or Tab inserts it, and Escape closes the list. Only the
+person who sent a boost can delete it.
+
 Administrators can rename the account and change its public logo on
 `/account/edit`. Save each form separately. Names appear in email subjects
 and must fit on one line within 200 UTF-8 bytes. Upload one image up to
@@ -230,7 +235,8 @@ bin/rails test test/integration/grail_{setup_trace,room_routes}_test.rb \
   test/controllers/{users/email_verifications,accounts,users/profiles,users/avatars}_controller_test.rb \
   test/controllers/messages_controller_test.rb:12:19:27:35:43:72:224:234:244:254:265:276 \
   test/controllers/{rooms,rooms/opens,rooms/closeds,rooms/directs}_controller_test.rb
-bin/rails test test/system/catching_up_test.rb:8
+bin/rails test test/controllers/messages/boosts_controller_test.rb test/helpers/custom_emojis_helper_test.rb
+bin/rails test test/system/catching_up_test.rb:8 test/system/using_custom_emoji_test.rb:8:23:42
 ```
 
 The last command needs Chrome and a matching ChromeDriver. These runs

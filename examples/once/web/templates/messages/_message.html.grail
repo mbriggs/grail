@@ -7,4 +7,5 @@
 		<a class="permalink" data-turbo="false" href="/rooms/{{ data.RoomID }}/@{{ data.ID }}">Permalink</a>
 		<button type="button" class="reply" hidden>Reply</button>
 	</turbo-frame>
+	{% render "boosts/list", data %}
 </article>

@@ -59,6 +59,7 @@ func routes(base ApplicationController, names *signed.Verifier[int64], passwords
 	rooms := Rooms{base, names}.actions()
 	mux.HandleFunc("GET /{$}", rooms.Index)
 	room := root.Resources("rooms", "room", rooms)
+	root.Scope("messages/{message}").Resources("boosts", "id", Boosts{ApplicationController: base}.actions())
 	room.Resources("messages", "id", Messages{ApplicationController: base}.actions())
 	root.Scope("autocompletable").Resources("custom_emojis", "id", EmojiSuggestions{base}.actions())
 	room.Resources("mentions", "id", Mentions{base}.actions())

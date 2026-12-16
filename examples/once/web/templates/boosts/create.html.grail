@@ -1,0 +1,1 @@
+<turbo-stream action="append" target="boosts_message_{{ data.MessageID }}"><template>{% render "boosts/boost", data %}</template></turbo-stream>

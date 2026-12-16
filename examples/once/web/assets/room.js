@@ -1,3 +1,4 @@
+import "./boosts.js"
 import {Turbo, cable} from "./frames.js"
 
 const timeline = document.querySelector("[data-stream]")
@@ -34,7 +35,9 @@ function apply(stream) {
   const node = stream.querySelector("template")?.content.firstElementChild
   switch (stream.getAttribute("action")) {
     case "append":
-      if (target !== timeline || !node || document.getElementById(node.id)) return
+      if (!node || document.getElementById(node.id)) return
+      if (target.matches(".boosts") && node.matches(".boost")) return target.append(node)
+      if (target !== timeline) return
       // An older window has a gap. Read arrivals in database order when
       // paging forward, including any edits and deletes made in the meantime.
       if (!later.hidden) return

@@ -1,0 +1,7 @@
+<div id="boost_{{ data.ID }}" class="boost" data-booster="{{ data.BoosterID }}">
+	<span title="{{ data.Name }} boosted {{ data.Body.Text }}" data-emoji-only="{{ data.Body.OnlyEmoji }}">{{ data.Body.HTML }}</span>
+	<form class="boost-delete" action="/messages/{{ data.MessageID }}/boosts/{{ data.ID }}" method="post">
+		<input type="hidden" name="_method" value="DELETE">
+		<button aria-label="Delete this boost">−</button>
+	</form>
+</div>

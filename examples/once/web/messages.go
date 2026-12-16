@@ -132,7 +132,7 @@ func (c *Messages) Show(context.Context) (domain.MessageDetail, error) {
 }
 
 func (c *Messages) MessagePath() string {
-	return web.Paths(c.Paths.Show(c.ref.Room) + "/messages").Show(c.ref.ID)
+	return c.Paths.Nested(c.ref.Room, "messages").Show(c.ref.ID)
 }
 
 func (c *Messages) input() (string, string, int) {
@@ -171,11 +171,11 @@ func (c *Messages) Destroy(ctx context.Context) (web.Response, error) {
 }
 
 func (c *Messages) render(entry web.View[ApplicationHelper, domain.Post]) func(domain.Post) ([]byte, error) {
-	return postRenderer(c.ViewSnapshot(), entry)
+	return streamRenderer(c.ViewSnapshot(), entry)
 }
 
-func postRenderer(snapshot *web.ViewSnapshot, entry web.View[ApplicationHelper, domain.Post]) func(domain.Post) ([]byte, error) {
-	return func(post domain.Post) ([]byte, error) {
+func streamRenderer[T any](snapshot *web.ViewSnapshot, entry web.View[ApplicationHelper, T]) func(T) ([]byte, error) {
+	return func(post T) ([]byte, error) {
 		html, err := entry.Render(snapshot, ApplicationHelper{}, post)
 		return []byte(html), err
 	}
@@ -203,5 +203,5 @@ func (c *Messages) respond(payload []byte, err error, html web.Response) (web.Re
 
 // RenderRemoval shares the controller's Turbo Stream template with the worker.
 func RenderRemoval() func(domain.Post) ([]byte, error) {
-	return postRenderer(loadViews(removePost).Snapshot(), removePost)
+	return streamRenderer(loadViews(removePost).Snapshot(), removePost)
 }

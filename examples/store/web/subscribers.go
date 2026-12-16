@@ -17,7 +17,7 @@ import (
 var subscriptionFields = params.Permit(inventory.Subscribers.Email).Must()
 
 func subscriptionForm(paths web.Paths, id int64, values url.Values) (web.Form[inventory.Subscriber], string) {
-	f := web.Bind(subscriptionFields, web.Paths(paths.Show(id)+"/subscribers"), 0, values)
+	f := web.Bind(subscriptionFields, paths.Nested(id, "subscribers"), 0, values)
 	email := web.Email(&f, inventory.Subscribers.Email, "Email address", "")
 	return f, email
 }

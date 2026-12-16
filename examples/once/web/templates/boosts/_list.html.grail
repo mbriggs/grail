@@ -1,0 +1,11 @@
+<turbo-frame id="boosting_message_{{ data.ID }}" data-turbo="true">
+	<div class="boosts" id="boosts_message_{{ data.ID }}">
+		{% for boost in data.Boosts %}{% render "boosts/boost", boost %}{% end %}
+	</div>
+	<details class="quick-menu">
+		<summary aria-label="Quick boost">☺</summary>
+	</details>
+	<turbo-frame id="new_boost_message_{{ data.ID }}">
+		<a href="/messages/{{ data.ID }}/boosts/new" aria-label="New boost">＋</a>
+	</turbo-frame>
+</turbo-frame>

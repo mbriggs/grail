@@ -132,9 +132,9 @@ its required regressions until the replacement passes equivalent checks.
 
 - [ ] Compare setup, sessions, recovery, invitations, profiles and account
   administration in both browsers and persisted state.
-- [ ] Check [custom emoji](../examples/once/web/emoji_test.go) in boosts,
-  quotes, cached responses and replay after deletion. Compare animated
-  WebP and keyboard and pointer interactions in the boost picker with Once.
+- [ ] Check [custom emoji](../examples/once/web/emoji_test.go) in quotes,
+  cached responses and replay after deletion. Compare animated WebP,
+  boost author previews, mobile focus and deletion controls with Once.
 - [ ] Compare mention notifications, quoted previews, attachments,
   lost acknowledgements across navigation and mobile keyboards.
   Extend member deactivation to saved searches and push subscriptions
@@ -142,7 +142,7 @@ its required regressions until the replacement passes equivalent checks.
   Extend [ban cleanup](../examples/once/web/moderation_test.go) to
   attachments, search and boosts as they land.
   Extend the [room cleanup regression](../examples/once/domain/destroy_room_test.go)
-  as search, attachments and boosts land. Check their removal after a retry.
+  as search and attachments land. Check their removal after a retry.
 - [ ] Finish messages, search, files, editing and moderation. Compare
   the DOM and screenshots at desktop and mobile sizes.
 - [ ] Replay realtime delivery, reconnects, revocation, presence, unread

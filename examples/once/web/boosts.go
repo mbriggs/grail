@@ -1,0 +1,80 @@
+package web
+
+import (
+	"context"
+	"errors"
+
+	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/params"
+	"github.com/mbriggs/grail/report"
+	"github.com/mbriggs/grail/web"
+)
+
+type Boosts struct {
+	ApplicationController
+	target domain.BoostTarget
+}
+
+var boostFields = params.Permit(domain.Boosts.Content).Must()
+var appendBoost = web.View[ApplicationHelper, domain.Reaction]("boosts/create.html.grail")
+var removeBoost = web.View[ApplicationHelper, domain.Reaction]("boosts/destroy.html.grail")
+
+func (c Boosts) actions() web.Actions {
+	index := web.Page("boosts/index", (*Boosts).Index).WithoutLayout()
+	newBoost := web.Page("boosts/new", (*Boosts).Index).WithoutLayout()
+	c.Views = loadViews(index, newBoost, appendBoost, removeBoost)
+	return web.BindActions(c, web.Methods[*Boosts]{
+		Index: index.Run, New: newBoost.Run,
+		Create: (*Boosts).Create, Destroy: (*Boosts).Destroy,
+	}, web.HTMLOnly)
+}
+
+func (*Boosts) Filters() web.Filters[*Boosts] {
+	return web.Filters[*Boosts]{{Before: (*Boosts).setMessage}}
+}
+
+func (c *Boosts) setMessage(context.Context) (web.Response, error) {
+	id, err := web.PathID(c.Request, "message")
+	c.target = domain.BoostTarget{MessageID: id, Viewer: c.UserID}
+	c.Paths = web.Paths("/messages").Nested(id, "boosts")
+	return nil, err
+}
+
+func (c *Boosts) Index(ctx context.Context) (domain.Post, error) {
+	return c.target.List(ctx, c.DB)
+}
+
+func (c *Boosts) Create(ctx context.Context) (web.Response, error) {
+	input, err := web.Permitted(c.Request, boostFields)
+	if err != nil {
+		return status(400), nil
+	}
+	err = c.target.Add(ctx, c.DB, input.Content, streamRenderer(c.ViewSnapshot(), appendBoost))
+	if report.Single(err) && errors.Is(err, domain.ErrBoost) {
+		return status(422), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return c.Redirect(string(c.Paths)), nil
+}
+
+func (c *Boosts) Destroy(ctx context.Context) (web.Response, error) {
+	id, err := web.ID(c.Request)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.target.Remove(ctx, c.DB, id, streamRenderer(c.ViewSnapshot(), removeBoost)); err != nil {
+		return nil, err
+	}
+	return c.Redirect(string(c.Paths)), nil
+}
+
+type reaction struct{ Emoji, Name string }
+
+func (*Rooms) Reactions() []reaction {
+	return []reaction{
+		{"👍", "Thumbs up"}, {"👏", "Clapping"}, {"👋", "Waving hand"}, {"💪", "Muscle"},
+		{"❤️", "Red heart"}, {"😂", "Face with tears of joy"}, {"🎉", "Party popper"}, {"🔥", "Fire"},
+	}
+}

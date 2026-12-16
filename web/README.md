@@ -260,6 +260,7 @@ if err != nil {
 }
 links := web.Paths(collection)
 edit := links.Edit(42) // /rooms/a%2Fb/messages/42/edit
+replies := links.Nested(42, "replies") // /rooms/a%2Fb/messages/42/replies
 ```
 
 ## Controller actions
