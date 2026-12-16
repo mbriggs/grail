@@ -1,0 +1,52 @@
+# Display rich text
+
+Import `github.com/mbriggs/grail/richtext`. Bound request bytes before
+parsing. For an ordinary post, pass the submitted string to `Parse`.
+It filters markup and drops embedded attachment slots and their children.
+
+```go
+post, err := richtext.Parse("<strong>Hello</strong><script>hidden</script>")
+if err != nil {
+    return err
+}
+// post.HTML is <strong>Hello</strong> and post.Text is Hello.
+```
+
+Use `post.HTML` in an HTML body and `post.Text` for search. Reject an
+invalid fragment on error. Never fall back to rendering the submitted HTML.
+
+## Mentions and attachments
+
+`Scan` handles Action Text attachment tags and Trix figures carrying a
+signed `sgid`. Supply a local verifier that checks the token's purpose
+and expiry and returns a stable ID. The application must separately
+authorize the viewer. For example, restrict the lookup to the current
+room's visible members.
+
+```go
+func display(source string, verify func(string) (string, error),
+    visible func([]string) (map[string]string, error)) (richtext.Content, error) {
+    doc, err := richtext.Scan(source, verify)
+    if err != nil {
+        return richtext.Content{}, err
+    }
+    labels, err := visible(doc.References())
+    if err != nil {
+        return richtext.Content{}, err
+    }
+    return doc.Display(labels, "unavailable")
+}
+```
+
+Ignore empty IDs and expect repeated references. A failed signature
+leaves an empty ID. `Display` escapes labels, substitutes the fallback
+for rejected or hidden slots and omits the tokens. Repeat the visibility
+check on each read. `DisplayWith` accepts trusted inline HTML from your
+renderer, so escape user input there.
+
+For writes, resolve labels under the author's permissions and call
+`doc.Stored(labels, "unavailable", "mention")`. Save the returned markup
+and search text only on success. Stored markup retains authorized tokens.
+Scan it again before display. Use `Editor` only for authorized editors
+and recheck all tokens on submission. The application owns file access,
+captions and gallery layout.

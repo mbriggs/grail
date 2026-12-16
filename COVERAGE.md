@@ -3381,7 +3381,7 @@ with the stale credentials cannot create a session. [Chromium](cmd/grail/testdat
 requests a link, corrects a mismatch without password redisplay, verifies
 revocation in another context, signs in again and checks replay.
 
-The [setup guide](README.md#enable-password-resets) uses editable application
+The [setup guide](cmd/grail/README.md#enable-password-resets) uses editable application
 code and existing public APIs. A fresh SQLite shop on Go 1.27.3 added 388
 generated Go lines across the controller, password operation, mailer and
 local worker. No framework runtime type or handwritten handler was added.

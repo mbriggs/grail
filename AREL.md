@@ -1,6 +1,6 @@
 # PostgreSQL and SQLite queries with Arel
 
-Run `grail db:generate` after migrating. The examples use the generated names from the [store example](README.md#typed-queries) inside the domain package. Import `github.com/mbriggs/grail/arel` for SQL and `github.com/mbriggs/grail/record` for pgx execution. The [SQLite example](examples/sqlite/README.md) uses `github.com/mbriggs/grail/record/sqlite` with `database/sql`. Pass a connection, pool or transaction as db.
+Run `grail db:generate` after migrating. The examples use the generated names from the [store example](record/README.md#typed-queries) inside the domain package. Import `github.com/mbriggs/grail/arel` for SQL and `github.com/mbriggs/grail/record` for pgx execution. The [SQLite example](examples/sqlite/README.md) uses `github.com/mbriggs/grail/record/sqlite` with `database/sql`. Pass a connection, pool or transaction as db.
 
 Generated queries use a pointer as a type tag. For example, a filter on
 `Posts` has type `record.Predicate[Post]`, an alias for

@@ -27,9 +27,6 @@ when changing startup or the worker boundary.
 
 ### First independent onboarding pass
 
-- [ ] **Prepare the public path.** Shorten the root quickstart and link
-  focused package guides for queries, schema, records, generation, params
-  and rich text. Start with the steps needed for the shop.
 - [ ] **Run the shop blind.** Have a fresh developer or agent build CRUD,
   authentication, file upload, a background job and email outside the repo
   using only public guides. Compare with the [maintainer run](../COVERAGE.md#product-to-password-reset).

@@ -1,0 +1,333 @@
+# Read and write records
+
+A [generated shop](../README.md#scaffold-a-web-app) already has a domain package.
+Import `github.com/mbriggs/grail/record` for PostgreSQL or
+`github.com/mbriggs/grail/record/sqlite` for SQLite. The walkthrough below
+creates a separate PostgreSQL project. See [generation](../recordgen/README.md)
+for choosing domain packages and [migrations](../migrate/README.md) for rollback.
+
+## Try the persistence layer
+
+Use Go 1.27 or newer, a PostgreSQL server, and matching PostgreSQL client tools on PATH. Run the first command from this checkout. Choose a new development database.
+
+```sh
+GRAIL_ROOT="$PWD"
+go install ./cmd/grail
+mkdir store && cd store
+go mod init example.com/store
+go mod edit -replace="github.com/mbriggs/grail=$GRAIL_ROOT" -require=github.com/mbriggs/grail@v0.0.0
+export DATABASE_URL=postgres:///store_development
+
+grail generate model Person email:string:uniq
+grail generate model Post person:references title:string body:text
+grail db:prepare
+grail generate migration AddPublishedToPosts published:boolean
+grail db:migrate
+grail db:migrate:status
+go mod tidy
+go test ./...
+grail db:rollback
+grail db:forward
+```
+
+The model generator writes a migration. After migrating, inspect `db/schema.sql` and `domain/records.gen.go`. The latter contains Person and Post. Write application behavior in separate Go files. Nullable columns in this example produce pointers. The generated file imports `github.com/mbriggs/grail/record` and `github.com/mbriggs/grail/arel`. The replace directive points Go at this checkout until Grail is published. Run `go mod tidy` after the first generation.
+
+## Typed queries
+
+The store example generates a relation called Posts and a row type called Post. These examples live in the domain package. From another package, qualify the generated names with `domain.`. Pass a pgx connection, pool or transaction when executing a query.
+
+```go
+published := Posts.Where(Posts.Published.Eq(true))
+recent := published.Order(Posts.CreatedAt.Desc(), Posts.ID.Desc()).Limit(10)
+posts, err := recent.All(ctx, db) // []Post
+```
+
+Where combines predicates with AND. The compiler checks the row type and value type of each comparison. Use Eq, Ne, IsNull or IsNotNull on a column. Ordered columns also support Lt, Lte, Gt and Gte. A column whose name collides with a relation method gets a Column suffix, e.g. `Posts.OrderColumn`.
+
+Queries can branch and run repeatedly. First defaults to ascending primary key order on generated relations with key metadata. Use Take to omit the implicit order. See [finding records](../AREL.md#finding-records) for Last, Nth, FirstN, LastN and Sole. Count honors Limit and Offset. Use `sql, args, err := recent.Query().Build()` to inspect a query without executing it. Treat the generated relation variables and any mutable argument values as read-only.
+
+### Reading in batches
+
+Regenerate records with `grail db:generate` to include cursor metadata. Use FindEach for one record at a time or FindInBatches when a downstream operation can process a page. The [Stockroom restock handler](../examples/store/inventory/restock.go) sends one COPY per page in a single transaction.
+
+```go
+opts := record.BatchOptions[Post]{Size: 250}
+err := Posts.Where(Posts.Published.Eq(true)).FindEach(ctx, db, opts, func(post *Post) error {
+    return indexPost(ctx, post)
+})
+```
+
+Use InBatches for a filtered relation per page on PostgreSQL or SQLite. It selects exact keys by default and supports explicit range scans for bulk updates and deletes. The default order is ascending primary key. For composite cursors, inclusive bounds and database-specific rules see [cursor batching](../AREL.md#cursor-batching).
+
+## Associations and eager loading
+
+Run `grail db:generate` after adding a foreign key. For the store above, `posts.person_id REFERENCES people(id)` generates `Posts.Person` and `People.Posts`. Load a page of people and their published posts in two queries.
+
+```go
+published := People.Posts.
+    Where(Posts.Published.Eq(true)).
+    Order(Posts.CreatedAt.Desc(), Posts.ID.Desc())
+
+people, err := People.Order(People.ID.Asc()).Limit(25).
+    Preload(published).All(ctx, db)
+if err != nil {
+    return err
+}
+for _, person := range people {
+    fmt.Println(person.ID, len(person.Posts))
+}
+```
+
+The limit applies to people. The filter and order apply to each person's posts. People without matching posts get an empty slice. Reading a field never runs a query.
+
+```go
+// Query one association as a normal relation.
+latest, err := People.Posts.For(person).Order(Posts.ID.Desc()).First(ctx, db)
+
+// Attach authors to records already in memory.
+err = record.Preload(ctx, db, posts, Posts.Person)
+
+// Load both directions explicitly, one query per level for this page.
+people, err := People.Limit(25).Preload(People.Posts.Preload(Posts.Person)).All(ctx, db)
+```
+
+For a direct collection, Grail also fills each child's singular back-reference. With the page above, `people[i].Posts[j].Person == &people[i]` for a unique owner. To keep the root address when fetching one person, use FirstPtr.
+
+```go
+person, err := People.Where(People.ID.Eq(id)).Preload(People.Posts).FirstPtr(ctx, db)
+if err != nil {
+    return err
+}
+for i := range person.Posts {
+    fmt.Println(person.Posts[i].Person == person) // true
+}
+```
+
+Use `People.Posts.ForPtr(person)` for a direct query that retains the supplied pointer. First and For retain their value semantics. An explicit unfiltered preload of the same singular inverse reuses the parent. A filtered inverse runs its own query. Loading a post's author leaves the author's Posts slice unloaded until requested.
+
+Use Preload with All, First or FirstPtr. Count, Query, SQL, Pick and Pluck only use the base query. Pass a transaction to use the same transaction for every load. Use repeatable read when the whole graph needs a single snapshot. See [association behavior](../AREL.md#association-behavior) for naming, batch sizes and Rails references.
+
+### Write through a parent
+
+When the child has a primary key and a writable foreign key, use the
+direct association to supply the owner. Stockroom can create a subscriber this way.
+
+```go
+subscribers := inventory.Products.Subscribers.For(product)
+draft := inventory.Subscribers.New()
+draft.Email = email
+subscriber, err := subscribers.Save(ctx, db, draft)
+```
+
+The owner overrides any draft foreign key. For explicit assignments,
+use `subscribers.Create(ctx, db, field)` or
+`subscribers.Update(ctx, db, subscriber, field)`. Supplying the owner
+column in either assignment list fails. A persisted Save checks the
+original key, owner and any managed version together, even on a refresh.
+Authorize the operation separately. See [Campfire messages](../examples/campfire/chat/message.go).
+
+Only the immediate For or ForPtr result exposes these single-record writes.
+Where, Order and other query methods return ordinary relations. Pass
+`subscribers.Relation` when a helper expects a concrete relation.
+
+### Collections through another table
+
+With `memberships.person_id` and `memberships.team_id` referencing people and teams, add `"through": [{"owner":"people","via":"Memberships","source":"Team"}]` to the corresponding record package in grail.json. Run `grail db:generate` to add the read-only collection `TeamsThroughMemberships` to People and Person. Each direction needs its own entry. Assuming a boolean active column on memberships, load each person's active teams once in descending ID order.
+
+```go
+active := People.TeamsThroughMemberships.
+    WhereThrough(Memberships.Active.Eq(true)).
+    Distinct().Order(Teams.ID.Desc())
+
+people, err := People.Order(People.ID.Asc()).Limit(25).
+    Preload(active).All(ctx, db)
+```
+
+Read `person.TeamsThroughMemberships` on each result. Use `active.For(person)` for a single person's query or `People.Join(active.Join("active_teams")).Distinct()` to select only people with an active team. See [through associations](../AREL.md#through-associations) for link writes, scope rules and the Rails comparison.
+
+## Composing queries
+
+Run `grail db:generate` to get specialized numeric, text, array, JSONB, range and text search columns. Generated tsvector fields use pgtype.TSVector from pgx v5.13.0. The following examples use the store tables above. Import `github.com/mbriggs/grail/arel` for joins and `github.com/mbriggs/grail/record` for reusable model scopes.
+
+```go
+authors := People.Where(People.Email.ILike("%@example.org"))
+visible := Posts.Published.Eq(true).Or(Posts.PersonID.Eq(viewerID))
+
+recent := Posts.
+    Where(visible, Posts.PersonID.InQuery(People.ID.SelectFrom(authors))).
+    Order(Posts.CreatedAt.Desc()).
+    Limit(10)
+
+posts, err := recent.All(ctx, db)
+```
+
+The projection carries the type of People.ID through the subquery. Go checks that it matches Posts.PersonID. Changing the selected column to People.Email produces a compile error.
+
+- Group predicates with `And`, `Or` and `Not`. A separate `Where` adds another AND condition. SQL NULL semantics apply, including under negation.
+- Use `Posts.ID.In(1, 2)` or `Posts.ID.NotIn(ids...)`. Empty IN is false and empty NOT IN is true. Ordered columns support inclusive `Between`.
+- Use `Posts.UpdatedAt.GtColumn(Posts.CreatedAt)` for a comparison between fields of the same record. Use `Gt` to compare a field to a Go value.
+- Text columns support `Like` and `ILike` with PostgreSQL pattern syntax. An array column's `Contains(value)` tests one element using `value = ANY(column)`.
+
+### Joins and scopes
+
+Return a typed predicate for a reusable filter. Pass arguments directly,
+as in `Posts.Where(Published(), ByAuthor(id))`. A helper that also orders
+or limits results can take a relation and return the modified relation.
+
+```go
+func Published() record.Predicate[Post] {
+    return Posts.Published.Eq(true)
+}
+
+func ByAuthor(id int64) record.Predicate[Post] {
+    return Posts.PersonID.Eq(id)
+}
+```
+
+```go
+authors := People.Where(People.Email.IsNotNull()).As("authors")
+posts, err := Posts.Where(Published()).
+    Join(arel.On(Posts.PersonID, authors, People.ID)).
+    All(ctx, db)
+```
+
+On builds an inner equality join by default. Append `.Left()`, `.Right()` or `.Full()` to the join to preserve unmatched rows. Filters and pagination on the right stay inside that query. All scans the left record and may return duplicates. Give repeated sources distinct aliases with As. Use Project and record.Scan for mixed results and nullable outer joins.
+
+### Reports and writes
+
+```go
+type AuthorTotal struct {
+    PersonID int64 `db:"person_id"`
+    Total    int64
+}
+total := Posts.ID.Count()
+report := Posts.Where(Posts.Published.Eq(true)).Query().
+    Project(Posts.PersonID, total.As("total")).
+    GroupBy(Posts.PersonID).
+    Having(total.Gt(1)).
+    Order(total.Desc(), Posts.PersonID.Asc())
+totals, err := record.Scan[AuthorTotal](ctx, db, report)
+```
+
+Use `record.Pluck(ctx, db, Posts.ID.SelectFrom(recent))` for a slice of IDs. [Pick and Pluck](../AREL.md#picking-and-plucking-values) also accept typed multi-column projections on both databases. Use `record.PluckNull` for nullable results, including empty aggregates. The [Arel guide](../AREL.md) covers expressions, joins, CTEs, window functions, bulk writes, row locks and the Rails and Squirrel test map.
+
+## PostgreSQL functions as scopes
+
+Run `grail g migration PublishScope`, edit its SQL, then run `grail db:migrate`.
+
+```sql
+CREATE FUNCTION public.published_posts(author_id bigint)
+RETURNS SETOF public.posts
+LANGUAGE sql STABLE AS $$
+    SELECT * FROM public.posts WHERE person_id = $1 AND published
+$$;
+
+CREATE VIEW public.post_titles AS SELECT id, title FROM public.posts;
+
+---- create above / drop below ----
+
+DROP VIEW public.post_titles;
+DROP FUNCTION public.published_posts(bigint);
+```
+
+The generated function returns the same relation type as a query on posts. A view has its own row type and columns.
+
+```go
+posts, err := PublishedPosts(author.ID).
+    Where(Posts.Title.IsNotNull()).
+    Order(Posts.CreatedAt.Desc()).
+    Limit(10).
+    All(ctx, db)
+
+titles, err := PostTitles.Order(PostTitles.ID.Asc()).All(ctx, db)
+```
+
+The catalog reader attaches functions in the inspected namespace returning SETOF a discovered table or view to that row type. Arguments are positional and always supplied, including those with defaults. Overloads get a By suffix with their PostgreSQL input types. Grail casts bound arguments to the declared types. Qualify objects inside function bodies or set the function search path explicitly. Each execution can invoke the function again, so use side-effect-free functions for scopes.
+
+Grail skips table-specific write generation for views and materialized views. Generated relations still expose bulk methods. Enforce read-only access in the database. PostgreSQL may report view fields as nullable even when base columns are required. Scalar functions, anonymous RETURNS TABLE outputs, variadic and OUT parameters, extension functions and CALL procedures have no generated bindings yet.
+
+## New records
+
+```go
+user := chat.Users.New() // Role "member", Status "active"
+user.Name = "Bea"
+```
+
+`New()` builds an independent draft without a database call. Regenerate after
+changing defaults. The generator recognizes simple text, signed integer,
+boolean, date and timestamp literals, plus PostgreSQL enums and finite
+`numeric` literals. Decimal defaults retain precision through `pgtype.Numeric`.
+Sequences, clocks, computed defaults and unsupported types
+keep their Go zero values until the database supplies a value. Nullable
+literal defaults get a fresh pointer on every call. A plain struct literal
+uses Go zero values for omitted fields.
+
+For a keyed table, start with `New` or load a full record. Keep the row
+returned by `Save` for the next edit.
+
+```go
+draft := inventory.Products.New()
+draft.Name = "Tea"
+product, err := inventory.Products.Save(ctx, db, draft)
+if err != nil {
+    return err
+}
+product.InventoryCount = 10
+product, err = inventory.Products.Save(ctx, db, product)
+```
+
+A draft inserts. A loaded row updates only changed writable attributes,
+using the original key and any managed lock version. A struct literal
+has no revision and Save returns an error. Use typed `Create` assignments
+for precise insert intent, including an explicit zero over a computed
+default. See [revisions and partial writes](../ACTIVE_RECORD.md#pending-and-saved-changes).
+
+## Writes
+
+Generated operations live on the table handle. See the
+[migration guide](../ACTIVE_RECORD.md#what-changes-for-applications) when
+updating an application that calls the older package functions.
+
+```go
+post, err := Posts.Create(ctx, tx,
+    Posts.PersonID.Set(author.ID),
+    Posts.Title.Set("An example"),
+    Posts.Published.Set(false),
+)
+if err != nil {
+    return err
+}
+post, err = Posts.Update(ctx, tx, post.ID, Posts.Published.Set(true))
+if err != nil {
+    return err
+}
+```
+
+Create, Update and Destroy return the row from PostgreSQL's RETURNING clause. Find, Update and Destroy accept the declared primary key in key order and return pgx.ErrNoRows when missing. Keyless tables support Create, queries and bulk writes. Supply an explicit unique target to upsert into a keyless table. Omitted fields take database defaults on insert or stay unchanged on update. Set sends the exact value, including false or zero. Null requests SQL NULL. PostgreSQL enforces nullability and constraints. Grail rejects duplicate assignments, generated columns, always-generated identities and updates to primary keys.
+
+Use `Posts.Title.SetPtr(title)` with a `*string` to write its value or SQL NULL. Omit the assignment to preserve the database default or the current value.
+
+See the [Active Record comparison](../ACTIVE_RECORD.md) for the persistence contract and remaining gaps. An empty update reads the row without modifying it. Use [Products.Touch and Products.TouchWhere](../AREL.md#touching-timestamps) to refresh one row or a filtered set. On a keyed table with a regular non-null integer or bigint `lock_version` outside the primary key, pass the expected version after the key to Update, Destroy and Touch. Check `errors.Is(err, record.ErrStale)` before handling other failures. [Stockroom](../examples/store/inventory/product.go) exercises this convention.
+
+Grail fills creation and update timestamps named created_at, created_on, updated_at and updated_on on insert when no default or explicit assignment exists. Ordinary updates refresh updated_at and updated_on unless supplied explicitly. [Atomic counters](../AREL.md#atomic-counters) advance the lock version and only touch requested timestamps. These functions run on the caller's connection or transaction. They do not run model callbacks, infer changes from a mutated struct or automatically open a transaction around multiple calls.
+
+Use [transaction callbacks](../ACTIVE_RECORD.md#transaction-callbacks) for in-process work that depends on the final commit or rollback. A nested savepoint passes its callbacks to its parent on success. The caller retains control of the database handle.
+
+Use [FindOrCreate and CreateOrFind](../AREL.md#find-or-create) for a record identified by a unique database key. Stockroom uses the product and email together to return an existing subscription without replacing its token.
+
+### Bulk inserts and upserts
+
+Writable tables expose `InsertAll` and `UpsertAll`. Each call issues one statement and returns the full rows the database inserted or updated. For [custom RETURNING projections or a count alone](../AREL.md#choosing-bulk-results), use the generated BuildInsert and BuildUpsert methods. The [SQLite aisle import](../examples/sqlite/aisles.go) uses Placements.BuildUpsert to write batches in one transaction without fetching rows.
+
+```go
+s := inventory.Subscribers
+rows := []record.Row[inventory.Subscriber]{
+    {s.ProductID.Set(product.ID), s.Email.Set("a@example.org")},
+    {s.Email.Set("b@example.org"), s.ProductID.Set(product.ID)},
+}
+added, err := inventory.Subscribers.InsertAll(ctx, tx, rows, record.InsertOptions[inventory.Subscriber]{
+    UniqueBy: record.Targets[inventory.Subscriber]{s.ProductID, s.Email},
+})
+```
+
+Here existing subscriptions keep their tokens and only new subscriptions appear in added. To supply the product ID once for the batch, use [CreateFrom with the product’s subscriber association](../AREL.md#creation-attributes-from-a-scope). To select the same key by its catalog name, replace the UniqueBy field with `UniqueIndex: "subscribers_product_id_email_key"`. Named indexes also carry expressions, collations and partial predicates from the generated schema. By default InsertAll skips conflicts on any unique key. Set Strict to true with no conflict target to surface every constraint violation. Use [UpdateSet and UpdateWhere](../AREL.md#conditional-conflict-updates) for computed assignments and conditional updates. See the [bulk write rules](../AREL.md#generated-bulk-writes) for upsert column selection, timestamps, versioning and native database behavior.

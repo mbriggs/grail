@@ -2,7 +2,7 @@
 
 Import `github.com/mbriggs/grail/web/webtest` in your application's
 `web_test` package. Use the database setup from a generated request test.
-For a shop with [authentication](../../README.md#generate-session-authentication)
+For a shop with [authentication](../../cmd/grail/README.md#generate-session-authentication)
 and a user you created in that database, exercise the whole sign-in flow.
 
 ```go

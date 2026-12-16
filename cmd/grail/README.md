@@ -1,0 +1,187 @@
+# Build a shop
+
+Start with the [scaffold](../../README.md#scaffold-a-web-app). Run the following
+commands from the shop root. PostgreSQL users should repeat
+`DATABASE_URL="$GRAIL_APP_TEST_URL" bin/grail db:prepare` after migrations
+and before running the generated request tests.
+
+## Scaffold fields and routes
+
+Run the server and password worker from the application root. Both call
+`internal/boot/database.go` to check connectivity and pending migrations
+before serving work. Edit that file to change pool settings. Run
+`bin/grail db:prepare` to create a missing SQLite database.
+
+The listener defaults to `127.0.0.1:3000`. Use `bin/grail server -b 127.0.0.1 -p 4000` to change it. Setting `GRAIL_ADDR=:3000` listens on all interfaces. Interrupt or SIGTERM allows up to ten seconds for active requests to finish. The [health endpoint](http://127.0.0.1:3000/up) and `/up.json` report process liveness without querying the database.
+
+Visit [products](http://127.0.0.1:3000/products). Edit `domain/product.go` to add rules in `ProductInput.Validate`. Scaffold fields are required. Use `:text` for a multiline textarea, `:integer` for whole numbers, `:date` for a calendar day, `:boolean` for a checkbox and `:string` (the default) for a single line. It generates a SQL migration, an input model, seven controller actions, embedded templates, routes and a request test. Stockroom adds application-specific behavior such as nonnegative inventory, stale edit detection and restock mail by hand.
+
+For optimistic locking, include `lock_version:integer` when scaffolding,
+for example `bin/grail generate scaffold Order number:string lock_version:integer`.
+The migration sets a required version with default zero. Edit and delete
+forms submit the version the user saw. Invalid edits retain it. A stale
+submission returns 409 even if the submitted values match the current row.
+Missing, repeated or invalid versions return 400.
+
+To enable optimistic locking on an existing table, add `lock_version INTEGER NOT NULL DEFAULT 0`
+in a migration and run `bin/grail db:migrate`. This regenerates records and
+leaves your controller, input and templates alone. The `Destroy`
+signature requires a version. Pass the hidden form value to both destroy
+and update (`int32` on PostgreSQL, `int64` on SQLite). Inside the write
+transaction compare it with the locked row before checking for changes.
+Keep it out of permitted attributes. When redisplaying errors, keep the
+submitted version so a retry cannot overwrite someone else's edit.
+
+To associate reviews with products, run `bin/grail g scaffold Review product:references body:text` and `bin/grail db:migrate`. The scaffold adds a required, indexed `product_id` pointing to `products.id` and an integer input labeled Product ID. `:belongs_to` is an alias. Use a parent with a generated 64-bit ID. The controller checks existence and calls `in.SaveTx(ctx, tx, id)` in one transaction. PostgreSQL holds a key-share lock on the product. SQLite uses the generated app's immediate write transaction. Scope that lookup to the current user's permitted products when adding authorization. The generated request test rejects malformed IDs. To test a successful submission, create a product in the test and submit its returned ID as `review[product_id]`.
+
+Edit `web/templates/products/show.html.grail` to change the product page. Shared helpers live in `web/application_controller.go` and the layout in `web/templates/layouts/application.html.grail`. In development, refresh the page under `bin/grail server` to see template changes. A failed edit leaves the previous page available and prints the diagnostic in the server terminal. Restart after changing Go code. See [development reloads](../../web/README.md#development-reloads) for existing applications and deployment.
+
+Try `bin/grail g scaffold Person email:string` followed by `bin/grail db:migrate`. This adds `/people` at the `// grail:resources` marker in `web/routes.go`. Keep the marker on its own line inside `Routes`. [Nest resources and add endpoints](../../web/README.md#resource-routes) in that file. Grail checks the selected engine against the generated database parameter before writing files and refuses to replace existing resource files. Migration regenerates `domain/records.gen.go` from the database. Keep custom behavior in separate files.
+
+If a scaffold write fails, Grail attempts to remove the files it created and reports cleanup errors. Fix the cause and retry. Empty directories can remain. Avoid concurrent edits to the same files during generation.
+
+SQLite request tests migrate a temporary file and exercise full CRUD. PostgreSQL tests exercise form rendering and failed submissions offline. Set `GRAIL_APP_TEST_URL` to a dedicated, migrated application test database for full CRUD. The test rolls back its transaction. PostgreSQL sequences still advance.
+
+Use [webtest](../../web/webtest/README.md) to keep cookies across requests,
+submit the rendered form token and check redirects with the same handler
+as the server. The generated resource and authentication tests use it.
+
+When a worker needs committed rows, use [testdb](../../testdb/README.md) for
+a database per test. The guide exercises the generated reset job,
+captures the email and signs in with the new password on either engine.
+
+## Generate session authentication
+
+In a fresh `grail new` app on either engine, run
+
+```sh
+bin/grail generate authentication
+bin/grail generate install job
+bin/grail db:prepare
+if [ "${GRAIL_ENV:-development}" = test ]; then bin/grail db:generate; fi
+if [ -n "${GRAIL_APP_TEST_URL:-}" ]; then
+    DATABASE_URL="$GRAIL_APP_TEST_URL" bin/grail db:prepare
+fi
+go mod tidy
+go test ./...
+```
+
+The generator adds users, sessions, a sign-in page at `/session/new` and
+an account page at `/session`. **Installing authentication requires sign-in
+for existing and new actions that inherit ApplicationController.** To keep
+the catalog public, add this method to the products controller.
+
+```go
+func (*Products) Filters() web.Filters[*Products] {
+    return web.Filters[*Products]{{Skip: "session", Only: []string{"Index", "Show"}}}
+}
+```
+
+Edits and future actions still require sign-in. The session filter sets
+`c.UserID` on protected requests. Skipping it leaves that field unset, even
+for a signed-in visitor. Authorize each operation separately. Direct HTTP
+handlers such as webhooks keep their own access rules. Login can return
+to a local GET path with its query. The app owns registration. Use HTTPS
+in deployment and configure trusted proxies.
+
+Use a new schema without existing users or sessions tables. Both belong
+in one records package. The generator expects the `// grail:resources`
+marker and the default `return web.Forms(...), nil` in `web/routes.go`. It
+binds form tokens to the session cookie. Edit `web/sessions.go` and
+`domain/authentication.go` directly. Record regeneration leaves them alone.
+Run `go mod tidy` to include bcrypt in the app's module.
+
+For a first account, create a user from an application setup command
+with a privately supplied password. This example uses the default domain
+package, `github.com/mbriggs/grail/mailer` and `golang.org/x/crypto/bcrypt`.
+
+```go
+address, err := domain.NormalizeEmail(input)
+if err != nil || !mailer.ValidAddress(address) {
+    return errors.New("invalid email address")
+}
+digest, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+if err != nil {
+    return err
+}
+_, err = domain.Users.Create(ctx, db,
+    domain.Users.EmailAddress.Set(address),
+    domain.Users.PasswordDigest.Set(string(digest)),
+)
+return err
+```
+
+Use `domain.NormalizeEmail` for edits and lookups too. Sign-in and password
+resets already use it. It rejects malformed UTF-8 and NUL, trims whitespace
+and lowercases the address. Check address syntax separately. The unique
+index compares stored values. Before importing older accounts, resolve any
+[collisions after normalization](../../COVERAGE.md#email-normalization).
+
+Sessions expire after 24 hours on the server. The cookie lasts for the
+browser session. The example limits sign-in to ten attempts per IP per
+three minutes in one process. Use a shared counter for multiple replicas.
+See the [session checks](../../COVERAGE.md#editable-session-handlers) for coverage.
+
+### Enable password resets
+
+Install the job migrations once, as above. With no `RESET_KEY` the shop
+omits the reset routes and link. The worker always requires a key.
+A nonempty key must encode exactly 32 bytes in hex. Both processes
+reject invalid keys at startup without printing them.
+To try local mail capture, run these
+commands from the app root. Replace the origin with your HTTPS endpoint.
+
+```sh
+export RESET_KEY="$(openssl rand -hex 32)"
+export RESET_ORIGIN=https://shop.example.org
+export RESET_FROM=support@example.org
+export RESET_OUTBOX="$(mktemp -d)"
+go run ./cmd/passwords check
+go run ./cmd/passwords &
+bin/grail server
+```
+
+Share the same dedicated key and database between the server and workers.
+Keep the key stable across restarts. Replacing it invalidates outstanding
+links. The worker uses the configured origin even when a request supplies
+a different Host. Visit `/passwords/new` and enter the first account's
+email. Read the resulting multipart `.eml` in the private outbox. Keep
+that directory outside the web root and remove test messages after use.
+
+To trace a reset, match the POST response's `X-Request-ID` to
+`request_id` in the password worker log. Retries keep the same ID.
+In `web/routes.go`, keep `web.RequestIDs`
+outside `web.ReportErrors` so error reports include the ID.
+
+For production replace the [local file callback](../../mailer/README.md#local-file-delivery) in `cmd/passwords/main.go`
+with your mail provider. Use `message.ID` for retry deduplication. Keep
+reset URLs out of access logs. Edit the two templates in
+`domain/password_mailer/` for the default domain package. Links expire
+15 minutes after the delivery attempt. A successful password change
+invalidates the other links and revokes all sessions for that account.
+The user then signs in again.
+
+The reset link checks the current email address and password digest.
+Restoring both values can restore an unexpired link. Use a separate
+revocation counter if a change must permanently invalidate all prior
+links. The generated `NewPasswords` sets the lifetime for the worker
+and binds it to the encryption purpose. Deploy the same policy to both
+processes.
+
+## Use a module proxy
+
+Once your Go proxy serves Grail, you can create a shop without a checkout. Set `VERSION` to an available module version and leave `GRAIL_ROOT` unset. The generated shop pins both the library and `go tool grail` to that version. We have [tested this with a local proxy](../../COVERAGE.md#public-imports). A public release is still pending.
+
+```sh
+go run github.com/mbriggs/grail/cmd/grail@"$VERSION" new --module example.com/shop shop
+cd shop
+```
+
+To upgrade a versioned shop, set `NEXT_VERSION` to the desired version. Review its release notes for any required migrations. With the app's database configured, run
+
+```sh
+go get github.com/mbriggs/grail@"$NEXT_VERSION"
+bin/grail db:migrate
+bin/grail db:generate --check
+go test ./...
+```
