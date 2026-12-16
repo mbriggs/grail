@@ -1,0 +1,7 @@
+.colorize--white {
+  filter: var(--colorize-white);
+}
+
+.colorize--black {
+  filter: var(--colorize-black);
+}
