@@ -104,14 +104,24 @@ Restarting requires refreshing the page. There is no retention sweep yet.
 ## Repeat the Rails comparison
 
 Use a disposable checkout of the pinned upstream revision, its locked
-bundle and a separate test database. Copy
-[the trace](testdata/grail_setup_trace_test.rb) to its `test/integration/`
-directory. Run the following from the disposable Rails checkout.
+bundle and a separate test database. Copy the [setup trace](testdata/grail_setup_trace_test.rb)
+and [route checks](testdata/grail_room_routes_test.rb) into its
+`test/integration/` directory. From that checkout, run these commands
+in Bash or zsh. The message line numbers select tests at the pinned revision.
 
 ```sh
-RAILS_ENV=test bin/rails db:test:prepare
-PARALLEL_WORKERS=1 bin/rails test test/integration/grail_setup_trace_test.rb
+export RAILS_ENV=test PARALLEL_WORKERS=1
+bin/rails db:test:prepare
+bin/rails test test/integration/grail_{setup_trace,room_routes}_test.rb \
+  test/models/first_run_test.rb test/channels/{room_messages_channel,application_cable/connection}_test.rb \
+  test/controllers/{first_runs,welcome,sessions,sessions/password_resets,users,accounts/join_codes}_controller_test.rb \
+  test/controllers/{users/email_verifications,accounts,users/profiles,users/avatars}_controller_test.rb \
+  test/controllers/messages_controller_test.rb:12:19:27:35:43:72:224:234:244:254:265:276 \
+  test/controllers/{rooms,rooms/opens,rooms/closeds,rooms/directs}_controller_test.rb
+bin/rails test test/system/catching_up_test.rb:8
 ```
 
+The last command needs Chrome and a matching ChromeDriver. These runs
+establish upstream behavior, including rooms still awaiting a port.
 See [the comparison and limits](../../COVERAGE.md#fresh-campfire) for
 the corresponding Go checks.

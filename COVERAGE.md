@@ -5519,3 +5519,12 @@ subscription across 45 posts lost the anchor and first five posts with
 one page. Three runs recovered all 46 in order with bounded paging.
 A Go overlay disabling the write permission check made an ordinary
 reader's PATCH return 302 where the test required 403.
+
+The [reference commands](examples/once/README.md#repeat-the-rails-comparison)
+passed 168 tests and 666 assertions with the room controllers and four
+Journey path checks. The original 45-message reconnect system test passed
+six assertions in Chrome 159. Grail's browser test delays subscription
+before confirmation. Once disconnects an established socket. Go 1.27.5
+rejects overlapping GET patterns `/rooms/opens/{id}` and
+`/rooms/{room}/messages` at registration. Journey chooses the message
+index for `/rooms/opens/messages`. Matching that precedence remains open.
