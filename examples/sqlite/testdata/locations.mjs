@@ -95,7 +95,28 @@ try {
   await sizes.first().fill("12")
   await save(303)
   assert.deepEqual(await codes.evaluateAll(inputs => inputs.map(i => i.value)), ["0011","0022"])
+  // Submit Tray first, after a blank addition. Pair is pending removal.
+  // The returned editor restores association order and must keep the error
+  // and the accessible description on Tray's saved barcode.
   await page.getByLabel("Remove pack").first().check()
+  await codes.nth(1).fill("bad-tray")
+  await addPack.click()
+  await page.locator("#packs fieldset").evaluateAll(rows => {
+    for (const [i, row] of rows.entries()) {
+      for (const input of row.querySelectorAll("input")) {
+        input.name = input.name.replace(/\[\d+\]/, "[" + [91, 7, 1][i] + "]")
+      }
+    }
+    rows[0].before(rows[2], rows[1])
+  })
+  await save(422)
+  assert.deepEqual(await labels.evaluateAll(inputs => inputs.map(i => i.value)), ["Tea & <milk>", "Tray"])
+  assert.ok(await page.getByLabel("Remove pack").first().isChecked())
+  assert.equal(await codes.first().getAttribute("aria-invalid"), null)
+  assert.equal(await codes.nth(1).inputValue(), "bad-tray")
+  assert.equal(await codes.nth(1).getAttribute("aria-invalid"), "true")
+  assert.equal(await codes.nth(1).evaluate(i => document.getElementById(i.getAttribute("aria-describedby")).textContent), "Enter 1 to 32 digits.")
+  await codes.nth(1).fill("0023")
   await addPack.click()
   await sizes.nth(2).fill("3")
   await save(422)
@@ -104,7 +125,7 @@ try {
   await save(303)
   assert.deepEqual(await labels.evaluateAll(inputs => inputs.map(i => i.value)), ["Tray", "Tin"])
   assert.equal(await page.locator('input[name="product[lock_version]"]').inputValue(), "4")
-  assert.deepEqual(await codes.evaluateAll(inputs => inputs.map(i => i.value)), ["0022"])
+  assert.deepEqual(await codes.evaluateAll(inputs => inputs.map(i => i.value)), ["0023"])
   await page.getByLabel("Remove barcode").check()
   await addCode.nth(1).click()
   await codes.nth(1).fill("bad")

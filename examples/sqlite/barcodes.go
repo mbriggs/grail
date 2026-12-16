@@ -39,6 +39,7 @@ func destroyValue(raw []string) (bool, error) {
 }
 
 type barcodeRow struct {
+	submitted      int
 	Scope          string
 	ID             int64
 	Form           web.Form[inventory.Barcode]
@@ -54,7 +55,7 @@ func (r *packRow) bindBarcodes(old []inventory.Barcode, v url.Values) (bool, err
 		rows[b.ID] = i
 		r.Barcodes = append(r.Barcodes, barcodeRow{ID: b.ID, code: b.Code})
 	}
-	for _, scope := range r.codeScopes {
+	for position, scope := range r.codeScopes {
 		id, err := childID(v[scope+"[id]"])
 		if err != nil {
 			return false, err
@@ -75,7 +76,7 @@ func (r *packRow) bindBarcodes(old []inventory.Barcode, v url.Values) (bool, err
 			if len(r.Barcodes) >= maxBarcodes {
 				return false, record.ErrStale
 			}
-			r.Barcodes = append(r.Barcodes, barcodeRow{code: code, change: true})
+			r.Barcodes = append(r.Barcodes, barcodeRow{submitted: position, code: code, change: true})
 			continue
 		}
 		i, ok := rows[id]
@@ -84,6 +85,7 @@ func (r *packRow) bindBarcodes(old []inventory.Barcode, v url.Values) (bool, err
 		}
 		delete(rows, id)
 		b := &r.Barcodes[i]
+		b.submitted = position
 		b.remove = remove
 		if !remove && !r.remove && len(raw) == 1 {
 			b.code = code

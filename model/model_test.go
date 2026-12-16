@@ -161,3 +161,20 @@ func TestErrorMessages(t *testing.T) {
 	}
 	check(`{"base":["Unavailable","Field error"],"name":["","Already taken","Already taken"]}`)
 }
+
+func TestImportIssues(t *testing.T) {
+	var child model.Errors[struct{}]
+	child.AddCode(model.Field[struct{}, string]("code"), "invalid", "Check code.")
+	child.AddBase("closed", "Closed.")
+	original := slices.Collect(child.All())
+	var parent model.Errors[item]
+	parent.Import("packs[1].barcodes[0]", original...)
+	parent.Import("", original...)
+	want := []model.Issue{
+		{Field: "packs[1].barcodes[0].code", Code: "invalid", Message: "Check code."},
+		{Field: "packs[1].barcodes[0].base", Code: "closed", Message: "Closed."},
+	}
+	if got := slices.Collect(parent.All()); !slices.Equal(got, slices.Concat(want, slices.Collect(child.All()))) {
+		t.Fatal(got)
+	}
+}

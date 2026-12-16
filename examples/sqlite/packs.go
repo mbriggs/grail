@@ -21,6 +21,7 @@ const maxPacks = 32
 func (locationPage) PackLimit() int { return maxPacks }
 
 type packRow struct {
+	submitted      int
 	Scope          string
 	codeScopes     []string
 	Barcodes       []barcodeRow
@@ -63,7 +64,7 @@ func (page *locationPage) bindPacks(product inventory.Product, v url.Values) (bo
 		page.Packs[i].bind(i, p, nil)
 	}
 	valid := true
-	for _, scope := range scopes.ordered() {
+	for position, scope := range scopes.ordered() {
 		id, err := childID(v[scope+"[id]"])
 		if err != nil {
 			return false, err
@@ -92,6 +93,7 @@ func (page *locationPage) bindPacks(product inventory.Product, v url.Values) (bo
 			}
 			page.Packs = append(page.Packs, packRow{})
 		}
+		page.Packs[i].submitted = position
 		page.Packs[i].codeScopes = scopes[scope].ordered()
 		if !page.Packs[i].bind(i, old, values) {
 			valid = false

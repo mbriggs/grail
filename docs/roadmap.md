@@ -202,9 +202,12 @@ handlers for streaming and other paths where they are simpler.
   cover a late Rails listener, duplicate commands, rejection and reuse.
   [Validation messages](../COVERAGE.md#validation-messages) cover
   Active Model field and base errors, JSON negotiation and failed rollback.
-  Next compare indexed child errors in the SQLite pack and barcode
-  editor. Check how Rails identifies rejected children after blank rows,
-  removal and reordering, then verify the user can correct the right row.
+  [Indexed child errors](../COVERAGE.md#indexed-validation-errors)
+  cover both Rails orders and correction after reordering and removal.
+  Next compare Active Support fetch blocks that set expiry and version
+  after loading a value. Exercise a deadline discovered during generation,
+  publication delays and lease takeover on both database caches. Check
+  that loader choices cannot change defaults or another key's lifetime.
 
 ## 4. Release readiness
 

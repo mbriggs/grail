@@ -2486,6 +2486,30 @@ The shop owns field names, limits, validation and deletion rules. This
 checks two collection levels and a bounded catalog. Build and runtime
 costs for the additional table remain unmeasured.
 
+### Indexed validation errors
+
+[Active Record nested errors](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/associations/nested_error_test.rb#L8-L76)
+use either the loaded collection or the nested input sequence.
+[Five rejected edits](examples/sqlite/pack_errors_test.go) compare paths
+with [both Rails modes](examples/sqlite/testdata/pack_errors.rb) on
+preloaded PostgreSQL rows. The SQLite editor's parsed HTML supplies
+the invalid control names. Its JSON supplies the submitted paths.
+The cases omit a saved sibling, skip blank and discarded additions,
+reorder parents, remove a saved child and reject two fields at once.
+The comparison uses inputs whose numeric order agrees with Rack's
+insertion order. It compares paths, leaving message wording to the shop.
+
+The local JSON test uses indices up to 700000000, counts a blank
+warehouse and barcode, checks messages and rejects an unacceptable
+response format. No version change, removal, job or broadcast survives
+rejection. Correcting the same submission writes a barcode under its
+owner and publishes once. An overlay using the redisplay position moved
+the rejected barcode from index 2 to 1 and failed the JSON regression.
+[Chromium](examples/sqlite/testdata/locations.mjs)
+moves an empty addition ahead of two reordered packs. After rejection
+the barcode's accessible description, pending removal and correction
+stay with the intended saved rows.
+
 ### Indexed field grouping
 
 [Inventory](examples/sqlite/indexed.go) shares decimal index parsing,

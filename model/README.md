@@ -35,3 +35,12 @@ object errors. Use `All` to build a different representation when the
 distinction or machine codes matter. Only put public text in messages
 returned to clients. [Stockroom](../examples/store/web/patch.go) checks
 for a single failure before exposing validation errors from a transaction.
+
+## Combine nested errors
+
+When a child form fails, import its issues at the path the client
+uses to find that child. For example, `issues.Import("packs[1]", pack.Form.Issues...)`
+copies a label error to `packs[1].label` and an object error to
+`packs[1].base`. The original issues and their codes are preserved.
+Use an empty path to copy root issues. Build paths from known associations
+and validated positions. See the [inventory example](../examples/sqlite/README.md#locate-a-rejected-child).

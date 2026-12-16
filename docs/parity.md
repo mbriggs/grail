@@ -522,6 +522,14 @@ selects April through June for the quarter. Grail takes the month directly
 and resolves both endpoints before the database query. Fiscal periods
 remain application-defined.
 
+[Nested error paths](../COVERAGE.md#indexed-validation-errors) compare
+Active Record's [association and submitted indices](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/associations/nested_error.rb#L17-L38)
+with [inventory](../examples/sqlite/README.md#locate-a-rejected-child).
+Rails maps the [ordered input values](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/nested_attributes.rb#L500-L556).
+Go's form map loses key order. Inventory orders each group numerically
+before counting rejected additions. The order can differ from Rack when
+a client sends decimal keys out of sequence.
+
 [Active Model's grouped JSON](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activemodel/lib/active_model/errors.rb#L270-L298)
 and [symbolic error queries](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activemodel/test/cases/errors_test.rb#L469-L487)
 match [typed issues](../model/README.md) with explicit messages.

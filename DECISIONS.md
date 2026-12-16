@@ -2598,6 +2598,23 @@ A failed rollback remains a server error even when the validation issues
 can be extracted. [Comparisons and fault checks](COVERAGE.md#validation-messages)
 cover this boundary.
 
+### D92. Which child does a validation error identify?
+
+A client correcting an existing page needs the position in the submitted
+collection. A newly rendered page needs the position in its rebuilt
+collection. In [inventory](examples/sqlite/README.md#locate-a-rejected-child)
+a blank addition followed by a bad pack yields `packs[1].label` in JSON.
+The HTML form can show that same pack first if no packs were saved.
+
+Use `issues.Import("packs[1]", pack.Form.Issues...)` to copy messages
+and codes without changing the child. The application supplies the path
+after resolving ownership. A number in that path never selects a record.
+Go cannot type-check composed path strings. Keep typed errors on each
+child and construct paths only when combining rejected inputs. This
+costs an ordinal per row and a copy per imported issue. It avoids
+retaining an association graph or allocating by the largest client key.
+[Both Rails modes](COVERAGE.md#indexed-validation-errors) exercise this choice.
+
 ## Pending
 
 None.

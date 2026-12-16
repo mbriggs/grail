@@ -1250,6 +1250,24 @@ current product and the barcode ID must belong to that pack. Changing
 only a barcode advances the product version once. A rejected edit
 preserves the entered codes and pending removals for correction.
 
+### Locate a rejected child
+
+For an HTML response the editor shows saved rows in catalog order
+and appends accepted additions. Each error appears on the corresponding
+control. A script posting the same form with `Accept: application/json`
+gets 204 on success or a 422 object of [message arrays](../../model/README.md).
+For example, if a blank new pack comes before a tray with an invalid
+first barcode, the response includes
+
+```json
+{"packs[1].barcodes[0].code":["Enter 1 to 32 digits."]}
+```
+
+Count from zero within each submitted collection, including blank rows
+and pending removals. Omitted rows take no position. Sort decimal group
+keys numerically first. Keys 7 and 91 occupy positions 0 and 1, even
+if 91 arrived first. A stale edit still returns 409 and requires reload.
+
 The editor renders the whole warehouse list and uses the default form
 body limit. Large catalogs need a bounded selection of warehouses. Keep
 the omission rule when editing only one page.

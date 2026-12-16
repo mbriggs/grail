@@ -148,6 +148,21 @@ func (e *Errors[T]) AddCode(field Attribute[T], code, message string) {
 	e.add(Issue{Field: field.FieldName(nil), Code: code, Message: message})
 }
 
+// Import copies issues under an application-supplied path such as
+// "packs[2]". A child object error becomes "packs[2].base".
+// An empty path preserves each original field, including object errors.
+func (e *Errors[T]) Import(path string, issues ...Issue) {
+	for _, issue := range issues {
+		if path != "" {
+			if issue.Field == "" {
+				issue.Field = "base"
+			}
+			issue.Field = path + "." + issue.Field
+		}
+		e.add(issue)
+	}
+}
+
 func (e *Errors[T]) AddBase(code, message string) {
 	e.add(Issue{Code: code, Message: message})
 }

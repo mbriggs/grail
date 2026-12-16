@@ -40,6 +40,7 @@ type locationPage struct {
 }
 
 type locationRow struct {
+	submitted                            int
 	Scope, Region, Code, Original, Aisle string
 	Existing                             bool
 	ID                                   int64
@@ -160,6 +161,19 @@ for (const add of document.querySelectorAll("[data-add]")) {
 
 var stockFields = params.Permit(inventory.Products.InventoryCount)
 
+// A file-only key disappears from PostForm and could look like omission.
+func hasLocationFile(r *http.Request) bool {
+	if r.MultipartForm == nil {
+		return false
+	}
+	for key := range r.MultipartForm.File {
+		if key == "product[inventory_count]" || key == "product[lock_version]" || strings.HasPrefix(key, "product[placements_attributes]") || strings.HasPrefix(key, packScope) {
+			return true
+		}
+	}
+	return false
+}
+
 func (s Stock) locations(w http.ResponseWriter, r *http.Request) {
 	id, err := web.ID(r)
 	if err != nil {
@@ -170,15 +184,15 @@ func (s Stock) locations(w http.ResponseWriter, r *http.Request) {
 	var page locationPage
 	status := 200
 	if r.Method == http.MethodPost {
-		// Reject files before grouping sparse controls. A file-only key
-		// disappears from PostForm and could otherwise look like omission.
-		if r.MultipartForm != nil {
-			for key := range r.MultipartForm.File {
-				if key == "product[inventory_count]" || key == "product[lock_version]" || strings.HasPrefix(key, "product[placements_attributes]") || strings.HasPrefix(key, packScope) {
-					http.Error(w, "Unexpected file in location edit.", http.StatusBadRequest)
-					return
-				}
-			}
+		w.Header().Add("Vary", "Accept")
+		format := web.Negotiate(r, web.HTML, web.JSON)
+		if format == "" {
+			w.WriteHeader(http.StatusNotAcceptable)
+			return
+		}
+		if hasLocationFile(r) {
+			http.Error(w, "Unexpected file in location edit.", http.StatusBadRequest)
+			return
 		}
 		_, err = sqlite.Transaction(ctx, s.DB, func(tx *sqlite.Tx) (bool, error) {
 			product, err := page.load(ctx, tx, id)
@@ -190,14 +204,25 @@ func (s Stock) locations(w http.ResponseWriter, r *http.Request) {
 			}
 			return true, s.saveLocations(ctx, tx, product, page)
 		})
+		var issues model.Errors[inventory.Product]
 		switch {
 		case err == nil:
+			if format == web.JSON {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
 			http.Redirect(w, r, r.URL.Path, 303)
 			return
 		case report.Single(err) && errors.Is(err, record.ErrStale):
 			http.Error(w, "Stock, locations or packs changed. Reload before editing.", 409)
 			return
-		case report.Single(err) && errors.Is(err, errLocationInput):
+		case report.Single(err) && errors.As(err, &issues):
+			if format == web.JSON {
+				w.Header().Set("Content-Type", web.JSON)
+				w.WriteHeader(422)
+				json.NewEncoder(w).Encode(issues)
+				return
+			}
 			status = 422
 			err = nil
 		}
@@ -258,7 +283,31 @@ func (page *locationPage) load(ctx context.Context, db sqlite.DB, id int64) (inv
 	return p, rows.Err()
 }
 
-var errLocationInput = errors.New("invalid location input")
+// HTML follows the loaded rows. A JSON client still has the submitted
+// collections, including blank additions and rows marked for removal.
+func (page *locationPage) validationErrors() model.Errors[inventory.Product] {
+	var issues model.Errors[inventory.Product]
+	issues.Import("", page.Form.Issues...)
+	for i := range page.Rows {
+		row := &page.Rows[i]
+		if len(row.Form.Issues) > 0 {
+			issues.Import(fmt.Sprintf("placements[%d]", row.submitted), row.Form.Issues...)
+		}
+	}
+	for i := range page.Packs {
+		pack := &page.Packs[i]
+		if len(pack.Form.Issues) > 0 {
+			issues.Import(fmt.Sprintf("packs[%d]", pack.submitted), pack.Form.Issues...)
+		}
+		for j := range pack.Barcodes {
+			b := &pack.Barcodes[j]
+			if len(b.Form.Issues) > 0 {
+				issues.Import(fmt.Sprintf("packs[%d].barcodes[%d]", pack.submitted, b.submitted), b.Form.Issues...)
+			}
+		}
+	}
+	return issues
+}
 
 func (page *locationPage) bind(product inventory.Product, values url.Values) error {
 	page.Form = web.Bind(stockFields, "/products", product.ID, values)
@@ -289,7 +338,7 @@ func (page *locationPage) bind(product inventory.Product, values url.Values) err
 		return err
 	}
 	if !valid || !packsOK {
-		return errLocationInput
+		return page.validationErrors()
 	}
 	return nil
 }
@@ -301,7 +350,7 @@ func (page *locationPage) placements(values url.Values) (url.Values, error) {
 	if values == nil {
 		return nil, nil
 	}
-	scopes := map[string]string{}
+	scopes := map[string]int{}
 	groups := scopeSet{}
 	for key := range values {
 		tail, ok := strings.CutPrefix(key, "product[placements_attributes]")
@@ -318,21 +367,24 @@ func (page *locationPage) placements(values url.Values) (url.Values, error) {
 			return nil, record.ErrStale
 		}
 	}
-	for scope := range groups {
+	ordered := groups.ordered()
+	for i, scope := range ordered {
 		original, err := params.Scalar[string](values[scope+"[original]"])
-		if err != nil || scopes[original] != "" {
+		if _, duplicate := scopes[original]; err != nil || duplicate {
 			return nil, record.ErrStale
 		}
-		scopes[original] = scope
+		scopes[original] = i
 	}
 	submitted := make(url.Values, len(scopes)*2)
 	for i := range page.Rows {
 		row := &page.Rows[i]
-		scope, ok := scopes[row.Original]
+		position, ok := scopes[row.Original]
 		if !ok {
 			continue
 		}
 		delete(scopes, row.Original)
+		row.submitted = position
+		scope := ordered[row.submitted]
 		if !row.Existing && (values.Has(scope+"[id]") || values.Has(scope+"[_destroy]")) {
 			return nil, record.ErrStale
 		}
