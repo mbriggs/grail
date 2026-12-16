@@ -12,6 +12,33 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
+func TestApplicationViews(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.MkdirAll("web/templates/catalog", 0755); err != nil {
+		t.Fatal(err)
+	}
+	path := "web/templates/" + string(itemCard)
+	if err := os.WriteFile(path, []byte("disk"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	files := fstest.MapFS{"templates/" + string(itemCard): {Data: []byte("embedded")}}
+	for _, tc := range []struct{ flag, want string }{{"", "embedded"}, {"0", "embedded"}, {"1", "disk"}} {
+		t.Setenv("GRAIL_RELOAD_VIEWS", tc.flag)
+		set := web.MustLoadApplicationViews(files, itemCard)
+		got, err := itemCard.Render(set.Snapshot(), catalogHelper{}, "")
+		if err != nil || string(got) != tc.want {
+			t.Fatalf("reload %q: got %q, %v", tc.flag, got, err)
+		}
+	}
+	t.Setenv("GRAIL_RELOAD_VIEWS", "")
+	defer func() {
+		if recover() == nil {
+			t.Fatal("missing embedded template loaded from disk")
+		}
+	}()
+	web.MustLoadApplicationViews(fstest.MapFS{}, itemCard)
+}
+
 func TestDevelopmentViews(t *testing.T) {
 	files := catalogFiles("a")
 	show := web.Page("catalog/show", (*catalogController).Show)

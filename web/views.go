@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"log"
 	"net/http"
+	"os"
 
 	"github.com/mbriggs/grail/internal/view"
 )
@@ -20,6 +22,28 @@ type ViewBinding = view.Binding
 // Grail source before type checking and escaping. Pass a value to LoadViews
 // or LoadDevelopmentViews. Native files win, followed by registration order.
 type ViewHandler = view.Handler
+
+// MustLoadApplicationViews loads the embedded templates directory and
+// panics on startup errors. With GRAIL_RELOAD_VIEWS=1, grail server
+// loads web/templates from disk and logs rejected edits instead.
+func MustLoadApplicationViews(files fs.FS, entries ...ViewBinding) *ViewSet {
+	var views *ViewSet
+	var err error
+	if os.Getenv("GRAIL_RELOAD_VIEWS") == "1" {
+		views, err = LoadDevelopmentViews(os.DirFS("web/templates"), func(err error) {
+			log.Printf("view reload: %v", err)
+		}, entries...)
+	} else {
+		files, err = fs.Sub(files, "templates")
+		if err == nil {
+			views, err = LoadViews(files, entries...)
+		}
+	}
+	if err != nil {
+		panic(err)
+	}
+	return views
+}
 
 // LoadDevelopmentViews checks the files used by this set on each Snapshot,
 // including missing layout candidates. A failed edit calls report and keeps

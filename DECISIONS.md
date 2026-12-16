@@ -726,8 +726,16 @@ direct Go and compiled templates, including allocations and concurrent
 HTTP throughput. The [view study](docs/view-study.md) informs this
 choice. Engine, syntax and helper signatures remain open.
 
-[Development reloads](web/README.md#development-reloads) use
-`web.LoadDevelopmentViews` in generated shops. Check the bytes of the
+[Development reloads](web/README.md#development-reloads) follow Rails’
+Action View initializer. Once selects reloading by environment. Grail’s
+CLI sets the switch and `web.MustLoadApplicationViews` selects the source
+at startup. The generated shop and Campfire each drop 18 formatted lines
+and three imports. One startup helper adds 24 framework lines, including
+imports. Both loaders remain available for custom paths and diagnostics.
+No extra queries or per-request work. Build size, time and startup
+allocations are unmeasured.
+
+Check the bytes of the
 last compilation's dependencies on each snapshot, including absent
 layout candidates. This catches equal-size edits within a filesystem
 timestamp tick. Track rejected inputs so a syntax error reports once

@@ -2,9 +2,6 @@ package web
 
 import (
  "embed"
- "io/fs"
- "log"
- "os"
 
  <%if .SQLite%>"database/sql"<%else%>"github.com/mbriggs/grail/record"<%end%>
  "github.com/mbriggs/grail/web"
@@ -25,14 +22,5 @@ type ApplicationController struct {
 var files embed.FS
 
 func loadViews(entries ...web.ViewBinding) *web.ViewSet{
- if os.Getenv("GRAIL_RELOAD_VIEWS")=="1"{
-    views,err:=web.LoadDevelopmentViews(os.DirFS("web/templates"),func(err error){log.Printf("view reload: %v",err)},entries...)
-    if err!=nil{panic(err)}
-    return views
- }
- root,err:=fs.Sub(files,"templates")
- if err!=nil{panic(err)}
- views,err:=web.LoadViews(root,entries...)
- if err!=nil{panic(err)}
- return views
+	return web.MustLoadApplicationViews(files, entries...)
 }

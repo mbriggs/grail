@@ -5,11 +5,8 @@ import (
 	"database/sql"
 	"embed"
 	"errors"
-	"io/fs"
-	"log"
 	"net/http"
 	"net/url"
-	"os"
 
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/report"
@@ -34,22 +31,7 @@ type ApplicationController struct {
 var files embed.FS
 
 func loadViews(entries ...web.ViewBinding) *web.ViewSet {
-	if os.Getenv("GRAIL_RELOAD_VIEWS") == "1" {
-		views, err := web.LoadDevelopmentViews(os.DirFS("web/templates"), func(err error) { log.Printf("view reload: %v", err) }, entries...)
-		if err != nil {
-			panic(err)
-		}
-		return views
-	}
-	root, err := fs.Sub(files, "templates")
-	if err != nil {
-		panic(err)
-	}
-	views, err := web.LoadViews(root, entries...)
-	if err != nil {
-		panic(err)
-	}
-	return views
+	return web.MustLoadApplicationViews(files, entries...)
 }
 
 func status(code int) web.Response {

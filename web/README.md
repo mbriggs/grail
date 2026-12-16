@@ -477,28 +477,25 @@ a more specific layout. It recompiles only on change. A broken edit
 logs a diagnostic and leaves the last valid set in service. Fix the file
 and refresh. Each controller's view set reloads independently.
 
-For an existing app, update the CLI along with the library and add this
-branch to the top of `loadViews` in `web/application_controller.go`.
-Import `log` and `os`. Keep the current embedded fallback.
+Generated controllers share this startup helper in `web/application_controller.go`.
 
 ```go
-if os.Getenv("GRAIL_RELOAD_VIEWS") == "1" {
-    views, err := web.LoadDevelopmentViews(os.DirFS("web/templates"), func(err error) {
-        log.Printf("view reload: %v", err)
-    }, entries...)
-    if err != nil {
-        panic(err)
-    }
-    return views
+//go:embed templates/*/*.html.grail
+var files embed.FS
+
+func loadViews(entries ...web.ViewBinding) *web.ViewSet {
+    return web.MustLoadApplicationViews(files, entries...)
 }
 ```
 
-The CLI sets this switch on the development child process and clears it
-for other environments. Leave it unset when running a built binary.
-Production uses embedded templates. Include new files in the embed patterns
-and rebuild before deploying. Go helpers, routes and mail worker templates
-still need a rebuild. The error callback may run on different request
-goroutines and should send diagnostics to developers only.
+The helper panics on invalid startup templates. The CLI sets
+`GRAIL_RELOAD_VIEWS=1` for development and clears it for other environments.
+Leave it unset in deployed binaries to use embedded templates. Include new
+files in the embed patterns and rebuild before deploying. Go helpers,
+routes and mail worker templates still need a rebuild.
+
+Use `LoadViews` or `LoadDevelopmentViews` directly for a different filesystem,
+custom diagnostics or startup errors returned to the caller.
 
 ### Localized pages
 

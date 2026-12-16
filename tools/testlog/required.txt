@@ -609,6 +609,7 @@ github.com/mbriggs/grail/web/webtest.TestFormToken
 github.com/mbriggs/grail/testdb.TestSQLite
 github.com/mbriggs/grail/testdb.TestPostgres
 github.com/mbriggs/grail/web.TestDevelopmentViews
+github.com/mbriggs/grail/web.TestApplicationViews
 github.com/mbriggs/grail/web.TestDevelopmentSnapshot
 github.com/mbriggs/grail/job/sqlite.TestProducerLifecycle
 github.com/mbriggs/grail/job/sqlite.TestProducerPanics
