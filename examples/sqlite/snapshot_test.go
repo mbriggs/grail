@@ -92,3 +92,28 @@ func TestStockSnapshotLag(t *testing.T) {
 	read(snapshot(), 4, 1)
 	read(old, 0, 0)
 }
+
+func TestCatalogSnapshot(t *testing.T) {
+	ctx, shop := catalog(t)
+	shop.DB.SetMaxOpenConns(2)
+	find := func(db sqlite.DB) (inventory.Product, error) {
+		return inventory.Products.Find(ctx, db, 1)
+	}
+	product, err := sqlite.Snapshot(ctx, shop.DB, func(reader sqlite.DB) (inventory.Product, error) {
+		first, err := find(reader)
+		if err != nil {
+			return first, err
+		}
+		if _, err := shop.DB.ExecContext(ctx, "UPDATE products SET name='Mint' WHERE id=1"); err != nil {
+			return first, err
+		}
+		return find(reader)
+	})
+	if err != nil || product.Name != "Green" {
+		t.Fatal(product.Name, err)
+	}
+	current, err := find(shop.DB)
+	if err != nil || current.Name != "Mint" {
+		t.Fatal(current.Name, err)
+	}
+}

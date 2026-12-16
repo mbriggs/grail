@@ -40,14 +40,16 @@ func (b BoostTarget) room(ctx context.Context, db sqlite.DB) (int64, string, err
 	return room, name, err
 }
 
-func (b BoostTarget) List(ctx context.Context, db sqlite.DB) (Post, error) {
-	room, _, err := b.room(ctx, db)
-	if err != nil {
-		return Post{}, err
-	}
-	posts := []Post{{ID: b.MessageID, RoomID: room}}
-	err = loadBoosts(ctx, db, b.Viewer, posts)
-	return posts[0], err
+func (b BoostTarget) List(ctx context.Context, db *sql.DB) (Post, error) {
+	return sqlite.Snapshot(ctx, db, func(db sqlite.DB) (Post, error) {
+		room, _, err := b.room(ctx, db)
+		if err != nil {
+			return Post{}, err
+		}
+		posts := []Post{{ID: b.MessageID, RoomID: room}}
+		err = loadBoosts(ctx, db, b.Viewer, posts)
+		return posts[0], err
+	})
 }
 
 // Load the entire page in one join, including the authors but no credentials.

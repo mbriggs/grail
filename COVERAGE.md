@@ -5643,6 +5643,12 @@ CSRF, hidden messages, redirects and removal. Chromium checks selection,
 Escape, quick reactions and append and removal in a second session.
 The Once controller and two picker system tests passed 102 assertions.
 Both ports use a per-room stream. Grail commits the event with its boost.
+[Permalinks](examples/once/domain/history_test.go) read the anchor and
+boosts in two queries on one WAL snapshot. Bypassing sqlite.Snapshot
+lost both boosts during a concurrent deletion and exposed a later rename
+in [Inventory](examples/sqlite/snapshot_test.go). [Ban cleanup](examples/once/web/moderation_test.go)
+rolls back boost deletions on broadcast failure and preserves the banned
+user’s reactions on other people’s messages across retries.
 
 [Logo tests](examples/once/web/logos_test.go) check public PNGs, 304s
 without cookies, administrator writes and preservation on bad uploads,
@@ -5777,7 +5783,7 @@ and second-message delete errors. With the writer released between deletes,
 the retry has two messages left. Three temporary Go overlays broke the
 tests as expected. Keeping the room open admitted later signups, treating
 a shared room as direct removed a protected room, and batching the deletes
-left all three messages after interruption. Search, file and boost cleanup
+left all three messages after interruption. Search and file cleanup
 remain unverified in the new port.
 
 The domain owns room policy and per-message cleanup. SQLite now shares

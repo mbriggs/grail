@@ -44,6 +44,10 @@ func TestModeration(t *testing.T) {
 	exec("INSERT INTO memberships(room_id,user_id) VALUES (1,2)")
 	exec(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<51)
  INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) SELECT 1,2,'spam',n,n FROM seq`)
+	exec("INSERT INTO boosts(message_id,booster_id,content,created_at) SELECT id,1,'Hi',1 FROM messages")
+	// Banning a booster leaves reactions on other people's messages intact.
+	exec("INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'keep','keep',1)")
+	exec("INSERT INTO boosts(message_id,booster_id,content,created_at) SELECT id,2,'Hi',1 FROM messages WHERE body='keep'")
 	const origin = "http://campfire.example"
 	login := func(address string, status int) {
 		t.Helper()
@@ -99,13 +103,15 @@ func TestModeration(t *testing.T) {
 	count("bans", 0)
 	victim.Get("/rooms/1", 302)
 	login("203.0.113.1:20", 302)
-	exec("INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,2,'after','after',0),(1,1,'keep','keep',1)")
+	exec("INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,2,'after','after',0)")
+	exec("INSERT INTO boosts(message_id,booster_id,content,created_at) SELECT id,1,'Hi',1 FROM messages WHERE body='after'")
 	poll := domain.BannedContent(db, web.RenderRemoval())
 	exec("CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END")
 	if ok, err := poll(ctx); !ok || err == nil {
 		t.Fatal("missing worker failure", ok, err)
 	}
 	count("messages", 53)
+	count("boosts", 53)
 	exec("DROP TRIGGER fail")
 	exec("UPDATE grail_jobs_pending SET available_at=0")
 	for _, want := range []int{3, 2} {
@@ -113,7 +119,9 @@ func TestModeration(t *testing.T) {
 			t.Fatal(ok, err)
 		}
 		count("messages", want)
+		count("boosts", want)
 	}
+	count("boosts WHERE booster_id=2", 1)
 	count("grail_jobs_pending", 0)
 	count("messages WHERE body IN ('keep','after')", 2)
 	events, err := (cable.SQLite{DB: db}).Read(ctx, domain.Topic(1), 0, 100)

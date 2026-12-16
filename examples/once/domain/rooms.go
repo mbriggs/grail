@@ -3,6 +3,8 @@ package domain
 import (
 	"context"
 	"database/sql"
+
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 // LastRoom falls back to the first accessible room if the cookie is stale.
@@ -25,6 +27,6 @@ func RoomHeader(ctx context.Context, db *sql.DB, user, room int64) (Header, erro
 	return h, err
 }
 
-func Member(ctx context.Context, db *sql.DB, user, room int64) (bool, error) {
+func Member(ctx context.Context, db sqlite.DB, user, room int64) (bool, error) {
 	return Memberships.Where(Memberships.UserID.Eq(user), Memberships.RoomID.Eq(room)).Exists(ctx, db)
 }

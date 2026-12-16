@@ -101,6 +101,13 @@ func Transaction[T any](ctx context.Context, db *sql.DB, run func(*Tx) (T, error
 	return TransactionTx(ctx, db, nil, run)
 }
 
+// Snapshot runs related reads in one transaction. The first read pins
+// the SQLite snapshot. ReadOnly requests a deferred start with modernc
+// even on an immediate writer pool. Drivers may still allow writes.
+func Snapshot[T any](ctx context.Context, db *sql.DB, read func(DB) (T, error)) (T, error) {
+	return TransactionTx(ctx, db, &sql.TxOptions{ReadOnly: true}, func(tx *Tx) (T, error) { return read(tx) })
+}
+
 // TransactionFunc is Transaction for work that returns only an error.
 func TransactionFunc(ctx context.Context, db *sql.DB, run func(*Tx) error) error {
 	_, err := Transaction(ctx, db, func(tx *Tx) (struct{}, error) { return struct{}{}, run(tx) })

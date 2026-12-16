@@ -92,16 +92,18 @@ const around = historyFields + " NOT INDEXED" + historyAccess + ` AND m.id IN (
 ) ORDER BY m.created_at,m.id`
 
 func (h History) Page(ctx context.Context, db *sql.DB) ([]Post, error) {
-	posts, err := h.page(ctx, db)
-	if err == nil && len(posts) == 0 && h.Around != 0 {
-		// A stale permalink opens the latest page, as in RoomsController.
-		h.Around = 0
-		return h.page(ctx, db)
-	}
-	return posts, err
+	return sqlite.Snapshot(ctx, db, func(db sqlite.DB) ([]Post, error) {
+		posts, err := h.page(ctx, db)
+		if err == nil && len(posts) == 0 && h.Around != 0 {
+			// A stale permalink opens the latest page, as in RoomsController.
+			h.Around = 0
+			return h.page(ctx, db)
+		}
+		return posts, err
+	})
 }
 
-func (h History) page(ctx context.Context, db *sql.DB) ([]Post, error) {
+func (h History) page(ctx context.Context, db sqlite.DB) ([]Post, error) {
 	args := []any{h.Viewer, h.Room}
 	query := historyFields + historyAccess
 	order := " ORDER BY m.created_at DESC,m.id DESC LIMIT 40"
@@ -115,9 +117,9 @@ func (h History) page(ctx context.Context, db *sql.DB) ([]Post, error) {
 			order = " ORDER BY m.created_at,m.id LIMIT 40"
 		}
 		var stamp int64
-		err := db.QueryRowContext(ctx, `SELECT m.created_at FROM messages m
+		err := sqlite.ScanRow(ctx, db, `SELECT m.created_at FROM messages m
  JOIN memberships a ON a.room_id=m.room_id AND a.user_id=?
- WHERE m.room_id=? AND m.id=?`, h.Viewer, h.Room, cursor).Scan(&stamp)
+ WHERE m.room_id=? AND m.id=?`, []any{h.Viewer, h.Room, cursor}, &stamp)
 		if err != nil {
 			return nil, err
 		}
@@ -176,7 +178,11 @@ type MessageDetail struct {
 	Editor        string
 }
 
-func (ref MessageRef) Find(ctx context.Context, db sqlite.DB) (MessageDetail, error) {
+func (ref MessageRef) Find(ctx context.Context, db *sql.DB) (MessageDetail, error) {
+	return sqlite.Snapshot(ctx, db, func(db sqlite.DB) (MessageDetail, error) { return ref.find(ctx, db) })
+}
+
+func (ref MessageRef) find(ctx context.Context, db sqlite.DB) (MessageDetail, error) {
 	p := Post{ID: ref.ID, RoomID: ref.Room}
 	var body string
 	var allowed bool
@@ -234,7 +240,7 @@ func (ref MessageRef) Destroy(ctx context.Context, db *sql.DB, render func(Post)
 
 func (ref MessageRef) change(ctx context.Context, db *sql.DB, write func(*sqlite.Tx, Post) ([]byte, error)) ([]byte, error) {
 	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) ([]byte, error) {
-		detail, err := ref.Find(ctx, tx)
+		detail, err := ref.find(ctx, tx)
 		if err != nil {
 			return nil, err
 		}

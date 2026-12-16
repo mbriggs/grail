@@ -140,7 +140,7 @@ its required regressions until the replacement passes equivalent checks.
   Extend member deactivation to saved searches and push subscriptions
   when those features land.
   Extend [ban cleanup](../examples/once/web/moderation_test.go) to
-  attachments, search and boosts as they land.
+  attachments and search as they land.
   Extend the [room cleanup regression](../examples/once/domain/destroy_room_test.go)
   as search and attachments land. Check their removal after a retry.
 - [ ] Finish messages, search, files, editing and moderation. Compare
