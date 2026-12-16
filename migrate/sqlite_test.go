@@ -343,3 +343,22 @@ func TestSQLiteChangedPlan(t *testing.T) {
 	must(t, r.Migrate(ctx))
 	must(t, r.Check(ctx))
 }
+
+func TestSQLiteTextVersion(t *testing.T) {
+	ctx := t.Context()
+	r := sqliteRunner(t, fstest.MapFS{"001_items.sql": sql("CREATE TABLE items(id integer)" + split + "DROP TABLE items")})
+	db, err := sqlitefile.Open(r.SQLitePath, false)
+	must(t, err)
+	_, err = db.ExecContext(ctx, `CREATE TABLE schema_migrations(version varchar NOT NULL PRIMARY KEY);
+INSERT INTO schema_migrations VALUES('001');
+CREATE TABLE items(id integer);`)
+	must(t, err)
+	must(t, db.Close())
+	must(t, r.Check(ctx))
+	must(t, r.Down(ctx, 1))
+	if sqliteInt(t, r, "SELECT count(*) FROM schema_migrations") != 0 {
+		t.Fatal("left version behind")
+	}
+	must(t, r.Migrate(ctx))
+	must(t, r.Check(ctx))
+}

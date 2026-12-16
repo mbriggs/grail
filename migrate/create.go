@@ -141,7 +141,7 @@ func writeFile(dir string, next time.Time, suffix string, data []byte) (string, 
 }
 
 // Revert writes an inverse migration without editing previously applied SQL.
-// Multiple versions are reversed newest first. Revert nontransactional
+// Each distinct version is reversed once, newest first. Revert nontransactional
 // scripts and SQLite rebuilds separately to preserve their execution modes.
 func Revert(dir string, versions ...Version) (string, error) {
 	if len(versions) == 0 {
@@ -155,6 +155,7 @@ func Revert(dir string, versions ...Version) (string, error) {
 	for _, v := range versions {
 		wanted[v] = true
 	}
+	multiple := len(wanted) > 1
 	var names, up, down []string
 	for _, f := range files {
 		if !wanted[f.Version] {
@@ -167,10 +168,10 @@ func Revert(dir string, versions ...Version) (string, error) {
 			if err != nil {
 				return "", fmt.Errorf("%s: %w", f.Path, err)
 			}
-			if len(versions) > 1 && s.rebuild {
+			if multiple && s.rebuild {
 				return "", fmt.Errorf("revert %s separately: SQLite rebuild", f.Path)
 			}
-			if len(versions) > 1 && s.outsideTx {
+			if multiple && s.outsideTx {
 				return "", fmt.Errorf("revert %s separately: transaction disabled", f.Path)
 			}
 			if reverse {

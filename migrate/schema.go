@@ -208,18 +208,21 @@ func (r Runner) tool(ctx context.Context, out *os.File, name string, args ...str
 	return nil
 }
 
-var restoreState = regexp.MustCompile(`(?m)(?:ERROR|FATAL): +([A-Z0-9]{5})\r?$`)
+var restoreState = regexp.MustCompile(`(?m)(?::([1-9][0-9]{0,9}): +)?(?:ERROR|FATAL): +([A-Z0-9]{5})\r?$`)
 
 func toolError(name string, diagnostic []byte, err error) error {
 	if name == "psql" {
 		if match := restoreState.FindSubmatch(diagnostic); match != nil {
-			switch string(match[1]) {
+			switch string(match[2]) {
 			case "GR001":
 				return fmt.Errorf("psql: invalid or duplicate migration version: %w", err)
 			case "GR002":
 				return fmt.Errorf("psql: snapshot environment differs from target: %w", err)
 			}
-			return fmt.Errorf("psql SQLSTATE %s: %w", match[1], err)
+			if len(match[1]) != 0 {
+				return fmt.Errorf("psql SQLSTATE %s at line %s: %w", match[2], match[1], err)
+			}
+			return fmt.Errorf("psql SQLSTATE %s: %w", match[2], err)
 		}
 	}
 	for _, reason := range []string{"server version mismatch", "permission denied", "connection to server", "No such file or directory"} {

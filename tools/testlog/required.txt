@@ -105,6 +105,10 @@ github.com/mbriggs/grail/migrate.TestMigrationBoundaries
 github.com/mbriggs/grail/migrate.TestRestoreBookkeeping
 github.com/mbriggs/grail/migrate.TestSQLiteRestoreBookkeeping
 github.com/mbriggs/grail/migrate.TestCopiedSQLiteRebuild
+github.com/mbriggs/grail/migrate.TestRepeatedRevert
+github.com/mbriggs/grail/migrate.TestSQLiteTextVersion
+github.com/mbriggs/grail/migrate.TestRestoreLocation
+github.com/mbriggs/grail/migrate.TestToolDiagnostics
 github.com/mbriggs/grail/job.TestNestedRequestIDs
 github.com/mbriggs/grail/job.TestStoredValueArguments
 github.com/mbriggs/grail/job.TestInvalidStoredRangeParks
@@ -479,6 +483,8 @@ github.com/mbriggs/grail/web.TestMultipartEdit
 github.com/mbriggs/grail/params.TestRepeatedAndMalformedScalars
 github.com/mbriggs/grail/record.TestSavepointCleanup
 github.com/mbriggs/grail/record.TestTransactionReply
+github.com/mbriggs/grail/record.TestCommitPanic
+github.com/mbriggs/grail/record/sqlite.TestCommitPanic
 github.com/mbriggs/grail/record/internal/assoc.TestKeyIdentity
 github.com/mbriggs/grail/record/internal/batch.TestCursorErrorsAndBlobSnapshot
 github.com/mbriggs/grail/record/internal/finder.TestTailKeepsOriginalScan

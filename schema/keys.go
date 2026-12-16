@@ -61,11 +61,11 @@ func indexes(ctx context.Context, tx pgx.Tx, ids []uint32, tables map[uint32]*Ta
               WHERE k.pos<=i.indnkeyatts ORDER BY k.pos),
         coalesce(pg_get_expr(i.indpred,i.indrelid),''),pg_get_indexdef(c.oid),
         EXISTS (SELECT FROM generate_series(0,i.indnkeyatts-1) n
-          JOIN pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=i.indkey[n]
+          LEFT JOIN pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=i.indkey[n]
           JOIN pg_opclass o ON o.oid=i.indclass[n]
           WHERE NOT o.opcdefault OR i.indcollation[n]<>a.attcollation),
         EXISTS (SELECT FROM generate_series(0,i.indnkeyatts-1) n
-          JOIN pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=i.indkey[n]
+          LEFT JOIN pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=i.indkey[n]
           JOIN pg_opclass o ON o.oid=i.indclass[n]
           LEFT JOIN pg_collation ic ON ic.oid=i.indcollation[n]
           LEFT JOIN pg_collation ac ON ac.oid=a.attcollation

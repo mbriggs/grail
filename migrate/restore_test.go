@@ -3,6 +3,7 @@ package migrate_test
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -147,4 +148,14 @@ func TestSQLiteRestoreBookkeeping(t *testing.T) {
 	must(t, os.WriteFile(path, []byte("-- awaiting first migration\n"), 0600))
 	must(t, r.Load(t.Context(), path))
 	must(t, r.Check(t.Context()))
+}
+
+func TestRestoreLocation(t *testing.T) {
+	raw, _ := database(t)
+	path := filepath.Join(t.TempDir(), "private-project.sql")
+	must(t, os.WriteFile(path, []byte("CREATE TABLE loaded(id int);\n-- comments\nCREATE TABLE loaded(private_field int);\n"), 0600))
+	err := (migrate.Runner{URL: raw, Environment: "test"}).Load(t.Context(), path)
+	if err == nil || !strings.Contains(err.Error(), "SQLSTATE 42P07") || !strings.Contains(err.Error(), "line 3") || strings.Contains(err.Error(), "private") {
+		t.Fatal(err)
+	}
 }

@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"testing/synctest"
@@ -201,4 +202,23 @@ func TestCreateTimestampLimit(t *testing.T) {
 		_, err := migrate.Create(dir, "next", "SELECT 2", "")
 		must(t, err)
 	})
+}
+
+func TestRepeatedRevert(t *testing.T) {
+	for _, marker := range []string{"---- grail: sqlite-rebuild ----", "---- tern: disable-tx ----"} {
+		dir := t.TempDir()
+		up := marker + "\nCREATE TABLE items(id INTEGER PRIMARY KEY);"
+		down := marker + "\nDROP TABLE items;"
+		must(t, os.WriteFile(filepath.Join(dir, "1_items.sql"), []byte(up+split+down), 0600))
+		path, err := migrate.Revert(dir, 1, 1)
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		reverted, err := os.ReadFile(path)
+		must(t, err)
+		if strings.Count(string(reverted), marker) != 2 || strings.Count(string(reverted), "DROP TABLE items") != 1 || strings.Count(string(reverted), "CREATE TABLE items") != 1 {
+			t.Fatal(string(reverted))
+		}
+	}
 }

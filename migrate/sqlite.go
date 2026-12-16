@@ -254,7 +254,9 @@ func (r Runner) sqliteApply(ctx context.Context, c *sql.Conn, step change) error
 	}
 	stmt := "INSERT INTO main.schema_migrations(version) VALUES (?)"
 	if step.down {
-		stmt = "DELETE FROM main.schema_migrations WHERE version=?"
+		// Rails stores versions as text and may retain leading zeros.
+		// Match the numeric identity checked by recordedVersions.
+		stmt = "DELETE FROM main.schema_migrations WHERE CAST(version AS INTEGER)=?"
 	}
 	result, err := c.ExecContext(ctx, stmt, int64(step.file.Version))
 	if err != nil {

@@ -39,6 +39,7 @@ func TestInspect(t *testing.T) {
  ALTER TABLE products DROP COLUMN obsolete;
  COMMENT ON COLUMN products.cost IS 'List price';
  CREATE UNIQUE INDEX active ON products(lower(code)) INCLUDE(region) WHERE cost>0;
+ CREATE INDEX prefix ON products(region, lower(code) text_pattern_ops);
  CREATE TABLE events(id int) PARTITION BY RANGE(id);
  CREATE TABLE child PARTITION OF events DEFAULT;
  CREATE TABLE empty();
@@ -81,8 +82,15 @@ func TestInspect(t *testing.T) {
 			t.Fatalf("check %d: %+v", i, check)
 		}
 	}
-	if len(p.Indexes) != 2 || !p.Indexes[0].Unique || p.Indexes[0].Predicate == "" || len(p.Indexes[0].Keys) != 1 || !strings.Contains(p.Indexes[0].Keys[0], "lower") {
+	if len(p.Indexes) != 3 || !p.Indexes[0].Unique || p.Indexes[0].Predicate == "" || len(p.Indexes[0].Keys) != 1 || !strings.Contains(p.Indexes[0].Keys[0], "lower") {
 		t.Fatalf("constraints: %+v", p)
+	}
+
+	if idx := p.Indexes[0]; idx.NonstandardOrder || idx.NonstandardEquality {
+		t.Fatalf("default expression key: %+v", idx)
+	}
+	if idx := p.Indexes[1]; idx.Name != "prefix" || !idx.NonstandardOrder || !idx.NonstandardEquality {
+		t.Fatalf("non-default expression opclass: %+v", idx)
 	}
 
 	// The initial SET LOCAL batch has no bind arguments. Exercise the

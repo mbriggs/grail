@@ -181,3 +181,42 @@ func TestPostgresDBHandles(t *testing.T) {
 	t.Run("acquired", func(t *testing.T) { check(t, conn) })
 	t.Run("connection", func(t *testing.T) { check(t, conn.Conn()) })
 }
+
+func TestCommitPanic(t *testing.T) {
+	ctx := t.Context()
+	cfg := testdb.Postgres(t).Config().ConnConfig
+	// A real rollback command would consume this fault. pgx should
+	// reject cleanup on the closed transaction before touching the wire.
+	fault := &testdb.CommandFault{Prefix: "rollback"}
+	cfg.Tracer = fault
+	conn, err := pgx.ConnectConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	defer func() {
+		if p := recover(); p != "committed" {
+			t.Fatalf("panic %v", p)
+		}
+		if fault.Prefix == "" {
+			t.Fatal("issued ROLLBACK after COMMIT")
+		}
+		var id int
+		if err := conn.QueryRow(ctx, "SELECT id FROM committed").Scan(&id); err != nil || id != 1 {
+			t.Fatal(id, err)
+		}
+	}()
+	err = record.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "CREATE TEMP TABLE committed AS SELECT 1 AS id"); err != nil {
+			return err
+		}
+		if err := record.AfterRollback(tx, func() { t.Error("rolled back after commit") }); err != nil {
+			return err
+		}
+		if err := record.AfterCommit(tx, func() { panic("committed") }); err != nil {
+			return err
+		}
+		return record.AfterCommit(tx, func() { t.Error("ran past panic") })
+	})
+	t.Errorf("commit returned %v", err)
+}
