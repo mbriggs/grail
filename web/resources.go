@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"syscall"
 
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/report"
@@ -38,7 +39,10 @@ func Failure(w http.ResponseWriter, r *http.Request, err error) {
 	// cannot be replaced with a second status or an error page.
 	causes, _ := errtree.Identities(err)
 	for _, cause := range causes {
-		if _, ok := cause.(*deliveryError); ok {
+		if delivery, ok := cause.(*deliveryError); ok {
+			if single && (errors.Is(delivery, syscall.EPIPE) || errors.Is(delivery, syscall.ECONNRESET)) {
+				return
+			}
 			reportRequest(r, err)
 			return
 		}

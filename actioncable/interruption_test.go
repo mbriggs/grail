@@ -319,13 +319,7 @@ func TestShutdownBlockedSocket(t *testing.T) {
 		server, peer := net.Pipe()
 		defer peer.Close()
 		conn := &blockedSocket{server, make(chan struct{}), make(chan struct{}), make(chan struct{})}
-		req := httptest.NewRequest("GET", "http://example.org/cable", nil)
-		req.Header.Set("Origin", "http://example.org")
-		req.Header.Set("Upgrade", "websocket")
-		req.Header.Set("Connection", "Upgrade")
-		req.Header.Set("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==")
-		req.Header.Set("Sec-WebSocket-Version", "13")
-		req.Header.Set("Sec-WebSocket-Protocol", actioncable.Protocol)
+		req := upgradeRequest()
 		s := &actioncable.Server{Connect: func(*http.Request) (actioncable.Connection, error) { return actioncable.Connection{}, nil }}
 		go s.ServeHTTP(pipeUpgrade{httptest.NewRecorder(), conn}, req)
 		<-conn.reading
@@ -344,4 +338,48 @@ func TestShutdownBlockedSocket(t *testing.T) {
 			t.Fatal("shutdown returned with a blocked reader")
 		}
 	})
+}
+
+func upgradeRequest() *http.Request {
+	req := httptest.NewRequest("GET", "http://example.org/cable", nil)
+	req.Header.Set("Origin", "http://example.org")
+	req.Header.Set("Upgrade", "websocket")
+	req.Header.Set("Connection", "Upgrade")
+	req.Header.Set("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==")
+	req.Header.Set("Sec-WebSocket-Version", "13")
+	req.Header.Set("Sec-WebSocket-Protocol", actioncable.Protocol)
+	return req
+}
+
+func TestRejectedUpgradeShutdown(t *testing.T) {
+	for _, name := range []string{"extended CONNECT", "no hijacker"} {
+		t.Run(name, func(t *testing.T) {
+			s := &actioncable.Server{Connect: func(*http.Request) (actioncable.Connection, error) {
+				t.Error("authenticated without a transport")
+				return actioncable.Connection{}, nil
+			}}
+			req := upgradeRequest()
+			if name == "extended CONNECT" {
+				req.Method = http.MethodConnect
+				req.Proto, req.ProtoMajor, req.ProtoMinor = "HTTP/2.0", 2, 0
+				req.Header.Del("Connection")
+				req.Header.Del("Upgrade")
+			}
+			w := httptest.NewRecorder()
+			s.ServeHTTP(w, req)
+			if name == "extended CONNECT" && w.Code < 400 {
+				t.Fatal(w.Code)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			defer cancel()
+			if err := s.Shutdown(ctx); err != nil {
+				t.Fatal(err)
+			}
+			w = httptest.NewRecorder()
+			s.ServeHTTP(w, upgradeRequest())
+			if w.Code != http.StatusServiceUnavailable {
+				t.Fatal(w.Code)
+			}
+		})
+	}
 }

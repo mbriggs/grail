@@ -714,7 +714,9 @@ separately from earlier verification runs.
 | --- | --- |
 | Cross-package associations are missing | [Deliberate boundary](../DECISIONS.md#d100-where-do-generated-associations-stop). Verify foreign keys and consumer-owned views in a split shop. |
 | A split build needs 1.6 GB | The [serial trial](record.md#package-boundary-trial) reports one compiler process. Measure the entire build as well. |
-| Extended CONNECT can reach a nil connection | The pinned WebSocket accept path requires hijacking. Verify error and shutdown paths before changing the transport. |
+| Extended CONNECT can reach a nil connection | Did not reproduce. [Rejected handshakes and shutdown](../actioncable/interruption_test.go) cover HTTP/2 CONNECT, missing hijacking support and a blocked welcome write with coder/websocket v1.8.15. |
+| Inherited selectors can name absent actions | [Grail](../web/filter_binding_test.go) rejects them at registration. [Strict Rails](../web/testdata/filters.rb) rejects them during dispatch. Keep startup validation under D56. |
+| Logical assets and disconnected clients | [Logical assets](../web/assets_test.go) now allow shared revalidation unless setting cookies. [Committed writes](../web/report_test.go) skip reports for isolated broken pipes and connection resets. |
 | Empty scopes can yield aggregate rows | Fixed. [Direct and nested counts](../arel/empty_group_test.go) reproduced an extra row on both engines and a PostgreSQL ROLLUP grand total. Ordinary empty input still produces totals. |
 | Missing sources and invalid sort expressions can compile | Fixed. [Compiler regressions](../arel/omission_test.go) distinguish an explicit SQLite empty name from a missing source and validate omitted orders without adding binds. |
 | Priority filters can miss ownership changes | [Grouped updates](../arel/priority_write_test.go) now recheck direct columns after a PostgreSQL lock wait. Joined priorities stay inside the key query. [Rails and Grail](../record/value_order_rails_test.go) both retain all rows for an empty list with filtering off. |

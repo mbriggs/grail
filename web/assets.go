@@ -80,8 +80,9 @@ func (a *Assets) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	body := bytes.NewReader(file.body)
-	if name != file.fingerprint {
-		servePrivate(w, r, file.media, file.tag, body)
+	public := !setsCookie(w.Header())
+	if name != file.fingerprint || !public {
+		serveRepresentation(w, r, file.media, file.tag, time.Time{}, public, body)
 		return
 	}
 	w.Header().Set("Content-Type", file.media)

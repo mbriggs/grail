@@ -83,3 +83,22 @@ puts JSON.generate(JSON.parse(STDIN.read).map do |action, stop|
   body.close if body.respond_to?(:close)
   { status: status, trace: trace, header: headers["x-trace"] }
 end)
+
+# In strict mode, even inherited selectors must name available actions.
+%i[only except].each do |selector|
+  base = Class.new(ActionController::Base) do
+    self.raise_on_missing_callback_actions = true
+    before_action(**{ selector => %i[show edit] }) { head :forbidden }
+  end
+  partial = Class.new(base) do
+    def show
+      head :ok
+    end
+  end
+  begin
+    partial.action(:show).call(Rack::MockRequest.env_for("/"))
+    raise "accepted missing inherited #{selector} action"
+  rescue AbstractController::ActionNotFound => e
+    raise unless e.message.include?("edit")
+  end
+end

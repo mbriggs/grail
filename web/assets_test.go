@@ -66,3 +66,48 @@ func TestAssetSnapshot(t *testing.T) {
 		t.Fatal("accepted an old fingerprint as a logical name")
 	}
 }
+
+func TestLogicalAsset(t *testing.T) {
+	a, err := web.LoadAssets(fstest.MapFS{"app.js": {Data: []byte("run()")}}, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tag string
+	for _, tc := range []struct {
+		method, validator string
+		status            int
+		body              string
+	}{
+		{"GET", "", 200, "run()"},
+		{"HEAD", "", 200, ""},
+		{"GET", "current", 304, ""},
+		{"GET", `"old"`, 200, "run()"},
+	} {
+		r := httptest.NewRequest(tc.method, "/assets/app.js", nil)
+		if tc.validator == "current" {
+			r.Header.Set("If-None-Match", tag)
+		} else if tc.validator != "" {
+			r.Header.Set("If-None-Match", tc.validator)
+		}
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, r)
+		if tag == "" {
+			tag = w.Header().Get("ETag")
+		}
+		if tag == "" || w.Header().Get("ETag") != tag || w.Header().Get("Cache-Control") != "public, no-cache" || w.Code != tc.status || w.Body.String() != tc.body {
+			t.Errorf("%s %s: %d %v %q", tc.method, tc.validator, w.Code, w.Header(), w.Body)
+		}
+	}
+	path, err := a.Path("app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{path, "/assets/app.js"} {
+		w := httptest.NewRecorder()
+		w.Header().Set("Set-Cookie", "session=private")
+		a.ServeHTTP(w, httptest.NewRequest("GET", target, nil))
+		if got := w.Header().Get("Cache-Control"); got != "private, no-cache" {
+			t.Fatal(target, got)
+		}
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -200,5 +201,23 @@ func TestFilterBypass(t *testing.T) {
 			}()
 			register()
 		})
+	}
+}
+
+type LimitedBase struct{ Controller }
+
+func (*LimitedBase) Filters() Filters[*LimitedBase] {
+	return Filters[*LimitedBase]{
+		{Name: "load", Only: []string{"Show", "Edit"}, Before: func(*LimitedBase, context.Context) (Response, error) { return nil, nil }},
+	}
+}
+
+func TestInheritedSelector(t *testing.T) {
+	type partial struct{ LimitedBase }
+	if _, err := controllerFilters[partial]([]string{"Show"}); err == nil || !strings.Contains(err.Error(), `unknown action "Edit"`) {
+		t.Fatal(err)
+	}
+	if _, err := controllerFilters[partial]([]string{"Show", "Edit"}); err != nil {
+		t.Fatal(err)
 	}
 }

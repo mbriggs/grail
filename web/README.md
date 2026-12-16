@@ -35,7 +35,8 @@ origin or CDN for as long as older pages need them. A single snapshot
 serves only its own fingerprints.
 
 Use `/assets/logo.svg` directly when deployments can serve compatible
-revisions at the same URL. Browsers revalidate it with an ETag. Both
+revisions at the same URL. Browsers and shared caches revalidate it with an ETag. Mount assets outside
+session middleware. A pending Set-Cookie makes either URL private. Both
 paths serve the bytes captured at startup. Load only trusted public
 files. The loader skips subdirectories, dotfiles and symlinks and
 reserves names ending in a dash and 64 lowercase hex digits before the
@@ -324,7 +325,9 @@ defaults. Use the headers only during this request.
 `Only` and `Except` select action names, including pages bound with
 `show.Run`. Unknown names, duplicate filter names and skipping an
 undeclared check fail at registration. A route alias reuses the same
-bound handler. For a custom action use `Methods.Custom` and route
+bound handler. Inherited selectors also have to match the actions bound
+on each child. Put selectors for optional actions on the child controller.
+For a custom action use `Methods.Custom` and route
 `actions.Custom("Subscribe")` explicitly, as in
 [Stockroom](../examples/store/web/products.go). Controllers declaring
 or inheriting filters must use `BindActions`. Standalone HTTP handlers
@@ -631,7 +634,9 @@ positive int64 IDs. For missing or invalid IDs, callers should now
 check `errors.Is(err, sql.ErrNoRows)` instead of matching pgx.ErrNoRows. Body limit errors return
 413 without reporting. When both the request and the failed operation are
 canceled, the handler skips the response and report. Cancellation of a
-sub-operation on a live request still reports a failure. These exceptions
+sub-operation on a live request still reports a failure. After committing a
+response, a broken pipe or connection reset during delivery needs no report.
+The same errors from upstream dependencies still reach subscribers. These exceptions
 apply to a single cause, including ordinary wrappers and `errors.Join(err, nil)`.
 If rollback fails too, `Failure` reports the combined error and returns
 a generic 500. An application that handles validation or stale edits

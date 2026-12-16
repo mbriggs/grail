@@ -7,9 +7,12 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -308,5 +311,34 @@ func TestDirectReport(t *testing.T) {
 	handler.ServeHTTP(httptest.NewRecorder(), r.WithContext(ctx))
 	if calls != 1 || logs.Len() != 0 {
 		t.Fatal(calls, logs.String())
+	}
+}
+
+func TestClientDisconnect(t *testing.T) {
+	for _, cause := range []error{syscall.EPIPE, syscall.ECONNRESET} {
+		var events []report.Event
+		ctx := report.WithSubscriber(t.Context(), "test", func(_ context.Context, e report.Event) { events = append(events, e) })
+		r := httptest.NewRequestWithContext(ctx, "GET", "/", nil)
+		write := &net.OpError{Op: "write", Net: "tcp", Err: os.NewSyscallError("write", cause)}
+		w := &interruptedWriter{header: make(http.Header), failure: write}
+		err := Send(ctx, w, func(out http.ResponseWriter) error { _, err := io.WriteString(out, "done"); return err })
+		if !errors.Is(err, cause) {
+			t.Fatal(err)
+		}
+		Failure(w, r, fmt.Errorf("send: %w", err))
+		if len(events) != 0 || len(w.statuses) != 1 || w.statuses[0] != 200 {
+			t.Errorf("%v: statuses %v reports %d", cause, w.statuses, len(events))
+		}
+		events = nil
+		Failure(w, r, errors.Join(err, errors.New("cleanup failed")))
+		if len(events) != 1 || len(w.statuses) != 1 {
+			t.Fatal(events, w.statuses)
+		}
+		// The same socket error from an upstream dependency still fails the request.
+		rec := httptest.NewRecorder()
+		Failure(rec, r, write)
+		if rec.Code != 500 || len(events) != 2 {
+			t.Fatal(rec.Code, events)
+		}
 	}
 }

@@ -15,7 +15,7 @@ import (
 // Authorize and select the viewer's exact bytes before calling it. A client
 // may retain the result but must revalidate before reuse.
 func ServePrivate(w http.ResponseWriter, r *http.Request, mediaType string, body []byte) {
-	servePrivate(w, r, mediaType, fmt.Sprintf(`"%x"`, sha256.Sum256(body)), bytes.NewReader(body))
+	serveRepresentation(w, r, mediaType, fmt.Sprintf(`"%x"`, sha256.Sum256(body)), time.Time{}, false, bytes.NewReader(body))
 }
 
 // Private returns a buffered response that checks preconditions before
@@ -74,10 +74,6 @@ func setsCookie(h http.Header) bool {
 		}
 	}
 	return false
-}
-
-func servePrivate(w http.ResponseWriter, r *http.Request, mediaType, tag string, body io.ReadSeeker) {
-	serveRepresentation(w, r, mediaType, tag, time.Time{}, false, body)
 }
 
 func serveRepresentation(w http.ResponseWriter, r *http.Request, mediaType, tag string, modified time.Time, public bool, body io.ReadSeeker) {
