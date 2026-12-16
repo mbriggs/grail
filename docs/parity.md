@@ -604,6 +604,12 @@ injects a local capture function into the generated mailer and calls its
 poll function explicitly. This covers delivery through the real queue
 on both engines. Provider acceptance remains outside that check.
 
+[SQLite capture](../COVERAGE.md#sqlite-mail-capture) compares the same
+sequential deliveries with Action Mailer's test helper. Like PostgreSQL,
+SQLite commits each message with its job and lists by job ID. Rails
+appends in delivery order. The difference matters when a priority queue
+runs a later job first.
+
 [Fresh shop tests](../cmd/grail/new_test.go) exercise checkout development
 and edited files. The [distribution rehearsal](../COVERAGE.md#public-imports)
 installs versioned tools and runs public application tests on both engines

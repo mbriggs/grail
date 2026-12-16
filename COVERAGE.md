@@ -5038,6 +5038,23 @@ file count assertion. This samples concurrent reads
 on a local filesystem. It does not establish crash durability or
 replacement semantics on network filesystems.
 
+### SQLite mail capture
+
+[Mailer tests](mailer/sqlite_test.go) compare the complete PostgreSQL
+and SQLite messages and their text previews after reverse-order inserts.
+A malformed attachment array interrupts full inspection without exposing
+a partial list. Preview still works because its query omits the payload.
+A SQLite trigger aborts job deletion only after seeing the captured row.
+Retry after lease expiry must deliver the corrected recipient exactly once.
+An upgrade with pending work and a refused downgrade protect both tables.
+
+Live Action Mailer `capture_emails` and sequential SQLite workers agree
+on recipients, subjects, bodies and repeated content after a prior
+delivery. [Inventory](examples/sqlite/label_run_test.go) processes a
+failed batch first and reads back in job order. These checks cover
+local storage. SMTP delivery and arbitrary concurrent list offsets
+remain outside the comparison.
+
 ## Work remaining
 
 The [application parity audit](docs/parity.md) distinguishes public paths,

@@ -5,12 +5,14 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -180,6 +182,17 @@ func LabelReportProducer() sqlitejob.CallbackProducer {
 			e.Options.Priority = -5
 		}
 		return next(ctx)
+	})
+}
+
+// CaptureLabelReports stores a local staff notice when the worker
+// acknowledges the report. Use a separate external worker for SMTP.
+func CaptureLabelReports(db *sql.DB, staff string) job.Poll {
+	return LabelReports.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, id int64, r job.BatchResult) error {
+		return mailer.CaptureSQLite(ctx, tx, id, mailer.Message{
+			Recipient: staff, Subject: fmt.Sprintf("Label run %d", r.ID),
+			Body: fmt.Sprintf("%d printed, %d failed.", r.Completed, r.Failed),
+		})
 	})
 }
 

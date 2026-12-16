@@ -386,6 +386,10 @@ opts := sqlitejob.BatchOptions{
 poll := sqlitejob.BatchCallbacks(db, LabelReportProducer())
 ```
 
+Run `CaptureLabelReports(db, staff)` to archive the resulting notices
+with their job acknowledgments. Inspect them with
+[`mailer.WriteMailboxSQLite`](../../mailer/README.md#local-sqlite-capture).
+
 Upgrade every worker and maintenance CLI before writing
 `RequireProducer`. Older binaries ignore this flag. Register the same
 producers on every callback poller. If the selected outcome or finish

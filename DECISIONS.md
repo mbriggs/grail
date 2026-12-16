@@ -2651,6 +2651,23 @@ durability promise. File delivery runs outside a database transaction.
 retries and the [D50](#d50-what-should-an-outbound-message-own) separation
 between the MIME message, private recipients and committed capture.
 
+### D95. Who owns local SQLite mail capture?
+
+Call `mailer.CaptureSQLite(ctx, tx, id, message)` inside `PollTx`.
+The queue supplies the identity and transaction. Install the table
+through the job migrations as on PostgreSQL. This costs one empty table
+for workers without mail and avoids coordinating two installers for a
+single operation. Keep the job ID after removal from the pending queue.
+A foreign key with cascading deletion would erase every completed letter.
+
+Give the first committed message for each job a stable place in the
+mailbox. Repeated content from distinct jobs remains visible, as with
+Action Mailer's test adapter. Job order makes inspection repeatable
+when priorities change execution order. An open mailbox can gain an
+earlier entry, so an offset cannot serve as a delivery cursor.
+Use [file delivery](#d94-how-should-a-worker-deliver-mail-to-local-files)
+when the application needs MIME bytes outside a transaction.
+
 ## Pending
 
 None.

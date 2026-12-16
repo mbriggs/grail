@@ -5,12 +5,14 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -146,23 +148,28 @@ func TestLabelReport(t *testing.T) {
 			t.Fatal(ok, err)
 		}
 	}
-	var reports []job.BatchResult
-	poll := LabelReports.Poll(db, func(_ context.Context, _ int64, r job.BatchResult) error {
-		reports = append(reports, r)
-		return nil
-	})
-	for range 3 {
-		ok, err := poll(ctx)
-		if err != nil {
-			t.Fatal(err)
+	const staff = "printer@example.org"
+	poll := CaptureLabelReports(db, staff)
+	expect := func(want ...mailer.Message) {
+		t.Helper()
+		worked, err := poll(ctx)
+		if err != nil || worked != (want != nil) {
+			t.Fatal(worked, err)
 		}
-		if !ok {
-			break
+		if !worked {
+			return
+		}
+		got, err := mailer.AllSQLite(ctx, db)
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Fatal(got, err)
 		}
 	}
-	if len(reports) != 2 || reports[0].ID != ids[2] || reports[0].Failed != 1 || reports[0].Completed != 1 || reports[1].ID != ids[1] || reports[1].Failed != 0 {
-		t.Fatal(reports)
-	}
+	routine := mailer.Message{Recipient: staff, Subject: fmt.Sprintf("Label run %d", ids[1]), Body: "1 printed, 0 failed."}
+	failed := mailer.Message{Recipient: staff, Subject: fmt.Sprintf("Label run %d", ids[2]), Body: "1 printed, 1 failed."}
+	// The failure jumps the queue. Inspection still orders by job ID.
+	expect(failed)
+	expect(routine, failed)
+	expect()
 }
 
 func TestPrintRequest(t *testing.T) {

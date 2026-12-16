@@ -275,6 +275,24 @@ The file has no blind recipient list. For tests that need it, inspect
 `Message.Destinations` or use transactional capture. Do not use the
 outbox to relay mail or as proof of delivery to a recipient.
 
+## Local SQLite capture
+
+Run `grail generate install --sqlite job` and `grail db:migrate --sqlite FILE`.
+In a SQLite worker, use the transaction and job ID supplied by the queue.
+
+```go
+poll := notices.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, id int64, msg mailer.Message) error {
+    return mailer.CaptureSQLite(ctx, tx, id, msg)
+})
+```
+
+Use `mailer.AllSQLite(ctx, db)` for complete messages or
+`mailer.WriteMailboxSQLite(ctx, db, out)` for a text preview without Bcc
+or attachment data. Both list by job ID even when a higher priority job
+finished first. Capture commits with job completion. A failed attempt
+leaves no delivery and a duplicate ID keeps the first committed message.
+Migration 014 refuses downgrade while the table holds mail.
+
 ## Local PostgreSQL capture
 
 Run `grail generate install job` and `grail db:migrate` before deploying

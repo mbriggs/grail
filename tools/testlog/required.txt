@@ -420,6 +420,10 @@ github.com/mbriggs/grail/mailer.TestSMTP
 github.com/mbriggs/grail/mailer.TestFileDelivery
 github.com/mbriggs/grail/mailer.TestConcurrentFileDelivery
 github.com/mbriggs/grail/mailer.TestTicketReply
+github.com/mbriggs/grail/mailer.TestSQLiteCapture
+github.com/mbriggs/grail/mailer.TestSQLiteDeliveryAck
+github.com/mbriggs/grail/mailer.TestSQLiteDeliveryMigration
+github.com/mbriggs/grail/cmd/grail.TestStoreInstall
 github.com/mbriggs/grail/mailer.TestRecipientMigration
 github.com/mbriggs/grail/mailer.TestMailViews
 github.com/mbriggs/grail/mailer.TestMailViewHandlers

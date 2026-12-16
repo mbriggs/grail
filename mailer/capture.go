@@ -13,20 +13,8 @@ import (
 // Capture records at most one message per job in the PostgreSQL job schema.
 // A retry keeps the first committed message.
 func Capture(ctx context.Context, tx pgx.Tx, jobID int64, m Message) error {
-	if _, err := m.Destinations(); err != nil {
+	if err := m.checkCapture(); err != nil {
 		return err
-	}
-	if err := m.checkThread(); err != nil {
-		return err
-	}
-	if _, err := m.inlineCount(); err != nil {
-		return err
-	}
-	// JSON would silently replace invalid UTF-8 in attachment metadata.
-	for _, a := range m.Attachments {
-		if !utf8.ValidString(a.Name) || !utf8.ValidString(a.Type) {
-			return errors.New("invalid UTF-8 in attachment metadata")
-		}
 	}
 	_, err := tx.Exec(ctx, `INSERT INTO grail_jobs.deliveries(
  job_id,recipient,subject,body,recipient_name,from_name,reply_to,reply_to_name,sender,message_id,html,attachments,
@@ -63,4 +51,23 @@ func All(ctx context.Context, db record.DB) ([]Message, error) {
 			&m.ReplyTo, &m.ReplyToName, &m.From, &m.ID, &m.HTML, &m.Attachments, &m.To, &m.Cc, &m.Bcc, &m.InReplyTo, &m.References, &m.AutoReply)
 		return m, err
 	})
+}
+
+func (m Message) checkCapture() error {
+	if _, err := m.Destinations(); err != nil {
+		return err
+	}
+	if err := m.checkThread(); err != nil {
+		return err
+	}
+	if _, err := m.inlineCount(); err != nil {
+		return err
+	}
+	// JSON would silently replace invalid UTF-8 in attachment metadata.
+	for _, a := range m.Attachments {
+		if !utf8.ValidString(a.Name) || !utf8.ValidString(a.Type) {
+			return errors.New("invalid UTF-8 in attachment metadata")
+		}
+	}
+	return nil
 }

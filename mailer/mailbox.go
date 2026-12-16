@@ -26,13 +26,7 @@ func WriteMailbox(ctx context.Context, db record.DB, out io.Writer) error {
 		if err := rows.Scan(&recipient, &to, &cc, &subject, &body); err != nil {
 			return err
 		}
-		if len(to) > 0 {
-			recipient = addresses(to)
-		}
-		if len(cc) > 0 {
-			recipient += "\nCc: " + addresses(cc)
-		}
-		if _, err := fmt.Fprintf(out, "To: %s\nSubject: %s\n%s\n\n", recipient, subject, body); err != nil {
+		if err := writePreview(out, recipient, to, cc, subject, body); err != nil {
 			return err
 		}
 	}
@@ -45,4 +39,15 @@ func addresses(list []mail.Address) string {
 		names[i] = a.Address
 	}
 	return strings.Join(names, ", ")
+}
+
+func writePreview(out io.Writer, recipient string, to, cc []mail.Address, subject, body string) error {
+	if len(to) > 0 {
+		recipient = addresses(to)
+	}
+	if len(cc) > 0 {
+		recipient += "\nCc: " + addresses(cc)
+	}
+	_, err := fmt.Fprintf(out, "To: %s\nSubject: %s\n%s\n\n", recipient, subject, body)
+	return err
 }

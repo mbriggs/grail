@@ -216,10 +216,11 @@ handlers for streaming and other paths where they are simpler.
   weekdays, a skipped date and both occurrences of a repeated hour.
   [Local file delivery](../COVERAGE.md#local-file-delivery) exercises
   password reset links from complete MIME files on both engines.
-  Next bring transactional mail capture to SQLite. Compare committed
-  worker deliveries with PostgreSQL and Action Mailer test deliveries.
-  Check rollback, retries, private recipients, attachments, operator
-  inspection and migration ownership before adding a second schema.
+  [SQLite mail capture](../COVERAGE.md#sqlite-mail-capture) checks
+  worker rollback, operator inspection and Action Mailer deliveries.
+  Next compare inbound receipt handling on SQLite with PostgreSQL and
+  Action Mailbox. Prove atomic ingress and routing, duplicate suppression,
+  bounce, retry and retention under contention before exposing the API.
 
 ## 4. Release readiness
 
