@@ -1,5 +1,5 @@
-<form class="center max-width" action="/first_run" method="post" enctype="multipart/form-data">
-  {{ view.Forms().Submission("/first_run", "POST").Hidden }}
+<form class="center max-width" action="{{ view.Destination }}" method="post" enctype="multipart/form-data">
+  {{ view.Forms().Submission(view.Destination, "POST").Hidden }}
   <section class="nametag u-relative">
     <div class="flex justify-center align-center pad-block">
       <img src="/assets/lanyard.svg" class="nametag__lanyard" alt="">

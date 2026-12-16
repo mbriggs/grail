@@ -1,0 +1,70 @@
+package web_test
+
+import (
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/mbriggs/grail/examples/once/domain"
+	"github.com/mbriggs/grail/examples/once/web"
+	"github.com/mbriggs/grail/testdb"
+	"github.com/mbriggs/grail/web/webtest"
+)
+
+func TestInvitation(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := domain.SetUp(ctx, db, domain.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("INSERT INTO rooms(name,type,creator_id) VALUES('Private','Rooms::Closed',1),('General','Rooms::Open',1)"); err != nil {
+		t.Fatal(err)
+	}
+	const origin = "http://campfire.example"
+	admin := webtest.New(t, app, origin)
+	admin.SetCookie(&http.Cookie{Name: "session_token", Value: token})
+	link := func() string {
+		t.Helper()
+		invite, err := domain.Invitations.Find(ctx, db, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return "/join/" + invite.Code
+	}
+	path := link()
+	setup := admin.Get("/account/edit", 200)
+	if !strings.Contains(setup.Body.String(), path) {
+		t.Fatal("missing invitation")
+	}
+	admin.Get(path, 302)
+	guest := webtest.New(t, app, origin)
+	guest.Get("/join/invalid", 404)
+	fields := url.Values{"user[name]": {"Grace"}, "user[password]": {"secret123456"}, "user[email_address]": {"grace@example.org"}, "user[role]": {"administrator"}}
+	fields.Set("authenticity_token", webtest.Token(t, guest.Get(path, 200)))
+	admin.Post("/account/join_code", url.Values{"authenticity_token": {webtest.Token(t, setup)}}, 302)
+	guest.Post(path, fields, 404)
+	guest.Get(path, 404)
+	path = link()
+	fields.Set("authenticity_token", webtest.Token(t, guest.Get(path, 200)))
+	guest.Post(path, fields, 302)
+	room := guest.Get("/rooms/1", 200)
+	guest.Get("/rooms/2", 404)
+	guest.Get("/rooms/3", 200)
+	guest.Post("/account/join_code", url.Values{"authenticity_token": {webtest.Token(t, room)}}, 403)
+	if link() != path {
+		t.Fatal("member rotated the invite")
+	}
+	duplicate := webtest.New(t, app, origin)
+	fields.Set("authenticity_token", webtest.Token(t, duplicate.Get(path, 200)))
+	if got := duplicate.Post(path, fields, 302).Header().Get("Location"); got != "/session/new?email_address=grace%40example.org" {
+		t.Fatal(got)
+	}
+	duplicate.Get("/rooms/1", 302)
+}

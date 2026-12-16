@@ -1,0 +1,69 @@
+package domain
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"errors"
+	"math/big"
+
+	"github.com/mbriggs/grail/record/sqlite"
+)
+
+var ErrRegistered = errors.New("already registered")
+
+func joinCode() string {
+	const alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+	code := []byte("0000-0000-0000")
+	for i, c := range code {
+		if c == '-' {
+			continue
+		}
+		index, err := rand.Int(rand.Reader, big.NewInt(int64(len(alphabet))))
+		if err != nil {
+			panic(err)
+		}
+		code[i] = alphabet[index.Int64()]
+	}
+	return string(code)
+}
+
+func RotateInvite(ctx context.Context, db *sql.DB, user int64) (bool, error) {
+	result, err := db.ExecContext(ctx, `UPDATE invitations SET code=? WHERE account_id=1
+ AND EXISTS(SELECT 1 FROM users WHERE id=? AND status='active' AND role='administrator')`, joinCode(), user)
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n == 1, err
+}
+
+func Join(ctx context.Context, db *sql.DB, code string, input Registration) (string, error) {
+	address, digest, err := input.credentials()
+	if err != nil {
+		return "", err
+	}
+	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (string, error) {
+		// BEGIN IMMEDIATE serializes code rotation, duplicate signups and
+		// creation of open rooms with these checks and membership grants.
+		if _, err := Invitations.Where(Invitations.Code.Eq(code)).First(ctx, tx); err != nil {
+			return "", err
+		}
+		exists, err := Users.Where(Users.EmailAddress.Eq(address)).Exists(ctx, tx)
+		if err != nil {
+			return "", err
+		}
+		if exists {
+			return "", ErrRegistered
+		}
+		user, err := input.create(ctx, tx, address, digest, "member")
+		if err != nil {
+			return "", err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO memberships(room_id,user_id)
+ SELECT id,? FROM rooms WHERE type='Rooms::Open'`, user.ID); err != nil {
+			return "", err
+		}
+		return issueSession(ctx, tx, user, "")
+	})
+}

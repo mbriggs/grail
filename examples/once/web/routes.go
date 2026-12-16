@@ -43,15 +43,32 @@ func Routes(db *sql.DB) (*Application, error) {
 		return nil, err
 	}
 	root := web.NewRoutes(mux)
+
 	setup := FirstRuns{ApplicationController: ApplicationController{DB: db, Heading: "Set up Campfire", Paths: "/first_run"}, Alerts: alerts}
 	first := web.Page("first_runs/show", (*FirstRuns).Show)
 	setup.Views = loadViews(first)
 	root.Resource("first_run", web.BindActions(setup, web.Methods[*FirstRuns]{Show: first.Run, Create: (*FirstRuns).Create}, htmlOnly))
+
+	join := setup
+	join.Join = true
+	join.Heading = "Sign up"
+	guest := web.BindActions(join, web.Methods[*FirstRuns]{Show: first.Run, Create: (*FirstRuns).Create}, htmlOnly)
+	mux.HandleFunc("GET /join/{code}", guest.Show)
+	mux.HandleFunc("POST /join/{code}", guest.Create)
+
+	account := Account{ApplicationController{DB: db, Heading: "Invite people", Paths: "/"}}
+	invitation := web.Page("account/edit", (*Account).Edit)
+	account.Views = loadViews(invitation)
+	admin := web.BindActions(account, web.Methods[*Account]{Edit: invitation.Run, Create: (*Account).Reset}, htmlOnly)
+	mux.HandleFunc("GET /account/edit", admin.Edit)
+	mux.HandleFunc("POST /account/join_code", admin.Create)
+
 	rooms := Rooms{ApplicationController{DB: db, Heading: "Campfire", Paths: "/rooms"}, names}
 	room := web.Page("rooms/show", (*Rooms).Show)
 	rooms.Views = loadViews(room)
 	actions := web.BindActions(rooms, web.Methods[*Rooms]{Show: room.Run, Index: (*Rooms).Welcome}, htmlOnly)
 	roomRoutes := root.Resources("rooms", "room", actions)
+
 	messages := Messages{ApplicationController{DB: db, Paths: "/rooms"}}
 	messages.Views = loadViews(appendPost)
 	roomRoutes.Resources("messages", "id", web.BindActions(messages, web.Methods[*Messages]{Create: (*Messages).Create}))

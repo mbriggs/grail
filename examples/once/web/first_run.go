@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 
 	"github.com/mbriggs/grail/examples/once/domain"
 	"github.com/mbriggs/grail/params"
@@ -15,7 +16,9 @@ import (
 
 type FirstRuns struct {
 	ApplicationController
-	Alerts *web.FlashStore[string]
+	Alerts      *web.FlashStore[string]
+	Join        bool
+	Destination string
 }
 
 func (*FirstRuns) Filters() web.Filters[*FirstRuns] {
@@ -23,6 +26,23 @@ func (*FirstRuns) Filters() web.Filters[*FirstRuns] {
 }
 
 func (c *FirstRuns) preventRepeats(ctx context.Context) (web.Response, error) {
+	if c.Join {
+		_, err := domain.Resume(ctx, c.DB, sessionToken(c.Request))
+		if err == nil {
+			return found(c.Request, "/"), nil
+		}
+		if !report.Single(err) || !errors.Is(err, domain.ErrUnauthorized) {
+			return nil, err
+		}
+		code := c.Request.PathValue("code")
+		if _, err := domain.Invitations.Where(domain.Invitations.Code.Eq(code)).First(ctx, c.DB); err != nil {
+			return nil, err
+		}
+		c.Destination = "/join/" + url.PathEscape(code)
+		c.Header().Set("Referrer-Policy", "no-referrer")
+		return nil, nil
+	}
+	c.Destination = "/first_run"
 	exists, err := domain.Accounts.Exists(ctx, c.DB)
 	if exists {
 		return found(c.Request, "/"), nil
@@ -43,7 +63,7 @@ func (c *FirstRuns) Show(context.Context) (string, error) {
 func (c *FirstRuns) reject(alert string) (web.Response, error) {
 	flash := c.Alerts.Load(c.Request)
 	flash.Set("alert", alert)
-	return found(c.Request, "/first_run"), c.Alerts.Commit(c, c.Request, flash)
+	return found(c.Request, c.Destination), c.Alerts.Commit(c, c.Request, flash)
 }
 
 func (c *FirstRuns) Create(ctx context.Context) (web.Response, error) {
@@ -76,7 +96,16 @@ func (c *FirstRuns) Create(ctx context.Context) (web.Response, error) {
 			return c.reject(invalid)
 		}
 	}
-	token, err := domain.SetUp(ctx, c.DB, input)
+	var token string
+	var err error
+	if c.Join {
+		token, err = domain.Join(ctx, c.DB, c.Request.PathValue("code"), input)
+		if report.Single(err) && errors.Is(err, domain.ErrRegistered) {
+			return found(r, "/session/new?email_address="+url.QueryEscape(input.Email)), nil
+		}
+	} else {
+		token, err = domain.SetUp(ctx, c.DB, input)
+	}
 	if report.Single(err) && errors.Is(err, domain.ErrRegistration) {
 		return c.reject(err.Error())
 	}

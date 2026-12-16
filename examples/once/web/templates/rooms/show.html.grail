@@ -8,3 +8,4 @@
 {% end %}
 <a href="/session">Account</a>
 <script type="module" src="/assets/room.js"></script>
+<a href="/account/edit">Invite people</a>

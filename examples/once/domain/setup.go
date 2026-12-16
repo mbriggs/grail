@@ -17,13 +17,34 @@ type Registration struct {
 
 var ErrRegistration = errors.New("provide a name, email address and password of at most 72 bytes")
 
-// SetUp returns an empty token if another visitor completed setup first.
-func SetUp(ctx context.Context, db *sql.DB, input Registration) (string, error) {
+func (input Registration) credentials() (string, string, error) {
 	address, err := NormalizeEmail(input.Email)
 	if err != nil || address == "" || strings.TrimSpace(input.Name) == "" || len(input.Password) == 0 || len(input.Password) > 72 {
-		return "", ErrRegistration
+		return "", "", ErrRegistration
 	}
 	digest, err := bcrypt.GenerateFromPassword([]byte(input.Password), bcrypt.DefaultCost)
+	if err != nil {
+		return "", "", err
+	}
+	return address, string(digest), nil
+}
+
+func (input Registration) create(ctx context.Context, tx *sqlite.Tx, address, digest, role string) (User, error) {
+	user, err := Users.Create(ctx, tx, Users.Name.Set(input.Name), Users.EmailAddress.Set(address), Users.PasswordDigest.Set(digest), Users.Role.Set(role))
+	if err != nil {
+		return User{}, err
+	}
+	if input.Avatar != nil {
+		if _, err := Avatars.Create(ctx, tx, Avatars.UserID.Set(user.ID), Avatars.Data.Set(input.Avatar)); err != nil {
+			return User{}, err
+		}
+	}
+	return user, nil
+}
+
+// SetUp returns an empty token if another visitor completed setup first.
+func SetUp(ctx context.Context, db *sql.DB, input Registration) (string, error) {
+	address, digest, err := input.credentials()
 	if err != nil {
 		return "", err
 	}
@@ -38,14 +59,12 @@ func SetUp(ctx context.Context, db *sql.DB, input Registration) (string, error) 
 		if err != nil {
 			return "", err
 		}
-		user, err := Users.Create(ctx, tx, Users.Name.Set(input.Name), Users.EmailAddress.Set(address), Users.PasswordDigest.Set(string(digest)), Users.Role.Set("administrator"))
-		if err != nil {
+		if _, err := Invitations.Create(ctx, tx, Invitations.AccountID.Set(id), Invitations.Code.Set(joinCode())); err != nil {
 			return "", err
 		}
-		if input.Avatar != nil {
-			if _, err := Avatars.Create(ctx, tx, Avatars.UserID.Set(user.ID), Avatars.Data.Set(input.Avatar)); err != nil {
-				return "", err
-			}
+		user, err := input.create(ctx, tx, address, digest, "administrator")
+		if err != nil {
+			return "", err
 		}
 		room, err := Rooms.Create(ctx, tx, Rooms.Name.Set("All Talk"), Rooms.Type.Set("Rooms::Open"), Rooms.CreatorID.Set(user.ID))
 		if err != nil {

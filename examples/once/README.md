@@ -48,8 +48,13 @@ one server process.
 
 ## Try live chat
 
-Open the room in two tabs of the same browser. Send a message in one.
-The other receives the sanitized article over Action Cable. The JavaScript
+From All Talk, choose **Invite people** and copy the link into a private
+browser window. Sign up with a second address. Send a message as the
+administrator and watch it appear in the other window. Members join open
+rooms only. Administrators can rotate the invitation link. Anyone with
+the link can register. Email verification on join remains to be ported.
+
+The other browser receives the sanitized article over Action Cable. The JavaScript
 client is the upstream Rails bundle from Campfire's lockfile at
 `439aad5ac9b0` ([license](ACTIONCABLE-LICENSE)). The page reloads the
 latest 40 messages after subscription and merges concurrent appends by ID.

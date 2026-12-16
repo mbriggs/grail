@@ -164,6 +164,11 @@ CREATE TABLE messages (
     created_at INTEGER NOT NULL
 )
 ;
+CREATE TABLE invitations (
+    account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    code TEXT NOT NULL UNIQUE
+)
+;
 CREATE INDEX sessions_user ON sessions(user_id)
 ;
 CREATE INDEX grail_jobs_oldest ON grail_jobs_pending(queue, id) WHERE failed_at IS NULL
@@ -318,3 +323,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216161500);
 INSERT INTO schema_migrations(version) VALUES (20261216161905);
 INSERT INTO schema_migrations(version) VALUES (20261216170000);
 INSERT INTO schema_migrations(version) VALUES (20261216170100);
+INSERT INTO schema_migrations(version) VALUES (20261216170200);

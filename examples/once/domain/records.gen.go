@@ -11,9 +11,10 @@ import (
 )
 
 type Account struct {
-	revision *Account `db:"-" json:"-"`
-	ID       int64    `db:"id"`
-	Name     string   `db:"name"`
+	revision   *Account    `db:"-" json:"-"`
+	ID         int64       `db:"id"`
+	Name       string      `db:"name"`
+	Invitation *Invitation `db:"-" json:"-"`
 }
 
 func snapshotAccount(row *Account) {
@@ -47,14 +48,23 @@ func relationAccount() sqlite.Relation[Account] {
 type tableAccount struct {
 	sqlite.Relation[Account]
 	opsAccount
-	ID   arel.Number[*Account, int64, int64, float64]
-	Name arel.SQLiteText[*Account]
+	ID         arel.Number[*Account, int64, int64, float64]
+	Name       arel.SQLiteText[*Account]
+	Invitation childAssociation[Account, Invitation]
 }
 
 var Accounts = tableAccount{
 	Relation: relationAccount(),
 	ID:       arel.NumericColumn[*Account, int64, int64, float64]("id"),
 	Name:     arel.SQLiteTextColumn[*Account]("name"),
+	Invitation: childAssociation[Account, Invitation]{sqlite.NewAssociation("Account.Invitation", relationInvitation(), []string{"account_id"}, func(row *Account) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
+	}, func(row *Account, items []Invitation) {
+		row.Invitation = nil
+		if len(items) > 0 {
+			row.Invitation = &items[0]
+		}
+	}).WithParent("accounts", []string{"id"}).WithInverse("Invitation.Account", func(child *Invitation, owner *Account) { child.Account = owner }), &storeInvitation, childPlanner[Invitation](opsInvitation{}).writePlan},
 }
 
 func (opsAccount) Diff(before, after *Account) record.Diff[Account] {
@@ -327,6 +337,173 @@ func (opsAvatar) writePlan(row Avatar, collect bool) ([]any, record.Row[Avatar],
 		return nil, fields, nil
 	}
 	return []any{before.UserID}, fields, nil
+}
+
+type Invitation struct {
+	revision  *Invitation `db:"-" json:"-"`
+	AccountID int64       `db:"account_id"`
+	Code      string      `db:"code"`
+	Account   *Account    `db:"-" json:"-"`
+}
+
+func snapshotInvitation(row *Invitation) {
+	original := *row
+	row.revision = &original
+}
+
+// Original returns an independent, untracked copy of the loaded revision or draft defaults.
+func (opsInvitation) Original(row Invitation) (Invitation, bool) {
+	if row.revision == nil {
+		return Invitation{}, false
+	}
+	baseline := *row.revision
+	snapshotInvitation(&baseline)
+	return *baseline.revision, true
+}
+
+type opsInvitation struct{}
+
+var batchesInvitation = record.BatchSchema[Invitation]{Keys: []record.BatchKey{
+	{Columns: []string{"code"}, Collations: []string{"BINARY"}},
+	{Columns: []string{"account_id"}, Primary: true},
+}, Columns: map[string]func(*Invitation) any{
+	"account_id": func(row *Invitation) any { return row.AccountID },
+	"code":       func(row *Invitation) any { return row.Code },
+}}
+
+func relationInvitation() sqlite.Relation[Invitation] {
+	return sqlite.From[Invitation]("", "invitations", []string{"account_id", "code"}, func(row *Invitation) []any { return []any{&row.AccountID, &row.Code} }).WithBatchSchema(&batchesInvitation).WithSnapshot(snapshotInvitation)
+}
+
+type tableInvitation struct {
+	sqlite.Relation[Invitation]
+	opsInvitation
+	AccountID arel.Number[*Invitation, int64, int64, float64]
+	Code      arel.SQLiteText[*Invitation]
+	Account   sqlite.Association[Invitation, Account]
+}
+
+var Invitations = tableInvitation{
+	Relation:  relationInvitation(),
+	AccountID: arel.NumericColumn[*Invitation, int64, int64, float64]("account_id"),
+	Code:      arel.SQLiteTextColumn[*Invitation]("code"),
+	Account: sqlite.NewAssociation("Invitation.Account", relationAccount(), []string{"id"}, func(row *Invitation) []arel.Argument {
+		return []arel.Argument{arel.Arg("", "INTEGER", row.AccountID)}
+	}, func(row *Invitation, items []Account) {
+		row.Account = nil
+		if len(items) > 0 {
+			row.Account = &items[0]
+		}
+	}).WithForeignKeys([]string{"account_id"}).WithInverse("Account.Invitation", func(child *Account, owner *Invitation) { child.Invitation = owner }),
+}
+
+func (opsInvitation) Diff(before, after *Invitation) record.Diff[Invitation] {
+	var d record.Diff[Invitation]
+	record.Compare(&d, &Invitations.AccountID, before.AccountID, after.AccountID)
+	record.Compare(&d, &Invitations.Code, before.Code, after.Code)
+	return d
+}
+func defaultsInvitation() Invitation {
+	return Invitation{}
+}
+
+var storeInvitation = sqlite.NewStore[Invitation]("", "invitations", []string{"account_id"}, []string{"account_id", "code"}, []string(nil), relationInvitation()).WithUniqueIndexes(
+	record.UniqueIndex{Name: "sqlite_autoindex_invitations_1", Columns: []string{"code"}, Dialect: arel.SQLite, TargetSQL: "(\"code\" COLLATE \"BINARY\")"},
+)
+
+func (opsInvitation) BuildInsert(rows []record.Row[Invitation], opts record.InsertOptions[Invitation]) (arel.Mutation[*Invitation], error) {
+	return storeInvitation.BuildInsert(rows, opts)
+}
+
+func (opsInvitation) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Invitation], opts record.InsertOptions[Invitation]) ([]Invitation, error) {
+	return storeInvitation.InsertAll(ctx, db, rows, opts)
+}
+
+func (opsInvitation) BuildUpsert(rows []record.Row[Invitation], opts record.UpsertOptions[Invitation]) (arel.Mutation[*Invitation], error) {
+	return storeInvitation.BuildUpsert(rows, opts)
+}
+
+func (opsInvitation) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Invitation], opts record.UpsertOptions[Invitation]) ([]Invitation, error) {
+	return storeInvitation.UpsertAll(ctx, db, rows, opts)
+}
+
+func (opsInvitation) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Invitation]) (Invitation, bool, error) {
+	return storeInvitation.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsInvitation) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Invitation]) (Invitation, bool, error) {
+	return storeInvitation.CreateOrFind(ctx, db, lookup)
+}
+
+func (opsInvitation) Key(keyAccountID int64) record.Key[Invitation] {
+	return record.NewKey[Invitation](arel.Arg("", "INTEGER", keyAccountID))
+}
+
+func (opsInvitation) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Invitation]) (Invitation, error) {
+	return storeInvitation.Create(ctx, db, fields...)
+}
+
+func (opsInvitation) Find(ctx context.Context, db sqlite.DB, keyAccountID int64) (Invitation, error) {
+	return storeInvitation.Find(ctx, db, keyAccountID)
+}
+
+func (opsInvitation) Update(ctx context.Context, db sqlite.DB, keyAccountID int64, fields ...record.Assignment[Invitation]) (Invitation, error) {
+	return storeInvitation.Update(ctx, db, []any{keyAccountID}, fields...)
+}
+
+func (opsInvitation) Destroy(ctx context.Context, db sqlite.DB, keyAccountID int64) (Invitation, error) {
+	return storeInvitation.Destroy(ctx, db, keyAccountID)
+}
+
+var draftInvitation = defaultsInvitation()
+
+func (opsInvitation) New() Invitation {
+	row := defaultsInvitation()
+	row.revision = &draftInvitation
+	return row
+}
+
+// Changes reports edits to writable fields since New or the last full read.
+// Untracked values have no baseline and Save rejects them.
+func (table opsInvitation) Changes(row Invitation) record.Diff[Invitation] {
+	if row.revision == nil {
+		return record.Diff[Invitation]{}
+	}
+	before := row.revision
+	if row.revision != &draftInvitation {
+		row.AccountID = before.AccountID
+	}
+	return table.Diff(before, &row)
+}
+
+func (table opsInvitation) Save(ctx context.Context, db sqlite.DB, row Invitation) (Invitation, error) {
+	keys, fields, err := table.writePlan(row, true)
+	if err != nil {
+		return Invitation{}, err
+	}
+	if keys == nil {
+		return table.Create(ctx, db, fields...)
+	}
+	return storeInvitation.Update(ctx, db, keys, fields...)
+}
+
+func (opsInvitation) writePlan(row Invitation, collect bool) ([]any, record.Row[Invitation], error) {
+	before := row.revision
+	if before == nil {
+		return nil, nil, errors.New("cannot save untracked Invitation: use New or load a full record")
+	}
+	insert := before == &draftInvitation
+	var fields record.Row[Invitation]
+	if collect {
+		if insert {
+			record.AppendChange(&fields, &Invitations.AccountID, before.AccountID, row.AccountID, false)
+		}
+		record.AppendChange(&fields, &Invitations.Code, before.Code, row.Code, insert)
+	}
+	if insert {
+		return nil, fields, nil
+	}
+	return []any{before.AccountID}, fields, nil
 }
 
 type Membership struct {
