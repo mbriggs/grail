@@ -3074,6 +3074,29 @@ to compare. Building Campfire with `-buildvcs=false` grew the executable
 from 54,198,498 to 54,198,610 bytes. No generated code, schema or new
 public API was needed.
 
+## Shared photo captions
+
+[SQLite Inventory](examples/sqlite/direct_test.go) attaches one original
+to two products. Each grant binds the editor and product revision.
+Replacing an attachment without changing the product revision still
+invalidates a pending caption edit and rolls back its product rename.
+The tests check independent captions, escaping, rejected scalar inputs
+and thumbnail revocation. [Chromium](examples/sqlite/testdata/photo.mjs)
+edits and clears the caption without another upload.
+
+[Two SQLite connections](examples/sqlite/photos_test.go) exercise a sweep
+during each detach. With zero busy timeout the second writer gets
+`SQLITE_BUSY`. Retrying preserves the file after the first detach and
+after rollback of the last detach. Only a committed last detach lets the
+sweep delete the original.
+
+[The Ruby comparison](examples/sqlite/testdata/photo_caption.rb) round-trips
+seven captions through Rails Trix attributes and compares Action Text
+plain text with the shop's rendered figure. The fixture builds the
+figcaption using the filename fallback itself. It covers one figure per
+product, leaving Rails blob rendering and multi-figure galleries outside
+this test.
+
 ## Quoted files
 
 [Campfire replies](examples/campfire/media_test.go) originally returned

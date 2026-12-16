@@ -17,6 +17,7 @@ try {
   })
   await page.goto(process.argv[2] + "/products/1/photo")
   await page.getByLabel("Name").fill("Green tea")
+  await page.getByLabel("Caption").fill("Green <tea> & cake")
   await page.getByLabel("Photo").setInputFiles({
     name: "tea.png", mimeType: "image/png", buffer: Buffer.from(process.argv[3], "base64")
   })
@@ -26,6 +27,19 @@ try {
   assert.match(JSON.parse(events[0][2]).blob.checksum, /^sha256:/)
   assert.ok(new URLSearchParams(events[2][2]).get("photo"))
   assert.equal(await page.locator("img").evaluate(img => img.naturalWidth), 256)
+  const preview = page.url()
+  await page.goto(process.argv[2] + "/products/1/photo")
+  const caption = page.locator("figcaption")
+  assert.equal(await caption.innerText(), "Green <tea> & cake")
+  assert.equal(await page.locator("figure img").getAttribute("alt"), "tea.png")
+  await page.getByLabel("Caption").fill("  ")
+  await Promise.all([page.waitForNavigation(), page.getByRole("button", {name: "Save"}).click()])
+  assert.equal(await caption.innerText(), "tea.png")
+  await page.getByLabel("Caption").fill("New label")
+  await Promise.all([page.waitForNavigation(), page.getByRole("button", {name: "Save"}).click()])
+  assert.equal(await caption.innerText(), "New label")
+  assert.equal((await page.request.get(preview)).status(), 200)
+  assert.deepEqual(events.slice(3).map(([method, status]) => [method, status]), [["POST", 303], ["POST", 303]])
 } finally {
   await browser.close()
 }

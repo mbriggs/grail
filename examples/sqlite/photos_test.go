@@ -491,3 +491,46 @@ func TestPhotoDecodeBudget(t *testing.T) {
 	client.request("PUT", ticket.Direct.URL, "", "image/png", data, 204)
 	client.save("staff", "1", ticket.ID, 303)
 }
+
+func TestPhotoPurgeDuringDetach(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	a, b := photoShop(t)
+	if _, err := b.DB.ExecContext(ctx, "PRAGMA busy_timeout=0"); err != nil {
+		t.Fatal(err)
+	}
+	photo := a.upload(t, 32)
+	a.attach(t, 1, photo)
+	a.attach(t, 2, photo)
+	abort := errors.New("undo detach")
+	for _, step := range []struct {
+		id             int64
+		rollback, keep bool
+	}{{1, false, true}, {2, true, true}, {2, false, false}} {
+		_, err := sqlite.Transaction(ctx, a.DB, func(tx *sqlite.Tx) (int, error) {
+			if _, err := inventory.ProductPhotos.Destroy(ctx, tx, step.id); err != nil {
+				return 0, err
+			}
+			// The original may be the last reference in this transaction.
+			// The other connection cannot purge until the outcome is known.
+			err := b.Sweep(ctx, time.Now().Add(time.Hour))
+			if busy, ok := errors.AsType[*driver.Error](err); !ok || busy.Code() != sqlite3.SQLITE_BUSY {
+				t.Fatalf("during detach: %v", err)
+			}
+			if step.rollback {
+				return 0, abort
+			}
+			return 0, nil
+		})
+		if step.rollback && err != abort || !step.rollback && err != nil {
+			t.Fatal(step, err)
+		}
+		if err := b.Sweep(ctx, time.Now().Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		_, err = a.Files.Stat(photo.key + "/original")
+		if step.keep && err != nil || !step.keep && !errors.Is(err, fs.ErrNotExist) {
+			t.Fatal(step, err)
+		}
+	}
+}

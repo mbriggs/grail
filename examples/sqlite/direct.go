@@ -10,9 +10,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
@@ -22,9 +22,9 @@ import (
 )
 
 type photoEdit struct {
-	Key              string
-	Editor           [32]byte
-	Product, Version int64
+	Key, Filename, Current string
+	Editor                 [32]byte
+	Product, Version       int64
 }
 
 type photoEditor struct {
@@ -65,10 +65,17 @@ var photoForm = template.Must(template.New("photo").Parse(`<!doctype html>
 <form method="post">
 <input type="hidden" name="authenticity_token" value="{{.Token}}">
 <label>Name <input required name="name" value="{{.Product.Name}}"></label>
-<label>Photo <input type="file" required name="photo" accept="image/png,image/jpeg"
+{{if .Current}}
+<input type="hidden" name="current" value="{{.Current}}">
+<figure><img src="/photos/{{.Preview}}" alt="{{.Product.ProductPhoto.Filename}}">
+<figcaption>{{.Label}}</figcaption></figure>
+{{end}}
+<label>Caption <input name="caption" value="{{with .Product.ProductPhoto}}{{.Caption}}{{end}}"></label>
+<label>Photo <input type="file" {{if not .Current}}required{{end}} name="photo" accept="image/png,image/jpeg"
  data-direct-upload-url="/products/{{.Product.ID}}/photo/{{.Product.LockVersion}}/uploads"
  data-checksum-algorithm="sha256"></label>
-<button>Save</button></form>`))
+<button>Save</button>
+{{if .Current}}<button name="remove" value="1">Remove photo</button>{{end}}</form>`))
 
 func (e photoEditor) editor(w http.ResponseWriter, r *http.Request) (int64, string) {
 	id, err := web.ID(r)
@@ -86,16 +93,33 @@ func (e photoEditor) form(w http.ResponseWriter, r *http.Request) {
 	if user == "" {
 		return
 	}
-	product, err := inventory.Products.Find(r.Context(), e.DB, id)
+	p := inventory.Products
+	product, err := p.Where(p.ID.Eq(id)).Preload(p.ProductPhoto).Take(r.Context(), e.DB)
 	if err != nil {
 		web.Failure(w, r, err)
 		return
 	}
+	var current, preview, label string
+	if row := product.ProductPhoto; row != nil {
+		now := time.Now()
+		current, err = e.edits.SignURL(photoEdit{Current: row.AccessToken, Editor: sha256.Sum256([]byte(user)), Product: id, Version: product.LockVersion}, now.Add(30*time.Minute))
+		if err == nil {
+			preview, err = e.Links.SignURL(row.AccessToken, now.Add(5*time.Minute))
+		}
+		if err != nil {
+			web.Failure(w, r, err)
+			return
+		}
+		label = row.Caption
+		if strings.TrimSpace(label) == "" {
+			label = row.Filename
+		}
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	photoForm.Execute(w, struct {
-		Product inventory.Product
-		Token   string
-	}{product, web.Token(r)})
+		Product                        inventory.Product
+		Token, Current, Preview, Label string
+	}{product, web.Token(r), current, preview, label})
 }
 
 func (e photoEditor) reserveUpload(w http.ResponseWriter, r *http.Request) {
@@ -118,7 +142,7 @@ func (e photoEditor) reserveUpload(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(400)
 		return
 	}
-	if err != nil || upload.Media != "image/png" && upload.Media != "image/jpeg" {
+	if err != nil || len(upload.Filename) > 255 || upload.Media != "image/png" && upload.Media != "image/jpeg" {
 		w.WriteHeader(422)
 		return
 	}
@@ -142,7 +166,7 @@ func (e photoEditor) reserveUpload(w http.ResponseWriter, r *http.Request) {
 		web.Failure(w, r, err)
 		return
 	}
-	link, err := e.edits.SignURL(photoEdit{photo.key, sha256.Sum256([]byte(user)), id, version}, now.Add(30*time.Minute))
+	link, err := e.edits.SignURL(photoEdit{Key: photo.key, Filename: upload.Filename, Editor: sha256.Sum256([]byte(user)), Product: id, Version: version}, now.Add(30*time.Minute))
 	if err != nil {
 		web.Failure(w, r, err)
 		return
@@ -182,13 +206,25 @@ func (e photoEditor) save(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	form := r.PostForm
-	name := strings.TrimSpace(form.Get("name"))
-	edit, err := e.edits.Verify(form.Get("photo"))
-	if err != nil || len(form["photo"]) != 1 || edit.Product != id || edit.Editor != sha256.Sum256([]byte(user)) {
+	name, nameErr := params.Scalar[string](form["name"])
+	name = strings.TrimSpace(name)
+	token := form.Get("photo")
+	existing := token == ""
+	if existing {
+		token = form.Get("current")
+	}
+	edit, err := e.edits.Verify(token)
+	if err != nil || existing != (edit.Current != "") || len(form["photo"]) > 1 || len(form["current"]) > 1 || edit.Product != id || edit.Editor != sha256.Sum256([]byte(user)) {
 		http.NotFound(w, r)
 		return
 	}
-	if len(form["name"]) != 1 || name == "" || !utf8.ValidString(name) || strings.ContainsRune(name, 0) {
+	caption, captionErr := params.Scalar[string](form["caption"])
+	remove := form.Has("remove")
+	if form.Has("caption") && captionErr != nil || len(caption) > 1024 || remove && (!existing || len(form["remove"]) != 1 || form.Get("remove") != "1") {
+		w.WriteHeader(422)
+		return
+	}
+	if nameErr != nil || name == "" {
 		w.WriteHeader(422)
 		return
 	}
@@ -198,13 +234,30 @@ func (e photoEditor) save(w http.ResponseWriter, r *http.Request) {
 		if _, err := p.Update(ctx, tx, id, edit.Version, p.Name.Set(name)); err != nil {
 			return "", err
 		}
-		row, err := e.Attach(ctx, tx, id, Photo{edit.Key})
+		if existing {
+			f := inventory.ProductPhotos
+			q := f.Where(f.ProductID.Eq(id), f.AccessToken.Eq(edit.Current))
+			var n int64
+			var err error
+			if remove {
+				n, err = q.DeleteAll(ctx, tx)
+			} else {
+				n, err = q.UpdateAll(ctx, tx, f.Caption.Set(caption))
+			}
+			if err == nil && n != 1 {
+				err = record.ErrStale
+			}
+			return "", err
+		}
+		row, err := e.Attach(ctx, tx, id, Photo{key: edit.Key, Filename: edit.Filename, Caption: caption})
 		if err != nil {
 			return "", err
 		}
 		return e.Links.SignURL(row.AccessToken, time.Now().Add(5*time.Minute))
 	})
 	switch {
+	case err == nil && existing:
+		http.Redirect(w, r, "/products/"+strconv.FormatInt(id, 10)+"/photo", http.StatusSeeOther)
 	case err == nil:
 		http.Redirect(w, r, "/photos/"+link, http.StatusSeeOther)
 	case report.Single(err) && errors.Is(err, record.ErrStale):

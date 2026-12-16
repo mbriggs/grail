@@ -411,6 +411,8 @@ type ProductPhoto struct {
 	ProductID   int64         `db:"product_id"`
 	BlobKey     string        `db:"blob_key"`
 	AccessToken string        `db:"access_token"`
+	Filename    string        `db:"filename"`
+	Caption     string        `db:"caption"`
 	Product     *Product      `db:"-" json:"-"`
 }
 
@@ -438,10 +440,14 @@ var batchesProductPhoto = record.BatchSchema[ProductPhoto]{Keys: []record.BatchK
 	"product_id":   func(row *ProductPhoto) any { return row.ProductID },
 	"blob_key":     func(row *ProductPhoto) any { return row.BlobKey },
 	"access_token": func(row *ProductPhoto) any { return row.AccessToken },
+	"filename":     func(row *ProductPhoto) any { return row.Filename },
+	"caption":      func(row *ProductPhoto) any { return row.Caption },
 }}
 
 func relationProductPhoto() sqlite.Relation[ProductPhoto] {
-	return sqlite.From[ProductPhoto]("", "product_photos", []string{"product_id", "blob_key", "access_token"}, func(row *ProductPhoto) []any { return []any{&row.ProductID, &row.BlobKey, &row.AccessToken} }).WithBatchSchema(&batchesProductPhoto).WithSnapshot(snapshotProductPhoto)
+	return sqlite.From[ProductPhoto]("", "product_photos", []string{"product_id", "blob_key", "access_token", "filename", "caption"}, func(row *ProductPhoto) []any {
+		return []any{&row.ProductID, &row.BlobKey, &row.AccessToken, &row.Filename, &row.Caption}
+	}).WithBatchSchema(&batchesProductPhoto).WithSnapshot(snapshotProductPhoto)
 }
 
 type tableProductPhoto struct {
@@ -450,6 +456,8 @@ type tableProductPhoto struct {
 	ProductID   arel.Number[*ProductPhoto, int64, int64, float64]
 	BlobKey     arel.SQLiteText[*ProductPhoto]
 	AccessToken arel.SQLiteText[*ProductPhoto]
+	Filename    arel.SQLiteText[*ProductPhoto]
+	Caption     arel.SQLiteText[*ProductPhoto]
 	Product     sqlite.Association[ProductPhoto, Product]
 }
 
@@ -458,6 +466,8 @@ var ProductPhotos = tableProductPhoto{
 	ProductID:   arel.NumericColumn[*ProductPhoto, int64, int64, float64]("product_id"),
 	BlobKey:     arel.SQLiteTextColumn[*ProductPhoto]("blob_key"),
 	AccessToken: arel.SQLiteTextColumn[*ProductPhoto]("access_token"),
+	Filename:    arel.SQLiteTextColumn[*ProductPhoto]("filename"),
+	Caption:     arel.SQLiteTextColumn[*ProductPhoto]("caption"),
 	Product: sqlite.NewAssociation("ProductPhoto.Product", relationProduct(), []string{"id"}, func(row *ProductPhoto) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ProductID)}
 	}, func(row *ProductPhoto, items []Product) {
@@ -473,13 +483,15 @@ func (opsProductPhoto) Diff(before, after *ProductPhoto) record.Diff[ProductPhot
 	record.Compare(&d, &ProductPhotos.ProductID, before.ProductID, after.ProductID)
 	record.Compare(&d, &ProductPhotos.BlobKey, before.BlobKey, after.BlobKey)
 	record.Compare(&d, &ProductPhotos.AccessToken, before.AccessToken, after.AccessToken)
+	record.Compare(&d, &ProductPhotos.Filename, before.Filename, after.Filename)
+	record.Compare(&d, &ProductPhotos.Caption, before.Caption, after.Caption)
 	return d
 }
 func defaultsProductPhoto() ProductPhoto {
-	return ProductPhoto{}
+	return ProductPhoto{Filename: "photo", Caption: ""}
 }
 
-var storeProductPhoto = sqlite.NewStore[ProductPhoto]("", "product_photos", []string{"product_id"}, []string{"product_id", "blob_key", "access_token"}, []string(nil), relationProductPhoto()).WithUniqueIndexes(
+var storeProductPhoto = sqlite.NewStore[ProductPhoto]("", "product_photos", []string{"product_id"}, []string{"product_id", "blob_key", "access_token", "filename", "caption"}, []string(nil), relationProductPhoto()).WithUniqueIndexes(
 	record.UniqueIndex{Name: "sqlite_autoindex_product_photos_1", Columns: []string{"access_token"}, Dialect: arel.SQLite, TargetSQL: "(\"access_token\" COLLATE \"BINARY\")"},
 	record.UniqueIndex{Name: "sqlite_autoindex_product_photos_2", Columns: []string{"product_id"}, Dialect: arel.SQLite, TargetSQL: "(\"product_id\" COLLATE \"BINARY\")"},
 )
@@ -573,6 +585,8 @@ func (opsProductPhoto) writePlan(row ProductPhoto, collect bool) ([]any, record.
 		}
 		record.AppendChange(&fields, &ProductPhotos.BlobKey, before.BlobKey, row.BlobKey, insert)
 		record.AppendChange(&fields, &ProductPhotos.AccessToken, before.AccessToken, row.AccessToken, insert)
+		record.AppendChange(&fields, &ProductPhotos.Filename, before.Filename, row.Filename, false)
+		record.AppendChange(&fields, &ProductPhotos.Caption, before.Caption, row.Caption, false)
 	}
 	if insert {
 		return nil, fields, nil

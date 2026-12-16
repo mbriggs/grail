@@ -31,7 +31,10 @@ type Photos struct {
 	Links *signed.Verifier[string]
 }
 
-type Photo struct{ key string }
+type Photo struct {
+	key               string
+	Filename, Caption string
+}
 
 var photoDir = regexp.MustCompile(`^photo-[A-Z2-7]{26,}$`)
 var stagedPhoto = regexp.MustCompile(`^[A-Z2-7]{26,}$`)
@@ -65,7 +68,7 @@ func (p Photos) reserve() (Photo, error) {
 	if err := p.Files.Mkdir(key, 0700); err != nil {
 		return Photo{}, err
 	}
-	return Photo{key}, nil
+	return Photo{key: key}, nil
 }
 
 type photoUpload struct {
@@ -118,9 +121,12 @@ func (p Photos) Attach(ctx context.Context, tx *sqlite.Tx, productID int64, phot
 	if _, err := p.Files.Stat(photo.key + "/original"); err != nil {
 		return inventory.ProductPhoto{}, err
 	}
+	if photo.Filename == "" {
+		photo.Filename = "photo"
+	}
 	f := inventory.ProductPhotos
 	rows, err := f.UpsertAll(ctx, tx, []record.Row[inventory.ProductPhoto]{
-		{f.ProductID.Set(productID), f.BlobKey.Set(photo.key), f.AccessToken.Set(rand.Text())},
+		{f.ProductID.Set(productID), f.BlobKey.Set(photo.key), f.AccessToken.Set(rand.Text()), f.Filename.Set(photo.Filename), f.Caption.Set(photo.Caption)},
 	}, record.UpsertOptions[inventory.ProductPhoto]{})
 	if err != nil {
 		return inventory.ProductPhoto{}, err

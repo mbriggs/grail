@@ -732,7 +732,14 @@ returns two different signed values.
   protection too. It updates the name and attaches the photo atomically.
   The redirect opens a five-minute thumbnail link.
 
-A stale edit returns 409. Reload and choose the file again. If the browser
+Return to the editor to change the caption or remove the attachment
+without uploading again. Captions are plain text up to 1,024 bytes. A
+blank caption displays the filename. Products sharing an original can
+have different captions. Each edit checks the editor, product revision
+and current attachment. Removal revokes that product's thumbnail link.
+A sweep can reclaim the original once the last removal commits.
+
+A stale edit returns 409. Reload before editing again. If the browser
 stops after reservation or PUT, the ordinary sweep removes abandoned
 directories. Keep the sweep grace period longer than both grants.
 

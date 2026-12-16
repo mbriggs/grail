@@ -34,6 +34,9 @@ The [SQLite photo editor](../examples/sqlite/direct.go) accepts Rails'
 `activestorage.js` with `data-checksum-algorithm="sha256"`. It uses three
 different [signed messages](../signed/README.md) for upload, attachment
 and viewing. Keep the upload key independent of the browser's filename.
+`ParseDirectUpload` sanitizes the optional `Filename` for display and
+excludes it from the JSON upload grant. To retain it, include it in the
+separate attachment grant and escape it when rendering HTML.
 
 1. Authenticate the metadata POST, check CSRF and bound the JSON body.
    Call `upload, err := storage.ParseDirectUpload(data, 5<<20)`. Reject

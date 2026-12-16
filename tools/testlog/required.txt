@@ -105,6 +105,8 @@ github.com/mbriggs/grail/cable.TestSharedFanout
 github.com/mbriggs/grail/cable.TestSharedCancelRetry
 github.com/mbriggs/grail/web.TestShutdownDrainsActiveRequest
 github.com/mbriggs/grail/examples/sqlite.TestSharedProductPhoto
+github.com/mbriggs/grail/examples/sqlite.TestPhotoCaptions
+github.com/mbriggs/grail/examples/sqlite.TestPhotoPurgeDuringDetach
 github.com/mbriggs/grail/examples/sqlite.TestPhotoPurgeDuringAttach
 github.com/mbriggs/grail/examples/sqlite.TestPhotoReservation
 github.com/mbriggs/grail/examples/sqlite.TestWarehouseWrites

@@ -26,7 +26,7 @@ func FuzzDirectUpload(f *testing.F) {
 		sum := sha256.Sum256([]byte(body))
 		checksum := "sha256:" + base64.StdEncoding.EncodeToString(sum[:])
 		req, err := json.Marshal(map[string]any{"blob": map[string]any{
-			"content_type": media, "checksum": checksum + extra, "byte_size": size,
+			"filename": "private/tea.png", "content_type": media, "checksum": checksum + extra, "byte_size": size,
 		}})
 		if err != nil {
 			t.Fatal(err)
@@ -40,6 +40,10 @@ func FuzzDirectUpload(f *testing.F) {
 		}
 		if extra != "" || size < 1 || size > 128 || u.Size != size || u.Digest != sum || u.Media != media {
 			t.Fatal("changed or invalid grant", u)
+		}
+		grant, err := json.Marshal(u)
+		if err != nil || u.Filename != "private-tea.png" || bytes.Contains(grant, []byte("private")) {
+			t.Fatal("display filename must stay outside the PUT grant", u, string(grant), err)
 		}
 		w := httptest.NewRecorder()
 		if err := u.Respond(w, "attach", "/put"); err != nil {

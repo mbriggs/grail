@@ -83,11 +83,11 @@ handlers for streaming and other paths where they are simpler.
   and dependency. Ship and verify each port. Keep open engine differences
   explicit and link closed items to evidence. A completed inventory alone
   does not establish parity.
-  Follow [quoted files](../COVERAGE.md#quoted-files) with an
-  independently attached blob shared between two documents. Compare
-  Action Text caption editing and plain text with Rails. Exercise
-  authorization, concurrent detach and last-reference purge against
-  [shared product photos](../examples/sqlite/README.md#shared-product-photos).
+  Extend [shared photo captions](../COVERAGE.md#shared-photo-captions)
+  to multiple figures within a rich text document. Compare Trix edits,
+  ordering and gallery plain text with Action Text. Check that removing
+  one occurrence preserves other references and that revoked attachments
+  cannot be restored by replaying an old edit.
 
 ## 4. Release readiness
 

@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -20,6 +22,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/signed"
 )
 
@@ -44,7 +47,7 @@ func TestBrowserDirectPhoto(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	product, err := inventory.Products.Find(ctx, reader.DB, 1)
-	if err != nil || product.Name != "Green tea" || product.LockVersion != 1 {
+	if err != nil || product.Name != "Green tea" || product.LockVersion != 3 {
 		t.Fatal(product, err)
 	}
 }
@@ -266,4 +269,103 @@ func TestAbandonedPhoto(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.request("PUT", ticket.Direct.URL, "", info.Media, data, 404)
+}
+
+func TestPhotoCaptions(t *testing.T) {
+	t.Parallel()
+	a, b := photoShop(t)
+	ctx := t.Context()
+	photo := a.upload(t, 32)
+	first, second := a.attach(t, 1, photo), a.attach(t, 2, photo)
+	c := newPhotoClient(t, a)
+	form := func(id string) url.Values {
+		t.Helper()
+		page := c.request("GET", "/products/"+id+"/photo", "staff", "", nil, 200)
+		match := regexp.MustCompile(`name="current" value="([^"]+)"`).FindStringSubmatch(page.Body.String())
+		if match == nil {
+			t.Fatal("no edit grant for attached photo")
+		}
+		return url.Values{"name": {"Tea " + id}, "current": {match[1]}, "caption": {"caption " + id}}
+	}
+	save := func(user, id string, values url.Values, want int) {
+		t.Helper()
+		c.request("POST", "/products/"+id+"/photo", user, "application/x-www-form-urlencoded", []byte(values.Encode()), want)
+	}
+	one, two := form("1"), form("2")
+	save("other", "1", one, 404)
+	save("staff", "2", one, 404)
+	one["caption"] = []string{"first", "second"}
+	save("staff", "1", one, 422)
+	for _, invalid := range []string{strings.Repeat("x", 1025), "bad\x00", "bad\xff"} {
+		one.Set("caption", invalid)
+		save("staff", "1", one, 422)
+	}
+	one.Set("caption", "<b>Tea & cake</b>")
+	save("staff", "1", one, 303)
+	save("staff", "1", one, 409)
+	save("staff", "2", two, 303)
+	page := c.request("GET", "/products/1/photo", "staff", "", nil, 200).Body.String()
+	if !strings.Contains(page, "&lt;b&gt;Tea &amp; cake&lt;/b&gt;") || strings.Contains(page, "<b>Tea") || strings.Contains(page, "caption 2") {
+		t.Fatal(page)
+	}
+	stale := form("1")
+	stale.Set("name", "must roll back")
+	a.attach(t, 1, a.upload(t, 48))
+	save("staff", "1", stale, 409)
+	if row, err := inventory.Products.Find(ctx, b.DB, 1); err != nil || row.Name != "Tea 1" || row.LockVersion != 1 {
+		t.Fatal("stale parent write", row, err)
+	}
+	c.request("GET", first, "", "", nil, 404)
+	if err := b.Sweep(ctx, time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	c.request("GET", second, "", "", nil, 200)
+	page = c.request("GET", "/products/2/photo", "staff", "", nil, 200).Body.String()
+	if !strings.Contains(page, "caption 2") || strings.Contains(page, "Tea &amp; cake") {
+		t.Fatal(page)
+	}
+	remove := form("2")
+	remove.Set("remove", "1")
+	save("staff", "2", remove, 303)
+	c.request("GET", second, "", "", nil, 404)
+	if err := b.Sweep(ctx, time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Files.Stat(photo.key); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("last reference retained", err)
+	}
+}
+
+func TestRailsPhotoCaptions(t *testing.T) {
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+	p, _ := photoShop(t)
+	c := newPhotoClient(t, p)
+	photo := p.upload(t, 32)
+	photo.Filename = "tea & coffee.png"
+	var inputs [][2]string
+	var got []string
+	figure := regexp.MustCompile("(?s)<figure>.*?</figure>")
+	for _, caption := range []string{"", "   ", "\u00a0", "Matcha 茶", "Tea & <b>cake</b>", `" onerror="invalid`, " leading and trailing "} {
+		photo.Caption = caption
+		p.attach(t, 1, photo)
+		page := c.request("GET", "/products/1/photo", "staff", "", nil, 200)
+		rendered := figure.FindString(page.Body.String())
+		doc, err := richtext.Parse(rendered)
+		if err != nil || doc.Text == "" {
+			t.Fatal(caption, rendered, err)
+		}
+		inputs = append(inputs, [2]string{photo.Filename, caption})
+		got = append(got, doc.Text)
+	}
+	in, err := json.Marshal(inputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/activesupport/lib", "-I"+root+"/actiontext/lib", "testdata/photo_caption.rb")
+	cmd.Stdin = bytes.NewReader(in)
+	out, err := cmd.CombinedOutput()
+	var want []string
+	if err != nil || json.Unmarshal(out, &want) != nil || !slices.Equal(got, want) {
+		t.Fatalf("Grail %q Rails %s (%v)", got, out, err)
+	}
 }

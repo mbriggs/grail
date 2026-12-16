@@ -14,9 +14,11 @@ import (
 // Sign it with a server-selected key and a short expiry. It does not
 // authorize attaching the file to a record.
 type DirectUpload struct {
-	Media  string
-	Size   int64
-	Digest [sha256.Size]byte
+	// Filename is optional display metadata. Keep it out of signed PUT URLs.
+	Filename string `json:"-"`
+	Media    string
+	Size     int64
+	Digest   [sha256.Size]byte
 }
 
 // ErrInvalidUpload indicates missing or invalid blob metadata.
@@ -29,6 +31,7 @@ var ErrInvalidUpload = errors.New("storage: invalid direct upload")
 func ParseDirectUpload(data []byte, limit int64) (DirectUpload, error) {
 	var req struct {
 		Blob struct {
+			Filename string `json:"filename"`
 			Size     int64  `json:"byte_size"`
 			Checksum string `json:"checksum"`
 			Media    string `json:"content_type"`
@@ -55,7 +58,7 @@ func ParseDirectUpload(data []byte, limit int64) (DirectUpload, error) {
 	if err != nil || len(digest) != sha256.Size || b.Checksum != "sha256:"+base64.StdEncoding.EncodeToString(digest) {
 		return DirectUpload{}, ErrInvalidUpload
 	}
-	return DirectUpload{Media: b.Media, Size: b.Size, Digest: [sha256.Size]byte(digest)}, nil
+	return DirectUpload{Filename: Filename(b.Filename), Media: b.Media, Size: b.Size, Digest: [sha256.Size]byte(digest)}, nil
 }
 
 // Respond returns the upload URL and a separate signed attachment ID

@@ -65,7 +65,7 @@ CREATE TABLE product_photos (
     product_id INTEGER PRIMARY KEY REFERENCES products ON DELETE CASCADE,
     blob_key TEXT NOT NULL,
     access_token TEXT NOT NULL UNIQUE
-) STRICT, WITHOUT ROWID
+, filename TEXT NOT NULL DEFAULT 'photo', caption TEXT NOT NULL DEFAULT '') STRICT, WITHOUT ROWID
 ;
 CREATE TABLE grail_jobs_pauses (
  queue TEXT PRIMARY KEY
@@ -247,3 +247,4 @@ INSERT INTO schema_migrations(version) VALUES (20261215235231);
 INSERT INTO schema_migrations(version) VALUES (20261215235835);
 INSERT INTO schema_migrations(version) VALUES (20261216000621);
 INSERT INTO schema_migrations(version) VALUES (20261216001752);
+INSERT INTO schema_migrations(version) VALUES (20261216003000);
