@@ -152,7 +152,8 @@ func (c *Messages) Create(ctx context.Context) (web.Response, error) {
 	if code != 0 {
 		return status(code), nil
 	}
-	payload, err := domain.Publish(ctx, c.DB, c.ref.Room, c.UserID, body, clientID, c.render(appendPost))
+	render := appendPost.Renderer(c.ViewSnapshot(), c.ApplicationHelper)
+	payload, err := domain.Publish(ctx, c.DB, c.ref.Room, c.UserID, body, clientID, render)
 	return c.respond(payload, err, c.Redirect(c.Paths.Show(c.ref.Room)))
 }
 
@@ -161,24 +162,15 @@ func (c *Messages) Update(ctx context.Context) (web.Response, error) {
 	if code != 0 {
 		return status(code), nil
 	}
-	payload, err := c.ref.Update(ctx, c.DB, body, c.render(replacePost))
+	render := replacePost.Renderer(c.ViewSnapshot(), c.ApplicationHelper)
+	payload, err := c.ref.Update(ctx, c.DB, body, render)
 	return c.respond(payload, err, c.found(c.MessagePath()))
 }
 
 func (c *Messages) Destroy(ctx context.Context) (web.Response, error) {
-	payload, err := c.ref.Destroy(ctx, c.DB, c.render(removePost))
+	render := removePost.Renderer(c.ViewSnapshot(), c.ApplicationHelper)
+	payload, err := c.ref.Destroy(ctx, c.DB, render)
 	return c.respond(payload, err, c.Redirect(c.Paths.Show(c.ref.Room)))
-}
-
-func (c *Messages) render(entry web.View[ApplicationHelper, domain.Post]) func(domain.Post) ([]byte, error) {
-	return streamRenderer(c.ViewSnapshot(), entry)
-}
-
-func streamRenderer[T any](snapshot *web.ViewSnapshot, entry web.View[ApplicationHelper, T]) func(T) ([]byte, error) {
-	return func(post T) ([]byte, error) {
-		html, err := entry.Render(snapshot, ApplicationHelper{}, post)
-		return []byte(html), err
-	}
 }
 
 func (c *Messages) respond(payload []byte, err error, html web.Response) (web.Response, error) {
@@ -203,5 +195,5 @@ func (c *Messages) respond(payload []byte, err error, html web.Response) (web.Re
 
 // RenderRemoval shares the controller's Turbo Stream template with the worker.
 func RenderRemoval() func(domain.Post) ([]byte, error) {
-	return streamRenderer(loadViews(removePost).Snapshot(), removePost)
+	return removePost.Renderer(loadViews(removePost).Snapshot(), ApplicationHelper{})
 }

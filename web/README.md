@@ -420,6 +420,12 @@ a request.
 const card web.View[ApplicationHelper, domain.Product] = "products/_card.html.grail"
 ```
 
+For a worker or a transactional broadcast, bind the snapshot once with
+`render := card.Renderer(views.Snapshot(), ApplicationHelper{})`.
+Calling `render(product)` returns owned HTML bytes or an error with no
+partial output. Use a stateless helper. The function keeps its snapshot
+across reloads, so bind it per request or job to pick up edits.
+
 Inside Show, `{% render "card", data %}` uses the same file with the
 controller as receiver. Include underscore files in embed patterns.
 Dispatch pins the current snapshot before the action starts.

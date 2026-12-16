@@ -247,3 +247,78 @@ func TestPageWithoutLayout(t *testing.T) {
 		t.Fatal("accepted missing partial")
 	}
 }
+
+type renderValue struct{ Fail bool }
+
+func (d renderValue) Text() (string, error) {
+	if d.Fail {
+		return "", errors.New("unavailable")
+	}
+	return "A&B", nil
+}
+
+func TestBoundRenderer(t *testing.T) {
+	const card web.View[catalogHelper, renderValue] = "card.html.grail"
+	files := func(prefix string) fstest.MapFS {
+		return fstest.MapFS{"card.html.grail": {Data: []byte(prefix + "{{ data.Text() }}")}}
+	}
+	views, err := web.LoadViews(files("A"), card)
+	if err != nil {
+		t.Fatal(err)
+	}
+	render := card.Renderer(views.Snapshot(), catalogHelper{})
+	if out, err := card.Renderer(nil, catalogHelper{})(renderValue{}); err == nil || out != nil {
+		t.Fatal("rendered without a snapshot", string(out), err)
+	}
+	if err := views.Reload(files("B")); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := render(renderValue{Fail: true}); err == nil || b != nil {
+		t.Fatal(string(b), err)
+	}
+	for i := 0; i < 8; i++ {
+		t.Run("reuse", func(t *testing.T) {
+			t.Parallel()
+			b, err := render(renderValue{})
+			if err != nil || string(b) != "AA&amp;B" {
+				t.Fatal(string(b), err)
+			}
+			b[0] = 'X'
+			next, err := card.Renderer(views.Snapshot(), catalogHelper{})(renderValue{})
+			if err != nil || string(next) != "BA&amp;B" || b[0] != 'X' {
+				t.Fatal(string(next), err)
+			}
+		})
+	}
+}
+
+func BenchmarkBoundRenderer(b *testing.B) {
+	views, err := web.LoadViews(catalogFiles("a"), itemCard)
+	if err != nil {
+		b.Fatal(err)
+	}
+	snapshot := views.Snapshot()
+	for _, tc := range []struct {
+		name   string
+		render func(string) ([]byte, error)
+	}{
+		{"convert", func(data string) ([]byte, error) {
+			html, err := itemCard.Render(snapshot, catalogHelper{}, data)
+			return []byte(html), err
+		}},
+		{"bound", itemCard.Renderer(snapshot, catalogHelper{})},
+	} {
+		for _, sample := range []struct{ name, suffix string }{{"small", ""}, {"message", strings.Repeat("x", 1024)}} {
+			b.Run(tc.name+"/"+sample.name, func(b *testing.B) {
+				data, want := "A&B"+sample.suffix, "a<b>A&amp;B"+sample.suffix+"</b>"
+				b.ReportAllocs()
+				for b.Loop() {
+					out, err := tc.render(data)
+					if err != nil || string(out) != want {
+						b.Fatal(string(out), err)
+					}
+				}
+			})
+		}
+	}
+}

@@ -5638,6 +5638,16 @@ covers the pool and the managed savepoint whose QueryRowContext methods
 return different types. The shared read removes manual cursor handling
 from message detail lookup.
 
+[Bound renderers](web/views_test.go) pin one snapshot, escape HTML and
+discard partial output on failure. Once binds the callback for broadcasts
+and removal jobs. Inventory binds its locations page at startup. One
+method adds 14 framework lines and removes seven net application lines.
+No generated or SQL changes. Go 1.27.5 arm64, 5,000 iterations per case,
+reduced the 1 KiB card from 3,823 B and 14 allocations to 2,741 B and 13.
+The tiny card went from 400 B and 14 allocations to 440 B and 12.
+The combined Once web, Inventory and view archives grew 0.36% against
+4f90e22 via overlay. Rebuild time was unmeasured.
+
 [Boost frames](examples/once/web/boosts_test.go) cover forged authors,
 CSRF, hidden messages, redirects and removal. Chromium checks selection,
 Escape, quick reactions and append and removal in a second session.

@@ -1,6 +1,7 @@
 package view
 
 import (
+	"bytes"
 	"fmt"
 	"html/template"
 	"io"
@@ -197,6 +198,19 @@ func (e Entry[C, D]) Render(s *Snapshot, c C, data D) (template.HTML, error) {
 		return "", err
 	}
 	return template.HTML(b.String()), nil
+}
+
+// Renderer binds a snapshot and helper for repeated rendering outside
+// a request. Each call owns its output and discards partial bytes on error.
+// The helper must be safe to reuse, including across concurrent calls.
+func (e Entry[C, D]) Renderer(s *Snapshot, helper C) func(D) ([]byte, error) {
+	return func(data D) ([]byte, error) {
+		var b bytes.Buffer
+		if err := e.Execute(&b, s, helper, data); err != nil {
+			return nil, err
+		}
+		return b.Bytes(), nil
+	}
 }
 
 // Execute writes to a caller-owned buffer. Discard it on error.

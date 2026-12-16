@@ -1,7 +1,6 @@
 package sqlite
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"embed"
@@ -54,12 +53,12 @@ var locationFiles embed.FS
 
 const locationsPage web.View[struct{}, locationPage] = "templates/locations.html.grail"
 
-var locationViews = func() *web.ViewSet {
+var renderLocations = func() func(locationPage) ([]byte, error) {
 	views, err := web.LoadViews(locationFiles, locationsPage)
 	if err != nil {
 		panic(err)
 	}
-	return views
+	return locationsPage.Renderer(views.Snapshot(), struct{}{})
 }()
 
 var stockFields = params.Permit(inventory.Products.InventoryCount).Must()
@@ -141,14 +140,14 @@ func (s Stock) locations(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page.Token = web.Token(r)
-	var out bytes.Buffer
-	if err := locationsPage.Execute(&out, locationViews.Snapshot(), struct{}{}, page); err != nil {
+	out, err := renderLocations(page)
+	if err != nil {
 		web.Failure(w, r, err)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	out.WriteTo(w)
+	w.Write(out)
 }
 
 func (page *locationPage) load(ctx context.Context, db sqlite.DB, id int64) (inventory.Product, error) {

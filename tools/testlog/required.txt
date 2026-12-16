@@ -670,3 +670,4 @@ github.com/mbriggs/grail/examples/once/web.TestBoostFrames
 github.com/mbriggs/grail/examples/once/domain.TestPermalinkSnapshot
 github.com/mbriggs/grail/examples/sqlite.TestCatalogSnapshot
 github.com/mbriggs/grail/examples/once/web.TestPortrait
+github.com/mbriggs/grail/web.TestBoundRenderer

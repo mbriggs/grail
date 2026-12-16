@@ -49,7 +49,8 @@ func (c *Boosts) Create(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return status(400), nil
 	}
-	err = c.target.Add(ctx, c.DB, input.Content, streamRenderer(c.ViewSnapshot(), appendBoost))
+	render := appendBoost.Renderer(c.ViewSnapshot(), c.ApplicationHelper)
+	err = c.target.Add(ctx, c.DB, input.Content, render)
 	if report.Single(err) && errors.Is(err, domain.ErrBoost) {
 		return status(422), nil
 	}
@@ -64,7 +65,8 @@ func (c *Boosts) Destroy(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := c.target.Remove(ctx, c.DB, id, streamRenderer(c.ViewSnapshot(), removeBoost)); err != nil {
+	render := removeBoost.Renderer(c.ViewSnapshot(), c.ApplicationHelper)
+	if err := c.target.Remove(ctx, c.DB, id, render); err != nil {
 		return nil, err
 	}
 	return c.Redirect(string(c.Paths)), nil
