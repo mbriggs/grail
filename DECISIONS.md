@@ -2515,6 +2515,13 @@ pointer leaves the intermediate field alone. Replacing a singular link
 can involve application-owned fields such as who enabled the feature.
 Require an explicit write to that row and reject `writable` on the path.
 
+A [shared intermediate](COVERAGE.md#through-a-shared-parent) can
+also be reached by following an owner's foreign key. For example,
+`Subscriptions.RoomFeaturesThroughChannel` is a collection because a
+channel can feature in many rooms. Keep this path read-only as well.
+Relinking the subscription and editing the shared channel are separate
+operations. Use explicit preload after a key change to keep SQL visible.
+
 ## Pending
 
 None.

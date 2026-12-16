@@ -106,6 +106,9 @@ func (p Through[T, M, R, D, Q]) joined() Association[T, R, D, Q] {
 // CountExpr preserves both scopes and counts repeated links unless Distinct is set.
 func (p Through[T, M, R, D, Q]) CountExpr() arel.Expr[*T, int64] {
 	a := p.joined()
+	if a.childKeys != nil {
+		return arel.ReferencedCount[*T](a.target.Query, a.source, p.owner, a.columns)
+	}
 	return arel.AssociationCount[*T](a.target.Query, a.source, p.owner, a.columns)
 }
 
@@ -118,7 +121,11 @@ func (p Through[T, M, R, D, Q]) Join(alias string) arel.Join[*T] {
 	for i, name := range p.owner {
 		field := fmt.Sprintf("_grail_owner_%d", i)
 		terms = append(terms, arel.RefAliasTerm[*R](p.base.source, p.base.columns[i], field))
-		on = append(on, arel.ForeignKeyJoinEqual[*T]("", name, alias, field))
+		if p.base.childKeys != nil {
+			on = append(on, arel.ForeignKeyJoinEqual[*T](alias, field, "", name))
+		} else {
+			on = append(on, arel.ForeignKeyJoinEqual[*T]("", name, alias, field))
+		}
 	}
 	return arel.JoinOnAs(q.Project(terms...), alias, on...)
 }

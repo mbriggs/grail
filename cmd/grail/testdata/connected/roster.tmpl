@@ -33,7 +33,12 @@ type connection = pgx.Conn
 {{end}}
 
 type counter struct {
+	{{if .SQLite}}
+	// Hide QueryRowContext so single-row reads use the counted QueryContext.
+	connection *connection
+	{{else}}
 	*connection
+	{{end}}
 	calls       int
 	beforeUsers func()
 }
@@ -67,6 +72,10 @@ func TestRoster(t *testing.T) {
 	{{end}}
 	checkChannels(t, &counter{connection: conn})
 	checkFeatures(t, &counter{connection: conn})
+	{{if not .Split}}
+	checkHome(t, &counter{connection: conn})
+	checkChannelFeatures(t, &counter{connection: conn})
+	{{end}}
 	db := &counter{connection: conn}
 	r, m := rooms.Rooms, rooms.Memberships
 	owners, err := r.Where(r.ID.Eq(1)).Order(r.TenantID.Asc()).Preload(r.Memberships.Preload(m.Room)).All(ctx, db)
@@ -313,3 +322,92 @@ func checkFeatures(t *testing.T, db *counter) {
 		t.Fatal("one owner", channel, db.calls, err)
 	}
 }
+
+{{if not .Split}}
+func checkHome(t *testing.T, db *counter) {
+	t.Helper()
+	ctx := t.Context()
+	u := rooms.Users
+	path := u.RoomFeatureThroughRoom.Where(rooms.RoomFeatures.Enabled.Eq(1))
+	users, err := u.Order(u.TenantID.Asc(), u.ID.Asc()).Preload(path).All(ctx, db)
+	if err != nil || db.calls != 2 || len(users) != 4 {
+		t.Fatal("home features", db.calls, err)
+	}
+	for _, user := range users {
+		feature := user.RoomFeatureThroughRoom
+		if user.TenantID == 1 {
+			if feature == nil || feature.Code != "News" {
+				t.Fatal("shared home", user)
+			}
+		} else if feature != nil {
+			t.Fatal("missing home or disabled feature", user)
+		}
+	}
+	dan := &users[2]
+	if dan.Name != "Dan" || dan.HomeID != nil {
+		t.Fatal("missing home", dan)
+	}
+	id := int64(2)
+	dan.HomeID = &id
+	if err := {{if .SQLite}}sqlite{{else}}record{{end}}.Preload(ctx, db, users[2:3], path); err != nil || db.calls != 3 ||
+		dan.RoomFeatureThroughRoom == nil || dan.RoomFeatureThroughRoom.Code != "NEWS" {
+		t.Fatal("changed home", dan, db.calls, err)
+	}
+	dan.HomeID = nil
+	if err := {{if .SQLite}}sqlite{{else}}record{{end}}.Preload(ctx, db, users[2:3], path); err != nil || db.calls != 3 || dan.RoomFeatureThroughRoom != nil {
+		t.Fatal("cleared home", dan, db.calls, err)
+	}
+	f := rooms.RoomFeatures
+	features, err := f.Order(f.TenantID.Asc(), f.RoomID.Asc()).Preload(f.UserThroughRoom).All(ctx, db)
+	if err != nil || len(features) != 4 || db.calls != 5 {
+		t.Fatal("room hosts", db.calls, err)
+	}
+	for i, feature := range features {
+		host := feature.UserThroughRoom
+		if host == nil || host.Name != []string{"Cam", "Cam", "Bea", "Bea"}[i] {
+			t.Fatal("host", i, host)
+		}
+	}
+}
+
+func checkChannelFeatures(t *testing.T, db *counter) {
+	t.Helper()
+	ctx := t.Context()
+	s := rooms.Subscriptions
+	path := s.RoomFeaturesThroughChannel.WhereThrough(rooms.Channels.Visible.Eq(1)).Order(rooms.RoomFeatures.RoomID.Asc())
+	q := s.Order(s.ID.Asc())
+	rows, err := q.Preload(path).All(ctx, db)
+	if err != nil || len(rows) != 6 || db.calls != 2 {
+		t.Fatal("feature preload", db.calls, err)
+	}
+	want := []int64{1, 1, 2, 0, 1, 1}
+	for i, row := range rows {
+		got := row.RoomFeaturesThroughChannel
+		if got == nil || int64(len(got)) != want[i] {
+			t.Fatal("features", i, got)
+		}
+		for j, feature := range got {
+			if feature.TenantID != row.TenantID || feature.RoomID != int64(j+1) {
+				t.Fatal("crossed channel", i, feature)
+			}
+		}
+	}
+	if n, err := path.For(rows[2]).Count(ctx, db); err != nil || n != 2 || db.calls != 3 {
+		t.Fatal("one subscription", n, db.calls, err)
+	}
+	ids, err := {{if .SQLite}}sqlite{{else}}record{{end}}.Pluck(ctx, db, s.ID.SelectFrom(q.Join(path.Join("feature"))))
+	if err != nil || !slices.Equal(ids, []int64{1, 2, 3, 3, 5, 6}) || db.calls != 4 {
+		t.Error("joined subscriptions", ids, db.calls, err)
+	}
+	counts, err := {{if .SQLite}}sqlite{{else}}record{{end}}.Pluck(ctx, db, path.CountExpr().SelectFrom(q))
+	if err != nil || !slices.Equal(counts, want) || db.calls != 5 {
+		t.Error("feature counts", counts, db.calls, err)
+	}
+	rows[0].Code = "Private"
+	if err := {{if .SQLite}}sqlite{{else}}record{{end}}.Preload(ctx, db, rows[:1], path); err != nil || db.calls != 6 ||
+		rows[0].RoomFeaturesThroughChannel == nil || len(rows[0].RoomFeaturesThroughChannel) != 0 ||
+		len(rows[4].RoomFeaturesThroughChannel) != 1 {
+		t.Fatal("changed channel", rows[0], rows[4], db.calls, err)
+	}
+}
+{{end}}

@@ -150,6 +150,11 @@ independent of the renderer's measured value.
   Rails can [replace the intermediate row](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/associations/has_one_through_association.rb).
   [D87](../DECISIONS.md#d87-when-does-a-through-path-load-a-pointer)
   keeps that write explicit.
+  [Shared parents](../COVERAGE.md#through-a-shared-parent) cover
+  [singular preloading](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/associations/has_one_through_associations_test.rb#L290-L302)
+  and [collections after a key change](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/associations/has_many_through_associations_test.rb#L1366-L1387).
+  Rails [tracks the foreign key](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/associations/through_association.rb#L92-L116)
+  for lazy refresh. Grail reads the current key on explicit lookup or preload.
   [Session lookup](../COVERAGE.md#sessions-across-tabs)
   joins one owner without a second snapshot. [Room preferences](../COVERAGE.md#room-selections)
   use an existing typed projection because the form needs three fields.

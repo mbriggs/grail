@@ -168,9 +168,11 @@ handlers for streaming and other paths where they are simpler.
   cover duplicate requests, hidden targets, stored spelling and query
   counts across packages. [Singular through reads](../COVERAGE.md#singular-through-reads)
   cover a unique intermediate row, missing and filtered targets, repeated
-  owners and ambiguous keys. Next exercise a path beginning with a
-  belongs-to edge on both engines. Include nullable references, shared
-  intermediates, collated keys and owner-scoped query counts.
+  owners and ambiguous keys. [Through a shared parent](../COVERAGE.md#through-a-shared-parent)
+  covers nullable references, shared rooms, collated channel keys and
+  owner-scoped counts. Next compare Active Support duration subtraction
+  and negation for reporting windows. Check component order, DST and
+  month boundaries, overflow and serialization across a job handoff.
 
 ## 4. Release readiness
 

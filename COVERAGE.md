@@ -809,6 +809,34 @@ exit and recovery with real transactions. It does not simulate power loss.
 [Solid Queue](job/process_loss_test.go) uses PostgreSQL in the live
 comparison and parks claims during process pruning. See [D78](DECISIONS.md#d78-what-does-a-sqlite-worker-registration-own).
 
+## Through a shared parent
+
+[Generated apps](cmd/grail/testdata/connected/roster.tmpl) on both engines
+follow a user's nullable composite home key to the room's feature. Two
+users share one home. Changing a missing home loads its feature in one
+query. Clearing the key and explicitly preloading again clears the
+pointer without SQL. Two consecutive forward edges also reach each
+featured room's host. Both page preloads take two reads each.
+
+Six subscriptions reach room features through a filtered channel.
+With SQLite BINARY subscriptions and NOCASE channels, correlating on
+the subscription side returned counts `0 0 0 0 0 1` and only one joined
+row. Comparing on the referenced side restores `1 1 2 0 1 1` and six
+joined rows. One query each checks a single owner, the joined IDs and
+the counts. Preloading the same collections takes two reads. Changing
+one subscription to a hidden channel and reloading clears its collection
+without changing the other subscriber's slice. [Generator policy](recordgen/through_test.go)
+rejects link writes through the shared parent. A separate
+[SQLite count](arel/sqlite_execution_test.go) checks both column
+affinity and collation. Tenant 1 matches the text key `1` alone even
+when `01` names a different tenant with the same channel code.
+
+[Live Active Record](cmd/grail/testdata/connected/roster.rb) checks
+the host names, changed and cleared home keys, joined subscription
+and room IDs and a change to a hidden channel on PostgreSQL. The Ruby home check follows
+Ada's deletion. Grail also checks the two owners before deletion.
+The paths stay within one package and do not write shared parents.
+
 ## Singular through reads
 
 [Generated rooms](cmd/grail/testdata/connected/roster.tmpl) on PostgreSQL

@@ -498,8 +498,9 @@ establish a shared snapshot across statements during a concurrent revoke.
   by primary key at each step. Grail callers can apply Distinct to the
   final projection when several intermediates lead to the same target.
   [Generated singular paths](../AREL.md#singular-through-reads) use
-  the same loader when both steps are singular. Paths starting with a
-  forward edge or spanning more than two edges still need composition.
+  the same loader when both steps are singular. [Forward paths](../AREL.md#starting-from-a-foreign-key) use the
+  intermediate parent's comparison rules for joins and counts. Paths
+  spanning more than two edges still need composition.
 * For existing Rails polymorphic data, identity includes the type tag.
   Rails `associations/preloader/branch.rb` groups by target class and scope.
   Its `eager_test.rb` covers missing types and preloaded links of other

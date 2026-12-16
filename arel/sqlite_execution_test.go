@@ -394,3 +394,30 @@ func TestAssociationJoinAliases(t *testing.T) {
 	_, _, err = q.BuildFor(arel.PostgreSQL)
 	must(t, err)
 }
+
+func TestReferencedCount(t *testing.T) {
+	ctx := t.Context()
+	db, err := sql.Open("sqlite", ":memory:")
+	must(t, err)
+	defer db.Close()
+	// Both SQLite rules matter. Integer affinity would match '01' too,
+	// while BINARY collation would miss 'News' entirely.
+	_, err = db.ExecContext(ctx, `CREATE TABLE channels (tenant TEXT, code TEXT COLLATE NOCASE, PRIMARY KEY(tenant,code));
+		CREATE TABLE subscriptions (tenant INTEGER, code TEXT, FOREIGN KEY(tenant,code) REFERENCES channels);
+		INSERT INTO channels VALUES ('01','News'),('1','News');
+		INSERT INTO subscriptions VALUES (1,'news')`)
+	must(t, err)
+	type subscription struct{}
+	type channel struct{}
+	foreign := []string{"tenant", "code"}
+	target := arel.From[channel]("", "channels")
+	count := arel.ReferencedCount[subscription](target, "", foreign, foreign)
+	foreign[0] = "changed"
+	query, args, err := arel.From[subscription]("", "subscriptions").Project(count).BuildFor(arel.SQLite)
+	must(t, err)
+	var n int
+	must(t, db.QueryRowContext(ctx, query, args...).Scan(&n))
+	if n != 1 {
+		t.Fatal(query, n)
+	}
+}

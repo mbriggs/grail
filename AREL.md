@@ -559,7 +559,7 @@ Direct foreign keys generate associations automatically. Declare each two-step p
 }
 ```
 
-Use the SQL owner table name and the generated Go names of two direct associations. The first step follows a reverse foreign key. A plural step makes the result a collection. The example generates TeamsThroughMemberships. The opposite direction needs a separate declaration. The Go API accepts the same declarations as variadic `recordgen.Through` arguments to `recordgen.PostgreSQL.Source` and `recordgen.SQLite.Source`.
+Use the SQL owner table name and the generated Go names of two direct associations. Each step can follow a foreign key in either direction. A plural step makes the result a collection. The example generates TeamsThroughMemberships. The opposite direction needs a separate declaration. The Go API accepts the same declarations as variadic `recordgen.Through` arguments to `recordgen.PostgreSQL.Source` and `recordgen.SQLite.Source`.
 
 ```go
 teams := People.TeamsThroughMemberships
@@ -603,9 +603,33 @@ can establish singularity for a reverse edge. Filtering a collection
 does not change its type. Update the intermediate record explicitly
 when changing the featured channel.
 
+### Starting from a foreign key
+
+A subscription can list the rooms featuring its channel. Declare
+`{"owner":"subscriptions","via":"Channel","source":"RoomFeatures"}`
+and keep all three records in the same generated package.
+
+```go
+s := Subscriptions
+features := s.RoomFeaturesThroughChannel.
+    WhereThrough(Channels.Visible.Eq(1)).
+    Order(RoomFeatures.RoomID.Asc())
+rows, err := s.Order(s.ID.Asc()).Preload(features).All(ctx, db)
+```
+
+Two reads load a page within the key batch limit. An incomplete channel
+key or an invisible channel leaves an empty slice. For a single owner,
+`features.For(subscription)` uses the current foreign key. After changing
+that key in memory, reload the field explicitly with
+`record.Preload(ctx, db, rows, features)` or its SQLite counterpart.
+A direct field read never triggers SQL.
+
+These paths are read-only. The channel may be shared by many subscribers.
+Change a subscription's channel or a room's feature explicitly.
+
 ### Link writes
 
-For a collection, to enable CreateLink and DeleteLinks, add `"writable": true` to the path and regenerate. The middle table needs two disjoint writable foreign keys with a primary key or valid unconditional unique index covering exactly their union under the same comparison rules as reverse associations. An index with extra key columns, a predicate or an expression cannot establish that guarantee. Only the original unscoped path exposes the methods. Pass a transaction to compose them with other changes.
+For a collection starting with a reverse foreign key, enable CreateLink and DeleteLinks by adding `"writable": true` to the path and regenerate. The middle table needs two disjoint writable foreign keys with a primary key or valid unconditional unique index covering exactly their union under the same comparison rules as reverse associations. An index with extra key columns, a predicate or an expression cannot establish that guarantee. Only the original unscoped path exposes the methods. Pass a transaction to compose them with other changes.
 
 ```go
 link, err := People.TeamsThroughMemberships.CreateLink(
@@ -635,7 +659,7 @@ The comparison uses the checkout at `../rails`, commit `72fd525d9c`. In `activer
 
 Run `go test -count=1 ./recordgen -run 'TestAssociations|TestThroughTypeErrors'` with GRAIL_TEST_URL set. The [generated model tests](recordgen/testdata/association_test.go) execute against PostgreSQL. The upstream Ruby suites are reference material.
 
-Grail generates two-step paths beginning with a reverse foreign key. For longer paths use nested Preload. Rails also supports explicitly declared arbitrary chains, polymorphic source types, STI, callback-driven writes, collection replacement, dependent strategies, cached targets and disabling joins. Those behaviors remain outside this implementation.
+Grail generates two-step paths. For longer paths use nested Preload. Rails also supports explicitly declared arbitrary chains, polymorphic source types, STI, callback-driven writes, collection replacement, dependent strategies, cached targets and disabling joins. Those behaviors remain outside this implementation.
 
 ## Writing rows
 
@@ -946,7 +970,7 @@ room, err := chat.Rooms.UpdateCounters(ctx, tx, roomID,
 )
 ```
 
-Use `association.Where(...)` for a filtered count. Through paths also support `WhereThrough` for the middle table and `Distinct` to count each matching target once. Ordering and preloads have no effect on the count. The generated foreign key mapping preserves composite key order and SQLite parent comparison rules. A forward reference has no collection to count and fails during SQL compilation.
+Use `association.Where(...)` for a filtered count. Through paths also support `WhereThrough` for the middle table and `Distinct` to count each matching target once. Ordering and preloads have no effect on the count. The generated foreign key mapping preserves composite key order and SQLite parent comparison rules. A direct forward reference fails during count compilation. A through path beginning with a forward reference can count its final matches.
 
 For several owners, pass a filtered relation to the generated `UpdateCountersWhere` method. Index the related keys and check the query plan before large repairs. SQLite comparisons apply parent affinity and collation, which can limit use of a child index.
 

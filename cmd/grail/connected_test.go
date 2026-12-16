@@ -35,7 +35,7 @@ const channelSchema = `
 const rosterPostgres = rosterSchema + "ALTER TABLE users ADD " + rosterHome + "; CREATE EXTENSION citext;" + channelSchema
 const rosterSeed = `INSERT INTO users VALUES (1,1,'Ada',NULL),(2,1,'Dan',NULL),(1,2,'Cam',NULL),(2,2,'Bea',NULL);
  INSERT INTO rooms VALUES(1,1,2),(2,1,2),(1,2,2),(2,2,2),(2,3,2);
- UPDATE users SET home_id=1;
+ UPDATE users SET home_id=1 WHERE name <> 'Dan';
  INSERT INTO memberships VALUES(1,1,1),(2,1,2),(1,2,2),(1,2,1),(2,2,2);
  INSERT INTO channels VALUES(1,'News',1),(2,'NEWS',1),(1,'Private',0),(2,'PRIVATE',1);
  INSERT INTO room_features VALUES(1,1,'News',1),(1,2,'Private',1),(2,1,'NEWS',0),(2,2,'NEWS',1);
@@ -105,7 +105,11 @@ func connectedPackages(t *testing.T, sqlite bool) {
 		writeTestModule(t, app.dir, "example.com/roster", root)
 		write := func(name string, data []byte) { must(os.WriteFile(app.path(name), data, 0644)) }
 		const feature = `{"owner":"rooms","via":"RoomFeature","source":"Channel"}`
-		records := `{"package":"rooms","output":"rooms/records.gen.go","through":[` + feature + `,{"owner":"rooms","via":"Memberships","source":"User"}]}`
+		records := `{"package":"rooms","output":"rooms/records.gen.go","through":[` + feature + `,
+    {"owner":"rooms","via":"Memberships","source":"User"},
+    {"owner":"users","via":"Room","source":"RoomFeature"},
+    {"owner":"room_features","via":"Room","source":"User"},
+    {"owner":"subscriptions","via":"Channel","source":"RoomFeatures"}]}`
 		owner := "rooms"
 		if split {
 			records = `{"package":"rooms","output":"rooms/records.gen.go","tables":["rooms","memberships","channels","room_features"],"through":[` + feature + `]},{"package":"people","output":"people/records.gen.go"}`

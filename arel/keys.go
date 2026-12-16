@@ -279,11 +279,11 @@ func InTuples[T any](columns []Expr[T, any], keys [][]any) Predicate[T] {
 }
 
 //go:noinline
-func assocCountNode(q selectCore, src string, parent, foreign []string) node {
-	parent, foreign = slices.Clone(parent), slices.Clone(foreign)
+func assocCountNode(q selectCore, src string, owner, related []string, forward bool) node {
+	owner, related = slices.Clone(owner), slices.Clone(related)
 	return func(c *compiler, outer string) {
-		if len(parent) == 0 || len(parent) != len(foreign) || outer == "" || c.dialect.sameAlias(outer, src) {
-			c.err = fmt.Errorf("arel: expected a reverse association with complete parent keys")
+		if len(owner) == 0 || len(owner) != len(related) || outer == "" || c.dialect.sameAlias(outer, src) {
+			c.err = fmt.Errorf("arel: expected complete association keys")
 			return
 		}
 		if q.joinsAlias(c.dialect, outer) {
@@ -296,8 +296,12 @@ func assocCountNode(q selectCore, src string, parent, foreign []string) node {
 			child.alias = q.freeAlias(c.dialect, "_grail_child", src)
 		}
 		filters := slices.Clip(child.filters)
-		for i, key := range parent {
-			filters = append(filters, fkEqualPred(keyNode(outer, key), keyNode(src, foreign[i])))
+		for i, key := range owner {
+			parent, referencing := keyNode(outer, key), keyNode(src, related[i])
+			if forward {
+				parent, referencing = referencing, parent
+			}
+			filters = append(filters, fkEqualPred(parent, referencing))
 		}
 		child.filters = filters
 		c.WriteByte('(')
@@ -309,7 +313,13 @@ func assocCountNode(q selectCore, src string, parent, foreign []string) node {
 // AssociationCount counts matching rows for the current outer row. The
 // correlation belongs inside the scoped query so DISTINCT applies per owner.
 func AssociationCount[T, R any](q Select[R], source string, parent, foreign []string) Expr[T, int64] {
-	return Expr[T, int64]{write: assocCountNode(q.core, source, parent, foreign)}
+	return Expr[T, int64]{write: assocCountNode(q.core, source, parent, foreign, false)}
+}
+
+// ReferencedCount correlates a through query whose outer row holds the
+// foreign key. SQLite must compare using the intermediate parent's rules.
+func ReferencedCount[T, R any](q Select[R], source string, foreign, parent []string) Expr[T, int64] {
+	return Expr[T, int64]{write: assocCountNode(q.core, source, foreign, parent, true)}
 }
 
 //go:noinline

@@ -107,14 +107,14 @@ func (g *generator) addThrough(tables []schema.Table, paths []Through) error {
 		}
 		owner := tables[i]
 		first, ok := direct(owner, p.Via)
-		if !ok || first.forward {
-			return fmt.Errorf("through %v: expected a reverse association on %s", key, owner.Name)
+		if !ok {
+			return fmt.Errorf("through %v: unknown association %s on %s", key, p.Via, owner.Name)
 		}
 		second, ok := direct(first.target, p.Source)
 		if !ok {
 			return fmt.Errorf("through %v: unknown association %s on %s", key, p.Source, first.target.Name)
 		}
-		if second.forward && id(second.target) == id(owner) && slices.Equal(first.remote, second.local) && slices.Equal(first.local, second.remote) {
+		if !first.forward && second.forward && id(second.target) == id(owner) && slices.Equal(first.remote, second.local) && slices.Equal(first.local, second.remote) {
 			return fmt.Errorf("through %v: %s reverses %s", key, p.Source, p.Via)
 		}
 		many := first.many || second.many
@@ -128,7 +128,7 @@ func (g *generator) addThrough(tables []schema.Table, paths []Through) error {
 				name = GoName(second.target.Name)
 			}
 		}
-		a := association{name: name + "Through" + first.name, target: second.target, local: first.local, remote: first.remote, many: many, via: &through{first.target, second, p.Writable}}
+		a := association{name: name + "Through" + first.name, target: second.target, local: first.local, remote: first.remote, many: many, forward: first.forward, via: &through{first.target, second, p.Writable}}
 		if p.Writable && !a.canWrite(owner) {
 			return fmt.Errorf("through %v: writes require independent writable foreign keys whose union is a primary or unconditional unique key with matching equality on %s", key, first.target.Name)
 		}
@@ -140,7 +140,7 @@ func (g *generator) addThrough(tables []schema.Table, paths []Through) error {
 func (a association) model() string { return singular(a.target) }
 
 func (a association) canWrite(owner schema.Table) bool {
-	if a.via == nil || !a.via.source.forward {
+	if a.forward || a.via == nil || !a.via.source.forward {
 		return false
 	}
 	for _, col := range a.via.source.local {

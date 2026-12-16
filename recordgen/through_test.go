@@ -44,6 +44,10 @@ func TestThroughPolicy(t *testing.T) {
 	if _, err := recordgen.Source("chat", tables, bad); err == nil || !strings.Contains(err.Error(), "User reverses Messages") {
 		t.Fatalf("accepted a path directly back to its owner: %v", err)
 	}
+	shared := recordgen.Through{Owner: "messages", Via: "User", Source: "Messages", Writable: true}
+	if _, err := recordgen.Source("chat", tables, shared); err == nil || !strings.Contains(err.Error(), "writes require") {
+		t.Fatalf("allowed writes through a shared parent: %v", err)
+	}
 	path.Writable = true
 	for _, idx := range []schema.Index{
 		{Unique: true, Valid: true, NonstandardEquality: true, Columns: []string{"room_id", "user_id"}},
