@@ -17,7 +17,9 @@ type Document struct {
 func (Document) String() string     { return "richtext.Document[redacted]" }
 func (d Document) GoString() string { return d.String() }
 
-// Scan verifies attachment signatures without granting access to their
+// Scan accepts action-text-attachment tags and Trix figures with a signed
+// sgid in data-trix-attachment. It discards submitted presentation details
+// and verifies attachment signatures without granting access to their
 // targets. Pass a local verifier. Any verification error rejects that slot.
 // Bound input size before scanning. The document retains the original
 // source when it contains references.

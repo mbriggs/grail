@@ -152,6 +152,7 @@ github.com/mbriggs/grail/examples/campfire.TestRoomFormSubmissions
 github.com/mbriggs/grail/examples/campfire.TestRoomInvolvement
 github.com/mbriggs/grail/examples/campfire/chat.TestMessageRevision
 github.com/mbriggs/grail/examples/campfire/web.TestAssetDeployment
+github.com/mbriggs/grail/examples/campfire/web.TestInlineReferences
 github.com/mbriggs/grail/examples/campfire/web.TestEditDocument
 github.com/mbriggs/grail/examples/campfire/web.TestDocumentHead
 github.com/mbriggs/grail/examples/campfire/web.TestListDocuments
@@ -303,6 +304,7 @@ github.com/mbriggs/grail/richtext.TestFilteredText
 github.com/mbriggs/grail/richtext.TestRepairedEdits
 github.com/mbriggs/grail/richtext.TestStoredTreeRepair
 github.com/mbriggs/grail/richtext.TestSlotText
+github.com/mbriggs/grail/richtext.TestTrixFigure
 github.com/mbriggs/grail/schema.TestInspect
 github.com/mbriggs/grail/schema/sqlite.TestCatalogOrder
 github.com/mbriggs/grail/schema/sqlite.TestIndexTargetMismatch

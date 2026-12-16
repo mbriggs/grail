@@ -3041,6 +3041,39 @@ separate overlapping work from later replays.
 | Migration tasks | rails/activerecord and rails/railties | [Task coverage and gaps](MIGRATIONS.md) |
 | Request and application flows | rails/guides and once-campfire | [Stockroom](examples/store/README.md) and [Campfire port ledger](examples/campfire/PORT.md) |
 
+## Trix figure import
+
+[Action Text's Trix adapter](examples/campfire/testdata/inline.rb)
+converts a stored quotation with repeated signed references to editable
+figures and back. [Campfire](examples/campfire/web/inline_test.go)
+imports those figures and compares canonical markup, editor labels and
+plain text. The Go reader accepts a figure's `data-trix-attachment`
+JSON with an exact `sgid` key. Rails also merges composed attributes.
+Grail takes no identity from that second object and discards supplied
+filenames, captions, content, URLs and child markup. Before this change
+an ordinary parse retained the forged caption and scanning could pick
+up a nested reference. [Adversarial figures](richtext/slot_test.go)
+include duplicate keys, invalid types, trailing data and nested slots.
+[Visibility fuzzing](richtext/reference_test.go) pairs a signed Trix
+figure with a forged native slot and changes permissions twice.
+
+A PostgreSQL post containing just a custom emoji figure stores one
+canonical tag and a search placeholder. A mixed post goes through
+[Chromium](examples/campfire/testdata/inline.mjs), edit, save, search
+and socket replay across membership removal and image deletion.
+The same standalone post renders with a nil fragment store both before
+and after deletion, requiring shared-cache bypass on both paths.
+This covers the Campfire editor and an application image, leaving Trix
+JavaScript editing, uploaded blob previews and galleries open.
+
+A temporary overlay measured a one-slot Scan and Stored with a fixed
+verifier and label on Go 1.27.3 darwin/arm64. Native input used 112
+allocations and 18,600 bytes before and after. Trix used 116 allocations
+and about 19,080 bytes. Concurrent verification made timings too noisy
+to compare. Building Campfire with `-buildvcs=false` grew the executable
+from 54,198,498 to 54,198,610 bytes. No generated code, schema or new
+public API was needed.
+
 ## Mail boundaries
 
 [Stockroom delivery](examples/store/README.md#preview-and-delivery)

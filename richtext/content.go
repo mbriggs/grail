@@ -4,6 +4,7 @@ package richtext
 
 import (
 	"bytes"
+	"encoding/json/v2"
 	"errors"
 	"html/template"
 	"net/url"
@@ -119,7 +120,29 @@ func (w *writer) write(n *html.Node, parent *position) error {
 	var end string
 	switch n.Data {
 	case "action-text-attachment":
-		return w.slot(n)
+		for _, a := range n.Attr {
+			if a.Namespace == "" && a.Key == "sgid" {
+				return w.slot(a.Val)
+			}
+		}
+		return w.slot("")
+	case "figure":
+		for _, a := range n.Attr {
+			if a.Namespace == "" && a.Key == "data-trix-attachment" {
+				// Only the signed identity crosses the editor boundary.
+				// Invalid JSON must not expose fallback children as slots.
+				var ref struct {
+					SGID string `json:"sgid"`
+				}
+				if w.attachment == nil {
+					return nil
+				}
+				if json.Unmarshal([]byte(a.Val), &ref) != nil {
+					return w.slot("")
+				}
+				return w.slot(ref.SGID)
+			}
+		}
 	case "article", "aside", "footer", "header", "main", "nav", "section":
 		// Count children in the output list so editing the saved HTML
 		// preserves numbering after these wrappers disappear.
@@ -134,7 +157,7 @@ func (w *writer) write(n *html.Node, parent *position) error {
 		if parent.sibling > 1 {
 			w.text = append(w.text, '\t')
 		}
-	case "table", "tbody", "thead", "tfoot", "figure":
+	case "table", "tbody", "thead", "tfoot":
 	case "ul", "ol":
 		if p.lists > 0 {
 			w.text = append(w.text, '\n')
@@ -181,16 +204,9 @@ func (w *writer) writeText(s string) {
 }
 
 // Never visit an attachment's children or reuse its presentation attributes.
-func (w *writer) slot(n *html.Node) error {
+func (w *writer) slot(token string) error {
 	if w.attachment == nil {
 		return nil
-	}
-	var token string
-	for _, a := range n.Attr {
-		if a.Namespace == "" && a.Key == "sgid" {
-			token = a.Val
-			break
-		}
 	}
 	value, err := w.attachment(token)
 	if err != nil {

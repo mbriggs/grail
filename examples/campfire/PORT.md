@@ -826,8 +826,9 @@ reference at startup and removes that attribute from the submission
 copy. Adding the attribute to the server's editor output instead caused
 Action Text to preserve it in storage during the live comparison.
 
-[The test](web/inline_test.go) stores a paragraph with two mentions of
-the same member and one custom emoji through User.Post. [Chromium](testdata/inline.mjs) edits the surrounding text in
+[The test](web/inline_test.go) stores a block with two mentions of
+the same member and one custom emoji imported from a Trix figure
+through User.Post. [Chromium](testdata/inline.mjs) edits the surrounding text in
 the actual edit frame using editor.js. Backspace removes a repeated
 mention as one unit and undo restores the signed IDs in order. A lone
 mention survives submission without acquiring a block wrapper.
@@ -840,8 +841,10 @@ token and resubmits a stale edit after membership removal.
 [Action Text](testdata/inline.rb) resolves the same signed GlobalIDs,
 strips editor children and converts a quotation with repeated slots
 to plain text using Campfire's user and emoji labels. The comparison
-covers Action Text minification and fragment conversion, excluding Trix
-and Rails view partials. Grail additionally discards supplied captions,
+runs the Rails Trix editor adapter in both directions. Grail reads the
+signed figure identity and writes its own editor markup. The browser
+uses Campfire's editor. Rails view partials and the Trix JavaScript
+client remain outside this comparison. Grail additionally discards supplied captions,
 content and URLs. A forged token or unavailable target becomes plain
 `[unavailable]`. A remaining viewer sees the fallback after deletion of
 the emoji and removal of the mentioned member. A viewer removed from the

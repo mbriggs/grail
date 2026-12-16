@@ -140,11 +140,15 @@ func compareInline(t *testing.T, root string, browser bool) {
 	}
 	var rails struct {
 		inlineResult
-		Stored, Text string
+		Stored, Text, Trix, Canonical string
 	}
 	if err := json.Unmarshal(out, &rails); err != nil || !slices.Equal(got.Labels, rails.Labels) || !slices.Equal(got.Mentions, rails.Mentions) ||
-		rails.Stored != quote.stored(t) || rails.Text != editor.Text {
+		rails.Stored != quote.stored(t) || rails.Text != editor.Text || rails.Canonical != rails.Stored {
 		t.Fatalf("Go %+v Rails %s (%v)", got, out, err)
+	}
+	imported := inlineLookup(t, db, v, 1, rails.Trix)
+	if !strings.Contains(rails.Trix, "data-trix-attachment") || imported.stored(t) != rails.Canonical || imported.editor(t) != editor {
+		t.Fatal("Trix and canonical editors disagree", rails.Trix)
 	}
 }
 
@@ -263,7 +267,8 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 	tag := func(token string) string {
 		return `<action-text-attachment sgid="` + token + `"></action-text-attachment>`
 	}
-	source := `<p>Hello<action-text-attachment sgid="` + ada + `" url="spoof" caption="spoof" content="spoof"><b>spoof</b>` + tag(bea) + `</action-text-attachment>today ` + tag(wave) + " " + tag(ada) + " " + tag(bea) + invalid + "</p>"
+	figure := `<figure data-trix-attachment='{"sgid":"` + wave + `","url":"spoof","filename":"spoof","content":"spoof"}' data-trix-attributes='{"caption":"spoof"}'><figcaption>spoof</figcaption></figure>`
+	source := `<div>Hello<action-text-attachment sgid="` + ada + `" url="spoof" caption="spoof" content="spoof"><b>spoof</b>` + tag(bea) + `</action-text-attachment>today ` + figure + " " + tag(ada) + " " + tag(bea) + invalid + "</div>"
 	lookup := func(body string) inlineResult {
 		t.Helper()
 		db.calls.Store(0)
@@ -275,16 +280,41 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 	}
 	r := lookup(source)
 	canonical := r.stored(t)
-	want := `<p>Hello` + tag(ada) + "today " + tag(wave) + " " + tag(ada) + " " + strings.Repeat("[unavailable]", 3) + "</p>"
+	want := `<div>Hello` + tag(ada) + "today " + tag(wave) + " " + tag(ada) + " " + strings.Repeat("[unavailable]", 3) + "</div>"
 	if canonical != want {
 		t.Fatalf("stored markup %s", canonical)
 	}
 	display := lookup(canonical).display(t)
-	if display.Text != "Hello@Ada <&>today :wave: @Ada <&> "+strings.Repeat("[unavailable]", 3) || string(display.HTML) != "<p>Hello@Ada &lt;&amp;&gt;today :wave: @Ada &lt;&amp;&gt; "+strings.Repeat("[unavailable]", 3)+"</p>" {
+	if display.Text != "Hello@Ada <&>today :wave: @Ada <&> "+strings.Repeat("[unavailable]", 3) || string(display.HTML) != "<div>Hello@Ada &lt;&amp;&gt;today :wave: @Ada &lt;&amp;&gt; "+strings.Repeat("[unavailable]", 3)+"</div>" {
 		t.Fatal(display)
 	}
 	viewer := chat.User{ID: 3}
 	post := func(body string) chat.Post { return chat.Post{Body: body, Rich: true, Attachables: v} }
+	// Import a file figure without any native attachment tag. A submitted
+	// preview and caption never supply the image or its search text.
+	file, err := viewer.Post(ctx, db, 1, post(figure))
+	if err != nil || file.BodyHtml != tag(wave) || file.Body != "#" {
+		t.Fatal(file.BodyHtml, file.Body, err)
+	}
+	checkFile := func(want string) {
+		t.Helper()
+		file.Creator = &viewer
+		file.Boosts = []chat.Boost{}
+		p := conversation{Messages: []chat.Message{file}}
+		if err := p.prepareBodies(ctx, db, v); err != nil {
+			t.Fatal(err)
+		}
+		card, err := p.articleCard(file, false, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// A cache read or write would fail with a nil fragment store.
+		html, err := card.render(messageViews.Snapshot(), nil)
+		if err != nil || !strings.Contains(string(html), want) || strings.Contains(string(html), wave) || strings.Contains(string(html), "spoof") {
+			t.Fatal(html, err)
+		}
+	}
+	checkFile(`alt=":wave:"`)
 	only, err := viewer.Post(ctx, db, 1, post(tag(ada)))
 	if err != nil || only.SearchDocument == nil || !only.SearchDocument.Valid || len(only.SearchDocument.Lexemes) != 0 {
 		t.Fatal("expected a storable mention with no search terms", err)
@@ -378,6 +408,7 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 	if _, err := chat.Memberships.Where(chat.Memberships.UserID.Eq(1)).DeleteAll(ctx, db); err != nil {
 		t.Fatal(err)
 	}
+	checkFile(chat.Unavailable)
 	if after := replacement(row); strings.Contains(after, "@Ada") || strings.Contains(after, ":wave:") || strings.Count(after, "[unavailable]") != 6 {
 		t.Fatal(after)
 	}
@@ -388,7 +419,7 @@ func exerciseInline(t *testing.T, db *countedQueries, v *signed.Verifier[string]
 		t.Fatal(r.Mentions)
 	}
 	for _, got := range []richtext.Content{r.editor(t), r.display(t)} {
-		if got.Text != "Edited[unavailable]today [unavailable] [unavailable] "+strings.Repeat("[unavailable]", 3) || string(got.HTML) != "<p>"+got.Text+"</p>" {
+		if got.Text != "Edited[unavailable]today [unavailable] [unavailable] "+strings.Repeat("[unavailable]", 3) || string(got.HTML) != "<div>"+got.Text+"</div>" {
 			t.Fatal(got)
 		}
 	}

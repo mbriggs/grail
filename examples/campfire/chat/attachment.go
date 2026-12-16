@@ -31,6 +31,11 @@ type preparedPost struct {
 	remove            bool
 }
 
+func hasAttachments(body string) bool {
+	body = strings.ToLower(body)
+	return strings.Contains(body, "<action-text-attachment") || strings.Contains(body, "data-trix-attachment")
+}
+
 // Parse and resize before acquiring a room lock.
 func (p Post) prepare() (preparedPost, error) {
 	var result preparedPost
@@ -38,7 +43,7 @@ func (p Post) prepare() (preparedPost, error) {
 		return result, ErrBody
 	}
 	result.text = p.Body
-	if p.Rich && p.Attachables != nil && strings.Contains(strings.ToLower(p.Body), "<action-text-attachment") {
+	if p.Rich && p.Attachables != nil && hasAttachments(p.Body) {
 		doc, err := richtext.Scan(p.Body, p.Attachables.Verify)
 		if err != nil {
 			return result, ErrBody

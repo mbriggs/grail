@@ -1,6 +1,7 @@
 package richtext
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -51,6 +52,41 @@ func TestSlotText(t *testing.T) {
 		plain, err := Parse(string(shown.HTML))
 		if err != nil || shown != plain || shown.Text != "aName!" {
 			t.Errorf("display %q, parsed %q: %v", shown, plain, err)
+		}
+	}
+}
+
+func TestTrixFigure(t *testing.T) {
+	const canonical = `<action-text-attachment sgid="ok"></action-text-attachment>`
+	for _, tc := range []struct{ payload, id string }{
+		{`{"sgid":"ok","filename":"spoof","url":"spoof","content":"spoof"}`, "visible"},
+		{`{"sgid":"wrong"}`, ""},
+		{`{"sgid":"wrong","sgid":"ok"}`, ""},
+		{`{"SGID":"ok"}`, ""},
+		{`{"sgid":"ok"}!`, ""},
+		{`{"sgid":123}`, ""},
+		{`{}`, ""},
+	} {
+		input := `<figure data-trix-attachment='` + tc.payload + `' data-trix-attributes='{"sgid":"ok","caption":"spoof"}'><figcaption>spoof</figcaption>` + canonical + `</figure>`
+		doc, err := Scan(input, func(token string) (string, error) {
+			if token == "ok" {
+				return "visible", nil
+			}
+			return "", errors.New("invalid")
+		})
+		if ids := doc.References(); err != nil || len(ids) != 1 || ids[0] != tc.id {
+			t.Fatalf("%s: %q %v", tc.payload, ids, err)
+		}
+		if plain, err := Parse(input); err != nil || plain != (Content{}) {
+			t.Fatal(plain, err)
+		}
+		want := "missing"
+		if tc.id != "" {
+			want = canonical
+		}
+		stored, _, err := doc.Stored(map[string]string{"visible": "photo.jpg"}, "missing", "#")
+		if err != nil || stored != want {
+			t.Fatal(stored, err)
 		}
 	}
 }

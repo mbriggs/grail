@@ -29,7 +29,8 @@ func FuzzReferenceVisibility(f *testing.F) {
 		slot := func(s string) string {
 			return `<action-text-attachment sgid="` + s + `" caption="spoof">fake</action-text-attachment>`
 		}
-		doc, err := Scan(slot(token)+slot(token+"x"), v.Verify)
+		figure := `<figure data-trix-attachment='{"sgid":"` + token + `","filename":"spoof"}'>fake</figure>`
+		doc, err := Scan(figure+slot(token+"x"), v.Verify)
 		if err != nil {
 			t.Fatal(err)
 		}

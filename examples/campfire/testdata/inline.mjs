@@ -30,7 +30,7 @@ try {
   assert.deepEqual(await tokens(), original)
   await editor.evaluate(field => {
     const range = document.createRange()
-    const text = field.querySelector("p").firstChild
+    const text = field.firstElementChild.firstChild
     range.setStart(text, 0)
     range.setEnd(text, 5)
     getSelection().removeAllRanges()

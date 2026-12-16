@@ -83,11 +83,11 @@ handlers for streaming and other paths where they are simpler.
   and dependency. Ship and verify each port. Keep open engine differences
   explicit and link closed items to evidence. A completed inventory alone
   does not establish parity.
-  After [ticket attachments](../COVERAGE.md#ticket-attachments), follow
-  an inline file through Action Text editing, storage and display. Compare
-  editor markup and plain text with Rails. Check forged presentation
-  attributes, missing files and revoked access on redisplay, including
-  cached fragments. Keep trusted rendering separate from inbound HTML.
+  Extend [signed figure import](../COVERAGE.md#trix-figure-import)
+  from custom emoji to uploaded files. Compare Action Text's blob
+  filename and caption behavior with an authorized preview. Check
+  replacement, deletion, stale editor submission and revocation with
+  a warm cache. Keep file access independent of the submitted markup.
 
 ## 4. Release readiness
 
