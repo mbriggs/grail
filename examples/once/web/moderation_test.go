@@ -138,7 +138,7 @@ func TestPeopleVisibility(t *testing.T) {
 	admin.SetCookie(&http.Cookie{Name: "session_token", Value: token})
 	member := webtest.New(t, handler, origin)
 	member.SetCookie(signInForTest(t, db))
-	_, err = db.Exec(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<499)
+	_, err = db.Exec(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<500)
  INSERT INTO users(name,email_address,password_digest,status)
  SELECT 'Zed',n||'@example.org','private',CASE n WHEN 499 THEN 'banned' ELSE 'active' END FROM seq`)
 	if err != nil {
@@ -150,10 +150,10 @@ func TestPeopleVisibility(t *testing.T) {
 		count  int
 		next   bool
 	}{
-		{admin, "", 500, true}, {admin, "?page=2", 1, false}, {member, "", 500, false}, {member, "?page=2", 0, false},
+		{admin, "", 501, true}, {admin, "?page=2", 1, false}, {member, "", 501, false}, {member, "?page=2", 0, false},
 	} {
 		body := test.client.Get("/account/users"+test.page, 200).Body.String()
-		if strings.Count(body, "<li>") != test.count || strings.Contains(body, "Next page") != test.next || strings.Contains(body, "@example.org") || strings.Contains(body, "private") {
+		if strings.Contains(body, "Administrators") != (test.page == "") || strings.Contains(body, `loading="lazy"`) != test.next || strings.Count(body, "<li>") != test.count || strings.Contains(body, "Next page") != test.next || strings.Contains(body, "@example.org") || strings.Contains(body, "private") {
 			t.Fatalf("unexpected directory on %s: %d", test.page, strings.Count(body, "<li>"))
 		}
 	}

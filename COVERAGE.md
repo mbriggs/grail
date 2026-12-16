@@ -5606,12 +5606,17 @@ subscription now drives the timer, including duplicate disconnects.
 
 [Account membership](examples/once/web/moderation_test.go) checks role
 changes, rollback on losing the last administrator, session revocation,
-direct history and reuse of a removed member’s email. Six Once tests
-passed 37 assertions. Grail also rejects unknown roles and protects the
-last administrator even on direct requests.
+direct history and reuse of a removed member’s email. Seven Once tests
+passed 41 assertions. Grail also rejects unknown roles and protects the
+last administrator even on direct requests. Chromium checks that one
+administrator and 1,001 distinct members appear across three lazy frames
+and that the next page works without JavaScript. Once replaces a stream
+placeholder. Grail serves the same HTML page to frames and ordinary links.
+Counting administrators toward the 500-member limit in a Go overlay made
+the first page lose one member and failed TestPeopleVisibility.
 
 [Moderation](examples/once/web/moderation_test.go) covers address scope,
-session revocation, 501 directory entries and rollback on enqueue or
+session revocation, 502 directory entries and rollback on enqueue or
 broadcast failure. The Once models, controllers and disconnected-reader
 cases passed 87 assertions across 18 tests. Chromium checks live and
 reconnected readers. Grail denies self-bans and deletes up to 50 posts

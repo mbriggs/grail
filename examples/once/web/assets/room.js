@@ -1,7 +1,4 @@
-import {Turbo, cable} from "./turbo.min.js"
-
-// Keep normal navigation outside message frames.
-Turbo.session.drive = false
+import {Turbo, cable} from "./frames.js"
 
 const timeline = document.querySelector("[data-stream]")
 const consumer = await cable.getConsumer()

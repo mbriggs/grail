@@ -39,6 +39,14 @@ func TestBrowserCampfire(t *testing.T) {
 			}
 			return
 		}
+		if r.Method == "POST" && r.URL.Path == "/directory" {
+			if _, err := db.ExecContext(r.Context(), `WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<1001)
+ INSERT INTO users(name,email_address,password_digest)
+ SELECT printf('Visitor %04d',n),n||'@example.org','unused' FROM seq`); err != nil {
+				http.Error(w, err.Error(), 500)
+			}
+			return
+		}
 		var link string
 		sender := domain.PasswordMailer{Origin: "https://campfire.example", From: "team@example.org", Deliver: func(_ context.Context, m mailer.Message) error {
 			_, link, _ = strings.Cut(m.Body, "https://campfire.example")

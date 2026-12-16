@@ -135,8 +135,7 @@ its required regressions until the replacement passes equivalent checks.
 - [ ] Compare mention notifications, quoted previews, attachments,
   lost acknowledgements across navigation and mobile keyboards.
   Extend member deactivation to saved searches and push subscriptions
-  when those features land. Compare directory pagination with Once's
-  member-only Turbo pages and separate administrator list.
+  when those features land.
   Extend [ban cleanup](../examples/once/web/moderation_test.go) to
   attachments, search and boosts as they land.
   Extend the [room cleanup regression](../examples/once/domain/destroy_room_test.go)

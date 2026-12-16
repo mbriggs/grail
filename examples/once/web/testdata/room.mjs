@@ -314,6 +314,27 @@ try {
   admin.once("dialog",d=>d.accept())
   await admin.getByRole("button",{name:"Remove Grace"}).click()
   await admin.getByRole("link",{name:"Grace"}).waitFor({state:"detached"})
+  assert.ok((await context.request.post(process.argv[3]+"/directory")).ok())
+  await admin.goto(new URL("/account/edit",page.url()).href)
+  for (const [last,next] of [["0500","0501"],["1000","1001"]]) {
+    const link = name => admin.getByRole("link",{name:"Visitor "+name})
+    assert.equal(await link(next).count(),0)
+    await link(last).scrollIntoViewIfNeeded()
+    await link(next).waitFor()
+  }
+  const profiles = await admin.locator('a[href^="/users/"]').evaluateAll(links => links.map(a => a.href))
+  assert.equal(profiles.length,1002)
+  assert.equal(new Set(profiles).size,1002)
+  assert.equal(await admin.getByRole("heading",{name:"Members"}).count(),1)
+  await admin.getByRole("link",{name:"Visitor 1001"}).click()
+  await admin.getByRole("button",{name:"Ban Visitor 1001"}).waitFor()
+
+  const plain = await browser.newPage({javaScriptEnabled:false,storageState:await context.storageState()})
+  await plain.goto(new URL("/account/edit",page.url()).href)
+  await plain.getByRole("link",{name:"Next page"}).click()
+  await plain.waitForURL("**/account/users?page=2")
+  await plain.getByRole("link",{name:"Visitor 0501"}).waitFor()
+  assert.equal(await plain.getByRole("heading",{name:"Administrators"}).count(),0)
 } finally {
   await browser.close()
 }

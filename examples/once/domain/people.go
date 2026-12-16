@@ -18,20 +18,33 @@ const visiblePeople = `
 
 type PeoplePage struct {
 	Admins, Members []Person
-	Next            int64
+	Page, Next      int64
 }
+
+func (p PeoplePage) HasAdmins() bool  { return len(p.Admins) > 0 }
+func (p PeoplePage) HasMembers() bool { return len(p.Members) > 0 }
 
 func People(ctx context.Context, db *sql.DB, viewer, page int64) (PeoplePage, error) {
 	const size = 500
-	rows, err := db.QueryContext(ctx, `SELECT u.id,u.name,u.status='banned',u.role='administrator',viewer.role='administrator' AND viewer.id<>u.id AND u.status='active'`+visiblePeople+
-		" ORDER BY u.role,lower(u.name),u.id LIMIT ? OFFSET ?", viewer, size+1, (page-1)*size)
+	// Count only members towards the page size. Read both groups from one
+	// snapshot so a concurrent role change cannot duplicate or hide a user.
+	rows, err := db.QueryContext(ctx, `WITH visible AS (
+ SELECT u.id,u.name,u.role,u.status='banned' AS banned,
+        viewer.role='administrator' AND viewer.id<>u.id AND u.status='active' AS manage`+visiblePeople+`
+), members AS (
+ SELECT * FROM visible WHERE role='member' ORDER BY lower(name),id LIMIT ? OFFSET ?
+)
+SELECT id,name,banned,role='administrator',manage FROM (
+ SELECT * FROM visible WHERE role='administrator' AND ?=1
+ UNION ALL SELECT * FROM members
+) ORDER BY role,lower(name),id`, viewer, size+1, (page-1)*size, page)
 	if err != nil {
 		return PeoplePage{}, err
 	}
 	defer rows.Close()
-	var result PeoplePage
+	result := PeoplePage{Page: page}
 	for rows.Next() {
-		if len(result.Admins)+len(result.Members) == size {
+		if len(result.Members) == size {
 			result.Next = page + 1
 			break
 		}

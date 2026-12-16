@@ -1,11 +1,22 @@
-<h2>Administrators</h2>
-<ul>
-	{% for user in data.Admins %}{% render "people/person", user %}{% end %}
-</ul>
-<hr class="separator full-width">
-<h2>Members</h2>
-<ul>
-	{% for user in data.Members %}{% render "people/person", user %}{% end %}
-</ul>
-{% if data.Next != 0 %}<a href="/account/users?page={{ data.Next }}">Next page</a>{% end %}
+<turbo-frame id="people_{{ data.Page }}" target="_top">
+	{% if data.HasAdmins() %}
+		<h2>Administrators</h2>
+		<ul>
+			{% for user in data.Admins %}{% render "people/person", user %}{% end %}
+		</ul>
+		{% if data.HasMembers() %}<hr class="separator full-width">{% end %}
+	{% end %}
+	{% if data.HasMembers() %}
+		{% if data.HasAdmins() %}<h2>Members</h2>{% end %}
+		<ul>
+			{% for user in data.Members %}{% render "people/person", user %}{% end %}
+		</ul>
+	{% end %}
+	{% if data.Next != 0 %}
+		<turbo-frame id="people_{{ data.Next }}" target="_top" loading="lazy" src="/account/users?page={{ data.Next }}">
+			<a href="/account/users?page={{ data.Next }}">Next page</a>
+		</turbo-frame>
+	{% end %}
+</turbo-frame>
+<script type="module" src="/assets/frames.js"></script>
 <script type="module" src="/assets/confirm.js"></script>
