@@ -410,12 +410,15 @@ For more than 20 matches, refine the query or use the full checkbox list. Switch
 
 The Journey router in `../rails/actionpack/lib/action_dispatch/journey/{routes,router,route}.rb` filters by path and verb and orders matches by declaration precedence. Its static lookup excludes routes shadowed by earlier dynamic matches. HEAD falls back to GET. Campfire declares nested messages before the room administration namespace in `config/routes.rb`. For example, Rails recognizes `GET /rooms/opens/messages` as the message index with room ID `opens`. Grail rejects that nonnumeric ID with 404.
 
-Go rejects overlapping patterns when neither is more specific. [Campfire routes](web/routes.go) try nested resources and @ permalinks before room administration.
+Using one Go mux panicked at registration on `GET /rooms/opens/{id}`
+and `GET /rooms/{id}/messages`. Trying the administration mux directly on a
+miss lost the primary methods. For example, `OPTIONS /rooms/opens` advertised
+only POST, omitting DELETE, GET and HEAD. Keep the combined method check. [Campfire routes](web/routes.go) try nested resources and @ permalinks before room administration.
 [The Journey comparison](web/room_routes_test.go) checks both GET and HEAD.
 A literal slash separates segments before decoding, so `not%2F@43` is
 one segment and cannot match the anchor prefix. ServeMux also accepts
 `%4043` as an alias for `@43`. The Rails comparison uses a literal @.
-For unmatched methods, [TestRoomMethods](web/routes_test.go) checks that Allow covers both muxes and unknown paths return 404. Within each mux, Go specificity still applies. [TestRoomRoutePrecedence](messages_test.go) checks literal paths, HEAD, nested edits and the `/rooms/1/@43` permalink against the cases in [the Rails trace](testdata/messages_test.rb). [Resource scopes](../../web/README.md#resource-routes) register the method patterns on those muxes. [Message handlers](web/messages.go) share typed room and message parameters with attachment endpoints. Writes still check membership and management permissions inside the domain transaction. Account settings now accept both PATCH and PUT through the same authenticated action.
+For unmatched methods, [TestRoomMethods](web/routes_test.go) checks that Allow covers both muxes and unknown paths return 404. Within each mux, Go specificity still applies. [TestRoomRoutePrecedence](messages_test.go) checks literal paths, HEAD, nested edits and the `/rooms/1/@43` permalink against the cases in [the Rails trace](testdata/messages_test.rb). [Resource scopes](../../web/README.md#resource-routes) register the method patterns on those muxes. [Message handlers](web/messages.go) share ID parsing with attachment endpoints. The inherited session filter runs before parsing. Writes still check membership and management permissions inside the domain transaction. Account settings now accept both PATCH and PUT through the same authenticated action.
 
 [Search across rooms](chat/search.go) filters by membership before taking the newest 100 hits by message ID. The PostgreSQL test places 1,100 newer matches in a private room. Upstream SQLite uses an FTS5 probe and fallback. The PostgreSQL simple dictionary and SQLite Porter tokenizer differ on stemming. Both treat operator words as text. Grail limits raw input to 1,024 bytes, replaces punctuation with spaces, rejects empty submissions with 422 and redirects successful writes with 303. A per-user row lock serializes saves and clears. A unique constraint prevents duplicate terms for the same user.
 

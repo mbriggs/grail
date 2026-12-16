@@ -89,9 +89,15 @@ func TestRoomAdministration(t *testing.T) {
 		t.Fatal("incorrect room list")
 	}
 	for _, view := range []struct {
-		viewer *browser
-		other  string
-	}{{admin, "Bea"}, {member, "Ada"}} {
+		viewer      *browser
+		other, self string
+	}{{admin, "Bea", "Ada"}, {member, "Ada", "Bea"}} {
+		settings := view.viewer.request("/rooms/directs/4/edit", nil, nil)
+		expect(t, settings, 200, "")
+		body := settings.Body.String()
+		if !strings.Contains(body, "<div>"+view.other+"</div>") || strings.Contains(body, "<div>"+view.self+"</div>") || strings.Contains(body, "user_ids[]") {
+			t.Errorf("direct settings should show only %s without a membership form", view.other)
+		}
 		profile := view.viewer.request(profilePath, nil, nil)
 		expect(t, profile, 200, "")
 		shared, direct, ok := strings.Cut(profile.Body.String(), `<h2>Direct conversations</h2>`)
