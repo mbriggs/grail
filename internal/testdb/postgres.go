@@ -568,6 +568,21 @@ func (mp *migrationPool) buildOrLoadTemplate(st *adminState, base *url.URL) erro
 	})
 }
 
+func closeTemplateConnections(ctx context.Context, conn *pgxpool.Conn, name string) error {
+	row := conn.QueryRow(ctx, "SELECT coalesce(bool_and(pg_terminate_backend(pid, 5000)), true) FROM pg_stat_activity WHERE datname = $1", name)
+	var stopped bool
+	if err := row.Scan(&stopped); err != nil || stopped {
+		return err
+	}
+	// The inspector can exit between pg_stat_activity listing its PID and
+	// pg_terminate_backend signaling it. Require fresh evidence of an idle
+	// database before publishing a template after a failed signal.
+	if _, err := conn.Exec(ctx, "SELECT pg_stat_clear_snapshot()"); err != nil {
+		return err
+	}
+	return checkTerminated(conn.QueryRow(ctx, "SELECT NOT EXISTS (SELECT FROM pg_stat_activity WHERE datname = $1)", name))
+}
+
 func (mp *migrationPool) createTemplate(ctx context.Context, conn *pgxpool.Conn, base *url.URL) (err error) {
 	name := "grail_tmpl_" + mp.key[:16]
 	ident := pgx.Identifier{name}.Sanitize()
@@ -594,8 +609,7 @@ func (mp *migrationPool) createTemplate(ctx context.Context, conn *pgxpool.Conn,
 	if err != nil {
 		return err
 	}
-	row := conn.QueryRow(ctx, "SELECT coalesce(bool_and(pg_terminate_backend(pid, 5000)), true) FROM pg_stat_activity WHERE datname = $1", name)
-	if err := checkTerminated(row); err != nil {
+	if err := closeTemplateConnections(ctx, conn, name); err != nil {
 		return err
 	}
 	rawMeta, err := json.Marshal(meta)

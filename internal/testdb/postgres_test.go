@@ -493,3 +493,62 @@ func TestDiscardFailedDatabases(t *testing.T) {
 	}
 	checkDropped(t, name)
 }
+
+// Freeze the activity snapshot after listing the inspector but before
+// signaling it. Closing pgx does not wait for PostgreSQL to exit.
+func TestTemplateInspectorExit(t *testing.T) {
+	t.Run("exited", func(t *testing.T) { inspectorExit(t, false) })
+	t.Run("replacement", func(t *testing.T) { inspectorExit(t, true) })
+}
+
+func inspectorExit(t *testing.T, replacement bool) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	db := Postgres(t)
+	name := db.Config().ConnConfig.Database
+	if err := db.Ping(ctx); err != nil {
+		t.Fatal(err)
+	}
+	admin, err := getAdminState(ctx, os.Getenv("GRAIL_TEST_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := admin.pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	const active = "SELECT EXISTS(SELECT FROM pg_stat_activity WHERE datname=$1)"
+	var held bool
+	if err := tx.QueryRow(ctx, active, name).Scan(&held); err != nil || !held {
+		t.Fatal("missing inspector", err)
+	}
+	db.Close()
+	for held {
+		if err := admin.pool.QueryRow(ctx, active, name).Scan(&held); err != nil {
+			t.Fatal(err)
+		}
+		if held {
+			time.Sleep(time.Millisecond)
+		}
+	}
+	if err := tx.QueryRow(ctx, active, name).Scan(&held); err != nil || !held {
+		t.Fatal("lost frozen snapshot", err)
+	}
+	if replacement {
+		other, err := pgx.ConnectConfig(ctx, db.Config().ConnConfig)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer other.Close(ctx)
+	}
+	err = closeTemplateConnections(ctx, conn, name)
+	if (err != nil) != replacement {
+		t.Fatalf("replacement=%v, termination error=%v", replacement, err)
+	}
+}
