@@ -5675,7 +5675,10 @@ now checks the missed edit and reaction alongside the draft and selection.
 initials, bot fallback, PNG replacement and conditional reads. Omitting
 the version change failed the second upload. Chromium decodes the live
 portrait in a second session. The four Once avatar tests passed 12
-assertions. Once encodes photos as WebP. Grail serves its stored PNG.
+assertions. On Once’s moon.jpg, black_hole.jpg and campfire.png fixtures,
+dimensions matched at 512×512, 512×288 and 128×128. Once served 3,364,
+9,452 and 2,076 bytes of WebP. Grail produced 67,767, 213,546 and 22,347
+bytes of PNG. These compare transfer sizes only, without a quality match.
 Both ports use a per-room stream. Grail commits the event with its boost.
 [Permalinks](examples/once/domain/history_test.go) read the anchor and
 boosts in two queries on one WAL snapshot. Bypassing sqlite.Snapshot

@@ -132,7 +132,8 @@ its required regressions until the replacement passes equivalent checks.
 
 - [ ] Compare setup, sessions, recovery, invitations, profiles and account
   administration in both browsers and persisted state.
-- [ ] Compare avatar WebP output with Once.
+- [ ] Close the [avatar transfer size gap](../COVERAGE.md) while checking
+  visual quality, transparency, build cost and memory use.
 - [ ] Compare mention notifications, quoted previews, attachments,
   lost acknowledgements across navigation and mobile keyboards.
   Extend member deactivation to saved searches and push subscriptions
