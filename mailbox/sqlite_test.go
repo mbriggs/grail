@@ -6,9 +6,11 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"net/http/httptest"
 	"net/mail"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -30,6 +32,38 @@ func sqliteMailbox(t *testing.T) *sql.DB {
 	db := testdb.SQLite(t, sqlitejob.Migrations(), os.DirFS(dir))
 	db.SetMaxOpenConns(4)
 	return db
+}
+
+func TestSQLiteRelayRetry(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), sqliteMailbox(t)
+	const raw = "To: help@example.org\r\n\r\nhello"
+	relay := SQLiteRelay{DB: db, Password: "secret", MaxBytes: int64(len(raw))}
+	post := func(status, count int) {
+		t.Helper()
+		req := httptest.NewRequestWithContext(ctx, "POST", "https://example.org/", strings.NewReader(raw))
+		req.SetBasicAuth("actionmailbox", relay.Password)
+		req.Header.Set("Content-Type", "message/rfc822")
+		w := httptest.NewRecorder()
+		relay.ServeHTTP(w, req)
+		var receipts, jobs int
+		err := db.QueryRowContext(ctx, `SELECT
+ (SELECT count(*) FROM grail_mailbox_inbound_emails),
+ (SELECT count(*) FROM grail_jobs_pending WHERE queue=?)`, route).Scan(&receipts, &jobs)
+		if err != nil || w.Code != status || receipts != count || jobs != count {
+			t.Fatalf("status %d, receipts %d, jobs %d, err %v", w.Code, receipts, jobs, err)
+		}
+	}
+	if _, err := db.ExecContext(ctx, `CREATE TRIGGER refuse BEFORE INSERT ON grail_jobs_pending
+ BEGIN SELECT RAISE(ABORT, 'queue unavailable'); END`); err != nil {
+		t.Fatal(err)
+	}
+	post(500, 0)
+	if _, err := db.ExecContext(ctx, "DROP TRIGGER refuse"); err != nil {
+		t.Fatal(err)
+	}
+	post(204, 1)
+	post(204, 1)
 }
 
 func TestSQLiteReceiptLifecycle(t *testing.T) {

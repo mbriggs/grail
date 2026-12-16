@@ -5066,6 +5066,11 @@ combines an extracted or generated ID with a checksum. Grail hashes
 the source before parsing. Both engines run the same [receipt histories](mailbox/inbound_test.go)
 and reject bad top-level MIME before invoking the handler.
 
+The [local SQLite relay](mailbox/sqlite_test.go) rejects a routing job
+with a trigger after the receipt insert. The request returns 500 with
+both tables empty. Removing the trigger and posting the same bytes twice
+returns 204 twice and leaves one receipt and one routing job.
+
 [SQLite WAL tests](mailbox/sqlite_test.go) observe processing from a
 separate reader, race eight callers for one job, interrupt notification
 enqueue and recover the parked job. A competing writer gets a busy
