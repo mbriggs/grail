@@ -53,7 +53,10 @@ type Options struct {
 }
 
 // EnqueueWith stores scheduling and priority in the caller's transaction.
-func (q Queue[T]) EnqueueWith(ctx context.Context, tx sqlite.Execer, value T, opts Options) error {
+func (q Queue[T]) EnqueueWith(ctx context.Context, tx sqlite.Execer, value T, opts Options) (err error) {
+	if o := observer(ctx); o != nil {
+		defer observeEnqueue(ctx, o, string(q), tx, opts, time.Now(), &err)
+	}
 	if q == "" {
 		return engine.ErrSchedule
 	}

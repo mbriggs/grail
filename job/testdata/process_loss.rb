@@ -11,7 +11,9 @@ module SolidQueue
   def self.connects_to = nil
   def self.use_skip_locked = true
   def self.process_alive_threshold = 1.minute
-  def self.instrument(event, **payload) = yield(payload)
+  def self.instrument(event, **payload, &block)
+    ActiveSupport::Notifications.instrument("#{event}.solid_queue", **payload, &block)
+  end
 end
 
 root = ENV.fetch("GRAIL_SOLID_QUEUE_ROOT")
@@ -94,8 +96,15 @@ if ARGV.fetch(0) == "claim"
       arguments: {}, scheduled_at: Time.current)
   end
   [5, 2, 4, 3, 6, 1].each do |offset|
-    claimed = SolidQueue::ReadyExecution.claim(["labels"], 1, worker.id)
-    raise unless claimed.sole.job_id == ordered.fetch(offset - 1).id
+    events = []
+    capture = ->(event) { events << event.payload }
+    ActiveSupport::Notifications.subscribed(capture, "claim.solid_queue") do
+      claimed = SolidQueue::ReadyExecution.claim(["labels"], 1, worker.id)
+      raise unless claimed.sole.job_id == ordered.fetch(offset - 1).id
+    end
+    payload = events.sole
+    raise unless payload[:size] == 1 && payload[:process_id] == worker.id
+    raise unless payload[:claimed_job_ids] == [ordered.fetch(offset - 1).id]
   end
   SolidQueue::Job.where(queue_name: "labels").delete_all
   # Global priority, literal prefix ordering, then an explicit queue list.

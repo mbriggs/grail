@@ -923,9 +923,18 @@ An observed `Admin.ClearReady` or `Admin.ClearReadyInBatches` on a pgx pool, con
 
 Grail reads all affected batches together after the delete triggers run. A failed status read reports `BatchProgressError` and preserves the deletion. A failed commit emits no events for that page. Earlier committed pages still count. An explicit transaction reports provisional events. Adapters exposing only Exec or QueryRow receive the summary alone. Retrying or discarding a parked failure leaves its original batch counts unchanged and emits no batch progress event.
 
-A successful Claim precedes Started and carries the same queue, job ID and attempt. Count is one. External handlers receive a committed lease. For a transactional handler, InTransaction is true because its claim, work and acknowledgement share one transaction. A rollback after Started produces Interrupted. A failed claim reports Err and a zero count without invoking the handler. Queue can be empty when a multi-queue poll fails before selection. Worker events identify a supervised process through ProcessID.
+A successful Claim precedes Started and carries the same queue, job ID and attempt. Count is one. External handlers receive a committed lease. For a PostgreSQL transactional handler, InTransaction is true because its claim, work and acknowledgement share one transaction. A rollback after Started produces Interrupted. A failed claim reports Err and a zero count without invoking the handler. Queue can be empty when a multi-queue poll fails before selection. Worker events identify a supervised process through ProcessID.
 
 Each started attempt normally emits one outcome after acknowledgement. Duration includes decoding, execution and finalization. With an explicit outer pgx transaction, the worker can only confirm its savepoint. `InTransaction` flags provisional results. Observations are process-local and a crash can leave an unmatched start. Use transactional writes for durable auditing.
+
+SQLite typed queues use the same `job.WithObserver` for enqueue, claim,
+start, continuation steps and attempt outcomes. An enqueue through
+`*sqlite.Tx` or `*sql.Tx` sets `InTransaction`. Its caller can still roll
+back. SQLite commits the claim before both `Poll` and `PollTx` invoke the
+handler. The terminal event follows acknowledgement. A failed commit
+produces `Interrupted` even if the handler succeeded. A panic in an
+after-commit callback propagates with the committed outcome intact.
+SQLite maintenance and batch progress have separate reporting gaps.
 
 Observers run synchronously and may run concurrently across workers. Keep them fast. A claim, start or enqueue observer can run with a connection checked out, so waiting on the worker's pool can deadlock. Grail recovers observer panics. The built-in logger omits arguments, lease tokens, exception text and stacks. Queue names, rule names and task keys appear in logs. Custom observers receive errors that may contain private data. Worker and scheduler default error handlers log error types. Use a trusted [report subscriber](#error-reporting) for structured failures. An `OnError` panic is logged without its value and the service continues.
 

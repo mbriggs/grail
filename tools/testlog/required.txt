@@ -108,6 +108,7 @@ github.com/mbriggs/grail/cable.TestWriterTrimShutdown
 github.com/mbriggs/grail/cable.TestSharedFanout
 github.com/mbriggs/grail/cable.TestSharedCancelRetry
 github.com/mbriggs/grail/web.TestShutdownDrainsActiveRequest
+github.com/mbriggs/grail/examples/sqlite.TestStockJobEvents
 github.com/mbriggs/grail/examples/sqlite.TestSharedProductPhoto
 github.com/mbriggs/grail/examples/sqlite.TestPhotoCaptions
 github.com/mbriggs/grail/examples/sqlite.TestProductGallery
@@ -211,6 +212,8 @@ github.com/mbriggs/grail/job.TestConcurrencyScheduledPriority
 github.com/mbriggs/grail/job.TestNamedRetryBudgets
 github.com/mbriggs/grail/job.TestStopRollbackAndFencing
 github.com/mbriggs/grail/job.TestPolicyDecisions
+github.com/mbriggs/grail/job/sqlite.TestAttemptEvents
+github.com/mbriggs/grail/job/sqlite.TestQueueObservation
 github.com/mbriggs/grail/job/sqlite.TestCheckpointFencing
 github.com/mbriggs/grail/job/sqlite.TestCheckpointGraceExpiry
 github.com/mbriggs/grail/job.TestSubmissionTimes

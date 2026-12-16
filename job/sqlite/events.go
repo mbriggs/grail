@@ -1,0 +1,69 @@
+package sqlitejob
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+
+	"github.com/mbriggs/grail/internal/jobrun"
+	engine "github.com/mbriggs/grail/internal/sqlitejob"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record/sqlite"
+)
+
+func observer(ctx context.Context) job.Observer {
+	o, _ := ctx.Value(jobrun.ObserverKey{}).(job.Observer)
+	return o
+}
+
+func observeEnqueue(ctx context.Context, o job.Observer, queue string, tx sqlite.Execer, opts Options, start time.Time, err *error) {
+	e := job.Event{Kind: job.Enqueue, Execution: job.Execution{Queue: queue, Priority: opts.Priority, ScheduledAt: opts.At}, BatchID: opts.Batch, Count: 1, Duration: time.Since(start), Err: *err}
+	if !opts.At.IsZero() {
+		e.Kind = job.EnqueueAt
+	}
+	switch tx.(type) {
+	case *sql.Tx, *sqlite.Tx:
+		e.InTransaction = true
+	}
+	if v := recover(); v != nil {
+		e.Err = errors.New("job: panic during enqueue")
+		o(ctx, e)
+		panic(v)
+	}
+	o(ctx, e)
+}
+
+func claimError(ctx context.Context, queue string, start time.Time, err error) {
+	if o := observer(ctx); o != nil {
+		o(ctx, job.Event{Kind: job.Claim, Execution: job.Execution{Queue: queue}, Duration: time.Since(start), Err: err})
+	}
+}
+
+func observeResult(ctx context.Context, o job.Observer, execution job.Execution, result *engine.Outcome, start time.Time) {
+	d := result.Decision
+	e := job.Event{Execution: execution, Rule: d.Name, Cause: d.Cause, Err: result.Storage, Duration: time.Since(start)}
+	if !result.Finished {
+		e.Err = errors.New("job: attempt exited before acknowledgement")
+	}
+	switch {
+	case e.Err != nil || result.Released:
+		e.Kind = job.Interrupted
+	case d.Discard:
+		e.Kind = job.Discarded
+	case d.Progress != nil || d.Retry:
+		e.Kind = job.RetryScheduled
+		if d.Progress != nil {
+			e.Kind = job.ResumeScheduled
+		}
+		e.Wait, e.RetryQueue = d.Wait, d.Queue
+		if e.RetryQueue == "" {
+			e.RetryQueue = e.Queue
+		}
+	case d.Cause != nil:
+		e.Kind = job.Failed
+	default:
+		e.Kind = job.Completed
+	}
+	o(context.WithoutCancel(ctx), e)
+}

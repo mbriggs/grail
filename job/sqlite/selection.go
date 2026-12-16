@@ -35,7 +35,17 @@ func (h Handler) poll(db *sql.DB) job.Poll {
 	if db == nil || h.worker.Run == nil {
 		return nil
 	}
-	return func(ctx context.Context) (bool, error) { return h.worker.PerformOne(ctx, db) }
+	return func(ctx context.Context) (bool, error) {
+		if observer(ctx) == nil {
+			return h.worker.PerformOne(ctx, db)
+		}
+		start := time.Now()
+		worked, err := h.worker.PerformOne(ctx, db)
+		if !worked && err != nil {
+			claimError(ctx, h.worker.Queue, start, err)
+		}
+		return worked, err
+	}
 }
 
 // Select builds a worker poller. An empty list or "*" selects global
@@ -72,6 +82,7 @@ func Select(db *sql.DB, patterns []string, handlers ...Handler) (job.Poll, error
 			return false, nil
 		}
 		if err != nil {
+			claimError(ctx, "", polled, err)
 			return false, err
 		}
 		return true, byName[c.Queue].worker.Run(ctx, db, c, polled)

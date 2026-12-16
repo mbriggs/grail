@@ -64,6 +64,7 @@ func LimitColumns(queue string, limit jobrun.Concurrency) ([4]any, error) {
 }
 
 type Claim struct {
+	Outcome                 *Outcome
 	Environment             []byte
 	EnvironmentErr          error
 	Queue                   string

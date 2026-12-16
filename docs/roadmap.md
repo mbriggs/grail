@@ -83,12 +83,11 @@ handlers for streaming and other paths where they are simpler.
   and dependency. Ship and verify each port. Keep open engine differences
   explicit and link closed items to evidence. A completed inventory alone
   does not establish parity.
-  [SQLite job settings](../COVERAGE.md#sqlite-job-environment) now survive
-  retry and replay. Next trace a SQLite stock edit through enqueue,
-  claim, start, retry and completion using the same observer as PostgreSQL.
-  Compare Active Job and Solid Queue notifications. Distinguish provisional
-  enqueues and failed acknowledgements from durable success. Check that
-  arguments, claim tokens and private error text stay out of logs.
+  [SQLite attempt events](../COVERAGE.md#sqlite-job-events) now cover the
+  stock edit through retry and acknowledgement. Next follow a batch of
+  labels through maintenance and callback enqueue. Compare Solid Queue
+  instrumentation, verify progress counts across rollback and concurrent
+  completion, and distinguish callback failure from an idle poll.
 
 ## 4. Release readiness
 

@@ -9,6 +9,9 @@ import (
 	"github.com/mbriggs/grail/report"
 )
 
+// ObserverKey carries the protected job.Observer across queue adapters.
+type ObserverKey struct{}
+
 func AttemptContext(ctx context.Context, queue string, id int64, attempt int, requestID string) context.Context {
 	if !report.Enabled(ctx) {
 		return ctx

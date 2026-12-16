@@ -186,6 +186,18 @@ Grail captures both at enqueue because a typed queue can serve several
 callers concurrently. Missing settings select application defaults and
 UTC independently of the polling context.
 
+### Job notifications
+
+[Active Job](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/instrumentation.rb)
+wraps each perform call, including a handled retry.
+[Solid Queue](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/app/models/solid_queue/claimed_execution.rb)
+reports a list of claimed IDs per process. Both Grail adapters expose a
+single claimed ID per poll and one outcome per attempt. This lets a
+[SQLite observer](../COVERAGE.md#sqlite-job-events) distinguish a stored
+retry from a failed acknowledgement. SQLite commits the claim separately
+even for transactional work. PostgreSQL can claim and execute together.
+SQLite batch and maintenance notifications remain open.
+
 ### Job batches
 
 Solid Queue [finalizes drained batches](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/app/models/solid_queue/batch.rb)

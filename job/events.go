@@ -107,23 +107,28 @@ type Event struct {
 // Observer runs synchronously. It must be quick, concurrency-safe and avoid
 // acquiring worker resources such as a connection from the same pool.
 type Observer func(context.Context, Event)
-type observerKey struct{}
 
 // WithObserver scopes instrumentation to calls made with the returned
 // context. A nested observer replaces its parent. Nil disables observation.
 func WithObserver(ctx context.Context, observe Observer) context.Context {
-	return context.WithValue(ctx, observerKey{}, observe)
+	if observe != nil {
+		observe = observe.notify
+	}
+	return context.WithValue(ctx, jobrun.ObserverKey{}, observe)
 }
 
 func observer(ctx context.Context) Observer {
-	o, _ := ctx.Value(observerKey{}).(Observer)
+	o, _ := ctx.Value(jobrun.ObserverKey{}).(Observer)
 	return o
 }
 
 func (o Observer) emit(ctx context.Context, e Event) {
-	if o == nil {
-		return
+	if o != nil {
+		o(ctx, e)
 	}
+}
+
+func (o Observer) notify(ctx context.Context, e Event) {
 	defer func() {
 		if recover() != nil {
 			slog.ErrorContext(ctx, "job observer panicked", "event", e.Kind, "queue", e.Queue)

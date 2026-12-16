@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -495,5 +497,104 @@ func TestLabelEnqueueRejection(t *testing.T) {
 	var total int
 	if err := db.QueryRowContext(ctx, "SELECT (SELECT count(*) FROM grail_jobs_pending)+(SELECT count(*) FROM grail_cable_messages)").Scan(&total); err != nil || total != 0 {
 		t.Fatal(total, err)
+	}
+}
+
+func TestStockJobEvents(t *testing.T) {
+	t.Parallel()
+	db, err := Open(t.Context(), filepath.Join(t.TempDir(), "shop.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	item, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 3}).Create(t.Context(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stock := Stock{DB: db, LabelAt: new(time.Time)}
+	var output bytes.Buffer
+	log := job.LogEvents(slog.New(slog.NewJSONHandler(&output, nil)))
+	var events []job.Event
+	var kinds []job.EventKind
+	worker := job.WithObserver(t.Context(), func(ctx context.Context, e job.Event) {
+		events = append(events, e)
+		kinds = append(kinds, e.Kind)
+		log(ctx, e)
+	})
+	ctx, err := job.WithEnvironment(worker, job.Environment{RequestID: "desk-7"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rollback := errors.New("rollback")
+	const count = 937241
+	_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) {
+		if _, err := stock.UpdateIn(ctx, tx, item, count); err != nil {
+			return struct{}{}, err
+		}
+		return struct{}{}, rollback
+	})
+	if !errors.Is(err, rollback) {
+		t.Fatal(err)
+	}
+	offline := errors.New("private printer details")
+	runner := queues.Runner[StockChange]{Queue: Labels, Rules: []queues.Rule[StockChange]{{Name: "printer", Attempts: 2, Match: func(e error) bool { return errors.Is(e, offline) }, Wait: job.Fixed(0, 0)}}}
+	var tokens []string
+	poll := runner.Poll(db, func(ctx context.Context, id int64, change StockChange) error {
+		if change.Count != count || job.CurrentEnvironment(ctx).RequestID != "desk-7" {
+			t.Fatal(change)
+		}
+		var token string
+		if err := db.QueryRowContext(ctx, "SELECT token FROM grail_jobs_pending WHERE id=?", id).Scan(&token); err != nil {
+			t.Fatal(err)
+		}
+		tokens = append(tokens, token)
+		if len(tokens) == 1 {
+			return offline
+		}
+		return nil
+	})
+	if worked, err := poll(worker); worked || err != nil {
+		t.Fatal("rollback", worked, err)
+	}
+	if _, err := stock.Update(ctx, item, count); err != nil {
+		t.Fatal(err)
+	}
+	if worked, err := poll(worker); !worked || !errors.Is(err, offline) {
+		t.Fatal(worked, err)
+	}
+	if worked, err := poll(worker); !worked || err != nil {
+		t.Fatal(worked, err)
+	}
+	if worked, err := poll(worker); worked || err != nil {
+		t.Fatal("after completion", worked, err)
+	}
+	if !slices.Equal(kinds, []job.EventKind{job.Enqueue, job.Enqueue, job.Claim, job.Started, job.RetryScheduled, job.Claim, job.Started, job.Completed}) {
+		t.Fatal(kinds)
+	}
+	retry := events[4]
+	if !events[0].InTransaction || !events[1].InTransaction || retry.Cause != offline || retry.Rule != "printer" || retry.RetryQueue != string(Labels) || retry.Attempt != 1 || events[7].Attempt != 2 || events[7].JobID != retry.JobID {
+		t.Fatal(events)
+	}
+	for _, secret := range append(tokens, offline.Error(), `"product_id"`, `"count":937241`) {
+		if strings.Contains(output.String(), secret) {
+			t.Fatal("private job data in logs")
+		}
+	}
+	dec := json.NewDecoder(&output)
+	for _, kind := range kinds {
+		var line struct {
+			Event   job.EventKind
+			Request string `json:"request_id"`
+		}
+		if err := dec.Decode(&line); err != nil {
+			t.Fatal(err)
+		}
+		want := "desk-7"
+		if kind == job.Claim {
+			want = ""
+		}
+		if line.Event != kind || line.Request != want {
+			t.Fatal(line)
+		}
 	}
 }

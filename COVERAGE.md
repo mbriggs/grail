@@ -611,6 +611,25 @@ Integer deadlines compare directly to that clock. Page size bounds
 writes, though grouping expired keys can inspect every expired candidate
 and a queue filter can pass over other queues' due schedules.
 
+## SQLite job events
+
+[Inventory](examples/sqlite/queue_test.go) rolls back a label enqueue,
+then commits an edit and retries a failed print. The observer checks the
+attempt sequence and provisional flags. A JSON log reader checks request
+IDs and excludes the stock payload, both lease tokens and private error
+text. [Queue tests](job/sqlite/events_test.go) reject deletion and retry
+writes with triggers and defer a foreign key violation until commit.
+A second WAL connection checks pending and parked rows. A callback panic
+after commit preserves completion or parking. [Checkpoint tests](job/sqlite/continuation_test.go)
+separate a refused cursor write from a scheduled resumption.
+
+The live Active Job trace compares initial enqueue, each start, retry
+and final success by attempt number. It omits the nested Rails enqueue
+on retry and the perform wrapper around the handled failure.
+[Solid Queue](job/testdata/process_loss.rb) checks the claim notification
+against the actual worker and selected ID. These comparisons cover typed
+queue attempts. They leave batch progress and maintenance events open.
+
 ## SQLite job environment
 
 Before the fix, the [SQLite worker](job/sqlite/environment_test.go)

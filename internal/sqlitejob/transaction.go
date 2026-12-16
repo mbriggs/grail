@@ -24,10 +24,14 @@ func (e *workFailure) Unwrap() error { return e.error }
 
 func (r Runner) transaction(ctx context.Context, db *sql.DB, c Claim, handle func(context.Context, *sqlite.Tx) error) error {
 	started := false
+	var decision jobrun.Decision
 	_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) {
 		// Recheck ownership after acquiring the writer. No other connection
 		// can renew or reclaim this row until the transaction ends.
 		if err := c.Renew(ctx, tx); err != nil {
+			return struct{}{}, err
+		}
+		if err := c.watchCommit(tx, &decision); err != nil {
 			return struct{}{}, err
 		}
 		started = true
@@ -36,6 +40,7 @@ func (r Runner) transaction(ctx context.Context, db *sql.DB, c Claim, handle fun
 			return struct{}{}, &workFailure{failure}
 		}
 		if resume.Progress != nil {
+			decision = resume
 			return struct{}{}, c.applyDecision(ctx, tx, resume)
 		}
 		return struct{}{}, c.Finish(ctx, tx)
@@ -53,7 +58,16 @@ func (r Runner) transaction(ctx context.Context, db *sql.DB, c Claim, handle fun
 		if jobrun.Interrupted(ctx, err) {
 			err = nil
 		}
-		return jobrun.Finish(finish, err, c.Release(finish, db), false)
+		return c.finish(finish, jobrun.Decision{Cause: err}, c.Release(finish, db), true)
 	}
-	return jobrun.Finish(context.WithoutCancel(ctx), nil, err, false)
+	return c.finish(context.WithoutCancel(ctx), decision, err, false)
+}
+
+// Record the durable result before an application AfterCommit callback
+// can panic. The decision may change during the transaction.
+func (c Claim) watchCommit(tx *sqlite.Tx, decision *jobrun.Decision) error {
+	if c.Outcome == nil {
+		return nil
+	}
+	return sqlite.AfterCommit(tx, func() { *c.Outcome = Outcome{Decision: *decision, Finished: true} })
 }

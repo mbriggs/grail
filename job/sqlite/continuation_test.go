@@ -20,7 +20,17 @@ func TestRailsContinuationSequence(t *testing.T) {
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	db, other := openQueue(t)
 	var output, trace strings.Builder
+	var resumes, completed int
 	ctx := job.WithObserver(t.Context(), func(ctx context.Context, e job.Event) {
+		switch e.Kind {
+		case job.ResumeScheduled:
+			if e.Wait != 5*time.Second || e.RetryQueue != "probe" || e.Err != nil {
+				t.Error(e)
+			}
+			resumes++
+		case job.Completed:
+			completed++
+		}
 		info := e.Continuation
 		if info == nil {
 			return
@@ -75,6 +85,10 @@ func TestRailsContinuationSequence(t *testing.T) {
 			t.Fatal(i, worked, err)
 		}
 	}
+	if resumes != 3 || completed != 1 {
+		t.Fatal(resumes, completed)
+	}
+
 	cmd := exec.CommandContext(ctx, "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activemodel/lib"), "-I"+filepath.Join(root, "activejob/lib"), "../testdata/continuation.rb")
 	data, err := cmd.CombinedOutput()
 	if err != nil || string(data) != output.String()+trace.String() {
@@ -213,7 +227,8 @@ func TestContinuationLimits(t *testing.T) {
 }
 
 func TestCheckpointFencing(t *testing.T) {
-	ctx := t.Context()
+	var last job.Event
+	ctx := job.WithObserver(t.Context(), func(_ context.Context, e job.Event) { last = e })
 	db, other := openQueue(t)
 	r := Runner[int]{Queue: "scan", Resume: &ResumePolicy[int]{Wait: job.Fixed(0, 0)}}
 	mustOK(t, r.Queue.Enqueue(ctx, db, 1))
@@ -232,6 +247,10 @@ func TestCheckpointFencing(t *testing.T) {
 	if !ok || err == nil || !strings.Contains(err.Error(), "checkpoint refused") {
 		t.Fatal(ok, err)
 	}
+	if last.Kind != job.Interrupted || last.Err == nil || !strings.Contains(last.Err.Error(), "checkpoint refused") {
+		t.Fatal(last)
+	}
+	ctx = job.WithObserver(ctx, nil)
 	var copied, leased, advanced int
 	mustOK(t, other.QueryRowContext(ctx, "SELECT (SELECT count(*) FROM copied),count(token),count(continuation) FROM grail_jobs_pending").Scan(&copied, &leased, &advanced))
 	if copied != 0 || leased != 1 || advanced != 0 {

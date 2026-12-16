@@ -48,14 +48,32 @@ func (r Runner) decision(c Claim, failure error) jobrun.Decision {
 	return d
 }
 
+// Outcome crosses the acknowledgement boundary only for observed attempts.
+type Outcome struct {
+	Decision           jobrun.Decision
+	Storage            error
+	Released, Finished bool
+}
+
+func (c Claim) finish(ctx context.Context, d jobrun.Decision, storage error, released bool) error {
+	if c.Outcome != nil {
+		*c.Outcome = Outcome{Decision: d, Storage: storage, Released: released, Finished: true}
+	}
+	if d.Discard && storage == nil {
+		return nil
+	}
+	parked := d.Cause != nil && !released && !d.Retry && !d.Discard && d.Progress == nil
+	return jobrun.Finish(ctx, d.Cause, storage, parked)
+}
+
 func (r Runner) resolve(ctx context.Context, db *sql.DB, c Claim, failure error) error {
 	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	if failure == nil {
-		return jobrun.Finish(finish, nil, c.Finish(finish, db), false)
+		return c.finish(finish, jobrun.Decision{}, c.Finish(finish, db), false)
 	}
 	if jobrun.Interrupted(ctx, failure) {
-		return jobrun.Finish(finish, nil, c.Release(finish, db), false)
+		return c.finish(finish, jobrun.Decision{}, c.Release(finish, db), true)
 	}
 	d := r.decision(c, failure)
 	if d.Report {
@@ -67,10 +85,7 @@ func (r Runner) resolve(ctx context.Context, db *sql.DB, c Claim, failure error)
 	} else {
 		err = c.applyDecision(finish, db, d)
 	}
-	if d.Discard && err == nil {
-		return nil
-	}
-	return jobrun.Finish(finish, d.Cause, err, !d.Retry && !d.Discard)
+	return c.finish(finish, d, err, false)
 }
 
 func (c Claim) applyDecision(ctx context.Context, db writer, d jobrun.Decision) error {
@@ -113,6 +128,9 @@ func (c Claim) applyDecision(ctx context.Context, db writer, d jobrun.Decision) 
 func (r Runner) stop(ctx context.Context, db *sql.DB, c Claim, d *jobrun.Decision) error {
 	_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) {
 		if err := c.Renew(ctx, tx); err != nil {
+			return struct{}{}, err
+		}
+		if err := c.watchCommit(tx, d); err != nil {
 			return struct{}{}, err
 		}
 		_, err := sqlite.Savepoint(ctx, tx, func(work *sqlite.Tx) (_ struct{}, err error) {

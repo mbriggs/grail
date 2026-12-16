@@ -81,15 +81,15 @@ func (r Runner) execute(ctx context.Context, db *sql.DB, c Claim, polled time.Ti
 		resume, failure = r.invoke(work, c, false, func(inner context.Context) error { return handle(inner, c.ID, c.Payload) })
 	})
 	if err != nil {
-		return jobrun.Finish(context.WithoutCancel(ctx), failure, err, false)
+		return c.finish(context.WithoutCancel(ctx), jobrun.Decision{Cause: failure}, err, false)
 	}
 	if resume.Progress != nil {
 		finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		if jobrun.Interrupted(ctx, failure) {
-			return jobrun.Finish(finish, nil, c.release(finish, db, resume.Progress), false)
+			return c.finish(finish, jobrun.Decision{}, c.release(finish, db, resume.Progress), true)
 		}
-		return jobrun.Finish(finish, resume.Cause, c.applyDecision(finish, db, resume), false)
+		return c.finish(finish, resume, c.applyDecision(finish, db, resume), false)
 	}
 	return r.resolve(ctx, db, c, failure)
 }

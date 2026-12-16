@@ -96,12 +96,22 @@ func (r Runner[T]) bind(transactional bool, fn func(context.Context, *sqlite.Tx,
 		if ctx.Value(jobrun.StepsKey{}) != nil {
 			ctx = context.WithValue(ctx, jobrun.StepsKey{}, (*jobrun.Steps)(nil))
 		}
-		ctx, c.EnvironmentErr = restoreEnvironment(ctx, c.Environment)
-		ctx = jobrun.AttemptContext(ctx, c.Queue, c.ID, c.Attempt, job.CurrentEnvironment(ctx).RequestID)
-		ctx = context.WithValue(ctx, jobrun.ExecutionKey{}, job.Execution{
+		execution := job.Execution{
 			Queue: c.Queue, JobID: c.ID, Attempt: c.Attempt, Priority: c.Priority, Resumptions: c.Resumptions(),
 			EnqueuedAt: submissionTime(c.EnqueuedAt), ScheduledAt: submissionTime(c.ScheduledAt),
-		})
+		}
+		ctx = context.WithValue(ctx, jobrun.ExecutionKey{}, execution)
+		o := observer(ctx)
+		if o != nil {
+			o(ctx, job.Event{Kind: job.Claim, Execution: execution, Count: 1, Duration: time.Since(polled)})
+		}
+		ctx, c.EnvironmentErr = restoreEnvironment(ctx, c.Environment)
+		ctx = jobrun.AttemptContext(ctx, c.Queue, c.ID, c.Attempt, job.CurrentEnvironment(ctx).RequestID)
+		if o != nil {
+			c.Outcome = &engine.Outcome{}
+			o(ctx, job.Event{Kind: job.Started, Execution: execution})
+			defer observeResult(ctx, o, execution, c.Outcome, time.Now())
+		}
 		return h.Run(ctx, db, c, polled)
 	}}}
 }
