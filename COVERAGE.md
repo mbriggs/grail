@@ -3757,6 +3757,22 @@ on January 31, 2024 and distinguishes March 31 after one two-month step
 from March 29 after two monthly steps. The integer oracle covers
 products outside the shared range, including the minimum int64 times −1.
 
+## Weekly product reports
+
+[WeekBounds](calendar/day_test.go) compares all seven week starts with
+Active Support's Date#all_week around six midnight fixtures, leap day and
+New Year. Each endpoint uses the reporting zone. A temporary overlay
+that computed the end with `start.AddDate(0, 0, 7)` failed 48 comparisons,
+including a São Paulo week ending one hour early. The local test walks
+backward to each weekday independently across New Year.
+
+[Stockroom](examples/store/week_test.go) selects product IDs through the
+generated PostgreSQL and SQLite queries for three adjacent weeks. Fixed
+UTC instants include microsecond neighbors of both boundaries in São Paulo,
+Havana, Apia and Paris. Each ID must appear in exactly its expected week.
+These are direct queries. The comparison covers civil dates on the modern
+Gregorian calendar and inherits the [midnight limits](calendar/README.md#reporting-by-date).
+
 ## Adjacent business days
 
 [StartOfDay](calendar/day_test.go) pins UTC instants independently and

@@ -173,9 +173,10 @@ handlers for streaming and other paths where they are simpler.
   owner-scoped counts. [Signed report windows](../COVERAGE.md#signed-report-windows)
   cover subtraction, negation and scaling across job handoffs on both
   engines, including month-end clamping and fractional components.
-  Next compare weekly reporting boundaries against Active Support.
-  Include explicit week starts, year changes and midnight transitions.
-  Check adjacent reports for omissions and duplicate rows on both engines.
+  [Weekly product reports](../COVERAGE.md#weekly-product-reports) cover
+  all seven week starts, year changes and midnight transitions.
+  Next check month, quarter and year reports against Active Support,
+  including leap days and adjacent queries on both engines.
 
 ## 4. Release readiness
 

@@ -489,6 +489,13 @@ uses the [active zone](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177
 Grail takes an explicit location and uses the following date as an
 exclusive end so query precision stays with the database.
 
+Rails [Date#all_week](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activesupport/lib/active_support/core_ext/date_and_time/calculations.rb#L360-L364)
+returns an inclusive date range. Its [tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activesupport/test/core_ext/date_ext_test.rb#L341-L344)
+cover the default Monday and an explicit Sunday.
+[WeekBounds](../calendar/README.md#reporting-by-date) requires the first
+weekday and location at the call site. [Weekly product reports](../COVERAGE.md#weekly-product-reports)
+use midnight on the day after the final date as the exclusive upper bound.
+
 [Active Model](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activemodel/lib/active_model/error.rb#L69-L108)
 can override model-level translations with an explicit message. Stockroom
 keeps the issue text as a final fallback. [Failure reports](../COVERAGE.md#stockroom-reporting)

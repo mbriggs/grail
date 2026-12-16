@@ -66,3 +66,75 @@ end)
 		checkMidnight(t, tc.Zone, tc.Date, got[i])
 	}
 }
+
+func TestWeekBounds(t *testing.T) {
+	for _, first := range []time.Weekday{-1, 7} {
+		if _, _, err := WeekBounds(2025, 1, 1, first, time.UTC); err == nil {
+			t.Errorf("accepted weekday %d", first)
+		}
+	}
+	// Walk backwards independently to the requested weekday across New Year.
+	for first := time.Sunday; first <= time.Saturday; first++ {
+		for day := -6; day <= 7; day++ {
+			want := time.Date(2025, 1, day, 0, 0, 0, 0, time.UTC)
+			for want.Weekday() != first {
+				want = want.Add(-24 * time.Hour)
+			}
+			start, end, err := WeekBounds(2025, 1, day, first, time.UTC)
+			if err != nil || start != want || end != want.Add(168*time.Hour) {
+				t.Fatalf("January %d, %s: %v to %v (%v), want week from %v", day, first, start, end, err, want)
+			}
+		}
+	}
+}
+
+func TestRailsWeekBounds(t *testing.T) {
+	type sample struct{ Zone, Date string }
+	cases := []sample{{"Europe/Paris", "2025-01-01"}, {"UTC", "2024-02-29"}}
+	for _, tc := range midnights {
+		date, err := time.Parse(time.DateOnly, tc.Date)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := -7; i <= 7; i++ {
+			cases = append(cases, sample{tc.Zone, date.AddDate(0, 0, i).Format(time.DateOnly)})
+		}
+	}
+	data, err := json.Marshal(cases)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := railsResults(t, data, `
+puts JSON.generate(JSON.parse(STDIN.read).flat_map do |row|
+  Time.use_zone(row.fetch("Zone")) do
+    date = Date.iso8601(row.fetch("Date"))
+    %i[sunday monday tuesday wednesday thursday friday saturday].map do |first|
+      week = date.all_week(first)
+      [week.begin, week.end.next_day].map { |d| d.beginning_of_day.utc.iso8601 }
+    end
+  end
+end)
+`)
+	var want [][2]string
+	if err := json.Unmarshal(raw, &want); err != nil || len(want) != len(cases)*7 {
+		t.Fatalf("Rails weeks %d: %v", len(want), err)
+	}
+	for i, tc := range cases {
+		loc, err := time.LoadLocation(tc.Zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := time.Parse(time.DateOnly, tc.Date)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for first := time.Sunday; first <= time.Saturday; first++ {
+			start, end, err := WeekBounds(d.Year(), d.Month(), d.Day(), first, loc)
+			got := [2]string{start.UTC().Format(time.RFC3339), end.UTC().Format(time.RFC3339)}
+			expected := want[i*7+int(first)]
+			if err != nil || start.Location() != loc || end.Location() != loc || got != expected {
+				t.Errorf("%v %s: %v (%v), want %v", tc, first, got, err, expected)
+			}
+		}
+	}
+}

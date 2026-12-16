@@ -1,6 +1,9 @@
 package calendar
 
-import "time"
+import (
+	"errors"
+	"time"
+)
 
 func wall(t time.Time) time.Time {
 	return time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second(), t.Nanosecond(), time.UTC)
@@ -12,6 +15,20 @@ func wall(t time.Time) time.Time {
 // As with time.Date, month and day may overflow and loc must be non-nil.
 func StartOfDay(year int, month time.Month, day int, loc *time.Location) time.Time {
 	return resolveLocal(time.Date(year, month, day, 0, 0, 0, 0, time.UTC), loc, nil)
+}
+
+// WeekBounds returns the start and exclusive end of the local week
+// containing a civil date. first must be time.Sunday through time.Saturday.
+// Month, day and loc follow StartOfDay.
+func WeekBounds(year int, month time.Month, day int, first time.Weekday, loc *time.Location) (start, end time.Time, err error) {
+	if first < time.Sunday || first > time.Saturday {
+		return time.Time{}, time.Time{}, errors.New("calendar: invalid first weekday")
+	}
+	// Choose both dates before resolving either midnight. A zone may
+	// skip the entire first date, as Apia did on Friday, 2011-12-30.
+	date := time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+	begin := date.AddDate(0, 0, -int((date.Weekday()-first+7)%7))
+	return resolveLocal(begin, loc, nil), resolveLocal(begin.AddDate(0, 0, 7), loc, nil), nil
 }
 
 // resolve maps wall-clock fields to a real instant in the starting zone.

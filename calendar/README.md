@@ -42,6 +42,22 @@ after midnight. If you need every timestamp bearing a particular local
 date in that case, check its local date directly. A single interval can
 miss some of them.
 
+For a weekly report, supply any date in the week and the weekday that
+starts it. The result includes the start and excludes the end.
+
+```go
+start, end, err := calendar.WeekBounds(2025, time.January, 1, time.Monday, zone)
+if err != nil {
+    return err
+}
+q := products.Where(products.CreatedAt.Gte(start), products.CreatedAt.Lt(end))
+```
+
+This selects December 30 through January 5 in the reporting zone.
+`WeekBounds` resolves each midnight independently. Adding seven days
+to a start shifted to 01:00 can include an hour from the following week.
+An invalid weekday returns an error.
+
 ## Combining units
 
 `Add`, `Sub` and `Neg` return new durations. Components run in insertion order. Repeated units combine at their first position. For January 30, 2025, a month followed by a day reaches March 1. A day followed by a month reaches February 28. Two one-month parts combined before application reach March 30.
