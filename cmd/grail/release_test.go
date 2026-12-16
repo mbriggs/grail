@@ -138,12 +138,26 @@ func releasedShop(t *testing.T, backend string, env []string) {
 	run("bin/grail", "g", "scaffold", "Product", "name:string", "inventory_count:integer")
 	run("bin/grail", "g", "install", "job")
 	run("bin/grail", "db:prepare")
-	probe, err := os.ReadFile("testdata/release_" + backend + ".go")
+	controller := filepath.Join(dir, "web", "products.go")
+	src, err := os.ReadFile(controller)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "release_test.go"), probe, 0644); err != nil {
+	edited := strings.Replace(string(src), `c.Heading = "Products"`, `c.Heading = "Shop inventory"`, 1)
+	if edited == string(src) {
+		t.Fatal("missing product heading")
+	}
+	if err := os.WriteFile(controller, []byte(edited), 0644); err != nil {
 		t.Fatal(err)
+	}
+	for _, file := range []string{"release_" + backend, "release_mail"} {
+		probe, err := os.ReadFile("testdata/" + file + ".go")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, file+"_test.go"), probe, 0644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	checkImports := func() {
 		t.Helper()
@@ -214,6 +228,9 @@ func releasedShop(t *testing.T, backend string, env []string) {
 	run("go", "mod", "tidy")
 	installGuide(t, dir, backend)
 	checkVersion(secondRelease)
+	if got, err := os.ReadFile(controller); err != nil || string(got) != edited {
+		t.Fatalf("upgrade changed the customized controller: %v", err)
+	}
 	checkImports()
 	env = append(env, "SHOP_TEST_ADMIN_URL="+os.Getenv("GRAIL_TEST_URL"), "GRAIL_APP_TEST_URL=", "DATABASE_URL=invalid")
 	out := run("go", "test", "-v", "-count=2", "-run", "^TestResetDelivery$", "./web")

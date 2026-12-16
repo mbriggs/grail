@@ -168,6 +168,23 @@ links. The generated `NewPasswords` sets the lifetime for the worker
 and binds it to the encryption purpose. Deploy the same policy to both
 processes.
 
+## What to keep when upgrading
+
+Use the same Grail version for the CLI and the application. The public
+packages and the signatures generated for your schema form the interface
+to check. Pre-release versions can change it. Keep custom methods outside
+`records.gen.go`. Commit migrations and generated records. Review changes
+to column types, keys, associations and view projections before deployment.
+Controllers, tests, routes, boot code and job payloads belong to the shop.
+Keep local edits when applying changes from newer scaffolds.
+
+The PostgreSQL path uses pgx/v5. SQLite uses modernc.org/sqlite. Generated
+`Products.Save(ctx, db, row)` returns `(Product, error)` on both. The handle
+is a `record.DB` on PostgreSQL or a `sqlite.DB` from `record/sqlite` on SQLite. Check both
+the web application and worker against a restored copy of your data.
+Exercise old queued arguments, existing mail and any migration rollback
+guards. Keep the prior binary and a tested recovery plan until checks pass.
+
 ## Use a module proxy
 
 Once your Go proxy serves Grail, you can create a shop without a checkout. Set `VERSION` to an available module version and leave `GRAIL_ROOT` unset. The generated shop pins both the library and `go tool grail` to that version. We have [tested this with a local proxy](../../COVERAGE.md#public-imports). A public release is still pending.

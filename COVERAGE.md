@@ -290,19 +290,28 @@ labels untouched. [TestNewApp](cmd/grail/new_test.go) exercises local developmen
 
 [TestReleasedShop](cmd/grail/release_test.go) builds two synthetic versions
 from the same tracked source. Both PostgreSQL and SQLite shops pin the
-tool and library, scaffold products, install jobs and enqueue work.
+tool and library, scaffold products, edit the heading, capture a queued
+receipt and leave more work for the next version.
 After `go get` they add reviews with a foreign key, migrate, check generation
 and run generated request tests. A transactional worker creates one product
 from the old job and finds no work on its next poll. Child skips, private
 imports and module replacements fail the check. Removing version detection
-made creation fail under `-trimpath`.
+made creation fail under `-trimpath`. The upgraded application checks the
+edited controller byte for byte, existing product data and the complete
+message including Bcc and binary attachment bytes. Removing Bcc in the
+second archive's restoreTo failed both shops.
+
+A separate Go 1.27.5 macOS run of `TestReleasedShop` replaced only the
+first proxy zip with `git archive --format=zip` of `02f9c20` under the
+same module/version prefix. Both revisions used the same go.mod. Both
+engines passed with the second zip built from the current working tree.
+This covers one real revision pair, without a public tag.
 
 The CLI adds 23 net production lines and removes a checkout replacement
 from versioned manifests. No new public type, application edit or database
 statement is required for version selection. Clean build time and CLI
 allocations were unmeasured. This exercises an application schema change.
-It leaves public distribution, historical framework compatibility and
-browser upgrades to separate checks.
+Public distribution and browser upgrades remain separate checks.
 
 ## Replica lag and rollback
 

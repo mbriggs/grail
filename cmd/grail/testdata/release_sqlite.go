@@ -11,6 +11,7 @@ import (
 
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/record/sqlite"
 	_ "modernc.org/sqlite"
 )
@@ -26,6 +27,16 @@ func TestUpgrade(t *testing.T) {
 	env := job.Environment{Locale: "fr-CA", TimeZone: "America/Toronto", RequestID: "shop-print"}
 	limit := job.Concurrency{Group: "products", Key: "Tea"}
 	if os.Getenv("SHOP_STAGE") == "enqueue" {
+		const receipts sqlitejob.Queue[string] = "shop.receipts"
+		if err := receipts.Enqueue(ctx, db, "Coffee"); err != nil {
+			t.Fatal(err)
+		}
+		ok, err := receipts.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, id int64, name string) error {
+			return deliveries.CaptureSQLite(ctx, tx, id, receipt(name))
+		})(ctx)
+		if !ok || err != nil {
+			t.Fatal(ok, err)
+		}
 		task, err := sqlitejob.Recurring("print.daily", "every day at 9am", q, "Tea", sqlitejob.Options{Priority: -5, Concurrency: limit})
 		if err != nil {
 			t.Fatal(err)
@@ -64,6 +75,8 @@ func TestUpgrade(t *testing.T) {
 		checkStocktake(t, db)
 		return
 	}
+	captured, err := deliveries.AllSQLite(ctx, db)
+	checkReceipt(t, captured, err)
 	checkStocktake(t, db)
 	const check sqlitejob.Queue[int] = "shop.check"
 	const audit sqlitejob.Queue[job.BatchResult] = "shop.audit"

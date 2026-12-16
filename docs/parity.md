@@ -722,8 +722,9 @@ runs a later job first.
 [Fresh shop tests](../cmd/grail/new_test.go) exercise checkout development
 and edited files. The [distribution rehearsal](../COVERAGE.md#public-imports)
 installs versioned tools and runs public application tests on both engines
-without a checkout replacement. A published tag and an upgrade between
-different framework revisions remain separate release checks.
+without a checkout replacement. The rehearsal includes a prior Grail revision,
+captured mail, edited files and pending jobs. Public registry resolution
+requires a published tag.
 
 ## Campfire session and profile controllers
 
