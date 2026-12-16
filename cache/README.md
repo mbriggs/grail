@@ -397,6 +397,15 @@ fragments.Set("key", rendered, time.Minute)
 value, hit := fragments.Get("key")
 ```
 
+To invalidate a group, pass a predicate such as
+`fragments.DeleteMatched(regexp.MustCompile("^products/").MatchString)`.
+The predicate sees the full stored key across all versions. The sweep
+takes a temporary snapshot proportional to the number of keys, runs the
+predicate outside the lock and counts only entries it actually removes.
+Replacing an entry during matching protects its new value. For every
+key use `Clear`. For known database keys use `DeleteMulti`. Long database
+keys are stored as digests and cannot be searched by their original text.
+
 Access updates recency. Size accounting includes a 240-byte allowance per entry, matching Rails MemoryStore. This is an estimated payload budget. A negative TTL rejects a write without disturbing the existing entry. An oversized replacement still invalidates the old entry.
 
 On overflow, both memory stores remove expired entries first, then evict the least recently used live entries toward 75% of the budget. The incoming entry stays if it fits. A live counter may still reset under pressure from other live keys. The store skips scanning until an entry could have expired. Removing or replacing the earliest entry may cause one unnecessary scan.

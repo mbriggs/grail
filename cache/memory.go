@@ -2,6 +2,7 @@ package cache
 
 import (
 	"container/list"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -158,6 +159,31 @@ func (m *Memory[V]) Delete(key string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.delete(key)
+}
+
+// DeleteMatched removes matching entries across all versions and returns
+// the number removed. It snapshots the keys and runs match without the LRU
+// lock. Inserts and replacements after the snapshot survive the sweep.
+func (m *Memory[V]) DeleteMatched(match func(string) bool) int {
+	m.mu.Lock()
+	candidates := maps.Clone(m.items)
+	m.mu.Unlock()
+
+	for key := range candidates {
+		if !match(key) {
+			delete(candidates, key)
+		}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	removed := 0
+	for key, original := range candidates {
+		if m.items[key] == original {
+			m.remove(original)
+			removed++
+		}
+	}
+	return removed
 }
 
 func (m *Memory[V]) Clear() {

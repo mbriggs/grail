@@ -206,10 +206,12 @@ handlers for streaming and other paths where they are simpler.
   cover both Rails orders and correction after reordering and removal.
   [Loader-selected expiry](../COVERAGE.md#loader-selected-expiry) covers
   per-key versions, delayed publication and takeover on both engines.
-  Next compare Active Support MemoryStore pattern invalidation across
-  versioned views, including concurrent replacement and LRU accounting.
-  Check what Solid Cache supports before promising database matching
-  for long keys stored as digests.
+  [Memory invalidation](../COVERAGE.md#memory-cache-invalidation) covers
+  matching across versions, concurrent replacement and LRU accounting.
+  Next compare Active Support duration equality and ordering across
+  units, including cancellation beyond Go timer range. Show how a day
+  and 24 hours can compare equal and still move a deadline differently
+  over a daylight saving transition.
 
 ## 4. Release readiness
 

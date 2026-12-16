@@ -4959,6 +4959,21 @@ the new version or removed the token predicate. The exact expiry check,
 encrypted read and takeover assertion respectively caught the faults.
 These cases do not model clock skew between hosts.
 
+## Memory cache invalidation
+
+[The memory tests](cache/memory_test.go) compare survivors with a live
+namespaced Active Support MemoryStore for substring, anchored and
+case-insensitive matches through a different version. One four-entry
+budget checks recency and accounting after deletion and refill.
+A channel barrier suspends matching while a writer inserts one key and
+replaces another. Both survive. Rails snapshots keys and deletes by name,
+so a replacement can be lost. Grail compares each original LRU element
+under the lock. A Go overlay that deleted by name instead lost the later
+write and failed the barrier test. The snapshot costs temporary space proportional to the
+number of entries and can retain replaced strings until the sweep ends.
+The comparison covers common patterns, with Go predicates determining
+the actual matching language.
+
 ## Work remaining
 
 The [application parity audit](docs/parity.md) distinguishes public paths,
