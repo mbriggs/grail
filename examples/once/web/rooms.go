@@ -76,10 +76,10 @@ func (c *Rooms) Welcome(ctx context.Context) (web.Response, error) {
 }
 
 type timeline struct {
-	ID, Anchor           int64
-	Admin                bool
-	Name, Action, Stream string
-	Posts                []domain.Post
+	ID, Anchor int64
+	domain.Header
+	Action, Stream string
+	Posts          []domain.Post
 }
 
 func (c *Rooms) Show(ctx context.Context) (timeline, error) {
@@ -87,7 +87,7 @@ func (c *Rooms) Show(ctx context.Context) (timeline, error) {
 	if err != nil {
 		return timeline{}, err
 	}
-	name, admin, err := domain.RoomHeader(ctx, c.DB, c.UserID, id)
+	header, err := domain.RoomHeader(ctx, c.DB, c.UserID, id)
 	if err != nil {
 		return timeline{}, err
 	}
@@ -102,7 +102,7 @@ func (c *Rooms) Show(ctx context.Context) (timeline, error) {
 		anchor = 0
 	}
 	posts, err := (domain.History{Room: id, Viewer: c.UserID, Around: anchor}).Page(ctx, c.DB)
-	return timeline{Admin: admin, Stream: stream, ID: id, Anchor: anchor, Name: name, Action: c.Paths.Show(id) + "/messages", Posts: posts}, err
+	return timeline{Header: header, Stream: stream, ID: id, Anchor: anchor, Action: c.Paths.Show(id) + "/messages", Posts: posts}, err
 }
 
 type Sidebars struct{ ApplicationController }

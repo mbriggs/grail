@@ -27,7 +27,7 @@ func mentionSigner(ctx context.Context, db sqlite.DB) (*signed.Verifier[string],
 }
 
 func Suggestions(ctx context.Context, db *sql.DB, viewer, room int64, query string) ([]Suggestion, error) {
-	if _, _, err := RoomHeader(ctx, db, viewer, room); err != nil {
+	if _, err := RoomHeader(ctx, db, viewer, room); err != nil {
 		return nil, err
 	}
 	signer, err := mentionSigner(ctx, db)

@@ -132,8 +132,8 @@ its required regressions until the replacement passes equivalent checks.
 
 - [ ] Compare setup, sessions, recovery, invitations, profiles and account
   administration in both browsers and persisted state.
-- [ ] Compare mention notifications, quoted previews, attachments, optimistic sends, retries
-  and mobile keyboards. Replay ban cleanup during reconnects.
+- [ ] Compare mention notifications, quoted previews, attachments,
+  lost acknowledgements across navigation and mobile keyboards. Replay ban cleanup during reconnects.
   Extend the [room cleanup regression](../examples/once/domain/destroy_room_test.go)
   as search, attachments and boosts land. Check their removal after a retry.
 - [ ] Finish messages, search, files, editing and moderation. Compare

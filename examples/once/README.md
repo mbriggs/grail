@@ -133,8 +133,11 @@ A saved draft with an unavailable mention needs editing before sending.
 
 Unsent messages stay in local storage by account and room when available.
 They survive sign-out and are readable by people with access to the
-browser profile. Inline edits stay in the open page only. If delivery
-is uncertain, check the room before sending again.
+browser profile. Inline edits stay in the open page only. Sending immediately opens the composer for the next message.
+Pending posts appear below the timeline and send in order. They live
+only in this tab. If delivery is uncertain, check the room before
+resending. **Restore draft** recovers the formatted message and asks
+before replacing newer work. A timeout can follow a successful commit.
 
 [Turbo](TURBO-LICENSE) and [Action Cable](ACTIONCABLE-LICENSE) come from
 the single `turbo-rails` browser bundle pinned by Campfire at

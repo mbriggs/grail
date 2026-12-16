@@ -128,6 +128,8 @@ try {
   await field.pressSequentially("Keep me")
   await field.press("Enter")
   await tab.getByRole("status").filter({hasText:"Could not confirm"}).waitFor()
+  await tab.locator(".message--failed .lexxy-content").filter({hasText:"Keep me"}).waitFor()
+  await restored("Keep me")
   await room(1)
   await restored("Keep me")
   let release
@@ -145,11 +147,89 @@ try {
   } finally {
     release()
   }
-  await tab.waitForFunction(() => !document.querySelector("button[type=submit]").disabled)
+  await tab.waitForFunction(() => !document.querySelector("form[aria-busy=true]"))
   await restored("Next draft")
   assert.equal(await tab.locator("article").filter({hasText:"Keep me"}).count(),1)
   await room(1)
   await restored("Next draft")
+
+  // Hold the first POST before the server receives it. A different
+  // member reusing its browser ID must never displace our pending post.
+  let resume
+  const paused = new Promise(resolve => { resume = resolve })
+  await tab.route(path, async route => {
+    await paused
+    await route.continue()
+  }, {times:1})
+  const pending = tab.locator("[data-pending-message]")
+  const literal = "sed 's/a/$&/' and echo $'b' and $$ and $` and $messageTimestamp$ end"
+  await field.press("ControlOrMeta+a")
+  await field.pressSequentially(literal)
+  await field.press("Enter")
+  const peer = await browser.newContext()
+  try {
+    await pending.waitFor()
+    assert.equal(await pending.locator(".message__author").textContent(),"Ada")
+    assert.equal(await pending.locator(".lexxy-content").textContent(),literal)
+    const id = await pending.getAttribute("data-client-message-id")
+    await empty()
+    await field.pressSequentially("Queued second")
+    await field.press("Enter")
+    await pending.nth(1).waitFor()
+    await peer.addCookies([{url,name:"session_token",value:pat}])
+    const second = await peer.newPage()
+    await second.goto(url+"/rooms/1")
+    const result = await second.evaluate(async id => {
+      const form = document.querySelector('form[action$="/messages"]')
+      const body = new URLSearchParams(new FormData(form))
+      body.set("message[body]","Reused ID")
+      body.set("message[client_message_id]",id)
+      const r = await fetch(form.action,{method:"POST",body,headers:{Accept:"text/vnd.turbo-stream.html"}})
+      return r.status
+    },id)
+    assert.equal(result,200)
+    await tab.locator("article").getByText("Reused ID").waitFor()
+    assert.equal(await pending.count(),2)
+    assert.equal(await tab.locator("article").filter({hasText:"Queued second"}).count(),0)
+  } finally {
+    resume()
+    await peer.close()
+  }
+  await tab.locator("article").getByText("Queued second").waitFor()
+  await pending.waitFor({state:"detached"})
+  const last = await tab.locator("article [dir=auto]").allTextContents()
+  assert.deepEqual(last.slice(-3),["Reused ID",literal,"Queued second"])
+  assert.equal(last.filter(text => text === literal).length,1)
+
+  // A failed submission cannot replace a newer draft. The user can
+  // deliberately restore its original formatted content.
+  let reject
+  const waiting = new Promise(resolve => { reject = resolve })
+  await tab.route(path, async route => {
+    await waiting
+    await route.fulfill({status:503})
+  }, {times:1})
+  await field.pressSequentially("Lost ~~reply~~ ")
+  await field.press("Enter")
+  try {
+    await pending.waitFor()
+    await empty()
+    await field.pressSequentially("More recent")
+  } finally {
+    reject()
+  }
+  const restore = tab.getByRole("button",{name:"Restore draft"})
+  await restore.waitFor()
+  await restored("More recent")
+  tab.once("dialog",dialog=>dialog.dismiss())
+  await restore.click()
+  await restored("More recent")
+  tab.once("dialog",dialog=>dialog.accept())
+  await restore.click()
+  await pending.waitFor({state:"detached"})
+  await field.filter({hasText:"Lost reply"}).waitFor()
+  await field.press("Enter")
+  await tab.locator("article s").getByText("reply",{exact:true}).waitFor()
 
   const touch = await browser.newContext({hasTouch:true,viewport:{width:390,height:844}})
   await touch.addCookies([{url,name:"session_token",value:ada}])

@@ -5563,6 +5563,16 @@ types, seven starting sets, three actors and eight proposed changes.
 [Sidebar identity](examples/once/web/messages_test.go) also checks
 forged user and topic fields and subscription after logout.
 
+[Optimistic sends](examples/once/web/testdata/composer.mjs) hold a
+POST before delivery and reuse its client ID from another account.
+Dropping the creator check in a Go overlay lost one of two pending
+posts. The browser checks replacement metacharacters, ordered delivery,
+late acknowledgement and recovery of a formatted draft after a 503.
+Five upstream sending and ID collision cases passed (61 assertions).
+The existing header query now supplies the viewer name. The queue is
+tab-local and times out a request after ten seconds. Delivery after a
+timeout remains ambiguous. No automatic retry or exactly-once guarantee.
+
 [Layout-free pages](web/views_test.go) follow Action View’s
 `layout: false` for the Once autocomplete response. One optional
 `WithoutLayout` method adds seven framework lines. Campfire’s

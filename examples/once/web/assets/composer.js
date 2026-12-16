@@ -34,7 +34,6 @@ export function compose(timeline, receive) {
   // If typing started during a slow module fetch, leave the form intact.
   if (field.value || document.activeElement === field) return
   const form = field.form
-  const send = form.querySelector("[type=submit]")
   const toggle = form.querySelector("[aria-pressed]")
   const status = form.querySelector("[role=status]")
   const key = `composer-draft-${timeline.dataset.viewer}-${timeline.dataset.room}`
@@ -98,32 +97,77 @@ export function compose(timeline, receive) {
     }
   }, true)
 
-  form.addEventListener("submit", async event => {
+  deliver(timeline, editor, form, status, receive, () => toolbar(false))
+}
+
+function deliver(timeline, editor, form, status, receive, resetToolbar) {
+  // Keep speculative messages out of the paged, server-owned timeline.
+  const outbox = document.getElementById("outbox")
+  const pending = new Map()
+  new MutationObserver(records => {
+    if (!pending.size) return
+    for (const record of records) {
+      for (const node of record.addedNodes) {
+        if (node.dataset?.creator === timeline.dataset.viewer) acknowledge(node.dataset.clientMessageId)
+      }
+    }
+  }).observe(timeline, {childList:true})
+
+  function acknowledge(id) {
+    pending.get(id)?.remove()
+    pending.delete(id)
+  }
+
+  let queue = Promise.resolve()
+  let sending = 0
+  form.addEventListener("submit", event => {
     event.preventDefault()
-    if (send.disabled || editor.isBlank) return
+    if (editor.isBlank) return
+    const id = crypto.getRandomValues(new Uint32Array(4)).join("-")
     const submitted = editor.value
     const body = new URLSearchParams(new FormData(form))
-    send.disabled = true
+    body.set("message[client_message_id]", id)
+    const item = document.getElementById("pending-message").content.firstElementChild.cloneNode(true)
+    item.dataset.clientMessageId = id
+    item.querySelector(".lexxy-content").textContent = editor.querySelector("[contenteditable=true]").innerText
+    pending.set(id, item)
+    outbox.append(item)
+    item.scrollIntoView({block:"nearest"})
+    editor.value = ""
+    resetToolbar()
     status.textContent = ""
-    try {
-      const response = await fetch(form.action, {
-        method: "POST", body, headers: {Accept:"text/vnd.turbo-stream.html"}
-      })
-      if (response.redirected) return location.assign(response.url)
-      if (!response.ok || !response.headers.get("Content-Type")?.startsWith("text/vnd.turbo-stream.html")) {
-        throw new Error("Message rejected")
+    form.setAttribute("aria-busy", "true")
+    sending++
+    queue = queue.then(async () => {
+      try {
+        const response = await fetch(form.action, {
+          method: "POST", body, headers: {Accept:"text/vnd.turbo-stream.html"},
+          signal: AbortSignal.timeout(10000)
+        })
+        if (response.redirected) return location.assign(response.url)
+        if (!response.ok || !response.headers.get("Content-Type")?.startsWith("text/vnd.turbo-stream.html")) {
+          throw new Error("Message rejected")
+        }
+        const stream = await response.text()
+        if (pending.has(id)) receive(stream)
+        acknowledge(id)
+      } catch {
+        if (!pending.has(id)) return
+        status.textContent = "Could not confirm delivery. Check the room before resending."
+        item.classList.add("message--failed")
+        const restore = item.querySelector("button")
+        restore.hidden = false
+        restore.onclick = () => {
+          if (!editor.isBlank && editor.value !== submitted && !confirm("Replace your unsent draft?")) return
+          editor.value = submitted
+          editor.focus()
+          acknowledge(id)
+        }
+        if (editor.isBlank && sending === 1) editor.value = submitted
+      } finally {
+        if (--sending === 0) form.removeAttribute("aria-busy")
       }
-      receive(await response.text())
-      // Typing can continue during the request. Keep newer work.
-      if (editor.value === submitted) {
-        editor.value = ""
-        toolbar(false)
-      }
-    } catch {
-      status.textContent = "Could not confirm delivery. Check the room before resending."
-    } finally {
-      send.disabled = false
-    }
+    })
   })
 }
 

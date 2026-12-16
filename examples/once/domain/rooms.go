@@ -13,12 +13,16 @@ func LastRoom(ctx context.Context, db *sql.DB, user, preferred int64) (int64, er
 	return id, err
 }
 
-func RoomHeader(ctx context.Context, db *sql.DB, user, room int64) (string, bool, error) {
-	var name string
-	var admin bool
-	const query = "SELECT " + roomTitle + ", viewer.role='administrator'" + roomAccess + " AND r.id=?"
-	err := db.QueryRowContext(ctx, query, user, room).Scan(&name, &admin)
-	return name, admin, err
+type Header struct {
+	Name, ViewerName string
+	Admin            bool
+}
+
+func RoomHeader(ctx context.Context, db *sql.DB, user, room int64) (Header, error) {
+	var h Header
+	const query = "SELECT " + roomTitle + ", viewer.name, viewer.role='administrator'" + roomAccess + " AND r.id=?"
+	err := db.QueryRowContext(ctx, query, user, room).Scan(&h.Name, &h.ViewerName, &h.Admin)
+	return h, err
 }
 
 func Member(ctx context.Context, db *sql.DB, user, room int64) (bool, error) {
