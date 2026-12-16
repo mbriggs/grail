@@ -19,25 +19,6 @@ import (
 
 const maxFormBytes = 6 << 20
 
-// After form parsing and CSRF validation, bound concurrent file handlers
-// across avatars, emoji and messages. Plain multipart posts need no slot.
-func limitUploads(next http.Handler) http.Handler {
-	slots := make(chan struct{}, 2)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.MultipartForm != nil && len(r.MultipartForm.File) != 0 {
-			select {
-			case slots <- struct{}{}:
-				defer func() { <-slots }()
-			default:
-				w.Header().Set("Retry-After", "1")
-				http.Error(w, "Uploads busy. Try again.", http.StatusServiceUnavailable)
-				return
-			}
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-
 var errMessageFields = errors.New("Invalid message fields.")
 
 // Go separates files from text. A file cannot supply a scalar, even

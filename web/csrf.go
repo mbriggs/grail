@@ -18,6 +18,9 @@ const tokenCookie = "grail_csrf"
 // FormProtection protects browser routes. SessionCookie names an opaque,
 // per-session cookie before HostCookieName applies its HTTPS prefix.
 type FormProtection struct {
+	// MaxUploads limits concurrent handlers with uploaded files after form
+	// parsing and authentication of the CSRF token. Zero leaves it unlimited.
+	MaxUploads    int
 	MaxBytes      int64
 	SessionCookie string
 }
@@ -76,6 +79,12 @@ func matches(token []byte, encoded string) bool {
 }
 
 func (p FormProtection) Handler(next http.Handler) http.Handler {
+	if p.MaxUploads < 0 {
+		panic("web: negative MaxUploads")
+	}
+	if p.MaxUploads > 0 {
+		next = limitUploads(next, p.MaxUploads)
+	}
 	if p.MaxBytes == 0 {
 		p.MaxBytes = 64 << 10
 	}

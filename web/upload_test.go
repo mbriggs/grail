@@ -6,11 +6,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"sync/atomic"
 	"testing"
 
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/web"
+	"github.com/mbriggs/grail/web/webtest"
 )
 
 func TestMultipartForms(t *testing.T) {
@@ -163,5 +165,74 @@ func TestMultipartEdit(t *testing.T) {
 		if f.Valid(model.Errors[item]{}) != tc.full || tc.full && (flag != tc.on || title != "new") || (err == nil) != tc.partial || got != want {
 			t.Fatalf("%+v: full %+v, edit %+v, %v", tc, f.Fields, got, err)
 		}
+	}
+}
+
+func TestUploadSlots(t *testing.T) {
+	entered, release := make(chan struct{}, 2), make(chan struct{})
+	var calls atomic.Int32
+	handler := web.FormProtection{MaxUploads: 2}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" {
+			w.Write([]byte(web.Token(r)))
+			return
+		}
+		calls.Add(1)
+		if r.URL.Path == "/hold" {
+			entered <- struct{}{}
+			<-release
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	seed := httptest.NewRecorder()
+	handler.ServeHTTP(seed, httptest.NewRequest("GET", "/", nil))
+	cookie := seed.Result().Cookies()[0]
+	send := func(path string, upload bool) int {
+		var files []webtest.File
+		if upload {
+			files = []webtest.File{{Field: "file", Name: "file.png"}}
+		}
+		token := seed.Body.String()
+		if path == "/invalid" {
+			token = "wrong"
+		}
+		r := webtest.Multipart(t, path, url.Values{"authenticity_token": {token}}, files...)
+		r.AddCookie(cookie)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if w.Code == http.StatusServiceUnavailable && w.Header().Get("Retry-After") != "1" {
+			t.Error("missing retry delay")
+		}
+		return w.Code
+	}
+	done := make(chan int, 2)
+	for range 2 {
+		go func() { done <- send("/hold", true) }()
+		select {
+		case <-entered:
+		case code := <-done:
+			close(release)
+			t.Fatalf("upload refused early: %d", code)
+		}
+	}
+	if code := send("/", true); code != http.StatusServiceUnavailable {
+		t.Errorf("saturated upload: %d", code)
+	}
+	if code := send("/invalid", true); code != 403 {
+		t.Errorf("CSRF must run first: %d", code)
+	}
+	if calls.Load() != 2 {
+		t.Error("busy upload reached handler")
+	}
+	if code := send("/", false); code != http.StatusNoContent {
+		t.Errorf("text-only form: %d", code)
+	}
+	close(release)
+	for range 2 {
+		if code := <-done; code != http.StatusNoContent {
+			t.Error(code)
+		}
+	}
+	if code := send("/", true); code != http.StatusNoContent {
+		t.Errorf("retry: %d", code)
 	}
 }

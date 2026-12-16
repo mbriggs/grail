@@ -147,9 +147,9 @@ func (c Config) Routes(db *pgxpool.Pool) *Handler {
 	routes.Scope("users/{user}").Resource("profile", profile)
 	mux.HandleFunc("GET /users/{user}/avatar", a.authenticated(a.avatar))
 	mux.HandleFunc("DELETE /users/me/avatar", profile.Custom("RemoveAvatar"))
-	forms := web.FormProtection{MaxBytes: maxFormBytes, SessionCookie: "session_token"}
+	forms := web.FormProtection{MaxBytes: maxFormBytes, MaxUploads: 2, SessionCookie: "session_token"}
 	actions := web.ReportErrors(a.withRooms(mux))
-	root.Handle("/", forms.Handler(limitUploads(web.RequestIDs(traceJobs(actions)))))
+	root.Handle("/", forms.Handler(web.RequestIDs(traceJobs(actions))))
 	return handler
 }
 

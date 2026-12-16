@@ -5,12 +5,18 @@ Wrap the browser routes before method dispatch. Mount public files separately so
 ```go
 root := http.NewServeMux()
 root.Handle("GET /assets/{name}", assets)
-forms := web.FormProtection{SessionCookie: "session_token", MaxBytes: 6 << 20}
+forms := web.FormProtection{SessionCookie: "session_token", MaxBytes: 6 << 20, MaxUploads: 2}
 root.Handle("/", forms.Handler(web.ReportErrors(browser)))
 handler, err := web.TrustProxies(root, os.Getenv("GRAIL_TRUSTED_PROXIES"))
 ```
 
 Check the configuration error before serving requests. For an app without sessions, `web.Forms(browser)` uses a 64 KiB body limit. `web.FormsWithLimit` changes that limit. Both leave session binding disabled.
+
+Set `MaxUploads` to bound expensive work such as image decoding. Each
+constructed handler admits that many requests with file parts at once
+after parsing and CSRF checks. Busy uploads get 503 and `Retry-After: 1`.
+Text-only forms can still run. Zero leaves concurrency unlimited. Use
+`MaxBytes` separately to bound each body, including multipart overhead.
 
 ## Public assets
 
