@@ -88,6 +88,14 @@ independent of the renderer's measured value.
 
 ## Durable data and input
 
+* **Integer and string enums.** Rails [maps stored codes to labels](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/enum.rb#L212-L238)
+  and its [negative scopes include NULL](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/enum_test.rb#L87-L97).
+  An unknown code reads as nil in Rails. [Ecto.Enum](https://github.com/elixir-ecto/ecto/blob/fdf5a7cc3aa72bc67a68aea75268a028ca0eaba3/lib/ecto/enum.ex#L180-L197)
+  rejects it on load. Grail exposes the stored value so a reader can
+  distinguish an unknown code from SQL NULL. [Generated shops](../COVERAGE.md#order-states)
+  use application-owned labels and public typed predicates. The
+  [porting guide](../ACTIVE_RECORD.md#integer-and-string-enums) shows
+  both negative filters.
 * **Email identity.** The [Rails authentication model](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/railties/lib/rails/generators/rails/authentication/templates/app/models/user.rb.tt)
   declares a normalizer. [Active Model](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activemodel/lib/active_model/attributes/normalization.rb#L50-L72)
   applies it to assignment and typed query arguments. Grail keeps the rule

@@ -238,9 +238,11 @@ handlers for streaming and other paths where they are simpler.
   [Subscription links](../COVERAGE.md#subscription-token-rotation) check
   token generation and concurrent revocation. [Email identity](../COVERAGE.md#email-normalization)
   checks normalized writes and queries, legacy rows and competing edits.
-  Next audit Active Record integer and string enums against application
-  state transitions. Compare defaults, unknown stored values, NULL,
-  invalid assignments and typed filters on both engines.
+  [Order states](../COVERAGE.md#order-states) check integer and string
+  codes, unknown values and NULL-aware negative scopes. Next compare
+  Active Record store accessors on structured order preferences. Exercise
+  missing keys, explicit nulls, changes and reversions, unrelated edits
+  and stale writers on PostgreSQL and SQLite.
 
 ## 4. Release readiness
 

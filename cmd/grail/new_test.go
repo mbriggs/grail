@@ -246,6 +246,8 @@ func TestNewApp(t *testing.T) {
 			}
 			command(bin, "g", "install", "job")
 			inApp("g", "scaffold", "Order", "number:string")
+			copySource("order_states", "../domain/order_states_test.go")
+			checkOrderStates(t, app, backend, edit)
 			copySource("email", "email_test.go")
 			checkEmailIdentity(backend, edit)
 			copySource("passwords", "passwords_test.go")
@@ -321,6 +323,9 @@ func TestNewApp(t *testing.T) {
 			}
 			if !bytes.Contains(out, []byte("--- PASS: TestReviews (")) || !bytes.Contains(out, []byte("--- PASS: TestOrders (")) || !bytes.Contains(out, []byte("--- PASS: TestCatalogAccess (")) || !bytes.Contains(out, []byte("--- PASS: TestRouteTree (")) {
 				t.Fatalf("edited routes did not run:\n%s", out)
+			}
+			if !bytes.Contains(out, []byte("--- PASS: TestOrderStates (")) || !bytes.Contains(out, []byte("order states "+orderStateTrace+"\n")) {
+				t.Fatalf("unexpected order states in generated shop:\n%s", out)
 			}
 			if !bytes.Contains(out, []byte("--- PASS: TestEmailIdentity (")) || !bytes.Contains(out, []byte("email identity "+emailIdentityTrace+"\n")) {
 				t.Fatalf("unexpected email normalization in generated shop:\n%s", out)
@@ -563,6 +568,21 @@ func StockCard(p domain.Product)(string,error){
  if err!=nil||!strings.HasPrefix(html,"<strong>A &amp; &lt;B&gt; · ")||!strings.HasSuffix(html," left</strong>")||strings.Count(body,html)!=1{t.Fatal(html,err,body)}`)
 	edit("web/products_test.go", `path := post(base, values, 303)`, `values.Set("product[name]","A & <B>")
  path := post(base, values, 303)`)
+}
+
+func checkOrderStates(t *testing.T, app, backend string, edit func(string, string, string)) {
+	t.Helper()
+	integer := "BIGINT"
+	open := `db := testdb.Postgres(t, os.Getenv("GRAIL_TEST_URL"), os.DirFS("../db/migrate"))`
+	if backend == "sqlite" {
+		integer = "INTEGER"
+		open = `db := testdb.SQLite(t, os.DirFS("../db/migrate"))`
+	}
+	sql := "ALTER TABLE orders ADD COLUMN stage " + integer + " DEFAULT 10;\nALTER TABLE orders ADD COLUMN carrier TEXT DEFAULT 'P';"
+	if _, err := migrate.Create(filepath.Join(app, "db/migrate"), "add_order_states", sql, ""); err != nil {
+		t.Fatal(err)
+	}
+	edit("domain/order_states_test.go", "// open shop", open)
 }
 
 func checkEmailIdentity(backend string, edit func(string, string, string)) {

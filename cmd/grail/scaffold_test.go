@@ -17,6 +17,15 @@ import (
 	"github.com/mbriggs/grail/migrate"
 )
 
+const orderStateTrace = `["packed","postal",10,"P",30,"C",90,"X",["A"],["B","C2"],["B"],["C2"]]`
+
+func TestRailsOrderStates(t *testing.T) {
+	out := railsShop(t, "order_states.rb")
+	if strings.TrimSpace(string(out)) != orderStateTrace {
+		t.Fatalf("Rails order states: %s", out)
+	}
+}
+
 const emailIdentityTrace = `["ada@example.org",true,false,"ada+edit@example.org","Legacy@Example.ORG",false]`
 
 func TestRailsEmailIdentity(t *testing.T) {

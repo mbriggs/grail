@@ -3257,6 +3257,24 @@ One warm-cache `go test -count=1 ./...` took 1.95 seconds on M5 Pro.
 Domain and web archives were 26.7 and 20.0 MB. Runtime allocations and
 the PostgreSQL compile delta were unmeasured.
 
+### Order states
+
+`cmd/grail.TestRailsOrderStates` runs [Active Record](cmd/grail/testdata/order_states.rb)
+on PostgreSQL. `TestNewApp` requires [the same trace](cmd/grail/testdata/order_states.go)
+from generated orders after an additive migration on each engine. The
+draft starts packed with postal delivery. Unknown labels leave both fields
+unchanged. Shipping by courier changes the stored pair from 10 and P to
+30 and C. An explicit NULL pair overrides both defaults. A third order
+with unknown codes 90 and X retains them when its number changes.
+
+The positive scopes select only the shipped order. The named negative
+scopes include both the NULL and unknown pairs. Ordinary inequality only
+matches the unknown pair. A Go overlay replacing the stage comparison
+`IsDistinctFrom` with `Ne` lost the NULL order and failed both child
+trace checks. The fixture covers distinct codes, paired columns and
+application validation. It does not infer labels from schema constraints
+or exercise Rails aliases, boolean codes or named nil values.
+
 ### Email normalization
 
 `cmd/grail.TestRailsEmailIdentity` runs the Rails authentication rule on

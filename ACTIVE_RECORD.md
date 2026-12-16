@@ -61,6 +61,7 @@ Regenerate tables with fields that collide with [relation methods](AREL.md#findi
 | relation/calculations.rb and test/cases/calculations_test.rb | [Scalar calculations](AREL.md#calculations) and grouped aggregate expressions match [live Rails](record/calculation_rails_test.go) for distinct values, pagination, empty inputs and NULLs. Grouped results are ordered Go rows with explicit keys. [PostgreSQL](examples/store/calculation_test.go) and [SQLite](examples/sqlite/calculation_test.go) retain native numerical types. |
 | relation/calculations.rb and test/cases/calculations_test.rb | [Pick and Pluck](AREL.md#picking-and-plucking-values) compare ordered IDs, multi-column reads, distinct values, pagination and NULLs with [live Rails](record/projection_rails_test.go). [SQLite](examples/sqlite/projection_test.go) also checks native expressions and scan errors. Pick preserves LIMIT 0 and reports a missing row separately from SQL NULL. |
 | secure_token.rb and test/cases/secure_token_test.rb | [Subscription tokens](COVERAGE.md#subscription-token-rotation) use an insert default and a unique index. The same DELETE accepts Rails-generated and PostgreSQL-generated values. |
+| enum.rb and test/cases/enum_test.rb | [Order states](#integer-and-string-enums) compare defaults, changes, invalid labels, NULL and unknown codes on PostgreSQL and SQLite. |
 | activemodel/lib/active_model/attributes/normalization.rb and test/cases/normalized_attribute_test.rb | [Generated accounts](COVERAGE.md#email-normalization) share an explicit email rule for assignment and typed lookup. Loading and raw SQL preserve stored spelling. |
 | token_for.rb and test/cases/token_for_test.rb | [Generated reset links](COVERAGE.md#reset-link-revisions) bind a lifetime and recheck the account revision. The shop encrypts its own payload and enforces the revision in the write. |
 | signed_id.rb and test/cases/signed_id_test.rb | [Placement selectors](COVERAGE.md#signed-placement-selectors) exchange scalar and composite IDs with Rails. Applications combine typed verifiers with scoped Contains checks and handle missing rows separately from invalid tokens. |
@@ -90,6 +91,33 @@ Regenerate tables with fields that collide with [relation methods](AREL.md#findi
 | sanitization.rb and connection_adapters/postgresql_adapter.rb | EscapeLike quotes literal search terms. Constraint matches SQLSTATE and constraint name through wrapped errors. Apps choose the resulting domain error. |
 
 Generated relation variables remain shared and must be treated as read-only. Direct associations stay within a generated package. Custom extension mappings, automatic cross-package traversal and broad date handling remain open.
+
+## Integer and string enums
+
+For application-defined codes, keep the SQL value on the record. Give
+stable codes names in the application. A change in declaration order
+must never change the meaning of existing orders.
+
+```go
+const shipped int64 = 30
+const courier = "C"
+
+sent := Orders.Where(Orders.Stage.Eq(shipped), Orders.Carrier.Eq(courier))
+remaining := Orders.Where(Orders.Stage.IsDistinctFrom(shipped))
+```
+
+Rails' `Order.not_shipped` includes orders without a stage. Use
+`Orders.Stage.Ne(shipped)` for `Order.where.not(stage: :shipped)`, which
+excludes NULL. An unfamiliar non-NULL code matches both negative filters.
+
+For user input, [look up both labels](cmd/grail/testdata/order_states.go)
+and check each map's presence flag before assigning either value. Use
+one label per code for a reversible mapping. A nil pointer means SQL
+NULL. A non-nil pointer with no known label can mean another deployment
+added a state. Preserve it when editing unrelated fields. A SQL CHECK
+can restrict all writers when the database owns the set of allowed
+values. [Campfire](examples/campfire/chat/involvement.go) further
+restricts notification choices by room kind.
 
 ## Pending and saved changes
 
