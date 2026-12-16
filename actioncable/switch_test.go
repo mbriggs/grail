@@ -59,6 +59,10 @@ func watchAction(listener *cable.Listener) actioncable.Action {
 	}
 }
 
+func pause(context.Context, json.RawMessage) (any, error) {
+	return actioncable.StopAllStreams{Reply: "paused"}, nil
+}
+
 func TestRailsStreamChanges(t *testing.T) {
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	t.Run("SQLite", func(t *testing.T) { switchTrace(t, root, sqliteLog(t)) })
@@ -67,7 +71,7 @@ func TestRailsStreamChanges(t *testing.T) {
 
 func switchTrace(t *testing.T, root string, log retainedLog) {
 	listener := cable.Stream{Source: log, PollInterval: 5 * time.Millisecond}.Shared()
-	c := open(t, replyServer(map[string]actioncable.Action{"watch": watchAction(listener)}))
+	c := open(t, replyServer(map[string]actioncable.Action{"watch": watchAction(listener), "pause": pause}))
 	c.expect("welcome", "")
 	for _, id := range []string{roomA, roomB} {
 		c.send("subscribe", id, "")
@@ -116,7 +120,19 @@ func switchTrace(t *testing.T, root string, log retainedLog) {
 	publish("one", roomB)
 	change(roomB, "room", "two")
 	publish("two", roomB)
-	change(roomA, "alerts", "")
+	change(roomA, "room", "two")
+	for range 2 {
+		trace = append(trace, [2]any{roomA, watch{Action: "pause"}})
+		c.send("message", roomA, `{"action":"pause"}`)
+		if reply := c.expect("", roomA).Message; reply != "paused" {
+			t.Fatal(reply)
+		}
+	}
+	publish("two", roomB)
+	change(roomB, "alerts", "news")
+	publish("news", roomB)
+	change(roomA, "room", "one")
+	publish("one", roomA)
 	input, err := json.Marshal(trace)
 	if err != nil {
 		t.Fatal(err)
@@ -190,5 +206,45 @@ func TestSwitchRevocation(t *testing.T) {
 				t.Fatal(closed.Load(), started.Load())
 			}
 		})
+	}
+}
+
+func TestPauseRevocation(t *testing.T) {
+	var exited, closed atomic.Int32
+	source := func(failure error) actioncable.Stream {
+		return func(ctx context.Context, _ actioncable.Transmit) error {
+			<-ctx.Done()
+			exited.Add(1)
+			return failure
+		}
+	}
+	subscribe := func(context.Context, json.RawMessage) (actioncable.Channel, error) {
+		return actioncable.Channel{
+			Stream: source(actioncable.ErrReject),
+			Actions: map[string]actioncable.Action{
+				"pause": pause,
+				"watch": func(context.Context, json.RawMessage) (any, error) {
+					return actioncable.StreamChange{Name: "alerts", Stream: source(actioncable.ErrUnauthorized)}, nil
+				},
+			},
+			Close: func() {
+				if exited.Load() != 2 {
+					t.Error("channel closed before producers exited")
+				}
+				closed.Add(1)
+			},
+		}, nil
+	}
+	c := open(t, &actioncable.Server{Connect: func(*http.Request) (actioncable.Connection, error) {
+		return actioncable.Connection{Channels: map[string]actioncable.Subscribe{"History": subscribe}}, nil
+	}})
+	c.expect("welcome", "")
+	c.send("subscribe", roomA, "")
+	c.expect("confirm_subscription", roomA)
+	c.send("message", roomA, `{"action":"watch"}`)
+	c.send("message", roomA, `{"action":"pause"}`)
+	f := c.expect("disconnect", "")
+	if f.Reason != "unauthorized" || f.Reconnect == nil || *f.Reconnect || closed.Load() != 1 {
+		t.Fatalf("disconnect %+v, closed %d", f, closed.Load())
 	}
 }

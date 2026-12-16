@@ -196,9 +196,11 @@ handlers for streaming and other paths where they are simpler.
   preserves unrelated subscriptions and checks revocation during cleanup.
   [Replacement schedules](formal.md#replacing-a-live-source) replay
   stale delivery and lost denial faults in Go.
-  Next compare Rails `stop_all_streams` on an active channel. Keep the
-  subscription usable, preserve other channels and check simultaneous
-  cleanup failures before acknowledging the command.
+  [Pausing a channel](../COVERAGE.md#pausing-a-channel) covers Rails
+  `stop_all_streams`, repeated pauses, resumption and cleanup failures.
+  Next exercise multiple Rails JavaScript subscribers sharing a single
+  identifier. Check delivery, removal of one listener, final cleanup,
+  rejection and reuse against the actual client and server behavior.
 
 ## 4. Release readiness
 

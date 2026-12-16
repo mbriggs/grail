@@ -25,6 +25,11 @@ class FeedSocket
 end
 
 class FeedChannel < ActionCable::Channel::Base
+  def pause(_data)
+    stop_all_streams
+    @topics = {}
+  end
+
   def watch(data)
     @topics ||= {}
     slot, topic = data.values_at("slot", "topic")

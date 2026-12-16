@@ -4004,7 +4004,7 @@ describes partial delivery and the difference in action error handling.
 [Two subscriptions](actioncable/switch_test.go) share a topic, then one
 moves rooms while keeping its alerts. The same trace replaces and stops
 sources, including a repeated stop. PostgreSQL and SQLite each forward
-the same six identifier and payload pairs as the [Ruby channel](actioncable/testdata/switch.rb)
+the same nine identifier and payload pairs as the [Ruby channel](actioncable/testdata/switch.rb)
 using [Rails streams](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actioncable/lib/action_cable/channel/streams.rb#L90-L151).
 The Ruby adapter dispatches synchronously. Grail waits for registration
 before publishing. This comparison leaves the handoff interval open.
@@ -4017,6 +4017,24 @@ expected. The [replacement model](docs/formal.md#replacing-a-live-source)
 also found two distinct schedules after cancellation. [Go replays](actioncable/disconnect_test.go)
 check that a retired payload cannot reach the replacement and that the
 writer still observes an error handed off before producer exit.
+
+### Pausing a channel
+
+The [Rails test](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actioncable/test/channel/stream_test.rb#L162-L191)
+stops two broadcasts on one channel and keeps a second listener on the
+shared broadcast. The [Ruby fixture](actioncable/testdata/switch.rb)
+and [Go socket trace](actioncable/switch_test.go) repeat the pause,
+deliver on the other subscription and restart a source on the first
+without resubscribing. Both retained log engines run the comparison.
+
+[Paired producers](actioncable/disconnect_test.go) wait for each other
+at cancellation. All 25 ordered pairs of cancellation, rejection,
+cleanup error, lost authorization and panic sentinel check the selected
+failure and empty registry. A sequential cancel-and-join overlay deadlocked
+under synctest. Selecting the first error instead masked a cleanup failure
+with a rejection. A real socket checks simultaneous rejection and lost
+authorization, one channel close after both exits and no reconnect.
+The tests assume cooperative cancellation and do not bound callback time.
 
 ### Slow socket delivery
 

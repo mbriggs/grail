@@ -171,6 +171,22 @@ readiness signal, send from inside the producer after registration as in
 [the watch action](switch_test.go). Broadcasts during the handoff can be
 missed. Resume a retained log from a known cursor when continuity matters.
 
+To pause every stream on this subscription, including its initial
+producer, return an action result like
+
+```go
+return actioncable.StopAllStreams{Reply: "paused"}, nil
+```
+
+The server cancels all producers before it waits for any of them.
+Successful cleanup sends the optional reply. The channel stays open,
+so another action can start a fresh source with `StreamChange`. Repeating
+the pause is safe. A pause leaves other subscriptions alone. Cleanup
+failures suppress the reply. A panic or access revocation prevents
+reconnection. Other connection errors take precedence over rejection of
+just this subscription. Reserve `Channel.Close` for resources that last
+until unsubscribe or teardown.
+
 ## Remote disconnects
 
 Use a [retained cable log](../cable/README.md) to disconnect matching sockets across processes. Configure one shared listener per server. Use an application-defined identity derived from authenticated state. For a composite identity, include every component in a stable, unambiguous format.

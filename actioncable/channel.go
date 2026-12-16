@@ -43,6 +43,13 @@ type StreamChange struct {
 	Reply  any
 }
 
+// StopAllStreams is an Action result that stops every producer on the
+// invoking subscription, including Channel.Stream. The channel stays open
+// for further actions. Reply is sent after successful cleanup.
+type StopAllStreams struct {
+	Reply any
+}
+
 var errCallbackPanic = errors.New("actioncable: callback panicked")
 
 func callbackPanic() error {
@@ -204,8 +211,45 @@ func (s *subscription) stop(name string) error {
 	return err
 }
 
+// Cancel all peers before joining any of them. Cleanup in one producer
+// may depend on another observing cancellation.
+func (s *subscription) stopAll() error {
+	for _, p := range s.sources {
+		p.cancel()
+	}
+	var failure error
+	for name := range s.sources {
+		if err := s.stop(name); streamPriority(err) > streamPriority(failure) {
+			failure = err
+		}
+	}
+	return failure
+}
+
+// Map iteration order must not determine whether the client can reconnect.
+func streamPriority(err error) int {
+	switch {
+	case err == nil:
+		return 0
+	case errors.Is(err, errCallbackPanic):
+		return 4
+	case errors.Is(err, ErrUnauthorized):
+		return 3
+	case errors.Is(err, ErrReject):
+		return 1
+	default:
+		return 2
+	}
+}
+
 func (c *session) respond(sub *subscription, reply any) error {
-	if change, ok := reply.(StreamChange); ok {
+	switch change := reply.(type) {
+	case StopAllStreams:
+		if err := sub.stopAll(); err != nil {
+			return c.failed(sub, err)
+		}
+		reply = change.Reply
+	case StreamChange:
 		if err := sub.stop(change.Name); err != nil {
 			return c.failed(sub, err)
 		}
@@ -235,10 +279,8 @@ func (c *session) respond(sub *subscription, reply any) error {
 func (c *session) remove(sub *subscription) (err error) {
 	delete(c.subs, sub.id)
 	sub.cancel()
-	for name := range sub.sources {
-		if failure := sub.stop(name); errors.Is(failure, ErrUnauthorized) || errors.Is(failure, errCallbackPanic) {
-			err = failure
-		}
+	if failure := sub.stopAll(); errors.Is(failure, ErrUnauthorized) || errors.Is(failure, errCallbackPanic) {
+		err = failure
 	}
 	if sub.channel.Close != nil {
 		defer func() {

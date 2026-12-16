@@ -2572,6 +2572,15 @@ waits for cleanup before replacement, so a slow producer delays commands.
 This lets revocation win the race with replacement. Applications that need
 gap recovery must retain a cursor. See the [comparison](COVERAGE.md#switching-live-sources).
 
+To pause a whole feed, return `actioncable.StopAllStreams{Reply: "paused"}`.
+An explicit action result avoids reserving a wildcard slot or giving
+callbacks mutable access to the registry. Cancel every source before
+waiting for any single one. Otherwise two producers that coordinate their
+cleanup can deadlock. The writer makes two passes over the active slots,
+keeps the subscription and runs no channel teardown on success. If errors
+compete, choose the wire outcome independently of map iteration order.
+[Pause tests](COVERAGE.md#pausing-a-channel) cover the competing outcomes.
+
 ## Pending
 
 None.

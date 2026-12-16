@@ -111,3 +111,34 @@ func TestRetiredSourceEvents(t *testing.T) {
 		}
 	})
 }
+
+// All producers must see cancellation before the writer waits for any
+// one of them. A sequential cancel-and-join deadlocks at this barrier.
+func TestStopAllStreams(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		failures := []error{context.Canceled, ErrReject, errors.New("cleanup"), ErrUnauthorized, errCallbackPanic}
+		for i, a := range failures {
+			for j, b := range failures {
+				s := &subscription{ctx: t.Context()}
+				left, right := make(chan struct{}), make(chan struct{})
+				producer := func(err error, own, peer chan struct{}) Stream {
+					return func(ctx context.Context, _ Transmit) error {
+						<-ctx.Done()
+						close(own)
+						<-peer
+						return err
+					}
+				}
+				s.start("", producer(a, left, right), nil)
+				s.start("alerts", producer(b, right, left), nil)
+				var want error
+				if n := max(i, j); n > 0 {
+					want = failures[n]
+				}
+				if got := s.stopAll(); got != want || len(s.sources) != 0 || s.ctx.Err() != nil {
+					t.Fatalf("stop (%v, %v): got %v want %v, sources %d, ctx %v", a, b, got, want, len(s.sources), s.ctx.Err())
+				}
+			}
+		}
+	})
+}
