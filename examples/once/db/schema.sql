@@ -4,7 +4,8 @@ CREATE TABLE users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     email_address text NOT NULL UNIQUE,
     password_digest text NOT NULL
-)
+, status TEXT NOT NULL DEFAULT 'active'
+    CHECK(status IN ('active','deactivated','banned')))
 ;
 CREATE TABLE sessions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -316,3 +317,4 @@ INSERT INTO schema_migrations(version) VALUES (20261216161445);
 INSERT INTO schema_migrations(version) VALUES (20261216161500);
 INSERT INTO schema_migrations(version) VALUES (20261216161905);
 INSERT INTO schema_migrations(version) VALUES (20261216170000);
+INSERT INTO schema_migrations(version) VALUES (20261216170100);

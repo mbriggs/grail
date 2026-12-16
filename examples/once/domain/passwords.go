@@ -50,7 +50,7 @@ func RequestReset(ctx context.Context, db *sql.DB, email string) error {
 	if err != nil {
 		return nil
 	}
-	user, err := Users.Where(Users.EmailAddress.Eq(address)).First(ctx, db)
+	user, err := activePeople().Where(Users.EmailAddress.Eq(address)).First(ctx, db)
 	if report.Single(err) && errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -61,7 +61,7 @@ func RequestReset(ctx context.Context, db *sql.DB, email string) error {
 }
 
 func (req resetRequest) owner(ctx context.Context, db *sql.DB) (User, error) {
-	user, err := Users.Find(ctx, db, req.UserID)
+	user, err := activePeople().Where(Users.ID.Eq(req.UserID)).First(ctx, db)
 	if report.Single(err) && errors.Is(err, sql.ErrNoRows) || err == nil && req != resetFor(user) {
 		return User{}, signed.ErrInvalid
 	}
@@ -83,37 +83,43 @@ func (p Passwords) Check(ctx context.Context, db *sql.DB, token string) error {
 
 var ErrPassword = errors.New("enter a nonblank password of at most 72 bytes")
 
-func (p Passwords) Reset(ctx context.Context, db *sql.DB, token, password string) error {
+func (p Passwords) Reset(ctx context.Context, db *sql.DB, token, password string) (string, error) {
 	if strings.TrimSpace(password) == "" || len(password) > 72 {
-		return ErrPassword
+		return "", ErrPassword
 	}
 	user, err := p.owner(ctx, db, token)
 	if err != nil {
-		return err
+		return "", err
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
-		return err
+		return "", err
 	}
 	return p.replace(ctx, db, user, token, string(hash))
 }
 
-func (p Passwords) replace(ctx context.Context, db *sql.DB, user User, token, digest string) error {
-	_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) {
+func (p Passwords) replace(ctx context.Context, db *sql.DB, user User, token, digest string) (string, error) {
+	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (string, error) {
 		// Another reset or address change can win while bcrypt runs.
-		n, err := Users.Where(Users.ID.Eq(user.ID), Users.EmailAddress.Eq(user.EmailAddress), Users.PasswordDigest.Eq(user.PasswordDigest)).UpdateAll(ctx, tx, Users.PasswordDigest.Set(digest))
+		n, err := activePeople().Where(Users.ID.Eq(user.ID), Users.EmailAddress.Eq(user.EmailAddress), Users.PasswordDigest.Eq(user.PasswordDigest)).UpdateAll(ctx, tx, Users.PasswordDigest.Set(digest))
 		if err != nil {
-			return struct{}{}, err
+			return "", err
 		}
 		if n != 1 {
-			return struct{}{}, signed.ErrInvalid
+			return "", signed.ErrInvalid
 		}
 		if _, err := Sessions.Where(Sessions.UserID.Eq(user.ID)).DeleteAll(ctx, tx); err != nil {
-			return struct{}{}, err
+			return "", err
 		}
 		// Either write can wait for a lock. A late result rolls both back.
-		_, err = p.links.Decrypt(token)
-		return struct{}{}, err
+		user.PasswordDigest = digest
+		session, err := issueSession(ctx, tx, user, "")
+		if err != nil {
+			return "", err
+		}
+		if _, err = p.links.Decrypt(token); err != nil {
+			return "", err
+		}
+		return session, nil
 	})
-	return err
 }

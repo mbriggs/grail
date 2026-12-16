@@ -31,6 +31,10 @@ func NormalizeEmail(raw string) (string, error) {
 	return strings.ToLower(strings.TrimSpace(raw)), nil
 }
 
+func activePeople() sqlite.Relation[User] {
+	return Users.Where(Users.Status.Eq("active"), Users.Role.Ne("bot"))
+}
+
 func SignIn(ctx context.Context, db *sql.DB, email, password, previous string) (string, error) {
 	if password == "" || len(password) > 72 {
 		return "", ErrUnauthorized
@@ -39,7 +43,7 @@ func SignIn(ctx context.Context, db *sql.DB, email, password, previous string) (
 	if err != nil {
 		return "", ErrUnauthorized
 	}
-	user, err := Users.Where(Users.EmailAddress.Eq(address)).First(ctx, db)
+	user, err := activePeople().Where(Users.EmailAddress.Eq(address)).First(ctx, db)
 	if errors.Is(err, sql.ErrNoRows) {
 		// Do the expensive step even for an unknown email address.
 		if _, err := bcrypt.GenerateFromPassword([]byte("missing"), bcrypt.DefaultCost); err != nil {
@@ -67,7 +71,7 @@ func issueSession(ctx context.Context, tx *sqlite.Tx, user User, previous string
 	token := rand.Text()
 	var id int64
 	err := tx.QueryRowContext(ctx, `INSERT INTO sessions(user_id,token_digest,expires_at)
- SELECT id,$1,$2 FROM users WHERE id=$3 AND email_address=$4 AND password_digest=$5
+ SELECT id,$1,$2 FROM users WHERE id=$3 AND email_address=$4 AND password_digest=$5 AND status='active' AND role<>'bot'
  RETURNING user_id`, tokenDigest(token), time.Now().Add(24*time.Hour).Unix(), user.ID, user.EmailAddress, user.PasswordDigest).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrUnauthorized
@@ -87,17 +91,13 @@ func Resume(ctx context.Context, db *sql.DB, token string) (int64, error) {
 	if token == "" {
 		return 0, ErrUnauthorized
 	}
-	session, err := Sessions.Where(Sessions.TokenDigest.Eq(tokenDigest(token))).First(ctx, db)
+	var id int64
+	err := db.QueryRowContext(ctx, `SELECT user_id FROM sessions JOIN users ON users.id=sessions.user_id
+ WHERE token_digest=? AND expires_at>? AND status='active' AND role<>'bot'`, tokenDigest(token), time.Now().Unix()).Scan(&id)
 	if report.Single(err) && errors.Is(err, sql.ErrNoRows) {
 		return 0, ErrUnauthorized
 	}
-	if err != nil {
-		return 0, err
-	}
-	if session.ExpiresAt <= time.Now().Unix() {
-		return 0, ErrUnauthorized
-	}
-	return session.UserID, nil
+	return id, err
 }
 
 func SignOut(ctx context.Context, db *sql.DB, token string) error {

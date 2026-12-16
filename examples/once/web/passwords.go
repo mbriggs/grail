@@ -18,10 +18,14 @@ type PasswordResets struct {
 	ApplicationController
 	Limits web.Counter
 	Links  domain.Passwords
+	Alerts *web.FlashStore[string]
 }
 
 func (*PasswordResets) Filters() web.Filters[*PasswordResets] {
-	return web.Filters[*PasswordResets]{{Skip: "session", Only: []string{"New", "Create", "Edit", "Update"}}}
+	return web.Filters[*PasswordResets]{{Skip: "session", Only: []string{"New", "Create", "Edit", "Update"}},
+		{Before: (*PasswordResets).ensureUser, Only: []string{"New"}},
+		{Before: (*PasswordResets).throttle, Only: []string{"Create", "Update"}},
+	}
 }
 
 func (c PasswordResets) actions() *web.Actions {
@@ -35,7 +39,7 @@ func (c PasswordResets) actions() *web.Actions {
 		return func(p *PasswordResets, ctx context.Context) (web.Response, error) {
 			response, err := run(p, ctx)
 			if report.Single(err) && errors.Is(err, signed.ErrInvalid) {
-				return p.Redirect("/passwords/new?expired=1"), nil
+				return p.notice("That link has expired. Ask for a new one.")
 			}
 			return response, err
 		}
@@ -58,30 +62,42 @@ func noReferrer(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+func (c *PasswordResets) notice(message string) (web.Response, error) {
+	flash := c.Alerts.Load(c.Request)
+	flash.Set("alert", message)
+	return found(c.Request, "/session/password_resets/new"), c.Alerts.Commit(c, c.Request, flash)
+}
+
 func (c *PasswordResets) New(context.Context) (string, error) {
-	query := c.Request.URL.Query()
-	if query.Has("expired") {
-		return "Request a new link. This one is invalid or expired.", nil
+	flash := c.Alerts.Load(c.Request)
+	message, _ := flash.Get("alert")
+	return message, c.Alerts.Commit(c, c.Request, flash)
+}
+
+func (c *PasswordResets) throttle(ctx context.Context) (web.Response, error) {
+	limit := web.RateLimit{Scope: "passwords", Max: 10, Within: 3 * time.Minute}
+	allowed, err := limit.Allow(ctx, c.Limits, web.RemoteIP(c.Request))
+	if err == nil && !allowed {
+		return c.notice("Too many requests. Try again in a few minutes.")
 	}
-	if query.Has("sent") {
-		return "If that account exists, we will send a reset link.", nil
-	}
-	return "", nil
+	return nil, err
 }
 
 func (c *PasswordResets) Create(ctx context.Context) (web.Response, error) {
 	r := c.Request
-	limit := web.RateLimit{Scope: "passwords", Max: 10, Within: 3 * time.Minute}
-	allowed, err := limit.Allow(ctx, c.Limits, web.RemoteIP(r))
-	if err != nil {
-		return nil, err
-	}
-	if !allowed {
-		return web.Render(c, "passwords/new", "Try again later.", http.StatusTooManyRequests), nil
-	}
 	email, err := params.Scalar[string](r.PostForm["email_address"])
 	if err != nil || r.MultipartForm != nil && len(r.MultipartForm.File) > 0 {
 		return web.Render(c, "passwords/new", "Check your email address.", http.StatusBadRequest), nil
+	}
+	address, err := domain.NormalizeEmail(email)
+	if err != nil {
+		return nil, err
+	}
+	byAddress := web.RateLimit{Scope: "passwords/address", Max: 3, Within: 15 * time.Minute}
+	if ok, err := byAddress.Allow(ctx, c.Limits, address); err != nil {
+		return nil, err
+	} else if !ok {
+		return c.notice("Too many requests. Try again in a few minutes.")
 	}
 	env := job.CurrentEnvironment(ctx)
 	env.RequestID = web.RequestID(ctx)
@@ -92,7 +108,7 @@ func (c *PasswordResets) Create(ctx context.Context) (web.Response, error) {
 	if err := domain.RequestReset(ctx, c.DB, email); err != nil {
 		return nil, err
 	}
-	return c.Redirect("/passwords/new?sent=1"), nil
+	return c.notice("Check your email for a link to choose a new password.")
 }
 
 type resetForm struct{ Action, Error string }
@@ -102,18 +118,18 @@ func (c *PasswordResets) Edit(ctx context.Context) (resetForm, error) {
 	if err := c.Links.Check(ctx, c.DB, token); err != nil {
 		return resetForm{}, err
 	}
-	return resetForm{Action: "/passwords/" + token}, nil
+	return resetForm{Action: "/session/password_resets/" + token}, nil
 }
 
 func (c *PasswordResets) Update(ctx context.Context) (web.Response, error) {
 	r := c.Request
 	password, a := params.Scalar[string](r.PostForm["password"])
-	confirm, b := params.Scalar[string](r.PostForm["password_confirmation"])
-	message := "Enter matching passwords."
-	if a == nil && b == nil && password == confirm && (r.MultipartForm == nil || len(r.MultipartForm.File) == 0) {
-		err := c.Links.Reset(ctx, c.DB, r.PathValue("token"), password)
+
+	message := "Enter a password."
+	if a == nil && (r.MultipartForm == nil || len(r.MultipartForm.File) == 0) {
+		session, err := c.Links.Reset(ctx, c.DB, r.PathValue("token"), password)
 		if err == nil {
-			return transition(r, "", "/session/new"), nil
+			return transition(r, session, "/"), nil
 		}
 		if !report.Single(err) || !errors.Is(err, domain.ErrPassword) {
 			return nil, err

@@ -86,5 +86,5 @@ func (c *FirstRuns) Create(ctx context.Context) (web.Response, error) {
 	if token == "" {
 		return found(r, "/"), nil
 	}
-	return transitionStatus(r, token, "/", http.StatusFound), nil
+	return transition(r, token, "/"), nil
 }

@@ -57,16 +57,16 @@ func Routes(db *sql.DB) (*Application, error) {
 	roomRoutes.Resources("messages", "id", web.BindActions(messages, web.Methods[*Messages]{Create: (*Messages).Create}))
 	mux.HandleFunc("GET /{$}", actions.Index)
 
-	sessions, resets, authErr := authenticationActions(db)
+	sessions, resets, authErr := authenticationActions(db, alerts)
 	if authErr != nil {
 		return nil, authErr
 	}
 	root.Resource("session", sessions)
 	if resets != nil {
-		mux.HandleFunc("GET /passwords/new", resets.New)
-		mux.HandleFunc("POST /passwords", resets.Create)
-		mux.HandleFunc("GET /passwords/{token}/edit", resets.Edit)
-		mux.HandleFunc("PATCH /passwords/{token}", resets.Update)
+		mux.HandleFunc("GET /session/password_resets/new", resets.New)
+		mux.HandleFunc("POST /session/password_resets", resets.Create)
+		mux.HandleFunc("GET /session/password_resets/{token}", resets.Edit)
+		mux.HandleFunc("PATCH /session/password_resets/{token}", resets.Update)
 	}
 	// grail:resources
 	public := http.NewServeMux()

@@ -17,14 +17,14 @@ import (
 )
 
 func main() {
-	if err := run(); err != nil {
+	if err := run(os.Args[1:]); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func run() error {
-	check := len(os.Args) == 2 && os.Args[1] == "check"
-	if len(os.Args) != 1 && !check {
+func run(args []string) error {
+	check := len(args) == 1 && args[0] == "check"
+	if len(args) != 0 && !check {
 		return errors.New("usage: passwords [check]")
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

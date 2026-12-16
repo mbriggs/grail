@@ -24,7 +24,7 @@ type Sessions struct {
 	ResetEnabled bool
 }
 
-func authenticationActions(db *sql.DB) (web.Actions, *web.Actions, error) {
+func authenticationActions(db *sql.DB, alerts *web.FlashStore[string]) (web.Actions, *web.Actions, error) {
 	c := Sessions{ApplicationController: ApplicationController{DB: db}, Limits: cache.NewMemoryCounters(1 << 20)}
 	c.Heading = "Account"
 	c.Paths = web.Paths("/session")
@@ -35,7 +35,7 @@ func authenticationActions(db *sql.DB) (web.Actions, *web.Actions, error) {
 			return web.Actions{}, nil, errors.New("set RESET_KEY to a hex-encoded 32-byte key")
 		}
 		c.ResetEnabled = true
-		resets = PasswordResets{ApplicationController: ApplicationController{DB: db}, Links: passwords, Limits: c.Limits}.actions()
+		resets = PasswordResets{ApplicationController: ApplicationController{DB: db}, Alerts: alerts, Links: passwords, Limits: c.Limits}.actions()
 	}
 	login := web.Page("session/new", (*Sessions).New)
 	account := web.Page("session/show", (*Sessions).Show)
@@ -75,7 +75,7 @@ func (*Sessions) Filters() web.Filters[*Sessions] {
 	return web.Filters[*Sessions]{{Skip: "session", Only: []string{"New", "Create"}}, {Before: (*Sessions).ensureUser, Only: []string{"New"}}}
 }
 
-func (c *Sessions) ensureUser(ctx context.Context) (web.Response, error) {
+func (c *ApplicationController) ensureUser(ctx context.Context) (web.Response, error) {
 	exists, err := domain.Users.Exists(ctx, c.DB)
 	if !exists && err == nil {
 		return c.Redirect("/first_run"), nil
@@ -92,9 +92,6 @@ func sessionToken(r *http.Request) string {
 }
 
 func transition(r *http.Request, token, target string) web.Response {
-	return transitionStatus(r, token, target, 0)
-}
-func transitionStatus(r *http.Request, token, target string, status int) web.Response {
 	return func(w http.ResponseWriter) error {
 		cookie := &http.Cookie{Name: web.HostCookieName(r, sessionCookie), Value: token, Path: "/", HttpOnly: true, Secure: web.IsHTTPS(r), SameSite: http.SameSiteLaxMode}
 		if token == "" {
@@ -102,7 +99,7 @@ func transitionStatus(r *http.Request, token, target string, status int) web.Res
 		}
 		http.SetCookie(w, cookie)
 		web.ResetCSRF(w, r)
-		return web.Redirect(w, r, target, status)
+		return web.Redirect(w, r, target, http.StatusFound)
 	}
 }
 
@@ -111,7 +108,7 @@ type loginForm struct{ ReturnTo, Error string }
 func (c *Sessions) New(context.Context) (loginForm, error) {
 	target := c.Request.URL.Query().Get("return_to")
 	if !web.LocalPath(target) {
-		target = "/session"
+		target = "/"
 	}
 	return loginForm{ReturnTo: target}, nil
 }
@@ -135,7 +132,7 @@ func (c *Sessions) Create(ctx context.Context) (web.Response, error) {
 	password, passwordErr := params.Scalar[string](r.PostForm["password"])
 	target, _ := params.Scalar[string](r.PostForm["return_to"])
 	if !web.LocalPath(target) {
-		target = "/session"
+		target = "/"
 	}
 	form := loginForm{ReturnTo: target, Error: "Check your email address and password."}
 	if emailErr != nil || passwordErr != nil || r.MultipartForm != nil && len(r.MultipartForm.File) > 0 {
@@ -155,5 +152,5 @@ func (c *Sessions) Destroy(ctx context.Context) (web.Response, error) {
 	if err := domain.SignOut(ctx, c.DB, sessionToken(c.Request)); err != nil {
 		return nil, err
 	}
-	return transition(c.Request, "", "/session/new"), nil
+	return transition(c.Request, "", "/"), nil
 }

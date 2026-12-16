@@ -81,8 +81,8 @@ func TestSessions(t *testing.T) {
 		t.Fatal("password redisplayed")
 	}
 	values.Set("password", "secret phrase")
-	login := client.Post("/session", values, 303)
-	if path := login.Header().Get("Location"); path != "/session" {
+	login := client.Post("/session", values, 302)
+	if path := login.Header().Get("Location"); path != "/" {
 		t.Fatal(path)
 	}
 	const name = "__Host-session_token"
@@ -99,7 +99,7 @@ func TestSessions(t *testing.T) {
 	client.Post("/session", logout, 403)
 	values.Set("authenticity_token", csrf())
 	values.Set("return_to", "/session?tab=security")
-	login = client.Post("/session", values, 303)
+	login = client.Post("/session", values, 302)
 	if path := login.Header().Get("Location"); path != "/session?tab=security" {
 		t.Fatal(path)
 	}
@@ -111,13 +111,13 @@ func TestSessions(t *testing.T) {
 	client.Get("/session", 302)
 	client.SetCookie(current)
 	logout.Set("authenticity_token", csrf())
-	if cookie(client.Post("/session", logout, 303), name).MaxAge >= 0 {
+	if cookie(client.Post("/session", logout, 302), name).MaxAge >= 0 {
 		t.Fatal("session cookie survived sign out")
 	}
 	client.SetCookie(current)
 	client.Get("/session", 302)
 	values.Set("authenticity_token", csrf())
-	client.Post("/session", values, 303)
+	client.Post("/session", values, 302)
 	if _, err := domain.Sessions.Where(domain.Sessions.UserID.Eq(user.ID)).UpdateAll(ctx, db, domain.Sessions.ExpiresAt.Set(0)); err != nil {
 		t.Fatal(err)
 	}

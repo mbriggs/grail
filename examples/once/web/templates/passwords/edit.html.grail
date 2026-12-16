@@ -2,6 +2,5 @@
 {% if data.Error != "" %}<p role="alert">{{ data.Error }}</p>{% end %}
 {% render "shared/form", view.Forms().Submission(data.Action, "PATCH") do %}
   <label>New password <input type="password" name="password" autocomplete="new-password" required></label>
-  <label>Confirm password <input type="password" name="password_confirmation" autocomplete="new-password" required></label>
   <button>Update password</button>
 {% end %}

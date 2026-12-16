@@ -1114,6 +1114,7 @@ type User struct {
 	ID             int64        `db:"id"`
 	EmailAddress   string       `db:"email_address"`
 	PasswordDigest string       `db:"password_digest"`
+	Status         string       `db:"status"`
 	Avatar         *Avatar      `db:"-" json:"-"`
 	Memberships    []Membership `db:"-" json:"-"`
 	Messages       []Message    `db:"-" json:"-"`
@@ -1147,11 +1148,12 @@ var batchesUser = record.BatchSchema[User]{Keys: []record.BatchKey{
 	"id":              func(row *User) any { return row.ID },
 	"email_address":   func(row *User) any { return row.EmailAddress },
 	"password_digest": func(row *User) any { return row.PasswordDigest },
+	"status":          func(row *User) any { return row.Status },
 }}
 
 func relationUser() sqlite.Relation[User] {
-	return sqlite.From[User]("", "users", []string{"name", "role", "id", "email_address", "password_digest"}, func(row *User) []any {
-		return []any{&row.Name, &row.Role, &row.ID, &row.EmailAddress, &row.PasswordDigest}
+	return sqlite.From[User]("", "users", []string{"name", "role", "id", "email_address", "password_digest", "status"}, func(row *User) []any {
+		return []any{&row.Name, &row.Role, &row.ID, &row.EmailAddress, &row.PasswordDigest, &row.Status}
 	}).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser)
 }
 
@@ -1163,6 +1165,7 @@ type tableUser struct {
 	ID             arel.Number[*User, int64, int64, float64]
 	EmailAddress   arel.SQLiteText[*User]
 	PasswordDigest arel.SQLiteText[*User]
+	Status         arel.SQLiteText[*User]
 	Avatar         childAssociation[User, Avatar]
 	Memberships    childAssociation[User, Membership]
 	Messages       childAssociation[User, Message]
@@ -1177,6 +1180,7 @@ var Users = tableUser{
 	ID:             arel.NumericColumn[*User, int64, int64, float64]("id"),
 	EmailAddress:   arel.SQLiteTextColumn[*User]("email_address"),
 	PasswordDigest: arel.SQLiteTextColumn[*User]("password_digest"),
+	Status:         arel.SQLiteTextColumn[*User]("status"),
 	Avatar: childAssociation[User, Avatar]{sqlite.NewAssociation("User.Avatar", relationAvatar(), []string{"user_id"}, func(row *User) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ID)}
 	}, func(row *User, items []Avatar) {
@@ -1226,13 +1230,14 @@ func (opsUser) Diff(before, after *User) record.Diff[User] {
 	record.Compare(&d, &Users.ID, before.ID, after.ID)
 	record.Compare(&d, &Users.EmailAddress, before.EmailAddress, after.EmailAddress)
 	record.Compare(&d, &Users.PasswordDigest, before.PasswordDigest, after.PasswordDigest)
+	record.Compare(&d, &Users.Status, before.Status, after.Status)
 	return d
 }
 func defaultsUser() User {
-	return User{Name: "", Role: "member"}
+	return User{Name: "", Role: "member", Status: "active"}
 }
 
-var storeUser = sqlite.NewStore[User]("", "users", []string{"id"}, []string{"name", "role", "id", "email_address", "password_digest"}, []string(nil), relationUser()).WithUniqueIndexes(
+var storeUser = sqlite.NewStore[User]("", "users", []string{"id"}, []string{"name", "role", "id", "email_address", "password_digest", "status"}, []string(nil), relationUser()).WithUniqueIndexes(
 	record.UniqueIndex{Name: "sqlite_autoindex_users_1", Columns: []string{"email_address"}, Dialect: arel.SQLite, TargetSQL: "(\"email_address\" COLLATE \"BINARY\")"},
 )
 
@@ -1327,6 +1332,7 @@ func (opsUser) writePlan(row User, collect bool) ([]any, record.Row[User], error
 		}
 		record.AppendChange(&fields, &Users.EmailAddress, before.EmailAddress, row.EmailAddress, insert)
 		record.AppendChange(&fields, &Users.PasswordDigest, before.PasswordDigest, row.PasswordDigest, insert)
+		record.AppendChange(&fields, &Users.Status, before.Status, row.Status, false)
 	}
 	if insert {
 		return nil, fields, nil

@@ -27,9 +27,24 @@ SQLite reserves the singleton account and inserts the user, optional
 avatar, room, membership and session in one transaction. A failure at the
 session insert leaves setup open. An encrypted, process-local flash cookie
 carries errors across redirects. The avatar limit is 1 MiB and the stored
-preview is PNG. The initial implementation uses generated sign-in and
-reset conventions. The complete chat and administration workflows are
-still in progress.
+preview is PNG. The first-run screen uses the upstream styles and icons
+([license](MIT-LICENSE)). Chat and administration are in progress.
+
+## Recover a password locally
+
+Set the same random 32-byte hex `RESET_KEY` for the server and worker.
+Set `RESET_FROM` to a plain address, `RESET_ORIGIN` to the public HTTPS
+origin and `RESET_OUTBOX` to a private directory outside the checkout.
+From this directory run `go run ./cmd/passwords check`, then
+`go run ./cmd/passwords`. Restart the server with the key and request
+a link at `/session/password_resets/new`. The worker writes local email
+files. On loopback, open the path from the email on the local server.
+
+[Recovery](web/passwords_test.go) exercises the queue, link, password
+replacement, revocation of prior sessions and immediate sign-in. The
+[configuration test](cmd/passwords/main_test.go) opens the same schema
+through the worker boot path. Rate limits and flash keys are local to
+one server process.
 
 ## Try live chat
 
